@@ -1,0 +1,428 @@
+'use strict';
+// What Bob did and how to take it back: keeps the journal, understands "undo everything
+// you just did", and fills the history page. The pieces are in ../undo.
+const path = require('path');
+const { Journal } = require('../undo/journal');
+const { Where } = require('../undo/where');
+const { Disk } = require('../undo/disk');
+const { Back, some } = require('../undo/back');
+const { Watch, faces, sleep } = require('../undo/watch');
+const { understand } = require('../undo/phrases');
+const { gist, restored, redone, reasons, short, list: listed, title, upper, money } = require('../undo/tell');
+const { labelRisk } = require('../risk');
+const bin = require('../undo/bin');
+
+const FRESH_MS = 60 * 60e3; // older than this he makes sure that it is meant
+const BACK_MS = 5 * 60e3; // "put it back" is about the last job for this long
+const REPLY_MS = 10 * 60e3;
+const MOST_KEYS = 60; // ctrl+z, until the text is as it was
+const LATE_MS = 2500; // a program takes this long to show its window
+
+const ago = (at, now = Date.now()) => {
+  const m = Math.round((now - at) / 60e3), h = Math.round(m / 60), d = Math.round(h / 24);
+  return m < 1 ? 'just now' : m < 60 ? `${m} minute${m === 1 ? '' : 's'} ago` : h < 24 ? `${h} hour${h === 1 ? '' : 's'} ago` : `${d} day${d === 1 ? '' : 's'} ago`;
+};
+
+module.exports = (ctx) => {
+  const { app, shell, settings, input, uia, agent, talk, files, home } = ctx;
+  const folder = (name) => {
+    try {
+      return app.getPath(name);
+    } catch {
+      return null;
+    }
+  };
+  const own = app.getPath('userData');
+  bin.trash = (file) => shell.trashItem(file);
+  const where = new Where({ folder: (n) => folder(n), home: folder('home') || undefined, never: [own] });
+  const journal = new Journal(path.join(own, 'undo'), { days: () => settings.get('keepUndo') ?? 7 });
+  const tasks = () => ctx.parts.tasks?.inside?.list || null;
+  const watch = new Watch({ agent, input, uia, files, journal, where, tasks });
+  const disk = new Disk({ where, note: (step) => journal.step(current(), step), mark: (step, m) => journal.mark(current(), step, m) });
+
+  let job = null; // the one that is running
+  const patched = []; // settings that were changed before anything of a job was known
+  let settling = Promise.resolve(); // the last look at what a job has changed
+  let busy = false; // something is being taken back
+  const changed = () => home?.tell('history', {});
+
+  // --- noting down -------------------------------------------------------------------------
+  /** Words that arrive while a job is finishing go on without a new beginning. */
+  function current() {
+    if (!job) {
+      job = journal.jobs[0] && Date.now() - (journal.jobs[0].end || 0) < 5000 ? journal.jobs[0] : journal.begin({ text: agent.wish || 'Something you asked for', how: 'job' });
+      watch.begin(job, windowsBefore());
+    }
+    return job;
+  }
+
+  let early = null; // the windows from before what was done on the spot
+  const windowsBefore = () => {
+    const known = early && Date.now() - early.at < 8000 ? early.ids : null;
+    early = null;
+    return known;
+  };
+
+  agent.on('begin', ({ text, by }) => {
+    const last = journal.jobs[0];
+    // The answer to a question of Bob's goes on with the same job.
+    const goesOn = talk.jobs?.current?.reply && last?.outcome === 'ask' && Date.now() - last.end < REPLY_MS;
+    job = goesOn ? last : journal.begin({ text: String(text).slice(0, 300), how: 'job', ...(by ? { by: true } : {}) });
+    where.last = null;
+    changes(job);
+    watch.begin(job, windowsBefore());
+  });
+  // Before a command, as afterwards it is too late to see how things were.
+  const execute = agent.execute.bind(agent);
+  agent.execute = async (cmd, batch) => {
+    if (agent.running) {
+      current();
+      await watch.before(cmd).catch((e) => console.error('Undo:', e.message));
+    }
+    return execute(cmd, batch);
+  };
+  agent.on('did', ({ cmd }) => {
+    try {
+      watch.did(cmd);
+    } catch (e) {
+      console.error('Undo:', e.message);
+    }
+  });
+  let asking = false; // about files, which can be taken back
+  const askApproval = agent.askApproval.bind(agent);
+  agent.askApproval = async (question) => {
+    const files = asking || /^(?:explorer|pcmanfm)$/.test(watch.front()?.exe || '') || /^(?:save|change|delete|switch (?:on|off)|tick off|only remind you of) (?:the |your |a )?task\b/i.test(question);
+    const answer = await askApproval(question);
+    if (answer.yes && job && !files && labelRisk(question)) watch.out(short(question.replace(/\?$/, ''), 90));
+    return answer;
+  };
+  agent.on('caption', (c) => {
+    if (job && ['done', 'ask'].includes(c.kind) && c.text) job.said = short(c.text, 200);
+  });
+  agent.on('error', () => job && (job.problem = true));
+  agent.on('spent', (s) => job && Object.assign(job, { usd: (job.usd || 0) + (s.usd || 0), turns: (job.turns || 0) + (s.turns || 0) }));
+  agent.on('finished', () => {
+    if (!job) return;
+    const over = job, { said, usd, turns, problem } = over;
+    job = null;
+    journal.patch(over, { end: Date.now(), said, usd, turns, outcome: agent.halted ? 'stopped' : problem ? 'failed' : agent.ended?.op || 'done' });
+    settle(over);
+  });
+
+  /** Looks once more when everything has come to rest. */
+  function settle(over, patience) {
+    settling = Promise.all([settling, watch.finish(patience)]).catch((e) => console.error('Undo:', e.message)).then(() => {
+      if (over !== job) journal.close(over);
+      if (journal.days() > 0) journal.prune();
+      changed();
+    });
+  }
+
+  // What is done on the spot has no agent, so no beginning and no end.
+  const run = talk.run.bind(talk);
+  talk.run = (steps, options) => {
+    if (!early && !agent.running && steps.some((s) => ['open', 'folder'].includes(s.kind))) early = { ids: watch.ids(), at: Date.now() };
+    return run(steps, options);
+  };
+  talk.prependListener('prefer', (patch) => {
+    if (busy || !(agent.running || talk.busy > 0)) return;
+    for (const [name, after] of Object.entries(patch)) {
+      const step = { op: 'setting', name, before: settings.get(name), after };
+      if (step.before === after) continue;
+      if (agent.running) journal.step(current(), step);
+      else patched.push({ step, at: Date.now() });
+    }
+  });
+  const changes = (into) => {
+    for (const p of patched.splice(0)) if (Date.now() - p.at < 10000) journal.step(into, p.step);
+  };
+  const instant = talk.jobs.instant.bind(talk.jobs);
+  talk.jobs.instant = () => {
+    instant();
+    const { steps = [], text = '' } = talk.last || {};
+    const done = journal.begin({ text: String(text).slice(0, 300), how: 'instant', said: listed(steps.map((s, i) => (i ? s.note.charAt(0).toLowerCase() + s.note.slice(1) : s.note))) });
+    changes(done);
+    for (const s of steps) if (s.kind === 'open' && s.target?.startsWith?.('http')) journal.step(done, { op: 'page', name: s.title || new URL(s.target).hostname });
+    const opened = steps.some((s) => ['open', 'folder'].includes(s.kind) && !s.target?.startsWith?.('http'));
+    const over = () => done.steps.length && journal.patch(done, { end: Date.now(), said: done.said, outcome: 'done' });
+    if (!opened) {
+      early = null;
+      over();
+      return journal.close(done);
+    }
+    const ids = windowsBefore() || watch.ids();
+    settling = Promise.all([settling, sleep(LATE_MS)]).then(() => {
+      if (!job && journal.jobs[0] === done) watch.newWindows(done, ids);
+      over();
+      journal.close(done);
+      changed();
+    });
+  };
+  // Tasks that he changed because he was told to, without the model.
+  let seen = null;
+  talk.on('caption', (c) => {
+    const did = ctx.parts.tasks?.inside?.skill?.did;
+    if (!did || did === seen || agent.running) return;
+    seen = did;
+    if (c.kind !== 'done' || did.request !== talk.request || busy) return;
+    const list = tasks(), done = journal.begin({ text: agent.history.at(-2)?.text?.slice(0, 300) || c.text, how: 'instant', said: c.text });
+    journal.step(done, { op: 'tasks', made: did.made, gone: did.gone, changed: did.changed, after: faces(list, [...did.made, ...did.changed.map((t) => t.id)]) });
+    journal.patch(done, { end: Date.now(), said: c.text, outcome: 'done' });
+    journal.close(done);
+    changed();
+  });
+
+  // --- taking back what is no file ------------------------------------------------------------------
+  const no = (why) => ({ why });
+  const windowOf = (step) => input.listWindows().find((w) => String(w.id) === step.win && (w.exe || '') === step.exe) || null;
+  const others = {
+    /** Only as long as the text in the window is exactly what Bob left there, and until it is exactly what it was before. */
+    async typed(step, { redo }) {
+      const name = title(step.title), w = windowOf(step), list = input.listWindows();
+      if (!step.before || !step.after) return no(`${name} does not show me its text, so press ctrl+z there yourself`);
+      const first = list.find((x) => x.front) || list[0]; // with Bob's own window on top, the one below it
+      if (!w || first?.id !== w.id) return no(`${name} is not in front any more, so what I typed there stays`);
+      const [from, goal] = redo ? [step.before, step.after] : [step.after, step.before];
+      if ((await watch.textOf(w)) !== from) return no(`the text in ${name} has been changed since, so I left it`);
+      return { act: async () => {
+        await agent.bring(w.id);
+        const keys = redo ? ['ctrl', 'y'] : ['ctrl', 'z'], back = redo ? ['ctrl', 'z'] : ['ctrl', 'y'];
+        let now = from, still = 0, n = 0;
+        while (now !== goal && n < MOST_KEYS && still < 4) {
+          if (String(input.foreground()) !== String(w.id)) break;
+          await input.combo(keys);
+          n++;
+          await sleep(45);
+          const next = await watch.textOf(w);
+          still = next === now ? still + 1 : 0;
+          now = next;
+        }
+        if (now === goal) return {};
+        if (String(input.foreground()) === String(w.id)) for (; n > 0; n--) await input.combo(back);
+        throw new Error(`${name} did not go back to the text from before, so I left it as it was`);
+      } };
+    },
+    async setting(step, { redo }) {
+      const [from, to] = redo ? [step.before, step.after] : [step.after, step.before];
+      if (settings.get(step.name) !== from) return no('you have changed that setting since');
+      return { act: async () => void talk.emit('prefer', { [step.name]: to }) };
+    },
+    async tasks(step, { redo }) {
+      const list = tasks(), stay = no('your tasks have changed since, so I left them');
+      if (!list) return no('the task list is not there');
+      const same = (then) => Object.entries(then || {}).every(([id, face]) => faces(list, [id])[id] === face);
+      const binned = (id) => list.bin.some((b) => b.some((g) => g.t.id === id));
+      const ids = step.changed.map((t) => t.id);
+      if (redo) {
+        if (!same(step.reset) || !step.made.every(binned) || !step.gone.every((id) => list.get(id))) return stay;
+        return { act: async () => {
+          step.made.forEach((id) => list.undo(id));
+          if (step.gone.length) list.remove(...step.gone);
+          list.restore(step.later || []);
+        } };
+      }
+      if (!same(step.after)) return stay;
+      if (!step.gone.every(binned)) return no('the tasks that were deleted are no longer kept');
+      return { act: async () => {
+        const later = ids.map((id) => structuredClone(list.get(id)));
+        ctx.parts.tasks.inside.runner?.quiet?.(step.made);
+        if (step.made.length) list.remove(...step.made);
+        step.gone.forEach((id) => list.undo(id));
+        if (step.changed.length) list.restore(step.changed);
+        return { later, reset: faces(list, ids) };
+      } };
+    },
+    async window(step, { redo }) {
+      if (redo) return { skip: true };
+      const w = windowOf(step), name = title(step.title);
+      if (!w) return { skip: true };
+      const plain = (t) => title(t).replace(/\d+/g, '#').toLowerCase();
+      if (plain(w.title) !== plain(step.title)) return no(`${name} shows something else now, so it stays open`);
+      return { act: async () => {
+        input.closeWindow(w.id); // it may ask whether to save, as with its own X
+        for (let i = 0; i < 15 && windowOf(step); i++) await sleep(100);
+        if (windowOf(step)) throw new Error(`${name} is still open; it may be asking you something`);
+      } };
+    },
+  };
+  const back = new Back(journal, others);
+
+  // --- doing it -----------------------------------------------------------------------------------------------
+  /** Takes a job back, or does it again. @returns { does, left, notes } */
+  async function turn(target, redo = false) {
+    if (busy) throw new Error('I’m still at the last one. Give me a moment.');
+    busy = true;
+    try {
+      await settling;
+      const got = await back.run(target, { redo });
+      changed();
+      return got;
+    } finally {
+      busy = false;
+    }
+  }
+
+  const stays = (left) => (left.length ? reasons(left).slice(0, 4).map((s) => `${upper(s)}.`).join(' ') : '');
+  /** What came of it, to say. */
+  function tell(target, { does, left, notes }, redo) {
+    const said = [...(redo ? redone(does, where.name.bind(where)) : restored(does)), ...notes];
+    const rest = stays(left);
+    if (!said.length) return left.length ? `I couldn’t ${redo ? 'redo' : 'take back'} anything there. ${rest}` : redo ? 'That is all done already.' : 'That is all taken back already.';
+    return `${redo ? 'Done again' : 'Taken back'}: ${listed(said.slice(0, 5))}.${rest ? ` ${rest}` : ''}`;
+  }
+
+  const real = (j) => j.how === 'job' || j.steps.length > 0;
+  const named = (j) => `“${short(j.text || 'your last request', 60)}”`;
+  /** The job that is meant, and whether something else has been done since. */
+  function lastJob(but = null) {
+    journal.load();
+    const target = journal.jobs.find((j) => j !== but && real(j)) || null;
+    return { target, sure: !!target && journal.jobs.filter((j) => j !== but)[0] === target && Date.now() - (target.end || target.at) < FRESH_MS };
+  }
+  const agree = async (question) => {
+    if (!agent.running) agent.halted = false; // an earlier stop is over
+    asking = true;
+    try {
+      return await agent.askApproval(question);
+    } finally {
+      asking = false;
+    }
+  };
+
+  /** @param but the job that asks for it, when it is Bob himself */
+  async function takeBack(redo = false, but = null) {
+    await settling;
+    const { target, sure } = lastJob(but);
+    if (!target) return 'There’s nothing yet that I could take back.';
+    if (!some(target, redo)) {
+      if (redo) return target.undone ? 'I can’t do that again by myself. Just ask me for it once more.' : `${named(target)} has not been taken back, so there is nothing to redo.`;
+      if (target.undone) return `${named(target)} is taken back already.`;
+      const { left } = await back.preview(target);
+      return left.length ? `The last thing I did was ${named(target)}, and I can’t take that back. ${stays(left)}` : `The last thing I did was ${named(target)}. That changed nothing.`;
+    }
+    if (!sure) {
+      const { yes, why } = await agree(`Do you mean ${named(target)}, ${ago(target.end || target.at)}? Shall I ${redo ? 'do that again' : 'take that back'}?`);
+      if (!yes) return why ? '' : 'Okay, I’ll leave it.';
+    }
+    return tell(target, await turn(target, redo), redo);
+  }
+
+  function whatWasDone() {
+    const { target } = lastJob(job);
+    const did = (j) => {
+      const g = gist(j.steps, where.name.bind(where));
+      return g.length ? `${g.slice(0, 5).join('. ')}.` : j.said ? `${j.said.replace(/[.!?]$/, '')}.` : 'Nothing that changed anything.';
+    };
+    if (job) return `I’m still on ${named(job)}. So far: ${did(job)}`;
+    if (!target) return 'Nothing yet since I keep a history.';
+    return `${upper(ago(target.end || target.at))}, for ${named(target)}: ${did(target)}${target.undone ? ' And I took that back again.' : some(target) ? ' Say “undo everything you just did” to take it back.' : ''}`;
+  }
+
+  talk.use({
+    order: 15, // after the tasks, which know best what was done to them
+    match(text, { running, wasAsked }) {
+      const what = understand(text);
+      if (!what || wasAsked) return null;
+      if (what === 'show') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s what I did lately.' }) };
+      if (what === 'what') return { care: 'soon', run: async () => ({ answer: whatWasDone() }) };
+      if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
+      if (what === 'back') {
+        const { target, sure } = lastJob();
+        if (running || !sure || Date.now() - (target.end || target.at) > BACK_MS || !target.steps.some((s) => ['move', 'bin', 'doc'].includes(s.op) && !s.undone && !s.failed)) return null;
+      }
+      return { care: 'certain', run: async () => {
+        if (agent.running) {
+          // All of it, so what is still going on ends first.
+          const over = new Promise((resolve) => agent.once('finished', resolve));
+          agent.halt();
+          await Promise.race([over, sleep(4000)]);
+        }
+        talk.setState('acting', what === 'redo' ? 'Doing it again' : 'Taking it back');
+        const answer = await takeBack(what === 'redo').catch((e) => e.message);
+        return { answer };
+      } };
+    },
+  });
+
+  // --- for the model ---------------------------------------------------------------------------------------------
+  Object.assign(require('../packs/disk'), { disk: {
+    plan: (cmd) => disk.plan(cmd, () => watch.folderAhead() || Promise.resolve(null)),
+    ask: async (question, rounds) => {
+      asking = true;
+      try {
+        return await agent.consent(question, rounds);
+      } finally {
+        asking = false;
+      }
+    },
+  } });
+  require('../packs/undo').undo = async (how) => {
+    const redo = how === 'redo', mine = current();
+    // What this job has done so far only counts once it has been looked at; after that he looks over his shoulder again.
+    await watch.finish(150);
+    watch.begin(mine);
+    if (how === 'check') {
+      const target = some(mine) ? mine : lastJob(mine).target;
+      if (!target) return 'There is nothing to undo.';
+      const { does, left, notes } = await back.preview(target);
+      return `Undoing “${short(target.text, 80)}” would mean: ${[...restored(does), ...notes].join('; ') || 'nothing'}.${left.length ? ` Not possible: ${reasons(left).join('; ')}.` : ''}`;
+    }
+    if (!redo && some(mine)) return tell(mine, await turn(mine), false);
+    return takeBack(redo, mine);
+  };
+
+  // --- the page ------------------------------------------------------------------------------------------------------
+  const find = (id) => {
+    const found = journal.get(String(id));
+    if (!found) throw new Error('That job is no longer in the history.');
+    if (found === job || agent.running) throw new Error('I’m in the middle of something. Try again when I’m done.');
+    return found;
+  };
+  home?.page('history', {
+    list() {
+      journal.load();
+      return {
+        days: settings.get('keepUndo'), bytes: journal.size(),
+        jobs: journal.jobs.filter(real).map((j) => ({
+          id: j.id, at: j.at, text: j.text, scheduled: !!j.by, instant: j.how === 'instant', running: j === job, said: j.said || '', did: gist(j.steps, where.name.bind(where)).slice(0, 6),
+          cost: j.usd > 0 ? money(j.usd) : j.how === 'instant' || !j.turns ? 'free' : '', outcome: j.cut ? 'cut' : j.outcome || '', undone: j.undone || 0, undo: some(j), redo: !!j.undone && some(j, true),
+        })),
+      };
+    },
+    async preview({ id, redo } = {}) {
+      const target = find(id);
+      await settling;
+      const { does, left, notes } = await back.preview(target, { redo: !!redo });
+      return { does: [...(redo ? gist(does, where.name.bind(where)) : restored(does)), ...notes].map(upper), stays: reasons(left).map(upper) };
+    },
+    async turn({ id, redo } = {}) {
+      const target = find(id), got = await turn(target, !!redo);
+      agent.note(`Since then the user ${redo ? 'did again' : 'took back'} the job ${named(target)} on Bob’s history page: ${[...(redo ? redone(got.does) : restored(got.does)), ...got.notes].join('; ') || 'nothing could be changed'}`);
+      return tell(target, got, !!redo);
+    },
+    remove({ id } = {}) {
+      journal.drop(find(id));
+      changed();
+    },
+    clear() {
+      if (agent.running) throw new Error('I’m in the middle of something. Try again when I’m done.');
+      journal.clear();
+      changed();
+    },
+    keep({ days } = {}) {
+      if (![0, 1, 7, 30].includes(days)) throw new Error('That is not one of the choices.');
+      talk.emit('prefer', { keepUndo: days });
+      journal.prune();
+      changed();
+    },
+  });
+
+  const starting = setTimeout(() => journal.load(), process.env.BOB_TEST ? 200 : 6000);
+  starting.unref?.();
+  ctx.onQuit(() => {
+    clearTimeout(starting);
+    if (job) journal.close(job);
+  });
+
+  return { inside: { journal, watch, disk, back, where, takeBack, whatWasDone, settled: () => settling }, last: () => lastJob().target };
+};
