@@ -17,6 +17,7 @@ const MOST_WAITING = 12;
 const ASIDE_MS = 150000;
 const PAUSE_MS = 700; // between two jobs, so that the first result can be read and heard
 const ANSWER_MS = 25000; // how long the line waits for the user to answer a question of the job before
+const TROUBLE_MS = 6000; // after an error, so that a short outage does not eat up the whole line
 const LINGER_MS = 5000; // a finished job stays in the list this long
 const NOTE_CHARS = 1600;
 const AGAIN_MS = 15 * 60e3;
@@ -83,7 +84,7 @@ function sort(text, { job = '', env = null } = {}) {
 const COUNTS = { once: 1, twice: 2, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, a: 1, another: 1, 'a couple': 2, 'a couple of': 2 };
 const N = `\\d{1,2}|${Object.keys(COUNTS).filter((w) => !/^(?:once|twice|another)$/.test(w)).sort((a, b) => b.length - a.length).join('|')}`;
 const DO_IT = '(?:(?:do|run|try|repeat) (?:that|it|this|the same(?: thing)?|exactly that))';
-const AGAIN = new RegExp(`^(?:and )?(?:${DO_IT} (?:all )?(?:over )?again|(?:do|run) (?:the same|that) (?:one )?(?:once )?more|repeat (?:that|it|this)|again|same again|(?:and )?once more|(?:${DO_IT} )?(?:one more time|another time))$`, 'i');
+const AGAIN = new RegExp(`^(?:and )?(?:${DO_IT} (?:all )?(?:over )?again|(?:do|run) (?:the same|that) (?:one )?(?:once )?more|again|same again|(?:and )?once more|(?:${DO_IT} )?(?:one more time|another time))$`, 'i');
 const MORE = new RegExp(`^(?:and )?(?:${DO_IT} )?(?:again )?(${N}|once|twice)(?: (?:more|additional))(?: times?)?(?: please)?$|^(?:and )?${DO_IT} again (${N}|twice|once)(?: times?)?$`, 'i');
 const CHANGED = new RegExp(`^(?:and |now )*(?:${DO_IT} again|again|${DO_IT}|the same(?: thing)?|same(?: thing)?)[, ]+(?:but |only |except |this time )*(?:(?:with|for|in|on|to|from|using|at|about) .+|(?:make|use|call|put|name|type|write|search|instead) .+)$`, 'i');
 const CARRY_ON = /^(?:(?:ok(?:ay)?|alright|please|now)[, ]+)*(?:carry on|continue|keep going|go on|resume|finish (?:it|that|the rest)|do the rest)(?: (?:with (?:it|that|the rest)|from there|(?:from )?where you (?:left off|were|stopped)))?$/i;
@@ -98,7 +99,7 @@ function againWish(text) {
     const times = Number(said) || COUNTS[said] || 0;
     return times > 0 && times <= 50 ? { times } : null;
   }
-  return CHANGED.test(t) ? { changed: true } : null;
+  return CHANGED.test(t) || /^repeat (?:that|it|this)$/i.test(t) ? { changed: true } : null; // the last may only mean what he said
 }
 
 const FORGET = /^(?:please )?(?:forget|clear|delete|erase|wipe) (?:(?:everything|all(?: of)?(?: the things)?|what)(?: that)? (?:you(?:'ve| have)?|you) (?:learn(?:ed|t)|remember(?:ed)?)(?: (?:about|from|so far).*)?|(?:all )?(?:your|the) (?:learned |learnt )?routines|your memory of (?:my |the )?(?:jobs|routines))$/i;
@@ -122,6 +123,7 @@ class Jobs {
     agent.on('error', (e) => {
       if (this.current) this.current.failed = true;
       if (['auth', 'quota'].includes(e.code)) this.clear(); // the others would fail in the same way
+      else if (this.queue.length) this.notBefore = Date.now() + TROUBLE_MS;
     });
     agent.on('rounds', (p) => this.progress(p ? (p.of ? `${p.at} of ${p.of}` : `round ${p.at}`) : ''));
     agent.on('plan', (p) => this.progress(p ? `step ${p.at} of ${p.steps.length}` : '', p?.steps[p.at - 1]));
@@ -163,9 +165,14 @@ class Jobs {
   }
 
   // --- the job with hands ----------------------------------------------------------
-  /** The agent starts on something new. @param known it goes a way that was learned, so there is nothing to learn */
-  begin(text, { known = false } = {}) {
-    this.current = { id: this.starting?.id || `job-${this.next++}`, title: this.starting?.title || titleOf(text), text, app: appOf(this.agent.front()), queued: !!this.starting, known };
+  /**
+   * The agent starts on something new.
+   * @param known it goes a way that was learned, so there is nothing to learn
+   * @param reply it answers a question of Bob's, so it goes on with the job before
+   */
+  begin(text, { known = false, reply = false } = {}) {
+    const title = this.starting?.title || (reply && this.last?.title) || titleOf(text);
+    this.current = { id: this.starting?.id || `job-${this.next++}`, title, text, app: appOf(this.agent.front()), queued: !!this.starting, known, reply };
     this.starting = null;
     this.detail = '';
     if (this.others().length) this.show();
@@ -179,12 +186,17 @@ class Jobs {
     this.detail = '';
     if (current) {
       const { trail, ended } = agent;
-      if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again && !current.known) agent.routines.learn({ ...current, trail, title: ended.title });
+      if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again && !current.known && !current.reply) agent.routines.learn({ ...current, trail, title: ended.title });
       if (current.again && !trail.mixed) this.last = { ...current.again, at: Date.now() };
       else if (trail.acts) this.last = { ...current, trail, at: Date.now(), good: ended?.op === 'done' && !current.failed && !agent.refused };
       if (current.queued || this.others().length) this.retire(current, current.failed || !ended ? 'failed' : 'done');
     }
     this.pump();
+  }
+
+  /** Something was said since, so "again" may be about that. The model can tell. */
+  talked() {
+    if (this.last) this.last.stale = true;
   }
 
   /** Something was done on the spot, without the agent. */
@@ -208,6 +220,7 @@ class Jobs {
   free() {
     const { talk, agent } = this;
     if (agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.held || talk.spoken.length || this.starting) return false;
+    if (Date.now() < (this.notBefore || 0)) return false;
     const since = Date.now() - this.freeAt;
     return since > (talk.asked ? ANSWER_MS : PAUSE_MS);
   }
@@ -357,6 +370,7 @@ class Jobs {
   }
 
   async research(job) {
+    const { agent } = this;
     const ctl = (job.ctl = new AbortController());
     const timer = setTimeout(() => ctl.abort(), ASIDE_MS);
     let text = '';
@@ -371,8 +385,11 @@ class Jobs {
     if (/^\s*SCREEN\b/.test(text)) {
       // It takes hands after all.
       this.asides = this.asides.filter((j) => j !== job);
-      job.settle({ ...job, text: 'This needs the screen, so it is in line for after this job.' });
-      this.enqueue(job.text, { title: job.title });
+      Object.assign(job, { problem: 'it needs the screen, so do it yourself' });
+      job.settle(job);
+      if (!job.own) this.enqueue(job.text, { title: job.title });
+      else if (!job.awaited) agent.note(this.noteOf(job));
+      this.show();
       return this.side();
     }
     const [spoken = '', ...rest] = text.trim().split(/\n\s*\n/);
@@ -482,9 +499,10 @@ class Jobs {
     const wish = againWish(text);
     const { last } = this;
     if (!wish || !last || Date.now() - last.at > AGAIN_MS) return false;
-    if (last.instant) return !wish.changed && this.instantAgain(last, wish.times);
-    const lines = !wish.changed && this.repeatable(last, wish.times);
+    if (last.instant && !last.stale) return !wish.changed && this.instantAgain(last, wish.times);
+    const lines = !wish.changed && !last.stale && this.repeatable(last, wish.times);
     if (!lines) {
+      if (!last.trail) return false;
       agent.note(`The last job was “${last.text.slice(0, 200)}”. What was done: ${last.trail.short(700)}`);
       return false;
     }

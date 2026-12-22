@@ -430,19 +430,20 @@ class Session extends EventEmitter {
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
-    this.work(text, { fresh: !done.length && !ran.error });
+    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked });
   }
 
   /**
    * Hands a request to the agent: along a route that has proven itself, or else through the model.
    * @param fresh false when part of it is done already
+   * @param reply true when it answers a question of Bob's, so that it means nothing by itself
    */
-  work(text, { fresh = true } = {}) {
+  work(text, { fresh = true, reply = false } = {}) {
     const { agent } = this;
-    const known = fresh && agent.routines.ready(text, appOf(agent.front()));
-    this.jobs.begin(text, { known: !!known });
+    const known = fresh && !reply && agent.routines.ready(text, appOf(agent.front()));
+    this.jobs.begin(text, { known: !!known, reply });
     if (known) return agent.follow(known);
-    const hint = agent.routines.hint(text);
+    const hint = !reply && agent.routines.hint(text);
     if (hint) agent.note(hint);
     agent.send(text);
   }
@@ -492,6 +493,7 @@ class Session extends EventEmitter {
 
   /** Lets the model know later what was said without it. */
   told(question, answer) {
+    this.jobs.talked();
     this.agent.remember('user', question);
     this.agent.remember('bob', answer);
     if (this.agent.previousId) this.agent.note(`Meanwhile the user asked “${question}” and Bob answered “${answer}”`);

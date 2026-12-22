@@ -111,6 +111,17 @@ test('conditions keep the safety checks, and an odd line is told, not guessed', 
   assert.throws(() => parseLine('if Error: fly away'), /needs words, a colon/);
 });
 
+test('a condition always gets its one look, however slow the machine is', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  world(r, { home: { title: 'Shop', words: 'Reject all', buttons: { 'Reject all': 'home' } } }, { start: 'home' });
+  const { foregroundTitle } = r.input;
+  r.input.foregroundTitle = () => { for (const end = Date.now() + 4; Date.now() < end; ); return foregroundTitle(); };
+  r.script.push({ text: 'if Reject all: press\ndone ok\n' });
+  await go(r, 'open the shop and look around');
+  assert.ok(r.log.includes('click 100'));
+});
+
 // --- repeating ---------------------------------------------------------------------
 const FILES = { files: { title: 'Downloads - File Explorer', exe: 'explorer', words: 'files', buttons: { 'a.pdf': null, 'b.pdf': null, 'c.pdf': null, 'd.pdf': null } } };
 const lines = (r) => r.log.filter((l) => !/^focus/.test(l));

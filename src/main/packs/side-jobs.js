@@ -28,9 +28,12 @@ New speech while you work corrects the job, or is another one. Another one that 
       parse: (rest) => titled(rest, 'later'),
       describe: () => '',
       run: async (agent, { title, text }, { batch }) => {
+        // A job in line starts with the user's own authority, so only what they have just said may
+        // become one, never something that the model came up with or read on a page.
+        if (!agent.interrupted) throw new Error('later is only for something that the user just said during this job; whatever belongs to this request is done now');
         needJobs(agent).enqueue(text, { title });
         batch.notes.push(`“${title || text.slice(0, 40)}” is in line for when this job is over; do not do it now.`);
-        if (agent.interrupted) needJobs(agent).tell('Got it, that’s next.');
+        needJobs(agent).tell('Got it, that’s next.');
       },
     },
     aside: {

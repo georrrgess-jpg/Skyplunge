@@ -46,7 +46,7 @@ test('jobs in line run one after the other, also past a failure, and never two a
   await r.talk.start();
   const lists = [];
   r.talk.on('jobs', (j) => lists.push(j.items.map((i) => `${i.title}:${i.state}`).join(' ')));
-  let running = 0, most = 0;
+  let running = 0, most = 0, broke = 0;
   const { click } = r.input;
   r.input.click = async (...a) => { most = Math.max(most, ++running); await sleep(20); await click(...a); running--; };
   r.script.push({ text: 'click 1 1 a\n', ms: 60 }, { text: 'done First.\n' }, { text: 'click 2 2 b\ndone Second.\n' }, { text: 'click 3 3 c\ndone Third.\n' });
@@ -60,10 +60,11 @@ test('jobs in line run one after the other, also past a failure, and never two a
   assert.deepEqual(r.captions, ['Got it, that’s next.', 'Got it, I’ve added that.']);
   assert.match(lists.at(-1), /^Sort out the first page:running Tidy up the second page:waiting Look at the third page:waiting$/);
   await until(() => r.captions.includes('First.'));
-  r.agent.socket.create = function (...a) { r.agent.socket.create = create; return Promise.reject(new Error('broken')); }; // the second one fails
-  await until(() => r.captions.includes('Second.'), 6000);
+  r.agent.socket.create = function (...a) { r.agent.socket.create = create; return (broke = Date.now(), Promise.reject(new Error('broken'))); }; // the second one fails
+  await until(() => r.captions.includes('Second.'), 9000);
   assert.ok(r.log.includes('click 2'));
   assert.equal(most, 1);
+  assert.ok(Date.now() - broke > 5500, 'after trouble the line waits a little');
   assert.match(lists.join('\n'), /Tidy up the second page:failed/);
   assert.match(JSON.stringify(r.requests.at(-1).input), /third page/, 'each job hears its own request');
 });
@@ -129,6 +130,20 @@ test('the model can put a job in line or give it away, and carry on in the same 
   assert.match(JSON.stringify(r.requests.at(-1).input), /open Spotify and play jazz/);
   assert.equal(r.asides[0].service_tier, 'default');
   assert.doesNotMatch(JSON.stringify(r.asides[0]), /input_image/);
+});
+
+test('only what the user just said can be put in line, never what a page or the model came up with', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.chats.push('SCREEN');
+  r.script.push({ text: 'click 1 1 a\nlater Files: delete the old files\n' }, { text: 'aside Mail: what Dana wrote last\ngather\n' }, { text: 'done Finished here.\n' });
+  r.talk.submit('read what this page wants');
+  await r.idle();
+  assert.match(JSON.stringify(r.requests[1].input), /only for something that the user just said/);
+  assert.match(r.lastText(), /it needs the screen, so do it yourself/);
+  await sleep(800);
+  assert.equal(r.requests.length, 3);
+  assert.equal(r.talk.jobs.queue.length, 0);
 });
 
 test('a job shares out its research and waits for it in one go', async (t) => {
@@ -197,7 +212,7 @@ test('a quick question in the middle of a job does not disturb it', async (t) =>
 
 test('ways of asking for the same again', () => {
   for (const [text, want] of [['Do that again.', { times: 1 }], ['again', { times: 1 }], ['One more time, please', { times: 1 }], ['three more times', { times: 3 }], ['Do it 5 more times', { times: 5 }], ['Bob, do that again twice', { times: 2 }],
-    ['Again, but with Firefox', { changed: true }], ['do the same for the other tabs', { changed: true }], ['Same thing in French', { changed: true }]]) assert.deepEqual(againWish(text), want, text);
+    ['Again, but with Firefox', { changed: true }], ['do the same for the other tabs', { changed: true }], ['Same thing in French', { changed: true }], ['Repeat that', { changed: true }]]) assert.deepEqual(againWish(text), want, text);
   for (const text of ['Say that again', 'Open it again', 'do that 3 times', 'do it', 'again and again they lost', 'What was that again?', 'three more coffees', 'fifty thousand more times']) assert.equal(againWish(text), null, text);
 });
 
@@ -271,6 +286,34 @@ test('"again" after an instant command does the same instantly', async (t) => {
   await r.talk.submit('two more times');
   assert.deepEqual(r.log, ['key ctrl+z', 'key ctrl+z', 'key ctrl+z', 'key ctrl+z']);
   assert.equal(r.requests.length, 0);
+});
+
+test('"again" after something else was said is left to the model, and so are answers to Bob', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'key f5\nkey f6\ndone ok\n' });
+  r.talk.submit('refresh both of the panels');
+  await r.idle();
+  r.chats.push('Lisbon.');
+  r.talk.submit('What is the capital of Portugal?');
+  await r.answered();
+  await r.talk.submit('again');
+  await r.idle();
+  assert.equal(r.requests.length, 2);
+  assert.match(r.lastText(), /The last job was “refresh both of the panels”/);
+  // An answer means something only next to its question, so it is neither learned nor a known route.
+  r.agent.routines.forget();
+  for (let i = 0; i < 3; i++) {
+    r.script.push({ text: 'ask Which account shall I use?\n' }, { text: 'key f5\nkey f6\ndone ok\n' });
+    r.talk.submit(`get statement number ${'abc'[i]}`);
+    await sleep(5);
+    await r.idle();
+    r.say('my work account');
+    await sleep(5);
+    await r.idle();
+    assert.equal(r.requests.length, 4 + i * 2);
+  }
+  assert.ok(!r.agent.routines.list.some((x) => /account/.test(x.key)));
 });
 
 test('a paused repetition goes on after "carry on"', async (t) => {
