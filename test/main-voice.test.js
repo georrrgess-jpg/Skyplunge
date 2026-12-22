@@ -1,0 +1,62 @@
+'use strict';
+// When Bob speaks and when he is quiet, in the real main.js with a stand-in for Electron.
+const Module = require('node:module');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-main-'));
+Object.assign(process.env, { BOB_USER_DATA: dir, BOB_OPENAI_KEY: 'k', BOB_API_BASE: 'ws://127.0.0.1:1', BOB_TEST: __filename });
+
+/** Something that can be called, made with `new` and asked for anything, and does nothing. */
+const nothing = (known = {}) => new Proxy(function () {}, {
+  get: (_, k) => (k in known ? known[k] : k === 'then' || typeof k === 'symbol' ? undefined : nothing()),
+  set: (_, k, v) => ((known[k] = v), true),
+  apply: () => nothing(),
+  construct: () => nothing({ isDestroyed: () => false, isFocused: () => true, webContents: nothing() }),
+});
+const box = { x: 0, y: 0, width: 1920, height: 1080 };
+const display = { id: 1, bounds: box, workArea: box, scaleFactor: 1 };
+const electron = nothing({
+  app: nothing({ isPackaged: false, getPath: () => dir, requestSingleInstanceLock: () => true, whenReady: async () => {}, getLocaleCountryCode: () => 'CA' }),
+  screen: nothing({ getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
+  Notification: nothing({ isSupported: () => false }),
+  powerMonitor: nothing({ getSystemIdleTime: () => 0 }),
+});
+
+let begun;
+const bob = new Promise((resolve) => (begun = resolve));
+module.exports = (api) => begun(api); // main.js calls this as its test script
+
+const load = Module._load;
+Module._load = function (name, ...rest) {
+  return name === 'electron' ? electron : load.call(this, name, ...rest);
+};
+for (const name of ['setInterval', 'setTimeout']) {
+  const timer = global[name];
+  global[name] = (...args) => timer(...args).unref(); // what Bob watches and waits for must not keep the test alive
+}
+require('../src/main/main');
+
+test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {
+  const { speaker, wake, rest, setTyping, talk } = await bob;
+  t.after(() => {
+    rest();
+    speaker.rest();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  assert.equal(speaker.mode(), 'natural', 'while he rests, a reminder is spoken');
+  wake({ quiet: true }).catch(() => {}); // there is nobody to connect to
+  assert.ok(talk.active);
+  assert.equal(speaker.mode(), 'natural', 'nobody is typing, so what he does for a task is told out loud');
+  setTyping(true);
+  assert.equal(speaker.mode(), 'off');
+  setTyping(false);
+  assert.equal(speaker.mode(), 'off', 'the answer to what was typed');
+  rest();
+  wake().catch(() => {});
+  setTyping(true);
+  assert.equal(speaker.mode(), 'natural', 'they talk to him, and only type this once');
+});
