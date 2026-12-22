@@ -22,7 +22,7 @@ const REST = {
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
   error: () => 'Something went wrong',
 };
-const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Set the volume to 40', 'Summarize this page'];
+const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Turn up the volume', 'Summarize this page'];
 const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking']);
 
 // ------------------------------------------------------------------ size ---
@@ -121,7 +121,7 @@ function renderSky(c) {
 
 let ideas = IDEAS;
 function renderChips() {
-  const list = suggest(typing ? text.value : '', { recent, fitting, ideas, max: typing ? 4 : 3 });
+  const list = suggest(typing ? text.value : '', { recent, fitting, ideas, max: typing && text.value ? 4 : 3 });
   const box = $('chips');
   if (list.join('\n') === [...box.children].map((b) => b.textContent).join('\n')) return;
   box.replaceChildren(...list.map((words) => {

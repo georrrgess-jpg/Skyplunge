@@ -26,7 +26,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
   background:
     radial-gradient(150px 74px at 24px 24px, color-mix(in srgb, var(--tone) 90%, white), transparent),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.1) 40px, rgba(255, 255, 255, 0.09));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.15) 40px, rgba(255, 255, 255, 0.17));
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 /* The light Bob throws into the glass around him. There is more of it when he is busy. */

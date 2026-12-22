@@ -162,7 +162,7 @@ export class Thread {
   drawPlan(ctx, W, along) {
     const n = this.plan?.steps.length || this.lastCount || 1, gap = 5, on = this.show.plan;
     this.lastCount = n;
-    const left = 6, size = (W - left - 14 - gap * (n - 1)) / n;
+    const left = 9, size = (W - left - 14 - gap * (n - 1)) / n;
     const lit = along(on, 0.1);
     for (let i = 0; i < n; i++) {
       const x = left + i * (size + gap), part = Math.max(0, Math.min(1, this.fill - i));

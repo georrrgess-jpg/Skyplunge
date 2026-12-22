@@ -17,7 +17,7 @@ const MOODS = {
   drawing:  { ew: 0.11, eh: 0.18, ey: -0.02, gap: 0.16, arc: 0, lid: 0.12, slant: 0.06, raise: 0, mw: 0.09, mc: 0.03, mo: 0, my: 0.17, smirk: 0.012, lean: 0.06, lit: 0.8, warm: 0, sway: 0.4 },
   happy:    { ew: 0.165, eh: 0.12, ey: -0.05, gap: 0.175, arc: 1, lid: 0, slant: 0, raise: 0, mw: 0.27, mc: 0.075, mo: 0.09, my: 0.11, smirk: 0, lean: 0, lit: 1, warm: 0, sway: 0.8 },
   wave:     { ew: 0.12, eh: 0.235, ey: -0.05, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0.1, mw: 0.28, mc: 0.08, mo: 0.08, my: 0.115, smirk: 0.015, lean: 0.12, lit: 1, warm: 0, sway: 1 },
-  asking:   { ew: 0.118, eh: 0.235, ey: -0.06, gap: 0.17, arc: 0, lid: 0, slant: -0.05, raise: 0.42, mw: 0.035, mc: 0.004, mo: 0.045, my: 0.18, smirk: 0, lean: 0.12, lit: 0.9, warm: 0.1, sway: 0.3 },
+  asking:   { ew: 0.118, eh: 0.235, ey: -0.06, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0.26, mw: 0.05, mc: 0.006, mo: 0.055, my: 0.175, smirk: 0, lean: 0.12, lit: 0.9, warm: 0.1, sway: 0.3 },
   sorry:    { ew: 0.112, eh: 0.185, ey: -0.01, gap: 0.17, arc: 0, lid: 0.12, slant: -0.42, raise: 0, mw: 0.15, mc: -0.05, mo: 0, my: 0.215, smirk: 0, lean: -0.05, lit: 0.42, warm: 0.8, sway: 0 },
 };
 
@@ -63,6 +63,7 @@ export class Bob {
     this.orbit = this.sweep = 0; // how much of each light is showing
     this.phase = 0.4;
     this.sparks = [];
+    this.kept = {};
     this.pokes = 0;
     this.mood = 'ready';
     this.calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -299,7 +300,11 @@ export class Bob {
     ctx.save();
     ctx.translate(S / 2, S / 2);
 
-    if (!this.still) this.drawAura(ctx, S, R, lit, Math.max(lvl, talk * 0.8), b, c);
+    if (!this.still) {
+      const loud = Math.max(lvl, talk * 0.8);
+      ctx.drawImage(this.keep('aura', S, [lit * 0.6, loud, ...b, ...c], (g) => this.drawAura(g, S, R, lit, b, c, loud)), -S / 2, -S / 2);
+      this.drawRing(ctx, S, R, loud, b);
+    }
 
     // Breathing, bounce and voice all squash the same body.
     const breath = this.mood === 'asleep' || calm ? 0 : Math.sin(this.phase * 2.2) * 0.008;
@@ -308,7 +313,9 @@ export class Bob {
     ctx.translate(0, -this.bounce * S * 0.07);
     ctx.scale(1 - sq * 0.6, 1 + sq);
     if (this.orbit > 0.02) this.drawOrbit(ctx, R, t, a, c, true);
-    this.drawGlass(ctx, R, lit, a, b, c);
+    const D = Math.ceil(R) * 2;
+    ctx.drawImage(this.keep('glass', D, [lit, this.phase * 0.4, ...a, ...b, ...c], (g) => this.drawGlass(g, R, lit, a, b, c)), -D / 2, -D / 2);
+    if (this.sweep > 0.02) this.drawSweep(ctx, R, a, c);
     ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, R * 0.985, 0, TAU);
@@ -331,6 +338,24 @@ export class Bob {
     ctx.restore();
   }
 
+  /**
+   * Painting light is the dear part, and it wanders slowly. So it is kept, and painted anew only when it would look different.
+   * @param key what it depends on: numbers from 0 to 1, or colours from 0 to 255
+   */
+  keep(name, size, key, paint) {
+    const had = this.kept[name];
+    if (had?.size === size && had.key.every((v, i) => Math.abs(v - key[i]) < (i < 2 ? 0.03 : 4))) return had.canvas;
+    const canvas = had?.canvas || new OffscreenCanvas(size, size);
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, size, size);
+    g.translate(size / 2, size / 2);
+    paint(g);
+    this.kept[name] = { canvas, size, key };
+    return canvas;
+  }
+
   /** A soft round patch of light. */
   spot(ctx, x, y, r, tone, alpha, core = 0.45, left = 0.38) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -342,7 +367,7 @@ export class Bob {
   }
 
   /** The light he gives off, which swells with your voice and with his. */
-  drawAura(ctx, S, R, lit, loud, b, c) {
+  drawAura(ctx, S, R, lit, b, c, loud) {
     const reach = Math.min(S / 2, R * (1.24 + lit * 0.2 + loud * 0.12));
     const g = ctx.createRadialGradient(0, 0, R * 0.9, 0, 0, reach);
     g.addColorStop(0, css(b, Math.min(0.75, 0.42 * lit + loud * 0.3)));
@@ -350,6 +375,10 @@ export class Bob {
     g.addColorStop(1, css(c, 0));
     ctx.fillStyle = g;
     ctx.fillRect(-S / 2, -S / 2, S, S);
+  }
+
+  /** A fine ring that opens with the sound. */
+  drawRing(ctx, S, R, loud, b) {
     if (loud < 0.03) return;
     ctx.strokeStyle = css(mix(b, WHITE, 0.35), Math.min(0.75, loud * 1.1));
     ctx.lineWidth = R * 0.035;
@@ -361,10 +390,6 @@ export class Bob {
   /** Dark glass with the light held in its wall. The fuller of light he is, the further in it reaches. */
   drawGlass(ctx, R, lit, a, b, c) {
     const p = this.phase, soft = 0.4 + 0.6 * lit, heart = mix(b, c, 0.5);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, R, 0, TAU);
-    ctx.clip();
     const all = (style) => {
       ctx.fillStyle = style;
       ctx.fillRect(-R, -R, R * 2, R * 2);
@@ -384,22 +409,29 @@ export class Bob {
     all(g);
     // Behind the face it stays deep, so that his eyes always read.
     this.spot(ctx, 0, -R * 0.04, R * 0.84, shade(heart, 0.12 + 0.16 * lit), 0.92 - 0.42 * lit, 0.6, 0.6);
-    if (this.sweep > 0.02) {
-      // At work: a bright stretch of light runs round the rim.
-      const s = ctx.createConicGradient(p * 2.6, 0, 0);
-      s.addColorStop(0, css(a, 0));
-      s.addColorStop(0.2, css(mix(a, WHITE, 0.55), 0.95 * this.sweep));
-      s.addColorStop(0.26, css(a, 0));
-      s.addColorStop(0.5, css(c, 0));
-      s.addColorStop(0.72, css(mix(c, WHITE, 0.3), 0.6 * this.sweep));
-      s.addColorStop(0.77, css(c, 0));
-      ctx.strokeStyle = s;
-      ctx.lineWidth = R * 0.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, R * 0.95, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.restore();
+    // Cut out once, at the end: cutting each layer would make the edge hard.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(0, 0, R - 0.5, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** At work: a bright stretch of light runs round the rim. */
+  drawSweep(ctx, R, a, c) {
+    const s = ctx.createConicGradient(this.phase * 2.6, 0, 0);
+    s.addColorStop(0, css(a, 0));
+    s.addColorStop(0.2, css(mix(a, WHITE, 0.55), 0.95 * this.sweep));
+    s.addColorStop(0.26, css(a, 0));
+    s.addColorStop(0.5, css(c, 0));
+    s.addColorStop(0.72, css(mix(c, WHITE, 0.3), 0.6 * this.sweep));
+    s.addColorStop(0.77, css(c, 0));
+    ctx.strokeStyle = s;
+    ctx.lineWidth = R * 0.145;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.92, 0, TAU);
+    ctx.stroke();
   }
 
   /** What the glass reflects of the room. */
