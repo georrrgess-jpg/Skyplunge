@@ -309,7 +309,12 @@ module.exports = (ctx) => {
     warm: open,
   };
   const sketch = (agent.sketch = new Sketch(api));
-  agent.on?.('finished', () => sketch.settle());
+  agent.on?.('finished', () => {
+    sketch.settle();
+    // They pressed stop before the model heard of it, and will ask for something else now.
+    if (sketch.objection) agent.lastReport = agent.lastReport?.replace(sketch.objection, '');
+    sketch.objection = null;
+  });
   /** What the model is told of the board when a conversation starts afresh. */
   agent.onBoard = () => {
     if (!item || item.waiting || !(item.svg || item.image)) return '';

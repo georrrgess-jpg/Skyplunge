@@ -24,7 +24,7 @@ function bench(t) {
   const input = Object.assign(new EventEmitter(), { listWindows: () => [{ id: 1, title: 'Letter - Word', exe: 'winword', front: true }], bobMovedLast: false });
   const values = { accent: '#FFB020', boardDark: false };
   const ctx = {
-    app: { getPath: () => dir }, input, agent: { note: (n) => log.push(`note ${n}`), approval: null }, ROOT: path.join(__dirname, '..'), FLOATING: { focusable: false },
+    app: { getPath: () => dir }, input, agent: Object.assign(new EventEmitter(), { note: (n) => log.push(`note ${n}`), approval: null }), ROOT: path.join(__dirname, '..'), FLOATING: { focusable: false },
     screen: { point: { x: 5, y: 5 }, getCursorScreenPoint: () => ctx.screen.point }, eyes: { current: () => ({ workArea: { x: 0, y: 0, width: 1000, height: 700 } }) },
     settings: { get: (k) => values[k], set: (p) => Object.assign(values, p), view: () => values },
     clipboard: {
@@ -264,6 +264,18 @@ test('a pointer says that they look at the board only when they moved it there, 
   b.board.onLook(() => b.board.show({ kind: 'diagram', title: 'Coffee', svg: SVG, id: b.board.current().id }));
   b.heard.settings(b.values);
   await theirs('only the paint is new');
+});
+
+test('what was wrong with a diagram is forgotten when the job is stopped', async (t) => {
+  t.after(() => sleep(30)); // the board opens a moment later
+  const { agent } = bench(t).ctx, { run } = require('../src/main/packs/drawing').ops.diagram;
+  agent.sketch.begin('bar Costs');
+  for (const l of ['Rent: $1,200', 'Food: 450 €']) agent.sketch.add(l);
+  const said = await run(agent, { end: true }, { batch: { notes: [] } }).catch((e) => e.message);
+  assert.match(said, /different units/);
+  agent.lastReport = `Ran 3 commands. ${said} 1 later command was not run.`;
+  agent.emit('finished');
+  assert.equal(agent.lastReport, 'Ran 3 commands.  1 later command was not run.');
 });
 
 test('phrases do nothing without a board, and work at once with one', async (t) => {

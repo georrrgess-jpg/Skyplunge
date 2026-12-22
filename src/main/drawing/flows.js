@@ -2,7 +2,7 @@
 // Things that follow each other: steps, cycles, timelines, levels, messages and plans.
 const { body, item, arrows, pair, keyOf, strip, entries, list } = require('./parse');
 const { guessIcon } = require('./icons');
-const { readNumber, style } = require('./text');
+const { readNumber, style, unitOf } = require('./text');
 const { ramp, icon, arrow, head, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const need = (list, least, message) => {
@@ -182,7 +182,7 @@ function pyramid(scene, lines, headline, problems) {
 function funnel(scene, lines, headline, problems) {
   const t = scene.theme, { about, list: all } = entries(lines, { most: 9 }, problems);
   need(all, 2, 'a funnel needs lines such as "| Visitors: 12000"');
-  const values = all.map((e) => readNumber(e.sub) || null), counted = values.every(Boolean) && values.every((v) => v.value >= 0);
+  const values = all.map((e) => readNumber(e.sub) || null), counted = values.every(Boolean) && values.every((v) => v.value >= 0) && !!unitOf(values); // visitors and dollars make no share
   const show = counted ? style(values) : null, n = all.length, W = 360, step = 62, gap = 5, max = counted ? Math.max(...values.map((v) => v.value)) || 1 : 1;
   const wide = all.map((e, i) => (counted ? Math.max(46, (values[i].value / max) * W) : W * (1 - (i / n) * 0.72)));
   const labels = all.map((e) => wrap(e.label, { max: 190, size: 15.5, weight: 800, lines: 2 }));

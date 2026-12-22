@@ -7,6 +7,15 @@ const need = (agent) => {
   return agent.sketch;
 };
 
+/**
+ * What is wrong with a diagram is said before Bob can claim to be done, so that he
+ * draws it again in the same job. It would only be in the way of whatever they ask for next.
+ */
+function object(agent, text) {
+  agent.sketch.objection = text;
+  throw Object.assign(new Error(text), { pushedBack: true });
+}
+
 const ACTS = { copy: 'copy', 'copy svg': 'copysvg', save: 'save', 'save svg': 'savesvg', close: 'close', bigger: 'bigger', smaller: 'smaller', left: 'left', right: 'right', center: 'center', dark: 'dark', light: 'light' };
 
 const diagram = {
@@ -20,13 +29,16 @@ const diagram = {
     const sketch = need(agent);
     if (!cmd.end) return sketch.begin(cmd.head);
     const { head, edit } = sketch.draft || {};
+    // The end is only noticed here, so a fault is told as that of the line which the model wrote.
+    const name = `"diagram ${`${edit ? 'edit ' : ''}${head || ''}`.trim().slice(0, 60)}"`;
+    let problems;
     try {
-      for (const p of sketch.finish()) batch.notes.push(`Diagram: ${p}.`);
+      problems = sketch.finish();
     } catch (e) {
-      // The end is only noticed here, so the fault is told as that of the line which the model wrote.
       batch.failed = true;
-      throw Object.assign(new Error(`"diagram ${`${edit ? 'edit ' : ''}${head || ''}`.trim().slice(0, 60)}" failed: ${e.message}.`), { pushedBack: true });
+      object(agent, `${name} failed: ${e.message}.`);
     }
+    if (problems.length) object(agent, `${name} is on the board, but ${problems.join('; ')}. Draw it again, or finish with done if it is right like this.`);
   },
 };
 
