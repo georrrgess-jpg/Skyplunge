@@ -12,31 +12,23 @@ const imageTokens = (w, h) => Math.ceil(Math.ceil(w / PATCH) * Math.ceil(h / PAT
 const textTokens = (text) => Math.ceil(text.length / 3.8);
 
 // --- the size of a full picture ------------------------------------------------
-const SHARPNESS = 0.65; // picture pixels for each point of the interface: a 24-point button stays 16 pixels wide
-const LEAST = 1138 * 640, MOST = 1600 * 900; // OpenAI saw strong clicking at 1440x900 and 1600x900
+// As sharp as in version 1.3.0, whose clicks have proven themselves: smaller ones
+// are cheaper, but nobody has tested yet whether he still reads and hits as well.
+const LONG = 1280, LONG_LARGE = 1600; // the longer side; the second for screens with more than 2000 pixels
+const LESS = 0.99, MORE = 1.04; // how far from that it may be
 
-/**
- * The size to send a screen at. What matters is how big a button ends up, so a
- * screen where Windows enlarges everything can do with fewer pixels.
- * @param points the width of the screen as Windows' own scaling sees it
- */
-function pictureSize(width, height, points = width) {
-  const area = width * height;
-  const scale = Math.min(1, Math.max(Math.sqrt(LEAST / area), Math.min(Math.sqrt(MOST / area), (SHARPNESS * points) / width)));
-  const wanted = width * scale;
-  if (scale === 1) return { w: Math.round(width), h: Math.round(height) };
-  // Of the sizes close by, the one that wastes least on half-used squares.
+/** The size to send a screen at: of those close by, the one that costs least. */
+function pictureSize(width, height) {
+  const long = Math.max(width, height), wanted = Math.min(1, (long > 2000 ? LONG_LARGE : LONG) / long);
   let best = null;
-  const consider = (w, h) => {
-    if (w > width || Math.abs(w - wanted) > wanted * 0.04) return;
-    const each = imageTokens(w, h) / (w * h);
-    if (!best || each < best.each) best = { w, h, each };
+  const consider = (scale) => {
+    if (scale > 1 || scale < wanted * LESS || scale > wanted * MORE) return;
+    const w = Math.round(width * scale), h = Math.round(height * scale), tokens = imageTokens(w, h);
+    if (!best || tokens < best.tokens || (tokens === best.tokens && w > best.w)) best = { w, h, tokens };
   };
-  for (let n = 4; n < 80; n++) {
-    consider(n * PATCH, Math.round((n * PATCH * height) / width));
-    consider(Math.round((n * PATCH * width) / height), n * PATCH);
-  }
-  return best ? { w: best.w, h: best.h } : { w: Math.round(wanted), h: Math.round(height * scale) };
+  consider(wanted);
+  for (let n = 4; n * PATCH <= long; n++) [width, height].forEach((side) => consider((n * PATCH) / side));
+  return { w: best.w, h: best.h };
 }
 
 // --- what changed ----------------------------------------------------------------
@@ -119,27 +111,28 @@ function cuts(changed, shot) {
   return { parts, tokens: parts.reduce((n, p) => n + imageTokens(p.w + RULER.left, p.h + RULER.top), 0) };
 }
 
-// --- picture, part or list ----------------------------------------------------------
-const WORTH_IT = 0.6; // a part or a list has to be this much cheaper than the full picture
+// --- the whole picture or a part of it -----------------------------------------------
+const WORTH_IT = 0.6; // parts have to be this much cheaper than the full picture
 const MOST_IN_A_ROW = 4; // then a full one again, so that nothing small goes unseen for long
-const LEAST_NAMES = 5; // a page with fewer named controls draws its own, and takes eyes
 
 /**
- * What to show the model next: 'full', 'part' (only what changed) or 'list' (the controls, in words).
+ * Whether what changed is enough to show, or the full picture is needed.
  * @param full   tokens of the full picture
- * @param part   tokens of the changed parts, or null when there is nothing to compare with
- * @param list   { tokens, names } or null
+ * @param part   tokens of the changed parts
  * @param eyes   true when only the full picture will do
- * @param byName the last commands went by name or keyboard, so the next will probably too
  * @param since  how many times in a row it has had less than a full picture
  */
-function choose({ full, part = null, list = null, eyes = false, byName = false, since = 0 }) {
-  if (eyes || since >= MOST_IN_A_ROW) return 'full';
-  const most = full * WORTH_IT;
-  const partly = part !== null && part <= most;
-  const named = byName && list && list.names >= LEAST_NAMES && list.tokens <= most;
-  if (named && !(partly && part <= list.tokens)) return 'list';
-  return partly ? 'part' : 'full';
+const enough = ({ full, part, eyes = false, since = 0 }) => !eyes && since < MOST_IN_A_ROW && part <= full * WORTH_IT;
+
+/**
+ * A place that was read off a part in the part's own pixels, by mistake.
+ * @returns where that is in the full screenshot, or null when it can't be such a place
+ */
+function readOff(parts, x, y) {
+  const within = (p, dx, dy, slack) => x - dx >= -slack && y - dy >= -slack && x - dx <= p.w + slack && y - dy <= p.h + slack;
+  if (parts.some((p) => within(p, p.x, p.y, 12))) return null; // it is in one of them, as it should be
+  const p = parts.find((q) => within(q, RULER.left, RULER.top, 0));
+  return p ? { x: p.x + x - RULER.left, y: p.y + y - RULER.top } : null;
 }
 
-module.exports = { LOOK, RULER, SEEN, imageTokens, textTokens, pictureSize, changes, cuts, choose };
+module.exports = { LOOK, RULER, SEEN, imageTokens, textTokens, pictureSize, changes, cuts, enough, readOff };

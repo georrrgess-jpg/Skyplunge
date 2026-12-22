@@ -87,7 +87,7 @@ class Screen {
 
   target(display) {
     const p = this.physicalBounds(display);
-    return { ...pictureSize(p.width, p.height, display.bounds.width), bounds: p };
+    return { ...pictureSize(p.width, p.height), bounds: p };
   }
 
   async grab() {
@@ -147,12 +147,6 @@ class Screen {
       x: Math.min(b.x + b.width - 1, b.x + ((x + 0.5) / shot.w) * b.width),
       y: Math.min(b.y + b.height - 1, b.y + ((y + 0.5) / shot.h) * b.height),
     };
-  }
-
-  /** The other way round: where a place on the monitor is in the picture. */
-  toShot(shot, x, y) {
-    const b = shot.bounds;
-    return { x: Math.round(((x - b.x) / b.width) * shot.w), y: Math.round(((y - b.y) / b.height) * shot.h) };
   }
 }
 

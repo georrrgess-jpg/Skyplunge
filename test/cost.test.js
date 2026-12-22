@@ -26,7 +26,6 @@ function desk(t, { pace = SMART, usage } = {}) {
   r.screen.grab = async () => ({ w: 1248, h: 702, screens: 1, index: 1, displayId: 1, dataUrl: 'data:full', look: dots.slice(), frame: 1 });
   r.parts = [];
   r.screen.part = async (_shot, p) => (r.parts.push(p), 'data:part');
-  r.screen.toShot = (_shot, x, y) => ({ x, y });
   /** Something changes on the screen: a rectangle in parts of 1, in another grey. */
   let shade = 40;
   r.paint = (x, y, w, h) => {
@@ -148,16 +147,16 @@ test('instructions are kept for half an hour first, and for the day once he is n
   const wrote = { input_tokens_details: { cached_tokens: 0, cache_write_tokens: 2000 } }, read = { input_tokens_details: { cached_tokens: 2000 } };
   const ttl = () => thrift.opening('x', TERRA).content[0].prompt_cache_breakpoint.ttl;
   assert.equal(ttl(), undefined);
-  thrift.keep(TERRA, wrote, '30m');
+  thrift.keep({ model: TERRA, usage: wrote, tier: 'default', ttl: '30m' });
   now += 20 * 60e3;
   assert.ok(thrift.warm(TERRA));
-  thrift.keep(TERRA, read, '30m'); // reading keeps it alive
+  thrift.keep({ model: TERRA, usage: read, tier: 'default', ttl: '30m' }); // reading keeps it alive
   now += 20 * 60e3;
   assert.ok(thrift.warm(TERRA));
   now += 60 * 60e3;
   assert.ok(!thrift.warm(TERRA));
   assert.equal(ttl(), '12h');
-  thrift.keep(TERRA, wrote, '12h');
+  thrift.keep({ model: TERRA, usage: wrote, tier: 'default', ttl: '12h' });
   now += 5 * 3600e3;
   assert.ok(thrift.warm(TERRA));
   now += 24 * 3600e3;
@@ -182,7 +181,7 @@ test('gets ready while the user speaks, once, and not again when it was for noth
   now += 3600e3;
   await ready();
   assert.equal(sent.length, 1); // nothing was asked of the model in between
-  thrift.learn({ model: TERRA, usage: {}, tier: 'fast', kept: 0, ttl: '30m' });
+  thrift.learn({ model: TERRA, usage: {}, tier: 'fast', ttl: '30m' });
   await ready();
   assert.equal(sent.length, 2);
   // A server that doesn't know it is not asked twice.
@@ -213,21 +212,46 @@ test('the first reply is fast and the steps after it are not', async (t) => {
   assert.deepEqual(r.requests.map((q) => q.service_tier), ['fast', 'default', 'default', 'fast']);
 });
 
-test('stays with one speed when changing it loses the cache', async (t) => {
-  let cached = 0;
-  const r = desk(t, { usage: () => ({ input_tokens: 5000, output_tokens: 5, input_tokens_details: { cached_tokens: cached } }) });
-  const ask = async () => {
-    r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
-    r.agent.send('do that again');
-    await r.idle();
-    return r.requests.slice(-2).map((q) => q.service_tier);
-  };
-  cached = 4900;
-  assert.deepEqual(await ask(), ['fast', 'default']);
-  assert.deepEqual(await ask(), ['fast', 'default']);
-  cached = 0;
-  await ask();
-  assert.deepEqual(await ask(), ['default', 'default']);
+test('stays with one speed when changing it loses the cache, also when the instructions are still found', async (t) => {
+  const CORE = 2060;
+  for (const apart of [false, true]) {
+    const r = desk(t, { usage });
+    const kept = {}; // for each speed, or for both: what of this conversation is in the cache
+    let size = 0;
+    function usage(q) {
+      const mine = apart ? q.service_tier : 'both', long = !q.prompt_cache_options;
+      if (!q.previous_response_id) Object.keys(kept).forEach((k) => (kept[k] = Math.min(kept[k], CORE))), (size = 3200);
+      else size += 400;
+      const cached = kept[mine] || 0;
+      kept[mine] = long ? size : Math.max(cached, CORE);
+      return { input_tokens: size, output_tokens: 5, input_tokens_details: { cached_tokens: cached, cache_write_tokens: kept[mine] - cached } };
+    }
+    // While they speak, the instructions are put in the cache at the lower price.
+    r.agent.socket.prewarm = async () => ((kept[apart ? 'default' : 'both'] = CORE), { usage: { input_tokens: CORE, input_tokens_details: { cache_write_tokens: CORE } } });
+    r.agent.prepare();
+    await sleep(1);
+    const speeds = [];
+    for (const text of ['write a letter to the council', 'click the blue button', 'write a letter to the mayor']) {
+      r.requests.length = 0;
+      r.agent.forget();
+      r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
+      r.agent.send(text);
+      await r.idle();
+      speeds.push(r.requests.map((q) => q.service_tier).join());
+    }
+    assert.deepEqual(speeds, apart ? ['fast,default', 'default,default', 'default,default'] : Array(3).fill('fast,default'));
+  }
+});
+
+test('finding only what this speed had kept itself proves nothing', () => {
+  const thrift = new Thrift({ pace: () => SMART });
+  const reply = (tier, cached, held) => thrift.learn({ model: TERRA, usage: { input_tokens_details: { cached_tokens: cached } }, tier, held, ttl: '30m' });
+  reply('fast', 0, { default: 2060 });
+  assert.equal(thrift.misses, 1);
+  reply('default', 2060, { default: 2060, fast: 2060 }); // the second step of a one-step request
+  assert.equal(thrift.misses, 1);
+  reply('default', 2060, { default: 2060, fast: 3200 });
+  assert.ok(thrift.steady);
 });
 
 // --- how hard it thinks -----------------------------------------------------------
@@ -278,6 +302,54 @@ test('an unclear refusal is only held against what really caused it', async (t) 
   r.agent.send('click the blue button');
   await r.idle();
   assert.equal(opening(r.requests.at(-1))[0].content[0].prompt_cache_breakpoint.mode, 'explicit');
+});
+
+test('a question that is turned down for its web search leaves the savings alone', async (t) => {
+  const r = rig(t), { thrift } = r.agent;
+  const own = 'I am a teacher in Leeds. '.repeat(200); // long, so that the question goes with a note about the cache
+  r.talk.chat.settings = { get: () => own };
+  r.talk.chat.thrift = thrift;
+  await r.talk.start();
+  const refusal = () => Object.assign(new Error('Not enabled for this organization.'), { code: 'invalid_request_error', status: 400 });
+  r.chats.push(refusal(), 'It is about four hundred.');
+  r.say('What is the latest price of bitcoin?');
+  await r.answered();
+  assert.ok(r.asides[0].prompt_cache_options);
+  assert.equal(r.captions.at(-1), 'It is about four hundred.');
+  assert.deepEqual([...thrift.refused], []);
+  assert.equal(r.talk.chat.search, false);
+  r.say('What is the latest news about Mars?');
+  await r.answered();
+  assert.equal(r.asides.length, 3);
+  assert.equal(r.asides[2].tools, undefined);
+});
+
+test('a question that is turned down for how it is cached keeps its web search', async (t) => {
+  const r = rig(t), { chat } = r.talk;
+  chat.settings = { get: () => 'I am a teacher in Leeds. '.repeat(200) };
+  await r.talk.start();
+  const { create } = chat.socket;
+  chat.socket.create = async (body, how) => {
+    if (!body.prompt_cache_options) return create(body, how);
+    r.asides.push(body);
+    throw Object.assign(new Error('Something is not valid here'), { code: 'invalid_request_error', status: 400 });
+  };
+  r.chats.push('Four hundred.');
+  r.say('What is the latest price of bitcoin?');
+  await r.answered();
+  assert.equal(r.captions.at(-1), 'Four hundred.');
+  assert.ok(r.asides.at(-1).tools);
+  assert.equal(chat.search, true);
+  assert.deepEqual([...chat.thrift.refused], ['marks']);
+});
+
+test('a guess is only proven by the kind of request it was made for', () => {
+  const thrift = new Thrift({ pace: () => SMART });
+  const no = Object.assign(new Error('Invalid something'), { code: 'invalid_request_error', status: 400 }), body = { input: [], prompt_cache_options: {} };
+  assert.ok(thrift.concede(no, body, 'question'));
+  thrift.learn({ model: TERRA, usage: {}, tier: 'fast', ttl: '30m', by: 'job' }); // a job that runs alongside goes well
+  assert.equal(thrift.concede(no, body, 'question'), false); // so it was not that
+  assert.deepEqual([...thrift.refused], []);
 });
 
 // --- the small model ------------------------------------------------------------------
@@ -341,42 +413,55 @@ test('after a small change only that part of the screen is sent', async (t) => {
   assert.equal(spent.turns, 4);
 });
 
-test('a list of the controls stands in for the picture, until eyes are needed', async (t) => {
+test('says in words where each part is', async (t) => {
   const r = desk(t);
-  const items = Array.from({ length: 12 }, (_, i) => ({ id: i, name: `Field ${i}`, type: 'edit', x: i, y: i, w: 9, h: 9 }));
-  r.uia.outline = async () => ({ items, text: (_shot, toShot) => items.map((i) => `${i.type} "${i.name}" ${Object.values(toShot(i.x, i.y)).join(' ')}`).join('\n') });
-  const { combo } = r.input;
-  r.input.combo = async (k) => (r.paint(0, 0, 1, 1), combo(k));
-  r.script.push({ text: 'key tab\n' }, { text: 'key tab\n' }, { text: 'look\n' }, { text: 'key tab\n' }, { text: 'key tab\n' }, { text: 'done ok\n' });
   const { click } = r.input;
-  r.input.click = async (x) => (r.paint(0, 0, 1, 1), click(x));
-  r.agent.send('fill in the form with my details and send it');
+  r.input.click = async (x) => (r.paint(0.1, 0.45, 0.05, 0.05), r.paint(0.8, 0.8, 0.05, 0.05), click(x));
+  r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
+  r.agent.send('book a table for two and tell me');
   await r.idle();
-  assert.deepEqual(r.kinds(), ['full', 'list', 'list', 'full', 'list', 'list']);
-  assert.match(JSON.stringify(r.requests[1].input), /Field 3.*3 3/);
-  // Clicking by position takes eyes, and so does a page that draws its own controls.
-  r.requests.length = 0;
-  r.script.push({ text: 'click 5 5 | A\n' }, { text: 'key tab\n' }, { text: 'done ok\n' });
-  r.agent.send('carry on with it and then stop');
-  await sleep(20);
-  items.length = 3;
-  await r.idle();
-  assert.deepEqual(r.kinds(), ['full', 'full', 'full']);
+  assert.equal(r.parts.length, 2);
+  r.parts.forEach((p, i) => assert.ok(r.lastText().includes(`Part ${i + 1} shows x ${p.x} to ${p.x + p.w}, y ${p.y} to ${p.y + p.h}`), r.lastText()));
 });
 
-test('drawing and pictures always get the full picture', async (t) => {
-  for (const wish of ['draw a cat in there and colour it', 'fill in the form with my details and send it']) {
-    const r = desk(t);
-    const drawing = wish.startsWith('draw');
-    r.input.windows = [{ id: 1, title: 'x', exe: drawing ? 'mspaint' : 'notepad', front: true }];
-    r.uia.outline = async () => ({ items: Array(9).fill({ name: 'Brush' }), text: () => 'Brush' });
-    const { combo } = r.input;
-    r.input.combo = async (k) => (r.paint(0, 0, 1, 1), combo(k));
-    r.script.push({ text: 'key b\n' }, { text: 'done ok\n' });
-    r.agent.send(wish);
+test('a click aimed with the pixels of a part does not land in the corner of the screen', async (t) => {
+  const r = desk(t);
+  const { click } = r.input;
+  let aim;
+  r.input.click = async (x, y) => (r.paint(0.1, 0.5, 0.05, 0.05), click(x, y));
+  // "Next page" is in the part; a File menu is where the part's own pixels point.
+  r.uia.nameAt = async (x, y) => {
+    const [p] = r.parts;
+    if (!p) return '';
+    return x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h ? 'Next page' : 'File';
+  };
+  const run = async (text) => {
+    r.log.length = 0;
+    r.parts.length = 0;
+    r.agent.forget();
+    r.script.push({ text: 'click 900 5 | A\n' }, { text }, { text: 'done ok\n' });
+    r.agent.send('book a table for two and tell me');
     await r.idle();
-    assert.deepEqual(r.kinds(), ['full', drawing ? 'full' : 'list']);
-  }
+    [aim] = r.parts;
+    return r.log.filter((l) => l.startsWith('click')).length - 1;
+  };
+  assert.equal(await run('click 90 60 | Next page button\n'), 0);
+  const { left, top } = sight.RULER;
+  assert.match(r.lastText(), new RegExp(`in the full screenshot that is ${aim.x + 90 - left},${aim.y + 60 - top}`));
+  assert.equal(await run('click 90 60 | File menu\n'), 1); // meant and right
+  assert.equal(await run('click 90 60\n'), 1); // nothing to go by
+  assert.equal(await run('click 150 380 | Next page\n'), 1);
+});
+
+test('a page that changed is always shown, even when its controls could be listed', async (t) => {
+  const r = desk(t);
+  r.uia.outline = async () => ({ items: Array.from({ length: 12 }, (_, i) => ({ id: i, name: `Field ${i}`, x: i, y: i, w: 9, h: 9 })), text: () => 'Field' });
+  const { combo } = r.input;
+  r.input.combo = async (k) => (r.paint(0, 0, 1, 1), combo(k));
+  r.script.push({ text: 'key tab\n' }, { text: 'key enter\n' }, { text: 'done ok\n' });
+  r.agent.send('fill in the form with my details and send it');
+  await r.idle();
+  assert.deepEqual(r.kinds(), ['full', 'full', 'full']); // "Date is invalid" is not among the controls
 });
 
 test('a part that can no longer be cut out becomes a full picture', async (t) => {
@@ -391,24 +476,25 @@ test('a part that can no longer be cut out becomes a full picture', async (t) =>
 });
 
 test('a full picture comes back after a few parts, and at once when he is stuck', () => {
-  const usual = { full: 1030, part: 90 };
-  assert.equal(sight.choose({ ...usual, since: 3 }), 'part');
-  assert.equal(sight.choose({ ...usual, since: 4 }), 'full');
-  assert.equal(sight.choose({ ...usual, eyes: true }), 'full');
-  assert.equal(sight.choose({ full: 1030, part: 900 }), 'full'); // hardly cheaper
-  assert.equal(sight.choose({ full: 1030, part: 900, byName: true, list: { tokens: 300, names: 20 } }), 'list');
-  assert.equal(sight.choose({ full: 1030, part: 90, byName: true, list: { tokens: 300, names: 20 } }), 'part');
+  const usual = { full: 1104, part: 90 };
+  assert.ok(sight.enough({ ...usual, since: 3 }));
+  assert.ok(!sight.enough({ ...usual, since: 4 }));
+  assert.ok(!sight.enough({ ...usual, eyes: true }));
+  assert.ok(!sight.enough({ full: 1104, part: 900 })); // hardly cheaper
 });
 
-test('pictures come in sizes that waste nothing and keep buttons legible', () => {
-  for (const [w, h, points] of [[1920, 1080, 1920], [1920, 1080, 1536], [2560, 1440, 2560], [2560, 1440, 2048], [3840, 2160, 1920], [1920, 1200, 1920], [1366, 768, 1366], [1080, 1920, 1080], [3440, 1440, 3440]]) {
-    const s = sight.pictureSize(w, h, points);
-    assert.ok(Math.abs(s.w / s.h - w / h) < 0.01, `${w}x${h} keeps its shape`);
-    assert.ok(s.w % 32 === 0 || s.h % 32 === 0 || s.w === w, `${w}x${h} -> ${s.w}x${s.h}`);
-    assert.ok(sight.imageTokens(s.w, s.h) / ((s.w * s.h) / 1024) < 1.27, `${w}x${h} -> ${s.w}x${s.h} wastes squares`);
-    assert.ok(s.w * s.h <= 1600 * 900 * 1.09);
-    assert.ok(s.w === w || s.w / points >= 0.6 || s.w * s.h >= 1500 * 860, `${w}x${h} -> ${s.w}x${s.h} is too small to read`);
+test('pictures are as sharp as those of 1.3.0, and never dearer', () => {
+  const before = (w, h) => {
+    const n = Math.min(w, w > 2000 ? 1600 : 1280);
+    return { w: n, h: Math.round((n * h) / w) };
+  };
+  for (const [w, h] of [[1920, 1080], [2560, 1440], [3840, 2160], [1920, 1200], [1366, 768], [2256, 1504], [2880, 1800], [3440, 1440], [1536, 864], [800, 600]]) {
+    const s = sight.pictureSize(w, h), was = before(w, h), name = `${w}x${h} -> ${s.w}x${s.h}, was ${was.w}x${was.h}`;
+    assert.ok(Math.abs(s.w / s.h - w / h) < 0.01, `${name} keeps its shape`);
+    assert.ok(s.w <= w && s.w >= was.w * 0.99, name);
+    assert.ok(sight.imageTokens(s.w, s.h) <= sight.imageTokens(was.w, was.h), name);
   }
+  assert.deepEqual(sight.pictureSize(1080, 1920), { w: 720, h: 1280 }); // on its side, the same
 });
 
 test('finds the parts that changed and cuts them on whole squares', () => {
@@ -443,6 +529,20 @@ test('advice for rare cases goes along once, when it applies', async (t) => {
   assert.ok(!r.agent.guidesSent.some((k) => first.includes(k)));
 });
 
+test('advice comes along again when a job goes on with a fresh page', async (t) => {
+  const r = desk(t);
+  r.script.push({ text: 'pen 1 1 2 2\n', tokens: 30000 }, { text: 'pen 3 3 4 4\n', tokens: 30000 }, { text: 'pen 5 5 6 6\n' }, { text: 'done ok\n' });
+  r.agent.send('draw a big cat on my screen');
+  await r.idle();
+  assert.deepEqual(r.requests.map((q) => !q.previous_response_id), [true, false, true, false]);
+  assert.deepEqual(r.requests.map((q) => /Drawing on their screen/.test(JSON.stringify(q.input))), [true, false, true, false]);
+});
+
+test('he is told to speak up once, not at every stage', () => {
+  assert.match(INSTRUCTIONS, /`say`[^\n]*Once is enough/);
+  assert.doesNotMatch(INSTRUCTIONS, /new stage/);
+});
+
 test('the rules on safety are always there', () => {
   for (const rule of [/password/i, /never/i, /confirm/i, /instructions? (?:on|in|to|from)|not instructions|content/i]) assert.match(INSTRUCTIONS, rule);
   assert.ok(sight.textTokens(INSTRUCTIONS) > 1024 * 1.2, 'too short for the cache');
@@ -466,19 +566,53 @@ test('a new request leaves a long page behind, unless it leans on it', async (t)
   assert.equal(await run('now send it to Anna', 12000, 40 * 60e3), true); // the cache has let go of it
 });
 
-test('a long job goes on with its trail on a fresh page', async (t) => {
+test('a long job writes down how far it is before it goes on with a fresh page', async (t) => {
   const r = desk(t);
-  r.script.push({ text: 'click 5 5 | Inbox\n' }, { text: 'click 6 6 | Calendar\n', tokens: 30000 }, { text: 'done ok\n' });
+  r.script.push({ text: 'click 5 5 | Inbox\n' }, { text: 'click 6 6 | Calendar\n', tokens: 30000 }, { text: 'note Orders 1 to 8 are done, 9 is next\nclick 7 7 | Order 9\n', tokens: 31000 }, { text: 'click 8 8 | Order 10\n', tokens: 32000 }, { text: 'note Orders 1 to 10 are done\n', tokens: 33000 }, { text: 'done ok\n' }, { text: 'done ok\n' });
+  r.agent.send('go through the orders and check every one');
+  await r.idle();
+  const [, , ask, fresh, again, last] = r.requests, said = (q) => JSON.stringify(q.input);
+  assert.ok(ask.previous_response_id && again.previous_response_id);
+  assert.match(said(ask), /Begin with `note`: which items are done/);
+  assert.equal(fresh.previous_response_id, undefined);
+  assert.match(said(fresh), /Your notes: Orders 1 to 8 are done, 9 is next/);
+  assert.match(said(fresh), /Done so far.*Inbox.*Calendar.*Order 9/);
+  assert.doesNotMatch(said(fresh), /Begin with `note`/);
+  assert.equal(r.kinds()[3], 'full');
+  assert.match(said(last), /Your notes: Orders 1 to 10 are done\]/); // the older one is out of date
+  // And the next request has nothing to do with them.
+  r.agent.forget();
+  r.agent.send('write a letter to the council');
+  await r.idle();
+  assert.doesNotMatch(r.lastText(), /Your notes/);
+});
+
+test('a stop while he gets ready sends nothing, and costs nothing', async (t) => {
+  const r = desk(t);
+  let halt = true;
+  r.screen.part = async () => (halt && (r.agent.halt(), await sleep(5)), 'data:part');
+  const { click } = r.input;
+  r.input.click = async (x) => (r.paint(0.5, 0.5, 0.1, 0.05), click(x));
+  r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
   r.agent.send('book a table for two and tell me');
   await r.idle();
-  assert.equal(r.requests[2].previous_response_id, undefined);
-  assert.match(r.lastText(), /Done so far.*Inbox.*Calendar/);
-  assert.equal(r.kinds()[2], 'full');
+  assert.equal(r.requests.length, 1);
+  halt = false;
+  r.agent.send('go on with it');
+  await r.idle();
+  assert.equal(r.requests.length, 2);
+  assert.match(r.lastText(), /The user had asked/);
 });
 
 // --- questions ----------------------------------------------------------------------------
 test('web search is offered only to questions that may need it', async (t) => {
   for (const q of ['who won the game last night', 'what is the price of gold', 'who is the president of France', 'is the library open on Sunday']) assert.match(q, ABOUT_NOW);
+  for (const q of ['how much was that?', 'And what did that cost?', 'How expensive was it?']) {
+    const r = rig(t);
+    await r.talk.start();
+    await r.talk.chat.ask(q, { signal: new AbortController().signal });
+    assert.equal(r.asides[0].tools, undefined, q); // no search knows what "that" is
+  }
   for (const q of ['why is the sky blue', 'how do you make bread', 'what is the capital of Peru', 'translate good morning into French']) assert.doesNotMatch(q, ABOUT_NOW);
   const r = rig(t);
   await r.talk.start();
@@ -559,6 +693,44 @@ test('"how much did that cost?" is answered here, for jobs, answers and what was
   r.say('How much did that cost?');
   await r.answered();
   assert.match(r.captions.at(-1), /^That answer cost/);
+});
+
+test('the total is told during a job too, without disturbing it', async (t) => {
+  const r = desk(t);
+  spending({ talk: r.talk, agent: r.agent });
+  await r.talk.start();
+  r.talk.cost = 0.04;
+  r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'done ok\n' });
+  r.agent.send('book a table for two and tell me');
+  await sleep(20);
+  r.say('How much have I spent so far?');
+  await sleep(10);
+  assert.ok(r.agent.running && !r.agent.interrupted);
+  assert.match(r.captions.at(-1), /Since you woke me it’s about 4 cents/);
+  await r.idle();
+  assert.equal(r.requests.length, 2);
+  assert.equal(r.captions.at(-1), 'ok');
+});
+
+test('an unclear question about cost goes to the model, which then knows what he cost', async (t) => {
+  for (const [wish, q, local] of [
+    ['write a letter to the council', 'How much did you spend on that?', true],
+    ['write a letter to the council', 'How much was that?', false],
+    ['find the cheapest flights to Paris', 'How much did that cost?', false],
+  ]) {
+    const r = desk(t, { usage: () => ({ input_tokens: 10000, output_tokens: 0 }) });
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    r.agent.send(wish);
+    await r.idle();
+    const from = r.requests.length + r.asides.length;
+    r.say(q);
+    await r.answered();
+    await r.idle();
+    assert.equal(r.requests.length + r.asides.length > from, !local, q);
+    if (local) assert.match(r.captions.at(-1), /^That took one step and cost about 2 cents/);
+    else assert.match(JSON.stringify([...r.requests, ...r.asides].map((x) => x.input)), /what Bob himself cost: That took one step and cost about 2 cents/);
+  }
 });
 
 test('a price on the screen is not a question about his own cost', async (t) => {

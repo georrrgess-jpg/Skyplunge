@@ -11,13 +11,15 @@ const LUNA = 'gpt-6-luna'; // a tenth of the price and clearly less able; only t
 const MINUTE = 60e3, HOUR = 60 * MINUTE;
 const KEPT = { '30m': 28 * MINUTE, '12h': 11.8 * HOUR }; // how long the cache lasts, less a margin
 const LEAST_CACHED = 1024; // OpenAI keeps nothing shorter
+const TELLING = 512; // tokens; whether fewer than these were found in the cache proves nothing
+const NOT_ITS_FAULT = new Set(['auth', 'quota', 'rate', 'network', 'aborted', 'incomplete', 'previous_response_not_found']); // errors that say nothing about what was sent
 
 // When to start on a clean page. Every step reads the page so far at 0.05 of the
 // price; a clean page has to be shown the screen, the gist and the guides again.
 // By price alone a long job should turn the page every 8,000 tokens: 60 steps cost
-// 10.6 cents then, 11.7 at 16,000, 12.7 at 24,000, 15.2 at 48,000. But a clean page
-// also forgets what was seen, so a job keeps 20 to 40 steps in view. Between
-// requests much less is lost.
+// 10.9 cents then, 11.9 at 16,000, 12.9 at 24,000, 15.4 at 48,000 (cost-bench.js --pages).
+// But a clean page also forgets what was seen, so a job keeps 17 to 40 steps in
+// view, and he notes how far he is before it goes. Between requests much less is lost.
 const REFRESH_AT = 24000; // in the middle of a job
 const ROTATE_AT = 9000; // at the start of a request that stands on its own
 const COLD_AT = 3500; // once the cache has let go of it, all of a page is paid for in full again, so only a short one is kept
@@ -39,9 +41,9 @@ class Thrift {
   constructor(settings, now = Date.now) {
     Object.assign(this, { settings, now });
     this.refused = new Set(); // what the server would not take: 'luna', 'updates', 'marks', 'halfday', 'prewarm'
-    this.guesses = []; // the ones among those that it did not name
-    this.cores = {}; // for each model, how long its instructions stay in the cache
-    this.misses = 0; // turns in a row for which a change of speed lost the cache
+    this.guesses = []; // the ones among those that it did not name, and for which kind of request: { what, by }
+    this.cores = {}; // for each model, its instructions in the cache: how long they stay, their size, and which speeds have put them there
+    this.misses = 0; // times in a row that a change of speed lost the cache
     this.idleWarmth = false; // got ready last time, and then the model was not needed; so don't until it is
     this.goesOn = {}; // for "open", "click" and so on, how often a request that looked like one step took more
     this.begin();
@@ -107,6 +109,12 @@ class Thrift {
     return this.now() < (this.cores[model]?.until || 0);
   }
 
+  /** How many tokens of a new conversation's beginning each speed has put in the cache itself. */
+  held(model) {
+    const { size, speeds } = this.cores[model] || {};
+    return this.warm(model) ? Object.fromEntries([...speeds].map((s) => [s, size])) : {};
+  }
+
   /** Puts the instructions in the cache while the user is still speaking: at the lower price, and the reply starts sooner. */
   prewarm(socket, { instructions, tools }) {
     const choice = this.pick({ asked: 'go', stuck: 0 }), { model, effort } = choice;
@@ -121,48 +129,54 @@ class Thrift {
       .prewarm(body)
       .then((r) => {
         this.charge(model, r, tier);
-        this.keep(model, r.usage, ttl);
+        this.keep({ model, usage: r.usage, tier, ttl, size: r.usage?.input_tokens });
         if (!this.warm(model)) this.refused.add('prewarm'); // it did nothing, so don't pay for it again
-        this.lastTier = tier;
         this.idleWarmth = true;
       })
-      .catch((e) => e.code !== 'network' && e.code !== 'aborted' && this.refused.add('prewarm'))
+      .catch((e) => NOT_ITS_FAULT.has(e.code) || this.refused.add('prewarm'))
       .finally(() => (this.warming = null)));
   }
 
   // --- what came back ------------------------------------------------------------
-  keep(model, usage, ttl) {
-    const d = usage?.input_tokens_details || {};
-    if (!((d.cached_tokens || 0) + (d.cache_write_tokens || 0) >= LEAST_CACHED)) return;
-    const now = this.now(), core = (this.cores[model] = this.cores[model] || { until: 0, written: 0, ttl });
+  /** @param size of the instructions in tokens, where that is known */
+  keep({ model, usage, tier, ttl, size = 0 }) {
+    const { cached_tokens: read = 0, cache_write_tokens: wrote = 0 } = usage?.input_tokens_details || {};
+    if (read + wrote < LEAST_CACHED) return;
+    const now = this.now(), core = (this.cores[model] = this.cores[model] || { until: 0, written: 0, ttl, size: LEAST_CACHED, speeds: new Set() });
     // Written afresh, or read, which is good for another half hour.
-    if ((d.cached_tokens || 0) < LEAST_CACHED) Object.assign(core, { written: now, ttl, until: now + KEPT[ttl] });
+    if (read < LEAST_CACHED) {
+      if (now >= core.until) core.speeds.clear();
+      Object.assign(core, { written: now, ttl, until: now + KEPT[ttl] });
+    }
     core.until = Math.max(core.until, now + KEPT['30m']);
+    core.size = Math.max(core.size, size);
+    core.speeds.add(tier);
   }
 
   /**
    * After each reply: did the cache hold, although the speed changed?
-   * @param kept tokens that should have been found there
+   * @param held what each speed has put in the cache of this conversation, in tokens. Only what
+   *             the other speed alone has put there can tell whether they share one.
    */
-  learn({ model, usage, tier, kept, ttl }) {
-    if (kept >= LEAST_CACHED && this.lastTier && tier !== this.lastTier && !this.steady) {
-      const hit = (usage?.input_tokens_details?.cached_tokens || 0) >= kept / 2;
+  learn({ model, usage, tier, held = {}, ttl, size, by }) {
+    const own = held[tier] || 0, others = Math.max(0, ...Object.values(held)) - own;
+    if (others >= TELLING && !this.steady) {
+      const hit = (usage?.input_tokens_details?.cached_tokens || 0) - own >= others / 2;
       this.misses = hit ? 0 : this.misses + 1;
       if (this.misses >= 2) this.steady = true; // each speed seems to have a cache of its own, so stay with the cheap one
     }
-    this.lastTier = tier;
     this.idleWarmth = false;
-    this.guesses = [];
-    this.keep(model, usage, ttl);
+    this.proven(by);
+    this.keep({ model, usage, tier, ttl, size });
   }
 
   /**
    * The server turned something down that is only there to save money.
+   * @param by who asks, 'job' or 'question': the two run side by side, and a guess is only proven by the request it was made for
    * @returns true when the request is worth another try without it
    */
-  concede(error, body) {
-    const sees = !['auth', 'quota', 'rate', 'network', 'aborted', 'incomplete', 'previous_response_not_found'].includes(error.code);
-    if (!sees || (error.status ? ![400, 403, 404, 422].includes(error.status) : !/invalid|unsupported|unknown|not_found|not found|not support/i.test(`${error.code} ${error.message}`))) return this.recant();
+  concede(error, body, by = 'job') {
+    if (NOT_ITS_FAULT.has(error.code) || (error.status ? ![400, 403, 404, 422].includes(error.status) : !/invalid|unsupported|unknown|not_found|not found|not support/i.test(`${error.code} ${error.message}`))) return this.recant(by);
     const said = `${error.param || ''} ${error.message}`, sent = JSON.stringify(body.input) + JSON.stringify(body.prompt_cache_options || '');
     const could = [
       ['updates', /configuration_update/, sent.includes('"configuration_update"')],
@@ -171,17 +185,23 @@ class Thrift {
       ['luna', /model/i, body.model === LUNA],
     ].filter(([name, , used]) => used && !this.refused.has(name));
     const named = could.find(([, words]) => words.test(said)), what = named || could[0];
-    if (!what) return this.recant();
+    if (!what) return this.recant(by);
     this.refused.add(what[0]);
-    if (!named) this.guesses.push(what[0]);
+    if (!named) this.guesses.push({ what: what[0], by });
     console.error(`OpenAI did not take "${what[0]}", going on without it:`, error.message);
     return true;
   }
 
   /** It was not those that the server minded, so they stay in use. */
-  recant() {
-    this.guesses.splice(0).forEach((g) => this.refused.delete(g));
+  recant(by = 'job') {
+    this.guesses.filter((g) => g.by === by).forEach((g) => this.refused.delete(g.what));
+    this.proven(by);
     return false;
+  }
+
+  /** The request went through without them, so the guesses were right. */
+  proven(by = 'job') {
+    this.guesses = this.guesses.filter((g) => g.by !== by);
   }
 
   // --- the books -------------------------------------------------------------------

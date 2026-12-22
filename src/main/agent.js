@@ -6,7 +6,7 @@ const { assess } = require('./risk');
 const { INSTRUCTIONS, TOOL, notesFor } = require('./prompt');
 const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
-const { changes, cuts, choose, imageTokens, textTokens } = require('./sight');
+const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
 const { appOf, pageTitle, mentioned, demanding, GUIDES } = require('./guides');
@@ -15,8 +15,6 @@ const { keyFor } = require('./browsers');
 const { OPS } = require('./ops');
 
 const MAX_TURNS = 80;
-const OUTLINE_MS = 180; // a list of the controls is worth waiting this long for
-const BIG_PART = 300; // tokens; below this a picture of what changed is cheap enough not to look for a list
 const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went
 const READ_CHARS = 7000;
 const UNTIL_MS = 15000;
@@ -44,14 +42,14 @@ const SAME = 0.00006; // five of 83,000 dots: less than a ticked checkbox
 const FAMILIAR = 0.0006;
 // Copying, saving and typing a character or two may change nothing you can see.
 const leavesNoTrace = (cmd) => ['type', 'read', 'cell'].includes(cmd.op) || (cmd.op === 'key' && cmd.combos.every((c) => /^(ctrl|cmd)\+(shift\+)?[cs]$/.test(c.join('+'))));
-// Work that is about how things look, where names of buttons say nothing.
-const ART = /^(?:mspaint|paintdotnet|photoshop|illustrator|gimp[\w.-]*|krita|inkscape|blender|figma|canva|photos|sketchup)$/i;
-const ART_PAGE = /\b(?:Figma|Canva|Photopea|Excalidraw|Miro|Google Drawings)\b/i;
-const ART_WORDS = /\b(?:draw|paint|sketch|photos?|pictures?|images?|logo|design|crop|colou?rs?)\b/i;
 const picture = (url) => ({ type: 'input_image', image_url: url, detail: 'original' });
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
+const SUM_UP = 'You will not see the screens so far again. Begin with `note`: which items are done, which one is next, and what else you still need from them.';
 
 const short = (s, n = 42) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+const telling = (s) => new Set((s || '').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)?.filter((w) => !/^(?:the|button|link|field|box|icon|tab|menu|item|of|in|to|for|and|on)$/.test(w)));
+/** Whether a label could be about something with this name. */
+const alike = (label, name) => [...telling(label)].some((w) => telling(name).has(w));
 
 function describe(cmd) {
   switch (cmd.op) {
@@ -189,7 +187,8 @@ class Agent extends EventEmitter {
     this.guided = new Set(); // the guides and notes the model has
     this.shown = null; // the screen as the pictures it was given show it
     this.partly = 0; // times in a row that it got less than a full picture
-    this.chain = null; // what this conversation was begun with: { model, effort, thinking, custom, ttl, kept }
+    this.chain = null; // what this conversation was begun with: { model, effort, thinking, custom, ttl, held }
+    this.summing = ''; // before a page is left in the middle of a job: 'asked' for how far he is, then 'told'
   }
 
   /**
@@ -202,7 +201,7 @@ class Agent extends EventEmitter {
     if (!mid) return;
     if (this.steps) this.steps.shown = false;
     this.carried = this.pendingImages || [];
-    this.sideNotes.push(`You are in the middle of a job.${this.trail.length ? ` Done so far, latest last: ${this.trail.join('; ')}.` : ''} What your latest commands gave: ${this.lastReport || 'nothing yet'}`);
+    this.sideNotes.push(`You are in the middle of a job.${this.trail.length ? ` Done so far, latest last: ${this.trail.join('; ')}.` : ''} What your latest commands gave: ${(this.lastReport || 'nothing yet').replace(SUM_UP, '').trim()}`);
   }
 
   /** A new request: nothing has been tried yet. */
@@ -219,7 +218,8 @@ class Agent extends EventEmitter {
     this.strong = false; // the small model is out of its depth here
     this.trail = []; // the last things done, for a fresh page in the middle
     this.wantsAll = false; // the model asked for the full picture
-    this.byName = false; // the last commands went by name or keyboard
+    this.facts = this.facts.filter((f) => f !== this.progress); // how far he was with the last one
+    this.progress = null;
   }
 
   resetSession() {
@@ -388,52 +388,50 @@ class Agent extends EventEmitter {
 
   /** Guides and notes that suit the program in front and the request, unless the model has them already. */
   guidesFor(texts) {
-    const asked = texts.join(' '), front = this.front(), app = appOf(front);
+    // In the middle of a job it is still about what was asked at first, also on a page that starts afresh.
+    const asked = texts.join(' '), about = asked || this.wish || '', front = this.front(), app = appOf(front);
     // "Click the blue button" takes no guide. If there turns out to be more to it, the guide comes with the next step.
     const brief = !!asked && oneStep(asked);
-    const keys = [...new Set([...(brief ? [] : [app]), ...mentioned(asked)])].filter((k) => GUIDES[k] && !this.guided.has(k)).slice(0, 3);
-    const notes = notesFor({ text: asked, app: brief ? '' : app, title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 }, this.guided);
+    const keys = [...new Set([...(brief ? [] : [app]), ...mentioned(about)])].filter((k) => GUIDES[k] && !this.guided.has(k)).slice(0, 3);
+    const notes = notesFor({ text: about, app: brief ? '' : app, title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 }, this.guided);
     this.guidesSent = [...keys, ...notes.map((n) => n.key)];
     return [...keys.map((k) => `[Guide. ${GUIDES[k]}]`), ...notes.map((n) => `[${n.text}]`)];
   }
 
-  /** The controls in front, in words, or null when they can't be had quickly. */
-  async controls(shot) {
-    if (!this.uia.outline || !this.screen.toShot) return null;
-    const front = this.front();
-    const outline = await Promise.race([this.uia.outline(this.input.foreground()).catch(() => null), sleep(OUTLINE_MS)]);
-    if (!outline?.items?.length) return null;
-    const toShot = (p, y) => (typeof p === 'object' ? this.screen.toShot(shot, p.x, p.y) : this.screen.toShot(shot, p, y));
-    const text = `[No picture this time; the window in front is “${short(front?.title || 'unknown', 70)}”. What can be pressed or typed in there, with positions in the ${shot.w}x${shot.h} screenshot:\n${outline.text(shot, toShot)}]`;
-    return { text, tokens: textTokens(text), names: outline.items.filter((i) => i.name).length };
-  }
-
   /**
-   * Decides how much of the screen the model gets to see this time.
-   * @returns { kind: 'full' | 'same' | 'part' | 'list', items: what to send }
+   * Decides how much of the screen the model gets to see this time. A list of the
+   * controls (uia.outline) never stands in for it: it costs as much as the part that
+   * changed, and leaves out what a page says, such as "Date is invalid".
+   * @returns { kind: 'full' | 'same' | 'part', items: what to send, parts }
    */
-  async view(shot, asked) {
+  async view(shot) {
     const full = { kind: 'full', items: [picture(shot.dataUrl)] };
     const { shown } = this;
     if (!this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w) return full;
     if (difference(shown.look, shot.look) * shot.look.length <= 2 && !(this.wantsAll && this.partly)) {
       return { kind: 'same', items: [{ type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' }] };
     }
-    const front = this.front();
-    const art = ART.test(front?.exe || '') || ART_PAGE.test(front?.title || '') || ART_WORDS.test(this.wish || '');
     const changed = this.screen.part && changes(shown.look, shot.look);
-    const cut = changed?.length ? cuts(changed, shot) : null;
-    const about = { full: imageTokens(shot.w, shot.h), part: cut ? cut.tokens : null, eyes: this.wantsAll || this.stuck > 0, since: this.partly };
-    let list = null;
-    // The first thing they see of a request is always a picture.
-    if (!asked && !art && this.byName && !about.eyes && !(cut && cut.tokens <= BIG_PART)) list = await this.controls(shot).catch(() => null);
-    const kind = choose({ ...about, list, byName: !!list });
-    if (kind === 'list') return { kind, items: [{ type: 'input_text', text: list.text }] };
-    if (kind === 'part') {
-      const urls = await Promise.all(cut.parts.map((p) => this.screen.part(shot, p))).catch(() => null); // the frame may be gone
-      if (urls) return { kind, items: [{ type: 'input_text', text: `[Only what changed${urls.length > 1 ? `, in ${urls.length} parts` : ''}; the rest of the ${shot.w}x${shot.h} screenshot is as before.]` }, ...urls.map(picture)] };
-    }
-    return full;
+    if (!changed?.length) return full;
+    const { parts, tokens } = cuts(changed, shot);
+    if (!enough({ full: imageTokens(shot.w, shot.h), part: tokens, eyes: this.wantsAll || this.stuck > 0, since: this.partly })) return full;
+    const urls = await Promise.all(parts.map((p) => this.screen.part(shot, p))).catch(() => null); // the frame may be gone
+    if (!urls) return full;
+    // Said in words as well as by the ruler, so that nobody counts from the corner of the part.
+    const places = parts.map((p, i) => `${parts.length > 1 ? `Part ${i + 1}` : 'It'} shows x ${p.x} to ${p.x + p.w}, y ${p.y} to ${p.y + p.h}`).join('. ');
+    const text = `[Only what changed; the rest of the ${shot.w}x${shot.h} screenshot is as before. ${places}. Give positions in the full screenshot, as on the rulers.]`;
+    return { kind: 'part', parts, items: [{ type: 'input_text', text }, ...urls.map(picture)] };
+  }
+
+  /** Stops a click that was aimed with the part's own pixels, going by what the names of things there say. */
+  async aimed(cmd, { shot, parts }) {
+    const meant = parts && cmd.label && readOff(parts, cmd.x, cmd.y);
+    if (!meant) return;
+    const [here, there] = await Promise.all([cmd, meant].map(({ x, y }) => {
+      const p = this.screen.toPhysical(shot, x, y);
+      return this.uia.nameAt(p.x, p.y);
+    }));
+    if (alike(cmd.label, there) && !alike(cmd.label, here)) throw new Error(`${cmd.x},${cmd.y} is where it is in the part; in the full screenshot that is ${meant.x},${meant.y}`);
   }
 
   buildInput(texts, shot, report, view) {
@@ -479,7 +477,7 @@ class Agent extends EventEmitter {
     // Another effort for the whole request would empty the cache, so it is changed with an item of its own, where the server takes those.
     const updates = !thrift.refused.has('updates');
     const fresh = !this.previousId;
-    if (fresh) this.chain = { model: choice.model, effort: updates ? choice.effort : effort, thinking: updates ? choice.effort : effort, custom, ttl: thrift.lifetime(choice.model), kept: thrift.warm(choice.model) ? 1024 : 0 };
+    if (fresh) this.chain = { model: choice.model, effort: updates ? choice.effort : effort, thinking: updates ? choice.effort : effort, custom, ttl: thrift.lifetime(choice.model), held: thrift.held(choice.model) };
     const { chain } = this;
     const before = [];
     if (fresh) {
@@ -537,9 +535,16 @@ class Agent extends EventEmitter {
     const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
     if (texts.length) this.granted = false; // a new instruction voids an earlier yes
+    if (texts.length && this.done) this.wish = `${this.wish} ${asked}`; // it goes on with this as well
     const { thrift } = this, idle = Date.now() - this.repliedAt;
     const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle, asked, busy: this.done > 0, passed: this.chain?.passed });
-    if (this.generation !== this.socket.generation || worn) this.handOver();
+    // "Clicking Next order" does not tell which orders are done, so he writes that down before the page is turned.
+    const sumUp = worn === 'long' && this.done > 0 && this.pendingCall && !this.summing;
+    if (this.generation !== this.socket.generation || (worn && !sumUp)) this.handOver();
+    else if (sumUp) {
+      this.summing = 'asked';
+      this.lastReport = `${this.lastReport || ''} ${SUM_UP}`.trim();
+    }
     this.ctl = new AbortController();
     const signal = this.ctl.signal;
     const hard = demanding(asked);
@@ -560,7 +565,7 @@ class Agent extends EventEmitter {
     // One step that has nothing to do with what came before, and needs the whole picture anyway, is cheapest on a page of its own.
     let seen = null;
     if (this.previousId && !this.done && !leans(asked) && thrift.passing(asked, choice.tier)) {
-      seen = await this.view(shot, asked);
+      seen = await this.view(shot);
       if (seen.kind === 'full') this.handOver();
     }
     const usual = choice.effort;
@@ -580,8 +585,10 @@ class Agent extends EventEmitter {
       batch = new Batch(this, shot, signal);
       lines = new LineStream((l) => batch.push(l), (op) => !signal.aborted && this.emit('state', 'acting', op === 'fill' ? 'Preparing the cells' : 'Writing'));
       try {
-        view = seen || (await this.view(shot, asked));
+        view = seen || (await this.view(shot));
         seen = null;
+        batch.parts = view.parts;
+        if (signal.aborted) throw new ApiError('interrupted', 'aborted'); // while getting ready, so nothing has been paid for yet
         request = this.body({ texts, shot, view, choice, effort });
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
@@ -621,9 +628,10 @@ class Agent extends EventEmitter {
     this.noteShown(view, shot);
 
     const { chain } = this, usage = response.usage || {};
-    thrift.learn({ model: chain.model, usage, tier: choice.tier, kept: request.previous_response_id && thrift.lapsed(idle) ? 0 : chain.kept, ttl: chain.ttl });
-    const d = usage.input_tokens_details || {};
-    chain.kept = request.prompt_cache_options ? (d.cached_tokens || 0) + (d.cache_write_tokens || 0) : usage.input_tokens || 0;
+    const d = usage.input_tokens_details || {}, fresh = !request.previous_response_id;
+    if (!fresh && thrift.lapsed(idle)) chain.held = {};
+    thrift.learn({ model: chain.model, usage, tier: choice.tier, held: chain.held, ttl: chain.ttl, size: fresh ? d.cached_tokens : 0, by: 'job' });
+    chain.held = { ...chain.held, [choice.tier]: request.prompt_cache_options ? (d.cached_tokens || 0) + (d.cache_write_tokens || 0) : usage.input_tokens || 0 };
     chain.thinking = effort;
     chain.custom = this.settings.get('instructions').trim();
     this.previousId = response.id;
@@ -641,7 +649,6 @@ class Agent extends EventEmitter {
     this.pendingImages = batch.images;
     this.lastReport = batch.report();
     this.lastActs = batch.acts;
-    this.byName = batch.ran > 0 && !batch.pointed;
     this.wantsAll = !!batch.wantsAll;
     this.failed = batch.failed || false;
     if (this.steps) this.steps.shown = true;
@@ -675,12 +682,10 @@ class Agent extends EventEmitter {
   /** Keeps track of what the model has seen, and of what it did not cost. */
   noteShown(view, shot) {
     const { saved } = this.thrift.ledger;
-    if (view.kind === 'same' || view.kind === 'list') saved.pictures++;
+    if (view.kind === 'same') saved.pictures++;
     if (view.kind === 'part') saved.parts++;
-    if (view.kind === 'list' || view.kind === 'part') this.partly++;
-    if (view.kind === 'full') this.partly = 0;
-    // A list shows no pixels, so whatever changed is still to be shown.
-    if (view.kind !== 'list') this.shown = shot.look ? { look: shot.look, w: shot.w, displayId: shot.displayId } : null;
+    if (view.kind !== 'same') this.partly = view.kind === 'part' ? this.partly + 1 : 0;
+    this.shown = shot.look ? { look: shot.look, w: shot.w, displayId: shot.displayId } : null;
   }
 
   /** Waits while the user is busy with the mouse or keyboard. Returns true if they were. */
@@ -713,12 +718,12 @@ class Agent extends EventEmitter {
       if (POINTER_OPS.has(cmd.op)) {
         inside(cmd.x, cmd.y);
         if (cmd.op === 'drag') inside(cmd.x2, cmd.y2);
+        if (BUTTON[cmd.op]) await this.aimed(cmd, batch);
       }
       cmd.points?.forEach((p) => inside(p.x, p.y));
       if (KEYBOARD_OPS.has(cmd.op) || extra?.keys) await this.landed();
       const later = ['click', 'double', 'press'].includes(cmd.op) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
       if (!later) await this.guard(cmd, at, signal);
-      if (POINTER_OPS.has(cmd.op) || cmd.op === 'stroke') batch.pointed = true;
       if (cmd.op !== 'move') {
         batch.touched = true;
         batch.settled = false;
@@ -825,6 +830,11 @@ class Agent extends EventEmitter {
         await this.read(cmd, batch);
         break;
       case 'note':
+        if (this.summing === 'asked') {
+          this.facts = this.facts.filter((f) => f !== this.progress); // this one replaces it
+          this.progress = cmd.text.slice(0, 400);
+          this.summing = 'told';
+        }
         this.facts.push(cmd.text.slice(0, 400));
         if (this.facts.length > 30) this.facts.shift();
         break;

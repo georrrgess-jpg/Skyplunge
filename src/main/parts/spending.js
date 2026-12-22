@@ -4,7 +4,11 @@
 
 const FRESH_MS = 10 * 60e3; // after this, "that" means something else
 
-const LAST = /^(?:how much|what) did (?:that|it|this|the last|that last)(?: (?:one|job|request|question|answer))?(?: just)? cost(?: me| you| us)?$/;
+const THAT = '(?:that|it|this|the last|that last)(?: (?:one|job|request|question|answer))?';
+const LAST = new RegExp(`^(?:(?:how much|what) did ${THAT}(?: just)? cost(?: me| you| us)?|how much (?:money )?did (?:you|we) (?:just )?(?:spend|use) on ${THAT})$`);
+// These may as well be about something in a shop, and so may the ones above when there was talk of prices.
+const MAYBE = new RegExp(`^(?:(?:how much|how expensive) was ${THAT}|what was the cost of ${THAT})$`);
+const PRICES = /[$£€¥]|\b(?:dollars?|euros?|pounds?|bucks|prices?|cheap\w*|buy\w*|tickets?|flights?|shop\w*)\b/i;
 const TOTAL = [
   /^how much (?:money )?(?:have|did) (?:i|we|you) (?:spent|spend|used|use|cost me|cost)(?: (?:so far|today|on you|on openai|this session|already|in total))*$/,
   /^(?:how much|what) (?:are|do) you (?:costing|cost)(?: me)?(?: so far| today)?$/,
@@ -22,9 +26,10 @@ function money(usd) {
 }
 
 function spending({ talk, agent }) {
-  let last, all, free, mine, answers;
+  let last, all, free, mine, answers, about;
   const reset = () => {
     last = null;
+    about = '';
     all = free = 0;
     answers = talk.chat?.last;
   };
@@ -36,6 +41,7 @@ function spending({ talk, agent }) {
   agent.on('spent', (s) => s.turns && book({ kind: 'job', ...s }));
   talk.on('cost', (usd) => usd === 0 && reset()); // he was woken up
   talk.on('caption', (c) => {
+    if (c.text && c.text !== mine) about = `${agent.running ? agent.wish : ''} ${c.text}`;
     // A job has its own report, and what he says about money is no request.
     if (c.kind !== 'done' || agent.running || !c.text || c.text === mine || c.text === 'Stopped.') return;
     const answer = talk.chat?.last;
@@ -54,15 +60,26 @@ function spending({ talk, agent }) {
     if (last.kind === 'answer') return `That answer cost ${money(last.usd)}${last.searches ? ', mostly for searching the web' : ''}. ${total()}`;
     return `That took ${last.turns === 1 ? 'one step' : `${last.turns} steps`} and cost ${money(last.usd)}. ${total()}`;
   };
+  const tell = (what) => ({ care: 'soon', run: async () => ({ answer: (mine = what()) }) });
+  /** The model decides what they mean, and knows this in case it is Bob himself. */
+  const passOn = () => {
+    const known = `If they ask what Bob himself cost: ${aboutLast()}`;
+    agent.remember('note', known);
+    if (agent.previousId) agent.note(known);
+    return null;
+  };
   const aboutAll = () => `${total()}${free ? ` I did ${free} of ${all} requests on this PC for free.` : ''}`;
 
   talk.use({
     match(text, { running, wasAsked }) {
-      if (running || wasAsked) return null;
+      if (wasAsked) return null;
       const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so)[ ,]+)*(?:bob[ ,]+)?/, '').replace(/,? (?:bob|please)$/, '').trim();
       const fresh = last && Date.now() - last.at < FRESH_MS;
-      const tell = TOTAL.some((re) => re.test(t)) ? aboutAll : fresh && LAST.test(t) ? aboutLast : null;
-      return tell && { care: 'soon', run: async () => ({ answer: (mine = tell()) }) };
+      // During a job "that" is not over yet, but the total can be told without disturbing it.
+      if (TOTAL.some((re) => re.test(t))) return tell(aboutAll);
+      if (running || !fresh) return null;
+      if (LAST.test(t) && !PRICES.test(about)) return tell(aboutLast);
+      return LAST.test(t) || MAYBE.test(t) ? { care: 'soon', run: async () => passOn() } : null;
     },
   });
   return { last: () => last };

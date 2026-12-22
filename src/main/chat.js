@@ -28,6 +28,8 @@ const ABOUT_NOW = new RegExp(
   ].join('|')})\\b`,
   'i',
 );
+// "How much was that?" is about something said or seen before, which no search can know.
+const VAGUE = /^\W*(?:and |so )?(?:how (?:much|expensive)|what) (?:was|is|did|does) (?:that|it|this|the cost of (?:that|it))\b\W*(?:\w+\W*)?$/i;
 // Questions that mean something only together with what was said before.
 const FOLLOWS = /^(?:what about|how about|why|really|are you sure|so|but|then)\b|\b(?:one|ones|there|then|him|her|his|their|its|bigger|better|older|first|second|last|else|you (?:said|told|mean))\b/i;
 const followsUp = (text) => text.trim().split(/\s+/).length <= 4 || leans(text) || FOLLOWS.test(text);
@@ -53,18 +55,39 @@ class Chat {
    */
   async ask(text, { signal, onSentence, onText, onCost } = {}) {
     this.last = { usd: 0, searches: 0, at: Date.now() };
-    const search = this.search && ABOUT_NOW.test(text) ? 'offered' : this.search ? 'on request' : 'off';
+    const search = !this.search ? 'off' : ABOUT_NOW.test(text) && !VAGUE.test(text) ? 'offered' : 'on request';
     const about = { signal, onSentence, onText, onCost };
-    let answer;
-    try {
-      answer = await this.once(text, { ...about, search });
-    } catch (e) {
-      if (signal?.aborted || e.spoken || ['auth', 'quota', 'network'].includes(e.code)) throw e;
-      if (!this.thrift.concede(e, e.body || {}) && search === 'offered' && /invalid|unsupported|tool|not_found|400/.test(`${e.code} ${e.message}`)) this.search = false; // this account may not allow searching
-      return this.once(text, { ...about, search: 'off' });
-    }
+    const answer = await this.sure(text, { ...about, search });
     if (answer.outcome !== 'search') return answer;
-    return this.once(text, { ...about, search: search === 'on request' ? 'offered' : 'off' });
+    return this.sure(text, { ...about, search: search === 'on request' ? 'offered' : 'off' });
+  }
+
+  /**
+   * Tries again without what the server may have minded: first the search, which not
+   * every account has, and only when it wasn't that, something that just saves money.
+   */
+  async sure(text, { search: wanted, ...about }) {
+    let search = wanted, minded = false;
+    for (let tries = 0; ; tries++) {
+      try {
+        const answer = await this.once(text, { ...about, search });
+        if (minded) this.search = false;
+        this.thrift.proven('question');
+        return answer;
+      } catch (e) {
+        const over = about.signal?.aborted || e.spoken || tries >= 4 || ['auth', 'quota', 'network'].includes(e.code);
+        if (!over && search === 'offered') {
+          search = 'off';
+          minded = /invalid|unsupported|tool|not_found|400/.test(`${e.code} ${e.message}`);
+          continue;
+        }
+        const other = !over && this.thrift.concede(e, e.body || {}, 'question');
+        if (over) this.thrift.recant('question');
+        if (over || (!other && tries)) throw e;
+        search = wanted;
+        minded = false;
+      }
+    }
   }
 
   async once(text, { signal, onSentence, onText, onCost, search = 'off' }) {
