@@ -1,0 +1,309 @@
+'use strict';
+// Small facts Bob works out by himself: units, percentages, dates, the time
+// somewhere else, spelling, a coin. Whatever needs knowledge of the world
+// or has two right answers is left to the model.
+const { number, ONES, TENS } = require('./language');
+
+const show = (n) => Number(n.toPrecision(Math.abs(n) >= 1000 ? 8 : 4)).toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) >= 1000 ? 1 : Math.abs(n) >= 1 ? 2 : 4 });
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// --- units ----------------------------------------------------------------------
+// [one, many, what people say, how much of the first unit in the group]
+const UNITS = {
+  length: [['metre', 'metres', 'meters?|metres?|m', 1], ['centimetre', 'centimetres', 'centimet(?:er|re)s?|cms?', 0.01], ['millimetre', 'millimetres', 'millimet(?:er|re)s?|mms?', 0.001], ['kilometre', 'kilometres', 'kilomet(?:er|re)s?|kms?|k', 1000], ['inch', 'inches', 'inch(?:es)?', 0.0254], ['foot', 'feet', 'foot|feet|ft', 0.3048], ['yard', 'yards', 'yards?|yds?', 0.9144], ['mile', 'miles', 'miles?', 1609.344]],
+  weight: [['gram', 'grams', 'gram(?:me)?s?|g', 1], ['kilo', 'kilos', 'kilo(?:gram(?:me)?)?s?|kgs?', 1000], ['milligram', 'milligrams', 'milligram(?:me)?s?|mgs?', 0.001], ['pound', 'pounds', 'pounds?|lbs?', 453.59237], ['ounce', 'ounces', 'ounces?|oz', 28.349523125], ['stone', 'stone', 'stones?', 6350.29318], ['tonne', 'tonnes', 'tonnes?|metric tons?', 1e6]],
+  volume: [['litre', 'litres', 'lit(?:er|re)s?|l', 1], ['millilitre', 'millilitres', 'millilit(?:er|re)s?|mls?', 0.001], ['cup', 'cups', 'cups?', 0.2365882365], ['tablespoon', 'tablespoons', 'tablespoons?|tbsps?', 0.01478676478], ['teaspoon', 'teaspoons', 'teaspoons?|tsps?', 0.00492892159], ['pint', 'pints', 'pints?', 0.473176473], ['quart', 'quarts', 'quarts?', 0.946352946], ['gallon', 'gallons', 'gallons?', 3.785411784], ['fluid ounce', 'fluid ounces', '(?:fluid |fl )?(?:ounces?|oz)', 0.02957352956]],
+  time: [['second', 'seconds', 'seconds?|secs?', 1], ['minute', 'minutes', 'minutes?|mins?', 60], ['hour', 'hours', 'hours?|hrs?', 3600], ['day', 'days', 'days?', 86400], ['week', 'weeks', 'weeks?', 604800], ['fortnight', 'fortnights', 'fortnights?', 1209600]],
+  data: [['megabyte', 'megabytes', 'megabytes?|megs?|mbs?', 1], ['kilobyte', 'kilobytes', 'kilobytes?|kbs?', 0.001], ['gigabyte', 'gigabytes', 'gigabytes?|gigs?|gbs?', 1000], ['terabyte', 'terabytes', 'terabytes?|tbs?', 1e6]],
+  speed: [['kilometre an hour', 'kilometres an hour', '(?:kilomet(?:er|re)s?|kms?) (?:per|an) hour|kph|kmh|km/h', 1], ['mile an hour', 'miles an hour', 'miles? (?:per|an) hour|mph', 1.609344], ['metre a second', 'metres a second', '(?:meters?|metres?) (?:per|a) second|m/s', 3.6], ['knot', 'knots', 'knots?', 1.852]],
+  area: [['square metre', 'square metres', 'square (?:meters?|metres?)', 1], ['square foot', 'square feet', 'square (?:foot|feet|ft)', 0.09290304], ['acre', 'acres', 'acres?', 4046.8564224], ['hectare', 'hectares', 'hectares?', 10000], ['square kilometre', 'square kilometres', 'square (?:kilomet(?:er|re)s?|kms?)', 1e6], ['square mile', 'square miles', 'square miles?', 2589988.110336]],
+  heat: [['degree Celsius', 'degrees Celsius', '(?:degrees? )?(?:celsius|centigrade|c)', 1], ['degree Fahrenheit', 'degrees Fahrenheit', '(?:degrees? )?(?:fahrenheit|f)', 1]],
+};
+const FOUND = Object.entries(UNITS).flatMap(([group, list]) => list.map(([one, many, said, worth]) => ({ group, one, many, worth, re: new RegExp(`^(?:${said})$`, 'i') })));
+const unitsNamed = (said) => FOUND.filter((u) => u.re.test(said.trim().replace(/^°/, '')));
+
+const WORD = `(?:an?|half|${Object.keys(TENS).join('|')}|${[...ONES].reverse().join('|')}|hundred|thousand|million)`;
+const NUMBER = `(?:(?:-|minus )?\\d[\\d,]*(?:\\.\\d+)?(?: and a (?:half|quarter))?|(?:minus )?${WORD}(?:[ -](?:${WORD}|and|point|quarter))*)`;
+/** "5", "minus 10", "two and a half", "half a", "one point five" */
+function amount(said) {
+  let t = String(said).toLowerCase().trim().replace(/(\d),(?=\d{3})/g, '$1');
+  const sign = /^(?:minus |-)/.test(t) ? -1 : 1;
+  t = t.replace(/^(?:minus |-)/, '');
+  if (/^(?:a|an)$/.test(t)) return sign;
+  if (/^half(?: an?)?$/.test(t)) return sign / 2;
+  const half = / and a half$/.test(t) ? 0.5 : / and a quarter$/.test(t) ? 0.25 : 0;
+  t = t.replace(/ and a (?:half|quarter)$/, '');
+  const point = /^(.+) point (.+)$/.exec(t);
+  if (point) {
+    const after = point[2].split(' ').map((w) => ONES.indexOf(w));
+    const whole = number(point[1]);
+    return whole === null || after.some((n) => n < 0 || n > 9) ? null : sign * Number(`${whole}.${after.join('')}`);
+  }
+  const n = number(t);
+  return n === null ? null : sign * (n + half);
+}
+
+function converted(n, from, to) {
+  if (from.group !== 'heat') return (n * from.worth) / to.worth;
+  return from.one === to.one ? n : /Celsius/.test(to.one) ? ((n - 32) * 5) / 9 : (n * 9) / 5 + 32;
+}
+
+const CONVERT = [
+  // [pattern, which group holds the number, what it is in, what they want]
+  [`^how many (.+?) (?:are |is )?(?:there )?(?:in|to|make|makes|make up) (${NUMBER}) (.+)$`, 2, 3, 1],
+  [`^how many (.+?) (?:is|are|does) (${NUMBER}) (.+?)(?: make)?$`, 2, 3, 1],
+  [`^(?:convert|change|turn) (${NUMBER}) (.+?) (?:to|into|in) (.+)$`, 1, 2, 3],
+  [`^(?:what(?:'s| is| are)|how much (?:is|are)|how (?:long|far|heavy|hot|cold|tall|big) (?:is|are)|and)? ?(${NUMBER}) (.+?) (?:in|to|into|as) (.+)$`, 1, 2, 3],
+  [`^(${NUMBER}) (.+?) (?:is|equals|makes) how many (.+)$`, 1, 2, 3],
+].map(([re, ...at]) => [new RegExp(re, 'i'), ...at]);
+
+/** "5 feet 11 inches", for how tall somebody is. */
+function feet(metres) {
+  const inches = Math.round(metres / 0.0254);
+  return `${Math.floor(inches / 12)} feet ${inches % 12 || ''}`.trim() + (inches % 12 ? ` ${inches % 12 === 1 ? 'inch' : 'inches'}` : '');
+}
+
+function units(t) {
+  let label = '';
+  // "5 foot 10 in centimetres", "5 feet and 10 inches"
+  t = t.replace(/\b(\d+|\w+) ?(?:foot|feet|ft|')(?: and)? (\d+|\w+)(?: ?(?:inch(?:es)?|"))?(?= (?:in|to|into) )/i, (all, a, b) => {
+    const f = amount(a), i = amount(b);
+    if (f === null || i === null || i >= 12) return all;
+    label = `${show(f)} foot ${show(i)}`;
+    return `${f * 12 + i} inches`;
+  });
+  for (const [re, n, from, to] of CONVERT) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const much = amount(m[n]);
+    if (much === null) continue;
+    for (const a of unitsNamed(m[from])) {
+      const b = unitsNamed(m[to]).find((u) => u.group === a.group && u.one !== a.one);
+      if (!b) continue;
+      const v = converted(much, a, b);
+      const about = b.group === 'time' ? '' : Math.abs(v * 100 - Math.round(v * 100)) > 0.02 && Math.abs(v) >= 1 ? 'about ' : '';
+      const tall = b.one === 'foot' && a.group === 'length' && a.one !== 'inch' && v >= 3 && v < 9 ? `, or ${feet(much * a.worth)}` : '';
+      return { answer: `${label || `${show(much)} ${Math.abs(much) === 1 || Math.abs(much) === 0.5 ? a.one : a.many}`} is ${about}${show(v)} ${show(v) === '1' ? b.one : b.many}${tall}.` };
+    }
+  }
+  return null;
+}
+
+// --- percentages ------------------------------------------------------------------
+const MONEY = '(?:[$£€] ?)?', CASH = '(?: ?(?:dollars?|pounds?|euros?|bucks|quid))?', PC = '(?: ?%| per ?cent)';
+const SHARES = [
+  [`^${NUMBER_('p')}${PC} off(?: of)? ${MONEY}${NUMBER_('n')}${CASH}$`, (p, n) => `${show(n * (1 - p / 100))}. That’s ${show((n * p) / 100)} off.`],
+  [`^(?:an? )?${NUMBER_('p')}${PC} tip (?:on|for|of) ${MONEY}${NUMBER_('n')}${CASH}$`, (p, n) => `${show((n * p) / 100)}. With the tip that makes ${show(n * (1 + p / 100))}.`],
+  [`^(?:the |a )?tip on ${MONEY}${NUMBER_('n')}${CASH} at ${NUMBER_('p')}${PC}$`, (p, n) => `${show((n * p) / 100)}. With the tip that makes ${show(n * (1 + p / 100))}.`],
+  [`^${MONEY}${NUMBER_('n')}${CASH} (?:plus|and|with|add) (?:an? )?${NUMBER_('p')}${PC}(?: (?:tax|vat|tip|on top))?$`, (p, n) => `${show(n * (1 + p / 100))}.`],
+  [`^${MONEY}${NUMBER_('n')}${CASH} (?:minus|less|take away|with) (?:an? )?${NUMBER_('p')}${PC}(?: (?:discount|off))?$`, (p, n) => `${show(n * (1 - p / 100))}.`],
+].map(([re, say]) => [new RegExp(re, 'i'), say]);
+function NUMBER_(name) {
+  return `(?<${name}>${NUMBER})`;
+}
+const PARTS = { half: 0.5, third: 1 / 3, quarter: 0.25, fifth: 0.2, tenth: 0.1, 'two thirds': 2 / 3, 'three quarters': 0.75 };
+const PART = new RegExp(`^(?:a |one )?(${Object.keys(PARTS).reverse().join('|')}) of ${MONEY}${NUMBER_('n')}${CASH}$`, 'i');
+const OF = [
+  new RegExp(`^(?:percentage|percent|per cent) of ${NUMBER_('n')} is ${NUMBER_('k')}$`, 'i'),
+  new RegExp(`^${NUMBER_('k')} is (?:what|which) (?:percentage|percent|per cent) of ${NUMBER_('n')}$`, 'i'),
+  new RegExp(`^(?:percentage|percent|per cent) is ${NUMBER_('k')} (?:of|out of) ${NUMBER_('n')}$`, 'i'),
+  new RegExp(`^${NUMBER_('k')} (?:out of|of) ${NUMBER_('n')} (?:as|in) (?:a )?(?:percentage|percent|per cent)$`, 'i'),
+];
+
+function shares(t) {
+  const q = t.replace(/^(?:what(?:'s| is| would be| would)?|which|how much(?: is|'s| would be)?|calculate|work out|and) (?:be )?/i, '');
+  for (const [re, say] of SHARES) {
+    const m = re.exec(q);
+    const p = m && amount(m.groups.p), n = m && amount(m.groups.n);
+    if (m && p !== null && n !== null) return { answer: say(p, n) };
+  }
+  const part = PART.exec(q), whole = part && amount(part.groups.n);
+  if (part && whole !== null) return { answer: `${show(whole * PARTS[part[1].toLowerCase()])}.` };
+  for (const re of OF) {
+    const m = re.exec(q);
+    const k = m && amount(m.groups.k), n = m && amount(m.groups.n);
+    if (m && k !== null && n) return { answer: `${show((k / n) * 100)}%.` };
+  }
+  return null;
+}
+
+// --- dates ------------------------------------------------------------------------
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const ORDINAL = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ');
+const DAY = 864e5;
+const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const apart = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
+
+/** Easter Sunday (the Gregorian one). */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return new Date(y, Math.floor(n / 31) - 1, (n % 31) + 1);
+}
+// Only those that fall on the same day everywhere. Mother's Day and Thanksgiving depend on where you live.
+const HOLIDAYS = [
+  [/^christmas(?: day)?|xmas$/, 'Christmas', (y) => new Date(y, 11, 25)], [/^christmas eve$/, 'Christmas Eve', (y) => new Date(y, 11, 24)], [/^boxing day$/, 'Boxing Day', (y) => new Date(y, 11, 26)],
+  [/^new year'?s?(?: day)?$/, 'New Year’s Day', (y) => new Date(y, 0, 1)], [/^new year'?s? eve$/, 'New Year’s Eve', (y) => new Date(y, 11, 31)], [/^(?:st\.? |saint )?valentine'?s?(?: day)?$/, 'Valentine’s Day', (y) => new Date(y, 1, 14)],
+  [/^halloween$/, 'Halloween', (y) => new Date(y, 9, 31)], [/^(?:st\.?|saint) patrick'?s?(?: day)?$/, 'St Patrick’s Day', (y) => new Date(y, 2, 17)], [/^april fools?'?s?(?: day)?$/, 'April Fools’ Day', (y) => new Date(y, 3, 1)],
+  [/^easter(?: sunday)?$/, 'Easter', easter], [/^good friday$/, 'Good Friday', (y) => plus(easter(y), -2)], [/^easter monday$/, 'Easter Monday', (y) => plus(easter(y), 1)],
+].map(([re, name, on]) => [new RegExp(`^(?:${re.source.replace(/^\^|\$$/g, '')})$`), name, on]);
+
+const nth = (said) => {
+  const m = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(said);
+  if (m) return Number(m[1]);
+  const [a, b] = said.split(/[ -]/);
+  if (said === 'thirtieth') return 30;
+  return b ? (TENS[a] || NaN) + ORDINAL.indexOf(b) + 1 : ORDINAL.indexOf(a) + 1 || NaN;
+};
+const ON = `(\\d{1,2}(?:st|nd|rd|th)?|(?:(?:twenty|thirty)[ -])?(?:${ORDINAL.join('|')}|thirtieth))`;
+const DATED = [new RegExp(`^(?:the )?(${MONTHS.join('|')}) (?:the )?${ON}(?:,? (\\d{4}))?$`), new RegExp(`^(?:the )?${ON} (?:of )?(${MONTHS.join('|')})(?:,? (\\d{4}))?$`)];
+
+/**
+ * A day by name, or null when it could be two.
+ * @returns { date, name, plain } where `plain` means that the name says the date already
+ */
+function dayOf(said, now) {
+  const t = said.toLowerCase().trim(), today = day(now);
+  if (t === 'today') return { date: today, name: 'Today' };
+  if (t === 'tomorrow') return { date: plus(today, 1), name: 'Tomorrow' };
+  if (t === 'yesterday') return { date: plus(today, -1), name: 'Yesterday' };
+  if (t === 'the day after tomorrow') return { date: plus(today, 2), name: 'The day after tomorrow' };
+  if (t === 'the day before yesterday') return { date: plus(today, -2), name: 'The day before yesterday' };
+  let m = /^(?:in )?(.+?) (days?|weeks?|months?)(?:'? time| from (?:now|today)| (ago))?$/.exec(t);
+  const n = m && (t.startsWith('in ') || /(?:time|from (?:now|today)|ago)$/.test(t)) ? amount(m[1]) : null;
+  if (n !== null && n % 1 === 0 && !/month/.test(m[2])) return { date: plus(today, (m[3] ? -1 : 1) * n * (/week/.test(m[2]) ? 7 : 1)), name: '' };
+  const about = /^(.+?)(?: (this year|next year|\d{4}))?$/.exec(t), year = !about[2] ? 0 : about[2] === 'this year' ? now.getFullYear() : about[2] === 'next year' ? now.getFullYear() + 1 : Number(about[2]);
+  const coming = (on) => {
+    const y = year || now.getFullYear(), date = on(y);
+    return year || date >= today ? date : on(y + 1);
+  };
+  m = /^(?:this |the coming )?(\w+day)$/.exec(t);
+  if (m && DAYS.includes(m[1])) {
+    const k = (DAYS.indexOf(m[1]) - today.getDay() + 7) % 7;
+    return k ? { date: plus(today, k), name: upper(m[1]) } : null; // today, or in a week?
+  }
+  for (const [re, name, on] of HOLIDAYS) if (re.test(about[1])) return { date: coming(on), name };
+  for (const [k, re] of DATED.entries()) {
+    m = re.exec(about[1]);
+    if (!m) continue;
+    const month = MONTHS.indexOf(k ? m[2] : m[1]), d = nth(k ? m[1] : m[2]);
+    const on = (y) => new Date(y, month, d);
+    const date = m[3] ? on(Number(m[3])) : coming(on);
+    return date.getMonth() === month && d >= 1 ? { date, name: `${upper(MONTHS[month])} ${d}`, plain: true } : null;
+  }
+  return null;
+}
+
+const long = (d, now) => `${upper(DAYS[d.getDay()])}, ${upper(MONTHS[d.getMonth()])} ${d.getDate()}${d.getFullYear() === now.getFullYear() ? '' : `, ${d.getFullYear()}`}`;
+const verb = (d, now) => (day(d) < day(now) ? 'was' : 'is');
+
+function dates(t, now) {
+  let m;
+  t = t.replace(/^what(?:'s| is| was) (yesterday|tomorrow)'s (?:date|day)$/i, "what's the date $1");
+  if (/^(?:what|which) year is (?:it|this)(?: now)?$/i.test(t)) return { answer: `It’s ${now.getFullYear()}.` };
+  if (/^(?:what|which) month is (?:it|this)(?: now)?$/i.test(t)) return { answer: `It’s ${upper(MONTHS[now.getMonth()])}.` };
+  m = /^how many (days|weeks|sleeps) (?:are there |is it |are left |left |do i have |have i got )*(?:until|till|til|to|before) (.+)$/i.exec(t) || /^how (long|far)(?:'s| is)?(?: it)? (?:until|till|til|to|before|away is|off is) (.+)$/i.exec(t);
+  if (m) {
+    const to = dayOf(m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
+    if (!to || !to.name || n < 0) return null;
+    if (n === 0) return { answer: `${to.name} is today!`, mood: 'happy' };
+    const weeks = /week/i.test(m[1]) ? Math.floor(n / 7) : 0, left = n % 7;
+    const days = `${n} ${n === 1 ? 'day' : 'days'}`;
+    return { answer: weeks ? `${weeks} ${weeks === 1 ? 'week' : 'weeks'}${left ? ` and ${left} ${left === 1 ? 'day' : 'days'}` : ''} until ${to.name}.` : `${days} until ${to.name}.` };
+  }
+  m = /^how many days (?:are )?(?:there )?(?:in|has) (january|february|march|april|may|june|july|august|september|october|november|december)$/i.exec(t);
+  if (m) {
+    const k = MONTHS.indexOf(m[1].toLowerCase());
+    return { answer: `${upper(MONTHS[k])} has ${new Date(now.getFullYear(), k + 1, 0).getDate()} days${k === 1 ? ' this year' : ''}.` };
+  }
+  m = /^how many days (?:are )?(?:there )?between (.+) and (.+)$/i.exec(t);
+  if (m) {
+    const a = dayOf(m[1], now), b = dayOf(m[2], now);
+    if (!a?.name || !b?.name) return null;
+    return { answer: `${Math.abs(apart(a.date, b.date))} days.` };
+  }
+  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is)|what(?:'s| is| was| will) the (?:date|day)(?: be)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
+  if (!m) return null;
+  const said = m[1].replace(/^(?:be )?(?:on )?/i, '');
+  const to = dayOf(said, now);
+  if (!to || /^today$/i.test(said)) return null; // the clock on this machine says that
+  if (to.plain) return { answer: `${to.name}${to.date.getFullYear() === now.getFullYear() ? '' : `, ${to.date.getFullYear()}`} ${verb(to.date, now)} a ${upper(DAYS[to.date.getDay()])}.` };
+  return { answer: `${to.name && !DAYS.includes(to.name.toLowerCase()) ? `${to.name} ${verb(to.date, now)}${/^(?:the day|tomorrow|yesterday)/i.test(to.name) ? '' : ' on'} ` : `${verb(to.date, now) === 'was' ? 'That was' : 'That’s'} `}${long(to.date, now)}.` };
+}
+
+// --- the time somewhere else ---------------------------------------------------------
+// Cities that have no zone of their own, and countries with one time for all.
+const PLACES = {
+  'America/New_York': 'new york city|nyc|boston|washington|washington dc|miami|atlanta|philadelphia|orlando|florida|eastern time|the east coast|montreal|ottawa', 'America/Chicago': 'dallas|houston|austin|texas|new orleans|minneapolis|central time', 'America/Denver': 'colorado|salt lake city|mountain time',
+  'America/Los_Angeles': 'la|san francisco|san diego|seattle|california|portland|las vegas|vegas|silicon valley|pacific time|the west coast', 'Pacific/Honolulu': 'hawaii', 'America/Mexico_City': 'mexico city', 'America/Sao_Paulo': 'sao paulo|são paulo|rio|rio de janeiro', 'America/Argentina/Buenos_Aires': 'buenos aires|argentina',
+  'Europe/London': 'england|the uk|uk|britain|great britain|scotland|wales|manchester|edinburgh|glasgow|liverpool|birmingham', 'Europe/Dublin': 'ireland', 'Europe/Paris': 'france|lyon|marseille|nice', 'Europe/Berlin': 'germany|munich|hamburg|frankfurt|cologne', 'Europe/Madrid': 'barcelona|seville|valencia', 'Europe/Rome': 'italy|milan|venice|florence|naples',
+  'Europe/Amsterdam': 'the netherlands|netherlands|holland|rotterdam', 'Europe/Brussels': 'belgium', 'Europe/Zurich': 'switzerland|geneva', 'Europe/Vienna': 'austria', 'Europe/Stockholm': 'sweden', 'Europe/Oslo': 'norway', 'Europe/Copenhagen': 'denmark', 'Europe/Helsinki': 'finland', 'Europe/Warsaw': 'poland|krakow', 'Europe/Athens': 'greece', 'Europe/Kiev': 'kyiv|ukraine', 'Europe/Istanbul': 'turkey', 'Europe/Prague': 'the czech republic', 'Europe/Budapest': 'hungary', 'Europe/Bucharest': 'romania',
+  'Asia/Tokyo': 'japan|osaka|kyoto', 'Asia/Seoul': 'south korea|korea', 'Asia/Shanghai': 'china|beijing', 'Asia/Calcutta': 'kolkata|india|mumbai|delhi|new delhi|bangalore|bengaluru|chennai|hyderabad', 'Asia/Dubai': 'abu dhabi|the uae|uae', 'Asia/Jerusalem': 'israel|tel aviv', 'Asia/Karachi': 'pakistan|lahore', 'Asia/Bangkok': 'thailand|phuket', 'Asia/Manila': 'the philippines|philippines', 'Asia/Saigon': 'ho chi minh city|vietnam|hanoi', 'Asia/Taipei': 'taiwan', 'Asia/Riyadh': 'saudi arabia', 'Asia/Dhaka': 'bangladesh',
+  'Australia/Sydney': 'canberra', 'Pacific/Auckland': 'new zealand|wellington', 'Africa/Cairo': 'egypt', 'Africa/Johannesburg': 'south africa|cape town', 'Africa/Lagos': 'nigeria', 'Africa/Nairobi': 'kenya', 'Africa/Casablanca': 'morocco|marrakech', UTC: 'utc|gmt|greenwich',
+};
+let zones = null;
+function zoneOf(place) {
+  if (!zones) {
+    zones = new Map();
+    // "Louisville" and such are the last part of the name, and a city can be there once only.
+    for (const z of Intl.supportedValuesOf('timeZone')) if (/^(?:Africa|America|Asia|Atlantic|Australia|Europe|Pacific|Indian)\//.test(z)) zones.set(z.split('/').at(-1).replace(/_/g, ' ').toLowerCase(), z);
+    for (const [z, names] of Object.entries(PLACES)) for (const n of names.split('|')) zones.set(n, z);
+  }
+  return zones.get(place.toLowerCase().replace(/[.]/g, '').trim()) || null;
+}
+
+function elsewhere(t, now) {
+  const m = /^(?:what(?:'s| is) the (?:current |local )?time(?: right now)?|what time(?: is it| it is|'s it)?(?: right now)?|(?:the |current )?time|tell me the time|do you know what time it is) (?:over )?in (.{2,30}?)(?: (?:right )?now| at the moment| currently| today)?$/i.exec(t);
+  const zone = m && zoneOf(m[1]);
+  if (!zone) return null;
+  const there = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hourCycle: undefined }).format(now);
+  const dayThere = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(now), here = upper(DAYS[now.getDay()]);
+  const name = m[1].replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()).replace(/^The /, 'the ').replace(/^(?:Uk|Uae|Nyc|La|Utc|Gmt)$/i, (w) => w.toUpperCase()).replace(/ (?:Dc)$/, ' DC');
+  return { answer: `It’s ${there}${dayThere === here ? '' : ` on ${dayThere}`} in ${name}.` };
+}
+
+// --- the rest -------------------------------------------------------------------------
+const NOT_SPELLED = /^(?:it|that|this|them|these|those|check|checker|my|his|her|your|their name|a|the|out|cast|bound|correctly|right|better|so|well|casters?)\b/i;
+function spelling(t) {
+  const m = /^(?:how (?:do|would|should) (?:you|i|we) spell|how(?:'s| is)|spell|what's the spelling of|what is the spelling of|how to spell) (?:the word )?["“]?([\p{L}'’-]+(?: [\p{L}'’-]+)??)["”]?(?: (spelled|spelt))?$/iu.exec(t);
+  if (!m || (/^how(?:'s| is) /i.test(t) && !m[2]) || NOT_SPELLED.test(m[1])) return null;
+  const letters = m[1].toUpperCase().replace(/[^\p{L} ]/gu, '');
+  if (letters.length < 3 || letters.length > 30) return null;
+  return { answer: `${upper(m[1])}: ${letters.split(' ').map((w) => [...w].join(', ')).join('; ')}.` };
+}
+
+const roll = (n) => 1 + Math.floor(Math.random() * n);
+function chance(t) {
+  if (/^(?:flip|toss) (?:me )?a coin$|^heads or tails$/i.test(t)) return { answer: roll(2) === 1 ? 'Heads!' : 'Tails!', about: 'coin', mood: 'happy' };
+  const dice = /^(?:roll|throw) (?:me )?(?:(a|one|two|the) )?(die|dice)$/i.exec(t);
+  if (dice) {
+    if (!/two/i.test(dice[1] || '')) return { answer: `${roll(6)}!`, about: 'dice', mood: 'happy' };
+    const [a, b] = [roll(6), roll(6)];
+    return { answer: `${a} and ${b}, that’s ${a + b}.`, about: 'dice', mood: 'happy' };
+  }
+  const m = new RegExp(`^(?:pick|choose|give me|say|tell me|think of) (?:a|any|me a) (?:random )?number (?:between|from) (${NUMBER}) (?:and|to) (${NUMBER})$`, 'i').exec(t);
+  const [a, b] = m ? [amount(m[1]), amount(m[2])] : [];
+  return m && Number.isInteger(a) && Number.isInteger(b) && a < b ? { answer: `${a + roll(b - a + 1) - 1}.`, about: 'number', mood: 'happy' } : null;
+}
+
+// What Bob himself has used up. The session knows how much that is.
+const SPENT = /^how much (?:money )?(?:(?:have|did|do) you cost(?: me)?|(?:have i|did i|have we|am i|are we) (?:spent|spend|spending)(?: on (?:you|bob|this))|(?:has|did) (?:this|talking to you|this session|this chat|using you) cost(?: me)?)(?: (?:so far|today|now|already|until now|this time|to (?:run|use)))*$/i;
+const JUST_NOW = /^(?:and )?(?:how much did (?:that|this)(?: (?:job|one|last one|request))? cost(?: me| us)?|what did (?:that|this) cost(?: me| us)?)$/i;
+
+/**
+ * An answer that takes no more than arithmetic, a calendar or a clock, or null.
+ * @param spoken when typed, "how do you spell" comes with a guess that may be wrong
+ * @param recent true when Bob just did something; "how much did that cost" is about him only then
+ */
+function facts(text, { now = new Date(), spoken = false, recent = false } = {}) {
+  const t = text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|and|well|oh)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?:tell me |work out |calculate |check )?|(?:please )?tell me |do you know |quickly |please )?/i, '').replace(/(?:[\s,]+(?:please|for me|bob|thanks|again|exactly|roughly))+$/i, '');
+  if (t.length < 4 || t.length > 90) return null;
+  if (SPENT.test(t) || (recent && JUST_NOW.test(t))) return { about: 'cost', answer: '', job: JUST_NOW.test(t) };
+  const found = shares(t) || units(t) || dates(t, now) || elsewhere(t, now) || (spoken && spelling(t)) || chance(t);
+  return found ? { mood: 'happy', ...found } : null;
+}
+
+module.exports = { facts, units, dates, dayOf, easter, zoneOf, amount };

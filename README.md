@@ -81,7 +81,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 
 ## Privacy and safety
 
-- Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. Mute or rest him when that matters.
+- Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation, with up to 80 names to listen for: programs, open windows and tabs. Mute or rest him when that matters.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
@@ -102,7 +102,8 @@ npm run dist     # builds the installer, on Windows
 | --- | --- |
 | `src/main/agent.js` | Runs the model's commands as they stream in |
 | `src/main/session.js` | Listening, instant commands, stop and approvals |
-| `src/main/local.js` | Which words run instantly |
+| `src/main/local.js`, `language.js`, `phrases.js`, `names.js` | What people say, and which of it runs instantly |
+| `src/main/facts.js`, `hearing.js`, `system.js` | Units, dates and percentages; names to listen for; volume and brightness |
 | `src/main/guides.js` | What he knows about each program |
 | `src/main/markup.js`, `clip.js`, `files.js` | Formatting, the clipboard, finding documents |
 | `src/main/quick.js`, `chat.js`, `weather.js` | Answers that need no hands |

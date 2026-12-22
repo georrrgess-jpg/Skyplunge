@@ -8,10 +8,10 @@ const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
 const { straight, tidy, loose, repaired, takenBack, secondThought, amended, Phrases } = require('./language');
 const {
-  P, SITES, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, NOT_WORTH, OWN, place, lookFor,
+  P, SITES, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, NOT_WORTH, OWN, place, lookFor, somewhere,
 } = require('./phrases');
 const { pageTitle } = require('./guides');
-const { ofSite } = require('./apps');
+const { ofSite, fits, isBrowser } = require('./apps');
 
 /** What is left when nobody is being polite; '' when nothing was asked at all ("um, Bob?"). */
 const clean = (text) => tidy(text) || straight(text).replace(/\b(?:um+|uh+|erm?|hmm+|hey|hi|hello|bob|please)\b|[^\p{L}\p{N}' ]/giu, ' ').trim();
@@ -34,12 +34,22 @@ P.add('(make|create) [me] [(a|an)] google (doc|document|sheet|spreadsheet|presen
 P.add(["what's the time", '(what|which) time is it', 'what is the time', '(tell|give) me the time', 'tell me what (time it is|the time is)', '(have|do) you (got|have|know) the time', 'time please', 'what time do you have'], () => ({ kind: 'time' }));
 P.add(["(what's|what is|tell me|give me) (the date|today's date|the date today|today's day)", "what's today", 'what is today', 'what day is it [today]', 'what day (of the week is it|is today|of the week is today) [today]', "what's the day today", 'tell me what (day|date) it is', 'which day is it [today]'], () => ({ kind: 'date' }));
 
-P.add(['<open> {name}', "(get|have|need|want|i need|i want|i'd like|let's have) {name} (open|opened|open up|up and running|running)"], ({ name }, c, t) => (/^(?:get|have|need|want|i |let)/i.test(t) && NOT_A_NAME.test(name) ? null : openAll(name.replace(/^up /i, ''), c)));
+// A tab of its own is what a page gets anyway.
+P.add(['<open> {name} in (a|another) [new] tab', '[<open>] [(a|another)] [new] tab (with|for|at|to) {name}', '[<open>] [(a|another)] new {name} tab'], ({ name }, c) => {
+  const found = !NOT_A_NAME.test(name) && opener(name, c), site = found && (found.target?.startsWith('http') ? found.target : siteFor(name));
+  return site ? openStep(titled(bare(name)), { target: site }) : null;
+});
+P.add(['<open> {name}', '(start|fire|boot|open|load) {name} up', "(get|have|need|want|i need|i want|i'd like|let's have) {name} (open|opened|open up|up and running|running)"], ({ name }, c, t) => {
+  if ((/^(?:get|have|need|want|i |let)/i.test(t) && NOT_A_NAME.test(name)) || /^give me (?:the|my|some|an?|your) /i.test(t)) return null; // "give me the news" is not for the News app
+  // Most programs have settings of their own.
+  if (/^(?:the|its|these) settings$/i.test(name) && front(c) && front(c).exe !== 'explorer') return void c.hints?.push('“the settings” are those of the program in front, or else of Windows (win+i)');
+  return openAll(name.replace(/^up /i, ''), c);
+});
 P.add(['use {name}', 'run {name}'], ({ name }, c) => {
   const app = c.findApp(bare(name));
   return app && !GENERIC.test(bare(name)) && !NOT_A_NAME.test(name) ? opener(name, c) : null;
 });
-P.add(['(get|bring|put|show me|show) [the] {name} (window|(up|back) in front|in front|to the front|up front|[in] to the foreground)', 'bring back {name}', 'bring {name} back [up]', '(unminimise|unminimize|restore) {name}', '(show me|let me see) {name}', '(go|switch) [back] to the {name} window'], ({ name }, c) => {
+P.add(['(get|bring|put|show me|show) [the] {name} (window|(up|back) in front|in front|to the front|up front|[in] to the foreground)', 'bring back {name}', 'bring {name} back [up]', '(get|bring) {name} up', 'see {name}', '(unminimise|unminimize|restore) {name}', '(show me|let me see) {name}', '(go|switch) [back] to the {name} window'], ({ name }, c) => {
   const x = !NOT_A_NAME.test(name) && windowOf(name, c);
   return x ? focusOn(x) : null;
 });
@@ -48,7 +58,7 @@ P.add('<goto> {name}', ({ name: raw }, c, t) => {
   const exact = !NOT_A_NAME.test(name) && windowOf(raw, c);
   if (exact) return focusOn(exact);
   // "Settings" or "home" may well mean something inside the current app.
-  const inside = /^(settings|home|messages|profile|search|files|photos|calendar|mail|news|weather|maps|documents|downloads|pictures|videos|music)$/.test(name);
+  const inside = /^(settings|home|messages|profile|search|files|photos|calendar|mail|news|weather|maps|store|documents|downloads|pictures|videos|music)$/.test(name);
   const app = !inside && installed(name, c), site = !app && siteFor(raw);
   // An open tab beats a second copy of the same site.
   if (site && name !== 'google' && c.browsing?.()) return { kind: 'tab', act: 'switch', name: name.replace(/\.com$/, ''), orOpen: site, title: titled(name), doing: `Going to ${titled(name)}`, note: `Went to ${titled(name)}` };
@@ -56,7 +66,7 @@ P.add('<goto> {name}', ({ name: raw }, c, t) => {
   if (!inside) {
     const near = !/^(?:visit|navigate|head)/i.test(t) && !NOT_A_NAME.test(name) && c.findWindow(name);
     if (near) return focusOn({ w: near, name });
-    if (/^(?:switch|jump|flip)/i.test(t) && c.browsing?.() && !NOT_A_NAME.test(name) && !INSIDE.test(name) && tabCould(name, c)) return { kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` };
+    if (/^(?:switch|jump|flip)/i.test(t) && c.browsing?.() && !NOT_A_NAME.test(name) && !INSIDE.test(name) && !/^(?:here|there|all|out|over|are|can|now|off|up|down|back)$/.test(name) && tabCould(name, c)) return { kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` };
     if (INSIDE.test(name)) return null;
     const found = opener(raw, c);
     return found?.target?.startsWith('http') && c.browsing?.() && siteName(found.target) && !found.browser ? { kind: 'tab', act: 'switch', name: siteName(found.target), orOpen: found.target, title: titled(siteName(found.target)), doing: found.doing, note: found.note } : found;
@@ -66,11 +76,11 @@ P.add('<goto> {name}', ({ name: raw }, c, t) => {
 /** Whether a tab could be meant, as far as Bob knows which ones are open. */
 const tabCould = (name, c) => {
   const names = c.tabs?.() || [];
-  return !names.length || names.some((n) => name.split(' ').every((w) => n.toLowerCase().includes(w)));
+  return !names.length || (c.windows?.() || []).filter(isBrowser).length > 1 || names.some((n) => fits(n, name, true)); // only the tabs of the browser in front are known
 };
 const siteName = (url) => Object.keys(SITES).find((k) => SITES[k] === url);
 
-P.add(['<close> {name}', '(shut|close) {name} (down|off)', "(i'm|i am) (done|finished) with {name} (close it|you can close it)"], ({ name: raw }, c, t) => {
+P.add(['<close> {name}', 'close (out of|down) {name}', '(shut|close) {name} (down|off)', "(i'm|i am) (done|finished) with {name} (close it|you can close it)"], ({ name: raw }, c, t) => {
   if (NOT_A_NAME.test(raw.replace(/^of /i, ''))) return null;
   const x = windowOf(raw, c);
   if (!x || !(c.findApp(x.name) || c.findApp(bare(raw)))) return null;
@@ -82,7 +92,7 @@ P.add(['<close> {name}', '(shut|close) {name} (down|off)', "(i'm|i am) (done|fin
 // "Open YouTube and search for lofi beats", or right after it opened: there.
 P.add('(search|look) [up] [for] {q} [(there|on there|in there|on it|in it)]', ({ q }, c, t) => {
   const at = c.at?.();
-  if (!at || !/\b(?:for|up)\b/i.test(t) || OWN.test(q) || NOT_A_NAME.test(q.split(' ')[0]) || /\b(?:and|then)\b/i.test(q)) return null;
+  if (!at || !/\b(?:for|up)\b/i.test(t) || OWN.test(q) || NOT_A_NAME.test(q.split(' ')[0]) || /\b(?:and|then)\b/i.test(q) || somewhere(q, c)) return null;
   return at.where ? lookFor(q, at.where, at.browser && { browser: at.browser }) : null;
 });
 
@@ -236,7 +246,7 @@ function lastThing(c) {
   const site = s.orOpen ? s.name : s.kind === 'open' && /^https?:/.test(s.target) && (s.where || siteName(s.target));
   return site && onPage(site, c) ? { page: true, w: front(c), name: site } : null;
 }
-R.add(['(close|shut|quit|kill) (it|that|this) [(down|again|now)]', 'get rid of (it|that)'], (_, c) => {
+R.add(['(close|shut|quit|kill) (it|that|this) [(down|again|now)]'], (_, c) => {
   const x = lastThing(c);
   if (!x) return null;
   if (x.page) return key('ctrl+w', 'Closed the tab', { tab: true, files: true, closes: true, browser: '' });
@@ -296,7 +306,7 @@ function follow(text, c) {
 // --- sentences ------------------------------------------------------------------------
 // A new clause starts where a joining word is followed by something to do.
 const VERB =
-  'open|launch|start|close|quit|take|grab|capture|copy|paste|cut|select|scroll|go|switch|show|search|google|look|type|write|send|click|press|hit|play|pause|mute|unmute|skip|minimi[sz]e|maximi[sz]e|snap|dock|hide|lower|raise|dim|louder|quieter|bookmark|rewind|swap|bring|stop|unmute|volume|next tab|refresh|reload|undo|redo|save|find|tell|put|drop|attach|add|make|create|reply|read|turn|zoom|ask|email|message|text|post|share|drag|move|delete|bring|pull|give|summari[sz]e|screenshot|pick|choose|check|draft|book|buy|set|rename|download|upload|watch|help|get|let|call|print|forward|fix|change|remove|check|compare|use|try|log|sign|join|fill|enter|highlight|translate|read|schedule|remind|order|pay|submit|accept|decline|answer|see|tap|insert|edit|update|move|sort|wait';
+  'open|launch|start|close|quit|take|grab|capture|copy|paste|cut|select|scroll|go|switch|show|search|google|look|type|write|send|click|press|hit|play|pause|mute|unmute|skip|minimi[sz]e|maximi[sz]e|snap|dock|hide|lower|raise|dim|louder|quieter|bookmark|rewind|swap|bring|stop|unmute|volume|next tab|refresh|reload|undo|redo|save|find|tell|put|drop|attach|add|make|create|draw|sketch|reply|read|turn|zoom|ask|email|message|text|post|share|drag|move|delete|bring|pull|give|summari[sz]e|screenshot|pick|choose|check|draft|book|buy|set|rename|download|upload|watch|help|get|let|call|print|forward|fix|change|remove|check|compare|use|try|log|sign|join|fill|enter|highlight|translate|read|schedule|remind|order|pay|submit|accept|decline|answer|see|tap|insert|edit|update|move|sort|wait';
 const SPLIT = new RegExp(`(?:\\s*[,;.!?]+\\s*(?:and then |and |then |after that,? |also )?|\\s+(?:and then|and also|and|then|after that,?)\\s+)(?=(?:(?:please|also|just|then|now) )*(?:${VERB})\\b)`, 'gi');
 
 
@@ -305,6 +315,9 @@ const tag = (steps) => steps.map((s) => ({ ...s, id: idOf(s) }));
 
 // A condition belongs to everything before it as well: "mute this and open Word when she calls".
 const CONDITION = /\s(?:when(?:ever)?|once|as soon as|until|till|unless|if|every (?:time|day|morning|evening|night|week|hour)|in (?:a|an|\S+) (?:minutes?|hours?|seconds?)|at (?:\d|noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|after (?:the|that|this|i|we|you|he|she|my)|before (?:the|that|i|we|you|he|she|my)|tomorrow|tonight|later)\b/i;
+
+const PLACES = /^(?:open|folder|tab|focus)$/;
+const sameKind = (a, b) => a.kind === b.kind || (PLACES.test(a.kind) && PLACES.test(b.kind));
 
 /** "Open Word, no, Excel": what is left of a sentence once its last change of mind counts. */
 function settled(t, c) {
@@ -317,7 +330,7 @@ function settled(t, c) {
   if (!first && !/^(?:open|close|go|switch|turn|set|search|google)\b/i.test(tidy(last))) return null;
   for (const s of amended(tidy(last), change.after)) {
     const found = matchClause(s, c);
-    if (found && (!first || found[0].kind === first[0].kind) && !(found[0].kind === 'open' && found[0].query && change.after.length > found[0].query.length)) return joined(s);
+    if (found && (!first || sameKind(found[0], first[0])) && !(found[0].kind === 'open' && found[0].query && change.after.length > found[0].query.length)) return joined(s);
   }
   return first ? '' : null; // they changed their mind, but about what?
 }
@@ -363,6 +376,10 @@ function understand(t, c, depth = 0) {
     c.before = steps;
     c.memo.clear();
     const found = (i && chained(parts[i], steps, c)) || matchClause(parts[i], c);
+    // "Open Paint and doodle a cat": the first half is plain even if the second is not.
+    const start = !found && /^(.{6,40}?),? (?:and|then)\b/i.exec(parts[i]);
+    const begun = start && /^(?:open|launch|start) /i.test(tidy(start[1])) && !CONDITION.test(parts[i]) && matchClause(start[1], c);
+    if (begun && begun[0].app && !begun[0].solo) steps.push(...begun);
     if (!found) break;
     const copied = [...steps, ...found].some((s) => s.kind === 'screenshot' || /^ctrl\+[cx]$/.test(s.combo));
     if (found.some((s) => s.needsCopy) && !copied) break;
@@ -437,10 +454,19 @@ function planEarly(partial, env) {
   // comma it takes one more word, as that may be "no" or "sorry".
   const end = parts.at(-1) || '';
   const joined = /^(.*?)(?:,|\s+(?:and|then))\s+(?:and|then)\s*$/i.exec(end) || /^(.*?),?\s+(?:and|then)\s*$/i.exec(end) || /^(.*?),?\s+(?:and|then)\b(?!\s+(?:no|not|sorry|wait)\b)/i.exec(end) || /^(.*?),\s+(?!(?:no|nope|not|sorry|wait|i|actually|scratch|or|hang|hold|make|oh|never|forget|uh|um|oops|rather|cancel|strike|in|on|at|when|if|please)\b)[\w']+[\s,.]/i.exec(end);
-  if (joined && /^(?:open|launch|start)\b/i.test(tidy(joined[1]))) over.push(joined[1]);
-  for (const part of over) {
+  let after = end;
+  if (joined && /^(?:open|launch|start)\b/i.test(tidy(joined[1]))) {
+    over.push(joined[1]);
+    after = end.slice(joined[0].length);
+  }
+  for (const [i, part] of over.entries()) {
+    const next = tidy(over[i + 1] ?? after);
+    if (/^(?:wait|make(?: (?:that|it|this))?)$|^(?:wait|make (?:that|it))\b/i.test(next)) break; // they are about to change their mind
     const found = matchClause(part, c);
     if (!found || found.some((s) => s.late || s.solo || s.closes || s.needsCopy || s.more || s.kind === 'nothing')) break;
+    // "Open YouTube and search for...": that has a page of its own.
+    const site = siteName(found.at(-1).orOpen || found.at(-1).target);
+    if (site && SEARCHES[site] && (!next || /^(?:search|look|find|play|type|google|watch|listen)\b/i.test(next))) break;
     steps.push(...found);
   }
   return tag(steps);

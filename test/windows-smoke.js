@@ -237,6 +237,27 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       child.kill();
     }
 
+    // Things people ask for by name, done without the model
+    const system = require('../src/main/system');
+    const loud = system.getVolume(), nobody = 'this PC has no speakers';
+    await talk.submit('Set the volume to 37 percent.');
+    check('sets an exact volume', !loud || system.getVolume().level === 37, loud ? `from ${loud.level}% to ${system.getVolume().level}%` : nobody);
+    await talk.submit('Mute the sound.');
+    await talk.submit('Mute the sound.');
+    check('muting twice stays muted', !loud || system.getVolume().muted, loud ? '' : nobody);
+    await talk.submit('Unmute.');
+    if (loud) system.setVolume(loud.level);
+    await talk.submit('Put Notepad on the left.');
+    await sleep(900);
+    const side = input.windowInfo(input.foreground());
+    check('puts a window on one half of the screen', /notepad/i.test(input.foregroundExe()) && Math.abs(side.width - b.width / 2) < b.width * 0.1 && side.x < b.x + 30, `${input.foregroundTitle()} at ${side.x}, ${side.width} of ${b.width} wide`);
+    await talk.submit('Open Bluetooth settings.');
+    const page = () => input.listWindows().find((w) => /^Settings$/.test(w.title));
+    for (let i = 0; i < 80 && !page(); i++) await sleep(100);
+    check('opens a page of the Windows settings', page(), input.listWindows().map((w) => w.title).join(' | '));
+    await talk.submit('Close settings.');
+    while (agent.running) await sleep(15);
+
     // His voice, from the stand-in server through the real speaker path
     const speaking = [];
     require('electron').ipcMain.on('island:speaking', (_e, kind) => speaking.push([kind, Date.now()]));

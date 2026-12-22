@@ -8,7 +8,7 @@
 // page: means something else entirely in Word or Excel, so only where there is a page.
 // words: formats text. field / unfield: only with, or without, the cursor in a text box.
 const os = require('os');
-const { toUrl, shortNames } = require('./apps');
+const { toUrl, shortNames, isBrowser } = require('./apps');
 const { keyFor } = require('./browsers');
 const { appOf, pageTitle } = require('./guides');
 const { norm, closest, spelled } = require('./names');
@@ -187,6 +187,8 @@ function windowOf(raw, c, exact = true) {
   const name = bare(raw);
   if (!name || GENERIC.test(name)) return null;
   if (name === 'google') return null; // the page, not the browser
+  const usual = /^(?:web )?browser$/.test(name) && c.windows?.().find(isBrowser);
+  if (usual) return { w: usual, name };
   const w = c.findWindow(name, true) || c.findWindow(spelled(name), true);
   if (w) return { w, name };
   if (c.windows && name.length < 24 && !NOT_A_NAME.test(name)) {
@@ -215,7 +217,7 @@ function tabNamed(name, c) {
 
 // --- the phrases -------------------------------------------------------------------
 const P = new Phrases({
-  open: '(open [up]|launch|start [up]|fire up|boot up|load up|load|pull up|bring up|pop open|pop up|crack open)',
+  open: '((open|launch|start|get) me|open [up]|launch|start [up]|fire up|boot up|load up|load|pull up|bring up|pop open|pop up|crack open|give me)',
   close: '(close [(down|out|off|up)]|shut [down]|quit [out of]|exit [out of]|kill [off]|get rid of|end|get out of)',
   goto: '((go|switch|swap|change|jump|flip|hop|move|skip|get|head|come|take me|bring me|get me|return|cut|nip) [back] [over] to|get me (into|onto)|back to|focus [on]|navigate to|visit|go on|go into)',
   show: '(show [me]|let me see|open [up]|pull up|bring up|display|view|see|get|take me to|go to|have a look at|get me)',
@@ -249,7 +251,7 @@ P.add(['[(make|open|give|get|create|start|add|have|i need|i want|pop)] [up] [me]
 P.add('<close> [(the|this|that|my|a)] [(current|open|active)] [{browser}] tab [(in|on|from) [(the|my)] {browser}] [[that] (i am|i\'m|we are|we\'re) (on|in|at)]', ({ browser = '' }) => key('ctrl+w', 'Closed the tab', { tab: true, files: true, closes: true, browser: browser.toLowerCase() }));
 P.add([
   '(reopen|restore|recover|bring back|get back|open|undo closing|open again) [(the|that|my)] [(last|previous|most recent)] [(closed|last closed|recently closed|just closed|previous|last)] tab [(that|which)] [i [just] closed] [by (accident|mistake)] [again]',
-  '(bring|get|open) (the|that|my) [last] [closed] tab (back|again) [up]', 'i [(just|accidentally|didn\'t mean to)] (closed|close) (that|the|a|this|my) [wrong] tab [by (accident|mistake)] [and] [please] [can you] (bring|get|open|reopen|restore|undo) (it|that) [(back|again)]',
+  '(bring|get|open) (the|that|my) [last] [closed] tab (back|again) [up]', 'undo (close|closing) [(the|that|this)] tab', 'i [(just|accidentally|didn\'t mean to)] (closed|close) (that|the|a|this|my) [wrong] tab [by (accident|mistake)] [and] [please] [can you] (bring|get|open|reopen|restore|undo) (it|that) [(back|again)]',
 ], (_, c, t) => (/^open (?:the |that |my )?(?:last |previous )?tab$/i.test(t) ? null : key('ctrl+shift+t', 'Reopened the tab', { tab: true })));
 P.add(['[<goto>] [the] next tab [over]', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] right', '[go to] the tab on the right'], () => key('ctrl+tab', 'Next tab', { tab: true, files: true }));
 P.add(['[<goto>] [the] (previous|last|prior) tab', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] left', '[(go|move|jump)] back (one|a) tab', '[go to] the tab on the left'], () => key('ctrl+shift+tab', 'Previous tab', { tab: true, files: true }));
@@ -272,6 +274,7 @@ P.add('[(open|go|start|launch|give me|get me|make|create|use|i want|i need|have)
 P.add(['[(open|make|give me|get me|create|start|launch|pop)] [up] [(a|another)] new window', '(open|make|give me|create) another window'], () => key('ctrl+n', 'New window', { solo: true }));
 P.add('[(open|make|give me|get me|create|start|launch)] [up] [(a|another)] new {browser} window', ({ browser }) => key('ctrl+n', 'New window', { solo: true, tab: true, browser: browser.toLowerCase() }));
 P.add(['(bookmark|favourite|favorite) [(this|the|that)] [(page|site|website|web page|webpage|tab)]', 'bookmark it', '(add|save|put) (this|the|that) [(page|site|website|web page|tab)] (to|in|into) [(my|the)] (bookmarks|favourites|favorites)', '(add|make) [(this|a)] bookmark [(for|of) this [page]]'], () => key('ctrl+d', 'Bookmarked it', { tab: true }));
+P.add('<show> [(my|the)] (bookmarks|favourites|favorites) [(page|list|manager)]', () => key('ctrl+shift+o', 'Opened your bookmarks', { tab: true }));
 P.add('<show> [(my|the)] [(browser|browsing|web|chrome|edge|firefox|internet|search)] history', () => key('ctrl+h', 'Opened your history', { tab: true }));
 P.add(['<show> [(my|the)] (browser|chrome|edge|firefox) downloads', '<show> [(my|the)] downloads (page|list)'], () => key('ctrl+j', 'Opened the downloads page', { tab: true }));
 P.add(['(do|give it|give me|try) a (hard|full|force|forced) (refresh|reload)', '(hard|force) (refresh|reload) [(this|the)] [page]'], () => key('ctrl+shift+r', 'Reloaded it fresh', { page: true }));
@@ -284,8 +287,8 @@ P.add(['[go] back {times}', '[go] back {n} (pages|steps|times)'], ({ times, n })
   return k && k < 10 ? key('alt+left', `Went back ${k} pages`, { ...BACK, repeat: k }) : null;
 });
 P.add('[(go|take me|head|navigate|jump)] forward [(a|one)] [(page|step)]', () => key('alt+right', 'Went forward', BACK));
-P.add(['zoom in [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] (bigger|larger)'], ({ small }) => key('ctrl+=', 'Zoomed in', { page: true, ...(size(small) === 'large' && { repeat: 3 }) }));
-P.add(['zoom out [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] smaller'], ({ small }) => key('ctrl+-', 'Zoomed out', { page: true, ...(size(small) === 'large' && { repeat: 3 }) }));
+P.add(['zoom in [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] (bigger|larger)'], ({ small }) => key('ctrl+=', 'Zoomed in', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
+P.add(['zoom out [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] smaller'], ({ small }) => key('ctrl+-', 'Zoomed out', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
 P.add(['zoom in {times}', 'zoom out {times}'], ({ times }, c, t) => (count(times) ? key(/^zoom in/i.test(t) ? 'ctrl+=' : 'ctrl+-', /^zoom in/i.test(t) ? 'Zoomed in' : 'Zoomed out', { page: true, repeat: count(times) }) : null));
 P.add(['zoom [(it|the page|this page)] [(in|out)] to {n}', '(set|change|put|make) [the] [(page|browser)] zoom [level] [(to|at)] {n}', 'zoom [(level|at)] {n}'], ({ n }, c) => {
   const to = number(n);
@@ -305,7 +308,7 @@ P.add('[keep] (scroll|scrolling) [back] (up|down) all the way', (_, c, t) => (/\
 P.add('(scroll|go) all the way [back] (up|down)', (_, c, t) => (/\bup\b/i.test(t) ? top() : bottom()));
 P.add(['[keep] (scroll|scrolling|scroll further|scroll back) (up|down) [{small}] [(the|this|on this|on the)] [page]', 'go (up|down) {small}', '(go|move) (up|down) (the|this) page', 'scroll {small} (up|down)', 'scroll [(the|this) page] (up|down) [{small}]'], ({ small }, c, t) => scroll(/\bup\b/i.test(t) && !/\bdown\b/i.test(t), small));
 P.add('scroll (up|down) {times}', ({ times }, c, t) => (count(times) ? { ...scroll(/\bup\b/i.test(t)), amount: (/\bup\b/i.test(t) ? -8 : 8) * Math.min(6, count(times)) } : null));
-P.add('(scroll|go|jump|take me|get me|move|head|skip) [(back|right|straight|all the way)] [(up|down|back)] [to] the [very] (top|start|beginning) [of [(the|this|my)] [(whole|entire)] <doc>]', (_, c, t) => (/ to /i.test(` ${t}`) ? top() : null));
+P.add('(scroll|go|jump|take me|get me|move|head|skip|back) [(back|right|straight|all the way)] [(up|down|back)] [to] the [very] (top|start|beginning) [of [(the|this|my)] [(whole|entire)] <doc>]', (_, c, t) => (/ to /i.test(` ${t}`) ? top() : null));
 P.add('(scroll|go|jump|take me|get me|move|head|skip) [(back|right|straight|all the way)] [(up|down|back)] [to] the [very] (bottom|end) [of [(the|this|my)] [(whole|entire)] <doc>]', (_, c, t) => (/ to /i.test(` ${t}`) ? bottom() : null));
 
 // Editing.
@@ -319,6 +322,7 @@ P.add(['undo [(that|it|this)] [again] {times}', 'undo [(the|my)] last {n} [(thin
 P.add(`redo ${LAST}`, () => key('ctrl+y', 'Redone'));
 P.add(['redo [(that|it|this)] {times}', 'redo [the] last {n} [(things|changes|edits|steps)]'], many('ctrl+y', 'Redone'));
 P.add(['select (all|everything|the lot|it all) [(here|on this page|in here|in this document)]', '(highlight|select) (all [of] (this|it|the text)|everything|the whole (document|page|thing|text)|all the text)'], () => key('ctrl+a', 'Selected all'));
+P.add(['copy (everything|all of (it|this|that)|it all|the whole (thing|page|text|document)|all the text)'], () => [key('ctrl+a', 'Selected all'), key('ctrl+c', 'Copied')]);
 P.add('copy [(<it>|the selection|the selected text|what i selected|what\'s selected|the highlighted text|what i highlighted|this text|that text)]', () => key('ctrl+c', 'Copied'));
 P.add('cut [(<it>|the selection|the selected text|this text|that text)]', () => key('ctrl+x', 'Cut'));
 P.add('(save|hit save on) [(<it>|my work|my changes|the changes|the lot|[(the|this|my)] (document|doc|file|spreadsheet|sheet|workbook|presentation))]', () => key('ctrl+s', 'Saved'));
@@ -379,11 +383,11 @@ const focusOn = ({ w, name }) => ({ kind: 'focus', window: w.id, name, doing: `S
 P.add(['(snap|dock) [<it>] <side>', '<put> <win> <side>', '<put> <it> [over] (to|on) the {side} [(half|side|hand side)] of (the|my) screen'], ({ side }) => snap(side));
 P.add('<put> <win> <screen>', () => key('win+shift+right', 'Moved it to the other screen', { solo: true }));
 P.add('<put> <it> <screen>', () => key('win+shift+right', 'Moved it to the other screen', { solo: true }));
-P.add('<put> {a} [over] (to|on|onto) the {side} [(half|side|hand side)] [of (the|my) screen] and {b} [over] (to|on|onto) the {other:side} [(half|side|hand side)] [of (the|my) screen]', ({ a, side, b, other }, c) => {
+P.add('[<put>] {a} [over] (to|on|onto) the {side} [(half|side|hand side)] [of (the|my) screen] [and] {b} [over] (to|on|onto) the {other:side} [(half|side|hand side)] [of (the|my) screen]', ({ a, side, b, other }, c) => {
   const x = windowOf(a, c), y = windowOf(b.replace(/^(?:put|move|snap) /i, ''), c);
   return x && y && x.w.id !== y.w.id && side.toLowerCase() !== other.toLowerCase() ? [focusOn(x), snap(side), focusOn(y), snap(other)] : null;
 });
-P.add('(put|show [me]|get|arrange|open|have|place|line up|view) {a} and {b} (side by side|next to each other|beside each other)', ({ a, b }, c) => {
+P.add(['split [(the|my)] screen (between|with) {a} and {b}', '(put|show [me]|get|arrange|open|have|place|line up|view) {a} and {b} (side by side|next to each other|beside each other)'], ({ a, b }, c) => {
   const x = windowOf(a, c), y = windowOf(b, c);
   return x && y && x.w.id !== y.w.id ? [focusOn(x), snap('left'), focusOn(y), snap('right')] : null;
 });
@@ -405,6 +409,7 @@ P.add(['(minimise|minimize|hide) {name}', '(maximise|maximize) {name}'], ({ name
   const x = !NOT_A_NAME.test(name) && windowOf(name, c), hide = !/^max/i.test(t);
   return x ? { kind: 'window', how: hide ? 'minimize' : 'maximize', window: x.w.id, name: x.name, note: hide ? 'Minimized' : 'Maximized' } : null;
 });
+P.add('(close|quit|exit) (this|that|the current) (app|program|programme|application)', () => key('alt+f4', 'Closed it', { late: true, closes: true }));
 P.add('(close|shut) [(the|this|that)] [(current|active|whole)] window [[that] (i am|i\'m|we\'re) (in|on|using)]', () => key('alt+f4', 'Closed the window', { late: true, closes: true }));
 P.add(['(switch|swap|change|flip|toggle) windows', '(<goto>|previous|last|show me) [the] (last|previous|other) (window|app|program|programme)', '(previous|last|other) window', 'switch window'], () => key('alt+tab', 'Switched windows'));
 P.add(['<show> all [of] [(my|the)] [open] windows', '[(open|show)] [me] [the] task view', '<show> everything [(that\'s|that is)] open'], () => key('win+tab', 'Showing your windows'));
@@ -493,12 +498,16 @@ P.add(['(search|look on|look up on|try) [my] {place} for {q}', '(search|look) [f
 P.add('(youtube|google|amazon|ebay|reddit|wikipedia) search [for] {q}', ({ q }, c, t) => lookFor(q, /^\w+/.exec(t)[0].toLowerCase()));
 P.add('(find [me]|get me|show me) {q} on {place}', ({ q, place: where }) => (OWN.test(q) || /^(?:gmail|google drive)$/i.test(where) ? null : lookFor(q, place(where))));
 P.add('((get|give|show) me directions|directions|find [me] directions|how do i drive) to {q}', ({ q }) => (/^(?:the|my|his|her|their|do|use|this|that|it|home|work|there)\b/i.test(q) ? null : { ...openStep(`directions to ${quote(q)}`, { target: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`, solo: true }) }));
+/** "...in my contacts", "...in Slack": to be looked for in there, not on the web. */
+const somewhere = (q, c) => {
+  const at = /\b(?:in|on|from|inside) (?!.*\b(?:in|on|from|inside) )(.{2,30})$/i.exec(q);
+  return !!at && (/^(?:this|that|my|our|the|here)\b/i.test(at[1]) || !!c.findApp(bare(at[1])) || !!c.findWindow(bare(at[1])));
+};
 // "Look up the total in this spreadsheet" is about what is on screen, "Google is down" about Google.
 const lookUp = ({ q }, c, t) => {
   if (/^google\b/i.test(t) && /^(?:is|was|isn't|has|had|says?|said|will|won't|can|can't|does|doesn't|just|keeps|and|or|docs?|sheets?|slides?|drive|calendar|maps|meet|chrome|home|pay|keep|photos|forms?|earth|'s)\b/i.test(q)) return null;
   if (/^look up\b/i.test(t) && /^(?:from|at|to|in|here|there|and|for (?:a|one) (?:second|moment|minute)|when|now)\b/i.test(q)) return null;
-  const inside = /^look up .*\b(?:in|on|from|inside) (.{2,30})$/i.exec(t);
-  if (inside && (/^(?:this|that|my|our|the|here)\b/i.test(inside[1]) || c.findApp(bare(inside[1])) || c.findWindow(bare(inside[1])))) return null;
+  if (/^look up\b/i.test(t) && somewhere(q, c)) return null;
   if (OWN.test(q) && !/^(?:where|when|if)\b/i.test(q)) return null;
   return lookFor(q);
 };
@@ -507,6 +516,7 @@ P.add(['google [for] {q}', '(search|look on|check) (google|the web|online|the in
 // Words on the page: the program's own search box. "Find typos" is a job for the model.
 const JOB = /^(?:the|a|an|my|all|any|every|where|out|it|this|that|me|how|what|who|and|typos?|errors?|mistakes?|duplicates?|problems?|issues?|bugs?|spelling|grammar|inconsistenc\w+|anything|something|everything|missing|broken|gaps?|blanks?|empty)\b/i;
 const seekWord = (q) => (!q || JOB.test(q) || q.length > 60 ? null : { kind: 'find', text: q.replace(/^["']|["']$/g, ''), solo: true, doing: `Looking for ${quote(q)}`, note: `Searched here for “${quote(q)}”` });
+P.add(['find the (word|phrase) {q}', 'find {q} on (this|the) page'], ({ q }) => (q.split(' ').length > 3 ? null : seekWord(q)));
 P.add(['(find|search for|look for) the (word|words|phrase|text) {q} (on|in) (this|the) <doc>', 'search (this|the) <doc> for the (word|words|phrase) {q}', 'search (this|the) <doc> for {q}', '(search|look) for {q} (on|in) (this|the) <doc>', 'find "{q}" (on|in) (this|the) <doc>'], ({ q }, c, t) => (/ and /i.test(q) && !/the (?:words|phrase)/i.test(t) ? null : seekWord(q)));
 
-module.exports = { P, SITES, SEARCHES, FRESH, HANDS, SETTINGS, PAGES, bare, siteFor, titled, quote, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, labelOf, front, program, key, keys, snap, turn, sound, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, BROWSER, NOT_WORTH, OWN, PLAIN_PAGE, place, lookFor, tabNamed };
+module.exports = { P, SITES, SEARCHES, FRESH, HANDS, SETTINGS, PAGES, bare, siteFor, titled, quote, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, labelOf, front, program, key, keys, snap, turn, sound, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, BROWSER, NOT_WORTH, OWN, PLAIN_PAGE, place, lookFor, somewhere, tabNamed };

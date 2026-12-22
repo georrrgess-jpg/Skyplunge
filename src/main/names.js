@@ -44,10 +44,32 @@ function edits(a, b, most = Infinity) {
   return last[b.length];
 }
 
-const share = (a, b) => {
-  const longest = Math.max(a.length, b.length);
-  return longest ? 1 - edits(a, b, Math.ceil(longest * 0.5)) / longest : 0;
+/** Which letters a word has, as bits. One edit changes two of them at most, which rules most words out without counting. */
+const letters = (s) => {
+  let bits = 0;
+  for (let i = 0; i < s.length; i++) bits |= 1 << (s.charCodeAt(i) & 31);
+  return bits;
 };
+const ones = (n) => {
+  n -= (n >>> 1) & 0x55555555;
+  n = (n & 0x33333333) + ((n >>> 2) & 0x33333333);
+  return (((n + (n >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+};
+
+/** The part of the letters that two words have in common, or 0 when that is less than `least`. */
+const share = (a, b, inA, inB, least) => {
+  const longest = Math.max(a.length, b.length), most = Math.floor(longest * (1 - least) + 1e-9);
+  if (!longest || Math.abs(a.length - b.length) > most || ones(inA ^ inB) > 2 * most) return 0;
+  const n = edits(a, b, most);
+  return n > most ? 0 : 1 - n / longest;
+};
+
+// The first sound is the last one to be misheard: "locker" is no Docker, but "goggle" may be Google.
+const FIRST = { g: 'k', d: 't', b: 'p', v: 'f', S: 's', C: 's', j: 's', A: 'E', O: 'E', U: 'E', Y: 'E', J: 'E' };
+const begins = (sound) => FIRST[sound[0]] || sound[0];
+
+// Everyday words that sound like a program all the same.
+const WORDS = new Set('being binge binder bender bleeder blinder blinker blunder circulator cloak distort docket feather interest main nation neighs pant perplexed perplexing potion report setting sighting sitting slake slander spottily stem switch telegraph terminate twister wither'.split(' '));
 
 const known = new Map();
 /** The forms in which a word is compared, kept for next time. */
@@ -55,7 +77,11 @@ function heard(text) {
   let h = known.get(text);
   if (!h) {
     if (known.size > 4000) known.clear();
-    known.set(text, (h = { plain: squash(text), sound: sound(text) }));
+    h = { plain: squash(text), sound: sound(text) };
+    h.first = begins(h.sound);
+    h.has = letters(h.plain);
+    h.sounds = letters(h.sound);
+    known.set(text, h);
   }
   return h;
 }
@@ -69,12 +95,14 @@ function alike(said, name, { strict = false } = {}) {
   if (!a.plain || !b.plain) return 0;
   if (a.plain === b.plain) return 1;
   const longest = Math.max(a.plain.length, b.plain.length), shortest = Math.min(a.plain.length, b.plain.length);
-  if (shortest < 4 || shortest / longest < 0.6) return 0;
-  const bySound = share(a.sound, b.sound);
-  if (bySound < 0.7) return 0;
-  const bySpelling = share(a.plain, b.plain);
-  if (bySpelling < 0.5) return 0;
-  if (strict || shortest < 6) return bySound === 1 ? Math.max(0.9, bySpelling) : 0;
+  if (shortest < 4 || shortest / longest < 0.6 || a.first !== b.first || WORDS.has(a.plain)) return 0;
+  // "Open the note" is not OneNote; "the calculate her" can only be one thing.
+  if (strict && longest >= 9 && share(a.sound, b.sound, a.sounds, b.sounds, 0.88)) strict = false;
+  const exact = strict || shortest < 6;
+  const bySound = exact ? Number(a.sound === b.sound) : share(a.sound, b.sound, a.sounds, b.sounds, 0.7);
+  const bySpelling = bySound && share(a.plain, b.plain, a.has, b.has, 0.5);
+  if (!bySpelling) return 0;
+  if (exact) return Math.max(0.9, bySpelling);
   const s = Math.max(bySpelling, bySound * 0.97);
   return s >= (longest < 8 ? 0.83 : 0.8) ? s : 0;
 }

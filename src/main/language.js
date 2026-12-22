@@ -7,7 +7,7 @@
 const NAME = "(?:bob|bobby|buddy|mate|man|bro|dude|pal|friend)";
 const LEAD = new RegExp(`^(?:(?:${[
   'hey', 'hi', 'hiya', 'hello', 'yo', 'okay', 'ok', 'alright', 'alrighty', 'all right', 'right', 'so', 'well(?: then)?', 'um+', 'uh+', 'erm?', 'hmm+', 'ah', 'oh', 'oops', 'yeah', 'yep', 'yes', 'and', 'also', 'then', 'now', 'just', 'please', 'kindly', 'maybe', 'perhaps', 'possibly', 'basically', 'quickly', 'quick', 'real quick', 'actually', 'listen', 'look(?=,)', 'you know(?: what)?', 'like(?=,)', 'i mean', 'sorry(?=,)', 'sorry to (?:bother|interrupt|trouble) you(?: but)?', "if you don't mind", 'if you (?:can|could)(?=,)', 'be so kind as to',
-  '(?:can|could|would|will) you(?: be (?:a dear|so kind|an angel|kind enough)(?: and| as to| to)?)?', 'can (?:i|we)(?: get you to)', '(?:can|could|may) (?:i|we)(?= (?:get|have|see) )', '(?:can|could|shall) we(?= (?:go|open|close|see|switch))', 'please could you',
+  '(?:can|could|would|will) (?:you|u|ya)(?: be (?:a dear|so kind|an angel|kind enough)(?: and| as to| to)?)?', 'can (?:i|we)(?: get you to)', '(?:can|could|may) (?:i|we)(?= (?:get|have|see) )', '(?:can|could|shall) we(?= (?:go|open|close|see|switch))', 'please could you',
   'i was (?:just )?wondering if you (?:can|could|would)', "i'?d (?:really )?appreciate it if you(?: could| would)?", 'would it be (?:possible|okay|ok|alright) (?:to|for you to)', 'is it possible (?:to|for you to)', '(?:is there )?any chance (?:that )?you (?:could|can)', '(?:do|would) you mind', 'mind(?= \\w+ing\\b)',
   "(?:what )?(?:i|we)(?: really| just)?(?:'d| would)? (?:need|want|like)(?: is for)?(?: you)?(?: to(?: do is)?)?(?= (?:you |to )*(?:open|close|shut|launch|start|run|go|switch|take|turn|mute|make|put|set|see|minimi|maximi|scroll|refresh|reload|undo|redo|save|copy|paste|use|have|play|pause|skip|zoom|search|look|google|find|get|bring|move|snap|press|bookmark|select|print|show))",
   "what i'?d like is for you to", 'to(?= (?:open|close|launch))', 'i think i (?:want|need) to', "let'?s", 'let me(?= (?:see|have))', 'go ahead(?: and)?', 'go on(?=,)(?: and)?', 'do me a (?:favou?r|solid)(?: and)?', 'be a (?:dear|darling|star|good man)(?: and)?', 'how about(?: you)?(?= \\w)', "why don'?t you", 'try(?= \\w+ing\\b)', "(?:it'?s )?time to", 'you can(?= \\w+ (?:this|that|the|it|down|up)\\b)', 'feel free to', 'i guess(?=,)', 'then',
@@ -32,12 +32,17 @@ for (const v of VERBS) {
 for (const [a, b] of Object.entries({ went: 'go', took: 'take', wrote: 'write', found: 'find', gave: 'give', brought: 'bring', got: 'get', ran: 'run', made: 'make', put: 'put', set: 'set', shut: 'shut' })) PLAIN.set(a, b);
 const ASKED_ABOUT = /\b(?:mind|appreciate it if you|try|how about(?: you)?|wondering if you)[\s,]+$/i;
 
-const straight = (text) => text.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/\s+/g, ' ').trim();
+const SHORT = { wanna: 'want to', gimme: 'give me', lemme: 'let me', gotta: 'have to' };
+const straight = (text) => text.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/\s+/g, ' ').replace(/\b(?:wanna|gimme|lemme|gotta)\b/gi, (w) => SHORT[w.toLowerCase()]).trim();
+
+// "It's too loud, turn it down": the second half says it all.
+const WHY = "(?:i can'?t (?:hear|see) (?:it|this|that|a thing|anything|you|much)|(?:it|this|that)(?:'s| is) (?:(?:way |much )?too|so|very|really) (?:loud|quiet|bright|dark|dim|small|big))";
+const WHY_FIRST = new RegExp(`^${WHY}[\\s,.;!-]+(?:(?:so|and|can you|could you|please)[\\s,]+)*(?=\\w+ )`, 'i'), WHY_LAST = new RegExp(`(?<=\\w \\w.*)(?:\\s*[,.;!-]\\s*|\\s+(?:because|cause|cos|as|since)\\s+)${WHY}[\\s.!]*$`, 'i');
 
 /** Takes the "um", "Bob", "could you" and "please" off, and leaves what is asked. */
 function tidy(text) {
-  let t = straight(text).replace(/(?:^|[\s,]+)(?:um+|uh+|uhm|erm?|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ').trim();
-  t = t.replace(/^[\s,.!?-]+/, '');
+  let t = straight(text).replace(/(?:^|[\s,]+)(?:um+|uh+|uhm|erm?|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/ {2,}/g, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ').trim();
+  t = t.replace(/^[\s,.!?-]+/, '').replace(WHY_FIRST, '').replace(WHY_LAST, '');
   const lead = LEAD.exec(t);
   if (lead) {
     let rest = t.slice(lead[0].length);
@@ -57,8 +62,7 @@ const loose = (t) => t.replace(LOOSE_TAIL, '').trim();
 const SLIPS = [
   [/^(?:clothes?|closed|clothe|clothed|closes|chose) (?=(?:the|this|that|my) )/i, 'close '],
   [/^(?:opened|opens|openly|hope and|oh pen) (?=\w)/i, 'open '],
-  [/\b(?:tap|tub|tabs?|cab|tad|stab|tag|top|tape)$/i, 'tab', /^(?:open|close|new|next|previous|reopen|switch|go|shut|duplicate|another|a new|last)\b/i],
-  [/^next stab$/i, 'next tab'],
+  [/\b(?:tap|tabs|cab|tad|stab|tub)$/i, 'tab', /^(?:open|close|new|next|previous|reopen|switch|go|shut|duplicate|another|a new|last)\b/i],
   [/^(?:under|on do|undue|and do|undid|onto|undo it) that$/i, 'undo that'],
   [/^(?:on do|undue)$/i, 'undo'],
   [/^(?:read do|re do|reduce|we do)( that| it)?$/i, 'redo$1'],

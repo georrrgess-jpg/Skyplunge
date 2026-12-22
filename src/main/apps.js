@@ -49,16 +49,27 @@ function shortNames(name) {
   return out;
 }
 
+const taken = new Map();
+/** A name cut into words once, as it is compared again and again. */
+function cut(text) {
+  let c = taken.get(text);
+  if (!c) {
+    if (taken.size > 4000) taken.clear();
+    const n = norm(text);
+    taken.set(text, (c = { n, plain: n.replace(/ /g, ''), words: n.split(' ') }));
+  }
+  return c;
+}
+
 function score(query, name) {
-  const q = norm(query), names = shortNames(name), n = names[0];
-  if (!q || !n) return 0;
-  if (n === q) return 100;
-  if (n.replace(/ /g, '') === q.replace(/ /g, '')) return 96;
+  const q = cut(query), n = cut(name);
+  if (!q.n || !n.n) return 0;
+  if (n.n === q.n) return 100;
+  if (n.plain === q.plain) return 96;
   // "vlc" is VLC media player, but "media" is anybody's.
-  if (names.includes(q) && q !== 'media' && q !== 'remote') return 94;
-  const qw = q.split(' '), nw = n.split(' ');
-  if (qw.every((w) => nw.includes(w))) return 86 - Math.min(20, (nw.length - qw.length) * 4);
-  if (q.length >= 4 && n.startsWith(q)) return 72;
+  if (shortNames(name).includes(q.n) && q.n !== 'media' && q.n !== 'remote') return 94;
+  if (q.words.every((w) => n.words.includes(w))) return 86 - Math.min(20, (n.words.length - q.words.length) * 4);
+  if (q.n.length >= 4 && n.n.startsWith(q.n)) return 72;
   return 0;
 }
 
@@ -118,6 +129,15 @@ class Apps {
 
   /** @param min 60 takes the best there is; from 80 on it must be the only one it could be */
   find(name, min = 60) {
+    // Asked many times over while somebody speaks, so the answers are kept until the list changes.
+    if (this.known?.list !== this.list || this.known.size !== this.list.length) this.known = { list: this.list, size: this.list.length, found: new Map() };
+    const { found } = this.known, id = `${min} ${name}`;
+    if (found.size > 2000) found.clear();
+    if (!found.has(id)) found.set(id, this.search(name, min));
+    return found.get(id);
+  }
+
+  search(name, min) {
     const q = norm(name);
     const wanted = Object.hasOwn(ALIASES, q) ? ALIASES[q] : q;
     let best = null, bestScore = 0, second = 0;

@@ -7,10 +7,15 @@ const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
+const { facts } = require('./facts');
+const { vocabulary } = require('./hearing');
+const system = require('./system');
 const { clampSize } = require('./ink');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
+const REMEMBER_MS = 120000; // for this long, "again" and "close it" are about what he did last
+const ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]; // the steps of Chrome and Edge
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
 const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
@@ -24,6 +29,8 @@ class Session extends EventEmitter {
     super();
     Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather });
     this.skills = [];
+    this.system = system;
+    this.names = []; // what was opened or gone to in this session, newest first
     this.active = false;
     this.muted = false;
     this.cost = 0;
@@ -74,11 +81,22 @@ class Session extends EventEmitter {
 
     this.env = {
       findApp: (n) => this.apps.find(n, 80),
-      findWindow: (n, exact) => findWindow(this.input.listWindows(), n, exact),
-      browsing: () => this.input.listWindows().some(isBrowser),
+      findWindow: (n, exact) => findWindow(this.windows(), n, exact),
+      browsing: () => this.windows().some(isBrowser),
       hasBrowser: (key) => !!(key && this.agent.browsers?.find?.(key)),
       inked: () => this.inked,
+      apps: () => this.apps.list,
+      windows: () => this.windows(),
+      front: () => this.windows().find((w) => w.front),
+      tabs: () => this.agent.strip?.names || [],
+      last: () => (this.last && Date.now() - this.last.at < REMEMBER_MS ? this.last : null),
     };
+  }
+
+  /** The open windows. One sentence asks for them many times over, so they are looked up once for each. */
+  windows() {
+    if (!this.seen || Date.now() - this.seen.at > 60) this.seen = { at: Date.now(), list: this.input.listWindows() };
+    return this.seen.list;
   }
 
   /**
@@ -126,7 +144,9 @@ class Session extends EventEmitter {
   async start({ voice = true } = {}) {
     if (this.active) return;
     this.active = true;
-    this.cost = 0;
+    this.cost = this.costAt = this.costOfThat = 0;
+    this.last = null;
+    this.names = [];
     this.lastTalk = Date.now();
     this.asked = false; // Bob is waiting for an answer
     this.chatted = false; // the last thing he did was answer a question
@@ -146,14 +166,29 @@ class Session extends EventEmitter {
   }
 
   async listen() {
-    this.stt.configure({ context: 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.', keywords: ['Bob', ...this.apps.list.map((a) => a.name).filter((n) => n.length < 28)] });
+    this.attune(true);
+    clearInterval(this.attuning);
+    this.attuning = setInterval(() => this.attune(), 4000);
+    this.attuning.unref?.();
     await this.stt.start();
+  }
+
+  /** Tells the transcriber which names to expect, whenever other ones are on screen. Never while somebody is speaking. */
+  attune(always = false) {
+    if (!always && (!this.active || this.speaking || this.spoken.length || this.stt.turns.length)) return;
+    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: this.agent.strip?.names || [], recent: this.names });
+    if (!always && keywords.join('\n') === this.listeningFor) return;
+    this.listeningFor = keywords.join('\n');
+    this.stt.configure({ context: 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.', keywords });
   }
 
   async setVoice(on) {
     if (!this.active) return;
     if (on) await this.listen().catch((e) => this.fail(e));
-    else this.stt.stop();
+    else {
+      clearInterval(this.attuning);
+      this.stt.stop();
+    }
   }
 
   end() {
@@ -165,6 +200,7 @@ class Session extends EventEmitter {
     this.active = false;
     this.resetSpeech();
     this.voice?.rest();
+    clearInterval(this.attuning);
     this.stt.stop();
     this.input.stopWatching();
     this.screen.release();
@@ -178,6 +214,7 @@ class Session extends EventEmitter {
     if (!this.active) return;
     const wasBusy = this.agent.running || this.busy > 0;
     this.epoch++;
+    this.last = null;
     this.early = [];
     this.held = null;
     clearTimeout(this.holdTimer);
@@ -331,6 +368,7 @@ class Session extends EventEmitter {
     this.answering?.abort(); // it is answering the wrong question
     this.clearing?.abort();
     this.request++;
+    this.last = null;
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
     this.agent.send(text);
   }
@@ -347,6 +385,8 @@ class Session extends EventEmitter {
       return this.agent.send(text);
     }
     if (isStop(text)) return this.stopEverything();
+    this.seen = null; // look again
+    [this.costOfThat, this.costAt] = [this.cost - this.costAt, this.cost]; // what the request before this one came to
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;
     this.request = (this.request || 0) + 1;
@@ -372,7 +412,8 @@ class Session extends EventEmitter {
     if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
-    const { steps, complete } = plan(text, this.env);
+    const { steps, complete, hint } = plan(text, this.env);
+    this.last = null;
     // Leave out what was already started mid-sentence.
     const begun = early.map((s) => s.id);
     const todo = steps.filter((s) => {
@@ -394,6 +435,8 @@ class Session extends EventEmitter {
     const done = [...early.filter((_, i) => started[i]), ...ran.done];
     const failed = ran.error || (started.includes(false) && 'one of the first steps did not work');
     if (complete && !failed) {
+      this.last = { steps: done, text, at: Date.now() };
+      this.names = [...new Set([...done.map((s) => s.title || s.app?.name || s.name).filter((n) => typeof n === 'string').reverse(), ...this.names])].slice(0, 12);
       this.agent.note(`Bob already did this instantly: ${done.map((s) => s.note).join('; ')}`);
       this.agent.remember('user', text);
       this.agent.remember('bob', done.map((s) => s.note).join('; '));
@@ -405,6 +448,7 @@ class Session extends EventEmitter {
       return;
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
+    else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
     this.agent.send(text);
   }
@@ -420,7 +464,7 @@ class Session extends EventEmitter {
     // A greeting nobody addressed to Bob may be for someone in the room, so the model decides.
     const forBob = !spoken || /\b(?:bob|skydive)\b/i.test(text) || now - this.lastTalk < TALKING_MS;
     const chat = smallTalk(text, { recent: now - this.lastTalk < TALKING_MS });
-    const ready = !wasAsked && ((chat && forBob && chat) || sums(text));
+    const ready = !wasAsked && ((chat && forBob && chat) || sums(text) || this.fact(text, { spoken, recent: now - this.lastTalk < TALKING_MS }));
     if (ready) {
       this.say(text, ready, { stock: !!chat, aside });
       return true;
@@ -431,6 +475,14 @@ class Session extends EventEmitter {
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     this.answer(text);
     return true;
+  }
+
+  /** What takes only arithmetic, a calendar or his own bill to answer. */
+  fact(text, about) {
+    const found = facts(text, about);
+    if (found?.about !== 'cost') return found;
+    const all = `${money(this.cost)} since you woke me`;
+    return { answer: found.job ? `That cost ${money(this.costOfThat)}. It’s ${all}.` : `It’s ${all}.`, mood: 'happy' };
   }
 
   async sky(text, question, aside) {
@@ -608,8 +660,18 @@ class Session extends EventEmitter {
     return w;
   }
 
+  /** Waits for the window of a program that was just started, and makes sure that it is in front. */
+  async arrived(name) {
+    for (const end = Date.now() + 5000; Date.now() < end; await sleep(100)) {
+      const w = findWindow(this.input.listWindows(), name, true);
+      if (w) return w.front ? undefined : this.bring(w.id);
+    }
+    throw new Error(`${name} is taking long to open`);
+  }
+
   async perform(step) {
     const { input } = this;
+    this.seen = null;
     const press = async (combo) => {
       const keys = combo.split('+');
       const epoch = this.epoch;
@@ -618,12 +680,43 @@ class Session extends EventEmitter {
       await input.combo(keys);
       if (/^(enter|return)$/.test(keys.at(-1))) this.agent.typed = '';
     };
-    if (['tab', 'close', 'window', 'scroll'].includes(step.kind)) {
+    // Letters that are a command to a video are text to a search box, and the other way round.
+    if (step.field || step.unfield) {
+      const editable = await this.uia?.focusedIsEditable();
+      if (step.unfield && editable === true) throw new Error('a text box has the cursor, so the keys of the video player would be typed into it');
+      if (step.field && editable === false) throw new Error('the cursor is not in the text');
+    }
+    if (step.of) await this.arrived(step.of);
+    if (['tab', 'close', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom'].includes(step.kind)) {
       const epoch = this.epoch;
       await this.agent.vet(step.doing || step.note);
       if (epoch !== this.epoch) throw new Error('stopped');
     }
-    if (step.kind === 'key') {
+    if (step.kind === 'keys' || step.kind === 'zoom') {
+      const epoch = this.epoch;
+      if (step.tab || step.kind === 'zoom') await this.browser(step);
+      const nearest = ZOOMS.reduce((a, b) => (Math.abs(b - step.level) < Math.abs(a - step.level) ? b : a));
+      const away = ZOOMS.indexOf(nearest) - ZOOMS.indexOf(100);
+      for (const combo of step.combos || ['ctrl+0', ...Array(Math.abs(away)).fill(away > 0 ? 'ctrl+=' : 'ctrl+-')]) {
+        if (epoch !== this.epoch) throw new Error('stopped');
+        // They have said yes to the whole of it already when everything has to be asked.
+        await (this.settings.get('approval') === 'always' ? input.combo(combo.split('+')) : press(combo));
+        if (combo === 'alt+d') await sleep(80); // the address bar takes a moment to take the cursor
+      }
+      if (step.kind === 'zoom') step.note = `Zoomed to ${nearest}%`;
+    } else if (step.kind === 'volume') {
+      // Without Windows' own control: all the way down, then up. One press is two percent.
+      if (!this.system.setVolume(step.level)) {
+        for (let i = 0; i < 50; i++) await input.combo(['volumedown']);
+        for (let i = 0; i < Math.round(step.level / 2); i++) await input.combo(['volumeup']);
+      }
+    } else if (step.kind === 'brightness') {
+      const level = await this.system.setBrightness(step);
+      if (level === false) throw new Error('this screen does not let Windows change its brightness; the display settings or the buttons on the monitor might');
+      step.note = `Brightness at ${level}%`;
+    } else if (step.kind === 'key') {
+      // The key only turns it over, so muting twice would bring the sound back.
+      if (step.mute !== undefined && this.settings.get('approval') !== 'always' && this.system.setMuted(step.mute)) return;
       if (step.tab) {
         const w = await this.browser(step);
         if (step.combo === 'ctrl+shift+n' && w.exe === 'firefox') return press('ctrl+shift+p');
@@ -632,8 +725,9 @@ class Session extends EventEmitter {
       if (front && !isBrowser(front) && front.exe !== 'explorer') throw new Error('that shortcut means something else in this app');
       // Alt+F4 on the bare desktop opens the shutdown dialog.
       if (step.combo === 'alt+f4' && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
+      const { epoch } = this;
       await press(step.combo);
-      for (let i = 1; i < (step.repeat || 1); i++) await input.combo(step.combo.split('+'));
+      for (let i = 1; i < (step.repeat || 1) && epoch === this.epoch; i++) await input.combo(step.combo.split('+'));
     } else if (step.kind === 'tab') {
       const closing = step.act === 'close';
       try {
@@ -664,7 +758,7 @@ class Session extends EventEmitter {
       if (!step.window && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
       input.showForeground(step.how, step.window);
     } else if (step.kind === 'focus') await this.bring(step.window);
-    else if (step.kind === 'close') input.closeWindow(step.window);
+    else if (step.kind === 'close') for (const id of step.windows || [step.window]) input.closeWindow(id);
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false);
     else if (step.kind === 'open') await this.agent.open(step.browser ? `${step.target} in ${step.browser}` : step.target, step.app);
     else if (step.kind === 'clear') this.wipe();
@@ -695,6 +789,14 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'error', text: e.message, code: e.code });
     this.setState('error');
   }
+}
+
+/** 0.034 to "3 cents" */
+function money(usd) {
+  if (usd < 0.0005) return 'nothing';
+  if (usd < 0.01) return 'less than a cent';
+  const cents = Math.round(usd * 100);
+  return cents < 100 ? `${cents} ${cents === 1 ? 'cent' : 'cents'}` : `$${(cents / 100).toFixed(2)}`;
 }
 
 /** "Took a screenshot", "Pasted it" to "Took a screenshot and pasted it" */
