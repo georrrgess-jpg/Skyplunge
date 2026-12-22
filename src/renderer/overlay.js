@@ -1,4 +1,5 @@
 import { applyTheme } from './themes.js';
+import { paintStrokes } from './canvas-strokes.js';
 
 const $ = (id) => document.getElementById(id);
 const cursor = $('cursor'), marks = $('marks'), tags = $('tags');
@@ -211,7 +212,34 @@ const DRAW = {
   },
   bubble: (s) => bubble(s, s.x, s.y),
   text: words,
+  picture: (s) => sketch(s),
 };
+
+/** A picture lying loose on the screen, painted stroke by stroke first if there are strokes. */
+function sketch(s) {
+  const el = document.createElement('div');
+  el.className = 'picture';
+  Object.assign(el.style, { left: `${s.x}px`, top: `${s.y}px`, width: `${s.w}px`, height: `${s.h}px` });
+  const img = new Image();
+  const own = s.svg ? URL.createObjectURL(new Blob([s.svg], { type: 'image/svg+xml' })) : '';
+  if (own) img.onload = () => URL.revokeObjectURL(own);
+  if (own || /^data:image\/(?:png|webp|jpeg);/.test(s.image)) img.src = own || s.image;
+  el.append(img);
+  tags.prepend(el); // words stay on top of it
+  const strokes = Array.isArray(s.strokes) ? { strokes: s.strokes } : s.strokes;
+  if (strokes?.strokes?.length && !s.painted) {
+    s.painted = true; // once is enough, a new style must not paint it again
+    const [dry, wet] = [0, 1].map(() => el.appendChild(document.createElement('canvas')));
+    el.classList.add('hush');
+    paintStrokes({ dry, wet }, { w: s.w, h: s.h }, { width: s.w, height: s.h, ms: 2500, ...strokes }, () => {
+      if (!img.src) return;
+      el.classList.remove('hush');
+      dry.style.opacity = 0;
+      setTimeout(() => (dry.remove(), wet.remove()), 700);
+    });
+  }
+  return [el];
+}
 
 /** @param settled true to swap in a new look without playing the drawing again */
 function render(item, settled = false) {
@@ -228,7 +256,7 @@ function render(item, settled = false) {
 // Strokes that arrive together make up one picture.
 let group = 0, lastDraw = 0;
 bobApi.on('draw', (spec) => {
-  if (!DRAW[spec.op]) return;
+  if (!Object.hasOwn(DRAW, spec.op)) return;
   const now = performance.now();
   if (now - lastDraw > 2500 || spec.label) group++;
   lastDraw = now;
