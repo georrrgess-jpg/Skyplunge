@@ -12,6 +12,7 @@ import { bob } from './home/him.js';
 
 const PAGES = [
   { name: 'start', title: 'Start', icon: 'start' },
+  { name: 'widgets', title: 'Widgets', icon: 'tasks' },
   { name: 'memory', title: 'Memory', icon: 'memory' },
   { name: 'files', title: 'Your files', icon: 'folder' },
   { name: 'connections', title: 'Connections', icon: 'link' },

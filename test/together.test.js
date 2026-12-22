@@ -48,6 +48,8 @@ const BEFORE = {
     await BEFORE.board(b);
     await working(b);
   },
+  /** A list on the screen, which came just now. */
+  list: async (b) => void (await b.talk.submit('make a shopping list with milk, eggs and bread')),
   approval: async (b) => {
     b.script.push({ text: 'confirm Send it?\nkey f5\n' });
     b.talk.submit('send the letter to Ana');
@@ -64,6 +66,10 @@ const TABLE = [
   ['Remind me to call Sam at 3.', 'tasks', 'tasks'], ['In ten minutes, remind me to stretch.', 'tasks', 'tasks'], ['Set a timer for ten minutes.', 'tasks', 'tasks'],
   ['Add buy milk to my tasks.', 'tasks', 'tasks'], ['What’s on my list?', 'tasks', 'tasks'], ['What’s next on my list?', 'tasks', 'tasks'], ['Show my tasks.', 'tasks', 'tasks'],
   ['Delete the milk task.', 'tasks', 'tasks'], ['Mark milk as done.', 'tasks', 'tasks'], ['Every weekday at 9, check my email.', 'tasks', 'tasks'],
+  // The widgets on the screen, which wait for nobody either.
+  ['Make a shopping list with milk and eggs.', 'widgets', 'widgets'], ['Start a stopwatch.', 'widgets', 'widgets'], ['Start my day.', 'widgets', 'widgets'], ['Start a meeting.', 'widgets', 'widgets'], ['Help me focus on my report.', 'widgets', 'widgets'],
+  ['Make a sticky note that says call Ana.', 'widgets', 'widgets'], ['Flip a coin.', 'widgets', 'widgets'], ['Track my water.', 'widgets', 'widgets'], ['Countdown to June 5.', 'widgets', 'widgets'], ['Keep score for Ana and Ben.', 'widgets', 'widgets'],
+  ['Make me a packing list for a beach trip.', 'agent', 'agent'], ['Make a list of the ten largest cities in this document.', 'agent', 'agent'], ['Make a list in Word.', 'agent', 'agent'],
   // The jobs in hand.
   ['What are you doing?', 'question', 'jobs'], ['How far are you?', 'question', 'jobs'], ['What’s next?', 'question', 'jobs'], ['How’s it going?', 'quick', 'jobs'],
   ['Tell me when you’re done.', 'question', 'quick'], ['Remind me when you’re done.', 'agent', 'quick'], ['Forget what you learned.', 'jobs', 'jobs'],
@@ -99,6 +105,8 @@ const MOMENTS = [
   ['board', 'Open Spotify.', 'here'], ['board', 'Scroll down.', 'here'], ['board', 'Close this window.', 'here'], ['board', 'Save the document.', 'here'], ['board', 'Add buy milk to my tasks.', 'tasks'], ['board', 'Delete the milk task.', 'tasks'],
   ['board', 'Add a step for the milk.', 'agent'], ['board', 'Draw a fox in the snow.', 'art'], ['board', 'Stop.', 'stop'],
   ['board, busy', 'Close the diagram.', 'board'], ['board, busy', 'Make it shorter.', 'agent'], ['board, busy', 'How far are you?', 'jobs'],
+  ['list', 'Tick off milk.', 'widgets'], ['list', 'Make it blue.', 'widgets'], ['list', 'Add butter to the shopping list.', 'widgets'], ['list', 'What’s left on the shopping list?', 'widgets'], ['list', 'Hide my widgets.', 'widgets'],
+  ['list', 'Make it bold.', 'here'], ['list', 'Scroll down.', 'here'], ['list', 'Close this window.', 'here'], ['list', 'Undo that.', 'here'], ['list', 'Add buy milk to my tasks.', 'tasks'], ['list', 'Stop.', 'stop'], ['list', 'Set a timer for ten minutes.', 'tasks'],
   ['approval', 'Yes.', 'approval'], ['approval', 'No.', 'approval'], ['approval', 'Stop.', 'approval'], ['approval', 'Okay.', 'approval'], ['approval', 'Remind me to call Sam at 3.', 'agent'], ['approval', 'Make it shorter.', 'agent'],
 ];
 

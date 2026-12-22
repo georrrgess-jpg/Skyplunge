@@ -19,6 +19,7 @@ const DEFAULTS = {
   boardDark: false, // paper of the board for diagrams and pictures
   town: '', // for the weather; empty to go by the clock's time zone
   units: 'auto', // auto | c | f
+  widgetTimers: true, // a timer shows itself as a widget on the screen instead of in the task list
   budget: 1,
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   instructions: '',

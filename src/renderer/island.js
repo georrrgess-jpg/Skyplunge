@@ -29,7 +29,7 @@ const REST = {
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
   error: () => 'Something went wrong',
 };
-const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Turn up the volume', 'Summarize this page'];
+const IDEAS = ['What’s the weather?', 'Start my day', 'Make a shopping list', 'Start a stopwatch', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Turn up the volume', 'Summarize this page'];
 const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking', 'soon']);
 
 // ------------------------------------------------------------------ size ---

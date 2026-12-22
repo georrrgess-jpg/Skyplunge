@@ -107,6 +107,7 @@ module.exports = (ctx) => {
   async function hints() {
     const there = home.pages(), out = [];
     if (ctx.parts.wake && !settings.get('wakeWord')) out.push('wake');
+    if (there.includes('widgets') && !filled((await ask('widgets', 'list'))?.items)) out.push('widgets');
     if (there.includes('connections')) {
       const { mail, calendar, apps } = (await ask('connections', 'state')) || {};
       if (!filled({ mail, calendar, apps })) out.push('connections');

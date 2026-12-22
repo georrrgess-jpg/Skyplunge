@@ -24,6 +24,15 @@ e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  hey-pair.onnx
 | --- | --- | --- |
 | `onest.woff2`, `onest-ext.woff2` | [Onest](https://github.com/simpals/onest) | SIL Open Font License 1.1 |
 | `nunito.woff2` | [Nunito](https://github.com/googlefonts/nunito) | SIL Open Font License 1.1 |
+| `caveat.woff2` | [Caveat](https://github.com/googlefonts/caveat), Copyright 2014 The Caveat Project Authors | SIL Open Font License 1.1 |
+| `fraunces.woff2` | [Fraunces](https://github.com/undercasetype/Fraunces), Copyright 2020 The Fraunces Project Authors | SIL Open Font License 1.1 |
+| `jetbrains-mono.woff2` | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), Copyright 2020 The JetBrains Mono Project Authors | SIL Open Font License 1.1 |
+| `lexend.woff2` | [Lexend](https://github.com/googlefonts/lexend), Copyright 2019 The Lexend Project Authors | SIL Open Font License 1.1 |
+| `oswald.woff2` | [Oswald](https://github.com/googlefonts/OswaldFont), Copyright 2016 The Oswald Project Authors | SIL Open Font License 1.1 |
+| `special-elite.woff2` | [Special Elite](https://fonts.google.com/specimen/Special+Elite) by Astigmatic | Apache License 2.0 |
+| `permanent-marker.woff2` | [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker) by Font Diner | Apache License 2.0 |
+
+The words of both licences are in `ofl-1.1.txt` and `apache-2.0.txt`. The files hold the Latin letters of each typeface.
 
 The pictures and the icon are Bob's own.
 

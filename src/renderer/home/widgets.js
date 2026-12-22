@@ -1,0 +1,115 @@
+// The page about what can stand on the screen: five things to start with a word, every kind of
+// widget as it looks, the ones that are kept, and the look that new ones get.
+import { ICONS } from '../icons.js';
+import { KINDS, SIGN, dress, icon as sign } from '../widgets/kinds.js';
+import { lookSheet } from '../widgets/look.js';
+import { isLight } from '../themes.js';
+
+const FIVE = [
+  ['morning', 'sun', 'Start your day', '“Start my day”', 'The weather, your calendar, what is to do, and a morning list that is new every day.'],
+  ['meeting', 'text', 'Run a meeting', '“Start a meeting for 30 minutes”', 'A quiet clock, agenda, notes and action items. “Wrap up the meeting” copies a summary and files what is to do.'],
+  ['focus', 'eye', 'Get one thing done', '“Help me focus on my report”', 'Work and breaks in turn, 25 minutes and 5. It counts how long you really worked today.'],
+  ['cook', 'flow', 'Cook with free hands', '“Let’s cook”', 'Tell me the dish. You get ingredients, steps to tick by voice, and a timer for each pot.'],
+  ['evening', 'check', 'Close the day', '“Wrap up my day”', 'What you got done, and what is left over moves to tomorrow’s list.'],
+];
+const at = Date.now();
+const day = (back) => {
+  const d = new Date();
+  d.setDate(d.getDate() - back);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// What is on the likenesses, and what one says to get the real one.
+const GALLERY = [
+  ['list', 'list', 'Checklist', '“Make a packing list with socks and a charger”', { title: 'Packing', data: { items: [['Passport', 1], ['Charger', 1], ['Sunscreen'], ['Something to read']].map(([text, done], i) => ({ id: String(i), text, done: done ? at : 0 })) } }],
+  ['timer', 'timer', 'Timer', '“Set a timer for 5 minutes”', { title: 'Pasta', data: { ms: 480e3, ends: null, left: 312e3 } }],
+  ['stopwatch', 'stopwatch', 'Stopwatch', '“Start a stopwatch”, then “lap”', { title: 'Stopwatch', data: { from: 0, sum: 83420, laps: [41200] } }],
+  ['note', 'note', 'Sticky note', '“Make a yellow sticky note that says call Ana”', { title: 'Note', look: { colour: '#ffd84d', paper: 'colour', font: 'hand' }, data: { text: 'Call Ana about Friday' } }],
+  ['water', 'counter', 'Water', '“I drank a glass of water”', { title: 'Water', look: { colour: '#3fd3f2' }, data: { rows: [{ name: '', n: 5 }], goal: 8, unit: 'glasses' } }],
+  ['score', 'counter', 'Scorekeeper', '“Keep score for Ana and Ben”', { title: 'Score', data: { rows: [{ name: 'Ana', n: 7 }, { name: 'Ben', n: 5 }], goal: 0, unit: '' } }],
+  ['habits', 'habits', 'Habits', '“Track my habits: reading and stretching”', { title: 'Habits', data: { rows: [{ id: 'a', name: 'Reading', streak: 4, days: [0, 1, 2, 3, 5].map(day) }, { id: 'b', name: 'Stretching', streak: 1, days: [0, 2, 4, 5].map(day) }] } }],
+  ['clock', 'clock', 'World clock', '“Show me the time in Tokyo and London”', { title: 'Clock', data: { zones: [{ name: 'Tokyo', zone: 'Asia/Tokyo' }, { name: 'London', zone: 'Europe/London' }] } }],
+  ['', 'countdown', 'Countdown', '“Countdown to June 5”', { title: 'Holiday', data: { at: at + 12 * 864e5, whole: true } }],
+  ['', 'pick', 'Coin, dice, choices', '“Pick one: pizza, sushi or tacos”', { title: 'Dice', data: { at: 1, mode: 'dice', sides: 6, result: [6, 3], options: [] } }],
+];
+
+export async function mount(el, { call, on, ui }) {
+  const { h, icon, head, group, row, button, empty, toast } = ui;
+  let v = await call('list'), stop = [];
+  const act = async (name, data) => {
+    try {
+      return await call(name, data);
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+
+  /** A widget that is only looked at. */
+  function likeness(kind, { title, data, look = {} }) {
+    const badge = h('span', { class: 'w-badge' });
+    const made = KINDS[kind]({ act() {}, type() {}, h12: () => v.h12, badge: (t) => (badge.textContent = t) });
+    const card = h('div', { class: 'w panel', 'aria-hidden': 'true' }, h('div', { class: 'w-head' }, h('span', { class: 'w-mark' }, sign(SIGN[kind])), h('span', { class: 'w-title' }, title), badge), h('div', { class: 'w-body' }, made.el));
+    card.inert = true;
+    card.dataset.kind = kind;
+    const wear = () => dress(card, { ...v.base, ...look, size: 'm' }, !isLight());
+    wear();
+    made.set({ id: title, kind, title, look: v.base, data });
+    return { card, wear };
+  }
+
+  const five = h('div', { class: 'five' }, ...FIVE.map(([which, name, title, said, text]) => h('button', { class: 'tile start', onclick: () => act('start', { which }) },
+    h('span', { class: 'mark' }, icon(...ICONS[name])), h('span', { class: 'title' }, title), h('p', {}, text), h('span', { class: 'said' }, said))));
+
+  let shown = [];
+  const gallery = h('div', { class: 'gallery' }, ...GALLERY.map(([what, kind, title, said, w]) => {
+    const l = likeness(kind, w);
+    shown.push(l);
+    return h('div', { class: 'show' }, h('div', { class: 'likeness', onclick: () => what && act('add', { what }) }, l.card),
+      h('div', { class: 'under' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), h('div', { class: 'sub' }, said)), what && button('Add', () => act('add', { what }))));
+  }));
+
+  const kept = h('section', { class: 'group' });
+  function keep() {
+    const open = v.items.some((w) => w.open);
+    kept.replaceChildren(h('h2', {}, 'Yours', v.items.length > 0 && (open || v.hidden) && button(v.hidden ? 'Show them again' : 'Hide all', () => act('hide', { on: !v.hidden }), 'quiet')),
+      h('div', { class: 'card' }, ...(v.items.length ? v.items.map((w) => {
+        const r = row({ mark: sign(SIGN[w.kind]), title: w.title, sub: w.sub, acts: [
+          button(w.open ? 'Put away' : 'Show', () => act(w.open ? 'close' : 'show', { id: w.id })),
+          h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': `Delete ${w.title}`, onclick: async () => (await act('remove', { id: w.id }), undo(w)) }, icon(...ICONS.bin)),
+        ] });
+        if (w.look.colour) r.querySelector('.mark').style.color = w.look.colour;
+        return r;
+      }) : [empty('Nothing here yet', 'Say “make a shopping list with milk and eggs”, or add one above.')])));
+  }
+  /** Gone at once, and back at a word. */
+  function undo(w) {
+    toast(`${w.title} is deleted`);
+    const back = button('Undo', () => (act('restore', { id: w.id }), back.remove()), 'quiet');
+    kept.querySelector('h2').append(back);
+    setTimeout(() => back.remove(), 8000);
+  }
+
+  // --- the look of new ones ---
+  const sample = likeness('list', { title: 'New ones look like this', data: { items: [{ id: '1', text: 'Pick a colour', done: at }, { id: '2', text: 'Pick a font', done: at }, { id: '3', text: 'Say “make it blue” any time', done: 0 }] } });
+  const change = async (name, data) => {
+    if (name !== 'look') return;
+    v.base = (await act('base', data)) || v.base;
+    sheet.set({ look: v.base, data: {} });
+    [sample, ...shown].forEach((x) => x.wear());
+    if (data.all) toast('All of yours look like this now');
+  };
+  const sheet = lookSheet({ kind: '', look: v.base, data: {} }, { themes: v.env }, change);
+  const looks = h('section', { class: 'group' }, h('h2', {}, 'How new ones look'), h('div', { class: 'card dress' }, h('div', { class: 'likeness' }, sample.card), h('div', { class: 'w sheet' }, sheet)));
+
+  el.append(head('Widgets', 'Lists, clocks and notes that stay on your screen, over any program. Say it, or start one here.'),
+    group('Five good ways to use them', five), group('Put one on your screen', gallery), kept, looks);
+  el.querySelectorAll('.group > .card:has(> .five, > .gallery)').forEach((c) => c.replaceWith(...c.children)); // these are cards themselves
+  keep();
+  on(async () => {
+    const fresh = await call('list').catch(() => null);
+    if (fresh) (v = fresh), keep();
+  });
+  const theme = new MutationObserver(() => [sample, ...shown].forEach((x) => x.wear()));
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-look'] });
+  stop.push(() => theme.disconnect());
+  return () => stop.forEach((fn) => fn());
+}

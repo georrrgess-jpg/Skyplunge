@@ -5,6 +5,9 @@ import { priceText } from '../bar.js';
 
 // Things to try. Those that need a part of him that is not there are left out.
 const IDEAS = [
+  ['day', 'sun', 'Start my day', 'widgets'],
+  ['list', 'tasks', 'Make a checklist for a weekend trip', 'widgets'],
+  ['focus', 'clock', 'Help me focus for 25 minutes', 'widgets'],
   ['weather', 'sun', 'What’s the weather this weekend?'],
   ['screen', 'eye', 'What’s on my screen?'],
   ['flow', 'flow', 'Draw how a bill becomes a law'],
@@ -18,10 +21,11 @@ const IDEAS = [
   ['draw', 'brush', 'Draw a lighthouse at sunset'],
   ['open', 'open', 'Open YouTube and find lo-fi music'],
 ];
-const LIGHT = { sun: 'files', eye: 'web', flow: 'skills', bell: 'memory', folder: 'files', globe: 'web', chart: 'connections', mail: 'connections', teach: 'skills', brush: 'memory', open: 'web', mic: 'memory' }; // whose colour a sign wears
+const LIGHT = { sun: 'files', eye: 'web', flow: 'skills', bell: 'memory', folder: 'files', globe: 'web', chart: 'connections', mail: 'connections', teach: 'skills', brush: 'memory', open: 'web', mic: 'memory', tasks: 'widgets', clock: 'widgets' }; // whose colour a sign wears
 const HINTS = {
   connections: { icon: 'mail', title: 'Mail and calendar', text: 'Let me read what came in, draft answers and look after your day.', act: 'Connect' },
   skills: { icon: 'teach', title: 'Teach me something', text: 'Do a job once while I watch. From then on I do it for you.', act: 'Show me how' },
+  widgets: { icon: 'tasks', title: 'Lists and clocks on your screen', text: 'Checklists, timers, a stopwatch, notes. In the colour and font you like.', act: 'Look at them' },
   wake: { icon: 'mic', title: 'Call me by name', text: 'Say “Hey Bob” from across the room, with your hands full.', act: 'Set up' },
 };
 const SAYS = {

@@ -1,0 +1,449 @@
+'use strict';
+// The widgets on the screen: checklists, clocks, notes and the rest. One see-through window per
+// monitor holds all that is on it, lets every click through that is not on a widget, and never takes
+// the keyboard unless the user reaches for it. What they are is in ../widgets/store.js, what people
+// say to them in ../widgets/phrases.js, how they look in ../../renderer/widgets.js.
+//
+// For the other parts:  ctx.parts.widgets.put(kind, data, { key, title, look })  shows or changes one, returns its id
+//                       .has(key), .drop(key), .get(key)
+const path = require('path');
+const { powerMonitor, ipcMain } = require('electron');
+const { Store, KINDS, LIVE } = require('../widgets/store');
+const { WidgetSkill, streak } = require('../widgets/skill');
+const { makeSetups } = require('../widgets/setups');
+const { COLOURS, FONTS, WINDOWS, SIZES, PAPERS } = require('../widgets/look');
+const { zoneOf } = require('../facts');
+const { plan } = require('../local');
+const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
+
+const START_MS = 3200;
+const NEAR_MS = 40, FAR_MS = 160, CLOSE_BY = 220; // how often the pointer is looked at, by how near it is
+const WRITING = /\b(?:word|winword|excel|powerpnt|onenote|notepad|wordpad|notion|obsidian|figma|photoshop|code|libreoffice|soffice)\b/i;
+const PAGES = /google (?:docs|sheets|slides)|- notion|overleaf|canva|figma/i;
+
+module.exports = (ctx) => {
+  const { app, screen, input, agent, talk, settings, clipboard, home, makeWindow, FLOATING, send } = ctx;
+  const store = new Store(path.join(app.getPath('userData'), 'widgets.json'));
+  const h12 = !CLOCK24();
+  const wins = new Map(); // id of a display -> { win, ready, rects, over, typing, wait }
+  let quitting = false, watch = null, writing = '';
+
+  // --- the windows --------------------------------------------------------------------
+  const displays = () => screen.getAllDisplays();
+  const main = () => ctx.eyes.current?.() || screen.getPrimaryDisplay();
+  /** The monitor a widget is on, whatever has become of the monitors since. */
+  function homeOf(w) {
+    const s = w.place?.screen, all = displays();
+    return (s && (all.find((d) => d.id === s.id) || all.find((d) => s.bounds && d.bounds.x === s.bounds.x && d.bounds.y === s.bounds.y))) || (s ? screen.getPrimaryDisplay() : null);
+  }
+  function settle(w) {
+    let d = homeOf(w);
+    if (!d) {
+      d = main();
+      w.place = { ...(w.place || { auto: true }), screen: { id: d.id, bounds: d.bounds } };
+    }
+    return d;
+  }
+
+  function windowOn(d) {
+    const old = wins.get(d.id);
+    if (old && !old.win.isDestroyed()) return old;
+    const o = { id: d.id, ready: false, rects: [], over: false, typing: false, wait: [] };
+    o.win = makeWindow('widgets', { ...FLOATING, ...d.workArea, title: 'Bob’s widgets' });
+    o.win.setAlwaysOnTop(true, 'screen-saver', 0);
+    o.win.setContentProtection(true); // Bob must not see them on his pictures of the screen
+    o.win.setIgnoreMouseEvents(true);
+    o.win.on('close', (e) => !quitting && e.preventDefault()); // Alt+F4
+    o.win.on('blur', () => type(o, false, { back: false }));
+    wins.set(d.id, o);
+    return o;
+  }
+  const each = (fn) => [...wins.values()].filter((o) => !o.win.isDestroyed()).forEach(fn);
+  const tell = (o, channel, data) => (o.ready ? send(o.win, `widgets:${channel}`, data) : o.wait.push([channel, data]));
+
+  /** What a page needs to draw them. */
+  function view(w) {
+    const { id, kind, title, look, place, folded, key } = w;
+    return { id, kind, title, look, folded, key, place: place?.auto ? null : place, data: kind === 'timer' ? timerData(w) : kind === 'habits' ? { ...w.data, rows: w.data.rows.map((r) => ({ ...r, streak: streak(r.days), days: r.days.slice(-14) })) } : w.data };
+  }
+  const env = () => ({ h12, themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS, sizes: SIZES, papers: PAPERS } });
+
+  let soon = null, last = '';
+  function draw() {
+    soon = null;
+    const shown = store.shown().filter((w) => w.kind !== 'timer' || timerData(w));
+    const on = new Map();
+    for (const w of shown) {
+      const d = settle(w);
+      on.set(d.id, [...(on.get(d.id) || []), view(w)]);
+      windowOn(d);
+    }
+    each((o) => {
+      const items = on.get(o.id) || [];
+      tell(o, 'list', { items });
+      if (items.length && !o.up) {
+        o.up = true;
+        clearTimeout(o.leaving);
+        const show = () => {
+          if (!o.up || o.win.isDestroyed()) return;
+          o.win.showInactive();
+          o.win.setAlwaysOnTop(true, 'screen-saver', 0);
+        };
+        o.ready ? show() : o.wait.push(show);
+      } else if (!items.length && o.up) {
+        o.up = false;
+        o.rects = [];
+        reach(o, false);
+        type(o, false);
+        o.leaving = setTimeout(() => !o.up && !o.win.isDestroyed() && o.win.hide(), 260);
+      }
+    });
+    if (shown.length && !watch) look();
+    const now = JSON.stringify(store.items.map((w) => [w.id, w.title, w.open]));
+    if (now !== last) (last = now), home.tell('widgets', {});
+  }
+  const changed = () => (soon ||= setImmediate(draw)); // several changes at once are one
+  store.on('change', changed);
+
+  // --- the pointer and the keyboard ---------------------------------------------------------
+  /** Runs while a widget can be seen: is the user's own pointer on one? Bob's own clicks go through to what lies beneath. */
+  function look() {
+    clearTimeout(watch);
+    watch = null;
+    if (quitting) return;
+    let near = false, up = false;
+    const p = screen.getCursorScreenPoint();
+    each((o) => {
+      if (!o.up) return;
+      up = true;
+      const at = o.win.getBounds(), x = p.x - at.x, y = p.y - at.y;
+      const hit = o.rects.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+      near ||= o.typing || o.held || o.rects.some((r) => x > r.x - CLOSE_BY && x < r.x + r.width + CLOSE_BY && y > r.y - CLOSE_BY && y < r.y + r.height + CLOSE_BY);
+      if (!o.held) reach(o, hit && !input.bobMovedLast);
+    });
+    if (up) (watch = setTimeout(look, near ? NEAR_MS : FAR_MS)).unref?.();
+  }
+  function reach(o, on) {
+    if (on === o.over || o.win.isDestroyed()) return;
+    o.over = on;
+    o.win.setIgnoreMouseEvents(!on);
+    tell(o, 'hover', on);
+  }
+  /** The window takes the keyboard only while there is something to type into. */
+  function type(o, on, { back = true } = {}) {
+    if (o.win.isDestroyed() || o.typing === on) return;
+    o.typing = on;
+    if (on) {
+      o.before = input.foreground();
+      o.win.setFocusable(true);
+      input.focusOwn(o.win);
+    } else {
+      o.win.setFocusable(false);
+      if (back && o.before) input.focusWindow(o.before);
+      o.before = null;
+      tell(o, 'typed');
+    }
+    o.win.setAlwaysOnTop(true, 'screen-saver', 0); // changing focusability can drop this
+  }
+  input.on('glide', () => each((o) => !o.held && reach(o, false)));
+
+  // --- timers, which are tasks and only shown here ---------------------------------------------
+  const tasks = () => ctx.parts.tasks?.inside;
+  /** @returns { ms, ends, left, ringing, quiet } or null when there is no such timer any more */
+  function timerData(w) {
+    if (!w.data.task) return w.data;
+    const t = tasks()?.list.get(w.data.task);
+    if (!t || t.done || t.when?.type !== 'timer') return null;
+    const live = tasks().runner.live.get(t.id);
+    return { task: t.id, ms: t.when.ms, ends: t.when.ends, left: t.when.left, ringing: live?.state === 'ringing' };
+  }
+  /** Every timer of theirs has its widget, and none stays without a timer. */
+  function follow() {
+    const list = tasks()?.list;
+    if (!list) return;
+    const running = list.items.filter((t) => !t.done && t.when?.type === 'timer');
+    for (const t of running) {
+      const w = store.items.find((x) => x.data.task === t.id);
+      if (!w) store.add({ kind: 'timer', title: t.title, data: { task: t.id } });
+      else {
+        w.title = t.title;
+        if (!w.open && tasks().runner.live.get(t.id)?.state === 'ringing') store.edit(w.id, { open: true });
+      }
+    }
+    const over = store.items.filter((w) => w.kind === 'timer' && w.data.task && !running.some((t) => t.id === w.data.task));
+    if (over.length) store.remove(...over.map((w) => w.id));
+    changed();
+  }
+  /** Whether a timer is on the screen here, so that the task list need not come up for it. */
+  const takes = (id) => settings.get('widgetTimers') !== false && tasks()?.list.get(id)?.when?.type === 'timer';
+
+  // --- the day ----------------------------------------------------------------------------------
+  const calendar = () => ctx.parts.connections?.calendars || null;
+  const hasCalendar = () => !!ctx.parts.connections?.has?.('calendar');
+  async function day(offset = 0) {
+    const from = new Date(), midnight = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset).getTime(), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset + 1).getTime();
+    const [events, weather] = await Promise.all([
+      hasCalendar() ? calendar().list(midnight, to).then((r) => r.events, () => []) : [],
+      talk.weather ? talk.weather.answer({ when: offset ? 'tomorrow' : 'today', about: 'all' }).catch(() => null) : null,
+    ]);
+    const list = tasks()?.list;
+    const todo = (list?.open() || []).filter((t) => t.when?.type !== 'timer' && (!t.when ? !offset : (list.next(t) || Infinity) < to && (list.next(t) || 0) >= (offset ? midnight : 0)));
+    return { events: events.map(({ title, start, end, allDay, place }) => ({ title: title || 'Busy', start, end, allDay: !!allDay, place: place && !/^https?:/.test(place) ? place.split(/[\n,]/)[0].slice(0, 40) : '' })), weather, tasks: todo.slice(0, 12).map((t) => ({ id: t.id, title: t.title, at: list.next(t) || 0 })) };
+  }
+  let filling = null, filled = 0;
+  /** What the day widget shows, fetched when it comes up and every ten minutes after. */
+  function fill(force = false) {
+    const w = store.shown().find((x) => x.kind === 'day');
+    if (!w || filling || (!force && Date.now() - filled < 10 * 60e3)) return filling;
+    return (filling = day(0).then((d) => {
+      filled = Date.now();
+      Object.assign(w.data, { ...d, weather: d.weather?.card || null, calendar: hasCalendar() });
+      changed();
+      return d;
+    }, () => {}).finally(() => (filling = null)));
+  }
+
+  // --- what people say -----------------------------------------------------------------------------
+  const chime = (kind) => {
+    const o = [...wins.values()].find((x) => x.ready);
+    if (o) tell(o, 'chime', kind);
+  };
+  const front = () => {
+    const w = input.front?.();
+    return w && (WRITING.test(w.exe || '') || PAGES.test(w.title || '')) ? 'writing' : '';
+  };
+  const toTasks = (titles) => titles.forEach((title) => tasks()?.list.add({ title }));
+  const skill = new WidgetSkill({
+    store, h24: !h12, monthFirst: MONTH_FIRST(), zoneOf, front,
+    note: (text) => agent.note(text), gallery: () => home.open('widgets'),
+    plans: (text) => plan(text, talk.env).complete,
+    own: () => !talk.jobs?.starting || talk.jobs.starting.said,
+    write: (id) => (writing = talk.stt?.wanted ? '' : id), // by keyboard, so the keyboard goes there
+  });
+  const setups = (skill.setups = makeSetups({
+    store, h12, touch: (id) => skill.touch(id), ask: (id) => skill.ask(id),
+    day: async (n) => (n ? day(n) : ((await fill(true)) || day(0))), calendar: hasCalendar,
+    score: async () => ctx.parts.live?.show?.(),
+    copy: (text) => clipboard.writeText(text), toTasks, note: (text) => agent.note(text), chime,
+    doneToday: () => (tasks()?.list.items || []).filter((t) => t.done >= new Date().setHours(0, 0, 0, 0)).length,
+    tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),
+  }));
+  talk.use(skill);
+  talk.on('transcript', ({ text }) => {
+    // The window is there by the end of the sentence.
+    if (/\b(?:lists?|checklist|timer|stop ?watch|sticky|note|counter|tracker|focus|pomodoro|meeting|countdown|my day|coin|dice|clock|widgets?|score)\b/i.test(text)) warm();
+  });
+  const warm = () => windowOn(main());
+
+  // --- from the pages ---------------------------------------------------------------------------------
+  const on = (channel, fn) => {
+    // One channel for all the windows, so whoever sends has to be one of them.
+    ipcMain.on(`widgets:${channel}`, (e, data) => {
+      const o = [...wins.values()].find((x) => !x.win.isDestroyed() && x.win.webContents === e.sender);
+      if (o) fn(data ?? {}, o);
+    });
+  };
+  const known = (fn) => (d, o) => {
+    const w = typeof d.id === 'string' && store.get(d.id);
+    if (w) fn(w, d, o);
+  };
+  on('ready', (_, o) => {
+    o.ready = true;
+    tell(o, 'env', env());
+    tell(o, 'settings', settings.view());
+    for (const x of o.wait.splice(0)) typeof x === 'function' ? x() : tell(o, ...x);
+  });
+  on('rects', ({ rects }, o) => {
+    if (!Array.isArray(rects)) return;
+    o.rects = rects.slice(0, 80).filter((r) => ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r?.[k])));
+  });
+  on('type', ({ on: wanted }, o) => type(o, !!wanted));
+  on('grab', (_, o) => (o.held = true));
+  on('drop', known((w, d, o) => {
+    o.held = false;
+    const at = o.win.getBounds(), p = screen.getCursorScreenPoint(), there = screen.getDisplayNearestPoint(p);
+    let { x, y } = d;
+    if (![x, y, d.width, d.height].every(Number.isFinite)) return;
+    if (there.id !== o.id) [x, y] = [x + at.x - there.workArea.x, y + at.y - there.workArea.y];
+    const { width: W, height: H } = there.workArea;
+    x = Math.max(4, Math.min(W - Math.min(d.width, W) - 4, x));
+    y = Math.max(4, Math.min(H - Math.min(d.height, H) - 4, y));
+    const h = x + d.width / 2 > W / 2 ? 'r' : 'l', v = y + d.height / 2 > H / 2 ? 'b' : 't';
+    store.edit(w.id, { place: { screen: { id: there.id, bounds: there.bounds }, h, v, x: h === 'r' ? W - x - d.width : x, y: v === 'b' ? H - y - d.height : y } });
+  }));
+  on('let', (_, o) => (o.held = false));
+  /** The page has found a free spot for one without a place of its own. */
+  on('settled', known((w, d) => {
+    if (!w.place || w.place.auto || w.place.corner) store.edit(w.id, { place: { screen: w.place?.screen, h: d.h === 'r' ? 'r' : 'l', v: d.v === 'b' ? 'b' : 't', x: Number(d.x) || 0, y: Number(d.y) || 0 } });
+  }));
+  const text = (s, n) => String(s ?? '').slice(0, n);
+  const ACTS = {
+    close: (w) => (w.kind === 'timer' && w.data.task ? tasks()?.list.remove(w.data.task) : LIVE.has(w.kind) ? (w.kind === 'score' && ctx.parts.live?.unpin?.(w.key), store.remove(w.id)) : store.edit(w.id, { open: false })),
+    remove: (w) => store.remove(w.id),
+    fold: (w, d) => store.edit(w.id, { folded: !!d.on }),
+    title: (w, d) => text(d.title, 80).trim() && store.edit(w.id, { title: d.title }),
+    look: (w, d) => {
+      store.edit(w.id, { look: d.look || {} });
+      if (d.all) store.setBase(w.look), store.items.forEach((x) => store.edit(x.id, { look: w.look }));
+    },
+    add: (w, d) => store.put(w.id, String(d.text ?? '').split('\n').slice(0, 100).map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ x]?\])\s*/i, ''))),
+    tick: (w, d) => store.tick(w.id, [d.item], d.done !== false),
+    drop: (w, d) => store.drop(w.id, [d.item]),
+    word: (w, d) => store.edit(w.id, { data: { items: w.data.items.map((i) => (i.id === d.item ? { ...i, text: text(d.text, 200) } : i)) } }),
+    move: (w, d) => store.move(w.id, d.item, d.before),
+    sweep: (w) => store.drop(w.id, w.data.items.filter((i) => i.done).map((i) => i.id)),
+    afresh: (w) => store.tick(w.id, w.data.items.map((i) => i.id), false),
+    daily: (w, d) => store.edit(w.id, { data: { daily: !!d.on } }),
+    write: (w, d) => store.edit(w.id, { data: { text: text(d.text, 4000) } }),
+    watch: (w, d) => store.watch(w.id, ['start', 'stop', 'lap', 'zero'].includes(d.how) ? d.how : ''),
+    count: (w, d) => store.count(w.id, Number(d.row) || 0, Number(d.by) || 0),
+    zero: (w) => w.data.rows.forEach((_, i) => store.count(w.id, i, 0, { to: 0 })),
+    row: (w, d) => store.edit(w.id, { data: { rows: w.kind === 'habits' ? [...w.data.rows, { name: text(d.name, 40) }] : w.data.rows.map((r, i) => (i === d.row ? { ...r, name: text(d.name, 40) } : r)) } }),
+    unrow: (w, d) => store.edit(w.id, { data: { rows: w.data.rows.filter((r) => r.id !== d.row) } }),
+    goal: (w, d) => store.edit(w.id, { data: { goal: Number(d.goal) || 0 } }),
+    habit: (w, d) => store.habit(w.id, d.row, d.day),
+    again: (w) => skill.do_pick({ ...w.data, n: w.data.result.length }),
+    focus: (w, d) => (d.how === 'start' ? setups.focus({ goal: w.data.goal }) : setups.focused(d.how)),
+    timer(w, d) {
+      const list = tasks()?.list, id = w.data.task, now = Date.now();
+      if (!id) {
+        const { ends, left, ms } = w.data;
+        if (d.how === 'pause') return store.edit(w.id, { data: ends ? { left: ends - now, ends: null } : { ends: now + left, left: null } });
+        if (d.how === 'more') return store.edit(w.id, { data: ends ? { ends: Math.max(now, ends) + 60e3, ms: ms + 60e3 } : { left: left + 60e3, ms: ms + 60e3 } });
+        return d.how === 'done' && store.remove(w.id);
+      }
+      const t = list?.get(id);
+      if (!t) return;
+      if (d.how === 'pause') list.turn(id, !t.on);
+      else if (d.how === 'done') tasks().runner.dismiss(id);
+      else if (d.how === 'more') {
+        const ringing = tasks().runner.live.get(id)?.state === 'ringing';
+        if (ringing) tasks().runner.snooze(id, { type: 'at', at: now + 60e3 });
+        else list.edit(id, { when: t.when.ends ? { ...t.when, ms: t.when.ms + 60e3, ends: t.when.ends + 60e3 } : { ...t.when, ms: t.when.ms + 60e3, left: t.when.left + 60e3 } });
+      } else if (d.how === 'again') {
+        tasks().runner.dismiss(id);
+        list.add({ title: t.title, when: { type: 'timer', ms: t.when.ms, ends: now + t.when.ms, left: null } });
+      }
+    },
+    task: (w, d) => (tasks()?.list.tick(d.task, true), fill(true)),
+    music: (w, d) => ctx.parts.music?.act?.(String(d.how)),
+    event: () => fill(true),
+    gallery: () => home.open('widgets'),
+    connect: () => home.open('connections'),
+  };
+  on('act', known((w, d) => {
+    if (Object.hasOwn(ACTS, d.act)) ACTS[d.act](w, d);
+    skill.touch(w.id);
+  }));
+  on('undo', ({ id }) => store.get(String(id)) ? store.edit(String(id), { open: true }) : store.restore(String(id)));
+
+  // --- the page in his window -------------------------------------------------------------------------
+  const PRESETS = {
+    list: { title: 'Checklist' }, shopping: { kind: 'list', title: 'Shopping list' }, note: { title: 'Note' }, stopwatch: {}, counter: { title: 'Counter' },
+    water: { kind: 'counter', title: 'Water', key: 'water', look: { colour: '#3fd3f2' }, data: { rows: [{ name: '' }], goal: 8, unit: 'glasses', daily: true } },
+    score: { kind: 'counter', title: 'Score', data: { rows: [{ name: 'Us' }, { name: 'Them' }] } }, habits: { title: 'Habits' }, clock: { data: { zones: [{ name: '', zone: '' }] } }, day: { title: 'Today' },
+  };
+  const SETUPS = { morning: {}, meeting: {}, focus: {}, evening: {}, cook: {} };
+  home.page('widgets', {
+    list: () => ({ hidden: store.hidden, base: store.base, h12, env: env().themes, items: store.items.filter((w) => !LIVE.has(w.kind)).sort((a, b) => b.used - a.used).map((w) => ({ id: w.id, kind: w.kind, title: w.title, open: w.open, look: w.look, sub: about(w) })) }),
+    add({ what, minutes } = {}) {
+      if (what === 'timer') {
+        const ms = Math.max(1, Math.min(1440, Number(minutes) || 5)) * 60e3;
+        return void tasks()?.list.add({ title: 'Timer', when: { type: 'timer', ms, ends: Date.now() + ms, left: null } });
+      }
+      const p = Object.hasOwn(PRESETS, what) && PRESETS[what];
+      if (!p) throw new Error('That is not a widget I know.');
+      const kind = p.kind || what, there = ['stopwatch', 'day', 'habits'].includes(kind) || p.key ? store.items.find((w) => w.kind === kind && (!p.key || w.key === p.key)) : null;
+      const w = there ? store.edit(there.id, { open: true, folded: false }) : store.add({ kind, title: p.title, key: p.key, look: p.look, data: p.data || {} });
+      skill.touch(w.id);
+      return w.id;
+    },
+    /** One of the five. It answers in his own words, as if it had been said. */
+    async start({ which } = {}) {
+      if (!Object.hasOwn(SETUPS, which)) throw new Error('That is not something I know.');
+      home.window()?.minimize();
+      const said = await setups[which](SETUPS[which]), told = typeof said === 'string' ? { answer: said } : said;
+      tasks()?.tell ? tasks().tell(told.answer, told.voice ?? told.answer) : talk.emit('caption', { kind: 'done', text: told.answer });
+    },
+    show: ({ id } = {}) => void store.edit(String(id), { open: true, folded: false }),
+    close: ({ id } = {}) => void store.edit(String(id), { open: false }),
+    remove: ({ id } = {}) => void store.remove(String(id)),
+    restore: ({ id } = {}) => void store.restore(String(id)),
+    hide: ({ on: wanted } = {}) => store.hide(!!wanted),
+    base({ look, all } = {}) {
+      store.setBase(look || {});
+      if (all) store.items.forEach((w) => store.edit(w.id, { look: store.base }));
+      return store.base;
+    },
+  });
+  function about(w) {
+    const d = w.data;
+    if (w.kind === 'list') return d.items.length ? `${d.items.filter((i) => i.done).length} of ${d.items.length} done${d.daily ? ', new every day' : ''}` : 'Empty';
+    if (w.kind === 'note') return d.text.split('\n')[0].slice(0, 80) || 'Empty';
+    if (w.kind === 'counter') return d.rows.map((r) => `${r.name ? `${r.name} ` : ''}${r.n}`).join(', ') + (d.goal ? ` of ${d.goal}` : '');
+    if (w.kind === 'habits') return d.rows.map((r) => r.name).join(', ') || 'Empty';
+    if (w.kind === 'countdown') return new Date(d.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    if (w.kind === 'clock') return d.zones.map((z) => z.name || 'Here').join(', ');
+    return '';
+  }
+
+  // --- the model's hands: ../packs/widgets.js ------------------------------------------------------------
+  require('../packs/widgets').widgets = { store, skill, setups, tasks };
+
+  // --- the clock ----------------------------------------------------------------------------------------
+  const tick = setInterval(() => {
+    setups.look();
+    if (new Date().getSeconds() === 0) store.fresh(), fill();
+  }, 1000);
+  tick.unref?.();
+  powerMonitor.on('resume', () => setTimeout(() => (store.fresh(), setups.look(), fill(true)), 1500));
+  powerMonitor.on('unlock-screen', () => store.fresh());
+  const rearrange = () => {
+    each((o) => {
+      const d = displays().find((x) => x.id === o.id);
+      if (d) return o.win.setBounds(d.workArea), tell(o, 'room', d.workArea);
+      wins.delete(o.id);
+      o.win.destroy();
+    });
+    changed();
+  };
+  screen.on('display-metrics-changed', rearrange);
+  screen.on('display-removed', rearrange);
+  ctx.onSettings((s) => each((o) => tell(o, 'settings', s)));
+
+  store.on('change', () => {
+    fill();
+    if (!writing) return;
+    const w = store.get(writing), id = writing;
+    writing = '';
+    if (w) setTimeout(() => each((o) => tell(o, 'write', { id })), 60);
+  });
+  const starting = setTimeout(() => {
+    tasks()?.list.on('change', follow);
+    tasks()?.runner.on('change', follow);
+    follow();
+    if (store.shown().length) draw();
+  }, process.env.BOB_TEST ? 300 : START_MS);
+  ctx.onQuit(() => {
+    quitting = true;
+    clearTimeout(starting);
+    clearTimeout(watch);
+    clearInterval(tick);
+    store.flush();
+  });
+
+  const byKey = (key) => store.items.find((w) => w.key === key) || null;
+  return {
+    put(kind, data, { key = kind, title = '', look: own } = {}) {
+      if (!KINDS.includes(kind)) return '';
+      const w = byKey(key);
+      if (w) return Object.assign(w, { data: { ...w.data, ...data }, ...(title ? { title } : {}), open: true }), changed(), w.id;
+      return store.add({ kind, title, key, data, look: own })?.id || '';
+    },
+    has: (key) => !!byKey(key)?.open,
+    get: byKey,
+    drop: (key) => byKey(key) && store.remove(byKey(key).id),
+    takes, seen: () => [...wins.values()].filter((o) => o.up && !o.win.isDestroyed()).flatMap((o) => o.rects.map((r) => ({ ...r, x: r.x + o.win.getBounds().x, y: r.y + o.win.getBounds().y }))),
+    inside: { store, skill, setups, wins, draw, fill, day, warm }, // for tests
+  };
+};

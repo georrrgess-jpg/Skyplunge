@@ -1,0 +1,269 @@
+// The window that holds the widgets of one monitor: their frame, their place, how they are
+// moved about, and the sheet on which their look is chosen. What is in them is in ./widgets/kinds.js.
+import { applyTheme, isLight } from './themes.js';
+import { h } from './home/kit.js';
+import { chime } from './chime.js';
+import { KINDS, SIGN, dress, icon } from './widgets/kinds.js';
+import { lookSheet } from './widgets/look.js';
+
+const room = document.getElementById('room'), back = document.getElementById('back');
+const send = (channel, data) => bobApi.send(`widgets:${channel}`, data);
+const GAP = 12, EDGE = 16, SNAP = 9, BAR = { half: 270, height: 84 }; // Bob's bar has the middle of the top
+
+const cards = new Map(); // id -> card
+let env = { h12: true, themes: { colours: {}, fonts: {}, windows: [] } }, over = false, moving = null;
+let top = 1; // the one used last lies on top
+let wantsKeys = ''; // the widget the user is about to type into
+
+/** The window gets the keyboard only for a field. Until it has it, pages hear nothing of a focus, so this asks for it. */
+function typeInto(field) {
+  field.focus();
+  send('type', { on: true });
+}
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!document.activeElement?.matches('input:not([type=range]), textarea')) send('type', { on: false });
+}, 30));
+
+// ------------------------------------------------------------------------ a card ---
+function make(w) {
+  const title = h('span', { class: 'w-title', title: 'Double-click to rename' }), badge = h('span', { class: 'w-badge' }), mark = h('span', { class: 'w-mark' }, icon(SIGN[w.kind]));
+  const tool = (name, label, fn, cls = '') => h('button', { class: `icon-btn ${cls}`.trim(), type: 'button', title: label, 'aria-label': label, onclick: fn }, icon(name));
+  const act = (name, data) => send('act', { id: w.id, act: name, ...data });
+  const fold = tool('fold', 'Fold it up', () => act('fold', { on: !card.w.folded }), 'w-fold');
+  const paint = tool('palette', 'Colour and font', () => sheet(), 'w-paint');
+  const head = h('header', { class: 'w-head' }, mark, title, badge, h('span', { class: 'w-tools' }, paint, fold, tool('close', 'Close', close)));
+  const ctx = {
+    act, h12: () => env.h12, type: typeInto, badge: (text) => badge.textContent !== text && (badge.textContent = text),
+    cheer: () => chime('all', 0.5),
+  };
+  const kind = KINDS[w.kind](ctx), body = h('div', { class: 'w-body' }, kind.el);
+  const el = h('section', { class: 'w panel coming', 'aria-label': w.title }, head, body);
+  el.dataset.kind = w.kind;
+  const card = { el, kind, w, timer: 0, open: null };
+  const raise = () => (el.style.zIndex = String(++top));
+  raise();
+  el.addEventListener('pointerdown', raise, true);
+
+  function close() {
+    const { kind: what } = card.w;
+    act('close');
+    if (!['pick', 'score', 'music', 'timer'].includes(what)) offer(`${card.w.title} is put away`, card.w.id);
+  }
+  function sheet() {
+    if (card.open) return card.open.remove(), (card.open = null), paint.setAttribute('aria-pressed', 'false'), report();
+    card.open = lookSheet(card.w, env, act);
+    head.after(card.open);
+    paint.setAttribute('aria-pressed', 'true');
+    report();
+  }
+  title.addEventListener('dblclick', () => {
+    const box = h('input', { class: 'w-field w-title', type: 'text', maxlength: '80', 'aria-label': 'Name' });
+    box.value = card.w.title;
+    title.replaceWith(box);
+    typeInto(box);
+    box.select();
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') box.value = card.w.title;
+      if (e.key === 'Enter' || e.key === 'Escape') box.blur();
+    });
+    box.addEventListener('blur', () => {
+      box.replaceWith(title);
+      if (box.value.trim() && box.value !== card.w.title) act('title', { title: box.value });
+    }, { once: true });
+  });
+  head.addEventListener('pointerdown', (e) => e.button === 0 && !e.target.closest('button, input') && grab(card, e));
+  // With the keyboard: arrows move it, Escape gives the keyboard back.
+  head.tabIndex = -1;
+
+  card.run = () => {
+    clearTimeout(card.timer);
+    const wait = kind.tick?.();
+    if (wait) card.timer = setTimeout(card.run, wait);
+  };
+  card.set = (next) => {
+    card.w = next;
+    if (title.textContent !== next.title) title.textContent = next.title;
+    el.setAttribute('aria-label', next.title);
+    dress(el, next.look, !isLight());
+    el.classList.toggle('folded', next.folded);
+    fold.title = next.folded ? 'Unfold it' : 'Fold it up';
+    fold.setAttribute('aria-label', fold.title);
+    el.classList.toggle('ringing', !!next.data.ringing);
+    kind.set(next);
+    card.open?.set(next);
+    card.run();
+  };
+  if (w.kind === 'pick') card.leave = setTimeout(function go() {
+    if (el.matches('.near')) return void (card.leave = setTimeout(go, 4000));
+    act('close');
+  }, 14000);
+  return card;
+}
+
+// ------------------------------------------------------------------------- places ---
+const size = (el) => ({ width: el.offsetWidth * zoomOf(el), height: el.offsetHeight * zoomOf(el) });
+const zoomOf = (el) => ({ s: 0.84, l: 1.24, xl: 1.55 }[el.dataset.size] || 1);
+const box = (card) => ({ x: card.x, y: card.y, ...size(card.el) });
+const meet = (a, b, gap = 0) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
+const bar = () => ({ x: innerWidth / 2 - BAR.half, y: 0, width: BAR.half * 2, height: BAR.height });
+
+function stand(card, x, y) {
+  card.x = Math.round(x);
+  card.y = Math.round(y);
+  const z = zoomOf(card.el); // zoom counts for the place as well
+  card.el.style.left = `${card.x / z}px`;
+  card.el.style.top = `${card.y / z}px`;
+}
+
+/** A free spot: along the right edge from the top, then the next column. @param corner where to begin, "bottom left" */
+function free(card, corner = 'top right') {
+  const { width, height } = size(card.el), others = [...cards.values()].filter((c) => c !== card && c.placed && !c.gone).map(box).concat(bar());
+  const [v, side] = corner.split(' ');
+  // Columns: from the edge inwards, each right beside what is there already.
+  const xs = side === 'left' ? [EDGE, ...others.map((o) => o.x + o.width + GAP)].sort((p, q) => p - q)
+    : side === 'middle' ? [(innerWidth - width) / 2, ...others.flatMap((o) => [o.x - GAP - width, o.x + o.width + GAP])].sort((p, q) => Math.abs(p - (innerWidth - width) / 2) - Math.abs(q - (innerWidth - width) / 2))
+      : [innerWidth - EDGE - width, ...others.map((o) => o.x - GAP - width)].sort((p, q) => q - p);
+  const down = v === 'bottom' ? innerHeight - EDGE - height : v === 'middle' ? (innerHeight - height) / 2 : EDGE;
+  for (const x of xs) {
+    if (x < 4 || x + width > innerWidth - 4) continue;
+    // In a column only the places right after something else are worth a look.
+    const tries = [down, ...others.filter((o) => o.x < x + width && x < o.x + o.width).map((o) => (v === 'bottom' ? o.y - height - GAP : o.y + o.height + GAP))].filter((y) => y >= 4 && y + height <= innerHeight - 4);
+    tries.sort((a, b) => Math.abs(a - down) - Math.abs(b - down));
+    const y = tries.find((t) => !others.some((o) => meet({ x, y: t, width, height }, o, GAP - 1)));
+    if (y !== undefined) return { x, y };
+  }
+  return { x: Math.max(4, innerWidth - width - EDGE - cards.size * 14), y: EDGE + cards.size * 14 }; // no room left, so on top of the others
+}
+
+/** Puts a card where it belongs. It hangs from its nearest corner, so that it grows away from the edge. */
+function place(card) {
+  const p = card.w.place;
+  if (moving?.card === card) return;
+  if (p && Number.isFinite(p.x)) {
+    const { width, height } = size(card.el);
+    const x = p.h === 'r' ? innerWidth - p.x - width : p.x, y = p.v === 'b' ? innerHeight - p.y - height : p.y;
+    stand(card, Math.max(4, Math.min(innerWidth - Math.min(width, innerWidth) - 4, x)), Math.max(4, Math.min(innerHeight - Math.min(height, innerHeight) - 4, y)));
+  } else if (!card.placed || p?.corner !== card.corner) {
+    const { x, y } = free(card, p?.corner);
+    stand(card, x, y);
+    card.corner = p?.corner;
+    const { width, height } = size(card.el), right = x + width / 2 > innerWidth / 2, low = y + height / 2 > innerHeight / 2;
+    send('settled', { id: card.w.id, h: right ? 'r' : 'l', v: low ? 'b' : 't', x: right ? innerWidth - x - width : x, y: low ? innerHeight - y - height : y });
+  }
+  card.placed = true;
+}
+
+let told = '';
+/** Tells the main process which parts of the window are real. */
+function report() {
+  const rects = [...cards.values()].filter((c) => c.placed && !c.gone).map(box);
+  if (back.classList.contains('up')) rects.push((({ x, y, width, height }) => ({ x, y, width, height }))(back.getBoundingClientRect()));
+  const now = JSON.stringify(rects);
+  if (now !== told) send('rects', { rects: JSON.parse((told = now)) });
+}
+const sizes = new ResizeObserver((all) => {
+  for (const { target } of all) {
+    const card = [...cards.values()].find((c) => c.el === target);
+    if (card?.placed) place(card);
+  }
+  report();
+});
+
+// ---------------------------------------------------------------------- moving one ---
+function grab(card, e) {
+  const from = { x: e.clientX, y: e.clientY, cx: card.x, cy: card.y };
+  moving = { card, moved: false };
+  card.el.setPointerCapture(e.pointerId);
+  send('grab');
+  const others = [...cards.values()].filter((c) => c !== card && !c.gone).map(box), { width, height } = size(card.el);
+  /** Close to another's edge it lines up with it. */
+  const snap = (at, long, lines) => {
+    for (const l of lines) for (const off of [0, long]) if (Math.abs(at + off - l) < SNAP) return l - off;
+    return at;
+  };
+  const move = (m) => {
+    if (!moving.moved && Math.hypot(m.clientX - from.x, m.clientY - from.y) < 4) return;
+    moving.moved = true;
+    card.el.classList.add('moving');
+    let x = from.cx + m.clientX - from.x, y = from.cy + m.clientY - from.y;
+    if (!m.altKey) {
+      x = snap(x, width, [EDGE, innerWidth - EDGE, ...others.flatMap((o) => [o.x, o.x + o.width, o.x + o.width + GAP, o.x - GAP])]);
+      y = snap(y, height, [EDGE, innerHeight - EDGE, ...others.flatMap((o) => [o.y, o.y + o.height, o.y + o.height + GAP, o.y - GAP])]);
+    }
+    stand(card, x, y);
+  };
+  const end = () => {
+    card.el.removeEventListener('pointermove', move);
+    card.el.classList.remove('moving');
+    const { moved } = moving;
+    moving = null;
+    moved ? send('drop', { id: card.w.id, ...box(card) }) : send('let');
+    report();
+  };
+  card.el.addEventListener('pointermove', move);
+  card.el.addEventListener('lostpointercapture', end, { once: true });
+}
+document.addEventListener('pointermove', (e) => {
+  const on = over && e.target.closest?.('.w');
+  for (const c of cards.values()) c.el.classList.toggle('near', c.el === on || moving?.card === c || !!c.open || c.el.contains(document.activeElement));
+});
+
+// -------------------------------------------------------------------------- the rest ---
+let offering = 0;
+function offer(text, id) {
+  back.firstElementChild.textContent = text;
+  back.classList.add('up');
+  back.lastElementChild.onclick = () => (send('undo', { id }), back.classList.remove('up'), report());
+  clearTimeout(offering);
+  offering = setTimeout(() => (back.classList.remove('up'), report()), 6000);
+  setTimeout(report, 300);
+}
+
+const on = (channel, fn) => bobApi.on(`widgets:${channel}`, fn);
+on('env', (e) => (env = e));
+on('list', ({ items }) => {
+  const here = new Set(items.map((w) => w.id));
+  for (const [id, c] of cards) {
+    if (here.has(id) || c.gone) continue;
+    c.gone = true;
+    clearTimeout(c.timer);
+    clearTimeout(c.leave);
+    c.el.classList.add('going');
+    setTimeout(() => (sizes.unobserve(c.el), c.el.remove(), cards.get(id) === c && cards.delete(id)), 180);
+  }
+  const fresh = [];
+  for (const w of items) {
+    let c = cards.get(w.id);
+    if (c?.gone) c.el.remove(), sizes.unobserve(c.el), cards.delete(w.id), (c = null);
+    if (!c) {
+      cards.set(w.id, (c = make(w)));
+      room.append(c.el);
+      fresh.push(c);
+    }
+    c.set(w);
+    place(c);
+  }
+  if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach((c) => (c.el.classList.remove('coming'), sizes.observe(c.el)))));
+  report();
+  if (wantsKeys) write(wantsKeys);
+});
+function write(id) {
+  const c = cards.get(id);
+  wantsKeys = c ? '' : id;
+  if (c) setTimeout(() => c.kind.write?.(), 40);
+}
+on('write', ({ id }) => write(id));
+on('hover', (now) => {
+  over = now;
+  if (!now) cards.forEach((c) => c.el.classList.toggle('near', !!c.open));
+});
+on('typed', () => document.activeElement?.blur());
+on('room', () => setTimeout(() => cards.forEach(place), 50));
+on('chime', (kind) => chime(kind));
+on('settings', (s) => {
+  applyTheme(s.accent, s.look);
+  cards.forEach((c) => dress(c.el, c.w.look, !isLight()));
+});
+addEventListener('resize', () => cards.forEach(place));
+document.fonts.addEventListener?.('loadingdone', () => cards.forEach((c) => c.placed && place(c)));
+send('ready');

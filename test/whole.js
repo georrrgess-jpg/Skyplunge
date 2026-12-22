@@ -13,9 +13,10 @@ const { rig, sleep } = require('./rig');
 const power = Object.assign(new EventEmitter().setMaxListeners(0), { getSystemIdleTime: () => 0 }); // all the Bobs of a test listen to it
 const load = Module._load;
 Module._load = function (name, ...rest) {
-  return name === 'electron' ? { Notification: { isSupported: () => false }, powerMonitor: power } : load.call(this, name, ...rest);
+  return name === 'electron' ? { Notification: { isSupported: () => false }, powerMonitor: power, ipcMain: new EventEmitter() } : load.call(this, name, ...rest);
 };
 const part = require('../src/main/parts/tasks');
+const widgetsPart = require('../src/main/parts/widgets');
 Module._load = load;
 const spending = require('../src/main/parts/spending');
 const canvas = require('../src/main/parts/canvas');
@@ -50,12 +51,15 @@ async function whole(t, options) {
       if (channel === 'canvas:easel') setImmediate(() => page('canvas:easeldone', { job: data.job, error: 'only pretending' }));
     },
     listen: (_, channel, fn) => heard.set(channel, fn),
+    home: { page() {}, tell() {}, open() {}, window: () => null, ask: async () => null },
     onSettings() {}, onQuit: (fn) => quit.push(fn),
   };
   const books = spending(ctx);
   const api = part(ctx);
   const board = (ctx.parts.canvas = canvas(ctx));
   const { studio } = art(ctx);
+  ctx.parts.tasks = api;
+  const widgets = (ctx.parts.widgets = widgetsPart(ctx));
   t.after(() => {
     api.close();
     board.close();
@@ -71,11 +75,11 @@ async function whole(t, options) {
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, ctx, api, books, board, studio, ...api.inside, page, sent, last, made };
+  return { ...r, ctx, api, books, board, studio, widgets, ...api.inside, page, sent, last, made };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */
-function takers({ talk, agent, skill, board, studio }) {
+function takers({ talk, agent, skill, board, studio, widgets }) {
   const seen = [];
   const tap = (o, method, name) => {
     const was = o[method].bind(o);
@@ -87,6 +91,7 @@ function takers({ talk, agent, skill, board, studio }) {
   };
   tap(talk, 'stopEverything', 'stop');
   tap(agent, 'answer', 'approval');
+  tap(widgets.inside.skill, 'act', 'widgets');
   tap(skill, 'act', (r) => (['dismiss', 'snooze', 'skip', 'now', 'putOff'].includes(r.act) ? 'ringing' : 'tasks'));
   const { jobs } = talk;
   tap(jobs, 'enqueue', 'in line');

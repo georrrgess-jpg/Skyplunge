@@ -1,0 +1,104 @@
+'use strict';
+// Lets the model put widgets on the user's screen and fill them: a packing list for a
+// trip, the ingredients and steps of a recipe, the action items out of a mail. Plain
+// requests such as "add milk to my shopping list" never get this far: ../widgets/skill.js
+// does those on this PC.
+const { readLook } = require('../widgets/look');
+const { readSpan, readWhen, cap } = require('../tasks/when');
+
+const HOWS = ['list', 'add', 'tick', 'untick', 'drop', 'note', 'counter', 'habits', 'countdown', 'timer', 'look', 'close'];
+const FORMS = 'widget list TITLE | item | item, widget add TITLE | item, widget tick TITLE | item, widget drop TITLE | item, widget note TITLE | text, widget counter TITLE | name | name, widget habits | name | name, widget countdown TITLE | 2027-06-05, widget timer 8 min | Pasta, widget look TITLE | blue, handwritten font, widget close TITLE';
+
+const lookOf = (items) => readLook(items.join(' and ').replace(/,/g, ' and '));
+const plain = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+const pack = (module.exports = {
+  widgets: null, // { store, skill, setups, tasks }, from ../parts/widgets
+  order: 43,
+  when: /\b(?:check ?-?lists?|(?:shopping|grocery|packing|to-?do|the|this|my|a|reading|guest|cleaning) list|widgets?|sticky|counter|tracker|habits?|count ?down|action items|agenda|cook|cooking|recipe|bake|on (?:my|the) screen|steps? for|pack for|prepare for|timers?|plan (?:my|a|the|out))\b/i,
+  noScreen: /\b(?:check ?-?list|packing list|shopping list|grocery list|habit tracker|sticky note)\b(?!.*\b(?:this|these|that|those|it|here|page|screen)\b)|\b(?:cook|bake|recipe for)\b(?!.*\b(?:this|these|page|screen)\b)/i,
+  section: `# Widgets
+Cards of yours that stay on their screen, over any program, quicker than opening an app. For any checklist, steps to follow, sticky note, count or countdown, unless they name a program or file.
+widget list TITLE | item | item       new, or more for one of that title; short items in the order they are needed
+widget tick TITLE | item              also untick, drop
+widget note TITLE | text
+widget counter TITLE | name | name    a score or tally; no names for one count
+widget habits | name | name
+widget countdown TITLE | 2027-06-05
+widget timer 8 min | Pasta
+widget look TITLE | blue, handwritten font, large, dark        only when they ask
+widget close TITLE
+For a recipe: a list Ingredients, a list Steps, and a timer only once they reach that step.`,
+  ops: {
+    widget: {
+      quiet: true,
+      parse(rest, unescapeText = (s) => s) {
+        const [head = '', ...more] = rest.split('|').map((s) => s.trim());
+        const how = (/^\S+/.exec(head)?.[0] || '').toLowerCase(), title = unescapeText(head.slice(how.length).trim().replace(/^["“]|["”]$/g, '')).slice(0, 80);
+        if (!HOWS.includes(how)) throw new Error(`write it like: ${FORMS}`);
+        const items = more.map((s) => unescapeText(s).trim()).filter(Boolean).map((s) => (['list', 'add'].includes(how) ? cap(s) : s));
+        if (!title && !['habits', 'note'].includes(how)) throw new Error(`widget ${how} needs a title`);
+        if (['add', 'tick', 'untick', 'drop', 'look', 'countdown', 'note'].includes(how) && !items.length) throw new Error(`widget ${how} TITLE | ...`);
+        if (how === 'look' && !lookOf(items)) throw new Error('that look is not one of mine: a colour, a font (round, handwritten, marker, bookish, code, typewriter, poster, easy), small, large, dark, light, see-through');
+        if (how === 'timer' && !readSpan(title)) throw new Error('widget timer 8 min | NAME');
+        return { how, title, items };
+      },
+      describe: ({ how, title }) => ({ list: `Making your ${title} list`.replace(/ list list$/i, ' list'), note: 'Writing you a note', timer: 'Setting a timer', close: '' }[how] ?? 'Updating your screen'),
+      async run(agent, { how, title, items }, { batch }) {
+        if (!pack.widgets) throw new Error('widgets are not there');
+        const { store, skill, tasks } = pack.widgets;
+        const named = (kind) => {
+          const all = store.items.filter((w) => !kind || w.kind === kind), want = plain(title), short = want.replace(/ (?:check ?)?list$/, '');
+          return all.findLast((w) => plain(w.title) === want) || all.findLast((w) => plain(w.title).replace(/ (?:check ?)?list$/, '') === short) || null;
+        };
+        const must = (kind) => {
+          const w = named(kind);
+          if (!w) throw new Error(`there is no ${kind || 'widget'} called ${title}. There are: ${store.items.map((x) => `"${x.title}"`).slice(0, 20).join(', ') || 'none'}`);
+          return w;
+        };
+        const show = (w) => (skill.touch(w.id), store.edit(w.id, { open: true, folded: false }));
+        const entries = (w) => items.flatMap((said) => {
+          const i = w.data.items.find((x) => plain(x.text) === plain(said)) || w.data.items.find((x) => plain(x.text).includes(plain(said)));
+          if (!i) throw new Error(`"${said}" is not on ${w.title}. On it: ${w.data.items.map((x) => x.text).slice(0, 30).join(', ')}`);
+          return i.id;
+        });
+        if (how === 'list' || how === 'add') {
+          const w = named('list');
+          if (w) {
+            const n = store.put(w.id, items).length;
+            show(w);
+            return void batch.notes.push(`"${w.title}" has ${n} more, ${w.data.items.length} in all.`);
+          }
+          const made = store.add({ kind: 'list', title: cap(title), foreign: true, data: { items } });
+          skill.touch(made.id);
+          return void batch.notes.push(`"${made.title}" is on their screen with ${items.length} items.`);
+        }
+        if (how === 'tick' || how === 'untick' || how === 'drop') {
+          const w = must('list'), ids = entries(w);
+          how === 'drop' ? store.drop(w.id, ids) : store.tick(w.id, ids, how === 'tick');
+          show(w);
+          return void batch.notes.push('Done.');
+        }
+        if (how === 'timer') {
+          const { ms } = readSpan(title), name = cap(items[0] || 'Timer').slice(0, 40), list = tasks()?.list;
+          if (!list) throw new Error('timers are not there');
+          list.add({ title: /timer$/i.test(name) ? name : `${name} timer`, when: { type: 'timer', ms, ends: Date.now() + ms, left: null }, foreign: true });
+          return void batch.notes.push('It is running.');
+        }
+        if (how === 'countdown') {
+          const day = /^(\d{4})-(\d\d)-(\d\d)$/.exec(items[0]), got = day ? null : readWhen(items[0], { now: Date.now() });
+          const at = day ? new Date(+day[1], day[2] - 1, +day[3]).getTime() : got?.when?.type === 'at' ? got.when.at : 0;
+          if (!at || at < Date.now()) throw new Error('widget countdown TITLE | 2027-06-05, a day that is still to come');
+          return void skill.do_countdown({ at, whole: !!day, title: cap(title) });
+        }
+        const existing = named({ note: 'note', counter: 'counter', habits: 'habits' }[how]);
+        if (how === 'note') existing ? show(store.edit(existing.id, { data: { text: items.join('\n') } })) : skill.touch(store.add({ kind: 'note', title: title || 'Note', foreign: true, data: { text: items.join('\n') } }).id);
+        else if (how === 'counter') existing ? show(existing) : skill.touch(store.add({ kind: 'counter', title: cap(title), data: { rows: (items.length ? items : ['']).map((name) => ({ name: cap(name), n: 0 })) } }).id);
+        else if (how === 'habits') skill.do_habits({ rows: items.map(cap) });
+        else if (how === 'look') store.edit(must().id, { look: lookOf(items) });
+        else store.edit(must().id, { open: false });
+        batch.notes.push('Done.');
+      },
+    },
+  },
+});

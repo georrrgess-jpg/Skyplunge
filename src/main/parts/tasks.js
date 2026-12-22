@@ -94,6 +94,12 @@ module.exports = (ctx) => {
     here: () => presence() === 'here',
   });
 
+  /** Points tasks out in the list. A timer that has its own widget on the screen need not be there as well. */
+  function showCards(ids, options) {
+    const rest = ids.filter((id) => !ctx.parts?.widgets?.takes?.(id));
+    if (rest.length || !ids.length) panel.show(rest, options);
+  }
+
   // --- what people say ------------------------------------------------------------------
   const skill = new TaskSkill({
     list, runner, h24, monthFirst: MONTH_FIRST(),
@@ -103,7 +109,7 @@ module.exports = (ctx) => {
     // What was said while Bob was busy comes with its utterance; what he put in line himself does not.
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     panel: {
-      show: (ids) => panel.show(ids),
+      show: (ids) => showCards(ids),
       gone: (tasks) => gone(tasks),
       open: () => panel.open({ keyboard: !talk.stt?.wanted && !talk.speaking }), // typed, so the keyboard comes along
       close: () => panel.close(),
@@ -174,7 +180,7 @@ module.exports = (ctx) => {
   // --- the clock --------------------------------------------------------------------------------
   clock.on('due', (task, at) => {
     runner.due(task, at);
-    panel.show([task.id], { stay: 12000 });
+    showCards([task.id], { stay: 12000 });
   });
   clock.on('missed', (items) => runner.missed(items));
   runner.on('missed', (ids, jobs) => {

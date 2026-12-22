@@ -10,6 +10,7 @@
 [data-page='skills'], [data-area='skills'] { --area: #bfa8ff; --s1: #ffa0c4; --s2: #8f63ee; --s3: #4a45c9; }
 [data-page='web'], [data-area='web'] { --area: #85bdff; --s1: #8fdcf5; --s2: #3f8df0; --s3: #4a45c9; }
 [data-page='history'], [data-area='history'] { --area: #a8d97f; --s1: #f5d873; --s2: #5fae6b; --s3: #1c7d86; }
+[data-page='widgets'], [data-area='widgets'] { --area: #ffb35c; --s1: #ffd07a; --s2: #ff7f50; --s3: #c93d86; }
 [data-page='settings'], [data-area='settings'] { --area: #b9c1d6; --s1: #ffd3a1; --s2: #8d8fb5; --s3: #515c92; }
 :root[data-look='light'] { --area: #8a5600; --card: #ffffff; --card-edge: 0 0 0 1px var(--line), 0 1px 2px rgba(30, 32, 44, 0.05), 0 6px 16px -10px rgba(30, 32, 44, 0.16); }
 :root[data-look='light'] :is([data-page='memory'], [data-area='memory']) { --area: #b52b50; }
@@ -18,6 +19,7 @@
 :root[data-look='light'] :is([data-page='skills'], [data-area='skills']) { --area: #6b44c8; }
 :root[data-look='light'] :is([data-page='web'], [data-area='web']) { --area: #1d5fb8; }
 :root[data-look='light'] :is([data-page='history'], [data-area='history']) { --area: #3f6c12; }
+:root[data-look='light'] :is([data-page='widgets'], [data-area='widgets']) { --area: #96490a; }
 :root[data-look='light'] :is([data-page='settings'], [data-area='settings']) { --area: #525a72; }
 
 .page-head { margin-bottom: 28px; }
@@ -182,3 +184,27 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
   .page-head .sun::before { height: 84px; }
   .page-head .sun svg { width: 32px; height: 32px; margin-top: 10px; }
 }
+
+/* The page of the widgets */
+.five { display: flex; flex-wrap: wrap; gap: 10px; }
+.five .tile { flex: 1 1 240px; }
+.tile.start { cursor: pointer; text-align: left; color: inherit; font: inherit; transition: scale 0.25s var(--spring), background 0.15s; }
+.tile.start:hover { background: color-mix(in srgb, var(--area) 11%, var(--card)); }
+.tile.start:active { scale: 0.985; }
+.tile.start p { margin-bottom: 12px; }
+.tile .said { margin-top: auto; font-size: 13px; font-weight: 550; color: var(--area); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 10px; }
+.show { display: flex; flex-direction: column; border-radius: 18px; background: var(--card); box-shadow: var(--card-edge); overflow: hidden; }
+.likeness { display: grid; place-items: center; height: 232px; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--s2) 26%, transparent), transparent 70%); }
+.show .likeness { cursor: pointer; }
+.show .likeness .w { zoom: 0.72; transition: transform 0.3s var(--glide); }
+.show:hover .likeness .w { transform: translateY(-4px); }
+.under { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 10px 14px 12px 16px; }
+.under .grow { flex: 1; min-width: 0; }
+.under .title { font-size: 14px; font-weight: 600; }
+.under .sub { font-size: 12px; line-height: 16px; color: var(--dust); text-wrap: pretty; }
+.card.dress { display: grid; grid-template-columns: minmax(320px, 1fr) 1fr; gap: 0; padding: 0; overflow: hidden; }
+.dress .likeness { height: auto; min-height: 300px; padding: 20px; }
+.dress .sheet { width: auto; padding: 8px 4px; background: none; }
+.dress .w-look { max-height: none; border: 0; margin: 0; }
+@media (max-width: 1000px) { .card.dress { grid-template-columns: 1fr; } }
