@@ -34,6 +34,12 @@ async function run({ check, parts, input, uia, talk, agent, backend }) {
     };
     const [customer, date, password, keep] = [await at('Customer'), await at('Date'), await at('Password'), await at('Keep it')];
     check('skills: boxes are found by name', customer && date && password && keep, JSON.stringify([customer, date, password, keep]).slice(0, 500));
+    if (!customer) {
+      const from = Date.now(), raw = await uia.scout.ask({ kind: 'named', hwnds: uia.layers(id), names: ['Customer'], partly: true }, 9000);
+      console.log(`note  ready ${uia.ready}/${uia.scout.ready}/${uia.lister.ready}, ${uia.layers(id).length} layers, ${Date.now() - from} ms: ${JSON.stringify(raw)?.slice(0, 600)}`);
+      const list = await uia.outline(id, { patience: 9000 }).catch((e) => e.message);
+      console.log(`note  the list: ${JSON.stringify(list?.items || list)?.slice(0, 900)}`);
+    }
 
     const ready = new Promise((r) => watch.once('ready', () => r(true)));
     teacher.start({ name: 'test lesson' });

@@ -17,9 +17,13 @@ const { textTokens } = require('../src/main/sight');
 const { INSTRUCTIONS, notesFor } = require('../src/main/prompt');
 const pack = require('../src/main/packs/library');
 
+const readers = new WeakMap(); // what still holds files in a test's folder
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-library-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
+  t.after(async () => {
+    for (const end of readers.get(t) || []) await end(); // Windows deletes nothing that somebody has open
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  });
   return dir;
 };
 const read = async (t, name) => {
@@ -42,6 +46,10 @@ function library(t, { roots, dir = folder(t), ...rest }) {
     spawned.push(w);
     return w;
   }, ...rest });
+  readers.set(t, [...(readers.get(t) || []), async () => {
+    l.close();
+    await Promise.all(spawned.map((w) => w.terminate()));
+  }]);
   t.after(() => l.close());
   const settled = async () => {
     for (let i = 0; i < 800; i++) {

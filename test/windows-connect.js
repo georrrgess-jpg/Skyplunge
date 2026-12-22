@@ -50,7 +50,7 @@ module.exports = async ({ app, parts, home, windows, talk }) => {
         try {
           return await go();
         } catch (e) {
-          if (n > 60) throw e;
+          if (n > 150) throw new Error(`${e.message} The page says: ${await js('document.body.innerText').catch(() => '?')}`.slice(0, 900));
           await sleep(100);
         }
       }

@@ -3,12 +3,15 @@ name: Windows
 on:
   push:
   workflow_dispatch:
+    inputs:
+      only: { description: 'Only these scripts, as ["windows-undo"]', required: false }
 
 permissions:
   contents: read
 
 jobs:
   logic:
+    if: ${{ !inputs.only }}
     name: Test the logic
     runs-on: windows-latest
     timeout-minutes: 10
@@ -26,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [windows-smoke, windows-ui, windows-web, windows-office, windows-art, windows-speed, windows-brain, windows-browser, windows-connect, windows-memory, windows-skills, windows-undo, windows-wake]
+        script: ${{ fromJSON(inputs.only || '["windows-smoke", "windows-ui", "windows-web", "windows-office", "windows-art", "windows-speed", "windows-brain", "windows-browser", "windows-connect", "windows-memory", "windows-skills", "windows-undo", "windows-wake"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,6 +50,7 @@ jobs:
         with: { name: "${{ matrix.script }}-output", path: test-output }
 
   installer:
+    if: ${{ !inputs.only }}
     name: Build installer
     runs-on: windows-latest
     timeout-minutes: 15
