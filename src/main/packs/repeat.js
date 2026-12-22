@@ -20,6 +20,8 @@ const WHOLE = new Set(['click', 'double', 'right', 'middle', 'press', 'move', 'w
 
 // Keys that only move about: they cannot agree to anything, so no harm is done when one of them lands on a question.
 const MOVES = /^\s*(?:key(?:\s+(?:(?:ctrl|shift)\+)*(?:(?:arrow)?(?:up|down|left|right)|page(?:up|down)|pg(?:up|dn)|home|end|tab))+|wait\b.*)\s*$/i;
+const OTHERWISE = /^\s*else\b/i; // what to do when the line before did not work, see Batch in agent.js
+const IN_A_ROW = 3; // so many rounds left out one after the other means that something else is wrong
 const NOW_AND_THEN = 4; // such rounds look at the screen only every so often
 
 const clip = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -45,6 +47,8 @@ class Rounds {
     this.line = 0;
     this.did = 0; // lines of the first round that have run
     this.yes = new Set(); // risky steps that the user allowed for every round
+    this.left = []; // rounds that were left out, by `skip`
+    this.skipping = false; // the round that is going is one of those
     this.waits = []; // how long the screen took to come to rest after each round
   }
 
@@ -104,7 +108,7 @@ class Rounds {
   /** The block is complete and its first round has run. Does the others. */
   async close(batch) {
     batch.block = null;
-    if (!this.only) batch.agent.trail.close();
+    if (!this.only) batch.agent.trail.close({ forked: this.lines.some((l) => OTHERWISE.test(l)) });
     if (!this.lines.length) return batch.halt('There was nothing between the first line of the repetition and its end.');
     if (batch.outcome) return;
     if (batch.stopped || batch.signal.aborted) return this.stand(batch, 1, this.did);
@@ -124,27 +128,30 @@ class Rounds {
     try {
       for (this.at = from; this.at <= this.count; this.at++, line = 0) {
         if (!line && (await this.enough(agent, signal))) {
-          batch.notes.push(`“${this.words.names[0]}” ${this.words.until ? 'showed' : 'is gone'} after ${this.at - 1} round${this.at === 2 ? '' : 's'}, so that is finished.`);
+          batch.notes.push(`“${this.words.names[0]}” ${this.words.until ? 'showed' : 'is gone'} after ${this.at - 1} round${this.at === 2 ? '' : 's'}, so that is finished.${this.but()}`);
           return;
         }
         agent.emit('rounds', { at: this.at, of: this.words ? 0 : this.count });
         for (this.line = line; this.line < this.lines.length; this.line++) {
           this.next = this.lines[this.line + 1];
-          let text;
+          let text, others;
           try {
             text = this.put(this.lines[this.line]);
+            others = this.others(this.line);
           } catch (e) {
             return this.park(batch, this.at, { why: `${e.message}.`, within: true });
           }
-          const done = await batch.attempt(text);
+          const done = await batch.attempt(text, undefined, others);
           if (batch.outcome) return;
-          if (!done || signal.aborted) return this.stand(batch, this.at, this.line + (done ? 1 : 0));
+          if (!done || signal.aborted) return this.stand(batch, this.at, this.line + (done ? 1 + others.length : 0));
+          this.line += others.length;
+          if (this.skipping) break;
         }
         const surprise = await this.check(batch);
         if (surprise) return this.park(batch, this.at + 1, { why: surprise });
         if (Date.now() - start > LONGEST_MS && this.at < this.count) return this.park(batch, this.at + 1, { why: 'This has been going on for five minutes.' });
       }
-      batch.notes.push(this.words ? `All ${this.count} rounds are done, and “${this.words.names[0]}” ${this.words.until ? 'never showed' : 'is still there'}.` : `All ${this.count} rounds are done.`);
+      batch.notes.push(this.words ? `All ${this.count} rounds are done, and “${this.words.names[0]}” ${this.words.until ? 'never showed' : 'is still there'}.${this.but()}` : `All ${this.count} rounds are done.${this.but()}`);
     } catch (e) {
       if (!signal.aborted) throw e;
       this.park(batch, this.at);
@@ -152,6 +159,17 @@ class Rounds {
       batch.rounds = null;
       agent.emit('rounds', null);
     }
+  }
+
+  /** " Left out: 3 (b.pdf), 7 (c.pdf)." */
+  but() {
+    return this.left.length ? ` Left out: ${clip(this.left.map((n) => (this.items ? `${n} (${clip(this.items[n - 1][0], 30)})` : n)).join(', '), 300)}.` : '';
+  }
+
+  /** The `else` lines right after line n, filled in. */
+  others(n) {
+    const end = this.lines.findIndex((l, i) => i > n && !OTHERWISE.test(l));
+    return this.lines.slice(n + 1, end < 0 ? undefined : end).map((l) => this.put(l));
   }
 
   async enough(agent, signal) {
@@ -165,7 +183,9 @@ class Rounds {
    * @returns what is odd, or ''
    */
   async check({ agent, signal, acts }) {
-    const { screen } = agent;
+    const { screen } = agent, skipped = this.skipping;
+    this.skipping = false;
+    if (skipped && this.at < this.count && this.left.slice(-IN_A_ROW).join() === Array.from({ length: IN_A_ROW }, (_, i) => this.at - IN_A_ROW + 1 + i).join()) return `The last ${IN_A_ROW} rounds were all left out, so something else may be wrong.`;
     const acted = acts.length > (this.acts || 0) || this.lines.some((l) => /^\s*(?:type|cell)\b/i.test(l)); // copying, looking things up and the like never show
     this.acts = acts.length;
     const own = this.lines.some((l) => /^\s*(?:expect|until)\b/i.test(l));
@@ -178,7 +198,7 @@ class Rounds {
     const front = agent.front();
     if (!this.home) this.home = { id: front?.id, kind: kind(front), title: front?.title };
     else if (front && !this.belongs(front)) return `“${clip(front.title, 60)}” came to the front.`;
-    if (own || skip || this.at === this.count) return '';
+    if (own || skip || skipped || this.at === this.count) return '';
     const look = screen.look ? await screen.look() : (await screen.grab()).look; // nobody needs the picture itself
     const still = !!(look && this.look?.length === look.length && !differs(this.look, look));
     this.look = look;
@@ -346,10 +366,22 @@ module.exports = {
   brief: `each A | B | C         does the lines after it, up to "end", for every {item}. For the same thing many times, instead of going turn by turn
 repeat N               the lines up to "end", N times`,
   when: /\b(?:all|each|every|both|several|multiple|many|rest|remaining|one by one|times|twice|repeat\w*|until|lists?)\b|\b(?:\d{1,3}|three|four|five|six|seven|eight|nine|ten|dozen|twenty|fifty|hundred) (?:[a-z]+ ){0,2}[a-z]+s\b/i,
-  section: `The same thing many times: write the steps once with \`each\` or \`repeat\`, by name and keyboard; every round is checked. {n} is the number of the item. Items with parts: each old.txt ; new.txt | a.txt ; b.txt gives {1} and {2}. Also: repeat 30 until WORDS. It pauses at the first surprise, and \`resume\` goes on. For something risky, put one \`confirm\` first that names the number: "confirm Delete these 12 files?"`,
+  section: `The same thing many times: write the steps once with \`each\` or \`repeat\`, by name and keyboard; every round is checked. {n} is the number of the item. Items with parts: each old.txt ; new.txt | a.txt ; b.txt gives {1} and {2}. Also: repeat 30 until WORDS. It pauses at the first surprise, and \`resume\` goes on; \`else skip\` after a line leaves out an item where that line does not work, and names it at the end. For something risky, put one \`confirm\` first that names the number: "confirm Delete these 12 files?"`,
   ops: {
     each: { parse: each, describe: () => '', run: begin },
     repeat: { parse: repeat, describe: () => '', run: begin },
+    // For `else skip`: one that cannot be done does not hold up the others.
+    skip: {
+      quiet: true,
+      parse: () => ({}),
+      describe: () => '',
+      run: async (agent, cmd, { batch }) => {
+        const rounds = batch.going;
+        if (!rounds) throw new Error('skip is for the lines between each and end');
+        rounds.skipping = true;
+        rounds.left.push(rounds.at);
+      },
+    },
     end: { quiet: true, parse: () => ({}), describe: () => '', run: async () => {} }, // one too many does no harm
     resume: {
       parse: (rest) => ({ from: Number(/\d+/.exec(rest)?.[0]) || 0 }),

@@ -20,6 +20,10 @@
 //     },
 //   };
 //
+// When `run` throws, the rest of the reply is off, unless the next line is an `else`. That may only take over
+// when nothing has been done yet, which an error says with `missing: true`. With `waited: true` as well, the
+// same line is not tried a second time.
+//
 // Packs must not require ./parser, ./agent or ./prompt at the top, as those load this file.
 const fs = require('fs');
 const path = require('path');

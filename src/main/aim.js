@@ -9,6 +9,9 @@ const PATIENCE_MS = 1300; // a page may still be drawing the button
 
 const DROPDOWN = 50003, PAGE = 50030;
 
+/** Nothing was pressed yet, so another way may be tried. @param more `waited`: trying the same again is no use */
+const missing = (text, more) => Object.assign(new Error(text), { missing: true, ...more });
+
 const quoted = (names) => names.map((n) => `"${n}"`).join(' or ');
 const numbered = (items) => items.map((r) => `#${r.id} ${short(r.name, 40)}`).join(', ');
 
@@ -30,7 +33,7 @@ function tellApart(bob, list, many) {
 /** Brings something into view that is further down or up, and waits until it holds still. */
 async function reach(bob, hwnd, hit, types, signal) {
   const { uia, input } = bob;
-  if (!(await uia.act?.(hwnd, hit, 'scroll'))) throw new Error(`"${short(hit.name, 60)}" is there but out of view; scroll to it first`);
+  if (!(await uia.act?.(hwnd, hit, 'scroll'))) throw missing(`"${short(hit.name, 60)}" is there but out of view; scroll to it first`);
   input.mark?.(); // what was seen before is no longer where it was
   uia.seen = null;
   let last = null;
@@ -42,7 +45,7 @@ async function reach(bob, hwnd, hit, types, signal) {
     if (still && last && last.x === now.x && last.y === now.y) return { ...now, wanted: hit.wanted };
     last = still ? now : null;
   }
-  throw new Error(`"${short(hit.name, 60)}" is out of view and did not come up; scroll to it first`);
+  throw missing(`"${short(hit.name, 60)}" is out of view and did not come up; scroll to it first`);
 }
 
 /**
@@ -60,7 +63,7 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
     // The list has only the likeliest things in view. The real thing may be further down, or plain text.
     if ((!hit || hit.near) && !fits) {
       const other = await uia.find(hwnd, names, { exact: exact || !!hit, types });
-      if (other?.many && !hit) throw new Error(`${other.many} different things are called "${other.wanted}"; click the right one by its position`);
+      if (other?.many && !hit) throw missing(`${other.many} different things are called "${other.wanted}"; click the right one by its position`, { waited: true });
       if (other && !other.many) {
         const there = !other.away ? other : await reach(bob, hwnd, other, types, signal).catch((e) => {
           if (e instanceof Aborted || !hit) throw e; // else the near one in view will do
@@ -69,21 +72,21 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
       }
     }
     if (signal?.aborted) throw new Aborted();
-    if (hit?.many) throw new Error(`${hit.many.length} things fit "${hit.wanted}": ${tellApart(bob, list, hit.many)}. Press the right one by its number`);
+    if (hit?.many) throw missing(`${hit.many.length} things fit "${hit.wanted}": ${tellApart(bob, list, hit.many)}. Press the right one by its number`, { waited: true });
     if (hit) return { ...hit.item, wanted: hit.wanted, near: hit.near };
     if (Date.now() >= end) break;
     await sleep(90);
   }
   const close = list ? nearby(types ? list.items.filter((r) => types.has(r.type)) : list.items, names) : [];
   if (close.length) uia.numbered = list;
-  throw new Error(`nothing called ${quoted(names)} was found by name${close.length ? `; there is ${numbered(close)}. Press one of those by its number, or click it by its position instead` : '; click it by its position instead'}`);
+  throw missing(`nothing called ${quoted(names)} was found by name${close.length ? `; there is ${numbered(close)}. Press one of those by its number, or click it by its position instead` : '; click it by its position instead'}`);
 }
 
 /** The thing that has this number in the last list, once it is certain that it is still the same thing. */
 async function byNumber(bob, id, signal, { again = false } = {}) {
   const { uia, input } = bob, old = uia.numbered, was = old?.items[id - 1];
   if (!was) throw new Error(old ? `the last list has no #${id}` : 'nothing on the screen has a number yet; use list first, or press it by name');
-  const gone = (why) => new Error(`#${id}${was.name ? ` (${short(was.name, 40)})` : ''} ${why}`);
+  const gone = (why) => missing(`#${id}${was.name ? ` (${short(was.name, 40)})` : ''} ${why}`, { waited: true });
   const hwnd = input.foreground();
   if (String(hwnd) !== String(old.hwnd)) throw gone('is in a window that is no longer in front; look again');
   if (!again && fresh(bob) === old) return was;
@@ -160,7 +163,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
   } else {
     const done = how === 'click' ? await uia.act(input.foreground(), hit, FIELDS.has(hit.type) && hit.type !== DROPDOWN ? 'focus' : 'press') : '';
     input.mark?.();
-    if (done === '') throw new Error(`"${name}" is covered by "${short(over, 60)}"; deal with that first`);
+    if (done === '') throw missing(`"${name}" is covered by "${short(over, 60)}"; deal with that first`);
     notes.push(`"${name}" lies under "${short(over, 60)}", so it was pressed without the mouse.`);
   }
   bob.granted = false; // one approval covers one step

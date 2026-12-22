@@ -43,9 +43,12 @@ class Trail {
     this.entries.push({ op: cmd.op, line, sure: LASTING.has(cmd.op) && !(cmd.then && !LASTING.has(cmd.then.op)) });
   }
 
-  /** A repetition is complete, whether or not its "end" was written. */
-  close() {
-    this.entries.push({ op: 'end', line: 'end', sure: true });
+  /**
+   * A repetition is complete, whether or not its "end" was written.
+   * @param forked true when its rounds may have gone different ways, so that there is not one route to learn
+   */
+  close({ forked = false } = {}) {
+    this.entries.push({ op: 'end', line: 'end', sure: !forked });
   }
 
   /** A new turn begins. */
@@ -382,4 +385,4 @@ class Routines {
   }
 }
 
-module.exports = { Trail, Routines, keyOf, likeness, endWords, placeOf, pointsBack, CHECKS };
+module.exports = { Trail, Routines, keyOf, likeness, endWords, placeOf, pointsBack, harmless, SPELLED, CHECKS };

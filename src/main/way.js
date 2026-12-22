@@ -1,0 +1,104 @@
+'use strict';
+// What Bob clears out of the way by himself when a step fails: boxes that anyone
+// would wave off, by the button that turns them down. Never more than that. It has
+// to be certain: the refusing button, the button beside it that shows what kind of
+// box it is, and where those two are not enough, words that settle it.
+// Anything else is for the model.
+const { plain } = require('./outline');
+const { hitIt } = require('./aim');
+const { isBrowser } = require('./apps');
+
+const MOST = 6; // boxes in one job; more than that is not a detour but the way
+
+const OFFERS = [
+  {
+    // "Accept all" and "Reject all" are in Google Docs as well, for the suggestions in a text. So the word cookie has to be there.
+    what: 'the cookie box',
+    no: /^(?:(?:reject|decline|refuse|deny)(?: all| optional| non essential| additional| unnecessary)?(?: cookies)?|(?:use |allow |accept )?(?:only )?(?:strictly )?(?:necessary|essential|required)(?: cookies)?(?: only)?|continue without (?:accepting|agreeing|consent))$/,
+    beside: /^(?:yes )?(?:(?:i )?(?:accept|agree|allow|consent|understand)|ok$|got it)/,
+    words: ['cookie', 'cookies', 'Before you continue', 'value your privacy'],
+    asked: /\bcookies?\b|\bprivacy\b|\bconsent\b/i,
+    browser: true,
+  },
+  {
+    what: 'the offer to sign in',
+    no: /^(?:stay signed out|no thanks|not now|maybe later|skip(?: for now)?|(?:continue|use) without (?:an account|signin|signing in|signup))$/,
+    beside: /^(?:signin|signup|log ?in|create (?:an )?account|continue as .+|turn on sync|continue with (?:google|apple|microsoft|facebook|email))(?: |$)/,
+    asked: /\b(?:sign|log)(?:ing|ged)?[ -]?(?:in|up|on)\b|\blogin\b|\baccount\b|\bsync\b/i,
+  },
+  {
+    what: 'the update notice',
+    no: /^(?:later|remind me later|not now|maybe later|update later|skip this version|no thanks)$/,
+    beside: /^(?:update(?: now)?|upgrade(?: now)?|install(?: now| update)?|restart (?:now|to update)|download (?:update|now))$/,
+    asked: /\b(?:updat|upgrad|instal|restart|version)/i,
+  },
+  {
+    what: 'the question about notifications',
+    no: /^(?:block|dont allow|not now|no thanks|never|maybe later|later)$/,
+    beside: /^(?:allow|yes|ok|enable|turn on|subscribe)\b/,
+    words: ['Show notifications', 'send you notifications', 'send notifications', 'turn on notifications', 'enable notifications', 'allow notifications'], // not a question about the camera or where one is
+    asked: /\bnotif/i,
+  },
+  {
+    what: 'the newsletter box',
+    no: /^(?:no thanks|no thank you|maybe later|not now)$/,
+    beside: /^(?:subscribe(?: now)?|sign me up|join(?: now| the list)?|get my .+|get \d+ ?%? off|yes please)$/,
+    asked: /\bnewsletter|\bsubscri|\bdiscount|\bcoupon|\bmailing list/i,
+  },
+  {
+    what: 'the request for a rating',
+    no: /^(?:no thanks|not now|maybe later|remind me later|later|dont ask again)$/,
+    beside: /^(?:rate(?: now| us| it| this app)?|leave a review|give feedback|take (?:the )?survey|start survey)$/,
+    asked: /\brat(?:e|ing)\b|\breview|\bsurvey|\bfeedback/i,
+  },
+];
+
+/**
+ * The box that is in the way, if there is exactly one thing to press that waves it off.
+ * @param items of an outline  @param wish what the user is after: whoever asks about cookies wants to deal with them
+ * @returns { offer, item } or null
+ */
+function inTheWay(items, wish = '', { browser = true } = {}) {
+  const named = items.filter((r) => r.name && !r.password).map((item) => ({ item, name: plain(item.name) }));
+  for (const offer of OFFERS) {
+    if ((offer.browser && !browser) || offer.asked.test(wish)) continue;
+    const no = named.filter((r) => offer.no.test(r.name));
+    if (no.length !== 1) continue; // none, or it is not clear which
+    if (named.some((r) => r !== no[0] && offer.beside.test(r.name))) return { offer, item: no[0].item };
+  }
+  return null;
+}
+
+/**
+ * Waves off a box that is in the way, with the same checks as any other click.
+ * @returns true when one was there and has been dealt with
+ */
+async function clearTheWay(bob, batch) {
+  const { uia, input, settings } = bob, { signal } = batch;
+  if (settings.get('approval') === 'always' || (bob.cleared || 0) >= MOST) return false;
+  const hwnd = input.foreground();
+  const list = await uia.outline?.(hwnd, { patience: 700 });
+  const found = list?.items && inTheWay(list.items, bob.wish, { browser: isBrowser(bob.front() || {}) });
+  if (!found || signal.aborted) return false;
+  if (found.offer.words && !(await uia.sees(hwnd, found.offer.words))) return false;
+  const waited = await bob.yieldToUser(signal).catch(() => true);
+  if (waited || String(input.foreground()) !== String(hwnd)) return false; // they were at it themselves, so things may have changed
+  const { granted } = bob; // a yes is for the step that failed, not for this
+  bob.granted = false;
+  try {
+    await hitIt(bob, async () => found.item, 'click', { signal, notes: [] });
+  } catch {
+    return false;
+  } finally {
+    bob.granted = granted;
+  }
+  bob.cleared = (bob.cleared || 0) + 1;
+  batch.touched = true;
+  batch.settled = false;
+  batch.moves = (batch.moves || 0) + 1;
+  await bob.settle({ quiet: 150, max: 1500, expectChange: true }, signal);
+  batch.notes.push(`Closed ${found.offer.what} with “${found.item.name.slice(0, 40)}”.`);
+  return true;
+}
+
+module.exports = { inTheWay, clearTheWay, OFFERS };

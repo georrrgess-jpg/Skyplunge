@@ -20,7 +20,7 @@ const NOT_ITS_FAULT = new Set(['auth', 'quota', 'rate', 'network', 'aborted', 'i
 // 10.9 cents then, 11.9 at 16,000, 12.9 at 24,000, 15.4 at 48,000 (cost-bench.js --pages).
 // But a clean page also forgets what was seen, so a job keeps 17 to 40 steps in
 // view, and he notes how far he is before it goes. Between requests much less is lost.
-const REFRESH_AT = 24000; // in the middle of a job
+const REFRESH_AT = 16000; // in the middle of a job
 const ROTATE_AT = 9000; // at the start of a request that stands on its own
 const COLD_AT = 3500; // once the cache has let go of it, all of a page is paid for in full again, so only a short one is kept
 
@@ -53,12 +53,14 @@ class Thrift {
   /**
    * @param asked  what the user just said, or '' in the middle of a job
    * @param strong true once the small model has got stuck on this request
+   * @param long   true for a job of many steps, see `demanding`: a second sooner at the start would cost double
+   *               for its dearest reply, and they watch him for a minute anyway
    */
-  pick({ asked, stuck, strong }) {
+  pick({ asked, stuck, strong, long = false }) {
     const { effort, tier, later = tier, model = TERRA } = this.settings.pace();
     const small = model === LUNA && !strong && !this.refused.has('luna') && stuck < 2 && (!asked || plain(asked));
     // They are waiting for the first reply; after that they watch him work.
-    const speed = this.steady && later !== tier ? later : asked ? tier : later;
+    const speed = this.steady || long || !asked ? later : tier;
     return { model: small ? LUNA : TERRA, tier: speed, effort };
   }
 

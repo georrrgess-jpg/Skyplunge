@@ -2,7 +2,9 @@
 // Looking ahead: the model writes a whole known route in one reply. These lines
 // make sure that each part of it only runs on the screen it was meant for.
 
-const times = { expect: 6000 };
+const { clearTheWay } = require('../way');
+
+const times = { expect: 6000, look: 1500 }; // after `look` he checks whether a box is in the way
 
 const words = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 5);
 const quoted = (names) => names.map((n) => `“${n}”`).join(' or ');
@@ -32,6 +34,7 @@ const conditional = (wanted) => ({
   // Whatever it does goes through execute() like any other line, with the same checks.
   run: async (agent, { names, then }, { batch, signal }) => {
     if ((await agent.glance(names, signal)) === wanted) await agent.execute(then, batch);
+    else batch.unmet = true; // so an `else` on the next line applies
   },
 });
 
@@ -47,19 +50,30 @@ const ops = {
     run: async (agent, { names }, { batch, signal }) => {
       batch.touched = true;
       batch.settled = false; // the words may be there before the rest of the page is
-      if (await agent.awaited(names, signal, { max: times.expect, fresh: true })) return;
+      const soon = Math.min(times.look, times.expect / 2);
+      if (await agent.awaited(names, signal, { max: soon, fresh: true })) return;
+      await clearTheWay(agent, batch);
+      if (await agent.awaited(names, signal, { max: times.expect - soon })) return;
       const title = agent.input.foregroundTitle().slice(0, 80);
-      throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${times.expect / 1000} seconds${title ? `; “${title}” is in front` : ''}. Go on from what the screen shows now.`), { pushedBack: true });
+      throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${times.expect / 1000} seconds${title ? `; “${title}” is in front` : ''}. Go on from what the screen shows now.`), { pushedBack: true, missing: true, waited: true });
     },
   },
   if: conditional(true),
   unless: conditional(false),
+  // Batch in agent.js deals with this line itself: it belongs to the one before.
+  else: {
+    quiet: true,
+    parse: (rest) => ({ then: require('../parser').parseLine(rest.replace(/^[:,]\s*/, '')) }),
+    describe: () => '',
+    run: async () => {},
+  },
 };
 
 module.exports = {
   order: 10,
   brief: `expect WORDS | WORDS   go on as soon as the next screen shows one of these. If none comes, the rest of the call is dropped and you see why
-if WORDS: COMMAND      only if these words are in view, for what may get in the way. Also: unless WORDS: COMMAND`,
+if WORDS: COMMAND      only if these words are in view, for what may get in the way. Also: unless WORDS: COMMAND
+else COMMAND           on the line after an \`if\` or a step that may fail: runs only when that one did not. Saves a call`,
   section: `A route in one call:
 open outlook.com/calendar
 if Accept: press Accept

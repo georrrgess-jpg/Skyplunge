@@ -1,7 +1,8 @@
 'use strict';
-// Before Bob calls a job done: the parts of the request, each held against what
-// was really done. It costs nothing and only speaks up when the sign that a part
-// always leaves behind is missing, so it is quiet when in doubt.
+// What a request says by itself. Before the first step: whether it starts somewhere
+// else than on the screen as it is. Before Bob calls a job done: its parts, each held
+// against what was really done. That costs nothing and only speaks up when the sign
+// that a part always leaves behind is missing, so it is quiet when in doubt.
 const { siteFor, clean } = require('./local');
 
 const MAIL = /\be-?mails?\b|\bmail\b|gmail|outlook/i;
@@ -55,4 +56,56 @@ function leftOut(request, trail, said = '') {
   return missing.slice(0, 2);
 }
 
-module.exports = { wishes, leftOut, VERBS };
+// --- what was to be put in ------------------------------------------------------------------
+const ENTERS = /\b(?:fill|enter|type|put|add|set|write|insert|register)\b/i;
+const TIMES = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|bob|i|ok|okay|please|then|and|google|microsoft|excel|word|chrome|edge|outlook|gmail)$/i;
+/** Names, numbers and what stands in quotes: "Sam Reed", "Ottawa", "14", "1,200". Not the first word, which has a capital anyway. */
+function values(request) {
+  const quotes = [...request.matchAll(/["“]([^"“”]{2,40})["”]/g)].map((m) => m[1]);
+  const rest = request.replace(/["“][^"“”]*["”]/g, ' '), names = [];
+  for (const m of rest.matchAll(/(?<=[\p{L}\d,:;]\s+)(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)*|\d[\d.,:/]*\d|\d{2,})(?![\p{L}\d])/gu)) if (!TIMES.test(m[1])) names.push(m[1]);
+  return [...new Set([...quotes, ...names])].slice(0, 12);
+}
+
+/**
+ * Values from the request that are nowhere in what Bob typed, pressed or says. Only where most of them are,
+ * as then it is plain that they were to be put in, and that one was forgotten.
+ */
+function unsaid(request, trail, said = '') {
+  if (!request || request.length > 600 || !ENTERS.test(request) || DEPENDS.test(request.replace(/[‘’]/g, "'"))) return [];
+  const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const all = bare(`${trail.text()} ${said}`), wanted = values(request);
+  const missing = wanted.filter((v) => !v.split(/\s+/).every((w) => all.includes(bare(w))));
+  return missing.length && wanted.length - missing.length >= 2 && missing.length <= 2 ? missing : [];
+}
+
+// --- where it starts --------------------------------------------------------------------------
+// Whatever is on the screen may be meant by these.
+const HERE = /\b(?:this|these|those|here|current(?:ly)?|selected|selection|highlighted|shown|visible|above|below|next|on (?:my|the) screen|(?:open|front|active) (?:page|tab|window|document|file|sheet)|in front|the (?:page|site|tab|window|screen|document|doc|sheet|file|table|form|e-?mail|text|picture|image|photo|button|link|chart|video|error|message|list|order|article)|again|same|draw|teach|how (?:do|to|can|would)|what(?:'s| is| does)|where(?:'s| is| are| do)|point|circle|continue|finish)\b/i;
+const THAT = /\bthat\b(?! (?:i|i'm|i'll|we|we're|we'll|he|she|they|it|you|the|my|our|there)\b)/i;
+const IT = /\b(?:it|them|him|her)\b/i, OWN = /\b(?:write|find|search|look up|create|make|start|draft)\b.{8,}\b(?:it|them)\b/i; // "write a report and save it"
+const A_NEW_ONE = /\b(?:new|blank|empty|fresh) (?:(?:google|word|excel|powerpoint) )?(?:doc|document|sheet|spreadsheet|workbook|slide deck|presentation|slides|e-?mail|browser window)\b/i;
+const TO = /^(?:open|launch|start|go to|visit|head to|bring up) (?:up )?(?:the |my )?([\w.' -]{2,30}?)(?= (?:and|then|to)\b|[,.]|$)/i;
+const SEEKS = /^(?:find|search|look|play|get|buy|order|compare|book|check|write|send|create|make|start|open|draft|watch|put on)\b/i;
+
+/**
+ * Whether a job begins by going somewhere, so that the model need not be shown the screen first.
+ * @param front the title of the window in front: whoever names what is there already may mean what is in it
+ * @param known(name) whether a program or site goes by this name
+ */
+function startsElsewhere(request, { front = '', known = (name) => !!siteFor(name) } = {}) {
+  const text = request.trim().replace(/[‘’]/g, "'").replace(OPENING, '').replace(OPENING, '');
+  if (!text || HERE.test(text) || THAT.test(text) || (IT.test(text) && !OWN.test(text))) return false;
+  if (A_NEW_ONE.test(text) || /\bhttps?:\/\/|\b[\w-]+\.(?:com|org|net|io|gov|edu)\b/i.test(text)) return true;
+  const there = (name) => front.toLowerCase().includes(name.toLowerCase().split(' ').at(-1));
+  const goes = TO.exec(text)?.[1].trim();
+  if (goes) return known(goes) && !there(goes);
+  if (!SEEKS.test(text)) return false;
+  for (const m of text.matchAll(/\b(?:on|in|from|with|using) (?:my |the )?((?:[\w.-]+ ?){1,3})/gi)) {
+    const words = m[1].trim().split(' ');
+    for (let n = words.length; n; n--) if (words.slice(0, n).join(' ').length > 2 && known(words.slice(0, n).join(' '))) return !there(words.slice(0, n).join(' '));
+  }
+  return false;
+}
+
+module.exports = { wishes, leftOut, unsaid, values, startsElsewhere, VERBS };

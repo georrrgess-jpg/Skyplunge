@@ -610,7 +610,8 @@ class Jobs {
       return {
         care: 'soon',
         run: async () => {
-          const n = routines.forget();
+          const n = routines.forget(), ways = this.agent.lessons.forget();
+          if (!n && ways) return { answer: 'Done, I’ve forgotten what I had learned about your programs.' };
           return { answer: n ? `Done, I’ve forgotten the ${n === 1 ? 'one job' : `${n} jobs`} I had learned.` : 'I had not learned anything yet.' };
         },
       };

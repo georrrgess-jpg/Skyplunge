@@ -109,6 +109,8 @@ function parseLine(raw) {
       return { op, text: unescapeText(rest) };
     case 'read': {
       const what = rest.trim().toLowerCase();
+      const about = /^for\s+(?=\S)/i.test(what) ? rest.trim().slice(3).split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 8) : [];
+      if (about.length) return { op, part: 1, selection: false, about };
       return { op, part: Math.max(1, Math.floor(Number(what)) || 1), selection: /^select/.test(what) };
     }
     case 'until': {

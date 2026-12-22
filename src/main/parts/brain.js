@@ -4,5 +4,6 @@ const path = require('path');
 
 module.exports = ({ app, agent }) => {
   agent.routines.load(path.join(app.getPath('userData'), 'routines.json'));
-  return { routines: agent.routines };
+  agent.lessons.load(path.join(app.getPath('userData'), 'lessons.json'));
+  return { routines: agent.routines, lessons: agent.lessons };
 };
