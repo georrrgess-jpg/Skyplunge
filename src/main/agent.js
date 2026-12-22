@@ -3,8 +3,10 @@ const path = require('path');
 const EventEmitter = require('events');
 const { parseLine, LineStream } = require('./parser');
 const { assess } = require('./risk');
-const { INSTRUCTIONS, TOOL } = require('./prompt');
-const { responseCost, ApiError } = require('./openai');
+const { INSTRUCTIONS, TOOL, notesFor } = require('./prompt');
+const { ApiError } = require('./openai');
+const { Thrift, LUNA, oneStep, leans } = require('./thrift');
+const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
 const { appOf, pageTitle, mentioned, demanding, GUIDES } = require('./guides');
@@ -12,10 +14,7 @@ const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS } = require('./ops');
 
-const MODEL = 'gpt-6.1-terra';
 const MAX_TURNS = 80;
-const ROTATE_AT_TOKENS = 32000; // a new request starts on a clean page past this; the gist is kept
-const REFRESH_AT_TOKENS = 64000; // so does a long job in the middle, with its plan and notes
 const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went
 const READ_CHARS = 7000;
 const UNTIL_MS = 15000;
@@ -43,9 +42,14 @@ const SAME = 0.00006; // five of 83,000 dots: less than a ticked checkbox
 const FAMILIAR = 0.0006;
 // Copying, saving and typing a character or two may change nothing you can see.
 const leavesNoTrace = (cmd) => ['type', 'read', 'cell'].includes(cmd.op) || (cmd.op === 'key' && cmd.combos.every((c) => /^(ctrl|cmd)\+(shift\+)?[cs]$/.test(c.join('+'))));
+const picture = (url) => ({ type: 'input_image', image_url: url, detail: 'original' });
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
+const SUM_UP = 'You will not see the screens so far again. Begin with `note`: which items are done, which one is next, and what else you still need from them.';
 
 const short = (s, n = 42) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+const telling = (s) => new Set((s || '').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)?.filter((w) => !/^(?:the|button|link|field|box|icon|tab|menu|item|of|in|to|for|and|on)$/.test(w)));
+/** Whether a label could be about something with this name. */
+const alike = (label, name) => [...telling(label)].some((w) => telling(name).has(w));
 
 function describe(cmd) {
   switch (cmd.op) {
@@ -145,6 +149,7 @@ class Batch {
 /**
  * Events: state(name, detail) caption({kind,text}) draw(shape) clear() cost(usd)
  *         approval({id,question}) approval-end() error(err) finished()
+ *         spent({ turns, usd, saved: { pictures, parts } }) when a request is over
  */
 class Agent extends EventEmitter {
   constructor(deps) {
@@ -161,6 +166,11 @@ class Agent extends EventEmitter {
     this.typed = '';
     this.spent = 0;
     this.limit = this.settings.get('budget');
+    this.thrift = new Thrift(this.settings);
+    this.thrift.onCost = (usd) => {
+      this.spent += usd;
+      this.emit('cost', usd);
+    };
     this.freshStart();
     this.forget();
     this.input.on('user', () => {
@@ -174,8 +184,11 @@ class Agent extends EventEmitter {
     this.pendingCall = null;
     this.contextTokens = 0;
     this.generation = this.socket.generation;
-    this.guided = new Set(); // programs whose guide the model has
-    this.sentLook = null; // the last picture it was given
+    this.guided = new Set(); // the guides and notes the model has
+    this.shown = null; // the screen as the pictures it was given show it
+    this.partly = 0; // times in a row that it got less than a full picture
+    this.chain = null; // what this conversation was begun with: { model, effort, thinking, custom, ttl, held }
+    this.summing = ''; // before a page is left in the middle of a job: 'asked' for how far he is, then 'told'
   }
 
   /**
@@ -188,7 +201,7 @@ class Agent extends EventEmitter {
     if (!mid) return;
     if (this.steps) this.steps.shown = false;
     this.carried = this.pendingImages || [];
-    this.sideNotes.push(`You are in the middle of a job. What your latest commands gave: ${this.lastReport || 'nothing yet'}`);
+    this.sideNotes.push(`You are in the middle of a job.${this.trail.length ? ` Done so far, latest last: ${this.trail.join('; ')}.` : ''} What your latest commands gave: ${(this.lastReport || 'nothing yet').replace(SUM_UP, '').trim()}`);
   }
 
   /** A new request: nothing has been tried yet. */
@@ -202,6 +215,11 @@ class Agent extends EventEmitter {
     this.refused = false;
     this.checked = false; // reminded of unfinished stages
     this.lastRead = null;
+    this.strong = false; // the small model is out of its depth here
+    this.trail = []; // the last things done, for a fresh page in the middle
+    this.wantsAll = false; // the model asked for the full picture
+    this.facts = this.facts.filter((f) => f !== this.progress); // how far he was with the last one
+    this.progress = null;
   }
 
   resetSession() {
@@ -293,6 +311,11 @@ class Agent extends EventEmitter {
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
   prepare() {
+    this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL] });
+    this.askTabs();
+  }
+
+  askTabs() {
     const w = this.front();
     if (!w || !isBrowser(w)) return void (this.strip = null);
     if (this.strip?.title === w.title && Date.now() - this.strip.at < 4000) return;
@@ -304,7 +327,7 @@ class Agent extends EventEmitter {
 
   /** The names of the open tabs, if they can be had without holding anything up. */
   async knowTabs() {
-    this.prepare();
+    this.askTabs();
     if (this.strip) await Promise.race([this.strip.ready, sleep(120)]);
   }
 
@@ -313,6 +336,8 @@ class Agent extends EventEmitter {
     this.input.hurry?.(true);
     this.interrupted = false;
     this.done = 0; // turns of this job so far
+    this.wish = this.inbox.join(' ');
+    this.thrift.begin();
     this.input.startWatching();
     let turns = 0;
     try {
@@ -344,6 +369,7 @@ class Agent extends EventEmitter {
       this.input.releaseAll();
       this.input.hurry?.(false);
       if (this.clip?.saved) setTimeout(() => this.running || this.clip.giveBack(), 700); // the program may still be reading it
+      this.emit('spent', this.thrift.end(this.wish));
       this.emit('finished');
       if (this.inbox.length && !this.halted) this.loop(); // arrived while finishing
     }
@@ -360,21 +386,60 @@ class Agent extends EventEmitter {
     return yes;
   }
 
-  /** Guides for the program in front and those the request names, unless the model has them already. */
+  /** Guides and notes that suit the program in front and the request, unless the model has them already. */
   guidesFor(texts) {
-    const keys = [appOf(this.front()), ...mentioned(texts.join(' '))].filter((k) => GUIDES[k] && !this.guided.has(k));
-    this.guidesSent = [...new Set(keys)].slice(0, 3);
-    return this.guidesSent.map((k) => `[Guide. ${GUIDES[k]}]`);
+    // In the middle of a job it is still about what was asked at first, also on a page that starts afresh.
+    const asked = texts.join(' '), about = asked || this.wish || '', front = this.front(), app = appOf(front);
+    // "Click the blue button" takes no guide. If there turns out to be more to it, the guide comes with the next step.
+    const brief = !!asked && oneStep(asked);
+    const keys = [...new Set([...(brief ? [] : [app]), ...mentioned(about)])].filter((k) => GUIDES[k] && !this.guided.has(k)).slice(0, 3);
+    const notes = notesFor({ text: about, app: brief ? '' : app, title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 }, this.guided);
+    this.guidesSent = [...keys, ...notes.map((n) => n.key)];
+    return [...keys.map((k) => `[Guide. ${GUIDES[k]}]`), ...notes.map((n) => `[${n.text}]`)];
   }
 
-  buildInput(texts, shot, report) {
+  /**
+   * Decides how much of the screen the model gets to see this time. A list of the
+   * controls (uia.outline) never stands in for it: it costs as much as the part that
+   * changed, and leaves out what a page says, such as "Date is invalid".
+   * @returns { kind: 'full' | 'same' | 'part', items: what to send, parts }
+   */
+  async view(shot) {
+    const full = { kind: 'full', items: [picture(shot.dataUrl)] };
+    const { shown } = this;
+    if (!this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w) return full;
+    if (difference(shown.look, shot.look) * shot.look.length <= 2 && !(this.wantsAll && this.partly)) {
+      return { kind: 'same', items: [{ type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' }] };
+    }
+    const changed = this.screen.part && changes(shown.look, shot.look);
+    if (!changed?.length) return full;
+    const { parts, tokens } = cuts(changed, shot);
+    if (!enough({ full: imageTokens(shot.w, shot.h), part: tokens, eyes: this.wantsAll || this.stuck > 0, since: this.partly })) return full;
+    const urls = await Promise.all(parts.map((p) => this.screen.part(shot, p))).catch(() => null); // the frame may be gone
+    if (!urls) return full;
+    // Said in words as well as by the ruler, so that nobody counts from the corner of the part.
+    const places = parts.map((p, i) => `${parts.length > 1 ? `Part ${i + 1}` : 'It'} shows x ${p.x} to ${p.x + p.w}, y ${p.y} to ${p.y + p.h}`).join('. ');
+    const text = `[Only what changed; the rest of the ${shot.w}x${shot.h} screenshot is as before. ${places}. Give positions in the full screenshot, as on the rulers.]`;
+    return { kind: 'part', parts, items: [{ type: 'input_text', text }, ...urls.map(picture)] };
+  }
+
+  /** Stops a click that was aimed with the part's own pixels, going by what the names of things there say. */
+  async aimed(cmd, { shot, parts }) {
+    const meant = parts && cmd.label && readOff(parts, cmd.x, cmd.y);
+    if (!meant) return;
+    const [here, there] = await Promise.all([cmd, meant].map(({ x, y }) => {
+      const p = this.screen.toPhysical(shot, x, y);
+      return this.uia.nameAt(p.x, p.y);
+    }));
+    if (alike(cmd.label, there) && !alike(cmd.label, here)) throw new Error(`${cmd.x},${cmd.y} is where it is in the part; in the full screenshot that is ${meant.x},${meant.y}`);
+  }
+
+  buildInput(texts, shot, report, view) {
     const input = [];
     const context = this.guidesFor(texts);
-    // A picture the model already has would only cost time and money.
-    const known = this.previousId && this.sentLook && shot.look && difference(this.sentLook, shot.look) * shot.look.length <= 2;
-    const picture = known ? { type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' } : { type: 'input_image', image_url: shot.dataUrl, detail: 'original' };
-    if (!this.previousId && this.history.length) {
-      context.push('[Earlier in this session]\n' + this.history.map((h) => `${h.role}: ${h.text}`).join('\n'));
+    const past = this.history.slice(0, this.history.length - texts.length); // without what they just said
+    if (!this.previousId && past.length) {
+      context.push('[Earlier in this session]\n' + past.slice(-10).map((h) => `${h.role}: ${short(h.text, 240)}`).join('\n'));
     }
     if (!this.previousId && this.facts.length) context.push(`[Your notes: ${this.facts.join(' | ')}]`);
     if (!this.previousId && this.steps && !this.steps.shown) {
@@ -386,19 +451,54 @@ class Agent extends EventEmitter {
 
     if (this.pendingCall) {
       const output = [{ type: 'input_text', text: [report || 'OK.', ...(texts.length ? [] : context)].join('\n') }];
-      if (!texts.length) output.push(...this.pendingImages, picture);
+      if (!texts.length) output.push(...this.pendingImages, ...view.items);
       input.push({ type: 'custom_tool_call_output', call_id: this.pendingCall, output });
     }
     if (texts.length || !this.pendingCall) {
       const windows = this.input.listWindows();
       const front = windows.find((w) => w.front)?.title || this.input.foregroundTitle();
-      const others = windows.filter((w) => !w.front).slice(0, 10).map((w) => short(w.title, 50));
+      const others = windows.filter((w) => !w.front).slice(0, 8).map((w) => short(w.title, 40));
       const tabs = (this.strip?.id === windows.find((w) => w.front)?.id && this.strip?.names) || [];
-      const now = new Date().toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-      context.push(`[${now}. Screenshot ${shot.w}x${shot.h}${shot.screens > 1 ? `, monitor ${shot.index} of ${shot.screens}` : ''}. In front: ${front || 'desktop'}.${others.length ? ` Also open: ${others.join('; ')}.` : ''}${tabs.length > 1 ? ` Tabs in this browser: ${tabs.slice(0, 16).map((n) => short(n, 40)).join('; ')}.` : ''}]`);
-      input.push({ role: 'user', content: [{ type: 'input_text', text: [...context, ...(texts.length ? texts : ['Continue.'])].join('\n') }, ...(this.carried || []), picture] });
+      const now = new Date().toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+      context.push(`[${now}. Screenshot ${shot.w}x${shot.h}${shot.screens > 1 ? `, monitor ${shot.index} of ${shot.screens}` : ''}. In front: ${short(front || 'desktop', 90)}.${others.length ? ` Also open: ${others.join('; ')}.` : ''}${tabs.length > 1 ? ` Tabs in this browser: ${tabs.slice(0, 12).map((n) => short(n, 32)).join('; ')}.` : ''}]`);
+      input.push({ role: 'user', content: [{ type: 'input_text', text: [...context, ...(texts.length ? texts : ['Continue.'])].join('\n') }, ...(this.carried || []), ...view.items] });
     }
     return input;
+  }
+
+  /**
+   * The whole request for the next reply. What never changes comes first, then
+   * what the user prefers, then the conversation: OpenAI's cache works by prefix.
+   */
+  body({ texts, shot, view, choice, effort }) {
+    const { thrift } = this;
+    const custom = this.settings.get('instructions').trim();
+    const input = this.buildInput(texts, shot, this.lastReport, view);
+    // Another effort for the whole request would empty the cache, so it is changed with an item of its own, where the server takes those.
+    const updates = !thrift.refused.has('updates');
+    const fresh = !this.previousId;
+    if (fresh) this.chain = { model: choice.model, effort: updates ? choice.effort : effort, thinking: updates ? choice.effort : effort, custom, ttl: thrift.lifetime(choice.model), held: thrift.held(choice.model) };
+    const { chain } = this;
+    const before = [];
+    if (fresh) {
+      before.push(thrift.opening(INSTRUCTIONS, chain.model));
+      if (custom) before.push(thrift.opening(`# What this user prefers\n${custom}`, chain.model));
+    } else if (custom !== chain.custom) before.push({ role: 'developer', content: [{ type: 'input_text', text: `# What this user prefers has changed\n${custom || 'Nothing in particular any more.'}` }] });
+    if (updates && effort !== chain.thinking) before.push({ type: 'configuration_update', reasoning: { effort } });
+    // A result must follow its call, and news comes before what the user says.
+    input.splice(input[0]?.type === 'custom_tool_call_output' ? 1 : 0, 0, ...before);
+    const passing = (chain.passed = fresh && thrift.passing(texts.join(' '), choice.tier));
+    return {
+      model: chain.model,
+      store: false,
+      tools: [TOOL],
+      parallel_tool_calls: false,
+      reasoning: { effort: updates ? chain.effort : effort },
+      service_tier: choice.tier,
+      ...(passing ? { prompt_cache_options: { mode: 'explicit' } } : {}),
+      ...(fresh ? {} : { previous_response_id: this.previousId }),
+      input,
+    };
   }
 
   /**
@@ -432,14 +532,22 @@ class Agent extends EventEmitter {
   }
 
   async turn() {
-    const texts = this.inbox.splice(0);
+    const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
     if (texts.length) this.granted = false; // a new instruction voids an earlier yes
-    if (this.generation !== this.socket.generation || (texts.length && this.contextTokens > ROTATE_AT_TOKENS)) this.handOver();
-    else if (this.contextTokens > REFRESH_AT_TOKENS) this.handOver();
+    if (texts.length && this.done) this.wish = `${this.wish} ${asked}`; // it goes on with this as well
+    const { thrift } = this, idle = Date.now() - this.repliedAt;
+    const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle, asked, busy: this.done > 0, passed: this.chain?.passed });
+    // "Clicking Next order" does not tell which orders are done, so he writes that down before the page is turned.
+    const sumUp = worn === 'long' && this.done > 0 && this.pendingCall && !this.summing;
+    if (this.generation !== this.socket.generation || (worn && !sumUp)) this.handOver();
+    else if (sumUp) {
+      this.summing = 'asked';
+      this.lastReport = `${this.lastReport || ''} ${SUM_UP}`.trim();
+    }
     this.ctl = new AbortController();
     const signal = this.ctl.signal;
-    const hard = texts.length > 0 && demanding(texts.join(' '));
+    const hard = demanding(asked);
     this.emit('state', 'thinking', hard ? 'Thinking it through' : '');
 
     const [shot] = await Promise.all([this.screen.grab(), this.socket.ready(), texts.length && this.knowTabs()]);
@@ -450,47 +558,45 @@ class Agent extends EventEmitter {
       this.lastReport = `${this.lastReport || ''} ${advice}`.trim();
       if (texts.length) this.sideNotes.push(advice);
     }
-    const { effort: usual, tier } = this.settings.pace();
+    if (this.pushes) this.strong = true;
+    let choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong });
+    this.strong = choice.model !== LUNA; // no going back to the small one within a request
+    if (this.previousId && this.chain.model !== choice.model) this.handOver();
+    // One step that has nothing to do with what came before, and needs the whole picture anyway, is cheapest on a page of its own.
+    let seen = null;
+    if (this.previousId && !this.done && !leans(asked) && thrift.passing(asked, choice.tier)) {
+      seen = await this.view(shot);
+      if (seen.kind === 'full') this.handOver();
+    }
+    const usual = choice.effort;
     // Quick by default; when the quick way fails, it is worth thinking first.
     // A demanding request gets a moment's thought before the first move, and speed after that.
     const effort = this.stuck >= 3 ? 'medium' : this.stuck >= 2 ? 'low' : hard ? (usual === 'none' ? 'low' : 'medium') : usual;
-    const custom = this.settings.get('instructions').trim();
 
     // On an interruption, give the reply a moment to end by itself, then walk away from it.
     const cutoff = new AbortController();
     let grace;
     signal.addEventListener('abort', () => (grace = setTimeout(() => cutoff.abort(), INTERRUPT_GRACE_MS)), { once: true });
-    const charge = (r) => {
-      const usd = responseCost(MODEL, r.usage, tier === 'fast');
-      this.spent += usd;
-      this.emit('cost', usd);
-    };
+    // The instructions may be on their way into the cache already.
+    if (!this.previousId && thrift.warming) await Promise.race([thrift.warming, sleep(400)]);
 
-    let response, batch, lines;
+    let response, batch, lines, view, request;
     for (let attempt = 0; ; attempt++) {
       batch = new Batch(this, shot, signal);
       lines = new LineStream((l) => batch.push(l), (op) => !signal.aborted && this.emit('state', 'acting', op === 'fill' ? 'Preparing the cells' : 'Writing'));
       try {
-        response = await this.socket.create(
-          {
-            model: MODEL,
-            store: false,
-            instructions: custom ? `${INSTRUCTIONS}\n\n# What this user prefers\n${custom}` : INSTRUCTIONS,
-            tools: [TOOL],
-            parallel_tool_calls: false,
-            reasoning: { effort },
-            service_tier: tier,
-            ...(this.previousId ? { previous_response_id: this.previousId } : {}),
-            input: this.buildInput(texts, shot, this.lastReport),
+        view = seen || (await this.view(shot));
+        seen = null;
+        batch.parts = view.parts;
+        if (signal.aborted) throw new ApiError('interrupted', 'aborted'); // while getting ready, so nothing has been paid for yet
+        request = this.body({ texts, shot, view, choice, effort });
+        response = await this.socket.create(request, {
+          onDelta: (kind, delta) => {
+            if (kind === 'tool') lines.push(delta);
           },
-          {
-            onDelta: (kind, delta) => {
-              if (kind === 'tool') lines.push(delta);
-            },
-            signal: cutoff.signal,
-            onLate: charge,
-          },
-        );
+          signal: cutoff.signal,
+          onLate: (r) => thrift.charge(request.model, r, choice.tier),
+        });
         break;
       } catch (e) {
         batch.halt();
@@ -499,6 +605,12 @@ class Agent extends EventEmitter {
           // The server never saw this turn through, so retell it with the next message.
           this.sideNotes.push(`The user had asked: "${texts.join(' ') || 'to continue'}", then interrupted. ${batch.ran} commands had already run`);
           return false;
+        }
+        if (!this.halted && !batch.ran && thrift.concede(e, request)) {
+          choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong });
+          this.handOver(); // after a refusal the server has dropped the conversation
+          attempt--;
+          continue;
         }
         const retry = e.code === 'network' || e.code === 'previous_response_not_found' || e.code === 'incomplete';
         if (this.halted || attempt >= 1 || !retry) throw e;
@@ -513,12 +625,21 @@ class Agent extends EventEmitter {
     this.sideNotes.splice(0, this.notesSent);
     this.carried = null;
     this.guidesSent.forEach((k) => this.guided.add(k));
-    this.sentLook = shot.look || null;
+    this.noteShown(view, shot);
 
+    const { chain } = this, usage = response.usage || {};
+    const d = usage.input_tokens_details || {}, fresh = !request.previous_response_id;
+    if (!fresh && thrift.lapsed(idle)) chain.held = {};
+    thrift.learn({ model: chain.model, usage, tier: choice.tier, held: chain.held, ttl: chain.ttl, size: fresh ? d.cached_tokens : 0, by: 'job' });
+    chain.held = { ...chain.held, [choice.tier]: request.prompt_cache_options ? (d.cached_tokens || 0) + (d.cache_write_tokens || 0) : usage.input_tokens || 0 };
+    chain.thinking = effort;
+    chain.custom = this.settings.get('instructions').trim();
     this.previousId = response.id;
+    this.repliedAt = Date.now();
     this.generation = this.socket.generation;
-    this.contextTokens = response.usage?.input_tokens || 0;
-    charge(response);
+    this.contextTokens = usage.input_tokens || 0;
+    thrift.charge(chain.model, response, choice.tier);
+    thrift.ledger.turns++;
 
     lines.end();
     await batch.chain;
@@ -528,6 +649,7 @@ class Agent extends EventEmitter {
     this.pendingImages = batch.images;
     this.lastReport = batch.report();
     this.lastActs = batch.acts;
+    this.wantsAll = !!batch.wantsAll;
     this.failed = batch.failed || false;
     if (this.steps) this.steps.shown = true;
 
@@ -555,6 +677,15 @@ class Agent extends EventEmitter {
       if (!early || Date.now() - calming.at > 60) await this.settle({ quiet: early ? 60 : 110, max: 1100, idle: early ? 35 : undefined }, signal);
     }
     return false;
+  }
+
+  /** Keeps track of what the model has seen, and of what it did not cost. */
+  noteShown(view, shot) {
+    const { saved } = this.thrift.ledger;
+    if (view.kind === 'same') saved.pictures++;
+    if (view.kind === 'part') saved.parts++;
+    if (view.kind !== 'same') this.partly = view.kind === 'part' ? this.partly + 1 : 0;
+    this.shown = shot.look ? { look: shot.look, w: shot.w, displayId: shot.displayId } : null;
   }
 
   /** Waits while the user is busy with the mouse or keyboard. Returns true if they were. */
@@ -587,6 +718,7 @@ class Agent extends EventEmitter {
       if (POINTER_OPS.has(cmd.op)) {
         inside(cmd.x, cmd.y);
         if (cmd.op === 'drag') inside(cmd.x2, cmd.y2);
+        if (BUTTON[cmd.op]) await this.aimed(cmd, batch);
       }
       cmd.points?.forEach((p) => inside(p.x, p.y));
       if (KEYBOARD_OPS.has(cmd.op) || extra?.keys) await this.landed();
@@ -602,6 +734,7 @@ class Agent extends EventEmitter {
     }
     const label = describe(cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', label);
+    if (label && (INPUT_OPS.has(cmd.op) || extra?.hands)) this.trail = [...this.trail.slice(-11), label];
 
     switch (cmd.op) {
       case 'click':
@@ -697,6 +830,11 @@ class Agent extends EventEmitter {
         await this.read(cmd, batch);
         break;
       case 'note':
+        if (this.summing === 'asked') {
+          this.facts = this.facts.filter((f) => f !== this.progress); // this one replaces it
+          this.progress = cmd.text.slice(0, 400);
+          this.summing = 'told';
+        }
         this.facts.push(cmd.text.slice(0, 400));
         if (this.facts.length > 30) this.facts.shift();
         break;
@@ -762,6 +900,7 @@ class Agent extends EventEmitter {
         await this.watchUser(signal);
         batch.notes.push('The user did something. Check whether it was the right step.');
         batch.touched = true;
+        batch.wantsAll = true;
         break;
       case 'confirm': {
         const { yes, why } = this.settings.get('approval') === 'never' ? { yes: true } : await this.askApproval(cmd.text || 'Go ahead?');
@@ -797,6 +936,7 @@ class Agent extends EventEmitter {
         }
         break;
       case 'look':
+        batch.wantsAll = true;
         break;
       default:
         await extra?.run?.(this, cmd, { batch, signal, at, inside });
@@ -1173,4 +1313,4 @@ class Agent extends EventEmitter {
   }
 }
 
-module.exports = { Agent, Batch, describe, difference, GIVING_UP, NEEDS_USER, MODEL, ApiError };
+module.exports = { Agent, Batch, describe, difference, GIVING_UP, NEEDS_USER, ApiError };

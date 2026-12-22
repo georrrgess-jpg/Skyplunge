@@ -219,13 +219,13 @@ test('Bob notices when nothing changes, thinks harder and changes route', async 
   assert.match(said[1], /looks exactly the same as before/);
   assert.match(said[2], /Two tries in a row/);
   assert.match(said[3], /drop this approach/);
-  assert.deepEqual(r.requests.map((q) => q.reasoning.effort), ['none', 'none', 'low', 'medium']);
+  assert.deepEqual(r.efforts(), ['none', 'none', 'low', 'medium']);
   // Progress resets it.
   r.views.splice(0, 9, '\x01', '~', '\x01');
   r.script.push({ text: 'click 5 5 Go\n' }, { text: 'done ok\n' });
   r.talk.submit('sort that out too');
   await r.idle();
-  assert.equal(r.requests.at(-1).reasoning.effort, 'none');
+  assert.equal(r.efforts().at(-1), 'none');
   assert.doesNotMatch(r.lastText(), /looks exactly/);
 });
 
@@ -388,9 +388,9 @@ test('one passing error does not switch web search off', async (t) => {
   const r = rig(t);
   await r.talk.start();
   r.chats.push(Object.assign(new Error('slow down'), { code: 'rate' }), 'Blue.', 'Red.');
-  r.say('What colour is the sky?');
+  r.say('What is the latest news about Dune?');
   await r.answered();
-  r.say('What colour is Mars?');
+  r.say('What is the latest news about Mars?');
   await r.answered();
   assert.deepEqual(r.asides.map((a) => !!a.tools), [true, false, true]);
 });

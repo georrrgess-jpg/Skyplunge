@@ -230,11 +230,11 @@ test('does not call a job done while its plan has stages left', async (t) => {
 test('notes and the plan survive a fresh page in a long job', async (t) => {
   const r = rig(t);
   await r.talk.start();
-  r.script.push({ text: 'plan Look | Write\nnote Rent is 900, from the lease\nkey f5\n', tokens: 70000 }, { text: 'step 2\ndone ok\n' });
+  r.script.push({ text: 'plan Look | Write\nnote Rent is 900, from the lease\nkey f5\n', tokens: 70000 }, { text: 'key f5\n', tokens: 70000 }, { text: 'step 2\ndone ok\n' });
   await go(r, 'write up the rent');
-  const second = r.requests[1];
-  assert.equal(second.previous_response_id, undefined);
-  assert.match(JSON.stringify(second.input), /write up the rent.*Rent is 900.*Look \(working on this\).*in the middle of a job.*input_image/);
+  const last = r.requests[2]; // the one before it asks how far he is
+  assert.equal(last.previous_response_id, undefined);
+  assert.match(JSON.stringify(last.input), /write up the rent.*Rent is 900.*Look \(working on this\).*in the middle of a job.*input_image/);
 });
 
 test('does not send a picture the model already has', async (t) => {
@@ -254,9 +254,9 @@ test('thinks first about hard requests, then moves fast', async (t) => {
   await r.talk.start();
   r.script.push({ text: 'key f5\n' });
   await go(r, 'compare these three laptops and put the best one in my budget sheet');
-  assert.deepEqual(r.requests.map((q) => q.reasoning.effort), ['low', 'none']);
+  assert.deepEqual(r.efforts(), ['low', 'none']);
   await go(r, 'click the blue button');
-  assert.equal(r.requests.at(-1).reasoning.effort, 'none');
+  assert.equal(r.efforts().at(-1), 'none');
 });
 
 test('the safety check runs while the mouse moves, and still comes first', async (t) => {

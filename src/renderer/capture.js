@@ -61,6 +61,46 @@ function look() {
   return out;
 }
 
+// The last frame that was looked at, so that parts cut from it belong to what was compared.
+const held = new OffscreenCanvas(1280, 720);
+const hctx = held.getContext('2d', { alpha: false });
+let frames = 0;
+function hold(w, h) {
+  held.width = w;
+  held.height = h;
+  hctx.drawImage(work, 0, 0);
+  return ++frames;
+}
+
+/**
+ * A part of the held frame at its own scale. The numbers along the top and the
+ * left are positions in the full screenshot, so a place in it is read off, not worked out.
+ */
+async function part({ frame, x, y, w, h, left, top }) {
+  if (frame !== frames) throw new Error('that frame is gone');
+  const out = new OffscreenCanvas(w + left, h + top);
+  const c = out.getContext('2d', { alpha: false });
+  c.fillStyle = '#101418';
+  c.fillRect(0, 0, out.width, out.height);
+  c.drawImage(held, x, y, w, h, left, top, w, h);
+  c.fillStyle = '#ffffff';
+  c.font = '600 12px "Segoe UI", system-ui, sans-serif';
+  c.textBaseline = 'middle';
+  c.textAlign = 'center';
+  for (let v = Math.ceil(x / 50) * 50; v < x + w; v += 50) {
+    const at = left + v - x;
+    c.fillRect(at, top - 3, 1, 3);
+    if (at > left + 12 && at < out.width - 14) c.fillText(v, at, (top - 3) / 2 + 1);
+  }
+  c.textAlign = 'right';
+  for (let v = Math.ceil(y / 50) * 50; v < y + h; v += 50) {
+    const at = top + v - y;
+    c.fillRect(left - 4, at, 4, 1);
+    if (at > top + 5 && at < out.height - 6) c.fillText(v, left - 6, at);
+  }
+  return new Uint8Array(await (await out.convertToBlob({ type: 'image/jpeg', quality: 0.86 })).arrayBuffer());
+}
+
 // Share of the picture that visibly differs.
 function changed(a, b) {
   let n = 0;
@@ -90,21 +130,24 @@ async function settle({ quiet = 110, max = 1100, expectChange = false, idle = Ma
   }
 }
 
+const CLOSE_UP = 960 * 640; // the most pixels in a close-up, some 700 tokens
+
 const calls = {
   open: openScreen,
   close: closeScreen,
   frame: async ({ w, h }) => {
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
-    const seen = look(); // before the canvas is reused
-    return { bytes: await drawn, look: seen };
+    const seen = look(), frame = hold(w, h); // before the canvas is reused
+    return { bytes: await drawn, look: seen, frame };
   },
+  part,
   png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
   crop: ({ x, y, w, h }) => {
     need();
     const W = video.videoWidth, H = video.videoHeight;
     const sx = Math.max(0, x * W), sy = Math.max(0, y * H);
     const sw = Math.min(W - sx, Math.max(40, w * W)), sh = Math.min(H - sy, Math.max(40, h * H));
-    const k = Math.min(3, 1200 / sw, 1000 / sh);
+    const k = Math.min(3, Math.max(Math.sqrt(CLOSE_UP / (sw * sh)), 0.5));
     return encode(sx, sy, sw, sh, Math.round(sw * k), Math.round(sh * k), 'image/jpeg', 0.9);
   },
   settle,

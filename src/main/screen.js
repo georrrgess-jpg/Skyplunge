@@ -2,6 +2,7 @@
 // The live view of the desktop. A hidden window keeps a continuous capture
 // stream open, so "take a screenshot" just means "copy the newest frame".
 const { screen, desktopCapturer, ipcMain } = require('electron');
+const { pictureSize, RULER } = require('./sight');
 
 class Screen {
   constructor() {
@@ -86,8 +87,7 @@ class Screen {
 
   target(display) {
     const p = this.physicalBounds(display);
-    const w = Math.min(p.width, p.width > 2000 ? 1600 : 1280);
-    return { w: Math.round(w), h: Math.round((w * p.height) / p.width), bounds: p };
+    return { ...pictureSize(p.width, p.height), bounds: p };
   }
 
   async grab() {
@@ -97,8 +97,8 @@ class Screen {
     const base = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
     try {
       await this.ensure(display);
-      const { bytes, look } = await this.call('frame', { w, h });
-      return { ...base, look, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
+      const { bytes, look, frame } = await this.call('frame', { w, h });
+      return { ...base, look, frame, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
     } catch (e) {
       console.error('Live capture failed, using a still:', e.message);
       this.live = null;
@@ -127,6 +127,12 @@ class Screen {
 
   async crop(shot, { x, y, w, h }) {
     const bytes = await this.call('crop', { x: x / shot.w, y: y / shot.h, w: w / shot.w, h: h / shot.h });
+    return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+  }
+
+  /** A part of the picture that `shot` is, cut from the very same frame. */
+  async part(shot, { x, y, w, h }) {
+    const bytes = await this.call('part', { frame: shot.frame, x, y, w, h, ...RULER }, 1500);
     return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
   }
 

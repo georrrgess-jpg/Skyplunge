@@ -108,9 +108,17 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     talk.speechEnd(true);
     talk.onFinal(text);
   };
-  const lastText = () => JSON.stringify(requests.at(-1).input);
+  const lastText = () => JSON.stringify(requests.at(-1).input.filter((i) => i.role !== 'developer')); // without the instructions
+  /** How hard each request really thinks: set at the start of a conversation, changed by an item of its own. */
+  const efforts = () => {
+    let now;
+    return requests.map((q) => {
+      if (!q.previous_response_id || now === undefined) now = q.reasoning.effort;
+      return (now = q.input.find((i) => i.type === 'configuration_update')?.reasoning.effort || now);
+    });
+  };
   t.after(() => talk.end());
-  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText };
+  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText, efforts };
 }
 
 module.exports = { rig, sleep };

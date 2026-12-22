@@ -26,6 +26,9 @@ Sound warm, clear and composed, like an experienced assistant who is already on 
 
 const COMMON_APPS = ['Chrome', 'Edge', 'File Explorer', 'Spotify', 'Discord', 'Notepad', 'Word', 'Settings', 'Steam', 'Teams'];
 
+// Short lines the model says over and over. They say nothing about anyone, so they may be kept on disk too.
+const EVERYDAY = /^(?:done|all done|all set|okay|sure|got it|on it|no problem|you're welcome|here you go|here it is|it's open|it's done|saved|sent|copied|pasted|let me look|let me check|one moment|just a moment|looking now|checking|almost there|still working on it|that worked|nothing yet|paused|playing|stopped)[.!]?$/i;
+
 /** What to say for a line of text: no links, symbols or picture characters. */
 function speakable(text) {
   return text
@@ -81,6 +84,7 @@ class Voice extends EventEmitter {
     const line = speakable(text || '');
     const mode = this.mode();
     if (!line || mode === 'off') return;
+    stock = stock || EVERYDAY.test(line.replace(/’/g, "'"));
     if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more);
     if (more) {
       const quiet = this.queue.findIndex((q) => q.quiet);

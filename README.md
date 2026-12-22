@@ -71,7 +71,8 @@ For everything else, try "find a pancake recipe on YouTube", "what does this err
 
 You pay OpenAI directly. At the prices listed in December 2026:
 
-- **Working:** most test tasks cost $0.004 to $0.02 at the Fast pace. **Saver** halves the model price.
+- **Working:** at the **Smart** pace, the usual one, about $0.003 to $0.005 for a one-step request and $0.015 to $0.025 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart answers fast, then works at OpenAI's standard speed, which costs half. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
+- Ask "how much did that cost?" or "how much have I spent?" at any time. The answer is worked out on your PC and is free.
 - **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time. His voice is AI-generated.
 - **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
 - **Web searches:** about $0.01 each.
