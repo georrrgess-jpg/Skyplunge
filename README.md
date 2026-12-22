@@ -133,7 +133,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
-- Before sending, posting, buying or deleting, he asks. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
+- Before sending, posting, buying or deleting, he asks, unless you choose **Never** under "Ask before acting" in Settings. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
 - He won't type into password boxes that Windows identifies as such.
 - He can't control apps running as administrator.
 
