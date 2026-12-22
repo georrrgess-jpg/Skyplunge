@@ -5,61 +5,73 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <title>Bob</title>
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="island.css">
 </head>
 <body>
   <main id="island" data-state="off">
-    <div class="ring" aria-hidden="true"><i></i></div>
+    <svg class="neck" viewBox="0 0 76 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H76C62 0 60 4 60 8S62 16 76 16H0C14 16 16 12 16 8S14 0 0 0Z"/></svg>
+    <div class="slab" aria-hidden="true">
+      <i class="spill"></i>
+      <canvas class="thread" id="thread"></canvas>
+      <svg class="lids" viewBox="0 0 34 8"><path d="M2 1.5c2 4.4 7.4 4.4 9.4 0M22.6 1.5c2 4.4 7.4 4.4 9.4 0"/></svg>
+    </div>
+
     <div class="bar">
       <button class="face" id="face" aria-label="Wake Bob"><canvas id="bob"></canvas></button>
       <div class="status" aria-live="polite">
         <span class="over" id="over" hidden></span>
         <span class="line" id="line"></span>
       </div>
-      <div class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="controls">
-        <button id="mic" aria-label="Mute microphone" title="Mute">
+      <kbd class="combo" id="combo" hidden></kbd>
+      <div class="controls" id="controls">
+        <span class="more" id="more" title="More jobs in the queue"></span>
+        <button class="icon-btn" id="tasks" aria-label="Your tasks" title="Your tasks">
+          <svg viewBox="0 0 24 24"><path d="M4 7l1.7 1.7L8.8 5.5M4 16.5l1.7 1.7 3.1-3.2M12.5 7.5H20M12.5 17H20"/></svg>
+          <b id="count" aria-hidden="true"></b>
+        </button>
+        <button class="icon-btn" id="keys" aria-label="Type instead" title="Type (Ctrl+D)">
+          <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8.5 14h7"/></svg>
+        </button>
+        <button class="icon-btn" id="mic" aria-label="Mute microphone" title="Mute">
           <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg>
         </button>
-        <button id="keys" aria-label="Type instead" title="Type (Ctrl+D)">
-          <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M17.5 10h.01M8 14h8"/></svg>
-        </button>
-        <button id="stop" class="stop" aria-label="Stop" title="Stop (Esc Esc)">
-          <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg>
-        </button>
-        <button id="close" aria-label="End session" title="Let Bob rest">
+        <button class="icon-btn" id="close" aria-label="End session" title="Let Bob rest">
           <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+        </button>
+        <button class="icon-btn stop" id="stop" aria-label="Stop" title="Stop (Esc Esc)">
+          <svg viewBox="0 0 24 24"><rect x="7.5" y="7.5" width="9" height="9" rx="2"/></svg>
         </button>
       </div>
     </div>
-    <div class="track" id="track" aria-hidden="true"></div>
 
     <div class="drawer" id="drawer">
       <div class="drawer-in" id="drawerIn">
         <ol class="plan" id="plan" hidden></ol>
+        <ul class="jobs" id="jobs" aria-label="What Bob is doing" hidden></ul>
         <div class="sky" id="sky" hidden>
           <div class="art" id="art" aria-hidden="true"></div>
           <div class="temp" id="temp"></div>
           <div class="facts"><b id="place"></b><span id="facts"></span></div>
           <span class="source">Open-Meteo</span>
         </div>
-        <p class="caption" id="caption" hidden></p>
-        <div class="approval" id="approval" hidden>
+        <p class="caption" id="caption" role="status" hidden></p>
+        <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" hidden>
           <p id="question"></p>
           <div class="row">
-            <button class="yes" id="yes">Yes, do it</button>
-            <button class="no" id="no">Don’t</button>
+            <button class="yes" id="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Yes, do it</button>
             <span class="hint">or just say yes or no</span>
+            <button class="no" id="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>Don’t</button>
           </div>
         </div>
         <form class="composer" id="composer" hidden>
-          <input id="text" type="text" autocomplete="off" spellcheck="true" placeholder="What should I do?" aria-label="Message Bob">
-          <button type="submit" aria-label="Send">
+          <input id="text" type="text" autocomplete="off" spellcheck="true" placeholder="Ask me, or tell me what to do" aria-label="Message Bob">
+          <button type="submit" id="go" aria-label="Send">
             <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
           </button>
         </form>
-        <div class="chips" id="chips" hidden></div>
-        <div class="foot" id="foot">
+        <div class="chips" id="chips" role="group" aria-label="Suggestions" hidden></div>
+        <div class="foot" id="foot" hidden>
           <button id="settings">Settings</button>
           <span id="cost"></span>
         </div>
