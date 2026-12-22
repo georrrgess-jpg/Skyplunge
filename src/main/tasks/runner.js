@@ -241,8 +241,10 @@ class Runner extends EventEmitter {
       let go = true;
       const line = busy && (await this.inLine(job, t));
       if (line?.run) return this.finish(job, await line.run.over());
-      if (line) go = talk.epoch !== epoch && !this.calledOff(job); // out of the line: by a stop, or because the user took it out
-      else {
+      if (line) {
+        // It has left the line without its turn: the user took it out, or stopped everything. After a stop Bob needs a moment to let go.
+        go = talk.epoch !== epoch && !this.calledOff(job) && (await this.until(job, () => !this.busy()));
+      } else {
         let calm = 0;
         const end = this.now() + this.ANNOUNCE_MS;
         go = await this.until(job, () => {

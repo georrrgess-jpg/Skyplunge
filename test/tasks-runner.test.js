@@ -572,10 +572,12 @@ test('a job that is taken out of the line does not run, and a stop is not follow
   await sleep(30);
   b.said.length = 0;
   b.runner.ANNOUNCE_MS = 300;
-  b.agent.running = false;
   b.talk.stopEverything();
   clear();
+  await sleep(30);
+  b.agent.running = false; // it takes him a moment to let go
   await sleep(60);
+  assert.equal(line.length, 0, 'it does not slip into the line again');
   assert.equal(b.runner.soon(), third.id, 'it says again that it is about to begin');
   assert.match(b.said[0], /^Time to open your calendar and read it\. I’ll begin in/);
   b.runner.skip(third.id);
