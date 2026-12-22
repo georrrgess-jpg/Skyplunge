@@ -4,6 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { whole, takers, sleep } = require('./whole');
+const { everyone } = require('./all-parts');
+const { event, scoreboard, service } = require('./live/board');
 const { INSTRUCTIONS } = require('../src/main/prompt');
 
 const WORD = { id: 2, title: 'Letter - Word', exe: 'winword', front: true };
@@ -124,6 +126,17 @@ test('one sentence, one taker: who gets what with nothing going on, during a job
     return got !== wanted && `${state}: “${text}” went to ${got}, not ${wanted}`;
   }));
   assert.deepEqual(wrong.filter(Boolean), []);
+});
+
+test('the scores get what is about a game, and nothing that only sounds like it', { timeout: 60000 }, async (t) => {
+  for (const busy of [false, true]) {
+    const net = service({ 'basketball/nba/scoreboard': scoreboard([event({ home: 'suns', away: 'bucks', at: -3600e3, state: 'live', score: [78, 71] })]) });
+    const b = await everyone(t, { busy, fetch: net.fetch });
+    for (const text of ['What’s the score of the Suns game?', 'Who’s winning the Suns game?', 'How are the Suns doing?', 'Did the Suns win?', 'NBA scores', 'Hey Bob, what’s the score of the Bucks game?']) assert.equal((await b.route(text)).who, 'live', `${busy ? 'busy: ' : ''}${text}`);
+    for (const text of ['What’s the score in the document?', 'Open the NBA website', 'Email the score to Sam', 'What is a good score on the SAT?', 'Write that the Suns won', 'Remind me to watch the Suns game at 8', 'How much is that in euros?', 'Convert the table to euros', 'Any news?', 'What’s the news from Dana?', 'What time is the meeting?', 'Who am I a fan of?', 'Close the score', 'Is the game on my calendar tomorrow?', 'Add the Suns game to my calendar']) assert.notEqual((await b.route(text)).who, 'live', `${busy ? 'busy: ' : ''}${text}`);
+    b.talk.stopEverything();
+    b.talk.end();
+  }
 });
 
 test('of all the commands he does on the spot, none is taken by the list, the jobs or the books', async (t) => {

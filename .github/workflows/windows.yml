@@ -21,6 +21,9 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - name: Do scores, rates and headlines still come the way Bob reads them? Only a note
+        continue-on-error: true
+        run: node test/live-check.js --note
 
   smoke:
     name: Test on Windows

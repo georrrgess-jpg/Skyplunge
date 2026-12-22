@@ -11,6 +11,7 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'page', text: 'Summarize this page', say: 'Summarize this page', words: 'short tldr read' },
   { group: 'Ask', icon: 'folder', text: 'Ask my own files', fill: 'What do my files say about ', words: 'documents search find pdf', page: 'files' },
   { group: 'Ask', icon: 'sun', text: 'What’s the weather?', say: 'What’s the weather?', words: 'rain forecast' },
+  { group: 'Ask', icon: 'spark', text: 'What’s the score?', say: 'What’s the score?', words: 'game team sports win nba nfl nhl' },
   { group: 'Show', icon: 'flow', text: 'Draw a flowchart', fill: 'Draw a flowchart of ', words: 'diagram process steps' },
   { group: 'Show', icon: 'chart', text: 'Make a chart', fill: 'Make a chart of ', words: 'graph bars pie numbers' },
   { group: 'Show', icon: 'brush', text: 'Draw a picture', fill: 'Draw ', words: 'image paint logo art' },
