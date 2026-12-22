@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const { nativeImage } = require('electron');
 const backend = require('../src/main/input/win32');
+const { changes, cuts, imageTokens, RULER } = require('../src/main/sight');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +14,13 @@ const results = [];
 const check = (name, ok, info = '') => {
   results.push(!!ok);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
+};
+
+const pixels = new Map();
+const grey = (image, x, y) => {
+  if (!pixels.has(image)) pixels.set(image, image.toBitmap());
+  const i = (y * image.getSize().width + x) * 4, d = pixels.get(image);
+  return (d[i] + d[i + 1] + d[i + 2]) / 3;
 };
 
 const FORM = `
@@ -108,6 +116,22 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await sleep(300);
     const got = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress ([string](Get-Clipboard -Raw))'], { encoding: 'utf8' }) || '""').replace(/\r\n?/g, '\n').trimEnd();
     check('opens Notepad and types any text', got === `${text}\nSecond line`, `${Date.now() - t} ms, got ${JSON.stringify(got)}`);
+    // After a small change the model gets only that part, in its right place
+    await run('key ctrl+end\ndone ok\n');
+    await sleep(400);
+    const was = await eyes.grab();
+    await run('type  And three more words\ndone ok\n');
+    await sleep(400);
+    const is = await eyes.grab();
+    const { parts, tokens } = cuts(changes(was.look, is.look), is);
+    const [big, small] = [is.dataUrl, parts.length ? await eyes.part(is, parts[0]) : is.dataUrl].map((url) => nativeImage.createFromDataURL(url));
+    let off = 0;
+    for (let y = 4; y < (parts[0]?.h || 0); y += 5) {
+      for (let x = 4; x < parts[0].w; x += 5) off += Math.abs(grey(small, x + RULER.left, y + RULER.top) - grey(big, x + parts[0].x, y + parts[0].y));
+    }
+    const each = off / Math.max(1, Math.floor(parts[0]?.w / 5) * Math.floor(parts[0]?.h / 5));
+    if (parts.length) fs.writeFileSync(path.join(OUT, 'what-changed.jpg'), small.toJPEG(90));
+    check('shows the model only what changed', parts.length && each < 6 && tokens < imageTokens(is.w, is.h) / 2, `${tokens} tokens instead of ${imageTokens(is.w, is.h)}, ${each.toFixed(1)} shades off`);
     // Escape has to work in the middle of a long stretch of typing too
     let lastKey = 0, chunks = 0, panicAt = 0;
     const typeChunk = backend.typeChunk;
