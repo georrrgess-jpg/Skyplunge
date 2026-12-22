@@ -3,7 +3,7 @@
 // step gets, what is kept in OpenAI's cache and for how long, when to start on a
 // clean page, and what each request has cost.
 const { demanding } = require('./guides');
-const { responseCost } = require('./openai');
+const { responseCost, FAST } = require('./openai');
 
 const TERRA = 'gpt-6.1-terra';
 const LUNA = 'gpt-6-luna'; // a tenth of the price and clearly less able; only the saver pace uses it, for plain requests
@@ -12,12 +12,12 @@ const MINUTE = 60e3, HOUR = 60 * MINUTE;
 const KEPT = { '30m': 28 * MINUTE, '12h': 11.8 * HOUR }; // how long the cache lasts, less a margin
 const LEAST_CACHED = 1024; // OpenAI keeps nothing shorter
 
-// When to start on a clean page. Reading the past costs 0.05 of the input price a
-// step, so a page of H tokens costs 0.05 H each step; a clean page costs some 2,300
-// tokens' worth once (the gist, the guides and a full picture again, at 1.25). With
-// 700 new tokens a step, a clean page every 12 steps would be cheapest, but the
-// curve is flat (35 steps cost $0.0003 a step more) and a clean page forgets what
-// was seen, so a job gets about 30. Between requests much less is lost.
+// When to start on a clean page. Every step reads the page so far at 0.05 of the
+// price; a clean page has to be shown the screen, the gist and the guides again.
+// By price alone a long job should turn the page every 8,000 tokens: 60 steps cost
+// 10.6 cents then, 11.7 at 16,000, 12.7 at 24,000, 15.2 at 48,000. But a clean page
+// also forgets what was seen, so a job keeps 20 to 40 steps in view. Between
+// requests much less is lost.
 const REFRESH_AT = 24000; // in the middle of a job
 const ROTATE_AT = 9000; // at the start of a request that stands on its own
 const COLD_AT = 3500; // once the cache has let go of it, all of a page is paid for in full again, so only a short one is kept
@@ -33,15 +33,17 @@ const oneStep = (text) => count(text) <= 9 && ONE_STEP.test(text.trim()) && !JOI
 /** Within reach of the small model. */
 const plain = (text) => count(text) <= 14 && !demanding(text) && !/\b(?:then|after|each|every|all|until|because|unless)\b/i.test(text);
 const leans = (text) => LEANS.test(text);
+const verb = (text) => ONE_STEP.exec(text.trim())?.[0].split(/[ ,]+/).pop().toLowerCase() || '';
 
 class Thrift {
   constructor(settings, now = Date.now) {
     Object.assign(this, { settings, now });
     this.refused = new Set(); // what the server would not take: 'luna', 'updates', 'marks', 'halfday', 'prewarm'
+    this.guesses = []; // the ones among those that it did not name
     this.cores = {}; // for each model, how long its instructions stay in the cache
     this.misses = 0; // turns in a row for which a change of speed lost the cache
     this.idleWarmth = false; // got ready last time, and then the model was not needed; so don't until it is
-    this.goesOn = 0.35; // how often a request that looked like one step took more
+    this.goesOn = {}; // for "open", "click" and so on, how often a request that looked like one step took more
     this.begin();
   }
 
@@ -63,20 +65,23 @@ class Thrift {
     return idle > KEPT['30m'];
   }
 
-  /** Why the page so far should be left behind: 'cold', 'long', or '' to go on with it. */
-  worn({ tokens, idle, asked, busy }) {
+  /**
+   * Why the page so far should be left behind: 'cold', 'long', or '' to go on with it.
+   * @param passed true when the last thing on it was left out of the cache
+   */
+  worn({ tokens, idle, asked, busy, passed }) {
     if (this.lapsed(idle) && tokens > COLD_AT) return 'cold';
-    if (tokens > REFRESH_AT || (asked && !busy && tokens > ROTATE_AT && !leans(asked))) return 'long';
+    if (tokens > REFRESH_AT || (asked && !busy && (passed || tokens > ROTATE_AT) && !leans(asked))) return 'long';
     return '';
   }
 
   /**
    * Whether to leave what comes after the instructions out of the cache. Keeping it
-   * costs a quarter extra now, twice that at the fast speed, and saves nearly all
-   * of it at the next step, so it only pays when there is likely to be one.
+   * costs a quarter extra now, and twice that at the fast speed, and saves nearly all
+   * of its 1.25 at the next step, so it only pays when there is likely to be one.
    */
-  passing(asked) {
-    return !!asked && !this.refused.has('marks') && oneStep(asked) && this.goesOn < 0.42;
+  passing(asked, tier) {
+    return !!asked && !this.refused.has('marks') && oneStep(asked) && (this.goesOn[verb(asked)] ?? 0.35) * 1.2 < 0.25 * (tier === 'fast' ? FAST : 1);
   }
 
   /** The instructions, marked so that every later conversation finds them in the cache. */
@@ -147,6 +152,7 @@ class Thrift {
     }
     this.lastTier = tier;
     this.idleWarmth = false;
+    this.guesses = [];
     this.keep(model, usage, ttl);
   }
 
@@ -155,8 +161,8 @@ class Thrift {
    * @returns true when the request is worth another try without it
    */
   concede(error, body) {
-    if (['auth', 'quota', 'rate', 'network', 'aborted', 'incomplete', 'previous_response_not_found'].includes(error.code)) return false;
-    if (error.status ? ![400, 403, 404, 422].includes(error.status) : !/invalid|unsupported|unknown|not_found|not found|not support/i.test(`${error.code} ${error.message}`)) return false;
+    const sees = !['auth', 'quota', 'rate', 'network', 'aborted', 'incomplete', 'previous_response_not_found'].includes(error.code);
+    if (!sees || (error.status ? ![400, 403, 404, 422].includes(error.status) : !/invalid|unsupported|unknown|not_found|not found|not support/i.test(`${error.code} ${error.message}`))) return this.recant();
     const said = `${error.param || ''} ${error.message}`, sent = JSON.stringify(body.input) + JSON.stringify(body.prompt_cache_options || '');
     const could = [
       ['updates', /configuration_update/, sent.includes('"configuration_update"')],
@@ -164,11 +170,18 @@ class Thrift {
       ['marks', /cache/i, sent.includes('prompt_cache_breakpoint') || !!body.prompt_cache_options],
       ['luna', /model/i, body.model === LUNA],
     ].filter(([name, , used]) => used && !this.refused.has(name));
-    const what = could.find(([, words]) => words.test(said)) || could[0];
-    if (!what) return false;
+    const named = could.find(([, words]) => words.test(said)), what = named || could[0];
+    if (!what) return this.recant();
     this.refused.add(what[0]);
+    if (!named) this.guesses.push(what[0]);
     console.error(`OpenAI did not take "${what[0]}", going on without it:`, error.message);
     return true;
+  }
+
+  /** It was not those that the server minded, so they stay in use. */
+  recant() {
+    this.guesses.splice(0).forEach((g) => this.refused.delete(g));
+    return false;
   }
 
   // --- the books -------------------------------------------------------------------
@@ -182,7 +195,7 @@ class Thrift {
 
   end(asked) {
     this.busy = false;
-    if (asked && oneStep(asked)) this.goesOn = this.goesOn * 0.8 + (this.ledger.turns > 1 ? 0.2 : 0);
+    if (asked && this.ledger.turns && oneStep(asked)) this.goesOn[verb(asked)] = (this.goesOn[verb(asked)] ?? 0.35) * 0.7 + (this.ledger.turns > 1 ? 0.3 : 0);
     return this.ledger;
   }
 

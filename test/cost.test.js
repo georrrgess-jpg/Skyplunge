@@ -105,6 +105,43 @@ test('what belongs to one step only is not written to the cache', async (t) => {
   assert.ok(oneStep('open the second email') && !oneStep('open the second email and reply to it') && !oneStep('plan my trip'));
 });
 
+test('one step with a new screen goes on a page of its own, unless it leans on the last one', async (t) => {
+  const r = desk(t);
+  const ask = async (text) => {
+    r.paint(0, 0, 1, 1); // they have gone on working
+    r.agent.send(text);
+    await r.idle();
+    return !r.requests.at(-1).previous_response_id;
+  };
+  await ask('write a letter to the council');
+  assert.equal(await ask('open the settings'), true);
+  assert.equal(await ask('open it again'), false);
+  assert.equal(await ask('write another letter to the council and print it'), false);
+  // Nothing new to see: the page so far is cheaper.
+  r.agent.send('open the settings');
+  await r.idle();
+  assert.ok(r.requests.at(-1).previous_response_id);
+  // What was left out of the cache is of no use to the next request.
+  assert.equal(await ask('open the settings'), true);
+  assert.equal(await ask('write a letter to the council'), true);
+  assert.match(r.lastText(), /Earlier in this session/);
+});
+
+test('learns which one-step requests take more than one', () => {
+  const thrift = new Thrift({ pace: () => SMART });
+  const did = (text, turns) => {
+    thrift.begin().turns = turns;
+    thrift.end(text);
+  };
+  assert.ok(thrift.passing('click the blue button', 'fast'));
+  did('click the red button', 2);
+  assert.ok(!thrift.passing('click the blue button', 'fast'));
+  assert.ok(thrift.passing('please open the settings', 'fast'));
+  assert.ok(!thrift.passing('open the settings', 'default')); // the extra quarter is cheaper there
+  for (let i = 0; i < 3; i++) did('click the red button', 1);
+  assert.ok(thrift.passing('click the blue button', 'fast'));
+});
+
 test('instructions are kept for half an hour first, and for the day once he is needed again after a break', () => {
   let now = 1e9;
   const thrift = new Thrift({ pace: () => SMART }, () => now);
@@ -152,6 +189,17 @@ test('gets ready while the user speaks, once, and not again when it was for noth
   const old = new Thrift({ pace: () => SMART }, () => now);
   await old.prewarm({ prewarm: async () => { throw Object.assign(new Error('Unknown parameter'), { code: 'invalid_request_error', status: 400 }); } }, { instructions: '', tools: [] });
   assert.equal(old.prewarm(socket, { instructions: '', tools: [] }), null);
+});
+
+test('a typed request does not wait to get ready, nor pay for it', async (t) => {
+  const r = desk(t), warmed = [];
+  r.agent.socket.prewarm = async (b) => (warmed.push(b), {});
+  r.agent.send('click the blue button');
+  await r.idle();
+  assert.equal(warmed.length, 0);
+  r.agent.thrift.cores = {};
+  r.agent.prepare(); // they start to speak
+  assert.equal(warmed.length, 1);
 });
 
 // --- speed --------------------------------------------------------------------------
@@ -216,6 +264,20 @@ test('an error that has nothing to do with saving is still an error', async (t) 
   r.agent.send('click the blue button');
   await r.idle();
   assert.deepEqual(errors, ['quota']);
+});
+
+test('an unclear refusal is only held against what really caused it', async (t) => {
+  const r = desk(t), errors = [];
+  r.agent.on('error', (e) => errors.push(e.message));
+  let bad = 'Invalid image';
+  r.refuse = () => bad;
+  r.agent.send('click the blue button');
+  await r.idle();
+  assert.deepEqual(errors, ['Invalid image']);
+  bad = '';
+  r.agent.send('click the blue button');
+  await r.idle();
+  assert.equal(opening(r.requests.at(-1))[0].content[0].prompt_cache_breakpoint.mode, 'explicit');
 });
 
 // --- the small model ------------------------------------------------------------------

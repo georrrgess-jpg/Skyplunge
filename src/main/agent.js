@@ -5,7 +5,7 @@ const { parseLine, LineStream } = require('./parser');
 const { assess } = require('./risk');
 const { INSTRUCTIONS, TOOL, notesFor } = require('./prompt');
 const { ApiError } = require('./openai');
-const { Thrift, LUNA, oneStep } = require('./thrift');
+const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { changes, cuts, choose, imageTokens, textTokens } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
@@ -312,6 +312,10 @@ class Agent extends EventEmitter {
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
   prepare() {
     this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL] });
+    this.askTabs();
+  }
+
+  askTabs() {
     const w = this.front();
     if (!w || !isBrowser(w)) return void (this.strip = null);
     if (this.strip?.title === w.title && Date.now() - this.strip.at < 4000) return;
@@ -323,7 +327,7 @@ class Agent extends EventEmitter {
 
   /** The names of the open tabs, if they can be had without holding anything up. */
   async knowTabs() {
-    this.prepare();
+    this.askTabs();
     if (this.strip) await Promise.race([this.strip.ready, sleep(120)]);
   }
 
@@ -399,7 +403,8 @@ class Agent extends EventEmitter {
     const front = this.front();
     const outline = await Promise.race([this.uia.outline(this.input.foreground()).catch(() => null), sleep(OUTLINE_MS)]);
     if (!outline?.items?.length) return null;
-    const text = `[No picture this time; the window in front is “${short(front?.title || 'unknown', 70)}”. What can be pressed or typed in there, with positions in the ${shot.w}x${shot.h} screenshot:\n${outline.text(shot, (x, y) => this.screen.toShot(shot, x, y))}]`;
+    const toShot = (p, y) => (typeof p === 'object' ? this.screen.toShot(shot, p.x, p.y) : this.screen.toShot(shot, p, y));
+    const text = `[No picture this time; the window in front is “${short(front?.title || 'unknown', 70)}”. What can be pressed or typed in there, with positions in the ${shot.w}x${shot.h} screenshot:\n${outline.text(shot, toShot)}]`;
     return { text, tokens: textTokens(text), names: outline.items.filter((i) => i.name).length };
   }
 
@@ -417,11 +422,11 @@ class Agent extends EventEmitter {
     const front = this.front();
     const art = ART.test(front?.exe || '') || ART_PAGE.test(front?.title || '') || ART_WORDS.test(this.wish || '');
     const changed = this.screen.part && changes(shown.look, shot.look);
-    const cut = changed && cuts(changed, shot);
+    const cut = changed?.length ? cuts(changed, shot) : null;
     const about = { full: imageTokens(shot.w, shot.h), part: cut ? cut.tokens : null, eyes: this.wantsAll || this.stuck > 0, since: this.partly };
     let list = null;
     // The first thing they see of a request is always a picture.
-    if (!asked && !art && this.byName && !about.eyes && !(cut && cut.tokens <= BIG_PART)) list = await this.controls(shot);
+    if (!asked && !art && this.byName && !about.eyes && !(cut && cut.tokens <= BIG_PART)) list = await this.controls(shot).catch(() => null);
     const kind = choose({ ...about, list, byName: !!list });
     if (kind === 'list') return { kind, items: [{ type: 'input_text', text: list.text }] };
     if (kind === 'part') {
@@ -434,8 +439,9 @@ class Agent extends EventEmitter {
   buildInput(texts, shot, report, view) {
     const input = [];
     const context = this.guidesFor(texts);
-    if (!this.previousId && this.history.length) {
-      context.push('[Earlier in this session]\n' + this.history.slice(-10).map((h) => `${h.role}: ${short(h.text, 240)}`).join('\n'));
+    const past = this.history.slice(0, this.history.length - texts.length); // without what they just said
+    if (!this.previousId && past.length) {
+      context.push('[Earlier in this session]\n' + past.slice(-10).map((h) => `${h.role}: ${short(h.text, 240)}`).join('\n'));
     }
     if (!this.previousId && this.facts.length) context.push(`[Your notes: ${this.facts.join(' | ')}]`);
     if (!this.previousId && this.steps && !this.steps.shown) {
@@ -483,7 +489,7 @@ class Agent extends EventEmitter {
     if (updates && effort !== chain.thinking) before.push({ type: 'configuration_update', reasoning: { effort } });
     // A result must follow its call, and news comes before what the user says.
     input.splice(input[0]?.type === 'custom_tool_call_output' ? 1 : 0, 0, ...before);
-    const passing = fresh && thrift.passing(texts.join(' '));
+    const passing = (chain.passed = fresh && thrift.passing(texts.join(' '), choice.tier));
     return {
       model: chain.model,
       store: false,
@@ -532,7 +538,7 @@ class Agent extends EventEmitter {
     texts.forEach((t) => this.remember('user', t));
     if (texts.length) this.granted = false; // a new instruction voids an earlier yes
     const { thrift } = this, idle = Date.now() - this.repliedAt;
-    const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle, asked, busy: this.done > 0 });
+    const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle, asked, busy: this.done > 0, passed: this.chain?.passed });
     if (this.generation !== this.socket.generation || worn) this.handOver();
     this.ctl = new AbortController();
     const signal = this.ctl.signal;
@@ -551,6 +557,12 @@ class Agent extends EventEmitter {
     let choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong });
     this.strong = choice.model !== LUNA; // no going back to the small one within a request
     if (this.previousId && this.chain.model !== choice.model) this.handOver();
+    // One step that has nothing to do with what came before, and needs the whole picture anyway, is cheapest on a page of its own.
+    let seen = null;
+    if (this.previousId && !this.done && !leans(asked) && thrift.passing(asked, choice.tier)) {
+      seen = await this.view(shot, asked);
+      if (seen.kind === 'full') this.handOver();
+    }
     const usual = choice.effort;
     // Quick by default; when the quick way fails, it is worth thinking first.
     // A demanding request gets a moment's thought before the first move, and speed after that.
@@ -568,7 +580,8 @@ class Agent extends EventEmitter {
       batch = new Batch(this, shot, signal);
       lines = new LineStream((l) => batch.push(l), (op) => !signal.aborted && this.emit('state', 'acting', op === 'fill' ? 'Preparing the cells' : 'Writing'));
       try {
-        view = await this.view(shot, asked);
+        view = seen || (await this.view(shot, asked));
+        seen = null;
         request = this.body({ texts, shot, view, choice, effort });
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
