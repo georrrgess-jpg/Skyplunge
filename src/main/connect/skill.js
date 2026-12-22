@@ -148,7 +148,7 @@ class Skill {
     let answer;
     if (days === 1) {
       const shown = left.slice(0, 7);
-      answer = `${cap(label)}${gone ? ' still' : ''}: ${say(shown)}${left.length > shown.length ? `, and ${left.length - shown.length} more` : ''}.`;
+      answer = `${gone ? 'Still to come today' : cap(label)}: ${say(shown)}${left.length > shown.length ? `, and ${left.length - shown.length} more` : ''}.`;
     } else {
       const by = Map.groupBy ? Map.groupBy(left, (e) => dayName(Math.max(e.start, from), now)) : group(left, (e) => dayName(Math.max(e.start, from), now));
       const all = [...by].map(([day, list]) => `${cap(day)}: ${say(list.slice(0, 4))}${list.length > 4 ? `, and ${list.length - 4} more` : ''}.`);

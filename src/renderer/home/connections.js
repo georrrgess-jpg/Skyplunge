@@ -12,11 +12,22 @@ export async function mount(el, { call, on, ui }) {
   const { h, icon, head, group, row, button, toggle, toast } = ui;
   let state = await call('state');
   const unfolded = new Set(); // apps whose tools are shown
-  const lists = { mail: h('div'), calendar: h('div'), apps: h('div') };
-  const forms = { mail: h('div'), calendar: h('div'), apps: h('div') };
+  const cards = { mail: h('div'), calendar: h('div'), apps: h('div') };
+  const forms = { mail: [], calendar: [], apps: [] }; // the rows below what is connected: a button, or the steps for one more
+  const busy = { mail: false, calendar: false, apps: false }; // somebody is in the middle of the steps
 
   // --- pieces ---------------------------------------------------------------
-  const trouble = () => h('p', { class: 'note bad', role: 'alert' });
+  /** Where it says what went wrong, once something did. */
+  const trouble = () => {
+    const el = h('div', { role: 'alert' });
+    return { el, say: (text) => el.replaceChildren(...(text ? [h('div', { class: 'row' }, h('span', { class: 'tag bad' }, 'Not yet'), h('p', { class: 'note grow' }, text))] : [])) };
+  };
+  /** A row with a small tag in the middle of its height. */
+  const tagged = (tag, about) => {
+    const r = row(about);
+    r.lastElementChild.before(tag);
+    return r;
+  };
   const field = (label, props = {}) => {
     const input = h('input', { class: 'input', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': label, ...props });
     return { input, el: h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, label), input)) };
@@ -28,11 +39,11 @@ export async function mount(el, { call, on, ui }) {
       if (b.disabled) return;
       b.disabled = true;
       b.textContent = busy;
-      note.textContent = '';
+      note.say('');
       try {
         await fn();
       } catch (e) {
-        note.textContent = e.message;
+        note.say(e.message);
       } finally {
         b.disabled = false;
         b.textContent = label;
@@ -47,7 +58,7 @@ export async function mount(el, { call, on, ui }) {
   };
   const settle = (next, message) => {
     state = next;
-    for (const k of Object.keys(forms)) closed[k]();
+    for (const k of Object.keys(busy)) busy[k] = false;
     render();
     toast(message);
   };
@@ -87,57 +98,62 @@ export async function mount(el, { call, on, ui }) {
       render();
     }, 'danger');
     const facts = [a.name !== a.address && a.address, a.readOnly && 'Bob can read it, not change it', a.checked && !a.trouble && `Worked ${ago(a.checked)}`].filter(Boolean).join('. ');
-    return row({ mark: icon(...ICONS[mark]), title: a.name, sub: a.trouble || facts, acts: [status, ...extra, test, off] });
+    return tagged(status, { mark: icon(...ICONS[mark]), title: a.name, sub: a.trouble || facts, acts: [...extra, test, off] });
   }
 
   function tools(a) {
     const asking = a.tools.filter((t) => t.asks), reading = a.tools.length - asking.length;
     return [
       h('div', { class: 'row' }, h('p', { class: 'note' }, `${reading ? `${reading} of its tools only read, and run without asking. ` : ''}${asking.length ? 'Bob asks before each of these, unless you switch it on here. If the app changes what one does, he asks again.' : ''}` || 'It offers no tools.')),
-      ...asking.map((t) => row({ title: t.title, sub: t.about, acts: [h('span', { class: 'note' }, 'Always allow'), toggle(t.always, `Always allow ${t.title}`, async (yes) => (state = await call('always', { id: a.id, tool: t.name, on: yes })))] })),
+      ...asking.map((t) => tagged(h('span', { class: 'note' }, 'Always allow'), { title: t.title, sub: t.about, acts: [toggle(t.always, `Always allow ${t.title}`, async (yes) => (state = await call('always', { id: a.id, tool: t.name, on: yes })))] })),
     ];
   }
 
-  function render() {
-    lists.mail.replaceChildren(...state.mail.map((a) => account(a, 'mail')));
-    lists.calendar.replaceChildren(...state.calendar.map((a) => account(a, 'calendar')));
-    lists.apps.replaceChildren(...state.apps.flatMap((a) => {
+  function draw(kind) {
+    const rows = kind === 'apps' ? state.apps.flatMap((a) => {
       const shown = unfolded.has(a.id);
-      const more = button(shown ? 'Hide tools' : `${a.tools.length} tool${a.tools.length === 1 ? '' : 's'}`, () => (unfolded.has(a.id) ? unfolded.delete(a.id) : unfolded.add(a.id), render()));
+      const more = button(shown ? 'Hide tools' : `${a.tools.length} tool${a.tools.length === 1 ? '' : 's'}`, () => (shown ? unfolded.delete(a.id) : unfolded.add(a.id), draw('apps')));
       return [account(a, 'app', [more]), ...(shown ? tools(a) : [])];
-    }));
+    }) : state[kind].map((a) => account(a, kind));
+    const typing = document.activeElement;
+    cards[kind].replaceChildren(...rows, ...(busy[kind] ? forms[kind] : [invite[kind]()]));
+    if (typing?.isConnected && typing !== document.activeElement) typing.focus();
   }
+  const render = () => Object.keys(cards).forEach(draw);
 
   // --- choosing what to add ------------------------------------------------------
-  const show = (kind, ...children) => forms[kind].replaceChildren(...children.filter(Boolean));
-  const back = (kind) => button('Back', () => closed[kind]());
-  const choices = (kind, all, title, sub) => show(kind, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub), h('div', { class: 'bar wrap' }, ...all, back(kind)))));
-  const closed = {
-    mail: () => show('mail', row({ mark: icon(...ICONS.mail), title: state.mail.length ? 'Add another mail account' : 'Add your mail', sub: 'Gmail, iCloud, Yahoo, Fastmail, Outlook and others', acts: [button('Connect', pickMail, state.mail.length ? '' : 'main')] })),
-    calendar: () => show('calendar', row({ mark: icon(...ICONS.calendar), title: state.calendar.length ? 'Add another calendar' : 'Add your calendar', sub: 'Google, Outlook, iCloud and others', acts: [button('Connect', pickCalendar, state.calendar.length ? '' : 'main')] })),
-    apps: () => show('apps', row({ mark: icon(...ICONS.app), title: 'Add an app', sub: 'Notion, Linear, Jira and everything else that speaks MCP', acts: [button('Connect', pickApp)] })),
+  const show = (kind, ...children) => {
+    busy[kind] = true;
+    forms[kind] = children.filter(Boolean);
+    draw(kind);
+  };
+  const back = (kind) => button('Back', () => ((busy[kind] = false), draw(kind)));
+  const choices = (all, title, sub) => [row({ title, sub }), h('div', { class: 'row' }, ...all)];
+  const invite = {
+    mail: () => row({ mark: icon(...ICONS.mail), title: state.mail.length ? 'Add another mail account' : 'Add your mail', sub: `Gmail, iCloud, Yahoo, Fastmail${state.signIn.microsoft.ready ? ', Outlook' : ''} and others`, acts: [button('Connect', () => pickMail(), state.mail.length ? '' : 'main')] }),
+    calendar: () => row({ mark: icon(...ICONS.calendar), title: state.calendar.length ? 'Add another calendar' : 'Add your calendar', sub: 'Google, Outlook, iCloud and others', acts: [button('Connect', () => pickCalendar(), state.calendar.length ? '' : 'main')] }),
+    apps: () => row({ mark: icon(...ICONS.app), title: 'Add an app', sub: 'Notion, Linear, Jira and everything else that speaks MCP', acts: [button('Connect', () => pickApp())] }),
   };
 
   /** Mail and calendar in one go, where Google or Microsoft have been told of Bob. */
-  const signInRows = (kind) => {
+  const signInRows = (kind, problem) => {
     const note = trouble();
-    return [...Object.entries(state.signIn).map(([who, s]) => {
-      const b = button(s.ready ? `Sign in with ${s.title}` : 'What it takes', s.ready ? () => signIn(kind, who, note) : () => advanced(kind, who), s.ready ? 'main' : '');
+    note.say(problem);
+    return [note.el, ...Object.entries(state.signIn).map(([who, s]) => {
+      const b = button(s.ready ? `Sign in with ${s.title}` : 'What it takes', s.ready ? () => signIn(kind, who) : () => advanced(kind, who), s.ready ? 'main' : '');
       const change = s.own && button('Advanced', () => advanced(kind, who));
       return row({ mark: icon(...ICONS.person), title: `Sign in with ${s.title}`, sub: s.ready ? 'Mail and calendar together, and Bob can add and change events. You sign in on their page; he never sees your password.' : `Not available yet. ${s.title} first has to know this app by a client ID, and Bob does not have one so far.`, acts: [change, b].filter(Boolean) });
-    }), note];
+    })];
   };
 
-  async function signIn(kind, who, note) {
+  async function signIn(kind, who) {
     const { title } = state.signIn[who];
     const stop = button('Cancel', () => call('cancel'));
     show(kind, row({ mark: icon(...ICONS.person), title: 'Go on in your browser', sub: `The page of ${title} is open there. Sign in, and come back when it says that it worked.`, acts: [stop] }));
     try {
       settle(await call('connectAccount', { who }), `${title} is connected.`);
     } catch (e) {
-      kind === 'mail' ? pickMail() : pickCalendar();
-      note = forms[kind].querySelector('[role=alert]');
-      if (note) note.textContent = e.message;
+      kind === 'mail' ? pickMail(e.message) : pickCalendar(e.message);
     }
   }
 
@@ -153,15 +169,14 @@ export async function mount(el, { call, on, ui }) {
     onEnter([id.input, secret && secret.input].filter(Boolean), save);
     show(kind,
       row({ title: `Your own client ID for ${title}`, sub: `This is for people who know their way around ${title}’s developer pages. Everybody else is better off with ${kind === 'mail' ? 'an app password' : 'the private calendar address'}, which works today.` }),
-      step(1, google ? 'Make a project, switch on the Gmail API and the Google Calendar API, and add yourself as a test user.' : 'Register an app for accounts in any organization and personal Microsoft accounts.', [button('Open page', () => call('open', `client:${who}`))]),
+      step(1, google ? 'Make a project, switch on the Gmail API and the Google Calendar API, and add yourself as a test user. Until Google has checked the project, it asks you to sign in anew every seven days.' : 'Register an app for accounts in any organization and personal Microsoft accounts.', [button('Open page', () => call('open', `client:${who}`))]),
       step(2, google ? 'Create an OAuth client of the type “Desktop app”.' : 'Under Authentication add the platform “Mobile and desktop applications” with http://localhost.'),
-      id.el, secret && secret.el, note,
+      id.el, secret && secret.el, note.el,
       h('div', { class: 'row' }, save, own && button('Remove mine', async () => ((state = await call('setClient', { who })), again()), 'danger'), button('Back', again)));
   }
 
-  function pickMail() {
-    choices('mail', state.providers.mail.map((p) => button(p.title, () => mailForm(p))), 'Where is your mail?', 'This way works today, with an app password that you can take back at any time.');
-    forms.mail.append(...signInRows('mail'));
+  function pickMail(problem = '') {
+    show('mail', ...choices([...state.providers.mail.map((p) => button(p.title, () => mailForm(p))), back('mail')], 'Where is your mail?', 'This way works today, with an app password that you can take back at any time.'), ...signInRows('mail', problem));
   }
 
   function mailForm(p) {
@@ -171,20 +186,19 @@ export async function mount(el, { call, on, ui }) {
     const sender = field('Your name, as others see it (optional)', {});
     const go = worker('Connect', 'Connecting…', note, async () => settle(await call('connectMail', { provider: p.key, address: address.input.value, pass: pass.input.value, sender: sender.input.value, ...(other ? { imap: imap.input.value, smtp: smtp.input.value } : {}) }), 'Your mail is connected.'));
     onEnter([address, pass, sender, imap, smtp].filter(Boolean).map((f) => f.input), go);
-    show('mail', ...p.steps.map((s, i) => step(i + 1, s, !i && p.page ? [button('Open page', () => call('open', `mail:${p.key}`))] : [])), address.el, imap && imap.el, smtp && smtp.el, pass.el, sender.el, note, h('div', { class: 'row' }, go, button('Back', pickMail)));
+    show('mail', ...p.steps.map((s, i) => step(i + 1, s, !i && p.page ? [button('Open page', () => call('open', `mail:${p.key}`))] : [])), address.el, imap && imap.el, smtp && smtp.el, pass.el, sender.el, note.el, h('div', { class: 'row' }, go, button('Back', () => pickMail())));
     address.input.focus();
   }
 
-  function pickCalendar() {
-    choices('calendar', state.providers.calendar.map((p) => button(p.title, () => calendarForm(p))), 'Where is your calendar?', 'This way works today, with the private address of your calendar. Bob can read it, not change it.');
-    forms.calendar.append(...signInRows('calendar'));
+  function pickCalendar(problem = '') {
+    show('calendar', ...choices([...state.providers.calendar.map((p) => button(p.title, () => calendarForm(p))), back('calendar')], 'Where is your calendar?', 'This way works today, with the private address of your calendar. Bob can read it, not change it.'), ...signInRows('calendar', problem));
   }
 
   function calendarForm(p) {
     const note = trouble(), url = field('Address of the calendar', { type: 'password', placeholder: 'https://…' });
     const go = worker('Connect', 'Connecting…', note, async () => settle(await call('connectCalendar', { url: url.input.value }), 'Your calendar is connected.'));
     onEnter([url.input], go);
-    show('calendar', ...p.steps.map((s, i) => step(i + 1, s, !i && p.page ? [button('Open page', () => call('open', `calendar:${p.key}`))] : [])), url.el, note, h('div', { class: 'row' }, go, button('Back', pickCalendar)));
+    show('calendar', ...p.steps.map((s, i) => step(i + 1, s, !i && p.page ? [button('Open page', () => call('open', `calendar:${p.key}`))] : [])), url.el, note.el, h('div', { class: 'row' }, go, button('Back', () => pickCalendar())));
     url.input.focus();
   }
 
@@ -196,12 +210,12 @@ export async function mount(el, { call, on, ui }) {
 
   function pickApp(problem = '') {
     const note = trouble();
-    note.textContent = typeof problem === 'string' ? problem : '';
-    const listed = state.suggested.map((s) => row({
+    note.say(problem);
+    const listed = state.suggested.map((s) => tagged(h('span', { class: `tag ${s.checked ? 'good' : ''}` }, s.checked ? 'Address from its maker' : 'Not verified'), {
       title: s.name, sub: `${s.about}. ${s.where}`,
-      acts: [h('span', { class: `tag ${s.checked ? 'good' : ''}` }, s.checked ? 'Address from its maker' : 'Not verified'), button('Connect', () => joinApp({ known: s.name }).catch((e) => pickApp(e.message)))],
+      acts: [button('Connect', () => joinApp({ known: s.name }).catch((e) => pickApp(e.message)))],
     }));
-    show('apps', note, ...listed,
+    show('apps', note.el, ...listed,
       row({ title: 'Another one on the web', sub: 'The address of its MCP server', acts: [button('Enter address', () => appForm(false))] }),
       row({ title: 'A program on this PC', sub: 'The command that starts its MCP server', acts: [button('Enter command', () => appForm(true))] }),
       h('div', { class: 'row' }, h('p', { class: 'note grow' }, 'Only connect apps whose makers you trust. What you ask Bob to do there goes to them.'), back('apps')));
@@ -219,13 +233,13 @@ export async function mount(el, { call, on, ui }) {
         await joinApp(data);
       } catch (e) {
         show('apps', ...all); // with what they had typed
-        note.textContent = e.message;
+        note.say(e.message);
       }
     }, 'main');
     onEnter(fields.map((f) => f.input), go);
     const all = [
       local && h('div', { class: 'row' }, h('p', { class: 'note' }, 'Bob starts this program whenever it is needed. It can do on this PC what you can, so only enter a command that you trust.')),
-      what.el, name.el, extra, note,
+      what.el, name.el, extra, note.el,
       h('div', { class: 'row' }, go, !local && button('Advanced', () => (extra.hidden = !extra.hidden)), button('Back', () => pickApp())),
     ].filter(Boolean);
     show('apps', ...all);
@@ -233,17 +247,16 @@ export async function mount(el, { call, on, ui }) {
   }
 
   // --- the page ---------------------------------------------------------------------
-  Object.values(closed).forEach((fn) => fn());
   render();
   el.replaceChildren(
     head('Connections', 'With these Bob reads and writes directly, without your screen or mouse. That is faster and costs less.'),
-    group('Mail', lists.mail, forms.mail),
-    group('Calendar', lists.calendar, forms.calendar),
-    group('More apps', lists.apps, forms.apps),
+    group('Mail', cards.mail),
+    group('Calendar', cards.calendar),
+    group('More apps', cards.apps),
     group('Good to know',
       row({ mark: icon(...ICONS.lock), title: 'Kept on this PC', sub: 'App passwords, sign-ins and private addresses are encrypted with your Windows account. Your mails and events are not stored; Bob asks for them when you do.' }),
       row({ title: 'What goes to OpenAI', sub: 'Only what a request is about: the mails or events it needs, and what Bob reads aloud in his natural voice. “What’s on today” and “any new mail” are answered on this PC.' }),
-      row({ title: 'He always asks first', sub: 'before he sends a mail, invites somebody, deletes an event, or lets an app change something, and he names the recipient and the subject.' })),
+      row({ title: 'He asks first', sub: 'Before he sends a mail, invites somebody, deletes an event, or lets an app change something. He names the recipient and the subject.' })),
   );
   on((next) => {
     state = next;
