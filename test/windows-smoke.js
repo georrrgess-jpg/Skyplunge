@@ -32,9 +32,10 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
   }, 100000);
   const script = [];
   socket.ready = async () => {};
-  socket.create = async (_body, { onDelta }) => {
+  socket.create = async (_body, { onDelta, signal }) => {
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[\s\S]{1,9}/g)) {
+      if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' }); // as the real connection does
       onDelta('tool', part);
       await sleep(2);
     }
@@ -106,15 +107,22 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     const got = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress ([string](Get-Clipboard -Raw))'], { encoding: 'utf8' }) || '""').replace(/\r\n?/g, '\n').trimEnd();
     check('opens Notepad and types any text', got === `${text}\nSecond line`, `${Date.now() - t} ms, got ${JSON.stringify(got)}`);
     // Escape has to work in the middle of a long stretch of typing too
-    script.push(`type ${'All work and no play makes Bob a dull boy. '.repeat(400)}\n`);
+    let lastKey = 0, chunks = 0, panicAt = 0;
+    const typeChunk = backend.typeChunk;
+    backend.typeChunk = (c) => {
+      typeChunk(c);
+      chunks++;
+      lastKey = Date.now();
+    };
+    input.once('panic', () => (panicAt = Date.now()));
+    script.push(`type ${'All work and no play makes Bob a dull boy. '.repeat(400)}\\n`);
     talk.submit('type a lot');
     await sleep(700);
-    const typing = agent.running;
-    const pressedAt = Date.now();
+    const typing = chunks > 5 && Date.now() - lastKey < 100;
     await doubleEscape();
-    while (agent.running && Date.now() - pressedAt < 3000) await sleep(10);
-    const took = Date.now() - pressedAt;
-    check('Esc Esc stops him mid-typing', typing && took < 1000, `was typing: ${typing}, idle ${took} ms after the first press`);
+    await sleep(700);
+    backend.typeChunk = typeChunk;
+    check('Esc Esc stops him mid-typing', typing && panicAt && lastKey - panicAt < 60 && !agent.running, `typing: ${typing}, noticed: ${panicAt > 0}, last key ${lastKey - panicAt} ms after, still running: ${agent.running}`);
     check('sees open windows', input.listWindows().some((w) => /notepad/i.test(w.title)), input.listWindows().map((w) => w.title).join(' | '));
 
     // What is under the pointer, and the approval gate
