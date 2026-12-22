@@ -35,8 +35,9 @@ function against(f, main) {
   return (taller * high(main.name)) / high(f.name);
 }
 // How high a drawing really comes for its size: a car stays low, a castle has flags on top.
-const HIGH = { car: 0.68, bench: 0.6, fence: 0.58, rock: 0.48, bush: 0.64, tent: 0.66, cup: 0.67, book: 0.65, snail: 0.72, turtle: 0.7, bee: 0.75, castle: 1.3, hauntedhouse: 1.27, windmill: 1.25, rabbit: 1.3, unicorn: 1.2, horse: 1.12, snowman: 1.1, christmastree: 1.07, house: 1.05, cabin: 1.05 };
+const HIGH = { car: 0.68, bench: 0.6, fence: 0.58, rock: 0.48, bush: 0.64, tent: 0.66, cup: 0.67, book: 0.65, snail: 0.72, turtle: 0.7, bee: 0.75, castle: 1.3, hauntedhouse: 1.27, windmill: 1.25, rabbit: 1.3, unicorn: 1.2, horse: 1.12, snowman: 1.1, christmastree: 1.07, house: 1.05, cabin: 1.05, robot: 1.1, lion: 1.1, vase: 1.12, campfire: 1.12, whale: 1.1, fox: 1.05, wolf: 1.05, balloon: 1.05 };
 const high = (name) => HIGH[name] || 1;
+const SHINE = { earth: 0.16, planet: 0.06, star: 0.12, christmastree: 0.07, rocket: 0.05, campfire: 0.4, robot: 0.09 }, FLAME = { campfire: 0.45, rocket: 0.34, branch: 0.29, boat: 0.09, ship: 0.09 }; // the glow around it, and what hangs below its foot
 // How wide they are for their height, where that is not about the same as most.
 const WIDE = { duck: 1.15, horse: 1.15, unicorn: 1.15, elephant: 1.2, dinosaur: 1.1, whale: 1.8, turtle: 1.4, crab: 1.15, frog: 1.25, spider: 1.4, bat: 1.45, fish: 1.3, octopus: 1, snail: 1.15, butterfly: 1.25, person: 0.4, penguin: 0.8, owl: 0.65, car: 1.7, planet: 1.6, tent: 1.4, bird: 1.2, bush: 1.2, crown: 1.3, cake: 1.15, train: 2, bicycle: 1.7, boat: 1, ship: 1, bridge: 2.6, bench: 1.05, fence: 2.2, castle: 1.15, house: 1.25, hauntedhouse: 1.1, cabin: 1.25, lighthouse: 0.5, flower: 0.5, daisy: 0.5, tulip: 0.45, rose: 0.45, sunflower: 0.55, lavender: 0.6, palm: 0.9, cactus: 0.6, rocket: 0.45, guitar: 0.7, robot: 0.7, vase: 0.6, lantern: 0.3, balloon: 0.75, book: 1.25, cup: 1.1 };
 // What an animal can sit on: how far up its seat is, and how large it and the animal are drawn.
@@ -122,6 +123,18 @@ function subjects(t) {
     found.splice(i, 1);
   }
   return { found, used };
+}
+
+/** What stands alone on the screen has no frame to walk out of: if something would be cut off, all of it is drawn smaller. */
+function uncut(items, ratio, top) {
+  const read = (s) => { const m = /^(\w+) (-?[\d.]+) (-?[\d.]+) ([\d.]+)(.*)$/s.exec(s); return m && !/^(?:text|scatter)$/.test(m[1]) ? { name: m[1], x: +m[2], y: +m[3], size: +m[4], rest: m[5] } : null; };
+  const all = items.map(read), some = all.filter(Boolean);
+  if (!some.length) return items;
+  const least = (fn) => Math.min(...some.map(fn)), wide = (i) => (i.size * ((WIDE[i.name] || 0.85) / 2 + (SHINE[i.name] || 0))) / ratio;
+  const l = least((i) => i.x - wide(i)), r = -least((i) => -i.x - wide(i)), t = least((i) => i.y - i.size * (high(i.name) + (SHINE[i.name] || 0))), b = -least((i) => -i.y - i.size * (FLAME[i.name] || SHINE[i.name] || 0));
+  if (l >= 3 && r <= 97 && t >= top && b <= 96) return items;
+  const k = Math.min(1, 94 / (r - l), (94 - top) / (b - t)), to = (v) => Math.round(v * 10) / 10;
+  return items.map((s, n) => { const i = all[n]; return i ? `${i.name} ${to(50 + (i.x - (l + r) / 2) * k)} ${to(94 - (b - i.y) * k)} ${to(i.size * k)}${i.rest}` : s; });
 }
 
 /** "A giant cat next to a house" and "a tiny bear beside a dog" mean what they say, however large a house or a bear is. */
@@ -381,7 +394,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
     const n = seat.who.n, size = small * own * (big / tall) * (n > 2 ? 0.7 : n > 1 ? 0.88 : 1) * (seat.who.pose ? 1.1 : 1), step = (size * 0.84) / ratio;
     found = found.filter((f) => f !== seat.who);
     // Whatever else there is stands left and right, behind it when it is much larger.
-    if (!bare) for (const [i, f] of found.entries()) {
+    for (const [i, f] of found.entries()) {
       const towers = life(f) > life(seat.who) * 1.6, to = AIR.has(f.name) ? Math.min(24, size * against(f, seat.who)) : Math.min((TREEISH.has(f.name) ? 96 : 70) / high(f.name), (60 * ratio) / (WIDE[f.name] || 0.85), size * against(f, seat.who));
       s.push(line(f, i % 2 ? 84 : 15, AIR.has(f.name) ? 30 : towers ? 86 : 96, to, towers ? ' behind' : ''));
     }
@@ -391,11 +404,11 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   const groups = found.filter((f) => !(TREEISH.has(f.name) && f.many && found.length > 1)), woods = found.filter((f) => !groups.includes(f));
   for (const f of woods) s.push(`scatter ${Math.max(9, f.n * 2)} ${f.name} 4 70 92 10 ${Math.round((SIZE[f.name] || 50) * (life(found[0]) < 4 && !bare ? 0.7 : 0.42))}`); // beside a cat they are tall trees, beyond a house a far wood
   if (groups.length && !(groups[0].many && TREEISH.has(groups[0].name))) {
-    if (!seat || bare) s.push(...layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), shore: where === 'beach' ? 81 : 0, floating: !bare && (where === 'space' || (where === 'reef' && kind !== 'octopus' && kind !== 'crab')), bare, aloft: /\b(?:over|above|flying|floating|in the (?:sky|air))\b/.test(t), rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y).map((p) => line(p.f, p.x, p.y, p.size, p.behind && !bare ? ' behind' : '')));
+    if (!seat) s.push(...layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), shore: where === 'beach' ? 81 : 0, floating: !bare && (where === 'space' || (where === 'reef' && kind !== 'octopus' && kind !== 'crab')), bare, aloft: /\b(?:over|above|flying|floating|in the (?:sky|air))\b/.test(t), rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y).map((p) => line(p.f, p.x, p.y, p.size, p.behind && !bare ? ' behind' : '')));
   } else if (groups.length) s.push(`scatter 12 ${groups[0].name} 4 72 92 22 ${Math.round((SIZE[groups[0].name] || 50) * 0.62)}`);
   if (!bare) s.push(...over);
   if (say) s.push(`text 50 ${where === 'still' || bare ? 11 : 12} 9 "${say.replace(/["|\n]/g, '')}"${/still/.test(where) ? ' #3b2a3f' : ''}`);
-  if (bare) return { script: s.join(' | '), sure: !missed.length, missed, subject: kind };
+  if (bare) return { script: uncut(s, ratio, say ? 18 : 4).join(' | '), sure: !missed.length, missed, subject: kind };
   if (rain) s.push('rain 90');
   if (snowing && where !== 'snow') s.push('snow 110');
   if (fog && where !== 'forest') s.push('fog 62');
