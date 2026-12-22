@@ -20,8 +20,13 @@
 .icon-btn:active { scale: 0.92; }
 .icon-btn[aria-pressed='true'] { background: var(--fill-2); color: var(--cream); }
 .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.switch { position: relative; width: 40px; height: 24px; padding: 0; border-radius: 99px; background: var(--ink-3); transition: background 0.16s; flex: none; }
+/* A button with aria-checked, or a checkbox */
+.switch { appearance: none; position: relative; width: 40px; height: 24px; padding: 0; border-radius: 99px; background: var(--ink-3); transition: background 0.16s; flex: none; cursor: pointer; }
+.switch:hover { background: color-mix(in srgb, var(--cream) 12%, var(--ink-3)); }
+.switch:active::after { width: 21px; }
 .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 0.26s var(--spring), background 0.16s; }
-.switch[aria-checked='true'] { background: var(--bob); }
-.switch[aria-checked='true']::after { transform: translateX(16px); background: var(--on-bob); }
+.switch:is([aria-checked='true'], :checked) { background: var(--bob); }
+.switch:is([aria-checked='true'], :checked):hover { background: color-mix(in srgb, var(--bob) 88%, white); }
+.switch:is([aria-checked='true'], :checked)::after { transform: translateX(16px); background: var(--on-bob); }
+.switch:is([aria-checked='true'], :checked):active::after { transform: translateX(13px); }
 .pill { padding: 3px 9px; border-radius: 99px; background: var(--fill-2); font-size: 12px; font-weight: 500; color: var(--cream); }

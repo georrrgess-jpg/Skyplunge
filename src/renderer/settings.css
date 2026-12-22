@@ -1,14 +1,18 @@
 /* The settings page of Bob's window: rows as in home/kit.css, and the few things only this page has. */
-#settings .page-head { margin-bottom: 24px; }
-#find { width: 100%; height: 42px; margin-top: 18px; padding-left: 40px; background: var(--well) url("find.svg") 14px center / 16px no-repeat; }
+#settings .page-head { margin-bottom: 0; }
+/* Finding one stays at hand all the way down. */
+.tools { position: sticky; top: -40px; /* up into the room above the page */ z-index: 2; margin: 0 -8px 20px; padding: 16px 8px 12px; background: linear-gradient(var(--sheet) calc(100% - 10px), transparent); }
+#find { height: 42px; }
 #settings ::-webkit-search-cancel-button { filter: grayscale(1); }
-#jump { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px -8px 0; }
+#jump { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px -6px 0; }
 #jump a { padding: 5px 10px; border-radius: 9px; font-size: 13px; font-weight: 500; line-height: 20px; color: var(--dust); text-decoration: none; cursor: pointer; transition: background 0.12s, color 0.12s; }
 #jump a:hover { background: var(--fill); color: var(--cream); }
 #jump a[aria-current] { color: var(--cream); background: var(--fill-2); }
+#jump a:active { background: var(--fill-3); }
 #none { margin: 16px 4px; }
-#settings section { margin-bottom: 32px; scroll-margin-top: 24px; }
-#settings section > h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 20px; margin: 0 4px 10px; }
+#settings section { margin-bottom: 32px; scroll-margin-top: 122px; }
+#settings section > h2 svg { width: 19px; height: 19px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#settings section > h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 20px; margin: 0 4px 10px; display: flex; align-items: center; gap: 9px; }
 .lead { display: none; }
 #version { padding: 0 4px; }
 
@@ -23,6 +27,8 @@
 .field .input { flex: 1; min-width: 0; }
 .field .btn { height: 38px; }
 #keyNote { margin: 10px 0 14px; }
+.aside { display: flex; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
+.aside svg { width: 18px; height: 18px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 .money { display: flex; align-items: center; gap: 8px; flex: none; color: var(--dust); }
 .money .input { width: 96px; color: var(--cream); }
@@ -43,7 +49,9 @@
 .range .l { font-size: 23px; }
 input[type='range'] { appearance: none; width: 190px; height: 6px; border-radius: 3px; background: var(--fill-3); cursor: pointer; }
 input[type='range']:focus-visible { outline-offset: 8px; }
-input[type='range']::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.35); }
+input[type='range']:hover { background: var(--ink-3); }
+input[type='range']:active::-webkit-slider-thumb { scale: 1.12; }
+input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring); appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.35); }
 .inks { display: flex; gap: 9px; flex: none; }
 .inks button { width: 26px; height: 26px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px var(--line-2); transition: scale 0.2s var(--spring); }
 .inks button:hover { scale: 1.1; }
@@ -53,7 +61,13 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 20px; heigh
 .finding #settings section:not(:has(.hit)), .finding .miss, .finding #jump { display: none; }
 .finding .line, .finding .stack, .finding .later { border-top-color: transparent !important; }
 
+@media (max-width: 860px) {
+  .tools { top: -28px; }
+}
 @media (max-width: 760px) {
+  #jump { flex-wrap: nowrap; overflow-x: auto; }
+  #jump::-webkit-scrollbar { display: none; }
+  #jump a { flex: none; }
   .line { flex-wrap: wrap; gap: 8px 24px; }
   .line > span:first-child { flex: 1 1 200px; }
   .line > .seg { max-width: 100%; }

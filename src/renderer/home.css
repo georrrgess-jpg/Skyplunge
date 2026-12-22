@@ -16,11 +16,15 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 240px minmax(0, 1fr);
 #nav button:hover { background: var(--fill); color: var(--cream); }
 #nav button[aria-current] { background: var(--fill-2); color: var(--cream); font-weight: 550; }
 #nav svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#nav [aria-current] svg { color: var(--tint); }
+#nav svg { color: color-mix(in srgb, var(--area) 78%, var(--dust)); transition: color 0.12s; }
+#nav :is([aria-current], :hover) svg { color: var(--area); }
+#nav button:active { background: var(--fill-3); }
 #nav .last { margin-top: auto; }
 #nav [data-page='start'] { margin-bottom: 12px; }
 
-#page { grid-area: 2 / 2; position: relative; overflow: hidden auto; padding: 40px 40px 24px; border-radius: 16px 0 0 0; background: var(--ink-2); box-shadow: 0 0 0 1px var(--line); outline: none; scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
+#page { grid-area: 2 / 2; position: relative; overflow: hidden auto; padding: 40px 40px 24px; border-radius: 16px 0 0 0; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); outline: none; }
+:root { --sheet: var(--ink-2); }
+:root[data-look='light'] { --sheet: #faf9f7; }
 #page > div { max-width: 780px; margin-inline: auto; }
 .toast { position: fixed; left: calc(50% + 120px); bottom: 24px; translate: -50% 0; z-index: 9; max-width: min(520px, calc(100vw - 48px)); padding: 11px 18px; border-radius: 14px; background: var(--key); color: var(--on-key); box-shadow: var(--lift); font-size: 14px; font-weight: 550; line-height: 20px; animation: come 0.26s var(--glide); }
 @keyframes come { from { transform: translateY(12px); opacity: 0; } }
@@ -30,7 +34,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 240px minmax(0, 1fr);
 ::view-transition-group(bob) { animation-duration: 0.28s; animation-timing-function: var(--glide); }
 
 /* ------------------------------------------------------------ Bob's place --- */
-/* The only light in the window: he stands over a horizon like a low sun. */
+/* He stands over a horizon like a low sun. The heads of the other pages are the same evening in their own light. */
 .sky-line { position: relative; overflow: hidden; isolation: isolate; background: linear-gradient(180deg, color-mix(in oklab, var(--bob-3) 13%, #14151a), color-mix(in oklab, var(--bob-2) 34%, #17161c) 74%, color-mix(in oklab, var(--bob) 46%, #1d1a1e) 100%); color: #f7f5f2; --cream: #f7f5f2; --dust: #d6d3d6; --fill: rgba(255, 255, 255, 0.1); --fill-2: rgba(255, 255, 255, 0.14); --fill-3: rgba(255, 255, 255, 0.22); --well: rgba(12, 11, 16, 0.5); --line: rgba(255, 255, 255, 0.12); --line-2: rgba(255, 255, 255, 0.26); --key: #f7f5f2; --on-key: #17161a; --tint: color-mix(in srgb, var(--bob) 60%, white); }
 .sky-line::before { content: ''; position: absolute; z-index: -1; left: var(--sun, 132px); bottom: 0; width: 640px; height: 420px; translate: -50% 46%; background: radial-gradient(closest-side, color-mix(in oklab, var(--bob) 74%, transparent), color-mix(in oklab, var(--bob-2) 30%, transparent) 46%, transparent); }
 .sky-line::after { content: ''; position: absolute; z-index: -1; inset: auto 0 0; height: var(--ground, 56px); background: linear-gradient(180deg, color-mix(in oklab, var(--bob-2) 42%, #1a171d), #17151b); box-shadow: 0 -1px 0 color-mix(in srgb, var(--bob) 55%, transparent); }
@@ -83,7 +87,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 240px minmax(0, 1fr);
 .stepIn { min-height: 336px; animation: step 0.28s var(--glide); }
 @keyframes step { from { transform: translateX(18px); opacity: 0; } }
 .stepIn h1 { font-size: 34px; font-weight: 600; letter-spacing: -0.032em; line-height: 40px; text-wrap: balance; }
-.stepIn > p:not(.note) { margin: 12px 0 24px; font-size: 17px; line-height: 26px; color: var(--dust); text-wrap: pretty; }
+.stepIn > p:not(.note) { margin: 12px 0 24px; font-size: 17px; line-height: 26px; color: var(--dust); text-wrap: balance; }
 .stepIn .card { margin-bottom: 14px; }
 .stepIn .says { grid-template-columns: 1fr; }
 .stepIn .bar { margin-bottom: 10px; }

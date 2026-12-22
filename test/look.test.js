@@ -1,0 +1,75 @@
+'use strict';
+// The looks of the whole after the nine parts of 2.1 were joined: one kind of switch, one slim scrollbar, a light
+// of its own for each page that can still be read, one voice on all pages, and no looks made up by a page itself.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const dir = path.join(__dirname, '../src/renderer');
+const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+const PAGES = ['start', 'memory', 'files', 'connections', 'skills', 'web', 'history'];
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const bright = (c) => { const [r, g, b] = c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => ((x, y) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05))(bright(a), bright(b));
+const over = (top, under, share) => top.map((v, i) => v * share + under[i] * (1 - share));
+/** The words a page shows: what stands between quotes, without what is said to the machine. */
+const said = (f) => [...read(f).replace(/^\s*\/\/.*$|\/\*[\s\S]*?\*\/|\s\/\/ .*$/gm, '').matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2]);
+
+test('a switch looks the same whether it is a button or a checkbox', () => {
+  const css = read('panel.css');
+  assert.match(read('settings.html'), /type="checkbox" class="switch"/);
+  assert.match(css, /\.switch \{[^}]*appearance: none/, 'or Chromium draws a box of its own under it');
+  for (const rule of css.match(/^\.switch[^{]*aria-checked[^{]*\{/gm)) assert.match(rule, /:checked/, rule);
+});
+
+test('the scrollbars are slim and have no arrows, in every window', () => {
+  for (const f of ['theme.css', 'island.css', 'canvas-more.css', 'canvas.css', 'tasks.css', 'teach.css', 'home.css', 'settings.css', 'home/kit.css']) {
+    assert.doesNotMatch(read(f).replace(/\/\*[\s\S]*?\*\//g, ''), /scrollbar-(?:width: (?:thin|auto)|color)/, `${f}: this brings the arrows back`);
+  }
+  assert.match(read('theme.css'), /::-webkit-scrollbar-button[^{]*\{ display: none/);
+});
+
+test('the light of each page can be read on its cards, dark and light', () => {
+  const css = read('home/kit.css'), theme = read('theme.css');
+  for (const page of [...PAGES.slice(1), 'settings']) {
+    const [night, day] = [...css.matchAll(new RegExp(`\\[data-area='${page}'\\]\\)? \\{ --area: (#[0-9a-f]{6})`, 'g'))].map((m) => rgb(m[1]));
+    assert.ok(night && day, page);
+    const sheet = over([255, 255, 255], rgb(/--ink-2: (#[0-9a-f]{6})/.exec(theme)[1]), 0.052);
+    for (const [look, area, ground] of [['dark', night, sheet], ['light', day, [255, 255, 255]]]) {
+      const c = contrast(area, over(area, ground, 0.15)); // a number on its own tint
+      assert.ok(c >= 4.5, `${page} in ${look}: ${c.toFixed(2)}`);
+    }
+  }
+});
+
+test('the glow behind a page head stays clear of its words in a narrow window', () => {
+  const narrow = read('home/kit.css').split('@media (max-width: 720px)').pop();
+  assert.ok(Number(/\.page-head\.sky-line::before \{ width: (\d+)px/.exec(narrow)?.[1]) <= 300);
+});
+
+test('every page speaks as Bob himself, and wears only what the kit has', () => {
+  for (const page of PAGES) {
+    for (const text of said(`home/${page}.js`)) assert.doesNotMatch(text, /(?:^|[\s“])(?:he|his|him|himself|Bob (?:uses|asks|reads|can|is|has|had|keeps|knows|will|starts|does|picked|forgets))\b/i, `${page}: ${text}`);
+    assert.doesNotMatch(read(`home/${page}.js`), /\bstyle: |\.style\b/, `${page} has looks of its own`);
+  }
+});
+
+test('what explains a setting is a sentence, and never a wall of them', () => {
+  for (const [, html] of read('settings.html').matchAll(/<small[^>]*>([\s\S]*?)<\/small>/g)) {
+    const text = html.replace(/<[^>]+>/g, '');
+    if (!text) continue; // filled in by settings.js
+    assert.match(text, /\.$/, text);
+    assert.ok(text.length < 130, `${text.length} letters: ${text}`);
+  }
+  for (const [, block] of read('settings.js').matchAll(/^ {2}(?:voice|pace|approval): \{ (.*) \},$/gm)) for (const [, text] of block.matchAll(/: '([^']+)'/g)) assert.match(text, /\.$/, text);
+});
+
+test('signs without words have a name, also in a narrow window', () => {
+  assert.match(read('home.js'), /title: p\.title, onclick: \(\) => go\(p\.name\)/);
+});
+
+test('the sign that he is watching follows dark and light', () => {
+  assert.match(read('teach.js'), /applyTheme\(s\.accent, s\.look\)/);
+  assert.doesNotMatch(read('teach.css'), /rgba\(255, 255, 255|, white\)/, 'white on white cannot be seen');
+});

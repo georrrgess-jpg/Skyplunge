@@ -4,8 +4,9 @@ import { Bob } from '../bob.js';
 import { THEMES } from '../themes.js';
 import { ICONS } from '../icons.js';
 
-const FIRST = [['sun', 'What’s the weather this weekend?'], ['brush', 'Draw me a lighthouse at sunset'], ['eye', 'What’s on my screen?']];
+const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush', 'Draw me a lighthouse at sunset', 'memory'], ['eye', 'What’s on my screen?', 'web']];
 const BARS = 28;
+const tinted = (area, el) => ((el.dataset.area = area), el);
 
 export async function mount(el, { call, on, ui }) {
   const { h, icon, row, say, toggle, seg, keys } = ui;
@@ -20,8 +21,8 @@ export async function mount(el, { call, on, ui }) {
     title: 'Hi, I’m Bob.',
     text: 'Tell me what you want done and I do it on your screen, with your mouse, in your own programs. You can watch, and stop me at any moment.',
     body: [h('div', { class: 'card' },
-      row({ mark: icon(...ICONS.shield), title: 'I ask first', sub: 'Before I send, buy or delete anything, I tell you exactly what will happen.' }),
-      row({ mark: icon(...ICONS.brush), title: 'Which light suits me?', sub: lights() }))],
+      tinted('connections', row({ mark: icon(...ICONS.shield), title: 'I ask first', sub: 'Before I send, buy or delete anything, I tell you exactly what will happen.' })),
+      tinted('skills', row({ mark: icon(...ICONS.brush), title: 'Which light suits me?', sub: lights() })))],
     next: 'Let’s begin',
   });
   function lights() {
@@ -76,7 +77,7 @@ export async function mount(el, { call, on, ui }) {
       text: 'Whole sentences, half sentences, changes of mind. You can also talk over me at any time, or just type.',
       body: [h('div', { class: 'card' },
         h('div', { class: 'row' }, h('div', { class: 'grow' }, bars, said)),
-        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'How I answer'), h('div', { class: 'sub' }, 'My natural voice is an AI voice and costs about 2¢ a minute')),
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'How I answer'), h('div', { class: 'sub' }, 'My natural voice is an AI voice and costs about 2¢ a minute.')),
           seg('How Bob answers', [['natural', 'Natural'], ['windows', 'Windows'], ['off', 'Text only']], s.voice, (v) => ((s.voice = v), set('set', { voice: v })))))],
       next: 'Next',
     };
@@ -86,20 +87,20 @@ export async function mount(el, { call, on, ui }) {
     title: 'Call me from anywhere',
     text: 'I rest at the top of your screen, out of the way, until you want me.',
     body: [h('div', { class: 'card' },
-      row({ mark: icon(...ICONS.keys), title: 'With the keyboard', sub: 'Press it again and I rest', acts: [keys(s.shortcut)] }),
-      s.canWake && row({ mark: icon(...ICONS.mic), title: 'By my name', sub: 'Say “Hey Bob”. Until then the sound stays on this PC and is not kept', acts: [toggle(s.wakeWord, 'Listen for “Hey Bob” while Bob rests', async (v) => {
+      tinted('web', row({ mark: icon(...ICONS.keys), title: 'With the keyboard', sub: 'Press it again and I rest.', acts: [keys(s.shortcut)] })),
+      s.canWake && tinted('skills', row({ mark: icon(...ICONS.mic), title: 'By my name', sub: 'Say “Hey Bob”. Until then the sound stays on this PC and is not kept.', acts: [toggle(s.wakeWord, 'Listen for “Hey Bob” while Bob rests', async (v) => {
         const r = await set('set', { wakeWord: v });
         if (r?.error) throw new Error(r.error);
         s.wakeWord = v;
-      })] }),
-      row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse', acts: [keys('Esc+Esc')] }))],
+      })] })),
+      tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })))],
     next: 'Next',
   });
 
   const tryOut = () => ({
     title: 'Now try me',
     text: 'Pick one, or call me and say what you need.',
-    body: [h('div', { class: 'says' }, ...FIRST.map(([mark, text]) => say(icon(...ICONS[mark]), text, () => call('run', text)))),
+    body: [h('div', { class: 'says' }, ...FIRST.map(([mark, text, area]) => tinted(area, say(icon(...ICONS[mark]), text, () => call('run', text))))),
       h('p', { class: 'note after' }, 'I am never perfect. Look over what I do when it matters.')],
     next: 'Show me around', last: true,
   });

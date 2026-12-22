@@ -18,6 +18,7 @@ const IDEAS = [
   ['draw', 'brush', 'Draw a lighthouse at sunset'],
   ['open', 'open', 'Open YouTube and find lo-fi music'],
 ];
+const LIGHT = { sun: 'files', eye: 'web', flow: 'skills', bell: 'memory', folder: 'files', globe: 'web', chart: 'connections', mail: 'connections', teach: 'skills', brush: 'memory', open: 'web', mic: 'memory' }; // whose colour a sign wears
 const HINTS = {
   connections: { icon: 'mail', title: 'Mail and calendar', text: 'Let me read what came in, draft answers and look after your day.', act: 'Connect' },
   skills: { icon: 'teach', title: 'Teach me something', text: 'Do a job once while I watch. From then on I do it for you.', act: 'Show me how' },
@@ -42,6 +43,7 @@ export function ago(at, now = Date.now()) {
 export async function mount(el, { call, on, ui, go }) {
   const { h, icon, say, button, tile, group, empty, keys, toast } = ui;
   const mark = (name) => icon(...ICONS[name]);
+  const lit = (el, name) => ((el.dataset.area = LIGHT[name]), el);
   const act = (name, data) => call(name, data).catch((e) => toast(e.message));
   let v = await call('view');
 
@@ -71,7 +73,7 @@ export async function mount(el, { call, on, ui, go }) {
   let from = 0;
   function shuffle() {
     const fit = IDEAS.filter(([, , , page]) => !page || v.pages.includes(page));
-    ideas.replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => fit[(from + i) % fit.length]).map(([, name, text]) => say(mark(name), text, () => run(text))));
+    ideas.replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => fit[(from + i) % fit.length]).map(([, name, text]) => lit(say(mark(name), text, () => run(text)), name)));
     from = (from + 6) % fit.length;
   }
 
@@ -98,12 +100,12 @@ export async function mount(el, { call, on, ui, go }) {
     spent.replaceChildren(...(month > 0 ? [h('b', {}, today > 0 ? priceText(today) : 'Nothing'), ' spent today', h('span', { title: 'What this PC’s own count says. Your OpenAI account has the exact sum.' }, `, ${priceText(month)} this month`)] : ['Nothing spent yet']));
     hints.replaceChildren(...v.hints.map((k) => {
       const { icon: name, title, text, act: word } = HINTS[k];
-      return tile({ mark: mark(name), title, text, act: button(word, () => (k === 'wake' ? go('settings', 's-wake') : go(k))), onhide: async () => (await act('hide', k), (v.hints = v.hints.filter((x) => x !== k)), show()) });
+      return lit(tile({ mark: mark(name), title, text, act: button(word, () => (k === 'wake' ? go('settings', 's-wake') : go(k))), onhide: async () => (await act('hide', k), (v.hints = v.hints.filter((x) => x !== k)), show()) }), name);
     }));
     hinted.hidden = !v.hints.length;
     const tasks = v.tasks.slice(0, 5), more = v.tasks.length - tasks.length;
-    day.replaceChildren(h('h2', {}, 'Today', button(more > 0 ? `All ${v.tasks.length}` : 'My tasks', () => act('tasks'), 'quiet')), h('div', { class: 'card' }, ...(tasks.length ? tasks.map(taskRow) : [empty('Nothing planned', 'Say “remind me to call Ana at five” and it will be here.')])));
-    done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('History', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(v.jobs.length ? v.jobs.map(jobRow) : [empty('Nothing yet', 'What I do for you is listed here, so that you can look it up.')])));
+    day.replaceChildren(h('h2', {}, 'Today', button(more > 0 ? `All ${v.tasks.length}` : 'My tasks', () => act('tasks'), 'quiet')), h('div', { class: 'card' }, ...(tasks.length ? tasks.map(taskRow) : [empty('Nothing planned', 'Say “remind me to call Ana at five” and it will be here.', { mark: mark('tasks') })])));
+    done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('History', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(v.jobs.length ? v.jobs.map(jobRow) : [empty('Nothing yet', 'What I do for you is listed here, so that you can look it up.', { mark: mark('clock') })])));
   }
   shuffle();
   show();
