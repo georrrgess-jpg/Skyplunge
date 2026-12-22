@@ -18,7 +18,7 @@ const needJobs = (agent) => {
 module.exports = {
   order: 30,
   brief: `later TITLE: REQUEST   another job for when this one is over
-aside TITLE: REQUEST   research or writing that needs no screen, done by a helper while you go on; the result comes to you as a note
+aside TITLE: REQUEST   research or writing that needs no screen, done by a helper while you go on; the result comes to you as a note. Related look-ups go into one
 gather                 wait for your asides and get their results. insert TITLE puts one at the cursor`,
   section: `# More than one job
 New speech while you work corrects the job, or is another one. Another one that needs the screen: \`later\`, and carry on in the same call where you were. One that only needs looking up or writing: \`aside\`. Use \`aside\` yourself for parts that can be done while you click.`,

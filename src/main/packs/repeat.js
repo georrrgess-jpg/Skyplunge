@@ -145,8 +145,10 @@ class Rounds {
    * have happened. Rounds with a check of their own are only held to that.
    * @returns what is odd, or ''
    */
-  async check({ agent, signal, notes }) {
+  async check({ agent, signal, acts }) {
     const { input, screen } = agent;
+    const acted = acts.length > (this.acts || 0) || this.lines.some((l) => /^\s*(?:type|cell)\b/i.test(l)); // copying, looking things up and the like never show
+    this.acts = acts.length;
     const own = this.lines.some((l) => /^\s*(?:expect|until)\b/i.test(l));
     if (!own) await agent.settle({ quiet: 50, max: 700, idle: 60 }, signal);
     const front = input.listWindows().find((w) => w.front);
@@ -158,8 +160,8 @@ class Rounds {
     this.look = look;
     this.still = still ? (this.still || 0) + 1 : 0;
     if (!still) this.moved = this.moved || this.at > 1;
-    // Copying, for instance, never shows. Where it did show before, one round without a trace is odd enough.
-    return this.still && this.lines.some((l) => !/^\s*(?:say|note|wait|key (?:ctrl|cmd)\+[cs])\b/i.test(l)) && (this.moved || this.still > 1) ? 'The screen did not change in that round.' : '';
+    // Where it did show before, one round without a trace is odd enough.
+    return acted && this.still && (this.moved || this.still > 1) ? 'The screen did not change in that round.' : '';
   }
 
   /**
@@ -271,7 +273,7 @@ module.exports = {
   brief: `each A | B | C         does the lines after it, up to "end", for every item. {item} is the item, {n} its number. Items with parts: each old.txt ; new.txt | a.txt ; b.txt gives {1} and {2}
 repeat N               the lines up to "end", N times. Also: repeat 30 until WORDS`,
   section: `# The same thing many times
-Never write it out or go turn by turn. Write the steps once with \`each\` or \`repeat\`, by name and keyboard, and they run here with a check after every round. It pauses at the first surprise; \`resume\` goes on. For something risky, put one \`confirm\` before it that names the number: "confirm Delete these 12 files?"`,
+Never go turn by turn. Write the steps once with \`each\` or \`repeat\`, by name and keyboard; every round is checked. It pauses at the first surprise, and \`resume\` goes on. For something risky, put one \`confirm\` first that names the number: "confirm Delete these 12 files?"`,
   ops: {
     each: { parse: each, describe: () => '', run: begin },
     repeat: { parse: repeat, describe: () => '', run: begin },
@@ -282,7 +284,7 @@ Never write it out or go turn by turn. Write the steps once with \`each\` or \`r
       run: async (agent, { from }, { batch }) => {
         const { parked } = agent;
         if (!parked || Date.now() - parked.time > PARKED_MS) throw new Error('nothing is paused');
-        Object.assign(parked.rounds, { home: null, look: null, still: 0 }); // the screen may look different now
+        Object.assign(parked.rounds, { home: null, look: null, still: 0, acts: batch.acts.length }); // the screen may look different now
         await parked.rounds.go(batch, Math.max(1, Math.min(parked.rounds.count, from || parked.at)));
       },
     },

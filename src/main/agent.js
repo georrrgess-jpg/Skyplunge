@@ -1305,7 +1305,7 @@ class Agent extends EventEmitter {
       await this.settle({ quiet: 80, max: 1500, expectChange: true }, signal);
       if (signal.aborted) throw new Aborted();
     }
-    let looking = null, seen = false, next = 0;
+    let looking = null, seen = false, next = 0, gap = 0; // close looks at first, as most screens come quickly
     for (const end = Date.now() + max; ; await sleep(25)) {
       if (signal.aborted) throw new Aborted();
       if (seen || titled()) return true;
@@ -1314,7 +1314,7 @@ class Agent extends EventEmitter {
       if (!late && !looking && Date.now() >= next) {
         looking = within()
           .then((yes) => (seen = yes), () => {})
-          .then(() => ((looking = null), (next = Date.now() + 90)));
+          .then(() => ((looking = null), (next = Date.now() + Math.min(90, (gap += 20)))));
       }
     }
   }

@@ -61,11 +61,11 @@ module.exports = {
   brief: `expect WORDS | WORDS   go on as soon as the next screen shows one of these. If it does not come, the rest of the call is dropped and you see why
 if WORDS: COMMAND      only if these words are in view. For what may get in the way: if Reject all: press Reject all. Also: unless WORDS: COMMAND`,
   section: `# Looking ahead
-When you know the route, write all of it in one call, across screens. Go by address, keys and \`press\`, and put an \`expect\` with words that only the new screen has before the lines that need it:
+Write a route you know in one call, across screens. Put an \`expect\` with words that only the new screen has before the lines that need it:
 open youtube.com/results?search_query=lofi
 if Reject all: press Reject all
 expect lofi
 key tab enter
-Stop early only where you must look in order to decide.`,
+Stop early only where you must look to decide.`,
   ops,
 };

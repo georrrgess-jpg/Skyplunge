@@ -253,3 +253,20 @@ test('stop ends a repetition at once, and there is a limit to it', async (t) => 
   await go(r);
   assert.match(r.lastText(), /cannot hold another/);
 });
+
+test('rounds that only copy or look things up are not taken for a standstill', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.views.push('a');
+  r.chats.push('One.', 'Two.', 'Three.', 'Four.');
+  r.script.push({ text: 'each Ana | Ben | Cleo | Dan: aside {item}: write two lines of thanks for {item}\ndone They are on their way.\n' });
+  r.talk.submit('write a thank-you note for each of the four');
+  await r.idle();
+  assert.equal(r.requests.length, 1);
+  assert.equal(r.captions[0], 'They are on their way.');
+  // Typing that never shows up does count.
+  r.script.push({ text: 'each a | b | c | d: type {item} and more\ndone ok\n' }, { text: 'done Clicked first.\n' });
+  r.talk.submit('type these into the list');
+  await r.idle();
+  assert.match(r.lastText(), /did not change in that round/);
+});
