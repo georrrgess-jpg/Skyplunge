@@ -3,7 +3,7 @@
 // and drawing in the real Paint with the real mouse. OpenAI is a stand-in.
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const desktop = require('../src/main/art/desktop');
 
 const OUT = path.join(__dirname, '..', 'test-output');
@@ -14,7 +14,7 @@ const check = (name, ok, info = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
 };
 
-module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake, setTyping, windows, parts }) => {
+module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
@@ -102,6 +102,11 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
         check('finds the canvas', right - left > 200 && bottom - top > 150, box.join());
         const own = input.area(input.foreground()), at = [box[0] / kx + shot.bounds.x, box[1] / ky + shot.bounds.y, box[2] / kx + shot.bounds.x, box[3] / ky + shot.bounds.y];
         check('knows the inside of the window', own && at[0] >= own.x && at[1] >= own.y && at[2] <= own.x + own.w && at[3] <= own.y + own.h && own.w <= width && own.h <= height, JSON.stringify([own, at.map(Math.round), [x, y, width, height]]));
+        // What Paint calls its colours differs from one version to the next.
+        const paint = input.foreground(), list = await uia.outline(paint, { patience: 1500 });
+        const called = await uia.scout.ask({ kind: 'named', hwnds: uia.layers(paint), names: ['Black', 'Red', 'Brown', 'Color', 'Colour'], partly: true }, 1500);
+        console.log(`NOTE  Paint lists: ${(list?.items || []).map((r) => `${r.name}:${r.type}`).join('; ').slice(0, 900)}`);
+        console.log(`NOTE  Paint has by name: ${JSON.stringify((called || []).map?.((r) => [r.name, r.type, r.x, r.y, r.w, r.away || false]))}`.slice(0, 1500));
         t = Date.now();
         script.push(`canvas ${box.join(' ')} draw a cat +free\ndone There it is.\n`);
         talk.submit('scripted test request');
@@ -127,5 +132,7 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
   clearTimeout(watchdog);
   console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);
   await fake.close();
+  // Opened above. It holds on to this program's output, so the check would never be over.
+  if (process.platform === 'win32') try { execFileSync('taskkill', ['/F', '/IM', 'mspaint.exe'], { stdio: 'ignore' }); } catch {}
   app.exit(results.every(Boolean) && results.length ? 0 : 1);
 };

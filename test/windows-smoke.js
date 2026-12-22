@@ -41,8 +41,10 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     app.exit(1);
   }, 180000);
   const script = [];
+  let turns = 0; // how often the model was asked
   socket.ready = async () => {};
   socket.create = async (_body, { onDelta, signal }) => {
+    turns++;
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[\s\S]{1,9}/g)) {
       if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' }); // as the real connection does
@@ -123,15 +125,15 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await run('type  And three more words\ndone ok\n');
     await sleep(400);
     const is = await eyes.grab();
-    const { parts, tokens } = cuts(changes(was.look, is.look), is);
-    const [big, small] = [is.dataUrl, parts.length ? await eyes.part(is, parts[0]) : is.dataUrl].map((url) => nativeImage.createFromDataURL(url));
+    const { parts: pieces, tokens } = cuts(changes(was.look, is.look), is);
+    const [big, small] = [is.dataUrl, pieces.length ? await eyes.part(is, pieces[0]) : is.dataUrl].map((url) => nativeImage.createFromDataURL(url));
     let off = 0;
-    for (let y = 4; y < (parts[0]?.h || 0); y += 5) {
-      for (let x = 4; x < parts[0].w; x += 5) off += Math.abs(grey(small, x + RULER.left, y + RULER.top) - grey(big, x + parts[0].x, y + parts[0].y));
+    for (let y = 4; y < (pieces[0]?.h || 0); y += 5) {
+      for (let x = 4; x < pieces[0].w; x += 5) off += Math.abs(grey(small, x + RULER.left, y + RULER.top) - grey(big, x + pieces[0].x, y + pieces[0].y));
     }
-    const each = off / Math.max(1, Math.floor(parts[0]?.w / 5) * Math.floor(parts[0]?.h / 5));
-    if (parts.length) fs.writeFileSync(path.join(OUT, 'what-changed.jpg'), small.toJPEG(90));
-    check('shows the model only what changed', parts.length && each < 6 && tokens < imageTokens(is.w, is.h) / 2, `${tokens} tokens instead of ${imageTokens(is.w, is.h)}, ${each.toFixed(1)} shades off`);
+    const each = off / Math.max(1, Math.floor(pieces[0]?.w / 5) * Math.floor(pieces[0]?.h / 5));
+    if (pieces.length) fs.writeFileSync(path.join(OUT, 'what-changed.jpg'), small.toJPEG(90));
+    check('shows the model only what changed', pieces.length && each < 6 && tokens < imageTokens(is.w, is.h) / 2, `${tokens} tokens instead of ${imageTokens(is.w, is.h)}, ${each.toFixed(1)} shades off`);
     // Escape has to work in the middle of a long stretch of typing too
     let lastKey = 0, chunks = 0, panicAt = 0;
     const typeChunk = backend.typeChunk;
@@ -196,7 +198,6 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     check('Esc Esc stops everything', stoppedAt && !agent.running, `${stoppedAt - pressed} ms after the second press`);
 
     // Instant commands: no model, so nothing may be left in the script
-    const requests = () => agent.history.length;
     const powershell = (code) => execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', code], { encoding: 'utf8' }).trim();
     t = Date.now();
     await talk.submit('Take a screenshot.');
@@ -218,9 +219,8 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       await sleep(1500);
       const names = async () => (await uia.tabs(win().id, input.windowInfo(win().id))).map((x) => x.name.split(' ')[0]).join(',');
       t = Date.now();
-      const before = await names();
+      const before = await names(), asked = turns;
       check('reads the browser tabs, and only those', before === 'Alpha,Beta,Gamma,Delta', `${before} in ${Date.now() - t} ms`);
-      const said = requests();
       t = Date.now();
       await talk.submit('Close the beta tab.');
       const closeMs = Date.now() - t;
@@ -257,7 +257,8 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       await talk.submit('Close Chrome.');
       for (let i = 0; i < 40 && win(); i++) await sleep(100);
       check('closes an app by name', !win(), win()?.title || 'closed');
-      check('none of that needed the model', !script.length && said < agent.history.length);
+      // Once for the scripted "done ok", once for what to do with the picture on the clipboard.
+      check('none of that needed the model', !script.length && turns - asked <= 1, `asked ${turns - asked} times, ${script.length} answers left over`);
       child.kill();
     }
 

@@ -4,9 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const at = (f) => path.join(__dirname, '../src/renderer', f);
 const read = (f) => fs.readFileSync(at(f), 'utf8');
-const load = (f) => import(at(f));
+const load = (f) => import(pathToFileURL(at(f)).href);
 
 /** A canvas that only counts how often it is painted on, and a clock that moves when the test says so. */
 function stage({ calm = false } = {}) {

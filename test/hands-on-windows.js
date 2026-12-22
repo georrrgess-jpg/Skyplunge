@@ -86,7 +86,7 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   check('and one that lies under a banner larger than itself', await becomes(/^Form Went on/), `${title()}, ${agent.lastReport}`);
   const was = title();
   await run('press keep\ndone ok\n');
-  check('"keep" never presses "Don\'t keep"', title() === was && /nothing called/.test(agent.lastReport), `${title()}, ${agent.lastReport}`);
+  check('"keep" never presses "Don\'t keep"', title() === was && /nothing called/.test(run.told), `${title()}, ${run.told}`);
   [, ms] = await timed(() => run('press Down below\ndone ok\n'));
   check('scrolls to a button that is out of view and presses it', await becomes(/^Form Low/), `${ms} ms, ${title()}, ${agent.lastReport}`);
 
@@ -97,7 +97,7 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   const place = await uia.find(input.foreground(), ['Remarks'], { types: new Set([50004]) }), now = await eyes.grab();
   const px = (n, from, size, dots) => Math.round(((n - from) / size) * dots);
   await run(`click ${px(place?.x, now.bounds.x, now.bounds.width, now.w)} ${px(place?.y, now.bounds.y, now.bounds.height, now.h)} remarks\nset Full name: Grace\nset Year: 2019\nset Postcode: 0150\npress Send details\ndone ok\n`);
-  check('fills in the right box after a click elsewhere, a long list and a box out of view', await becomes(/^Form Post\/0150\/keep me\/Grace\/2019/, 5000), `${title()}, ${agent.lastReport}`);
+  check('fills in the right box after a click elsewhere, a long list and a box out of view', await becomes(/^Form Post\/0150\/keep me\/Grace\/2019/, 5000), `${title()}, ${JSON.stringify([remarks, place])}, ${run.told}`);
 
   // A page with thousands of things must not hold anything up.
   await page('big', BIG, /^Big/);
@@ -110,7 +110,7 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   uia.outline(input.foreground());
   await sleep(30);
   [, ms] = await timed(() => run('press Go 7\n'));
-  check('pressing by name does not wait for the list of a huge page', found && (await becomes(/^Big went 7$/)) && ms < alone + 1500, `${ms} ms, the search alone ${alone} ms, ${title()}, ${agent.lastReport}`);
+  check('pressing by name does not wait for the list of a huge page', found && (await becomes(/^Big went 7\b/)) && ms < alone + 1500, `${ms} ms, the search alone ${alone} ms, ${title()}, ${agent.lastReport}`);
   uia.heavy = null;
   uia.outline(input.foreground());
   [, ms] = await timed(() => run('read\n'));

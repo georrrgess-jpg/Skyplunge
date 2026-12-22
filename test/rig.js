@@ -66,7 +66,8 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     asides.push(body);
     const text = chats.shift() ?? 'Sure.';
     if (text instanceof Error) throw text;
-    for (const part of text.match(/[^]{1,5}/g)) {
+    // At most sixty pieces: a timer on Windows takes at least 16 ms.
+    for (const part of text.match(new RegExp(`[^]{1,${Math.max(5, Math.ceil(text.length / 60))}}`, 'g'))) {
       await sleep(2);
       if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
       onDelta('text', part);

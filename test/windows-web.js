@@ -27,6 +27,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const script = [], captions = [], questions = [];
   socket.ready = async () => {};
   socket.create = async (body, { onDelta, signal }) => {
+    run.told += ` | ${agent.lastReport || ''}`;
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[^]{1,9}/g)) {
       if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
@@ -49,6 +50,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     throw e;
   });
   const run = async (...replies) => {
+    run.told = ''; // everything Bob told the model this time
     script.push(...replies);
     talk.submit('scripted test request');
     await sleep(50);
@@ -125,7 +127,9 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     await until(() => /^Wall/.test(front()?.title || ''), 8000);
     await sleep(1200);
     t = Date.now();
-    const hit = await uia.find(input.foreground(), ['Stay signed out', 'not NOW']);
+    // A page only gets ready to be asked when it is asked for the first time, which is why Bob always looks twice.
+    let hit = null;
+    for (let i = 0; i < 10 && !hit; i++) hit = (i && (await sleep(90))) || (await uia.find(input.foreground(), ['Stay signed out', 'not NOW']));
     check('finds a button by its words', hit && /not now/i.test(hit.name), `${JSON.stringify(hit)} in ${Date.now() - t} ms`);
     const twins = await uia.find(input.foreground(), ['Same']);
     check('says when two buttons share a name', twins?.many === 2, JSON.stringify(twins));

@@ -215,6 +215,7 @@ class Input extends EventEmitter {
   async combo(keys, signal) {
     if (signal?.aborted) throw new Aborted();
     keys.forEach((k) => backend.vkFor(k)); // reject unknown keys before pressing anything
+    if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
     await this.withMods(mods, async () => {
@@ -223,6 +224,38 @@ class Input extends EventEmitter {
       this.press(main, false);
     });
     await sleep(10);
+  }
+
+  /**
+   * Puts the window in front on one half of its screen, or from there in a corner.
+   * Windows' own win+left then offers the other windows for the free half, which
+   * takes the keyboard and swallows whatever comes next, so Bob does it himself.
+   * @param side left | right, then up | down for a corner
+   * @returns false when that is a matter for Windows
+   */
+  async place(side) {
+    if (!backend.setFrame) return false;
+    const id = backend.foreground(), corner = side === 'up' || side === 'down';
+    const near = (a, b) => a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 3);
+    if (corner ? !(this.placed?.id === id && near(backend.frame(id), this.placed.at)) : side !== 'left' && side !== 'right') return false;
+    const room = backend.workArea(id);
+    if (!room || !backend.foregroundTitle()) return false;
+    this.mark();
+    if (backend.unfold(id)) await sleep(60);
+    const old = backend.frame(id), half = Math.round(room.w / 2);
+    const right = (corner ? this.placed.side : side) === 'right';
+    const want = { x: right ? room.x + half : room.x, y: room.y, w: right ? room.w - half : half, h: room.h };
+    if (corner) Object.assign(want, { y: side === 'down' ? room.y + Math.round(room.h / 2) : room.y, h: Math.round(room.h / 2) });
+    else if (old && !backend.sizable(id)) Object.assign(want, { x: right ? room.x + room.w - old.w : room.x, y: old.y, w: old.w, h: old.h }); // a box of a fixed size only moves over
+    let at = null;
+    for (let i = 0; i < 2 && !near(at, want); i++) {
+      if (!backend.setFrame(id, want)) return false;
+      for (const end = Date.now() + 250; Date.now() < end && !near((at = backend.frame(id)), want); ) await sleep(15);
+      // Some programs will not be that narrow: then their outer edge goes to the edge of the screen.
+      if (right && at && at.w > want.w + 3) Object.assign(want, { x: room.x + room.w - at.w, w: at.w });
+    }
+    this.placed = { id, side: right ? 'right' : 'left', at: at || want };
+    return true;
   }
 
   async type(text, signal) {

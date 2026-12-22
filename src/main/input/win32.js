@@ -19,6 +19,10 @@ const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _O
 const GetClassNameW = user32.func('int __stdcall GetClassNameW(intptr hwnd, _Out_ uint16 *buf, int max)');
 const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr hwnd)');
 const IsIconic = user32.func('bool __stdcall IsIconic(intptr hwnd)');
+const IsZoomed = user32.func('bool __stdcall IsZoomed(intptr hwnd)');
+const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr hwnd, intptr after, int x, int y, int w, int h, uint32 flags)');
+const MonitorFromWindow = user32.func('intptr __stdcall MonitorFromWindow(intptr hwnd, uint32 flags)');
+const GetMonitorInfoW = user32.func('bool __stdcall GetMonitorInfoW(intptr monitor, _Inout_ int32 *info)');
 const ShowWindow = user32.func('bool __stdcall ShowWindow(intptr hwnd, int cmd)');
 const GetWindowLongW = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, int index)');
 const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr hwnd, _Out_ uint32 *pid)');
@@ -265,6 +269,33 @@ function windowInfo(id) {
   return { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1], scale: (GetDpiForWindow(id) || 96) / 96 };
 }
 
+/** What a window takes up as a person sees it: { x, y, w, h }. Windows 10 and 11 count an unseen edge around it as well. */
+function frame(id) {
+  const v = new Uint32Array(4), r = new Int32Array(v.buffer);
+  if (DwmGetWindowAttribute(id, 9, v, 16) !== 0 && !GetWindowRect(id, r)) return null;
+  return { x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] };
+}
+
+/** The part of its screen a window may cover: all but the taskbar. */
+function workArea(id) {
+  const m = new Int32Array(10);
+  m[0] = 40;
+  if (!GetMonitorInfoW(MonitorFromWindow(id, 2), m)) return null;
+  return { x: m[5], y: m[6], w: m[7] - m[5], h: m[8] - m[6] };
+}
+
+/** Takes a window out of its full size. @returns whether it was in it */
+const unfold = (id) => (IsZoomed(id) || IsIconic(id)) && (ShowWindow(id, 9), true);
+const sizable = (id) => (GetWindowLongW(id, -16) & 0x40000) !== 0;
+
+/** Puts what is seen of a window exactly there. @returns false when it may not be moved, as with programs run as administrator */
+function setFrame(id, want) {
+  const r = new Int32Array(4), seen = frame(id);
+  if (!seen || !GetWindowRect(id, r)) return false;
+  // Not on top, not to the front, and without waiting for a program that hangs.
+  return SetWindowPos(id, 0, want.x - (seen.x - r[0]), want.y - (seen.y - r[1]), want.w + (r[2] - r[0] - seen.w), want.h + (r[3] - r[1] - seen.h), 0x4 | 0x10 | 0x4000);
+}
+
 /** The inside of a window on the screen, without its frame and title bar. */
 function area(id) {
   const r = new Int32Array(4), p = new Int32Array(2);
@@ -272,4 +303,4 @@ function area(id) {
   return { x: p[0], y: p[1], w: r[2], h: r[3] };
 }
 
-module.exports = { frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
