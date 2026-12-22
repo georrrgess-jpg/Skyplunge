@@ -8,6 +8,17 @@ permissions:
   contents: read
 
 jobs:
+  logic:
+    name: Test the logic
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
   smoke:
     name: Test on Windows
     runs-on: windows-latest
@@ -15,13 +26,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [windows-smoke, windows-web, windows-office]
+        script: [windows-smoke, windows-web, windows-office, windows-speed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
-      - run: npm test
       - name: Drive a real desktop
         shell: bash
         env:
