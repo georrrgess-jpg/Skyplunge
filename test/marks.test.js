@@ -109,8 +109,23 @@ test('a label covers calm parts of the screen rather than words', async () => {
   const spot = at(busy), box = { ...spot, w: label.w, h: label.h };
   assert.ok(!meet(box, { x: 60 * 5, y: 112 * 5, w: 140 * 5, h: 68 * 5 }), `stands on the words, ${spot.side}`);
   assert.ok(Math.hypot(spot.x + 115 - 480, spot.y + 24 - 522) < 260, 'and still beside the button');
+  // One short word counts as well, the line of a table does not.
+  const table = new Uint8Array(384 * 216).fill(250), put = (x0, y0, x1, y1) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) table[y * 384 + x] = (x + y) % 3 ? 235 : 60;
+  };
+  for (let x = 20; x < 364; x++) table[112 * 384 + x] = 200;
+  assert.equal(at(busyMap(table)).side, 'below');
+  put(90, 115, 102, 119);
+  const other = at(busyMap(table)), wide = { ...other, w: label.w, h: label.h };
+  assert.ok(!meet(wide, { x: 450, y: 575, w: 60, h: 20 }), `covers the word, ${other.side}`);
   // Where everything is full, it stays where it belongs.
   text(0, 0, 384, 216);
   assert.equal(at(busyMap(look)).side, 'below');
   assert.equal(busyMap(new Uint8Array(10)), null, 'another size says nothing');
+  // The labels of a menu stay one column, also when there are words beside some of its lines.
+  const menu = new Uint8Array(384 * 216).fill(250);
+  for (let y = 16; y < 60; y++) if (y % 9 < 4) for (let x = 55; x < 80; x++) menu[y * 384 + x] = (x + y) % 3 ? 235 : 60;
+  const list = [0, 1, 2, 3, 4, 5].map((i) => ({ id: i, w: 140 + (i % 3) * 60, h: 50, gap: 12, target: { x: 14, y: 83 + i * 44, w: 212, h: 40 } }));
+  const places = [...placeLabels(list, { w: W, h: H, busy: busyMap(menu) }).values()];
+  assert.equal(new Set(places.map((q) => q.x)).size, 1, places.map((q) => `${q.x} ${q.y}`).join(', '));
 });

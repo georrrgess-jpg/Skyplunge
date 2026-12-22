@@ -279,7 +279,7 @@ function render(item, settled = false) {
 let group = 0, lastDraw = 0, busy = null; // busy: where the screen is full of words
 bobApi.on('draw', (spec) => {
   if (!Object.hasOwn(DRAW, spec.op)) return;
-  if (spec.busy) busy = spec.busy;
+  if (spec.label) busy = spec.busy || null;
   delete spec.busy;
   const now = performance.now();
   if (now - lastDraw > 2500 || spec.label) group++;

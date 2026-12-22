@@ -12,14 +12,16 @@ function busyMap(look) {
   const w = WIDE / CELL, h = TALL / CELL, cells = new Uint8Array(w * h);
   for (let cy = 0; cy < h; cy++) {
     for (let cx = 0; cx < w; cx++) {
-      let steps = 0;
+      let across = 0, down = 0;
       for (let y = cy * CELL; y < (cy + 1) * CELL; y++) {
         for (let x = cx * CELL; x < (cx + 1) * CELL; x++) {
           const i = y * WIDE + x;
-          if ((x && Math.abs(look[i] - look[i - 1]) > EDGE) || (y && Math.abs(look[i] - look[i - WIDE]) > EDGE)) steps++;
+          if (x && Math.abs(look[i] - look[i - 1]) > EDGE) across++;
+          if (y && Math.abs(look[i] - look[i - WIDE]) > EDGE) down++;
         }
       }
-      cells[cy * w + cx] = Math.min(255, steps * 32); // half of its points is full
+      // Letters and pictures change in both directions, the line of a table or the side of a box in one.
+      cells[cy * w + cx] = Math.min(255, Math.min(across, down) * 64);
     }
   }
   return { w, h, cells };

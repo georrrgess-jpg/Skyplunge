@@ -147,22 +147,22 @@ const between = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.
 /** What must stay readable: small things whole, large ones only along their edge. */
 const solid = (t, W, H) => (t.w > W * 0.4 && t.h > H * 0.3 ? [{ x: t.x, y: t.y, w: t.w, h: 6 }, { x: t.x, y: t.y + t.h - 6, w: t.w, h: 6 }, { x: t.x, y: t.y, w: 6, h: t.h }, { x: t.x + t.w - 6, y: t.y, w: 6, h: t.h }] : [t]);
 
-/** Tells how much of a rectangle of the screen is taken up by words and pictures, from 0 to 1. @param map { w, h, cells } the screen in small squares, 0 to 255 */
+/** Tells what it costs to cover a part of the screen, by the words and pictures there. @param map { w, h, cells } the screen in small squares, 0 calm to 255 full */
 function reader(map, W, H) {
   if (!map?.cells?.length) return () => 0;
-  const { w, h, cells } = map, sum = new Float64Array((w + 1) * (h + 1)), row = w + 1;
+  const { w, h, cells } = map, row = w + 1, sum = new Float64Array(row * (h + 1)), size = (W / w) * (H / h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sum[(y + 1) * row + x + 1] = cells[y * w + x] / 255 + sum[y * row + x + 1] + sum[(y + 1) * row + x] - sum[y * row + x];
-  // The squares from a to b, with a little air around.
+  // The squares from a to b; a label may touch one that it covers by a third.
   const span = (a, b, whole, n) => {
-    const from = clamp(Math.floor(((a - 5) / whole) * n), 0, n - 1);
-    return [from, clamp(Math.ceil(((b + 5) / whole) * n), from + 1, n)];
+    const from = clamp(Math.floor((a / whole) * n + 0.33), 0, n - 1);
+    return [from, clamp(Math.ceil((b / whole) * n - 0.33), from + 1, n)];
   };
   return (r) => {
     const [x0, x1] = span(r.x, r.x + r.w, W, w), [y0, y1] = span(r.y, r.y + r.h, H, h);
-    return (sum[y1 * row + x1] - sum[y0 * row + x1] - sum[y1 * row + x0] + sum[y0 * row + x0]) / ((x1 - x0) * (y1 - y0));
+    const ink = (sum[y1 * row + x1] - sum[y0 * row + x1] - sum[y1 * row + x0] + sum[y0 * row + x0]) * size;
+    return Math.min(700, 13 * Math.sqrt(Math.max(0, ink))); // one short word about 400: rather another side (90) or a little further off (143)
   };
 }
-const FULL = 620; // what covering words costs, against being on a less usual side (90) or a little further off (260)
 
 /**
  * Finds a place for every label: beside what it is about, on the screen, and on
@@ -177,7 +177,7 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
     const t = l.target, list = [], sides = l.sides || ['below', 'above', 'right', 'left'];
     const add = (side, x, y, cost) => {
       const s = { side, x: clamp(x, EDGE, W - l.w - EDGE), y: clamp(y, TOP, H - l.h - EDGE), w: l.w, h: l.h };
-      s.cost = cost + Math.hypot(s.x - x, s.y - y) * 1.2 + read(s) * FULL;
+      s.cost = cost + Math.hypot(s.x - x, s.y - y) * 1.2 + read(s);
       list.push(s);
     };
     sides.forEach((side, rank) => {
@@ -220,7 +220,7 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
   const settle = (first) => {
     out.clear();
     loose = first;
-    first?.forEach((s, i) => ((s.cost += read(s) * FULL), spots[i].push(s), out.set(labels[i].id, s)));
+    first?.forEach((s, i) => ((s.cost += read(s) * 0.2), spots[i].push(s), out.set(labels[i].id, s))); // a column in order is worth covering a little
     for (let round = 0; round < 4; round++) {
       let moved = false;
       labels.forEach((l, i) => {
