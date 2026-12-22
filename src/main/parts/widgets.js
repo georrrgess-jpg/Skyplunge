@@ -217,7 +217,7 @@ module.exports = (ctx) => {
     store, h24: !h12, monthFirst: MONTH_FIRST(), zoneOf, front,
     note: (text) => agent.note(text), gallery: () => home.open('widgets'),
     plans: (text) => plan(text, talk.env).complete,
-    own: () => !talk.jobs?.starting || talk.jobs.starting.said,
+    own: () => !talk.jobs?.starting || talk.jobs.starting.said, turn: () => talk.request || 0,
     write: (id) => (writing = talk.stt?.wanted ? '' : id), // by keyboard, so the keyboard goes there
   });
   const setups = (skill.setups = makeSetups({

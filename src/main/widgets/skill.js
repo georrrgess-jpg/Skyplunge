@@ -20,13 +20,17 @@ function timeSaid(ms) {
   return [h && things(h, 'hour'), m && things(m, 'minute'), s % 60 && things(s % 60, 'second')].filter(Boolean).join(' ');
 }
 
+// What can be taken back with "undo that", and for how long. Not the five setups: they start things.
+const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
+const UNDO_MS = 45e3;
+
 class WidgetSkill {
   /**
    * @param deps { store, setups, now, zoneOf, front: () => 'writing' | '', note: (text) for the model, gallery: () => opens the page,
    *   write: (id) => puts the keyboard into it, roll: (n) => 1..n, plans: (text) => whether it is something to do on this PC, h24, monthFirst }
    */
   constructor(deps) {
-    Object.assign(this, { now: Date.now, front: () => '', note: () => {}, gallery: () => {}, write: () => {}, roll: (n) => 1 + Math.floor(Math.random() * n), own: () => true, plans: () => false }, deps);
+    Object.assign(this, { now: Date.now, front: () => '', note: () => {}, gallery: () => {}, write: () => {}, roll: (n) => 1 + Math.floor(Math.random() * n), own: () => true, turn: () => 0, plans: () => false }, deps);
     this.order = 9; // before the tasks: what stands on the screen by that name is what they mean
     this.recent = null;
   }
@@ -37,7 +41,7 @@ class WidgetSkill {
 
   context({ running = false } = {}) {
     const { store } = this;
-    return { items: store.items, shown: store.shown(), recent: this.recent, now: this.now(), h24: this.h24, monthFirst: this.monthFirst, running, front: this.front(), zoneOf: this.zoneOf, gone: store.gone.length > 0 && this.now() - store.gone.at(-1).at < FRESH_MS };
+    return { items: store.items, shown: store.shown(), recent: this.recent, now: this.now(), h24: this.h24, monthFirst: this.monthFirst, running, front: this.front(), zoneOf: this.zoneOf, undoable: !running && this.undoable(), gone: store.gone.length > 0 && this.now() - store.gone.at(-1).at < FRESH_MS };
   }
 
   /** He asks what should go on it, and what comes next may be just that. */
@@ -72,7 +76,9 @@ class WidgetSkill {
   }
 
   async act(r) {
+    const was = UNDONE.has(r.act) ? { at: this.now(), turn: this.turn(), items: this.store.kept() } : null;
     const done = await this[`do_${r.act}`](r);
+    if (r.act !== 'left') this.before = was;
     return typeof done === 'string' ? { answer: done } : done;
   }
 
@@ -287,6 +293,17 @@ class WidgetSkill {
     if (ids.length > 1) return this.do_close({ ids }); // so much at once is only put away
     this.store.remove(...ids);
     return { answer: `${all[0].kind === 'list' ? cap(this.name(all[0])) : 'It'} is gone. Say “bring it back” if you want it again.`, voice: 'Okay, it’s gone.' };
+  }
+  /** "Undo that", right after something was done to a widget: not a matter for the program behind it. */
+  undoable() {
+    const { before: b } = this;
+    return !!b && this.turn() - b.turn <= 1 && this.now() - b.at < (this.front() === 'writing' ? 15e3 : UNDO_MS);
+  }
+  do_undo() {
+    const { before } = this;
+    this.before = null;
+    if (!this.store.takeBack(before.items)) return this.do_restore();
+    return { answer: 'Taken back.', voice: 'Okay.' };
   }
   do_restore() {
     const back = this.store.restore();

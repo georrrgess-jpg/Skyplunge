@@ -502,6 +502,8 @@ function part(what, value) {
 
 // --------------------------------------------------------------- bringing up, putting away ---
 function screens(text, c) {
+  if (c.undoable && /^(?:undo(?: (?:that|it|this))?|take (?:that|it) back|put (?:it|that|them) back)$/i.test(text)) return { act: 'undo', care: care.now };
+  if (/^(?:bring (?:it|that|them) back|restore (?:it|that))$/i.test(text) && c.gone) return { act: 'restore', care: care.now };
   if (!c.items.length) return /^(?:open|show(?: me)?)(?: my| the| all)*? widgets?(?: (?:page|gallery|library))?$/i.test(text) ? { act: 'gallery' } : null;
   let m;
   if (/^(?:open|show(?: me)?|see) (?:the |your |all )?(?:widgets? (?:page|gallery|library|settings)|widgets i can (?:have|add))$|^what widgets (?:do you have|are there|can (?:i|you) (?:have|make|add))$/i.test(text)) return { act: 'gallery' };
@@ -522,7 +524,6 @@ function screens(text, c) {
     const ids = refer(m[1], { ...c }, { put: true });
     if (ids?.length === 1 && kindIn(m[1].toLowerCase()) && !/^(?:timers?|score|music|day|agenda)$/i.test(m[1])) return { act: 'show', ids };
   }
-  if (/^(?:bring (?:it|that|them) back|undo(?: that| it)?|restore (?:it|that))$/i.test(text) && c.gone) return { act: 'restore', care: care.now };
   m = /^(?:fold|collapse|shrink|minimi[sz]e|roll up) (.+)$/i.exec(text) || /^(?:unfold|expand|roll out) (.+)$/i.exec(text);
   if (m) {
     const ids = refer(m[1], c);

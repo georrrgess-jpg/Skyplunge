@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { nativeImage, screen, clipboard } = require('electron');
+const backend = require('../src/main/input/win32');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,7 +15,7 @@ const check = (name, ok, info = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
 };
 
-module.exports = async ({ app, socket, talk, wake, parts, input, eyes, backend, settings, home, windows }) => {
+module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings, home, windows }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');

@@ -121,7 +121,8 @@
 /* ------------------------------------------------------------- clocks and counts --- */
 .w[data-kind='timer'], .w[data-kind='focus'], .w[data-kind='countdown'], .w[data-kind='pick'] { width: 236px; }
 .w[data-kind='stopwatch'], .w[data-kind='clock'], .w[data-kind='note'] { width: 256px; }
-.w[data-kind='habits'], .w[data-kind='day'], .w[data-kind='music'] { width: 330px; }
+.w[data-kind='habits'] { width: 366px; }
+.w[data-kind='day'], .w[data-kind='music'] { width: 330px; }
 .w-round { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 0 4px; text-align: center; }
 .w-dial { position: relative; display: grid; place-items: center; }
 .w-ring { rotate: -90deg; overflow: visible; }
@@ -178,13 +179,13 @@
 .w-drops .on { background: linear-gradient(180deg, transparent 18%, var(--lit) 18%); box-shadow: inset 0 0 0 1px var(--fill-3); }
 .w-round.full .w-huge { color: var(--mint); }
 .w-teams { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
-.w-side { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 8px; border-radius: 16px; background: var(--fill); }
+.w-side { flex: 1 1 84px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 8px; border-radius: 16px; background: var(--fill); }
 .w-team { width: 100%; padding: 2px 4px; border: 0; outline: 0; border-radius: 7px; background: none; color: var(--dust); font: inherit; font-size: 0.92em; font-weight: 600; text-align: center; text-overflow: ellipsis; }
 .w-team:hover, .w-team:focus { background: var(--fill-2); }
 .w-point { width: 100%; padding: 8px 0; border-radius: 12px; transition: background 0.15s, scale 0.25s var(--spring); }
 .w-point:hover { background: var(--fill-2); }
 .w-point:active { scale: 0.94; }
-.w-side.lead .w-huge { color: var(--tint); }
+.w-side.ahead .w-huge { color: var(--tint); }
 .w-side .w-key { width: 26px; height: 26px; background: none; color: var(--dust); }
 
 /* --------------------------------------------------------------- notes and days --- */
@@ -245,7 +246,7 @@
 .w-club i { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--club, var(--fill-3)); color: #fff; font: 750 12px/1 var(--own); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 .w-club .w-words { font-weight: 600; }
 .w-club > b { font-size: 30px; font-weight: 660; letter-spacing: -0.02em; color: var(--dust); font-variant-numeric: tabular-nums; }
-.w-club.lead > b { color: var(--cream); }
+.w-club.ahead > b { color: var(--cream); }
 .w-song { display: flex; align-items: center; gap: 13px; padding: 0 2px 8px; }
 .w-song .w-words, .w-song .w-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-song b { font-weight: 640; }

@@ -141,6 +141,35 @@ test('they go away and come back', async () => {
   assert.deepEqual(texts(d.find('list')), ['Tickets', 'Snacks']);
 });
 
+test('"undo that" takes back what was just done to a widget, and later is about the program again', async () => {
+  const d = desk();
+  await d.say('Make a shopping list with milk, eggs and bread');
+  const w = d.find('list');
+  await d.say('Tick off eggs');
+  await d.say('Undo that');
+  assert.ok(!d.find('list').data.items[1].done);
+  await d.say('Take milk off the list');
+  assert.equal(await d.say('Undo that'), 'Taken back.');
+  assert.deepEqual(texts(d.find('list')), ['Milk', 'Eggs', 'Bread']);
+  await d.say('Make it blue');
+  await d.say('Undo that');
+  assert.notEqual(d.find('list').look.colour, '#4c8dff');
+  for (const how of ['Hide the shopping list', 'Delete the shopping list']) {
+    await d.say(how);
+    assert.ok(!d.store.get(w.id)?.open, how);
+    await d.say('Undo that');
+    assert.ok(d.store.get(w.id)?.open, how);
+  }
+  assert.equal(await d.say('Undo that'), null); // once
+  await d.say('Tick off eggs');
+  assert.equal(d.skill.match('Undo that', { spoken: 1, running: true }), null);
+  d.at.now += 60e3;
+  assert.equal(await d.say('Undo that'), null);
+  await d.say('Uncheck eggs');
+  d.skill.turn = () => 2; // two other sentences since
+  assert.equal(await d.say('Undo that'), null);
+});
+
 test('what is meant for something else is left alone', () => {
   const quiet = [
     'Add a row to the table', 'Make a list in Word of the planets', 'Add milk to my calendar', 'Check the weather', 'Check my email', 'Close the window', 'Close Chrome', 'Delete the file', 'Open my shopping list in Excel',

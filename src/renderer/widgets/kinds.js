@@ -326,7 +326,7 @@ function counter(ctx) {
         if (document.activeElement !== name) name.value = was = r.name;
         put(n, String(r.n));
         n.classList.toggle('word', String(r.n).length > 2);
-        box.classList.toggle('lead', r.n === top && d.rows.some((x) => x.n < top));
+        box.classList.toggle('ahead', r.n === top && d.rows.some((x) => x.n < top));
       });
       return box;
     })));
@@ -464,7 +464,7 @@ function score() {
       put(name, t.name || t.short || '');
       put(rec, t.record || '');
       put(n, on ? String(t.score ?? '') : '');
-      this.el.classList.toggle('lead', lead);
+      this.el.classList.toggle('ahead', lead);
     } };
   };
   const away = side(), at = side(), line = h('p', { class: 'w-live' }, h('i', {}), h('span', {}));

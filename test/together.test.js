@@ -108,7 +108,7 @@ const MOMENTS = [
   ['board', 'Add a step for the milk.', 'agent'], ['board', 'Draw a fox in the snow.', 'art'], ['board', 'Stop.', 'stop'],
   ['board, busy', 'Close the diagram.', 'board'], ['board, busy', 'Make it shorter.', 'agent'], ['board, busy', 'How far are you?', 'jobs'],
   ['list', 'Tick off milk.', 'widgets'], ['list', 'Make it blue.', 'widgets'], ['list', 'Add butter to the shopping list.', 'widgets'], ['list', 'What’s left on the shopping list?', 'widgets'], ['list', 'Hide my widgets.', 'widgets'],
-  ['list', 'Make it bold.', 'here'], ['list', 'Scroll down.', 'here'], ['list', 'Close this window.', 'here'], ['list', 'Undo that.', 'here'], ['list', 'Add buy milk to my tasks.', 'tasks'], ['list', 'Stop.', 'stop'], ['list', 'Set a timer for ten minutes.', 'tasks'],
+  ['list', 'Make it bold.', 'here'], ['list', 'Scroll down.', 'here'], ['list', 'Close this window.', 'here'], ['list', 'Undo that.', 'widgets'], ['list', 'Add buy milk to my tasks.', 'tasks'], ['list', 'Stop.', 'stop'], ['list', 'Set a timer for ten minutes.', 'tasks'],
   ['approval', 'Yes.', 'approval'], ['approval', 'No.', 'approval'], ['approval', 'Stop.', 'approval'], ['approval', 'Okay.', 'approval'], ['approval', 'Remind me to call Sam at 3.', 'agent'], ['approval', 'Make it shorter.', 'agent'],
 ];
 

@@ -173,6 +173,26 @@ class Store extends EventEmitter {
     return back;
   }
 
+  /** How everything is just now, for takeBack(). */
+  kept() {
+    return structuredClone(this.items.filter((w) => !LIVE.has(w.kind)));
+  }
+  /** @param was from kept(). @returns whether anything had changed since */
+  takeBack(was) {
+    const old = new Map(was.map((w) => [w.id, w])), same = (a, b) => JSON.stringify({ ...a, used: 0 }) === JSON.stringify({ ...b, used: 0 });
+    let n = 0;
+    this.remove(...this.items.filter((w) => !LIVE.has(w.kind) && !old.has(w.id) && ++n).map((w) => w.id));
+    for (const w of was) {
+      const now = this.get(w.id);
+      if (now && same(now, w)) continue;
+      n++;
+      if (now) Object.assign(now, { tucked: false }, w);
+      else this.items.push(w);
+    }
+    if (n) this.changed();
+    return n > 0;
+  }
+
   /** All out of the way for now, and back as they were. */
   hide(on = true) {
     if (on) this.items.forEach((w) => w.open && Object.assign(w, { open: false, tucked: true }));
