@@ -43,20 +43,22 @@ const SEARCHES = {
   ebay: 'https://www.ebay.com/sch/i.html?_nkw=', etsy: 'https://www.etsy.com/search?q=', spotify: 'https://open.spotify.com/search/', imdb: 'https://www.imdb.com/find/?q=', bing: 'https://www.bing.com/search?q=', duckduckgo: 'https://duckduckgo.com/?q=', pinterest: 'https://www.pinterest.com/search/pins/?q=',
 };
 
-// Pages of the Windows settings. Where a program or website has such a page as well, `shared` keeps Bob from guessing.
+// Pages of the Windows settings: [page, title, what it is called, who else has such a page].
+// 'apps': many programs have one too ("audio settings" in Teams). 'all': so do websites and the browser itself.
+// Without it there is only one, whatever is in front.
 const SETTINGS = [
-  ['bluetooth', 'Bluetooth', 'bluetooth|bluetooth devices|bluetooth and devices'], ['network-wifi', 'Wi-Fi', 'wifi|wireless|wireless network'], ['network', 'Network', 'network|internet|network and internet|ethernet'],
-  ['network-vpn', 'VPN', 'vpn'], ['network-airplanemode', 'Airplane mode', 'airplane mode|aeroplane mode|flight mode'], ['network-mobilehotspot', 'Mobile hotspot', 'mobile hotspot|hotspot'],
-  ['nightlight', 'Night light', 'night light|nightlight|blue light|blue light filter'], ['display', 'Display', 'display|screen|monitor|resolution|screen resolution|display resolution|scaling|display scaling'], ['sound', 'Sound', 'sound|audio|speaker|speakers|sound output|audio output'],
-  ['powersleep', 'Power', 'power|battery|power and battery|sleep|power and sleep|energy'], ['storagesense', 'Storage', 'storage|disk space'], ['printers', 'Printer', 'printer|printers|printers and scanners|scanner'],
-  ['mousetouchpad', 'Mouse', 'mouse|cursor speed|mouse speed'], ['devices-touchpad', 'Touchpad', 'touchpad|trackpad'], ['typing', 'Typing', 'keyboard|typing'], ['taskbar', 'Taskbar', 'taskbar|task bar'],
-  ['multitasking', 'Multitasking', 'multitasking|snap|window snapping'], ['defaultapps', 'Default apps', 'default app|default apps|default browser|default programs'], ['appsfeatures', 'Installed apps', 'installed apps|apps|apps and features'],
-  ['startupapps', 'Startup apps', 'startup|startup apps|start up apps|startup programs'], ['dateandtime', 'Date and time', 'date and time|time and date|clock|time zone|timezone'], ['regionlanguage', 'Language', 'region|language and region|time and language|windows language'],
-  ['windowsupdate', 'Windows Update', 'windows update|update|updates|windows updates'], ['about', 'About this PC', 'about|system information|about this pc|about my pc'], ['lockscreen', 'Lock screen', 'lock screen|lockscreen'],
-  ['personalization-background', 'Background', 'background|wallpaper|desktop background|desktop wallpaper'], ['quiethours', 'Focus', 'do not disturb|focus|focus assist'], ['remotedesktop', 'Remote desktop', 'remote desktop'],
-  ['clipboard', 'Clipboard', 'clipboard'], ['apps-volume', 'Volume mixer', 'volume mixer|app volume'], ['easeofaccess-display', 'Text size', 'text size|accessibility|ease of access'], ['fonts', 'Fonts', 'font|fonts'], ['themes', 'Themes', 'theme|themes|windows theme', true],
-  ['notifications', 'Notifications', 'notification|notifications', true], ['privacy', 'Privacy', 'privacy', true], ['privacy-webcam', 'Camera', 'camera|webcam', true], ['privacy-microphone', 'Microphone', 'microphone|mic', true], ['privacy-location', 'Location', 'location', true], ['yourinfo', 'Account', 'account|accounts', true], ['personalization', 'Personalisation', 'personalisation|personalization'],
-].flatMap(([page, title, names, shared]) => names.split('|').map((name) => ({ name, page, title, shared: !!shared })));
+  ['bluetooth', 'Bluetooth', 'bluetooth|bluetooth devices|bluetooth and devices'], ['network-wifi', 'Wi-Fi', 'wifi|wireless|wireless network'], ['network', 'Network', 'network and internet|ethernet'], ['network', 'Network', 'network|internet', 'apps'],
+  ['network-vpn', 'VPN', 'vpn', 'apps'], ['network-airplanemode', 'Airplane mode', 'airplane mode|aeroplane mode|flight mode'], ['network-mobilehotspot', 'Mobile hotspot', 'mobile hotspot|hotspot'],
+  ['nightlight', 'Night light', 'night light|nightlight|blue light|blue light filter'], ['display', 'Display', 'display|screen|monitor|resolution|screen resolution|display resolution|scaling|display scaling', 'apps'], ['sound', 'Sound', 'sound|audio|speaker|speakers|sound output|audio output', 'apps'],
+  ['powersleep', 'Power', 'battery|power and battery|power and sleep'], ['powersleep', 'Power', 'power|sleep|energy', 'apps'], ['storagesense', 'Storage', 'disk space'], ['storagesense', 'Storage', 'storage', 'all'], ['printers', 'Printer', 'printers and scanners'], ['printers', 'Printer', 'printer|printers|scanner', 'apps'],
+  ['mousetouchpad', 'Mouse', 'mouse|cursor speed|mouse speed', 'apps'], ['devices-touchpad', 'Touchpad', 'touchpad|trackpad'], ['typing', 'Typing', 'keyboard|typing', 'apps'], ['taskbar', 'Taskbar', 'taskbar|task bar'],
+  ['multitasking', 'Multitasking', 'multitasking|window snapping'], ['multitasking', 'Multitasking', 'snap', 'apps'], ['defaultapps', 'Default apps', 'default app|default apps|default browser|default programs'], ['appsfeatures', 'Installed apps', 'installed apps|apps and features'], ['appsfeatures', 'Installed apps', 'apps', 'apps'],
+  ['startupapps', 'Startup apps', 'startup apps|start up apps|startup programs'], ['startupapps', 'Startup apps', 'startup', 'all'], ['dateandtime', 'Date and time', 'date and time|time and date|clock|time zone|timezone', 'all'], ['regionlanguage', 'Language', 'windows language'], ['regionlanguage', 'Language', 'region|language|language and region|time and language', 'all'],
+  ['windowsupdate', 'Windows Update', 'windows update|windows updates'], ['windowsupdate', 'Windows Update', 'update|updates', 'all'], ['about', 'About this PC', 'about this pc|about my pc'], ['about', 'About this PC', 'about|system information', 'all'], ['lockscreen', 'Lock screen', 'lock screen|lockscreen'],
+  ['personalization-background', 'Background', 'desktop background|desktop wallpaper'], ['personalization-background', 'Background', 'background|wallpaper', 'all'], ['quiethours', 'Focus', 'focus assist'], ['quiethours', 'Focus', 'do not disturb|focus', 'apps'], ['remotedesktop', 'Remote desktop', 'remote desktop'],
+  ['clipboard', 'Clipboard', 'clipboard', 'apps'], ['apps-volume', 'Volume mixer', 'volume mixer|app volume'], ['easeofaccess-display', 'Text size', 'ease of access'], ['easeofaccess-display', 'Text size', 'text size|accessibility', 'all'], ['fonts', 'Fonts', 'font|fonts', 'all'], ['themes', 'Themes', 'windows theme'], ['themes', 'Themes', 'theme|themes', 'all'],
+  ['notifications', 'Notifications', 'notification|notifications', 'all'], ['privacy', 'Privacy', 'privacy', 'all'], ['privacy-webcam', 'Camera', 'camera|webcam', 'all'], ['privacy-microphone', 'Microphone', 'microphone|mic', 'all'], ['privacy-location', 'Location', 'location', 'all'], ['yourinfo', 'Account', 'account|accounts', 'all'], ['personalization', 'Personalisation', 'personalisation|personalization', 'apps'],
+].flatMap(([page, title, names, shared = '']) => names.split('|').map((name) => ({ name, page, title, shared })));
 const PAGES = new Map(SETTINGS.map((s) => [s.name, s]));
 const SWITCHES = /^(?:bluetooth|wifi|night light|nightlight|blue light filter|airplane mode|aeroplane mode|flight mode|mobile hotspot|hotspot|do not disturb|focus assist)$/;
 
@@ -90,7 +92,6 @@ function program(c) {
 }
 const playing = (c) => /(?:^|[-–] )YouTube$/.test(pageTitle(front(c)?.title || ''));
 const inCall = (c) => /^(?:ms-teams|teams|zoom|webex)$/.test(front(c)?.exe || '') || /^Meet [-–]/.test(front(c)?.title || '');
-const PLAIN_PAGE = /^(?:web|gmail|outlookweb|gcalendar|gdrive|github)$/;
 const NO_FORMATS = /^(?:web|vscode|visualstudio|jetbrains|terminal|explorer|github|gcalendar|gdrive|pdf)$/;
 
 const key = (combo, note, about) => ({ kind: 'key', combo, note, ...about });
@@ -270,7 +271,7 @@ P.add(['(close|shut) [(the|my|that)] {name} tab', '(<goto>|open|show me|find|bri
 });
 
 // The browser and its pages.
-P.add('[(open|go|start|launch|give me|get me|make|create|use|i want|i need|have)] [up] [(a|an|another|the)] [new] (incognito|private|inprivate|in private) [(window|tab|mode|browsing|browser|session)] [(window|mode|tab)] [in {browser}]', ({ browser }) => key('ctrl+shift+n', 'Private window', { tab: true, solo: true, ...(browser && { browser: browser.toLowerCase() }) }));
+P.add('[(open|go|start|launch|give me|get me|make|create|use|i want|i need|have)] [up] [(a|an|another|the)] [new] (incognito|private|inprivate|in private) [(window|tab|mode|browsing|browser|session)] [(window|mode|tab)] [in {browser}]', ({ browser }, c, t) => (/^(?:in )?private$/i.test(t) ? null : key('ctrl+shift+n', 'Private window', { tab: true, solo: true, ...(browser && { browser: browser.toLowerCase() }) })));
 P.add(['[(open|make|give me|get me|create|start|launch|pop)] [up] [(a|another)] new window', '(open|make|give me|create) another window'], () => key('ctrl+n', 'New window', { solo: true }));
 P.add('[(open|make|give me|get me|create|start|launch)] [up] [(a|another)] new {browser} window', ({ browser }) => key('ctrl+n', 'New window', { solo: true, tab: true, browser: browser.toLowerCase() }));
 P.add(['(bookmark|favourite|favorite) [(this|the|that)] [(page|site|website|web page|webpage|tab)]', 'bookmark it', '(add|save|put) (this|the|that) [(page|site|website|web page|tab)] (to|in|into) [(my|the)] (bookmarks|favourites|favorites)', '(add|make) [(this|a)] bookmark [(for|of) this [page]]'], () => key('ctrl+d', 'Bookmarked it', { tab: true }));
@@ -445,18 +446,23 @@ P.add(['(raise|increase|boost) <bright> [{small}]', 'make (the|my) (screen|displ
 P.add(['(lower|reduce|decrease) <bright> [{small}]', 'make (the|my) (screen|display|monitor) [{small}] (dimmer|darker) [{small}]', '(dim|darken) (the|my) (screen|display|monitor) [{small}]', '(the|my) screen is too bright'], ({ small }) => shine(false, small));
 
 // Windows settings.
-const settingsPage = (said, c, about) => {
+/** Whether the program in front may have settings of that name itself. */
+const itsOwn = (s, w) => {
+  if (!s.shared || !w || appOf(w) === 'explorer') return false;
+  // A page has no keyboard or power settings, unless it is a call or a program in a tab.
+  return s.shared === 'all' || !isBrowser(w) || /^Meet [-–]|\b(?:Teams|Zoom|Webex|Slack|Discord|WhatsApp|Messenger|Spotify)$/.test(pageTitle(w.title));
+};
+const settingsPage = (said, c, t, about) => {
   const s = PAGES.get(said.toLowerCase());
   if (!s) return null;
   const w = front(c);
-  // Gmail and Slack have a page for notifications too.
-  if (s.shared && w && appOf(w) !== 'explorer') return void c.hints?.push(`the Windows page for this is ms-settings:${s.page} (win+r), unless they mean ${w.exe || 'the program in front'}`);
+  if (itsOwn(s, w) && !/\b(?:windows|computer|pc|laptop|system)\b/i.test(t)) return void c.hints?.push(`these may be settings of ${w.exe || 'the program in front'} itself, or else ms-settings:${s.page} of Windows (win+r)`);
   const name = /^(?:Windows Update|About|Installed|Startup|Default|Volume|Text)/.test(s.title) ? s.title : `${s.title} settings`;
   return openStep(name, { target: name, app: { name, cmd: ['explorer.exe', `ms-settings:${s.page}`] }, ...about });
 };
-P.add(['[(<show>|open the|find|where are|where is|where\'s|get to)] [(the|my)] [(windows|computer|pc)] {page} (settings|setting|options|preferences) [(page|menu|screen)]', '<show> [(the|my)] settings for [(the|my)] {page}', 'open (windows update|the volume mixer|volume mixer)', '(change|adjust) [(the|my)] {page} settings'], ({ page = '' }, c, t) => settingsPage(page || t.replace(/^open (?:the )?/i, ''), c));
-P.add(['(turn|switch) (on|off) [(the|my)] {page}', '(turn|switch) [(the|my)] {page} (on|off)', '(enable|disable) [(the|my)] {page}'], ({ page }, c) => (SWITCHES.test(page.toLowerCase()) ? settingsPage(page, c, { more: true }) : null));
-P.add('(check|look) for [(windows|system)] updates', (_, c, t) => (/windows|system/i.test(t) ? settingsPage('windows update', c, { more: true }) : null));
+P.add(['[(<show>|open the|find|where are|where is|where\'s|get to|change|adjust)] [(the|my)] [(windows|computer|pc|laptop|system)] {page} (settings|setting|options|preferences) [(page|menu|screen)] [(in|on|for) [(my|the|this)] (windows|pc|computer|laptop)]', '<show> [(the|my)] settings for [(the|my)] {page}', 'open (windows update|the volume mixer|volume mixer)'], ({ page = '' }, c, t) => settingsPage(page || t.replace(/^open (?:the )?/i, ''), c, t));
+P.add(['(turn|switch) (on|off) [(the|my)] {page}', '(turn|switch) [(the|my)] {page} (on|off)', '(enable|disable) [(the|my)] {page}'], ({ page }, c, t) => (SWITCHES.test(page.toLowerCase()) ? settingsPage(page, c, t, { more: true }) : null));
+P.add('(check|look) for [(windows|system)] updates', (_, c, t) => (/windows|system/i.test(t) ? settingsPage('windows update', c, t, { more: true }) : null));
 // Windows 11 keeps these behind a key of their own.
 const ELEVEN = !/^10\.0\.1/.test(os.release());
 P.add('<show> [(my|the)] notifications', () => key(ELEVEN ? 'win+n' : 'win+a', 'Opened your notifications'));
@@ -492,7 +498,9 @@ P.add('(play|put on|listen to|put) [some] {q} (on|in|from) (youtube|you tube|spo
 // Searching.
 const NOT_WORTH = /^(?:it|this|that|these|those|them|him|her|me|us|you|something|anything|stuff|everything|one|up|out)$/i;
 const OWN = /^(?:my|our|his|her|their|this|that|these|those|the (?:last|latest|next|first|one|file|order|invoice|email|message)|where|when|if|whether|out)\b/i;
-const lookFor = (q, where, about) => (!q || NOT_WORTH.test(q) ? null : searchStep(q, where, about));
+/** "Google. It's down again.": what follows is a sentence of its own, not something to look for. */
+const ANOTHER = /^(?![\p{L}\p{N}"'“#@$£€+(]|[.-]\w)|[!?…] |\.\.|(?<!\b(?:dr|mr|mrs|ms|st|vs|no|jr|sr|mt|ft|prof|inc|ltd|co|etc|\p{L}))\. /iu;
+const lookFor = (q, where, about) => (!q || NOT_WORTH.test(q) || ANOTHER.test(q) ? null : searchStep(q, where, about));
 P.add('(find|show me|get me|search for|look up|google|search google for|look for|bring up|pull up|find me) [(some|a few)] <picture> of {q}', ({ q }) => (OWN.test(q) || /^(?:me|us|you|him|her)\b/i.test(q) ? null : lookFor(q, 'google images')));
 P.add(['(search|look on|look up on|try) [my] {place} for {q}', '(search|look) [for] [up] {q} (on|in|with|using) [my] {place}', 'search [up] on [my] {place} for {q}', 'look on [my] {place} for {q}', '(go on|go to|open) {place} and (search|look) for {q}'], ({ place: where, q }, c, t) => (/^try\b/i.test(t) && OWN.test(q) ? null : lookFor(q, place(where))));
 P.add('(youtube|google|amazon|ebay|reddit|wikipedia) search [for] {q}', ({ q }, c, t) => lookFor(q, /^\w+/.exec(t)[0].toLowerCase()));
@@ -505,6 +513,8 @@ const somewhere = (q, c) => {
 };
 // "Look up the total in this spreadsheet" is about what is on screen, "Google is down" about Google.
 const lookUp = ({ q }, c, t) => {
+  if (/^(?:google|look up|search)[\s]*[,.!?…-]/i.test(t)) return null; // "Google, really?"
+  if (/^the (?:sub)?(?:total|sum|amount|balance|figures?)\b/i.test(q)) return null; // of something at hand
   if (/^google\b/i.test(t) && /^(?:is|was|isn't|has|had|says?|said|will|won't|can|can't|does|doesn't|just|keeps|and|or|docs?|sheets?|slides?|drive|calendar|maps|meet|chrome|home|pay|keep|photos|forms?|earth|'s)\b/i.test(q)) return null;
   if (/^look up\b/i.test(t) && /^(?:from|at|to|in|here|there|and|for (?:a|one) (?:second|moment|minute)|when|now)\b/i.test(q)) return null;
   if (/^look up\b/i.test(t) && somewhere(q, c)) return null;
@@ -519,4 +529,4 @@ const seekWord = (q) => (!q || JOB.test(q) || q.length > 60 ? null : { kind: 'fi
 P.add(['find the (word|phrase) {q}', 'find {q} on (this|the) page'], ({ q }) => (q.split(' ').length > 3 ? null : seekWord(q)));
 P.add(['(find|search for|look for) the (word|words|phrase|text) {q} (on|in) (this|the) <doc>', 'search (this|the) <doc> for the (word|words|phrase) {q}', 'search (this|the) <doc> for {q}', '(search|look) for {q} (on|in) (this|the) <doc>', 'find "{q}" (on|in) (this|the) <doc>'], ({ q }, c, t) => (/ and /i.test(q) && !/the (?:words|phrase)/i.test(t) ? null : seekWord(q)));
 
-module.exports = { P, SITES, SEARCHES, FRESH, HANDS, SETTINGS, PAGES, bare, siteFor, titled, quote, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, labelOf, front, program, key, keys, snap, turn, sound, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, BROWSER, NOT_WORTH, OWN, PLAIN_PAGE, place, lookFor, somewhere, tabNamed };
+module.exports = { P, SITES, SEARCHES, FRESH, HANDS, SETTINGS, PAGES, bare, siteFor, titled, quote, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, labelOf, front, program, key, keys, snap, turn, sound, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, BROWSER, OWN, place, lookFor, somewhere, tabNamed };

@@ -8,7 +8,7 @@ const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
 const { straight, tidy, loose, repaired, takenBack, secondThought, amended, Phrases } = require('./language');
 const {
-  P, SITES, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, NOT_WORTH, OWN, place, lookFor, somewhere,
+  P, SITES, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, OWN, place, lookFor, somewhere,
 } = require('./phrases');
 const { pageTitle } = require('./guides');
 const { ofSite, fits, isBrowser } = require('./apps');
@@ -137,9 +137,6 @@ function special(t, env) {
   }
   m = /^(?:my (?:town|city|home ?town) is|i live in|set my (?:town|city|location) to) ([\p{L}][\p{L} .,'-]{1,40})$/iu.exec(t);
   if (m) return [{ kind: 'town', name: m[1].replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()) }];
-  if (/^(?:what time is it|what's the time|what is the time|tell me the time)(?: (?:right )?now)?$/i.test(t)) return [{ kind: 'time' }];
-  if (/^(?:what's|what is) (?:the date|today's date|the date today)$/i.test(t) || /^what day is it(?: today)?$/i.test(t)) return [{ kind: 'date' }];
-
   return null;
 }
 const SHOT = { kind: 'screenshot', doing: 'Taking a screenshot', note: 'Took a screenshot' };
@@ -199,26 +196,31 @@ const VOLUME = /^volume(?:up|down)$/, ZOOM = /^ctrl\+[=-]$/;
 const NO_REPEAT = /^(?:alt\+f4|playpause|volumemute|f11|ctrl\+[caxd0f]|win.*)$/;
 /** The other way round, for "too much" and "back a bit". */
 const opposite = (s, how) => (s.kind === 'scroll' ? { ...scroll(s.amount > 0, how) } : s.kind === 'brightness' && s.by ? shine(s.by < 0, how) : VOLUME.test(s.combo) ? turn(s.combo === 'volumedown', how) : ZOOM.test(s.combo) ? key(s.combo === 'ctrl+=' ? 'ctrl+-' : 'ctrl+=', s.combo === 'ctrl+=' ? 'Zoomed out' : 'Zoomed in', { page: true }) : null);
+// "More", "up" and "too much" are said to other people as well, so they count only
+// right after Bob did something, unless they come with his name.
+const SOON = 30000, CLOSE_SOON = 10000;
+const age = (c) => Date.now() - c.last().at;
+const soon = (act) => (gaps, c, t) => (c.forBob || (age(c) < SOON && !c.wondering) ? act(gaps, c, t) : null);
 const levelled = (s) => s.kind === 'scroll' || (s.kind === 'brightness' && s.by) || VOLUME.test(s.combo) || ZOOM.test(s.combo);
 
-R.add('[and] <again>', (_, c) => {
+R.add('[and] <again>', soon((_, c) => {
   const { steps } = c.last();
   const again = steps.every((s) => ['scroll', 'keys'].includes(s.kind) || (s.kind === 'brightness' && s.by) || (s.kind === 'key' && !NO_REPEAT.test(s.combo)));
   return again ? steps.map(({ id, done, ...s }) => s) : null;
-});
-R.add('[and] <more>', (_, c, t) => {
+}));
+R.add('[and] <more>', soon((_, c, t) => {
   const s = c.last().steps.at(-1);
   if (!levelled(s) && !/^ctrl\+[zy]$/.test(s.combo)) return null;
   const small = /\bbit\b|little/i.test(t);
   return small && s.kind === 'scroll' ? scroll(s.amount < 0, 'a bit') : small && VOLUME.test(s.combo) ? turn(s.combo === 'volumeup', 'a bit') : (({ id, done, ...rest }) => rest)(s);
-});
-R.add('<less>', (_, c, t) => opposite(c.last().steps.at(-1), /too much|other way/i.test(t) && !/bit|little/i.test(t) ? '' : c.last().steps.at(-1).kind === 'scroll' ? 'a bit' : /^less$/i.test(t) ? '' : 'a bit'));
-R.add('[(back|go|go back)] (up|down) [{small}] [(again|then)]', ({ small }, c, t) => {
+}));
+R.add('<less>', soon((_, c, t) => opposite(c.last().steps.at(-1), /too much|other way/i.test(t) && !/bit|little/i.test(t) ? '' : c.last().steps.at(-1).kind === 'scroll' ? 'a bit' : /^less$/i.test(t) ? '' : 'a bit')));
+R.add('[(back|go|go back)] (up|down) [{small}] [(again|then)]', soon(({ small }, c, t) => {
   const s = c.last().steps.at(-1), up = /\bup\b/i.test(t);
   return s.kind === 'scroll' ? scroll(up, small) : VOLUME.test(s.combo) || s.kind === 'volume' ? turn(up, small) : s.kind === 'brightness' ? shine(up, small) : null;
-});
-R.add(['[(even|a bit|a little|make it)] (bigger|larger)', '[(even|a bit|a little|make it)] smaller'], (_, c, t) => (ZOOM.test(c.last().steps.at(-1).combo) ? key(/smaller/i.test(t) ? 'ctrl+-' : 'ctrl+=', /smaller/i.test(t) ? 'Zoomed out' : 'Zoomed in', { page: true }) : null));
-R.add('[a bit] (brighter|dimmer|darker)', (_, c, t) => (c.last().steps.at(-1).kind === 'brightness' ? shine(/brighter/i.test(t), /bit/i.test(t) ? 'a bit' : '') : null));
+}));
+R.add(['[(even|a bit|a little|make it)] (bigger|larger)', '[(even|a bit|a little|make it)] smaller'], soon((_, c, t) => (ZOOM.test(c.last().steps.at(-1).combo) ? key(/smaller/i.test(t) ? 'ctrl+-' : 'ctrl+=', /smaller/i.test(t) ? 'Zoomed out' : 'Zoomed in', { page: true }) : null)));
+R.add('[a bit] (brighter|dimmer|darker)', soon((_, c, t) => (c.last().steps.at(-1).kind === 'brightness' ? shine(/brighter/i.test(t), /bit/i.test(t) ? 'a bit' : '') : null)));
 
 R.add('[<same>] (in|with|using) [{which}] [instead]', ({ which = '' }, c) => {
   const s = c.last().steps.at(-1), browser = keyFor(which), target = s.orOpen || (s.kind === 'open' && s.target);
@@ -248,8 +250,8 @@ function lastThing(c) {
 }
 R.add(['(close|shut|quit|kill) (it|that|this) [(down|again|now)]'], (_, c) => {
   const x = lastThing(c);
-  // A while later "it" is more likely what they are looking at than what Bob opened behind it.
-  if (!x || (Date.now() - c.last().at > 20000 && x.w.id !== front(c)?.id)) return null;
+  // A while later "it" may be anything, such as the door.
+  if (!x || (age(c) > CLOSE_SOON && !(c.forBob && x.w.id === front(c)?.id))) return null;
   if (x.page) return key('ctrl+w', 'Closed the tab', { tab: true, files: true, closes: true, browser: '' });
   return { kind: 'close', window: x.w.id, name: x.name, late: true, closes: true, doing: `Closing ${x.name}`, note: `Closed ${x.name}` };
 });
@@ -270,18 +272,18 @@ R.add(['(bring|get|put) (it|that|them|everything) back', '(reopen|restore) (it|t
   if (s.kind === 'window' && s.how === 'minimize' && s.window) return focusOn({ w: { id: s.window }, name: s.name || 'it' });
   return null;
 });
-R.add(['[(go|switch|jump)] [back] to the other one', 'the other one', '(not that one|no) the other one', '<goto> the other {name}'], (_, c) => {
+R.add(['[(go|switch|jump)] [back] to the other one', 'the other one', '(not that one|no) the other one', '<goto> the other {name}'], soon((_, c) => {
   const s = c.last().steps.at(-1);
   if (s.kind !== 'focus' || !c.windows) return null;
   const all = c.windows(), was = all.find((w) => w.id === s.window), twins = all.filter((w) => was && w.exe === was.exe && w.id !== was.id);
   return twins.length === 1 ? focusOn({ w: twins[0], name: s.name }) : null;
-});
+}));
 R.add(['(switch|flip|jump|swap) back [again]', 'back again', 'go back to where i was'], (_, c) => (['focus', 'open'].includes(c.last().steps.at(-1).kind) || c.last().steps.at(-1).combo === 'alt+tab' ? key('alt+tab', 'Switched back') : null));
 
 /** "Excel too", "and Excel", "now YouTube": the same again with another name. */
 function too(text, c) {
   const m = /^(?:(?:and|also|now|then|plus|oh and|and also|and now)[ ,]+)(.{2,30}?)(?:,? (?:too|as well|also|please|then|now))*[.!?]*$/i.exec(text) || /^(.{2,30}?),? (?:too|as well|also)(?: please)?[.!?]*$/i.exec(text);
-  const s = m && c.last().steps.at(-1);
+  const s = m && (c.forBob || age(c) < SOON) && c.last().steps.at(-1);
   if (!s || NOT_A_NAME.test(m[1]) || read(tidy(m[1]), c)) return null;
   if (s.kind === 'open' && !s.query) {
     const found = openable(m[1], c);
@@ -299,6 +301,8 @@ function too(text, c) {
 function follow(text, c) {
   const last = c.last?.();
   if (!last?.steps?.length) return null;
+  c.forBob = /\bbob\b/i.test(text);
+  c.wondering = /\?\s*$/.test(text) && !/\b(?:can|could|would|will|please|mind)\b/i.test(text); // "Again?" is surprise
   const t = tidy(text), bareT = t.replace(/^(?:and|now|then|also) /i, '');
   const found = R.match(t, c)?.steps || (loose(t) !== t && loose(t) && R.match(loose(t), c)?.steps) || (bareT !== t && R.match(bareT, c)?.steps) || too(straight(text), c);
   return found ? [].concat(found) : null;
@@ -320,6 +324,7 @@ const CONDITION = /\s(?:when(?:ever)?|once|as soon as|until|till|unless|if|every
 const PLACES = /^(?:open|folder|tab|focus)$/;
 const sameKind = (a, b) => a.kind === b.kind || (PLACES.test(a.kind) && PLACES.test(b.kind));
 
+const IT = /\b(?:it|that|this|that one|this one)\b/i;
 /** "Open Word, no, Excel": what is left of a sentence once its last change of mind counts. */
 function settled(t, c) {
   const change = secondThought(t);
@@ -327,6 +332,12 @@ function settled(t, c) {
   const parts = change.before.split(SPLIT).filter((p) => tidy(p));
   const last = parts.pop() || '', first = last && matchClause(last, c), kept = parts.join(', ');
   const joined = (s) => (kept ? `${kept}, ${s}` : s);
+  // "Close Spotify, no wait, minimise it": that is Spotify, not whatever happens to be in front.
+  const thing = first?.at(-1);
+  if ((thing?.name || thing?.app || thing?.orOpen) && IT.test(change.after)) {
+    const named = change.after.replace(IT, thing.name);
+    return thing.window && matchClause(named, c)?.at(-1).window === thing.window ? joined(named) : null;
+  }
   if (matchClause(change.after.split(SPLIT)[0], c)) return first || /^\w+$/.test(last) ? joined(change.after) : null;
   if (!first && !/^(?:open|close|go|switch|turn|set|search|google)\b/i.test(tidy(last))) return null;
   for (const s of amended(tidy(last), change.after)) {
@@ -403,13 +414,15 @@ function understand(t, c, depth = 0) {
   return { steps: cut < 0 ? steps : steps.slice(0, cut), complete: false };
 }
 
-/** "...then put it on the left": a clause about what the one before it opened. */
+/** "...then put it on the left", "...and minimise it": about the window that the clause before it opened, which may take a while to come. */
 function chained(text, steps, c) {
   const s = steps.at(-1), t = loose(tidy(text)) || tidy(text);
+  const of = s?.kind === 'open' && s.app ? { of: s.app.name } : null;
+  if (!of && s?.kind !== 'focus') return null;
   const m = /^(?:put|move|snap|dock|stick) (?:it|that) (?:over )?(?:(?:to|on) )?(?:the )?(left|right)(?: (?:half|side))?(?: of (?:the|my) screen)?$/i.exec(t);
-  if (m && s?.kind === 'open' && s.app) return [snap(m[1], { of: s.app.name })];
-  if (m && s?.kind === 'focus') return [snap(m[1])];
-  return null;
+  if (m) return [snap(m[1], of)];
+  const found = of && IT.test(t) && matchClause(t, c);
+  return found?.length === 1 && ((found[0].kind === 'window' && !found[0].window) || found[0].combo === 'win+shift+right') ? [{ ...found[0], ...of }] : null;
 }
 
 /** "New tab and go to YouTube", "open Chrome and YouTube": the page brings its own tab, and its own browser. */
@@ -472,6 +485,27 @@ function planEarly(partial, env) {
   }
   return tag(steps);
 }
+
+// The first sentences take a hundred times as long as those that follow, because every phrase has
+// to be made ready once. Bob does that as he wakes up, a few at a time so that nothing on screen stutters.
+const REHEARSAL = ['Um', 'Open Chrome', 'Switch to Slack', 'Turn it up', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about'];
+let rehearsed = false;
+/** @param others functions of a text that will be asked as well */
+function rehearse(env, others = []) {
+  if (rehearsed) return;
+  rehearsed = true;
+  const jobs = [...P.warmUp(), ...R.warmUp(), ...REHEARSAL.flatMap((say) => [planEarly, plan, ...others].map((fn) => () => fn(say, env)))];
+  const next = () => {
+    for (const end = Date.now() + 4; jobs.length && Date.now() < end; ) {
+      try {
+        jobs.shift()();
+      } catch {} // it was only practice
+    }
+    if (jobs.length) setTimeout(next, 8).unref?.();
+  };
+  setTimeout(next, 8).unref?.();
+}
+
 const isStop = (text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
 
 // "Open the..." followed by a breath: more is coming. After a full stop only
@@ -497,4 +531,4 @@ function careFor({ steps }) {
 const words = (text) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
 const sameWords = (a, b) => words(a).join(' ') === words(b).join(' ');
 
-module.exports = { plan, planEarly, careFor, isStop, isUnfinished, siteFor, clean, words, sameWords };
+module.exports = { plan, planEarly, rehearse, careFor, isStop, isUnfinished, siteFor, clean, words, sameWords };
