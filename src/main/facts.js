@@ -299,22 +299,29 @@ function chance(t) {
   return m && Number.isInteger(a) && Number.isInteger(b) && a < b ? { answer: `${a + roll(b - a + 1) - 1}.`, about: 'number', mood: 'happy' } : null;
 }
 
-// What Bob himself has used up. The session knows how much that is.
+// What Bob himself has used up. parts/spending.js keeps the books and answers.
 const SPENT = /^(?:how much|what) (?:money )?(?:(?:have|did|do) you cost(?: me)?|(?:have i|did i|have we|am i|are we) (?:spent|spend|spending)(?: on (?:you|bob))|(?:has|did) (?:talking to you|this session|this chat|using you) cost(?: me)?)(?: (?:so far|today|now|already|until now|this time|to (?:run|use)))*$/i;
 // "This" may just as well be the kitchen on screen, so it counts only right after a job.
 const JUST_NOW = /^(?:and )?(?:how much|what) (?:did|has) (?:that|this)(?: (?:job|one|last one|request))? cost(?: me| us)?(?: so far)?$/i;
 
+/** Cuts the sentence down to its question. */
+const bare = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|and|well|oh)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?:tell me |work out |calculate |check )?|(?:please )?tell me |do you know |quickly |please )?/i, '').replace(/(?:[\s,]+(?:please|for me|bob|thanks|again|exactly|roughly))+$/i, '');
+
+/** Whether they ask what Bob has cost: 'all' of it, 'that' last thing, or ''. */
+function aboutCost(text) {
+  const t = bare(text);
+  return SPENT.test(t) ? 'all' : JUST_NOW.test(t) ? 'that' : '';
+}
+
 /**
  * An answer that takes no more than arithmetic, a calendar or a clock, or null.
  * @param spoken when typed, "how do you spell" comes with a guess that may be wrong
- * @param recent true when Bob just did something; "how much did that cost" is about him only then
  */
-function facts(text, { now = new Date(), spoken = false, recent = false } = {}) {
-  const t = text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|and|well|oh)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?:tell me |work out |calculate |check )?|(?:please )?tell me |do you know |quickly |please )?/i, '').replace(/(?:[\s,]+(?:please|for me|bob|thanks|again|exactly|roughly))+$/i, '');
+function facts(text, { now = new Date(), spoken = false } = {}) {
+  const t = bare(text);
   if (t.length < 4 || t.length > 90) return null;
-  if (SPENT.test(t) || (recent && JUST_NOW.test(t))) return { about: 'cost', answer: '', job: JUST_NOW.test(t) };
   const found = shares(t) || units(t) || dates(t, now) || elsewhere(t, now) || (spoken && spelling(t)) || chance(t);
   return found ? { mood: 'happy', ...found } : null;
 }
 
-module.exports = { facts, units, dates, dayOf, easter, zoneOf, amount };
+module.exports = { facts, aboutCost, units, dates, dayOf, easter, zoneOf, amount };

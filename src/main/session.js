@@ -158,7 +158,7 @@ class Session extends EventEmitter {
   async start({ voice = true } = {}) {
     if (this.active) return;
     this.active = true;
-    this.cost = this.costAt = this.costOfThat = 0;
+    this.cost = 0;
     this.last = null;
     this.names = [];
     this.lastTalk = Date.now();
@@ -406,7 +406,6 @@ class Session extends EventEmitter {
     }
     if (isStop(text)) return this.stopEverything();
     this.seen = null; // look again
-    [this.costOfThat, this.costAt] = [this.cost - this.costAt, this.cost]; // what the request before this one came to
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;
     this.request = (this.request || 0) + 1;
@@ -484,7 +483,7 @@ class Session extends EventEmitter {
     // A greeting nobody addressed to Bob may be for someone in the room, so the model decides.
     const forBob = !spoken || /\b(?:bob|skydive)\b/i.test(text) || now - this.lastTalk < TALKING_MS;
     const chat = smallTalk(text, { recent: now - this.lastTalk < TALKING_MS });
-    const ready = !wasAsked && ((chat && forBob && chat) || sums(text) || this.fact(text, { spoken, recent: now - this.lastTalk < TALKING_MS }));
+    const ready = !wasAsked && ((chat && forBob && chat) || sums(text) || facts(text, { spoken }));
     if (ready) {
       this.say(text, ready, { stock: !!chat, aside });
       return true;
@@ -495,15 +494,6 @@ class Session extends EventEmitter {
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     this.answer(text);
     return true;
-  }
-
-  /** What takes only arithmetic, a calendar or his own bill to answer. */
-  fact(text, about) {
-    const found = facts(text, about);
-    if (found?.about !== 'cost') return found;
-    if (money(this.cost) === 'nothing') return { answer: 'Nothing so far.', mood: 'happy' };
-    const all = `${money(this.cost)} since you woke me`;
-    return { answer: found.job ? `That cost ${money(this.costOfThat)}. It’s ${all}.` : `It’s ${all}.`, mood: 'happy' };
   }
 
   async sky(text, question, aside) {
@@ -832,14 +822,6 @@ function zoomTo(level, exe) {
   const all = exe === 'firefox' ? FIREFOX_ZOOMS : CHROME_ZOOMS;
   const nearest = all.reduce((a, b) => (Math.abs(b - level) < Math.abs(a - level) ? b : a)), away = all.indexOf(nearest) - all.indexOf(100);
   return { level: nearest, combos: ['ctrl+0', ...Array(Math.abs(away)).fill(away > 0 ? 'ctrl+=' : 'ctrl+-')] };
-}
-
-/** 0.034 to "3 cents" */
-function money(usd) {
-  if (usd < 0.0005) return 'nothing';
-  if (usd < 0.01) return 'less than a cent';
-  const cents = Math.round(usd * 100);
-  return cents < 100 ? `${cents} ${cents === 1 ? 'cent' : 'cents'}` : `$${(cents / 100).toFixed(2)}`;
 }
 
 /** "Took a screenshot", "Pasted it" to "Took a screenshot and pasted it" */

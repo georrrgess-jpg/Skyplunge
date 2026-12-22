@@ -147,6 +147,7 @@ function brain({ local, quick, facts, apps }) {
     if (quick.smallTalk(said)) return 'chat';
     const sum = quick.sums(said);
     if (sum) return `= ${sum.answer}`;
+    if (facts?.aboutCost?.(said)) return '= cost';
     const fact = facts?.facts(said, { now: NOW, spoken: true, recent: true });
     if (fact) return `= ${fact.about || fact.answer}`;
     const sky = quick.weatherQuestion(said);

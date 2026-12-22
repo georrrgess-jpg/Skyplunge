@@ -1,6 +1,7 @@
 'use strict';
 // "How much did that cost?" is answered on this PC, from the books the agent
 // keeps for each request. Asking the model would cost more than many a request.
+const { aboutCost } = require('../facts');
 
 const FRESH_MS = 10 * 60e3; // after this, "that" means something else
 
@@ -68,7 +69,7 @@ function spending({ talk, agent }) {
     if (agent.previousId) agent.note(known);
     return null;
   };
-  const aboutAll = () => `${total()}${free ? ` I did ${free} of ${all} requests on this PC for free.` : ''}`;
+  const aboutAll = () => !last && talk.cost < 0.0005 ? 'Nothing so far.' : `${total()}${free ? ` I did ${free} of ${all} requests on this PC for free.` : ''}`;
 
   talk.use({
     match(text, { running, wasAsked }) {
@@ -76,10 +77,12 @@ function spending({ talk, agent }) {
       const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so)[ ,]+)*(?:bob[ ,]+)?/, '').replace(/,? (?:bob|please)$/, '').trim();
       const fresh = last && Date.now() - last.at < FRESH_MS;
       // During a job "that" is not over yet, but the total can be told without disturbing it.
-      if (TOTAL.some((re) => re.test(t))) return tell(aboutAll);
+      const asked = aboutCost(text);
+      if (asked === 'all' || TOTAL.some((re) => re.test(t))) return tell(aboutAll);
       if (running || !fresh) return null;
-      if (LAST.test(t) && !PRICES.test(about)) return tell(aboutLast);
-      return LAST.test(t) || MAYBE.test(t) ? { care: 'soon', run: async () => passOn() } : null;
+      const that = asked === 'that' || LAST.test(t);
+      if (that && !PRICES.test(about)) return tell(aboutLast);
+      return that || MAYBE.test(t) ? { care: 'soon', run: async () => passOn() } : null;
     },
   });
   return { last: () => last };

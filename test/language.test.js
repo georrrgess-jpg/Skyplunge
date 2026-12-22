@@ -12,13 +12,14 @@ const traps = require('./corpus/traps.json');
 const local = require('../src/main/local');
 const quick = require('../src/main/quick');
 const apps = require('../src/main/apps');
-const { facts } = require('../src/main/facts');
+const { facts, aboutCost } = require('../src/main/facts');
+const spending = require('../src/main/parts/spending');
 const { alike, closest } = require('../src/main/names');
 const { tidy, secondThought, takenBack, number, count, level, compile } = require('../src/main/language');
 const { vocabulary } = require('../src/main/hearing');
 
 const { plan, planEarly, careFor, isUnfinished } = local;
-const kit = { local, quick, facts: { facts }, apps };
+const kit = { local, quick, facts: { facts, aboutCost }, apps };
 
 /** Bob as he was before language.js, from the history of this repository. */
 function before(t) {
@@ -141,7 +142,6 @@ test('facts that take no model', () => {
   for (const q of ['How many ounces in a pint?', 'How many litres in a gallon?', 'How many megabytes in a gigabyte?', 'What time is it in Portland?', 'What time is it in Washington?', 'What time is it in San Juan?', 'How do you spell their?', 'How do you spell Caitlin?']) assert.equal(ask(q), undefined, q);
   for (const [q, a] of [['How many pints in a gallon?', '1 gallon is 8 pints.'], ['How do you spell February?', 'February: F, E, B, R, U, A, R, Y.']]) assert.equal(ask(q), a, q);
   assert.equal(ask('How do you spell neccessary?', { spoken: false }), undefined, 'typed, it may be wrong already');
-  assert.equal(ask('How much did that cost?', { recent: false }), undefined, 'something in a shop');
 });
 
 test('sums with numbers in words, the British way as well', () => {
@@ -440,12 +440,12 @@ test('a key that deletes or confirms is not waved through because it comes in th
 
 test('says what he cost', async (t) => {
   const r = await ready(t, [CHROME]);
+  spending({ talk: r.talk, agent: r.agent });
   await r.tell('What have you cost so far?');
   assert.equal(r.captions.at(-1), 'Nothing so far.');
-  r.talk.addCost(0.012, true);
+  r.talk.addCost(0.043, true);
   await r.tell('Scroll down');
-  r.talk.addCost(0.031, true);
-  await r.tell('How much did that cost?');
-  assert.equal(r.captions.at(-1), 'That cost 3 cents. It’s 4 cents since you woke me.');
+  await r.tell('And how much did that cost?');
+  assert.equal(r.captions.at(-1), 'Nothing. I did that on this PC without asking OpenAI. Since you woke me it’s about 4 cents, speech included.');
   assert.equal(r.requests.length, 0);
 });
