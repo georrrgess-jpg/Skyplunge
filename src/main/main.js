@@ -18,7 +18,7 @@ const { Weather, townFromZone } = require('./weather');
 const { Chat } = require('./chat');
 const { LINES } = require('./quick');
 const { Clip } = require('./clip');
-const { busyMap } = require('./busy');
+const { busyMap, wordsAt } = require('./busy');
 const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
@@ -245,7 +245,10 @@ function wire() {
     if (overlay.getBounds().x !== display.bounds.x || overlay.getBounds().y !== display.bounds.y) overlay.setBounds(overlayBounds(display));
     const kx = display.bounds.width / d.shot.w, ky = display.bounds.height / d.shot.h;
     const { op, label, color, size, fill, thick, image, svg, strokes } = d;
-    send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })), busy: label ? busyMap(d.shot.look) : null });
+    // A bubble and an arrow stop at the edge of the words that they are about.
+    const on = op === 'bubble' ? wordsAt(d.shot.look, d.x / d.shot.w, d.y / d.shot.h) : op === 'arrow' ? wordsAt(d.shot.look, d.x2 / d.shot.w, d.y2 / d.shot.h) : null;
+    const words = on && { x: on.x * display.bounds.width, y: on.y * display.bounds.height, w: on.w * display.bounds.width, h: on.h * display.bounds.height };
+    send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, words, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })), busy: label ? busyMap(d.shot.look) : null });
   });
   input.on('glide', (g) => {
     if (hovering) {

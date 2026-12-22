@@ -18,6 +18,8 @@ const EXPORT_MS = 8000;
 // Words after which the board will most likely be wanted.
 const DRAWN = /\b(?:draw|sketch|paint|diagram|flow ?chart|chart|graph|plot|mind ?map|timeline|infographic|visuali[sz]e|roadmap|gantt|venn)\b/i;
 const FRESH_MS = 45000, NEAR_MS = 300000; // how long "it" and "the chart" are surely about the board
+const POINTED_MS = 15000; // how long a pointer moved onto the board says that they look at it
+const NUDGE = 4, LEAP = 500; // pixels between two looks at the pointer: less is a shaky table, more is no hand
 
 /** A name that Windows accepts for a file. */
 const fileName = (title) => (String(title || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Picture from Bob');
@@ -27,6 +29,7 @@ module.exports = (ctx) => {
   let win = null, loaded = null; // the window and a promise of its page
   let item = null, count = 0; // what is on the board
   let rect = null, over = false, holding = false, watch = null;
+  let rest = null, pointed = 0; // where the pointer last lay since the panel is there, and when the user last moved it on the panel
   let dark = settings.get('boardDark') === true;
   const listeners = new Set(), heardLook = new Set(), jobs = new Map(); // jobs: exports and paintings under way
   let font = null;
@@ -70,7 +73,12 @@ module.exports = (ctx) => {
     const p = screen.getCursorScreenPoint(), b = win.getBounds();
     const x = p.x - b.x, y = p.y - b.y;
     const on = x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
-    const next = on && !(input.bobMovedLast && !agent.approval);
+    const bobs = input.gliding || input.bobMovedLast;
+    // A pointer that lay there before the board opened says nothing, nor does one that Bob has moved.
+    const way = rest ? Math.hypot(p.x - rest.x, p.y - rest.y) : 0;
+    if (way > NUDGE || bobs || !rest) rest = p;
+    if (way > NUDGE && way < LEAP && !bobs) pointed = on ? Date.now() : 0;
+    const next = on && !(bobs && !agent.approval);
     if (next === over) return;
     over = next;
     pass(!next);
@@ -100,7 +108,8 @@ module.exports = (ctx) => {
     watch = null;
     over = holding = false;
     pass(true);
-    rect = null;
+    rect = rest = null;
+    pointed = 0;
     win?.hide();
   }
 
@@ -138,7 +147,9 @@ module.exports = (ctx) => {
   });
   ctx.onSettings?.((s) => {
     tell('settings', s);
+    const before = touched;
     heardLook.forEach((fn) => fn());
+    touched = before; // it is only drawn again, nobody has used it
   });
 
   /** Has the page do something that takes a moment, and waits for the outcome. */
@@ -159,11 +170,11 @@ module.exports = (ctx) => {
   const used = () => (touched = { at: Date.now(), request: talk.request || 0, front: front() });
 
   /**
-   * fresh: they have just seen or used the board and asked for nothing else since, or are pointing at it.
+   * fresh: they have just seen or used the board and asked for nothing else since, or have just moved the pointer onto it.
    * near: it is a while ago, but they are still at the same window.
    */
   function attention() {
-    if (over || holding) return { fresh: true, near: true };
+    if (holding || (over && Date.now() - pointed < POINTED_MS)) return { fresh: true, near: true };
     if (!item || !touched || front() !== touched.front) return { fresh: false, near: false };
     const ago = Date.now() - touched.at;
     return { fresh: ago < FRESH_MS && (talk.request || 0) - touched.request <= 1, near: ago < NEAR_MS };
@@ -297,7 +308,12 @@ module.exports = (ctx) => {
     warm: open,
   };
   const sketch = (agent.sketch = new Sketch(api));
-  agent.on?.('finished', () => sketch.settle());
+  agent.on?.('finished', () => {
+    sketch.settle();
+    // They pressed stop before the model heard of it, and will ask for something else now.
+    if (sketch.objection) agent.lastReport = agent.lastReport?.replace(sketch.objection, '');
+    sketch.objection = null;
+  });
   /** What the model is told of the board when a conversation starts afresh. */
   agent.onBoard = () => {
     if (!item || item.waiting || !(item.svg || item.image)) return '';

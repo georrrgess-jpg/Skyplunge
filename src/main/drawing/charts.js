@@ -33,7 +33,7 @@ function readData(lines, problems, { pairs = false, one = false } = {}) {
     });
     if (got.some(Boolean)) {
       samples.push(...got);
-      rows.push({ label: it.label, sub: it.sub, icon: it.icon, color: it.color, v: got.map((g) => g?.value ?? null), group });
+      rows.push({ label: it.label, sub: it.sub, icon: it.icon, color: it.color, v: got.map((g) => g?.value ?? null), from: got, group });
     } else if (cells.length > 1 && !rows.length && !series.length) series = cells.map((c) => item(c));
     else if (cells.length <= 1 && (!cells[0] || cells[0] === line.trim())) group = item(line);
     else if (odd++ < 2) problems.push(`"${line.slice(0, 50)}" has no plain number in it`);
@@ -55,7 +55,9 @@ function readData(lines, problems, { pairs = false, one = false } = {}) {
     if (series.length > 8) problems.push('only eight series can be told apart'), series.splice(8);
     rows.forEach((r) => (r.v = series.map((_, i) => r.v[i] ?? null)));
   }
-  const unit = about.unit || about.units || '';
+  const unit = about.unit || about.units || '', goal = goalOf(about)?.from, named = (s) => s && (s.before || s.after);
+  if (/^[$€£¥%]$/.test(unit) && samples.some(named)) samples.forEach((s) => s && !named(s) && (s[unit === '%' ? 'after' : 'before'] = unit));
+  if (named(goal)) samples.push(goal);
   if (!pairs && !unitOf(samples)) problems.push('the numbers have different units and cannot be compared; give all of them the same one, or draw a table');
   const base = style(samples), show = unit && samples.filter(Boolean).every((s) => !s.before && !s.after) ? (v, o) => (o?.plain && !/^[$€£¥%°]/.test(unit) ? base(v, o) : /^[$€£¥]/.test(unit) ? `${unit}${base(v, o)}` : `${base(v, o)}${/^[%°]/.test(unit) ? '' : '\u00a0'}${unit}`) : base;
   const after = unitOf(samples)?.after || (/^[$€£¥%°]/.test(unit) ? '' : unit), word = after.length > 4 ? after : ''; // too long to stand at every step of a scale
@@ -68,7 +70,7 @@ const goalOf = (about) => {
   const s = about.goal || about.target;
   if (!s) return null;
   const [name, rest] = pair(s), g = readNumber(rest ?? s) || readNumber(list(s)[0] || '');
-  return g && { value: g.value, label: rest ? name : 'Goal' };
+  return g && { value: g.value, label: rest ? name : 'Goal', from: g };
 };
 
 /** The numbers beside the grid and the lines that go with them. @returns the scale */
@@ -379,7 +381,10 @@ function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   };
   const [x0, x1] = range(xs), [y0, y1] = range(ys), plain = style([]);
   // Two numbers of different kinds: each axis is written like its own.
-  const own = (i) => style(rows.map((r) => ({ value: r.v[i], before: '', after: '' })));
+  const own = (i) => {
+    const from = rows.map((r) => r.from[i]), show = style(from), long = unitOf(from)?.after.length > 4;
+    return (v, o) => show(v, { ...o, plain: long && !!o?.free }); // a long unit takes too much room beside a scale
+  };
   const showX = own(0), showY = own(1), left = gutter(y0, y1, showY), w = W - left - 14;
   const groups = [...new Set(rows.map((r) => r.group))], hue = (r) => r.color ?? r.group?.color ?? (groups.length > 1 ? groups.indexOf(r.group) : 0);
   let top = 0;

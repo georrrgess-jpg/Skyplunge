@@ -129,3 +129,88 @@ test('a label covers calm parts of the screen rather than words', async () => {
   const places = [...placeLabels(list, { w: W, h: H, busy: busyMap(menu) }).values()];
   assert.equal(new Set(places.map((q) => q.x)).size, 1, places.map((q) => `${q.x} ${q.y}`).join(', '));
 });
+
+/** A page in grey, 384 by 216, on which words are written: [left, top, right, bottom] in pixels of the screen. */
+const pageWith = (...words) => {
+  const look = new Uint8Array(384 * 216).fill(250);
+  for (const box of words) {
+    const [x0, y0, x1, y1] = box.map((v) => Math.round(v / 5));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) look[y * 384 + x] = (x + y) % 3 ? 90 : 215;
+  }
+  return look;
+};
+// A menu on the left; beside it a caption, a large figure and the first column of a table.
+const MENU = [[30, 180, 115, 195], [30, 225, 105, 240], [30, 270, 70, 285], [30, 315, 70, 330], [30, 360, 95, 380]];
+const FIGURE = [295, 190, 430, 215], BESIDE = [[295, 160, 400, 175], [300, 315, 385, 330], [300, 365, 415, 380], [300, 415, 400, 430], [300, 465, 395, 480], [705, 190, 820, 215]];
+const boxOf = ([x0, y0, x1, y1]) => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+
+test('the words that a point is on are found, and nothing is made up where there are none', () => {
+  const { wordsAt } = require('../src/main/busy'), look = pageWith(...MENU, FIGURE, ...BESIDE), r = dice(7);
+  for (let y = 60; y < 180; y++) for (let x = 180; x < 300; x++) look[y * 384 + x] = r() * 255; // a photograph
+  const at = (x, y, l = look) => {
+    const b = wordsAt(l, x / W, y / H);
+    return b && [b.x * W, b.y * H, (b.x + b.w) * W, (b.y + b.h) * H].map(Math.round);
+  };
+  for (const box of [...MENU, FIGURE]) assert.deepEqual(at((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), box);
+  assert.deepEqual(at(72, 172), MENU[0], 'also a little beside it');
+  assert.equal(at(180, 230), null, 'nothing there');
+  assert.equal(at(1200, 600), null, 'a picture is no word');
+  // An entry with a colour behind it, in a dark window.
+  const dark = pageWith(MENU[1]).map((v) => 255 - v);
+  for (let y = 43; y < 50; y++) for (let x = 3; x < 45; x++) dark[y * 384 + x] += 14;
+  assert.deepEqual(at(70, 232, dark), MENU[1]);
+  assert.equal(at(70, 232, new Uint8Array(9)), null);
+  assert.equal(at(-5, 2000), null);
+});
+
+test('the labels of five entries of a menu leave the large figure free, and no tail ends on a word', async () => {
+  const { placeLabels, reach } = await import('../src/renderer/marks.js'), { busyMap } = require('../src/main/busy');
+  const busy = busyMap(pageWith(...MENU, FIGURE, ...BESIDE)), labels = [];
+  for (const [i, box] of MENU.entries()) {
+    labels.push({ id: i, w: [170, 243, 202, 280, 180][i], h: 52, gap: 19, sides: ['above', 'below', 'right', 'left'], target: { ...boxOf(box), off: 4 } });
+    const spots = placeLabels(labels, { w: W, h: H, keep: [BAR], busy });
+    for (const l of labels) l.was = spots.get(l.id);
+  }
+  const boxes = labels.map((l) => ({ ...l.was, w: l.w, h: l.h })), say = boxes.map((b) => `${Math.round(b.x)} ${Math.round(b.y)}`).join(', ');
+  assert.equal(new Set(boxes.map((b) => b.x)).size, 1, `one column: ${say}`);
+  boxes.reduce((a, b) => (assert.ok(b.y >= a.y + a.h + 8, 'in order'), b));
+  const words = [...MENU, FIGURE, BESIDE.at(-1)].map(boxOf);
+  boxes.forEach((b, i) => {
+    for (const word of words) assert.ok(!meet(b, word), `label ${i} covers a word: ${say}`);
+    assert.ok(b.y + b.h > MENU[0][1] - 90 && b.y < MENU[4][3] + 130, `not far from the menu: ${say}`);
+    const end = reach(labels[i].target, b);
+    for (const word of words) assert.ok(!meet({ x: end.x, y: end.y, w: 0, h: 0 }, { x: word.x - 2, y: word.y - 2, w: word.w + 4, h: word.h + 4 }), `tail ${i} ends on a word`);
+  });
+});
+
+test('a tail ends at the edge that faces the label, an arrow at the edge of the words it points at', async () => {
+  const { reach, stopAt } = await import('../src/renderer/marks.js'), thing = { x: 100, y: 100, w: 90, h: 20, off: 4 };
+  const from = (x, y, t = thing) => Object.values(reach(t, { x, y, w: 200, h: 50 })).map(Math.round);
+  assert.deepEqual(from(400, 85), [194, 110], 'right');
+  assert.deepEqual(from(-250, 85), [96, 110], 'left');
+  assert.deepEqual(from(45, 160), [145, 124], 'below');
+  assert.deepEqual(from(45, 20), [145, 96], 'above');
+  assert.deepEqual(from(300, 0, { x: 97, y: 97, w: 6, h: 6 }), [100, 100], 'a bare point is pointed at itself');
+  const [x, y] = from(400, 300, { x: 100, y: 100, w: 80, h: 80, round: true });
+  assert.ok(Math.abs(Math.hypot(x - 140, y - 140) - 40) < 1.5, 'on the line of a circle');
+  const tip = (a, b, box = thing) => Object.values(stopAt(a, b, box)).map(Math.round);
+  assert.deepEqual(tip({ x: 145, y: 400 }, { x: 145, y: 110 }), [145, 125]);
+  assert.deepEqual(tip({ x: 400, y: 110 }, { x: 145, y: 110 }), [195, 110]);
+  const [, low] = tip({ x: 0, y: 300 }, { x: 145, y: 110 });
+  assert.equal(low, 125, 'slanting in from below');
+  for (const [a, b, box] of [[{ x: 0, y: 0 }, { x: 700, y: 500 }], [{ x: 0, y: 0 }, { x: 145, y: 110 }, null], [{ x: 110, y: 105 }, { x: 170, y: 110 }]]) assert.deepEqual(tip(a, b, box), [b.x, b.y], 'nothing to stop at');
+});
+
+test('no tail runs through another label', async () => {
+  const { placeLabels, reach } = await import('../src/renderer/marks.js');
+  // Three entries of a menu at the top, each with a label wider than itself.
+  const labels = [[110, 145], [172, 205], [232, 275]].map(([a, b], i) => ({ id: i, w: 230, h: 52, gap: 19, sides: ['above', 'below', 'right', 'left'], target: { x: a, y: 20, w: b - a, h: 15, off: 4 } }));
+  const spots = placeLabels(labels, { w: W, h: H, keep: [BAR] });
+  for (const l of labels) {
+    const s = { ...spots.get(l.id), w: l.w, h: l.h }, end = reach(l.target, s), from = { x: Math.max(s.x, Math.min(end.x, s.x + s.w)), y: Math.max(s.y, Math.min(end.y, s.y + s.h)) };
+    for (const o of labels) for (let t = 0; o !== l && t <= 1; t += 0.02) {
+      const p = { x: from.x + (end.x - from.x) * t, y: from.y + (end.y - from.y) * t, w: 0, h: 0 };
+      assert.ok(!meet(p, { ...spots.get(o.id), w: o.w, h: o.h }), `${l.id} through ${o.id}`);
+    }
+  }
+});

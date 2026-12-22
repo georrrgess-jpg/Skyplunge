@@ -238,6 +238,29 @@ test('figures of an infographic are read whole and stand in one row', () => {
   assert.equal(right[2], right[4]);
 });
 
+test('every number keeps the sign it was given, and the scale has none when they differ', () => {
+  const page = (head, body) => said(draw(head, body)), has = (all, ...want) => want.forEach((v) => assert.ok(all.includes(v), `${v} in ${all.join(' | ')}`));
+  has(page('bar Costs', 'Rent: $1,200\nFood: 450 €\nFun: 12%'), '$1,200', '450\u00a0€', '12%');
+  has(page('bar Costs', 'Rent: $2.50\nFood: €3\nTax: £1.2M'), '$2.50', '€3', '£1.2M');
+  const lines = page('line Shop', 'series: Revenue, Margin\nQ1: $12, 40%\nQ2: $15, 42%');
+  has(lines, '$15', '42%', '40');
+  assert.ok(!lines.includes('40%'), 'a step of the scale is no share');
+  assert.ok(!page('bar Costs', 'Rent: $12\nFun: 12%').some((v) => /12%.*12%/.test(v)));
+  assert.equal(page('bar Costs', 'Rent: $12\nFun: 12%').filter((v) => v === '12%').length, 0, 'dollars are not shown as a share');
+  has(page('bar Costs', 'goal: Budget: $500\nRent: 450\nFood: 300'), 'Budget $500', '$450');
+  has(page('scatter Phones', 'x: Price\ny: Liked by\nA: $120, 40%\nB: $300, 50%'), '$200', '45%');
+  const seen = page('funnel Shop', 'Seen: $1,200\nBought: 40 €');
+  has(seen, '$1,200');
+  assert.ok(!seen.includes('3%'), 'no share of one in the other');
+  has(page('bar Wait', 'A: <5\nB: 10'), '<5', '10');
+  // The same unit by another name is no reason to complain.
+  for (const [body, ...want] of [['A: €450\nB: 300 €', '€450', '€300'], ['A: $450\nB: 300 USD', '$450', '$300'], ['A: 1 person\nB: 3 people', '1\u00a0person', '3\u00a0people'], ['A: 2 hours\nB: 3 h']]) {
+    const made = draw('bar X', body);
+    assert.deepEqual(made.problems, [], body);
+    has(said(made), ...want);
+  }
+});
+
 test('numbers in a chart are written alike and honestly', () => {
   const page = (head, body) => said(draw(head, body));
   const pie = page('donut Share', 'Us: 99.5%\nThem: 0.5%');
@@ -337,11 +360,11 @@ test('lines under a diagram belong to it, with or without a bar in front, until 
   assert.deepEqual(stream('diagram flow Tea\n| Boil -> Pour\nPour -> Wait: 3 min\n  open the lid -> Drink\n\n- Enjoy\nsay There.\ndone Ready'), ['diagram flow Tea', '| Boil -> Pour', '| Pour -> Wait: 3 min', '|   open the lid -> Drink', '| - Enjoy', 'diagram end', 'say There.', 'done Ready']);
   assert.deepEqual(stream('diagram table Plans\n| | Free | Pro |\n| Price | 0 | 9 |'), ['diagram table Plans', '| | Free | Pro |', '| Price | 0 | 9 |', 'diagram end']);
   // What Bob says or types afterwards may hold an arrow itself, or begin like a sentence.
-  for (const last of ['done Here you go: boil → steep → drink.', 'say Here it is -- have a look', 'say Sales rose => good news', 'Done There it is.', 'Done.', 'type a => b', 'click 300 200 the arrow ->', 'board copy']) {
+  for (const last of ['done Here you go: boil → steep → drink.', 'say Here it is -- have a look', 'say Sales rose => good news', 'Done There it is.', 'Done.', 'Say Here you go.', 'SAY hi', 'Say Boil → steep → drink.', 'Ask Which size would you like?', 'Confirm Shall I send it?', 'Confirm shall I send it to “Anna”?', 'type a => b', 'click 300 200 the arrow ->', 'board copy']) {
     assert.deepEqual(stream(`diagram steps Tea\n| Boil\n| Pour\n${last}`), ['diagram steps Tea', '| Boil', '| Pour', 'diagram end', last]);
   }
   // Without their bar these begin like a command and are none.
-  for (const line of ['Done -> Archive', 'done -> archive', 'right side -> left side', 'box office: 12', 'open the lid -> pour', 'step 1: Mix']) assert.deepEqual(stream(`diagram flow Tea\n${line}`), ['diagram flow Tea', `| ${line}`, 'diagram end']);
+  for (const line of ['Done -> Archive', 'done -> archive', 'right side -> left side', 'box office: 12', 'open the lid -> pour', 'step 1: Mix', 'Say sorry', 'Say sorry -> End', 'Say Sorry -> End', 'Ask the customer', 'Ask Anna -> In stock?', 'Confirm the order', 'Done 12', 'Done 45%', 'Done: 12', 'Say: hello']) assert.deepEqual(stream(`diagram flow Tea\n${line}`), ['diagram flow Tea', `| ${line}`, 'diagram end']);
   assert.equal(parseLine('Done. Enjoy!').text, 'Enjoy!');
   assert.deepEqual(stream('click 1 2 a\nsay hi'), ['click 1 2 a', 'say hi'], 'nothing changes elsewhere');
   assert.equal(parseLine('| Price | 0 | 9').text, 'Price | 0 | 9');
@@ -376,6 +399,32 @@ test('the model draws in one reply, hears what was wrong in one line, and is tol
   await r.talk.submit('add a day for cleaning to the plan');
   await r.idle();
   assert.match(r.lastText(), /On the board: diagram gantt Move/);
+});
+
+test('what is not right about a diagram is said in the same job, once, and never with what they ask for next', async (t) => {
+  const r = rig(t), b = board();
+  await r.talk.start();
+  r.agent.sketch = new Sketch(b);
+  r.script.push({ text: 'diagram bar Costs\n| Rent: $1,200\n| Food: 450 €\ndone Here are your costs.\n' }, { text: 'diagram bar Costs\n| Rent: $1,200\n| Food: $490\ndone Here they are in dollars.\n' });
+  await r.talk.submit('draw a chart of my costs');
+  await r.idle();
+  assert.equal(r.requests.length, 2);
+  assert.match(r.lastText(), /"diagram bar Costs." is on the board, but the numbers have different units.*1 later command was not run/s);
+  assert.match(r.captions.at(-1), /in dollars/);
+  assert.match(b.shown.at(-1).svg, />\$490</);
+  r.agent.sketch.settle();
+  r.script.push({ text: 'diagram bar Trip\n| Fuel: $40\n| Hotel: 90 €\ndone Here.\n' }, { text: 'diagram bar Trip\n| Fuel: $40\n| Hotel: 90 €\ndone Two currencies, as you asked.\n' });
+  await r.talk.submit('draw the trip, keep both currencies');
+  await r.idle();
+  assert.equal(r.requests.length, 4, 'not a second time');
+  r.agent.sketch.settle();
+  r.script.push({ text: 'diagram edit\n| + Food: $20\ndone Added.\n' });
+  await r.talk.submit('add twenty dollars for food');
+  await r.idle();
+  assert.equal(r.requests.length, 5, 'nor for what was like that before');
+  await r.talk.submit('open notepad');
+  await r.idle();
+  assert.doesNotMatch(r.lastText(), /units|Diagram/);
 });
 
 test('a diagram keeps its direction while it is written, and turns around only for a good reason', () => {

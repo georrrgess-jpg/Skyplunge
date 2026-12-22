@@ -32,6 +32,7 @@ class Sketch {
     this.last = null; // { id, head, lines, title } what was drawn last, also after it was put away
     this.draft = null; // what is being written
     this.begun = null; // the id under which it is already on the board
+    this.told = new Set(); // what the model has heard about its diagrams during this job, as once is enough
     board.onLook?.(() => this.redraw());
   }
 
@@ -65,8 +66,9 @@ class Sketch {
     this.draft = null;
   }
 
-  /** The model was interrupted: what it had written so far stays. */
+  /** The job is over or was interrupted: what the model had written so far stays. */
   settle() {
+    this.told.clear();
     if (!this.draft) return;
     try {
       this.finish();
@@ -82,14 +84,15 @@ class Sketch {
     this.took = Date.now() - from; // a large one is drawn less often, so that Bob has time for everything else
   }
 
-  /** @returns what the model should know, as short sentences; throws when nothing can be drawn */
+  /** @returns what is wrong with it that the model has not heard yet, as short sentences; throws when nothing can be drawn */
   finish() {
     const { draft } = this;
     if (!draft) return [];
     this.drop();
     const next = draft.edit ? this.changed(draft) : { head: draft.head, lines: draft.lines };
     if (!next.lines.length) throw new Error('the lines of the diagram are missing; write each on a line of its own starting with "| "');
-    return this.put(next, false);
+    const known = (draft.edit && this.last.problems) || [];
+    return this.put(next, false).filter((p) => !known.includes(p) && !this.told.has(p) && this.told.add(p));
   }
 
   /** The same diagram moves into its new shape; another one replaces it. */
@@ -119,8 +122,9 @@ class Sketch {
     this.begun = growing ? id : null;
     if (growing) this.draft.id = id;
     if (!closed) this.board.show({ id, kind: 'diagram', title: made.title || lines[0]?.slice(0, 40) || 'Diagram', source: `diagram ${head}\n${lines.map((l) => `| ${l}`).join('\n')}`, svg: made.svg, scene: made.scene, growing });
-    if (!growing) this.last = { id, head, lines, title: made.title, kind: made.kind, picture: made.kind === 'parts' ? picture : null };
-    return made.problems.slice(0, 4);
+    const problems = [...new Set(made.problems)].slice(0, 4);
+    if (!growing) this.last = { id, head, lines, title: made.title, kind: made.kind, picture: made.kind === 'parts' ? picture : null, problems };
+    return problems;
   }
 
   /** Paper or colour have changed. */

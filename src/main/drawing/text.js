@@ -131,11 +131,11 @@ function readNumber(text) {
   else digits = digits.replace(',', '.');
   const n = Number(digits);
   if (!Number.isFinite(n)) return null;
-  const before = (m[1] + m[3]).trim(), unit = m[6].trim();
+  const [, rough, before] = /^([<>≤≥≈~]?)\s*(.*)$/.exec((m[1] + m[3]).trim()), unit = m[6].trim();
   // "5 m" is five metres when it stands apart, "$5m" and "5M" are millions.
   const times = m[5] ? SCALE[m[5].toLowerCase()] : 1;
   const metres = m[5] === 'm' && !before && /\dm|\d\s+m/.test(text);
-  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1, digits: (/\.(\d+)$/.exec(digits) || ['', ''])[1].length };
+  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), rough, before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1, digits: (/\.(\d+)$/.exec(digits) || ['', ''])[1].length };
 }
 
 const trim = (s) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
@@ -153,28 +153,39 @@ function tidy(value, { compact = false, digits = 3 } = {}) {
   return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
 }
 
+/** One thing by several names. */
+const SAME = { usd: '$', 'us$': '$', dollar: '$', eur: '€', euro: '€', gbp: '£', percent: '%', person: 'people', hr: 'h', hour: 'h', minute: 'min', second: 'sec', s: 'sec' };
+const kindOf = (s) => `${s.before} ${s.after}`.toLowerCase().split(/\s+/).filter(Boolean).map((w) => w.replace(/(..)s$/, '$1')).map((w) => SAME[w] || w).join(' ');
+
 /** The one unit all numbers share, as { before, after }, or null when they differ: "$5" and "40%". Those without any go along. */
 function unitOf(samples) {
-  const some = samples.filter((s) => s && (s.before || s.after)), key = (s) => `${s.before} ${s.after.toLowerCase().replace(/s$/, '')}`;
+  const some = samples.filter((s) => s && (s.before || s.after));
   if (!some.length) return { before: '', after: '' };
-  if (some.some((s) => key(s) !== key(some[0]))) return null;
-  return some.reduce((a, b) => (b.after.length > a.after.length ? b : a)); // "cups" rather than "cup"
+  if (some.some((s) => kindOf(s) !== kindOf(some[0]))) return null;
+  return some.find((s) => s.before) || some.reduce((a, b) => (b.after.length > a.after.length || (b.after.length === a.after.length && b.value > a.value) ? b : a)); // "cups" rather than "cup"
 }
 
 /**
  * Writes numbers the way they were given: with their currency, percent sign or
- * unit, and all with the same number of decimals.
+ * unit, and all with the same number of decimals. With different units each
+ * keeps its own, and the scale and sums, which are none of them, have no unit.
  * @returns (value, { free, plain }) => text; free: only as many decimals as it takes, for the steps of a scale; plain: without the word behind it
  */
 function style(samples) {
-  const list = samples.filter(Boolean), { before, after } = unitOf(list) || { before: '', after: '' };
+  const list = samples.filter(Boolean), shared = unitOf(list);
+  const given = (value) => {
+    const own = list.filter((q) => q.value === value);
+    return own.every((q) => q.rough === own[0].rough && kindOf(q) === kindOf(own[0])) ? own[0] : null;
+  };
+  if (!shared) return (value, options = {}) => (options.free || !given(value) ? tidy(value, options) : style([given(value)])(value, options));
+  const { before, after } = shared;
   const compact = list.some((s) => s.scaled) || list.some((s) => Math.abs(s.value) >= 1e6);
   const most = compact ? 0 : Math.min(3, Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
   return (value, { free = false, plain = false, ...options } = {}) => {
     const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
-    const own = plain ? '' : list.find((q) => q.value === value && q.after)?.after || after; // "1 cup" but "3 cups"
-    const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own;
-    return n.startsWith('−') ? `−${before}${n.slice(1)}${unit}` : `${before}${n}${unit}`;
+    const own = plain ? '' : list.find((q) => q.value === value && q.after && q.before === before)?.after || after; // "1 cup" but "3 cups"
+    const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own, rough = (!free && given(value)?.rough) || ''; // "<5" is said of that one alone
+    return n.startsWith('−') ? `${rough}−${before}${n.slice(1)}${unit}` : `${rough}${before}${n}${unit}`;
   };
 }
 

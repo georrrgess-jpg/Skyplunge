@@ -138,18 +138,46 @@ export function sweep({ x, y, w, h }) {
 
 // ------------------------------------------------------------------- labels ---
 const EDGE = 14, TOP = 14;
+const ORDER = 250; // so much a label may cost more in a column than elsewhere
 const SIDES = { below: [0, 1], above: [0, -1], right: [1, 0], left: [-1, 0] };
 const over = (a, b, by = 0) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + by) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + by);
 const holds = (r, p, by) => p.x > r.x - by && p.x < r.x + r.w + by && p.y > r.y - by && p.y < r.y + r.h + by;
 /** How far a rectangle is from another. */
 const between = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
 
+/**
+ * Where the tail of a label ends: at the edge of the thing that faces the label,
+ * and never on it. A bare point is pointed at itself.
+ * @param t the thing, { round: true } for a circle, { off } for how far beside it  @param s the label  @returns { x, y }
+ */
+export function reach(t, s) {
+  const cx = t.x + t.w / 2, cy = t.y + t.h / 2, lx = s.x + s.w / 2, ly = s.y + s.h / 2;
+  if (Math.max(t.w, t.h) < 8) return { x: cx, y: cy };
+  if (t.round) {
+    const a = Math.atan2((ly - cy) / t.h, (lx - cx) / t.w);
+    return { x: cx + (Math.cos(a) * t.w) / 2, y: cy + (Math.sin(a) * t.h) / 2 };
+  }
+  const x = clamp(lx, t.x + Math.min(18, t.w / 2), t.x + t.w - Math.min(18, t.w / 2)), y = clamp(ly, t.y + Math.min(14, t.h / 2), t.y + t.h - Math.min(14, t.h / 2));
+  const right = s.x - t.x - t.w, left = t.x - s.x - s.w, under = s.y - t.y - t.h, above = t.y - s.y - s.h, off = t.off || 0;
+  if (Math.max(right, left) >= Math.max(under, above)) return { x: right > left ? t.x + t.w + off : t.x - off, y };
+  return { x, y: under > above ? t.y + t.h + off : t.y - off };
+}
+
+/** An arrow at some words stops at their edge. @param box the words that its tip is on */
+export function stopAt(from, to, box) {
+  if (!box || !holds(box, to, 4) || holds(box, from, 4)) return to;
+  const dx = to.x - from.x, dy = to.y - from.y, gap = 5;
+  // How far along it comes in, where the later of the two sides counts.
+  const at = Math.max(dx ? ((dx > 0 ? box.x - gap : box.x + box.w + gap) - from.x) / dx : 0, dy ? ((dy > 0 ? box.y - gap : box.y + box.h + gap) - from.y) / dy : 0);
+  return at > 0 && at < 1 && at * Math.hypot(dx, dy) > 30 ? { x: from.x + dx * at, y: from.y + dy * at } : to;
+}
+
 /** What must stay readable: small things whole, large ones only along their edge. */
 const solid = (t, W, H) => (t.w > W * 0.4 && t.h > H * 0.3 ? [{ x: t.x, y: t.y, w: t.w, h: 6 }, { x: t.x, y: t.y + t.h - 6, w: t.w, h: 6 }, { x: t.x, y: t.y, w: 6, h: t.h }, { x: t.x + t.w - 6, y: t.y, w: 6, h: t.h }] : [t]);
 
 /** Tells what it costs to cover a part of the screen, by the words and pictures there. @param map { w, h, cells } the screen in small squares, 0 calm to 255 full */
 function reader(map, W, H) {
-  if (!map?.cells?.length) return () => 0;
+  if (!map?.cells?.length) return Object.assign(() => 0, { along: () => 0 });
   const { w, h, cells } = map, row = w + 1, sum = new Float64Array(row * (h + 1)), size = (W / w) * (H / h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sum[(y + 1) * row + x + 1] = cells[y * w + x] / 255 + sum[y * row + x + 1] + sum[(y + 1) * row + x] - sum[y * row + x];
   // The squares from a to b; a label may touch one that it covers by a third.
@@ -157,11 +185,39 @@ function reader(map, W, H) {
     const from = clamp(Math.floor((a / whole) * n + 0.33), 0, n - 1);
     return [from, clamp(Math.ceil((b / whole) * n - 0.33), from + 1, n)];
   };
-  return (r) => {
+  const under = (r) => {
     const [x0, x1] = span(r.x, r.x + r.w, W, w), [y0, y1] = span(r.y, r.y + r.h, H, h);
     const ink = (sum[y1 * row + x1] - sum[y0 * row + x1] - sum[y1 * row + x0] + sum[y0 * row + x0]) * size;
     return Math.min(700, 13 * Math.sqrt(Math.max(0, ink))); // one short word about 400: rather another side (90) or a little further off (143)
   };
+  /** What a tail runs over. Writing that is two squares high is a heading or a large figure, which counts three times. @param way its points */
+  under.along = (way) => {
+    const full = (x, y) => (y < 0 || y >= h ? 0 : cells[y * w + x] / 255);
+    const ink = way.reduce((sum, p) => {
+      const x = clamp(Math.floor((p.x / W) * w), 0, w - 1), y = clamp(Math.floor((p.y / H) * h), 0, h - 1);
+      return sum + full(x, y) * (Math.max(full(x, y - 1), full(x, y + 1)) > 0.5 ? 3 : 1);
+    }, 0);
+    return Math.min(1200, ink * 44);
+  };
+  return under;
+}
+
+/** Points along the middle of a tail, about 8 apart: straight out of the label, then towards the point. */
+function tailWay(s, p) {
+  const { from, by } = bend(s, p), many = Math.floor(dist(from, p) / 8);
+  return Array.from({ length: Math.max(0, many - 1) }, (_, i) => {
+    const t = (i + 1) / many, u = 1 - t;
+    return { x: u * u * from.x + 2 * u * t * by.x + t * t * p.x, y: u * u * from.y + 2 * u * t * by.y + t * t * p.y };
+  });
+}
+function bend({ x, y, w, h }, p) {
+  const outX = Math.max(x - p.x, p.x - x - w), outY = Math.max(y - p.y, p.y - y - h), inset = Math.min(26, h / 2);
+  if (outY >= outX * 0.8 || (p.x > x + inset && p.x < x + w - inset)) {
+    const from = { x: clamp(p.x, x + inset, x + w - inset), y: p.y > y + h ? y + h : y };
+    return { from, by: { x: from.x, y: (from.y + p.y) / 2 } };
+  }
+  const from = { x: p.x > x + w ? x + w : x, y: clamp(p.y, y + inset * 0.7, y + h - inset * 0.7) };
+  return { from, by: { x: (from.x + p.x) / 2, y: from.y } };
 }
 
 /**
@@ -177,7 +233,7 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
     const t = l.target, list = [], sides = l.sides || ['below', 'above', 'right', 'left'];
     const add = (side, x, y, cost) => {
       const s = { side, x: clamp(x, EDGE, W - l.w - EDGE), y: clamp(y, TOP, H - l.h - EDGE), w: l.w, h: l.h };
-      s.cost = cost + Math.hypot(s.x - x, s.y - y) * 1.2 + read(s);
+      s.cost = cost + Math.hypot(s.x - x, s.y - y) * 1.2 + read(s) + read.along((s.way = side === 'inside' ? [] : tailWay(s, reach(t, s))));
       list.push(s);
     };
     sides.forEach((side, rank) => {
@@ -199,18 +255,22 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
   let loose = null; // those that may move freely
   const rate = (i, s) => {
     const l = labels[i];
-    let bad = s.cost;
+    let bad = s.cost + (loose?.has(i) && !s.column ? ORDER : 0);
     if (l.was && !loose?.has(i)) bad += Math.min(500, Math.hypot(s.x - l.was.x, s.y - l.was.y) * 3); // what stands should rather stay
     for (const r of keep) bad += over(s, r, 6) && 2500 + over(s, r, 6) * 0.8;
     labels.forEach((o, j) => {
       for (const r of marked[j]) {
         const hit = over(s, r, j === i ? 0 : 3);
         if (hit) bad += (j === i ? 6000 : 1500) + hit * 0.6;
+        if (j !== i && s.way?.some((q) => holds(r, q, 0))) bad += 700; // its tail runs through another thing
       }
       const p = j !== i && out.get(o.id);
       if (p) {
-        const hit = over(s, { ...p, w: o.w, h: o.h }, 8);
+        const box = { x: p.x, y: p.y, w: o.w, h: o.h }, hit = over(s, box, 8);
         if (hit) bad += 3000 + hit;
+        // No tail runs through the words of another label either.
+        if (s.way?.some((q) => holds(box, q, 4))) bad += 900;
+        if (p.way?.some((q) => holds(s, q, 4))) bad += 900;
       }
     });
     for (const p of lines) if (holds(s, p, 5)) bad += 160;
@@ -220,7 +280,7 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
   const settle = (first) => {
     out.clear();
     loose = first;
-    first?.forEach((s, i) => ((s.cost += read(s) * 0.2), spots[i].push(s), out.set(labels[i].id, s))); // a column in order is worth covering a little
+    first?.forEach((s, i) => (spots[i].push(s), out.set(labels[i].id, s)));
     for (let round = 0; round < 4; round++) {
       let moved = false;
       labels.forEach((l, i) => {
@@ -239,9 +299,18 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
     return { all: labels.map((l) => out.get(l.id)), bad: labels.reduce((sum, l, i) => sum + rate(i, out.get(l.id)), 0) };
   };
   let best = settle();
-  for (const first of columns(labels, W, H)) {
+  // What a label costs in a column: what it covers there. Its tail may cross a few words for the sake of the order.
+  const price = (i, s) => {
+    let bad = read(s) + read.along((s.way = tailWay(s, reach(labels[i].target, s)))) * 0.4;
+    for (const r of keep) bad += over(s, r, 6) && 2500;
+    marked.forEach((all, j) => all.forEach((r) => (bad += (over(s, r, j === i ? 0 : 3) && 1500) + (j !== i && s.way.some((q) => holds(r, q, 0)) ? 700 : 0))));
+    for (const p of lines) if (holds(s, p, 5)) bad += 160;
+    return bad;
+  };
+  for (const first of columns(labels, W, H, price)) {
     const other = settle(first);
-    if (other.bad < best.bad + first.size * 250) best = other; // order is worth a little movement
+    other.bad -= first.size * ORDER;
+    if (other.bad < best.bad) best = other;
   }
   return new Map(labels.map((l, i) => {
     const { x, y, side } = best.all[i], t = l.target;
@@ -251,8 +320,10 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = 
   }));
 }
 
-/** Things below each other, as in a menu, get their labels in one column beside them. */
-function columns(labels, W, H) {
+const APART = 9; // between the labels of a column
+
+/** Things below each other, as in a menu, get their labels in one column beside them, or further out where that is full. */
+function columns(labels, W, H, price) {
   const list = labels.map((l, i) => ({ l, i, t: l.target })).sort((a, b) => a.t.y - b.t.y), out = [];
   const groups = [];
   for (const v of list) {
@@ -263,42 +334,70 @@ function columns(labels, W, H) {
   for (const g of groups.filter((x) => x.length > 2)) {
     for (const side of ['right', 'left']) {
       const edge = side === 'right' ? Math.max(...g.map((v) => v.t.x + v.t.w)) : Math.min(...g.map((v) => v.t.x));
-      const xOf = (l) => (side === 'right' ? edge + l.gap + 6 : edge - l.gap - 6 - l.w);
-      if (g.some(({ l }) => xOf(l) < EDGE || xOf(l) + l.w > W - EDGE)) continue;
-      // Each wants to be level with its thing; those that would touch are spread around their common middle.
-      const blocks = [];
-      for (const v of g) {
-        let b = { all: [v], h: v.l.h + 9, mid: v.t.y + v.t.h / 2 };
-        while (blocks.length && blocks.at(-1).mid + blocks.at(-1).h / 2 > b.mid - b.h / 2) {
-          const a = blocks.pop(), n = a.all.length + b.all.length;
-          b = { all: [...a.all, ...b.all], h: a.h + b.h, mid: (a.mid * a.all.length + b.mid * b.all.length) / n };
-        }
-        b.mid = clamp(b.mid, TOP + b.h / 2, H - EDGE - b.h / 2);
-        blocks.push(b);
+      let best = null;
+      const pay = (far) => far * 0.4;
+      for (let far = 0; far <= Math.min(700, W * 0.4) && !(best && pay(far) * g.length >= best.cost); far += far < 100 ? 20 : 40) {
+        const xOf = (l) => (side === 'right' ? edge + l.gap + 6 + far : edge - l.gap - 6 - l.w - far);
+        if (g.some(({ l }) => xOf(l) < EDGE || xOf(l) + l.w > W - EDGE)) break;
+        const made = level(g, xOf, H, price);
+        if (made && (!best || made.cost + pay(far) * g.length < best.cost)) best = { ...made, cost: made.cost + pay(far) * g.length, far, xOf };
       }
-      const first = new Map();
-      for (const b of blocks) {
-        let y = b.mid - b.h / 2 + 4.5;
-        for (const { l, i } of b.all) {
-          first.set(i, { side, x: xOf(l), y, w: l.w, h: l.h, cost: -150 });
-          y += l.h + 9;
-        }
-      }
-      out.push(first);
+      if (!best) continue;
+      out.push(new Map(g.map(({ l, i }, k) => [i, { side, column: true, ...best.spots[k], cost: best.each[k] + pay(best.far) - 150 }])));
     }
   }
   return out;
+}
+
+/** The heights of the labels in a column: in order, each as level with its thing and on as calm a place as can be. @returns { spots, each: what every one costs, cost } */
+function level(g, xOf, H, price) {
+  // Those that would touch are spread around their common middle; from there each may move a little.
+  const blocks = [];
+  for (const v of g) {
+    let b = { all: [v], h: v.l.h + APART, mid: v.t.y + v.t.h / 2 };
+    while (blocks.length && blocks.at(-1).mid + blocks.at(-1).h / 2 > b.mid - b.h / 2) {
+      const a = blocks.pop(), n = a.all.length + b.all.length;
+      b = { all: [...a.all, ...b.all], h: a.h + b.h, mid: (a.mid * a.all.length + b.mid * b.all.length) / n };
+    }
+    b.mid = clamp(b.mid, TOP + b.h / 2, H - EDGE - b.h / 2);
+    blocks.push(b);
+  }
+  const even = blocks.flatMap((b) => {
+    let y = b.mid - (b.h - APART) / 2;
+    return b.all.map(({ l }) => (y += l.h + APART) - l.h - APART);
+  });
+  // The best places for the first few, by where the last of them stands.
+  const STEP = 10, MOVE = 12, rows = [];
+  g.forEach(({ l, i }, k) => {
+    const row = [], before = rows[k - 1];
+    let from = 0, least = null;
+    for (let m = -MOVE; m <= MOVE; m++) {
+      const y = even[k] + m * STEP;
+      if (before) for (; from < before.length && before[from].y + g[k - 1].l.h + APART <= y + 0.01; from++) if (!least || before[from].sum < least.sum) least = before[from];
+      if (y < TOP || y > H - l.h - EDGE || (before && !least)) continue;
+      const s = { x: xOf(l), y, w: l.w, h: l.h }, own = price(i, s) + Math.abs(m) * STEP * 3 + (l.was ? Math.min(100, Math.hypot(s.x - l.was.x, y - l.was.y) * 0.5) : 0);
+      row.push({ y, s, own, sum: own + (least?.sum || 0), last: least });
+    }
+    rows.push(row);
+  });
+  let at = rows.at(-1).reduce((a, b) => (!a || b.sum < a.sum ? b : a), null);
+  if (!at) return null;
+  const cost = at.sum, spots = [], each = [];
+  for (; at; at = at.last) spots.unshift(at.s), each.unshift(at.own);
+  return { spots, each, cost };
 }
 
 /** The tail of a bubble, from the edge that faces the point, or '' if the point lies underneath. In the bubble's own coordinates. */
 export function tail({ w, h }, p, size) {
   const outX = Math.max(-p.x, p.x - w), outY = Math.max(-p.y, p.y - h);
   if (Math.max(outX, outY) < 6) return '';
-  const up = outY >= outX * 0.8 || (p.x > size && p.x < w - size), half = Math.min(size * 0.5, (up ? w : h) * 0.24), round = Math.min(size * 1.15, 34, h / 2);
+  // A long one is slim, so that it hides little on its way, and does not fade out before it is there.
+  const far = Math.hypot(Math.max(0, outX), Math.max(0, outY)), end = far > 110 ? 1.3 : 0;
+  const up = outY >= outX * 0.8 || (p.x > size && p.x < w - size), half = Math.min(size * 0.5 * clamp(90 / far, 0.34, 1), (up ? w : h) * 0.24), round = Math.min(size * 1.15, 34, h / 2);
   if (up) {
     const down = p.y > h, base = down ? h - 5 : 5, root = clamp(p.x, half + round * 0.8, w - half - round * 0.8), span = p.y - base;
-    return `M${f(root - half)} ${f(base)}Q${f(root - half * 0.2)} ${f(base + span * 0.55)} ${f(p.x)} ${f(p.y)}Q${f(root + half * 0.75)} ${f(base + span * 0.45)} ${f(root + half)} ${f(base)}Z`;
+    return `M${f(root - half)} ${f(base)}Q${f(root - half * 0.2)} ${f(base + span * 0.55)} ${f(p.x - end)} ${f(p.y)}L${f(p.x + end)} ${f(p.y)}Q${f(root + half * 0.75)} ${f(base + span * 0.45)} ${f(root + half)} ${f(base)}Z`;
   }
   const base = p.x > w ? w - 5 : 5, root = clamp(p.y, half + round * 0.5, h - half - round * 0.5), span = p.x - base;
-  return `M${f(base)} ${f(root - half)}Q${f(base + span * 0.55)} ${f(root - half * 0.2)} ${f(p.x)} ${f(p.y)}Q${f(base + span * 0.45)} ${f(root + half * 0.75)} ${f(base)} ${f(root + half)}Z`;
+  return `M${f(base)} ${f(root - half)}Q${f(base + span * 0.55)} ${f(root - half * 0.2)} ${f(p.x)} ${f(p.y - end)}L${f(p.x)} ${f(p.y + end)}Q${f(base + span * 0.45)} ${f(root + half * 0.75)} ${f(base)} ${f(root + half)}Z`;
 }
