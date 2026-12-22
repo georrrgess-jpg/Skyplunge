@@ -1,0 +1,107 @@
+// The user's own documents: search in all of them at once, and say which ones Bob may read.
+const day = (at) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+const many = (n, one, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
+const SHEET = 'M5 4h14v16H5zM5 9h14M5 14.5h14M11 9v11', PAGE = 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6', SLIDE = 'M4 5h16v11H4zM12 16v4M9 20h6', MAIL = 'M4 6h16v12H4zM4 7l8 6 8-6', FOLDER = 'M4 6.5h6l2 2h8v9.5H4z';
+const drawing = (name) => (/\.(?:xls\w|csv|tsv)$/i.test(name) ? SHEET : /\.ppt\w$/i.test(name) ? SLIDE : /\.eml$/i.test(name) ? MAIL : PAGE);
+
+export async function mount(el, { call, on, ui }) {
+  const { h, row, button, icon } = ui;
+  let state = await call('view'), sure = '', asked = 0, timer = null;
+  const attempt = async (fn) => {
+    try {
+      return (await fn()) ?? true;
+    } catch (e) {
+      ui.toast(e.message);
+      return false;
+    }
+  };
+
+  // --- searching ---
+  const search = h('input', { class: 'input', type: 'search', maxlength: '300', placeholder: 'Search in everything you have written or saved', 'aria-label': 'Search your files', oninput: () => soon(), onkeydown: (e) => e.key === 'Enter' && look() });
+  const results = h('div', { 'aria-live': 'polite' }), progress = h('div', {}), controls = h('div', {});
+  const soon = () => (clearTimeout(timer), (timer = setTimeout(look, 140)));
+
+  async function look() {
+    clearTimeout(timer);
+    const text = search.value.trim(), mine = ++asked;
+    if (text.length < 2 || !state.on) return void results.replaceChildren();
+    const found = await attempt(() => call('search', text));
+    if (mine !== asked || !Array.isArray(found)) return; // they have typed on
+    results.replaceChildren(ui.group(found.length ? 'Best matches' : '', ...(found.length ? found.map(hit) : [ui.empty('Nothing like that', state.status.state === 'idle' ? 'Try another word, or add the folder it is in below.' : 'Bob is still reading, so it may turn up in a moment.')])));
+  }
+
+  const lit = (text) => {
+    const el = h('mark', {}, text);
+    Object.assign(el.style, { background: 'color-mix(in srgb, var(--bob) 22%, transparent)', color: 'var(--cream)', borderRadius: '4px', padding: '0 2px' });
+    return el;
+  };
+  const hit = (p) => row({
+    mark: icon(drawing(p.name)),
+    title: p.name,
+    sub: [
+      h('div', {}, [p.place, `in ${p.folder}`, day(p.mtime)].filter(Boolean).join(' · ')),
+      h('div', {}, ...p.parts.map((x) => (x.hit ? lit(x.text) : x.text))),
+    ],
+    acts: [button('Show in folder', () => attempt(() => call('reveal', p.id))), button('Open', () => attempt(() => call('open', p.id)), 'main')],
+  });
+
+  // --- what is read ---
+  function drawProgress() {
+    const { state: doing, done, total } = state.status;
+    const going = state.on && (doing === 'looking' || (doing === 'reading' && total > 0));
+    progress.replaceChildren(...(going ? [ui.group('', row({
+      title: doing === 'looking' ? 'Looking for new documents' : `Reading ${done.toLocaleString()} of ${many(total, 'document')}`,
+      sub: 'It happens quietly in the background. What has been read can be found already.',
+      acts: doing === 'reading' && total - done > 50 ? [button('Go faster', () => attempt(() => call('hurry')).then(() => ui.toast('For a minute, Bob reads as fast as he can.')))] : [],
+    }))] : []));
+  }
+
+  function drawControls() {
+    const { status: s, folders } = state;
+    // "Three have no text in them": each part names a number and what is the matter.
+    const n = (count, one, more) => count > 0 && `${count.toLocaleString()} ${count === 1 ? one : more}`;
+    const left = [n(s.empty, 'has no text in it, as scans do', 'have no text in them, as scans do'), n(s.locked, 'needs a password', 'need a password'), n(s.cloud, 'is only in the cloud', 'are only in the cloud'), n(s.failed, 'is too large or damaged', 'are too large or damaged'), n(s.more, 'older one did not fit', 'older ones did not fit')].filter(Boolean);
+    const twice = (key, title, sub, text, warning, fn, kind = 'danger') => row({ title, sub: sure === key ? warning : sub, acts: sure === key
+      ? [button('Keep it', () => ((sure = ''), drawControls())), button(text, async () => ((sure = ''), await attempt(fn), drawControls()), kind)]
+      : [button(text, () => ((sure = key), drawControls()))] });
+    controls.replaceChildren(
+      ui.group('Where he looks',
+        ...folders.map((f) => row({
+          mark: icon(FOLDER), title: f.name, sub: [f.dir, f.on && state.on ? many(f.count, 'document') : ''].filter(Boolean).join(' · '),
+          acts: [f.own && button('Remove', () => attempt(() => call('drop', f.dir))), ui.toggle(f.on, `Look in ${f.name}`, (next) => call('include', { dir: f.dir, on: next }))].filter(Boolean),
+        })),
+        row({ title: 'Another folder', sub: 'With everything in it.', acts: [button('Add a folder', () => attempt(() => call('add')))] }),
+      ),
+      ui.group('How it works',
+        row({ title: 'Search in my files', sub: state.on ? `Ask Bob things like “What does my lease say about pets?” He has read ${many(s.files, 'document')} so far.` : 'Switched off. Bob reads none of your documents, and what he had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
+        row({ title: 'Where it is kept', sub: 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask Bob a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.' }),
+        row({ title: 'What he can read', sub: 'Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails. Files that seem to hold passwords are left out.' }),
+        left.length && state.on ? row({ title: 'What he could not read', sub: `${left.join(', ')}.` }) : null,
+        state.on ? twice('rebuild', 'Start over', 'If something is missing or out of date.', 'Read everything again', 'Bob forgets what he has read and starts again. Your documents are not touched.', () => call('rebuild'), 'main') : null),
+    );
+  }
+
+  function draw() {
+    search.disabled = !state.on;
+    if (!state.on) (search.value = ''), results.replaceChildren();
+    drawProgress();
+    drawControls();
+  }
+
+  el.replaceChildren(ui.head('Your files', 'Search in all your documents at once, by what is in them. Or just ask Bob: “What did the landlord say about the deposit?”'), h('div', { class: 'bar' }, search), progress, results, controls);
+  const ask = (text) => ((search.value = text), look());
+  let drawn = '';
+  on((next) => {
+    if (next.query) return ask(next.query);
+    state = { ...state, ...next };
+    drawProgress();
+    // While he reads there is news twice a second; the rest is only drawn again when it says something else.
+    const now = JSON.stringify([state.on, state.folders, state.status.state, state.status.files >> 5]);
+    if (now === drawn) return;
+    drawn = now;
+    draw();
+  });
+  draw();
+  if (state.query) ask(state.query);
+  else search.focus();
+}

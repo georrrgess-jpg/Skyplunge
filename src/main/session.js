@@ -131,7 +131,8 @@ class Session extends EventEmitter {
   /**
    * Adds something that understands requests of its own, before anything else looks at them.
    * @param skill { match(text, { running, wasAsked, spoken }) } gives null, or { run, care }:
-   *   run() does it and resolves to { answer, voice, card } to show and say, or null to pass it on after all;
+   *   run() does it and resolves to { answer, voice, card } to show and say, { given } to have the quick lane
+   *   answer from these passages, or null to pass it on after all;
    *   care is 'now', 'soon' or 'certain', as for instant commands.
    *   skill.order says who is asked first when several might understand it; the lowest number is.
    */
@@ -501,6 +502,7 @@ class Session extends EventEmitter {
       for (const skill of this.skillsFor(text, { wasAsked, spoken })) {
         const told = await skill.run();
         if (epoch !== this.epoch || request !== this.request || !this.active) return;
+        if (told?.given) return this.answer(text, told);
         if (told) return this.say(text, told, { aside: this.agent.running });
       }
     }
@@ -630,8 +632,12 @@ class Session extends EventEmitter {
     if (this.agent.previousId) this.agent.note(`Meanwhile the user asked “${question}” and Bob answered “${answer}”`);
   }
 
-  /** A question for the model's knowledge. It is spoken sentence by sentence as it is written. */
-  async answer(text) {
+  /**
+   * A question for the model's knowledge. It is spoken sentence by sentence as it is written.
+   * @param given passages from the user's documents that it is about
+   */
+  async answer(text, { given = '' } = {}) {
+    this.answering?.abort();
     const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false, began: false, question: text }));
     const { signal } = ctl, by = this.by || null;
     this.busy = (this.busy || 0) + 1;
@@ -650,8 +656,10 @@ class Session extends EventEmitter {
         },
         onSentence: (t, first) => !signal.aborted && !ctl.hushed && this.emit('speak', { text: t, more: !first }),
         onCost: (usd) => this.addCost(usd, true, by),
+        given,
       });
       if (signal.aborted) return;
+      if (outcome === 'screen' && given) this.agent.note('The first passages found in their documents did not answer this. Try `docs` with other words, or look where else it may be');
       if (outcome === 'answered') {
         this.told(text, reply);
         this.lastTalk = Date.now();
