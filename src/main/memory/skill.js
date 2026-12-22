@@ -22,6 +22,8 @@ const IN_FRONT = /\bthe (?:[\w-]+ )?(?:paragraph|sentence|column|row|cell|slide|
 const DUE = /\bi(?:'ve got|'ve| have| need| must| should|'ve to| have to| gotta)\b.*\b(?:at \d|today|tonight|tomorrow|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|in (?:an?|\d+) (?:hours?|minutes?|days?))/i;
 
 const FORGET_LAST = /^(?:no[ ,]+|actually[ ,]+)*(?:forget (?:that|this|that one|what i just (?:said|told you))(?: again)?|do(?:n't| not) (?:remember|keep|save) (?:that|this|it)|un-?remember (?:that|this|it))$/i;
+// In plain words this is about the memory only when that is the very last thing that they had him do.
+const UNDO = /^(?:no[ ,]+|actually[ ,]+)*(?:(?:undo|reverse|take back)(?: (?:that|this|it|(?:everything|what) you(?:'ve)?(?: just)? d(?:id|one)))?|take (?:that|it) back)$/i;
 const FORGET_ALL = /^(?:forget|delete|erase|clear|wipe)(?: (?:everything|all(?: of it)?|all the things|anything|what)(?: that)? (?:you(?:'ve| have)? )?(?:know|knew|remember(?:ed)?|learn(?:ed|t)|saved?|kept|stored|noted)(?: down)?(?: about (?:me|us))| (?:everything|all) about me| (?:your|the|my|all your) memor(?:y|ies)(?: (?:about|of) me)?)$/i;
 const FORGET = /^(?:forget|stop remembering|you can forget|delete (?:the (?:fact|memory)|your memory))(?: (that|about|what you know about|everything about|all about|everything you know about))? (.+)$/i;
 const BACK = /^(?:bring|put|get) (?:it|that|them|those|my memor(?:y|ies))(?: all)? back$|^remember (?:it|them|that|those) again$/i;
@@ -74,6 +76,7 @@ function understand(text) {
 function memorySkill({ memory, on, own = () => true, open, routines, request = () => 0 }) {
   let mine = -10; // the request that last changed the memory; "forget that" is about it for as long as nothing else came in between
   const changed = () => void (mine = request());
+  let told = -10; // the same, for what they asked for in so many words
   const does = (answer, care = 'soon') => ({ care, run: async () => (typeof answer === 'function' ? answer() : { answer }) });
   /** "The spare key is in the shed" in the middle of a sentence. */
   const within = (fact) => toYou(fact.text).replace(/^(?:The|An?|When|If|On|In|At|All|Every|Never|Always)\b/, (w) => w.toLowerCase());
@@ -85,6 +88,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
     try {
       const { fact, instead, known } = memory.add(text);
       changed();
+      if (!known || instead.length) told = mine;
       if (known && !instead.length) return { answer: `I know. ${cap(toYou(fact.text))}.` };
       return { answer: `Got it. ${cap(toYou(fact.text))}.${instead.length ? ` That takes the place of “${toYou(instead[0])}”.` : ''}`, voice: `Got it. ${cap(toYou(fact.text))}.` };
     } catch (e) {
@@ -94,6 +98,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
   const drop = (facts) => {
     const gone = memory.remove(facts.map((f) => f.id));
     changed();
+    told = mine;
     return { answer: gone.length === 1 ? `Forgotten: ${within(gone[0])}.` : `Forgotten, all ${gone.length} of them. Say “bring them back” if that was too much.` };
   };
 
@@ -101,6 +106,10 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
     order: 15, // before the jobs, which also know a "forget what you learned"
     changed,
     match(text, { wasAsked = false } = {}) {
+      if (!wasAsked && memory.last && request() - told <= 1 && own() && UNDO.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(POLITE, ''))) {
+        const { how } = memory.last;
+        return does(() => ({ answer: !memory.undo() ? 'There is nothing to take back any more.' : how === 'removed' ? 'It’s all back.' : 'Forgotten.' }));
+      }
       const want = understand(text);
       if (!want || !own()) return null;
       const { act } = want;

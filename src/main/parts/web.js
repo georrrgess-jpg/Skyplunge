@@ -40,7 +40,9 @@ module.exports = (ctx) => {
   let browser = null, last = null, told = null, watching = null;
   let saved = { results: [], accounts: [], keep: true, hints: 0 };
   try {
-    saved = { ...saved, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+    const { results, accounts, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const list = (all, fits) => (Array.isArray(all) ? all.filter(fits) : []);
+    saved = { ...saved, ...rest, results: list(results, (r) => r?.id && typeof r.result === 'string'), accounts: list(accounts, (a) => typeof a === 'string') };
   } catch {}
   let writing = Promise.resolve();
   const save = () => (writing = writing.then(() => write(file, JSON.stringify(saved))).catch((e) => console.error('Web results:', e.message)));

@@ -503,7 +503,14 @@ class Session extends EventEmitter {
     if (!early.length) {
       const { epoch, request } = this;
       for (const skill of this.skillsFor(text, { wasAsked, spoken })) {
-        const told = await skill.run();
+        const told = await (async () => skill.run())().catch((e) => {
+          if (this.jobs.starting) throw e;
+          console.error('That did not work:', e);
+          if (epoch !== this.epoch || !this.active) return true;
+          this.emit('caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
+          if (!this.agent.running) this.setState('ready'); // or he would seem to be at it for ever
+          return true;
+        });
         if (epoch !== this.epoch || request !== this.request || !this.active) return;
         if (told?.given) return this.answer(text, told);
         if (told) return told === true ? undefined : this.say(text, told, { aside: this.agent.running }); // true: it has said what there was to say

@@ -3,6 +3,7 @@
 // invoice for Miller", and the answers to what Bob asks about them.
 const EventEmitter = require('events');
 const { classifyAnswer } = require('../risk');
+const { isQuestion } = require('../quick');
 const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./run');
 const { valueOf } = require('./lines');
 
@@ -165,6 +166,8 @@ class SkillTalk extends EventEmitter {
     }
     const { missing } = p;
     if (s.length > 300 || wanted(s, this.store.items, this.about())) return null;
+    // "What is 5 plus 5" and "open Spotify" are requests of their own, and not to be typed into something.
+    if (s.includes(' ') && ((isQuestion(s) && !/^how to /i.test(s)) || this.talk.understand?.(s).complete)) return null;
     let v = LAST.test(s) && missing.value ? missing.value : s.replace(/^(?:it(?:'s| is)|for|to|that(?:'s| is| would be)|make it|use|take|with)\s+/i, '');
     if (valueOf(missing, v, this.about()) === null) {
       if (p.again) return null;
