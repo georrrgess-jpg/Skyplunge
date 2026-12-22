@@ -51,7 +51,7 @@ class Session extends EventEmitter {
       this.resetSpeech();
       this.emit('transcript', { text: '', final: true });
     });
-    this.stt.on('error', (e) => this.fail(e));
+    this.stt.on('error', (e) => this.fail(e, null));
     this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
 
     this.stt.patience = (t) => {
@@ -66,10 +66,11 @@ class Session extends EventEmitter {
     };
 
     // Whatever is said gets the name of the task it is for. And what is said during a job by anybody but the job
-    // itself, such as the answer to a question in between, might be what the next "okay" is for.
+    // itself, such as the answer to a question in between, might be what the next "okay" is for. So might anything
+    // at all that comes while a question is open: whoever asks says nothing more until it is answered.
     this.on('caption', (c) => {
       if (!('by' in c)) c.by = (c.spent ? c.spent.by : this.relays ? agent.by : this.by) || null;
-      if (c.text && c.kind !== 'ask' && !this.relays && agent.running) this.cameUp();
+      if (c.text && c.kind !== 'ask' && (agent.approval || (agent.running && !this.relays))) this.cameUp();
     });
     agent.whose = () => this.by || null;
     agent.on('cost', (usd) => this.addCost(usd, false, agent.by));
@@ -90,7 +91,7 @@ class Session extends EventEmitter {
       this.emit('draw', d);
     });
     agent.on('clear', () => this.wipe());
-    agent.on('error', (e) => this.fail(e));
+    agent.on('error', (e) => this.fail(e, agent.by));
     agent.on('finished', () => this.active && this.setState('ready'));
     this.jobs = new Jobs(this);
     input.on('panic', () => this.stopEverything());
@@ -660,7 +661,7 @@ class Session extends EventEmitter {
       else this.emit('caption', { kind: 'clear' });
     } catch (e) {
       if (signal.aborted) return;
-      if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e);
+      if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e, by);
       next = text;
     } finally {
       this.busy--;
@@ -916,9 +917,10 @@ class Session extends EventEmitter {
     else if (step.kind === 'date') step.note = step.answer = `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.`;
   }
 
-  fail(e) {
+  /** @param by the task that it happened to, if any */
+  fail(e, by = this.by) {
     if (!this.active) return;
-    this.emit('caption', { kind: 'error', text: e.message, code: e.code });
+    this.emit('caption', { kind: 'error', text: e.message, code: e.code, by: by || null });
     this.setState('error');
   }
 }

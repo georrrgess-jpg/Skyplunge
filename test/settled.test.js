@@ -376,3 +376,40 @@ test('waiting for research ends when there is no money for the rest of it', asyn
   assert.notEqual(b.list.get(task.id).last.how, 'done');
   assert.deepEqual(b.talk.jobs.asides, []);
 });
+
+test('a task that fails has failed, whatever else the user asked for meanwhile', async (t) => {
+  for (const ask of ['', 'how much is 12 times 7?']) {
+    const b = await bob(t);
+    await b.talk.start();
+    const task = b.list.add({ title: 'Mail', prompt: 'open the mail page and tell me what is new there', when: every(30) });
+    b.script.push({ text: 'wait 0.3\n' });
+    b.runner.run(task.id, { asked: true });
+    await until(() => b.agent.running, 'the job');
+    const { create } = b.agent.socket;
+    b.agent.socket.create = async (body, how) => {
+      if (how?.aside) return create(body, how);
+      throw Object.assign(new Error('The OpenAI account has run out of credit.'), { code: 'quota', spoken: true });
+    };
+    if (ask) await b.talk.submit(ask);
+    await until(() => !b.runner.current, 'the run');
+    const { how, text } = b.list.get(task.id).last;
+    assert.deepEqual([how, text], ['failed', 'The OpenAI account has run out of credit.'], ask);
+  }
+});
+
+test('nor does an okay count that is for something shown while a question is open, whoever shows it', async (t) => {
+  const b = await bob(t);
+  await b.talk.start();
+  Object.assign(b.studio, { now: {}, told: async () => ({ answer: 'Changing it…' }) });
+  for (const show of [() => b.studio.press('another one'), () => b.talk.say('capital of Peru', { answer: 'Lima.' }), () => b.agent.emit('caption', { kind: 'done', text: 'Changing it…' })]) {
+    b.agent.approval = { at: Date.now(), question: 'Press “Send”?' };
+    await sleep(5);
+    assert.ok(!b.talk.doubt('okay'), 'nothing has come up yet');
+    await sleep(5);
+    await show();
+    assert.ok(b.talk.doubt('okay'));
+    assert.ok(!b.talk.doubt('yes'), 'the second one is for the question');
+    b.agent.approval = null;
+    await sleep(5);
+  }
+});

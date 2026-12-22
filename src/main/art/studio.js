@@ -667,7 +667,7 @@ class Studio {
     this.now.touched = Date.now();
     const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…', null);
     if (said === null) this.pass(say);
-    else if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
+    else if (said.answer) this.talk.cameUp?.(), this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
   }
 
   /** Hands it to the model after all. */
