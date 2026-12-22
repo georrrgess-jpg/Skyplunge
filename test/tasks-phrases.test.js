@@ -30,7 +30,7 @@ function bob({ some = false, recent = '', live = {}, h24 = false } = {}) {
   if (some) for (const t of SOME) list.add(t);
   if (some) list.tick(list.items.find((t) => t.title === 'Old thing').id);
   const ran = [];
-  const runner = { ringing: () => live.ringing || [], soon: () => live.soon || null, quiet() {}, run: (id) => ran.push(list.get(id).title), dismiss: (id) => ran.push(`dismiss ${list.get(id).title}`), snooze: (id, when) => ran.push(`snooze ${whenText(when, { now })}`), skip: () => ran.push('skip'), now: () => ran.push('now'), putOff: (_, ms) => ran.push(`later ${ms}`) };
+  const runner = { ringing: () => live.ringing || [], soon: () => live.soon || null, quiet() {}, run: (id) => ran.push(list.get(id).title), dismiss: (id) => ran.push(`dismiss ${list.get(id).title}`), snooze: (id, when) => ran.push(`snooze ${whenText(when, { now })}`), skip: () => ran.push('skip'), begin: () => ran.push('now'), putOff: (_, ms) => ran.push(`later ${ms}`) };
   const panel = { log: [], shown: false, show: (ids) => panel.log.push(ids.length), open: () => (panel.shown = true), close: () => (panel.shown = false), isOpen: () => panel.shown, pin() {} };
   const notes = [];
   const skill = new TaskSkill({ list, runner, panel, note: (n) => notes.push(n), now: () => now, request: () => request, h24, monthFirst: true });

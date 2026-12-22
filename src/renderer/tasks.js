@@ -1,0 +1,685 @@
+import { applyTheme } from './themes.js';
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const send = (channel, data) => bobApi.send(`tasks:${channel}`, data);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+let items = [], h12 = true, shown = false;
+let byKeys = false; // the user came by keyboard, so the keyboard stays here
+let fresh = new Set(); // cards to point out as soon as they are there
+let editing = null, dragging = null, late = false; // a list that came while a card was in the user's hand
+const cards = new Map(); // id -> { el, set(task) }
+const gone = new Map(); // id -> { el, after } what was just deleted, with its undo
+
+/** The window gets the keyboard only for a text field. Until it has it, pages hear nothing of a focus, so this asks for it. */
+function typeInto(field) {
+  field.focus();
+  send('type', { on: true });
+}
+
+// ---------------------------------------------------------------- building ---
+function make(tag, props = {}, ...children) {
+  const { aria = {}, ...rest } = props;
+  const el = Object.assign(document.createElement(tag), rest);
+  for (const [k, v] of Object.entries(aria)) el.setAttribute(k === 'role' ? k : `aria-${k}`, v);
+  el.append(...children);
+  return el;
+}
+const icon = (name) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+};
+const iconButton = (name, label, onclick, className = '') => make('button', { type: 'button', className: `icon-btn ${className}`, title: label, onclick, aria: { label } }, icon(name));
+function ring() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 32 32');
+  svg.setAttribute('class', 'ring');
+  svg.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 2; i++) {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    for (const [k, v] of Object.entries({ cx: 16, cy: 16, r: 13 })) c.setAttribute(k, v);
+    svg.append(c);
+  }
+  return svg;
+}
+function say(text) {
+  $('say').textContent = '';
+  requestAnimationFrame(() => ($('say').textContent = text));
+}
+const put = (el, text) => el.textContent !== text && (el.textContent = text);
+
+// ------------------------------------------------------------------- words ---
+const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+function span(ms) {
+  const min = Math.round(ms / 60000);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  if (min < 120 && min % 60) return `${Math.floor(min / 60)} h ${min % 60} min`;
+  if (min < 36 * 60) return `${Math.round(min / 60)} h`;
+  return plural(Math.round(min / 1440), 'day');
+}
+const ago = (at) => (Date.now() - at < 50000 ? 'just now' : `${span(Date.now() - at)} ago`);
+const clock = (ms) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
+};
+const RESULT = { done: ['Done', ''], failed: ['Didn’t work', 'bad'], asked: ['Has a question', 'ask'], unanswered: ['Nobody answered', 'ask'], stopped: ['Stopped', 'none'], skipped: ['Skipped', 'none'], missed: ['Missed', 'ask'] };
+
+/** The line under the title. @returns [bold part, the rest] */
+function lineFor(t) {
+  const v = t.live, now = Date.now();
+  if (v?.state === 'soon') return ['', `Starts in ${Math.max(1, Math.ceil((v.until - now) / 1000))} s`];
+  if (v?.state === 'waiting' || v?.state === 'locked') return [v.text, ''];
+  if (v?.state === 'asking') return ['', `Needs your OK: ${v.text}`];
+  if (v?.state === 'running') return [v.of ? `Step ${v.at} of ${v.of}` : '', v.text ? `${v.of ? ' · ' : ''}${v.text}` : v.of ? '' : 'Bob is on it'];
+  if (v?.state === 'ringing') return ['', v.text || (t.kind === 'timer' ? 'Time’s up' : 'It’s time')];
+  if (t.last?.how === 'missed') return ['', `Missed ${ago(t.last.at)}`];
+  if (t.kind === 'timer') return t.timer.ends ? [clock(t.timer.ends - now), ` left of ${t.when.toLowerCase()}`] : [clock(t.timer.left), ' left, paused'];
+  if (!t.when) return ['', t.prompt ? 'Bob does it when you press play' : ''];
+  if (!t.on) return ['', `${t.when} · off`];
+  if (t.again) return ['', `${t.repeats ? `${t.when} · ` : ''}again in ${span(t.again - now)}`];
+  // "Tomorrow at 3 PM" says it all; "every weekday" does not.
+  if (!t.next || !(t.repeats || t.next - now < 86400e3)) return ['', t.when];
+  const left = `in ${span(t.next - now)}`;
+  return ['', `${t.when} · ${t.repeats && t.when.length + left.length < 32 ? 'next ' : ''}${left}`];
+}
+
+// ------------------------------------------------------------------- a card ---
+/** Something for once has a tick; what repeats or is Bob's to do has a switch. */
+const ticks = (t) => t.kind === 'todo' || (t.kind === 'reminder' && !t.repeats) || t.done;
+const shape = (t) => `${t.kind}|${ticks(t)}|${t.repeats}`;
+
+function card(t) {
+  const { id } = t;
+  let task = t;
+  const el = make('li', { className: 'card' });
+  el.dataset.id = id;
+  const title = make('span', { className: 'title' });
+  const bold = make('b'), rest = make('span'), line = make('span', { className: 'line' }, bold, rest);
+  const how = make('i'), what = make('span'), result = make('span', { className: 'result' }, how, what);
+  const words = make('button', { type: 'button', className: 'words', onclick: () => (task.done ? null : edit(id)) }, title, line, result);
+
+  const round = ticks(t);
+  const mark = round
+    ? make('button', { type: 'button', className: 'mark round', onclick: () => tick(task), aria: { role: 'checkbox' } }, icon('tick'), icon('bell'))
+    : make(t.kind === 'timer' ? 'button' : 'span', { className: 'mark' }, ...(t.kind === 'timer' ? [ring(), icon('pause')] : [icon(t.kind === 'job' ? 'spark' : 'bell')]));
+  if (round) mark.lastChild.classList.add('bell');
+  if (t.kind === 'timer') mark.onclick = () => send('turn', { id, on: !task.on });
+
+  const flip = make('button', { type: 'button', className: 'switch', onclick: () => {
+    flip.setAttribute('aria-checked', String(!task.on)); // at once, the list follows
+    send('turn', { id, on: !task.on });
+  }, aria: { role: 'switch' } });
+  const act = iconButton('stop', 'Stop', () => send(['running', 'asking'].includes(task.live?.state) ? 'stop' : 'skip', { id }), 'act');
+  const run = iconButton('play', 'Do it now', () => send('run', { id }), 'run');
+  const bin = iconButton('bin', 'Delete', () => remove(task), 'bin');
+  const grip = iconButton('grip', 'Move with the arrow keys, or drag', null, 'grip');
+  grip.onpointerdown = (e) => lift(e, el, grip);
+  grip.onkeydown = (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    shift(id, step);
+    grip.focus();
+  };
+  const extras = make('div', { className: 'extras' }, run, bin, grip);
+  const fill = make('i'), bar = make('div', { className: 'bar' }, fill);
+  const acts = make('div', { className: 'acts' });
+  const row = make('div', { className: 'row' }, mark, words, act, ...(round ? [] : t.kind === 'timer' ? [] : [flip]), extras);
+  words.append(bar);
+  el.append(row, make('div', { className: 'live' }, acts));
+
+  let buttons = '';
+  const button = (text, channel, more = {}, main = false) => make('button', { type: 'button', className: main ? 'main' : '', textContent: text, onclick: () => send(channel, { id, ...more }) });
+  function set(next) {
+    task = next;
+    const v = next.live?.state || (next.last?.how === 'missed' && !next.done ? 'missed' : '');
+    const keep = ['fresh', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
+    el.className = ['card', next.kind, v, next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
+    put(title, next.title);
+    time();
+    const r = next.kind === 'job' && !next.live && !next.done && next.last && RESULT[next.last.how];
+    result.hidden = !r || next.last.how === 'missed';
+    if (r) {
+      result.className = `result ${r[1]}`;
+      put(how, `${r[0]} ${ago(next.last.at)}`);
+      put(what, next.last.text ? `  ${next.last.text}` : '');
+      result.title = next.last.text;
+    }
+    mark.setAttribute('aria-label', round ? next.title : next.kind === 'timer' ? `${next.on ? 'Pause' : 'Go on with'} ${next.title}` : '');
+    if (round) mark.setAttribute('aria-checked', String(!!next.done));
+    if (next.kind === 'timer') mark.lastChild.firstChild.setAttribute('href', next.live ? '#i-bell' : next.on ? '#i-pause' : '#i-play');
+    flip.setAttribute('aria-checked', String(next.on));
+    flip.setAttribute('aria-label', next.title);
+    const busy = ['running', 'asking', 'waiting', 'locked'].includes(v);
+    act.hidden = !busy;
+    act.title = ['running', 'asking'].includes(v) ? 'Stop' : 'Not now';
+    act.setAttribute('aria-label', `${act.title}: ${next.title}`);
+    run.hidden = !next.prompt || !!next.done || !!next.live;
+    grip.hidden = !!next.done;
+    extras.hidden = busy;
+    for (const [b, what] of [[run, 'Do it now'], [bin, 'Delete'], [grip, 'Move, with the arrow keys or by dragging']]) b.setAttribute('aria-label', `${what}: ${next.title}`);
+
+    const want = v === 'ringing' ? `ring ${next.repeats}` : ['soon', 'missed'].includes(v) ? `${v} ${next.kind}` : '';
+    if (want !== buttons) {
+      buttons = want;
+      acts.replaceChildren(
+        ...(v === 'ringing' ? [button(next.kind === 'timer' ? 'Stop' : 'Done', 'done', {}, true), button(next.kind === 'timer' ? '1 more minute' : '10 min', 'snooze', { ms: next.kind === 'timer' ? 60e3 : 600e3 }), button(next.kind === 'timer' ? '5 more' : '1 hour', 'snooze', { ms: next.kind === 'timer' ? 300e3 : 3600e3 })] : []),
+        ...(v === 'soon' ? [button('Start now', 'now', {}, true), button('Not this time', 'skip')] : []),
+        ...(v === 'missed' ? (next.kind === 'job' ? [button('Do it now', 'run', {}, true), button('Leave it', 'skip')] : [button('Done', 'done', {}, true), button('In an hour', 'snooze', { ms: 3600e3 })]) : []),
+      );
+    }
+    if (v === 'soon') {
+      const left = Math.max(0, next.live.until - Date.now());
+      if (fill.dataset.until !== String(next.live.until)) {
+        fill.dataset.until = next.live.until;
+        fill.style.cssText = `--from: ${left / next.live.of}; --left: ${left}ms; animation-duration: ${left}ms`;
+      }
+    } else if (v === 'running') {
+      fill.dataset.until = '';
+      bar.classList.toggle('unsure', !next.live.of);
+      fill.style.cssText = next.live.of ? `--part: ${Math.max(0.04, (next.live.at - 0.5) / next.live.of)}` : '';
+    }
+  }
+  /** What changes while nothing happens. */
+  function time() {
+    const [a, b] = lineFor(task);
+    put(bold, a);
+    put(rest, b);
+    line.hidden = !(a || b) || !!task.done;
+    line.classList.toggle('late', task.last?.how === 'missed' && !task.live);
+    words.setAttribute('aria-label', `${task.title}. ${a}${b}${result.hidden ? '' : `. ${result.textContent}`}${task.done ? '' : '. Edit'}`);
+    if (task.kind === 'timer') {
+      const left = task.timer.ends ? task.timer.ends - Date.now() : task.timer.left;
+      mark.firstChild.lastChild.style.strokeDashoffset = String(81.7 * (1 - Math.max(0, Math.min(1, left / task.timer.ms))));
+    } else if (!result.hidden && task.last) put(how, `${RESULT[task.last.how][0]} ${ago(task.last.at)}`);
+  }
+  set(t);
+  return { el, set, time, shape: shape(t), words };
+}
+
+// ---------------------------------------------------------------- the list ---
+/** Does something to the layout and lets everything glide to its new place. */
+function glide(change) {
+  const box = $('scroll');
+  const move = shown && !calm.matches;
+  const before = new Map(move ? [...document.querySelectorAll('.card, .gone')].map((el) => [el, el.getBoundingClientRect().top]) : []);
+  const tall = box.offsetHeight;
+  change();
+  if (move) {
+    const now = box.offsetHeight;
+    if (now !== tall) box.animate([{ height: `${tall}px` }, { height: `${now}px` }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    for (const [el, top] of before) {
+      const by = el.isConnected ? top - el.getBoundingClientRect().top : 0;
+      if (Math.abs(by) > 1 && el !== dragging?.el) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+  }
+  edges();
+}
+
+function render() {
+  if (dragging) return void (late = true);
+  late = false;
+  const active = document.activeElement?.closest?.('.card')?.dataset.id;
+  glide(() => {
+    const seen = new Set(items.map((t) => t.id));
+    for (const [id, c] of cards) {
+      if (seen.has(id)) continue;
+      c.el.remove();
+      cards.delete(id);
+      if (editing?.id === id) editing = null;
+    }
+    const open = [], past = [];
+    for (const t of items) {
+      let c = cards.get(t.id);
+      if (c && c.shape !== shape(t) && editing?.id !== t.id) {
+        c.el.remove();
+        c = null;
+      }
+      if (c) c.set(t);
+      else cards.set(t.id, (c = card(t)));
+      (t.done ? past : open).push(c.el);
+    }
+    // The undo of a deleted card stands where the card was.
+    for (const g of gone.values()) open.splice(g.after ? open.findIndex((el) => el.dataset.id === g.after) + 1 : 0, 0, g.el);
+    arrange($('list'), open);
+    arrange($('finished'), past.slice(0, 30));
+    $('past').hidden = !past.length;
+    put($('pastTitle'), `Finished ${past.length > 1 ? past.length : ''}`.trim());
+    $('empty').hidden = items.length > 0 || gone.size > 0;
+    const n = items.filter((t) => t.on && !t.done).length;
+    $('count').hidden = !n;
+    put($('count'), String(n));
+    $('count').setAttribute('aria-label', plural(n, 'task'));
+  });
+  if (active && !document.activeElement?.closest?.('.card')) cards.get(active)?.words.focus();
+  point();
+}
+function arrange(ul, els) {
+  els.forEach((el, i) => ul.children[i] !== el && ul.insertBefore(el, ul.children[i] || null));
+  while (ul.children.length > els.length) ul.lastChild.remove();
+}
+
+/** Points out new and changed cards. */
+function point() {
+  if (!shown) return;
+  let first = null;
+  for (const id of fresh) {
+    const c = cards.get(id);
+    if (!c) continue;
+    fresh.delete(id);
+    c.el.classList.remove('fresh');
+    void c.el.offsetWidth;
+    c.el.classList.add('fresh');
+    c.el.onanimationend = (e) => e.animationName === 'glow' && c.el.classList.remove('fresh');
+    first ||= c.el;
+  }
+  first?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+}
+
+function tick(t) {
+  const c = cards.get(t.id);
+  c.el.classList.toggle('done', !t.done); // at once; the list follows when the tick has been seen
+  setTimeout(() => send('tick', { id: t.id, done: !t.done }), t.done || calm.matches ? 0 : 260);
+  say(`${t.title}, ${t.done ? 'open again' : 'done'}`);
+}
+
+function remove(t) {
+  const el = cards.get(t.id)?.el;
+  const before = el?.previousElementSibling;
+  const undo = make('button', { type: 'button', className: 'link', textContent: 'Undo', aria: { label: `Undo, bring back ${t.title}` }, onclick: () => {
+    gone.delete(t.id);
+    fresh.add(t.id);
+    send('undo', { id: t.id });
+  } });
+  const line = make('i');
+  const row = make('li', { className: 'gone' }, make('span', { textContent: `Deleted “${t.title}”` }), undo, line);
+  line.onanimationend = () => {
+    gone.delete(t.id);
+    render();
+  };
+  if (!t.done) gone.set(t.id, { el: row, after: before?.dataset.id || '' });
+  else gone.set(t.id, { el: row, after: $('list').lastElementChild?.dataset.id || '' });
+  const keys = el?.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+  items = items.filter((x) => x.id !== t.id);
+  send('remove', { id: t.id });
+  render();
+  if (keys) undo.focus();
+  say(`Deleted ${t.title}. You can undo that for five seconds.`);
+}
+
+// ---------------------------------------------------------- another order ---
+function shift(id, step) {
+  const open = items.filter((t) => !t.done);
+  const from = open.findIndex((t) => t.id === id), to = from + step;
+  if (to < 0 || to >= open.length) return say(step < 0 ? 'Already at the top' : 'Already at the bottom');
+  place(id, step < 0 ? open[to].id : open[to + 1]?.id || null);
+  say(`${open[from].title}, ${to + 1} of ${open.length}`);
+}
+function place(id, before) {
+  const t = items.find((x) => x.id === id);
+  items = items.filter((x) => x !== t);
+  const at = before ? items.findIndex((x) => x.id === before) : -1;
+  items.splice(at < 0 ? items.length : at, 0, t);
+  send('move', { id, before });
+  render();
+}
+
+/** Picks a card up by its grip; the others make room under it. */
+function lift(e, el, grip) {
+  if (e.button) return;
+  e.preventDefault();
+  const box = $('scroll');
+  const all = [...$('list').querySelectorAll('.card')];
+  const from = all.indexOf(el), tops = all.map((x) => x.offsetTop), talls = all.map((x) => x.offsetHeight);
+  const step = el.offsetHeight + 6, y0 = e.clientY, s0 = box.scrollTop;
+  let to = from, y = y0, frame;
+  grip.setPointerCapture(e.pointerId);
+  dragging = { el };
+  el.classList.add('lifted');
+  all.forEach((x) => x !== el && (x.style.transition = calm.matches ? '' : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)'));
+  const draw = () => {
+    const r = box.getBoundingClientRect();
+    if (y > r.bottom - 34) box.scrollTop += 6;
+    else if (y < r.top + 34) box.scrollTop -= 6;
+    const by = Math.max(-tops[from] - 4, y - y0 + box.scrollTop - s0);
+    el.style.transform = `translateY(${by}px) scale(1.015)`;
+    const mid = tops[from] + by + talls[from] / 2;
+    to = from;
+    while (to < all.length - 1 && mid > tops[to + 1] + talls[to + 1] / 2) to++;
+    while (to > 0 && mid < tops[to - 1] + talls[to - 1] / 2) to--;
+    all.forEach((x, i) => i !== from && (x.style.transform = i > from && i <= to ? `translateY(${-step}px)` : i < from && i >= to ? `translateY(${step}px)` : ''));
+    frame = requestAnimationFrame(draw);
+  };
+  draw();
+  grip.onpointermove = (m) => (y = m.clientY);
+  const end = (cancelled) => {
+    cancelAnimationFrame(frame);
+    grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+    const now = new Map(all.map((x) => [x, x.getBoundingClientRect().top]));
+    all.forEach((x) => (x.style.transform = x.style.transition = ''));
+    el.classList.remove('lifted');
+    dragging = null;
+    if (!cancelled && to !== from) {
+      const rest = all.filter((x) => x !== el);
+      rest.splice(to, 0, el);
+      const before = rest[to + 1]?.dataset.id || null;
+      const was = calm.matches;
+      arrange($('list'), rest);
+      place(el.dataset.id, before);
+      if (!was) for (const x of all) {
+        const by = now.get(x) - x.getBoundingClientRect().top;
+        x.getAnimations().filter((a) => !(a instanceof CSSAnimation)).forEach((a) => a.cancel());
+        if (Math.abs(by) > 1) x.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      }
+      say(`${items.find((t) => t.id === el.dataset.id)?.title}, ${to + 1} of ${all.length}`);
+    } else if (late) render();
+  };
+  grip.onpointerup = () => end(false);
+  grip.onpointercancel = () => end(true);
+}
+
+// ----------------------------------------------------------------- editing ---
+let asks = 0; // the last question to the main process about what a text means
+const meaning = new Map(); // its number -> who wants to know
+
+function edit(id) {
+  if (editing?.id === id) return;
+  editing?.close(true);
+  const t = items.find((x) => x.id === id);
+  if (!t || t.live) return;
+  const c = cards.get(id);
+  const title = make('input', { value: t.title, maxLength: 140, spellcheck: false, aria: { label: 'Title' } });
+  const when = make('input', { value: t.when, placeholder: 'No time. Try “tomorrow at 3”', spellcheck: false });
+  const does = make('textarea', { value: t.prompt, rows: 2, maxLength: 2000, spellcheck: false, placeholder: 'Empty: I only remind you' });
+  const means = make('b', { className: 'means', aria: { live: 'polite' } });
+  const doesBox = make('label', { hidden: !t.prompt }, 'What Bob does', does);
+  const let_ = make('button', { type: 'button', className: 'link', textContent: 'Let Bob do it', hidden: !!t.prompt || t.kind === 'timer', onclick: () => {
+    doesBox.hidden = false;
+    let_.hidden = true;
+    does.value ||= title.value;
+    typeInto(does);
+  } });
+  const form = make('form', { className: 'edit', onsubmit: (e) => {
+    e.preventDefault();
+    close(true);
+  } },
+    title,
+    make('label', {}, make('span', {}, t.kind === 'timer' ? 'How long' : 'When', means), when),
+    doesBox,
+    make('div', { className: 'foot' }, let_, make('span', { className: 'gap' }), make('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: () => close(false) }), make('button', { className: 'pill save', textContent: 'Save' })));
+  form.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close(false);
+    } else if (e.key === 'Enter' && e.target === does && !e.shiftKey) {
+      e.preventDefault();
+      close(true);
+    }
+  };
+  let ok = true;
+  when.oninput = () => {
+    meaning.set(++asks, (p) => {
+      ok = p.ok;
+      means.textContent = when.value.trim() === t.when ? '' : p.text;
+      means.classList.toggle('bad', !p.ok);
+    });
+    send('preview', { n: asks, text: when.value, field: t.kind === 'timer' ? 'span' : 'when' });
+  };
+  function close(keep) {
+    if (editing?.form !== form) return;
+    if (keep && !ok) return void typeInto(when);
+    editing = null;
+    const inside = form.contains(document.activeElement);
+    glide(() => {
+      form.remove();
+      c.el.classList.remove('editing');
+    });
+    if (keep) send('edit', { id, title: title.value, when: when.value, prompt: doesBox.hidden ? '' : does.value });
+    if (inside && byKeys) c.words.focus();
+    else if (inside) send('type', { on: false });
+    render();
+  }
+  editing = { id, form, close: (keep) => close(keep && ok) };
+  glide(() => {
+    c.el.append(form);
+    c.el.classList.add('editing');
+  });
+  typeInto(title);
+  title.setSelectionRange(title.value.length, title.value.length);
+  form.scrollIntoView({ block: 'nearest' });
+}
+
+// --------------------------------------------------------------- adding one ---
+const KIND = { todo: 'To-do', reminder: 'Reminder', job: 'Bob does it', timer: 'Timer' };
+let toldTimer;
+function tell(text, className = '', bold = '') {
+  clearTimeout(toldTimer);
+  $('told').className = `told ${className}`;
+  $('told').replaceChildren(...(bold ? [make('b', { textContent: bold })] : []), text);
+}
+$('text').oninput = () => {
+  const text = $('text').value;
+  $('add').classList.toggle('typed', !!text.trim());
+  if (!text.trim()) return tell('');
+  meaning.set(++asks, (p) => {
+    if (!$('text').value.trim()) return;
+    if (!p.kind) return tell('');
+    if (p.kind === 'other') return tell(p.text);
+    tell(p.text ? `  ${p.text}` : '', p.kind, p.count > 1 ? `${p.count} things` : KIND[p.kind]);
+  });
+  send('preview', { n: asks, text });
+};
+$('add').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('text').value.trim();
+  if (!text) return;
+  send('add', { text });
+  asks++;
+  $('text').value = '';
+  $('add').classList.remove('typed');
+  tell('');
+};
+const IDEAS = ['Remind me to call Sam at 3', 'Every weekday at 9, check my email', 'Set a timer for 10 minutes'];
+$('ideas').replaceChildren(...IDEAS.map((text) => make('button', { type: 'button', textContent: text, onclick: () => {
+  $('text').value = text;
+  typeInto($('text'));
+  $('text').oninput();
+} })));
+
+// ------------------------------------------------------------------- sound ---
+let audio;
+const TUNES = { reminder: [[659, 0], [988, 0.13], [1319, 0.26]], timer: [[880, 0], [1175, 0.12], [880, 0.42], [1175, 0.54], [880, 0.84], [1175, 0.96]], job: [[784, 0], [1047, 0.1]] };
+/** Two or three soft bells, so that a reminder is heard before it is spoken. */
+function chime(kind) {
+  audio ||= new AudioContext();
+  const start = audio.currentTime + 0.03;
+  for (const [hz, at] of TUNES[kind] || TUNES.reminder) {
+    for (const [times, loud] of [[1, 0.13], [2.76, 0.028]]) {
+      const tone = audio.createOscillator(), gain = audio.createGain();
+      tone.frequency.value = hz * times;
+      gain.gain.setValueAtTime(0, start + at);
+      gain.gain.linearRampToValueAtTime(loud, start + at + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + at + 0.9 / times);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(start + at);
+      tone.stop(start + at + 1);
+    }
+  }
+}
+
+// ------------------------------------------------------- the panel as a whole ---
+/** Tells the main process which part of the window is real. */
+let sent = '';
+function report() {
+  const el = $('panel');
+  const rect = { x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+  if (JSON.stringify(rect) === sent) return;
+  sent = JSON.stringify(rect);
+  send('rect', rect);
+}
+new ResizeObserver(() => {
+  report();
+  edges();
+}).observe($('panel'));
+/** The list fades out where there is more of it. */
+function edges() {
+  const box = $('scroll');
+  box.classList.toggle('above', box.scrollTop > 4);
+  box.classList.toggle('more', box.scrollHeight - box.clientHeight - box.scrollTop > 4);
+}
+$('scroll').onscroll = edges;
+
+const head = $('head');
+head.onpointerdown = (e) => {
+  if (e.button || e.target.closest('.icon-btn')) return;
+  e.preventDefault(); // no text field loses the keyboard over it
+  head.setPointerCapture(e.pointerId);
+  head.classList.add('dragging');
+  send('grab');
+};
+head.onpointerup = head.onpointercancel = () => {
+  if (!head.classList.contains('dragging')) return;
+  head.classList.remove('dragging');
+  send('drop');
+};
+$('handle').onkeydown = (e) => {
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!by) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const far = e.shiftKey ? 80 : 20;
+  send('nudge', { x: by[0] * far, y: by[1] * far });
+};
+$('close').onclick = () => send('close');
+$('pin').onclick = () => send('pin', { on: $('pin').getAttribute('aria-pressed') !== 'true' });
+$('clear').onclick = () => send('clear');
+$('autostart').onclick = () => send('autostart');
+
+const isField = (el) => !!el?.matches?.('input, textarea');
+document.addEventListener('pointerdown', () => (byKeys = false), true);
+document.addEventListener('click', (e) => {
+  const field = isField(e.target) ? e.target : e.target.closest('label')?.control;
+  if (isField(field)) typeInto(field);
+  else if (!editing) send('type', { on: false }); // done typing, so the keyboard goes back
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') byKeys = true;
+  if (e.key === 'Escape') {
+    if ($('text').value && document.activeElement === $('text')) {
+      $('text').value = '';
+      $('text').oninput();
+    } else if (byKeys) send('close');
+    else {
+      document.activeElement?.blur();
+      send('type', { on: false });
+    }
+    return;
+  }
+  const at = document.activeElement?.closest('.card, .gone');
+  const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (step && (!isField(document.activeElement) || document.activeElement === $('text'))) {
+    const all = [...document.querySelectorAll('#list .words, #finished .words')];
+    const i = at ? all.indexOf(at.querySelector('.words')) + step : step < 0 ? all.length - 1 : 0;
+    e.preventDefault();
+    byKeys = true;
+    (all[i] || (step > 0 ? $('text') : all[0]))?.focus();
+  } else if (e.key === 'Delete' && at && !isField(document.activeElement)) remove(items.find((t) => t.id === at.dataset.id));
+});
+
+// ------------------------------------------------------ from the main process ---
+const on = (channel, fn) => bobApi.on(`tasks:${channel}`, fn);
+const pinned = (yes) => {
+  $('pin').setAttribute('aria-pressed', String(yes));
+  $('pin').title = yes ? 'Let it close by itself' : 'Keep it open';
+  $('pin').setAttribute('aria-label', 'Keep it open');
+};
+on('list', (l) => {
+  ({ items, h12 } = l);
+  // What comes back needs no undo any more.
+  for (const t of items) gone.delete(t.id);
+  pinned(l.pinned);
+  $('hint').hidden = !l.autostart;
+  render();
+});
+let beat;
+on('show', ({ ids, pinned: yes, keyboard }) => {
+  const opening = !shown;
+  shown = true;
+  ids.forEach((id) => fresh.add(id));
+  pinned(yes);
+  clearInterval(beat);
+  const pulse = () => cards.forEach((c) => c.time());
+  beat = setInterval(pulse, 1000);
+  pulse();
+  report();
+  if (opening) {
+    $('scroll').scrollTop = 0;
+    requestAnimationFrame(() => root.classList.add('shown'));
+  }
+  point();
+  if (keyboard) {
+    byKeys = true;
+    $('text').focus();
+  }
+});
+on('hide', () => {
+  shown = byKeys = false;
+  clearInterval(beat);
+  root.classList.remove('shown', 'near');
+  editing?.close(true);
+  document.activeElement?.blur();
+  sent = '';
+});
+on('hover', (yes) => root.classList.toggle('near', yes));
+on('typed', () => {
+  // The keyboard has gone elsewhere; what was being edited is kept.
+  editing?.close(true);
+  byKeys = false;
+  if (isField(document.activeElement)) document.activeElement.blur();
+});
+on('place', ({ max }) => root.style.setProperty('--max', `${max}px`));
+on('pinned', pinned);
+on('preview', (p) => {
+  if (p.n === asks) meaning.get(p.n)?.(p);
+  meaning.delete(p.n);
+});
+on('told', ({ text, ids = [], bad }) => {
+  ids.forEach((id) => fresh.add(id));
+  point();
+  if (!text) return;
+  tell(text, bad ? 'bad' : '');
+  toldTimer = setTimeout(() => $('text').value.trim() || tell(''), 5000);
+});
+on('cleared', ({ ids }) => {
+  const key = ids[0];
+  const undo = make('button', { type: 'button', className: 'link', textContent: 'Undo', onclick: () => {
+    gone.delete(key);
+    send('undo', { last: true });
+  } });
+  const line = make('i', { onanimationend: () => {
+    gone.delete(key);
+    render();
+  } });
+  gone.set(key, { el: make('li', { className: 'gone' }, make('span', { textContent: `Cleared ${plural(ids.length, 'finished task')}` }), undo, line), after: $('list').lastElementChild?.dataset.id || '' });
+  render();
+});
+on('chime', chime);
+on('settings', (s) => applyTheme(s.accent));
+
+// Windows tells its pages about a new time zone, not the rest of Bob.
+let zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+setInterval(() => {
+  const now = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (now !== zone) send('zone', { zone: (zone = now) });
+}, 60000);
+
+report();
+send('ready');

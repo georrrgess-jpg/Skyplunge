@@ -36,7 +36,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: t
 
 let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture, settingsWindow;
-let islandRect = null, hovering = false, typing = false, voice = true;
+let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
 let previousFocus = null;
 let parts = {};
 const settingsHeard = [], quitHeard = [];
@@ -166,13 +166,15 @@ function setTyping(on, { refocus = true } = {}) {
   sendMode();
 }
 
-async function wake({ keyboard = false } = {}) {
-  if (!settings.key()) return openSettings();
+/** @param quiet up for a task of the user's list: he speaks, but nobody asked him to listen */
+async function wake({ keyboard = false, quiet = false } = {}) {
+  if (!settings.key()) return quiet ? false : openSettings();
   if (talk.active) return;
   eyes.followCursor();
   placeAll();
   talk.muted = false;
-  voice = !keyboard;
+  voice = !keyboard && !quiet;
+  alone = quiet;
   const started = talk.start({ voice });
   sendMode();
   updateMic();
@@ -442,7 +444,7 @@ app.whenReady().then(async () => {
   agent = new Agent({ clip, files, openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
   speaker = new Voice({
     getKey: () => settings.key(),
-    mode: () => (voice ? settings.get('voice') : 'off'), // quiet when you type instead of talk
+    mode: () => (voice || alone || !talk.active ? settings.get('voice') : 'off'), // quiet when you type instead of talk
     dir: path.join(app.getPath('userData'), 'voice'),
     lines: LINES,
   });
@@ -459,7 +461,7 @@ app.whenReady().then(async () => {
   createOverlay();
   parts = loadParts({
     app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip,
+    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest,
     windows: () => ({ island, overlay, capture, settingsWindow }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),

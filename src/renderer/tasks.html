@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Bob’s tasks</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="tasks.css">
+</head>
+<body>
+  <svg hidden>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-.7 6.2L17.5 13v2h-11v-2l3.2-2.8zM12 15v5.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+    <symbol id="i-tick" viewBox="0 0 24 24"><path d="m6 12.6 4.1 4L18 8.2"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 4a5.4 5.4 0 0 0-5.4 5.4c0 4.6-1.9 5.8-1.9 6.8h14.6c0-1-1.9-2.2-1.9-6.8A5.4 5.4 0 0 0 12 4zM10 19.4a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.6c.9 4.9 3.5 7.5 8.4 8.4-4.9.9-7.5 3.5-8.4 8.4-.9-4.9-3.5-7.5-8.4-8.4 4.9-.9 7.5-3.5 8.4-8.4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 5.8v12.4L18.2 12z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.5v11m6-11v11"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7.5" y="7.5" width="9" height="9" rx="1.6"/></symbol>
+    <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5.5 7.5h13M10 7V5.2h4V7m-7 .5.8 11.3h8.4L17 7.5M10.4 11v4.6m3.2-4.6v4.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9.5 6.5v.01M9.5 12v.01m0 5.49v.01m5-11.01v.01M14.5 12v.01m0 5.49v.01"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18.5v-13m-5.5 5.5L12 5.5l5.5 5.5"/></symbol>
+  </svg>
+
+  <section class="panel" id="panel" aria-label="Your tasks">
+    <header class="panel-head" id="head">
+      <button class="handle" id="handle" aria-label="Move this panel. Use the arrow keys."></button>
+      <h1>Tasks</h1><span class="pill" id="count" hidden></span>
+      <span class="gap"></span>
+      <button class="icon-btn" id="pin" aria-pressed="false" aria-label="Keep it open" title="Keep it open"><svg><use href="#i-pin"/></svg></button>
+      <button class="icon-btn" id="close" aria-label="Close" title="Close"><svg><use href="#i-close"/></svg></button>
+    </header>
+
+    <div class="scroll" id="scroll">
+      <ul id="list" aria-label="Tasks"></ul>
+      <div class="empty" id="empty" hidden>
+        <div class="art" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+        <h2>All clear</h2>
+        <p>Tell me what to remember, or what to do for you and when.</p>
+        <div class="ideas" id="ideas"></div>
+      </div>
+      <div class="past" id="past" hidden>
+        <h2 id="pastTitle">Finished</h2>
+        <button class="link" id="clear">Clear</button>
+      </div>
+      <ul id="finished" aria-labelledby="pastTitle"></ul>
+    </div>
+
+    <footer>
+      <p class="hint" id="hint" hidden><span>I can only keep time while I’m running.</span><button class="link" id="autostart">Start with Windows</button></p>
+      <form id="add">
+        <label class="field"><svg aria-hidden="true"><use href="#i-plus"/></svg><input id="text" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Add “call Sam at 3”" aria-label="Add a task" aria-describedby="told"></label>
+        <button class="go" id="go" aria-label="Add" tabindex="-1"><svg><use href="#i-up"/></svg></button>
+      </form>
+      <p class="told" id="told" aria-live="polite"></p>
+    </footer>
+  </section>
+  <div class="sr" id="say" aria-live="assertive"></div>
+  <script type="module" src="tasks.js"></script>
+</body>
+</html>

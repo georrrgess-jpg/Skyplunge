@@ -271,7 +271,7 @@ class TaskSkill {
   }
 
   do_now({ ids }) {
-    this.runner.now(ids[0]);
+    this.runner.begin(ids[0]);
     return { answer: '' };
   }
 

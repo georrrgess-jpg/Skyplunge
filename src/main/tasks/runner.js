@@ -141,7 +141,7 @@ class Runner extends EventEmitter {
     else this.quiet([id]);
   }
 
-  now(id) {
+  begin(id) {
     if (this.current?.id === id) this.current.wish = 'now';
   }
 
