@@ -9,6 +9,8 @@
 // top of earlier ones. Those with `front` are in a menu window of their own,
 // those with `away` out of view, and with `fixed` they can't be scrolled to.
 // A `mute` one is a layer that a page does not tell about: at such a point there is just the page.
+// With `pretend.guess` it answers what lies at a point as Chrome does: at once, with what it looked up
+// last if that is there, or else with what fits best by its place. The truth it knows `guess` ms later.
 const Module = require('module');
 const MENU = 99, WINDOW = 1; // the number of the menu window; any other is the window itself
 
@@ -93,10 +95,17 @@ pretend.at = (x, y) => {
   const top = [...pretend.things.filter((t) => !t.front), ...pretend.things.filter((t) => t.front)].findLast((t) => !t.away && covers(t, { x, y }));
   return (top?.mute ? top.in : top) || null;
 };
+const depth = (t) => (t.in ? depth(t.in) + 1 : 0);
+function firstAnswer(p) {
+  if (!pretend.guess) return pretend.at(p.x, p.y);
+  setTimeout(() => (pretend.last = pretend.at(p.x, p.y)), pretend.guess);
+  if (pretend.last && covers(pretend.last, p)) return pretend.last;
+  return pretend.things.filter((t) => !t.mute && !t.away && covers(t, p)).reduce((a, b) => (a && depth(a) > depth(b) ? a : b), null);
+}
 
 const AUTOMATION = table({
   6: (_u, hwnd, out) => give(out, element(root(Number(hwnd) === MENU ? MENU : WINDOW))),
-  11: (_u, p, request, out) => give(out, element((pretend.coarse ? null : pretend.at(p.x, p.y)) || root(WINDOW), request)),
+  11: (_u, p, request, out) => give(out, element((pretend.coarse ? null : firstAnswer(p)) || root(WINDOW), request)),
   12: (_u, request, out) => give(out, element(pretend.things.find((t) => t.focused) || root(WINDOW), request)),
   14: (_u, out) => give(out, make(WALKER)),
   20: (_u, out) => give(out, make(REQUEST, { ids: new Set(), live: true })),

@@ -87,8 +87,8 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
   const hwnd = input.foreground();
   if (String(hwnd) !== String(old.hwnd)) throw gone('is in a window that is no longer in front; look again');
   if (!again && fresh(bob) === old) return was;
-  // Something has happened since. When there was only one of that name, a look at its place is enough.
-  if (!again && was.name && old.items.filter((r) => r.name === was.name).length === 1 && (await uia.at?.(was.x, was.y, was))?.mine) return was;
+  // Something has happened since. When there was only one of that name, a look at its place is enough, though it may be on or off by now.
+  if (!again && was.name && old.items.filter((r) => r.name === was.name).length === 1 && (await uia.at?.(was.x, was.y, was))?.mine) return { ...was, on: undefined };
   const now = await uia.outline(hwnd, { patience: 2600 });
   if (signal?.aborted) throw new Aborted();
   if (!now) throw gone('could not be checked again; press it by name or click it by its position');
@@ -103,7 +103,7 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
  * So Windows is asked whether what is there belongs to the button.
  */
 async function onTop(bob, hit, { x, y } = hit) {
-  const under = await bob.uia.at?.(x, y, hit);
+  const under = await bob.uia.lookAt?.(x, y, hit);
   if (!under || under.mine) return ''; // nobody knows, or it is itself
   const name = tidyName(under.name), button = tidyName(under.button);
   if (hit.name && [name, button].includes(tidyName(hit.name))) return '';
@@ -173,9 +173,9 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
 async function barePart(bob, hit) {
   for (const share of [-0.38, 0.38]) {
     const p = { x: Math.round(hit.x + hit.w * share), y: hit.y };
-    if ((await bob.uia.at(p.x, p.y, hit))?.mine) return p;
+    if ((await bob.uia.lookAt(p.x, p.y, hit))?.mine) return p;
   }
   return null;
 }
 
-module.exports = { press, hitIt, locate, byNumber, onTop, fresh };
+module.exports = { press, hitIt, locate, byNumber, isNumber, onTop, fresh };
