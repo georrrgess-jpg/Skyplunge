@@ -138,7 +138,7 @@ export class Thread {
     }
     const loud = Math.max(this.swell, (show.hearing || 0) * 0.08);
     if (loud > 0.008) this.drawVoice(ctx, W, Math.min(1, loud), t);
-    if (show.drawing > 0.01) this.drawScribble(ctx, W, show.drawing, t, along);
+    if (show.drawing * flow > 0.01) this.drawScribble(ctx, W, show.drawing * flow, t, along); // a plan needs the room for its words
     // Whatever runs along the edge comes out of Bob and dies away before the far end.
     const ends = ctx.createLinearGradient(0, 0, W, 0);
     for (const [at, alpha] of [[0, 0], [0.05, 1], [0.84, 1], [1, 0]]) ends.addColorStop(at, css([0, 0, 0], alpha));
