@@ -409,6 +409,17 @@ test('closed while it is being drawn, it does not come back by itself', async ()
   assert.equal(b.shown.at(-1).title, 'New', 'and so does the next diagram');
 });
 
+test('what the model must know about it is short, and every example in it works', () => {
+  const { brief, section } = require('../src/main/packs/drawing'), count = (s) => s.trim().split(/\s+/).length;
+  assert.ok(count(section) < 60 && count(brief) < 60, `${count(section)} and ${count(brief)} words`);
+  const kinds = section.split('\n')[1].split(', ');
+  assert.ok(kinds.length > 18 && kinds.every((k) => header(`${k} A title`).kind), 'every kind is known');
+  const lines = section.split('\n').map((l) => /^(?:(\w+): )?\| (.*)$/.exec(l)).filter(Boolean), of = (kind) => lines.filter((m) => m[1] === kind).map((m) => m[2]);
+  assert.deepEqual(render('info Drinks', of('info')).problems, []);
+  assert.ok(render('parts Plant', of('parts')).scene.items.some((it) => it.id === 'l:stem' && it.els.length === 3), 'a line leads to the stem');
+  assert.deepEqual(render('bar Sales', of(undefined).slice(-2)).problems, []);
+});
+
 test('an interrupted diagram stays as far as it got', () => {
   const b = board(), s = new Sketch(b);
   s.begin('steps Tea');

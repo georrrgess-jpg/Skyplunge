@@ -155,7 +155,7 @@ const bar = () => ({ x: innerWidth / 2 - 235, y: 0, w: 470, h: 84 });
 function arrange() {
   const own = items.filter((i) => i.about?.el);
   const free = items.filter((i) => i.spec.op === 'text').flatMap((i) => i.nodes.map((n) => ({ x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight })));
-  const spots = placeLabels(own.map((i) => ({ id: i, ...i.about })), { w: innerWidth, h: innerHeight, keep: [bar(), ...free], lines: items.flatMap((i) => i.about?.lines || []) });
+  const spots = placeLabels(own.map((i) => ({ id: i, ...i.about })), { w: innerWidth, h: innerHeight, keep: [bar(), ...free], busy, lines: items.flatMap((i) => i.about?.lines || []) });
   for (const i of own) {
     const { el, target: t, w, h } = i.about, { x, y, apart } = spots.get(i);
     if (i.spot && i.spot.x === x && i.spot.y === y && el.dataset.set) continue;
@@ -276,9 +276,11 @@ function render(item, settled = false) {
 }
 
 // Strokes that arrive together make up one picture.
-let group = 0, lastDraw = 0;
+let group = 0, lastDraw = 0, busy = null; // busy: where the screen is full of words
 bobApi.on('draw', (spec) => {
   if (!Object.hasOwn(DRAW, spec.op)) return;
+  if (spec.busy) busy = spec.busy;
+  delete spec.busy;
   const now = performance.now();
   if (now - lastDraw > 2500 || spec.label) group++;
   lastDraw = now;

@@ -34,16 +34,18 @@ module.exports = {
   order: 40,
   when: /\b(?:draw|sketch|diagram|flow ?charts?|charts?|graphs?|plot|mind ?maps?|org ?charts?|timeline|infographics?|visuali[sz]e|visuali[sz]ation|venn|gantt|roadmap|swot|matrix|pyramid|funnel|pie|architecture|compare|comparison|explain|overview|show me|illustrate|board|map out|lay out|break ?down)\b/i,
   brief: `
-diagram KIND TITLE     draws a diagram, chart or infographic on a board over the screen, from the lines after it, each starting with "| ". "diagram edit" changes the one there: "| + line", "| - words", "| old => new", or another KIND
-board copy             the board: copy (then key ctrl+v pastes it), save, close, bigger, left, right, dark, light`,
-  section: `# Diagrams
-KIND: flow, net, mind, tree, sequence, timeline, cycle, steps, pyramid, funnel, venn, matrix, swot, table, gantt, bar, stacked, line, area, donut, scatter, progress, kpi, parts, info (infographic).
+diagram KIND TITLE     a diagram, chart or infographic on a board over the screen, from the lines after it, each starting with "| ". "diagram edit" changes it: "| + line", "| - words", "| old => new", or another KIND
+board copy             the board: copy (then key ctrl+v), save, close, bigger, left, right, dark, light`,
+  // The rarer kinds (swot, stacked, area, scatter, pie) are understood as well.
+  section: `# KIND
+flow, net, mind, tree, sequence, timeline, cycle, steps, pyramid, funnel, venn, matrix, table, gantt, bar, line, donut, progress, kpi, parts, info
 | In stock? -> Make it: yes
-| Parent, group or date: one, two
+| Parent, date: one, two
 | series: 2024, 2025
 | Q1: 12, 15
-| source: ...
-info also takes "| donut Drinks: Tea 65, Milk 35". After a name: @icon, +colour.`,
+info: | donut Drinks: Tea 65, Milk 35
+parts: | Stem: 50%, 70%, drinks
+@icon, +colour`,
   ops: {
     diagram,
     '|': {

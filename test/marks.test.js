@@ -94,3 +94,23 @@ test('ink that is still flowing already has the width it will keep', async () =>
   assert.equal(first(ribbon(line.slice(0, 40), 6, undefined, long)), first(ribbon(line, 6)));
   assert.doesNotMatch(ribbon(line.slice(0, 2), 6, undefined, long), /NaN/);
 });
+
+test('a label covers calm parts of the screen rather than words', async () => {
+  const { placeLabels } = await import('../src/renderer/marks.js'), { busyMap } = require('../src/main/busy');
+  // A page in grey: lines of text below the button, nothing on its right.
+  const look = new Uint8Array(384 * 216).fill(250), text = (x0, y0, x1, y1) => {
+    for (let y = y0; y < y1; y++) if (y % 5 < 3) for (let x = x0; x < x1; x++) look[y * 384 + x] = (x * 7 + y * 3) % 5 < 2 ? 60 : 235;
+  };
+  text(60, 112, 200, 180);
+  const busy = busyMap(look), target = { x: 420, y: 500, w: 120, h: 44 }, label = { id: 1, w: 230, h: 48, gap: 12, target };
+  assert.deepEqual([busy.w, busy.h], [96, 54]);
+  const at = (map) => placeLabels([label], { w: W, h: H, busy: map }).get(1);
+  assert.equal(at(null).side, 'below', 'the usual side');
+  const spot = at(busy), box = { ...spot, w: label.w, h: label.h };
+  assert.ok(!meet(box, { x: 60 * 5, y: 112 * 5, w: 140 * 5, h: 68 * 5 }), `stands on the words, ${spot.side}`);
+  assert.ok(Math.hypot(spot.x + 115 - 480, spot.y + 24 - 522) < 260, 'and still beside the button');
+  // Where everything is full, it stays where it belongs.
+  text(0, 0, 384, 216);
+  assert.equal(at(busyMap(look)).side, 'below');
+  assert.equal(busyMap(new Uint8Array(10)), null, 'another size says nothing');
+});
