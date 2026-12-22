@@ -113,12 +113,13 @@ function layered({ nodes, edges, groups = [], right = false, gap = GAP, clear = 
 
   const index = () => layers.forEach((l) => l.forEach((v, i) => (v.at = i)));
   const where = (v) => (v.beside ? v.beside.at + (v.side || 1) * 0.3 : v.at);
+  const rows = Array.from({ length: depth }, (_, l) => all.filter((v) => v.layer === l));
   const crossings = () => {
     let n = 0;
-    for (let l = 0; l + 1 < depth; l++) {
-      const list = [];
-      for (const v of all) if (v.layer === l) for (const u of v.out) list.push([where(v), where(u)]);
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if ((list[i][0] - list[j][0]) * (list[i][1] - list[j][1]) < 0) n++;
+    for (const row of rows) {
+      const from = [], to = [];
+      for (const v of row) for (const u of v.out) (from.push(where(v)), to.push(where(u)));
+      for (let i = 0; i < from.length; i++) for (let j = i + 1; j < from.length; j++) if ((from[i] - from[j]) * (to[i] - to[j]) < 0) n++;
     }
     return n;
   };
@@ -171,7 +172,7 @@ function layered({ nodes, edges, groups = [], right = false, gap = GAP, clear = 
     const p = list.map(where).sort((a, b) => a - b), m = p.length >> 1;
     return p.length % 2 ? p[m] : (p[m - 1] + p[m]) / 2;
   };
-  for (let round = 0; round < 20 && fewest; round++) {
+  for (let round = 0, idle = 0; round < 20 && fewest && idle < 9; round++) {
     const downwards = round % 2 === 0, by = round % 4 < 2 ? median : mean;
     if (round % 3 === 2) orderGroups();
     for (let k = 0; k < depth; k++) {
@@ -200,7 +201,8 @@ function layered({ nodes, edges, groups = [], right = false, gap = GAP, clear = 
     }
     chooseSides();
     const n = crossings();
-    if (n < fewest) (fewest = n), (best = copy());
+    if (n < fewest) (fewest = n), (best = copy()), (idle = 0);
+    else idle++;
   }
   best.layers.forEach((l, i) => (layers[i] = l));
   chains.forEach((c, i) => c.e.back && (c.chain[0].side = c.chain.at(-1).side = best.sides[i]));

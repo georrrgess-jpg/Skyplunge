@@ -83,6 +83,7 @@ function legend(scene, names, colours, { x = 0, y = 0, max = 640, mark = 'dot', 
  */
 function finish(scene, { title = '', sub = '', source = '', w, h, min = 0 }) {
   const t = scene.theme, body = scene.items.length;
+  if (source && !/^(?:sources?|data|from|by|©|quelle)\b/i.test(source)) source = `Source: ${source}`;
   const width = Math.max(w, min, Math.min(widthOf(title, 25, 850), 620), source ? Math.min(widthOf(source, 12.5, 600), 420) : 0);
   let y = MARGIN;
   if (title) {

@@ -43,16 +43,17 @@ const DRAW = {
 
 /**
  * @param head the first line without the command: "flow Coffee order"  @param lines the body
- * @returns { scene, svg, title, kind, problems }; throws, in one helpful line, when nothing can be drawn
+ * @param growing it is still being written  @param way the direction it has on the board now
+ * @returns { scene, svg, title, kind, problems, way }; throws, in one helpful line, when nothing can be drawn
  */
-function render(head, lines, { dark = false, accent, picture, growing } = {}) {
+function render(head, lines, { dark = false, accent, picture, growing, way } = {}) {
   const h = header(head), problems = [];
   const kind = h.kind || guessKind(lines);
   const theme = makeTheme({ dark, accent, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
-  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing });
+  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing, way });
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
-  return { scene: page, svg: toSvg(page), title: h.title, kind, problems };
+  return { scene: page, svg: toSvg(page), title: h.title, kind, problems, way: drawn.right };
 }
 
 module.exports = { render };

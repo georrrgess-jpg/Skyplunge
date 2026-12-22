@@ -19,7 +19,14 @@ const diagram = {
   run: async (agent, cmd, { batch }) => {
     const sketch = need(agent);
     if (!cmd.end) return sketch.begin(cmd.head);
-    for (const p of sketch.finish()) batch.notes.push(`Diagram: ${p}.`);
+    const { head, edit } = sketch.draft || {};
+    try {
+      for (const p of sketch.finish()) batch.notes.push(`Diagram: ${p}.`);
+    } catch (e) {
+      // The end is only noticed here, so the fault is told as that of the line which the model wrote.
+      batch.failed = true;
+      throw Object.assign(new Error(`"diagram ${`${edit ? 'edit ' : ''}${head || ''}`.trim().slice(0, 60)}" failed: ${e.message}.`), { pushedBack: true });
+    }
   },
 };
 

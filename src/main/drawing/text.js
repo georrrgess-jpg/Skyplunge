@@ -42,35 +42,50 @@ const ellipsis = (s, max, size, weight) => {
   return `${t.join('').trimEnd()}…`;
 };
 
-/** Cuts a word that is wider than a line, at a natural place where there is one. */
+// A syllable begins like this: "ner" in "gesell-schaf-ter", never between the letters of one sound.
+const ONSET = /^(?:sch|[cpst]h|qu|s[tp]r?|[bcdfgkpt][lr]|[b-df-hj-np-tv-z])[aeiouyäöüáàâéèêíìîóòôúùûåæøœ]/i, SOUND = /[cpst]h|ck|qu|s[tp]|[bcdfgkpt][lr]/i;
+
+/** Cuts a word that is wider than a line: after a sign in it where there is one, else between syllables, and never leaves a letter or two alone. */
 function breakWord(word, max, size, weight) {
-  const out = [];
-  let rest = word;
-  while (widthOf(rest, size, weight) > max && [...rest].length > 1) {
-    const letters = [...rest];
+  const out = [], fits = (s) => widthOf(s, size, weight) <= max;
+  let rest = [...word];
+  while (rest.length > 1 && !fits(rest.join(''))) {
     let n = 1;
-    while (n < letters.length && widthOf(letters.slice(0, n + 1).join('') + '-', size, weight) <= max) n++;
-    const head = letters.slice(0, n).join('');
-    const natural = Math.max(head.lastIndexOf('/'), head.lastIndexOf('-'), head.lastIndexOf('.'), head.lastIndexOf('_'), head.lastIndexOf('@'));
-    if (natural > head.length * 0.35) {
-      out.push(rest.slice(0, natural + 1));
-      rest = rest.slice(natural + 1);
-    } else {
-      const own = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]$/u.test(head) || letters.length - n < 1;
-      out.push(own ? head : `${head}-`);
-      rest = letters.slice(n).join('');
+    while (n < rest.length - 1 && fits(`${rest.slice(0, n + 1).join('')}-`)) n++;
+    const sign = rest.slice(0, n).findLastIndex((c) => /[/\-._@,;:&+]/.test(c)) + 1;
+    if (sign > n * 0.35) {
+      out.push(rest.slice(0, sign).join(''));
+      rest = rest.slice(sign);
+      continue;
     }
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(rest[n - 1])) {
+      out.push(rest.slice(0, n).join(''));
+      rest = rest.slice(n);
+      continue;
+    }
+    if (rest.length - n < 3) n = Math.max(1, Math.min(n, rest.length - 3));
+    const good = (k) => rest.length - k >= 3 && ONSET.test(rest.slice(k, k + 4).join('')) && !SOUND.test(rest[k - 1] + rest[k]) && !/sch/i.test(rest.slice(k - 1, k + 2).join('')) && /[aeiouyäöüáàâéèêíìîóòôúùû]/i.test(rest.slice(0, k).join(''));
+    for (let k = n; k >= Math.max(3, n * 0.55); k--) {
+      if (!good(k)) continue;
+      n = k;
+      break;
+    }
+    out.push(`${rest.slice(0, n).join('')}-`);
+    rest = rest.slice(n);
   }
-  return [...out, rest];
+  return [...out, rest.join('')];
 }
 
 /**
  * Breaks a text into lines of similar length.
- * @returns { lines, w, h, size } h counts the lines at their full height
+ * @param grow how wide it may become so that a long word stays in one piece
+ * @returns { lines, w, h, size, cut } h counts the lines at their full height; cut: not all of it fits
  */
-function wrap(text, { max = 180, size = 15, weight = 700, lines: most = 4, lead = 1.24 } = {}) {
+function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 700, lines: most = 4, lead = 1.24 } = {}) {
   const paragraphs = String(text ?? '').split('\n').map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
-  let lines = [];
+  const longest = grow > usual ? Math.max(0, ...paragraphs.flatMap((p) => p.split(' ')).map((w) => widthOf(w, size, weight))) : 0;
+  const max = longest > usual ? Math.min(grow, Math.ceil(longest)) : usual;
+  let lines = [], cut = false;
   for (const p of paragraphs) {
     const words = p.split(' ').flatMap((w) => breakWord(w, max, size, weight));
     const fill = (limit) => {
@@ -109,7 +124,7 @@ const NUMBER = /^([^\d.,+\-−–]*?)\s*([+\-−–]?)\s*([^\d.,+\-−–]*?)(\d
 /** @returns { value, before, after } or null. "$1.2M" is 1200000 with "$" before it. */
 function readNumber(text) {
   const m = NUMBER.exec(String(text).trim());
-  if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 12) return null;
+  if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 14 || /^(?:[-–—/:x×]|(?:to|of|in|out of)\b)\s*\d/i.test(m[6])) return null; // "7-9" and "2 of 5" are not one number
   let digits = m[4].replace(/['\u2009\u00a0]/g, '').replace(/[.,]$/, '');
   if (/,\d{3}(?:\D|$)/.test(digits) || /,.*,|,.*\./.test(digits)) digits = digits.replace(/,/g, '');
   else if (/\..*\.|\..*,/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
@@ -120,7 +135,7 @@ function readNumber(text) {
   // "5 m" is five metres when it stands apart, "$5m" and "5M" are millions.
   const times = m[5] ? SCALE[m[5].toLowerCase()] : 1;
   const metres = m[5] === 'm' && !before && /\dm|\d\s+m/.test(text);
-  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1 };
+  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1, digits: (/\.(\d+)$/.exec(digits) || ['', ''])[1].length };
 }
 
 const trim = (s) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
@@ -138,19 +153,27 @@ function tidy(value, { compact = false, digits = 3 } = {}) {
   return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
 }
 
-/** Writes numbers the way the first ones were written: with their currency, percent sign or unit. */
+/** The one unit all numbers share, as { before, after }, or null when they differ: "$5" and "40%". Those without any go along. */
+function unitOf(samples) {
+  const some = samples.filter((s) => s && (s.before || s.after)), key = (s) => `${s.before} ${s.after.toLowerCase().replace(/s$/, '')}`;
+  if (!some.length) return { before: '', after: '' };
+  if (some.some((s) => key(s) !== key(some[0]))) return null;
+  return some.reduce((a, b) => (b.after.length > a.after.length ? b : a)); // "cups" rather than "cup"
+}
+
+/**
+ * Writes numbers the way they were given: with their currency, percent sign or
+ * unit, and all with the same number of decimals.
+ * @returns (value, { free }) => text; free: only as many decimals as it takes, for the steps of a scale
+ */
 function style(samples) {
-  const list = samples.filter(Boolean);
-  const most = (key) => {
-    const count = new Map();
-    list.forEach((s) => count.set(s[key], (count.get(s[key]) || 0) + 1));
-    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-  };
-  const before = most('before'), after = most('after');
+  const list = samples.filter(Boolean), { before, after } = unitOf(list) || { before: '', after: '' };
   const compact = list.some((s) => s.scaled) || list.some((s) => Math.abs(s.value) >= 1e6);
-  return (value, options) => {
-    const n = tidy(value, { compact, ...options });
-    const unit = after && !/^[%°²³]/.test(after) ? `\u00a0${after}` : after;
+  const most = compact ? 0 : Math.min(3, Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
+  return (value, { free = false, ...options } = {}) => {
+    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
+    const own = list.find((q) => q.value === value && q.after)?.after || after; // "1 cup" but "3 cups"
+    const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own;
     return n.startsWith('−') ? `−${before}${n.slice(1)}${unit}` : `${before}${n}${unit}`;
   };
 }
@@ -168,4 +191,4 @@ function ticks(lo, hi, want = 5) {
   return out;
 }
 
-module.exports = { widthOf, wrap, ellipsis, readNumber, tidy, style, ticks };
+module.exports = { widthOf, breakWord, wrap, ellipsis, readNumber, tidy, unitOf, style, ticks };

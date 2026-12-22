@@ -1,6 +1,6 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { SceneView } from './canvas-scene.js';
+import { SceneView, paperFor } from './canvas-scene.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
@@ -13,6 +13,7 @@ let geo = null; // { x, y, w, h } of the panel
 let size = { w: 960, h: 600 }; // natural size of what it shows
 let owned = false; // the user has moved or resized the panel
 let grown = 1; // "make it bigger"
+let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was being drawn
 
 // -------------------------------------------------------------- the panel ---
 function put(next, { still = false } = {}) {
@@ -34,7 +35,8 @@ function fit({ still = false } = {}) {
   const roomy = clamp(W / 1500, 1, 1.7) * grown;
   const k = Math.min(roomy, (maxW - sides) / size.w, (maxH - chrome) / size.h);
   let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
-  if (shown?.growing && geo && !owned) [w, h] = [Math.max(w, geo.w), Math.max(h, geo.h)]; // while it is being drawn, only ever larger
+  // While it is being drawn, only ever larger.
+  if (shown?.growing && !owned) (floor = { w: Math.max(w, floor.w), h: Math.max(h, floor.h) }), ({ w, h } = floor);
   let x, y;
   if (owned && geo) {
     // Where the user put it: keep its middle.
@@ -175,7 +177,7 @@ let drawn = null; // { id, view } the diagram that is there, so that it can move
 async function draw(spec) {
   const mine = ++turn;
   if (spec.scene) {
-    size = { w: spec.scene.w, h: spec.scene.h };
+    size = paperFor(spec.scene, spec.growing, drawn?.id === spec.id ? size : null);
     if (drawn?.id !== spec.id || !drawn.view.svg.isConnected) {
       drawn = { id: spec.id, view: new SceneView() };
       if (layers.children.length) cross(drawn.view.svg);
@@ -183,7 +185,7 @@ async function draw(spec) {
     }
     if (!painting) $('dry').style.opacity = 0;
     fit();
-    drawn.view.show(spec.scene, { calm: calm.matches });
+    drawn.view.show(spec.scene, { calm: calm.matches, room: size });
     return;
   }
   if (!spec.svg && !spec.image) return;
@@ -225,12 +227,14 @@ bobApi.on('canvas:show', async (spec) => {
     painting?.finish();
     layers.classList.remove('hush');
     setZoom(1);
+    floor = { w: 0, h: 0 };
     if (first) (owned = false), (grown = 1);
   }
   if (first) {
     layers.replaceChildren();
     drawn = null;
     if (spec.waiting) size = { w: 960, h: 640 };
+    else if (spec.scene) size = paperFor(spec.scene, spec.growing);
     board.classList.add('away', 'first');
     board.hidden = false;
     geo = null;

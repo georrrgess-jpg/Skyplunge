@@ -263,16 +263,16 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   }
   if (all.length < 1) throw new Error('labels need lines such as "| Beak: 30, 40, cracks seeds" (a name, its place in percent from the left and the top, what to say)');
   if (all.length > 14) (all.length = 14), problems.push('only the first 14 labels fit');
-  sign ||= item(`x @${about.icon || about.of || ''}`).icon || guessIcon(headline.title) || 'star';
+  sign ||= item(`x @${about.icon || about.of || ''}`).icon || headline.icon || guessIcon(headline.title) || 'star';
   const pic = picture && !about.icon ? picture : null, k = pic ? Math.min(430 / pic.h, 520 / pic.w) : 1;
   const w = pic ? pic.w * k : 230, h = pic ? pic.h * k : 230;
   all.forEach((p, i) => (p.at = p.spot ? [(p.spot[0] / 100) * w, (p.spot[1] / 100) * h] : null));
-  // Without places of their own, parts stand evenly around the figure.
+  // Without places of their own, parts stand evenly beside the figure, first those on the left.
   const free = all.filter((p) => !p.at), half = Math.ceil(free.length / 2);
   free.forEach((p, i) => {
-    const right = i < half, m = right ? half : free.length - half, a = ((right ? i : m - 1 - (i - half)) + 0.5) / m, e = (a - 0.5) * 1.9;
-    p.at = [w / 2 + (right ? 1 : -1) * Math.cos(e) * (w / 2 + 4), h / 2 + Math.sin(e) * (h / 2 + 4)];
-    p.side = right ? 1 : -1;
+    const left = i < half, m = left ? half : free.length - half, a = ((left ? i : i - half) + 0.5) / m;
+    p.at = [w / 2, h / 2 + Math.sin((a - 0.5) * 1.9) * (h / 2 + 4)];
+    p.side = left ? -1 : 1;
   });
   // The rest go to the side they are nearer to, as evenly as possible.
   const spots = all.filter((p) => !p.side).sort((a, b) => a.at[0] - b.at[0]);
@@ -280,7 +280,7 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   const max = 190, sides = [-1, 1].map((s) => {
     const col = all.filter((p) => p.side === s).sort((a, b) => a.at[1] - b.at[1]);
     for (const p of col) {
-      p.m = wrap(p.label, { max, size: 16, weight: 800, lines: 2 });
+      p.m = wrap(p.label, { max, grow: 240, size: 16, weight: 800, lines: 3 });
       p.d = p.sub ? wrap(p.sub, { max, size: 13.5, weight: 600, lines: 4 }) : null;
       p.h = p.m.h + (p.d ? p.d.h + 2 : 0);
       p.w = Math.max(p.m.w, p.d?.w || 0);
@@ -299,9 +299,12 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   const x0 = sides[0].length ? lw + arm + 12 : 0;
   if (pic) scene.item('figure', { x: x0, y: 0, enter: 'fade' }, [{ t: 'image', x: 0, y: 0, w, h, href: pic.href }]);
   else scene.item('figure', { x: x0 + w / 2, y: h / 2, enter: 'pop' }, [circle(0, 0, w / 2, { fill: t.tint(0, 0.8) }), circle(0, 0, w / 2 - 22, { fill: t.tint(0, 1.7) }), icon(sign, 0, 0, 104, t.word(0), { sw: 1.5 })]);
+  if (pic && free.length === all.length) problems.push('to point at the parts, say where each is in percent, such as "| Beak: 30, 40, cracks seeds"');
   all.forEach((p, i) => {
     const hue = p.color ?? (all.length <= 8 ? i : 0), s = p.side, tx = s < 0 ? x0 - arm - 12 : x0 + w + arm + 12, px = x0 + p.at[0], bend = s < 0 ? x0 - 18 : x0 + w + 18;
-    scene.item(`l:${keyOf(p.label)}`, { x: 0, y: 0, enter: 'draw' }, [
+    // A line to the figure says "this is here", so without a known place there is only a mark in front of the name.
+    if (!p.spot) scene.item(`l:${keyOf(p.label)}`, { x: tx - s * 13, y: p.y, enter: 'pop' }, [rect(-2.5, -p.h / 2, 5, p.h, 2.5, { fill: t.chip(hue) })]);
+    else scene.item(`l:${keyOf(p.label)}`, { x: 0, y: 0, enter: 'draw' }, [
       path(`M${px.toFixed(1)} ${p.at[1].toFixed(1)}L${bend.toFixed(1)} ${p.y.toFixed(1)}H${(tx - s * 8).toFixed(1)}`, { stroke: t.paper, sw: 4.5 }),
       path(`M${px.toFixed(1)} ${p.at[1].toFixed(1)}L${bend.toFixed(1)} ${p.y.toFixed(1)}H${(tx - s * 8).toFixed(1)}`, { stroke: t.chip(hue), sw: 2 }), circle(px, p.at[1], 6, { fill: t.chip(hue), stroke: t.paper, sw: 2.5 }),
     ]);
@@ -345,7 +348,7 @@ function gantt(scene, lines, headline, problems) {
   const left = Math.max(...labels.map((l) => l.w), ...phases.filter(Boolean).map((p) => widthOf(p.label, 14.5, 850))) + 22, W = Math.max(520, Math.min(760, marksAt.length * 74)), X = (v) => left + ((v - from) / (to - from || 1)) * W;
   let y = 34;
   const grid = scene.item('grid', { x: 0, y: 0, enter: 'fade' }), late = [];
-  let i = 0;
+  let i = 0, wide = W;
   for (const p of phases) {
     const hue = p?.color ?? (phases.length > 1 ? phases.indexOf(p) : 0);
     if (p) {
@@ -354,14 +357,14 @@ function gantt(scene, lines, headline, problems) {
       y += 30;
     }
     for (const q of mine.filter((o) => o.phase === p)) {
-      const l = labels[mine.indexOf(q)], h = Math.max(36, l.h + 12), cy = y + h / 2, x = X(q.from), w = Math.max(6, X(q.to) - x), own = q.color ?? hue, n = i++;
+      const l = labels[mine.indexOf(q)], h = Math.max(36, l.h + 12), cy = y + h / 2, x = X(q.from), w = Math.max(6, X(q.to) - x), own = q.color ?? hue, n = i++, say = q.done === null || q.point ? q.say : `${q.done}%`;
+      wide = Math.max(wide, x - left + (q.point ? 18 : w + 10) + widthOf(say, 12.5, 750)); // the last dates may stand beside the grid
       late.push(() => {
         scene.item(`t:${n}`, { x: left - 18, y: cy }, words(l, 0, 0, { a: 'end', fill: t.ink }));
-        if (q.point) return scene.item(`b:${n}`, { x, y: cy, enter: 'pop' }, [path('M0 -10L10 0L0 10L-10 0Z', { fill: t.deep(own), stroke: t.deep(own), sw: 2 }), text(q.say, x + 60 > left + W ? -18 : 18, 0, 12.5, { a: x + 60 > left + W ? 'end' : 'start', b: 700, fill: t.soft })]);
-        const out = x + w + 10 + widthOf(q.say, 12.5, 700) < left + W, long = widthOf(q.say, 12.5, 700) < w - 20;
+        if (q.point) return scene.item(`b:${n}`, { x, y: cy, enter: 'pop' }, [path('M0 -10L10 0L0 10L-10 0Z', { fill: t.deep(own), stroke: t.deep(own), sw: 2 }), text(q.say, 18, 0, 12.5, { a: 'start', b: 700, fill: t.soft })]);
         scene.item(`b:${n}`, { x, y: cy, enter: 'right' }, [
           rect(0, -11, w, 22, 7, { fill: q.done === null ? t.chip(own) : t.tint(own, 2.2) }), q.done ? rect(0, -11, Math.max(12, (w * q.done) / 100), 22, 7, { fill: t.chip(own) }) : null,
-          q.done !== null ? text(`${q.done}%`, w + 10, 0, 12.5, { a: 'start', b: 750, fill: t.soft }) : out ? text(q.say, w + 10, 0, 12.5, { a: 'start', b: 650, fill: t.soft }) : long ? text(q.say, w / 2, 0, 12.5, { b: 750, fill: white }) : null,
+          rect(w + 6, -8, widthOf(say, 12.5, 750) + 8, 16, 4, { fill: t.paper }), text(say, w + 10, 0, 12.5, { a: 'start', b: q.done === null ? 650 : 750, fill: t.soft }),
         ]);
       });
       y += h;
@@ -373,7 +376,7 @@ function gantt(scene, lines, headline, problems) {
     if (m.label) grid.els.push(text(m.label, X(m.at) + (m.mid ? (X(m.mid) - X(m.at)) / 2 : 0), 12, 12.5, { b: 700, a: m.mid ? 'middle' : k === marksAt.length - 1 ? 'end' : 'start', fill: t.soft }));
   });
   late.forEach((f) => f());
-  return { ...about, title: headline.title, w: left + W, h: y };
+  return { ...about, title: headline.title, w: left + wide, h: y };
 }
 
 module.exports = { venn, matrix, swot, table, parts, gantt, ramp, strip };

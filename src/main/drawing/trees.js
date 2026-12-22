@@ -138,7 +138,7 @@ function placeTree(root, { gap, far, rows, stackGap = 10 }) {
 }
 
 /** An organisation chart: from the top down, or to the right when that fits better. */
-function tree(scene, lines, head, problems) {
+function tree(scene, lines, head, problems, { way } = {}) {
   const t = scene.theme;
   const { root, about } = readTree(lines, head.title, problems);
   if (!root.kids.length) throw new Error('a tree needs lines such as "| Anna Lee: Ben, Cleo, Dana" (a name, then who or what is below it)');
@@ -148,7 +148,7 @@ function tree(scene, lines, head, problems) {
   });
   const measure = (n) => {
     const main = !n.parent || n === root, max = n === root ? 210 : 150;
-    n.m = { label: wrap(n.label, { max, size: main ? 16 : 14.5, weight: n.kids.length || main ? 800 : 700, lines: 3 }), sub: n.sub ? wrap(n.sub, { max, size: 12.5, weight: 600, lines: 2 }) : null };
+    n.m = { label: wrap(n.label, { max, grow: 230, size: main ? 16 : 14.5, weight: n.kids.length || main ? 800 : 700, lines: 4 }), sub: n.sub ? wrap(n.sub, { max, grow: 200, size: 12.5, weight: 600, lines: 3 }) : null };
     const lead = n.icon ? 30 : 0;
     return { w: Math.max(n === root ? 120 : 84, Math.max(n.m.label.w, n.m.sub?.w || 0) + lead + 30), h: Math.max(38, n.m.label.h + (n.m.sub ? n.m.sub.h + 2 : 0) + 20) };
   };
@@ -171,7 +171,7 @@ function tree(scene, lines, head, problems) {
     return { all, r, right, w: right ? b : rr - l, h: right ? rr - l : b, l, rows };
   };
   const options = head.right === true ? [make(true)] : [make(false, 99), make(false, 4), make(false, 3), ...(head.right === false ? [] : [make(true)])];
-  const cost = (o, i) => Math.abs(Math.log(o.w / o.h / 1.6)) + Math.max(0, Math.log(Math.max(o.w / 1150, o.h / 720))) * 1.5 + [0, 0.1, 0.2, 0.35][i];
+  const cost = (o, i) => Math.abs(Math.log(o.w / o.h / 1.6)) + Math.max(0, Math.log(Math.max(o.w / 1150, o.h / 720))) * 1.5 + [0, 0.1, 0.2, 0.35][i] + (way !== undefined && o.right !== way ? 0.4 : 0); // on the board it keeps its direction
   const best = options.map((o, i) => [cost(o, i), o]).sort((a, b) => a[0] - b[0])[0][1];
   const { right, l } = best;
   const at = (n) => (right ? { x: n.y + n.box.h / 2, y: n.x - l, w: n.box.h, h: n.box.w } : { x: n.x - l, y: n.y + n.box.h / 2, w: n.box.w, h: n.box.h });
@@ -208,7 +208,7 @@ function tree(scene, lines, head, problems) {
       ...(sub ? words(sub, lead / 2, -h / 2 + label.h + 2 + sub.h / 2, { fill: solid ? ink : t.soft, ...(solid ? { o: 0.85 } : {}) }) : []),
     ]);
   }
-  return { title: keyOf(root.label) === keyOf(head.title) && root.key === '' ? '' : head.title, source: about.source, sub: about.subtitle, w: best.w, h: best.h };
+  return { title: keyOf(root.label) === keyOf(head.title) && root.key === '' ? '' : head.title, source: about.source, sub: about.subtitle, w: best.w, h: best.h, right };
 }
 
 /** A mind map: the subject in the middle, branches in their own colours to both sides. */
@@ -216,7 +216,7 @@ function mind(scene, lines, head, problems) {
   const t = scene.theme;
   const { root, about } = readTree(lines, head.title, problems);
   if (!root.kids.length) throw new Error('a mind map needs lines such as "| Food: pizza, salad, cake" (a branch, then its ideas)');
-  const middle = { label: wrap(root.label || 'Ideas', { max: 190, size: 20, weight: 850, lines: 4 }) };
+  const middle = { label: wrap(root.label || 'Ideas', { max: 190, grow: 330, size: 20, weight: 850, lines: 5 }) };
   const cw = middle.label.w + 56, ch = Math.max(64, middle.label.h + 38);
   root.kids.forEach((k, i) => {
     const paint = (n, d) => ((n.hue = n.color ?? k.color ?? i), (n.d = d), n.kids.forEach((c) => paint(c, d + 1)));
@@ -226,8 +226,8 @@ function mind(scene, lines, head, problems) {
   const size = (n) => {
     const one = n.d === 1;
     n.icon ||= one ? guessIcon(n.label) : null;
-    n.m = wrap(n.label, { max: one ? 160 : 170, size: one ? 15.5 : 14, weight: one ? 800 : 650, lines: 3 });
-    n.s = n.sub ? wrap(n.sub, { max: 170, size: 12, weight: 600, lines: 2 }) : null;
+    n.m = wrap(n.label, { max: one ? 160 : 170, grow: 240, size: one ? 15.5 : 14, weight: one ? 800 : 650, lines: 4 });
+    n.s = n.sub ? wrap(n.sub, { max: 170, grow: 220, size: 12, weight: 600, lines: 3 }) : null;
     n.bw = Math.max(n.m.w, n.s?.w || 0) + (one ? 30 + (n.icon ? 27 : 0) : 8);
     n.bh = n.m.h + (n.s ? n.s.h : 0) + (one ? 18 : 8);
     n.kids.forEach(size);

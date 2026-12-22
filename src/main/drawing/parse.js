@@ -134,7 +134,15 @@ function body(lines, { meta = [], keep = false } = {}) {
   return { about, rows };
 }
 
-/** Names that a list of values starts with, and the values. "Q1: 12, 14" or "Q1 | 12 | 14" or "Q1 12 14" */
+// One number as people write it: 12, 1,200, $5, 40%, 3.5k, ~60, 38 million.
+const ONE = String.raw`(?:[~≈]\s?)?[-+−]?[$€£¥]?[-+−]?\d[\d.,]*(?:\s?(?:%|(?:[kmbt]n?|thousand|million|billion|trillion)\b))?`;
+const TAIL = new RegExp(String.raw`^(?:(\S.*?)[\s,;]+)??(${ONE}(?:[\s,;]+${ONE})*)(\s*[^\d\s~+−-][^\d]{0,13})?$`, 'i');
+const EACH = new RegExp(ONE, 'gi');
+
+/**
+ * Names that a list of values starts with, and the values. "Q1: 12, 14" or "Q1 | 12 | 14" or "Q1 12 14".
+ * Without a colon a number may belong to the name, as in "iPhone 15 40": such a row is `loose`, see fasten().
+ */
 function valueRow(text) {
   if (text.includes('|')) {
     const cells = text.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
@@ -142,12 +150,31 @@ function valueRow(text) {
   }
   const [name, rest] = pair(text);
   if (rest !== null) return { name, cells: list(rest) };
-  const year = /^((?:1[5-9]|20|21)\d\d|\d{1,2}:\d\d)\s+(\S.*)$/.exec(text);
-  if (year && readNumber(year[2])) return { name: year[1], cells: year[2].split(/[\s;]+/).flatMap((c) => list(c)) };
-  const m = /^(.*?[^\d\s.,$€£%+\-−].*?)[\s,;]+((?:[-+−]?[$€£¥]?\d[\d.,]*\s?(?:%|[kmb]n?\b)?[\s,;]*)+)$/i.exec(text);
-  if (m) return { name: m[1].trim(), cells: m[2].trim().split(/[\s;]+/).flatMap((c) => list(c)) };
+  const [plain, marks = ''] = /^([^]*?)((?:\s+[@+]#?[a-z][\w-]*)*)$/i.exec(text).slice(1); // an icon or a colour at the end
+  const year = /^((?:1[5-9]|20|21)\d\d|\d{1,2}:\d\d)\s+(\S.*)$/.exec(plain);
+  const m = TAIL.exec(year ? year[2] : plain);
+  if (m && (!m[1] || !year)) {
+    const cells = m[2].match(EACH).map((c) => c.replace(/[.,]$/, ''));
+    if (m[3]) cells[cells.length - 1] += m[3];
+    const own = year ? year[1] : (m[1] || '').replace(/\s*[-–=~]$/, '');
+    return { name: own + (own ? marks : ''), cells, ...(!year && cells.length > 1 ? { loose: true } : {}) };
+  }
   const cells = list(text);
   return cells.length > 1 && !readNumber(cells[0]) ? { name: cells[0], cells: cells.slice(1) } : { name: '', cells: cells.length > 1 ? cells : [text] };
+}
+
+/**
+ * Decides for rows without a colon which numbers are values and which belong to the name.
+ * Several are values only where that many series are named, or where every row has as many
+ * and is still called something of its own.
+ */
+function fasten(rows, series = 0) {
+  const loose = rows.filter((r) => r.loose), counts = new Set(rows.filter((r) => r.cells.length).map((r) => r.cells.length));
+  const same = counts.size === 1 && new Set(rows.map((r) => keyOf(r.name))).size === rows.length && (rows.length > 1 || [...counts][0] > 2);
+  const dated = same && rows.every((r) => /^(?:19|20)\d\d$/.test(r.cells[0])) ? 1 : 0; // "Q1 2024 12"
+  const keep = Math.max(1, series || (same ? [...counts][0] - dated : 1));
+  for (const r of loose) while (r.cells.length > keep) r.name = `${r.name} ${r.cells.shift()}`.trim();
+  return rows;
 }
 
 /** Lines such as "Harvest: pick the ripe cherries @leaf", for steps, cycles, levels and the like. */
@@ -172,7 +199,7 @@ function entries(lines, { most = 12, meta } = {}, problems = []) {
 
 /**
  * The first line: "flow +blue Coffee order".
- * @returns { kind, title, color, right, given } kind is null when it names none
+ * @returns { kind, title, color, icon, right, given } kind is null when it names none
  */
 function header(text) {
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -197,7 +224,8 @@ function header(text) {
       else if (/^\+(?:right|across|horizontal|sideways|lr)$/.test(w)) out.right = true;
       else if (/^\+(?:down|vertical|td|tb)$/.test(w)) out.right = false;
       else rest.push(words[i]);
-    } else rest.push(words[i]);
+    } else if (/^@[a-z][\w-]*$/.test(w) && iconFor(w.slice(1))) out.icon = iconFor(w.slice(1));
+    else rest.push(words[i]);
   }
   out.title = strip(rest.join(' ').replace(/^[:\-–]\s*/, ''));
   return out;
@@ -213,4 +241,4 @@ function guessKind(lines) {
   return lines.some((l) => /^\s{2,}|^\s*-{2,}/.test(l)) || text.some((l) => /:\s.*,/.test(l)) ? 'mind' : 'steps';
 }
 
-module.exports = { KIND, header, body, item, arrows, list, pair, valueRow, guessKind, keyOf, strip, entries };
+module.exports = { KIND, header, body, item, arrows, list, pair, valueRow, fasten, guessKind, keyOf, strip, entries };

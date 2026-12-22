@@ -6,6 +6,7 @@
 //   show({ id?, kind: 'diagram' | 'picture', title, source?, svg?, image?, scene?, waiting?, actions?, place?, growing? }) returns the id
 //   strokes(id, { width, height, strokes: [{ d, color, width, fill? }], ms }) resolves when they are painted
 //   current(), close(id?), copy(id?, 'png' | 'svg'), save(id?, 'png' | 'svg'), onAction(fn), view('bigger' | ...)
+//   attention() says whether a bare "it" can only mean the board
 const fs = require('fs');
 const path = require('path');
 const { boardSkill } = require('../drawing/phrases');
@@ -14,6 +15,9 @@ const { Sketch } = require('../drawing/sketch');
 const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
 const EXPORT_MS = 8000;
+// Words after which the board will most likely be wanted.
+const DRAWN = /\b(?:draw|sketch|paint|diagram|flow ?chart|chart|graph|plot|mind ?map|timeline|infographic|visuali[sz]e|roadmap|gantt|venn)\b/i;
+const FRESH_MS = 45000, NEAR_MS = 300000; // how long "it" and "the chart" are surely about the board
 
 /** A name that Windows accepts for a file. */
 const fileName = (title) => (String(title || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Picture from Bob');
@@ -106,7 +110,9 @@ module.exports = (ctx) => {
   listen('gone', () => item || vanish());
   listen('hold', (on) => {
     holding = !!on;
-    if (!on) track();
+    if (on) return;
+    track();
+    used();
   });
   listen('out', () => {
     if (holding || !over) return;
@@ -115,6 +121,7 @@ module.exports = (ctx) => {
   });
   listen('act', async ({ name, id }) => {
     if (!item) return;
+    used();
     if (name === 'close') return close();
     if (name === 'look') return look(!dark);
     if (name === 'copy' || name === 'save' || name === 'copysvg') {
@@ -143,6 +150,25 @@ module.exports = (ctx) => {
       tell(channel, { job, ...data });
     });
 
+  // ------------------------------------------------------------ what "it" means ---
+  let touched = null; // when the board was last drawn or used, during which request, and which window was in front
+  const front = () => {
+    const id = input.listWindows().find((w) => w.front)?.id;
+    return id === undefined ? null : Number(id);
+  };
+  const used = () => (touched = { at: Date.now(), request: talk.request || 0, front: front() });
+
+  /**
+   * fresh: they have just seen or used the board and asked for nothing else since, or are pointing at it.
+   * near: it is a while ago, but they are still at the same window.
+   */
+  function attention() {
+    if (over || holding) return { fresh: true, near: true };
+    if (!item || !touched || front() !== touched.front) return { fresh: false, near: false };
+    const ago = Date.now() - touched.at;
+    return { fresh: ago < FRESH_MS && (talk.request || 0) - touched.request <= 1, near: ago < NEAR_MS };
+  }
+
   // ------------------------------------------------------------ what it shows ---
   function show(spec) {
     const id = String(spec.id ?? `board${++count}`);
@@ -158,6 +184,7 @@ module.exports = (ctx) => {
     next.growing = !!spec.growing;
     next.at = Date.now();
     item = next;
+    if (!next.growing) used();
     open().then(() => {
       if (item !== next) return; // something newer took its place
       appear();
@@ -213,9 +240,20 @@ module.exports = (ctx) => {
       if (!svg) throw new Error('this picture has no SVG');
       const text = portable(svg);
       await clipboard.write([new ClipboardItem({ 'image/svg+xml': new Blob([text], { type: 'image/svg+xml' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]).catch(() => clipboard.writeText(text));
-    } else await clipboard.write([new ClipboardItem({ 'image/png': new Blob([await png(id)], { type: 'image/png' }) })]);
+    } else await clipboard.write([await asItem(id)]);
     ctx.clip?.keep?.(); // copied on purpose
     return true;
+  }
+  const asItem = async (id) => new ClipboardItem({ 'image/png': new Blob([await png(id)], { type: 'image/png' }) });
+
+  /** The picture is on the clipboard only to be pasted once. @returns a function that puts back what the user had copied */
+  async function lend() {
+    wanted();
+    await ctx.clip.lend(await asItem());
+    return () => {
+      ctx.clip.pasted(400); // a picture takes a program longer to fetch than words
+      return ctx.clip.giveBack();
+    };
   }
 
   /** @returns the path of the file in Pictures/Bob */
@@ -251,7 +289,7 @@ module.exports = (ctx) => {
   }
 
   const api = {
-    show, strokes, current, close, copy, save, view, look, png,
+    show, strokes, current, close, copy, save, view, look, png, lend, attention, used,
     isDark: () => dark,
     accent: () => settings.get('accent'),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
@@ -266,7 +304,13 @@ module.exports = (ctx) => {
     const source = String(item.source || '').slice(0, 2400);
     return `On the board over the screen, not in the screenshot: the ${item.kind} "${String(item.title).slice(0, 80)}".${source ? ` You made it with:\n${source}\n` : ''}`;
   };
-  talk.use?.(boardSkill({ board: api, sketch, talk, agent, input }));
+  const skill = boardSkill({ board: api, sketch, talk, agent, input });
+  talk.use?.({
+    match(text) {
+      if (DRAWN.test(text)) open(); // so that it is there when the first line is
+      return skill.match(text);
+    },
+  });
   return api;
 };
 module.exports.fileName = fileName;

@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const makeBoard = require('../src/main/parts/canvas');
 const { boardPhrase } = require('../src/main/drawing/phrases');
+const { Clip } = require('../src/main/clip');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -26,8 +27,12 @@ function bench(t) {
     app: { getPath: () => dir }, input, agent: { note: (n) => log.push(`note ${n}`), approval: null }, ROOT: path.join(__dirname, '..'), FLOATING: { focusable: false },
     screen: { point: { x: 5, y: 5 }, getCursorScreenPoint: () => ctx.screen.point }, eyes: { current: () => ({ workArea: { x: 0, y: 0, width: 1000, height: 700 } }) },
     settings: { get: (k) => values[k], set: (p) => Object.assign(values, p), view: () => values },
-    clipboard: { write: async ([i]) => void (ctx.copied = i.parts), writeText: async (s) => void (ctx.copied = { 'text/plain': s }) }, ClipboardItem: class { constructor(parts) { this.parts = parts; } }, clip: { keep: () => log.push('keep') },
-    talk: { inked: false, use: (s) => skills.push(s), perform: async (s) => log.push(s.kind) },
+    clipboard: {
+      write: async ([i]) => void (ctx.copied = i.parts), writeText: async (s) => void (ctx.copied = { 'text/plain': s }), clear: () => (ctx.copied = {}),
+      read: async () => [{ types: Object.keys(ctx.copied || {}), getType: async (k) => ctx.copied[k] }], readText: async () => (await ctx.copied?.['text/plain']?.text?.()) ?? ctx.copied?.['text/plain'] ?? '',
+    },
+    ClipboardItem: class { constructor(parts) { this.parts = parts; } },
+    talk: { inked: false, request: 1, use: (s) => skills.push(s), perform: async (s) => (log.push(s.kind), (ctx.pasted = Object.keys(ctx.copied))) },
     makeWindow: (page, options) => {
       made++;
       assert.equal(page, 'canvas');
@@ -42,8 +47,10 @@ function bench(t) {
     },
     listen: (_w, channel, fn) => (heard[channel] = fn), windows: () => ({}), onSettings() {}, onQuit: (fn) => t.after(fn),
   };
+  ctx.clip = new Clip(ctx);
   const board = makeBoard(ctx);
   const say = async (text) => {
+    ctx.talk.request++;
     const found = skills[0].match(text, {});
     return found ? found.run() : undefined;
   };
@@ -127,21 +134,82 @@ test('takes the mouse only while the user is on the panel, never from Bob himsel
   assert.equal(b.win.through, true, 'at once when the pointer leaves');
 });
 
+test('nothing lies outside of the paper while a diagram grows', async (t) => {
+  const { SceneView, paperFor } = await import('../src/renderer/canvas-scene.js');
+  const frames = [], view = Object.create(SceneView.prototype), box = () => view.at.split(' ').map(Number);
+  view.svg = { setAttribute: (_n, v) => (view.at = v) };
+  Object.assign(globalThis, { requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame: () => (frames.length = 0) });
+  t.after(() => (delete globalThis.requestAnimationFrame, delete globalThis.cancelAnimationFrame));
+  // As its lines arrive, in the middle of the motion before.
+  let room = null;
+  for (const need of [{ w: 300, h: 200 }, { w: 320, h: 420 }, { w: 640, h: 430 }, { w: 620, h: 900 }]) {
+    room = paperFor(need, true, room);
+    view.zoomTo(room, need, false);
+    // The clock of a frame may stand a little before that of the page.
+    for (const ms of [-9, 5, 90, 200]) {
+      const [, , w, h] = box();
+      assert.ok(w >= need.w && h >= need.h, `${need.w}x${need.h} on ${w}x${h}`);
+      frames.shift()?.(performance.now() + ms);
+    }
+  }
+  assert.deepEqual(paperFor({ w: 300, h: 190 }, true, room), room, 'and it is not a new sheet for every line');
+  const end = paperFor({ w: 620, h: 900 }, false, room);
+  view.zoomTo(end, end, false);
+  while (frames.length) frames.shift()(performance.now() + 2000);
+  assert.deepEqual(box(), [0, 0, 620, 900]);
+});
+
+const bar = { kind: 'diagram', shown: 'bar', title: 'Sales by quarter' };
+
 test('understands what people say about it', () => {
-  const act = (s, o) => boardPhrase(s, o)?.act;
-  for (const s of ['Copy that.', 'copy the diagram', 'Bob, can you copy the chart to my clipboard please?', 'copy it as a picture']) assert.equal(act(s), 'copy', s);
-  for (const s of ['Save the diagram', 'save that', 'download the chart', 'save the picture to my computer']) assert.equal(act(s), 'save', s);
-  for (const s of ['Close the diagram', 'hide the chart', 'close the board', 'clear the board', 'put away the picture']) assert.equal(act(s), 'close', s);
-  for (const s of ['Put it in my document', 'insert the chart into this document', 'paste that here', 'add the diagram to my Word document']) assert.equal(act(s), 'insert', s);
-  assert.deepEqual(boardPhrase('make it bigger'), { act: 'view', arg: 'bigger' });
-  assert.deepEqual(boardPhrase('make it a bit smaller'), { act: 'view', arg: 'smaller' });
-  assert.deepEqual(boardPhrase('Move it to the left'), { act: 'view', arg: 'left' });
-  assert.deepEqual(boardPhrase('make the diagram dark'), { act: 'look', arg: true });
+  const act = (s, o) => boardPhrase(s, { on: bar, fresh: true, ...o })?.act;
+  for (const s of ['Copy that.', 'copy the diagram', 'Bob, can you copy the chart to my clipboard please?', 'copy it as a picture', 'copy the sales chart', 'copy the chart you made']) assert.equal(act(s), 'copy', s);
+  for (const s of ['Save the diagram', 'save that', 'download the chart', 'save the picture to my computer', 'save the new bar chart']) assert.equal(act(s), 'save', s);
+  for (const s of ['Close the diagram', 'hide the chart', 'close the board', 'clear the board', 'put the chart away']) assert.equal(act(s), 'close', s);
+  for (const s of ['Put it in my document', 'insert the chart into this document', 'paste the chart here', 'add the diagram to my Word document']) assert.equal(act(s), 'insert', s);
+  const get = (s, o) => boardPhrase(s, { on: bar, fresh: true, ...o });
+  assert.deepEqual(get('make it bigger'), { act: 'view', arg: 'bigger' });
+  assert.deepEqual(get('make it a bit smaller'), { act: 'view', arg: 'smaller' });
+  assert.deepEqual(get('Move it to the left'), { act: 'view', arg: 'left' });
+  assert.deepEqual(get('make the diagram dark'), { act: 'look', arg: true });
+  assert.deepEqual(get('zoom in'), { act: 'view', arg: 'in' });
+  assert.deepEqual(get('make it a table'), { act: 'kind', arg: 'table' });
   // With something drawn on the screen, "it" is that.
   assert.equal(act('make it bigger', { inked: true }), undefined);
   assert.equal(act('make the diagram bigger', { inked: true }), 'view');
-  // Not about the board at all.
-  for (const s of ['close it', 'close the window', 'save the document', 'copy the first paragraph', 'copy the file', 'make it a table', 'put it in the bin', 'remove the last row', 'close the tab', 'save it as budget']) assert.equal(act(s), undefined, s);
+  // Not about the board at all, or about something else than what is there.
+  for (const s of ['close it', 'close the window', 'save the document', 'copy the first paragraph', 'copy the file', 'put it in the bin', 'remove the last row', 'close the tab', 'save it as budget', 'paste it here', 'paste that in my document', 'copy the pie chart', 'save the mind map', 'close the revenue chart', 'delete the table', 'copy the table', 'save the plan']) assert.equal(act(s), undefined, s);
+});
+
+test('what is said later, about their own documents, is left alone', () => {
+  const act = (s, on = bar, more) => boardPhrase(s, { on, ...more })?.act;
+  const everyday = ['save it', 'copy this', 'copy that', 'zoom in', 'zoom out', 'paste it here', 'put it in my document', 'make it bigger', 'make this a pie chart', 'move it to the left', 'make it dark', 'remove the table', 'clear the table', 'copy the table', 'copy the chart', 'close the chart', 'save the picture', 'insert the image here', 'delete the picture', 'clear the canvas', 'turn it sideways'];
+  for (const on of [bar, { kind: 'diagram', shown: 'table', title: 'Phones' }, { kind: 'picture', title: 'A cat' }]) for (const s of everyday) assert.equal(act(s, on), undefined, `${s} (${on.shown})`);
+  // What can only be on the board is understood at any time.
+  for (const [s, on, want] of [['copy the diagram', bar, 'copy'], ['close the board', bar, 'close'], ['save the mind map', { kind: 'diagram', shown: 'mind', title: 'Trip' }, 'save'], ['hide the flowchart', { kind: 'diagram', shown: 'flow', title: 'Order' }, 'close'], ['copy the chart you made', bar, 'copy'], ['save the drawing', { kind: 'picture', title: 'A cat' }, 'save'], ['copy the picture of the cat', { kind: 'picture', title: 'A cat' }, undefined]]) assert.equal(act(s, on), want, s);
+  // Still at the same window, "the chart" is the one on the board, but "it" may be anything.
+  assert.equal(act('copy the chart', bar, { near: true }), 'copy');
+  assert.equal(act('copy it', bar, { near: true }), undefined);
+  assert.equal(act('remove the chart', bar, { near: true }), undefined);
+});
+
+test('"it" is the board right after it was drawn, and no longer once they do something else', async (t) => {
+  const b = bench(t);
+  let front = 1;
+  b.ctx.input.listWindows = () => [{ id: front, title: 'Letter', front: true }];
+  b.board.show({ kind: 'picture', title: 'A cat', svg: SVG });
+  await sleep(10);
+  assert.match((await b.say('save it')).answer, /Saved/);
+  assert.match((await b.say('copy that')).answer, /Copied/, 'one after the other');
+  front = 2;
+  assert.equal(await b.say('save it'), undefined, 'another window');
+  assert.match((await b.say('save the drawing')).answer, /Saved/);
+  assert.match((await b.say('copy it')).answer, /Copied/, 'they came back to it');
+  b.ctx.talk.request += 1; // something else was asked for in between
+  assert.equal(await b.say('zoom in'), undefined);
+  b.heard['canvas:rect']({ x: 0, y: 0, w: 300, h: 200 });
+  await sleep(120);
+  assert.equal(await b.say('zoom in').then((r) => r?.answer), '', 'the pointer is on it');
 });
 
 test('phrases do nothing without a board, and work at once with one', async (t) => {
@@ -150,8 +218,12 @@ test('phrases do nothing without a board, and work at once with one', async (t) 
   b.board.show({ kind: 'diagram', title: 'Plan', svg: SVG });
   await sleep(10);
   assert.match((await b.say('copy that')).answer, /Copied/);
+  await b.ctx.clipboard.writeText('what they had copied');
   assert.match((await b.say('put it in my document')).answer, /There you go/);
   assert.equal(b.log.at(-1), 'paste');
+  assert.deepEqual(b.ctx.pasted, ['image/png']);
+  await sleep(900);
+  assert.equal(await b.ctx.clipboard.readText(), 'what they had copied', 'and it is there again');
   await b.say('make it dark');
   assert.equal(b.values.boardDark, true);
   await b.say('close the diagram');
