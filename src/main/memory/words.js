@@ -10,9 +10,12 @@ const STEP2 = [['ational', 'ate'], ['tional', 'tion'], ['enci', 'ence'], ['anci'
 const STEP3 = [['icate', 'ic'], ['ative', ''], ['alize', 'al'], ['iciti', 'ic'], ['ical', 'ic'], ['ful', ''], ['ness', '']];
 const STEP4 = /(?:ement|ance|ence|able|ible|ment|ant|ent|ism|ate|iti|ous|ive|ize|al|er|ic|ou)$/;
 
+// "Paid" is a form of "pay" that no rule leads to.
+const FORMS = 'pay paid,send sent,buy bought,sell sold,write wrote written,spend spent,lend lent,build built,hold held,teach taught,bring brought,catch caught,choose chose chosen,drive drove driven,break broke broken,begin began begun,lose lost,meet met,win won,fly flew flown,eat ate eaten,drink drank drunk,speak spoke spoken,sleep slept,child children,person people,wife wives,life lives,leave left,grow grew grown,rise rose risen,steal stole stolen,bear born,sign signed'.split(',').map((l) => l.split(' '));
 const known = new Map();
 /** The part that a word keeps in all its forms, after Porter. */
 function stem(word) {
+  if (known.size === 0) for (const [first, ...others] of FORMS) others.forEach((o) => known.set(o, '').set(o, stem(first)));
   if (word.length < 3 || /[^a-z]/.test(word)) return word;
   const had = known.get(word);
   if (had !== undefined) return had;
@@ -35,7 +38,10 @@ function stem(word) {
   if (end && measure(w.slice(0, -end.length)) > 1) w = w.slice(0, -end.length);
   if (/e$/.test(w) && (measure(w.slice(0, -1)) > 1 || (measure(w.slice(0, -1)) === 1 && !short(w.slice(0, -1))))) w = w.slice(0, -1);
   if (/ll$/.test(w) && measure(w) > 1) w = w.slice(0, -1);
-  if (known.size > 50000) known.clear();
+  if (known.size > 50000) {
+    known.clear();
+    stem('paid');
+  }
   known.set(word, w);
   return w;
 }
@@ -46,6 +52,7 @@ is are was were be been being am do does did doing done has have had having will
 and or but if then than so as at by for from in into of off on onto out over to up with without about after before again against between during through until while under above below
 not no nor yes ok okay please just only also very too much many more most some any all each every both few other another such own same
 who whom whose which what when where why how say said says tell told ask asked know get got give gave let make made want need like
+getting going gonna go goes went come comes came using use used take takes took taking put puts really quite around since per via also there's lot lots thing things way
 bob hey hi um uh s t re ve ll d m don doesn didn isn aren wasn weren won wouldn couldn shouldn hasn haven ain`.split(/\s+/));
 
 const plain = (s) => s.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[‘’]/g, "'").toLowerCase();
@@ -54,4 +61,7 @@ const split = (s) => plain(s).replace(/'s\b/g, '').replace(/(\d)[,'](?=\d{3}\b)/
 /** The stems of the words that matter. */
 const terms = (s) => split(s).filter((w) => !EMPTY.has(w)).map(stem);
 
-module.exports = { stem, split, terms, plain, EMPTY };
+/** The forms of a word that share its stem but not their letters: for "pay" also "paid". */
+const formsOf = (s) => FORMS.find(([first]) => stem(first) === s) || [];
+
+module.exports = { stem, formsOf, split, terms, plain, EMPTY };
