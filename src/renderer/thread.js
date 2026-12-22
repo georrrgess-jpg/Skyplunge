@@ -118,7 +118,6 @@ export class Thread {
     }
     if (show.error > 0.01) line(css([255, 115, 132], 0.75 * show.error), 1.5, W * 0.03, W * 0.95);
 
-    if (show.plan > 0.01) this.drawPlan(ctx, W, along);
     const flow = 1 - (show.plan || 0);
     if ((show.thinking || 0) + (show.acting || 0) * flow > 0.01) {
       // Light on its way: quick little packets while he thinks, one long steady stream while he works
@@ -137,18 +136,26 @@ export class Thread {
       if (show.thinking > 0.01) run(0.62, 0.3, 2, show.thinking * (1 - 0.7 * (show.plan || 0)));
       if (show.acting * flow > 0.01) run(0.42, 0.6, 1, show.acting * flow);
     }
-    const sway = (show.drawing || 0) * 0.34, loud = Math.max(this.swell, (show.hearing || 0) * 0.07);
+    const loud = Math.max(this.swell, (show.hearing || 0) * 0.08);
     if (loud > 0.008) this.drawVoice(ctx, W, Math.min(1, loud), t);
-    if (sway > 0.01) this.drawScribble(ctx, W, show.drawing, t, along);
+    if (show.drawing > 0.01) this.drawScribble(ctx, W, show.drawing, t, along);
+    // Whatever runs along the edge comes out of Bob and dies away before the far end.
+    const ends = ctx.createLinearGradient(0, 0, W, 0);
+    for (const [at, alpha] of [[0, 0], [0.05, 1], [0.84, 1], [1, 0]]) ends.addColorStop(at, css([0, 0, 0], alpha));
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = ends;
+    ctx.fillRect(0, 0, W, HEIGHT);
+    ctx.globalCompositeOperation = 'source-over';
+    if (show.plan > 0.01) this.drawPlan(ctx, W, along);
   }
 
-  bloom(ctx, x, r, tone, alpha, W) {
+  bloom(ctx, x, r, tone, alpha, W, y = BASE) {
     if (x < -r || x > W + r) return;
-    const g = ctx.createRadialGradient(x, BASE, 0, x, BASE, r);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, css(tone, alpha));
     g.addColorStop(1, css(tone, 0));
     ctx.fillStyle = g;
-    ctx.fillRect(x - r, BASE - r, r * 2, r * 2);
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
   /** One stretch for each stage, lit as far as he has come. */
@@ -183,52 +190,52 @@ export class Thread {
     }
   }
 
-  /** Three thin waves that rise from the edge, strongest near Bob's side of the middle. */
+  /** Your voice: three sheets of light that rise from the edge and roll through one another. */
   drawVoice(ctx, W, loud, t) {
-    const tones = this.tones, tall = Math.min(HEIGHT - 5, 5 + loud * 27);
+    const tall = 3 + Math.min(1, loud * 1.25) * 15;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const [i, [wave, speed, high, tone]] of [[0.0155, 5.2, 1, 0], [0.021, -4.1, 0.74, 2], [0.029, 6.6, 0.52, 1]].entries()) {
-      const at = (x) => {
-        const u = x / W, edge = Math.sin(Math.PI * Math.min(1, u * 1.02)) ** 1.5;
-        const k = 0.5 + 0.5 * Math.sin(x * wave * 2.6 + t * speed + i * 2.1) * Math.cos(x * wave * 1.1 - t * speed * 0.6 + i);
-        return BASE - edge * k * tall * high;
-      };
-      ctx.beginPath();
-      ctx.moveTo(0, BASE);
-      for (let x = 0; x <= W; x += 5) ctx.lineTo(x, at(x));
-      ctx.lineTo(W, BASE);
+    for (const [wide, speed, high, tone, turn] of [[210, 3, 1, 1, 0], [165, -3.8, 0.9, 2, 2.2], [120, 5, 0.74, 0, 4.1]]) {
+      const colour = this.tones[tone];
+      const crest = new Path2D(), sheet = new Path2D();
+      sheet.moveTo(0, HEIGHT);
+      for (let x = 0; x <= W + 4; x += 4) {
+        const u = x / W, edge = Math.min(1, u * 5) * Math.min(1, (1 - u) * 3.2);
+        // Two waves of unlike length never repeat, so it looks like water and not like a meter.
+        const k = 0.5 + 0.36 * Math.sin((x / wide) * TAU + t * speed + turn) + 0.14 * Math.sin((x / wide) * 2.3 * TAU - t * speed * 1.6);
+        const y = BASE - Math.max(0, edge) * k * tall * high;
+        crest.lineTo(x, y);
+        sheet.lineTo(x, y);
+      }
+      sheet.lineTo(W, HEIGHT);
       const g = ctx.createLinearGradient(0, BASE - tall * high, 0, BASE);
-      g.addColorStop(0, css(tones[tone], 0.34));
-      g.addColorStop(1, css(tones[tone], 0.03));
+      g.addColorStop(0, css(colour, 0.42));
+      g.addColorStop(1, css(colour, 0.1));
       ctx.fillStyle = g;
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      const s = ctx.createLinearGradient(0, 0, W, 0);
-      s.addColorStop(0, css(tones[tone], 0));
-      s.addColorStop(0.3, css(pale(tones[tone], 0.25), 0.4 + loud * 0.5));
-      s.addColorStop(0.75, css(pale(tones[tone], 0.25), 0.3 + loud * 0.4));
-      s.addColorStop(1, css(tones[tone], 0));
-      ctx.strokeStyle = s;
-      ctx.stroke();
+      ctx.fill(sheet);
+      ctx.strokeStyle = css(pale(colour, 0.35), 0.35 + loud * 0.5);
+      ctx.lineWidth = 1.2;
+      ctx.stroke(crest);
     }
     ctx.restore();
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    this.tones.forEach((c, i) => g.addColorStop(0.1 + i * 0.38, css(pale(c, 0.5), 0.55 + loud * 0.45)));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, BASE - 0.75, W, 1.5);
   }
 
   /** While he draws, the line writes. */
   drawScribble(ctx, W, on, t, along) {
+    const span = W * 0.5, head = ((t * 0.36) % 1.6) * W;
+    const at = (x) => [x - Math.sin(x * 0.3) * 6, BASE - 7 + Math.cos(x * 0.3) * 4.5 * Math.min(1, x / 40)];
     ctx.beginPath();
-    const span = W * 0.42, head = ((t * 0.34) % 1.45) * W;
-    for (let x = Math.max(0, head - span); x <= Math.min(W, head); x += 2) {
-      const loop = Math.sin(x * 0.19) * 4.2 * Math.sin(Math.PI * Math.min(1, (head - x) / span));
-      ctx.lineTo(x + Math.cos(x * 0.19) * 3, BASE - 6 - loop);
-    }
-    ctx.lineWidth = 1.8;
-    ctx.lineJoin = 'round';
+    for (let x = Math.max(0, head - span); x <= Math.min(W, head); x += 1.5) ctx.lineTo(...at(x));
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = ctx.lineCap = 'round';
     ctx.strokeStyle = along(0.95 * on, 0.3);
     ctx.stroke();
     ctx.fillStyle = along(0.25 * on);
     ctx.fillRect(0, BASE - 0.75, W, 1.5);
-    if (head < W) this.bloom(ctx, head, 10, this.tones[0], 0.6 * on, W);
+    if (head < W) this.bloom(ctx, at(head)[0], 10, this.tones[0], 0.6 * on, W, at(head)[1]);
   }
 }

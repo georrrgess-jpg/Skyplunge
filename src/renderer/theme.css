@@ -43,7 +43,8 @@
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-* { box-sizing: border-box; margin: 0; }
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
 
 html, body {
   font-family: 'Onest', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;

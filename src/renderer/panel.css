@@ -1,9 +1,9 @@
 /* What Bob's floating panels have in common. Load after theme.css. */
 :root {
-  /* Solid enough to read on anything: a see-through window can't blur what is behind it. */
+  /* Dark enough not to let anything through: a see-through window can't blur what is behind it. */
   --glass:
     radial-gradient(120% 90px at 0 0, color-mix(in srgb, var(--bob-2) 13%, transparent), transparent),
-    linear-gradient(180deg, rgba(28, 30, 39, 0.975), rgba(14, 15, 20, 0.985) 70%);
+    linear-gradient(180deg, #1d1f28, #0f1015 70%);
   --glass-line: rgba(255, 255, 255, 0.11);
   --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 34px -10px rgba(0, 0, 0, 0.55);
   --radius-panel: 22px;

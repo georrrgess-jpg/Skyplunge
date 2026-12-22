@@ -2,7 +2,7 @@ import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
-const bob = new Bob($('bob'), { size: 270 });
+const bob = new Bob($('bob'), { size: 196, body: 0.68 });
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
@@ -21,6 +21,7 @@ function show(s) {
   $('combo').textContent = pretty(current.shortcut);
   $('shortcut').textContent = pretty(current.shortcut);
   $('wake').disabled = !current.hasKey;
+  $('s-key').classList.toggle('ok', !!current.hasKey);
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
   if (current.version) $('version').textContent = `Bob ${current.version}`;
@@ -60,7 +61,10 @@ for (const { name, a, b, c } of THEMES) {
   const el = document.createElement('button');
   for (const [k, v] of Object.entries({ a, b, c })) el.style.setProperty(`--${k}`, v);
   el.dataset.v = a;
-  el.textContent = name;
+  const small = document.createElement('canvas');
+  const him = new Bob(small, { size: 68, accent: a, still: true, body: 0.74 });
+  him.draw(0);
+  el.append(small, name);
   el.setAttribute('role', 'radio');
   el.onclick = () => (set({ accent: a }), cheer());
   $('accent').append(el);
@@ -73,6 +77,17 @@ for (const [name, v] of Object.entries(INKS)) {
   el.setAttribute('aria-label', name);
   el.onclick = () => set({ inkColour: v });
   $('inkColour').append(el);
+}
+// In a group of choices the arrow keys move along, as they do everywhere else.
+for (const box of document.querySelectorAll('[role=radiogroup]')) {
+  box.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...box.children], at = all.indexOf(document.activeElement);
+    if (!step || at < 0) return;
+    e.preventDefault();
+    const next = all[(at + step + all.length) % all.length];
+    next.focus();
+    next.click();
+  });
 }
 for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
 for (const id of ['launchAtLogin']) $(id).onchange = (e) => set({ [id]: e.target.checked });
@@ -128,6 +143,58 @@ $('shortcut').onclick = () => {
   addEventListener('keydown', onKey, true);
 };
 
+/** The first time there are two things to do and a button to press; the rest can wait. */
+function firstRun(on) {
+  document.body.classList.toggle('first', on);
+  bob.resize(on ? 236 : 196);
+}
+$('more').onclick = () => {
+  firstRun(false);
+  $('find').focus();
+};
+
+// ---------------------------------------------------------- finding things ---
+const main = document.querySelector('main'), sections = [...main.querySelectorAll('section')];
+$('nav').append(...sections.map((s) => {
+  const a = document.createElement('a');
+  a.textContent = s.querySelector('h2').textContent;
+  a.href = `#${s.id}`;
+  a.onclick = (e) => {
+    e.preventDefault();
+    if ($('find').value) search('');
+    s.scrollIntoView();
+  };
+  return a;
+}));
+
+/** Marks the section being read. At the very end that is the last one, however short it is. */
+function mark() {
+  const end = main.scrollTop + main.clientHeight > main.scrollHeight - 4;
+  const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => s.offsetTop - main.scrollTop < main.clientHeight * 0.3) || sections[0];
+  [...$('nav').children].forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+}
+main.addEventListener('scroll', mark, { passive: true });
+
+function search(words) {
+  $('find').value = words;
+  const want = words.toLowerCase().split(/\s+/).filter(Boolean);
+  document.body.classList.toggle('finding', want.length > 0);
+  let hits = 0;
+  for (const s of sections) {
+    const title = s.querySelector('h2').textContent;
+    for (const row of s.querySelectorAll('.line, .stack, #keyForm, .themes, .stage')) {
+      const said = `${title} ${row.textContent} ${row.dataset.find || ''} ${row.getAttribute('aria-label') || ''}`.toLowerCase();
+      const hit = !row.matches('.stage') && want.every((w) => said.includes(w));
+      row.classList.toggle('hit', hit && want.length > 0);
+      row.classList.toggle('miss', !hit && want.length > 0);
+      hits += hit;
+    }
+  }
+  $('none').hidden = !want.length || hits > 0;
+}
+$('find').oninput = (e) => search(e.target.value);
+$('find').onkeydown = (e) => e.key === 'Escape' && search('');
+
 async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();
   const mics = devices.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
@@ -135,15 +202,18 @@ async function listMics() {
   $('micId').value = current.micId || '';
 }
 
-addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 165) / 340, (e.clientY - 250) / 280));
+addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 148) / 380, (e.clientY - 140) / 300));
+$('bob').onclick = () => bob.poke();
 bobApi.on('settings', show);
 bobApi.on('level', (l) => (bob.level = l));
 show(await call('get'));
 bob.setState('wave');
 setTimeout(() => bob.setState('ready'), 2200);
+firstRun(!current.onboarded);
 if (current.onboarded) {
   $('hello').textContent = 'Hey, it’s Bob.';
   $('intro').textContent = 'Try “open YouTube in Chrome”, “what’s the weather?” or “draw me a cat”.';
 }
 navigator.mediaDevices.addEventListener('devicechange', listMics);
 listMics();
+mark();

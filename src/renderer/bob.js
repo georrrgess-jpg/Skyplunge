@@ -60,7 +60,7 @@ export class Bob {
     this.blink = this.wink = 0;
     this.nextBlink = 1.4;
     this.nextFancy = 14;
-    this.orbit = this.pen = this.sweep = 0; // how much of each light is showing
+    this.orbit = this.sweep = 0; // how much of each light is showing
     this.phase = 0.4;
     this.sparks = [];
     this.pokes = 0;
@@ -198,7 +198,7 @@ export class Bob {
 
   moving() {
     if (this.blink > 0 || this.wink > 0 || this.winkSoon > 0 || this.fancy || Math.abs(this.bounce) + Math.abs(this.bounceV) > 0.004) return true;
-    if (this.orbit + this.pen + this.sweep > 0.01) return true;
+    if (this.orbit + this.sweep > 0.01) return true;
     const to = this.gaze(0);
     if (Math.abs(to.x - this.eye.x) + Math.abs(to.y - this.eye.y) > 0.006) return true;
     const target = MOODS[this.mood];
@@ -236,7 +236,7 @@ export class Bob {
     if (this.smoothLevel < 0.004) this.smoothLevel = 0;
     const own = !this.speaking ? 0 : this.voice ?? Math.max(0, 0.4 + 0.34 * Math.sin(t * 13.3) + 0.26 * Math.sin(t * 21.7 + 1));
     this.smoothVoice = ease(this.smoothVoice, own, 24);
-    for (const [k, on, rate] of [['orbit', this.mood === 'thinking', 7], ['pen', this.mood === 'drawing', 7], ['sweep', this.mood === 'acting', 7]]) {
+    for (const [k, on, rate] of [['orbit', this.mood === 'thinking', 7], ['sweep', this.mood === 'acting' || this.mood === 'drawing', 7]]) {
       this[k] = ease(this[k], on && !calm ? 1 : 0, rate);
       if (!on && this[k] < 0.01) this[k] = 0;
     }
@@ -318,7 +318,6 @@ export class Bob {
     ctx.restore();
     this.drawShine(ctx, R, lit, a);
     if (this.orbit > 0.02) this.drawOrbit(ctx, R, t, a, c, false);
-    if (this.pen > 0.02) this.drawPen(ctx, R, t, a);
     ctx.restore();
 
     for (const s of this.sparks) {
@@ -508,39 +507,30 @@ export class Bob {
 
   /** While he thinks, two small lights circle him, passing behind and in front. */
   drawOrbit(ctx, R, t, a, c, behind) {
-    const rx = R * 1.24, ry = R * 0.36, tail = 26, gap = 0.058;
+    const rx = R * 1.26, ry = R * 0.55, tail = 16, gap = 0.06;
     ctx.save();
-    ctx.rotate(-0.34);
+    ctx.rotate(-0.3);
     for (const [turn, tone] of [[0, a], [Math.PI, c]]) {
-      const head = t * 3.6 + turn;
-      for (let i = tail; i >= 0; i--) {
+      const head = t * 3.4 + turn, at = (p) => [Math.cos(p) * rx, Math.sin(p) * ry];
+      for (let i = tail; i > 0; i--) {
         const p = head - i * gap;
         if (Math.sin(p) < 0 !== behind) continue;
-        const k = (1 - i / (tail + 1)) ** 1.6, near = 0.75 + 0.25 * Math.sin(p);
-        ctx.strokeStyle = css(mix(tone, WHITE, 0.25 + 0.6 * k), k * this.orbit * (behind ? 0.5 : 0.95));
-        ctx.lineWidth = R * (0.02 + 0.085 * k) * near;
+        const k = (1 - i / (tail + 1)) ** 2;
+        ctx.strokeStyle = css(mix(tone, WHITE, 0.2), k * 0.5 * this.orbit);
+        ctx.lineWidth = R * 0.07 * k;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(p) * rx, Math.sin(p) * ry);
-        ctx.lineTo(Math.cos(p + gap * 1.15) * rx, Math.sin(p + gap * 1.15) * ry);
-        ctx.lineCap = i ? 'butt' : 'round';
+        ctx.moveTo(...at(p));
+        ctx.lineTo(...at(p + gap * 1.1));
         ctx.stroke();
       }
+      if (Math.sin(head) < 0 !== behind) continue;
+      const [x, y] = at(head), near = 0.8 + 0.2 * Math.sin(head);
+      this.spot(ctx, x, y, R * 0.34 * near, tone, 0.75 * this.orbit);
+      ctx.fillStyle = css(mix(tone, WHITE, 0.75), this.orbit);
+      ctx.beginPath();
+      ctx.arc(x, y, R * 0.075 * near, 0, TAU);
+      ctx.fill();
     }
     ctx.restore();
-  }
-
-  /** While he draws, a point of light writes loops beside him. */
-  drawPen(ctx, R, t, a) {
-    const at = (s) => [R * (0.62 + Math.cos(s * 3.4) * 0.3), R * (0.72 + Math.sin(s * 6.8) * 0.17)];
-    for (let i = 20; i >= 0; i--) {
-      const k = (1 - i / 21) ** 1.5;
-      ctx.strokeStyle = css(mix(a, WHITE, 0.3 + 0.65 * k), k * this.pen);
-      ctx.lineWidth = R * (0.03 + 0.07 * k);
-      ctx.beginPath();
-      ctx.moveTo(...at(t - i * 0.026));
-      ctx.lineTo(...at(t - i * 0.026 + 0.029));
-      ctx.lineCap = i ? 'butt' : 'round';
-      ctx.stroke();
-    }
   }
 }

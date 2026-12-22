@@ -22,7 +22,7 @@ const REST = {
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
   error: () => 'Something went wrong',
 };
-const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Remind me what I copied', 'Search my documents'];
+const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Set the volume to 40', 'Summarize this page'];
 const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking']);
 
 // ------------------------------------------------------------------ size ---
@@ -39,9 +39,9 @@ let least = 0;
 function width(open, tools) {
   if (state === 'off') return near() ? LENS + measure(REST.off(), '600 15px') + measure($('combo').textContent, '500 12px') + 50 : 76;
   if (approval || typing || sky || (shown && caption.textContent.length > 70)) return 500;
-  if (open) return 460;
+  if (open) return 476;
   const words = Math.max(measure(line.textContent, '600 15px'), $('over').hidden ? 0 : measure($('over').textContent, '500 11.5px'));
-  const want = Math.min(460, LENS + words + tools + 18);
+  const want = Math.max(BUSY.has(state) ? 172 : 0, Math.min(476, LENS + words + tools + 18));
   least = BUSY.has(state) || transcript ? Math.max(least, want) : 0;
   return Math.max(want, least);
 }
@@ -155,6 +155,7 @@ function render() {
   else if (plan && ['acting', 'thinking', 'drawing'].includes(state)) setLine(plan.steps[plan.at - 1]);
   else if (['acting', 'watching', 'drawing'].includes(state)) setLine(detail || 'Working');
   else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
+  line.classList.toggle('dim', shown && state === 'ready' && !live); // the answer is what to read now
 
   const step = plan && ['acting', 'thinking', 'drawing'].includes(state);
   $('over').hidden = !step;
@@ -162,7 +163,7 @@ function render() {
   $('combo').hidden = !near() || !$('combo').textContent;
 
   // Only what matters now is on the bar itself; coming near brings out the rest.
-  const all = hovering || typing;
+  const all = state !== 'off' && (hovering || typing);
   const tools = { more: !all && behind(jobs) > 0, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy, stop: busy };
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   $('more').textContent = `+${behind(jobs)}`;

@@ -8,32 +8,44 @@
 <style>
   html, body { height: 100%; overflow: hidden; background: transparent; }
 
-  /* Light along the edges of the screen while Bob works. Only thin strips slide, so it costs next to nothing. */
-  #glow { position: fixed; inset: 0; opacity: 0; transition: opacity 0.45s; visibility: hidden; }
-  #glow.on { opacity: 1; visibility: visible; }
-  .edge { position: absolute; overflow: hidden; }
-  .edge i { position: absolute; will-change: transform; animation-duration: 5s; animation-timing-function: linear; animation-iteration-count: infinite; animation-play-state: paused; }
-  #glow.on .edge i { animation-play-state: running; }
-  .edge.t, .edge.b { left: 0; right: 0; height: 30px; }
-  .edge.l, .edge.r { top: 0; bottom: 0; width: 30px; }
-  .edge.t { top: 0; mask: linear-gradient(#000 3px, rgba(0, 0, 0, 0.4) 4px, transparent); }
-  .edge.b { bottom: 0; mask: linear-gradient(0deg, #000 3px, rgba(0, 0, 0, 0.4) 4px, transparent); }
-  .edge.l { left: 0; mask: linear-gradient(90deg, #000 3px, rgba(0, 0, 0, 0.4) 4px, transparent); }
-  .edge.r { right: 0; mask: linear-gradient(270deg, #000 3px, rgba(0, 0, 0, 0.4) 4px, transparent); }
-  .t i, .b i { inset: 0 -100% 0 0; background: linear-gradient(90deg, var(--bob), var(--bob-2), var(--bob-3), #6f7bff, var(--bob), var(--bob-2), var(--bob-3), #6f7bff, var(--bob)); animation-name: slidex; }
-  .l i, .r i { inset: 0 0 -100% 0; background: linear-gradient(180deg, var(--bob), #6f7bff, var(--bob-3), var(--bob-2), var(--bob), #6f7bff, var(--bob-3), var(--bob-2), var(--bob)); animation-name: slidey; }
-  .b i, .l i { animation-direction: reverse; }
-  @keyframes slidex { from { transform: translateX(-50%); } to { transform: none; } }
-  @keyframes slidey { from { transform: translateY(-50%); } to { transform: none; } }
-  .still .edge i { animation: none; }
+  /* What he writes and draws keeps his round hand. */
+  html, body { font-family: var(--round); }
 
-  #cursor { position: fixed; left: 0; top: 0; width: 44px; height: 44px; opacity: 0; transition: opacity 0.25s; will-change: transform; pointer-events: none; z-index: 5; }
+  /* Light along the edges of the screen while Bob works. It runs out from his bar once and
+     then stands still: a moving light would have the whole screen put together again for every frame. */
+  #glow { position: fixed; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0s 0.35s; }
+  #glow.on { opacity: 1; visibility: visible; transition: opacity 0.2s; }
+  .edge { position: absolute; }
+  .edge i { position: absolute; inset: 0; transition: transform 0.7s var(--glide), opacity 0.5s; }
+  .edge.t, .edge.b { left: 0; right: 0; height: 26px; }
+  .edge.l, .edge.r { top: 0; bottom: 0; width: 26px; }
+  .edge.t { top: 0; }
+  .edge.b { bottom: 0; }
+  .edge.l { left: 0; }
+  .edge.r { right: 0; }
+  .t i { background: linear-gradient(90deg, var(--bob-3), var(--bob-2) 26%, var(--bob) 50%, var(--bob-2) 74%, var(--bob-3)); mask: linear-gradient(#000 2px, rgba(0, 0, 0, 0.3) 2.5px, transparent); }
+  .b i { background: linear-gradient(90deg, var(--bob-3), color-mix(in srgb, var(--bob-2) 60%, transparent) 50%, var(--bob-3)); mask: linear-gradient(0deg, rgba(0, 0, 0, 0.75) 2px, rgba(0, 0, 0, 0.2) 2.5px, transparent); }
+  .l i, .r i { background: linear-gradient(180deg, var(--bob-3), color-mix(in srgb, var(--bob-2) 60%, transparent) 55%, var(--bob-3)); }
+  .l i { mask: linear-gradient(90deg, rgba(0, 0, 0, 0.8) 2px, rgba(0, 0, 0, 0.22) 2.5px, transparent); transform-origin: 0 0; }
+  .r i { mask: linear-gradient(270deg, rgba(0, 0, 0, 0.8) 2px, rgba(0, 0, 0, 0.22) 2.5px, transparent); transform-origin: 0 0; }
+  #glow:not(.on) .t i { transform: scaleX(0.12); }
+  #glow:not(.on) :is(.l, .r) i { transform: scaleY(0); }
+  #glow:not(.on) .b i { opacity: 0; }
+  #glow.on :is(.l, .r) i { transition-delay: 0.16s; }
+  #glow.on .b i { transition-delay: 0.42s; }
+  .still .edge i { transition: none !important; }
+
+  /* His pointer, with a little light around the tip, so that you can find it at a glance */
+  #cursor { position: fixed; left: 0; top: 0; width: 44px; height: 44px; opacity: 0; transition: opacity 0.2s; will-change: transform; pointer-events: none; z-index: 5; }
   #cursor.on { opacity: 1; }
-  #cursor svg { position: absolute; left: -4px; top: -4px; width: 40px; height: 40px; filter: drop-shadow(0 3px 6px rgba(40, 8, 50, 0.45)); transform-origin: 4px 4px; transition: transform 0.3s var(--spring); }
-  #cursor.press svg { transform: scale(0.78); transition-duration: 0.06s; }
-  .ripple { position: fixed; width: 74px; height: 74px; margin: -37px; border-radius: 50%; border: 4px solid var(--bob-2); animation: ripple 0.55s var(--glide) forwards; }
+  #cursor::before { content: ''; position: absolute; left: -26px; top: -26px; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--bob-2) 42%, transparent), color-mix(in srgb, var(--bob-2) 12%, transparent) 55%, transparent); transition: transform 0.25s var(--glide); }
+  #cursor.press::before { transform: scale(1.35); transition-duration: 0.05s; }
+  #cursor svg { position: absolute; left: -4px; top: -4px; width: 38px; height: 38px; filter: drop-shadow(0 2px 4px rgba(6, 7, 12, 0.5)); transform-origin: 4px 4px; transition: transform 0.24s var(--spring); }
+  #cursor.press svg { transform: scale(0.8); transition-duration: 0.05s; }
+  /* A click: two fine rings, the second in the first one's wake */
+  .ripple { position: fixed; width: 56px; height: 56px; margin: -28px; border-radius: 50%; border: 2.5px solid var(--bob); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); animation: ripple 0.42s var(--glide) forwards; }
   .ripple + .ripple { border-color: var(--bob-3); }
-  @keyframes ripple { from { transform: scale(0.12); opacity: 1; } to { transform: scale(1); opacity: 0; border-width: 1px; } }
+  @keyframes ripple { from { transform: scale(0.1); opacity: 1; } 60% { opacity: 0.8; } to { transform: scale(1); opacity: 0; } }
 
   #marks { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
   #marks path { stroke-linecap: round; stroke-linejoin: round; }
@@ -58,7 +70,7 @@
   <div id="glow"><div class="edge t"><i></i></div><div class="edge b"><i></i></div><div class="edge l"><i></i></div><div class="edge r"><i></i></div></div>
   <svg id="marks"></svg>
   <div id="tags"></div>
-  <div id="cursor"><svg viewBox="0 0 34 34"><defs><linearGradient id="tipFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0.1" stop-color="var(--bob)"/><stop offset="0.6" stop-color="var(--bob-2)"/><stop offset="1" stop-color="var(--bob-3)"/></linearGradient></defs><path d="M5.2 4.1 28.6 13c1.7.7 1.6 3.1-.2 3.6l-9.2 2.6-2.6 9.2c-.5 1.8-2.9 1.9-3.6.2L4.1 5.2c-.3-.7.4-1.4 1.1-1.1Z" fill="url(#tipFill)" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>
+  <div id="cursor"><svg viewBox="0 0 34 34"><defs><linearGradient id="tipFill" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0.08" stop-color="var(--bob)"/><stop offset="0.55" stop-color="var(--bob-2)"/><stop offset="1" stop-color="var(--bob-3)"/></linearGradient><linearGradient id="tipShine" x1="0" y1="0" x2="0.6" y2="0.7"><stop offset="0" stop-color="#fff" stop-opacity="0.75"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="M5 3.9 28.8 12.9c1.7.7 1.6 3-.2 3.5l-9.3 2.7-2.7 9.3c-.5 1.8-2.8 1.9-3.5.2L3.9 5c-.3-.7.4-1.4 1.1-1.1Z" fill="url(#tipFill)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M6.6 5.9 27 13.7 17 16.2Z" fill="url(#tipShine)"/></svg></div>
   <script type="module" src="overlay.js"></script>
 </body>
 </html>

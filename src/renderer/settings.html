@@ -9,71 +9,97 @@
 </head>
 <body>
   <aside>
-    <div class="blob one"></div><div class="blob two"></div>
     <div class="drag"></div>
     <canvas id="bob"></canvas>
     <h1 id="hello">Hi, I’m Bob.</h1>
     <p id="intro">Tell me what you want done and I’ll do it on your screen while you watch.</p>
     <button class="primary" id="wake" disabled>Wake Bob</button>
-    <p class="keys"><kbd id="combo"></kbd> wakes or rests me<br><kbd>Esc</kbd> <kbd>Esc</kbd> stops me instantly</p>
+    <nav id="nav" aria-label="Settings"></nav>
+    <p class="keys"><span><kbd id="combo"></kbd> wakes or rests me</span><span><kbd>Esc</kbd> <kbd>Esc</kbd> stops me instantly</span></p>
   </aside>
 
-  <main>
+  <main data-scroll>
     <div class="drag"></div>
-    <section>
+    <header>
+      <input id="find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
+      <p class="note" id="none" hidden>Nothing here by that name.</p>
+    </header>
+
+    <section id="s-key" data-first="1">
       <h2>OpenAI key</h2>
-      <form id="keyForm">
+      <p class="lead">I think with OpenAI, on your own key. You pay them directly, usually a cent or two for a task.</p>
+      <form class="card" id="keyForm" data-find="api password account connect">
         <div class="field">
           <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI API key">
           <button class="secondary" id="saveKey">Save key</button>
         </div>
-        <p class="note" id="keyNote">Encrypted on this PC and sent only to OpenAI. <button type="button" class="link" id="getKey">Get a key</button></p>
+        <p class="note" id="keyNote" role="status">Encrypted on this PC and sent only to OpenAI. <button type="button" class="link" id="getKey">Get a key</button></p>
       </form>
     </section>
 
-    <section>
+    <section id="s-look" data-first="2">
       <h2>Look</h2>
-      <div class="themes" id="accent" role="radiogroup" aria-label="Bob’s colours"></div>
-      <div class="stage" id="stage" aria-hidden="true"><div class="sample" id="sample">I write like this</div></div>
-      <label class="line"><span>Text I put on your screen<small>Or just say “make your text bigger”</small></span>
-        <span class="range"><i class="s">A</i><input type="range" id="inkSize" min="14" max="60" step="1"><i class="l">A</i></span></label>
-      <div class="line"><span>Its colour</span><div class="inks" id="inkColour"></div></div>
+      <p class="lead">Pick the light you like best.</p>
+      <div class="card">
+        <div class="themes" id="accent" role="radiogroup" aria-label="Bob’s colours"></div>
+        <div class="later">
+          <div class="stage" id="stage" aria-hidden="true"><div class="sample" id="sample">I write like this</div></div>
+          <label class="line"><span>Text I put on your screen<small>Or just say “make your text bigger”</small></span>
+            <span class="range"><i class="s">A</i><input type="range" id="inkSize" min="14" max="60" step="1"><i class="l">A</i></span></label>
+          <div class="line"><span>Its colour</span><div class="inks" id="inkColour"></div></div>
+        </div>
+      </div>
     </section>
 
-    <section>
+    <section id="s-voice">
       <h2>Voice</h2>
-      <label class="line"><span>Microphone</span><select id="micId"></select></label>
-      <div class="line"><span>Bob speaks<small id="voiceHelp"></small></span>
-        <div class="seg" id="voice" role="radiogroup" aria-label="Bob speaks"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
+      <div class="card">
+        <label class="line"><span>Microphone</span><select id="micId"></select></label>
+        <div class="line"><span>Bob speaks<small id="voiceHelp"></small></span>
+          <div class="seg" id="voice" role="radiogroup" aria-label="Bob speaks"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
+      </div>
     </section>
 
-    <section>
+    <section id="s-work">
       <h2>How I work</h2>
-      <div class="line"><span>Pace<small id="paceHelp"></small></span>
-        <div class="seg" id="pace" role="radiogroup" aria-label="Pace"><button data-v="fast">Fast</button><button data-v="careful">Careful</button><button data-v="saver">Saver</button></div></div>
-      <div class="line"><span>Mouse speed</span>
-        <div class="seg" id="mouse" role="radiogroup" aria-label="Mouse speed"><button data-v="slow">Slow</button><button data-v="balanced">Balanced</button><button data-v="fast">Fast</button><button data-v="instant">Instant</button></div></div>
-      <div class="line"><span>Ask before acting<small id="approvalHelp"></small></span>
-        <div class="seg" id="approval" role="radiogroup" aria-label="Ask before acting"><button data-v="risky">Risky steps</button><button data-v="always">Every step</button><button data-v="never">Never</button></div></div>
-      <label class="line"><span>Check in after spending<small>Per session. I pause and ask before going over</small></span>
-        <span class="money">$<input id="budget" type="number" min="0.1" max="100" step="0.25"></span></label>
-      <label class="stack"><span>Anything I should always know?</span>
-        <textarea id="instructions" rows="3" maxlength="2000" placeholder="I use Spotify for music. Keep emails short."></textarea></label>
+      <div class="card">
+        <div class="line" data-find="permission confirm safety"><span>Ask before acting<small id="approvalHelp"></small></span>
+          <div class="seg" id="approval" role="radiogroup" aria-label="Ask before acting"><button data-v="risky">Risky steps</button><button data-v="always">Every step</button><button data-v="never">Never</button></div></div>
+        <div class="line" data-find="pointer cursor"><span>Mouse speed</span>
+          <div class="seg" id="mouse" role="radiogroup" aria-label="Mouse speed"><button data-v="slow">Slow</button><button data-v="balanced">Balanced</button><button data-v="fast">Fast</button><button data-v="instant">Instant</button></div></div>
+        <label class="stack" data-find="instructions about you preferences"><span>Anything I should always know?</span>
+          <textarea id="instructions" rows="3" maxlength="2000" placeholder="I use Spotify for music. Keep emails short."></textarea></label>
+      </div>
     </section>
 
-    <section>
+    <section id="s-cost">
+      <h2>Pace and cost</h2>
+      <div class="card">
+        <div class="line" data-find="speed cheap money"><span>Pace<small id="paceHelp"></small></span>
+          <div class="seg" id="pace" role="radiogroup" aria-label="Pace"><button data-v="fast">Fast</button><button data-v="careful">Careful</button><button data-v="saver">Saver</button></div></div>
+        <label class="line" data-find="budget limit money price"><span>Check in after spending<small>Per session. I pause and ask before going over</small></span>
+          <span class="money">$<input id="budget" type="number" min="0.1" max="100" step="0.25"></span></label>
+      </div>
+    </section>
+
+    <section id="s-weather">
       <h2>Weather</h2>
-      <label class="line"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button></small></span>
-        <input id="town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
-      <div class="line"><span>Temperature</span>
-        <div class="seg" id="units" role="radiogroup" aria-label="Temperature"><button data-v="auto">Automatic</button><button data-v="c">°C</button><button data-v="f">°F</button></div></div>
+      <div class="card">
+        <label class="line" data-find="city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button></small></span>
+          <input id="town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
+        <div class="line" data-find="celsius fahrenheit units degrees"><span>Temperature</span>
+          <div class="seg" id="units" role="radiogroup" aria-label="Temperature"><button data-v="auto">Automatic</button><button data-v="c">°C</button><button data-v="f">°F</button></div></div>
+      </div>
     </section>
 
-    <section>
-      <h2>Launch</h2>
-      <div class="line"><span>Wake shortcut</span><button class="secondary" id="shortcut"></button></div>
-      <label class="line"><span>Start with Windows</span><input type="checkbox" class="switch" id="launchAtLogin"></label>
+    <section id="s-start">
+      <h2>Starting up</h2>
+      <div class="card">
+        <div class="line" data-find="keyboard hotkey keys"><span>Wake shortcut</span><button class="secondary" id="shortcut"></button></div>
+        <label class="line" data-find="login boot launch"><span>Start with Windows</span><input type="checkbox" class="switch" id="launchAtLogin"></label>
+      </div>
     </section>
+    <button class="secondary" id="more">All settings</button>
     <p class="note" id="version"></p>
   </main>
   <script type="module" src="settings.js"></script>
