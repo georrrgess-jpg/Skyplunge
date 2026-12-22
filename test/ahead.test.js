@@ -433,4 +433,6 @@ test('a list for a round may have commas, as long as there is no bar', () => {
   assert.deepEqual(items('each Alice, Bob and Carol: press {item}'), ['Alice', 'Bob', 'Carol']);
   assert.deepEqual(items('each Doe, Jane | Smith, John'), ['Doe, Jane', 'Smith, John']);
   assert.deepEqual(items('each report.pdf'), ['report.pdf']);
+  assert.deepEqual(items('each Paris, France: type {item}'), ['Paris, France']);
+  assert.equal(items('each New York, NY and Boston, MA: type {item}').length, 1, 'no telling what belongs together');
 });

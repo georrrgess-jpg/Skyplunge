@@ -339,7 +339,7 @@ test('a diagram grows while its lines arrive and keeps its identity when it chan
   assert.match(b.shown.at(-1).source, /^diagram pie Sales/);
   assert.equal(s.turnInto('flow'), false, 'numbers make no flowchart');
   // A pie of two years would keep quiet about one of them. The years also count without "series:" in front.
-  for (const years of ['series: 2025, 2024', '2025, 2024']) {
+  for (const years of ['series: 2025, 2024', '2025, 2024', 'Region | 2025 | 2024 |', '| 2025 | 2024 |']) {
     write(s, 'bar Sales by region', years, 'North: 12, 15', 'South: 8, 11');
     assert.equal(s.turnInto('pie'), 'A pie shows one set of numbers, so this is 2025.');
     assert.match(wordsIn(b), /Sales by region: 2025/);

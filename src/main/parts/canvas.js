@@ -88,6 +88,9 @@ module.exports = (ctx) => {
     tell('canvas:room', room());
   });
 
+  /** The task list has come, gone or moved. */
+  const makeRoom = () => void (item && tell('canvas:room', room()));
+
   function pass(through) {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(through);
   }
@@ -325,7 +328,7 @@ module.exports = (ctx) => {
   }
 
   const api = {
-    show, strokes, current, close, copy, save, view, look, png, lend, attention, used,
+    show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
     isDark: () => dark,
     accent: () => settings.get('accent'),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),

@@ -75,10 +75,12 @@ function drag(el, start, move) {
 }
 drag($('head'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
   owned = true;
+  home = null; // it stays where they put it now, also after a question
   put({ ...geo, x: clamp(from.geo.x + dx, 80 - geo.w, innerWidth - 80), y: clamp(from.geo.y + dy, 0, innerHeight - 44) }, { still: true });
 });
 drag($('corner'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
   owned = true;
+  home = null; // it stays where they put it now, also after a question
   put({ ...from.geo, w: clamp(from.geo.w + dx, 400, innerWidth - from.geo.x), h: clamp(from.geo.h + dy, 240, innerHeight - from.geo.y) }, { still: true });
 });
 
@@ -273,12 +275,13 @@ bobApi.on('canvas:show', async (spec) => {
   }
 });
 
-// A question of Bob's has come up, or has been answered: its buttons must not lie under the board.
+// A question of Bob's has come up or has been answered, or the task list has opened, moved or closed.
 bobApi.on('canvas:room', (r) => {
   const was = room;
-  room = { ...room, top: r.top };
-  if (!shown || !geo || was.top === r.top) return;
+  room = r;
+  if (!shown || !geo || (was.top === r.top && was.left === r.left && was.right === r.right)) return;
   if (!owned) return fit();
+  if (was.top === r.top) return; // where the user has put it, only a question moves it
   if (r.top) {
     home ||= geo;
     put({ ...geo, y: Math.max(home.y, r.top), h: Math.min(home.h, Math.max(240, innerHeight - r.top - 14)) });

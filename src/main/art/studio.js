@@ -73,7 +73,7 @@ class Studio {
    */
   async work(fn, { signal, title, bill = { usd: 0 } } = {}) {
     this.job?.stop.abort();
-    const stop = new AbortController(), job = (this.job = { stop, title, bill, inside: !!signal }), { epoch } = this.talk;
+    const stop = new AbortController(), job = (this.job = { stop, title, bill, inside: !!signal, by: bill.by === undefined ? this.agent.by || null : bill.by }), { epoch } = this.talk;
     this.agent.running || this.talk.setState?.('drawing'); // so the bar has its red button
     const outer = () => stop.abort();
     signal?.addEventListener('abort', outer, { once: true });
@@ -625,8 +625,8 @@ class Studio {
   /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
   async told(text, start, words = '') {
     this.asked = text;
-    const bill = { usd: 0, picture: true, going: true }; // goes with what he says about it, so that he knows what it cost
-    const made = (r) => this.talk.emit?.('made', { ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '' });
+    const by = this.talk.by || null, bill = { usd: 0, picture: true, going: true, by }; // goes with what he says about it, so that he knows what it cost
+    const made = (r) => this.talk.emit?.('made', { by, ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '' });
     let begun, over = false;
     const began = new Promise((r) => (begun = r));
     const all = start({ onBegin: begun, bill }).catch((e) => ({ ok: false, text: e.message })).then((r) => ((over = true), (bill.going = false), r));
@@ -643,7 +643,7 @@ class Studio {
       const said = this.reply(r);
       if (said === null) return this.pass(text);
       made(r);
-      if (said.answer) this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok, spent: bill });
+      if (said.answer) this.talk.cameUp?.(), this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok, spent: bill });
       if (r.note) this.agent.remember?.('bob', r.ok ? r.note : said.answer);
     });
     return { answer: words || `${doing(first)}…`, voice: '', spent: bill };

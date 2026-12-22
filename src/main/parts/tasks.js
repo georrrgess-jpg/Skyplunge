@@ -33,13 +33,11 @@ module.exports = (ctx) => {
   }
 
   // --- making itself heard ------------------------------------------------------------
-  /** An "okay" that may just as well be for what rang a moment ago is not a yes to a question that has only just come up. */
+  /** "Okay, thanks" to what was read out a moment ago, though a question is open. @returns whether there was something to put away */
   talk.meant = (text) => {
-    const rang = /^(?:ok(?:ay)?|alright|all right|got it|thanks|thank you)\W*$/i.test(text.trim()) ? runner.heard().filter((id) => Date.now() - runner.live.get(id).heard < 8000) : [];
-    if (!rang.length) return false;
+    const rang = /^(?:(?:ok(?:ay)?|yeah|alright|all right|got it|thanks|thank you|bob|great|fine|perfect|good)\b\W*)+$/i.test(text.trim()) ? runner.heard().filter((id) => Date.now() - runner.live.get(id).heard < 15000) : [];
     rang.forEach((id) => runner.dismiss(id));
-    tell('Okay, that’s the reminder. And my question?');
-    return true;
+    return !!rang.length;
   };
 
   let counting = false; // a task is about to begin
@@ -134,7 +132,8 @@ module.exports = (ctx) => {
   /** Several cards have gone at once, or one that was not deleted by hand. The panel says so, with an undo. */
   function gone(tasks) {
     const finished = tasks.every((t) => t.done);
-    panel.send('gone', { ids: tasks.map((t) => t.id), text: tasks.length === 1 ? `Deleted “${tasks[0].title}”` : `${finished ? 'Cleared' : 'Deleted'} ${tasks.length} ${finished ? 'finished ' : ''}tasks` });
+    const line = { ids: tasks.map((t) => t.id), text: tasks.length === 1 ? `Deleted “${tasks[0].title}”` : `${finished ? 'Cleared' : 'Deleted'} ${tasks.length} ${finished ? 'finished ' : ''}tasks` };
+    panel.ready ? panel.send('gone', line) : panel.onReady.push(() => panel.send('gone', line));
   }
 
   // --- the panel's own words ----------------------------------------------------------------
@@ -160,6 +159,8 @@ module.exports = (ctx) => {
   }
   const changed = () => (soonTold ||= setImmediate(refresh)); // several changes at once are one
   list.on('change', changed);
+  const board = () => ctx.parts?.canvas?.makeRoom?.();
+  panel.on('closed', board);
   panel.on('opening', refresh); // "tomorrow" may have become "today" since
   runner.on('change', changed);
   // While it says "in ten seconds" the bar has its red button, and Escape twice is heard, also when Bob is asleep.
@@ -201,12 +202,15 @@ module.exports = (ctx) => {
     refresh();
     panel.send('settings', settings.view());
   });
-  on('rect', (r) => (panel.rect = ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k])) ? r : null));
+  on('rect', (r) => {
+    panel.rect = ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k])) ? r : null;
+    board();
+  });
   on('type', ({ on: wanted }) => panel.type(!!wanted));
   on('close', () => panel.close());
   on('pin', ({ on: wanted }) => panel.pin(!!wanted));
   on('grab', () => panel.grab());
-  on('drop', () => panel.drop());
+  on('drop', () => (panel.drop(), board()));
   on('nudge', (d) => panel.nudge(d));
   on('zone', ({ zone }) => {
     // The PC has travelled. The page hears of it from Windows; this process has to be told.

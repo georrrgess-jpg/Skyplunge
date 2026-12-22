@@ -17,6 +17,8 @@ const { placeOf } = require('./routines');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
+const THANKS = /^(?:(?:ok(?:ay)?|alright|all right|got it|thanks|thank you|bob)\b\W*)+$/i; // no yes, and nothing new either
+const OFFHAND_MS = 10000; // this soon after Bob spoke up by himself, "okay" may be for that
 const REMEMBER_MS = 120000; // for this long, "the same in Edge" is about what he did last
 const ABOUT = 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.';
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
@@ -63,6 +65,7 @@ class Session extends EventEmitter {
       return p.complete || wait === null ? wait : 110;
     };
 
+    agent.whose = () => this.by || null;
     agent.on('cost', (usd) => this.addCost(usd));
     agent.on('state', (state, detail) => this.setState(state, detail));
     agent.on('caption', (c) => {
@@ -168,6 +171,24 @@ class Session extends EventEmitter {
     this.early = []; // steps already started while the user was still speaking
     this.held = null;
     clearTimeout(this.holdTimer);
+  }
+
+  /** Something was said or shown that nobody had asked for just then. */
+  cameUp() {
+    this.up = Date.now();
+  }
+
+  /**
+   * A yes may be for what came up just before the question, or in the middle of it. Then it takes a second one.
+   * @returns true when this one does not count
+   */
+  doubt(text) {
+    const { up = 0, doubted = 0 } = this, now = Date.now();
+    if (up <= doubted || (up < this.agent.approval.at && now - up > OFFHAND_MS)) return false;
+    this.doubted = now;
+    const text2 = this.meant?.(text) ? 'Okay, that’s the reminder. And my question: yes or no?' : 'Just to be sure: is that a yes to my question?';
+    this.emit('caption', { kind: 'say', text: text2, stock: true });
+    return true;
   }
 
   addCost(usd, onlyHere) {
@@ -441,14 +462,14 @@ class Session extends EventEmitter {
    *                                          6. the agent, with what was done of it already
    * test/together.test.js has a table of sentences and who gets them.
    */
-  async submit(text, { spoken = false, during = null, turn = null } = {}) {
+  async submit(text, { spoken = false, during = null, turn = null, by = null } = {}) {
     if (!this.active) await this.start({ voice: false });
     if (this.agent.approval) {
       const a = classifyAnswer(text);
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if (a === 'yes' && during !== this.agent.approval) return;
-      if (a === 'yes' && this.meant?.(text)) return; // "okay" to a reminder that was read out just before the question
+      if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text)) return;
       if (a === 'yes') return this.agent.answer(true);
       if (a === 'no') return this.agent.answer(false);
       return this.agent.send(text);
@@ -458,6 +479,7 @@ class Session extends EventEmitter {
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;
     this.request = (this.request || 0) + 1;
+    this.by = by; // the task that asks for it, or nobody but the user
     const early = this.early;
     this.early = [];
     const due = !this.agent.running && !wasAsked && !early.length && sort(text);

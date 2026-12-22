@@ -319,6 +319,7 @@ class Agent extends EventEmitter {
       this.emit('state', 'thinking');
     } else {
       this.freshStart({ goingOn });
+      this.by = this.whose?.() || null; // the task it is done for
       this.request = text;
       this.loop();
     }
@@ -395,7 +396,7 @@ class Agent extends EventEmitter {
   askApproval(question) {
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     return new Promise((resolve) => {
-      this.approval = { id: ++this.asked, resolve, question };
+      this.approval = { id: ++this.asked, resolve, question, at: Date.now() };
       this.emit('state', 'asking');
       this.emit('approval', { id: this.approval.id, question });
     });

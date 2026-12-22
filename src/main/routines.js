@@ -78,6 +78,8 @@ class Trail {
 const SECRET = /\b(?:pass ?(?:word|code|key|phrase)s?|pin|cvv|cvc|security code|secret|api key|token|ssn|social security|iban|routing number|account number|(?:card|credit|debit) (?:card|number)|log ?in details)\b|\d(?:[ -]?\d){7,}/i;
 // Whoever types on the way into something types what nobody else may know, whatever they call it.
 const WAY_IN = /\b(?:log|sign)(?:ging|ing)? ?(?:in|into|on)\b|\blogin\b|\bverif(?:y|ication)\b|\bunlock\b|\bone[- ]time\b|\b(?:2fa|otp|authenticat\w+)\b/i;
+/** Whether a number that was typed may be a code: a long one, or a short one all by itself that is no year. */
+const isCode = (line) => /(?:\d[ -]?){6,}/.test(line) || /^\S+\s+(?!(?:19|20)\d\d\b)\d{4,5}(?:\\n)?$/.test(line.trim());
 const TYPING = new Set(['type', 'fill', 'set', 'write', 'paste']);
 const TOKEN = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,}/i;
 // What these point at is something else next time.
@@ -312,9 +314,9 @@ class Routines {
     const said = saidIn(text);
     if (trail.mixed || trail.acts < 2 || trail.entries.length > LONGEST || text.length > 240) return null;
     if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
-    const typed = trail.entries.filter((e) => TYPING.has(e.op));
-    if (typed.length && (WAY_IN.test(whole) || trail.entries.some((e) => e.op === 'press' && WAY_IN.test(e.line)))) return null;
-    if ((whole.match(/\d{4,}/g) || []).some((code) => typed.some((e) => e.line.includes(code)))) return null; // it may be a code
+    // The way into something is never kept: the request itself may hold the password, however it was typed.
+    if (WAY_IN.test(whole) || trail.entries.some((e) => e.op === 'press' && WAY_IN.test(e.line))) return null;
+    if (trail.entries.some((e) => TYPING.has(e.op) && isCode(e.line))) return null;
     const kept = unspell(trail.entries).map((e) => keepable(e, said, trail.asked));
     if (kept.includes(null)) return null;
     const lines = kept.map((k) => k.line).filter(Boolean);

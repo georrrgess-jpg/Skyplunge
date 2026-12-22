@@ -157,7 +157,7 @@ test('a command written like a point of a list is still a command', () => {
     assert.equal(cmd.op, op, line);
     if (key) assert.equal(cmd[key], value, line);
   }
-  for (const line of ['Sure: I can do that', '1. First of all', '- Milk', '`Milk`']) assert.throws(() => parseLine(line), /unknown command/, line);
+  for (const line of ['Sure: I can do that', '1. Open Settings', '- Type your message', '1. Press Alt+F4', '`Paste it`', '1. First of all', '- Milk', '`Milk`']) assert.throws(() => parseLine(line), /unknown command/, line);
 });
 
 test('a file is there in full or as it was, never in part', async () => {

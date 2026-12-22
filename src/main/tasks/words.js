@@ -49,7 +49,7 @@ const yours = (text) => text.replace(/[‘’]/g, "'").replace(/\b(?:i'm|i've|i'
 /** As short as `short`, for a sentence that is read out: it ends with a word that can stand at the end. */
 const aloud = (s, n = s.length) => {
   const cut = short(s, n);
-  return cut.endsWith('…') ? cut.slice(0, -1).replace(/(?:\s+(?:on|at|in|to|from|the|an?|of|for|with|and|or|by|my|your|every|this|that))+$/i, '') : cut;
+  return cut.endsWith('…') ? cut.slice(0, -1).replace(/(?:\s+(?:on|at|in|to|from|the|an?|of|for|with|and|or|by|my|your|every|this|that|until|before|after|while|whether|if|than|as|so|but|i|you|he|she|they|we|it|is|are|was|will|not|do|does))+$/i, '') : cut;
 };
 
 const ACRONYM = /^(?:[A-Z]{2,}|I\b|I')/;

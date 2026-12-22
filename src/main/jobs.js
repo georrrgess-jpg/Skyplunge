@@ -226,7 +226,7 @@ class Jobs {
   /** Whether the agent, and everything else with a claim on the mouse, is done. */
   free() {
     const { talk, agent } = this;
-    if (agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.held || talk.spoken.length || this.starting) return false;
+    if (agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.held || talk.spoken.length || this.starting || agent.studio?.job) return false; // a second picture would cut the first one off
     if (Date.now() < (this.notBefore || 0)) return false;
     const since = Date.now() - this.freeAt;
     return since > (talk.asked ? this.times.answer : this.times.pause);
@@ -358,7 +358,8 @@ class Jobs {
    */
   aside(text, { title = '', own = false } = {}) {
     if (this.asides.length >= 6) throw new Error('six things are going on alongside already');
-    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, spent: { usd: 0, searches: 0, going: true } };
+    const by = (own ? this.agent.by : this.talk.by) || null; // the task that it belongs to
+    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, spent: { usd: 0, searches: 0, going: true, by } };
     job.over = new Promise((resolve) => (job.settle = resolve));
     this.asides.push(job);
     this.side();
@@ -483,6 +484,7 @@ class Jobs {
       if (!quiet() && tries < 200) return void setTimeout(() => say(tries + 1), 150).unref?.();
       agent.remember('bob', line);
       talk.lastTalk = Date.now();
+      talk.cameUp?.();
       talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent: job.spent });
     };
     say();
