@@ -1,9 +1,10 @@
+import { svg } from './icons.js';
+import { palette } from './palette.js';
+import { clockText, priceText, riskOf } from './bar.js';
 import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
-import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing, clockText, priceText, riskOf } from './bar.js';
-import { palette } from './palette.js';
-import { svg } from './icons.js';
+import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
