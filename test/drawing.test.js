@@ -247,6 +247,12 @@ test('numbers in a chart are written alike and honestly', () => {
   const mixed = draw('bar Costs', 'Rent: $1,200\nFood: 450 €\nFun: 12%');
   assert.match(mixed.problems[0], /different units/);
   assert.deepEqual(draw('bar Costs', 'Rent: $1,200\nFood: 450').problems, []);
+  // A long unit is said once above the scale, a value of nothing draws nothing.
+  const people = page('line Museum', '2020: 300 visitors\n2021: 520 visitors\n2022: 800 visitors');
+  assert.ok(people.includes('Visitors') && people.includes('600') && people.some((v) => /^800.visitors$/.test(v)) && !people.some((v) => /^600.visitors$/.test(v)), people.join(' | '));
+  assert.ok(page('line Rain', '2020: 30 mm\n2021: 52 mm').some((v) => /^40.mm$/.test(v)), 'a short one stays with its number');
+  const week = draw('stacked Week', 'series: Work, Rest\nFri: 8, 16\nSat: 0, 24').scene.items.map((it) => it.id);
+  assert.ok(week.includes('b:Fri:Work') && week.includes('b:Sat:Rest') && !week.includes('b:Sat:Work'));
   assert.ok(page('line Cars', '2020: 3\n2021: 5\nsource: national registries').includes('Source: national registries'));
   assert.ok(page('line Cars', '2020: 3\n2021: 5\nsource: Source: BBC').includes('Source: BBC'));
   // Every task of a plan says when, also at its right edge.

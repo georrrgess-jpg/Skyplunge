@@ -164,15 +164,15 @@ function unitOf(samples) {
 /**
  * Writes numbers the way they were given: with their currency, percent sign or
  * unit, and all with the same number of decimals.
- * @returns (value, { free }) => text; free: only as many decimals as it takes, for the steps of a scale
+ * @returns (value, { free, plain }) => text; free: only as many decimals as it takes, for the steps of a scale; plain: without the word behind it
  */
 function style(samples) {
   const list = samples.filter(Boolean), { before, after } = unitOf(list) || { before: '', after: '' };
   const compact = list.some((s) => s.scaled) || list.some((s) => Math.abs(s.value) >= 1e6);
   const most = compact ? 0 : Math.min(3, Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
-  return (value, { free = false, ...options } = {}) => {
+  return (value, { free = false, plain = false, ...options } = {}) => {
     const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
-    const own = list.find((q) => q.value === value && q.after)?.after || after; // "1 cup" but "3 cups"
+    const own = plain ? '' : list.find((q) => q.value === value && q.after)?.after || after; // "1 cup" but "3 cups"
     const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own;
     return n.startsWith('−') ? `−${before}${n.slice(1)}${unit}` : `${before}${n}${unit}`;
   };
