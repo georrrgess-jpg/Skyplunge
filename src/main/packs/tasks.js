@@ -1,72 +1,67 @@
 'use strict';
 // Lets the model save a task out of a longer talk. Plain requests such as "remind
 // me at 3" never get this far: ../tasks/skill.js handles those on this PC.
-const { readWhen, whenText, inline } = require('../tasks/when');
+const { readWhen, whenText, nextAfter, inline } = require('../tasks/when');
 
 const FORMS = 'Write WHEN like: none, today at 15:00, in 20 minutes, every weekday at 9, every Friday at 10, every 2 hours';
+const FITS = 300; // letters that can be read at a glance in a question
 
 // --- whose idea was it? ---------------------------------------------------------
-// A web page can talk the model into "a task that forwards your mail every hour". So a task that
-// does something needs a yes, unless the user's own last words asked for one, in so many words.
-const DAY = '(?:minutes?|hours?|days?|mornings?|noon|afternoons?|evenings?|nights?|weekdays?|weekends?|weeks?|months?|years?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)';
-const REPEATS = new RegExp(`\\b(?:every|each) (?:(?:single|other|second|third|few|couple of|\\w+teen|\\d+|one|two|three|four|five|six|ten|twenty|thirty|working|business|first|last) ){0,2}${DAY}\\b|\\b(?:hourly|daily|nightly|weekly|monthly)(?=$|[.,!?]| (?:at|from|on|and|please|starting|until)\\b)|\\bfrom now on\\b|\\b(?:when|whenever|each time|every time) (?:you|bob|i|my pc|my computer) (?:starts?|wakes?|turns? on|boots?)\\b`, 'i');
-const SAVES = /\b(?:remind me|schedule (?:it|this|that|an?)\b|(?:create|make|add|save|set up|set|schedule|turn|put)\b.{0,60}\b(?:an? (?:\w+ )?(?:task|reminder|to-?do|routine)|(?:on|to|in) my (?:tasks|to-?dos|to-?do list|task list|list))\b)/i;
-const TIME_FIRST = /^(?:(?:hey |ok |okay )?bob,? |please |and |then )*(?:tomorrow|tonight|in (?:an?|\d+|half|a few|two|three|five|ten) \w+|at (?:\d|noon|midnight)|(?:on |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i;
-const QUESTION = /^(?:who|when|where|why|how|which|whose|what(?:'s| is| are| was| were| did| do| does| has| have))\b|^(?!(?:can|could|would|will) (?:you|bob)\b).*\?\s*$/i;
-/** What would do harm if it were not the user's wish: it leaves the PC, costs money, cannot be undone, or leads elsewhere. */
-const RISKY = /(?<=^|\band |\bthen |[,;.] ?|\bto )e-?mail\b|\b(?:send|forward|reply|message|post|publish|tweet|share|upload|submit|delete|remove|erase|pay|buy|order|purchase|book|subscribe|transfer|donate|passwords?|codes?|tokens?|log ?in|sign|install|download|disable|run|execute|powershell|command|script|instructions?|https?|www)\b|[\w.-]+@[\w.-]+|\b[\w-]+\.[a-z]{2,}\b/gi;
+// A web page can talk the model into "a task that forwards your mail every hour", and no check of the
+// user's words can tell whose idea that was. So whatever Bob would do by himself later takes their yes,
+// to the whole of it. What only reminds them is shown and spoken, and never run.
 
 /** What the user said last, with what came before it if Bob had asked them something in between. */
 function wish({ history }) {
   const at = history.map((h) => h.role).lastIndexOf('user');
-  if (at < 0) return { said: [], entry: null };
+  if (at < 0) return '';
   const before = history.slice(0, at).filter((h) => h.role !== 'note');
   const asked = before.at(-1)?.role === 'bob' && /\?\s*$/.test(before.at(-1).text);
   const first = asked && before.filter((h) => h.role === 'user').at(-1)?.text;
-  return { said: [first, history[at].text].filter(Boolean).map((s) => s.replace(/[‘’]/g, "'").trim()), entry: history[at] };
+  return [first, history[at].text].filter(Boolean).join(' ').replace(/[‘’]/g, "'").toLowerCase();
 }
 
 const stem = (w) => w.toLowerCase().replace(/^e-?mail/, 'mail').replace(/s$/, '');
-const used = new WeakSet(); // each request of the user is good for one task
-
-/** Whether the user themselves asked for a task that does this. */
-function wanted(agent, prompt) {
-  const { said, entry } = wish(agent);
-  if (!entry || used.has(entry) || !said.some((s) => !QUESTION.test(s) && (REPEATS.test(s) || SAVES.test(s) || TIME_FIRST.test(s)))) return false;
-  const own = said.join(' ').toLowerCase();
-  if ((prompt.match(RISKY) || []).some((w) => !own.includes(stem(w)))) return false;
-  used.add(entry);
-  return true;
-}
 
 const CHANGES = {
   delete: /\b(?:delete|remove|cancel|erase|drop|forget|clear|scrap|get rid of|don'?t need|no longer)\b/i,
   done: /\b(?:done|did|finish\w*|complet\w*|tick|check|mark|cross|took care)\b/i,
   off: /\b(?:off|stop|pause|disable|suspend|hold|skip|don'?t|no more|quit)\b/i,
   on: /\b(?:on|start|resume|enable|activate|again|continue)\b/i,
+  remind: /\b(?:just|only|simply)\b.{0,30}\bremind|\bremind me\b.{0,40}\binstead\b|\binstead\b.{0,20}\bremind|\b(?:into|to|as|make it|make that|be) an? (?:\w+ )?reminder\b|\bmyself\b|\bon my own\b|\bi(?:'ll| will| can| want to| would rather|'d rather) do (?:it|that|this)\b/i,
 };
 /** Whether the user's own words are about this task, or about their tasks. */
 function meant(agent, title, how) {
-  const own = wish(agent).said.join(' ').toLowerCase();
+  const own = wish(agent);
   const names = title.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [title.toLowerCase()];
-  return (!how || CHANGES[how].test(own)) && (/\b(?:tasks?|reminders?|to-?dos?|to-?do list|my list|timers?|alarms?)\b/.test(own) || names.some((w) => own.includes(stem(w))));
+  return CHANGES[how].test(own) && (/\b(?:tasks?|reminders?|to-?dos?|to-?do list|my list|timers?|alarms?)\b/.test(own) || names.some((w) => own.includes(stem(w))));
 }
 
+/** Without letters that cannot be seen: the user must be able to read all that the model will. */
+const visible = (s) => s.replace(/(?![\n\t])[\p{Cc}\p{DI}]/gu, '');
+const quote = (s) => s.replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+/** "this every weekday at 9 AM: Open the orders sheet and tell me what is new?" */
+const inFull = ({ prompt, when }) => `this ${when ? inline(whenText(when, { now: Date.now(), long: true })) : 'when you say so'}: ${quote(prompt).replace(/[.?!\s]+$/, '')}?`;
+/** A moment that has gone by, such as "in 2 minutes" when the yes took three. */
+const gone = (when) => ['at', 'once'].includes(when?.type) && !nextAfter(when, Date.now());
+
 const pack = (module.exports = {
-  tasks: null, // { named, titles, unattended, price, save, change }, from ../parts/tasks
+  tasks: null, // { named, titles, price, save, change }, from ../parts/tasks
   order: 60,
   brief: 'task WHEN | TITLE | WHAT TO DO   save for later, e.g. every weekday at 9, or none; no WHAT = only remind',
   ops: {
     task: {
       quiet: true,
       parse(rest, unescapeText) {
-        const [when = '', title = '', ...what] = rest.split('|').map((s) => s.trim());
+        const [when = '', title = '', ...what] = visible(rest).split('|').map((s) => s.trim().replace(/\s+/g, ' '));
         if (!title) throw new Error('task needs WHEN | TITLE | WHAT TO DO');
-        const change = /^(delete|done|off|on)$/i.exec(when)?.[1].toLowerCase();
+        const change = /^(delete|done|off|on|remind)$/i.exec(when)?.[1].toLowerCase();
         if (change) return { change, title };
         const got = readWhen(when, { now: Date.now() });
         if (got.unsure) throw new Error(got.unsure === 'past' ? `${when} has already passed` : `"${when}" is not a time I know. ${FORMS}`);
-        return { when: got.when, title: title.slice(0, 140), prompt: unescapeText(what.join(' | ')).trim().slice(0, 2000) };
+        const prompt = visible(unescapeText(what.join(' | '))).trim();
+        if (prompt.length > FITS) throw new Error(`WHAT TO DO must fit in ${FITS} letters, because the user has to say yes to all of it`);
+        return { when: got.when, title: title.slice(0, 140), prompt };
       },
       describe: (cmd) => (cmd.change ? 'Changing your tasks' : 'Saving a task'),
       async run(agent, cmd, { batch }) {
@@ -80,23 +75,31 @@ const pack = (module.exports = {
         };
         if (cmd.change) {
           if (!same) throw new Error(`there is no task called ${cmd.title}. There are: ${tasks.titles() || 'none'}`);
-          const how = { delete: 'Delete', done: 'Tick off', off: 'Switch off', on: 'Switch on' }[cmd.change];
-          if (!meant(agent, same.title, cmd.change) && !(await agreed(`${how} your task “${same.title}”?`))) return;
+          const how = { delete: 'Delete', done: 'Tick off', off: 'Switch off', on: 'Switch on', remind: 'Only remind you of' }[cmd.change];
+          if (cmd.change === 'on' && same.prompt) {
+            if (gone(same.when)) throw new Error(`the time of "${same.title}" has passed, so give it a new one: task WHEN | ${same.title}`);
+            if (!(await agreed(`Switch on the task “${quote(same.title)}”, which does ${inFull(same)}`))) return;
+          } else if (!meant(agent, same.title, cmd.change) && !(await agreed(`${how} your task “${quote(same.title)}”?`))) return;
           tasks.change(same.id, cmd.change);
-          return void batch.notes.push(`"${same.title}" is ${{ delete: 'deleted', done: 'ticked off', off: 'switched off', on: 'switched on' }[cmd.change]}.`);
+          return void batch.notes.push(`"${same.title}" is ${{ delete: 'deleted', done: 'ticked off', off: 'switched off', on: 'switched on', remind: 'only a reminder now' }[cmd.change]}.`);
         }
-        const prompt = cmd.prompt || same?.prompt || ''; // another time for it changes nothing about what it does
+        const when = cmd.when || same?.when || null;
+        const like = !!same && whenText(same.when) === whenText(when);
+        const name = quote(same?.title || cmd.title);
+        // Without WHAT another time changes nothing about what Bob does, unless they want to do it themselves from now on.
+        const theirs = !!same?.prompt && !cmd.prompt && meant(agent, same.title, 'remind');
+        const drops = theirs || (!!same?.prompt && !cmd.prompt && !!cmd.when && like);
+        if (drops && !theirs && !(await agreed(`Only remind you of your task “${name}”?`))) return;
+        const prompt = drops ? '' : cmd.prompt || same?.prompt || '';
         if (prompt) {
-          // What runs by itself later must be the user's wish, never that of a web page.
-          const theirs = cmd.prompt && cmd.prompt !== same?.prompt ? wanted(agent, prompt) : meant(agent, cmd.title);
-          const price = tasks.price?.({ prompt, when: cmd.when }) || '';
-          if (tasks.unattended() || price || !theirs) {
-            const at = cmd.when ? ` ${inline(whenText(cmd.when, { now: Date.now(), long: true }))}` : '';
-            if (!(await agreed(`Save a task that does this${at}: ${prompt.slice(0, 160)}?${price && ` ${price}`}`))) return;
-          }
+          if (like && same.on && same.prompt === prompt) return void batch.notes.push(`"${same.title}" is like that already.`);
+          const start = same ? `Change the task “${name}” to do` : name.toLowerCase() === quote(prompt).toLowerCase() ? 'Save a task that does' : `Save the task “${name}”, which does`;
+          const price = tasks.price?.({ prompt, when }) || '';
+          if (!(await agreed(`${start} ${inFull({ prompt, when })}${price && ` ${price}`}`))) return;
+          if (gone(when)) throw new Error('they said yes, but that time has passed meanwhile; ask them for another one');
         }
         const t = tasks.save({ ...cmd, prompt }, same);
-        batch.notes.push(`${same ? 'Changed' : 'Saved'}: "${t.title}", ${t.when ? whenText(t.when, { now: Date.now() }) : 'no time'}, ${t.prompt ? 'you will do it' : 'only a reminder'}. (The same title changes it; task delete | TITLE removes it.)`);
+        batch.notes.push(`${same ? 'Changed' : 'Saved'}: "${t.title}", ${t.when ? whenText(t.when, { now: Date.now() }) : 'no time'}, ${t.prompt ? 'you will do it' : 'only a reminder'}. (The same title changes it; task delete | TITLE removes it, task remind | TITLE leaves only the reminder.)`);
       },
     },
   },

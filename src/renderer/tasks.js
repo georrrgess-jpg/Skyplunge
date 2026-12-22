@@ -142,13 +142,18 @@ function card(t) {
     task = next;
     const odd = next.done || next.live ? '' : next.last?.how;
     const v = next.live?.state || (odd === 'missed' ? 'missed' : ['failed', 'unanswered'].includes(odd) && (!next.repeats || Date.now() - next.last.at < 12 * 3600e3) ? 'failed' : '');
-    const keep = ['fresh', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
+    const keep = ['fresh', 'still', 'fading', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
     el.className = ['card', next.kind, v, next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
     put(title, next.title);
     time();
     const r = next.kind === 'job' && !next.live && !next.done && next.last && RESULT[next.last.how];
-    result.hidden = !r || next.last.how === 'missed';
-    if (r) {
+    result.hidden = !next.offer && (!r || next.last.how === 'missed');
+    if (next.offer) {
+      result.className = 'result';
+      put(how, '');
+      put(what, 'Is this one for me? Say “you do it”');
+      result.title = '';
+    } else if (r) {
       result.className = `result ${r[1]}`;
       put(how, `${r[0]} ${ago(next.last.at)}`);
       put(what, next.last.text ? `  ${next.last.text}` : '');
@@ -201,7 +206,7 @@ function card(t) {
     if (task.kind === 'timer') {
       const left = task.timer.ends ? task.timer.ends - Date.now() : task.timer.left;
       mark.firstChild.lastChild.style.strokeDashoffset = String(81.7 * (1 - Math.max(0, Math.min(1, left / task.timer.ms))));
-    } else if (!result.hidden && task.last) put(how, `${RESULT[task.last.how][0]} ${ago(task.last.at)}`);
+    } else if (!result.hidden && !task.offer && task.last) put(how, `${RESULT[task.last.how][0]} ${ago(task.last.at)}`);
   }
   set(t);
   return { el, set, time, shape: shape(t), words };
@@ -275,19 +280,23 @@ function arrange(ul, els) {
   while (ul.children.length > els.length) ul.lastChild.remove();
 }
 
-/** Points out new and changed cards. */
-function point() {
+/** Points out new and changed cards. Those that come in with the panel only light up, and once it is there: all at a time is twice the drawing, and it stutters. */
+function point(still = false) {
   if (!shown) return;
   let first = null;
   for (const id of fresh) {
     const c = cards.get(id);
     if (!c) continue;
+    first ||= c.el;
+    if (coming) continue;
     fresh.delete(id);
-    c.el.classList.remove('fresh');
+    clearTimeout(c.glow);
+    c.el.classList.remove('fresh', 'fading');
+    c.el.classList.toggle('still', still);
     void c.el.offsetWidth;
     c.el.classList.add('fresh');
-    c.el.onanimationend = (e) => e.animationName === 'glow' && c.el.classList.remove('fresh');
-    first ||= c.el;
+    c.glow = setTimeout(() => c.el.classList.add('fading'), 1260);
+    c.el.onanimationend = (e) => e.animationName === 'glow' && c.el.classList.remove('fresh', 'still', 'fading');
   }
   first?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
 }
@@ -617,7 +626,7 @@ on('list', (l) => {
   $('hint').hidden = !l.autostart;
   render();
 });
-let beat;
+let beat, coming = 0; // the timer of the panel's way in
 on('show', ({ ids, pinned: yes, keyboard }) => {
   const opening = !shown;
   shown = true;
@@ -630,6 +639,10 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
   report();
   if (opening) {
     $('scroll').scrollTop = 0;
+    coming = setTimeout(() => {
+      coming = 0;
+      point(true);
+    }, 480);
     // The first frame draws the cards, which takes longest. The way in starts after it, so that it does not stutter.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!shown) return;
@@ -643,6 +656,8 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
 on('hide', () => {
   shown = byKeys = false;
   clearInterval(beat);
+  clearTimeout(coming);
+  coming = 0;
   root.classList.remove('shown', 'near');
   editing?.close(true);
   document.activeElement?.blur();

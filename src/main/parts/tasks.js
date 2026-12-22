@@ -88,6 +88,8 @@ module.exports = (ctx) => {
     request: () => talk.request || 0,
     note: (text) => agent.note(text),
     costs, budget: () => settings.get('budget'),
+    // What was said while Bob was busy comes with its utterance; what he put in line himself does not.
+    own: () => !talk.jobs?.starting || !!talk.jobs.starting.turn,
     panel: {
       show: (ids) => panel.show(ids),
       gone: (tasks) => gone(tasks),
@@ -125,7 +127,7 @@ module.exports = (ctx) => {
     const live = runner.live.get(t.id);
     return {
       id: t.id, title: t.title, prompt: t.prompt, kind: kindOf(t), on: t.on, done: t.done, again: t.again,
-      when: spoken(t.when), repeats: repeats(t.when), next: list.next(t),
+      when: spoken(t.when), repeats: repeats(t.when), next: list.next(t), offer: skill.offered === t.id && !t.prompt,
       timer: t.when?.type === 'timer' ? { ms: t.when.ms, ends: t.when.ends, left: t.when.left } : null,
       last: t.last, live: live || null,
     };
@@ -292,10 +294,9 @@ module.exports = (ctx) => {
   require('../packs/tasks').tasks = {
     named: (title) => list.open().find((t) => t.title.toLowerCase() === String(title).toLowerCase()) || null,
     titles: () => list.open().map((t) => `"${t.title}"`).slice(0, 25).join(', '),
-    unattended: () => !!runner.current && !runner.current.asked,
     price: (task) => (skill.dear(task) ? skill.price(task) : ''),
     save({ title, prompt, when }, same) {
-      const t = same ? list.edit(same.id, { prompt, ...(when || !same.when ? { when } : {}) }) : list.add({ title, prompt, when });
+      const t = same ? list.edit(same.id, { prompt, ...(when || !same.when ? { when } : {}) }) : list.add({ title, prompt, when, foreign: !prompt });
       skill.touch([t.id]);
       panel.show([t.id]);
       return t;
@@ -303,6 +304,7 @@ module.exports = (ctx) => {
     change(id, how) {
       if (how === 'delete') return void skill.track(() => skill.do_remove({ ids: [id], sure: true }));
       if (how === 'done') list.tick(id);
+      else if (how === 'remind') list.edit(id, { prompt: '' });
       else list.turn(id, how === 'on');
       panel.show([id]);
     },

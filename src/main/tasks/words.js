@@ -77,11 +77,11 @@ function timeFor(t) {
 const money = (usd) => `$${usd.toFixed(usd % 1 ? 2 : 0)}`;
 
 /** What Bob says when he has saved something. */
-function saved(t, { now, h12, guessed = false, ask = false, offer = false }) {
+function saved(t, { now, h12, guessed = false, ask = false }) {
   const when = inline(whenText(t.when, { now, h12, long: true }));
   if (ask) return `Added. When should I remind you?`;
   if (!t.when) return t.prompt ? `Saved. Say “run it” or press play and I’ll ${short(yours(lower(t.title)), 70)}.` : `Added “${short(t.title, 50)}” to your list.`;
-  const other = offer ? ' Say “you do it” if that one is for me.' : guessed ? ' Tell me if you’d like another time.' : '';
+  const other = guessed ? ' Tell me if you’d like another time.' : '';
   if (isAlarm(t)) return `Alarm set for ${when.replace(/^on /, '')}.${other}`;
   if (!t.prompt) return `I’ll remind you ${when} ${about(short(t.title, 70))}.${other}`;
   const todo = isVerb(t.title) ? `I’ll ${short(yours(lower(t.title)), 70)}` : `I’ll run “${short(t.title, 50)}”`;

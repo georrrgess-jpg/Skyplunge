@@ -37,7 +37,7 @@ const care = { now: 'now', certain: 'certain' };
  *   pending   the question Bob has asked about a task; `asked` and `askedAt`: he has asked something else
  *   ringing   ids that wait for an answer; `heard` are those that rang a moment ago
  *   soon      the id of a job that is about to begin
- *   open      the panel is open; `looking`: because they are busy with it
+ *   open      the panel is open; `looking`: because they have just asked for it
  *   undo      what a bare "undo" would take back: 'made', 'gone' or 'changed'; 'said' when it takes more words
  * }
  */
@@ -252,7 +252,7 @@ function laterOne(content, spec, c) {
   const job = putOff(content);
   if (!job && !/\s/.test(content.trim())) return null; // "every morning check"
   const r = made(content, spec, c, { job });
-  // He could do some of these. When that is not clear he says how to get it.
+  // He could do some of these. When that is not clear its card says how to get it.
   return r?.act === 'add' && !job && r.tasks[0].when ? { ...r, offer: canDo(content) && !atHome(content) } : r;
 }
 
@@ -370,7 +370,7 @@ function manage(text, c) {
   };
   let m;
 
-  if (new RegExp(`^(?:clear|delete|remove|get rid of|clean up|hide)(?: up| out| away| all| my| the| of)* ?(?:finished|completed|complete|done|old|ticked(?: off)?|checked(?: off)?|crossed[- ]off)(?: (?:${NOUN}|items?|ones|things))?(?:${FROM_LIST})?$`, 'i').test(t) && (new RegExp(NOUN, 'i').test(t) || /list$/i.test(t) || c.looking || c.recent?.length)) return { act: 'clearDone', care: care.now };
+  if (new RegExp(`^(?:clear|delete|remove|get rid of|clean up|hide)(?: up| out| away| all| my| the| of)* ?(?:finished|completed|complete|done|old|ticked(?: off)?|checked(?: off)?|crossed[- ]off)(?: (?:${NOUN}|items?|ones|things))?(?:${FROM_LIST})?$`, 'i').test(t) && (new RegExp(NOUN, 'i').test(t) || /list$/i.test(t) || c.looking || c.recent?.some((id) => c.list.get(id).done))) return { act: 'clearDone', care: care.now };
   if (new RegExp(`^(?:clear|empty|wipe)(?: all| out)?(?: of)? (?:${MYLIST})$|^(?:delete|remove|clear) everything (?:on|in|from) (?:${MYLIST})$`, 'i').test(t)) return act('remove', 'all my tasks');
   // Said plainly it is about the tasks; a bare "undo" may be meant for the letter they are writing.
   if (c.undo && new RegExp(`^(?:undo (?:the |that |my )?(?:last )?(?:delete|deletion|deleting|clearing)|(?:bring|put|get) (?:back )?(?:(?:all )?(?:of )?(?:the|my|that|those) )(?:\\w+ ){0,3}?${NOUN}(?: back)?|(?:restore|undelete|recover) .*\\b${NOUN})$`, 'i').test(t)) return { act: 'undo', gone: true, care: care.now };

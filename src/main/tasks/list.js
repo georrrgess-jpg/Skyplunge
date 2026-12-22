@@ -8,6 +8,7 @@
 //   from    everything up to this moment has been dealt with, so nothing runs twice
 //   rang    when a reminder went off that nobody has answered yet, or 0
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
+//   foreign true when its words are not the user's own: Bob wrote them down, maybe from a page
 //   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed' | 'limit', text, usd }
 const EventEmitter = require('events');
 const fs = require('fs');
@@ -41,6 +42,7 @@ function sound(t, now) {
     last: t.last && HOWS.includes(t.last.how) ? { at: moment(t.last.at) || now, how: t.last.how, text: line(t.last.text, 400), usd: Math.max(0, Number(t.last.usd) || 0) } : null,
     fails: Math.max(0, Math.min(99, Number(t.fails) || 0)),
     made: moment(t.made) || now,
+    ...(t.foreign ? { foreign: true } : {}),
   };
 }
 
@@ -193,10 +195,10 @@ class TaskList extends EventEmitter {
 
   // --- changing -----------------------------------------------------------
   /** @returns the new task, or the one that was already there */
-  add({ title, prompt = '', when = null, on = true }) {
+  add({ title, prompt = '', when = null, on = true, foreign = false }) {
     const now = this.now();
     if (this.items.length >= MOST) throw new Error(`the list is full (${MOST} tasks)`);
-    const t = sound({ title, prompt, when, on, from: now, made: now }, now);
+    const t = sound({ title, prompt, when, on, foreign, from: now, made: now }, now);
     if (!t) throw new Error('a task needs a title');
     if (when && !t.when) throw new Error('that time makes no sense');
     const twin = this.twin(t);
@@ -212,6 +214,7 @@ class TaskList extends EventEmitter {
     const now = this.now();
     if ('title' in patch) {
       t.title = line(patch.title, 140) || t.title; // what Bob does stays as it is; only the card gets another name
+      delete t.foreign;
     }
     if ('prompt' in patch) t.prompt = String(patch.prompt).trim().slice(0, 2000);
     if ('when' in patch) {
