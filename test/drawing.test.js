@@ -296,7 +296,11 @@ test('a diagram grows while its lines arrive and keeps its identity when it chan
   assert.match(wordsIn(b), /Brew it/);
   write(s, 'edit', '- Say sorry');
   assert.doesNotMatch(wordsIn(b), /Say sorry/);
-  assert.throws(() => write(s, 'edit', '- Unicorn'), /"Unicorn" is not in the diagram. It is:\ndiagram flow Coffee/);
+  assert.throws(() => write(s, 'edit', '- Unicorn'), /"Unicorn" is not in the diagram; its lines are: Order -> In stock\? · In stock\? -> Brew it: yes/);
+  // One line, however large the diagram is.
+  const many = new Sketch(board());
+  write(many, 'steps Many', ...Array.from({ length: 40 }, (_, i) => `Step number ${i} with a rather long name that goes on and on`));
+  assert.throws(() => write(many, 'edit', `- ${'Unicorn '.repeat(20)}`), (e) => e.message.length < 330 && !e.message.includes('\n') && / and \d\d more$/.test(e.message));
   write(s, 'bar Sales', 'Q1: 12', 'Q2: 15');
   assert.notEqual(b.shown.at(-1).id, id, 'another diagram is another picture');
   write(s, 'edit', '+ Q2: 18');
@@ -354,14 +358,44 @@ test('the model draws in one reply, hears what was wrong in one line, and is tol
   r.script.push({ text: 'diagram gantt Move\n| Pack the boxes\ndone Your plan is ready.\n' }, { text: 'diagram gantt Move\n| Pack: week 1 - 2\ndone Now it is.\n' });
   await r.talk.submit('make a plan for moving house');
   await r.idle();
-  assert.match(r.lastText(), /a plan needs lines such as/);
+  assert.match(r.lastText(), /Ran 2 commands\. ."diagram gantt Move." failed: a plan needs lines such as/);
   assert.match(r.captions.at(-1), /Now it is/);
   assert.equal(b.shown.at(-1).title, 'Move');
+  r.script.push({ text: 'diagram edit\n| - Clean\ndone Gone.\n' }, { text: 'done It was not in there.\n' });
+  await r.talk.submit('take the cleaning out');
+  await r.idle();
+  assert.match(r.lastText(), /"diagram edit." failed: ."Clean." is not in the diagram; its lines are: Pack: week 1 - 2\./);
   // A conversation that starts afresh knows the board.
   r.agent.previousId = null;
   await r.talk.submit('add a day for cleaning to the plan');
   await r.idle();
   assert.match(r.lastText(), /On the board: diagram gantt Move/);
+});
+
+test('closed while it is being drawn, it does not come back by itself', async () => {
+  const b = board(), s = new Sketch(b), wait = () => new Promise((r) => setTimeout(r, 170));
+  let open = true;
+  b.current = () => (open ? b.shown.at(-1) || null : null);
+  b.show = (x) => ((open = true), b.shown.push(x), x.id);
+  s.begin('flow Tea');
+  s.add('Boil -> Pour');
+  await wait();
+  assert.equal(b.shown.length, 1);
+  open = false; // the user puts it away
+  s.add('Pour -> Drink');
+  await wait();
+  assert.equal(b.shown.length, 1);
+  s.add('Drink -> Smile');
+  s.finish();
+  assert.equal(b.shown.length, 1);
+  assert.ok(s.again(), 'but it is there when they ask for it');
+  assert.match(b.shown.at(-1).source, /Drink -> Smile$/);
+  open = false;
+  write(s, 'edit', '+ Smile -> Boil');
+  assert.equal(b.shown.length, 3, 'a change that they ask for shows it again');
+  open = false;
+  write(s, 'steps New', 'One', 'Two');
+  assert.equal(b.shown.at(-1).title, 'New', 'and so does the next diagram');
 });
 
 test('an interrupted diagram stays as far as it got', () => {
@@ -378,14 +412,15 @@ test('an interrupted diagram stays as far as it got', () => {
 });
 
 test('a chart becomes another kind at a word, without asking the model', () => {
-  const act = (s) => boardPhrase(s);
+  const act = (s) => boardPhrase(s, { on: { kind: 'diagram', shown: 'bar', title: 'Sales' }, fresh: true });
   assert.deepEqual(act('Make it a pie chart'), { act: 'kind', arg: 'pie' });
   assert.deepEqual(act('Bob, turn the chart into a line chart please'), { act: 'kind', arg: 'line' });
   assert.deepEqual(act('change that to a bar graph instead'), { act: 'kind', arg: 'bar' });
   assert.deepEqual(act('make the chart a table'), { act: 'kind', arg: 'table' });
+  assert.deepEqual(act('make it a table'), { act: 'kind', arg: 'table' });
   assert.deepEqual(act('flip the diagram'), { act: 'turn' });
   assert.deepEqual(act('show me the diagram again'), { act: 'again' });
-  for (const s of ['make it a table', 'make me a pie chart', 'make a pie chart of my expenses', 'show me a line chart', 'turn it off']) assert.equal(act(s), null, s);
+  for (const s of ['make me a pie chart', 'make a pie chart of my expenses', 'show me a line chart', 'turn it off']) assert.equal(act(s), null, s);
   const b = board(), s = new Sketch(b);
   write(s, 'flow Tea', 'Boil -> Pour', 'Pour -> Drink');
   const { scene } = b.shown.at(-1), tall = scene.h > scene.w;

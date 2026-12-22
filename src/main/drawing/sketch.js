@@ -15,18 +15,29 @@ function topic(line) {
   return cut.arrows.length ? null : keyOf(item(pair(line.replace(/\|/, ':'))[0]).label);
 }
 
+const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+/** The lines of a diagram in one line, as far as they fit. */
+function inBrief(lines, room = 220) {
+  const all = lines.map((l) => short(l.trim(), 48));
+  let n = 0;
+  for (let used = 0; n < all.length && used + all[n].length + 3 <= room; n++) used += all[n].length + 3;
+  return `${all.slice(0, n).join(' · ')}${n < all.length ? ` and ${all.length - n} more` : ''}`;
+}
+
 class Sketch {
   constructor(board) {
     this.board = board;
     this.count = 0;
     this.last = null; // { id, head, lines, title } what was drawn last, also after it was put away
-    this.draft = null;
+    this.draft = null; // what is being written
+    this.begun = null; // the id under which it is already on the board
     board.onLook?.(() => this.redraw());
   }
 
   /** @param head "flow Coffee order", or "edit" with changes to follow */
   begin(head) {
     if (this.draft) this.drop();
+    this.begun = this.pending = null;
     this.board.warm?.(); // the window opens while the first lines are being written
     // All in one line: "bar Sales | Q1: 12 | Q2: 15"
     const [first, ...rest] = head.replace(/\\n/g, '\n').split(/\n|\s\|\s/).map((s) => s.trim());
@@ -48,6 +59,7 @@ class Sketch {
 
   drop() {
     clearTimeout(this.draft?.timer);
+    if (!this.draft?.id) this.begun = null;
     this.draft = null;
   }
 
@@ -97,8 +109,11 @@ class Sketch {
     const made = render(head, lines, { dark: this.board.isDark?.(), accent: this.board.accent?.(), picture, growing });
     const id = (growing && this.draft?.id) || this.pending || this.idFor({ head, lines });
     this.pending = growing ? id : null;
+    // Closed while it was being drawn, it stays away. "Show the diagram again" brings it back.
+    const closed = this.begun === id && this.board.current?.()?.id !== id;
+    this.begun = growing ? id : null;
     if (growing) this.draft.id = id;
-    this.board.show({ id, kind: 'diagram', title: made.title || lines[0]?.slice(0, 40) || 'Diagram', source: `diagram ${head}\n${lines.map((l) => `| ${l}`).join('\n')}`, svg: made.svg, scene: made.scene, growing });
+    if (!closed) this.board.show({ id, kind: 'diagram', title: made.title || lines[0]?.slice(0, 40) || 'Diagram', source: `diagram ${head}\n${lines.map((l) => `| ${l}`).join('\n')}`, svg: made.svg, scene: made.scene, growing });
     if (!growing) this.last = { id, head, lines, title: made.title, kind: made.kind, picture: made.kind === 'parts' ? picture : null };
     return made.problems.slice(0, 4);
   }
@@ -142,7 +157,7 @@ class Sketch {
       const now = header(title), want = header(head);
       title = `${want.kind ? want.given : now.given || now.kind || ''}${want.color || now.color ? ` +${want.color || now.color}` : ''}${(want.right ?? now.right) === undefined ? '' : (want.right ?? now.right) ? ' +right' : ' +down'} ${want.title || now.title}`.trim();
     }
-    if (lost.length) throw new Error(`"${lost[0]}" is not in the diagram. It is:\ndiagram ${this.last.head}\n${this.last.lines.map((l) => `| ${l}`).join('\n')}\n`);
+    if (lost.length) throw new Error(`"${short(lost[0], 40)}" is not in the diagram; its lines are: ${inBrief(this.last.lines)}`);
     this.pending = this.board.current?.()?.id === this.last.id ? this.last.id : null;
     return { head: title, lines };
   }
