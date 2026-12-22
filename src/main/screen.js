@@ -107,6 +107,12 @@ class Screen {
     }
   }
 
+  /** Only the small grey copy, to see whether anything changed. No picture is made of it. Undefined when there is no live view. */
+  async look() {
+    await this.ensure().catch(() => {});
+    return this.call('look').catch(() => undefined);
+  }
+
   async still(display = this.current(), w, h) {
     const p = this.physicalBounds(display);
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w || p.width, height: h || p.height } });

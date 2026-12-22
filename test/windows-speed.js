@@ -98,6 +98,32 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       looks.push(Date.now() - from);
     }
     console.log(`note  BY NAME: ${Math.round(pressing)} ms per press, ${count() - at} of 8 landed; the list of what is on screen takes ${looks.length ? middle(looks) : '-'} ms`);
+    // A repetition by name, checked after every round, and a wait for what each press brings about.
+    if (require('../src/main/ops').OPS.has('repeat')) {
+      const from = count(), t0 = Date.now();
+      await run('repeat 10\npress Key {n}\nend\n');
+      const rounds = Date.now() - t0;
+      await sleep(400);
+      const t1 = Date.now(), at = count();
+      await run(`press Key 1\nexpect Pad ${at + 1}\npress Key 2\nexpect Pad ${at + 2}\npress Key 3\nexpect Pad ${at + 3}\n`);
+      console.log(`note  REPEAT ${Math.round(rounds / 10)} ms a round, ${at - from} of 10 landed, ${calls.length} turns; ROUTE ${Math.round((Date.now() - t1) / 3)} ms a stage, ${count() - at} of 3 landed`);
+      // What a round pays for its look, next to a whole picture; and whether a stop and "carry on" press each button exactly once.
+      const cost = async (f) => { const t = Date.now(); for (let i = 0; i < 10; i++) await f(); return Math.round((Date.now() - t) / 10); };
+      if (eyes.look) console.log(`note  LOOK ${await cost(() => eyes.look())} ms, a whole picture ${await cost(() => eyes.grab())} ms`);
+      await sleep(400);
+      const start = count(), going = run('repeat 10\npress Key {n}\nend\n');
+      await sleep(30);
+      while (agent.running && count() < start + 4) await sleep(10);
+      talk.stopEverything();
+      await going;
+      await sleep(600);
+      const stopped = count() - start;
+      calls.length = 0;
+      await talk.submit('Carry on.');
+      while (agent.running) await sleep(5);
+      await sleep(400);
+      console.log(`note  CARRY ON ${count() - start} of 10 landed, stopped after ${stopped}, ${calls.length} turns (0 unless somebody touched the mouse)`);
+    }
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);
   }

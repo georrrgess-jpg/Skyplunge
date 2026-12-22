@@ -53,8 +53,8 @@ function thumb() {
 // A small grey copy of each picture sent to the model, to tell whether anything changed since.
 const grey = new OffscreenCanvas(384, 216);
 const gctx = grey.getContext('2d', { willReadFrequently: true, alpha: false });
-function look() {
-  gctx.drawImage(work, 0, 0, 384, 216);
+function look(source = work) {
+  gctx.drawImage(source, 0, 0, 384, 216);
   const d = gctx.getImageData(0, 0, 384, 216).data;
   const out = new Uint8Array(384 * 216);
   for (let i = 0; i < out.length; i++) out[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
@@ -141,6 +141,10 @@ const calls = {
     return { bytes: await drawn, look: seen, frame };
   },
   part,
+  look: async () => {
+    need();
+    return look(video);
+  },
   png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
   crop: ({ x, y, w, h }) => {
     need();

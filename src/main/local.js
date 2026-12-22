@@ -6,7 +6,7 @@
 // and this file puts the two together.
 const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
-const { straight, tidy, loose, repaired, takenBack, secondThought, amended, Phrases } = require('./language');
+const { straight, tidy, loose, repaired, takenBack, secondThought, amended, count, Phrases } = require('./language');
 const {
   P, SITES, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, OWN, place, lookFor, somewhere,
 } = require('./phrases');
@@ -203,11 +203,13 @@ const age = (c) => Date.now() - c.last().at;
 const soon = (act) => (gaps, c, t) => (c.forBob || (age(c) < SOON && !c.wondering) ? act(gaps, c, t) : null);
 const levelled = (s) => s.kind === 'scroll' || (s.kind === 'brightness' && s.by) || VOLUME.test(s.combo) || ZOOM.test(s.combo);
 
-R.add('[and] <again>', soon((_, c) => {
+const again = (n, c) => {
   const { steps } = c.last();
-  const again = steps.every((s) => ['scroll', 'keys'].includes(s.kind) || (s.kind === 'brightness' && s.by) || (s.kind === 'key' && !NO_REPEAT.test(s.combo)));
-  return again ? steps.map(({ id, done, ...s }) => s) : null;
-}));
+  const safe = steps.every((s) => ['scroll', 'keys'].includes(s.kind) || (s.kind === 'brightness' && s.by) || (s.kind === 'key' && !NO_REPEAT.test(s.combo)));
+  return safe && n && n <= 12 ? Array.from({ length: n }, () => steps.map(({ id, done, ...s }) => s)).flat() : null;
+};
+R.add('[and] <again>', soon((_, c) => again(1, c)));
+R.add(['[and] do (it|that) again {times}', '[and] again {times}', '[and] [do (it|that)] {n} more times', '[and] [do (it|that)] twice more'], soon(({ times, n }, c) => again(count(times || n || 'twice'), c)));
 R.add('[and] <more>', soon((_, c, t) => {
   const s = c.last().steps.at(-1);
   if (!levelled(s) && !/^ctrl\+[zy]$/.test(s.combo)) return null;
