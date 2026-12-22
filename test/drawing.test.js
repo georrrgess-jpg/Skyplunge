@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { render } = require('../src/main/drawing');
 const { layered } = require('../src/main/drawing/layered');
-const { widthOf, wrap, readNumber, tidy, style, ticks } = require('../src/main/drawing/text');
+const { widthOf, breakWord, wrap, readNumber, tidy, style, ticks } = require('../src/main/drawing/text');
 const { readGraph } = require('../src/main/drawing/read-graph');
 const { header, arrows } = require('../src/main/drawing/parse');
 const { iconFor, ICONS } = require('../src/main/drawing/icons');
@@ -32,6 +32,9 @@ function clean(made, name) {
 
 // A repeatable dice.
 const dice = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+/** The words of a drawing in the order in which they stand there. */
+const said = (made) => wordsOf(made).map((w) => w.v);
 
 test('random graphs: boxes, words and groups keep apart and no line runs through a box', () => {
   for (let seed = 1; seed <= 160; seed++) {
@@ -126,13 +129,36 @@ test('long words, many lines, odd signs and nonsense do no harm', () => {
   }
 });
 
-test('words stay inside their diamond, however many there are', () => {
-  for (const q of ['Paid?', 'Is the form complete?', 'Antrag vollständig ausgefüllt und unterschrieben?', 'Has everybody in the whole company who wanted to come answered the invitation in time?']) {
+test('a question has room for all of its words in its diamond', () => {
+  for (const q of ['Paid?', 'Is the form complete?', 'Antrag vollständig ausgefüllt und unterschrieben?', 'Einkommensnachweise der letzten zwölf Kalendermonate vorhanden?', 'Has everybody in the whole company who wanted to come answered the invitation in time?']) {
     const { scene } = draw('flow Q', `Start -> ${q}\n${q} -> A: yes\n${q} -> B: no`);
-    const it = scene.items.find((i) => i.id === `n:${q.toLowerCase()}`) || scene.items.find((i) => i.els.length > 1 && i.els.some((e) => e.t === 'text' && q.startsWith(e.v)));
-    const nums = it.els.find((e) => e.t === 'path').d.match(/-?[\d.]+/g).map(Number), a = Math.max(...nums.filter((_, i) => i % 2 === 0)), b = Math.max(...nums.filter((_, i) => i % 2));
-    for (const e of it.els.filter((e) => e.t === 'text')) assert.ok(widthOf(e.v, e.s, e.b) / 2 / a + (Math.abs(e.y) + e.s * 0.2) / b <= 1.02, `"${e.v}" pokes out`);
+    const it = scene.items.find((i) => i.els[0].t === 'path' && i.id.startsWith('n:')), lines = it.els.filter((e) => e.t === 'text');
+    assert.equal(lines.map((e) => e.v).join(' '), q);
+    const nums = it.els[0].d.match(/-?[\d.]+/g).map(Number), a = Math.max(...nums.filter((_, i) => i % 2 === 0)), b = Math.max(...nums.filter((_, i) => i % 2));
+    for (const e of lines) assert.ok(widthOf(e.v, e.s, e.b) / 2 / a + (Math.abs(e.y) + e.s * 0.2) / b <= 1.02, `"${e.v}" pokes out`);
   }
+});
+
+test('a long word stays whole where the box can grow, and is otherwise cut between syllables', () => {
+  const box = said(draw('flow Q', 'Antragsformular herunterladen -> Arbeitgeberbescheinigung anfordern\nArbeitgeberbescheinigung anfordern -> Geschwindigkeitsbegrenzung\nGeschwindigkeitsbegrenzung -> Ende'));
+  assert.ok(box.includes('Arbeitgeberbescheinigung') && box.includes('Geschwindigkeitsbegrenzung'));
+  assert.deepEqual(breakWord('Einkommensnachweise', 130, 15, 750), ['Einkommensnach-', 'weise']);
+  assert.deepEqual(breakWord('Elterngeldstelle', 110, 15, 750), ['Elterngeld-', 'stelle']);
+  assert.deepEqual(breakWord('customer_account_number', 130, 15, 750), ['customer_', 'account_number']);
+  for (const word of ['Arbeitgeberbescheinigung', 'internationalisation', 'Donaudampfschifffahrt', 'responsibilities', 'xxxxxxxxxxxxxxxxxxxxxxxxxxxx']) {
+    for (let max = 60; max < 220; max += 7) {
+      const parts = breakWord(word, max, 15, 750);
+      assert.equal(parts.map((p, i) => (i < parts.length - 1 ? p.replace(/-$/, '') : p)).join(''), word);
+      for (const p of parts) assert.ok(widthOf(p, 15, 750) <= max && [...p].length >= 3, `${p} of ${word} at ${max}`);
+    }
+  }
+});
+
+test('lines lead to the parts of a figure only where their places are known', () => {
+  const ends = (made) => made.scene.items.filter((it) => it.id.startsWith('l:') && it.els.some((e) => e.t === 'path')).length;
+  assert.equal(ends(draw('parts Plant @leaf', 'Stem: carries water\nRoots: drink\nLeaf: turns light into food')), 0);
+  assert.equal(ends(draw('parts Plant', '@leaf\nStem: 50, 70, carries water\nRoots: 50, 95\nLeaf: turns light into food')), 2);
+  assert.ok(!said(draw('parts Plant @leaf', 'Stem: carries water')).some((v) => v.includes('@')));
 });
 
 test('forty boxes stay readable and quick', () => {
@@ -182,9 +208,6 @@ test('numbers keep their currency and unit, and are written shortly', () => {
   assert.ok(wrap('Suggest something else to the customer', { max: 90, size: 15 }).w <= 90);
   assert.deepEqual(['Jan 3 - Jan 20', '3 to 20 January', 'week 2 - 4', '2 weeks from Mar 1'].map((s) => spanOf(s)).map((s) => s && s.to - s.from), [18, 18, 3, 14]);
 });
-
-/** The words of a drawing in the order in which they stand there. */
-const said = (made) => wordsOf(made).map((w) => w.v);
 
 test('a number in a name is not taken for a value', () => {
   // As the instructions teach it inside an infographic.

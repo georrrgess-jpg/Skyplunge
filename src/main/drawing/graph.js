@@ -1,6 +1,7 @@
 'use strict';
 // Flowcharts, state charts and maps of systems.
 const { layered, pieces } = require('./layered');
+const { choice } = require('./choice');
 const { guessIcon } = require('./icons');
 const { icon, arrow, rect, path, text, words, wrap, widthOf } = require('./page');
 
@@ -8,15 +9,15 @@ const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|
 
 /** How large a box must be for its words, and where they go in it. */
 function measure(n, { net, tight }) {
-  const max = tight ? 128 : net ? 140 : 168;
-  const label = wrap(n.label, { max: n.shape === 'choice' ? (tight ? 104 : 122) : max, size: 15, weight: n.shape === 'end' ? 800 : 750, lines: 4 });
-  const sub = n.sub ? wrap(n.sub, { max, size: 12.5, weight: 600, lines: 3 }) : null;
-  const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
   if (n.shape === 'choice') {
-    // A diamond holds a block of words when w/W + h/H <= 1.
-    const W = w * 1.52 + 34, H = Math.min(Math.max(66, h / (1 - (w + 8) / W) + 6), 132);
-    return { label, sub, w: Math.max(W, 116, (w + 8) / Math.max(0.3, 1 - h / (H - 6))), h: H, textH: h };
+    const { w, h, label } = choice(n.label);
+    return { label, w, h, textH: label.h };
   }
+  // A box becomes wider than usual before a long word is cut in two.
+  const max = tight ? 128 : net ? 140 : 168, grow = tight ? 190 : net ? 220 : 250;
+  const label = wrap(n.label, { max, grow, size: 15, weight: n.shape === 'end' ? 800 : 750, lines: 6 });
+  const sub = n.sub ? wrap(n.sub, { max: Math.max(max, label.w), grow, size: 12.5, weight: 600, lines: 4 }) : null;
+  const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
   const lead = n.icon ? 38 : 0;
   return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(net || n.icon ? 52 : 44, h + 24), textH: h };
 }

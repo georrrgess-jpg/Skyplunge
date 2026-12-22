@@ -199,7 +199,7 @@ function entries(lines, { most = 12, meta } = {}, problems = []) {
 
 /**
  * The first line: "flow +blue Coffee order".
- * @returns { kind, title, color, right, given } kind is null when it names none
+ * @returns { kind, title, color, icon, right, given } kind is null when it names none
  */
 function header(text) {
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -224,7 +224,8 @@ function header(text) {
       else if (/^\+(?:right|across|horizontal|sideways|lr)$/.test(w)) out.right = true;
       else if (/^\+(?:down|vertical|td|tb)$/.test(w)) out.right = false;
       else rest.push(words[i]);
-    } else rest.push(words[i]);
+    } else if (/^@[a-z][\w-]*$/.test(w) && iconFor(w.slice(1))) out.icon = iconFor(w.slice(1));
+    else rest.push(words[i]);
   }
   out.title = strip(rest.join(' ').replace(/^[:\-–]\s*/, ''));
   return out;

@@ -263,16 +263,16 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   }
   if (all.length < 1) throw new Error('labels need lines such as "| Beak: 30, 40, cracks seeds" (a name, its place in percent from the left and the top, what to say)');
   if (all.length > 14) (all.length = 14), problems.push('only the first 14 labels fit');
-  sign ||= item(`x @${about.icon || about.of || ''}`).icon || guessIcon(headline.title) || 'star';
+  sign ||= item(`x @${about.icon || about.of || ''}`).icon || headline.icon || guessIcon(headline.title) || 'star';
   const pic = picture && !about.icon ? picture : null, k = pic ? Math.min(430 / pic.h, 520 / pic.w) : 1;
   const w = pic ? pic.w * k : 230, h = pic ? pic.h * k : 230;
   all.forEach((p, i) => (p.at = p.spot ? [(p.spot[0] / 100) * w, (p.spot[1] / 100) * h] : null));
-  // Without places of their own, parts stand evenly around the figure.
+  // Without places of their own, parts stand evenly beside the figure, first those on the left.
   const free = all.filter((p) => !p.at), half = Math.ceil(free.length / 2);
   free.forEach((p, i) => {
-    const right = i < half, m = right ? half : free.length - half, a = ((right ? i : m - 1 - (i - half)) + 0.5) / m, e = (a - 0.5) * 1.9;
-    p.at = [w / 2 + (right ? 1 : -1) * Math.cos(e) * (w / 2 + 4), h / 2 + Math.sin(e) * (h / 2 + 4)];
-    p.side = right ? 1 : -1;
+    const left = i < half, m = left ? half : free.length - half, a = ((left ? i : i - half) + 0.5) / m;
+    p.at = [w / 2, h / 2 + Math.sin((a - 0.5) * 1.9) * (h / 2 + 4)];
+    p.side = left ? -1 : 1;
   });
   // The rest go to the side they are nearer to, as evenly as possible.
   const spots = all.filter((p) => !p.side).sort((a, b) => a.at[0] - b.at[0]);
@@ -280,7 +280,7 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   const max = 190, sides = [-1, 1].map((s) => {
     const col = all.filter((p) => p.side === s).sort((a, b) => a.at[1] - b.at[1]);
     for (const p of col) {
-      p.m = wrap(p.label, { max, size: 16, weight: 800, lines: 2 });
+      p.m = wrap(p.label, { max, grow: 240, size: 16, weight: 800, lines: 3 });
       p.d = p.sub ? wrap(p.sub, { max, size: 13.5, weight: 600, lines: 4 }) : null;
       p.h = p.m.h + (p.d ? p.d.h + 2 : 0);
       p.w = Math.max(p.m.w, p.d?.w || 0);
@@ -299,9 +299,12 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   const x0 = sides[0].length ? lw + arm + 12 : 0;
   if (pic) scene.item('figure', { x: x0, y: 0, enter: 'fade' }, [{ t: 'image', x: 0, y: 0, w, h, href: pic.href }]);
   else scene.item('figure', { x: x0 + w / 2, y: h / 2, enter: 'pop' }, [circle(0, 0, w / 2, { fill: t.tint(0, 0.8) }), circle(0, 0, w / 2 - 22, { fill: t.tint(0, 1.7) }), icon(sign, 0, 0, 104, t.word(0), { sw: 1.5 })]);
+  if (pic && free.length === all.length) problems.push('to point at the parts, say where each is in percent, such as "| Beak: 30, 40, cracks seeds"');
   all.forEach((p, i) => {
     const hue = p.color ?? (all.length <= 8 ? i : 0), s = p.side, tx = s < 0 ? x0 - arm - 12 : x0 + w + arm + 12, px = x0 + p.at[0], bend = s < 0 ? x0 - 18 : x0 + w + 18;
-    scene.item(`l:${keyOf(p.label)}`, { x: 0, y: 0, enter: 'draw' }, [
+    // A line to the figure says "this is here", so without a known place there is only a mark in front of the name.
+    if (!p.spot) scene.item(`l:${keyOf(p.label)}`, { x: tx - s * 13, y: p.y, enter: 'pop' }, [rect(-2.5, -p.h / 2, 5, p.h, 2.5, { fill: t.chip(hue) })]);
+    else scene.item(`l:${keyOf(p.label)}`, { x: 0, y: 0, enter: 'draw' }, [
       path(`M${px.toFixed(1)} ${p.at[1].toFixed(1)}L${bend.toFixed(1)} ${p.y.toFixed(1)}H${(tx - s * 8).toFixed(1)}`, { stroke: t.paper, sw: 4.5 }),
       path(`M${px.toFixed(1)} ${p.at[1].toFixed(1)}L${bend.toFixed(1)} ${p.y.toFixed(1)}H${(tx - s * 8).toFixed(1)}`, { stroke: t.chip(hue), sw: 2 }), circle(px, p.at[1], 6, { fill: t.chip(hue), stroke: t.paper, sw: 2.5 }),
     ]);
