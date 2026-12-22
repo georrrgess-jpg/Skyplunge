@@ -103,3 +103,18 @@ test('the critical look sees a half with nothing in it', () => {
   assert.deepEqual(look(picture((x, y) => box(x, y, 60, 76) || sky(y))).faults, ['empty']);
   assert.deepEqual(look(picture((x, y) => box(x, y, 20, 74) || sky(y))).faults, []);
 });
+
+test('water runs pale in a watercolour by day and hardly at all in the dark, where it would be smoke', () => {
+  const pale = (sky) => +/values="0 0 0 0 1  0 0 0 0 \.99  0 0 0 0 \.95  (\S+) 0 0 0/.exec(paint(`sky ${sky}\ncat 50 90 40`, { w: 600, h: 400, medium: 'watercolour' }).svg)[1];
+  assert.ok(pale('day') > 1);
+  for (const sky of ['night', 'storm', 'space']) assert.ok(pale(sky) < 0.3, sky);
+});
+
+test('what stands alone on the screen has air below it, and a bough comes without its tree', () => {
+  for (const wish of ['a sleeping cat', 'a fox', 'a bicycle', 'a turtle']) {
+    const [, y, size] = / \S+ (\S+) (\S+)/.exec(compose(wish, { alone: true, ratio: 1, seed: wish }).script.split(' | ').at(-1)).map(Number);
+    assert.ok(y <= 92 && size <= 82, `${wish}: ${y} ${size}`);
+  }
+  const trunk = (clear) => paint('branch 60 70 40', { w: 600, h: 600, medium: 'flat', clear }).svg.includes('V170Z');
+  assert.deepEqual([trunk(false), trunk(true)], [true, false]);
+});
