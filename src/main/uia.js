@@ -83,7 +83,8 @@ class Uia {
   /** Browser tabs, or [] when they can't be read in time. */
   async tabs(hwnd, info) {
     const r = await this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, 900);
-    return Array.isArray(r) ? r : [];
+    // Chrome tells more than the title there.
+    return Array.isArray(r) ? r.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') })) : [];
   }
 
   /**

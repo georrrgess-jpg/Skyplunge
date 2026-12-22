@@ -1024,14 +1024,20 @@ class Agent extends EventEmitter {
     if (String(input.foreground()) !== home) throw new Error(`the program did not accept ${range}; look at its message`);
   }
 
+  /** Copied files, for instance, cannot be put back. */
+  ownUp() {
+    if (!this.clip.lost || this.clip.told) return;
+    this.clip.told = true;
+    this.note('What the user had copied earlier could not be kept and is no longer on the clipboard. Mention that when you finish');
+  }
+
   /** Pastes in one go what would take long to type, and keeps formatting. */
   async insert({ text, html }, signal) {
     if (!this.clip) return this.input.type(text, signal);
     if (html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
     const steady = this.steady(signal), window = String(this.input.foreground());
-    const had = this.clip.saved;
     await this.clip.put({ text, html });
-    if (!had && this.clip.lost) this.note('What the user had copied earlier could not be kept and is no longer on the clipboard. Mention that when you finish');
+    this.ownUp();
     steady();
     if (String(this.input.foreground()) !== window) throw new Error('another window came to the front, so nothing was pasted');
     await this.input.combo(['ctrl', 'v'], signal);
@@ -1060,6 +1066,7 @@ class Agent extends EventEmitter {
         { signal, patience: selection ? 900 : 2500 },
       );
     } finally {
+      this.ownUp();
       // Even when interrupted, as long as the keys still go to the same window.
       if (selected && String(input.foreground()) === window) for (const k of app === 'gdocs' ? ['right'] : app === 'excel' ? ['esc', 'down', 'up'] : ['down', 'up']) await input.combo([k]);
     }

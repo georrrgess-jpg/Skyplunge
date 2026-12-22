@@ -24,7 +24,7 @@ class Clip {
   async borrow() {
     if (this.saved) return;
     const parts = {};
-    this.lost = false;
+    this.lost = this.told = false;
     try {
       const [item] = await this.clipboard.read();
       if (item?.types.length && (await this.isSecret())) throw new Error('it is marked as private');

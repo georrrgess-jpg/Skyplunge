@@ -43,7 +43,9 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     const shot = await eyes.grab(), b = shot.bounds;
     const spots = [];
     for (let i = 0; i < 12; i++) {
-      const hit = await uia.find(input.foreground(), [`Key ${i}`]);
+      let hit = null;
+      for (let k = 0; k < 20 && !hit?.x; k++) (hit = await uia.find(input.foreground(), [`Key ${i}`])) || (await sleep(250)); // Chrome gets this ready when first asked
+      if (!hit?.x) throw new Error(`Key ${i} not found in ${front()?.title}: ${JSON.stringify(hit)}`);
       spots.push(`${Math.round(((hit.x - b.x) / b.width) * shot.w)} ${Math.round(((hit.y - b.y) / b.height) * shot.h)}`);
     }
     const middle = (list) => list.sort((x, y) => x - y)[Math.floor(list.length / 2)];

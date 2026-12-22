@@ -111,6 +111,21 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     await sleep(1000);
     const back = await clipboard.readText();
     check('gives the clipboard back', back === 'what I had copied', back);
+
+    // Things that can't or mustn't be put back.
+    const ps = (script) => require('child_process').execFileSync('powershell', ['-NoProfile', '-STA', '-Command', script], { stdio: 'ignore', timeout: 20000 });
+    for (const [what, script] of [
+      ['a copied file', "Set-Clipboard -Path $env:windir\\win.ini"],
+      ['a private item', "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.DataObject; $d.SetText('hunter2'); $d.SetData('ExcludeClipboardContentFromMonitorProcessing', (New-Object IO.MemoryStream(,[byte[]](1,0,0,0)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true)"],
+    ]) {
+      ps(script);
+      const { Clip } = require('../src/main/clip');
+      const c = new Clip({ clipboard, ClipboardItem: require('electron').ClipboardItem });
+      await c.put({ text: 'from Bob' });
+      const lost = c.lost;
+      await c.giveBack();
+      check(`knows it cannot keep ${what}`, lost && (await clipboard.readText()) === 'from Bob', `${lost}`);
+    }
     ms = await run('read\n');
     check('reads a sheet as rows', /Tea\\+t4/.test(sent[1]), `${ms} ms, ${/failed: [^"]{0,120}/.exec(sent[1])?.[0] || ''}`);
     check('sends the guide for the program in front', /Guide\. Google Sheets/.test(sent.join()) || agent.guided.has('gsheets'));
