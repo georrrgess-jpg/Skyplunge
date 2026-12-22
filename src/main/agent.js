@@ -204,6 +204,7 @@ class Agent extends EventEmitter {
     this.granted = false;
     this.interrupted = false; // a running job was cut into by new speech
     this.asked = 0;
+    this.heard = 0; // how many things the user has said to it, as each new one voids an earlier yes
     this.typed = '';
     this.spent = 0;
     this.limit = this.settings.get('budget');
@@ -237,9 +238,14 @@ class Agent extends EventEmitter {
     this.sideNotes.push(`You are in the middle of a job. What your latest commands gave: ${this.lastReport || 'nothing yet'}`);
   }
 
-  /** A new request: nothing has been tried yet. */
-  freshStart() {
+  /**
+   * A new request: nothing has been tried yet.
+   * @param goingOn it carries on with what was there, so a paused repetition is not over
+   */
+  freshStart({ goingOn = false } = {}) {
+    if (!goingOn) this.parked = null;
     this.steps = null; // { list, at } while working through a plan
+    this.planned = false; // a plan is on the bar
     this.stuck = 0; // turns in a row that got nowhere
     this.looks = []; // small copies of the screens seen so far
     this.lastActs = [];
@@ -273,9 +279,11 @@ class Agent extends EventEmitter {
     if (this.history.length > 16) this.history.shift();
   }
 
-  send(text) {
+  /** @param goingOn see freshStart */
+  send(text, { goingOn = false } = {}) {
     this.inbox.push(text);
     this.halted = false;
+    this.heard++;
     if (this.approval) this.answer(false, 'they said something else instead');
     if (this.running) {
       this.interrupted = true;
@@ -286,7 +294,7 @@ class Agent extends EventEmitter {
       this.ctl?.abort();
       this.emit('state', 'thinking');
     } else {
-      this.freshStart();
+      this.freshStart({ goingOn });
       this.request = text;
       this.loop();
     }
@@ -296,11 +304,12 @@ class Agent extends EventEmitter {
    * Does something along a route that is known, without asking the model. It
    * only takes over from where things stop going as expected.
    * @param route { text: the request, lines: the commands, done: what to say then, how: where the
-   *              route comes from, in a few words, failed() called when it did not work out }
+   *              route comes from, in a few words, failed() called when it did not work out, goingOn: see freshStart }
    */
   follow(route) {
     this.halted = false;
-    this.freshStart();
+    this.heard++;
+    this.freshStart(route);
     this.route = route;
     this.loop();
   }
@@ -312,15 +321,16 @@ class Agent extends EventEmitter {
     this.ctl = new AbortController();
     const { signal } = this.ctl;
     this.emit('state', 'acting', 'On it');
-    const shot = await this.screen.grab();
+    const shot = await this.screen.grab(), title = this.input.foregroundTitle();
     if (this.halted) return true;
     const batch = (this.batch = new Batch(this, shot, signal));
     lines.forEach((l) => batch.push(l));
     await batch.end();
     if (this.halted) return true;
     const smooth = !batch.stopped && !signal.aborted;
-    // It all went through, but did it do anything? A route with a check at its end has shown that already.
-    if (smooth && batch.acts.length && shot.look && !/^expect /.test(lines.at(-1))) {
+    // It all went through, but did it do anything? Words that it waited for may have been there all along,
+    // so either another page is in front now, or the picture has to be another one.
+    if (smooth && batch.acts.length && shot.look && this.input.foregroundTitle() === title) {
       await this.settle({ quiet: 110, max: 1100 }, signal);
       const now = await this.screen.grab();
       if (difference(shot.look, now.look) < SAME) batch.halt('But the screen looks just as it did before, so perhaps nothing happened.');
@@ -944,11 +954,12 @@ class Agent extends EventEmitter {
     this.showPlan();
   }
 
-  /** Only real work in stages is worth showing; two of them are over before one has read it. */
+  /** Only real work in stages is worth showing; two of them are over before one has read it. But one that shows is kept up to date. */
   showPlan() {
     const { list, before, at } = this.steps;
     const steps = [...before, ...list];
-    if (steps.length > 2) this.emit('plan', { steps, at: before.length + at });
+    this.planned = this.planned || steps.length > 2;
+    if (this.planned) this.emit('plan', { steps, at: before.length + at });
   }
 
   /** Looks for the words that go with a finished stage, if the plan gave any. */

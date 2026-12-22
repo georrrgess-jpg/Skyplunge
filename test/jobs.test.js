@@ -9,7 +9,7 @@ const path = require('node:path');
 const { rig, sleep } = require('./rig');
 const { world } = require('./world');
 const { sort, againWish } = require('../src/main/jobs');
-const { Routines, Trail, likeness, endWords } = require('../src/main/routines');
+const { Routines, Trail, likeness, endWords, placeOf } = require('../src/main/routines');
 const { leftOut, wishes } = require('../src/main/asked');
 const { parseLine } = require('../src/main/parser');
 
@@ -17,6 +17,8 @@ const until = async (ok, ms = 4000) => {
   for (const end = Date.now() + ms; Date.now() < end && !ok(); ) await sleep(5);
   assert.ok(ok(), String(ok));
 };
+/** The pauses between jobs, short enough for tests. */
+const brisk = (r, times = {}) => Object.assign(r.talk.jobs.times, { pause: 120, trouble: 400, ...times });
 const env = { findApp: (n) => (/^(chrome|spotify)$/i.test(n) ? { name: n } : null), findWindow: () => null, browsing: () => true, inked: () => false };
 const kind = (text, job = 'tidy up my downloads') => sort(text, { job, env })?.kind || null;
 
@@ -44,6 +46,8 @@ test('new speech during a job is only sorted here when the words are plain', () 
 test('jobs in line run one after the other, also past a failure, and never two at once', async (t) => {
   const r = rig(t);
   await r.talk.start();
+  assert.ok(r.talk.jobs.times.trouble >= 5000, 'a short outage must not eat up the line');
+  brisk(r);
   const lists = [];
   r.talk.on('jobs', (j) => lists.push(j.items.map((i) => `${i.title}:${i.state}`).join(' ')));
   let running = 0, most = 0, broke = 0;
@@ -64,7 +68,7 @@ test('jobs in line run one after the other, also past a failure, and never two a
   await until(() => r.captions.includes('Second.'), 9000);
   assert.ok(r.log.includes('click 2'));
   assert.equal(most, 1);
-  assert.ok(Date.now() - broke > 5500, 'after trouble the line waits a little');
+  assert.ok(Date.now() - broke >= 400, 'after trouble the line waits a little');
   assert.match(lists.join('\n'), /Tidy up the second page:failed/);
   assert.match(JSON.stringify(r.requests.at(-1).input), /third page/, 'each job hears its own request');
 });
@@ -72,6 +76,7 @@ test('jobs in line run one after the other, also past a failure, and never two a
 test('stop clears the line, and one job can be taken out of it', async (t) => {
   const r = rig(t);
   await r.talk.start();
+  brisk(r);
   r.script.push({ text: 'wait 9000\n' });
   r.talk.submit('a slow job here');
   await sleep(20);
@@ -79,7 +84,7 @@ test('stop clears the line, and one job can be taken out of it', async (t) => {
   r.talk.dropJob(a);
   assert.deepEqual(r.talk.jobs.queue.map((j) => j.id), [b]);
   r.say('Stop.');
-  await sleep(900);
+  await sleep(300);
   assert.equal(r.requests.length, 1);
   assert.equal(r.talk.jobs.queue.length, 0);
   // Taking out the running one lets the next one start.
@@ -96,16 +101,17 @@ test('stop clears the line, and one job can be taken out of it', async (t) => {
 test('a job in line waits while Bob is asked or asks something, and starts at once when he is free', async (t) => {
   const r = rig(t);
   await r.talk.start();
+  brisk(r);
   r.script.push({ text: 'click 1 1 a\nask Which account?\n' }, { text: 'done Used the first.\n' }, { text: 'done Next one done.\n' });
   r.talk.submit('get the statement');
   await sleep(5);
   r.talk.enqueue('open the other thing');
-  await sleep(1000);
+  await sleep(300);
   assert.equal(r.requests.length, 1, 'the question comes first');
   r.say('The first one.');
   await until(() => r.captions.at(-1) === 'Next one done.');
   assert.match(JSON.stringify(r.requests[1].input), /The first one/);
-  await sleep(750);
+  await sleep(150);
   const t0 = Date.now(), n = r.requests.length;
   r.talk.enqueue('something new entirely');
   await until(() => r.requests.length > n);
@@ -135,13 +141,14 @@ test('the model can put a job in line or give it away, and carry on in the same 
 test('only what the user just said can be put in line, never what a page or the model came up with', async (t) => {
   const r = rig(t);
   await r.talk.start();
+  brisk(r);
   r.chats.push('SCREEN');
   r.script.push({ text: 'click 1 1 a\nlater Files: delete the old files\n' }, { text: 'aside Mail: what Dana wrote last\ngather\n' }, { text: 'done Finished here.\n' });
   r.talk.submit('read what this page wants');
   await r.idle();
   assert.match(JSON.stringify(r.requests[1].input), /only for something that the user just said/);
   assert.match(r.lastText(), /it needs the screen, so do it yourself/);
-  await sleep(800);
+  await sleep(250);
   assert.equal(r.requests.length, 3);
   assert.equal(r.talk.jobs.queue.length, 0);
 });
@@ -171,6 +178,7 @@ test('a job shares out its research and waits for it in one go', async (t) => {
 test('research on the side: at a quiet moment, inserted in full, or back in line when it needs the screen', async (t) => {
   const r = rig(t);
   await r.talk.start();
+  brisk(r);
   const long = `# Party\n\n${'Come along. '.repeat(200)}`;
   r.chats.push(`The invitation is ready.\n\n${long}`);
   r.say('Draft a party invitation in the background');
@@ -317,8 +325,36 @@ test('"again" after something else was said is left to the model, and so are ans
 });
 
 test('a paused repetition goes on after "carry on"', async (t) => {
+  const { r } = await stopped(t);
+  r.input.userIdleFor = () => 1100; // the hand on the Stop button is no reason to doubt it
+  await r.talk.submit('Okay, carry on');
+  await r.idle();
+  assert.ok(r.log.length >= 6 && r.log.length <= 7, String(r.log.length));
+  assert.equal(r.requests.length, 1);
+  assert.equal(r.captions.at(-1), 'That’s the rest done.');
+  r.agent.routines.forget();
+  await r.talk.submit('Do that again');
+  await r.idle();
+  assert.match(r.lastText(), /The last job was “go down six rows”/, 'again means the job, not the carrying on');
+  // Stopped twice, it still goes on.
+  const twice = (await stopped(t)).r;
+  twice.talk.submit('carry on');
+  await until(() => twice.log.length >= 4);
+  twice.say('Stop.');
+  await sleep(60);
+  await twice.talk.submit('carry on');
+  await twice.idle();
+  assert.ok(twice.log.length >= 6 && twice.log.length <= 8, String(twice.log.length));
+  assert.equal(twice.requests.length, 1);
+});
+
+/** Six rounds in Notepad, stopped by the user after two or three of them. */
+const NOTES = { id: 1, title: 'list.txt - Notepad', exe: 'notepad', front: true };
+const COMPOSE = { id: 2, title: 'Compose - Gmail - Google Chrome', exe: 'chrome', front: true };
+async function stopped(t) {
   const r = rig(t);
   await r.talk.start();
+  r.input.windows = [NOTES];
   r.script.push({ text: 'repeat 6\nkey down\nwait 30\nend\ndone Down.\n' });
   r.screen.settle = () => sleep(10);
   r.talk.submit('go down six rows');
@@ -327,10 +363,80 @@ test('a paused repetition goes on after "carry on"', async (t) => {
   await sleep(60);
   const n = r.log.length;
   assert.ok(n < 6);
-  await r.talk.submit('Okay, carry on');
+  return { r, n };
+}
+
+test('"keep going" runs by itself only when nothing at all has happened since', async (t) => {
+  // What came in between, and whether the model hears that something was paused.
+  const cases = {
+    'another window is in front': [(r) => (r.input.windows = [COMPOSE, { ...NOTES, front: false }]), true],
+    'another tab of the same window': [(r) => (r.input.windows = [{ ...NOTES, title: 'letter.txt - Notepad' }]), true],
+    'the user did something himself': [(r) => (r.agent.parked.time -= 3000, r.input.idle = 900), true],
+    'he asked something else': [async (r) => (r.chats.push('Lisbon.'), await r.talk.submit('What is the capital of Portugal?'), await r.answered()), true],
+    'something was done on the spot': [(r) => r.talk.submit('undo that'), true],
+    'it was a while ago': [(r) => (r.agent.parked.time -= 5 * 60e3), true],
+    'another job came after it': [async (r) => (r.script.push({ text: 'done Written.\n' }), r.talk.submit('write an email to Ana'), await sleep(5), await r.idle()), false],
+  };
+  await Promise.all(Object.entries(cases).map(async ([what, [change, told]]) => {
+    const { r } = await stopped(t);
+    await change(r);
+    const before = r.log.length, asked = r.requests.length;
+    r.script.push({ text: 'done Which one do you mean?\n' });
+    await r.talk.submit('keep going');
+    await r.idle();
+    assert.equal(r.log.length, before, `${what}: nothing was pressed`);
+    assert.equal(r.requests.length, asked + 1, `${what}: the model has a look`);
+    assert.equal(/Each round was: key down → wait 30/.test(r.lastText()), told, what);
+    assert.equal(!!r.agent.parked, told, what);
+  }));
+});
+
+test('the model can still go on with a paused repetition, also after it asked something', async (t) => {
+  const { r } = await stopped(t);
+  r.input.windows = [COMPOSE, { ...NOTES, front: false }];
+  r.script.push({ text: 'focus Notepad\nresume\ndone Down.\n' });
+  await r.talk.submit('keep going');
   await r.idle();
-  assert.ok(r.log.length >= 6 && r.log.length <= 7, String(r.log.length));
-  assert.equal(r.requests.length, 1);
+  assert.equal(r.captions.at(-1), 'Down.');
+  assert.ok(r.log.filter((l) => l === 'key down').length >= 6);
+  // Paused at a surprise, with a question about it.
+  r.input.windows = [NOTES];
+  let n = 0;
+  r.input.onKey = () => ++n === 2 && (r.input.windows = [{ id: 9, title: 'Replace?', exe: 'other', front: true }]);
+  r.script.push({ text: 'repeat 4\nkey f5\nend\ndone ok\n' }, { text: 'ask Shall I replace it?\n' }, { text: 'focus Notepad\nresume\ndone All four.\n' });
+  await r.talk.submit('refresh it four times over');
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'Shall I replace it?');
+  r.input.windows = [NOTES];
+  await r.talk.submit('No, go on without that');
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'All four.');
+  assert.equal(n, 4);
+});
+
+test('"do that again" is not done blindly in another program or on another page', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  let shown = 0;
+  r.input.onKey = () => r.views.splice(0, 9, String.fromCharCode(40 + (++shown % 7) * 12));
+  const page = (title, exe) => (r.input.windows = [{ id: 1, title, exe, front: true }], r.input.title = title);
+  for (const [start, other] of [[['Tracks - Google Chrome', 'chrome'], ['My bank - Google Chrome', 'chrome']], [['Song.als', 'live'], ['Photo.png', 'gimp']]]) {
+    page(...start);
+    r.script.push({ text: 'key f5\nkey f6\ndone ok\n' });
+    r.talk.submit('refresh both of the panels');
+    await sleep(5);
+    await r.idle();
+    const asked = r.requests.length;
+    await r.talk.submit('do that again');
+    await r.idle();
+    assert.equal(r.requests.length, asked, 'the same place: no model');
+    page(...other);
+    const pressed = r.log.length;
+    await r.talk.submit('do that again');
+    await r.idle();
+    assert.equal(r.log.length, pressed);
+    assert.equal(r.requests.length, asked + 1);
+  }
 });
 
 // --- learning ------------------------------------------------------------------------
@@ -360,7 +466,8 @@ test('what worked twice runs by itself the third time, and is checked', async (t
   assert.equal(r.requests.length, 2, 'without the model');
   assert.equal(w.at, 'orders');
   assert.equal(r.captions.at(-1), 'All done, same as last time.');
-  assert.ok(r.agent.routines.ready(ask, 'notepad'), 'and the time after that as well');
+  assert.ok(r.agent.routines.ready(ask, { place: 'notepad' }), 'and the time after that as well');
+  assert.equal(r.agent.routines.ready(ask, { title: 'Orders (4) - Shop - Google Chrome' }), null, 'but not when it looks done already');
   // The page has changed: the model takes over, and the route has to prove itself again.
   w.screens.home.buttons = {};
   w.show('desk');
@@ -369,7 +476,7 @@ test('what worked twice runs by itself the third time, and is checked', async (t
   await r.idle();
   assert.equal(r.requests.length, 3);
   assert.equal(r.captions.at(-1), 'They moved it.');
-  assert.equal(r.agent.routines.ready(ask, 'notepad'), null);
+  assert.equal(r.agent.routines.ready(ask, { place: 'notepad' }), null);
   await r.talk.submit('What have you learned?');
   assert.match(r.captions.at(-1), /I know the way for one job/);
   await r.talk.submit('Forget what you learned.');
@@ -377,17 +484,60 @@ test('what worked twice runs by itself the third time, and is checked', async (t
   assert.equal(r.agent.routines.list.length, 0);
 });
 
-test('nothing private is kept, and nothing risky or changing runs by itself', () => {
-  const learn = (text, trail, title = 'Budget - Google Sheets') => {
-    const x = new Routines();
-    x.learn({ text, trail, title });
-    x.learn({ text, trail, title });
-    return x;
-  };
-  const kept = (x) => x.list[0]?.lines.join(' | ');
+test('a route that cannot show whether it worked never runs by itself', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'Budget.xlsx - Excel', exe: 'excel', front: true }];
+  r.input.title = 'Budget.xlsx - Excel';
+  let shown = 0;
+  r.input.onKey = () => r.views.splice(0, 9, String.fromCharCode(40 + (++shown % 7) * 12));
+  // Blind keys in a window whose title says the same before and after.
+  for (let i = 1; i <= 3; i++) {
+    r.script.push({ text: 'key alt+w\nkey j\ndone It is at 100 percent.\n' });
+    r.talk.submit('zoom the sheet to a hundred percent');
+    await sleep(5);
+    await r.idle();
+    assert.equal(r.requests.length, i, 'the model does it, with the route as a hint');
+  }
+  assert.match(JSON.stringify(r.requests[2].input), /This route worked before.*key alt\+w → key j/);
+  // Ending on a button that has to be there is another matter, as long as something changes.
+  r.uia.buttons = { 'Freeze Top Row': { x: 7, y: 7 } };
+  const { click } = r.input;
+  let works = true;
+  r.input.click = async (...a) => (await click(...a), works && r.input.onKey());
+  r.uia.nameAt = async () => '';
+  for (let i = 1; i <= 2; i++) {
+    r.script.push({ text: 'key alt+w\npress Freeze Top Row\ndone It stays in view.\n' });
+    r.talk.submit('freeze the top row');
+    await sleep(5);
+    await r.idle();
+  }
+  const n = r.requests.length;
+  await r.talk.submit('please freeze the top row');
+  await r.idle();
+  assert.equal(r.requests.length, n);
+  assert.equal(r.captions.at(-1), 'All done, same as last time.');
+  works = false;
+  r.input.onKey = null;
+  r.script.push({ text: 'done It was frozen already.\n' });
+  await r.talk.submit('freeze the top row');
+  await r.idle();
+  assert.match(r.lastText(), /looks just as it did before/);
+  assert.equal(r.captions.at(-1), 'It was frozen already.');
+});
+
+const learn = (text, trail, about = {}) => {
+  const x = new Routines();
+  for (let i = 0; i < 2; i++) x.learn({ text, trail, from: 'New Tab - Google Chrome', title: 'Budget - Google Sheets', ...about });
+  return x;
+};
+const kept = (x) => x.list[0]?.lines.join(' | ');
+const clicked = (name) => [{ op: 'click', x: 1, y: 2, name }, 'click 1 2 it'];
+
+test('nothing private is kept', () => {
   // Text that was not in the request is left out, and so is what an address carries along.
-  const mail = learn('write to Dana that I am late', trailOf('open https://mail.google.com/mail/?view=cm&to=dana@example.com&su=Late&body=Sorry', 'press Dana Smith', 'type my knee hurts again', 'write Dear Dana, the doctor said', 'key ctrl+enter'));
-  assert.equal(kept(mail), 'open https://mail.google.com/mail/ | press Dana Smith | type … | write … | key ctrl+enter');
+  const mail = learn('write to Dana that I am late', trailOf('open https://mail.google.com/mail/?view=cm&to=dana@example.com&su=Late&body=Sorry', 'press Dana Smith', 'press Compose', 'type my knee hurts again', 'write Dear Dana, the doctor said', 'key ctrl+enter'));
+  assert.equal(kept(mail), 'open https://mail.google.com/mail/ | press … | press Compose | type … | write … | key ctrl+enter');
   assert.equal(mail.ready('write to Dana that I am late'), null);
   assert.equal(kept(learn('search the shop for red shoes', trailOf('open shop.com', 'type red shoes\\n'))), 'open shop.com | type red shoes\\n');
   // The message itself is not kept, not even as part of the request.
@@ -396,7 +546,22 @@ test('nothing private is kept, and nothing risky or changing runs by itself', ()
   assert.match(note.hint('text Dana that I am at the door'), /open web\.whatsapp\.com → press Dana → type …/);
   assert.equal(note.ready('text Dana'), null);
   for (const secret of ['log in to the bank with password hunter2', 'type the code 48213977 and press enter', 'unlock it with pin 4821 now']) assert.equal(learn(secret, trailOf('open bank.com', 'press Log in')).list.length, 0, secret);
-  // Proven, but only the harmless one may run by itself.
+  // Names off the screen, however they were used: a mail in the list, a person, a tab, a file, words that were waited for.
+  const trail = trailOf('open mail.google.com', 'press Archive');
+  trail.add(...clicked('Unread, Dr Smith, Your biopsy results, 10:42'));
+  for (const l of ['press Jane Doe', 'tab Biopsy forum', 'focus Oncology ward', 'file biopsy.pdf', 'expect Dr Smith', 'if Biopsy: press Close', 'click 5 5 mail from Dr Smith', 'cell Smith!B2', 'open mailto:jane.doe@gmail.com', 'key ctrl+shift+e']) trail.add(parseLine(l), l);
+  const doctor = learn('open the mail from my doctor and archive it', trail, { title: 'Your biopsy results - jane.doe@gmail.com - Gmail - Google Chrome' });
+  assert.equal(kept(doctor), 'open mail.google.com | press Archive | press … | press … | tab … | focus … | file … | click … | cell … | open … | key ctrl+shift+e');
+  assert.doesNotMatch(JSON.stringify(doctor.list) + doctor.hint('open the mail from my accountant and archive it'), /smith|biopsy|doe|oncology|@/i);
+  assert.equal(learn('call my therapist', trailOf('press Dana Smith', 'press Call'), { title: 'Dana Smith - Teams' }).list.length, 0, 'nothing left that would help');
+  assert.equal(endWords('Your biopsy results - jane.doe@gmail.com - Gmail - Google Chrome'), 'Gmail');
+  assert.equal(endWords('Dana Smith | Microsoft Teams', { from: 'Microsoft Teams' }), '');
+  // What was said, and what is on buttons everywhere, stays.
+  const own = trailOf('open mail.google.com', 'press Dana Smith', 'press Reply all', 'if Not now | Skip: press', 'if Save changes: key esc', 'expect Page 2');
+  assert.equal(kept(learn('answer everybody in the mail from Dana Smith', own)), 'open mail.google.com | press Dana Smith | press Reply all | if Not now | Skip: press | if Save changes: key esc | expect Page 2');
+});
+
+test('nothing risky or changing runs by itself, nor from somewhere else', () => {
   const route = ['open sheets.google.com', 'press Budget'];
   assert.ok(learn('open the budget sheet for the house', trailOf(...route)).ready('open the budget sheet for the house'));
   for (const text of ['open the latest budget sheet', 'show me today’s budget sheet', 'what is in the budget sheet?', 'summarize the budget sheet', 'add twelve rows to it']) assert.equal(learn(text, trailOf(...route)).ready(text), null, text);
@@ -404,16 +569,32 @@ test('nothing private is kept, and nothing risky or changing runs by itself', ()
   const asked = trailOf(...route);
   asked.asked = true;
   assert.equal(learn('open the budget and share it', asked).ready('open the budget and share it'), null, 'what needed a yes needs it again');
-  const aimed = learn('open the budget sheet for the house', trailOf(...route, 'click 100 200 the blue tile'));
-  assert.equal(kept(aimed), 'open sheets.google.com | press Budget | click the blue tile', 'no positions');
+  const aimed = learn('open the budget sheet for the house', trailOf(...route, 'click 100 200 the house sheet'));
+  assert.equal(kept(aimed), 'open sheets.google.com | press Budget | click the house sheet', 'no positions');
   assert.equal(aimed.ready('open the budget sheet for the house'), null);
   // It has to start from the same place, unless it goes somewhere first.
+  const freeze = (text, w) => learn(text, trailOf('key alt+w', 'press Freeze Top Row'), { title: w.title, from: w.title, place: placeOf(w) });
+  const excel = { exe: 'excel', title: 'Budget.xlsx - Excel' }, word = { exe: 'winword', title: 'Letter - Word' };
+  assert.equal(freeze('freeze the top row here please', excel).ready('freeze the top row here please', { place: 'excel' }), null, '"here" may be elsewhere');
+  const x = freeze('freeze the top row', excel);
+  assert.ok(x.ready('Freeze the top row.', { place: placeOf(excel) }));
+  assert.equal(x.ready('freeze the top row', { place: placeOf(word) }), null);
+  // Programs that Bob has no guide for go by their own name; a page that he does not know could be any page.
+  const calc = { exe: 'calcpro', title: 'Sums' }, page = { exe: 'chrome', title: 'Tables - Google Chrome' };
+  assert.ok(freeze('freeze the top row', calc).ready('freeze the top row', { place: placeOf(calc) }));
+  assert.equal(freeze('freeze the top row', calc).ready('freeze the top row', { place: placeOf({ exe: 'other', title: 'Sums' }) }), null);
+  assert.equal(freeze('freeze the top row', page).ready('freeze the top row', { place: placeOf(page) }), null);
+});
+
+test('small words and one more look on the way do not make it another route', () => {
   const x = new Routines();
-  for (let i = 0; i < 2; i++) x.learn({ text: 'freeze the top row here please', trail: trailOf('key alt+w', 'press Freeze Top Row'), title: 'Budget.xlsx - Excel', app: 'excel' });
-  assert.equal(x.ready('freeze the top row here please', 'excel'), null, '"here" may be elsewhere');
-  for (let i = 0; i < 2; i++) x.learn({ text: 'freeze the top row', trail: trailOf('key alt+w', 'press Freeze Top Row'), title: 'Budget.xlsx - Excel', app: 'excel' });
-  assert.ok(x.ready('Freeze the top row.', 'excel'));
-  assert.equal(x.ready('freeze the top row', 'word'), null);
+  const about = { from: 'New Tab', title: 'Orders - Shop - Google Chrome' };
+  x.learn({ text: 'open the shop and show my orders', trail: trailOf('open shop.com', 'press Orders'), ...about });
+  x.learn({ text: 'Open shop, then show me the orders please', trail: trailOf('open shop.com', 'expect Shop', 'press Orders'), ...about });
+  assert.deepEqual(x.ready('open the shop and show the orders')?.lines, ['open shop.com', 'expect Shop', 'press Orders', 'expect Orders']);
+  x.learn({ text: 'open the shop and show my orders', trail: trailOf('open shop.com', 'press Menu', 'press Orders'), ...about });
+  assert.equal(x.ready('open the shop and show my orders'), null, 'another route has to prove itself');
+  assert.equal(x.ready('open the shop'), null);
 });
 
 test('routines survive a restart, stay few, and a broken file does no harm', async (t) => {
@@ -423,6 +604,7 @@ test('routines survive a restart, stay few, and a broken file does no harm', asy
   const a = new Routines(file);
   const names = Array.from({ length: 60 }, (_, i) => `open number${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} page`);
   for (const n of names) a.learn({ text: n, trail: trailOf('open x.com', 'press Go'), title: 'Page - X' });
+  assert.equal(a.list.length, 40);
   await until(() => fs.existsSync(file));
   await sleep(30);
   const b = new Routines(file);
@@ -439,8 +621,9 @@ test('routines survive a restart, stay few, and a broken file does no harm', asy
 test('a nearly equal request gets the route as a hint, a different one does not', () => {
   assert.ok(likeness('open the march invoice and print it', 'open the april invoice and print it') >= 0.6);
   assert.ok(likeness('open the march invoice and print it', 'write a poem about march') < 0.6);
-  assert.equal(endWords('(3) Inbox - Gmail - Google Chrome'), 'Inbox - Gmail');
-  assert.equal(endWords('Red shoe | Shop - Google Chrome'), 'Red shoe');
+  assert.equal(endWords('(3) Inbox - Gmail - Google Chrome'), 'Inbox');
+  assert.equal(endWords('Red shoe | Shop - Google Chrome', { said: new Set(['red', 'shoe']) }), 'Red shoe');
+  assert.equal(endWords('Red shoe | Shop - Google Chrome'), 'Shop');
 });
 
 // --- before "done" ----------------------------------------------------------------------
@@ -453,6 +636,12 @@ test('a part of the request without any sign of it is asked about once', async (
   assert.deepEqual(leftOut('add milk, eggs and bread to my shopping list', trailOf('type milk\\neggs\\n'), 'Done.'), ['add milk, eggs and bread to my shopping list']);
   assert.deepEqual(leftOut('add milk, eggs and bread to my shopping list', trailOf('each milk | eggs | bread', 'type {item}\\n', 'end'), 'Done.'), []);
   for (const fine of ['write an email to Dana but don’t send it', 'if it is cheap, order it and send me the receipt', 'write an email to Dana and make it friendly', 'rename the file and move it', 'show me how to save it and print it']) assert.deepEqual(leftOut(fine, trail, 'Done.'), [], fine);
+  // Done in another way than it was said.
+  for (const [ask, how, said] of [
+    ['open gmail and send the draft to Ana', ['open mail.google.com', 'press Ana', 'press Send'], 'It went to Ana.'], ['go to google docs and make the title bigger', ['open docs.google.com', 'key ctrl+a'], 'It is bigger now.'],
+    ['post a comment saying great video', ['press Add a comment', 'type great video', 'press Comment'], 'Your words are up.'], ['exit full screen', ['key esc'], 'Done.'], ['exit the slideshow and save it', ['key esc', 'key ctrl+s'], 'Done.'],
+  ]) assert.deepEqual(leftOut(ask, trailOf(...how), said), [], ask);
+  assert.deepEqual(leftOut('open gmail and send the draft to Ana', trailOf('open mail.google.com', 'press Drafts'), 'There you go.'), ['send the draft to Ana']);
   const r = rig(t);
   await r.talk.start();
   r.input.title = 'Mail';
@@ -488,4 +677,15 @@ test('a plan keeps its finished stages when it is made anew, and checks its own 
   r.talk.submit('look and write something');
   await r.idle();
   assert.deepEqual(r.plans.filter(Boolean), []);
+  // But a short new plan takes the place of the one that is on the bar.
+  r.script.push({ text: 'plan Open the site | Find the flight | Compare prices | Book it\n' }, { text: 'plan Call the airline | Write down the price\nstep 2\n' }, { text: 'done ok\n' });
+  r.talk.submit('find me a flight');
+  await sleep(5);
+  await r.idle();
+  assert.deepEqual(r.plans.slice(2), [{ steps: ['Call the airline', 'Write down the price'], at: 1 }, { steps: ['Call the airline', 'Write down the price'], at: 2 }, null]);
+});
+
+test('an "end" that closes nothing is no part of what was done', () => {
+  const t = trailOf('key f5', 'end', 'key f6');
+  assert.equal(t.text(), 'key f5\nkey f6');
 });

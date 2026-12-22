@@ -7,20 +7,22 @@ const { plan, isStop, clean } = require('./local');
 const { isQuestion } = require('./quick');
 const { responseCost } = require('./openai');
 const { VERBS } = require('./asked');
-const { CHECKS } = require('./routines');
-const { appOf } = require('./guides');
+const { CHECKS, placeOf } = require('./routines');
 
 const MODEL = 'gpt-6.1-terra';
 const SEARCH_USD = 0.01; // per web search
 const SIDE_BY_SIDE = 2;
 const MOST_WAITING = 12;
 const ASIDE_MS = 150000;
-const PAUSE_MS = 700; // between two jobs, so that the first result can be read and heard
-const ANSWER_MS = 25000; // how long the line waits for the user to answer a question of the job before
-const TROUBLE_MS = 6000; // after an error, so that a short outage does not eat up the whole line
-const LINGER_MS = 5000; // a finished job stays in the list this long
+const TIMES = {
+  pause: 700, // between two jobs, so that the first result can be read and heard
+  answer: 25000, // how long the line waits for the user to answer a question of the job before
+  trouble: 6000, // after an error, so that a short outage does not eat up the whole line
+  linger: 5000, // a finished job stays in the list this long
+};
 const NOTE_CHARS = 1600;
 const AGAIN_MS = 15 * 60e3;
+const JUST_NOW_MS = 3 * 60e3;
 
 const ASIDE_BRIEF = `You are the second pair of hands of Bob, an assistant on the user's PC. You do one piece of research or writing while Bob works on something else.
 - Do the whole job now. Never ask anything back; make sensible choices.
@@ -116,14 +118,16 @@ class Jobs {
     this.recent = []; // just over
     this.current = null; // what the agent is on
     this.last = null; // what "do that again" is about
+    this.paused = null; // the repetition that was stopped, as long as nothing else has come up since
     this.freeAt = 0;
     this.detail = '';
+    this.times = { ...TIMES };
     const { agent } = this;
     agent.on('finished', () => this.over());
     agent.on('error', (e) => {
       if (this.current) this.current.failed = true;
       if (['auth', 'quota'].includes(e.code)) this.clear(); // the others would fail in the same way
-      else if (this.queue.length) this.notBefore = Date.now() + TROUBLE_MS;
+      else if (this.queue.length) this.notBefore = Date.now() + this.times.trouble;
     });
     agent.on('rounds', (p) => this.progress(p ? (p.of ? `${p.at} of ${p.of}` : `round ${p.at}`) : ''));
     agent.on('plan', (p) => this.progress(p ? `step ${p.at} of ${p.steps.length}` : '', p?.steps[p.at - 1]));
@@ -160,7 +164,7 @@ class Jobs {
     setTimeout(() => {
       this.recent = this.recent.filter((j) => j !== job);
       this.show();
-    }, LINGER_MS).unref?.();
+    }, this.times.linger).unref?.();
     this.show();
   }
 
@@ -172,8 +176,8 @@ class Jobs {
    */
   begin(text, { known = false, reply = false } = {}) {
     const title = this.starting?.title || (reply && this.last?.title) || titleOf(text);
-    this.current = { id: this.starting?.id || `job-${this.next++}`, title, text, app: appOf(this.agent.front()), queued: !!this.starting, known, reply };
-    this.starting = null;
+    this.current = { id: this.starting?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!this.starting, known, reply };
+    this.starting = this.paused = null;
     this.detail = '';
     if (this.others().length) this.show();
   }
@@ -186,21 +190,25 @@ class Jobs {
     this.detail = '';
     if (current) {
       const { trail, ended } = agent;
+      if (agent.halted && !ended) this.paused = agent.parked;
       if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again && !current.known && !current.reply) agent.routines.learn({ ...current, trail, title: ended.title });
       if (current.again && !trail.mixed) this.last = { ...current.again, at: Date.now() };
       else if (trail.acts) this.last = { ...current, trail, at: Date.now(), good: ended?.op === 'done' && !current.failed && !agent.refused };
+      else if (agent.halted) this.last = null; // stopped before it did anything, so "again" cannot mean the one before it
       if (current.queued || this.others().length) this.retire(current, current.failed || !ended ? 'failed' : 'done');
     }
     this.pump();
   }
 
-  /** Something was said since, so "again" may be about that. The model can tell. */
+  /** Something was said since, so "again" and "carry on" may be about that. The model can tell. */
   talked() {
+    this.paused = null;
     if (this.last) this.last.stale = true;
   }
 
   /** Something was done on the spot, without the agent. */
   instant(text) {
+    this.paused = null;
     this.last = { text, instant: true, at: Date.now(), good: true };
     this.freeAt = Date.now();
   }
@@ -222,7 +230,7 @@ class Jobs {
     if (agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.held || talk.spoken.length || this.starting) return false;
     if (Date.now() < (this.notBefore || 0)) return false;
     const since = Date.now() - this.freeAt;
-    return since > (talk.asked ? ANSWER_MS : PAUSE_MS);
+    return since > (talk.asked ? this.times.answer : this.times.pause);
   }
 
   pump() {
@@ -485,19 +493,33 @@ class Jobs {
   }
 
   // --- again ---------------------------------------------------------------------------------
+  /** Whether this is about the repetition that is paused. */
+  carriesOn(text) {
+    const { parked } = this.agent;
+    return !!parked && Date.now() - parked.time < AGAIN_MS && CARRY_ON.test(tidy(text));
+  }
+
+  /** For the model, when "carry on" is not plain enough to be done here. */
+  pauseNote(text) {
+    return this.carriesOn(text) ? this.agent.parked.note : '';
+  }
+
   /**
    * "Do that again", "three more times", and "carry on" after a stop.
    * @returns true, or a promise of it, when it is being done here; otherwise the model gets what the steps were
    */
   again(text) {
-    const { talk, agent } = this;
-    if (agent.parked && CARRY_ON.test(tidy(text)) && Date.now() - agent.parked.time < AGAIN_MS) {
-      this.begin(text);
-      agent.follow({ text, lines: ['resume'], done: 'That’s the rest done.', how: 'by going on with the repetition that was paused' });
+    const { talk, agent, paused, last } = this;
+    if (this.carriesOn(text)) {
+      // "Keep going" is said about many things. It can only mean the repetition when that was the
+      // last thing that happened and all is as it was; anything else takes a look at the screen.
+      if (!paused || paused !== agent.parked || Date.now() - paused.time > JUST_NOW_MS || !paused.rounds.untouched(agent)) return false;
+      this.begin(text, { reply: true });
+      agent.follow({ text, lines: ['resume'], done: 'That’s the rest done.', how: 'by going on with the repetition that was paused', goingOn: true });
+      this.current.again = last; // which stays what "do that again" is about
       return true;
     }
     const wish = againWish(text);
-    const { last } = this;
     if (!wish || !last || Date.now() - last.at > AGAIN_MS) return false;
     if (last.instant && !last.stale) return !wish.changed && this.instantAgain(last, wish.times);
     const lines = !wish.changed && !last.stale && this.repeatable(last, wish.times);
@@ -531,7 +553,7 @@ class Jobs {
   }
 
   /** The commands for doing a job once more, or null when that would take judgement. */
-  repeatable({ text, trail, good, app }, times) {
+  repeatable({ text, trail, good, place, from }, times) {
     if (!good || trail.mixed || trail.asked || !trail.acts || trail.entries.length > 40) return null;
     if (!trail.entries.every((e) => e.sure && e.op !== 'cell')) return null; // a fixed cell would only be overwritten
     const said = new Set(clean(text).toLowerCase().split(/[^\p{L}\p{N}]+/u));
@@ -540,7 +562,9 @@ class Jobs {
     if (trail.entries.some((e) => e.op === 'type' && !own(e.line.slice(5)))) return null;
     if (/\b(?:next|another|new|different|random|latest|other|first|last)\b/i.test(text) && trail.entries.some((e) => ['press', 'open', 'tab', 'file', 'each'].includes(e.op) && !own(e.line.slice(e.op.length)))) return null;
     const first = trail.entries.find((e) => !CHECKS.has(e.op));
-    if (!['open', 'file', 'focus'].includes(first.op) && app !== appOf(this.agent.front())) return null;
+    // It has to be the same program; on a page that nobody knows, the same page.
+    const here = place ? place === placeOf(this.agent.front()) : from === this.agent.input.foregroundTitle();
+    if (!['open', 'file', 'focus'].includes(first.op) && !here) return null;
     const lines = trail.entries.map((e) => e.line);
     if (times === 1) return lines;
     return trail.entries.some((e) => ['each', 'repeat', 'end'].includes(e.op)) ? null : [`repeat ${times}`, ...lines, 'end'];

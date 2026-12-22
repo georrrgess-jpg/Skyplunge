@@ -2,7 +2,7 @@
 // Looking ahead: the model writes a whole known route in one reply. These lines
 // make sure that each part of it only runs on the screen it was meant for.
 
-const EXPECT_MS = 6000;
+const times = { expect: 6000 };
 
 const words = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 5);
 const quoted = (names) => names.map((n) => `“${n}”`).join(' or ');
@@ -47,9 +47,9 @@ const ops = {
     run: async (agent, { names }, { batch, signal }) => {
       batch.touched = true;
       batch.settled = false; // the words may be there before the rest of the page is
-      if (await agent.awaited(names, signal, { max: EXPECT_MS, fresh: true })) return;
+      if (await agent.awaited(names, signal, { max: times.expect, fresh: true })) return;
       const title = agent.input.foregroundTitle().slice(0, 80);
-      throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${EXPECT_MS / 1000} seconds${title ? `; “${title}” is in front` : ''}. Go on from what the screen shows now.`), { pushedBack: true });
+      throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${times.expect / 1000} seconds${title ? `; “${title}” is in front` : ''}. Go on from what the screen shows now.`), { pushedBack: true });
     },
   },
   if: conditional(true),
@@ -62,10 +62,13 @@ module.exports = {
 if WORDS: COMMAND      only if these words are in view. For what may get in the way: if Reject all: press Reject all. Also: unless WORDS: COMMAND`,
   section: `# Looking ahead
 Write a route you know in one call, across screens. Put an \`expect\` with words that only the new screen has before the lines that need it:
-open youtube.com/results?search_query=lofi
-if Reject all: press Reject all
-expect lofi
-key tab enter
+open outlook.com/calendar
+if Accept: press Accept
+expect New event
+press New event
+expect Add a title
+type Dentist
 Stop early only where you must look to decide.`,
   ops,
+  times,
 };

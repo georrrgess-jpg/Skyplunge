@@ -9,7 +9,7 @@ const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { clampSize } = require('./ink');
 const { Jobs } = require('./jobs');
-const { appOf } = require('./guides');
+const { placeOf } = require('./routines');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -440,12 +440,12 @@ class Session extends EventEmitter {
    */
   work(text, { fresh = true, reply = false } = {}) {
     const { agent } = this;
-    const known = fresh && !reply && agent.routines.ready(text, appOf(agent.front()));
+    const known = fresh && !reply && agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle() });
     this.jobs.begin(text, { known: !!known, reply });
     if (known) return agent.follow(known);
-    const hint = !reply && agent.routines.hint(text);
+    const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text));
     if (hint) agent.note(hint);
-    agent.send(text);
+    agent.send(text, { goingOn: reply || this.jobs.carriesOn(text) });
   }
 
   // --- quick answers ------------------------------------------------------

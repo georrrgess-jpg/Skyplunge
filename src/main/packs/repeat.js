@@ -3,12 +3,15 @@
 // runs while they are still being written, the others follow on this machine.
 // Every round is checked, and the first surprise stops it for the model to see.
 const { labelRisk } = require('../risk');
+const { pageTitle } = require('../guides');
 
 const MOST = 100; // rounds in one go
 const MOST_LINES = 25;
 const LONGEST_MS = 5 * 60e3;
 const PARKED_MS = 15 * 60e3;
 const SAME = 0.00006; // as in agent.js: less than a ticked checkbox
+const REST_MS = 700; // the longest that a round waits for the screen to come to rest
+const HANDS_MS = 1500; // reaching for the Stop button is not doing something else
 // These end a job or start something else, so they close a repetition whose "end" was forgotten.
 const CLOSES = /^(?:done|ask|ignore|plan|step|resume)\b/i;
 
@@ -22,7 +25,7 @@ const differs = (a, b) => {
 };
 
 /** The part of a title that names the program or site: "a.docx - Word" is another window of the same kind. */
-const kind = (w) => (w ? `${w.exe}|${w.title.split(/\s[-–—]\s/).slice(1).at(-1) || ''}` : '');
+const kind = (w) => (w ? `${w.exe}|${pageTitle(w.title).split(/\s[-–—|·]\s/).slice(1).at(-1) || ''}` : '');
 
 class Rounds {
   constructor({ items = null, count, words = null }) {
@@ -31,6 +34,7 @@ class Rounds {
     this.at = 1;
     this.line = 0;
     this.yes = new Set(); // risky steps that the user allowed for every round
+    this.waits = []; // how long the screen took to come to rest after each round
   }
 
   progress() {
@@ -89,7 +93,7 @@ class Rounds {
   /** The block is complete and its first round has run. Does the others. */
   async close(batch) {
     batch.block = null;
-    if (!this.only) batch.agent.trail.add({ op: 'end' }, 'end');
+    if (!this.only) batch.agent.trail.close();
     if (!this.lines.length) return batch.halt('There was nothing between the first line of the repetition and its end.');
     if (batch.outcome) return;
     if (batch.stopped || batch.signal.aborted) return this.park(batch, 1, { within: true });
@@ -103,6 +107,8 @@ class Rounds {
     const start = Date.now();
     batch.rounds = this;
     agent.parked = null;
+    if (this.heard !== agent.heard) this.withdraw(); // they have said something since
+    this.heard = agent.heard;
     try {
       for (this.at = from; this.at <= this.count; this.at++) {
         if (await this.enough(agent, signal)) {
@@ -146,22 +152,49 @@ class Rounds {
    * @returns what is odd, or ''
    */
   async check({ agent, signal, acts }) {
-    const { input, screen } = agent;
+    const { screen } = agent;
     const acted = acts.length > (this.acts || 0) || this.lines.some((l) => /^\s*(?:type|cell)\b/i.test(l)); // copying, looking things up and the like never show
     this.acts = acts.length;
     const own = this.lines.some((l) => /^\s*(?:expect|until)\b/i.test(l));
-    if (!own) await agent.settle({ quiet: 50, max: 700, idle: 60 }, signal);
-    const front = input.listWindows().find((w) => w.front);
+    if (!own) {
+      const t0 = Date.now();
+      await agent.settle({ quiet: 50, max: this.patience(), idle: 60 }, signal);
+      this.waits.push(Date.now() - t0);
+    }
+    const front = agent.front();
     if (!this.home) this.home = { id: front?.id, kind: kind(front), title: front?.title };
-    else if (front && front.id !== this.home.id && kind(front) !== this.home.kind) return `“${clip(front.title, 60)}” came to the front.`;
+    else if (front && !this.belongs(front)) return `“${clip(front.title, 60)}” came to the front.`;
     if (own || this.at === this.count) return '';
-    const { look } = await screen.grab();
+    const look = screen.look ? await screen.look() : (await screen.grab()).look; // nobody needs the picture itself
     const still = !!(look && this.look?.length === look.length && !differs(this.look, look));
     this.look = look;
     this.still = still ? (this.still || 0) + 1 : 0;
     if (!still) this.moved = this.moved || this.at > 1;
     // Where it did show before, one round without a trace is odd enough.
     return acted && this.still && (this.moved || this.still > 1) ? 'The screen did not change in that round.' : '';
+  }
+
+  /** The first two rounds show how long the screen needs. Where it never comes to rest, as next to a film, waiting is no use. */
+  patience() {
+    const { waits } = this;
+    if (waits.length < 2) return REST_MS;
+    const longest = Math.max(...waits);
+    if (Math.min(...waits.slice(0, 2)) >= REST_MS) return 120;
+    return Math.min(REST_MS, Math.max(120, Math.round(longest * 1.5)));
+  }
+
+  /** Whether the rounds are at home in this window. */
+  belongs(w) {
+    return !this.home || w.id === this.home.id || kind(w) === this.home.kind;
+  }
+
+  /**
+   * Whether everything is just as it was when it was paused: the same page in
+   * front, the one it belongs in, and nobody has touched the mouse or keyboard.
+   */
+  untouched(agent) {
+    const { parked, input } = agent, w = agent.front();
+    return !!w && w.id === parked.place?.id && w.title === parked.place.title && this.belongs(w) && input.userIdleFor() > Date.now() - parked.time - HANDS_MS;
   }
 
   /**
@@ -173,13 +206,22 @@ class Rounds {
     batch.stopped = true;
     if (why) batch.notes.push(why);
     if (at > this.count || agent.refused) return;
-    agent.parked = { rounds: this, at, time: Date.now() };
+    const front = agent.front();
     const done = at > 1 ? ` Round${at > 2 ? 's 1 to' : ''} ${at - 1} ${at > 2 ? 'are' : 'is'} done.` : '';
     const skip = within && at < this.count ? `, "resume ${at + 1}" leaves it out` : '';
-    batch.notes.push(`The repetition is paused ${within ? 'in' : 'before'} ${this.where(at)}.${done} Put right what is in the way, then "resume" does ${within ? 'that round again and the rest' : 'the rest'}${skip}.`);
+    const state = `The repetition is paused ${within ? 'in' : 'before'} ${this.where(at)}.${done}`, how = `"resume" does ${within ? 'that round again and the rest' : 'the rest'}${skip}.`;
+    batch.notes.push(`${state} Put right what is in the way, then ${how}`);
+    const steps = clip(this.lines.map((l) => l.trim()).join(' → '), 400);
+    agent.parked = { rounds: this, at, time: Date.now(), place: front && { id: front.id, title: front.title }, note: `${state} Each round was: ${steps}. If that is what they mean, first bring up the right window, “${clip(this.home?.title || front?.title || '', 60)}”, then ${how}` };
   }
 
   // --- approvals: one yes may stand for all rounds, but only when the question said so ---
+  /** Whatever was allowed has to be asked again. */
+  withdraw() {
+    this.yes.clear();
+    this.blessed = '';
+  }
+
   /** The question without what differs from round to round, tied to its line. */
   key(question) {
     const parts = this.items?.[this.at - 1] || [];
@@ -256,7 +298,7 @@ const WORDS = ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 
 const counts = (question, n) => new RegExp(`\\b(?:${n}${WORDS[n] ? `|${WORDS[n]}` : ''}${n === 2 ? '|both' : ''})\\b`, 'i').test(question || '');
 
 const begin = async (agent, cmd, { batch }) => {
-  const rounds = new Rounds(cmd);
+  const rounds = Object.assign(new Rounds(cmd), { heard: agent.heard });
   if (agent.granted && counts(agent.grantedFor, cmd.count)) rounds.blessed = agent.grantedFor;
   if (cmd.count > 1) agent.granted = false; // from here on it is the repetition that knows what was allowed
   batch.block = rounds;
@@ -282,10 +324,13 @@ Never go turn by turn. Write the steps once with \`each\` or \`repeat\`, by name
       parse: (rest) => ({ from: Number(/\d+/.exec(rest)?.[0]) || 0 }),
       describe: () => 'Carrying on',
       run: async (agent, { from }, { batch }) => {
-        const { parked } = agent;
+        const { parked } = agent, front = agent.front();
         if (!parked || Date.now() - parked.time > PARKED_MS) throw new Error('nothing is paused');
-        Object.assign(parked.rounds, { home: null, look: null, still: 0, acts: batch.acts.length }); // the screen may look different now
-        await parked.rounds.go(batch, Math.max(1, Math.min(parked.rounds.count, from || parked.at)));
+        const { rounds } = parked;
+        // Its keys would land in whatever is in front, unless each round goes to its window first.
+        if (front && !rounds.belongs(front) && !/^\s*(?:open|file|focus|tab)\s/i.test(rounds.lines[0])) throw new Error(`“${clip(front.title, 60)}” is in front, but the rounds belong in “${clip(rounds.home.title, 60)}”; bring that up first, then resume`);
+        Object.assign(rounds, { look: null, still: 0, acts: batch.acts.length }); // the screen may look different now
+        await rounds.go(batch, Math.max(1, Math.min(rounds.count, from || parked.at)));
       },
     },
   },

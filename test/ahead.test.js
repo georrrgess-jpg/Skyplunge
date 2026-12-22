@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const { rig, sleep } = require('./rig');
 const { world } = require('./world');
 const { parseLine } = require('../src/main/parser');
+const { times } = require('../src/main/packs/look-ahead');
+const { Rounds } = require('../src/main/packs/repeat');
 
 const go = async (r, text = 'do the whole job') => {
   r.talk.submit(text);
@@ -51,10 +53,14 @@ test('when the expected screen does not come, nothing after it runs and the mode
   await r.talk.start();
   world(r, { ...SHOP, home: { ...SHOP.home, buttons: { Shoes: 'login' } }, login: { title: 'Sign in - Google Chrome', words: 'Password' } }, { start: 'home' });
   r.script.push({ text: 'press Shoes\nexpect Red shoe | Blue shoe\ntype my secret plans\nkey enter\ndone Bought.\n' }, { text: 'done It wants you to sign in first.\n' });
+  const { expect } = times;
+  t.after(() => (times.expect = expect));
+  assert.ok(expect <= 8000, 'seconds, not long');
+  times.expect = 400;
   const t0 = Date.now();
   r.talk.submit('get the shoes');
-  await until(() => r.requests.length === 2, 9000);
-  assert.ok(Date.now() - t0 < 8000);
+  await until(() => r.requests.length === 2, 3000);
+  assert.ok(Date.now() - t0 >= 400);
   await r.idle();
   assert.ok(!r.log.some((l) => /secret|enter/.test(l)), r.log.join());
   assert.match(r.lastText(), /Expected “Red shoe” or “Blue shoe”.*“Sign in - Google Chrome” is in front.*3 later commands were not run/);
@@ -218,6 +224,82 @@ test('one yes covers every round only when the question gave the number', async 
     assert.equal(r.questions.length, questions, confirm);
     assert.equal(deletes(r), 3);
   }
+});
+
+test('one yes never covers another question that comes up in a later round', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const w = world(r, MAIL, { start: 'list' });
+  // The third time the same button is called something else.
+  r.uia.nameAt = async (x) => { const n = Object.entries(r.uia.buttons).find(([, b]) => b.x === x)?.[0] || ''; return n === 'Delete forever' && deletes(r) === 1 ? 'Delete the whole account' : n; };
+  assert.equal(w.at, 'list');
+  r.script.push({ text: 'each Ann | Bob | Cy\npress {item}\npress Delete forever\nend\ndone Gone.\n' }, { text: 'done I left it at one.\n' });
+  r.talk.submit('clear out the trash');
+  await until(() => r.questions.length === 1);
+  assert.match(r.questions[0].question, /3 times in all/);
+  r.agent.answer(true);
+  await until(() => r.questions.length === 2);
+  assert.equal(r.questions[1].question, 'Click “Delete the whole account”, 2 times in all: Bob and Cy?');
+  assert.equal(deletes(r), 1, 'nothing is pressed before the answer');
+  r.agent.answer(false);
+  await r.idle();
+  assert.equal(deletes(r), 1);
+});
+
+test('a yes ends with a stop: what is left is asked about again', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  world(r, MAIL, { start: 'list' });
+  named(r);
+  const { click } = r.input;
+  r.input.click = async (x, ...a) => (await click(x, ...a), x === 103 && r.talk.stopEverything());
+  r.script.push({ text: 'each Ann | Bob | Cy\npress {item}\npress Delete forever\nend\ndone Gone.\n' });
+  r.talk.submit('clear out the trash');
+  await until(() => r.questions.length === 1);
+  r.agent.answer(true);
+  await r.idle();
+  assert.equal(deletes(r), 1);
+  r.talk.submit('carry on');
+  await until(() => r.questions.length === 2);
+  assert.match(r.questions[1].question, /2 times in all: Bob and Cy|3 times in all/);
+  r.agent.answer(false);
+  await r.idle();
+  assert.equal(deletes(r), 1);
+});
+
+test('resume does not type into whatever is in front', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const list = { id: 1, title: 'list.txt - Notepad', exe: 'notepad', front: true }, mail = { id: 2, title: 'Compose - Gmail - Google Chrome', exe: 'chrome', front: true };
+  r.input.windows = [list];
+  let n = 0;
+  r.input.onKey = (k) => k === 'ctrl+d' && ++n === 2 && (r.input.windows = [mail, { ...list, front: false }]);
+  r.script.push({ text: 'repeat 5\nkey ctrl+d\nend\ndone Done.\n' }, { text: 'resume\ndone Done.\n' }, { text: 'focus Notepad\nresume\ndone All done.\n' });
+  await go(r, 'delete five lines');
+  assert.match(r.lastText(), /“Compose - Gmail - Google Chrome” is in front, but the rounds belong in “list\.txt - Notepad”/);
+  assert.equal(n, 5);
+  assert.equal(r.captions.at(-1), 'All done.');
+});
+
+test('a round looks without taking a whole picture, and waits only as long as the first ones needed', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'list.txt - Notepad', exe: 'notepad', front: true }];
+  let grabs = 0, looks = 0;
+  const { grab } = r.screen, waits = [];
+  r.screen.grab = async () => (grabs++, grab());
+  r.screen.look = async () => new Uint8Array(400).fill(++looks * 20);
+  r.screen.settle = ({ max, idle }) => (idle === 60 ? (waits.push(max), sleep(100)) : sleep(5)); // each round takes 100 ms to come to rest
+  r.script.push({ text: 'repeat 6\nkey down\nend\ndone Down.\n' });
+  await go(r, 'go down six rows');
+  assert.equal(grabs, 1, 'only the one for the model');
+  assert.equal(looks, 5);
+  assert.deepEqual(waits.slice(0, 2), [700, 700]);
+  assert.ok(waits.slice(2).every((w) => w >= 120 && w <= 350), waits.join());
+  const patience = (...waits) => Object.assign(new Rounds({ count: 9 }), { waits }).patience();
+  assert.equal(patience(710, 705), 120, 'next to a film it never comes to rest, so it is not waited for every time');
+  assert.equal(patience(100, 200, 310), 465, 'one that takes longer gets longer');
+  assert.equal(patience(20, 690), 700);
 });
 
 test('a different message each time names everybody, or asks each time; a no ends it', async (t) => {
