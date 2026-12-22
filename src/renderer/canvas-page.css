@@ -1,6 +1,6 @@
 /* A board on a page of its own. The colours of the buttons stand here, as there is no theme.css beside it. */
-:root { --cream: #1c1d26; --dust: #6b6e7d; --line: rgba(20, 21, 30, 0.1); --bob-2: #ff9d3c; --flow: linear-gradient(135deg, #ffb020, #ff7a4d); --spectrum: linear-gradient(90deg, #ffb020, #ff7a4d); --on-bob: #241138; --spring: cubic-bezier(0.3, 1.5, 0.5, 1); --glide: cubic-bezier(0.2, 0.8, 0.2, 1); --round: Nunito, 'Segoe UI', sans-serif; }
-.dark { --cream: #f5f4f2; --dust: #a4a7b5; --line: rgba(255, 255, 255, 0.13); }
+:root { --cream: #1c1d26; --dust: #6b6e7d; --line: rgba(20, 21, 30, 0.1); --line-2: rgba(20, 21, 30, 0.2); --bob-2: #ff9d3c; --flow: linear-gradient(135deg, #ffb020, #ff7a4d); --spectrum: linear-gradient(90deg, #ffb020, #ff7a4d); --on-bob: #241138; --spring: cubic-bezier(0.3, 1.5, 0.5, 1); --glide: cubic-bezier(0.2, 0.8, 0.2, 1); --round: Nunito, 'Segoe UI', sans-serif; }
+.dark { --cream: #f5f4f2; --dust: #a4a7b5; --line: rgba(255, 255, 255, 0.13); --line-2: rgba(255, 255, 255, 0.22); }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
 body { background: #f4f4f7; color: var(--cream); font-family: var(--round); }

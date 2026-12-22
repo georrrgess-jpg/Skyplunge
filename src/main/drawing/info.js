@@ -11,10 +11,12 @@ const { readNumber } = require('./text');
 const { Scene } = require('./scene');
 const charts = require('./charts');
 const flows = require('./flows');
+const { formula } = require('./closeup');
 const { icon, rect, text, words, wrap, widthOf } = require('./page');
 
 const HALF = { bar: charts.bars, stacked: (s, l, h, p, o) => charts.bars(s, l, h, p, { ...o, stacked: true }), line: charts.line, area: (s, l, h, p, o) => charts.line(s, l, h, p, { ...o, area: true }), pie: charts.pie, donut: charts.pie, progress: charts.progress };
-const FULL = { steps: flows.steps, timeline: flows.timeline };
+const FULL = { steps: flows.steps, timeline: flows.timeline, formula };
+const GENERIC = /^(?:fact|text|note|tip|did you know|info|quote|summary)$/i;
 const W = 840, GAP = 16, PAD = 22, HEADING = /^#(?!\d)/; // "#1 cause of accidents" is a fact
 
 /** "iPhone 15 40" in such a row is the iPhone 15 with 40: each has one value, the last number. */
@@ -30,10 +32,11 @@ function small(row, next) {
   if (!kind || !(HALF[kind] || FULL[kind])) return null;
   const inside = [];
   while (next[inside.length] && !HEADING.test(next[inside.length].raw.trim()) && next[inside.length].indent + next[inside.length].dashes > row.indent + row.dashes) inside.push(next[inside.length]);
-  const [title, rest] = pair(m[2]);
+  const [title, rest] = /^:/.test(m[2]) ? ['', m[2].slice(1).trim()] : pair(m[2]);
+  if (kind === 'formula' && (rest || inside.length)) return { kind, given: kind, title: item(title).label, lines: rest ? [rest] : inside.map((r) => r.text), used: rest ? 0 : inside.length };
   if (rest && !inside.length) {
     const data = list(rest);
-    if (data.length < 2) return null;
+    if (data.length < (kind === 'progress' ? 1 : 2)) return null;
     return { kind, given: m[1].toLowerCase(), title: item(title).label, lines: HALF[kind] && kind !== 'progress' ? data.map(single) : data, used: 0 };
   }
   return inside.length > 1 ? { kind, given: m[1].toLowerCase(), title: item(m[2].replace(/:\s*$/, '')).label, lines: inside.map((r) => r.text), used: inside.length } : null;
@@ -53,6 +56,12 @@ function info(scene, lines, head, problems) {
     if (last?.kind === kind) last.all.push(v);
     else parts.push({ kind, all: [v] });
   };
+  // "kpi: Cost $15,000, Saves $1,900" are several figures.
+  for (let i = 0; i < rows.length; i++) {
+    const m = /^([a-z]+)[^:]{0,40}:\s*(\S.*)$/i.exec(rows[i].text), some = m && KIND.get(m[1].toLowerCase()) === 'kpi' ? list(m[2]) : null;
+    const told = (t) => t.replace(/^([^\d:$€£]+?)\s+([$€£]?\d[\d.,]*\s?(?:%|[kmb]n?\b|years?|months?|weeks?|days?|hours?|minutes?)?)(\s+\D+)?$/i, (_, name, n, after = '') => `${name}${after}: ${n.trim()}`);
+    if (some) rows.splice(i, 1, ...some.map(told).map((text) => ({ ...rows[i], text, raw: text })));
+  }
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i], raw = r.raw.trim();
     if (HEADING.test(raw)) {
@@ -69,7 +78,7 @@ function info(scene, lines, head, problems) {
     if (number && f.value.length <= 14 && f.label.length <= 60) put('figure', f);
     else {
       const [name, rest] = pair(r.text), a = item(name), b = rest ? item(rest) : null;
-      put('fact', { label: b ? a.label : '', sub: b ? `${b.label}${b.sub ? ` (${b.sub})` : ''}` : a.sub ? `${a.label} (${a.sub})` : a.label, icon: a.icon || b?.icon, color: a.color ?? b?.color });
+      put('fact', { label: b && !GENERIC.test(a.label) ? a.label : '', sub: b ? `${b.label}${b.sub ? ` (${b.sub})` : ''}` : a.sub ? `${a.label} (${a.sub})` : a.label, icon: a.icon || b?.icon, color: a.color ?? b?.color });
     }
   }
   if (!parts.some((p) => p.kind !== 'heading')) throw new Error('an infographic needs lines such as "| 2.25B cups a day @coffee" or "| donut How people drink it: Milk 65, Black 35"');
@@ -119,8 +128,9 @@ function info(scene, lines, head, problems) {
       }
     } else if (p.kind === 'full') {
       for (const s of p.all.map((q) => make(q, W)).filter(Boolean)) {
-        card(s, 0, W, s.tall);
-        y += s.tall + GAP;
+        if (s.kind === 'formula') scene.add(s.scene, (W - s.w) / 2, y);
+        else card(s, 0, W, s.tall);
+        y += (s.kind === 'formula' ? s.h : s.tall) + GAP;
       }
     } else {
       const cols = p.all.length === 1 ? 1 : p.all.length % 3 === 0 && p.all.every((f) => f.sub.length < 110) ? 3 : 2;

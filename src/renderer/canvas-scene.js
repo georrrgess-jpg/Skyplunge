@@ -151,7 +151,11 @@ export class SceneView {
       s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
       const lit = on.has(id), k = lit && !/^(?:e|f):/.test(id) ? 1.07 : 1, b = k > 1 ? it.inner.getBBox() : null;
       s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
-      s.opacity = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about)/.test(id) ? 1 : 0.55;
+      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about)/.test(id) ? 1 : 0.55;
+      // Words on a line stand on a piece of paper that hides it. Were that faint too, the line would strike them out.
+      const held = it.spec.els.length > 1 && it.spec.els[0].t === 'rect' && id.startsWith('l:');
+      s.opacity = held ? 1 : o;
+      if (held) it.els.slice(1).forEach((n) => (n.style.opacity = o));
     }
   }
 

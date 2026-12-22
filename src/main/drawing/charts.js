@@ -21,7 +21,10 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   let { about, rows: raw } = body(lines, { meta: ['x', 'y', 'goal', 'target', 'series', 'labels', 'categories', 'legend', 'unit', 'units', 'total', 'min', 'max'] });
   const samples = [], rows = [];
   let series = list(about.series || about.legend || '').map((s) => item(s)), group = null, odd = 0;
-  const across = list(about.x || about.labels || about.categories || '');
+  let across = list(about.x || about.labels || about.categories || '');
+  // "Day: 0, 7, 14" over "Doses: 5, 40, 25" are the places along the axis.
+  const axis = !series.length && !across.length && !pairs && !one && raw.length > 1 && /^(?:days?|years?|months?|weeks?|dates?|hours?|minutes?|seconds?|time|age|quarters?)\b[^:]{0,20}:\s*(\S.*)$/i.exec(raw[0].text);
+  if (axis && list(axis[1]).length > 2 && raw.slice(1).every(({ text }) => list(pair(text)[1] || '').length === list(axis[1]).length)) (across = list(axis[1])), (raw = raw.slice(1));
   // "2024, 2025" above everything else are the columns, though they look like numbers. So are "| Region | 2024 | 2025 |" over a line of dashes, or
   // when they are years in a row and nothing below them looks like years. "Paris | 1950 | 2010" is a place.
   const years = '((?:19|20)\\d\\d(?:\\s*[,|]\\s*(?:19|20)\\d\\d)+)\\s*\\|?$', dashes = /^[\s|:-]*-{2,}[\s|:-]*$/.test(raw[1]?.text || ''); // a line of dashes comes under a heading

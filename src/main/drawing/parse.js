@@ -26,6 +26,9 @@ const KINDS = {
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, also]) => [k, ...also.split(' ').filter(Boolean)].map((w) => [w, k])));
 
 const strip = (s) => s.trim().replace(/^["“'](.*)["”']$/, '$1').trim();
+const RAISED = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', n: 'ⁿ' };
+/** "x^2" in a title or a name is x². */
+const powers = (s) => s.replace(/(?<=[\p{L}\d)])\^([\dn])(?![\p{L}\d^])/gu, (_, n) => RAISED[n]);
 /** What makes two names the same: "Pay now." and "pay now" are. */
 const keyOf = (s) => s.toLowerCase().replace(/[“”"'`]/g, '').replace(/[.,;:!]+$/, '').replace(/\s+/g, ' ').trim();
 
@@ -51,7 +54,7 @@ function item(text) {
   s = strip(s.replace(/\s+/g, (w) => (w.includes('\n') ? '\n' : ' ')));
   const m = /^([^]*?\S)\s+\(([^()]+)\)$/.exec(s);
   if (m) [, s, out.sub] = m;
-  out.label = strip(s.replace(/\*\*/g, ''));
+  out.label = powers(strip(s.replace(/\*\*/g, '')).replace(/([?!])\s*:$/, '$1'));
   return out;
 }
 
@@ -230,7 +233,7 @@ function header(text) {
     } else if (/^@[a-z][\w-]*$/.test(w) && iconFor(w.slice(1))) out.icon = iconFor(w.slice(1));
     else rest.push(words[i]);
   }
-  out.title = strip(rest.join(' ').replace(/^[:\-–]\s*/, ''));
+  out.title = powers(strip(rest.join(' ').replace(/^[:\-–]\s*/, '')));
   return out;
 }
 
@@ -251,4 +254,4 @@ function guessKind(lines) {
   return lines.some((l) => /^\s{2,}|^\s*-{2,}/.test(l)) || text.some((l) => /:\s.*,/.test(l)) ? 'mind' : 'steps';
 }
 
-module.exports = { KIND, header, body, item, arrows, list, pair, valueRow, fasten, guessKind, keyOf, strip, entries };
+module.exports = { KIND, header, body, item, arrows, list, pair, valueRow, fasten, guessKind, keyOf, strip, entries, powers };

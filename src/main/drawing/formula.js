@@ -32,7 +32,7 @@ function tokens(text, names, free) {
       i++;
       continue;
     }
-    const name = known.find((k) => low.startsWith(k, i) && !(LETTER.test(k.at(-1)) && LETTER.test(s[i + k.length] || '')) && !(LETTER.test(k[0]) && LETTER.test(s[i - 1] || '')));
+    const name = known.find((k) => low.startsWith(k, i) && !(LETTER.test(k.at(-1)) && LETTER.test(s[i + k.length] || '')) && !(LETTER.test(k[0]) && LETTER.test(s[i - 1] || '') && !(out.at(-1)?.n !== undefined && /\d/.test(s[i - 1])))); // in "3x" the x begins after a number
     const number = /^(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d{1,3}(?![\p{L}\d]))?/iu.exec(s.slice(i));
     const sign = (free ? /^(?:<=|>=|!=|==|[-+*/^%(),<>=±≈∝])/ : /^(?:<=|>=|!=|==|[-+*/^%(),<>=])/).exec(s.slice(i)), call = /^[a-z]+(?= ?\()/i.exec(s.slice(i));
     if (name) out.push({ v: name }), (i += name.length);

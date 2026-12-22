@@ -20,23 +20,23 @@
 .beads button { flex: 1; min-width: 6px; height: 22px; padding: 8px 0; }
 .beads i { display: block; height: 100%; border-radius: 3px; transform-origin: 0 50%; scale: 0 1; background: var(--spectrum); }
 .beads button { background: linear-gradient(var(--line), var(--line)) center / 100% 6px no-repeat; border-radius: 3px; }
-.beads button:hover { background: linear-gradient(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.22)) center / 100% 6px no-repeat; }
+.beads button:hover { background: linear-gradient(var(--line-2), var(--line-2)) center / 100% 6px no-repeat; }
 .beads .been i { scale: 1 1; opacity: 0.75; }
 .count { flex: none; margin-right: 8px; font-size: 13px; font-weight: 650; color: var(--dust); font-variant-numeric: tabular-nums; }
 .deeper, .crumb { flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--line); font-size: 13.5px; font-weight: 700; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s; }
-.deeper:hover, .crumb:hover { background: rgba(255, 255, 255, 0.18); }
+.deeper:hover, .crumb:hover { background: var(--fill-3); }
 .narrow .count, .narrow .crumb { display: none; }
 .narrow #save, .narrow [data-do='move']:not([hidden]) { display: grid; }
 
 /* What can be asked about a part */
-#part { position: absolute; z-index: 4; width: max-content; max-width: 260px; padding: 6px; border-radius: 15px; background: #1b1d28; color: #f5f4f2; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 14px 34px -10px rgba(6, 4, 18, 0.75); animation: part 0.22s var(--glide); }
+#part { position: absolute; z-index: 4; width: max-content; max-width: 260px; padding: 6px; border-radius: 15px; background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2), var(--lift); animation: part 0.22s var(--glide); }
 #part b { display: block; padding: 5px 10px 6px; font-size: 13px; font-weight: 700; color: var(--dust); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #part button { display: block; width: 100%; height: 34px; padding: 0 10px; border-radius: 10px; text-align: left; font-size: 14.5px; font-weight: 600; }
 #part button:hover { background: var(--flow); color: var(--on-bob); }
 @keyframes part { from { opacity: 0; scale: 0.94; } }
 
 /* The shelf */
-#shelf { position: absolute; inset: 48px 0 0; z-index: 5; display: flex; flex-direction: column; padding: 18px 20px 14px; background: #14161d; border-radius: 0 0 22px 22px; animation: part 0.2s; }
+#shelf { position: absolute; inset: 48px 0 0; z-index: 5; display: flex; flex-direction: column; padding: 18px 20px 14px; background: var(--ink-2); border-radius: 0 0 22px 22px; animation: part 0.2s; }
 #shelf header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 #shelf h2 { flex: 1; font-size: 18px; font-weight: 750; }
 #shelf header button { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13px; font-weight: 650; color: var(--dust); }
@@ -45,7 +45,7 @@
 #shelf li { position: relative; }
 #shelf .old { display: block; width: 100%; text-align: left; border-radius: 14px; transition: scale 0.25s var(--spring); }
 #shelf .old:hover { scale: 1.02; }
-#shelf .old img, #shelf .old em { display: block; width: 100%; aspect-ratio: 1.6; border-radius: 12px; background: rgba(255, 255, 255, 0.07); object-fit: contain; }
+#shelf .old img, #shelf .old em { display: block; width: 100%; aspect-ratio: 1.6; border-radius: 12px; background: var(--fill-2); object-fit: contain; }
 #shelf .old:hover img { outline: 2px solid var(--bob-2); outline-offset: 2px; }
 #shelf .old span { display: block; padding: 8px 4px 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #shelf .old small { display: block; padding: 1px 4px 0; font-size: 12px; color: var(--dust); }
@@ -56,7 +56,7 @@
 #shelf .none { margin: auto; font-size: 15px; }
 
 /* How to keep it */
-#ways { position: absolute; z-index: 6; top: 46px; right: 62px; padding: 6px; border-radius: 15px; background: #1b1d28; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 14px 34px -10px rgba(6, 4, 18, 0.75); animation: part 0.2s var(--glide); }
+#ways { position: absolute; z-index: 6; top: 46px; right: 62px; padding: 6px; border-radius: 15px; background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2), var(--lift); animation: part 0.2s var(--glide); }
 #ways button { display: flex; justify-content: space-between; gap: 22px; width: 100%; height: 36px; align-items: center; padding: 0 12px; border-radius: 10px; font-size: 14.5px; font-weight: 600; }
 #ways small { font-size: 12.5px; color: var(--dust); }
 #ways button:hover { background: var(--line); }

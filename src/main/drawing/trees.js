@@ -24,7 +24,13 @@ function readTree(lines, title, problems) {
     if (!all.has(n.key)) all.set(n.key, n);
     return n;
   };
-  const known = (label) => all.get(keyOf(item(label).label));
+  const known = (label) => {
+    const key = keyOf(item(label).label), cut = /^([^,]{1,40}),\s*(\S[^,]*)$/.exec(item(label).label);
+    // "CTO, Raj Patel" is the CTO who was named before.
+    const same = all.get(key) || (cut && all.get(keyOf(cut[1])));
+    if (same && cut && !all.has(key)) same.sub ||= cut[2];
+    return same;
+  };
   const reach = (label, parent) => {
     const old = known(label), it = item(label);
     if (!old) return add(label, parent);
@@ -62,7 +68,10 @@ function readTree(lines, title, problems) {
       path.length = Math.min(path.length, level);
       parent = path.findLast(Boolean) || top;
     }
-    const [name, rest] = pair(r.text);
+    let [name, rest] = pair(r.text);
+    // "CEO, Dana Whitfield: CTO, CFO" is a post and who holds it, on two lines.
+    const post = rest && list(rest).length > 1 && /^([^,(]{1,40}),\s*([^,()]+?)((?:\s+[@+][\w#-]+)*)$/.exec(name);
+    if (post && !known(name)) name = `${post[1]} (${post[2]})${post[3]}`;
     const steps = name.split(/\s+>\s+|\s*»\s*/);
     let n = parent;
     for (const s of steps) {

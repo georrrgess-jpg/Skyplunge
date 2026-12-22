@@ -105,8 +105,9 @@ export class Player {
     if (here && this.said.scrollHeight > this.said.clientHeight + 4) this.said.scrollTop = Math.max(0, here.offsetTop - this.said.clientHeight / 2);
     const bead = this.beads.children[s.i]?.firstChild;
     if (bead) bead.style.scale = `${s.over ? 1 : k} 1`;
-    // A part lights up a little before its name is heard, and stays so until the next one.
-    const about = k <= 0 || k >= 1 ? null : s.marks?.findLast((m) => letter + 5 >= m.from);
+    // A part lights up a little before its name is heard, and stays so until the next one. While it
+    // is stopped they look for themselves, or pull a handle: then nothing is faint.
+    const about = !s.playing || k <= 0 || k >= 1 ? null : s.marks?.findLast((m) => letter + 5 >= m.from);
     this.light(about && letter < about.to + 46 ? about.ids : []);
     if (s.playing && !s.hold && k < 1) this.frame = requestAnimationFrame(() => this.tick());
   }
