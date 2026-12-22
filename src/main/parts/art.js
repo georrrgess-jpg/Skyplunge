@@ -1,0 +1,121 @@
+'use strict';
+// Bob's studio in the app: gives the studio its easel (a hidden page that turns
+// drawings into pixels), its helpers and the key, and lets it hear plain wishes.
+const path = require('path');
+const { ImageMaker } = require('../art/images');
+const { Studio } = require('../art/studio');
+const desktop = require('../art/desktop');
+
+const IDLE_MS = 90e3; // the easel and the tracer go away when nobody draws
+const SLOW_MS = 25e3;
+
+module.exports = (ctx) => {
+  const { talk, agent, settings, eyes, send } = ctx;
+
+  // --------------------------------------------------------------- the easel ---
+  let win = null, loaded = null, count = 0, idle = null;
+  const jobs = new Map();
+  const failAll = (why) => {
+    for (const j of jobs.values()) j.reject(new Error(why));
+    jobs.clear();
+  };
+  function open() {
+    if (win && !win.isDestroyed()) return loaded;
+    win = ctx.makeWindow('art-easel', { width: 200, height: 200, skipTaskbar: true, focusable: false });
+    const mine = win;
+    mine.webContents.on('render-process-gone', () => {
+      if (win !== mine) return;
+      win = null;
+      failAll('the easel fell over');
+      mine.destroy();
+    });
+    return (loaded = new Promise((r) => (win.ready = r)));
+  }
+  ctx.listen(() => win, 'canvas:easelready', () => win.ready());
+  ctx.listen(() => win, 'canvas:easeldone', ({ job, value, error }) => {
+    const j = jobs.get(job);
+    jobs.delete(job);
+    if (error) j?.reject(new Error(`the picture could not be read: ${error}`));
+    else j?.resolve(value);
+  });
+  const rest = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+      if (jobs.size || studio.job) return rest();
+      win?.destroy();
+      win = null;
+      worker?.terminate();
+      worker = null;
+    }, IDLE_MS);
+    idle.unref?.();
+  };
+  const call = (name) => async (args) => {
+    await open();
+    rest();
+    return new Promise((resolve, reject) => {
+      const job = ++count, timer = setTimeout(() => jobs.delete(job) && reject(new Error('the easel did not answer')), SLOW_MS);
+      jobs.set(job, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
+      send(win, 'canvas:easel', { job, name, args });
+    });
+  };
+  const easel = Object.fromEntries(['read', 'mark', 'picture', 'crop', 'grid', 'effect'].map((n) => [n, call(n)]));
+
+  // -------------------------------------------------------------- the tracer ---
+  let worker = null;
+  const traces = new Map();
+  function trace(image, options) {
+    if (!worker) {
+      const { Worker } = require('worker_threads');
+      const mine = (worker = new Worker(path.join(__dirname, '..', 'art', 'trace-worker.js')));
+      worker.on('message', ({ job, value, error }) => {
+        const t = traces.get(job);
+        traces.delete(job);
+        if (error) t?.reject(new Error(error));
+        else t?.resolve(value);
+      });
+      const lost = (e) => {
+        if (worker === mine) worker = null;
+        for (const t of traces.values()) t.reject(e instanceof Error ? e : new Error('tracing stopped'));
+        traces.clear();
+      };
+      worker.on('error', lost);
+      worker.on('exit', lost);
+      worker.unref();
+    }
+    rest();
+    return new Promise((resolve, reject) => {
+      const job = ++count;
+      traces.set(job, { resolve, reject });
+      worker.postMessage({ job, image, options });
+    });
+  }
+
+  /** The picture that the user has copied, and nothing else of the clipboard. */
+  async function copied() {
+    const [item] = await ctx.clipboard.read();
+    if (!item?.types.includes('image/png') || (await ctx.clip.isSecret())) return null;
+    const blob = await item.getType('image/png');
+    return blob.size > 40 << 20 ? null : `data:image/png;base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}`;
+  }
+
+  // The board is made by another part, which may start after this one.
+  const board = new Proxy({}, { get: (_, k) => (...a) => { const b = ctx.parts.canvas; if (!b?.[k]) throw new Error('the board is not available'); return b[k](...a); } });
+  const heard = [];
+  const later = { onAction: (fn) => heard.push(fn) };
+  const maker = new ImageMaker({ getKey: () => settings.key(), onCost: (usd) => talk.addCost(usd, true) });
+  const studio = new Studio({
+    board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, agent, talk, desktop, copied,
+    screenSize: () => { const { bounds, scaleFactor } = eyes.current(); return [bounds.width * scaleFactor, bounds.height * scaleFactor]; },
+    grab: () => eyes.grab(),
+    budget: () => settings.get('budget'),
+  });
+  setImmediate(() => ctx.parts.canvas?.onAction?.((a) => heard.forEach((fn) => fn(a))));
+  agent.studio = studio;
+  talk.use?.(studio.skill());
+  ctx.onQuit?.(() => {
+    clearTimeout(idle);
+    studio.job?.stop.abort();
+    worker?.terminate();
+  });
+  return { studio, maker, easel, trace };
+};

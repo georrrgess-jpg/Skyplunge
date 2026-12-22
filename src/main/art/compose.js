@@ -1,0 +1,401 @@
+'use strict';
+// Turns simple words into a composed scene, without asking a model:
+// "a fox in the snow at sunset" becomes a script for scene.js. Subjects sit on
+// the thirds, near things frame the far ones, and the light fits the hour.
+const { random, timeOf } = require('./pic');
+const C = require('./colour');
+const { PLACED, ALIASES } = require('./scene');
+const { CREATURES, CURL, SLEEP } = require('./creatures');
+
+const NUMBERS = { a: 1, an: 1, one: 1, the: 1, my: 1, two: 2, couple: 2, pair: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, few: 3, some: 3, several: 4, many: 7, family: 4, group: 5, flock: 7, herd: 5, bunch: 5, lots: 8, field: 14 };
+const SEA = new Set(['fish', 'whale', 'octopus', 'turtle', 'crab']);
+const AIR = new Set(['bird', 'butterfly', 'bee', 'bat', 'balloon', 'heart', 'star']);
+const SPACE = new Set(['rocket', 'planet', 'earth']);
+const PLANTS = new Set(['tree', 'oak', 'blossom', 'autumn', 'pine', 'fir', 'snowpine', 'palm', 'birch', 'bush', 'cactus', 'flower', 'daisy', 'sunflower', 'tulip', 'rose', 'mushroom', 'lavender', 'grass']);
+const FLOWERY = new Set(['flower', 'daisy', 'sunflower', 'tulip', 'rose', 'lavender']);
+const TREEISH = new Set(['tree', 'oak', 'blossom', 'autumn', 'birch', 'palm', 'pine', 'fir', 'snowpine']);
+const BUILT = new Set(['house', 'hauntedhouse', 'cabin', 'castle', 'lighthouse', 'windmill', 'bridge', 'tent']);
+const STILL = new Set(['cup', 'cake', 'gift', 'crown', 'apple', 'book', 'guitar', 'heart', 'star', 'robot', 'vase', 'bowl', 'pizza', 'bicycle', 'spider']);
+// How tall things look best beside each other, in percent of the picture's height.
+const SIZE = { vase: 60, bowl: 48, horse: 50, unicorn: 50, mouse: 26, bee: 24, snail: 26, butterfly: 34, bird: 30, crab: 28, rabbit: 36, duck: 32, cat: 44, dog: 44, fox: 46, pig: 44, bear: 54, elephant: 56, dinosaur: 60, whale: 44, person: 56, house: 46, cabin: 42, castle: 60, lighthouse: 64, windmill: 58, rocket: 54, car: 30, train: 34, boat: 42, ship: 42, tree: 62, oak: 62, palm: 62, blossom: 62, autumn: 62, pine: 62, balloon: 52, flower: 52, rose: 60, sunflower: 66, tulip: 52, portrait: 84, daisy: 50, mushroom: 40, cup: 44, cake: 56, gift: 46, crown: 40, robot: 60, snowman: 56, planet: 52, earth: 54, campfire: 32, bench: 26, pumpkin: 34, heart: 56, star: 56, guitar: 66, apple: 46, book: 38, christmastree: 78, bicycle: 56, pizza: 66, frog: 46, spider: 50, bat: 34, hauntedhouse: 66, lavender: 50, ghost: 50, umbrella: 50, fence: 34 };
+// How tall they are in life, in metres. Beside the thing a picture is about, a small thing stays small and a large one stands further off.
+const METRES = { bee: 0.1, butterfly: 0.12, snail: 0.08, spider: 0.1, mouse: 0.1, frog: 0.13, bird: 0.2, bat: 0.25, crab: 0.2, fish: 0.25, rabbit: 0.35, duck: 0.35, owl: 0.4, cat: 0.42, turtle: 0.4, octopus: 0.6, penguin: 0.6, koala: 0.6, fox: 0.6, dog: 0.6, monkey: 0.7, wolf: 0.8, pig: 0.8, panda: 1.2, lion: 1.2, tiger: 1.2, bear: 1.6, cow: 1.6, person: 1.7, portrait: 1.7, horse: 1.9, unicorn: 1.9, elephant: 3, dinosaur: 5, whale: 5,
+  flower: 0.35, daisy: 0.3, tulip: 0.35, rose: 0.4, lavender: 0.45, sunflower: 1.2, mushroom: 0.12, bush: 1, cactus: 2, tree: 7, oak: 8, blossom: 6, autumn: 7, birch: 8, palm: 7, pine: 9, fir: 9, snowpine: 9, christmastree: 2.3,
+  cup: 0.12, apple: 0.1, book: 0.22, bowl: 0.18, vase: 0.35, cake: 0.25, pizza: 0.3, gift: 0.35, crown: 0.2, pumpkin: 0.35, heart: 0.3, star: 0.3, lantern: 3, guitar: 1, umbrella: 1, bicycle: 1, bench: 0.9, fence: 1.1, rock: 0.8, campfire: 0.6, robot: 1.6, ghost: 1.6, snowman: 1.7, tent: 1.8, car: 1.5, train: 4, boat: 6, ship: 14, house: 7, cabin: 5, hauntedhouse: 10, bridge: 12, windmill: 16, balloon: 18, castle: 25, lighthouse: 25, rocket: 30, planet: 60, earth: 60 };
+// How wide they are for their height, where that is not about the same as most.
+const WIDE = { duck: 1.15, horse: 1.15, unicorn: 1.15, elephant: 1.2, dinosaur: 1.1, whale: 1.8, turtle: 1.4, crab: 1.15, frog: 1.25, spider: 1.4, bat: 1.45, fish: 1.3, octopus: 1, snail: 1.15, butterfly: 1.25, person: 0.4, penguin: 0.65, owl: 0.65, car: 2.1, train: 2, bicycle: 1.7, boat: 1, ship: 1, bridge: 2.6, bench: 1.5, fence: 2.2, castle: 1.15, house: 1.25, hauntedhouse: 1.1, cabin: 1.25, lighthouse: 0.5, flower: 0.5, daisy: 0.5, tulip: 0.45, rose: 0.45, sunflower: 0.55, lavender: 0.6, palm: 0.9, cactus: 0.6, rocket: 0.45, guitar: 0.7, robot: 0.7, vase: 0.6, lantern: 0.3, balloon: 0.75, book: 1.25, cup: 1.1 };
+// What an animal can sit on: how far up its seat is, and how large it and the animal are drawn.
+const SEATS = { fence: [0.52, 42, 36], bench: [0.24, 40, 36], rock: [0.46, 28, 38], pumpkin: [0.68, 44, 34], mushroom: [0.86, 52, 24], branch: [0, 44, 32], roof: [0, 36, 34] };
+const SITTERS = new Set([...CURL, 'frog', 'owl', 'bird', 'duck', 'snail']);
+
+// Words that carry no picture of their own. A pose, an age or a mood does: those are dealt with below or count as missed.
+const PLAIN = new Set('a an the my our your some any of with and in on at by near next to under over above beside behind between into from is are it that this there very really nice pretty beautiful lovely cool cute little small tiny big large huge giant simple quick happy funny friendly good great image picture drawing painting sketch illustration scene landscape view one two three four five six seven eight nine ten couple pair few several many lots bunch group family flock herd up down out looking me us please bob just little bright colourful colorful warm calm peaceful quiet cosy cozy smiling cheerful sweet elegant shiny gentle front'.split(' '));
+
+// [words, what the place is made of]. `front` is where feet go.
+const PLACES = [
+  [/\bon the moon\b/, 'moon'],
+  [/\b(?:under ?water|under the sea|under the ocean|ocean floor|coral reef|reef|deep sea|aquarium)\b/, 'reef'],
+  [/\b(?:outer space|space|galaxy|cosmos|universe|nebula|milky way)\b/, 'space'],
+  [/\b(?:beach|shore|seaside|coast|tropical island|island)\b/, 'beach'],
+  [/\b(?:mountains?|alps|peaks?|summit)\b/, 'mountains'],
+  [/\b(?:lake|pond)\b/, 'lake'],
+  [/\b(?:sea|ocean|waves?|sailing|harbou?r)\b/, 'sea'],
+  [/\b(?:forest|woods?|jungle|woodland)\b/, 'forest'],
+  [/\b(?:city|town|skyline|street|rooftops?|downtown|skyscrapers?)\b/, 'city'],
+  [/\b(?:savannah?|safari|desert|dunes?|sahara)\b/, 'desert'],
+  [/\b(?:garden|meadow|flower field|field of flowers|spring)\b/, 'meadow'],
+  [/\b(?:hills?|countryside|field|farm|valley|park|grass|prairie|nature|outside|outdoors)\b/, 'hills'],
+  [/\b(?:snow|snowy|winter|ice|icy|arctic|antarctica?|north pole)\b/, 'snow'],
+];
+const TIMES = [
+  [/\b(?:sunset|sundown|golden hour|evening)\b/, 'sunset'], [/\b(?:sunrise|dawn|morning)\b/, 'dawn'], [/\b(?:dusk|twilight)\b/, 'dusk'],
+  [/\b(?:night|midnight|moonlight|moonlit|moon|starry|stars|aurora|northern lights)\b/, 'night'],
+  [/\b(?:storm|stormy|thunderstorm|rain|rainy|raining)\b/, 'storm'], [/\b(?:fog|foggy|mist|misty|overcast|cloudy)\b/, 'overcast'],
+  [/\b(?:snow|snowy|snowing|winter)\b/, 'winter'], [/\b(?:day|daytime|sunny|noon|summer|spring)\b/, 'day'],
+];
+const AUTUMN = /\b(?:autumn|fall|october)\b/;
+
+/** The things a sentence names, with their number and colour. */
+function subjects(t) {
+  const words = t.split(/\s+/), found = [], used = new Set();
+  for (let i = 0; i < words.length; i++) {
+    const two = words[i] + (words[i + 1] || ''), pick = (w) => {
+      for (const v of [w, w.replace(/ies$/, 'y'), w.replace(/(?:ves)$/, 'f'), w.replace(/es$/, ''), w.replace(/s$/, ''), { mice: 'mouse', wolves: 'wolf', foxes: 'fox', men: 'man', women: 'woman', children: 'child', geese: 'duck' }[w]]) {
+        const known = v && (PLACED.has(v) ? v : Object.hasOwn(ALIASES, v) && PLACED.has(ALIASES[v]) ? ALIASES[v] : null);
+        if (known) return { name: known, as: v };
+      }
+      return null;
+    };
+    let hit = words[i + 1] && pick(two), span = 2;
+    if (!hit) [hit, span] = [pick(words[i]), 1];
+    if (!hit || ['world', 'home', 'fire', 'cherry', 'lily'].includes(words[i]) || (hit.name === 'autumn' && !/maple/.test(words[i])) || (hit.name === 'star' && words[i] === 'stars') || (hit.name === 'lantern' && !/lantern|lamp|light/.test(words[i]))) continue;
+    // Numbers and colours stand before the thing: "two small red birds".
+    let n = 0, colour = null;
+    for (let k = i - 1; k >= Math.max(0, i - 5); k--) {
+      if (found.some((f) => f.at === k) || ['and', 'with', 'in', 'on', 'under', 'by', 'at', 'near', 'over'].includes(words[k])) break;
+      const c = C.read(words[k]);
+      if (c && !colour && !['rose', 'sky', 'sea', 'gold'].includes(words[k])) [colour] = [c], used.add(k);
+      else if (NUMBERS[words[k]]) n = Math.max(n, NUMBERS[words[k]]);
+      else if (/^\d+$/.test(words[k])) n = Number(words[k]);
+    }
+    // An age belongs to the thing right behind it, and only people can be shown old.
+    const human = hit.name === 'person' || hit.name === 'portrait', age = [i - 1, i - 2].find((k) => ['old', 'elderly', 'young', 'baby'].includes(words[k]));
+    const old = human && /old|elderly/.test(words[age]), fits = old || (words[age] === 'young' && (human || CREATURES[hit.name])) || (words[age] === 'baby' && CREATURES[hit.name]);
+    if (fits) used.add(age);
+    const plural = words[i + span - 1] !== hit.as && /s$|mice|men|geese|ren$/.test(words[i + span - 1]);
+    found.push({ name: hit.name, as: hit.as, n: Math.min(12, n > 1 ? n : plural ? 3 : 1), many: plural && !(n > 1), old, baby: words[age] === 'baby', colour, at: i, end: i + span - 1 });
+    for (let k = i; k < i + span; k++) used.add(k);
+    i += span - 1;
+  }
+  // "A cup of coffee" is one cup, "a portrait of a woman" one face.
+  for (let i = found.length - 1; i > 0; i--) {
+    const [a, b] = [found[i - 1], found[i]];
+    if (words[a.at + 1] !== 'of' || b.at > a.at + 4) continue;
+    if (a.name === 'portrait' && b.name === 'person') (a.as = b.as), (a.old ||= b.old), (a.words = b.words);
+    else if (a.name === 'vase' || a.name === 'bowl') ; // what is in it is drawn with it
+    else if (a.name !== b.name) continue;
+    found.splice(i, 1);
+  }
+  return { found, used };
+}
+
+/** What a person wears and looks like: "with a long white beard and glasses". @returns words for the scene */
+function looks(take, text) {
+  const out = [], re = /\b(?:(?:with|and|wearing|has|in) )*(?:an? |his |her |the )?((?:(?:long|short|curly|white|grey|gray|black|brown|blond|blonde|red|ginger|bushy|big|round) )*)(beard|glasses|spectacles|hat|hair)\b/;
+  for (let m, rest = text; (m = re.exec(rest)); rest = rest.replace(m[0], ' ')) {
+    const words = m[1].split(' ').filter(Boolean), shade = words.find((w) => C.read(w));
+    // The colour of a hat or of glasses is not something we can show.
+    if (shade && /hat|glasses|spectacles/.test(m[2])) continue;
+    take(new RegExp(`\\b${m[0].trim()}\\b`));
+    if (m[2] !== 'hair') out.push(m[2] === 'spectacles' ? 'glasses' : m[2]);
+    else out.push(...words.filter((w) => ['long', 'short', 'curly'].includes(w)));
+    if (shade) out.push(`${shade} hair`);
+  }
+  return out;
+}
+
+/**
+ * Puts the things of a picture in their places: what it is about is the largest
+ * and stands in the middle, the rest goes round it as large as it is in life.
+ * @returns [{ f, x, y, size, behind }]
+ */
+function layOut(found, { front, ratio, floating, fixed, bare, rnd, sunside }) {
+  const [main, ...rest] = found, near = (v, d) => v + (rnd() - 0.5) * 2 * d;
+  const wide = (f, size) => (size * (WIDE[f.name] || 0.85)) / ratio;
+  const crowd = (n) => (n > 9 ? 0.36 : n > 6 ? 0.42 : n > 3 ? 0.52 : n > 2 ? 0.64 : n > 1 ? 0.78 : 1);
+  const own = SIZE[main.name] || 46, whole = main.n === 1 && !rest.length;
+  let lead = own * crowd(main.n) * (bare ? (whole ? 82 / own : 1.5) : rest.length ? 0.96 : 1) * (main.baby ? 0.84 : 1) * (main.pose ? 1.2 : 1);
+  // Alone on a sheet it needs air all round: tails and the white rim of a sticker as well.
+  lead = bare ? Math.min(lead, 82, (80 * ratio) / (WIDE[main.name] || 0.95)) : Math.min(lead, 86);
+  const sizeOf = (f) => {
+    const life = Math.sqrt((METRES[f.name] || 1) / (METRES[main.name] || 1));
+    const size = lead * Math.max(0.2, Math.min(0.8, life)) * crowd(f.n) * (f.baby ? 0.7 : 1);
+    // Never more room than the thing it is about.
+    return Math.max(AIR.has(f.name) ? 9 : 7, Math.min(size, lead * Math.sqrt((0.8 * Math.max(0.85, WIDE[main.name] || 0.85)) / (WIDE[f.name] || 0.85))));
+  };
+  const lay = (k) => {
+    const out = [], flies = (f) => !bare && AIR.has(f.name), y0 = floating ? (whole ? 72 : 70) : front;
+    const step = wide(main, lead * k) * 0.94;
+    let left = 50 - (step * main.n) / 2, right = 50 + (step * main.n) / 2;
+    for (let i = 0; i < main.n; i++) {
+      const row = main.n > 4 && i % 2, x = left + step * (i + 0.5);
+      // A flock is spread over the sky, and what stands on the ground stands in a row, or in two.
+      if (flies(main)) out.push({ f: main, x: main.n > 1 ? 14 + (72 * (i + 0.5)) / main.n : x, y: main.n > 1 ? near(i % 2 ? 40 : 60, 5) : whole ? 72 : 62, size: lead * k * near(1, 0.06) });
+      else out.push({ f: main, x, y: y0 - (row ? 6 : 0) - (floating && main.n > 1 ? (i % 2 ? 22 : -6) : 0), size: lead * k * (row ? 0.88 : 1) * near(1, main.n > 1 ? 0.03 : 0.02) });
+    }
+    const half = (right - left) / 2;
+    let side = sunside === 18 ? 1 : -1, high = 0, foot = [0, 0];
+    for (const f of rest) for (let i = 0; i < f.n; i++, side = -side) {
+      const size = sizeOf(f) * k, w = wide(f, size), large = (METRES[f.name] || 1) > (METRES[main.name] || 1) * 1.6, low = size < lead * k * 0.6;
+      if (flies(f)) { out.push({ f, x: 50 + side * Math.min(40, half + w * 0.7 + 4 + high * 5), y: (large ? 46 : 52) - (high++ % 3) * 11, size: Math.min(size, 30) }); continue; }
+      if (floating) { out.push({ f, x: 50 + side * Math.min(38, half + w * 0.6 + 2), y: 38 + (high++ % 3) * 22, size }); continue; }
+      if (f.over) { out.push({ f, x: 50 + side * (half * 0.9 + 9), y: y0 - 4, size: Math.min(86, lead * 1.7), behind: true }); continue; }
+      if (low && !large) {
+        // At its feet, a little in front.
+        const n = foot[side > 0 ? 1 : 0]++, x = 50 + side * (half * 0.72 + w * (0.5 + n * 0.96));
+        out.push({ f, x, y: Math.min(98, y0 + 3 + (n % 2) * 1.5), size });
+        [left, right] = [Math.min(left, x - w / 2), Math.max(right, x + w / 2)];
+        continue;
+      }
+      const x = side > 0 ? right + w * (large ? 0.36 : 0.46) : left - w * (large ? 0.36 : 0.46);
+      out.push({ f, x, y: large ? y0 - (BUILT.has(f.name) ? 11 : 8) : y0, size, behind: large });
+      if (side > 0) right = x + w / 2; else left = x - w / 2;
+    }
+    return { out, left, right };
+  };
+  let done = lay(1);
+  const room = bare ? 96 : 92;
+  if (done.right - done.left > room) done = lay(room / (done.right - done.left));
+  // The whole group stands in the middle; one thing alone stands on a third when there is something behind it to look at.
+  const shift = 50 - (done.left + done.right) / 2 + (whole && !bare && !floating && ratio > 1.2 && !BUILT.has(main.name) && !STILL.has(main.name) && main.name !== 'christmastree' && main.name !== 'portrait' && !fixed ? (sunside === 18 ? 10 : -10) : 0);
+  return done.out.map((p) => (AIR.has(p.f.name) && !bare && p.f !== main ? p : { ...p, x: p.x + shift }));
+}
+
+/**
+ * @param options seed for another arrangement of the same, alone for things without scenery, say for lettering, ratio of width to height
+ * @returns { script, sure, missed } or null when no part of the wish is known.
+ * `missed` are words that matter and that the scene cannot show; `sure` means there are none.
+ */
+function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5 } = {}) {
+  const t = ` ${String(wish).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim();
+  const rnd = random(`${seed}`), pick = (...a) => a[Math.floor(rnd() * a.length)], near = (v, d) => Math.round((v + (rnd() - 0.5) * 2 * d) * 10) / 10;
+  let { found, used } = subjects(t);
+  const words = t.split(/\s+/), missed = [];
+  let left = words.map((w, i) => (used.has(i) ? '' : w)).join(' ');
+  const take = (re) => { const hit = re.test(left); left = left.replace(new RegExp(re.source, 'g'), ' '); return hit; };
+
+  // A field of one flower is a place, whatever stands in it: "a tulip field", "a girl among sunflowers".
+  let field = null;
+  const isField = (f) => FLOWERY.has(f.name) && f.name !== 'flower' && (/^(?:fields?|meadow|garden|bed)$/.test(words[f.end + 1] || '') || (f.many && (/\bfields?\b/.test(t) || found.length === 1 || /^(?:in|on|through|among|between|with)$/.test(words[f.at - 1] || ''))));
+  const rows = found.find(isField);
+  if (rows && !/\bvase\b/.test(t)) (field = rows), (found = found.filter((f) => f !== rows)), take(/\b(?:fields?|meadow|garden|bed|full)\b/);
+  if (found.length > 1) found = found.filter((f) => !(f.name === 'flower' && /^(?:meadow|field|garden|bed)$/.test(words[f.end + 1] || '')));
+  // "In a field of flowers" is where it is, not what it is about.
+  if (found.length > 1 && /\b(?:in|on|through|among|between|with|by) (?:a |the |some )?(?:(?:field|meadow|garden|sea|lots|bed) (?:full )?of )?(?:\w+ )?(?:flowers|daisies|tulips|sunflowers|roses|poppies)\b/.test(t)) {
+    const rest = found.filter((f) => !FLOWERY.has(f.name) || f.n === 1);
+    if (rest.length) found = rest;
+  }
+  const flowery = /\b(?:flowers|daisies|tulips|sunflowers|roses|poppies)\b/.test(t);
+
+  // Who stands in what, or on it. What we cannot show that way is missed, never put beside it.
+  let seat = null, pad = false;
+  for (const f of [...found]) {
+    const before = words.slice(Math.max(0, f.at - 4), f.at), prep = before.findLastIndex((w) => ['in', 'on', 'inside', 'into', 'onto', 'atop', 'under', 'underneath', 'below'].includes(w));
+    if (prep < 0 || before.slice(prep + 1).some((w) => ['and', 'with', 'of', 'front', 'top'].includes(w) && w !== 'top')) continue;
+    const who = found.find((o) => o !== f && o.at < f.at), word = before[prep];
+    if (!who) continue;
+    if (/under|below/.test(word)) { if (TREEISH.has(f.name)) f.over = true; else missed.push(`${word} ${f.as}`); continue; }
+    if (f.name === 'vase' && who.name === 'flower') { found = found.filter((o) => o !== who); continue; }
+    if (f.name === 'bowl' && who.name === 'bowl') { found = found.filter((o) => o !== f); continue; }
+    const on = TREEISH.has(f.name) || f.name === 'branch' ? 'branch' : ['house', 'cabin'].includes(f.name) && word === 'on' ? 'roof' : f.name;
+    const lands = FLOWERY.has(on) && (who.name === 'butterfly' || who.name === 'bee');
+    if ((SEATS[on] && (word !== 'in' || on === 'branch') && SITTERS.has(who.name) && who.n < 4 && !(on === 'mushroom' && METRES[who.name] > 0.35)) || lands) seat = { on, who, f, lands };
+    else missed.push(`${word} ${f.as}`);
+  }
+  if (seat) found = found.filter((f) => f !== seat.f && !(f.name === 'house' && seat.on === 'roof')), take(/\btop\b/);
+  if (/\blily ?pads?\b/.test(t) && found[0]?.name === 'frog') (pad = true), take(/\b(?:lily ?pads?|on a|on)\b/);
+
+  // Poses: only those that are drawn so.
+  for (const f of found) {
+    const can = (set, re) => { if (!set.has(f.name) || !re.test(left)) return false; take(re); return true; };
+    if (can(SLEEP, /\b(?:sleeping|asleep|sleepy|napping|snoozing|dozing)\b/)) f.pose = 'asleep';
+    else if (can(CURL, /\b(?:lying(?: down)?|resting|curled up|relaxing)\b/)) f.pose = 'lying';
+    else if (can(SITTERS, /\b(?:sitting|sat|perched|perching)\b/)) f.pose = '';
+    if (!CURL.has(f.name)) take(/\bstanding\b/);
+    if (['rocket', 'balloon', 'butterfly', 'bee', 'bird', 'bat'].includes(f.name)) take(/\b(?:flying|floating|past)\b/);
+    if (['fish', 'whale', 'octopus', 'turtle', 'duck'].includes(f.name)) take(/\bswimming\b/);
+    if (f.name === 'person' || f.name === 'portrait') f.dress = looks(take, left);
+  }
+  const has = (name) => found.some((f) => f.name === name), alive = found.some((f) => CREATURES[f.name] || f.name === 'person');
+  // Ours carries a basket; one on a string is another thing.
+  if (has('balloon') && !take(/\bhot air\b/) && (alive || !/\b(?:over|above|flying|floating|(?:in|through) the (?:sky|air|clouds))\b/.test(t))) missed.push('balloon');
+  if (has('blossom')) take(/\bcherry\b/);
+  if (has('umbrella') && alive) missed.push('umbrella');
+  if (/\b(?:in|on|above) the clouds\b/.test(t) && !found.every((f) => AIR.has(f.name) || f.name === 'rocket')) missed.push('clouds');
+  if (has('christmastree')) take(/\b(?:lights?|decorations?|decorated|baubles)\b/);
+  if (has('planet')) take(/\brings?\b/);
+  if (has('lighthouse')) take(/\b(?:on )?(?:a |the )?(?:rocky |high )?(?:cliffs?|rocks?|coast)\b/), (found = found.filter((f) => f.name !== 'rock'));
+  if (has('vase')) take(/\bflowers?\b/);
+  if (has('cake')) take(/\b(?:birthday|candles?)\b/);
+  if (has('bowl')) take(/\bfruits?\b/);
+  const pair = /\b(\w+) and (\w+)\b/.exec(t); // "a red and blue parrot" has two colours, and we have one
+  if (found.length && pair && C.read(pair[1]) && C.read(pair[2])) missed.push(pair[0]);
+
+  const place = pad ? 'pond' : PLACES.find(([re]) => re.test(left))?.[1] || (field ? 'field' : flowery && found.length && !found.some((f) => FLOWERY.has(f.name) || STILL.has(f.name)) ? 'meadow' : undefined);
+  take(/\bfull (?=moon)/);
+  const dark = take(/\bdark (?=forest|woods?|night|sky|sea)/);
+  const night = /\bmoon/.test(t) && place !== 'moon', rainbow = take(/\brainbows?\b/), aurora = take(/\b(?:aurora|northern lights)\b/), fall = take(AUTUMN);
+  const rain = /\b(?:rain|rainy|raining|storm|stormy)\b/.test(t), snowing = /\bsnow(?:y|ing)?\b/.test(t), fog = /\b(?:fog|foggy|mist|misty)\b/.test(t);
+  let time = aurora ? 'night' : TIMES.find(([re]) => re.test(left.replace(/\bon the moon\b/, '')))?.[1];
+  if (dark) time ||= 'night';
+  for (const [re] of [...PLACES, ...TIMES]) take(re);
+  // The colour of the dress is the colour of whoever wears it.
+  const worn = /(\w+) (?:dress|shirt|coat|jacket|sweater|jumper|t shirt)\b/.exec(left), who = found.find((f) => f.name === 'person');
+  if (who && worn && C.read(worn[1])) {
+    who.colour ||= C.read(worn[1]);
+    take(new RegExp(`\\b(?:wearing )?(?:a |an )?${worn[0]}\\b`));
+  }
+  take(/\b(?:sun|sky|clouds?|river|road|path|water|trees?|flowers?)\b/);
+  missed.push(...left.split(/\s+/).filter((w) => w && !PLAIN.has(w) && !C.read(w) && !/^\d+$/.test(w)));
+  if (!found.length && !place && !time && !fall && !rainbow) return null;
+
+  // Of two animals named together the one that is larger in life leads: "a mouse and an elephant".
+  const both = found.filter((f, i) => (CREATURES[f.name] || f.name === 'person') && (!i || words.slice(found[0].end + 1, f.at).includes('and')));
+  if (both.length > 1) found = [...both.sort((a, b) => (METRES[b.name] > METRES[a.name] * 1.6 ? 1 : METRES[a.name] > METRES[b.name] * 1.6 ? -1 : a.at - b.at)), ...found.filter((f) => !both.includes(f))];
+  const main = found[0], kind = main?.name;
+  const where = place || (seat?.on === 'roof' ? 'city' : seat ? 'hills' : SPACE.has(kind) ? 'space' : SEA.has(kind) && kind !== 'crab' ? 'reef' : kind === 'boat' || kind === 'ship' || kind === 'lighthouse' ? 'sea' : kind === 'crab' || kind === 'palm' ? 'beach' : kind === 'cactus' ? 'desert' : kind === 'penguin' || kind === 'snowman' || kind === 'snowpine' || kind === 'christmastree' ? 'snow' : kind === 'lantern' ? 'city' : STILL.has(kind) || kind === 'portrait' ? 'still' : fall ? 'hills' : time === 'winter' ? 'snow' : 'hills');
+  time ||= where === 'reef' ? 'underwater' : where === 'space' || where === 'moon' ? 'space' : kind === 'christmastree' || kind === 'hauntedhouse' || kind === 'bat' || kind === 'ghost' || seat?.on === 'roof' ? 'night' : where === 'snow' ? 'winter' : where === 'still' ? 'studio' : where === 'city' ? pick('dusk', 'day') : 'day';
+  if (kind === 'christmastree' && time === 'winter') time = 'night';
+  if (where === 'reef') time = 'underwater';
+  if (where === 'space' || where === 'moon') time = 'space';
+  const late = ['night', 'dusk'].includes(time), sunside = pick(18, 78), white = where === 'snow' || time === 'winter' || (snowing && where !== 'moon');
+  const s = [];
+  const sky = () => {
+    s.push(`sky ${time}`);
+    if (late || night) s.push(`moon ${sunside} ${near(20, 4)} ${near(7, 1)}${rnd() < 0.3 ? ' crescent' : ''}`);
+    else if (['day', 'dawn', 'winter'].includes(time)) s.push(`sun ${sunside} ${time === 'dawn' ? 44 : near(18, 4)} ${near(6, 0.8)}`);
+    else if (time === 'sunset') s.push(`sun ${sunside === 18 ? 30 : 68} 50 7`);
+    if (aurora) s.push('aurora');
+    if (!aurora && !late) s.push(`clouds ${time === 'overcast' || time === 'storm' ? 8 : Math.round(near(5, 1.4))}`);
+    if (rainbow) s.push('rainbow 50 68 56');
+  };
+  // Where the main thing stands: a third from the side when there is something to look at behind it.
+  let front = 90, back = [], over = [];
+  const treeKind = fall ? 'autumn' : white ? 'snowpine' : pick('tree', 'oak'), afloat = ['boat', 'ship', 'duck'].includes(kind);
+  const make = {
+    hills() { sky(); s.push(`hills ${near(62, 2)} ${fall ? '#c9a052 ' : ''}3 14${rnd() < 0.5 && !fall ? ' trees' : ''}`); if (!seat && (!BUILT.has(kind) || rnd() < 0.6)) s.push(`${/river/.test(t) ? 'river' : 'road'} ${sunside === 18 ? 72 : 30} 63 28${sunside === 18 ? ' left' : ''}`); back.push(`scatter ${fall ? 13 : 8} ${treeKind} 2 65 96 12 ${near(17, 2)}${fall ? ' orange gold rust' : ''}`); if (!fall && !white) over.push(`flowers 92 ${late ? 14 : 34}`); },
+    meadow() { sky(); s.push(`hills ${near(58, 2)} 3 12 trees`); back.push(`scatter 5 ${pick('blossom', 'tree')} 4 62 92 6 19`); over.push('meadow 80 90'); front = 91; },
+    // Small and close together far away, large in front: rows that lead into the distance.
+    field() { sky(); s.push(`hills 58 ${near(2, 0)} 9 trees`, 'ground 64 #5f9a48'); const c = field.colour ? ` ${field.colour}` : field.name === 'tulip' ? ' #e8445a #f7a928 #ec7fa9' : field.name === 'lavender' ? ' #8f6fd0 #7d5cc4' : ''; for (const [n, y, h, size] of [[60, 65, 3, 4], [54, 69, 4, 6.5], [44, 75, 5, 10]]) back.push(`scatter ${n} ${field.name} -2 ${y} 104 ${h} ${size}${c}`); over.push(`scatter 26 ${field.name} -2 86 104 6 15${c}`, `scatter ${main ? 9 : 14} ${field.name} -2 99 104 6 ${main ? 20 : 27}${c}`); front = 86; },
+    mountains() { sky(); s.push(`mountains ${near(62, 2)} ${pick('#6f7fae', '#7a7fb0', '#64789c')} 40 5`, `hills 68${white ? ' white' : ''} 2 6`); if (!main) s.push(`lake ${near(50, 6)} 80 ${near(62, 6)}`); back.push(`scatter 16 ${white ? 'snowpine' : fall ? 'autumn' : 'pine'} 0 69 100 5 15${fall ? ' orange gold rust' : ''}`); over.push(...(rnd() < 0.7 ? [`${white ? 'snowpine' : 'pine'} ${sunside === 18 ? 95 : 5} 99 ${near(56, 4)}`] : [])); },
+    pond() { sky(); s.push(`hills 56 3 9 trees`); back.push(`scatter 9 ${treeKind} 0 62 100 3 17`); s.push('sea 65 #4a9a9c'); front = 89; },
+    lake() { sky(); s.push(`mountains 58 #7a8ab4 26 5`, 'hills 63 3 6', `lake 50 78 86`); back.push(`scatter 10 ${treeKind === 'tree' ? 'pine' : treeKind} 0 64 100 4 15`); over.push('grass 96 60 7'); front = afloat ? 83 : 95; },
+    sea() { sky(); if (rnd() < 0.6) s.push(`mountains 60 ${pick('#7a86b4', '#8a7fb0')} 13 7 bare`); s.push('sea 60'); if (kind === 'lighthouse') s.push(`blob #6f6a76 -4 104 -2 86 14 80 34 82 46 90 54 104`); if (!late) back.push(`bird ${near(46, 6)} 26 5 white`, `bird ${near(56, 5)} 20 4 white flip`); front = 84; },
+    beach() { sky(); s.push(`sea 56 ${pick('#2f9fc4', '#2f8fc4')}`, 'beach 79'); if (kind !== 'palm') over.push(`palm ${sunside === 18 ? 91 : 9} 94 72${sunside === 18 ? ' flip' : ''}`); back.push(`boat ${near(62, 8)} 65 12 white`); front = 94; },
+    forest() { sky(); const k = fall ? 'autumn' : white ? 'snowpine' : /jungle/.test(t) ? 'palm' : 'pine'; s.push(`forest 66 30 ${k}`, 'fog 68'); back.push(`scatter 7 ${k === 'pine' ? 'oak' : k} 0 76 100 8 34${fall ? ' orange gold rust' : ''}`); over.push(`grass 95 70 6`, ...(white ? [] : ['mushroom 12 97 9 red', 'mushroom 16 98 6 red'])); front = 93; },
+    city() { sky(); s.push(`city 82 ${late ? '#5b5f8f' : '#7f8db4'} 48 3`, `floor 84 ${late ? '#4d4a63' : '#c3c0c8'}`); if (kind !== 'lantern' && !seat) over.push(`lantern ${sunside === 18 ? 90 : 10} 97 58`); front = 95; },
+    desert() { s.push(`sky ${time}`); s.push(time === 'day' ? `sun ${sunside} 18 7` : late ? `moon ${sunside} 20 7` : `sun ${sunside === 18 ? 30 : 68} 47 7`); s.push('dunes 60'); if (kind !== 'cactus') back.push('cactus 14 82 26', 'cactus 84 76 17'); back.push('rock 74 90 7 #b98a5e', 'rock 22 94 5 #b98a5e'); front = 92; },
+    snow() { time = ['day', 'studio'].includes(time) ? 'winter' : time; sky(); s.push(`mountains 58 #8fa3c8 26 5`, `forest 65 20 snowpine`, 'hills 70 white 2 5'); if (!found.some((f) => BUILT.has(f.name)) && kind !== 'christmastree' && rnd() < 0.6) back.push(`cabin ${sunside === 18 ? 22 : 80} 79 20`); if (kind !== 'christmastree') over.push(`snowpine ${sunside === 18 ? 4 : 96} 99 ${near(58, 4)}`); over.push('snow 120'); front = 93; },
+    reef() { s.push('sky underwater', 'bubbles', 'ground 85'); back.push('scatter 8 rock 2 88 96 10 8 #6a7fa8', ...(kind === 'fish' ? [] : ['scatter 6 fish 8 18 84 38 9 orange yellow coral'])); s.push(...[6, 14, 88, 95].map((x) => `brush marker ${near(1.4, 0.3)} ${pick('#3fa57e', '#d9607c', '#e08a4a')} ${x} 90 ${x + 1.5} 78 ${x - 1} 68 ${x + 1} ${near(56, 6)}`)); front = kind === 'octopus' || kind === 'crab' ? 93 : 70; },
+    space() { s.push('sky space', 'nebula', 'stars 220'); if (!SPACE.has(kind) || kind === 'rocket') found.some((f) => f.name === 'planet') || back.push(`planet ${sunside} ${near(38, 5)} 24`, `moon ${100 - sunside} 18 4`); else back.push(`moon ${sunside} 20 6`, `rocket ${100 - sunside} 84 20 turn:28`); front = kind === 'rocket' ? 76 : 78; },
+    moon() { s.push('sky space', 'stars 200', `earth ${sunside} 40 24`, 'ground 74 #b4b2c4', ...[[16, 82, 7], [82, 80, 5], [66, 92, 8], [30, 95, 5]].flatMap(([x, y, r]) => [`oval ${x} ${y} ${r} ${r * 0.28} #8d8ba3 flat noline`, `oval ${x} ${y + 0.5} ${r * 0.86} ${r * 0.2} #a3a1b6 flat noline`])); front = 90; },
+    still() { const c = pick(['#fbe3d0', '#f3b79c'], ['#d6e8e4', '#7fb3ac'], ['#e8def4', '#b49ad4'], ['#fdeec2', '#f2c46a']); s.push(`paper ${c[0]} ${c[1]}`, `glow 50 46 46 white`); if (kind !== 'heart' && kind !== 'star') s.push(`floor 80 ${c[1]}`); front = kind === 'portrait' ? 100 : kind === 'heart' || kind === 'star' ? 80 : 90; },
+  };
+  // On a screen or a sheet of paper: only what they asked for, no scenery.
+  const bare = only && found.length > 0;
+  if (bare) s.push('clear'), (back = []), (front = 92);
+  else make[where]();
+  s.push(...back);
+  if (pad) s.push('oval 50 88.6 34 7 #3f8a50', 'oval 50 87.4 33 6.4 #67b45f flat noline', ...[[84, 80, 9], [15, 78, 8], [74, 70, 4], [30, 71, 4], [92, 94, 12], [7, 95, 11]].map(([x, y, r]) => `oval ${x} ${y} ${r} ${r * 0.22} #4f9a55 flat`)), (front = 89);
+
+  const line = (f, x, y, size, o = '') => {
+    const human = f.name === 'person' || f.name === 'portrait', dress = (f.dress || []).join(' '), hair = / hair/.test(dress);
+    const extra = human ? ` ${['skin', 'light skin', 'tan skin', 'dark skin', 'fair skin'][Math.floor(rnd() * 5)]}${f.old ? ' old' : ''}${hair ? '' : f.old ? ` ${pick('grey', 'white')} hair` : ` ${pick('black', 'brown', 'auburn', 'blond')} hair`}` : '';
+    const says = f.name === 'person' && /man|woman|boy|girl|child|kid/.test(f.as) ? f.as : f.name;
+    const locks = f.name === 'portrait' && !/\b(?:long|short|curly)\b/.test(dress) ? (/woman|girl/.test(f.as) ? (f.old ? ' bun' : pick(' long', ' long', ' curly', ' bun')) : f.old ? ' short' : pick(' short', ' short', ' curly')) : f.old && f.as === 'woman' && !/\b(?:long|short|curly)\b/.test(dress) ? ' bun' : '';
+    const alone = found.length === 1 && f.n === 1, turned = x > 55 && !BUILT.has(f.name) && f.name !== 'portrait' && !(alone && SPACE.has(f.name));
+    return `${says} ${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10} ${Math.round(size * 10) / 10}${f.colour ? ` ${f.colour}` : ''}${locks}${dress ? ` ${dress}` : ''}${extra}${f.pose ? ` ${f.pose}` : ''}${f.name === 'duck' && afloat && ['lake', 'sea', 'pond'].includes(where) ? ' swimming' : ''}${f.name === 'portrait' && /^(?:man|boy)$/.test(f.as) ? ' man' : ''}${turned ? ' flip' : ''}${f.name === 'rocket' && where === 'space' ? ' turn:22' : ''}${o}`;
+  };
+  if (seat) {
+    // The seat comes first, then whoever sits on it, side by side.
+    const bough = seat.on === 'branch', [up, high, small] = seat.lands ? [0.8, 64, 24] : bough && bare ? [0, 40, 50] : SEATS[seat.on], big = high * Math.min(1, ratio / 1.25), y = bough && bare ? 74 : seat.on === 'branch' ? 60 : seat.on === 'roof' ? 72 : bare ? 94 : 95;
+    // A bough reaches in from the right: its trunk stands at the edge. Without scenery there is only the bough.
+    const bx = bough && !bare ? 94 - (116 * big) / 100 / ratio : 50, cx = bough && !bare ? bx - (34 * big) / 100 / ratio : seat.lands ? 53 : 50;
+    s.push(`${seat.on} ${Math.round(bx * 10) / 10} ${y} ${Math.round(big * 10) / 10}${seat.f.colour ? ` ${seat.f.colour}` : ''}`);
+    const n = seat.who.n, size = small * (big / high) * (n > 2 ? 0.7 : n > 1 ? 0.88 : 1) * (seat.who.pose ? 1.1 : 1), step = (size * 0.84) / ratio;
+    for (let i = 0; i < n; i++) s.push(line(seat.who, cx + (i - (n - 1) / 2) * step, y - up * big, size, ' near'));
+    found = found.filter((f) => f !== seat.who);
+  }
+  const groups = found.filter((f) => !(TREEISH.has(f.name) && f.many && found.length > 1)), woods = found.filter((f) => !groups.includes(f));
+  for (const f of woods) s.push(`scatter ${Math.max(9, f.n * 2)} ${f.name} 4 70 92 10 ${Math.round((SIZE[f.name] || 50) * 0.42)}`);
+  if (groups.length && !(groups[0].many && TREEISH.has(groups[0].name))) {
+    if (!seat || bare) s.push(...layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), floating: !bare && (where === 'space' || (where === 'reef' && kind !== 'octopus' && kind !== 'crab')), bare, rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y).map((p) => line(p.f, p.x, p.y, p.size)));
+    else for (const [i, f] of groups.entries()) s.push(line(f, i % 2 ? 84 : 14, AIR.has(f.name) ? 30 : 95, (SIZE[f.name] || 44) * 0.4));
+  } else if (groups.length) s.push(`scatter 12 ${groups[0].name} 4 72 92 22 ${Math.round((SIZE[groups[0].name] || 50) * 0.62)}`);
+  if (!bare) s.push(...over);
+  if (say) s.push(`text 50 ${where === 'still' || bare ? 11 : 12} 9 "${say.replace(/["|\n]/g, '')}"${/still/.test(where) ? ' #3b2a3f' : ''}`);
+  if (bare) return { script: s.join(' | '), sure: !missed.length, missed, subject: kind };
+  if (rain) s.push('rain 90');
+  if (snowing && where !== 'snow') s.push('snow 110');
+  if (fog && where !== 'forest') s.push('fog 62');
+  if (where === 'still' && kind === 'cake') s.push('confetti 60');
+  return { script: s.join(' | '), sure: !missed.length && (!!main || !!place || !!time), missed, subject: kind || (field ? field.name : where) };
+}
+
+const SKY = [[/\b(?:sunset|evening|golden hour)\b/, 'sunset'], [/\b(?:sunrise|dawn|morning)\b/, 'dawn'], [/\b(?:dusk|twilight)\b/, 'dusk'], [/\b(?:night|midnight|dark)\b/, 'night'], [/\b(?:storm|stormy|rain|raining|rainy)\b/, 'storm'], [/\b(?:winter|snow|snowing|snowy)\b/, 'winter'], [/\b(?:day|daytime|sunny|noon)\b/, 'day'], [/\b(?:cloudy|overcast)\b/, 'overcast']];
+
+/**
+ * Changes a script as asked: another hour, one thing more, one thing less, another colour.
+ * @returns the new script, or null when that takes more than this
+ */
+function alter(script, change) {
+  const t = String(change).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const items = script.split('|').map((x) => x.trim()), nameOf = (x) => x.split(' ')[0];
+  const known = (w) => subjects(w).found;
+  let m;
+  if ((m = /^(?:now |and |also |but )*(?:add|put|give (?:him|her|it)|include|draw) (.+?)(?: (?:in|on|to|into) the (?:sky|background|foreground|picture|image|scene|left|right|front|back))?$/.exec(t))) {
+    const what = known(m[1]), sky = /\b(?:rainbow|moon|sun|clouds?|stars|snow|rain|fog|flowers|grass|aurora)\b/.exec(m[1]);
+    const rest = m[1].split(' ').filter((w) => !PLAIN.has(w) && !C.read(w) && !subjects(w).found.length && !NUMBERS[w] && !(sky && w.startsWith(sky[0].replace(/s$/, ''))));
+    if (rest.length || (!what.length && !sky)) return null;
+    if (sky && !what.length) {
+      const word = sky[0], line = { rainbow: 'rainbow 50 68 56', moon: 'moon 24 18 7', sun: 'sun 24 18 6', cloud: 'clouds 5', clouds: 'clouds 5', stars: 'stars 140', snow: 'snow 120', rain: 'rain 90', fog: 'fog 62', flowers: 'flowers 92 34', grass: 'grass 93 90', aurora: 'aurora' }[word];
+      if (['snow', 'rain', 'fog', 'flowers', 'grass'].includes(word)) items.push(line);
+      else items.splice(items.findIndex((x) => /^(?:sky|paper)\b/.test(x)) + 1, 0, line);
+      return items.join(' | ');
+    }
+    // New things take the free side.
+    const busy = items.filter((x) => PLACED.has(nameOf(x)) || ALIASES[nameOf(x)]).map((x) => Number(x.split(' ')[1])).filter(Number.isFinite);
+    const free = [18, 82, 34, 66, 50].sort((a, b) => Math.min(...busy.map((x) => Math.abs(x - b)), 99) - Math.min(...busy.map((x) => Math.abs(x - a)), 99));
+    let k = 0;
+    for (const f of what) for (let i = 0; i < Math.min(5, f.n); i++) items.push(`${f.as === f.name || CREATURES[f.name] ? f.name : f.as} ${free[k++ % free.length]} ${AIR.has(f.name) ? 26 + (k % 2) * 7 : 91} ${Math.round((SIZE[f.name] || 40) * (AIR.has(f.name) ? 0.42 : 0.62))}${f.colour ? ` ${f.colour}` : ''}`);
+    return items.join(' | ');
+  }
+  if ((m = /^(?:now |and |also |but )*(?:remove|take (?:away|out|off)|get rid of|erase|lose|without) (?:the |all the |that |his |her )?(\w+)(?: \w+)?$/.exec(t))) {
+    const name = known(m[1])[0]?.name || m[1].replace(/s$/, ''), left = items.filter((x) => { const n = nameOf(x); return !(n === name || n === `${name}s` || n.replace(/s$/, '') === name || ALIASES[n] === name || (n === 'scatter' && x.split(' ').includes(name)) || (name === 'tree' && (/^(?:pine|oak|autumn|birch|blossom|snowpine|forest)$/.test(n) || /^scatter \d+ (?:tree|oak|pine|autumn|birch|blossom|snowpine)\b/.test(x)))); });
+    return left.length < items.length && left.length ? left.join(' | ') : null;
+  }
+  if ((m = /^(?:now |and |also |but )*(?:make|paint|colou?r|turn) (?:the |his |her |its )?(\w+) (?:to )?(?:(?:dark|light|bright) )?(\w+)$/.exec(t))) {
+    const colour = C.read(t.split(' ').slice(-2).join(' ')) || C.read(m[2]), one = known(m[1])[0]?.name;
+    if (colour && one && !['it', 'that', 'this'].includes(m[1])) {
+      let hit = false;
+      const out = items.map((x) => {
+        const n = nameOf(x);
+        if (n !== one && ALIASES[n] !== one && !(n === 'scatter' && x.split(' ').includes(one))) return x;
+        hit = true;
+        return `${x.split(' ').filter((w, i) => i === 0 || !C.read(w)).join(' ')} ${colour}`;
+      });
+      return hit ? out.join(' | ') : null;
+    }
+  }
+  const hour = SKY.find(([re]) => re.test(t))?.[1], plain = t.replace(/\b(?:now|and|make|it|the|sky|at|in|a|to|be|scene|picture|time|turn|change|into|with|sun|moon|light|look|like|with|some)\b/g, '').replace(/\b(?:sunset|evening|golden hour|sunrise|dawn|morning|dusk|twilight|night|midnight|storm|stormy|rain|raining|rainy|winter|snow|snowing|snowy|day|daytime|sunny|noon|cloudy|overcast)\b/g, '').trim();
+  if (hour && !plain && items.some((x) => /^sky\b/.test(x)) && !/\b(?:underwater|space)\b/.test(items.find((x) => /^sky\b/.test(x)))) {
+    const out = items.filter((x) => !/^(?:sun|moon|clouds|stars|rain|snow)\b/.test(x)).map((x) => (/^sky\b/.test(x) ? `sky ${hour}` : x)), late = ['night', 'dusk'].includes(hour);
+    out.splice(1, 0, late ? 'moon 76 20 7' : hour === 'sunset' || hour === 'dawn' ? 'sun 70 50 7' : 'sun 76 18 6', ...(late ? [] : [`clouds ${hour === 'storm' || hour === 'overcast' ? 8 : 5}`]));
+    if (hour === 'storm') out.push('rain 90');
+    if (hour === 'winter') out.push('snow 120');
+    return out.join(' | ');
+  }
+  return null;
+}
+
+module.exports = { compose, alter, subjects, PLACES };

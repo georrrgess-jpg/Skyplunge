@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [windows-smoke, windows-web, windows-office, windows-speed]
+        script: [windows-smoke, windows-web, windows-office, windows-art, windows-speed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

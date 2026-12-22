@@ -18,6 +18,8 @@ Module._load = function (name, ...rest) {
 const part = require('../src/main/parts/tasks');
 Module._load = load;
 const spending = require('../src/main/parts/spending');
+const canvas = require('../src/main/parts/canvas');
+const art = require('../src/main/parts/art');
 
 const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 
@@ -26,21 +28,37 @@ async function whole(t, options) {
   const r = rig(t, options);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
   const heard = new Map(), sent = [], quit = [];
-  const win = new Proxy({ isDestroyed: () => false, webContents: { focus() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
+  const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }) });
   const ctx = {
     app: { getPath: () => dir, isPackaged: false }, ROOT: dir, FLOATING: {},
     screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
     eyes: { current: () => big }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
-    windows: () => ({ island: 'island' }), makeWindow: () => win,
-    send: (w, channel, data) => sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) }),
+    windows: () => ({ island: 'island' }),
+    makeWindow: (name) => {
+      if (name === 'canvas') setImmediate(() => page('canvas:ready'));
+      if (name === 'art-easel') setImmediate(() => page('canvas:easelready'));
+      return win;
+    },
+    parts: {}, ClipboardItem: class {}, clipboard: { read: async () => [], write: async () => {}, writeText: async () => {} },
+    clip: { isSecret: async () => false, keep() {}, pasted() {}, lend: async () => {}, giveBack: async () => {} },
+    send: (w, channel, data) => {
+      sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) });
+      // The pages answer at once: the board with a picture, the easel that it cannot paint here.
+      if (channel === 'canvas:export') setImmediate(() => page('canvas:made', { job: data.job, data: new Uint8Array([1]) }));
+      if (channel === 'canvas:easel') setImmediate(() => page('canvas:easeldone', { job: data.job, error: 'only pretending' }));
+    },
     listen: (_, channel, fn) => heard.set(channel, fn),
     onSettings() {}, onQuit: (fn) => quit.push(fn),
   };
   const books = spending(ctx);
   const api = part(ctx);
+  const board = (ctx.parts.canvas = canvas(ctx));
+  const { studio } = art(ctx);
   t.after(() => {
     api.close();
+    board.close();
+    page('canvas:gone'); // its clock stops
     quit.forEach((fn) => fn());
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -50,11 +68,11 @@ async function whole(t, options) {
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, api, books, ...api.inside, page, sent, last };
+  return { ...r, api, books, board, studio, ...api.inside, page, sent, last };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */
-function takers({ talk, agent, skill }) {
+function takers({ talk, agent, skill, board, studio }) {
   const seen = [];
   const tap = (o, method, name) => {
     const was = o[method].bind(o);
@@ -74,6 +92,8 @@ function takers({ talk, agent, skill }) {
   tap(jobs, 'status', 'jobs');
   tap(agent.routines, 'forget', 'jobs');
   tap(agent, 'follow', 'again');
+  for (const does of ['close', 'copy', 'save', 'view', 'look', 'lend']) tap(board, does, 'board');
+  tap(studio, 'told', 'art');
   tap(talk, 'perform', 'here');
   tap(talk, 'answer', 'question');
   tap(talk, 'sky', 'quick');

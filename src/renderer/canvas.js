@@ -228,6 +228,13 @@ bobApi.on('canvas:show', async (spec) => {
     layers.classList.remove('hush');
     setZoom(1);
     floor = { w: 0, h: 0 };
+    // The one before must not stand under the new title, nor shine through while the new one is painted.
+    if (spec.waiting) {
+      [...layers.children].forEach(forget);
+      drawn = null;
+      $('dry').width = $('wet').width = 0;
+      wait.querySelector('img')?.remove();
+    }
     if (first) (owned = false), (grown = 1);
   }
   if (first) {

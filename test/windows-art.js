@@ -1,0 +1,129 @@
+'use strict';
+// Pictures on a real Windows desktop: the board, the clipboard, the wallpaper,
+// and drawing in the real Paint with the real mouse. OpenAI is a stand-in.
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const desktop = require('../src/main/art/desktop');
+
+const OUT = path.join(__dirname, '..', 'test-output');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, info = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
+};
+
+module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake, setTyping, windows, parts }) => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const watchdog = setTimeout(() => {
+    console.log('FAIL  timed out');
+    app.exit(1);
+  }, 200000);
+  const fake = await require('./fake-images').start({ delay: 150 });
+  process.env.BOB_API_BASE = fake.base;
+  const script = [], captions = [];
+  socket.ready = async () => {};
+  socket.create = async (_body, { onDelta }) => {
+    onDelta('tool', script.length ? script.shift() : 'done ok\n');
+    await sleep(20);
+    return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
+  };
+  talk.on('caption', (c) => captions.push(c.text));
+  const { studio, easel } = parts.art, board = parts.canvas;
+  const until = async (ok, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (ok()) return true;
+    return false;
+  };
+  const settled = () => until(() => !studio.job && !agent.running, 100000);
+  const photo = async (name) => fs.writeFileSync(path.join(OUT, `${name}.png`), await eyes.full());
+
+  try {
+    settings.set({ onboarded: true });
+    await sleep(2500);
+    windows().settingsWindow?.close();
+    await wake({ keyboard: true });
+    setTyping(false);
+
+    // His own hand, watched from the first line to the last.
+    let t = Date.now();
+    await talk.submit('draw a fox in the snow at sunset, keep it free');
+    const seen = Date.now() - t;
+    await settled();
+    check('draws a picture himself, for nothing', board.current()?.title && agent.spent === 0 && !fake.asked.length, `begun after ${seen} ms, finished after ${Date.now() - t} ms`);
+    await sleep(700);
+    await photo('art-board');
+    t = Date.now();
+    await talk.submit('make it night');
+    await settled();
+    check('changes it at once', studio.now.versions.length === 2, `${Date.now() - t} ms`);
+    // The image model's part, by the stand-in.
+    await talk.submit('make a picture of a teapot');
+    await settled();
+    check('shows what the image model made', studio.version.image && !studio.version.script && agent.spent > 0, `$${agent.spent.toFixed(4)}`);
+
+    // Copied, and found again as "the picture I copied".
+    await talk.submit('draw a cat, keep it free');
+    await settled();
+    await board.copy();
+    const back = await studio.copied();
+    const size = back && (await easel.read({ src: back, most: 4000 }));
+    check('a copied picture can be worked on', size?.width > 600, size ? `${size.width}x${size.height}` : 'nothing on the clipboard');
+
+    if (process.platform === 'win32') {
+      const before = desktop.get(), said = await studio.wallpaper(false);
+      const set = desktop.get();
+      check('becomes the wallpaper', said.ok && /\.png$/i.test(set) && set !== before, `${said.text} ${set}`);
+      const undone = await studio.wallpaper(true);
+      check('and the old wallpaper comes back', before ? desktop.get() === before : !undone.ok, before || 'there was none');
+      board.close();
+
+      // Paint: the canvas is the white area in its window.
+      spawn('mspaint.exe', { detached: true, stdio: 'ignore' }).unref();
+      const open = await until(() => /paint/i.test(input.foregroundTitle()), 15000);
+      check('Paint opens', open, input.foregroundTitle());
+      if (open) {
+        await sleep(1500);
+        const shot = await eyes.grab(), px = await easel.read({ src: shot.dataUrl, most: 4096 });
+        const white = (x, y) => { const i = (y * px.width + x) * 4; return px.data[i] > 249 && px.data[i + 1] > 249 && px.data[i + 2] > 249; };
+        // The longest white run in the middle of the window tells where the canvas is.
+        const { x, y, width, height } = input.windowInfo(input.foreground()), kx = px.width / shot.bounds.width, ky = px.height / shot.bounds.height;
+        const row = Math.round((y - shot.bounds.y + height * 0.55) * ky);
+        let left = 0, right = 0;
+        for (let i = Math.max(0, Math.round((x - shot.bounds.x) * kx)), from = i, to = Math.min(px.width - 1, Math.round((x - shot.bounds.x + width) * kx)); i <= to; i++) {
+          if (!white(i, row)) from = i + 1;
+          else if (i - from > right - left) (left = from), (right = i);
+        }
+        let top = row, bottom = row;
+        const mid = (left + right) >> 1;
+        while (top > 0 && white(mid, top - 1)) top--;
+        while (bottom < px.height - 1 && white(mid, bottom + 1)) bottom++;
+        const box = [left + 6, top + 6, right - 6, bottom - 6];
+        check('finds the canvas', right - left > 200 && bottom - top > 150, box.join());
+        t = Date.now();
+        script.push(`canvas ${box.join(' ')} draw a cat +free\ndone There it is.\n`);
+        talk.submit('scripted test request');
+        await sleep(100);
+        await settled();
+        const took = Math.round((Date.now() - t) / 1000);
+        await photo('art-paint');
+        const after = await easel.read({ src: (await eyes.grab()).dataUrl, most: 4096 });
+        let drawn = 0, orange = 0;
+        for (let v = box[1]; v < box[3]; v++) for (let u = box[0]; u < box[2]; u++) {
+          const i = (v * after.width + u) * 4, [r, g, b] = after.data.slice(i, i + 3);
+          if (r + g + b < 690) drawn++;
+          if (r > 200 && g > 90 && g < 190 && b < 130) orange++;
+        }
+        const share = drawn / ((box[2] - box[0]) * (box[3] - box[1]));
+        check('draws in Paint with the mouse', share > 0.01 && took < 90, `${(share * 100).toFixed(1)}% covered in ${took} s. ${agent.lastReport || ''}`);
+        console.log(`NOTE  colours picked by name: ${orange > 200 ? 'yes' : 'no, black lines only'}`);
+      }
+    }
+  } catch (e) {
+    check('no errors', false, e.stack);
+  }
+  clearTimeout(watchdog);
+  console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);
+  await fake.close();
+  app.exit(results.every(Boolean) && results.length ? 0 : 1);
+};

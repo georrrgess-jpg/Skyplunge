@@ -1,0 +1,614 @@
+'use strict';
+// Bob's studio: takes a wish to a finished picture, keeps every version of it,
+// and changes it when asked. Decides who paints: the image model, or this
+// machine when that is free, forbidden or out of reach.
+const crypto = require('crypto');
+const { commission, changePrompt, ideas, FORMATS, titleOf } = require('./direct');
+const { STYLES, findStyle } = require('./styles');
+const { compose, alter } = require('./compose');
+const { paint, count, GUIDE } = require('./scene');
+const { cleanSvg } = require('./clean-svg');
+const { look, sharpness, calmPlace, namedPlace } = require('./check');
+const { timeFor } = require('./trace');
+const { Aborted } = require('../input');
+const wishes = require('./wish');
+const hand = require('./hand');
+
+const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
+const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
+const LINES = new Set(['ink', 'pencil', 'colouring', 'chalk', 'blueprint']);
+const NUDGE = 24; // pixels: further than a mouse moves when the table is bumped
+const ASK_ABOVE = 0.15; // dollars for one wish, above which he asks first
+const OUT_OF_REACH = new Set(['noaccess', 'nokey', 'quota', 'network', 'rate', 'auth', 'timeout', 'broken']);
+const WHY = {
+  noaccess: 'Your OpenAI account can’t make pictures yet, so I drew it myself.', nokey: 'I drew this one myself.', quota: 'Your OpenAI account is out of credit, so I drew it myself.',
+  network: 'I can’t reach OpenAI right now, so I drew it myself.', rate: 'OpenAI is busy, so I drew it myself.', auth: 'OpenAI didn’t accept the key, so I drew it myself.', timeout: 'That took too long, so I drew it myself.', broken: 'The picture didn’t arrive, so I drew it myself.',
+};
+const stopped = (e) => e?.code === 'stopped' || e?.name === 'AbortError' || e?.name === 'Aborted';
+const cents = (usd) => (usd < 1 ? `${Math.max(1, Math.round(usd * 100))} cents` : `$${usd.toFixed(2)}`);
+const lower = (s) => (/^[A-Z][a-z]/.test(s) && !/^(?:[A-Z][a-z]+ ){1,}[A-Z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** "draw my boat" is under way as "Drawing your boat". */
+function doing(c) {
+  const s = (c?.subject || '').replace(/\bmy\b/gi, 'your').replace(/\bour\b/gi, 'your');
+  return !s || /^(?:for|about|with|that|to)\b/i.test(s) || s.length > 70 ? 'Working on it' : `Drawing ${lower(s)}`;
+}
+
+class Studio {
+  /**
+   * @param deps board, maker (images.js), easel { read, picture, crop, grid, effect }, trace(image, options), agent, talk,
+   *   screenSize() [w, h] of the user's display, grab() the live screen for finding a calm place, desktop { get, set }, copied() the copied picture or null
+   */
+  constructor(deps) {
+    Object.assign(this, deps);
+    this.now = null; // { id, c, versions, at, touched, loose }
+    this.job = null; // what is being made
+    this.sent = new Set(); // copied pictures that may go to OpenAI, by their fingerprint
+    this.board.onAction(({ id, action }) => {
+      if (id !== this.now?.id) return;
+      const wish = this.ideas().find((i) => i.id === action);
+      if (wish) this.press(wish.say);
+    });
+  }
+
+  get version() {
+    return this.now?.versions[this.now.at] || null;
+  }
+
+  ideas() {
+    const { now, version } = this;
+    const [, sky] = /\bsky (night|dusk|day|dawn|sunset|winter|storm|overcast)/.exec(version?.script || '') || [];
+    return now ? ideas(version.c, { hand: !!version.script, hour: /night|dusk/.test(sky) ? 'night' : sky && version.c.style !== 'blueprint' ? 'day' : '', versions: now.versions.length }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
+  }
+
+  // ------------------------------------------------------------ one at a time ---
+  /** Runs one piece of work that every stop ends, however it is said. */
+  async work(fn, { signal, title } = {}) {
+    this.job?.stop.abort();
+    const stop = new AbortController(), job = (this.job = { stop, title }), { epoch } = this.talk;
+    const outer = () => stop.abort();
+    signal?.addEventListener('abort', outer, { once: true });
+    if (signal?.aborted) stop.abort();
+    const watch = setInterval(() => {
+      // Said "stop", went to rest, or closed the board while it was still empty.
+      if (this.talk.epoch !== epoch || (job.id && !this.board.current())) stop.abort();
+    }, 60);
+    try {
+      return await fn(stop.signal, job);
+    } catch (e) {
+      this.leave(job);
+      if (e.code === 'refused') return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      if (stopped(e) || stop.signal.aborted) return { ok: false, stopped: true, text: '', error: e };
+      throw e;
+    } finally {
+      clearInterval(watch);
+      signal?.removeEventListener('abort', outer);
+      if (this.job === job) this.job = null;
+    }
+  }
+
+  /** Nothing half done stays behind: back to the picture before, or an empty table. */
+  leave(job) {
+    if (!job.id || this.board.current()?.id !== job.id) return;
+    if (this.now?.id === job.id && this.version) this.show();
+    else this.board.close(job.id);
+  }
+
+  async ask(question) {
+    if (!this.agent.running) this.agent.halted = false;
+    return (await this.agent.askApproval(question)).yes;
+  }
+
+  /** May this be spent? Beyond the budget, or for something dear, he asks. */
+  async afford(usd, what) {
+    const { agent } = this, over = agent.spent + usd > agent.limit;
+    if (!over && usd < ASK_ABOVE) return true;
+    const yes = await this.ask(over ? `${what} costs about ${cents(usd)}, and you’ve used $${agent.spent.toFixed(2)} this session. Go ahead?` : `${what} will cost about ${cents(usd)}. Go ahead?`);
+    if (yes && over) agent.limit = agent.spent + usd + this.budget();
+    return yes;
+  }
+
+  /** For the maker: when it has to go on with a dearer model, what was agreed to no longer holds. Asked once for all of a wish. */
+  again(c, inputs = 0) {
+    let said = null;
+    return () => (said ||= this.afford(this.maker.price({ ...c, inputs }), `This account needs another picture model. ${c.n > 1 ? `Making ${c.n} pictures` : 'A picture'}`));
+  }
+
+  // ----------------------------------------------------------------- showing ---
+  /** Puts the current version on the board, or on the screen itself. */
+  show() {
+    const { now, version: v } = this;
+    now.touched = Date.now();
+    if (now.loose) return this.lay(v);
+    this.board.show({ id: now.id, kind: 'picture', title: v.c.title, source: `picture ${v.c.wish}`, image: v.image, waiting: null, actions: this.ideas().map(({ id, label }) => ({ id, label })) });
+  }
+
+  keep(v, { fresh = false, id, loose = false } = {}) {
+    if (fresh || !this.now) this.now = { id, versions: [], at: -1, loose };
+    // After going back, what came later makes room.
+    this.now.versions.splice(this.now.at + 1);
+    this.now.versions.push(v);
+    if (this.now.versions.length > 12) this.now.versions.splice(1, 1); // the first is never forgotten
+    this.now.at = this.now.versions.length - 1;
+    this.show();
+  }
+
+  wait(job, c, title, preview) {
+    job.id = this.board.show({ ...(job.id ? { id: job.id } : {}), kind: 'picture', title: c.title, waiting: { title, ...(preview ? { preview } : {}) }, actions: [] });
+    return job.id;
+  }
+
+  /**
+   * Paints a picture on the board stroke by stroke. @param src the picture, or its pixels
+   * @returns false when it is unfinished and still too much of a blur to draw from
+   */
+  async watch(id, src, signal, { ms, unfinished = false } = {}) {
+    const image = src.data ? src : await this.easel.read({ src, most: 900 });
+    if (unfinished && sharpness(image) < CLEAR) return false;
+    if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+    const traced = await this.trace(image, {});
+    if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+    const painting = this.board.strokes(id, { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), ms: ms || timeFor(traced) });
+    // The board finishes by itself when it is closed; a stop need not wait for it.
+    await Promise.race([painting, new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('stopped'), { code: 'stopped' })), { once: true }))]);
+    return true;
+  }
+
+  // ------------------------------------------------------------- new pictures ---
+  /**
+   * @param o hand: let them watch, screen: on the screen itself, box: { x, y, w, h } of a canvas in real pixels, copied: start from the copied picture,
+   *   place: the part of the screen they named, signal, onBegin(text) as soon as it is under way
+   * @returns { ok, text for the user, note for the model, ask: true when the model has to write the scene }
+   */
+  create(wish, { hand: watching = false, screen = false, place = null, box = null, signal, onBegin = () => {} } = {}) {
+    const c = commission(wish, { screen: this.screenSize() });
+    if (screen) Object.assign(c, { background: 'transparent', loose: true, format: 'square', size: FORMATS.square, place });
+    if (box) return this.inside(c, box, { signal, onBegin });
+    return this.work(async (stop, job) => {
+      const own = c.free || !this.maker.model;
+      if (own) return this.byHand(c, { stop, job, watching, onBegin, why: c.free ? '' : WHY[this.maker.key ? 'noaccess' : 'nokey'] });
+      const usd = this.maker.price(c);
+      if (!(await this.afford(usd, c.n > 1 ? `Making ${c.n} pictures` : c.quality === 'high' ? 'A picture at the best quality' : 'A picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      try {
+        return await this.generate(c, { stop, job, watching, onBegin });
+      } catch (e) {
+        if (stopped(e) || stop.aborted || !OUT_OF_REACH.has(e.code)) throw e;
+        return this.byHand(c, { stop, job, watching, onBegin, why: WHY[e.code], failed: e });
+      }
+    }, { signal, title: c.title }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be made: ${e.message}` }));
+  }
+
+  async generate(c, { stop, job, watching, onBegin }) {
+    const title = c.n > 1 ? `Making ${c.n} versions` : watching ? 'Bob is drawing' : 'Painting it';
+    // While the picture is on its way, his own first idea of it lies underneath.
+    const idea = c.loose ? null : compose(c.subject, { ratio: c.size[0] / c.size[1] });
+    let last = null;
+    if (!c.loose) this.wait(job, c, title);
+    onBegin(c);
+    if (idea?.sure && c.background !== 'transparent' && c.n === 1) this.easel.picture({ src: this.draft(idea.script, c), type: 'image/jpeg' }).then((p) => last || stop.aborted || this.job !== job || this.wait(job, c, title, p), () => {});
+    if (c.n > 1) return this.several(c, { stop, job });
+    let painting = null;
+    const lines = LINES.has(STYLES[c.style]?.by);
+    const { image, usd } = await this.maker.make(c, {
+      signal: stop, agree: this.again(c),
+      onPartial: (partial) => {
+        last = partial;
+        if (c.loose) return;
+        // An unfinished picture that is clear enough is enough to begin drawing: no moment is lost by watching.
+        // While it is still a blur, or all lines, its strokes would be blots: then it is only shown, or not at all.
+        const show = () => lines || this.wait(job, c, title, partial);
+        if (!watching || lines) return void (painting || show());
+        painting ||= this.watch(job.id, partial, stop, { unfinished: true }).then((begun) => { if (!begun && !stop.aborted && last === partial) show(); if (!begun) painting = null; return begun; }, (e) => { if (!stopped(e)) console.error('Drawing:', e.message); return true; });
+      },
+    });
+    const v = { c, image, usd };
+    if (c.loose) return this.onScreen(v, stop);
+    last = image;
+    if (watching && !(await painting)) await this.watch(job.id, image, stop, { ms: 4600 }).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
+    if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+    this.keep(v, { fresh: true, id: job.id });
+    return { ok: true, text: 'Here you go.', note: `On the board: ${c.title}.${this.tooLong(c)}` };
+  }
+
+  /** Half the size is plenty for something that lies blurred under a waiting sign. */
+  draft(script, c) {
+    return paint(script, { w: Math.round(c.size[0] / 2), h: Math.round(c.size[1] / 2), medium: STYLES[c.style]?.by }).svg;
+  }
+
+  tooLong(c) {
+    return c.tooLong ? ' The words for it were too many to letter well, so they are left out; offer to add them as text.' : '';
+  }
+
+  /** Two to four at once, side by side with numbers. */
+  async several(c, { stop, job }) {
+    const agree = this.again(c);
+    const got = await Promise.allSettled(Array.from({ length: c.n }, (_, i) => this.maker.make({ ...c, prompt: `${c.prompt}\nThis is version ${i + 1} of ${c.n}: ${['the most natural reading', 'another point of view and arrangement', 'other colours and another mood', 'the boldest and most surprising idea'][i]}.`, glances: 0 }, { signal: stop, agree })));
+    const picks = got.filter((g) => g.status === 'fulfilled').map((g) => g.value.image);
+    if (stop.aborted || !picks.length) throw got.find((g) => g.reason)?.reason || Object.assign(new Error('stopped'), { code: 'stopped' });
+    if (picks.length === 1) this.keep({ c, image: picks[0] }, { fresh: true, id: job.id });
+    else this.keep({ c, image: await this.easel.grid({ list: picks }), picks }, { fresh: true, id: job.id });
+    return { ok: true, text: picks.length === 1 ? 'Here you go.' : `Here are ${picks.length}. Which number do you like?`, note: `On the board: ${picks.length} versions of ${c.title}, numbered.` };
+  }
+
+  /** His own drawing, from words he knows; anything else the model has to put into a scene. */
+  async byHand(c, { stop, job, watching = true, onBegin, why = '', script = null, given = null }) {
+    const known = script ? { script, sure: true } : compose(c.subject || c.wish, { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish, ratio: c.size[0] / c.size[1] });
+    if (!given && !known?.sure) {
+      this.leave(job);
+      return { ok: false, ask: true, text: '', note: `${why.includes(',') ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${GUIDE}` };
+    }
+    let svg = given?.svg, unknown = [];
+    if (!svg) ({ svg, unknown } = paint(known.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker', seed: c.seed || c.wish }));
+    if (!c.loose && !job.id) this.wait(job, c, 'Bob is drawing');
+    onBegin(c);
+    // A critical look at a small copy before anyone sees it. It is enough to begin with, too.
+    const small = await this.easel.read({ src: svg, most: 640 }), { faults } = look(small);
+    if (faults.includes('blank')) {
+      this.leave(job);
+      return { ok: false, ask: true, text: '', note: 'The drawing came out empty. Nothing was shown. Write it again with larger things inside 0 to 100.' };
+    }
+    if (faults.includes('cut') && given) svg = given.svg.replace(/viewBox="([^"]+)"/, (_, b) => { const [x, y, w, h] = b.split(' ').map(Number); return `viewBox="${x - w * 0.09} ${y - h * 0.09} ${w * 1.18} ${h * 1.18}"`; });
+    const sound = !faults.includes('pale') && !(faults.includes('cut') && given);
+    // Drawn once, then handled as a picture: its filters are too slow to be worked out again at every size.
+    const full = this.easel.picture({ src: svg }).then((p) => (faults.includes('pale') ? this.easel.effect({ src: p, name: 'contrast', amount: 1.6 }) : p));
+    full.catch(() => {});
+    if (watching && !c.loose) await this.watch(job.id, sound ? small : await full, stop).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
+    const image = await full;
+    const v = { c, script: known?.script || null, image };
+    if (c.loose) return this.onScreen(v, stop, why);
+    if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+    this.keep(v, { fresh: this.now?.id !== job.id, id: job.id });
+    return { ok: true, text: why || 'Here you go.', note: `On the board: ${c.title}, drawn by you.${script && faults.includes('empty') ? ' A look at it: almost nothing happens in one half. Send the scene once more with something there, or larger things.' : ''}${unknown.length ? ` Not understood: ${unknown.slice(0, 5).join(', ')}.` : ''}` };
+  }
+
+  medium(c) {
+    return STYLES[c.style]?.by || (c.quality === 'low' && c.format === 'square' ? 'flat' : 'paint');
+  }
+
+  /** A scene that the model wrote, or an SVG as the last resort. */
+  scene(text, { screen = false, signal, onBegin = () => {} } = {}) {
+    const wish = this.asked || '', t = String(text).trim();
+    const given = /<svg[\s>]/i.test(t) ? cleanSvg(t) : null;
+    if (/<svg[\s>]/i.test(t) && !/<(?:path|rect|circle|ellipse|line|poly\w+|text|use)\b/.test(given?.svg || '')) throw new Error('that SVG could not be used');
+    const first = t.split(/[|\n]/)[0].trim(), title = given ? /<title>([^<]{1,60})<\/title>/.exec(given.svg)?.[1] || 'Drawing' : first.slice(0, 60);
+    const c = { ...commission(wish || title, { screen: this.screenSize() }), title: titleOf(title, 'Drawing'), wish: wish || title };
+    if (given) c.size = [given.width, given.height];
+    if (screen) Object.assign(c, { background: 'transparent', loose: true, size: FORMATS.square });
+    if (this.pending && Date.now() - this.pending.at < 5 * 60e3 && this.pending.loose) Object.assign(c, { background: 'transparent', loose: true, size: FORMATS.square });
+    if (!given) {
+      const test = count(t);
+      if (test.count < 2) throw new Error(`a scene needs items such as "sky day | hills 60 | cat 40 90 40"${test.unknown.length ? `; not understood: ${test.unknown.slice(0, 6).join(', ')}` : ''}`);
+      if (/\bclear\b/.test(t)) c.background = 'transparent';
+      else if (!c.loose) c.background = 'opaque';
+    }
+    return this.work((stop, job) => this.byHand(c, { stop, job, onBegin, script: given ? null : t, given }), { signal, title: c.title });
+  }
+
+  // ------------------------------------------------------------ on the screen ---
+  /** Lays a loose picture where the screen is calm, drawn stroke by stroke. */
+  async onScreen(v, stop, why = '') {
+    const image = await this.easel.read({ src: v.image, most: 700 }), traced = await this.trace(image, { size: 420 });
+    if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+    v.strokes = { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), ms: Math.min(6500, timeFor(traced)) };
+    v.ratio = image.width / image.height;
+    if (this.now && !this.now.loose) this.board.close(this.now.id); // it would lie on top of the new one
+    this.spot = null;
+    this.keep(v, { fresh: true, id: `screen${Date.now()}`, loose: true });
+    await this.placed;
+    return { ok: true, text: why || 'There it is.', note: 'It is on their screen; `clear` takes it away.' };
+  }
+
+  lay(v) {
+    this.placed = (async () => {
+      const shot = await this.grab(), grey = shot.look, W = 384, H = 216, ratio = v.ratio || 1;
+      const { place } = v.c;
+      let h = Math.round(H * (place?.corner || (place?.across && place.down) ? 0.32 : 0.5)), w = Math.round((h * ratio * W) / H / (shot.w / shot.h));
+      if (w > W * 0.6) (h = Math.round((h * W * 0.6) / w)), (w = Math.round(W * 0.6));
+      // A changed picture stays where it is, and is not drawn all over again.
+      const again = !!this.spot, spot = this.spot || (grey?.length === W * H && (place ? namedPlace(grey, W, H, { width: w, height: h }, place) : calmPlace(grey, W, H, { width: w, height: h }))) || { x: (W - w) / 2, y: (H - h) / 2 };
+      this.spot = spot;
+      if (again) this.agent.emit('clear');
+      const kx = shot.w / W, ky = shot.h / H;
+      this.agent.emit('draw', { op: 'picture', image: v.image, ...(again ? {} : { strokes: v.strokes }), x: spot.x * kx, y: spot.y * ky, w: w * kx, h: h * ky, shot: { w: shot.w, h: shot.h, displayId: shot.displayId } });
+    })().catch((e) => console.error('On the screen:', e.message));
+  }
+
+  // ------------------------------------------------------- inside a program ---
+  /** Draws with the user's own mouse on a canvas that the model has pointed out. */
+  inside(c, box, { signal, onBegin }) {
+    return this.work(async (stop) => {
+      if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
+      const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
+      const known = compose(c.subject || c.wish, { alone: true, ratio });
+      let src, ink = null;
+      const own = c.free || !this.maker.model;
+      if (known?.sure || own) {
+        if (!known?.sure) return { ok: false, ask: true, text: '', note: `There is no picture to copy from. Draw it with stroke commands, or: scene TITLE | item | item\n${GUIDE}` };
+        // Its colours from the one, its lines from the other: the same drawing twice.
+        [src, ink] = ['flat', 'colouring'].map((medium) => paint(known.script, { ...size, medium, clear: medium === 'flat', seed: c.wish }).svg);
+      } else {
+        const quick = { ...c, quality: 'low', background: 'opaque', size: ratio > 1.2 ? FORMATS.landscape : ratio < 0.8 ? FORMATS.portrait : FORMATS.square, prompt: `${c.subject}.\nSimple bold picture on a pure white background: clean dark outlines, about six flat colours, large shapes, no shading, no texture, no background scenery, no text.` };
+        if (!(await this.afford(this.maker.price(quick), 'A picture to draw from'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+        ({ image: src } = await this.maker.make(quick, { signal: stop, agree: this.again(quick) }));
+      }
+      onBegin(c);
+      const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
+      const traced = await this.trace(image, { colours: 9, most: 90, size: 340, brush: false, hatch: 9 / k, ...(ink ? { lines: false } : {}) });
+      // A drawing that is all lines has nothing to be coloured in: its lines are followed, and that is all.
+      const lines = traced.kind === 'lines' ? {} : await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
+      const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null }), { agent } = this;
+      const steady = agent.steady(stop), { input } = agent;
+      /** Is the pointer still where he left it? He lifts it hundreds of times, and each time they may reach for the mouse. */
+      const mine = () => {
+        const p = input.cursor(), left = input.expected;
+        if (left && Math.hypot(p.x - left.x, p.y - left.y) > NUDGE) {
+          input.noteUser(p);
+          throw new Aborted('user');
+        }
+        steady();
+      };
+      const done = await hand.draw(plan, {
+        signal: stop, mine, front: () => input.foreground(),
+        stroke: (points) => input.stroke(points, stop),
+        seen: async (points) => {
+          await new Promise((r) => setTimeout(r, 120)); // until it is on the screen
+          const { dataUrl, bounds: b } = await this.grab(), some = [0.12, 0.25, 0.4, 0.55].map((f) => points[Math.floor((points.length - 1) * f)]);
+          return this.easel.mark({ src: dataUrl, points: some.map((p) => [(p.x - b.x) / b.width, (p.y - b.y) / b.height]) }).catch(() => null);
+        },
+        pick: async (name) => {
+          const hit = await agent.findNamed([name], stop, { tries: 2, exact: true }).catch(() => null);
+          if (!hit) return false;
+          mine();
+          await input.click(hit.x, hit.y, { signal: stop });
+          await new Promise((r) => setTimeout(r, 90));
+          return true;
+        },
+      });
+      if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+      if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
+      const some = done.cut === 'window' ? ' Another window came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
+      return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` No button called ${done.missing.join(', ')}, so those colours are missing.` : ''}` };
+    }, { signal, title: c.title });
+  }
+
+  // ------------------------------------------------------------------ changes ---
+  /** @param a from wish.js: what they want of the picture that is there */
+  follow(a, { signal, onBegin = () => {} } = {}) {
+    const { now, version: v } = this;
+    if (!now) return Promise.resolve({ ok: false, note: 'There is no picture of yours to change.' });
+    const c = v.c;
+    if (a.kind === 'again') {
+      const again = { ...c, n: Math.max(1, a.n || 1) };
+      // Another one of his own drawings: the same words, other chance.
+      if (v.script) {
+        const seed = `${c.wish}#${now.versions.length + 1}`, other = compose(c.subject || c.wish, { seed, alone: c.background === 'transparent', say: c.say, ratio: c.size[0] / c.size[1] });
+        return this.remake(other?.sure ? { ...v, script: other.script } : v, { ...again, n: 1, seed }, onBegin, signal, true);
+      }
+      return this.regenerate(again, { signal, onBegin });
+    }
+    if (a.kind === 'version') return Promise.resolve(this.turnTo(a));
+    if (a.kind === 'effect') return this.work(async () => {
+      const image = await this.easel.effect({ src: v.image, name: a.effect, amount: a.amount });
+      this.keep({ ...v, image, script: null });
+      return { ok: true, text: '', note: `Done on the board: ${a.effect}.` };
+    }, { signal });
+    if (a.kind === 'wallpaper' || a.kind === 'oldwallpaper') return this.wallpaper(a.kind === 'oldwallpaper');
+    if (a.kind === 'format') {
+      const size = FORMATS[a.format], next = { ...c, format: a.format, size };
+      if (v.script) return this.remake(v, next, onBegin, signal);
+      if (!c.say) return this.work(async () => {
+        this.keep({ ...v, c: next, image: await this.easel.crop({ src: v.image, ratio: size[0] / size[1] }) });
+        return { ok: true, text: '', note: `The picture is now ${a.format}.` };
+      }, { signal });
+      return this.edit(`Recompose this picture for a ${a.format} format. Nothing important may be cut off.`, next, { signal, onBegin });
+    }
+    if (a.kind === 'style') {
+      const next = { ...c, style: a.style };
+      if (v.script) return this.remake(v, next, onBegin, signal);
+      if (!this.reach()) return Promise.resolve(this.beyond(a.words));
+      return this.edit(a.words, next, { style: a.style, signal, onBegin });
+    }
+    const next = a.notext ? { ...c, say: '' } : c;
+    if (v.script) {
+      const script = a.notext ? v.script.replace(/\s*\|\s*text [^|]*/g, '') : alter(v.script, a.change);
+      if (script) return this.remake({ ...v, script }, next, onBegin, signal);
+      if (!this.reach() || c.free) return Promise.resolve({ ok: false, ask: true, text: '', note: `The picture on the board is this scene: ${v.script}\nWrite it again with the change: scene ${c.title} | item | item\n${GUIDE}` });
+    } else if (!this.reach()) return Promise.resolve(this.beyond(a.change));
+    return this.edit(a.change, next, { signal, onBegin });
+  }
+
+  reach() {
+    return !!this.maker.model;
+  }
+
+  beyond() {
+    return { ok: false, text: 'Your OpenAI account can’t change pictures, sorry. I can still make it darker, brighter, square or black and white.', note: 'Changing a picture needs OpenAI image generation, which this account does not have.' };
+  }
+
+  /** His own drawing again with something changed: free, and nothing else moves. */
+  remake(v, c, onBegin, signal, watching = false) {
+    return this.work(async (stop, job) => {
+      job.id = this.now.loose ? null : this.now.id;
+      const { svg } = paint(v.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker', seed: c.seed || c.wish });
+      onBegin(c);
+      const image = await this.easel.picture({ src: svg });
+      if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+      if (watching && job.id) await this.watch(job.id, image, stop, { ms: 3200 }).catch((e) => { if (stopped(e)) throw e; });
+      this.keep({ c, script: v.script, image, ratio: c.size[0] / c.size[1] });
+      return { ok: true, text: '', note: 'The picture on the board is changed.' };
+    }, { signal });
+  }
+
+  async regenerate(c, { signal, onBegin }) {
+    if (!this.reach()) return this.beyond();
+    if (!(await this.afford(this.maker.price(c), c.n > 1 ? `Making ${c.n} pictures` : 'A picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+    return this.work(async (stop, job) => {
+      if (this.board.current()?.id === this.now.id) job.id = this.now.id;
+      this.wait(job, c, c.n > 1 ? `Making ${c.n} versions` : 'Painting another one');
+      onBegin(c);
+      if (c.n > 1) return this.several(c, { stop, job });
+      const seen = this.now.versions.length;
+      const { image } = await this.maker.make({ ...c, prompt: `${c.prompt}\nAnother version than before (number ${seen + 1}): a clearly different arrangement and point of view.` }, { signal: stop, agree: this.again(c), onPartial: (p) => this.wait(job, c, 'Painting another one', p) });
+      this.keep({ c, image });
+      return { ok: true, text: 'Here’s another one.', note: 'Another version is on the board.' };
+    }, { signal }).catch((e) => ({ ok: false, text: e.message, note: e.message }));
+  }
+
+  /** Has the image model change the picture. @param from another picture than the one on the board */
+  async edit(change, c, { style, signal, onBegin = () => {}, from = null, onto, title } = {}) {
+    const inputs = 1, price = this.maker.price({ ...c, n: 1, inputs });
+    if (!(await this.afford(price, 'Changing the picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+    return this.work(async (stop, job) => {
+      const v = from ? null : this.version, src = from || v.image;
+      if (from) job.id = onto;
+      else if (!this.now.loose) job.id = this.now.id;
+      // Only this one picture goes to OpenAI, no larger than needed.
+      const image = await this.easel.picture({ src, width: from ? undefined : c.size[0], height: from ? undefined : c.size[1], type: c.background === 'transparent' ? 'image/png' : 'image/jpeg', back: c.background === 'transparent' ? undefined : '#ffffff' });
+      const words = title || (style ? `Painting it again as ${STYLES[style].name}` : `Changing it: ${change.replace(/[.!?]+$/, '').slice(0, 60)}`);
+      if (!c.loose) this.wait(job, c, words, from || undefined);
+      onBegin(c);
+      const { image: done } = await this.maker.make({ ...c, prompt: changePrompt(change, from ? null : c, { style }), images: [image] }, { signal: stop, agree: this.again({ ...c, n: 1 }, inputs), onPartial: (p) => c.loose || this.wait(job, c, words, p) });
+      if (c.loose) return this.onScreen({ c, image: done }, stop);
+      this.keep({ c, image: done }, from ? { fresh: true, id: job.id } : {});
+      return { ok: true, text: 'How’s that?', note: `The picture on the board is changed: ${change}.` };
+    }, { signal }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be changed: ${e.message}` }));
+  }
+
+  /**
+   * "Turn this photo into a painting" works on the picture they copied. That may
+   * be an old one, or not the one they mean, so they see it and say yes before it
+   * leaves this computer. Once for each picture.
+   */
+  async fromCopied({ change, style }, { signal, onBegin } = {}) {
+    const picture = await this.copied();
+    if (!picture) return { ok: false, none: true, note: 'There is no picture on the clipboard. Select it and copy it with key ctrl+c first, then picture ... +copied.' };
+    if (!this.reach()) return { ...this.beyond(), text: 'That needs OpenAI’s picture maker, which your account can’t use yet.' };
+    const { width, height } = await this.easel.read({ src: picture, most: 64 }), r = width / height;
+    const format = r > 1.2 ? 'landscape' : r < 0.83 ? 'portrait' : 'square';
+    const c = { wish: change, subject: '', title: style ? `Your picture as ${STYLES[style].name}` : 'Your picture', style, format, size: FORMATS[format], quality: 'medium', background: 'opaque', n: 1, say: '' };
+    const before = this.version && !this.now.loose && this.board.current()?.id === this.now.id; // was theirs on the board until now?
+    const id = this.board.show({ kind: 'picture', title: 'The picture you copied', image: picture, waiting: null, actions: [] }), mark = crypto.createHash('sha256').update(picture).digest('hex');
+    if (!this.sent.has(mark) && !((await this.ask('Send this picture to OpenAI to change it?')) && this.board.current()?.id === id)) {
+      if (this.board.current()?.id === id) before ? this.show() : this.board.close(id);
+      return { ok: false, refused: true, text: 'Okay, it stays here. If you meant another one, copy it and ask me again.', note: 'The user did not want that picture sent. Do not try again.' };
+    }
+    this.sent.add(mark);
+    return this.edit(change, c, { style, signal, onBegin, from: picture, onto: id, title: 'Sending your copied picture to OpenAI' });
+  }
+
+  turnTo({ to, pick }) {
+    const { now, version: v } = this;
+    if (v.picks && (pick || Number.isInteger(to))) {
+      const n = pick ? pick - 1 : to;
+      if (!v.picks[n]) return { ok: false, text: `There are ${v.picks.length} to choose from.` };
+      this.keep({ c: { ...v.c, n: 1 }, image: v.picks[n] });
+      return { ok: true, text: '', note: `Number ${n + 1} is chosen.` };
+    }
+    const at = pick ? pick - 1 : to === 'back' ? now.at - 1 : to === 'last' ? now.versions.length - 1 : to;
+    if (at < 0 || !now.versions[at]) return { ok: false, text: now.versions.length === 1 ? 'There is only this one so far.' : 'I don’t have that one.' };
+    now.at = at;
+    this.show();
+    return { ok: true, text: '', note: `Version ${at + 1} of ${now.versions.length} is on the board again.` };
+  }
+
+  async wallpaper(old) {
+    try {
+      if (old && !this.before) return { ok: false, text: 'I don’t know what you had before, sorry.' };
+      await this.agent.vet(old ? 'Put your old wallpaper back' : 'Change your wallpaper to this picture');
+      if (old) {
+        this.desktop.set(this.before);
+        this.before = null;
+        return { ok: true, text: 'Your old wallpaper is back.' };
+      }
+      const file = await this.board.save(this.now.id), had = this.desktop.get();
+      this.desktop.set(file);
+      if (had) this.before = had;
+      return { ok: true, text: 'It’s on your desktop. Say “put my old wallpaper back” if you change your mind.' };
+    } catch (e) {
+      if (e.refused) return { ok: false, refused: true, text: 'Okay, I won’t.', note: 'The user did not want the wallpaper changed. Do not try again.' };
+      return { ok: false, text: e.message, note: e.message };
+    }
+  }
+
+  /** What the model's words for a change come to: done here if that is possible, else by the image model. */
+  meaning(change) {
+    return wishes.aboutPicture(change) || { kind: 'change', change };
+  }
+
+  styleIn(text) {
+    return findStyle(text)?.id || null;
+  }
+
+  // --------------------------------------------------------------- what is said ---
+  /** For session.use: takes plain wishes at once, without asking the model. */
+  skill() {
+    return {
+      match: (text, { running, wasAsked } = {}) => {
+        if (running || (wasAsked && !this.version?.picks)) return null;
+        const a = this.about(text);
+        if (a) return { care: 'certain', run: () => this.told(text, (o) => this.follow(a, o), 'Changing it…') };
+        const mine = wishes.fromCopied(text);
+        if (mine) return { care: 'certain', run: () => this.told(text, (o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…') };
+        const n = wishes.newPicture(text);
+        return n ? { care: 'certain', run: () => this.told(text, (o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen, place: n.place })) } : null;
+      },
+    };
+  }
+
+  about(text) {
+    const { now, version } = this;
+    if (!now || Date.now() - now.touched > FRESH_MS || (!now.loose && this.board.current()?.id !== now.id)) return null;
+    // With something else drawn on the screen "it" could be that.
+    if (!now.loose && this.talk.inked && !/\b(?:picture|image|painting|drawing|logo|poster|illustration)\b/i.test(text)) return null;
+    const a = wishes.aboutPicture(text);
+    if (a?.lettering && !version.c.say) return null;
+    return a;
+  }
+
+  /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
+  async told(text, start, words = '') {
+    this.asked = text;
+    let begun, over = false;
+    const began = new Promise((r) => (begun = r));
+    const all = start({ onBegin: begun }).then((r) => ((over = true), r), (e) => ((over = true), { ok: false, text: e.message }));
+    let first = await Promise.race([began, all]);
+    // What takes no longer than a glance needs no announcement.
+    if (words && !over) first = (await Promise.race([all, new Promise((r) => setTimeout(r, 450, first))]));
+    if (over) return this.reply(first);
+    all.then((r) => {
+      if (r.stopped) return void this.talk.emit?.('caption', { kind: 'clear' }); // "Drawing…" is no longer true
+      const said = this.reply(r);
+      if (said === null) return this.pass(text);
+      if (said.answer) this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok });
+      if (r.note) this.agent.remember?.('bob', r.ok ? r.note : said.answer);
+    });
+    return { answer: words || `${doing(first)}…`, voice: '' };
+  }
+
+  /** What to tell them, or null when the model has to take over. */
+  reply(r) {
+    if (r.stopped) return { answer: '' };
+    if (r.ask || r.none) {
+      this.pending = { at: Date.now(), loose: false };
+      this.agent.note(r.note);
+      return null;
+    }
+    return { answer: r.text ?? '' };
+  }
+
+  /** A button under the picture: the same as saying it. */
+  async press(say) {
+    const a = this.meaning(say);
+    this.now.touched = Date.now();
+    const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…');
+    if (said === null) this.pass(say);
+    else if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '' });
+  }
+
+  /** Hands it to the model after all. */
+  pass(text) {
+    this.agent.send(text);
+  }
+}
+
+module.exports = { Studio };

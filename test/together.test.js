@@ -42,6 +42,12 @@ const BEFORE = {
     await working(b);
     b.runner.due(b.list.add({ title: 'Call Sam', when: at(0) }), Date.now());
   },
+  /** A diagram on the board, which came just now. */
+  board: async (b) => void (await b.board.show({ kind: 'diagram', title: 'Coffee order', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', source: 'diagram flow' })),
+  'board, busy': async (b) => {
+    await BEFORE.board(b);
+    await working(b);
+  },
   approval: async (b) => {
     b.script.push({ text: 'confirm Send it?\nkey f5\n' });
     b.talk.submit('send the letter to Ana');
@@ -70,6 +76,9 @@ const TABLE = [
   // What can be done here. While a job has the mouse, only what needs none of it.
   ['Pause the music.', 'here', 'here'], ['Mute the sound.', 'here', 'here'], ['Turn the volume up.', 'here', 'here'], ['What time is it?', 'here', 'here'], ['What day is it?', 'here', 'here'],
   ['Scroll down.', 'here', 'agent'], ['Open Spotify.', 'here', 'agent'], ['Switch to Word.', 'here', 'agent'], ['Undo that.', 'here', 'agent'], ['Take a screenshot.', 'here', 'agent'], ['Go back.', 'here', 'agent'],
+  // Pictures of things he draws himself; diagrams and what is on their screen are for the model.
+  ['Draw a fox in the snow.', 'art', 'agent'], ['Paint a sunset over the sea.', 'art', 'agent'], ['Draw a flowchart of making tea.', 'agent', 'agent'], ['Draw a circle around the save button.', 'agent', 'agent'],
+  ['Make a chart of these sales.', 'agent', 'agent'], ['Remind me to draw a fox.', 'tasks', 'tasks'], ['After that, draw a fox in the snow.', 'art', 'in line'],
   // The quick lane.
   ['Hello Bob.', 'quick', 'quick'], ['Thanks.', 'quick', 'quick'], ['What is 12 times 9?', 'quick', 'quick'], ['What’s the weather?', 'quick', 'quick'],
   ['What is the capital of Portugal?', 'question', 'alongside'], ['Who wrote Hamlet?', 'question', 'alongside'],
@@ -85,6 +94,11 @@ const MOMENTS = [
   ['scrolled', 'Again.', 'here'], ['scrolled', 'Two more times.', 'here'], ['scrolled', 'Keep going.', 'here'], ['scrolled', 'How much did that cost?', 'books'],
   ['rings', 'Okay.', 'ringing'], ['rings', 'Later.', 'ringing'], ['rings', 'Remind me again in ten minutes.', 'ringing'], ['rings', 'Again.', 'agent'], ['rings', 'Open Spotify.', 'here'], ['rings', 'What’s on my list?', 'tasks'],
   ['rings, busy', 'Done.', 'ringing'], ['rings, busy', 'Snooze.', 'ringing'], ['rings, busy', 'Stop.', 'stop'], ['rings, busy', 'After that, open Spotify.', 'in line'], ['rings, busy', 'Make it shorter.', 'agent'],
+  ['board', 'Close the diagram.', 'board'], ['board', 'Close it.', 'agent'], // it could be their document
+  ['board', 'Save it.', 'board'], ['board', 'Copy the diagram.', 'board'], ['board', 'Make it bigger.', 'board'], ['board', 'Put it in my document.', 'board'],
+  ['board', 'Open Spotify.', 'here'], ['board', 'Scroll down.', 'here'], ['board', 'Close this window.', 'here'], ['board', 'Save the document.', 'here'], ['board', 'Add buy milk to my tasks.', 'tasks'], ['board', 'Delete the milk task.', 'tasks'],
+  ['board', 'Add a step for the milk.', 'agent'], ['board', 'Draw a fox in the snow.', 'art'], ['board', 'Stop.', 'stop'],
+  ['board, busy', 'Close the diagram.', 'board'], ['board, busy', 'Make it shorter.', 'agent'], ['board, busy', 'How far are you?', 'jobs'],
   ['approval', 'Yes.', 'approval'], ['approval', 'No.', 'approval'], ['approval', 'Stop.', 'approval'], ['approval', 'Okay.', 'approval'], ['approval', 'Remind me to call Sam at 3.', 'agent'], ['approval', 'Make it shorter.', 'agent'],
 ];
 
@@ -238,8 +252,8 @@ test('a route that has proven itself costs nothing, and he says so', async (t) =
 });
 
 test('what is rarely needed is only told when it applies, and the part that always goes along stays small', async (t) => {
-  // 1.3.0 sent 12,724 characters every time.
-  assert.ok(INSTRUCTIONS.length < 12724 * 0.8, `${INSTRUCTIONS.length} characters`);
+  // 1.3.0 sent 12,724 characters every time, and knew nothing of tasks, repetition, diagrams or pictures.
+  assert.ok(INSTRUCTIONS.length < 12724 * 0.85, `${INSTRUCTIONS.length} characters`);
   const RARE = { repeat: /The same thing many times: write/, more: /What they say while you work corrects the job/ };
   for (const re of Object.values(RARE)) assert.doesNotMatch(INSTRUCTIONS, re);
   for (const op of ['expect', 'if', 'each', 'repeat', 'aside', 'press #14', 'set', 'list', 'task']) assert.match(INSTRUCTIONS, new RegExp(`^${op} `, 'm'), `the model has to know of ${op}`);

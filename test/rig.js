@@ -51,9 +51,12 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
       requests.push(body);
       const reply = script.shift() ?? { text: 'done ok\n' };
       return new Promise((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { code: 'aborted' })));
+        const answer = setTimeout(() => resolve({ id: `r${requests.length}`, usage: { input_tokens: reply.tokens || 10, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: `c${requests.length}` }] }), reply.ms || 5);
+        signal.addEventListener('abort', () => {
+          clearTimeout(answer);
+          reject(Object.assign(new Error('aborted'), { code: 'aborted' }));
+        });
         onDelta('tool', reply.text);
-        setTimeout(() => resolve({ id: `r${requests.length}`, usage: { input_tokens: reply.tokens || 10, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: `c${requests.length}` }] }), reply.ms || 5);
       });
     },
   };
