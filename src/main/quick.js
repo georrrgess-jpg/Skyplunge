@@ -160,6 +160,8 @@ function isQuestion(text, { after = false } = {}) {
   // So is money that depends on a rate and a time: its numbers can be pulled on the board.
   if (/^(?:what if|what (?:would|will)|how much (?:would|will|do|can))\b.*\b(?:loan|mortgage|sav(?:e|ed|ings)|invest(?:ed)?|interest)\b.*\d|^(?:what|how much)\b.*\d.*\b(?:loan|mortgage|interest)\b/i.test(t)) return false;
   if (/^(?:do|have) (?!you\b|i\b|we\b|they\b|people\b|\w+s\b)/i.test(t)) return false; // "do the dishes" is an order
+  // "Say hello in the letter" and "tell Sam I'm late" are to be written somewhere, "say hello in Spanish" and "tell a joke" are not.
+  if (/^(?:say|spell)\b.*\b(?:in|into|on|to|at) (?:the|my|our|a|an|his|her|their) (?:\w+ )?(?:letter|chat|message|notes?|mail|text|box|doc|cell|sheet|table|form|field|group|meeting|reply|comments?|thread|channel|slide|line|end|top|bottom|card)\b/i.test(t) || /^tell (?!me\b|us\b|an?\b|the\b|another\b|one\b|some\b|jokes?\b|stories\b)\w/i.test(t)) return false;
   return ASKS.test(t) && !NEEDS_EYES.test(t) && (after || !WHO_IS_MEANT.test(t));
 }
 
