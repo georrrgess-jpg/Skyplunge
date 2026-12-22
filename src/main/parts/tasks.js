@@ -1,0 +1,342 @@
+'use strict';
+// Bob's task list: puts the list, the clock, the runner, the phrases and the
+// little panel together. The pieces are in ../tasks.
+const path = require('path');
+const { Notification, powerMonitor } = require('electron');
+const { TaskList, kindOf } = require('../tasks/list');
+const { Clock } = require('../tasks/clock');
+const { Runner } = require('../tasks/runner');
+const { Panel } = require('../tasks/panel');
+const { TaskSkill, CLOCK24, MONTH_FIRST } = require('../tasks/skill');
+const { plan } = require('../local');
+const { whenText, readWhen, readSpan, spanIn, spanText, repeats, clockText } = require('../tasks/when');
+
+const AWAY_MS = 60000; // nobody has touched anything for this long
+const START_MS = 3500; // Bob's own start comes first
+const UNDO_TALK_MS = 12000; // "never mind" right after a new task means the task
+const isWin = process.platform === 'win32';
+
+module.exports = (ctx) => {
+  const { app, screen, settings, input, agent, talk, speaker, windows, send, listen } = ctx;
+  const list = new TaskList(path.join(app.getPath('userData'), 'tasks.json'));
+  const clock = new Clock(list);
+  const h24 = CLOCK24();
+  const toIsland = (channel, data) => send(windows().island, channel, data);
+
+  // --- is anybody there? --------------------------------------------------------
+  let locked = false, seenAt = Date.now();
+  function presence() {
+    // While Bob works, his own clicks count as life for Windows, so only the watcher knows.
+    if (!agent.running) seenAt = Math.max(seenAt, Date.now() - powerMonitor.getSystemIdleTime() * 1000);
+    if (locked) return 'locked';
+    return Date.now() - Math.max(seenAt, input.lastUserAt || 0) < AWAY_MS ? 'here' : 'away';
+  }
+
+  // --- making itself heard ------------------------------------------------------------
+  const shown = new Set(); // Electron forgets notifications that nobody holds
+  function notify(title, body, id) {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title, body, icon: path.join(ctx.ROOT, 'assets', 'icon.png'), silent: true });
+    shown.add(n);
+    n.on('click', () => panel.show(id ? [id] : [], { stay: 30000 }));
+    n.on('close', () => shown.delete(n));
+    n.show();
+  }
+
+  let nodding = null;
+  /** Shows a line in his bar and speaks it. When he rests he only looks up for it: no microphone, no picture, no session. */
+  function tell(text, voice) {
+    if (!talk.active) {
+      clearTimeout(nodding);
+      toIsland('mode', { typing: false, voice: false, muted: false });
+      toIsland('state', { state: 'ready', detail: '' });
+      nodding = setTimeout(sleepOn, 6000 + text.length * 90);
+    }
+    talk.emit('caption', { kind: 'say', text, voice: talk.speaking ? '' : voice });
+  }
+  function sleepOn() {
+    clearTimeout(nodding);
+    nodding = null;
+    if (talk.active) return;
+    toIsland('state', { state: 'off', detail: '' });
+    speaker?.rest();
+  }
+
+  /** What is done on this PC, such as "open Spotify", costs nothing. */
+  const costs = (prompt) => !plan(prompt, talk.env).complete;
+
+  const runner = new Runner({
+    list, agent, talk, settings, presence, notify, tell, costs,
+    h12: () => !h24,
+    chime: (kind) => panel.send('chime', kind),
+    wake: () => {
+      clearTimeout(nodding);
+      return ctx.wake ? ctx.wake({ quiet: true }) : talk.start({ voice: false });
+    },
+    rest: () => (ctx.rest ? ctx.rest() : talk.end()),
+  });
+  const panel = new Panel({
+    ctx, list,
+    ringing: () => runner.ringing().length > 0,
+    busy: () => [...runner.live.values()].some((v) => ['soon', 'asking'].includes(v.state)),
+    here: () => presence() === 'here',
+  });
+
+  // --- what people say ------------------------------------------------------------------
+  const skill = new TaskSkill({
+    list, runner, h24, monthFirst: MONTH_FIRST(),
+    request: () => talk.request || 0,
+    note: (text) => agent.note(text),
+    costs, budget: () => settings.get('budget'),
+    panel: {
+      show: (ids) => panel.show(ids),
+      gone: (tasks) => gone(tasks),
+      open: () => panel.open({ keyboard: !talk.stt?.wanted && !talk.speaking }), // typed, so the keyboard comes along
+      close: () => panel.close(),
+      isOpen: () => panel.isOpen(),
+      pin: (on) => panel.pin(on),
+    },
+  });
+  talk.use(skill);
+  // "Never mind" right after a new task takes it back. The session has already dealt with the stop itself.
+  talk.on('transcript', ({ text, final }) => {
+    const { touched } = skill;
+    if (!final || !touched?.made?.length || Date.now() - touched.at > UNDO_TALK_MS || talk.request !== touched.request) return;
+    if (!/^(?:no,? |oh,? |sorry,? )?(?:cancel(?: that| it)?|never ?mind|forget (?:it|that)|scratch that)[.!]*$/i.test(text.trim())) return;
+    list.remove(...touched.made);
+    skill.touch([], { undo: true });
+    talk.emit('caption', { kind: 'done', text: 'Okay, I took it off your list.' });
+  });
+
+  /** Several cards have gone at once, or one that was not deleted by hand. The panel says so, with an undo. */
+  function gone(tasks) {
+    const finished = tasks.every((t) => t.done);
+    panel.send('gone', { ids: tasks.map((t) => t.id), text: tasks.length === 1 ? `Deleted “${tasks[0].title}”` : `${finished ? 'Cleared' : 'Deleted'} ${tasks.length} ${finished ? 'finished ' : ''}tasks` });
+  }
+
+  // --- the panel's own words ----------------------------------------------------------------
+  const spoken = (when) => whenText(when, { now: Date.now(), h12: !h24 });
+  function view(t) {
+    const live = runner.live.get(t.id);
+    return {
+      id: t.id, title: t.title, prompt: t.prompt, kind: kindOf(t), on: t.on, done: t.done, again: t.again,
+      when: spoken(t.when), repeats: repeats(t.when), next: list.next(t),
+      timer: t.when?.type === 'timer' ? { ms: t.when.ms, ends: t.when.ends, left: t.when.left } : null,
+      last: t.last, live: live || null,
+    };
+  }
+  let told = 0, soonTold = null;
+  function refresh() {
+    clearImmediate(soonTold); // drawing the same list twice would cost the slide a few frames
+    soonTold = null;
+    const n = list.count();
+    if (n !== told) toIsland('tasks:count', (told = n));
+    if (!panel.ready) return;
+    const timed = list.items.some((t) => t.on && !t.done && t.when && t.when.type !== 'timer');
+    panel.send('list', { items: list.items.map(view), pinned: !!list.panel.pinned, h12: !h24, autostart: isWin && timed && !settings.get('launchAtLogin') });
+  }
+  const changed = () => (soonTold ||= setImmediate(refresh)); // several changes at once are one
+  list.on('change', changed);
+  panel.on('opening', refresh); // "tomorrow" may have become "today" since
+  runner.on('change', changed);
+
+  // --- the clock --------------------------------------------------------------------------------
+  clock.on('due', (task, at) => {
+    runner.due(task, at);
+    panel.show([task.id], { stay: 12000 });
+  });
+  clock.on('missed', (items) => runner.missed(items));
+  runner.on('missed', (ids, jobs) => {
+    panel.show(ids, { stay: 45000 });
+    if (jobs.length) skill.ask('', { ask: 'missed', ids: jobs });
+  });
+  clock.on('day', changed); // "tomorrow" has become "today"
+  const look = () => {
+    clock.look();
+    if (panel.isOpen()) panel.place();
+  };
+  powerMonitor.on('resume', () => setTimeout(look, 1500)); // the network needs a moment too
+  powerMonitor.on('lock-screen', () => (locked = true));
+  powerMonitor.on('unlock-screen', () => {
+    locked = false;
+    seenAt = Date.now();
+    look();
+  });
+
+  // --- from the panel ------------------------------------------------------------------------------
+  const on = (channel, fn) => listen(() => panel.win, `tasks:${channel}`, (data) => fn(data ?? {}));
+  const known = (fn) => (d) => list.get(d.id) && fn(d.id, d);
+  on('ready', () => {
+    panel.began();
+    refresh();
+    panel.send('settings', settings.view());
+  });
+  on('rect', (r) => (panel.rect = ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k])) ? r : null));
+  on('type', ({ on: wanted }) => panel.type(!!wanted));
+  on('close', () => panel.close());
+  on('pin', ({ on: wanted }) => panel.pin(!!wanted));
+  on('grab', () => panel.grab());
+  on('drop', () => panel.drop());
+  on('nudge', (d) => panel.nudge(d));
+  on('zone', ({ zone }) => {
+    // The PC has travelled. The page hears of it from Windows; this process has to be told.
+    if (typeof zone !== 'string' || zone === Intl.DateTimeFormat().resolvedOptions().timeZone || !/^[\w+/-]{3,40}$/.test(zone)) return;
+    process.env.TZ = zone;
+    clock.look();
+    changed();
+  });
+  on('turn', known((id, d) => {
+    list.turn(id, !!d.on);
+    if (!d.on) runner.quiet([id]);
+  }));
+  on('tick', known((id, d) => {
+    list.tick(id, d.done !== false);
+    runner.quiet([id]);
+  }));
+  on('run', known((id) => runner.run(id, { asked: true })));
+  on('stop', known((id) => runner.quiet([id])));
+  on('now', known((id) => runner.begin(id)));
+  on('skip', known((id) => (runner.live.has(id) ? runner.skip(id) : runner.dismiss(id))));
+  on('done', known((id) => runner.dismiss(id)));
+  on('snooze', known((id, d) => runner.snooze(id, { type: 'at', at: Date.now() + Math.max(60e3, Math.min(86400e3, Number(d.ms) || 600e3)) })));
+  on('remove', known((id) => {
+    runner.quiet([id]);
+    list.remove(id);
+  }));
+  on('undo', ({ id, all }) => typeof id === 'string' && list.undo(id, !!all));
+  on('clear', () => {
+    const cleared = list.clearDone();
+    if (cleared.length) gone(cleared);
+  });
+  on('move', known((id, d) => list.move(id, list.get(d.before)?.id || null)));
+  on('add', ({ text }) => {
+    const before = new Set(list.items.map((t) => t.id));
+    const answer = skill.enter(String(text ?? ''));
+    panel.send('told', { text: answer, ids: list.items.filter((t) => !before.has(t.id)).map((t) => t.id) });
+  });
+  on('edit', known((id, d) => {
+    const patch = {};
+    const t = list.get(id);
+    if (typeof d.title === 'string' && d.title.trim() && d.title.trim() !== t.title) patch.title = d.title;
+    if (typeof d.prompt === 'string' && d.prompt.trim() !== t.prompt) patch.prompt = d.prompt;
+    if (typeof d.when === 'string' && d.when.trim() !== spoken(t.when)) {
+      const got = t.when?.type === 'timer' ? newTimer(d.when) : d.when.trim() ? readWhen(d.when.slice(0, 200), { now: Date.now(), h24, monthFirst: MONTH_FIRST() }) : { when: null };
+      if (got.unsure) return panel.send('told', { text: got.unsure === 'past' ? 'That time has already passed.' : 'I don’t know that time. Try “every weekday at 9”.', bad: true });
+      patch.when = got.when;
+    }
+    if (!Object.keys(patch).length) return;
+    list.edit(id, patch);
+    if (!patch.when || !skill.dear(t)) return;
+    list.turn(id, false);
+    panel.send('told', { text: `${skill.price(t)} Switch it on if that’s okay.` });
+  }));
+  on('preview', ({ n, text, field }) => {
+    const said = String(text ?? '').slice(0, 400);
+    panel.send('preview', { n, field, ...(field === 'when' ? aboutTime(said) : field === 'span' ? aboutSpan(said) : aboutNew(said)) });
+  });
+  on('autostart', () => {
+    talk.emit('prefer', { launchAtLogin: true });
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true });
+    changed();
+  });
+
+  function newTimer(text) {
+    const ms = readSpan(text)?.ms || spanIn(text)?.ms;
+    return ms ? { when: { type: 'timer', ms, ends: Date.now() + ms, left: null } } : { unsure: 'words' };
+  }
+  const aboutSpan = (text) => (newTimer(text).when ? { ok: true, text: `Starts again: ${spanText(newTimer(text).when.ms)}` } : { ok: false, text: 'Try “10 minutes”' });
+  function aboutTime(text) {
+    if (!text.trim()) return { ok: true, text: 'No time' };
+    const got = readWhen(text, { now: Date.now(), h24, monthFirst: MONTH_FIRST() });
+    if (got.unsure) return { ok: false, text: got.unsure === 'past' ? 'That has already passed' : 'Try “tomorrow at 3” or “every weekday at 9”' };
+    return { ok: true, text: spoken(got.when) || 'No time' };
+  }
+  /** What the add field is going to make of it. */
+  function aboutNew(text) {
+    const r = text.trim() ? skill.read(text) : null;
+    if (!r?.tasks) return { kind: r ? 'other' : '', text: r && !/^ask/.test(r.act) ? 'Changes your list' : '' };
+    const [t] = r.tasks;
+    return { kind: kindOf(t), count: r.tasks.length, text: spoken(t.when) };
+  }
+
+  // --- the start -----------------------------------------------------------------------------------------
+  // The island may load after this and then has to hear the number again.
+  listen(() => windows().island, 'island:ready', () => toIsland('tasks:count', (told = list.count())));
+  listen(() => windows().island, 'island:end', () => {
+    // Closing the bar that says "I'll begin in 10 seconds" means no, also when Bob was only looking up for it.
+    if (runner.soon()) runner.skip(runner.soon());
+    if (nodding) sleepOn();
+  });
+  ctx.onSettings((s) => {
+    panel.send('settings', s);
+    changed();
+  });
+  screen.on('display-metrics-changed', () => panel.isOpen() && panel.place());
+  screen.on('display-removed', () => panel.isOpen() && panel.place());
+  input.on('glide', () => panel.isOpen() && panel.reach(false)); // Bob may need to click what lies beneath
+
+  // Bob waits while the user types here, as he does for the box in his own bar.
+  const box = agent.composer;
+  agent.composer = {
+    focused: () => (panel.typing && panel.win.isFocused()) || !!box?.focused(),
+    close: () => {
+      panel.type(false);
+      box?.close();
+    },
+  };
+  require('../packs/tasks').tasks = {
+    named: (title) => list.open().find((t) => t.title.toLowerCase() === String(title).toLowerCase()) || null,
+    titles: () => list.open().map((t) => `"${t.title}"`).slice(0, 25).join(', '),
+    unattended: () => !!runner.current && !runner.current.asked,
+    price: (task) => (skill.dear(task) ? skill.price(task) : ''),
+    save({ title, prompt, when }, same) {
+      const t = same ? list.edit(same.id, { prompt, ...(when || !same.when ? { when } : {}) }) : list.add({ title, prompt, when });
+      skill.touch([t.id]);
+      panel.show([t.id]);
+      return t;
+    },
+    change(id, how) {
+      if (how === 'delete') return void skill.track(() => skill.do_remove({ ids: [id], sure: true }));
+      if (how === 'done') list.tick(id);
+      else list.turn(id, how === 'on');
+      panel.show([id]);
+    },
+  };
+
+  const starting = setTimeout(() => {
+    panel.create();
+    if (list.panel.pinned && list.open().length) panel.open();
+    // What rang before Bob was closed still waits for its answer.
+    for (const t of list.items) if (t.rang && !t.done) runner.set(t.id, { state: 'ringing', text: `Since ${clockText(new Date(t.rang).getHours() * 60 + new Date(t.rang).getMinutes(), !h24)}`, at: t.rang });
+    clock.start({ boot: true });
+    skill.warm();
+  }, process.env.BOB_TEST ? 300 : START_MS);
+  ctx.onQuit(() => {
+    clearTimeout(starting);
+    clearTimeout(nodding);
+    clock.stop();
+    panel.quitting = true;
+    list.flush();
+  });
+
+  return {
+    /** The panel: toggle() opens or closes it, toggle(id, on) switches a task. */
+    toggle(id, wanted) {
+      if (id) return list.turn(id, wanted ?? !list.get(id)?.on);
+      skill.look();
+      panel.toggle();
+    },
+    add: (task) => {
+      const t = list.add(typeof task === 'string' ? { title: task } : { ...task, when: typeof task.when === 'string' ? readWhen(task.when, { now: Date.now() }).when : task.when });
+      panel.show([t.id]);
+      return t;
+    },
+    list: () => list.items.map(view),
+    remove: (...ids) => list.remove(...ids),
+    run: (id) => runner.run(id, { asked: true }),
+    count: () => list.count(),
+    open: (options) => panel.open(options),
+    close: () => panel.close(),
+    inside: { list, clock, runner, panel, skill, presence, tell, refresh }, // for tests
+  };
+};

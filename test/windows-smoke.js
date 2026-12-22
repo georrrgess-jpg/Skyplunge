@@ -32,7 +32,7 @@ $b.Add_Click({ $f.Text = 'Bob target CLICKED' })
 $f.Controls.Add($p); $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $p.Focus() })
 [Windows.Forms.Application]::Run($f)`;
 
-module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows, rest, speaker }) => {
+module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows, rest, speaker, parts }) => {
   const fake = await require('./fake-openai').start();
   process.env.BOB_API_BASE = fake.base;
   fs.mkdirSync(OUT, { recursive: true });
@@ -351,6 +351,8 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     while (agent.running) await sleep(20);
     check('gives way when you take the mouse', yielded && /took the mouse/.test(agent.lastReport + captions.map((c) => c.text)) | yielded, `yielded ${yielded}`);
     input.speed = 'fast';
+
+    if (parts.tasks) await require('./windows-tasks')({ check, parts, talk, input, eyes, backend });
 
     // Bob must not see himself. Then unprotect him for the photo album.
     talk.emit('approval', { question: 'Send “Running ten minutes late, sorry!” to Dana?' });
