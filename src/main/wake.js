@@ -75,17 +75,18 @@ class Wake {
   called() {
     if (!this.may()) return void this.capture('mic', { on: false, deviceId: this.settings.get('micId') });
     this.byName = true;
-    const undecided = setTimeout(() => (this.talk.gate = null), UNDECIDED);
-    undecided.unref?.();
+    clearTimeout(this.undecided);
+    this.undecided = setTimeout(() => this.mistaken(), UNDECIDED); // never act on what nobody has checked
+    this.undecided.unref?.();
     this.talk.gate = (text, final) => {
       const rest = afterName(text);
+      if (rest !== null) clearTimeout(this.undecided);
       // “Bob” may still become “Bobby”, so his name alone has to wait for the end.
       if (!final && !rest) {
         if (rest === null && text.split(/\s+/).length >= FEW_WORDS) this.mistaken();
         return null;
       }
       if (!final) return rest;
-      clearTimeout(undecided);
       this.talk.gate = null;
       if (rest === null) return this.mistaken();
       return rest || 'Hey Bob';
@@ -96,6 +97,7 @@ class Wake {
 
   /** It only sounded like him. He closes his eyes again without a word. */
   mistaken() {
+    clearTimeout(this.undecided);
     this.talk.gate = null;
     this.rest();
     return null;
@@ -120,6 +122,7 @@ class Wake {
 
   forget() {
     clearTimeout(this.timer);
+    clearTimeout(this.undecided);
     this.byName = false;
     this.talk.gate = null;
   }

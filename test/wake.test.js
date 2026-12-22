@@ -228,6 +228,24 @@ test('his name alone is answered, and he goes back to rest when nobody wants mor
   assert.equal(e.talk.active, true, 'woken by a key he stays up');
 });
 
+test('if nobody can say what was said, he goes back to rest rather than act on it unchecked', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const e = ears(t);
+  e.w.called();
+  t.mock.timers.tick(11000);
+  assert.equal(e.talk.active, false);
+  e.w.called();
+  e.talk.speechStart();
+  e.talk.onPartial('Hey Bob, write');
+  t.mock.timers.tick(11000);
+  assert.equal(e.talk.active, true, 'a long request takes its time');
+  assert.ok(e.talk.gate, 'and his name is still taken off its end');
+  e.talk.end();
+  await e.talk.start();
+  t.mock.timers.tick(11000);
+  assert.equal(e.talk.active, true, 'nothing is left over for the next time');
+});
+
 test('the screen is locked: he rests, but not in the middle of a job', async (t) => {
   const e = ears(t);
   await e.talk.start();
