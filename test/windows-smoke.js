@@ -184,7 +184,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     if (chrome) {
       const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bob-chrome-'));
       const pages = ['Alpha', 'Beta', 'Gamma', 'Delta'].map((n) => {
-        fs.writeFileSync(path.join(dir, `${n}.html`), `<title>${n} page</title><h1>${n}</h1><textarea autofocus></textarea><div role="tablist"><div role="tab">Beta inside the page</div></div>`);
+        fs.writeFileSync(path.join(dir, `${n}.html`), `<title>${n} page</title><h1>${n}</h1><div role="tablist"><div role="tab">Beta inside the page</div></div><div id="box" contenteditable role="textbox" aria-label="Message" style="height:420px;border:1px solid"></div><script>box.focus();box.onpaste=(e)=>{document.title="Pasted "+[...e.clipboardData.items].map((i)=>i.type).join()}</script>`);
         return `file:///${path.join(dir, `${n}.html`).replace(/\\/g, '/')}`;
       });
       const child = spawn(chrome, [`--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', ...pages], { stdio: 'ignore' });
@@ -215,9 +215,20 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       // Paste into a real page, then find out whether the picture arrived.
       await run('done ok\n');
       const box = input.windowInfo(win().id);
-      await input.click(box.x + Math.min(300, box.width / 2), box.y + 220 * box.scale);
-      await sleep(250);
-      check('knows when a text box is ready', typeof (await uia.focusedIsEditable()) !== 'undefined', String(await uia.focusedIsEditable()));
+      await input.click(box.x + Math.min(300, box.width / 2), box.y + 400 * box.scale);
+      await sleep(400);
+      let ready = null;
+      for (let i = 0; i < 8 && ready !== true; i++) {
+        ready = await uia.focusedIsEditable();
+        await sleep(150);
+      }
+      check('knows when a text box is ready', ready === true, `${ready}, ${JSON.stringify(await uia.ask({ kind: 'focus' }))}`);
+      t = Date.now();
+      await talk.submit('Take a screenshot and paste it into the chat.');
+      const pasteMs = Date.now() - t;
+      while (agent.running) await sleep(15);
+      await sleep(400);
+      check('screenshots and pastes into a web page', /^Pasted.*image\/png/.test(win()?.title), `${pasteMs} ms, page says ${win()?.title}`);
       await talk.submit('Close Chrome.');
       for (let i = 0; i < 40 && win(); i++) await sleep(100);
       check('closes an app by name', !win(), win()?.title || 'closed');

@@ -117,7 +117,8 @@ function trackPointer() {
   const b = island.getBounds();
   const x = p.x - b.x, y = p.y - b.y;
   const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + islandRect.height;
-  const mine = agent.running && !agent.approval && input.bobMovedLast;
+  // If Bob put the pointer there, it isn't you reaching for his bar.
+  const mine = input.bobMovedLast && !agent.approval;
   const next = on && !mine;
   if (next !== hovering) {
     hovering = next;

@@ -42,6 +42,7 @@ class Input extends EventEmitter {
   stopWatching() {
     clearInterval(this.timer);
     this.timer = null;
+    this.bobMovedLast = false;
   }
 
   poll() {
