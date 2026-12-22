@@ -90,8 +90,9 @@ test('buttons reach whoever added them', async (t) => {
 test('strokes resolve when they are painted, and only for what is on the board', async (t) => {
   const b = bench(t);
   const id = b.board.show({ kind: 'picture', title: 'A cat', svg: SVG });
-  await b.board.strokes(id, { width: 10, height: 10, strokes: [{ d: 'M0 0L5 5', color: '#f00', width: 1 }], ms: 100 });
+  await b.board.strokes(id, { width: 10, height: 10, strokes: [{ d: 'M0 0L5 5', color: '#f00', width: 1 }], base: { w: 1, h: 1, colors: ['#ffeedd'] }, ms: 100 });
   assert.equal(b.last('canvas:strokes').strokes.length, 1);
+  assert.deepEqual(b.last('canvas:strokes').base.colors, ['#ffeedd']);
   const before = b.sent.length;
   await b.board.strokes('gone', { width: 10, height: 10, strokes: [] });
   assert.equal(b.sent.length, before);
@@ -228,4 +229,51 @@ test('phrases do nothing without a board, and work at once with one', async (t) 
   assert.equal(b.values.boardDark, true);
   await b.say('close the diagram');
   assert.equal(b.board.current(), null);
+});
+
+/** Just enough of a page for the board's own code: elements that remember their classes, sizes and children. */
+function page(t, { rows = 1, size = [1536, 1024] } = {}) {
+  const heard = {}, sent = [], painted = [], byId = {};
+  class El {
+    constructor(id = '') { Object.assign(this, { id, hidden: false, children: [], style: {}, dataset: {}, names: new Set(), width: 0, height: 0, offsetWidth: 80, clientWidth: 900, clientHeight: 600, naturalWidth: size[0], naturalHeight: size[1], isConnected: true }); this.classList = { add: (...n) => n.forEach((x) => this.names.add(x)), remove: (...n) => n.forEach((x) => this.names.delete(x)), contains: (n) => this.names.has(n), toggle: (n, on = !this.names.has(n)) => this.names[on ? 'add' : 'delete'](n) }; }
+    get offsetHeight() { return this.id === 'actions' ? (this.children.length ? 46 + (rows - 1) * 39 : 46) : 24; }
+    append(...c) { this.children.push(...c); c.forEach((x) => (x.parent = this)); }
+    insertBefore(c) { this.append(c); }
+    replaceChildren(...c) { this.children = []; this.append(...c); }
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
+    querySelector(q) { return q === 'img' ? this.children[0] : /^\[/.test(q) ? (byId[q] ||= new El(q)) : null; }
+    querySelectorAll() { return this.children; }
+    setAttribute() {} addEventListener() {} getTotalLength() { return 10; } decode() { return Promise.resolve(); }
+    getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 600 }; }
+    getContext() { return new Proxy({}, { get: (o, k) => o[k] ?? (k === 'getTransform' ? () => ({ a: 1 }) : (...a) => painted.push([k, ...a])), set: (o, k, v) => ((o[k] = v), painted.push([k, v]), true) }); }
+  }
+  const make = { document: { getElementById: (id) => (byId[id] ||= new El(id)), createElement: () => new El(), createElementNS: () => new El(), body: new El('body') }, window: { innerWidth: 1920, innerHeight: 1080 }, innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1, matchMedia: () => ({ matches: false }), addEventListener() {}, Image: El, OffscreenCanvas: El, Path2D: class {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, bobApi: { on: (c, fn) => (heard[c] = fn), send: (c, d) => sent.push([c, d]) } };
+  for (const [k, v] of Object.entries(make)) { const had = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); t.after(() => (had ? Object.defineProperty(globalThis, k, had) : delete globalThis[k])); }
+  byId.board = Object.assign(new El('board'), { hidden: true });
+  return { heard, painted, el: byId, rects: () => [...new Set(sent.filter(([c]) => c === 'canvas:rect').map(([, r]) => JSON.stringify(r)))] };
+}
+
+test('from the first moment to the last a picture keeps its place, and no white shows before it is there', async (t) => {
+  for (const [rows, size, small] of [[1, [1536, 1024], [640, 427]], [2, [1024, 1536], [427, 640]]]) {
+    const p = page(t, { rows, size });
+    await import(`../src/renderer/canvas.js?${rows}`);
+    const { heard, el } = p, put = { id: 'a', kind: 'picture', title: 'Cat' }, dark = () => el.stage.names.has('waits');
+    await heard['canvas:show']({ ...put, waiting: { title: 'Bob is drawing', size }, actions: [] });
+    assert.ok(dark() && !el.wait.hidden);
+    const first = JSON.parse(p.rects()[0]);
+    assert.ok(Math.abs((first.w - 16) / (first.h - 48 - 8 - 46) / (size[0] / size[1]) - 1) < 0.02, 'its shape, with room for the buttons');
+    const n = p.painted.length;
+    heard['canvas:strokes']({ id: 'a', job: 1, width: small[0], height: small[1], ms: 900, base: { w: 2, h: 1, colors: ['#102030', '#405060'] }, strokes: [{ d: 'M0 0L9 9', color: '#ff0000', width: 3 }] });
+    const ops = p.painted.slice(n).map(([k]) => k);
+    assert.ok(ops.includes('drawImage') && (!ops.includes('stroke') || ops.indexOf('drawImage') < ops.indexOf('stroke')), 'soft colours lie there before the first line');
+    assert.ok(dark(), 'still over the colour of the waiting');
+    // The picture comes while he is still painting, with its buttons.
+    await heard['canvas:show']({ ...put, waiting: null, image: 'data:image/png;base64,AA', actions: [1, 2, 3].map((i) => ({ id: `${i}`, label: `Another way ${i}` })) });
+    assert.ok(!dark());
+    assert.ok(!el.layers.children.at(-1).names.has('in'), 'it lies whole under the painting, not half clear over white');
+    const places = p.rects().map((r) => JSON.parse(r));
+    assert.ok(places.every((r) => r.x === first.x && r.y === first.y && r.w === first.w), JSON.stringify(places));
+    assert.equal(places.at(-1).h, first.h + (rows - 1) * 39, 'a second row of buttons comes below');
+    heard['canvas:close']();
+  }
 });

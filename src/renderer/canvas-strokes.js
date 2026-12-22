@@ -2,19 +2,37 @@
 const NS = 'http://www.w3.org/2000/svg';
 const MOST = 6000;
 
+/** The first thin layer of paint, all over the picture. */
+function ground(ctx, { w, h, colors }, width, height) {
+  const small = new OffscreenCanvas(w, h), c = small.getContext('2d'), soft = Math.max(width / w, height / h);
+  colors.slice(0, w * h).forEach((color, i) => ((c.fillStyle = color), c.fillRect(i % w, Math.floor(i / w), 1, 1)));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.clip();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small, 0, 0, width, height); // the blur below thins out towards the edge
+  ctx.filter = `blur(${Math.round(soft * 0.45 * ctx.getTransform().a)}px)`;
+  ctx.drawImage(small, -soft, -soft, width + soft * 2, height + soft * 2);
+  ctx.restore();
+}
+
 /**
  * @param into { dry, wet } two canvases on top of each other: finished strokes, and the one being painted
  * @param box { w, h } their size on the page  @param picture { width, height, strokes: [{ d, color, width, fill? }], ms }
+ * @param base { w, h, colors } soft patches of colour under all of it, row by row
  * @returns { finish() } to skip to the end
  */
-export function paintStrokes({ dry, wet }, box, { width, height, strokes, ms }, done = () => {}) {
+export function paintStrokes({ dry, wet }, box, { width, height, strokes, base, ms }, done = () => {}) {
   const a = dry.getContext('2d'), b = wet.getContext('2d'), dpr = devicePixelRatio || 1;
   for (const c of [dry, wet]) Object.assign(c, { width: Math.round(box.w * dpr), height: Math.round(box.h * dpr) });
-  const k = Math.min(box.w / width, box.h / height) * dpr;
+  // As the finished picture sits: whole, but without a hairline of paper where the sizes differ by a pixel.
+  const across = box.w / width, down = box.h / height, k = (Math.abs(across / down - 1) < 0.02 ? Math.max(across, down) : Math.min(across, down)) * dpr;
   for (const c of [a, b]) {
     c.setTransform(k, 0, 0, k, (box.w * dpr - width * k) / 2, (box.h * dpr - height * k) / 2);
     c.lineCap = c.lineJoin = 'round';
   }
+  if (base) ground(a, base, width, height);
   const probe = document.createElementNS(NS, 'path');
   let total = 0;
   const list = strokes.slice(0, MOST).flatMap((s) => {

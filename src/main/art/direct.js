@@ -152,7 +152,8 @@ function subjectOf(text, style, use) {
   }
   t = t.replace(new RegExp(`^(?:an? |the |some |\\w+ )?(?:(?:very |really |nice |beautiful |simple |quick |small |big |little |new |rough |good |great |detailed )+)?${KIND}(?: of| for| about| showing| with| that shows| where)\\b`, 'i'), '');
   if (use) t = t.replace(new RegExp(`^(?:an? |the |my |new )*(?:\\w+ )?${use[1].source}(?: (?:of|with|about|showing|for))?\\b`, 'i'), (m) => (/ for$/.test(m) ? 'for' : ''));
-  return tidy(t.replace(/^(?:quick|rough|simple) /i, '').replace(/ (?:to use|that i can use)$/i, ''));
+  t = t.replace(/(?:, ?| in )(?:portrait|landscape|square|wide|tall)$/i, ''); // the shape of the picture, not a thing in it
+  return tidy(t.trim().replace(/^(?:quick|rough|simple|of) /i, '').replace(/ (?:to use|that i can use)$/i, ''));
 }
 
 const TITLE_OFF = /^(?:an?|the|some|my|our|for|for my|about) /i;

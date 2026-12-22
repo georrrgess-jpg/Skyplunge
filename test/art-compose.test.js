@@ -98,6 +98,17 @@ test('small things that belong to it stay small, and what is added later has its
   assert.ok(one(of('a bird on a bench').script, 'bird').size < one(of('a bear on a bench').script, 'bear').size);
 });
 
+test('the shape of a picture is nobody in it', () => {
+  for (const [wish, kind] of [['a bicycle, portrait', 'bicycle'], ['a cat in portrait', 'cat'], ['a portrait of a cat', 'cat'], ['a car, wide', 'car'], ['a ship, landscape', 'ship']]) {
+    const { subject } = commission(wish), { script, sure } = of(subject);
+    assert.ok(sure, `${wish}: ${subject}`);
+    assert.doesNotMatch(script, /\| portrait/, wish);
+    one(script, kind);
+  }
+  assert.match(of(commission('a portrait of a woman with a cat').subject).script, /\| portrait/);
+  assert.equal(commission('a square picture of a car').title, 'Car');
+});
+
 test('one place suits them all: no boat on the grass, no rabbit under water', () => {
   for (const [wish, sky, not] of [['a whale and a boat', /\| sea /, /underwater/], ['a dog next to a boat', /\| beach /, /\| hills /], ['a turtle next to a rabbit', /\| beach /, /underwater/], ['a cat next to the earth', /sky space/, /\| hills /], ['a robot next to a house', /\| hills /, /^paper/], ['a fish next to a whale', /underwater/, /\| sea /]]) {
     const { script } = of(wish);

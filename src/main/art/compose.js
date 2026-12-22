@@ -111,11 +111,12 @@ function subjects(t) {
     const f = SCALE[w] && !sized.has(i) && (!words[i + 1] || BETWEEN.has(words[i + 1]) || words[i + 1] === 'next') && found.findLast((o) => o.end < i);
     if (f) f.scale *= SCALE[w];
   });
-  // "A cup of coffee" is one cup, "a portrait of a woman" one face.
+  // "A cup of coffee" is one cup, "a portrait of a woman" one face, and "a portrait of a cat" has nobody else in it.
   for (let i = found.length - 1; i > 0; i--) {
     const [a, b] = [found[i - 1], found[i]];
     if (words[a.at + 1] !== 'of' || b.at > a.at + 4) continue;
     if (a.name === 'portrait' && b.name === 'person') (a.as = b.as), (a.old ||= b.old), (a.words = b.words);
+    else if (a.name === 'portrait') { found.splice(i - 1, 1); continue; }
     else if (a.name === 'vase' || a.name === 'bowl') ; // what is in it is drawn with it
     else if (a.name !== b.name) continue;
     found.splice(i, 1);

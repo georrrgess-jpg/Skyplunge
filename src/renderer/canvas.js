@@ -5,7 +5,7 @@ import { SceneView, paperFor } from './canvas-scene.js';
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const HEAD = 48, EDGE = 8, TOP = 92; // the panel's own parts, and the room for Bob's bar
+const HEAD = 48, EDGE = 8, TOP = 92, FOOT = 46; // the panel's own parts, and the room for Bob's bar
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
 let shown = null; // the latest message
@@ -25,12 +25,13 @@ function put(next, { still = false } = {}) {
   layers.querySelectorAll('img').forEach(sit);
 }
 
-const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || 46);
+const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT);
+const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
 /** Sizes the panel to what it shows. */
 function fit({ still = false } = {}) {
   const { innerWidth: W, innerHeight: H } = window;
-  const sides = EDGE * 2, chrome = HEAD + EDGE + footHeight();
+  const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = HEAD + EDGE + foot - more; // a second row of buttons takes nothing from the picture
   const maxW = Math.min(W - 40, W * 0.62 * grown), maxH = Math.min(H - TOP - 20, H * 0.74 * grown);
   const roomy = clamp(W / 1500, 1, 1.7) * grown;
   const k = Math.min(roomy, (maxW - sides) / size.w, (maxH - chrome) / size.h);
@@ -44,8 +45,9 @@ function fit({ still = false } = {}) {
     y = clamp(geo.y, 10, H - h - 10);
   } else {
     x = shown?.place === 'left' ? 28 : shown?.place === 'right' ? W - w - 28 : (W - w) / 2;
-    y = clamp(TOP + (H - TOP - h) * 0.42, TOP, H - h - 14);
+    y = clamp(TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
   }
+  h += more;
   put({ x: Math.round(x), y: Math.round(y), w, h }, { still });
 }
 
@@ -161,10 +163,10 @@ function sit(img) {
   img.style.objectFit = Math.abs(ratio - 1) < 0.02 ? 'cover' : 'contain';
 }
 
-/** Fades the new layer in over the old one. */
-function cross(el) {
+/** Fades the new layer in over the old one. Under a painting that covers everything it is simply there: two half clear ones would let the board shine through. */
+function cross(el, covered = false) {
   const old = [...layers.children];
-  el.classList.add('in');
+  if (!covered) el.classList.add('in');
   layers.append(el);
   el.offsetWidth;
   el.classList.remove('in');
@@ -193,13 +195,15 @@ async function draw(spec) {
   const img = await picture(spec).catch(() => null);
   if (mine !== turn || !img) return;
   size = { w: img.naturalWidth || 960, h: img.naturalHeight || 600 };
-  cross(img);
-  if (!painting) $('dry').style.opacity = 0;
+  cross(img, covers);
+  if (!painting) ($('dry').style.opacity = 0), (covers = false);
   fit();
 }
 
 function waitFor(w) {
   wait.hidden = !w;
+  wait.classList.remove('over');
+  stage.classList.toggle('waits', !!w);
   if (!w) return void wait.querySelector('img')?.remove();
   $('waiting').textContent = String(w.title || 'Working on it');
   wait.classList.toggle('sketch', !!w.preview);
@@ -220,7 +224,7 @@ bobApi.on('canvas:show', async (spec) => {
   $('name').textContent = spec.title || NAMES[spec.kind];
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
   [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
-  $('actions').hidden = !spec.actions?.length;
+  $('actions').hidden = !spec.actions?.length && !spec.waiting?.size; // room for the buttons to come, so that nothing moves when they do
   board.querySelector('[data-act="copysvg"]').hidden = !spec.hasSvg;
   board.querySelector('[data-act="look"]').hidden = spec.kind !== 'diagram';
   if (fresh) {
@@ -237,16 +241,19 @@ bobApi.on('canvas:show', async (spec) => {
     }
     if (first) (owned = false), (grown = 1);
   }
+  // A new picture has its shape from the first moment on.
+  const sized = spec.waiting?.size && { w: spec.waiting.size[0], h: spec.waiting.size[1] };
   if (first) {
     layers.replaceChildren();
     drawn = null;
-    if (spec.waiting) size = { w: 960, h: 640 };
+    if (spec.waiting) size = sized || { w: 960, h: 640 };
     else if (spec.scene) size = paperFor(spec.scene, spec.growing);
     board.classList.add('away', 'first');
     board.hidden = false;
     geo = null;
     fit({ still: true });
   }
+  else if (fresh && sized) (size = sized), fit();
   if (spec.waiting) waitFor(spec.waiting);
   await draw(spec);
   if (shown !== spec) return;
@@ -288,28 +295,34 @@ bobApi.on('canvas:view', ({ how }) => {
 });
 
 // --------------------------------------------------------- stroke by stroke ---
-let painting = null;
+let painting = null, covers = false; // covers: the strokes lie on a base, so nothing shines through them
 
 /** Paints strokes on top of the hidden picture, then lets the picture appear. */
 function paint(m) {
   painting?.finish();
   const dry = $('dry'), wet = $('wet');
   dry.style.opacity = wet.style.opacity = 1;
+  layers.style.transition = '';
   layers.classList.add('hush');
+  covers = !!m.base;
   painting = paintStrokes({ dry, wet }, { w: stage.clientWidth, h: stage.clientHeight }, m, () => {
     painting = null;
+    layers.style.transition = covers ? 'none' : '';
     layers.classList.remove('hush');
-    if (layers.children.length) dry.style.opacity = 0; // the picture takes over
+    if (layers.children.length) (dry.style.opacity = 0), (covers = false); // the picture takes over
     bobApi.send('canvas:made', { job: m.job });
   });
 }
 bobApi.on('canvas:strokes', (m) => {
   if (shown?.id !== m.id) return bobApi.send('canvas:made', { job: m.job });
-  if (!layers.children.length && geo) {
+  // A smaller copy of the same picture is no reason for the panel to shrink.
+  if (!layers.children.length && geo && !alike(size, { w: m.width, h: m.height })) {
     size = { w: m.width, h: m.height };
     fit({ still: true });
   }
-  waitFor(null);
+  // The first soft colours come up through the waiting, never through white.
+  if (m.base && !wait.hidden) wait.classList.add('over');
+  else waitFor(null);
   paint({ ...m, ms: clamp(Number(m.ms) || 2500, 200, 20000) });
 });
 

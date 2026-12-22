@@ -8,7 +8,7 @@ const fakeImages = require('./fake-images');
 const { rig, sleep } = require('./rig');
 const { Studio } = require('../src/main/art/studio');
 const { ImageMaker } = require('../src/main/art/images');
-const { trace } = require('../src/main/art/trace');
+const { trace, base } = require('../src/main/art/trace');
 const { ideas, commission, promptOf, changePrompt, titleOf } = require('../src/main/art/direct');
 const { MOODS, core } = require('../src/main/art/wish');
 const { STYLES } = require('../src/main/art/styles');
@@ -420,6 +420,58 @@ test('in a paint program: with the mouse, on the canvas, colours by name', async
   await assert.rejects(Promise.resolve(s.studio.create('draw a cat', { box: { x: 1, y: 1, w: 40, h: 40 } })).then((x) => { if (!x.ok) throw new Error(x.text); }), /too small/);
 });
 
+test('not one line lands outside the window in front, whatever canvas is pointed out', async (t) => {
+  const s = await bench(t, { key: false }), points = [];
+  const front = (area, o = {}) => (s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true, area, ...o }]);
+  s.agent.input.stroke = async (p) => (points.push(...p), (s.input.at = s.input.expected = p.at(-1)), s.b.onStroke?.());
+  const canvas = (box) => s.studio.create('draw a cat', { box });
+  s.uia.buttons = { Black: { x: 210, y: 65, w: 10, h: 10 }, Red: { x: 230, y: 65, w: 10, h: 10 } };
+  front({ x: 200, y: 60, w: 500, h: 400 });
+  for (const box of [{ x: 100, y: 100, w: 600, h: 300 }, { x: 220, y: 100, w: 600, h: 300 }, { x: 220, y: 20, w: 400, h: 300 }, { x: 220, y: 100, w: 400, h: 390 }, { x: 0, y: 0, w: 1000, h: 500 }, { x: 710, y: 100, w: 250, h: 300 }]) await assert.rejects(canvas(box), /past the window in front, so not a line was drawn\. Look again/, JSON.stringify(box));
+  // A folder or the desktop is no canvas: there he would drag files about. Neither is nothing at all.
+  front({ x: 0, y: 0, w: 1000, h: 500 }, { exe: 'explorer' });
+  await assert.rejects(canvas({ x: 220, y: 100, w: 400, h: 300 }), /no program with a canvas/);
+  s.input.windows = [];
+  await assert.rejects(canvas({ x: 220, y: 100, w: 400, h: 300 }), /no program with a canvas/);
+  assert.equal(points.length, 0, 'not one');
+  // A few pixels too many are left off.
+  const area = { x: 200, y: 60, w: 500, h: 400 }, held = (p) => p.x >= area.x && p.y >= area.y && p.x < area.x + area.w && p.y < area.y + area.h;
+  front(area);
+  assert.equal((await canvas({ x: 192, y: 55, w: 516, h: 410 })).ok, true);
+  assert.ok(points.length > 8 && points.every(held), `${points.length}: ${JSON.stringify(points.find((p) => !held(p)))}`);
+  // They move the window while he draws, or make it smaller.
+  for (const moved of [{ x: 230, y: 60, w: 500, h: 400 }, { x: 200, y: 60, w: 300, h: 400 }]) {
+    let lines = 0;
+    front(area);
+    s.b.onStroke = () => { if (++lines === 1) front(moved); };
+    const r = await canvas({ x: 220, y: 100, w: 400, h: 300 });
+    assert.equal(lines, 1);
+    assert.match(r.note, /window was moved or another came to the front, so it is unfinished/);
+  }
+  // The same while the picture to draw from is still being made.
+  s.b.onStroke = null;
+  front(area);
+  const read = s.studio.easel.read, n = points.length;
+  s.studio.easel.read = async (o) => (front({ ...area, y: 90 }), read(o));
+  await assert.rejects(canvas({ x: 220, y: 100, w: 400, h: 300 }), /changed or moved in the meantime, so not a line/);
+  assert.equal(points.length, n);
+});
+
+test('the model hears where the window is, and may point out the canvas again', async (t) => {
+  const s = await bench(t, { key: false });
+  s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true, area: { x: 200, y: 60, w: 500, h: 400 } }];
+  s.script.push({ text: 'canvas 100 100 900 460 draw a cat +free\ndone There\n' }, { text: 'canvas 220 100 680 440 draw a cat +free\n' }, { text: 'done ok\n' });
+  await s.ask('open paint and then draw a cat in it');
+  assert.match(JSON.stringify(s.requests[1].input), /past the window in front.*inside of the window in front is 200,60 to 700,460/);
+  assert.ok(s.log.some((l) => /^stroke/.test(l)));
+  // A stroke of the model's own keeps inside too.
+  const n = s.log.length;
+  s.script.push({ text: 'stroke 300 100 400 200 760 200\nstroke 300 100 400 200\n' }, { text: 'stroke 300 100 400 200 500 200\ndone ok\n' });
+  await s.ask('draw a line in paint yourself');
+  assert.deepEqual(s.log.slice(n).filter((l) => /^stroke/.test(l)), ['stroke 3']);
+  assert.match(JSON.stringify(s.requests.at(-1).input), /that stroke leaves the window in front/);
+});
+
 test('“in the corner of the screen” is where it goes', async (t) => {
   const s = await bench(t, { key: false }), drawn = [];
   s.agent.on('draw', (d) => d.op === 'picture' && drawn.push(d));
@@ -566,6 +618,21 @@ test('no title ends in a small word or in the middle of a phrase', () => {
   assert.equal(commission('a portrait of the').title, 'Portrait');
   assert.equal(titleOf('A sleepy village by the', 'Drawing'), 'Sleepy village');
   for (const [, list] of MOODS) for (const wish of list) assert.doesNotMatch(commission(wish).title, small, wish);
+});
+
+test('while he paints: soft colours first, and the board knows the shape of the picture from the start', async (t) => {
+  const s = await bench(t, { key: false });
+  await s.ask('draw a cat');
+  const { waiting } = s.b.shows[0], [painting] = s.b.strokes;
+  assert.deepEqual(waiting.size, commission('a cat', { screen: [1920, 1080] }).size);
+  assert.ok(painting.base.w * painting.base.h === painting.base.colors.length && painting.base.colors.every((c) => /^#[0-9a-f]{6}$/.test(c)), JSON.stringify(painting.base));
+  const fill = (w, h, at) => { const data = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(at(x / w, y / h), (y * w + x) * 4); return { data, width: w, height: h }; };
+  // A sky over a sea: blue above, dark below, and nothing white anywhere.
+  const sea = base(fill(320, 200, (_, y) => (y < 0.5 ? [120, 180, 240, 255] : [10, 40, 80, 255])));
+  assert.deepEqual([sea.colors[0], sea.colors.at(-1)], ['#78b4f0', '#0a2850']);
+  // A drawing in lines lies on its paper; one without a background lies on nothing.
+  assert.deepEqual(base(fill(300, 200, (x) => (x % 0.1 < 0.01 ? [240, 240, 240, 255] : [20, 30, 60, 255])), 'lines'), { w: 1, h: 1, colors: ['#141e3c'] });
+  assert.equal(base(fill(300, 200, (x) => (x < 0.5 ? [0, 0, 0, 0] : [200, 30, 30, 255]))), null);
 });
 
 test('a sticker is cut out along a white border', () => {
