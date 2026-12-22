@@ -6,6 +6,7 @@
 //
 //   node test/cost-bench.js            the tables
 //   node test/cost-bench.js --turns    and every request of the jobs
+//   node test/cost-bench.js --pages    what a long job costs, by when it goes on with a fresh page
 //
 // What it takes for granted:
 // - Tokens of text are estimated (`textTokens`), within 5% of the real count for
@@ -16,7 +17,8 @@
 //   of the opening developer messages, keeps it 30 minutes or 12 hours, never less than
 //   1,024 tokens. The real one may also miss, which costs both versions more.
 // - The model says the same in both versions, and thinks 120 tokens at "low" and 400 at "medium".
-// - The screen is 1920x1080 at 100%. How much of it changes at each step is a guess, written down with each job.
+// - The screen is 1920x1080 unless it says otherwise. How much of it changes at each step is a guess, written down with each job.
+// - Both speeds share one cache. OpenAI does not say so; one table shows what it costs if they don't.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,7 +51,9 @@ const LIFE = { '30m': 30 * MINUTE, '12h': 720 * MINUTE };
 const THINKING = { none: 0, low: 120, medium: 400 };
 
 class Server {
-  constructor() {
+  /** @param apart true when each speed has a cache of its own */
+  constructor({ apart = false } = {}) {
+    this.apart = apart;
     this.kept = new Map(); // prefix -> { until, tokens }
     this.talks = new Map(); // response id -> the conversation up to there
     this.bills = [];
@@ -74,7 +78,7 @@ class Server {
     const options = body.prompt_cache_options || {}, now = Date.now();
     const earlier = body.previous_response_id ? this.talks.get(body.previous_response_id) : [];
     if (!earlier) throw Object.assign(new Error('previous response not found'), { code: 'previous_response_not_found' });
-    const fixed = [{ key: `${body.model}|${body.reasoning?.effort}|${JSON.stringify(body.tools || [])}|${body.instructions || ''}`, tokens: textTokens(JSON.stringify(body.tools || [])) + textTokens(body.instructions || '') }];
+    const fixed = [{ key: `${this.apart ? body.service_tier : ''}|${body.model}|${body.reasoning?.effort}|${JSON.stringify(body.tools || [])}|${body.instructions || ''}`, tokens: textTokens(JSON.stringify(body.tools || [])) + textTokens(body.instructions || '') }];
     const said = [...earlier, ...body.input.flatMap((i) => this.blocks(i, options))];
     const all = [...fixed, ...said];
     let key = '', total = 0;
@@ -201,14 +205,14 @@ function load(root, name) {
 }
 
 /** One evening, day or year with Bob: `ask` can be called again and again. */
-async function bob(version, { pace, outline = false, everything = false, display = [1920, 1080, 1] } = {}) {
+async function bob(version, { pace, everything = false, apart = false, display = [1920, 1080] } = {}) {
   const after = [];
   const r = version.rig({ after: (f) => after.push(f) }, { approval: 'never', budget: 1e6 });
-  const server = new Server();
+  const server = new Server({ apart });
   const values = { approval: 'never', budget: 1e6, instructions: '', mouse: 'instant', inkSize: 21 };
   Object.assign(r.agent.settings, { get: (k) => values[k], pace: () => pace });
-  const [width, height, scale] = display;
-  const size = Object.create(version.Screen.prototype).target({ bounds: { x: 0, y: 0, width: width / scale, height: height / scale }, scaleFactor: scale });
+  const [width, height] = display;
+  const size = Object.create(version.Screen.prototype).target({ bounds: { x: 0, y: 0, width, height }, scaleFactor: 1 });
   const dots = new Uint8Array(384 * 216).fill(20);
   let shade = 0, script = [], due = null;
   const paint = ([x, y, w, h]) => {
@@ -221,7 +225,6 @@ async function bob(version, { pace, outline = false, everything = false, display
     return { w: size.w, h: size.h, bounds: size.bounds, screens: 1, index: 1, displayId: 1, frame: 1, look: dots.slice(), dataUrl: `img:${size.w}:${size.h}:${Math.random()}` };
   };
   r.screen.toPhysical = (_s, x, y) => ({ x, y });
-  r.screen.toShot = (_s, x, y) => ({ x: Math.round(x), y: Math.round(y) });
   if (version.sight) r.screen.part = async (_s, p) => `img:${p.w + version.sight.RULER.left}:${p.h + version.sight.RULER.top}:${Math.random()}`;
   r.input.windows = [
     { id: 1, title: 'Orders - Office - Google Chrome', exe: 'chrome', front: true },
@@ -229,10 +232,6 @@ async function bob(version, { pace, outline = false, everything = false, display
     { id: 3, title: 'Spotify Premium', exe: 'spotify' },
   ];
   r.uia.strip = ['Orders - Office', 'Inbox (12) - Gmail', 'Calendar', 'Weather in Ottawa'].map((name, i) => ({ name, x: 100 + i, y: 10 }));
-  if (outline) {
-    const items = Array.from({ length: 34 }, (_, i) => ({ id: i, name: ['Save', 'Name', 'Town', 'Date', 'Next page', 'Order number', 'Checked', 'Print'][i % 8] + (i > 7 ? ` ${i}` : ''), type: ['button', 'edit', 'checkbox'][i % 3], x: 80 + i * 20, y: 60 + i * 15 }));
-    r.uia.outline = async () => ({ items, text: (_shot, toShot) => items.map((i) => `${i.type} ${i.name} ${Object.values(toShot(i.x, i.y)).join(' ')}`).join('\n') });
-  }
   const socket = r.agent.socket;
   socket.create = async (body, { onDelta, aside }) => {
     const [text, changes] = script.shift() || ['done ok'];
@@ -253,9 +252,9 @@ async function bob(version, { pace, outline = false, everything = false, display
     server,
     /** What he says it cost, against what the server charged. */
     shown: () => shown,
-    async ask(job) {
+    async ask(job, meanwhile = ALL) {
       const from = server.bills.length;
-      paint(ALL[0]); // they have been working themselves since the last request
+      meanwhile.forEach(paint); // they have been working themselves since the last request
       script = job.steps.map((s) => [...s]);
       server.searching = !!job.search;
       if (job.chat) {
@@ -294,6 +293,30 @@ function table(title, head, rows) {
   });
 }
 
+/** The prices behind REFRESH_AT in thrift.js: 60 steps on a screen that changes altogether, and one of which parts change. */
+async function pages(now) {
+  const { Thrift } = require('../src/main/thrift');
+  const { worn } = Thrift.prototype, long = JOBS.repeated.steps.slice(1, 24);
+  const job = { ...JOBS.repeated, steps: Array.from({ length: 60 }, (_, i) => (i < 59 ? long[i % 23] : ['done All done.'])) };
+  const rows = [];
+  for (const at of [8000, 16000, 24000, 32000, 48000]) {
+    Thrift.prototype.worn = function (o) {
+      return o.busy ? (o.tokens > at ? 'long' : '') : worn.call(this, o);
+    };
+    const row = [at];
+    for (const everything of [true, false]) {
+      const b = await bob(now, { pace: { effort: 'none', tier: 'fast', later: 'default' }, everything });
+      await b.ask(JOBS.click);
+      await b.pause(12);
+      row.push(cents((await b.ask(job)).usd));
+      b.end();
+    }
+    rows.push(row);
+  }
+  Thrift.prototype.worn = worn;
+  table('60 steps, by the number of tokens at which a job goes on with a fresh page', ['', 'all of the screen changes', 'parts change'], rows);
+}
+
 async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-1.3.0-'));
   try {
@@ -301,13 +324,14 @@ async function main() {
     execFileSync('tar', ['-x', '-C', dir], { input: tar });
     fs.symlinkSync(fs.realpathSync(path.join(ROOT, 'node_modules')), path.join(dir, 'node_modules'));
     const old = load(dir, '1.3.0'), now = load(ROOT, 'now');
+    if (process.argv.includes('--pages')) return await pages(now);
     const FAST = { effort: 'none', tier: 'fast' }, SMART = { ...FAST, later: 'default' }, SAVER = { effort: 'none', tier: 'default', model: 'gpt-6-luna' };
 
     /** Runs a job in a given situation and says what that job alone cost. */
-    const run = async (version, options, job, before) => {
+    const run = async (version, { meanwhile, ...options }, job, before) => {
       const b = await bob(version, options);
       await before?.(b);
-      const result = await b.ask(job);
+      const result = await b.ask(job, meanwhile);
       b.end();
       return result;
     };
@@ -324,7 +348,9 @@ async function main() {
 
     table('One request, same number of replies', HEAD, [
       await compare('One step, just woken up, used within the half hour', JOBS.open, woken),
-      await compare('One step, in the middle of a session', JOBS.open, amid),
+      await compare('One step, in the middle of a session, all of the screen is new', JOBS.open, amid),
+      await compare('  the same, a quarter of the screen is new', JOBS.open, amid, { meanwhile: [[0.3, 0.2, 0.5, 0.5]] }),
+      await compare('  the same, the screen is as he left it', JOBS.open, amid, { meanwhile: [] }),
       await compare('One step, first of the day', JOBS.open, cold),
       await compare('One step, session left alone for 40 minutes', JOBS.open, later),
       await compare('One click and a look, just woken up', JOBS.click, woken),
@@ -343,19 +369,30 @@ async function main() {
       await compare('Orders, 25 steps', JOBS.repeated, woken, { everything: true }),
     ]);
 
-    table('The same, when the controls in front can be listed (uia.outline)', HEAD, [
-      await compare('Form, 4 steps', JOBS.form, woken, { outline: true }),
-      await compare('Document, 10 steps', JOBS.document, woken, { outline: true }),
-      await compare('Orders, 25 steps', JOBS.repeated, woken, { outline: true }),
+    const screens = [];
+    for (const display of [[1366, 768], [2560, 1440], [2880, 1800], [3440, 1440]]) {
+      const at = display.join('x');
+      screens.push(await compare(`One step, ${at}`, JOBS.open, woken, { display }), await compare(`Document, 10 steps, ${at}`, JOBS.document, woken, { display }));
+    }
+    table('Other screens, just woken up', HEAD, screens);
+
+    const wiser = async (b) => (await b.ask(JOBS.click), await b.ask(JOBS.form), await b.ask(JOBS.form), await b.pause(12)); // he has noticed by now
+    table('If each speed had a cache of its own', HEAD, [
+      await compare('One step, first of the day', JOBS.open, cold, { apart: true }),
+      await compare('Form, 4 steps, first of the day', JOBS.form, cold, { apart: true }),
+      await compare('One step, once he has noticed', JOBS.open, wiser, { apart: true }),
+      await compare('Form, 4 steps, once he has noticed', JOBS.form, wiser, { apart: true }),
+      await compare('Document, 10 steps, once he has noticed', JOBS.document, wiser, { apart: true }),
     ]);
 
     const rows = [];
-    for (const [name, pace] of [['Smart', SMART], ['Fast', FAST], ['Careful', { effort: 'low', tier: 'default' }], ['Saver', SAVER]]) {
-      const row = [name];
-      for (const job of [JOBS.open, JOBS.click, JOBS.form, JOBS.document, JOBS.repeated]) row.push(cents((await run(now, { pace }, job, woken)).usd));
+    for (const [name, pace] of [['1.3.0', null], ['Smart', SMART], ['Fast', FAST], ['Careful', { effort: 'low', tier: 'default' }], ['Saver', SAVER], ['Smart, if the first reply were not fast either', { effort: 'none', tier: 'default' }]]) {
+      const row = [name], [who, how] = pace ? [now, pace] : [old, FAST];
+      for (const before of [cold, amid]) row.push(cents((await run(who, { pace: how }, JOBS.open, before)).usd));
+      for (const job of [JOBS.open, JOBS.click, JOBS.form, JOBS.document, JOBS.repeated]) row.push(cents((await run(who, { pace: how }, job, woken)).usd));
       rows.push(row);
     }
-    table('The paces, just woken up', ['', 'one step', 'one click', 'form', 'document', 'orders'], rows);
+    table('The paces, just woken up unless it says otherwise', ['', 'one step, first of the day', 'mid-session', 'one step', 'one click', 'form', 'document', 'orders'], rows);
 
     const fewer = [];
     for (const [label, job, few] of [
@@ -371,16 +408,16 @@ async function main() {
     // A working day: 15 one-step requests, 5 questions, 3 forms, 2 documents and a long job, in 6 sittings.
     const day = [['open', 'click', 'question'], ['form', 'open', 'click', 'open'], ['document', 'click', 'news'], ['open', 'question', 'click', 'form'], ['repeated', 'open', 'click', 'question'], ['open', 'click', 'form', 'document', 'open', 'click', 'question', 'open']];
     const days = [];
-    for (const [version, pace] of [[old, FAST], [now, SMART], [now, SAVER]]) {
-      const b = await bob(version, { pace });
+    for (const [version, pace, apart] of [[old, FAST], [now, SMART], [now, SAVER], [old, FAST, true], [now, SMART, true]]) {
+      const b = await bob(version, { pace, apart });
       let usd = 0;
       for (const [n, sitting] of day.entries()) {
         if (n) await b.pause([0, 50, 90, 20, 150, 45][n]);
         for (const name of sitting) usd += (await b.ask(JOBS[name])).usd;
       }
       const charged = b.server.bills.reduce((n, x) => n + x.usd, 0);
-      days.push([`${version.name}${pace === SAVER ? ', saver' : ''}`, cents(usd), days.length ? less(days[0].usd, usd) : '', `${((b.shown() / charged) * 100).toFixed(1)}%`]);
-      days.at(-1).usd = usd;
+      days.push([`${version.name}${pace === SAVER ? ', saver' : ''}${apart ? ', a cache for each speed' : ''}`, cents(usd), version === now ? less(days.findLast((d) => d.old).usd, usd) : '', `${((b.shown() / charged) * 100).toFixed(1)}%`]);
+      Object.assign(days.at(-1), { usd, old: version === old });
       b.end();
     }
     table('A working day in 6 sittings: 15 one-step requests, 5 questions, 3 forms, 2 documents, a long job', ['', 'cost', 'change', 'shown to the user, of what was charged'], days);
