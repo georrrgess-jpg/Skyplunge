@@ -311,10 +311,13 @@ test('waiting behind another list does not make a window count as slow', async (
   await click();
   const second = r.uia.outline(1, { patience: 3000 });
   await sleep(480);
-  assert.equal(r.uia.slow(1), false, 'it still waits its turn');
+  assert.equal(r.uia.slow(1), true, 'the first one is taking long right now, so nobody waits for it');
   await click();
   r.uia.outline(1); // the one that has not begun yet will show what this click did
-  assert.ok((await first) && (await second));
+  assert.ok(await first);
+  await sleep(20);
+  assert.equal(r.uia.slow(1), false, 'the second has only just begun');
+  assert.ok(await second);
   assert.equal(r.uia.heavy, null);
   assert.equal(r.asked.outline, 2);
   // One that takes too long does count, and stays so when the next one finds the worker being replaced.
@@ -473,6 +476,23 @@ test('someone who approves everything sees what will be typed and where, but nev
   s.talk.on('approval', (a) => a && s.things.forEach((e, i) => (e.y = [300, 50][i])));
   await s.runAndAgree('set City: Oslo');
   assert.deepEqual(s.things.map((e) => e.value), ['Oslo', '']);
+});
+
+test('a numbered text box is filled in right after the yes, without a whole new list', async (t) => {
+  const r = await desk(t, [el(EDIT, 'City', 200, 50, { value: '' }), el(EDIT, 'Street', 200, 90, { value: '' })], { approval: 'always' });
+  await r.run('list');
+  const lists = r.asked.outline;
+  await r.runAndAgree('set #1: Oslo');
+  assert.deepEqual(r.things.map((e) => e.value), ['Oslo', '']);
+  assert.equal(r.asked.outline, lists);
+});
+
+test('a second look into a browser counts the time the first one took', async () => {
+  const uia = new Uia();
+  uia.at = async () => (await sleep(30), { name: 'Save', type: BUTTON, guess: true });
+  const at = performance.now();
+  await uia.lookAt(5, 5);
+  assert.ok(performance.now() - at < 90, `${performance.now() - at} ms`); // 30, the 10 that are left, and 30
 });
 
 test('set works as well in a window that is slow to list what is in it', async (t) => {

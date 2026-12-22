@@ -110,7 +110,8 @@ async function setBox(bob, cmd, batch, at) {
   const always = bob.settings.get('approval') === 'always';
   if (always && !bob.granted) {
     await bob.permit(question(box, name, text), signal);
-    box = await field(bob, cmd, signal, true); // they may have changed something themselves meanwhile
+    // They may have changed something themselves meanwhile. Where text goes, a look at the box's place shows that.
+    box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
   }
   const agreed = () => always && (bob.granted = true);
   const hit = (find) => (agreed(), hitIt(bob, find, 'click', batch));

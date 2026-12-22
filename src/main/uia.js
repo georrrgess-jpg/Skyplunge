@@ -11,7 +11,7 @@ const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const OUTLINE_MS = 250; // what a step will wait for the list of things on screen
 const LONG_MS = 1000; // whoever waits this long wants the list even from a program that is slow to give it
 const REST_MS = 8000; // how long such a program is left alone, and twice that when it is slow again
-const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone and looked by then; it fits into the time the pointer takes
+const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone and looked by then
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const bare = ({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h });
@@ -100,9 +100,9 @@ class Uia {
 
   /** The same for whoever relies on it: where the first answer is only a guess, the one to a second question counts. */
   async lookAt(x, y, target = null) {
-    const first = await this.at(x, y, target);
+    const asked = Date.now(), first = await this.at(x, y, target);
     if (!first?.guess) return first;
-    await sleep(TRUTH_MS);
+    await sleep(Math.max(0, TRUTH_MS - (Date.now() - asked)));
     return (await this.at(x, y, target)) || first;
   }
 
@@ -143,17 +143,20 @@ class Uia {
     if (this.taking?.hwnd !== hwnd || this.taking.at <= this.changed()) {
       const before = this.taking?.answer, taking = (this.taking = { hwnd, at: Infinity });
       // It begins once the one before it is done, so that waiting for that is not held against this window.
-      const begin = () => ((taking.at = Date.now()), this.takeOutline(hwnd, max));
+      const begin = () => ((taking.at = Date.now()), (this.running = taking), this.takeOutline(hwnd, max));
       taking.answer = Promise.resolve(before).then(begin).catch((e) => void console.error('No outline:', e.message));
-      taking.answer.then(() => this.taking === taking && (this.taking = null));
+      taking.answer.then(() => {
+        if (this.taking === taking) this.taking = null;
+        if (this.running === taking) this.running = null;
+      });
     }
     return Promise.race([this.taking.answer, sleep(patience).then(() => null)]);
   }
 
   /** Whether a window has just been slow to say what is in it, or is being so right now. */
   slow(hwnd) {
-    const { heavy, taking } = this;
-    return (heavy?.hwnd === hwnd && Date.now() < heavy.until) || (taking?.hwnd === hwnd && Date.now() - taking.at > 1.6 * OUTLINE_MS);
+    const { heavy, running } = this; // the one being made, which need not be the one last asked for
+    return (heavy?.hwnd === hwnd && Date.now() < heavy.until) || (running?.hwnd === hwnd && Date.now() - running.at > 1.6 * OUTLINE_MS);
   }
 
   async takeOutline(hwnd, max) {
