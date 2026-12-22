@@ -625,9 +625,13 @@ class Agent extends EventEmitter {
         this.landing = Date.now() + LANDING_MS;
         break;
       }
-      case 'stroke':
-        await input.stroke(cmd.points.map((p) => at(p.x, p.y)), signal);
+      case 'stroke': {
+        // The mouse is held down all along: outside the window it would drag whatever is there.
+        const points = cmd.points.map((p) => at(p.x, p.y)), w = input.area?.(input.foreground());
+        if (w && points.some((p) => p.x < w.x || p.y < w.y || p.x > w.x + w.w || p.y > w.y + w.h)) throw new Error('that stroke leaves the window in front, so it was not drawn. Keep it on the canvas inside that window');
+        await input.stroke(points, signal);
         break;
+      }
       case 'move': {
         const p = at(cmd.x, cmd.y);
         await input.glide(p.x, p.y, signal);

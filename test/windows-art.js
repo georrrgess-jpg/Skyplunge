@@ -100,6 +100,8 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
         while (bottom < px.height - 1 && white(mid, bottom + 1)) bottom++;
         const box = [left + 6, top + 6, right - 6, bottom - 6];
         check('finds the canvas', right - left > 200 && bottom - top > 150, box.join());
+        const own = input.area(input.foreground()), at = [box[0] / kx + shot.bounds.x, box[1] / ky + shot.bounds.y, box[2] / kx + shot.bounds.x, box[3] / ky + shot.bounds.y];
+        check('knows the inside of the window', own && at[0] >= own.x && at[1] >= own.y && at[2] <= own.x + own.w && at[3] <= own.y + own.h && own.w <= width && own.h <= height, JSON.stringify([own, at.map(Math.round), [x, y, width, height]]));
         t = Date.now();
         script.push(`canvas ${box.join(' ')} draw a cat +free\ndone There it is.\n`);
         talk.submit('scripted test request');
