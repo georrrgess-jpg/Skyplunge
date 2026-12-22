@@ -98,6 +98,16 @@ test('small things that belong to it stay small, and what is added later has its
   assert.ok(one(of('a bird on a bench').script, 'bird').size < one(of('a bear on a bench').script, 'bear').size);
 });
 
+test('what stands alone on the screen is never cut off, and nothing hides who it is about', () => {
+  for (const wish of [...PAIRS.map((p) => p[0]), 'a rocket', 'a campfire', 'the earth', 'a christmas tree', 'a robot', 'a boat', 'a cat next to a hot air balloon', 'a cat on a fence next to a tree', 'a cat on a bench with a dog', 'a rocket next to a planet']) for (const ratio of [1, 1.5]) {
+    const { svg } = paint(of(wish, { alone: true, ratio }).script, { w: 600 * ratio, h: 600, medium: 'flat', clear: true }), list = things(of(wish, { alone: true, ratio }).script);
+    assert.ok(svg);
+    for (const i of list) assert.ok(i.y - tall(i) >= 1.5 && i.y <= 96 && i.x > 5 && i.x < 95, `${wish}: ${i.line}`);
+  }
+  const list = things(of('a cat on a fence next to a tree', { alone: true, ratio: 1 }).script), at = (n) => list.find((i) => i.name === n);
+  assert.ok(Math.abs(at('cat').x - at('tree').x) > 20 && list.indexOf(at('tree')) < list.indexOf(at('cat')), JSON.stringify(list.map((i) => i.line)));
+});
+
 test('the shape of a picture is nobody in it', () => {
   for (const [wish, kind] of [['a bicycle, portrait', 'bicycle'], ['a cat in portrait', 'cat'], ['a portrait of a cat', 'cat'], ['a car, wide', 'car'], ['a ship, landscape', 'ship']]) {
     const { subject } = commission(wish), { script, sure } = of(subject);
