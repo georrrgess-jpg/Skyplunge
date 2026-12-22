@@ -127,6 +127,14 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 240px minmax(0, 1fr);
   .stepIn h1 { font-size: 26px; line-height: 32px; }
   .stepIn > p:not(.note) { font-size: 15px; line-height: 23px; margin-bottom: 18px; }
 }
+@media (max-width: 720px) {
+  .welcome .sky-line::before { width: 560px; height: 380px; translate: -50% 46%; }
+}
+@media (max-width: 720px) and (max-height: 560px) {
+  .welcome { grid-template-rows: 104px auto; }
+  .welcome .sky-line { --ground: 24px; }
+  .welcome .sky-line canvas { zoom: 0.34; bottom: 25px; }
+}
 @media (max-height: 560px) {
   #nav button { min-height: 34px; }
   .me { margin-bottom: 6px; }
