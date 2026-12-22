@@ -21,6 +21,10 @@ const DEFAULTS = {
   budget: 1,
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   instructions: '',
+  memory: true, // Bob keeps what he learns about the user, on this PC
+  fileSearch: true, // the words in the user's documents are kept in an index, on this PC
+  wakeWord: false, // he listens for “Hey Bob” while he rests, on this PC
+  keepUndo: 7, // days that copies for undoing are kept
   launchAtLogin: false,
   onboarded: false,
   format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen

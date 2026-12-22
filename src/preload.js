@@ -4,10 +4,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 const RECEIVE = new Set([
   'state', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'spent', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'ideas', 'capture:call', 'mic', 'duck', 'voice',
+  'home:event', 'home:go',
 ]);
 const PANEL = /^(tasks|canvas):[a-z]+$/;
 const SEND = /^(island|overlay|capture|mic|tasks|canvas):[a-z]+$/;
-const INVOKE = /^settings:[a-z]+$/i;
+const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 
 contextBridge.exposeInMainWorld('bobApi', {
   on(channel, fn) {

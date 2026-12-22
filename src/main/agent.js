@@ -170,6 +170,7 @@ class Batch {
     try {
       await this.agent.execute(cmd, this);
       this.ran++;
+      this.agent.emit('did', { cmd, line });
       if (raw !== undefined) this.agent.trail.add(cmd, raw); // the later rounds of a repetition go without saying
       return true;
     } catch (e) {
@@ -199,6 +200,7 @@ class Batch {
  * Events: state(name, detail) caption({kind,text}) draw(shape) clear() cost(usd)
  *         approval({id,question}) approval-end() error(err) finished()
  *         spent({ turns, usd, saved: { pictures, parts } }) when a request is over
+ *         begin({ text, by }) when a new job starts, and did({ cmd, line }) after each command that worked
  */
 class Agent extends EventEmitter {
   constructor(deps) {
@@ -209,6 +211,7 @@ class Agent extends EventEmitter {
     this.history = [];
     this.facts = []; // what Bob noted down along the way
     this.routines = new Routines();
+    this.lore = []; // see buildInput
     this.running = false;
     this.granted = false;
     this.interrupted = false; // a running job was cut into by new speech
@@ -321,6 +324,7 @@ class Agent extends EventEmitter {
       this.freshStart({ goingOn });
       this.by = this.whose?.() || null; // the task it is done for
       this.request = text;
+      this.emit('begin', { text, by: this.by });
       this.loop();
     }
   }
@@ -337,6 +341,7 @@ class Agent extends EventEmitter {
     this.freshStart(route);
     this.by = this.whose?.() || null;
     this.route = route;
+    this.emit('begin', { text: route.text, by: this.by });
     this.loop();
   }
 
@@ -579,6 +584,15 @@ class Agent extends EventEmitter {
     if (board) context.push(`[${board}]`);
     if (!this.previousId && this.steps && !this.steps.shown) {
       context.push(`[Your plan: ${this.steps.list.map((s, i) => `${i + 1}. ${s}${i + 1 < this.steps.at ? ' (finished)' : i + 1 === this.steps.at ? ' (working on this)' : ''}`).join('  ')}]`);
+    }
+    // What Bob knows that bears on this request, such as facts about the user. Each of these is
+    // fn({ texts, wish, app, fresh }) and gives a short line, or nothing. It has to be quick and local.
+    if (texts.length) {
+      const about = { texts, wish: this.wish, app: appOf(this.front()), fresh: !this.previousId };
+      for (const tell of this.lore) {
+        const line = tell(about);
+        if (line) context.push(`[${line}]`);
+      }
     }
     // Notes stay queued until a reply succeeds, so an interruption can't lose them.
     this.notesSent = this.sideNotes.length;

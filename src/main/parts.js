@@ -7,6 +7,7 @@
 //      ROOT, isWin, FLOATING (options for a see-through window on top), makeWindow(page, options),
 //      windows() the app's own windows, send(win, channel, data), toDip(point),
 //      wake({ quiet }) gets Bob up, quiet for something nobody asked for just now; rest(),
+//      home: a page in Bob's own window, see home.js,
 //      listen(getWindow, channel, fn) messages from that window only, onSettings(fn), onQuit(fn), parts
 const fs = require('fs');
 const path = require('path');

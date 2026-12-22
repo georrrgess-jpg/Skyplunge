@@ -22,6 +22,7 @@ const { busyMap, wordsAt } = require('./busy');
 const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
+const { makeHome } = require('./home');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -39,7 +40,7 @@ let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture, settingsWindow;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
 let previousFocus = null;
-let parts = {};
+let parts = {}, home;
 const settingsHeard = [], quitHeard = [];
 
 const send = (win, channel, data) => win && !win.isDestroyed() && win.webContents.send(channel, data);
@@ -285,6 +286,7 @@ function wire() {
   onIsland('stop', () => talk.stopEverything());
   onIsland('settings', openSettings);
   onIsland('tasks', () => parts.tasks?.toggle?.());
+  onIsland('home', (page) => home.open(typeof page === 'string' ? page : ''));
   onIsland('dropjob', (id) => talk.dropJob?.(id));
   onIsland('answer', ({ id, yes }) => agent.answer(yes === true, '', Number(id)));
   onIsland('speaking', (kind) => {
@@ -331,7 +333,7 @@ function registerShortcut(accel) {
 }
 
 function broadcastSettings() {
-  for (const w of [island, overlay, settingsWindow]) send(w, 'settings', { ...settings.view(), visible: !isWin });
+  for (const w of [island, overlay, settingsWindow, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
 
@@ -459,9 +461,9 @@ app.whenReady().then(async () => {
     dir: path.join(app.getPath('userData'), 'voice'),
     lines: LINES,
   });
-  const home = () => (settings.get('town') ? { town: settings.get('town') } : townFromZone());
-  const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
-  const chat = new Chat({ socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: home().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+  const near = () => (settings.get('town') ? { town: settings.get('town') } : townFromZone());
+  const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home: near, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
+  const chat = new Chat({ socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
 
   wire();
@@ -470,10 +472,12 @@ app.whenReady().then(async () => {
   eyes.attach(capture);
   createIsland();
   createOverlay();
+  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin });
   parts = loadParts({
+    home,
     app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
     ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest,
-    windows: () => ({ island, overlay, capture, settingsWindow }),
+    windows: () => ({ island, overlay, capture, settingsWindow, home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
     onQuit: (fn) => quitHeard.push(fn),
@@ -500,5 +504,5 @@ app.whenReady().then(async () => {
   registerShortcut(settings.get('shortcut'));
   apps.load();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
-  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow, home: home.window() }) });
 });
