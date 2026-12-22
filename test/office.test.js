@@ -254,9 +254,9 @@ test('thinks first about hard requests, then moves fast', async (t) => {
   await r.talk.start();
   r.script.push({ text: 'key f5\n' });
   await go(r, 'compare these three laptops and put the best one in my budget sheet');
-  assert.deepEqual(r.requests.map((q) => q.reasoning.effort), ['low', 'none']);
+  assert.deepEqual(r.efforts(), ['low', 'none']);
   await go(r, 'click the blue button');
-  assert.equal(r.requests.at(-1).reasoning.effort, 'none');
+  assert.equal(r.efforts().at(-1), 'none');
 });
 
 test('the safety check runs while the mouse moves, and still comes first', async (t) => {

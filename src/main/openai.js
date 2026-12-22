@@ -12,38 +12,45 @@ function proxyAgent() {
   return new HttpsProxyAgent(url);
 }
 
-// USD per 1M tokens (standard tier); fast mode doubles these.
+// USD per 1M tokens at the standard speed. Keeping input in the cache for later
+// replaces its price: `write` for half an hour, `keep` for twelve.
 const PRICES = {
-  'gpt-6.1-terra': { in: 1, cached: 0.05, write: 1.25, out: 5 },
+  'gpt-6.1-terra': { in: 1, cached: 0.05, write: 1.25, keep: 2.5, out: 5 },
+  'gpt-6-luna': { in: 0.1, cached: 0.01, write: 0.125, keep: 0.25, out: 0.5 },
 };
+const FAST = 2; // times the standard price
+const SEARCH_USD = 0.01; // for each web search
 const LISTEN_PER_MINUTE = 0.017;
 // The finished sentence shows up a few hundred ms before OpenAI marks it final.
 const SETTLE_MS = 110;
 const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
 
-function responseCost(model, usage, fast) {
+/** @param tier the speed it really ran at, as the reply reports it; `true` also means fast */
+function responseCost(model, usage, tier) {
   const p = PRICES[model] || PRICES['gpt-6.1-terra'];
   const d = usage?.input_tokens_details || {};
   const cached = d.cached_tokens || 0;
   const written = d.cache_write_tokens || 0;
+  const kept = Math.min(written, d.cache_write_tokens_details?.ttl_12h_tokens || 0);
   const fresh = Math.max(0, (usage?.input_tokens || 0) - cached - written);
-  const usd = (fresh * p.in + cached * p.cached + written * p.write + (usage?.output_tokens || 0) * p.out) / 1e6;
-  return fast ? usd * 2 : usd;
+  const usd = (fresh * p.in + cached * p.cached + (written - kept) * p.write + kept * p.keep + (usage?.output_tokens || 0) * p.out) / 1e6;
+  return [true, 'fast', 'priority'].includes(tier) ? usd * FAST : usd;
 }
 
 class ApiError extends Error {
-  constructor(message, code) {
+  constructor(message, code, more) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
+    Object.assign(this, more); // status, param
   }
 }
 
-function friendly(status, code, message) {
+function friendly(status, code, message, param) {
   if (status === 401 || code === 'invalid_api_key') return new ApiError('OpenAI rejected the API key. Check it in Settings.', 'auth');
   if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit.', 'quota');
   if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate');
-  return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'));
+  return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'), { status, param });
 }
 
 function connect(url, key) {
@@ -157,7 +164,7 @@ class ResponsesSocket {
             finish(reject, friendly(0, e.response?.error?.code, e.response?.error?.message));
             break;
           case 'error':
-            finish(reject, friendly(e.status, e.error?.code, e.error?.message));
+            finish(reject, friendly(e.status, e.error?.code, e.error?.message, e.error?.param));
             break;
           case 'closed':
             finish(reject, new ApiError('Lost the connection to OpenAI.', 'network'));
@@ -169,6 +176,11 @@ class ResponsesSocket {
       arm();
       ws.send(JSON.stringify({ type: 'response.create', stream_id: lane, ...body }));
     });
+  }
+
+  /** Puts the beginning of a coming request in the cache. Nothing is written in reply. */
+  prewarm(body) {
+    return this.create(body, { aside: true });
   }
 
   close() {
@@ -358,4 +370,4 @@ async function checkKey(key) {
   }
 }
 
-module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, LISTEN_PER_MINUTE };
+module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };

@@ -2,9 +2,10 @@
 const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
+const { LUNA } = require('./thrift');
 
 const DEFAULTS = {
-  pace: 'fast', // fast | careful | saver
+  pace: 'smart', // smart | fast | careful | saver
   mouse: 'fast', // instant | fast | balanced | slow
   approval: 'risky', // risky | never | always
   shortcut: 'Control+Shift+Space',
@@ -19,12 +20,16 @@ const DEFAULTS = {
   instructions: '',
   launchAtLogin: false,
   onboarded: false,
+  format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen
 };
 
+// `tier` is the speed of the first reply, which they are waiting for, and `later` that of the steps after it.
+// The fast tier costs twice as much.
 const PACES = {
+  smart: { effort: 'none', tier: 'fast', later: 'default' },
   fast: { effort: 'none', tier: 'fast' },
-  careful: { effort: 'low', tier: 'fast' },
-  saver: { effort: 'none', tier: 'default' },
+  careful: { effort: 'low', tier: 'default' },
+  saver: { effort: 'none', tier: 'default', model: LUNA }, // and the small model for plain requests
 };
 
 class Settings {
@@ -36,7 +41,8 @@ class Settings {
     } catch {}
     this.secret = saved.secret || '';
     delete saved.secret;
-    this.values = { ...DEFAULTS, ...saved };
+    if (saved.pace === 'fast' && !(saved.format >= 2)) saved.pace = 'smart'; // just once: whoever picks "fast" from now on keeps it
+    this.values = { ...DEFAULTS, ...saved, format: DEFAULTS.format };
     delete this.values.speakReplies; // replaced by `voice`
   }
 
@@ -57,7 +63,7 @@ class Settings {
   }
 
   pace() {
-    return PACES[this.values.pace] || PACES.fast;
+    return PACES[this.values.pace] || PACES.smart;
   }
 
   // The key is encrypted by Windows for this user account and never leaves the main process.
@@ -89,4 +95,4 @@ class Settings {
   }
 }
 
-module.exports = { Settings, DEFAULTS };
+module.exports = { Settings, DEFAULTS, PACES };
