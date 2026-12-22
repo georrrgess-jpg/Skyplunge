@@ -105,9 +105,13 @@ class Scores {
       }
       throw failed || new Error(`${entry.team.full} is not in the league`);
     };
-    if (ask.act === 'score' && !ask.other && !range) {
+    // What goes on or has just ended stands on the board, and that is often here already.
+    const least = !ask.other && !range && { score: 1, won: 2, doing: 3, next: 3 }[ask.act];
+    if (least) {
+      const more = ask.act === 'score' ? null : season(); // needed as well, unless a game is on
+      more?.catch(() => {});
       const got = await board.catch(() => null);
-      if (got && this.rank(got)) return { entry, games: got, record: '', place: '', sure: true };
+      if (got && this.rank(got) >= least) return { entry, games: got, record: '', place: '', sure: true };
     }
     const [b, s] = await Promise.allSettled([board, season()]);
     if (s.status === 'rejected') {

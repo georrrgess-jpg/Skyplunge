@@ -23,7 +23,7 @@
 .games { padding: 10px 14px 8px; }
 .games header { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; line-height: 20px; }
 .games ul { display: grid; margin: 0; padding: 0; list-style: none; }
-.games li { display: grid; grid-template-columns: 1fr 1fr 96px; align-items: center; gap: 14px; height: 32px; border-top: 1px solid var(--line); }
+.games li { display: grid; grid-template-columns: 1fr 1fr 124px; align-items: center; gap: 14px; height: 32px; border-top: 1px solid var(--line); }
 .games li:first-child { border-top: 0; }
 .games .team { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
 .games .team b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

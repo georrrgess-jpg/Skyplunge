@@ -31,7 +31,7 @@ module.exports = (ctx, more = {}) => {
       if (talk.voice?.talking?.()) return void (nap = setTimeout(lie, 1000));
       rest?.();
     };
-    nap = setTimeout(lie, LINGER_MS);
+    nap = setTimeout(lie, more.linger ?? LINGER_MS);
   }
   let nap = null;
 
@@ -58,5 +58,5 @@ module.exports = (ctx, more = {}) => {
   });
   listen?.(() => windows().island, 'island:pinscore', (id) => skill.pin(String(id)));
   onQuit?.(() => (watch.stop({ keep: true }), clearTimeout(nap)));
-  return { feed, fans, scores, watch, skill, money, news, sun };
+  return { tell, feed, fans, scores, watch, skill, money, news, sun };
 };
