@@ -80,8 +80,12 @@ const TOKEN = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,}/i;
 const CHANGING = /\b(?:latest|newest|last|first|next|previous|recent|unread|new|today|tonight|tomorrow|yesterday|now|current|this|that|these|those|it|them|here|there|same|again|another|random|different|selected|other|rest|all|any|some|every)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i;
 // "Open the budget and print it" says itself what "it" is; "add a row to it" does not.
 const OWN_IT = /(?<=\w \w.*(?: and| then|,) .*)\b(?:it|them)\b/gi;
-// "The march invoice" and "for Dana" leave out what to do about it, and that was said before.
-const HALF = /^(?:the|an?|my|our|your|his|her|their|for|with|without|in|on|at|to|from|about|into|by|only|both|what about|how about|\d+)\b/i;
+// "And the one from Mark", "march invoice" and "Mark Jones" leave out what to do, and that was said before. So a
+// request only runs by itself when it says what to do: a plain order, or a word that is also a name or a thing
+// ("mark", "print", "list") with something after it that shows it is meant as one.
+const ALSO = /^(?:(?:and|or|plus|also|but|so|then|now|please|just)[, ]+)+/i;
+const ORDER = /^(?:open|close|launch|quit|exit|start|stop|show|hide|go|turn|switch|enable|disable|set|add|create|make|insert|remove|delete|erase|clear|empty|move|rename|save|download|upload|send|reply|sort|freeze|unfreeze|merge|unmerge|wrap|unhide|align|convert|change|increase|decrease|raise|lower|mute|unmute|pause|resume|play|skip|archive|unarchive|attach|refresh|reload|restart|install|uninstall|minimi[sz]e|maximi[sz]e|find|search|look|type|write|paste|cut|select|bold|underline|zoom|connect|disconnect|join|leave|accept|decline|sign (?:in|out)|log (?:in|out)|take|bring|get|put|give|use|apply|format)\b(?= \S)/i;
+const MAYBE_ORDER = /^(?:mark|print|list|order|record|draft|update|file|text|star|pin|run|test|build|group|filter|email|mail|message|call|copy|export|import|share|post|book|check|clean|tidy|fill|crop|rotate|resize|split|combine|undo|redo|flag|scan|back|lock|shut|schedule|duplicate|total|sum) (?:(?:the|an?|my|our|your|his|her|their|all|every|each|both|as|to|on|off|up|out|down|in|into)\b)/i;
 // "One more time", "keep going" and the like are about the job before, whatever that was, so there is no route for them.
 const N_MORE = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|fifty|a hundred|a dozen|a few|a bit|a little|a couple(?: of)?|some|several|many)(?: \\w+)? more';
 const BACK = new RegExp(
@@ -133,6 +137,12 @@ const gist = (key) => new Set(key.split(' ').filter((w) => !FILLER.has(w)));
 function pointsBack(text) {
   const t = clean(text);
   return BACK.test(t) || wordsOf(t).every((w) => POINTING.has(w) || /^\d+$/.test(w));
+}
+
+/** Whether a request says by itself what to do. */
+function saysWhat(text) {
+  const t = clean(text).replace(ALSO, '');
+  return ORDER.test(t) || MAYBE_ORDER.test(t);
 }
 
 /** How alike two requests are, from 0 to 1. */
@@ -308,7 +318,7 @@ class Routines {
     const shows = !!end || trail.entries.filter((e) => !CHECKS.has(e.op)).at(-1).op === 'press';
     // Where nothing of the request comes up on the way, it may have been about something said before, in whatever language.
     const met = wordsOf([...lines.map((l) => l.replace(/^\S+/, '')), end, place].join(' '));
-    const itself = !HALF.test(clean(text)) && [...gist(key)].some((w) => !POINTING.has(w) && met.includes(w));
+    const itself = saysWhat(text) && [...gist(key)].some((w) => !POINTING.has(w) && met.includes(w));
     const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && shows && itself && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
     const old = this.list.find((r) => r.key === key);
     // One more look on the way does not make it another route, and is worth keeping.
@@ -326,7 +336,7 @@ class Routines {
    */
   ready(text, { place = '', title = '' } = {}) {
     const r = this.list.find((x) => x.key === keyOf(text));
-    if (!r?.sure || r.wins < PROOFS || pointsBack(text)) return null;
+    if (!r?.sure || r.wins < PROOFS || pointsBack(text) || !saysWhat(text)) return null; // two requests can share a key and still not say the same
     if (!GOES.test(r.lines[0]) && (!r.place || r.place !== place)) return null; // it began somewhere else, or nobody knows where
     if (r.end && title.toLowerCase().includes(r.end.toLowerCase())) return null; // it looks done already, so its end would prove nothing
     r.at = Date.now(); // used, so it stays among those kept

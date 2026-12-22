@@ -618,6 +618,15 @@ test('what does not say itself what to do is not done by itself', () => {
   const known = (text, ...lines) => learn(text, trailOf(...lines), about).ready(text, { place: 'mailer' });
   assert.ok(known('print the march invoice', 'press March invoice', 'press Print'));
   for (const text of ['the march invoice', 'for the march invoice', 'what about the march invoice']) assert.equal(known(text, 'press March invoice', 'press Print'), null, text);
+  // Nor what only leans on the job before, however it starts, nor a name that is also a verb.
+  for (const text of ['and the march invoice', 'plus the march invoice', 'also the march invoice', 'march invoice', 'and then march invoice']) assert.equal(known(text, 'press March invoice', 'press Print'), null, text);
+  const jones = { title: 'Mark Jones - Mailer', from: 'Mailer', place: 'mailer' };
+  for (const text of ['Mark Jones', 'and Mark Jones', 'or Mark Jones']) assert.equal(learn(text, trailOf('press Mark Jones', 'press Archive'), jones).ready(text, { place: 'mailer' }), null, text);
+  // Two requests can share a key: what was learned from the whole one does not make the half one run.
+  const both = learn('print the march invoice', trailOf('press March invoice', 'press Print'), about);
+  assert.ok(both.ready('and print the march invoice', { place: 'mailer' }), 'a whole order stays one after "and"');
+  both.list.push({ ...both.list[0], key: keyOf('the march invoice'), wins: 5 });
+  for (const text of ['the march invoice', 'and the march invoice']) assert.equal(both.ready(text, { place: 'mailer' }), null, text);
   // "One more time" in a language that is on no list: nothing of it comes up on the way.
   for (const text of ['noch einmal', 'otra vez por favor', 'encore une fois']) assert.equal(known(text, 'press Archive', 'press Next'), null, text);
 });
