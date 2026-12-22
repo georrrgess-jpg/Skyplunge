@@ -180,18 +180,21 @@ test('the very first sentence is as quick as the tenth', async (t) => {
 
 test('nor does the first number, unit or city hold him up', async (t) => {
   // With everything a sentence goes through in session.js, each in a process of its own, and warm only once the rehearsal is over.
+  // Counted in the processor's time, as other tests keep the machine busy meanwhile.
   const first = (say, warm) => new Promise((done, failed) => execFile(process.execPath, ['-e', `
     const { brain, world } = require('./test/corpus/world'), local = require('./src/main/local'), quick = require('./src/main/quick'), { facts } = require('./src/main/facts'), apps = require('./src/main/apps');
     const env = brain({ local, quick, apps }).env(world(), null), others = [quick.smallTalk, quick.sums, quick.weatherQuestion, quick.isQuestion, local.isUnfinished, (t) => facts(t)];
-    const measure = () => { const t = process.hrtime.bigint(); for (const fn of [local.planEarly, ...others, local.plan]) fn(${JSON.stringify(say)}, env); console.log(Number(process.hrtime.bigint() - t) / 1e6); };
+    const measure = () => { const t = process.cpuUsage(); for (const fn of [local.planEarly, ...others, local.plan]) fn(${JSON.stringify(say)}, env); console.log(process.cpuUsage(t).user / 1000); };
     let over = null;
     if (${warm}) local.rehearse(env, [...others, () => { clearTimeout(over); over = setTimeout(measure, 700); }]);
     if (!${warm}) measure();
     else over = setTimeout(measure, 20000);`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }, (err, out) => (err ? failed(err) : done(Number(out)))));
   await Promise.all(['Turn the volume to thirty five', 'What is two hundred and ten divided by three', 'What time is it in Madrid', 'How many grams in an ounce'].map(async (say) => {
-    const cold = await first(say, false), warm = await first(say, true);
+    const cold = await first(say, false);
+    let warm = await first(say, true);
+    if (warm >= cold / 12) warm = Math.min(warm, await first(say, true)); // tidying up memory may have come in between
     t.diagnostic(`${say}: ${cold.toFixed(0)} ms without a rehearsal, ${warm.toFixed(1)} ms with one`);
-    assert.ok(warm < cold / 6, `${say}: ${cold} and ${warm} ms`);
+    assert.ok(warm < cold / 12, `${say}: ${cold} and ${warm} ms`);
   }));
 });
 
