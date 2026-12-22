@@ -30,11 +30,13 @@ module.exports = {
 diagram KIND TITLE     draws a diagram, chart or infographic on a board over the screen, from the lines after it, each starting with "| ". "diagram edit" changes the one there: "| + line", "| - words", "| old => new", or another KIND
 board copy             the board: copy (then key ctrl+v pastes it), save, close, bigger, left, right, dark, light`,
   section: `# Diagrams
-To explain, compare, plan or show numbers. KIND: flow, net, mind, tree, sequence, timeline, cycle, steps, pyramid, funnel, venn, matrix, swot, table, gantt, bar, stacked, line, area, donut, scatter, progress, kpi, parts, or info for an infographic.
+KIND: flow, net, mind, tree, sequence, timeline, cycle, steps, pyramid, funnel, venn, matrix, swot, table, gantt, bar, stacked, line, area, donut, scatter, progress, kpi, parts, info (infographic).
 | In stock? -> Make it: yes
-| Q1: $1.2M, $1.5M   under   | series: 2024, 2025
-| Parent or group or date: one, two
-info takes "| 41% work at home", "| donut Drinks: Tea 65, Milk 35", "| Tip: text". After a name: @icon, +colour. Real figures need "| source: ...".`,
+| Parent, group or date: one, two
+| series: 2024, 2025
+| Q1: 12, 15
+| source: ...
+info also takes "| donut Drinks: Tea 65, Milk 35". After a name: @icon, +colour.`,
   ops: {
     diagram,
     '|': {
