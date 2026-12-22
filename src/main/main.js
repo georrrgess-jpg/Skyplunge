@@ -18,6 +18,7 @@ const { Weather, townFromZone } = require('./weather');
 const { Chat } = require('./chat');
 const { LINES } = require('./quick');
 const { Clip } = require('./clip');
+const { busyMap } = require('./busy');
 const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
@@ -244,7 +245,7 @@ function wire() {
     if (overlay.getBounds().x !== display.bounds.x || overlay.getBounds().y !== display.bounds.y) overlay.setBounds(overlayBounds(display));
     const kx = display.bounds.width / d.shot.w, ky = display.bounds.height / d.shot.h;
     const { op, label, color, size, fill, thick, image, svg, strokes } = d;
-    send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })) });
+    send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })), busy: label ? busyMap(d.shot.look) : null });
   });
   input.on('glide', (g) => {
     if (hovering) {

@@ -247,6 +247,12 @@ test('numbers in a chart are written alike and honestly', () => {
   const mixed = draw('bar Costs', 'Rent: $1,200\nFood: 450 €\nFun: 12%');
   assert.match(mixed.problems[0], /different units/);
   assert.deepEqual(draw('bar Costs', 'Rent: $1,200\nFood: 450').problems, []);
+  // A long unit is said once above the scale, a value of nothing draws nothing.
+  const people = page('line Museum', '2020: 300 visitors\n2021: 520 visitors\n2022: 800 visitors');
+  assert.ok(people.includes('Visitors') && people.includes('600') && people.some((v) => /^800.visitors$/.test(v)) && !people.some((v) => /^600.visitors$/.test(v)), people.join(' | '));
+  assert.ok(page('line Rain', '2020: 30 mm\n2021: 52 mm').some((v) => /^40.mm$/.test(v)), 'a short one stays with its number');
+  const week = draw('stacked Week', 'series: Work, Rest\nFri: 8, 16\nSat: 0, 24').scene.items.map((it) => it.id);
+  assert.ok(week.includes('b:Fri:Work') && week.includes('b:Sat:Rest') && !week.includes('b:Sat:Work'));
   assert.ok(page('line Cars', '2020: 3\n2021: 5\nsource: national registries').includes('Source: national registries'));
   assert.ok(page('line Cars', '2020: 3\n2021: 5\nsource: Source: BBC').includes('Source: BBC'));
   // Every task of a plan says when, also at its right edge.
@@ -407,6 +413,17 @@ test('closed while it is being drawn, it does not come back by itself', async ()
   open = false;
   write(s, 'steps New', 'One', 'Two');
   assert.equal(b.shown.at(-1).title, 'New', 'and so does the next diagram');
+});
+
+test('what the model must know about it is short, and every example in it works', () => {
+  const { brief, section } = require('../src/main/packs/drawing'), count = (s) => s.trim().split(/\s+/).length;
+  assert.ok(count(section) < 60 && count(brief) < 60, `${count(section)} and ${count(brief)} words`);
+  const kinds = section.split('\n')[1].split(', ');
+  assert.ok(kinds.length > 18 && kinds.every((k) => header(`${k} A title`).kind), 'every kind is known');
+  const lines = section.split('\n').map((l) => /^(?:(\w+): )?\| (.*)$/.exec(l)).filter(Boolean), of = (kind) => lines.filter((m) => m[1] === kind).map((m) => m[2]);
+  assert.deepEqual(render('info Drinks', of('info')).problems, []);
+  assert.ok(render('parts Plant', of('parts')).scene.items.some((it) => it.id === 'l:stem' && it.els.length === 3), 'a line leads to the stem');
+  assert.deepEqual(render('bar Sales', of(undefined).slice(-2)).problems, []);
 });
 
 test('an interrupted diagram stays as far as it got', () => {

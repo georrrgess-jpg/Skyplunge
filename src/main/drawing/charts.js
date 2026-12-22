@@ -56,9 +56,10 @@ function readData(lines, problems, { pairs = false, one = false } = {}) {
     rows.forEach((r) => (r.v = series.map((_, i) => r.v[i] ?? null)));
   }
   const unit = about.unit || about.units || '';
-  if (!pairs && !unitOf(samples)) problems.push('the numbers have different units, so none is shown; give all of them the same one');
-  const base = style(samples), show = unit && samples.filter(Boolean).every((s) => !s.before && !s.after) ? (v, o) => (/^[$€£¥]/.test(unit) ? `${unit}${base(v, o)}` : `${base(v, o)}${/^[%°]/.test(unit) ? '' : '\u00a0'}${unit}`) : base;
-  return { about, series, rows, show, percent: samples.filter(Boolean).every((s) => s.after.startsWith('%')), digits: samples.filter(Boolean).map((s) => s.digits), bare: samples.filter(Boolean).every((s) => !s.after && !s.before) };
+  if (!pairs && !unitOf(samples)) problems.push('the numbers have different units and cannot be compared; give all of them the same one, or draw a table');
+  const base = style(samples), show = unit && samples.filter(Boolean).every((s) => !s.before && !s.after) ? (v, o) => (o?.plain && !/^[$€£¥%°]/.test(unit) ? base(v, o) : /^[$€£¥]/.test(unit) ? `${unit}${base(v, o)}` : `${base(v, o)}${/^[%°]/.test(unit) ? '' : '\u00a0'}${unit}`) : base;
+  const after = unitOf(samples)?.after || (/^[$€£¥%°]/.test(unit) ? '' : unit), word = after.length > 4 ? after : ''; // too long to stand at every step of a scale
+  return { about, series, rows, show, word, percent: samples.filter(Boolean).every((s) => s.after.startsWith('%')), digits: samples.filter(Boolean).map((s) => s.digits), bare: samples.filter(Boolean).every((s) => !s.after && !s.before) };
 }
 
 const most = (rows) => Math.max(0, ...rows.flatMap((r) => r.v.filter((v) => v !== null)));
@@ -80,6 +81,12 @@ function grid(scene, { lo, hi, x, w, h, show, quiet = false, want = 5 }) {
     if (!quiet) it.els.push(text(show(v, FREE), -10, Y(v), 12.5, { a: 'end', b: 600, fill: t.soft }));
   }
   return { Y, at, a, b };
+}
+/** A long unit is said once, above the scale. @returns { about, step } step writes the numbers beside the grid */
+function scaleOf(about, show, word) {
+  if (!word) return { about, step: show };
+  const named = about.y ? (about.y.toLowerCase().includes(word.toLowerCase()) ? about.y : `${about.y}, ${word}`) : word[0].toUpperCase() + word.slice(1);
+  return { about: { ...about, y: named }, step: (v, o) => show(v, { ...o, plain: true }) };
 }
 const gutter = (lo, hi, show, want = 5) => Math.max(...ticks(lo, hi, want).map((v) => widthOf(show(v, FREE), 12.5, 600))) + 12;
 
@@ -138,19 +145,20 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
   // Every bar carries its number where there is room; the grid is then not needed.
   const longest = Math.max(...rows.flatMap((r) => (stacked ? [told(total(r))] : r.v.map((v) => (v === null ? 0 : told(v))))));
   const direct = columns > 1 ? (longest + 5) * columns <= (width / n) * 0.84 : longest <= width / n - 6;
-  const left = direct ? 0 : gutter(lo, hi, show, small ? 4 : 5), w = width - left, pitch = w / n;
+  const scale = scaleOf(about, show, direct ? '' : d.word);
+  const left = direct ? 0 : gutter(lo, hi, scale.step, small ? 4 : 5), w = width - left, pitch = w / n;
   const thick = Math.min(columns > 1 ? Math.max(34, direct ? longest + 3 : 0) : 46, Math.max(3, (pitch * (columns > 1 ? (direct ? 0.84 : 0.76) : 0.58)) / columns - (columns > 1 ? 2 : 0)));
   const whole = d.percent && rows.every((r) => Math.abs(total(r) - 100) < 1); // all are 100%, which need not be said
   let top = 0;
   if (s > 1) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: width }) + 12;
-  if (about.y) top += 20;
+  if (scale.about.y) top += 20;
   const mark = scene.items.length;
-  const { Y } = grid(scene, { lo, hi, x: left, w, h: H, show, quiet: direct, want: small ? 4 : 5 });
+  const { Y } = grid(scene, { lo, hi, x: left, w, h: H, show: scale.step, quiet: direct, want: small ? 4 : 5 });
   const xs = rows.map((_, i) => left + pitch * (i + 0.5));
   rows.forEach((r, i) => {
     let base = 0;
     r.v.forEach((v, k) => {
-      if (v === null) return;
+      if (v === null || (stacked && !v)) return;
       const x = stacked ? -thick / 2 : -((thick + 2) * columns - 2) / 2 + k * (thick + 2), y = Y(stacked ? base + v : Math.max(v, 0)), h = Math.abs(Y(stacked ? base : 0) - Y(stacked ? base + v : v)), last = stacked && r.v.slice(k + 1).every((q) => !q);
       const from = Y(0);
       const it = scene.item(`b:${r.label}:${series[k].label}`, { x: xs[i], y: from, enter: 'up', tip: `${[r.label, series[k].label].filter(Boolean).join(', ')}: ${show(v)}` });
@@ -164,7 +172,7 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
   if (goal) scene.item('goal', { x: left, y: Y(goal.value), enter: 'draw' }, [path(`M0 0H${n1(w)}`, { stroke: t.ink, sw: 1.8, dash: '2 6' }), ...tag(t, `${goal.label} ${show(goal.value)}`, w)]);
   const gap = lo < 0 && direct ? 28 : 12, tall = below(scene, rows.map((r) => r.label), xs, H + gap, pitch);
   const raise = direct ? 24 : 6;
-  scales(scene, about, { x: left, w, y: H + gap + tall + 18, top: -raise - 14 });
+  scales(scene, scale.about, { x: left, w, y: H + gap + tall + 18, top: -raise - 14 });
   scene.shift(0, top + raise, mark);
   return { ...about, title: head.title, w: width, h: top + raise + H + gap + tall + (about.x ? 28 : 0) };
 }
@@ -194,7 +202,7 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
     let base = 0;
     scene.item(`x:${i}`, { x: x0 - 14 - (lo < 0 ? end - 14 : 0), y: cy }, [...words(labels[i], 0, 0, { a: 'end', fill: t.ink }), signs && icon(r.icon, -labels[i].w - 18, 0, 20, t.word(hue(r, 0)))]);
     r.v.forEach((v, k) => {
-      if (v === null) return;
+      if (v === null || (stacked && !v)) return;
       const y = stacked ? -thick / 2 : -((thick + 2) * columns - 2) / 2 + k * (thick + 2), len = Math.abs(X(v) - X(0)), start = X(stacked ? base : 0) - X(0), last = stacked && r.v.slice(k + 1).every((q) => !q);
       const it = scene.item(`b:${r.label}:${series[k].label}`, { x: x0 + X(0), y: cy, enter: v < 0 ? 'fade' : 'right', tip: `${[r.label, series[k].label].filter(Boolean).join(', ')}: ${show(v)}` });
       if (v < 0) it.els.push(rect(-len, y, len, thick, 5, { fill: t.colour(hue(r, k)) }));
@@ -244,17 +252,17 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
   // Areas stand on zero. A line may start higher when all of it would lie in a thin band at the top.
   if (area || lo < 0 || lo < hi * 0.55) lo = Math.min(0, lo);
   if (hi === lo) hi = lo + (Math.abs(lo) || 1);
-  const left = gutter(lo, hi, show, small ? 4 : 5), named = s > 1 && s <= 5 && !stack, latest = rows.findLast((r) => r.v.some((v) => v !== null));
+  const scale = scaleOf(about, show, d.word), left = gutter(lo, hi, scale.step, small ? 4 : 5), named = s > 1 && s <= 5 && !stack, latest = rows.findLast((r) => r.v.some((v) => v !== null));
   const ends = series.map((x, k) => ({ x, k, i: rows.findLastIndex((r) => r.v[k] !== null) })).filter((e) => e.i >= 0);
   const right = named ? Math.min(170, Math.max(...ends.map((e) => Math.max(widthOf(e.x.label, 14, 800), widthOf(show(rows[e.i].v[e.k]), 13.5, 700))))) + 18 : Math.max(18, widthOf(show(latest.v[0] ?? 0), 14, 800) / 2 + 4);
   let top = 0;
   if (s > 1 && !named) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: W, mark: stack ? 'dot' : 'line' }) + 12;
-  if (about.y) top += 20;
+  if (scale.about.y) top += 20;
   const mark = scene.items.length, w = W - left - right;
   // Uneven years stand as far apart as they are.
   const years = rows.map((r) => (/^\d{1,4}$/.test(r.label) ? Number(r.label) : NaN)), scaled = years.every((y, i) => Number.isFinite(y) && (!i || y > years[i - 1]));
   const X = (i) => left + (scaled ? (years[i] - years[0]) / (years.at(-1) - years[0]) : i / (n - 1)) * w;
-  const { Y, a } = grid(scene, { lo, hi, x: left, w, h: H, show, want: small ? 4 : 5 });
+  const { Y, a } = grid(scene, { lo, hi, x: left, w, h: H, show: scale.step, want: small ? 4 : 5 });
   const xs = rows.map((_, i) => X(i));
   const order = series.map((_, k) => k);
   for (const k of stack ? order.slice().reverse() : order) {
@@ -306,7 +314,7 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
   const pitch = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
   rows.forEach((r, i) => scene.item(`h:${i}`, { x: X(i), y: 0, tip: [r.label, ...series.map((x, k) => (r.v[k] === null ? '' : `${x.label ? `${x.label}: ` : ''}${show(r.v[k])}`)).filter(Boolean)].join('\n') }, [rect(-pitch / 2, 0, pitch, H, 0, { fill: t.paper, o: 0 })]));
   const tall = below(scene, rows.map((r) => r.label), xs, H + 12, pitch);
-  scales(scene, about, { x: left, w, y: H + 12 + tall + 18, top: -34 });
+  scales(scene, scale.about, { x: left, w, y: H + 12 + tall + 18, top: -34 });
   const raise = 16;
   scene.shift(0, top + raise, mark);
   return { ...about, title: head.title, w: W, h: top + raise + H + 12 + tall + (about.x ? 28 : 0) };

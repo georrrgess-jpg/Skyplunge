@@ -147,20 +147,37 @@ const between = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.
 /** What must stay readable: small things whole, large ones only along their edge. */
 const solid = (t, W, H) => (t.w > W * 0.4 && t.h > H * 0.3 ? [{ x: t.x, y: t.y, w: t.w, h: 6 }, { x: t.x, y: t.y + t.h - 6, w: t.w, h: 6 }, { x: t.x, y: t.y, w: 6, h: t.h }, { x: t.x + t.w - 6, y: t.y, w: 6, h: t.h }] : [t]);
 
+/** Tells what it costs to cover a part of the screen, by the words and pictures there. @param map { w, h, cells } the screen in small squares, 0 calm to 255 full */
+function reader(map, W, H) {
+  if (!map?.cells?.length) return () => 0;
+  const { w, h, cells } = map, row = w + 1, sum = new Float64Array(row * (h + 1)), size = (W / w) * (H / h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sum[(y + 1) * row + x + 1] = cells[y * w + x] / 255 + sum[y * row + x + 1] + sum[(y + 1) * row + x] - sum[y * row + x];
+  // The squares from a to b; a label may touch one that it covers by a third.
+  const span = (a, b, whole, n) => {
+    const from = clamp(Math.floor((a / whole) * n + 0.33), 0, n - 1);
+    return [from, clamp(Math.ceil((b / whole) * n - 0.33), from + 1, n)];
+  };
+  return (r) => {
+    const [x0, x1] = span(r.x, r.x + r.w, W, w), [y0, y1] = span(r.y, r.y + r.h, H, h);
+    const ink = (sum[y1 * row + x1] - sum[y0 * row + x1] - sum[y1 * row + x0] + sum[y0 * row + x0]) * size;
+    return Math.min(700, 13 * Math.sqrt(Math.max(0, ink))); // one short word about 400: rather another side (90) or a little further off (143)
+  };
+}
+
 /**
  * Finds a place for every label: beside what it is about, on the screen, and on
  * top of neither another label nor anything that was marked.
  * @param labels [{ id, w, h, target: { x, y, w, h }, gap, sides: best first, was?: { x, y } }]
- * @param room { w, h, keep: rectangles to stay off, lines: points of drawn lines }
+ * @param room { w, h, keep: rectangles to stay off, lines: points of drawn lines, busy: { w, h, cells } where the screen is full }
  * @returns Map of id to { x, y, side, far }
  */
-export function placeLabels(labels, { w: W, h: H, keep = [], lines = [] }) {
-  const out = new Map(), marked = labels.map((l) => solid(l.target, W, H));
+export function placeLabels(labels, { w: W, h: H, keep = [], lines = [], busy = null }) {
+  const read = reader(busy, W, H), out = new Map(), marked = labels.map((l) => solid(l.target, W, H));
   const spots = labels.map((l) => {
     const t = l.target, list = [], sides = l.sides || ['below', 'above', 'right', 'left'];
     const add = (side, x, y, cost) => {
       const s = { side, x: clamp(x, EDGE, W - l.w - EDGE), y: clamp(y, TOP, H - l.h - EDGE), w: l.w, h: l.h };
-      s.cost = cost + Math.hypot(s.x - x, s.y - y) * 1.2;
+      s.cost = cost + Math.hypot(s.x - x, s.y - y) * 1.2 + read(s);
       list.push(s);
     };
     sides.forEach((side, rank) => {
@@ -203,7 +220,7 @@ export function placeLabels(labels, { w: W, h: H, keep = [], lines = [] }) {
   const settle = (first) => {
     out.clear();
     loose = first;
-    first?.forEach((s, i) => (spots[i].push(s), out.set(labels[i].id, s)));
+    first?.forEach((s, i) => ((s.cost += read(s) * 0.2), spots[i].push(s), out.set(labels[i].id, s))); // a column in order is worth covering a little
     for (let round = 0; round < 4; round++) {
       let moved = false;
       labels.forEach((l, i) => {

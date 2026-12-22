@@ -296,6 +296,17 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     const withIt = await middle();
     check('the board is not in his own screenshots', without.reduce((n, v, i) => n + (Math.abs(v - withIt[i]) > 12 ? 1 : 0), 0) > 40);
     fs.writeFileSync(path.join(OUT, 'diagram-on-windows.png'), await eyes.full());
+    // Beside the panel, a click goes to what is underneath.
+    const { workArea } = eyes.current(), under = new (require('electron').BrowserWindow)({ x: workArea.x + 10, y: workArea.y + workArea.height - 170, width: 180, height: 160, frame: false, show: false });
+    await under.loadURL('data:text/html,<title>waiting</title><body style="height:100vh" onmousedown="document.title=`clicked`">');
+    under.showInactive();
+    board.moveTop();
+    await sleep(500);
+    const beside = { x: workArea.x + 100, y: workArea.y + workArea.height - 90 }, real = process.platform === 'win32' ? require('electron').screen.dipToScreenPoint(beside) : beside;
+    await input.click(real.x, real.y);
+    await sleep(400);
+    check('a click beside the diagram reaches the program underneath', under.getTitle() === 'clicked', under.getTitle());
+    under.destroy();
     parts.canvas.close();
     await sleep(700);
 

@@ -752,7 +752,7 @@ class Agent extends EventEmitter {
       case 'highlight':
       case 'bubble':
       case 'text':
-        this.emit('draw', { ...cmd, shot: { w: shot.w, h: shot.h, displayId: shot.displayId } });
+        this.emit('draw', { ...cmd, shot: { w: shot.w, h: shot.h, displayId: shot.displayId, look: shot.look } });
         break;
       case 'clear':
         this.emit('clear');
