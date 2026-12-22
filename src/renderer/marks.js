@@ -70,13 +70,13 @@ export const PEN = (t, long) => {
 /** An arrow grows towards its head. */
 export const ARROW = (t) => 0.42 + 0.62 * t ** 0.8;
 
-/** The outline of a line of changing width, to be filled. */
-export function ribbon(line, width, shape = PEN) {
+/** The outline of a line of changing width, to be filled. @param long how long the whole line is, if this is only its beginning */
+export function ribbon(line, width, shape = PEN, long = lengthOf(line)) {
   if (line.length < 2) {
     const p = line[0] || { x: 0, y: 0 }, r = width / 2;
     return `M${f(p.x - r)} ${f(p.y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`;
   }
-  const long = lengthOf(line), left = [], right = [], angle = (i) => Math.atan2(line[i + 1].y - line[i].y, line[i + 1].x - line[i].x);
+  const left = [], right = [], angle = (i) => Math.atan2(line[i + 1].y - line[i].y, line[i + 1].x - line[i].x);
   let gone = 0, last = angle(0);
   const put = (p, a, r) => {
     left.push([p.x + Math.sin(a) * r, p.y - Math.cos(a) * r]);
@@ -91,7 +91,7 @@ export function ribbon(line, width, shape = PEN) {
     last = next;
   });
   const cap = (p, a, r) => Array.from({ length: 5 }, (_, k) => [p.x + Math.sin(a + (Math.PI * (k + 1)) / 6) * r, p.y - Math.cos(a + (Math.PI * (k + 1)) / 6) * r]);
-  const end = cap(line.at(-1), last, (width / 2) * shape(1, long)), start = cap(line[0], angle(0) + Math.PI, (width / 2) * shape(0, long));
+  const end = cap(line.at(-1), last, (width / 2) * shape(gone / long, long)), start = cap(line[0], angle(0) + Math.PI, (width / 2) * shape(0, long));
   return `M${[...left, ...end, ...right.reverse(), ...start].map((q) => `${f(q[0])} ${f(q[1])}`).join('L')}Z`;
 }
 

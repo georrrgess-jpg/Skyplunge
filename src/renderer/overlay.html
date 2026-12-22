@@ -38,9 +38,9 @@
   #marks { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
   #marks path { stroke-linecap: round; stroke-linejoin: round; }
   #marks .shade { fill: none; stroke: rgba(24, 6, 44, 0.13); }
-  #marks .reveal { fill: none; stroke: #fff; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink 0.6s cubic-bezier(0.45, 0.05, 0.25, 1) forwards; }
+  #marks .ink { fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink 0.6s cubic-bezier(0.45, 0.05, 0.25, 1) forwards; }
   #marks .head { animation: head 0.34s var(--spring) backwards; }
-  #marks .fill { stroke: none; animation: pop 0.4s var(--glide) backwards 0.25s; }
+  #marks .fill { stroke: none; transform-box: fill-box; transform-origin: center; animation: pop 0.4s var(--glide) backwards 0.25s; }
   #marks .marker { stroke: none; opacity: 0.42; transform-box: fill-box; transform-origin: 0 50%; animation: swipe 0.45s var(--glide) backwards; }
   @keyframes head { from { transform: scale(0); opacity: 0; } }
   @keyframes ink { to { stroke-dashoffset: 0; } }
@@ -59,7 +59,7 @@
   .bubble svg { position: absolute; left: 0; top: 0; overflow: visible; z-index: -2; width: 1px; height: 1px; }
   .words { text-align: center; color: var(--fill); font-weight: 950; letter-spacing: -0.02em; -webkit-text-stroke: max(4px, 0.17em) var(--rim); paint-order: stroke fill; filter: drop-shadow(0 0.07em 0.12em rgba(24, 6, 44, 0.45)); animation: pop 0.5s var(--spring) backwards; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
-  .settled, #marks .settled, #marks .settled * { animation: none !important; }
+  .settled, #marks .settled, #marks .settled * { animation: none !important; stroke-dashoffset: 0 !important; }
   .leaving { transition: opacity 0.2s; opacity: 0 !important; }
 </style>
 </head>

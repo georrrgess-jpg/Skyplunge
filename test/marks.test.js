@@ -86,3 +86,11 @@ test('an arrow points at its target without covering it', async () => {
     assert.doesNotMatch(a.head, /NaN/);
   }
 });
+
+test('ink that is still flowing already has the width it will keep', async () => {
+  const { curve, ribbon, lengthOf } = await import('../src/renderer/marks.js');
+  const { line } = curve(pts('0,0 200,40 400,0')), long = lengthOf(line);
+  const first = (d) => d.slice(1).split('L').slice(0, 12).join();
+  assert.equal(first(ribbon(line.slice(0, 40), 6, undefined, long)), first(ribbon(line, 6)));
+  assert.doesNotMatch(ribbon(line.slice(0, 2), 6, undefined, long), /NaN/);
+});

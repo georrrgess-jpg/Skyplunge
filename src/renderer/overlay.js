@@ -74,41 +74,45 @@ function add(tag, cls, set = {}, into = marks) {
   return into.appendChild(e);
 }
 
-/** Lets a shape appear along its middle line, as if it were being drawn. The mask goes as soon as it is done. */
-let masks = 0;
-function reveal(g, line, width, { delay = 0, time }) {
-  if (calmly) return;
-  const id = `reveal${++masks}`, mask = add('mask', '', { id, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: innerWidth, height: innerHeight }, g);
-  const p = add('path', 'reveal', { d: line, pathLength: 1 }, mask);
-  Object.assign(p.style, { strokeWidth: `${width}px`, animationDuration: `${time}s`, animationDelay: `${delay}ms` });
-  const body = g.querySelector('.body');
-  body.setAttribute('mask', `url(#${id})`);
-  p.addEventListener('animationend', () => (body.removeAttribute('mask'), mask.remove()), { once: true });
+/** Lets ink flow along its line. The shape itself grows, as masks over a whole screen are slow. */
+function flow(paths, line, width, shape, seconds) {
+  const long = lengthOf(line), to = (n) => {
+    const d = ribbon(line.slice(0, n), width, shape, long);
+    paths.forEach((p) => p.setAttribute('d', d));
+  };
+  if (calmly || matchMedia('(prefers-reduced-motion: reduce)').matches || line.length < 3) return to(line.length);
+  let start = 0;
+  const step = (now) => {
+    start ||= now;
+    const t = Math.min(1, (now - start) / (seconds * 1000)), e = t * t * (3 - 2 * t);
+    to(Math.max(2, Math.round(e * line.length)));
+    if (t < 1 && paths[0].isConnected) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 const RIM = 2.4; // pixels of rim on each side
 
-/** An outline with ink in it. */
-function inked(spec, d, middle, width, { delay = 0, time = 0.6, area = '' } = {}) {
+/** Solid in a picture, see-through around something worth reading. It lies on the rim and under the ink. */
+const filled = (spec, d, g) => spec.fill && d && add('path', 'fill', { d, fill: colourOf(spec), 'fill-opacity': spec.label ? 0.24 : 1 }, g);
+
+/** A line of ink whose width changes along the way. */
+function inked(spec, line, width, shape, { time = 0.6, area = '' } = {}) {
   const colour = colourOf(spec), g = add('g', 'mark');
-  if (spec.fill && area) add('path', 'fill', { d: area, fill: colour, 'fill-opacity': spec.label ? 0.24 : 1 }, g); // solid in a picture, see-through around something worth reading
-  const body = add('g', 'body', {}, g);
-  add('path', 'shade', { d, 'stroke-width': RIM * 2 + 5 }, body);
-  add('path', 'rim', { d, stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': RIM * 2 }, body);
-  add('path', '', { d, fill: colour }, body);
-  reveal(g, middle, width * 1.5 + RIM * 2 + 10, { delay, time });
+  const shade = add('path', 'shade', { 'stroke-width': RIM * 2 + 5 }, g), rim = add('path', '', { stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': RIM * 2 }, g);
+  filled(spec, area, g);
+  flow([shade, rim, add('path', '', { fill: colour }, g)], line, width, shape, time);
   return g;
 }
 
 /** An even line, for boxes. */
 function lined(spec, d, width, time) {
   const colour = colourOf(spec), g = add('g', 'mark');
-  if (spec.fill) add('path', 'fill', { d, fill: colour, 'fill-opacity': spec.label ? 0.24 : 1 }, g);
-  const body = add('g', 'body', { fill: 'none' }, g);
-  add('path', 'shade', { d, 'stroke-width': width + RIM * 2 + 5 }, body);
-  add('path', '', { d, stroke: rimOf(colour), 'stroke-width': width + RIM * 2 }, body);
-  add('path', '', { d, stroke: colour, 'stroke-width': width }, body);
-  reveal(g, d, width + RIM * 2 + 12, { time });
+  const put = (cls, set) => (add('path', `ink ${cls}`, { d, pathLength: 1, ...set }, g).style.animationDuration = `${time}s`);
+  put('shade', { 'stroke-width': width + RIM * 2 + 5 });
+  put('', { stroke: rimOf(colour), 'stroke-width': width + RIM * 2 });
+  filled(spec, d, g);
+  put('', { stroke: colour, 'stroke-width': width });
   return g;
 }
 
@@ -192,7 +196,7 @@ const time = (line) => Math.min(1.3, 0.28 + lengthOf(line) / 1700);
 const DRAW = {
   circle: (s, item) => {
     const r = Math.max(18, s.r), rx = r * 1.12, line = loop(s.x, s.y, rx, r), w = widthOf(s, 6);
-    return [inked(s, ribbon(line, w), path(line), w, { time: time(line), area: path(line, true) }), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12 })];
+    return [inked(s, line, w, PEN, { time: time(line), area: path(line, true) }), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12 })];
   },
   box: (s, item) => {
     const p = 5, area = { x: s.x - p, y: s.y - p, w: s.w + p * 2, h: s.h + p * 2 };
@@ -202,13 +206,13 @@ const DRAW = {
   line: (s, item) => {
     const line = curve([{ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }]).line, w = widthOf(s), flat = Math.abs(s.x2 - s.x) > Math.abs(s.y2 - s.y);
     const mid = { x: (s.x + s.x2) / 2, y: (s.y + s.y2) / 2 };
-    return [inked(s, ribbon(line, w, () => 1), path(line), w, { time: time(line) }), ...bubble(item, { x: mid.x - 2, y: mid.y - 2, w: 4, h: 4 }, { gap: 14, lines: line.filter((_, i) => i % 4 === 0), sides: flat ? ['below', 'above', 'right', 'left'] : ['right', 'left', 'below', 'above'] })];
+    return [inked(s, line, w, () => 1, { time: time(line) }), ...bubble(item, { x: mid.x - 2, y: mid.y - 2, w: 4, h: 4 }, { gap: 14, lines: line.filter((_, i) => i % 4 === 0), sides: flat ? ['below', 'above', 'right', 'left'] : ['right', 'left', 'below', 'above'] })];
   },
   arrow: (s, item) => {
     const w = widthOf(s, 7), a = arrow({ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }, w), took = time(a.line), colour = colourOf(s);
-    const g = inked(s, ribbon(a.line, w, ARROW), path(a.line), w, { time: took });
+    const g = inked(s, a.line, w, ARROW, { time: took });
     const head = add('g', 'head', {}, g);
-    Object.assign(head.style, { transformOrigin: `${a.tip.x}px ${a.tip.y}px`, animationDelay: `${took * 620}ms` });
+    Object.assign(head.style, { transformOrigin: `${a.tip.x}px ${a.tip.y}px`, animationDelay: `${took * 800}ms` });
     const round = Math.min(4, w * 0.6);
     add('path', 'shade', { d: a.head, 'stroke-width': round + RIM * 2 + 5 }, head);
     add('path', '', { d: a.head, stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': round + RIM * 2 }, head);
@@ -223,7 +227,7 @@ const DRAW = {
   pen: (s, item) => {
     const { line, closed } = curve(s.points), w = widthOf(s, 6), xs = line.map((p) => p.x), ys = line.map((p) => p.y);
     const [x, y] = [Math.min(...xs), Math.min(...ys)];
-    return [inked(s, ribbon(line, w, closed ? () => 1 : PEN), path(line), w, { time: time(line), area: closed ? path(line, true) : '' }), ...bubble(item, { x: x - 4, y: y - 4, w: Math.max(...xs) - x + 8, h: Math.max(...ys) - y + 8 })];
+    return [inked(s, line, w, closed ? () => 1 : PEN, { time: time(line), area: closed ? path(line, true) : '' }), ...bubble(item, { x: x - 4, y: y - 4, w: Math.max(...xs) - x + 8, h: Math.max(...ys) - y + 8 })];
   },
   // The words must leave free what the point is on: about the size of a line of text or a button.
   bubble: (s, item) => bubble(item, { x: s.x - 3, y: s.y - 3, w: 6, h: 6 }, { gap: Math.max(26, sizeOf(s) * 1.1), sides: ['above', 'below', 'right', 'left'] }),
