@@ -91,11 +91,11 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await apps.load();
     check('finds installed apps', apps.list.length > 7, `${apps.list.length} apps`);
     const text = 'Hello from Bob! Café, naïve, 25°, “quotes”, 日本, 🙂';
-    clipboard.clear();
+    await clipboard.clear();
     t = Date.now();
     await run('open notepad\n', `type ${text}\\nSecond line\nkey ctrl+a ctrl+c\ndone Typed it.\n`);
     await sleep(300);
-    const got = clipboard.readText().replace(/\r\n?/g, '\n');
+    const got = (await clipboard.readText()).replace(/\r\n?/g, '\n');
     check('opens Notepad and types any text', got === `${text}\nSecond line`, `${Date.now() - t} ms, got ${JSON.stringify(got)}`);
     check('sees open windows', input.listWindows().some((w) => /notepad/i.test(w.title)), input.listWindows().map((w) => w.title).join(' | '));
 

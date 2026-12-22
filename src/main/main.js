@@ -172,7 +172,7 @@ async function saveScreenshot() {
   const stamp = new Date().toLocaleString('sv').replace(/[: ]/g, '-');
   const file = path.join(dir, `Screenshot ${stamp}.png`);
   fs.writeFileSync(file, image.toPNG());
-  clipboard.writeImage(image);
+  await clipboard.writeImage(image);
   return file;
 }
 
@@ -318,6 +318,7 @@ function wireSettings() {
 // ------------------------------------------------------------------- boot ---
 app.on('second-instance', () => (settings?.key() ? wake() : openSettings()));
 app.on('window-all-closed', () => {});
+app.on('before-quit', () => talk?.end()); // let go of the microphone, screen and sockets first
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   input?.releaseAll();

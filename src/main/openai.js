@@ -194,7 +194,7 @@ class Transcriber extends EventEmitter {
 
   sendConfig() {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
-    const transcription = { model: 'gpt-live-transcribe', delay: 'low' };
+    const transcription = { model: 'gpt-live-transcribe', delay: 'medium' };
     if (this.context) transcription.prompt = this.context;
     if (this.keywords.length) transcription.keywords = this.keywords;
     this.ws.send(JSON.stringify({ type: 'session.update', session: { type: 'transcription', audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription, turn_detection: null } } } }));
