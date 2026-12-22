@@ -105,6 +105,9 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 240px minmax(0, 1fr);
 .meter { display: flex; align-items: center; gap: 4px; height: 36px; }
 .meter i { flex: 1; height: 36px; border-radius: 3px; background: var(--fill-3); scale: 1 0.12; transition: scale 0.07s linear, background 0.12s; }
 .meter .on { background: var(--bob); }
+.trial-line { display: flex; align-items: center; gap: 20px; }
+.trial-line .grow { flex: 1; min-width: 0; }
+.trial .note { min-height: 20px; margin: 8px 0 0; }
 
 /* -------------------------------------------------------- small and narrow --- */
 @media (max-width: 860px) {

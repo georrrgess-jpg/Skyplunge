@@ -3,6 +3,7 @@
 import { Bob } from '../bob.js';
 import { THEMES } from '../themes.js';
 import { ICONS } from '../icons.js';
+import { tryIt } from '../wake-try.js';
 
 const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush', 'Draw me a lighthouse at sunset', 'memory'], ['eye', 'What’s on my screen?', 'web']];
 const BARS = 28;
@@ -83,19 +84,25 @@ export async function mount(el, { call, on, ui }) {
     };
   };
 
-  const calling = () => ({
-    title: 'Call me from anywhere',
-    text: 'I rest at the top of your screen, out of the way, until you want me.',
-    body: [h('div', { class: 'card' },
-      tinted('web', row({ mark: icon(...ICONS.keys), title: 'With the keyboard', sub: 'Press it again and I rest.', acts: [keys(s.shortcut)] })),
-      s.canWake && tinted('skills', row({ mark: icon(...ICONS.mic), title: 'By my name', sub: 'Say “Hey Bob”. Until then the sound stays on this PC and is not kept.', acts: [toggle(s.wakeWord, 'Listen for “Hey Bob” while Bob rests', async (v) => {
-        const r = await set('set', { wakeWord: v });
-        if (r?.error) throw new Error(r.error);
-        s.wakeWord = v;
-      })] })),
-      tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })))],
-    next: 'Next',
-  });
+  const calling = () => {
+    const trial = s.canWake && tryIt({ get: () => s, level: (v) => (bob.level = v) });
+    if (trial) quiet = trial.stop;
+    return {
+      title: 'Call me from anywhere',
+      text: 'I rest at the top of your screen, out of the way, until you want me.',
+      body: [h('div', { class: 'card' },
+        s.canWake && tinted('skills', row({ mark: icon(...ICONS.mic), title: 'By my name', sub: 'Say “Hey Bob” and what you want in one breath. Until then the sound stays on this PC and is not kept.', acts: [toggle(s.wakeWord, 'Listen for “Hey Bob” while Bob rests', async (v) => {
+          const r = await set('set', { wakeWord: v });
+          if (r?.error) throw new Error(r.error);
+          s.wakeWord = v;
+          if (v) cheer();
+        })] })),
+        trial && h('div', { class: 'row' }, h('div', { class: 'grow' }, trial.el)),
+        tinted('web', row({ mark: icon(...ICONS.keys), title: 'With the keyboard', sub: 'Press it again and I rest.', acts: [keys(s.shortcut)] })),
+        tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })))],
+      next: 'Next',
+    };
+  };
 
   const tryOut = () => ({
     title: 'Now try me',

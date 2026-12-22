@@ -3,6 +3,7 @@
 // While he rests the ears can wait for his name, which is all done in here.
 import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
+import { Turns } from './turns.js';
 
 const video = document.getElementById('video');
 
@@ -169,16 +170,6 @@ bobApi.on('capture:call', async ({ id, method, args }) => {
 });
 
 // ------------------------------------------------------------------ ears ---
-const PREROLL = 12; // blocks kept from before speech was detected (~380 ms)
-const START_AT = 0.55, KEEP_AT = 0.35;
-// Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
-const endBlocks = () => (turn.called && turn.after < MIN_BLOCKS ? AFTER_NAME : turn.blocks < 50 ? 8 : 12); // ~260 ms, ~380 ms
-const AFTER_NAME = 28; // “Hey Bob” and a breath, ~900 ms: what they want is still to come
-// While Bob talks through the speakers, only a clear, sustained voice counts.
-const BARGE_AT = 0.85, BARGE_HITS = 7;
-const MIN_BLOCKS = 5;
-const MAX_BLOCKS = 940; // 30 s
-
 let mic = null, vad = null, bobTalking = ''; // '' | 'soft' (echo is cancelled) | 'hard' (it is not)
 
 class SpeechDetector {
@@ -209,20 +200,17 @@ class SpeechDetector {
   }
 }
 
-const turn = { on: false, hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [] };
-
 function toPcm(block) {
   const out = new Int16Array(block.length);
   for (let i = 0; i < block.length; i++) out[i] = Math.max(-1, Math.min(1, block[i])) * 32767;
   return new Uint8Array(out.buffer);
 }
 
-function endTurn() {
-  if (!turn.on) return;
-  turn.on = false;
-  bobApi.send('mic:end', turn.voiced >= MIN_BLOCKS);
-  Object.assign(turn, { hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [] });
-}
+const turns = new Turns({
+  start: () => bobApi.send('mic:start'),
+  audio: (block) => bobApi.send('mic:audio', toPcm(block)),
+  end: (valid) => bobApi.send('mic:end', valid),
+});
 
 /** He rests, and only his name wakes him. What came with it is the beginning of the first request. */
 let listener = null, talkedAt = 0;
@@ -230,49 +218,36 @@ async function onResting(block) {
   if (bobTalking) talkedAt = performance.now();
   if (performance.now() - talkedAt < 400) return listener.reset(); // that is himself, or the last of it in the room
   const call = await listener.hear(block);
+  if (want.trying) return tried(block, call);
   if (!call || mode !== 'name') return;
   mode = 'talk';
   want.talk = true; // the main process says so too, a moment later
-  bobApi.send('mic:called', call.score);
-  bobApi.send('mic:start');
-  call.blocks.forEach((b) => bobApi.send('mic:audio', toPcm(b)));
-  Object.assign(turn, { on: true, called: true, after: call.after, quiet: call.quiet, blocks: call.blocks.length, voiced: MIN_BLOCKS });
+  bobApi.send('mic:called', { call: call.call, score: call.score });
+  turns.join(call);
+}
+
+/** The test in the settings: he says what he hears of his name, and does nothing about it. The sound stays in here. */
+function tried(block, call) {
+  if (call) bobApi.send('mic:tried', { call: call.call, score: call.score });
+  else if (++levelTick % 2 === 0) bobApi.send('mic:tried', { level: loudness(block) });
+}
+
+function loudness(block) {
+  let sum = 0;
+  for (const v of block) sum += v * v;
+  return Math.min(1, Math.sqrt(sum / block.length) * 7);
 }
 
 let levelTick = 0;
 async function onBlock(block, detector) {
-  let sum = 0;
-  for (const v of block) sum += v * v;
-  const level = Math.min(1, Math.sqrt(sum / block.length) * 7);
-  if (++levelTick % 2 === 0) bobApi.send('mic:level', bobTalking && !turn.on ? 0 : level);
-  if (bobTalking === 'hard') return endTurn(); // the Windows voice would be heard as speech
-
-  const p = await detector.score(block);
-  if (!turn.on) {
-    turn.pre.push(block);
-    if (turn.pre.length > PREROLL) turn.pre.shift();
-    turn.hits = p > (bobTalking ? BARGE_AT : START_AT) ? turn.hits + 1 : 0;
-    if (turn.hits >= (bobTalking ? BARGE_HITS : 3)) {
-      turn.on = true;
-      turn.voiced = turn.hits;
-      bobApi.send('mic:start');
-      turn.pre.forEach((b) => bobApi.send('mic:audio', toPcm(b)));
-      turn.pre = [];
-    }
-    return;
-  }
-  bobApi.send('mic:audio', toPcm(block));
-  turn.blocks++;
-  if (p > KEEP_AT) {
-    turn.quiet = 0;
-    turn.voiced++;
-    turn.after++;
-  } else turn.quiet++;
-  if (turn.quiet >= endBlocks() || turn.blocks >= MAX_BLOCKS) endTurn();
+  const level = loudness(block);
+  if (++levelTick % 2 === 0) bobApi.send('mic:level', bobTalking && !turns.on ? 0 : level);
+  if (bobTalking === 'hard') return turns.end(); // the Windows voice would be heard as speech
+  turns.hear(block, await detector.score(block), !!bobTalking);
 }
 
 function stopMic() {
-  endTurn();
+  turns.end();
   mic?.stream.getTracks().forEach((t) => t.stop());
   mic?.ctx.close();
   mic = null;
@@ -280,7 +255,8 @@ function stopMic() {
 }
 
 // Two may want the microphone: Bob while he is awake, and his name while he rests.
-const want = { talk: false, name: false, deviceId: '' };
+const want = { talk: false, name: false, trying: false, deviceId: '' };
+let hearing = {}; // how easily he wakes, see NameListener.set
 let gen = 0, mode = '', spotter = null; // mode: '' | 'talk' | 'name'
 
 async function startMic() {
@@ -329,6 +305,7 @@ async function loadSpotter(detector) {
     spotter = null;
     throw e;
   }));
+  listener.set(hearing);
 }
 
 const micError = (e) =>
@@ -349,7 +326,7 @@ async function serve(patch) {
   navigator.mediaDevices.ondevicechange ||= () => mode && !mic && restart();
   if (!mic || mic.deviceId !== want.deviceId) return restart();
   if (was === mode) return;
-  endTurn();
+  turns.end();
   bobApi.send('mic:level', 0);
   try {
     if (mode === 'name') await loadSpotter(await vad);
@@ -360,6 +337,10 @@ async function serve(patch) {
 }
 
 bobApi.on('mic', ({ on, deviceId }) => serve({ talk: on, deviceId }));
-bobApi.on('wake', ({ on, deviceId }) => serve({ name: on, deviceId }));
+bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
+  hearing = how;
+  listener?.set(how);
+  serve({ name: on || trying, trying, deviceId });
+});
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');

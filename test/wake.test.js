@@ -8,7 +8,8 @@ const EventEmitter = require('node:events');
 const fs = require('fs');
 const path = require('path');
 const { rig, sleep } = require('./rig');
-const { Wake, afterName } = require('../src/main/wake');
+const { Wake } = require('../src/main/wake');
+const { afterName } = require('../src/main/wake-words');
 
 const ROOT = path.join(__dirname, '..');
 const BLOCK = 768;
@@ -104,9 +105,9 @@ test('the microphone is let go when nobody wants it', async () => {
 
 test('in a quiet room or an even hum nothing is worked out, and a likeness has to hold when it is heard again', async () => {
   const { NameListener } = await import('../src/renderer/wake.js');
-  let looked = 0, heard = 0, near = -20;
+  let looked = 0, heard = 0, near = -20, on = -20;
   const detector = { reset() {}, score: async (b) => (looked++, b.some((v) => Math.abs(v) > 0.1) ? 0.9 : 0) };
-  const spotter = { reset() {}, push: async () => (++heard % 40 ? null : { score: -3, from: 0.4, to: 0.8 }), again: async () => near };
+  const spotter = { reset() {}, push: async () => (++heard % 40 ? null : { call: 'hey', first: -3, from: 0.4, to: 0.8 }), again: async () => ({ best: near, onward: on }) };
   const l = new NameListener(detector, spotter);
   const room = (loud, n) => Array.from({ length: n }, (_, k) => Float32Array.from({ length: BLOCK }, (_, i) => Math.sin((k * BLOCK + i) * 1.3) * loud));
   const calls = async (blocks) => {
@@ -122,19 +123,37 @@ test('in a quiet room or an even hum nothing is worked out, and a likeness has t
   assert.equal(looked, settled, 'a fan that keeps running');
   assert.equal(heard, 0);
   assert.equal(await calls(room(0.4, 100)), 0, 'it fell apart the second time');
-  near = -1;
+  near = on = -1;
+  assert.equal(await calls(room(0.4, 60)), 0, '“Hey Bobby” is as near as “Hey Bob”');
+  on = -20;
   assert.equal(await calls(room(0.4, 60)), 1);
 });
 
-test('the words themselves have to begin with his name', () => {
+test('the words themselves have to begin with a call', () => {
   const table = {
     'Hey Bob, open Chrome.': 'open Chrome.', 'Hey, Bob! What time is it?': 'What time is it?', 'hey bob': '', 'Hey Bob.': '', 'Bob, stop that': 'stop that',
     'Heybob open YouTube': 'open YouTube', 'Hey Bop, open Chrome': 'open Chrome', 'yeah hey Bob, mute': 'mute', 'Hey Bob… Bob is my friend': 'Bob is my friend',
-    'Hey Rob, are you coming?': null, 'Hey Bobby, get down': null, 'He bobbed his head': null, 'Pay Bob on Friday': null, 'Okay Bob, whatever': null, "Hey Bob's brother": null,
-    'They bought a house': null, 'I told her that Bob is late': null, 'The body of it': null, 'Hey boss': null, '': null,
+    'Okay Bob, open Chrome': 'open Chrome', 'OK, Bob.': '', 'Hi Bob! Mute': 'Mute', 'High Bob, mute': 'mute', 'Hello, Bob, what time is it?': 'what time is it?',
+    'Yo Bob, play music': 'play music', 'Wake up, Bob.': '', 'Hey, wake up, Bob': '', 'Hey Bob, is it going to rain?': 'is it going to rain?', 'Hey Bob can you open Chrome': 'can you open Chrome',
+    'Hey Rob, are you coming?': null, 'Hey Bobby, get down': null, 'He bobbed his head': null, 'Pay Bob on Friday': null, "Hey Bob's brother": null, 'Okay Bobby, your turn': null,
+    'They bought a house': null, 'I told her that Bob is late': null, 'The body of it': null, 'Hey boss': null, '': null, 'Hey Bobcat fans': null, 'Okay, but not today': null,
+    'Bob is late': null, 'Hey Bob is what they called him back at school.': null, 'Wake up Rob': null, 'I said okay to Bob': null, 'Bob and Ana went home': null,
   };
   for (const [said, want] of Object.entries(table)) assert.equal(afterName(said), want, said);
 });
+
+test('his name with nothing before it wakes him only for a request', () => {
+  const table = {
+    'Bob, open Chrome.': 'open Chrome.', 'Bob open Chrome': 'open Chrome', 'Bob, can you help me': 'can you help me', 'Bob what time is it': 'what time is it', 'Bob, put this left': 'put this left', 'Bob, is the printer on?': 'is the printer on?', 'Hey Bob': '',
+    'Bob.': null, 'Bob, my brother, lives in Spain': null, 'Bob can do it': null, 'Bob put his coat on': null, 'Bob told me': null, 'Bob is the best': null, 'Bobby, open the door': null, 'Bob, who works with me, is ill': null,
+  };
+  for (const [said, want] of Object.entries(table)) assert.equal(afterName(said, { bare: true }), want, said);
+});
+
+/** Time goes by in seconds: a timer that starts another one would miss it otherwise. */
+function pass(t, ms) {
+  for (; ms > 0; ms -= 1000) t.mock.timers.tick(1000);
+}
 
 /** A session with ears, on the pretend computer. */
 function ears(t, { wakeWord = true, key = 'k' } = {}) {
@@ -214,18 +233,91 @@ test('his name alone is answered, and he goes back to rest when nobody wants mor
   e.talk.onFinal('Hey Bob.');
   await new Promise(setImmediate);
   assert.equal(e.captions.length, 1);
-  t.mock.timers.tick(29000);
+  pass(t, 15000);
   assert.equal(e.talk.active, true);
   e.typing.on = true;
-  t.mock.timers.tick(2000);
+  pass(t, 30000);
   assert.equal(e.talk.active, true, 'not while somebody is typing to him');
   e.typing.on = false;
-  t.mock.timers.tick(31000);
+  pass(t, 18000);
+  assert.equal(e.talk.active, true, 'and the time runs from when they are done');
+  pass(t, 5000);
   assert.equal(e.talk.active, false);
   assert.equal(e.listening(), true);
   e.talk.start();
-  t.mock.timers.tick(600000);
+  pass(t, 600000);
   assert.equal(e.talk.active, true, 'woken by a key he stays up');
+});
+
+test('while he still talks the time does not run, and what is asked next needs no name', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const e = ears(t);
+  let talking = true;
+  e.talk.voice.talking = () => talking;
+  e.w.called();
+  e.talk.speechStart();
+  e.talk.speechEnd(true);
+  e.talk.onFinal('Hey Bob, what time is it?');
+  await new Promise(setImmediate);
+  pass(t, 45000);
+  assert.equal(e.talk.active, true, 'a long answer');
+  talking = false;
+  pass(t, 17000);
+  assert.equal(e.talk.active, true);
+  e.say('What day is it?');
+  await new Promise(setImmediate);
+  assert.equal(e.captions.length, 2);
+  pass(t, 17000);
+  assert.equal(e.talk.active, true);
+  pass(t, 5000);
+  assert.equal(e.talk.active, false);
+});
+
+test('“that’s all” puts him to rest at once, but not in the middle of a job, nor when it answers him', async (t) => {
+  for (const words of ['Thanks Bob, that’s all.', 'Go to sleep.', 'Stop listening.', 'Okay, that’s it for now.', 'You can go to sleep now.']) {
+    const e = ears(t);
+    await e.talk.start();
+    e.say(words);
+    await sleep(20);
+    assert.equal(e.talk.active, false, words);
+    assert.equal(e.listening(), true, 'and he can be called again');
+    assert.equal(e.requests.length + e.asides.length, 0, words);
+  }
+  const e = ears(t);
+  await e.talk.start();
+  e.script.push({ text: 'done Fine.\n', ms: 80 });
+  e.talk.submit('write a poem about the sea in my document');
+  await sleep(20);
+  e.say('That’s all, thanks.');
+  await sleep(20);
+  assert.equal(e.talk.active, true);
+  assert.match(e.captions.at(-1), /finish this first/);
+  await e.idle();
+  assert.equal(e.requests.length, 1, 'the job went on undisturbed');
+  assert.equal(e.w.asked('That’s all.', { wasAsked: true }), null, '“Anything else for the list?”');
+  assert.equal(e.w.asked('Is that all the files?'), null);
+});
+
+test('he says goodbye before he goes to rest, and stays if they go on after all', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const e = ears(t);
+  e.talk.start();
+  await new Promise(setImmediate);
+  e.say('Good night, Bob.');
+  await new Promise(setImmediate);
+  assert.deepEqual(e.captions, ['See you soon!']);
+  pass(t, 1000);
+  assert.equal(e.talk.active, true);
+  pass(t, 3000);
+  assert.equal(e.talk.active, false);
+  e.talk.start();
+  await new Promise(setImmediate);
+  e.say('Bye.');
+  await new Promise(setImmediate);
+  e.say('What time is it?');
+  await new Promise(setImmediate);
+  pass(t, 60000);
+  assert.equal(e.talk.active, true);
 });
 
 test('if nobody can say what was said, he goes back to rest rather than act on it unchecked', async (t) => {
