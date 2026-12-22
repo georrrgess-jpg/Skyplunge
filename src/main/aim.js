@@ -104,7 +104,7 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
  */
 async function onTop(bob, hit, { x, y } = hit) {
   const under = await bob.uia.at?.(x, y, hit);
-  if (!under || under.mine !== false) return ''; // nobody knows, or it is itself
+  if (!under || under.mine) return ''; // nobody knows, or it is itself
   const name = tidyName(under.name), button = tidyName(under.button);
   if (hit.name && [name, button].includes(tidyName(hit.name))) return '';
   if (await bob.uia.around?.(x, y, hit)) return '';

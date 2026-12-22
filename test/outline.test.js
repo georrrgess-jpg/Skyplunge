@@ -80,8 +80,8 @@ test('a full window stays under 500 tokens or so, keeps what matters and says wh
 
 test('when it has to be cut, what a window is there for stays before the menus around it', () => {
   const inbox = [el(PAGE, 'Mail', 600, 485, 1200, 830), el(EDIT, 'Search mail', 500, 100, 500, 40, { value: '' }), el(BUTTON, 'Compose', 80, 160, 120, 50)];
-  for (const [i, n] of ['Inbox', 'Starred', 'Snoozed', 'Sent', 'Drafts', 'More', 'Labels', 'Main menu', 'Settings', 'Google apps', 'Older', 'Newer'].entries()) inbox.push(el(LINK, n, 90, 230 + i * 32, 120, 28));
-  for (let i = 0; i < 18; i++) inbox.push(el(ROW, `Anna Schmidt ${i}, Offer for the kitchen, ${i}:14 PM, attached you find the new version`, 700, 210 + i * 36, 900, 34), ...['Select', 'Archive', 'Delete'].map((n, k) => el(BUTTON, n, 1000 + k * 40, 210 + i * 36, 30, 20)));
+  for (const [i, n] of ['Inbox', 'Starred', 'Snoozed', 'Sent', 'Drafts', 'More', 'Labels', 'Main menu', 'Settings', 'Google apps', 'Older', 'Newer', 'Spam', 'Trash', 'All mail', 'Scheduled', 'Important', 'Categories', 'Social', 'Updates', 'Forums', 'Promotions', 'Travel', 'Receipts', 'Family', 'Work'].entries()) inbox.push(el(LINK, n, 90, 200 + i * 22, 120, 20));
+  for (let i = 0; i < 18; i++) inbox.push(el(ROW, `Anna Schmidt ${i}, Offer for the kitchen, ${i}:14 PM, attached you find the new version`, 700, 210 + i * 36, 900, 34), ...['Select', 'Star', 'Archive', 'Delete', 'Mark as unread', 'Snooze'].map((n, k) => el(BUTTON, n, 1000 + k * 40, 210 + i * 36, 30, 20)));
   const lines = new Outline(inbox, { box, browser: true }).text(shot).split('\n');
   const rows = lines.filter((l) => /\[row\]/.test(l));
   assert.ok(rows.length >= 7, `only ${rows.length} of 18 emails:\n${lines.join('\n')}`);
