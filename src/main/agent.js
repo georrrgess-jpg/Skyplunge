@@ -147,7 +147,7 @@ class Batch {
       if (line?.trim() && !inside && !this.outcome) this.skipped++;
       return;
     }
-    if (line !== null) await this.attempt(line, raw);
+    if (line !== null && (await this.attempt(line, raw)) && inside && this.block) this.block.did++;
   }
 
   /** @returns true when the line did what it says */
@@ -167,6 +167,7 @@ class Batch {
       return true;
     } catch (e) {
       if (e instanceof Aborted) {
+        this.cut = cmd;
         if (e.message === 'user') this.halt('The user took the mouse, so I stopped here. The screen may have changed.');
         else this.stopped = true;
       } else if (e.pushedBack) this.halt(e.message);

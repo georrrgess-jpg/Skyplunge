@@ -267,6 +267,43 @@ test('a yes ends with a stop: what is left is asked about again', async (t) => {
   assert.equal(deletes(r), 1);
 });
 
+test('stopped in the middle of a round, it goes on with the very next line', async (t) => {
+  const run = async (stopAt, script = 'each Ann | Bob | Cy\nkey f2\ntype {item}\\n\nkey tab\nend\ndone Named.\n') => {
+    const r = rig(t);
+    await r.talk.start();
+    r.input.windows = [{ id: 1, title: 'Names - Sheet', exe: 'sheet', front: true }];
+    r.screen.settle = () => sleep(5);
+    const { type, combo } = r.input;
+    const watch = (f) => async (...a) => { await f(...a); if (r.log.length === stopAt) r.talk.stopEverything(); };
+    Object.assign(r.input, { type: watch(type), combo: watch(combo) });
+    r.script.push({ text: script });
+    await go(r, 'fill in the three names');
+    assert.equal(r.log.length, stopAt);
+    await r.talk.submit('carry on');
+    await r.idle();
+    return r;
+  };
+  const all = ['key f2', 'type Ann\n', 'key tab', 'key f2', 'type Bob\n', 'key tab', 'key f2', 'type Cy\n', 'key tab'];
+  for (const stopAt of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const r = await run(stopAt);
+    assert.deepEqual(r.log, all, `stopped after ${stopAt}`);
+    assert.equal(r.requests.length, 1);
+  }
+  // A text that was cut short is for the model to look at.
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'Names - Sheet', exe: 'sheet', front: true }];
+  const { Aborted } = require('../src/main/input');
+  let n = 0;
+  r.input.type = async (s, signal) => { r.log.push(`type ${s.slice(0, 2)}`); if (++n === 2) { r.talk.stopEverything(); assert.ok(signal.aborted); throw new Aborted(); } };
+  r.script.push({ text: 'each Anna | Bella | Cleo: type {item}\ndone Named.\n' }, { text: 'done Bella is only half there.\n' });
+  await go(r, 'fill in the three names');
+  await r.talk.submit('carry on');
+  await r.idle();
+  assert.equal(n, 2);
+  assert.match(r.lastText(), /Bella.*Each round was: type \{item\}/);
+});
+
 test('resume does not type into whatever is in front', async (t) => {
   const r = rig(t);
   await r.talk.start();

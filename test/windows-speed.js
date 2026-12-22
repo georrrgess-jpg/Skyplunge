@@ -84,6 +84,22 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       const t1 = Date.now(), at = count();
       await run(`press Key 1\nexpect Pad ${at + 1}\npress Key 2\nexpect Pad ${at + 2}\npress Key 3\nexpect Pad ${at + 3}\n`);
       console.log(`note  REPEAT ${Math.round(rounds / 10)} ms a round, ${at - from} of 10 landed, ${calls.length} turns; ROUTE ${Math.round((Date.now() - t1) / 3)} ms a stage, ${count() - at} of 3 landed`);
+      // What a round pays for its look, next to a whole picture; and whether a stop and "carry on" press each button exactly once.
+      const cost = async (f) => { const t = Date.now(); for (let i = 0; i < 10; i++) await f(); return Math.round((Date.now() - t) / 10); };
+      if (eyes.look) console.log(`note  LOOK ${await cost(() => eyes.look())} ms, a whole picture ${await cost(() => eyes.grab())} ms`);
+      await sleep(400);
+      const start = count(), going = run('repeat 10\npress Key {n}\nend\n');
+      await sleep(30);
+      while (agent.running && count() < start + 4) await sleep(10);
+      talk.stopEverything();
+      await going;
+      await sleep(600);
+      const stopped = count() - start;
+      calls.length = 0;
+      await talk.submit('Carry on.');
+      while (agent.running) await sleep(5);
+      await sleep(400);
+      console.log(`note  CARRY ON ${count() - start} of 10 landed, stopped after ${stopped}, ${calls.length} turns (0 unless somebody touched the mouse)`);
     }
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);

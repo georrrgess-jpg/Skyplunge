@@ -326,10 +326,12 @@ test('"again" after something else was said is left to the model, and so are ans
 
 test('a paused repetition goes on after "carry on"', async (t) => {
   const { r } = await stopped(t);
+  r.input.windows = [{ ...NOTES, title: '(3) list.txt - Notepad' }];
+  r.agent.parked.place.title = '(2) list.txt - Notepad'; // a count that went up is still the same page
   r.input.userIdleFor = () => 1100; // the hand on the Stop button is no reason to doubt it
   await r.talk.submit('Okay, carry on');
   await r.idle();
-  assert.ok(r.log.length >= 6 && r.log.length <= 7, String(r.log.length));
+  assert.equal(r.log.length, 6, 'six rows, not one more');
   assert.equal(r.requests.length, 1);
   assert.equal(r.captions.at(-1), 'That’s the rest done.');
   r.agent.routines.forget();
@@ -344,7 +346,7 @@ test('a paused repetition goes on after "carry on"', async (t) => {
   await sleep(60);
   await twice.talk.submit('carry on');
   await twice.idle();
-  assert.ok(twice.log.length >= 6 && twice.log.length <= 8, String(twice.log.length));
+  assert.equal(twice.log.length, 6);
   assert.equal(twice.requests.length, 1);
 });
 
@@ -540,6 +542,8 @@ test('nothing private is kept', () => {
   assert.equal(kept(mail), 'open https://mail.google.com/mail/ | press … | press Compose | type … | write … | key ctrl+enter');
   assert.equal(mail.ready('write to Dana that I am late'), null);
   assert.equal(kept(learn('search the shop for red shoes', trailOf('open shop.com', 'type red shoes\\n'))), 'open shop.com | type red shoes\\n');
+  assert.equal(kept(learn('find red shoes near me', trailOf('open google.com/search?q=red+shoes&udm=2', 'open google.com/maps/search/red+shoes', 'press Directions'))), 'open google.com/search?q=red+shoes&udm=2 | open google.com/maps/search/red+shoes | press Directions');
+  assert.equal(kept(learn('look up what my doctor said', trailOf('open google.com/search?q=diabetes', 'open google.com/maps/search/eye+clinic', 'press Directions'))), 'open google.com/search | open … | press Directions');
   // The message itself is not kept, not even as part of the request.
   const note = learn('text Dana that my test came back positive', trailOf('open web.whatsapp.com', 'press Dana', 'type my test came back positive'));
   assert.doesNotMatch(JSON.stringify(note.list), /positive|test/);

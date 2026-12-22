@@ -163,14 +163,19 @@ function keepable({ op, line, sure }, said, asked) {
   }
   if (op === 'open') {
     const m = /^(\S+?)([?#]\S*)?((?: (?:in|with|using) .+)?)$/i.exec(rest);
-    if (m && /@/.test(m[1]) && !known(m[1])) return without; // somebody's mail address or page
-    if (m?.[2]) {
-      let query = m[2];
+    const plainly = (s) => {
       try {
-        query = decodeURIComponent(query.replace(/\+/g, ' '));
-      } catch {}
+        return decodeURIComponent(s.replace(/\+/g, ' '));
+      } catch {
+        return s;
+      }
+    };
+    // Somebody's mail address, or words that were looked for: "maps/search/eye+clinic".
+    if (m && (/@/.test(m[1]) || (/\+|%20/.test(m[1]) && !known(plainly(m[1]).split('/').filter((s) => / /.test(s)).join(' '))))) return without;
+    if (m?.[2]) {
+      const query = plainly(m[2]);
       const values = query.slice(1).split('&').map((p) => p.split('=').slice(1).join('=') || p);
-      const plain = values.every((v) => known(v) || /^[\w.-]{1,12}$/.test(v)) && !/@/.test(query) && !SECRET.test(query);
+      const plain = values.every((v) => known(v) || harmless(v, said) || /^[\w.-]{1,3}$/.test(v)) && !/@/.test(query) && !SECRET.test(query);
       if (!plain || m[2].length > 160) return { line: `open ${m[1]}${m[3]}`, sure: false };
     }
     return { line, sure: sure && line.length < 260 };
