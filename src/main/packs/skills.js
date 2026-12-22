@@ -29,6 +29,7 @@ const pack = (module.exports = {
         for (const [i, line] of lines.entries()) {
           if (await batch.attempt(line)) continue;
           const left = lines.slice(i).join(' → ');
+          if (agent.refused) return; // after a no there is no other way
           if (!batch.signal.aborted) batch.notes.push(`That was step ${i + 1} of ${lines.length} of the skill. Do it another way, then the rest: ${left.length > 700 ? `${left.slice(0, 699)}…` : left}`);
           return;
         }

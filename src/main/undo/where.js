@@ -19,7 +19,7 @@ const PROGRAMS = /^(?:appdata|application data|local settings|ntuser.*)$/i;
 /** Files that Windows keeps in every folder, and those that a program holds while a document is open. */
 const PRIVATE = /^(?:\..*|desktop\.ini|thumbs\.db|~\$.*|ntuser.*|~bob-.*)$/i;
 // Opening one of these runs it, so Bob neither writes one nor makes one out of something else.
-const RUNS = /\.(?:exe|com|bat|cmd|ps1|psm1|psd1|vbs?|vbe|jse?|wsf|wsh|msi|msp|mst|scr|lnk|url|hta|reg|pif|cpl|jar|appx|msix|appinstaller|application|gadget|inf|scf|sct|ws|chm|library-ms|search-ms|settingcontent-ms|sh|desktop)$/i;
+const RUNS = /\.(?:exe|com|bat|cmd|ps1|psm1|psd1|vbs?|vbe|jse?|wsf|wsh|msi|msp|mst|scr|lnk|url|hta|reg|pif|cpl|jar|appx|msix|appinstaller|application|gadget|inf|scf|sct|ws|chm|library-ms|search-ms|settingcontent-ms|sh|desktop|msc|wsc|xll|xla|xlam|iqy|oqy|rqy|dqy|slk|rdp|theme|themepack|deskthemepack|diagcab|website|searchconnector-ms|appref-ms|ahk)$/i;
 
 const NAMED = { desktop: 'desktop', documents: 'documents', 'my documents': 'documents', downloads: 'downloads', 'my downloads': 'downloads', pictures: 'pictures', 'my pictures': 'pictures', photos: 'pictures', music: 'music', videos: 'videos', home: 'home' };
 

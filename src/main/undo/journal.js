@@ -216,7 +216,11 @@ class Journal {
   }
 
   clear() {
+    this.load(); // or what is older than today would stay
     for (const job of [...this.jobs]) this.drop(job);
+    // What could not be read, and copies whose job is gone, are the user's just as much.
+    if (!this.dir || !fs.existsSync(this.dir)) return;
+    for (const n of fs.readdirSync(this.dir)) if (n === 'copies' || /\.jsonl$/.test(n)) fs.rmSync(path.join(this.dir, n), { force: true, recursive: true });
   }
 }
 

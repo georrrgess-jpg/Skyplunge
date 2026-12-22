@@ -125,6 +125,7 @@ class Memory extends EventEmitter {
   }
 
   clear() {
+    fs.rmSync(`${this.file}.damaged`, { force: true }); // it holds the same facts
     return this.remove(this.items.map((f) => f.id));
   }
 

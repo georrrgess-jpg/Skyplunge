@@ -59,7 +59,9 @@ const plainWords = (s) => String(s).toLowerCase().normalize('NFKD').match(/[\p{L
  */
 function fromRequest(text, request) {
   const own = new Set(plainWords(request));
-  return plainWords(text).every((w) => own.has(w));
+  // Taken apart into single letters, a word would pass; a few of them are in every search.
+  const letters = (String(text).match(/(?<![\p{L}\p{N}])[\p{L}\p{N}](?![\p{L}\p{N}])/gu) || []).filter((c) => !new RegExp(`(?<![\\p{L}\\p{N}])${c}(?![\\p{L}\\p{N}])`, 'iu').test(request));
+  return letters.length < 4 && plainWords(text).every((w) => own.has(w));
 }
 
 module.exports = { pressing, filling, enters, fromRequest };
