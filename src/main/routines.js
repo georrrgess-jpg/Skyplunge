@@ -136,7 +136,8 @@ const gist = (key) => new Set(key.split(' ').filter((w) => !FILLER.has(w)));
 /** Whether a request is about the job before it, so that by itself it says nothing: "one more time", "keep going", "the next one too". */
 function pointsBack(text) {
   const t = clean(text);
-  return BACK.test(t) || wordsOf(t).every((w) => POINTING.has(w) || /^\d+$/.test(w));
+  // `clean` takes a "yes," away, which is just what tells that something was said before.
+  return BACK.test(t) || BACK.test(text.trim()) || wordsOf(t).every((w) => POINTING.has(w) || /^\d+$/.test(w));
 }
 
 /** Whether a request says by itself what to do. */

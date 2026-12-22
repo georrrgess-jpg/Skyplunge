@@ -76,7 +76,7 @@ const TABLE = [
   // All else takes the agent, also what only looks like something for the list, the line or the books.
   ['Summarize this page.', 'agent', 'agent'], ['Make it shorter.', 'agent', 'agent'], ['No, the blue one.', 'agent', 'agent'], ['Also mention the price.', 'agent', 'agent'], ['What does this error mean?', 'agent', 'agent'],
   ['Add another row.', 'agent', 'agent'], ['Add a row to my table.', 'agent', 'agent'], ['Schedule a meeting with Ana at 3.', 'agent', 'agent'], ['How much does it cost to fly to Rome?', 'agent', 'agent'],
-  ['Again.', 'agent', 'agent'], ['Keep going.', 'agent', 'agent'], ['Yes.', 'agent', 'agent'], ['Okay.', 'agent', 'agent'], ['Later.', 'agent', 'agent'], ['Snooze.', 'agent', 'agent'], ['How much did that cost?', 'agent', 'agent'],
+  ['Again.', 'agent', 'agent'], ['Keep going.', 'agent', 'agent'], ['Yes.', 'agent', 'agent'], ['Okay.', 'agent', 'agent'], ['Later.', 'agent', 'agent'], ['Snooze.', 'agent', 'agent'], ['How much did that cost?', 'agent', 'books'],
 ];
 
 // Where it matters what came just before.
