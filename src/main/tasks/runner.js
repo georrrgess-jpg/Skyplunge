@@ -1,0 +1,309 @@
+'use strict';
+// What happens when a task's moment has come: a reminder rings, a job is
+// announced, waits its turn and is then handed to Bob like any other request.
+const EventEmitter = require('events');
+const { kindOf } = require('./list');
+const { repeats, nextAfter, clockText, list: listed, MINUTE } = require('./when');
+const { timeFor, yours, lower, isVerb, short } = require('./words');
+
+const ANNOUNCE_MS = 10000; // to say "not now"
+const ANSWER_MS = 10 * MINUTE; // how long an unattended run waits for a yes
+const LOCKED_MS = 2 * 3600e3; // a job waits this long for the PC to be unlocked, then it counts as missed
+const LINGER_MS = 9000; // Bob stays up this long after a job he woke up for
+const GIVE_UP = 3; // a repeating job that fails this often in a row is switched off
+const LOOK_MS = 150;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Events: change() something about `live` is new
+ * @param deps {
+ *   list, agent, talk, settings, now,
+ *   presence()      'here' | 'away' | 'locked'
+ *   wake()          gets Bob up without a microphone; resolves to false when he can't
+ *   rest()          sends him back to sleep
+ *   tell(text)      shows and speaks a line, also while he rests
+ *   notify(title, body, id)   a Windows notification
+ *   chime(kind)     'reminder' | 'timer' | 'job'
+ * }
+ */
+class Runner extends EventEmitter {
+  constructor(deps) {
+    super();
+    Object.assign(this, { now: Date.now, ANNOUNCE_MS, ANSWER_MS, LINGER_MS, LOOK_MS }, deps);
+    this.live = new Map(); // id -> { state: 'ringing' | 'soon' | 'locked' | 'waiting' | 'running' | 'asking', text, until, at, of }
+    this.queue = [];
+    this.current = null; // { id, wish } the job in hand; `wish` is what the user wants with it: skip, now, later
+    this.submitting = false;
+    this.others = []; // jobs of Bob's own that run or wait
+    this.talk.on('jobs', (j) => (this.others = (j?.items || j || []).filter?.((x) => ['running', 'waiting'].includes(x.state)) || []));
+  }
+
+  set(id, patch) {
+    if (patch) this.live.set(id, { ...this.live.get(id), ...patch });
+    else this.live.delete(id);
+    this.emit('change');
+  }
+
+  with(state) {
+    return [...this.live].filter(([, v]) => v.state === state).map(([id]) => id);
+  }
+
+  ringing() {
+    return this.with('ringing');
+  }
+
+  soon() {
+    return this.with('soon')[0] || null;
+  }
+
+  // --- reminders and timers ---------------------------------------------------
+  due(task, at) {
+    if (kindOf(task) === 'job') return this.run(task.id, { at });
+    this.ring(task, at);
+  }
+
+  ring(task, at = this.now()) {
+    this.list.mark(task.id, { rang: at });
+    this.set(task.id, { state: 'ringing', text: '', at });
+    this.chime(kindOf(task) === 'timer' ? 'timer' : 'reminder');
+    const line = timeFor(task);
+    this.tell(line);
+    if (this.presence() !== 'here') this.notify(kindOf(task) === 'timer' ? 'Time’s up' : task.title, kindOf(task) === 'timer' ? task.title : line, task.id);
+  }
+
+  /** Seen it: a reminder for one day is finished, one that repeats waits for the next time. */
+  dismiss(id) {
+    const t = this.list.get(id);
+    this.set(id, null);
+    if (!t) return;
+    if (t.last?.how === 'missed') this.list.mark(id, { last: null });
+    if (kindOf(t) === 'timer') this.list.forget(id);
+    else this.list.tick(id);
+  }
+
+  /** @param when a rule for one more time */
+  snooze(id, when) {
+    const t = this.list.get(id);
+    this.set(id, null);
+    if (!t) return;
+    if (t.when?.type === 'timer') {
+      const ms = when.at - this.now();
+      this.list.edit(id, { when: { type: 'timer', ms, ends: when.at, left: null } });
+    } else if (repeats(t.when)) {
+      this.list.mark(id, { rang: 0, again: nextAfter(when, this.now()) || 0, from: this.now() });
+    } else this.list.edit(id, { when });
+  }
+
+  /** It was ticked off, switched off or deleted while something was going on with it. */
+  quiet(ids) {
+    for (const id of ids) {
+      if (this.current?.id === id) {
+        if (this.live.get(id)?.state === 'running' || this.live.get(id)?.state === 'asking') this.talk.stopEverything();
+        else this.current.wish = 'drop';
+      }
+      this.queue = this.queue.filter((q) => q.id !== id);
+      if (this.live.has(id) && this.current?.id !== id) this.set(id, null);
+    }
+  }
+
+  // --- what was missed ----------------------------------------------------------
+  /** The PC was off or asleep. One line about all of it, once somebody is there; nothing runs by itself. */
+  async missed(items) {
+    for (const { task, at } of items) this.list.mark(task.id, { last: { at, how: 'missed', text: '' }, ...(kindOf(task) === 'job' ? {} : { rang: at }) });
+    for (let i = 0; this.presence() !== 'here' && i < 86400; i++) await sleep(this.LOOK_MS * 10);
+    const still = items.filter(({ task }) => this.list.get(task.id)?.last?.how === 'missed');
+    if (!still.length) return;
+    const time = ({ at }) => clockText(new Date(at).getHours() * 60 + new Date(at).getMinutes(), this.h12?.() ?? true);
+    const jobs = still.filter(({ task }) => kindOf(task) === 'job');
+    for (const { task, at } of still) if (kindOf(task) !== 'job') this.set(task.id, { state: 'ringing', text: `Missed at ${time({ at })}`, at });
+    const [one] = still;
+    const name = ({ task }) => (kindOf(task) === 'timer' ? `your ${lower(task.title).toLowerCase()}` : yours(lower(short(task.title, 40))));
+    this.emit('missed', still.map((s) => s.task.id), jobs.map((s) => s.task.id));
+    if (!jobs.length) this.chime('reminder');
+    if (still.length > 1) this.tell(`While I was off, ${still.length} things came up: ${listed(still.slice(0, 3).map(name))}${still.length > 3 ? ' and more' : ''}. ${jobs.length ? `Should I do ${jobs.length > 1 ? 'the ones for me' : 'mine'} now?` : 'They’re on your list.'}`);
+    else if (jobs.length) this.tell(`I was off at ${time(one)}, when it was time to ${isVerb(one.task.title) ? name(one) : `run “${short(one.task.title, 40)}”`}. Should I do it now?`);
+    else this.tell(kindOf(one.task) === 'timer' ? `Your timer ended at ${time(one)}, while I was off.` : `While I was off, at ${time(one)}, you wanted to be reminded: ${name(one)}.`);
+  }
+
+  // --- jobs -----------------------------------------------------------------------
+  /** @param asked true when the user wants it right now, so there is nothing to announce */
+  run(id, { asked = false, at = this.now() } = {}) {
+    const t = this.list.get(id);
+    if (!t?.prompt || this.current?.id === id || this.queue.some((q) => q.id === id)) return;
+    if (t.last?.how === 'missed') this.list.mark(id, { last: null });
+    this.queue[asked ? 'unshift' : 'push']({ id, asked, at });
+    if (this.current) this.set(id, { state: 'waiting', text: 'Waits for the one before it' });
+    this.pump();
+  }
+
+  skip(id) {
+    if (this.current?.id === id) this.current.wish = 'skip';
+    else this.quiet([id]);
+  }
+
+  now(id) {
+    if (this.current?.id === id) this.current.wish = 'now';
+  }
+
+  putOff(id, ms) {
+    if (this.current?.id === id) Object.assign(this.current, { wish: 'later', ms });
+  }
+
+  async pump() {
+    if (this.current || !this.queue.length) return;
+    const job = (this.current = this.queue.shift());
+    try {
+      await this.work(job);
+    } catch (e) {
+      console.error('A task went wrong:', e);
+      this.finish(job, { how: 'failed', text: e.message });
+    }
+    this.current = null;
+    this.set(job.id, null);
+    if (this.queue.length) this.pump();
+    else this.windDown(job);
+  }
+
+  /** Whether Bob is in the middle of something. A pause between two of his jobs does not count as an end. */
+  busy() {
+    const { agent, talk } = this;
+    return !!(agent.running || agent.approval || talk.busy > 0 || talk.answering || this.others.length || talk.speaking || talk.held);
+  }
+
+  /** Waits until `ready()`, or until the user wants something else. @returns true when it is ready */
+  async until(job, ready) {
+    while (!ready()) {
+      if (['skip', 'drop', 'later'].includes(job.wish) || !this.list.get(job.id)) return false;
+      if (job.wish === 'now' && this.live.get(job.id)?.state === 'soon') return true;
+      await sleep(this.LOOK_MS);
+    }
+    return !['skip', 'drop', 'later'].includes(job.wish) && !!this.list.get(job.id);
+  }
+
+  async work(job) {
+    const { talk, list } = this;
+    const t = list.get(job.id);
+    if (!t) return;
+    if (!job.asked) {
+      if (this.presence() === 'locked') {
+        this.set(job.id, { state: 'locked', text: 'Waits until you unlock the PC' });
+        const since = this.now();
+        const go = await this.until(job, () => this.presence() !== 'locked' || this.now() - since > LOCKED_MS);
+        if (!go) return this.dropped(job);
+        if (this.now() - since > LOCKED_MS) return void this.missed([{ task: t, at: job.at }]);
+      }
+      const { epoch } = talk;
+      const seconds = Math.round(this.ANNOUNCE_MS / 1000);
+      const line = t.when?.type === 'start' ? `You wanted me to ${isVerb(t.title) ? yours(lower(short(t.title, 60))) : `run “${short(t.title, 40)}”`} when I start.` : timeFor(t);
+      this.set(job.id, { state: 'soon', until: this.now() + this.ANNOUNCE_MS, of: this.ANNOUNCE_MS });
+      this.chime('job');
+      this.tell(`${line} I’ll begin in ${seconds} seconds.`, `${line} I’ll begin in a moment.`);
+      if (this.presence() !== 'here') this.notify(t.title, `Bob starts in ${seconds} seconds.`, job.id);
+      const end = this.now() + this.ANNOUNCE_MS;
+      // "Stop" or a double Escape means this too.
+      const go = await this.until(job, () => talk.epoch !== epoch || this.now() >= end);
+      if (!go || talk.epoch !== epoch) return this.dropped(job);
+    }
+    if (this.busy()) {
+      this.set(job.id, { state: 'waiting', text: 'Waits until Bob is free', until: 0 });
+      let calm = 0;
+      if (!(await this.until(job, () => (calm = this.busy() ? 0 : calm + 1) * this.LOOK_MS >= 1200))) return this.dropped(job);
+    }
+    this.set(job.id, { state: 'running', text: '', until: 0, of: 0, at: 0 });
+    if (!talk.active) {
+      if ((await this.wake()) === false || !talk.active) return this.finish(job, { how: 'failed', text: 'I need your OpenAI key first. You can add it in Settings.' });
+      this.woke = true;
+    }
+    this.finish(job, await this.perform(job, t));
+  }
+
+  /** Hands the job to Bob and watches how it goes. @returns { how, text, usd } */
+  async perform(job, t) {
+    const { agent, talk, settings } = this;
+    const seen = { how: 'done', text: '' };
+    const away = this.presence() !== 'here';
+    let unanswered = '', timer = null;
+    const on = {
+      caption: ({ kind, text }) => {
+        if (['done', 'ask', 'error'].includes(kind) && text) Object.assign(seen, { how: { done: 'done', ask: 'asked', error: 'failed' }[kind], text });
+      },
+      state: ({ state, detail }) => ['acting', 'thinking', 'watching', 'yielding'].includes(state) && this.live.get(job.id)?.state === 'running' && this.set(job.id, { text: state === 'yielding' ? 'Waits while you use the mouse' : detail || this.live.get(job.id).text }),
+      plan: (p) => this.set(job.id, p ? { at: p.at, of: p.steps.length, text: p.steps[p.at - 1] } : { at: 0, of: 0 }),
+      approval: (a) => {
+        clearTimeout(timer);
+        if (!a) return void (this.live.get(job.id)?.state === 'asking' && this.set(job.id, { state: 'running', text: '' }));
+        this.set(job.id, { state: 'asking', text: a.question });
+        if (this.presence() !== 'here') this.notify('Bob needs your OK', a.question, job.id);
+        timer = setTimeout(() => {
+          unanswered = a.question;
+          agent.answer(false, 'nobody was there to answer; stop here and say what is left to do', a.id);
+        }, this.ANSWER_MS);
+      },
+    };
+    for (const [name, fn] of Object.entries(on)) talk.on(name, fn);
+    const { epoch } = talk, spent = agent.spent, limit = agent.limit;
+    // One run may never cost more than the user's limit, whatever they allowed earlier.
+    agent.limit = Math.min(limit, spent + settings.get('budget'));
+    const note = `This is the task “${t.title}” from the user's list${job.asked ? '' : ', started by the clock'}.${away ? ' They may be away, so settle small things yourself' : ''}`;
+    agent.note?.(note);
+    try {
+      this.submitting = true;
+      const sent = talk.submit(t.prompt);
+      this.submitting = false;
+      await sent;
+      for (let calm = 0; calm < 3; ) {
+        await sleep(this.LOOK_MS);
+        calm = agent.running || agent.approval || talk.busy > 0 || talk.answering ? 0 : calm + 1;
+      }
+    } finally {
+      this.submitting = false;
+      clearTimeout(timer);
+      for (const [name, fn] of Object.entries(on)) talk.off(name, fn);
+      if (agent.sideNotes) agent.sideNotes = agent.sideNotes.filter((n) => n !== note); // it was done without the model
+      if (agent.limit < limit) agent.limit = limit;
+    }
+    const usd = Math.max(0, agent.spent - spent);
+    if (unanswered) return { how: 'unanswered', text: `Stopped before “${short(unanswered.replace(/\?$/, ''), 90)}”, because nobody answered.`, usd };
+    if (talk.epoch !== epoch) return { how: 'stopped', text: 'You stopped it.', usd };
+    return { ...seen, usd };
+  }
+
+  dropped(job) {
+    const t = this.list.get(job.id);
+    if (!t || job.wish === 'drop') return;
+    if (job.wish === 'later') return void this.list.mark(job.id, { again: this.now() + job.ms, from: this.now() });
+    this.finish(job, { how: 'skipped', text: '' });
+  }
+
+  finish(job, { how, text = '', usd = 0 }) {
+    const t = this.list.get(job.id);
+    if (!t) return;
+    const now = this.now();
+    const failed = ['failed', 'unanswered'].includes(how) && !job.asked;
+    const fails = failed ? t.fails + 1 : how === 'done' ? 0 : t.fails;
+    const again = repeats(t.when);
+    const patch = { fails, last: { at: now, how, text, usd } };
+    if (again && fails >= GIVE_UP) Object.assign(patch, { on: false, fails: 0, last: { at: now, how: 'failed', usd, text: `Switched off after ${fails} tries that did not work. ${text}` } });
+    // Something for one moment is over once it went well or was called off.
+    if (!again && t.when && ['done', 'skipped', 'stopped'].includes(how)) patch.done = now;
+    this.list.mark(job.id, patch);
+    if (this.presence() !== 'here' && ['done', 'failed', 'asked', 'unanswered'].includes(how)) this.notify(how === 'done' ? t.title : `${t.title}: ${how === 'asked' ? 'Bob has a question' : 'not finished'}`, text || 'Done.', job.id);
+  }
+
+  /** Back to sleep, if Bob only got up for this and nobody has started talking to him. */
+  async windDown(job) {
+    if (!this.woke) return;
+    const { talk } = this;
+    const { request } = talk;
+    const asked = this.list.get(job.id)?.last?.how === 'asked';
+    const end = this.now() + (asked ? 10 * MINUTE : this.LINGER_MS);
+    while (this.now() < end) {
+      await sleep(this.LOOK_MS);
+      if (this.current || !talk.active) return;
+    }
+    this.woke = false;
+    if (talk.request === request && !this.busy() && !talk.stt?.wanted) this.rest();
+  }
+}
+
+module.exports = { Runner };

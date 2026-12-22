@@ -1,0 +1,560 @@
+'use strict';
+// What people say about their tasks, and what must come of it. The clock of the
+// test stands at Tuesday, December 22, 2026, 10:17 in the morning in Toronto.
+process.env.TZ = 'America/Toronto';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { TaskSkill } = require('../src/main/tasks/skill');
+const { TaskList } = require('../src/main/tasks/list');
+const { whenText } = require('../src/main/tasks/when');
+
+const NOW = new Date(2026, 11, 22, 10, 17).getTime();
+const show = (t) => {
+  const kind = t.prompt ? 'job' : t.when?.type === 'timer' ? 'timer' : t.when ? 'remind' : 'todo';
+  return `${kind} ${t.title}${t.prompt && t.prompt.toLowerCase() !== t.title.toLowerCase() ? ` [${t.prompt}]` : ''}${t.when ? ` @ ${whenText(t.when, { now: NOW })}` : ''}`;
+};
+const SOME = [
+  { title: 'Buy milk' },
+  { title: 'Call Sam', when: { type: 'once', day: '2026-12-22', times: [900] } },
+  { title: 'Check my email', prompt: 'check my email', when: { type: 'week', n: 1, days: [1, 2, 3, 4, 5], times: [540], anchor: '2026-12-22' } },
+  { title: 'Pasta timer', when: { type: 'timer', ms: 600e3, ends: NOW + 400e3, left: null } },
+  { title: 'Water the plants', when: { type: 'day', n: 2, times: [540], anchor: '2026-12-22' } },
+  { title: 'Old thing' },
+];
+
+/** The skill on a list that is never written to disk. */
+function bob({ some = false, recent = '', live = {}, h24 = false } = {}) {
+  let now = NOW, request = 0;
+  const list = new TaskList('/nowhere/tasks.json', { now: () => now });
+  list.save = () => {};
+  if (some) for (const t of SOME) list.add(t);
+  if (some) list.tick(list.items.find((t) => t.title === 'Old thing').id);
+  const ran = [];
+  const runner = { ringing: () => live.ringing || [], soon: () => live.soon || null, quiet() {}, run: (id) => ran.push(list.get(id).title), dismiss: (id) => ran.push(`dismiss ${list.get(id).title}`), snooze: (id, when) => ran.push(`snooze ${whenText(when, { now })}`), skip: () => ran.push('skip'), now: () => ran.push('now'), putOff: (_, ms) => ran.push(`later ${ms}`) };
+  const panel = { log: [], shown: false, show: (ids) => panel.log.push(ids.length), open: () => (panel.shown = true), close: () => (panel.shown = false), isOpen: () => panel.shown, pin() {} };
+  const notes = [];
+  const skill = new TaskSkill({ list, runner, panel, note: (n) => notes.push(n), now: () => now, request: () => request, h24, monthFirst: true });
+  if (recent) skill.touch([list.items.find((t) => t.title === recent).id]);
+  const id = (title) => list.items.find((t) => t.title === title)?.id;
+  /** @returns what Bob answers, or null when it is not for this */
+  const say = async (text) => {
+    request++;
+    const told = await skill.match(text)?.run();
+    return told ? told.answer : null;
+  };
+  return { list, skill, panel, ran, notes, id, live, say, pass: (ms) => (now += ms) };
+}
+
+// ---------------------------------------------------------------- new ones ---
+// A question mark at the end: it is saved, and he asks for the time.
+const NEW = [
+  ['Bob, create a task to check my email every morning at 9', 'job Check my email @ Every day at 9 AM'],
+  ['remind me to call Sam at 3', 'remind Call Sam @ Today at 3 PM'],
+  ['Add buy milk to my tasks.', 'todo Buy milk'],
+  ['make a task that opens my budget and adds yesterday\'s sales, every Friday', 'job Open my budget and add yesterday\'s sales @ Every Friday at 9 AM'],
+  ['Remind me in 20 minutes to check the oven.', 'remind Check the oven @ Today at 10:37 AM'],
+  ['In 20 minutes remind me to check the oven', 'remind Check the oven @ Today at 10:37 AM'],
+  ['remind me tomorrow at half past three to pick up the kids', 'remind Pick up the kids @ Tomorrow at 3:30 PM'],
+  ['Remind me to take my pills every day at 8 am and 8 pm', 'remind Take my pills @ Every day at 8 AM and 8 PM'],
+  ['Remind me every other day to water the plants', 'remind Water the plants @ Every other day at 9 AM'],
+  ['set a reminder for 3 pm to call the dentist', 'remind Call the dentist @ Today at 3 PM'],
+  ['set a reminder to stretch every 30 minutes', 'remind Stretch @ Every 30 minutes'],
+  ['Set a daily reminder to drink water at 10.', 'remind Drink water @ Every day at 10 AM'],
+  ['set an alarm for 7 tomorrow morning', 'remind Alarm @ Tomorrow at 7 AM'],
+  ['wake me up at 6:30', 'remind Wake up @ Tomorrow at 6:30 AM'],
+  ['wake me up in 20 minutes', 'remind Wake up @ Today at 10:37 AM'],
+  ['set a timer for 10 minutes', 'timer Timer @ 10 minutes'],
+  ['Set a 10-minute timer', 'timer Timer @ 10 minutes'],
+  ['set a pasta timer for 8 minutes', 'timer Pasta timer @ 8 minutes'],
+  ['Timer 5 minutes.', 'timer Timer @ 5 minutes'],
+  ['start a 25 minute timer called focus', 'timer Focus timer @ 25 minutes'],
+  ['set a timer for an hour and a half to check the roast', 'timer Timer @ 1 hour and 30 minutes'],
+  ['new task: buy bread', 'todo Buy bread'],
+  ['to-do: call the bank', 'todo Call the bank'],
+  ['create a to-do to renew my passport', 'todo Renew my passport'],
+  ['Add milk, eggs and bread to my list', 'todo Milk; todo Eggs; todo Bread'],
+  ['add mac and cheese to my to-do list', 'todo Mac and cheese'],
+  ['Add call Sam to my tasks for tomorrow at 3', 'remind Call Sam @ Tomorrow at 3 PM'],
+  ['put pay rent on my to-do list for the first of the month', 'remind Pay rent @ Fri, Jan 1 at 9 AM'],
+  ['remind me about the dentist on Friday at 2', 'remind The dentist @ Friday at 2 PM'],
+  ['remind me to pay rent on the 1st of every month', 'remind Pay rent @ On the 1st of every month at 9 AM'],
+  ['Remind me that the car is parked on level 3', 'todo The car is parked on level 3 ?'],
+  ['every weekday at 9 open my email and read me the subject lines', 'job Open my email and read me the subject lines @ Every weekday at 9 AM'],
+  ['Every morning at 8, tell me the weather', 'job Tell me the weather @ Every day at 8 AM'],
+  ['open Spotify in 20 minutes', 'job Open Spotify @ Today at 10:37 AM'],
+  ['at 5 pm close Chrome', 'job Close Chrome @ Today at 5 PM'],
+  ['check my email every hour between 9 and 5 on weekdays', 'job Check my email @ Every hour from 9 AM to 5 PM on weekdays'],
+  ['create a task called Email check that reads my inbox every morning at 9', 'job Email check [read my inbox] @ Every day at 9 AM'],
+  ['make a task to back up my documents every Sunday night', 'job Back up my documents @ Every Sunday at 9 PM'],
+  ['Create a task to open YouTube when Bob starts', 'job Open YouTube @ When Bob starts'],
+  ['create a task that opens Slack when I start my PC', 'job Open Slack @ When Bob starts'],
+  ['create a task', 'What should it be?'],
+  ['remind me at 5', 'What should I remind you about?'],
+  ['remind me to call mom', 'todo Call mom ?'],
+  ['remind me to call mom later', 'todo Call mom ?'],
+  ['don\'t let me forget to send the invoice tomorrow', 'remind Send the invoice @ Tomorrow at 9 AM'],
+  ['can you remind me to join the standup at quarter to ten every weekday', 'remind Join the standup @ Every weekday at 9:45 AM'],
+  ['schedule a task to clean up my downloads folder every month', 'job Clean up my downloads folder @ On the 22nd of every month at 9 AM'],
+  ['create a reminder for the last day of every month to send invoices', 'remind Send invoices @ On the last day of every month at 9 AM'],
+  ['remind me on March 3rd to call Dana', 'remind Call Dana @ Wed, Mar 3 at 9 AM'],
+  ['remind me next Friday to submit the report', 'remind Submit the report @ Fri, Jan 1 at 9 AM'],
+  ['remind me at noon to eat lunch', 'remind Eat lunch @ Today at noon'],
+  ['remind me to eat at noon', 'remind Eat @ Today at noon'],
+  ['tell me in 15 minutes to take a break', 'remind Take a break @ Today at 10:32 AM'],
+  ['create a task to check my email every morning at 9 and summarize it', 'job Check my email and summarize it @ Every day at 9 AM'],
+  ['add a task to buy flowers for Dana on Friday', 'remind Buy flowers for Dana @ Friday at 9 AM'],
+  ['create a task for tomorrow to send the invoice', 'job Send the invoice @ Tomorrow at 9 AM'],
+  ['Please create a new task for me to call the plumber at 4.', 'remind Call the plumber @ Today at 4 PM'],
+  ['create a task to check the news daily at 7', 'job Check the news @ Every day at 7 AM'],
+  ['remind me every year on March 3 about Sam\'s birthday', 'remind Sam\'s birthday @ Every March 3 at 9 AM'],
+  ['set a reminder every monday, wednesday and friday at 7 am to go to the gym', 'remind Go to the gym @ Every Mon, Wed and Fri at 7 AM'],
+  ['remind me to read chapter 9', 'todo Read chapter 9 ?'],
+  ['remind me to buy tickets for Friday', 'todo Buy tickets for Friday ?'],
+  ['Add a reminder: dentist, Tuesday at 10', 'remind Dentist @ Tue, Dec 29 at 10 AM'],
+  ['remind me call Sam at 3', 'remind Call Sam @ Today at 3 PM'],
+  ['set a timer', 'For how long?'],
+  ['set an alarm', 'For what time?'],
+  ['remind me to water the plants on weekends', 'remind Water the plants @ Every weekend at 9 AM'],
+  ['remind me to check the build in 45 mins', 'remind Check the build @ Today at 11:02 AM'],
+  ['remind me in an hour and 20 minutes to move the car', 'remind Move the car @ Today at 11:37 AM'],
+  ['put pay rent on my to-do list for the first of the month', 'remind Pay rent @ Fri, Jan 1 at 9 AM'],
+  ['create a reminder for the last day of every month to send invoices', 'remind Send invoices @ On the last day of every month at 9 AM'],
+  ['remind me at noon to eat lunch', 'remind Eat lunch @ Today at noon'],
+  ['remind me to eat lunch at 1', 'remind Eat lunch @ Today at 1 PM'],
+  ['Add a reminder: dentist, Tuesday at 10', 'remind Dentist @ Tue, Dec 29 at 10 AM'],
+  ['remind me next Friday to submit the report', 'remind Submit the report @ Fri, Jan 1 at 9 AM'],
+  ['remind me this Friday to submit the report', 'remind Submit the report @ Friday at 9 AM'],
+  ['remind me on Monday to call Dana', 'remind Call Dana @ Monday at 9 AM'],
+  ['Could you please remind me to take out the trash tonight?', 'remind Take out the trash @ Today at 8 PM'],
+  ['remind me to take out the trash every Tuesday night', 'remind Take out the trash @ Every Tuesday at 9 PM'],
+  ['I need to remember to call the bank, can you remind me at 2?', null],
+  ['remind me to feed the cat twice a day', null],
+  ['remind me every 45 minutes to look away from the screen', 'remind Look away from the screen @ Every 45 minutes'],
+  ['remind me every hour from 9 to 5 to stand up', 'remind Stand up @ Every hour from 9 AM to 5 PM'],
+  ['remind me to check the oven in half an hour', 'remind Check the oven @ Today at 10:47 AM'],
+  ['remind me to check the oven in a quarter of an hour', 'remind Check the oven @ Today at 10:32 AM'],
+  ['remind me in an hour', 'What should I remind you about?'],
+  ['set a reminder for tomorrow', 'What should I remind you about?'],
+  ['set a reminder for my dentist appointment on January 14 at 2:30 pm', 'remind My dentist appointment @ Thu, Jan 14 at 2:30 PM'],
+  ['set a reminder for the 5th to pay the credit card', 'remind Pay the credit card @ Tue, Jan 5 at 9 AM'],
+  ['Hey Bob, set an alarm for quarter past seven every weekday', 'remind Alarm @ Every weekday at 7:15 AM'],
+  ['wake me at 7 every day', 'remind Wake up @ Every day at 7 AM'],
+  ['set a timer for 90 seconds', 'timer Timer @ 1 minute and 30 seconds'],
+  ['set a timer for half an hour', 'timer Half timer @ 30 minutes'],
+  ['set a 5 minute tea timer', 'timer Tea timer @ 5 minutes'],
+  ['set a timer for tea, 4 minutes', 'timer Tea timer @ 4 minutes'],
+  ['start a countdown of 3 minutes', 'timer Timer @ 3 minutes'],
+  ['set a timer for 1 hour 15 minutes', 'timer Timer @ 1 hour and 15 minutes'],
+  ['a 20 minute timer please', 'timer Timer @ 20 minutes'],
+  ['make me a to-do: water the plants', 'todo Water the plants'],
+  ['make a to-do for buying a present for Dana', null],
+  ['add a to-do to order printer paper', 'todo Order printer paper'],
+  ['add "finish the slides" to my to-do list', 'todo Finish the slides'],
+  ['add finish the slides to my list by Friday', 'remind Finish the slides @ Friday at 9 AM'],
+  ['add buy milk and call the plumber to my list', 'todo Buy milk; todo Call the plumber'],
+  ['Add bread to our to do list', 'todo Bread'],
+  ['note down call the plumber on my to-do list', 'todo Call the plumber'],
+  ['add a task: review the contract tomorrow at 11', 'job Review the contract @ Tomorrow at 11 AM'],
+  ['create a new task called Weekly review every Friday at 4 pm', 'remind Weekly review @ Every Friday at 4 PM'],
+  ['create a task named Budget to open my budget spreadsheet every Monday morning', 'job Budget [open my budget spreadsheet] @ Every Monday at 9 AM'],
+  ['create a recurring task to empty my downloads folder every Sunday at 8 pm', 'job Empty my downloads folder @ Every Sunday at 8 PM'],
+  ['create a weekly task to back up my photos', 'job Back up my photos @ Every Tuesday at 9 AM'],
+  ['create a task that every morning opens Outlook and tells me what is new', 'job Open Outlook and tell me what is new @ Every day at 9 AM'],
+  ['every Friday at 4 create a task to write the weekly report', 'job Write the weekly report @ Every Friday at 4 PM'],
+  ['every day at noon play some music', 'job Play some music @ Every day at noon'],
+  ['Every hour check my email and tell me if Dana wrote', 'job Check my email and tell me if Dana wrote @ Every hour'],
+  ['every Monday morning open my calendar', 'job Open my calendar @ Every Monday at 9 AM'],
+  ['every 15 minutes refresh the page', 'job Refresh the page @ Every 15 minutes'],
+  ['when you start, open Outlook', 'job Open Outlook @ When Bob starts'],
+  ['every time I start my PC open Chrome', 'job Open Chrome @ When Bob starts'],
+  ['in half an hour close Netflix', 'job Close Netflix @ Today at 10:47 AM'],
+  ['in 5 minutes lock the PC', 'job Lock the PC @ Today at 10:22 AM'],
+  ['at 6 shut down the computer', 'job Shut down the computer @ Today at 6 PM'],
+  ['tomorrow at 9 open Zoom', 'job Open Zoom @ Tomorrow at 9 AM'],
+  ['open my budget every Friday at 9', 'job Open my budget @ Every Friday at 9 AM'],
+  ['read me the news every morning at 7:30', 'job Read me the news @ Every day at 7:30 AM'],
+  ['shut down the PC in one hour', 'job Shut down the PC @ Today at 11:17 AM'],
+  ['summarize my inbox every weekday at 5 pm', 'job Summarize my inbox @ Every weekday at 5 PM'],
+  ['back up my documents every night at 11', 'job Back up my documents @ Every day at 11 PM'],
+  ['check my email twice a day', null],
+  ['remind me tomorrow morning to call the school', 'remind Call the school @ Tomorrow at 9 AM'],
+  ['remind me tomorrow evening to pack', 'remind Pack @ Tomorrow at 6 PM'],
+  ['remind me the day after tomorrow to call back', 'remind Call back @ Thursday at 9 AM'],
+  ['remind me in 3 days to renew my license', 'remind Renew my license @ Friday at 9 AM'],
+  ['remind me in two weeks to follow up with Dana', 'remind Follow up with Dana @ Tue, Jan 5 at 9 AM'],
+  ['remind me on the 15th to pay rent', 'remind Pay rent @ Fri, Jan 15 at 9 AM'],
+  ['remind me the first Monday of every month to change the filter', 'remind Change the filter @ On the first Monday of every month at 9 AM'],
+  ['remind me every second week on Thursday to take out the recycling', 'remind Take out the recycling @ Every other Thursday at 9 AM'],
+  ['remind me to breathe every 2 hours on weekdays', 'remind Breathe @ Every 2 hours on weekdays'],
+  ['remind me at 14:30 to call Sam', 'remind Call Sam @ Today at 2:30 PM'],
+  ['remind me at half 3 to call Sam', 'remind Call Sam @ Today at 3:30 PM'],
+  ['remind me at 3:15pm sharp to leave', 'remind Leave @ Today at 3:15 PM'],
+  ['remind me at midnight to take my medicine', 'remind Take my medicine @ Tonight at midnight'],
+  ['remind me to renew the car insurance on 3 February', 'remind Renew the car insurance @ Wed, Feb 3 at 9 AM'],
+  ['remind me to call Sam today at 3 and Dana at 4', null],
+  ['remind me at 5 and open Chrome', null],
+  ['create a task to read this article tomorrow', null],
+  ['create a task to buy milk', 'todo Buy milk'],
+  ['create a task to water my plants every 3 days', 'remind Water my plants @ Every 3 days at 9 AM'],
+  ['make a reminder to stretch', 'todo Stretch ?'],
+  ['set up a reminder at 4', 'What should I remind you about?'],
+  ['remind me to call Sam at 9 this morning', 'todo Call Sam ?'],
+];
+
+test(`${NEW.length} ways to ask for something new`, async (t) => {
+  for (const [text, want] of NEW) {
+    await t.test(text, async () => {
+      const b = bob();
+      const answer = await b.say(text);
+      const got = answer === null ? null : b.list.items.length ? b.list.items.map(show).join('; ') + (b.skill.asked && !b.skill.asked.soft ? ' ?' : '') : answer;
+      assert.equal(got, want);
+    });
+  }
+});
+
+// ------------------------------------------------------------ those at hand ---
+const CHANGES = [
+  // out of the blue
+  ['', 'delete the email task', 'Deleted “Check my email”.', 'GONE Check my email [check my email]'],
+  ['', 'delete the email check', 'Deleted “Check my email”.', 'GONE Check my email [check my email]'],
+  ['', 'turn off the email check', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
+  ['', 'turn the email check off', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
+  ['', 'disable the email task', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
+  ['', 'switch off all my reminders', 'Switched off 3 of them.', 'Water the plants|Every other day at 9 AM|off; Call Sam|Today at 3 PM|off; Buy milk||off'],
+  ['', 'pause the pasta timer', 'Paused with 6 minutes and 40 seconds left.', 'Pasta timer|10 minutes|off'],
+  ['', 'stop the timer', 'Deleted “Pasta timer”.', 'GONE Pasta timer'],
+  ['', 'add 5 minutes to the timer', 'Okay, 11 minutes and 40 seconds left.', 'Pasta timer|15 minutes|on'],
+  ['', 'how much time is left on the timer', '6 minutes and 40 seconds left.', ''],
+  ['', 'move the email check to 10', 'Okay, every weekday at 10 AM.', 'Check my email [check my email]|Every weekday at 10 AM|on'],
+  ['', 'move the email task to 10 am', 'Okay, every weekday at 10 AM.', 'Check my email [check my email]|Every weekday at 10 AM|on'],
+  ['', 'change the email check to every Friday', 'Okay, every Friday at 9 AM.', 'Check my email [check my email]|Every Friday at 9 AM|on'],
+  ['', 'change my 3 o\'clock reminder to 4', 'Okay, today at 4 PM.', 'Call Sam|Today at 4 PM|on'],
+  ['', 'move the call Sam reminder to tomorrow', 'Okay, tomorrow at 3 PM.', 'Call Sam|Tomorrow at 3 PM|on'],
+  ['', 'postpone the call to Sam by an hour', 'Okay, today at 4 PM.', 'Call Sam|Today at 4 PM|on'],
+  ['', 'push the Sam reminder back 30 minutes', 'Okay, today at 3:30 PM.', 'Call Sam|Today at 3:30 PM|on'],
+  ['', 'make the email check weekdays at 8:30', 'Okay, every weekday at 8:30 AM.', 'Check my email [check my email]|Every weekday at 8:30 AM|on'],
+  ['', 'rename the email task to Morning mail', 'Renamed it to “Morning mail”.', 'Morning mail [check my email]|Every weekday at 9 AM|on'],
+  ['', 'mark milk as done', 'Done!', 'Buy milk||on|done'],
+  ['', 'mark buy milk as done', 'Done!', 'Buy milk||on|done'],
+  ['', 'tick off milk', 'Done!', 'Buy milk||on|done'],
+  ['', 'milk is done', null, ''],
+  ['', 'cross milk off my list', 'Done!', 'Buy milk||on|done'],
+  ['', 'check off call Sam', 'Done! One more on your list.', 'Call Sam|Today at 3 PM|on|done'],
+  ['', 'I\'ve done the plants', null, ''],
+  ['', 'clear finished tasks', 'Cleared one finished task.', 'GONE Old thing'],
+  ['', 'clear completed tasks', 'Cleared one finished task.', 'GONE Old thing'],
+  ['', 'delete all my tasks', 'Deleted all 5. Say “undo” to get them back.', 'GONE Water the plants; GONE Pasta timer; GONE Check my email [check my email]; GONE Call Sam; GONE Buy milk'],
+  ['', 'what\'s on my list', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
+  ['', 'What\'s on my list today?', 'Three things: your pasta timer, call Sam today at 3 PM and buy milk.', ''],
+  ['', 'what are my tasks', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
+  ['', 'show my tasks', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
+  ['', 'do I have any reminders', 'Two things: call Sam today at 3 PM and water the plants every other day at 9 AM.', ''],
+  ['', 'what reminders do I have tomorrow', 'No reminders for tomorrow.', ''],
+  ['', 'open the task panel', 'Here are your tasks.', ''],
+  ['', 'run the email task now', '', ''],
+  ['', 'run the email check', '', ''],
+  ['', 'do the email check now', '', ''],
+  ['', 'start the email check', '', ''],
+  ['', 'uncheck old thing', '“Old thing” is back on your list.', 'Old thing||on'],
+  ['', 'delete the task', 'Which one: “Water the plants”, “Pasta timer”, “Check my email” or “Call Sam”?', ''],
+  ['', 'delete the reminder', 'Which one: “Water the plants”, “Call Sam” or “Buy milk”?', ''],
+  ['', 'stop reminding me to water the plants', '“Water the plants” is off.', 'Water the plants|Every other day at 9 AM|off'],
+  ['', 'don\'t remind me to call Sam anymore', '“Call Sam” is off.', 'Call Sam|Today at 3 PM|off'],
+  ['', 'delete the last task', 'Deleted “Buy milk”.', 'GONE Buy milk'],
+  ['', 'delete call Sam', 'Deleted “Call Sam”.', 'GONE Call Sam'],
+  // straight after talking about “Check my email”
+  ['Check my email', 'move it to 10', 'Okay, every weekday at 10 AM.', 'Check my email [check my email]|Every weekday at 10 AM|on'],
+  ['Check my email', 'make that weekdays only', 'Okay, every weekday at 9 AM.', ''],
+  ['Check my email', 'make it every day', 'Okay, every day at 9 AM.', 'Check my email [check my email]|Every day at 9 AM|on'],
+  ['Check my email', 'make it 9:30 instead', 'Okay, every weekday at 9:30 AM.', 'Check my email [check my email]|Every weekday at 9:30 AM|on'],
+  ['Check my email', 'make it every Monday at 8', 'Okay, every Monday at 8 AM.', 'Check my email [check my email]|Every Monday at 8 AM|on'],
+  ['Check my email', 'change it to Fridays', 'Okay, every Friday at 9 AM.', 'Check my email [check my email]|Every Friday at 9 AM|on'],
+  ['Check my email', 'move it to Friday', 'That one repeats, every weekday at 9 AM. Tell me a new day or time for all of them, such as “every Friday at 10”.', ''],
+  ['Check my email', 'move it to tomorrow', 'That one repeats, every weekday at 9 AM. Tell me a new day or time for all of them, such as “every Friday at 10”.', ''],
+  ['Check my email', 'call it Morning mail', 'Renamed it to “Morning mail”.', 'Morning mail [check my email]|Every weekday at 9 AM|on'],
+  ['Check my email', 'rename it to Inbox', 'Renamed it to “Inbox”.', 'Inbox [check my email]|Every weekday at 9 AM|on'],
+  ['Check my email', 'turn it off', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
+  ['Check my email', 'delete it', 'Deleted “Check my email”.', 'GONE Check my email [check my email]'],
+  ['Check my email', 'run it now', '', ''],
+  ['Check my email', 'run it', '', ''],
+  ['Check my email', 'make it an hour later', 'Okay, every weekday at 10 AM.', 'Check my email [check my email]|Every weekday at 10 AM|on'],
+  ['Check my email', 'push it back 30 minutes', 'Okay, every weekday at 9:30 AM.', 'Check my email [check my email]|Every weekday at 9:30 AM|on'],
+  ['Check my email', 'just remind me', 'Okay, I’ll only remind you every weekday at 9 AM.', 'Check my email|Every weekday at 9 AM|on'],
+  ['Check my email', 'move it to the left', null, ''],
+  ['Check my email', 'make it bigger', null, ''],
+  ['Check my email', 'make it bold', null, ''],
+  ['Check my email', 'change it to blue', null, ''],
+  ['Check my email', 'make it 10 at night', 'Okay, every weekday at 10 PM.', 'Check my email [check my email]|Every weekday at 10 PM|on'],
+  ['Check my email', 'do it every hour', 'Okay, every hour.', 'Check my email [check my email]|Every hour|on'],
+  ['Check my email', 'make it daily', 'Okay, every day at 9 AM.', 'Check my email [check my email]|Every day at 9 AM|on'],
+  ['Check my email', 'change the time to 7', 'Okay, every weekday at 7 AM.', 'Check my email [check my email]|Every weekday at 7 AM|on'],
+  ['Check my email', 'do it at 8 instead of 9', 'Okay, every weekday at 8 AM.', 'Check my email [check my email]|Every weekday at 8 AM|on'],
+  // straight after talking about “Call Sam”
+  ['Call Sam', 'move it to 5', 'Okay, today at 5 PM.', 'Call Sam|Today at 5 PM|on'],
+  ['Call Sam', 'move it to tomorrow', 'Okay, tomorrow at 3 PM.', 'Call Sam|Tomorrow at 3 PM|on'],
+  ['Call Sam', 'move it to 10', 'Okay, today at 10 PM.', 'Call Sam|Today at 10 PM|on'],
+  ['Call Sam', 'make it every day', 'Okay, every day at 3 PM.', 'Call Sam|Every day at 3 PM|on'],
+  ['Call Sam', 'make it every Friday at noon', 'Okay, every Friday at noon.', 'Call Sam|Every Friday at noon|on'],
+  ['Call Sam', 'in an hour', null, ''],
+  ['Call Sam', 'snooze it for 20 minutes', 'Okay, today at 3:20 PM.', 'Call Sam|Today at 3:20 PM|on'],
+  ['Call Sam', 'make it half an hour earlier', 'Okay, today at 2:30 PM.', 'Call Sam|Today at 2:30 PM|on'],
+  ['Call Sam', 'mark it as done', 'Done! One more on your list.', 'Call Sam|Today at 3 PM|on|done'],
+  ['Call Sam', 'you do it', 'Okay, I’ll do it today at 3 PM.', 'Call Sam [Call Sam]|Today at 3 PM|on'],
+  ['Call Sam', 'no time', null, ''],
+  ['Call Sam', 'make it at 9 pm tonight', 'Okay, today at 9 PM.', 'Call Sam|Today at 9 PM|on'],
+  // straight after talking about “Buy milk”
+  ['Buy milk', 'remind me at 5', 'Okay, today at 5 PM.', 'Buy milk|Today at 5 PM|on'],
+  ['Buy milk', 'set it to tomorrow at 9', 'Okay, tomorrow at 9 AM.', 'Buy milk|Tomorrow at 9 AM|on'],
+  ['Buy milk', 'make it tomorrow', 'Okay, tomorrow at 9 AM.', 'Buy milk|Tomorrow at 9 AM|on'],
+  ['Buy milk', 'make that a reminder for 6 pm', 'Okay, today at 6 PM.', 'Buy milk|Today at 6 PM|on'],
+  // out of the blue
+  ['', 'turn on all my tasks', 'Switched on 5 of them.', ''],
+  ['', 'delete everything on my list', 'Deleted all 5. Say “undo” to get them back.', 'GONE Water the plants; GONE Pasta timer; GONE Check my email [check my email]; GONE Call Sam; GONE Buy milk'],
+  ['', 'remove milk from my list', 'Deleted “Buy milk”.', 'GONE Buy milk'],
+  ['', 'take milk off my list', 'Deleted “Buy milk”.', 'GONE Buy milk'],
+  ['', 'cancel the timer', 'Deleted “Pasta timer”.', 'GONE Pasta timer'],
+  ['', 'cancel the pasta timer', 'Deleted “Pasta timer”.', 'GONE Pasta timer'],
+  ['', 'restart the timer', '10 minutes, from the start.', ''],
+  ['', 'give me 2 more minutes on the timer', 'Okay, 8 minutes and 40 seconds left.', 'Pasta timer|12 minutes|on'],
+  ['', 'what timers do I have', 'One thing: your pasta timer.', ''],
+  ['', 'how much time is left', '6 minutes and 40 seconds left.', ''],
+  ['', 'what\'s left on the timer', '6 minutes and 40 seconds left.', ''],
+  ['', 'show me my to-do list', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
+  ['', 'read me my reminders', 'Two things: call Sam today at 3 PM and water the plants every other day at 9 AM.', ''],
+  ['', 'list my tasks for tomorrow', 'One thing: check your email every weekday at 9 AM.', ''],
+  ['', 'how many tasks do I have', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
+  ['', 'is there anything on my list', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
+  ['', 'keep my tasks open', 'It stays there now.', ''],
+  ['', 'unpin my tasks', 'Okay, it closes by itself again.', ''],
+  ['', 'bring up my reminders', 'Two things: call Sam today at 3 PM and water the plants every other day at 9 AM.', ''],
+  ['', 'move milk to tomorrow', null, ''],
+  ['', 'set the Sam reminder to every day at 5', 'Okay, every day at 5 PM.', 'Call Sam|Every day at 5 PM|on'],
+  ['', 'change the plants reminder to every 3 days', 'Okay, every 3 days at 9 AM.', 'Water the plants|Every 3 days at 9 AM|on'],
+  ['', 'put the email check on hold', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
+  ['', 'mark all my reminders as done', 'Done!', 'Call Sam|Today at 3 PM|on|done; Buy milk||on|done'],
+];
+
+test(`${CHANGES.length} ways to change, finish, find and delete them`, async (t) => {
+  const state = (list) => new Map(list.items.map((x) => [x.id, `${x.title}${x.prompt ? ` [${x.prompt}]` : ''}|${whenText(x.when, { now: NOW })}|${x.on ? 'on' : 'off'}${x.done ? '|done' : ''}`]));
+  for (const [recent, text, want, change] of CHANGES) {
+    await t.test(`${recent && `(${recent}) `}${text}`, async () => {
+      const b = bob({ some: true, recent });
+      const before = state(b.list);
+      const answer = await b.say(text);
+      const after = state(b.list);
+      const diff = [];
+      for (const [k, v] of before) if (!after.has(k)) diff.push(`GONE ${v.split('|')[0]}`); else if (after.get(k) !== v) diff.push(after.get(k));
+      for (const [k, v] of after) if (!before.has(k)) diff.push(`NEW ${v}`);
+      assert.deepEqual([answer, diff.join('; ')], [want, change]);
+    });
+  }
+});
+
+// -------------------------------------------------------------- look-alikes ---
+const NOT_OURS = [
+  'create a task in Asana',
+  'Create a task in Asana to call the vendor',
+  'create a Jira ticket for this bug',
+  'open Task Manager',
+  'Open the task manager',
+  'what tasks are due in Jira',
+  'add a task to my Trello board',
+  'create a task list for the launch',
+  'show the task bar',
+  'hide the taskbar',
+  'add milk to my shopping list',
+  'add this to my to-do list',
+  'add a column to my task list',
+  'add a row to the list',
+  'add a meeting to my calendar every Monday at 9',
+  'schedule a meeting with Sam tomorrow at 3',
+  'book a table tomorrow at 7',
+  'remind me how to do this',
+  'remind me what this formula does',
+  'remind me when the download finishes',
+  'remind me 10 minutes before my meeting',
+  'remind me about this in an hour',
+  'create a task to open this page every morning',
+  'write an email to Dana that we meet every Friday at 9',
+  'type every morning at 9 check my email',
+  'say every day at 9',
+  'move it to 10',
+  'make that weekdays only',
+  'rename it to Budget',
+  'delete it',
+  'turn it off',
+  'turn off the lights',
+  'pause the music',
+  'start the timer',
+  'start the timer on this page',
+  'open the Clock app and set a timer',
+  'mark this email as read',
+  'mark all as done',
+  'delete the last paragraph',
+  'cancel my subscription',
+  'close the list',
+  'make it 10',
+  'undo that',
+  'set the volume to 10',
+  'move the window to the left',
+  'change the font to Arial',
+  'every cell in this column should be 9',
+  'what is on my calendar today',
+  'what do I have to do today',
+  'tell me about the task force',
+  'add a comment to the task',
+  'in Excel create a table with tasks',
+  'play the video at 2:30',
+  'send Dana the report at 5',
+  'show me flights at 5pm',
+  'find a flight on Friday',
+  'open the budget from Monday',
+  'create a task to check for new tickets in Jira every morning at 9',
+  'create a reminder in Outlook for Friday',
+  'add an alarm to my phone for 7',
+  'create a task with high priority called Launch',
+  'assign the task to Dana',
+  'create a task for the design team',
+  'complete the form',
+  'finish this paragraph',
+  'check my email',
+  'do it',
+  'run it',
+  'start the presentation',
+  'skip this song',
+  'open YouTube every',
+  'read my email at 5',
+  'check flights at 5pm',
+  'search for reminders app',
+  'what\'s the weather every day this week',
+  'how much time is left',
+  'i did the dishes',
+  'the download is done',
+  'write a to-do list for the party',
+  'make a to-do list in Word',
+  'make a list of tasks for today',
+  'stop',
+  'cancel',
+  'close all tabs every day',
+  'done',
+  'later',
+  'snooze',
+  'email the task list to Sam',
+  'remind Dana to send the report',
+  'set the timer in the oven app to 10 minutes',
+  'what\'s on my screen',
+  'stop checking',
+];
+const ONLY_WITH_TASKS = new Set(['start the timer', 'what do I have to do today', 'how much time is left']);
+
+test(`${NOT_OURS.length} sentences that are about something else`, async (t) => {
+  for (const text of NOT_OURS) {
+    await t.test(text, async () => {
+      for (const some of ONLY_WITH_TASKS.has(text) ? [false] : [false, true]) {
+        const b = bob({ some });
+        const before = JSON.stringify(b.list.items);
+        assert.equal(await b.say(text), null, some ? 'with tasks on the list' : 'with an empty list');
+        assert.equal(JSON.stringify(b.list.items), before);
+        assert.deepEqual(b.ran, []);
+      }
+    });
+  }
+});
+
+// ---------------------------------------------------------------- in a talk ---
+test('a question for the time waits for its answer, and for nothing else', async () => {
+  const b = bob();
+  assert.equal(await b.say('remind me to call mom'), 'Added. When should I remind you?');
+  assert.equal(await b.say('at 5'), 'Okay, today at 5 PM.');
+  assert.deepEqual(b.list.items.map(show), ['remind Call mom @ Today at 5 PM']);
+  await b.say('remind me to buy stamps');
+  assert.equal(await b.say('no'), 'Okay, it stays on your list.');
+  await b.say('remind me to buy ink');
+  b.pass(60000);
+  assert.equal(await b.say('at 5'), null, 'a minute later it is no answer any more');
+});
+
+test('no alarm without a time', async () => {
+  const b = bob();
+  assert.equal(await b.say('set an alarm'), 'For what time?');
+  assert.equal(b.list.items.length, 0);
+  assert.equal(await b.say('half past six'), 'Alarm set for tomorrow at 6:30 AM.');
+  await b.say('set a timer');
+  assert.equal(await b.say('ten minutes'), '10 minutes, starting now.');
+});
+
+test('a guessed time is said out loud and can be put right at once', async () => {
+  const b = bob();
+  assert.equal(await b.say('remind me to call Sam tomorrow'), 'I’ll remind you tomorrow at 9 AM to call Sam. Tell me if you’d like another time.');
+  assert.equal(await b.say('at 11'), 'Okay, tomorrow at 11 AM.');
+});
+
+test('he asks which one, and understands the answer', async () => {
+  const b = bob({ some: true });
+  assert.match(await b.say('delete the reminder'), /^Which one: “Water the plants”, “Call Sam” or “Buy milk”\?$/);
+  assert.equal(await b.say('the plants one'), 'Deleted “Water the plants”.');
+  assert.equal(await b.say('undo'), '“Water the plants” is back.');
+});
+
+test('“it” is the task of a moment ago, not that of an old talk', async () => {
+  const b = bob({ some: true });
+  await b.say('turn off the email check');
+  assert.equal(await b.say('move it to 10'), 'Okay, every weekday at 10 AM.');
+  await b.say('what is the capital of France');
+  assert.equal(await b.say('move it to 11'), null);
+  await b.say('turn off the email check');
+  b.pass(130000);
+  assert.equal(await b.say('delete it'), null);
+});
+
+test('the same thing is not saved twice', async () => {
+  const b = bob();
+  await b.say('add milk to my list');
+  assert.equal(await b.say('add milk to my list'), 'Milk is already on your list.');
+  assert.equal(b.list.items.length, 1);
+});
+
+test('answers while a reminder rings and before a job starts', async () => {
+  const b = bob({ some: true });
+  assert.equal(await b.say('done'), null, 'nothing is ringing');
+  b.live.ringing = [b.id('Call Sam')];
+  await b.say('done');
+  await b.say('snooze');
+  await b.say('remind me again in half an hour');
+  assert.deepEqual(b.ran, ['dismiss Call Sam', 'snooze Today at 10:27 AM', 'snooze Today at 10:47 AM']);
+  b.ran.length = 0;
+  b.live.ringing = [];
+  b.live.soon = b.id('Check my email');
+  for (const text of ['not now', 'go ahead', 'in 20 minutes']) await b.say(text);
+  assert.deepEqual(b.ran.slice(0, 2), ['skip', 'now']);
+});
+
+test('what only the model can untangle reaches it with the list', async () => {
+  const b = bob({ some: true });
+  assert.equal(await b.say('make the email task a bit more thorough'), null);
+  assert.match(b.notes[0], /Their task list: .*"Check my email" \(Every weekday at 9 AM\)/);
+  assert.equal(await b.say('assign the task to Dana'), null);
+  assert.equal(b.notes.length, 1, 'other people’s tasks cost nothing');
+});
+
+test('the add field takes the same sentences and anything else as a new task', () => {
+  const b = bob();
+  const add = (text) => (b.skill.enter(text), show(b.list.items[0]));
+  assert.equal(add('milk'), 'todo Milk');
+  assert.equal(add('call Sam at 3'), 'remind Call Sam @ Today at 3 PM');
+  assert.equal(add('check my email every weekday at 9'), 'job Check my email @ Every weekday at 9 AM');
+  assert.equal(add('tomorrow 10:30 dentist'), 'remind Dentist @ Tomorrow at 10:30 AM');
+  assert.equal(add('timer 5 minutes'), 'timer Timer @ 5 minutes');
+  assert.equal(add('this is it'), 'todo This is it');
+  assert.equal(b.skill.enter('   '), '');
+});
+
+test('a sentence is judged well within the time of one frame', () => {
+  const b = bob({ some: true });
+  const all = [...NEW, ...NOT_OURS.map((x) => [x])];
+  for (const [x] of all) b.skill.match(x);
+  const start = performance.now();
+  for (const [x] of all) b.skill.match(x);
+  const each = (performance.now() - start) / all.length;
+  assert.ok(each < 4, `${each.toFixed(2)} ms each`);
+});
