@@ -47,6 +47,11 @@ test('understands what people say, and leaves alone what only sounds like it', (
   assert.ok(rows('tuned').length + rows('held').length > 1000);
 });
 
+test('everyday commands keep doing what they do', () => {
+  const { decide } = brain(kit);
+  for (const [say, want] of require('./corpus/everyday.json')) assert.equal(decide(say), want, say);
+});
+
 test('a sentence that only sounds like a command starts nothing, whatever is in front', () => {
   const { decide } = brain(kit);
   for (const say of traps) for (const scene of ['', 'word', 'excel', 'vscode', 'youtube', 'slack', 'notepad', 'explorer', 'docs', 'teams', 'spotify']) assert.equal(decide(say, { in: scene }), 'model', `${say} (${scene || 'gmail'})`);
