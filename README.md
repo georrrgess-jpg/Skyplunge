@@ -6,8 +6,8 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ## Install
 
-1. Open the latest passing run on this repository's **Actions** tab, download **Bob-Setup**, and unzip it.
-2. Run the installer. It isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
+1. [Download Bob-Setup.exe](https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe).
+2. Run it. It isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
 3. Paste your OpenAI key and choose **Wake Bob**.
 
 Windows 10 (build 19041 or later) or Windows 11, 64-bit.
