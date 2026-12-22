@@ -75,6 +75,12 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     for (let i = 0; i < 400 && agent.running; i++) await sleep(5);
     assert.ok(!agent.running, 'the job should have finished');
   };
+  /** Waits for a quick answer to finish; timers are coarse on Windows. */
+  const answered = async () => {
+    await sleep(5);
+    for (let i = 0; i < 400 && talk.busy > 0; i++) await sleep(5);
+    await sleep(5);
+  };
   const say = (text) => {
     talk.speechStart();
     talk.speechEnd(true);
@@ -82,7 +88,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   };
   const lastText = () => JSON.stringify(requests.at(-1).input);
   t.after(() => talk.end());
-  return { agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, say, lastText };
+  return { agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText };
 }
 
 module.exports = { rig, sleep };

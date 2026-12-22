@@ -129,6 +129,7 @@ function bubble(spec, x, y, { tail = true, gap = 0, prefer = 'above' } = {}) {
   const fits = (t) => t >= TOP && t + h <= innerHeight - 14;
   const rows = prefer === 'above' ? [above, below, above - h * 0.7, below + h * 0.7] : [below, above, below + h * 0.7, above - h * 0.7];
   const taken = [...tags.querySelectorAll('.bubble, .words')].filter((o) => o !== el && !o.classList.contains('leaving')).map((o) => ({ l: o.offsetLeft, t: o.offsetTop, r: o.offsetLeft + o.offsetWidth, b: o.offsetTop + o.offsetHeight }));
+  taken.push({ l: innerWidth / 2 - 235, r: innerWidth / 2 + 235, t: 0, b: 84 }); // Bob's own bar
   // The first spot that is on the screen and hides no other words; failing that, the one that hides least.
   let best = null;
   for (const row of rows) {

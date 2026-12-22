@@ -127,13 +127,13 @@ test('quick answers never touch the screen, and the main model hears of them', a
   assert.equal(r.captions.at(-1), 'It’s 20 degrees.');
   r.chats.push('Paris is the capital. It has about 2.1 million people! Shall I go on?');
   r.say('What is the capital of France?');
-  await sleep(120);
+  await r.answered();
   assert.deepEqual(r.spoken, ['Paris is the capital.', 'It has about 2.1 million people!', 'Shall I go on?']);
   assert.equal(r.requests.length, 0);
   assert.doesNotMatch(JSON.stringify(r.asides), /input_image/);
   r.chats.push('About 84 million.');
   r.say('and Germany?');
-  await sleep(60);
+  await r.answered();
   assert.equal(r.captions.at(-1), 'About 84 million.');
   assert.match(JSON.stringify(r.asides.at(-1)), /Paris is the capital/);
   r.say('Tidy up this page');
@@ -146,15 +146,15 @@ test('a question that turns out to need the screen goes on to the main model', a
   await r.talk.start();
   r.chats.push('SCREEN', 'IGNORE', 'Screens are flat.');
   r.say('Why is Excel so slow?');
-  await sleep(60);
+  await r.answered();
   await r.idle();
   assert.equal(r.requests.length, 1);
   assert.deepEqual(r.spoken, []);
   r.say('Who is coming to dinner?');
-  await sleep(60);
+  await r.answered();
   assert.equal(r.requests.length, 1);
   r.say('Tell me a fact about displays');
-  await sleep(60);
+  await r.answered();
   assert.deepEqual(r.spoken, ['Screens are flat.']);
 });
 
@@ -178,7 +178,7 @@ test('stop, new speech and a failure all end a quick answer cleanly', async (t) 
   // An account without web search still gets an answer.
   r.chats.push(Object.assign(new Error('tool not allowed'), { code: 'invalid' }), 'Blue.');
   r.say('What colour is the sky?');
-  await sleep(60);
+  await r.answered();
   assert.equal(r.captions.at(-1), 'Blue.');
   assert.equal(r.asides.at(-1).tools, undefined);
 });
@@ -189,9 +189,9 @@ test('a greeting not meant for Bob is left to the model, and small talk leaves a
   r.talk.lastTalk = 0;
   r.chats.push('IGNORE');
   r.say('Hey, how are you?');
-  await sleep(40);
+  await r.answered();
   assert.deepEqual(r.captions, []);
-  r.script.push({ text: 'click 5 5 A\n', ms: 60 }, { text: 'done finished\n' });
+  r.script.push({ text: 'click 5 5 A\n', ms: 200 }, { text: 'done finished\n' });
   r.say('Sort out this page');
   await sleep(20);
   r.say("Bob, what's the weather?");
@@ -240,7 +240,7 @@ test('giving up early is sent back, but not when only the user can help', async 
   // After a "no", stopping is right.
   r.script.push({ text: 'confirm Post it?\nkey f5\n' }, { text: 'done Okay, I couldn’t post it then.\n' });
   r.talk.submit('post it');
-  await sleep(30);
+  for (let i = 0; i < 100 && !r.agent.approval; i++) await sleep(5);
   r.agent.answer(false);
   await r.idle();
   assert.equal(r.captions.at(-1), 'Okay, I couldn’t post it then.');
@@ -278,7 +278,8 @@ test('a sign-in screen in front of a page is stepped past', async (t) => {
   const click = r.input.click;
   r.input.click = async (...a) => (await click(...a), show('YouTube - Google Chrome'));
   r.say('open YouTube in Chrome');
-  await sleep(1500);
+  for (let i = 0; i < 100 && !r.log.includes('click 33'); i++) await sleep(50);
+  await sleep(300);
   assert.deepEqual(r.log.filter((l) => !/^focus/.test(l)), ['browser chrome https://www.youtube.com', 'click 33']);
   assert.equal(r.requests.length, 0, 'no need for the model');
   // With no way round it by name, the model takes over.
@@ -286,7 +287,7 @@ test('a sign-in screen in front of a page is stepped past', async (t) => {
   r.uia.buttons = {};
   r.script.push({ text: 'done YouTube is open.\n' });
   r.say('open YouTube in Chrome');
-  await sleep(1900);
+  for (let i = 0; i < 100 && !r.requests.length; i++) await sleep(50);
   await r.idle();
   assert.match(r.lastText(), /is in the way/);
 });

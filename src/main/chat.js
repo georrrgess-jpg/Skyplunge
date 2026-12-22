@@ -17,7 +17,7 @@ const BRIEF = `You are Bob, a quick, warm assistant living at the top of the use
 const SENTENCE = /[^]*?(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e|U\.S|No))[.!?…]["”’)]*(?=\s+\S)/;
 
 /** Search results come with source links in the text; nobody wants to hear those. */
-const speakableText = (t) => t.replace(/\s*\(?\[[^\]]*\]\([^)]*\)\)?/g, '').replace(/[*_`#]/g, '').replace(/cite[^]*/g, '');
+const speakableText = (t) => t.replace(/\s*\(?\[[^\]]*\]\([^)]*\)\)?/g, '').replace(/[*_`#]/g, '').replace(/\ue200[^\ue201]*\ue201?/g, '');
 
 class Chat {
   constructor({ socket, settings, history, place }) {
