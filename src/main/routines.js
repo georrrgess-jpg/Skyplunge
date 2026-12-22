@@ -1,8 +1,9 @@
 'use strict';
 // What Bob remembers of how a job was done. The Trail notes the commands that
 // worked while a job runs. When it ended well, Routines keeps the short form:
-// names, keys and addresses, never positions, and of all the words on the screen
-// only those that the user said in the request or that are on buttons everywhere.
+// names and keys, never positions. Every word of it was either said by the user
+// in the request or is on one of the fixed lists below. Anything else that was on
+// the screen may be private, so a route that cannot do without it is not kept.
 // Next time the model gets the route in a line, and what has gone the same way
 // twice, and shows by itself whether it worked, runs without the model.
 const fs = require('fs');
@@ -79,35 +80,60 @@ const TOKEN = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,}/i;
 const CHANGING = /\b(?:latest|newest|last|first|next|previous|recent|unread|new|today|tonight|tomorrow|yesterday|now|current|this|that|these|those|it|them|here|there|same|again|another|random|different|selected|other|rest|all|any|some|every)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i;
 // "Open the budget and print it" says itself what "it" is; "add a row to it" does not.
 const OWN_IT = /(?<=\w \w.*(?: and| then|,) .*)\b(?:it|them)\b/gi;
+// "The march invoice" and "for Dana" leave out what to do about it, and that was said before.
+const HALF = /^(?:the|an?|my|our|your|his|her|their|for|with|without|in|on|at|to|from|about|into|by|only|both|what about|how about|\d+)\b/i;
+// "One more time", "keep going" and the like are about the job before, whatever that was, so there is no route for them.
+const N_MORE = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|fifty|a hundred|a dozen|a few|a bit|a little|a couple(?: of)?|some|several|many)(?: \\w+)? more';
+const BACK = new RegExp(
+  `^(?:(?:and|so|but|now|then|please|only|just)[, ]+)*(?:keep(?: on)? \\w+ing|keep (?:at|on|it)|carry(?:ing)? on|go(?:ing)? on(?= (?:with|from|until|till|then|doing)\\b|[,.]|$)|continue|proceed|resume|repeat|redo|another|(?:do|run|try|make) (?:exactly )?(?:that|it|this|these|those|them|another|one)|${N_MORE}|yes|yeah|yep|yup|sure|no|nope|not|i (?:meant?|said))\\b` +
+    `|\\b(?:again|once more|same|likewise|the rest|(?:one|another|a|the) (?:more|second|third|last) time|(?:as|like|way|than) (?:you did )?(?:before|earlier|last time|yesterday|usual)|where you (?:left off|were|stopped)|pick (?:it |that |this )?up)\\b` +
+    `|\\b(?:${N_MORE}(?: times?)?|more times?|too|as well|instead|this time)$`,
+  'i',
+);
+// Words that name nothing. "The other one too", "yes, go ahead" and "do the next two" are made of these alone.
+const POINTING = new Set(
+  `a about additional after again ahead all alright also an and another any are as at back be before begin both but can continue correct could couple did do does doing done each earlier every everything exactly extra few fine finish first
+  fifth five for four fourth from go going good great had has have here how i if in instead is it it's job just keep last left let's like lot make many maybe me more my need next no nine nope not now of off ok okay on once one ones or other others over
+  part perfect please previous proceed redo remaining repeat rest resume right round rounds run same second seven several six so some start step still sure ten than that that's the them then there these they thing things third this those three time times to
+  too try twice two undo until up usual want was way we well were what when where which will with would yeah yep yes yet you your yup eight`.split(/\s+/),
+);
 const QUESTION = /\?\s*$|^(?:who|what|when|where|why|how|which|is|are|was|does|do|did|can i|should|has|have|summari[sz]e|read|tell me|check|compare|explain|find out|write|draft|translate)\b/i;
 // "Write to Dana that ...": what comes after is the message itself, and that is nobody's business later on.
 const MESSAGE = /\s*(?:[:“"]|\b(?:saying|telling (?:him|her|them|\w+)|that (?:i|i'm|i'll|i've|my|we|we're|we'll|our|he|she|they|the|it|it's|there)\b|about (?:my|our|his|her|how)\b)).*$/is;
 const withoutMessage = (text) => text.replace(/[‘’]/g, "'").replace(MESSAGE, '');
 const FILLER = new Set('a an the my please to in on of for with and then i you me at up is'.split(' '));
 const SMALL = new Set('a an the my me our us please just and then'.split(' ')); // make no difference to what is asked
-// Words on buttons, menus and titles everywhere. Anything else on a screen may be somebody's name or
-// the subject of a mail, and there is no telling, so it is kept only when the user said it himself.
-const COMMON = new Set(
-  `about accept account accounts actions activity add address advanced agree align alignment all allow animations app apply apps archive arrange attach attachment audio auto autosum average
-  back background bar basket bcc blank block bold bookmark bookmarks border borders bottom box browse browser bullets button calculator calendar call camera cancel cart cc cell cells center centre change changes chart charts chat check
-  checkout choose clear clipboard close code collapse colour color column columns comment comments compose conditional confirm contacts content continue convert cookies copy corner count create crop custom customize customise cut
-  dashboard data date day days decline decrease default delete design desktop details dialog directions disable dismiss display document documents done down download downloads draft drafts draw drive drop duplicate
-  edit editing effects email emails enable end enter equation essential event events exit expand explore explorer export extensions favourites favorites feed file files fill filter filters find finish first fit folder folders font footer format formatting
-  formula formulas forward freeze from full function functions general go grid gridlines group groups header heading headings help hide highlight history home hyperlink icon icons image images import inbox increase indent info information insert
-  italic item items join keep label labels landscape language last later layout layouts left library line lines link links list lists load log login logout macros mail mailings manage map maps margins mark media meeting menu merge message messages
-  microphone minimize minimise mode month more move music mute name navigation necessary network new next no none normal not note notes notifications now number numbering numbers off ok okay on one only open options order orders organize organise orientation other outline overview
-  page pages panel paper paragraph paste pause photo photos picture pictures pin pivot plain play playlist playlists portrait post posts preferences present presentation preview previous print privacy profile project projects properties protect publish
-  quick read recent redo refresh region reject reload remove rename repeat replace reply report reset resize restore resume return review reviews right rotate row rows ruler run save saved schedule screen scroll search section select selected selection send sent
-  set settings setup shape shapes share shared sheet sheets shop show shuffle side sidebar sign size skip slide slides slideshow sort sound spacing spelling split standard star starred start stop store styles submit subscriptions subtotal sum support switch symbol system
-  tab table tables tabs task tasks template templates text thanks theme themes time title today toggle toolbar tools top total translate trash turn type underline undo unfreeze unhide unmute unread up update upload use version video videos view views visible volume
-  watch week welcome width window windows without word wrap year yes your zoom
-  amazon chatgpt chrome discord edge excel facebook firefox github gmail google instagram linkedin microsoft netflix notepad notion onedrive onenote outlook paint pinterest powerpoint reddit slack spotify teams telegram tiktok twitch vlc whatsapp wikipedia youtube`.split(/\s+/),
+// What may be kept although the user did not say it: names that are the same on every PC, and only as a whole.
+// Loose words would not do, since "Support" and "group" are on buttons too, but "Support group" is somebody's evening.
+const names = (s) => new Set(s.trim().split(/\s*\|\s*/));
+const COMMANDS = names(`accept|accept all|accept all cookies|accept cookies|add|add to bag|add to basket|add to cart|advanced|agree|align center|align left|align right|all apps|allow|allow all|apply|archive|attach|attach file|attach files|autosum|back|bcc|blank document|blank presentation|blank workbook|bold|borders|browse|bullets
+  |cancel|cc|center|change|check for updates|checkout|clear|clear all|clear filter|close|close all|close tab|compose|conditional formatting|continue|copy|copy link|create|create copy|crop|customize|cut|dark mode|data|decline|decline all|decrease indent|delete|delete forever|design|details|directions|discard|dismiss|display|don't allow|don't save|done|download|download pdf|draw|draft|drafts|duplicate
+  |edit|enable|enable editing|exit|expand|export|export as pdf|favorites|favourites|file|filter|filters|find|find and replace|finish|fit to width|font|font size|format|format cells|format painter|formulas|forward|freeze first column|freeze panes|freeze top row|from beginning|full screen|general|get started|go|go to|got it|help|highlight|history|home
+  |i agree|import|inbox|increase indent|info|insert|insert chart|italic|join|join now|labels|layout|library|like|line spacing|link|log in|log out|mark all as read|mark as read|mark as unread|maximize|menu|merge|merge and center|merge cells|minimize|more|more actions|more options|move|move to|move to trash|mute
+  |new|new chat|new document|new email|new event|new file|new folder|new mail|new meeting|new message|new note|new page|new presentation|new sheet|new slide|new spreadsheet|new tab|new window|next|next page|no|no thanks|not now|notifications|numbering|ok|okay|open|open file|options|page layout|paste|paste special|pause|pin|pivottable|play|playlists|preferences|preview|previous|previous page|print|privacy|profile|properties|protect sheet|publish
+  |recent|redo|refresh|reject|reject all|reload|remind me later|remove|remove duplicates|rename|replace|replace all|reply|reply all|reply to all|report|reset|restart|restore|results|resume|review|run|save|save all|save and close|save as|save as pdf|save changes|schedule|schedule send|search|see all|select|select all|send|send now|send to|sent|sent items|settings|share|show all|show details|show more|shuffle|sign in|sign out|skip|skip ad|skip ads|slide show|slideshow
+  |snooze|sort|sort and filter|sort a to z|sort ascending|sort descending|sort z to a|spam|split screen|star|starred|start|stop|submit|subscribe|subscriptions|subtotal|sum|switch|table|text|themes|today|tools|transitions|translate|trash|turn off|turn on|underline|undo|unmute|unsubscribe|update|upload|upload file|upload files|view|view all|watch later|wrap text|yes|zoom|zoom in|zoom out`);
+const PROGRAMS = names(`acrobat|adobe acrobat|adobe reader|amazon|android studio|arc|asana|audacity|bbc|bing|blender|bluetooth|brave|calculator|calendar|camera|canva|chatgpt|chrome|claude|clock|command prompt|copilot|cursor|davinci resolve|discord|dropbox|ebay|edge|epic games|epic games launcher|excel|facebook|figma|file explorer|firefox|gemini|gimp|github|github desktop|gitlab|gmail|google|google calendar|google chrome|google docs|google drive|google forms|google keep|google maps|google meet|google news|google photos|google search|google sheets|google slides|google translate
+  |illustrator|inkscape|instagram|itunes|linkedin|mail|maps|messenger|microsoft edge|microsoft excel|microsoft onenote|microsoft outlook|microsoft powerpoint|microsoft store|microsoft teams|microsoft to do|microsoft word|mozilla firefox|netflix|notepad|notepad++|notes|notion|obs|obs studio|obsidian|onedrive|onenote|opera|outlook|paint|paint 3d|pdf|perplexity|phone link|photos|photoshop|pinterest|powerpoint|powershell|premiere pro|reddit|settings|signal|skype|slack|snipping tool|spotify|stack overflow|steam|sticky notes|task manager|teams|telegram|terminal|thunderbird|tiktok|to do|trello|twitch|twitter
+  |visual studio|visual studio code|vivaldi|vlc|vlc media player|vs code|weather|whatsapp|wikipedia|windows media player|windows terminal|word|wordpad|youtube|youtube music|zoom`);
+const HOSTS = new Set(
+  `google.com mail.google.com docs.google.com drive.google.com sheets.google.com slides.google.com forms.google.com calendar.google.com maps.google.com meet.google.com keep.google.com translate.google.com photos.google.com news.google.com scholar.google.com gemini.google.com contacts.google.com chat.google.com classroom.google.com play.google.com docs.new sheets.new slides.new forms.new
+  youtube.com music.youtube.com studio.youtube.com netflix.com primevideo.com disneyplus.com reddit.com x.com twitter.com facebook.com messenger.com instagram.com threads.net tiktok.com linkedin.com pinterest.com twitch.tv discord.com slack.com app.slack.com web.whatsapp.com whatsapp.com web.telegram.org github.com gitlab.com stackoverflow.com news.ycombinator.com npmjs.com pypi.org developer.mozilla.org
+  chatgpt.com claude.ai perplexity.ai wikipedia.org notion.so trello.com figma.com canva.com dropbox.com asana.com app.asana.com zoom.us outlook.com outlook.live.com outlook.office.com outlook.office365.com office.com onedrive.live.com teams.microsoft.com microsoft.com apple.com icloud.com spotify.com open.spotify.com soundcloud.com
+  amazon.com amazon.co.uk amazon.ca amazon.de amazon.fr amazon.com.au ebay.com ebay.co.uk ebay.ca ebay.de etsy.com walmart.com target.com bestbuy.com ikea.com aliexpress.com bbc.com bbc.co.uk cnn.com nytimes.com theguardian.com espn.com weather.com accuweather.com imdb.com booking.com airbnb.com expedia.com tripadvisor.com uber.com bing.com duckduckgo.com yahoo.com mail.yahoo.com store.steampowered.com roblox.com medium.com quora.com deepl.com duolingo.com khanacademy.org archive.org`.split(/\s+/),
 );
+const PATHS = names(`actions|calendar|code|create|day|dir|direct|directions|document|drafts|drive|en|en us|explore|feed|forms|home|inbox|index php|issues|library|mail|maps|messages|month|my drive|new|notifications|orders|playlists|presentation|pulls|query|releases|results|search|search query|sent|settings|spreadsheets|starred|subscriptions|today|trending|type|udm|week|wiki`);
 
 const wordsOf = (s) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
 /** What makes two requests the same one, however politely they are put. */
 const keyOf = (text) => wordsOf(clean(text)).filter((w) => !SMALL.has(w)).join(' ');
 const gist = (key) => new Set(key.split(' ').filter((w) => !FILLER.has(w)));
+
+/** Whether a request is about the job before it, so that by itself it says nothing: "one more time", "keep going", "the next one too". */
+function pointsBack(text) {
+  const t = clean(text);
+  return BACK.test(t) || wordsOf(t).every((w) => POINTING.has(w) || /^\d+$/.test(w));
+}
 
 /** How alike two requests are, from 0 to 1. */
 function likeness(a, b) {
@@ -116,11 +142,35 @@ function likeness(a, b) {
   return (2 * [...x].filter((w) => y.has(w)).length) / (x.size + y.size);
 }
 
-/** Whether words off the screen may be kept: they were in the request, or they are on buttons everywhere. */
-function harmless(name, said) {
-  const all = wordsOf(name);
-  const own = all.filter((w) => !said.has(w));
-  return all.length > 0 && name.length <= 80 && !/@/.test(name) && !SECRET.test(name) && own.length <= 5 && own.filter((w) => /\d/.test(w)).length <= 1 && own.every((w) => COMMON.has(w) || /^\d{1,3}$/.test(w));
+/** The words of the request, and neighbours in one, as "best buy" is bestbuy.com. */
+function saidIn(text) {
+  const all = wordsOf(text);
+  return new Set(all.flatMap((w, i) => [w, all.slice(i, i + 2).join(''), all.slice(i, i + 3).join('')]));
+}
+
+const LITTLE = new Set([...FILLER, 'your', 'our']);
+
+/** Whether names off the screen may be kept: the user said them, or they are on a list. */
+function harmless(text, said, lists = [COMMANDS, PROGRAMS]) {
+  return text.length <= 80 && !/@/.test(text) && !SECRET.test(text) && text.split(/\||\s[-–—·]\s/).every((name) => {
+    const all = wordsOf(name);
+    return all.length > 0 && (all.every((w) => said.has(w) || LITTLE.has(w)) || lists.some((l) => l.has(all.join(' '))));
+  });
+}
+
+/** Whether an address may be kept: a public site or one that the user named, and nothing in the rest of it that he did not say. */
+function harmlessAddress(address, said) {
+  const m = /^(?:https?:\/\/)?(?:(?:www|m)\.)?([^/?#]+)(.*)$/i.exec(address);
+  if (!m || /@/.test(address)) return false;
+  const host = m[1].toLowerCase().replace(/^[a-z]{2}\.(?=wikipedia\.org$)/, '');
+  const [, site, end] = /^(.+?)\.((?:com?\.)?[a-z]{2}|com|org|net|gov|edu|info|app|dev|new)$/.exec(host) || [];
+  if (!HOSTS.has(host) && !(site && end && site.split('.').every((w) => said.has(w)))) return false;
+  try {
+    // Letters and digits by themselves, as in "?q=" and "/u/0/", say nothing.
+    return !SECRET.test(m[2]) && m[2].split(/[/?#&=]+/).every((p) => !p || /^\w$/.test(p) || harmless(decodeURIComponent(p.replace(/\+/g, ' ')), said, [PATHS]));
+  } catch {
+    return false;
+  }
 }
 
 /** The part of a title that proves the way was gone: it was not there at the start, and it may be kept. No counts, no browser name. */
@@ -139,51 +189,78 @@ const placeOf = (w) => {
   return app === 'web' ? '' : app || (w?.exe || '').toLowerCase();
 };
 
+// Letters and digits one by one spell something.
+const SPELLED = /(?:^|\s)(?:shift\+)?\w(?:\s+(?:shift\+)?\w){2,}(?=\s|$)/i;
+
 /**
- * One line as it may be kept. Whatever was typed or read off the screen may be
- * private, so it goes, unless the request itself said it (see also `harmless`).
- * @returns { line, sure }, with an empty line when nothing of it is worth keeping
+ * One line as it may be kept (see `harmless`). What Bob types is something else
+ * next time, so "type …" stands for it. A check can be left out. But where the
+ * way itself leads past a name or address that may not be kept, it is lost.
+ * @returns { line, sure }, with an empty line for a check to leave out, or null when the route is not to be kept
  */
 function keepable({ op, line, sure }, said, asked) {
   const rest = line.slice(op.length).trim();
-  const own = (s) => s.replace(/\\[nt]/g, ' ').replace(/\{[^}]*\}/g, ' '); // {item} stands for something that was looked at already
-  const known = (s) => wordsOf(own(s)).every((w) => said.has(w));
-  const fine = (s) => !own(s).trim() || harmless(own(s), said);
-  const without = { line: `${op} …`, sure: false }, nothing = { line: '', sure: false };
-  if (['write', 'paste', 'fill', 'later', 'aside', 'insert'].includes(op)) return without;
-  if (op === 'type') return !asked && rest.length <= 80 && known(rest) ? { line, sure } : without;
-  if (op === 'each') return known(rest) ? { line, sure } : without;
-  if (op === 'cell') return /^\$?[a-z]{1,3}\$?\d*(?::\$?[a-z]{0,3}\$?\d*)?$/i.test(rest) || fine(rest.replace(/!.*/, '')) ? { line, sure: sure && known(rest) } : without;
-  if (op === 'key') return /(?:^|\s)\w(?:\s+\w){2,}(?:\s|$)/.test(rest) ? without : { line, sure }; // letters one by one spell something
-  if (op === 'expect' || op === 'until') return rest.split('|').every(fine) ? { line, sure } : nothing;
-  if (op === 'if' || op === 'unless') {
-    const m = /^(.+?):\s+(\w+)(.*)$/s.exec(rest);
-    const then = m && keepable({ op: m[2], line: m[2] + m[3], sure }, said, asked);
-    return then?.sure && m[1].split('|').every(fine) ? { line, sure } : nothing;
-  }
-  if (op === 'open') {
-    const m = /^(\S+?)([?#]\S*)?((?: (?:in|with|using) .+)?)$/i.exec(rest);
-    const plainly = (s) => {
-      try {
-        return decodeURIComponent(s.replace(/\+/g, ' '));
-      } catch {
-        return s;
-      }
-    };
-    // Somebody's mail address, or words that were looked for: "maps/search/eye+clinic".
-    if (m && (/@/.test(m[1]) || (/\+|%20/.test(m[1]) && !known(plainly(m[1]).split('/').filter((s) => / /.test(s)).join(' '))))) return without;
-    if (m?.[2]) {
-      const query = plainly(m[2]);
-      const values = query.slice(1).split('&').map((p) => p.split('=').slice(1).join('=') || p);
-      const plain = values.every((v) => known(v) || harmless(v, said) || /^[\w.-]{1,3}$/.test(v)) && !/@/.test(query) && !SECRET.test(query);
-      if (!plain || m[2].length > 160) return { line: `open ${m[1]}${m[3]}`, sure: false };
+  const own = (s) => s.replace(/\\[nt]/g, ' ').replace(/\{(?:item|\d|n(?:\*\d+)?(?:[+-]\d+)?)\}/g, ' ').trim(); // {item} stands for something that was looked at already
+  const known = (s) => !own(s) || (/[\p{L}\p{N}]/u.test(own(s)) && wordsOf(own(s)).every((w) => said.has(w)));
+  const fine = (s, lists) => !own(s) || harmless(own(s), said, lists);
+  const as = (ok) => (ok ? { line, sure } : null);
+  const without = { line: rest ? `${op} …` : op, sure: false }, nothing = { line: '', sure: false };
+  switch (op) {
+    case 'type':
+      return !asked && rest.length <= 80 && known(rest) ? { line, sure } : without;
+    case 'key':
+      return SPELLED.test(rest) ? without : { line, sure };
+    case 'press':
+      return as(fine(rest));
+    case 'tab':
+    case 'focus':
+      return as(fine(rest.replace(/^close\s+/i, ''), [PROGRAMS]));
+    case 'file':
+      return as(fine(rest, []));
+    case 'open': {
+      const [, address, browser] = /^["']?(\S+?)["']?(?: (?:in|with|using) (.+))?$/i.exec(rest) || [];
+      if (address && /[./]/.test(address)) return harmlessAddress(address, said) && fine(browser || '', [PROGRAMS]) ? { line, sure: sure && line.length < 260 } : null;
+      return as(fine(rest, [PROGRAMS]));
     }
-    return { line, sure: sure && line.length < 260 };
+    case 'cell': {
+      const [, sheet = '', range] = /^(?:(.+)!)?(.+)$/.exec(rest) || [];
+      return !/^sheet ?\d*$/i.test(sheet) && !fine(sheet, []) ? null : /^\$?[a-z]{0,3}\$?\d*(?::\$?[a-z]{0,3}\$?\d*)?$/i.test(range) ? { line, sure: sure && known(rest) } : null;
+    }
+    case 'each': {
+      const [, items, then, more] = /^(.+?):\s+([a-z]+)\b(.*)$/s.exec(rest) || [null, rest];
+      if (!known(items)) return null;
+      if (!then) return { line, sure };
+      const k = keepable({ op: then, line: then + more, sure }, said, asked);
+      return k && { line: k.line && `each ${items}: ${k.line}`, sure: k.sure };
+    }
+    case 'repeat':
+      return as(fine(rest.replace(/^\D*\d+(?: times?)?(?: (?:until|while))?/i, '')));
+    case 'expect':
+    case 'until':
+      return as(fine(rest)) || nothing;
+    case 'if':
+    case 'unless': {
+      const m = /^(.+?):\s+(\w+)(.*)$/s.exec(rest);
+      const then = m && keepable({ op: m[2], line: m[2] + m[3], sure }, said, asked);
+      return then?.sure && fine(m[1]) ? { line, sure } : nothing;
+    }
+    case 'end':
+      return { line, sure };
+    default:
+      // What was only aimed at goes by what Bob called it. Of anything else no more than the command is kept.
+      return AIMED.has(op) ? as(fine(rest)) : without;
   }
-  if (op === 'repeat') return fine(rest.replace(/^\D*\d+(?: times?)?(?: (?:until|while))?/i, '')) ? { line, sure } : without;
-  if (op === 'end') return { line, sure };
-  // press, tab, focus, file, and what was only aimed at: names that were on the screen
-  return rest.split('|').every(fine) && line.length <= 140 ? { line, sure } : without;
+}
+
+/** What is spelled over several lines, "key d", "key a", "key n", counts as spelled on one. */
+function unspell(entries) {
+  return entries.map((e, i) => {
+    if (e.op !== 'key') return e;
+    let from = i, to = i;
+    while (entries[from - 1]?.op === 'key') from--;
+    while (entries[to + 1]?.op === 'key') to++;
+    return SPELLED.test(entries.slice(from, to + 1).map((x) => x.line.replace(/^\S+\s*/, '')).join(' ')) ? { op: 'type', line: 'type …', sure: false } : e;
+  });
 }
 
 class Routines {
@@ -219,16 +296,20 @@ class Routines {
   learn({ text: whole, trail, title = '', from = '', place = '' }) {
     const text = withoutMessage(whole);
     const key = keyOf(text);
-    const said = new Set(wordsOf(text));
+    const said = saidIn(text);
     if (trail.mixed || trail.acts < 2 || trail.entries.length > LONGEST || text.length > 240) return null;
-    if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole)) return null;
-    const kept = trail.entries.map((e) => keepable(e, said, trail.asked));
+    if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
+    const kept = unspell(trail.entries).map((e) => keepable(e, said, trail.asked));
+    if (kept.includes(null)) return null;
     const lines = kept.map((k) => k.line).filter(Boolean);
     if (lines.filter((l) => !/…$/.test(l)).length < 2) return null; // nothing left that would help
     // It has to show whether it worked: by a title that comes up, or by ending on a button that had to be there.
     const end = endWords(title, { from, said });
     const shows = !!end || trail.entries.filter((e) => !CHECKS.has(e.op)).at(-1).op === 'press';
-    const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && shows && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
+    // Where nothing of the request comes up on the way, it may have been about something said before, in whatever language.
+    const met = wordsOf([...lines.map((l) => l.replace(/^\S+/, '')), end, place].join(' '));
+    const itself = !HALF.test(clean(text)) && [...gist(key)].some((w) => !POINTING.has(w) && met.includes(w));
+    const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && shows && itself && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
     const old = this.list.find((r) => r.key === key);
     // One more look on the way does not make it another route, and is worth keeping.
     const deeds = (a) => a.filter((l) => !CHECK.test(l)).join('\n');
@@ -245,7 +326,7 @@ class Routines {
    */
   ready(text, { place = '', title = '' } = {}) {
     const r = this.list.find((x) => x.key === keyOf(text));
-    if (!r?.sure || r.wins < PROOFS) return null;
+    if (!r?.sure || r.wins < PROOFS || pointsBack(text)) return null;
     if (!GOES.test(r.lines[0]) && (!r.place || r.place !== place)) return null; // it began somewhere else, or nobody knows where
     if (r.end && title.toLowerCase().includes(r.end.toLowerCase())) return null; // it looks done already, so its end would prove nothing
     r.at = Date.now(); // used, so it stays among those kept
@@ -281,4 +362,4 @@ class Routines {
   }
 }
 
-module.exports = { Trail, Routines, keyOf, likeness, endWords, placeOf, CHECKS };
+module.exports = { Trail, Routines, keyOf, likeness, endWords, placeOf, pointsBack, CHECKS };

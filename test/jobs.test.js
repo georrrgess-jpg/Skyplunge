@@ -9,7 +9,7 @@ const path = require('node:path');
 const { rig, sleep } = require('./rig');
 const { world } = require('./world');
 const { sort, againWish } = require('../src/main/jobs');
-const { Routines, Trail, likeness, endWords, placeOf } = require('../src/main/routines');
+const { Routines, Trail, likeness, endWords, placeOf, pointsBack, keyOf } = require('../src/main/routines');
 const { leftOut, wishes } = require('../src/main/asked');
 const { parseLine } = require('../src/main/parser');
 
@@ -536,33 +536,165 @@ const learn = (text, trail, about = {}) => {
 const kept = (x) => x.list[0]?.lines.join(' | ');
 const clicked = (name) => [{ op: 'click', x: 1, y: 2, name }, 'click 1 2 it'];
 
-test('nothing private is kept', () => {
-  // Text that was not in the request is left out, and so is what an address carries along.
-  const mail = learn('write to Dana that I am late', trailOf('open https://mail.google.com/mail/?view=cm&to=dana@example.com&su=Late&body=Sorry', 'press Dana Smith', 'press Compose', 'type my knee hurts again', 'write Dear Dana, the doctor said', 'key ctrl+enter'));
-  assert.equal(kept(mail), 'open https://mail.google.com/mail/ | press … | press Compose | type … | write … | key ctrl+enter');
-  assert.equal(mail.ready('write to Dana that I am late'), null);
-  assert.equal(kept(learn('search the shop for red shoes', trailOf('open shop.com', 'type red shoes\\n'))), 'open shop.com | type red shoes\\n');
-  assert.equal(kept(learn('find red shoes near me', trailOf('open google.com/search?q=red+shoes&udm=2', 'open google.com/maps/search/red+shoes', 'press Directions'))), 'open google.com/search?q=red+shoes&udm=2 | open google.com/maps/search/red+shoes | press Directions');
-  assert.equal(kept(learn('look up what my doctor said', trailOf('open google.com/search?q=diabetes', 'open google.com/maps/search/eye+clinic', 'press Directions'))), 'open google.com/search | open … | press Directions');
-  // The message itself is not kept, not even as part of the request.
-  const note = learn('text Dana that my test came back positive', trailOf('open web.whatsapp.com', 'press Dana', 'type my test came back positive'));
-  assert.doesNotMatch(JSON.stringify(note.list), /positive|test/);
+test('of what was on the screen, only what the user said himself is kept, and names that are the same everywhere', () => {
+  // What Bob typed is left out, and the message as well, even where it was part of the request.
+  const note = learn('text Dana that my test came back positive', trailOf('open web.whatsapp.com', 'press Dana', 'type my test came back positive', 'write Dear Dana, the doctor said', 'read'));
+  assert.equal(kept(note), 'open web.whatsapp.com | press Dana | type … | write … | read');
+  assert.doesNotMatch(JSON.stringify(note.list), /positive|test|doctor/);
   assert.match(note.hint('text Dana that I am at the door'), /open web\.whatsapp\.com → press Dana → type …/);
   assert.equal(note.ready('text Dana'), null);
+  assert.equal(kept(learn('search the shop for red shoes', trailOf('open shop.com', 'type red shoes\\n'))), 'open shop.com | type red shoes\\n');
   for (const secret of ['log in to the bank with password hunter2', 'type the code 48213977 and press enter', 'unlock it with pin 4821 now']) assert.equal(learn(secret, trailOf('open bank.com', 'press Log in')).list.length, 0, secret);
-  // Names off the screen, however they were used: a mail in the list, a person, a tab, a file, words that were waited for.
-  const trail = trailOf('open mail.google.com', 'press Archive');
-  trail.add(...clicked('Unread, Dr Smith, Your biopsy results, 10:42'));
-  for (const l of ['press Jane Doe', 'tab Biopsy forum', 'focus Oncology ward', 'file biopsy.pdf', 'expect Dr Smith', 'if Biopsy: press Close', 'click 5 5 mail from Dr Smith', 'cell Smith!B2', 'open mailto:jane.doe@gmail.com', 'key ctrl+shift+e']) trail.add(parseLine(l), l);
-  const doctor = learn('open the mail from my doctor and archive it', trail, { title: 'Your biopsy results - jane.doe@gmail.com - Gmail - Google Chrome' });
-  assert.equal(kept(doctor), 'open mail.google.com | press Archive | press … | press … | tab … | focus … | file … | click … | cell … | open … | key ctrl+shift+e');
-  assert.doesNotMatch(JSON.stringify(doctor.list) + doctor.hint('open the mail from my accountant and archive it'), /smith|biopsy|doe|oncology|@/i);
-  assert.equal(learn('call my therapist', trailOf('press Dana Smith', 'press Call'), { title: 'Dana Smith - Teams' }).list.length, 0, 'nothing left that would help');
+  // A route that leads past a name off the screen is not kept at all, whatever kind of name it is and however it was used.
+  const about = 'open the mail from my doctor and archive it';
+  const on = (...lines) => trailOf('open mail.google.com', 'press Archive', ...lines);
+  assert.equal(kept(learn(about, on('press Reply all', 'key ctrl+shift+e'))), 'open mail.google.com | press Archive | press Reply all | key ctrl+shift+e');
+  for (const l of [
+    'press Jane Doe', 'press Archive | Jane Doe', 'press Support Group', 'press Your meeting', 'press Archive {Jane Doe}', 'tab Biopsy forum', 'tab close Biopsy forum', 'focus Oncology ward', 'file biopsy.pdf', 'file Notes', 'open Oncology', 'click 5 5 mail from Dr Smith',
+    'cell Smith!B2', "cell 'Dr Smith'!B2", 'each Smith | Doe', 'each Smith | Doe: press {item}', 'each mail | doctor: press Smith', 'repeat 5 until Dr Smith', 'press doctor@clinic.com',
+  ]) assert.equal(learn(about, on(l)).list.length, 0, l);
+  const named = on();
+  named.add(...clicked('Unread, Dr Smith, Your biopsy results, 10:42'));
+  assert.equal(learn(about, named).list.length, 0);
+  // Checks can be left out, but then it does not run by itself. Neither does what was spelled out.
+  for (const l of ['expect Dr Smith', 'until Archive | Dr Smith', 'if Biopsy: press Close', 'if Close: press Biopsy', 'unless Support group: key esc', 'expect Page 2']) {
+    const x = learn(about, on(l), { title: 'Your biopsy results - jane.doe@gmail.com - Gmail - Google Chrome' });
+    assert.equal(kept(x), 'open mail.google.com | press Archive', l);
+    assert.equal(x.list[0].sure, false, l);
+  }
+  for (const keys of [['key s m i t h'], ['key s', 'key m', 'key i'], ['key shift+s m', 'key i']]) assert.doesNotMatch(kept(learn(about, on(...keys))), /key/, keys.join());
+  assert.equal(kept(learn(about, on('type (✿)', 'type {Dr Smith}', 'zoom 1 2 3 4 Smith'))), 'open mail.google.com | press Archive | type … | type … | zoom …');
   assert.equal(endWords('Your biopsy results - jane.doe@gmail.com - Gmail - Google Chrome'), 'Gmail');
+  assert.equal(endWords('Support group - Google Chrome'), '');
   assert.equal(endWords('Dana Smith | Microsoft Teams', { from: 'Microsoft Teams' }), '');
   // What was said, and what is on buttons everywhere, stays.
-  const own = trailOf('open mail.google.com', 'press Dana Smith', 'press Reply all', 'if Not now | Skip: press', 'if Save changes: key esc', 'expect Page 2');
-  assert.equal(kept(learn('answer everybody in the mail from Dana Smith', own)), 'open mail.google.com | press Dana Smith | press Reply all | if Not now | Skip: press | if Save changes: key esc | expect Page 2');
+  const own = trailOf('open mail.google.com', 'press Dana Smith', 'press Reply all', 'if Not now | Skip: press', 'if Save changes: key esc', 'expect Smith');
+  assert.equal(kept(learn('answer everybody in the mail from Dana Smith', own)), 'open mail.google.com | press Dana Smith | press Reply all | if Not now | Skip: press | if Save changes: key esc | expect Smith');
+});
+
+test('of an address, only a public site or one that the user named is kept, with nothing in it that he did not say', () => {
+  const route = (text, address) => kept(learn(text, trailOf(`open ${address}`, 'key ctrl+f', 'key esc')));
+  for (const [text, address] of [
+    ['open the wikipedia article on my illness and find the symptoms', 'en.wikipedia.org/wiki/Bipolar_disorder'], ['open the blog post my sister sent and copy the title', 'example.com/2026/12/living-with-hiv-after-my-diagnosis'],
+    ['open the page of my doctor', 'dr-smith.com'], ['open the page of my doctor', 'https://smith.github.io'], ['open the page of my doctor', 'doctor.smith.com'], ['open the page of my doctor', 'doctor.com/smith'], ['open the page of my doctor', 'doctor.com in Smith'],
+    ['look up what my doctor said', 'google.com/search?q=diabetes'], ['look up what my doctor said', 'google.com/search?q=doctor+diabetes'], ['look up what my doctor said', 'google.com/maps/search/eye%20clinic'], ['look up what my doctor said', 'google.com/search#diabetes'],
+    ['write to Dana', 'https://mail.google.com/mail/?view=cm&to=dana@example.com&body=Sorry'], ['write to Dana', 'mail.google.com/mail/u/0/#inbox/FMfcgzQXJ'], ['open the video for Dana', 'youtube.com/watch?v=dQw4w9WgXcQ'], ['open the sheet', 'docs.google.com/spreadsheets/d/1AbC'],
+    ['open the page of my bank', 'bank.com/accounts/12'], ['open the page of my bank', 'http://dana:bank@bank.com'], ['open my page', 'http://localhost:3000/dana'], ['open the page of my bank', 'bank.com/%zz'],
+  ]) assert.equal(route(text, address), undefined, address);
+  for (const [text, address] of [
+    ['open the wikipedia article on Lisbon', 'en.wikipedia.org/wiki/Lisbon'], ['find red shoes near me', 'google.com/search?q=red+shoes&udm=2'], ['find red shoes near me', 'https://www.google.com/maps/search/red%20shoes'], ['show my mail', 'mail.google.com/mail/u/0/#inbox'],
+    ['open best buy and show the offers', 'www.bestbuy.com'], ['open corner cafe and show the menu', 'cornercafe.co.uk/menu in Google Chrome'], ['open my calendar', 'outlook.com/calendar'],
+  ]) assert.equal(route(text, address), `open ${address} | key ctrl+f | key esc`, address);
+});
+
+// --- what points back
+const BACKWARD = [
+  'again', 'and again', 'once again', 'do that again', 'Same again, please', 'open it again', 'one more time', 'one more time with the red one', 'archive it one more time for Dana', 'Once more, please', 'three more times', 'twice more', 'twelve more times', 'sixty more times', 'two more', 'a couple more', 'archive two more', 'one more for Dana', 'do it over', 'redo that', 'repeat the last step', 'another one', 'another invoice for Dana', 'do another one',
+  'keep going', 'Okay, keep going please', 'keep on going', 'keep at it', 'keep archiving', 'keep scrolling down', 'carry on', 'carry on with the list', 'go on', 'go on with the invoices', 'go ahead', 'continue', 'continue from there', 'please continue where you left off', 'resume', 'proceed', 'do the rest', 'finish the rest', 'finish it', 'and the others too', 'pick it up where you stopped',
+  'the same for Dana', 'do the same', 'do the same for the other tabs', 'same thing in French', 'do that for the march invoice', 'like before', 'as before but in red', 'the way you did yesterday', 'like last time', 'the next one', 'and the next two', 'now the other one', 'that one as well', 'archive the red one too', 'the second one instead', 'with Firefox this time', 'try the first one',
+  'yes, go ahead', 'yes do it', 'yes, send the letter', 'no, the march one', 'no, open the letter', 'I meant the march invoice', 'not that one', 'sure, please do',
+];
+
+test('a phrase that points back to the job before never becomes a route of its own', () => {
+  for (const text of BACKWARD) {
+    assert.ok(pointsBack(text), text);
+    const x = learn(text, trailOf('open mail.google.com', 'press Archive', 'press Next'), { title: 'Gmail' });
+    assert.equal(x.list.length, 0, text);
+    // Not even if it had got in there.
+    x.list.push({ key: keyOf(text), ask: text, lines: ['open mail.google.com', 'press Archive'], end: '', place: '', sure: true, wins: 5, at: Date.now() });
+        assert.equal(x.ready(text), null, text);
+  }
+  // Everything that means "again" or "carry on" to Bob himself is among them.
+  const it = ['that', 'it', 'this', 'the same', 'the same thing', 'exactly that'], n = ['once', 'twice', 'two', 'five', 'twelve', 'a couple', 'a couple of', '7', '20'];
+  const wishesFor = [...it.flatMap((x) => ['do', 'run', 'try', 'repeat'].flatMap((v) => [`${v} ${x} again`, `${v} ${x} all over again`, `${v} ${x} one more time`, `${v} ${x} for Dana`, `${v} ${x} but use Firefox`])), ...n.flatMap((x) => [`${x} more`, `${x} more times`, `${x} additional times`, `do it ${x} more times`]), 'again, make the title red', 'same, but with Word', 'the same thing on page two'];
+  for (const text of wishesFor.filter((x) => againWish(x))) assert.ok(pointsBack(text), text);
+  assert.ok(wishesFor.filter((x) => againWish(x)).length > 100);
+  // And these say what they are about.
+  for (const text of ['open the budget and print it', 'open my resume and print it', 'go on youtube and play lofi', 'archive the top message', 'add one more row to the table', 'keep my screen on', 'show more results', 'right click the file', 'freeze the top row', 'sort the list by date']) assert.ok(!pointsBack(text), text);
+});
+
+test('what does not say itself what to do is not done by itself', () => {
+  const about = { title: 'March invoice - Mailer', from: 'Mailer', place: 'mailer' };
+  const known = (text, ...lines) => learn(text, trailOf(...lines), about).ready(text, { place: 'mailer' });
+  assert.ok(known('print the march invoice', 'press March invoice', 'press Print'));
+  for (const text of ['the march invoice', 'for the march invoice', 'what about the march invoice']) assert.equal(known(text, 'press March invoice', 'press Print'), null, text);
+  // "One more time" in a language that is on no list: nothing of it comes up on the way.
+  for (const text of ['noch einmal', 'otra vez por favor', 'encore une fois']) assert.equal(known(text, 'press Archive', 'press Next'), null, text);
+});
+
+/** A mail program in which every key and click shows. */
+async function mailer(t, exe = 'mailer', title = 'Inbox - Mailer') {
+  const r = rig(t);
+  await r.talk.start();
+  r.screen.settle = () => sleep(10);
+  r.input.windows = [{ id: 1, title, exe, front: true }];
+  r.input.title = title;
+  r.uia.buttons = { Archive: { x: 50, y: 60 }, Next: { x: 70, y: 60 } };
+  let shown = 0;
+  const { click } = r.input, change = () => r.views.splice(0, 9, String.fromCharCode(40 + (++shown % 7) * 12));
+  r.input.onKey = change;
+  r.input.click = async (...a) => (change(), click(...a));
+  const job = async (text, reply) => {
+    r.script.push({ text: reply });
+    await r.talk.submit(text);
+    await sleep(5);
+    await r.idle();
+    await sleep(5);
+  };
+  return { r, job };
+}
+
+test('"one more time" is about the last job, never about an older one', async (t) => {
+  const { r, job } = await mailer(t);
+  for (let i = 1; i <= 2; i++) {
+    await job('archive the top message', 'click 10 20\nkey e\ndone Archived.\n'); // a click by position, so it is not done again blindly
+    await job('one more time', 'press Archive\npress Next\ndone Archived the next one too.\n');
+  }
+  await job('flag the top message', 'click 10 20\nkey f\ndone Flagged.\n');
+  const asked = r.requests.length, did = r.log.length;
+  await job('one more time', 'key f\ndone Flagged that one too.\n');
+  assert.equal(r.requests.length, asked + 1, 'the model does it');
+  assert.match(r.lastText(), /The last job was “flag the top message”/);
+  assert.deepEqual(r.log.slice(did), ['key f']);
+  assert.equal(r.captions.at(-1), 'Flagged that one too.');
+});
+
+test('"keep going" never loses what is paused to a route', async (t) => {
+  const { r, job } = await mailer(t, 'reader', 'Chapter 1 - Reader');
+  for (let i = 1; i <= 2; i++) await job('keep going', 'key pagedown\npress Next\ndone Next page.\n');
+  r.script.push({ text: 'repeat 6\nkey down\nwait 30\nend\ndone Down.\n' });
+  r.talk.submit('go down six rows');
+  await until(() => r.log.filter((l) => l === 'key down').length >= 2);
+  r.say('Stop.');
+  await sleep(60);
+  r.agent.parked.time -= 3000;
+  r.input.idle = 900; // he has done something himself since, so it does not just go on
+  const asked = r.requests.length, did = r.log.length;
+  await job('keep going', 'done Let me look first.\n');
+  assert.equal(r.requests.length, asked + 1);
+  assert.match(r.lastText(), /The repetition is paused.*Each round was: key down → wait 30/);
+  assert.deepEqual(r.log.slice(did), []);
+  assert.ok(r.agent.parked, 'it can still go on');
+});
+
+test('words that were there all along do not prove that a learned route worked', async (t) => {
+  const { r, job } = await mailer(t, 'notepad', 'notes.txt - Notepad');
+  const ask = 'open the settings of notepad', change = r.input.onKey;
+  r.input.onKey = (k) => (change(), k === 'ctrl+comma' && (r.input.title = 'Settings - Notepad'));
+  for (let i = 1; i <= 2; i++) {
+    r.input.title = 'notes.txt - Notepad';
+    await job(ask, 'key ctrl+comma\nkey tab\ndone Settings are open.\n');
+  }
+  assert.equal(r.agent.routines.ready(ask, { place: 'notepad' })?.lines.at(-1), 'expect Settings');
+  // The third time a menu on the page says "Settings" all along, and the keys go nowhere.
+  r.input.title = 'notes.txt - Notepad';
+  r.uia.words = 'File Edit View Settings';
+  r.input.onKey = () => {};
+  await job(ask, 'done Let me look.\n');
+  assert.equal(r.requests.length, 3, 'the model has a look');
+  assert.match(r.lastText(), /looks just as it did before/);
+  assert.equal(r.captions.at(-1), 'Let me look.');
+  assert.equal(r.agent.routines.ready(ask, { place: 'notepad' }), null, 'and it has to prove itself again');
 });
 
 test('nothing risky or changing runs by itself, nor from somewhere else', () => {
@@ -627,7 +759,7 @@ test('a nearly equal request gets the route as a hint, a different one does not'
   assert.ok(likeness('open the march invoice and print it', 'write a poem about march') < 0.6);
   assert.equal(endWords('(3) Inbox - Gmail - Google Chrome'), 'Inbox');
   assert.equal(endWords('Red shoe | Shop - Google Chrome', { said: new Set(['red', 'shoe']) }), 'Red shoe');
-  assert.equal(endWords('Red shoe | Shop - Google Chrome'), 'Shop');
+  assert.equal(endWords('Red shoe | Shop - Google Chrome'), '');
 });
 
 // --- before "done" ----------------------------------------------------------------------
