@@ -135,8 +135,10 @@ function graph(scene, model, { net = false, growing = false } = {}) {
   const hueOf = new Map(groups.map((g, i) => [g.id, g.color ?? i]));
   // While lines still arrive nobody knows which boxes will be the ends.
   const flows = !net && !growing && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
+  // Where everything has an arrow leading to it, it starts with the first box.
+  const first = nodes.every((n) => count(n.id, 'b')) ? nodes[0] : null;
   for (const n of nodes) {
-    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (!count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
+    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
     if (net && !n.icon) n.icon = guessIcon(n.label) || (n.sub && guessIcon(n.sub)) || null;
     n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);
   }

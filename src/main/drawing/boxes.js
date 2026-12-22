@@ -143,7 +143,7 @@ function matrix(scene, lines, headline, problems) {
   }
   if (left) {
     // Standing words: the row is written level and then turned.
-    const it = scene.item('y', { x: 14, y: tallAll }, [path(`M4 16H${tallAll - 10}M${tallAll - 17} 11L${tallAll - 10} 16L${tallAll - 17} 21`, { stroke: t.axis, sw: 1.8 }), ...along(y.name, y.ends, tallAll)]);
+    const it = scene.item('y', { x: 10, y: tallAll }, [path(`M4 20H${tallAll - 10}M${tallAll - 17} 15L${tallAll - 10} 20L${tallAll - 17} 25`, { stroke: t.axis, sw: 1.8 }), ...along(y.name, y.ends, tallAll)]);
     it.turn = -90;
   }
   return { ...about, title: headline.title, w: left + full, h };
