@@ -39,7 +39,9 @@ function rounded(p, times = 2) {
   }
   return p;
 }
-const PX_A_SECOND = 2600, LIFT_MS = 130, PICK_MS = 700;
+const STEP_MS = 5.4, LIFT_MS = 130, PICK_MS = 700;
+/** How long the mouse needs for a line. input.stroke goes in steps of 14 pixels and stops at every point, so close points cost as much as far ones. */
+const timeFor = (to) => to.reduce((n, p, i) => (i ? n + Math.max(1, Math.ceil(Math.hypot(p.x - to[i - 1].x, p.y - to[i - 1].y) / 14)) : 0), 0) * STEP_MS + LIFT_MS;
 
 /**
  * @param traced from trace.js, made with `hatch`
@@ -52,10 +54,12 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: dr
   const ox = box.x + (box.w - traced.width * k) / 2, oy = box.y + (box.h - traced.height * k) / 2;
   const put = (p) => {
     const out = [];
-    for (let i = 0; i < p.length; i += 2) out.push({ x: Math.round(Math.max(box.x + 2, Math.min(box.x + box.w - 3, ox + p[i] * k))), y: Math.round(Math.max(box.y + 2, Math.min(box.y + box.h - 3, oy + p[i + 1] * k))) });
+    for (let i = 0; i < p.length; i += 2) {
+      const to = { x: Math.round(Math.max(box.x + 2, Math.min(box.x + box.w - 3, ox + p[i] * k))), y: Math.round(Math.max(box.y + 2, Math.min(box.y + box.h - 3, oy + p[i + 1] * k))) }, last = out.at(-1);
+      if (!last || to.x !== last.x || to.y !== last.y || p.length === 4) out.push(to); // close points stay: they make the mouse go slowly round a bend, or a paint program cuts the corner
+    }
     return out;
   };
-  const cost = (p) => (length(p) * k) / PX_A_SECOND * 1000 + LIFT_MS;
   const lines = traced.kind === 'lines', jobs = (drawn?.strokes || []).map((s, i) => ({ swatch: colours ? 'Black' : null, p: rounded(s.pts), part: 1, worth: length(s.pts), i }));
   traced.strokes.forEach((s, i) => {
     const swatch = colours ? (lines ? 'Black' : swatchFor(s.color)) : null;
@@ -69,8 +73,9 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: dr
   // The most important come first when choosing, and find their place again when drawing.
   const chosen = [];
   let ms = 0;
+  for (const j of jobs) j.ms = timeFor((j.to = put(j.p)));
   for (const j of jobs.sort((a, b) => (b.part === 1) - (a.part === 1) || b.worth - a.worth)) {
-    const c = cost(j.p) + (chosen.some((o) => o.swatch === j.swatch) ? 0 : PICK_MS);
+    const c = j.ms + (chosen.some((o) => o.swatch === j.swatch) ? 0 : PICK_MS);
     if (chosen.length >= most || ms + c > seconds * 1000) continue;
     ms += c;
     chosen.push(j);
@@ -81,7 +86,7 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: dr
     const some = chosen.filter((j) => j.part === part), order = [...new Set(some.sort((a, b) => b.worth - a.worth || a.i - b.i).map((j) => j.swatch))];
     for (const swatch of order) {
       const own = some.filter((j) => j.swatch === swatch).sort((a, b) => (part || lines ? 0 : b.worth - a.worth) || a.i - b.i);
-      steps.push({ swatch, outline: !!part || lines, lines: own.map((j) => put(j.p)), ms: own.map((j) => cost(j.p)) });
+      steps.push({ swatch, outline: !!part || lines, lines: own.map((j) => j.to), ms: own.map((j) => j.ms) });
     }
   }
   return { steps, ms: Math.round(ms), left: jobs.length - chosen.length };

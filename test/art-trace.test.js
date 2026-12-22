@@ -177,3 +177,21 @@ test('he looks at his first line of each colour', async () => {
 test('colours go to the button that comes closest', () => {
   for (const [c, want] of [['#e8743b', 'Orange'], ['#2f8f4e', 'Green'], ['#241c2e', 'Black'], ['#8a5a3a', 'Brown'], ['#f4a6bd', 'Rose'], ['#3b46b8', 'Indigo']]) assert.equal(hand.swatchFor(c), want, c);
 });
+
+test('with a mouse that is slow the colour is cut short, never the lines', async () => {
+  // Long straight strokes of colour, and lines round bends, whose close points take the mouse far longer than their length says.
+  const fills = Array.from({ length: 40 }, (_, i) => ({ brush: true, color: '#ff7f27', size: 0.01, pts: [100, 100 + i * 12, 800, 110 + i * 12] }));
+  const ring = (cx, cy, r) => ({ pts: Array.from({ length: 160 }, (_, i) => [cx + r * Math.cos(i / 25), cy + r * Math.sin(i / 25)]).flat() });
+  const outlines = Array.from({ length: 14 }, (_, i) => ring(150 + (i % 7) * 100, i < 7 ? 200 : 420, 45));
+  const p = hand.plan({ kind: 'photo', width: 900, height: 600, strokes: fills }, { x: 0, y: 0, w: 900, h: 600 }, { lines: { kind: 'lines', strokes: outlines } });
+  const steps = (pts) => pts.slice(1).reduce((n, b, i) => n + Math.max(1, Math.ceil(Math.hypot(b.x - pts[i].x, b.y - pts[i].y) / 14)), 0);
+  let clock = 0, colour = 0, black = 0, now = '';
+  const done = await hand.draw(p, {
+    now: () => clock, front: () => 1, pick: async (name) => ((now = name), (clock += 700), true),
+    stroke: async (pts) => { clock += 130 + steps(pts) * 13; if (now === 'Black') black++; else colour++; },
+  });
+  assert.equal(black, p.steps.filter((x) => x.outline).flatMap((x) => x.lines).length, 'every line is there');
+  assert.equal(black, 14);
+  assert.ok(colour < 40 && done.cut === 'time', `${colour} strokes of colour`);
+  assert.ok(clock <= 72000, `${clock}`);
+});
