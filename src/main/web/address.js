@@ -1,0 +1,78 @@
+'use strict';
+// Where the background browser may go: public web pages, and nothing on this
+// PC or in this home. A page could otherwise have it open the router, a printer
+// or a program that listens on this computer.
+const net = require('net');
+
+const NEAR = new net.BlockList();
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) NEAR.addSubnet(ip, bits, 'ipv4');
+for (const [ip, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) NEAR.addSubnet(ip, bits, 'ipv6');
+
+/** @param ip as text, without brackets */
+function isNear(ip) {
+  const inner = /^(?:::ffff:|64:ff9b::)(.+)$/i.exec(ip)?.[1]; // an old address in the new way of writing
+  if (inner) {
+    if (net.isIPv4(inner)) return NEAR.check(inner, 'ipv4');
+    const [a, b] = inner.split(':').map((h) => parseInt(h, 16));
+    return b === undefined || NEAR.check([a >> 8, a & 255, b >> 8, b & 255].join('.'), 'ipv4');
+  }
+  return net.isIPv4(ip) ? NEAR.check(ip, 'ipv4') : net.isIPv6(ip) ? NEAR.check(ip, 'ipv6') : false;
+}
+
+const LOCAL = /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|home\.arpa|localdomain)$/i;
+
+/** What the words of an address say already. @returns '' when it is fine, or why not */
+function problem(url, { frame = false } = {}) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'that is no web address';
+  }
+  if (!frame && ['data:', 'blob:', 'about:'].includes(u.protocol)) return ''; // made by the page itself, and part of it
+  if (!['http:', 'https:', ...(frame ? [] : ['ws:', 'wss:'])].includes(u.protocol)) return 'only web pages can be opened here';
+  if (u.username || u.password) return 'addresses with a name and password in them are not opened';
+  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (isNear(host) || LOCAL.test(host) || (!host.includes('.') && !net.isIP(host))) return 'that is an address on this PC or network, which this browser stays out of';
+  return '';
+}
+
+/**
+ * The same with the name looked up, as a public name can stand for a private address.
+ * @param resolve (host) => addresses
+ */
+class Gate {
+  constructor({ resolve, allow = [], now = Date.now }) {
+    Object.assign(this, { resolve, allow: new Set(allow), now });
+    this.known = new Map();
+  }
+
+  /** @returns '' or why not; sometimes a promise of it */
+  check(url, options) {
+    if (this.allow.size && URL.canParse(url) && this.allow.has(new URL(url).host)) return ''; // only in tests
+    const why = problem(url, options);
+    if (why || /^(?:data|blob|about):/.test(url)) return why;
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(host)) return '';
+    const known = this.known.get(host);
+    if (known && this.now() - known.at < 60e3) return known.why;
+    return this.resolve(host).then(
+      (ips) => (ips.some(isNear) ? 'that name stands for an address on this PC or network' : ''),
+      () => '', // a name that cannot be looked up here leads nowhere, or is looked up by a proxy
+    ).then((found) => {
+      if (this.known.size > 2000) this.known.clear();
+      this.known.set(host, { why: found, at: this.now() });
+      return found;
+    });
+  }
+}
+
+/** The part of a host that belongs to one owner, as far as that can be told without a list. */
+function siteOf(url) {
+  const host = (/^https?:/.test(url) && URL.canParse(url) ? new URL(url).hostname : String(url).replace(/:\d+$/, '')).replace(/^www\./, '');
+  if (net.isIP(host.replace(/^\[|\]$/g, ''))) return host;
+  const parts = host.split('.');
+  return parts.slice(parts.length > 2 && parts.at(-1).length === 2 && parts.at(-2).length <= 3 ? -3 : -2).join('.');
+}
+
+module.exports = { problem, isNear, Gate, siteOf };

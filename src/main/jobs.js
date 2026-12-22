@@ -354,12 +354,13 @@ class Jobs {
   /**
    * Research or writing that needs no hands.
    * @param own true when the running job asked for it itself, so that only that job hears of it
+   * @param work (job, signal) => text, for something other than one question to the model; it minds the time itself
    * @returns { id, spent } and what else is known of it
    */
-  aside(text, { title = '', own = false } = {}) {
+  aside(text, { title = '', own = false, work = null } = {}) {
     if (this.asides.length >= 6) throw new Error('six things are going on alongside already');
     const by = (own ? this.agent.by : this.talk.by) || null; // the task that it belongs to
-    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, spent: { usd: 0, searches: 0, going: true, by } };
+    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, work, spent: { usd: 0, searches: 0, going: true, by } };
     job.over = new Promise((resolve) => (job.settle = resolve));
     this.asides.push(job);
     this.side();
@@ -386,10 +387,10 @@ class Jobs {
   async research(job) {
     const { agent } = this;
     const ctl = (job.ctl = new AbortController());
-    const timer = setTimeout(() => ctl.abort(), ASIDE_MS);
+    const timer = !job.work && setTimeout(() => ctl.abort(), ASIDE_MS);
     let text = '';
     try {
-      text = await this.think(job, ctl.signal);
+      text = await (job.work ? job.work(job, ctl.signal) : this.think(job, ctl.signal));
     } catch (e) {
       job.problem = ctl.signal.aborted ? 'it took too long' : e.message;
     } finally {
@@ -485,7 +486,7 @@ class Jobs {
       agent.remember('bob', line);
       talk.lastTalk = Date.now();
       talk.cameUp?.();
-      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent: job.spent });
+      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent: job.spent, ...(job.card ? { card: job.card } : {}) });
     };
     say();
   }
