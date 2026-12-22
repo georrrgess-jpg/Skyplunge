@@ -317,6 +317,7 @@ test('what worked twice runs by itself the third time, and is checked', async (t
   assert.equal(r.requests.length, 2, 'without the model');
   assert.equal(w.at, 'orders');
   assert.equal(r.captions.at(-1), 'All done, same as last time.');
+  assert.ok(r.agent.routines.ready(ask, 'notepad'), 'and the time after that as well');
   // The page has changed: the model takes over, and the route has to prove itself again.
   w.screens.home.buttons = {};
   w.show('desk');
@@ -346,6 +347,11 @@ test('nothing private is kept, and nothing risky or changing runs by itself', ()
   assert.equal(kept(mail), 'open https://mail.google.com/mail/ | press Dana Smith | type … | write … | key ctrl+enter');
   assert.equal(mail.ready('write to Dana that I am late'), null);
   assert.equal(kept(learn('search the shop for red shoes', trailOf('open shop.com', 'type red shoes\\n'))), 'open shop.com | type red shoes\\n');
+  // The message itself is not kept, not even as part of the request.
+  const note = learn('text Dana that my test came back positive', trailOf('open web.whatsapp.com', 'press Dana', 'type my test came back positive'));
+  assert.doesNotMatch(JSON.stringify(note.list), /positive|test/);
+  assert.match(note.hint('text Dana that I am at the door'), /open web\.whatsapp\.com → press Dana → type …/);
+  assert.equal(note.ready('text Dana'), null);
   for (const secret of ['log in to the bank with password hunter2', 'type the code 48213977 and press enter', 'unlock it with pin 4821 now']) assert.equal(learn(secret, trailOf('open bank.com', 'press Log in')).list.length, 0, secret);
   // Proven, but only the harmless one may run by itself.
   const route = ['open sheets.google.com', 'press Budget'];

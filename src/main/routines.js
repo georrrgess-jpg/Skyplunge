@@ -72,6 +72,9 @@ const CHANGING = /\b(?:latest|newest|last|first|next|previous|recent|unread|new|
 // "Open the budget and print it" says itself what "it" is.
 const OWN_IT = /(?<=\w \w.* )(?:it|them)\b/gi;
 const QUESTION = /\?\s*$|^(?:who|what|when|where|why|how|which|is|are|was|does|do|did|can i|should|has|have|summari[sz]e|read|tell me|check|compare|explain|find out|write|draft|translate)\b/i;
+// "Write to Dana that ...": what comes after is the message itself, and that is nobody's business later on.
+const MESSAGE = /\s*(?:[:“"]|\b(?:saying|telling (?:him|her|them|\w+)|that (?:i|i'm|i'll|i've|my|we|we're|we'll|our|he|she|they|the|it|it's|there)\b|about (?:my|our|his|her|how)\b)).*$/is;
+const withoutMessage = (text) => text.replace(/[‘’]/g, "'").replace(MESSAGE, '');
 const FILLER = new Set('a an the my please to in on of for with and then i you me at up is'.split(' '));
 
 const wordsOf = (s) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
@@ -154,16 +157,17 @@ class Routines {
    * Keeps the route of a job that ended well.
    * @param job { text: the request, trail, title: of the window in front at the end, app: the program in front at the start }
    */
-  learn({ text, trail, title = '', app = '' }) {
+  learn({ text: whole, trail, title = '', app = '' }) {
+    const text = withoutMessage(whole);
     const key = keyOf(text);
     const said = new Set(wordsOf(text));
     if (trail.mixed || trail.acts < 2 || trail.entries.length > LONGEST || text.length > 240) return null;
-    if (gist(key).size < 2 || SECRET.test(text) || TOKEN.test(text)) return null;
+    if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole)) return null;
     const kept = trail.entries.map((e) => keepable(e, said, trail.asked));
     if (kept.filter((k) => !/…$/.test(k.line)).length < 2) return null; // nothing left that would help
     const lines = kept.map((k) => k.line);
     const end = endWords(title);
-    const sure = kept.every((k) => k.sure) && !trail.asked && !!end && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
+    const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && !!end && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
     const old = this.list.find((r) => r.key === key);
     const same = old && old.sure && sure && old.end === end && old.app === app && old.lines.join('\n') === lines.join('\n');
     const routine = { key, ask: text.trim().slice(0, 160), lines, end: sure ? end : '', app, sure, wins: same ? old.wins + 1 : 1, at: Date.now() };
@@ -180,8 +184,8 @@ class Routines {
     const r = this.list.find((x) => x.key === keyOf(text));
     if (!r?.sure || r.wins < PROOFS) return null;
     if (r.app !== app && !/^(?:open|file|focus)\s/.test(r.lines[0])) return null; // it began somewhere else
-    r.at = Date.now();
-    return { text, lines: [...r.lines, `expect ${r.end}`], done: 'All done, same as last time.', how: 'the way that worked before', failed: () => this.doubt(r.key) };
+    r.at = Date.now(); // used, so it stays among those kept
+    return { text, lines: [...r.lines, `expect ${r.end}`], done: 'All done, same as last time.', how: 'the way that worked before', failed: () => this.doubt(r.key), worked: () => this.save() };
   }
 
   /** It did not work this time, so it has to prove itself again. */
@@ -194,7 +198,7 @@ class Routines {
 
   /** The nearest known route, as a line for the model, or ''. */
   hint(text) {
-    const key = keyOf(text);
+    const key = keyOf(withoutMessage(text));
     let best = null, score = 0.6;
     for (const r of this.list) {
       const s = r.key === key ? 2 : likeness(r.key, key);

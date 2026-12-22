@@ -440,7 +440,7 @@ class Session extends EventEmitter {
   work(text, { fresh = true } = {}) {
     const { agent } = this;
     const known = fresh && agent.routines.ready(text, appOf(agent.front()));
-    this.jobs.begin(text);
+    this.jobs.begin(text, { known: !!known });
     if (known) return agent.follow(known);
     const hint = agent.routines.hint(text);
     if (hint) agent.note(hint);

@@ -307,7 +307,7 @@ class Agent extends EventEmitter {
 
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
-    const { text, lines, done, how, failed } = this.route;
+    const { text, lines, done, how, failed, worked } = this.route;
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -327,6 +327,7 @@ class Agent extends EventEmitter {
     }
     if (this.halted) return true;
     if (smooth && !batch.stopped && !signal.aborted) {
+      worked?.();
       this.remember('user', text);
       if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(lines.join(' → '), 400)}`);
       await this.execute({ op: 'done', text: done }, batch);

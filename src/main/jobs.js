@@ -163,9 +163,9 @@ class Jobs {
   }
 
   // --- the job with hands ----------------------------------------------------------
-  /** The agent starts on something new. */
-  begin(text) {
-    this.current = { id: this.starting?.id || `job-${this.next++}`, title: this.starting?.title || titleOf(text), text, app: appOf(this.agent.front()), queued: !!this.starting };
+  /** The agent starts on something new. @param known it goes a way that was learned, so there is nothing to learn */
+  begin(text, { known = false } = {}) {
+    this.current = { id: this.starting?.id || `job-${this.next++}`, title: this.starting?.title || titleOf(text), text, app: appOf(this.agent.front()), queued: !!this.starting, known };
     this.starting = null;
     this.detail = '';
     if (this.others().length) this.show();
@@ -179,7 +179,7 @@ class Jobs {
     this.detail = '';
     if (current) {
       const { trail, ended } = agent;
-      if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again) agent.routines.learn({ ...current, trail, title: ended.title });
+      if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again && !current.known) agent.routines.learn({ ...current, trail, title: ended.title });
       if (current.again && !trail.mixed) this.last = { ...current.again, at: Date.now() };
       else if (trail.acts) this.last = { ...current, trail, at: Date.now(), good: ended?.op === 'done' && !current.failed && !agent.refused };
       if (current.queued || this.others().length) this.retire(current, current.failed || !ended ? 'failed' : 'done');

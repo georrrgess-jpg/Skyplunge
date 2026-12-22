@@ -75,6 +75,16 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     }
     await sleep(400);
     console.log(`note  SPEED ${app.getVersion()}: ${Math.round(middle(batches))} ms per click in a row; ${Math.round(middle(steps))} ms of overhead per step; ${before} and ${count() - before} of 48 and 24 clicks landed`);
+    // A repetition by name, checked after every round, and a wait for what each press brings about.
+    if (require('../src/main/ops').OPS.has('repeat')) {
+      const from = count(), t0 = Date.now();
+      await run('repeat 10\npress Key {n}\nend\n');
+      const rounds = Date.now() - t0;
+      await sleep(400);
+      const t1 = Date.now(), at = count();
+      await run(`press Key 1\nexpect Pad ${at + 1}\npress Key 2\nexpect Pad ${at + 2}\npress Key 3\nexpect Pad ${at + 3}\n`);
+      console.log(`note  REPEAT ${Math.round(rounds / 10)} ms a round, ${at - from} of 10 landed, ${calls.length} turns; ROUTE ${Math.round((Date.now() - t1) / 3)} ms a stage, ${count() - at} of 3 landed`);
+    }
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);
   }
