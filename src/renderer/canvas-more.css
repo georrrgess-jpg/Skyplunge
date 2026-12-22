@@ -26,6 +26,7 @@
 .deeper, .crumb { flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--line); font-size: 13.5px; font-weight: 700; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s; }
 .deeper:hover, .crumb:hover { background: rgba(255, 255, 255, 0.18); }
 .narrow .count, .narrow .crumb { display: none; }
+.narrow #save, .narrow [data-do='move']:not([hidden]) { display: grid; }
 
 /* What can be asked about a part */
 #part { position: absolute; z-index: 4; width: max-content; max-width: 260px; padding: 6px; border-radius: 15px; background: #1b1d28; color: #f5f4f2; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 14px 34px -10px rgba(6, 4, 18, 0.75); animation: part 0.22s var(--glide); }
@@ -40,11 +41,11 @@
 #shelf h2 { flex: 1; font-size: 18px; font-weight: 750; }
 #shelf header button { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13px; font-weight: 650; color: var(--dust); }
 #shelf header button:hover { background: var(--line); color: var(--cream); }
-#shelf ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 4px 8px; list-style: none; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 14px; align-content: start; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+#shelf ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 4px 8px; list-style: none; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px; align-content: start; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 #shelf li { position: relative; }
 #shelf .old { display: block; width: 100%; text-align: left; border-radius: 14px; transition: scale 0.25s var(--spring); }
 #shelf .old:hover { scale: 1.02; }
-#shelf .old img, #shelf .old em { display: block; width: 100%; aspect-ratio: 1.6; border-radius: 12px; background: #fff; object-fit: contain; }
+#shelf .old img, #shelf .old em { display: block; width: 100%; aspect-ratio: 1.6; border-radius: 12px; background: rgba(255, 255, 255, 0.07); object-fit: contain; }
 #shelf .old:hover img { outline: 2px solid var(--bob-2); outline-offset: 2px; }
 #shelf .old span { display: block; padding: 8px 4px 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #shelf .old small { display: block; padding: 1px 4px 0; font-size: 12px; color: var(--dust); }

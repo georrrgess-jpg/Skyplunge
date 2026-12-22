@@ -155,6 +155,8 @@ function isQuestion(text, { after = false } = {}) {
   if (after && (FOLLOW_UP.test(t) || /^and\b/i.test(text.trim())) && t.split(/\s+/).length <= 9 && !/\b(?:screen|page|click|open|tab|window)\b/i.test(t)) return true;
   // How something works is better shown than told, see packs/explain.js.
   if (/^(?:explain (?:to me )?(?:how|the process|what happens)\b|how (?:do|does) (?!you\b|i\b|we\b|one\b).{2,60}(?<!\bto) works?\??$|(?:describe|tell me) how .{2,60}(?<!\bto) works?\b)/i.test(t)) return false;
+  // So is money that depends on a rate and a time: its numbers can be pulled on the board.
+  if (/^(?:what if|what (?:would|will)|how much (?:would|will|do|can))\b.*\b(?:loan|mortgage|sav(?:e|ed|ings)|invest(?:ed)?|interest)\b.*\d|^(?:what|how much)\b.*\d.*\b(?:loan|mortgage|interest)\b/i.test(t)) return false;
   if (/^(?:do|have) (?!you\b|i\b|we\b|they\b|people\b|\w+s\b)/i.test(t)) return false; // "do the dishes" is an order
   return ASKS.test(t) && !NEEDS_EYES.test(t);
 }

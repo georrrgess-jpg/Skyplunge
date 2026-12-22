@@ -199,7 +199,9 @@ function build({ t, label, numbers, time, want, title }) {
   if (/line|area/.test(kind) && names.length < 2) kind = 'bar';
   if (kind !== 'heat' && kind !== 'table') series = series.slice(0, /pie|donut/.test(kind) ? 1 : time ? 5 : 3);
   const open = cut && names.length > 3 && !keep[0].averaged; // the last month is not over
-  const says = insight(open ? names.slice(0, -1) : names, open ? series.map((s) => ({ ...s, v: s.v.slice(0, -1) })) : series, { time: !!time }) + (open ? ` ${names.at(-1)} is not complete.` : '');
+  const left = open ? names.at(-1) : '';
+  if (open) (names = names.slice(0, -1)), (series = series.map((s) => ({ ...s, v: s.v.slice(0, -1) }))); // drawn, it would look like a fall
+  const says = insight(names, series, { time: !!time }) + (left ? ` ${left} is left out, as it is not complete.` : '');
   if (!time && kind !== 'table' && kind !== 'heat') {
     // The largest first, unless they are in an order of their own, such as "1 to 9, 10 to 49".
     const own = names.filter((n) => /^\d/.test(n)).length > names.length / 2;
@@ -211,7 +213,7 @@ function build({ t, label, numbers, time, want, title }) {
   }
   const most = kind === 'table' ? 14 : kind === 'heat' ? 16 : time ? 60 : TOP + 1;
   names = names.slice(0, most);
-  const what = series.length === 1 ? clean(series[0].name) : '', by = label ? clean(label.name) : '';
+  const what = series.length <= 3 && kind !== 'heat' ? series.map((s) => clean(s.name)).join(' and ').replace(/ and (?=.* and )/, ', ') : '', by = label ? clean(label.name) : '';
   const lines = [];
   if (series.length > 1 || kind === 'heat' || kind === 'table') lines.push(`series: ${series.map((s) => clean(s.name)).join(', ')}`);
   names.forEach((n, i) => lines.push(`${n}: ${series.map((s) => (s.v[i] === null || s.v[i] === undefined ? '–' : put(s.v[i], s))).join(', ')}`));

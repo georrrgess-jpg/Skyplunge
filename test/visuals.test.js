@@ -80,14 +80,15 @@ const day = (i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)
 test('a table becomes the chart that shows it best, and what stands out is true', () => {
   const sheet = chartOf('Sales\t\t\nMonth\tRevenue\tCosts\nJan\t$12,000\t$9,000\nFeb\t$13,400\t$9,100\nMar\t$9,800\t$9,300\nApr\t$15,900\t$9,900\nTotal\t$51,100\t$37,300');
   assert.equal(sheet.head, 'line Sales');
+  assert.equal(chartOf('Month\tRevenue\tCosts\nJan\t1\t2\nFeb\t2\t2\nMar\t3\t2').head, 'line Revenue and Costs by month');
   assert.ok(!sheet.lines.some((l) => /Total/.test(l)), 'a sum is not a month');
   assert.match(sheet.says, /up 33% from Jan to Apr.*\$15,900/);
   const euro = chartOf('Land;Umsatz\nDeutschland;1.234,50 €\nFrankreich;980,00 €\nItalien;-20,10 €\n');
   assert.deepEqual([euro.kind, euro.lines[0]], ['bar', 'Deutschland: 1234.5 €']);
   assert.match(euro.says, /Deutschland is highest.*Italien is lowest with -20\.1/);
   const csv = chartOf(`Order ID,Date,Region,Amount\n${Array.from({ length: 200 }, (_, i) => `${1000 + i},${day(i)},North,100`).join('\n')}`);
-  assert.deepEqual([csv.kind, csv.lines[0], csv.lines.length], ['line', 'Jan: 3100', 7]);
-  assert.match(csv.says, /Jul is not complete/);
+  assert.deepEqual([csv.kind, csv.lines[0], csv.lines.length], ['line', 'Jan: 3100', 6]);
+  assert.match(csv.says, /Jul is left out, as it is not complete/);
   assert.equal(chartOf('| Drink | Share |\n|---|---|\n| Tea | 62% |\n| Coffee | 30% |\n| Milk | 8% |').kind, 'donut');
   assert.match(chartOf(`City,People\n${'ABCDEFGHI'.split('').map((c, i) => `"${c}, x",${c === 'D' ? 90000 : 1000 + i * 31}`).join('\n')}`).says, /D x is highest with 90,000/);
   assert.equal(chartOf('Name\tStatus\nA\tOpen\nB\tDone\nC\tOpen').lines[0], 'Open: 2', 'words are counted');
@@ -145,6 +146,7 @@ test('boards are kept on this computer only, forty at most, once each, and can b
   for (let i = 0; i < 45; i++) done({ id: `d${i}`, kind: 'diagram', title: `Board ${i}`, source: `diagram bar B${i}\n| a: ${i}`, svg: '<svg/>' });
   done({ id: 'again', kind: 'diagram', title: 'Board 44', source: 'diagram bar B44\n| a: 44', svg: '<svg x="1"/>' });
   done({ id: 'p', kind: 'picture', title: 'A cat', source: 'cat', svg: '<svg/>' });
+  done({ id: 's', kind: 'diagram', title: 'Their screen', source: 'diagram shot Their screen\n| 1 1: x', svg: '<svg/>' });
   let list = await shelf.list();
   assert.deepEqual([list.length, list[0].title, list.at(-1).title], [40, 'Board 44', 'Board 5']);
   assert.equal(fs.readdirSync(path.join(dir, 'boards')).length, 40);

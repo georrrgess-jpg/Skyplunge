@@ -44,7 +44,6 @@ module.exports = (ctx) => {
     const early = kept.filter((b) => b !== same && b.id === at.get(id));
     const name = same?.id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     at.set(id, name);
-    if (same && same.source === source && same.svg === svg) return;
     const b = { id: name, title: String(title || 'Board').slice(0, 120), at: Date.now(), source, svg };
     kept = [b, ...kept.filter((x) => x.id !== name && !early.includes(x))];
     const gone = [...early, ...kept.splice(MOST)];
@@ -59,7 +58,7 @@ module.exports = (ctx) => {
   };
 
   board.onDone((it) => {
-    if (it.kind !== 'diagram' || !it.source) return;
+    if (it.kind !== 'diagram' || !it.source || /^diagram (?:shot|screen)/i.test(it.source)) return; // a picture of their screen is not kept unasked
     if (next && next.id !== it.id) keepNow();
     // An explanation is kept as it stands at the end of its first scene, or later.
     next = { id: it.id, title: it.title, source: it.source, svg: it.svg };

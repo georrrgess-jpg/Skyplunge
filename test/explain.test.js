@@ -58,6 +58,7 @@ test('what the model must know about explaining is short, and its example can be
   for (const yes of ['explain how a heat pump works', 'walk me through this formula', 'how does a car engine work?', 'show me how to add a chart', 'visualize the water cycle']) assert.match(yes, pack.when);
   for (const no of ['open notepad', 'how do you do', 'reply that I am late']) assert.doesNotMatch(no, pack.when);
   assert.ok(!isQuestion('explain how a heat pump works') && !isQuestion('How does a car engine work?'), 'these are shown, not only told');
+  assert.ok(!isQuestion('what if I take a loan of 200,000 for 20 years?') && isQuestion('what is a mortgage?'));
   assert.ok(isQuestion('what is a heat pump?') && isQuestion('how do people get to work?'));
 });
 

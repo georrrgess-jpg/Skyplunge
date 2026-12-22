@@ -326,7 +326,7 @@ bobApi.on('canvas:show', async (spec) => {
   const first = board.hidden || board.classList.contains('away');
   shown = spec;
   room = spec.room || {};
-  if (!spec.live) hidePart(), motion.stop();
+  if (!spec.live) hidePart(), motion.stop(), (tip.hidden = true);
   $('shelf').hidden = $('ways').hidden = true;
   $('talk').hidden = !spec.talks;
   if (!spec.talks) player.hide();
