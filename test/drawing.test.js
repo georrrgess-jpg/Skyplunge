@@ -1,0 +1,307 @@
+'use strict';
+// Diagrams and charts: what the model writes, how it is laid out, and how it changes.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { render } = require('../src/main/drawing');
+const { layered } = require('../src/main/drawing/layered');
+const { widthOf, wrap, readNumber, tidy, style, ticks } = require('../src/main/drawing/text');
+const { readGraph } = require('../src/main/drawing/read-graph');
+const { header, arrows } = require('../src/main/drawing/parse');
+const { iconFor, ICONS } = require('../src/main/drawing/icons');
+const { makeTheme, contrast } = require('../src/main/drawing/theme');
+const { spanOf } = require('../src/main/drawing/dates');
+const { Sketch } = require('../src/main/drawing/sketch');
+const { boardPhrase } = require('../src/main/drawing/phrases');
+
+const draw = (head, body = '', options) => render(head, body.split('\n').filter(Boolean), options);
+/** All words of a drawing with their boxes. */
+function wordsOf({ scene }) {
+  return scene.items.flatMap((it) => (it.turn ? [] : it.els.filter((e) => e.t === 'text').map((e) => {
+    const w = widthOf(e.v, e.s, e.b), x = it.x + e.x - (e.a === 'middle' ? w / 2 : e.a === 'end' ? w : 0);
+    return { v: e.v, id: it.id, x, y: it.y + e.y - e.s * 0.72, w, h: e.s * 0.74 };
+  })));
+}
+const meet = (a, b, by = 0) => a.x + a.w > b.x + by && b.x + b.w > a.x + by && a.y + a.h > b.y + by && b.y + b.h > a.y + by;
+/** No word leaves the page or lies on another. */
+function clean(made, name) {
+  const all = wordsOf(made), { w, h } = made.scene;
+  for (const a of all) assert.ok(a.x >= 4 && a.y >= 4 && a.x + a.w <= w - 4 && a.y + a.h <= h - 4, `${name}: "${a.v}" leaves the page (${[a.x, a.y, a.w].map(Math.round)} in ${w}x${h})`);
+  for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) assert.ok(!meet(all[i], all[j], 1), `${name}: "${all[i].v}" lies on "${all[j].v}"`);
+  assert.doesNotMatch(made.svg, /NaN|undefined|Infinity/, name);
+}
+
+// A repeatable dice.
+const dice = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+test('random graphs: boxes, words and groups keep apart and no line runs through a box', () => {
+  for (let seed = 1; seed <= 160; seed++) {
+    const r = dice(seed * 7919), n = 3 + Math.floor(r() * (seed % 5 ? 12 : 38)), right = seed % 3 === 0;
+    const groups = seed % 4 === 0 ? [{ id: 'g0', w: 80, h: 24 }, { id: 'g1', w: 60, h: 24 }] : [];
+    const nodes = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, w: 60 + r() * 130, h: 40 + r() * 50, ...(groups.length && r() < 0.6 ? { group: `g${Math.floor(r() * 2)}` } : {}), pointed: !right && r() < 0.2 }));
+    const edges = [], seen = new Set();
+    for (let i = 1; i < n; i++) {
+      for (const j of [Math.floor(r() * i), ...(r() < 0.35 ? [Math.floor(r() * n)] : [])]) {
+        if (i === j || seen.has(`${j}>${i}`) || seen.has(`${i}>${j}`)) continue;
+        seen.add(`${j}>${i}`);
+        edges.push({ id: `e${edges.length}`, a: `n${j}`, b: `n${i}`, ...(r() < 0.3 ? { label: { w: 20 + r() * 80, h: 24 } } : {}) });
+      }
+    }
+    const used = groups.filter((g) => nodes.some((v) => v.group === g.id));
+    const out = layered({ nodes, edges, groups: used, right, gap: 30 });
+    const boxes = nodes.map((v) => ({ id: v.id, group: v.group, x: out.nodes.get(v.id).x - v.w / 2, y: out.nodes.get(v.id).y - v.h / 2, w: v.w, h: v.h }));
+    const labels = edges.filter((e) => e.label).map((e) => ({ id: `label ${e.id}`, x: out.edges.get(e.id).label.x - e.label.w / 2, y: out.edges.get(e.id).label.y - e.label.h / 2, w: e.label.w, h: e.label.h }));
+    const all = [...boxes, ...labels];
+    for (const b of all) assert.ok(b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= out.w + 0.5 && b.y + b.h <= out.h + 0.5, `seed ${seed}: ${b.id} is outside`);
+    for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) assert.ok(!meet(all[i], all[j], 0.5), `seed ${seed}: ${all[i].id} overlaps ${all[j].id}`);
+    for (const e of edges) {
+      const { points } = out.edges.get(e.id);
+      for (let i = 1; i < points.length; i++) {
+        const [p, q] = [points[i - 1], points[i]], line = { x: Math.min(p[0], q[0]), y: Math.min(p[1], q[1]), w: Math.abs(p[0] - q[0]) || 0.01, h: Math.abs(p[1] - q[1]) || 0.01 };
+        for (const b of boxes) if (b.id !== e.a && b.id !== e.b) assert.ok(!meet(line, b, 1), `seed ${seed}: line ${e.a}>${e.b} runs through ${b.id}`);
+      }
+    }
+    for (const g of used) {
+      const box = out.groups.get(g.id);
+      for (const b of boxes) assert.equal(meet(box, b, 1), b.group === g.id, `seed ${seed}: ${b.id} and group ${g.id}`);
+    }
+  }
+});
+
+const KINDS = {
+  flow: 'Order -> In stock?\nIn stock? -> Make it: yes\nIn stock? -> Say sorry: no\nSay sorry -> Order',
+  net: 'Customer @user -> Web app\nWeb app -> API\nAPI -> Orders\nAPI -> Payments\nServices: Orders, Payments',
+  mind: 'Food: pizza, salad, cake\nMusic: band, playlist\nPeople: family, friends, neighbours',
+  tree: 'Anna Lee (Director): Ben, Cleo, Dana\nBen: Eve, Finn, Gus, Hal, Ivy',
+  sequence: 'App -> Server: ask for the page\nServer -> Server: look it up\nServer --> App: here it is\nApp: draws it\n--- later\nApp -> Server: thanks',
+  timeline: '2019: Founded (in a garage)\n2021: First customer\n2024: Sold',
+  cycle: 'Plan: decide what to do\nDo: try it\nCheck\nAct',
+  steps: 'Harvest: pick the ripe cherries\nRoast\nBrew',
+  pyramid: 'Dreams\nFriends\nFood: every day',
+  funnel: 'Visitors: 12000\nSigned up: 3000\nPaid: 90',
+  venn: 'Cats: quiet, clean\nDogs: loyal\nBirds: loud\nCats & Dogs: furry\nall: pets',
+  matrix: 'x: Effort: low -> high\ny: Value: low -> high\nDo: a, b\nPlan: c\nDrop: d\nHand on: e',
+  swot: 'Strengths: loyal customers\nWeaknesses: slow\nOpportunities: export\nThreats: prices, a rival',
+  table: '| | Free | Pro\n| Price | 0 | 9\n| Sharing | no | yes',
+  gantt: '# Make\nDesign: Jan 3 - Jan 20 (40%)\nBuild: Jan 18 - Feb 20\nLaunch: Feb 24',
+  bar: 'Q1: 120\nQ2: 90\nQ3: 160',
+  stacked: 'series: Coal, Wind\n2010: 60, 12\n2020: 30, 41',
+  line: 'series: Oslo, Rome\nJan: -4, 8\nApr: 5, 14\nJul: 18, 26',
+  area: '2020: 12\n2021: 19\n2022: 31',
+  pie: 'Rent: 900\nFood: 400\nFun: 150',
+  donut: 'Rent: 900\nFood: 400\nFun: 150',
+  scatter: 'x: Price\ny: Rating\nBlue Door: 3.2, 4.1\nKaffa: 3.9, 4.7\nMocca: 2.9, 4.4',
+  progress: 'Running: 640 of 1000 km\nSpanish: 45%',
+  kpi: 'Revenue: $1.2M, +12%, 3 4 6 9\nChurn: 2.1%, -0.4%',
+  info: '41% work at home\n25M farmers\nbar Who grows most: Brazil 38, Vietnam 17\ndonut How: Milk 65, Black 35\nsteps From bean to cup: Harvest, Roast, Brew\n# Tips\nWater: not boiling',
+  parts: '@coffee\nCrema: the golden foam\nHandle\nBody',
+};
+
+test('every kind draws cleanly on light and dark paper, with a title and nothing dropped', () => {
+  for (const [kind, body] of Object.entries(KINDS)) {
+    for (const dark of [false, true]) {
+      const made = draw(`${kind} A fine title`, body, { dark });
+      assert.equal(made.kind, kind);
+      assert.deepEqual(made.problems, [], kind);
+      clean(made, kind);
+      assert.match(made.svg, /<svg xmlns/);
+      assert.ok(made.scene.w / made.scene.h < 4.2 && made.scene.h / made.scene.w < 2.6, `${kind} has a pleasant shape: ${made.scene.w}x${made.scene.h}`);
+    }
+  }
+});
+
+test('long words, many lines, odd signs and nonsense do no harm', () => {
+  const long = 'Donaudampfschifffahrtsgesellschaftskapitän', odd = ['', '::::', '->', '-> ->', '<script>alert(1)</script>', '| | |', '🎉🎉: 🎉', '株式会社の売上: 12', 'a'.repeat(300), '-5: -9', '%', 'x: ', '((((', '"', '1e999: 1e999', '0: 0'];
+  for (const [kind, body] of Object.entries(KINDS)) {
+    const lines = body.split('\n');
+    for (const extra of [[...lines, ...odd], odd, lines.map((l) => l.replace(/[A-Z][a-z]+/, long)), [...lines, ...lines.map((l) => l.replace(/[A-Z]/g, 'Z')), ...lines.map((l) => l.replace(/[a-z]/g, 'q'))], [lines[0]], []]) {
+      try {
+        const made = render(`${kind} ${'Title & <b>more</b> '.repeat(4)}`, extra);
+        assert.doesNotMatch(made.svg, /NaN|undefined|Infinity|<script|<b>/, kind);
+        assert.ok(made.scene.w < 4000 && made.scene.h < 6000, `${kind} ${made.scene.w}x${made.scene.h}`);
+      } catch (e) {
+        assert.match(e.message, /needs|such as|only/, `${kind}: ${e.stack}`); // told in one helpful line
+        assert.doesNotMatch(e.message, /\n|undefined/);
+      }
+    }
+  }
+});
+
+test('forty boxes stay readable and quick', () => {
+  const lines = Array.from({ length: 40 }, (_, i) => `Step ${i + 1} -> Step ${i + 2}${i % 7 === 0 ? `\nStep ${i + 1} -> Step ${Math.min(41, i + 4)}: skip` : ''}`).join('\n');
+  const start = performance.now(), made = draw('flow A long one', lines);
+  assert.ok(performance.now() - start < 1500);
+  clean(made, 'forty');
+});
+
+test('reads what models tend to write: Mermaid, bullets, several arrows, words on lines', () => {
+  const g = (s, o) => readGraph(s.split('\n'), o, []);
+  const mermaid = g('graph TD\nA[Order] --> B{In stock?}\nB -->|yes| C[Make it]\nB -- no --> D[Say sorry]');
+  assert.deepEqual(mermaid.nodes.map((n) => n.label), ['Order', 'In stock?', 'Make it', 'Say sorry']);
+  assert.equal(mermaid.nodes[1].shape, 'choice');
+  assert.deepEqual(mermaid.edges.map((e) => e.label), ['', 'yes', 'no']);
+  assert.deepEqual(g('A -> B -> C').edges.map((e) => [e.a, e.b]), [['a', 'b'], ['b', 'c']]);
+  assert.deepEqual(g('In stock? yes -> Make it').edges.map((e) => [e.a, e.b, e.label]), [['in stock?', 'make it', 'yes']]);
+  assert.deepEqual(g('A <-> B').edges.map((e) => !!e.both), [true]);
+  assert.deepEqual(g('A -> B: at 9:30').edges[0].label, 'at 9:30');
+  assert.deepEqual(g('- A -> B\n- B -> C').nodes.map((n) => n.label), ['A', 'B', 'C']);
+  assert.deepEqual(g('Step 1: Mix -> Step 2: Bake').nodes.map((n) => n.label), ['Step 1: Mix', 'Step 2: Bake']);
+  assert.deepEqual(arrows('a → b ⇒ c').parts, ['a', 'b', 'c']);
+  const org = draw('org Team', 'Anna\n  Ben\n    Cleo\n  Dana');
+  assert.deepEqual(org.scene.items.filter((i) => i.id.startsWith('e:')).map((i) => i.id).sort(), ['e:anna>ben', 'e:anna>dana', 'e:ben>cleo']);
+  const other = draw('line Sales', 'x: Jan, Feb, Mar\nShop: 1, 2, 3\nWeb: 2, 3, 5');
+  assert.deepEqual(wordsOf(other).map((w) => w.v).filter((v) => /^(?:Jan|Feb|Mar|Shop|Web)$/.test(v)).sort(), ['Feb', 'Jan', 'Mar', 'Shop', 'Web']);
+});
+
+test('the first line names kind, colour, direction and title, or leaves the kind to be guessed', () => {
+  assert.deepEqual([header('flowchart +blue Coffee order').kind, header('flowchart +blue Coffee order').color, header('flowchart +blue Coffee order').title], ['flow', 'blue', 'Coffee order']);
+  assert.equal(header('bar chart Sales in May').title, 'Sales in May');
+  assert.equal(header('mind map Ideas').kind, 'mind');
+  assert.equal(header('flow +right Coffee').right, true);
+  assert.equal(draw('Coffee', 'A -> B').kind, 'flow');
+  assert.equal(draw('Sales', 'Q1: 12\nQ2: 15').kind, 'bar');
+});
+
+test('numbers keep their currency and unit, and are written shortly', () => {
+  assert.equal(readNumber('$1.2M').value, 1200000);
+  assert.equal(readNumber('1.200,50 €').value, 1200.5);
+  assert.equal(readNumber('−4 °C').value, -4);
+  assert.equal(readNumber('Unlimited'), null);
+  assert.equal(tidy(1234567), '1.23M');
+  assert.equal(style([readNumber('$1.2M')])(2500000), '$2.5M');
+  assert.equal(style([readNumber('12 km')])(1500), '1,500\u00a0km');
+  assert.deepEqual(ticks(0, 260, 5), [0, 100, 200, 300]);
+  assert.ok(wrap('Suggest something else to the customer', { max: 90, size: 15 }).w <= 90);
+  assert.deepEqual(['Jan 3 - Jan 20', '3 to 20 January', 'week 2 - 4', '2 weeks from Mar 1'].map((s) => spanOf(s)).map((s) => s && s.to - s.from), [18, 18, 3, 14]);
+});
+
+test('colours can be read on both papers and every icon has a name', () => {
+  for (const dark of [false, true]) {
+    for (const accent of ['#FFB020', '#FF5CA8', '#9B5CFF', '#3D8BFF', '#17C9B8']) {
+      const t = makeTheme({ dark, accent });
+      for (const c of t.order) {
+        assert.ok(contrast(t.ink, t.tint(c)) > 7, 'words on tinted boxes');
+        assert.ok(contrast('#ffffff', t.deep(c)) >= 4.5, 'white words on strong boxes');
+        assert.ok(contrast(t.word(c), t.paper) >= 4.5, 'coloured words');
+      }
+      assert.ok(contrast(t.soft, t.paper) >= 4.5 && contrast(t.good, t.paper) >= 4.5 && contrast(t.bad, t.paper) >= 4.5);
+    }
+  }
+  assert.ok(Object.keys(ICONS).length >= 60);
+  assert.deepEqual(['money', 'person', 'rocket', 'db'].map((n) => !!iconFor(n)), [true, true, true, true]);
+});
+
+/** A board that only remembers. */
+function board() {
+  const shown = [];
+  return { shown, dark: false, current: () => shown.at(-1) || null, show: (s) => (shown.push(s), s.id), isDark() { return this.dark; }, accent: () => '#FFB020', onLook(fn) { this.look = fn; } };
+}
+const write = (s, head, ...lines) => (s.begin(head), lines.forEach((l) => s.add(l)), s.finish());
+const wordsIn = (b) => b.shown.at(-1).svg.replace(/<[^>]+>/g, '|');
+
+test('a diagram grows while its lines arrive and keeps its identity when it changes', async () => {
+  const b = board(), s = new Sketch(b);
+  s.begin('flow Coffee');
+  s.add('Order -> In stock?');
+  await new Promise((r) => setTimeout(r, 170));
+  assert.equal(b.shown.length, 1);
+  assert.ok(b.shown[0].growing, 'shown before it is finished');
+  s.add('In stock? -> Make it: yes');
+  s.finish();
+  const { id } = b.shown.at(-1);
+  assert.ok(!b.shown.at(-1).growing && id === b.shown[0].id);
+  assert.match(b.shown.at(-1).source, /^diagram flow Coffee\n\| Order -> In stock\?\n/);
+  write(s, 'edit', '+ In stock? -> Say sorry: no', 'Make it => Brew it');
+  assert.equal(b.shown.at(-1).id, id, 'moves into its new shape');
+  assert.match(wordsIn(b), /Say sorry/);
+  assert.match(wordsIn(b), /Brew it/);
+  write(s, 'edit', '- Say sorry');
+  assert.doesNotMatch(wordsIn(b), /Say sorry/);
+  assert.throws(() => write(s, 'edit', '- Unicorn'), /"Unicorn" is not in the diagram. It is:\ndiagram flow Coffee/);
+  write(s, 'bar Sales', 'Q1: 12', 'Q2: 15');
+  assert.notEqual(b.shown.at(-1).id, id, 'another diagram is another picture');
+  write(s, 'edit', '+ Q2: 18');
+  assert.match(b.shown.at(-1).source, /Q2: 18$/);
+  assert.doesNotMatch(b.shown.at(-1).source, /Q2: 15/, 'a line about the same thing replaces it');
+  assert.ok(s.turnInto('pie'));
+  assert.match(b.shown.at(-1).source, /^diagram pie Sales/);
+  assert.equal(s.turnInto('flow'), false, 'numbers make no flowchart');
+  const light = b.shown.at(-1).svg;
+  b.dark = true;
+  b.look();
+  assert.notEqual(b.shown.at(-1).svg, light);
+});
+
+const { LineStream, parseLine } = require('../src/main/parser');
+const { rig } = require('./rig');
+
+/** What the commands become when a reply arrives in small pieces. */
+function stream(text) {
+  const out = [], s = new LineStream((l) => out.push(l));
+  for (const piece of text.match(/[^]{1,5}/g)) s.push(piece);
+  s.end();
+  return out;
+}
+
+test('lines under a diagram belong to it, with or without a bar in front, until the next command', () => {
+  // Indentation says what is below what, so it is kept.
+  assert.deepEqual(stream('diagram flow Tea\n| Boil -> Pour\nPour -> Wait: 3 min\n  open the lid -> Drink\n\n- Enjoy\nsay There.\ndone Ready'), ['diagram flow Tea', '| Boil -> Pour', '| Pour -> Wait: 3 min', '|   open the lid -> Drink', '| - Enjoy', 'diagram end', 'say There.', 'done Ready']);
+  assert.deepEqual(stream('diagram table Plans\n| | Free | Pro |\n| Price | 0 | 9 |'), ['diagram table Plans', '| | Free | Pro |', '| Price | 0 | 9 |', 'diagram end']);
+  assert.deepEqual(stream('click 1 2 a\nsay hi'), ['click 1 2 a', 'say hi'], 'nothing changes elsewhere');
+  assert.equal(parseLine('| Price | 0 | 9').text, 'Price | 0 | 9');
+  assert.throws(() => parseLine('board explode'), /board can copy/);
+  assert.equal(parseLine('board save as svg').act, 'savesvg');
+});
+
+test('the model draws in one reply, hears what was wrong in one line, and is told what is on the board', async (t) => {
+  const r = rig(t), b = board();
+  await r.talk.start();
+  r.agent.sketch = new Sketch(b);
+  r.agent.onBoard = () => (b.shown.length ? `On the board: ${b.shown.at(-1).source}` : '');
+  r.script.push({ text: 'diagram flow Tea\n| Boil -> Pour\n| Pour -> Drink\ndone Here it is.\n' });
+  await r.talk.submit('draw a flowchart of making tea');
+  await r.idle();
+  assert.equal(r.requests.length, 1, 'one reply is enough');
+  assert.equal(b.shown.at(-1).title, 'Tea');
+  assert.match(r.captions.at(-1), /Here it is/);
+  // Nonsense stops the reply before it can claim to be done.
+  r.script.push({ text: 'diagram gantt Move\n| Pack the boxes\ndone Your plan is ready.\n' }, { text: 'diagram gantt Move\n| Pack: week 1 - 2\ndone Now it is.\n' });
+  await r.talk.submit('make a plan for moving house');
+  await r.idle();
+  assert.match(r.lastText(), /a plan needs lines such as/);
+  assert.match(r.captions.at(-1), /Now it is/);
+  assert.equal(b.shown.at(-1).title, 'Move');
+  // A conversation that starts afresh knows the board.
+  r.agent.previousId = null;
+  await r.talk.submit('add a day for cleaning to the plan');
+  await r.idle();
+  assert.match(r.lastText(), /On the board: diagram gantt Move/);
+});
+
+test('an interrupted diagram stays as far as it got', () => {
+  const b = board(), s = new Sketch(b);
+  s.begin('steps Tea');
+  s.add('Boil');
+  s.add('Pour');
+  s.settle();
+  assert.ok(!b.shown.at(-1).growing);
+  assert.equal(s.draft, null);
+  s.begin('steps Nothing');
+  s.settle(); // nothing to show is no reason to fail
+  assert.equal(b.shown.length, 1);
+});
+
+test('a chart becomes another kind at a word, without asking the model', () => {
+  const act = (s) => boardPhrase(s);
+  assert.deepEqual(act('Make it a pie chart'), { act: 'kind', arg: 'pie' });
+  assert.deepEqual(act('Bob, turn the chart into a line chart please'), { act: 'kind', arg: 'line' });
+  assert.deepEqual(act('change that to a bar graph instead'), { act: 'kind', arg: 'bar' });
+  assert.deepEqual(act('make the chart a table'), { act: 'kind', arg: 'table' });
+  assert.deepEqual(act('flip the diagram'), { act: 'turn' });
+  assert.deepEqual(act('show me the diagram again'), { act: 'again' });
+  for (const s of ['make it a table', 'make me a pie chart', 'make a pie chart of my expenses', 'show me a line chart', 'turn it off']) assert.equal(act(s), null, s);
+  const b = board(), s = new Sketch(b);
+  write(s, 'flow Tea', 'Boil -> Pour', 'Pour -> Drink');
+  const { scene } = b.shown.at(-1), tall = scene.h > scene.w;
+  assert.ok(s.turn());
+  assert.notEqual(b.shown.at(-1).scene.h > b.shown.at(-1).scene.w, tall);
+});

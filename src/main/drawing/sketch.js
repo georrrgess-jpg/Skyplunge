@@ -1,0 +1,179 @@
+'use strict';
+// The diagram that Bob is drawing: takes its lines as the model writes them, shows
+// it growing on the board, and changes one that is already there.
+const { render } = require('./index');
+const { header, item, pair, arrows, keyOf } = require('./parse');
+
+const PACE = 130; // between two looks at a growing diagram
+const CHARTS = ['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'table', 'progress'], CHAINS = ['steps', 'cycle', 'timeline', 'pyramid', 'funnel'], WEBS = ['flow', 'net'], TREES = ['tree', 'mind'];
+const FAMILIES = [CHARTS, CHAINS, WEBS, TREES];
+
+/** What a line is about: the name before its colon, or the two ends of its arrow. */
+function topic(line) {
+  const cut = arrows(line);
+  if (cut.arrows.length === 1) return `${keyOf(item(cut.parts[0]).label)} > ${keyOf(item(pair(cut.parts[1])[0]).label)}`;
+  return cut.arrows.length ? null : keyOf(item(pair(line.replace(/\|/, ':'))[0]).label);
+}
+
+class Sketch {
+  constructor(board) {
+    this.board = board;
+    this.count = 0;
+    this.last = null; // { id, head, lines, title } what was drawn last, also after it was put away
+    this.draft = null;
+    board.onLook?.(() => this.redraw());
+  }
+
+  /** @param head "flow Coffee order", or "edit" with changes to follow */
+  begin(head) {
+    if (this.draft) this.drop();
+    this.board.warm?.(); // the window opens while the first lines are being written
+    // All in one line: "bar Sales | Q1: 12 | Q2: 15"
+    const [first, ...rest] = head.replace(/\\n/g, '\n').split(/\n|\s\|\s/).map((s) => s.trim());
+    const change = /^(?:edit|change|update)\b\s*([^]*)$/i.exec(first);
+    this.draft = { head: change ? change[1] : first, edit: !!change, lines: [], id: null };
+    rest.filter(Boolean).forEach((l) => this.add(l));
+  }
+
+  add(line) {
+    const { draft } = this;
+    if (!draft) throw new Error('a line starting with | belongs under a diagram command');
+    draft.lines.push(line);
+    if (draft.edit || draft.timer) return;
+    draft.timer = setTimeout(() => {
+      draft.timer = null;
+      if (this.draft === draft) this.peek();
+    }, PACE);
+  }
+
+  drop() {
+    clearTimeout(this.draft?.timer);
+    this.draft = null;
+  }
+
+  /** The model was interrupted: what it had written so far stays. */
+  settle() {
+    if (!this.draft) return;
+    try {
+      this.finish();
+    } catch {}
+  }
+
+  /** What is there so far. A half-written diagram may make no sense yet, which is no reason to complain. */
+  peek() {
+    try {
+      this.put({ head: this.draft.head, lines: this.draft.lines }, true);
+    } catch {}
+  }
+
+  /** @returns what the model should know, as short sentences; throws when nothing can be drawn */
+  finish() {
+    const { draft } = this;
+    if (!draft) return [];
+    this.drop();
+    const next = draft.edit ? this.changed(draft) : { head: draft.head, lines: draft.lines };
+    if (!next.lines.length) throw new Error('the lines of the diagram are missing; write each on a line of its own starting with "| "');
+    return this.put(next, false);
+  }
+
+  /** The same diagram moves into its new shape; another one replaces it. */
+  idFor({ head, lines }) {
+    const now = this.board.current?.(), { last } = this;
+    if (!last || now?.id !== last.id) return `diagram${++this.count}`;
+    const same = lines.filter((l) => last.lines.includes(l)).length;
+    return keyOf(header(head).title) === keyOf(last.title) || same >= Math.min(lines.length, last.lines.length) * 0.4 ? last.id : `diagram${++this.count}`;
+  }
+
+  picture() {
+    const now = this.board.current?.();
+    if (now?.kind !== 'picture' || !now.image) return this.last?.picture;
+    // The size is in the first bytes of a PNG.
+    const png = now.image.startsWith('data:image/png;base64,') && Buffer.from(now.image.slice(22, 62), 'base64');
+    return { href: now.image, w: png ? png.readUInt32BE(16) : 1024, h: png ? png.readUInt32BE(20) : 1024 };
+  }
+
+  put({ head, lines }, growing) {
+    const picture = this.picture();
+    const made = render(head, lines, { dark: this.board.isDark?.(), accent: this.board.accent?.(), picture, growing });
+    const id = (growing && this.draft?.id) || this.pending || this.idFor({ head, lines });
+    this.pending = growing ? id : null;
+    if (growing) this.draft.id = id;
+    this.board.show({ id, kind: 'diagram', title: made.title || lines[0]?.slice(0, 40) || 'Diagram', source: `diagram ${head}\n${lines.map((l) => `| ${l}`).join('\n')}`, svg: made.svg, scene: made.scene, growing });
+    if (!growing) this.last = { id, head, lines, title: made.title, kind: made.kind, picture: made.kind === 'parts' ? picture : null };
+    return made.problems.slice(0, 4);
+  }
+
+  /** Paper or colour have changed. */
+  redraw() {
+    if (this.draft || !this.last || this.board.current?.()?.id !== this.last.id) return;
+    this.pending = this.last.id;
+    this.put(this.last, false);
+  }
+
+  /** Takes the last diagram and changes it: "+ line", "- words", "old => new", and another kind or title in the head. */
+  changed({ head, lines: changes }) {
+    if (!this.last) throw new Error('there is no diagram to change yet; draw it with "diagram KIND TITLE" first');
+    let lines = [...this.last.lines], title = this.last.head;
+    const lost = [];
+    for (const c of changes) {
+      const m = /^\s*([+-])\s+([^]*)$/.exec(c), swap = !m && /^\s*(.+?)\s*=>\s*(.*)$/.exec(c);
+      if (m?.[1] === '-') {
+        const word = m[2].toLowerCase().trim(), exact = lines.filter((l) => topic(l) === keyOf(m[2]));
+        const gone = exact.length ? exact : lines.filter((l) => l.toLowerCase().includes(word));
+        if (!gone.length) lost.push(m[2]);
+        lines = lines.filter((l) => !gone.includes(l));
+      } else if (swap) {
+        const was = swap[1].toLowerCase(), put = (s) => {
+          let out = '', from = 0;
+          for (let i; (i = s.toLowerCase().indexOf(was, from)) >= 0; from = i + was.length) out += s.slice(from, i) + swap[2];
+          return out + s.slice(from);
+        };
+        const next = lines.map(put), newer = put(title);
+        if (newer === title && next.every((l, i) => l === lines[i])) lost.push(swap[1]);
+        (lines = next), (title = newer);
+      } else {
+        // A line about something that is there already replaces it.
+        const text = m ? m[2] : c, about = topic(text), at = about ? lines.findIndex((l) => topic(l) === about) : -1;
+        if (at >= 0) lines[at] = text;
+        else lines.push(text);
+      }
+    }
+    if (head.trim()) {
+      const now = header(title), want = header(head);
+      title = `${want.kind ? want.given : now.given || now.kind || ''}${want.color || now.color ? ` +${want.color || now.color}` : ''}${(want.right ?? now.right) === undefined ? '' : (want.right ?? now.right) ? ' +right' : ' +down'} ${want.title || now.title}`.trim();
+    }
+    if (lost.length) throw new Error(`"${lost[0]}" is not in the diagram. It is:\ndiagram ${this.last.head}\n${this.last.lines.map((l) => `| ${l}`).join('\n')}\n`);
+    this.pending = this.board.current?.()?.id === this.last.id ? this.last.id : null;
+    return { head: title, lines };
+  }
+
+  /** The same facts as another kind, when they fit. @returns whether it was done */
+  turnInto(kind) {
+    const { last } = this;
+    const plain = { hbar: 'bar', column: 'bar' }[kind] || kind;
+    if (!last || (last.kind === kind && plain === kind) || !FAMILIES.some((f) => f.includes(plain) && f.includes(last.kind))) return false;
+    this.begin(`edit ${kind}`);
+    this.finish();
+    return true;
+  }
+
+  /** Brings back what was put away. */
+  again() {
+    if (!this.last) return false;
+    this.pending = this.last.id;
+    this.put(this.last, false);
+    return true;
+  }
+
+  /** Down or across. */
+  turn() {
+    const { last } = this;
+    if (!last || !['flow', 'net', 'tree', 'bar'].includes(last.kind)) return false;
+    const { w, h } = this.board.current?.()?.scene || { w: 1, h: 1 };
+    this.begin(`edit +${(header(last.head).right ?? (last.kind === 'bar' ? false : w > h)) ? 'down' : 'right'}`);
+    this.finish();
+    return true;
+  }
+}
+
+module.exports = { Sketch, FAMILIES };

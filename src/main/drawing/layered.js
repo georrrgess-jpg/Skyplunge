@@ -6,6 +6,7 @@ const { solve } = require('./simplex');
 
 const GAP = 34; // between neighbours in a layer
 const LANE = 13; // between parallel lines
+const JOG = 46; // a sideways step shorter than this looks like a mistake
 const CLEAR = 20; // from a box to the first line that turns
 const PAD = 18; // inside a group
 
@@ -553,7 +554,7 @@ function settle(x, limits, pulls, all) {
     for (const k of list) for (const [j, , , loose] of near[k]) if (!set.has(j) && !loose && Math.abs(x[j] - x[k]) < 0.01) set.add(j), list.push(j);
     return list;
   };
-  const steps = () => pulls.reduce((c, p) => c + (!p.near && Math.abs(x[p.b] - x[p.a]) > 0.01 && Math.abs(x[p.b] - x[p.a]) < 26 ? 1 : 0), 0);
+  const steps = () => pulls.reduce((c, p) => c + (!p.near && Math.abs(x[p.b] - x[p.a]) > 0.01 && Math.abs(x[p.b] - x[p.a]) < JOG ? 1 : 0), 0);
   const shift = (list, d) => {
     const set = new Set(list), before = steps();
     for (const i of set) {
@@ -570,7 +571,7 @@ function settle(x, limits, pulls, all) {
   for (let round = 0; round < 3; round++) {
     for (const p of pulls) {
       const d = x[p.b] - x[p.a];
-      if (p.near || Math.abs(d) < 0.01 || Math.abs(d) > 26) continue;
+      if (p.near || Math.abs(d) < 0.01 || Math.abs(d) > JOG) continue;
       const above = block(p.a, 'up'), below = block(p.b, 'down');
       const [one, two] = above.length <= below.length ? [[above, d], [below, -d]] : [[below, -d], [above, d]];
       if (!shift(...one)) shift(...two);

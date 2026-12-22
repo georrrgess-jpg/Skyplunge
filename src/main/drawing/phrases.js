@@ -23,9 +23,19 @@ const RULES = [
   [new RegExp(`^(?:make|turn|switch) (?:${IT}) (?:to )?(?:dark|light|white|black)(?: mode)?$|^(?:use )?(?:a )?(?:dark|light) (?:background|mode) (?:for|on) ${NAMED}$`), 'look', true],
 ];
 
+const KINDS = { bar: 'bar', column: 'column', 'horizontal bar': 'hbar', line: 'line', area: 'area', pie: 'pie', donut: 'donut', doughnut: 'donut', ring: 'donut', stacked: 'stacked', 'stacked bar': 'stacked', table: 'table', 'mind map': 'mind', mindmap: 'mind', tree: 'tree', 'org chart': 'tree', cycle: 'cycle', timeline: 'timeline', pyramid: 'pyramid', funnel: 'funnel', process: 'steps' };
+const TURN = new RegExp(`^(?:make|turn|change|show|convert|switch) (?:${IT}) (?:into |to |as |in )?(?:an? |the )?(${Object.keys(KINDS).sort((a, b) => b.length - a.length).join('|')})(?: chart| graph| diagram)?(?: instead)?$`);
+const SIDEWAYS = new RegExp(`^(?:turn|flip|make|rotate|lay) (?:${IT}) (?:sideways|horizontal|vertical|on its side|the other way(?: (?:round|around))?)$|^flip ${IT}$`);
+const AGAIN = new RegExp(`^(?:show|open|bring) (?:me )?(?:back )?(?:the|that|my|your)(?: last)? ${THING}(?: again| back| up)+$`);
+
 /** @returns { act, arg } or null */
 function boardPhrase(text, { inked = false } = {}) {
   const t = String(text).toLowerCase().replace(/[.!?,]+/g, ' ').replace(/^(?:\s*(?:hey |ok(?:ay)? )?bob\b)?\s*(?:(?:can|could|would) you |please |now |and |ok(?:ay)? )*/, '').replace(/\s+/g, ' ').trim().replace(/(?: (?:please|for me|now|thanks|thank you|bob))+$/, '');
+  const turn = TURN.exec(t);
+  // "Make it a table" may well be about their document.
+  if (turn && (turn[1] !== 'table' || new RegExp(NAMED).test(t))) return { act: 'kind', arg: KINDS[turn[1]] };
+  if (SIDEWAYS.test(t)) return { act: 'turn' };
+  if (AGAIN.test(t)) return { act: 'again' };
   for (const [re, act, careful] of RULES) {
     if (!re.test(t)) continue;
     // "Make it bigger" is about the bubble that Bob drew last, unless they name the diagram.
@@ -40,7 +50,7 @@ function boardPhrase(text, { inked = false } = {}) {
 }
 
 /** For session.use: does these things at once, as long as something is on the board. */
-function boardSkill({ board, talk, agent, input }) {
+function boardSkill({ board, sketch, talk, agent, input }) {
   const does = {
     copy: async () => (await board.copy(), 'Copied. You can paste it anywhere.'),
     copysvg: async () => (await board.copy(null, 'svg'), 'Copied as SVG.'),
@@ -49,6 +59,10 @@ function boardSkill({ board, talk, agent, input }) {
     close: async () => (board.close(), 'Put away.'),
     view: async (how) => (board.view(how), ''),
     look: async (dark) => (board.look(dark), ''),
+    // Null passes the wish on to the model, for whom it may still make sense.
+    kind: async (kind) => (sketch?.turnInto(kind) ? '' : null),
+    turn: async () => (sketch?.turn() ? '' : null),
+    again: async () => (sketch?.again() ? '' : null),
     insert: async () => {
       await board.copy();
       const front = input.listWindows().find((w) => w.front);
@@ -59,16 +73,15 @@ function boardSkill({ board, talk, agent, input }) {
   };
   return {
     match(text) {
-      const on = board.current();
-      if (!on) return null;
-      const found = boardPhrase(text, { inked: talk.inked });
-      if (!found) return null;
+      const on = board.current(), found = boardPhrase(text, { inked: talk.inked });
+      if (!found || (found.act === 'again' ? on || !sketch?.last : !on)) return null;
+      if (/^(?:kind|turn)$/.test(found.act) && on.kind !== 'diagram') return null;
       return {
         care: found.act === 'insert' || found.act === 'close' ? 'certain' : 'soon',
         run: async () => {
           try {
             const answer = await does[found.act](found.arg);
-            return { answer };
+            return answer === null ? null : { answer };
           } catch (e) {
             if (e.refused) return { answer: 'Okay, I won’t.' };
             if (found.act !== 'insert') return { answer: 'That did not work, sorry. Please try it once more.' };

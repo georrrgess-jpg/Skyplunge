@@ -377,6 +377,8 @@ class Agent extends EventEmitter {
       context.push('[Earlier in this session]\n' + this.history.map((h) => `${h.role}: ${h.text}`).join('\n'));
     }
     if (!this.previousId && this.facts.length) context.push(`[Your notes: ${this.facts.join(' | ')}]`);
+    const board = !this.previousId && this.onBoard?.(); // Bob's own drawing is not in the screenshot
+    if (board) context.push(`[${board}]`);
     if (!this.previousId && this.steps && !this.steps.shown) {
       context.push(`[Your plan: ${this.steps.list.map((s, i) => `${i + 1}. ${s}${i + 1 < this.steps.at ? ' (finished)' : i + 1 === this.steps.at ? ' (working on this)' : ''}`).join('  ')}]`);
     }

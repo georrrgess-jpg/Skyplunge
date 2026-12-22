@@ -37,20 +37,20 @@ const DRAW = {
   progress: charts.progress,
   kpi: charts.kpi,
   info,
-  flow: (scene, lines, head, problems) => graph(scene, { ...head, ...readGraph(lines, {}, problems) }),
-  net: (scene, lines, head, problems) => graph(scene, { ...head, ...readGraph(lines, { net: true }, problems) }, { net: true }),
+  flow: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, {}, problems) }, o),
+  net: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, { net: true }, problems) }, { ...o, net: true }),
 };
 
 /**
  * @param head the first line without the command: "flow Coffee order"  @param lines the body
  * @returns { scene, svg, title, kind, problems }; throws, in one helpful line, when nothing can be drawn
  */
-function render(head, lines, { dark = false, accent, picture } = {}) {
+function render(head, lines, { dark = false, accent, picture, growing } = {}) {
   const h = header(head), problems = [];
   const kind = h.kind || guessKind(lines);
   const theme = makeTheme({ dark, accent, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
-  const drawn = DRAW[kind](scene, lines, h, problems, { picture });
+  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing });
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
   return { scene: page, svg: toSvg(page), title: h.title, kind, problems };
 }

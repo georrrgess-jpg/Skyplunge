@@ -128,12 +128,13 @@ function place(nodes, edges, groups, theme, right) {
 }
 
 /** @param model { title, source, nodes, edges, groups, right }  @param net a map of a system: icons for everybody, groups in colour */
-function graph(scene, model, { net = false } = {}) {
+function graph(scene, model, { net = false, growing = false } = {}) {
   const t = scene.theme;
   const { nodes, edges, groups } = model;
   const count = (id, side) => edges.filter((e) => e[side] === id).length;
   const hueOf = new Map(groups.map((g, i) => [g.id, g.color ?? i]));
-  const flows = !net && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
+  // While lines still arrive nobody knows which boxes will be the ends.
+  const flows = !net && !growing && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
   for (const n of nodes) {
     n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (!count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
     if (net && !n.icon) n.icon = guessIcon(n.label) || (n.sub && guessIcon(n.sub)) || null;

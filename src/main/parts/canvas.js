@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { boardSkill } = require('../drawing/phrases');
+const { Sketch } = require('../drawing/sketch');
 
 const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
@@ -257,7 +258,15 @@ module.exports = (ctx) => {
     onLook: (fn) => (heardLook.add(fn), () => heardLook.delete(fn)),
     warm: open,
   };
-  talk.use?.(boardSkill({ board: api, talk, agent, input }));
+  const sketch = (agent.sketch = new Sketch(api));
+  agent.on?.('finished', () => sketch.settle());
+  /** What the model is told of the board when a conversation starts afresh. */
+  agent.onBoard = () => {
+    if (!item || item.waiting || !(item.svg || item.image)) return '';
+    const source = String(item.source || '').slice(0, 2400);
+    return `On the board over the screen, not in the screenshot: the ${item.kind} "${String(item.title).slice(0, 80)}".${source ? ` You made it with:\n${source}\n` : ''}`;
+  };
+  talk.use?.(boardSkill({ board: api, sketch, talk, agent, input }));
   return api;
 };
 module.exports.fileName = fileName;
