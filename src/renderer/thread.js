@@ -2,10 +2,12 @@
 // It swells with your voice, runs while he thinks, fills up as a plan is done,
 // and lies still, undrawn, for the rest of the day.
 import { themeFor } from './themes.js';
+import { sameBeat } from './bob.js';
 
 const TAU = Math.PI * 2;
 const HEIGHT = 30, BASE = HEIGHT - 1.5; // the line itself, in the lowest pixels
 const MOVING = new Set(['thinking', 'acting', 'drawing', 'asking']);
+const SLOW = new Set(['acting', 'drawing', 'asking']); // light that takes its time needs only every other frame
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const pale = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
@@ -56,6 +58,7 @@ export class Thread {
   }
 
   frame(t) {
+    if (this.steady && SLOW.has(this.mode) && sameBeat(t, this.last)) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
     const dt = Math.min(0.05, Math.max(0.001, (t - this.last) / 1000));
     this.last = t;
     this.time += dt;
@@ -74,7 +77,9 @@ export class Thread {
     const goal = this.plan ? this.plan.at - 0.5 : 0;
     this.fill = Math.abs(goal - this.fill) < 0.004 || calm ? goal : ease(this.fill, goal, 6);
     this.draw();
-    busy ||= this.width !== this.to || this.swell > 0 || this.fill !== goal || (MOVING.has(this.mode) && !calm) || (this.mode === 'hearing' && !calm);
+    busy ||= this.width !== this.to || this.swell > 0 || this.fill !== goal;
+    this.steady = !busy; // nothing but the slow light is moving
+    busy ||= (MOVING.has(this.mode) && !calm) || (this.mode === 'hearing' && !calm);
     this.raf = busy ? requestAnimationFrame((n) => this.frame(n)) : null;
   }
 

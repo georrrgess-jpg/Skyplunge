@@ -26,7 +26,10 @@ const STATE_MOOD = {
   yielding: 'ready', watching: 'hearing', asking: 'asking', error: 'sorry', done: 'happy', wave: 'wave', happy: 'happy',
 };
 const BUSY = new Set(['thinking', 'acting', 'drawing', 'hearing', 'asking']); // these never stand still
-const QUIET_MS = 1000 / 31; // small idle movements don't need every frame
+const QUICK = new Set(['thinking', 'hearing']); // and these move fast enough to need every frame
+const QUIET_MS = 1000 / 31; // slow light looks the same at half the work, and he can be busy for minutes
+/** The same moments for everything on the page, so that Bob and his thread share a picture instead of taking turns. */
+export const sameBeat = (a, b) => Math.floor(a / QUIET_MS) === Math.floor(b / QUIET_MS);
 
 const TAU = Math.PI * 2;
 const WHITE = [255, 255, 255], RED = [255, 62, 84];
@@ -176,7 +179,7 @@ export class Bob {
     if (this.dpr !== (window.devicePixelRatio || 1)) this.resize();
     const since = t - this.last;
     const lively = this.lively();
-    if (!lively && since < QUIET_MS - 2) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
+    if (!lively && sameBeat(t, this.last)) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
     this.last = t;
     this.step(clamp(since / 1000, 0.001, 0.05), t / 1000);
     this.draw(t / 1000);
@@ -194,10 +197,11 @@ export class Bob {
 
   /** Is he doing something that needs every frame? */
   lively() {
-    return (BUSY.has(this.mood) && !this.calm?.matches) || this.speaking || this.smoothLevel > 0.02 || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
+    return (QUICK.has(this.mood) && !this.calm?.matches) || this.speaking || this.smoothLevel > 0.02 || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
   }
 
   moving() {
+    if (BUSY.has(this.mood) && !this.calm?.matches) return true;
     if (this.blink > 0 || this.wink > 0 || this.winkSoon > 0 || this.fancy || Math.abs(this.bounce) + Math.abs(this.bounceV) > 0.004) return true;
     if (this.orbit + this.sweep > 0.01) return true;
     const to = this.gaze(0);
