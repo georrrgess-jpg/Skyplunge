@@ -273,3 +273,18 @@ test('the journal: old jobs go, and copies never take more than their room', asy
   assert.equal(j.jobs.length, 0);
   assert.deepEqual(fs.readdirSync(path.join(b.dir, 'j')).filter((n) => n.endsWith('.jsonl')), []);
 });
+
+test('an editor that shows the whole path names the document itself, and what is said to the model stays short', async (t) => {
+  const b = await bob(t, { 'Documents/a.txt': 'before' });
+  const file = b.at('Documents/a.txt');
+  b.input.windows = [{ id: 5, title: `*${file} - Notepad++`, exe: 'notepad++', front: true }];
+  b.input.onKey = (k) => k === 'ctrl+s' && fs.writeFileSync(file, 'after');
+  b.script.push({ text: 'type x\nkey ctrl+s\ndone Saved.\n' });
+  await b.tell('Put an x in there');
+  await b.tell('undo everything you just did');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'before');
+  for (const name of ['disk', 'undo']) {
+    const { section, brief } = require(`../src/main/packs/${name}`);
+    assert.ok(section.split(/\s+/).length <= 70 && !brief, name);
+  }
+});

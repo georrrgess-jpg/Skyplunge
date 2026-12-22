@@ -149,6 +149,7 @@ async function replace(file, by) {
     await hands.patiently(() => fs.promises.rename(tmp, file), path.basename(file));
   } catch (e) {
     await fs.promises.unlink(tmp).catch(() => {});
+    if (hands.HELD.has(e.code)) throw new Error(`“${path.basename(file)}” is still open in its program; close it there and undo this once more`);
     throw e;
   }
 }

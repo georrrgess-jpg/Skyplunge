@@ -91,4 +91,4 @@ async function stamp(file) {
 }
 const unchanged = (now, then) => !!now && !!then && (now.dir ? !!then.dir : now.size === then.size && Math.abs(now.time - then.time) < 2);
 
-module.exports = { move, copy, free, folder, stamp, unchanged, taken, plain, patiently };
+module.exports = { move, copy, free, folder, stamp, unchanged, taken, plain, patiently, HELD };

@@ -8,12 +8,12 @@ const pack = (module.exports = {
   order: 64,
   when: /\b(?:files?|folders?|directory|downloads|desktop|recycle bin|rename|renaming|zip|(?:my|the|these|those|all|in) (?:documents|photos|pictures|pics|images|videos|music|screenshots|pdfs)|invoices|receipts|scans|tidy|duplicates|installers?)\b/i,
   section: `# Files
-\`disk\` does any number of files in one line, without File Explorer. It asks the user itself.
+\`disk\` does many files in one line, better than File Explorer, and asks the user itself.
 disk list FOLDER
-disk rename FILES => NAME   {n} {nn} {date} taken, {name}, {name/old/new}; endings stay
-disk move FILES => FOLDER   also copy; {year}\\{month} works
+disk rename FILES => NAME   {n} {nn} {date} {name} {name/old/new}; endings stay
+disk move FILES => FOLDER   or copy; {year}\\{month}
 disk bin FILES. disk folder PATH. disk text FILE: TEXT. disk zip FILES => FILE.zip
-FILES: Downloads\\*.pdf | a.png, \`here\\*\` for the folder in front, +older:30d, +bigger:100mb. \`disk check …\` only tells.`,
+FILES: Downloads\\*.pdf | a.png, \`here\\*\` in front, +older:30d, +bigger:100mb. \`disk check …\` only tells.`,
   ops: {
     disk: {
       quiet: true,

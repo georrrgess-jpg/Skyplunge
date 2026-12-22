@@ -127,7 +127,7 @@ class Watch {
       for (const file of found) {
         if (job.steps.some((s) => s.op === 'doc' && same(s.file, file))) continue;
         const before = await mark(file), copy = await this.journal.keep(job, file);
-        if (copy) this.journal.step(job, { op: 'doc', file, copy, before, pending: true });
+        if (copy) this.journal.step(job, { op: 'doc', win: id, file, copy, before, pending: true });
       }
     }).catch((e) => console.error('Could not keep a copy:', e.message));
     this.docs.set(id, work);
@@ -139,6 +139,7 @@ class Watch {
     const title = pageTitle(w.title).replace(/^[*●•]\s*/, '');
     const name = title.split(/\s+[-–—]\s+(?=[^-–—]*$)/)[0].replace(/\s*(?:\[[^\]]*\]|\((?:read-only|protected view|[^)]*mode)\)|[-–—]\s*(?:saved|protected view|read-only|compatibility mode|autorecovered).*)$/gi, '').trim();
     if (!name || name === title || /^(?:untitled|document\d*|book\d*|presentation\d*|new tab)$/i.test(name)) return [];
+    if (path.isAbsolute(name)) return (await look(name)) ? [name] : []; // some editors show the whole path
     const hits = (await this.files.find(name)).filter((h) => h.score === 3);
     const program = { excel: /\.(?:xlsx?|csv|tsv|ods)$/i, word: /\.(?:docx?|rtf|odt|txt)$/i, powerpoint: /\.(?:pptx?|odp)$/i }[appOf(w)];
     return hits.map((h) => h.file).filter((f) => !program || program.test(f)).slice(0, 4);
@@ -215,17 +216,17 @@ class Watch {
     const letters = LETTERS.has(cmd.op) || combos(cmd).some((k) => EDITS.test(k)), id = String(w.id);
     const kept = this.typed.get(id);
     if (letters && kept?.first && !kept.step) kept.step = this.journal.step(job, { op: 'typed', win: id, exe: kept.exe, title: w.title, before: kept.first });
-    else if ((letters && !kept?.first) || POINTS.has(cmd.op)) this.acted(job, w.title);
+    else if ((letters && !kept?.first) || POINTS.has(cmd.op)) this.acted(job, w);
     // Without a question first, as with approval switched off, nobody else notices what went out.
     const sent = (cmd.op === 'click' || cmd.op === 'press') && labelRisk(cmd.name || cmd.label || cmd.names?.[0]);
     if (sent) this.out(`“${String(cmd.name || cmd.label || cmd.names[0]).slice(0, 40)}” in ${pageTitle(w.title).slice(0, 40)}`);
   }
 
-  acted(job, title) {
-    const name = pageTitle(title).split(/\s+[-–—|]\s+/).at(-1).slice(0, 60);
+  acted(job, w) {
+    const name = pageTitle(w.title).split(/\s+[-–—|]\s+/).at(-1).slice(0, 60);
     if (!name || this.acts.has(name)) return;
     this.acts.add(name);
-    this.journal.step(job, { op: 'acts', title: name });
+    this.journal.step(job, { op: 'acts', win: String(w.id), title: name });
   }
 
   page(target) {
@@ -273,6 +274,8 @@ class Watch {
       const now = await mark(step.file).catch(() => null);
       const same = !now || (now.size === step.before.size && now.hash === step.before.hash);
       this.journal.mark(job, step, same ? { pending: false, failed: true } : { pending: false, after: now });
+      // With the document as it was, there is nothing left of what he pressed in its window.
+      if (!same) for (const s of job.steps.filter((x) => x.op === 'acts' && x.win === step.win && !x.failed)) this.journal.mark(job, s, { failed: true });
       if (same) await fs.promises.unlink(step.copy).catch(() => {});
     }
   }

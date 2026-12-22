@@ -9,7 +9,7 @@ const dayOf = (at) => {
 };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const room = (bytes) => (bytes < 1e5 ? '' : ` The copies take ${bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`}.`);
-const ENDED = { stopped: 'You stopped it', failed: 'It ran into a problem', cut: 'It was cut short' };
+const ENDED = { stopped: 'you stopped it', failed: 'it ran into a problem', cut: 'it was cut short' };
 
 export async function mount(el, { call, on, ui }) {
   const { h, head, group, row, button, empty, icon, toast } = ui;
@@ -20,7 +20,7 @@ export async function mount(el, { call, on, ui }) {
   el.append(head('History and undo', 'Everything I did for you lately. If something turned out wrong, take the whole job back. I look first whether you have changed anything since, and leave that alone.'), body);
 
   const failed = (e) => toast(e.message);
-  const lines = (title, all) => all.length > 0 && h('div', {}, h('p', { class: 'note' }, title), ...all.map((t) => h('p', {}, t)));
+  const lines = (all) => all.map((t) => h('div', {}, t));
 
   async function look(job, redo) {
     if (open?.id === job.id) open = null;
@@ -54,22 +54,25 @@ export async function mount(el, { call, on, ui }) {
     const go = button(redo ? 'Do it again' : 'Take it back', () => turn(job, redo), 'main');
     go.dataset.first = '';
     const can = found.does.length > 0;
-    return h('div', { class: 'row' }, h('div', { class: 'grow' },
-      can ? lines(redo ? 'This happens again' : 'After this', found.does) : h('p', {}, redo ? 'There is nothing I could do again.' : 'There is nothing I could take back any more.'),
-      lines('This stays as it is', found.stays),
-      h('div', { class: 'acts' }, can && go, button(can ? 'Leave it' : 'Close', () => look(job)))));
+    return [
+      row({
+        title: can ? (redo ? 'This will happen again' : 'After this') : redo ? 'There is nothing I could do again' : 'There is nothing I could take back any more', sub: can && lines(found.does),
+        acts: [can && go, button(can ? 'Leave it' : 'Close', () => look(job))].filter(Boolean),
+      }),
+      found.stays.length > 0 && row({ title: 'This stays as it is', sub: lines(found.stays) }),
+    ].filter(Boolean);
   }
 
   function jobRow(job) {
     const what = job.did.length ? job.did.join('. ') : job.said || 'Nothing that changed anything';
-    const facts = [clock(job.at), job.scheduled && 'from your task list', job.cost && (job.cost === 'free' ? 'free' : `cost ${job.cost}`), ENDED[job.outcome]].filter(Boolean).join(' · ');
+    const facts = [clock(job.at), job.scheduled && 'from your task list', job.cost && (job.cost === 'free' ? 'free' : `cost ${job.cost}`), ENDED[job.outcome], job.undone > 0 && !job.undo && 'taken back', job.running && 'still on it'].filter(Boolean).join(' · ');
     const redo = !job.undo && job.redo;
     const r = row({
       mark: icon(...(job.undone && !job.undo ? BACK : job.instant ? FLASH : job.outcome === 'done' ? TICK : CLOCK)), title: job.text || 'Something you asked for', sub: what,
-      acts: [job.undone > 0 && !job.undo && h('span', { class: 'tag' }, 'Taken back'), job.running ? h('span', { class: 'tag good' }, 'Still on it') : (job.undo || redo) && button(redo ? 'Redo' : 'Undo', () => look(job, redo))],
+      acts: job.running ? [] : [(job.undo || redo) && button(redo ? 'Redo' : 'Undo', () => look(job, redo))].filter(Boolean),
     });
     r.querySelector('.grow').append(h('div', { class: 'sub' }, facts));
-    return open?.id === job.id ? [r, panel(job)] : [r];
+    return open?.id === job.id ? [r, ...panel(job)] : [r];
   }
 
   async function show() {
