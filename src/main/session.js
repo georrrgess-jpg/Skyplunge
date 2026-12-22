@@ -2,12 +2,13 @@
 // One "press the button and talk" session: speech in, decisions about who
 // handles it (this machine or the model), and state out to the interface.
 const EventEmitter = require('events');
-const { plan, planEarly, isStop, isUnfinished, clean } = require('./local');
+const { plan, planEarly, careFor, isStop, isUnfinished, clean } = require('./local');
 const { findWindow, isBrowser } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
+const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Session extends EventEmitter {
@@ -22,8 +23,8 @@ class Session extends EventEmitter {
     this.resetSpeech();
     this.stt = new Transcriber(() => settings.key());
     this.stt.on('partial', (t) => this.onPartial(t));
-    this.stt.on('final', (t) => this.onFinal(t));
-    this.stt.on('revised', (t) => this.onRevised(t));
+    this.stt.on('final', (t, turn) => this.onFinal(t, turn));
+    this.stt.on('revised', (t, turn) => this.onRevised(t, turn));
     this.stt.on('lost', () => {
       this.resetSpeech();
       this.emit('transcript', { text: '', final: true });
@@ -31,7 +32,13 @@ class Session extends EventEmitter {
     this.stt.on('error', (e) => this.fail(e));
     this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
 
-    this.stt.isKnown = (t) => !this.agent.running && !this.held && plan(t, this.env).complete;
+    this.stt.patience = (t) => {
+      if (this.agent.approval) return null; // a yes must be the whole answer
+      if (this.agent.running || this.held) return 110;
+      const p = plan(t, this.env);
+      const wait = PATIENCE[careFor(p)];
+      return p.complete || wait === null ? wait : 110;
+    };
 
     agent.on('cost', (usd) => this.addCost(usd));
     agent.on('state', (state, detail) => this.setState(state, detail));
@@ -120,6 +127,8 @@ class Session extends EventEmitter {
     const wasBusy = this.agent.running || this.busy > 0;
     this.epoch++;
     this.early = [];
+    this.held = null;
+    clearTimeout(this.holdTimer);
     this.voice?.stop();
     this.agent.halt();
     this.emit('clear');
@@ -174,19 +183,43 @@ class Session extends EventEmitter {
     }
     // Act while listening: "open Chrome and..." opens Chrome mid-sentence.
     if (this.agent.running || this.held || (this.speaking && this.spoken.length)) return;
-    const fresh = planEarly(text, this.env).slice(this.early.length);
+    if (this.agent.approval) return;
+    let fresh = planEarly(text, this.env).slice(this.early.length);
+    // Nothing that will need a yes may start before the sentence is over.
+    if (this.settings.get('approval') === 'always') {
+      const first = fresh.findIndex((s) => !['open', 'screenshot', 'focus'].includes(s.kind));
+      if (first >= 0) fresh = fresh.slice(0, first);
+    }
     for (const step of fresh) {
       this.early.push(step);
       step.done = this.run([step], { early: true }).then((r) => !r.error);
     }
   }
 
-  onFinal(text) {
+  /** @param turn this utterance; its `outcome` tells a later correction what became of it */
+  onFinal(text, turn = {}) {
     const heard = this.spoken.shift() || {};
     if (!this.active) return;
     const stopped = this.halfStopped;
     this.halfStopped = false;
-    if (heard.overBob && this.voice?.isEcho(text)) text = ''; // he heard himself
+    turn.epoch = this.epoch;
+    turn.outcome = 'dropped';
+    if (heard.overBob && text) {
+      if (this.agent.approval) text = this.answerOverBob(text);
+      else if (this.voice?.isEcho(text)) {
+        // Nearly always his own voice. If he had just asked something, it might have been the answer.
+        if (this.voice.asked()) this.emit('caption', { kind: 'ask', text: `I heard “${text}” while I was talking. Say it again if that was you.`, voice: '' });
+        text = '';
+      }
+    }
+    if (!text) this.early = [];
+    // Checked before joining it to an unfinished sentence: "Send it to the... never mind."
+    if (text && isStop(text) && !this.agent.approval) {
+      turn.outcome = 'stopped';
+      this.emit('transcript', { text, final: true });
+      if (!stopped) this.stopEverything();
+      return;
+    }
     if (this.held) {
       if (text) text = `${this.held.text.replace(/[\s,.…]+$/, '')} ${text}`;
       else return this.waitForMore(this.held);
@@ -194,10 +227,29 @@ class Session extends EventEmitter {
     }
     this.emit('transcript', { text, final: true });
     if (!text || !clean(text)) return;
-    if (stopped && isStop(text)) return;
     // "Open the..." and a breath: wait for the rest instead of guessing.
-    if (!this.agent.approval && !this.early.length && isUnfinished(text)) return this.waitForMore({ text, during: heard.approval });
+    if (!this.agent.approval && !this.agent.running && !this.early.length && isUnfinished(text)) {
+      turn.outcome = 'held';
+      return this.waitForMore({ text, during: heard.approval, turn });
+    }
+    turn.outcome = 'sent';
     this.submit(text, { spoken: true, during: heard.approval });
+  }
+
+  /**
+   * An answer that started while Bob was still asking. His own "send it?" must
+   * never count as a yes, so only words he did not use himself decide.
+   * @returns the answer, or '' when it isn't clear
+   */
+  answerOverBob(text) {
+    const answer = classifyAnswer(text);
+    if (answer === 'other') return this.voice.isEcho(text) ? '' : text;
+    const own = this.voice.unsaid(text);
+    // "Should I..." is easily misheard as "Sure...".
+    const doubtful = /^sure$/i.test(own) && clean(text).split(/\s+/).length > 1;
+    if (!doubtful && classifyAnswer(own) === answer) return own;
+    this.emit('caption', { kind: 'ask', text: 'Was that an answer? Say yes or no.', voice: '' });
+    return '';
   }
 
   waitForMore(held) {
@@ -211,8 +263,12 @@ class Session extends EventEmitter {
   }
 
   /** The finished transcript differs from what Bob already acted on. Rare. */
-  onRevised(text) {
-    if (!this.active || !text || this.agent.approval) return;
+  onRevised(text, turn = {}) {
+    if (!this.active || !text) return;
+    if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything();
+    if (turn.outcome === 'held' && this.held?.turn === turn) return void (this.held.text = text);
+    // What was ignored stays ignored, and a stop since then settled the matter.
+    if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
     this.agent.send(text);
   }
@@ -247,6 +303,12 @@ class Session extends EventEmitter {
     const ran = todo.length ? await this.run(todo, { more: !complete }) : { done: [] };
     const started = early.length ? await Promise.all(early.map((s) => s.done)) : [];
     if (epoch !== this.epoch || !this.active) return;
+    if (ran.refused) {
+      // They said no. The model must not try it another way.
+      if (!ran.why) this.emit('caption', { kind: 'done', text: 'Okay, I won’t.' });
+      if (!this.agent.running) this.setState('ready');
+      return;
+    }
 
     const done = [...early.filter((_, i) => started[i]), ...ran.done];
     const failed = ran.error || (started.includes(false) && 'one of the first steps did not work');
@@ -273,7 +335,7 @@ class Session extends EventEmitter {
         const spoken = steps.filter((s) => s.doing);
         if (spoken.length && epoch === this.epoch && this.active) {
           const line = `${phrase(spoken.map((s) => s.doing))}.`;
-          this.emit('caption', { kind: 'say', text: line, stock: spoken.every((s) => s.app || ['screenshot', 'paste'].includes(s.kind)) });
+          this.emit('caption', { kind: 'say', text: line, stock: spoken.every((s) => s.app || s.kind === 'screenshot' || (s.kind === 'paste' && !s.into)) });
         }
         for (const [i, step] of steps.entries()) {
           if (epoch !== this.epoch || !this.active) return { done, error: 'stopped' };
@@ -286,7 +348,7 @@ class Session extends EventEmitter {
         }
         return { done };
       } catch (e) {
-        return { done, error: e.message };
+        return { done, error: e.message, refused: e.refused, why: e.why };
       } finally {
         this.busy--;
         if (early && this.active && !this.agent.running && !more) this.setState('ready');
@@ -296,48 +358,81 @@ class Session extends EventEmitter {
     return job;
   }
 
+  /** Brings a window to the front and makes sure it got there, so keys can't land elsewhere. */
+  async bring(id) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      this.input.focusWindow(id);
+      for (let i = 0; i < 12; i++) {
+        await sleep(25);
+        if (String(this.input.foreground()) === String(id)) return sleep(60); // let its text box take the cursor
+      }
+    }
+    throw new Error('Windows would not bring that window to the front');
+  }
+
   /** The browser a tab command is about, brought to the front if it isn't already. */
-  async browser(named) {
+  async browser({ browser: named, files, combo } = {}) {
     const list = this.input.listWindows();
     const front = list.find((w) => w.front);
-    const wanted = named && named !== 'browser' ? findWindow(list, named, true) : null;
-    if (named && named !== 'browser' && !wanted) throw new Error(`${named} is not open`);
-    // "This tab" belongs to whatever is in front, unless that is just the desktop.
-    const w = wanted || (front && (!named || isBrowser(front)) ? front : list.find(isBrowser));
-    if (!w) throw new Error('no browser is open');
-    if (!w.front) {
-      this.input.focusWindow(w.id);
-      await sleep(110);
+    if (named && named !== 'browser') {
+      const wanted = findWindow(list, named, true);
+      if (!wanted) throw new Error(`${named} is not open`);
+      if (!wanted.front) await this.bring(wanted.id);
+      return wanted;
     }
+    if (front && (isBrowser(front) || (files && !named && /^(explorer|notepad)$/.test(front.exe)))) return front;
+    // Which tab "the tab" is, from inside another app, takes eyes.
+    if (combo === 'ctrl+w' && !named && front) throw new Error('the window in front has no tabs that a shortcut could close');
+    const w = list.find(isBrowser);
+    if (!w) throw new Error('no browser is open');
+    await this.bring(w.id);
     return w;
   }
 
   async perform(step) {
     const { input } = this;
-    const press = (combo) => input.combo(combo.split('+'));
+    const press = async (combo) => {
+      const keys = combo.split('+');
+      const epoch = this.epoch;
+      await this.agent.vet({ op: 'key', combos: [keys] });
+      if (epoch !== this.epoch) throw new Error('stopped');
+      await input.combo(keys);
+      if (/^(enter|return)$/.test(keys.at(-1))) this.agent.typed = '';
+    };
+    if (['tab', 'close', 'window', 'scroll'].includes(step.kind)) {
+      const epoch = this.epoch;
+      await this.agent.vet(step.doing || step.note);
+      if (epoch !== this.epoch) throw new Error('stopped');
+    }
     if (step.kind === 'key') {
-      if (step.tab) await this.browser(step.browser);
+      if (step.tab) {
+        const w = await this.browser(step);
+        if (step.combo === 'ctrl+shift+n' && w.exe === 'firefox') return press('ctrl+shift+p');
+      }
+      const front = step.page && input.listWindows().find((w) => w.front);
+      if (front && !isBrowser(front) && front.exe !== 'explorer') throw new Error('that shortcut means something else in this app');
       // Alt+F4 on the bare desktop opens the shutdown dialog.
-      else if (step.combo === 'alt+f4' && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
-      for (let i = 0; i < (step.repeat || 1); i++) await press(step.combo);
+      if (step.combo === 'alt+f4' && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
+      await press(step.combo);
+      for (let i = 1; i < (step.repeat || 1); i++) await input.combo(step.combo.split('+'));
     } else if (step.kind === 'tab') {
       const w = await this.browser();
       if (!isBrowser(w)) throw new Error('the window in front is not a browser');
-      const tab = pickTab((await this.uia?.tabs(w.id, input.windowInfo(w.id))) || [], step.name);
+      const tab = pickTab((await this.uia?.tabs(w.id, input.windowInfo(w.id))) || [], step.name, step.act === 'close');
       // A middle click closes a tab without having to switch to it first.
       await input.click(tab.x, tab.y, { button: step.act === 'close' ? 'middle' : 'left' });
     } else if (step.kind === 'paste') {
       if (step.into) {
-        input.focusWindow(step.into);
-        await sleep(140);
+        await this.bring(step.into);
       }
       const editable = await this.uia?.focusedIsEditable();
       if (editable === false || (step.needsField && editable !== true)) throw new Error('no text box is selected yet, so click the right one and press ctrl+v');
       await press('ctrl+v');
+      this.agent.typed += '(what was pasted)';
     } else if (step.kind === 'window') {
       if (!step.window && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
       input.showForeground(step.how, step.window);
-    } else if (step.kind === 'focus') input.focusWindow(step.window);
+    } else if (step.kind === 'focus') await this.bring(step.window);
     else if (step.kind === 'close') input.closeWindow(step.window);
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false);
     else if (step.kind === 'open') await (step.app ? this.apps.launch(step.app) : this.agent.open(step.target));
@@ -354,14 +449,18 @@ class Session extends EventEmitter {
   }
 }
 
-/** The one tab that fits the name. Two that fit equally well are for the user or the model to settle. */
-function pickTab(tabs, name) {
+/**
+ * The one tab that fits the name. Two that fit equally well are for the user or the model to settle.
+ * Part of a word is only a guess, so it is never enough to close something.
+ */
+function pickTab(tabs, name, closing = false) {
   if (!tabs.length) throw new Error('the browser tabs could not be read');
   const wanted = name.toLowerCase().split(/\s+/);
-  const fits = tabs.filter((t) => {
-    const title = t.name.toLowerCase();
+  let fits = tabs.filter((t) => {
+    const title = t.name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
     return wanted.every((w) => title.includes(w));
   });
+  if (!fits.length && !closing) fits = tabs.filter((t) => wanted.every((w) => w.length > 2 && t.name.toLowerCase().includes(w)));
   if (!fits.length) throw new Error(`no tab matches “${name}”`);
   if (fits.length > 1) throw new Error(`${fits.length} tabs match “${name}”; ask which one unless it is obvious`);
   return fits[0];

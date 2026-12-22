@@ -135,7 +135,7 @@ function play(pcm) {
   source.onended = () => {
     sources.delete(source);
     // A short gap between two pieces is not the end.
-    setTimeout(() => !sources.size && talking === 'soft' && setTalking(''), 160);
+    setTimeout(() => !sources.size && talking === 'soft' && setTalking(''), 160 + 1000 * (sound.outputLatency || 0));
   };
 }
 

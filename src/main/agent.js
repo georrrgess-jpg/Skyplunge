@@ -448,6 +448,7 @@ class Agent extends EventEmitter {
           if (this.settings.get('approval') === 'risky') await this.guard({ op: 'key', combos: [combo] }, at, signal);
           await input.combo(combo, signal);
           if (/^(enter|return)$/.test(combo[combo.length - 1])) this.typed = '';
+          else if (combo.join('+') === 'ctrl+v') this.typed += '(what was pasted)';
         }
         this.granted = false;
         break;
@@ -552,6 +553,26 @@ class Agent extends EventEmitter {
     if (signal.aborted) throw new Aborted();
     if (!yes) throw new Error(`the user did not approve it${why ? ` (${why})` : ''}; do not retry`);
     await this.yieldToUser(signal);
+  }
+
+  /**
+   * The same checks for a shortcut that runs without the model.
+   * @param action a parsed key command, or a description of anything else
+   */
+  async vet(action) {
+    const mode = this.settings.get('approval');
+    if (mode === 'never') return;
+    let question = null;
+    if (mode === 'always') question = `${typeof action === 'string' ? action : describe(action)}?`;
+    else if (typeof action !== 'string') {
+      const enter = /^(enter|return|space)$/.test(action.combos[0].at(-1));
+      question = assess(action, { windowTitle: this.input.foregroundTitle(), elementName: enter ? await this.uia.focusedName() : '', typed: this.typed, unseen: true });
+    }
+    if (!question) return;
+    if (!this.running) this.halted = false;
+    const { yes, why } = await this.askApproval(question);
+    if (!yes) throw Object.assign(new Error('the user said no'), { refused: true, why });
+    await this.yieldToUser(new AbortController().signal);
   }
 
   async open(target) {

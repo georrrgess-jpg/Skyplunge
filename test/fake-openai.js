@@ -11,7 +11,7 @@ async function start({ onResponse } = {}) {
   await new Promise((r) => server.once('listening', r));
   const fake = {
     base: `ws://127.0.0.1:${server.address().port}`,
-    said: [], cancelled: [], sessions: [], problems: [],
+    said: [], stallAfter: Infinity, cancelled: [], sessions: [], problems: [],
     voiceDelay: 60, voiceBroken: false, transcriptOf: (t) => t,
     heard: [], // what the next spoken turns will be transcribed as
     close: () => new Promise((r) => {
@@ -47,6 +47,7 @@ async function start({ onResponse } = {}) {
       await sleep(fake.voiceDelay);
       const pieces = Math.max(2, Math.round(text.length / 4)); // about 75 ms of sound per letter pair
       for (let i = 0; i < pieces && live.has(id); i++) {
+        if (i >= fake.stallAfter) return;
         const pcm = Buffer.alloc(24000 * 2 * 0.2);
         for (let k = 0; k < pcm.length / 2; k++) pcm.writeInt16LE(Math.round(6000 * Math.sin((k + i * 4800) / 18)), k * 2);
         send({ type: 'response.output_audio.delta', response_id: id, delta: pcm.toString('base64') });

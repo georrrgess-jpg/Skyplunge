@@ -176,7 +176,6 @@ function exeOf(pid) {
     if (QueryFullProcessImageNameW(h, 0, buf, size)) name = String.fromCharCode(...buf.subarray(0, size[0])).split('\\').pop().replace(/\.exe$/i, '').toLowerCase();
     CloseHandle(h);
   }
-  if (exeNames.size > 400) exeNames.clear(); // process ids get reused eventually
   exeNames.set(pid, name);
   return name;
 }
@@ -186,7 +185,7 @@ const foregroundTitle = () => titleOf(GetForegroundWindow());
 
 function listWindows() {
   const self = GetCurrentProcessId();
-  const out = [];
+  const out = [], pids = new Set();
   const front = Number(GetForegroundWindow());
   for (let h = GetTopWindow(0), i = 0; h && Number(h) !== 0 && i < 2000; h = GetWindow(h, 2), i++) {
     if (!IsWindowVisible(h)) continue;
@@ -194,8 +193,11 @@ function listWindows() {
     const title = titleOf(h);
     const pid = pidOf(h);
     if (!title || title === 'Program Manager' || pid === self || isCloaked(h)) continue;
+    pids.add(pid);
     out.push({ id: h, title, exe: exeOf(pid), minimized: IsIconic(h), front: Number(h) === front });
   }
+  // Windows reuses the numbers of programs that have ended.
+  for (const pid of exeNames.keys()) if (!pids.has(pid)) exeNames.delete(pid);
   return out;
 }
 

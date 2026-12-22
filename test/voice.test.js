@@ -154,3 +154,54 @@ test('a late correction is reported once, and turns stay in order', async (t) =>
   await sleep(900);
   assert.deepEqual(r.log.map((x) => x.slice(0, 2)), [['final', 'Open crime.'], ['revised', 'Open Chrome.'], ['final', 'Scroll down.']]);
 });
+
+test('half an answer is never taken for the whole one', async (t) => {
+  const r = await ears(t);
+  for (const said of ['Yes. Not yet.', 'Yes. Actually wait.', 'Close this tab. Not that.']) {
+    r.log.length = 0;
+    r.fake.heard.push(said);
+    await r.speakFor(500);
+    await sleep(850);
+    assert.deepEqual(r.log.map((x) => x.slice(0, 2)), [['final', said]]);
+  }
+  r.log.length = 0;
+  r.stt.patience = () => null;
+  r.fake.heard.push({ text: 'Yes.', final: 'Yes, but not to Dana.' });
+  await r.speakFor(400);
+  await sleep(850);
+  assert.deepEqual(r.log.map((x) => x.slice(0, 2)), [['final', 'Yes, but not to Dana.']], 'waits for the official version when told to');
+});
+
+test('a stream that dies halfway does not leave him mute', async (t) => {
+  const r = await rig(t);
+  r.fake.stallAfter = 2;
+  r.voice.say('This one stops halfway through.');
+  await r.until(() => r.seen('audio').length === 2);
+  await sleep(60); // let the stream notice
+  r.fake.stallAfter = Infinity;
+  r.voice.say('Next line.');
+  await r.until(() => r.seen('end').length === 1, 5000);
+  assert.ok(r.fake.said.includes('Next line.'));
+});
+
+test('a question cuts ahead of small talk', async (t) => {
+  const r = await rig(t);
+  r.voice.say('Here is a rather long story about what I am up to right now, in detail.');
+  await r.until(() => r.seen('audio').length > 3);
+  r.voice.say('Should I send it?', { urgent: true });
+  assert.equal(r.seen('silence').length, 1);
+  await r.until(() => r.fake.said.includes('Should I send it?'));
+  assert.ok(r.voice.playedBy - Date.now() < 1500);
+});
+
+test('resting while connecting costs nothing', async (t) => {
+  const r = await rig(t);
+  r.voice.warm({ find: () => true });
+  r.voice.rest();
+  await sleep(400);
+  assert.deepEqual(r.fake.said, []);
+  assert.equal(r.voice.ws, null);
+  r.voice.say('Back again.');
+  await r.until(() => r.seen('end').length === 1);
+  assert.equal(r.seen('windows').length, 0);
+});

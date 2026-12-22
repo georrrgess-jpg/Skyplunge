@@ -38,7 +38,9 @@ class Uia {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         resolve(null);
-        // A hung app is blocking the worker. Leave it behind and start a new one.
+        // A hung app is blocking the worker. Start a new one; the old one ends once it gets free.
+        const stuck = this.worker;
+        stuck.once('message', () => stuck.terminate());
         this.spawn();
       }, timeout);
       this.pending.set(id, (r) => {

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const { Agent } = require('../src/main/agent');
 const { Session } = require('../src/main/session');
+const { Voice } = require('../src/main/voice');
 const { Input } = require('../src/main/input');
 const backend = require(process.platform === 'win32' ? '../src/main/input/win32' : '../src/main/input/linux');
 
@@ -18,7 +19,11 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     idle: 1e6, title: 'App', combo: async (k) => log.push(`key ${k.join('+')}`),
     click: async (x, y) => log.push(`click ${x}`), type: async (s) => log.push(`type ${s}`),
     glide: async () => {}, scroll: async () => log.push('scroll'), releaseAll() {}, startWatching() {}, stopWatching() {},
-    windows: [], listWindows: () => input.windows, focusWindow: (id) => log.push(`focus ${id}`), windowInfo: () => ({ y: 0, scale: 1 }), closeWindow: (id) => log.push(`close ${id}`), foregroundTitle: () => input.title, userIdleFor: () => input.idle,
+    windows: [], listWindows: () => input.windows, refuse: false, foreground: () => input.windows.find((w) => w.front)?.id,
+    focusWindow: (id) => {
+      log.push(`focus ${id}`);
+      if (!input.refuse) input.windows = input.windows.map((w) => ({ ...w, front: w.id === id }));
+    }, windowInfo: () => ({ y: 0, scale: 1 }), closeWindow: (id) => log.push(`close ${id}`), foregroundTitle: () => input.title, userIdleFor: () => input.idle,
   });
   const socket = {
     generation: 1, ready: async () => {},
@@ -35,7 +40,8 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   const screen = { grab: async () => ({ w: 1000, h: 500, screens: 1, index: 1, dataUrl: 'data:' }), settle: ({ max }) => sleep(max > 5000 ? max : 5), toPhysical: (_s, x, y) => ({ x, y }), followCursor() {}, ensure: async () => {}, release() {}, crop: async () => 'data:' };
   const settings = { get: (k) => values[k], pace: () => ({ effort: 'none', tier: 'fast' }), key: () => 'k' };
   const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async () => uia.strip };
-  const voice = { on: false, echo: '', talking: () => voice.on, isEcho: (s) => s === voice.echo, stop() {}, rest() {}, warm() {} };
+  const voice = new Voice({ getKey: () => 'k', mode: () => 'windows', dir: '/nowhere' });
+  voice.speak = (line, playing = true) => (voice.noteSaid(line, 2000), voice.heardPlaying(playing));
   const apps = { list: [], find: (n) => (/^(chrome|spotify)$/i.test(n) ? { name: n } : null), launch: async (a) => log.push(`launch ${a.name}`) };
   const composer = { on: false, focused: () => composer.on, close: () => (composer.on = false) };
   const agent = new Agent({ socket, input, screen, uia, settings, composer, apps, openUrl: async (u) => log.push(`url ${u}`), saveScreenshot: async () => (log.push('shot'), 'x') });
@@ -286,12 +292,12 @@ test('Bob ignores his own voice, even when it sounds like a yes', async (t) => {
   r.script.push({ text: 'confirm Send it?\nclick 5 5 Send\n' });
   r.talk.submit('message Dana');
   await sleep(30);
-  r.voice.on = true;
-  r.voice.echo = 'Send it.';
-  r.say('Send it.');
-  await sleep(20);
-  assert.ok(r.agent.approval, 'still waiting for a person');
-  r.voice.on = false;
+  for (const heard of ['Send it.', 'Okay, send it.', 'Go ahead, send it.', 'Sure, go ahead, send it.']) {
+    r.voice.speak('Okay, should I go ahead and send it?');
+    r.say(heard);
+    await sleep(10);
+    assert.ok(r.agent.approval, `${heard}: still waiting for a person`);
+  }
   r.say('Yes.');
   await r.idle();
   assert.ok(r.log.includes('click 5'));
@@ -325,4 +331,144 @@ test('stop cancels shortcuts that have not run yet', async (t) => {
   await sleep(60);
   assert.deepEqual(r.log, ['launch chrome']);
   assert.equal(r.requests.length, 0);
+});
+
+test('a real answer counts, over Bob or right after him', async (t) => {
+  for (const [answer, playing, sent] of [['Yes.', true, true], ['Yes, send it.', true, true], ['No.', true, false], ['No, don’t send it.', true, false], ['Send it.', false, true]]) {
+    const r = rig(t);
+    await r.talk.start();
+    r.script.push({ text: 'confirm Should I send it to Dana?\nclick 5 5 Send\n' });
+    r.talk.submit('message Dana');
+    await sleep(25);
+    r.voice.speak('Should I send it to Dana?', playing);
+    if (!playing) await sleep(80);
+    r.say(answer);
+    await r.idle();
+    assert.equal(r.log.includes('click 5'), sent, answer);
+  }
+});
+
+test('an answer that repeats his words is not lost', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.voice.speak('Do you want the Chrome window or the Word one?', false);
+  await sleep(80);
+  r.say('The Word one.');
+  await sleep(20);
+  assert.equal(r.requests.length, 1);
+  await r.idle();
+  r.voice.speak('Do you want the Chrome window or the Word one?');
+  r.say('The Word one.');
+  await sleep(20);
+  assert.equal(r.requests.length, 1);
+  assert.match(r.captions.at(-1), /Say it again/);
+});
+
+test('stop also drops half a sentence', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.say('Open the.');
+  r.talk.stopEverything();
+  r.say('Send it to the.');
+  r.say('Never mind.');
+  await sleep(1600);
+  assert.equal(r.requests.length, 0);
+});
+
+test('every way of saying stop only stops', async (t) => {
+  for (const [partial, final, revised] of [['Stop', 'Stop, stop.'], ['Stop.', 'Stop.', 'Stop it.'], ['No, stop', 'No, stop.'], ['Stop', 'Stop doing that.'], ['Stop', 'Stop.', 'Shop it.']]) {
+    const r = rig(t);
+    await r.talk.start();
+    r.script.push({ text: 'wait 9000\n', ms: 20 });
+    r.talk.submit('a job');
+    await sleep(20);
+    const turn = {};
+    r.talk.speechStart();
+    r.talk.onPartial(partial);
+    r.talk.speechEnd(true);
+    r.talk.onFinal(final, turn);
+    if (revised) r.talk.onRevised(revised, turn);
+    await r.idle();
+    assert.equal(r.requests.length, 1, final);
+  }
+});
+
+test('a correction respects what happened to the first version', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const turn = {};
+  r.voice.speak('I found it. Should I delete all of the old ones?');
+  r.talk.speechStart();
+  r.talk.speechEnd(true);
+  r.talk.onFinal('Delete all of the old.', turn);
+  r.talk.onRevised('Delete all of the old ones.', turn);
+  await sleep(20);
+  assert.equal(r.requests.length, 0, 'his own voice stays ignored');
+  r.voice.heardPlaying(false);
+  await sleep(80);
+  const held = {};
+  r.talk.speechStart();
+  r.talk.speechEnd(true);
+  r.talk.onFinal('Open the.', held);
+  r.talk.onRevised('Open a.', held);
+  r.say('Quarterly report.');
+  await r.idle();
+  assert.match(r.lastText(), /Open a Quarterly report/);
+});
+
+test('shortcuts ask first where the model would have to', async (t) => {
+  const always = rig(t, { approval: 'always' });
+  await always.talk.start();
+  always.talk.submit('Take a screenshot and paste it and press enter');
+  await sleep(20);
+  assert.deepEqual(always.log, ['shot']);
+  assert.equal(always.questions.length, 1);
+  always.say('Yes.');
+  await sleep(20);
+  assert.deepEqual(always.log, ['shot', 'key ctrl+v']);
+  assert.equal(always.questions.length, 2);
+  always.say('No.');
+  await sleep(30);
+  assert.deepEqual(always.log, ['shot', 'key ctrl+v']);
+  assert.equal(always.requests.length, 0, 'a no is final');
+
+  for (const [title, said] of [['Downloads - File Explorer', 'Press shift delete'], ['Downloads - File Explorer', 'Press delete'], ['#general - Discord', 'Press enter']]) {
+    const r = rig(t);
+    await r.talk.start();
+    r.input.title = title;
+    r.talk.submit(said);
+    await sleep(15);
+    assert.equal(r.questions.length, 1, said);
+    assert.deepEqual(r.log, []);
+    r.talk.stopEverything();
+    await sleep(15);
+    assert.deepEqual(r.log, [], 'stopping is not a yes');
+  }
+});
+
+test('tab keys never land in Word', async (t) => {
+  const word = { id: 1, title: 'Essay.docx - Word', exe: 'winword', front: true }, chrome = { id: 2, title: 'YouTube - Google Chrome', exe: 'chrome' };
+  for (const [said, want, refuse] of [
+    ['Open a new tab', ['focus 2', 'key ctrl+t']], ['Open an incognito window', ['focus 2', 'key ctrl+shift+n']], ['Go to the second tab', ['focus 2', 'key ctrl+2']],
+    ['Close the tab', []], ['Zoom in', []], ['Close the Chrome tab', ['focus 2', 'focus 2'], true],
+  ]) {
+    const r = rig(t);
+    await r.talk.start();
+    r.input.windows = [word, chrome];
+    r.input.refuse = !!refuse;
+    await r.talk.submit(said);
+    assert.deepEqual(r.log, want, said);
+    await sleep(10);
+    assert.equal(r.requests.length, want.at(-1)?.startsWith('key') ? 0 : 1, 'the model takes over when a shortcut cannot');
+  }
+});
+
+test('finished requests do not wait', async (t) => {
+  for (const said of ['Find me a flight to Paris please.', 'Summarize this.', 'Turn it on.']) {
+    const r = rig(t);
+    await r.talk.start();
+    r.say(said);
+    await sleep(15);
+    assert.equal(r.requests.length, 1, said);
+  }
 });

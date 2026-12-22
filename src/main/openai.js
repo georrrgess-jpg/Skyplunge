@@ -18,7 +18,8 @@ const PRICES = {
 };
 const LISTEN_PER_MINUTE = 0.017;
 // The finished sentence shows up a few hundred ms before OpenAI marks it final.
-const SETTLE_MS = 110, SETTLE_KNOWN_MS = 35;
+const SETTLE_MS = 110;
+const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
 
 function responseCost(model, usage, fast) {
   const p = PRICES[model] || PRICES['gpt-6.1-terra'];
@@ -180,7 +181,7 @@ class ResponsesSocket {
  * is never uploaded and never billed.
  * `final` fires as soon as a finished-looking sentence stops changing after the
  * speaker did. If the official version turns out different, `revised` follows.
- * Events: partial(text), final(text), revised(text), error(err), seconds(n)
+ * Events: partial(text), final(text, turn), revised(text, turn), error(err), seconds(n)
  */
 class Transcriber extends EventEmitter {
   constructor(getKey) {
@@ -191,7 +192,7 @@ class Transcriber extends EventEmitter {
     this.wanted = false;
     this.context = '';
     this.keywords = [];
-    this.isKnown = null; // (text) => true when it is a complete instant command
+    this.patience = null; // (text) => ms without new words before acting on it, or null to wait for the official version
   }
 
   reset() {
@@ -264,18 +265,19 @@ class Transcriber extends EventEmitter {
     if (e.type === 'conversation.item.input_audio_transcription.delta') {
       const u = this.turn(e.item_id);
       u.text += e.delta;
+      if (u.ended) u.trailed = true;
       if (!u.settled) this.emit('partial', u.text.trim());
       this.watch(u);
     } else if (e.type === 'conversation.item.input_audio_transcription.completed') {
       const u = this.turn(e.item_id);
       this.drop(u);
       const text = (e.transcript || '').trim();
-      if (!u.settled) this.emit('final', text);
-      else if (text && !sameWords(text, u.settled)) this.emit('revised', text);
+      if (!u.settled) this.emit('final', text, u);
+      else if (text && !sameWords(text, u.settled)) this.emit('revised', text, u);
     } else if (e.type === 'conversation.item.input_audio_transcription.failed') {
       const u = this.turn(e.item_id);
       this.drop(u);
-      if (!u.settled) this.emit('final', '');
+      if (!u.settled) this.emit('final', '', u);
     } else if (e.type === 'error' && e.error?.code !== 'input_audio_buffer_commit_empty') {
       this.emit('error', friendly(0, e.error?.code, e.error?.message));
     }
@@ -284,12 +286,17 @@ class Transcriber extends EventEmitter {
   watch(u) {
     clearTimeout(u.timer);
     if (!u.ended || u.settled || u !== this.turns.find((x) => !x.settled) || !/[.?!]["”']?\s*$/.test(u.text)) return;
+    const wait = this.patience ? this.patience(u.text) : SETTLE_MS;
+    if (wait === null) return;
+    // "Yes." may be all that has arrived of "Yes. Not yet."
+    const tail = u.ended + (u.trailed ? TAIL_MS : TAIL_SILENT_MS) - Date.now();
     u.timer = setTimeout(() => {
+      if (this.patience?.(u.text) === null) return; // something changed meanwhile, such as a question appearing
       u.settled = u.text.trim();
-      this.emit('final', u.settled);
+      this.emit('final', u.settled, u);
       const next = this.turns.find((x) => !x.settled);
       if (next) this.watch(next);
-    }, this.isKnown?.(u.text) ? SETTLE_KNOWN_MS : SETTLE_MS);
+    }, Math.max(wait, tail));
   }
 
   drop(u) {
@@ -318,7 +325,7 @@ class Transcriber extends EventEmitter {
     this.send({ type: 'input_audio_buffer.commit' });
     let u = this.turns.find((x) => !x.ended);
     if (!u) this.turns.push((u = { text: '' }));
-    u.ended = true;
+    u.ended = Date.now();
     this.watch(u);
   }
 

@@ -29,8 +29,9 @@ function labelRisk(label) {
 
 /**
  * @param cmd     parsed command
- * @param ctx     { windowTitle, elementName, typed } where `typed` is what Bob
- *                has typed since the last submit
+ * @param ctx     { windowTitle, elementName, typed, unseen } where `typed` is what
+ *                Bob has typed since the last submit, and `unseen` means that nobody
+ *                has looked at what is in the box
  * @returns null when fine, otherwise a short question for the user
  */
 function assess(cmd, ctx = {}) {
@@ -57,6 +58,7 @@ function assess(cmd, ctx = {}) {
   if (enter && TERMINAL_WINDOW.test(title) && DANGEROUS_COMMAND.test(typed)) {
     return `Run “${typed.trim().slice(0, 80)}”?`;
   }
+  if (enter && CHAT_WINDOW.test(title) && ctx.unseen) return 'Send this?';
   if (enter && CHAT_WINDOW.test(title) && typed.trim()) {
     return `Send “${typed.trim().slice(0, 80)}”?`;
   }

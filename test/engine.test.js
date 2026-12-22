@@ -9,7 +9,7 @@ const { pickTab } = require('../src/main/session');
 const { responseCost } = require('../src/main/openai');
 
 const apps = new Apps();
-apps.list = ['Google Chrome', 'Spotify', 'Microsoft Word', 'Visual Studio Code', 'Visual Studio Code - Insiders', 'WordPad', 'Steam', 'Discord', 'Notepad', 'Paint 3D'].map((name) => ({ name, cmd: ['x'] }));
+apps.list = ['Google Chrome', 'Spotify', 'Microsoft Word', 'Visual Studio Code', 'Visual Studio Code - Insiders', 'WordPad', 'Steam', 'Phone Link', 'Discord', 'Notepad', 'Paint 3D'].map((name) => ({ name, cmd: ['x'] }));
 const find = (n) => apps.find(n, 80);
 
 test('parses every command shape', () => {
@@ -104,9 +104,18 @@ test('anything that needs eyes or judgement goes to the model', () => {
     'close Spotify', // only a web page mentions it
     'delete this and close the window',
   ];
+  none.push(
+    'Open the link', 'Open the link and read it', 'Go back and check the second email', 'go back and add a comma', 'Close Discord and save', 'Close the tab and save it', 'Save this and close the window', 'close Discord but save first',
+    'Put this in the chat', 'Attach it to the email', 'Add this to my budget', 'Look up the total in this spreadsheet', 'Look up Dana’s email in Discord', 'Search Google for the invoice and forward it to Dana',
+  );
   for (const t of none) assert.equal(show(plan(t, env)), ' + model', t);
+  assert.equal(show(plan('Copy that and put it in the chat', env)), 'ctrl+c > paste');
+  assert.equal(show(plan('Go back', env)), 'alt+left');
+  assert.equal(show(plan('Look up flights in Toronto', env)), 'https://www.google.com/search?q=flights%20in%20Toronto');
   assert.equal(show(plan('Open Chrome and search for the weather in Toronto', env)), 'Google Chrome + model');
   assert.equal(show(plan('Screenshot this and send it to Dana', env)), 'screenshot + model');
+  for (const t of ['No, stop.', 'Wait, stop', 'Stop, stop.', 'Stop right now.', 'Stop doing that!', 'Stop please', 'Bob, never mind.', 'Okay stop', 'Cancel that']) assert.ok(isStop(t), t);
+  for (const t of ['Stop the music', 'Cancel my subscription', 'Stop, open Chrome instead', 'No', 'Wait']) assert.ok(!isStop(t), t);
   assert.ok(isStop('Stop!') && isStop('Bob, stop') && !isStop('stop the video') && !isStop('stop by the store page'));
 });
 
@@ -117,7 +126,7 @@ test('starts while you are still talking, but only on finished thoughts', () => 
   assert.equal(early('Take a screenshot and paste'), 'Took a screenshot');
   for (const t of ['Open Chrome', 'Open the document and', 'Close Discord and open', 'Close this window and open', 'Google cats and open', 'Take a screenshot']) assert.equal(early(t), '', t);
   for (const t of ['Open the.', 'Hey Bob, can you', 'search for']) assert.ok(isUnfinished(t), t);
-  for (const t of ['Open Chrome.', 'What is this for?', 'Close this tab']) assert.ok(!isUnfinished(t), t);
+  for (const t of ['Open Chrome.', 'What is this for?', 'Close this tab', 'Summarize this.', 'Find me a flight please.', 'Turn it on.', 'Sign in.', 'Find one I would like.']) assert.ok(!isUnfinished(t), t);
 });
 
 test('picks the right window and tab', () => {
@@ -126,6 +135,9 @@ test('picks the right window and tab', () => {
   assert.equal(findWindow(windows, 'spotify', true), null);
   const tabs = [{ name: 'Inbox (3) - Gmail' }, { name: 'YouTube' }, { name: 'Lofi beats - YouTube' }];
   assert.equal(pickTab(tabs, 'gmail').name, 'Inbox (3) - Gmail');
+  assert.throws(() => pickTab([{ name: 'Newsletter draft - Mailchimp' }], 'news', true), /no tab/);
+  assert.throws(() => pickTab([{ name: 'Budget.xlsx' }], 'x', true), /no tab/);
+  assert.equal(pickTab([{ name: 'Newsletter draft' }], 'news').name, 'Newsletter draft');
   assert.throws(() => pickTab(tabs, 'youtube'), /2 tabs match/);
   assert.throws(() => pickTab(tabs, 'reddit'), /no tab/);
   assert.throws(() => pickTab([], 'gmail'), /could not be read/);

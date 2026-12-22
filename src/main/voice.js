@@ -14,6 +14,9 @@ const MODEL = 'gpt-realtime-2.1-mini';
 const VOICE = 'cedar';
 const PRICE = { text: 0.6, cached: 0.06, textOut: 2.4, audioOut: 20 }; // USD per 1M tokens
 const FIRST_SOUND_MS = 2500; // after this the built-in Windows voice takes over
+const GAP_MS = 3000; // a stream that goes quiet for this long has died
+const BEHIND_MS = 2000; // more unplayed speech than this and a new line cuts in
+const TAIL_MS = 60; // the last of his voice still in the room
 const KEEP_FILES = 300;
 const BYTES_PER_MS = 48;
 
@@ -34,6 +37,19 @@ function speakable(text) {
     .slice(0, 700);
 }
 
+const plain = (text) => words(text).map((w) => (w === 'ok' ? 'okay' : w));
+
+/** How many words of `a` also appear in `b`, in the same order. */
+function inOrder(a, b) {
+  let row = new Array(b.length + 1).fill(0);
+  for (const x of a) {
+    const next = [0];
+    for (let j = 0; j < b.length; j++) next.push(x === b[j] ? row[j] + 1 : Math.max(row[j + 1], next[j]));
+    row = next;
+  }
+  return row[b.length];
+}
+
 /**
  * Events: audio({ id, pcm }) 24 kHz 16-bit mono, end(id), silence(),
  *         windows(text) use the built-in voice instead, cost(usd)
@@ -50,15 +66,22 @@ class Voice extends EventEmitter {
     this.memory = new Map();
     this.said = []; // recent lines and when they finish, to recognise an echo
     this.playing = false;
+    this.playedBy = 0; // when everything sent to the speaker will have been heard
+    this.life = 0; // bumped by rest(), so late connections are dropped
   }
 
   // --- what the rest of the app uses ----------------------------------------
-  /** @param stock true for fixed phrases that are worth keeping */
-  say(text, { stock = false } = {}) {
+  /**
+   * @param stock  true for fixed phrases that are worth keeping
+   * @param urgent true for a question, which must not wait behind small talk
+   */
+  say(text, { stock = false, urgent = false } = {}) {
     const line = speakable(text || '');
     const mode = this.mode();
     if (!line || mode === 'off') return;
     if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line);
+    const behind = this.playedBy - Date.now();
+    if (behind > BEHIND_MS || (urgent && (behind > 0 || (this.current && !this.current.quiet)))) this.stop();
     // Never fall behind: a newer line replaces any that haven't begun.
     this.queue = this.queue.filter((q) => q.quiet);
     this.queue.unshift({ id: this.next++, text: line, stock });
@@ -71,13 +94,16 @@ class Voice extends EventEmitter {
     this.queue = this.queue.filter((q) => q.quiet);
     if (this.current && !this.current.quiet) this.cancel();
     this.emit('silence');
+    this.playedBy = 0;
     const now = Date.now();
-    for (const s of this.said) s.until = Math.min(s.until, now + 500);
+    for (const s of this.said) s.until = Math.min(s.until, now + TAIL_MS);
   }
 
   rest() {
-    this.queue = [];
+    this.life++;
+    this.opening = null;
     if (this.current) this.cancel();
+    this.queue = [];
     this.stop();
     clearTimeout(this.idle);
     this.ws?.close();
@@ -89,8 +115,10 @@ class Voice extends EventEmitter {
     if (this.mode() !== 'natural') return;
     const names = COMMON_APPS.filter((n) => apps?.find(n, 80));
     const lines = ['Taking a screenshot.', 'Taking a screenshot and pasting it.', ...names.map((n) => `Opening ${n}.`)];
+    const life = this.life;
     this.ready()
       .then(() => {
+        if (life !== this.life) return;
         for (const text of lines) if (!this.recall(text)) this.queue.push({ id: this.next++, text, stock: true, quiet: true });
         this.pump();
       })
@@ -100,19 +128,39 @@ class Voice extends EventEmitter {
   /** The speaker reports when sound starts and stops. */
   heardPlaying(on) {
     this.playing = on;
-    if (!on) for (const s of this.said) s.until = Math.min(s.until, Date.now() + 500);
+    if (on) return;
+    this.playedBy = 0;
+    for (const s of this.said) s.until = Math.min(s.until, Date.now() + TAIL_MS);
   }
 
   talking() {
     return this.playing || this.said.some((s) => s.until > Date.now());
   }
 
-  /** Did the microphone just pick up Bob himself? His words, in his order. */
-  isEcho(text) {
-    const heard = words(text).join(' ');
+  recent() {
     const cutoff = Date.now() - 4000;
-    this.said = this.said.filter((s) => s.until > cutoff);
-    return !!heard && this.said.some((s) => ` ${s.words} `.includes(` ${heard} `));
+    return (this.said = this.said.filter((s) => s.until > cutoff));
+  }
+
+  /** Did the microphone just pick up Bob himself? His words in his order, give or take a mishearing. */
+  isEcho(text) {
+    const heard = plain(text);
+    if (!heard.length) return false;
+    return this.recent().some((s) => {
+      if (` ${s.words.join(' ')} `.includes(` ${heard.join(' ')} `)) return true;
+      return heard.length >= 4 && inOrder(heard, s.words) >= heard.length * 0.75;
+    });
+  }
+
+  /** What is left of `text` without the words Bob just used himself. */
+  unsaid(text) {
+    const his = new Set(this.recent().flatMap((s) => s.words));
+    return plain(text).filter((w) => !his.has(w)).join(' ');
+  }
+
+  /** Was the last thing he said a question? */
+  asked() {
+    return !!this.recent().at(-1)?.question;
   }
 
   // --- inside ---------------------------------------------------------------
@@ -123,7 +171,7 @@ class Voice extends EventEmitter {
 
   noteSaid(text, ms) {
     const from = Math.max(Date.now(), ...this.said.map((s) => s.until));
-    this.said.push({ words: words(text).join(' '), until: from + ms + 500 });
+    this.said.push({ words: plain(text), question: /\?\s*$/.test(text), until: from + ms + TAIL_MS });
   }
 
   pump() {
@@ -134,7 +182,7 @@ class Voice extends EventEmitter {
       this.current = null;
       if (!line.quiet) {
         this.noteSaid(line.text, kept.length / BYTES_PER_MS);
-        this.emit('audio', { id: line.id, pcm: kept });
+        this.play(line, kept);
         this.emit('end', line.id);
       }
       return this.pump();
@@ -157,6 +205,11 @@ class Voice extends EventEmitter {
         );
       })
       .catch((e) => this.broke(line, e.message));
+  }
+
+  play(line, pcm) {
+    this.playedBy = Math.max(this.playedBy, Date.now()) + pcm.length / BYTES_PER_MS;
+    this.emit('audio', { id: line.id, pcm });
   }
 
   finish(line) {
@@ -193,9 +246,13 @@ class Voice extends EventEmitter {
   async ready() {
     if (this.ws?.readyState === WebSocket.OPEN && Date.now() - this.openedAt < 55 * 60e3) return this.ws;
     if (this.opening) return this.opening;
-    const old = this.ws;
-    this.opening = connect(`wss://api.openai.com/v1/realtime?model=${MODEL}`, this.getKey())
+    const old = this.ws, life = this.life;
+    const opening = connect(`wss://api.openai.com/v1/realtime?model=${MODEL}`, this.getKey())
       .then((ws) => {
+        if (life !== this.life) {
+          ws.close();
+          throw new Error('he was put to rest');
+        }
         this.ws = ws;
         this.openedAt = Date.now();
         this.lines = new Map(); // response id -> line
@@ -222,8 +279,10 @@ class Voice extends EventEmitter {
         old?.close();
         return ws;
       })
-      .finally(() => (this.opening = null));
-    return this.opening;
+      .finally(() => {
+        if (this.opening === opening) this.opening = null;
+      });
+    return (this.opening = opening);
   }
 
   onEvent(e) {
@@ -249,12 +308,13 @@ class Voice extends EventEmitter {
 
     if (e.type === 'response.output_audio.delta') {
       clearTimeout(line.timer);
+      line.timer = setTimeout(() => this.broke(line, 'the sound stopped halfway'), GAP_MS);
       const pcm = Buffer.from(e.delta, 'base64');
       line.chunks.push(pcm);
       if (line.quiet) return;
       if (!line.sounded) this.noteSaid(line.text, line.text.length * 75);
       line.sounded = true;
-      this.emit('audio', { id: line.id, pcm });
+      this.play(line, pcm);
     } else if (e.type === 'response.output_audio_transcript.done') line.transcript = e.transcript;
     else if (e.type === 'response.done') {
       const pcm = Buffer.concat(line.chunks);

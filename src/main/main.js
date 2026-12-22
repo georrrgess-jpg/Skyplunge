@@ -211,7 +211,7 @@ function wire() {
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
     if (line) speaker.say(line, { stock: c.stock });
   });
-  talk.on('approval', (a) => a && speaker.say(a.question));
+  talk.on('approval', (a) => a && speaker.say(a.question, { urgent: true }));
   speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
   speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
   speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));

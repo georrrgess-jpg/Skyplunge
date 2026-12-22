@@ -12,20 +12,24 @@ function clean(text) {
   return t.trim();
 }
 
-const STOP = /^(stop|cancel|abort|halt|freeze|quit it|never ?mind|stop it|stop that|stop now|stop talking|be quiet|quiet|shush|that's enough|hold on|wait stop)$/i;
+const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|be quiet|quiet|shush|that's enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything|please|(?:doing|with) (?:that|this|it)))";
+const STOP = new RegExp(`^(?:(?:no|wait|whoa|hey|okay|ok|please|just|bob)[\\s,.!]+)*${STOP_WORDS}(?:[\\s,.!]+(?:no|wait|please|now|bob|${STOP_WORDS}))*$`, 'i');
 
 // [pattern, keys, what happened, options]
+// solo: only certain once the whole sentence is known. late: never mid-sentence.
+// tab: goes to a browser (files: File Explorer and Notepad have such tabs too).
+// page: means something else entirely in Word or Excel, so only where there is a page.
 const KEYS = [
-  [/^(?:go )?back(?: a page)?$/i, 'alt+left', 'Went back'],
-  [/^(?:go )?forward(?: a page)?$/i, 'alt+right', 'Went forward'],
-  [/^(?:refresh|reload)(?: (?:the |this )?(?:page|tab))?$/i, 'f5', 'Refreshed'],
-  [/^(?:make |open )?(?:a |another )?new tab$/i, 'ctrl+t', 'New tab', { tab: true, solo: true }],
+  [/^(?:go )?back(?: a page)?$/i, 'alt+left', 'Went back', { page: true, solo: true }],
+  [/^(?:go )?forward(?: a page)?$/i, 'alt+right', 'Went forward', { page: true, solo: true }],
+  [/^(?:refresh|reload)(?: (?:the |this )?(?:page|tab))?$/i, 'f5', 'Refreshed', { page: true }],
+  [/^(?:make |open )?(?:a |another )?new tab$/i, 'ctrl+t', 'New tab', { tab: true, solo: true, files: true }],
   [/^(?:reopen|restore|bring back) (?:the |that |my |last |closed )*tab$/i, 'ctrl+shift+t', 'Reopened the tab', { tab: true }],
-  [/^(?:go to (?:the )?|switch to (?:the )?)?next tab$/i, 'ctrl+tab', 'Next tab', { tab: true }],
-  [/^(?:go to (?:the )?|switch to (?:the )?)?(?:previous|last) tab$/i, 'ctrl+shift+tab', 'Previous tab', { tab: true }],
+  [/^(?:go to (?:the )?|switch to (?:the )?)?next tab$/i, 'ctrl+tab', 'Next tab', { tab: true, files: true }],
+  [/^(?:go to (?:the )?|switch to (?:the )?)?(?:previous|last) tab$/i, 'ctrl+shift+tab', 'Previous tab', { tab: true, files: true }],
   [/^(?:open )?(?:a |another )?new window$/i, 'ctrl+n', 'New window', { solo: true }],
   [/^(?:open )?(?:a |an |another )?(?:new )?(?:incognito|private)(?: (?:window|tab))?$/i, 'ctrl+shift+n', 'Private window', { tab: true, solo: true }],
-  [/^(?:close (?:the |this |that )?window)$/i, 'alt+f4', 'Closed the window', { late: true }],
+  [/^(?:close (?:the |this |that )?window)$/i, 'alt+f4', 'Closed the window', { late: true, closes: true }],
   [/^(?:show|go to) (?:me )?(?:the |my )?desktop$/i, 'win+d', 'Showing the desktop'],
   [/^(?:undo)(?: that| it)?$/i, 'ctrl+z', 'Undone'],
   [/^(?:redo)(?: that| it)?$/i, 'ctrl+y', 'Redone'],
@@ -35,8 +39,8 @@ const KEYS = [
   [/^save(?: that| this| it)?$/i, 'ctrl+s', 'Saved'],
   [/^(?:scroll|go) (?:back )?(?:up )?to the top(?: of (?:the|this) page)?$/i, 'ctrl+home', 'Went to the top'],
   [/^(?:scroll|go) (?:down )?to the (?:bottom|end)(?: of (?:the|this) page)?$/i, 'ctrl+end', 'Went to the bottom'],
-  [/^zoom in(?: a (?:bit|little))?$/i, 'ctrl+=', 'Zoomed in'],
-  [/^zoom out(?: a (?:bit|little))?$/i, 'ctrl+-', 'Zoomed out'],
+  [/^zoom in(?: a (?:bit|little))?$/i, 'ctrl+=', 'Zoomed in', { page: true }],
+  [/^zoom out(?: a (?:bit|little))?$/i, 'ctrl+-', 'Zoomed out', { page: true }],
   [/^(?:go |make (?:it|this) |exit |leave )?full ?screen$/i, 'f11', 'Toggled full screen'],
   [/^(?:play|pause|resume|play pause)(?: (?:the |this |my )?(?:music|song|video|media))?$/i, 'playpause', 'Play / pause'],
   [/^(?:next|skip)(?: (?:the |this )?(?:song|track))$/i, 'nexttrack', 'Next track'],
@@ -93,11 +97,15 @@ const searchStep = (q, url, where = '') => ({ kind: 'open', target: url + encode
 
 const NOT_A_NAME = /\b(and|then|in|on|with|to|new|file|link|first|second|next|this|that|it)\b/i;
 
+const GENERIC = /^(?:link|file|files|task|tasks|phone|media|player|video|image|picture|photo|document|email|mail|message|page|folder|game|app|web|control|center|panel|tool|tools|editor|viewer|recorder|voice|sound|remote|connection|desktop|quick|support|help|home|search|security|update|user|cloud|one|project|report|list|item|result|article|post|chat|call|meeting|invite|attachment|download|menu|start|sheet|slide|presentation|notes?|new|first|last|next)$/i;
+
 function opener(raw, { findApp }) {
   if (raw.length > 40) return null;
   const name = bare(raw);
   if (name.length < 2) return null;
   const app = findApp(name);
+  // "The link" is not Phone Link.
+  if (app && GENERIC.test(name) && app.name.toLowerCase() !== name) return null;
   if (app) return openStep(app.name.replace(/^(?:Google|Microsoft|Mozilla) (?=\w)/, ''), { target: name, app });
   const url = siteFor(name) || toUrl(name.replace(/ dot /g, '.'));
   return url ? openStep(name.replace(/^\w/, (c) => c.toUpperCase()), { target: url }) : null;
@@ -112,7 +120,7 @@ function matchClause(text, env) {
   for (const [re, combo, note, options] of KEYS) if (re.test(t)) return [{ kind: 'key', combo, note, ...options }];
 
   let m = CLOSE_TAB.exec(t);
-  if (m) return [{ kind: 'key', combo: 'ctrl+w', note: 'Closed the tab', tab: true, browser: (m[1] || m[2] || '').toLowerCase() }];
+  if (m) return [{ kind: 'key', combo: 'ctrl+w', note: 'Closed the tab', tab: true, files: true, closes: true, browser: (m[1] || m[2] || '').toLowerCase() }];
 
   m = /^(close|shut|go to|switch to|open|show me) (?:the |my |that )?(.{1,40}?) tab$/i.exec(t);
   if (m) {
@@ -121,7 +129,7 @@ function matchClause(text, env) {
     const n = ORDINALS[name] || (/^[1-8]$/.test(name) ? Number(name) : 0);
     if (n && !close) return [{ kind: 'key', combo: `ctrl+${n}`, note: `Went to the ${name} tab`, tab: true }];
     if (n || VAGUE_TAB.test(name)) return null;
-    return [{ kind: 'tab', act: close ? 'close' : 'switch', name, late: close, doing: `${close ? 'Closing' : 'Going to'} the ${name} tab`, note: `${close ? 'Closed' : 'Went to'} the ${name} tab` }];
+    return [{ kind: 'tab', act: close ? 'close' : 'switch', name, late: close, closes: close, doing: `${close ? 'Closing' : 'Going to'} the ${name} tab`, note: `${close ? 'Closed' : 'Went to'} the ${name} tab` }];
   }
   m = /^(?:go to|switch to) tab (?:number )?([1-8])$/i.exec(t);
   if (m) return [{ kind: 'key', combo: `ctrl+${m[1]}`, note: `Went to tab ${m[1]}`, tab: true }];
@@ -160,7 +168,10 @@ function matchClause(text, env) {
       if (!w) return null;
       Object.assign(paste, { into: w.id, needsField: true, doing: `Pasting it into ${m[4].replace(/^(?:the|my) /i, '')}` });
     } else if (where) paste.needsField = true;
-    return /^a screen/i.test(m[2] || '') ? [shot, paste] : [paste];
+    if (/^a screen/i.test(m[2] || '')) return [shot, paste];
+    // "Put this in the chat" may mean what is on screen, not what was copied last week.
+    if (!/^paste$/i.test(m[1])) paste.needsCopy = true;
+    return [paste];
   }
 
   if (/^(?:clear|remove|hide) (?:the |all |your |those |these )*(?:drawings?|annotations?|circles?|arrows?|notes?|screen)$/i.test(t)) return [{ kind: 'clear', note: 'Cleared' }];
@@ -178,6 +189,9 @@ function matchClause(text, env) {
     const [where, q] = Object.hasOwn(SEARCHES, m[1].toLowerCase()) ? [m[1], m[2]] : [m[2], m[1]];
     return [searchStep(q, SEARCHES[where.toLowerCase()], where)];
   }
+  // "Look up the total in this spreadsheet" is about what is on screen.
+  const inside = /^look up .*\b(?:in|on|from|inside) (.{2,30})$/i.exec(t);
+  if (inside && (/^(?:this|that|my|our|the|here)\b/i.test(inside[1]) || findApp(bare(inside[1])) || findWindow(bare(inside[1])))) return null;
   m = /^(?:google|search (?:google|the web|online|the internet) for|look up) (.{2,120})$/i.exec(t);
   if (m) return [searchStep(m[1], SEARCHES.google)];
 
@@ -203,14 +217,14 @@ function matchClause(text, env) {
   if (m && !NOT_A_NAME.test(m[1])) {
     const name = bare(m[1]);
     const w = findApp(name) && findWindow(name, true);
-    if (w) return [{ kind: 'close', window: w.id, name, late: true, doing: `Closing ${name}`, note: `Closed ${name}` }];
+    if (w) return [{ kind: 'close', window: w.id, name, late: true, closes: true, doing: `Closing ${name}`, note: `Closed ${name}` }];
   }
   return null;
 }
 
 // A new clause starts where a joining word is followed by something to do.
 const VERB =
-  'open|launch|start|close|quit|take|grab|capture|copy|paste|cut|select|scroll|go|switch|show|search|google|look|type|write|send|click|press|hit|play|pause|mute|unmute|skip|minimi[sz]e|maximi[sz]e|refresh|reload|undo|redo|save|find|tell|put|drop|attach|add|make|create|reply|read|turn|zoom|ask|email|message|text|post|share|drag|move|delete|bring|pull|give|summari[sz]e|screenshot|pick|choose|check|draft|book|buy|set|rename|download|upload|watch|help';
+  'open|launch|start|close|quit|take|grab|capture|copy|paste|cut|select|scroll|go|switch|show|search|google|look|type|write|send|click|press|hit|play|pause|mute|unmute|skip|minimi[sz]e|maximi[sz]e|refresh|reload|undo|redo|save|find|tell|put|drop|attach|add|make|create|reply|read|turn|zoom|ask|email|message|text|post|share|drag|move|delete|bring|pull|give|summari[sz]e|screenshot|pick|choose|check|draft|book|buy|set|rename|download|upload|watch|help|get|let|call|print|forward|fix|change|remove|check|compare|use|try|log|sign|join|fill|enter|highlight|translate|read|schedule|remind|order|pay|submit|accept|decline|answer|see|tap|insert|edit|update|move|sort|wait';
 const SPLIT = new RegExp(`(?:\\s*[,;.!?]+\\s*(?:and then |and |then |after that,? |also )?|\\s+(?:and then|and also|and|then|after that,?)\\s+)(?=(?:(?:please|also|just|then|now) )*(?:${VERB})\\b)`, 'gi');
 
 const idOf = (s) => [s.kind, s.combo || s.target || s.window || s.name || s.act || '', s.into || ''].join('|');
@@ -226,14 +240,22 @@ function plan(text, env) {
   const whole = matchClause(t, env);
   const parts = t.split(SPLIT).filter((p) => clean(p));
   // "Google the news and open the first result" is two jobs; "look up how to open and close a jar" is one.
-  if (whole && (parts.length === 1 || !whole[0].solo || /\bhow (?:to|do|can)\b/i.test(parts[0]))) return { steps: tag(whole), complete: true };
+  if (whole && !whole.some((s) => s.needsCopy) && (parts.length === 1 || !whole[0].solo || /\bhow (?:to|do|can)\b/i.test(parts[0]))) return { steps: tag(whole), complete: true };
 
   const steps = [];
   let i = 0;
   for (; i < parts.length; i++) {
     const found = matchClause(parts[i], env);
     if (!found) break;
+    const copied = [...steps, ...found].some((s) => s.kind === 'screenshot' || /^ctrl\+[cx]$/.test(s.combo));
+    if (found.some((s) => s.needsCopy) && !copied) break;
     steps.push(...found);
+  }
+  // Closing and saving in one breath can lose work if a dialog appears in between.
+  const closing = steps.findIndex((s) => s.closes);
+  if (closing >= 0 && /\b(?:sav(?:e|ed|ing)|unsaved|unless|only if|before|first|not|don't|wait)\b/i.test(t)) {
+    const save = steps.findIndex((s) => s.combo === 'ctrl+s');
+    return { steps: tag(steps.slice(0, save < 0 ? closing : Math.min(save, closing)).filter((s) => !s.solo)), complete: false };
   }
   if (i === parts.length && steps.length) {
     // "New tab and go to YouTube": the site brings its own tab.
@@ -258,22 +280,34 @@ function planEarly(partial, env) {
   if (joined && /^(?:open|launch|start)\b/i.test(clean(joined[1]))) settled.push(joined[1]);
   for (const part of settled) {
     const found = matchClause(part, env);
-    if (!found || found.some((s) => s.late || s.solo)) break;
+    if (!found || found.some((s) => s.late || s.solo || s.closes || s.needsCopy)) break;
     steps.push(...found);
   }
   return steps.map((s) => ({ ...s, id: idOf(s) }));
 }
 
-const isStop = (text) => STOP.test(clean(text));
+const isStop = (text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
 
-// "Open the..." followed by a breath: more is coming.
-const DANGLING = /\b(?:the|a|an|my|your|this|to|and|or|then|with|in|into|on|for|of|from|at|by|about|called|named|open|close|search|google|type|write|go|switch|take|tell|send|um|uh|like|so|can you|could you|please)[\s,.…]*$/i;
+// "Open the..." followed by a breath: more is coming. After a full stop only
+// words that cannot end a sentence count ("Summarize this." is finished).
+const NEVER_LAST = 'the|a|an|my|your|to|and|or|then|with|into|for|of|from|about|called|named|um|uh|can you|could you';
+const DANGLING = new RegExp(`(?:\\b(?:${NEVER_LAST})|^(?:open|close|search|google|type|write|go|switch|take|tell|send|like|so))[\\s,.…]*$`, 'i');
+const DANGLING_OPEN = new RegExp(`\\b(?:${NEVER_LAST}|this|in|on|at|by|open|close|search|google|type|write|go|switch|take|tell|send|like|so)[\\s,…]*$`, 'i');
 const isUnfinished = (text) => {
   const t = text.trim().replace(/^(?:hey |hi |ok |okay )?bob\b[,.!]*\s*/i, '');
-  return !/\?\s*$/.test(t) && DANGLING.test(t) && !matchClause(t, { findApp: () => null, findWindow: () => null });
+  return !/[?!]\s*$/.test(t) && (DANGLING.test(t) || DANGLING_OPEN.test(t)) && !matchClause(t, { findApp: () => null, findWindow: () => null });
 };
+
+/**
+ * How sure a finished-sounding command must be before Bob acts on it.
+ * 'now' can be undone easily, 'soon' costs a little, 'certain' may not come back.
+ */
+function careFor({ steps }) {
+  if (steps.some((s) => s.kind === 'close' || (s.kind === 'key' && (s.late || s.combo === 'ctrl+s')))) return 'certain';
+  return steps.some((s) => s.closes || s.kind === 'paste') ? 'soon' : 'now';
+}
 
 const words = (text) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
 const sameWords = (a, b) => words(a).join(' ') === words(b).join(' ');
 
-module.exports = { plan, planEarly, isStop, isUnfinished, siteFor, clean, words, sameWords };
+module.exports = { plan, planEarly, careFor, isStop, isUnfinished, siteFor, clean, words, sameWords };
