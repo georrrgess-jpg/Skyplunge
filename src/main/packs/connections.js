@@ -1,0 +1,154 @@
+'use strict';
+// Commands for the user's mail and connected apps, which work without the screen. The model
+// hears of them only once something is connected and a request is about it. The calendar's are in calendar.js.
+const { span } = require('../connect/days');
+const { lines, shown, recipients, content, cut } = require('../connect/mail');
+const { Aborted } = require('../input');
+
+const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|forward)\b/i;
+
+/** Waits for it, but no longer than until the user stops or says something else. */
+function until(signal, promise) {
+  let stop;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      stop = () => reject(new Aborted());
+      if (signal.aborted) stop();
+      signal.addEventListener('abort', stop, { once: true });
+    }),
+  ]).finally(() => signal.removeEventListener('abort', stop));
+}
+
+/** Whatever leaves the house or cannot be undone. It is asked each time, whatever the settings say. */
+async function agreed(agent, batch, signal, question) {
+  const { yes, why } = await agent.consent(question);
+  if (signal.aborted) throw new Aborted();
+  if (yes) return true;
+  agent.refused = true;
+  batch.halt(`The user did not want that${why ? ` (${why})` : ''}. It was not done. Finish with done unless they asked for something else.`);
+  return false;
+}
+
+/** `from:dana subject:"the budget" since:2026-12-01 unread invoice` */
+function query(text) {
+  const q = {}, rest = text.replace(/\b(from|to|subject|since|after|before|in):\s*(?:"([^"]*)"|(\S+))/gi, (_, key, quoted, word) => {
+    const k = key.toLowerCase().replace('after', 'since'), v = (quoted ?? word).trim();
+    if (k === 'since' || k === 'before') {
+      const day = span(v);
+      if (!day) throw new Error(`${k}: needs a day such as 2026-12-01`);
+      q[k] = day.from;
+    } else q[k] = v;
+    return ' ';
+  }).replace(/\b(?:is:)?unread\b/i, () => ((q.unread = true), ' ')).replace(/["|]/g, ' ').replace(/\s+/g, ' ').trim();
+  const { in: account, ...found } = q;
+  if (/^sent$/i.test(account || '')) return { q: { ...found, words: rest, folder: 'sent' } };
+  return { q: { ...found, words: rest }, account };
+}
+
+const FORMS = 'mail list, mail search WORDS, mail read N, mail send TO | SUBJECT | TEXT, mail reply N | TEXT, mail draft TO | SUBJECT | TEXT, mail archive N';
+
+const pack = (module.exports = {
+  link: null, // { mail, tools, has(kind), recent() }, from ../parts/connections
+  until, agreed,
+  order: 68,
+  when: { test: (text) => !!pack.link?.has('mail') && (ABOUT.test(text) || pack.link.recent()) },
+  section: `Their mail is connected. Use these lines instead of the screen, and end the call to see what they give:
+mail list            newest in the inbox, numbered. "mail list unread"
+mail search from:dana subject:budget since:2026-12-01 unread WORDS    any of these
+mail read N
+mail send TO | SUBJECT | TEXT    TO: names or addresses, also cc: and bcc:. \\n for a new line
+mail reply N | TEXT    "mail reply all N | TEXT" for everyone
+mail draft TO | SUBJECT | TEXT    or mail draft N | TEXT for an answer; saved, not sent
+mail archive N N
+Sending asks the user by itself, naming recipient and subject: no \`confirm\`. Say what you wrote in \`done\`.`,
+  ops: {
+    mail: {
+      quiet: true,
+      parse(rest, unescapeText) {
+        const [, act = '', more = ''] = /^\s*(\S+)\s*([^]*)$/.exec(rest) || [], what = act.toLowerCase();
+        const fields = more.split('|').map((s) => s.trim());
+        switch (what) {
+          case 'list':
+          case 'search':
+            return { act: 'list', ...query(more) };
+          case 'read': {
+            const m = /^#?(\d+)(?:\s+(\d+|all))?$/i.exec(more.trim());
+            if (!m) throw new Error('mail read needs the number of a mail');
+            return { act: 'read', n: Number(m[1]), whole: /all/i.test(m[2] || ''), part: Number(m[2]) || 1 };
+          }
+          case 'archive': {
+            const ns = more.split(/[\s,]+/).filter(Boolean).map((s) => Number(s.replace(/^#/, '')));
+            if (!ns.length || !ns.every(Number.isInteger)) throw new Error('mail archive needs the numbers of mails');
+            return { act: 'archive', ns: [...new Set(ns)].slice(0, 100) };
+          }
+          case 'reply':
+          case 'send':
+          case 'draft': {
+            const m = /^(all\s+)?#?(\d+)(\s+all)?$/i.exec(fields[0]);
+            if (what === 'reply' && !m) throw new Error('mail reply needs a number: mail reply N | TEXT');
+            const text = unescapeText(more.split('|').slice(m ? 1 : 2).join('|')).trim();
+            if (!text) throw new Error(m ? `mail ${what} N | TEXT needs the text` : `mail ${what} needs TO | SUBJECT | TEXT`);
+            const how = what === 'draft' ? 'draft' : 'send';
+            return m ? { act: how, reply: Number(m[2]), everyone: !!(m[1] || m[3]), text } : { act: how, to: fields[0], subject: unescapeText(fields[1]).replace(/\s+/g, ' '), text };
+          }
+          default:
+            throw new Error(`mail knows: ${FORMS}`);
+        }
+      },
+      describe: (cmd) => ({ list: 'Looking at your mail', read: 'Reading a mail', archive: 'Archiving', draft: 'Writing a draft', send: 'Writing the mail' })[cmd.act],
+      async run(agent, cmd, { batch, signal }) {
+        const { mail } = pack.link || {};
+        if (!pack.link?.has('mail')) throw new Error('no mail is connected, so use their mail program or its page on the screen');
+        const say = (text) => batch.notes.push(text);
+        if (cmd.act === 'list') {
+          const { mails, failed } = await until(signal, mail.list(cmd.q, { count: 15, account: cmd.account }));
+          say(`${mails.length ? `Mails, newest first. ${content(lines(mails, new Set(mails.map((m) => m.account.id)).size > 1))}` : 'No mail fits that.'}${failed.length ? ` Not everything could be asked: ${failed.join(' ')}` : ''}`);
+        } else if (cmd.act === 'read') say(shown(await until(signal, mail.read(cmd.n)), cmd.part, cmd.whole));
+        else if (cmd.act === 'archive') {
+          const done = await mail.archive(cmd.ns);
+          say(`Archived ${done.length} mail${done.length > 1 ? 's' : ''}; they are still there under all mail or archive.`);
+        } else {
+          const draft = await until(signal, mail.write(cmd));
+          const to = recipients(draft);
+          if (cmd.act === 'draft') {
+            await mail.draft(draft);
+            return void say(`Saved as a draft in ${draft.account.address}, to ${to}. Nothing was sent.`);
+          }
+          const from = pack.link.count('mail') > 1 ? ` from ${draft.account.address}` : '';
+          const starts = cut(draft.text.replace(/\s+/g, ' ').replace(/[“”]/g, '"'), 140);
+          if (!(await agreed(agent, batch, signal, `Send “${draft.subject || 'no subject'}” to ${to}${from}? It says: “${starts}”`))) return;
+          await mail.send(draft);
+          say(`Sent to ${to}.`);
+        }
+      },
+    },
+    tool: {
+      quiet: true,
+      parse(rest) {
+        const m = /^\s*(\S+)\s*([^]*)$/.exec(rest);
+        if (!m) throw new Error('tool needs NAME {json}');
+        const text = m[2].trim();
+        if (text === '?') return { name: m[1], explain: true };
+        let args;
+        try {
+          args = JSON.parse(text || '{}');
+        } catch {
+          throw new Error('what follows the name of a tool must be JSON in one line, such as {"title": "Plan"}');
+        }
+        if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('the JSON must be an object, such as {"title": "Plan"}');
+        return { name: m[1], args };
+      },
+      describe: (cmd) => `Asking ${cut(cmd.name.split('.')[0], 24)}`,
+      async run(agent, cmd, { batch, signal }) {
+        const { tools } = pack.link || {};
+        if (!tools || !pack.link.has('app')) throw new Error('no app is connected');
+        const t = tools.find(cmd.name);
+        if (cmd.explain) return void batch.notes.push(tools.explain(t));
+        tools.check(t, cmd.args);
+        if (tools.asks(t) && !(await agreed(agent, batch, signal, tools.question(t, cmd.args)))) return;
+        batch.notes.push(await until(signal, tools.run(t, cmd.args, signal)));
+      },
+    },
+  },
+});

@@ -617,9 +617,9 @@ class Session extends EventEmitter {
   }
 
   /** Shows and speaks an answer that is already complete. */
-  say(question, { answer, card, mood, voice, spent, by }, { stock = false, aside = false } = {}) {
+  say(question, { answer, card, mood, voice, spent, by, known }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
-    this.told(question, answer);
+    this.told(question, known || answer); // `known`: what the model is told instead of words that came from outside, such as a mail
     if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice, ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
