@@ -15,6 +15,10 @@ const HOW = '(?:[\\w\'-]+ ){0,5}?';
 
 // Boxes and arrows, numbers and plans: that is the board's other half.
 const DIAGRAM = /\b(?:flow ?-?charts?|charts?|diagrams?|graphs?|mind ?-?maps?|time ?-?lines?|org(?:ani[sz]ation(?:al)?)? charts?|venn|gantt|uml|er model|schemas?|schematics?|infographics?|tables?(?! (?:with|full|set|lamp|tennis))|spreadsheets?|pie|plots?|histograms?|scatter|dashboards?|wire ?-?frames?|mock-?ups?|floor ?-?plans?|family tree|decision tree|tree diagram|site ?map|road ?-?map|(?:network|system|software|cloud) architecture|architecture (?:of|for) (?:the|my|our|a) (?:app|system|network)|user journey|swim ?-?lane|sequence|circuit|formula|equation|steps? (?:of|for|to)|process(?:es)?\b|workflow|pipeline|hierarchy|comparison|pros and cons|(?<!treasure |fantasy |mind)\bmaps?|signatures?|passwords?|qr ?-?codes?|bar ?-?codes?|calendars?|plans? (?:of|for)|how (?:to |do |does |it |the |an? |my |our |\w+ (?:is|are|work|works|gets?|goes) ))/i;
+// The kinds that also name a thing in the world count only as a scheme: a funnel cake, the pyramids of Giza and a motorcycle stay pictures.
+const SCHEME = /\b(?:funnels?(?! (?:cake|web|cloud))|pyramids? of (?!giza|egypt|cheops|khufu|teotihuacan|the (?:sun|moon))|(?:food|needs|maslow'?s?|population|energy|test(?:ing)?|learning) pyramid|(?:cycles? of|(?:life|water|rock|carbon|nitrogen|product|sleep|cell|business|krebs|moon|lunar|season(?:al|s)?|economic) ?-?cycles?)|swot|matrix(?! movie)|matrices|\d ?x ?\d|quadrants?|networks?|neural nets?|kanban|scrum|(?:user|data|work|cash|money|process|task|screen|log ?-?in|sign ?-?up|check ?-?out) ?-?flows?|progress (?:bars?|rings?|meters?)|(?:food|supply|value|block) ?-?(?:chains?|webs?)|(?:house|home|kitchen|room|bedroom|seating|garden|building|apartment|flat|office|site|ground|street|lesson|project|business|marketing|meal|test) (?:plans?|layouts?)|wiring|feedback loops?|state machines?|algorithms?|data ?-?(?:models?|bases?)|(?:file|folder|probability|phylogenetic|tournament) (?:trees?|structures?|brackets?)|chain of command|(?:stages|phases|levels|layers|parts|types|kinds|structure|anatomy|breakdown|overview|summary) of|cross[- ]?sections?|label(?:l?ed|s)|differences? between|bell curve|sine waves?|parabolas?|number lines?|axis|axes|coordinate system|leader ?-?boards?|score ?-?boards?|time ?-?tables?|check ?-?lists?|to-?do lists?|agenda|itinerary)\b|^(?:an? |the )?(?:pyramid|cycle)$/i;
+// What has no look of its own can only be drawn as a scheme. A poster about it is still a poster.
+const IDEA = /\b(?:journeys?|rankings?|tally|supply and demand|structures?|budgets?|sales|revenues?|profits?|expenses?|costs?|strateg(?:y|ies)|concepts?|theor(?:y|ies)|percent(?:age)?|growth|statistics|votes?|relationships?|schemes?|methods?|frameworks?|set-?ups?|organi[sz]ations?|(?:from|of) \d+ (?:to|out of) \d+)\b|\d ?%|\b(?:plan|(?<!solar |star )system|model|scale|ladder of \w+|stairs of \w+)$/i;
 // Marks on what is on the screen, and bare geometry, are the pen's.
 const MARK = /^(?:an? |the |two |some |another )?(?:(?:big|small|little|red|green|blue|yellow|orange|purple|pink|black|white|thick|thin|bold|bright|dashed|dotted|straight|curved|long|short|simple|large|huge|tiny) )*(?:circles?|arrows?|lines?|box(?:es)?|squares?|rectangles?|triangles?|ovals?|ellipses?|rings?|dots?|x|cross|check ?-?marks?|ticks?|underline|highlight|bracket|frame|border|outline|speech bubbles?|bubble|grid|shapes?|curves?|spirals?|hexagons?|pentagons?|polygons?)\b(?! (?:of (?:friends|life|fire|light|trees|birds|fish|flowers|stones)|dancer|train|office|car|jump))/i;
 const AT_SCREEN = /\b(?:(?:around|under|underneath|next to|beside|over|above|below|on top of|pointing (?:at|to)|through|between|from|to|at|on) (?:the|this|that|these|those|my) (?:\w+ ){0,3}?(?:buttons?|words?|texts?|title|heading|headline|sentence|paragraph|link|icon|menu|tab|window|field|box|cell|row|column|page|website|image|picture|photo|price|total|number|name|email|answer|error|result|cursor|mouse|toolbar|taskbar|corner|logo|graph|chart|table|map|video|form|line|area|part|section|item|option|checkbox)s?)\b/i;
@@ -31,6 +35,38 @@ const FOR_WHOM = /\bfor (?:my|our|the|a|an|his|her|their|your) .*$/i;
 
 const SURPRISE = ['a fox reading by lantern light in a snowy forest', 'a lighthouse at dawn with sea birds', 'a hot air balloon over mountains at sunset', 'a sleepy cat on a rooftop under the full moon', 'an owl in an autumn forest', 'a whale swimming among the stars', 'a little cabin by a lake with northern lights', 'a turtle gliding over a coral reef'];
 
+// "Something spooky": a scene for each mood, of things that he can also draw by himself.
+const MOODS = [
+  [/^(?:spooky|scary|creepy|haunted|eerie|halloween ?y?|for halloween)$/, ['a haunted house on a hill at night with bats', 'an owl in a dark forest under a full moon']],
+  [/^(?:funny|silly|goofy|weird|crazy|hilarious|to make me laugh)$/, ['a penguin wearing sunglasses on a beach', 'a cat wearing a top hat on the moon', 'a duck with a party hat on a skateboard']],
+  [/^(?:cute|adorable|sweet|cuddly|fluffy)$/, ['two kittens in a flower meadow', 'a bunny with a balloon in a meadow', 'a sleeping puppy in a meadow']],
+  [/^(?:calm|calming|peaceful|relaxing|quiet|soothing|cosy|cozy)$/, ['a little cabin by a lake with northern lights', 'a sailboat on a calm sea at sunset']],
+  [/^(?:christmassy|christmas ?y?|festive|wintry|for christmas)$/, ['a christmas tree in the snow at night with gifts', 'a snowman in front of a cabin in the snow at night']],
+  [/^(?:romantic|lovely|for valentine'?s(?: day)?)$/, ['two swans on a lake at sunset with hearts', 'a sailboat on the sea at sunset with a heart']],
+  [/^(?:happy|cheerful|joyful|sunny|colou?rful|bright)$/, ['a hot air balloon over a flower meadow with a rainbow', 'sunflowers in a field on a sunny day']],
+  [/^(?:sad|lonely|melancholic|gloomy)$/, ['a lonely boat on the sea in the rain', 'a lonely tree on a hill in the rain']],
+  [/^(?:magical|enchanted|dreamy|whimsical|fairy ?-?tale)$/, ['a unicorn in a forest at night with stars', 'a castle in the clouds at dawn with a rainbow']],
+  [/^(?:spacey|cosmic|futuristic|sci-?fi|out of this world)$/, ['a rocket flying past a planet with rings', 'a robot on the moon with stars']],
+  [/^(?:blue|in blue)$/, ['a blue whale in the deep blue sea']], [/^(?:green|in green)$/, ['a frog on a lily pad in a pond', 'a green turtle in a forest']],
+  [/^(?:red|in red)$/, ['a red barn in a field at sunset', 'red mushrooms in a forest']], [/^(?:yellow|in yellow)$/, ['sunflowers in a field on a sunny day']],
+  [/^(?:pink|in pink)$/, ['a flamingo on a beach at sunset', 'a pink tulip in a vase']], [/^(?:purple|in purple)$/, ['a purple butterfly over a lavender field']], [/^(?:orange|in orange)$/, ['a fox in an autumn forest']],
+];
+const ANY = '(?:something|anything|whatever|a surprise)';
+const NEUTRAL = /\b(?:nice|cool|good|great|fun|beautiful|pretty|lovely|amazing|random|creative|interesting|awesome|special|new|really|very|super|simple|quick|small|little|a bit|kind of|you (?:like|want|love|fancy|feel like)|comes? to mind|now|today|on|and|just|different|surprising|of your choice)\b/gi;
+const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** "Something spooky", "anything with cats": what to draw then, or null when the words are not understood. */
+function surprise(what) {
+  const rest = what.replace(new RegExp(`^${ANY}\\b`, 'i'), '').trim();
+  if (/\b(?:else|about|for (?!halloween|christmas|valentine)|like(?<!you like|feel like)|from|that|to(?! mind| make me laugh))\b/i.test(rest)) return null;
+  const [, thing] = /^(?:really |very |nice |cool |fun )*(?:with|showing|involving) (.+)$/i.exec(rest) || [];
+  if (thing) return /^(?:me|you|it|us|them|him|her|this|that|the|my|your)\b/i.test(thing) ? null : { wish: thing };
+  const style = findStyle(rest), words = (style ? rest.replace(style.said, ' ').replace(/\b(?:in|as|style|an?)\b/gi, ' ') : rest).trim().toLowerCase();
+  const mood = MOODS.find(([re]) => re.test(words) || re.test(words.replace(NEUTRAL, ' ').replace(/\s+/g, ' ').trim()));
+  if (!mood && words.replace(NEUTRAL, '').trim()) return null;
+  return { wish: `${style ? `${style.name} of ` : ''}${pickOne(mood ? mood[1] : SURPRISE)}`, surprise: true };
+}
+
 const clean = (text) => String(text).replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
 /** The request itself, without "hey Bob, could you please" and "for me, thanks". */
 function core(text) {
@@ -43,13 +79,21 @@ const VERB = new RegExp(`^(draw|sketch|paint|doodle|illustrate) (?:me |us |up )?
 const MAKE = new RegExp(`^(?:make|create|generate|design|produce|render|do|craft) (?:me |us )?(${COUNT} ${HOW}(?:${MADE}|${SEEN})s?\\b.*)$`, 'i');
 const WANT = new RegExp(`^(?:i (?:want|need|would like|'d like)|i'd (?:like|love)|give me|how about|what about|show me|get me) (${COUNT} ${HOW}${MADE}s?\\b.*)$`, 'i');
 const BARE = new RegExp(`^((?:an? )?${HOW}${MADE} (?:of|for|with|showing) .+)$`, 'i');
-const ON_SCREEN = /,? ?\b(?:(?:right |directly |straight )?on(?:to)? (?:my|the) (?:screen|desktop)(?: itself)?|on screen)\b/i;
+const ON_SCREEN = /,? ?\b(?:(?:right |directly |straight )?on(?:to)? (?:my|the) (?:screen|desktop)(?: itself)?|on screen|(?:down |up )?(?:in|at|on|into|to) (?:the |a |one )?((?:(?:top|bottom|upper|lower|left|right|middle|cent(?:er|re))[ -]?(?:hand )?)*)(?:corner|side|edge|part|half)? ?of (?:my|the) screen)\b/i;
+/** Which part of the screen they name: -1 to 1 across and down, or 'corner' for any. */
+function placeOf(t) {
+  const [all, where] = ON_SCREEN.exec(t) || [];
+  if (where === undefined) return null;
+  const across = /left/i.test(where) ? -1 : /right/i.test(where) ? 1 : 0, down = /top|upper/i.test(where) ? -1 : /bottom|lower/i.test(where) ? 1 : 0;
+  if (/corner/i.test(all)) return across && down ? { across, down } : { corner: true, across, down };
+  return { across, down };
+}
 
-/** Is it a wish for a new picture that can be granted as it stands? @returns { wish, screen, hand } or null */
+/** Is it a wish for a new picture that can be granted as it stands? @returns { wish, screen, place, hand } or null */
 function newPicture(text) {
   const said = clean(text), t = core(text);
   if (!t || t.length > 600 || /^(?:how|what|why|when|where|who|which|is|are|do|does|did|should|shall|have|has|was|were|if)\b/i.test(t) || /\?$/.test(said) && !/^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:please )?(?:can|could|would|will) you\b/i.test(said)) return null;
-  const screen = ON_SCREEN.test(t), s = t.replace(ON_SCREEN, '').replace(/\s+/g, ' ').trim();
+  const screen = ON_SCREEN.test(t), place = placeOf(t), s = t.replace(ON_SCREEN, '').replace(/\s+/g, ' ').trim();
   const [, verb, thing] = VERB.exec(s) || [];
   let what = thing;
   if (!what) {
@@ -66,15 +110,17 @@ function newPicture(text) {
     if (!after && !before) return null;
     if (/^(?:with|in|for|on) (?:it|the|a|an|my|our)?\s*$/i.test(after)) return null;
   }
-  if (IDIOM.test(t) || DIAGRAM.test(t) || MARK.test(what) || AT_SCREEN.test(s) || PROGRAM.test(s)) return null;
+  if (!what) return null;
+  // "Draw what is on the screen": the words point at something that only the model can see. "Draw all the icons on my screen" as well.
+  if (/^(?:what(?!ever)|which|who|whom|where|how|when|why|that|this|these|those|it|its|everything|both|each|every)\b/i.test(what) || /\b(?:of|with|like|showing|from) (?:what|whatever|everything|which)\b/i.test(what) || (screen && /^all\b/i.test(what))) return null;
+  if (IDIOM.test(t) || DIAGRAM.test(t) || SCHEME.test(what) || (verb && IDEA.test(what)) || MARK.test(what) || AT_SCREEN.test(s) || PROGRAM.test(s)) return null;
   const about = what.replace(FOR_WHOM, ''); // "a card for my mum" needs no knowledge of her
   // Quoted words are to be written, not understood.
   const words = about.replace(/["“][^"”]*["”]|'[^']{2,}'(?= |$)/g, '""').replace(/\b(?:that )?(?:says|saying|reads|reading|called|titled|named) .*$/i, '');
   if (CONTEXT.test(verb ? `${verb} ${words}` : words) || PLAN.test(s.replace(/["“][^"”]*["”]/g, '""'))) return null;
-  if (/^(?:something|anything|whatever|a surprise)\b/i.test(what)) {
-    if (/\b(?:else|about|for|like|from|that|to)\b/i.test(what)) return null;
-    const style = findStyle(what);
-    return { wish: `${style ? `${style.name} of ` : ''}${SURPRISE[Math.floor(Math.random() * SURPRISE.length)]}`, screen, hand: true, surprise: true };
+  if (new RegExp(`^${ANY}\\b`, 'i').test(what)) {
+    const s = surprise(what);
+    return s && { ...s, screen, place, hand: true };
   }
   if (verb && /^(?:the)\b/i.test(what) && !REAL_THE.test(what) && !/^the [A-Z]/.test(what)) return null;
   // One loose word may be a piece of a sentence that was cut off, unless it is a thing or a name.
@@ -84,7 +130,7 @@ function newPicture(text) {
   // "A picture of the receipt" means one that they can see.
   const of = /\b(?:of|showing|with) (the .+)$/i.exec(words);
   if (of && !REAL_THE.test(of[1]) && !/^the [A-Z]/.test(of[1]) && new RegExp(`\\b(?:${MADE}|${SEEN}) (?:of|showing|with) the\\b`, 'i').test(s)) return null;
-  return { wish: verb ? `${verb.toLowerCase()} ${thing}` : s, screen, hand: !!verb };
+  return { wish: verb ? `${verb.toLowerCase()} ${thing}` : s, screen, place, hand: !!verb };
 }
 
 // ---------------------------------------------- about the picture that is there ---
@@ -153,4 +199,4 @@ function fromCopied(text) {
   return { change: raw, style: style?.id || null };
 }
 
-module.exports = { newPicture, aboutPicture, fromCopied, core, SURPRISE };
+module.exports = { newPicture, aboutPicture, fromCopied, core, SURPRISE, MOODS };

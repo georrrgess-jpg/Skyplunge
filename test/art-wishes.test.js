@@ -3,7 +3,7 @@
 // leave to the model, to the pen on the screen, or to the diagrams.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { newPicture, aboutPicture, fromCopied } = require('../src/main/art/wish');
+const { newPicture, aboutPicture, fromCopied, SURPRISE } = require('../src/main/art/wish');
 
 const PICTURES = [
   'Draw me a cat.', 'draw a cat', 'Bob, draw a cat wearing a hat', 'Hey Bob, can you draw a horse for me please?', 'Could you please draw a dragon breathing fire', 'draw a picture of a dog on the beach',
@@ -15,13 +15,17 @@ const PICTURES = [
   'make an app icon for a weather app', 'create a seamless pattern with lemons', 'make a comic panel of a superhero cat', 'draw a line dancer in a red dress', 'draw a circle of friends holding hands', 'make a photo of a red bicycle against a blue wall',
   'draw a cat sitting on a windowsill watching the rain with a cup of tea next to it', 'draw a dog, keep it free', 'draw me something nice', 'paint something', 'create a picture of a dragon reading a book for my slides', 'draw a card with a robin on it', 'draw the Golden Gate Bridge', 'please paint a bowl of fruit in the style of Cézanne', 'draw a table with a birthday cake on it',
   'draw a treasure map', 'draw five cats and a dog under a rainbow', 'draw a heart', 'draw a comic about a dog who learns to fly', 'draw an old water mill', 'I want a wallpaper of the ocean', 'create a flyer for a yard sale on Saturday', 'draw something on my screen',
+  'draw a cat in the corner of the screen', 'draw a fox in the bottom left corner of my screen', 'draw a dog on the right side of the screen', 'draw something spooky', 'draw something funny', 'paint something blue', 'draw me something with cats', 'draw whatever you like',
+  // a word that also names a diagram, said of a thing
+  'draw a pyramid in the desert', 'draw a funnel cake', 'draw a bear on a motorcycle', 'draw a spider web', 'draw a treasure chest with a chain',
 ];
 const NOT_HERE = [
   // diagrams and charts
-  'Draw a flowchart of the login process', 'draw a diagram of the water cycle', 'make a mind map about photosynthesis', 'chart my sales', 'draw a graph of the last five years', 'create a timeline of World War Two', 'draw an org chart', 'make an infographic about bees', 'draw a pie chart', 'sketch a wireframe for my website', 'draw a family tree', 'draw a floor plan', 'draw how a car engine works', 'illustrate how rainbows form', 'draw a Venn diagram of cats and dogs', 'draw the steps to make tea', 'draw a decision tree', 'create a comparison picture of plan A and plan B',
+  'Draw a flowchart of the login process', 'draw a diagram of the water cycle', 'make a mind map about photosynthesis', 'chart my sales', 'draw a graph of the last five years', 'create a timeline of World War Two', 'draw an org chart', 'make an infographic about bees', 'draw a pie chart', 'draw a sales funnel for our shop', 'draw a funnel', 'draw a pyramid', 'draw a pyramid of needs', 'draw a cycle of the seasons', 'draw a life cycle of a frog', 'draw the water cycle', 'draw a 2x2 matrix', 'draw a swot analysis', 'draw a network', 'draw a neural network', 'draw a kanban board', 'sketch a user flow', 'draw a progress bar', 'draw a food chain', 'draw a house plan', 'draw a seating plan for the wedding', 'draw the phases of the moon', 'draw a cross section of a volcano', 'draw the parts of a flower', 'draw a labelled heart', 'draw a feedback loop', 'draw a supply chain', 'draw a tournament bracket', 'draw a bell curve', 'draw a customer journey', 'draw our sales', 'draw a ranking of the best teams', 'draw a scale from 1 to 10', 'draw a thermometer showing 80 percent', 'sketch a wireframe for my website', 'draw a family tree', 'draw a floor plan', 'draw how a car engine works', 'illustrate how rainbows form', 'draw a Venn diagram of cats and dogs', 'draw the steps to make tea', 'draw a decision tree', 'create a comparison picture of plan A and plan B',
   // marks on the screen
   'circle the button', 'draw an arrow to the search box', 'draw a circle around the total', 'draw a box around that word', 'underline the title', 'draw a red line under the heading', 'draw an arrow', 'draw a circle', 'draw a big red square', 'put a tick next to the first item', 'draw a star next to the title', 'draw a smiley over the photo',
   // needs the conversation or the screen
+  'draw what is on the screen', "draw what's on my screen", 'draw what is on my screen', 'draw a picture of what is on the screen', 'draw everything on my screen', 'draw which one is better', 'draw all the icons on my screen', 'draw something like that', 'draw something else', 'draw something square and wobbly', 'draw something that he would like',
   'draw it', 'draw that', 'draw this', 'draw what you see', 'draw him', 'paint me', 'draw me', 'draw a picture of me', 'draw my dog', 'draw my house', 'make a picture of what I just said', 'draw the window', 'draw the same thing', 'draw a picture of us', 'draw another one like that', 'make a poster from this text', 'draw the button',
   // other programs, and plans
   'draw a cat in Paint', 'open Paint and draw a house', 'draw a heart in Word', 'draw a dog in this document', 'make a logo in Photoshop', 'draw a cat and then email it to Anna', 'draw a tree and save it on my desktop', 'make a picture of a cat and put it in my slides', 'write some code that draws a circle',
@@ -37,12 +41,26 @@ test(`takes ${PICTURES.length} plain wishes for a picture`, () => {
   for (const s of PICTURES) assert.ok(newPicture(s), s);
   assert.ok(newPicture('draw a cat on my screen').screen);
   assert.equal(newPicture('draw a cat on my screen').wish, 'draw a cat');
+  const corner = newPicture('draw a cat in the corner of the screen'), left = newPicture('draw a fox in the bottom left corner of my screen');
+  assert.deepEqual([corner.wish, corner.screen, corner.place.corner], ['draw a cat', true, true]);
+  assert.deepEqual([left.wish, left.place], ['draw a fox', { across: -1, down: 1 }]);
+  assert.equal(newPicture('draw a cat on my screen').place, null, 'where it is calm');
   assert.equal(newPicture('draw a cat').hand, true, 'one can watch him draw');
   assert.equal(newPicture('make a logo for a coffee shop').hand, false);
 });
 
 test(`leaves ${NOT_HERE.length} others alone`, () => {
   for (const s of NOT_HERE) assert.equal(newPicture(s), null, `${s} -> ${JSON.stringify(newPicture(s))}`);
+});
+
+test('“something” with a word about it is drawn after that word, not at random', () => {
+  for (let k = 0; k < 12; k++) {
+    assert.match(newPicture('draw something spooky').wish, /haunted|owl in a dark/);
+    assert.match(newPicture('paint something really blue').wish, /blue/);
+    assert.match(newPicture('draw something funny in watercolour').wish, /^watercolour of .*(?:sunglasses|hat)/i);
+  }
+  assert.equal(newPicture('draw me something with cats').wish, 'cats');
+  assert.ok(SURPRISE.includes(newPicture('draw something nice').wish));
 });
 
 const CHANGES = {
