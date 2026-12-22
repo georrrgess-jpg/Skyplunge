@@ -513,7 +513,11 @@ for (const id of ['yes', 'no']) {
 /** Enter while a question is open. What is no answer to it stays in the box, to be sent once the question is settled. */
 function answerTyped() {
   const said = typedAnswer(text.value);
-  if (!said) return;
+  if (!said) {
+    // Nothing is lost: it stays in the box, to be sent once the question is out of the way.
+    if (text.value.trim()) $('hint').textContent = 'First answer yes or no, then send this';
+    return;
+  }
   if (begun < approval.at) {
     // Begun before the question came up, so it was meant for something else. Typed again, it counts.
     begun = 0;
