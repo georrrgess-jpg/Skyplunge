@@ -109,6 +109,11 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       console.log(`note  REPEAT ${Math.round(rounds / 10)} ms a round, ${at - from} of 10 landed, ${calls.length} turns; ROUTE ${Math.round((Date.now() - t1) / 3)} ms a stage, ${count() - at} of 3 landed`);
       // What a round pays for its look, next to a whole picture; and whether a stop and "carry on" press each button exactly once.
       const cost = async (f) => { const t = Date.now(); for (let i = 0; i < 10; i++) await f(); return Math.round((Date.now() - t) / 10); };
+      const k0 = Date.now();
+      await run('repeat 10\nkey down\nend\n');
+      const k1 = Date.now();
+      await run('key down\n'.repeat(10));
+      console.log(`note  ARROWS ${Math.round((k1 - k0) / 10)} ms a round, ${Math.round((Date.now() - k1) / 10)} ms a key written out`);
       if (eyes.look) console.log(`note  LOOK ${await cost(() => eyes.look())} ms, a whole picture ${await cost(() => eyes.grab())} ms`);
       await sleep(400);
       const start = count(), going = run('repeat 10\npress Key {n}\nend\n');
