@@ -43,8 +43,8 @@ const KEYS = [
   [/^(?:italici[sz]e|make (?:that|this) italic)(?: that| this| it)?$/i, 'ctrl+i', 'Made it italic', { late: true, words: true }],
   [/^(?:underline|make (?:that|this) underlined)(?: that| this| it)$/i, 'ctrl+u', 'Underlined it', { late: true, words: true }],
   [/^print(?: (?:this|it|that|(?:the |this )(?:page|document|sheet|email)))?$/i, 'ctrl+p', 'Opened the print window', { late: true }],
-  [/^(?:snap|put|move|push) (?:the |this |that )?(?:window |app )?(?:(?:to|on) the )?left(?: (?:half|side))?(?: of (?:the|my) screen)?$/i, 'win+left', 'Moved it to the left', { solo: true }],
-  [/^(?:snap|put|move|push) (?:the |this |that )?(?:window |app )?(?:(?:to|on) the )?right(?: (?:half|side))?(?: of (?:the|my) screen)?$/i, 'win+right', 'Moved it to the right', { solo: true }],
+  [/^(?:snap|put|move|push) (?:(?:the |this |that |my )?(?:window|app) (?:(?:over )?(?:to|on) the )?left(?: (?:half|side))?(?: of (?:the|my) screen)?|(?:this|that|it) (?:to|on) the left(?: (?:half|side))? of (?:the|my) screen)$/i, 'win+left', 'Moved it to the left', { solo: true }],
+  [/^(?:snap|put|move|push) (?:(?:the |this |that |my )?(?:window|app) (?:(?:over )?(?:to|on) the )?right(?: (?:half|side))?(?: of (?:the|my) screen)?|(?:this|that|it) (?:to|on) the right(?: (?:half|side))? of (?:the|my) screen)$/i, 'win+right', 'Moved it to the right', { solo: true }],
   [/^(?:switch windows?|(?:go|switch) (?:back )?to the (?:last|previous|other) (?:window|app))$/i, 'alt+tab', 'Switched windows'],
   [/^(?:show|open)(?: me)? (?:my |the )?clipboard(?: history)?$/i, 'win+v', 'Opened the clipboard history'],
   [/^(?:scroll|go) (?:back )?(?:up )?to the top(?: of (?:the|this) page)?$/i, 'ctrl+home', 'Went to the top'],
@@ -74,7 +74,8 @@ const SITES = {
 };
 // A fresh file, straight away.
 const FRESH = { doc: ['docs', 'Google Doc'], document: ['docs', 'Google Doc'], docs: ['docs', 'Google Doc'], sheet: ['sheets', 'Google Sheet'], sheets: ['sheets', 'Google Sheet'], spreadsheet: ['sheets', 'Google Sheet'], slide: ['slides', 'Google Slides deck'], slides: ['slides', 'Google Slides deck'], presentation: ['slides', 'Google Slides deck'], form: ['forms', 'Google Form'] };
-const FOLDERS = /^(?:the |my )?(downloads|documents|desktop|pictures|videos|music)(?: folder)?$/i;
+// "Go to videos" may be about the page, so it takes "my" or "folder".
+const FOLDERS = /^(?:my (downloads|documents|pictures|videos|music)(?: folder)?|(?:the )?(downloads|documents|pictures|videos|music) folder)$/i;
 const SEARCHES = {
   youtube: 'https://www.youtube.com/results?search_query=', google: 'https://www.google.com/search?q=', amazon: 'https://www.amazon.com/s?k=',
   reddit: 'https://www.reddit.com/search/?q=', wikipedia: 'https://en.wikipedia.org/w/index.php?search=', 'google maps': 'https://www.google.com/maps/search/', maps: 'https://www.google.com/maps/search/',
@@ -236,7 +237,7 @@ function matchClause(text, env) {
     return combo && !/^(ctrl\+alt\+delete|win\+l)$/.test(combo) ? [{ kind: 'key', combo, note: `Pressed ${combo.replace(/\+/g, ' + ')}`, late: true }] : null;
   }
 
-  m = new RegExp(`^(?:search|look on|look up on|check) (?:my )?(${PLACES}) for (.{2,120})$`, 'i').exec(t) || new RegExp(`^(?:search|look) (?:for |up )(.{2,120}?) (?:on|in) (?:my )?(${PLACES})$`, 'i').exec(t);
+  m = new RegExp(`^(?:search|look on|look up on) (?:my )?(${PLACES}) for (.{2,120})$`, 'i').exec(t) || new RegExp(`^(?:search|look) (?:for |up )(.{2,120}?) (?:on|in) (?:my )?(${PLACES})$`, 'i').exec(t);
   if (m) {
     const [where, q] = Object.hasOwn(SEARCHES, m[1].toLowerCase()) ? [m[1], m[2]] : [m[2], m[1]];
     return [searchStep(q, SEARCHES[where.toLowerCase()], where)];
@@ -247,9 +248,10 @@ function matchClause(text, env) {
   m = /^(?:google|search (?:google|the web|online|the internet) for|look up) (.{2,120})$/i.exec(t);
   if (m) return [searchStep(m[1], SEARCHES.google)];
 
-  // "Find revenue in this document" is the program's own search box.
-  m = /^(?:find|search for|look for) (?:the (?:word|phrase) )?["“]?(.{2,60}?)["”]? (?:on|in) (?:this|the) (?:page|document|doc|pdf|sheet|spreadsheet|file)$/i.exec(t) || /^search (?:this|the) (?:page|document|doc|pdf|sheet|spreadsheet|file) for (?:the (?:word|phrase) )?["“]?(.{2,60}?)["”]?$/i.exec(t);
-  if (m && !/^(?:the|a|an|my|all|any|every|where|out|it|this|that)\b/i.test(m[1])) return [{ kind: 'find', text: m[1], solo: true, doing: `Looking for ${quote(m[1])}`, note: `Searched here for “${quote(m[1])}”` }];
+  // "Find the word revenue in this document" is the program's own search box. "Find typos" is a job for the model.
+  m = /^(?:find|search for|look for) (?:the (?:words?|phrase) ["“]?(.{2,60}?)["”]?|["“](.{2,60}?)["”]) (?:on|in) (?:this|the) (?:page|document|doc|pdf|sheet|spreadsheet|file)$/i.exec(t) || /^search (?:this|the) (?:page|document|doc|pdf|sheet|spreadsheet|file) for (?:the (?:words?|phrase) )?["“]?(.{2,60}?)["”]?$/i.exec(t);
+  const sought = m && (m[1] || m[2]);
+  if (sought && !/^(?:the|a|an|my|all|any|every|where|out|it|this|that|typos|errors|mistakes|duplicates)\b/i.test(sought)) return [{ kind: 'find', text: sought, solo: true, doing: `Looking for ${quote(sought)}`, note: `Searched here for “${quote(sought)}”` }];
 
   m = /^(?:open|make|create|start|give me|new)(?: me)?(?: up)? ?(?:an? )?(?:new |blank |empty )*google (docs?|document|sheets?|spreadsheet|slides?|presentation|form)$/i.exec(t);
   if (m && /\b(?:new|blank|empty|make|create|start)\b/i.test(t) && !/^(?:open|start) google/i.test(t)) {
@@ -257,8 +259,9 @@ function matchClause(text, env) {
     return [{ kind: 'open', target: `https://${page}.new`, solo: true, doing: `Starting a new ${title}`, note: `Started a new ${title}` }];
   }
   m = /^(?:open|show|go to|pull up|bring up)(?: me)? (.{4,24})$/i.exec(t);
-  const folder = m && FOLDERS.exec(m[1]);
-  if (folder && !(folder[1].toLowerCase() === 'desktop')) return [{ kind: 'folder', name: folder[1].toLowerCase(), doing: `Opening your ${folder[1].toLowerCase()}`, note: `Opened ${folder[1].toLowerCase()}` }];
+  const at = m && FOLDERS.exec(m[1]);
+  const folder = at ? (at[1] || at[2]).toLowerCase() : /^open(?: up)? downloads$/i.test(t) ? 'downloads' : '';
+  if (folder) return [{ kind: 'folder', name: folder, doing: `Opening your ${folder}`, note: `Opened ${folder}` }];
 
   m = /^(?:open|launch|start|open up|pull up|bring up|fire up)(?: up)? (.{2,60})$/i.exec(t) || /^(?:go to|head to|take me to|get me to|bring me to|navigate to|visit) (.{2,40} (?:in|on|with|using) (?:google |microsoft |mozilla )?(?:chrome|edge|brave|vivaldi|firefox))$/i.exec(t) || /^(?:head to|take me to|get me to|bring me to|navigate to|visit) (.{2,40})$/i.exec(t);
   if (m) {

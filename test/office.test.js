@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { rig, sleep } = require('./rig');
 const { toRich, toCells, isRange } = require('../src/main/markup');
-const { appOf, mentioned, demanding, GUIDES } = require('../src/main/guides');
+const { appOf, mentioned, demanding, GUIDES, pageTitle } = require('../src/main/guides');
 const { Files } = require('../src/main/files');
 const { plan } = require('../src/main/local');
 const { assess } = require('../src/main/risk');
@@ -19,6 +19,16 @@ const go = async (r, text = 'go') => {
   r.talk.submit(text);
   await sleep(5);
   await r.idle();
+};
+/** Ctrl+G opens a box in the page, as in Google Sheets. */
+const webBox = (r, also = () => {}) => {
+  const cells = { name: 'Cells', type: 50026 };
+  r.uia.focus = cells;
+  r.input.onKey = (k) => {
+    if (k === 'ctrl+g') r.uia.focus = { name: 'Go to range', type: 50004 };
+    if (k === 'enter') r.uia.focus = cells;
+    also(k);
+  };
 };
 const until = async (ok) => {
   for (let i = 0; i < 400 && !ok(); i++) await sleep(5);
@@ -124,11 +134,12 @@ test('reads a sheet by copying it', async (t) => {
   await r.talk.start();
   r.input.windows = [chrome(1, 'Budget - Google Sheets', true)];
   r.board.held = { 'text/plain': 'old' };
-  r.input.selected = 'Item\tCost\nTea\t4';
+  r.input.selected = 'Item\tCost\t\t\nTea\t4\t\t\n\t\t\t\n';
+  webBox(r);
   r.script.push({ text: 'read\n' });
   await go(r);
-  assert.match(r.lastText(), /Tea\\\\t4|Tea\\t4/);
-  assert.deepEqual(r.log, ['key ctrl+a', 'key ctrl+c', 'key down', 'key up']);
+  assert.match(r.lastText(), /start at A1.*Item\\tCost\\nTea\\t4\\n>>>/);
+  assert.deepEqual(r.log, ['key ctrl+g', 'type A1', 'key enter', 'key ctrl+shift+end', 'key ctrl+c', 'key down', 'key up']);
   await sleep(800);
   assert.equal(await r.board.readText(), 'old');
 });
@@ -161,6 +172,7 @@ test('goes to a tab in any window, and is careful when closing', async (t) => {
   await go(r);
   assert.deepEqual(r.log, ['focus 2', 'click 30']);
   r.log.length = 0;
+  r.uia.strip[2][1].name = 'Budget 2026 - Google Sheets';
   r.script.push({ text: 'tab close budg\n' });
   await go(r);
   assert.deepEqual(r.log, [], 'half a word closes nothing');
@@ -177,6 +189,7 @@ test('"go to Gmail" uses the open tab, or opens it', async (t) => {
   r.uia.strip = [{ name: 'News', x: 10, y: 5 }, { name: 'Inbox (2) - Gmail', x: 20, y: 5 }];
   await r.talk.submit('go to Gmail');
   assert.deepEqual(r.log, ['click 20']);
+  r.input.windows = [chrome(1, 'News', true)];
   r.uia.strip = [{ name: 'News', x: 10, y: 5 }];
   await r.talk.submit('switch to Gmail');
   assert.deepEqual(r.log.slice(1), ['browser usual https://mail.google.com']);
@@ -192,11 +205,13 @@ test('instant commands for office work', () => {
   assert.equal(first('make that bold').combo, 'ctrl+b');
   assert.equal(first('print this').combo, 'ctrl+p');
   assert.equal(first('put this window on the left').combo, 'win+left');
-  assert.deepEqual([first('find revenue in this document').kind, first('find revenue in this document').text], ['find', 'revenue']);
+  assert.deepEqual([first('find the word revenue in this document').kind, first('find the word revenue in this document').text], ['find', 'revenue']);
   assert.match(first('search github for electron').target, /github\.com\/search.*electron/);
+  assert.equal(first('move this to the right half of the screen').combo, 'win+right');
   assert.match(first('search my gmail for invoices').target, /#search\/invoices/);
   assert.equal(first('switch to the budget').guess, true);
-  for (const model of ['switch to dark mode', 'make a google doc about whales', 'find the total in this spreadsheet', 'go to settings', 'google sheets formulas for tax']) assert.ok(!plan(model, env).complete || /^google/.test(model), model);
+  for (const model of ['switch to dark mode', 'make a google doc about whales', 'find the total in this spreadsheet', 'go to settings', 'find typos in this document', 'find duplicates in this spreadsheet', 'find me the total in this sheet', 'find how much I owe in this pdf',
+    'find and replace Bob with Robert in this document', 'check my gmail for new messages', 'check amazon for my order status', 'go to videos', 'go to music', 'show me pictures', 'go to documents', 'move that to the right', 'put this on the left side', 'move left']) assert.ok(!plan(model, env).complete, model);
   assert.equal(plan('make it bold', { ...env, inked: () => true }).steps[0]?.combo, undefined);
 });
 
@@ -219,7 +234,7 @@ test('notes and the plan survive a fresh page in a long job', async (t) => {
   await go(r, 'write up the rent');
   const second = r.requests[1];
   assert.equal(second.previous_response_id, undefined);
-  assert.match(JSON.stringify(second.input), /write up the rent.*Rent is 900.*Look \(working on this\).*middle of the last request.*input_image/);
+  assert.match(JSON.stringify(second.input), /write up the rent.*Rent is 900.*Look \(working on this\).*in the middle of a job.*input_image/);
 });
 
 test('does not send a picture the model already has', async (t) => {
@@ -293,4 +308,163 @@ test('finds documents by name, never programs', async (t) => {
   await go(r);
   assert.match(JSON.stringify(r.requests[1].input), /2 documents fit.*a\.docx/);
   assert.deepEqual(r.opened, ['/d/a.docx']);
+});
+
+test('the tab that is open is not mistaken for one with nearly the same name', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [chrome(1, 'Quarterly sales report 2025 - Google Docs', true)];
+  r.uia.strip = [{ name: 'Quarterly sales report 2025 - Google Docs', x: 10, y: 5 }, { name: 'Quarterly sales report 2026 - Google Docs - Audio playing', x: 20, y: 5 }];
+  r.script.push({ text: 'tab report 2026\nwrite Hello\ndone ok\n' });
+  const click = r.input.click;
+  r.input.click = async (x) => (await click(x), (r.input.windows[0].title = 'Quarterly sales report 2026 - Google Docs - Google Chrome'));
+  await go(r);
+  assert.deepEqual(r.log, ['click 20', 'key ctrl+v']);
+  r.input.windows[0].title = 'Quarterly sales report 2025 - Google Docs and 1 more page - Personal - Microsoft Edge';
+  assert.equal(pageTitle(r.input.windows[0].title), 'Quarterly sales report 2025 - Google Docs - Personal');
+  r.log.length = 0;
+  r.input.click = async (x) => r.log.push(`click ${x}`); // nothing happens
+  r.script.push({ text: 'tab report 2026\nwrite Hello\n' });
+  await go(r);
+  assert.deepEqual(r.log, ['click 20', 'click 20'], 'and nothing is written into the wrong one');
+});
+
+test('an interrupted read leaves nothing selected', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [chrome(1, 'Letter - Google Docs', true)];
+  r.input.onKey = (k) => k === 'ctrl+a' && r.talk.submit('and add a line about costs');
+  r.script.push({ text: 'read\n', ms: 60 });
+  await go(r, 'read this letter');
+  await until(() => r.log.length >= 3);
+  assert.deepEqual(r.log, ['key ctrl+a', 'key ctrl+c', 'key right']);
+});
+
+test('stops filling when another window or the user gets in between', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [excel];
+  r.input.onKey = (k) => k === 'ctrl+g' && (r.input.windows = [{ id: 9, title: 'Slack', exe: 'slack', front: true }]);
+  r.script.push({ text: 'fill B2 5\n' });
+  await go(r);
+  assert.deepEqual(r.log, ['key ctrl+g']);
+  r.log.length = 0;
+  r.input.windows = [chrome(1, 'Budget - Google Sheets', true)];
+  webBox(r, (k) => k === 'ctrl+g' && (r.input.idle = 0));
+  r.script.push({ text: 'fill B2 5\n' });
+  await go(r);
+  assert.deepEqual(r.log, ['key ctrl+g'], 'the user took the mouse');
+  r.input.idle = 1e6;
+  r.log.length = 0;
+  r.input.onKey = null;
+  r.uia.focused = async () => null; // Windows can't say
+  r.script.push({ text: 'fill B2 5\n' });
+  await go(r);
+  assert.deepEqual(r.log, ['key ctrl+g'], 'not knowing is not good enough');
+});
+
+test('searching a document never types into it', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'Letter - Word', exe: 'winword', front: true }];
+  r.uia.focus = { name: 'Page 1', type: 50030 };
+  await r.talk.submit('find the word revenue in this document');
+  await r.idle();
+  assert.deepEqual(r.log, ['key ctrl+f']);
+  assert.match(JSON.stringify(r.requests[0].input), /did not open/);
+});
+
+test('no way around the check before sending or running', async (t) => {
+  assert.ok(assess({ op: 'key', combos: [['alt', 's']] }, { windowTitle: 'Lunch - Message (HTML)', app: 'outlook' }));
+  assert.equal(assess({ op: 'key', combos: [['alt', 's']] }, { windowTitle: 'Budget - Excel', app: 'excel' }), null);
+  assert.ok(assess({ op: 'type', text: 'git push --force\n' }, { windowTitle: 'app - Visual Studio Code', app: 'vscode' }));
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'sam@pc: ~', exe: 'wsl', front: true }];
+  r.input.title = 'sam@pc: ~';
+  r.script.push({ text: 'fill Remove-Item C:/work\\nls\n' });
+  await go(r);
+  assert.deepEqual(r.pasted, []);
+  r.script.push({ text: 'paste rm -rf ~/work\\n\n' });
+  r.talk.submit('go');
+  await until(() => r.questions.length === 1);
+  r.agent.answer(false);
+  await r.idle();
+  assert.deepEqual(r.pasted, []);
+});
+
+test('files the user copied are not wiped, and secrets are not brought back', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'Letter - Word', exe: 'winword', front: true }];
+  r.board.held = { 'text/uri-list': 'file:///C:/a.zip' };
+  let cleared = 0;
+  r.board.clear = () => cleared++;
+  r.script.push({ text: 'write Hi\n' });
+  await go(r);
+  assert.match(r.lastText(), /no longer on the clipboard/);
+  await sleep(1200);
+  assert.equal(cleared, 0);
+  r.board.held = { 'text/plain': 'hunter2' };
+  r.board.has = async () => true;
+  r.script.push({ text: 'write Hi\ndone ok\n' });
+  await go(r);
+  await sleep(1200);
+  assert.equal(await r.board.readText(), 'Hi');
+});
+
+test('a dropped connection or a change of plan in mid-job is handled', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [chrome(1, 'Lease', true)];
+  r.uia.words = 'Rent is 900';
+  let drop = true;
+  const create = r.agent.socket.create;
+  r.agent.socket.create = function (...a) {
+    if (r.requests.length === 1 && drop) {
+      drop = false;
+      return Promise.reject(Object.assign(new Error('gone'), { code: 'network' }));
+    }
+    return create.apply(this, a);
+  };
+  r.script.push({ text: 'plan Read | Write\nread\n' }, { text: 'step 2\ndone ok\n' });
+  await go(r, 'write up the lease');
+  assert.match(JSON.stringify(r.requests[1].input), /write up the lease.*Read \(working on this\).*Rent is 900/);
+  r.script.push({ text: 'plan Find a hotel | Book it\n', ms: 80 }, { text: 'done Playing.\n' });
+  r.talk.submit('plan my trip');
+  await sleep(30);
+  r.talk.submit('forget that, open my music instead');
+  await sleep(20);
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'Playing.');
+});
+
+test('a terminal is read from its end, and a command does not answer itself', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'Windows PowerShell', exe: 'windowsterminal', front: true }];
+  r.uia.words = `OLDEST ${'line\n'.repeat(3000)} NEWEST`;
+  r.script.push({ text: 'read\n' });
+  await go(r);
+  assert.match(r.lastText(), /newest first.*NEWEST/);
+  assert.doesNotMatch(r.lastText(), /OLDEST/);
+  r.uia.words = 'PS> npm run build; echo finished';
+  r.script.push({ text: 'type npm run build; echo finished\\n\nuntil finished\ndone Built.\n' });
+  r.talk.submit('build it');
+  await sleep(400);
+  assert.ok(r.agent.running, 'still waiting');
+  r.uia.words += '\nfinished';
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'Built.');
+});
+
+test('the words of a table are never taken for its place', () => {
+  const { parseLine } = require('../src/main/parser');
+  assert.equal(parseLine('fill Q1\\tQ2\\tQ3').at, null);
+  assert.equal(parseLine('fill 9:00\\tStandup').at, null);
+  assert.equal(parseLine('fill Sales Data!B2 5').at, 'Sales Data!B2');
+  assert.throws(() => parseLine('fill B:D 5'), /one cell/);
+  assert.match(toRich('[`foo`](https://x.com)').html, /<a href="https:\/\/x.com"><code>foo<\/code><\/a>/);
+  const { ofSite } = require('../src/main/apps');
+  for (const [title, site, ok] of [['Amazon rainforest - Wikipedia', 'Amazon', false], ['Amazon.com: books', 'amazon', true], ['Lofi - YouTube', 'youtube', true], ['MDN Web Docs', 'google docs', false], ['Letter - Google Docs', 'google docs', true]]) assert.equal(ofSite(title, site), ok, title);
 });

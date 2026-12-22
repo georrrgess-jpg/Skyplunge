@@ -76,11 +76,27 @@ function patternText(el, max) {
   try {
     if (method(el, ELEMENT.GetCurrentPattern, GetPattern)(el, 10014, pattern) !== 0 || !pattern[0]) return '';
     if (method(pattern[0], TEXT.DocumentRange, Focused)(pattern[0], range) !== 0 || !range[0]) return '';
-    if (method(range[0], TEXT.GetText, GetText)(range[0], max, s) !== 0 || !s[0]) return '';
-    return takeString(s[0]);
+    if (method(range[0], TEXT.GetText, GetText)(range[0], max < 0 ? -1 : max, s) !== 0 || !s[0]) return '';
+    const text = takeString(s[0]);
+    return max < 0 ? text.slice(max) : text;
   } finally {
     for (const o of [range[0], pattern[0]]) if (o) release(o);
   }
+}
+
+/** The value of an older control that has no text pattern, such as a plain edit box, or ''. */
+function valueText(el) {
+  for (const [id, slot] of [[10002, 4], [10018, 8]]) { // value pattern, legacy pattern
+    const pattern = [null], s = [null];
+    try {
+      if (method(el, ELEMENT.GetCurrentPattern, GetPattern)(el, id, pattern) !== 0 || !pattern[0]) continue;
+      const text = method(pattern[0], slot, GetStr)(pattern[0], s) === 0 && s[0] ? takeString(s[0]) : '';
+      if (text.trim()) return text;
+    } finally {
+      if (pattern[0]) release(pattern[0]);
+    }
+  }
+  return '';
 }
 
 /** Runs `use` on what is inside `root` and has this property value, biggest first. */
@@ -107,15 +123,15 @@ function largest(root, property, value, use) {
   }
 }
 
-/** The text of the page or document in a window. */
-function textOf(hwnd, max = 120000) {
+/** The text of the page or document in a window: its beginning, or with `tail` its end. */
+function textOf(hwnd, tail, max = tail ? -120000 : 120000) {
   const root = [null];
   if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return '';
   const int = (value) => ({ vt: 3, r1: 0, r2: 0, r3: 0, value, pad: 0 });
   const yes = { vt: 11, r1: 0, r2: 0, r3: 0, value: 0xffff, pad: 0 };
   const use = (el) => {
     const text = patternText(el, max);
-    return text.trim() ? text : '';
+    return text.trim() ? text : valueText(el);
   };
   try {
     // A document first, then an edit box, then anything that shares text, such as a terminal.
@@ -198,11 +214,11 @@ const slot = [null];
 const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
-parentPort.on('message', ({ id, kind, x, y, hwnd, bottom, names, partly, types }) => {
+parentPort.on('message', ({ id, kind, x, y, hwnd, tail, bottom, names, partly, types }) => {
   let result = null;
   try {
     if (uia && kind === 'tabs') result = tabs(hwnd, bottom);
-    else if (uia && kind === 'text') result = textOf(hwnd);
+    else if (uia && kind === 'text') result = textOf(hwnd, tail);
     else if (uia && kind === 'named') result = named(hwnd, names, partly, types);
     else if (uia) {
       const out = [null];

@@ -31,13 +31,18 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
       if (keys === 'ctrl+c' && input.selected) board.held = { 'text/plain': input.selected };
       input.onKey?.(keys);
     },
-    click: async (x, y) => log.push(`click ${x}`), type: async (s) => log.push(`type ${s}`),
+    click: async (x) => {
+      log.push(`click ${x}`);
+      const front = input.windows.find((w) => w.front);
+      const tab = front && (await uia.tabs(front.id)).find?.((s) => s.x === x);
+      if (tab && !input.deaf) front.title = `${tab.name} - Google Chrome`;
+    }, foregroundExe: () => input.windows.find((w) => w.front)?.exe || '', type: async (s) => log.push(`type ${s}`),
     glide: async () => {}, scroll: async () => log.push('scroll'), releaseAll() {}, startWatching() {}, stopWatching() {},
     windows: [], listWindows: () => input.windows, refuse: false, foreground: () => input.windows.find((w) => w.front)?.id,
     focusWindow: (id) => {
       log.push(`focus ${id}`);
       if (!input.refuse) input.windows = input.windows.map((w) => ({ ...w, front: w.id === id }));
-    }, windowInfo: () => ({ y: 0, scale: 1 }), closeWindow: (id) => log.push(`close ${id}`), foregroundTitle: () => input.title, userIdleFor: () => input.idle,
+    }, windowInfo: () => ({ y: 0, scale: 1 }), closeWindow: (id) => log.push(`close ${id}`), foregroundTitle: () => input.windows.find((w) => w.front && w.exe === 'chrome')?.title || input.title, userIdleFor: () => input.idle,
   });
   const socket = {
     generation: 1, ready: async () => {},
@@ -68,7 +73,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   const views = []; // what the screen looks like, one letter per picture; the last one stays
   const screen = { grab: async () => ({ w: 1000, h: 500, screens: 1, index: 1, dataUrl: 'data:', look: views.length ? new Uint8Array(400).fill((views.length > 1 ? views.shift() : views[0]).charCodeAt(0)) : undefined }), settle: ({ max }) => sleep(max > 5000 ? max : 5), toPhysical: (_s, x, y) => ({ x, y }), followCursor() {}, ensure: async () => {}, release() {}, crop: async () => 'data:' };
   const settings = { get: (k) => values[k], pace: () => ({ effort: 'none', tier: 'fast' }), key: () => 'k' };
-  const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async (id) => (Array.isArray(uia.strip) ? uia.strip : uia.strip[id]), words: '', text: async () => uia.words, sees: async (_w, names) => names.some((n) => uia.words.includes(n)), focus: { name: 'cell', type: 1 }, focused: async () => uia.focus, buttons: {}, find: async (_w, names) => { const n = names.find((x) => uia.buttons[x]); return n ? { name: n, wanted: n, ...uia.buttons[n] } : null; } };
+  const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async (id) => (Array.isArray(uia.strip) ? uia.strip : uia.strip[id]), words: '', text: async () => uia.words, asked: [], sees: async (_w, names) => names.some((n) => uia.words.includes(n)), focus: { name: 'cell', type: 1 }, focused: async () => uia.focus, buttons: {}, find: async (_w, names) => { const n = names.find((x) => uia.buttons[x]); return n ? { name: n, wanted: n, ...uia.buttons[n] } : null; } };
   const voice = new Voice({ getKey: () => 'k', mode: () => 'windows', dir: '/nowhere' });
   voice.speak = (line, playing = true) => (voice.noteSaid(line, 2000), voice.heardPlaying(playing));
   const apps = { list: [], find: (n) => (/^(chrome|spotify)$/i.test(n) ? { name: n } : null), launch: async (a) => log.push(`launch ${a.name}`) };

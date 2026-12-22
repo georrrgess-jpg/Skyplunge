@@ -371,8 +371,8 @@ class Session extends EventEmitter {
       this.emit('caption', { kind: 'done', text: done.at(-1)?.answer || phrase(done.map((s) => s.note)), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
       this.setState('ready');
-      const page = done.at(-1);
-      if (page?.kind === 'open' && page.target.startsWith('http')) this.clearTheWay(page, text);
+      const page = done.at(-1), target = page?.opened || (page?.kind === 'open' && page.target);
+      if (target && target.startsWith('http')) this.clearTheWay({ target, browser: page.browser }, text);
       return;
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
@@ -608,18 +608,19 @@ class Session extends EventEmitter {
     } else if (step.kind === 'tab') {
       const closing = step.act === 'close';
       try {
-        await this.agent.goToTab(step.name, { closing, any: !!step.orOpen, whole: closing || !!step.orOpen || step.guess });
+        await this.agent.goToTab(step.name, { closing, site: !!step.orOpen, whole: closing || step.guess });
       } catch (e) {
         if (!step.orOpen || e.name === 'Aborted') throw e;
         await this.agent.open(step.orOpen);
+        step.opened = step.orOpen;
         step.note = `Opened ${step.title}`;
       }
     } else if (step.kind === 'folder') {
       await this.agent.openFolder(step.name);
     } else if (step.kind === 'find') {
-      await press('ctrl+f');
-      await sleep(120);
-      if ((await this.uia?.focusedIsEditable()) === false) throw new Error('no search box opened');
+      await this.agent.vet(step.doing);
+      await this.agent.openBox(['ctrl', 'f']);
+      if ((await this.uia?.focusedIsEditable()) !== true) throw new Error('no search box opened');
       await input.type(step.text);
       await input.combo(['enter']);
     } else if (step.kind === 'paste') {

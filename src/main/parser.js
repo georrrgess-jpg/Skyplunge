@@ -3,7 +3,7 @@
 // runs the moment its newline arrives, while the rest is still streaming.
 
 const { pullStyle } = require('./ink');
-const { isRange } = require('./markup');
+const { isRange, isCell } = require('./markup');
 
 const MODIFIERS = new Set(['ctrl', 'shift', 'alt', 'win']);
 
@@ -90,8 +90,9 @@ function parseLine(raw) {
       return { op, range };
     }
     case 'fill': {
-      const m = /^\s*((?:'[^']+'!)?[^\s\\|]+)(?:\s|\\t)([^]*)$/.exec(rest);
-      const at = m && isRange(m[1]) ? m[1] : null;
+      const m = /^\s*('[^']+'![^\s\\|]+|[\p{L}\p{N}_ ]+![^\s\\|]+|[^\s\\|]+)\s([^]*)$/u.exec(rest);
+      if (m && m[1].includes(':') && !isCell(m[1]) && isRange(m[1]) && !/^\d/.test(m[1])) throw new Error('fill needs the one cell to start in, such as B2');
+      const at = m && isCell(m[1]) ? m[1] : null;
       const text = unescapeText(at ? m[2] : rest);
       if (!text.trim()) throw new Error('fill needs a cell and then what goes in it');
       return { op, at, text };

@@ -98,6 +98,7 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     check('goes to a tab in another window', /Google Sheets/.test(front()?.title), `${ms} ms, ${front()?.title}`);
     let t = Date.now();
     await talk.submit('Go to Google Docs');
+    console.log(`note  ${JSON.stringify([captions.slice(-3).map((c) => c.text), await uia.tabs(front().id, input.windowInfo(front().id))])}`);
     check('"go to" uses the tab that is open, without the model', /Google Docs/.test(front()?.title), `${Date.now() - t} ms, ${front()?.title}`);
     await talk.submit('Switch to the budget');
     check('switches by a word from the title', /Google Sheets/.test(front()?.title), front()?.title);

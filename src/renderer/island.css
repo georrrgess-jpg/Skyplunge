@@ -48,7 +48,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 .face:hover { scale: 1.06; }
 
 .status { flex: 1; min-width: 0; overflow: hidden; }
-.over { display: block; font-size: 12.5px; font-weight: 800; color: color-mix(in srgb, var(--bob) 55%, white); line-height: 1.2; }
+.over { display: block; font-size: 12.5px; font-weight: 800; color: color-mix(in srgb, var(--bob) 55%, white); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .line { display: block; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .line.quiet { font-weight: 750; }
 .line.live { direction: rtl; text-align: left; }

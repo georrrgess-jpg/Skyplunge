@@ -10,10 +10,12 @@ const PRESSABLE = new Set([50000, 50005, 50011, 50031]);
 const CLICKABLE = new Set([...PRESSABLE, 50002, 50003, 50004, 50007, 50013, 50019, 50020, 50024, 50006, 50025, 50026]);
 
 class Uia {
-  constructor() {
+  /** @param slow true for the second worker, which does the long searches so that safety checks never queue behind them */
+  constructor({ slow = false } = {}) {
     this.pending = new Map();
     this.next = 1;
     this.ready = false;
+    this.scout = slow ? this : new Uia({ slow: true });
     if (process.platform === 'win32') this.spawn();
   }
 
@@ -56,21 +58,31 @@ class Uia {
     });
   }
 
+  /** For the safety checks: a worker that is restarting gets a moment, and a check that got no answer a second try. */
+  async sure(msg) {
+    for (let i = 0; i < 2; i++) {
+      for (let k = 0; k < 20 && this.worker && !this.ready; k++) await new Promise((r) => setTimeout(r, 25));
+      const r = await this.ask(msg);
+      if (r || !this.worker) return r;
+    }
+    return null;
+  }
+
   /** Name of the pressable thing at a physical pixel, or '' */
   async nameAt(x, y) {
-    const r = await this.ask({ kind: 'point', x: Math.round(x), y: Math.round(y) });
+    const r = await this.sure({ kind: 'point', x: Math.round(x), y: Math.round(y) });
     return r && PRESSABLE.has(r.type) ? r.name || '' : '';
   }
 
   /** Name of the focused thing if Enter would press it, or '' */
   async focusedName() {
-    const r = await this.ask({ kind: 'focus' });
+    const r = await this.sure({ kind: 'focus' });
     return r && PRESSABLE.has(r.type) ? r.name || '' : '';
   }
 
   /** Browser tabs, or [] when they can't be read in time. */
   async tabs(hwnd, info) {
-    const r = await this.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, 900);
+    const r = await this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, 900);
     return Array.isArray(r) ? r : [];
   }
 
@@ -81,7 +93,7 @@ class Uia {
   async find(hwnd, names, { exact = false } = {}) {
     for (const partly of exact ? [false] : [false, true]) {
       const types = [...(partly ? PRESSABLE : CLICKABLE)];
-      const all = await this.ask({ kind: 'named', hwnd, names, partly, types }, 1500);
+      const all = await this.scout.ask({ kind: 'named', hwnd, names, partly, types }, 1500);
       if (!Array.isArray(all)) return null;
       // Half a name is only good enough for a real button.
       const hits = all.filter((e) => (partly ? PRESSABLE : CLICKABLE).has(e.type) && (!partly || e.name.length < 60));
@@ -98,13 +110,13 @@ class Uia {
 
   /** Whether anything in view carries one of these texts, whatever kind of thing it is. */
   async sees(hwnd, names) {
-    const all = await this.ask({ kind: 'named', hwnd, names, partly: true, types: [] }, 1500);
+    const all = await this.scout.ask({ kind: 'named', hwnd, names, partly: true, types: [] }, 1500);
     return Array.isArray(all) && all.length > 0;
   }
 
   /** The text of a page, document or terminal, or '' when the program doesn't share it. */
-  async text(hwnd) {
-    const r = await this.ask({ kind: 'text', hwnd }, 3000);
+  async text(hwnd, { tail = false } = {}) {
+    const r = await this.scout.ask({ kind: 'text', hwnd, tail }, 3000);
     return typeof r === 'string' ? r.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
   }
 
@@ -121,7 +133,7 @@ class Uia {
   }
 
   async focusedIsPassword() {
-    const r = await this.ask({ kind: 'focus' });
+    const r = await this.sure({ kind: 'focus' });
     return !!r?.password;
   }
 }

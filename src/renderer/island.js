@@ -76,11 +76,12 @@ function renderSky(c) {
   $('facts').textContent = `High ${sky.hi}°, low ${sky.lo}°\n${sky.wet}% chance of ${kind === 'snow' ? 'snow' : 'rain'}`;
 }
 
-function newIdeas() {
+/** @param fitting ideas for the program in front, if there are any */
+function newIdeas(fitting) {
   const from = Math.floor(Math.random() * IDEAS.length);
   $('chips').replaceChildren(...[0, 1, 2].map((i) => {
     const b = document.createElement('button');
-    b.textContent = IDEAS[(from + i) % IDEAS.length];
+    b.textContent = fitting?.[i] || IDEAS[(from + i) % IDEAS.length];
     b.onclick = () => bobApi.send('island:submit', b.textContent);
     return b;
   }));
@@ -99,7 +100,7 @@ function render() {
   else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
 
   $('over').hidden = !plan || !['acting', 'thinking'].includes(state);
-  if (plan) $('over').textContent = `Step ${plan.at} of ${plan.steps.length}`;
+  if (plan) $('over').textContent = `Step ${plan.at} of ${plan.steps.length}${state === 'acting' && detail ? `  ·  ${detail}` : ''}`;
   renderPlan();
   $('sky').hidden = !sky || !!approval;
 
@@ -268,6 +269,7 @@ bobApi.on('transcript', (t) => {
   render();
 });
 bobApi.on('caption', showCaption);
+bobApi.on('ideas', newIdeas);
 bobApi.on('plan', (p) => {
   if (p && !plan) {
     // Show the whole list for a moment, then only the strip under the bar.
@@ -297,7 +299,6 @@ bobApi.on('cost', (usd) => ($('cost').textContent = usd < 0.01 ? 'Under 1¢ this
 bobApi.on('hover', (on) => {
   if (hovering === on) return;
   hovering = on;
-  if (on) newIdeas();
   render();
 });
 bobApi.on('mode', (m) => {

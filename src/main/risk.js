@@ -55,7 +55,9 @@ function assess(cmd, ctx = {}) {
   const typed = (ctx.typed || '') + (cmd.op === 'type' ? cmd.text : '');
   const enter = presses.some((p) => /^(ctrl\+|win\+)?(enter|return)$/.test(p));
 
-  if (enter && TERMINAL_WINDOW.test(title) && DANGEROUS_COMMAND.test(typed)) {
+  // Editors have a terminal inside them too, and nothing tells which of the two has the cursor.
+  const shell = TERMINAL_WINDOW.test(title) || ['terminal', 'vscode', 'visualstudio', 'jetbrains'].includes(ctx.app);
+  if (enter && shell && DANGEROUS_COMMAND.test(typed)) {
     return `Run “${typed.trim().slice(0, 80)}”?`;
   }
   if (enter && CHAT_WINDOW.test(title) && ctx.unseen) return 'Send this?';
@@ -63,6 +65,7 @@ function assess(cmd, ctx = {}) {
     return `Send “${typed.trim().slice(0, 80)}”?`;
   }
   if (presses.some((p) => p === 'ctrl+enter')) return 'Send this?';
+  if (presses.includes('alt+s') && (/^outlook/.test(ctx.app) || /\boutlook\b|- message\b/i.test(title))) return 'Send this email?';
   if (presses.some((p) => p === 'shift+delete')) return 'Permanently delete the selected item?';
   if (presses.some((p) => p === 'delete' || p === 'del') && FILE_WINDOW.test(title)) return 'Delete the selected file?';
   return null;

@@ -185,6 +185,7 @@ function exeOf(pid) {
 }
 
 const foreground = () => GetForegroundWindow();
+const exeOfWindow = (hwnd) => exeOf(pidOf(hwnd));
 const foregroundTitle = () => titleOf(GetForegroundWindow());
 
 function listWindows() {
@@ -227,4 +228,4 @@ function windowInfo(id) {
   return { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1], scale: (GetDpiForWindow(id) || 96) / 96 };
 }
 
-module.exports = { fineTimers, closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { exeOfWindow, fineTimers, closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

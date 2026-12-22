@@ -24,23 +24,26 @@ const PROGRAMS = {
   excel: 'excel', winword: 'word', powerpnt: 'powerpoint', outlook: 'outlook', olk: 'outlookweb', 'ms-teams': 'teams', teams: 'teams', slack: 'slack',
   code: 'vscode', 'code - insiders': 'vscode', cursor: 'vscode', windsurf: 'vscode', devenv: 'visualstudio',
   idea64: 'jetbrains', pycharm64: 'jetbrains', webstorm64: 'jetbrains', rider64: 'jetbrains', clion64: 'jetbrains', goland64: 'jetbrains', phpstorm64: 'jetbrains', studio64: 'jetbrains',
-  windowsterminal: 'terminal', powershell: 'terminal', pwsh: 'terminal', cmd: 'terminal', conhost: 'terminal', openconsole: 'terminal',
+  windowsterminal: 'terminal', powershell: 'terminal', pwsh: 'terminal', cmd: 'terminal', conhost: 'terminal', openconsole: 'terminal', wsl: 'terminal', wslhost: 'terminal', bash: 'terminal', ubuntu: 'terminal', debian: 'terminal', mintty: 'terminal', alacritty: 'terminal', 'wezterm-gui': 'terminal',
   explorer: 'explorer', acrobat: 'pdf', acrord32: 'pdf', notion: 'notion',
 };
+
+/** The title of the page alone, without the browser's name. */
+const pageTitle = (title) => title.trim().replace(SUFFIX, '').replace(/ and \d+ more pages?(?= [-–—] |$)/i, '').trim(); // Edge counts its tabs there
 
 /** Which program a window is, as a key of GUIDES; 'web' for any other page; '' when there is nothing to add. */
 function appOf(w) {
   if (!w) return '';
   const exe = (w.exe || '').toLowerCase();
   if (BROWSER.test(exe) || (!exe && SUFFIX.test(w.title))) {
-    const title = w.title.trim().replace(SUFFIX, '').trim();
+    const title = pageTitle(w.title);
     for (const t of [title, title.replace(PROFILE, '')]) {
       const page = PAGES.find(([re]) => re.test(t));
       if (page) return page[1];
     }
     return 'web';
   }
-  return PROGRAMS[exe] || '';
+  return PROGRAMS[exe] || (/^(?:windows powershell|command prompt|ubuntu|debian|mingw64|git bash)\b/i.test(w.title) ? 'terminal' : '');
 }
 
 const MENUS = 'Any menu command: key alt+/, wait for the box, type its name, press enter.';
@@ -56,7 +59,7 @@ const GUIDES = {
   excelweb: `Excel in the browser. \`cell B7\` jumps, \`cell A1:C10\` selects, \`fill A1 ...\` enters a whole table, \`read\` gives the data as text. Any command: key alt+q, type its name, enter. It saves by itself.`,
   word: `Word. Use \`write\` for anything longer than a line: headings, lists and tables arrive formatted. \`read\` gives you the whole text. Any command: key alt+q, type its name, enter. Keys: ctrl+alt+1..3 heading, ctrl+shift+n normal text, ctrl+shift+l bullets, ctrl+alt+m comment, ctrl+shift+e track changes, ctrl+h replace, ctrl+enter page break, ctrl+e/l/r/j align, f7 spelling, f12 save as. In Protected View press Enable Editing only if the user trusts the file.`,
   powerpoint: `PowerPoint. ctrl+m new slide, ctrl+d duplicate, tab moves between boxes, f2 edits the selected box, esc leaves it, ctrl+enter next box. Put the title and the text in the slide's own boxes, 3 to 5 short points a slide. Any command: key alt+q, type its name, enter (Designer, layouts, transitions, export to PDF). f5 presents, shift+f5 from this slide.`,
-  outlook: `Outlook. ctrl+shift+m new email, ctrl+r reply, ctrl+shift+r reply to all, ctrl+f forward, ctrl+shift+q new meeting, ctrl+shift+a new appointment, ctrl+e search, ctrl+1 mail, ctrl+2 calendar. In a new email: address, tab to the subject, tab to the body, then \`write\`. \`read\` gives the open email as text. Sending is alt+s or ctrl+enter and needs a confirm.`,
+  outlook: `Outlook. ctrl+shift+m new email, ctrl+r reply, ctrl+shift+r reply to all, ctrl+f forward, ctrl+shift+q new meeting, ctrl+shift+a new appointment, ctrl+e search, ctrl+1 mail, ctrl+2 calendar. In a new email: address, tab to the subject, tab to the body, then \`write\`. \`read\` gives the open email as text. Sending is ctrl+enter and needs a confirm.`,
   outlookweb: `Outlook. n new email, r reply, shift+r reply to all, shift+f forward when no box is focused; or press New mail. In a new email: address, enter, tab to the subject, tab to the body, then \`write\`. \`read\` gives the open email as text. Sending is ctrl+enter and needs a confirm.`,
   teams: `Teams. ctrl+e search for a person or type a command, ctrl+1..5 the sections on the left, ctrl+shift+m mute, ctrl+shift+o camera. In the message box enter sends at once, so use \\n only through \`write\`, and confirm before sending.`,
   slack: `Slack. ctrl+k jumps to a person or channel: type the name, enter. ctrl+g searches. Enter sends at once: use \`write\` for several lines, and confirm before sending.`,
@@ -90,4 +93,18 @@ function demanding(text) {
   return n >= 40 || (n >= 8 && HARD.test(text)) || (n >= 18 && joints >= 3);
 }
 
-module.exports = { appOf, mentioned, demanding, GUIDES };
+// Things worth asking for, shown on the bar while that program is in front.
+const WRITING = ['Proofread this', 'Make it shorter', 'Summarize this document'];
+const TABLES = ['Summarize this sheet', 'Add a total row', 'Make a chart of this'];
+const MAIL = ['Summarize this email', 'Draft a reply', 'Find unread emails'];
+const CODING = ['Explain this file', 'Fix the first problem', 'Run the tests'];
+const DECK = ['Add a slide', 'Tighten this slide', 'Write speaker notes'];
+const IDEAS = {
+  gdocs: WRITING, word: WRITING, notion: WRITING, gsheets: TABLES, excel: TABLES, excelweb: TABLES, gmail: MAIL, outlook: MAIL, outlookweb: MAIL,
+  vscode: CODING, visualstudio: CODING, jetbrains: CODING, gslides: DECK, powerpoint: DECK,
+  terminal: ['What went wrong here?', 'Explain this output', 'What’s in this folder?'], github: ['Summarize this page', 'Show open issues', 'Explain this code'],
+  gcalendar: ['What’s on today?', 'Add an event', 'When am I free?'], explorer: ['Find my latest PDF', 'Open my downloads', 'New folder here'],
+  pdf: ['Summarize this PDF', 'Find the key dates', 'Explain this page'], web: ['Summarize this page', 'Find the main point', 'New tab'],
+};
+
+module.exports = { IDEAS, pageTitle, appOf, mentioned, demanding, GUIDES };

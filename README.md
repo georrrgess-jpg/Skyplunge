@@ -30,9 +30,10 @@ Bob starts while you are still talking: say "open Chrome and find me a flight" a
 These run on your PC without the AI model, alone or joined with "and" or "then":
 
 - open, switch to, minimize or close an app, folder or website
-- close, open, reopen or switch browser tabs, also by name ("close the YouTube tab")
+- close, open, reopen or switch browser tabs, also by name ("close the YouTube tab"). "Go to Gmail" finds the tab in any window, or opens it if there is none
+- start a new Google Doc, Sheet, Slides deck or Form, open your Downloads or Documents, print, make text bold, search inside a document, put a window on the left or right
 - take a screenshot and paste it, here or in another app
-- search Google, YouTube, Amazon, Reddit, Wikipedia or Maps
+- search Google, YouTube, Amazon, Reddit, Wikipedia, Maps, GitHub, Stack Overflow, Gmail, Drive and more
 - scroll, zoom, copy, paste, undo, save, press a key, change the volume, control music, tell the time
 - open a site in the browser you name ("open YouTube in Chrome"). It opens in the profile you used last, so Chrome doesn't stop to ask who you are
 - tell you the weather, do sums, and say hello
@@ -40,9 +41,21 @@ These run on your PC without the AI model, alone or joined with "and" or "then":
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
 
+### Office work, code and research
+
+Bob has a short guide for each of these, and gets it only while you use that program:
+
+- **Documents and slides:** Google Docs, Google Slides, Word, PowerPoint, Notion. He puts in headings, lists and tables with their formatting in one go.
+- **Spreadsheets:** Google Sheets and Excel. He jumps to cells by address, enters whole tables and formulas at once, and reads the sheet as text before he works on it.
+- **Email, calendar and chat:** Gmail, Outlook, Google Calendar, Teams, Slack. He drafts; you confirm before anything is sent.
+- **Code:** VS Code, Visual Studio, JetBrains editors, terminals, GitHub.
+- **The web:** he reads a page's full text instead of scrolling through it, and notes facts as he goes.
+
+"Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done.
+
 ### Longer jobs
 
-Bob writes a short plan first and shows which step he is on. When a click changes nothing, or he keeps landing on the same screen, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
+Bob thinks a demanding request through before he starts, then moves fast. He writes a short plan, shows which step he is on, keeps notes of what he finds, and goes back to stages he has skipped before he calls the job done. When a click changes nothing, or he keeps landing on the same screen, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
 
 ### Drawing
 
@@ -64,7 +77,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 
 ## Privacy and safety
 
-- Screenshots go to OpenAI while Bob works on a request. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. Mute or rest him when that matters.
+- Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. Mute or rest him when that matters.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
@@ -86,6 +99,8 @@ npm run dist     # builds the installer, on Windows
 | `src/main/agent.js` | Runs the model's commands as they stream in |
 | `src/main/session.js` | Listening, instant commands, stop and approvals |
 | `src/main/local.js` | Which words run instantly |
+| `src/main/guides.js` | What he knows about each program |
+| `src/main/markup.js`, `clip.js`, `files.js` | Formatting, the clipboard, finding documents |
 | `src/main/quick.js`, `chat.js`, `weather.js` | Answers that need no hands |
 | `src/main/browsers.js` | Opens pages past a browser's welcome screens |
 | `src/main/voice.js` | Bob's speaking voice |

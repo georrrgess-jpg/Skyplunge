@@ -164,20 +164,32 @@ function fits(title, name, whole = false) {
   return !whole && wanted.every((w) => w.length > 2 && t.includes(w)) ? 1 : 0;
 }
 
+/** "Lofi beats - YouTube" and "Amazon.com: books" are; "Amazon rainforest - Wikipedia" is not. */
+function ofSite(title, site) {
+  const parts = title.toLowerCase().split(/\s[-–—|·]\s/), q = site.toLowerCase();
+  return parts.at(-1).trim() === q || parts[0].trim() === q || parts[0].startsWith(`${q}.`) || parts[0].startsWith(`${q}:`);
+}
+
 /**
  * The one tab that fits the name. Two that fit equally well are for the user or the model to settle.
  * Part of a word is only a guess, so it is never enough to close something.
+ * @param site the name is a website, whose own pages say so at one end of the title; the first will do
  */
-function pickTab(tabs, name, whole = false, any = false) {
+function pickTab(tabs, name, whole = false, site = false) {
   if (!tabs.length) throw new Error('the browser tabs could not be read');
+  if (site) {
+    const own = tabs.find((t) => ofSite(t.name, name));
+    if (!own) throw new Error(`no tab is on ${name}`);
+    return own;
+  }
   // A full title, perhaps cut short with …, is a clear choice. One word such as "youtube" is not.
   const full = name.trim().toLowerCase().replace(/…$/, '').trim();
   const exact = !/\s/.test(full) ? [] : tabs.filter((t) => (/…$/.test(name) ? t.name.toLowerCase().startsWith(full) : t.name.trim().toLowerCase() === full));
   let hits = exact.length === 1 ? exact : tabs.filter((t) => fits(t.name, name, true));
   if (!hits.length) hits = tabs.filter((t) => fits(t.name, name, whole));
   if (!hits.length) throw new Error(`no tab matches “${name}”`);
-  if (hits.length > 1 && !any) throw Object.assign(new Error(`${hits.length} tabs match “${name}”; ask which one unless it is obvious`), { many: true });
+  if (hits.length > 1) throw Object.assign(new Error(`${hits.length} tabs match “${name}”; ask which one unless it is obvious`), { many: true });
   return hits[0];
 }
 
-module.exports = { Apps, toUrl, score, findWindow, isBrowser, pickTab, fits };
+module.exports = { Apps, toUrl, score, findWindow, isBrowser, pickTab, fits, ofSite };

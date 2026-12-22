@@ -69,5 +69,8 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);
   }
+  try {
+    require('child_process').execFileSync('taskkill', ['/F', '/IM', 'chrome.exe'], { stdio: 'ignore' });
+  } catch {}
   app.exit(0);
 };

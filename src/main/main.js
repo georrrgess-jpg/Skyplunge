@@ -19,6 +19,7 @@ const { Chat } = require('./chat');
 const { LINES } = require('./quick');
 const { Clip } = require('./clip');
 const { Files } = require('./files');
+const { appOf, IDEAS } = require('./guides');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -129,6 +130,7 @@ function trackPointer() {
   if (next !== hovering) {
     hovering = next;
     island.setIgnoreMouseEvents(!next);
+    if (next) offerIdeas();
     send(island, 'hover', next);
   }
   if (talk.active) {
@@ -141,11 +143,15 @@ function trackPointer() {
 const sendMode = () => send(island, 'mode', { typing, voice, muted: talk.muted });
 const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted, deviceId: settings.get('micId') });
 
+/** Suggestions on the bar that suit the program in front. */
+const offerIdeas = () => send(island, 'ideas', IDEAS[appOf(input.listWindows().find((w) => w.front))] || null);
+
 function setTyping(on, { refocus = true } = {}) {
   if (typing === on) return;
   typing = on;
   if (on) {
     previousFocus = input.foreground();
+    offerIdeas();
     island.setFocusable(true);
     island.focus();
   } else {

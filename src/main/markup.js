@@ -7,12 +7,15 @@ const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt
 function inline(text) {
   const kept = []; // code and links are finished pieces that nothing else may touch
   const keep = (html) => `\u0001${kept.push(html) - 1}\u0001`;
-  return escapeHtml(text.replace(/\u0001/g, ''))
+  const put = (s) => {
+    while (/\u0001\d+\u0001/.test(s)) s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => kept[i]); // code inside a link
+    return s;
+  };
+  return put(escapeHtml(text.replace(/\u0001/g, ''))
     .replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
     .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, label, url) => keep(`<a href="${url}">${label}</a>`))
     .replace(/\*\*(?=\S)(.+?\S|\S)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1<i>$2</i>')
-    .replace(/\u0001(\d+)\u0001/g, (_, i) => kept[i]);
+    .replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1<i>$2</i>'));
 }
 
 const plainInline = (t) => t.replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)').replace(/\*\*(?=\S)(.+?\S|\S)\*\*/g, '$1').replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1$2');
@@ -75,5 +78,6 @@ function toCells(source) {
 const RANGE = /^(?:(?:'[^']+'|[\p{L}\p{N}_ ]+)!)?\$?[a-z]{1,3}\$?\d{1,7}(?::\$?[a-z]{1,3}\$?\d{1,7})?$/iu;
 const COLUMNS = /^(?:\$?[a-z]{1,3}:\$?[a-z]{1,3}|\$?\d{1,7}:\$?\d{1,7})$/i; // B:D, 3:5
 const isRange = (s) => RANGE.test(s) || COLUMNS.test(s);
+const isCell = (s) => RANGE.test(s);
 
-module.exports = { toRich, toCells, isRange };
+module.exports = { toRich, toCells, isRange, isCell };

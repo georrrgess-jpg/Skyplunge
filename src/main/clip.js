@@ -4,6 +4,8 @@
 
 const KEPT = ['text/plain', 'text/html', 'image/png'];
 const LARGEST = 40 << 20;
+// Password managers mark what they copy like this. Bob must not keep it, nor bring it back.
+const SECRET = ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore'];
 
 class Clip {
   /** @param clipboard Electron's clipboard, ClipboardItem its class */
@@ -11,26 +13,47 @@ class Clip {
     Object.assign(this, { clipboard, ClipboardItem });
     this.saved = null; // what the user had
     this.mine = null; // the text Bob put there
+    this.lost = false; // it held something that could not be kept
+  }
+
+  async isSecret() {
+    for (const f of SECRET) if (await this.clipboard.has?.(`electron application/osclipboard;format="${f}"`).catch(() => false)) return true;
+    return false;
   }
 
   async borrow() {
     if (this.saved) return;
     const parts = {};
+    this.lost = false;
     try {
       const [item] = await this.clipboard.read();
+      if (item?.types.length && (await this.isSecret())) throw new Error('it is marked as private');
       // Read now: once something else is copied, it is gone.
       for (const type of KEPT.filter((t) => item?.types.includes(t))) {
         const blob = await item.getType(type);
         const data = typeof blob === 'string' ? blob : await blob.arrayBuffer();
         if ((data.byteLength ?? data.length) <= LARGEST) parts[type] = new Blob([data], { type });
       }
+      this.lost = !!item?.types.length && !Object.keys(parts).length; // files, for instance
     } catch (e) {
       console.error('Could not keep the clipboard:', e.message);
+      this.lost = true;
     }
     this.saved = parts;
   }
 
+  /** A slow program may still be fetching what was pasted a moment ago. */
+  async settled() {
+    const left = (this.pastedAt || 0) + 350 - Date.now();
+    if (left > 0) await new Promise((r) => setTimeout(r, left));
+  }
+
+  pasted() {
+    this.pastedAt = Date.now();
+  }
+
   async put({ text, html }) {
+    await this.settled();
     await this.borrow();
     this.mine = text;
     if (!html) return this.clipboard.writeText(text);
@@ -39,12 +62,15 @@ class Clip {
 
   /** Runs `copy` and returns the text that arrives on the clipboard, or ''. */
   async take(copy, { patience = 900, signal } = {}) {
+    await this.settled();
     await this.borrow();
     const mark = `\u2063bob-${Date.now()}\u2063`;
     await this.clipboard.writeText(mark);
     this.mine = mark;
     await copy();
-    for (const end = Date.now() + patience; Date.now() < end && !signal?.aborted; ) {
+    // Interrupted, it still waits a moment: a copy that lands later would pass for the user's own.
+    for (let end = Date.now() + patience, cut = false; Date.now() < end; ) {
+      if (signal?.aborted && !cut) [end, cut] = [Math.min(end, Date.now() + 400), true];
       await new Promise((r) => setTimeout(r, 25));
       const now = await this.clipboard.readText().catch(() => mark);
       if (now && now !== mark) return (this.mine = now);
@@ -58,9 +84,10 @@ class Clip {
   }
 
   async giveBack() {
-    const { saved, mine } = this;
+    await this.settled();
+    const { saved, mine, lost } = this;
     this.keep();
-    if (!saved) return;
+    if (!saved || lost) return;
     try {
       const same = (t) => String(t || '').replace(/\r\n?/g, '\n').trimEnd();
       if (same(await this.clipboard.readText()) !== same(mine)) return; // the user has copied something since
