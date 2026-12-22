@@ -6,11 +6,12 @@ const { wrap, mayOpen, place } = require('../library/ask');
 const pack = (module.exports = {
   library: null, // { library, on(), open(file), reveal(file), about(passages) }, from ../parts/library
   order: 62,
-  when: /\b(?:my|our) (?:[\w-]+ ){0,3}(?:files?|documents?|docs|papers|paperwork|notes|pdfs?|lease|contract|agreement|policy|warranty|manual|handbook|invoices?|receipts?|resume|cv|statement|minutes|payslip|letters?|recipes?)\b|\baccording to (?:my|our|the)\b|\bwhat (?:did|does|has) (?:the|my|our|[A-Z]\w+) (?:\w+ )?(?:say|said|write|tell|want|offer|agree|promise|quote)\b|\b(?:find|look) (?:it |that )?(?:up |out )?in (?:my|our) \w+\b/i,
+  when: /\b(?:my|our) (?:[\w-]+ ){0,3}(?:files?|documents?|docs|papers|paperwork|notes|pdfs?|lease|contract|agreement|policy|warranty|manual|handbook|invoices?|receipts?|resume|cv|statement|minutes|payslip|letters?|recipes?|passport|insurance|(?:\w+ )?bills?|tax (?:return|papers))\b|\b(?:last|latest|newest) (?:[\w-]+ )?(?:bill|statement|invoice|contract|payslip|minutes)\b|\bthe (?:contract|lease|agreement|policy|warranty) (?:with|for|from)\b|\bfrom (?:the |my |our )?(?:\S+ ){0,4}(?:files|documents|notes|papers)\b|\baccording to (?:my|our|the)\b|\bwhat (?:did|does|has) (?:the|my|our|[A-Z]\w+) (?:\w+ )?(?:say|said|write|tell|want|offer|agree|promise|quote)\b|\b(?:find|look) (?:it |that )?(?:up |out )?in (?:my|our) \w+\b/i,
   section: `docs QUESTION          the passages of the user's own documents (Word, PDF, sheets, slides, mails, notes) that answer it, with their sources, without opening anything. Use their key words and other words for the same. End the call there. Name the document in your answer. docs open 1 opens the first of them`,
   ops: {
     docs: {
       quiet: true,
+      words: true,
       parse: (rest) => {
         const q = rest.trim().replace(/^["“](.*)["”]$/, '$1');
         if (!q) throw new Error('docs needs a question');

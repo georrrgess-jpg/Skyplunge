@@ -83,6 +83,7 @@ function unsaid(request, trail, said = '') {
 // Whatever is on the screen may be meant by these.
 const HERE = /\b(?:this|these|those|here|current(?:ly)?|selected|selection|highlighted|shown|visible|above|below|next|on (?:my|the) screen|(?:open|front|active) (?:page|tab|window|document|file|sheet)|in front|the (?:page|site|tab|window|screen|document|doc|sheet|file|table|form|e-?mail|text|picture|image|photo|button|link|chart|video|error|message|list|order|article)|again|same|draw|teach|how (?:do|to|can|would)|what(?:'s| is| does)|where(?:'s| is| are| do)|point|circle|continue|finish)\b/i;
 const THAT = /\bthat\b(?! (?:i|i'm|i'll|we|we're|we'll|he|she|they|it|you|the|my|our|there)\b)/i;
+const ON_SCREEN = /\b(?:open|opened|screen|windows?|tabs?|pages?|website|(?:spread)?sheet|table|document|doc|slides?|presentation|form|app|program|browser|word|excel|gmail|outlook)\b/i; // may be in front already
 const IT = /\b(?:it|them|him|her)\b/i, OWN = /\b(?:write|find|search|look up|create|make|start|draft)\b.{8,}\b(?:it|them)\b/i; // "write a report and save it"
 const A_NEW_ONE = /\b(?:new|blank|empty|fresh) (?:(?:google|word|excel|powerpoint) )?(?:doc|document|sheet|spreadsheet|workbook|slide deck|presentation|slides|e-?mail|browser window)\b/i;
 const TO = /^(?:open|launch|start|go to|visit|head to|bring up) (?:up )?(?:the |my )?([\w.' -]{2,30}?)(?= (?:and|then|to)\b|[,.]|$)/i;
@@ -92,10 +93,12 @@ const SEEKS = /^(?:find|search|look|play|get|buy|order|compare|book|check|write|
  * Whether a job begins by going somewhere, so that the model need not be shown the screen first.
  * @param front the title of the window in front: whoever names what is there already may mean what is in it
  * @param known(name) whether a program or site goes by this name
+ * @param byWords(text) whether it begins with mails, dates or files, which are dealt with without the screen
  */
-function startsElsewhere(request, { front = '', known = (name) => !!siteFor(name) } = {}) {
+function startsElsewhere(request, { front = '', known = (name) => !!siteFor(name), byWords = () => false } = {}) {
   const text = request.trim().replace(/[‘’]/g, "'").replace(OPENING, '').replace(OPENING, '');
   if (!text || HERE.test(text) || THAT.test(text) || (IT.test(text) && !OWN.test(text))) return false;
+  if (!ON_SCREEN.test(text) && byWords(text)) return true;
   if (A_NEW_ONE.test(text) || /\bhttps?:\/\/|\b[\w-]+\.(?:com|org|net|io|gov|edu)\b/i.test(text)) return true;
   const there = (name) => front.toLowerCase().includes(name.toLowerCase().split(' ').at(-1));
   const goes = TO.exec(text)?.[1].trim();

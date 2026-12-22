@@ -10,7 +10,7 @@ const LOOK_MS = 350, REST_MS = 1600;
 const pack = (module.exports = {
   skills: null, // { find(name), names(), lines(skill, given) }, from ../parts/skills
   order: 66,
-  when: /\b(?:skills?|taught|teach|the usual|as (?:i|we) showed)\b/i,
+  when: /\b(?:skills?|taught|teach|the usual|(?:i|we) (?:have |once )?(?:showed|shown|taught))\b/i,
   section: `Skills the user taught you: \`skill NAME | value | value\` does one from start to end by itself, with values in the order given or as Label: value. Where the screen differs it stops and tells what is left. Skills are only made by the user: they say "watch this" and show you.`,
   ops: {
     skill: {

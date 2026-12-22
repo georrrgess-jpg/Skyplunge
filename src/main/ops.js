@@ -7,12 +7,16 @@
 //     section: '# Heading\n...',                // optional, a part of its own; keep it very short
 //     when: /\bdraw\b/i,                        // optional: the section goes along once with requests that match, instead of always;
 //                                              // 'interrupted': once the user says something in the middle of a job
+//     noScreen: /\brename\b/i,                 // optional, with `when`: a request like this begins without a look at the screen
 //     // Reading the core again costs 0.05 a step and a note 1.25 once, so what most requests need is cheaper without `when`.
 //     ops: {
 //       name: {
 //         hands: true,       // it uses the mouse or keyboard, so it waits for the user to let go first
 //         keys: true,        // ...and types, so an earlier click must have landed
 //         quiet: true,       // it changes nothing on the screen, so no new picture is needed for it
+//         words: true,       // what it gives is in words, so after it the model goes by those
+//         lasting: (cmd) => true, // it did something for good that cannot be seen on the screen, such as sending a
+//                            // mail. It is told again when the model has to start on a fresh page, so that it is not done twice
 //         parse: (rest) => ({ ...fields }),     // throws when the line makes no sense; `op` is added
 //         describe: (cmd) => 'Doing it',        // for the bar; '' to show nothing
 //         run: async (agent, cmd, { batch, signal, at, inside }) => {},

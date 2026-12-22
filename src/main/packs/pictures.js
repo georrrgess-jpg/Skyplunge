@@ -3,7 +3,7 @@
 // this only tells the model of them when a request sounds as if one would help.
 module.exports = {
   order: 41,
-  when: /\b(?:charts?|graphs?|plot|data|csv|spreadsheet|what if|calculat\w+|loan|mortgage|repay\w*|interest|savings?|budget|invest\w*|afford|formula|equation|theorem|heat ?map|sankey|money (?:flow|go(?:es)?)|options?|pros and cons|should i|decide|decision|before and after|annotate|sparklines?|layers?)\b/i,
+  when: /\b(?:charts?|graphs?|plot|(?:show|see|picture|visual\w*|understand|stands? out|look at) .{0,40}\b(?:data|csv|spreadsheet)|what if|calculat\w+|loan|mortgage|repay\w*|interest|savings?|budget|invest\w*|afford|formula|equation|theorem|heat ?map|sankey|money (?:flow|go(?:es)?)|options?|pros and cons|should i|decide|decision|before and after|annotate|sparklines?|layers?)\b/i,
   section: `# More kinds
 diagram data [KIND] [clipboard|selection|FILE.csv]   charts the table in front unread, and sums it up
 calc: | Rate: 5%, 1%-9%   | = Yearly: Loan * Rate   | line Yearly over Rate
