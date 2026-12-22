@@ -117,15 +117,16 @@ function scales(scene, about, { x, w, y, top = -26 }) {
 
 const nothing = (kind) => new Error(`${kind} needs lines with a name and a number, such as "| Q1: 120" or "| Q1: 120, 90" with "| series: 2024, 2025"`);
 
-function bars(scene, lines, head, problems, { width = 0, stacked = false, small = false } = {}) {
+function bars(scene, lines, head, problems, { width = 0, stacked = false, small = false, way } = {}) {
   const t = scene.theme, d = readData(lines, problems);
   if (!d.rows.length) throw nothing('a bar chart');
   if (d.rows.length > 40) (d.rows.length = 40), problems.push('only the first 40 bars fit');
   const { rows, series, about, show } = d, n = rows.length, s = series.length;
   stacked &&= s > 1 && least(rows) >= 0;
   const time = rows.every((r) => TIME.test(r.label)), long = Math.max(...rows.map((r) => widthOf(r.label, 13.5, 700)));
-  const room = width || (n * (stacked ? 1 : s) > 14 ? 780 : 660), lie = /^h|horiz/.test(head.given) || head.right === true || (head.right !== false && !/^col/.test(head.given) && !time && (long > (room / n) * 1.7 || n > 9));
-  return (lie ? lyingBars : standingBars)(scene, d, { about, show, rows, series, n, s, stacked, width: room, small, head });
+  const room = width || (n * (stacked ? 1 : s) > 14 ? 780 : 660), said = /^h|horiz/.test(head.given) || head.right === true ? true : head.right === false || /^col/.test(head.given) || time ? false : null;
+  const lie = said ?? (long > (room / n) * 1.7 || n > (way ? 7 : 9)); // bars that lie already are not raised for a trifle
+  return { ...(lie ? lyingBars : standingBars)(scene, d, { about, show, rows, series, n, s, stacked, width: room, small, head }), right: lie };
 }
 
 function standingBars(scene, d, { about, show, rows, series, n, s, stacked, width, small, head }) {

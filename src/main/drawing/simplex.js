@@ -36,17 +36,15 @@ function solve(n, edges, { most = 4000 } = {}) {
   const slack = (e) => y[e.b] - y[e.a] - e.min;
 
   // Grow a tree of edges that are exactly as short as allowed.
-  const inTree = new Uint8Array(N), members = [0];
+  const inTree = new Uint8Array(N), members = [0], near = out.map((l, i) => l.concat(inn[i]));
   inTree[0] = 1;
   while (members.length < N) {
-    for (let i = 0; i < members.length; i++) {
-      for (const e of [...out[members[i]], ...inn[members[i]]]) {
-        const o = e.a === members[i] ? e.b : e.a;
-        if (inTree[o] || slack(e) > 1e-9) continue;
-        e.tree = true;
-        inTree[o] = 1;
-        members.push(o);
-      }
+    for (let i = 0; i < members.length; i++) for (const e of near[members[i]]) {
+      const o = e.a === members[i] ? e.b : e.a;
+      if (inTree[o] || slack(e) > 1e-9) continue;
+      e.tree = true;
+      inTree[o] = 1;
+      members.push(o);
     }
     if (members.length === N) break;
     let best = null, least = Infinity;
@@ -58,27 +56,28 @@ function solve(n, edges, { most = 4000 } = {}) {
   const net = new Float64Array(N);
   E.forEach((e) => ((net[e.a] += e.w), (net[e.b] -= e.w)));
   const parent = new Array(N), low = new Int32Array(N), lim = new Int32Array(N), sum = new Float64Array(N);
-  const order = [];
+  const order = [], tree = Array.from({ length: N }, () => []), stack = new Int32Array(N), next = new Int32Array(N);
+  E.forEach((e) => e.tree && (tree[e.a].push(e), tree[e.b].push(e)));
+  // Runs after every step, so it makes nothing new.
   const walk = () => {
     order.length = 0;
-    let count = 0;
+    let count = 0, top = 0;
     parent.fill(null);
-    const stack = [[0, 0, null]], tree = Array.from({ length: N }, () => []);
-    E.forEach((e) => e.tree && (tree[e.a].push(e), tree[e.b].push(e)));
-    low[0] = 0;
-    while (stack.length) {
-      const top = stack.at(-1), [v] = top;
-      if (top[1] < tree[v].length) {
-        const e = tree[v][top[1]++];
+    next.fill(0);
+    low[0] = stack[0] = 0;
+    while (top >= 0) {
+      const v = stack[top];
+      if (next[v] < tree[v].length) {
+        const e = tree[v][next[v]++];
         if (e === parent[v]) continue;
         const c = e.a === v ? e.b : e.a;
         parent[c] = e;
         low[c] = count;
-        stack.push([c, 0]);
+        stack[++top] = c;
       } else {
         lim[v] = count++;
         order.push(v);
-        stack.pop();
+        top--;
       }
     }
     sum.set(net);
@@ -114,6 +113,8 @@ function solve(n, edges, { most = 4000 } = {}) {
     if (least > 0) for (let i = 0; i < N; i++) if (under(i, child) !== tailBelow) y[i] += least;
     leave.tree = false;
     enter.tree = true;
+    for (const v of [leave.a, leave.b]) tree[v].splice(tree[v].indexOf(leave), 1);
+    for (const v of [enter.a, enter.b]) tree[v].push(enter);
   }
   const min = Math.min(...y.subarray(0, n));
   return Array.from(y.subarray(0, n), (v) => v - min);

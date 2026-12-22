@@ -96,7 +96,9 @@ function spotFor(g, b, best, w) {
 }
 
 const RATIO = 1.45; // a pleasant shape for the whole
-const oddity = (w, h) => Math.abs(Math.log(Math.max(w, 60) / Math.max(h, 60) / RATIO)) + Math.max(0, Math.log(Math.max(w / 1150, h / 760)));
+const oddity = (w, h) => Math.abs(Math.log(Math.max(w, 60) / Math.max(h, 60) / RATIO));
+/** How much smaller than it is drawn it must become to fit on the board of an ordinary screen: 0 for not at all. */
+const lost = (w, h) => Math.max(0, Math.log(Math.max((w + 68) / 1050, (h + 120) / 600)));
 
 function place(nodes, edges, groups, theme, right) {
   // Pieces without a line between them are laid out one by one and then set side by side.
@@ -128,8 +130,11 @@ function place(nodes, edges, groups, theme, right) {
   return out;
 }
 
-/** @param model { title, source, nodes, edges, groups, right }  @param net a map of a system: icons for everybody, groups in colour */
-function graph(scene, model, { net = false, growing = false } = {}) {
+/**
+ * @param model { title, source, nodes, edges, groups, right }  @param net a map of a system: icons for everybody, groups in colour
+ * @param growing more lines are coming  @param way whether it runs to the right on the board now, if it is there
+ */
+function graph(scene, model, { net = false, growing = false, way } = {}) {
   const t = scene.theme;
   const { nodes, edges, groups } = model;
   const count = (id, side) => edges.filter((e) => e[side] === id).length;
@@ -148,14 +153,16 @@ function graph(scene, model, { net = false, growing = false } = {}) {
   nodes.forEach((n) => (n.m = measure(n, { net, tight })));
   edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 750, lines: 2 })));
 
-  // Both directions are tried, and the one that suits the board better wins.
-  const chain = groups.length ? null : chainOf(nodes, edges);
+  // Both directions are tried, and the one that suits the board better wins. While it is being written it keeps its first one.
+  const chain = groups.length || growing ? null : chainOf(nodes, edges);
+  const ways = model.right !== undefined ? [model.right] : growing ? [way ?? false] : [false, true];
   const options = [];
   if (chain && model.right === undefined) {
     for (let cols = 3; cols <= Math.min(6, nodes.length); cols++) options.push(snake(chain, edges, cols));
-  } else for (const right of model.right === undefined ? [false, true] : [model.right]) options.push(place(nodes, edges, groups, t, right));
-  const score = (o, i) => oddity(o.w, o.h) + (chain ? 0 : i * 0.22) + (o.crossings || 0) * 0.02; // downwards when in doubt, as diamonds look better there
-  const best = options.map((o, i) => [score(o, i), o]).sort((a, b) => a[0] - b[0])[0][1];
+  } else for (const right of ways) options.push({ ...place(nodes, edges, groups, t, right), right });
+  // Downwards when in doubt, as diamonds look better there, and what is on the board already does not turn around for a trifle.
+  const score = (o) => lost(o.w, o.h) * 1.5 + oddity(o.w, o.h) * 0.4 + (o.right ? 0.14 : 0) + (o.crossings || 0) * 0.02 + (way !== undefined && o.right !== undefined && o.right !== way ? 0.45 : 0);
+  const best = options.map((o) => [score(o), o]).sort((a, b) => a[0] - b[0])[0][1];
 
   for (const g of groups) {
     const b = best.groups.get(g.id);
@@ -181,7 +188,7 @@ function graph(scene, model, { net = false, growing = false } = {}) {
     });
   }
   late.forEach((f) => f());
-  return { title: model.title, sub: model.sub, source: model.source, w: best.w, h: best.h };
+  return { title: model.title, sub: model.sub, source: model.source, w: best.w, h: best.h, right: best.right };
 }
 
 module.exports = { graph, diamond };

@@ -15,6 +15,8 @@ const { Sketch } = require('../drawing/sketch');
 const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
 const EXPORT_MS = 8000;
+// Words after which the board will most likely be wanted.
+const DRAWN = /\b(?:draw|sketch|paint|diagram|flow ?chart|chart|graph|plot|mind ?map|timeline|infographic|visuali[sz]e|roadmap|gantt|venn)\b/i;
 const FRESH_MS = 45000, NEAR_MS = 300000; // how long "it" and "the chart" are surely about the board
 
 /** A name that Windows accepts for a file. */
@@ -302,7 +304,13 @@ module.exports = (ctx) => {
     const source = String(item.source || '').slice(0, 2400);
     return `On the board over the screen, not in the screenshot: the ${item.kind} "${String(item.title).slice(0, 80)}".${source ? ` You made it with:\n${source}\n` : ''}`;
   };
-  talk.use?.(boardSkill({ board: api, sketch, talk, agent, input }));
+  const skill = boardSkill({ board: api, sketch, talk, agent, input });
+  talk.use?.({
+    match(text) {
+      if (DRAWN.test(text)) open(); // so that it is there when the first line is
+      return skill.match(text);
+    },
+  });
   return api;
 };
 module.exports.fileName = fileName;

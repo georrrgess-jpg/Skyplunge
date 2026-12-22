@@ -372,6 +372,17 @@ test('the model draws in one reply, hears what was wrong in one line, and is tol
   assert.match(r.lastText(), /On the board: diagram gantt Move/);
 });
 
+test('a diagram keeps its direction while it is written, and turns around only for a good reason', () => {
+  const lines = ['Browser -> Load balancer', 'Load balancer -> Web app', 'Web app -> Database', 'Web app -> Cache', 'Web app -> Queue', 'Queue -> Worker', 'Worker -> Storage', 'Worker -> Mail', 'Web app -> Search', 'Database -> Backup'];
+  for (let n = 1; n <= lines.length; n++) assert.equal(render('net Shop', lines.slice(0, n), { growing: true }).way, false, `${n} lines`);
+  // On the board it stays as it is after a small change, whatever would have been chosen from the start.
+  for (const way of [true, false]) assert.equal(render('flow A', ['Start -> Check', 'Check -> A', 'Check -> B', 'A -> End', 'B -> End'], { way }).way, way);
+  // A tall one that would have to shrink a lot lies down when there is nothing to keep.
+  const long = ['A -> B', 'B -> C: x', 'C -> D: x', 'D -> E: x', 'E -> F: x', 'F -> G: x'];
+  const { scene } = render('flow Long', long);
+  assert.ok(Math.min(1106 / scene.w, 615 / scene.h) > 0.7, `${scene.w}x${scene.h}`);
+});
+
 test('closed while it is being drawn, it does not come back by itself', async () => {
   const b = board(), s = new Sketch(b), wait = () => new Promise((r) => setTimeout(r, 170));
   let open = true;

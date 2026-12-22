@@ -134,6 +134,31 @@ test('takes the mouse only while the user is on the panel, never from Bob himsel
   assert.equal(b.win.through, true, 'at once when the pointer leaves');
 });
 
+test('nothing lies outside of the paper while a diagram grows', async (t) => {
+  const { SceneView, paperFor } = await import('../src/renderer/canvas-scene.js');
+  const frames = [], view = Object.create(SceneView.prototype), box = () => view.at.split(' ').map(Number);
+  view.svg = { setAttribute: (_n, v) => (view.at = v) };
+  Object.assign(globalThis, { requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame: () => (frames.length = 0) });
+  t.after(() => (delete globalThis.requestAnimationFrame, delete globalThis.cancelAnimationFrame));
+  // As its lines arrive, in the middle of the motion before.
+  let room = null;
+  for (const need of [{ w: 300, h: 200 }, { w: 320, h: 420 }, { w: 640, h: 430 }, { w: 620, h: 900 }]) {
+    room = paperFor(need, true, room);
+    view.zoomTo(room, need, false);
+    // The clock of a frame may stand a little before that of the page.
+    for (const ms of [-9, 5, 90, 200]) {
+      const [, , w, h] = box();
+      assert.ok(w >= need.w && h >= need.h, `${need.w}x${need.h} on ${w}x${h}`);
+      frames.shift()?.(performance.now() + ms);
+    }
+  }
+  assert.deepEqual(paperFor({ w: 300, h: 190 }, true, room), room, 'and it is not a new sheet for every line');
+  const end = paperFor({ w: 620, h: 900 }, false, room);
+  view.zoomTo(end, end, false);
+  while (frames.length) frames.shift()(performance.now() + 2000);
+  assert.deepEqual(box(), [0, 0, 620, 900]);
+});
+
 const bar = { kind: 'diagram', shown: 'bar', title: 'Sales by quarter' };
 
 test('understands what people say about it', () => {

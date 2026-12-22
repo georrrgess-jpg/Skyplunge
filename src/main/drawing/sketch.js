@@ -28,6 +28,7 @@ class Sketch {
   constructor(board) {
     this.board = board;
     this.count = 0;
+    this.took = 0; // milliseconds for the last look
     this.last = null; // { id, head, lines, title } what was drawn last, also after it was put away
     this.draft = null; // what is being written
     this.begun = null; // the id under which it is already on the board
@@ -38,6 +39,7 @@ class Sketch {
   begin(head) {
     if (this.draft) this.drop();
     this.begun = this.pending = null;
+    this.took = 0;
     this.board.warm?.(); // the window opens while the first lines are being written
     // All in one line: "bar Sales | Q1: 12 | Q2: 15"
     const [first, ...rest] = head.replace(/\\n/g, '\n').split(/\n|\s\|\s/).map((s) => s.trim());
@@ -54,7 +56,7 @@ class Sketch {
     draft.timer = setTimeout(() => {
       draft.timer = null;
       if (this.draft === draft) this.peek();
-    }, PACE);
+    }, PACE + Math.min(400, this.took * 3));
   }
 
   drop() {
@@ -73,9 +75,11 @@ class Sketch {
 
   /** What is there so far. A half-written diagram may make no sense yet, which is no reason to complain. */
   peek() {
+    const from = Date.now();
     try {
       this.put({ head: this.draft.head, lines: this.draft.lines }, true);
     } catch {}
+    this.took = Date.now() - from; // a large one is drawn less often, so that Bob has time for everything else
   }
 
   /** @returns what the model should know, as short sentences; throws when nothing can be drawn */
@@ -106,8 +110,9 @@ class Sketch {
 
   put({ head, lines }, growing) {
     const picture = this.picture();
-    const made = render(head, lines, { dark: this.board.isDark?.(), accent: this.board.accent?.(), picture, growing });
     const id = (growing && this.draft?.id) || this.pending || this.idFor({ head, lines });
+    const made = render(head, lines, { dark: this.board.isDark?.(), accent: this.board.accent?.(), picture, growing, way: this.way?.id === id ? this.way.right : undefined });
+    this.way = { id, right: made.way };
     this.pending = growing ? id : null;
     // Closed while it was being drawn, it stays away. "Show the diagram again" brings it back.
     const closed = this.begun === id && this.board.current?.()?.id !== id;
@@ -184,8 +189,7 @@ class Sketch {
   turn() {
     const { last } = this;
     if (!last || !['flow', 'net', 'tree', 'bar'].includes(last.kind)) return false;
-    const { w, h } = this.board.current?.()?.scene || { w: 1, h: 1 };
-    this.begin(`edit +${(header(last.head).right ?? (last.kind === 'bar' ? false : w > h)) ? 'down' : 'right'}`);
+    this.begin(`edit +${(header(last.head).right ?? this.way?.right) ? 'down' : 'right'}`);
     this.finish();
     return true;
   }

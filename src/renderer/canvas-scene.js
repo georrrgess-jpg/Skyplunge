@@ -8,6 +8,13 @@ const el = (name) => document.createElementNS(NS, name);
 const PLAIN = /^(?:none|#[0-9a-f]{3,8}|url\(#[\w-]+\))$/i;
 let count = 0;
 
+/** While a diagram is being written there is free paper for its next lines, so that they need no larger sheet each time. @param was the sheet so far */
+export function paperFor({ w, h }, growing, was) {
+  if (!growing) return { w, h };
+  const more = (now, next, least) => (next > now ? next + Math.max(least, next * 0.16) : now);
+  return { w: more(was?.w || 0, w, w > h ? 110 : 40), h: more(was?.h || 0, h, 100) };
+}
+
 export class SceneView {
   constructor() {
     this.id = `s${++count}-`;
@@ -19,11 +26,11 @@ export class SceneView {
     this.box = null;
   }
 
-  /** @param scene { w, h, items, fills }  @param calm no motion wanted */
-  show(scene, { calm = false } = {}) {
+  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param room { w, h } of the paper, when more is to come than what is there */
+  show(scene, { calm = false, room = scene } = {}) {
     const first = !this.items.size, { items, fills } = scene;
     this.paintFills(fills || {});
-    this.zoomTo(scene.w, scene.h, calm || first);
+    this.zoomTo(room, scene, calm || first);
     const seen = new Set(), fresh = [];
     let before = null;
     for (const spec of items) {
@@ -67,17 +74,21 @@ export class SceneView {
     }));
   }
 
-  /** The picture grows or shrinks smoothly to its new size. */
-  zoomTo(w, h, now) {
-    const from = this.box, to = { w, h };
-    this.box = to;
+  /** The paper grows or shrinks smoothly to its new size, but what is on it must never lie outside. */
+  zoomTo(to, need, now) {
     cancelAnimationFrame(this.frame);
-    const put = (a, b) => this.svg.setAttribute('viewBox', `0 0 ${a.toFixed(1)} ${b.toFixed(1)}`);
-    if (now || !from || (from.w === w && from.h === h)) return put(w, h);
+    const put = (w, h) => {
+      this.box = { w, h };
+      this.svg.setAttribute('viewBox', `0 0 ${w.toFixed(1)} ${h.toFixed(1)}`);
+    };
+    if (now || !this.box) return put(to.w, to.h);
+    const from = { w: Math.max(this.box.w, need.w), h: Math.max(this.box.h, need.h) };
+    put(from.w, from.h);
+    if (from.w === to.w && from.h === to.h) return;
     const start = performance.now();
     const tick = (t) => {
-      const k = Math.min(1, (t - start) / MOVE_MS), e = 1 - (1 - k) ** 4;
-      put(from.w + (w - from.w) * e, from.h + (h - from.h) * e);
+      const k = Math.max(0, Math.min(1, (t - start) / MOVE_MS)), e = 1 - (1 - k) ** 4; // the first frame may have begun before `start`
+      put(from.w + (to.w - from.w) * e, from.h + (to.h - from.h) * e);
       if (k < 1) this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);

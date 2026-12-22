@@ -138,7 +138,7 @@ function placeTree(root, { gap, far, rows, stackGap = 10 }) {
 }
 
 /** An organisation chart: from the top down, or to the right when that fits better. */
-function tree(scene, lines, head, problems) {
+function tree(scene, lines, head, problems, { way } = {}) {
   const t = scene.theme;
   const { root, about } = readTree(lines, head.title, problems);
   if (!root.kids.length) throw new Error('a tree needs lines such as "| Anna Lee: Ben, Cleo, Dana" (a name, then who or what is below it)');
@@ -171,7 +171,7 @@ function tree(scene, lines, head, problems) {
     return { all, r, right, w: right ? b : rr - l, h: right ? rr - l : b, l, rows };
   };
   const options = head.right === true ? [make(true)] : [make(false, 99), make(false, 4), make(false, 3), ...(head.right === false ? [] : [make(true)])];
-  const cost = (o, i) => Math.abs(Math.log(o.w / o.h / 1.6)) + Math.max(0, Math.log(Math.max(o.w / 1150, o.h / 720))) * 1.5 + [0, 0.1, 0.2, 0.35][i];
+  const cost = (o, i) => Math.abs(Math.log(o.w / o.h / 1.6)) + Math.max(0, Math.log(Math.max(o.w / 1150, o.h / 720))) * 1.5 + [0, 0.1, 0.2, 0.35][i] + (way !== undefined && o.right !== way ? 0.4 : 0); // on the board it keeps its direction
   const best = options.map((o, i) => [cost(o, i), o]).sort((a, b) => a[0] - b[0])[0][1];
   const { right, l } = best;
   const at = (n) => (right ? { x: n.y + n.box.h / 2, y: n.x - l, w: n.box.h, h: n.box.w } : { x: n.x - l, y: n.y + n.box.h / 2, w: n.box.w, h: n.box.h });
@@ -208,7 +208,7 @@ function tree(scene, lines, head, problems) {
       ...(sub ? words(sub, lead / 2, -h / 2 + label.h + 2 + sub.h / 2, { fill: solid ? ink : t.soft, ...(solid ? { o: 0.85 } : {}) }) : []),
     ]);
   }
-  return { title: keyOf(root.label) === keyOf(head.title) && root.key === '' ? '' : head.title, source: about.source, sub: about.subtitle, w: best.w, h: best.h };
+  return { title: keyOf(root.label) === keyOf(head.title) && root.key === '' ? '' : head.title, source: about.source, sub: about.subtitle, w: best.w, h: best.h, right };
 }
 
 /** A mind map: the subject in the middle, branches in their own colours to both sides. */
