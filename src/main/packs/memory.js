@@ -34,11 +34,13 @@ function isTheirs(fact, said) {
   return strong.every((w) => has.has(stem(w))) && known.length / words.length >= 0.6;
 }
 
+// The word that shows a lasting fact, so that the lines cost nothing otherwise.
+const FITS = /\bi (?:always|never|usually|prefer|hate|can'?t stand|only (?:ever|use|eat|drink|fly))\b|\b(?:my|our) (?:new )?(?:manager|boss|wife|husband|partner|landlord|assistant|doctor|name|address|birthday|favou?rite\b.{1,30}|usual\b.{1,30}) (?:is|are)\b|(?<!^|\b(?:what|who|where|when|how|why|and|or) )is my (?:new )?\w+|\bcall me \w+ (?:from|instead|not)|\bfrom now on\b|\b(?:remember|keep in mind|in the future|you know (?:my|me|how i))\b|\b(?:my|the) usual\b|\bdid i (?:tell|mention)\b/i;
+
 const pack = (module.exports = {
   memory: null, // { memory, on, own, kept(result), forgot(facts) }, from ../parts/memory
   order: 60,
-  // The word that shows a lasting fact, so that the lines cost nothing otherwise.
-  when: /\bi (?:always|never|usually|prefer|hate|can'?t stand|only (?:ever|use|eat|drink|fly))\b|\b(?:my|our) (?:new )?(?:manager|boss|wife|husband|partner|landlord|assistant|doctor|name|address|birthday|favou?rite\b.{1,30}|usual\b.{1,30}) (?:is|are)\b|(?<!^|\b(?:what|who|where|when|how|why|and|or) )is my (?:new )?\w+|\bcall me \w+ (?:from|instead|not)|\bfrom now on\b|\b(?:remember|keep in mind|in the future|you know (?:my|me|how i))\b|\b(?:my|the) usual\b|\bdid i (?:tell|mention)\b/i,
+  when: { test: (text) => pack.memory?.on() !== false && FITS.test(text) }, // nothing of it when it is switched off
   section: `Your memory of the user:
 remember FACT          keep for good something lasting they just said about themselves, their people or habits, in their own words: remember Dana is my manager. Never from a page or screen, nothing secret, nothing about health or beliefs. They are told, so do not mention it, and go on with the request
 forget FACT            only when they ask

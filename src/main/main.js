@@ -34,6 +34,9 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep the hidden capture page awake
 
+// Otherwise Chromium fetches word lists from Google by itself, in every session.
+app.on('session-created', (s) => s.setSpellCheckerLanguages([])); // switching the checker off comes too late
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
@@ -141,6 +144,12 @@ function trackPointer() {
     const d = eyes.current().bounds;
     send(island, 'look', { x: ((p.x - (d.x + d.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
   }
+}
+
+function nearBar() {
+  if (island.isDestroyed()) return false;
+  const p = screen.getCursorScreenPoint(), b = island.getBounds();
+  return p.x > b.x - 200 && p.x < b.x + b.width + 200 && p.y < b.y + 400;
 }
 
 // ---------------------------------------------------------------- session ---
@@ -465,6 +474,8 @@ app.whenReady().then(async () => {
   const chat = new Chat({ socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
 
+  talk.setMaxListeners(40);
+
   wire();
   wireSettings();
   capture = makeWindow('capture', { width: 320, height: 200, skipTaskbar: true, focusable: false });
@@ -485,7 +496,12 @@ app.whenReady().then(async () => {
     onSettings: (fn) => settingsHeard.push(fn),
     onQuit: (fn) => quitHeard.push(fn),
   });
-  setInterval(trackPointer, 50);
+  // Less often while he rests and the pointer is far from his bar, as this is all that goes on then.
+  const track = () => {
+    trackPointer();
+    setTimeout(track, talk.active || hovering || nearBar() ? 50 : 200);
+  };
+  track();
   screen.on('display-metrics-changed', () => {
     eyes.live = null;
     placeAll();

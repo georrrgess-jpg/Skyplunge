@@ -45,7 +45,7 @@ class Settings {
     this.file = path.join(app.getPath('userData'), 'settings.json');
     let saved = {};
     try {
-      saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      saved = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {};
     } catch {}
     this.secret = saved.secret || '';
     delete saved.secret;

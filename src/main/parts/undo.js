@@ -63,7 +63,12 @@ module.exports = (ctx) => {
     return known;
   };
 
+  let opening = null; // what was opened on the spot just now, whose window may still be coming up: { done, ids }
+  /** Something else begins, so what is new up to here belongs to that one. */
+  const sortWindows = () => opening && watch.newWindows(opening.done, opening.ids);
+
   agent.on('begin', ({ text, by }) => {
+    if (!early) sortWindows();
     const last = journal.jobs[0];
     // The answer to a question of Bob's goes on with the same job.
     const goesOn = talk.jobs?.current?.reply && last?.outcome === 'ask' && Date.now() - last.end < REPLY_MS;
@@ -121,7 +126,10 @@ module.exports = (ctx) => {
   // What is done on the spot has no agent, so no beginning and no end.
   const run = talk.run.bind(talk);
   talk.run = (steps, options) => {
-    if (!early && !agent.running && steps.some((s) => ['open', 'folder'].includes(s.kind))) early = { ids: watch.ids(), at: Date.now() };
+    if (!early && !agent.running && steps.some((s) => ['open', 'folder'].includes(s.kind))) {
+      sortWindows();
+      early = { ids: watch.ids(), at: Date.now() };
+    }
     return run(steps, options);
   };
   talk.prependListener('prefer', (patch) => {
@@ -150,9 +158,10 @@ module.exports = (ctx) => {
       over();
       return journal.close(done);
     }
-    const ids = windowsBefore() || watch.ids();
+    const ids = windowsBefore() || watch.ids(), mine = (opening = { done, ids });
     settling = Promise.all([settling, sleep(LATE_MS)]).then(() => {
-      if (!job && journal.jobs[0] === done) watch.newWindows(done, ids);
+      if (!job && opening === mine && !journal.jobs.slice(0, journal.jobs.indexOf(done)).some((j) => j.how === 'job')) watch.newWindows(done, ids);
+      if (opening === mine) opening = null;
       over();
       journal.close(done);
       changed();
@@ -322,7 +331,7 @@ module.exports = (ctx) => {
     order: 15, // after the tasks, which know best what was done to them
     match(text, { running, wasAsked }) {
       const what = understand(text);
-      if (!what || wasAsked) return null;
+      if (!what || (wasAsked && !/\b(?:undo|revert|reverse|take back)\b/i.test(text))) return null; // those are no answer to a question of his
       if (what === 'show') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s what I did lately.' }) };
       if (what === 'what') return { care: 'soon', run: async () => ({ answer: whatWasDone() }) };
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;

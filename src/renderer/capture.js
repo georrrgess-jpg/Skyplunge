@@ -345,6 +345,8 @@ async function serve(patch) {
     gen++;
     return stopMic();
   }
+  // Plugged in after all. Listening for that keeps a process of Chromium's going, so not before the microphone is wanted.
+  navigator.mediaDevices.ondevicechange ||= () => mode && !mic && restart();
   if (!mic || mic.deviceId !== want.deviceId) return restart();
   if (was === mode) return;
   endTurn();
@@ -359,6 +361,5 @@ async function serve(patch) {
 
 bobApi.on('mic', ({ on, deviceId }) => serve({ talk: on, deviceId }));
 bobApi.on('wake', ({ on, deviceId }) => serve({ name: on, deviceId }));
-navigator.mediaDevices.addEventListener('devicechange', () => mode && !mic && restart()); // plugged in after all
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');
