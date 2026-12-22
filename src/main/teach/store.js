@@ -1,0 +1,178 @@
+'use strict';
+// The skills Bob was taught, in a file of the user's own on this PC. Whatever
+// comes in, taught, typed or from a file, goes through the same checks.
+const fs = require('fs');
+const path = require('path');
+const EventEmitter = require('events');
+const crypto = require('crypto');
+const { write, writeSync } = require('../safe-file');
+const { check, visible, gaps, MOST } = require('./lines');
+const { READY } = require('./ready');
+
+const KINDS = new Set(['text', 'date', 'amount', 'file']);
+const MOST_SKILLS = 200, FILE_KIND = 'bob-skill';
+const tidyText = (s, most) => visible(String(s ?? '')).replace(/[|{}\s]+/g, ' ').trim().slice(0, most);
+
+/** "My weekly invoice" and "the weekly invoices" are the same name. */
+const keyOf = (name) => name.toLowerCase().replace(/[‘’']s?\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/^(?:(?:do|run|make|start|create|the|my|a|an|our|this|please)\s+)+/i, '').replace(/s\b/g, '').trim();
+
+/** @returns a skill made only of what is known and allowed. Throws with words for the user. @param from 'file' for somebody else's */
+function proper(raw, { from = '' } = {}) {
+  if (!raw || typeof raw !== 'object') throw new Error('That is not a skill.');
+  const name = tidyText(raw.name, 60);
+  if (!/\p{L}{2}/u.test(name)) throw new Error('The skill needs a name with letters in it.');
+  if (!Array.isArray(raw.lines) || !raw.lines.length) throw new Error('This skill has no steps.');
+  if (raw.lines.length > MOST.lines) throw new Error(`A skill can have ${MOST.lines} steps at most.`);
+  const lines = raw.lines.map((l) => (check(l, { from }), l.trim()));
+  const used = new Set(lines.flatMap(gaps)), params = [];
+  for (const p of (Array.isArray(raw.params) ? raw.params : []).slice(0, MOST.params)) {
+    if (!p || !/^[a-z][a-z0-9_]{0,23}$/.test(p.key) || !used.has(p.key) || params.some((x) => x.key === p.key)) continue;
+    const kind = KINDS.has(p.kind) ? p.kind : 'text';
+    if (kind === 'date' && !/^(?=.*[YM])[YMD\s,./-]{2,20}$/.test(p.format || '')) throw new Error('One of the dates in this skill is written in a way Bob does not know.');
+    params.push({ key: p.key, label: tidyText(p.label, 40) || p.key, kind, value: visible(String(p.value ?? '')).trim().slice(0, 600), ask: !!p.ask, ...(kind === 'date' ? { format: p.format } : {}) });
+  }
+  for (const k of used) if (!params.some((p) => p.key === k)) throw new Error(`The skill has a gap called “${k}” that nothing is said about.`);
+  const wordings = [...new Set((Array.isArray(raw.wordings) ? raw.wordings : []).map((w) => tidyText(w, 80)).filter((w) => /\p{L}{2}/u.test(w) && keyOf(w) !== keyOf(name)))].slice(0, 8);
+  return { name, about: tidyText(raw.about, 160), wordings, lines, params };
+}
+
+/** Events: 'changed' */
+class Skills extends EventEmitter {
+  constructor(file) {
+    super();
+    this.file = file;
+    this.items = [];
+    try {
+      const { skills } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const s of skills) {
+        try {
+          this.items.push({ ...proper(s), id: String(s.id), from: s.from === 'file' ? 'file' : s.from === 'ready' ? 'ready' : 'taught', made: Number(s.made) || 0, runs: Number(s.runs) || 0, last: Number(s.last) || 0, ...(s.better && Array.isArray(s.better.lines) ? { better: { ...proper({ ...s, ...s.better }), at: Number(s.better.at) || 0 } } : {}) });
+        } catch (e) {
+          console.error('A skill could not be read:', e.message);
+        }
+      }
+    } catch (e) {
+      if (e.code !== 'ENOENT') {
+        console.error('The skills could not be read:', e.message);
+        try { fs.renameSync(file, `${file}.broken`); } catch {} // never overwritten by an empty list
+      }
+    }
+  }
+
+  text() {
+    return JSON.stringify({ version: 1, skills: this.items }, null, 1);
+  }
+
+  changed() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => ((this.timer = null), write(this.file, this.text()).catch((e) => console.error('The skills could not be saved:', e.message))), 150);
+    this.emit('changed');
+  }
+
+  close() {
+    if (!this.timer) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    writeSync(this.file, this.text());
+  }
+
+  get(id) {
+    return this.items.find((s) => s.id === id) || null;
+  }
+
+  /** The skill that goes by this name or one of its other wordings, and nothing that is only like it. */
+  named(name) {
+    const key = keyOf(name);
+    return (key && this.items.find((s) => [s.name, ...s.wordings].some((n) => keyOf(n) === key))) || null;
+  }
+
+  free(name) {
+    let n = name;
+    for (let i = 2; this.named(n); i++) n = `${name} ${i}`;
+    return n;
+  }
+
+  add(raw, from = 'taught') {
+    if (this.items.length >= MOST_SKILLS) throw new Error('There are too many skills already. Delete one first.');
+    const s = proper(raw, { from });
+    const skill = { ...s, name: this.free(s.name), wordings: s.wordings.filter((w) => !this.named(w)), id: crypto.randomUUID(), from, made: Date.now(), runs: 0, last: 0 };
+    this.items.unshift(skill);
+    this.changed();
+    return skill;
+  }
+
+  /** @param change { name, wordings, lines, params, about, better } */
+  update(id, change) {
+    const s = this.get(id);
+    if (!s) throw new Error('This skill is no longer there.');
+    if (change.name !== undefined && this.named(change.name) && this.named(change.name) !== s) throw new Error('Another skill has that name already.');
+    // One from a file stays under its stricter rules, or a change could smuggle in what the import refused.
+    const next = proper({ ...s, ...change }, { from: s.from });
+    Object.assign(s, next);
+    if (change.lines) delete s.better;
+    this.changed();
+    return s;
+  }
+
+  /** The way it went when the model had to help out. It is only used once the user has said so. */
+  offer(id, { lines, params }) {
+    const s = this.get(id);
+    if (!s) return false;
+    s.better = { ...proper({ ...s, lines, params: params || s.params }, { from: s.from }), at: Date.now() };
+    this.changed();
+    return true;
+  }
+
+  settleOffer(id, yes) {
+    const s = this.get(id);
+    if (!s?.better) return null;
+    const { lines, params } = s.better;
+    delete s.better;
+    if (yes) Object.assign(s, { lines, params });
+    this.changed();
+    return s;
+  }
+
+  ran(id) {
+    const s = this.get(id);
+    if (!s) return;
+    s.runs++;
+    s.last = Date.now();
+    this.changed();
+  }
+
+  remove(id) {
+    const i = this.items.findIndex((s) => s.id === id);
+    if (i < 0) return null;
+    const [gone] = this.items.splice(i, 1);
+    this.changed();
+    return { skill: gone, at: i };
+  }
+
+  putBack({ skill, at }) {
+    if (this.get(skill.id)) return;
+    skill.name = this.free(skill.name);
+    this.items.splice(Math.min(at, this.items.length), 0, skill);
+    this.changed();
+  }
+
+  /** The ready-made ones that are not in the list. */
+  ready() {
+    return READY.filter((r) => !this.items.some((s) => s.from === 'ready' && keyOf(s.name) === keyOf(r.name)));
+  }
+}
+
+/** For somebody else: what it does, and none of what was filled in last time. */
+const pack = (s) => JSON.stringify({ kind: FILE_KIND, version: 1, name: s.name, about: s.about, wordings: s.wordings, lines: s.lines, params: s.params.map((p) => ({ ...p, value: p.kind === 'date' || !p.ask ? p.value : '' })) }, null, 2);
+
+/** @returns a skill out of a file, or throws with the reason */
+function unpack(text) {
+  let raw;
+  if (text.length > 400000) throw new Error('This file is too large to be a skill.');
+  try { raw = JSON.parse(text); } catch { throw new Error('This file is not a skill.'); }
+  if (raw?.kind !== FILE_KIND) throw new Error('This file is not a skill.');
+  return proper(raw, { from: 'file' });
+}
+
+module.exports = { Skills, proper, pack, unpack, keyOf };

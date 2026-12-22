@@ -1,0 +1,67 @@
+// The list of what Bob has seen while he is being taught. It only shows; what is
+// kept of it is decided in main/teach.
+import { applyTheme } from './themes.js';
+
+const api = window.bobApi, $ = (id) => document.getElementById(id);
+const send = (channel, data) => api.send(`teach:${channel}`, data);
+const ICONS = {
+  screen: ['M4 6.500a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 9.500h16'],
+  press: ['M6 4.500l12 6.500-5.300 1.700L10.500 18z'],
+  type: ['M4 7h16v10H4z', 'M8 14h8', 'M7.500 10.500h.01M12 10.500h.01M16.500 10.500h.01'],
+  said: ['M5 5.500h14v10h-7l-4 3.500v-3.500H5z'],
+  yours: ['M7 11V8.500a5 5 0 0 1 10 0V11', 'M5.500 11h13v8.500h-13z'],
+  eye: ['M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6z', 'M12 9.500a2.500 2.500 0 1 0 .01 0'],
+};
+const list = $('list'), scroll = $('scroll');
+let shown = [];
+
+function drawn(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  for (const d of ICONS[name] || ICONS.press) svg.appendChild(document.createElementNS(svg.namespaceURI, 'path')).setAttribute('d', d);
+  return svg;
+}
+
+/** Only what is new comes in moving; a step that was taken back is simply gone. */
+function draw(steps) {
+  const same = steps.findIndex((s, i) => s.text !== shown[i]?.text || s.kind !== shown[i]?.kind);
+  const keep = same < 0 ? steps.length : same;
+  while (list.children.length > keep) list.lastChild.remove();
+  for (const s of steps.slice(keep)) {
+    const li = document.createElement('li'), mark = document.createElement('span'), text = document.createElement('span');
+    li.className = `fresh ${s.kind === 'eye' ? 'eye-less' : s.kind}`;
+    mark.className = 'mark';
+    mark.append(drawn(s.kind));
+    text.textContent = text.title = s.text;
+    li.append(mark, text);
+    list.append(li);
+  }
+  shown = steps;
+  const n = steps.filter((s) => !['screen', 'said'].includes(s.kind)).length;
+  $('start').hidden = steps.length > 0;
+  $('count').hidden = !n;
+  $('count').textContent = n === 1 ? '1 step' : `${n} steps`;
+  scroll.scrollTop = scroll.scrollHeight;
+  scroll.classList.toggle('above', scroll.scrollTop > 4);
+}
+
+api.on('teach:show', ({ steps }) => {
+  draw(steps);
+  document.body.classList.add('shown');
+  tell();
+});
+api.on('teach:steps', ({ steps }) => draw(steps));
+api.on('teach:hide', () => document.body.classList.remove('shown'));
+api.on('settings', (s) => s.accent && applyTheme(s.accent));
+
+const panel = $('panel');
+const tell = () => send('rect', { x: panel.offsetLeft, y: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight });
+new ResizeObserver(tell).observe(panel);
+$('stop').addEventListener('click', () => send('stop'));
+$('cancel').addEventListener('click', () => send('cancel'));
+$('head').addEventListener('pointerdown', (e) => {
+  $('head').setPointerCapture(e.pointerId);
+  send('grab');
+});
+for (const over of ['pointerup', 'pointercancel']) $('head').addEventListener(over, () => send('drop'));
+send('ready');

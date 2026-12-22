@@ -501,7 +501,7 @@ class Session extends EventEmitter {
       for (const skill of this.skillsFor(text, { wasAsked, spoken })) {
         const told = await skill.run();
         if (epoch !== this.epoch || request !== this.request || !this.active) return;
-        if (told) return this.say(text, told, { aside: this.agent.running });
+        if (told) return told === true ? undefined : this.say(text, told, { aside: this.agent.running }); // true: it has said what there was to say
       }
     }
     if (this.agent.running) {
