@@ -41,6 +41,13 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     questions.push(a.question);
     setTimeout(() => agent.answer(true), 100);
   });
+  const states = [];
+  talk.on('state', (s) => states.length < 20 && states.push([Date.now() % 1e5, s.state, s.detail]));
+  const launch = browsers.launch.bind(browsers);
+  browsers.launch = (...a) => launch(...a).catch((e) => {
+    console.log(`note  launch failed: ${e.stack}`);
+    throw e;
+  });
   const run = async (...replies) => {
     script.push(...replies);
     talk.submit('scripted test request');
@@ -83,6 +90,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     const said = Date.now() - t;
     let ok = await until(() => /youtube/i.test(front()?.title || ''), 12000);
     check('a brand new Chrome goes straight to YouTube', ok, `${Date.now() - t} ms, done talking after ${said} ms, front: ${front()?.title}`);
+    if (!ok) console.log(`note  ${JSON.stringify({ captions, report: agent.lastReport, windows: input.listWindows(), chromes: execFileSync('tasklist', ['/FI', 'IMAGENAME eq chrome.exe']).toString().split('\n').length, states })}`);
     await photo('youtube');
     await closeChrome();
 

@@ -2,7 +2,7 @@
 
 Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say what you want, and he does it with your mouse, keyboard and apps while you watch. He runs on your own OpenAI key.
 
-![Bob asking before he sends a message](assets/screenshot.png)
+![Bob following a plan and drawing on the screen](assets/screenshot.png)
 
 ## Install
 
@@ -34,6 +34,19 @@ These run on your PC without the AI model, alone or joined with "and" or "then":
 - take a screenshot and paste it, here or in another app
 - search Google, YouTube, Amazon, Reddit, Wikipedia or Maps
 - scroll, zoom, copy, paste, undo, save, press a key, change the volume, control music, tell the time
+- open a site in the browser you name ("open YouTube in Chrome"). It opens in the profile you used last, so Chrome doesn't stop to ask who you are
+- tell you the weather, do sums, and say hello
+- write on your screen ("write hello on the screen in big red letters") and restyle it ("make it bigger", "make it blue")
+
+General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
+
+### Longer jobs
+
+Bob writes a short plan first and shows which step he is on. When a click changes nothing, or he keeps landing on the same screen, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
+
+### Drawing
+
+Ask him to point something out, label it or draw it: bubbles, loose text, arrows, circles, highlights and freehand pictures, in any colour and size. "Make your text bigger" changes it for good, as do the size and colour in Settings. "Clear the screen" wipes it all.
 
 For everything else, try "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "send Dana a screenshot of this". Screenshots go to the clipboard and to Pictures\Bob.
 
@@ -44,6 +57,7 @@ You pay OpenAI directly. At the prices listed in December 2026:
 - **Working:** most test tasks cost $0.004 to $0.02 at the Fast pace. **Saver** halves the model price.
 - **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time. His voice is AI-generated.
 - **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
+- **Web searches:** about $0.01 each.
 - The instant commands above skip the model.
 
 Bob pauses and asks when a session reaches your limit ($1 by default).
@@ -51,6 +65,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 ## Privacy and safety
 
 - Screenshots go to OpenAI while Bob works on a request. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. Mute or rest him when that matters.
+- For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
 - He won't type into password boxes that Windows identifies as such.
@@ -71,10 +86,13 @@ npm run dist     # builds the installer, on Windows
 | `src/main/agent.js` | Runs the model's commands as they stream in |
 | `src/main/session.js` | Listening, instant commands, stop and approvals |
 | `src/main/local.js` | Which words run instantly |
+| `src/main/quick.js`, `chat.js`, `weather.js` | Answers that need no hands |
+| `src/main/browsers.js` | Opens pages past a browser's welcome screens |
 | `src/main/voice.js` | Bob's speaking voice |
 | `src/main/prompt.js` | Bob's instructions and command list |
 | `src/main/risk.js` | The local safety check |
 | `src/main/input/win32.js` | Mouse and keyboard through user32 |
 | `src/renderer/bob.js` | Bob's face |
+| `src/renderer/overlay.js` | Bubbles, text and drawings |
 
-Speech detection uses [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). The typeface is [Nunito](https://github.com/googlefonts/nunito) (OFL).
+Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use), place names by [GeoNames](https://www.geonames.org/). Speech detection uses [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). The typeface is [Nunito](https://github.com/googlefonts/nunito) (OFL).
