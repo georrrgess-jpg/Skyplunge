@@ -173,9 +173,10 @@ class Thrift {
   /**
    * The server turned something down that is only there to save money.
    * @param by who asks, 'job' or 'question': the two run side by side, and a guess is only proven by the request it was made for
+   * @param guess false when only what the error names will do
    * @returns true when the request is worth another try without it
    */
-  concede(error, body, by = 'job') {
+  concede(error, body, by = 'job', { guess = true } = {}) {
     if (NOT_ITS_FAULT.has(error.code) || (error.status ? ![400, 403, 404, 422].includes(error.status) : !/invalid|unsupported|unknown|not_found|not found|not support/i.test(`${error.code} ${error.message}`))) return this.recant(by);
     const said = `${error.param || ''} ${error.message}`, sent = JSON.stringify(body.input) + JSON.stringify(body.prompt_cache_options || '');
     const could = [
@@ -184,7 +185,7 @@ class Thrift {
       ['marks', /cache/i, sent.includes('prompt_cache_breakpoint') || !!body.prompt_cache_options],
       ['luna', /model/i, body.model === LUNA],
     ].filter(([name, , used]) => used && !this.refused.has(name));
-    const named = could.find(([, words]) => words.test(said)), what = named || could[0];
+    const named = could.find(([, words]) => words.test(said)), what = named || (guess && could[0]);
     if (!what) return this.recant(by);
     this.refused.add(what[0]);
     if (!named) this.guesses.push({ what: what[0], by });

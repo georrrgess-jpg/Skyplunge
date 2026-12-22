@@ -332,7 +332,7 @@ test('a question that is turned down for how it is cached keeps its web search',
   chat.socket.create = async (body, how) => {
     if (!body.prompt_cache_options) return create(body, how);
     r.asides.push(body);
-    throw Object.assign(new Error('Something is not valid here'), { code: 'invalid_request_error', status: 400 });
+    throw Object.assign(new Error('Unknown parameter: prompt_cache_options'), { code: 'invalid_request_error', status: 400 });
   };
   r.chats.push('Four hundred.');
   r.say('What is the latest price of bitcoin?');
@@ -341,6 +341,22 @@ test('a question that is turned down for how it is cached keeps its web search',
   assert.ok(r.asides.at(-1).tools);
   assert.equal(chat.search, true);
   assert.deepEqual([...chat.thrift.refused], ['marks']);
+});
+
+test('a question that is turned down for another reason is sent twice at most', async (t) => {
+  for (const [q, wanted] of [['What is the latest price of bitcoin?', 'offered'], ['What is the capital of France?', 'on request']]) {
+    const r = rig(t), { chat } = r.talk;
+    chat.settings = { get: () => 'I am a teacher in Leeds. '.repeat(200) };
+    chat.socket.create = async (body) => {
+      r.asides.push(body);
+      throw Object.assign(new Error("Invalid 'input[0].content[0].text': string too long."), { code: 'invalid_request_error', status: 400, param: 'input' });
+    };
+    await assert.rejects(chat.ask(q), /too long/);
+    assert.equal(!!r.asides[0].tools, wanted === 'offered');
+    assert.equal(r.asides.length, 2, q);
+    assert.equal(chat.search, true);
+    assert.deepEqual([...chat.thrift.refused], []);
+  }
 });
 
 test('a guess is only proven by the kind of request it was made for', () => {
