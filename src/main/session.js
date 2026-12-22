@@ -834,10 +834,13 @@ class Session extends EventEmitter {
     }
     if (step.of) await this.arrived(step.of, still);
     still();
-    if (['tab', 'close', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom'].includes(step.kind)) {
+    if (['tab', 'close', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom', 'media'].includes(step.kind)) {
       await this.agent.vet(step.doing || step.note);
       still();
     }
+    // The player's own button says what it does; a media key only turns things over. See parts/music.js.
+    if (step.media && (step.kind === 'media' || this.settings.get('approval') !== 'always') && (await this.music?.perform(step))) return;
+    if (step.kind === 'media') throw new Error('Windows does not say what is playing');
     if (step.kind === 'keys' || step.kind === 'zoom') {
       const w = (step.tab || step.kind === 'zoom') && (await this.browser(step));
       const zoom = step.kind === 'zoom' && zoomTo(step.level, w.exe);

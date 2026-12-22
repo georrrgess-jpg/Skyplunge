@@ -7,7 +7,8 @@ const { memorySkill } = require('../memory/skill');
 const { toYou } = require('../memory/facts');
 const pack = require('../packs/memory');
 
-module.exports = ({ app, agent, talk, settings, home }) => {
+module.exports = (ctx) => {
+  const { app, agent, talk, settings, home } = ctx;
   const on = () => settings.get('memory') !== false;
   const memory = new Memory({ file: path.join(app.getPath('userData'), 'memory.json'), wanted: on });
   // What he put in line himself, perhaps after reading a page, does not count as the user's words.
@@ -67,6 +68,9 @@ module.exports = ({ app, agent, talk, settings, home }) => {
     remove: (id) => memory.remove([Number(id)]).length,
     clear: () => memory.clear().length,
     undo: () => !!memory.undo(),
+    told: tell,
+    playlists: () => ctx.parts?.music?.list?.() || [], // see parts/music.js
+    dropPlaylist: (id) => !!ctx.parts?.music?.forget?.(id),
     switch: (next) => {
       talk.emit('prefer', { memory: next === true });
       tell();

@@ -80,7 +80,7 @@ function sort(text, { job = '', env = null } = {}) {
   // "Also mention the price" is about this job. "Also open Spotify" can only be another one.
   if (also) return plan(also[1], env).complete ? { kind: 'later', text: capital(also[1]) } : null;
   const { steps, complete } = plan(t, env);
-  if (complete && steps.length && steps.every((s) => ['time', 'date'].includes(s.kind) || (s.kind === 'key' && MEDIA.has(s.combo)))) return { kind: 'handsfree', text, steps };
+  if (complete && steps.length && steps.every((s) => ['time', 'date', 'media'].includes(s.kind) || (s.kind === 'key' && MEDIA.has(s.combo)))) return { kind: 'handsfree', text, steps };
   if (FACTUAL.test(clean(t)) && isQuestion(t) && !PERSONAL.test(t)) return { kind: 'question', text };
   return null;
 }
@@ -305,7 +305,12 @@ class Jobs {
     const { talk, agent } = this;
     if (found.kind === 'handsfree') {
       if (agent.settings.get('approval') === 'always') return false;
-      for (const step of found.steps) await talk.perform(step);
+      try {
+        for (const step of found.steps) await talk.perform(step);
+      } catch (e) {
+        console.error('Not on the side:', e.message);
+        return false; // the running job hears of it instead
+      }
       const step = found.steps.at(-1);
       talk.say(text, { answer: step.answer || `${step.note}.`, voice: step.answer || '' }, { aside: true });
       return true;
