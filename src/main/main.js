@@ -453,6 +453,7 @@ app.whenReady().then(async () => {
   const openFolder = (name) => openPath(folder(name));
   const clip = new Clip({ clipboard, ClipboardItem });
   agent = new Agent({ clip, files, openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
+  agent.setMaxListeners(40); // every part listens for the end of a job
   speaker = new Voice({
     getKey: () => settings.key(),
     mode: () => (voice || alone || !talk.active ? settings.get('voice') : 'off'), // quiet when you type instead of talk
@@ -471,7 +472,10 @@ app.whenReady().then(async () => {
   createIsland();
   createOverlay();
   home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look: () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') });
-  nativeTheme.on('updated', () => home.restyle());
+  nativeTheme.on('updated', () => {
+    home.restyle();
+    for (const w of [island, overlay]) send(w, 'settings', { ...settings.view(), visible: !isWin }); // they may be asleep
+  });
   parts = loadParts({
     home,
     app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,

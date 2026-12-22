@@ -219,7 +219,7 @@ function shuffleIdeas() {
 const RISK = { lost: 'bin', money: 'money', out: 'send', plain: 'shield' };
 /** One hint at a time, for what one can do right now. */
 function renderTips() {
-  const [key, words] = BUSY.has(state) ? ['Esc Esc', 'stops me'] : typing ? (list.length ? ['↑ ↓', 'to choose, Enter to start'] : ['Enter', 'sends it']) : ['/', 'in the text box lists all I can do'];
+  const [key, words] = BUSY.has(state) ? ['Esc Esc', 'stops me'] : typing ? (list.length ? ['↑ ↓', 'and Enter to pick one'] : ['Enter', 'sends it']) : ['/', 'in the text box lists all I can do'];
   $('tips').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: key }), ` ${words}`);
 }
 
@@ -616,7 +616,7 @@ bobApi.on('mode', (m) => {
   } else document.activeElement.blur(); // or the next key would press the button that was used last
 });
 bobApi.on('settings', (s) => {
-  applyTheme(s.accent);
+  applyTheme(s.accent, s.look);
   bob.accent = thread.accent = s.accent;
   $('combo').textContent = (s.shortcut || '').replace('Control', 'Ctrl').split('+').join(' ');
   render();
@@ -664,6 +664,8 @@ function submit(words) {
   text.value = '';
   begun = 0;
   bobApi.send('island:submit', words);
+  renderPalette();
+  render();
 }
 $('composer').onsubmit = (e) => {
   e.preventDefault();

@@ -21,7 +21,7 @@ const IDEAS = [
 const HINTS = {
   connections: { icon: 'mail', title: 'Mail and calendar', text: 'Let me read what came in, draft answers and look after your day.', act: 'Connect' },
   skills: { icon: 'teach', title: 'Teach me something', text: 'Do a job once while I watch. From then on I do it for you.', act: 'Show me how' },
-  wake: { icon: 'mic', title: 'Call me by name', text: 'Say “Hey Bob” from across the room, without a key.', act: 'Set up' },
+  wake: { icon: 'mic', title: 'Call me by name', text: 'Say “Hey Bob” from across the room, with your hands full.', act: 'Set up' },
 };
 const SAYS = {
   off: 'I’m resting until you call me.', ready: 'I’m awake. What would you like done?', thinking: 'One moment, I’m thinking.', acting: 'I’m on it right now.', drawing: 'I’m drawing for you.',

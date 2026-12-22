@@ -72,7 +72,7 @@ async function go(name, part) {
     if (own && part) document.getElementById(part)?.scrollIntoView();
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
   };
-  if (current && !calm.matches && document.startViewTransition) document.startViewTransition(swap);
+  if (current && !calm.matches && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
   else swap();
 }
 function mark(name) {
@@ -95,7 +95,7 @@ api.on('home:event', ({ page, data }) => {
   if (page === current) heard.forEach((fn) => fn(data));
 });
 api.on('home:go', (name) => go(name));
-const wear = (s) => (bob.accent = applyTheme(s.accent).a);
+const wear = (s) => (bob.accent = applyTheme(s.accent, s.look).a);
 api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s }))));
 api.invoke('settings:get').then(wear, () => {});
 

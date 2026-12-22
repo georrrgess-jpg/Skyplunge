@@ -17,15 +17,19 @@ export function light(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// Dark or light, as Windows shows its programs or as chosen in the settings: the main process sees to it
-// that every window is told the same (nativeTheme), so all that is left here is to follow.
+// Dark or light, as chosen in the settings or else as Windows shows its programs. The main process tells Chromium
+// the same (nativeTheme), but a window in which nothing moves may hear of that only much later.
 const day = globalThis.matchMedia?.('(prefers-color-scheme: light)');
-export const isLight = () => !!day?.matches;
+let chosen = 'auto';
+export const isLight = () => (chosen === 'light' || chosen === 'dark' ? chosen === 'light' : !!day?.matches);
 const applyLook = () => globalThis.document?.documentElement?.dataset && (document.documentElement.dataset.look = isLight() ? 'light' : 'dark');
 day?.addEventListener?.('change', applyLook);
 applyLook();
 
-export function applyTheme(accent) {
+/** @param look 'auto', 'dark' or 'light', when it is known */
+export function applyTheme(accent, look = chosen) {
+  chosen = look;
+  applyLook();
   const t = themeFor(accent);
   const root = document.documentElement.style;
   root.setProperty('--bob', t.a);

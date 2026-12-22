@@ -96,7 +96,6 @@ module.exports = (ctx) => {
   const lately = [];
   agent.on('begin', ({ text }) => text && lately.unshift({ text, at: Date.now(), said: '' }) && lately.splice(6));
   talk.on('caption', (c) => c.kind === 'done' && c.text && lately[0] && !lately[0].said && (lately[0].said = c.text));
-  agent.on('finished', changed);
 
   async function jobs() {
     const kept = await ask('history', 'list');
@@ -112,7 +111,10 @@ module.exports = (ctx) => {
       const { mail, calendar, apps } = (await ask('connections', 'state')) || {};
       if (!filled({ mail, calendar, apps })) out.push('connections');
     }
-    if (there.includes('skills') && !filled(await ask('skills', 'list'))) out.push('skills');
+    if (there.includes('skills')) {
+      const taught = await ask('skills', 'list');
+      if (!filled(taught?.skills ?? taught)) out.push('skills');
+    }
     return out.filter((k) => !purse.saved.hidden.includes(k));
   }
 
@@ -183,6 +185,7 @@ module.exports = (ctx) => {
   });
   // A job that can be taken back says so on the spot. The history needs a moment to look at what has changed.
   agent.on('finished', () => setTimeout(async () => {
+    changed();
     const [last] = (await jobs()) || [];
     if (last?.undo && Date.now() - last.at < 30 * 60e3 && !agent.running) toBar('caption', { kind: 'acts', acts: [{ label: 'Undo', send: 'island:undo', data: last.id }] });
   }, 1200).unref?.());

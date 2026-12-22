@@ -703,7 +703,7 @@ on('gone', ({ ids, text }) => {
   say(`${text}. You can undo that for five seconds.`);
 });
 on('chime', chime);
-on('settings', (s) => applyTheme(s.accent));
+on('settings', (s) => applyTheme(s.accent, s.look));
 
 // Windows tells its pages about a new time zone, not the rest of Bob.
 let zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

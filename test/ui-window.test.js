@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const dir = path.join(__dirname, '../src/renderer');
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
 const load = (f) => import(`file://${path.join(dir, f)}`);
-const soon = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const soon = (ms = 20) => new Promise((r) => setTimeout(() => setImmediate(r), ms)); // also after what was put off by a turn, on a busy machine
 
 // ---------------------------------------------------------------- the list ---
 test('a slash lists everything that is there, under headings; a few letters narrow it down', async () => {
@@ -207,4 +207,23 @@ test('every word can be read, dark and light, on every ground it stands on', asy
       for (const on of ['sheet', 'slab', 'card']) assert.ok(contrast(tint, grounds[on]) >= 4.5, `${look}: ${name} as writing on ${on} is ${contrast(tint, grounds[on]).toFixed(2)}`);
     }
   }
+});
+
+test('the look that is chosen is taken at once, and otherwise Windows decides', async (t) => {
+  const real = globalThis.document, media = globalThis.matchMedia;
+  t.after(() => Object.assign(globalThis, { document: real, matchMedia: media }));
+  const day = { matches: false }, root = { dataset: {}, style: { setProperty() {} } };
+  Object.assign(globalThis, { document: { documentElement: root }, matchMedia: () => day });
+  const { applyTheme, isLight } = await import(`file://${path.join(dir, 'themes.js')}?look`);
+  const look = () => root.dataset.look;
+  assert.strictEqual(look(), 'dark');
+  applyTheme('#FFB020', 'light');
+  assert.ok(look() === 'light' && isLight(), 'though Chromium still says dark');
+  applyTheme('#62BDFF');
+  assert.strictEqual(look(), 'light', 'another colour changes nothing about that');
+  applyTheme('#62BDFF', 'auto');
+  assert.strictEqual(look(), 'dark');
+  day.matches = true;
+  applyTheme('#62BDFF');
+  assert.strictEqual(look(), 'light');
 });

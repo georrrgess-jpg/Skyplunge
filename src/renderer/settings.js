@@ -18,7 +18,7 @@ let current = {};
 
 function show(s) {
   current = { ...current, ...s };
-  applyTheme(current.accent);
+  applyTheme(current.accent, current.look);
   bob.accent = current.accent;
   $('shortcut').textContent = pretty(current.shortcut);
   $('s-key').classList.toggle('ok', !!current.hasKey);
