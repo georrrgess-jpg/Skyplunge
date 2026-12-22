@@ -789,6 +789,75 @@ test('the total is told during a job too, without disturbing it', async (t) => {
   assert.equal(r.captions.at(-1), 'ok');
 });
 
+test('"how much did that cost?" is answered during a job too, and the job goes on', async (t) => {
+  for (const earlier of [true, false]) {
+    const r = desk(t, { usage: () => ({ input_tokens: 10000, output_tokens: 0 }) });
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    if (earlier) {
+      r.agent.send('write a letter to the council');
+      await r.idle();
+    }
+    const from = r.requests.length;
+    r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'done ok\n' });
+    r.agent.send('book a table for two and tell me');
+    await sleep(20);
+    r.say('How much did that cost?');
+    await sleep(10);
+    assert.ok(r.agent.running && !r.agent.interrupted);
+    assert.match(r.captions.at(-1), earlier ? /^I’m not done with this one yet\. The one before: that took one step and cost about 2 cents\. Since you woke me/ : /^I’m not done with this one yet\. Since you woke me/);
+    await r.idle();
+    assert.equal(r.requests.length - from, 2);
+    assert.equal(r.asides.length, 0);
+    assert.equal(r.captions.at(-1), 'ok');
+  }
+});
+
+test('a question about cost that only the model can place always comes with the figures', async (t) => {
+  const figures = /what Bob himself cost: I’m not done with this one yet\. The one before: that took one step and cost about 2 cents/;
+  // In the first reply, which still comes in after the question, and in a later one.
+  for (const [wish, q, wait] of [['find the cheapest flights to Paris', 'How much did that cost?', 20], ['book a table for two and tell me', 'How much was that?', 20], ['book a table for two and tell me', 'How much was that?', 100]]) {
+    const r = desk(t, { usage: () => ({ input_tokens: 10000, output_tokens: 0 }) });
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    r.agent.send('write a letter to the council');
+    await r.idle();
+    r.agent.forget();
+    r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'click 5 6 | B\n', ms: 60 }, { text: 'done ok\n' });
+    r.agent.send(wish);
+    await sleep(wait);
+    const from = r.requests.length;
+    r.say(q);
+    await r.idle();
+    const asked = r.requests.slice(from).map((x) => JSON.stringify(x.input)).find((x) => x.includes(q));
+    assert.match(asked, figures, `${wish} / ${q} / ${wait}`);
+  }
+  // After a question of his own, which only the model can go on with.
+  for (const q of ['How much have I spent so far?', 'How much did that cost?']) {
+    const r = desk(t);
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    r.script.push({ text: 'ask Which of the two shall I take?\n' });
+    r.agent.send('book a table for two and tell me');
+    await r.idle();
+    r.say(q);
+    await r.answered();
+    await r.idle();
+    assert.equal(r.requests.length, 2);
+    assert.match(r.lastText(), /what Bob himself cost: .*Since you woke me/, q);
+  }
+  // Long after the last request too, when "that" may be anything.
+  const r = desk(t), part = spending({ talk: r.talk, agent: r.agent });
+  await r.talk.start();
+  r.agent.send('write a letter to the council');
+  await r.idle();
+  part.last().at -= 11 * 60e3;
+  r.say('How much did that cost?');
+  await r.answered();
+  await r.idle();
+  assert.match(JSON.stringify([...r.requests, ...r.asides].map((x) => x.input)), /what Bob himself cost: Since you woke me/);
+});
+
 test('an unclear question about cost goes to the model, which then knows what he cost', async (t) => {
   for (const [wish, q, local] of [
     ['write a letter to the council', 'How much did you spend on that?', true],
