@@ -51,7 +51,7 @@ function parseLine(raw) {
   const trimmed = line.trim();
   if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('```')) return null;
   const m = /^(\S+)(?:\s([\s\S]*))?$/.exec(line.trimStart());
-  const op = m[1].toLowerCase();
+  const op = m[1].toLowerCase().replace(/^done[.!]$/, 'done'); // "Done." as in a sentence
   const rest = m[2] || '';
 
   switch (op) {
@@ -203,6 +203,37 @@ function parseLine(raw) {
   }
 }
 
+const COMMANDS = new Set('click double right middle move drag scroll type key tab cell fill write paste read until file wait open focus press plan step circle zoom box highlight line arrow pen stroke note bubble text style say done ask confirm screen clear look watch screenshot ignore'.split(' '));
+const SPEAKING = /^(?:say|done|ask|confirm|type|write|fill|paste|note)$/; // what follows is free text, which may well hold an arrow
+const ARROW = /-+>|→|=>/;
+const COUNTING = /^(?:click|double|right|middle|move|drag|scroll|wait|step|circle|zoom|box|highlight|line|arrow|pen|stroke|bubble|text|screen)$/; // these begin with a number
+
+/**
+ * Whether a line that begins with a capital is meant for the user after all: "Say Here you go.", "Ask Which one?".
+ * "Say sorry", "Ask the customer" and "Done 12" are part of a diagram.
+ */
+function spoken(op, rest) {
+  if (/^[^\p{L}\d]*\d[\d.,]*[^\p{L}\d]*$/u.test(rest)) return false;
+  if (op === 'say') return !/^[^\p{L}\d]*\p{Ll}/u.test(rest) && (!ARROW.test(rest) || /[.!?…]["'”’)]*$/.test(rest));
+  return op === 'done' || (!ARROW.test(rest) && /\?["'”’)]*$/.test(rest));
+}
+
+/**
+ * Whether a line under a diagram still belongs to it: the model may forget the
+ * bar in front. "done Boil → steep" is a command, "Done -> Archive" and "Right side: 12" are not.
+ */
+function ofDiagram(line) {
+  if (!line.trim() || /^\s|^[|+*•#-]/.test(line)) return true;
+  const [, first, rest] = /^(\S+)\s*([^]*)$/.exec(line);
+  if (/^(?:-+>|→|=>)/.test(rest)) return true;
+  const op = first.toLowerCase().replace(/^done[.!]$/, 'done');
+  if (/^(?:say|done|ask|confirm)$/.test(op) && (first === op || first === first.toUpperCase() || spoken(op, rest.trim()))) return false;
+  if (OPS.has(first)) return false;
+  if (!COMMANDS.has(first)) return true;
+  if (COUNTING.test(first) && line !== 'wait') return !/^[#-]?\d/.test(rest) || (first === 'step' && /^\d+\W*\s\S/.test(rest));
+  return ARROW.test(rest) && !SPEAKING.test(first);
+}
+
 // Turns streamed text into complete lines.
 class LineStream {
   /** @param onLong told once when a long piece of writing has begun */
@@ -229,7 +260,7 @@ class LineStream {
     while ((i = this.buffer.indexOf('\n')) >= 0) {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i + 1);
-      this.onLine(line);
+      this.give(line);
     }
     if (this.onLong && this.buffer.length > 60) {
       const m = /^(write|fill|paste) /.exec(this.buffer);
@@ -241,7 +272,24 @@ class LineStream {
   end() {
     const line = this.buffer;
     this.buffer = '';
-    if (line.trim()) this.onLine(line);
+    if (line.trim()) this.give(line);
+    this.close();
+  }
+
+  /** The lines under a diagram are its content, whatever they look like; the end of it is said aloud. */
+  give(line) {
+    if (this.drawing && ofDiagram(line)) {
+      if (line.trim() && !/^\s*```/.test(line)) this.onLine(`| ${line.replace(/^\s*\|[ \t]?/, '').replace(/\r$/, '')}`);
+      return;
+    }
+    this.close();
+    this.drawing = /^\s*diagram\s/i.test(line) && OPS.has('diagram');
+    this.onLine(line);
+  }
+
+  close() {
+    if (this.drawing) this.onLine('diagram end');
+    this.drawing = false;
   }
 }
 

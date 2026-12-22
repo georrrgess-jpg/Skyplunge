@@ -1,0 +1,64 @@
+html, body { height: 100%; overflow: hidden; background: transparent; }
+
+#board { position: absolute; display: flex; flex-direction: column; transition: left 0.42s var(--glide), top 0.42s var(--glide), width 0.42s var(--glide), height 0.42s var(--glide), opacity 0.2s, scale 0.35s var(--glide); }
+#board.held { transition: none; }
+#board.away { opacity: 0; scale: 0.96; }
+#board.first { transition: opacity 0.22s, scale 0.42s var(--glide); }
+
+#head { flex: none; height: 48px; padding: 0 9px 0 14px; gap: 10px; font-size: 14px; touch-action: none; }
+.grip { flex: none; width: 10px; height: 16px; opacity: 0.45; background: radial-gradient(circle, var(--dust) 1.4px, transparent 1.7px) 0 0 / 5px 5.4px; }
+#name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dust); }
+#head nav { display: flex; align-items: center; gap: 1px; }
+#head .gap { width: 1px; height: 18px; margin: 0 7px; background: var(--glass-line); }
+#percent { width: 46px; height: 28px; border-radius: 9px; font-size: 12.5px; font-weight: 750; color: var(--dust); font-variant-numeric: tabular-nums; }
+#percent:hover { background: var(--line); color: var(--cream); }
+#copy { display: flex; align-items: center; gap: 6px; height: 30px; margin: 0 5px 0 6px; padding: 0 13px 0 10px; border-radius: 10px; background: var(--flow); color: var(--on-bob); font-size: 13.5px; font-weight: 850; transition: filter 0.15s, scale 0.25s var(--spring); }
+#copy:hover { filter: brightness(1.08); }
+#copy:active { scale: 0.95; }
+#copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.ok { color: var(--mint); }
+.icon-btn.bad { color: var(--coral); }
+.narrow #percent, .narrow [data-do], .narrow .gap, .narrow #copy span { display: none; }
+.narrow #copy { padding: 0 9px; }
+
+#stage { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; border-radius: 17px; overflow: hidden; background: #fff; transition: background 0.35s; --ink-on: #241a3d; }
+.dark #stage { background: #171129; --ink-on: #f4effc; }
+#stage.zoomed { cursor: grab; }
+#stage.zoomed:active { cursor: grabbing; }
+#view { position: absolute; inset: 0; transform-origin: 0 0; }
+#layers, #layers > *, #view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#layers > * { object-fit: contain; transition: opacity 0.45s; }
+#layers > .in { opacity: 0; }
+#layers text { font-family: Nunito, 'Segoe UI', sans-serif; user-select: none; }
+#layers.hush { opacity: 0; }
+#layers { transition: opacity 0.6s; }
+#view canvas { pointer-events: none; transition: opacity 0.6s; }
+
+/* Waiting for a picture: slow northern lights in Bob's colours */
+#wait { position: absolute; inset: 0; display: grid; place-items: end start; padding: 22px 24px; overflow: hidden; background: #171129; animation: fade 0.4s; }
+#wait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: blur(3px) saturate(1.05); animation: fade 0.6s; }
+.aurora, .aurora i { position: absolute; }
+.aurora { inset: -20%; filter: blur(90px); opacity: 0.8; }
+.aurora i { width: 58%; height: 62%; border-radius: 50%; background: var(--bob); animation: wander 7s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { left: 4%; top: 8%; }
+.aurora i:nth-child(2) { right: 2%; top: 22%; background: var(--bob-3); animation-duration: 9s; animation-direction: alternate-reverse; }
+.aurora i:nth-child(3) { left: 26%; bottom: 0; background: #5a4bff; animation-duration: 11s; }
+#wait.sketch .aurora { opacity: 0; }
+@keyframes wander { from { transform: translate(-9%, -7%) scale(0.86); } to { transform: translate(12%, 10%) scale(1.14); } }
+@keyframes fade { from { opacity: 0; } }
+#waiting { position: relative; max-width: 100%; padding: 8px 15px; border-radius: 99px; background: rgba(20, 12, 40, 0.62); color: #fff; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#waiting::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: #fff; animation: blink 1s ease-in-out infinite alternate; }
+@keyframes blink { from { opacity: 0.25; } }
+
+#actions { flex: none; display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 12px 12px; }
+#actions button { height: 32px; padding: 0 14px; border-radius: 16px; background: var(--line); font-size: 14px; font-weight: 750; transition: background 0.15s, color 0.15s, scale 0.25s var(--spring); }
+#actions button:hover { background: var(--flow); color: var(--on-bob); }
+#actions button:active { scale: 0.95; }
+
+#corner { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; }
+#corner::after { content: ''; position: absolute; right: 12px; bottom: 12px; width: 9px; height: 9px; border: solid rgba(140, 125, 180, 0.75); border-width: 0 2.5px 2.5px 0; border-radius: 0 0 5px 0; }
+#corner:hover::after { border-color: var(--bob-2); }
+
+#tip { position: absolute; z-index: 3; max-width: 260px; padding: 6px 11px; border-radius: 10px; background: #241a3d; color: #fff; font-size: 13.5px; font-weight: 750; white-space: pre-line; pointer-events: none; box-shadow: 0 6px 18px -6px rgba(14, 5, 30, 0.6); }
+.dark #tip { background: #fff; color: #241a3d; }
+[hidden] { display: none !important; }

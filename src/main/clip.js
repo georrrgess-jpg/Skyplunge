@@ -48,8 +48,9 @@ class Clip {
     if (left > 0) await new Promise((r) => setTimeout(r, left));
   }
 
-  pasted() {
-    this.pastedAt = Date.now();
+  /** @param extra how much longer than usual the program may take, as with a picture */
+  pasted(extra = 0) {
+    this.pastedAt = Date.now() + extra;
   }
 
   async put({ text, html }) {
@@ -58,6 +59,14 @@ class Clip {
     this.mine = text;
     if (!html) return this.clipboard.writeText(text);
     await this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+  }
+
+  /** Puts a picture there for a moment; giveBack() brings back what was there. */
+  async lend(picture) {
+    await this.settled();
+    await this.borrow();
+    this.mine = ''; // the words on the clipboard while a picture is there
+    await this.clipboard.write([picture]);
   }
 
   /** Runs `copy` and returns the text that arrives on the clipboard, or ''. */

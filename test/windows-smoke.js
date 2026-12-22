@@ -308,9 +308,9 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     check('brings back the window he minimised', gone && /notepad/i.test(input.foregroundExe()), `${gone}, ${input.foregroundTitle()}`);
     if (folder()) input.closeWindow(folder().id);
     await talk.submit('Open Bluetooth settings.');
-    const page = () => input.listWindows().find((w) => /^Settings$/.test(w.title));
-    for (let i = 0; i < 80 && !page(); i++) await sleep(100);
-    check('opens a page of the Windows settings', page(), input.listWindows().map((w) => w.title).join(' | '));
+    const inSettings = () => input.listWindows().find((w) => /^Settings$/.test(w.title));
+    for (let i = 0; i < 80 && !inSettings(); i++) await sleep(100);
+    check('opens a page of the Windows settings', inSettings(), input.listWindows().map((w) => w.title).join(' | '));
     await talk.submit('Close settings.');
     while (agent.running) await sleep(15);
 
@@ -413,6 +413,41 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     input.speed = 'fast';
 
     if (parts.tasks) await require('./windows-tasks')({ check, parts, talk, input, eyes, backend });
+
+    // A diagram on the board: written in one reply, the focus stays where it was, his own screenshots do not show it.
+    const focusBefore = input.foregroundTitle();
+    t = Date.now();
+    await run('diagram flow Coffee order\n| Order -> In stock?\n| In stock? -> Make it: yes\n| In stock? -> Say sorry: no\nboard copy\ndone There it is.\n');
+    for (let i = 0; i < 100 && (agent.running || !parts.canvas.current()); i++) await sleep(50);
+    const drawnMs = Date.now() - t;
+    await sleep(1200);
+    const board = require('electron').BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Bob board');
+    const pasted = powershell('Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $i=[Windows.Forms.Clipboard]::GetImage(); if($i){"$($i.Width)x$($i.Height)"}');
+    check('draws a diagram and copies it as a picture', parts.canvas.current()?.title === 'Coffee order' && /^\d{3,}x\d{3,}$/.test(pasted), `${drawnMs} ms, clipboard holds ${pasted || 'no picture'}, ${agent.lastReport || ''}`);
+    check('the board leaves the focus alone', input.foregroundTitle() === focusBefore, `${focusBefore} > ${input.foregroundTitle()}`);
+    const middle = async () => {
+      const img = nativeImage.createFromDataURL((await eyes.grab()).dataUrl), { width, height } = img.getSize(), i = (Math.round(height / 2) * width + Math.round(width / 2)) * 4;
+      return [...img.toBitmap().subarray(i - 400, i + 400)];
+    };
+    const without = await middle();
+    board.setContentProtection(false);
+    await sleep(700);
+    const withIt = await middle();
+    check('the board is not in his own screenshots', without.reduce((n, v, i) => n + (Math.abs(v - withIt[i]) > 12 ? 1 : 0), 0) > 40);
+    fs.writeFileSync(path.join(OUT, 'diagram-on-windows.png'), await eyes.full());
+    // Beside the panel, a click goes to what is underneath.
+    const { workArea } = eyes.current(), under = new (require('electron').BrowserWindow)({ x: workArea.x + 10, y: workArea.y + workArea.height - 170, width: 180, height: 160, frame: false, show: false });
+    await under.loadURL('data:text/html,<title>waiting</title><body style="height:100vh" onmousedown="document.title=`clicked`">');
+    under.showInactive();
+    board.moveTop();
+    await sleep(500);
+    const beside = { x: workArea.x + 100, y: workArea.y + workArea.height - 90 }, real = process.platform === 'win32' ? require('electron').screen.dipToScreenPoint(beside) : beside;
+    await input.click(real.x, real.y);
+    await sleep(400);
+    check('a click beside the diagram reaches the program underneath', under.getTitle() === 'clicked', under.getTitle());
+    under.destroy();
+    parts.canvas.close();
+    await sleep(700);
 
     // Bob must not see himself. Then unprotect him for the photo album.
     talk.emit('approval', { question: 'Send “Running ten minutes late, sorry!” to Dana?' });

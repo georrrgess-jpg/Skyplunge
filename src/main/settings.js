@@ -14,6 +14,7 @@ const DEFAULTS = {
   accent: '#FFB020',
   inkSize: 21, // text that Bob writes on the screen, in pixels
   inkColour: '', // empty for Bob's own colour
+  boardDark: false, // paper of the board for diagrams and pictures
   town: '', // for the weather; empty to go by the clock's time zone
   units: 'auto', // auto | c | f
   budget: 1,

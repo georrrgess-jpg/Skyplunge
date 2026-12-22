@@ -1,0 +1,87 @@
+'use strict';
+// What a finished diagram consists of: named items at a place, each made of a few
+// simple shapes. The board draws and moves the items; toSvg makes a file of them.
+//
+//   item: { id, x, y, els: [...], enter, tip, turn }
+//   els:  { t: 'rect', x, y, w, h, r } | { t: 'path', d } | { t: 'circle', x, y, r } | { t: 'text', x, y, s, v }
+//         each with fill, stroke, sw, dash, o; text also with b (weight), a (start, middle, end)
+//   enter: how it appears: 'pop', 'fade', 'draw', 'up' or 'right' (grows from its base)
+const { wrap, widthOf } = require('./text');
+
+const f = (n) => (Number.isFinite(n) ? Number(n.toFixed(2)) : 0);
+const FONT = "Nunito, 'Segoe UI', sans-serif";
+
+class Scene {
+  constructor(theme, prefix = '') {
+    this.theme = theme;
+    this.prefix = prefix; // keeps names apart when several drawings share a page
+    this.items = [];
+    this.fills = {}; // gradients by name
+    this.ids = new Map();
+  }
+
+  /** @returns the item, to which shapes can be added */
+  item(id, { x = 0, y = 0, enter = 'fade', tip = '' } = {}, els = []) {
+    // The same name twice would make two things move as one.
+    const n = (this.ids.get(id) || 0) + 1;
+    this.ids.set(id, n);
+    id = this.prefix + id;
+    const it = { id: n > 1 ? `${id}~${n}` : id, x: f(x), y: f(y), enter, els: [] };
+    if (tip) it.tip = tip;
+    els.flat().forEach((e) => e && it.els.push(e));
+    this.items.push(it);
+    return it;
+  }
+
+  /** @param user [from, to] where it begins and ends across, for a level line, which has no height of its own */
+  gradient(name, stops, { x1 = 0, y1 = 0, x2 = 1, y2 = 0, user } = {}) {
+    name = this.prefix + name;
+    this.fills[name] = { stops, x1, y1, x2, y2, ...(user ? { user } : {}) };
+    return `url(#${name})`;
+  }
+
+  /** Puts another drawing into this one. */
+  add(other, dx, dy) {
+    other.shift(dx, dy);
+    this.items.push(...other.items);
+    Object.assign(this.fills, other.fills);
+  }
+
+  /** Moves everything, for a title above it or a margin around it. */
+  shift(dx, dy, from = 0) {
+    for (const it of this.items.slice(from)) {
+      it.x = f(it.x + dx);
+      it.y = f(it.y + dy);
+    }
+  }
+}
+
+const rect = (x, y, w, h, r, set) => ({ t: 'rect', x: f(x), y: f(y), w: f(Math.max(0, w)), h: f(Math.max(0, h)), r: f(Math.min(r, w / 2, h / 2)), ...set });
+const path = (d, set) => ({ t: 'path', d, fill: 'none', ...set });
+const circle = (x, y, r, set) => ({ t: 'circle', x: f(x), y: f(y), r: f(r), ...set });
+/** One line of words; y is its middle. */
+const text = (v, x, y, s, set = {}) => ({ t: 'text', v: String(v), x: f(x), y: f(y + s * 0.352), s, b: 700, a: 'middle', ...set });
+/** Several lines around a middle, from wrap(). */
+const words = (block, x, y, set = {}) => {
+  const { lines, size, weight, lead } = block, step = size * lead;
+  return lines.map((l, i) => text(l, x, y + (i - (lines.length - 1) / 2) * step, size, { b: weight, ...set }));
+};
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '');
+
+function shape(e) {
+  const paint = `${e.fill !== undefined ? ` fill="${e.fill}"` : ''}${e.stroke ? ` stroke="${e.stroke}" stroke-width="${e.sw || 1.5}"` : ''}${e.dash ? ` stroke-dasharray="${e.dash}"` : ''}${e.o !== undefined ? ` opacity="${e.o}"` : ''}`;
+  if (e.t === 'rect') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"${paint}/>`;
+  if (e.t === 'circle') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}"${paint}/>`;
+  if (e.t === 'path') return `<path d="${e.d}"${paint}${e.stroke ? ' stroke-linecap="round" stroke-linejoin="round"' : ''}${e.k ? ` transform="translate(${e.k[0]} ${e.k[1]}) scale(${e.k[2]})"` : ''}/>`;
+  if (e.t === 'image') return `<image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" href="${esc(e.href)}" preserveAspectRatio="xMidYMid meet"/>`;
+  return `<text x="${e.x}" y="${e.y}" font-size="${e.s}" font-weight="${e.b}" text-anchor="${e.a}"${paint}>${esc(e.v)}</text>`;
+}
+
+function toSvg({ w, h, paper, items, fills = {}, title = '' }) {
+  const defs = Object.entries(fills).map(([id, g]) => `<linearGradient id="${id}" ${g.user ? `gradientUnits="userSpaceOnUse" x1="${f(g.user[0])}" y1="0" x2="${f(g.user[1])}" y2="0"` : `x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}"`}>${g.stops.map((c, i) => `<stop offset="${f(i / (g.stops.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('');
+  const body = items.map((it) => `<g${it.x || it.y ? ` transform="translate(${it.x} ${it.y})${it.turn ? ` rotate(${it.turn})` : ''}"` : ''}>${it.els.map(shape).join('')}</g>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${FONT}">${title ? `<title>${esc(title)}</title>` : ''}${defs ? `<defs>${defs}</defs>` : ''}<rect width="${w}" height="${h}" fill="${paper}"/>${body}</svg>`;
+}
+
+module.exports = { Scene, rect, path, circle, text, words, toSvg, wrap, widthOf, f, esc };
