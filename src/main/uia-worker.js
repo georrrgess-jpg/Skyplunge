@@ -265,6 +265,30 @@ function named(hwnds, names, partly) {
   return out;
 }
 
+const OWN_ID = 30011; // for a web page, the id that its author gave it
+/** What leads somewhere: everything whose address, or whose id on the page, has one of these words in it. */
+function links(hwnd, words, most = 400) {
+  const IGNORE_CASE = 1, SUBSTRING = 2, out = [];
+  const holding = words.flatMap((word) => [OWN_ID, VALUE].map((property) => {
+    const text = SysAllocString(word);
+    try {
+      return get(uia, AUTOMATION.CreatePropertyConditionEx, NameIs, property, variant(8, text), IGNORE_CASE | SUBSTRING);
+    } finally {
+      SysFreeString(text);
+    }
+  }));
+  const wanted = request('links', [...BASICS, OWN_ID, VALUE]);
+  using(either(holding), (condition) => using(window(hwnd), (root) => {
+    const take = (el) => {
+      const r = { name: readString(el, CACHED.Name), type: readInt(el, CACHED.ControlType), id: String(property(el, OWN_ID) || '').slice(0, 300), url: String(property(el, VALUE) || '').slice(0, 600) };
+      if (!r.name) r.name = patternText(el, 200).trim();
+      out.push(r);
+    };
+    each(root, condition, wanted, most, take);
+  }));
+  return out;
+}
+
 const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scroll: 10017, legacy: 10018 };
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
@@ -443,6 +467,7 @@ const JOBS = {
   tabs: (m) => tabs(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail),
   named: (m) => named(m.hwnds, m.names, m.partly),
+  links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),
   act: (m) => act(m.hwnds, m.target, m.how),
 };

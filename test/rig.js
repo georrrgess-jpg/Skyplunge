@@ -123,7 +123,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     });
   };
   t.after(() => talk.end());
-  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText, efforts };
+  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, apps, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText, efforts };
 }
 
 module.exports = { rig, sleep };

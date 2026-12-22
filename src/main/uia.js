@@ -225,6 +225,18 @@ class Uia {
     return this.scout.ask({ kind: 'act', hwnds: this.layers(hwnd), target: bare(target), how }, 1500);
   }
 
+  /** Everything in a window with exactly one of these names, in view or not, with its state. */
+  async called(hwnd, names) {
+    const all = await this.scout.ask({ kind: 'named', hwnds: [hwnd], names, partly: false }, 1500);
+    return Array.isArray(all) ? all : [];
+  }
+
+  /** What in a window leads to an address with one of these words in it: [{ name, id, url }]. `id` is what the page itself calls it. */
+  async links(hwnd, words) {
+    const all = await this.scout.ask({ kind: 'links', hwnd, words }, 2500);
+    return Array.isArray(all) ? all : [];
+  }
+
   /** The text of a page, document or terminal, or '' when the program doesn't share it. */
   async text(hwnd, { tail = false } = {}) {
     const r = await this.scout.ask({ kind: 'text', hwnd, tail }, 3000);

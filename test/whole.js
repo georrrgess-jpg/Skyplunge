@@ -21,6 +21,7 @@ Module._load = load;
 const spending = require('../src/main/parts/spending');
 const canvas = require('../src/main/parts/canvas');
 const art = require('../src/main/parts/art');
+const music = require('../src/main/parts/music');
 
 const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 
@@ -60,6 +61,17 @@ async function whole(t, options) {
   const { studio } = art(ctx);
   ctx.parts.tasks = api;
   const widgets = (ctx.parts.widgets = widgetsPart(ctx));
+  // A pretend player, see pretend-player.js; without one it is a PC where nothing can be asked about the music.
+  const spotify = options?.spotify;
+  if (spotify) Object.assign(ctx, { player: spotify.player, openLink: spotify.openLink, musicTimes: { look: 5, page: 60, begins: 500, launch: 800, find: 60, opens: 400, took: 100 } });
+  if (spotify) Object.assign(r.uia, { links: spotify.uia.links, called: spotify.uia.called, act: spotify.uia.act });
+  Object.assign(ctx, { uia: r.uia, apps: r.apps, shell: { openExternal: async (u) => void r.log.push(`url ${u}`) } });
+  ctx.parts.music = music(ctx);
+  if (spotify) {
+    const { listWindows } = r.input;
+    r.input.listWindows = () => [...listWindows(), ...spotify.windows()];
+    r.input.windowInfo = () => ({ x: 0, y: 0, width: 1600, height: 1040, scale: 1 });
+  }
   t.after(() => {
     api.close();
     board.close();
@@ -75,11 +87,11 @@ async function whole(t, options) {
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, ctx, api, books, board, studio, widgets, ...api.inside, page, sent, last, made };
+  return { ...r, ctx, music: ctx.parts.music, api, books, board, studio, widgets, ...api.inside, page, sent, last, made };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */
-function takers({ talk, agent, skill, board, studio, widgets }) {
+function takers({ talk, agent, skill, board, studio, widgets, music }) {
   const seen = [];
   const tap = (o, method, name) => {
     const was = o[method].bind(o);
@@ -102,6 +114,11 @@ function takers({ talk, agent, skill, board, studio, widgets }) {
   tap(agent, 'follow', 'again');
   for (const does of ['close', 'copy', 'save', 'view', 'look', 'lend']) tap(board, does, 'board');
   tap(studio, 'told', 'art');
+  const { match } = music.skill;
+  music.skill.match = (...args) => {
+    const found = match(...args);
+    return found && { ...found, run: () => (seen.push('music'), found.run()) };
+  };
   tap(talk, 'perform', 'here');
   tap(talk, 'answer', 'question');
   tap(talk, 'sky', 'quick');

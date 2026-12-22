@@ -439,7 +439,7 @@ const at = (fn) => ({ level: said }, c, t) => {
   // "Volume two" could be a book.
   return n === null || (n <= 10 && !/\bto\b|\bat\b|%|per ?cent/i.test(t)) ? null : fn(n);
 };
-P.add([`${SET} <vol> [(up|down|back|back up|back down)] [(to|at|on)] {level}`, '<vol> [(up|down)] [(to|at|on)] {level}', `${SET} (it|that) (up|down) to {level}`, 'make it {level} volume', '{level} volume', `${SET} [(up|down)] <vol> to {level}`, '(can|could|may) i (have|get) <vol> [(up|down)] (to|at) {level}'], at(sound));
+P.add([`${SET} <vol> [(up|down|back|back up|back down)] [(to|at|on)] {level}`, '<vol> [(up|down)] [(to|at|on)] {level}', `${SET} (it|that|the music) (up|down) to {level}`, 'make it {level} volume', '{level} volume', `${SET} [(up|down)] <vol> to {level}`, '(can|could|may) i (have|get) <vol> [(up|down)] (to|at) {level}'], at(sound));
 P.add([`${SET} <bright> [(up|down|back)] [(to|at|on)] {level}`, '<bright> [(up|down)] [(to|at)] {level}', '{level} brightness', `${SET} (up|down) <bright> to {level}`], at(glow));
 P.add(['(turn|put|crank|bring) (<vol>|the music|the speakers|it|that) (up|down) [{small}]', '(turn|crank|bring) (up|down) (<vol>|the music|the speakers) [{small}]', '<vol> (up|down) [{small}]', '(turn|crank) (up|down) the (volume|sound|music) {small}'], ({ small }, c, t) => turn(/\bup\b/i.test(t), small));
 P.add(['(raise|increase|boost|up) <vol> [{small}]', '[make it] [{small}] louder [{small}]', "(it's|its|it is|that's) (too|so|very) (quiet|low)"], ({ small }) => turn(true, small));
@@ -481,10 +481,11 @@ P.add(['<show> my {folder} [folder]', '<show> [the] {folder} folder', '<goto> (m
 P.add('(open|show me) [(my|the)] desktop folder', () => fold('desktop'));
 
 // Sound and video.
-P.add(['(play|pause|resume|play pause|unpause) [(the|this|my|that)] [(music|song|video|media|track|tune|playback)] [again]', '(pause|unpause) it', 'stop (the|this|that) (music|song|video|track|tune|playback)'], () => key('playpause', 'Play / pause'));
-P.add(['(next|skip) [(the|this|that|to the next|to next)] (song|track|tune)', '(play|go to|skip to) [the] next (song|track|tune) [on]', 'skip (this|that) [one] (song|track|tune)', '(next|skip) [the] [(this|that)] (song|track|tune)'], () => key('nexttrack', 'Next track'));
-P.add('skip (this|that|it|this one|that one)', (_, c) => (front(c)?.exe === 'spotify' ? key('nexttrack', 'Next track') : null));
-P.add(['(previous|last) (song|track|tune)', '(play|go to|go back to|back to) [the] (previous|last) (song|track|tune) [again]', '[go] back (a|one) (song|track|tune)'], () => key('prevtrack', 'Previous track'));
+require('./music/phrases').add(P, { number, front });
+P.add('play pause [(the|this|my|that)] [(music|song|video|media|track|tune|playback)]', () => key('playpause', 'Play / pause'));
+P.add(['(next|skip) [(the|this|that|to the next|to next)] (song|track|tune)', '(play|go to|skip to) [the] next (song|track|tune) [on]', 'skip (this|that) [one] (song|track|tune)', '(next|skip) [the] [(this|that)] (song|track|tune)'], () => key('nexttrack', 'Next track', { media: 'next' }));
+P.add('skip (this|that|it|this one|that one)', (_, c) => (front(c)?.exe === 'spotify' ? key('nexttrack', 'Next track', { media: 'next' }) : null));
+P.add(['(previous|last) (song|track|tune)', '(play|go to|go back to|back to) [the] (previous|last) (song|track|tune) [again]', '[go] back (a|one) (song|track|tune)'], () => key('prevtrack', 'Previous track', { media: 'previous' }));
 const VIDEO = { unfield: true, late: true };
 const seek = (back) => ({ n }, c, t) => {
   if (!playing(c)) return null;

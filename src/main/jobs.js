@@ -47,7 +47,7 @@ const TAIL = new RegExp(`^(.+?),? (?:after (?:that|this)|afterwards|(?:when|once
 const ALSO = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*also[, ]+(?:please )?(.+)$/i;
 const ASIDE = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*(?:in the (?:meantime|background)|meanwhile|on the side|while you(?:'re| are) (?:at it|working|busy|doing (?:that|this|it))(?: on (?:that|this|it))?)[, ]+(.+)$/i;
 const ASIDE_TAIL = /^(.+?),? (?:in the background|in the meantime|on the side|while you(?:'re| are) (?:working|busy|doing (?:that|this|it)))(?: please)?$/i;
-const ORDER = new RegExp(`^(?:(?:please|can you|could you|would you|will you|go ahead and|just|i want you to|i need you to)[, ]+)*(?:${VERBS}|research|compare|calculate|fix|update|insert|pull|bring|mute|unmute|pause|resume|zoom|attach|clean|organi[sz]e|order|pay|sign|log|join|upload|record|draw|edit|format|replace|count|list|remind|schedule|minimi[sz]e|maximi[sz]e|reload|refresh|tidy|answer|respond|empty|restart|shut|lock|merge|combine|split|crop|resize|rotate|convert|extract|install|proofread|shorten|rewrite|explain|group|filter|duplicate|undo|redo|archive|mark|star|pin|run|build|test|double.check|proof.?read|reorgani[sz]e|make sure|work out|go through|look)\\b`, 'i');
+const ORDER = new RegExp(`^(?:(?:please|can you|could you|would you|will you|go ahead and|just|i want you to|i need you to)[, ]+)*(?:${VERBS}|research|compare|calculate|fix|update|insert|pull|bring|mute|unmute|pause|resume|zoom|attach|clean|organi[sz]e|order|pay|sign|log|join|upload|record|draw|edit|format|replace|count|list|remind|schedule|minimi[sz]e|maximi[sz]e|reload|refresh|shuffle|tidy|answer|respond|empty|restart|shut|lock|merge|combine|split|crop|resize|rotate|convert|extract|install|proofread|shorten|rewrite|explain|group|filter|duplicate|undo|redo|archive|mark|star|pin|run|build|test|double.check|proof.?read|reorgani[sz]e|make sure|work out|go through|look)\\b`, 'i');
 // Until this is done, "and then make it shorter" may still be meant for it.
 const FINAL = /\b(?:send|e-?mail|message|text|post|publish|submit|reply|book|buy|order|pay|delete|share|tweet|invite)\b/i;
 const RESEARCH = /^(?:(?:please|can you|could you|would you)[, ]+)*(?:look (?:up|into)|find out|research|search (?:the web|online|google) for|google|compare|check (?:the )?(?:price|weather|news|score|reviews|opening)\w*|write (?:me )?(?:a|an|some)|draft|come up with|think of|brainstorm|translate|explain|make (?:me )?a list of|give me|what|who|how|when|where|why|which)\b/i;
@@ -80,7 +80,7 @@ function sort(text, { job = '', env = null } = {}) {
   // "Also mention the price" is about this job. "Also open Spotify" can only be another one.
   if (also) return plan(also[1], env).complete ? { kind: 'later', text: capital(also[1]) } : null;
   const { steps, complete } = plan(t, env);
-  if (complete && steps.length && steps.every((s) => ['time', 'date'].includes(s.kind) || (s.kind === 'key' && MEDIA.has(s.combo)))) return { kind: 'handsfree', text, steps };
+  if (complete && steps.length && steps.every((s) => ['time', 'date', 'media'].includes(s.kind) || (s.kind === 'key' && MEDIA.has(s.combo)))) return { kind: 'handsfree', text, steps };
   if (FACTUAL.test(clean(t)) && isQuestion(t) && !PERSONAL.test(t)) return { kind: 'question', text };
   return null;
 }
@@ -305,7 +305,12 @@ class Jobs {
     const { talk, agent } = this;
     if (found.kind === 'handsfree') {
       if (agent.settings.get('approval') === 'always') return false;
-      for (const step of found.steps) await talk.perform(step);
+      try {
+        for (const step of found.steps) await talk.perform(step);
+      } catch (e) {
+        console.error('Not on the side:', e.message);
+        return false; // the running job hears of it instead
+      }
       const step = found.steps.at(-1);
       talk.say(text, { answer: step.answer || `${step.note}.`, voice: step.answer || '' }, { aside: true });
       return true;

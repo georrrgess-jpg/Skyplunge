@@ -16,6 +16,9 @@ const MOST = 40;
 const LONGEST = 14; // lines
 const OLD_MS = 90 * 24 * 3600e3;
 const PROOFS = 2; // the same route has to have worked this often before it runs by itself
+const GOING = new Set(['open', 'focus', 'file']); // one that only goes somewhere can do no harm, so for that once is enough
+const OBJECT_MS = 120e3; // "no, the other one" is about what he did just before
+const OBJECTS = /^(?:no|nope|nah|wrong|not (?:that|this|the)|(?:that|this|it)(?:['’]s| is| was) (?:not|wrong|the wrong)|that isn['’]t|i (?:meant|said|wanted)|undo|go back|the other)\b/i;
 
 const SILENT = new Set(['say', 'note', 'plan', 'step', 'look', 'style', 'clear', 'confirm', 'done', 'ask', 'ignore', 'wait', 'later', 'aside']);
 // Commands that mean the same tomorrow, wherever things are on the screen then.
@@ -317,7 +320,9 @@ class Routines {
     const text = withoutMessage(whole);
     const key = keyOf(text);
     const said = saidIn(text);
-    if (trail.mixed || trail.acts < 2 || trail.entries.length > LONGEST || text.length > 240) return null;
+    const deedsDone = trail.entries.filter((e) => !CHECKS.has(e.op));
+    const going = deedsDone.length > 0 && deedsDone.every((e) => GOING.has(e.op));
+    if (trail.mixed || trail.acts < (going ? 1 : 2) || trail.entries.length > LONGEST || text.length > 240) return null;
     if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
     // The way into something is never kept: the request itself may hold the password, however it was typed.
     if (WAY_IN.test(whole) || trail.entries.some((e) => e.op === 'press' && WAY_IN.test(e.line))) return null;
@@ -325,20 +330,22 @@ class Routines {
     const kept = unspell(trail.entries).map((e) => keepable(e, said, trail.asked));
     if (kept.includes(null)) return null;
     const lines = kept.map((k) => k.line).filter(Boolean);
-    if (lines.filter((l) => !/…$/.test(l)).length < 2) return null; // nothing left that would help
+    if (lines.filter((l) => !/…$/.test(l)).length < (going ? 1 : 2)) return null; // nothing left that would help
     // It has to show whether it worked: by a title that comes up, or by ending on a button that had to be there.
     const end = endWords(title, { from, said });
-    const shows = !!end || trail.entries.filter((e) => !CHECKS.has(e.op)).at(-1).op === 'press';
+    const shows = !!end || deedsDone.at(-1).op === 'press';
     // Where nothing of the request comes up on the way, it may have been about something said before, in whatever language.
     const met = wordsOf([...lines.map((l) => l.replace(/^\S+/, '')), end, place].join(' '));
     const itself = saysWhat(text) && [...gist(key)].some((w) => !POINTING.has(w) && met.includes(w));
     const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && shows && itself && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
+    if (lines.length < 2 && !sure) return null; // one line that he can't go by is no help to the model either
     const old = this.list.find((r) => r.key === key);
     // One more look on the way does not make it another route, and is worth keeping.
     const deeds = (a) => a.filter((l) => !CHECK.test(l)).join('\n');
     const same = old && old.sure && sure && old.end === end && old.place === place && deeds(old.lines) === deeds(lines);
-    const routine = { key, ask: text.trim().slice(0, 160), lines: same && old.lines.length > lines.length ? old.lines : lines, end: sure ? end : '', place, sure, wins: same ? old.wins + 1 : 1, at: Date.now() };
+    const routine = { key, ask: text.trim().slice(0, 160), lines: same && old.lines.length > lines.length ? old.lines : lines, end: sure ? end : '', place, sure, wins: same ? old.wins + 1 : 1, ...(going && sure && end ? { going } : {}), at: Date.now() };
     this.list = [...this.list.filter((r) => r !== old), routine].slice(-MOST);
+    this.recent = { key, at: Date.now() };
     this.save();
     return routine;
   }
@@ -349,10 +356,11 @@ class Routines {
    */
   ready(text, { place = '', title = '' } = {}) {
     const r = this.list.find((x) => x.key === keyOf(text));
-    if (!r?.sure || r.wins < PROOFS || pointsBack(text) || !saysWhat(text)) return null; // two requests can share a key and still not say the same
+    if (!r?.sure || r.wins < (r.going ? 1 : PROOFS) || pointsBack(text) || !saysWhat(text)) return null; // two requests can share a key and still not say the same
     if (!GOES.test(r.lines[0]) && (!r.place || r.place !== place)) return null; // it began somewhere else, or nobody knows where
     if (r.end && title.toLowerCase().includes(r.end.toLowerCase())) return null; // it looks done already, so its end would prove nothing
     r.at = Date.now(); // used, so it stays among those kept
+    this.recent = { key: r.key, at: r.at };
     return { text, lines: [...r.lines, ...(r.end ? [`expect ${r.end}`] : [])], done: 'All done, same as last time.', how: 'the way that worked before', failed: () => this.doubt(r.key), worked: () => this.save() };
   }
 
@@ -361,6 +369,15 @@ class Routines {
     const r = this.list.find((x) => x.key === key);
     if (!r) return;
     r.wins = 0;
+    this.save();
+  }
+
+  /** The next thing they say. "No, the other one" means that what he did just before was not it. */
+  hear(text) {
+    const { recent } = this;
+    this.recent = null;
+    if (!recent || Date.now() - recent.at > OBJECT_MS || !OBJECTS.test(text.trim())) return;
+    this.list = this.list.filter((r) => r.key !== recent.key);
     this.save();
   }
 

@@ -87,6 +87,11 @@ const TABLE = [
   // Pictures of things he draws himself; diagrams and what is on their screen are for the model.
   ['Draw a fox in the snow.', 'art', 'agent'], ['Paint a sunset over the sea.', 'art', 'agent'], ['Draw a flowchart of making tea.', 'agent', 'agent'], ['Draw a circle around the save button.', 'agent', 'agent'],
   ['Make a chart of these sales.', 'agent', 'agent'], ['Remind me to draw a fox.', 'tasks', 'tasks'], ['After that, draw a fox in the snow.', 'art', 'in line'],
+  // Music: the player's buttons are instant commands, what is on needs no hands, and what only sounds like music goes on.
+  ['Turn shuffle on.', 'here', 'here'], ['Repeat this song.', 'here', 'here'], ['Skip two songs.', 'here', 'here'], ['Shuffle this.', 'agent', 'agent'], ['What’s playing?', 'music', 'music'], ['Who sings this?', 'music', 'music'],
+  ['Shuffle my gym playlist.', 'music', 'agent'], ['Play my chill playlist on Spotify.', 'music', 'agent'], ['Play Yellow by Coldplay.', 'music', 'agent'], ['This is my gym playlist.', 'music', 'music'],
+  ['Remind me to shuffle my playlist.', 'tasks', 'tasks'], ['After that, shuffle my gym playlist.', 'music', 'in line'],
+  ['Shuffle the slides.', 'agent', 'agent'], ['Play the video in this folder.', 'agent', 'agent'], ['Skip the meeting.', 'agent', 'agent'], ['Repeat the last paragraph.', 'agent', 'agent'], ['Save this as my gym plan.', 'agent', 'agent'],
   // The quick lane.
   ['Hello Bob.', 'quick', 'quick'], ['Thanks.', 'quick', 'quick'], ['What is 12 times 9?', 'quick', 'quick'], ['What’s the weather?', 'quick', 'quick'],
   ['What is the capital of Portugal?', 'question', 'alongside'], ['Who wrote Hamlet?', 'question', 'alongside'],
@@ -139,7 +144,7 @@ test('the scores get what is about a game, and nothing that only sounds like it'
   }
 });
 
-test('of all the commands he does on the spot, none is taken by the list, the jobs or the books', async (t) => {
+test('of all the commands he does on the spot, none is taken by the list, the jobs, the books or the music', async (t) => {
   const b = await ready(t);
   for (const title of ['Milk', 'Call Sam']) b.list.add({ title });
   const said = ['tuned', 'held', 'fresh', 'everyday'].flatMap((f) => Object.values(require(`./corpus/${f}.json`)).flatMap((x) => (typeof x[0] === 'string' ? [x] : x)));

@@ -1,5 +1,6 @@
 // What Bob knows about the user: everything he keeps is here, to change or to wipe.
 import { ICONS } from '../icons.js';
+import { playlists } from './playlists.js';
 
 const PLACE = 'Dana is my manager';
 
@@ -98,14 +99,17 @@ export async function mount(el, { call, on, ui }) {
     );
   }
 
+  const songs = playlists({ call, ui, attempt, day });
   el.replaceChildren(
     ui.head('Memory', 'What I know about you, so that you never have to say it twice. Tell me at any time: “Remember that reports go in the Clients folder.”'),
-    h('div', { class: 'bar' }, input, addButton), facts, controls,
+    h('div', { class: 'bar' }, input, addButton), facts, songs.el, controls,
   );
   on((next) => {
     state = next;
+    songs.draw();
     if (editing === null) draw(); // not while they are typing in it
   });
   state = await call('list');
+  await songs.draw();
   draw();
 }
