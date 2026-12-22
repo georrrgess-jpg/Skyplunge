@@ -404,20 +404,22 @@ class Runner extends EventEmitter {
     const { agent, talk, settings } = this;
     const seen = { how: 'done', text: '' };
     // Its own pictures and research are part of it. The user may ask for something meanwhile, which is not.
-    const own = new Set(), theirs = new Map(this.asides.filter((x) => x.spent).map((x) => [x.spent, x.spent.usd])); // bill -> what it was before
+    const own = new Set();
+    let usd = 0;
     let picture = null, lost = null; // what belongs to it and came to nothing
     const away = this.presence() !== 'here';
     let unanswered = '', timer = null;
     const on = {
-      caption: ({ kind, text, spent: bill }) => {
-        if (bill && bill.by !== job) return void (theirs.has(bill) || theirs.set(bill, 0));
+      spent: (s) => s.by === job && (usd += s.usd),
+      caption: ({ kind, text, by }) => {
+        if (by !== job) return;
         if (['done', 'ask', 'error'].includes(kind) && text) Object.assign(seen, { how: { done: 'done', ask: 'asked', error: 'failed' }[kind], text });
       },
       made: ({ by, ok, stopped, text }) => {
         if (by === job) picture = ok ? null : { how: stopped ? 'stopped' : 'failed', text: text || 'The picture was not finished.' };
       },
       jobs: ({ items }) => {
-        for (const x of this.asides) x.by === job ? own.add(x.id) : x.spent && !theirs.has(x.spent) && theirs.set(x.spent, 0);
+        for (const x of this.asides) if (x.by === job) own.add(x.id);
         const bad = items.find((x) => own.has(x.id) && x.state === 'failed');
         if (bad) lost = { how: 'failed', text: `“${bad.title}” did not work out.` };
       },
@@ -447,6 +449,7 @@ class Runner extends EventEmitter {
       for (const [name, fn] of Object.entries(on)) talk.off(name, fn);
       if (agent.sideNotes) agent.sideNotes = agent.sideNotes.filter((n) => n !== note); // it was done without the model
       if (agent.limit < limit) agent.limit = limit;
+      if (talk.by === job) talk.by = null;
     };
     const over = async () => {
       // Out of the line Bob says when a job is over. Should he forget to, ten quiet seconds are enough.
@@ -462,7 +465,6 @@ class Runner extends EventEmitter {
       if (over.length) lost = { how: 'failed', text: `There was not enough left of the limit for “${over[0].title}”.` };
       over.forEach((x) => talk.dropJob?.(x.id));
       end();
-      const usd = Math.max(0, [...theirs].reduce((n, [bill, was]) => n - (bill.usd - was), agent.spent - spent));
       if (unanswered) return { how: 'unanswered', text: `Stopped before “${short(unanswered.replace(/\?$/, ''), 90)}”, because nobody answered.`, usd };
       if (talk.epoch !== epoch) return { how: 'stopped', text: 'You stopped it.', usd };
       return { ...seen, ...picture, ...lost, usd };

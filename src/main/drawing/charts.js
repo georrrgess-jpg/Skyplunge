@@ -22,8 +22,9 @@ function readData(lines, problems, { pairs = false, one = false } = {}) {
   const samples = [], rows = [];
   let series = list(about.series || about.legend || '').map((s) => item(s)), group = null, odd = 0;
   const across = list(about.x || about.labels || about.categories || '');
-  // "2024, 2025" above everything else are the columns, though they look like numbers. So are "| Region | 2024 | 2025 |".
-  const heads = !series.length && !pairs && raw.length > 1 && /^\|?\s*(?:[^\d|:,][^|:,\d]*)?(?:\|\s*)?((?:19|20)\d\d(?:\s*[,|]\s*(?:19|20)\d\d)+)\s*\|?$/.exec(raw[0].text);
+  // "2024, 2025" above everything else are the columns, though they look like numbers. So are "| Region | 2024 | 2025 |" over a line of dashes.
+  const years = '((?:19|20)\\d\\d(?:\\s*[,|]\\s*(?:19|20)\\d\\d)+)\\s*\\|?$', dashes = /^[\s|:-]*-{2,}[\s|:-]*$/.test(raw[1]?.text || ''); // a line of dashes comes under a heading
+  const heads = !series.length && !pairs && raw.length > 1 && new RegExp(`^\\|?\\s*${dashes ? '(?:[^\\d|:,][^|:,\\d]*)?' : ''}(?:\\|\\s*)?${years}`).exec(raw[0].text);
   if (heads) [series, raw] = [heads[1].match(/\d{4}/g).map((s) => item(s)), raw.slice(1)];
   const read = raw.filter(({ text: line }) => !/^\|?[\s|:-]*-{2,}[\s|:-]*$/.test(line)).map(({ text: line }) => ({ line, ...valueRow(line) }));
   const unsure = fasten(read.filter((r) => r.cells.some((c) => readNumber(c))), pairs ? 2 : series.length || (across.length > 1 ? across.length : one ? 1 : 0)).some((r) => r.loose && r.cells.length > 1);

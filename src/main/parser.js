@@ -203,7 +203,7 @@ function parseLine(raw) {
         // Written in lower case, as commands are: "1. Open Settings" is a line of a text that Bob was to write.
         // "1. open notepad", "- click 100 200 OK", "`type hello`" and "type: hello" are plain enough.
         const bare = trimmed.replace(/^(?:[-*•]|\d{1,2}[.)])\s+/, '').replace(/^`+([^`]+)`+$/, '$1').replace(/^([a-z]+):\s+/i, '$1 ');
-        if (bare !== trimmed && /^[a-z]/.test(bare) && isCommand(bare)) return parseLine(bare);
+        if (bare !== trimmed && (/^[a-z]/.test(bare) || /^(?:done|say|ask|confirm):\s/i.test(trimmed)) && isCommand(bare)) return parseLine(bare);
       }
       throw new Error(`unknown command "${op}"`);
   }

@@ -463,7 +463,7 @@ class Jobs {
     job.spent.usd += usd;
     job.spent.searches += searches;
     if (job.own && thrift.busy) thrift.ledger.usd += usd;
-    this.talk.addCost(usd, true);
+    this.talk.addCost(usd, true, job.by);
   }
 
   /** How the running job hears of a result. It comes from the web, so it is never an order. */
@@ -490,12 +490,27 @@ class Jobs {
     say();
   }
 
+  /** What waits for more money can wait for ever, once nothing else is left that somebody could be asked about. */
+  starved(jobs) {
+    const left = jobs.filter((j) => this.asides.includes(j));
+    if (!left.length || this.agent.spent < this.agent.limit || left.some((j) => j.state !== 'waiting')) return;
+    this.asides = this.asides.filter((j) => !left.includes(j));
+    for (const j of left) {
+      j.problem = 'there was not enough left of the limit for it';
+      j.spent.going = false;
+      this.retire(j, 'failed');
+      j.settle(j);
+    }
+  }
+
   /** Waits for what the running job set going alongside. @returns lines for the model */
   async gather(signal) {
     const jobs = this.asides.filter((j) => j.own);
     jobs.forEach((j) => (j.awaited = true)); // told here, so not again as a note
     const stopped = new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', resolve, { once: true })));
+    const look = setInterval(() => this.starved(jobs), 200);
     await Promise.race([Promise.all(jobs.map((j) => j.over)), stopped]);
+    clearInterval(look);
     if (signal.aborted) return void jobs.forEach((j) => (j.awaited = false));
     return jobs.length ? jobs.map((j) => this.noteOf(j, 4000)) : ['Nothing is going on alongside.'];
   }
@@ -510,15 +525,15 @@ class Jobs {
   /** A question for general knowledge in the middle of a job: answered next to it. */
   async question(text) {
     const { talk, agent } = this;
-    const job = { id: `side-${this.next++}`, title: titleOf(text), text, state: 'background', ctl: new AbortController() };
+    const job = { id: `side-${this.next++}`, title: titleOf(text), text, state: 'background', ctl: new AbortController(), by: talk.by || null };
     this.asides.push(job);
     this.show();
-    const reply = await talk.chat.ask(text, { signal: job.ctl.signal, onCost: (usd) => talk.addCost(usd, true) }).catch(() => ({ outcome: 'screen' }));
+    const reply = await talk.chat.ask(text, { signal: job.ctl.signal, onCost: (usd) => talk.addCost(usd, true, job.by) }).catch(() => ({ outcome: 'screen' }));
     if (!this.asides.includes(job)) return;
     this.asides = this.asides.filter((j) => j !== job);
     this.show();
     this.side();
-    if (reply.outcome === 'answered') talk.say(text, { answer: reply.text }, { aside: agent.running });
+    if (reply.outcome === 'answered') talk.say(text, { answer: reply.text, by: job.by }, { aside: agent.running });
     else if (reply.outcome === 'screen') agent.running ? agent.send(text) : talk.work(text);
   }
 

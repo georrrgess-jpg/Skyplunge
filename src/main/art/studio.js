@@ -104,6 +104,7 @@ class Studio {
     const { thrift } = this.agent;
     return this.maker.make(c, { ...how, onCost: (usd) => {
       job.bill.usd += usd;
+      if (job.by) this.talk.emit?.('spent', { usd, by: job.by });
       if (job.inside && thrift?.busy) thrift.ledger.usd += usd; // part of what that job cost
     } });
   }
@@ -623,9 +624,9 @@ class Studio {
   }
 
   /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
-  async told(text, start, words = '') {
+  async told(text, start, words = '', by = this.talk.by || null) {
     this.asked = text;
-    const by = this.talk.by || null, bill = { usd: 0, picture: true, going: true, by }; // goes with what he says about it, so that he knows what it cost
+    const bill = { usd: 0, picture: true, going: true, by }; // goes with what he says about it, so that he knows what it cost
     const made = (r) => this.talk.emit?.('made', { by, ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '' });
     let begun, over = false;
     const began = new Promise((r) => (begun = r));
@@ -664,7 +665,7 @@ class Studio {
   async press(say) {
     const a = this.meaning(say);
     this.now.touched = Date.now();
-    const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…');
+    const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…', null);
     if (said === null) this.pass(say);
     else if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
   }

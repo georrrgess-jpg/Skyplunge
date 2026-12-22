@@ -65,12 +65,20 @@ class Session extends EventEmitter {
       return p.complete || wait === null ? wait : 110;
     };
 
+    // Whatever is said gets the name of the task it is for. And what is said during a job by anybody but the job
+    // itself, such as the answer to a question in between, might be what the next "okay" is for.
+    this.on('caption', (c) => {
+      if (!('by' in c)) c.by = (c.spent ? c.spent.by : this.relays ? agent.by : this.by) || null;
+      if (c.text && c.kind !== 'ask' && !this.relays && agent.running) this.cameUp();
+    });
     agent.whose = () => this.by || null;
-    agent.on('cost', (usd) => this.addCost(usd));
+    agent.on('cost', (usd) => this.addCost(usd, false, agent.by));
     agent.on('state', (state, detail) => this.setState(state, detail));
     agent.on('caption', (c) => {
       this.asked = c.kind === 'ask';
+      this.relays = true;
       this.emit('caption', c);
+      this.relays = false;
     });
     agent.on('plan', (p) => this.emit('plan', p));
     agent.on('jobs', (j) => this.emit('jobs', j));
@@ -185,14 +193,17 @@ class Session extends EventEmitter {
   doubt(text) {
     const { up = 0, doubted = 0 } = this, now = Date.now();
     if (up <= doubted || (up < this.agent.approval.at && now - up > OFFHAND_MS)) return false;
-    this.doubted = now;
-    const text2 = this.meant?.(text) ? 'Okay, that’s the reminder. And my question: yes or no?' : 'Just to be sure: is that a yes to my question?';
-    this.emit('caption', { kind: 'say', text: text2, stock: true });
+    // Without a "yes" or "okay" of Bob's own, which would drown out theirs.
+    const line = this.meant?.(text) ? 'That was for the reminder. And my question?' : 'Just to be sure: was that for my question?';
+    this.emit('caption', { kind: 'say', text: line, stock: true });
+    this.doubted = Date.now();
     return true;
   }
 
-  addCost(usd, onlyHere) {
+  /** @param by the task that it was spent for, if any */
+  addCost(usd, onlyHere, by) {
     this.cost += usd;
+    if (by) this.emit('spent', { usd, by });
     if (onlyHere) this.agent.spent += usd;
     this.emit('cost', this.cost);
   }
@@ -603,10 +614,10 @@ class Session extends EventEmitter {
   }
 
   /** Shows and speaks an answer that is already complete. */
-  say(question, { answer, card, mood, voice, spent }, { stock = false, aside = false } = {}) {
+  say(question, { answer, card, mood, voice, spent, by }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
     this.told(question, answer);
-    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice, ...(spent ? { spent } : {}) });
+    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice, ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 
@@ -621,7 +632,7 @@ class Session extends EventEmitter {
   /** A question for the model's knowledge. It is spoken sentence by sentence as it is written. */
   async answer(text) {
     const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false, began: false, question: text }));
-    const { signal } = ctl;
+    const { signal } = ctl, by = this.by || null;
     this.busy = (this.busy || 0) + 1;
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
@@ -637,14 +648,14 @@ class Session extends EventEmitter {
           this.emit('caption', { kind: 'stream', text: t });
         },
         onSentence: (t, first) => !signal.aborted && !ctl.hushed && this.emit('speak', { text: t, more: !first }),
-        onCost: (usd) => this.addCost(usd, true),
+        onCost: (usd) => this.addCost(usd, true, by),
       });
       if (signal.aborted) return;
       if (outcome === 'answered') {
         this.told(text, reply);
         this.lastTalk = Date.now();
         this.chatted = true;
-        this.emit('caption', { kind: 'done', text: reply, voice: '' });
+        this.emit('caption', { kind: 'done', text: reply, voice: '', by });
       } else if (outcome === 'screen') next = text;
       else this.emit('caption', { kind: 'clear' });
     } catch (e) {

@@ -335,6 +335,7 @@ class Agent extends EventEmitter {
     this.halted = false;
     this.heard++;
     this.freshStart(route);
+    this.by = this.whose?.() || null;
     this.route = route;
     this.loop();
   }

@@ -152,7 +152,7 @@ test('app matching and safe links', () => {
 });
 
 test('a command written like a point of a list is still a command', () => {
-  for (const [line, op, key, value] of [['1. open notepad', 'open', 'target', 'notepad'], ['- click 100 200 OK', 'click', 'x', 100], ['`type hello`', 'type', 'text', 'hello'], ['type: hello', 'type', 'text', 'hello'], ['* key ctrl+s', 'key'], ['2) press Save', 'press']]) {
+  for (const [line, op, key, value] of [['1. open notepad', 'open', 'target', 'notepad'], ['- click 100 200 OK', 'click', 'x', 100], ['`type hello`', 'type', 'text', 'hello'], ['type: hello', 'type', 'text', 'hello'], ['Done: I opened it', 'done'], ['Say: Hello there', 'say'], ['* key ctrl+s', 'key'], ['2) press Save', 'press']]) {
     const cmd = parseLine(line);
     assert.equal(cmd.op, op, line);
     if (key) assert.equal(cmd[key], value, line);

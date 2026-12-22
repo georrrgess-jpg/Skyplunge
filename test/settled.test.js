@@ -164,7 +164,7 @@ test('a reminder never speaks into an open question, where an “okay” would b
   // The card is there, though: an "okay" may be for that, so it takes a second one.
   await b.talk.submit('Okay.', { spoken: true, during: b.agent.approval });
   assert.ok(b.agent.approval, 'still open');
-  assert.equal(b.captions.at(-1), 'Just to be sure: is that a yes to my question?');
+  assert.equal(b.captions.at(-1), 'Just to be sure: was that for my question?');
   await b.talk.submit('Yes.', { spoken: true, during: b.agent.approval });
   assert.equal(b.agent.approval, null);
   await until(() => b.captions.some((c) => /pizza/.test(c)), 'the reminder');
@@ -291,5 +291,88 @@ test('a task never waits for research that there is no money for', async (t) => 
   await until(() => !b.runner.current, 'the run');
   const { how, text } = b.list.get(task.id).last;
   assert.deepEqual([how, text], ['failed', 'There was not enough left of the limit for “Shops”.']);
+  assert.deepEqual(b.talk.jobs.asides, []);
+});
+
+test('nor is an okay to an answer that came in while the question was open', async (t) => {
+  for (const [ask, answer] of [['why do cats purr?', 'To calm themselves.'], ['in the background, research electric bikes', 'More people ride them.']]) {
+    const b = await bob(t);
+    await b.talk.start();
+    const { chat } = b.talk, { create } = b.agent.socket;
+    chat.ask = async () => (await sleep(120), { outcome: 'answered', text: answer });
+    b.agent.socket.create = async (body, how) => (how.aside && (await sleep(120)), create(body, how));
+    b.chats.push(answer);
+    b.script.push({ text: 'key f4\n', ms: 80 }, { text: 'confirm Delete the old drafts folder?\nkey f5\n' }, { text: 'done Deleted.\n' });
+    b.agent.send('tidy up my drafts');
+    await sleep(20);
+    await b.talk.submit(ask);
+    await until(() => b.agent.approval, 'the question');
+    if (/cats/.test(ask)) await until(() => b.captions.includes(answer), 'the answer');
+    else {
+      await sleep(250);
+      assert.ok(!b.captions.includes(answer), 'research waits until the question is settled');
+      b.agent.answer(true);
+      continue;
+    }
+    const say = (text) => b.talk.submit(text, { spoken: true, during: b.agent.approval });
+    await say('Okay, thanks.');
+    assert.ok(b.agent.approval, 'the question is still open');
+    await say('Yes.');
+    assert.equal(b.agent.approval, null);
+    b.talk.stopEverything();
+  }
+});
+
+test('what Bob says to get a second yes does not drown out that yes', async (t) => {
+  const b = await bob(t);
+  for (const up of [true, false]) {
+    b.talk.up = Date.now();
+    b.talk.doubted = 0;
+    b.agent.approval = { at: Date.now(), question: 'Delete it?' };
+    b.talk.meant = () => up;
+    assert.ok(b.talk.doubt('okay'));
+    assert.doesNotMatch(b.captions.at(-1), /\b(?:yes|no|ok|okay|sure\.)\b/i);
+    assert.ok(!b.talk.doubt('okay'), 'once is enough');
+  }
+  b.agent.approval = null;
+});
+
+test('neither questions in between, nor listening, nor a button that the user presses is on the task’s bill', async (t) => {
+  const b = await bob(t, { delay: 90 });
+  await b.talk.start();
+  await b.talk.submit('draw a picture of an owl at night');
+  await until(() => !b.studio.job, 'the owl');
+  const task = b.list.add({ title: 'Sky picture', prompt: 'open the weather page and tell me how it will be', when: every(30) });
+  b.talk.chat.ask = async (_, { onCost }) => (onCost(0.022), { outcome: 'answered', text: 'It scatters the light.' });
+  b.script.push({ text: 'wait 0.3\n' }, { text: 'done It will be sunny.\n' });
+  b.runner.run(task.id, { asked: true });
+  await until(() => b.agent.running, 'the job');
+  await b.talk.submit('why is the sky blue?');
+  b.talk.stt.emit('seconds', 60);
+  const pressed = b.studio.press('another one');
+  await until(() => !b.runner.current, 'the run');
+  const { how, text, usd } = b.list.get(task.id).last;
+  assert.deepEqual([how, text], ['done', 'It will be sunny.']);
+  assert.ok(usd < 0.001, `$${usd}`);
+  assert.equal(b.talk.by, null);
+  await pressed;
+  await until(() => !b.studio.job, 'the picture');
+});
+
+test('waiting for research ends when there is no money for the rest of it', async (t) => {
+  const b = await bob(t, { budget: 0.02 });
+  b.runner.presence = () => 'away';
+  Object.assign(b.runner, { ANSWER_MS: 60 });
+  const { create } = b.agent.socket;
+  b.agent.socket.create = async (body, how) => {
+    const r = await create(body, how);
+    return how.aside ? { ...r, usage: { input_tokens: 4000, output_tokens: 400 }, output: [...r.output, { type: 'web_search_call' }, { type: 'web_search_call' }] } : r;
+  };
+  b.chats.push('One.', 'Two.', 'Three.');
+  b.script.push({ text: 'aside Trains: Look up the trains\naside Hotels: Look up the hotels\naside Shops: Look up the shops\ngather\n' }, { text: 'done I have looked it all up.\n' });
+  const task = b.list.add({ title: 'Trip', prompt: 'sort out my trip to Porto with everything that belongs to it', when: every(30) });
+  b.runner.run(task.id);
+  await until(() => !b.runner.current, 'the run');
+  assert.notEqual(b.list.get(task.id).last.how, 'done');
   assert.deepEqual(b.talk.jobs.asides, []);
 });

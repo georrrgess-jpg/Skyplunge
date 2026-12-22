@@ -552,7 +552,7 @@ test('of what was on the screen, only what the user said himself is kept, and na
   // Nor is anything that may be a code, or that has to do with the way into something.
   for (const [said, ...lines] of [
     ['put 482139 into the box', 'open shop.com', 'type 482139'], ['put 482 139 in the box', 'open shop.com', 'type 482 139'], ['put 4821 in the box', 'open shop.com', 'type 4821\\n'],
-    ['put blue banana in the box', 'open shop.com', 'type blue banana\\n', 'press Verify'], ['sign in as blue banana', 'open shop.com', 'type blue banana'], ['open the shop with blue banana', 'open shop.com', 'type blue banana', 'press Log in'],
+    ['open the settings and connect with abc12345', 'open settings', 'press Connect', 'type abc12345\\n'], ['put blue banana in the box', 'open shop.com', 'type blue banana\\n', 'press Verify'], ['sign in as blue banana', 'open shop.com', 'type blue banana'], ['open the shop with blue banana', 'open shop.com', 'type blue banana', 'press Log in'],
     ['log into netflix with hunter2', 'open netflix.com', 'key h', 'key u', 'key n'], ['sign in to gmail as bob with hunter2', 'open gmail.com', 'press Next'],
   ]) assert.equal(learn(said, trailOf(...lines)).list.length, 0, said);
   for (const [said, ...lines] of [['search the shop for a 1080p monitor', 'open shop.com', 'type a 1080p monitor\\n'], ['search the map for 1600 amphitheatre parkway', 'open maps.google.com', 'type 1600 amphitheatre parkway\\n'], ['open the budget and type 2024 in the title cell', 'open sheets.new', 'type 2024']])

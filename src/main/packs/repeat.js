@@ -307,7 +307,8 @@ function each(rest) {
   // A round for a single thing makes no sense, so three things with commas between them lack their bars. "Paris, France" does not.
   if (items.length === 1 && !/[|;]|=>/.test(head) && /,\s/.test(head)) {
     const apart = itemsOf(head.replace(/:\s*$/, '').replace(/,?\s+and\s+(?=[^,]*$)|,\s+/g, ' | '));
-    if (apart.length > 2 && !/,\s+[A-Z]{2}\b/.test(head)) items = apart; // "Boston, MA" is one place
+    const files = apart.every((x) => /\.[a-z]\w{1,4}$/i.test(x[0]));
+    if (files || (apart.length > 2 && !/,\s+[A-Z]{2}\b/.test(head))) items = apart; // "Boston, MA" is one place
   }
   if (!items.length) throw new Error('each needs items separated by |');
   if (items.length > MOST) throw new Error(`at most ${MOST} items at once`);

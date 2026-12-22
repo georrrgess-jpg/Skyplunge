@@ -242,7 +242,7 @@ test('a repeating job that keeps failing is switched off', async (t) => {
   for (let i = 0; i < 3; i++) {
     b.agent.emit('finished');
     const submit = b.talk.submit;
-    b.talk.submit = async () => b.talk.emit('caption', { kind: 'error', text: 'No connection.' });
+    b.talk.submit = async (_, { by }) => b.talk.emit('caption', { kind: 'error', text: 'No connection.', by });
     b.runner.due(task, Date.now());
     await b.over();
     b.talk.submit = submit;
@@ -437,7 +437,7 @@ test('all that runs by itself in a day costs no more than the limit', async (t) 
   const often = b.job('Check my email', rule('every minute'));
   const other = b.job('Read the news');
   let runs = 0;
-  b.talk.on('state', ({ state }) => state === 'thinking' && !b.counted && ((b.counted = true), runs++, (b.agent.spent += 0.04)));
+  b.talk.on('state', ({ state }) => state === 'thinking' && !b.counted && ((b.counted = true), runs++, b.talk.addCost(0.04, true, b.talk.by)));
   const go = async (task) => {
     b.counted = false;
     b.runner.due(task, Date.now());
