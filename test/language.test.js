@@ -215,6 +215,12 @@ test('“again”, “it” and “the other one” are about what he did last',
   assert.deepEqual(await r.tell('And again.'), ['scroll']);
   await r.tell('Switch to Word');
   assert.deepEqual(await r.tell('Close it'), ['close 2']);
+  // Half a minute on, with something else in front, "it" is that something.
+  await r.tell('Switch to Word');
+  r.input.windows = r.input.windows.map((w) => ({ ...w, front: w.id === CHROME.id }));
+  r.talk.seen = null;
+  r.talk.last.at -= 30000;
+  assert.equal(local.plan('Close it', r.talk.env).steps.length, 0);
   await r.tell('Search YouTube for cats');
   assert.deepEqual(await r.tell('Same in Chrome'), ['browser chrome https://www.youtube.com/results?search_query=cats']);
   await r.tell('Switch to Notepad');

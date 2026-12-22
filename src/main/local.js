@@ -248,7 +248,8 @@ function lastThing(c) {
 }
 R.add(['(close|shut|quit|kill) (it|that|this) [(down|again|now)]'], (_, c) => {
   const x = lastThing(c);
-  if (!x) return null;
+  // A while later "it" is more likely what they are looking at than what Bob opened behind it.
+  if (!x || (Date.now() - c.last().at > 20000 && x.w.id !== front(c)?.id)) return null;
   if (x.page) return key('ctrl+w', 'Closed the tab', { tab: true, files: true, closes: true, browser: '' });
   return { kind: 'close', window: x.w.id, name: x.name, late: true, closes: true, doing: `Closing ${x.name}`, note: `Closed ${x.name}` };
 });
