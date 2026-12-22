@@ -243,8 +243,8 @@ function wire() {
     const display = screen.getAllDisplays().find((x) => x.id === d.shot.displayId) || eyes.current();
     if (overlay.getBounds().x !== display.bounds.x || overlay.getBounds().y !== display.bounds.y) overlay.setBounds(overlayBounds(display));
     const kx = display.bounds.width / d.shot.w, ky = display.bounds.height / d.shot.h;
-    const { op, label, color, size, fill, thick } = d;
-    send(overlay, 'draw', { op, label, color, size, fill, thick, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })) });
+    const { op, label, color, size, fill, thick, image, svg, strokes } = d;
+    send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })) });
   });
   input.on('glide', (g) => {
     if (hovering) {

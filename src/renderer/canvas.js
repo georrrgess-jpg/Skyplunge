@@ -1,0 +1,292 @@
+import { applyTheme } from './themes.js';
+import { paintStrokes } from './canvas-strokes.js';
+
+const $ = (id) => document.getElementById(id);
+const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const HEAD = 48, EDGE = 8, TOP = 92; // the panel's own parts, and the room for Bob's bar
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+
+let shown = null; // the latest message
+let geo = null; // { x, y, w, h } of the panel
+let size = { w: 960, h: 600 }; // natural size of what it shows
+let owned = false; // the user has moved or resized the panel
+let grown = 1; // "make it bigger"
+
+// -------------------------------------------------------------- the panel ---
+function put(next, { still = false } = {}) {
+  geo = next;
+  board.classList.toggle('held', still || calm.matches);
+  Object.assign(board.style, { left: `${geo.x}px`, top: `${geo.y}px`, width: `${geo.w}px`, height: `${geo.h}px` });
+  board.classList.toggle('narrow', geo.w < 520);
+  bobApi.send('canvas:rect', geo);
+  layers.querySelectorAll('img').forEach(sit);
+}
+
+const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || 46);
+
+/** Sizes the panel to what it shows. */
+function fit({ still = false } = {}) {
+  const { innerWidth: W, innerHeight: H } = window;
+  const sides = EDGE * 2, chrome = HEAD + EDGE + footHeight();
+  const maxW = Math.min(W - 40, W * 0.62 * grown), maxH = Math.min(H - TOP - 20, H * 0.74 * grown);
+  const roomy = clamp(W / 1500, 1, 1.7) * grown;
+  const k = Math.min(roomy, (maxW - sides) / size.w, (maxH - chrome) / size.h);
+  let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
+  if (shown?.growing && geo && !owned) [w, h] = [Math.max(w, geo.w), Math.max(h, geo.h)]; // while it is being drawn, only ever larger
+  let x, y;
+  if (owned && geo) {
+    // Where the user put it: keep its middle.
+    x = clamp(geo.x + (geo.w - w) / 2, 10, W - w - 10);
+    y = clamp(geo.y, 10, H - h - 10);
+  } else {
+    x = shown?.place === 'left' ? 28 : shown?.place === 'right' ? W - w - 28 : (W - w) / 2;
+    y = clamp(TOP + (H - TOP - h) * 0.42, TOP, H - h - 14);
+  }
+  put({ x: Math.round(x), y: Math.round(y), w, h }, { still });
+}
+
+// Moving by the head and resizing by the corner.
+function drag(el, start, move) {
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button || e.target.closest('button')) return;
+    el.setPointerCapture(e.pointerId);
+    bobApi.send('canvas:hold', true);
+    const from = { x: e.screenX, y: e.screenY, ...start() };
+    const onMove = (m) => move(from, m.screenX - from.x, m.screenY - from.y);
+    const end = () => {
+      el.removeEventListener('pointermove', onMove);
+      bobApi.send('canvas:hold', false);
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('lostpointercapture', end, { once: true });
+  });
+}
+drag($('head'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
+  owned = true;
+  put({ ...geo, x: clamp(from.geo.x + dx, 80 - geo.w, innerWidth - 80), y: clamp(from.geo.y + dy, 0, innerHeight - 44) }, { still: true });
+});
+drag($('corner'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
+  owned = true;
+  put({ ...from.geo, w: clamp(from.geo.w + dx, 400, innerWidth - from.geo.x), h: clamp(from.geo.h + dy, 240, innerHeight - from.geo.y) }, { still: true });
+});
+
+// Tell at once when the pointer leaves, so that a click beside the panel is never lost.
+addEventListener('mousemove', (e) => {
+  if (geo && (e.clientX < geo.x || e.clientY < geo.y || e.clientX > geo.x + geo.w || e.clientY > geo.y + geo.h)) bobApi.send('canvas:out');
+});
+
+// ------------------------------------------------------------------- zoom ---
+let zoom = { k: 1, x: 0, y: 0 };
+function setZoom(k, at = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 }, smooth = false) {
+  k = clamp(k, 1, 8);
+  const { clientWidth: w, clientHeight: h } = stage;
+  const x = at.x - ((at.x - zoom.x) / zoom.k) * k, y = at.y - ((at.y - zoom.y) / zoom.k) * k;
+  zoom = { k, x: clamp(x, w - w * k, 0), y: clamp(y, h - h * k, 0) };
+  view.style.transition = smooth && !calm.matches ? 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+  view.style.transform = k === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${k})`;
+  stage.classList.toggle('zoomed', k > 1);
+  $('percent').textContent = `${Math.round(k * 100)}%`;
+}
+stage.addEventListener('wheel', (e) => {
+  const r = stage.getBoundingClientRect();
+  setZoom(zoom.k * Math.exp(-e.deltaY / 500), { x: e.clientX - r.left, y: e.clientY - r.top });
+});
+stage.addEventListener('dblclick', (e) => {
+  const r = stage.getBoundingClientRect();
+  setZoom(zoom.k > 1 ? 1 : 2, { x: e.clientX - r.left, y: e.clientY - r.top }, true);
+});
+drag(stage, () => ({ zoom: { ...zoom } }), (from, dx, dy) => {
+  if (zoom.k === 1) return;
+  zoom.x = from.zoom.x + dx;
+  zoom.y = from.zoom.y + dy;
+  setZoom(zoom.k, { x: 0, y: 0 });
+});
+stage.addEventListener('click', () => painting?.finish());
+
+// ----------------------------------------------------------------- buttons ---
+const DO = { in: () => setZoom(zoom.k * 1.35, undefined, true), out: () => setZoom(zoom.k / 1.35, undefined, true), fit: () => setZoom(1, undefined, true) };
+board.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.do) DO[b.dataset.do]();
+  else if (b.dataset.act) bobApi.send('canvas:act', { name: b.dataset.act });
+  else if (b.dataset.id) bobApi.send('canvas:act', { name: 'action', id: b.dataset.id });
+});
+bobApi.on('canvas:done', ({ name, ok }) => {
+  const b = board.querySelector(`[data-act="${name}"]`), words = b.querySelector('span');
+  clearTimeout(b.timer);
+  b.classList.add(ok ? 'ok' : 'bad');
+  if (words) words.textContent = ok ? 'Copied' : 'Sorry';
+  b.timer = setTimeout(() => {
+    b.classList.remove('ok', 'bad');
+    if (words) words.textContent = 'Copy';
+  }, 1500);
+});
+
+// ---------------------------------------------------------------- pictures ---
+const urls = new WeakMap();
+function picture({ svg, image }) {
+  const img = new Image();
+  img.draggable = false;
+  const url = svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : /^data:image\/(?:png|webp|jpeg|gif)[;,]/.test(image) ? image : '';
+  if (svg) urls.set(img, url);
+  img.src = url;
+  return img.decode().then(() => img);
+}
+const forget = (el) => {
+  if (urls.has(el)) URL.revokeObjectURL(urls.get(el));
+  el.remove();
+};
+
+/** Whole and undistorted, but without a hairline of paper where the sizes differ by a pixel. */
+function sit(img) {
+  const ratio = ((geo.w - EDGE * 2 - 2) / (geo.h - HEAD - EDGE - 2 - footHeight()) || 1) / (size.w / size.h);
+  img.style.objectFit = Math.abs(ratio - 1) < 0.02 ? 'cover' : 'contain';
+}
+
+/** Fades the new layer in over the old one. */
+function cross(el) {
+  const old = [...layers.children];
+  el.classList.add('in');
+  layers.append(el);
+  el.offsetWidth;
+  el.classList.remove('in');
+  setTimeout(() => old.forEach(forget), 460);
+  old.forEach((o) => (o.style.opacity = 0));
+}
+
+let turn = 0;
+async function draw(spec) {
+  const mine = ++turn;
+  if (!spec.svg && !spec.image) return;
+  const img = await picture(spec).catch(() => null);
+  if (mine !== turn || !img) return;
+  size = { w: img.naturalWidth || 960, h: img.naturalHeight || 600 };
+  cross(img);
+  if (!painting) $('dry').style.opacity = 0;
+  fit();
+}
+
+function waitFor(w) {
+  wait.hidden = !w;
+  if (!w) return void wait.querySelector('img')?.remove();
+  $('waiting').textContent = String(w.title || 'Working on it');
+  wait.classList.toggle('sketch', !!w.preview);
+  if (!w.preview) return void wait.querySelector('img')?.remove();
+  picture(/^\s*<svg/.test(w.preview) ? { svg: w.preview } : { image: w.preview }).then((img) => {
+    if (shown?.waiting !== w) return;
+    const old = wait.querySelector('img');
+    wait.insertBefore(img, $('waiting'));
+    setTimeout(() => old?.remove(), 600);
+  }, () => {});
+}
+
+const NAMES = { diagram: 'Diagram', picture: 'Picture' };
+bobApi.on('canvas:show', async (spec) => {
+  const fresh = !shown || shown.id !== spec.id;
+  const first = board.hidden || board.classList.contains('away');
+  shown = spec;
+  $('name').textContent = spec.title || NAMES[spec.kind];
+  $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
+  [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
+  $('actions').hidden = !spec.actions?.length;
+  board.querySelector('[data-act="copysvg"]').hidden = !spec.hasSvg;
+  board.querySelector('[data-act="look"]').hidden = spec.kind !== 'diagram';
+  if (fresh) {
+    painting?.finish();
+    layers.classList.remove('hush');
+    setZoom(1);
+    if (first) (owned = false), (grown = 1);
+  }
+  if (first) {
+    layers.replaceChildren();
+    if (spec.waiting) size = { w: 960, h: 640 };
+    board.classList.add('away', 'first');
+    board.hidden = false;
+    geo = null;
+    fit({ still: true });
+  }
+  if (spec.waiting) waitFor(spec.waiting);
+  await draw(spec);
+  if (shown !== spec) return;
+  if (!spec.waiting) waitFor(null);
+  if (first) {
+    fit({ still: true });
+    board.offsetWidth;
+    board.classList.remove('away', 'held');
+    setTimeout(() => board.classList.remove('first'), 450);
+  }
+});
+
+bobApi.on('canvas:close', () => {
+  shown = null;
+  turn++;
+  painting?.finish();
+  board.classList.add('away', 'first');
+  setTimeout(() => {
+    if (shown) return;
+    board.hidden = true;
+    waitFor(null);
+    [...layers.children].forEach(forget);
+    geo = null;
+    bobApi.send('canvas:gone');
+  }, 260);
+});
+
+bobApi.on('canvas:view', ({ how }) => {
+  if (how === 'in' || how === 'out' || how === 'fit') return DO[how]();
+  if (how === 'bigger' || how === 'smaller') {
+    grown = clamp(grown * (how === 'bigger' ? 1.28 : 1 / 1.28), 0.45, 1.7);
+    return fit();
+  }
+  owned = false;
+  shown = { ...shown, place: how };
+  fit();
+});
+
+// --------------------------------------------------------- stroke by stroke ---
+let painting = null;
+
+/** Paints strokes on top of the hidden picture, then lets the picture appear. */
+function paint(m) {
+  painting?.finish();
+  const dry = $('dry'), wet = $('wet');
+  dry.style.opacity = wet.style.opacity = 1;
+  layers.classList.add('hush');
+  painting = paintStrokes({ dry, wet }, { w: stage.clientWidth, h: stage.clientHeight }, m, () => {
+    painting = null;
+    layers.classList.remove('hush');
+    if (layers.children.length) dry.style.opacity = 0; // the picture takes over
+    bobApi.send('canvas:made', { job: m.job });
+  });
+}
+bobApi.on('canvas:strokes', (m) => {
+  if (shown?.id !== m.id) return bobApi.send('canvas:made', { job: m.job });
+  if (!layers.children.length && geo) {
+    size = { w: m.width, h: m.height };
+    fit({ still: true });
+  }
+  waitFor(null);
+  paint({ ...m, ms: clamp(Number(m.ms) || 2500, 200, 20000) });
+});
+
+// ----------------------------------------------------------------- exports ---
+bobApi.on('canvas:export', async ({ job, svg, image, scale }) => {
+  try {
+    const img = await picture({ svg, image });
+    const k = svg ? scale : 1;
+    const c = new OffscreenCanvas(Math.max(1, Math.round(img.naturalWidth * k)), Math.max(1, Math.round(img.naturalHeight * k)));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    forget(img);
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    bobApi.send('canvas:made', { job, data: new Uint8Array(await blob.arrayBuffer()) });
+  } catch (e) {
+    bobApi.send('canvas:made', { job, error: `the picture could not be made: ${e.message}` });
+  }
+});
+
+bobApi.on('canvas:look', ({ dark }) => document.body.classList.toggle('dark', dark));
+bobApi.on('settings', (s) => applyTheme(s.accent));
+addEventListener('resize', () => shown && !board.hidden && fit({ still: true }));
+bobApi.send('canvas:ready');

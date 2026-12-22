@@ -1,0 +1,159 @@
+'use strict';
+// The board without a window: what it promises to the other parts of Bob.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const EventEmitter = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const makeBoard = require('../src/main/parts/canvas');
+const { boardPhrase } = require('../src/main/drawing/phrases');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function bench(t) {
+  const sent = [], heard = {}, skills = [], log = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const win = {
+    webContents: { on() {} }, visible: false, through: true, on: (e, fn) => (win[`on${e}`] = fn), isDestroyed: () => false, isVisible: () => win.visible, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 700 }), setBounds() {}, setAlwaysOnTop() {},
+    setContentProtection: (on) => (win.secret = on), setIgnoreMouseEvents: (on) => (win.through = on), showInactive: () => (win.visible = true), hide: () => (win.visible = false),
+  };
+  let made = 0;
+  const input = Object.assign(new EventEmitter(), { listWindows: () => [{ id: 1, title: 'Letter - Word', exe: 'winword', front: true }], bobMovedLast: false });
+  const values = { accent: '#FFB020', boardDark: false };
+  const ctx = {
+    app: { getPath: () => dir }, input, agent: { note: (n) => log.push(`note ${n}`), approval: null }, ROOT: path.join(__dirname, '..'), FLOATING: { focusable: false },
+    screen: { point: { x: 5, y: 5 }, getCursorScreenPoint: () => ctx.screen.point }, eyes: { current: () => ({ workArea: { x: 0, y: 0, width: 1000, height: 700 } }) },
+    settings: { get: (k) => values[k], set: (p) => Object.assign(values, p), view: () => values },
+    clipboard: { write: async ([i]) => void (ctx.copied = i.parts), writeText: async (s) => void (ctx.copied = { 'text/plain': s }) }, ClipboardItem: class { constructor(parts) { this.parts = parts; } }, clip: { keep: () => log.push('keep') },
+    talk: { inked: false, use: (s) => skills.push(s), perform: async (s) => log.push(s.kind) },
+    makeWindow: (page, options) => {
+      made++;
+      assert.equal(page, 'canvas');
+      assert.equal(options.focusable, false);
+      setTimeout(() => heard['canvas:ready'](), 1);
+      return win;
+    },
+    send: (w, channel, data) => {
+      sent.push({ channel, data });
+      if (channel === 'canvas:export') setTimeout(() => heard['canvas:made']({ job: data.job, data: new Uint8Array([1, 2, 3]) }), 1);
+      if (channel === 'canvas:strokes') setTimeout(() => heard['canvas:made']({ job: data.job }), 1);
+    },
+    listen: (_w, channel, fn) => (heard[channel] = fn), windows: () => ({}), onSettings() {}, onQuit: (fn) => t.after(fn),
+  };
+  const board = makeBoard(ctx);
+  const say = async (text) => {
+    const found = skills[0].match(text, {});
+    return found ? found.run() : undefined;
+  };
+  return { board, ctx, win, sent, heard, log, dir, values, say, windows: () => made, last: (c) => sent.filter((s) => s.channel === c).at(-1)?.data };
+}
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text font-family="Nunito">Hi</text></svg>';
+
+test('shows a picture, changes it under the same id, and says what is there', async (t) => {
+  const b = bench(t);
+  assert.equal(b.board.current(), null);
+  assert.equal(b.windows(), 0, 'no window before it is needed');
+  const id = b.board.show({ kind: 'picture', title: 'A cat', waiting: { title: 'Painting a cat' } });
+  await sleep(10);
+  assert.equal(b.last('canvas:show').waiting.title, 'Painting a cat');
+  assert.ok(b.win.visible && b.win.secret, 'visible, but not for a camera');
+  assert.equal(b.board.show({ id, image: 'data:image/png;base64,AAAA', source: 'picture a cat' }), id);
+  await sleep(10);
+  assert.equal(b.last('canvas:show').waiting, null, 'the wait is over');
+  assert.equal(b.last('canvas:show').title, 'A cat');
+  const now = b.board.current();
+  assert.deepEqual([now.id, now.kind, now.title, now.source, now.image], [id, 'picture', 'A cat', 'picture a cat', 'data:image/png;base64,AAAA']);
+  assert.equal(b.board.close('another'), false);
+  assert.ok(b.board.close());
+  assert.equal(b.board.current(), null);
+});
+
+test('buttons reach whoever added them', async (t) => {
+  const b = bench(t), pressed = [];
+  b.board.onAction((a) => pressed.push(a));
+  const id = b.board.show({ kind: 'picture', title: 'A cat', svg: SVG, actions: [{ id: 'again', label: 'Another one' }] });
+  await sleep(10);
+  assert.deepEqual(b.last('canvas:show').actions, [{ id: 'again', label: 'Another one' }]);
+  await b.heard['canvas:act']({ name: 'action', id: 'again' });
+  assert.deepEqual(pressed, [{ id, action: 'again' }]);
+});
+
+test('strokes resolve when they are painted, and only for what is on the board', async (t) => {
+  const b = bench(t);
+  const id = b.board.show({ kind: 'picture', title: 'A cat', svg: SVG });
+  await b.board.strokes(id, { width: 10, height: 10, strokes: [{ d: 'M0 0L5 5', color: '#f00', width: 1 }], ms: 100 });
+  assert.equal(b.last('canvas:strokes').strokes.length, 1);
+  const before = b.sent.length;
+  await b.board.strokes('gone', { width: 10, height: 10, strokes: [] });
+  assert.equal(b.sent.length, before);
+});
+
+test('copies and saves, with the typeface inside an SVG and never over an older file', async (t) => {
+  const b = bench(t);
+  await assert.rejects(b.board.copy(), /nothing on the board/);
+  b.board.show({ kind: 'diagram', title: 'Plan: A/B?', svg: SVG });
+  await b.board.copy();
+  assert.equal(b.ctx.copied['image/png'].size, 3);
+  assert.equal(b.last('canvas:export').scale, 2);
+  assert.match(b.last('canvas:export').svg, /@font-face/);
+  await b.board.copy(null, 'svg');
+  assert.match(await b.ctx.copied['text/plain'].text(), /^<svg [^>]*><style>@font-face/);
+  const one = await b.board.save(), two = await b.board.save();
+  assert.equal(path.basename(one), 'Plan A B.png');
+  assert.equal(path.basename(two), 'Plan A B (2).png');
+  assert.equal(path.dirname(one), path.join(b.dir, 'Bob'));
+});
+
+test('takes the mouse only while the user is on the panel, never from Bob himself', async (t) => {
+  const b = bench(t);
+  b.board.show({ kind: 'picture', title: 'A cat', svg: SVG });
+  await sleep(10);
+  b.heard['canvas:rect']({ x: 100, y: 100, w: 300, h: 200 });
+  await sleep(70);
+  assert.equal(b.win.through, true);
+  b.ctx.screen.point = { x: 200, y: 200 };
+  await sleep(70);
+  assert.equal(b.win.through, false);
+  b.ctx.input.bobMovedLast = true;
+  b.ctx.input.emit('glide', { x: 200, y: 200 });
+  assert.equal(b.win.through, true, 'Bob clicks what is underneath');
+  await sleep(70);
+  assert.equal(b.win.through, true);
+  b.ctx.input.bobMovedLast = false;
+  await sleep(70);
+  b.heard['canvas:out']();
+  assert.equal(b.win.through, true, 'at once when the pointer leaves');
+});
+
+test('understands what people say about it', () => {
+  const act = (s, o) => boardPhrase(s, o)?.act;
+  for (const s of ['Copy that.', 'copy the diagram', 'Bob, can you copy the chart to my clipboard please?', 'copy it as a picture']) assert.equal(act(s), 'copy', s);
+  for (const s of ['Save the diagram', 'save that', 'download the chart', 'save the picture to my computer']) assert.equal(act(s), 'save', s);
+  for (const s of ['Close the diagram', 'hide the chart', 'close the board', 'clear the board', 'put away the picture']) assert.equal(act(s), 'close', s);
+  for (const s of ['Put it in my document', 'insert the chart into this document', 'paste that here', 'add the diagram to my Word document']) assert.equal(act(s), 'insert', s);
+  assert.deepEqual(boardPhrase('make it bigger'), { act: 'view', arg: 'bigger' });
+  assert.deepEqual(boardPhrase('make it a bit smaller'), { act: 'view', arg: 'smaller' });
+  assert.deepEqual(boardPhrase('Move it to the left'), { act: 'view', arg: 'left' });
+  assert.deepEqual(boardPhrase('make the diagram dark'), { act: 'look', arg: true });
+  // With something drawn on the screen, "it" is that.
+  assert.equal(act('make it bigger', { inked: true }), undefined);
+  assert.equal(act('make the diagram bigger', { inked: true }), 'view');
+  // Not about the board at all.
+  for (const s of ['close it', 'close the window', 'save the document', 'copy the first paragraph', 'copy the file', 'make it a table', 'put it in the bin', 'remove the last row', 'close the tab', 'save it as budget']) assert.equal(act(s), undefined, s);
+});
+
+test('phrases do nothing without a board, and work at once with one', async (t) => {
+  const b = bench(t);
+  assert.equal(await b.say('copy that'), undefined);
+  b.board.show({ kind: 'diagram', title: 'Plan', svg: SVG });
+  await sleep(10);
+  assert.match((await b.say('copy that')).answer, /Copied/);
+  assert.match((await b.say('put it in my document')).answer, /There you go/);
+  assert.equal(b.log.at(-1), 'paste');
+  await b.say('make it dark');
+  assert.equal(b.values.boardDark, true);
+  await b.say('close the diagram');
+  assert.equal(b.board.current(), null);
+});
