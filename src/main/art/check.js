@@ -5,7 +5,7 @@ const luma255 = (r, g, b) => (r * 0.3 + g * 0.59 + b * 0.11) / 255;
 
 /**
  * @param image { data: RGBA, width, height }, a small copy will do
- * @returns { faults: ['blank' | 'pale' | 'cut'], spread, cover, box } `box` is where a loose drawing lies, 0 to 1
+ * @returns { faults: ['blank' | 'pale' | 'cut' | 'empty'], spread, cover, box } `box` is where a loose drawing lies, 0 to 1
  */
 function look({ data, width, height }) {
   const hist = new Uint32Array(64), colours = new Map();
@@ -31,7 +31,25 @@ function look({ data, width, height }) {
   else if (spread < 0.2 && colours.size < 60) faults.push('pale');
   // Something loose should not touch the frame; a full picture always does.
   if (cover < 0.9 && edge > (width + height) * 0.03) faults.push('cut');
+  // Something in every part of a full picture: a large half with nothing going on is a hole.
+  if (cover >= 0.9 && !faults.length) {
+    // Outlines count, the grain of the paper and soft shades of the sky do not.
+    const at = (i) => luma255(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), rows = new Uint32Array(height);
+    for (let y = 1; y < height; y++) for (let x = 1; x < width; x++) { const i = y * width + x, l = at(i); if (Math.abs(l - at(i - 1)) + Math.abs(l - at(i - width)) > 0.1) rows[y]++; }
+    const sum = (from, to) => rows.subarray(Math.round(height * from), Math.round(height * to)).reduce((a, b) => a + b, 0), total = sum(0, 1);
+    if (total && (sum(0.55, 1) < total * 0.02 || sum(0, 0.5) < total * 0.02)) faults.push('empty');
+  }
   return { faults, spread, cover, box: x1 < 0 ? null : [x0 / width, y0 / height, (x1 + 1) / width, (y1 + 1) / height] };
+}
+
+/** How hard the hardest edges of a picture are, 0 to 1. A picture that is still coming has none, and its blurs would be traced as blots. */
+function sharpness({ data, width, height }) {
+  const hist = new Uint32Array(256);
+  const at = (i) => (data[i * 4] * 54 + data[i * 4 + 1] * 183 + data[i * 4 + 2] * 19) >> 8;
+  for (let y = 1; y < height; y++) for (let x = 1; x < width; x++) { const i = y * width + x, l = at(i); hist[Math.max(Math.abs(l - at(i - 1)), Math.abs(l - at(i - width)))]++; }
+  let left = (width - 1) * (height - 1) * 0.004;
+  for (let v = 255; v > 0; v--) if ((left -= hist[v]) <= 0) return v / 255;
+  return 0;
 }
 
 /** How much is going on in any part of a grey picture. */
@@ -68,4 +86,4 @@ function namedPlace(grey, w, h, { width, height }, { across, down, corner }) {
   return free.map((p) => ({ ...p, busy: busyAt(p.x, p.y, width, height) })).reduce((a, b) => (b.busy < a.busy - 0.01 ? b : a));
 }
 
-module.exports = { look, calmPlace, namedPlace };
+module.exports = { look, sharpness, calmPlace, namedPlace };

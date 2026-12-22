@@ -8,13 +8,15 @@ const { STYLES, findStyle } = require('./styles');
 const { compose, alter } = require('./compose');
 const { paint, count, GUIDE } = require('./scene');
 const { cleanSvg } = require('./clean-svg');
-const { look, calmPlace, namedPlace } = require('./check');
+const { look, sharpness, calmPlace, namedPlace } = require('./check');
 const { timeFor } = require('./trace');
 const { Aborted } = require('../input');
 const wishes = require('./wish');
 const hand = require('./hand');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
+const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
+const LINES = new Set(['ink', 'pencil', 'colouring', 'chalk', 'blueprint']);
 const NUDGE = 24; // pixels: further than a mouse moves when the table is bumped
 const ASK_ABOVE = 0.15; // dollars for one wish, above which he asks first
 const OUT_OF_REACH = new Set(['noaccess', 'nokey', 'quota', 'network', 'rate', 'auth', 'timeout', 'broken']);
@@ -136,15 +138,20 @@ class Studio {
     return job.id;
   }
 
-  /** Paints a picture on the board stroke by stroke. @param src the picture, or its pixels */
-  async watch(id, src, signal, ms) {
+  /**
+   * Paints a picture on the board stroke by stroke. @param src the picture, or its pixels
+   * @returns false when it is unfinished and still too much of a blur to draw from
+   */
+  async watch(id, src, signal, { ms, unfinished = false } = {}) {
     const image = src.data ? src : await this.easel.read({ src, most: 900 });
+    if (unfinished && sharpness(image) < CLEAR) return false;
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     const traced = await this.trace(image, {});
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     const painting = this.board.strokes(id, { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), ms: ms || timeFor(traced) });
     // The board finishes by itself when it is closed; a stop need not wait for it.
     await Promise.race([painting, new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('stopped'), { code: 'stopped' })), { once: true }))]);
+    return true;
   }
 
   // ------------------------------------------------------------- new pictures ---
@@ -174,29 +181,30 @@ class Studio {
   async generate(c, { stop, job, watching, onBegin }) {
     const title = c.n > 1 ? `Making ${c.n} versions` : watching ? 'Bob is drawing' : 'Painting it';
     // While the picture is on its way, his own first idea of it lies underneath.
-    const idea = c.loose ? null : compose(c.subject);
+    const idea = c.loose ? null : compose(c.subject, { ratio: c.size[0] / c.size[1] });
     let last = null;
     if (!c.loose) this.wait(job, c, title);
     onBegin(c);
     if (idea?.sure && c.background !== 'transparent' && c.n === 1) this.easel.picture({ src: this.draft(idea.script, c), type: 'image/jpeg' }).then((p) => last || stop.aborted || this.job !== job || this.wait(job, c, title, p), () => {});
     if (c.n > 1) return this.several(c, { stop, job });
     let painting = null;
+    const lines = LINES.has(STYLES[c.style]?.by);
     const { image, usd } = await this.maker.make(c, {
       signal: stop, agree: this.again(c),
-      onPartial: (partial, n) => {
+      onPartial: (partial) => {
         last = partial;
         if (c.loose) return;
-        // The unfinished picture shows enough to begin drawing: no moment is lost by watching.
-        if (watching && n === 1) painting = this.watch(job.id, partial, stop).catch((e) => { if (stopped(e)) return; console.error('Drawing:', e.message); });
-        else if (!painting) this.wait(job, c, title, partial);
+        // An unfinished picture that is clear enough is enough to begin drawing: no moment is lost by watching.
+        // While it is still a blur, or all lines, its strokes would be blots: then it is only shown, or not at all.
+        const show = () => lines || this.wait(job, c, title, partial);
+        if (!watching || lines) return void (painting || show());
+        painting ||= this.watch(job.id, partial, stop, { unfinished: true }).then((begun) => { if (!begun && !stop.aborted && last === partial) show(); if (!begun) painting = null; return begun; }, (e) => { if (!stopped(e)) console.error('Drawing:', e.message); return true; });
       },
     });
     const v = { c, image, usd };
     if (c.loose) return this.onScreen(v, stop);
-    const seen = last;
     last = image;
-    if (painting) await painting;
-    else if (watching && !seen) await this.watch(job.id, image, stop, 5200).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
+    if (watching && !(await painting)) await this.watch(job.id, image, stop, { ms: 4600 }).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
     if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     this.keep(v, { fresh: true, id: job.id });
     return { ok: true, text: 'Here you go.', note: `On the board: ${c.title}.${this.tooLong(c)}` };
@@ -224,7 +232,7 @@ class Studio {
 
   /** His own drawing, from words he knows; anything else the model has to put into a scene. */
   async byHand(c, { stop, job, watching = true, onBegin, why = '', script = null, given = null }) {
-    const known = script ? { script, sure: true } : compose(c.subject || c.wish, { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish });
+    const known = script ? { script, sure: true } : compose(c.subject || c.wish, { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish, ratio: c.size[0] / c.size[1] });
     if (!given && !known?.sure) {
       this.leave(job);
       return { ok: false, ask: true, text: '', note: `${why.includes(',') ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${GUIDE}` };
@@ -250,7 +258,7 @@ class Studio {
     if (c.loose) return this.onScreen(v, stop, why);
     if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     this.keep(v, { fresh: this.now?.id !== job.id, id: job.id });
-    return { ok: true, text: why || 'Here you go.', note: `On the board: ${c.title}, drawn by you.${unknown.length ? ` Not understood: ${unknown.slice(0, 5).join(', ')}.` : ''}` };
+    return { ok: true, text: why || 'Here you go.', note: `On the board: ${c.title}, drawn by you.${script && faults.includes('empty') ? ' A look at it: almost nothing happens in one half. Send the scene once more with something there, or larger things.' : ''}${unknown.length ? ` Not understood: ${unknown.slice(0, 5).join(', ')}.` : ''}` };
   }
 
   medium(c) {
@@ -310,9 +318,9 @@ class Studio {
   inside(c, box, { signal, onBegin }) {
     return this.work(async (stop) => {
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
-      const known = compose(c.subject || c.wish, { alone: true });
-      let src, ink = null;
       const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
+      const known = compose(c.subject || c.wish, { alone: true, ratio });
+      let src, ink = null;
       const own = c.free || !this.maker.model;
       if (known?.sure || own) {
         if (!known?.sure) return { ok: false, ask: true, text: '', note: `There is no picture to copy from. Draw it with stroke commands, or: scene TITLE | item | item\n${GUIDE}` };
@@ -373,7 +381,7 @@ class Studio {
       const again = { ...c, n: Math.max(1, a.n || 1) };
       // Another one of his own drawings: the same words, other chance.
       if (v.script) {
-        const seed = `${c.wish}#${now.versions.length + 1}`, other = compose(c.subject || c.wish, { seed, alone: c.background === 'transparent', say: c.say });
+        const seed = `${c.wish}#${now.versions.length + 1}`, other = compose(c.subject || c.wish, { seed, alone: c.background === 'transparent', say: c.say, ratio: c.size[0] / c.size[1] });
         return this.remake(other?.sure ? { ...v, script: other.script } : v, { ...again, n: 1, seed }, onBegin, signal, true);
       }
       return this.regenerate(again, { signal, onBegin });
@@ -425,7 +433,7 @@ class Studio {
       onBegin(c);
       const image = await this.easel.picture({ src: svg });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
-      if (watching && job.id) await this.watch(job.id, image, stop, 3200).catch((e) => { if (stopped(e)) throw e; });
+      if (watching && job.id) await this.watch(job.id, image, stop, { ms: 3200 }).catch((e) => { if (stopped(e)) throw e; });
       this.keep({ c, script: v.script, image, ratio: c.size[0] / c.size[1] });
       return { ok: true, text: '', note: 'The picture on the board is changed.' };
     }, { signal });

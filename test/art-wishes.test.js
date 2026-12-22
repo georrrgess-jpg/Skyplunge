@@ -55,9 +55,9 @@ test(`leaves ${NOT_HERE.length} others alone`, () => {
 
 test('“something” with a word about it is drawn after that word, not at random', () => {
   for (let k = 0; k < 12; k++) {
-    assert.match(newPicture('draw something spooky').wish, /haunted|owl in a dark/);
+    assert.match(newPicture('draw something spooky').wish, /haunted|owl in a dark|black cat/);
     assert.match(newPicture('paint something really blue').wish, /blue/);
-    assert.match(newPicture('draw something funny in watercolour').wish, /^watercolour of .*(?:sunglasses|hat)/i);
+    assert.match(newPicture('draw something funny in watercolour').wish, /^watercolour of .*(?:moon|elephant|penguin|owls)/i);
   }
   assert.equal(newPicture('draw me something with cats').wish, 'cats');
   assert.ok(SURPRISE.includes(newPicture('draw something nice').wish));

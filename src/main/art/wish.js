@@ -33,23 +33,23 @@ const IDIOM = /\b(?:draw(?:ing)? (?:up|out|on (?:my|your|the) (?:experience|savi
 const REAL_THE = /^(?:the )(?:sun|moon|sea|ocean|sky|stars|solar system|earth|planets?|universe|night sky|northern lights|milky way|alps|himalayas|rainforest|jungle|desert|beach|mountains|seaside|arctic|ocean floor|devil|tooth fairy|easter bunny|big bad wolf|three little pigs|loch ness monster|grim reaper|mona lisa|four seasons|zodiac|countryside)\b/i;
 const FOR_WHOM = /\bfor (?:my|our|the|a|an|his|her|their|your) .*$/i;
 
-const SURPRISE = ['a fox reading by lantern light in a snowy forest', 'a lighthouse at dawn with sea birds', 'a hot air balloon over mountains at sunset', 'a sleepy cat on a rooftop under the full moon', 'an owl in an autumn forest', 'a whale swimming among the stars', 'a little cabin by a lake with northern lights', 'a turtle gliding over a coral reef'];
+const SURPRISE = ['a fox with a lantern in a snowy forest at night', 'a lighthouse at dawn with birds', 'a hot air balloon over mountains at sunset', 'a sleeping cat on a roof under the full moon', 'an owl in an autumn forest', 'a whale in a galaxy with stars', 'a little cabin by a lake with northern lights', 'a turtle in a coral reef'];
 
 // "Something spooky": a scene for each mood, of things that he can also draw by himself.
 const MOODS = [
-  [/^(?:spooky|scary|creepy|haunted|eerie|halloween ?y?|for halloween)$/, ['a haunted house on a hill at night with bats', 'an owl in a dark forest under a full moon']],
-  [/^(?:funny|silly|goofy|weird|crazy|hilarious|to make me laugh)$/, ['a penguin wearing sunglasses on a beach', 'a cat wearing a top hat on the moon', 'a duck with a party hat on a skateboard']],
-  [/^(?:cute|adorable|sweet|cuddly|fluffy)$/, ['two kittens in a flower meadow', 'a bunny with a balloon in a meadow', 'a sleeping puppy in a meadow']],
+  [/^(?:spooky|scary|creepy|haunted|eerie|halloween ?y?|for halloween)$/, ['a haunted house on a hill at night with bats', 'an owl in a dark forest under a full moon', 'a black cat on a pumpkin at night']],
+  [/^(?:funny|silly|goofy|weird|crazy|hilarious|to make me laugh)$/, ['a cat on the moon', 'a mouse and an elephant', 'a penguin on a beach', 'three owls in a tree']],
+  [/^(?:cute|adorable|sweet|cuddly|fluffy)$/, ['two kittens in a flower meadow', 'a bunny on a mushroom', 'a sleeping puppy in a meadow']],
   [/^(?:calm|calming|peaceful|relaxing|quiet|soothing|cosy|cozy)$/, ['a little cabin by a lake with northern lights', 'a sailboat on a calm sea at sunset']],
   [/^(?:christmassy|christmas ?y?|festive|wintry|for christmas)$/, ['a christmas tree in the snow at night with gifts', 'a snowman in front of a cabin in the snow at night']],
-  [/^(?:romantic|lovely|for valentine'?s(?: day)?)$/, ['two swans on a lake at sunset with hearts', 'a sailboat on the sea at sunset with a heart']],
+  [/^(?:romantic|lovely|for valentine'?s(?: day)?)$/, ['two ducks on a lake at sunset with hearts', 'a sailboat on the sea at sunset with a heart']],
   [/^(?:happy|cheerful|joyful|sunny|colou?rful|bright)$/, ['a hot air balloon over a flower meadow with a rainbow', 'sunflowers in a field on a sunny day']],
-  [/^(?:sad|lonely|melancholic|gloomy)$/, ['a lonely boat on the sea in the rain', 'a lonely tree on a hill in the rain']],
-  [/^(?:magical|enchanted|dreamy|whimsical|fairy ?-?tale)$/, ['a unicorn in a forest at night with stars', 'a castle in the clouds at dawn with a rainbow']],
+  [/^(?:sad|lonely|melancholic|gloomy)$/, ['a boat on the sea in the rain', 'a tree on a hill in the rain']],
+  [/^(?:magical|enchanted|dreamy|whimsical|fairy ?-?tale)$/, ['a unicorn in a forest at night with stars', 'a castle on a hill at dawn with a rainbow']],
   [/^(?:spacey|cosmic|futuristic|sci-?fi|out of this world)$/, ['a rocket flying past a planet with rings', 'a robot on the moon with stars']],
-  [/^(?:blue|in blue)$/, ['a blue whale in the deep blue sea']], [/^(?:green|in green)$/, ['a frog on a lily pad in a pond', 'a green turtle in a forest']],
+  [/^(?:blue|in blue)$/, ['a blue whale in the sea']], [/^(?:green|in green)$/, ['a frog on a lily pad in a pond', 'a green turtle in a forest']],
   [/^(?:red|in red)$/, ['a red barn in a field at sunset', 'red mushrooms in a forest']], [/^(?:yellow|in yellow)$/, ['sunflowers in a field on a sunny day']],
-  [/^(?:pink|in pink)$/, ['a flamingo on a beach at sunset', 'a pink tulip in a vase']], [/^(?:purple|in purple)$/, ['a purple butterfly over a lavender field']], [/^(?:orange|in orange)$/, ['a fox in an autumn forest']],
+  [/^(?:pink|in pink)$/, ['a pink tulip field at sunrise', 'a pink pig in a flower meadow']], [/^(?:purple|in purple)$/, ['a purple butterfly over a lavender field']], [/^(?:orange|in orange)$/, ['a fox in an autumn forest']],
 ];
 const ANY = '(?:something|anything|whatever|a surprise)';
 const NEUTRAL = /\b(?:nice|cool|good|great|fun|beautiful|pretty|lovely|amazing|random|creative|interesting|awesome|special|new|really|very|super|simple|quick|small|little|a bit|kind of|you (?:like|want|love|fancy|feel like)|comes? to mind|now|today|on|and|just|different|surprising|of your choice)\b/gi;

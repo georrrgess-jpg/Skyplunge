@@ -8,6 +8,7 @@ const DARK = '#2a2233';
 
 /** Eyes with a light in them. The same point of light in both, so they look the same way. */
 function eyes(s, x, y, r, { iris = null, tall = 1.15, lid = null, slit = false } = {}) {
+  if (s.asleep) return void [-1, 1].forEach((k) => s.curve(DARK, r * 0.36, `M${f(x * k - r)} ${f(y + r * 0.1)}Q${f(x * k)} ${f(y + r * 1.15)} ${f(x * k + r)} ${f(y + r * 0.1)}`, { raw: true }));
   for (const side of [-1, 1]) {
     const cx = x * side;
     if (iris) {
@@ -96,12 +97,38 @@ function sitting(s, colour, o = {}) {
     s.line(deep, 0.8, [-7.8, -0.4, -7.6, -3.2], { raw: false, op: 0.7 });
     s.line(deep, 0.8, [-4.6, -0.4, -4.6, -3.2], { op: 0.7 });
   });
+  head(s, colour, o, pale, inner);
+}
+
+/** The same animal curled up on the ground, asleep or only resting: s.asleep closes the eyes. */
+function curled(s, colour, o = {}) {
+  const pale = o.pale || C.mix(colour, '#fff6ea', 0.72), inner = o.inner || C.mix('#f3a3a5', colour, 0.25), deep = C.shade(colour, 0.3);
+  s.ground(4, 0, 58, 8);
+  const back = smooth([-40, -10, -34, -30, -10, -46, 20, -48, 44, -36, 55, -16, 48, -2, 20, 1, -20, 1, -38, 0], true);
+  s.path(colour, back);
+  s.within(back, () => {
+    // The marks of the body lie across the back now.
+    if (o.marks) s.pic.group('transform="translate(14 20) rotate(90 0 -30) scale(1.12)"', () => o.marks(s));
+    under(s, -20, -24, 34, 24, 0.5);
+  });
+  s.curve(deep, 1.2, 'M20 -2C10 -14 16 -32 32 -32C42 -31 48 -24 49 -14', { op: 0.7 });
+  const tail = o.tail === 'lion' || o.tail === 'dog' ? 7 : o.tail === 'fox' ? 15 : o.tail === 'cat' ? 9 : 0;
+  s.path(o.feet || pale, 'M-50 -3C-50 -9 -42 -11 -34 -10C-26 -9 -22 -5 -24 0C-32 2 -48 2 -50 -3Z', { fine: true });
+  s.pic.group('transform="translate(-24 28) scale(.76) rotate(-9 0 -69)"', () => head(s, colour, o, pale, inner));
+  if (tail) {
+    s.curve(o.tailColour || colour, tail, 'M50 -10C46 4 20 2 4 -1.5', { ends: 'round' });
+    if (o.tail === 'fox' || o.tail === 'lion') s.oval(o.tip || pale, 2, -2.6, tail * 0.74, tail * 0.5, { bare: true });
+  } else if (o.tail === 'puff') s.oval(C.lit(colour, 0.35), 52, -14, 8.5, 8.5);
+  if (s.asleep) for (const [x, y, r] of [[4, -62, 4.6], [16, -76, 6.4]]) s.curve(s.pic.time === 'night' ? '#e8ecff' : C.mix(s.pic.light.dark, '#ffffff', 0.25), 1.6, `M${x - r} ${y - r}H${x + r}L${x - r} ${y + r}H${x + r}`, { raw: true, op: 0.85 });
+}
+
+function head(s, colour, o, pale, inner) {
   o.behind?.(s); // a mane
   EARS[o.ears || 'round'](s, o.earColour || colour, inner);
   const w = o.wide || 1;
-  const head = smooth([0, -90, 14 * w, -87, 24 * w, -76, 25.5 * w, -65, 18 * w, -53, 7, -48.5, -7, -48.5, -18 * w, -53, -25.5 * w, -65, -24 * w, -76, -14 * w, -87], true);
-  s.path(colour, head);
-  s.within(head, () => o.face?.(s));
+  const round = smooth([0, -90, 14 * w, -87, 24 * w, -76, 25.5 * w, -65, 18 * w, -53, 7, -48.5, -7, -48.5, -18 * w, -53, -25.5 * w, -65, -24 * w, -76, -14 * w, -87], true);
+  s.path(colour, round);
+  s.within(round, () => o.face?.(s));
   blush(s, 16, -60, 6);
   eyes(s, o.eyesAt || 10.5, o.eyesY || -69, o.eye || 4.3, { iris: o.iris, slit: o.slit, tall: 1.2 });
   // Muzzle, nose and mouth
@@ -184,8 +211,21 @@ const drawn = {
     eyes(s, 8.5, -78, 3.6);
     s.path('#f59f36', 'M-6 -71Q0 -76.5 6 -71Q3 -65.5 0 -65Q-3 -65.5 -6 -71Z', { fine: true });
   },
-  bird(s, c = '#4f9be0') {
+  bird(s, c = '#4f9be0', { flying } = {}) {
     const belly = C.mix(c, '#fff3df', 0.78), wing = C.shade(c, 0.24);
+    if (flying) {
+      s.path(C.shade(wing, 0.2), 'M-2 -52C4 -74 22 -96 44 -104C42 -84 34 -62 18 -46Z');
+      s.path(wing, 'M-34 -44C-52 -44 -66 -36 -74 -28C-64 -27 -68 -20 -70 -15C-56 -18 -42 -26 -30 -32Z');
+      const body = smooth([-38, -40, -16, -54, 12, -60, 26, -66, 40, -66, 48, -56, 44, -44, 28, -34, 4, -28, -20, -30], true);
+      s.path(c, body);
+      s.within(body, () => s.path(belly, smooth([48, -48, 30, -42, 4, -40, -30, -36, -20, -20, 20, -20, 46, -34], true), { bare: true }));
+      s.path(wing, 'M14 -54C4 -76 -18 -98 -44 -104C-46 -92 -42 -84 -36 -78C-38 -78 -40 -76 -40 -74C-36 -66 -30 -60 -24 -58C-26 -56 -26 -54 -25 -52C-16 -44 0 -42 10 -46Z');
+      for (const d of ['M-36 -78Q-20 -74 -6 -60', 'M-24 -58Q-12 -58 0 -52']) s.curve(C.shade(wing, 0.3), 1.3, d, { op: 0.7 });
+      s.path('#f6a83a', 'M46 -61L62 -55L46 -51Q43 -56 46 -61Z');
+      s.oval('#2a2233', 36, -58, 3.4, 3.9, { raw: true });
+      s.oval('#ffffff', 34.8, -59.6, 1.2, 1.2, { raw: true, bare: true });
+      return;
+    }
     s.ground(0, 0, 26, 5, 0.3);
     s.curve('#a4643a', 2, 'M-4 -20L-6 -1M-12 1L-6 -1L-2 2M9 -20L8 -1M2 1L8 -1L13 2');
     s.path(wing, 'M-30 -40C-48 -36 -62 -26 -68 -18C-56 -18 -42 -20 -28 -28Z');
@@ -199,7 +239,12 @@ const drawn = {
     s.oval('#ffffff', 23.6, -76, 1.4, 1.4, { raw: true, bare: true });
     s.pic.write(`<ellipse cx="27" cy="-63" rx="5" ry="3.4" fill="${s.pic.radial([[0, '#ff7d8a', 0.6], [1, '#ff7d8a', 0]])}"/>`);
   },
-  duck(s, c = '#fbd13f') {
+  duck(s, c = '#fbd13f', { swimming } = {}) {
+    if (swimming) {
+      // Lower in the water, with rings around it instead of legs.
+      s.curve('#ffffff', 1.6, 'M-62 -8Q0 6 66 -8M-44 1Q2 10 50 1', { op: 0.7 });
+      return void s.pic.group('transform="translate(0 9)"', () => CREATURES.duck({ __proto__: s, ground() {}, curve() {} }, c));
+    }
     s.ground(0, 0, 40, 7);
     s.curve('#f28c28', 3, 'M-6 -16L-6 -2L-13 0M-6 -2L1 0M12 -16L12 -2L5 0M12 -2L19 0');
     const body = 'M-46 -40C-40 -34 -30 -34 -22 -38C-8 -44 6 -46 10 -56C-2 -68 4 -96 24 -97C44 -98 52 -76 42 -62C48 -44 44 -14 10 -12C-22 -10 -44 -18 -46 -40Z';
@@ -362,6 +407,63 @@ const drawn = {
     s.oval('#ffffff', 12.4, -85.2, 1.7, 1.7, { raw: true, bare: true });
     s.pic.m.line || s.pic.write(`<ellipse cx="16" cy="-70" rx="6" ry="4" fill="${s.pic.radial([[0, '#ff7d8a', 0.5], [1, '#ff7d8a', 0]])}"/>`);
   },
+  frog(s, c = '#6cb84a') {
+    const pale = C.mix(c, '#fffbd8', 0.72), deep = C.shade(c, 0.2);
+    s.ground(0, 0, 54, 8);
+    // Folded hind legs, then the body, then the arms in front of it.
+    s.both(() => {
+      s.path(deep, 'M-20 -40C-44 -46 -62 -28 -56 -8C-54 -2 -40 0 -26 -2Z');
+      s.path(c, 'M-62 0C-62 -6 -54 -7 -48 -6C-40 -8 -30 -8 -26 -2C-28 2 -58 3 -62 0Z');
+    });
+    const body = smooth([0, -72, 24, -66, 36, -44, 34, -16, 18, -3, 0, -1, -18, -3, -34, -16, -36, -44, -24, -66], true);
+    s.path(c, body);
+    s.within(body, () => s.path(pale, smooth([0, -46, 20, -40, 23, -18, 10, 0, -10, 0, -23, -18, -20, -40], true), { bare: true }));
+    s.both(() => {
+      s.curve(c, 9, 'M-24 -34C-32 -24 -28 -12 -21 -5');
+      for (const x of [-29, -22, -15]) s.oval(c, x, -2, 3.6, 3, { fine: true });
+      s.oval(c, -19, -77, 14, 14);
+    });
+    const face = smooth([0, -84, 22, -82, 41, -66, 36, -50, 16, -42, 0, -40, -16, -42, -36, -50, -41, -66, -22, -82], true);
+    s.path(c, face);
+    s.within(face, () => { s.path(pale, 'M-44 -58Q0 -44 44 -58V-34H-44Z', { bare: true }); s.both(() => [[-6, -78, 3], [-13, -73, 2]].forEach(([x, y, r]) => s.oval(deep, x, y, r, r * 0.8, { flat: true, bare: true, op: 0.6 }))); });
+    blush(s, 28, -58, 6);
+    if (!s.asleep) s.both(() => s.oval('#fffdf0', -19, -79, 9.6, 10, { raw: true }));
+    eyes(s, 19, -79, 6.6, { tall: 1.1 });
+    s.curve(C.shade(c, 0.62), 1.8, 'M-31 -61Q0 -44 31 -61', { raw: !s.pic.m.line });
+    for (const x of [-3.4, 3.4]) s.oval(C.shade(c, 0.6), x, -66, 1.1, 1.4, { flat: true, bare: true });
+  },
+  spider(s, c = '#4a4258') {
+    const deep = C.shade(c, 0.3);
+    s.ground(0, 0, 58, 6, 0.35);
+    s.both(() => { for (const [a, b, x] of [[-86, -66, -70], [-74, -76, -56], [-62, -70, -38], [-48, -52, -22]]) s.curve(deep, 4, `M-14 -44C-24 ${a} ${x * 0.86} ${b - 14} ${x} -1`); });
+    s.oval(c, 0, -62, 30, 28);
+    if (!s.pic.m.line) for (const [x, y, r] of [[-12, -78, 4], [2, -83, 3.4], [14, -76, 3.8]]) s.oval(C.lit(c, 0.28), x, y, r, r * 0.8, { flat: true, bare: true });
+    s.oval(c, 0, -37, 24, 21);
+    blush(s, 15, -30, 4.6);
+    for (const [x, y, r] of [[-9, -40, 7.4], [9, -40, 7.4], [-19, -49, 3.4], [19, -49, 3.4]]) {
+      s.oval('#ffffff', x, y, r, r * 1.06, { raw: true });
+      s.oval(DARK, x + r * 0.1, y + r * 0.16, r * 0.56, r * 0.62, { raw: true });
+      s.oval('#ffffff', x - r * 0.16, y - r * 0.2, r * 0.2, r * 0.2, { raw: true, bare: true });
+    }
+    s.curve('#ffffff', 1.5, 'M-7 -25Q0 -19.5 7 -25', { raw: !s.pic.m.line });
+    for (const x of [-3.4, 3.4]) s.path('#ffffff', `M${x - 1.5} -22.8H${x + 1.5}L${x} -18.6Z`, { raw: true, fine: true });
+  },
+  bat(s, c = '#5a4a72') {
+    const deep = C.shade(c, 0.28);
+    s.both(() => {
+      s.path(deep, 'M-10 -60C-24 -84 -46 -92 -72 -86C-66 -78 -64 -68 -66 -56C-58 -62 -50 -60 -44 -50C-38 -58 -30 -56 -26 -44C-20 -50 -14 -48 -10 -40Z');
+      for (const d of ['M-12 -58C-28 -74 -46 -72 -66 -56', 'M-12 -56C-26 -66 -36 -62 -44 -50']) s.curve(C.lit(deep, 0.25), 1.2, d, { op: 0.7 });
+      s.path(c, 'M-15 -74C-19 -86 -18 -94 -14 -98C-8 -94 -4 -88 -3 -80Z');
+    });
+    s.oval(c, 0, -46, 15, 19);
+    s.oval(C.lit(c, 0.25), 0, -42, 9, 12, { bare: true, flat: true });
+    s.oval(c, 0, -69, 19, 16);
+    blush(s, 12, -63, 4.4);
+    if (!s.asleep) for (const x of [-7.4, 7.4]) s.oval('#fff6c8', x, -71, 5, 5.4, { raw: true });
+    eyes(s, 7.4, -71, 3.2);
+    s.curve('#2a2233', 1.2, 'M-5 -61Q0 -57.4 5 -61', { raw: true });
+    for (const x of [-2.6, 2.6]) s.path('#ffffff', `M${x - 1.1} -59.8H${x + 1.1}L${x} -56.4Z`, { raw: true, fine: true });
+  },
   snail(s, c = '#e09a63') {
     s.ground(0, 0, 50, 6);
     s.path('#f0d3a6', 'M-54 0C-40 -8 -20 -12 10 -14C26 -16 28 -36 36 -46C44 -54 58 -48 56 -34C54 -14 46 0 30 1Z');
@@ -384,6 +486,9 @@ const crab = (s, c = '#e8543f') => {
 };
 drawn.crab = crab;
 
-const CREATURES = { ...Object.fromEntries(Object.entries(PETS).map(([k, [base, make]]) => [k, (s, c = base) => sitting(s, c, make(c))])), ...drawn };
+const CREATURES = { ...Object.fromEntries(Object.entries(PETS).map(([k, [base, make]]) => [k, (s, c = base, o = {}) => (o.lying || s.asleep ? curled : sitting)(s, c, make(c))])), ...drawn };
 
-module.exports = { CREATURES, eyes, blush, under, smile, sitting };
+// Who can be shown asleep, or lying down; the others only stand, sit or swim as they are drawn.
+const CURL = new Set(Object.keys(PETS)), SLEEP = new Set([...CURL, 'owl', 'penguin', 'elephant', 'octopus', 'frog', 'bat']);
+
+module.exports = { CREATURES, CURL, SLEEP, eyes, blush, under, smile, sitting };

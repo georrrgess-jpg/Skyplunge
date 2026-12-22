@@ -83,6 +83,24 @@ test('“draw” lets them watch: strokes run while the finished picture is stil
   assert.ok(s.b.item.image);
 });
 
+test('nothing is drawn from a picture that is still a blur, or that is all lines', async (t) => {
+  const soft = (d) => 255 - 90 * Math.max(0, 1 - d / 28), W = 90, H = 60, blur = { width: W, height: H, data: new Uint8Array(W * H * 4).fill(255) };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) blur.data.set([soft(Math.hypot(x - 45, y - 30)), 120, soft(Math.hypot(x - 45, y - 30))], (y * W + x) * 4);
+  const s = await bench(t, { delay: 40 });
+  let open = [];
+  const strokes = s.studio.board.strokes;
+  s.studio.board.strokes = (...a) => (open.push(s.fake.open), strokes(...a));
+  s.b.pixels = blur;
+  await s.ask('draw me a castle');
+  assert.deepEqual(open, [0], 'once, from the finished picture');
+  assert.ok(s.b.shows.some((x) => String(x.waiting?.preview).startsWith('data:')), 'the blur itself is worth looking at');
+  // Line art: clear at once, but half a line drawing is grey fog, so that is neither drawn nor shown.
+  s.b.pixels = null, s.b.shows = [], open = [];
+  await s.ask('draw a griffin as a line drawing');
+  assert.deepEqual(open, [0]);
+  assert.ok(!s.b.shows.some((x) => x.waiting?.preview));
+});
+
 test('without a key, without access or “for free” he draws it himself, and says why', async (t) => {
   const none = await bench(t, { key: false });
   await none.ask('draw a lighthouse at night');
@@ -394,6 +412,18 @@ test('in a paint program: with the mouse, on the canvas, colours by name', async
   await assert.rejects(Promise.resolve(s.studio.create('draw a cat', { box: { x: 1, y: 1, w: 40, h: 40 } })).then((x) => { if (!x.ok) throw new Error(x.text); }), /too small/);
 });
 
+test('“in the corner of the screen” is where it goes', async (t) => {
+  const s = await bench(t, { key: false }), drawn = [];
+  s.agent.on('draw', (d) => d.op === 'picture' && drawn.push(d));
+  await s.ask('draw a cat in the top right corner of the screen');
+  await s.ask('draw a dog in the bottom left corner of my screen');
+  assert.equal(drawn.length, 2, 'on the screen, not on the board');
+  const [a, b] = drawn;
+  assert.ok(a.x + a.w > a.shot.w * 0.9 && a.y < a.shot.h * 0.2, JSON.stringify([a.x, a.y, a.w, a.h]));
+  assert.ok(b.x < b.shot.w * 0.1 && b.y + b.h > b.shot.h * 0.8, JSON.stringify([b.x, b.y, b.w, b.h]));
+  assert.ok(a.h < a.shot.h * 0.45, 'and small enough to be in a corner');
+});
+
 test('a drawing that is all lines is followed line by line in a paint program, without colouring in', async (t) => {
   const s = await bench(t), W = 300, H = 200, data = new Uint8Array(W * H * 4).fill(255);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ([90, 210].some((cx) => Math.abs(Math.hypot(x - cx, y - 120) - 45) < 1.6) || (Math.abs(y - 60) < 1.5 && x > 90 && x < 210)) data.set([20, 20, 24, 255], (y * W + x) * 4);
@@ -534,7 +564,7 @@ test('he knows what belongs together, and what is only the setting', () => {
   assert.doesNotMatch(girl.script, /\| flower \d/);
   assert.match(girl.script, /\| girl [^|]*(?:red|#)/);
   // What he does not know he does not pretend to know.
-  for (const wish of ['a pirate ship', 'a dragon', 'two cats on a roof', 'a portrait of an old man with a beard']) assert.ok(!of(wish)?.sure, wish);
+  for (const wish of ['a pirate ship', 'a dragon', 'a cat on a sofa']) assert.ok(!of(wish)?.sure, wish);
 });
 
 test('he begins to draw before the full picture is ready', async (t) => {

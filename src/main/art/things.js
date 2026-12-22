@@ -142,6 +142,14 @@ const FLOWERS = {
     s.path(c, 'M-15 -98C-19 -80 -17 -62 0 -61C-2 -76 -6 -88 -15 -98Z');
     s.path(C.lit(c, 0.14), 'M15 -98C19 -80 17 -62 0 -61C2 -76 6 -88 15 -98Z');
   },
+  lavender(s, c = '#8f6fd0') {
+    for (const x of [-12, 0, 12]) {
+      const top = x ? -84 : -98, lean = x * 0.9;
+      s.curve('#6f9a5a', 2, `M${x * 0.3} 0Q${x * 0.5} -30 ${x + lean} ${top + 6}`);
+      for (let i = 0; i < 7; i++) s.oval(i % 2 ? c : C.lit(c, 0.22), x + lean * (1 - i * 0.07) + (i % 2 ? 2 : -2), top + i * 6.4, 4.6 + i * 0.35, 4.2, { fine: true });
+    }
+    s.both(() => s.path('#6f9a5a', 'M0 0C-8 -8 -14 -20 -15 -32C-7 -24 -1 -12 0 0Z', { fine: true }));
+  },
   rose(s, c = '#d9304c') {
     s.curve('#4f8f46', 3.2, 'M0 0Q-4 -32 0 -62');
     s.path('#4f8f46', 'M-2 -30C-14 -28 -22 -36 -26 -46C-14 -48 -4 -42 -2 -30Z');
@@ -437,6 +445,79 @@ const THINGS = {
   rock(s, c = '#9a958f') { s.ground(0, 0, 58, 8); s.poly(c, [-50, 0, -44, -26, -24, -44, 4, -48, 30, -36, 46, -16, 52, 0]); s.poly(C.lit(c, 0.25), [-44, -26, -24, -44, 4, -48, -6, -28, -28, -18], { bare: true, op: 0.8 }); s.poly(C.shade(c, 0.25), [4, -48, 30, -36, 46, -16, 52, 0, 16, 0, 10, -22], { bare: true, op: 0.7 }); },
   fence(s, c = '#fbf6ec') { for (const y of [-42, -20]) s.box(C.shade(c, 0.1), -110, y, 220, 6, 1); for (let x = -104; x <= 104; x += 16) s.path(c, `M${x - 5} 0V-50L${x} -58L${x + 5} -50V0Z`); },
   ghost(s, c = '#f5f3ff') { s.glow(0, -50, 80, '#cfc2f0', 0.5); s.path(c, 'M-32 0C-38 -40 -36 -100 0 -100C36 -100 38 -40 32 0C26 -10 20 -10 14 0C8 -10 4 -10 0 0C-4 -10 -10 -10 -16 0C-20 -10 -26 -10 -32 0Z'); blush(s, 18, -56, 7); eyes(s, 11, -66, 5.4); s.oval('#2a2233', 0, -52, 3.6, 5, { raw: true }); },
+  /** From the side. Everything on it is a tube, a wheel or a wire. */
+  bicycle(s, c = '#e5484d') {
+    const dark = '#33303a', tube = (d, w = 4.6, col = c) => s.curve(col, w, d);
+    s.ground(0, 0, 88, 6);
+    for (const x of [-52, 52]) {
+      s.curve(dark, 5, oval(x, -34, 31.5, 31.5));
+      s.curve('#c9ccd6', 1.8, oval(x, -34, 27.6, 27.6));
+      for (let i = 0; i < 12; i++) { const a = i * 0.5236; s.curve('#a9adba', 0.7, `M${f(x + Math.cos(a) * 3)} ${f(-34 + Math.sin(a) * 3)}L${f(x + Math.cos(a + 0.16) * 27)} ${f(-34 + Math.sin(a + 0.16) * 27)}`); }
+      s.oval('#8d92a0', x, -34, 3.4);
+    }
+    tube('M-52 -34L-8 -32M-52 -34L-20 -78', 3.4);
+    tube('M-8 -32L-22 -84M-20 -76L34 -80M-8 -32L37 -72');
+    tube('M33 -86L39 -66Q42 -52 52 -34', 4.4);
+    s.curve(dark, 3.6, 'M33 -86L31 -96Q34 -102 44 -101Q54 -100 52 -92');
+    s.path('#4b3a34', 'M-38 -92Q-24 -96 -8 -90Q-16 -85 -24 -84Q-36 -84 -38 -92Z');
+    s.curve('#8d92a0', 1.4, 'M-52 -37.4L-8 -40M-52 -30.6L-8 -24');
+    s.curve(dark, 2.4, 'M-14 -46L-2 -18'); s.oval('#8d92a0', -8, -32, 7.6); s.oval(c, -8, -32, 3);
+    for (const [x, y] of [[-14, -47], [-2, -17]]) s.box(dark, x - 6, y - 1.6, 12, 3.4, 1.4);
+  },
+  /** Seen from above, one slice pulled out a little. */
+  pizza(s, c = '#e2503c') {
+    const slice = (a, b, R) => `M0 0L${f(Math.cos(a) * R)} ${f(Math.sin(a) * R)}A${R} ${R} 0 ${b - a > 3.1416 ? 1 : 0} 1 ${f(Math.cos(b) * R)} ${f(Math.sin(b) * R)}Z`;
+    const part = (a, b, tops) => {
+      s.path('#d9964a', slice(a, b, 49)); s.path(c, slice(a, b, 43), { fine: true, bare: true }); s.path('#fbd56a', slice(a, b, 41), { fine: true });
+      s.within(slice(a, b, 41), () => {
+        if (!s.pic.m.line) for (let i = 0; i < 26; i++) { const q = s.rnd(a, b), r = s.rnd(6, 40); s.oval(i % 3 ? '#fff0b8' : '#f0a63e', Math.cos(q) * r, Math.sin(q) * r, s.rnd(1.6, 4), s.rnd(1.2, 3), { flat: true, bare: true, op: 0.6 }); }
+        for (const [q, r, kind] of tops) {
+          const x = Math.cos(q) * r, y = Math.sin(q) * r;
+          if (kind === 1) { s.oval('#c43b31', x, y, 7.6, 7.6); for (const [dx, dy] of [[-2.6, -2], [2.4, 1.4], [-1, 3.2]]) s.oval('#e8776a', x + dx, y + dy, 1.1, 1.1, { flat: true, bare: true }); }
+          else if (kind === 2) s.turn(q * 57, x, y, () => { s.path('#3f8f46', `M${f(x - 7)} ${f(y)}Q${f(x)} ${f(y - 6)} ${f(x + 7)} ${f(y)}Q${f(x)} ${f(y + 6)} ${f(x - 7)} ${f(y)}Z`); s.curve('#2d6b36', 0.8, `M${f(x - 5)} ${f(y)}H${f(x + 5)}`); });
+          else { s.oval('#37313d', x, y, 3.8); s.oval('#fbd56a', x, y, 1.6, 1.6, { flat: true, bare: true }); }
+        }
+      });
+      s.curve('#f0b765', 2, `M${f(Math.cos(a + 0.04) * 46.4)} ${f(Math.sin(a + 0.04) * 46.4)}A46.4 46.4 0 ${b - a > 3.1416 ? 1 : 0} 1 ${f(Math.cos(b - 0.04) * 46.4)} ${f(Math.sin(b - 0.04) * 46.4)}`, { op: 0.7 });
+    };
+    s.ground(0, -2, 56, 10);
+    s.pic.group('transform="translate(0 -50)"', () => {
+      part(0.1, 5.6, [[0.55, 28, 1], [1.35, 19, 2], [1.75, 33, 1], [2.35, 16, 1], [2.75, 33, 3], [3.2, 28, 2], [3.75, 31, 1], [4.3, 17, 3], [4.65, 32, 2], [5.2, 26, 1], [1.05, 35, 3], [0.9, 11, 3], [2.25, 34, 2]]);
+      s.pic.group('transform="translate(11 -4)"', () => part(5.62, 6.36, [[5.98, 30, 1], [6.02, 16, 2]]));
+    });
+  },
+  /** A bough that reaches in from the trunk: something to sit on. Its upper edge is at 0. */
+  branch(s, c = '#7a5236') {
+    const leaf = s.pic.time === 'winter' ? '#dfeaf2' : '#5a9a45';
+    s.path(c, 'M116 170C114 60 120 -60 116 -150H178V170Z');
+    s.path(c, 'M124 -22C80 2 20 -2 -60 0C-92 1 -112 -6 -126 -12C-112 6 -80 12 -40 11C20 12 80 18 126 26Z');
+    s.path(c, 'M-60 2C-78 -6 -86 -20 -88 -34C-80 -24 -66 -12 -48 0Z');
+    for (const d of ['M118 6C70 10 10 6 -40 6', 'M126 -120C122 -60 126 0 124 70', 'M140 -140C136 -70 142 10 138 80']) s.curve(C.shade(c, 0.25), 1.6, d, { op: 0.6 });
+    leaves(s, leaf, [[-120, -14, 26], [-96, -34, 20], [-104, 8, 18], [-68, 14, 14]]);
+    leaves(s, leaf, [[92, -132, 34], [124, -142, 40], [64, -138, 24], [160, -120, 34]]);
+  },
+  /** The top of a house, wide enough for two cats. Its ridge is at 0. */
+  roof(s, c = '#b5553f') {
+    s.box('#8a5a4a', 62, -44, 20, 60, 1); s.box('#6f463b', 58, -50, 28, 9, 2);
+    const top = 'M-96 0H96L134 110H-134Z';
+    s.path(c, top);
+    s.within(top, () => { for (let r = 0; r < 8; r++) for (let i = 0; i < 22; i++) s.curve(C.shade(c, 0.3), 1.4, `M${-140 + i * 13 + (r % 2) * 6.5} ${8 + r * 14}q6.5 9 13 0`, { op: 0.7 }); });
+    s.box(C.shade(c, 0.2), -100, -3, 200, 8, 4);
+  },
+  /** Crooked, with light in the windows and nobody at home. */
+  hauntedhouse(s, c = '#6a5c86') {
+    const roof = C.shade(c, 0.5), glow = '#ffd257', deep = C.shade(c, 0.25);
+    s.ground(0, 0, 58, 7);
+    s.poly(deep, [14, 0, 16, -44, 48, -46, 46, 0]); s.poly(roof, [8, -42, 30, -66, 56, -44]);
+    s.poly(c, [-36, 0, -32, -58, 18, -60, 20, 0]); s.poly(roof, [-44, -55, -12, -84, 26, -58]);
+    s.poly(c, [-20, -66, -22, -96, 0, -98, 2, -68]); s.path(roof, 'M-29 -93Q-14 -104 -13 -128Q-8 -106 9 -96Z');
+    s.poly(roof, [34, -60, 35, -76, 42, -76, 42, -56]);
+    const pane = (x, y, w, h) => { s.glow(x, y - h / 2, w * 1.9, glow, 0.6); const d = `M${x - w / 2} ${y}V${y - h * 0.62}Q${x} ${y - h * 1.2} ${x + w / 2} ${y - h * 0.62}V${y}Z`; s.path(glow, d, { raw: true }); s.curve(roof, 1.4, `M${x} ${y}V${y - h * 0.88}M${x - w / 2} ${y - h * 0.4}H${x + w / 2}`); };
+    pane(-10, -76, 9, 15); pane(-21, -34, 11, 17); pane(7, -34, 11, 17); pane(32, -18, 10, 15);
+    s.path('#2f2740', 'M-14 0V-17Q-7 -27 0 -17V0Z'); s.oval(glow, -2.4, -9, 1, 1, { flat: true });
+    for (const d of ['M-34 -40L-24 -42', 'M8 -50L18 -51', 'M-33 -12L-26 -13', 'M22 -34L28 -35']) s.curve(deep, 1.4, d);
+    for (const x of [-52, -45]) s.box('#4b4360', x, -20, 3, 20); s.box('#4b4360', -58, -15, 20, 2.6);
+  },
   guitar(s, c = '#d98a3d') { s.turn(24, 0, -30, () => { s.box('#5b3826', -3.6, -98, 7.2, 60, 0); s.path('#4a2c1c', 'M-6 -112H6L4.6 -97H-4.6Z'); s.path(c, 'M0 -56C16 -60 24 -50 19 -40C15 -34 20 -30 25 -22C32 -6 18 6 0 6C-18 6 -32 -6 -25 -22C-20 -30 -15 -34 -19 -40C-24 -50 -16 -60 0 -56Z'); s.oval('#3b2318', 0, -30, 7.4); s.box('#5b3826', -9, -9, 18, 3.4, 1); s.curve('#f4efe6', 0.5, 'M-1.8 -97V-8M0 -97V-8M1.8 -97V-8'); }); },
   book(s, c = '#3f7fdc') { s.ground(0, 0, 60, 6); s.path(c, 'M-60 -10L-54 -62Q-24 -66 0 -54Q24 -66 54 -62L60 -10Q26 -16 0 -4Q-26 -16 -60 -10Z'); s.path('#fffaf0', 'M-53 -15L-49 -62Q-22 -70 0 -56V-9Q-24 -20 -53 -15Z'); s.path('#fdf3dc', 'M53 -15L49 -62Q22 -70 0 -56V-9Q24 -20 53 -15Z'); for (let i = 0; i < 5; i++) s.curve('#b9ac98', 1.1, `M${-43 + i * 0.4} ${-54 + i * 7.4}Q-22 ${-60 + i * 7.6} -7 ${-50 + i * 7.6}M${43 - i * 0.4} ${-54 + i * 7.4}Q22 ${-60 + i * 7.6} 7 ${-50 + i * 7.6}`); },
 };
@@ -468,11 +549,12 @@ function person(s, top = '#3f7fdc', o = {}) {
   s.path(C.shade(skin, 0.12, '#8a3b3b'), `M-3 ${hy + hr - 2}H3V${sh + 2}Q0 ${sh + 5} -3 ${sh + 2}Z`);
   if (o.dress) s.path(top, `M-6 ${sh}Q0 ${sh + 4} 6 ${sh}C11 ${sh + 2} 10 ${waist - 6} 8 ${waist}C12 -34 17 -26 18 -21Q0 -14 -18 -21C-17 -26 -12 -34 -8 ${waist}C-10 ${waist - 6} -11 ${sh + 2} -6 ${sh}Z`);
   else s.path(top, `M-5.6 ${sh}Q0 ${sh + 4.4} 5.6 ${sh}C12.4 ${sh + 1.4} 11.6 ${sh + 12} 10.2 ${waist + 3}Q0 ${waist + 6.6} -10.2 ${waist + 3}C-11.6 ${sh + 12} -12.4 ${sh + 1.4} -5.6 ${sh}Z`);
+  if (o.old && !o.wave) s.curve('#7a4f33', 2.6, `M13.4 0V${waist + 2}C13.4 ${waist - 5} 21 ${waist - 5} 21 ${waist + 1}`);
   arm(1, o.wave);
-  head(s, 0, hy, hr, { skin, hair, style, deep, hat: o.hat, glasses: o.glasses });
+  head(s, 0, hy, hr, { skin, hair, style, deep, hat: o.hat, glasses: o.glasses, old: o.old, beard: o.beard });
 }
 
-function head(s, x, y, r, { skin, hair, style, deep, hat, glasses }) {
+function head(s, x, y, r, { skin, hair, style, deep, hat, glasses, old, beard }) {
   const at = (n) => n.map((v, i) => (i % 2 ? y + v * r : x + v * r));
   if (style === 'bun') s.oval(hair, x, y - r * 1.35, r * 0.52);
   if (style === 'curly') s.blob(hair, Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * 6.283, q = i % 2 ? 1.42 : 1.2; return [x + Math.cos(a) * r * q, y - r * 0.18 + Math.sin(a) * r * q * 0.98]; }).flat());
@@ -487,6 +569,8 @@ function head(s, x, y, r, { skin, hair, style, deep, hat, glasses }) {
     s.curve(C.shade(hair, 0.2), r * 0.08, `M${f(x + k * r * 0.22)} ${f(y - r * 0.2)}Q${f(x + k * r * 0.4)} ${f(y - r * 0.32)} ${f(x + k * r * 0.58)} ${f(y - r * 0.18)}`);
   }
   s.curve(deep, r * 0.075, `M${f(x - r * 0.02)} ${f(y + r * 0.26)}Q${f(x + r * 0.12)} ${f(y + r * 0.42)} ${f(x - r * 0.04)} ${f(y + r * 0.42)}`);
+  if (beard) s.blob(hair, at([-0.98, 0.16, -0.7, 0.5, -0.3, 0.42, 0, 0.5, 0.3, 0.42, 0.7, 0.5, 0.98, 0.16, 0.92, 0.9, 0.5, 1.5, 0, 1.75, -0.5, 1.5, -0.92, 0.9]));
+  if (old && !s.pic.m.line) for (const k of [-1, 1]) s.curve(deep, r * 0.05, `M${f(x + k * r * 0.62)} ${f(y + r * 0.02)}L${f(x + k * r * 0.76)} ${f(y - r * 0.06)}M${f(x + k * r * 0.62)} ${f(y + r * 0.16)}L${f(x + k * r * 0.77)} ${f(y + r * 0.18)}`, { op: 0.7 });
   mouth(s, x, y + r * 0.62, r * 0.27);
   if (glasses) for (const k of [-1, 1]) s.pic.write(`<circle cx="${f(x + k * r * 0.4)}" cy="${f(y + r * 0.1)}" r="${f(r * 0.31)}" fill="#ffffff" fill-opacity=".18" stroke="#3b3340" stroke-width="${f(r * 0.075)}"/>`);
   if (hat) {
@@ -497,7 +581,7 @@ function head(s, x, y, r, { skin, hair, style, deep, hat, glasses }) {
 
 /** Head and shoulders, close up. */
 function portrait(s, top = '#3f7fdc', o = {}) {
-  const skin = o.skin || C.SKIN[1], hair = o.hairColour || HAIR.brown, style = o.hair || 'long', deep = C.shade(skin, 0.24, '#8a3b3b'), lip = C.mix(skin, '#c8304c', 0.55);
+  const skin = o.skin || C.SKIN[1], hair = o.hairColour || HAIR.brown, style = o.hair || 'long', deep = C.shade(skin, 0.24, '#8a3b3b'), lip = C.mix(skin, '#c8304c', o.man ? 0.24 : 0.55);
   const eye = o.eyes || '#5b8fb0';
   if (style === 'long') s.blob(hair, [0, -101, 20, -97, 31, -80, 33, -56, 36, -34, 32, -12, 18, -6, -18, -6, -32, -12, -36, -34, -33, -56, -31, -80, -20, -97]);
   if (style === 'curly') s.blob(hair, Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * 6.283, q = i % 2 ? 37 : 32; return [Math.cos(a) * q, -66 + Math.sin(a) * q]; }).flat());
@@ -518,6 +602,15 @@ function portrait(s, top = '#3f7fdc', o = {}) {
     s.within(lens, () => { s.oval(eye, x, -65.4, 3.4, 3.6, { flat: true, bare: true }); s.oval('#231c2b', x, -65.4, 1.75, 1.85, { raw: true }); s.oval('#ffffff', x - 1.1, -66.9, 0.95, 0.95, { raw: true, bare: true }); });
     s.curve('#3a2a30', 1.25, `M${x - 6.2} -64.4Q${x} -72 ${x + 6.2} -64.6`, { raw: !s.pic.m.line });
     s.curve(C.shade(hair, 0.25), 1.9, `M${x - 6.4 * k} -74.4Q${x + 1 * k} -78.4 ${x + 7 * k} -74`);
+  }
+  if (o.old) {
+    for (const d of ['M-11 -84.6Q0 -87 11 -84.6', 'M-9 -81Q0 -83 9 -81']) s.curve(deep, 0.8, d, { op: 0.55 });
+    for (const k of [-1, 1]) s.curve(deep, 0.75, `M${16.6 * k} -65.6L${20.4 * k} -67.6M${16.8 * k} -63.6L${20.8 * k} -63.4M${15 * k} -59.2Q${10 * k} -56.8 ${5.4 * k} -58.6M${7.4 * k} -54Q${12 * k} -50 ${12 * k} -44`, { op: 0.6 });
+  }
+  if (o.beard) {
+    const beard = smooth([-23.4, -62, -17, -51, -8, -49.4, 0, -50.8, 8, -49.4, 17, -51, 23.4, -62, 23, -42, 14, -25, 0, -17, -14, -25, -23, -42], true);
+    s.path(hair, beard);
+    s.within(beard, () => { for (const x of [-18, -12, -6, 0, 6, 12, 18]) s.curve(x % 4 ? C.shade(hair, 0.16) : C.lit(hair, 0.3), 1, `M${x} -52Q${f(x * 1.12)} -38 ${f(x * 0.5)} -20`, { op: 0.55 }); });
   }
   s.curve(deep, 1.1, 'M2.6 -58.6Q5 -52.6 0.4 -51.4Q-2.4 -51 -3.4 -52.4', { op: 0.9 });
   s.path(lip, 'M-8 -46.4Q-3 -47 0 -45.8Q3 -47 8 -46.4Q3.6 -43 0 -43Q-3.6 -43 -8 -46.4Z', { flat: true, fine: true });

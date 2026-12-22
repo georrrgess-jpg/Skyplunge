@@ -199,6 +199,13 @@ class Pic {
   stroke(d, colour, width, o = {}) {
     const { m } = this, k = o.k || 1;
     let c = o.raw ? colour : this.tone(colour, o.far), w = width;
+    // A tail or an arm in a line drawing is two lines with paper between them, not one fat bar.
+    const line = m.width / k;
+    if (m.line && width > line * 3.2 && !o.dash && C.luma(colour) > 0.09) {
+      const at = `fill="none" stroke-linecap="${o.ends || 'round'}" stroke-linejoin="round"`;
+      this.write(`<path d="${d}" ${at} stroke="${m.chalk ? C.mix(m.line, c, 0.4) : m.line}" stroke-width="${f(width)}"/><path d="${d}" ${at} stroke="${m.paper}" stroke-width="${f(width - line * 2)}"/>`);
+      return;
+    }
     if (m.line) [c, w] = [m.chalk ? C.mix(m.line, c, 0.4) : m.line, Math.min(width, Math.max(m.width / k, width * 0.45))];
     else if (m.neon) c = C.mix(C.shift(c, 0.12, 1.5), '#ffffff', 0.2);
     this.write(`<path d="${d}" fill="none" stroke="${c}" stroke-width="${f(w)}" stroke-linecap="${o.ends || 'round'}" stroke-linejoin="round"${o.op < 1 ? ` opacity="${f(o.op)}"` : ''}${o.dash ? ` stroke-dasharray="${o.dash.map(f).join(' ')}"` : ''}/>`);
