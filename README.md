@@ -81,8 +81,9 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 
 - **Diagrams and charts:** "draw a flowchart of how an order is handled", "make a mind map about my trip", "chart these sales". Flowcharts, networks, mind maps, org charts, sequences, timelines, cycles, pyramids, funnels, Venn diagrams, matrices, tables, plans, bars, lines, pies, figures and whole infographics. Bob writes a few words; your PC lays them out and paints them.
 - **The board** they appear on can be moved, resized, zoomed, switched to dark, copied as a picture, saved and closed, by hand or by asking. "Make it a pie chart" and "add a step" change what is there.
-- **Drawings by Bob himself:** "draw a fox in the snow at sunset". You can watch him do it, on the board, on your screen, or in Paint with the mouse. In paint, watercolour, ink, pencil, chalk or as a colouring page. Free.
-- **Pictures by OpenAI:** "make a picture of...", "design a logo for my bakery", in any of 55 styles. About $0.02 each, more in the best quality; Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
+- **Pictures:** "draw a fox in the snow at sunset", "design a logo for my bakery", "paint my garden as an oil painting", in any of 55 styles. OpenAI's picture model paints them, for about $0.02 each and up to $0.06 in the best quality. Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
+- **Drawn by Bob himself, free:** say "draw a cat for free" or "draw a cat yourself". He also does it when your account has no access to the picture model. In paint, watercolour, ink, pencil, chalk or as a colouring page.
+- **Watch him draw:** on your screen, or in Paint with the mouse: "draw a cat in Paint".
 - **Marks on your screen:** bubbles, arrows, circles and highlights that point things out and keep off what they point at. "Clear the screen" wipes them.
 
 For everything else, try "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "send Dana a screenshot of this". Screenshots go to the clipboard and to Pictures\Bob.

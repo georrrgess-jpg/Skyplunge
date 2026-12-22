@@ -31,7 +31,10 @@ const SHAPES = [
 const NO_BACK = /\b(?:(?:with )?(?:a )?(?:transparent|see[- ]through|clear|no|without (?:a |any )?) ?(?:background|backdrop)|cut ?out|on its own background)\b/;
 const BEST = /\b(?:best (?:possible )?(?:quality|one|version|you can)|(?:the )?best possible \w+|(?:highest|top|maximum|high|very high|really high|print) (?:quality|res(?:olution)?)|(?:very|really|super|extremely|highly|ultra) detailed|masterpiece|as good as (?:you can|possible)|your best)\b/;
 const QUICK = /\b(?:quick(?:ly)?|rough|simple|fast|draft|doodles?|scribbles?)\b/;
-const FREE = /\b(?:(?:keep it|for|make it) free|(?:without|don'?t|no) (?:spend(?:ing)?|cost(?:ing|s)?)(?: (?:any )?money)?|by (?:hand|yourself)|offline|free of charge)\b/;
+const FREE = /\b(?:(?:keep it|for|make it) free|(?:without|don'?t|no) (?:spend(?:ing)?|cost(?:ing|s)?)(?: (?:any )?money)?|by (?:hand|yourself)|(?<!\b(?:draw|paint|sketch|me|of|like|with|and|for|about|show) )yourself|offline|free of charge)\b/;
+// "Draw yourself", but not "draw a cat yourself"
+const SELF = /(?<=\b(?:draw|paint|sketch|of|like|with|and|for|about|show|me) )yourself\b|\b(?:an? |your )?self[- ]portrait\b(?: of (?:yourself|bob)\b)?(?! of\b)/i;
+const BOB = 'Bob is the assistant himself: a round glossy glowing ball without arms or legs, shading from warm orange at the top left through raspberry pink to violet at the bottom right, with a small friendly smile and two bright upright oval eyes. In any role he keeps this face and these colours and only wears what belongs to it.';
 const COUNTS = { two: 2, three: 3, four: 4, 2: 2, 3: 3, 4: 4, couple: 2, few: 3, some: 3, several: 4, five: 4, six: 4 };
 
 // Living artists and studios are not imitated: what is general about such a look is described instead.
@@ -166,6 +169,8 @@ function commission(wish, options = {}) {
   const raw = String(wish).trim().slice(0, 1200);
   const words = lettering(raw.replace(/\bpaper[ -]?cut[ -]?outs?\b/gi, 'papercut'));
   const named = withoutNames(words.text);
+  const self = SELF.test(named.text) && !/\b(?:my|our) self/i.test(named.text);
+  if (self) named.text = named.text.replace(SELF, 'Bob');
   const many = MANY.exec(named.text);
   if (many) named.text = tidy(named.text.replace(many[0], ' ')) || named.text;
   const t = named.text.toLowerCase();
@@ -183,7 +188,7 @@ function commission(wish, options = {}) {
   if (name) words.say = name[1].replace(/ (?:of|and|the|for)$/, '');
   const long = words.say.split(/\s+/).length > 10 || words.say.length > 70;
   const say = long ? '' : words.say;
-  const c = { wish: raw, subject, style: style?.id || null, format: shape, quality, background: back, n: many ? Math.min(4, COUNTS[many[1].toLowerCase()]) : 1, say, tooLong: long, look: named.look, use: forUse?.[0] || null, free: FREE.test(t) };
+  const c = { wish: raw, subject, style: style?.id || null, format: shape, quality, background: back, n: many ? Math.min(4, COUNTS[many[1].toLowerCase()]) : 1, say, tooLong: long, look: named.look, use: forUse?.[0] || null, free: FREE.test(t), ...(self && { self }) };
   c.size = sizeOf(shape, c.use === 'wallpaper' ? options.screen : null);
   c.title = (/^for /i.test(subject) && titleOf(`${style ? style.name : use ? /card/.test(t) && use[0] === 'card' ? 'card' : use[0] : 'picture'} ${subject}`, '')) || titleOf(subject, style ? style.name[0].toUpperCase() + style.name.slice(1) : 'Picture');
   c.prompt = promptOf(c);
@@ -206,6 +211,7 @@ function promptOf(c) {
   return [
     `${c.subject || c.title}.`.replace(/^./, (x) => x.toUpperCase()),
     `The request in their own words, which always comes before the notes below: “${withoutNames(lettering(c.wish).text).text.replace(/[“”"]/g, "'")}”`,
+    c.self ? BOB : '',
     use ? use[3] : '',
     style ? `Style: ${style.how}` : '',
     c.look ? `Look: ${c.look}.` : '',

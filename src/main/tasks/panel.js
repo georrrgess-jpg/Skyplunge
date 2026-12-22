@@ -123,9 +123,10 @@ class Panel extends EventEmitter {
       this.emit('opening');
       this.place();
       this.win.showInactive();
-      this.top();
       this.watch ||= setInterval(() => this.look(), 40);
     }
+    this.top();
+    this.win.moveTop(); // the board may lie over it
     this.send('show', { ids, keyboard, pinned: !!this.list.panel.pinned });
     if (keyboard) this.type(true);
   }

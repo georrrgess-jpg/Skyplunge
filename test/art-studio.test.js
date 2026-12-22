@@ -487,6 +487,17 @@ test('an SVG from the model is cleaned, and only ever shown as a picture', async
 });
 
 // ------------------------------------------------------------ the art director ---
+test('“yourself” is Bob when he is the subject, and nobody else when he is to do the work', () => {
+  for (const t of ['draw yourself', 'paint yourself as a knight', 'draw a picture of yourself', 'draw a cat and yourself', 'draw a self portrait']) {
+    const c = commission(t);
+    assert.ok(/round glossy glowing ball/.test(c.prompt) && !c.free && /Bob/.test(c.title), `${t}: ${c.title}`);
+  }
+  for (const [t, free] of [['draw a cat yourself', true], ['draw a cat by yourself', true], ['draw a self portrait of Van Gogh', false], ['draw a fox', false]]) {
+    const c = commission(t);
+    assert.ok(!/round glossy glowing ball/.test(c.prompt) && c.free === free, t);
+  }
+});
+
 test('few words become a strong commission', () => {
   const c = commission('a cosy reading nook');
   assert.ok(c.prompt.length > 200 && c.prompt.length < 1800, `${c.prompt.length}`);
