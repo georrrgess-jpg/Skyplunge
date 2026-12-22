@@ -19,7 +19,7 @@ const pack = require('../src/main/packs/library');
 
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-library-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   return dir;
 };
 const read = async (t, name) => {

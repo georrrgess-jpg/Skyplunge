@@ -198,7 +198,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function load(root, name) {
   const { rig } = require(path.join(root, 'test/rig.js'));
   const real = Module._load;
-  Module._load = (id, ...rest) => (id === 'electron' ? { screen: {}, ipcMain: { on() {} }, desktopCapturer: {} } : real(id, ...rest));
+  Module._load = (id, ...rest) => (id === 'electron' ? { screen: { dipToScreenRect: (_w, r) => r }, ipcMain: { on() {} }, desktopCapturer: {} } : real(id, ...rest));
   const { Screen } = require(path.join(root, 'src/main/screen.js'));
   Module._load = real;
   let sight = null;

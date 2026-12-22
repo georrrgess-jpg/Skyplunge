@@ -271,7 +271,7 @@ class Voice extends EventEmitter {
         }
         this.ws = ws;
         this.openedAt = Date.now();
-        this.lines = new Map(); // response id -> line
+        this.replies = new Map(); // response id -> line
         ws.on('message', (d) => {
           if (this.ws === ws) this.onEvent(JSON.parse(d));
         });
@@ -306,7 +306,7 @@ class Voice extends EventEmitter {
       const line = this.current;
       if (line && e.response?.metadata?.line === String(line.id)) {
         line.response = e.response.id;
-        this.lines.set(e.response.id, line);
+        this.replies.set(e.response.id, line);
       } else this.sendCancel(e.response?.id); // cancelled before it began
       return;
     }
@@ -315,9 +315,9 @@ class Voice extends EventEmitter {
       if (this.current && !/cancel/i.test(`${e.error?.code} ${e.error?.message}`)) this.broke(this.current, friendly(0, e.error?.code, e.error?.message).message);
       return;
     }
-    const line = this.lines.get(e.response_id || e.response?.id);
+    const line = this.replies.get(e.response_id || e.response?.id);
     if (e.type === 'response.done') {
-      this.lines.delete(e.response?.id);
+      this.replies.delete(e.response?.id);
       this.charge(e.response?.usage);
     }
     if (!line || line.cancelled || this.current !== line) return;

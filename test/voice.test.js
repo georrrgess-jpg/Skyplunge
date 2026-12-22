@@ -63,6 +63,17 @@ test('private lines and wrong readings are never kept', async (t) => {
   assert.equal(r.voice.recall('Opening Edge.'), null);
 });
 
+test('waking again after a rest learns the same everyday lines, and nothing else', async (t) => {
+  const r = await rig(t);
+  r.voice.lines = ['Hi there!'];
+  r.voice.warm(null);
+  await r.until(() => r.fake.said.length >= 2);
+  r.voice.rest();
+  r.voice.warm(null);
+  await r.until(() => r.fake.said.length >= 4);
+  assert.ok(r.fake.said.every((l) => ['Hi there!', 'Taking a screenshot.', 'Taking a screenshot and pasting it.', 'Skipping the sign-in screen.'].includes(l)), r.fake.said.join(' / '));
+});
+
 test('stops mid-sentence, and a newer line skips the queue', async (t) => {
   const r = await rig(t);
   r.voice.say('This is a very long explanation that goes on and on and on for a good while.');

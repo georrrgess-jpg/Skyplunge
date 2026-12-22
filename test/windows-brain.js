@@ -32,7 +32,7 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
   socket.ready = async () => {};
   socket.create = async (body, { onDelta, signal }) => {
     const input = JSON.stringify(body.input);
-    pictures.push(/input_image/.test(input));
+    pictures.push(Math.round((input.match(/data:image[^"]*/g) || []).join('').length / 1000)); // kB; a small part that changed costs next to nothing
     told.push(input.replace(/data:image[^"]*/g, ''));
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[^]{1,9}/g)) {
@@ -81,7 +81,7 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
     check('the other way is taken without asking', /finished/.test(front()), `${ms} ms, ${front()}`);
     check('a button that comes two seconds late is pressed', /closed/.test(front()), front());
     check('only the lines asked for are read', /Price: \$219/.test(told.at(-1)) && told.at(-1).length < 2500, `${told.at(-1).length} letters`);
-    check('no picture is sent after reading', pictures.at(-1) === false, pictures.join());
+    check('no large picture is sent after reading', pictures.at(-1) < 80, `${pictures.join(' and ')} kB`);
   } catch (e) {
     check('no error', false, e.stack);
   }

@@ -27,9 +27,13 @@ async function run({ check, parts, input, uia, talk, agent, backend }) {
   const kept = store.items.length;
   try {
     check('skills: the form is there', await until(() => /Bob lesson/.test(title()), 15000), title());
-    const id = input.foreground(), at = async (name) => uia.find(id, [name], { types: new Set([50004, 50000]) });
+    const id = input.foreground(), at = async (name) => {
+      let hit = null; // the first look at a new window can take its time
+      await until(async () => (hit = await uia.find(id, [name], { types: new Set([50004, 50000]) }))?.x !== undefined, 8000);
+      return hit;
+    };
     const [customer, date, password, keep] = [await at('Customer'), await at('Date'), await at('Password'), await at('Keep it')];
-    check('skills: boxes are found by name', customer && date && password && keep);
+    check('skills: boxes are found by name', customer && date && password && keep, JSON.stringify([customer, date, password, keep]).slice(0, 500));
 
     const ready = new Promise((r) => watch.once('ready', () => r(true)));
     teacher.start({ name: 'test lesson' });

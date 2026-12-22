@@ -43,8 +43,20 @@ module.exports = async ({ app, parts, home, windows, talk }) => {
     for (let i = 0; i < 200 && !(windows().home && !windows().home.webContents.isLoading()); i++) await sleep(50);
     const page = windows().home.webContents, js = (s) => page.executeJavaScript(s);
     await sleep(1200);
-    const press = (card, label) => js(`(() => { const g = [...document.querySelectorAll('.group')].find((x) => x.querySelector('h2')?.textContent === ${JSON.stringify(card)}); const all = [...g.querySelectorAll('button')].filter((b) => b.textContent.trim() === ${JSON.stringify(label)}); (all.find((b) => b.classList.contains('main')) || all[0]).click(); })()`);
-    const fill = (label, v) => js(`document.querySelector('input[aria-label=${JSON.stringify(label)}]').value = ${JSON.stringify(v)}; 0`);
+    const pressed = (card, label) => js(`(() => { const g = [...document.querySelectorAll('.group')].find((x) => x.querySelector('h2')?.textContent === ${JSON.stringify(card)}); const all = [...g.querySelectorAll('button')].filter((b) => b.textContent.trim() === ${JSON.stringify(label)}); (all.find((b) => b.classList.contains('main')) || all[0]).click(); })()`);
+    // The page draws itself again after each answer, on a slow machine some time later.
+    const patient = async (go) => {
+      for (let n = 0; ; n++) {
+        try {
+          return await go();
+        } catch (e) {
+          if (n > 60) throw e;
+          await sleep(100);
+        }
+      }
+    };
+    const press = (card, label) => patient(() => pressed(card, label));
+    const fill = (label, v) => patient(() => js(`document.querySelector('input[aria-label=${JSON.stringify(label)}]').value = ${JSON.stringify(v)}; 0`));
     const until = async (what, ms = 15000) => {
       for (const end = Date.now() + ms; Date.now() < end && !what();) await sleep(50);
       return !!what();

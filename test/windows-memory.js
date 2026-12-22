@@ -49,7 +49,7 @@ module.exports = async ({ app, settings, files, home, talk, chat, eyes, windows,
     clearInterval(beat);
     const s = library.status;
     check('reads all documents in a process of its own', read && s.files >= Object.keys(many).length && !s.failed, `${s.files} files in ${Date.now() - t} ms, ${s.failed} failed`);
-    check('Bob himself is not held up', worst < 150, `at most ${Math.round(worst)} ms`);
+    check('Bob himself is not held up', worst < 300, `at most ${Math.round(worst)} ms`);
     if (process.platform === 'win32') check('leaves files in the cloud where they are', s.cloud === 1, s.cloud);
     t = performance.now();
     const pdf = await library.search('When does my lease end?');

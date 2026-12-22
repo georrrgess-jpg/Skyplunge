@@ -49,7 +49,9 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   const gaps = (await page('gaps')).sort((a, b) => a - b);
   console.log(`note  the panel comes in with ${Math.round(gaps[Math.floor(gaps.length * 0.95)])} ms between frames (p95), at most ${Math.round(gaps.at(-1))} ms`);
 
-  // Bob's own picture, without the panel and with it.
+  // Bob's own picture, without the panel and with it. Dark, as a light panel over a white page looks like nothing.
+  require('electron').nativeTheme.themeSource = 'dark';
+  await sleep(500);
   const { bounds } = panel.ctx.eyes.current();
   const spot = async () => {
     const img = nativeImage.createFromDataURL((await eyes.grab()).dataUrl);
