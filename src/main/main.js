@@ -99,7 +99,9 @@ const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.wi
 
 function placeIsland() {
   const { bounds } = eyes.current();
-  island.setBounds({ x: Math.round(bounds.x + (bounds.width - ISLAND.width) / 2), y: bounds.y, ...ISLAND });
+  // Never wider or taller than the screen, however small it is or however large its scale.
+  const width = Math.min(ISLAND.width, bounds.width), height = Math.min(ISLAND.height, bounds.height);
+  island.setBounds({ x: Math.round(bounds.x + (bounds.width - width) / 2), y: bounds.y, width, height });
 }
 
 function placeAll() {
@@ -110,10 +112,11 @@ function placeAll() {
 
 function openSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) return settingsWindow.show(), settingsWindow.focus();
+  const room = screen.getPrimaryDisplay().workAreaSize; // a small screen, or an ordinary one at 150%, has less than the page would like
   settingsWindow = makeWindow('settings', {
-    width: 1000, height: 740, minWidth: 820, minHeight: 560, title: 'Bob settings', backgroundColor: '#1a1230',
+    width: Math.min(1000, room.width), height: Math.min(740, room.height), minWidth: 460, minHeight: 360, title: 'Bob settings', backgroundColor: '#0c0d12',
     icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
-    ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#d6cbf0', height: 40 } } : {}),
+    ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#c9ccd6', height: 40 } } : {}),
   });
   settingsWindow.once('ready-to-show', () => settingsWindow.show());
 }
@@ -225,6 +228,7 @@ function wire() {
     tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
   });
   for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs']) talk.on(ch, (v) => send(island, ch, v));
+  agent.on('spent', (s) => send(island, 'spent', s));
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');

@@ -52,10 +52,10 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
   };
   const captions = [];
-  let approvals = [], approve = false;
+  let approvals = [], approve = false, byHand = false;
   talk.on('caption', (c) => captions.push(c));
   talk.on('approval', (a) => {
-    if (!a) return;
+    if (!a || byHand) return;
     approvals.push(a.question);
     setTimeout(() => agent.answer(approve), 150);
   });
@@ -333,7 +333,67 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     check('goes quiet when you talk over him', speaking[1]?.[0] === '', `${speaking[1]?.[1] - t} ms`);
     talk.speechEnd(false);
     rest();
+    // Nothing on the bar moves while he rests, so it must not cost anything either.
+    await sleep(2500);
+    const cpu = () => app.getAppMetrics().find((m) => m.pid === windows().island.webContents.getOSProcessId()).cpu.cumulativeCPUUsage;
+    const spentAt = cpu();
+    await sleep(4000);
+    const resting = ((cpu() - spentAt) / 4) * 100;
+    check('the bar uses no processor time at rest', resting < 1, `${resting.toFixed(2)}% of one core`);
+
+    // The mouse is flung to the very top edge of the screen: he must come out once, stay, and take the click.
+    const rects = [];
+    require('electron').ipcMain.on('island:rect', (_e, r) => rects.push(r.height));
+    backend.moveTo(b.x + Math.round(b.width / 2), b.y);
+    input.bobMovedLast = false; // it is the user's hand this time
+    await sleep(1500);
+    check('he does not flicker with the mouse at the top edge', rects.length === 1, `${rects.length} changes`);
+    backend.button('left', true);
+    backend.button('left', false);
+    await sleep(600);
+    check('a click at the top edge wakes him', talk.active);
+    rest();
+    await sleep(300);
     await wake({ keyboard: true });
+    await sleep(400);
+    // Typing across a question, with a real keyboard: only a yes and Enter is a yes, and a key that is still down says nothing.
+    const page = (code) => windows().island.webContents.executeJavaScript(code);
+    const tap = async (k) => {
+      backend.keyEvent(k, true);
+      await sleep(30);
+      backend.keyEvent(k, false);
+      await sleep(40);
+    };
+    const typed = async (words) => {
+      for (const c of words) await tap(c === ' ' ? 'space' : c);
+    };
+    let told = null;
+    byHand = true;
+    const asks = (question) => {
+      told = null;
+      agent.halted = false;
+      agent.askApproval(question).then((a) => (told = a.yes));
+    };
+    await typed('and then ');
+    asks('Delete the report?');
+    await typed('send it ');
+    await sleep(1200);
+    await tap('enter');
+    check('what you are typing does not answer a question', told === null, `${told}, with “${await page('document.getElementById("text").value')}” in the box`);
+    for (let i = 0; i < 20; i++) await tap('backspace');
+    await typed('yes');
+    backend.keyEvent('enter', true);
+    await sleep(300);
+    const first = told;
+    asks('And the next one?');
+    for (let i = 0; i < 40; i++) {
+      backend.keyEvent('enter', true); // still down
+      await sleep(40);
+    }
+    backend.keyEvent('enter', false);
+    check('a typed yes is a yes, and Enter held down does not answer the next question', first === true && told === null, `${first}, then ${told}`);
+    agent.answer(false);
+    byHand = false;
     setTyping(false);
     await sleep(400);
 

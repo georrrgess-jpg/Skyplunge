@@ -1,0 +1,78 @@
+// What the bar decides without touching the page: how wide it is, which words
+// and suggestions it shows. Kept apart so that it can be tested.
+
+/**
+ * The nearest width whose two edges both land on whole pixels at 100, 125, 150 and 175 percent,
+ * as a bar with half a pixel at each end looks soft.
+ */
+export function snapWidth(want, room) {
+  const max = Math.max(76, room - 16);
+  return room - 8 * Math.ceil((room - Math.min(want, max)) / 8 - 0.999);
+}
+
+/**
+ * The part of the window that takes the mouse. Once the pointer is on it, it reaches up to the edge of the screen,
+ * and it never gets smaller for coming near: a bar that lets go of the pointer it opened for would flicker for ever.
+ */
+export function barRect({ state, hovering, w, h, room }) {
+  const top = state === 'off' || hovering ? 0 : 6;
+  return { x: (room - w) / 2 - 6, y: top, width: w + 12, height: (state === 'off' && !hovering ? 22 : 66 + h) - top };
+}
+
+/** What a click on his face does */
+export const faceLabel = (state) => (state === 'off' ? 'Wake Bob' : 'Bob');
+
+/** Is there any use in telling somebody to say something? */
+export const canHear = ({ voice, muted }) => voice && !muted;
+
+/** What was typed is an answer only if it is nothing but a yes or a no. "Yes send it" might be the start of anything. */
+export const typedAnswer = (words) => /^(yes|no)[.!]*$/i.exec(words.trim())?.[1].toLowerCase() || '';
+
+/** "3¢ this session": quiet, and never more precise than anyone needs. */
+export function money(usd) {
+  if (!(usd > 0)) return '';
+  if (usd < 0.01) return 'under 1¢';
+  return usd < 1 ? `${Math.round(usd * 100)}¢` : `$${usd.toFixed(2)}`;
+}
+
+const count = (n) => (n > 0 ? Math.floor(n) : 0);
+
+/** Adds what the agent reports after each request: { saved: { pictures, parts } }, steps without a new picture of the screen, and with only a part of one. */
+export const addSpent = (sum, { saved } = {}) => ({ pictures: (sum?.pictures || 0) + count(saved?.pictures), parts: (sum?.parts || 0) + count(saved?.parts) });
+
+/**
+ * The cost line under the bar.
+ * @param sum from addSpent, if anything was reported
+ */
+export function costLine(usd, sum) {
+  const cost = money(usd), { pictures = 0, parts = 0 } = sum || {};
+  const shots = (n) => `${n} screenshot${n === 1 ? '' : 's'}`;
+  const saved = pictures ? `${shots(pictures)} skipped${parts ? `, ${parts} trimmed` : ''}` : parts ? `${shots(parts)} trimmed` : '';
+  return { cost: cost ? `${cost[0].toUpperCase()}${cost.slice(1)} this session` : '', saved };
+}
+
+const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
+
+/**
+ * What to offer under the text box: what was typed before, then what suits the program in front, then general ideas.
+ * @returns at most `max` of them, only those with every word begun so far
+ */
+export function suggest(typed, { recent = [], fitting = [], ideas = [], max = 4 } = {}) {
+  const words = plain(typed).split(/\s+/).filter(Boolean);
+  const seen = new Set([plain(typed)]);
+  const out = [];
+  for (const s of [...(words.length ? recent : []), ...fitting, ...ideas]) {
+    const p = plain(s), have = p.split(' ');
+    if (seen.has(p) || !words.every((w) => have.some((h) => h.startsWith(w)))) continue;
+    seen.add(p);
+    out.push(s);
+    if (out.length === max) break;
+  }
+  return out;
+}
+
+/** Jobs that wait behind the one he is doing. */
+export const behind = (jobs) => jobs.filter((j) => j.state === 'waiting' || j.state === 'background').length;
+
+/** "Drawing a cat" is drawing, whatever the state is called. */
+export const isDrawing = (state, detail) => state === 'drawing' || (state === 'acting' && /^(?:drawing|sketching|painting)\b/i.test(detail || ''));

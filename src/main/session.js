@@ -421,8 +421,9 @@ class Session extends EventEmitter {
     if (!this.active) await this.start({ voice: false });
     if (this.agent.approval) {
       const a = classifyAnswer(text);
-      // A "yeah" that began before the question appeared was meant for something else.
-      if (spoken && a === 'yes' && during !== this.agent.approval) return;
+      // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
+      // What is typed as an answer comes with the number of its question instead (island:answer).
+      if (a === 'yes' && during !== this.agent.approval) return;
       if (a === 'yes') return this.agent.answer(true);
       if (a === 'no') return this.agent.answer(false);
       return this.agent.send(text);

@@ -15,10 +15,11 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false });
   await win.loadURL('bob://app/blank');
   const url = await win.webContents.executeJavaScript(`import('/bob.js').then(({ Bob }) => {
-    const b = new Bob(document.getElementById('c'), { size: 356, still: true });
-    b.blink = 0; b.draw(0);
+    const b = new Bob(document.getElementById('c'), { size: 512, still: true, body: 0.96 });
+    Object.assign(b.now, { lit: 1.15, ew: 0.13, eh: 0.24, gap: 0.172, mw: 0.27, mc: 0.1 }); // brighter and bolder than on the bar, as an icon is often tiny
+    b.draw(0);
     const out = new OffscreenCanvas(512, 512);
-    out.getContext('2d').drawImage(b.canvas, 0, 0, b.canvas.width, b.canvas.height, -100, -100, 712, 712);
+    out.getContext('2d').drawImage(b.canvas, 0, 0, 512, 512);
     return out.convertToBlob({ type: 'image/png' }).then((x) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(x); }));
   })`);
   fs.writeFileSync(path.join(ROOT, 'assets', 'icon.png'), Buffer.from(url.split(',')[1], 'base64'));

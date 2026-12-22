@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const RECEIVE = new Set([
-  'state', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'hover', 'mode', 'settings',
+  'state', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'spent', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'ideas', 'capture:call', 'mic', 'duck', 'voice',
 ]);
 const PANEL = /^(tasks|canvas):[a-z]+$/;

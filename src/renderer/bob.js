@@ -1,53 +1,81 @@
-// Bob himself. One set of numbers describes a face; every mood is a different
-// set, and springs carry him between them so he never snaps.
+// Bob himself: a small globe of dark glass with light in it. One set of numbers
+// describes a face; every mood is a different set, and springs carry him between
+// them so he never snaps. He is only drawn when something about him changes.
 import { themeFor } from './themes.js';
 
+// Lengths are parts of his width.
+//   eyes   ew width, eh height, ey place, gap between, arc (1 smiling, -1 closed), lid (0 open, 1 shut), slant (+ focused, - worried), raise (one eye up)
+//   mouth  mw width, mc curve, mo open, my place, smirk
+//   body   lean, lit (how full of light), warm (towards red), sway
 const MOODS = {
-  // eye width/height/height on face/gap, arc = smiling eyes, mouth width/curve/open/height, brow = eyebrow strength and tilt
-  asleep:   { ew: 0.15, eh: 0.024, ey: 0.0, gap: 0.2, arc: 0, mw: 0.13, mc: 0.045, mo: 0, my: 0.2, brow: 0, tilt: 0, warm: 0, sway: 0.3, glow: 0.35 },
-  ready:    { ew: 0.108, eh: 0.215, ey: -0.05, gap: 0.185, arc: 0, mw: 0.27, mc: 0.12, mo: 0, my: 0.15, brow: 0, tilt: 0, warm: 0, sway: 1, glow: 0.6 },
-  hearing:  { ew: 0.125, eh: 0.25, ey: -0.07, gap: 0.19, arc: 0, mw: 0.2, mc: 0.1, mo: 0.05, my: 0.18, brow: 0.7, tilt: -0.1, warm: 0, sway: 0.6, glow: 1 },
-  thinking: { ew: 0.105, eh: 0.19, ey: -0.08, gap: 0.18, arc: 0, mw: 0.13, mc: 0.03, mo: 0, my: 0.19, brow: 1, tilt: 0.25, warm: 0.1, sway: 1.6, glow: 0.8 },
-  acting:   { ew: 0.108, eh: 0.18, ey: -0.05, gap: 0.185, arc: 0, mw: 0.29, mc: 0.13, mo: 0.03, my: 0.14, brow: 0.8, tilt: -0.22, warm: 0, sway: 0.8, glow: 0.9 },
-  happy:    { ew: 0.13, eh: 0.05, ey: -0.05, gap: 0.195, arc: 1, mw: 0.32, mc: 0.12, mo: 0.15, my: 0.09, brow: 0, tilt: 0, warm: 0, sway: 1.3, glow: 1 },
-  wave:     { ew: 0.12, eh: 0.23, ey: -0.06, gap: 0.19, arc: 0, mw: 0.32, mc: 0.12, mo: 0.13, my: 0.1, brow: 0.6, tilt: -0.15, warm: 0, sway: 2, glow: 1 },
-  asking:   { ew: 0.115, eh: 0.23, ey: -0.08, gap: 0.185, arc: 0, mw: 0.1, mc: 0.02, mo: 0.09, my: 0.18, brow: 1, tilt: 0.3, warm: 0.45, sway: 0.8, glow: 0.9 },
-  sorry:    { ew: 0.105, eh: 0.16, ey: -0.02, gap: 0.185, arc: 0, mw: 0.19, mc: -0.09, mo: 0, my: 0.23, brow: 1, tilt: 0.5, warm: 0.6, sway: 0.4, glow: 0.5 },
+  asleep:   { ew: 0.16, eh: 0.05, ey: 0.03, gap: 0.185, arc: -1, lid: 0, slant: 0, raise: 0, mw: 0.09, mc: 0.03, mo: 0, my: 0.175, smirk: 0, lean: 0, lit: 0.12, warm: 0, sway: 0 },
+  ready:    { ew: 0.108, eh: 0.215, ey: -0.045, gap: 0.165, arc: 0, lid: 0, slant: 0, raise: 0, mw: 0.23, mc: 0.085, mo: 0, my: 0.155, smirk: 0, lean: 0, lit: 0.55, warm: 0, sway: 0.5 },
+  quiet:    { ew: 0.112, eh: 0.19, ey: -0.02, gap: 0.165, arc: 0, lid: 0.45, slant: 0, raise: 0, mw: 0.14, mc: 0.02, mo: 0, my: 0.17, smirk: 0, lean: 0, lit: 0.14, warm: 0, sway: 0 },
+  hearing:  { ew: 0.12, eh: 0.25, ey: -0.05, gap: 0.172, arc: 0, lid: 0, slant: 0, raise: 0, mw: 0.16, mc: 0.05, mo: 0.02, my: 0.175, smirk: 0, lean: -0.05, lit: 0.8, warm: 0, sway: 0.4 },
+  watching: { ew: 0.12, eh: 0.235, ey: -0.05, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0, mw: 0.19, mc: 0.07, mo: 0, my: 0.165, smirk: 0, lean: 0, lit: 0.66, warm: 0, sway: 0 },
+  thinking: { ew: 0.105, eh: 0.185, ey: -0.05, gap: 0.16, arc: 0, lid: 0.06, slant: 0, raise: 0.22, mw: 0.095, mc: 0.012, mo: 0, my: 0.175, smirk: 0.008, lean: 0.05, lit: 0.62, warm: 0, sway: 0.9 },
+  acting:   { ew: 0.115, eh: 0.175, ey: -0.035, gap: 0.165, arc: 0, lid: 0.12, slant: 0.09, raise: 0, mw: 0.19, mc: 0.055, mo: 0, my: 0.16, smirk: 0.014, lean: 0, lit: 0.78, warm: 0, sway: 0.4 },
+  drawing:  { ew: 0.11, eh: 0.18, ey: -0.02, gap: 0.16, arc: 0, lid: 0.12, slant: 0.06, raise: 0, mw: 0.09, mc: 0.03, mo: 0, my: 0.17, smirk: 0.012, lean: 0.06, lit: 0.8, warm: 0, sway: 0.4 },
+  happy:    { ew: 0.165, eh: 0.12, ey: -0.05, gap: 0.175, arc: 1, lid: 0, slant: 0, raise: 0, mw: 0.27, mc: 0.075, mo: 0.09, my: 0.11, smirk: 0, lean: 0, lit: 1, warm: 0, sway: 0.8 },
+  wave:     { ew: 0.12, eh: 0.235, ey: -0.05, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0.1, mw: 0.28, mc: 0.08, mo: 0.08, my: 0.115, smirk: 0.015, lean: 0.12, lit: 1, warm: 0, sway: 1 },
+  asking:   { ew: 0.118, eh: 0.235, ey: -0.06, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0.26, mw: 0.05, mc: 0.006, mo: 0.055, my: 0.175, smirk: 0, lean: 0.12, lit: 0.9, warm: 0.1, sway: 0.3 },
+  sorry:    { ew: 0.112, eh: 0.185, ey: -0.01, gap: 0.17, arc: 0, lid: 0.12, slant: -0.42, raise: 0, mw: 0.15, mc: -0.05, mo: 0, my: 0.215, smirk: 0, lean: -0.05, lit: 0.42, warm: 0.8, sway: 0 },
 };
 
 const STATE_MOOD = {
-  off: 'asleep', ready: 'ready', hearing: 'hearing', thinking: 'thinking', acting: 'acting',
-  yielding: 'ready', watching: 'hearing', asking: 'asking', error: 'sorry', done: 'happy', wave: 'wave', happy: 'happy',
+  off: 'asleep', ready: 'ready', muted: 'quiet', hearing: 'hearing', thinking: 'thinking', acting: 'acting', drawing: 'drawing',
+  yielding: 'ready', watching: 'watching', asking: 'asking', error: 'sorry', done: 'happy', wave: 'wave', happy: 'happy',
 };
+const BUSY = new Set(['thinking', 'acting', 'drawing', 'hearing']); // these never stand still
+const QUICK = new Set(['thinking']); // and this one moves fast enough to need every frame
+const QUIET_MS = 1000 / 31; // slow light looks the same at half the work, and he can be busy for minutes. Loudness arrives no faster either
+/** The same moments for everything on the page, so that Bob and his thread share a picture instead of taking turns. */
+export const sameBeat = (a, b) => Math.floor(a / QUIET_MS) === Math.floor(b / QUIET_MS);
+
+/** A question pulses until you have surely seen it. Then its light stands still, however long you leave it open. */
+const PULSE = 5;
+export const pulse = (seconds) => (seconds < PULSE ? Math.sin(seconds * 4.2) * Math.min(1, (PULSE - seconds) / 1.5) : 0);
+export const pulsing = (seconds) => seconds < PULSE;
 
 const TAU = Math.PI * 2;
-const INK = '#2B1030';
-const WHITE = [255, 255, 255];
+const WHITE = [255, 255, 255], RED = [255, 62, 84];
 
 function hexToRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const shade = (c, k) => c.map((v) => Math.round(v * k)); // darker, but no greyer
 const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const bow = (u) => (Math.sqrt(1 - 0.84 * u * u) - 0.4) / 0.6; // an even curve: 1 in the middle, 0 at both ends
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export class Bob {
-  constructor(canvas, { accent = '#FFB020', size = 40, still = false } = {}) {
+  /** @param body his own width, as a part of the canvas; the rest is room for his glow */
+  constructor(canvas, { accent = '#FFB020', size = 40, still = false, body = 0.7 } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.accent = accent;
-    this.level = 0;
-    this.smoothLevel = 0;
+    this.body = body;
+    this.level = 0; // how loud you are, 0 to 1
+    this.voice = null; // how loud he is; null when nobody can measure it
+    this.smoothLevel = this.smoothVoice = 0;
     this.look = { x: 0, y: 0 };
     this.eye = { x: 0, y: 0 };
+    this.glance = null;
     this.now = { ...MOODS.ready };
     this.vel = Object.fromEntries(Object.keys(this.now).map((k) => [k, 0]));
     this.bounce = this.bounceV = 0;
-    this.blink = 0;
+    this.blink = this.wink = 0;
     this.nextBlink = 1.4;
-    this.hand = 0;
+    this.nextFancy = 14;
+    this.orbit = this.sweep = 0; // how much of each light is showing
+    this.phase = 0.4;
     this.sparks = [];
+    this.kept = {};
+    this.pokes = 0;
     this.mood = 'ready';
+    this.calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.resize(size);
     this.still = still;
     if (!still) this.start();
@@ -56,314 +84,505 @@ export class Bob {
   set accent(hex) {
     const t = themeFor(hex);
     this.tones = [t.a, t.b, t.c].map(hexToRgb);
+    this.wake?.();
   }
 
-  resize(size) {
-    const dpr = Math.max(2, window.devicePixelRatio || 1);
+  resize(size = this.size) {
+    const dpr = window.devicePixelRatio || 1;
+    this.dpr = dpr;
     this.size = size;
-    this.canvas.width = this.canvas.height = Math.round(size * dpr);
-    this.canvas.style.width = this.canvas.style.height = `${size}px`;
+    // One canvas pixel for each screen pixel is sharpest; an ordinary screen gets twice that, for smooth edges.
+    const px = Math.round(size * dpr);
+    this.canvas.width = this.canvas.height = px * (dpr < 1.2 ? 2 : 1);
+    this.canvas.style.width = this.canvas.style.height = `${px / dpr}px`;
+    this.wake?.();
   }
 
   setState(state) {
     const mood = STATE_MOOD[state] || 'ready';
     if (mood === this.mood) return;
+    const was = this.mood;
     this.mood = mood;
-    this.bounceV += mood === 'happy' || mood === 'wave' ? 6 : mood === 'asleep' ? 0 : 2.6;
-    if (mood === 'happy' || mood === 'wave') this.burst();
-    if (mood !== 'asleep') this.nextBlink = Math.min(this.nextBlink, 0.25);
+    this.moodAt = performance.now();
+    this.glance = null;
+    if (!this.calm?.matches) {
+      this.bounceV += mood === 'happy' || mood === 'wave' ? 5.4 : mood === 'asleep' || mood === 'quiet' ? 0 : was === 'asleep' ? 4 : 1.8;
+      if (mood === 'happy' || mood === 'wave') this.burst();
+    }
+    if (mood === 'wave') this.winkSoon = 0.75;
+    if (mood !== 'asleep') this.nextBlink = Math.min(this.nextBlink, 0.3);
+    this.wake();
   }
 
-  burst(n = 12) {
+  /** Small lights that float off him when he is pleased. */
+  burst(n = 9) {
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + Math.random() * 0.4;
-      const v = 0.55 + Math.random() * 0.5;
-      this.sparks.push({ x: Math.cos(a) * 0.86, y: Math.sin(a) * 0.86, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.3, life: 1, r: 0.05 + Math.random() * 0.055, tone: i % 3, star: i % 2 === 0, spin: Math.random() * 3 });
+      const a = -Math.PI * (0.06 + (0.88 * (i + Math.random() * 0.7)) / n);
+      const v = 0.42 + Math.random() * 0.5;
+      this.sparks.push({ x: Math.cos(a) * 0.95, y: Math.sin(a) * 0.95, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, r: 0.022 + Math.random() * 0.036, tone: i % 3 });
     }
+    this.wake();
+  }
+
+  /** You touched him. */
+  poke() {
+    this.pokes = performance.now() - (this.pokedAt || 0) < 1500 ? this.pokes + 1 : 1;
+    this.pokedAt = performance.now();
+    if (!this.calm?.matches) this.bounceV -= 5;
+    this.laugh = this.pokes > 2 ? 1.5 : 0.7;
+    if (this.pokes === 3 && !this.calm?.matches) this.burst(7);
+    this.wake();
   }
 
   /** Direction to look in, each axis from -1 to 1. */
   lookAt(x, y) {
-    this.look = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
+    const to = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+    if (Math.abs(to.x - this.look.x) + Math.abs(to.y - this.look.y) < 0.015) return;
+    this.look = to;
+    this.glance = null;
+    if (this.mood !== 'asleep') this.wake();
   }
 
+  set level(v) {
+    this._level = v;
+    if (v > 0.03) this.wake?.();
+  }
+  get level() {
+    return this._level;
+  }
+  set speaking(on) {
+    this._speaking = on;
+    if (on) this.wake?.();
+  }
+  get speaking() {
+    return this._speaking;
+  }
+
+  // ----------------------------------------------------------------- time ---
   start() {
-    let last = performance.now(), n = 0;
-    const frame = (t) => {
-      this.raf = requestAnimationFrame(frame);
-      // Asleep, he needs a few frames a second; waiting, half of them will do.
-      const every = this.mood === 'asleep' ? 6 : this.mood === 'ready' && this.smoothLevel < 0.03 && !this.sparks.length && !this.speaking ? 2 : 1;
-      if (++n % every) return;
-      const dt = Math.min(0.05, (t - last) / 1000);
-      last = t;
-      this.step(dt, t / 1000);
-      this.draw(t / 1000);
-    };
-    this.raf = requestAnimationFrame(frame);
+    this.running = true;
+    this.last = performance.now();
+    this.wake();
   }
 
   stop() {
+    this.running = false;
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.timer);
+    this.raf = null;
+  }
+
+  /** Something changed, so draw until he is at rest again. */
+  wake() {
+    if (!this.running || this.raf) return;
+    clearTimeout(this.timer);
+    this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  frame(t) {
+    this.raf = null;
+    if (!this.running) return;
+    if (this.dpr !== (window.devicePixelRatio || 1)) {
+      this.resize();
+      cancelAnimationFrame(this.raf); // it asks for a picture, and this is one already
+      this.raf = null;
+    }
+    const since = t - this.last;
+    const lively = this.lively();
+    if (!lively && sameBeat(t, this.last)) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
+    this.last = t;
+    this.step(clamp(since / 1000, 0.001, 0.05), t / 1000);
+    this.draw(t / 1000);
+    if (lively || this.moving()) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
+    // Nothing moves. Sleep until the next blink or whim, and draw nothing until then.
+    if (this.mood === 'asleep' || this.calm?.matches) return;
+    const wait = Math.max(0.05, Math.min(this.nextBlink, this.nextFancy));
+    this.timer = setTimeout(() => {
+      this.nextBlink -= wait;
+      this.nextFancy -= wait;
+      this.last = performance.now() - 16;
+      this.wake();
+    }, wait * 1000);
+  }
+
+  /** Is he doing something that needs every frame? */
+  lively() {
+    return (QUICK.has(this.mood) && !this.calm?.matches) || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
+  }
+
+  moving() {
+    if (((BUSY.has(this.mood) || (this.mood === 'asking' && pulsing(this.age(this.last / 1000)))) && !this.calm?.matches) || this.speaking || this.smoothLevel > 0.02) return true;
+    if (this.blink > 0 || this.wink > 0 || this.winkSoon > 0 || this.fancy || Math.abs(this.bounce) + Math.abs(this.bounceV) > 0.004) return true;
+    if (this.orbit + this.sweep > 0.01) return true;
+    const to = this.gaze(0);
+    if (Math.abs(to.x - this.eye.x) + Math.abs(to.y - this.eye.y) > 0.006) return true;
+    const target = MOODS[this.mood];
+    return Object.keys(target).some((k) => Math.abs(target[k] - this.now[k]) > 0.0015 || Math.abs(this.vel[k]) > 0.004);
+  }
+
+  /** For how many seconds he has been looking like this */
+  age(t) {
+    return t - (this.moodAt || 0) / 1000;
+  }
+
+  gaze(t) {
+    if (this.calm?.matches) t = 0;
+    if (this.mood === 'asleep') return { x: 0, y: 0 };
+    if (this.mood === 'thinking') return { x: 0.34 + Math.sin(t * 1.4) * 0.3, y: -0.62 + Math.cos(t * 1.1) * 0.12 };
+    if (this.mood === 'drawing') return { x: 0.55 + Math.cos(t * 3.4) * 0.28, y: 0.42 + Math.sin(t * 6.8) * 0.2 };
+    if (this.mood === 'asking') return { x: this.look.x * 0.4, y: 0.12 };
+    return this.glance || this.look;
   }
 
   step(dt, t) {
-    const target = MOODS[this.mood];
+    const target = MOODS[this.mood], calm = this.calm?.matches;
     for (const k of Object.keys(target)) {
-      const a = (target[k] - this.now[k]) * 210 - this.vel[k] * 21;
-      this.vel[k] += a * dt;
-      this.now[k] += this.vel[k] * dt;
+      if (calm) {
+        this.now[k] = target[k];
+        this.vel[k] = 0;
+        continue;
+      }
+      // Two half steps keep the spring steady when a frame comes late.
+      for (let i = 0; i < 2; i++) {
+        this.vel[k] += ((target[k] - this.now[k]) * 300 - this.vel[k] * 25) * (dt / 2);
+        this.now[k] += this.vel[k] * (dt / 2);
+      }
     }
-    this.bounceV += (-this.bounce * 260 - this.bounceV * 13) * dt;
-    this.bounce += this.bounceV * dt;
-    this.smoothLevel += (this.level - this.smoothLevel) * Math.min(1, dt * (this.level > this.smoothLevel ? 26 : 9));
-    this.hand += ((this.mood === 'wave' ? 1 : 0) - this.hand) * Math.min(1, dt * 11);
+    for (let i = 0; i < 2; i++) {
+      this.bounceV += (-this.bounce * 300 - this.bounceV * 14) * (dt / 2);
+      this.bounce += this.bounceV * (dt / 2);
+    }
+    const ease = (from, to, rate) => from + (to - from) * Math.min(1, dt * rate);
+    this.smoothLevel = ease(this.smoothLevel, this.level, this.level > this.smoothLevel ? 26 : 8);
+    if (this.smoothLevel < 0.004) this.smoothLevel = 0;
+    const own = !this.speaking ? 0 : this.voice ?? Math.max(0, 0.4 + 0.34 * Math.sin(t * 13.3) + 0.26 * Math.sin(t * 21.7 + 1));
+    this.smoothVoice = ease(this.smoothVoice, own, 24);
+    for (const [k, on, rate] of [['orbit', this.mood === 'thinking', 7], ['sweep', this.mood === 'acting' || this.mood === 'drawing', 7]]) {
+      this[k] = ease(this[k], on && !calm ? 1 : 0, rate);
+      if (!on && this[k] < 0.01) this[k] = 0;
+    }
+    if (!calm) this.phase += dt * (this.mood === 'thinking' ? 2 : this.mood === 'acting' ? 1.5 : this.mood === 'asleep' ? 0.1 : 0.5 + this.smoothLevel * 2);
 
     for (const s of this.sparks) {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      s.vy += 1.1 * dt;
-      s.vx *= 1 - 1.6 * dt;
+      s.vx *= 1 - 1.9 * dt;
+      s.vy = s.vy * (1 - 1.9 * dt) - 0.1 * dt;
       s.life -= dt * 1.25;
     }
     if (this.sparks.length) this.sparks = this.sparks.filter((s) => s.life > 0);
 
-    let { x, y } = this.look;
-    if (this.mood === 'thinking') {
-      x = Math.sin(t * 2.1) * 0.75;
-      y = -0.55 + Math.cos(t * 1.3) * 0.2;
-    }
-    const ease = Math.min(1, dt * 12);
-    this.eye.x += (x - this.eye.x) * ease;
-    this.eye.y += (y - this.eye.y) * ease;
+    const to = this.gaze(t);
+    this.eye.x = ease(this.eye.x, to.x, 13);
+    this.eye.y = ease(this.eye.y, to.y, 13);
 
+    this.laugh = Math.max(0, (this.laugh || 0) - dt);
+    if (this.winkSoon > 0 && (this.winkSoon -= dt) <= 0) this.wink = 1;
+    this.wink = Math.max(0, this.wink - dt * 3.2);
     this.nextBlink -= dt;
     if (this.nextBlink <= 0) {
-      this.blink = 1;
-      this.nextBlink = Math.random() < 0.18 ? 0.22 : 2.2 + Math.random() * 3.4;
+      if (this.mood !== 'asleep') this.blink = 1;
+      this.nextBlink = Math.random() < 0.16 ? 0.24 : 2.4 + Math.random() * 3.8;
     }
-    this.blink = Math.max(0, this.blink - dt * 7.5);
+    this.blink = Math.max(0, this.blink - dt * 6.6);
+    this.whim(dt);
   }
 
+  /** Now and then, with nothing to do, he does something small of his own accord. */
+  whim(dt) {
+    if (this.fancy) {
+      this.fancy.left -= dt;
+      const f = this.fancy;
+      if (f.look) this.glance = f.look[Math.min(f.look.length - 1, Math.floor((1 - f.left / f.time) * f.look.length))];
+      if (f.left <= 0) this.fancy = this.glance = null;
+      return;
+    }
+    if (this.mood !== 'ready') return void (this.nextFancy = Math.max(this.nextFancy, 9));
+    this.nextFancy -= dt;
+    if (this.nextFancy > 0) return;
+    this.nextFancy = 11 + Math.random() * 16;
+    const pick = Math.random();
+    if (pick < 0.5) this.fancy = { time: 2.2, left: 2.2, look: [{ x: -0.75, y: -0.1 }, { x: 0.8, y: 0.05 }, this.look] };
+    else if (pick < 0.68) this.wink = 1;
+    else if (pick < 0.84) this.bounceV += 2.6;
+    else this.fancy = { time: 1.6, left: 1.6 }; // the light in him takes a turn
+  }
+
+  // -------------------------------------------------------------- picture ---
   draw(t) {
     const { ctx, now: f } = this;
-    const S = this.canvas.width, R = S * 0.35, lvl = this.smoothLevel;
-    const [a, b, c] = this.tones;
-    const red = [255, 74, 92];
-    const A = mix(a, red, Math.max(0, f.warm) * 0.45), B = mix(b, red, Math.max(0, f.warm) * 0.5), C = c;
+    const S = this.canvas.width, R = (S * this.body) / 2, calm = this.calm?.matches;
+    const lvl = this.smoothLevel, talk = this.smoothVoice;
+    const [a, b, c] = this.tones.map((tone, i) => mix(tone, RED, Math.max(0, f.warm) * [0.55, 0.85, 0.5][i]));
+    const lit = clamp(f.lit + lvl * 0.3 + talk * 0.18 + (this.laugh > 0 ? 0.2 : 0) + (this.mood === 'asking' && !calm ? pulse(this.age(t)) * 0.12 : 0), 0, 1.15);
 
     ctx.clearRect(0, 0, S, S);
     ctx.save();
     ctx.translate(S / 2, S / 2);
 
-    // The light he gives off
-    const aura = ctx.createRadialGradient(0, 0, R * 0.8, 0, 0, S / 2);
-    aura.addColorStop(0, css(B, 0.55 * f.glow));
-    aura.addColorStop(0.45, css(C, 0.2 * f.glow));
-    aura.addColorStop(1, css(C, 0));
-    ctx.fillStyle = this.still ? 'transparent' : aura;
-    ctx.fillRect(-S / 2, -S / 2, S, S);
-
-    // Rings for your voice, and for his
-    const loud = Math.max(lvl, this.speaking ? 0.25 + Math.abs(Math.sin(t * 9)) * 0.2 : 0);
-    if (loud > 0.02) {
-      for (const [i, tone] of [C, B].entries()) {
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.min(S * 0.485, R * (1.1 + loud * (0.32 - i * 0.16))), 0, TAU);
-        ctx.fillStyle = css(tone, 0.3 * Math.min(1, loud * 3));
-        ctx.fill();
-      }
-    }
-
-    if (this.mood === 'thinking') {
-      for (let i = 0; i < 3; i++) {
-        const p = t * 3.1 + (i * TAU) / 3;
-        ctx.beginPath();
-        ctx.arc(Math.cos(p) * R * 1.27, Math.sin(p) * R * 1.27, R * (0.075 + 0.02 * Math.sin(t * 6 + i)), 0, TAU);
-        ctx.fillStyle = css(mix([A, B, C][i], WHITE, 0.25));
-        ctx.fill();
-      }
+    if (!this.still) {
+      const loud = Math.max(lvl, talk * 0.8);
+      ctx.drawImage(this.keep('aura', S, [lit * 0.6, loud, ...b, ...c], (g) => this.drawAura(g, S, R, lit, b, c, loud)), -S / 2, -S / 2);
+      this.drawRing(ctx, S, R, loud, b);
     }
 
     // Breathing, bounce and voice all squash the same body.
-    const sq = Math.sin(t * 1.7) * 0.012 + this.bounce * 0.55 + lvl * 0.05;
+    const breath = this.mood === 'asleep' || calm ? 0 : Math.sin(this.phase * 2.2) * 0.008;
+    const sq = breath + this.bounce * 0.5 + lvl * 0.035 + (this.laugh > 0 && !calm ? Math.sin(t * 26) * 0.03 * Math.min(1, this.laugh * 2) : 0);
     ctx.save();
-    ctx.translate(Math.sin(t * 0.9) * S * 0.006 * f.sway, Math.sin(t * 1.7) * S * 0.008 - this.bounce * S * 0.09);
-    ctx.rotate(Math.sin(t * 1.1) * 0.035 * f.sway + this.eye.x * 0.05);
+    ctx.translate(0, -this.bounce * S * 0.07);
     ctx.scale(1 - sq * 0.6, 1 + sq);
-
-    if (this.hand > 0.02) this.drawHand(ctx, R, t, A, B);
-
-    // Body: three colours running round him, lit from the top left
-    const spin = Math.sin(t * 0.5) * 0.35;
-    const g = ctx.createLinearGradient(-R * Math.cos(0.9 + spin), -R * Math.sin(0.9 + spin), R * Math.cos(0.9 + spin), R * Math.sin(0.9 + spin));
-    g.addColorStop(0, css(mix(A, WHITE, 0.12)));
-    g.addColorStop(0.42, css(A));
-    g.addColorStop(0.75, css(B));
-    g.addColorStop(1, css(C));
-    ctx.beginPath();
-    ctx.arc(0, 0, R, 0, TAU);
-    ctx.fillStyle = g;
-    ctx.fill();
+    if (this.orbit > 0.02) this.drawOrbit(ctx, R, t, a, c, true);
+    const D = Math.ceil(R) * 2;
+    ctx.drawImage(this.keep('glass', D, [lit, this.phase * 0.4, ...a, ...b, ...c], (g) => this.drawGlass(g, R, lit, a, b, c)), -D / 2, -D / 2);
+    if (this.sweep > 0.02) this.drawSweep(ctx, R, a, c);
     ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.985, 0, TAU);
     ctx.clip();
-    const glow = (x, y, r, tone, alpha) => {
-      const q = ctx.createRadialGradient(x, y, 0, x, y, r);
-      q.addColorStop(0, css(tone, alpha));
-      q.addColorStop(1, css(tone, 0));
-      ctx.fillStyle = q;
+    ctx.rotate(f.lean + (calm ? 0 : Math.sin(this.phase * 1.3) * 0.02 * f.sway));
+    this.drawFace(ctx, R, f, lit, talk, a);
+    ctx.restore();
+    this.drawShine(ctx, R, lit, a);
+    if (this.orbit > 0.02) this.drawOrbit(ctx, R, t, a, c, false);
+    ctx.restore();
+
+    for (const s of this.sparks) {
+      const r = s.r * R * (0.6 + s.life * 0.6), x = s.x * R, y = s.y * R;
+      this.spot(ctx, x, y, r * 3.4, [a, b, c][s.tone], 0.5 * Math.min(1, s.life * 1.5));
+      ctx.fillStyle = css(mix([a, b, c][s.tone], WHITE, 0.6), Math.min(1, s.life * 1.6));
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Painting light is the dear part, and it wanders slowly. So it is kept, and painted anew only when it would look different.
+   * @param key what it depends on: numbers from 0 to 1, or colours from 0 to 255
+   */
+  keep(name, size, key, paint) {
+    const had = this.kept[name];
+    if (had?.size === size && had.key.every((v, i) => Math.abs(v - key[i]) < (i < 2 ? 0.03 : 4))) return had.canvas;
+    const canvas = had?.canvas || new OffscreenCanvas(size, size);
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, size, size);
+    g.translate(size / 2, size / 2);
+    paint(g);
+    this.kept[name] = { canvas, size, key };
+    return canvas;
+  }
+
+  /** A soft round patch of light. */
+  spot(ctx, x, y, r, tone, alpha, core = 0.45, left = 0.38) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, css(tone, alpha));
+    g.addColorStop(core, css(tone, alpha * left));
+    g.addColorStop(1, css(tone, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  /** The light he gives off, which swells with your voice and with his. */
+  drawAura(ctx, S, R, lit, b, c, loud) {
+    const reach = Math.min(S / 2, R * (1.24 + lit * 0.2 + loud * 0.12));
+    const g = ctx.createRadialGradient(0, 0, R * 0.9, 0, 0, reach);
+    g.addColorStop(0, css(b, Math.min(0.75, 0.42 * lit + loud * 0.3)));
+    g.addColorStop(0.4, css(mix(b, c, 0.6), Math.min(0.4, 0.15 * lit + loud * 0.16)));
+    g.addColorStop(1, css(c, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(-S / 2, -S / 2, S, S);
+  }
+
+  /** A fine ring that opens with the sound. */
+  drawRing(ctx, S, R, loud, b) {
+    if (loud < 0.03) return;
+    ctx.strokeStyle = css(mix(b, WHITE, 0.35), Math.min(0.75, loud * 1.1));
+    ctx.lineWidth = R * 0.035;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.min(S * 0.485, R * (1.05 + loud * 0.24)), 0, TAU);
+    ctx.stroke();
+  }
+
+  /** Dark glass with the light held in its wall. The fuller of light he is, the further in it reaches. */
+  drawGlass(ctx, R, lit, a, b, c) {
+    const p = this.phase, soft = 0.4 + 0.6 * lit, heart = mix(b, c, 0.5);
+    const all = (style) => {
+      ctx.fillStyle = style;
       ctx.fillRect(-R, -R, R * 2, R * 2);
     };
-    glow(-R * 0.4, -R * 0.5, R * 1.0, mix(A, WHITE, 0.75), 0.75);
-    glow(R * 0.25, R * 1.1, R * 0.8, mix(C, WHITE, 0.65), 0.6);
-    // Glass edge
-    const rim = ctx.createLinearGradient(-R * 0.75, -R * 0.75, R * 0.35, R * 0.35);
-    rim.addColorStop(0, 'rgba(255,255,255,0.6)');
-    rim.addColorStop(0.75, 'rgba(255,255,255,0)');
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = R * 0.07;
+    all(css(shade(heart, 0.1 + 0.32 * lit)));
+    // Three colours wander round the inside.
+    const at = (angle, r) => [Math.cos(angle) * R * r, Math.sin(angle) * R * r];
+    this.spot(ctx, ...at(2.05 + Math.sin(p) * 0.35, 0.98), R * (1.1 + lit * 0.4), a, soft, 0.45, 0.5);
+    this.spot(ctx, ...at(0.1 + Math.sin(p * 0.8 + 1) * 0.45, 1.02), R * (1 + lit * 0.4), c, soft, 0.48, 0.46);
+    this.spot(ctx, ...at(3.7 + Math.sin(p * 0.7 + 2) * 0.4, 1.05), R * (0.95 + lit * 0.4), b, soft, 0.48, 0.46);
+    // The wall glows evenly, brightest at the very edge.
+    const g = ctx.createRadialGradient(0, -R * 0.06, R * 0.5, 0, 0, R);
+    g.addColorStop(0, css(b, 0));
+    g.addColorStop(0.6, css(b, 0.16 * soft));
+    g.addColorStop(0.88, css(mix(b, a, 0.35), 0.7 * soft));
+    g.addColorStop(1, css(mix(a, WHITE, 0.2), 0.9 * soft));
+    all(g);
+    // Behind the face it stays deep, so that his eyes always read.
+    this.spot(ctx, 0, -R * 0.04, R * 0.84, shade(heart, 0.12 + 0.16 * lit), 0.92 - 0.42 * lit, 0.6, 0.6);
+    // Cut out once, at the end: cutting each layer would make the edge hard.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.arc(0, 0, R * 0.965, 0, TAU);
-    ctx.stroke();
-    ctx.restore();
-    // Shine
-    ctx.fillStyle = 'rgba(255,255,255,.78)';
-    ctx.beginPath();
-    ctx.ellipse(-R * 0.47, -R * 0.65, R * 0.2, R * 0.095, -0.62, 0, TAU);
+    ctx.arc(0, 0, R - 0.5, 0, TAU);
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(-R * 0.72, -R * 0.4, R * 0.045, 0, TAU);
-    ctx.fill();
-
-    this.drawFace(ctx, R * 2, t, f);
-    ctx.restore();
-
-    this.drawExtras(ctx, R, t, [A, B, C]);
-    ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
   }
 
-  drawHand(ctx, R, t, A, B) {
-    const k = this.hand;
+  /** At work: a bright stretch of light runs round the rim. */
+  drawSweep(ctx, R, a, c) {
+    const s = ctx.createConicGradient(this.phase * 2.6, 0, 0);
+    s.addColorStop(0, css(a, 0));
+    s.addColorStop(0.2, css(mix(a, WHITE, 0.55), 0.95 * this.sweep));
+    s.addColorStop(0.26, css(a, 0));
+    s.addColorStop(0.5, css(c, 0));
+    s.addColorStop(0.72, css(mix(c, WHITE, 0.3), 0.6 * this.sweep));
+    s.addColorStop(0.77, css(c, 0));
+    ctx.strokeStyle = s;
+    ctx.lineWidth = R * 0.145;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.92, 0, TAU);
+    ctx.stroke();
+  }
+
+  /** What the glass reflects of the room. */
+  drawShine(ctx, R, lit, a) {
+    // The dome: pale at the top, gone by the brow.
     ctx.save();
-    ctx.translate(R * (0.8 + 0.22 * k), -R * 0.12 * k);
-    ctx.rotate(0.5 + Math.sin(t * 13) * 0.42 * k);
-    ctx.scale(k, k);
-    ctx.fillStyle = css(mix(B, A, 0.4));
     ctx.beginPath();
-    ctx.roundRect(-R * 0.15, -R * 0.62, R * 0.3, R * 0.7, R * 0.15);
-    ctx.fill();
-    ctx.fillStyle = css(mix(A, WHITE, 0.2));
+    ctx.arc(0, 0, R * 0.93, 0, TAU);
+    ctx.clip();
+    const dome = ctx.createLinearGradient(0, -R * 0.95, 0, -R * 0.42);
+    dome.addColorStop(0, 'rgba(255,255,255,0.34)');
+    dome.addColorStop(1, 'rgba(255,255,255,0.02)');
+    ctx.fillStyle = dome;
     ctx.beginPath();
-    ctx.arc(0, -R * 0.56, R * 0.22, 0, TAU);
-    ctx.arc(-R * 0.2, -R * 0.44, R * 0.09, 0, TAU);
+    ctx.ellipse(-R * 0.08, -R * 0.78, R * 0.66, R * 0.33, -0.14, 0, TAU);
     ctx.fill();
     ctx.restore();
-  }
-
-  drawFace(ctx, D, t, f) {
-    ctx.translate(this.eye.x * D * 0.075, this.eye.y * D * 0.055);
-    ctx.fillStyle = 'rgba(255,48,110,.36)';
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(s * D * (f.gap + 0.105), D * 0.115, D * 0.068, D * 0.044, 0, 0, TAU);
-      ctx.fill();
-    }
-
-    const shut = this.mood === 'asleep' ? 0 : Math.sin(Math.min(1, this.blink) * Math.PI);
-    ctx.fillStyle = ctx.strokeStyle = INK;
-    ctx.lineCap = ctx.lineJoin = 'round';
-    for (const s of [-1, 1]) {
-      const ex = s * D * f.gap, ey = D * f.ey;
-      if (f.arc > 0.5) {
-        ctx.lineWidth = D * 0.056;
-        ctx.beginPath();
-        ctx.moveTo(ex - D * 0.075, ey + D * 0.035);
-        ctx.quadraticCurveTo(ex, ey - D * 0.1, ex + D * 0.075, ey + D * 0.035);
-        ctx.stroke();
-      } else {
-        const w = D * Math.max(0.02, f.ew), h = D * Math.max(0.024, f.eh * (1 - shut * 0.9));
-        ctx.beginPath();
-        ctx.roundRect(ex - w / 2, ey - h / 2, w, h, Math.min(w, h) / 2);
-        ctx.fill();
-        if (h > D * 0.1) {
-          ctx.fillStyle = '#fff';
-          ctx.beginPath();
-          ctx.arc(ex + w * 0.1, ey - h * 0.24, w * 0.24, 0, TAU);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,.6)';
-          ctx.beginPath();
-          ctx.arc(ex - w * 0.14, ey + h * 0.24, w * 0.12, 0, TAU);
-          ctx.fill();
-          ctx.fillStyle = INK;
-        }
-      }
-      if (f.brow > 0.05) {
-        ctx.globalAlpha = Math.min(1, f.brow);
-        ctx.lineWidth = D * 0.032;
-        const by = ey - D * (f.eh / 2 + 0.065), lift = D * 0.045 * f.tilt;
-        ctx.beginPath();
-        ctx.moveTo(ex - D * 0.05, by + s * lift);
-        ctx.quadraticCurveTo(ex, by - D * 0.022, ex + D * 0.05, by - s * lift);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    const mw = D * f.mw, my = D * f.my, curve = D * f.mc;
-    const open = D * Math.max(0, f.mo + (this.speaking ? 0.05 + Math.abs(Math.sin(t * 13)) * 0.09 : 0));
-    ctx.lineWidth = D * 0.05;
+    // The edge catches light at the top left, and his own at the bottom right.
+    const rim = ctx.createLinearGradient(-R * 0.62, -R * 0.78, R * 0.6, R * 0.8);
+    rim.addColorStop(0, 'rgba(255,255,255,0.95)');
+    rim.addColorStop(0.28, 'rgba(255,255,255,0.12)');
+    rim.addColorStop(0.7, css(mix(a, WHITE, 0.5), 0.05 + 0.15 * lit));
+    rim.addColorStop(1, css(mix(a, WHITE, 0.7), 0.3 + 0.6 * lit));
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = Math.max(1, R * 0.03);
     ctx.beginPath();
-    if (f.mc < 0.045 && open > D * 0.03) {
-      ctx.ellipse(0, my + open * 0.35, mw * 0.5, open * 0.75, 0, 0, TAU); // a small round "oh?"
-      ctx.fill();
-      return;
-    }
-    ctx.moveTo(-mw / 2, my);
-    ctx.bezierCurveTo(-mw * 0.32, my + curve * 1.34, mw * 0.32, my + curve * 1.34, mw / 2, my);
-    if (open > D * 0.02) {
-      // An open grin: the top edge is nearly straight and there is a tongue in it
-      const mouth = new Path2D();
-      mouth.moveTo(-mw / 2, my);
-      mouth.quadraticCurveTo(0, my + curve * 0.35, mw / 2, my);
-      mouth.bezierCurveTo(mw * 0.46, my + curve * 0.9 + open * 1.25, -mw * 0.46, my + curve * 0.9 + open * 1.25, -mw / 2, my);
-      ctx.fill(mouth);
-      ctx.save();
-      ctx.clip(mouth);
-      ctx.fillStyle = '#FF6B8B';
-      ctx.beginPath();
-      ctx.ellipse(0, my + curve * 0.75 + open * 1.1, mw * 0.3, open * 0.55 + D * 0.02, 0, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-      ctx.lineWidth = D * 0.034;
-      ctx.stroke(mouth);
-      return;
-    }
+    ctx.arc(0, 0, R - ctx.lineWidth / 2, 0, TAU);
     ctx.stroke();
   }
 
-  drawExtras(ctx, R, t, tones) {
-    for (const s of this.sparks) {
-      ctx.save();
-      ctx.translate(s.x * R, s.y * R);
-      ctx.rotate(s.spin + t * 3);
-      ctx.globalAlpha = Math.min(1, s.life * 1.6);
-      ctx.fillStyle = css(mix(tones[s.tone], WHITE, 0.3));
-      const r = s.r * R * (0.5 + s.life * 0.8);
-      ctx.beginPath();
-      if (s.star) {
-        for (let i = 0; i < 8; i++) ctx.lineTo(Math.cos((i * TAU) / 8) * r * (i % 2 ? 0.6 : 2), Math.sin((i * TAU) / 8) * r * (i % 2 ? 0.6 : 2));
-      } else ctx.arc(0, 0, r, 0, TAU);
-      ctx.fill();
-      ctx.restore();
+  /** Eyes and mouth are light too. They sit on a ball, so they turn away as he looks aside. */
+  drawFace(ctx, R, f, lit, talk, a) {
+    const D = R * 2, ball = R * 0.9;
+    const yaw = this.eye.x * 0.36, pitch = this.eye.y * 0.3;
+    const place = (x, y) => {
+      const lon = Math.asin(clamp(x / ball, -1, 1)), lat = Math.asin(clamp(y / ball, -1, 1));
+      return { x: ball * Math.sin(lon + yaw), y: ball * Math.sin(lat + pitch), kx: Math.cos(lon + yaw) / Math.cos(lon), ky: Math.cos(lat + pitch) / Math.cos(lat) };
+    };
+    const bright = clamp(0.6 + lit * 0.8, 0, 1);
+    const ink = css(mix(a, WHITE, 0.92).map((v) => Math.round(v * bright))), halo = mix(a, WHITE, 0.15);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const laugh = Math.min(1, (this.laugh || 0) * 3);
+    const shut = this.mood === 'asleep' ? 0 : Math.sin(Math.min(1, this.blink) * Math.PI);
+    const winked = Math.sin(Math.min(1, this.wink) * Math.PI) ** 0.6 || 0;
+
+    for (const side of [-1, 1]) {
+      const up = f.raise * (side === 1 ? 1 : -0.45);
+      const p = place(side * D * f.gap, D * (f.ey - up * 0.05));
+      const arc = clamp(f.arc + (1 - f.arc) * Math.max(laugh, side === 1 ? winked : 0), -1, 1);
+      const open = (1 - shut * 0.93 * (1 - Math.abs(arc))) * (1 + up * 0.16);
+      const w = D * (f.ew + (0.165 - f.ew) * Math.max(0, arc - f.arc)) * p.kx, h = D * f.eh * open * p.ky;
+      this.spot(ctx, p.x, p.y, D * 0.24, halo, 0.42 * bright, 0.4, 0.42);
+      ctx.fillStyle = ctx.strokeStyle = ink;
+      this.drawEye(ctx, p.x, p.y, w, Math.max(D * 0.032, h + (D * 0.05 - h) * Math.abs(arc)), { arc, lid: f.lid, slant: f.slant * side, line: D * 0.05 });
     }
-    if (this.mood === 'asleep') {
-      ctx.fillStyle = '#fff';
-      for (let i = 0; i < 2; i++) {
-        const p = (t * 0.35 + i * 0.5) % 1;
-        ctx.globalAlpha = Math.sin(p * Math.PI) * 0.85;
-        ctx.font = `900 ${R * (0.3 + p * 0.22)}px Nunito, sans-serif`;
-        ctx.fillText('z', R * (0.72 + p * 0.38 + Math.sin(p * 6) * 0.05), -R * (0.62 + p * 0.5));
+
+    const m = place(0, D * f.my);
+    const mw = D * (f.mw + laugh * 0.05) * m.kx;
+    const mo = D * Math.max(0, f.mo + laugh * 0.05 + talk * 0.1), mc = D * (f.mc + laugh * 0.02);
+    this.spot(ctx, m.x, m.y + mc * 0.4, D * 0.2, halo, 0.3 * bright, 0.4, 0.4);
+    ctx.fillStyle = ctx.strokeStyle = ink;
+    this.drawMouth(ctx, m.x, m.y, mw, mc, mo, D * 0.046, f.smirk * D);
+  }
+
+  /** Fills a shape and rounds it off with a line of the same light, so that nothing on his face has a corner. */
+  shape(ctx, x, y, top, bottom, line) {
+    ctx.beginPath();
+    for (const [px, py] of top) ctx.lineTo(x + px, y + py);
+    for (const [px, py] of bottom.reverse()) ctx.lineTo(x + px, y + py);
+    ctx.closePath();
+    ctx.lineWidth = line;
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  /** One eye: a capsule that can bend into a smile (arc 1) or a sleeping curve (arc -1), with a lid that can slant. */
+  drawEye(ctx, x, y, w, h, { arc, lid, slant, line }) {
+    // Everything is drawn a little smaller, as the line round it adds that much again.
+    const thin = Math.min(line, h), n = 16, half = (w - thin) / 2, tall = Math.max(0, h - thin) / 2, r = Math.min(half, tall);
+    const bend = Math.abs(arc), rise = w * 0.32 * Math.sign(arc);
+    const top = [], bottom = [];
+    for (let i = 0; i <= n; i++) {
+      const u = -Math.cos((i / n) * Math.PI), px = u * half; // more points near the ends, where it curves most
+      const over = Math.max(0, Math.abs(px) - (half - r)), round = Math.sqrt(Math.max(0, r * r - over * over));
+      const low = tall - r + round;
+      const high = Math.min(low, Math.max(-low, -tall + lid * h - slant * px * 1.6));
+      const curve = rise * (0.5 - bow(u));
+      top.push([px, high + (curve - high) * bend]);
+      bottom.push([px, low + (curve - low) * bend]);
+    }
+    this.shape(ctx, x, y, top, bottom, thin);
+  }
+
+  drawMouth(ctx, x, y, w, curve, open, line, smirk) {
+    const n = 20, grin = Math.min(1, open / line), oh = open ? 0.5 * clamp(1.4 - w / (open * 2), 0, 1) : 0; // small and open is a round "oh"
+    const top = [], bottom = [];
+    for (let i = 0; i <= n; i++) {
+      const u = -Math.cos((i / n) * Math.PI), k = bow(u), part = open * Math.sqrt(1 - u * u);
+      const mid = curve * (k - 0.35) - smirk * u;
+      top.push([(u * w) / 2, mid - curve * k * grin * 0.6 - part * oh]); // open, the upper lip is nearly straight
+      bottom.push([(u * w) / 2, mid + part * (1 - oh)]);
+    }
+    this.shape(ctx, x, y, top, bottom, line);
+  }
+
+  /** While he thinks, two small lights circle him, passing behind and in front. */
+  drawOrbit(ctx, R, t, a, c, behind) {
+    const rx = R * 1.26, ry = R * 0.55, tail = 16, gap = 0.06;
+    ctx.save();
+    ctx.rotate(-0.3);
+    for (const [turn, tone] of [[0, a], [Math.PI, c]]) {
+      const head = t * 3.4 + turn, at = (p) => [Math.cos(p) * rx, Math.sin(p) * ry];
+      for (let i = tail; i > 0; i--) {
+        const p = head - i * gap;
+        if (Math.sin(p) < 0 !== behind) continue;
+        const k = (1 - i / (tail + 1)) ** 2;
+        ctx.strokeStyle = css(mix(tone, WHITE, 0.2), k * 0.5 * this.orbit);
+        ctx.lineWidth = R * 0.07 * k;
+        ctx.beginPath();
+        ctx.moveTo(...at(p));
+        ctx.lineTo(...at(p + gap * 1.1));
+        ctx.stroke();
       }
-      ctx.globalAlpha = 1;
+      if (Math.sin(head) < 0 !== behind) continue;
+      const [x, y] = at(head), near = 0.8 + 0.2 * Math.sin(head);
+      this.spot(ctx, x, y, R * 0.34 * near, tone, 0.75 * this.orbit);
+      ctx.fillStyle = css(mix(tone, WHITE, 0.75), this.orbit);
+      ctx.beginPath();
+      ctx.arc(x, y, R * 0.075 * near, 0, TAU);
+      ctx.fill();
     }
+    ctx.restore();
   }
 }

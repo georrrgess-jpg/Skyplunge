@@ -11,11 +11,18 @@ export const THEMES = [
 
 export const themeFor = (accent = '') => THEMES.find((t) => t.a.toLowerCase() === accent.toLowerCase()) || { name: 'Own', a: accent || THEMES[0].a, b: accent || THEMES[0].b, c: accent || THEMES[0].c };
 
+/** How light a colour looks, 0 to 1, as contrast is reckoned. */
+export function light(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export function applyTheme(accent) {
   const t = themeFor(accent);
   const root = document.documentElement.style;
   root.setProperty('--bob', t.a);
   root.setProperty('--bob-2', t.b);
   root.setProperty('--bob-3', t.c);
+  root.setProperty('--on-bob', light(t.a) > 0.2 ? '#17090f' : '#ffffff');
   return t;
 }
