@@ -209,12 +209,13 @@ class Rounds {
     if (this.key(question) !== `${this.line}|${question}`) {
       // It is about something else each time, so all of it has to be named, or it is asked again.
       const shown = parts.map((p, i) => i).filter((i) => parts[i].length > 1 && question.includes(parts[i]));
-      const each = others.map((o) => [...new Set([o[0], ...shown.map((i) => o[i])])].join(': '));
+      const each = others.map((o) => [...new Set([o[0], ...shown.map((i) => o[i])])].filter(Boolean).join(': '));
       const named = list(each);
       if (each.length > 8 || named.length > 200) return { text: question };
       return { text: `${base}, and the same for ${named}?`, all: true };
     }
-    const names = this.items ? `: ${clip(list([parts, ...others].map((p) => p[0]).slice(0, 4).map((o) => clip(o, 30))) + (left > 4 ? ` and ${left - 4} more` : ''), 160)}` : '';
+    const first = [parts, ...others].map((p) => clip(p[0] || '', 30));
+    const names = this.items ? `: ${left > 4 ? `${first.slice(0, 4).join(', ')} and ${left - 4} more` : list(first)}` : '';
     return { text: `${base}, ${this.words ? `up to ${left}` : left} times in all${names}?`, all: true };
   }
 }

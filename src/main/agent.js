@@ -295,7 +295,8 @@ class Agent extends EventEmitter {
   /**
    * Does something along a route that is known, without asking the model. It
    * only takes over from where things stop going as expected.
-   * @param route { text: the request, lines: the commands, how: where the route comes from, in a few words }
+   * @param route { text: the request, lines: the commands, done: what to say then, how: where the
+   *              route comes from, in a few words, failed() called when it did not work out }
    */
   follow(route) {
     this.halted = false;
@@ -306,7 +307,7 @@ class Agent extends EventEmitter {
 
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
-    const { text, lines, how } = this.route;
+    const { text, lines, done, how, failed } = this.route;
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -317,12 +318,22 @@ class Agent extends EventEmitter {
     lines.forEach((l) => batch.push(l));
     await batch.end();
     if (this.halted) return true;
-    if (batch.outcome === 'done' && !batch.stopped) {
-      this.history.splice(-1, 0, { role: 'user', text });
+    const smooth = !batch.stopped && !signal.aborted;
+    // It all went through, but did it do anything? A route with a check at its end has shown that already.
+    if (smooth && batch.acts.length && shot.look && !/^expect /.test(lines.at(-1))) {
+      await this.settle({ quiet: 110, max: 1100 }, signal);
+      const now = await this.screen.grab();
+      if (difference(shot.look, now.look) < SAME) batch.halt('But the screen looks just as it did before, so perhaps nothing happened.');
+    }
+    if (this.halted) return true;
+    if (smooth && !batch.stopped && !signal.aborted) {
+      this.remember('user', text);
       if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(lines.join(' → '), 400)}`);
+      await this.execute({ op: 'done', text: done }, batch);
       return true;
     }
     this.trail.mixed = true;
+    if (!signal.aborted) failed?.();
     this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(lines.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);
     if (!this.inbox.length) this.inbox.push(text);
     this.failed = batch.failed || false;

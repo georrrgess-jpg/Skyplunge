@@ -2,7 +2,7 @@
 // Before Bob calls a job done: the parts of the request, each held against what
 // was really done. It costs nothing and only speaks up when the sign that a part
 // always leaves behind is missing, so it is quiet when in doubt.
-const { siteFor } = require('./local');
+const { siteFor, clean } = require('./local');
 
 const MAIL = /\be-?mails?\b|\bmail\b|gmail|outlook/i;
 
@@ -23,8 +23,7 @@ const DEPENDS = /\b(?:if|unless|when|whenever|once|whether|until|before|in case|
 
 /** "Open the budget, add a row and save it" to its three parts. */
 function wishes(request) {
-  return request
-    .replace(/[‘’]/g, "'")
+  return clean(request)
     .split(SPLIT)
     .map((p) => p.replace(OPENING, '').replace(/(?:[\s,]+(?:please|for me|thanks|thank you|bob))*[.!?\s]*$/i, '').trim())
     .filter(Boolean);
@@ -54,4 +53,4 @@ function leftOut(request, trail, said = '') {
   return missing.slice(0, 2);
 }
 
-module.exports = { wishes, leftOut };
+module.exports = { wishes, leftOut, VERBS };

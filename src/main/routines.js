@@ -86,10 +86,10 @@ function likeness(a, b) {
   return (2 * [...x].filter((w) => y.has(w)).length) / (x.size + y.size);
 }
 
-/** The words of the title that will be there again: no counts, no browser name, no divider that means something to `expect`. */
+/** The part of the title that will be there again: no counts, no browser name, no divider that means something to `expect`. */
 function endWords(title) {
-  const page = pageTitle(title || '').replace(/^\(\d+\)\s*|\s*\(\d+\)/g, '').replace(/^[*●•]\s*/, '').trim();
-  const best = /[|]/.test(page) || page.length > 60 ? page.split(/\s*[|]\s*|\s[-–—]\s/).reduce((a, b) => (b.length > a.length ? b : a), '') : page;
+  const page = pageTitle(title || '').replace(/^[*●•]\s*/, '');
+  const best = page.split(page.length > 60 ? /\s*\|\s*|\s*\(\d+\)\s*|\s[-–—]\s/ : /\s*\|\s*|\s*\(\d+\)\s*/).reduce((a, b) => (b.length > a.length ? b : a), '').replace(/^\s*[-–—]\s*|\s*[-–—]\s*$/g, '').trim();
   return best.length > 2 && best.length <= 80 ? best : '';
 }
 
@@ -181,7 +181,7 @@ class Routines {
     if (!r?.sure || r.wins < PROOFS) return null;
     if (r.app !== app && !/^(?:open|file|focus)\s/.test(r.lines[0])) return null; // it began somewhere else
     r.at = Date.now();
-    return { text, key: r.key, lines: [...r.lines, `expect ${r.end}`, 'done All done, same as last time.'], how: 'the way that worked before' };
+    return { text, lines: [...r.lines, `expect ${r.end}`], done: 'All done, same as last time.', how: 'the way that worked before', failed: () => this.doubt(r.key) };
   }
 
   /** It did not work this time, so it has to prove itself again. */

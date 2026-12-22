@@ -9,6 +9,7 @@ const { sleep } = require('./rig');
  * @param ms how long a new screen takes to show
  */
 function world(r, screens, { start, ms = 60 } = {}) {
+  let shown = 0;
   const w = {
     at: start, went: [start], typed: [], ms, screens,
     /** Shows a screen at once. */
@@ -21,7 +22,7 @@ function world(r, screens, { start, ms = 60 } = {}) {
       r.input.title = s.title;
       r.uia.words = [s.title, s.words || '', ...Object.keys(s.buttons || {})].join('\n');
       r.uia.buttons = Object.fromEntries(Object.keys(s.buttons || {}).map((b, i) => [b, { x: 100 + i, y: 50 }]));
-      r.views.splice(0, 9, String.fromCharCode(40 + w.went.length * 12));
+      r.views.splice(0, 9, String.fromCharCode(40 + (++shown % 7) * 12));
     },
     /** Whatever was pressed: somewhere else, or something of its own. */
     async go(to) {

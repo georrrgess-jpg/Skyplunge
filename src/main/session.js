@@ -8,6 +8,8 @@ const { classifyAnswer } = require('./risk');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { clampSize } = require('./ink');
+const { Jobs } = require('./jobs');
+const { appOf } = require('./guides');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -70,6 +72,7 @@ class Session extends EventEmitter {
     agent.on('clear', () => this.wipe());
     agent.on('error', (e) => this.fail(e));
     agent.on('finished', () => this.active && this.setState('ready'));
+    this.jobs = new Jobs(this);
     input.on('panic', () => this.stopEverything());
 
     this.env = {
@@ -89,6 +92,19 @@ class Session extends EventEmitter {
    */
   use(skill) {
     this.skills.push(skill);
+  }
+
+  /**
+   * Does this as soon as the running job and those before it are over, or now if there is none.
+   * @returns an id for dropJob
+   */
+  enqueue(text, options) {
+    return this.jobs.enqueue(text, options);
+  }
+
+  /** Takes one job out, waiting, running or alongside; the others go on. */
+  dropJob(id) {
+    this.jobs.drop(id);
   }
 
   skillFor(text, about = {}) {
@@ -161,6 +177,7 @@ class Session extends EventEmitter {
     this.epoch++;
     this.answering?.abort();
     this.clearing?.abort();
+    this.jobs.clear();
     this.agent.halt();
     this.active = false;
     this.resetSpeech();
@@ -176,7 +193,7 @@ class Session extends EventEmitter {
   /** Double Escape, the Stop button, or saying "stop". */
   stopEverything() {
     if (!this.active) return;
-    const wasBusy = this.agent.running || this.busy > 0;
+    const wasBusy = [this.agent.running || this.busy > 0, this.jobs.clear()].some(Boolean); // what was waiting is off as well
     this.epoch++;
     this.early = [];
     this.held = null;
@@ -292,7 +309,7 @@ class Session extends EventEmitter {
       return this.waitForMore({ text, during: heard.approval, turn });
     }
     turn.outcome = 'sent';
-    this.submit(text, { spoken: true, during: heard.approval });
+    this.submit(text, { spoken: true, during: heard.approval, turn });
   }
 
   /**
@@ -328,15 +345,16 @@ class Session extends EventEmitter {
     if (turn.outcome === 'held' && this.held?.turn === turn) return void (this.held.text = text);
     // What was ignored stays ignored, and a stop since then settled the matter.
     if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
+    if (this.jobs.revise(turn, text)) return; // it is still waiting in line
     this.answering?.abort(); // it is answering the wrong question
     this.clearing?.abort();
     this.request++;
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
-    this.agent.send(text);
+    this.agent.running ? this.agent.send(text) : this.work(text, { fresh: false });
   }
 
   // --- requests -----------------------------------------------------------
-  async submit(text, { spoken = false, during = null } = {}) {
+  async submit(text, { spoken = false, during = null, turn = null } = {}) {
     if (!this.active) await this.start({ voice: false });
     if (this.agent.approval) {
       const a = classifyAnswer(text);
@@ -361,13 +379,18 @@ class Session extends EventEmitter {
     }
     if (this.agent.running) {
       const handled = !early.length && this.quick(text, { spoken, aside: true });
-      if (!(handled && (await handled))) this.agent.send(text);
+      if (handled && (await handled)) return;
+      const heard = this.jobs.hear(text, { turn });
+      if (heard && (await heard)) return;
+      this.agent.running ? this.agent.send(text) : this.work(text); // it may have ended meanwhile
       return;
     }
     const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
     this.answering?.abort();
     const handled = !early.length && this.quick(text, { spoken, wasAsked, wasChat });
     if (handled && (await handled)) return;
+    const again = !early.length && !wasAsked && this.jobs.again(text);
+    if (again && (await again)) return;
 
     if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
@@ -397,6 +420,7 @@ class Session extends EventEmitter {
       this.agent.note(`Bob already did this instantly: ${done.map((s) => s.note).join('; ')}`);
       this.agent.remember('user', text);
       this.agent.remember('bob', done.map((s) => s.note).join('; '));
+      this.jobs.instant(text);
       this.emit('caption', { kind: 'done', text: done.at(-1)?.answer || phrase(done.map((s) => s.note)), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
       this.setState('ready');
@@ -406,7 +430,21 @@ class Session extends EventEmitter {
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
-    this.agent.send(text);
+    this.work(text, { fresh: !done.length && !ran.error });
+  }
+
+  /**
+   * Hands a request to the agent: along a route that has proven itself, or else through the model.
+   * @param fresh false when part of it is done already
+   */
+  work(text, { fresh = true } = {}) {
+    const { agent } = this;
+    const known = fresh && agent.routines.ready(text, appOf(agent.front()));
+    this.jobs.begin(text);
+    if (known) return agent.follow(known);
+    const hint = agent.routines.hint(text);
+    if (hint) agent.note(hint);
+    agent.send(text);
   }
 
   // --- quick answers ------------------------------------------------------
@@ -499,7 +537,7 @@ class Session extends EventEmitter {
         if (!next && ['thinking', 'asking'].includes(this.state) && !this.agent.running) this.setState('ready');
       }
     }
-    if (next) this.agent.send(next);
+    if (next) this.agent.running ? this.agent.send(next) : this.work(next);
   }
 
   /**
@@ -545,7 +583,7 @@ class Session extends EventEmitter {
         if (!current()) return;
       }
       this.agent.note(`Bob opened ${step.target}${step.browser ? ` in ${step.browser}` : ''}, but a screen titled “${w.title.slice(0, 80)}” is in the way. Get past it so that the user ends up on the page they asked for, then finish with done`);
-      return this.agent.send(text);
+      return this.work(text, { fresh: false });
     }
   }
 
