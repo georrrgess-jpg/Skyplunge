@@ -553,7 +553,7 @@ class Agent extends EventEmitter {
   async aimed(cmd, batch) {
     const { shot, parts } = batch;
     if (!parts || !cmd.label) return;
-    const { places, sound } = readOff(parts, cmd.x, cmd.y);
+    const places = readOff(parts, cmd.x, cmd.y);
     if (!places.length) return;
     const [here, ...there] = await Promise.all([cmd, ...places].map(({ x, y }) => {
       const p = this.screen.toPhysical(shot, x, y);
@@ -562,9 +562,7 @@ class Agent extends EventEmitter {
     if (alike(cmd.label, here)) return;
     const meant = places.filter((_, i) => alike(cmd.label, there[i]));
     if (meant.length) throw new Error(`${cmd.x},${cmd.y} is where it is in the part; in the full screenshot that is ${meant.map((p) => `${p.x},${p.y}`).join(' or ')}`);
-    if (sound || places.length < 2) return;
-    batch.wantsAll = true;
-    throw new Error(`${cmd.x},${cmd.y} may be a place in one of the parts, so nothing was clicked. Here is the full screenshot; give the position in it`);
+    // Most things (tabs, text boxes, folders) have no name to go by here, so without one nothing speaks against the click.
   }
 
   buildInput(texts, shot, report, view) {

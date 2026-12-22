@@ -9,7 +9,7 @@ const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '
 const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units'];
 const HELP = {
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that he talks', windows: 'The voice built into Windows. Free, but he can’t hear you while he talks', off: 'Text only' },
-  pace: { smart: 'Quick first reply, then half price for the steps after it', fast: 'Full speed for every step. Costs about twice as much', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, but may answer more slowly', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model' },
+  pace: { smart: 'Quick first reply, then half price for the steps after it', fast: 'Full speed for every step. Costs about twice as much', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model' },
   approval: { risky: 'Before sending, buying or deleting', always: 'Before every click and keystroke', never: 'I won’t check with you, even before sending or deleting' },
 };
 let current = {};

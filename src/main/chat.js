@@ -65,10 +65,10 @@ class Chat {
   /**
    * Tries again without what the server may have minded: first the search, which not
    * every account has, and only when it wasn't that, something that just saves money.
-   * If it fails without the search too, it goes again only when the error says what for.
+   * One guess is enough: when that didn't help either, it was the question.
    */
   async sure(text, { search: wanted, ...about }) {
-    let search = wanted, minded = false;
+    let search = wanted, minded = false, guessed = false;
     for (let tries = 0; ; tries++) {
       try {
         const answer = await this.once(text, { ...about, search });
@@ -77,14 +77,16 @@ class Chat {
         return answer;
       } catch (e) {
         const over = about.signal?.aborted || e.spoken || tries >= 4 || ['auth', 'quota', 'network'].includes(e.code);
-        if (!over && search === 'offered') {
+        if (!over && search === 'offered' && !guessed) {
           search = 'off';
           minded = /invalid|unsupported|tool|not_found|400/.test(`${e.code} ${e.message}`);
           continue;
         }
-        const other = !over && this.thrift.concede(e, e.body || {}, 'question', { guess: search === wanted });
+        const before = this.thrift.guesses.length;
+        const other = !over && this.thrift.concede(e, e.body || {}, 'question', { guess: !guessed });
         if (over) this.thrift.recant('question');
         if (over || (!other && tries)) throw e;
+        guessed ||= this.thrift.guesses.length > before;
         search = wanted;
         minded = false;
       }

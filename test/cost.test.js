@@ -343,7 +343,25 @@ test('a question that is turned down for how it is cached keeps its web search',
   assert.deepEqual([...chat.thrift.refused], ['marks']);
 });
 
-test('a question that is turned down for another reason is sent twice at most', async (t) => {
+test('a question gets its answer also when the server minds the cache without saying so', async (t) => {
+  const r = rig(t), { chat } = r.talk;
+  chat.settings = { get: () => 'I am a teacher in Leeds. '.repeat(200) };
+  await r.talk.start();
+  const { create } = chat.socket;
+  chat.socket.create = async (body, how) => {
+    if (!body.prompt_cache_options) return create(body, how);
+    r.asides.push(body);
+    throw Object.assign(new Error('Invalid request.'), { code: 'invalid_request_error', status: 400 });
+  };
+  r.chats.push('Four hundred.');
+  r.say('What is the latest price of bitcoin?');
+  await r.answered();
+  assert.equal(r.captions.at(-1), 'Four hundred.');
+  assert.equal(r.asides.length, 3);
+  assert.deepEqual([chat.search, [...chat.thrift.refused]], [true, ['marks']]);
+});
+
+test('a question that is turned down for another reason is given up soon', async (t) => {
   for (const [q, wanted] of [['What is the latest price of bitcoin?', 'offered'], ['What is the capital of France?', 'on request']]) {
     const r = rig(t), { chat } = r.talk;
     chat.settings = { get: () => 'I am a teacher in Leeds. '.repeat(200) };
@@ -353,7 +371,7 @@ test('a question that is turned down for another reason is sent twice at most', 
     };
     await assert.rejects(chat.ask(q), /too long/);
     assert.equal(!!r.asides[0].tools, wanted === 'offered');
-    assert.equal(r.asides.length, 2, q);
+    assert.equal(r.asides.length, wanted === 'offered' ? 3 : 2, q);
     assert.equal(chat.search, true);
     assert.deepEqual([...chat.thrift.refused], []);
   }
@@ -501,15 +519,13 @@ test('a click aimed with the pixels of the second part is stopped as well', asyn
   assert.match(r.lastText(), new RegExp(`in the full screenshot that is ${p.x + 60 - left},${p.y + 40 - top}"?`));
 });
 
-test('when names do not tell which part a click was meant for, he looks again first', async (t) => {
-  const r = twoParts(t);
-  r.names('Status', '', 'File');
-  assert.equal(await r.go('click 60 40 | Save\n', 'click 1000 570 | Save\n'), 1);
-  assert.deepEqual(r.kinds(), ['full', 'part', 'full', 'same']); // the whole picture, without being asked for it
-  assert.match(JSON.stringify(r.requests[2].input), /60,40 may be a place in one of the parts/);
-  const s = twoParts(t);
-  s.names('Status', '', 'File');
-  assert.equal(await s.go('click 60 40 | File menu\n'), 1); // meant and right
+test('a click where nothing has a name to go by is trusted', async (t) => {
+  for (const [name, label] of [['', 'Inbox tab'], ['', 'Save'], ['File', 'File menu'], ['Main menu', 'Save']]) {
+    const r = twoParts(t);
+    r.names('Status', '', name);
+    assert.equal(await r.go(`click 60 40 | ${label}\n`), 1, label);
+    assert.deepEqual(r.kinds().slice(0, 2), ['full', 'part']);
+  }
 });
 
 test('a stopped click is stopped again when it is repeated on the same screen', async (t) => {

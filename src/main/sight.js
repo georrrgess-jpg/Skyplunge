@@ -132,8 +132,7 @@ const enough = ({ full, part, eyes = false, since = 0 }) => !eyes && since < MOS
 function readOff(parts, x, y) {
   const within = (p, dx, dy, slack) => x - dx >= -slack && y - dy >= -slack && x - dx <= p.w + slack && y - dy <= p.h + slack;
   const others = parts.filter((p) => !within(p, p.x, p.y, 12));
-  const places = others.filter((p) => within(p, RULER.left, RULER.top, 0)).map((p) => ({ x: p.x + x - RULER.left, y: p.y + y - RULER.top }));
-  return { places, sound: others.length < parts.length };
+  return others.filter((p) => within(p, RULER.left, RULER.top, 0)).map((p) => ({ x: p.x + x - RULER.left, y: p.y + y - RULER.top }));
 }
 
 module.exports = { LOOK, RULER, SEEN, imageTokens, textTokens, pictureSize, changes, cuts, enough, readOff };
