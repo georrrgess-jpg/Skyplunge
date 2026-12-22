@@ -1,7 +1,7 @@
 import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
-import { snapWidth, costLine, suggest, behind, isDrawing } from './bar.js';
+import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, suggest, behind, isDrawing } from './bar.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
@@ -143,7 +143,7 @@ function shuffleIdeas() {
 let shutTimer;
 function render() {
   const now = performance.now();
-  const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = muted || !voice;
+  const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = !canHear({ voice, muted });
   island.dataset.state = state;
   island.classList.toggle('near', near());
   island.classList.toggle('hearing', hearing);
@@ -160,7 +160,8 @@ function render() {
   const step = plan && ['acting', 'thinking', 'drawing'].includes(state);
   $('over').hidden = !step;
   if (step) $('over').replaceChildren(Object.assign(document.createElement('b'), { textContent: `Step ${plan.at} of ${plan.steps.length}` }), state !== 'thinking' && detail ? `  ·  ${detail}` : '');
-  $('combo').hidden = !near() || !$('combo').textContent;
+  $('combo').hidden = state !== 'off' || !$('combo').textContent;
+  $('face').setAttribute('aria-label', faceLabel(state));
 
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing);
@@ -182,6 +183,7 @@ function render() {
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
   blocks.foot = open && all && free;
   if (approval) $('question').textContent = approval.question;
+  $('hint').hidden = !canHear({ voice, muted });
 
   clearTimeout(shutTimer);
   const apply = () => Object.entries(blocks).forEach(([id, on]) => ($(id).hidden = !on));
@@ -199,15 +201,14 @@ function render() {
   island.style.setProperty('--h', `${size.h}px`);
 
   bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state);
-  thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : state, { width: w - 58, plan: step ? plan : null });
+  thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
   report();
 }
 
 // The window is bigger than the bar; tell the main process which part is real.
 let size = { w: 76, h: 0 }, told = '';
 function report() {
-  const off = state === 'off' && !near(), top = off ? 0 : 6;
-  const rect = { x: (innerWidth - size.w) / 2 - 6, y: top, width: size.w + 12, height: off ? 22 : 12 + 48 + 6 - top + size.h };
+  const rect = barRect({ state, hovering, ...size, room: innerWidth });
   if (told === (told = JSON.stringify(rect))) return;
   bobApi.send('island:rect', rect);
 }
@@ -363,7 +364,7 @@ bobApi.on('state', (s) => {
   if (state === 'off') {
     typing = hearing = false;
     transcript = '';
-    approval = plan = null;
+    approval = plan = spent = null;
     jobs = [];
     hideCaption();
     hush();
@@ -417,7 +418,9 @@ bobApi.on('jobs', ({ items = [] } = {}) => {
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
   if (a) hideCaption();
+  $('aloud').textContent = a ? `Is this okay? ${a.question}` : ''; // for a screen reader, as the bar never takes the focus by itself
   render();
+  if (a && typing) $('no').focus(); // who was typing can go on without the mouse, and Enter does no harm
 });
 bobApi.on('level', (l) => {
   // Between sentences the room itself is never quite silent. That is not worth a single picture.
@@ -441,7 +444,7 @@ bobApi.on('cost', (usd) => {
   renderCost();
 });
 bobApi.on('spent', (s) => {
-  spent = s;
+  spent = addSpent(spent, s);
   renderCost();
 });
 
@@ -465,7 +468,7 @@ bobApi.on('mode', (m) => {
   if (opened) back = 0;
   renderChips();
   render();
-  if (typing) setTimeout(() => text.focus(), 60);
+  if (typing) setTimeout(() => (approval ? $('no') : text).focus(), 60);
 });
 bobApi.on('settings', (s) => {
   applyTheme(s.accent);
@@ -475,7 +478,8 @@ bobApi.on('settings', (s) => {
 });
 
 // ----------------------------------------------------------------- hands ---
-island.onclick = (e) => {
+// At rest that is anywhere: above him, at the very edge of the screen, is where a hurried hand ends up.
+document.onclick = (e) => {
   if (state === 'off') bobApi.send('island:face');
   else if ($('face').contains(e.target)) bob.poke();
 };
@@ -527,7 +531,12 @@ addEventListener('keydown', (e) => {
     text.value = back ? recent[back - 1] : '';
   }
 });
-addEventListener('resize', render); // another screen, or another scale
+// Another screen, or another scale: everything is drawn anew, so that it is sharp there.
+addEventListener('resize', () => {
+  bob.wake();
+  thread.wake();
+  render();
+});
 
 shuffleIdeas();
 renderChips();

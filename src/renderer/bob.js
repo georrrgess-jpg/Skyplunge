@@ -12,6 +12,7 @@ const MOODS = {
   ready:    { ew: 0.108, eh: 0.215, ey: -0.045, gap: 0.165, arc: 0, lid: 0, slant: 0, raise: 0, mw: 0.23, mc: 0.085, mo: 0, my: 0.155, smirk: 0, lean: 0, lit: 0.55, warm: 0, sway: 0.5 },
   quiet:    { ew: 0.112, eh: 0.19, ey: -0.02, gap: 0.165, arc: 0, lid: 0.45, slant: 0, raise: 0, mw: 0.14, mc: 0.02, mo: 0, my: 0.17, smirk: 0, lean: 0, lit: 0.14, warm: 0, sway: 0 },
   hearing:  { ew: 0.12, eh: 0.25, ey: -0.05, gap: 0.172, arc: 0, lid: 0, slant: 0, raise: 0, mw: 0.16, mc: 0.05, mo: 0.02, my: 0.175, smirk: 0, lean: -0.05, lit: 0.8, warm: 0, sway: 0.4 },
+  watching: { ew: 0.12, eh: 0.235, ey: -0.05, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0, mw: 0.19, mc: 0.07, mo: 0, my: 0.165, smirk: 0, lean: 0, lit: 0.66, warm: 0, sway: 0 },
   thinking: { ew: 0.105, eh: 0.185, ey: -0.05, gap: 0.16, arc: 0, lid: 0.06, slant: 0, raise: 0.22, mw: 0.095, mc: 0.012, mo: 0, my: 0.175, smirk: 0.008, lean: 0.05, lit: 0.62, warm: 0, sway: 0.9 },
   acting:   { ew: 0.115, eh: 0.175, ey: -0.035, gap: 0.165, arc: 0, lid: 0.12, slant: 0.09, raise: 0, mw: 0.19, mc: 0.055, mo: 0, my: 0.16, smirk: 0.014, lean: 0, lit: 0.78, warm: 0, sway: 0.4 },
   drawing:  { ew: 0.11, eh: 0.18, ey: -0.02, gap: 0.16, arc: 0, lid: 0.12, slant: 0.06, raise: 0, mw: 0.09, mc: 0.03, mo: 0, my: 0.17, smirk: 0.012, lean: 0.06, lit: 0.8, warm: 0, sway: 0.4 },
@@ -23,13 +24,18 @@ const MOODS = {
 
 const STATE_MOOD = {
   off: 'asleep', ready: 'ready', muted: 'quiet', hearing: 'hearing', thinking: 'thinking', acting: 'acting', drawing: 'drawing',
-  yielding: 'ready', watching: 'hearing', asking: 'asking', error: 'sorry', done: 'happy', wave: 'wave', happy: 'happy',
+  yielding: 'ready', watching: 'watching', asking: 'asking', error: 'sorry', done: 'happy', wave: 'wave', happy: 'happy',
 };
-const BUSY = new Set(['thinking', 'acting', 'drawing', 'hearing', 'asking']); // these never stand still
-const QUICK = new Set(['thinking', 'hearing']); // and these move fast enough to need every frame
-const QUIET_MS = 1000 / 31; // slow light looks the same at half the work, and he can be busy for minutes
+const BUSY = new Set(['thinking', 'acting', 'drawing', 'hearing']); // these never stand still
+const QUICK = new Set(['thinking']); // and this one moves fast enough to need every frame
+const QUIET_MS = 1000 / 31; // slow light looks the same at half the work, and he can be busy for minutes. Loudness arrives no faster either
 /** The same moments for everything on the page, so that Bob and his thread share a picture instead of taking turns. */
 export const sameBeat = (a, b) => Math.floor(a / QUIET_MS) === Math.floor(b / QUIET_MS);
+
+/** A question pulses until you have surely seen it. Then its light stands still, however long you leave it open. */
+const PULSE = 5;
+export const pulse = (seconds) => (seconds < PULSE ? Math.sin(seconds * 4.2) * Math.min(1, (PULSE - seconds) / 1.5) : 0);
+export const pulsing = (seconds) => seconds < PULSE;
 
 const TAU = Math.PI * 2;
 const WHITE = [255, 255, 255], RED = [255, 62, 84];
@@ -176,7 +182,11 @@ export class Bob {
   frame(t) {
     this.raf = null;
     if (!this.running) return;
-    if (this.dpr !== (window.devicePixelRatio || 1)) this.resize();
+    if (this.dpr !== (window.devicePixelRatio || 1)) {
+      this.resize();
+      cancelAnimationFrame(this.raf); // it asks for a picture, and this is one already
+      this.raf = null;
+    }
     const since = t - this.last;
     const lively = this.lively();
     if (!lively && sameBeat(t, this.last)) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
@@ -197,17 +207,22 @@ export class Bob {
 
   /** Is he doing something that needs every frame? */
   lively() {
-    return (QUICK.has(this.mood) && !this.calm?.matches) || this.speaking || this.smoothLevel > 0.02 || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
+    return (QUICK.has(this.mood) && !this.calm?.matches) || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
   }
 
   moving() {
-    if (BUSY.has(this.mood) && !this.calm?.matches) return true;
+    if (((BUSY.has(this.mood) || (this.mood === 'asking' && pulsing(this.age(this.last / 1000)))) && !this.calm?.matches) || this.speaking || this.smoothLevel > 0.02) return true;
     if (this.blink > 0 || this.wink > 0 || this.winkSoon > 0 || this.fancy || Math.abs(this.bounce) + Math.abs(this.bounceV) > 0.004) return true;
     if (this.orbit + this.sweep > 0.01) return true;
     const to = this.gaze(0);
     if (Math.abs(to.x - this.eye.x) + Math.abs(to.y - this.eye.y) > 0.006) return true;
     const target = MOODS[this.mood];
     return Object.keys(target).some((k) => Math.abs(target[k] - this.now[k]) > 0.0015 || Math.abs(this.vel[k]) > 0.004);
+  }
+
+  /** For how many seconds he has been looking like this */
+  age(t) {
+    return t - (this.moodAt || 0) / 1000;
   }
 
   gaze(t) {
@@ -299,7 +314,7 @@ export class Bob {
     const S = this.canvas.width, R = (S * this.body) / 2, calm = this.calm?.matches;
     const lvl = this.smoothLevel, talk = this.smoothVoice;
     const [a, b, c] = this.tones.map((tone, i) => mix(tone, RED, Math.max(0, f.warm) * [0.55, 0.85, 0.5][i]));
-    const lit = clamp(f.lit + lvl * 0.3 + talk * 0.18 + (this.laugh > 0 ? 0.2 : 0) + (this.mood === 'asking' && !calm ? Math.sin(t * 4.2) * 0.12 : 0), 0, 1.15);
+    const lit = clamp(f.lit + lvl * 0.3 + talk * 0.18 + (this.laugh > 0 ? 0.2 : 0) + (this.mood === 'asking' && !calm ? pulse(this.age(t)) * 0.12 : 0), 0, 1.15);
 
     ctx.clearRect(0, 0, S, S);
     ctx.save();

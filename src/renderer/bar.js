@@ -10,6 +10,21 @@ export function snapWidth(want, room) {
   return room - 8 * Math.ceil((room - Math.min(want, max)) / 8 - 0.999);
 }
 
+/**
+ * The part of the window that takes the mouse. Once the pointer is on it, it reaches up to the edge of the screen,
+ * and it never gets smaller for coming near: a bar that lets go of the pointer it opened for would flicker for ever.
+ */
+export function barRect({ state, hovering, w, h, room }) {
+  const top = state === 'off' || hovering ? 0 : 6;
+  return { x: (room - w) / 2 - 6, y: top, width: w + 12, height: (state === 'off' && !hovering ? 22 : 66 + h) - top };
+}
+
+/** What a click on his face does */
+export const faceLabel = (state) => (state === 'off' ? 'Wake Bob' : 'Bob');
+
+/** Is there any use in telling somebody to say something? */
+export const canHear = ({ voice, muted }) => voice && !muted;
+
 /** "3¢ this session": quiet, and never more precise than anyone needs. */
 export function money(usd) {
   if (!(usd > 0)) return '';
@@ -17,13 +32,19 @@ export function money(usd) {
   return usd < 1 ? `${Math.round(usd * 100)}¢` : `$${usd.toFixed(2)}`;
 }
 
+const count = (n) => (n > 0 ? Math.floor(n) : 0);
+
+/** Adds what the agent reports after each request: { saved: { pictures, parts } }, steps without a new picture of the screen, and with only a part of one. */
+export const addSpent = (sum, { saved } = {}) => ({ pictures: (sum?.pictures || 0) + count(saved?.pictures), parts: (sum?.parts || 0) + count(saved?.parts) });
+
 /**
  * The cost line under the bar.
- * @param spent { saved } money that shortcuts and reused text have saved, in dollars, if anybody counts it
+ * @param sum from addSpent, if anything was reported
  */
-export function costLine(usd, spent) {
-  const cost = money(usd);
-  const saved = spent?.saved > 0.005 ? `saved ${money(spent.saved)}` : '';
+export function costLine(usd, sum) {
+  const cost = money(usd), { pictures = 0, parts = 0 } = sum || {};
+  const shots = (n) => `${n} screenshot${n === 1 ? '' : 's'}`;
+  const saved = pictures ? `${shots(pictures)} skipped${parts ? `, ${parts} trimmed` : ''}` : parts ? `${shots(parts)} trimmed` : '';
   return { cost: cost ? `${cost[0].toUpperCase()}${cost.slice(1)} this session` : '', saved };
 }
 

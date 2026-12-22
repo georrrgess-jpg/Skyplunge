@@ -5,7 +5,7 @@ body { display: grid; grid-template-columns: 296px 1fr; font-size: 14.5px; backg
 .drag { position: absolute; inset: 0 0 auto 0; height: 40px; -webkit-app-region: drag; }
 
 /* ------------------------------------------------------------------- Bob --- */
-aside { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 44px 22px 20px; border-right: 1px solid var(--line); background: radial-gradient(330px 300px at 50% 150px, color-mix(in srgb, var(--bob-2) 30%, transparent), color-mix(in srgb, var(--bob-3) 10%, transparent) 55%, transparent), linear-gradient(180deg, #171922, #0f1016); }
+aside { position: relative; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 44px 22px 20px; border-right: 1px solid var(--line); background: radial-gradient(330px 300px at 50% 150px, color-mix(in srgb, var(--bob-2) 30%, transparent), color-mix(in srgb, var(--bob-3) 10%, transparent) 55%, transparent), linear-gradient(180deg, #171922, #0f1016); }
 aside > :not(.drag) { position: relative; }
 aside canvas { flex: none; margin: -14px 0 -10px; }
 aside h1 { font-size: 23px; font-weight: 600; letter-spacing: -0.022em; margin: 0 0 6px; }
@@ -115,6 +115,14 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 20px; heigh
 .finding section:not(:has(.hit)), .finding .miss { display: none; }
 .finding .line, .finding .stack { border-top-color: transparent; }
 
+/* A short window: Bob makes himself small, and the list beside him stays whole. */
+@media (max-height: 560px) {
+  body:not(.first) aside { padding: 22px 22px 10px; }
+  body:not(.first) aside canvas { margin: -8px 0 -8px; }
+  body:not(.first) aside h1 { display: none; }
+  nav a { padding: 5px 14px; }
+  nav a[aria-current]::before { top: 8px; bottom: 8px; }
+}
 @media (max-height: 690px) {
   body:not(.first) #intro { display: none; }
   body:not(.first) .primary { margin: 8px 0 12px; }
@@ -122,6 +130,26 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 20px; heigh
 }
 @media (max-height: 640px) {
   body:not(.first) .keys { display: none; }
+}
+/* A narrow one: he moves to the top, with the list as a row under him. */
+@media (max-width: 760px) {
+  body { grid-template: auto minmax(0, 1fr) / 100%; }
+  body aside, body.first aside, body:not(.first) aside { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 10px 20px 8px; text-align: left; border-right: 0; border-bottom: 1px solid var(--line); background: radial-gradient(300px 150px at 60px 50px, color-mix(in srgb, var(--bob-2) 30%, transparent), transparent), linear-gradient(180deg, #171922, #0f1016); }
+  body aside canvas, body.first aside canvas, body:not(.first) aside canvas { grid-row: 1 / 3; margin: -6px -4px -6px -8px; }
+  body aside h1, body:not(.first) aside h1 { display: block; align-self: end; margin: 0; font-size: 19px; }
+  #intro, body:not(.first) #intro { display: block; align-self: start; font-size: 13px; line-height: 18px; text-wrap: pretty; }
+  .primary, body:not(.first) .primary { grid-area: 1 / 3 / 3 / 4; margin: 28px 0 0; height: 38px; padding: 0 20px; font-size: 14px; -webkit-app-region: no-drag; } /* clear of the buttons of the window */
+  nav { grid-column: 1 / -1; display: flex; margin: 6px -8px 0; overflow-x: auto; scrollbar-width: none; }
+  nav a { flex: none; padding: 5px 10px; font-size: 13.5px; }
+  nav a[aria-current]::before { display: none; }
+  .keys, .first .keys { display: none; }
+  main, .first main { padding: 18px 20px 20px; }
+  main > .drag { display: none; }
+  .line { flex-wrap: wrap; gap: 6px 20px; }
+  .line > span:first-child { flex: 1 1 130px; }
+}
+@media (max-width: 540px) {
+  .themes { grid-template-columns: repeat(3, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   main { scroll-behavior: auto; }

@@ -146,8 +146,12 @@ $('shortcut').onclick = () => {
 /** The first time there are two things to do and a button to press; the rest can wait. */
 function firstRun(on) {
   document.body.classList.toggle('first', on);
-  bob.resize(on ? 236 : 196);
+  fitBob();
 }
+/** As large as there is room for him */
+const narrow = matchMedia('(max-width: 760px)'), low = matchMedia('(max-height: 560px)');
+const fitBob = () => bob.resize(narrow.matches ? 92 : low.matches ? 124 : document.body.classList.contains('first') ? 236 : 196);
+narrow.onchange = low.onchange = fitBob;
 $('more').onclick = () => {
   firstRun(false);
   $('find').focus();
@@ -202,7 +206,10 @@ async function listMics() {
   $('micId').value = current.micId || '';
 }
 
-addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 148) / 380, (e.clientY - 140) / 300));
+addEventListener('mousemove', (e) => {
+  const at = $('bob').getBoundingClientRect();
+  bob.lookAt((e.clientX - at.x - at.width / 2) / 380, (e.clientY - at.y - at.height / 2) / 300);
+});
 $('bob').onclick = () => bob.poke();
 bobApi.on('settings', show);
 bobApi.on('level', (l) => (bob.level = l));

@@ -263,6 +263,20 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await sleep(4000);
     const resting = ((cpu() - spentAt) / 4) * 100;
     check('the bar uses no processor time at rest', resting < 1, `${resting.toFixed(2)}% of one core`);
+
+    // The mouse is flung to the very top edge of the screen: he must come out once, stay, and take the click.
+    const rects = [];
+    require('electron').ipcMain.on('island:rect', (_e, r) => rects.push(r.height));
+    backend.moveTo(b.x + Math.round(b.width / 2), b.y);
+    input.bobMovedLast = false; // it is the user's hand this time
+    await sleep(1500);
+    check('he does not flicker with the mouse at the top edge', rects.length === 1, `${rects.length} changes`);
+    backend.button('left', true);
+    backend.button('left', false);
+    await sleep(600);
+    check('a click at the top edge wakes him', talk.active);
+    rest();
+    await sleep(300);
     await wake({ keyboard: true });
     setTyping(false);
     await sleep(400);

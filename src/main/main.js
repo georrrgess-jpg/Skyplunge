@@ -112,8 +112,9 @@ function placeAll() {
 
 function openSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) return settingsWindow.show(), settingsWindow.focus();
+  const room = screen.getPrimaryDisplay().workAreaSize; // a small screen, or an ordinary one at 150%, has less than the page would like
   settingsWindow = makeWindow('settings', {
-    width: 1000, height: 740, minWidth: 820, minHeight: 560, title: 'Bob settings', backgroundColor: '#0c0d12',
+    width: Math.min(1000, room.width), height: Math.min(740, room.height), minWidth: 460, minHeight: 360, title: 'Bob settings', backgroundColor: '#0c0d12',
     icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
     ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#c9ccd6', height: 40 } } : {}),
   });
@@ -222,7 +223,8 @@ function wire() {
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
     tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
   });
-  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'spent', 'plan', 'jobs']) talk.on(ch, (v) => send(island, ch, v));
+  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs']) talk.on(ch, (v) => send(island, ch, v));
+  agent.on('spent', (s) => send(island, 'spent', s));
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');

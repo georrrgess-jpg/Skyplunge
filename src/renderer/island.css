@@ -40,7 +40,8 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 
 /* ---------------------------------------------------------------- resting --- */
 /* A sliver of glass at the top edge, his eyes shut in it. It draws nothing at all until you come near. */
-#island[data-state='off'] { top: 0; cursor: pointer; }
+#island[data-state='off'] { top: 0; }
+body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off'] .slab { border-radius: 0 0 11px 11px; }
 #island[data-state='off'] .bar { height: 20px; }
 #island[data-state='off'] .face canvas { scale: 0.25; opacity: 0; }
@@ -53,7 +54,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 #island[data-state='off'].near .slab { border-radius: 24px; }
 #island[data-state='off'].near .bar { height: 48px; }
 #island[data-state='off'].near .face canvas { scale: 1; opacity: 1; }
-#island[data-state='off'].near :is(.status, .combo) { opacity: 1; visibility: visible; }
+#island[data-state='off'].near :is(.status, .combo) { opacity: 1; visibility: visible; transition: opacity 0.16s 0.12s, visibility 0s 0.12s; } /* once the glass is wide enough to hold them */
 #island[data-state='off'].near .lids { opacity: 0; }
 #island[data-state='off'].near .spill { left: -76px; top: -76px; }
 /* The last drop of glass between him and the edge of the screen, as he comes away from it */
@@ -94,6 +95,9 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 .stop { background: color-mix(in srgb, var(--coral) 22%, transparent); color: var(--coral); }
 .stop svg { fill: currentColor; }
 .stop:hover { background: var(--coral); color: #2a060c; }
+
+/* Only for a screen reader */
+.aloud { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 
 /* ----------------------------------------------------------------- drawer --- */
 .drawer { position: relative; height: var(--h); overflow: hidden; opacity: 0; transition: height var(--quick) var(--spring), opacity 0.16s; }
@@ -169,16 +173,16 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 #cost em { font-style: normal; color: var(--mint); margin-left: 7px; }
 
 /* ---------------------------------------------------------------- weather --- */
-.sky { position: relative; display: grid; grid-template-columns: 84px auto 1fr; align-items: center; gap: 14px; height: 94px; margin: 0 -4px 13px; padding: 0 18px 0 12px; border-radius: 16px; overflow: hidden; color: #fff; background: linear-gradient(120deg, #1259b8, #2f8fd6 70%, #58aee0); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.sky { position: relative; display: grid; grid-template-columns: 84px auto 1fr; align-items: center; gap: 14px; height: 94px; margin: 0 -4px 13px; padding: 0 18px 0 12px; border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(circle at 54px 47px, rgba(140, 214, 255, 0.55), transparent 62px), linear-gradient(120deg, #0f4fb4, #1662c4 50%, #1c77d2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .sky.cloud, .sky.fog { background: linear-gradient(120deg, #3b4a72, #5f7399); }
 .sky.rain { background: linear-gradient(120deg, #1c3570, #356bb4); }
-.sky.snow { background: linear-gradient(120deg, #3b62ad, #6b95d0); }
+.sky.snow { background: linear-gradient(120deg, #35589f, #4674bd); }
 .sky.storm { background: linear-gradient(120deg, #1d1740, #4a3a8c); }
 .sky.night { background: linear-gradient(120deg, #0e1036, #37318c); }
 .temp { font-size: 46px; font-weight: 500; letter-spacing: -0.045em; line-height: 1; }
 .facts { font-size: 13px; font-weight: 500; line-height: 18px; white-space: pre-line; }
 .facts b { display: block; font-size: 15px; font-weight: 600; line-height: 21px; }
-.source { position: absolute; right: 13px; bottom: 7px; font-size: 10.5px; font-weight: 500; opacity: 0.85; }
+.source { position: absolute; right: 13px; bottom: 7px; font-size: 11px; font-weight: 500; }
 .art { position: relative; width: 84px; height: 84px; }
 .sun { position: absolute; inset: 20px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff8d8, #ffd052 55%, #ffab2e); box-shadow: 0 0 34px 8px rgba(255, 206, 84, 0.55); }
 .night .sun { background: radial-gradient(circle at 68% 34%, #fffdf2, #e6e0ff 60%, #b9acec); box-shadow: 0 0 30px 4px rgba(214, 206, 255, 0.45); }

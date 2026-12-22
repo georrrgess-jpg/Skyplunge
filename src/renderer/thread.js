@@ -2,12 +2,12 @@
 // It swells with your voice, runs while he thinks, fills up as a plan is done,
 // and lies still, undrawn, for the rest of the day.
 import { themeFor } from './themes.js';
-import { sameBeat } from './bob.js';
+import { sameBeat, pulse, pulsing } from './bob.js';
 
 const TAU = Math.PI * 2;
 const HEIGHT = 30, BASE = HEIGHT - 1.5; // the line itself, in the lowest pixels
-const MOVING = new Set(['thinking', 'acting', 'drawing', 'asking']);
-const SLOW = new Set(['acting', 'drawing', 'asking']); // light that takes its time needs only every other frame
+const MOVING = new Set(['hearing', 'thinking', 'acting', 'drawing', 'asking']);
+const QUICK = new Set(['thinking', 'hearing']); // the rest takes its time, and needs only every other frame
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const pale = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
@@ -25,7 +25,7 @@ export class Thread {
     this.show = {}; // how much of each look is on, from 0 to 1, so that one melts into the next
     this.plan = null;
     this.fill = 0;
-    this.time = 0;
+    this.time = this.since = 0;
   }
 
   set accent(hex) {
@@ -37,6 +37,7 @@ export class Thread {
   /** @param mode ready, hearing, thinking, acting, drawing, asking, error or none */
   set(mode, { width, plan } = {}) {
     if (mode === this.mode && width === this.to && plan === this.plan && plan?.at === this.at) return;
+    if (mode !== this.mode) this.since = this.time;
     this.mode = mode;
     if (width) this.to = width;
     if (plan && !this.plan) this.fill = Math.max(0, plan.at - 1);
@@ -58,7 +59,7 @@ export class Thread {
   }
 
   frame(t) {
-    if (this.steady && SLOW.has(this.mode) && sameBeat(t, this.last)) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
+    if (this.steady && !QUICK.has(this.mode) && sameBeat(t, this.last)) return void (this.raf = requestAnimationFrame((n) => this.frame(n)));
     const dt = Math.min(0.05, Math.max(0.001, (t - this.last) / 1000));
     this.last = t;
     this.time += dt;
@@ -77,9 +78,9 @@ export class Thread {
     const goal = this.plan ? this.plan.at - 0.5 : 0;
     this.fill = Math.abs(goal - this.fill) < 0.004 || calm ? goal : ease(this.fill, goal, 6);
     this.draw();
-    busy ||= this.width !== this.to || this.swell > 0 || this.fill !== goal;
-    this.steady = !busy; // nothing but the slow light is moving
-    busy ||= (MOVING.has(this.mode) && !calm) || (this.mode === 'hearing' && !calm);
+    busy ||= this.width !== this.to || this.fill !== goal;
+    this.steady = !busy; // nothing but the slow light is moving, or Bob's own voice
+    busy ||= this.swell > 0 || (MOVING.has(this.mode) && !calm && (this.mode !== 'asking' || pulsing(this.time - this.since)));
     this.raf = busy ? requestAnimationFrame((n) => this.frame(n)) : null;
   }
 
@@ -111,7 +112,7 @@ export class Thread {
     };
 
     // At rest: a little of Bob's light spills along the edge.
-    const rest = (show.ready || 0) * 0.55 + (show.asking || 0) * (0.75 + 0.25 * Math.sin(t * 4.2));
+    const rest = (show.ready || 0) * 0.55 + (show.asking || 0) * (0.85 + 0.15 * pulse(t - this.since));
     if (rest > 0.01) {
       const g = ctx.createLinearGradient(0, 0, W, 0);
       const far = 0.45 + 0.5 * (show.asking || 0);
@@ -202,25 +203,23 @@ export class Thread {
     ctx.globalCompositeOperation = 'lighter';
     for (const [wide, speed, high, tone, turn] of [[210, 3, 1, 1, 0], [165, -3.8, 0.9, 2, 2.2], [120, 5, 0.74, 0, 4.1]]) {
       const colour = this.tones[tone];
-      const crest = new Path2D(), sheet = new Path2D();
-      sheet.moveTo(0, HEIGHT);
-      for (let x = 0; x <= W + 4; x += 4) {
+      ctx.beginPath();
+      ctx.moveTo(-2, HEIGHT + 2); // its other sides lie outside the picture, so one shape does for the light and its crest
+      for (let x = -2; x <= W + 7; x += 7) {
         const u = x / W, edge = Math.min(1, u * 5) * Math.min(1, (1 - u) * 3.2);
         // Two waves of unlike length never repeat, so it looks like water and not like a meter.
         const k = 0.5 + 0.36 * Math.sin((x / wide) * TAU + t * speed + turn) + 0.14 * Math.sin((x / wide) * 2.3 * TAU - t * speed * 1.6);
-        const y = BASE - Math.max(0, edge) * k * tall * high;
-        crest.lineTo(x, y);
-        sheet.lineTo(x, y);
+        ctx.lineTo(x, BASE - Math.max(0, edge) * k * tall * high);
       }
-      sheet.lineTo(W, HEIGHT);
+      ctx.lineTo(W + 7, HEIGHT + 2);
       const g = ctx.createLinearGradient(0, BASE - tall * high, 0, BASE);
       g.addColorStop(0, css(colour, 0.42));
       g.addColorStop(1, css(colour, 0.1));
       ctx.fillStyle = g;
-      ctx.fill(sheet);
+      ctx.fill();
       ctx.strokeStyle = css(pale(colour, 0.35), 0.35 + loud * 0.5);
       ctx.lineWidth = 1.2;
-      ctx.stroke(crest);
+      ctx.stroke();
     }
     ctx.restore();
     const g = ctx.createLinearGradient(0, 0, W, 0);
