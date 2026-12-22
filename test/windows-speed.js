@@ -75,6 +75,17 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     }
     await sleep(400);
     console.log(`note  SPEED ${app.getVersion()}: ${Math.round(middle(batches))} ms per click in a row; ${Math.round(middle(steps))} ms of overhead per step; ${before} and ${count() - before} of 48 and 24 clicks landed`);
+    // By name, and what the window says is in it (not in versions before 2.0)
+    const at = count(), t = Date.now();
+    await run(`${order.slice(0, 8).map((i) => `press Key ${i}`).join('\n')}\n`);
+    const pressing = (Date.now() - t - 60) / 8, looks = [];
+    await sleep(400);
+    for (let i = 0; i < 9 && uia.outline; i++) {
+      const from = Date.now();
+      await uia.outline(input.foreground(), { patience: 1500 });
+      looks.push(Date.now() - from);
+    }
+    console.log(`note  BY NAME: ${Math.round(pressing)} ms per press, ${count() - at} of 8 landed; the list of what is on screen takes ${looks.length ? middle(looks) : '-'} ms`);
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);
   }
