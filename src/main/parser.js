@@ -4,6 +4,7 @@
 
 const { pullStyle } = require('./ink');
 const { isRange, isCell } = require('./markup');
+const { OPS } = require('./ops');
 
 const MODIFIERS = new Set(['ctrl', 'shift', 'alt', 'win']);
 
@@ -191,6 +192,7 @@ function parseLine(raw) {
     case 'ignore':
       return { op };
     default:
+      if (OPS.has(op)) return { ...OPS.get(op).parse(rest, unescapeText), op };
       throw new Error(`unknown command "${op}"`);
   }
 }

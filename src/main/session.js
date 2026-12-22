@@ -23,6 +23,7 @@ class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
     super();
     Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather });
+    this.skills = [];
     this.active = false;
     this.muted = false;
     this.cost = 0;
@@ -42,6 +43,8 @@ class Session extends EventEmitter {
 
     this.stt.patience = (t) => {
       if (this.agent.approval) return null; // a yes must be the whole answer
+      const skill = this.skillFor(t);
+      if (skill) return PATIENCE[skill.care || 'soon'];
       if (this.agent.running || this.held) return 110;
       if (smallTalk(t)) return PATIENCE.now;
       const p = plan(t, this.env);
@@ -56,6 +59,7 @@ class Session extends EventEmitter {
       this.emit('caption', c);
     });
     agent.on('plan', (p) => this.emit('plan', p));
+    agent.on('jobs', (j) => this.emit('jobs', j));
     agent.on('style', (s) => this.emit('style', s));
     agent.on('approval', (a) => this.emit('approval', a));
     agent.on('approval-end', () => this.emit('approval', null));
@@ -75,6 +79,24 @@ class Session extends EventEmitter {
       hasBrowser: (key) => !!(key && this.agent.browsers?.find?.(key)),
       inked: () => this.inked,
     };
+  }
+
+  /**
+   * Adds something that understands requests of its own, before anything else looks at them.
+   * @param skill { match(text, { running, wasAsked, spoken }) } gives null, or { run, care }:
+   *   run() does it and resolves to { answer, voice, card } to show and say, or null to pass it on after all;
+   *   care is 'now', 'soon' or 'certain', as for instant commands.
+   */
+  use(skill) {
+    this.skills.push(skill);
+  }
+
+  skillFor(text, about = {}) {
+    for (const s of this.skills) {
+      const found = s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
+      if (found) return found;
+    }
+    return null;
   }
 
   wipe() {
@@ -218,7 +240,7 @@ class Session extends EventEmitter {
     }
     // Act while listening: "open Chrome and..." opens Chrome mid-sentence.
     if (this.agent.running || this.held || (this.speaking && this.spoken.length)) return;
-    if (this.agent.approval) return;
+    if (this.agent.approval || this.skillFor(text)) return;
     const sky = /weather|rain|snow|umbrella|cold|hot|warm|temperature|forecast/i.test(text) && weatherQuestion(text);
     if (sky) this.weather?.prepare(sky); // the forecast is here by the time the question is over
     let fresh = planEarly(text, this.env).slice(this.early.length);
@@ -330,6 +352,13 @@ class Session extends EventEmitter {
     this.request = (this.request || 0) + 1;
     const early = this.early;
     this.early = [];
+    const skill = !early.length && this.skillFor(text, { wasAsked, spoken });
+    if (skill) {
+      const { epoch, request } = this;
+      const told = await skill.run();
+      if (epoch !== this.epoch || request !== this.request || !this.active) return;
+      if (told) return this.say(text, told, { aside: this.agent.running });
+    }
     if (this.agent.running) {
       const handled = !early.length && this.quick(text, { spoken, aside: true });
       if (!(handled && (await handled))) this.agent.send(text);
@@ -416,10 +445,10 @@ class Session extends EventEmitter {
   }
 
   /** Shows and speaks an answer that is already complete. */
-  say(question, { answer, card, mood }, { stock = false, aside = false } = {}) {
+  say(question, { answer, card, mood, voice }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
     this.told(question, answer);
-    this.emit('caption', { kind: 'done', text: answer, card, mood, stock });
+    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 

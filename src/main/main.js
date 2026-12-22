@@ -20,6 +20,7 @@ const { LINES } = require('./quick');
 const { Clip } = require('./clip');
 const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
+const { loadParts } = require('./parts');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -37,6 +38,8 @@ let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture, settingsWindow;
 let islandRect = null, hovering = false, typing = false, voice = true;
 let previousFocus = null;
+let parts = {};
+const settingsHeard = [], quitHeard = [];
 
 const send = (win, channel, data) => win && !win.isDestroyed() && win.webContents.send(channel, data);
 
@@ -217,7 +220,7 @@ function wire() {
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
     tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
   });
-  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan']) talk.on(ch, (v) => send(island, ch, v));
+  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs']) talk.on(ch, (v) => send(island, ch, v));
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
@@ -268,6 +271,8 @@ function wire() {
   onIsland('end', rest);
   onIsland('stop', () => talk.stopEverything());
   onIsland('settings', openSettings);
+  onIsland('tasks', () => parts.tasks?.toggle?.());
+  onIsland('dropjob', (id) => talk.dropJob?.(id));
   onIsland('answer', ({ id, yes }) => agent.answer(yes === true, '', Number(id)));
   onIsland('speaking', (kind) => {
     speaker.heardPlaying(!!kind);
@@ -314,6 +319,7 @@ function registerShortcut(accel) {
 
 function broadcastSettings() {
   for (const w of [island, overlay, settingsWindow]) send(w, 'settings', { ...settings.view(), visible: !isWin });
+  settingsHeard.forEach((fn) => fn(settings.view()));
 }
 
 function wireSettings() {
@@ -391,6 +397,7 @@ app.on('second-instance', () => (settings?.key() ? wake() : openSettings()));
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => {
   quitting = true;
+  quitHeard.forEach((fn) => fn());
   talk?.end();
 }); // let go of the microphone, screen and sockets first
 app.on('will-quit', () => {
@@ -450,6 +457,14 @@ app.whenReady().then(async () => {
   eyes.attach(capture);
   createIsland();
   createOverlay();
+  parts = loadParts({
+    app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
+    ROOT, isWin, FLOATING, makeWindow, send, toDip,
+    windows: () => ({ island, overlay, capture, settingsWindow }),
+    listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
+    onSettings: (fn) => settingsHeard.push(fn),
+    onQuit: (fn) => quitHeard.push(fn),
+  });
   setInterval(trackPointer, 50);
   screen.on('display-metrics-changed', () => {
     eyes.live = null;
@@ -472,5 +487,5 @@ app.whenReady().then(async () => {
   registerShortcut(settings.get('shortcut'));
   apps.load();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
-  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
 });

@@ -1,0 +1,32 @@
+'use strict';
+// Commands that live in modules of their own. Every file in ./packs adds some:
+//
+//   module.exports = {
+//     order: 50,             // where its lines come in the instructions; keep it fixed, the prompt cache depends on it
+//     brief: 'name ARGS   what it does',        // lines for the "# Commands" part of the instructions
+//     section: '# Heading\n...',                // optional, a part of its own; keep it very short
+//     ops: {
+//       name: {
+//         hands: true,       // it uses the mouse or keyboard, so it waits for the user to let go first
+//         keys: true,        // ...and types, so an earlier click must have landed
+//         quiet: true,       // it changes nothing on the screen, so no new picture is needed for it
+//         parse: (rest) => ({ ...fields }),     // throws when the line makes no sense; `op` is added
+//         describe: (cmd) => 'Doing it',        // for the bar; '' to show nothing
+//         run: async (agent, cmd, { batch, signal, at, inside }) => {},
+//       },
+//     },
+//   };
+//
+// Packs must not require ./parser, ./agent or ./prompt at the top, as those load this file.
+const fs = require('fs');
+const path = require('path');
+
+const dir = path.join(__dirname, 'packs');
+const PACKS = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => ({ name: f, order: 50, ...require(path.join(dir, f)) }))
+  .sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : 1));
+
+const OPS = new Map(PACKS.flatMap((p) => Object.entries(p.ops || {})));
+
+module.exports = { PACKS, OPS };

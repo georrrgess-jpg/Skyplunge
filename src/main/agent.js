@@ -10,6 +10,7 @@ const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps'
 const { appOf, pageTitle, mentioned, demanding, GUIDES } = require('./guides');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
+const { OPS } = require('./ops');
 
 const MODEL = 'gpt-6.1-terra';
 const MAX_TURNS = 80;
@@ -73,7 +74,7 @@ function describe(cmd) {
     case 'zoom': return 'Looking closer';
     case 'watch': return 'Your turn. I’m watching';
     case 'wait': return 'Waiting';
-    default: return '';
+    default: return OPS.get(cmd.op)?.describe?.(cmd) || '';
   }
 }
 
@@ -580,14 +581,15 @@ class Agent extends EventEmitter {
       if (x < 0 || y < 0 || x > shot.w || y > shot.h) throw new Error(`${x},${y} is outside the ${shot.w}x${shot.h} screenshot`);
     };
 
-    if (INPUT_OPS.has(cmd.op)) {
+    const extra = OPS.get(cmd.op);
+    if (INPUT_OPS.has(cmd.op) || extra?.hands) {
       if ((await this.yieldToUser(signal)) && batch.ran) throw new Aborted('user');
       if (POINTER_OPS.has(cmd.op)) {
         inside(cmd.x, cmd.y);
         if (cmd.op === 'drag') inside(cmd.x2, cmd.y2);
       }
       cmd.points?.forEach((p) => inside(p.x, p.y));
-      if (KEYBOARD_OPS.has(cmd.op)) await this.landed();
+      if (KEYBOARD_OPS.has(cmd.op) || extra?.keys) await this.landed();
       const later = ['click', 'double', 'press'].includes(cmd.op) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
       if (!later) await this.guard(cmd, at, signal);
       if (cmd.op !== 'move') {
@@ -796,6 +798,9 @@ class Agent extends EventEmitter {
         break;
       case 'look':
         break;
+      default:
+        await extra?.run?.(this, cmd, { batch, signal, at, inside });
+        if (signal.aborted && extra?.hands) throw new Aborted();
     }
   }
 
