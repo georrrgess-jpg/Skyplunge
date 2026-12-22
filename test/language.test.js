@@ -21,8 +21,9 @@ const { plan, planEarly, careFor, isUnfinished } = local;
 const kit = { local, quick, facts: { facts }, apps };
 
 /** Bob as he was before language.js, from the history of this repository. */
-function before() {
+function before(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-old-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const f of ['local', 'quick', 'apps', 'browsers', 'ink']) fs.writeFileSync(path.join(dir, `${f}.js`), execFileSync('git', ['show', `a6aecfd:src/main/${f}.js`], { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'ignore'] }));
   return { local: require(path.join(dir, 'local')), quick: require(path.join(dir, 'quick')), apps: require(path.join(dir, 'apps')) };
 }
@@ -31,7 +32,7 @@ test('understands what people say, and leaves alone what only sounds like it', (
   const line = (name, r) => t.diagnostic(`${name}: ${r.recognised} of ${r.wanted} recognised (${((r.recognised / r.wanted) * 100).toFixed(1)}%), ${r.falseAlarms.length} false alarms in ${r.alike} look-alikes, ${r.wrong.length} others done wrong`);
   let old = null;
   try {
-    old = before();
+    old = before(t);
   } catch {
     t.diagnostic('no history here, so nothing to compare with');
   }
@@ -45,6 +46,11 @@ test('understands what people say, and leaves alone what only sounds like it', (
     assert.ok(now.recognised / now.wanted >= least, `${file}: only ${now.recognised} of ${now.wanted}`);
   }
   assert.ok(rows('tuned').length + rows('held').length > 1000);
+  // Nobody has tuned anything on these, so they say how he does with sentences he has never met. Only the numbers, please.
+  if (old) line('fresh, before', mark(old, 'fresh'));
+  const now = mark(kit, 'fresh');
+  line('fresh, now', now);
+  assert.ok(now.recognised / now.wanted >= 0.8 && now.falseAlarms.length <= now.alike * 0.02, `${now.recognised} of ${now.wanted}, ${now.falseAlarms.length} false alarms`);
 });
 
 test('everyday commands keep doing what they do', () => {
@@ -131,8 +137,19 @@ test('facts that take no model', () => {
   assert.match(ask('What time is it in Tokyo?', { now: new Date('2026-12-22T10:30:00Z') }), /^It’s 7:30 PM.* in Tokyo\.$/);
   // Two right answers, somebody else's calendar, money, or a guess at the letters: not here.
   for (const q of ['What day is Thanksgiving?', 'What date is next Friday?', 'What time is it in Australia?', 'When is the meeting?', 'How many days until the deadline?', 'How much is 20 pounds in dollars?', 'How many cells are selected?', 'What’s 20 percent of the total?', 'Spell it out', 'How much does that cost?']) assert.equal(ask(q), undefined, q);
+  // A pint has 16 or 20 ounces, a gigabyte 1,000 or 1,024 megabytes, and there are two Portlands.
+  for (const q of ['How many ounces in a pint?', 'How many litres in a gallon?', 'How many megabytes in a gigabyte?', 'What time is it in Portland?', 'What time is it in Washington?', 'What time is it in San Juan?', 'How do you spell their?', 'How do you spell Caitlin?']) assert.equal(ask(q), undefined, q);
+  for (const [q, a] of [['How many pints in a gallon?', '1 gallon is 8 pints.'], ['How do you spell February?', 'February: F, E, B, R, U, A, R, Y.']]) assert.equal(ask(q), a, q);
   assert.equal(ask('How do you spell neccessary?', { spoken: false }), undefined, 'typed, it may be wrong already');
   assert.equal(ask('How much did that cost?', { recent: false }), undefined, 'something in a shop');
+});
+
+test('sums with numbers in words, the British way as well', () => {
+  const sum = (q) => quick.sums(q)?.answer;
+  for (const [q, a] of [['What is a hundred and twenty divided by four?', '30.'], ['two hundred and fifty divided by five', '50.'], ['three hundred and sixty five times twenty four', '8,760.'], ['What’s twenty percent of two hundred and fifty?', '50.'], ['two million three hundred thousand plus five', '2,300,005.'], ['one point five times three', '4.5.'], ['two and three quarters times four', '11.'], ['one hundred twenty divided by four', '30.']]) assert.equal(sum(q), a, q);
+  // This "and" could be a plus or belong to the number.
+  for (const q of ['What’s 100 and 20 divided by 4?', 'What’s five and six times two?']) assert.equal(sum(q), undefined, q);
+  assert.deepEqual(['two hundred and fifty', 'a thousand and one', 'twenty twenty', 'five and six', 'two three'].map(number), [250, 1001, null, null, null]);
 });
 
 test('listens for what is on screen first, and for 80 names at most', () => {
@@ -142,6 +159,20 @@ test('listens for what is on screen first, and for 80 names at most', () => {
   for (const w of ['Excel', 'Q3 budget', 'Skyscanner', 'Photoshop', 'Gmail']) assert.ok(words.indexOf(w) > 0 && words.indexOf(w) < 20, `${w}: ${words.slice(0, 20)}`);
   assert.ok(!/@|555|[<>\n]|Uninstall/.test(words.join('|')), 'no addresses, numbers or anything the transcriber refuses');
   assert.equal(new Set(words.map((w) => w.toLowerCase())).size, 80);
+  const secret = vocabulary({ windows: ['Divorce lawyer consultation and 1 more page - [InPrivate] - Microsoft Edge', 'Zurich clinic — Mozilla Firefox Private Browsing', 'New Incognito Tab - Google Chrome', 'Lisbon trip - Obsidian'] });
+  assert.deepEqual(secret, ['Bob', 'Obsidian', 'Lisbon trip'], 'nothing from private windows');
+});
+
+test('the very first sentence is as quick as the tenth', async (t) => {
+  // In a process of its own, as this one has made everything ready long ago.
+  const took = (warm) => Number(execFileSync(process.execPath, ['-e', `
+    const { brain, world } = require('./test/corpus/world'), local = require('./src/main/local'), quick = require('./src/main/quick'), apps = require('./src/main/apps');
+    const env = brain({ local, quick, apps }).env(world(), null);
+    if (${warm}) local.rehearse(env);
+    setTimeout(() => { const t = process.hrtime.bigint(); for (const s of ['Open Spotify', 'Close this tab', 'Look up cheap flights']) { local.planEarly(s, env); local.plan(s, env); } console.log(Number(process.hrtime.bigint() - t) / 1e6); }, ${warm ? 2500 : 0});`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }));
+  const [cold, warm] = [took(false), took(true)];
+  t.diagnostic(`the first three sentences together: ${cold.toFixed(0)} ms without a rehearsal, ${warm.toFixed(1)} ms with one`);
+  assert.ok(warm < cold / 4, `${cold} and ${warm} ms`);
 });
 
 test('how sure he must be', () => {
@@ -159,6 +190,7 @@ async function ready(t, windows, options) {
   const r = rig(t, options);
   r.input.windows = windows;
   r.talk.system = { setVolume: (n) => (r.log.push(`volume ${n}`), true), setMuted: (on) => (r.log.push(`muted ${on}`), true), setBrightness: async ({ level = 50, by = 0 }) => (r.log.push(`brightness ${level + by}`), level + by) };
+  r.input.showForeground = (how, id) => r.log.push(`${how} ${id}`);
   await r.talk.start();
   r.tell = async (text) => {
     r.log.length = 0;
@@ -184,6 +216,9 @@ test('the new shortcuts press the right keys', async (t) => {
   const asked = r.requests.length;
   r.input.windows = [CHROME, WORD];
   assert.deepEqual(await r.tell('Zoom to 150 percent'), ['key ctrl+0', 'key ctrl+=', 'key ctrl+=', 'key ctrl+=']);
+  assert.equal(r.captions.at(-1), 'Zoomed to about 150%');
+  r.input.windows = [{ id: 7, title: 'News — Mozilla Firefox', exe: 'firefox', front: true }];
+  assert.equal((await r.tell('Zoom to 150 percent')).length, 5, 'Firefox takes a step more: 110, 120, 133, 150');
   assert.equal(r.requests.length, asked, 'none of that needed the model');
 });
 
@@ -230,16 +265,28 @@ test('“again”, “it” and “the other one” are about what he did last',
   assert.deepEqual(await r.tell('And again.'), ['scroll']);
   await r.tell('Switch to Word');
   assert.deepEqual(await r.tell('Close it'), ['close 2']);
-  // Half a minute on, with something else in front, "it" is that something.
+  // A quarter of a minute on, "close it" may be about the door, unless he is named. With something else in front it is that.
+  const later = (say, ms) => {
+    r.talk.last.at -= ms;
+    return local.plan(say, r.talk.env).steps.map((s) => s.kind).join();
+  };
   await r.tell('Switch to Word');
+  r.talk.seen = null;
+  assert.deepEqual([later('Close it', 15000), later('Bob, close it', 0)], ['', 'close']);
   r.input.windows = r.input.windows.map((w) => ({ ...w, front: w.id === CHROME.id }));
   r.talk.seen = null;
-  r.talk.last.at -= 30000;
-  assert.equal(local.plan('Close it', r.talk.env).steps.length, 0);
+  assert.equal(later('Bob, close it', 0), '');
+  // The same goes for what people say all day.
+  await r.tell('Scroll down');
+  assert.deepEqual([later('Again?', 0), later('Can you do that again?', 0), later('More', 20000)], ['', 'scroll', 'scroll']);
+  for (const say of ['More', 'Up', 'Again', 'Keep going', 'Too much']) assert.equal(later(say, 11000), '', say);
+  assert.equal(later('Again please Bob', 0), 'scroll');
   await r.tell('Search YouTube for cats');
   assert.deepEqual(await r.tell('Same in Chrome'), ['browser chrome https://www.youtube.com/results?search_query=cats']);
   await r.tell('Switch to Notepad');
   assert.deepEqual(await r.tell('No, the other one'), ['focus 4']);
+  assert.deepEqual(await r.tell('Minimise this window'), ['minimize 4']);
+  assert.deepEqual(await r.tell('Bring it back'), ['focus 4']);
   assert.equal(r.requests.length, 0);
 
   // Once somebody else has had the last word, "it" could be anything.
@@ -269,24 +316,113 @@ test('a likely reading goes along to the model as a hint, and never as an action
   assert.deepEqual(await r.tell('Exel'), []);
   await r.idle();
   assert.match(r.lastText(), /first guess, which may be wrong: “Exel” is probably the program Excel/);
+  // Teams has settings for sound as well as Windows.
+  r.input.windows = [{ id: 8, title: 'Weekly sync | Microsoft Teams', exe: 'ms-teams', front: true }];
+  assert.deepEqual(await r.tell('Open the audio settings'), []);
+  await r.idle();
+  assert.match(r.lastText(), /may be settings of ms-teams itself, or else ms-settings:sound of Windows/);
+  assert.deepEqual(await r.tell('Open the Windows audio settings'), ['launch Sound settings']);
 });
 
-test('the names to listen for follow what is open, never while somebody speaks', async (t) => {
+test('the names to listen for follow what is open, and go out only when somebody speaks to him', async (t) => {
   const r = await ready(t, [CHROME]);
   const told = [];
   r.talk.stt.configure = ({ keywords }) => told.push(keywords);
+  const speak = (ends = true) => {
+    r.talk.seen = null;
+    r.talk.speechStart();
+    if (ends) r.talk.speechEnd(false);
+  };
   await r.talk.listen();
-  assert.ok(told[0].includes('Lofi beats') && !told[0].includes('Figma'));
-  r.talk.attune();
-  assert.equal(told.length, 1, 'nothing new');
+  assert.ok(!told[0].includes('Lofi beats'), 'nobody has said anything yet');
+  speak();
+  assert.ok(told[1].includes('Lofi beats') && !told[1].includes('Figma'));
+  speak();
+  assert.equal(told.length, 2, 'nothing new');
   r.input.windows = [{ id: 9, title: 'Homepage draft – Figma', exe: 'figma', front: true }];
-  await sleep(70);
+  r.talk.stt.turns.push({ text: 'Open the' });
+  speak();
+  assert.equal(told.length, 2, 'not while an earlier sentence is being written down');
+  r.talk.stt.reset();
+  speak();
+  assert.ok(told[2].indexOf('Figma') > 0 && told[2].indexOf('Figma') < 4);
+});
+
+test('muted, he keeps to himself what is open', async (t) => {
+  const r = await ready(t, [CHROME]);
+  const told = [];
+  r.talk.stt.ws = { readyState: 1, send: (m) => told.push(m), close() {} };
   r.talk.speechStart();
-  r.talk.attune();
-  assert.equal(told.length, 1, 'not mid-sentence');
   r.talk.speechEnd(false);
+  assert.match(told.find((m) => /session\.update/.test(m)), /Lofi beats/);
+  r.talk.muted = true; // the button for the microphone
+  told.length = 0;
+  r.input.windows = [{ id: 9, title: 'Divorce lawyer consultation - Obsidian', exe: 'obsidian', front: true }];
+  r.talk.seen = null;
   r.talk.attune();
-  assert.ok(told[1].indexOf('Figma') > 0 && told[1].indexOf('Figma') < 4);
+  await sleep(20);
+  assert.equal(told.length, 0);
+  r.talk.stt.sendConfig(); // the line dropped and is back
+  assert.ok(!/Lofi|Divorce/.test(told.join()));
+  r.talk.muted = false;
+  r.talk.attune();
+  assert.match(told.at(-1), /Divorce/);
+  r.talk.stt.ws = null;
+});
+
+test('what is said about a new window waits for that window, and a stop ends the wait', async (t) => {
+  const r = await ready(t, [CHROME]);
+  r.talk.apps.find = (n) => (/^calculator$/i.test(n) ? { name: 'Calculator' } : null);
+  const opens = (ms) => setTimeout(() => (r.input.windows = [CHROME, { id: 5, title: 'Calculator', exe: 'calculatorapp' }]), ms);
+  for (const [say, did] of [['Open Calculator and move it to the other screen', 'key win+shift+right'], ['Open Calculator and minimise it', 'minimize 5'], ['Open Calculator and put it on the left', 'key win+left']]) {
+    r.input.windows = [CHROME];
+    opens(250);
+    assert.deepEqual(await r.tell(say), ['launch Calculator', 'focus 5', did], say);
+  }
+  r.input.windows = [CHROME];
+  opens(250);
+  const job = r.tell('Open Calculator and put it on the left');
+  await sleep(120);
+  r.talk.stopEverything();
+  await job;
+  await sleep(300);
+  assert.deepEqual(r.log, ['launch Calculator']);
+  // The same while he finds out where the cursor is, or which tabs there are.
+  r.input.windows = [{ ...WORD, front: true }, { ...CHROME, front: false }];
+  const slowly = (value) => () => sleep(80).then(() => value);
+  r.uia.focusedIsEditable = slowly(true);
+  r.uia.tabs = slowly([{ name: 'Recipe', x: 5, y: 5 }, { name: 'News', x: 9, y: 5 }]);
+  for (const say of ['Delete that line', 'Close the news tab']) {
+    const busy = r.tell(say);
+    await sleep(40);
+    r.talk.stopEverything();
+    await busy;
+    await sleep(100);
+    assert.deepEqual(r.log, [], say);
+  }
+});
+
+test('a key that deletes or confirms is not waved through because it comes in threes', async (t) => {
+  const r = await ready(t, [{ id: 6, title: 'Downloads - File Explorer', exe: 'explorer', front: true }]);
+  r.input.title = 'Downloads - File Explorer';
+  const until = async (n) => {
+    for (let i = 0; i < 100 && r.questions.length < n; i++) await sleep(5);
+    assert.equal(r.questions.length, n);
+  };
+  let job = r.tell('Press delete three times');
+  await until(1);
+  assert.match(r.questions[0].question, /^Delete 3 files/);
+  assert.deepEqual(r.log, []);
+  r.agent.answer(true);
+  assert.deepEqual(await job, ['key delete', 'key delete', 'key delete']);
+  // The second Enter lands on another button than the first.
+  r.input.title = 'Setup';
+  r.input.onKey = () => (r.uia.name = 'Delete everything');
+  job = r.tell('Press enter three times');
+  await until(2);
+  assert.deepEqual(r.log, ['key enter']);
+  r.agent.answer(false);
+  assert.deepEqual(await job, ['key enter']);
 });
 
 test('says what he cost', async (t) => {

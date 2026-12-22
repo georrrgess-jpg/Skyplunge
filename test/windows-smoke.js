@@ -31,7 +31,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 150000);
+  }, 180000);
   const script = [];
   socket.ready = async () => {};
   socket.create = async (_body, { onDelta, signal }) => {
@@ -239,18 +239,50 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
 
     // Things people ask for by name, done without the model
     const system = require('../src/main/system');
-    const loud = system.getVolume(), nobody = 'this PC has no speakers';
-    await talk.submit('Set the volume to 37 percent.');
-    check('sets an exact volume', !loud || system.getVolume().level === 37, loud ? `from ${loud.level}% to ${system.getVolume().level}%` : nobody);
-    await talk.submit('Mute the sound.');
-    await talk.submit('Mute the sound.');
-    check('muting twice stays muted', !loud || system.getVolume().muted, loud ? '' : nobody);
-    await talk.submit('Unmute.');
-    if (loud) system.setVolume(loud.level);
+    // Speakers have {0.0.0. in their name and microphones {0.0.1. A machine on GitHub may have neither.
+    const speakers = Number(powershell("@(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like '*{0.0.0.*' }).Count"));
+    const loud = system.getVolume();
+    if (!speakers && !loud) console.log('SKIP  volume and mute  (this PC has no speakers)');
+    else {
+      check('reaches the volume of Windows', loud, `${speakers} speakers, ${JSON.stringify(loud)}`);
+      await talk.submit('Set the volume to 37 percent.');
+      check('sets an exact volume', system.getVolume().level === 37, `from ${loud.level}% to ${system.getVolume().level}%`);
+      await talk.submit('Mute the sound.');
+      await talk.submit('Mute the sound.');
+      check('muting twice stays muted', system.getVolume().muted);
+      await talk.submit('Unmute.');
+      check('and the sound comes back', system.getVolume() && !system.getVolume().muted);
+      if (loud) system.setVolume(loud.level);
+    }
+    const bright = () => parseInt(powershell('(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness'), 10);
+    const lit = bright();
+    if (Number.isNaN(lit)) console.log('SKIP  brightness  (this screen does not take it from Windows)');
+    else {
+      await talk.submit('Set the brightness to 40 percent.');
+      await sleep(800);
+      const now = bright();
+      await system.setBrightness({ level: lit });
+      check('sets the brightness', Math.abs(now - 40) <= 5, `from ${lit}% to ${now}%`);
+    }
     await talk.submit('Put Notepad on the left.');
     await sleep(900);
     const side = input.windowInfo(input.foreground());
     check('puts a window on one half of the screen', /notepad/i.test(input.foregroundExe()) && Math.abs(side.width - b.width / 2) < b.width * 0.1 && side.x < b.x + 30, `${input.foregroundTitle()} at ${side.x}, ${side.width} of ${b.width} wide`);
+    // Windows offers the other windows for the free half after the first one, which must not swallow the second.
+    spawn('explorer.exe', ['C:\\Windows'], { stdio: 'ignore' });
+    const folder = () => input.listWindows().find((w) => w.exe === 'explorer' && /^Windows\b/i.test(w.title)), pad = () => input.listWindows().find((w) => /notepad/i.test(w.exe));
+    for (let i = 0; i < 80 && !folder(); i++) await sleep(100);
+    await talk.submit('Put File Explorer on the left and Notepad on the right.');
+    await sleep(1200);
+    const halves = [folder(), pad()].map((w) => w && input.windowInfo(w.id));
+    check('puts two windows side by side', halves.every((r, i) => r && Math.abs(r.width - b.width / 2) < b.width * 0.1 && Math.abs(r.x - (b.x + (i * b.width) / 2)) < b.width * 0.05), JSON.stringify(halves));
+    await talk.submit('Minimise this window.');
+    await sleep(500);
+    const gone = !/notepad/i.test(input.foregroundExe());
+    await talk.submit('Bring it back.');
+    await sleep(500);
+    check('brings back the window he minimised', gone && /notepad/i.test(input.foregroundExe()), `${gone}, ${input.foregroundTitle()}`);
+    if (folder()) input.closeWindow(folder().id);
     await talk.submit('Open Bluetooth settings.');
     const page = () => input.listWindows().find((w) => /^Settings$/.test(w.title));
     for (let i = 0; i < 80 && !page(); i++) await sleep(100);

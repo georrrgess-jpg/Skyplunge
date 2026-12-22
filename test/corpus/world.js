@@ -12,6 +12,8 @@
 // look, with the answers as written, 236 of 248 commands were recognised (95.2%) and 2 of 188 look-alikes ran
 // something. Then the misses were put right, and two answers that were wrong themselves (Skyscanner is a site he
 // knows, Halloween had passed), so by now this set only guards what works: for a new rate, write new sentences.
+// fresh.json takes its place: written before the code it was first tried on, and never tuned on. Read the numbers,
+// not the sentences. Should it ever show a false alarm, put new sentences of that kind in traps.json.
 // traps.json: more look-alikes, which must do nothing whatever is in front.
 // everyday.json: 131 commands whose answers were taken from Bob and read through, so they count in no rate.
 
