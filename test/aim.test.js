@@ -17,7 +17,7 @@ const el = (type, name, x, y, more = {}) => ({ name, type, x, y, w: 80, h: 24, .
  */
 async function desk(t, things, options) {
   const r = rig(t, options), { uia, input } = r, { changed } = uia;
-  Object.assign(pretend, { things, did: [], coarse: false, framework: 'Chrome' });
+  Object.assign(pretend, { things, did: [], coarse: false, framework: 'Chrome', guess: 0, last: null });
   Object.defineProperty(r, 'things', { get: () => pretend.things, set: (list) => (pretend.things = list) });
   Object.assign(r, { lag: 0, took: {}, asked: {}, did: pretend.did });
   input.windows = [{ id: 1, title: 'App', exe: 'app', front: true }];
@@ -75,6 +75,7 @@ async function desk(t, things, options) {
     r.script.push({ text: `${lines.join('\n')}\n` }, { text: 'done ok\n' });
     r.talk.submit('please do it');
     await sleep(30);
+    for (let i = 0; i < 400 && r.agent.running && !r.agent.approval; i++) await sleep(5);
     if (!r.agent.approval) await r.idle();
     return JSON.stringify(r.requests.at(-1).input);
   };
@@ -201,6 +202,43 @@ test('a cover is known by what it belongs to, however large or small it is', asy
   assert.deepEqual([u.log, u.did], [[], ['invoke Continue']]);
 });
 
+test('the first answer of a browser about a point is only a guess, and is not relied on', async (t) => {
+  const page = el(PAGE, 'Shop', 500, 500, { w: 1000, h: 1000 });
+  const button = (more) => {
+    const b = el(BUTTON, 'Continue', 200, 450, { w: 200, h: 40, in: page, ...more });
+    return [b, el(WORDS, 'Continue', 200, 450, { w: 180, h: 20, in: b })];
+  };
+  const banner = el(GROUP, 'Cookie banner', 500, 430, { w: 1000, h: 140, in: page });
+  // By its place alone, the text in the button fits better than the banner on top of it.
+  const r = await desk(t, [page, ...button(), banner]);
+  pretend.guess = 15;
+  await r.run('press Continue');
+  assert.deepEqual([r.log, r.did], [[], ['invoke Continue']]);
+  // The same for the part of a button that sticks out: another thing may lie on that.
+  const wide = el(BUTTON, 'Checkout', 500, 200, { w: 400, h: 40, in: page }), chat = el(BUTTON, 'Chat', 500, 200, { in: page }), tip = el(GROUP, 'Tip', 348, 200, { in: page });
+  const q = await desk(t, [page, wide, el(WORDS, 'Checkout', 500, 200, { w: 390, h: 20, in: wide }), chat, tip]);
+  pretend.guess = 15;
+  await q.runAndAgree('press Checkout');
+  assert.deepEqual([q.log, q.did], [['left Checkout'], []]);
+  // The browser remembers the text it was last asked about, but a banner has come up since.
+  const s = await desk(t, [page, ...button({ onClick: () => s.things.push(banner) })]);
+  pretend.guess = 15;
+  await s.run('press Continue');
+  await s.run('press Continue');
+  assert.deepEqual([s.log, s.did], [['left Continue'], ['invoke Continue']]);
+  // And the other way round: a bare button on top of some text is not covered by it.
+  const article = el(GROUP, '', 500, 300, { w: 800, h: 400, in: page });
+  const u = await desk(t, [page, article, el(WORDS, 'A long story', 500, 300, { w: 700, h: 300, in: article }), el(BUTTON, 'Next', 500, 300, { in: page })]);
+  pretend.guess = 15;
+  await u.run('press Next');
+  assert.deepEqual([u.log, u.did], [['left Next'], []]);
+  // Nor is it relied on for telling whether a click by position needs a yes.
+  const v = await desk(t, [page, article, el(WORDS, 'A long story', 500, 300, { w: 700, h: 300, in: article }), el(BUTTON, 'Send', 500, 300, { in: page })]);
+  pretend.guess = 15;
+  assert.deepEqual(await v.runAndAgree('click 500 300'), ['Click “Send”?']);
+  assert.deepEqual(v.log, ['left Send']);
+});
+
 test('a button is not covered by what is in it, nor by a program that does not look closely', async (t) => {
   const card = el(BUTTON, 'Upgrade to Pro', 300, 200, { w: 300, h: 120 }), inner = el(GROUP, '', 300, 200, { w: 200, h: 80, in: card });
   const r = await desk(t, [card, inner, el(WORDS, 'Only 5 a month', 300, 200, { w: 90, h: 20, in: inner })]);
@@ -265,6 +303,33 @@ test('a window that is slow to list what is in it does not hold up a press', asy
   assert.ok(r.asked.outline <= 2);
 });
 
+test('waiting behind another list does not make a window count as slow', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Save', 200, 50)]), click = async () => ((r.input.injectedAt = Date.now()), await sleep(5));
+  r.took.outline = 650; // not quick, but not slow either
+  const first = r.uia.outline(1, { patience: 3000 });
+  await sleep(30);
+  await click();
+  const second = r.uia.outline(1, { patience: 3000 });
+  await sleep(480);
+  assert.equal(r.uia.slow(1), true, 'the first one is taking long right now, so nobody waits for it');
+  await click();
+  r.uia.outline(1); // the one that has not begun yet will show what this click did
+  assert.ok(await first);
+  await sleep(20);
+  assert.equal(r.uia.slow(1), false, 'the second has only just begun');
+  assert.ok(await second);
+  assert.equal(r.uia.heavy, null);
+  assert.equal(r.asked.outline, 2);
+  // One that takes too long does count, and stays so when the next one finds the worker being replaced.
+  const { lister } = r.uia;
+  lister.ask = async () => (lister.ready ? (await sleep(850), (lister.ready = false), null) : null);
+  r.uia.outline(1, { patience: 3000 });
+  await sleep(5);
+  await click();
+  assert.equal(await r.uia.outline(1, { patience: 3000 }), null);
+  assert.equal(r.uia.slow(1), true);
+});
+
 test('a list that was begun before a click is not taken for how things are after it', async (t) => {
   const r = await desk(t, [el(BUTTON, 'Next', 200, 50)]);
   // What is asked first is read at once and told late.
@@ -298,12 +363,24 @@ test('a number without # is a name first, and never a guess', async (t) => {
   r.agent.answer(false);
   await r.idle();
   // A list of another window says nothing about this one.
-  const s = await desk(t, [el(BUTTON, 'Back', 50, 80), el(BUTTON, 'Next', 200, 80)]);
+  const s = await desk(t, [el(BUTTON, 'Back', 50, 80), el(BUTTON, 'Next', 200, 80), el(BUTTON, 'Help', 300, 80)]);
   await s.number();
   s.input.windows = [{ id: 2, title: 'Calculator', exe: 'calculatorapp', front: true }];
   s.things = [el(BUTTON, 'Three', 100, 100), el(BUTTON, 'Two', 200, 100)];
+  const bar = [];
+  s.agent.on('state', (_state, label) => label && bar.push(label));
   await s.run('press 3');
   assert.deepEqual(s.log, ['left Three']);
+  assert.ok(bar.includes('Pressing 3') && !bar.some((l) => /Help/.test(l)), `the bar said ${bar.join()}`);
+});
+
+test('the bar says what a number stands for', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Back', 50, 80), el(EDIT, 'City', 200, 80, { value: '' })]);
+  await r.number();
+  const bar = [];
+  r.agent.on('state', (_state, label) => label && bar.push(label));
+  await r.run('press 1', 'press #1', 'set #2: Oslo');
+  assert.deepEqual(bar.filter((l) => /^(?:Pressing|Filling)/.test(l)), ['Pressing Back', 'Pressing Back', 'Filling in City']);
 });
 
 test('set fills in boxes by name, replaces what is there and checks it', async (t) => {
@@ -377,9 +454,64 @@ test('set scrolls to a box further down', async (t) => {
 
 test('someone who approves everything is asked once for a box, and again before Enter', async (t) => {
   const r = await desk(t, [el(EDIT, 'City', 200, 50, { value: '' }), el(CHECK, 'News', 200, 90, { toggle: 0 })], { approval: 'always' });
-  assert.deepEqual(await r.runAndAgree('set City: Paris', 'set News: on'), ['Filling in City?', 'Filling in News?']);
+  assert.deepEqual(await r.runAndAgree('set City: Paris', 'set News: on'), ['Filling in City with “Paris”?', 'Setting News to “on”?']);
   assert.deepEqual([r.things[0].value, r.things[1].toggle], ['Paris', 1]);
-  assert.deepEqual(await r.runAndAgree('set City: Rome\\n', 'press News'), ['Filling in City?', 'Pressing enter?', 'Clicking News?']);
+  assert.deepEqual(await r.runAndAgree('set City: Rome\\n', 'press News'), ['Filling in City with “Rome”?', 'Pressing enter?', 'Clicking News?']);
+});
+
+test('someone who approves everything sees what will be typed and where, but never a password', async (t) => {
+  const r = await desk(t, [el(EDIT, 'Company name', 200, 50, { value: 'Old' }), el(EDIT, 'Password', 200, 90, { password: true }), el(EDIT, 'Notes', 200, 130, { value: '' })], { approval: 'always' });
+  assert.deepEqual(await r.runAndAgree('set name: Acme', 'set Company name: '), ['Filling in Company name with “Acme”?', 'Emptying Company name?'], 'the box it goes into, not what the model called it');
+  const [long] = await r.runAndAgree(`set Notes: ${'one two '.repeat(30)}`);
+  assert.match(long, /^Filling in Notes with “one two one two .*…”\?$/);
+  assert.ok(long.length < 120, `${long.length} letters`);
+  assert.deepEqual(await r.runAndAgree('set Password: hunter2'), []);
+  assert.deepEqual(await r.runAndAgree('write Dear Anna,\\nSee you', 'paste a, b', 'fill B2 Tea | 3'), ['Writing “Dear Anna, See you”?', 'Pasting “a, b”?', 'Filling in from B2 with “Tea | 3”?']);
+  // By the time they answer they may have ticked it themselves, or things may have moved.
+  const u = await desk(t, [el(CHECK, 'News', 200, 50, { toggle: 0 })], { approval: 'always' });
+  u.talk.on('approval', (a) => a && (u.things[0].toggle = 1));
+  await u.runAndAgree('set News: on');
+  assert.deepEqual([u.things[0].toggle, u.log], [1, []]);
+  const s = await desk(t, [el(EDIT, 'City', 200, 50, { value: '' }), el(EDIT, 'Street', 200, 300, { value: '' })], { approval: 'always' });
+  s.talk.on('approval', (a) => a && s.things.forEach((e, i) => (e.y = [300, 50][i])));
+  await s.runAndAgree('set City: Oslo');
+  assert.deepEqual(s.things.map((e) => e.value), ['Oslo', '']);
+});
+
+test('a numbered text box is filled in right after the yes, without a whole new list', async (t) => {
+  const r = await desk(t, [el(EDIT, 'City', 200, 50, { value: '' }), el(EDIT, 'Street', 200, 90, { value: '' })], { approval: 'always' });
+  await r.run('list');
+  const lists = r.asked.outline;
+  await r.runAndAgree('set #1: Oslo');
+  assert.deepEqual(r.things.map((e) => e.value), ['Oslo', '']);
+  assert.equal(r.asked.outline, lists);
+});
+
+test('a second look into a browser counts the time the first one took', async () => {
+  const uia = new Uia();
+  uia.at = async () => (await sleep(30), { name: 'Save', type: BUTTON, guess: true });
+  const at = performance.now();
+  await uia.lookAt(5, 5);
+  assert.ok(performance.now() - at < 90, `${performance.now() - at} ms`); // 30, the 10 that are left, and 30
+});
+
+test('set works as well in a window that is slow to list what is in it', async (t) => {
+  const slow = (r) => ((r.uia.heavy = { hwnd: 1, rest: 60000, until: Date.now() + 60000 }), r);
+  const r = slow(await desk(t, [el(CHECK, 'News', 200, 50, { toggle: 0 }), el(CHECK, 'Gift', 200, 90, { toggle: 1 }), el(RADIO, 'Express', 200, 130, { selected: false }), el(EDIT, 'City', 200, 170, { value: '' })]));
+  r.things[2].onClick = () => (r.things[2].selected = true);
+  const told = await r.run('set News: on', 'set Gift: on', 'set Express: on', 'set City: Oslo');
+  assert.deepEqual([r.things[0].toggle, r.things[1].toggle, r.things[2].selected, r.things[3].value], [1, 1, true, 'Oslo']);
+  assert.match(told, /Gift.* was already on/);
+  assert.doesNotMatch(told, /failed|may not/);
+  assert.equal(r.asked.outline, undefined);
+  // A box that hands on the cursor once it is full, a list that keeps its choice to itself, and a password.
+  const s = slow(await desk(t, [el(EDIT, 'Code', 200, 50, { value: '' }), el(EDIT, 'Notes', 200, 90, { value: 'mine' }), el(EDIT, 'Password', 200, 130, { password: true })]));
+  s.things[0].onType = () => s.things.forEach((e) => (e.focused = e.name === 'Notes'));
+  assert.doesNotMatch(await s.run('set Code: 1234'), /cursor left/);
+  assert.deepEqual(s.things.slice(0, 2).map((e) => e.value), ['1234', 'mine']);
+  const before = s.log.length;
+  assert.match(await s.run('set Password: hunter2'), /password field/);
+  assert.equal(s.log.length, before, 'it is not even clicked');
 });
 
 test('a checkbox is never switched on a guess, and its new state is checked', async (t) => {
@@ -390,6 +522,14 @@ test('a checkbox is never switched on a guess, and its new state is checked', as
   const s = await desk(t, [el(CHECK, 'Newsletter', 200, 50, { toggle: 1, stubborn: true })]);
   assert.match(await s.run('set Newsletter: off'), /Newsletter.* may not be off now/);
   assert.deepEqual(s.log, ['left Newsletter']);
+});
+
+test('the state of a numbered checkbox is looked up again when something has happened since', async (t) => {
+  const r = await desk(t, [el(CHECK, 'News', 200, 50, { toggle: 0 }), el(BUTTON, 'Help', 300, 50)]);
+  await r.number();
+  const told = await r.run('click 200 50 news', 'set #1: on');
+  assert.deepEqual([r.things[0].toggle, r.log], [1, ['left News']]);
+  assert.match(told, /News.* was already on/);
 });
 
 test('a choice that did not take is typed instead, and only choices at the box count', async (t) => {

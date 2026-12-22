@@ -14,7 +14,7 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS } = require('./ops');
-const { press, locate } = require('./aim');
+const { press, locate, isNumber } = require('./aim');
 const { Trail, Routines } = require('./routines');
 const { leftOut } = require('./asked');
 
@@ -855,7 +855,7 @@ class Agent extends EventEmitter {
       }
       cmd.points?.forEach((p) => inside(p.x, p.y));
       if (KEYBOARD_OPS.has(cmd.op) || extra?.keys) await this.landed();
-      const later = ['click', 'double', 'press'].includes(cmd.op) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
+      const later = ['click', 'double', 'press', 'set'].includes(cmd.op) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
       if (!later) await this.guard(cmd, at, signal);
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       this.actedAt = Date.now();
@@ -867,7 +867,7 @@ class Agent extends EventEmitter {
         this.tried++;
       }
     }
-    if (cmd.id && ['press', 'set'].includes(cmd.op)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
+    if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
     const label = describe(cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', batch.going ? `${label} (${batch.going.progress()})` : label);
     if (label && (INPUT_OPS.has(cmd.op) || extra?.hands)) this.deeds = [...this.deeds.slice(-11), label];
@@ -1168,8 +1168,10 @@ class Agent extends EventEmitter {
     if (mode === 'never') return null;
 
     let question = null;
-    if (mode === 'always') question = `${describe(cmd)}?`;
-    else {
+    if (mode === 'always') {
+      const by = { write: ' ', paste: ' ', fill: ' with ' }[cmd.op]; // they approve the text as well
+      question = `${describe(cmd)}${by ? `${by}“${short(cmd.text.replace(/\s+/g, ' ').trim(), 70)}”` : ''}?`;
+    } else {
       let elementName = '';
       // In a terminal, pasted lines run just like typed ones.
       if (cmd.op === 'paste' && appOf(this.front()) === 'terminal') cmd = { op: 'type', text: `${cmd.text}\n` };

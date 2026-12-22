@@ -162,6 +162,8 @@ function request(key, properties, live = true) {
   });
 }
 const basics = () => request('basics', BASICS);
+const framed = () => request('framework', [...BASICS, FRAMEWORK]);
+const details = () => request('outline', [...BASICS, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES], false); // all that `detail` reads
 const inView = () => where(OFFSCREEN, truth(false));
 const isDialog = () => either([where(DIALOG, truth(true)), where(MODAL, truth(true))]);
 
@@ -189,7 +191,7 @@ const isIt = (r, wanted, slack = 4) => r.type === wanted.type && tidyName(r.name
 
 const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
 
-/** Everything about one found element that an outline can use. */
+/** Everything about one found element that an outline can use. It has to come with `details`. */
 function detail(el) {
   const r = basic(el), { type } = r;
   if (r.w < 1 || r.h < 1) return null;
@@ -213,10 +215,9 @@ const place = (r) => `${r.type} ${r.name} ${r.x} ${r.y} ${r.w} ${r.h}`;
 
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
 function outline(hwnd, popups, { words, rows, most = 700 }) {
-  const all = request('outline', [...BASICS, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES], false);
   const gather = (root, options, front) => {
     const out = [];
-    each(root, outlined(options), all, most, (el) => {
+    each(root, outlined(options), details(), most, (el) => {
       const r = detail(el);
       if (r) out.push(front ? { ...r, front } : r);
     });
@@ -237,7 +238,7 @@ function outline(hwnd, popups, { words, rows, most = 700 }) {
   });
 }
 
-/** Everything in these windows whose name is, or contains, one of `names`. What must be scrolled to first is marked as away. */
+/** Everything in these windows whose name is, or contains, one of `names`, with its state. What must be scrolled to first is marked as away. */
 function named(hwnds, names, partly) {
   const IGNORE_CASE = 1, SUBSTRING = 2;
   const called = names.map((name) => {
@@ -252,9 +253,9 @@ function named(hwnds, names, partly) {
   using(either(called), (wanted) => {
     for (const hwnd of hwnds) {
       using(window(hwnd), (root) =>
-        each(root, wanted, basics(), 150, (el) => {
-          const r = basic(el);
-          if (r.w < 4 || r.h < 4 || !readInt(el, CACHED.IsEnabled)) return;
+        each(root, wanted, details(), 150, (el) => {
+          const r = detail(el);
+          if (!r || r.w < 4 || r.h < 4 || r.off) return;
           if (readInt(el, CACHED.IsOffscreen)) r.away = true;
           out.push(r);
         }),
@@ -324,11 +325,14 @@ const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, an
 
 /**
  * What is at a point. When that is the text or picture inside a button, `button` is the name of the button.
+ * `guess` marks an answer from Chrome or a program made with it: those answer at once, from memory or by
+ * places alone, and only then look at what really lies on top. Asked again a moment later they know.
  * @param target something expected there; `mine` then says whether what is there is that or a part of it
  */
 function at(x, y, target) {
-  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, basics()), (el) => {
+  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, framed()), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+    if (property(el, FRAMEWORK) === 'Chrome') r.guess = true;
     const inside = INSIDES.has(r.type);
     if (inside) r.button = '';
     if (target) r.mine = isIt(r, target);
@@ -352,7 +356,7 @@ function climb(el, level, look, more = true) {
  * don't look any closer. Browsers do, so there something else lies on top.
  */
 function around(x, y, target) {
-  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, request('framework', [...BASICS, FRAMEWORK])), (el) => {
+  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, framed()), (el) => {
     if (/^(?:Chrome|Gecko)$/.test(property(el, FRAMEWORK) || '')) return false;
     let found = false;
     using(isType(target.type), (same) => each(el, same, basics(), 5000, (part) => (found ||= isIt(basic(part), target))));

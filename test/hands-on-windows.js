@@ -78,6 +78,10 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   const asked = questions.length;
   await run('press Delete everything\ndone ok\n');
   check('and still asks first when it is a risky one', (await becomes(/^Form Gone/)) && questions.slice(asked).some((q) => /Delete everything/.test(q)), `${questions.slice(asked).join(' | ')}, ${title()}, ${agent.lastReport}`);
+  // Chrome is said to guess when it is first asked about a point. Bob goes by its second answer.
+  const carry = await uia.find(input.foreground(), ['Carry on'], { exact: true }), quick = carry && (await uia.at(carry.x, carry.y, carry));
+  const real = carry && (await uia.lookAt(carry.x, carry.y, carry));
+  check('knows what really lies on top of a button', real && real.mine === false, `first answer ${JSON.stringify(quick)}, the one that counts ${JSON.stringify(real)}`);
   await run('press Carry on\ndone ok\n');
   check('and one that lies under a banner larger than itself', await becomes(/^Form Went on/), `${title()}, ${agent.lastReport}`);
   const was = title();

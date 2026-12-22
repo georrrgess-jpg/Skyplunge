@@ -22,6 +22,15 @@ test('an outline comes with states and values, dialogs and menus first, and neve
   assert.ok(!JSON.stringify(all).includes('hunter2'));
 });
 
+test('a search by name tells the state of things as an outline does', () => {
+  pretend.things = [el(CHECK, 'One', 200, 100, { toggle: 1 }), el(50013, 'One', 200, 140, { selected: true }), el(50003, 'One', 200, 180, { value: 'France', open: 1 }), el(EDIT, 'One', 200, 220, { value: 'x', password: true }), el(BUTTON, 'One', 200, 260, { off: true }), el(BUTTON, 'One', 200, 4000, { away: true })];
+  const found = pretend.ask({ kind: 'named', hwnds: [1], names: ['one'], partly: true });
+  const listed = pretend.ask({ kind: 'outline', hwnd: 1, popups: [], words: false, rows: true });
+  assert.deepEqual(found.slice(0, 4), listed.slice(0, 4));
+  assert.deepEqual([found[0].toggle, found[1].selected, found[2].value, found[2].open, found[3].password, found[3].value], [1, true, 'France', 1, true, undefined]);
+  assert.deepEqual(found.slice(4).map((r) => r.away), [true], 'what is off is left out');
+});
+
 test('something is found again although its name was tidied and its edge cut off', () => {
   const link = el(BUTTON, '\u200eMore  \ue712 options ', 960, 300, { w: 200 }); // sticks out of the window by 60
   pretend.things = [el(BUTTON, 'More options', 300, 300), link];

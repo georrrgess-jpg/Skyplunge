@@ -62,6 +62,16 @@ function mainList(list, whole) {
   return rows?.length > 3 && size(rows) > whole * 0.12 ? type : null;
 }
 
+/** The state of a found thing: what is in it, and whether it is on or open. */
+function stateOf(r) {
+  const state = {};
+  if (r.value) state.value = tidyName(r.value);
+  if ([0, 1].includes(r.toggle)) state.on = r.toggle === 1;
+  else if (r.selected || (r.type === 50013 && 'selected' in r)) state.on = !!r.selected;
+  if (r.open === 1) state.open = true;
+  return state;
+}
+
 /**
  * Turns what the worker found into a list of things to press or type in.
  * @param box the window: { x, y, width, height, scale }, x and y being its corner
@@ -120,11 +130,7 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
 
   const worth = new Map(chosen.map((r, i) => [i + 1, r.worth]));
   const items = chosen.map((r, i) => {
-    const item = { id: i + 1, name: r.name, type: r.type, x: r.x, y: r.y, w: r.w, h: r.h };
-    if (r.value) item.value = tidyName(r.value);
-    if ([0, 1].includes(r.toggle)) item.on = r.toggle === 1;
-    else if (r.selected || (r.type === 50013 && 'selected' in r)) item.on = !!r.selected;
-    if (r.open === 1) item.open = true;
+    const item = { id: i + 1, name: r.name, type: r.type, x: r.x, y: r.y, w: r.w, h: r.h, ...stateOf(r) };
     for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
     return item;
   });
@@ -312,4 +318,4 @@ function nearby(items, names, most = 6) {
   return (close.length ? close : some.filter((x) => !x.r.frame)).slice(0, most).map((x) => x.r);
 }
 
-module.exports = { Outline, sort, pick, plain, nearby, beside, follow, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };
+module.exports = { Outline, sort, stateOf, pick, plain, nearby, beside, follow, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };

@@ -90,6 +90,13 @@ async function turnedOut(bob, cmd, signal, right) {
   return false;
 }
 
+/** What someone who approves everything is asked: which box it is, and what will be in it. */
+function question(box, name, text) {
+  const what = short(text.replace(/\s+/g, ' ').trim(), 70);
+  if (!what) return `Emptying ${name}?`;
+  return box.type === CHECK || box.type === RADIO ? `Setting ${name} to “${what}”?` : `Filling in ${name} with “${what}”?`;
+}
+
 async function setBox(bob, cmd, batch, at) {
   const { uia, input } = bob, { signal } = batch, { text } = cmd;
   const clicked = bob.landing;
@@ -99,8 +106,13 @@ async function setBox(bob, cmd, batch, at) {
   if (box.password) throw new Error('that is a password field; ask the user to type it themselves');
   if (box.type === SLIDER) throw new Error(`"${name}" is a slider; click it and use the arrow keys`);
 
-  // Someone who wants to be asked about everything has just been asked about this, so its steps need no question of their own.
+  // Someone who wants to be asked about everything is asked once about this, and its steps need no question of their own.
   const always = bob.settings.get('approval') === 'always';
+  if (always && !bob.granted) {
+    await bob.permit(question(box, name, text), signal);
+    // They may have changed something themselves meanwhile. Where text goes, a look at the box's place shows that.
+    box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
+  }
   const agreed = () => always && (bob.granted = true);
   const hit = (find) => (agreed(), hitIt(bob, find, 'click', batch));
   try {
