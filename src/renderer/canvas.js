@@ -1,5 +1,6 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
+import { SceneView } from './canvas-scene.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
@@ -75,6 +76,19 @@ drag($('corner'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
 addEventListener('mousemove', (e) => {
   if (geo && (e.clientX < geo.x || e.clientY < geo.y || e.clientX > geo.x + geo.w || e.clientY > geo.y + geo.h)) bobApi.send('canvas:out');
 });
+
+// What a mark stands for, beside the pointer.
+const tip = $('tip');
+stage.addEventListener('pointermove', (e) => {
+  const words = e.buttons ? '' : e.target.closest?.('[data-tip]')?.dataset.tip || '';
+  tip.hidden = !words;
+  if (!words) return;
+  tip.textContent = words;
+  const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  tip.style.left = `${x + 16 + tip.offsetWidth > r.width ? Math.max(4, x - tip.offsetWidth - 12) : x + 16}px`;
+  tip.style.top = `${clamp(y - tip.offsetHeight - 10, 4, r.height - tip.offsetHeight - 4)}px`;
+});
+stage.addEventListener('pointerleave', () => (tip.hidden = true));
 
 // ------------------------------------------------------------------- zoom ---
 let zoom = { k: 1, x: 0, y: 0 };
@@ -157,9 +171,23 @@ function cross(el) {
 }
 
 let turn = 0;
+let drawn = null; // { id, view } the diagram that is there, so that it can move into its next shape
 async function draw(spec) {
   const mine = ++turn;
+  if (spec.scene) {
+    size = { w: spec.scene.w, h: spec.scene.h };
+    if (drawn?.id !== spec.id || !drawn.view.svg.isConnected) {
+      drawn = { id: spec.id, view: new SceneView() };
+      if (layers.children.length) cross(drawn.view.svg);
+      else layers.append(drawn.view.svg);
+    }
+    if (!painting) $('dry').style.opacity = 0;
+    fit();
+    drawn.view.show(spec.scene, { calm: calm.matches });
+    return;
+  }
   if (!spec.svg && !spec.image) return;
+  drawn = null;
   const img = await picture(spec).catch(() => null);
   if (mine !== turn || !img) return;
   size = { w: img.naturalWidth || 960, h: img.naturalHeight || 600 };
@@ -201,6 +229,7 @@ bobApi.on('canvas:show', async (spec) => {
   }
   if (first) {
     layers.replaceChildren();
+    drawn = null;
     if (spec.waiting) size = { w: 960, h: 640 };
     board.classList.add('away', 'first');
     board.hidden = false;
@@ -229,6 +258,8 @@ bobApi.on('canvas:close', () => {
     board.hidden = true;
     waitFor(null);
     [...layers.children].forEach(forget);
+    drawn = null;
+    tip.hidden = true;
     geo = null;
     bobApi.send('canvas:gone');
   }, 260);

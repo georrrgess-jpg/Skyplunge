@@ -1,0 +1,116 @@
+'use strict';
+// What all visuals share: the title, the margins, the small print, icons, arrows and legends.
+const { rect, path, circle, text, words, wrap, widthOf } = require('./scene');
+const { ICONS } = require('./icons');
+
+const MARGIN = 34;
+const EDGE = 1.9;
+
+/** An icon in a square of `size` around a middle. */
+const icon = (name, x, y, size, colour, { sw = 2 } = {}) => path(ICONS[name], { stroke: colour, sw, k: [Number((x - size / 2).toFixed(2)), Number((y - size / 2).toFixed(2)), Number((size / 24).toFixed(4))] });
+
+/** A line through points, with round corners. */
+function route(points, r = 10) {
+  const f = (v) => Number(v.toFixed(1));
+  let d = `M${f(points[0][0])} ${f(points[0][1])}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
+    const p = Math.hypot(b[0] - a[0], b[1] - a[1]), q = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const k = Math.min(r, p / 2, q / 2);
+    if (k < 0.5) {
+      d += `L${f(b[0])} ${f(b[1])}`;
+      continue;
+    }
+    const s = [b[0] + ((a[0] - b[0]) / p) * k, b[1] + ((a[1] - b[1]) / p) * k], e = [b[0] + ((c[0] - b[0]) / q) * k, b[1] + ((c[1] - b[1]) / q) * k];
+    d += `L${f(s[0])} ${f(s[1])}Q${f(b[0])} ${f(b[1])} ${f(e[0])} ${f(e[1])}`;
+  }
+  const z = points.at(-1);
+  return `${d}L${f(z[0])} ${f(z[1])}`;
+}
+
+/** The head of an arrow whose tip is at x,y. */
+function head(x, y, angle, colour, size = 10.5) {
+  const p = (back, side) => `${(x - Math.cos(angle) * back - Math.sin(angle) * side).toFixed(1)} ${(y - Math.sin(angle) * back + Math.cos(angle) * side).toFixed(1)}`;
+  return path(`M${p(0, 0)}L${p(size, size * 0.46)}Q${p(size * 0.76, 0)} ${p(size, -size * 0.46)}Z`, { fill: colour, stroke: colour, sw: 1.2 });
+}
+
+/** A line with a head at its end, and at its start if asked. It ends a little before the box. */
+function arrow(points, colour, { sw = EDGE, dash, from = false, to = true, r = 10, off = 2.5 } = {}) {
+  const pts = points.map((p) => [...p]);
+  const cut = (i, j, by) => {
+    const [a, b] = [pts[i], pts[j]], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, k = Math.min(by, d * 0.8);
+    pts[i] = [a[0] + ((b[0] - a[0]) / d) * k, a[1] + ((b[1] - a[1]) / d) * k];
+    return Math.atan2(a[1] - b[1], a[0] - b[0]);
+  };
+  const out = [];
+  const end = pts.length - 1;
+  if (to) {
+    const angle = cut(end, end - 1, off);
+    out.push(head(...pts[end], angle, colour));
+    cut(end, end - 1, 8);
+  }
+  if (from) {
+    const angle = cut(0, 1, off);
+    out.push(head(...pts[0], angle, colour));
+    cut(0, 1, 8);
+  }
+  return [path(route(pts, r), { stroke: colour, sw, ...(dash ? { dash } : {}) }), ...out];
+}
+
+/** Names of series with their colours, in rows. @returns the height it takes */
+function legend(scene, names, colours, { x = 0, y = 0, max = 640, mark = 'dot', center = false } = {}) {
+  const t = scene.theme, s = 13.5, rows = [[]];
+  let at = 0;
+  names.forEach((n, i) => {
+    const w = 18 + widthOf(n, s, 700);
+    if (at && at + w > max) rows.push([]), (at = 0);
+    rows.at(-1).push({ n, c: colours[i], x: at, w });
+    at += w + 20;
+  });
+  rows.forEach((row, r) => {
+    const last = row.at(-1), dx = center ? (max - (last.x + last.w)) / 2 : 0;
+    for (const k of row) {
+      const cy = y + 10 + r * 22;
+      scene.item(`key:${k.n}`, { x: x + dx + k.x, y: cy }, [mark === 'line' ? path('M0 0H11', { stroke: k.c, sw: 3.2 }) : rect(0, -5.5, 11, 11, 3.5, { fill: k.c }), text(k.n, 18, 0, s, { a: 'start', b: 700, fill: t.soft })]);
+    }
+  });
+  return rows.length * 22;
+}
+
+/**
+ * Puts a title above and the small print below what has been drawn, and margins around it all.
+ * @param area { w, h } of the drawing, which starts at 0,0
+ */
+function finish(scene, { title = '', sub = '', source = '', w, h, min = 0 }) {
+  const t = scene.theme, body = scene.items.length;
+  const width = Math.max(w, min, Math.min(widthOf(title, 25, 850), 620), source ? Math.min(widthOf(source, 12.5, 600), 420) : 0);
+  let y = MARGIN;
+  if (title) {
+    const block = wrap(title, { max: Math.max(width, 300), size: 25, weight: 850, lines: 2, lead: 1.2 });
+    scene.item('title', { x: MARGIN, y, enter: 'fade' }, [rect(0, 0, 36, 5, 2.5, { fill: scene.gradient('lead', [t.hues[0], t.mix(t.hues[0], t.hues[4] || t.hues[1], 0.75)]) }), ...words(block, 0, 14 + block.h / 2, { a: 'start', fill: t.ink })]);
+    y += 14 + block.h;
+    if (sub) {
+      const small = wrap(sub, { max: Math.max(width, 300), size: 14.5, weight: 600, lines: 2 });
+      scene.item('sub', { x: MARGIN, y: y + 5 }, words(small, 0, small.h / 2, { a: 'start', fill: t.soft }));
+      y += 5 + small.h;
+    }
+    y += 22;
+  }
+  // The drawing itself moves below the title. The title items were added last, so they stay.
+  const dx = MARGIN + (width - w) / 2, heading = scene.items.splice(body);
+  scene.shift(dx, y);
+  scene.items.unshift(...heading);
+  y += h;
+  if (source) {
+    y += 20;
+    const small = wrap(source, { max: width, size: 12.5, weight: 600, lines: 2 });
+    scene.item('source', { x: MARGIN, y }, words(small, 0, small.h / 2, { a: 'start', fill: t.soft }));
+    y += small.h - 4;
+  }
+  return { w: Math.ceil(width + MARGIN * 2), h: Math.ceil(y + MARGIN - 2), paper: t.paper, title, items: scene.items, fills: scene.fills };
+}
+
+/** Colours that run from one to another, for things that follow each other. */
+const ramp = (t, i, n) => t.mix(t.hues[0], t.hues[t.order[0] === 'violet' ? 4 : 2], n > 1 ? i / (n - 1) : 0);
+
+module.exports = { ramp, MARGIN, EDGE, icon, route, head, arrow, legend, finish, rect, path, circle, text, words, wrap, widthOf };

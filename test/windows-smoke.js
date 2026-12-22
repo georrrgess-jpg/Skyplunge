@@ -24,7 +24,7 @@ $b.Add_Click({ $f.Text = 'Bob target CLICKED' })
 $f.Controls.Add($p); $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $p.Focus() })
 [Windows.Forms.Application]::Run($f)`;
 
-module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows, rest, speaker }) => {
+module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows, rest, speaker, parts }) => {
   const fake = await require('./fake-openai').start();
   process.env.BOB_API_BASE = fake.base;
   fs.mkdirSync(OUT, { recursive: true });
@@ -274,6 +274,30 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     while (agent.running) await sleep(20);
     check('gives way when you take the mouse', yielded && /took the mouse/.test(agent.lastReport + captions.map((c) => c.text)) | yielded, `yielded ${yielded}`);
     input.speed = 'fast';
+
+    // A diagram on the board: written in one reply, the focus stays where it was, his own screenshots do not show it.
+    const focusBefore = input.foregroundTitle();
+    t = Date.now();
+    await run('diagram flow Coffee order\n| Order -> In stock?\n| In stock? -> Make it: yes\n| In stock? -> Say sorry: no\nboard copy\ndone There it is.\n');
+    for (let i = 0; i < 100 && (agent.running || !parts.canvas.current()); i++) await sleep(50);
+    const drawnMs = Date.now() - t;
+    await sleep(1200);
+    const board = require('electron').BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Bob board');
+    const pasted = powershell('Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $i=[Windows.Forms.Clipboard]::GetImage(); if($i){"$($i.Width)x$($i.Height)"}');
+    check('draws a diagram and copies it as a picture', parts.canvas.current()?.title === 'Coffee order' && /^\d{3,}x\d{3,}$/.test(pasted), `${drawnMs} ms, clipboard holds ${pasted || 'no picture'}, ${agent.lastReport || ''}`);
+    check('the board leaves the focus alone', input.foregroundTitle() === focusBefore, `${focusBefore} > ${input.foregroundTitle()}`);
+    const middle = async () => {
+      const img = nativeImage.createFromDataURL((await eyes.grab()).dataUrl), { width, height } = img.getSize(), i = (Math.round(height / 2) * width + Math.round(width / 2)) * 4;
+      return [...img.toBitmap().subarray(i - 400, i + 400)];
+    };
+    const without = await middle();
+    board.setContentProtection(false);
+    await sleep(700);
+    const withIt = await middle();
+    check('the board is not in his own screenshots', without.reduce((n, v, i) => n + (Math.abs(v - withIt[i]) > 12 ? 1 : 0), 0) > 40);
+    fs.writeFileSync(path.join(OUT, 'diagram-on-windows.png'), await eyes.full());
+    parts.canvas.close();
+    await sleep(700);
 
     // Bob must not see himself. Then unprotect him for the photo album.
     talk.emit('approval', { question: 'Send “Running ten minutes late, sorry!” to Dana?' });

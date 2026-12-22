@@ -197,6 +197,15 @@ function parseLine(raw) {
   }
 }
 
+const COMMANDS = new Set('click double right middle move drag scroll type key tab cell fill write paste read until file wait open focus press plan step circle zoom box highlight line arrow pen stroke note bubble text style say done ask confirm screen clear look watch screenshot ignore'.split(' '));
+
+/** Whether a line under a diagram still belongs to it: the model may forget the bar in front. */
+function ofDiagram(line) {
+  if (!line.trim() || /^\s|^[|+*•#-]/.test(line) || /-->?|→|=>/.test(line)) return true;
+  const word = /^\S*/.exec(line)[0];
+  return !COMMANDS.has(word) && !OPS.has(word);
+}
+
 // Turns streamed text into complete lines.
 class LineStream {
   /** @param onLong told once when a long piece of writing has begun */
@@ -223,7 +232,7 @@ class LineStream {
     while ((i = this.buffer.indexOf('\n')) >= 0) {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i + 1);
-      this.onLine(line);
+      this.give(line);
     }
     if (this.onLong && this.buffer.length > 60) {
       const m = /^(write|fill|paste) /.exec(this.buffer);
@@ -235,7 +244,24 @@ class LineStream {
   end() {
     const line = this.buffer;
     this.buffer = '';
-    if (line.trim()) this.onLine(line);
+    if (line.trim()) this.give(line);
+    this.close();
+  }
+
+  /** The lines under a diagram are its content, whatever they look like; the end of it is said aloud. */
+  give(line) {
+    if (this.drawing && ofDiagram(line)) {
+      if (line.trim() && !/^\s*```/.test(line)) this.onLine(`| ${line.replace(/^\s*\|[ \t]?/, '').replace(/\r$/, '')}`);
+      return;
+    }
+    this.close();
+    this.drawing = /^\s*diagram\s/i.test(line) && OPS.has('diagram');
+    this.onLine(line);
+  }
+
+  close() {
+    if (this.drawing) this.onLine('diagram end');
+    this.drawing = false;
   }
 }
 

@@ -1,0 +1,58 @@
+'use strict';
+// From the lines a model wrote to a finished picture.
+const { header, guessKind } = require('./parse');
+const { makeTheme } = require('./theme');
+const { Scene, toSvg } = require('./scene');
+const { readGraph } = require('./read-graph');
+const { graph } = require('./graph');
+const { tree, mind } = require('./trees');
+const flows = require('./flows');
+const boxes = require('./boxes');
+const charts = require('./charts');
+const { info } = require('./info');
+const { finish } = require('./page');
+
+const DRAW = {
+  tree,
+  mind,
+  steps: flows.steps,
+  cycle: flows.cycle,
+  timeline: flows.timeline,
+  pyramid: flows.pyramid,
+  funnel: flows.funnel,
+  sequence: flows.sequence,
+  venn: boxes.venn,
+  matrix: boxes.matrix,
+  swot: boxes.swot,
+  table: boxes.table,
+  parts: boxes.parts,
+  gantt: boxes.gantt,
+  bar: charts.bars,
+  stacked: (scene, lines, h, p, o) => charts.bars(scene, lines, h, p, { ...o, stacked: true }),
+  line: charts.line,
+  area: (scene, lines, h, p, o) => charts.line(scene, lines, h, p, { ...o, area: true }),
+  pie: (scene, lines, h, p, o) => charts.pie(scene, lines, h, p, { ...o, donut: false }),
+  donut: charts.pie,
+  scatter: charts.scatter,
+  progress: charts.progress,
+  kpi: charts.kpi,
+  info,
+  flow: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, {}, problems) }, o),
+  net: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, { net: true }, problems) }, { ...o, net: true }),
+};
+
+/**
+ * @param head the first line without the command: "flow Coffee order"  @param lines the body
+ * @returns { scene, svg, title, kind, problems }; throws, in one helpful line, when nothing can be drawn
+ */
+function render(head, lines, { dark = false, accent, picture, growing } = {}) {
+  const h = header(head), problems = [];
+  const kind = h.kind || guessKind(lines);
+  const theme = makeTheme({ dark, accent, lead: h.color && makeTheme({}).colour(h.color) });
+  const scene = new Scene(theme);
+  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing });
+  const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
+  return { scene: page, svg: toSvg(page), title: h.title, kind, problems };
+}
+
+module.exports = { render };

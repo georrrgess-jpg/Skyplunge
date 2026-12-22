@@ -1,5 +1,6 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
+import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, ribbon, sweep, tail } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
 const cursor = $('cursor'), marks = $('marks'), tags = $('tags');
@@ -44,7 +45,8 @@ bobApi.on('working', (on) => {
 
 // -------------------------------------------------------------- drawings ---
 const look = { size: 21, colour: '', accent: '#FFB020' }; // what applies when a drawing names no style of its own
-const items = []; // { spec, nodes }
+const items = []; // { spec, nodes, about: its label and what that is about, spot: where the label stands }
+let calmly = false; // drawing something again that is already there
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const blend = (hex, to, t) => `rgb(${rgb(hex).map((v, i) => Math.round(v + (to[i] - v) * t)).join(' ')})`;
@@ -62,103 +64,116 @@ const whiteReads = (hex) => {
 const colourOf = (spec) => spec.color || look.colour || look.accent;
 const sizeOf = (spec) => spec.size || look.size;
 
-function path(d, cls, set = {}) {
-  const p = document.createElementNS(NS, 'path');
-  p.setAttribute('d', d);
-  p.setAttribute('class', cls);
-  Object.assign(p.style, set);
-  marks.append(p);
-  return p;
+/** Ink on the screen: a rim that sets it off from any background, and the colour itself on top. */
+const rimOf = (colour) => (bright(colour) > 0.82 ? 'rgba(36,17,56,.62)' : 'rgba(255,255,255,.95)');
+
+function add(tag, cls, set = {}, into = marks) {
+  const e = document.createElementNS(NS, tag);
+  if (cls) e.setAttribute('class', cls);
+  for (const [k, v] of Object.entries(set)) e.setAttribute(k, v);
+  return into.appendChild(e);
 }
 
-/** A line with a pale rim, so that it stands out on any background. */
-function stroke(spec, d, { delay = 0, time = 0.6, closed = false } = {}) {
-  const colour = colourOf(spec), width = 6 * (spec.thick || 1);
-  const out = [];
-  for (const [cls, w, c] of [['edge-line', width + 4, bright(colour) > 0.82 ? 'rgba(36,17,56,.6)' : 'rgba(255,255,255,.92)'], ['ink', width, colour]]) {
-    const p = path(d, cls, { stroke: c, strokeWidth: w, animationDelay: `${delay}ms` });
-    p.style.setProperty('--draw', `${time}s`);
-    p.setAttribute('pathLength', 1);
-    out.push(p);
-    // Solid in a picture, see-through around something worth reading
-    if (cls === 'edge-line' && spec.fill && closed) out.push(path(d, 'fill', { fill: colour, fillOpacity: spec.label ? 0.28 : 1 }));
-  }
-  return out;
+/** Lets ink flow along its line. The shape itself grows, as masks over a whole screen are slow. */
+function flow(paths, line, width, shape, seconds) {
+  const long = lengthOf(line), to = (n) => {
+    const d = ribbon(line.slice(0, n), width, shape, long);
+    paths.forEach((p) => p.setAttribute('d', d));
+  };
+  if (calmly || matchMedia('(prefers-reduced-motion: reduce)').matches || line.length < 3) return to(line.length);
+  let start = 0;
+  const step = (now) => {
+    start ||= now;
+    const t = Math.min(1, (now - start) / (seconds * 1000)), e = t * t * (3 - 2 * t);
+    to(Math.max(2, Math.round(e * line.length)));
+    if (t < 1 && paths[0].isConnected) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
-// A slightly loose loop reads as drawn by hand rather than stamped.
-function loop(cx, cy, rx, ry) {
-  const pts = [];
-  for (let i = 0; i <= 40; i++) {
-    const a = -2.3 + (i / 40) * Math.PI * 2.16;
-    const wob = 1 + 0.028 * Math.sin(a * 2.3) + (i / 40) * 0.05;
-    pts.push([cx + Math.cos(a) * rx * wob, cy + Math.sin(a) * ry * wob]);
-  }
-  return 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L');
+const RIM = 2.4; // pixels of rim on each side
+
+/** Solid in a picture, see-through around something worth reading. It lies on the rim and under the ink. */
+const filled = (spec, d, g) => spec.fill && d && add('path', 'fill', { d, fill: colourOf(spec), 'fill-opacity': spec.label ? 0.24 : 1 }, g);
+
+/** A line of ink whose width changes along the way. */
+function inked(spec, line, width, shape, { time = 0.6, area = '' } = {}) {
+  const colour = colourOf(spec), g = add('g', 'mark');
+  const shade = add('path', 'shade', { 'stroke-width': RIM * 2 + 5 }, g), rim = add('path', '', { stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': RIM * 2 }, g);
+  filled(spec, area, g);
+  flow([shade, rim, add('path', '', { fill: colour }, g)], line, width, shape, time);
+  return g;
 }
 
-/** A smooth curve through every point. */
-function curve(pts) {
-  const f = (v) => v.toFixed(1);
-  const closed = pts.length > 3 && Math.hypot(pts[0].x - pts.at(-1).x, pts[0].y - pts.at(-1).y) < 6;
-  const p = (i) => (closed ? pts[(i + pts.length - 1) % (pts.length - 1)] : pts[Math.max(0, Math.min(pts.length - 1, i))]);
-  let d = `M${f(pts[0].x)} ${f(pts[0].y)}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [a, b, c, e] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
-    d += `C${f(b.x + (c.x - a.x) / 6)} ${f(b.y + (c.y - a.y) / 6)} ${f(c.x - (e.x - b.x) / 6)} ${f(c.y - (e.y - b.y) / 6)} ${f(c.x)} ${f(c.y)}`;
-  }
-  return { d: closed ? `${d}Z` : d, closed };
+/** An even line, for boxes. */
+function lined(spec, d, width, time) {
+  const colour = colourOf(spec), g = add('g', 'mark');
+  const put = (cls, set) => (add('path', `ink ${cls}`, { d, pathLength: 1, ...set }, g).style.animationDuration = `${time}s`);
+  put('shade', { 'stroke-width': width + RIM * 2 + 5 });
+  put('', { stroke: rimOf(colour), 'stroke-width': width + RIM * 2 });
+  filled(spec, d, g);
+  put('', { stroke: colour, 'stroke-width': width });
+  return g;
 }
 
-const TOP = 88; // keep clear of Bob's bar
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+const widthOf = (spec, usual = 5) => usual * (spec.thick || 1);
 
-/** Words in a coloured bubble. With a tail it points at x,y; without one it sits next to it. */
-function bubble(spec, x, y, { tail = true, gap = 0, prefer = 'above' } = {}) {
-  if (!spec.label) return [];
+// ------------------------------------------------------------------ labels ---
+/** Words in a coloured bubble, about something on the screen. Its place is found by arrange(). */
+function bubble(item, target, { gap = 12, sides, lines = [] } = {}) {
+  const spec = item.spec;
+  if (!spec.label) return (item.about = lines.length ? { lines } : null), [];
   const colour = colourOf(spec), size = sizeOf(spec);
   const el = document.createElement('div');
   el.className = 'bubble';
-  el.textContent = spec.label;
+  el.append(Object.assign(document.createElement('span'), { textContent: spec.label }));
   el.style.fontSize = `${size}px`;
   el.style.maxWidth = `${Math.min(innerWidth * 0.7, Math.max(260, size * 15))}px`;
   for (const [k, v] of Object.entries({ fill: colour, lit: blend(colour, [255, 255, 255], 0.28), on: whiteReads(colour) ? '#fff' : DARK })) el.style.setProperty(`--${k}`, v);
   tags.append(el);
-  const { offsetWidth: w, offsetHeight: h } = el;
-  const reach = tail ? Math.max(20, size * 0.95) : 14;
-  const above = y - gap - reach - h, below = y + gap + reach;
-  const fits = (t) => t >= TOP && t + h <= innerHeight - 14;
-  const rows = prefer === 'above' ? [above, below, above - h * 0.7, below + h * 0.7] : [below, above, below + h * 0.7, above - h * 0.7];
-  const taken = [...tags.querySelectorAll('.bubble, .words')].filter((o) => o !== el && !o.classList.contains('leaving')).map((o) => ({ l: o.offsetLeft, t: o.offsetTop, r: o.offsetLeft + o.offsetWidth, b: o.offsetTop + o.offsetHeight }));
-  taken.push({ l: innerWidth / 2 - 235, r: innerWidth / 2 + 235, t: 0, b: 84 }); // Bob's own bar
-  // The first spot that is on the screen and hides no other words; failing that, the one that hides least.
-  let best = null;
-  for (const row of rows) {
-    for (const share of tail ? [0.32, 0.78, 0.12, 0.5] : [0.5, 0.2, 0.8]) {
-      const top = clamp(row, TOP, innerHeight - h - 14), left = clamp(x - w * share, 14, innerWidth - w - 14);
-      let bad = fits(row) ? 0 : 1e5;
-      for (const q of taken) bad += Math.max(0, Math.min(left + w, q.r) - Math.max(left, q.l) + 8) * Math.max(0, Math.min(top + h, q.b) - Math.max(top, q.t) + 8);
-      if (!best || bad < best.bad) best = { bad, top, left };
-    }
-    if (best.bad === 0) break;
-  }
-  const { top, left } = best;
-  el.style.left = `${left}px`;
-  el.style.top = `${top}px`;
-  const tx = x - left, ty = y - top;
-  el.style.setProperty('--ox', `${clamp(tx, 0, w)}px`);
-  el.style.setProperty('--oy', `${clamp(ty, 0, h)}px`);
-  // The tail, unless the point ended up underneath the bubble.
-  if (tail && (ty < -6 || ty > h + 6)) {
-    const down = ty > h, base = down ? h - 5 : 5, root = clamp(tx, size * 0.9 + 14, w - size * 0.9 - 14), half = Math.min(size * 0.55, w * 0.2);
-    const svg = document.createElementNS(NS, 'svg');
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', `M${root - half} ${base}Q${root - half * 0.2} ${base + (ty - base) * 0.55} ${tx} ${ty}Q${root + half * 0.75} ${base + (ty - base) * 0.45} ${root + half} ${base}Z`);
-    Object.assign(p.style, { fill: down ? 'var(--fill)' : 'var(--lit)', stroke: '#fff', strokeWidth: 6, strokeLinejoin: 'round', paintOrder: 'stroke' });
-    svg.append(p);
+  snug(el);
+  item.about = { el, target, gap, sides, lines, w: el.offsetWidth, h: el.offsetHeight, was: item.spot };
+  return [el];
+}
+
+/** A text on two lines leaves its box too wide; make it fit the words. */
+function snug(el) {
+  const words = document.createRange();
+  words.selectNodeContents(el.firstChild);
+  const rects = [...words.getClientRects()];
+  if (rects.length < 2) return;
+  const own = el.getBoundingClientRect(), k = own.width / el.offsetWidth || 1; // it may be growing just now
+  const pad = parseFloat(getComputedStyle(el).paddingLeft) * 2;
+  el.style.width = `${Math.ceil((Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left))) / k + pad) + 1}px`;
+}
+
+/** Bob's own bar, as far as it hangs down when he talks. */
+const bar = () => ({ x: innerWidth / 2 - 235, y: 0, w: 470, h: 84 });
+
+/** Finds a place for all labels together; those that are in the way of a new one step aside. */
+function arrange() {
+  const own = items.filter((i) => i.about?.el);
+  const free = items.filter((i) => i.spec.op === 'text').flatMap((i) => i.nodes.map((n) => ({ x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight })));
+  const spots = placeLabels(own.map((i) => ({ id: i, ...i.about })), { w: innerWidth, h: innerHeight, keep: [bar(), ...free], lines: items.flatMap((i) => i.about?.lines || []) });
+  for (const i of own) {
+    const { el, target: t, w, h } = i.about, { x, y, apart } = spots.get(i);
+    if (i.spot && i.spot.x === x && i.spot.y === y && el.dataset.set) continue;
+    if (i.spot && !el.dataset.set) el.classList.add('settled');
+    i.spot = i.about.was = { x, y };
+    el.dataset.set = 1;
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
+    // Point at the nearest edge of the thing, or right at the spot.
+    const to = { x: clamp(x + w / 2, t.x + Math.min(18, t.w / 2), t.x + t.w - Math.min(18, t.w / 2)) - x, y: clamp(y + h / 2, t.y + Math.min(14, t.h / 2), t.y + t.h - Math.min(14, t.h / 2)) - y };
+    el.style.setProperty('--ox', `${clamp(to.x, 0, w)}px`);
+    el.style.setProperty('--oy', `${clamp(to.y, 0, h)}px`);
+    el.querySelector('svg')?.remove();
+    const d = i.spec.op === 'bubble' || apart ? tail({ w, h }, to, sizeOf(i.spec)) : '';
+    if (!d) continue;
+    const svg = document.createElementNS(NS, 'svg'), p = add('path', '', { d }, svg);
+    Object.assign(p.style, { fill: to.y < 0 ? 'var(--lit)' : 'var(--fill)', stroke: '#fff', strokeWidth: 6, strokeLinejoin: 'round', paintOrder: 'stroke' });
     el.append(svg);
   }
-  return [el];
 }
 
 function words(spec) {
@@ -176,41 +191,46 @@ function words(spec) {
   return [el];
 }
 
+const time = (line) => Math.min(1.3, 0.28 + lengthOf(line) / 1700);
+
 const DRAW = {
-  circle: (s) => {
-    const r = Math.max(18, s.r);
-    return [...stroke(s, loop(s.x, s.y, r * 1.12, r), { closed: true }), ...bubble(s, s.x, s.y, { tail: false, gap: r, prefer: 'below' })];
+  circle: (s, item) => {
+    const r = Math.max(18, s.r), rx = r * 1.12, line = loop(s.x, s.y, rx, r), w = widthOf(s, 6);
+    return [inked(s, line, w, PEN, { time: time(line), area: path(line, true) }), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12 })];
   },
-  box: (s) => {
-    const p = 5, x = s.x - p, y = s.y - p, w = s.w + p * 2, h = s.h + p * 2, c = Math.min(14, w / 3, h / 3);
-    const d = `M${x + c} ${y}H${x + w - c}Q${x + w} ${y} ${x + w} ${y + c}V${y + h - c}Q${x + w} ${y + h} ${x + w - c} ${y + h}H${x + c}Q${x} ${y + h} ${x} ${y + h - c}V${y + c}Q${x} ${y} ${x + c} ${y}Z`;
-    return [...stroke(s, d, { closed: true }), ...bubble(s, s.x + s.w / 2, s.y + s.h / 2, { tail: false, gap: s.h / 2 + p, prefer: 'below' })];
+  box: (s, item) => {
+    const p = 5, area = { x: s.x - p, y: s.y - p, w: s.w + p * 2, h: s.h + p * 2 };
+    return [lined(s, boxPath(area), widthOf(s, 4), Math.min(0.9, 0.35 + (s.w + s.h) / 2400)), ...bubble(item, { x: area.x - 4, y: area.y - 4, w: area.w + 8, h: area.h + 8 })];
   },
-  highlight: (s) => {
-    const { x, y, w, h } = s, e = Math.min(6, h * 0.2);
-    const d = `M${x - 5} ${y + e}Q${x + w / 2} ${y - e} ${x + w + 6} ${y}L${x + w + 3} ${y + h - e}Q${x + w / 2} ${y + h + e} ${x - 6} ${y + h}Z`;
-    return [path(d, 'marker', { fill: s.color || look.colour || '#FFE14D' }), ...bubble(s, x + w / 2, y + h / 2, { tail: false, gap: h / 2, prefer: 'below' })];
+  highlight: (s, item) => [add('path', 'marker', { d: sweep(s), fill: s.color || look.colour || '#FFE14D' }), ...bubble(item, s, { gap: 10 })],
+  line: (s, item) => {
+    const line = curve([{ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }]).line, w = widthOf(s), flat = Math.abs(s.x2 - s.x) > Math.abs(s.y2 - s.y);
+    const mid = { x: (s.x + s.x2) / 2, y: (s.y + s.y2) / 2 };
+    return [inked(s, line, w, () => 1, { time: time(line) }), ...bubble(item, { x: mid.x - 2, y: mid.y - 2, w: 4, h: 4 }, { gap: 14, lines: line.filter((_, i) => i % 4 === 0), sides: flat ? ['below', 'above', 'right', 'left'] : ['right', 'left', 'below', 'above'] })];
   },
-  line: (s) => [...stroke(s, `M${s.x} ${s.y}L${s.x2} ${s.y2}`, { time: 0.4 }), ...bubble(s, (s.x + s.x2) / 2, (s.y + s.y2) / 2, { tail: false, prefer: 'below' })],
-  arrow: (s) => {
-    const dx = s.x2 - s.x, dy = s.y2 - s.y, len = Math.hypot(dx, dy) || 1;
-    const bend = Math.min(60, len * 0.18);
-    const mx = (s.x + s.x2) / 2 - (dy / len) * bend, my = (s.y + s.y2) / 2 + (dx / len) * bend;
-    const a = Math.atan2(s.y2 - my, s.x2 - mx), head = Math.min(30, len / 3) * Math.max(1, (s.thick || 1) * 0.8);
-    const wing = (o) => `${s.x2 - Math.cos(a + o) * head} ${s.y2 - Math.sin(a + o) * head}`;
-    return [
-      ...stroke(s, `M${s.x} ${s.y}Q${mx} ${my} ${s.x2} ${s.y2}`),
-      ...stroke(s, `M${wing(0.5)}L${s.x2} ${s.y2}L${wing(-0.5)}`, { delay: 260 }),
-      ...bubble(s, s.x, s.y, { tail: false, prefer: dy > 0 ? 'above' : 'below' }),
-    ];
+  arrow: (s, item) => {
+    const w = widthOf(s, 7), a = arrow({ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }, w), took = time(a.line), colour = colourOf(s);
+    const g = inked(s, a.line, w, ARROW, { time: took });
+    const head = add('g', 'head', {}, g);
+    Object.assign(head.style, { transformOrigin: `${a.tip.x}px ${a.tip.y}px`, animationDelay: `${took * 800}ms` });
+    const round = Math.min(4, w * 0.6);
+    add('path', 'shade', { d: a.head, 'stroke-width': round + RIM * 2 + 5 }, head);
+    add('path', '', { d: a.head, stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': round + RIM * 2 }, head);
+    // The rim of the head must not cut through the line.
+    add('path', '', { d: ribbon(a.line.slice(-5), w, () => 1), fill: colour }, head);
+    add('path', '', { d: a.head, stroke: colour, fill: colour, 'stroke-width': round }, head);
+    const dx = s.x2 - s.x, dy = s.y2 - s.y, back = [dy < 0 ? 'below' : 'above', dx < 0 ? 'right' : 'left'];
+    if (Math.abs(dx) > Math.abs(dy)) back.reverse();
+    const tip = { x: s.x2, y: s.y2 };
+    return [g, ...bubble(item, { x: s.x - 2, y: s.y - 2, w: 4, h: 4 }, { gap: 8, lines: [...a.line.filter((_, i) => i % 3 === 1), tip, tip, tip], sides: [...back, ...['below', 'above', 'right', 'left'].filter((x) => !back.includes(x))] })];
   },
-  pen: (s) => {
-    const { d, closed } = curve(s.points);
-    let len = 0;
-    for (let i = 1; i < s.points.length; i++) len += Math.hypot(s.points[i].x - s.points[i - 1].x, s.points[i].y - s.points[i - 1].y);
-    return [...stroke(s, d, { closed, time: Math.min(1.4, 0.25 + len / 1600) }), ...(s.label ? bubble(s, s.points.at(-1).x, s.points.at(-1).y, { tail: false, prefer: 'below' }) : [])];
+  pen: (s, item) => {
+    const { line, closed } = curve(s.points), w = widthOf(s, 6), xs = line.map((p) => p.x), ys = line.map((p) => p.y);
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    return [inked(s, line, w, closed ? () => 1 : PEN, { time: time(line), area: closed ? path(line, true) : '' }), ...bubble(item, { x: x - 4, y: y - 4, w: Math.max(...xs) - x + 8, h: Math.max(...ys) - y + 8 })];
   },
-  bubble: (s) => bubble(s, s.x, s.y),
+  // The words must leave free what the point is on: about the size of a line of text or a button.
+  bubble: (s, item) => bubble(item, { x: s.x - 3, y: s.y - 3, w: 6, h: 6 }, { gap: Math.max(26, sizeOf(s) * 1.1), sides: ['above', 'below', 'right', 'left'] }),
   text: words,
   picture: (s) => sketch(s),
 };
@@ -246,7 +266,9 @@ function render(item, settled = false) {
   const old = item.nodes || [];
   const after = old.filter((n) => n.parentNode === marks).at(-1)?.nextSibling;
   old.forEach((n) => n.remove());
-  item.nodes = DRAW[item.spec.op](item.spec);
+  calmly = settled;
+  item.nodes = DRAW[item.spec.op](item.spec, item);
+  calmly = false;
   if (!settled) return;
   item.nodes.forEach((n) => n.classList.add('settled'));
   // Keep its place in the pile, so a restyled background stays in the background.
@@ -264,6 +286,7 @@ bobApi.on('draw', (spec) => {
   if (spec.label) group++;
   items.push(item);
   render(item);
+  arrange();
 });
 
 /** The points of a shape, as [object, x name, y name], and its lengths. */
@@ -302,6 +325,7 @@ bobApi.on('style', ({ which, color, size, scale }) => {
   // Take all of them away first, so that none makes room for an old copy of another.
   chosen.forEach((i) => i.nodes.forEach((n) => n.classList.add('leaving')));
   chosen.forEach((i) => render(i, true));
+  arrange();
 });
 
 bobApi.on('clear', () => {

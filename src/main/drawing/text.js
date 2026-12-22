@@ -1,0 +1,171 @@
+'use strict';
+// How wide words are, where to break them, and how numbers are written.
+const METRICS = require('./metrics');
+
+const WEIGHTS = Object.keys(METRICS).filter((k) => /^\d+$/.test(k)).map(Number).sort((a, b) => a - b);
+const TABLE = new Map([...METRICS.chars].map((c, i) => [c, i]));
+const WIDTHS = Object.fromEntries(WEIGHTS.map((w) => [w, METRICS[w].split(' ').map(Number)]));
+
+/** The width of one letter in thousandths of its size. Those the typeface lacks come from another one, so they are estimated on the wide side. */
+function letter(c, weight) {
+  const i = TABLE.get(c);
+  if (i === undefined) {
+    const code = c.codePointAt(0);
+    if (/\p{M}|\u200d|\ufe0f/u.test(c)) return 0;
+    if (code >= 0x1f000 || (code >= 0x2600 && code < 0x27c0)) return 1300; // emoji
+    if ((code >= 0x2e80 && code < 0xa000) || (code >= 0xac00 && code < 0xd800) || (code >= 0xf900 && code < 0xfb00) || (code >= 0xff00 && code < 0xff61)) return 1030; // Chinese, Japanese, Korean
+    return /\p{Lu}/u.test(c) ? 760 : 620;
+  }
+  const w = Math.max(WEIGHTS[0], Math.min(WEIGHTS.at(-1), weight));
+  const hi = WEIGHTS.find((x) => x >= w), lo = WEIGHTS.findLast((x) => x <= w);
+  const a = WIDTHS[lo][i], b = WIDTHS[hi][i];
+  return hi === lo ? a : a + ((b - a) * (w - lo)) / (hi - lo);
+}
+
+const known = new Map();
+function widthOf(text, size, weight = 700) {
+  const key = `${weight}\u0000${text}`;
+  let sum = known.get(key);
+  if (sum === undefined) {
+    sum = 0;
+    for (const c of String(text)) sum += letter(c, weight);
+    if (known.size > 4000) known.clear();
+    known.set(key, sum);
+  }
+  return (sum * size) / 1000;
+}
+
+const ellipsis = (s, max, size, weight) => {
+  if (widthOf(s, size, weight) <= max) return s;
+  let t = [...s];
+  while (t.length > 1 && widthOf(`${t.join('')}…`, size, weight) > max) t.pop();
+  return `${t.join('').trimEnd()}…`;
+};
+
+/** Cuts a word that is wider than a line, at a natural place where there is one. */
+function breakWord(word, max, size, weight) {
+  const out = [];
+  let rest = word;
+  while (widthOf(rest, size, weight) > max && [...rest].length > 1) {
+    const letters = [...rest];
+    let n = 1;
+    while (n < letters.length && widthOf(letters.slice(0, n + 1).join('') + '-', size, weight) <= max) n++;
+    const head = letters.slice(0, n).join('');
+    const natural = Math.max(head.lastIndexOf('/'), head.lastIndexOf('-'), head.lastIndexOf('.'), head.lastIndexOf('_'), head.lastIndexOf('@'));
+    if (natural > head.length * 0.35) {
+      out.push(rest.slice(0, natural + 1));
+      rest = rest.slice(natural + 1);
+    } else {
+      const own = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]$/u.test(head) || letters.length - n < 1;
+      out.push(own ? head : `${head}-`);
+      rest = letters.slice(n).join('');
+    }
+  }
+  return [...out, rest];
+}
+
+/**
+ * Breaks a text into lines of similar length.
+ * @returns { lines, w, h, size } h counts the lines at their full height
+ */
+function wrap(text, { max = 180, size = 15, weight = 700, lines: most = 4, lead = 1.24 } = {}) {
+  const paragraphs = String(text ?? '').split('\n').map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  let lines = [];
+  for (const p of paragraphs) {
+    const words = p.split(' ').flatMap((w) => breakWord(w, max, size, weight));
+    const fill = (limit) => {
+      const out = [];
+      for (const w of words) {
+        const joined = out.length ? `${out.at(-1)} ${w}` : w;
+        if (out.length && widthOf(joined, size, weight) <= limit) out[out.length - 1] = joined;
+        else out.push(w);
+      }
+      return out;
+    };
+    let got = fill(max);
+    // The narrowest limit that needs no more lines makes them even.
+    if (got.length > 1) {
+      let lo = Math.max(...words.map((w) => widthOf(w, size, weight))), hi = max;
+      for (let i = 0; i < 9 && hi - lo > 2; i++) {
+        const mid = (lo + hi) / 2;
+        if (fill(mid).length <= got.length) hi = mid;
+        else lo = mid;
+      }
+      got = fill(hi);
+    }
+    lines.push(...got);
+  }
+  if (lines.length > most) {
+    lines = lines.slice(0, most);
+    lines[most - 1] = ellipsis(`${lines[most - 1]}…`, max, size, weight);
+  }
+  return { lines, size, weight, lead, w: Math.max(0, ...lines.map((l) => widthOf(l, size, weight))), h: lines.length * size * lead };
+}
+
+// ----------------------------------------------------------------- numbers ---
+const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, mio: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, tn: 1e12, trillion: 1e12 };
+const NUMBER = /^([^\d.,+\-−–]*?)\s*([+\-−–]?)\s*([^\d.,+\-−–]*?)(\d[\d.,'\u2009\u00a0]*|\.\d+)\s*(k|thousand|mn|mio|million|m|bn|billion|b|tn|trillion|t)?(?![a-z])\s*(.*)$/i;
+
+/** @returns { value, before, after } or null. "$1.2M" is 1200000 with "$" before it. */
+function readNumber(text) {
+  const m = NUMBER.exec(String(text).trim());
+  if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 12) return null;
+  let digits = m[4].replace(/['\u2009\u00a0]/g, '').replace(/[.,]$/, '');
+  if (/,\d{3}(?:\D|$)/.test(digits) || /,.*,|,.*\./.test(digits)) digits = digits.replace(/,/g, '');
+  else if (/\..*\.|\..*,/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
+  else digits = digits.replace(',', '.');
+  const n = Number(digits);
+  if (!Number.isFinite(n)) return null;
+  const before = (m[1] + m[3]).trim(), unit = m[6].trim();
+  // "5 m" is five metres when it stands apart, "$5m" and "5M" are millions.
+  const times = m[5] ? SCALE[m[5].toLowerCase()] : 1;
+  const metres = m[5] === 'm' && !before && /\dm|\d\s+m/.test(text);
+  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1 };
+}
+
+const trim = (s) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+
+/** 1234567 as "1.23M", 12345 as "12,345" or "12.3K", and 0.5 as "0.5". */
+function tidy(value, { compact = false, digits = 3 } = {}) {
+  const v = Math.abs(value), sign = value < 0 ? '−' : '';
+  if (v >= 1e15) return sign + v.toExponential(1).replace('e+', 'e');
+  const from = compact ? 1e4 : 1e6;
+  if (v >= from) {
+    const [unit, by] = v >= 999.5e9 ? ['T', 1e12] : v >= 999.5e6 ? ['B', 1e9] : v >= 999.5e3 ? ['M', 1e6] : ['K', 1e3];
+    return sign + trim(Number((v / by).toPrecision(digits)).toString()) + unit;
+  }
+  const rounded = v >= 100 ? Math.round(v * 10) / 10 : Number(v.toPrecision(digits));
+  return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
+}
+
+/** Writes numbers the way the first ones were written: with their currency, percent sign or unit. */
+function style(samples) {
+  const list = samples.filter(Boolean);
+  const most = (key) => {
+    const count = new Map();
+    list.forEach((s) => count.set(s[key], (count.get(s[key]) || 0) + 1));
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  };
+  const before = most('before'), after = most('after');
+  const compact = list.some((s) => s.scaled) || list.some((s) => Math.abs(s.value) >= 1e6);
+  return (value, options) => {
+    const n = tidy(value, { compact, ...options });
+    const unit = after && !/^[%°²³]/.test(after) ? `\u00a0${after}` : after;
+    return n.startsWith('−') ? `−${before}${n.slice(1)}${unit}` : `${before}${n}${unit}`;
+  };
+}
+
+/** Round steps from at most `lo` to at least `hi`. */
+function ticks(lo, hi, want = 5) {
+  if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1);
+  const raw = (hi - lo) / want, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw * 0.999);
+  const from = Math.floor(lo / step + 1e-9) * step, out = [];
+  for (let v = from; out.length < 40; v += step) {
+    out.push(Number(v.toPrecision(12)));
+    if (v >= hi - step * 1e-6) break;
+  }
+  return out;
+}
+
+module.exports = { widthOf, wrap, ellipsis, readNumber, tidy, style, ticks };
