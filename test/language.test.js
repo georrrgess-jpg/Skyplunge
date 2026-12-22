@@ -402,6 +402,19 @@ test('what is said about a new window waits for that window, and a stop ends the
   }
 });
 
+test('one sentence looks at the windows once, however long that takes', async (t) => {
+  const r = await ready(t, [CHROME]);
+  const list = r.input.listWindows.bind(r.input);
+  let looks = 0;
+  r.input.listWindows = () => {
+    looks++;
+    for (const end = Date.now() + 80; Date.now() < end; );
+    return list();
+  };
+  assert.deepEqual(await r.tell('Switch to nowhere at all'), []);
+  assert.ok(looks <= 2, `${looks} times`);
+});
+
 test('a key that deletes or confirms is not waved through because it comes in threes', async (t) => {
   const r = await ready(t, [{ id: 6, title: 'Downloads - File Explorer', exe: 'explorer', front: true }]);
   r.input.title = 'Downloads - File Explorer';

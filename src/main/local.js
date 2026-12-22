@@ -333,12 +333,12 @@ function settled(t, c) {
   const last = parts.pop() || '', first = last && matchClause(last, c), kept = parts.join(', ');
   const joined = (s) => (kept ? `${kept}, ${s}` : s);
   // "Close Spotify, no wait, minimise it": that is Spotify, not whatever happens to be in front.
-  const thing = first?.at(-1);
-  if ((thing?.name || thing?.app || thing?.orOpen) && IT.test(change.after)) {
+  const thing = first?.at(-1), [head] = change.after.split(SPLIT);
+  if ((thing?.name || thing?.app || thing?.orOpen) && IT.test(head)) {
     const named = change.after.replace(IT, thing.name);
-    return thing.window && matchClause(named, c)?.at(-1).window === thing.window ? joined(named) : null;
+    return thing.window && matchClause(named.split(SPLIT)[0], c)?.at(-1).window === thing.window ? joined(named) : '';
   }
-  if (matchClause(change.after.split(SPLIT)[0], c)) return first || /^\w+$/.test(last) ? joined(change.after) : null;
+  if (matchClause(head, c)) return first || /^\w+$/.test(last) ? joined(change.after) : null;
   if (!first && !/^(?:open|close|go|switch|turn|set|search|google)\b/i.test(tidy(last))) return null;
   for (const s of amended(tidy(last), change.after)) {
     const found = matchClause(s, c);

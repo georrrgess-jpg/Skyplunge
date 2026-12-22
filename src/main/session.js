@@ -109,7 +109,7 @@ class Session extends EventEmitter {
 
   /** The open windows. One sentence asks for them many times over, so they are looked up once for each. */
   windows() {
-    if (!this.seen || Date.now() - this.seen.at > 60) this.seen = { at: Date.now(), list: this.input.listWindows() };
+    if (!this.seen || Date.now() - this.seen.at > 60) this.seen = { list: this.input.listWindows(), at: Date.now() }; // the time after looking, which can take a while
     return this.seen.list;
   }
 
