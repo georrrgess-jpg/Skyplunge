@@ -1,6 +1,6 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, ribbon, sweep, tail } from './marks.js';
+import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, reach, ribbon, stopAt, sweep, tail } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
 const cursor = $('cursor'), marks = $('marks'), tags = $('tags');
@@ -163,8 +163,7 @@ function arrange() {
     i.spot = i.about.was = { x, y };
     el.dataset.set = 1;
     Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
-    // Point at the nearest edge of the thing, or right at the spot.
-    const to = { x: clamp(x + w / 2, t.x + Math.min(18, t.w / 2), t.x + t.w - Math.min(18, t.w / 2)) - x, y: clamp(y + h / 2, t.y + Math.min(14, t.h / 2), t.y + t.h - Math.min(14, t.h / 2)) - y };
+    const end = reach(t, { x, y, w, h }), to = { x: end.x - x, y: end.y - y };
     el.style.setProperty('--ox', `${clamp(to.x, 0, w)}px`);
     el.style.setProperty('--oy', `${clamp(to.y, 0, h)}px`);
     el.querySelector('svg')?.remove();
@@ -196,7 +195,7 @@ const time = (line) => Math.min(1.3, 0.28 + lengthOf(line) / 1700);
 const DRAW = {
   circle: (s, item) => {
     const r = Math.max(18, s.r), rx = r * 1.12, line = loop(s.x, s.y, rx, r), w = widthOf(s, 6);
-    return [inked(s, line, w, PEN, { time: time(line), area: path(line, true) }), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12 })];
+    return [inked(s, line, w, PEN, { time: time(line), area: path(line, true) }), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12, round: true })];
   },
   box: (s, item) => {
     const p = 5, area = { x: s.x - p, y: s.y - p, w: s.w + p * 2, h: s.h + p * 2 };
@@ -209,7 +208,7 @@ const DRAW = {
     return [inked(s, line, w, () => 1, { time: time(line) }), ...bubble(item, { x: mid.x - 2, y: mid.y - 2, w: 4, h: 4 }, { gap: 14, lines: line.filter((_, i) => i % 4 === 0), sides: flat ? ['below', 'above', 'right', 'left'] : ['right', 'left', 'below', 'above'] })];
   },
   arrow: (s, item) => {
-    const w = widthOf(s, 7), a = arrow({ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }, w), took = time(a.line), colour = colourOf(s);
+    const tip = stopAt({ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }, s.words), w = widthOf(s, 7), a = arrow({ x: s.x, y: s.y }, tip, w), took = time(a.line), colour = colourOf(s);
     const g = inked(s, a.line, w, ARROW, { time: took });
     const head = add('g', 'head', {}, g);
     Object.assign(head.style, { transformOrigin: `${a.tip.x}px ${a.tip.y}px`, animationDelay: `${took * 800}ms` });
@@ -221,7 +220,6 @@ const DRAW = {
     add('path', '', { d: a.head, stroke: colour, fill: colour, 'stroke-width': round }, head);
     const dx = s.x2 - s.x, dy = s.y2 - s.y, back = [dy < 0 ? 'below' : 'above', dx < 0 ? 'right' : 'left'];
     if (Math.abs(dx) > Math.abs(dy)) back.reverse();
-    const tip = { x: s.x2, y: s.y2 };
     return [g, ...bubble(item, { x: s.x - 2, y: s.y - 2, w: 4, h: 4 }, { gap: 8, lines: [...a.line.filter((_, i) => i % 3 === 1), tip, tip, tip], sides: [...back, ...['below', 'above', 'right', 'left'].filter((x) => !back.includes(x))] })];
   },
   pen: (s, item) => {
@@ -229,8 +227,8 @@ const DRAW = {
     const [x, y] = [Math.min(...xs), Math.min(...ys)];
     return [inked(s, line, w, closed ? () => 1 : PEN, { time: time(line), area: closed ? path(line, true) : '' }), ...bubble(item, { x: x - 4, y: y - 4, w: Math.max(...xs) - x + 8, h: Math.max(...ys) - y + 8 })];
   },
-  // The words must leave free what the point is on: about the size of a line of text or a button.
-  bubble: (s, item) => bubble(item, { x: s.x - 3, y: s.y - 3, w: 6, h: 6 }, { gap: Math.max(26, sizeOf(s) * 1.1), sides: ['above', 'below', 'right', 'left'] }),
+  // The words must leave free what the point is on: if that is not known, about the size of a line of text or a button.
+  bubble: (s, item) => bubble(item, s.words ? { ...s.words, off: 7 } : { x: s.x - 3, y: s.y - 3, w: 6, h: 6 }, { gap: s.words ? Math.max(21, sizeOf(s)) : Math.max(26, sizeOf(s) * 1.1), sides: ['above', 'below', 'right', 'left'] }),
   text: words,
   picture: (s) => sketch(s),
 };
