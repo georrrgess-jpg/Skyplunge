@@ -349,6 +349,27 @@ const THINGS = {
     s.pic.m.line || [[-10, 0], [2, -4], [14, 0]].forEach(([x, y]) => s.curve('#ffffff', 3, `M${x} ${-70 + y}q-7 -9 0 -18t0 -18`, { op: 0.5 }));
     s.path('#ffffff', 'M-26 -44C-26 -28 -20 -16 -12 -12C-18 -22 -20 -32 -20 -44Z', { raw: true, bare: true, op: 0.3 });
   },
+  vase(s, c = '#5b8fc9') {
+    s.ground(0, 0, 30, 6);
+    const put = (deg, x, y, size, fn) => s.pic.group(`transform="translate(${x} ${y}) rotate(${deg}) scale(${size})"`, fn);
+    for (const [deg, x, k, name, colour] of [[-34, -5, 0.56, 'rose', '#f2a03d'], [33, 5, 0.56, 'rose', '#b86fd0'], [-17, -4, 0.66, 'tulip', '#f27f9b'], [18, 4, 0.66, 'daisy'], [-49, -6, 0.44, 'daisy'], [50, 6, 0.44, 'tulip', '#fbbf24'], [1, 0, 0.72, 'rose', '#e5484d']]) put(deg, x, -40, k, () => (FLOWERS[name] || FLOWERS.flower)(s, ...(colour ? [colour] : [])));
+    s.path(c, 'M-13 -48C-13 -40 -24 -34 -24 -19C-24 -6 -16 0 -10 0H10C16 0 24 -6 24 -19C24 -34 13 -40 13 -48Z');
+    s.path(C.lit(c, 0.5), 'M-23.6 -23Q0 -14 23.6 -23V-16Q0 -7 -23.6 -16Z', { flat: true, fine: true });
+    s.oval(C.lit(c, 0.25), 0, -48, 14, 3.4); s.oval(C.shade(c, 0.45), 0, -47.6, 11.4, 2.2, { flat: true, bare: true });
+    s.path('#ffffff', 'M-18 -26C-19 -20 -18 -12 -14 -8C-16 -14 -16 -20 -14 -28Z', { raw: true, bare: true, op: 0.4 });
+  },
+  bowl(s, c = '#f1ede4') {
+    s.ground(0, 0, 44, 7);
+    s.blob('#8f5fb8', [-44, -48, -34, -60, -24, -50, -30, -36, -42, -36]);
+    for (const [x, y] of [[36, -46], [44, -52], [30, -54], [38, -60], [46, -42], [30, -42], [24, -48]]) s.oval('#7b4fa8', x, y, 6.6);
+    s.path('#f7cf3f', 'M-30 -52C-26 -78 6 -92 34 -78L37 -83L40 -76C38 -70 34 -70 30 -70C8 -74 -12 -62 -18 -44Z');
+    s.path(C.shade('#f7cf3f', 0.14, '#c98a1f'), 'M-20 -44C-12 -64 10 -72 33 -68C14 -64 0 -54 -6 -42Z');
+    s.oval('#f2913a', -20, -46, 16); s.oval('#e5484d', 11, -48, 17, 16);
+    s.curve('#7a5038', 2, 'M11 -61Q11 -67 15 -70'); s.path('#6db35a', 'M12 -64C16 -72 24 -72 28 -70C25 -63 18 -61 12 -64Z');
+    for (const [x, y] of [[5, -54], [-26, -52]]) s.oval('#ffffff', x, y, 3.4, 2.4, { raw: true, bare: true, op: 0.55 });
+    s.path(c, 'M-52 -40C-50 -16 -30 -3 -16 -3H16C30 -3 50 -16 52 -40Q0 -30 -52 -40Z'); s.box(C.shade(c, 0.12), -16, -4, 32, 4, 1.4);
+    s.path('#5b8fc9', 'M-50.4 -31Q0 -20 50.4 -31L49 -26Q0 -15 -49 -26Z', { flat: true, fine: true });
+  },
   cake(s, c = '#f6b0c3') {
     s.ground(0, 0, 60, 8);
     s.oval('#eef1f6', 0, -3, 58, 8);

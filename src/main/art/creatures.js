@@ -270,6 +270,29 @@ const drawn = {
     s.curve('#3b2b3a', 1.4, 'M28 -60Q30 -72 38 -74M36 -58Q42 -68 48 -66');
     s.path('#3b2b3a', 'M-29 -46L-40 -42L-29 -38Z');
   },
+  /** Standing, seen from the side, one foreleg lifted a little. */
+  horse(s, c = '#a8683c', o = {}) {
+    const dark = C.shade(c, 0.34), mane = o.mane || C.shade(c, 0.62, '#2a1a1c'), hoof = '#3a2f36';
+    s.ground(-2, 0, 44, 6);
+    const leg = (col, d, x, y) => { s.path(col, d); s.path(hoof, `M${x - 4.4} ${y}L${x - 3.2} ${y - 6}H${x + 3}L${x + 5} ${y}Z`, { flat: true }); };
+    // The legs on the far side first, darker.
+    leg(dark, 'M-20 -44C-24 -34 -24 -26 -27 -20C-26 -14 -24 -8 -23 -3H-17C-18 -10 -19 -16 -19 -20C-15 -28 -12 -36 -10 -42Z', -20, 0);
+    leg(dark, 'M14 -42C20 -34 26 -30 31 -27C31 -20 28 -14 26 -8L31 -6C35 -14 38 -22 37 -30C32 -36 27 -40 24 -46Z', 28, -3);
+    for (const [w, d] of [[11, 'M-37 -56C-50 -54 -54 -38 -50 -20'], [8, 'M-37 -56C-46 -50 -48 -36 -45 -14'], [5, 'M-38 -57C-56 -56 -60 -40 -57 -26']]) s.curve(d.endsWith('14') ? C.lit(mane, 0.12) : mane, w, d);
+    s.path(c, 'M34 -99C30 -98 26 -94 23 -87C18 -76 14 -69 6 -65.5C-4 -62 -12 -63.5 -20 -66C-32 -68 -40 -61 -40 -50C-40 -44 -38 -39 -36 -35C-37 -28 -39 -24 -38 -20C-36 -14 -35 -8 -35 -3H-28C-28 -10 -30 -16 -30 -20C-26 -26 -21 -31 -17 -34C-6 -29 6 -29 13 -31C13 -22 13 -12 12 -3H19C21 -12 22 -22 22 -32C28 -38 30 -46 31 -54C32 -62 35 -68 39 -72C43 -72 48 -69 53 -69C57 -69.6 59 -73 58.4 -77C56 -84 50 -90 46 -95C43 -98.6 38 -100 34 -99Z');
+    for (const x of [-31.6, 15.6]) s.path(hoof, `M${x - 4.6} 0L${x - 3.4} -6H${x + 3.2}L${x + 5} 0Z`, { flat: true });
+    s.path(C.lit(c, 0.3), 'M59 -76C58 -80 55 -83 52 -84C49 -80 48 -74 50 -69.4C54 -68 60 -70 59 -76Z', { flat: true, fine: true });
+    s.path(c, 'M31 -97C29 -104 31 -109 34.6 -112C38 -108 39.6 -103 39 -98Z'); s.path('#e8a9a0', 'M33.4 -99C32.6 -103 33.4 -106 34.8 -108C36.6 -105 37.2 -102 36.8 -99Z', { flat: true, bare: true });
+    if (o.horn) { s.path('#ffd766', 'M41 -97L55 -121L46.6 -94Z'); for (const [a, b] of [[44, 46.8], [47, 49]]) s.curve('#e0a93a', 1, `M${a} ${-97 - (a - 41) * 1.6}L${b} ${-93.6 - (b - 46.6) * 3.2}`); }
+    s.path(mane, 'M36 -103C27 -106 18 -96 14 -84C10 -74 5 -69 2 -65C6 -55 12 -50 14 -46C16 -54 19 -58 21 -64C22 -58 24 -56 25 -53C27 -62 28 -70 28 -78C30 -84 33 -92 38 -96Z');
+    s.path(C.lit(mane, 0.2), 'M34 -102C38 -100 43 -95 43 -88C39 -91 35 -94 32 -97Z');
+    for (const d of ['M27 -96C20 -90 17 -80 11 -70', 'M28 -90C24 -82 22 -74 18 -64']) s.curve(C.lit(mane, 0.28), 1.2, d, { op: 0.7 });
+    if (!o.horn) s.path('#fbf4ea', 'M45 -92C48 -89 51 -85 53 -81C50 -82 46 -86 44 -90Z', { flat: true, bare: true });
+    s.oval('#221a24', 42.6, -86.6, 2.7, 3.1, { raw: true }); s.oval('#ffffff', 43.4, -87.8, 1, 1, { raw: true, bare: true });
+    s.oval(C.shade(c, 0.55), 56, -75.4, 1.1, 1.5, { flat: true, bare: true }); s.curve(C.shade(c, 0.5), 1.1, 'M57 -71Q53 -70.6 50.4 -72.6');
+    s.pic.write(`<ellipse cx="45" cy="-78" rx="5" ry="3.6" fill="${s.pic.radial([[0, '#ff7d8a', 0.5], [1, '#ff7d8a', 0]])}"/>`);
+  },
+  unicorn(s, c = '#fbf6ff') { CREATURES.horse(s, c, { horn: true, mane: '#d98be0' }); },
   elephant(s, c = '#9aa3b8') {
     const deep = C.shade(c, 0.2), ear = C.mix(c, '#f0a9b0', 0.42);
     s.ground(0, 0, 42, 8);

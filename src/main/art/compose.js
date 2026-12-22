@@ -12,13 +12,14 @@ const SEA = new Set(['fish', 'whale', 'octopus', 'turtle', 'crab']);
 const AIR = new Set(['bird', 'butterfly', 'bee', 'balloon', 'heart', 'star']);
 const SPACE = new Set(['rocket', 'planet', 'earth']);
 const PLANTS = new Set(['tree', 'oak', 'blossom', 'autumn', 'pine', 'fir', 'snowpine', 'palm', 'birch', 'bush', 'cactus', 'flower', 'daisy', 'sunflower', 'tulip', 'rose', 'mushroom', 'grass']);
+const FLOWERY = new Set(['flower', 'daisy', 'sunflower', 'tulip', 'rose']);
 const BUILT = new Set(['house', 'cabin', 'castle', 'lighthouse', 'windmill', 'bridge', 'tent']);
-const STILL = new Set(['cup', 'cake', 'gift', 'crown', 'apple', 'book', 'guitar', 'heart', 'star', 'robot']);
+const STILL = new Set(['cup', 'cake', 'gift', 'crown', 'apple', 'book', 'guitar', 'heart', 'star', 'robot', 'vase', 'bowl']);
 // How tall things look best beside each other, in percent of the picture's height.
-const SIZE = { mouse: 26, bee: 24, snail: 26, butterfly: 34, bird: 30, crab: 28, rabbit: 36, duck: 32, cat: 44, dog: 44, fox: 46, pig: 44, bear: 54, elephant: 56, dinosaur: 60, whale: 44, person: 56, house: 46, cabin: 42, castle: 60, lighthouse: 64, windmill: 58, rocket: 54, car: 30, train: 34, boat: 42, ship: 42, tree: 62, oak: 62, palm: 62, blossom: 62, autumn: 62, pine: 62, balloon: 52, flower: 52, rose: 60, sunflower: 66, tulip: 52, portrait: 84, daisy: 50, mushroom: 40, cup: 44, cake: 56, gift: 46, crown: 40, robot: 60, snowman: 56, planet: 52, earth: 54, campfire: 32, bench: 26, pumpkin: 34, heart: 56, star: 56, guitar: 66, apple: 46, book: 38 };
+const SIZE = { vase: 60, bowl: 48, horse: 50, unicorn: 50, mouse: 26, bee: 24, snail: 26, butterfly: 34, bird: 30, crab: 28, rabbit: 36, duck: 32, cat: 44, dog: 44, fox: 46, pig: 44, bear: 54, elephant: 56, dinosaur: 60, whale: 44, person: 56, house: 46, cabin: 42, castle: 60, lighthouse: 64, windmill: 58, rocket: 54, car: 30, train: 34, boat: 42, ship: 42, tree: 62, oak: 62, palm: 62, blossom: 62, autumn: 62, pine: 62, balloon: 52, flower: 52, rose: 60, sunflower: 66, tulip: 52, portrait: 84, daisy: 50, mushroom: 40, cup: 44, cake: 56, gift: 46, crown: 40, robot: 60, snowman: 56, planet: 52, earth: 54, campfire: 32, bench: 26, pumpkin: 34, heart: 56, star: 56, guitar: 66, apple: 46, book: 38 };
 
 // Words that carry no picture of their own.
-const PLAIN = new Set('a an the my our your some any of with and in on at by near next to under over above beside behind between into from is are it that this there very really nice pretty beautiful lovely cool cute little small tiny big large huge giant simple quick happy funny friendly good great image picture drawing painting sketch illustration scene landscape view one two three four five six seven eight nine ten couple pair few several many lots bunch group family flock herd up down out sitting standing looking me us please bob just little baby old bright colourful colorful warm calm peaceful quiet lying resting watching sleeping'.split(' '));
+const PLAIN = new Set('a an the my our your some any of with and in on at by near next to under over above beside behind between into from is are it that this there very really nice pretty beautiful lovely cool cute little small tiny big large huge giant simple quick happy funny friendly good great image picture drawing painting sketch illustration scene landscape view one two three four five six seven eight nine ten couple pair few several many lots bunch group family flock herd up down out sitting standing looking me us please bob just little baby old bright colourful colorful warm calm peaceful quiet lying resting watching sleeping cosy cozy smiling cheerful sweet elegant lonely young proud shiny gentle'.split(' '));
 
 // [words, what the place is made of]. `front` is where feet go.
 const PLACES = [
@@ -30,7 +31,7 @@ const PLACES = [
   [/\b(?:sea|ocean|waves?|sailing|harbou?r)\b/, 'sea'],
   [/\b(?:forest|woods?|jungle|woodland)\b/, 'forest'],
   [/\b(?:city|town|skyline|street|rooftops?|downtown|skyscrapers?)\b/, 'city'],
-  [/\b(?:desert|dunes?|sahara)\b/, 'desert'],
+  [/\b(?:savannah?|safari|desert|dunes?|sahara)\b/, 'desert'],
   [/\b(?:garden|meadow|flower field|field of flowers|spring)\b/, 'meadow'],
   [/\b(?:hills?|countryside|field|farm|valley|park|grass|prairie|nature|outside|outdoors)\b/, 'hills'],
   [/\b(?:snow|snowy|winter|ice|icy|arctic|antarctica?|north pole)\b/, 'snow'],
@@ -76,6 +77,7 @@ function subjects(t) {
     const [a, b] = [found[i - 1], found[i]];
     if (words[a.at + 1] !== 'of' || b.at > a.at + 4) continue;
     if (a.name === 'portrait' && b.name === 'person') a.as = b.as;
+    else if (a.name === 'vase' || a.name === 'bowl') ; // what is in it is drawn with it
     else if (a.name !== b.name) continue;
     found.splice(i, 1);
   }
@@ -89,14 +91,30 @@ function subjects(t) {
 function compose(wish, { seed = wish, alone: only = false, say = '' } = {}) {
   const t = ` ${String(wish).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim();
   const rnd = random(`${seed}`), pick = (...a) => a[Math.floor(rnd() * a.length)], near = (v, d) => Math.round((v + (rnd() - 0.5) * 2 * d) * 10) / 10;
-  const { found, used } = subjects(t);
+  let { found, used } = subjects(t);
+  // "In a field of flowers" is where it is, not what it is about.
+  if (found.length > 1 && /\b(?:in|on|through|among|between|with|by) (?:a |the |some )?(?:(?:field|meadow|garden|sea|lots|bed) (?:full )?of )?(?:\w+ )?(?:flowers|daisies|tulips|sunflowers|roses|poppies)\b/.test(t)) {
+    const rest = found.filter((f) => !FLOWERY.has(f.name) || f.n === 1);
+    if (rest.length) found = rest;
+  }
+  const flowery = /\b(?:flowers|daisies|tulips|sunflowers|roses|poppies)\b/.test(t);
   let left = t.split(/\s+/).map((w, i) => (used.has(i) ? '' : w)).join(' ');
   const take = (re) => { const hit = re.test(left); left = left.replace(new RegExp(re.source, 'g'), ' '); return hit; };
-  const place = PLACES.find(([re]) => re.test(left))?.[1];
+  const place = PLACES.find(([re]) => re.test(left))?.[1] || (flowery && found.length && !found.some((f) => FLOWERY.has(f.name) || STILL.has(f.name)) ? 'meadow' : undefined);
   const night = /\bmoon/.test(t), rainbow = take(/\brainbows?\b/), aurora = take(/\b(?:aurora|northern lights)\b/), fall = take(AUTUMN);
   const rain = /\b(?:rain|rainy|raining|storm|stormy)\b/.test(t), snowing = /\bsnow(?:y|ing)?\b/.test(t), fog = /\b(?:fog|foggy|mist|misty)\b/.test(t);
   let time = aurora ? 'night' : TIMES.find(([re]) => re.test(left))?.[1];
   for (const [re] of [...PLACES, ...TIMES]) take(re);
+  if (found.some((f) => f.name === 'balloon')) take(/\bhot air\b/);
+  if (found.some((f) => f.name === 'vase')) take(/\bflowers?\b/);
+  if (found.some((f) => f.name === 'cake')) take(/\bbirthday\b/);
+  if (found.some((f) => f.name === 'bowl')) take(/\bfruits?\b/);
+  // The colour of the dress is the colour of whoever wears it.
+  const worn = /(\w+) (?:dress|shirt|coat|jacket|sweater|jumper|t shirt)\b/.exec(left), who = found.find((f) => f.name === 'person');
+  if (who && worn && C.read(worn[1])) {
+    who.colour ||= C.read(worn[1]);
+    take(new RegExp(`\\b(?:wearing )?(?:a |an )?${worn[0]}\\b`));
+  }
   take(/\b(?:sun|sky|clouds?|river|road|path|water|trees?|flowers?)\b/);
   const missed = left.split(/\s+/).filter((w) => w && !PLAIN.has(w) && !C.read(w) && !/^\d+$/.test(w));
   if (!found.length && !place && !time && !fall && !rainbow) return null;

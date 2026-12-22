@@ -80,9 +80,9 @@ function findStyle(text) {
   for (const id of ORDER) {
     const s = S[id], m = new RegExp(`\\b(?:${s.also.source})\\b`).exec(t);
     if (!m) continue;
-    // "An icon of oil" and "a photo of a comic book": what stands after "of" is the subject.
+    // "An icon of oil" and "a photo of a comic book": what stands after "of" is the subject, up to a comma.
     const of = t.search(/(?<!\bstyle )\bof\b/);
-    if (of >= 0 && m.index > of && !/\b(?:in|as|style|like)\b/.test(t.slice(of, m.index + m[0].length + 7))) continue;
+    if (of >= 0 && m.index > of && !/,\s*(?:\w+ )?$/.test(t.slice(0, m.index)) && !/\b(?:in|as|style|like)\b/.test(t.slice(of, m.index + m[0].length + 7))) continue;
     if (id === 'oil' && !/paint|\bin oils?\b|on canvas/.test(t)) continue;
     if (id === 'neon' && /neon (?:green|pink|blue|yellow|orange)/.test(t)) continue;
     return { ...s, said: m[0], at: m.index };

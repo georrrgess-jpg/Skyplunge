@@ -12,6 +12,7 @@ const { trace } = require('../src/main/art/trace');
 const { ideas, commission, promptOf, changePrompt } = require('../src/main/art/direct');
 const { STYLES } = require('../src/main/art/styles');
 const { paint, GUIDE } = require('../src/main/art/scene');
+const { compose } = require('../src/main/art/compose');
 const { parseLine } = require('../src/main/parser');
 
 const PNG = `data:image/png;base64,${fakeImages.DOT}`;
@@ -389,4 +390,41 @@ test('a change keeps the rest of the picture', () => {
   assert.match(p, /add a hat/);
   assert.match(p, /(?:keep|unchanged|exactly as)/i);
   assert.ok(ideas(commission('a fox'), { versions: 3 }).some((i) => /back/i.test(i.label)));
+});
+
+test('he knows what belongs together, and what is only the setting', () => {
+  const of = (wish) => { const c = commission(wish); return { style: c.style, ...compose(c.subject || c.wish, { seed: wish }) }; };
+  for (const [wish, thing, style] of [
+    ['a vase of flowers in pastel', 'vase', 'pastel'], ['a bowl of fruit', 'bowl'], ['a unicorn under a rainbow', 'unicorn'], ['a horse in a field', 'horse'],
+    ['a birthday cake, flat vector style', 'cake', 'flat'], ['a cup of coffee, paper cut out', 'cup', 'papercut'], ['a hot air balloon over the hills', 'balloon'],
+  ]) {
+    const r = of(wish);
+    assert.ok(r.sure, `${wish} is known`);
+    assert.match(r.script, new RegExp(`\\| ${thing} `), wish);
+    if (style) assert.equal(r.style, style, wish);
+  }
+  // The flowers stand around the girl instead of towering over her, and her dress is red.
+  const girl = of('a girl with a red dress in a field of flowers');
+  assert.ok(girl.sure);
+  assert.doesNotMatch(girl.script, /\| flower \d/);
+  assert.match(girl.script, /\| girl [^|]*(?:red|#)/);
+  // What he does not know he does not pretend to know.
+  for (const wish of ['a pirate ship', 'a dragon', 'two cats on a roof', 'a portrait of an old man with a beard']) assert.ok(!of(wish)?.sure, wish);
+});
+
+test('he begins to draw before the full picture is ready', async (t) => {
+  const r = await bench(t, { key: false });
+  const { easel } = r.studio, picture = easel.picture;
+  let ready = 0, first = 0;
+  easel.picture = async (o) => { await sleep(400); ready = Date.now(); return picture(o); };
+  const strokes = r.studio.board.strokes;
+  r.studio.board.strokes = (...a) => { first ||= Date.now(); return strokes(...a); };
+  assert.ok((await r.studio.create('draw a cat', { hand: true })).ok);
+  assert.ok(first && ready && first < ready, 'the first line came before the picture was done');
+});
+
+test('another hour is only offered under a picture with a sky', () => {
+  const said = (hour) => ideas(commission('a cat'), { hand: true, hour }).map((i) => i.id);
+  assert.ok(said('day').includes('night') && said('night').includes('sunset'));
+  assert.ok(!said('').some((id) => id === 'night' || id === 'sunset'));
 });
