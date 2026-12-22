@@ -50,6 +50,8 @@ const RULES = [
   [`copy ${IT} as (?:an? )?(?:picture|image|png)`, 'copy', 2, true],
   [`(?:save|keep|download|export) ${IT}(?: (?:as (?:an? )?(?:picture|image|png|file)|to my (?:pictures|computer|pc)|for me))?`, 'save', 2, true],
   [`(?:save|download|export) ${IT} as (?:an? )?svg`, 'savesvg', 2, true],
+  [`(?:save|download|export) ${IT} as (?:an? )?pdf`, 'savepdf', 2, true],
+  [`(?:save|download|export) ${IT} as (?:an? )?(?:web ?page|html(?: (?:page|file))?|page|animation)`, 'savehtml', 2, true],
   [`(?:close|hide|dismiss|put away) @it|put @it away`, 'close', 2, false],
   [`(?:remove|clear|wipe|get rid of) @it`, 'close', 1, false],
   [`(?:put|insert|add|drop|place|paste) @it (?:${DOC}|${HERE})`, 'insert', 2, false],
@@ -105,6 +107,8 @@ function boardSkill({ board, sketch, talk, agent, input }) {
     copysvg: async () => (await board.copy(null, 'svg'), 'Copied as SVG.'),
     save: async () => (await board.save(), 'Saved in your Pictures, in the Bob folder.'),
     savesvg: async () => (await board.save(null, 'svg'), 'Saved as SVG in your Pictures, in the Bob folder.'),
+    savepdf: async () => (await board.save(null, 'pdf'), 'Saved as a PDF in your Pictures, in the Bob folder.'),
+    savehtml: async () => (await board.save(null, 'html'), 'Saved as a page in your Pictures, in the Bob folder. It plays in any browser.'),
     close: async () => (board.close(), 'Put away.'),
     view: async (how) => (board.view(how), ''),
     look: async (dark) => (board.look(dark), ''),
@@ -134,12 +138,13 @@ function boardSkill({ board, sketch, talk, agent, input }) {
     match(text) {
       const now = board.current(), on = now || sketch?.last;
       if (!on) return null;
-      const shown = now?.kind === 'picture' ? null : sketch?.last?.kind;
+      const own = !now || now.id === sketch?.last?.id; // else it is an explanation, which cannot become a pie
+      const shown = now?.kind === 'picture' || !own ? null : sketch?.last?.kind;
       const about = { on: { kind: now?.kind || 'diagram', title: on.title, shown }, inked: talk.inked };
       // Most sentences are about something else, and looking where they are takes a moment.
       const found = boardPhrase(text, { ...about, fresh: true }) && boardPhrase(text, { ...about, ...(now ? board.attention() : {}) });
       if (!found || (found.act === 'again') === !!now) return null;
-      if (/^(?:kind|turn)$/.test(found.act) && now.kind !== 'diagram') return null;
+      if (/^(?:kind|turn)$/.test(found.act) && (now.kind !== 'diagram' || !own)) return null;
       return {
         care: found.act === 'insert' || found.act === 'close' ? 'certain' : 'soon',
         run: async () => {

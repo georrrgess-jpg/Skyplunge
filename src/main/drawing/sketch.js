@@ -33,7 +33,9 @@ class Sketch {
     this.draft = null; // what is being written
     this.begun = null; // the id under which it is already on the board
     this.told = new Set(); // what the model has heard about its diagrams during this job, as once is enough
+    this.values = {}; // where they have pulled the handles of the last diagram
     board.onLook?.(() => this.redraw());
+    board.onValue?.(({ id, name, value, done }) => this.pull(id, name, value, done));
   }
 
   /** @param head "flow Coffee order", or "edit" with changes to follow */
@@ -45,6 +47,7 @@ class Sketch {
     // All in one line: "bar Sales | Q1: 12 | Q2: 15"
     const [first, ...rest] = head.replace(/\\n/g, '\n').split(/\n|\s\|\s/).map((s) => s.trim());
     const change = /^(?:edit|change|update)\b\s*([^]*)$/i.exec(first);
+    if (!change) this.values = {};
     this.draft = { head: change ? change[1] : first, edit: !!change, lines: [], id: null };
     rest.filter(Boolean).forEach((l) => this.add(l));
   }
@@ -111,20 +114,31 @@ class Sketch {
     return { href: now.image, w: png ? png.readUInt32BE(16) : 1024, h: png ? png.readUInt32BE(20) : 1024 };
   }
 
-  put({ head, lines }, growing) {
-    const picture = this.picture();
+  put({ head, lines }, growing, live = false) {
+    const picture = this.screenshot && /^(?:shot|screen)/i.test(head) ? this.screenshot : this.picture();
     const id = (growing && this.draft?.id) || this.pending || this.idFor({ head, lines });
-    const made = render(head, lines, { dark: this.board.isDark?.(), accent: this.board.accent?.(), picture, growing, way: this.way?.id === id ? this.way.right : undefined });
+    if (id !== this.last?.id) this.values = {};
+    const { values } = this, way = this.way?.id === id ? this.way.right : undefined;
+    const paint = (more) => render(head, lines, { dark: this.board.isDark?.(), accent: this.board.accent?.(), picture, growing, way, values, ...more });
+    const made = paint();
     this.way = { id, right: made.way };
     this.pending = growing ? id : null;
     // Closed while it was being drawn, it stays away. "Show the diagram again" brings it back.
     const closed = this.begun === id && this.board.current?.()?.id !== id;
     this.begun = growing ? id : null;
     if (growing) this.draft.id = id;
-    if (!closed) this.board.show({ id, kind: 'diagram', title: made.title || lines[0]?.slice(0, 40) || 'Diagram', source: `diagram ${head}\n${lines.map((l) => `| ${l}`).join('\n')}`, svg: made.svg, scene: made.scene, growing });
+    if (!closed) this.board.show({ id, kind: 'diagram', title: made.title || lines[0]?.slice(0, 40) || 'Diagram', source: `diagram ${head}\n${lines.map((l) => `| ${l}`).join('\n')}`, svg: made.svg, scene: made.scene, live, pages: (look) => [paint(look)], growing });
     const problems = [...new Set(made.problems)].slice(0, 4);
-    if (!growing) this.last = { id, head, lines, title: made.title, kind: made.kind, picture: made.kind === 'parts' ? picture : null, problems };
+    if (!growing) this.last = { id, head, lines, title: made.title, kind: made.kind, picture: made.kind === 'parts' || made.kind === 'shot' ? picture : null, problems };
     return problems;
+  }
+
+  /** They drag a handle of a diagram, or say where it should be. */
+  pull(id, name, value, done) {
+    if (this.draft || !this.last || id !== this.last.id || this.board.current?.()?.id !== id || done) return;
+    this.values = { ...this.values, [name]: value };
+    this.pending = id;
+    this.put(this.last, false, true);
   }
 
   /** Paper or colour have changed. */

@@ -5,6 +5,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)', SPRING = 'cubic-bezier(0.3, 1.5, 0.5, 1)';
 const MOVE_MS = 520;
 const el = (name) => document.createElementNS(NS, name);
+const MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 const PLAIN = /^(?:none|#[0-9a-f]{3,8}|url\(#[\w-]+\))$/i;
 let count = 0;
 
@@ -24,10 +25,13 @@ export class SceneView {
     this.root = this.svg.appendChild(el('g'));
     this.items = new Map(); // by id: { g, inner, els, spec }
     this.box = null;
+    this.lit = []; // the items that are spoken of
   }
 
-  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param room { w, h } of the paper, when more is to come than what is there */
-  show(scene, { calm = false, room = scene } = {}) {
+  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param live a handle is being dragged, so everything follows at once  @param room { w, h } of the paper, when more is to come than what is there */
+  show(scene, { calm = false, live = false, room = scene } = {}) {
+    calm ||= live;
+    this.links = new Map((scene.motion || []).map((m) => [m.on, [m.from, m.to]])); // what each line joins
     const first = !this.items.size, { items, fills } = scene;
     this.paintFills(fills || {});
     this.zoomTo(room, scene, calm || first);
@@ -36,7 +40,7 @@ export class SceneView {
     for (const spec of items) {
       seen.add(spec.id);
       let it = this.items.get(spec.id);
-      if (it) this.change(it, spec, calm);
+      if (it) this.change(it, spec, calm, live);
       else {
         it = this.make(spec);
         this.items.set(spec.id, it);
@@ -103,19 +107,22 @@ export class SceneView {
   }
 
   place(it, spec) {
-    it.g.style.transform = `translate(${spec.x}px, ${spec.y}px)${spec.turn ? ` rotate(${spec.turn}deg)` : ''}`;
+    it.g.style.transform = `translate(${spec.x}px, ${spec.y}px) scale(${Number(spec.k) || 1})${spec.turn ? ` rotate(${spec.turn}deg)` : ''}`;
+    it.g.style.opacity = spec.dim ?? 1;
+    it.g.dataset.id = spec.id;
+    if (spec.knob) it.g.dataset.knob = spec.knob.name;
     if (spec.tip) it.g.dataset.tip = spec.tip;
     else delete it.g.dataset.tip;
   }
 
-  change(it, spec, calm) {
+  change(it, spec, calm, live) {
     const old = it.spec;
     it.spec = spec;
-    it.g.style.transition = calm ? 'none' : `transform ${MOVE_MS}ms ${EASE}`;
+    it.g.style.transition = calm ? 'none' : `transform ${MOVE_MS}ms ${EASE}, opacity ${MOVE_MS}ms ease`;
     this.place(it, spec);
     if (JSON.stringify(old.els) === JSON.stringify(spec.els)) return;
     const same = old.els.length === spec.els.length && spec.els.every((e, i) => e.t === old.els[i].t && (e.t !== 'text' || e.v === old.els[i].v));
-    if (same && spec.els.every((e, i) => e.t !== 'path' || likes(e.d, old.els[i].d))) {
+    if ((same || (live && old.els.length === spec.els.length && spec.els.every((e, i) => e.t === old.els[i].t))) && spec.els.every((e, i) => live || e.t !== 'path' || likes(e.d, old.els[i].d))) {
       spec.els.forEach((e, i) => {
         it.els[i].style.transition = calm ? 'none' : `all ${MOVE_MS}ms ${EASE}`;
         this.set(it.els[i], e);
@@ -131,6 +138,21 @@ export class SceneView {
     if (calm) return was.remove();
     was.animate([{}, { opacity: 0 }], { duration: 160, fill: 'forwards' }).finished.then(() => was.remove(), () => was.remove());
     it.inner.animate([{ opacity: 0 }, {}], { duration: 320, delay: 60, fill: 'backwards' });
+  }
+
+  /** Lights up what is spoken of, and lets the rest step back. @param ids of items, none for all alike */
+  light(ids = [], calm = false) {
+    // With a line, what it joins stays clear as well.
+    const on = new Set(ids.filter((id) => this.items.has(id))), ends = new Set([...on].flatMap((id) => this.links?.get(id) || []));
+    if (on.size === this.lit.length && this.lit.every((id) => on.has(id))) return;
+    this.lit = [...on];
+    for (const [id, it] of this.items) {
+      const s = it.inner.style;
+      s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
+      const lit = on.has(id), k = lit && !/^(?:e|f):/.test(id) ? 1.07 : 1, b = k > 1 ? it.inner.getBBox() : null;
+      s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
+      s.opacity = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about)/.test(id) ? 1 : 0.55;
+    }
   }
 
   shape(e) {
@@ -156,10 +178,11 @@ export class SceneView {
       if (e.k) s.transform = `translate(${px(e.k[0])}, ${px(e.k[1])}) scale(${Number(e.k[2]) || 1})`;
     } else if (e.t === 'image') {
       for (const [k, v] of Object.entries({ x: e.x, y: e.y, width: e.w, height: e.h })) node.setAttribute(k, v);
+      if (e.round) s.clipPath = `inset(0 round ${px(e.round)})`;
       if (/^data:image\/(?:png|webp|jpeg);/.test(e.href)) node.setAttribute('href', e.href);
     } else if (e.t === 'text') {
       for (const [k, v] of Object.entries({ x: e.x, y: e.y, 'text-anchor': e.a })) node.setAttribute(k, v);
-      Object.assign(s, { fontSize: px(e.s), fontWeight: e.b });
+      Object.assign(s, { fontSize: px(e.s), fontWeight: e.b, ...(e.mono ? { fontFamily: MONO, whiteSpace: 'pre' } : {}) });
       if (node.textContent !== e.v) node.textContent = e.v;
     }
   }

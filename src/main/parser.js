@@ -285,17 +285,19 @@ class LineStream {
 
   /** The lines under a diagram are its content, whatever they look like; the end of it is said aloud. */
   give(line) {
-    if (this.drawing && ofDiagram(line)) {
+    if (this.drawing && (ofDiagram(line) || (this.drawing === 'explain' && /^say\b/i.test(line)))) {
       if (line.trim() && !/^\s*```/.test(line)) this.onLine(`| ${line.replace(/^\s*\|[ \t]?/, '').replace(/\r$/, '')}`);
       return;
     }
     this.close();
-    this.drawing = /^\s*diagram\s/i.test(line) && OPS.has('diagram');
+    // "explain click Name: words" is a single line, see packs/explain.js.
+    const [, op] = /^\s*(diagram|explain(?!\s+click\s[^]*:))\s/i.exec(line) || [];
+    this.drawing = !!op && OPS.has(op.toLowerCase()) && op.toLowerCase();
     this.onLine(line);
   }
 
   close() {
-    if (this.drawing) this.onLine('diagram end');
+    if (this.drawing) this.onLine(`${this.drawing} end`);
     this.drawing = false;
   }
 }

@@ -65,14 +65,15 @@ class Input extends EventEmitter {
     if (this.gliding) return; // glide() checks for itself, step by step
     const p = backend.cursor();
     if (this.expected && Math.hypot(p.x - this.expected.x, p.y - this.expected.y) > TAKEOVER_PX) this.noteUser(p);
-    else if (now - this.injectedAt > 150 && backend.anyKeyDown()) this.noteUser(p);
+    else if (now - this.injectedAt > 150 && backend.anyKeyDown()) this.noteUser(p, true);
   }
 
-  noteUser(p) {
+  /** @param pressed a key or a button of the mouse is down */
+  noteUser(p, pressed = false) {
     this.expected = p;
     this.lastUserAt = Date.now();
     this.bobMovedLast = false;
-    this.emit('user');
+    this.emit('user', { ...p, pressed });
   }
 
   userIdleFor() {

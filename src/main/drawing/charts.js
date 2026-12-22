@@ -163,7 +163,7 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
   const direct = columns > 1 ? (longest + 5) * columns <= (width / n) * 0.84 : longest <= width / n - 6;
   const scale = scaleOf(about, show, direct ? '' : d.word);
   const left = direct ? 0 : gutter(lo, hi, scale.step, small ? 4 : 5), w = width - left, pitch = w / n;
-  const thick = Math.min(columns > 1 ? Math.max(34, direct ? longest + 3 : 0) : 46, Math.max(3, (pitch * (columns > 1 ? (direct ? 0.84 : 0.76) : 0.58)) / columns - (columns > 1 ? 2 : 0)));
+  const thick = Math.min(columns > 1 ? Math.max(34, direct ? longest + 3 : 0) : n1(Math.max(46, Math.min(84, pitch * 0.3))), Math.max(3, (pitch * (columns > 1 ? (direct ? 0.84 : 0.76) : 0.58)) / columns - (columns > 1 ? 2 : 0)));
   const whole = d.percent && rows.every((r) => Math.abs(total(r) - 100) < 1); // all are 100%, which need not be said
   let top = 0;
   if (s > 1) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: width }) + 12;
