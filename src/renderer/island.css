@@ -150,6 +150,9 @@ body:has([data-state='off']) { cursor: pointer; }
 .yes:hover { box-shadow: 0 0 26px 0 color-mix(in srgb, var(--bob) 65%, transparent); }
 .no { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.32); }
 .no:hover { background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
+/* With the keyboard open, the text box stays under the question. */
+.approval:not([hidden]) ~ .composer { margin: 14px 0 0; }
+.approval:has(~ .composer:not([hidden])) p { max-height: min(250px, calc(100vh - 290px)); }
 .hint { font-size: 12.5px; color: var(--dust); text-align: center; }
 
 .composer { display: flex; gap: 8px; margin-bottom: 11px; }

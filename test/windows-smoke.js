@@ -44,10 +44,10 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
   };
   const captions = [];
-  let approvals = [], approve = false;
+  let approvals = [], approve = false, byHand = false;
   talk.on('caption', (c) => captions.push(c));
   talk.on('approval', (a) => {
-    if (!a) return;
+    if (!a || byHand) return;
     approvals.push(a.question);
     setTimeout(() => agent.answer(approve), 150);
   });
@@ -278,6 +278,45 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     rest();
     await sleep(300);
     await wake({ keyboard: true });
+    await sleep(400);
+    // Typing across a question, with a real keyboard: only a yes and Enter is a yes, and a key that is still down says nothing.
+    const page = (code) => windows().island.webContents.executeJavaScript(code);
+    const tap = async (k) => {
+      backend.keyEvent(k, true);
+      await sleep(30);
+      backend.keyEvent(k, false);
+      await sleep(40);
+    };
+    const typed = async (words) => {
+      for (const c of words) await tap(c === ' ' ? 'space' : c);
+    };
+    let told = null;
+    byHand = true;
+    const asks = (question) => {
+      told = null;
+      agent.halted = false;
+      agent.askApproval(question).then((a) => (told = a.yes));
+    };
+    await typed('and then ');
+    asks('Delete the report?');
+    await typed('send it ');
+    await sleep(1200);
+    await tap('enter');
+    check('what you are typing does not answer a question', told === null, `${told}, with “${await page('document.getElementById("text").value')}” in the box`);
+    for (let i = 0; i < 20; i++) await tap('backspace');
+    await typed('yes');
+    backend.keyEvent('enter', true);
+    await sleep(300);
+    const first = told;
+    asks('And the next one?');
+    for (let i = 0; i < 40; i++) {
+      backend.keyEvent('enter', true); // still down
+      await sleep(40);
+    }
+    backend.keyEvent('enter', false);
+    check('a typed yes is a yes, and Enter held down does not answer the next question', first === true && told === null, `${first}, then ${told}`);
+    agent.answer(false);
+    byHand = false;
     setTyping(false);
     await sleep(400);
 

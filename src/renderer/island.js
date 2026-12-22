@@ -1,7 +1,7 @@
 import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
-import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, suggest, behind, isDrawing } from './bar.js';
+import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
@@ -12,7 +12,7 @@ let state = 'off', detail = '', hearing = false, muted = false, typing = false, 
 let transcript = '', approval = null, plan = null, planUntil = 0, jobs = [], jobsUntil = 0, sky = null;
 let shown = false, captionTimer; // is there an answer to read?
 let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
-let fitting = [], recent = [], back = 0;
+let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
 
 const REST = {
   off: () => 'Wake Bob',
@@ -185,13 +185,15 @@ function render() {
     sky: !!sky && free,
     caption: shown && free,
     approval: !!approval,
-    composer: typing && free,
+    composer: typing,
     chips: all && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
   blocks.foot = open && all && free;
   if (approval) $('question').textContent = approval.question;
-  $('hint').hidden = !canHear({ voice, muted });
+  $('hint').textContent = typing ? 'or type yes or no, then Enter' : 'or just say yes or no';
+  $('hint').hidden = !canHear({ voice, muted }) && !typing;
+  text.placeholder = approval ? 'Yes or no?' : 'Ask me, or tell me what to do';
 
   clearTimeout(shutTimer);
   const apply = () => Object.entries(blocks).forEach(([id, on]) => ($(id).hidden = !on));
@@ -426,9 +428,10 @@ bobApi.on('jobs', ({ items = [] } = {}) => {
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
   if (a) hideCaption();
-  $('aloud').textContent = a ? `Is this okay? ${a.question}` : ''; // for a screen reader, as the bar never takes the focus by itself
+  $('aloud').textContent = a ? `Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : ''}` : ''; // for a screen reader, as the bar never takes the focus by itself
   render();
-  if (a && typing) $('no').focus(); // who was typing can go on without the mouse, and Enter does no harm
+  // Who was typing types on, before and after it. The keys never land on an answer by themselves: the next space would press it.
+  if (typing && !document.activeElement.offsetParent) text.focus();
 });
 bobApi.on('level', (l) => {
   // Between sentences the room itself is never quite silent. That is not worth a single picture.
@@ -476,7 +479,10 @@ bobApi.on('mode', (m) => {
   if (opened) back = 0;
   renderChips();
   render();
-  if (typing) setTimeout(() => (approval ? $('no') : text).focus(), 60);
+  if (typing) {
+    text.focus();
+    setTimeout(() => text.focus(), 60);
+  } else document.activeElement.blur(); // or the next key would press the button that was used last
 });
 bobApi.on('settings', (s) => {
   applyTheme(s.accent);
@@ -493,28 +499,53 @@ document.onclick = (e) => {
 };
 for (const [id, channel] of [['mic', 'mic'], ['keys', 'keys'], ['stop', 'stop'], ['close', 'end'], ['tasks', 'tasks'], ['settings', 'settings']]) $(id).onclick = () => bobApi.send(`island:${channel}`);
 
-const answer = (yes) => {
-  // The second half of a double-click must not answer the next question.
-  if (approval && performance.now() - approval.at > 350) bobApi.send('island:answer', { id: approval.id, yes });
+const answer = (yes, { keys = false } = {}) => {
+  // The second half of a double-click must not answer the next question, nor a key that was on its way when it came up.
+  const ready = !!approval && performance.now() - approval.at > (keys ? 1000 : 350);
+  if (ready) bobApi.send('island:answer', { id: approval.id, yes });
+  return ready;
 };
-$('yes').onclick = () => answer(true);
-$('no').onclick = () => answer(false);
+for (const id of ['yes', 'no']) {
+  $(id).onclick = (e) => answer(id === 'yes', { keys: !e.detail });
+  $(id).onmousedown = (e) => e.preventDefault(); // the mouse does not take the keyboard along
+}
+
+/** Enter while a question is open. What is no answer to it stays in the box, to be sent once the question is settled. */
+function answerTyped() {
+  const said = typedAnswer(text.value);
+  if (!said) return;
+  if (begun < approval.at) {
+    // Begun before the question came up, so it was meant for something else. Typed again, it counts.
+    begun = 0;
+    text.select();
+  } else if (answer(said === 'yes', { keys: true })) {
+    text.value = '';
+    begun = 0;
+  }
+}
 
 function submit(words) {
   recent = [words, ...recent.filter((r) => r !== words)].slice(0, 20);
   text.value = '';
+  begun = 0;
   bobApi.send('island:submit', words);
 }
 $('composer').onsubmit = (e) => {
   e.preventDefault();
-  if (text.value.trim()) submit(text.value.trim());
+  if (approval) answerTyped();
+  else if (text.value.trim()) submit(text.value.trim());
 };
 text.oninput = () => {
   back = 0;
+  if (!begun || text.value.length < 2) begun = text.value ? performance.now() : 0;
   renderChips();
   render();
 };
 addEventListener('keydown', (e) => {
+  // A key that is held down says nothing new. It may have been down since before the question.
+  if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && document.activeElement !== text))) return e.preventDefault();
+  // Words always go into the box: Enter after a typed yes must not press “Don’t”.
+  if (approval && typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
   const chips = [...$('chips').children], at = chips.indexOf(document.activeElement);
   if (e.ctrlKey && e.key.toLowerCase() === 'd') {
     e.preventDefault();
@@ -537,6 +568,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     back = Math.max(0, Math.min(recent.length, back + (e.key === 'ArrowUp' ? 1 : -1)));
     text.value = back ? recent[back - 1] : '';
+    begun = 0;
   }
 });
 // Another screen, or another scale: everything is drawn anew, so that it is sharp there.

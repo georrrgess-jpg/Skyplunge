@@ -25,6 +25,9 @@ export const faceLabel = (state) => (state === 'off' ? 'Wake Bob' : 'Bob');
 /** Is there any use in telling somebody to say something? */
 export const canHear = ({ voice, muted }) => voice && !muted;
 
+/** What was typed is an answer only if it is nothing but a yes or a no. "Yes send it" might be the start of anything. */
+export const typedAnswer = (words) => /^(yes|no)[.!]*$/i.exec(words.trim())?.[1].toLowerCase() || '';
+
 /** "3¢ this session": quiet, and never more precise than anyone needs. */
 export function money(usd) {
   if (!(usd > 0)) return '';
