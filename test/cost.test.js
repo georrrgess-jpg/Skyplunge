@@ -918,6 +918,21 @@ test('moves old settings to the smart pace once, and never again', (t) => {
   assert.equal(PACES.careful.tier, 'default');
 });
 
+test('the settings say which paces may answer more slowly', async (t) => {
+  const load = Module._load;
+  Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest));
+  t.after(() => {
+    Module._load = load;
+    delete require.cache[require.resolve('../src/main/settings')];
+  });
+  const { PACES } = require('../src/main/settings');
+  const page = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.js'), 'utf8');
+  for (const [name, { tier }] of Object.entries(PACES)) {
+    const [, text] = new RegExp(`\\b${name}: '([^']+)'`).exec(page.slice(page.indexOf('pace: {')));
+    assert.equal(/cheap/i.test(text) && /may answer more slowly/.test(text), tier !== 'fast', text);
+  }
+});
+
 test('everyday words of his are kept, and nothing private is', (t) => {
   const r = rig(t), kept = [];
   const { Voice } = require('../src/main/voice');
