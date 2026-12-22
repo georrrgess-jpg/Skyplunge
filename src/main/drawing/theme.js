@@ -54,7 +54,7 @@ function nearest(colour) {
  */
 function makeTheme({ dark = false, accent = '#FFB020', lead = null } = {}) {
   const set = dark ? DARK : LIGHT;
-  const paper = dark ? '#171129' : '#ffffff', ink = dark ? '#f5f1fd' : '#231a3b';
+  const paper = dark ? '#14151e' : '#ffffff', ink = dark ? '#f4f3f8' : '#231a3b';
   // Sunrise starts at amber, which is weak on white; its middle, coral, leads instead.
   const own = nearest(lead || accent) || 'coral';
   const first = own === 'red' ? 'coral' : own === 'green' ? 'teal' : !lead && own === 'gold' ? 'coral' : own;
@@ -67,12 +67,15 @@ function makeTheme({ dark = false, accent = '#FFB020', lead = null } = {}) {
   };
   const t = {
     dark, paper, ink, hues, order, colour, mix,
-    soft: dark ? '#b3a8cf' : '#665d80',
-    line: dark ? '#322850' : '#e8e4f1',
-    axis: dark ? '#54487a' : '#c6bfd6',
-    edge: dark ? '#9186b3' : '#8b82a3',
-    card: dark ? '#211939' : '#f7f5fb',
-    grey: dark ? '#6d6190' : '#b5aec6',
+    soft: dark ? '#adafc2' : '#665d80',
+    line: dark ? '#2b2d3c' : '#e8e4f1',
+    axis: dark ? '#4d5067' : '#c6bfd6',
+    edge: dark ? '#8a8da8' : '#8b82a3',
+    card: dark ? '#1e202c' : '#f7f5fb',
+    /** A sheet that lies on the paper, and what it throws its shadow with. */
+    raised: dark ? '#232634' : '#ffffff',
+    shade: dark ? '#000000' : '#2a1a52',
+    grey: dark ? '#696d86' : '#b5aec6',
     good: dark ? '#53c98a' : '#12804f',
     bad: dark ? '#ff8494' : '#c22a44',
     /** Paper with a breath of colour, its rim, the colour itself, and a deeper one that carries white words. */
@@ -82,7 +85,7 @@ function makeTheme({ dark = false, accent = '#FFB020', lead = null } = {}) {
     /** The same behind a white icon, which may be paler. */
     chip: (c) => until(colour(c), '#1a1030', '#ffffff', 3.1),
     /** The strongest thing on the paper: beginnings, ends, headings. */
-    solid: dark ? '#efe8ff' : '#33275a',
+    solid: dark ? '#efedf8' : '#33275a',
     onSolid: dark ? '#231a3b' : '#ffffff',
     word: (c) => until(colour(c), ink, paper, 4.6),
     /** Words on a solid mark. */

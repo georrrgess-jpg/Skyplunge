@@ -10,6 +10,11 @@ const flows = require('./flows');
 const boxes = require('./boxes');
 const charts = require('./charts');
 const { info } = require('./info');
+const { sankey } = require('./rivers');
+const { heat, sparks } = require('./cells');
+const { cards, decide, layers, before } = require('./cards');
+const { calc } = require('./calc');
+const { formula, code, shot } = require('./closeup');
 const { finish } = require('./page');
 
 const DRAW = {
@@ -37,23 +42,41 @@ const DRAW = {
   progress: charts.progress,
   kpi: charts.kpi,
   info,
+  sankey,
+  heat,
+  sparks,
+  cards,
+  decide,
+  layers,
+  before,
+  calc,
+  formula,
+  code,
+  shot,
   flow: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, {}, problems) }, o),
   net: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, { net: true }, problems) }, { ...o, net: true }),
 };
 
 /**
  * @param head the first line without the command: "flow Coffee order"  @param lines the body
+ * @param values where the handles are that were dragged, by name  @param still it is for paper: no handles
  * @param growing it is still being written  @param way the direction it has on the board now
  * @returns { scene, svg, title, kind, problems, way }; throws, in one helpful line, when nothing can be drawn
  */
-function render(head, lines, { dark = false, accent, picture, growing, way } = {}) {
+function render(head, lines, { dark = false, accent, picture, growing, way, values, still } = {}) {
   const h = header(head), problems = [];
   const kind = h.kind || guessKind(lines);
   const theme = makeTheme({ dark, accent, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
-  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing, way });
+  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still });
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
   return { scene: page, svg: toSvg(page), title: h.title, kind, problems, way: drawn.right };
 }
 
-module.exports = { render };
+/** A drawing without its title and margins, for a page that has its own. @returns { scene, w, h } */
+function bare(kind, theme, lines, { picture, values, still, problems = [] } = {}) {
+  const scene = new Scene(theme), { w, h } = DRAW[kind](scene, lines, header(''), problems, { picture, values, still });
+  return { scene, w, h };
+}
+
+module.exports = { render, bare };

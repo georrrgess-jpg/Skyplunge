@@ -3,7 +3,7 @@
 const { body, item, arrows, pair, keyOf, strip, entries, list } = require('./parse');
 const { guessIcon } = require('./icons');
 const { readNumber, style, unitOf } = require('./text');
-const { ramp, icon, arrow, head, rect, path, circle, text, words, wrap, widthOf } = require('./page');
+const { ramp, sheen, icon, arrow, head, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const need = (list, least, message) => {
   if (list.length < least) throw new Error(message);
@@ -33,8 +33,8 @@ function steps(scene, lines, headline, problems, { width = 0 } = {}) {
     const row = cells.slice(from, from + cols);
     row.forEach((c, k) => {
       const i = from + k, x = pitch * k + pitch / 2, hue = c.e.color ?? ramp(t, i, n), cy = y + R;
-      if (k + 1 < row.length) scene.item(`e:${i}`, { x, y: cy, enter: 'draw' }, arrow([[R + 9, 0], [pitch - R - 7, 0]], t.edge, { off: 0 }));
-      scene.item(`s:${i}`, { x, y: cy, enter: 'pop' }, [circle(0, 0, R, { fill: t.chip(hue) }), circle(0, 0, R + 5, { fill: 'none', stroke: t.tint(hue, 1.6), sw: 3 }), mark(sign[i], 0, 0, 26, white)]);
+      if (k + 1 < row.length) scene.item(`e:${i}`, { x, y: cy, enter: 'draw' }, arrow([[R + 9, 0], [pitch - R - 7, 0]], t.edge, { off: 0 })), scene.moves(`e:${i}`, `M${R + 6} 0H${pitch - R - 6}`, { from: `s:${i}`, to: `s:${i + 1}`, at: i });
+      scene.item(`s:${i}`, { x, y: cy, enter: 'pop' }, [circle(0, 3, R + 2, { fill: t.shade, o: t.dark ? 0.3 : 0.07 }), circle(0, 0, R, { fill: sheen(scene, hue) }), circle(0, 0, R + 5, { fill: 'none', stroke: t.tint(hue, 1.6), sw: 3 }), mark(sign[i], 0, 0, 26, white)]);
       const top = y + R * 2 + 17;
       scene.item(`t:${i}`, { x, y: top }, [...words(c.title, 0, c.title.h / 2, { fill: t.ink }), ...(c.sub ? words(c.sub, 0, c.title.h + 5 + c.sub.h / 2, { fill: t.soft }) : [])]);
     });
@@ -73,10 +73,14 @@ function cycle(scene, lines, headline, problems) {
   for (const p of parts) {
     const hue = p.e.color ?? p.i, gap = 5 / R, tip = 17 / R, a0 = p.mid - Math.PI / n + gap / 2 - tip / 2, a1 = p.mid + Math.PI / n - gap / 2 - tip / 2, o = R + T / 2, q = R - T / 2, big = a1 - a0 > Math.PI ? 1 : 0;
     const d = `M${at(a0, o)}A${o} ${o} 0 ${big} 1 ${at(a1, o)}L${at(a1 + tip, R)}L${at(a1, q)}A${q} ${q} 0 ${big} 0 ${at(a0, q)}L${at(a0 + tip, R)}Z`;
-    scene.item(`s:${p.i}`, { x: half, y: -top, enter: 'pop' }, [path(d, { fill: t.chip(hue), stroke: t.chip(hue), sw: 3 }), mark(sign[p.i], Math.cos(p.mid + tip / 2) * R, Math.sin(p.mid + tip / 2) * R, 25, white)]);
+    scene.item(`s:${p.i}`, { x: half, y: -top, enter: 'pop' }, [path(d, { fill: sheen(scene, hue), stroke: t.chip(hue), sw: 3 }), mark(sign[p.i], Math.cos(p.mid + tip / 2) * R, Math.sin(p.mid + tip / 2) * R, 25, white)]);
     const a = p.side ? (p.side > 0 ? 'start' : 'end') : 'middle';
     scene.item(`t:${p.i}`, { x: half + p.x, y: p.y - top }, [...words(p.title, 0, -p.h / 2 + p.title.h / 2, { a, fill: t.ink }), ...(p.sub ? words(p.sub, 0, p.h / 2 - p.sub.h / 2, { a, fill: t.soft }) : [])]);
   }
+  parts.forEach((p) => {
+    const a = p.mid, b = p.mid + full / n;
+    scene.moves(`s:${p.i}`, `M${at(a, R)}A${R} ${R} 0 ${n === 2 ? 1 : 0} 1 ${at(b, R)}`, { from: `s:${p.i}`, to: `s:${(p.i + 1) % n}`, at: p.i });
+  });
   const inner = (R - T / 2) * 1.42, middle = headline.title && wrap(headline.title, { max: inner, size: 21, weight: 850, lines: 4, lead: 1.18 });
   const fits = middle && middle.lines.length <= 3 && !/…$/.test(middle.lines.at(-1)) && middle.h < inner;
   if (fits) scene.item('middle', { x: half, y: -top }, words(middle, 0, 0, { fill: t.ink }));
@@ -173,7 +177,7 @@ function pyramid(scene, lines, headline, problems) {
       right = Math.max(right, tx + Math.max(b.title?.w || 0, b.sub?.w || 0));
     }
     const label = fits && !b.title ? inside[i] : null;
-    scene.item(`s:${i}`, { x: cx, y: 0, enter: 'pop' }, [path(`M${-h0} ${y0}L${h0} ${y0}L${h1} ${y1}L${-h1} ${y1}Z`, { fill: t.deep(hue), stroke: t.deep(hue), sw: 5 }), ...(label ? words(label, 0, my + (i ? 0 : step * 0.14), { fill: white }) : e.icon && i ? [icon(e.icon, 0, my, 24, white)] : [])]);
+    scene.item(`s:${i}`, { x: cx, y: 0, enter: 'pop' }, [path(`M${-h0} ${y0}L${h0} ${y0}L${h1} ${y1}L${-h1} ${y1}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 5 }), ...(label ? words(label, 0, my + (i ? 0 : step * 0.14), { fill: white }) : e.icon && i ? [icon(e.icon, 0, my, 24, white)] : [])]);
   });
   return { ...about, title: headline.title, w: some ? right : W, h: H };
 }
@@ -193,7 +197,7 @@ function funnel(scene, lines, headline, problems) {
     const y = i * step, a = wide[i] / 2, b = (i + 1 < n ? (wide[i] + wide[i + 1]) / 2 : wide[i] * 0.86) / 2, c = i ? (wide[i - 1] + wide[i]) / 4 : a, hue = e.color ?? ramp(t, i, n), h = step - gap;
     scene.item(`t:${i}`, { x: left - 24, y: y + h / 2 }, words(labels[i], 0, 0, { a: 'end', fill: t.ink }));
     const shown = counted ? show(values[i].value) : '', fits = widthOf(shown, 17, 850) < Math.min(a, b, c) * 2 - 14;
-    scene.item(`s:${i}`, { x: cx, y, enter: 'pop' }, [path(`M${-c} 0L${c} 0L${b} ${h}L${-b} ${h}Z`, { fill: t.deep(hue), stroke: t.deep(hue), sw: 4 }), ...(shown ? [text(shown, fits ? 0 : Math.max(b, c) + 12, h / 2, 17, { b: 850, a: fits ? 'middle' : 'start', fill: fits ? white : t.ink })] : e.icon ? [icon(e.icon, 0, h / 2, 22, white)] : [])]);
+    scene.item(`s:${i}`, { x: cx, y, enter: 'pop' }, [path(`M${-c} 0L${c} 0L${b} ${h}L${-b} ${h}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 4 }), ...(shown ? [text(shown, fits ? 0 : Math.max(b, c) + 12, h / 2, 17, { b: 850, a: fits ? 'middle' : 'start', fill: fits ? white : t.ink })] : e.icon ? [icon(e.icon, 0, h / 2, 22, white)] : [])]);
     if (counted && i) {
       const kept = values[i - 1].value ? Math.round((values[i].value / values[i - 1].value) * 100) : 0, x = left + W + 22;
       scene.item(`k:${i}`, { x, y: y - gap / 2 }, [rect(0, -13, 58, 26, 13, { fill: t.card }), text(`${kept}%`, 29, 0, 14, { b: 800, fill: t.soft })]);
@@ -300,7 +304,7 @@ function sequence(scene, lines, headline, problems) {
     }
     y += a.m.h ? a.m.h + 6 : 12;
     const dir = Math.sign(a.to.x - a.from.x), at = y, hue = t.word(a.from.color ?? a.from.i), mid = (a.from.x + a.to.x) / 2;
-    later.push(() => scene.item(`m:${i}`, { x: 0, y: at, enter: 'draw' }, [
+    later.push(() => scene.moves(`m:${i}`, `M${(a.from.x + dir * 6).toFixed(1)} 0H${(a.to.x - dir * 6).toFixed(1)}`, { from: `n:${a.from.key}`, to: `n:${a.to.key}`, at: i }), () => scene.item(`m:${i}`, { x: 0, y: at, enter: 'draw' }, [
       ...arrow([[a.from.x + dir * 6, 0], [a.to.x - dir * 6, 0]], hue, { dash: a.reply ? '6 6' : undefined, sw: 2, off: 1 }),
       ...(a.m.lines.length ? [rect(mid - a.m.w / 2 - 5, -a.m.h - 6, a.m.w + 10, a.m.h, 5, { fill: t.paper }), ...words(a.m, mid, -a.m.h / 2 - 7, { fill: a.reply ? t.soft : t.ink })] : []),
     ]));

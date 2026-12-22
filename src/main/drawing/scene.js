@@ -4,12 +4,13 @@
 //
 //   item: { id, x, y, els: [...], enter, tip, turn }
 //   els:  { t: 'rect', x, y, w, h, r } | { t: 'path', d } | { t: 'circle', x, y, r } | { t: 'text', x, y, s, v }
-//         each with fill, stroke, sw, dash, o; text also with b (weight), a (start, middle, end)
+//         each with fill, stroke, sw, dash, o; text also with b (weight), a (start, middle, end), mono (letters of one width)
+//   k (size, 1), dim (how clear, 1) and knob ({ name, ... }, a handle that can be dragged) belong to an item as a whole
 //   enter: how it appears: 'pop', 'fade', 'draw', 'up' or 'right' (grows from its base)
 const { wrap, widthOf } = require('./text');
 
 const f = (n) => (Number.isFinite(n) ? Number(n.toFixed(2)) : 0);
-const FONT = "Nunito, 'Segoe UI', sans-serif";
+const FONT = "Nunito, 'Segoe UI', sans-serif", MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 
 class Scene {
   constructor(theme, prefix = '') {
@@ -18,6 +19,16 @@ class Scene {
     this.items = [];
     this.fills = {}; // gradients by name
     this.ids = new Map();
+    this.motion = []; // what travels, see moves()
+  }
+
+  /**
+   * Something travels along a line of the drawing, and the things at its ends light up when it leaves and arrives.
+   * @param on the item in whose own place `d` is drawn  @param from, to items  @param at which moves go together, and in what order
+   */
+  moves(on, d, { from, to, at = 0 } = {}) {
+    const own = (id) => (id === undefined ? undefined : this.prefix + id);
+    this.motion.push({ on: own(on), d, from: own(from), to: own(to), at });
   }
 
   /** @returns the item, to which shapes can be added */
@@ -45,6 +56,7 @@ class Scene {
     other.shift(dx, dy);
     this.items.push(...other.items);
     Object.assign(this.fills, other.fills);
+    this.motion.push(...(other.motion || []));
   }
 
   /** Moves everything, for a title above it or a margin around it. */
@@ -75,12 +87,12 @@ function shape(e) {
   if (e.t === 'circle') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}"${paint}/>`;
   if (e.t === 'path') return `<path d="${e.d}"${paint}${e.stroke ? ' stroke-linecap="round" stroke-linejoin="round"' : ''}${e.k ? ` transform="translate(${e.k[0]} ${e.k[1]}) scale(${e.k[2]})"` : ''}/>`;
   if (e.t === 'image') return `<image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" href="${esc(e.href)}" preserveAspectRatio="xMidYMid meet"/>`;
-  return `<text x="${e.x}" y="${e.y}" font-size="${e.s}" font-weight="${e.b}" text-anchor="${e.a}"${paint}>${esc(e.v)}</text>`;
+  return `<text x="${e.x}" y="${e.y}" font-size="${e.s}" font-weight="${e.b}" text-anchor="${e.a}"${e.mono ? ` font-family="${MONO}"` : ''}${paint}>${esc(e.v)}</text>`;
 }
 
 function toSvg({ w, h, paper, items, fills = {}, title = '' }) {
   const defs = Object.entries(fills).map(([id, g]) => `<linearGradient id="${id}" ${g.user ? `gradientUnits="userSpaceOnUse" x1="${f(g.user[0])}" y1="0" x2="${f(g.user[1])}" y2="0"` : `x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}"`}>${g.stops.map((c, i) => `<stop offset="${f(i / (g.stops.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('');
-  const body = items.map((it) => `<g${it.x || it.y ? ` transform="translate(${it.x} ${it.y})${it.turn ? ` rotate(${it.turn})` : ''}"` : ''}>${it.els.map(shape).join('')}</g>`).join('');
+  const body = items.map((it) => `<g${it.x || it.y || it.k ? ` transform="translate(${it.x} ${it.y})${it.k ? ` scale(${it.k})` : ''}${it.turn ? ` rotate(${it.turn})` : ''}"` : ''}${it.dim !== undefined ? ` opacity="${it.dim}"` : ''}>${it.els.map(shape).join('')}</g>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${FONT}">${title ? `<title>${esc(title)}</title>` : ''}${defs ? `<defs>${defs}</defs>` : ''}<rect width="${w}" height="${h}" fill="${paper}"/>${body}</svg>`;
 }
 

@@ -17,7 +17,7 @@ const TIME = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|th
  * @param pairs two numbers belong together, as in a scatter chart  @param one each line has one number, as in a pie
  * @returns { about, series: [names], rows: [{ label, v: [numbers or null], color, group }], show(value) }
  */
-function readData(lines, problems, { pairs = false, one = false } = {}) {
+function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}) {
   let { about, rows: raw } = body(lines, { meta: ['x', 'y', 'goal', 'target', 'series', 'labels', 'categories', 'legend', 'unit', 'units', 'total', 'min', 'max'] });
   const samples = [], rows = [];
   let series = list(about.series || about.legend || '').map((s) => item(s)), group = null, odd = 0;
@@ -60,7 +60,7 @@ function readData(lines, problems, { pairs = false, one = false } = {}) {
   if (!pairs) {
     if (many > 1 && series.length < many) problems.push(`name the series, such as "| series: 2024, 2025"${unsure ? ', or put a colon where the name ends, such as "| iPhone 15: 40"' : ''}`);
     while (series.length < many) series.push({ label: many > 1 ? `Series ${series.length + 1}` : '' });
-    if (series.length > 8) problems.push('only eight series can be told apart'), series.splice(8);
+    if (series.length > most) problems.push(most === 8 ? 'only eight series can be told apart' : `only the first ${most} columns fit`), series.splice(most);
     rows.forEach((r) => (r.v = series.map((_, i) => r.v[i] ?? null)));
   }
   const unit = about.unit || about.units || '', goal = goalOf(about)?.from, named = (s) => s && (s.before || s.after);
@@ -114,6 +114,12 @@ function below(scene, labels, xs, y, pitch) {
   });
   return tall;
 }
+
+/** The colour of a bar, a little paler towards its far end. */
+const fresh = (scene, c, lying = false) => {
+  const t = scene.theme, own = t.colour(c);
+  return scene.gradient(`bar${lying ? 'h' : ''}${own.slice(1)}`, lying ? [own, t.mix(own, '#ffffff', 0.18)] : [t.mix(own, '#ffffff', 0.18), own], lying ? {} : { x2: 0, y2: 1 });
+};
 
 /** A bar with a round far end that stands flat on its base. */
 function bar(x, y, w, h, up, r = 5) {
@@ -172,7 +178,7 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
       const x = stacked ? -thick / 2 : -((thick + 2) * columns - 2) / 2 + k * (thick + 2), y = Y(stacked ? base + v : Math.max(v, 0)), h = Math.abs(Y(stacked ? base : 0) - Y(stacked ? base + v : v)), last = stacked && r.v.slice(k + 1).every((q) => !q);
       const from = Y(0);
       const it = scene.item(`b:${r.label}:${series[k].label}`, { x: xs[i], y: from, enter: 'up', tip: `${[r.label, series[k].label].filter(Boolean).join(', ')}: ${show(v)}` });
-      it.els.push(path(stacked && !last ? `M${n1(x)} ${n1(y - from + 2)}H${n1(x + thick)}V${n1(y - from + h)}H${n1(x)}Z` : bar(x, y - from, thick, Math.max(h, v ? 1.5 : 0), v < 0 ? -1 : 1), { fill: t.colour(hue(r, k)) }));
+      it.els.push(path(stacked && !last ? `M${n1(x)} ${n1(y - from + 2)}H${n1(x + thick)}V${n1(y - from + h)}H${n1(x)}Z` : bar(x, y - from, thick, Math.max(h, v ? 1.5 : 0), v < 0 ? -1 : 1), { fill: stacked ? t.colour(hue(r, k)) : fresh(scene, hue(r, k)) }));
       if (stacked && thick > 26 && h > 24 && widthOf(show(v), 12.5, 750) < thick - 4) it.els.push(text(show(v), 0, y - from + h / 2 + (last ? 0 : 1), 12.5, { b: 750, fill: t.on(hue(r, k)) }));
       if (direct && !stacked) scene.item(`v:${i}:${k}`, { x: xs[i] + x + thick / 2, y: v < 0 ? y + h + 13 : y - 13 }, [text(show(v), 0, 0, size, { b: 800, fill: t.ink })]);
       base += v;
@@ -216,7 +222,7 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
       const y = stacked ? -thick / 2 : -((thick + 2) * columns - 2) / 2 + k * (thick + 2), len = Math.abs(X(v) - X(0)), start = X(stacked ? base : 0) - X(0), last = stacked && r.v.slice(k + 1).every((q) => !q);
       const it = scene.item(`b:${r.label}:${series[k].label}`, { x: x0 + X(0), y: cy, enter: v < 0 ? 'fade' : 'right', tip: `${[r.label, series[k].label].filter(Boolean).join(', ')}: ${show(v)}` });
       if (v < 0) it.els.push(rect(-len, y, len, thick, 5, { fill: t.colour(hue(r, k)) }));
-      else it.els.push(path(stacked && !last ? `M${n1(start)} ${n1(y)}H${n1(Math.max(start, start + len - 2))}V${n1(y + thick)}H${n1(start)}Z` : lying(start, y, Math.max(len, v ? 1.5 : 0), thick), { fill: t.colour(hue(r, k)) }));
+      else it.els.push(path(stacked && !last ? `M${n1(start)} ${n1(y)}H${n1(Math.max(start, start + len - 2))}V${n1(y + thick)}H${n1(start)}Z` : lying(start, y, Math.max(len, v ? 1.5 : 0), thick), { fill: stacked ? t.colour(hue(r, k)) : fresh(scene, hue(r, k), true) }));
       if (stacked && widthOf(show(v), 12.5, 750) < len - 10) it.els.push(text(show(v), start + len / 2, 0, 12.5, { b: 750, fill: t.on(hue(r, k)) }));
       if (!stacked) late.push(() => scene.item(`v:${i}:${k}`, { x: x0 + X(0) + (v < 0 ? -len - 9 : len + 9), y: cy + y + thick / 2 }, [goal && v >= 0 && rect(-5, -9, widthOf(show(v), 14, 800) + 10, 18, 4, { fill: t.paper }), text(show(v), 0, 0, columns > 1 ? 13 : 14, { a: v < 0 ? 'end' : 'start', b: 800, fill: t.ink })]));
       base += v;
