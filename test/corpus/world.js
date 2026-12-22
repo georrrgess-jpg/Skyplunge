@@ -153,6 +153,8 @@ function brain({ local, quick, facts, apps }) {
 /** 'yes', 'partly' (it began right and left the rest to the model), 'missed' (all left to the model) or 'wrong'. */
 function judge(got, want) {
   const wants = want.split(' | ');
+  // An open tab of that site will do for "go to YouTube".
+  if (/^tab /.test(got) && wants.includes(`site ${got.slice(4).toLowerCase()}`)) return 'yes';
   if (wants.some((w) => got === w || (w.startsWith('= ') && got.startsWith('= ') && got.toLowerCase().includes(w.slice(2).toLowerCase())))) return 'yes';
   if (got === 'model') return 'missed';
   if (got.endsWith(' + model')) {
