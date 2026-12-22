@@ -119,9 +119,9 @@ export class Bob {
   poke() {
     this.pokes = performance.now() - (this.pokedAt || 0) < 1500 ? this.pokes + 1 : 1;
     this.pokedAt = performance.now();
-    this.bounceV -= 5;
+    if (!this.calm?.matches) this.bounceV -= 5;
     this.laugh = this.pokes > 2 ? 1.5 : 0.7;
-    if (this.pokes === 3) this.burst(7);
+    if (this.pokes === 3 && !this.calm?.matches) this.burst(7);
     this.wake();
   }
 
@@ -207,6 +207,7 @@ export class Bob {
   }
 
   gaze(t) {
+    if (this.calm?.matches) t = 0;
     if (this.mood === 'asleep') return { x: 0, y: 0 };
     if (this.mood === 'thinking') return { x: 0.34 + Math.sin(t * 1.4) * 0.3, y: -0.62 + Math.cos(t * 1.1) * 0.12 };
     if (this.mood === 'drawing') return { x: 0.55 + Math.cos(t * 3.4) * 0.28, y: 0.42 + Math.sin(t * 6.8) * 0.2 };
@@ -308,7 +309,7 @@ export class Bob {
 
     // Breathing, bounce and voice all squash the same body.
     const breath = this.mood === 'asleep' || calm ? 0 : Math.sin(this.phase * 2.2) * 0.008;
-    const sq = breath + this.bounce * 0.5 + lvl * 0.035 + (this.laugh > 0 ? Math.sin(t * 26) * 0.03 * Math.min(1, this.laugh * 2) : 0);
+    const sq = breath + this.bounce * 0.5 + lvl * 0.035 + (this.laugh > 0 && !calm ? Math.sin(t * 26) * 0.03 * Math.min(1, this.laugh * 2) : 0);
     ctx.save();
     ctx.translate(0, -this.bounce * S * 0.07);
     ctx.scale(1 - sq * 0.6, 1 + sq);

@@ -256,6 +256,13 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     check('goes quiet when you talk over him', speaking[1]?.[0] === '', `${speaking[1]?.[1] - t} ms`);
     talk.speechEnd(false);
     rest();
+    // Nothing on the bar moves while he rests, so it must not cost anything either.
+    await sleep(2500);
+    const cpu = () => app.getAppMetrics().find((m) => m.pid === windows().island.webContents.getOSProcessId()).cpu.cumulativeCPUUsage;
+    const spentAt = cpu();
+    await sleep(4000);
+    const resting = ((cpu() - spentAt) / 4) * 100;
+    check('the bar uses no processor time at rest', resting < 1, `${resting.toFixed(2)}% of one core`);
     await wake({ keyboard: true });
     setTyping(false);
     await sleep(400);
