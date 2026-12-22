@@ -1,0 +1,183 @@
+'use strict';
+// Flowcharts, state charts and maps of systems.
+const { layered, pieces } = require('./layered');
+const { guessIcon } = require('./icons');
+const { icon, arrow, rect, path, text, words, wrap, widthOf } = require('./page');
+
+const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
+
+/** How large a box must be for its words, and where they go in it. */
+function measure(n, { net, tight }) {
+  const max = tight ? 128 : net ? 140 : 168;
+  const label = wrap(n.label, { max: n.shape === 'choice' ? (tight ? 104 : 122) : max, size: 15, weight: n.shape === 'end' ? 800 : 750, lines: 4 });
+  const sub = n.sub ? wrap(n.sub, { max, size: 12.5, weight: 600, lines: 3 }) : null;
+  const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
+  if (n.shape === 'choice') {
+    // A diamond holds a block of words when w/W + h/H <= 1.
+    const W = w * 1.52 + 34, H = Math.max(66, h / (1 - (w + 8) / W) + 6);
+    return { label, sub, w: Math.max(W, 116), h: Math.min(H, 132), textH: h };
+  }
+  const lead = n.icon ? 38 : 0;
+  return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(net || n.icon ? 52 : 44, h + 24), textH: h };
+}
+
+/** A diamond with soft corners. */
+function diamond(w, h, r = 9) {
+  const a = w / 2, b = h / 2, d = Math.hypot(a, b), u = (a / d) * r, v = (b / d) * r;
+  const f = (x) => x.toFixed(1);
+  return `M${f(-u)} ${f(-b + v)}Q0 ${f(-b)} ${f(u)} ${f(-b + v)}L${f(a - u)} ${f(-v)}Q${f(a)} 0 ${f(a - u)} ${f(v)}L${f(u)} ${f(b - v)}Q0 ${f(b)} ${f(-u)} ${f(b - v)}L${f(-a + u)} ${f(v)}Q${f(-a)} 0 ${f(-a + u)} ${f(-v)}Z`;
+}
+
+function drawNode(scene, n, x, y) {
+  const t = scene.theme, m = n.m, hue = n.hue, solid = n.shape === 'end';
+  const back = n.color !== undefined ? t.deep(hue) : t.solid, ink = solid ? (n.color !== undefined ? '#ffffff' : t.onSolid) : t.ink, els = [];
+  if (n.shape === 'choice') els.push(path(diamond(m.w, m.h), { fill: t.tint(hue, 1.35), stroke: t.rim(hue), sw: 1.6 }));
+  else els.push(rect(-m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13, solid ? { fill: back } : { fill: t.tint(hue), stroke: t.rim(hue), sw: 1.5 }));
+  const cx = m.lead ? m.lead / 2 - 1 : 0;
+  if (m.lead) {
+    if (solid) els.push(icon(n.icon, -m.w / 2 + 29, 0, 21, ink));
+    else els.push(rect(-m.w / 2 + 10, -15, 30, 30, 9, { fill: t.chip(hue) }), icon(n.icon, -m.w / 2 + 25, 0, 18, '#ffffff', { sw: 2.1 }));
+  }
+  const top = -m.textH / 2;
+  els.push(...words(m.label, cx + (m.lead && !solid ? 3 : 0), top + m.label.h / 2, { fill: ink }));
+  if (m.sub) els.push(...words(m.sub, cx + (m.lead && !solid ? 3 : 0), top + m.label.h + 3 + m.sub.h / 2, { fill: solid ? ink : t.soft, ...(solid ? { o: 0.85 } : {}) }));
+  scene.item(`n:${n.id}`, { x, y, enter: 'pop' }, els);
+}
+
+/** The order of drawing follows the lines, so that a diagram grows from its beginning. */
+function byDepth(nodes, edges) {
+  const depth = new Map(nodes.map((n) => [n.id, 0]));
+  for (let i = 0; i < nodes.length; i++) for (const e of edges) if (!e.back && depth.get(e.b) < depth.get(e.a) + 1 && depth.get(e.a) < nodes.length) depth.set(e.b, Math.min(nodes.length, depth.get(e.a) + 1));
+  return depth;
+}
+
+/** One row after another, for a plain chain of steps that would become a very long line. */
+function snake(nodes, edges, cols) {
+  const colW = Math.max(...nodes.map((n) => n.m.w)) + 58, rows = Math.ceil(nodes.length / cols);
+  const rowH = Array.from({ length: rows }, (_, r) => Math.max(...nodes.slice(r * cols, (r + 1) * cols).map((n) => n.m.h)));
+  const at = new Map(), lines = new Map();
+  let y = 0;
+  const mid = rowH.map((h) => ((y += h + 46), y - 46 - h / 2));
+  nodes.forEach((n, i) => {
+    const r = Math.floor(i / cols), c = r % 2 ? cols - 1 - (i % cols) : i % cols;
+    at.set(n.id, { x: c * colW + colW / 2 - 29, y: mid[r] });
+  });
+  edges.forEach((e) => {
+    const a = at.get(e.a), b = at.get(e.b), A = nodes.find((n) => n.id === e.a).m, B = nodes.find((n) => n.id === e.b).m;
+    lines.set(e.id, { points: a.y === b.y ? [[a.x + (Math.sign(b.x - a.x) * A.w) / 2, a.y], [b.x - (Math.sign(b.x - a.x) * B.w) / 2, b.y]] : [[a.x, a.y + A.h / 2], [b.x, b.y - B.h / 2]], label: null });
+  });
+  return { nodes: at, edges: lines, groups: new Map(), w: cols * colW - 58, h: y - 46 };
+}
+
+/** The nodes in the order of the chain they form, or null when they are more than that. */
+function chainOf(nodes, edges) {
+  if (nodes.length < 5 || edges.length !== nodes.length - 1 || edges.some((e) => e.label)) return null;
+  const next = new Map(edges.map((e) => [e.a, e.b])), ends = new Set(edges.map((e) => e.b));
+  if (next.size !== edges.length || ends.size !== edges.length) return null;
+  const out = [nodes.find((n) => !ends.has(n.id))];
+  while (out.length <= nodes.length && out.at(-1) && next.has(out.at(-1).id)) out.push(nodes.find((n) => n.id === next.get(out.at(-1).id)));
+  return out.length === nodes.length ? out : null;
+}
+
+/** Where in its top edge the name of a group stands, so that no line runs through it. */
+function spotFor(g, b, best, w) {
+  const cross = [];
+  for (const { points } of best.edges.values()) {
+    for (let i = 1; i < points.length; i++) {
+      const [p, q] = [points[i - 1], points[i]];
+      if (Math.max(p[1], q[1]) < b.y + 8 || Math.min(p[1], q[1]) > b.y + 34) continue;
+      if (Math.max(p[0], q[0]) > b.x && Math.min(p[0], q[0]) < b.x + b.w) cross.push([Math.min(p[0], q[0]) - b.x - 8, Math.max(p[0], q[0]) - b.x + 8]);
+    }
+  }
+  const free = (x) => cross.every(([lo, hi]) => x + w < lo || x > hi);
+  for (const x of [18, b.w - 18 - w, ...cross.map((c) => c[1]).sort((p, q) => p - q)]) if (x >= 18 && x + w <= b.w - 16 && free(x)) return x;
+  return 18;
+}
+
+const RATIO = 1.45; // a pleasant shape for the whole
+const oddity = (w, h) => Math.abs(Math.log(Math.max(w, 60) / Math.max(h, 60) / RATIO)) + Math.max(0, Math.log(Math.max(w / 1150, h / 760)));
+
+function place(nodes, edges, groups, theme, right) {
+  // Pieces without a line between them are laid out one by one and then set side by side.
+  const V = nodes.map((n) => ({ id: n.id, w: n.m.w, h: n.m.h, group: n.group, pointed: n.shape === 'choice' && !right }));
+  const linked = edges.map((e) => ({ a: V.find((v) => v.id === e.a), b: V.find((v) => v.id === e.b) }));
+  for (const g of groups) {
+    const m = V.filter((v) => v.group === g.id);
+    m.slice(1).forEach((v) => linked.push({ a: m[0], b: v }));
+  }
+  const parts = pieces(V, linked).map((set) => {
+    const ids = new Set(set.map((v) => v.id));
+    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: Math.min(widthOf(e.label, 13, 750), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 800) + 8, h: 24 })), right, gap: right ? 24 : 34 });
+  });
+  if (parts.length === 1) return parts[0];
+  // Rows of pieces, about as wide as the whole should be.
+  const area = parts.reduce((s, p) => s + (p.w + 44) * (p.h + 44), 0), limit = Math.max(Math.sqrt(area * RATIO) * 1.1, ...parts.map((p) => p.w));
+  const out = { nodes: new Map(), edges: new Map(), groups: new Map(), w: 0, h: 0 };
+  let x = 0, y = 0, row = 0;
+  for (const p of parts) {
+    if (x && x + p.w > limit) (x = 0), (y += row + 44), (row = 0);
+    p.nodes.forEach((v, k) => out.nodes.set(k, { x: v.x + x, y: v.y + y }));
+    p.groups.forEach((v, k) => out.groups.set(k, { ...v, x: v.x + x, y: v.y + y }));
+    p.edges.forEach((v, k) => out.edges.set(k, { points: v.points.map(([a, b]) => [a + x, b + y]), label: v.label && { x: v.label.x + x, y: v.label.y + y } }));
+    x += p.w + 44;
+    row = Math.max(row, p.h);
+    out.w = Math.max(out.w, x - 44);
+    out.h = y + row;
+  }
+  return out;
+}
+
+/** @param model { title, source, nodes, edges, groups, right }  @param net a map of a system: icons for everybody, groups in colour */
+function graph(scene, model, { net = false } = {}) {
+  const t = scene.theme;
+  const { nodes, edges, groups } = model;
+  const count = (id, side) => edges.filter((e) => e[side] === id).length;
+  const hueOf = new Map(groups.map((g, i) => [g.id, g.color ?? i]));
+  const flows = !net && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
+  for (const n of nodes) {
+    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (!count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
+    if (net && !n.icon) n.icon = guessIcon(n.label) || (n.sub && guessIcon(n.sub)) || null;
+    n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);
+  }
+  if (net && nodes.some((n) => n.icon)) nodes.forEach((n) => (n.icon ||= 'box'));
+  const tight = nodes.length > 18;
+  nodes.forEach((n) => (n.m = measure(n, { net, tight })));
+  edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 750, lines: 2 })));
+
+  // Both directions are tried, and the one that suits the board better wins.
+  const chain = groups.length ? null : chainOf(nodes, edges);
+  const options = [];
+  if (chain && model.right === undefined) {
+    for (let cols = 3; cols <= Math.min(6, nodes.length); cols++) options.push(snake(chain, edges, cols));
+  } else for (const right of model.right === undefined ? [false, true] : [model.right]) options.push(place(nodes, edges, groups, t, right));
+  const score = (o, i) => oddity(o.w, o.h) + (chain ? 0 : i * 0.22) + (o.crossings || 0) * 0.02; // downwards when in doubt, as diamonds look better there
+  const best = options.map((o, i) => [score(o, i), o]).sort((a, b) => a[0] - b[0])[0][1];
+
+  for (const g of groups) {
+    const b = best.groups.get(g.id);
+    if (!b) continue;
+    const hue = hueOf.get(g.id);
+    scene.item(`g:${g.id}`, { x: b.x, y: b.y }, [rect(0, 0, b.w, b.h, 18, { fill: t.tint(hue, t.dark ? 0.38 : 0.42), stroke: t.tint(hue, t.dark ? 1.5 : 2), sw: 1.3 }), text(g.label, spotFor(g, b, best, widthOf(g.label, 13.5, 800)), 21, 13.5, { a: 'start', b: 800, fill: t.word(hue) })]);
+  }
+  const depth = byDepth(nodes, edges), late = [];
+  const things = [...nodes.map((n) => ({ at: depth.get(n.id), n })), ...edges.map((e) => ({ at: Math.min(depth.get(e.a), depth.get(e.b)) + 0.5, e }))].sort((a, b) => a.at - b.at);
+  for (const { n, e } of things) {
+    if (n) {
+      const p = best.nodes.get(n.id);
+      late.push(() => drawNode(scene, n, p.x, p.y));
+      continue;
+    }
+    const line = best.edges.get(e.id);
+    if (!line) continue;
+    late.push(() => {
+      scene.item(`e:${e.id}`, { enter: 'draw' }, arrow(line.points, t.edge, { dash: e.dash ? '2 6' : undefined, from: e.both }));
+      if (!line.label) return;
+      const w = e.block.w + 14, h = e.block.h + 5;
+      scene.item(`l:${e.id}`, { x: line.label.x, y: line.label.y }, [rect(-w / 2, -h / 2, w, h, h / 2.4, { fill: t.paper }), ...words(e.block, 0, 0, { fill: YES.test(e.label) ? t.good : NO.test(e.label) ? t.bad : t.soft })]);
+    });
+  }
+  late.forEach((f) => f());
+  return { title: model.title, sub: model.sub, source: model.source, w: best.w, h: best.h };
+}
+
+module.exports = { graph, diamond };
