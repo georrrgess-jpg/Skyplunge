@@ -4,12 +4,14 @@
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { norm, closest } = require('./names');
 
 const ALIASES = {
   chrome: 'google chrome', edge: 'microsoft edge', word: 'microsoft word', excel: 'microsoft excel', powerpoint: 'microsoft powerpoint',
-  outlook: 'microsoft outlook', teams: 'microsoft teams', 'vs code': 'visual studio code', vscode: 'visual studio code', code: 'visual studio code',
-  explorer: 'file explorer', files: 'file explorer', 'my files': 'file explorer', cmd: 'command prompt', 'task manager': 'task manager',
-  settings: 'settings', calc: 'calculator', store: 'microsoft store', obs: 'obs studio', photoshop: 'adobe photoshop', premiere: 'adobe premiere pro',
+  outlook: 'microsoft outlook', teams: 'microsoft teams', 'vs code': 'visual studio code', vscode: 'visual studio code', 'v s code': 'visual studio code', code: 'visual studio code',
+  explorer: 'file explorer', 'windows explorer': 'file explorer', files: 'file explorer', 'my files': 'file explorer', cmd: 'command prompt', 'command line': 'command prompt', 'task manager': 'task manager',
+  settings: 'settings', 'windows settings': 'settings', calc: 'calculator', store: 'microsoft store', 'app store': 'microsoft store', obs: 'obs studio', photoshop: 'adobe photoshop', premiere: 'adobe premiere pro',
+  'windows terminal': 'terminal', 'notepad plus plus': 'notepad++', 'voice recorder': 'sound recorder', 'virtual keyboard': 'on screen keyboard', 'powershell': 'windows powershell',
 };
 
 // Always present on Windows even when the Start menu names them differently.
@@ -28,17 +30,46 @@ const BUILTIN = [
   { name: 'Recycle Bin', cmd: ['explorer.exe', 'shell:RecycleBinFolder'] },
 ];
 
-const norm = (s) => s.toLowerCase().replace(/\.(exe|lnk)$/, '').replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
 const JUNK = /\b(uninstall|readme|documentation|release notes|website|manual|help)\b/i;
+// What a program is called by its maker, and nobody else.
+const MAKER = /^(?:google|microsoft|mozilla|adobe|autodesk|jetbrains) (?=.{2})/;
+const FRILLS = / (?:community|professional|premium|pro|ultimate|enterprise|education|edition|launcher|desktop|player|media|workplace|app|classic|new|preview|beta|insiders?|client|connection|for windows|x64|x86|64 bit|32 bit|lts|v?\d+)$/;
+
+const shorts = new Map();
+/** "Adobe Photoshop 2026" is also "adobe photoshop" and "photoshop". The full name comes first. */
+function shortNames(name) {
+  let out = shorts.get(name);
+  if (!out) {
+    const full = norm(name);
+    out = [full];
+    for (let n = full; FRILLS.test(n) && n.replace(FRILLS, '').length > 2; ) out.push((n = n.replace(FRILLS, '')));
+    for (const n of [...out]) if (MAKER.test(n)) out.push(n.replace(MAKER, ''));
+    shorts.set(name, out);
+  }
+  return out;
+}
+
+const taken = new Map();
+/** A name cut into words once, as it is compared again and again. */
+function cut(text) {
+  let c = taken.get(text);
+  if (!c) {
+    if (taken.size > 4000) taken.clear();
+    const n = norm(text);
+    taken.set(text, (c = { n, plain: n.replace(/ /g, ''), words: n.split(' ') }));
+  }
+  return c;
+}
 
 function score(query, name) {
-  const q = norm(query), n = norm(name);
-  if (!q || !n) return 0;
-  if (n === q) return 100;
-  if (n.replace(/ /g, '') === q.replace(/ /g, '')) return 96;
-  const qw = q.split(' '), nw = n.split(' ');
-  if (qw.every((w) => nw.includes(w))) return 86 - Math.min(20, (nw.length - qw.length) * 4);
-  if (q.length >= 4 && n.startsWith(q)) return 72;
+  const q = cut(query), n = cut(name);
+  if (!q.n || !n.n) return 0;
+  if (n.n === q.n) return 100;
+  if (n.plain === q.plain) return 96;
+  // "vlc" is VLC media player, but "media" is anybody's.
+  if (shortNames(name).includes(q.n) && q.n !== 'media' && q.n !== 'remote') return 94;
+  if (q.words.every((w) => n.words.includes(w))) return 86 - Math.min(20, (n.words.length - q.words.length) * 4);
+  if (q.n.length >= 4 && n.n.startsWith(q.n)) return 72;
   return 0;
 }
 
@@ -96,15 +127,30 @@ class Apps {
     return out;
   }
 
+  /** @param min 60 takes the best there is; from 80 on it must be the only one it could be */
   find(name, min = 60) {
+    // Asked many times over while somebody speaks, so the answers are kept until the list changes.
+    if (this.known?.list !== this.list || this.known.size !== this.list.length) this.known = { list: this.list, size: this.list.length, found: new Map() };
+    const { found } = this.known, id = `${min} ${name}`;
+    if (found.size > 2000) found.clear();
+    if (!found.has(id)) found.set(id, this.search(name, min));
+    return found.get(id);
+  }
+
+  search(name, min) {
     const q = norm(name);
     const wanted = Object.hasOwn(ALIASES, q) ? ALIASES[q] : q;
-    let best = null, bestScore = 0;
+    let best = null, bestScore = 0, second = 0;
     for (const app of this.list) {
       const s = Math.max(score(wanted, app.name), wanted === q ? 0 : score(q, app.name));
-      if (s > bestScore) [best, bestScore] = [app, s];
+      if (s > bestScore) [second, best, bestScore] = [bestScore, app, s];
+      else if (s > second && shortNames(app.name).at(-1) !== shortNames(best.name).at(-1)) second = s;
     }
-    return bestScore >= min ? best : null;
+    if (min >= 80 && bestScore < 90 && bestScore - second < 3) return null; // "git" is Git Bash as much as Git GUI
+    if (bestScore >= min) return best;
+    if (min >= 80 || q.length < 4) return null;
+    const near = closest(q, this.list, { nameOf: (a) => shortNames(a.name) }); // "Exel"
+    return near && !near.rival ? near.item : null;
   }
 
   launch(app) {
@@ -192,4 +238,4 @@ function pickTab(tabs, name, whole = false, site = false) {
   return hits[0];
 }
 
-module.exports = { Apps, toUrl, score, findWindow, isBrowser, pickTab, fits, ofSite };
+module.exports = { Apps, toUrl, score, shortNames, findWindow, isBrowser, pickTab, fits, ofSite };

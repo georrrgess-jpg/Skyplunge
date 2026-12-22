@@ -112,7 +112,7 @@ test('anything that needs eyes or judgement goes to the model', () => {
   assert.equal(show(plan('Copy that and put it in the chat', env)), 'ctrl+c > paste');
   assert.equal(show(plan('Go back', env)), 'alt+left');
   assert.equal(show(plan('Look up flights in Toronto', env)), 'https://www.google.com/search?q=flights%20in%20Toronto');
-  assert.equal(show(plan('Open Chrome and search for the weather in Toronto', env)), 'Google Chrome + model');
+  assert.equal(show(plan('Open Chrome and search for the weather in Toronto', env)), 'https://www.google.com/search?q=the%20weather%20in%20Toronto');
   assert.equal(show(plan('Screenshot this and send it to Dana', env)), 'screenshot + model');
   for (const t of ['No, stop.', 'Wait, stop', 'Stop, stop.', 'Stop right now.', 'Stop doing that!', 'Stop please', 'Bob, never mind.', 'Okay stop', 'Cancel that']) assert.ok(isStop(t), t);
   for (const t of ['Stop the music', 'Cancel my subscription', 'Stop, open Chrome instead', 'No', 'Wait']) assert.ok(!isStop(t), t);

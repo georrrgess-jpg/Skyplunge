@@ -1,0 +1,104 @@
+'use strict';
+// How loud the PC is and how bright its screen: exact levels, which no key can set.
+// Each of these gives false where this PC can't do it, so that the caller can go another way.
+const { execFile } = require('child_process');
+
+const isWin = process.platform === 'win32';
+const ALL = 23; // CLSCTX_ALL
+const VOLUME = { SetScalar: 7, GetScalar: 9, SetMute: 14, GetMute: 15 }; // slots of IAudioEndpointVolume
+
+function guid(s) {
+  const h = s.replace(/-/g, ''), b = Buffer.alloc(16);
+  b.writeUInt32LE(parseInt(h.slice(0, 8), 16), 0);
+  b.writeUInt16LE(parseInt(h.slice(8, 12), 16), 4);
+  b.writeUInt16LE(parseInt(h.slice(12, 16), 16), 6);
+  Buffer.from(h.slice(16), 'hex').copy(b, 8);
+  return b;
+}
+
+let audio = null;
+/** The parts of Windows' own sound interface that are needed here, loaded the first time. */
+function sound() {
+  if (audio) return audio;
+  const koffi = require('koffi');
+  const ole32 = koffi.load('ole32.dll');
+  const p = {
+    create: ole32.func('int32 __stdcall CoCreateInstance(void *clsid, void *outer, uint32 ctx, void *iid, _Out_ void **out)'),
+    init: ole32.func('int32 __stdcall CoInitializeEx(void *r, uint32 flags)'),
+    endpoint: koffi.proto('int32 __stdcall SndEndpoint(void *self, int32 flow, int32 role, _Out_ void **device)'),
+    activate: koffi.proto('int32 __stdcall SndActivate(void *self, void *iid, uint32 ctx, void *params, _Out_ void **out)'),
+    setLevel: koffi.proto('int32 __stdcall SndSetLevel(void *self, float level, void *context)'),
+    getLevel: koffi.proto('int32 __stdcall SndGetLevel(void *self, _Out_ float *level)'),
+    setMute: koffi.proto('int32 __stdcall SndSetMute(void *self, int32 on, void *context)'),
+    getMute: koffi.proto('int32 __stdcall SndGetMute(void *self, _Out_ int32 *on)'),
+    release: koffi.proto('uint32 __stdcall SndRelease(void *self)'),
+  };
+  p.method = (obj, slot, proto) => koffi.decode(koffi.decode(koffi.decode(obj, 'void *'), slot * 8, 'void *'), proto);
+  p.init(null, 2); // Electron has done this already; then it changes nothing
+  return (audio = p);
+}
+
+const must = (hr, what) => {
+  if (hr < 0) throw new Error(`${what} failed (0x${(hr >>> 0).toString(16)})`);
+};
+
+/** Calls fn with the volume control of the speakers in use now: they change when headphones go in. */
+function speakers(fn) {
+  const s = sound(), open = [];
+  const get = (call, what) => {
+    const out = [null];
+    must(call(out), what);
+    open.push(out[0]);
+    return out[0];
+  };
+  try {
+    const list = get((o) => s.create(guid('BCDE0395-E52F-467C-8E3D-C4579291692E'), null, ALL, guid('A95664D2-9614-4F35-A746-DE8DB63617E6'), o), 'finding the speakers');
+    const device = get((o) => s.method(list, 4, s.endpoint)(list, 0, 1, o), 'finding the speakers');
+    const volume = get((o) => s.method(device, 3, s.activate)(device, guid('5CDF2C82-841E-4546-9722-0CF74078229A'), ALL, null, o), 'reaching the volume');
+    return fn((slot, proto, ...args) => must(s.method(volume, slot, s[proto])(volume, ...args), 'setting the volume'));
+  } finally {
+    for (const o of open.reverse()) if (o) s.method(o, 2, s.release)(o);
+  }
+}
+
+const quietly = (fn) => {
+  if (!isWin) return false;
+  try {
+    return fn();
+  } catch (e) {
+    console.error('Volume:', e.message);
+    return false;
+  }
+};
+
+/** Sets the volume to 0-100 and makes sure it can be heard. */
+const setVolume = (percent) => quietly(() => speakers((call) => {
+  call(VOLUME.SetScalar, 'setLevel', Math.max(0, Math.min(100, percent)) / 100, null);
+  if (percent > 0) call(VOLUME.SetMute, 'setMute', 0, null);
+  return true;
+}));
+
+/** Really off or on. The mute key only turns it over, which is wrong half of the time. */
+const setMuted = (on) => quietly(() => speakers((call) => (call(VOLUME.SetMute, 'setMute', on ? 1 : 0, null), true)));
+
+/** @returns { level, muted } or false */
+const getVolume = () => quietly(() => speakers((call) => {
+  const level = [0], muted = [0];
+  call(VOLUME.GetScalar, 'getLevel', level);
+  call(VOLUME.GetMute, 'getMute', muted);
+  return { level: Math.round(level[0] * 100), muted: !!muted[0] };
+}));
+
+/**
+ * Makes a built-in screen brighter or dimmer. Most separate monitors don't take this from Windows.
+ * @param to { level } 0-100, or { by } for that much more or less
+ * @returns the new level, or false
+ */
+function setBrightness({ level, by }) {
+  if (!isWin) return Promise.resolve(false);
+  const wanted = level === undefined ? `$now + (${Math.round(by)})` : String(Math.round(level)), least = level === undefined ? 5 : 0; // "a bit darker" never ends in the dark
+  const script = `$ErrorActionPreference='Stop'; $now = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness; $to = [Math]::Max(${least}, [Math]::Min(100, ${wanted})); Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]0; Brightness = [byte]$to } | Out-Null; $to`;
+  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 6000 }, (err, out) => resolve(err || !/^\d+/.test(out.trim()) ? false : Number(out.trim()))));
+}
+
+module.exports = { setVolume, setMuted, getVolume, setBrightness };
