@@ -1,0 +1,173 @@
+'use strict';
+// From "do my weekly invoice for Miller" to the lines to run, and what is
+// learned when a step had to be done another way.
+const { keyOf } = require('./store');
+const { meant } = require('./dates');
+const { fill, valueOf, escape, flat, opOf, gaps, TYPES, check, MOST } = require('./lines');
+
+const DO = /^(?:(?:can|could|would) you |please |now |let'?s |go (?:ahead )?and |i (?:want|need) (?:you )?to |time (?:for|to do) )*(?:(?:do|run|start|make|create|prepare|begin|go through|carry out|execute|write|use|show(?: me)?|open|draft|new) )?(?:(?:the|my|our|a|an|another|that|this) )*(?:skill (?:called )?)?/i;
+const LINKS = /^(?:for|with|to|from|about|on|in|at|of|by|called|named|titled|saying|and|using|dated|as|is|=|:|,)\b[:,\s]*|^[:,=\s]+/i;
+const straight = (s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '').replace(/,? please$/i, '');
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+/** Cuts "for Miller with amount 200" into the values of the params, or null when some of it is left over. */
+function assign(rest, params, about) {
+  const values = {};
+  let s = rest.trim();
+  const isDate = (p, v) => p.kind === 'date' && valueOf(p, v, about) !== null;
+  const open = () => params.filter((p) => !(p.key in values));
+  if (!s) return values;
+  // Those that are named come first: "amount 200", "with the amount 200", "subject: lunch".
+  const labels = open().map((p) => ({ p, re: new RegExp(`(?:^|[\\s,]+)(?:(?:and|with|for|the|a|an|as)[\\s,]+)*(?:${p.label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?:\\s*[:=]\\s*|\\s+(?:is |of |to be )?)(?=\\S)`, 'i') }));
+  const hits = labels.map(({ p, re }) => ({ p, m: re.exec(s) })).filter((h) => h.m).sort((a, b) => a.m.index - b.m.index);
+  const link = /^[\s,]+/;
+  /** Cuts a date off the end, "200 for last Friday", if there is one to give. @returns what is left */
+  const undated = (text) => {
+    for (const p of open().filter((x) => x.kind === 'date')) {
+      const cuts = [...text.matchAll(/(?:^|[\s,]+)(?=(?:for|on|from|in|dated|as of|the|last|next|this|today|tomorrow|yesterday)\b)/gi)].map((m) => m.index);
+      const read = (i) => text.slice(i).replace(link, '').replace(LINKS, '');
+      const cut = [0, ...cuts].find((i) => isDate(p, read(i)));
+      if (cut === undefined) continue;
+      values[p.key] = read(cut);
+      return text.slice(0, cut).trim();
+    }
+    return text;
+  };
+  /** Shares out what is left among those that have to be told. */
+  const share = (text, to) => {
+    const parts = to.length > 1 ? splitUp(text, to) : [text];
+    parts.forEach((v, i) => (values[to[i].key] = v.trim()));
+  };
+  const must = () => (open().filter((p) => p.kind !== 'date' && p.ask));
+
+  hits.forEach(({ p, m }, i) => {
+    const v = s.slice(m.index + m[0].length, hits[i + 1]?.m.index ?? s.length).trim().replace(/[,\s]+(?:and)?$/i, '');
+    if (p.kind === 'date') return void (isDate(p, v) && (values[p.key] = v));
+    if (!v) return;
+    values[p.key] = v; // so that it is no longer open
+    const rest = undated(v);
+    if (i === hits.length - 1) share(rest || v, [p, ...must()]);
+    else values[p.key] = rest || v;
+  });
+  if (hits.length) {
+    if (hits.some((h) => !(h.p.key in values))) return null;
+    s = s.slice(0, hits[0].m.index).trim();
+  }
+  if (!s) return values;
+  if (!LINKS.test(s)) return null; // "invoice template" is not the skill "invoice"
+  s = undated(s.replace(LINKS, ''));
+  if (!s) return values;
+  const to = must().length ? must() : open().filter((p) => p.kind !== 'date');
+  if (!to.length) return null;
+  share(s, to);
+  return values;
+}
+/** "Sam about lunch" is two values, if the words between them say so. Otherwise all of it is the first, and he asks for the others. */
+function splitUp(s, to) {
+  const sum = (v) => /\d/.test(v) && v.length < 20;
+  const parts = s.split(to[1].kind === 'amount' ? /\s*[,;]\s*(?:and )?|\s+(?:with|and|at|over)\s+/i : /\s*[,;]\s*(?:and )?|\s+(?:about|called|titled|saying)\s+/i).filter(Boolean);
+  return parts.length === to.length && parts.every((v, i) => to[i].kind !== 'amount' || sum(v)) ? parts : [s];
+}
+
+/**
+ * Whether a sentence asks for one of the skills. Only its name or one of its wordings, in full, counts.
+ * @returns { skill, values } or null
+ */
+function wanted(text, skills, about = {}) {
+  const s = straight(text.replace(/^(?:hey |ok(?:ay)? )?bob\b[,!. ]*/i, ''));
+  if (s.length > 400) return null;
+  const starts = [...new Set([s, s.replace(DO, '')])];
+  let best = null;
+  for (const skill of skills) {
+    for (const name of [skill.name, ...skill.wordings].map(straight)) {
+      for (const [i, start] of starts.entries()) {
+        const plain = name.replace(/^(?:(?:the|my|our|a|an) )+/i, '');
+        for (const n of new Set([name, plain])) {
+          if (!start.toLowerCase().startsWith(n.toLowerCase()) || /^[\p{L}\p{N}]/u.test(start.slice(n.length))) continue;
+          // One word alone, such as "invoice", may be anything. With "do my" before it, or something for it, it is the skill.
+          if (i === 0 && !/\s/.test(n) && start.length === n.length) continue;
+          const rest = start.slice(n.length).trim(), values = assign(rest, skill.params, about);
+          // "For last month", where a day or a name is needed, was not understood. The model may ask.
+          if (values && skill.params.some((p) => p.kind !== 'date' && values[p.key] && meant(values[p.key], 'MMMM YYYY', { now: about.now || new Date() }))) continue;
+          if (values && (!best || n.length > best.length)) best = { skill, values, length: n.length };
+        }
+      }
+    }
+  }
+  return best && { skill: best.skill, values: best.values };
+}
+
+/** "Which customer? Last time it was Miller." */
+function ask(p) {
+  const label = p.label.charAt(0).toLowerCase() + p.label.slice(1);
+  const q = /^(?:what|which|who|when|where)\b/i.test(p.label) ? `${p.label}?` : p.kind === 'date' ? `For which date? (${p.label})` : /^to$/i.test(label) ? 'To whom?' : `What should “${p.label}” be?`;
+  return `${q}${p.value ? ` Last time it was ${p.value.slice(0, 60)}.` : ''}`;
+}
+
+/** @returns { values, missing } where `missing` is the first param that only the user can tell */
+function ready(skill, given, about = {}) {
+  const values = {};
+  for (const p of skill.params) {
+    const said = given[p.key];
+    if (said === undefined && (p.ask || !p.value)) return { missing: p };
+    const v = valueOf(p, said, about);
+    if (v === null) return { missing: p, wrong: said };
+    values[p.key] = v;
+  }
+  return { values };
+}
+
+const linesOf = (skill, values) => skill.lines.map((l) => fill(l, values));
+
+/**
+ * The way it went after the model had to step in, as lines with the same gaps.
+ * @param entries of the trail: { op, line, sure }
+ * @returns the lines, or null when they can't be kept
+ */
+function repaired(skill, values, entries) {
+  const filled = linesOf(skill, values), lines = [];
+  const back = (line) => {
+    const i = filled.indexOf(line);
+    if (i >= 0) return skill.lines[i]; // one of its own
+    const op = opOf(line);
+    for (const p of skill.params) {
+      const v = values[p.key];
+      if (!v || v.length < 2 || ['key', 'cell', 'wait'].includes(op)) continue;
+      const as = op === 'open' ? encodeURIComponent(v) : TYPES.has(op) ? escape(v) : flat(v);
+      if (op === 'open' && !/^open\s+https?:/i.test(line)) continue;
+      line = line.replace(new RegExp(`(?<=^|\\\\[nt]|[^\\p{L}\\p{N}{])${as.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}}])`, 'gu'), () => `{${p.key}}`);
+    }
+    return line;
+  };
+  for (const e of entries) {
+    if (['done', 'ask', 'note', 'plan', 'step', 'say', 'read', 'zoom', 'list', 'skill', 'end'].includes(e.op)) continue;
+    let line = back(e.line);
+    // It went by where something was on that day. Next time it has to be looked for again.
+    if (!e.sure && !skill.lines.includes(line)) {
+      const what = flat(e.line.replace(/^\S+\s*/, '')).slice(0, 80);
+      if (!what) return null;
+      line = `byeye ${{ scroll: 'Scroll to', drag: 'Drag', type: 'Type' }[e.op] || 'Click'} “${what}”`;
+    }
+    try {
+      check(line, { from: skill.from });
+    } catch {
+      return null;
+    }
+    if (lines.at(-1) !== line || opOf(line) !== 'byeye') lines.push(line);
+  }
+  // Each gap must still be there, or it would do the same for everyone from now on.
+  if (!lines.length || lines.length > MOST.lines || skill.params.some((p) => !lines.some((l) => gaps(l).includes(p.key)))) return null;
+  return lines.join('\n') === skill.lines.join('\n') ? null : lines;
+}
+
+/** Whether a talk with the model is about one of the skills: the one whose words are nearly all there. */
+function fitting(text, skills) {
+  const said = new Set(keyOf(text).split(' '));
+  const hits = skills.map((s) => ({ s, n: Math.max(...[s.name, ...s.wordings].map((n) => {
+    const words = keyOf(n).split(' ').filter((w) => w.length > 2);
+    return words.length ? words.filter((w) => said.has(w)).length / words.length : 0;
+  })) })).filter((h) => h.n >= 0.6).sort((a, b) => b.n - a.n);
+  return hits[0]?.s || null;
+}
+
+module.exports = { wanted, assign, ready, ask, linesOf, repaired, fitting, straight, same };

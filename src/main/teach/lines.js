@@ -1,0 +1,140 @@
+'use strict';
+// The steps of a skill are lines in Bob's own command language with {gaps} in
+// them. This checks them, fills in the gaps, and says in plain words what each does.
+const { toUrl } = require('../apps');
+const { labelRisk, assess } = require('../risk');
+const { dates, meant, write, inWords } = require('./dates');
+
+// Nothing else may be in a skill. Whatever isn't here can't be taught, imported or typed in.
+const MAY = new Set(['open', 'focus', 'tab', 'press', 'set', 'type', 'write', 'paste', 'key', 'cell', 'fill', 'file', 'expect', 'until', 'wait', 'if', 'unless', 'say', 'confirm', 'yours', 'byeye']);
+const TYPES = new Set(['type', 'write', 'paste', 'fill', 'set']);
+const MOST = { lines: 80, letters: 4000, params: 12 };
+const SHELLS = /\b(?:cmd(?:\.exe)?|command prompt|powershell|pwsh|windows terminal|terminal|wsl|bash|git bash|regedit|registry editor|run dialog|task scheduler|group policy)\b/i;
+const PROGRAM_FILE = /\.(?:exe|msi|bat|cmd|ps1|vbs|js|jse|wsf|scr|com|reg|lnk|hta|jar|msix|appx)\s*$/i;
+const GAP = /\{([a-z][a-z0-9_]{0,23})\}/g;
+
+const escape = (s) => s.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/\t/g, '\\t');
+const visible = (s) => s.replace(/(?![\n\t])[\p{Cc}\p{DI}]/gu, '');
+const flat = (s) => s.replace(/[|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+const opOf = (line) => /^\S+/.exec(line)?.[0].toLowerCase() || '';
+const gaps = (line) => [...line.matchAll(GAP)].map((m) => m[1]);
+
+/**
+ * Whether a line may be in a skill. Throws with words for the user when not.
+ * @param from 'file' for one that somebody else made: there are things only the user's own may do
+ */
+function check(line, { from = '' } = {}) {
+  const { parseLine } = require('../parser');
+  if (typeof line !== 'string' || !line.trim() || line.length > MOST.letters) throw new Error('One of the steps is empty or far too long.');
+  if (/[\r\n]/.test(line) || visible(line) !== line) throw new Error('One of the steps has hidden characters in it.');
+  let cmd;
+  try {
+    cmd = parseLine(line.replace(GAP, 'x'));
+  } catch (e) {
+    throw new Error(`Bob does not understand the step “${line.slice(0, 60)}”.`);
+  }
+  if (!cmd) throw new Error(`Bob does not understand the step “${line.slice(0, 60)}”.`);
+  for (const c of [cmd, cmd.then].filter(Boolean)) {
+    if (!MAY.has(c.op) || c.id) throw new Error(`“${line.slice(0, 60)}” is not something a skill may do.`);
+    const text = [c.text, c.target, c.name, ...(c.names || [])].filter((s) => typeof s === 'string').join(' ');
+    if (c.op === 'open' && /^[a-z][\w+.-]*:/i.test(c.target) && !toUrl(c.target)) throw new Error(`“${c.target.slice(0, 60)}” is not a web address that a skill may open.`);
+    if (['file', 'open'].includes(c.op) && PROGRAM_FILE.test(c.name || c.target || '') && !toUrl(c.target || '')) throw new Error('A skill may not start a program file.');
+    if (from !== 'file') continue;
+    if (c.op === 'key' && c.combos.some((k) => k.includes('win') && k.some((x) => /^(?:r|x)$/.test(x)))) throw new Error('This skill wants to start something through Windows’ Run box, which one from a file may not.');
+    if (['open', 'focus', 'press', 'file', 'if'].includes(c.op) && SHELLS.test(text) && !toUrl(c.target || '')) throw new Error('This skill wants to use a command window, which one from a file may not.');
+    if (TYPES.has(c.op) && (assess({ op: 'type', text: `${c.text}\n` }, { app: 'terminal', windowTitle: 'Terminal' }) || SHELLS.test(text.split(/\s/)[0]))) throw new Error('This skill has a dangerous command in it.');
+  }
+  return cmd;
+}
+
+/** What a date param gives today. */
+const dateFor = (p, words, { now = new Date(), monthFirst = true } = {}) => {
+  const d = meant(words, p.format, { now, monthFirst });
+  return d ? write(d, p.format) : null;
+};
+
+/** The value of a param as it goes into a line, or null when it can't be read. */
+function valueOf(p, given, about = {}) {
+  const v = visible(String(given ?? p.value ?? '')).trim();
+  if (p.kind !== 'date' || !v) return v || null;
+  return dateFor(p, v, about);
+}
+
+/** A line with its gaps filled in. In an address and in a name a value can't do more than be a word in it. */
+function fill(line, values) {
+  const op = opOf(line);
+  return line.replace(GAP, (all, key) => {
+    if (!Object.hasOwn(values, key)) return all;
+    const v = String(values[key]);
+    if (op === 'open' && /^open\s+https?:/i.test(line)) return encodeURIComponent(v);
+    if (TYPES.has(op)) return op === 'set' && line.indexOf(all) < line.indexOf(':') ? flat(v).replace(/[":]/g, ' ') : escape(v);
+    return flat(v);
+  });
+}
+
+// --- in plain words ------------------------------------------------------------------
+const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const KEYS = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Windows', enter: 'Enter', esc: 'Esc', tab: 'Tab', space: 'Space', delete: 'Delete', backspace: 'Backspace', pagedown: 'Page down', pageup: 'Page up' };
+const KNOWN = { 'ctrl+s': 'Save it', 'ctrl+p': 'Print it', 'ctrl+c': 'Copy it', 'ctrl+x': 'Cut it', 'ctrl+v': 'Paste it', 'ctrl+a': 'Select everything', 'ctrl+w': 'Close the tab', 'ctrl+t': 'Open a new tab', 'ctrl+f': 'Open the search', 'ctrl+n': 'Start a new one', 'alt+f4': 'Close the window', 'ctrl+z': 'Undo that', f5: 'Load it again', enter: 'Press Enter', 'alt+left': 'Go back' };
+const keyWords = (combos) => combos.map((c) => KNOWN[c.join('+')] || `Press ${c.map((k) => KEYS[k] || k.toUpperCase()).join('+')}`).join(', then ').replace(/, then (\w)/g, (_, c) => `, then ${c.toLowerCase()}`);
+const place = (target) => target.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
+
+/** @returns { text, kind: 'do'|'wait'|'yours'|'eye', risky, value: what can be changed about it } */
+function explain(line, params = []) {
+  const { parseLine } = require('../parser');
+  const named = Object.fromEntries(params.map((p) => [p.key, `[${p.label}]`]));
+  const shown = line.replace(GAP, (all, k) => named[k] || all);
+  let c;
+  try { c = parseLine(shown); } catch {}
+  if (!c) return { text: cut(shown), kind: 'do', risky: false, value: null };
+  const text = say(c), body = c.text?.replace(/\n+$/, '');
+  const value = { open: () => c.target, focus: () => c.target, tab: () => c.name, press: () => c.names[0], set: () => body, type: () => body, write: () => body, paste: () => body, file: () => c.name, say: () => c.text, yours: () => c.what, cell: () => c.range }[c.op]?.();
+  const risky = (c.op === 'press' && !!labelRisk(c.names[0])) || (c.op === 'key' && !!assess(c, { windowTitle: 'x', typed: '' })) || c.op === 'confirm';
+  return { text: text.replace(/“(\[[^\]“”]+\])”/g, '$1'), kind: ['expect', 'until', 'wait'].includes(c.op) ? 'wait' : c.op === 'yours' ? 'yours' : c.op === 'byeye' ? 'eye' : 'do', risky, value: value === undefined || gaps(line).length ? null : value };
+}
+
+function say(c) {
+  const enter = c.enter || /\n$/.test(c.text || '') ? ' and press Enter' : '';
+  const body = cut((c.text || '').replace(/\n+$/, '').replace(/\s+/g, ' '));
+  switch (c.op) {
+    case 'open': return `Open ${cut(place(c.target))}`;
+    case 'focus': return `Go to the ${cut(c.target)} window`;
+    case 'tab': return `${c.act === 'close' ? 'Close' : 'Go to'} the tab “${cut(c.name)}”`;
+    case 'press': return `Press “${cut(c.names[0])}”`;
+    case 'set': return /^(?:on|off)$/.test(c.text) ? `Switch “${c.names[0]}” ${c.text}` : `Fill in “${c.names[0]}” with “${body}”${enter}`;
+    case 'type': case 'write': case 'paste': return body ? `Type “${body}”${enter}` : 'Press Enter';
+    case 'fill': return `Fill in the cells${c.at ? ` from ${c.at}` : ''}: ${cut(c.text.replace(/\t/g, ' | ').replace(/\n/g, ' / '))}`;
+    case 'cell': return `Go to cell ${c.range}`;
+    case 'file': return `Open the file “${cut(c.name)}”`;
+    case 'key': return keyWords(c.combos);
+    case 'expect': case 'until': return `Wait until “${cut(c.names[0], 40)}” shows`;
+    case 'wait': return 'Wait a moment';
+    case 'if': return `If “${cut(c.names[0], 40)}” shows: ${lower(say(c.then))}`;
+    case 'unless': return `If “${cut(c.names[0], 40)}” doesn’t show: ${lower(say(c.then))}`;
+    case 'say': return `Say “${body}”`;
+    case 'confirm': return `Ask you first: ${body}`;
+    case 'yours': return `You do this part: ${lower(cut(c.what, 120))}`;
+    case 'byeye': return `Look for it on the screen: ${lower(cut(c.what, 120))}`;
+    default: return c.op;
+  }
+}
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** The line with another value in place of the one that explain() gives. */
+function withValue(line, text) {
+  const { parseLine } = require('../parser');
+  const c = parseLine(line), v = visible(String(text)).trim(), op = opOf(line);
+  if (!v && !['set'].includes(op)) throw new Error('That can’t be empty.');
+  const enter = /\n$/.test(c.text || '') || c.enter ? '\\n' : '';
+  if (op === 'set') {
+    const m = /^(set\s+(?:"[^"]+"|“[^”]+”|[^:]+?)\s*:\s?)/i.exec(line);
+    return `${m[1]}${escape(v)}${enter}`;
+  }
+  if (['type', 'write', 'paste'].includes(op)) return `${op} ${escape(v)}${enter}`;
+  if (op === 'press') return `press ${flat(v)}`;
+  if (op === 'yours') return `yours ${flat(v)}${c.names?.length ? ` | ${c.names.join(' | ')}` : ''}`;
+  if (['open', 'focus', 'tab', 'file', 'say', 'cell'].includes(op)) return `${op} ${flat(v)}`;
+  throw new Error('This step has nothing to change.');
+}
+
+module.exports = { check, fill, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES };

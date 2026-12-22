@@ -7,8 +7,8 @@ const RECEIVE = new Set([
   'home:event', 'home:go',
   'wake', 'ears',
 ]);
-const PANEL = /^(tasks|canvas):[a-z]+$/;
-const SEND = /^(island|overlay|capture|mic|tasks|canvas):[a-z]+$/;
+const PANEL = /^(tasks|canvas|teach):[a-z]+$/;
+const SEND = /^(island|overlay|capture|mic|tasks|canvas|teach):[a-z]+$/;
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 
 contextBridge.exposeInMainWorld('bobApi', {
