@@ -35,6 +35,8 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   await sleep(600);
   const theirs = new Set(list.items.map((t) => t.id)); // whoever runs this may have tasks of their own
   const before = input.foreground();
+  const page = (code) => panel.win.webContents.executeJavaScript(code);
+  await page(`bobApi.on('tasks:show', () => { let last = 0; window.gaps = []; requestAnimationFrame(function f(now) { if (last) gaps.push(now - last); last = now; if (gaps.length < 60) requestAnimationFrame(f); }); }); 0`);
   const start = Date.now();
   talk.submit('remind me to call Sam next friday at 3 pm');
   await until(() => panel.isOpen());
@@ -42,6 +44,9 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   await sleep(600);
   check('a new task shows up beside the bar', panel.win.isVisible() && list.items.some((t) => t.title === 'Call Sam'), `${ms} ms`);
   check('...and takes the keyboard from nobody', input.foreground() === before, input.foregroundTitle());
+  await sleep(900);
+  const gaps = (await page('gaps')).sort((a, b) => a - b);
+  console.log(`note  the panel comes in with ${Math.round(gaps[Math.floor(gaps.length * 0.95)])} ms between frames (p95), at most ${Math.round(gaps.at(-1))} ms`);
 
   // Bob's own picture, without the panel and with it.
   const { bounds } = panel.ctx.eyes.current();
