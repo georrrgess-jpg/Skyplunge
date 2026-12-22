@@ -121,7 +121,14 @@ function renderSky(c) {
 
 let ideas = IDEAS;
 function renderChips() {
-  const list = suggest(typing ? text.value : '', { recent, fitting, ideas, max: typing && text.value ? 4 : 3 });
+  let room = 446;
+  const fits = (words, i) => {
+    const wide = measure(words, '500 13px') + 32;
+    if (i && wide > room) return false;
+    room -= wide;
+    return true;
+  };
+  const list = suggest(typing ? text.value : '', { recent, fitting, ideas, max: typing && text.value ? 5 : 4 }).filter(fits); // one row of them, whatever their length
   const box = $('chips');
   if (list.join('\n') === [...box.children].map((b) => b.textContent).join('\n')) return;
   box.replaceChildren(...list.map((words) => {
@@ -542,5 +549,5 @@ addEventListener('resize', () => {
 shuffleIdeas();
 renderChips();
 render();
-document.fonts.ready.then(render); // the bar is as wide as its words, so it needs the real letters
+document.fonts.ready.then(() => (renderChips(), render())); // the bar is as wide as its words, so it needs the real letters
 bobApi.send('island:ready');
