@@ -13,7 +13,7 @@ const INSTRUCTIONS = `You are Bob, a first-rate personal assistant living at the
 Call \`do\` with one command per line. Each line runs the instant you finish it, so put the first useful command first. Then you see the result: a full screenshot, or only the parts that changed (the numbers along their edges are positions in the full screenshot).
 - When a request takes more than one quick step, make the first line a \`say\` with what you are about to do, under 8 words ("say Sure, pulling up your email."). Once is enough; never narrate clicks.
 - Think the whole job through before the first move: what the finished result looks like, where the information is, the shortest route there. Every call costs the user time and money, so put in it every command whose target you can already see or name: click a field, type, press enter, all in one call.
-- Go on across screens that are not there yet when you know the route: by address, keys and \`press\`, with \`expect\` in between. End the call only where you have to see something to decide.
+- Go on across screens that are not there yet when you know the route: by address, keys and \`press\`, with an \`expect\` of words that only the new screen has before the lines that need it. End the call only where you have to see something to decide.
 - Three or more stages: start with \`plan\`, for example "plan Open the site | Find the flight | Compare prices", and write \`step 2\` as you move on, up to the last one. A stage may end in words that show it is finished: Add two pairs [2 items].
 - Take the obvious next step without being asked and pick sensible defaults. \`ask\` only when a wrong guess would waste their time. Mention what matters to their request, such as an error or a clash.
 - X Y are pixels in the full screenshot, at the centre of the target. Give clicks a short label.
@@ -48,7 +48,7 @@ write TEXT             formatted text at the cursor: \\n between lines, # and ##
 paste TEXT             plain text or code at the cursor, exactly as written. \\n new line, \\t tab
 cell B7                in a spreadsheet: jump there, or select A1:C10
 fill A1 a\\tb\\nc\\td   enters rows from that cell on. \\t next column, \\n next row, formulas start with =
-note FACT              keep it for later in this job, with where it came from
+note FACT              keep it for later in this job
 until WORDS | WORDS    wait until one of these appears in the window or its title, up to 15 seconds
 wait MS                only while a page is visibly still loading
 zoom X Y W H           a sharp close-up, when text is too small to read
@@ -93,13 +93,14 @@ const TOOL = {
 };
 
 // Each goes along once in a conversation: when the request says so (`asked`),
-// with one of these programs in front (`apps`), or when Bob gets nowhere (`stuck`).
+// with one of these programs in front (`apps`), when Bob gets nowhere (`stuck`),
+// or when the user speaks in the middle of a job (`interrupted`).
 const NOTES = [
   {
     key: 'obstacles',
     stuck: true,
     title: /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify|welcome to (?:google |microsoft )?(?:chrome|edge))/i,
-    text: `Ways past what is in the way. Sign-in or welcome screen: look for "Stay signed out", "Not now", "Skip", "Continue without an account", "Use without an account", "Maybe later" or the X; if there is none, open the page's address directly in a new tab. "Who's using Chrome?": click the user's own profile (the first real one, not Guest or Add), or run \`open ADDRESS in chrome\`, which skips it. "Choose an account" when the task does need it: take the only one, or ask which. Cookies: "Reject all" or "Only necessary". Pop-ups: close them or press esc. Blank or loading page: \`wait\`. Error page: key f5 once, then another address or site. Click missed: \`zoom\` in and aim again, \`press\` the words on the button, or use the keyboard (tab, enter, arrows). Wrong window in front: \`focus\` the right one. Still nothing: another site, another app, a menu, or a search for how it is done.`,
+    text: `More ways past what is in the way. No way out on a sign-in or welcome screen: open the page's address directly in a new tab. "Who's using Chrome?": click the user's own profile (the first real one, not Guest or Add), or run \`open ADDRESS in chrome\`, which skips it. "Choose an account" when the task does need it: take the only one, or ask which. Blank or loading page: \`wait\`. Error page: key f5 once, then another address or site. Click missed: \`zoom\` in and aim again, \`press\` the words on the button, or use the keyboard (tab, enter, arrows). Wrong window in front: \`focus\` the right one. Still nothing: another site, another app, a menu, or a search for how it is done.`,
   },
   {
     key: 'drawing',
@@ -116,7 +117,7 @@ const NOTES = [
     key: 'sheets',
     apps: ['excel', 'excelweb', 'gsheets'],
     asked: /\b(?:spreadsheet|sheet|table|budget|formula|column|csv)\b/i,
-    text: `Good spreadsheets: \`read\` before you change anything. Headers in row 1, one fact per cell, formulas rather than typed results, sensible number formats. Never write over cells that hold something unless asked. Check afterwards for #REF!, #N/A, #VALUE! or ####.`,
+    text: `Good spreadsheets: headers in row 1, one fact per cell, formulas rather than typed results, sensible number formats. Check afterwards for #REF!, #N/A, #VALUE! or ####.`,
   },
   {
     key: 'emails',
@@ -135,12 +136,12 @@ const NOTES = [
     asked: /\b(?:research|find out|compare|look (?:it |this |that )?up|look into|cheapest|best|reviews?|latest|sources?|prices?)\b/i,
     text: `Good research: open the sources, never answer from search snippets alone when it matters. Say where a figure comes from and how recent it is. If you are unsure or sources disagree, say so.`,
   },
-  ...PACKS.filter((p) => p.when && p.section).map((p) => ({ key: p.name, asked: p.when, text: p.section.trim() })),
+  ...PACKS.filter((p) => p.when && p.section).map((p) => ({ key: p.name, ...(p.when === 'interrupted' ? { interrupted: true } : { asked: p.when }), text: p.section.trim() })),
 ];
 
 /** The notes that apply now and that the model doesn't have yet. */
-function notesFor({ text = '', app = '', title = '', stuck = false }, has = new Set()) {
-  return NOTES.filter((n) => !has.has(n.key) && ((stuck && n.stuck) || (app && n.apps?.includes(app)) || (text && n.asked?.test(text)) || (title && n.title?.test(title))));
+function notesFor({ text = '', app = '', title = '', stuck = false, interrupted = false }, has = new Set()) {
+  return NOTES.filter((n) => !has.has(n.key) && ((stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || (text && n.asked?.test(text)) || (title && n.title?.test(title))));
 }
 
 module.exports = { INSTRUCTIONS, TOOL, NOTES, notesFor };

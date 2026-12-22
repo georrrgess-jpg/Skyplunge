@@ -104,6 +104,18 @@ test('one sentence, one taker: who gets what with nothing going on, during a job
   assert.deepEqual(wrong.filter(Boolean), []);
 });
 
+test('of all the commands he does on the spot, none is taken by the list, the jobs or the books', async (t) => {
+  const b = await ready(t);
+  for (const title of ['Milk', 'Call Sam']) b.list.add({ title });
+  const said = ['tuned', 'held', 'fresh', 'everyday'].flatMap((f) => Object.values(require(`./corpus/${f}.json`)).flatMap((x) => (typeof x[0] === 'string' ? [x] : x)));
+  const here = said.filter(([, want]) => want !== 'model' && !want.startsWith('='));
+  assert.ok(here.length > 800, `${here.length} commands`);
+  for (const running of [false, true]) {
+    const taken = here.filter(([text]) => b.talk.skills.some((s) => s.match(text, { running, wasAsked: false, spoken: true })));
+    assert.deepEqual(taken.map(([text]) => text), []);
+  }
+});
+
 test('“stop” silences a timer, leaves a reminder that is still to be done, and takes back his question', async (t) => {
   const b = await ready(t);
   const ring = (task) => (b.runner.due(b.list.add(task), Date.now()), b.list.items[0].id);
@@ -223,4 +235,28 @@ test('a route that has proven itself costs nothing, and he says so', async (t) =
   assert.deepEqual([b.requests.length, spent()], [0, 0]);
   await b.talk.submit('how much did that cost');
   assert.match(b.captions.at(-1), /^Nothing\. I did that on this PC/);
+});
+
+test('what is rarely needed is only told when it applies, and the part that always goes along stays small', async (t) => {
+  // 1.3.0 sent 12,724 characters every time.
+  assert.ok(INSTRUCTIONS.length < 12724 * 0.8, `${INSTRUCTIONS.length} characters`);
+  const RARE = { repeat: /The same thing many times: write/, more: /What they say while you work corrects the job/ };
+  for (const re of Object.values(RARE)) assert.doesNotMatch(INSTRUCTIONS, re);
+  for (const op of ['expect', 'if', 'each', 'repeat', 'aside', 'press #14', 'set', 'list', 'task']) assert.match(INSTRUCTIONS, new RegExp(`^${op} `, 'm'), `the model has to know of ${op}`);
+  const b = await ready(t);
+  const said = (i) => JSON.stringify(b.requests[i].input.filter((x) => x.role !== 'developer'));
+  await b.talk.submit('make the title of this page bold');
+  await b.idle();
+  assert.doesNotMatch(said(0), RARE.repeat);
+  await b.talk.submit('rename every file in this folder to its date');
+  await b.idle();
+  assert.match(said(1), RARE.repeat);
+  await working(b);
+  b.script.push({ text: 'later Trip: write to Ana about the trip\n' }, { text: 'done The letter is ready.\n' });
+  b.say('Oh, and write to Ana about the trip.');
+  for (let i = 0; i < 200 && b.requests.length < 4; i++) await sleep(5);
+  await sleep(20);
+  assert.match(said(3), RARE.more);
+  assert.ok(b.talk.jobs.queue.concat(b.talk.jobs.current).some((j) => j?.title === 'Trip'), 'and it can put it in line');
+  b.talk.stopEverything();
 });

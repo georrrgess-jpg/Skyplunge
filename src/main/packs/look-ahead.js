@@ -58,17 +58,15 @@ const ops = {
 
 module.exports = {
   order: 10,
-  brief: `expect WORDS | WORDS   go on as soon as the next screen shows one of these. If it does not come, the rest of the call is dropped and you see why
-if WORDS: COMMAND      only if these words are in view. For what may get in the way: if Reject all: press Reject all. Also: unless WORDS: COMMAND`,
-  section: `# Looking ahead
-Write a route you know in one call, across screens. Put an \`expect\` with words that only the new screen has before the lines that need it:
+  brief: `expect WORDS | WORDS   go on as soon as the next screen shows one of these. If none comes, the rest of the call is dropped and you see why
+if WORDS: COMMAND      only if these words are in view, for what may get in the way. Also: unless WORDS: COMMAND`,
+  section: `A route in one call:
 open outlook.com/calendar
 if Accept: press Accept
 expect New event
 press New event
 expect Add a title
-type Dentist
-Stop early only where you must look to decide.`,
+type Dentist`,
   ops,
   times,
 };

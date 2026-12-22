@@ -5,7 +5,9 @@
 //     order: 50,             // where its lines come in the instructions; keep it fixed, the prompt cache depends on it
 //     brief: 'name ARGS   what it does',        // lines for the "# Commands" part of the instructions
 //     section: '# Heading\n...',                // optional, a part of its own; keep it very short
-//     when: /\bdraw\b/i,                        // optional: the section goes along once with requests that match, instead of always
+//     when: /\bdraw\b/i,                        // optional: the section goes along once with requests that match, instead of always;
+//                                              // 'interrupted': once the user says something in the middle of a job
+//     // Reading the core again costs 0.05 a step and a note 1.25 once, so what most requests need is cheaper without `when`.
 //     ops: {
 //       name: {
 //         hands: true,       // it uses the mouse or keyboard, so it waits for the user to let go first

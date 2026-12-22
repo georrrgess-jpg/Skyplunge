@@ -331,10 +331,10 @@ const begin = async (agent, cmd, { batch }) => {
 
 module.exports = {
   order: 20,
-  brief: `each A | B | C         does the lines after it, up to "end", for every item. {item} is the item, {n} its number. Items with parts: each old.txt ; new.txt | a.txt ; b.txt gives {1} and {2}
-repeat N               the lines up to "end", N times. Also: repeat 30 until WORDS`,
-  section: `# The same thing many times
-Never go turn by turn. Write the steps once with \`each\` or \`repeat\`, by name and keyboard; every round is checked. It pauses at the first surprise, and \`resume\` goes on. For something risky, put one \`confirm\` first that names the number: "confirm Delete these 12 files?"`,
+  brief: `each A | B | C         does the lines after it, up to "end", for every {item}. For the same thing many times, instead of going turn by turn
+repeat N               the lines up to "end", N times`,
+  when: /\b(?:all|each|every|both|several|multiple|many|rest|remaining|one by one|times|twice|repeat\w*|until|lists?)\b|\b(?:\d{1,3}|three|four|five|six|seven|eight|nine|ten|dozen|twenty|fifty|hundred) (?:[a-z]+ ){0,2}[a-z]+s\b/i,
+  section: `The same thing many times: write the steps once with \`each\` or \`repeat\`, by name and keyboard; every round is checked. {n} is the number of the item. Items with parts: each old.txt ; new.txt | a.txt ; b.txt gives {1} and {2}. Also: repeat 30 until WORDS. It pauses at the first surprise, and \`resume\` goes on. For something risky, put one \`confirm\` first that names the number: "confirm Delete these 12 files?"`,
   ops: {
     each: { parse: each, describe: () => '', run: begin },
     repeat: { parse: repeat, describe: () => '', run: begin },

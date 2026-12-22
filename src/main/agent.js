@@ -517,7 +517,7 @@ class Agent extends EventEmitter {
     const items = seen && String(seen.hwnd) === String(front?.id) ? seen.items : [];
     const lines = [
       ...advice({ front: here, texts: asked || wish, wish, trouble, items, has: this.guided }),
-      ...notesFor({ text: asked || wish, app: appOf(here), title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 }, this.guided).map((n) => ({ key: n.key, text: `[${n.text}]` })),
+      ...notesFor({ text: asked || wish, app: appOf(here), title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2, interrupted: this.interrupted }, this.guided).map((n) => ({ key: n.key, text: `[${n.text}]` })),
     ];
     this.guidesSent = lines.map((l) => l.key);
     return lines.map((l) => l.text);
