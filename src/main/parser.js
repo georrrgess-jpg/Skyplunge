@@ -199,11 +199,17 @@ function parseLine(raw) {
       return { op };
     default:
       if (OPS.has(op)) return { ...OPS.get(op).parse(rest, unescapeText), op };
+      {
+        // "1. open notepad", "- click 100 200 OK", "`type hello`" and "type: hello" are plain enough.
+        const bare = trimmed.replace(/^(?:[-*•]|\d{1,2}[.)])\s+/, '').replace(/^`+([^`]+)`+$/, '$1').replace(/^([a-z]+):\s+/i, '$1 ');
+        if (bare !== trimmed && isCommand(bare)) return parseLine(bare);
+      }
       throw new Error(`unknown command "${op}"`);
   }
 }
 
 const COMMANDS = new Set('click double right middle move drag scroll type key tab cell fill write paste read until file wait open focus press plan step circle zoom box highlight line arrow pen stroke note bubble text style say done ask confirm screen clear look watch screenshot ignore'.split(' '));
+const isCommand = (line, op = /^\S*/.exec(line)[0].toLowerCase()) => COMMANDS.has(op) || OPS.has(op);
 const SPEAKING = /^(?:say|done|ask|confirm|type|write|fill|paste|note)$/; // what follows is free text, which may well hold an arrow
 const ARROW = /-+>|→|=>/;
 const COUNTING = /^(?:click|double|right|middle|move|drag|scroll|wait|step|circle|zoom|box|highlight|line|arrow|pen|stroke|bubble|text|screen)$/; // these begin with a number

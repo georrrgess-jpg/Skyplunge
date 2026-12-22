@@ -33,6 +33,17 @@ module.exports = (ctx) => {
   }
 
   // --- making itself heard ------------------------------------------------------------
+  /** An "okay" that may just as well be for what rang a moment ago is not a yes to a question that has only just come up. */
+  talk.meant = (text) => {
+    const rang = /^(?:ok(?:ay)?|alright|all right|got it|thanks|thank you)\W*$/i.test(text.trim()) ? runner.heard().filter((id) => Date.now() - runner.live.get(id).heard < 8000) : [];
+    if (!rang.length) return false;
+    rang.forEach((id) => runner.dismiss(id));
+    tell('Okay, that’s the reminder. And my question?');
+    return true;
+  };
+
+  let counting = false; // a task is about to begin
+  const now = () => (counting ? { state: 'soon', detail: 'About to start' } : { state: (talk.active && talk.state) || 'ready', detail: '' });
   const shown = new Set(); // Electron forgets notifications that nobody holds
   function notify(title, body, id) {
     if (!Notification.isSupported()) return;
@@ -49,7 +60,7 @@ module.exports = (ctx) => {
     if (!talk.active) {
       clearTimeout(nodding);
       toIsland('mode', { typing: false, voice: false, muted: false });
-      toIsland('state', { state: 'ready', detail: '' });
+      toIsland('state', now());
       nodding = setTimeout(sleepOn, 6000 + text.length * 90);
     }
     talk.emit('caption', { kind: 'say', text, voice: talk.speaking ? '' : voice });
@@ -68,7 +79,10 @@ module.exports = (ctx) => {
   const runner = new Runner({
     list, agent, talk, settings, presence, notify, tell, costs,
     h12: () => !h24,
-    chime: (kind) => panel.send('chime', kind),
+    chime: (kind) => {
+      panel.create();
+      panel.ready ? panel.send('chime', kind) : panel.onReady.push(() => panel.send('chime', kind));
+    },
     wake: () => {
       clearTimeout(nodding);
       return ctx.wake ? ctx.wake({ quiet: true }) : talk.start({ voice: false });
@@ -102,6 +116,7 @@ module.exports = (ctx) => {
   talk.use(skill);
   // "Never mind" right after a new task takes it back. The session has already dealt with the stop itself.
   talk.on('transcript', ({ text, final }) => {
+    if (/\b(?:remind|tasks?|timer|alarm|to-?dos?|(?:my|the) list)\b/i.test(text)) panel.create(); // so that it is there by the end of the sentence
     const { touched } = skill;
     if (!final || !touched?.made?.length || Date.now() - touched.at > UNDO_TALK_MS || talk.request !== touched.request) return;
     if (!/^(?:no,? |oh,? |sorry,? )?(?:cancel(?: that| it)?|never ?mind|forget (?:it|that)|scratch that)[.!]*$/i.test(text.trim())) return;
@@ -113,6 +128,7 @@ module.exports = (ctx) => {
   talk.on('stopped', (busy) => {
     skill.asked = null; // whatever he wanted to know about a task
     if (!busy) runner.hush();
+    runner.callOff();
   });
 
   /** Several cards have gone at once, or one that was not deleted by hand. The panel says so, with an undo. */
@@ -146,6 +162,13 @@ module.exports = (ctx) => {
   list.on('change', changed);
   panel.on('opening', refresh); // "tomorrow" may have become "today" since
   runner.on('change', changed);
+  // While it says "in ten seconds" the bar has its red button, and Escape twice is heard, also when Bob is asleep.
+  runner.on('change', () => {
+    if (counting === !!runner.soon()) return;
+    counting = !counting;
+    if (counting || talk.active || nodding) toIsland('state', now()); // else he has gone back to sleep
+    if (!talk.active) counting ? input.startWatching() : input.stopWatching();
+  });
 
   // --- the clock --------------------------------------------------------------------------------
   clock.on('due', (task, at) => {
@@ -312,7 +335,7 @@ module.exports = (ctx) => {
   };
 
   const starting = setTimeout(() => {
-    panel.create();
+    if (list.open().length) panel.create(); // a hidden page takes a hundred megabytes, so there is none without a task
     if (list.panel.pinned && list.open().length) panel.open();
     // What rang before Bob was closed still waits for its answer.
     for (const t of list.items) if (t.rang && !t.done) runner.set(t.id, { state: 'ringing', text: `Since ${clockText(new Date(t.rang).getHours() * 60 + new Date(t.rang).getMinutes(), !h24)}`, at: t.rang });
@@ -345,6 +368,8 @@ module.exports = (ctx) => {
     count: () => list.count(),
     open: (options) => panel.open(options),
     close: () => panel.close(),
+    /** Where the list is on the screen, or null when it is put away. */
+    seen: () => panel.seen(),
     inside: { list, clock, runner, panel, skill, presence, tell, refresh }, // for tests
   };
 };

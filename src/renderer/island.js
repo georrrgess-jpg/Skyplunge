@@ -23,7 +23,7 @@ const REST = {
   error: () => 'Something went wrong',
 };
 const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Turn up the volume', 'Summarize this page'];
-const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking']);
+const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking', 'soon']);
 
 // ------------------------------------------------------------------ size ---
 const ruler = document.createElement('canvas').getContext('2d');
@@ -77,6 +77,7 @@ function renderPlan() {
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 const SAYS = { running: 'Working on it', waiting: 'Up next', background: 'In the background', done: 'Done', failed: 'Didn’t work' };
 function renderJobs() {
+  const next = jobs.find((j) => j.state === 'waiting');
   $('jobs').replaceChildren(...jobs.slice(0, 6).map((j) => {
     const li = document.createElement('li');
     const known = j.state in SAYS ? j.state : 'waiting';
@@ -84,7 +85,7 @@ function renderJobs() {
     const lamp = Object.assign(document.createElement('i'), { className: 'lamp' });
     const words = document.createElement('span');
     words.append(Object.assign(document.createElement('b'), { textContent: j.title }));
-    if (known !== 'done' || j.detail) words.append(Object.assign(document.createElement('small'), { textContent: j.detail || SAYS[known] }));
+    if (known !== 'done' || j.detail) words.append(Object.assign(document.createElement('small'), { textContent: j.detail || (known === 'waiting' && next && j !== next ? 'Then' : SAYS[known]) }));
     li.append(lamp, words);
     if (known !== 'done' && known !== 'failed') {
       const x = Object.assign(document.createElement('button'), { className: 'icon-btn', innerHTML: CROSS, title: 'Drop this' });
@@ -161,7 +162,7 @@ function render() {
   const live = !!transcript && (hearing || state === 'ready');
   if (live) setLine(transcript, { live: true });
   else if (plan && ['acting', 'thinking', 'drawing'].includes(state)) setLine(plan.steps[plan.at - 1]);
-  else if (['acting', 'watching', 'drawing'].includes(state)) setLine(detail || 'Working');
+  else if (['acting', 'watching', 'drawing', 'soon'].includes(state)) setLine(detail || 'Working');
   else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
   line.classList.toggle('dim', shown && state === 'ready' && !live); // the answer is what to read now
 
@@ -210,8 +211,8 @@ function render() {
   size = { w, h: open ? Math.min($('drawerIn').offsetHeight, innerHeight - 100) : 0 };
   island.style.setProperty('--h', `${size.h}px`);
 
-  bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state);
-  thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
+  bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state === 'soon' ? 'ready' : state);
+  thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
   report();
 }
 

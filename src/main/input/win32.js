@@ -29,6 +29,7 @@ const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadPr
 const GetWindow = user32.func('intptr __stdcall GetWindow(intptr hwnd, uint32 cmd)');
 const GetTopWindow = user32.func('intptr __stdcall GetTopWindow(intptr hwnd)');
 const PostMessageW = user32.func('bool __stdcall PostMessageW(intptr hwnd, uint32 msg, intptr w, intptr l)');
+const SetPropW = user32.func('bool __stdcall SetPropW(intptr hwnd, str16 name, intptr value)');
 const GetDpiForWindow = user32.func('uint32 __stdcall GetDpiForWindow(intptr hwnd)');
 const GetWindowRect = user32.func('bool __stdcall GetWindowRect(intptr hwnd, _Out_ int32 *rect)');
 const GetClientRect = user32.func('bool __stdcall GetClientRect(intptr hwnd, _Out_ int32 *rect)');
@@ -303,4 +304,7 @@ function area(id) {
   return { x: p[0], y: p[1], w: r[2], h: r[3] };
 }
 
-module.exports = { frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+/** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
+const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
+
+module.exports = { letClick, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

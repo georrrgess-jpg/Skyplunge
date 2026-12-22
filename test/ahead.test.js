@@ -426,3 +426,11 @@ test('rounds that only copy or look things up are not taken for a standstill', a
   await r.idle();
   assert.match(r.lastText(), /did not change in that round/);
 });
+
+test('a list for a round may have commas, as long as there is no bar', () => {
+  const items = (line) => parseLine(line).items.map((x) => x[0]);
+  assert.deepEqual(items('each Alice, Bob, Carol'), ['Alice', 'Bob', 'Carol']);
+  assert.deepEqual(items('each Alice, Bob and Carol: press {item}'), ['Alice', 'Bob', 'Carol']);
+  assert.deepEqual(items('each Doe, Jane | Smith, John'), ['Doe, Jane', 'Smith, John']);
+  assert.deepEqual(items('each report.pdf'), ['report.pdf']);
+});

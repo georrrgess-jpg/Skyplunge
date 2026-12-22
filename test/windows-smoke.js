@@ -447,8 +447,32 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await sleep(400);
     check('a click beside the diagram reaches the program underneath', under.getTitle() === 'clicked', under.getTitle());
     under.destroy();
+    // Its buttons, while another program has the keyboard.
+    const cross = await board.webContents.executeJavaScript(`(() => { const r = document.querySelector('[data-act="close"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const pressAt = async (win, p) => {
+      const at = { x: Math.round(win.getBounds().x + p.x), y: Math.round(win.getBounds().y + p.y) }, dot = process.platform === 'win32' ? require('electron').screen.dipToScreenPoint(at) : at;
+      backend.moveTo(dot.x, dot.y);
+      input.bobMovedLast = false; // the user's own hand
+      await sleep(500);
+      backend.button('left', true);
+      await sleep(40);
+      backend.button('left', false);
+      await sleep(600);
+    };
+    await pressAt(board, cross);
+    check('a click on its cross closes the board', !parts.canvas.current(), `focus ${input.foregroundTitle()}`);
     parts.canvas.close();
     await sleep(700);
+    // His face wakes him, whatever program is in front, and leaves the keyboard there.
+    rest();
+    await sleep(500);
+    const front = input.foregroundTitle();
+    await pressAt(windows().island, await windows().island.webContents.executeJavaScript(`(() => { const r = document.getElementById('face').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
+    check('a click on his face wakes him over another program', talk.active, `${front} > ${input.foregroundTitle()}`);
+    rest();
+    await sleep(400);
+    await wake({ keyboard: false });
+    await sleep(300);
 
     // Bob must not see himself. Then unprotect him for the photo album.
     talk.emit('approval', { question: 'Send “Running ten minutes late, sorry!” to Dana?' });

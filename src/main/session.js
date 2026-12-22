@@ -178,6 +178,9 @@ class Session extends EventEmitter {
 
   setState(state, detail = '') {
     if (!this.active) return;
+    // A picture that is still being made keeps him busy, and the red button in reach.
+    const job = !this.agent.running && this.agent.studio?.job;
+    if (state === 'ready' && job && !job.stop.signal.aborted) [state, detail] = ['drawing', 'Drawing'];
     this.state = state;
     this.emit('state', { state, detail });
   }
@@ -258,8 +261,8 @@ class Session extends EventEmitter {
 
   /** Double Escape, the Stop button, or saying "stop". */
   stopEverything() {
-    if (!this.active) return;
-    const wasBusy = [this.agent.running || this.busy > 0, this.jobs.clear()].some(Boolean); // what was waiting is off as well
+    if (!this.active) return void this.emit('stopped', false); // a task may just be about to begin
+    const wasBusy = [this.agent.running || this.busy > 0 || !!this.agent.studio?.job, this.jobs.clear()].some(Boolean); // what was waiting is off as well
     this.giveUp();
     this.last = null;
     this.early = [];
@@ -269,6 +272,7 @@ class Session extends EventEmitter {
     this.answering?.abort();
     this.clearing?.abort();
     this.agent.halt();
+    this.agent.studio?.job?.stop.abort();
     this.wipe();
     if (wasBusy) this.emit('caption', { kind: 'done', text: 'Stopped.', voice: '' });
     this.asked = false; // whatever he wanted to know, it is off as well
@@ -444,6 +448,7 @@ class Session extends EventEmitter {
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if (a === 'yes' && during !== this.agent.approval) return;
+      if (a === 'yes' && this.meant?.(text)) return; // "okay" to a reminder that was read out just before the question
       if (a === 'yes') return this.agent.answer(true);
       if (a === 'no') return this.agent.answer(false);
       return this.agent.send(text);
@@ -576,10 +581,10 @@ class Session extends EventEmitter {
   }
 
   /** Shows and speaks an answer that is already complete. */
-  say(question, { answer, card, mood, voice }, { stock = false, aside = false } = {}) {
+  say(question, { answer, card, mood, voice, spent }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
     this.told(question, answer);
-    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice });
+    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice, ...(spent ? { spent } : {}) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 

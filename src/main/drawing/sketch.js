@@ -171,14 +171,15 @@ class Sketch {
     return { head: title, lines };
   }
 
-  /** The same facts as another kind, when they fit. @returns whether it was done */
+  /** The same facts as another kind, when they fit. @returns whether it was done, or what the user should know about it */
   turnInto(kind) {
     const { last } = this;
     const plain = { hbar: 'bar', column: 'bar' }[kind] || kind;
     if (!last || (last.kind === kind && plain === kind) || !FAMILIES.some((f) => f.includes(plain) && f.includes(last.kind))) return false;
     this.begin(`edit ${kind}`);
     this.finish();
-    return true;
+    const [, only] = /^a pie shows only [^“]*“(.+)”$/.exec(this.last.problems?.find((p) => /^a pie shows only/.test(p))) || [];
+    return only ? `A pie shows one set of numbers, so this is ${only}.` : this.last.problems?.some((p) => /^a pie shows only/.test(p)) ? 'A pie shows one set of numbers, so this is the first one.' : true;
   }
 
   /** Brings back what was put away. */

@@ -27,9 +27,7 @@ const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea
 async function whole(t, options) {
   const r = rig(t, options);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
-  const heard = new Map(), sent = [], quit = [];
-  let made;
-  const panel = new Promise((resolve) => (made = resolve)); // it is made shortly after the start
+  const heard = new Map(), sent = [], quit = [], made = [];
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }) });
   const ctx = {
@@ -38,7 +36,7 @@ async function whole(t, options) {
     eyes: { current: () => big }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
     windows: () => ({ island: 'island' }),
     makeWindow: (name) => {
-      if (name === 'tasks') made();
+      made.push(name);
       if (name === 'canvas') setImmediate(() => page('canvas:ready'));
       if (name === 'art-easel') setImmediate(() => page('canvas:easelready'));
       return win;
@@ -66,12 +64,12 @@ async function whole(t, options) {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }); // the list may just be saving
   });
   const page = (channel, data) => heard.get(channel.includes(':') ? channel : `tasks:${channel}`)(data);
-  await panel;
-  page('ready');
+  if (!options?.asleep) api.inside.panel.create(); // without a task it is made only when there is need of it
+  if (!options?.asleep) page('ready');
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, api, books, board, studio, ...api.inside, page, sent, last };
+  return { ...r, api, books, board, studio, ...api.inside, page, sent, last, made };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */

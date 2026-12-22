@@ -164,3 +164,15 @@ test('that Bob could do it himself is written on the card for a while, and never
   await sleep(5);
   assert.ok(b.last('tasks:list').items.every((x) => !x.offer), 'nobody else can do that');
 });
+
+test('the window of the list is made only when there is something for it to show', async (t) => {
+  const b = await start(t, { asleep: true });
+  await sleep(30);
+  await b.talk.start();
+  await b.talk.submit('scroll down');
+  assert.ok(!b.made.includes('tasks'), 'a hidden page takes a hundred megabytes');
+  b.talk.emit('transcript', { text: 'remind me to', final: false });
+  assert.deepEqual(b.made.filter((n) => n === 'tasks'), ['tasks'], 'ready by the end of the sentence');
+  b.talk.emit('transcript', { text: 'remind me to call Sam at five', final: false });
+  assert.equal(b.made.filter((n) => n === 'tasks').length, 1);
+});

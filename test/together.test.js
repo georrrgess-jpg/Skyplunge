@@ -219,7 +219,7 @@ test('what is done alongside counts towards the same limit, and is in the books'
   assert.equal(b.captions.at(-1), 'Electric bikes start at 900 dollars.');
   assert.ok(Math.abs(cents() - each) < 0.01, `${cents()} cents`);
   assert.equal(b.talk.cost, b.agent.spent);
-  assert.deepEqual([b.books.last().kind, b.books.last().searches], ['answer', 1], 'not something that was free');
+  assert.deepEqual([b.books.last().bill.going, b.books.last().bill.searches], [false, 1], 'not something that was free');
   // A job's own research is part of what the job cost.
   const told = [];
   b.agent.on('spent', (s) => told.push(s));

@@ -132,6 +132,7 @@ npm run dist     # builds the installer, on Windows
 | `src/main/session.js` | Listening, instant commands, stop and approvals |
 | `src/main/local.js`, `language.js`, `phrases.js`, `names.js` | What people say, and which of it runs instantly |
 | `src/main/facts.js`, `hearing.js`, `system.js` | Units, dates and percentages; names to listen for; volume and brightness |
+| `src/main/safe-file.js` | Saves settings, routes and the like in full or not at all |
 | `src/main/guides.js` | What he knows about each program |
 | `src/main/packs`, `src/main/parts` | Abilities that plug in: commands for the model, and parts with a window of their own |
 | `src/main/jobs.js`, `routines.js`, `src/main/packs/repeat.js`, `look-ahead.js` | Jobs in line and side by side, routes he remembers, repeating, thinking ahead |

@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 const { LUNA } = require('./thrift');
+const { writeSync } = require('./safe-file');
 
 const DEFAULTS = {
   pace: 'smart', // smart | fast | careful | saver
@@ -18,6 +19,7 @@ const DEFAULTS = {
   town: '', // for the weather; empty to go by the clock's time zone
   units: 'auto', // auto | c | f
   budget: 1,
+  wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   instructions: '',
   launchAtLogin: false,
   onboarded: false,
@@ -59,8 +61,7 @@ class Settings {
   }
 
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify({ ...this.values, secret: this.secret }, null, 2), { mode: 0o600 });
+    writeSync(this.file, JSON.stringify({ ...this.values, secret: this.secret }, null, 2));
   }
 
   pace() {

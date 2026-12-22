@@ -73,6 +73,12 @@ class Panel extends EventEmitter {
     this.win.setAlwaysOnTop(true, 'screen-saver', 2);
   }
 
+  /** The part of it that the user sees, on the screen, or null. */
+  seen() {
+    const { rect: r, at } = this;
+    return this.shown && r ? { x: at.x - PAD + r.x, y: at.y - PAD + r.y, width: r.width, height: r.height } : null;
+  }
+
   send(channel, data) {
     this.ctx.send(this.win, `tasks:${channel}`, data);
   }

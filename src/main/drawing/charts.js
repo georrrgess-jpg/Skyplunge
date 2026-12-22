@@ -18,10 +18,12 @@ const TIME = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|th
  * @returns { about, series: [names], rows: [{ label, v: [numbers or null], color, group }], show(value) }
  */
 function readData(lines, problems, { pairs = false, one = false } = {}) {
-  const { about, rows: raw } = body(lines, { meta: ['x', 'y', 'goal', 'target', 'series', 'labels', 'categories', 'legend', 'unit', 'units', 'total', 'min', 'max'] });
+  let { about, rows: raw } = body(lines, { meta: ['x', 'y', 'goal', 'target', 'series', 'labels', 'categories', 'legend', 'unit', 'units', 'total', 'min', 'max'] });
   const samples = [], rows = [];
   let series = list(about.series || about.legend || '').map((s) => item(s)), group = null, odd = 0;
   const across = list(about.x || about.labels || about.categories || '');
+  // "2024, 2025" above everything else are the columns, though they look like numbers.
+  if (!series.length && !pairs && raw.length > 1 && /^\|?\s*(?:19|20)\d\d(?:\s*[,|]\s*(?:19|20)\d\d)+\s*\|?$/.test(raw[0].text)) [series, raw] = [raw[0].text.match(/\d{4}/g).map((s) => item(s)), raw.slice(1)];
   const read = raw.filter(({ text: line }) => !/^\|?[\s|:-]*-{2,}[\s|:-]*$/.test(line)).map(({ text: line }) => ({ line, ...valueRow(line) }));
   const unsure = fasten(read.filter((r) => r.cells.some((c) => readNumber(c))), pairs ? 2 : series.length || (across.length > 1 ? across.length : one ? 1 : 0)).some((r) => r.loose && r.cells.length > 1);
   for (const { line, name, cells } of read) {
@@ -327,7 +329,10 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   const t = scene.theme, d = readData(lines, problems, { one: true });
   let rows = d.rows.filter((r) => r.v[0] > 0).map((r) => ({ ...r, value: r.v[0] }));
   if (d.rows.length === 1 && d.series.length > 1) rows = d.series.map((s, i) => ({ label: s.label, color: s.color, value: d.rows[0].v[i] })).filter((r) => r.value > 0);
-  if (d.rows.length > 1 && d.series.length === d.rows[0].v.length && d.rows.every((r, i) => !i || r.v.length === 1) === false && d.rows.length > 1 && d.series.some((s) => s.label)) problems.push('a pie shows only the first number of each line');
+  // Of several numbers a line it can show only one, and then it has to say which.
+  const several = d.rows.length > 1 && d.series.length > 1 && d.rows.some((r) => r.v.length > 1), only = several && !/^Series \d+$/.test(d.series[0].label) ? d.series[0].label || '' : '';
+  if (several) problems.push(`a pie shows only the first number of each line${only ? `, “${only}”` : ''}`);
+  if (only && !head.title.toLowerCase().includes(only.toLowerCase())) head = { ...head, title: head.title ? `${head.title}: ${only}` : only };
   if (!rows.length) throw nothing('a pie');
   if (d.rows.length > rows.length) problems.push('a pie cannot show zero or negative numbers');
   const total = rows.reduce((a, r) => a + r.value, 0);

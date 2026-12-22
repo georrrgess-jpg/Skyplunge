@@ -109,7 +109,10 @@ function boardSkill({ board, sketch, talk, agent, input }) {
     view: async (how) => (board.view(how), ''),
     look: async (dark) => (board.look(dark), ''),
     // Null passes the wish on to the model, for whom it may still make sense.
-    kind: async (kind) => (sketch?.turnInto(kind) ? '' : null),
+    kind: async (kind) => {
+      const done = sketch?.turnInto(kind);
+      return done ? (done === true ? '' : done) : null;
+    },
     turn: async () => (sketch?.turn() ? '' : null),
     again: async () => (sketch?.again() ? '' : null),
     insert: async () => {

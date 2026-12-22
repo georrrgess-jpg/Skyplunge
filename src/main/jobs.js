@@ -9,6 +9,7 @@ const { SEARCH_USD } = require('./openai');
 const { textTokens } = require('./sight');
 const { VERBS } = require('./asked');
 const { CHECKS, placeOf } = require('./routines');
+const { short, lower, aloud } = require('./tasks/words');
 
 const SIDE_BY_SIDE = 2;
 const MOST_WAITING = 12;
@@ -32,10 +33,7 @@ const ASIDE_BRIEF = `You are the second pair of hands of Bob, an assistant on th
 
 const tidy = (t) => t.trim().replace(/[‘’]/g, "'").replace(/[.!\s]+$/, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const titleOf = (text) => {
-  const t = capital(clean(text) || text.trim());
-  return t.length > 44 ? `${t.slice(0, 43).trimEnd()}…` : t;
-};
+const titleOf = (text) => short(capital(clean(text) || text.trim()), 44);
 
 // --- what new speech means while a job is running -----------------------------------
 const DONE = '(?:done|finished|over|through|complete|completed)';
@@ -263,7 +261,7 @@ class Jobs {
     if (i >= 0) this.queue.splice(i, 1);
     const aside = this.asides.find((j) => j.id === id);
     if (aside) {
-      aside.ctl?.abort();
+      this.leave(aside);
       this.asides = this.asides.filter((j) => j !== aside);
       this.side();
     }
@@ -276,11 +274,16 @@ class Jobs {
     this.show();
   }
 
+  leave(aside) {
+    aside.ctl?.abort();
+    if (aside.spent) aside.spent.going = false;
+  }
+
   clear() {
     const had = this.busy;
     clearTimeout(this.timer);
     this.queue = [];
-    this.asides.forEach((j) => j.ctl?.abort());
+    this.asides.forEach((j) => this.leave(j));
     this.asides = [];
     this.recent = [];
     this.starting = null;
@@ -335,8 +338,8 @@ class Jobs {
   status() {
     const { current, detail, stage, queue, asides } = this;
     const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and then ${a.at(-1)}` : a[0]);
-    const low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
-    const parts = [`I’m still on “${current?.title || 'your last request'}”${stage ? `, now at “${low(stage)}”` : detail ? `, ${detail}` : ''}.`];
+    const low = (s) => lower(aloud(s));
+    const parts = [`I’m still on “${aloud(current?.title || 'your last request')}”${detail ? `, ${detail}` : ''}${stage ? `: “${stage}”` : ''}.`];
     if (queue.length) parts.push(`After that: ${list(queue.slice(0, 3).map((j) => low(j.title)))}.`);
     if (asides.length) parts.push(`On the side: ${asides.map((j) => low(j.title)).join(' and ')}.`);
     return parts.join(' ');
@@ -351,16 +354,16 @@ class Jobs {
   /**
    * Research or writing that needs no hands.
    * @param own true when the running job asked for it itself, so that only that job hears of it
-   * @returns its id
+   * @returns { id, spent } and what else is known of it
    */
   aside(text, { title = '', own = false } = {}) {
     if (this.asides.length >= 6) throw new Error('six things are going on alongside already');
-    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own };
+    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, spent: { usd: 0, searches: 0, going: true } };
     job.over = new Promise((resolve) => (job.settle = resolve));
     this.asides.push(job);
     this.side();
     this.show();
-    return job.id;
+    return job;
   }
 
   /** Starts as many as may run side by side. */
@@ -390,6 +393,7 @@ class Jobs {
       job.problem = ctl.signal.aborted ? 'it took too long' : e.message;
     } finally {
       clearTimeout(timer);
+      job.spent.going = false;
     }
     if (!this.asides.includes(job)) return job.settle(null); // dropped or stopped
     if (/^\s*SCREEN\b/.test(text)) {
@@ -454,7 +458,9 @@ class Jobs {
     const { thrift } = this.agent;
     const searches = (response.output || []).filter((o) => o.type === 'web_search_call').length;
     const usd = thrift.cost(model, response, 'default') + SEARCH_USD * searches;
-    job.spent = { usd: (job.spent?.usd || 0) + usd, searches: (job.spent?.searches || 0) + searches };
+    job.spent ||= { usd: 0, searches: 0 };
+    job.spent.usd += usd;
+    job.spent.searches += searches;
     if (job.own && thrift.busy) thrift.ledger.usd += usd;
     this.talk.addCost(usd, true);
   }
@@ -579,7 +585,7 @@ class Jobs {
     const { routines } = this.agent;
     const found = sort(text);
     if (found?.kind === 'aside' && this.talk.chat && this.asides.length < 6) {
-      return { care: 'soon', run: async () => (this.aside(found.text), { answer: 'Sure, I’ll look into that on the side.' }) };
+      return { care: 'soon', run: async () => ({ spent: this.aside(found.text).spent, answer: 'Sure, I’ll look into that on the side.' }) };
     }
     if (running && this.current && STATUS.test(text)) return { care: 'now', run: async () => ({ answer: this.status() }) };
     if (running && TELL_ME.test(text)) return { care: 'soon', run: async () => ({ answer: 'Will do.' }) };

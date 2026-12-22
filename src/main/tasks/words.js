@@ -46,6 +46,12 @@ const FLIP = { my: 'your', mine: 'yours', me: 'you', i: 'you', "i'm": 'you’re'
 /** From the user's side to Bob's: "check my email" to "check your email". */
 const yours = (text) => text.replace(/[‘’]/g, "'").replace(/\b(?:i'm|i've|i'll|i'd|my|mine|me|i|myself|am|yours?|our|we|us)\b/gi, (w) => FLIP[w.toLowerCase()] || w).replace(/'/g, '’');
 
+/** As short as `short`, for a sentence that is read out: it ends with a word that can stand at the end. */
+const aloud = (s, n = s.length) => {
+  const cut = short(s, n);
+  return cut.endsWith('…') ? cut.slice(0, -1).replace(/(?:\s+(?:on|at|in|to|from|the|an?|of|for|with|and|or|by|my|your|every|this|that))+$/i, '') : cut;
+};
+
 const ACRONYM = /^(?:[A-Z]{2,}|I\b|I')/;
 /** For the middle of a sentence. Names keep their capital: "Dentist" loses it, "Sam's party" does not. */
 const lower = (title) => (ACRONYM.test(title) || !(isVerb(title) || /^(?:The|A|An|My|Your|Our|Some|All)\b/.test(title)) ? title : title.charAt(0).toLowerCase() + title.slice(1));
@@ -58,7 +64,12 @@ function titleOf(text) {
   return cap(`${cut.slice(0, Math.max(40, cut.lastIndexOf(' '))).replace(/[\s,]+$/, '')}…`);
 }
 
-const short = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+/** No longer than this, cut between two words unless the last one is most of it. */
+function short(s, n = 60) {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n - 1), at = /\s/.test(s[n - 1]) ? n - 1 : cut.search(/\s\S*$/);
+  return `${cut.slice(0, at > n / 2 ? at : n - 1).replace(/[\s,;:–-]+$/, '')}…`;
+}
 const isAlarm = (t) => /^(?:alarm|wake up)$/i.test(t.title);
 
 /** "to call Sam", "about the dentist" */
@@ -80,12 +91,12 @@ const money = (usd) => `$${usd.toFixed(usd % 1 ? 2 : 0)}`;
 function saved(t, { now, h12, guessed = false, ask = false }) {
   const when = inline(whenText(t.when, { now, h12, long: true }));
   if (ask) return `Added. When should I remind you?`;
-  if (!t.when) return t.prompt ? `Saved. Say “run it” or press play and I’ll ${short(yours(lower(t.title)), 70)}.` : `Added “${short(t.title, 50)}” to your list.`;
+  if (!t.when) return t.prompt ? `Saved. Say “run it” or press play and I’ll ${aloud(yours(lower(t.title)), 70)}.` : `Added “${aloud(t.title, 50)}” to your list.`;
   const other = guessed ? ' Tell me if you’d like another time.' : '';
   if (isAlarm(t)) return `Alarm set for ${when.replace(/^on /, '')}.${other}`;
-  if (!t.prompt) return `I’ll remind you ${when} ${about(short(t.title, 70))}.${other}`;
-  const todo = isVerb(t.title) ? `I’ll ${short(yours(lower(t.title)), 70)}` : `I’ll run “${short(t.title, 50)}”`;
+  if (!t.prompt) return `I’ll remind you ${when} ${about(aloud(t.title, 70))}.${other}`;
+  const todo = isVerb(t.title) ? `I’ll ${aloud(yours(lower(t.title)), 70)}` : `I’ll run “${aloud(t.title, 50)}”`;
   return repeats(t.when) ? `${cap(when)}, ${todo}.${other}` : `${todo} ${when}.${other}`;
 }
 
-module.exports = { forBob, canDo, atHome, isVerb, commanding, yours, lower, titleOf, timeFor, saved, short, isAlarm, money, list };
+module.exports = { forBob, canDo, atHome, isVerb, commanding, yours, lower, titleOf, timeFor, saved, short, aloud, isAlarm, money, list };

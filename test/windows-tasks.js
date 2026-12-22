@@ -31,6 +31,7 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
     await sleep(300);
   };
 
+  panel.create(); // without a task there is none yet
   await until(() => panel.ready, 5000);
   await sleep(600);
   const theirs = new Set(list.items.map((t) => t.id)); // whoever runs this may have tasks of their own
@@ -63,51 +64,39 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   panel.win.setContentProtection(true);
   check('Bob does not see his task panel', hidden.reduce((s, v, i) => s + Math.abs(v - seen[i]), 0) > 40, `${hidden} vs ${seen}`);
 
-  // Only a click into a field asks for the keyboard.
-  const ask = (code) => panel.win.webContents.executeJavaScript(`(() => { const r = document.getElementById('text').getBoundingClientRect(), at = [r.x + r.width / 2, r.y + r.height / 2]; return ${code}; })()`);
-  const [x, y] = await ask('at'), seenBy = [], { type } = panel;
-  for (const e of ['focus', 'blur']) panel.win.on(e, () => seenBy.push(e));
-  panel.type = function (on, o) { seenBy.push(`type ${on}`); return type.call(this, on, o); };
-  await go(x - panel.rect.x, y - panel.rect.y);
-  check('the panel feels the user’s mouse', panel.over);
-  const events = [], hear = (_e, i) => /mouse(?:Down|Up)/i.test(i.type) && events.push(`${i.type} ${i.x},${i.y}`);
-  panel.win.webContents.on('input-event', hear);
-  /** Which window takes the click, and whether another way of getting ready for it helps. */
-  const why = async () => {
-    const koffi = require('koffi'), user32 = koffi.load('user32.dll');
-    const POINT = koffi.struct('BobTestPoint', { x: 'long', y: 'long' });
-    const from = user32.func('intptr __stdcall WindowFromPoint(BobTestPoint p)'), top = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 flags)');
-    const style = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, int index)'), cls = user32.func('int __stdcall GetClassNameW(intptr hwnd, _Out_ uint16 *s, int n)'), text = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _Out_ uint16 *s, int n)');
-    void POINT;
-    const read = (fn, h) => { const b = new Uint16Array(120); return String.fromCharCode(...b.subarray(0, fn(h, b, 120))); };
-    const tell = (h) => `${h} "${read(text, h)}" ${read(cls, h)} style ${(style(h, -20) >>> 0).toString(16)}`;
-    const own = Number(panel.win.getNativeWindowHandle().readBigUInt64LE());
-    const state = () => { const at = backend.cursor(), h = Number(from(at)); return `at ${at.x},${at.y} is ${tell(h)}, in ${tell(Number(top(h, 2)))}; the panel is ${tell(own)}, over ${panel.over}, bounds ${JSON.stringify(panel.win.getBounds())}; heard ${events.splice(0).join(' ') || 'nothing'}`; };
-    console.log(`note  1 as it was: ${state()}`);
-    await sleep(1200);
-    await click();
-    console.log(`note  2 after a while: ${state()}, typing ${panel.typing}`);
-    panel.win.setIgnoreMouseEvents(true);
-    await sleep(60);
-    panel.win.setIgnoreMouseEvents(false);
-    await sleep(60);
-    await click();
-    console.log(`note  3 let through once more: ${state()}, typing ${panel.typing}`);
-    panel.win.setFocusable(true);
-    await sleep(60);
-    await click();
-    console.log(`note  4 focusable: ${state()}, typing ${panel.typing}`);
-    for (const d of [-40, -80, -120]) {
-      backend.moveTo(backend.cursor().x, backend.cursor().y + d / 2);
-      await sleep(120);
-      await click();
-      console.log(`note  5 higher up: ${state()}, typing ${panel.typing}`);
-    }
+  // The switch, the bin and the order, by hand, while somebody else has the keyboard.
+  const spotOf = (sel) => page(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const goTo = async (sel) => {
+    const [px, py] = await spotOf(sel);
+    await go(px - panel.rect.x, py - panel.rect.y);
   };
+  const card = (title) => `.card[data-id="${list.items.find((t) => t.title === title).id}"]`;
+  const mine = (title) => list.items.find((t) => t.title === title);
+  parts.tasks.add({ title: 'Open the weather', prompt: 'open bbc.com/weather', when: 'every day at 9 am' });
+  await sleep(700);
+  await goTo(`${card('Open the weather')} .switch`);
+  check('the panel feels the user’s mouse', panel.over);
   await click();
-  check('a click into its field gives it the keyboard', panel.typing && panel.win.isFocused(), `${input.foregroundTitle()}; ${seenBy.join(', ')}; ${await ask("(document.elementFromPoint(...at)?.id || '?') + ', ' + (document.activeElement?.id || '?')")}; ${JSON.stringify([x, y, panel.at, panel.rect])}`);
-  if (!panel.typing && process.platform === 'win32') await why();
-  delete panel.type;
+  check('a click on its switch turns the task off', await until(() => !mine('Open the weather').on), `on: ${mine('Open the weather').on}`);
+  check('...and still takes the keyboard from nobody', input.foreground() === before, input.foregroundTitle());
+  parts.tasks.add({ title: 'Water the plants' });
+  await sleep(700);
+  const order = () => list.open().filter((t) => !theirs.has(t.id)).map((t) => t.title).join(', '), was = order();
+  const [low, high] = was.startsWith('Call Sam') ? ['Water the plants', 'Call Sam'] : ['Call Sam', 'Water the plants'];
+  await goTo(`${card(low)} .words`); // the grip shows when the mouse is on the card
+  const [gx, gy] = await page(`(() => { const r = document.querySelector(${JSON.stringify(card(low))}).querySelector('.extras').lastElementChild.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const [, ty] = await spotOf(card(high));
+  await go(gx - panel.rect.x, gy - panel.rect.y);
+  backend.button('left', true);
+  for (let i = 1; i <= 8; i++) await go(gx - panel.rect.x, gy - panel.rect.y + ((ty - 26 - gy) * i) / 8);
+  backend.button('left', false);
+  check('a card is moved by dragging it', await until(() => order() !== was), `${was} > ${order()}`);
+  await sleep(500);
+
+  // Only a click into a field asks for the keyboard.
+  await goTo('#text');
+  await click();
+  check('a click into its field gives it the keyboard', panel.typing && panel.win.isFocused(), `${input.foregroundTitle()}; typing ${panel.typing}`);
   backend.typeChunk('buy milk tomorrow at noon');
   await sleep(300);
   await press('enter');

@@ -338,6 +338,17 @@ test('a diagram grows while its lines arrive and keeps its identity when it chan
   assert.ok(s.turnInto('pie'));
   assert.match(b.shown.at(-1).source, /^diagram pie Sales/);
   assert.equal(s.turnInto('flow'), false, 'numbers make no flowchart');
+  // A pie of two years would keep quiet about one of them. The years also count without "series:" in front.
+  for (const years of ['series: 2025, 2024', '2025, 2024']) {
+    write(s, 'bar Sales by region', years, 'North: 12, 15', 'South: 8, 11');
+    assert.equal(s.turnInto('pie'), 'A pie shows one set of numbers, so this is 2025.');
+    assert.match(wordsIn(b), /Sales by region: 2025/);
+  }
+  write(s, 'bar Sales by region', 'North: 12, 15', 'South: 8, 11');
+  assert.equal(s.turnInto('pie'), 'A pie shows one set of numbers, so this is the first one.');
+  write(s, 'edit bar', '+ Q2: 15');
+  write(s, 'bar Sales', 'Q1: 12', 'Q2: 15');
+  assert.equal(s.turnInto('pie'), true);
   const light = b.shown.at(-1).svg;
   b.dark = true;
   b.look();

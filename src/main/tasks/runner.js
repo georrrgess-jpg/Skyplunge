@@ -4,7 +4,7 @@
 const EventEmitter = require('events');
 const { kindOf } = require('./list');
 const { repeats, nextAfter, clockText, list: listed, MINUTE } = require('./when');
-const { timeFor, yours, lower, isAlarm, isVerb, short, money } = require('./words');
+const { timeFor, yours, lower, isAlarm, isVerb, short, aloud, money } = require('./words');
 
 const ANNOUNCE_MS = 10000; // to say "not now"
 const ANSWER_MS = 10 * MINUTE; // how long an unattended run waits for a yes
@@ -16,6 +16,7 @@ const OFTEN_MS = 30 * MINUTE; // what comes more often than this is announced ou
 const LEAST_USD = 0.01; // with less than this left for the day there is no point in starting
 const GIVE_UP = 3; // a repeating job that fails this often in a row is switched off
 const LOOK_MS = 150;
+const ASIDE = /^side-/; // the ids of what Bob does on the side
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -54,6 +55,11 @@ class Runner extends EventEmitter {
     return this.jobs.filter((x) => ['running', 'waiting'].includes(x.state));
   }
 
+  /** What goes on without the mouse: a picture that is being made, and research. @param before the ids of what was there already */
+  beside(before) {
+    return !!this.agent.studio?.job || this.jobs.some((x) => ASIDE.test(x.id) && ['waiting', 'background'].includes(x.state) && !before?.has(x.id));
+  }
+
   set(id, patch) {
     if (patch) this.live.set(id, { ...this.live.get(id), ...patch });
     else this.live.delete(id);
@@ -86,12 +92,33 @@ class Runner extends EventEmitter {
     this.ring(task, at);
   }
 
+  /**
+   * Says something that nobody has asked for just now. Never while a question of Bob's is open: an "okay" to
+   * this would be taken as a yes to that. It waits until that is settled.
+   * @param still whether it is worth saying by then
+   * @returns true when it was said at once, else a promise of whether it was said at all
+   */
+  say(line, voice, still = () => true) {
+    if (!this.agent.approval) return this.tell(line, voice), true;
+    return (async () => {
+      for (let calm = 0; calm < 6; calm++) {
+        await sleep(this.LOOK_MS);
+        if (this.agent.approval) calm = 0;
+      }
+      if (still()) this.tell(line, voice);
+      return still();
+    })();
+  }
+
   ring(task, at = this.now()) {
     this.list.mark(task.id, { rang: at });
-    this.set(task.id, { state: 'ringing', text: '', at, heard: this.now(), request: this.talk.request || 0 });
+    this.set(task.id, { state: 'ringing', text: '', at, heard: 0 });
     this.chime(kindOf(task) === 'timer' ? 'timer' : 'reminder');
     const line = timeFor(task);
-    this.tell(line);
+    const rings = () => this.live.get(task.id)?.state === 'ringing' && this.live.get(task.id).at === at;
+    const heard = (said) => said && rings() && this.set(task.id, { heard: this.now(), request: this.talk.request || 0 });
+    const said = this.say(line, undefined, rings);
+    said === true ? heard(true) : said.then(heard);
     if (this.presence() !== 'here') this.notify(kindOf(task) === 'timer' ? 'Time’s up' : task.title, kindOf(task) === 'timer' ? task.title : line, task.id);
   }
 
@@ -148,12 +175,12 @@ class Runner extends EventEmitter {
     const jobs = still.filter(({ task }) => kindOf(task) === 'job');
     for (const { task, at } of still) if (kindOf(task) !== 'job') this.set(task.id, { state: 'ringing', text: `Missed at ${time({ at })}`, at, heard: this.now(), request: this.talk.request || 0 });
     const [one] = still;
-    const name = ({ task }) => (kindOf(task) === 'timer' ? `your ${lower(task.title).toLowerCase()}` : yours(lower(short(task.title, 40))));
+    const name = ({ task }) => (kindOf(task) === 'timer' ? `your ${lower(task.title).toLowerCase()}` : yours(lower(aloud(task.title, 40))));
     this.emit('missed', still.map((s) => s.task.id), jobs.map((s) => s.task.id));
     if (!jobs.length) this.chime('reminder');
-    if (still.length > 1) this.tell(`While I was off, ${still.length} things came up: ${listed(still.slice(0, 3).map(name))}${still.length > 3 ? ' and more' : ''}. ${jobs.length > 1 ? 'Should I do the ones for me now?' : jobs.length ? `Should I ${isVerb(jobs[0].task.title) ? name(jobs[0]) : `run “${short(jobs[0].task.title, 40)}”`} now?` : 'They’re on your list.'}`);
-    else if (jobs.length) this.tell(`I was off at ${time(one)}, when it was time to ${isVerb(one.task.title) ? name(one) : `run “${short(one.task.title, 40)}”`}. Should I do it now?`);
-    else this.tell(kindOf(one.task) === 'timer' ? `Your timer ended at ${time(one)}, while I was off.` : `While I was off, at ${time(one)}, you wanted to be reminded: ${name(one)}.`);
+    if (still.length > 1) this.say(`While I was off, ${still.length} things came up: ${listed(still.slice(0, 3).map(name))}${still.length > 3 ? ' and more' : ''}. ${jobs.length > 1 ? 'Should I do the ones for me now?' : jobs.length ? `Should I ${isVerb(jobs[0].task.title) ? name(jobs[0]) : `run “${short(jobs[0].task.title, 40)}”`} now?` : 'They’re on your list.'}`);
+    else if (jobs.length) this.say(`I was off at ${time(one)}, when it was time to ${isVerb(one.task.title) ? name(one) : `run “${aloud(one.task.title, 40)}”`}. Should I do it now?`);
+    else this.say(kindOf(one.task) === 'timer' ? `Your timer ended at ${time(one)}, while I was off.` : `While I was off, at ${time(one)}, you wanted to be reminded: ${name(one)}.`);
   }
 
   // --- jobs -----------------------------------------------------------------------
@@ -165,6 +192,14 @@ class Runner extends EventEmitter {
     this.queue[asked ? 'unshift' : 'push']({ id, asked, at });
     if (this.current) this.set(id, { state: 'waiting', text: 'Waits for the one before it' });
     this.pump();
+  }
+
+  /** "Stop" just before one begins. Bob may be asleep then, with no session that could end. */
+  callOff() {
+    const id = this.soon();
+    if (!id || this.talk.active) return;
+    this.skip(id);
+    this.tell('Okay, not this time.', '');
   }
 
   skip(id) {
@@ -198,10 +233,10 @@ class Runner extends EventEmitter {
     else this.windDown(job);
   }
 
-  /** Whether Bob is in the middle of something. A pause between two of his jobs does not count as an end. */
+  /** Whether Bob is in the middle of something. A pause between two of his jobs does not count as an end. A second picture would cut the first one off. */
   busy() {
     const { agent, talk } = this;
-    return !!(agent.running || agent.approval || talk.busy > 0 || talk.answering || this.others.length || talk.speaking || talk.held);
+    return !!(agent.running || agent.approval || talk.busy > 0 || talk.answering || this.others.length || talk.speaking || talk.held || agent.studio?.job);
   }
 
   /** Whether Bob has just asked the user something. A job must not cut in before they have answered. */
@@ -276,12 +311,12 @@ class Runner extends EventEmitter {
   /** Says what is about to happen, with a moment to say no. */
   announce(job, t, busy) {
     const seconds = Math.round(this.ANNOUNCE_MS / 1000);
-    const line = t.when?.type === 'start' ? `You wanted me to ${isVerb(t.title) ? yours(lower(short(t.title, 60))) : `run “${short(t.title, 40)}”`} when I start.` : timeFor(t);
+    const line = t.when?.type === 'start' ? `You wanted me to ${isVerb(t.title) ? yours(lower(aloud(t.title, 60))) : `run “${aloud(t.title, 40)}”`} when I start.` : timeFor(t);
     this.set(job.id, busy ? { state: 'waiting', text: 'Waits until Bob is free', until: 0 } : { state: 'soon', text: '', until: this.now() + this.ANNOUNCE_MS, of: this.ANNOUNCE_MS });
     // Something for every five minutes would talk all day. After the first time its card says enough.
     if (t.last && t.when?.type === 'every' && t.when.ms < OFTEN_MS) return;
     this.chime('job');
-    if (busy) this.tell(`${line} I’ll do it when I’m finished here.`);
+    if (busy) this.say(`${line} I’ll do it when I’m finished here.`, undefined, () => this.live.get(job.id)?.state === 'waiting');
     else this.tell(`${line} I’ll begin in ${seconds} seconds.`, `${line} I’ll begin in a moment.`);
     if (this.presence() !== 'here') this.notify(t.title, busy ? 'Bob does it when he has finished something else.' : `Bob starts in ${seconds} seconds.`, job.id);
   }
@@ -300,7 +335,7 @@ class Runner extends EventEmitter {
     const day = new Date(this.now()).toDateString();
     const text = `Today’s limit of ${money(this.settings.get('budget'))} for tasks is used up`;
     if (this.toldDay !== day) {
-      this.tell(`${text}, so I’ll leave “${short(t.title, 40)}” for now. You can still start it yourself.`);
+      this.say(`${text}, so I’ll leave “${aloud(t.title, 40)}” for now. You can still start it yourself.`);
       if (this.presence() !== 'here') this.notify(t.title, `${text}. You can still start it yourself.`, job.id);
     }
     this.toldDay = day; // once is enough
@@ -345,14 +380,20 @@ class Runner extends EventEmitter {
    */
   watch(job, t, line = null) {
     const { agent, talk, settings } = this;
-    const seen = { how: 'done', text: '' };
+    const seen = { how: 'done', text: '' }, before = new Set(this.jobs.map((x) => x.id));
+    let part = null; // a picture or research that belongs to it and came to nothing
     const away = this.presence() !== 'here';
     let unanswered = '', timer = null;
     const on = {
       caption: ({ kind, text }) => {
         if (['done', 'ask', 'error'].includes(kind) && text) Object.assign(seen, { how: { done: 'done', ask: 'asked', error: 'failed' }[kind], text });
       },
-      state: ({ state, detail }) => ['acting', 'thinking', 'watching', 'yielding'].includes(state) && this.live.get(job.id)?.state === 'running' && this.set(job.id, { text: state === 'yielding' ? 'Waits while you use the mouse' : detail || this.live.get(job.id).text }),
+      made: ({ ok, stopped, text }) => (part = ok ? null : { how: stopped ? 'stopped' : 'failed', text: text || 'The picture was not finished.' }),
+      jobs: ({ items }) => {
+        const lost = items.find((x) => ASIDE.test(x.id) && x.state === 'failed' && !before.has(x.id));
+        if (lost) part = { how: 'failed', text: `“${lost.title}” did not work out.` };
+      },
+      state: ({ state, detail }) => ['acting', 'thinking', 'watching', 'yielding', 'drawing'].includes(state) && this.live.get(job.id)?.state === 'running' && this.set(job.id, { text: state === 'yielding' ? 'Waits while you use the mouse' : detail || this.live.get(job.id).text }),
       plan: (p) => this.set(job.id, p ? { at: p.at, of: p.steps.length, text: p.steps[p.at - 1] } : { at: 0, of: 0 }),
       approval: (a) => {
         clearTimeout(timer);
@@ -384,13 +425,13 @@ class Runner extends EventEmitter {
       const calmFor = () => (line && !line.over && talk.epoch === epoch ? 10000 / this.LOOK_MS : 3);
       for (let calm = 0; calm < calmFor(); ) {
         await sleep(this.LOOK_MS);
-        calm = agent.running || agent.approval || talk.busy > 0 || talk.answering || (!line && this.others.some((x) => x.state === 'running')) ? 0 : calm + 1;
+        calm = agent.running || agent.approval || talk.busy > 0 || talk.answering || this.beside(before) || (!line && this.others.some((x) => x.state === 'running')) ? 0 : calm + 1;
       }
       end();
       const usd = Math.max(0, agent.spent - spent);
       if (unanswered) return { how: 'unanswered', text: `Stopped before “${short(unanswered.replace(/\?$/, ''), 90)}”, because nobody answered.`, usd };
       if (talk.epoch !== epoch) return { how: 'stopped', text: 'You stopped it.', usd };
-      return { ...seen, usd };
+      return { ...seen, ...part, usd };
     };
     return { over, end };
   }
@@ -440,13 +481,14 @@ class Runner extends EventEmitter {
     const { request } = talk;
     const asked = this.list.get(job.id)?.last?.how === 'asked';
     const end = this.now() + (asked ? 10 * MINUTE : this.LINGER_MS);
-    while (this.now() < end) {
+    while (this.now() < end || this.busy() || this.beside()) {
       await sleep(this.LOOK_MS);
       if (!talk.active) this.woke = false; // somebody has sent him to bed already
       if (this.current || !talk.active) return;
+      if (talk.request !== request) break; // somebody has started to talk to him
     }
     this.woke = false;
-    if (talk.request === request && !this.busy() && !talk.stt?.wanted) this.rest();
+    if (talk.request === request && !talk.stt?.wanted) this.rest();
   }
 }
 

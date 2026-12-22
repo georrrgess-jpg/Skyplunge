@@ -151,6 +151,35 @@ test('app matching and safe links', () => {
   for (const bad of ['file:///C:/x', 'javascript:alert(1)', 'ms-settings:', 'Spotify', 'notes.txt']) assert.equal(toUrl(bad), null, bad);
 });
 
+test('a command written like a point of a list is still a command', () => {
+  for (const [line, op, key, value] of [['1. open notepad', 'open', 'target', 'notepad'], ['- click 100 200 OK', 'click', 'x', 100], ['`type hello`', 'type', 'text', 'hello'], ['type: hello', 'type', 'text', 'hello'], ['* key ctrl+s', 'key'], ['2) press Save', 'press']]) {
+    const cmd = parseLine(line);
+    assert.equal(cmd.op, op, line);
+    if (key) assert.equal(cmd[key], value, line);
+  }
+  for (const line of ['Sure: I can do that', '1. First of all', '- Milk', '`Milk`']) assert.throws(() => parseLine(line), /unknown command/, line);
+});
+
+test('a file is there in full or as it was, never in part', async () => {
+  const fs = require('fs'), path = require('path');
+  const { write, writeSync } = require('../src/main/safe-file');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bob-safe-')), file = path.join(dir, 'deeper', 'list.json');
+  await write(file, 'one');
+  writeSync(file, 'two');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'two');
+  await write(file, 'three');
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), fs.readdirSync(path.dirname(file))], ['three', ['list.json']]);
+  // It is cut off while it writes: the old one is still whole.
+  const { writeFileSync } = fs;
+  fs.writeFileSync = (f, text) => { writeFileSync(f, text.slice(0, 2)); throw new Error('no more power'); };
+  try {
+    assert.throws(() => writeSync(file, 'four'), /no more power/);
+  } finally {
+    fs.writeFileSync = writeFileSync;
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), 'three');
+});
+
 test('cost', () => {
   const usage = { input_tokens: 2380, input_tokens_details: { cached_tokens: 1229, cache_write_tokens: 1148 }, output_tokens: 30 };
   assert.ok(Math.abs(responseCost('gpt-6.1-terra', usage, false) - 0.00164945) < 1e-6);

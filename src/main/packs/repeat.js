@@ -303,7 +303,9 @@ function each(rest) {
       break;
     } catch {}
   }
-  const items = itemsOf(head.trim().replace(/:$/, ''));
+  let items = itemsOf(head.trim().replace(/:$/, ''));
+  // A round for a single thing makes no sense, so those commas stand for the bars that were forgotten.
+  if (items.length === 1 && !/[|;]|=>/.test(head) && /,\s/.test(head)) items = itemsOf(head.replace(/:\s*$/, '').replace(/,?\s+and\s+(?=[^,]*$)|,\s+/g, ' | '));
   if (!items.length) throw new Error('each needs items separated by |');
   if (items.length > MOST) throw new Error(`at most ${MOST} items at once`);
   return { items, count: items.length, command };

@@ -117,7 +117,7 @@ const NOTES = [
     key: 'sheets',
     apps: ['excel', 'excelweb', 'gsheets'],
     asked: /\b(?:spreadsheet|sheet|table|budget|formula|column|csv)\b/i,
-    text: `Good spreadsheets: headers in row 1, one fact per cell, formulas rather than typed results, sensible number formats. Check afterwards for #REF!, #N/A, #VALUE! or ####.`,
+    text: `Good spreadsheets: headers in row 1, one fact per cell, formulas rather than typed results, sensible number formats. Check afterwards for #REF!, #N/A, #VALUE! or ####. A chart in the workbook is made there: select the data, then Insert > Chart; \`diagram\` only shows one on the screen.`,
   },
   {
     key: 'emails',

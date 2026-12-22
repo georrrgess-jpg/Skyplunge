@@ -2,7 +2,7 @@
 // Does what was understood, and says so in one short sentence.
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
 const { pull, settle, shift, whenText, inline, spanText, list: listed, cap, dayKey, MINUTE } = require('./when');
-const { saved, yours, lower, short, titleOf, isAlarm, money } = require('./words');
+const { saved, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
@@ -136,7 +136,7 @@ class TaskSkill {
   }
 
   name(t) {
-    return `“${short(t.title, 44)}”`;
+    return `“${aloud(t.title, 44)}”`;
   }
 
   names(ids) {
@@ -417,7 +417,7 @@ class TaskSkill {
     if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${day}` : kind ? ' set' : ' on your list'}.` };
     // What comes first in time is said first; things without a time keep the user's order.
     const soon = [...all].sort((a, b) => (this.list.next(a) ?? Infinity) - (this.list.next(b) ?? Infinity));
-    const say = (t) => (kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${short(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    const say = (t) => (kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
     if (all.length === 1) return { answer: `One thing: ${say(all[0])}.` };
     const first = soon.slice(0, 3).map(say);
     const more = all.length - first.length;

@@ -63,6 +63,31 @@ module.exports = (ctx) => {
   });
   const tell = (channel, data) => send(win, channel, data);
 
+  /**
+   * What the board must not lie on: a question of Bob's, whose buttons hang from his bar, and the task list if it is open.
+   * @returns { top } or { top, left, right } in the board's own pixels; only what limits it
+   */
+  let bar = null, asking = false;
+  function room() {
+    const at = win?.isDestroyed() === false ? win.getBounds() : area(), out = {};
+    const island = ctx.windows().island, tasks = ctx.parts?.tasks?.seen?.();
+    if (asking && bar && island?.getBounds) out.top = Math.ceil(island.getBounds().y - at.y + bar.y + bar.height + 14);
+    if (!tasks) return out;
+    const from = tasks.x - at.x, to = from + tasks.width;
+    if (to < 0 || from > at.width) return out; // on another screen
+    return at.width - to > from ? { ...out, left: Math.ceil(to + 16) } : { ...out, right: Math.floor(from - 16) };
+  }
+  ctx.listen(() => ctx.windows().island, 'island:rect', (r) => {
+    bar = r;
+    if (asking && item) tell('canvas:room', room());
+  });
+  talk.on?.('approval', (a) => {
+    asking = !!a;
+    if (!item) return;
+    if (asking) ctx.windows().island?.moveTop?.();
+    tell('canvas:room', room());
+  });
+
   function pass(through) {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(through);
   }
@@ -200,7 +225,7 @@ module.exports = (ctx) => {
       if (item !== next) return; // something newer took its place
       appear();
       const { kind, title, svg, image, scene, waiting, actions, place, growing } = next;
-      tell('canvas:show', { id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing });
+      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing });
     });
     return id;
   }

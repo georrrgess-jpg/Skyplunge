@@ -66,6 +66,7 @@ function makeWindow(page, options) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
+  if (options.focusable === false) input.takeClicks(win);
   win.loadURL(`bob://app/${page}.html`);
   return win;
 }

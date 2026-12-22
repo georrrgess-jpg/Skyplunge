@@ -294,6 +294,16 @@ class Input extends EventEmitter {
   /** The inside of a window in real pixels: { x, y, w, h }, or null when it cannot be told. */
   area(id) { try { const a = backend.area(id); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }
   focusWindow(id) { this.mark(); return backend.focusWindow(id); }
+  /**
+   * Lets a window that never takes the keyboard feel the mouse all the same. On Windows, Chromium throws away
+   * the press of a click on such a window; only the release arrives, and no button of it would ever work. There
+   * is one exception, made for touch screens, which holds for a single click. So it is asked for at each one.
+   */
+  takeClicks(win) {
+    if (process.platform !== 'win32') return;
+    const id = Number(win.getNativeWindowHandle().readBigUInt64LE());
+    win.hookWindowMessage(0x21, () => win.isDestroyed() || win.isFocusable() || backend.letClick(id)); // WM_MOUSEACTIVATE
+  }
   /** Gives one of Bob's own windows the keyboard. They don't take it when clicked, and Windows may then refuse a plain focus(). */
   focusOwn(win) {
     win.focus();

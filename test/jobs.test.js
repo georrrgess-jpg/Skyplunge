@@ -213,6 +213,10 @@ test('a quick question in the middle of a job does not disturb it', async (t) =>
   await until(() => r.log.includes('key playpause'));
   r.say('How is it going?');
   await until(() => /still on “Sort out this page”/.test(r.captions.at(-1)));
+  r.say('After that, look up every train from Lisbon to Porto on Friday morning and note the prices.');
+  r.say('How is it going?');
+  await until(() => /After that: /.test(r.captions.at(-1)));
+  assert.match(r.captions.at(-1), /After that: look up every train from Lisbon to Porto\.$/, 'read out, so with whole words and no dots');
   await r.idle();
   assert.equal(r.requests.length, 2);
   assert.equal(r.captions.at(-1), 'Finished.');
@@ -545,6 +549,11 @@ test('of what was on the screen, only what the user said himself is kept, and na
   assert.equal(note.ready('text Dana'), null);
   assert.equal(kept(learn('search the shop for red shoes', trailOf('open shop.com', 'type red shoes\\n'))), 'open shop.com | type red shoes\\n');
   for (const secret of ['log in to the bank with password hunter2', 'type the code 48213977 and press enter', 'unlock it with pin 4821 now']) assert.equal(learn(secret, trailOf('open bank.com', 'press Log in')).list.length, 0, secret);
+  // Nor is anything that may be a code, or that was typed on the way into something.
+  for (const [said, ...lines] of [
+    ['put 482139 into the box', 'open shop.com', 'type 482139'], ['fill in the form with zip 90210', 'open shop.com', 'fill Zip = 90210'],
+    ['put blue banana in the box', 'open shop.com', 'type blue banana\\n', 'press Verify'], ['sign in as blue banana', 'open shop.com', 'type blue banana'], ['open the shop with blue banana', 'open shop.com', 'type blue banana', 'press Log in'],
+  ]) assert.equal(learn(said, trailOf(...lines)).list.length, 0, said);
   // A route that leads past a name off the screen is not kept at all, whatever kind of name it is and however it was used.
   const about = 'open the mail from my doctor and archive it';
   const on = (...lines) => trailOf('open mail.google.com', 'press Archive', ...lines);

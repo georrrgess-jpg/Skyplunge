@@ -45,6 +45,8 @@ class Studio {
     Object.assign(this, deps);
     this.now = null; // { id, c, versions, at, touched, loose }
     this.job = null; // what is being made
+    let walls = {};
+    this.kept ||= { get: () => walls, set: (w) => (walls = w) }; // the wallpaper before Bob's, and Bob's; the app writes them down
     this.sent = new Set(); // copied pictures that may go to OpenAI, by their fingerprint
     this.board.onAction(({ id, action }) => {
       if (id !== this.now?.id) return;
@@ -64,10 +66,15 @@ class Studio {
   }
 
   // ------------------------------------------------------------ one at a time ---
-  /** Runs one piece of work that every stop ends, however it is said. */
-  async work(fn, { signal, title } = {}) {
+  /**
+   * Runs one piece of work that every stop ends, however it is said.
+   * @param signal comes with what a job of the agent's asks for
+   * @param bill what it costs is added to its `usd`
+   */
+  async work(fn, { signal, title, bill = { usd: 0 } } = {}) {
     this.job?.stop.abort();
-    const stop = new AbortController(), job = (this.job = { stop, title }), { epoch } = this.talk;
+    const stop = new AbortController(), job = (this.job = { stop, title, bill, inside: !!signal }), { epoch } = this.talk;
+    this.agent.running || this.talk.setState?.('drawing'); // so the bar has its red button
     const outer = () => stop.abort();
     signal?.addEventListener('abort', outer, { once: true });
     if (signal?.aborted) stop.abort();
@@ -85,8 +92,20 @@ class Studio {
     } finally {
       clearInterval(watch);
       signal?.removeEventListener('abort', outer);
-      if (this.job === job) this.job = null;
+      if (this.job === job) {
+        this.job = null;
+        if (this.talk.state === 'drawing' && !this.agent.running) this.talk.setState('ready');
+      }
     }
+  }
+
+  /** Has the image model make something, and notes what it cost where it belongs. */
+  order(job, c, how) {
+    const { thrift } = this.agent;
+    return this.maker.make(c, { ...how, onCost: (usd) => {
+      job.bill.usd += usd;
+      if (job.inside && thrift?.busy) thrift.ledger.usd += usd; // part of what that job cost
+    } });
   }
 
   /** Nothing half done stays behind: back to the picture before, or an empty table. */
@@ -162,10 +181,10 @@ class Studio {
    *   place: the part of the screen they named, signal, onBegin(text) as soon as it is under way
    * @returns { ok, text for the user, note for the model, ask: true when the model has to write the scene }
    */
-  create(wish, { hand: watching = false, screen = false, place = null, box = null, signal, onBegin = () => {} } = {}) {
+  create(wish, { hand: watching = false, screen = false, place = null, box = null, signal, bill, onBegin = () => {} } = {}) {
     const c = commission(wish, { screen: this.screenSize() });
     if (screen) Object.assign(c, { background: 'transparent', loose: true, format: 'square', size: FORMATS.square, place });
-    if (box) return this.inside(c, box, { signal, onBegin });
+    if (box) return this.inside(c, box, { signal, bill, onBegin });
     return this.work(async (stop, job) => {
       const own = c.free || !this.maker.model;
       if (own) return this.byHand(c, { stop, job, watching, onBegin, why: c.free ? '' : WHY[this.maker.key ? 'noaccess' : 'nokey'] });
@@ -177,7 +196,7 @@ class Studio {
         if (stopped(e) || stop.aborted || !OUT_OF_REACH.has(e.code)) throw e;
         return this.byHand(c, { stop, job, watching, onBegin, why: WHY[e.code], failed: e });
       }
-    }, { signal, title: c.title }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be made: ${e.message}` }));
+    }, { signal, bill, title: c.title }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be made: ${e.message}` }));
   }
 
   async generate(c, { stop, job, watching, onBegin }) {
@@ -191,7 +210,7 @@ class Studio {
     if (c.n > 1) return this.several(c, { stop, job });
     let painting = null;
     const lines = LINES.has(STYLES[c.style]?.by);
-    const { image, usd } = await this.maker.make(c, {
+    const { image, usd } = await this.order(job, c, {
       signal: stop, agree: this.again(c),
       onPartial: (partial) => {
         last = partial;
@@ -224,7 +243,7 @@ class Studio {
   /** Two to four at once, side by side with numbers. */
   async several(c, { stop, job }) {
     const agree = this.again(c);
-    const got = await Promise.allSettled(Array.from({ length: c.n }, (_, i) => this.maker.make({ ...c, prompt: `${c.prompt}\nThis is version ${i + 1} of ${c.n}: ${['the most natural reading', 'another point of view and arrangement', 'other colours and another mood', 'the boldest and most surprising idea'][i]}.`, glances: 0 }, { signal: stop, agree })));
+    const got = await Promise.allSettled(Array.from({ length: c.n }, (_, i) => this.order(job, { ...c, prompt: `${c.prompt}\nThis is version ${i + 1} of ${c.n}: ${['the most natural reading', 'another point of view and arrangement', 'other colours and another mood', 'the boldest and most surprising idea'][i]}.`, glances: 0 }, { signal: stop, agree })));
     const picks = got.filter((g) => g.status === 'fulfilled').map((g) => g.value.image);
     if (stop.aborted || !picks.length) throw got.find((g) => g.reason)?.reason || Object.assign(new Error('stopped'), { code: 'stopped' });
     if (picks.length === 1) this.keep({ c, image: picks[0] }, { fresh: true, id: job.id });
@@ -345,8 +364,8 @@ class Studio {
   }
 
   /** Draws with the user's own mouse on a canvas that the model has pointed out. */
-  inside(c, box, { signal, onBegin }) {
-    return this.work(async (stop) => {
+  inside(c, box, { signal, bill, onBegin }) {
+    return this.work(async (stop, job) => {
       const where = this.front();
       box = this.within(box, where);
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
@@ -361,7 +380,7 @@ class Studio {
       } else {
         const quick = { ...c, quality: 'low', background: 'opaque', size: ratio > 1.2 ? FORMATS.landscape : ratio < 0.8 ? FORMATS.portrait : FORMATS.square, prompt: `${c.subject}.\nSimple bold picture on a pure white background: clean dark outlines, about six flat colours, large shapes, no shading, no texture, no background scenery, no text.` };
         if (!(await this.afford(this.maker.price(quick), 'A picture to draw from'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
-        ({ image: src } = await this.maker.make(quick, { signal: stop, agree: this.again(quick) }));
+        ({ image: src } = await this.order(job, quick, { signal: stop, agree: this.again(quick) }));
       }
       onBegin(c);
       const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
@@ -404,12 +423,12 @@ class Studio {
       if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
       const some = done.cut === 'window' ? ' The window was moved or another came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
       return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` There was no ${[...new Set(done.missing)].join(', ')} to pick, so those colours are missing.` : ''}` };
-    }, { signal, title: c.title });
+    }, { signal, bill, title: c.title });
   }
 
   // ------------------------------------------------------------------ changes ---
   /** @param a from wish.js: what they want of the picture that is there */
-  follow(a, { signal, onBegin = () => {} } = {}) {
+  follow(a, { signal, bill, onBegin = () => {} } = {}) {
     const { now, version: v } = this;
     if (!now) return Promise.resolve({ ok: false, note: 'There is no picture of yours to change.' });
     const c = v.c;
@@ -420,7 +439,7 @@ class Studio {
         const seed = `${c.wish}#${now.versions.length + 1}`, other = compose(c.subject || c.wish, { seed, alone: c.background === 'transparent', say: c.say, ratio: c.size[0] / c.size[1] });
         return this.remake(other?.sure ? { ...v, script: other.script } : v, { ...again, n: 1, seed }, onBegin, signal, true);
       }
-      return this.regenerate(again, { signal, onBegin });
+      return this.regenerate(again, { signal, bill, onBegin });
     }
     if (a.kind === 'version') return Promise.resolve(this.turnTo(a));
     if (a.kind === 'effect') return this.work(async () => {
@@ -436,13 +455,13 @@ class Studio {
         this.keep({ ...v, c: next, image: await this.easel.crop({ src: v.image, ratio: size[0] / size[1] }) });
         return { ok: true, text: '', note: `The picture is now ${a.format}.` };
       }, { signal });
-      return this.edit(`Recompose this picture for a ${a.format} format. Nothing important may be cut off.`, next, { signal, onBegin });
+      return this.edit(`Recompose this picture for a ${a.format} format. Nothing important may be cut off.`, next, { signal, bill, onBegin });
     }
     if (a.kind === 'style') {
       const next = { ...c, style: a.style };
       if (v.script) return this.remake(v, next, onBegin, signal);
       if (!this.reach()) return Promise.resolve(this.beyond(a.words));
-      return this.edit(a.words, next, { style: a.style, signal, onBegin });
+      return this.edit(a.words, next, { style: a.style, signal, bill, onBegin });
     }
     const next = a.notext ? { ...c, say: '' } : c;
     if (v.script) {
@@ -450,7 +469,7 @@ class Studio {
       if (script) return this.remake({ ...v, script }, next, onBegin, signal);
       if (!this.reach() || c.free) return Promise.resolve({ ok: false, ask: true, text: '', note: `The picture on the board is this scene: ${v.script}\nWrite it again with the change: scene ${c.title} | item | item\n${GUIDE}` });
     } else if (!this.reach()) return Promise.resolve(this.beyond(a.change));
-    return this.edit(a.change, next, { signal, onBegin });
+    return this.edit(a.change, next, { signal, bill, onBegin });
   }
 
   reach() {
@@ -475,7 +494,7 @@ class Studio {
     }, { signal });
   }
 
-  async regenerate(c, { signal, onBegin }) {
+  async regenerate(c, { signal, bill, onBegin }) {
     if (!this.reach()) return this.beyond();
     if (!(await this.afford(this.maker.price(c), c.n > 1 ? `Making ${c.n} pictures` : 'A picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
     return this.work(async (stop, job) => {
@@ -484,14 +503,14 @@ class Studio {
       onBegin(c);
       if (c.n > 1) return this.several(c, { stop, job });
       const seen = this.now.versions.length;
-      const { image } = await this.maker.make({ ...c, prompt: `${c.prompt}\nAnother version than before (number ${seen + 1}): a clearly different arrangement and point of view.` }, { signal: stop, agree: this.again(c), onPartial: (p) => this.wait(job, c, 'Painting another one', p) });
+      const { image } = await this.order(job, { ...c, prompt: `${c.prompt}\nAnother version than before (number ${seen + 1}): a clearly different arrangement and point of view.` }, { signal: stop, agree: this.again(c), onPartial: (p) => this.wait(job, c, 'Painting another one', p) });
       this.keep({ c, image });
       return { ok: true, text: 'Here’s another one.', note: 'Another version is on the board.' };
-    }, { signal }).catch((e) => ({ ok: false, text: e.message, note: e.message }));
+    }, { signal, bill }).catch((e) => ({ ok: false, text: e.message, note: e.message }));
   }
 
   /** Has the image model change the picture. @param from another picture than the one on the board */
-  async edit(change, c, { style, signal, onBegin = () => {}, from = null, onto, title } = {}) {
+  async edit(change, c, { style, signal, bill, onBegin = () => {}, from = null, onto, title } = {}) {
     const inputs = 1, price = this.maker.price({ ...c, n: 1, inputs });
     if (!(await this.afford(price, 'Changing the picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
     return this.work(async (stop, job) => {
@@ -503,11 +522,11 @@ class Studio {
       const words = title || (style ? `Painting it again as ${STYLES[style].name}` : `Changing it: ${change.replace(/[.!?]+$/, '').slice(0, 60)}`);
       if (!c.loose) this.wait(job, c, words, from || undefined);
       onBegin(c);
-      const { image: done } = await this.maker.make({ ...c, prompt: changePrompt(change, from ? null : c, { style }), images: [image] }, { signal: stop, agree: this.again({ ...c, n: 1 }, inputs), onPartial: (p) => c.loose || this.wait(job, c, words, p) });
+      const { image: done } = await this.order(job, { ...c, prompt: changePrompt(change, from ? null : c, { style }), images: [image] }, { signal: stop, agree: this.again({ ...c, n: 1 }, inputs), onPartial: (p) => c.loose || this.wait(job, c, words, p) });
       if (c.loose) return this.onScreen({ c, image: done }, stop);
       this.keep({ c, image: done }, from ? { fresh: true, id: job.id } : {});
       return { ok: true, text: 'How’s that?', note: `The picture on the board is changed: ${change}.` };
-    }, { signal }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be changed: ${e.message}` }));
+    }, { signal, bill }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be changed: ${e.message}` }));
   }
 
   /**
@@ -515,7 +534,7 @@ class Studio {
    * be an old one, or not the one they mean, so they see it and say yes before it
    * leaves this computer. Once for each picture.
    */
-  async fromCopied({ change, style }, { signal, onBegin } = {}) {
+  async fromCopied({ change, style }, { signal, bill, onBegin } = {}) {
     const picture = await this.copied();
     if (!picture) return { ok: false, none: true, note: 'There is no picture on the clipboard. Select it and copy it with key ctrl+c first, then picture ... +copied.' };
     if (!this.reach()) return { ...this.beyond(), text: 'That needs OpenAI’s picture maker, which your account can’t use yet.' };
@@ -529,7 +548,7 @@ class Studio {
       return { ok: false, refused: true, text: 'Okay, it stays here. If you meant another one, copy it and ask me again.', note: 'The user did not want that picture sent. Do not try again.' };
     }
     this.sent.add(mark);
-    return this.edit(change, c, { style, signal, onBegin, from: picture, onto: id, title: 'Sending your copied picture to OpenAI' });
+    return this.edit(change, c, { style, signal, bill, onBegin, from: picture, onto: id, title: 'Sending your copied picture to OpenAI' });
   }
 
   turnTo({ to, pick }) {
@@ -549,16 +568,18 @@ class Studio {
 
   async wallpaper(old) {
     try {
-      if (old && !this.before) return { ok: false, text: 'I don’t know what you had before, sorry.' };
+      const { before = '', mine = '' } = this.kept.get();
+      if (old && !before) return { ok: false, text: 'I don’t know what you had before, sorry.' };
       await this.agent.vet(old ? 'Put your old wallpaper back' : 'Change your wallpaper to this picture');
       if (old) {
-        this.desktop.set(this.before);
-        this.before = null;
+        this.desktop.set(before);
+        this.kept.set({ before: '', mine: '' });
         return { ok: true, text: 'Your old wallpaper is back.' };
       }
       const file = await this.board.save(this.now.id), had = this.desktop.get();
       this.desktop.set(file);
-      if (had) this.before = had;
+      // The one before a picture of his own is still the user's.
+      this.kept.set({ before: had && had.toLowerCase() !== mine.toLowerCase() ? had : before, mine: file });
       return { ok: true, text: 'It’s on your desktop. Say “put my old wallpaper back” if you change your mind.' };
     } catch (e) {
       if (e.refused) return { ok: false, refused: true, text: 'Okay, I won’t.', note: 'The user did not want the wallpaper changed. Do not try again.' };
@@ -604,21 +625,28 @@ class Studio {
   /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
   async told(text, start, words = '') {
     this.asked = text;
+    const bill = { usd: 0, picture: true, going: true }; // goes with what he says about it, so that he knows what it cost
+    const made = (r) => this.talk.emit?.('made', { ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '' });
     let begun, over = false;
     const began = new Promise((r) => (begun = r));
-    const all = start({ onBegin: begun }).then((r) => ((over = true), r), (e) => ((over = true), { ok: false, text: e.message }));
+    const all = start({ onBegin: begun, bill }).catch((e) => ({ ok: false, text: e.message })).then((r) => ((over = true), (bill.going = false), r));
     let first = await Promise.race([began, all]);
     // What takes no longer than a glance needs no announcement.
     if (words && !over) first = (await Promise.race([all, new Promise((r) => setTimeout(r, 450, first))]));
-    if (over) return this.reply(first);
+    if (over) {
+      const said = this.reply(first);
+      if (said) made(first);
+      return said && { ...said, spent: bill };
+    }
     all.then((r) => {
-      if (r.stopped) return void this.talk.emit?.('caption', { kind: 'clear' }); // "Drawing…" is no longer true
+      if (r.stopped) return void (made(r), this.talk.emit?.('caption', { kind: 'clear' })); // "Drawing…" is no longer true
       const said = this.reply(r);
       if (said === null) return this.pass(text);
-      if (said.answer) this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok });
+      made(r);
+      if (said.answer) this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok, spent: bill });
       if (r.note) this.agent.remember?.('bob', r.ok ? r.note : said.answer);
     });
-    return { answer: words || `${doing(first)}…`, voice: '' };
+    return { answer: words || `${doing(first)}…`, voice: '', spent: bill };
   }
 
   /** What to tell them, or null when the model has to take over. */
@@ -638,7 +666,7 @@ class Studio {
     this.now.touched = Date.now();
     const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…');
     if (said === null) this.pass(say);
-    else if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '' });
+    else if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
   }
 
   /** Hands it to the model after all. */

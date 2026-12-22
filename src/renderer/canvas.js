@@ -5,7 +5,7 @@ import { SceneView, paperFor } from './canvas-scene.js';
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const HEAD = 48, EDGE = 8, TOP = 92, FOOT = 46; // the panel's own parts, and the room for Bob's bar
+const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46; // the panel's own parts, and the room for Bob's bar
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
 let shown = null; // the latest message
@@ -13,6 +13,8 @@ let geo = null; // { x, y, w, h } of the panel
 let size = { w: 960, h: 600 }; // natural size of what it shows
 let owned = false; // the user has moved or resized the panel
 let grown = 1; // "make it bigger"
+let room = {}; // { top, left, right }: what else is on the screen and must not be covered
+let home = null; // where the user had put the panel, while it makes room for a question
 let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was being drawn
 
 // -------------------------------------------------------------- the panel ---
@@ -30,21 +32,25 @@ const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
 /** Sizes the panel to what it shows. */
 function fit({ still = false } = {}) {
-  const { innerWidth: W, innerHeight: H } = window;
+  const { innerWidth: all, innerHeight: H } = window;
+  // Beside the task list when that leaves enough of the screen.
+  const beside = !owned && (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
+  const TOP = Math.max(BAR, room.top || 0);
   const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = HEAD + EDGE + foot - more; // a second row of buttons takes nothing from the picture
-  const maxW = Math.min(W - 40, W * 0.62 * grown), maxH = Math.min(H - TOP - 20, H * 0.74 * grown);
+  const maxW = Math.min(W - 40, all * 0.62 * grown), maxH = Math.min(H - TOP - 20, H * 0.74 * grown);
   const roomy = clamp(W / 1500, 1, 1.7) * grown;
   const k = Math.min(roomy, (maxW - sides) / size.w, (maxH - chrome) / size.h);
   let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
   // While it is being drawn, only ever larger.
   if (shown?.growing && !owned) (floor = { w: Math.max(w, floor.w), h: Math.max(h, floor.h) }), ({ w, h } = floor);
+  if (room.top) h = Math.min(h, H - TOP - more - 14);
   let x, y;
   if (owned && geo) {
     // Where the user put it: keep its middle.
     x = clamp(geo.x + (geo.w - w) / 2, 10, W - w - 10);
-    y = clamp(geo.y, 10, H - h - 10);
+    y = clamp(geo.y, room.top || 10, H - h - 10);
   } else {
-    x = shown?.place === 'left' ? 28 : shown?.place === 'right' ? W - w - 28 : (W - w) / 2;
+    x = L + (shown?.place === 'left' ? 28 : shown?.place === 'right' ? W - w - 28 : (W - w) / 2);
     y = clamp(TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
   }
   h += more;
@@ -221,6 +227,7 @@ bobApi.on('canvas:show', async (spec) => {
   const fresh = !shown || shown.id !== spec.id;
   const first = board.hidden || board.classList.contains('away');
   shown = spec;
+  room = spec.room || {};
   $('name').textContent = spec.title || NAMES[spec.kind];
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
   [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
@@ -264,6 +271,19 @@ bobApi.on('canvas:show', async (spec) => {
     board.classList.remove('away', 'held');
     setTimeout(() => board.classList.remove('first'), 450);
   }
+});
+
+// A question of Bob's has come up, or has been answered: its buttons must not lie under the board.
+bobApi.on('canvas:room', (r) => {
+  const was = room;
+  room = { ...room, top: r.top };
+  if (!shown || !geo || was.top === r.top) return;
+  if (!owned) return fit();
+  if (r.top) {
+    home ||= geo;
+    put({ ...geo, y: Math.max(home.y, r.top), h: Math.min(home.h, Math.max(240, innerHeight - r.top - 14)) });
+  } else if (home) put(home);
+  if (!r.top) home = null;
 });
 
 bobApi.on('canvas:close', () => {

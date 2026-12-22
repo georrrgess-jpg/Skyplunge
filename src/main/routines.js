@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { clean } = require('./local');
 const { pageTitle, appOf } = require('./guides');
+const { write } = require('./safe-file');
 
 const MOST = 40;
 const LONGEST = 14; // lines
@@ -75,6 +76,9 @@ class Trail {
 }
 
 const SECRET = /\b(?:pass ?(?:word|code|key|phrase)s?|pin|cvv|cvc|security code|secret|api key|token|ssn|social security|iban|routing number|account number|(?:card|credit|debit) (?:card|number)|log ?in details)\b|\d(?:[ -]?\d){7,}/i;
+// Whoever types on the way into something types what nobody else may know, whatever they call it.
+const WAY_IN = /\b(?:log|sign)(?:ging|ing)? ?(?:in|into|on)\b|\blogin\b|\bverif(?:y|ication)\b|\bunlock\b|\bone[- ]time\b|\b(?:2fa|otp|authenticat\w+)\b/i;
+const TYPING = new Set(['type', 'fill', 'set', 'write', 'paste']);
 const TOKEN = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,}/i;
 // What these point at is something else next time.
 const CHANGING = /\b(?:latest|newest|last|first|next|previous|recent|unread|new|today|tonight|tomorrow|yesterday|now|current|this|that|these|those|it|them|here|there|same|again|another|random|different|selected|other|rest|all|any|some|every)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i;
@@ -292,9 +296,7 @@ class Routines {
     if (!this.file) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      fs.promises
-        .mkdir(path.dirname(this.file), { recursive: true })
-        .then(() => fs.promises.writeFile(this.file, JSON.stringify({ version: 1, list: this.list }), { mode: 0o600 }))
+      write(this.file, JSON.stringify({ version: 1, list: this.list }))
         .catch((e) => console.error('Could not save what was learned:', e.message));
     }, 300);
     this.timer.unref?.();
@@ -310,6 +312,9 @@ class Routines {
     const said = saidIn(text);
     if (trail.mixed || trail.acts < 2 || trail.entries.length > LONGEST || text.length > 240) return null;
     if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
+    const typed = trail.entries.filter((e) => TYPING.has(e.op));
+    if (typed.length && (WAY_IN.test(whole) || trail.entries.some((e) => e.op === 'press' && WAY_IN.test(e.line)))) return null;
+    if ((whole.match(/\d{4,}/g) || []).some((code) => typed.some((e) => e.line.includes(code)))) return null; // it may be a code
     const kept = unspell(trail.entries).map((e) => keepable(e, said, trail.asked));
     if (kept.includes(null)) return null;
     const lines = kept.map((k) => k.line).filter(Boolean);

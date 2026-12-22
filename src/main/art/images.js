@@ -138,8 +138,9 @@ class ImageMaker {
    * @param agree(model) asks whether to go on with a dearer model, once this account turns out not to have the cheap one
    * @returns { image: data URL, model, usd }
    */
-  async make({ prompt, size = [1024, 1024], quality = 'medium', background = 'opaque', images = [], glances = GLANCES[quality] || 0 }, { signal, onPartial, agree } = {}) {
+  async make({ prompt, size = [1024, 1024], quality = 'medium', background = 'opaque', images = [], glances = GLANCES[quality] || 0 }, { signal, onPartial, agree, onCost = () => {} } = {}) {
     let tries = 0, bare = false;
+    const paid = (usd) => (onCost(usd), this.onCost(usd));
     for (;;) {
       const model = this.model;
       if (!model) throw new ApiError(this.key ? 'This OpenAI account cannot make pictures yet.' : 'There is no OpenAI key yet.', this.key ? 'noaccess' : 'nokey');
@@ -160,11 +161,11 @@ class ImageMaker {
           },
         });
         const usd = done.usage ? costOf(done.usage) : priceOf({ quality, size, inputs: images.length }, model);
-        this.onCost(usd);
+        paid(usd);
         return { image: (format === 'png' ? PNG : JPEG) + done.b64_json, model, usd };
       } catch (e) {
         // What was begun is paid for, also when nobody waits for it any more.
-        if (seen || e.code === 'stopped' || e.code === 'timeout') this.onCost(priceOf({ quality, size, inputs: images.length }, model));
+        if (seen || e.code === 'stopped' || e.code === 'timeout') paid(priceOf({ quality, size, inputs: images.length }, model));
         if (e.code === 'noaccess') {
           this.denied.add(model);
           if (this.model && agree && !(await agree(this.model))) throw new ApiError('Okay, I won’t.', 'refused');

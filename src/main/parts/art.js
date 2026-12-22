@@ -109,6 +109,7 @@ module.exports = (ctx) => {
     grab: () => eyes.grab(),
     wide: async () => ({ src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, bounds: eyes.physicalBounds(eyes.current()) }), // every dot of the screen
     budget: () => settings.get('budget'),
+    kept: { get: () => settings.get('wallpaper'), set: (wallpaper) => settings.set({ wallpaper }) },
   });
   setImmediate(() => ctx.parts.canvas?.onAction?.((a) => heard.forEach((fn) => fn(a))));
   agent.studio = studio;

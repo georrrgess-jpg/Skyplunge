@@ -27,11 +27,12 @@ function money(usd) {
 }
 
 function spending({ talk, agent }) {
-  let last, all, free, mine, answers, about;
+  let last, all, free, later, mine, answers, about;
   const reset = () => {
     last = null;
     about = '';
     all = free = 0;
+    later = []; // the bills of pictures and research, which are settled only when those are done
     answers = talk.chat?.last;
   };
   reset();
@@ -53,14 +54,19 @@ function spending({ talk, agent }) {
     answers = answer;
     // A job has its own report, and what he says about money is no request.
     if (agent.running || c.text === 'Stopped.') return;
-    const cost = c.spent || asked; // `spent` comes with what was done alongside
-    if (cost) book({ kind: 'answer', ...cost });
+    // `spent` comes with pictures and with what is done alongside: the same bill when they begin and when they are done.
+    if (c.spent) {
+      if (!later.includes(c.spent)) later.push(c.spent), all++;
+      last = { kind: 'bill', bill: c.spent, at: Date.now() };
+    } else if (asked) book({ kind: 'answer', ...asked });
     else gratis();
   });
 
   const total = () => `Since you woke me it’s ${money(talk.cost)}, speech included.`;
   const fresh = () => last && Date.now() - last.at < FRESH_MS;
   const price = () => {
+    if (last.bill?.going) return 'I’m still at that, so I can’t say yet. ';
+    if (last.bill) return last.bill.usd > 0 ? `that ${last.bill.picture ? 'picture' : 'answer'} cost ${money(last.bill.usd)}${last.bill.searches ? ', mostly for searching the web' : ''}. ` : 'nothing. I did that on this PC without asking OpenAI. ';
     if (last.kind === 'free') return 'nothing. I did that on this PC without asking OpenAI. ';
     if (last.kind === 'answer') return `that answer cost ${money(last.usd)}${last.searches ? ', mostly for searching the web' : ''}. `;
     return `that took ${last.turns === 1 ? 'one step' : `${last.turns} steps`} and cost ${money(last.usd)}. `;
@@ -78,7 +84,8 @@ function spending({ talk, agent }) {
     if (agent.previousId || agent.running) agent.note(known); // a first reply that is on its way may still come in
     return null;
   };
-  const aboutAll = () => !last && talk.cost < 0.0005 ? 'Nothing so far.' : `${total()}${free ? ` I did ${free} of ${all} requests on this PC for free.` : ''}`;
+  const forFree = () => free + later.filter((b) => !b.going && !b.usd).length;
+  const aboutAll = () => !last && talk.cost < 0.0005 ? 'Nothing so far.' : `${total()}${forFree() ? ` I did ${forFree()} of ${all} requests on this PC for free.` : ''}`;
 
   talk.use({
     order: 30,
