@@ -63,7 +63,7 @@ async function whole(t, options) {
     board.close();
     page('canvas:gone'); // its clock stops
     quit.forEach((fn) => fn());
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }); // the list may just be saving
   });
   const page = (channel, data) => heard.get(channel.includes(':') ? channel : `tasks:${channel}`)(data);
   await panel;
