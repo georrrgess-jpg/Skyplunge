@@ -101,7 +101,7 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
         const box = [left + 6, top + 6, right - 6, bottom - 6];
         check('finds the canvas', right - left > 200 && bottom - top > 150, box.join());
         t = Date.now();
-        script.push(`picture draw a cat +free +in:${box.join()}\ndone There it is.\n`);
+        script.push(`canvas ${box.join(' ')} draw a cat +free\ndone There it is.\n`);
         talk.submit('scripted test request');
         await sleep(100);
         await settled();

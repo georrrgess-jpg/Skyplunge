@@ -153,6 +153,12 @@ test('drawing ends at once when stopped, when a window comes up, or when the use
   let m = 0;
   const b = await drive({ front: () => (m >= 4 ? 'message' : 'paint'), stroke: async () => m++ });
   assert.deepEqual([b.cut, m], ['window', 4]);
+  // Between two lines the pointer rests, and that is when they take it.
+  let k = 0;
+  const seen = [], taken = () => { if (k >= 3) throw Object.assign(new Error('user'), { name: 'Aborted' }); };
+  await assert.rejects(drive({ mine: taken, stroke: async () => k++, pick: async (c) => (seen.push([c, k]), true) }), /user/);
+  assert.equal(k, 3, 'not one line more');
+  assert.ok(seen.every(([, n]) => n < 3), 'and no colour is pressed');
   await assert.rejects(drive({ stroke: async () => { throw Object.assign(new Error('user'), { name: 'Aborted' }); } }), /user/);
 });
 

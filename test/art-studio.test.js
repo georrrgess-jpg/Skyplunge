@@ -18,8 +18,8 @@ const { parseLine } = require('../src/main/parser');
 const PNG = `data:image/png;base64,${fakeImages.DOT}`;
 
 /** A studio on the rig. `key: false` is an app without a key. */
-async function bench(t, { key = true, budget = 1, delay = 15 } = {}) {
-  const r = rig(t, { budget }), fake = await fakeImages.start({ delay });
+async function bench(t, { key = true, budget = 1, delay = 15, approval = 'risky' } = {}) {
+  const r = rig(t, { budget, approval }), fake = await fakeImages.start({ delay });
   t.after(() => fake.close());
   process.env.BOB_API_BASE = fake.base;
   t.after(() => delete process.env.BOB_API_BASE);
@@ -40,7 +40,9 @@ async function bench(t, { key = true, budget = 1, delay = 15 } = {}) {
     mark: async () => null, picture: async (o) => (b.made.push(['picture', String(o.src).slice(0, 12)]), PNG), crop: async (o) => (b.made.push(['crop', o.ratio]), `${PNG}#crop`), grid: async ({ list }) => (b.made.push(['grid', list.length]), `${PNG}#grid`), effect: async (o) => (b.made.push(['effect', o.name]), `${PNG}#${o.name}`),
   };
   const maker = new ImageMaker({ getKey: () => (key ? 'k' : ''), onCost: (usd) => r.talk.addCost(usd, true) });
-  r.agent.input.stroke = async (points) => (r.log.push(`stroke ${points.length}`), b.onStroke?.());
+  // The pointer stays where a line ended, until somebody moves it.
+  Object.assign(r.input, { at: { x: 0, y: 0 }, expected: null, cursor: () => r.input.at, noteUser: () => (r.input.idle = 0) });
+  r.agent.input.stroke = async (points) => (r.log.push(`stroke ${points.length}`), (r.input.at = r.input.expected = points.at(-1)), b.onStroke?.());
   const wall = { now: 'C:\\old.jpg', get: () => wall.now, set: (f) => (wall.now = f) };
   const studio = new Studio({ board, maker, easel, trace: async (i, o) => trace(i, o), agent: r.agent, talk: r.talk, screenSize: () => [1920, 1080], grab: async () => ({ w: 1000, h: 500, bounds: { x: 0, y: 0, width: 1000, height: 500 }, dataUrl: 'data:', look: new Uint8Array(384 * 216) }), desktop: wall, copied: async () => b.clipboard || null, budget: () => budget });
   r.agent.studio = studio;
@@ -149,6 +151,28 @@ test('beyond the budget he asks first, and no means no', async (t) => {
   await s.settled();
   assert.equal(s.fake.asked.length, 1);
   assert.ok(s.agent.limit >= s.agent.spent + 0.9, 'and then not again for every picture');
+});
+
+test('when only a dearer model is open to this account, he asks again at its price', async (t) => {
+  const s = await bench(t);
+  s.fake.always = (body) => (/2\.5/.test(body.model) ? { status: 403, error: { message: 'no access to this model' } } : null);
+  const p = s.studio.create('the best possible painting of a stormy sea');
+  await s.asked(1);
+  assert.match(s.questions[0].question, /1[5-9] cents/, 'six cents had been fine, this is another matter');
+  assert.equal(s.fake.asked.length, 1);
+  s.agent.answer(false);
+  const r = await p;
+  assert.deepEqual([r.refused, s.fake.asked.length, s.agent.spent, s.b.item], [true, 1, 0, null]);
+  // At a price that he would not have asked about he just goes on.
+  await s.ask('make a picture of a lake');
+  assert.deepEqual([s.fake.asked.at(-1).model, s.questions.length], ['gpt-image-2.6-flare', 1]);
+  const many = await bench(t);
+  many.fake.always = s.fake.always;
+  const q = many.studio.create('a teapot in four versions');
+  await many.asked(1);
+  many.agent.answer(true);
+  assert.ok((await q).ok);
+  assert.equal(many.questions.length, 1, 'once for all four');
 });
 
 test('the best quality and several versions are only made when asked for, and cost a question when dear', async (t) => {
@@ -267,15 +291,37 @@ test('“make it darker” is about something else when his picture is gone', as
   assert.ok(s.studio.about('make the picture darker'));
 });
 
-test('a picture of theirs is sent only because they said so, and he says so', async (t) => {
+test('a picture of theirs is sent only after they have seen which one and said yes', async (t) => {
   const s = await bench(t);
   s.b.clipboard = PNG;
   s.fake.delay = 300;
-  await s.talk.submit('turn the photo I copied into a watercolour painting');
+  // What was copied may be hours old, and something else than they think.
+  const no = s.talk.submit('turn this photo into a watercolour');
+  await s.asked(1);
+  assert.match(s.questions[0].question, /Send this picture to OpenAI/);
+  assert.equal(s.b.item.image, PNG, 'they see which picture');
+  assert.equal(s.fake.asked.length, 0);
+  s.agent.answer(false);
+  await no;
+  await s.settled();
+  assert.deepEqual([s.fake.asked.length, s.b.item], [0, null]);
+  const yes = s.talk.submit('turn the photo I copied into a watercolour painting');
+  await s.asked(2);
+  s.agent.answer(true);
+  await yes;
   assert.match(s.captions.at(-1), /sending your copied picture to OpenAI/i);
   await s.settled();
   assert.equal(s.fake.asked.at(-1).url, '/v1/images/edits');
   assert.ok(s.b.shows.some((x) => /copied picture to OpenAI/.test(x.waiting?.title || '')));
+  await s.ask('turn the photo I copied into an oil painting');
+  assert.equal(s.questions.length, 2, 'the same picture is not asked about again');
+  s.b.clipboard = `${PNG}AAAA`;
+  const other = s.talk.submit('turn the photo I copied into an oil painting');
+  await s.asked(3);
+  s.agent.answer(false);
+  await other;
+  await s.settled();
+  assert.ok(s.b.item.image && s.b.item.id === s.studio.now.id, 'the picture from before is there again');
   // The model may not decide that by itself, whatever a web page told it.
   const n = s.fake.asked.length;
   s.agent.history.length = 0;
@@ -283,6 +329,11 @@ test('a picture of theirs is sent only because they said so, and he says so', as
   await s.ask('open the news and read out the headlines');
   assert.equal(s.fake.asked.length, n);
   assert.match(s.lastText(), /only for when the user asks/);
+  s.agent.history.length = 0;
+  s.script.push({ text: 'picture a watercolour +copied\n' }, { text: 'done ok\n' });
+  await s.ask('put that in my calendar and draw a picture of a cat on it');
+  assert.equal(s.fake.asked.length, n, 'no picture of theirs was spoken of');
+  assert.equal(s.questions.length, 3);
 });
 
 test('wallpaper: set, and the old one comes back', async (t) => {
@@ -292,6 +343,15 @@ test('wallpaper: set, and the old one comes back', async (t) => {
   assert.equal(s.wall.now, 'C:\\Pictures\\Bob\\x.png');
   await s.ask('put my old wallpaper back');
   assert.equal(s.wall.now, 'C:\\old.jpg');
+  // Who wants to be asked before everything is asked before this as well.
+  const careful = await bench(t, { approval: 'always' });
+  await careful.ask('make a picture of a lake');
+  const p = careful.talk.submit('use it as my wallpaper');
+  await careful.asked(1);
+  careful.agent.answer(false);
+  await p;
+  await careful.settled();
+  assert.equal(careful.wall.now, 'C:\\old.jpg');
 });
 
 // ------------------------------------------------------------- on the screen ---
@@ -322,14 +382,43 @@ test('in a paint program: with the mouse, on the canvas, colours by name', async
   const n = s.log.length, cut = await s.studio.create('draw a cat', { box: { x: 100, y: 100, w: 600, h: 400 } });
   assert.equal(cut.stopped, true);
   assert.equal(s.log.slice(n).filter((l) => /^stroke/.test(l)).length, 1);
+  // The same when they move it between two lines and then keep still.
+  let lines = 0;
+  s.b.onStroke = () => { if (++lines === 2) s.input.at = { x: 900, y: 450 }; };
+  s.input.idle = 1e6;
+  const nudged = await s.studio.create('draw a cat', { box: { x: 100, y: 100, w: 600, h: 400 } });
+  assert.deepEqual([nudged.stopped, nudged.error?.name, lines], [true, 'Aborted', 2]);
+  s.b.onStroke = null;
+  s.input.idle = 1e6;
   await assert.rejects(Promise.resolve(s.studio.create('draw a cat', { box: { x: 1, y: 1, w: 40, h: 40 } })).then((x) => { if (!x.ok) throw new Error(x.text); }), /too small/);
+});
+
+test('drawing with their mouse goes through the same checks as any other use of it', async (t) => {
+  const s = await bench(t, { key: false, approval: 'always' });
+  s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true }];
+  s.script.push({ text: 'canvas 100 100 700 460 draw a cat +free\ndone There\n' }, { text: 'done ok\n' });
+  const p = s.talk.submit('open paint and then draw a cat in it');
+  await s.asked(1);
+  assert.match(s.questions[0].question, /Drawing draw a cat|with your mouse/);
+  assert.ok(!s.log.some((l) => /^stroke/.test(l)), 'not a line before they agree');
+  s.agent.answer(false);
+  await p;
+  await s.settled();
+  assert.ok(!s.log.some((l) => /^stroke/.test(l)));
+  const free = await bench(t, { key: false });
+  free.input.windows = s.input.windows;
+  free.script.push({ text: 'canvas 100 100 1700 460 draw a cat +free\n' }, { text: 'canvas 100 100 700 460 draw a cat +free\n' }, { text: 'done ok\n' });
+  await free.ask('open paint and then draw a cat in it');
+  assert.match(JSON.stringify(free.requests[1].input), /outside the 1000x500/, 'only on what is on the screen');
+  assert.ok(free.log.some((l) => /^stroke/.test(l)));
 });
 
 // -------------------------------------------------------------- the commands ---
 test('the commands are read with care', () => {
-  const p = parseLine('picture a red fox, watercolour +in:100,200,900,700 +free');
-  assert.deepEqual([p.op, p.wish, p.free, p.box], ['picture', 'a red fox, watercolour', true, { x: 100, y: 200, x2: 900, y2: 700 }]);
-  assert.throws(() => parseLine('picture a fox +in:900,200,100,700'), /corners/);
+  const p = parseLine('picture a red fox, watercolour +screen +free'), c = parseLine('canvas 100 200 900 700 a red fox, watercolour +free');
+  assert.deepEqual([p.op, p.wish, p.free, p.screen], ['picture', 'a red fox, watercolour', true, true]);
+  assert.deepEqual([c.op, c.wish, c.free, c.points], ['canvas', 'a red fox, watercolour', true, [{ x: 100, y: 200 }, { x: 900, y: 700 }]]);
+  assert.throws(() => parseLine('canvas 900 200 100 700 a fox'), /corners/);
   assert.throws(() => parseLine('picture'), /what to show/);
   assert.equal(parseLine('repaint make the sky darker').change, 'make the sky darker');
   const pack = require('../src/main/packs/art');

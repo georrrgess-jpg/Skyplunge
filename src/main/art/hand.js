@@ -97,12 +97,13 @@ function rightColour(rgb, swatch) {
 }
 
 /**
- * Draws the plan. Stops at once when the user takes the mouse (the input layer
- * throws then), when another window comes to the front, or when time is up.
+ * Draws the plan. Stops at once when the user takes the mouse, when another
+ * window comes to the front, or when time is up.
  * @param deps stroke(points), pick(name) presses a colour, front() names the window, signal,
+ *   mine() throws when the mouse is not where he left it: during a line the input layer watches, between two lines nobody else does,
  *   seen(points) the colour that the first line of a colour left on the screen, 'nothing', or null when that cannot be told
  */
-async function draw(plan, { stroke, pick, front, seen, signal, seconds = 60, now = Date.now }) {
+async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, seconds = 60, now = Date.now }) {
   const start = now(), window = front(), limit = seconds * 1000;
   let lines = 0, missing = [], last = null, cut = '', done = 0;
   // What makes it a picture is its lines, so they keep their time however slow the mouse is here.
@@ -111,6 +112,7 @@ async function draw(plan, { stroke, pick, front, seen, signal, seconds = 60, now
     const slow = () => (done > 1500 ? Math.max(1, (now() - start) / done) : 1);
     if (!outline && now() - start + (kept + PICK_MS) * slow() > limit) { cut = 'time'; continue; }
     if (swatch && swatch !== last) {
+      mine();
       if (await pick(swatch)) last = swatch;
       else {
         missing.push(swatch);
@@ -123,12 +125,14 @@ async function draw(plan, { stroke, pick, front, seen, signal, seconds = 60, now
       if (now() - start > limit * (outline ? 1.2 : 1)) { cut = 'time'; break outer; }
       if (!outline && now() - start + (kept + ms[i]) * slow() > limit) { cut = 'time'; break; }
       if (front() !== window) { cut = 'window'; break outer; }
+      mine();
       await stroke(p, signal);
       done += ms[i];
       lines++;
       if (i || !seen) continue;
       // A look at the first line of each colour: nothing there means that it is not a brush that he holds.
       const mark = await seen(p);
+      mine();
       if (mark === 'nothing' && !/^Light|^White/.test(swatch || '')) { cut = 'nothing'; lines--; break outer; }
       if (Array.isArray(mark) && swatch && !rightColour(mark, swatch) && (await pick(swatch))) await stroke(p, signal);
     }

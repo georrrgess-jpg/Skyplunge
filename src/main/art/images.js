@@ -8,7 +8,8 @@ const { ApiError, friendly } = require('../openai');
 
 // The cheapest first; the second when this account may not use the first.
 const MODELS = ['gpt-image-2.5-flare', 'gpt-image-2.6-flare'];
-// USD per 1M tokens, and what one picture comes to (1024x1024) for asking beforehand.
+// USD per 1M tokens, the same for all, and what one picture comes to (1024x1024) for asking beforehand:
+// estimates, since the second model spends more tokens on a picture. What is counted is what the reply says.
 const TOKENS = { text: 5, image: 8, out: 30 };
 const EACH = {
   'gpt-image-2.5-flare': { low: 0.006, medium: 0.013, high: 0.053 },
@@ -134,9 +135,10 @@ class ImageMaker {
   /**
    * Makes one picture.
    * @param job prompt, size [w, h], quality, background, images (data URLs to work from), glances
+   * @param agree(model) asks whether to go on with a dearer model, once this account turns out not to have the cheap one
    * @returns { image: data URL, model, usd }
    */
-  async make({ prompt, size = [1024, 1024], quality = 'medium', background = 'opaque', images = [], glances = GLANCES[quality] || 0 }, { signal, onPartial } = {}) {
+  async make({ prompt, size = [1024, 1024], quality = 'medium', background = 'opaque', images = [], glances = GLANCES[quality] || 0 }, { signal, onPartial, agree } = {}) {
     let tries = 0, bare = false;
     for (;;) {
       const model = this.model;
@@ -163,7 +165,10 @@ class ImageMaker {
       } catch (e) {
         // What was begun is paid for, also when nobody waits for it any more.
         if (seen || e.code === 'stopped' || e.code === 'timeout') this.onCost(priceOf({ quality, size, inputs: images.length }, model));
-        if (e.code === 'noaccess') this.denied.add(model);
+        if (e.code === 'noaccess') {
+          this.denied.add(model);
+          if (this.model && agree && !(await agree(this.model))) throw new ApiError('Okay, I won’t.', 'refused');
+        }
         else if (/background/i.test(e.message) && background === 'transparent' && !bare) bare = true;
         else if (!seen && !tries++ && (e.code === 'network' || /^5\d\d$|server_error/.test(e.code))) await pause(600, signal);
         else throw e;
