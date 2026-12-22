@@ -167,7 +167,7 @@ function tree(scene, lines, head, problems) {
     tidy(r, size, { stack: right ? 0 : stack, rows });
     r.kids.forEach(function mark(k) { k.parentStack = k.parent.stacked; k.kids.forEach(mark); });
     const all = placeTree(r, { gap: right ? 14 : 26, far: right ? 52 : 42, rows });
-    const l = Math.min(...all.map((n) => n.x - n.box.w / 2)), rr = Math.max(...all.map((n) => n.x + n.box.w / 2)), b = Math.max(...all.map((n) => n.y + n.box.h));
+    const l = Math.min(...all.map((n) => Math.min(n.x - n.box.w / 2, n.spine ? n.spine.x - 1 : Infinity))), rr = Math.max(...all.map((n) => n.x + n.box.w / 2)), b = Math.max(...all.map((n) => n.y + n.box.h));
     return { all, r, right, w: right ? b : rr - l, h: right ? rr - l : b, l, rows };
   };
   const options = head.right === true ? [make(true)] : [make(false, 99), make(false, 4), make(false, 3), ...(head.right === false ? [] : [make(true)])];

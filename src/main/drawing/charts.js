@@ -181,7 +181,7 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
   const columns = stacked ? 1 : s, thick = Math.min(24, Math.max(9, (n > 16 ? 14 : 22) - (columns > 2 ? 6 : columns > 1 ? 3 : 0))), pitch = Math.max(thick * columns + 2 * (columns - 1) + (n > 16 ? 9 : 14), Math.max(...labels.map((l) => l.h)) + 8);
   let top = 0;
   if (s > 1) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: width }) + 14;
-  const mark = scene.items.length, H = pitch * n;
+  const mark = scene.items.length, H = pitch * n, late = [];
   scene.item('grid', { x: x0 + X(0), y: 0, enter: 'draw' }, [path(`M0 0V${n1(H)}`, { stroke: t.axis, sw: 1.6 })]);
   rows.forEach((r, i) => {
     const cy = pitch * (i + 0.5);
@@ -194,10 +194,10 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
       if (v < 0) it.els.push(rect(-len, y, len, thick, 5, { fill: t.colour(hue(r, k)) }));
       else it.els.push(path(stacked && !last ? `M${n1(start)} ${n1(y)}H${n1(Math.max(start, start + len - 2))}V${n1(y + thick)}H${n1(start)}Z` : lying(start, y, Math.max(len, v ? 1.5 : 0), thick), { fill: t.colour(hue(r, k)) }));
       if (stacked && widthOf(show(v), 12.5, 750) < len - 10) it.els.push(text(show(v), start + len / 2, 0, 12.5, { b: 750, fill: t.on(hue(r, k)) }));
-      if (!stacked) scene.item(`v:${i}:${k}`, { x: x0 + X(0) + (v < 0 ? -len - 9 : len + 9), y: cy + y + thick / 2 }, [text(show(v), 0, 0, columns > 1 ? 13 : 14, { a: v < 0 ? 'end' : 'start', b: 800, fill: t.ink })]);
+      if (!stacked) late.push(() => scene.item(`v:${i}:${k}`, { x: x0 + X(0) + (v < 0 ? -len - 9 : len + 9), y: cy + y + thick / 2 }, [goal && v >= 0 && rect(-5, -9, widthOf(show(v), 14, 800) + 10, 18, 4, { fill: t.paper }), text(show(v), 0, 0, columns > 1 ? 13 : 14, { a: v < 0 ? 'end' : 'start', b: 800, fill: t.ink })]));
       base += v;
     });
-    if (stacked) scene.item(`v:${i}`, { x: x0 + X(total(r)) + 9, y: cy }, [text(show(total(r)), 0, 0, 14, { a: 'start', b: 800, fill: t.ink })]);
+    if (stacked) late.push(() => scene.item(`v:${i}`, { x: x0 + X(total(r)) + 9, y: cy }, [goal && rect(-5, -9, widthOf(show(total(r)), 14, 800) + 10, 18, 4, { fill: t.paper }), text(show(total(r)), 0, 0, 14, { a: 'start', b: 800, fill: t.ink })]));
   });
   let h = H;
   if (goal) {
@@ -205,6 +205,7 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
     scene.item('goal', { x: x0 + X(goal.value), y: 0, enter: 'draw' }, [path(`M0 0V${n1(H + 6)}`, { stroke: t.ink, sw: 1.8, dash: '2 6' }), rect(-len / 2, H + 6, len, 22, 11, { fill: t.solid }), text(words2, 0, H + 17, 12.5, { b: 800, fill: t.onSolid })]);
     h += 28;
   }
+  late.forEach((f) => f());
   if (about.x || about.y) {
     scene.item('xname', { x: x0, y: h + 16 }, [text(about.x || about.y, 0, 0, 13, { a: 'start', b: 750, fill: t.soft })]);
     h += 24;

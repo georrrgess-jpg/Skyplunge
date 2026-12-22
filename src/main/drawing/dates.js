@@ -63,7 +63,13 @@ function spanOf(text, before = []) {
   if (!one) return null;
   return one.day ? { ...done('date', one.from, one.to), point: true, say: short(one.from) } : done(one.unit, one.from, one.to);
 }
-const done = (unit, from, to) => ({ unit, from, to, say: unit === 'date' ? `${short(from)} – ${short(Math.ceil(to) - 1)}` : '' });
+/** Whole months are called by their names. */
+function done(unit, from, to) {
+  if (unit !== 'date') return { unit, from, to, say: '' };
+  const a = short(from), b = short(Math.ceil(to) - 1), [m, n] = [a, b].map((s) => s.split(' ')[1]);
+  const whole = /^1 /.test(a) && /^1 /.test(short(Math.ceil(to)));
+  return { unit, from, to, say: whole ? (m === n ? m : `${m} – ${n}`) : `${a} – ${b}` };
+}
 
 /** Where the lines of the plan stand and what is written there. */
 function dateTicks(lo, hi, unit) {
