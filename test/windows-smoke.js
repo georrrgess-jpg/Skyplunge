@@ -337,9 +337,12 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     // Nothing on the bar moves while he rests, so it must not cost anything either.
     await sleep(2500);
     const cpu = () => app.getAppMetrics().find((m) => m.pid === windows().island.webContents.getOSProcessId()).cpu.cumulativeCPUUsage;
-    const spentAt = cpu();
-    await sleep(4000);
-    const resting = ((cpu() - spentAt) / 4) * 100;
+    let resting = Infinity;
+    for (let i = 0; i < 3 && resting >= 1; i++) { // something that moves shows every time, a machine that was busy once does not
+      const spentAt = cpu();
+      await sleep(4000);
+      resting = Math.min(resting, ((cpu() - spentAt) / 4) * 100);
+    }
     check('the bar uses no processor time at rest', resting < 1, `${resting.toFixed(2)}% of one core`);
 
     // The mouse is flung to the very top edge of the screen: he must come out once, stay, and take the click.

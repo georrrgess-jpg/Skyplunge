@@ -61,7 +61,9 @@ async function whole(t, options) {
     board.close();
     page('canvas:gone'); // its clock stops
     quit.forEach((fn) => fn());
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // the list may just be saving
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // the list may just be saving
+    } catch {} // Windows sweeps its folder for temporary files itself
   });
   const page = (channel, data) => heard.get(channel.includes(':') ? channel : `tasks:${channel}`)(data);
   if (!options?.asleep) api.inside.panel.create(); // without a task it is made only when there is need of it

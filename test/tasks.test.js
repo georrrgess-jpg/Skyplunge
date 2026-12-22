@@ -38,7 +38,7 @@ function time(start) {
 
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   return path.join(dir, 'tasks.json');
 };
 

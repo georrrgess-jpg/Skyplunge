@@ -488,11 +488,11 @@ test('a numbered text box is filled in right after the yes, without a whole new 
 });
 
 test('a second look into a browser counts the time the first one took', async () => {
-  const uia = new Uia();
-  uia.at = async () => (await sleep(30), { name: 'Save', type: BUTTON, guess: true });
-  const at = performance.now();
+  const uia = new Uia(), began = [];
+  uia.at = async () => (began.push(Date.now()), await sleep(200), { name: 'Save', type: BUTTON, guess: true });
   await uia.lookAt(5, 5);
-  assert.ok(performance.now() - at < 90, `${performance.now() - at} ms`); // 30, the 10 that are left, and 30
+  assert.equal(began.length, 2);
+  assert.ok(began[1] - began[0] < 235, `${began[1] - began[0]} ms`); // the first look, and none of the 40 on top
 });
 
 test('set works as well in a window that is slow to list what is in it', async (t) => {

@@ -21,7 +21,8 @@ function inPage() {
   const CARD = /\b(?:card ?(?:number|no\b)|credit ?card|debit ?card|cvv|cvc|cv2|security code|iban|sort code|account number|routing number)\b/i;
   const CODE = /\b(?:one[- ]time|verification|security|authentication|confirmation|2fa|sms) ?(?:pass)?(?:code|pin)\b|\botp\b/i;
   const clean = (s) => String(s || '').replace(/[\s\u200b-\u200f\u2028-\u202e\ufeff]+/g, ' ').trim();
-  let refs = [], last = performance.now();
+  let refs = [], last = performance.now(), left = -Infinity; // when the page last changed, and when it began to leave for another
+  globalThis.navigation?.addEventListener('navigate', (e) => { if (!e.destination.sameDocument && e.downloadRequest === null) left = performance.now(); });
   new MutationObserver(() => (last = performance.now())).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'aria-expanded', 'disabled'] });
 
   // --- what can be seen -----------------------------------------------------------
@@ -528,7 +529,7 @@ function inPage() {
     return said;
   }
 
-  globalThis.__bobPage = { look, about, point, press, amiss, enter, set, choose, scroll, read, extract, refuse, holds: holdsNow, still: () => ({ quiet: performance.now() - last, ready: document.readyState }) };
+  globalThis.__bobPage = { look, about, point, press, amiss, enter, set, choose, scroll, read, extract, refuse, holds: holdsNow, still: () => ({ quiet: performance.now() - last, ready: document.readyState, leaving: performance.now() - left < 2500 }) };
 }
 
 /** The text that puts it into a page and calls one of its functions, with a failure told as a value: errors lose their words on the way out. */

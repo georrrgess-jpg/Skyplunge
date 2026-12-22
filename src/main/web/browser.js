@@ -246,7 +246,11 @@ class Tab {
       }
       calm ||= Date.now();
       const waiting = [...(browser.busy.get(id)?.values() || [])].filter((t) => Date.now() - t < REQUEST_MS).length;
-      const { quiet = 0, ready } = (await this.run('still').catch(() => null)) || {};
+      const { quiet = 0, ready, leaving } = (await this.run('still').catch(() => null)) || {};
+      if (leaving) {
+        calm = 0; // it is on its way to another page, which a busy computer has not begun to load yet
+        continue;
+      }
       if (Date.now() - calm > CALM_MOST || (quiet >= CALM_MS && !waiting && ready === 'complete')) break;
     }
     if (this.loading && !this.problem) this.problem = 'the page is taking too long';
