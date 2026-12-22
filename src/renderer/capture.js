@@ -1,5 +1,8 @@
 // Hidden page: Bob's eyes (a continuous screen stream) and ears (microphone
 // plus an on-device speech detector, so silence is never sent anywhere).
+// While he rests the ears can wait for his name, which is all done in here.
+import { NameListener } from './wake.js';
+import { Spotter } from './wake-spotter.js';
 
 const video = document.getElementById('video');
 
@@ -169,7 +172,8 @@ bobApi.on('capture:call', async ({ id, method, args }) => {
 const PREROLL = 12; // blocks kept from before speech was detected (~380 ms)
 const START_AT = 0.55, KEEP_AT = 0.35;
 // Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
-const endBlocks = () => (turn.blocks < 50 ? 8 : 12); // ~260 ms, ~380 ms
+const endBlocks = () => (turn.called && turn.after < MIN_BLOCKS ? AFTER_NAME : turn.blocks < 50 ? 8 : 12); // ~260 ms, ~380 ms
+const AFTER_NAME = 28; // “Hey Bob” and a breath, ~900 ms: what they want is still to come
 // While Bob talks through the speakers, only a clear, sustained voice counts.
 const BARGE_AT = 0.85, BARGE_HITS = 7;
 const MIN_BLOCKS = 5;
@@ -205,7 +209,7 @@ class SpeechDetector {
   }
 }
 
-const turn = { on: false, hits: 0, quiet: 0, blocks: 0, voiced: 0, pre: [] };
+const turn = { on: false, hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [] };
 
 function toPcm(block) {
   const out = new Int16Array(block.length);
@@ -217,7 +221,22 @@ function endTurn() {
   if (!turn.on) return;
   turn.on = false;
   bobApi.send('mic:end', turn.voiced >= MIN_BLOCKS);
-  Object.assign(turn, { hits: 0, quiet: 0, blocks: 0, voiced: 0, pre: [] });
+  Object.assign(turn, { hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [] });
+}
+
+/** He rests, and only his name wakes him. What came with it is the beginning of the first request. */
+let listener = null, talkedAt = 0;
+async function onResting(block) {
+  if (bobTalking) talkedAt = performance.now();
+  if (performance.now() - talkedAt < 400) return listener.reset(); // that is himself, or the last of it in the room
+  const call = await listener.hear(block);
+  if (!call || mode !== 'name') return;
+  mode = 'talk';
+  want.talk = true; // the main process says so too, a moment later
+  bobApi.send('mic:called', call.score);
+  bobApi.send('mic:start');
+  call.blocks.forEach((b) => bobApi.send('mic:audio', toPcm(b)));
+  Object.assign(turn, { on: true, called: true, after: call.after, quiet: call.quiet, blocks: call.blocks.length, voiced: MIN_BLOCKS });
 }
 
 let levelTick = 0;
@@ -247,6 +266,7 @@ async function onBlock(block, detector) {
   if (p > KEEP_AT) {
     turn.quiet = 0;
     turn.voiced++;
+    turn.after++;
   } else turn.quiet++;
   if (turn.quiet >= endBlocks() || turn.blocks >= MAX_BLOCKS) endTurn();
 }
@@ -259,16 +279,19 @@ function stopMic() {
   bobApi.send('mic:level', 0);
 }
 
-let gen = 0, micId = '';
-async function startMic(deviceId) {
+// Two may want the microphone: Bob while he is awake, and his name while he rests.
+const want = { talk: false, name: false, deviceId: '' };
+let gen = 0, mode = '', spotter = null; // mode: '' | 'talk' | 'name'
+
+async function startMic() {
   stopMic();
-  const mine = ++gen; // a newer start or stop makes this one give up
-  micId = deviceId;
+  const mine = ++gen, { deviceId } = want; // a newer start or stop makes this one give up
   vad ||= SpeechDetector.load();
   const detector = await vad.catch((e) => {
     vad = null;
     throw e;
   });
+  if (mode === 'name') await loadSpotter(detector);
   if (mine !== gen) return;
   const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   let s;
@@ -278,7 +301,8 @@ async function startMic(deviceId) {
     if (!deviceId || e.name === 'NotAllowedError') throw e;
     s = await navigator.mediaDevices.getUserMedia({ audio: base }); // that mic was unplugged
   }
-  const ctx = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
+  // Waiting for his name goes on all day, so that is opened the cheap way: it plays nothing, and need not hurry more than a block takes.
+  const ctx = new AudioContext(mode === 'name' ? { sampleRate: 24000, latencyHint: 0.032, sinkId: { type: 'none' } } : { sampleRate: 24000, latencyHint: 'interactive' });
   const drop = () => {
     s.getTracks().forEach((t) => t.stop());
     ctx.close();
@@ -287,25 +311,54 @@ async function startMic(deviceId) {
   await ctx.audioWorklet.addModule('mic-worklet.js');
   if (mine !== gen) return drop();
   detector.reset();
+  listener?.reset();
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
   let chain = Promise.resolve();
-  node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && onBlock(e.data, detector)).catch((err) => console.error(err)));
+  const next = (block) => (mode === 'talk' ? onBlock(block, detector) : mode === 'name' && listener && onResting(block));
+  node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
   ctx.createMediaStreamSource(s).connect(node);
-  mic = { stream: s, ctx };
+  mic = { stream: s, ctx, deviceId };
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
+}
+
+/** Only for whoever wants to be able to call him: it takes some memory. */
+async function loadSpotter(detector) {
+  const read = async (name) => new Uint8Array(await (await fetch(`/assets/${name}`)).arrayBuffer());
+  spotter ||= Spotter.load(ort, read);
+  listener ||= new NameListener(detector, await spotter.catch((e) => {
+    spotter = null;
+    throw e;
+  }));
 }
 
 const micError = (e) =>
   bobApi.send('mic:error', e.name === 'NotAllowedError' ? 'Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone.' : e.name === 'NotFoundError' ? 'No microphone found. You can still type to me.' : `The microphone didn’t start: ${e.message}`);
 
-const restart = () => startMic(micId).catch(micError);
+const restart = () => startMic().catch(micError);
 
-bobApi.on('mic', ({ on, deviceId }) => {
-  if (on) startMic(deviceId).catch(micError);
-  else {
+/** The microphone goes on, stays on for the other of the two, or goes off for good. */
+async function serve(patch) {
+  Object.assign(want, patch);
+  const was = mode;
+  mode = want.talk ? 'talk' : want.name ? 'name' : '';
+  if (!mode) {
     gen++;
-    stopMic();
+    return stopMic();
   }
-});
+  if (!mic || mic.deviceId !== want.deviceId) return restart();
+  if (was === mode) return;
+  endTurn();
+  bobApi.send('mic:level', 0);
+  try {
+    if (mode === 'name') await loadSpotter(await vad);
+    listener?.reset();
+  } catch (e) {
+    micError(e);
+  }
+}
+
+bobApi.on('mic', ({ on, deviceId }) => serve({ talk: on, deviceId }));
+bobApi.on('wake', ({ on, deviceId }) => serve({ name: on, deviceId }));
+navigator.mediaDevices.addEventListener('devicechange', () => mode && !mic && restart()); // plugged in after all
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');

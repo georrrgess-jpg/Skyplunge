@@ -2,6 +2,7 @@ import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
 import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
+import { ears, showEars, restLine } from './wake-bar.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
@@ -15,7 +16,7 @@ let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
 let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
 
 const REST = {
-  off: () => 'Wake Bob',
+  off: restLine,
   ready: () => (muted ? 'Mic off' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
@@ -153,6 +154,7 @@ function render() {
   const now = performance.now();
   const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = !canHear({ voice, muted });
   island.dataset.state = state;
+  showEars($('slab'), state === 'off' && !hovering);
   island.classList.toggle('near', near());
   island.classList.toggle('hearing', hearing);
   island.classList.toggle('muted', quiet && !busy);
@@ -583,6 +585,7 @@ addEventListener('resize', () => {
   render();
 });
 
+ears.changed = render;
 shuffleIdeas();
 renderChips();
 render();
