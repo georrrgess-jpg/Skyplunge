@@ -14,7 +14,7 @@ const { OPS } = require('./ops');
 const { press, locate } = require('./aim');
 
 const MODEL = 'gpt-6.1-terra';
-const EDIT = 50004; // what Windows calls a text box
+const EDIT = 50004, WINDOW = 50032, PANE = 50033; // what Windows calls a text box, a window and a bare part of one
 const MAX_TURNS = 80;
 const ROTATE_AT_TOKENS = 32000; // a new request starts on a clean page past this; the gist is kept
 const REFRESH_AT_TOKENS = 64000; // so does a long job in the middle, with its plan and notes
@@ -915,22 +915,37 @@ class Agent extends EventEmitter {
   /** Windows may open a browser behind what is in front. Wait for its window and bring it forward. */
   async raise({ exe }, signal) {
     const { halts } = this;
-    for (let i = 0; i < 40 && !signal?.aborted && halts === this.halts; i++) {
+    for (let i = 0; i < 100 && !signal?.aborted && halts === this.halts; i++) {
       const list = this.input.listWindows();
       if (list.find((w) => w.front)?.exe === exe) return;
-      const w = i >= 4 && list.find((x) => x.exe === exe); // give it a moment to come up by itself
-      if (w) this.input.focusWindow(w.id);
-      await sleep(75);
+      const w = i >= 10 && list.find((x) => x.exe === exe); // give it a moment to come up by itself
+      if (w && i % 3 === 1) this.input.focusWindow(w.id);
+      await sleep(30);
+    }
+  }
+
+  /** Waits until what has the keyboard passes the test twice running, but no longer than `most`. */
+  async cursor(test, most) {
+    for (let end = Date.now() + most, good = 0; ; await sleep(8)) {
+      const now = await this.uia.focused?.();
+      good = now?.w && test(now) ? good + 1 : 0;
+      if (good === 2 || Date.now() >= end) return;
     }
   }
 
   /** Brings a window to the front and makes sure it got there, so keys can't land elsewhere. */
   async bring(id) {
+    const { input } = this;
+    const there = () => String(input.foreground()) === String(id);
+    if (there()) return;
     for (let attempt = 0; attempt < 2; attempt++) {
-      this.input.focusWindow(id);
-      for (let i = 0; i < 12; i++) {
-        await sleep(25);
-        if (String(this.input.foreground()) === String(id)) return sleep(60); // let its text box take the cursor
+      input.focusWindow(id);
+      for (const end = Date.now() + 300; Date.now() < end; ) {
+        await sleep(8);
+        if (!there()) continue;
+        const box = input.windowInfo(id);
+        // Let something in it take the cursor: anything but the bare window will do.
+        return this.cursor((f) => f.type !== WINDOW && f.type !== PANE && f.x > box.x && f.y > box.y && f.x < box.x + box.width && f.y < box.y + box.height, 60);
       }
     }
     throw new Error('Windows would not bring that window to the front');
@@ -1005,8 +1020,8 @@ class Agent extends EventEmitter {
     const window = String(input.foreground()), exe = input.foregroundExe();
     const before = (await uia.focused()) || (await uia.focused());
     await input.combo(combo, signal);
-    for (let i = 0; i < 40; i++) {
-      await sleep(25);
+    for (const end = Date.now() + 1000; Date.now() < end; ) {
+      await sleep(10);
       steady();
       const moved = String(input.foreground()) !== window;
       if (own) {
@@ -1035,14 +1050,16 @@ class Agent extends EventEmitter {
       steady();
       if (String(input.foreground()) !== box) throw new Error('another window came to the front, so nothing was entered');
     };
-    await sleep(app === 'excel' ? 30 : 100);
+    const slow = app === 'excel' ? 40 : 120;
+    await this.cursor((f) => f.type === EDIT, slow);
     still();
+    const asked = await this.uia.focused?.();
     await input.type(range, signal);
     await sleep(30);
     still();
     await input.combo(['enter'], signal);
-    for (let i = 0; i < 20 && String(input.foreground()) !== home; i++) await sleep(20);
-    await sleep(app === 'excel' ? 40 : 120);
+    for (const end = Date.now() + 400; Date.now() < end && String(input.foreground()) !== home; ) await sleep(8);
+    await this.cursor((f) => asked?.w && (f.x !== asked.x || f.y !== asked.y || f.name !== asked.name), slow); // back in the sheet
     steady();
     if (String(input.foreground()) !== home) throw new Error(`the program did not accept ${range}; look at its message`);
   }

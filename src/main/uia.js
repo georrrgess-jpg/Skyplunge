@@ -133,7 +133,10 @@ class Uia {
     }, 2500);
     if (Date.now() - at > 800) this.heavy = { hwnd, until: Date.now() + 8000 };
     if (!Array.isArray(raw)) return null;
-    return (this.seen = new Outline(raw, { hwnd, at, box, browser, max, onShown: (o) => (this.numbered = o) }));
+    const outline = new Outline(raw, { hwnd, at, box, browser, max, onShown: (o) => (this.numbered = o) });
+    // A browser gets its pages ready for this only once it is asked. Until then there are just its own buttons.
+    if (browser && !outline.items.some((r) => !r.frame)) return null;
+    return (this.seen = outline);
   }
 
   /** The windows to search: menus and lists that lie on top first. */

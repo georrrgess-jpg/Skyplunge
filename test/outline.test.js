@@ -145,3 +145,60 @@ test('sorting is quick', () => {
   sort(many, { box });
   assert.ok(Date.now() - t < 150);
 });
+
+const { Uia } = require('../src/main/uia');
+/** The real class on a pretend Windows that takes `ms` to answer. */
+function windows(raw, { ms = 0, exe = 'app' } = {}) {
+  const uia = new Uia(), asked = [];
+  uia.ready = uia.scout.ready = true;
+  uia.desk = { windowInfo: () => box, exeOfWindow: () => exe, popupsOver: () => [77] };
+  uia.scout.ask = async (m) => (asked.push(m), await new Promise((r) => setTimeout(r, uia.ms ?? ms)), typeof raw === 'function' ? raw(m) : raw);
+  uia.ask = uia.scout.ask;
+  return Object.assign(uia, { asked });
+}
+
+test('an outline never holds anything up for more than a quarter of a second', async () => {
+  const uia = windows([el(BUTTON, 'Go', 100, 100)], { ms: 900 });
+  const t = Date.now();
+  assert.strictEqual(await uia.outline(5), null);
+  assert.ok(Date.now() - t < 320, `${Date.now() - t} ms`);
+  // It is still being made; whoever has the patience gets it, without asking again.
+  assert.deepStrictEqual(names(await uia.outline(5, { patience: 1500 })), ['Go']);
+  assert.strictEqual(uia.asked.length, 1);
+  // A program that slow is left alone for a while.
+  const again = Date.now();
+  assert.strictEqual(await uia.outline(5), null);
+  assert.ok(Date.now() - again < 20);
+  assert.strictEqual(uia.asked.length, 1);
+});
+
+test('an outline asks for menus on top too, and is null when there is nothing to ask', async () => {
+  const uia = windows([el(BUTTON, 'Go', 100, 100)]);
+  assert.deepStrictEqual(names(await uia.outline(5)), ['Go']);
+  assert.deepStrictEqual(uia.asked[0].popups, [77]);
+  uia.scout.ready = false;
+  assert.strictEqual(await uia.outline(5), null);
+  assert.strictEqual(await windows(null).outline(5), null);
+  assert.strictEqual(await windows([el(BUTTON, 'Back', 20, 50), el(PAGE, 'Shop', 600, 485, 1200, 830)], { exe: 'chrome' }).outline(5), null, 'a page that has not told anything yet');
+});
+
+test('the safety check knows the button from the words in it, and asks once', async () => {
+  const uia = windows({ name: 'Send', type: WORDS, x: 5, y: 5, w: 10, h: 10, button: 'Send now' });
+  const [a, b] = await Promise.all([uia.nameAt(10, 10), uia.at(10.2, 9.8)]);
+  assert.strictEqual(a, 'Send now');
+  assert.strictEqual(b.name, 'Send');
+  assert.strictEqual(uia.asked.length, 1);
+  await uia.nameAt(10, 10);
+  assert.strictEqual(uia.asked.length, 2, 'a later check looks again');
+});
+
+test('finding by name goes by what is in view, and tells what is not', async () => {
+  const rows = [{ ...el(WORDS, 'Reply', 100, 100) }, { ...el(BUTTON, 'Reply', 100, 100) }, { ...el(BUTTON, 'Forward', 100, 3000), away: true }, { ...el(BUTTON, 'Share this page', 300, 100) }];
+  const uia = windows(rows);
+  assert.strictEqual((await uia.find(5, ['reply'])).type, BUTTON);
+  assert.strictEqual((await uia.find(5, ['Forward'])).away, true);
+  assert.strictEqual((await uia.find(5, ['share'])).name, 'Share this page');
+  assert.strictEqual(await uia.find(5, ['share'], { exact: true }), null);
+  assert.strictEqual(await uia.sees(5, ['Reply']), true);
+  assert.strictEqual(await windows([rows[2]]).sees(5, ['Forward']), false, 'until waits for what can be seen');
+});

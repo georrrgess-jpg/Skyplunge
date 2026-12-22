@@ -243,3 +243,24 @@ test('typing follows a click on a text box as soon as the cursor is in it', asyn
   await s.run('click 200 50 search', 'type cats');
   assert.equal(s.things[0].value, 'cats');
 });
+
+test('switching to the window that is in front already takes no time', async (t) => {
+  const r = await desk(t, []);
+  const at = performance.now();
+  await r.agent.bring(1);
+  assert.ok(performance.now() - at < 10);
+  assert.ok(!r.log.includes('focus 1'));
+});
+
+test('switching windows goes on once something in the new one has the cursor', async (t) => {
+  const r = await desk(t, [el(EDIT, 'Page', 300, 300, { focused: true })]);
+  r.input.windows.push({ id: 2, title: 'Other', exe: 'other', front: false });
+  r.input.windowInfo = () => ({ x: 0, y: 0, width: 1000, height: 500, scale: 1 });
+  let at = performance.now();
+  await r.agent.bring(2);
+  assert.ok(performance.now() - at < 45, `${performance.now() - at} ms`);
+  r.things[0].type = 50032; // only the window itself, so far
+  at = performance.now();
+  await r.agent.bring(1);
+  assert.ok(performance.now() - at >= 60);
+});
