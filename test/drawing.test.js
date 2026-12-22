@@ -337,11 +337,11 @@ test('lines under a diagram belong to it, with or without a bar in front, until 
   assert.deepEqual(stream('diagram flow Tea\n| Boil -> Pour\nPour -> Wait: 3 min\n  open the lid -> Drink\n\n- Enjoy\nsay There.\ndone Ready'), ['diagram flow Tea', '| Boil -> Pour', '| Pour -> Wait: 3 min', '|   open the lid -> Drink', '| - Enjoy', 'diagram end', 'say There.', 'done Ready']);
   assert.deepEqual(stream('diagram table Plans\n| | Free | Pro |\n| Price | 0 | 9 |'), ['diagram table Plans', '| | Free | Pro |', '| Price | 0 | 9 |', 'diagram end']);
   // What Bob says or types afterwards may hold an arrow itself, or begin like a sentence.
-  for (const last of ['done Here you go: boil → steep → drink.', 'say Here it is -- have a look', 'say Sales rose => good news', 'Done There it is.', 'Done.', 'type a => b', 'click 300 200 the arrow ->', 'board copy']) {
+  for (const last of ['done Here you go: boil → steep → drink.', 'say Here it is -- have a look', 'say Sales rose => good news', 'Done There it is.', 'Done.', 'Say Here you go.', 'SAY hi', 'Say Boil → steep → drink.', 'Ask Which size would you like?', 'Confirm Shall I send it?', 'Confirm shall I send it to “Anna”?', 'type a => b', 'click 300 200 the arrow ->', 'board copy']) {
     assert.deepEqual(stream(`diagram steps Tea\n| Boil\n| Pour\n${last}`), ['diagram steps Tea', '| Boil', '| Pour', 'diagram end', last]);
   }
   // Without their bar these begin like a command and are none.
-  for (const line of ['Done -> Archive', 'done -> archive', 'right side -> left side', 'box office: 12', 'open the lid -> pour', 'step 1: Mix']) assert.deepEqual(stream(`diagram flow Tea\n${line}`), ['diagram flow Tea', `| ${line}`, 'diagram end']);
+  for (const line of ['Done -> Archive', 'done -> archive', 'right side -> left side', 'box office: 12', 'open the lid -> pour', 'step 1: Mix', 'Say sorry', 'Say sorry -> End', 'Say Sorry -> End', 'Ask the customer', 'Ask Anna -> In stock?', 'Confirm the order', 'Done 12', 'Done 45%', 'Done: 12', 'Say: hello']) assert.deepEqual(stream(`diagram flow Tea\n${line}`), ['diagram flow Tea', `| ${line}`, 'diagram end']);
   assert.equal(parseLine('Done. Enjoy!').text, 'Enjoy!');
   assert.deepEqual(stream('click 1 2 a\nsay hi'), ['click 1 2 a', 'say hi'], 'nothing changes elsewhere');
   assert.equal(parseLine('| Price | 0 | 9').text, 'Price | 0 | 9');

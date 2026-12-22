@@ -199,7 +199,18 @@ function parseLine(raw) {
 
 const COMMANDS = new Set('click double right middle move drag scroll type key tab cell fill write paste read until file wait open focus press plan step circle zoom box highlight line arrow pen stroke note bubble text style say done ask confirm screen clear look watch screenshot ignore'.split(' '));
 const SPEAKING = /^(?:say|done|ask|confirm|type|write|fill|paste|note)$/; // what follows is free text, which may well hold an arrow
+const ARROW = /-+>|→|=>/;
 const COUNTING = /^(?:click|double|right|middle|move|drag|scroll|wait|step|circle|zoom|box|highlight|line|arrow|pen|stroke|bubble|text|screen)$/; // these begin with a number
+
+/**
+ * Whether a line that begins with a capital is meant for the user after all: "Say Here you go.", "Ask Which one?".
+ * "Say sorry", "Ask the customer" and "Done 12" are part of a diagram.
+ */
+function spoken(op, rest) {
+  if (/^[^\p{L}\d]*\d[\d.,]*[^\p{L}\d]*$/u.test(rest)) return false;
+  if (op === 'say') return !/^[^\p{L}\d]*\p{Ll}/u.test(rest) && (!ARROW.test(rest) || /[.!?…]["'”’)]*$/.test(rest));
+  return op === 'done' || (!ARROW.test(rest) && /\?["'”’)]*$/.test(rest));
+}
 
 /**
  * Whether a line under a diagram still belongs to it: the model may forget the
@@ -209,10 +220,12 @@ function ofDiagram(line) {
   if (!line.trim() || /^\s|^[|+*•#-]/.test(line)) return true;
   const [, first, rest] = /^(\S+)\s*([^]*)$/.exec(line);
   if (/^(?:-+>|→|=>)/.test(rest)) return true;
-  if (/^done[.!]?$/i.test(first) || OPS.has(first)) return false; // "Done" also with a capital, as in a sentence
+  const op = first.toLowerCase().replace(/^done[.!]$/, 'done');
+  if (/^(?:say|done|ask|confirm)$/.test(op) && (first === op || first === first.toUpperCase() || spoken(op, rest.trim()))) return false;
+  if (OPS.has(first)) return false;
   if (!COMMANDS.has(first)) return true;
   if (COUNTING.test(first) && line !== 'wait') return !/^[#-]?\d/.test(rest) || (first === 'step' && /^\d+\W*\s\S/.test(rest));
-  return /-+>|→|=>/.test(rest) && !SPEAKING.test(first);
+  return ARROW.test(rest) && !SPEAKING.test(first);
 }
 
 // Turns streamed text into complete lines.
