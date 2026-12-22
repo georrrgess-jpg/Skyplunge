@@ -345,7 +345,7 @@ function gantt(scene, lines, headline, problems) {
   const left = Math.max(...labels.map((l) => l.w), ...phases.filter(Boolean).map((p) => widthOf(p.label, 14.5, 850))) + 22, W = Math.max(520, Math.min(760, marksAt.length * 74)), X = (v) => left + ((v - from) / (to - from || 1)) * W;
   let y = 34;
   const grid = scene.item('grid', { x: 0, y: 0, enter: 'fade' }), late = [];
-  let i = 0;
+  let i = 0, wide = W;
   for (const p of phases) {
     const hue = p?.color ?? (phases.length > 1 ? phases.indexOf(p) : 0);
     if (p) {
@@ -354,14 +354,14 @@ function gantt(scene, lines, headline, problems) {
       y += 30;
     }
     for (const q of mine.filter((o) => o.phase === p)) {
-      const l = labels[mine.indexOf(q)], h = Math.max(36, l.h + 12), cy = y + h / 2, x = X(q.from), w = Math.max(6, X(q.to) - x), own = q.color ?? hue, n = i++;
+      const l = labels[mine.indexOf(q)], h = Math.max(36, l.h + 12), cy = y + h / 2, x = X(q.from), w = Math.max(6, X(q.to) - x), own = q.color ?? hue, n = i++, say = q.done === null || q.point ? q.say : `${q.done}%`;
+      wide = Math.max(wide, x - left + (q.point ? 18 : w + 10) + widthOf(say, 12.5, 750)); // the last dates may stand beside the grid
       late.push(() => {
         scene.item(`t:${n}`, { x: left - 18, y: cy }, words(l, 0, 0, { a: 'end', fill: t.ink }));
-        if (q.point) return scene.item(`b:${n}`, { x, y: cy, enter: 'pop' }, [path('M0 -10L10 0L0 10L-10 0Z', { fill: t.deep(own), stroke: t.deep(own), sw: 2 }), text(q.say, x + 60 > left + W ? -18 : 18, 0, 12.5, { a: x + 60 > left + W ? 'end' : 'start', b: 700, fill: t.soft })]);
-        const out = x + w + 10 + widthOf(q.say, 12.5, 700) < left + W, long = widthOf(q.say, 12.5, 700) < w - 20;
+        if (q.point) return scene.item(`b:${n}`, { x, y: cy, enter: 'pop' }, [path('M0 -10L10 0L0 10L-10 0Z', { fill: t.deep(own), stroke: t.deep(own), sw: 2 }), text(q.say, 18, 0, 12.5, { a: 'start', b: 700, fill: t.soft })]);
         scene.item(`b:${n}`, { x, y: cy, enter: 'right' }, [
           rect(0, -11, w, 22, 7, { fill: q.done === null ? t.chip(own) : t.tint(own, 2.2) }), q.done ? rect(0, -11, Math.max(12, (w * q.done) / 100), 22, 7, { fill: t.chip(own) }) : null,
-          q.done !== null ? text(`${q.done}%`, w + 10, 0, 12.5, { a: 'start', b: 750, fill: t.soft }) : out ? text(q.say, w + 10, 0, 12.5, { a: 'start', b: 650, fill: t.soft }) : long ? text(q.say, w / 2, 0, 12.5, { b: 750, fill: white }) : null,
+          rect(w + 6, -8, widthOf(say, 12.5, 750) + 8, 16, 4, { fill: t.paper }), text(say, w + 10, 0, 12.5, { a: 'start', b: q.done === null ? 650 : 750, fill: t.soft }),
         ]);
       });
       y += h;
@@ -373,7 +373,7 @@ function gantt(scene, lines, headline, problems) {
     if (m.label) grid.els.push(text(m.label, X(m.at) + (m.mid ? (X(m.mid) - X(m.at)) / 2 : 0), 12, 12.5, { b: 700, a: m.mid ? 'middle' : k === marksAt.length - 1 ? 'end' : 'start', fill: t.soft }));
   });
   late.forEach((f) => f());
-  return { ...about, title: headline.title, w: left + W, h: y };
+  return { ...about, title: headline.title, w: left + wide, h: y };
 }
 
 module.exports = { venn, matrix, swot, table, parts, gantt, ramp, strip };

@@ -1,27 +1,31 @@
 'use strict';
 // Charts. Thin marks on a quiet grid, one scale, numbers written the way they were given,
 // and labels only where they help.
-const { body, item, list, valueRow, pair, keyOf } = require('./parse');
-const { readNumber, style, ticks, ellipsis } = require('./text');
+const { body, item, list, valueRow, fasten, pair, keyOf } = require('./parse');
+const { readNumber, unitOf, style, ticks, ellipsis } = require('./text');
 const { labelSpots } = require('./spots');
 const { icon, legend, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const white = '#ffffff';
+const FREE = { free: true };
 const n1 = (v) => Number(v.toFixed(1));
 const TIME = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|q[1-4]|week|w|day|month|year|h)[a-z]*\.?[\s'’-]*\d*$|^['’]?\d{1,4}(?:[/:.-]\d{1,4})*(?:\s?[ap]m|h)?$|^\d{1,2}\s[a-z]{3,9}$/i;
 
 /**
  * Names and numbers from the lines, however they were written:
  * "Q1: 12, 14", "Q1 | 12 | 14", or "x: Q1, Q2" with "Sales: 12, 14".
+ * @param pairs two numbers belong together, as in a scatter chart  @param one each line has one number, as in a pie
  * @returns { about, series: [names], rows: [{ label, v: [numbers or null], color, group }], show(value) }
  */
-function readData(lines, problems, { pairs = false } = {}) {
+function readData(lines, problems, { pairs = false, one = false } = {}) {
   const { about, rows: raw } = body(lines, { meta: ['x', 'y', 'goal', 'target', 'series', 'labels', 'categories', 'legend', 'unit', 'units', 'total', 'min', 'max'] });
   const samples = [], rows = [];
   let series = list(about.series || about.legend || '').map((s) => item(s)), group = null, odd = 0;
-  for (const { text: line } of raw) {
-    if (/^\|?[\s|:-]*-{2,}[\s|:-]*$/.test(line)) continue;
-    const { name, cells } = valueRow(line), it = item(name || '');
+  const across = list(about.x || about.labels || about.categories || '');
+  const read = raw.filter(({ text: line }) => !/^\|?[\s|:-]*-{2,}[\s|:-]*$/.test(line)).map(({ text: line }) => ({ line, ...valueRow(line) }));
+  const unsure = fasten(read.filter((r) => r.cells.some((c) => readNumber(c))), pairs ? 2 : series.length || (across.length > 1 ? across.length : one ? 1 : 0)).some((r) => r.loose && r.cells.length > 1);
+  for (const { line, name, cells } of read) {
+    const it = item(name || '');
     const got = cells.map((c) => {
       const inner = item(c), number = readNumber(inner.label.replace(/^about |^ca\.? |^~\s*/i, ''));
       if (inner.color !== undefined) it.color ??= inner.color;
@@ -32,10 +36,10 @@ function readData(lines, problems, { pairs = false } = {}) {
       rows.push({ label: it.label, sub: it.sub, icon: it.icon, color: it.color, v: got.map((g) => g?.value ?? null), group });
     } else if (cells.length > 1 && !rows.length && !series.length) series = cells.map((c) => item(c));
     else if (cells.length <= 1 && (!cells[0] || cells[0] === line.trim())) group = item(line);
-    else if (odd++ < 2) problems.push(`"${line.slice(0, 50)}" has no number in it`);
+    else if (odd++ < 2) problems.push(`"${line.slice(0, 50)}" has no plain number in it`);
   }
   if (!rows.length) return { about, series, rows, show: String };
-  const across = list(about.x || about.labels || about.categories || ''), width = Math.max(...rows.map((r) => r.v.length));
+  const width = Math.max(...rows.map((r) => r.v.length));
   if (!pairs && width > 1 && (across.length === width || (rows.length === 1 && !series.length) || (rows.every((r) => r.v.length === width) && series.length === width && width > rows.length && series.every((s) => TIME.test(s.label)) && !rows.some((r) => TIME.test(r.label))))) {
     // Written the other way round: a line for each series.
     const names = across.length === width ? across.map((l) => ({ label: l })) : series.length === width ? series : Array.from({ length: width }, (_, i) => ({ label: String(i + 1) }));
@@ -46,14 +50,15 @@ function readData(lines, problems, { pairs = false } = {}) {
   }
   const many = Math.max(...rows.map((r) => r.v.length));
   if (!pairs) {
-    if (many > 1 && series.length < many) problems.push('name the series, such as "| series: 2024, 2025"');
+    if (many > 1 && series.length < many) problems.push(`name the series, such as "| series: 2024, 2025"${unsure ? ', or put a colon where the name ends, such as "| iPhone 15: 40"' : ''}`);
     while (series.length < many) series.push({ label: many > 1 ? `Series ${series.length + 1}` : '' });
     if (series.length > 8) problems.push('only eight series can be told apart'), series.splice(8);
     rows.forEach((r) => (r.v = series.map((_, i) => r.v[i] ?? null)));
   }
   const unit = about.unit || about.units || '';
+  if (!pairs && !unitOf(samples)) problems.push('the numbers have different units, so none is shown; give all of them the same one');
   const base = style(samples), show = unit && samples.filter(Boolean).every((s) => !s.before && !s.after) ? (v, o) => (/^[$€£¥]/.test(unit) ? `${unit}${base(v, o)}` : `${base(v, o)}${/^[%°]/.test(unit) ? '' : '\u00a0'}${unit}`) : base;
-  return { about, series, rows, show, percent: samples.filter(Boolean).every((s) => s.after.startsWith('%')), bare: samples.filter(Boolean).every((s) => !s.after && !s.before) };
+  return { about, series, rows, show, percent: samples.filter(Boolean).every((s) => s.after.startsWith('%')), digits: samples.filter(Boolean).map((s) => s.digits), bare: samples.filter(Boolean).every((s) => !s.after && !s.before) };
 }
 
 const most = (rows) => Math.max(0, ...rows.flatMap((r) => r.v.filter((v) => v !== null)));
@@ -72,11 +77,11 @@ function grid(scene, { lo, hi, x, w, h, show, quiet = false, want = 5 }) {
   const it = scene.item('grid', { x, y: 0, enter: 'fade' });
   for (const v of at) {
     if (!quiet || v === 0) it.els.push(path(`M0 ${n1(Y(v))}H${n1(w)}`, { stroke: v === 0 || v === a ? t.axis : t.line, sw: v === 0 || v === a ? 1.6 : 1.2 }));
-    if (!quiet) it.els.push(text(show(v), -10, Y(v), 12.5, { a: 'end', b: 600, fill: t.soft }));
+    if (!quiet) it.els.push(text(show(v, FREE), -10, Y(v), 12.5, { a: 'end', b: 600, fill: t.soft }));
   }
   return { Y, at, a, b };
 }
-const gutter = (lo, hi, show, want = 5) => Math.max(...ticks(lo, hi, want).map((v) => widthOf(show(v), 12.5, 600))) + 12;
+const gutter = (lo, hi, show, want = 5) => Math.max(...ticks(lo, hi, want).map((v) => widthOf(show(v, FREE), 12.5, 600))) + 12;
 
 /** Words under the columns: all of them, on two lines, or every second or third. */
 function below(scene, labels, xs, y, pitch) {
@@ -308,7 +313,7 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
 
 /** Shares of a whole, with a list beside the ring that says what each is. */
 function pie(scene, lines, head, problems, { width = 0, small = false, donut = true } = {}) {
-  const t = scene.theme, d = readData(lines, problems);
+  const t = scene.theme, d = readData(lines, problems, { one: true });
   let rows = d.rows.filter((r) => r.v[0] > 0).map((r) => ({ ...r, value: r.v[0] }));
   if (d.rows.length === 1 && d.series.length > 1) rows = d.series.map((s, i) => ({ label: s.label, color: s.color, value: d.rows[0].v[i] })).filter((r) => r.value > 0);
   if (d.rows.length > 1 && d.series.length === d.rows[0].v.length && d.rows.every((r, i) => !i || r.v.length === 1) === false && d.rows.length > 1 && d.series.some((s) => s.label)) problems.push('a pie shows only the first number of each line');
@@ -320,7 +325,9 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
     rows = [...rows.filter((r) => keep.has(r)), { label: `Other (${rest.length})`, value: rest.reduce((a, r) => a + r.value, 0), color: 'grey' }];
   }
   const R = small ? 78 : 132, hole = donut ? R * (small ? 0.56 : 0.61) : 0, share = (v) => (v / total) * 100;
-  const pct = (v) => `${share(v) >= 10 ? Math.round(share(v)) : Number(share(v).toFixed(1))}%`;
+  // All with as many decimals as it takes to tell none "0%", and "100%" only the whole.
+  const least = Math.max(0, ...(d.percent ? d.digits : [])), honest = (n) => rows.every((r) => Number(share(r.value).toFixed(n)) > 0 && (rows.length === 1 || Number(share(r.value).toFixed(n)) < 100));
+  const digits = Math.max(Math.min(2, least), [0, 1, 2].find(honest) ?? 2), pct = (v) => `${share(v).toFixed(digits)}%`;
   const colour = (r, i) => (r.color === 'grey' ? t.grey : t.colour(r.color ?? i));
   const already = (d.percent && Math.abs(total - 100) < 1.5) || (d.bare && total === 100), at = (a, r) => `${n1(Math.sin(a) * r)} ${n1(-Math.cos(a) * r)}`;
   let angle = 0;
@@ -371,7 +378,7 @@ function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   if (d.about.y) top += 24;
   const mark = scene.items.length, { Y } = grid(scene, { lo: y0, hi: y1, x: left, w, h: H, show: showY });
   const tx = ticks(x0, x1, 6), X = (v) => left + ((v - tx[0]) / (tx.at(-1) - tx[0])) * w;
-  scene.item('ticks', { x: 0, y: H + 18 }, tx.map((v) => text(showX(v), X(v), 0, 12.5, { b: 600, fill: t.soft })));
+  scene.item('ticks', { x: 0, y: H + 18 }, tx.map((v) => text(showX(v, FREE), X(v), 0, 12.5, { b: 600, fill: t.soft })));
   const big = Math.max(...z, 0), r = (p) => (z.length ? 6 + 20 * Math.sqrt(Math.max(p.v[2] || 0, 0) / big) : rows.length > 60 ? 4.5 : 7);
   const pts = rows.map((p) => ({ x: X(p.v[0]), y: Y(p.v[1]), r: r(p), m: p.label && rows.length <= 26 ? wrap(p.label, { max: 130, size: 13, weight: 700, lines: 2 }) : null }));
   const spots = labelSpots(pts.map((p) => ({ ...p, w: p.m?.w || 0, h: p.m?.h || 0 })), { x: left + 4, y: -4, w: w + 10, h: H });
@@ -391,8 +398,9 @@ function progress(scene, lines, head, problems, { width = 0, small = false } = {
   for (const { text: line } of rows) {
     let [name, rest] = pair(line.replace(/\s\|\s/, ': '));
     if (rest === null) {
-      const v = valueRow(line);
-      if (v.name) (name = v.name), (rest = v.cells.join(' '));
+      const some = /^(.*?\S)\s+(\S*\d[\d.,]*\S*\s*(?:\/|of|out of)\s*\S*\d.*)$/i.exec(line), [v] = fasten([valueRow(line)], 1);
+      if (some) [, name, rest] = some;
+      else if (v.name) (name = v.name), (rest = v.cells.join(' '));
     }
     const end = item(rest || ''), it = item(name), m = /^(.*?\d.*?)\s*(?:\/|\bof\b|\bout of\b)\s*(.*\d.*)$/i.exec(end.label);
     it.icon ||= end.icon;
@@ -417,18 +425,23 @@ function progress(scene, lines, head, problems, { width = 0, small = false } = {
   return { ...about, title: head.title, w: W, h: all.length * step - (step - 40) };
 }
 
+// Figures that are more than one number: "1 in 3", "2 out of 5", "7-9", "#1", "3x", "24/7".
+const UNIT = String.raw`(?:\s?(?:%|°\w?|[kmbt]n?\b|(?:million|billion|trillion|thousand)\b))?`, COUNT = String.raw`[^\w\s]{0,3}\d[\d.,]*${UNIT}`;
+const SEVERAL = String.raw`(?:\d[\d.,]*\s(?:in|of|out of)\s(?:every\s)?\d[\d.,]*|(?!(?:1[5-9]|20)\d\d\s?[-–])${COUNT}\s?(?:[-–]|to\s)\s?${COUNT}|\d+\/\d+|#\d+|\d[\d.,]*\s?[x×])`;
+const TOLD = new RegExp(`^${SEVERAL}$`, 'i'), FIGURE = new RegExp(`^(${SEVERAL}|${COUNT}\\+?)(?!\\S)[,:]?\\s+(.+)$`, 'i');
+const nicely = (v) => v.replace(/(\d\S*)\s?(?:-|–|to\s)\s?(?=\D?\d)/i, '$1–').replace(/(\d)\s?x$/i, '$1×');
+
 /** Reads "Revenue: $1.2M, +12%, 3 4 6 9 (since May)". */
 function readFigure(line) {
   let [name, rest] = pair(line);
   if (rest === null) {
     // "2.25B cups a day"
-    const m = /^([^\w\s]{0,3}\d[\d.,]*\s?(?:%|°\w?|[kmbt]n?\b|(?:million|billion|trillion|thousand)\b)?\+?)\s+(.+)$/i.exec(item(line).label);
+    const it = item(line), m = FIGURE.exec(it.label);
     if (!m) return null;
-    const it = item(line);
-    return { label: m[2], value: m[1], icon: it.icon, color: it.color, trend: [], sub: it.sub };
+    return { label: m[2], value: nicely(m[1]), icon: it.icon, color: it.color, trend: [], sub: it.sub };
   }
   const it = item(name), end = item(rest), bits = list(end.label), value = bits.shift() || '';
-  const out = { label: it.label, value, icon: it.icon || end.icon, color: it.color ?? end.color, sub: end.sub || it.sub, delta: '', trend: [] };
+  const out = { label: it.label, value: TOLD.test(value) ? nicely(value) : value, icon: it.icon || end.icon, color: it.color ?? end.color, sub: end.sub || it.sub, delta: '', trend: [] };
   for (const b of bits) {
     const numbers = b.split(/[\s;/]+/).map((v) => readNumber(v)?.value);
     if (/^[+−–↑↓▲▼-]/.test(b) && !out.delta) out.delta = b.replace(/^[↑▲]\s*/, '+').replace(/^[↓▼–−-]\s*/, '−');
@@ -440,19 +453,20 @@ function readFigure(line) {
 }
 
 // Of these, less is better.
-const LESS = /churn|cost|expens|spend|bounce|complain|error|bug|ticket|wait|delay|defect|downtime|debt|loss|emission|crash|late|overdue|absen|risk|sick/i;
+const LESS = /churn|cost|expens|spend|bounce|complain|error|bug|ticket|wait|delay|defect|downtime|debt|loss|emission|crash|late|overdue|absen|risk|sick|refund|^returns$/i;
 
 /** Large figures on cards. */
-function tiles(scene, all, { width, cols, plain = false }) {
-  const t = scene.theme, gap = 14, w = (width - gap * (cols - 1)) / cols;
+function tiles(scene, all, { width, cols, plain = false, gap = 14 }) {
+  const t = scene.theme, w = (width - gap * (cols - 1)) / cols, rest = all.length % cols, full = all.length - rest;
   const m = all.map((f) => ({ f, label: wrap(f.label, { max: w - 40, size: 14, weight: 700, lines: 2 }), sub: f.sub ? wrap(f.sub, { max: w - 40, size: 12.5, weight: 600, lines: 2 }) : null }));
   const labels = Math.max(...m.map((q) => q.label.h)), some = (key) => m.some((q) => (key === 'sub' ? q.sub : key === 'trend' ? q.f.trend.length > 1 : q.f[key]));
   const icons = m.some((q) => q.f.icon) ? 48 : 0, trend = some('trend') ? 46 : 0, line = some('delta') || some('sub') ? 24 : 0, subs = Math.max(0, ...m.map((q) => q.sub?.h || 0)), under = some('delta') && some('sub') ? 24 + subs : some('sub') ? subs + 6 : line;
   const size = Math.min(34, ...m.map((q) => ((w - 36) / widthOf(q.f.value || '0', 10, 850)) * 10)), h = 18 + icons + size * 1.15 + 6 + labels + under + trend + 16;
   m.forEach((q, i) => {
-    const { f } = q, hue = f.color ?? (icons || plain ? i : 0), x = (i % cols) * (w + gap), y = Math.floor(i / cols) * (h + gap);
+    // A last row that is not full shares the width, so that no corner stays empty.
+    const { f } = q, hue = f.color ?? (icons || plain ? i : 0), own = i >= full ? (width - gap * (rest - 1)) / rest : w, x = (i % cols) * (own + gap), y = Math.floor(i / cols) * (h + gap);
     let at = 18;
-    const els = [rect(0, 0, w, h, 18, { fill: icons || plain ? t.tint(hue, 0.85) : t.card })];
+    const els = [rect(0, 0, own, h, 18, { fill: icons || plain ? t.tint(hue, 0.85) : t.card })];
     if (icons) {
       if (f.icon) els.push(rect(18, at, 38, 38, 11, { fill: t.chip(hue) }), icon(f.icon, 37, at + 19, 22, white));
       at += icons;
@@ -464,12 +478,12 @@ function tiles(scene, all, { width, cols, plain = false }) {
     if (f.delta) {
       const down = f.delta.startsWith('−'), c = down === LESS.test(f.label) ? t.good : t.bad, dw = widthOf(f.delta.replace(/^[+−]/, ''), 14, 800);
       els.push(path(down ? `M20 ${n1(at + 6)}l4.5 6.5l4.5 -6.5Z` : `M20 ${n1(at + 12.5)}l4.5 -6.5l4.5 6.5Z`, { fill: c, stroke: c, sw: 1.6 }), text(f.delta.replace(/^[+−]/, ''), 36, at + 9, 14, { a: 'start', b: 800, fill: c }));
-      if (q.sub && q.sub.lines.length === 1 && 46 + dw + q.sub.w < w - 14 && under > 24) els.push(text(q.sub.lines[0], 44 + dw, at + 9, 12.5, { a: 'start', b: 600, fill: t.soft })), (q.said = true);
+      if (q.sub && q.sub.lines.length === 1 && 46 + dw + q.sub.w < own - 14 && under > 24) els.push(text(q.sub.lines[0], 44 + dw, at + 9, 12.5, { a: 'start', b: 600, fill: t.soft })), (q.said = true);
       at += 24;
     }
     if (q.sub && !q.said) els.push(...words(q.sub, 18, at + q.sub.h / 2, { a: 'start', fill: t.soft }));
     if (f.trend.length > 1) {
-      const lo = Math.min(...f.trend), hi = Math.max(...f.trend), y0 = h - 16, pts = f.trend.map((v, k) => [18 + (k / (f.trend.length - 1)) * (w - 42), y0 - 4 - ((v - lo) / (hi - lo || 1)) * 30]);
+      const lo = Math.min(...f.trend), hi = Math.max(...f.trend), y0 = h - 16, pts = f.trend.map((v, k) => [18 + (k / (f.trend.length - 1)) * (own - 42), y0 - 4 - ((v - lo) / (hi - lo || 1)) * 30]);
       els.push(path(`${curve(pts)}L${n1(pts.at(-1)[0])} ${n1(y0 + 2)}L18 ${n1(y0 + 2)}Z`, { fill: t.tint(hue, 1.5) }), path(curve(pts), { stroke: t.colour(hue), sw: 2.4 }), circle(...pts.at(-1), 4, { fill: t.colour(hue), stroke: t.card, sw: 2 }));
     }
     scene.item(`k:${f.label}`, { x, y, enter: 'pop' }, els);
@@ -479,11 +493,17 @@ function tiles(scene, all, { width, cols, plain = false }) {
 
 function kpi(scene, lines, head, problems, { width = 0 } = {}) {
   const { about, rows } = body(lines);
-  const all = rows.map((r) => readFigure(r.text.replace(/\s\|\s/g, (m, i, s) => (s.slice(0, i).includes(':') || s.slice(0, i).includes(' | ') ? ', ' : ': ')))).filter((f) => f && f.value);
+  const all = [];
+  for (const { text: line } of rows) {
+    const [v] = fasten([valueRow(line)], 1); // "Revenue $1.2M"
+    const f = readFigure(line.replace(/\s\|\s/g, (m, i, s) => (s.slice(0, i).includes(':') || s.slice(0, i).includes(' | ') ? ', ' : ': '))) || (v.name && readNumber(v.cells[0]) && readFigure(`${v.name}: ${v.cells[0]}`));
+    if (f?.value) all.push(f);
+    else problems.push(`"${line.slice(0, 50)}" has no figure, such as "Revenue: $1.2M"`);
+  }
   if (!all.length) throw new Error('tiles need lines such as "| Revenue: $1.2M, +12%, 3 4 6 9"');
   if (all.length > 12) (all.length = 12), problems.push('only the first 12 figures fit');
   const n = all.length, cols = n <= 4 ? n : n === 5 || n === 6 || n === 9 ? 3 : 4, w = width || Math.max(cols * 214 - 14, 300);
   return { ...about, title: head.title, w, h: tiles(scene, all, { width: w, cols }) };
 }
 
-module.exports = { bars, line, pie, scatter, progress, kpi, tiles, readFigure, readData, keyOf };
+module.exports = { bars, line, pie, scatter, progress, kpi, tiles, readFigure, TOLD, readData, keyOf };

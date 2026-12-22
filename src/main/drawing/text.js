@@ -109,7 +109,7 @@ const NUMBER = /^([^\d.,+\-−–]*?)\s*([+\-−–]?)\s*([^\d.,+\-−–]*?)(\d
 /** @returns { value, before, after } or null. "$1.2M" is 1200000 with "$" before it. */
 function readNumber(text) {
   const m = NUMBER.exec(String(text).trim());
-  if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 12) return null;
+  if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 14 || /^(?:[-–—/:x×]|(?:to|of|in|out of)\b)\s*\d/i.test(m[6])) return null; // "7-9" and "2 of 5" are not one number
   let digits = m[4].replace(/['\u2009\u00a0]/g, '').replace(/[.,]$/, '');
   if (/,\d{3}(?:\D|$)/.test(digits) || /,.*,|,.*\./.test(digits)) digits = digits.replace(/,/g, '');
   else if (/\..*\.|\..*,/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
@@ -120,7 +120,7 @@ function readNumber(text) {
   // "5 m" is five metres when it stands apart, "$5m" and "5M" are millions.
   const times = m[5] ? SCALE[m[5].toLowerCase()] : 1;
   const metres = m[5] === 'm' && !before && /\dm|\d\s+m/.test(text);
-  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1 };
+  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1, digits: (/\.(\d+)$/.exec(digits) || ['', ''])[1].length };
 }
 
 const trim = (s) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
@@ -138,19 +138,27 @@ function tidy(value, { compact = false, digits = 3 } = {}) {
   return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
 }
 
-/** Writes numbers the way the first ones were written: with their currency, percent sign or unit. */
+/** The one unit all numbers share, as { before, after }, or null when they differ: "$5" and "40%". Those without any go along. */
+function unitOf(samples) {
+  const some = samples.filter((s) => s && (s.before || s.after)), key = (s) => `${s.before} ${s.after.toLowerCase().replace(/s$/, '')}`;
+  if (!some.length) return { before: '', after: '' };
+  if (some.some((s) => key(s) !== key(some[0]))) return null;
+  return some.reduce((a, b) => (b.after.length > a.after.length ? b : a)); // "cups" rather than "cup"
+}
+
+/**
+ * Writes numbers the way they were given: with their currency, percent sign or
+ * unit, and all with the same number of decimals.
+ * @returns (value, { free }) => text; free: only as many decimals as it takes, for the steps of a scale
+ */
 function style(samples) {
-  const list = samples.filter(Boolean);
-  const most = (key) => {
-    const count = new Map();
-    list.forEach((s) => count.set(s[key], (count.get(s[key]) || 0) + 1));
-    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-  };
-  const before = most('before'), after = most('after');
+  const list = samples.filter(Boolean), { before, after } = unitOf(list) || { before: '', after: '' };
   const compact = list.some((s) => s.scaled) || list.some((s) => Math.abs(s.value) >= 1e6);
-  return (value, options) => {
-    const n = tidy(value, { compact, ...options });
-    const unit = after && !/^[%°²³]/.test(after) ? `\u00a0${after}` : after;
+  const most = compact ? 0 : Math.min(3, Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
+  return (value, { free = false, ...options } = {}) => {
+    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
+    const own = list.find((q) => q.value === value && q.after)?.after || after; // "1 cup" but "3 cups"
+    const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own;
     return n.startsWith('−') ? `−${before}${n.slice(1)}${unit}` : `${before}${n}${unit}`;
   };
 }
@@ -168,4 +176,4 @@ function ticks(lo, hi, want = 5) {
   return out;
 }
 
-module.exports = { widthOf, wrap, ellipsis, readNumber, tidy, style, ticks };
+module.exports = { widthOf, wrap, ellipsis, readNumber, tidy, unitOf, style, ticks };

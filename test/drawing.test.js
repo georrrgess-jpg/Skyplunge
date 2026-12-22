@@ -183,6 +183,54 @@ test('numbers keep their currency and unit, and are written shortly', () => {
   assert.deepEqual(['Jan 3 - Jan 20', '3 to 20 January', 'week 2 - 4', '2 weeks from Mar 1'].map((s) => spanOf(s)).map((s) => s && s.to - s.from), [18, 18, 3, 14]);
 });
 
+/** The words of a drawing in the order in which they stand there. */
+const said = (made) => wordsOf(made).map((w) => w.v);
+
+test('a number in a name is not taken for a value', () => {
+  // As the instructions teach it inside an infographic.
+  const page = said(draw('info Phones', 'donut Who has what: iPhone 15 40, Galaxy S24 35, Other 25\nbar Hours slept: Teens 9, Adults 8, Over 65 7\nbar Age: 18-24 35, 25-34 40, 65+ 25'));
+  for (const v of ['iPhone 15', '40%', 'Galaxy S24', '35%', 'Over 65', '7', '18-24', '65+']) assert.ok(page.includes(v), v);
+  assert.ok(!page.some((v) => /Series|^65$|^15$/.test(v)));
+  const pie = said(draw('pie Phones', 'iPhone 15 40\niPhone 16 60'));
+  assert.ok(pie.includes('iPhone 15') && pie.includes('60%'));
+  const bars = draw('bar Phones', 'iPhone 15 40\niPhone 14 35\nGalaxy S24 25');
+  assert.deepEqual([said(bars).filter((v) => /iPhone|Galaxy|^\d+$/.test(v)).sort(), bars.problems], [['25', '35', '40', 'Galaxy S24', 'iPhone 14', 'iPhone 15'], []]);
+  assert.ok(said(draw('bar Sales', 'Q1 2024 12\nQ2 2024 14')).includes('Q1 2024'));
+  // Several values are still several where the series say so, or a colon ends the name.
+  assert.deepEqual(said(draw('bar Sales', 'series: Shop, Web\niPhone 15 12 14\nPixel 9 13 11')).filter((v) => /^\d+$/.test(v)).sort(), ['11', '12', '13', '14']);
+  assert.match(draw('bar Sales', 'Pixel 9 35\nFold 5 25').problems[0], /name the series.* or put a colon where the name ends/);
+  const done = said(draw('progress Goals', 'Books 7 of 12\nSwim 60%'));
+  assert.ok(done.includes('Books') && done.includes('7 of 12'));
+  assert.equal(readNumber('7-9'), null, 'a range is not a number');
+});
+
+test('figures of an infographic are read whole and stand in one row', () => {
+  const made = draw('info Sleep', '7-9 hours a night for adults\nCoffee late: keeps you awake\n1 in 3 adults sleep too little\n3x more accidents\n#1 reason is the phone');
+  for (const v of ['7–9', '1 in 3', '3×', '#1']) assert.ok(said(made).includes(v), v);
+  const cards = made.scene.items.filter((it) => /^f\d+-k:/.test(it.id));
+  assert.equal(cards.length, 4);
+  assert.equal(new Set(cards.map((c) => `${c.y} ${c.els[0].w} ${c.els[0].h}`)).size, 1, 'cards of one size');
+  // The last row leaves no hole.
+  const five = draw('kpi Week', 'A: 1\nB: 2\nC: 3\nD: 4\nE: 5').scene.items.filter((it) => it.id.startsWith('k:')), right = five.map((it) => Math.round(it.x + it.els[0].w));
+  assert.equal(right[2], right[4]);
+});
+
+test('numbers in a chart are written alike and honestly', () => {
+  const page = (head, body) => said(draw(head, body));
+  const pie = page('donut Share', 'Us: 99.5%\nThem: 0.5%');
+  assert.ok(pie.includes('99.5%') && pie.includes('0.5%') && !pie.includes('100%'));
+  assert.ok(page('donut Share', 'A: 9000\nB: 1').every((v) => v !== '100%' && v !== '0%'));
+  assert.deepEqual(page('bar Prices', 'Tea: $2.5\nCoffee: $3').filter((v) => /\$/.test(v)), ['$2.50', '$3.00']);
+  const mixed = draw('bar Costs', 'Rent: $1,200\nFood: 450 €\nFun: 12%');
+  assert.match(mixed.problems[0], /different units/);
+  assert.deepEqual(draw('bar Costs', 'Rent: $1,200\nFood: 450').problems, []);
+  assert.ok(page('line Cars', '2020: 3\n2021: 5\nsource: national registries').includes('Source: national registries'));
+  assert.ok(page('line Cars', '2020: 3\n2021: 5\nsource: Source: BBC').includes('Source: BBC'));
+  // Every task of a plan says when, also at its right edge.
+  const plan = page('gantt Kitchen', 'Order: Mar 2 - Apr 17\nFit cabinets: May 7 - May 20\nPaint: May 18 - May 22\nMove in: May 25');
+  for (const v of ['7 May – 20 May', '18 May – 22 May', '25 May']) assert.ok(plan.includes(v), v);
+});
+
 test('colours can be read on both papers and every icon has a name', () => {
   for (const dark of [false, true]) {
     for (const accent of ['#FFB020', '#FF5CA8', '#9B5CFF', '#3D8BFF', '#17C9B8']) {

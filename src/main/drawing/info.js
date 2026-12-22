@@ -5,29 +5,36 @@
 //   | donut How people drink it: Milk 65, Black 35      a small chart; also bar, line, area, pie, progress, steps, timeline
 //   | # Did you know?                     a heading
 //   | Decaf: still has a little caffeine  a text
-const { KIND, body, item, list, pair } = require('./parse');
+const { KIND, body, item, list, pair, valueRow, fasten } = require('./parse');
 const { guessIcon } = require('./icons');
 const { readNumber } = require('./text');
 const { Scene } = require('./scene');
 const charts = require('./charts');
 const flows = require('./flows');
-const { icon, rect, text, words, wrap } = require('./page');
+const { icon, rect, text, words, wrap, widthOf } = require('./page');
 
 const HALF = { bar: charts.bars, stacked: (s, l, h, p, o) => charts.bars(s, l, h, p, { ...o, stacked: true }), line: charts.line, area: (s, l, h, p, o) => charts.line(s, l, h, p, { ...o, area: true }), pie: charts.pie, donut: charts.pie, progress: charts.progress };
 const FULL = { steps: flows.steps, timeline: flows.timeline };
-const W = 840, GAP = 16, PAD = 22;
+const W = 840, GAP = 16, PAD = 22, HEADING = /^#(?!\d)/; // "#1 cause of accidents" is a fact
+
+/** "iPhone 15 40" in such a row is the iPhone 15 with 40: each has one value, the last number. */
+const single = (text) => {
+  if (pair(text)[1] !== null) return text;
+  const [{ name, cells }] = fasten([valueRow(text)], 1);
+  return name && cells.length === 1 ? `${name}: ${cells[0]}` : text;
+};
 
 /** A line such as "bar Where it grows: Brazil 38, Vietnam 17", or null. */
 function small(row, next) {
   const m = /^([a-z0-9]+)(?:\s+(?:chart|graph))?\b\s*([^]*)$/i.exec(row.text), kind = m && KIND.get(m[1].toLowerCase());
   if (!kind || !(HALF[kind] || FULL[kind])) return null;
   const inside = [];
-  while (next[inside.length] && !/^#/.test(next[inside.length].raw.trim()) && next[inside.length].indent + next[inside.length].dashes > row.indent + row.dashes) inside.push(next[inside.length]);
+  while (next[inside.length] && !HEADING.test(next[inside.length].raw.trim()) && next[inside.length].indent + next[inside.length].dashes > row.indent + row.dashes) inside.push(next[inside.length]);
   const [title, rest] = pair(m[2]);
   if (rest && !inside.length) {
     const data = list(rest);
     if (data.length < 2) return null;
-    return { kind, given: m[1].toLowerCase(), title: item(title).label, lines: data, used: 0 };
+    return { kind, given: m[1].toLowerCase(), title: item(title).label, lines: HALF[kind] && kind !== 'progress' ? data.map(single) : data, used: 0 };
   }
   return inside.length > 1 ? { kind, given: m[1].toLowerCase(), title: item(m[2].replace(/:\s*$/, '')).label, lines: inside.map((r) => r.text), used: inside.length } : null;
 }
@@ -35,10 +42,20 @@ function small(row, next) {
 function info(scene, lines, head, problems) {
   const t = scene.theme, { about, rows } = body(lines, { keep: false });
   const parts = [];
-  const put = (kind, v) => (parts.at(-1)?.kind === kind ? parts.at(-1).all.push(v) : parts.push({ kind, all: [v] }));
+  const put = (kind, v) => {
+    let last = parts.at(-1);
+    // Figures and short texts that take turns are sorted: the figures in one row, the texts below.
+    if (/^(?:figure|fact)$/.test(kind) && /^(?:figure|fact)$/.test(last?.kind) && last.kind !== kind) {
+      const before = parts.at(-2);
+      if (before?.kind === kind) last = before;
+      else if (kind === 'figure') return void parts.splice(-1, 0, { kind, all: [v] });
+    }
+    if (last?.kind === kind) last.all.push(v);
+    else parts.push({ kind, all: [v] });
+  };
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i], raw = r.raw.trim();
-    if (/^#/.test(raw)) {
+    if (HEADING.test(raw)) {
       parts.push({ kind: 'heading', all: [item(r.text)] });
       continue;
     }
@@ -48,7 +65,7 @@ function info(scene, lines, head, problems) {
       put(FULL[s.kind] ? 'full' : 'half', s);
       continue;
     }
-    const f = charts.readFigure(r.text), number = f && readNumber(f.value);
+    const f = charts.readFigure(r.text), number = f && (charts.TOLD.test(f.value) || readNumber(f.value));
     if (number && f.value.length <= 14 && f.label.length <= 60) put('figure', f);
     else {
       const [name, rest] = pair(r.text), a = item(name), b = rest ? item(rest) : null;
@@ -79,10 +96,15 @@ function info(scene, lines, head, problems) {
       y += y ? 12 : 0;
       scene.item(`h${n++}`, { x: 0, y }, [text(p.all[0].label, 0, 13, 20, { a: 'start', b: 850, fill: t.ink })]);
       y += 26 + 12;
+    } else if (p.kind === 'figure' && p.all.length === 1 && !p.all[0].delta && p.all[0].trend.length < 2) {
+      // One figure alone is a line across the page: a large card with a lone number in its corner looks unfinished.
+      const f = p.all[0], hue = f.color ?? 0, sign = f.icon || guessIcon(f.label), x = sign ? 84 : 26, vw = widthOf(f.value, 38, 850), words1 = wrap(f.label, { max: W - x - vw - 50, size: 17.5, weight: 750, lines: 2 }), h = Math.max(84, words1.h + 36);
+      scene.item(`f${n++}`, { x: 0, y, enter: 'up' }, [rect(0, 0, W, h, 18, { fill: t.tint(hue, 0.85) }), ...(sign ? [rect(20, h / 2 - 23, 46, 46, 13, { fill: t.chip(hue) }), icon(sign, 43, h / 2, 26, '#ffffff')] : []), text(f.value, x, h / 2, 38, { a: 'start', b: 850, fill: t.ink }), ...words(words1, x + vw + 20, h / 2, { a: 'start', fill: t.soft })]);
+      y += h + GAP;
     } else if (p.kind === 'figure') {
       const c = p.all.length, cols = c <= 4 ? c : c === 5 || c === 6 || c === 9 ? 3 : 4;
       if (p.all.some((f) => f.icon)) p.all.forEach((f) => (f.icon ||= guessIcon(f.label) || 'chart'));
-      const sub = new Scene(t, `f${n++}-`), h = charts.tiles(sub, p.all.slice(0, 12), { width: W, cols, plain: true });
+      const sub = new Scene(t, `f${n++}-`), h = charts.tiles(sub, p.all.slice(0, 12), { width: W, cols, plain: true, gap: GAP });
       scene.add(sub, 0, y);
       y += h + GAP;
     } else if (p.kind === 'half') {
@@ -101,10 +123,11 @@ function info(scene, lines, head, problems) {
         y += s.tall + GAP;
       }
     } else {
-      const cols = p.all.length === 1 ? 1 : p.all.length % 3 === 0 && p.all.every((f) => f.sub.length < 110) ? 3 : 2, w = (W - GAP * (cols - 1)) / cols;
+      const cols = p.all.length === 1 ? 1 : p.all.length % 3 === 0 && p.all.every((f) => f.sub.length < 110) ? 3 : 2;
       const signs = p.all.map((f) => f.icon || guessIcon(f.label) || guessIcon(f.sub) || 'idea');
       for (let i = 0; i < p.all.length; i += cols) {
-        const row = p.all.slice(i, i + cols).map((f) => ({ f, a: f.label ? wrap(f.label, { max: w - 92, size: 15.5, weight: 850, lines: 2 }) : null, b: wrap(f.sub, { max: w - 92, size: 14, weight: 650, lines: 6, lead: 1.32 }) }));
+        const some = p.all.slice(i, i + cols), w = (W - GAP * (some.length - 1)) / some.length;
+        const row = some.map((f) => ({ f, a: f.label ? wrap(f.label, { max: w - 92, size: 15.5, weight: 850, lines: 2 }) : null, b: wrap(f.sub, { max: w - 92, size: 14, weight: 650, lines: 6, lead: 1.32 }) }));
         const h = Math.max(66, ...row.map((q) => (q.a ? q.a.h + 3 : 0) + q.b.h + 30));
         row.forEach((q, k) => {
           const hue = q.f.color ?? i + k, own = (q.a ? q.a.h + 3 : 0) + q.b.h, top = (h - own) / 2;
