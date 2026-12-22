@@ -628,7 +628,7 @@ test('advice comes along again when a job goes on with a fresh page', async (t) 
   r.agent.send('draw a big cat on my screen');
   await r.idle();
   assert.deepEqual(r.requests.map((q) => !q.previous_response_id), [true, false, true, false]);
-  assert.deepEqual(r.requests.map((q) => /Drawing on their screen/.test(JSON.stringify(q.input))), [true, false, true, false]);
+  assert.deepEqual(r.requests.map((q) => /Drawing\. To explain/.test(JSON.stringify(q.input))), [true, false, true, false]);
 });
 
 test('he is told to speak up once, not at every stage', () => {

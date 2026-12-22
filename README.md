@@ -2,7 +2,7 @@
 
 Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say what you want, and he does it with your mouse, keyboard and apps while you watch. He runs on your own OpenAI key.
 
-![Bob following a plan and drawing on the screen](assets/screenshot.png)
+![Bob following a plan, a list of tasks and a diagram he made](assets/screenshot.png)
 
 ## Install
 
@@ -36,8 +36,13 @@ These run on your PC without the AI model, alone or joined with "and" or "then":
 - search Google, YouTube, Amazon, Reddit, Wikipedia, Maps, GitHub, Stack Overflow, Gmail, Drive and more
 - scroll, zoom, copy, paste, undo, save, press a key, change the volume, control music, tell the time
 - open a site in the browser you name ("open YouTube in Chrome"). It opens in the profile you used last, so Chrome doesn't stop to ask who you are
-- tell you the weather, do sums, and say hello
+- put two windows side by side, set the volume or brightness to a number, open a page of the Windows settings, jump ahead in a video
+- tell you the weather, do sums, convert units, work out dates and time zones, spell words, and say hello
+- create, change and tick off tasks, reminders and timers
+- repeat or take up what he did last: "again", "three more times", "the same in Edge", "close it"
 - write on your screen ("write hello on the screen in big red letters") and restyle it ("make it bigger", "make it blue")
+
+He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chrome, no wait, Spotify" opens Spotify. When a sentence could mean two things, he leaves it to the model instead of guessing.
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
 
@@ -53,17 +58,32 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 "Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done. Copied files and private items from a password manager cannot be put back; he tells you when that happens.
 
-### Speed
+### Tasks
 
-In 1.3.0 clicks in a row take about 89 ms each, down from 185 ms in 1.2.0, and Bob adds 281 ms between steps, down from 336 ms. That was measured on one Windows test machine without the model, whose thinking time comes on top. He also skips sending a picture when the screen has not changed, and starts afresh sooner in long sessions, which keeps each step cheaper.
+"Create a task to check my email every weekday at 9", "remind me to call Sam at 3", "add buy milk to my tasks", "set a timer for ten minutes". A small panel opens next to Bob with the new card in it. There you can switch a task on or off, run it now, delete it (with a few seconds to undo), rename it, change its time, and drag the cards into another order. Drag the panel itself anywhere, pin it, or close it. The list button on the bar or "show my tasks" brings it back.
+
+- A reminder rings and is read out, also while Bob rests.
+- When Bob has something to do himself, he says so first and gives you ten seconds to say no. He never cuts into a job that is running, asks before risky steps as always, and stops when nobody answers.
+- What such tasks may spend in a day is limited to your session limit.
+- Tasks only run while Bob is open. What was missed is offered once when he is back.
+- A task with work in it that the model wants to save always needs your yes.
 
 ### Longer jobs
 
-Bob thinks a demanding request through before he starts, then moves fast. He writes a short plan, shows which step he is on, keeps notes of what he finds, and goes back to stages he has skipped before he calls the job done. When a click changes nothing, or he keeps landing on the same screen, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
+Bob plans before he starts: a short list of stages, which he ticks off. He writes a whole known route at once, across several screens, and checks at each one that the right screen has come up. If it hasn't, he stops there and looks again.
 
-### Drawing
+- **The same thing many times.** "Rename these 20 files", "add these rows", "delete every second line": he works that out once and your PC does the rounds, with a look after each, "4 of 20" on the bar, and a pause at the first surprise.
+- **Several things at once.** Say "and when you're done, write to Ana" and it waits in line. Looking things up runs in the background, at most two at a time, while his hands stay on the main job. Your list of jobs is in the bar, where you can drop any of them.
+- **He remembers what worked.** A job that went well twice can run again without the model, if nothing in it is risky. Only your own words, program names and keys are kept, on your PC. "Forget what you learned" deletes them.
+- When a click changes nothing, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
 
-Ask him to point something out, label it or draw it: bubbles, loose text, arrows, circles, highlights and freehand pictures, in any colour and size. "Make your text bigger" changes it for good, as do the size and colour in Settings. "Clear the screen" wipes it all.
+### Diagrams, charts and pictures
+
+- **Diagrams and charts:** "draw a flowchart of how an order is handled", "make a mind map about my trip", "chart these sales". Flowcharts, networks, mind maps, org charts, sequences, timelines, cycles, pyramids, funnels, Venn diagrams, matrices, tables, plans, bars, lines, pies, figures and whole infographics. Bob writes a few words; your PC lays them out and paints them.
+- **The board** they appear on can be moved, resized, zoomed, switched to dark, copied as a picture, saved and closed, by hand or by asking. "Make it a pie chart" and "add a step" change what is there.
+- **Drawings by Bob himself:** "draw a fox in the snow at sunset". You can watch him do it, on the board, on your screen, or in Paint with the mouse. In paint, watercolour, ink, pencil, chalk or as a colouring page. Free.
+- **Pictures by OpenAI:** "make a picture of...", "design a logo for my bakery", in any of 55 styles. About $0.02 each, more in the best quality; Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
+- **Marks on your screen:** bubbles, arrows, circles and highlights that point things out and keep off what they point at. "Clear the screen" wipes them.
 
 For everything else, try "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "send Dana a screenshot of this". Screenshots go to the clipboard and to Pictures\Bob.
 
