@@ -187,6 +187,7 @@ class Agent extends EventEmitter {
     this.guided = new Set(); // the guides and notes the model has
     this.shown = null; // the screen as the pictures it was given show it
     this.partly = 0; // times in a row that it got less than a full picture
+    this.parts = null; // the ones it was given last, if it was that
     this.chain = null; // what this conversation was begun with: { model, effort, thinking, custom, ttl, held }
     this.summing = ''; // before a page is left in the middle of a job: 'asked' for how far he is, then 'told'
   }
@@ -409,7 +410,7 @@ class Agent extends EventEmitter {
     const { shown } = this;
     if (!this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w) return full;
     if (difference(shown.look, shot.look) * shot.look.length <= 2 && !(this.wantsAll && this.partly)) {
-      return { kind: 'same', items: [{ type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' }] };
+      return { kind: 'same', parts: this.parts, items: [{ type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' }] };
     }
     const changed = this.screen.part && changes(shown.look, shot.look);
     if (!changed?.length) return full;
@@ -423,15 +424,22 @@ class Agent extends EventEmitter {
     return { kind: 'part', parts, items: [{ type: 'input_text', text }, ...urls.map(picture)] };
   }
 
-  /** Stops a click that was aimed with the part's own pixels, going by what the names of things there say. */
-  async aimed(cmd, { shot, parts }) {
-    const meant = parts && cmd.label && readOff(parts, cmd.x, cmd.y);
-    if (!meant) return;
-    const [here, there] = await Promise.all([cmd, meant].map(({ x, y }) => {
+  /** Stops a click that was aimed with a part's own pixels, going by what the names of things there say. */
+  async aimed(cmd, batch) {
+    const { shot, parts } = batch;
+    if (!parts || !cmd.label) return;
+    const { places, sound } = readOff(parts, cmd.x, cmd.y);
+    if (!places.length) return;
+    const [here, ...there] = await Promise.all([cmd, ...places].map(({ x, y }) => {
       const p = this.screen.toPhysical(shot, x, y);
       return this.uia.nameAt(p.x, p.y);
     }));
-    if (alike(cmd.label, there) && !alike(cmd.label, here)) throw new Error(`${cmd.x},${cmd.y} is where it is in the part; in the full screenshot that is ${meant.x},${meant.y}`);
+    if (alike(cmd.label, here)) return;
+    const meant = places.filter((_, i) => alike(cmd.label, there[i]));
+    if (meant.length) throw new Error(`${cmd.x},${cmd.y} is where it is in the part; in the full screenshot that is ${meant.map((p) => `${p.x},${p.y}`).join(' or ')}`);
+    if (sound || places.length < 2) return;
+    batch.wantsAll = true;
+    throw new Error(`${cmd.x},${cmd.y} may be a place in one of the parts, so nothing was clicked. Here is the full screenshot; give the position in it`);
   }
 
   buildInput(texts, shot, report, view) {
@@ -684,6 +692,7 @@ class Agent extends EventEmitter {
     const { saved } = this.thrift.ledger;
     if (view.kind === 'same') saved.pictures++;
     if (view.kind === 'part') saved.parts++;
+    this.parts = view.parts;
     if (view.kind !== 'same') this.partly = view.kind === 'part' ? this.partly + 1 : 0;
     this.shown = shot.look ? { look: shot.look, w: shot.w, displayId: shot.displayId } : null;
   }

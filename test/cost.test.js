@@ -469,6 +469,67 @@ test('a click aimed with the pixels of a part does not land in the corner of the
   assert.equal(await run('click 150 380 | Next page\n'), 1);
 });
 
+/** Two parts of the screen change, and the next click goes to a place that fits in both. */
+const twoParts = (t) => {
+  const r = desk(t);
+  const { click } = r.input;
+  let first = true;
+  r.input.click = async (x, y) => {
+    if (first) [[0.1, 0.45], [0.8, 0.8]].forEach(([px, py]) => r.paint(px, py, 0.05, 0.05));
+    first = false;
+    return click(x, y);
+  };
+  /** What is where: in the first part, in the second, and anywhere else. */
+  r.names = (one, two, other) => {
+    r.uia.nameAt = async (x, y) => [one, two][r.parts.findIndex((p) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h)] ?? other;
+  };
+  r.go = async (...replies) => {
+    r.script.push({ text: 'click 900 5 | A\n' }, ...replies.map((text) => ({ text })), { text: 'done ok\n' });
+    r.agent.send('book a table for two and tell me');
+    await r.idle();
+    assert.equal(r.parts.length, 2);
+    return r.log.filter((l) => l.startsWith('click')).length - 1;
+  };
+  return r;
+};
+
+test('a click aimed with the pixels of the second part is stopped as well', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', 'Save', 'File');
+  assert.equal(await r.go('click 60 40 | Save\n'), 0);
+  const { left, top } = sight.RULER, [, p] = r.parts;
+  assert.match(r.lastText(), new RegExp(`in the full screenshot that is ${p.x + 60 - left},${p.y + 40 - top}"?`));
+});
+
+test('when names do not tell which part a click was meant for, he looks again first', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', '', 'File');
+  assert.equal(await r.go('click 60 40 | Save\n', 'click 1000 570 | Save\n'), 1);
+  assert.deepEqual(r.kinds(), ['full', 'part', 'full', 'same']); // the whole picture, without being asked for it
+  assert.match(JSON.stringify(r.requests[2].input), /60,40 may be a place in one of the parts/);
+  const s = twoParts(t);
+  s.names('Status', '', 'File');
+  assert.equal(await s.go('click 60 40 | File menu\n'), 1); // meant and right
+});
+
+test('a stopped click is stopped again when it is repeated on the same screen', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', 'Save', 'File');
+  assert.equal(await r.go('click 60 40 | Save\n', 'click 60 40 | Save\n'), 0);
+  assert.deepEqual(r.kinds(), ['full', 'part', 'same', 'same']);
+});
+
+test('a place in one part may still have been read off another', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', 'Save', 'File');
+  const [one, two] = [{ x: 40, y: 20, w: 200, h: 100 }, { x: 900, y: 600, w: 200, h: 100 }], shot = { w: 1248, h: 702 };
+  r.parts.push(one, two);
+  const { left, top } = sight.RULER;
+  await assert.rejects(r.agent.aimed({ x: 60, y: 40, label: 'Save' }, { shot, parts: r.parts }), new RegExp(`that is ${two.x + 60 - left},${two.y + 40 - top}$`));
+  await r.agent.aimed({ x: 60, y: 40, label: 'Status' }, { shot, parts: r.parts });
+  await r.agent.aimed({ x: 60, y: 40, label: 'Next' }, { shot, parts: r.parts }); // it is where it should be, and nothing speaks against it
+});
+
 test('a page that changed is always shown, even when its controls could be listed', async (t) => {
   const r = desk(t);
   r.uia.outline = async () => ({ items: Array.from({ length: 12 }, (_, i) => ({ id: i, name: `Field ${i}`, x: i, y: i, w: 9, h: 9 })), text: () => 'Field' });
