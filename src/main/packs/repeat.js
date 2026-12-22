@@ -1,0 +1,290 @@
+'use strict';
+// The same thing many times. The model writes the steps once; the first round
+// runs while they are still being written, the others follow on this machine.
+// Every round is checked, and the first surprise stops it for the model to see.
+const { labelRisk } = require('../risk');
+
+const MOST = 100; // rounds in one go
+const MOST_LINES = 25;
+const LONGEST_MS = 5 * 60e3;
+const PARKED_MS = 15 * 60e3;
+const SAME = 0.00006; // as in agent.js: less than a ticked checkbox
+// These end a job or start something else, so they close a repetition whose "end" was forgotten.
+const CLOSES = /^(?:done|ask|ignore|plan|step|resume)\b/i;
+
+const clip = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+
+const differs = (a, b) => {
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 9) n++;
+  return n / a.length > SAME;
+};
+
+/** The part of a title that names the program or site: "a.docx - Word" is another window of the same kind. */
+const kind = (w) => (w ? `${w.exe}|${w.title.split(/\s[-–—]\s/).slice(1).at(-1) || ''}` : '');
+
+class Rounds {
+  constructor({ items = null, count, words = null }) {
+    Object.assign(this, { items, count, words });
+    this.lines = [];
+    this.at = 1;
+    this.line = 0;
+    this.yes = new Set(); // risky steps that the user allowed for every round
+  }
+
+  progress() {
+    return this.words ? `round ${this.at}` : `${this.at} of ${this.count}`;
+  }
+
+  /** "round 4 of 20 (b.pdf)" */
+  where(n = this.at) {
+    return `round ${n} of ${this.words ? `at most ${this.count}` : this.count}${this.items ? ` (${clip(this.items[n - 1][0])})` : ''}`;
+  }
+
+  /** Fills in {item}, {1}, {2}, {n} and simple sums such as {n*2+1}. */
+  put(line, n = this.at) {
+    const parts = this.items?.[n - 1];
+    return line.replace(/\{(?:(item)|(\d)|n(?:\*(\d+))?(?:([+-])(\d+))?)\}/g, (all, item, k, times, sign, more) => {
+      if (item || k) {
+        if (!parts) return all;
+        const part = parts[(Number(k) || 1) - 1];
+        if (part === undefined) throw new Error(`item ${n} (${clip(parts[0])}) has no part ${k}`);
+        return part;
+      }
+      return String(n * Number(times || 1) + (sign ? Number(`${sign}${more}`) : 0));
+    });
+  }
+
+  /** A line that arrives while the block is open. @returns the line to run now, or null */
+  async hear(line, batch) {
+    const text = line.trim();
+    if (CLOSES.test(text)) {
+      await this.close(batch);
+      return line;
+    }
+    if (/^end\b/i.test(text)) {
+      await this.close(batch);
+      return null;
+    }
+    if (/^(?:each|repeat)\b/i.test(text)) {
+      batch.block = null;
+      batch.halt('One repetition cannot hold another. Close the first with "end".');
+      return null;
+    }
+    if (this.lines.length >= MOST_LINES) {
+      batch.halt(`More than ${MOST_LINES} lines in one repetition is too many.`);
+      return null;
+    }
+    this.lines.push(line);
+    this.line = this.lines.length - 1;
+    try {
+      return this.put(line);
+    } catch (e) {
+      batch.halt(`${e.message}.`);
+      return null;
+    }
+  }
+
+  /** The block is complete and its first round has run. Does the others. */
+  async close(batch) {
+    batch.block = null;
+    if (!this.only) batch.agent.trail.add({ op: 'end' }, 'end');
+    if (!this.lines.length) return batch.halt('There was nothing between the first line of the repetition and its end.');
+    if (batch.outcome) return;
+    if (batch.stopped || batch.signal.aborted) return this.park(batch, 1, { within: true });
+    const surprise = await this.check(batch);
+    if (surprise) return this.park(batch, 2, { why: surprise });
+    await this.go(batch, 2);
+  }
+
+  async go(batch, from) {
+    const { agent, signal } = batch;
+    const start = Date.now();
+    batch.rounds = this;
+    agent.parked = null;
+    try {
+      for (this.at = from; this.at <= this.count; this.at++) {
+        if (await this.enough(agent, signal)) {
+          batch.notes.push(`“${this.words.names[0]}” ${this.words.until ? 'showed' : 'is gone'} after ${this.at - 1} round${this.at === 2 ? '' : 's'}, so that is finished.`);
+          return;
+        }
+        agent.emit('rounds', { at: this.at, of: this.words ? 0 : this.count });
+        for (this.line = 0; this.line < this.lines.length; this.line++) {
+          this.next = this.lines[this.line + 1];
+          let line;
+          try {
+            line = this.put(this.lines[this.line]);
+          } catch (e) {
+            return this.park(batch, this.at, { why: `${e.message}.`, within: true });
+          }
+          const done = await batch.attempt(line);
+          if (batch.outcome) return;
+          if (!done || signal.aborted) return this.park(batch, this.at, { within: true });
+        }
+        const surprise = await this.check(batch);
+        if (surprise) return this.park(batch, this.at + 1, { why: surprise });
+        if (Date.now() - start > LONGEST_MS && this.at < this.count) return this.park(batch, this.at + 1, { why: 'This has been going on for five minutes.' });
+      }
+      batch.notes.push(this.words ? `All ${this.count} rounds are done, and “${this.words.names[0]}” ${this.words.until ? 'never showed' : 'is still there'}.` : `All ${this.count} rounds are done.`);
+    } catch (e) {
+      if (!signal.aborted) throw e;
+      this.park(batch, this.at);
+    } finally {
+      batch.rounds = null;
+      agent.emit('rounds', null);
+    }
+  }
+
+  async enough(agent, signal) {
+    return !!this.words && (await agent.awaited(this.words.names, signal, { max: 150 })) === this.words.until;
+  }
+
+  /**
+   * After each round: the same window has to be in front, and something has to
+   * have happened. Rounds with a check of their own are only held to that.
+   * @returns what is odd, or ''
+   */
+  async check({ agent, signal, notes }) {
+    const { input, screen } = agent;
+    const own = this.lines.some((l) => /^\s*(?:expect|until)\b/i.test(l));
+    if (!own) await agent.settle({ quiet: 50, max: 700, idle: 60 }, signal);
+    const front = input.listWindows().find((w) => w.front);
+    if (!this.home) this.home = { id: front?.id, kind: kind(front), title: front?.title };
+    else if (front && front.id !== this.home.id && kind(front) !== this.home.kind) return `“${clip(front.title, 60)}” came to the front.`;
+    if (own || this.at === this.count) return '';
+    const { look } = await screen.grab();
+    const still = !!(look && this.look?.length === look.length && !differs(this.look, look));
+    this.look = look;
+    this.still = still ? (this.still || 0) + 1 : 0;
+    if (!still) this.moved = this.moved || this.at > 1;
+    // Copying, for instance, never shows. Where it did show before, one round without a trace is odd enough.
+    return this.still && this.lines.some((l) => !/^\s*(?:say|note|wait|key (?:ctrl|cmd)\+[cs])\b/i.test(l)) && (this.moved || this.still > 1) ? 'The screen did not change in that round.' : '';
+  }
+
+  /**
+   * Stops for now, in a way that can be picked up again without writing it all out.
+   * @param within true when it happened in the middle of round `at`, which then has to be done again
+   */
+  park(batch, at, { why = '', within = false } = {}) {
+    const { agent } = batch;
+    batch.stopped = true;
+    if (why) batch.notes.push(why);
+    if (at > this.count || agent.refused) return;
+    agent.parked = { rounds: this, at, time: Date.now() };
+    const done = at > 1 ? ` Round${at > 2 ? 's 1 to' : ''} ${at - 1} ${at > 2 ? 'are' : 'is'} done.` : '';
+    const skip = within && at < this.count ? `, "resume ${at + 1}" leaves it out` : '';
+    batch.notes.push(`The repetition is paused ${within ? 'in' : 'before'} ${this.where(at)}.${done} Put right what is in the way, then "resume" does ${within ? 'that round again and the rest' : 'the rest'}${skip}.`);
+  }
+
+  // --- approvals: one yes may stand for all rounds, but only when the question said so ---
+  /** The question without what differs from round to round, tied to its line. */
+  key(question) {
+    const parts = this.items?.[this.at - 1] || [];
+    const plain = parts.reduce((q, p, i) => (p.length > 1 ? q.split(p).join(`{${i + 1}}`) : q), question);
+    return `${this.line}|${plain}`;
+  }
+
+  allow(question) {
+    this.yes.add(this.key(question));
+  }
+
+  allows(question) {
+    if (this.yes.has(this.key(question))) return true;
+    // "Delete these 20 files?" just before the repetition covers the deleting in it, and nothing else.
+    const risky = labelRisk(question);
+    if (!this.blessed || !risky || !this.blessed.toLowerCase().includes(risky.toLowerCase().slice(0, 5))) return false;
+    this.blessed = '';
+    this.allow(question);
+    return true;
+  }
+
+  /** @returns { text, all } where `all` means that a yes counts for every round that is left */
+  ask(question) {
+    const left = this.count - this.at + 1;
+    if (left < 2) return { text: question };
+    const base = question.replace(/\?$/, '');
+    const parts = this.items?.[this.at - 1] || [];
+    const others = (this.items || []).slice(this.at);
+    if (this.key(question) !== `${this.line}|${question}`) {
+      // It is about something else each time, so all of it has to be named, or it is asked again.
+      const shown = parts.map((p, i) => i).filter((i) => parts[i].length > 1 && question.includes(parts[i]));
+      const each = others.map((o) => [...new Set([o[0], ...shown.map((i) => o[i])])].join(': '));
+      const named = list(each);
+      if (each.length > 8 || named.length > 200) return { text: question };
+      return { text: `${base}, and the same for ${named}?`, all: true };
+    }
+    const names = this.items ? `: ${clip(list([parts, ...others].map((p) => p[0]).slice(0, 4).map((o) => clip(o, 30))) + (left > 4 ? ` and ${left - 4} more` : ''), 160)}` : '';
+    return { text: `${base}, ${this.words ? `up to ${left}` : left} times in all${names}?`, all: true };
+  }
+}
+
+/** Items split at |, their parts at ; and an old and a new name perhaps at => */
+const itemsOf = (s) => s.split('|').map((x) => x.trim()).filter(Boolean).map((x) => x.split(/\s+;\s+|\s*=>\s*/));
+
+function each(rest) {
+  const { parseLine } = require('../parser');
+  // One command may follow on the same line: "each A | B: press {item}"
+  let head = rest, command = null;
+  for (const m of rest.matchAll(/:\s+(?=\S)/g)) {
+    try {
+      parseLine(rest.slice(m.index + m[0].length));
+      [head, command] = [rest.slice(0, m.index), rest.slice(m.index + m[0].length)];
+      break;
+    } catch {}
+  }
+  const items = itemsOf(head.trim().replace(/:$/, ''));
+  if (!items.length) throw new Error('each needs items separated by |');
+  if (items.length > MOST) throw new Error(`at most ${MOST} items at once`);
+  return { items, count: items.length, command };
+}
+
+function repeat(rest) {
+  const m = /^(?:up to |at most )?(\d+)(?:\s+times?)?(?:\s+(until|while)\s+(.+?))?\s*:?\s*$/i.exec(rest.trim());
+  if (!m) throw new Error('repeat needs a number, such as "repeat 12" or "repeat 30 until No results"');
+  const count = Number(m[1]);
+  if (count < 1 || count > MOST) throw new Error(`repeat takes 1 to ${MOST} rounds`);
+  const names = m[3]?.split('|').map((w) => w.trim()).filter(Boolean);
+  return { count, words: names?.length ? { until: /until/i.test(m[2]), names } : null };
+}
+
+/** Whether a question named this many: "Delete these 20 files?", "Delete both?" */
+const WORDS = ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const counts = (question, n) => new RegExp(`\\b(?:${n}${WORDS[n] ? `|${WORDS[n]}` : ''}${n === 2 ? '|both' : ''})\\b`, 'i').test(question || '');
+
+const begin = async (agent, cmd, { batch }) => {
+  const rounds = new Rounds(cmd);
+  if (agent.granted && counts(agent.grantedFor, cmd.count)) rounds.blessed = agent.grantedFor;
+  if (cmd.count > 1) agent.granted = false; // from here on it is the repetition that knows what was allowed
+  batch.block = rounds;
+  agent.batch = batch;
+  if (!cmd.command) return;
+  // Its one line is there already.
+  rounds.only = true;
+  await batch.attempt((await rounds.hear(cmd.command, batch)) ?? '');
+  await rounds.close(batch);
+};
+
+module.exports = {
+  order: 20,
+  brief: `each A | B | C         does the lines after it, up to "end", for every item. {item} is the item, {n} its number. Items with parts: each old.txt ; new.txt | a.txt ; b.txt gives {1} and {2}
+repeat N               the lines up to "end", N times. Also: repeat 30 until WORDS`,
+  section: `# The same thing many times
+Never write it out or go turn by turn. Write the steps once with \`each\` or \`repeat\`, by name and keyboard, and they run here with a check after every round. It pauses at the first surprise; \`resume\` goes on. For something risky, put one \`confirm\` before it that names the number: "confirm Delete these 12 files?"`,
+  ops: {
+    each: { parse: each, describe: () => '', run: begin },
+    repeat: { parse: repeat, describe: () => '', run: begin },
+    end: { quiet: true, parse: () => ({}), describe: () => '', run: async () => {} }, // one too many does no harm
+    resume: {
+      parse: (rest) => ({ from: Number(/\d+/.exec(rest)?.[0]) || 0 }),
+      describe: () => 'Carrying on',
+      run: async (agent, { from }, { batch }) => {
+        const { parked } = agent;
+        if (!parked || Date.now() - parked.time > PARKED_MS) throw new Error('nothing is paused');
+        Object.assign(parked.rounds, { home: null, look: null, still: 0 }); // the screen may look different now
+        await parked.rounds.go(batch, Math.max(1, Math.min(parked.rounds.count, from || parked.at)));
+      },
+    },
+  },
+  Rounds,
+};
