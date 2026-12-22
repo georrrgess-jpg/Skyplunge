@@ -50,6 +50,7 @@ module.exports = ({ check, assert, web, browser, job, at, answers, questions, sa
     assert.deepEqual(r.table.rows.map((x) => x.cells.slice(0, 2)), want.map((l) => [l.name, `$${l.price.toFixed(2)}`]));
     assert.equal(r.table.rows[0].href, at(`/lamp/${want[0].id}`));
     assert.equal(r.bodies.length, 3);
+    assert.equal(r.sources.length, 1, 'three pages of one list are one source');
   });
 
   check('compares three pages side by side', async () => {

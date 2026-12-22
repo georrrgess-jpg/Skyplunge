@@ -2,7 +2,7 @@
 // he has brought back, and where he is signed in. Everything from the web goes
 // in as text.
 const GLOBE = ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', 'M4 12h16', 'M12 4c2.200 2.300 3.200 5 3.200 8s-1 5.700-3.200 8c-2.200-2.300-3.200-5-3.200-8s1-5.700 3.200-8z'];
-const KEY = ['M14.500 9.500a4 4 0 1 0-3.900 5l1.400-1.500h2v-2h2l3-3V5.500h-2.500z'];
+const PERSON = ['M12 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z', 'M5 19.500c.600-3.300 3.300-5 7-5s6.400 1.700 7 5'];
 const DONE = ['M5 12.500l4.500 4.500L19 7.500'];
 const EYE = ['M3.500 12S6.500 6.500 12 6.500 20.500 12 20.500 12 17.500 17.500 12 17.500 3.500 12 3.500 12z', 'M12 14.300a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600z'];
 const FEW = 8; // rows of a table before "Show all"
@@ -43,7 +43,7 @@ export async function mount(el, { call, on, ui }) {
   const cells = (line) => line.replace(/^\||\|\s*$/g, '').split('|').map((c) => c.trim());
   function grid(id, names, rows) {
     const numeric = rows[0]?.map((_, n) => n > 0 && rows.every((r) => !r[n]?.text || /^[^\p{L}]{0,3}-?[\d.,\s]+[^\p{L}\d]{0,2}$/u.test(r[n].text)));
-    const cell = (tag, n, ...kids) => h(tag, { style: `padding:8px 14px 8px 0;vertical-align:top;overflow-wrap:anywhere;${numeric?.[n] ? 'text-align:right;font-variant-numeric:tabular-nums;' : 'text-align:left;'}${tag === 'th' ? 'font-weight:500;color:var(--dust);font-size:12.5px;' : 'border-top:1px solid var(--line);'}` }, ...kids);
+    const cell = (tag, n, ...kids) => h(tag, { style: `padding:8px 0 8px ${n ? '22px' : '0'};vertical-align:top;overflow-wrap:anywhere;${numeric?.[n] ? 'text-align:right;font-variant-numeric:tabular-nums;' : 'text-align:left;'}${tag === 'th' ? 'font-weight:500;color:var(--dust);font-size:12.5px;' : 'border-top:1px solid var(--line);'}` }, ...kids);
     return h('table', { class: 'table', style: 'width:100%;border-collapse:collapse;margin:6px 0' },
       names.some(Boolean) && h('thead', {}, h('tr', {}, ...names.map((c, n) => cell('th', n, c)))),
       h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((c, n) => cell('td', n, ...(c.href ? [link(id, c.href, c.text || host(c.href))] : inline(id, c.text))))))));
@@ -113,7 +113,7 @@ export async function mount(el, { call, on, ui }) {
     draw(state);
   });
   asked.addEventListener('keydown', (e) => e.key === 'Enter' && begin());
-  const live = h('div', {}), results = h('div', {}), below = h('div', {});
+  const live = h('div', { style: 'margin-top:14px' }), results = h('div', {}), below = h('div', {});
   let now = null, drawn = '';
 
   function draw(state) {
@@ -129,7 +129,7 @@ export async function mount(el, { call, on, ui }) {
       : state.live.length ? [] : [h('section', { class: 'group' }, h('div', { class: 'card' }, empty('Nothing here yet', 'Say “in the background, find me a quiet dishwasher under 600 dollars” and carry on with your work.')))]));
     below.replaceChildren(
       group('Signed in',
-        ...state.accounts.map((a) => row({ mark: icon(...KEY), title: a, sub: 'Only in this browser, not in your own', acts: [button('Sign out', tried(async () => (draw(await call('signOut', a)), toast(`Signed out of ${a}.`))))] })),
+        ...state.accounts.map((a) => row({ mark: icon(...PERSON), title: a, sub: 'Only in this browser, not in your own', acts: [button('Sign out', tried(async () => (draw(await call('signOut', a)), toast(`Signed out of ${a}.`))))] })),
         row({ title: 'Stay signed in', sub: state.accounts.length ? 'Off forgets every site as soon as a job is over' : 'When a site wants a sign-in, I show you its page and you do it. Off forgets it as soon as the job is over', acts: [toggle(state.keep, 'Stay signed in', (v) => call('keep', v))] })),
       group('Private',
         row({ title: 'What stays on this PC and what leaves it', sub: 'Results and sign-ins are kept only on this PC. The text of the pages I read goes to OpenAI while I work, now and then with a small picture of one. I never type passwords or card numbers, never send, buy, book or post anything, and stay out of your home network.' }),

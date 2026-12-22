@@ -194,7 +194,14 @@ class Helper {
   async end({ op, spoken, result }) {
     const table = this.rows.rows.length ? this.rows.made() : null;
     const text = linked(result, this.numbers.things), line = linked(spoken, new Map()).replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim();
-    return { kind: op, spoken: line || (op === 'ready' ? 'It’s filled in. Have a look.' : 'Here is what I found.'), result: text, table: table?.rows.length ? table : null, sources: [...this.sources].map(([url, title]) => ({ url, title })).slice(-6), tab: this.page?.tab || null };
+    return { kind: op, spoken: line || (op === 'ready' ? 'It’s filled in. Have a look.' : 'Here is what I found.'), result: text, table: table?.rows.length ? table : null, sources: this.seen(), tab: this.page?.tab || null };
+  }
+
+  /** The pages that it is from; of a list over several pages only the first. */
+  seen() {
+    const all = new Map();
+    for (const [url, title] of this.sources) if (!all.has(siteOf(url) + title)) all.set(siteOf(url) + title, { url, title });
+    return [...all.values()].slice(-6);
   }
 
   /** The limits are reached and it still has not finished. */
@@ -535,8 +542,9 @@ class Helper {
     this.alive();
     if (how === 'late') throw new Error('the user did not get to it; finish with what you have');
     if (how === 'closed') throw new Error('the user closed the window, so leave this out and finish with what you have');
-    if (signing) this.on.account?.(host);
     await this.after();
+    if (signing && !this.page.password) this.on.account?.(host), (this.behind = siteOf(host));
+    if (watch.password && this.page.password) return 'The user says that they are done, but the page still asks for a password. Do not ask again; finish with what you have.';
     return 'The user has done something. Go on from what the page shows now.';
   }
 

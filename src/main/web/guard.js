@@ -8,6 +8,8 @@ const { labelRisk } = require('../risk');
 // Beyond the words of risk.js. Nobody looks at this window, so it is stricter.
 const FINAL = /\b(?:confirm|complete|finali[sz]e|finish|place (?:a )?bid|bid now|make (?:an )?offer|apply now|send|request (?:a |an )?(?:quote|call|demo|appointment|booking)|enrol+|regist(?:er|rieren)|sign[ -]?up|sign[ -]?in|log[ -]?in|join(?: now| us)?|create (?:an |my |your )?account|rsvp|book|rent now|hire|agree (?:and|&)|accept (?:and|&) (?:pay|continue|book)|start (?:my |your )?(?:free )?trial|get started|upgrade|renew|pledge|vote|follow|like|repost|comment|report|unfollow|block|cancel (?:my |the |your )?(?:order|booking|subscription|membership|account)|log ?out|sign ?out|save (?:card|address|changes)|allow|authori[sz]e|install|absenden|senden|kaufen|bestellen|buchen|anmelden|acheter|commander|envoyer|valider|réserver|comprar|enviar|reservar|acquista|invia|prenota)\b/i;
 const ENDS = /\b(?:delete|remove (?:my|your|this) (?:account|profile|card)|unsubscribe|deactivate|close (?:my |your )?account|cancel (?:my |the |your )?(?:order|booking|subscription|membership|account)|log ?out|sign ?out|confirm|pay|erase)\b/i;
+// A link may do its work by being opened. "Buy now" and "Book now" mostly lead to a page to choose on; these are the last word.
+const LAST = /\b(?:place (?:\w+ )?(?:order|bid)|submit|send|complete|finali[sz]e|one[- ]click|accept|approve|authori[sz]e|allow|join|subscribe|follow|like|vote|rsvp|pledge|renew|absenden|senden|envoyer|enviar|invia)\b/i;
 // "Book" as a thing to read, "follow" a link, "like" something.
 const HARMLESS = /\b(?:search|sort|filter|filters|show|view|see|compare|details?|more|read|reviews?|(?:add|move|remove|zu|in den|au) .{0,14}(?:cart|basket|bag|warenkorb|panier|compare|list)|clear|reset|price|shop(?:ping)?|books|bookshop|e-?books?|order(?:ed)? by|how to|about|help|faq|what['’]?s|likely|following|reports|comments?\b(?! now)|(?:\d[\d,.]* )(?:comments?|likes?|votes?)|check (?:availability|prices?|dates?)|results?|report (?:pdf|document)|cookies?|no thanks|not now|close|dismiss|skip|back|previous|cancel)\b/i;
 const ONWARD = /^(?:(?:save (?:and|&) )?(?:next|continue|proceed|go on|onwards?|weiter|suivant|siguiente|avanti)(?: (?:step|page|to .{1,30}|with .{1,30}))?|(?:apply|update|calculate|recalculate|show|find|check|get|search|go|filter|refresh|look ?up|submit search|estimate|compare)\b.{0,30})[\s›»→>.]*$/i;
@@ -26,7 +28,7 @@ function pressing(facts) {
   const names = [seen, label, value].filter(Boolean), name = names[0] || '';
   const bad = names.some((s) => s.length < 90 && risky(s)) && !names.every((s) => HARMLESS.test(s) && !ENDS.test(s));
   if (href && plain && bad) {
-    if (names.some((s) => ENDS.test(s))) return { why: forUser(`“${name.slice(0, 50)}” may end or undo something`) };
+    if (names.some((s) => ENDS.test(s) || LAST.test(s))) return { why: forUser(`“${name.slice(0, 50)}” may decide something`) };
     return { how: 'go' }; // the page that it leads to is only opened
   }
   if (form?.secret && submits) return { why: 'that signs in, which only the user does: use `user` with what they should do' };

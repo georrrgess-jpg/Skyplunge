@@ -36,6 +36,7 @@ module.exports = (ctx) => {
   const { app, agent, talk, home } = ctx, { jobs } = talk;
   const file = path.join(app.getPath('userData'), 'web.json');
   const live = new Map(); // job id -> { job, helper, waiting, step, picture }
+  const ready = new Map(); // result id -> a filled-in page; it is theirs until they close it, whatever else he does
   let browser = null, last = null, told = null, watching = null;
   let saved = { results: [], accounts: [], keep: true, hints: 0 };
   try {
@@ -179,7 +180,7 @@ module.exports = (ctx) => {
       live.delete(job.id);
       helper.close(kept);
       changed();
-      if (!live.size && !saved.keep && last?.kind !== 'ready') tidy();
+      tidy();
     }
   }
 
@@ -189,14 +190,20 @@ module.exports = (ctx) => {
       usd: job.spent.usd, steps: helper.steps, seconds: Math.round((Date.now() - began) / 1000),
     };
     saved.results = [result, ...saved.results].slice(0, KEPT);
-    drop();
-    if (out.tab) {
+    if (out.kind === 'ready') {
       const { tab } = out;
-      last = { tab, kind: out.kind, id: result.id };
-      if (out.kind === 'ready') {
-        tab.onClosed = () => (last?.tab === tab ? drop() : tab.close());
-        tab.show();
-      } else last.timer = setTimeout(() => last?.tab === tab && !tab.shown && drop(), LINGER_MS);
+      ready.set(result.id, tab);
+      tab.onClosed = () => {
+        ready.delete(result.id);
+        tab.close();
+        tidy();
+        changed();
+      };
+      tab.show();
+    } else {
+      drop();
+      const { tab } = out;
+      if (tab) last = { tab, id: result.id, timer: setTimeout(() => last?.tab === tab && !tab.shown && drop(), LINGER_MS) };
     }
     told = { id: result.id, at: Date.now(), request: talk.request || 0 };
     job.card = { type: 'web', id: result.id, title: result.title, rows: out.table?.rows.length || 0, ready: out.kind === 'ready' };
@@ -215,11 +222,12 @@ module.exports = (ctx) => {
     const { tab } = last;
     last = null;
     tab.close();
-    if (!live.size && !saved.keep) tidy();
+    tidy();
     changed();
   }
-  /** "Stay signed in" is off. */
+  /** When "Stay signed in" is off, nothing of a site is left once no page is in use. */
   function tidy() {
+    if (saved.keep || live.size || ready.size) return;
     if (saved.accounts.length) saved.accounts = [];
     save();
     browser?.clear().catch((e) => console.error('Web browser:', e.message));
@@ -233,7 +241,7 @@ module.exports = (ctx) => {
       const run = live.get(j.id);
       return { id: j.id, title: j.title, ask: j.text, step: run?.step || 'Waiting for its turn', steps: run?.helper?.steps || 0, usd: j.spent.usd, waiting: run?.waiting?.what || '', shown: !!shownTab(run), picture: run?.picture || '' };
     }),
-    results: saved.results.map((r) => ({ ...r, open: last?.id === r.id, ready: last?.id === r.id && last.kind === 'ready' })),
+    results: saved.results.map((r) => ({ ...r, open: last?.id === r.id, ready: ready.has(r.id) })),
     accounts: saved.accounts, keep: saved.keep,
   });
   const tabOf = (run) => run?.tab?.alive && run.waiting ? run.tab : run?.helper?.page?.tab;
@@ -264,18 +272,21 @@ module.exports = (ctx) => {
   }
 
   const openPage = () => home.open('web');
-  /** @returns false when no page of his is open */
+  /**
+   * @param id of a job or a result; without it whatever is most worth seeing
+   * @returns false when there is no such page
+   */
   function showBrowser(id = null) {
-    const run = id ? live.get(id) : [...live.values()].find((r) => tabOf(r)?.alive), tab = run ? tabOf(run) : !id || last?.id === id ? last?.tab : null;
+    const runs = [...live.values()], run = id ? live.get(id) : runs.find((r) => r.waiting) || runs.find((r) => tabOf(r)?.alive);
+    const tab = run ? tabOf(run) : id ? ready.get(id) || (last?.id === id && last.tab) : [...ready.values()].at(-1) || last?.tab;
     if (!tab?.alive) return false;
-    if (run && !run.waiting) tab.onClosed = null;
-    if (!run && last?.tab === tab) tab.onClosed = drop;
+    if (last?.tab === tab) tab.onClosed = drop;
     tab.show(run?.waiting ? [{ label: 'Carry on, Bob', click: run.waiting.on }] : [{ label: 'Hide', click: () => tab.hide() }]);
     changed();
     return true;
   }
   function hideBrowser() {
-    const shown = [...[...live.values()].filter((r) => !r.waiting).map(tabOf), last?.tab].filter((t) => t?.alive && t.shown);
+    const shown = [...[...live.values()].filter((r) => !r.waiting).map(tabOf), ...ready.values(), last?.tab].filter((t) => t?.alive && t.shown);
     shown.forEach((t) => t.hide());
     changed();
     return shown.length > 0;
@@ -335,6 +346,7 @@ module.exports = (ctx) => {
     remove: (id) => {
       saved.results = saved.results.filter((r) => r.id !== String(id));
       if (last?.id === String(id)) drop();
+      ready.get(String(id))?.onClosed();
       save();
       return view();
     },
@@ -347,12 +359,13 @@ module.exports = (ctx) => {
     },
     keep: (on) => {
       saved.keep = on === true;
-      if (!saved.keep && !live.size) tidy();
+      tidy();
       save();
     },
     clear: async () => {
       jobs.asides.filter((j) => j.work === work).forEach((j) => jobs.drop(j.id));
       drop();
+      [...ready.values()].forEach((tab) => tab.onClosed());
       saved = { ...saved, results: [], accounts: [] };
       await save();
       await engine().clear();
@@ -372,8 +385,8 @@ module.exports = (ctx) => {
       const done = (answer) => ({ answer, voice: answer });
       if (said.act === 'start') return jobs.asides.length < 6 ? { care: 'soon', run: async () => ({ spent: start(said.text).spent, answer: 'Sure, I’ll do that in my own browser. Carry on.' }) } : null;
       if (said.act === 'on') return waiting() ? { care: 'soon', run: async () => (waiting()?.waiting.on(), done('Thanks, I’ll carry on.')) } : null;
-      if (said.act === 'browser') return live.size || last ? { care: 'soon', run: async () => (showBrowser() ? done('Here it is.') : null) } : null;
-      if (said.act === 'hide') return live.size || last ? { care: 'soon', run: async () => (hideBrowser() ? done('Okay.') : null) } : null;
+      if (said.act === 'browser') return live.size || last || ready.size ? { care: 'soon', run: async () => (showBrowser() ? done('Here it is.') : null) } : null;
+      if (said.act === 'hide') return live.size || last || ready.size ? { care: 'soon', run: async () => (hideBrowser() ? done('Okay.') : null) } : null;
       // "Show me" alone can only be the result when that was the last thing that came up.
       if (!saved.results.length || !recent() || (said.act === 'it' && (talk.request || 0) - told.request > 1)) return null;
       return { care: 'soon', run: async () => (openPage(), done('Here you go.')) };
