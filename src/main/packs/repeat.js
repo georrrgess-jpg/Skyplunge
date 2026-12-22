@@ -48,6 +48,7 @@ class Rounds {
     this.did = 0; // lines of the first round that have run
     this.yes = new Set(); // risky steps that the user allowed for every round
     this.left = []; // rounds that were left out, by `skip`
+    this.other = new Set(); // rounds in which an `else` took over
     this.skipping = false; // the round that is going is one of those
     this.waits = []; // how long the screen took to come to rest after each round
   }
@@ -161,9 +162,15 @@ class Rounds {
     }
   }
 
-  /** " Left out: 3 (b.pdf), 7 (c.pdf)." */
+  tookOther() {
+    this.other.add(this.at);
+  }
+
+  /** " Left out: 3 (b.pdf), 7 (c.pdf)." What did not go as in the other rounds, so that nobody says that all went well. */
   but() {
-    return this.left.length ? ` Left out: ${clip(this.left.map((n) => (this.items ? `${n} (${clip(this.items[n - 1][0], 30)})` : n)).join(', '), 300)}.` : '';
+    const named = (rounds) => clip(rounds.map((n) => (this.items ? `${n} (${clip(this.items[n - 1][0], 30)})` : n)).join(', '), 300);
+    const other = [...this.other].filter((n) => !this.left.includes(n));
+    return `${this.left.length ? ` Left out: ${named(this.left)}.` : ''}${other.length ? ` The \`else\` was needed in: ${named(other)}.` : ''}`;
   }
 
   /** The `else` lines right after line n, filled in. */

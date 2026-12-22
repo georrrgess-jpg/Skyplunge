@@ -237,7 +237,8 @@ class Batch {
     if (!was) return fine;
     const { agent } = this;
     if (fine) {
-      if (!this.going) this.notes.push(`${was.what} did not work, so I did “${short(instead.trim(), 60)}”.`);
+      if (this.going) this.going.tookOther();
+      else this.notes.push(`${was.what} did not work, so I did “${short(instead.trim(), 60)}”.`);
       agent.lessons.saw({ app: was.app, not: was.line, but: instead, sure: true });
     } else if (this.failing) this.failing.note = `${was.note} ${this.failing.note}`;
     else if (!this.signal.aborted) this.notes.unshift(was.note);

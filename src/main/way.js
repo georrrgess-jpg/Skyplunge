@@ -35,7 +35,7 @@ const OFFERS = [
   {
     what: 'the question about notifications',
     no: /^(?:block|dont allow|not now|no thanks|never|maybe later|later)$/,
-    beside: /^(?:allow|yes|ok|enable|turn on|subscribe)\b/,
+    beside: /^(?:allow|enable|turn on)\b/,
     words: ['Show notifications', 'send you notifications', 'send notifications', 'turn on notifications', 'enable notifications', 'allow notifications'], // not a question about the camera or where one is
     asked: /\bnotif/i,
   },
@@ -54,19 +54,18 @@ const OFFERS = [
 ];
 
 /**
- * The box that is in the way, if there is exactly one thing to press that waves it off.
+ * What may be the box that is in the way, each with the one thing to press that waves it off.
  * @param items of an outline  @param wish what the user is after: whoever asks about cookies wants to deal with them
- * @returns { offer, item } or null
+ * @returns [{ offer, item }]; one with `words` only counts once those have been seen
  */
 function inTheWay(items, wish = '', { browser = true } = {}) {
   const named = items.filter((r) => r.name && !r.password).map((item) => ({ item, name: plain(item.name) }));
-  for (const offer of OFFERS) {
-    if ((offer.browser && !browser) || offer.asked.test(wish)) continue;
+  return OFFERS.flatMap((offer) => {
+    if ((offer.browser && !browser) || offer.asked.test(wish)) return [];
     const no = named.filter((r) => offer.no.test(r.name));
-    if (no.length !== 1) continue; // none, or it is not clear which
-    if (named.some((r) => r !== no[0] && offer.beside.test(r.name))) return { offer, item: no[0].item };
-  }
-  return null;
+    if (no.length !== 1) return []; // none, or it is not clear which
+    return named.some((r) => r !== no[0] && offer.beside.test(r.name)) ? [{ offer, item: no[0].item }] : [];
+  });
 }
 
 /**
@@ -78,11 +77,14 @@ async function clearTheWay(bob, batch) {
   if (settings.get('approval') === 'always' || (bob.cleared || 0) >= MOST) return false;
   const hwnd = input.foreground();
   const list = await uia.outline?.(hwnd, { patience: 700 });
-  const found = list?.items && inTheWay(list.items, bob.wish, { browser: isBrowser(bob.front() || {}) });
+  let found = null;
+  for (const one of list?.items ? inTheWay(list.items, bob.wish, { browser: isBrowser(bob.front() || {}) }) : []) {
+    if (!found && (!one.offer.words || (await uia.sees(hwnd, one.offer.words)))) found = one;
+  }
   if (!found || signal.aborted) return false;
-  if (found.offer.words && !(await uia.sees(hwnd, found.offer.words))) return false;
   const waited = await bob.yieldToUser(signal).catch(() => true);
   if (waited || String(input.foreground()) !== String(hwnd)) return false; // they were at it themselves, so things may have changed
+  bob.emit('state', 'acting', `Closing ${found.offer.what}`);
   const { granted } = bob; // a yes is for the step that failed, not for this
   bob.granted = false;
   try {

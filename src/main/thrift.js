@@ -17,9 +17,10 @@ const NOT_ITS_FAULT = new Set(['auth', 'quota', 'rate', 'network', 'aborted', 'i
 // When to start on a clean page. Every step reads the page so far at 0.05 of the
 // price; a clean page has to be shown the screen, the gist and the guides again.
 // By price alone a long job should turn the page every 8,000 tokens: 60 steps cost
-// 10.9 cents then, 11.9 at 16,000, 12.9 at 24,000, 15.4 at 48,000 (cost-bench.js --pages).
-// But a clean page also forgets what was seen, so a job keeps 17 to 40 steps in
-// view, and he notes how far he is before it goes. Between requests much less is lost.
+// 10.9 cents then, 11.8 at 16,000, 13.0 at 24,000, 15.4 at 48,000 (cost-bench.js --pages).
+// But a clean page also forgets what was seen, so a job keeps 11 to 30 steps in
+// view. He notes how far he is before it goes, and the request, the plan and the last
+// deeds go along to the new one. Between requests much less is lost.
 const REFRESH_AT = 16000; // in the middle of a job
 const ROTATE_AT = 9000; // at the start of a request that stands on its own
 const COLD_AT = 3500; // once the cache has let go of it, all of a page is paid for in full again, so only a short one is kept

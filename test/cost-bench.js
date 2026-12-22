@@ -5,6 +5,7 @@
 // cache the way OpenAI documents it. Nothing is sent anywhere.
 //
 //   node test/cost-bench.js            the tables
+//   node test/cost-bench.js --jobs     only the jobs of everyday life, against version 2.0.0
 //   node test/cost-bench.js --turns    and every request of the jobs
 //   node test/cost-bench.js --pages    what a long job costs, by when it goes on with a fresh page
 //
@@ -18,6 +19,10 @@
 //   1,024 tokens. The real one may also miss, which costs both versions more.
 // - The model says the same in both versions, and thinks 120 tokens at "low" and 400 at "medium".
 // - The screen is 1920x1080 unless it says otherwise. How much of it changes at each step is a guess, written down with each job.
+// - The jobs of everyday life (test/everyday.js) are done by a pretend computer that reacts, in version 2.0.0 and in
+//   this one, and have to end in the same state. How the model words its replies is written by hand, for 2.0.0 as well as
+//   its commands allowed. The middle column has the very same replies in both; the last one also uses `else`, `read for`
+//   and `list` at the end of a call. That a real model does so each time is an assumption, not a measurement.
 // - Both speeds share one cache. OpenAI does not say so; one table shows what it costs if they don't.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -27,6 +32,7 @@ const Module = require('node:module');
 
 const ROOT = path.join(__dirname, '..');
 const OLD = 'a6aecfd'; // 1.3.0
+const LAST = '82a5187'; // 2.0.0
 const EVERY_TURN = process.argv.includes('--turns');
 const MINUTE = 60e3;
 
@@ -201,7 +207,7 @@ function load(root, name) {
   } catch {
     // 1.3.0 has none
   }
-  return { rig, Screen, sight, name };
+  return { rig, Screen, sight, name, root };
 }
 
 /** One evening, day or year with Bob: `ask` can be called again and again. */
@@ -270,6 +276,21 @@ async function bob(version, { pace, everything = false, apart = false, display =
       const bills = server.bills.slice(from);
       return { bills, usd: bills.reduce((n, b) => n + b.usd, 0), turns: bills.filter((b) => !b.prewarm).length };
     },
+    /** One of the jobs in everyday.js. @param texts what the model writes @returns { bills, usd, turns, left } */
+    async work(job, texts) {
+      const { setUp } = require('./everyday');
+      const from = server.bills.length;
+      const d = setUp(r, job, (rects) => rects.forEach(paint));
+      script = texts.map((text) => [text]);
+      r.agent.prepare();
+      await wait(30);
+      r.agent.send(job.ask);
+      for (let i = 0; i < 9000 && r.agent.running; i++) await wait(5);
+      for (let i = 0; i < 20 && !job.good(d); i++) await wait(10); // the last key may still be at work
+      if (r.agent.running || !job.good(d)) throw new Error(`"${job.title}" went wrong in ${version.name}: at ${d.at}, ${d.did.join()} ${JSON.stringify(d.values)} ${r.agent.lastReport}`);
+      const bills = server.bills.slice(from);
+      return { bills, usd: bills.reduce((n, b) => n + b.usd, 0), turns: bills.filter((b) => !b.prewarm).length, left: script.length };
+    },
     /** He goes to sleep, and is woken up again after a while. */
     async pause(minutes) {
       r.talk.end();
@@ -317,13 +338,47 @@ async function pages(now) {
   table('60 steps, by the number of tokens at which a job goes on with a fresh page', ['', 'all of the screen changes', 'parts change'], rows);
 }
 
+/** An earlier version of Bob, taken from the history. */
+function earlier(commit, name, dir) {
+  fs.mkdirSync(dir);
+  const tar = execFileSync('git', ['-C', ROOT, 'archive', commit, 'src', 'test', 'package.json'], { maxBuffer: 1 << 28 });
+  execFileSync('tar', ['-x', '-C', dir], { input: tar });
+  fs.symlinkSync(fs.realpathSync(path.join(ROOT, 'node_modules')), path.join(dir, 'node_modules'));
+  return load(dir, name);
+}
+
+/** The jobs of everyday life, in 2.0.0 and now, each on a PC where Bob has been woken up after a break. */
+async function everyday(last, now) {
+  const { jobs } = require('./everyday');
+  const pace = { effort: 'none', tier: 'fast', later: 'default' };
+  for (const [v, root] of [[last, last.root], [now, ROOT]]) if (v) require(path.join(root, 'src/main/packs/look-ahead')).times.expect = 700; // nobody has to wait for that here
+  const rows = [], sums = [0, 0, 0], replies = [0, 0, 0];
+  for (const job of Object.values(jobs)) {
+    const results = [];
+    for (const [version, texts] of [[last, job.before], [now, job.before], [now, job.now]]) {
+      const b = await bob(version, { pace });
+      await b.ask(JOBS.click);
+      await b.pause(12);
+      results.push(await b.work(job, texts));
+      b.end();
+      if (EVERY_TURN) console.log(job.title, version.name, results.at(-1).bills.map((x) => `\n   ${x.prewarm ? 'ready ' : ''}${x.fast ? 'fast' : 'std '} in ${x.total} (read ${x.cached}, kept ${x.written}, plain ${x.fresh}, pictures ${x.pictures}) out ${x.out}  ${cents(x.usd)}`).join(''));
+    }
+    results.forEach((r, i) => ((sums[i] += r.usd), (replies[i] += r.turns)));
+    const [a, b, c] = results;
+    rows.push([job.title, a.turns, cents(a.usd), b.turns, cents(b.usd), less(a.usd, b.usd), c.turns, cents(c.usd), less(a.usd, c.usd)]);
+  }
+  rows.push(['All of them', replies[0], cents(sums[0]), replies[1], cents(sums[1]), less(sums[0], sums[1]), replies[2], cents(sums[2]), less(sums[0], sums[2])]);
+  table('Jobs of everyday life, Smart, just woken up: 2.0.0, now with the same replies, and now with what he can write', ['', 'replies', '2.0.0', 'replies', 'same words', 'change', 'replies', 'now', 'change'], rows);
+  return rows;
+}
+
 async function main() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-1.3.0-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-before-'));
   try {
-    const tar = execFileSync('git', ['-C', ROOT, 'archive', OLD, 'src', 'test', 'package.json'], { maxBuffer: 1 << 28 });
-    execFileSync('tar', ['-x', '-C', dir], { input: tar });
-    fs.symlinkSync(fs.realpathSync(path.join(ROOT, 'node_modules')), path.join(dir, 'node_modules'));
-    const old = load(dir, '1.3.0'), now = load(ROOT, 'now');
+    const now = load(ROOT, 'now');
+    await everyday(earlier(LAST, '2.0.0', path.join(dir, 'last')), now);
+    if (process.argv.includes('--jobs')) return;
+    const old = earlier(OLD, '1.3.0', path.join(dir, 'old'));
     if (process.argv.includes('--pages')) return await pages(now);
     const FAST = { effort: 'none', tier: 'fast' }, SMART = { ...FAST, later: 'default' }, SAVER = { effort: 'none', tier: 'default', model: 'gpt-6-luna' };
 
@@ -376,7 +431,7 @@ async function main() {
     }
     table('Other screens, just woken up', HEAD, screens);
 
-    const wiser = async (b) => (await b.ask(JOBS.click), await b.ask(JOBS.form), await b.ask(JOBS.form), await b.pause(12)); // he has noticed by now
+    const wiser = async (b) => (await b.ask(JOBS.click), await b.ask(JOBS.click), await b.ask(JOBS.click), await b.pause(12)); // he has noticed by now
     table('If each speed had a cache of its own', HEAD, [
       await compare('One step, first of the day', JOBS.open, cold, { apart: true }),
       await compare('Form, 4 steps, first of the day', JOBS.form, cold, { apart: true }),
@@ -428,4 +483,4 @@ async function main() {
 }
 
 if (require.main === module) main().then(() => process.exit(0), (e) => (console.error(e), process.exit(1)));
-module.exports = { Server, textTokens, imageTokens, JOBS, ALL, load, bob };
+module.exports = { Server, textTokens, imageTokens, JOBS, ALL, load, bob, everyday };
