@@ -16,9 +16,11 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 
 | To | Do this |
 | --- | --- |
-| Wake or rest Bob | Ctrl+Shift+Space, or click him |
+| Wake or rest Bob | Ctrl+Shift+Space, click him, or say "Hey Bob" once you have switched that on |
 | Talk | Just speak. He keeps listening until you rest or mute him |
 | Type instead | The keyboard button, or Ctrl+D while his bar has focus |
+| See what he can do | Type "/" in his text box |
+| Take a whole job back | Say "undo everything you just did" |
 | Stop immediately | Esc twice, the red button, or say "stop" |
 | Change direction | Say the new instruction while he works |
 | Take over | Move the mouse or type. He waits until you finish |
@@ -58,6 +60,13 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 "Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done. Copied files and private items from a password manager cannot be put back; he tells you when that happens.
 
+### What he knows about you
+
+- **Memory:** "remember that Dana is my manager", and he uses it when it fits. See, change or wipe it all on the Memory page.
+- **Your own files:** "What does my lease say about pets?" He finds the passage in your Word, PDF, Excel, PowerPoint, text and mail files, names the file and page, and opens it if you like. The list of what is in them is made and kept on your PC. Scanned pages without text can't be read.
+- **Mail and calendar:** connect Gmail, iCloud, Yahoo, Fastmail or another IMAP mailbox with an app password, and a calendar by its private address. Then "any new mail?", "what's on today?" and "when am I free tomorrow?" are answered without your screen, and mostly without the model. He asks before he sends, invites or deletes.
+- **Other apps:** Notion, Linear and others that offer an MCP server, on the Connections page. Signing in with a Google or Microsoft account is built in but not switched on yet, so changing a calendar opens the provider's own page, and Outlook.com mail has to wait for it.
+
 ### Tasks
 
 ![A flowchart on Bob's board and the list of tasks](assets/tasks-and-diagram.jpg)
@@ -72,19 +81,28 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 ### Longer jobs
 
+- **Undo a whole job:** "undo everything you just did" puts back files, documents, text, tasks and settings, and leaves alone what you have changed since. The page "History and undo" shows what he did, what it cost, and what can't be taken back, such as a sent mail.
+- **Teach him by showing:** say "let me teach you my weekly invoice", do it once and say "that's it". From then on "do my weekly invoice for Miller" runs by itself, without the model unless a screen has changed. Passwords are never kept: that step stays yours.
+- **While you keep working:** "in the background, find me a quiet dishwasher under 600 dollars". Bob looks in a browser of his own, compares, and tells you what he found. He fills in forms too, but the last press, sign-ins and payments are yours.
+
 Bob plans before he starts: a short list of stages, which he ticks off. He writes a whole known route at once, across several screens, and checks at each one that the right screen has come up. If it hasn't, he stops there and looks again.
 
 - **The same thing many times.** "Rename these 20 files", "add these rows", "delete every second line": he works that out once and your PC does the rounds, with a look after each, "4 of 20" on the bar, and a pause at the first surprise.
 - **Several things at once.** Say "and when you're done, write to Ana" and it waits in line. Looking things up runs in the background, at most two at a time, while his hands stay on the main job. Your list of jobs is in the bar, where you can drop any of them.
 - **He remembers what worked.** A job that went well twice can run again without the model, if nothing in it is risky. Only your own words, program names and keys are kept, on your PC. "Forget what you learned" deletes them.
-- When a click changes nothing, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
+- When a click changes nothing, he is told so, thinks harder and tries another route. When a button is missing he takes the other way he had in mind, and with twenty orders he leaves out the one that is locked and tells you so. He closes cookie boxes, sign-in offers and pop-ups by the button that says no. He never signs in for you.
+- He renames, sorts, copies, zips and throws away many files in one go, without the mouse, and asks before more than 25 files or the Recycle Bin.
 
 ### Diagrams, charts and pictures
 
 ![A fox in the snow at sunset, drawn by Bob himself](assets/drawn-by-bob.jpg)
 
+- **Explanations that move:** "How does a heat pump work?" He draws it scene by scene while he talks and lights up the part he means. Pause him, go back, click a part to ask about it, or say "go deeper".
+- **Charts from your own table:** copy a table or open a sheet and say "chart this". He picks the right kind and tells you what stands out. The numbers stay on your PC.
+- **What if:** "What does a loan of 20,000 cost me?" gives a board with handles to drag.
+- **Show me how:** "show me how to crop this" dims the screen, points at each button in turn and waits for your click.
 - **Diagrams and charts:** "draw a flowchart of how an order is handled", "make a mind map about my trip", "chart these sales". Flowcharts, networks, mind maps, org charts, sequences, timelines, cycles, pyramids, funnels, Venn diagrams, matrices, tables, plans, bars, lines, pies, figures and whole infographics. Bob writes a few words; your PC lays them out and paints them.
-- **The board** they appear on can be moved, resized, zoomed, switched to dark, copied as a picture, saved and closed, by hand or by asking. "Make it a pie chart" and "add a step" change what is there.
+- **The board** they appear on can be moved, resized, zoomed, switched to dark, copied, saved as a picture, a PDF or a page that plays by itself, and closed, by hand or by asking. "Make it a pie chart" and "add a step" change what is there.
 - **Pictures:** "draw a fox in the snow at sunset", "design a logo for my bakery", "paint my garden as an oil painting", in any of 55 styles. OpenAI's picture model paints them, for about $0.02 each and up to $0.06 in the best quality. Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
 - **Drawn by Bob himself, free:** say "draw a cat for free" or "draw a cat yourself". He also does it when your account has no access to the picture model. In paint, watercolour, ink, pencil, chalk or as a colouring page.
 - **Watch him draw:** on your screen, or in Paint with the mouse: "draw a cat in Paint".
@@ -96,7 +114,7 @@ For everything else, try "find a pancake recipe on YouTube", "what does this err
 
 You pay OpenAI directly. At the prices listed in December 2026:
 
-- **Working:** at the **Smart** pace, the default, usually $0.003 to $0.005 for a one-step request, up to $0.01 when you come back to him after a break, and $0.015 to $0.025 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart answers fast, then works at OpenAI's standard speed, which costs half. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
+- **Working:** at the **Smart** pace, the default, usually $0.003 to $0.005 for a one-step request, up to $0.01 when you come back to him after a break, and $0.01 to $0.02 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart answers fast, then works at OpenAI's standard speed, which costs half. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
 - Ask "how much did that cost?" or "how much have I spent?", also while he works. The answer is worked out on your PC and is free. Only when it is unclear what you mean, as while shopping, does the question go to the model, together with what Bob cost.
 - **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time. His voice is AI-generated.
 - **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
@@ -109,6 +127,9 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 
 - Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
 - What you ask him to draw goes to OpenAI's picture model, and so does the picture he is to change. One you copied goes only after your yes. What he draws himself never leaves your PC.
+- "Hey Bob" is off until you switch it on. Your PC then listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong: "Hey Bobby" may wake him, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
+- What he remembers, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
+- The text of pages he reads in his own browser goes to OpenAI, and now and then a small picture of one. His browser has its own sign-ins, which you can clear.
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
@@ -133,6 +154,10 @@ npm run dist     # builds the installer, on Windows
 | `src/main/local.js`, `language.js`, `phrases.js`, `names.js` | What people say, and which of it runs instantly |
 | `src/main/facts.js`, `hearing.js`, `system.js` | Units, dates and percentages; names to listen for; volume and brightness |
 | `src/main/safe-file.js` | Saves settings, routes and the like in full or not at all |
+| `src/main/memory`, `src/main/library` | What he remembers, and the search in your own files |
+| `src/main/connect`, `src/main/web` | Mail, calendars and other apps; the browser he works in by himself |
+| `src/main/undo`, `src/main/teach`, `src/main/wake.js` | Taking a job back, jobs he was shown, "Hey Bob" |
+| `src/main/way.js`, `lessons.js` | Getting past surprises, and what he learned about a program |
 | `src/main/guides.js` | What he knows about each program |
 | `src/main/packs`, `src/main/parts` | Abilities that plug in: commands for the model, and parts with a window of their own |
 | `src/main/jobs.js`, `routines.js`, `src/main/packs/repeat.js`, `look-ahead.js` | Jobs in line and side by side, routes he remembers, repeating, thinking ahead |
@@ -153,4 +178,4 @@ npm run dist     # builds the installer, on Windows
 | `src/renderer/palette.js` | What "/" lists in the text box |
 | `src/renderer/overlay.js` | Bubbles, text and drawings |
 
-Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use), place names by [GeoNames](https://www.geonames.org/). Speech detection uses [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). The typefaces are [Onest](https://github.com/simpals/onest) and [Nunito](https://github.com/googlefonts/nunito) (both OFL).
+Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use), place names by [GeoNames](https://www.geonames.org/). Speech detection uses [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). "Hey Bob" is heard with models from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). The typefaces are [Onest](https://github.com/simpals/onest) and [Nunito](https://github.com/googlefonts/nunito) (both OFL).
