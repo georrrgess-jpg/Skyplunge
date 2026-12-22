@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { commission, changePrompt, ideas, FORMATS, titleOf } = require('./direct');
 const { STYLES, findStyle } = require('./styles');
 const { compose, alter } = require('./compose');
-const { paint, GUIDE } = require('./scene');
+const { paint, count, GUIDE } = require('./scene');
 const { cleanSvg } = require('./clean-svg');
 const { look, calmPlace, namedPlace } = require('./check');
 const { timeFor } = require('./trace');
@@ -230,7 +230,7 @@ class Studio {
       return { ok: false, ask: true, text: '', note: `${why.includes(',') ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${GUIDE}` };
     }
     let svg = given?.svg, unknown = [];
-    if (!svg) ({ svg, unknown } = paint(known.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', seed: c.seed || c.wish }));
+    if (!svg) ({ svg, unknown } = paint(known.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker', seed: c.seed || c.wish }));
     if (!c.loose && !job.id) this.wait(job, c, 'Bob is drawing');
     onBegin(c);
     // A critical look at a small copy before anyone sees it. It is enough to begin with, too.
@@ -268,7 +268,7 @@ class Studio {
     if (screen) Object.assign(c, { background: 'transparent', loose: true, size: FORMATS.square });
     if (this.pending && Date.now() - this.pending.at < 5 * 60e3 && this.pending.loose) Object.assign(c, { background: 'transparent', loose: true, size: FORMATS.square });
     if (!given) {
-      const test = paint(t, { w: 96, h: 64 });
+      const test = count(t);
       if (test.count < 2) throw new Error(`a scene needs items such as "sky day | hills 60 | cat 40 90 40"${test.unknown.length ? `; not understood: ${test.unknown.slice(0, 6).join(', ')}` : ''}`);
       if (/\bclear\b/.test(t)) c.background = 'transparent';
       else if (!c.loose) c.background = 'opaque';
@@ -325,8 +325,9 @@ class Studio {
       }
       onBegin(c);
       const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
-      const traced = await this.trace(image, { colours: 9, most: 90, size: 340, brush: false, hatch: 9 / k, lines: false });
-      const lines = await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
+      const traced = await this.trace(image, { colours: 9, most: 90, size: 340, brush: false, hatch: 9 / k, ...(ink ? { lines: false } : {}) });
+      // A drawing that is all lines has nothing to be coloured in: its lines are followed, and that is all.
+      const lines = traced.kind === 'lines' ? {} : await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
       const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null }), { agent } = this;
       const steady = agent.steady(stop), { input } = agent;
       /** Is the pointer still where he left it? He lifts it hundreds of times, and each time they may reach for the mouse. */
@@ -420,7 +421,7 @@ class Studio {
   remake(v, c, onBegin, signal, watching = false) {
     return this.work(async (stop, job) => {
       job.id = this.now.loose ? null : this.now.id;
-      const { svg } = paint(v.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', seed: c.seed || c.wish });
+      const { svg } = paint(v.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker', seed: c.seed || c.wish });
       onBegin(c);
       const image = await this.easel.picture({ src: svg });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });

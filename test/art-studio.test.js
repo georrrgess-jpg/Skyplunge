@@ -33,6 +33,7 @@ async function bench(t, { key = true, budget = 1, delay = 15, approval = 'risky'
     // A dark disc on white, whatever is asked for: enough for tracing and for the critical look.
     read: async ({ src }) => {
       b.made.push(['read', String(src).slice(0, 12)]);
+      if (b.pixels) return b.pixels;
       const w = 60, h = 40, data = new Uint8Array(w * h * 4).fill(255);
       if (!b.blank) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x - 30) ** 2 + (y - 20) ** 2 < 150) data.set([200, 60, 40], (y * w + x) * 4);
       return { width: w, height: h, data };
@@ -393,6 +394,18 @@ test('in a paint program: with the mouse, on the canvas, colours by name', async
   await assert.rejects(Promise.resolve(s.studio.create('draw a cat', { box: { x: 1, y: 1, w: 40, h: 40 } })).then((x) => { if (!x.ok) throw new Error(x.text); }), /too small/);
 });
 
+test('a drawing that is all lines is followed line by line in a paint program, without colouring in', async (t) => {
+  const s = await bench(t), W = 300, H = 200, data = new Uint8Array(W * H * 4).fill(255);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ([90, 210].some((cx) => Math.abs(Math.hypot(x - cx, y - 120) - 45) < 1.6) || (Math.abs(y - 60) < 1.5 && x > 90 && x < 210)) data.set([20, 20, 24, 255], (y * W + x) * 4);
+  s.b.pixels = { data, width: W, height: H };
+  s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true }];
+  s.uia.buttons = Object.fromEntries(['Black', 'Gray-25%', 'Gray-50%', 'Blue-gray'].map((n, i) => [n, { x: 10 + i, y: 5, w: 10, h: 10 }]));
+  const r = await s.studio.create('draw a penny farthing', { box: { x: 100, y: 100, w: 600, h: 400 } });
+  assert.equal(r.ok, true, r.text);
+  assert.deepEqual([...new Set(s.log.filter((l) => /^click/.test(l)))], ['click 10'], 'black, and nothing else');
+  assert.ok(s.log.filter((l) => /^stroke/.test(l)).length < 14);
+});
+
 test('drawing with their mouse goes through the same checks as any other use of it', async (t) => {
   const s = await bench(t, { key: false, approval: 'always' });
   s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true }];
@@ -472,6 +485,29 @@ test('nobody’s style is copied by name', () => {
     assert.ok(!/miyazaki|banksy|hockney/i.test(c.prompt), wish);
     assert.ok(c.look && c.prompt.includes(c.look.slice(0, 20)), `${wish}: his qualities are described instead`);
   }
+});
+
+test('nor by a name that nobody has listed, however it is said', () => {
+  for (const wish of ['a portrait like James Jean', 'James Jean style poster of a koi', 'a castle, inspired by James Jean', 'a painting of a swan by James Jean', "a fox in James Jean's style", 'a castle in the style of james jean']) {
+    const c = commission(wish);
+    assert.ok(!/jean/i.test(c.prompt + c.title), `${wish}: ${c.prompt.slice(0, 160)}`);
+    assert.match(c.prompt, /Look: /, wish);
+  }
+  // Places, legends and those long gone are no such names.
+  for (const [wish, kept] of [['a street like New York at night', /New York/], ['an old man like Santa Claus', /Santa Claus/], ['a poster in the style of Art Deco', /art deco/i], ['a field in the style of Vincent van Gogh', /van Gogh/], ['a cafe in the style of an old postcard', /old postcard/], ['a bridge like the Golden Gate', /Golden Gate/], ['a market in the style of japanese prints', /japanese prints/]]) assert.match(commission(wish).prompt, kept, wish);
+});
+
+test('a sticker is cut out along a white border', () => {
+  assert.match(commission('a sticker of a tiger').prompt, /die-cut sticker with a thick white border/i);
+  const of = (sticker) => paint('clear | cat 50 95 80', { w: 300, h: 300, medium: 'flat', clear: true, sticker }).svg;
+  assert.match(of(true), /<filter id="(\w+)"[^>]*><feGaussianBlur in="SourceAlpha".*flood-color="#ffffff".*filter="url\(#\1\)"/s);
+  assert.doesNotMatch(of(false), /SourceAlpha/);
+});
+
+test('a scene without end is painted in a moment all the same', () => {
+  const t0 = Date.now(), { svg } = paint(`sky day | ${'scatter 60 castle 5 60 90 30 10 | '.repeat(300)}`, { w: 600, h: 400 });
+  assert.ok(Date.now() - t0 < 2500, `${Date.now() - t0} ms on the thread that also moves the mouse`);
+  assert.ok(svg.length < 8e6, `${svg.length} letters`);
 });
 
 test('a change keeps the rest of the picture', () => {

@@ -65,7 +65,18 @@ const LOOKS = [
 ];
 // Long gone, part of everyone's heritage: their names may stand.
 const MASTERS = /\b(?:van gogh|gogh|monet|manet|degas|renoir|cezanne|cézanne|rembrandt|vermeer|da vinci|leonardo|michelangelo|raphael|botticelli|caravaggio|goya|turner|constable|hokusai|hiroshige|klimt|schiele|munch|seurat|gauguin|toulouse|mucha|beardsley|durer|dürer|bosch|bruegel|brueghel|titian|velazquez|velázquez|el greco|kandinsky|klee|mondrian|malevich|rousseau|friedrich|sargent|homer|whistler|doré|dore|rackham|potter|tenniel|audubon|morris|blake)\b/i;
-const SOMEONE = /\b(?:in the (?:style|manner) of|(?:in|with) (?:a )?|by|like|styled? (?:after|like)|inspired by) ?((?:the )?(?:artist |painter |illustrator |photographer )?[A-Z][\p{L}'’.-]+(?: (?:[A-Z][\p{L}'’.-]+|de|van|von|la|di))*)(?:['’]s)?(?: style)?/u;
+// Names that are not of a person whose hand one could copy.
+const NOT_THEM = /^(?:New|San|Santa|Los|Las|Saint|St|Mount|Mt|Lake|Great|North|South|East|West|Old|Big|Golden|Father|Mother|Mr|Mrs|King|Queen|Prince|Princess|Hong|Taj|Eiffel|Notre|Grand|Central|Times|Star|Ice|Art|Pop|United|Christmas|Harry Potter|Sherlock|Robin|Peter Pan|Super|Captain|The)\b|\b(?:City|Street|Park|Bridge|Tower|River|Island|Islands|Sea|Ocean|Beach|Mountain|Mountains|Valley|Castle|Palace|House|Claus|Christmas|Easter|Halloween|Day|Summer|Winter|Spring|Autumn|Wars|Trek|Kong|Mahal|Age|Era|Nouveau|Deco|Arts?|Gothic|Cup|Express|Museum|Club|Party|Festival)$/;
+const NAME = "[A-Z][\\p{L}'’.-]+(?: (?:[A-Z][\\p{L}'’.-]+|de|van|von|la|di))+";
+const SOMEONE = [
+  // "in the style of X" with any name; "like X", "by X" and "X style" only with a first and a last name
+  new RegExp(`,? ?\\b(?:in|with) (?:the |a )?(?:style|manner|look) of (?:the )?(?:artist |painter |illustrator |photographer )?([A-Z][\\p{L}'’.-]+(?: (?:[A-Z][\\p{L}'’.-]+|de|van|von|la|di))*)`, 'u'),
+  new RegExp(`,? ?\\b(?:like|by|inspired by|styled? (?:after|like)|as (?:if )?(?:drawn |painted |made )?by) (?:the )?(?:artist |painter |illustrator |photographer )?(${NAME})(?:['’]s)?(?: (?:would|does|did|might|style|work|art)\\b(?: (?:paint|draw|do|make) (?:it|this))?)?`, 'u'),
+  new RegExp(`,? ?(?:\\b(?:in|with) (?:an? |the )?)?\\b(${NAME})(?:['’]s)?(?:[- ](?:style|like|esque|inspired|look))\\b`, 'u'),
+  // Spoken words may come without capitals.
+  /,? ?\bin the (?:style|manner) of (?!an?\b|the\b|my\b|our\b|old\b|classic\b)([a-z]+ [a-z]+)(?=$|[,.!?])/,
+];
+const NOT_A_NAME = /\b(?:books?|posters?|art|paintings?|movies?|films?|comics?|cartoons?|drawings?|prints?|maps?|cards?|games?|era|period|school|masters?|photos?|magazines?|covers?|animations?|anime|fiction|age|times|centur(?:y|ies)|style|children'?s|vintage|modern|ancient|medieval|japanese|chinese|french|italian|dutch|egyptian|greek|roman|celtic|nordic|victorian|gothic|baroque|renaissance|folk|glass|ink|oil|watercolou?r)\b/i;
 
 /** Takes living artists' names out of a wish. @returns { text, look } */
 function withoutNames(text) {
@@ -74,8 +85,11 @@ function withoutNames(text) {
     const named = new RegExp(`(?:,? (?:in|with) (?:the |an? )?(?:style|manner|look) of |,? inspired by |,? styled? (?:after|like) |,? by |,? like |,? as |,? in (?:an? )?)?(?:the )?\\b(?:${re.source})\\b(?:['’]s)?(?:[- ](?:style|like|look|painting|esque))*`, 'i');
     if (named.test(t) && !/\b(?:princess|castle|land|world|movie)\b/i.test(t.slice(t.search(named)).slice(0, 30).replace(named, ''))) return { text: tidy(t.replace(named, '')), look };
   }
-  const m = /\bin the (?:style|manner) of ((?:[A-Z][\p{L}'’.-]+)(?: (?:[A-Z][\p{L}'’.-]+|de|van|von|la|di))*)/u.exec(t);
-  if (m && !MASTERS.test(m[1]) && !findStyle(m[1])) return { text: tidy(t.replace(m[0], '')), look: 'a handling of its own, chosen to fit the subject' };
+  for (const re of SOMEONE) {
+    const m = re.exec(t);
+    if (!m || MASTERS.test(m[1]) || findStyle(m[1]) || NOT_THEM.test(m[1]) || NOT_A_NAME.test(m[1])) continue;
+    return { text: tidy(t.replace(m[0], ' ')), look: 'a handling of its own, chosen to fit the subject' };
+  }
   return { text: t, look: '' };
 }
 const tidy = (s) => s.replace(/\s+([,.!?])/g, '$1').replace(/\s{2,}/g, ' ').replace(/^[\s,.;:-]+|[\s,;:-]+$/g, '').trim();

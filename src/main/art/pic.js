@@ -72,14 +72,14 @@ const timeOf = (word) => (Object.hasOwn(LIGHT, word) ? word : Object.hasOwn(TIME
 
 class Pic {
   /** @param w,h in pixels; inside, the picture is always 1000 units high */
-  constructor({ w = 1536, h = 1024, medium = 'paint', time = 'day', seed = 'bob', clear = false } = {}) {
-    Object.assign(this, { w, h, H: 1000, W: Math.round((1000 * w) / h), clear, seed });
+  constructor({ w = 1536, h = 1024, medium = 'paint', time = 'day', seed = 'bob', clear = false, sticker = false } = {}) {
+    Object.assign(this, { w, h, H: 1000, W: Math.round((1000 * w) / h), clear, sticker, seed });
     this.medium = Object.hasOwn(MEDIA, medium) ? medium : 'paint';
     this.m = MEDIA[this.medium];
     this.rnd = random(seed);
     this.defs = new Map();
     this.out = [];
-    this.count = 0;
+    this.size = 0; // letters written so far
     this.setTime(time);
   }
 
@@ -127,6 +127,7 @@ class Pic {
 
   write(s) {
     this.out.push(s);
+    this.size += s.length;
   }
 
   group(attrs, fn) {
@@ -205,14 +206,14 @@ class Pic {
 
   /** Light around a lamp, the sun, a window. */
   glow(cx, cy, r, colour, strength = 0.7) {
-    if (this.m.line) return;
+    if (this.m.line || this.sticker) return;
     const fill = this.radial([[0, colour, strength], [0.25, colour, strength * 0.55], [0.6, colour, strength * 0.16], [1, colour, 0]]);
     this.write(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="${fill}"/>`);
   }
 
   /** The soft dark patch that puts a thing on the ground. */
   ground(cx, cy, rx, ry = rx * 0.2, strength = 0.42) {
-    if (this.m.neon || this.medium === 'colouring' || this.medium === 'blueprint') return;
+    if (this.m.neon || this.sticker || this.medium === 'colouring' || this.medium === 'blueprint') return;
     const c = this.m.chalk ? '#121a18' : this.light.dark, s = this.m.line ? strength * 0.5 : strength;
     this.write(`<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${this.radial([[0, c, s], [0.55, c, s * 0.55], [1, c, 0]])}"/>`);
   }
@@ -237,6 +238,9 @@ class Pic {
     else if (m.rough) look = ` filter="url(#${add('rough', (id) => `<filter id="${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${m.chalk ? 6 : 5}" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3" result="g"/><feColorMatrix in="g" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 ${m.chalk ? 1.95 : 2.1}" result="t"/><feComposite in="d" in2="t" operator="in"/></filter>`)})"`;
     else if (m.soft) look = ` filter="url(#${add('soft', (id) => `<filter id="${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".11 .05" numOctaves="3" seed="5" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="17" xChannelSelector="R" yChannelSelector="G"/></filter>`)})"`;
     else if (this.medium === 'ink') look = ` filter="url(#${add('hand', (id) => `<filter id="${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>`)})"`;
+    // Cut out along a white border: the outline is blurred and hardened again, which makes it wide and round.
+    let cut = '';
+    if (this.sticker) cut = ` filter="url(#${add('sticker', (id) => `<filter id="${id}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="13" result="wide"/><feComponentTransfer in="wide" result="edge"><feFuncA type="linear" slope="26" intercept="-.7"/></feComponentTransfer><feFlood flood-color="#ffffff"/><feComposite in2="edge" operator="in" result="border"/><feDropShadow in="border" dx="0" dy="7" stdDeviation="7" flood-color="#1c1430" flood-opacity=".38" result="card"/><feMerge><feMergeNode in="card"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`)})"`;
     const paper = this.clear ? '' : `<rect width="${W}" height="${H}" fill="${m.paper || this.tone('#ffffff')}"/>`;
     // Tooth of the paper, laid over everything at the end.
     let grain = '';
@@ -246,9 +250,9 @@ class Pic {
       const g2 = add('sparkle', (i) => `<filter id="${i}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="23"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 1.6 0 0 -.72"/></filter>`);
       grain += `<rect width="${W}" height="${H}" filter="url(#${g2})" opacity="${f(m.grain * 0.45)}"/>`;
     }
-    const cut = `<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath>`;
+    const frame = `<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath>`;
     const defs = [...this.defs.values()].map((d) => d.text).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.w}" height="${this.h}" viewBox="0 0 ${W} ${H}"><defs>${cut}${defs}${filters.join('')}</defs><g clip-path="url(#frame)">${paper}<g${look}>${this.out.join('')}</g>${grain}</g></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.w}" height="${this.h}" viewBox="0 0 ${W} ${H}"><defs>${frame}${defs}${filters.join('')}</defs><g clip-path="url(#frame)">${paper}<g${cut}><g${look}>${this.out.join('')}</g></g>${grain}</g></svg>`;
   }
 }
 

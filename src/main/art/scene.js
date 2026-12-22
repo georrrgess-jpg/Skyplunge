@@ -15,7 +15,8 @@ const { CREATURES } = require('./creatures');
 const { THINGS, HAIR } = require('./things');
 
 const { Pic, random, smooth, straight, oval, rect, f } = P;
-const MOST_ITEMS = 160, MOST_COPIES = 60, LONGEST = 12000;
+// A runaway script must not hold up the mouse: so many lines, copies in one scatter, copies in all, and letters of SVG.
+const MOST_ITEMS = 160, MOST_COPIES = 60, COPIES_IN_ALL = 600, LARGEST = 6e6, LONGEST = 12000;
 
 const ALIASES = {
   pony: 'horse', foal: 'horse', stallion: 'horse', mare: 'horse', bouquet: 'vase', fruits: 'bowl', fruitbowl: 'bowl',
@@ -119,7 +120,7 @@ const ITEMS = {
   box(p, i, g) { p.shape(rect(g.x(i.n[0], 40), g.y(i.n[1], 40), g.w(i.n[2], 20), g.u(i.n[3], 20), has(i, 'round') ? 26 : 5), i.colours[0] || '#3f7fdc', { ...g.look(i), up: true }); },
   blob(p, i, g) { if (i.n.length >= 6) p.shape(smooth(g.points(i.n), true), i.colours[0] || '#4fa35b', g.look(i)); },
   poly(p, i, g) { if (i.n.length >= 6) p.shape(straight(g.points(i.n)), i.colours[0] || '#4fa35b', g.look(i)); },
-  line(p, i, g) { if (i.n.length >= 5) p.stroke(smooth(g.points(i.n.slice(1))), i.colours[0] || '#23222b', g.u(i.n[0])); },
+  line(p, i, g) { if (i.n.length >= 5) p.stroke(has(i, 'straight') || i.n.length === 5 ? straight(g.points(i.n.slice(1)), false) : smooth(g.points(i.n.slice(1))), i.colours[0] || '#23222b', g.u(i.n[0])); },
   brush(p, i, g) { if (i.n.length >= 5) brush(p, ['ink', 'pencil', 'marker', 'watercolour', 'chalk', 'pen'].find((k) => has(i, k)) || 'ink', i.colours[0] || '#23222b', g.u(i.n[0]), g.points(i.n.slice(1))); },
   text(p, i, g) { const size = g.u(i.n[2], 8), dark = i.colours[0] || (C.luma(p.light.sky[1]) > 0.62 && !p.m.chalk && !p.m.neon ? '#23222b' : '#fffdf6'); if (i.label) p.words(i.label, g.x(i.n[0], 50), g.y(i.n[1], 15), Math.min(size, (p.W * 0.94) / (i.label.length * 0.56)), dark, { font: ['serif', 'hand', 'poster', 'sans'].find((k) => has(i, k)) || 'sans', rim: i.colours[1] }); },
   vignette(p) { L.vignette(p, 0.45); },
@@ -171,15 +172,11 @@ function place(p, item, g) {
   else spot.draw((s) => draw(s, colours[0]));
 }
 
-/**
- * Paints a script.
- * @param options w, h in pixels; medium from pic.js; clear for a see-through background
- * @returns { svg, title, count, unknown } `unknown` are words it did not understand
- */
-function paint(script, { w = 1536, h = 1024, medium, clear = false, seed } = {}) {
+/** Takes a script apart. */
+function read(script) {
   const parts = String(script).slice(0, LONGEST).replace(/\\n/g, '\n').split(/[|\n]/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')).slice(0, MOST_ITEMS);
   const items = parts.map((text) => ({ ...readItem(text), text })), unknown = [];
-  let title = '';
+  let title = '', medium, seed;
   const kept = [];
   for (const [i, it] of items.entries()) {
     if (it.name === 'style' || it.name === 'medium') medium ||= it.words.map((x) => MEDIUM[x] || x).find((x) => Object.hasOwn(P.MEDIA, x));
@@ -188,10 +185,24 @@ function paint(script, { w = 1536, h = 1024, medium, clear = false, seed } = {})
     else if (i === 0 && !title) title = parts[0].replace(/^["“]|["”]$/g, '').slice(0, 60);
     else unknown.push(it.spoken);
   }
+  return { kept, unknown, title, medium, seed };
+}
+/** Whether a script is worth painting: how many of its lines are understood. */
+const count = (script) => { const { kept, unknown } = read(script); return { count: kept.length, unknown }; };
+
+/**
+ * Paints a script.
+ * @param options w, h in pixels; medium from pic.js; clear for a see-through background
+ * @returns { svg, title, count, unknown } `unknown` are words it did not understand
+ */
+function paint(script, { w = 1536, h = 1024, medium, clear = false, sticker = false, seed } = {}) {
+  const { kept, unknown, title, medium: named, seed: sown } = read(script);
+  medium ||= named;
+  seed ||= sown;
   if (kept.some((i) => i.name === 'clear')) clear = true;
   const sky = kept.find((i) => i.name === 'sky' || i.name === 'light');
   const time = sky?.words.map(P.timeOf).find(Boolean) || (kept.some((i) => i.name === 'sky') ? 'day' : 'studio');
-  const p = new Pic({ w, h, medium: medium || 'paint', time, seed: seed || script, clear });
+  const p = new Pic({ w, h, medium: medium || 'paint', time, seed: seed || script, clear, sticker });
   const flatLand = kept.find((i) => ['sea', 'hills', 'mountains', 'city', 'dunes', 'ground', 'beach', 'forest', 'floor'].includes(i.name));
   const lamp = kept.find((i) => i.name === 'sun' || i.name === 'moon');
   const g = {
@@ -211,7 +222,9 @@ function paint(script, { w = 1536, h = 1024, medium, clear = false, seed } = {})
   let mirrored = null;
   const put = (it) => (PLACED.has(it.name) ? place(p, it, g) : ITEMS[it.name]?.(p, it, g));
   const times = new Map();
+  p.copies = COPIES_IN_ALL;
   for (const it of kept) {
+    if (p.size > LARGEST) break;
     // Chance belongs to the line, so that changing one line leaves the rest as it was.
     const nth = (times.get(it.text) || 0) + 1;
     times.set(it.text, nth);
@@ -239,7 +252,8 @@ function double(p, from) {
 function scatter(p, it, g, put) {
   const kind = it.words.map((w) => (PLACED.has(w) || w === 'cloud' ? w : ALIASES[w] || (w.endsWith('s') && PLACED.has(w.slice(0, -1)) ? w.slice(0, -1) : null))).find((w) => w && (PLACED.has(w) || w === 'cloud'));
   if (!kind) return;
-  const [count = 8, x = 5, y = 60, w = 90, h = 30, size = 12] = it.n, n = Math.max(1, Math.min(MOST_COPIES, count));
+  const [count = 8, x = 5, y = 60, w = 90, h = 30, size = 12] = it.n, n = Math.min(MOST_COPIES, Math.max(1, count), p.copies);
+  p.copies -= n;
   const spots = Array.from({ length: n }, (_, k) => ({ x: x + ((k * 0.618034 + p.rnd() * 0.25) % 1) * w, y: y + ((k + 0.5 * p.rnd()) / n) * h }));
   for (const s of spots.sort((a, b) => a.y - b.y)) {
     const near = h > 4 && !OPEN_AIR.has(kind) ? 0.6 + 0.8 * ((s.y - y) / h) : 1;
@@ -253,7 +267,7 @@ sky day|dawn|sunset|dusk|night|storm|winter|space|underwater, paper COLOUR (inst
 mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y
 THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, dark skin, wave, hat, glasses
 scatter N THING X Y W H SIZE
-circle X Y R COLOUR, oval X Y RX RY, box X Y W H, blob COLOUR X Y X Y ... (smooth), poly, line WIDTH X Y X Y ..., brush ink|pencil|marker|chalk WIDTH X Y ..., glow X Y R, add soft, flat or faint
+circle X Y R COLOUR, oval X Y RX RY, box X Y W H, blob COLOUR X Y X Y ... (smooth), poly, line WIDTH X Y X Y ..., brush ink|pencil|marker|chalk WIDTH X Y ..., glow X Y R, add soft, flat, faint, and straight for a line with corners
 text X Y SIZE "words", mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
 
-module.exports = { paint, readItem, GUIDE, ITEMS, PLACED, ALIASES, MEDIUM, MOST_ITEMS };
+module.exports = { paint, count, readItem, GUIDE, ITEMS, PLACED, ALIASES, MEDIUM, MOST_ITEMS };
