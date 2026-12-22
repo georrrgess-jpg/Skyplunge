@@ -126,6 +126,15 @@ test('long words, many lines, odd signs and nonsense do no harm', () => {
   }
 });
 
+test('words stay inside their diamond, however many there are', () => {
+  for (const q of ['Paid?', 'Is the form complete?', 'Antrag vollständig ausgefüllt und unterschrieben?', 'Has everybody in the whole company who wanted to come answered the invitation in time?']) {
+    const { scene } = draw('flow Q', `Start -> ${q}\n${q} -> A: yes\n${q} -> B: no`);
+    const it = scene.items.find((i) => i.id === `n:${q.toLowerCase()}`) || scene.items.find((i) => i.els.length > 1 && i.els.some((e) => e.t === 'text' && q.startsWith(e.v)));
+    const nums = it.els.find((e) => e.t === 'path').d.match(/-?[\d.]+/g).map(Number), a = Math.max(...nums.filter((_, i) => i % 2 === 0)), b = Math.max(...nums.filter((_, i) => i % 2));
+    for (const e of it.els.filter((e) => e.t === 'text')) assert.ok(widthOf(e.v, e.s, e.b) / 2 / a + (Math.abs(e.y) + e.s * 0.2) / b <= 1.02, `"${e.v}" pokes out`);
+  }
+});
+
 test('forty boxes stay readable and quick', () => {
   const lines = Array.from({ length: 40 }, (_, i) => `Step ${i + 1} -> Step ${i + 2}${i % 7 === 0 ? `\nStep ${i + 1} -> Step ${Math.min(41, i + 4)}: skip` : ''}`).join('\n');
   const start = performance.now(), made = draw('flow A long one', lines);

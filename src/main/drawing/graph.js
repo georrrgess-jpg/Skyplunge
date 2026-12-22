@@ -14,8 +14,8 @@ function measure(n, { net, tight }) {
   const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
   if (n.shape === 'choice') {
     // A diamond holds a block of words when w/W + h/H <= 1.
-    const W = w * 1.52 + 34, H = Math.max(66, h / (1 - (w + 8) / W) + 6);
-    return { label, sub, w: Math.max(W, 116), h: Math.min(H, 132), textH: h };
+    const W = w * 1.52 + 34, H = Math.min(Math.max(66, h / (1 - (w + 8) / W) + 6), 132);
+    return { label, sub, w: Math.max(W, 116, (w + 8) / Math.max(0.3, 1 - h / (H - 6))), h: H, textH: h };
   }
   const lead = n.icon ? 38 : 0;
   return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(net || n.icon ? 52 : 44, h + 24), textH: h };
