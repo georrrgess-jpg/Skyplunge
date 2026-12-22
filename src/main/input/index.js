@@ -249,6 +249,12 @@ class Input extends EventEmitter {
   foregroundExe() { try { return backend.exeOfWindow?.(backend.foreground()) || ''; } catch { return ''; } }
   foregroundTitle() { try { return backend.foregroundTitle() || ''; } catch { return ''; } }
   listWindows() { try { return backend.listWindows(); } catch { return []; } }
+  /** The window in front, as listWindows() gives it. */
+  front() {
+    try {
+      return backend.frontWindow ? backend.frontWindow() : backend.listWindows().find((w) => w.front);
+    } catch {}
+  }
   showForeground(how, id) { this.mark(); return backend.showForeground(how, id); }
   closeWindow(id) { this.mark(); return backend.closeWindow(id); }
   windowInfo(id) { return backend.windowInfo(id); }

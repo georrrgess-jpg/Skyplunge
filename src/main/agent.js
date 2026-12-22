@@ -11,12 +11,15 @@ const { appOf, pageTitle, mentioned, demanding, GUIDES } = require('./guides');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS } = require('./ops');
+const { press, locate } = require('./aim');
 
 const MODEL = 'gpt-6.1-terra';
+const EDIT = 50004; // what Windows calls a text box
 const MAX_TURNS = 80;
 const ROTATE_AT_TOKENS = 32000; // a new request starts on a clean page past this; the gist is kept
 const REFRESH_AT_TOKENS = 64000; // so does a long job in the middle, with its plan and notes
-const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went
+const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went, unless Windows says it has
+const BOX_LANDING_MS = 300; // when a text box was clicked and the keyboard is still elsewhere
 const READ_CHARS = 7000;
 const UNTIL_MS = 15000;
 const USER_REST_MS = 900;
@@ -26,7 +29,6 @@ const POINTER_OPS = new Set(['click', 'double', 'right', 'middle', 'move', 'drag
 const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'press', 'stroke', 'tab', 'cell', 'fill', 'write', 'paste', 'read', 'file']);
 const KEYBOARD_OPS = new Set(['type', 'key', 'cell', 'fill', 'write', 'paste', 'read', 'stroke']);
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets']);
-const PRESS_TRIES = 6; // a page may still be drawing the button
 
 // Bob says he can't, although nobody but him is in the way.
 const GIVING_UP = /\b(?:I|we)(?:'m| am| was)? (?:just |still |really |sadly )?(?:can't|cannot|could(?:n't| not)|was(?:n't| not) able|(?:not |un)able|stuck|got stuck|having trouble|had (?:no luck|trouble)|ran into)\b|^(?:sorry,? )?(?:can't|could(?:n't| not)|unable)\b|\b(?:it|that|the \w+(?: \w+)?|\w+) (?:did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work))\b|\bno luck\b/i;
@@ -55,7 +57,7 @@ function describe(cmd) {
     case 'right':
       return cmd.label ? `Clicking ${short(cmd.label)}` : 'Clicking';
     case 'move': return 'Hovering';
-    case 'press': return `Pressing ${short(cmd.names[0])}`;
+    case 'press': return `Pressing ${short(cmd.label || cmd.names[0])}`;
     case 'stroke': return 'Drawing';
     case 'drag': return 'Dragging';
     case 'scroll': return 'Scrolling';
@@ -288,7 +290,7 @@ class Agent extends EventEmitter {
 
   /** The window in front. */
   front() {
-    return this.input.listWindows().find((w) => w.front);
+    return this.input.front ? this.input.front() : this.input.listWindows().find((w) => w.front);
   }
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
@@ -600,6 +602,7 @@ class Agent extends EventEmitter {
         this.tried++;
       }
     }
+    if (cmd.id && ['press', 'set'].includes(cmd.op)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
     const label = describe(cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', label);
 
@@ -609,20 +612,15 @@ class Agent extends EventEmitter {
       case 'right':
       case 'middle': {
         const p = at(cmd.x, cmd.y);
-        if (cmd.op === 'click' || cmd.op === 'double') await this.approach(cmd, p, signal);
+        const under = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal) : {};
         await input.click(p.x, p.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
         this.granted = false; // one approval covers one step
-        this.landing = Date.now() + LANDING_MS;
+        this.touchdown(p, under.thing);
         break;
       }
-      case 'press': {
-        const hit = await this.findNamed(cmd.names, signal);
-        await this.approach({ op: 'click', mods: [], label: hit.name || hit.wanted }, hit, signal);
-        await input.click(hit.x, hit.y, { signal });
-        this.granted = false;
-        this.landing = Date.now() + LANDING_MS;
+      case 'press':
+        await press(this, cmd, batch);
         break;
-      }
       case 'stroke':
         await input.stroke(cmd.points.map((p) => at(p.x, p.y)), signal);
         break;
@@ -804,16 +802,33 @@ class Agent extends EventEmitter {
     }
   }
 
+  /** Remembers where a click went. @param thing what is there, or a promise of it */
+  touchdown(p, thing) {
+    this.landing = { at: Date.now(), x: p?.x, y: p?.y, thing };
+  }
+
   /** Waits until the last click has moved the keyboard to where it went. */
   async landed() {
-    const left = (this.landing || 0) - Date.now();
-    if (left > 0) await sleep(left);
+    const click = this.landing;
+    this.landing = null;
+    if (!click) return;
+    const waited = () => Date.now() - click.at;
+    const thing = await Promise.race([click.thing, sleep(Math.max(0, LANDING_MS - waited()))]);
+    for (;;) {
+      const now = await this.uia.focused?.();
+      // The box that was clicked has it. Pages and documents say so too early, as they had it before.
+      if (now?.type === EDIT && Math.abs(now.x - click.x) <= now.w / 2 + 2 && Math.abs(now.y - click.y) <= now.h / 2 + 2) return;
+      if (waited() >= (thing?.type === EDIT && now ? BOX_LANDING_MS : LANDING_MS)) return;
+      await sleep(6);
+    }
   }
 
   /** Moves the pointer while checking what is under the target, so that the check costs no time. */
   async approach(cmd, p, signal) {
+    const thing = this.uia.at?.(p.x, p.y);
     const [question] = await Promise.all([this.risk(cmd, () => p), this.input.glide(p.x, p.y, signal)]);
     await this.permit(question, signal);
+    return { thing };
   }
 
   /** Local checks that hold whatever the model decided. */
@@ -821,8 +836,11 @@ class Agent extends EventEmitter {
     await this.permit(await this.risk(cmd, at), signal);
   }
 
-  /** @returns what to ask the user before this command, or null */
-  async risk(cmd, at) {
+  /**
+   * @param name what a click will press, when that is not what is under the pointer
+   * @returns what to ask the user before this command, or null
+   */
+  async risk(cmd, at, name = null) {
     const { input, uia } = this;
     if (['type', 'paste', 'write', 'fill'].includes(cmd.op) && (await uia.focusedIsPassword())) {
       throw new Error('that is a password field; ask the user to type it themselves');
@@ -838,7 +856,7 @@ class Agent extends EventEmitter {
       if (cmd.op === 'paste' && appOf(this.front()) === 'terminal') cmd = { op: 'type', text: `${cmd.text}\n` };
       if (cmd.op === 'click' || cmd.op === 'double') {
         const p = at(cmd.x, cmd.y);
-        elementName = await uia.nameAt(p.x, p.y);
+        elementName = name ?? (await uia.nameAt(p.x, p.y));
       } else if (cmd.op === 'key' && /^(enter|return|space)$/.test(cmd.combos[0].at(-1))) {
         elementName = await uia.focusedName();
       }
@@ -1139,15 +1157,8 @@ class Agent extends EventEmitter {
   }
 
   /** A button or link in the front window, by the words on it. Waits a moment for it to appear. */
-  async findNamed(names, signal, { tries = PRESS_TRIES, exact = false } = {}) {
-    for (let i = 0; i < tries; i++) {
-      const hit = await this.uia.find(this.input.foreground(), names, { exact });
-      if (signal?.aborted) throw new Aborted();
-      if (hit?.many) throw new Error(`${hit.many} different things are called "${hit.wanted}"; click the right one by its position`);
-      if (hit) return hit;
-      if (i < tries - 1) await sleep(180);
-    }
-    throw new Error(`nothing called ${names.map((n) => `"${n}"`).join(' or ')} was found by name; click it by its position instead`);
+  findNamed(names, signal, { tries = 6, exact = false } = {}) {
+    return locate(this, names, signal, { exact, patience: tries * 180 });
   }
 
   watchUser(signal) {

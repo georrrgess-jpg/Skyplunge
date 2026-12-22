@@ -139,10 +139,12 @@ class Outline {
   /**
    * The list for the model, one thing a line: number, name, kind, state, place.
    * @param shot the screenshot, { w, h, bounds }  @param toShot turns physical pixels into its pixels
+   * @param most tokens for the items, roughly  @param only which items to tell about
    */
-  text(shot, toShot = (x, y) => ({ x: ((x - shot.bounds.x) / shot.bounds.width) * shot.w, y: ((y - shot.bounds.y) / shot.bounds.height) * shot.h }), { most = 410 } = {}) {
+  text(shot, toShot = (x, y) => ({ x: ((x - shot.bounds.x) / shot.bounds.width) * shot.w, y: ((y - shot.bounds.y) / shot.bounds.height) * shot.h }), { most = 410, only = null } = {}) {
     const lines = [];
     for (const it of this.items) {
+      if (only && !only(it)) continue;
       const p = toShot(it.x, it.y);
       if (p.x < 0 || p.y < 0 || p.x > shot.w || p.y > shot.h) continue; // on another monitor
       const kind = kindOf(it.type);
@@ -197,10 +199,13 @@ class Outline {
 // --- which one is meant ----------------------------------------------------------
 const SPELLINGS = [[/\bokay\b/g, 'ok'], [/\be mail(s?)\b/g, 'email$1'], [/\blog ?(in|out|on|off)\b/g, 'log$1'], [/\bsign ?(in|out|up)\b/g, 'sign$1'], [/\bset ?up\b/g, 'setup'], [/\bcolour/g, 'color'], [/\bfavourite/g, 'favorite'], [/\bcentre\b/g, 'center'], [/(\w)ise\b/g, '$1ize']];
 
+const DIGITS = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' }; // what Calculator calls its keys
+
 /** A name without the differences that nobody means: case, accents, dots, shortcuts, "Okay" for "OK". */
 function plain(name) {
   const s = tidyName(name).normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[‘’]/g, "'")
     .replace(/\((?:(?:ctrl|alt|shift|win|cmd)\b[^)]*|f\d+|\d+\+?)\)|\b(?:ctrl|alt|shift)\+\S+$/g, ' ').replace(/&/g, ' and ').replace(/n't\b/g, 'nt');
+  if (Object.hasOwn(DIGITS, s.trim())) return DIGITS[s.trim()];
   const bare = s.replace(/[^\p{L}\p{N}+#%@$€£]+/gu, ' ').trim();
   return SPELLINGS.reduce((t, [re, to]) => t.replace(re, to), bare) || s.trim();
 }
@@ -252,14 +257,33 @@ function pick(items, names, { exact = false, types = null } = {}) {
     ({ name }, r) => name.length > 1 && r.name.length < 60 && within(name, r.name),
     ({ bare, kinds }, r) => bare?.length > 1 && r.name.length < 60 && kinds.includes(r.item.type) && within(bare, r.name),
   ];
-  for (const way of exact ? ways.slice(0, 1) : ways) {
+  for (const [i, way] of (exact ? ways.slice(0, 1) : ways).entries()) {
     for (const w of wanted) {
       const hits = likeliest(named.filter((r) => way(w, r)).map((r) => r.item), w.kinds);
-      if (hits.length === 1) return { item: hits[0], wanted: w.n };
-      if (hits.length > 1) return { many: hits, wanted: w.n };
+      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 1 };
     }
   }
   return null;
+}
+
+/** What stands on the same line as an item and is there only once: the name on a row tells its buttons from those of the next. */
+function beside(items, it) {
+  const once = (n) => items.filter((r) => r.name === n).length === 1;
+  return items.filter((r) => r !== it && r.name && r.name !== it.name && Math.abs(r.y - it.y) <= Math.max(6, Math.min(r.h, it.h) / 2) && once(r.name)).map((r) => r.name);
+}
+
+/** Where something from an older list is in a newer one, or null when that can't be told for certain. */
+function follow(it, older, newer) {
+  const alike = (r) => r.type === it.type && r.name === it.name;
+  const before = older.filter(alike), now = newer.filter(alike);
+  const near = (r) => Math.hypot(r.x - it.x, r.y - it.y) <= 6;
+  if (before.length === 1 && now.length === 1) return it.name || near(now[0]) ? now[0] : null;
+  const mates = beside(older, it);
+  if (mates.length) {
+    const hits = now.filter((r) => beside(newer, r).some((n) => mates.includes(n)));
+    return hits.length === 1 ? hits[0] : null;
+  }
+  return before.length === now.length ? now.find(near) || null : null;
 }
 
 /** Names on the screen that come closest to one that was not found, for telling the model. */
@@ -271,4 +295,4 @@ function nearby(items, names, most = 6) {
   return (close.length ? close : some.filter((x) => !x.r.frame)).slice(0, most).map((x) => x.r);
 }
 
-module.exports = { Outline, sort, pick, plain, nearby, kindOf, FIELDS, PRESSABLE, short };
+module.exports = { Outline, sort, pick, plain, nearby, beside, follow, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };
