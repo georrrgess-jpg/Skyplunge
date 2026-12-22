@@ -7,6 +7,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .gap { flex: 1; }
 
 .panel {
+  background-color: rgba(26, 18, 48, 0.72); /* under the glass: small print must not mix with the page below */
   position: absolute; left: 24px; top: 24px; width: 372px; max-height: var(--max, 600px);
   display: flex; flex-direction: column;
   opacity: 0; visibility: hidden; transform: translateX(-18px) scale(0.965); transform-origin: 0 28px;

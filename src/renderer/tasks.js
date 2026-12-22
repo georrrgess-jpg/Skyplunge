@@ -86,8 +86,8 @@ function lineFor(t) {
   if (t.again) return ['', `${t.repeats ? `${t.when} · ` : ''}again in ${span(t.again - now)}`];
   // "Tomorrow at 3 PM" says it all; "every weekday" does not.
   if (!t.next || !(t.repeats || t.next - now < 86400e3)) return ['', t.when];
-  const left = `in ${span(t.next - now)}`;
-  return ['', `${t.when} · ${t.repeats && t.when.length + left.length < 32 ? 'next ' : ''}${left}`];
+  const left = `in ${span(t.next - now)}`.replaceAll(' ', '\u00a0'); // stays together when the line is full
+  return ['', `${t.when} · ${t.repeats && t.when.length + left.length < 29 ? 'next\u00a0' : ''}${left}`];
 }
 
 // ------------------------------------------------------------------- a card ---
