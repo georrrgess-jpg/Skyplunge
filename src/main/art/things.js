@@ -489,12 +489,14 @@ const THINGS = {
   /** A bough that reaches in from the trunk: something to sit on. Its upper edge is at 0. */
   branch(s, c = '#7a5236') {
     const leaf = s.pic.time === 'winter' ? '#dfeaf2' : '#5a9a45';
-    s.path(c, 'M116 170C114 60 120 -60 116 -150H178V170Z');
-    s.path(c, 'M124 -22C80 2 20 -2 -60 0C-92 1 -112 -6 -126 -12C-112 6 -80 12 -40 11C20 12 80 18 126 26Z');
+    const alone = s.pic.clear; // a bough on its own, without a tree at the edge of a picture
+    if (!alone) s.path(c, 'M116 170C114 60 120 -60 116 -150H178V170Z');
+    s.path(c, alone ? 'M112 -6C80 2 20 -2 -60 0C-92 1 -112 -6 -126 -12C-112 6 -80 12 -40 11C20 12 80 18 114 16Q119 5 112 -6Z' : 'M124 -22C80 2 20 -2 -60 0C-92 1 -112 -6 -126 -12C-112 6 -80 12 -40 11C20 12 80 18 126 26Z');
+    if (alone) s.oval(C.lit(c, 0.35), 113, 5, 3.6, 11);
     s.path(c, 'M-60 2C-78 -6 -86 -20 -88 -34C-80 -24 -66 -12 -48 0Z');
-    for (const d of ['M118 6C70 10 10 6 -40 6', 'M126 -120C122 -60 126 0 124 70', 'M140 -140C136 -70 142 10 138 80']) s.curve(C.shade(c, 0.25), 1.6, d, { op: 0.6 });
+    for (const d of alone ? ['M104 6C70 8 10 5 -40 6'] : ['M118 6C70 10 10 6 -40 6', 'M126 -120C122 -60 126 0 124 70', 'M140 -140C136 -70 142 10 138 80']) s.curve(C.shade(c, 0.25), 1.6, d, { op: 0.6 });
     leaves(s, leaf, [[-120, -14, 26], [-96, -34, 20], [-104, 8, 18], [-68, 14, 14]]);
-    leaves(s, leaf, [[92, -132, 34], [124, -142, 40], [64, -138, 24], [160, -120, 34]]);
+    if (!alone) leaves(s, leaf, [[92, -132, 34], [124, -142, 40], [64, -138, 24], [160, -120, 34]]);
   },
   /** The top of a house, wide enough for two cats. Its ridge is at 0. */
   roof(s, c = '#b5553f') {

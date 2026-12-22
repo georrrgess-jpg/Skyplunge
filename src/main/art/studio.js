@@ -486,9 +486,10 @@ class Studio {
     const { width, height } = await this.easel.read({ src: picture, most: 64 }), r = width / height;
     const format = r > 1.2 ? 'landscape' : r < 0.83 ? 'portrait' : 'square';
     const c = { wish: change, subject: '', title: style ? `Your picture as ${STYLES[style].name}` : 'Your picture', style, format, size: FORMATS[format], quality: 'medium', background: 'opaque', n: 1, say: '' };
+    const before = this.version && !this.now.loose && this.board.current()?.id === this.now.id; // was theirs on the board until now?
     const id = this.board.show({ kind: 'picture', title: 'The picture you copied', image: picture, waiting: null, actions: [] }), mark = crypto.createHash('sha256').update(picture).digest('hex');
     if (!this.sent.has(mark) && !((await this.ask('Send this picture to OpenAI to change it?')) && this.board.current()?.id === id)) {
-      if (this.board.current()?.id === id) this.version && !this.now.loose ? this.show() : this.board.close(id);
+      if (this.board.current()?.id === id) before ? this.show() : this.board.close(id);
       return { ok: false, refused: true, text: 'Okay, it stays here. If you meant another one, copy it and ask me again.', note: 'The user did not want that picture sent. Do not try again.' };
     }
     this.sent.add(mark);

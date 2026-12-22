@@ -17,7 +17,7 @@ test('a pose, an age or a look is drawn, not dropped', () => {
   for (const [wish, line] of [
     ['a sleeping cat', /\| cat [^|]* asleep/], ['a koala sleeping in a tree', /\| branch [^|]*\| koala [^|]* asleep/], ['a fox lying in the snow', /\| fox [^|]* lying/], ['an owl asleep on a branch', /\| owl [^|]* asleep/],
     ['an old woman', /\| woman [^|]* old .*(?:grey|white) hair/], ['a portrait of an old man with a long white beard and glasses', /\| portrait [^|]*beard[^|]* old/], ['a man with curly black hair', /\| man [^|]*curly[^|]*black hair/],
-    ['a cat sitting on a fence', /\| fence [^|]*\| cat /], ['two cats on a roof', /\| roof [^|]*\| cat [^|]*\| cat /], ['a frog on a lily pad', /\| oval [^|]*\| frog /], ['a butterfly on a sunflower', /\| sunflower [^|]*\| butterfly /],
+    ['a cat sitting on a fence', /\| fence [^|]*\| cat /], ['a cat on a rooftop', /\| roof [^|]*\| cat /], ['two cats on a roof', /\| roof [^|]*\| cat [^|]*\| cat /], ['a frog on a lily pad', /\| oval [^|]*\| frog /], ['a butterfly on a sunflower', /\| sunflower [^|]*\| butterfly /],
   ]) {
     const r = of(wish);
     assert.ok(r.sure, `${wish}: ${r.missed}`);
@@ -29,7 +29,7 @@ test('a pose, an age or a look is drawn, not dropped', () => {
 });
 
 test('what cannot be shown is missed, so that the model draws it', () => {
-  for (const wish of ['a woman sleeping', 'a girl sitting on a bench', 'a bear standing', 'a horse lying down', 'an old car', 'a baby in the snow', 'a sad cat', 'a lonely man', 'a proud lion', 'a running horse', 'a cat in a box', 'a dog in a car', 'a fish in a bowl', 'a cat under an umbrella', 'a girl with a balloon', 'a castle in the clouds',
+  for (const wish of ['a woman sleeping', 'a girl sitting on a bench', 'a bear standing', 'a horse lying down', 'an old car', 'a baby in the snow', 'a sad cat', 'a lonely man', 'a proud lion', 'a running horse', 'a cat in a box', 'a dog in a car', 'a fish in a bowl', 'a cat under an umbrella', 'a girl with a balloon', 'a birthday cake with balloons', 'a castle in the clouds',
     'a man on a horse', 'a cat in a boat', 'a cat holding a flower', 'a dog wearing a hat', 'a man with a red hat', 'a woman with blue eyes', 'a red and blue parrot', 'a lion in a cage', 'an elephant in a tree', 'a cat inside a pumpkin']) {
     const r = of(wish);
     assert.ok(!r?.sure, `${wish} -> ${r?.script}`);

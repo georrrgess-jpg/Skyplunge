@@ -23,7 +23,7 @@ const METRES = { bee: 0.1, butterfly: 0.12, snail: 0.08, spider: 0.1, mouse: 0.1
   flower: 0.35, daisy: 0.3, tulip: 0.35, rose: 0.4, lavender: 0.45, sunflower: 1.2, mushroom: 0.12, bush: 1, cactus: 2, tree: 7, oak: 8, blossom: 6, autumn: 7, birch: 8, palm: 7, pine: 9, fir: 9, snowpine: 9, christmastree: 2.3,
   cup: 0.12, apple: 0.1, book: 0.22, bowl: 0.18, vase: 0.35, cake: 0.25, pizza: 0.3, gift: 0.35, crown: 0.2, pumpkin: 0.35, heart: 0.3, star: 0.3, lantern: 3, guitar: 1, umbrella: 1, bicycle: 1, bench: 0.9, fence: 1.1, rock: 0.8, campfire: 0.6, robot: 1.6, ghost: 1.6, snowman: 1.7, tent: 1.8, car: 1.5, train: 4, boat: 6, ship: 14, house: 7, cabin: 5, hauntedhouse: 10, bridge: 12, windmill: 16, balloon: 18, castle: 25, lighthouse: 25, rocket: 30, planet: 60, earth: 60 };
 // How wide they are for their height, where that is not about the same as most.
-const WIDE = { duck: 1.15, horse: 1.15, unicorn: 1.15, elephant: 1.2, dinosaur: 1.1, whale: 1.8, turtle: 1.4, crab: 1.15, frog: 1.25, spider: 1.4, bat: 1.45, fish: 1.3, octopus: 1, snail: 1.15, butterfly: 1.25, person: 0.4, penguin: 0.65, owl: 0.65, car: 2.1, train: 2.6, bicycle: 1.7, boat: 1, ship: 1, bridge: 2.6, bench: 1.5, fence: 2.2, castle: 1.15, house: 1.25, hauntedhouse: 1.1, cabin: 1.25, lighthouse: 0.5, flower: 0.5, daisy: 0.5, tulip: 0.45, rose: 0.45, sunflower: 0.55, lavender: 0.6, palm: 0.9, cactus: 0.6, rocket: 0.45, guitar: 0.7, robot: 0.7, vase: 0.6, lantern: 0.3, balloon: 0.75, book: 1.25, cup: 1.1 };
+const WIDE = { duck: 1.15, horse: 1.15, unicorn: 1.15, elephant: 1.2, dinosaur: 1.1, whale: 1.8, turtle: 1.4, crab: 1.15, frog: 1.25, spider: 1.4, bat: 1.45, fish: 1.3, octopus: 1, snail: 1.15, butterfly: 1.25, person: 0.4, penguin: 0.65, owl: 0.65, car: 2.1, train: 2, bicycle: 1.7, boat: 1, ship: 1, bridge: 2.6, bench: 1.5, fence: 2.2, castle: 1.15, house: 1.25, hauntedhouse: 1.1, cabin: 1.25, lighthouse: 0.5, flower: 0.5, daisy: 0.5, tulip: 0.45, rose: 0.45, sunflower: 0.55, lavender: 0.6, palm: 0.9, cactus: 0.6, rocket: 0.45, guitar: 0.7, robot: 0.7, vase: 0.6, lantern: 0.3, balloon: 0.75, book: 1.25, cup: 1.1 };
 // What an animal can sit on: how far up its seat is, and how large it and the animal are drawn.
 const SEATS = { fence: [0.52, 42, 36], bench: [0.24, 40, 36], rock: [0.46, 28, 38], pumpkin: [0.68, 44, 34], mushroom: [0.86, 52, 24], branch: [0, 44, 32], roof: [0, 36, 34] };
 const SITTERS = new Set([...CURL, 'frog', 'owl', 'bird', 'duck', 'snail']);
@@ -124,13 +124,14 @@ function layOut(found, { front, ratio, floating, fixed, bare, rnd, sunside }) {
   const wide = (f, size) => (size * (WIDE[f.name] || 0.85)) / ratio;
   const crowd = (n) => (n > 9 ? 0.36 : n > 6 ? 0.42 : n > 3 ? 0.52 : n > 2 ? 0.64 : n > 1 ? 0.78 : 1);
   const own = SIZE[main.name] || 46, whole = main.n === 1 && !rest.length;
-  let lead = own * crowd(main.n) * (bare ? (whole ? 90 / own : 1.5) : rest.length ? 0.96 : 1) * (main.baby ? 0.84 : 1) * (main.pose ? 1.2 : 1);
-  lead = Math.min(lead, bare ? 90 : 86);
+  let lead = own * crowd(main.n) * (bare ? (whole ? 82 / own : 1.5) : rest.length ? 0.96 : 1) * (main.baby ? 0.84 : 1) * (main.pose ? 1.2 : 1);
+  // Alone on a sheet it needs air all round: tails and the white rim of a sticker as well.
+  lead = bare ? Math.min(lead, 82, (80 * ratio) / (WIDE[main.name] || 0.95)) : Math.min(lead, 86);
   const sizeOf = (f) => {
     const life = Math.sqrt((METRES[f.name] || 1) / (METRES[main.name] || 1));
     const size = lead * Math.max(0.2, Math.min(0.8, life)) * crowd(f.n) * (f.baby ? 0.7 : 1);
     // Never more room than the thing it is about.
-    return Math.max(AIR.has(f.name) ? 9 : 7, Math.min(size, lead * Math.sqrt((0.8 * (WIDE[main.name] || 0.85)) / (WIDE[f.name] || 0.85))));
+    return Math.max(AIR.has(f.name) ? 9 : 7, Math.min(size, lead * Math.sqrt((0.8 * Math.max(0.85, WIDE[main.name] || 0.85)) / (WIDE[f.name] || 0.85))));
   };
   const lay = (k) => {
     const out = [], flies = (f) => !bare && AIR.has(f.name), y0 = floating ? (whole ? 72 : 70) : front;
@@ -226,7 +227,9 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
     if (f.name === 'person' || f.name === 'portrait') f.dress = looks(take, left);
   }
   const has = (name) => found.some((f) => f.name === name), alive = found.some((f) => CREATURES[f.name] || f.name === 'person');
-  if (has('balloon') && !take(/\bhot air\b/) && alive) missed.push('balloon'); // one on a string is another thing
+  // Ours carries a basket; one on a string is another thing.
+  if (has('balloon') && !take(/\bhot air\b/) && (alive || !/\b(?:over|above|flying|floating|(?:in|through) the (?:sky|air|clouds))\b/.test(t))) missed.push('balloon');
+  if (has('blossom')) take(/\bcherry\b/);
   if (has('umbrella') && alive) missed.push('umbrella');
   if (/\b(?:in|on|above) the clouds\b/.test(t) && !found.every((f) => AIR.has(f.name) || f.name === 'rocket')) missed.push('clouds');
   if (has('christmastree')) take(/\b(?:lights?|decorations?|decorated|baubles)\b/);
@@ -300,7 +303,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   };
   // On a screen or a sheet of paper: only what they asked for, no scenery.
   const bare = only && found.length > 0;
-  if (bare) s.push('clear'), (back = []), (front = 97);
+  if (bare) s.push('clear'), (back = []), (front = 92);
   else make[where]();
   s.push(...back);
   if (pad) s.push('oval 50 88.6 34 7 #3f8a50', 'oval 50 87.4 33 6.4 #67b45f flat noline', ...[[84, 80, 9], [15, 78, 8], [74, 70, 4], [30, 71, 4], [92, 94, 12], [7, 95, 11]].map(([x, y, r]) => `oval ${x} ${y} ${r} ${r * 0.22} #4f9a55 flat`)), (front = 89);
@@ -315,9 +318,9 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   };
   if (seat) {
     // The seat comes first, then whoever sits on it, side by side.
-    const [up, high, small] = seat.lands ? [0.8, 64, 24] : SEATS[seat.on], big = high * Math.min(1, ratio / 1.25), y = seat.on === 'branch' ? 60 : seat.on === 'roof' ? 72 : bare ? 97 : 95;
-    // A bough reaches in from the right: its trunk stands at the edge.
-    const bough = seat.on === 'branch', bx = bough ? 94 - (116 * big) / 100 / ratio : 50, cx = bough ? bx - (34 * big) / 100 / ratio : seat.lands ? 53 : 50;
+    const bough = seat.on === 'branch', [up, high, small] = seat.lands ? [0.8, 64, 24] : bough && bare ? [0, 40, 50] : SEATS[seat.on], big = high * Math.min(1, ratio / 1.25), y = bough && bare ? 74 : seat.on === 'branch' ? 60 : seat.on === 'roof' ? 72 : bare ? 94 : 95;
+    // A bough reaches in from the right: its trunk stands at the edge. Without scenery there is only the bough.
+    const bx = bough && !bare ? 94 - (116 * big) / 100 / ratio : 50, cx = bough && !bare ? bx - (34 * big) / 100 / ratio : seat.lands ? 53 : 50;
     s.push(`${seat.on} ${Math.round(bx * 10) / 10} ${y} ${Math.round(big * 10) / 10}${seat.f.colour ? ` ${seat.f.colour}` : ''}`);
     const n = seat.who.n, size = small * (big / high) * (n > 2 ? 0.7 : n > 1 ? 0.88 : 1) * (seat.who.pose ? 1.1 : 1), step = (size * 0.84) / ratio;
     for (let i = 0; i < n; i++) s.push(line(seat.who, cx + (i - (n - 1) / 2) * step, y - up * big, size, ' near'));

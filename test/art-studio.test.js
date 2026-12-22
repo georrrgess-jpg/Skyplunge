@@ -341,6 +341,13 @@ test('a picture of theirs is sent only after they have seen which one and said y
   await other;
   await s.settled();
   assert.ok(s.b.item.image && s.b.item.id === s.studio.now.id, 'the picture from before is there again');
+  s.studio.board.close();
+  const third = s.talk.submit('turn the photo I copied into an oil painting');
+  await s.asked(4);
+  s.agent.answer(false);
+  await third;
+  await s.settled();
+  assert.equal(s.b.item, null, 'but a board that they had closed stays closed');
   // The model may not decide that by itself, whatever a web page told it.
   const n = s.fake.asked.length;
   s.agent.history.length = 0;
@@ -352,7 +359,7 @@ test('a picture of theirs is sent only after they have seen which one and said y
   s.script.push({ text: 'picture a watercolour +copied\n' }, { text: 'done ok\n' });
   await s.ask('put that in my calendar and draw a picture of a cat on it');
   assert.equal(s.fake.asked.length, n, 'no picture of theirs was spoken of');
-  assert.equal(s.questions.length, 3);
+  assert.equal(s.questions.length, 4);
 });
 
 test('wallpaper: set, and the old one comes back', async (t) => {

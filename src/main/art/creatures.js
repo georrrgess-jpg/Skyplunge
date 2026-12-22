@@ -119,7 +119,12 @@ function curled(s, colour, o = {}) {
     s.curve(o.tailColour || colour, tail, 'M50 -10C46 4 20 2 4 -1.5', { ends: 'round' });
     if (o.tail === 'fox' || o.tail === 'lion') s.oval(o.tip || pale, 2, -2.6, tail * 0.74, tail * 0.5, { bare: true });
   } else if (o.tail === 'puff') s.oval(C.lit(colour, 0.35), 52, -14, 8.5, 8.5);
-  if (s.asleep) for (const [x, y, r] of [[4, -62, 4.6], [16, -76, 6.4]]) s.curve(s.pic.time === 'night' ? '#e8ecff' : C.mix(s.pic.light.dark, '#ffffff', 0.25), 1.6, `M${x - r} ${y - r}H${x + r}L${x - r} ${y + r}H${x + r}`, { raw: true, op: 0.85 });
+  // On a rim of white, so that it can be read on any screen as well.
+  if (s.asleep) for (const [x, y, r] of [[4, -62, 4.6], [16, -76, 6.4]]) {
+    const z = `M${x - r} ${y - r}H${x + r}L${x - r} ${y + r}H${x + r}`;
+    if (s.pic.clear && !s.pic.m.line) s.curve('#ffffff', 4, z, { raw: true });
+    s.curve(s.pic.time === 'night' ? '#e8ecff' : C.mix(s.pic.light.dark, '#ffffff', 0.25), 1.6, z, { raw: true, op: 0.85 });
+  }
 }
 
 function head(s, colour, o, pale, inner) {
