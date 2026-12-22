@@ -112,7 +112,7 @@ test('a calendar is fetched once, then only asked whether it changed, and still 
   clock.now += 5 * 60e3;
   const stale = await today();
   assert.deepEqual([stale.events.length, stale.old], [2, NOW + 5 * 60e3]);
-  await assert.rejects(today(), /does not know this address any more\. Copy the current one/);
+  await assert.rejects(today(), /no longer knows this address\. Copy the current one/);
   assert.equal(heard.at(-1), 'auth');
 });
 

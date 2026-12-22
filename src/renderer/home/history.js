@@ -56,7 +56,7 @@ export async function mount(el, { call, on, ui }) {
     const can = found.does.length > 0;
     return [
       row({
-        title: can ? (redo ? 'This will happen again' : 'After this') : redo ? 'There is nothing I could do again' : 'There is nothing I could take back any more', sub: can && lines(found.does),
+        title: can ? (redo ? 'This will happen again' : 'After this') : redo ? 'There is nothing I could do again' : 'There is nothing left to take back', sub: can && lines(found.does),
         acts: [can && go, button(can ? 'Leave it' : 'Close', () => look(job))].filter(Boolean),
       }),
       found.stays.length > 0 && row({ title: 'This stays as it is', sub: lines(found.stays) }),

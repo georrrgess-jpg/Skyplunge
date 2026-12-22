@@ -311,11 +311,11 @@ module.exports = (ctx) => {
     const { target } = lastJob(job);
     const did = (j) => {
       const g = gist(j.steps, where.name.bind(where));
-      return g.length ? `${g.slice(0, 5).join('. ')}.` : j.said ? `${j.said.replace(/[.!?]$/, '')}.` : 'Nothing that changed anything.';
+      return g.length ? `${g.slice(0, 5).join('. ')}.` : j.said ? `${j.said.replace(/[.!?]$/, '')}.` : '';
     };
-    if (job) return `I’m still on ${named(job)}. So far: ${did(job)}`;
-    if (!target) return 'Nothing yet since I keep a history.';
-    return `${upper(ago(target.end || target.at))}, for ${named(target)}: ${did(target)}${target.undone ? ' And I took that back again.' : some(target) ? ' Say “undo everything you just did” to take it back.' : ''}`;
+    if (job) return `I’m still on ${named(job)}. ${did(job) ? `So far: ${did(job)}` : ''}`.trim();
+    if (!target) return 'There’s nothing in my history yet.';
+    return `${upper(ago(target.end || target.at))}, for ${named(target)}: ${did(target) || 'nothing that changed anything.'}${target.undone ? ' And I took that back again.' : some(target) ? ' Say “undo everything you just did” to take it back.' : ''}`;
   }
 
   talk.use({
@@ -324,7 +324,13 @@ module.exports = (ctx) => {
       const what = understand(text);
       if (!what || wasAsked) return null;
       if (what === 'show') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s what I did lately.' }) };
-      if (what === 'what') return { care: 'soon', run: async () => ({ answer: whatWasDone() }) };
+      if (what === 'what') {
+        // "What just happened?" may be about their screen, unless he has just done something himself.
+        const { target, sure } = lastJob();
+        if (/\bhappened\b|\bwas that\b/i.test(text) && !running && !(sure && Date.now() - (target.end || target.at) < BACK_MS)) return null;
+        return { care: 'soon', run: async () => ({ answer: whatWasDone() }) };
+      }
+      if (what === 'clear') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s my history. Press “Clear” there to wipe it.' }) };
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
       if (what === 'back') {
         const { target, sure } = lastJob();

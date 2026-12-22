@@ -69,7 +69,7 @@ async function whole(t, options) {
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, api, books, board, studio, ...api.inside, page, sent, last, made };
+  return { ...r, ctx, api, books, board, studio, ...api.inside, page, sent, last, made };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */

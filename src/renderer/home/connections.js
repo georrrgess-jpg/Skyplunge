@@ -104,7 +104,7 @@ export async function mount(el, { call, on, ui }) {
   function tools(a) {
     const asking = a.tools.filter((t) => t.asks), reading = a.tools.length - asking.length;
     return [
-      h('div', { class: 'row' }, h('p', { class: 'note' }, `${reading ? `${reading} of its tools only read, and run without asking. ` : ''}${asking.length ? 'Bob asks before each of these, unless you switch it on here. If the app changes what one does, he asks again.' : ''}` || 'It offers no tools.')),
+      h('div', { class: 'row' }, h('p', { class: 'note' }, `${reading ? `${reading} of its tools only read, and run without asking. ` : ''}${asking.length ? 'Bob asks before each of these, unless you switch it on here. If the app changes what one does, he asks again.' : ''}` || 'There is nothing in it that Bob can use.')),
       ...asking.map((t) => tagged(h('span', { class: 'note' }, 'Always allow'), { title: t.title, sub: t.about, acts: [toggle(t.always, `Always allow ${t.title}`, async (yes) => (state = await call('always', { id: a.id, tool: t.name, on: yes })))] })),
     ];
   }
@@ -132,7 +132,7 @@ export async function mount(el, { call, on, ui }) {
   const invite = {
     mail: () => row({ mark: icon(...ICONS.mail), title: state.mail.length ? 'Add another mail account' : 'Add your mail', sub: `Gmail, iCloud, Yahoo, Fastmail${state.signIn.microsoft.ready ? ', Outlook' : ''} and others`, acts: [button('Connect', () => pickMail(), state.mail.length ? '' : 'main')] }),
     calendar: () => row({ mark: icon(...ICONS.calendar), title: state.calendar.length ? 'Add another calendar' : 'Add your calendar', sub: 'Google, Outlook, iCloud and others', acts: [button('Connect', () => pickCalendar(), state.calendar.length ? '' : 'main')] }),
-    apps: () => row({ mark: icon(...ICONS.app), title: 'Add an app', sub: 'Notion, Linear, Jira and everything else that speaks MCP', acts: [button('Connect', () => pickApp())] }),
+    apps: () => row({ mark: icon(...ICONS.app), title: 'Add an app', sub: 'Notion, Linear, Jira and many others', acts: [button('Connect', () => pickApp())] }),
   };
 
   /** Mail and calendar in one go, where Google or Microsoft have been told of Bob. */
@@ -168,8 +168,8 @@ export async function mount(el, { call, on, ui }) {
     });
     onEnter([id.input, secret && secret.input].filter(Boolean), save);
     show(kind,
-      row({ title: `Your own client ID for ${title}`, sub: `This is for people who know their way around ${title}’s developer pages. Everybody else is better off with ${kind === 'mail' ? 'an app password' : 'the private calendar address'}, which works today.` }),
-      step(1, google ? 'Make a project, switch on the Gmail API and the Google Calendar API, and add yourself as a test user. Until Google has checked the project, it asks you to sign in anew every seven days.' : 'Register an app for accounts in any organization and personal Microsoft accounts.', [button('Open page', () => call('open', `client:${who}`))]),
+      row({ title: `Your own client ID for ${title}`, sub: `This is for people who know their way around ${title}’s developer pages. Everyone else is better off with ${kind === 'mail' ? 'an app password' : 'the private calendar address'}, which works today.` }),
+      step(1, google ? 'Make a project, switch on the Gmail API and the Google Calendar API, and add yourself as a test user. Until Google has checked the project, it asks you to sign in again every seven days.' : 'Register an app for accounts in any organization and personal Microsoft accounts.', [button('Open page', () => call('open', `client:${who}`))]),
       step(2, google ? 'Create an OAuth client of the type “Desktop app”.' : 'Under Authentication add the platform “Mobile and desktop applications” with http://localhost.'),
       id.el, secret && secret.el, note.el,
       h('div', { class: 'row' }, save, own && button('Remove mine', async () => ((state = await call('setClient', { who })), again()), 'danger'), button('Back', again)));

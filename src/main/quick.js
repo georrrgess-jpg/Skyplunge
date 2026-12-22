@@ -145,7 +145,9 @@ function weatherQuestion(text, { forBob = true } = {}) {
 
 // --- which questions can skip the screen -------------------------------------------
 const ASKS = /^(?:who|what|when|where|why|how|which|whose|is|are|was|were|do|does|did|can|could|should|would|will|has|have|am|tell me|explain|define|translate|convert|name|give me|recommend|suggest|say|spell|sing|tell|compare|describe|summari[sz]e the (?:book|movie|film|history)|what's|who's|where's|how's|i'm|i feel|i am|let's talk|any)\b/i;
-const NEEDS_EYES = /\b(?:this|that|these|those|here|screen|page|tab|tabs|window|windows|click|button|menu|icon|cursor|mouse|selected|highlighted|clipboard|desktop|taskbar|my (?!name is|favou?rite)\w+|open|opened|close|closed|file|files|folder|document|spreadsheet|email|emails|inbox|calendar|show me|draw|circle|point|drawing|bubble|install|installed|download|downloaded|settings?|turn (?:on|off|up|down)|see|look(?:ing)? at|read|it|them)\b/i;
+const NEEDS_EYES = /\b(?:this|that|these|those|here|screen|page|tab|tabs|window|windows|click|button|menu|icon|cursor|mouse|selected|highlighted|clipboard|desktop|taskbar|my (?!name is|favou?rite)\w+|open|opened|close|closed|file|files|folder|document|spreadsheet|email|emails|inbox|calendar|show me|draw|circle|point|drawing|bubble|install|installed|download|downloaded|settings?|turn (?:on|off|up|down)|see|look(?:ing)? at|read|it|them|mails?|emailed|texted|messaged|did i|(?<=^)do i have(?! to)|how (?:much|many) .{1,30} do i have|have i got|are we free|am i (?:free|busy)|the (?:meeting|appointment)|in the background|(?:slack|teams|whatsapp) messages?|messages? (?:on|in|from)|the (?:\w+ )?monitor|(?:wr[oi]te|written|replied|reply|answer(?:ed)?|respond(?:ed)?|got back)(?: to me| back| yet))\b|\b(?:did|has|have) .{2,30} (?:replied|answered|responded|written)\b/i;
+// "What does she want?", with nobody named: whoever it is was in a mail or is on the screen.
+const WHO_IS_MEANT = /^(?:\w+ (?:does|did|is|was|has|will|would|should)|\w+'s|is|does|did|has|was|will) (?:he|she)\b|^what (?:just )?happened\W*$|^what(?:'s| is|’s) on(?:\W*$| (?:for |on )?(?:today|tomorrow|tonight|this|next|mon|tues|wednes|thurs|fri|satur|sun))/i;
 const FOLLOW_UP = /^(?:and|what about|how about|why|really|are you sure|who|when|where|how|which|more|tell me more|go on|another one|in \w+)\b/i;
 
 /** @param after true when the last thing Bob did was answer such a question */
@@ -158,7 +160,7 @@ function isQuestion(text, { after = false } = {}) {
   // So is money that depends on a rate and a time: its numbers can be pulled on the board.
   if (/^(?:what if|what (?:would|will)|how much (?:would|will|do|can))\b.*\b(?:loan|mortgage|sav(?:e|ed|ings)|invest(?:ed)?|interest)\b.*\d|^(?:what|how much)\b.*\d.*\b(?:loan|mortgage|interest)\b/i.test(t)) return false;
   if (/^(?:do|have) (?!you\b|i\b|we\b|they\b|people\b|\w+s\b)/i.test(t)) return false; // "do the dishes" is an order
-  return ASKS.test(t) && !NEEDS_EYES.test(t);
+  return ASKS.test(t) && !NEEDS_EYES.test(t) && (after || !WHO_IS_MEANT.test(t));
 }
 
 module.exports = { smallTalk, sums, calculate, weatherQuestion, isQuestion, LINES };

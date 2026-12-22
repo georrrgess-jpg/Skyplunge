@@ -209,7 +209,7 @@ class Helper {
   /** The limits are reached and it still has not finished. */
   enough() {
     const some = this.rows.rows.length || this.notes.length;
-    return this.end({ op: 'done', spoken: some ? 'That took too long, so this is only what I had by then.' : 'I couldn’t get that done in a sensible time.', result: this.notes.map((n) => `- ${n}`).join('\n') });
+    return this.end({ op: 'done', spoken: some ? 'That took too long, so this is only what I had by then.' : 'That was taking too long, so I stopped.', result: this.notes.map((n) => `- ${n}`).join('\n') });
   }
 
   step(text) {
