@@ -155,14 +155,14 @@ function endTurn() {
 }
 
 let levelTick = 0;
-async function onBlock(block) {
+async function onBlock(block, detector) {
   let sum = 0;
   for (const v of block) sum += v * v;
   const level = Math.min(1, Math.sqrt(sum / block.length) * 7);
   if (++levelTick % 2 === 0) bobApi.send('mic:level', ducked ? 0 : level);
   if (ducked) return endTurn(); // Bob is talking; do not listen to himself
 
-  const p = await vad.score(block);
+  const p = await detector.score(block);
   if (!turn.on) {
     turn.pre.push(block);
     if (turn.pre.length > PREROLL) turn.pre.shift();
@@ -193,13 +193,17 @@ function stopMic() {
   bobApi.send('mic:level', 0);
 }
 
-let wantMic = false, micId = '';
+let gen = 0, micId = '';
 async function startMic(deviceId) {
   stopMic();
-  wantMic = true;
+  const mine = ++gen; // a newer start or stop makes this one give up
   micId = deviceId;
-  vad ||= await SpeechDetector.load();
-  vad.reset();
+  vad ||= SpeechDetector.load();
+  const detector = await vad.catch((e) => {
+    vad = null;
+    throw e;
+  });
+  if (mine !== gen) return;
   const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   let s;
   try {
@@ -208,12 +212,18 @@ async function startMic(deviceId) {
     if (!deviceId || e.name === 'NotAllowedError') throw e;
     s = await navigator.mediaDevices.getUserMedia({ audio: base }); // that mic was unplugged
   }
-  if (!wantMic) return s.getTracks().forEach((t) => t.stop());
   const ctx = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
+  const drop = () => {
+    s.getTracks().forEach((t) => t.stop());
+    ctx.close();
+  };
+  if (mine !== gen) return drop();
   await ctx.audioWorklet.addModule('mic-worklet.js');
+  if (mine !== gen) return drop();
+  detector.reset();
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
   let chain = Promise.resolve();
-  node.port.onmessage = (e) => (chain = chain.then(() => onBlock(e.data)).catch((err) => console.error(err)));
+  node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && onBlock(e.data, detector)).catch((err) => console.error(err)));
   ctx.createMediaStreamSource(s).connect(node);
   mic = { stream: s, ctx };
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
@@ -227,7 +237,7 @@ const restart = () => startMic(micId).catch(micError);
 bobApi.on('mic', ({ on, deviceId }) => {
   if (on) startMic(deviceId).catch(micError);
   else {
-    wantMic = false;
+    gen++;
     stopMic();
   }
 });

@@ -65,6 +65,12 @@ function createIsland() {
   island.setContentProtection(true); // invisible to screen capture, so Bob never sees himself
   island.setIgnoreMouseEvents(true);
   placeIsland();
+  // Alt+F4 in the text box should close the box, not Bob.
+  island.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    setTyping(false);
+  });
   island.on('blur', () => typing && !agent.running && setTyping(false, { refocus: false }));
 }
 
@@ -109,7 +115,7 @@ function trackPointer() {
   const b = island.getBounds();
   const x = p.x - b.x, y = p.y - b.y;
   const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + islandRect.height;
-  const mine = agent.running && !agent.approval && input.userIdleFor() > 1500;
+  const mine = agent.running && !agent.approval && input.bobMovedLast;
   const next = on && !mine;
   if (next !== hovering) {
     hovering = next;
@@ -176,8 +182,14 @@ async function saveScreenshot() {
   return file;
 }
 
+function toDip(p) {
+  if (isWin) return screen.screenToDipPoint({ x: Math.round(p.x), y: Math.round(p.y) });
+  const k = eyes.current().scaleFactor;
+  return { x: Math.round(p.x / k), y: Math.round(p.y / k) };
+}
+
 function toOverlay(p) {
-  const d = isWin ? screen.screenToDipPoint({ x: Math.round(p.x), y: Math.round(p.y) }) : { x: p.x / eyes.current().scaleFactor, y: p.y / eyes.current().scaleFactor };
+  const d = toDip(p);
   const b = overlay.getBounds();
   return { x: d.x - b.x, y: d.y - b.y };
 }
@@ -222,7 +234,7 @@ function wire() {
   onIsland('end', rest);
   onIsland('stop', () => talk.stopEverything());
   onIsland('settings', openSettings);
-  onIsland('answer', (yes) => agent.answer(yes === true));
+  onIsland('answer', ({ id, yes }) => agent.answer(yes === true, '', Number(id)));
   onIsland('speaking', (on) => send(capture, 'duck', on));
   onIsland('mic', () => {
     if (!voice) voice = true;
@@ -358,7 +370,9 @@ app.whenReady().then(async () => {
   apps = new Apps();
   uia = new Uia();
   socket = new ResponsesSocket(() => settings.key());
-  agent = new Agent({ socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
+  input.sameScreen = (a, b) => screen.getDisplayNearestPoint(toDip(a)).id === screen.getDisplayNearestPoint(toDip(b)).id;
+  const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
+  agent = new Agent({ composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
   talk = new Session({ agent, socket, screen: eyes, input, apps, settings, saveScreenshot });
 
   wire();

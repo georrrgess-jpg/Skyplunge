@@ -142,7 +142,7 @@ bobApi.on('caption', (c) => {
   if (c.speak) speak(c.text);
 });
 bobApi.on('approval', (a) => {
-  approval = a;
+  approval = a && { ...a, at: performance.now() };
   if (a) caption.hidden = true;
   render();
 });
@@ -178,8 +178,12 @@ $('keys').onclick = () => bobApi.send('island:keys');
 $('stop').onclick = () => bobApi.send('island:stop');
 $('close').onclick = () => bobApi.send('island:end');
 $('settings').onclick = () => bobApi.send('island:settings');
-$('yes').onclick = () => bobApi.send('island:answer', true);
-$('no').onclick = () => bobApi.send('island:answer', false);
+const answer = (yes) => {
+  // The second half of a double-click must not answer the next question.
+  if (approval && performance.now() - approval.at > 350) bobApi.send('island:answer', { id: approval.id, yes });
+};
+$('yes').onclick = () => answer(true);
+$('no').onclick = () => answer(false);
 $('composer').onsubmit = (e) => {
   e.preventDefault();
   const text = $('text').value.trim();

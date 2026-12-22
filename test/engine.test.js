@@ -59,9 +59,9 @@ test('risky steps are caught without the model’s help', () => {
 });
 
 test('spoken answers', () => {
-  for (const t of ['Yes.', 'yeah do it', 'Go ahead', 'Bob, yes please', 'okay']) assert.equal(classifyAnswer(t), 'yes', t);
-  for (const t of ['No.', 'don’t', "Don't send it", 'wait', 'cancel']) assert.equal(classifyAnswer(t), 'no', t);
-  for (const t of ['Change the subject first', 'yes but change the subject line to hello first']) assert.equal(classifyAnswer(t), 'other', t);
+  for (const t of ['Yes.', 'yeah do it', 'Go ahead', 'Bob, yes please', 'okay', 'Sure, sounds good.', 'Yes, send it, thanks']) assert.equal(classifyAnswer(t), 'yes', t);
+  for (const t of ['No.', 'don’t', "Don't send it", 'wait', 'cancel', 'Okay, no.', 'Okay, wait.', 'Yeah, no.', 'Ok don’t.', 'Yes, but not yet.']) assert.equal(classifyAnswer(t), 'no', t);
+  for (const t of ['Change the subject first', 'Sure, make it Friday instead', 'okay so what I told him was', 'yes but change the subject line to hello first']) assert.equal(classifyAnswer(t), 'other', t);
 });
 
 test('instant commands only fire when unambiguous', () => {

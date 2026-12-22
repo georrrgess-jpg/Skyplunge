@@ -14,10 +14,14 @@ class Session extends EventEmitter {
     this.muted = false;
     this.cost = 0;
     this.early = null;
+    this.spokenAt = []; // for each utterance sent off, the question it could be answering
     this.stt = new Transcriber(() => settings.key());
     this.stt.on('partial', (t) => this.onPartial(t));
     this.stt.on('final', (t) => this.onFinal(t));
-    this.stt.on('lost', () => this.emit('transcript', { text: '', final: true }));
+    this.stt.on('lost', () => {
+      this.spokenAt = [];
+      this.emit('transcript', { text: '', final: true });
+    });
     this.stt.on('error', (e) => this.fail(e));
     this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
 
@@ -50,7 +54,6 @@ class Session extends EventEmitter {
     this.active = true;
     this.cost = 0;
     this.agent.resetSession();
-    this.agent.halted = false;
     this.input.speed = this.settings.get('mouse');
     this.input.startWatching();
     this.screen.followCursor();
@@ -104,6 +107,7 @@ class Session extends EventEmitter {
   speechStart() {
     if (!this.active) return;
     this.speaking = true;
+    this.heardDuring = this.agent.approval; // which question, if any, this speech can answer
     this.early = null;
     this.halfStopped = false;
     if (!this.agent.running) {
@@ -111,6 +115,7 @@ class Session extends EventEmitter {
       this.screen.ensure().catch(() => {});
       this.socket.ready().catch(() => {});
     }
+    this.stt.start().catch(() => {}); // no-op unless the connection was lost
     this.emit('hearing', true);
   }
 
@@ -118,7 +123,10 @@ class Session extends EventEmitter {
     if (!this.active) return;
     this.speaking = false;
     this.emit('hearing', false);
-    if (valid) this.stt.commit();
+    if (valid) {
+      this.spokenAt.push(this.heardDuring);
+      this.stt.commit();
+    }
     else this.stt.discard();
   }
 
@@ -146,20 +154,23 @@ class Session extends EventEmitter {
   }
 
   onFinal(text) {
+    const during = this.spokenAt.shift();
     if (!this.active) return;
     const stopped = this.halfStopped;
     this.halfStopped = false;
     this.emit('transcript', { text, final: true });
     if (!text || !clean(text)) return;
     if (stopped && isStop(text)) return;
-    this.submit(text);
+    this.submit(text, { spoken: true, during });
   }
 
   // --- requests -----------------------------------------------------------
-  async submit(text) {
+  async submit(text, { spoken = false, during = null } = {}) {
     if (!this.active) await this.start({ voice: false });
     if (this.agent.approval) {
       const a = classifyAnswer(text);
+      // A "yeah" that began before the question appeared was meant for something else.
+      if (spoken && a === 'yes' && during !== this.agent.approval) return;
       if (a === 'yes') return this.agent.answer(true);
       if (a === 'no') return this.agent.answer(false);
       return this.agent.send(text);

@@ -11,6 +11,7 @@ const MODEL = 'gpt-6.1-terra';
 const MAX_TURNS = 80;
 const ROTATE_AT_TOKENS = 60000;
 const USER_REST_MS = 900;
+const COMPOSER_REST_MS = 6000;
 const INTERRUPT_GRACE_MS = 350;
 const POINTER_OPS = new Set(['click', 'double', 'right', 'middle', 'move', 'drag', 'scroll']);
 const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open']);
@@ -110,6 +111,8 @@ class Agent extends EventEmitter {
     this.history = [];
     this.running = false;
     this.granted = false;
+    this.interrupted = false; // a running job was cut into by new speech
+    this.asked = 0;
     this.typed = '';
     this.spent = 0;
     this.limit = this.settings.get('budget');
@@ -150,6 +153,7 @@ class Agent extends EventEmitter {
     this.halted = false;
     if (this.approval) this.answer(false, 'they said something else instead');
     if (this.running) {
+      this.interrupted = true;
       this.ctl?.abort();
       this.emit('state', 'thinking');
     } else this.loop();
@@ -163,9 +167,9 @@ class Agent extends EventEmitter {
     this.input.releaseAll();
   }
 
-  answer(yes, why = '') {
+  answer(yes, why = '', id = null) {
     const a = this.approval;
-    if (!a) return;
+    if (!a || (id !== null && id !== a.id)) return; // an answer to an older question
     this.approval = null;
     this.emit('approval-end');
     a.resolve({ yes, why });
@@ -174,14 +178,28 @@ class Agent extends EventEmitter {
   askApproval(question) {
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     return new Promise((resolve) => {
-      this.approval = { resolve, question };
+      this.approval = { id: ++this.asked, resolve, question };
       this.emit('state', 'asking');
-      this.emit('approval', { question });
+      this.emit('approval', { id: this.approval.id, question });
     });
+  }
+
+  /** Waits for the picture to stop changing, or for the user to interrupt. */
+  async settle(options, signal) {
+    let onAbort;
+    await Promise.race([
+      this.screen.settle(options),
+      new Promise((r) => {
+        if (signal.aborted) return r();
+        signal.addEventListener('abort', (onAbort = r), { once: true });
+      }),
+    ]);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
   }
 
   async loop() {
     this.running = true;
+    this.interrupted = false;
     this.input.startWatching();
     let turns = 0;
     try {
@@ -218,7 +236,10 @@ class Agent extends EventEmitter {
     if (this.spent < this.limit) return true;
     const { yes, why } = await this.askApproval(`You’ve used $${this.spent.toFixed(2)} this session. Keep going?`);
     if (yes) this.limit = this.spent + this.settings.get('budget');
-    else if (!why) this.emit('caption', { kind: 'done', text: 'Okay, stopping there.' });
+    else if (!why) {
+      this.inbox = []; // otherwise the same request would bring the question straight back
+      this.emit('caption', { kind: 'done', text: 'Okay, stopping there.' });
+    }
     return yes;
   }
 
@@ -229,7 +250,9 @@ class Agent extends EventEmitter {
     if (!this.previousId && this.history.length) {
       context.push('[Earlier in this session]\n' + this.history.map((h) => `${h.role}: ${h.text}`).join('\n'));
     }
-    if (this.sideNotes.length) context.push(...this.sideNotes.splice(0).map((n) => `[${n}]`));
+    // Notes stay queued until a reply succeeds, so an interruption can't lose them.
+    this.notesSent = this.sideNotes.length;
+    context.push(...this.sideNotes.map((n) => `[${n}]`));
 
     if (this.pendingCall) {
       const output = [{ type: 'input_text', text: report || 'OK.' }];
@@ -250,6 +273,7 @@ class Agent extends EventEmitter {
   async turn() {
     const texts = this.inbox.splice(0);
     texts.forEach((t) => this.remember('user', t));
+    if (texts.length) this.granted = false; // a new instruction voids an earlier yes
     if (this.generation !== this.socket.generation || (texts.length && this.contextTokens > ROTATE_AT_TOKENS)) this.forget();
     this.ctl = new AbortController();
     const signal = this.ctl.signal;
@@ -315,6 +339,7 @@ class Agent extends EventEmitter {
       }
     }
     clearTimeout(grace);
+    this.sideNotes.splice(0, this.notesSent);
 
     this.previousId = response.id;
     this.generation = this.socket.generation;
@@ -338,18 +363,29 @@ class Agent extends EventEmitter {
       return true;
     }
     if (signal.aborted) return false;
+    if (batch.outcome === 'ignore' && this.interrupted) {
+      this.interrupted = false;
+      this.lastReport = 'Right, that was not meant for you. Carry on with the task it cut into. If you were waiting for a confirm, ask it again.';
+      return false;
+    }
     if (batch.outcome && !batch.stopped) return true;
-    if (batch.touched) await this.screen.settle({ quiet: 110, max: batch.opened ? 3500 : 1100, expectChange: batch.opened });
+    this.interrupted = false;
+    if (batch.touched) await this.settle({ quiet: 110, max: batch.opened ? 3500 : 1100, expectChange: batch.opened }, signal);
     return false;
   }
 
   /** Waits while the user is busy with the mouse or keyboard. Returns true if they were. */
   async yieldToUser(signal) {
     let waited = false;
-    while (this.input.userIdleFor() < USER_REST_MS) {
+    while (this.input.userIdleFor() < USER_REST_MS || (this.composer.focused() && this.input.userIdleFor() < COMPOSER_REST_MS)) {
       waited = true;
       await sleep(60);
       if (signal.aborted) throw new Aborted();
+    }
+    // Never type into Bob's own text box.
+    if (this.composer.focused()) {
+      this.composer.close();
+      await sleep(90);
     }
     return waited;
   }
@@ -368,7 +404,7 @@ class Agent extends EventEmitter {
         inside(cmd.x, cmd.y);
         if (cmd.op === 'drag') inside(cmd.x2, cmd.y2);
       }
-      await this.guard(cmd, at, signal);
+      if (cmd.op !== 'key' || this.settings.get('approval') === 'always') await this.guard(cmd, at, signal);
       if (cmd.op !== 'move') batch.touched = true;
     }
     const label = describe(cmd);
@@ -380,8 +416,8 @@ class Agent extends EventEmitter {
       case 'right':
       case 'middle': {
         const p = at(cmd.x, cmd.y);
-        this.typed = '';
         await input.click(p.x, p.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
+        this.granted = false; // one approval covers one step
         await sleep(45); // let focus land before any typing that follows
         break;
       }
@@ -403,19 +439,23 @@ class Agent extends EventEmitter {
       }
       case 'type':
         await input.type(cmd.text, signal);
+        if (/\n/.test(cmd.text)) this.granted = false;
         this.typed = /\n$/.test(cmd.text) ? '' : this.typed + cmd.text;
         break;
       case 'key':
         for (const combo of cmd.combos) {
+          // Checked one at a time: "tab enter" may move onto a Send button first.
+          if (this.settings.get('approval') === 'risky') await this.guard({ op: 'key', combos: [combo] }, at, signal);
           await input.combo(combo, signal);
           if (/^(enter|return)$/.test(combo[combo.length - 1])) this.typed = '';
         }
+        this.granted = false;
         break;
       case 'open':
         await this.open(cmd.target);
         batch.opened = true;
         // Anything after this in the same reply needs the new window.
-        await screen.settle({ quiet: 160, max: 3500, expectChange: true });
+        await this.settle({ quiet: 160, max: 3500, expectChange: true }, signal);
         break;
       case 'focus': {
         const q = cmd.target.toLowerCase();
@@ -427,7 +467,7 @@ class Agent extends EventEmitter {
       }
       case 'wait':
         // A wait really means "until it has loaded", so end as soon as the picture settles.
-        await screen.settle({ quiet: 220, max: cmd.ms, expectChange: true });
+        await this.settle({ quiet: 220, max: cmd.ms, expectChange: true }, signal);
         if (signal.aborted) throw new Aborted();
         break;
       case 'zoom':
@@ -466,6 +506,7 @@ class Agent extends EventEmitter {
           batch.halt(`The user did not approve${why ? ` (${why})` : ''}. Do not do it. Finish with done unless they asked for something else.`);
           return;
         }
+        await this.yieldToUser(signal); // reaching for the Yes button isn't taking over
         this.granted = true;
         break;
       }
@@ -500,17 +541,17 @@ class Agent extends EventEmitter {
       if (cmd.op === 'click' || cmd.op === 'double') {
         const p = at(cmd.x, cmd.y);
         elementName = await uia.nameAt(p.x, p.y);
+      } else if (cmd.op === 'key' && /^(enter|return|space)$/.test(cmd.combos[0].at(-1))) {
+        elementName = await uia.focusedName();
       }
       question = assess(cmd, { windowTitle: input.foregroundTitle(), elementName, typed: this.typed });
     }
     if (!question) return;
-    if (this.granted) {
-      this.granted = false; // one approval covers one risky step
-      return;
-    }
+    if (this.granted) return;
     const { yes, why } = await this.askApproval(question);
     if (signal.aborted) throw new Aborted();
     if (!yes) throw new Error(`the user did not approve it${why ? ` (${why})` : ''}; do not retry`);
+    await this.yieldToUser(signal);
   }
 
   async open(target) {

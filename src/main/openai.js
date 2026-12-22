@@ -215,13 +215,28 @@ class Transcriber extends EventEmitter {
           this.ws = null;
           // Anything still being transcribed is gone; tell the UI to stop waiting.
           this.emit('lost');
-          if (this.wanted) setTimeout(() => this.wanted && this.start().catch((e) => this.emit('error', e)), 400);
+          this.reconnect(400);
         });
         this.sendConfig();
-        for (const m of this.queue.splice(0)) ws.send(m);
+        const waiting = this.queue.splice(0);
+        // Old speech must not turn into a surprise command minutes later.
+        if (waiting.length && Date.now() - waiting[0].at > 8000) this.emit('lost');
+        else for (const m of waiting) ws.send(m.data);
       })
       .finally(() => (this.opening = null));
     return this.opening;
+  }
+
+  /** Keeps trying, less and less often, for as long as Bob is meant to listen. */
+  reconnect(delay) {
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => {
+      if (!this.wanted) return;
+      this.start().catch((e) => {
+        if (delay === 400) this.emit('error', e);
+        if (e.code !== 'auth') this.reconnect(Math.min(8000, delay * 2));
+      });
+    }, delay);
   }
 
   onEvent(e) {
@@ -242,7 +257,13 @@ class Transcriber extends EventEmitter {
   send(message) {
     const s = JSON.stringify(message);
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(s);
-    else if (this.queue.length < 600) this.queue.push(s); // ~20 s of speech while reconnecting
+    else {
+      if (this.queue.length && Date.now() - this.queue[0].at > 8000) {
+        this.queue = [];
+        this.emit('lost');
+      }
+      this.queue.push({ at: Date.now(), data: s });
+    }
   }
 
   audio(pcm) {
@@ -262,6 +283,7 @@ class Transcriber extends EventEmitter {
 
   stop() {
     this.wanted = false;
+    clearTimeout(this.retry);
     this.queue = [];
     this.ws?.close();
     this.ws = null;

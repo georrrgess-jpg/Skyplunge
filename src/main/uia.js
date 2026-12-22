@@ -56,6 +56,12 @@ class Uia {
     return r && PRESSABLE.has(r.type) ? r.name || '' : '';
   }
 
+  /** Name of the focused thing if Enter would press it, or '' */
+  async focusedName() {
+    const r = await this.ask({ kind: 'focus' });
+    return r && PRESSABLE.has(r.type) ? r.name || '' : '';
+  }
+
   async focusedIsPassword() {
     const r = await this.ask({ kind: 'focus' });
     return !!r?.password;

@@ -55,6 +55,15 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     while (agent.running) await sleep(15);
   };
 
+  const doubleEscape = async () => {
+    for (let i = 0; i < 2; i++) {
+      backend.keyEvent('esc', true);
+      await sleep(45);
+      backend.keyEvent('esc', false);
+      await sleep(90);
+    }
+  };
+
   try {
     settings.set({ onboarded: true });
     await sleep(2500);
@@ -96,6 +105,16 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await sleep(300);
     const got = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress ([string](Get-Clipboard -Raw))'], { encoding: 'utf8' }) || '""').replace(/\r\n?/g, '\n').trimEnd();
     check('opens Notepad and types any text', got === `${text}\nSecond line`, `${Date.now() - t} ms, got ${JSON.stringify(got)}`);
+    // Escape has to work in the middle of a long stretch of typing too
+    script.push(`type ${'All work and no play makes Bob a dull boy. '.repeat(400)}\n`);
+    talk.submit('type a lot');
+    await sleep(700);
+    const typing = agent.running;
+    const pressedAt = Date.now();
+    await doubleEscape();
+    while (agent.running && Date.now() - pressedAt < 3000) await sleep(10);
+    const took = Date.now() - pressedAt;
+    check('Esc Esc stops him mid-typing', typing && took < 1000, `was typing: ${typing}, idle ${took} ms after the first press`);
     check('sees open windows', input.listWindows().some((w) => /notepad/i.test(w.title)), input.listWindows().map((w) => w.title).join(' | '));
 
     // What is under the pointer, and the approval gate
@@ -136,12 +155,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     talk.submit('something slow');
     await sleep(500);
     talk.once('caption', () => (stoppedAt = Date.now()));
-    for (let i = 0; i < 2; i++) {
-      backend.keyEvent('esc', true);
-      await sleep(45);
-      backend.keyEvent('esc', false);
-      await sleep(90);
-    }
+    await doubleEscape();
     const pressed = Date.now() - 135;
     await sleep(250);
     check('Esc Esc stops everything', stoppedAt && !agent.running, `${stoppedAt - pressed} ms after the second press`);

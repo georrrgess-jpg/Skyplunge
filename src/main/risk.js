@@ -49,6 +49,8 @@ function assess(cmd, ctx = {}) {
         ? ['enter']
         : [];
   if (!presses.length) return null;
+  // Enter or Space on a focused button presses it.
+  if (ctx.elementName && labelRisk(ctx.elementName)) return `Press “${ctx.elementName.slice(0, 60)}”?`;
   const typed = (ctx.typed || '') + (cmd.op === 'type' ? cmd.text : '');
   const enter = presses.some((p) => /^(ctrl\+|win\+)?(enter|return)$/.test(p));
 
@@ -64,15 +66,15 @@ function assess(cmd, ctx = {}) {
   return null;
 }
 
-const YES = /^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|go for it|confirm|confirmed|approve|send it|please do|yes please|correct|sounds good)\b/i;
-const NO = /^(no|nope|nah|don'?t|do not|cancel|stop|skip|wait|never ?mind|hold on)\b/i;
+const REFUSAL = /\b(no|nope|nah|not|don'?t|do not|wait|stop|cancel|hold on|hang on|never ?mind|skip)\b/i;
+const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|go for it|confirm|confirmed|approve|approved|send it|please do|correct|sounds good|absolutely|definitely|of course)\b/i;
+const YES_WORDS = /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|do|it|that|go|ahead|for|confirm|confirmed|approve|approved|send|correct|sounds|good|great|absolutely|definitely|of|course|thanks|thank|you|now|right|fine|perfect)\b\W*)+$/i;
 
+/** Only an unmixed yes counts. Anything with a "no" or "wait" in it refuses. */
 function classifyAnswer(text) {
-  const t = text.trim().replace(/[‘’]/g, "'").replace(/^(hey |ok |okay )?bob[,!. ]*/i, '');
-  if (NO.test(t)) return 'no';
-  // A long sentence that starts with "yes" is probably carrying a change.
-  if (YES.test(t)) return t.split(/\s+/).length <= 5 ? 'yes' : 'other';
-  return 'other';
+  const t = text.trim().replace(/[‘’]/g, "'").replace(/^(hey |ok |okay )?bob\b[,!. ]*/i, '').replace(/[,!. ]*\bbob[.!]*$/i, '');
+  if (REFUSAL.test(t)) return t.split(/\s+/).length <= 5 ? 'no' : 'other'; // longer ones carry a new instruction
+  return YES.test(t) && YES_WORDS.test(t) ? 'yes' : 'other';
 }
 
 module.exports = { assess, classifyAnswer, labelRisk };

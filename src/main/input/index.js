@@ -22,11 +22,14 @@ class Input extends EventEmitter {
     this.speed = 'fast';
     this.expected = null; // where Bob last left the pointer
     this.injectedAt = 0;
+    this.ownEscAt = 0; // only Bob's own Escape is ignored, so yours works even while he types
     this.lastUserAt = 0;
     this.lastEsc = 0;
     this.escWasDown = false;
     this.watching = false;
     this.held = new Set();
+    this.bobMovedLast = false;
+    this.sameScreen = () => true;
   }
 
   // --- user watcher -------------------------------------------------------
@@ -44,7 +47,7 @@ class Input extends EventEmitter {
   poll() {
     const now = Date.now();
     const esc = backend.escapeDown();
-    if (esc && !this.escWasDown && now - this.injectedAt > 80) {
+    if (esc && !this.escWasDown && now - this.ownEscAt > 80) {
       if (now - this.lastEsc < 1000) {
         this.lastEsc = 0;
         this.emit('panic');
@@ -61,6 +64,7 @@ class Input extends EventEmitter {
   noteUser(p) {
     this.expected = p;
     this.lastUserAt = Date.now();
+    this.bobMovedLast = false;
     this.emit('user');
   }
 
@@ -77,7 +81,8 @@ class Input extends EventEmitter {
     const from = backend.cursor();
     const dist = Math.hypot(x - from.x, y - from.y);
     const base = GLIDE_MS[this.speed] ?? 110;
-    const ms = dist < 4 ? 0 : base * Math.min(1.4, 0.55 + dist / 1400);
+    // Between monitors there may be no screen under a straight path, so jump.
+    const ms = dist < 4 || !this.sameScreen(from, { x, y }) ? 0 : base * Math.min(1.4, 0.55 + dist / 1400);
     this.emit('glide', { x, y, ms });
     this.gliding = true;
     try {
@@ -99,6 +104,7 @@ class Input extends EventEmitter {
       }
       backend.moveTo(Math.round(x), Math.round(y));
       this.expected = { x: Math.round(x), y: Math.round(y) };
+      this.bobMovedLast = true;
       this.mark();
     } finally {
       this.gliding = false;
@@ -115,6 +121,7 @@ class Input extends EventEmitter {
   }
 
   press(name, down) {
+    if (/^esc(ape)?$/.test(name)) this.ownEscAt = Date.now();
     backend.keyEvent(name, down);
     if (down) this.held.add(name);
     else this.held.delete(name);
