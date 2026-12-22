@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PAGE = `<title>Pad 0</title><style>body{margin:0}button{position:fixed;width:140px;height:70px;font:24px sans-serif}</style><script>let n=0;for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent='Key '+i;b.style.left=8+(i%4)*24+'%';b.style.top=15+Math.floor(i/4)*25+'%';b.onclick=()=>{document.title='Pad '+ ++n;b.style.background='hsl('+n*47+' 80% 60%)'};document.body.append(b)}</script>`;
+const PAGE = `<title>Pad 0</title><style>body{margin:0}button{position:fixed;width:140px;height:70px;font:24px sans-serif}</style><script>let n=0;const show=()=>{document.title='Pad '+n+' at '+[screenX+(outerWidth-innerWidth)/2,screenY+outerHeight-innerHeight,innerWidth,innerHeight].map(Math.round).join()};setInterval(show,300);for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent='Key '+i;b.style.left=8+(i%4)*24+'%';b.style.top=15+Math.floor(i/4)*25+'%';b.onclick=()=>{n++;show();b.style.background='hsl('+n*47+' 80% 60%)'};document.body.append(b)}</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
   setTimeout(() => app.exit(1), 80000);
@@ -42,11 +42,16 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     await sleep(1500);
     const shot = await eyes.grab(), b = shot.bounds;
     const spots = [];
+    const names = async () => !!(await uia.find(input.foreground(), ['Key 5']))?.x;
+    const first = await names();
+    await uia.nameAt(b.x + b.width / 2, b.y + b.height / 2);
+    await sleep(600);
+    console.log(`note  a button in a fresh Chrome is found by name: ${first}, after looking at a point: ${await names()}`);
+    // The page says where it is, so the buttons need no finding.
+    const [left, top, width, height] = / at (-?\d+),(-?\d+),(\d+),(\d+)/.exec(front().title).slice(1).map(Number);
     for (let i = 0; i < 12; i++) {
-      let hit = null;
-      for (let k = 0; k < 20 && !hit?.x; k++) (hit = await uia.find(input.foreground(), [`Key ${i}`])) || (await sleep(250)); // Chrome gets this ready when first asked
-      if (!hit?.x) throw new Error(`Key ${i} not found in ${front()?.title}: ${JSON.stringify(hit)}`);
-      spots.push(`${Math.round(((hit.x - b.x) / b.width) * shot.w)} ${Math.round(((hit.y - b.y) / b.height) * shot.h)}`);
+      const x = left + ((8 + (i % 4) * 24) / 100) * width + 70, y = top + ((15 + Math.floor(i / 4) * 25) / 100) * height + 35;
+      spots.push(`${Math.round(((x - b.x) / b.width) * shot.w)} ${Math.round(((y - b.y) / b.height) * shot.h)}`);
     }
     const middle = (list) => list.sort((x, y) => x - y)[Math.floor(list.length / 2)];
     const count = () => Number(/\d+/.exec(front()?.title)?.[0]);
@@ -61,12 +66,14 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       input.click = click;
       batches.push((clicked.at(-1) - clicked[0]) / 11);
     }
+    await sleep(400);
     const before = count();
     const steps = [];
     for (let k = 0; k < 3; k++) {
       await run(...order.slice(0, 8).map((i) => `click ${spots[i]} key\n`));
       for (let i = 1; i < calls.length; i++) steps.push(calls[i] - calls[i - 1] - 60);
     }
+    await sleep(400);
     console.log(`note  SPEED ${app.getVersion()}: ${Math.round(middle(batches))} ms per click in a row; ${Math.round(middle(steps))} ms of overhead per step; ${before} and ${count() - before} of 48 and 24 clicks landed`);
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);

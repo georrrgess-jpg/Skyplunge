@@ -51,7 +51,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Code:** VS Code, Visual Studio, JetBrains editors, terminals, GitHub.
 - **The web:** he reads a page's full text instead of scrolling through it, and notes facts as he goes.
 
-"Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done.
+"Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done. Copied files and private items from a password manager cannot be put back; he tells you when that happens.
 
 ### Longer jobs
 

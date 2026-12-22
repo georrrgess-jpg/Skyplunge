@@ -153,8 +153,9 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       check('asks before a risky click, even when mislabelled', approvals.length === 1 && title() === 'Bob target', approvals[0]);
       approve = true;
       await run(`confirm Delete it?\nclick ${sx} ${sy} blue button\ndone Deleted.\n`);
-      await sleep(250);
-      check('clicks once approved, asking only once', approvals.length === 2 && title() === 'Bob target CLICKED', `${title()}, ${approvals.length} questions`);
+      const clicked = Date.now();
+      while (title() === 'Bob target' && Date.now() - clicked < 3000) await sleep(20);
+      check('clicks once approved, asking only once', approvals.length === 2 && title() === 'Bob target CLICKED', `${title()} after ${Date.now() - clicked} ms, ${approvals.length} questions, ${agent.lastReport}`);
     }
     ps.kill();
     await sleep(400);
