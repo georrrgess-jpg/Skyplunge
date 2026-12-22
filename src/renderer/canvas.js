@@ -1,11 +1,14 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { SceneView, paperFor } from './canvas-scene.js';
+import { Motion } from './canvas-motion.js';
+import { Player } from './canvas-player.js';
+import { openShelf } from './canvas-shelf.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46; // the panel's own parts, and the room for Bob's bar
+const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46, TALK = 116; // the panel's own parts, and the room for Bob's bar
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
 let shown = null; // the latest message
@@ -27,7 +30,7 @@ function put(next, { still = false } = {}) {
   layers.querySelectorAll('img').forEach(sit);
 }
 
-const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT);
+const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT) + ($('talk').hidden ? 0 : TALK);
 const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
 /** Sizes the panel to what it shows. */
@@ -130,17 +133,108 @@ drag(stage, () => ({ zoom: { ...zoom } }), (from, dx, dy) => {
 });
 stage.addEventListener('click', () => painting?.finish());
 
+// ---------------------------------------------------------------- handles ---
+/** Where on a handle's line the pointer is, as a value. */
+function valueAt(it, e) {
+  const { knob, x, k = 1 } = it.spec, m = drawn.view.svg.getScreenCTM(), at = ((e.clientX - m.e) / m.a - x) / k;
+  const v = knob.min + clamp(at / knob.w, 0, 1) * (knob.max - knob.min);
+  return clamp(Number((Math.round((v - knob.min) / knob.step) * knob.step + knob.min).toFixed(6)), knob.min, knob.max);
+}
+stage.addEventListener('pointerdown', (e) => {
+  const g = e.target.closest?.('[data-knob]'), id = g?.dataset.id;
+  if (e.button || !id || !drawn) return;
+  e.stopImmediatePropagation(); // the picture itself stays where it is
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('pulling');
+  bobApi.send('canvas:hold', true);
+  let next = null, last = null;
+  const tell = () => {
+    const v = next;
+    next = null;
+    const it = drawn?.view.items.get(id);
+    if (it && v !== last) bobApi.send('canvas:value', { id: shown?.id, name: it.spec.knob.name, value: (last = v) });
+  };
+  const move = (m) => {
+    const it = drawn?.view.items.get(id);
+    if (!it) return;
+    if (next === null) requestAnimationFrame(tell);
+    next = valueAt(it, m);
+  };
+  move(e);
+  stage.addEventListener('pointermove', move);
+  stage.addEventListener('lostpointercapture', () => {
+    stage.removeEventListener('pointermove', move);
+    stage.classList.remove('pulling');
+    bobApi.send('canvas:hold', false);
+    bobApi.send('canvas:value', { id: shown?.id, done: true });
+  }, { once: true });
+}, true);
+
+// ------------------------------------------------------- what is that part? ---
+const part = $('part');
+let names = new Map(); // by the id of an item
+const hidePart = () => (part.hidden = true);
+function nameParts(list) {
+  names = new Map((list || []).flatMap((p) => p.ids.map((id) => [id, p.name])));
+  drawn?.view.items.forEach((it, id) => it.g.classList.toggle('ask', names.has(id)));
+}
+let downAt = null;
+stage.addEventListener('pointerdown', (e) => (downAt = { x: e.clientX, y: e.clientY }));
+stage.addEventListener('click', (e) => {
+  if (e.target.closest('#part')) return;
+  // The paper holds the pointer while a button is down, so the click is said to be on the paper.
+  const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-id]')?.dataset.id, name = names.get(id);
+  if (!name || (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5)) return hidePart();
+  const [what, deeper] = part.querySelectorAll('button'), r = stage.getBoundingClientRect();
+  part.querySelector('b').textContent = name;
+  part.dataset.name = name;
+  what.textContent = 'What is this?';
+  deeper.textContent = 'Go deeper on this';
+  part.hidden = false;
+  part.style.left = `${clamp(e.clientX - r.left + 10, 6, r.width - part.offsetWidth - 6)}px`;
+  part.style.top = `${clamp(e.clientY - r.top + 10, 6, r.height - part.offsetHeight - 6)}px`;
+  drawn?.view.light([id], calm.matches);
+});
+part.addEventListener('click', (e) => {
+  const how = e.target.closest('button')?.dataset.ask;
+  if (!how) return;
+  bobApi.send('canvas:ask', { id: shown?.id, how, name: part.dataset.name });
+  hidePart();
+});
+
+// ------------------------------------------------------------ explanations ---
+const motion = new Motion();
+const player = new Player({
+  root: $('talk'), calm: () => calm.matches,
+  act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }),
+  light: (ids) => part.hidden && drawn?.view.light(ids, calm.matches),
+});
+bobApi.on('canvas:talk', (s) => {
+  if (!s || s.id !== shown?.id) return;
+  if ($('talk').hidden) ($('talk').hidden = false), geo && fit();
+  player.show(s);
+});
+/** Lights travel along the lines once the drawing stands there. */
+function run(scene, { again = false } = {}) {
+  motion.stop();
+  if (!scene?.motion?.length || calm.matches || !drawn) return;
+  motion.play(drawn.view, scene.motion, { loop: !!scene.loop, after: again ? 0 : scene.loop ? 900 : 1300 });
+}
+
 // ----------------------------------------------------------------- buttons ---
-const DO = { in: () => setZoom(zoom.k * 1.35, undefined, true), out: () => setZoom(zoom.k / 1.35, undefined, true), fit: () => setZoom(1, undefined, true) };
+const DO = { move: () => run(shown?.scene, { again: true }), ways: () => ($('ways').hidden = !$('ways').hidden), in: () => setZoom(zoom.k * 1.35, undefined, true), out: () => setZoom(zoom.k / 1.35, undefined, true), fit: () => setZoom(1, undefined, true) };
 board.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b) return;
+  if (!e.target.closest('#ways, #save')) $('ways').hidden = true;
+  if (!b || b.closest('#shelf, #talk, #part')) return;
+  if (b.dataset.act && b.closest('#ways')) $('ways').hidden = true;
+  if (b.dataset.act === 'shelf' && !$('shelf').hidden) return void ($('shelf').hidden = true);
   if (b.dataset.do) DO[b.dataset.do]();
   else if (b.dataset.act) bobApi.send('canvas:act', { name: b.dataset.act });
   else if (b.dataset.id) bobApi.send('canvas:act', { name: 'action', id: b.dataset.id });
 });
 bobApi.on('canvas:done', ({ name, ok }) => {
-  const b = board.querySelector(`[data-act="${name}"]`), words = b.querySelector('span');
+  const b = /^save|svg$/.test(name) ? $('save') : board.querySelector(`[data-act="${name}"]`), words = b.querySelector('span');
   clearTimeout(b.timer);
   b.classList.add(ok ? 'ok' : 'bad');
   if (words) words.textContent = ok ? 'Copied' : 'Sorry';
@@ -194,8 +288,10 @@ async function draw(spec) {
       else layers.append(drawn.view.svg);
     }
     if (!painting) $('dry').style.opacity = 0;
-    fit();
-    drawn.view.show(spec.scene, { calm: calm.matches, room: size });
+    if (!spec.live) fit();
+    drawn.view.show(spec.scene, { calm: calm.matches, live: spec.live, room: size });
+    nameParts(spec.parts);
+    if (!spec.growing && !spec.live) run(spec.scene);
     return;
   }
   if (!spec.svg && !spec.image) return;
@@ -230,11 +326,16 @@ bobApi.on('canvas:show', async (spec) => {
   const first = board.hidden || board.classList.contains('away');
   shown = spec;
   room = spec.room || {};
+  if (!spec.live) hidePart(), motion.stop(), (tip.hidden = true);
+  $('shelf').hidden = $('ways').hidden = true;
+  $('talk').hidden = !spec.talks;
+  if (!spec.talks) player.hide();
+  board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
   $('name').textContent = spec.title || NAMES[spec.kind];
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
   [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
   $('actions').hidden = !spec.actions?.length && !spec.waiting?.size; // room for the buttons to come, so that nothing moves when they do
-  board.querySelector('[data-act="copysvg"]').hidden = !spec.hasSvg;
+  for (const b of $('ways').children) b.hidden = !spec.hasSvg && b.dataset.act !== 'save';
   board.querySelector('[data-act="look"]').hidden = spec.kind !== 'diagram';
   if (fresh) {
     painting?.finish();
@@ -293,11 +394,14 @@ bobApi.on('canvas:close', () => {
   shown = null;
   turn++;
   painting?.finish();
+  motion.stop();
+  player.hide();
   board.classList.add('away', 'first');
   setTimeout(() => {
     if (shown) return;
     board.hidden = true;
     waitFor(null);
+    $('shelf').hidden = $('ways').hidden = $('talk').hidden = part.hidden = true;
     [...layers.children].forEach(forget);
     drawn = null;
     tip.hidden = true;
@@ -364,6 +468,7 @@ bobApi.on('canvas:export', async ({ job, svg, image, scale }) => {
   }
 });
 
+bobApi.on('canvas:shelf', (all) => openShelf($('shelf'), all, (name, id) => bobApi.send('canvas:shelf', { name, id })));
 bobApi.on('canvas:look', ({ dark }) => document.body.classList.toggle('dark', dark));
 bobApi.on('settings', (s) => applyTheme(s.accent));
 addEventListener('resize', () => shown && !board.hidden && fit({ still: true }));

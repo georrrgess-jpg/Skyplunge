@@ -3,7 +3,7 @@
 const { layered, pieces } = require('./layered');
 const { choice } = require('./choice');
 const { guessIcon } = require('./icons');
-const { icon, arrow, rect, path, text, words, wrap, widthOf } = require('./page');
+const { icon, arrow, lift, sheen, route, rect, path, text, words, wrap, widthOf } = require('./page');
 
 const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
 
@@ -33,11 +33,11 @@ function drawNode(scene, n, x, y) {
   const t = scene.theme, m = n.m, hue = n.hue, solid = n.shape === 'end';
   const back = n.color !== undefined ? t.deep(hue) : t.solid, ink = solid ? (n.color !== undefined ? '#ffffff' : t.onSolid) : t.ink, els = [];
   if (n.shape === 'choice') els.push(path(diamond(m.w, m.h), { fill: t.tint(hue, 1.35), stroke: t.rim(hue), sw: 1.6 }));
-  else els.push(rect(-m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13, solid ? { fill: back } : { fill: t.tint(hue), stroke: t.rim(hue), sw: 1.5 }));
+  else els.push(...lift(t, -m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13), rect(-m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13, solid ? { fill: back } : { fill: t.mix(t.raised, t.colour(hue), t.dark ? 0.08 : 0.035), stroke: t.mix(t.line, t.colour(hue), 0.42), sw: 1.4 }));
   const cx = m.lead ? m.lead / 2 - 1 : 0;
   if (m.lead) {
     if (solid) els.push(icon(n.icon, -m.w / 2 + 29, 0, 21, ink));
-    else els.push(rect(-m.w / 2 + 10, -15, 30, 30, 9, { fill: t.chip(hue) }), icon(n.icon, -m.w / 2 + 25, 0, 18, '#ffffff', { sw: 2.1 }));
+    else els.push(rect(-m.w / 2 + 10, -15, 30, 30, 9, { fill: sheen(scene, hue) }), icon(n.icon, -m.w / 2 + 25, 0, 18, '#ffffff', { sw: 2.1 }));
   }
   const top = -m.textH / 2;
   els.push(...words(m.label, cx + (m.lead && !solid ? 3 : 0), top + m.label.h / 2, { fill: ink }));
@@ -182,6 +182,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
     if (!line) continue;
     late.push(() => {
       scene.item(`e:${e.id}`, { enter: 'draw' }, arrow(line.points, t.edge, { dash: e.dash ? '2 6' : undefined, from: e.both }));
+      if (!e.plain) scene.moves(`e:${e.id}`, route(line.points), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
       if (!line.label) return;
       const w = e.block.w + 14, h = e.block.h + 5;
       scene.item(`l:${e.id}`, { x: line.label.x, y: line.label.y }, [rect(-w / 2, -h / 2, w, h, h / 2.4, { fill: t.paper }), ...words(e.block, 0, 0, { fill: YES.test(e.label) ? t.good : NO.test(e.label) ? t.bad : t.soft })]);
@@ -191,4 +192,4 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   return { title: model.title, sub: model.sub, source: model.source, w: best.w, h: best.h, right: best.right };
 }
 
-module.exports = { graph, diamond };
+module.exports = { graph, diamond, place, chainOf, snake, byDepth };

@@ -17,8 +17,10 @@ const KINDS = {
   flow: 'flowchart flow-chart decision workflow state statechart userflow', net: 'network architecture arch system systems infrastructure topology dataflow deployment component map',
   mind: 'mindmap mind-map brainstorm concept conceptmap spider', tree: 'org orgchart org-chart hierarchy family organisation organization breakdown wbs taxonomy sitemap', sequence: 'seq interaction messages',
   timeline: 'time history milestones roadmap chronology', cycle: 'loop circle circular lifecycle', pyramid: 'triangle levels', funnel: 'conversion', venn: 'overlap euler',
-  matrix: '2x2 quadrant quadrants matrix2x2 priority', swot: '', table: 'compare comparison versus vs grid', steps: 'process stages step phases procedure chevron pipeline journey', gantt: 'schedule plan project',
+  matrix: '2x2 quadrant quadrants matrix2x2 priority', swot: '', table: 'compare comparison versus vs grid', cards: 'card pricing', steps: 'process stages step phases procedure chevron pipeline journey', gantt: 'schedule plan project',
   bar: 'bars chart graph column columns hbar horizontal barchart histogram ranking', stacked: 'stack stackedbar stacked-bar', line: 'lines linechart trend', area: '', pie: 'share', donut: 'doughnut ring', scatter: 'points xy bubble', progress: 'meter goals bullet', kpi: 'kpis metrics numbers tiles stats figures scorecard dashboard',
+  sankey: 'alluvial moneyflow', heat: 'heatmap heat-map calendar', sparks: 'spark sparkline sparklines sparktable', decide: 'decision-tree decisiontree outcomes', layers: 'layer layered onion',
+  before: 'beforeafter before-after', calc: 'calculator whatif what-if simulator', formula: 'equation', code: 'snippet', shot: 'screenshot',
   info: 'infographic poster facts page onepager one-pager', parts: 'label labels labelled labeled callout callouts anatomy annotate annotated',
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, also]) => [k, ...also.split(' ').filter(Boolean)].map((w) => [w, k])));
@@ -149,7 +151,8 @@ function valueRow(text) {
     return { name: cells[0], cells: cells.slice(1) };
   }
   const [name, rest] = pair(text);
-  if (rest !== null) return { name, cells: list(rest) };
+  // Nothing between two commas is a gap, and the numbers after it keep their places.
+  if (rest !== null) return { name, cells: list(rest.replace(/,(?=\s*,)/g, ', –')) };
   const [plain, marks = ''] = /^([^]*?)((?:\s+[@+]#?[a-z][\w-]*)*)$/i.exec(text).slice(1); // an icon or a colour at the end
   const year = /^((?:1[5-9]|20|21)\d\d|\d{1,2}:\d\d)\s+(\S.*)$/.exec(plain);
   const m = TAIL.exec(year ? year[2] : plain);
@@ -210,7 +213,7 @@ function header(text) {
   if (known(words[0]) || known(`${words[0]}${words[1] || ''}`)) {
     out.given = words[0].toLowerCase();
     out.kind = known(`${words[0]}${words[1] || ''}`) || known(words[0]);
-    if (!known(words[0]) || /^(?:mind|org|flow|bar|line|pie|donut|area|stacked|scatter|gantt|venn|swot|sequence|network|tree|column|2x2|kpi)$/i.test(words[0])) {
+    if (!known(words[0]) || /^(?:mind|org|flow|bar|line|pie|donut|area|stacked|scatter|gantt|venn|swot|sequence|network|tree|column|2x2|kpi|heat|decision|spark)$/i.test(words[0])) {
       if (/^(?:chart|map|diagram|graph|plot|matrix|tree)$/i.test(words[1] || '') || !known(words[0])) i = 1;
     }
     i++;
@@ -234,7 +237,14 @@ function header(text) {
 /** What a body without a kind looks like. */
 function guessKind(lines) {
   const text = lines.map((l) => l.trim()).filter(Boolean);
-  if (text.some((l) => arrows(l).arrows.length)) return 'flow';
+  if (text.some((l) => /^=\s*\S[^:]*:/.test(l))) return 'calc';
+  if (text.some((l) => arrows(l).arrows.length)) {
+    const ends = text.map((l) => ({ name: pair(l)[1] === null ? '' : pair(l)[0], cut: arrows(pair(l)[1] ?? l), tail: pair(arrows(l).parts.at(-1))[1] }));
+    // "Commute: 50 min -> 20 min" is a change, "Salary -> Rent: 1100" an amount that flows.
+    if (ends.every((e) => e.name && !arrows(e.name).arrows.length && e.cut.parts.length === 2 && e.cut.parts.every((p) => readNumber(p)))) return 'before';
+    if (text.length > 2 && ends.every((e) => e.tail && readNumber(e.tail) && !/[a-z]{4,}/i.test(e.tail))) return 'sankey';
+    return 'flow';
+  }
   const rows = text.map(valueRow).filter((r) => r.cells.length && r.cells.every((c) => readNumber(c)));
   if (text.length && rows.length >= text.length * 0.6) return 'bar';
   if (text.some((l) => l.includes('|'))) return 'table';

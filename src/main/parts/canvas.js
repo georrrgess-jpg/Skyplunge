@@ -5,12 +5,14 @@
 //
 //   show({ id?, kind: 'diagram' | 'picture', title, source?, svg?, image?, scene?, waiting?, actions?, place?, growing? }) returns the id
 //   strokes(id, { width, height, strokes: [{ d, color, width, fill? }], base?: { w, h, colors }, ms }) resolves when they are painted
-//   current(), close(id?), copy(id?, 'png' | 'svg'), save(id?, 'png' | 'svg'), onAction(fn), view('bigger' | ...)
+//   A diagram may bring pages({ dark, still }) => [{ scene, svg, text?, marks?, title? }], what it is made of when it is saved as a page.
+//   current(), close(id?), copy(id?, 'png' | 'svg'), save(id?, 'png' | 'svg' | 'pdf' | 'html'), onAction(fn), view('bigger' | ...)
 //   attention() says whether a bare "it" can only mean the board
 const fs = require('fs');
 const path = require('path');
 const { boardSkill } = require('../drawing/phrases');
 const { Sketch } = require('../drawing/sketch');
+const { webPage, printPage } = require('../drawing/takeaway');
 
 const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
@@ -31,7 +33,7 @@ module.exports = (ctx) => {
   let rect = null, over = false, holding = false, watch = null;
   let rest = null, pointed = 0; // where the pointer last lay since the panel is there, and when the user last moved it on the panel
   let dark = settings.get('boardDark') === true;
-  const listeners = new Set(), heardLook = new Set(), jobs = new Map(); // jobs: exports and paintings under way
+  const listeners = new Set(), heardLook = new Set(), heardChange = new Set(), heardValue = new Set(), heardDone = new Set(), jobs = new Map(); // jobs: exports and paintings under way
   let font = null;
 
   // ------------------------------------------------------------- the window ---
@@ -161,11 +163,16 @@ module.exports = (ctx) => {
     used();
     if (name === 'close') return close();
     if (name === 'look') return look(!dark);
-    if (name === 'copy' || name === 'save' || name === 'copysvg') {
-      const done = await (name === 'save' ? save() : copy(null, name === 'copysvg' ? 'svg' : 'png')).then(() => true, (e) => (console.error('Board:', e.message), false));
+    const as = { save: 'png', savesvg: 'svg', savepdf: 'pdf', savehtml: 'html' }[name];
+    if (as || name === 'copy' || name === 'copysvg') {
+      const done = await (as ? save(null, as) : copy(null, name === 'copysvg' ? 'svg' : 'png')).then(() => true, (e) => (console.error('Board:', e.message), false));
       return tell('canvas:done', { name, ok: done });
     }
     if (name === 'action') listeners.forEach((fn) => fn({ id: item.id, action: id }));
+  });
+  listen('value', (v) => {
+    if (!item || v?.id !== item.id) return;
+    if (v.done || (typeof v.name === 'string' && Number.isFinite(v.value))) heardValue.forEach((fn) => fn(v));
   });
   listen('made', ({ job, data, error }) => {
     const waiting = jobs.get(job);
@@ -221,14 +228,19 @@ module.exports = (ctx) => {
     if (spec.svg && !spec.image) next.image = null;
     if (spec.svg && !spec.scene) next.scene = null;
     next.growing = !!spec.growing;
+    next.live = !!spec.live;
+    if (spec.scene) next.parts = spec.parts || null;
+    next.talks = !!spec.talks && (spec.scene ? true : next.talks);
     next.at = Date.now();
     item = next;
+    if (!before) heardChange.forEach((fn) => fn(next));
+    if (!next.growing && !next.live) heardDone.forEach((fn) => fn(next));
     if (!next.growing) used();
     open().then(() => {
       if (item !== next) return; // something newer took its place
       appear();
-      const { kind, title, svg, image, scene, waiting, actions, place, growing } = next;
-      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing });
+      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks } = next;
+      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks });
     });
     return id;
   }
@@ -248,6 +260,7 @@ module.exports = (ctx) => {
   function close(id) {
     if (!item || (id != null && item.id !== String(id))) return false;
     item = null;
+    heardChange.forEach((fn) => fn(null));
     tell('canvas:close');
     setTimeout(() => item || !watch || vanish(), 600); // in case the page does not say when it has faded
     return true;
@@ -259,10 +272,10 @@ module.exports = (ctx) => {
   };
 
   /** The drawing with its typeface inside, so that it looks the same anywhere. */
+  const nunito = () => (font ||= fs.readFileSync(path.join(ctx.ROOT, 'assets', 'nunito.woff2')).toString('base64'));
   function portable(svg) {
     if (!/Nunito/.test(svg) || /@font-face/.test(svg)) return svg;
-    font ||= fs.readFileSync(path.join(ctx.ROOT, 'assets', 'nunito.woff2')).toString('base64');
-    return svg.replace(/(<svg\b[^>]*>)/, `$1<style>@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:200 1000}</style>`);
+    return svg.replace(/(<svg\b[^>]*>)/, `$1<style>@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${nunito()}) format('woff2');font-weight:200 1000}</style>`);
   }
 
   /** The picture as a PNG, a diagram at twice its size. */
@@ -295,11 +308,37 @@ module.exports = (ctx) => {
     };
   }
 
+  /** What a page is made of: the scenes of an explanation, or the one drawing. */
+  function leaves(it, look) {
+    if (!it.svg) throw new Error('only a drawing can be saved like this');
+    return it.pages?.(look) || [{ scene: it.scene, svg: it.svg }];
+  }
+
+  /** Printed by a window of its own in which no script can run. */
+  async function pdf(it) {
+    const { BrowserWindow } = require('electron');
+    const pages = leaves(it, { dark: false, still: true }), [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(pages[0].svg) || [0, 960, 540];
+    const file = path.join(app.getPath('temp'), `bob-board-${process.pid}-${++count}.html`);
+    await fs.promises.writeFile(file, printPage({ title: it.title, pages }, nunito()), { mode: 0o600 });
+    const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+    try {
+      await page.loadFile(file);
+      const tall = Number(h) > Number(w) * 1.05;
+      return await page.webContents.printToPDF({ printBackground: true, preferCSSPageSize: false, landscape: !tall, pageSize: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 } });
+    } finally {
+      page.destroy();
+      fs.promises.unlink(file).catch(() => {});
+    }
+  }
+
+  const html = (it) => webPage({ title: it.title || 'A board from Bob', talks: it.talks, source: it.source, dark, accent: settings.get('accent'), pages: leaves(it, { dark }) }, nunito());
+
   /** @returns the path of the file in Pictures/Bob */
   async function save(id, as = 'png') {
-    const { title, svg } = wanted(id);
-    const data = as === 'svg' && svg ? portable(svg) : await png(id);
-    const dir = path.join(app.getPath('pictures'), 'Bob'), ext = as === 'svg' && svg ? 'svg' : 'png';
+    const it = wanted(id), { title, svg } = it;
+    const make = { svg: () => svg && portable(svg), pdf: () => pdf(it), html: () => html(it) }[as];
+    const own = make && (await make()), data = own || (await png(id));
+    const dir = path.join(app.getPath('pictures'), 'Bob'), ext = own ? as : 'png';
     await fs.promises.mkdir(dir, { recursive: true });
     for (let n = 1; ; n++) {
       const file = path.join(dir, `${fileName(title)}${n > 1 ? ` (${n})` : ''}.${ext}`);
@@ -332,6 +371,17 @@ module.exports = (ctx) => {
     isDark: () => dark,
     accent: () => settings.get('accent'),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
+    /** For the parts that play or change what is on it. */
+    tell: (channel, data) => void open().then(() => item && tell(channel, data)),
+    listen,
+    onChange: (fn) => (heardChange.add(fn), () => heardChange.delete(fn)),
+    onValue: (fn) => (heardValue.add(fn), () => heardValue.delete(fn)),
+    /** What can be dragged on it: [{ name, min, max, value }] */
+    handles: () => (item?.scene?.items || []).filter((it) => it.knob).map((it) => it.knob),
+    pull: (name, value) => item && heardValue.forEach((fn) => fn({ id: item.id, name, value })),
+    /** The typeface, for drawings that are shown elsewhere. */
+    font: nunito,
+    onDone: (fn) => (heardDone.add(fn), () => heardDone.delete(fn)),
     onLook: (fn) => (heardLook.add(fn), () => heardLook.delete(fn)),
     warm: open,
   };

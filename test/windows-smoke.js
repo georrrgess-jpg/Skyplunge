@@ -414,6 +414,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     input.speed = 'fast';
 
     if (parts.tasks) await require('./windows-tasks')({ check, parts, talk, input, eyes, backend });
+    if (parts.explain) await require('./windows-visuals')({ check, parts, agent, input, eyes, backend, windows });
 
     // A diagram on the board: written in one reply, the focus stays where it was, his own screenshots do not show it.
     const focusBefore = input.foregroundTitle();

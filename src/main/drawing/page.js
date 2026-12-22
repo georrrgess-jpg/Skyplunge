@@ -9,6 +9,15 @@ const EDGE = 1.9;
 /** An icon in a square of `size` around a middle. */
 const icon = (name, x, y, size, colour, { sw = 2 } = {}) => path(ICONS[name], { stroke: colour, sw, k: [Number((x - size / 2).toFixed(2)), Number((y - size / 2).toFixed(2)), Number((size / 24).toFixed(4))] });
 
+/** The soft shadow under something that lies on the paper: a few faint sheets, as a blur is slow to move and lost in some programs. */
+const lift = (t, x, y, w, h, r, k = 1) => [[7, 9, 0.022], [3.5, 5, 0.035], [1, 2, 0.06]].map(([by, down, o]) => rect(x - by, y - by + down, w + by * 2, h + by * 2, r + by, { fill: t.shade, o: Number((o * k * (t.dark ? 4 : 1)).toFixed(3)) }));
+
+/** A colour with light on it: a touch paler at the top left. @param c as for theme.colour  @param deep dark enough for white words */
+function sheen(scene, c, { deep = false, down = false } = {}) {
+  const t = scene.theme, base = deep ? t.deep(c) : t.chip(c), name = `sheen${deep ? 'd' : ''}${down ? 'v' : ''}${base.slice(1)}`;
+  return scene.gradient(name, [t.mix(base, '#ffffff', deep ? 0.08 : 0.16), base], down ? { x2: 0, y2: 1 } : { x2: 1, y2: 1 });
+}
+
 /** A line through points, with round corners. */
 function route(points, r = 10) {
   const f = (v) => Number(v.toFixed(1));
@@ -108,10 +117,19 @@ function finish(scene, { title = '', sub = '', source = '', w, h, min = 0 }) {
     scene.item('source', { x: MARGIN, y }, words(small, 0, small.h / 2, { a: 'start', fill: t.soft }));
     y += small.h - 4;
   }
-  return { w: Math.ceil(width + MARGIN * 2), h: Math.ceil(y + MARGIN - 2), paper: t.paper, title, items: scene.items, fills: scene.fills };
+  return { w: Math.ceil(width + MARGIN * 2), h: Math.ceil(y + MARGIN - 2), paper: t.paper, title, items: scene.items, fills: scene.fills, ...(scene.motion.length ? { motion: scene.motion } : {}) };
 }
 
 /** Colours that run from one to another, for things that follow each other. */
-const ramp = (t, i, n) => t.mix(t.hues[0], t.hues[t.order[0] === 'violet' ? 4 : 2], n > 1 ? i / (n - 1) : 0);
+const RAMPS = { coral: ['coral', 'pink', 'violet'], pink: ['pink', 'violet', 'blue'], violet: ['violet', 'blue', 'teal'], blue: ['blue', 'teal', 'green'], teal: ['teal', 'blue', 'violet'], gold: ['gold', 'coral', 'pink'] };
+const ramp = (t, i, n) => {
+  const [a, b, c] = RAMPS[t.order[0]].map((h) => t.colour(h)), k = n > 1 ? (i / (n - 1)) * 2 : 0;
+  return k <= 1 ? t.mix(a, b, k) : t.mix(b, c, k - 1);
+};
 
-module.exports = { ramp, MARGIN, EDGE, icon, route, head, arrow, legend, finish, rect, path, circle, text, words, wrap, widthOf };
+const LESS = /\b(?:costs?|expenses?|rent|bills?|prices?|fees?|time|commute|debt|stress|errors?|bugs?|waste|wait(?:ing)?|delays?|steps|clicks|emissions?|co2|minutes|hours|noise|risks?|churn|losses|loss|complaints?|returns?|refunds?|accidents?|downtime|unemployment|absences?)\b/i;
+const MORE = /\b(?:revenue|sales|turnover|profits?|orders|customers|clients|savings?|scores?|speed|users|visitors|visits|income|subscribers|followers|ratings?|members|sign-?ups|margin|growth|reach|sleep|conversion|satisfaction|wages?|salary|grades?|output)\b/i;
+/** Is it good news when this goes up or down? null where that is not known. */
+const better = (name, change) => (LESS.test(name) ? change < 0 : MORE.test(name) ? change > 0 : null);
+
+module.exports = { better, lift, sheen, ramp, MARGIN, EDGE, icon, route, head, arrow, legend, finish, rect, path, circle, text, words, wrap, widthOf };
