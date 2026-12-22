@@ -18,6 +18,10 @@ const CLOSES = /^(?:done|ask|ignore|plan|step|resume)\b/i;
 // Interrupted, these have not begun yet; anything else may be half done.
 const WHOLE = new Set(['click', 'double', 'right', 'middle', 'press', 'move', 'wait', 'expect', 'until']);
 
+// Keys that only move about: they cannot agree to anything, so no harm is done when one of them lands on a question.
+const MOVES = /^\s*(?:key(?:\s+(?:(?:ctrl|shift)\+)*(?:(?:arrow)?(?:up|down|left|right)|page(?:up|down)|pg(?:up|dn)|home|end|tab))+|wait\b.*)\s*$/i;
+const NOW_AND_THEN = 4; // such rounds look at the screen only every so often
+
 const clip = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
@@ -156,7 +160,8 @@ class Rounds {
 
   /**
    * After each round: the same window has to be in front, and something has to
-   * have happened. Rounds with a check of their own are only held to that.
+   * have happened. Rounds with a check of their own are only held to that, and
+   * where all of it is moving about, a look every few rounds is enough.
    * @returns what is odd, or ''
    */
   async check({ agent, signal, acts }) {
@@ -164,7 +169,8 @@ class Rounds {
     const acted = acts.length > (this.acts || 0) || this.lines.some((l) => /^\s*(?:type|cell)\b/i.test(l)); // copying, looking things up and the like never show
     this.acts = acts.length;
     const own = this.lines.some((l) => /^\s*(?:expect|until)\b/i.test(l));
-    if (!own) {
+    const moves = this.lines.every((l) => MOVES.test(l)), skip = moves && this.look && this.at % NOW_AND_THEN > 0;
+    if (!own && !skip) {
       const t0 = Date.now();
       await agent.settle({ quiet: 50, max: this.patience(), idle: 60 }, signal);
       this.waits.push(Date.now() - t0);
@@ -172,14 +178,14 @@ class Rounds {
     const front = agent.front();
     if (!this.home) this.home = { id: front?.id, kind: kind(front), title: front?.title };
     else if (front && !this.belongs(front)) return `“${clip(front.title, 60)}” came to the front.`;
-    if (own || this.at === this.count) return '';
+    if (own || skip || this.at === this.count) return '';
     const look = screen.look ? await screen.look() : (await screen.grab()).look; // nobody needs the picture itself
     const still = !!(look && this.look?.length === look.length && !differs(this.look, look));
     this.look = look;
     this.still = still ? (this.still || 0) + 1 : 0;
     if (!still) this.moved = this.moved || this.at > 1;
     // Where it did show before, one round without a trace is odd enough.
-    return acted && this.still && (this.moved || this.still > 1) ? 'The screen did not change in that round.' : '';
+    return acted && this.still && (this.moved || this.still > 1) ? `The screen did not change in ${moves ? 'the last rounds' : 'that round'}.` : '';
   }
 
   /** The first two rounds show how long the screen needs. Where it never comes to rest, as next to a film, waiting is no use. */

@@ -327,8 +327,8 @@ test('a round looks without taking a whole picture, and waits only as long as th
   r.screen.grab = async () => (grabs++, grab());
   r.screen.look = async () => new Uint8Array(400).fill(++looks * 20);
   r.screen.settle = ({ max, idle }) => (idle === 60 ? (waits.push(max), sleep(100)) : sleep(5)); // each round takes 100 ms to come to rest
-  r.script.push({ text: 'repeat 6\nkey down\nend\ndone Down.\n' });
-  await go(r, 'go down six rows');
+  r.script.push({ text: 'repeat 6\nkey ctrl+d\nend\ndone Gone.\n' });
+  await go(r, 'delete six rows');
   assert.equal(grabs, 1, 'only the one for the model');
   assert.equal(looks, 5);
   assert.deepEqual(waits.slice(0, 2), [700, 700]);
@@ -337,6 +337,32 @@ test('a round looks without taking a whole picture, and waits only as long as th
   assert.equal(patience(710, 705), 120, 'next to a film it never comes to rest, so it is not waited for every time');
   assert.equal(patience(100, 200, 310), 465, 'one that takes longer gets longer');
   assert.equal(patience(20, 690), 700);
+});
+
+test('rounds that only move about do not wait for the screen each time, but still notice a standstill and another window', async (t) => {
+  const run = async (body, { onKey = () => {}, rounds = 20 } = {}) => {
+    const r = rig(t);
+    await r.talk.start();
+    const n = { keys: 0, looks: 0, waits: 0, shown: 0 };
+    r.input.windows = [{ id: 1, title: 'list.txt - Notepad', exe: 'notepad', front: true }];
+    r.input.onKey = () => (n.keys++, n.shown++, onKey(r, n));
+    r.screen.look = async () => (n.looks++, new Uint8Array(400).fill((n.shown % 12) * 20));
+    r.screen.settle = ({ idle }) => (idle === 60 && n.waits++, sleep(2));
+    r.script.push({ text: `repeat ${rounds}\n${body}\nend\ndone ok\n` });
+    await go(r, 'go down the list');
+    return { r, ...n };
+  };
+  const light = await run('key shift+down');
+  assert.deepEqual([light.keys, light.r.requests.length], [20, 1]);
+  assert.ok(light.looks <= 5 && light.waits <= 6, `${light.looks} looks and ${light.waits} waits for 20 rounds`);
+  // Enter could agree to something, and so could a letter, so there every round is looked at.
+  for (const body of ['key down\nkey enter', 'key y', 'key delete', 'key tab\ntype x', 'key alt+down']) assert.equal((await run(body, { rounds: 6 })).looks, 5, body);
+  const end = await run('key down', { onKey: (_r, n) => (n.shown = Math.min(n.keys, 6)) });
+  assert.ok(end.keys <= 12, `${end.keys} keys, of which 6 did something`);
+  assert.match(end.r.lastText(), /did not change in the last rounds/);
+  const other = await run('key down', { onKey: (r, n) => n.keys === 6 && (r.input.windows = [{ id: 9, title: 'Save changes?', exe: 'other', front: true }]) });
+  assert.equal(other.keys, 6, 'at once');
+  assert.match(other.r.lastText(), /“Save changes\?” came to the front.*paused before round 7 of 20/);
 });
 
 test('a different message each time names everybody, or asks each time; a no ends it', async (t) => {
