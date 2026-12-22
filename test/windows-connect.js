@@ -39,7 +39,10 @@ module.exports = async ({ app, settings, parts, home, windows, talk }) => {
     tls.connect = (o) => real(o.host === 'localhost' ? { ...o, ca: made.cert, port: o.port === 993 ? imap.port : smtp.port } : o);
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 15).toISOString().replace(/[-:]|\.\d+/g, '');
     net.fetch = (url, o) => (String(url).startsWith('https://calendar.google.com/') ? Promise.resolve(new Response(`BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Dentist\r\nDTSTART:${day}\r\nDURATION:PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR`)) : through(url, o));
-    settings.set({ onboarded: true }); // else the introduction comes first
+    settings.set({ onboarded: true });
+    await sleep(2500);
+    windows().home?.close(); // it has the introduction in it
+    await sleep(400);
     home.open('connections');
     for (let i = 0; i < 200 && !(windows().home && !windows().home.webContents.isLoading()); i++) await sleep(50);
     const page = windows().home.webContents, js = (s) => page.executeJavaScript(s);

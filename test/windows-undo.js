@@ -119,7 +119,12 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
       await sleep(1000);
       const slow = Date.now(), first = await inside.watch.uia.text(pad().id); // a slow machine needs its time for the first look
       console.log(`note  the first look at its text took ${Date.now() - slow} ms: ${JSON.stringify(first)}`);
-      await say('Say hello in the letter', 'key ctrl+end', 'wait 1000', 'type , hello there');
+      const { textOf, did } = Object.getPrototypeOf(inside.watch), seen = [], from = Date.now();
+      inside.watch.textOf = async function (w) { const t = await textOf.call(this, w); seen.push(`${Date.now() - from} text ${w.id} ${t.slice?.(0, 8)}`); return t; };
+      inside.watch.did = function (c) { seen.push(`${Date.now() - from} did ${c.op} in ${this.front()?.id} ${this.front()?.title}, known: ${JSON.stringify([...this.typed].map(([k, v]) => [k, v.first?.slice?.(0, 8), !!v.step]))}`); return did.call(this, c); };
+      const answer = await say('Write hello in the letter', 'key ctrl+end', 'wait 1000', 'type , hello there');
+      console.log(`note  ${answer?.text || JSON.stringify(answer)}: ${seen.join(' / ')}; the letter now: ${JSON.stringify(await inside.watch.uia.text(pad().id))}`);
+      delete inside.watch.textOf, delete inside.watch.did;
       check('he can see what he typed', inside.journal.jobs[0].steps.some((s) => s.op === 'typed' && s.after), JSON.stringify(inside.journal.jobs[0].steps).slice(0, 300));
       const words = await inside.watch.uia.text(pad().id);
       said = await undo();
