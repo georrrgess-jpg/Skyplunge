@@ -96,6 +96,23 @@ class Uia {
     return null;
   }
 
+  /** Whether anything in view carries one of these texts, whatever kind of thing it is. */
+  async sees(hwnd, names) {
+    const all = await this.ask({ kind: 'named', hwnd, names, partly: true, types: [] }, 1500);
+    return Array.isArray(all) && all.length > 0;
+  }
+
+  /** The text of a page, document or terminal, or '' when the program doesn't share it. */
+  async text(hwnd) {
+    const r = await this.ask({ kind: 'text', hwnd }, 3000);
+    return typeof r === 'string' ? r.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
+  }
+
+  /** What has the keyboard, as { name, type }, or null when Windows can't say. */
+  focused() {
+    return this.ask({ kind: 'focus' });
+  }
+
   /** true, false, or null when Windows can't say. */
   async focusedIsEditable() {
     const r = await this.ask({ kind: 'focus' });

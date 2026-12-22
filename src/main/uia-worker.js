@@ -27,6 +27,8 @@ const FromPoint = koffi.proto('int32 __stdcall UiaFromPoint(void *self, UIA_POIN
 const Focused = koffi.proto('int32 __stdcall UiaFocused(void *self, _Out_ void **el)');
 const GetStr = koffi.proto('int32 __stdcall UiaGetStr(void *self, _Out_ void **s)');
 const GetInt = koffi.proto('int32 __stdcall UiaGetInt(void *self, _Out_ int32 *v)');
+const GetPattern = koffi.proto('int32 __stdcall UiaGetPattern(void *self, int32 id, _Out_ void **pattern)');
+const GetText = koffi.proto('int32 __stdcall UiaGetText(void *self, int32 max, _Out_ void **s)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
 function guid(s) {
@@ -41,7 +43,8 @@ function guid(s) {
 
 // vtable slots from UIAutomationClient.h
 const AUTOMATION = { ElementFromHandle: 6, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, ElementFromPoint: 7, GetFocusedElement: 8 };
-const ELEMENT = { FindAll: 6, BoundingRectangle: 43, ControlType: 21, Name: 23, IsEnabled: 28, IsPassword: 35, IsOffscreen: 38 };
+const TEXT = { DocumentRange: 7, GetText: 12 }; // IUIAutomationTextPattern, IUIAutomationTextRange
+const ELEMENT = { FindAll: 6, GetCurrentPattern: 16, BoundingRectangle: 43, ControlType: 21, Name: 23, IsEnabled: 28, IsPassword: 35, IsOffscreen: 38 };
 
 function method(obj, slot, proto) {
   const vtable = koffi.decode(obj, 'void *');
@@ -57,6 +60,69 @@ function readString(el, slot) {
   const text = n ? String.fromCharCode(...koffi.decode(out[0], koffi.array('uint16', Math.min(n, 200)))) : '';
   SysFreeString(out[0]);
   return text;
+}
+
+function takeString(s) {
+  // Through a buffer: spreading a long page into one call would overflow the stack.
+  const n = SysStringLen(s);
+  const text = n ? Buffer.from(koffi.decode(s, koffi.array('uint8', n * 2, 'Typed'))).toString('utf16le') : '';
+  SysFreeString(s);
+  return text;
+}
+
+/** All the text an element shares through its text pattern, or ''. */
+function patternText(el, max) {
+  const pattern = [null], range = [null], s = [null];
+  try {
+    if (method(el, ELEMENT.GetCurrentPattern, GetPattern)(el, 10014, pattern) !== 0 || !pattern[0]) return '';
+    if (method(pattern[0], TEXT.DocumentRange, Focused)(pattern[0], range) !== 0 || !range[0]) return '';
+    if (method(range[0], TEXT.GetText, GetText)(range[0], max, s) !== 0 || !s[0]) return '';
+    return takeString(s[0]);
+  } finally {
+    for (const o of [range[0], pattern[0]]) if (o) release(o);
+  }
+}
+
+/** Runs `use` on what is inside `root` and has this property value, biggest first. */
+function largest(root, property, value, use) {
+  const condition = [null], found = [null], kept = [];
+  try {
+    if (method(uia, AUTOMATION.CreatePropertyCondition, PropertyIs)(uia, property, value, condition) !== 0) return '';
+    if (method(root, ELEMENT.FindAll, FindAll)(root, 4, condition[0], found) !== 0 || !found[0]) return '';
+    for (let i = 0, n = Math.min(readInt(found[0], 3), 60); i < n; i++) {
+      const el = [null], r = {};
+      if (method(found[0], 4, GetElement)(found[0], i, el) !== 0 || !el[0]) continue;
+      const shown = method(el[0], ELEMENT.BoundingRectangle, GetRect)(el[0], r) === 0 && !readInt(el[0], ELEMENT.IsOffscreen);
+      kept.push({ el: el[0], area: shown ? (r.right - r.left) * (r.bottom - r.top) : 0 });
+    }
+    kept.sort((a, b) => b.area - a.area);
+    for (const { el, area } of kept) {
+      const text = area > 0 && !readInt(el, ELEMENT.IsPassword) && use(el);
+      if (text) return text;
+    }
+    return '';
+  } finally {
+    for (const { el } of kept) release(el);
+    for (const o of [found[0], condition[0]]) if (o) release(o);
+  }
+}
+
+/** The text of the page or document in a window. */
+function textOf(hwnd, max = 120000) {
+  const root = [null];
+  if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return '';
+  const int = (value) => ({ vt: 3, r1: 0, r2: 0, r3: 0, value, pad: 0 });
+  const yes = { vt: 11, r1: 0, r2: 0, r3: 0, value: 0xffff, pad: 0 };
+  const use = (el) => {
+    const text = patternText(el, max);
+    return text.trim() ? text : '';
+  };
+  try {
+    // A document first, then an edit box, then anything that shares text, such as a terminal.
+    return largest(root[0], 30003, int(50030), use) || largest(root[0], 30003, int(50004), use) || largest(root[0], 30040, yes, use);
+  } finally {
+    release(root[0]);
+  }
 }
 
 function readInt(el, slot) {
@@ -136,6 +202,7 @@ parentPort.on('message', ({ id, kind, x, y, hwnd, bottom, names, partly, types }
   let result = null;
   try {
     if (uia && kind === 'tabs') result = tabs(hwnd, bottom);
+    else if (uia && kind === 'text') result = textOf(hwnd);
     else if (uia && kind === 'named') result = named(hwnd, names, partly, types);
     else if (uia) {
       const out = [null];

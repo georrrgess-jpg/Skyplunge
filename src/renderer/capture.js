@@ -70,7 +70,8 @@ function changed(a, b) {
   return n / (a.length / 4);
 }
 
-async function settle({ quiet = 110, max = 1100, expectChange = false }) {
+/** @param idle how long to wait for a first change; without one, nothing is going to happen */
+async function settle({ quiet = 110, max = 1100, expectChange = false, idle = Math.max(quiet, 140) }) {
   need();
   const start = performance.now();
   let prev = thumb(), still = start, moved = false;
@@ -84,7 +85,7 @@ async function settle({ quiet = 110, max = 1100, expectChange = false }) {
     }
     prev = next;
     // Nothing visible yet: give a new window longer to appear than a click.
-    const patience = moved ? quiet : expectChange ? max * 0.7 : Math.max(quiet, 170);
+    const patience = moved ? quiet : expectChange ? max * 0.7 : idle;
     if (now - still >= patience || now - start >= max) return moved;
   }
 }

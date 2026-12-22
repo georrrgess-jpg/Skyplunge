@@ -3,6 +3,7 @@
 // runs the moment its newline arrives, while the rest is still streaming.
 
 const { pullStyle } = require('./ink');
+const { isRange } = require('./markup');
 
 const MODIFIERS = new Set(['ctrl', 'shift', 'alt', 'win']);
 
@@ -75,6 +76,43 @@ function parseLine(raw) {
     case 'key':
       if (!rest.trim()) throw new Error('no key given');
       return { op, combos: rest.trim().split(/\s+/).map((c) => c.toLowerCase().split('+').filter(Boolean)) };
+    case 'tab': {
+      const name = rest.trim().replace(/^["']|["']$/g, '');
+      const keys = { '': 'tab', next: 'ctrl+tab', previous: 'ctrl+shift+tab', last: 'ctrl+9', new: 'ctrl+t', close: 'ctrl+w', reopen: 'ctrl+shift+t' };
+      const combo = /^[1-8]$/.test(name) ? `ctrl+${name}` : Object.hasOwn(keys, name.toLowerCase()) ? keys[name.toLowerCase()] : null;
+      if (combo) return { op: 'key', combos: [combo.split('+')] };
+      const close = /^close\s+(.+)$/i.exec(name);
+      return { op, act: close ? 'close' : 'switch', name: close ? close[1] : name };
+    }
+    case 'cell': {
+      const range = rest.trim();
+      if (!isRange(range)) throw new Error('cell needs a place such as B7, A1:C10 or Sheet2!A1');
+      return { op, range };
+    }
+    case 'fill': {
+      const m = /^\s*((?:'[^']+'!)?[^\s\\|]+)(?:\s|\\t)([^]*)$/.exec(rest);
+      const at = m && isRange(m[1]) ? m[1] : null;
+      const text = unescapeText(at ? m[2] : rest);
+      if (!text.trim()) throw new Error('fill needs a cell and then what goes in it');
+      return { op, at, text };
+    }
+    case 'write':
+    case 'paste':
+      if (op === 'paste' && !rest.trim()) return { op: 'key', combos: [['ctrl', 'v']] };
+      if (!rest.trim()) throw new Error('nothing to write');
+      return { op, text: unescapeText(rest) };
+    case 'read': {
+      const what = rest.trim().toLowerCase();
+      return { op, part: Math.max(1, Math.floor(Number(what)) || 1), selection: /^select/.test(what) };
+    }
+    case 'until': {
+      const names = rest.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
+      if (!names.length) throw new Error('until needs the words to wait for');
+      return { op, names: names.slice(0, 5) };
+    }
+    case 'file':
+      if (!rest.trim()) throw new Error('file needs a name');
+      return { op, name: rest.trim() };
     case 'wait':
       return { op, ms: Math.max(0, Math.min(10000, num(rest.trim() || '500'))) };
     case 'open':
@@ -120,6 +158,11 @@ function parseLine(raw) {
       return { op, points: points.slice(0, 400), ...drawn(rest.slice(m[0].length)) };
     }
     case 'note':
+      if (!/^\s*\d+[\s,]+\d+\s/.test(rest)) {
+        if (!rest.trim()) throw new Error('note needs a fact');
+        return { op, text: unescapeText(rest.trim()) };
+      }
+    // falls through: "note 100 200 words" is a bubble
     case 'bubble':
     case 'text': {
       const { nums, tail } = splitArgs(rest, 2);
@@ -153,9 +196,11 @@ function parseLine(raw) {
 
 // Turns streamed text into complete lines.
 class LineStream {
-  constructor(onLine) {
+  /** @param onLong told once when a long piece of writing has begun */
+  constructor(onLine, onLong) {
     this.buffer = '';
     this.onLine = onLine;
+    this.onLong = onLong;
   }
 
   // Long text starts appearing while the model is still writing it.
@@ -176,6 +221,10 @@ class LineStream {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i + 1);
       this.onLine(line);
+    }
+    if (this.onLong && this.buffer.length > 60) {
+      const m = /^(write|fill|paste) /.exec(this.buffer);
+      if (m && this.told !== m[1]) this.onLong((this.told = m[1]));
     }
     this.flushTyping();
   }

@@ -7,7 +7,7 @@ const backend = process.platform === 'win32' ? require('./win32') : require('./l
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TAKEOVER_PX = 40;
-const GLIDE_MS = { instant: 0, fast: 110, balanced: 230, slow: 520 };
+const GLIDE_MS = { instant: 0, fast: 60, balanced: 160, slow: 440 };
 
 class Aborted extends Error {
   constructor(why = 'aborted') {
@@ -37,6 +37,12 @@ class Input extends EventEmitter {
     if (this.timer) return;
     this.expected = backend.cursor();
     this.timer = setInterval(() => this.poll(), process.platform === 'win32' ? 12 : 60);
+  }
+
+  /** Windows rounds short waits up to 16 ms unless asked not to. Only while working, as it costs battery. */
+  hurry(on) {
+    this.hurrying = Math.max(0, (this.hurrying || 0) + (on ? 1 : -1));
+    if (this.hurrying === (on ? 1 : 0)) backend.fineTimers?.(on);
   }
 
   stopWatching() {

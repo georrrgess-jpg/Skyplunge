@@ -39,6 +39,14 @@ const KEYS = [
   [/^copy(?: that| this| it)?$/i, 'ctrl+c', 'Copied'],
   [/^cut(?: that| this| it)?$/i, 'ctrl+x', 'Cut'],
   [/^save(?: that| this| it)?$/i, 'ctrl+s', 'Saved'],
+  [/^(?:bold|make (?:the |that |this )(?:selected |selection )?(?:text )?bold)(?: that| this| it)?$/i, 'ctrl+b', 'Made it bold', { late: true, words: true }],
+  [/^(?:italici[sz]e|make (?:that|this) italic)(?: that| this| it)?$/i, 'ctrl+i', 'Made it italic', { late: true, words: true }],
+  [/^(?:underline|make (?:that|this) underlined)(?: that| this| it)$/i, 'ctrl+u', 'Underlined it', { late: true, words: true }],
+  [/^print(?: (?:this|it|that|(?:the |this )(?:page|document|sheet|email)))?$/i, 'ctrl+p', 'Opened the print window', { late: true }],
+  [/^(?:snap|put|move|push) (?:the |this |that )?(?:window |app )?(?:(?:to|on) the )?left(?: (?:half|side))?(?: of (?:the|my) screen)?$/i, 'win+left', 'Moved it to the left', { solo: true }],
+  [/^(?:snap|put|move|push) (?:the |this |that )?(?:window |app )?(?:(?:to|on) the )?right(?: (?:half|side))?(?: of (?:the|my) screen)?$/i, 'win+right', 'Moved it to the right', { solo: true }],
+  [/^(?:switch windows?|(?:go|switch) (?:back )?to the (?:last|previous|other) (?:window|app))$/i, 'alt+tab', 'Switched windows'],
+  [/^(?:show|open)(?: me)? (?:my |the )?clipboard(?: history)?$/i, 'win+v', 'Opened the clipboard history'],
   [/^(?:scroll|go) (?:back )?(?:up )?to the top(?: of (?:the|this) page)?$/i, 'ctrl+home', 'Went to the top'],
   [/^(?:scroll|go) (?:down )?to the (?:bottom|end)(?: of (?:the|this) page)?$/i, 'ctrl+end', 'Went to the bottom'],
   [/^zoom in(?: a (?:bit|little))?$/i, 'ctrl+=', 'Zoomed in', { page: true }],
@@ -58,11 +66,22 @@ const SITES = {
   instagram: 'https://www.instagram.com', amazon: 'https://www.amazon.com', github: 'https://github.com', chatgpt: 'https://chatgpt.com',
   wikipedia: 'https://www.wikipedia.org', tiktok: 'https://www.tiktok.com', linkedin: 'https://www.linkedin.com', twitch: 'https://www.twitch.tv',
   ebay: 'https://www.ebay.com', whatsapp: 'https://web.whatsapp.com', pinterest: 'https://www.pinterest.com', canva: 'https://www.canva.com',
+  'google forms': 'https://forms.google.com', 'google meet': 'https://meet.google.com', 'google keep': 'https://keep.google.com', 'google translate': 'https://translate.google.com',
+  'google photos': 'https://photos.google.com', 'google news': 'https://news.google.com', 'google scholar': 'https://scholar.google.com', gemini: 'https://gemini.google.com',
+  'stack overflow': 'https://stackoverflow.com', stackoverflow: 'https://stackoverflow.com', 'hacker news': 'https://news.ycombinator.com', npm: 'https://www.npmjs.com', gitlab: 'https://gitlab.com',
+  notion: 'https://www.notion.so', trello: 'https://trello.com', figma: 'https://www.figma.com', slack: 'https://app.slack.com', dropbox: 'https://www.dropbox.com', asana: 'https://app.asana.com',
+  outlook: 'https://outlook.live.com/mail/', onedrive: 'https://onedrive.live.com', 'microsoft teams': 'https://teams.microsoft.com', perplexity: 'https://www.perplexity.ai', spotify: 'https://open.spotify.com',
 };
+// A fresh file, straight away.
+const FRESH = { doc: ['docs', 'Google Doc'], document: ['docs', 'Google Doc'], docs: ['docs', 'Google Doc'], sheet: ['sheets', 'Google Sheet'], sheets: ['sheets', 'Google Sheet'], spreadsheet: ['sheets', 'Google Sheet'], slide: ['slides', 'Google Slides deck'], slides: ['slides', 'Google Slides deck'], presentation: ['slides', 'Google Slides deck'], form: ['forms', 'Google Form'] };
+const FOLDERS = /^(?:the |my )?(downloads|documents|desktop|pictures|videos|music)(?: folder)?$/i;
 const SEARCHES = {
   youtube: 'https://www.youtube.com/results?search_query=', google: 'https://www.google.com/search?q=', amazon: 'https://www.amazon.com/s?k=',
   reddit: 'https://www.reddit.com/search/?q=', wikipedia: 'https://en.wikipedia.org/w/index.php?search=', 'google maps': 'https://www.google.com/maps/search/', maps: 'https://www.google.com/maps/search/',
+  github: 'https://github.com/search?type=repositories&q=', 'stack overflow': 'https://stackoverflow.com/search?q=', npm: 'https://www.npmjs.com/search?q=', 'google scholar': 'https://scholar.google.com/scholar?q=',
+  'google images': 'https://www.google.com/search?udm=2&q=', 'google news': 'https://news.google.com/search?q=', gmail: 'https://mail.google.com/mail/u/0/#search/', 'google drive': 'https://drive.google.com/drive/search?q=', mdn: 'https://developer.mozilla.org/en-US/search?q=',
 };
+const PLACES = Object.keys(SEARCHES).sort((a, b) => b.length - a.length).join('|');
 
 const bare = (name) => name.toLowerCase().replace(/^(?:(?:the|my|a|up) )+/, '').replace(/ (?:app|application|program|website|site|folder|window)$/, '').trim();
 
@@ -99,6 +118,8 @@ const titled = (name) => SPELLED[name] || (/\./.test(name) ? name : name.replace
 const openStep = (name, extra) => ({ kind: 'open', doing: `Opening ${name}`, note: `Opened ${name}`, ...extra });
 const searchStep = (q, url, where = '') => ({ kind: 'open', target: url + encodeURIComponent(q), solo: true, doing: `Searching ${where ? `${where} ` : ''}for ${quote(q)}`, note: `Searched ${where ? `${where} ` : ''}for “${quote(q)}”` });
 
+// "Switch to dark mode" is about the app itself.
+const INSIDE = /\b(?:mode|theme|view|language|account|profile|layer|sheet|page|slide|landscape|portrait|one|settings|home|messages|search|files|photos|calendar|mail|english|french|spanish|german)\b/i;
 const NOT_A_NAME = /\b(and|then|in|on|with|to|new|file|link|first|second|next|this|that|it)\b/i;
 
 const GENERIC = /^(?:link|file|files|task|tasks|phone|media|player|video|image|picture|photo|document|email|mail|message|page|folder|game|app|web|control|center|panel|tool|tools|editor|viewer|recorder|voice|sound|remote|connection|desktop|quick|support|help|home|search|security|update|user|cloud|one|project|report|list|item|result|article|post|chat|call|meeting|invite|attachment|download|menu|start|sheet|slide|presentation|notes?|new|first|last|next)$/i;
@@ -128,9 +149,9 @@ function opener(raw, { findApp, hasBrowser = () => false }) {
 function matchClause(text, env) {
   const t = clean(text);
   if (!t || t.length > 160) return null;
-  const { findApp, findWindow, inked } = env;
+  const { findApp, findWindow, inked, browsing } = env;
 
-  for (const [re, combo, note, options] of KEYS) if (re.test(t)) return [{ kind: 'key', combo, note, ...options }];
+  for (const [re, combo, note, options] of KEYS) if (re.test(t) && !(options?.words && inked?.())) return [{ kind: 'key', combo, note, ...options }];
 
   let m = CLOSE_TAB.exec(t);
   if (m) return [{ kind: 'key', combo: 'ctrl+w', note: 'Closed the tab', tab: true, files: true, closes: true, browser: (m[1] || m[2] || '').toLowerCase() }];
@@ -215,7 +236,7 @@ function matchClause(text, env) {
     return combo && !/^(ctrl\+alt\+delete|win\+l)$/.test(combo) ? [{ kind: 'key', combo, note: `Pressed ${combo.replace(/\+/g, ' + ')}`, late: true }] : null;
   }
 
-  m = /^(?:search|look on|look up on) (youtube|google maps|google|amazon|reddit|wikipedia|maps) for (.{2,120})$/i.exec(t) || /^(?:search|look) (?:for |up )(.{2,120}?) on (youtube|google maps|google|amazon|reddit|wikipedia|maps)$/i.exec(t);
+  m = new RegExp(`^(?:search|look on|look up on|check) (?:my )?(${PLACES}) for (.{2,120})$`, 'i').exec(t) || new RegExp(`^(?:search|look) (?:for |up )(.{2,120}?) (?:on|in) (?:my )?(${PLACES})$`, 'i').exec(t);
   if (m) {
     const [where, q] = Object.hasOwn(SEARCHES, m[1].toLowerCase()) ? [m[1], m[2]] : [m[2], m[1]];
     return [searchStep(q, SEARCHES[where.toLowerCase()], where)];
@@ -225,6 +246,19 @@ function matchClause(text, env) {
   if (inside && (/^(?:this|that|my|our|the|here)\b/i.test(inside[1]) || findApp(bare(inside[1])) || findWindow(bare(inside[1])))) return null;
   m = /^(?:google|search (?:google|the web|online|the internet) for|look up) (.{2,120})$/i.exec(t);
   if (m) return [searchStep(m[1], SEARCHES.google)];
+
+  // "Find revenue in this document" is the program's own search box.
+  m = /^(?:find|search for|look for) (?:the (?:word|phrase) )?["“]?(.{2,60}?)["”]? (?:on|in) (?:this|the) (?:page|document|doc|pdf|sheet|spreadsheet|file)$/i.exec(t) || /^search (?:this|the) (?:page|document|doc|pdf|sheet|spreadsheet|file) for (?:the (?:word|phrase) )?["“]?(.{2,60}?)["”]?$/i.exec(t);
+  if (m && !/^(?:the|a|an|my|all|any|every|where|out|it|this|that)\b/i.test(m[1])) return [{ kind: 'find', text: m[1], solo: true, doing: `Looking for ${quote(m[1])}`, note: `Searched here for “${quote(m[1])}”` }];
+
+  m = /^(?:open|make|create|start|give me|new)(?: me)?(?: up)? ?(?:an? )?(?:new |blank |empty )*google (docs?|document|sheets?|spreadsheet|slides?|presentation|form)$/i.exec(t);
+  if (m && /\b(?:new|blank|empty|make|create|start)\b/i.test(t) && !/^(?:open|start) google/i.test(t)) {
+    const [page, title] = FRESH[m[1].toLowerCase()];
+    return [{ kind: 'open', target: `https://${page}.new`, solo: true, doing: `Starting a new ${title}`, note: `Started a new ${title}` }];
+  }
+  m = /^(?:open|show|go to|pull up|bring up)(?: me)? (.{4,24})$/i.exec(t);
+  const folder = m && FOLDERS.exec(m[1]);
+  if (folder && !(folder[1].toLowerCase() === 'desktop')) return [{ kind: 'folder', name: folder[1].toLowerCase(), doing: `Opening your ${folder[1].toLowerCase()}`, note: `Opened ${folder[1].toLowerCase()}` }];
 
   m = /^(?:open|launch|start|open up|pull up|bring up|fire up)(?: up)? (.{2,60})$/i.exec(t) || /^(?:go to|head to|take me to|get me to|bring me to|navigate to|visit) (.{2,40} (?:in|on|with|using) (?:google |microsoft |mozilla )?(?:chrome|edge|brave|vivaldi|firefox))$/i.exec(t) || /^(?:head to|take me to|get me to|bring me to|navigate to|visit) (.{2,40})$/i.exec(t);
   if (m) {
@@ -240,6 +274,10 @@ function matchClause(text, env) {
     const name = bare(m[1]);
     const w = !NOT_A_NAME.test(name) && findWindow(name);
     if (w) return [{ kind: 'focus', window: w.id, name, doing: `Switching to ${name}`, note: `Switched to ${name}` }];
+    const site = siteFor(m[1]);
+    // An open tab beats a second copy of the same site.
+    if (site && !findApp(name) && name !== 'google' && browsing?.()) return [{ kind: 'tab', act: 'switch', name, orOpen: site, title: titled(name), doing: `Going to ${titled(name)}`, note: `Went to ${titled(name)}` }];
+    if (!site && !findApp(name) && browsing?.() && /^(?:switch|jump|flip)/i.test(t) && !NOT_A_NAME.test(name) && !INSIDE.test(name)) return [{ kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` }];
     // "Settings" or "home" may well mean something inside the current app.
     return /^(settings|home|messages|profile|search|files|photos|calendar|mail)$/.test(name) ? null : opener(m[1], env) && [opener(m[1], env)];
   }

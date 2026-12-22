@@ -3,7 +3,7 @@
 // handles it (this machine or the model), and state out to the interface.
 const EventEmitter = require('events');
 const { plan, planEarly, careFor, isStop, isUnfinished, clean } = require('./local');
-const { findWindow, isBrowser } = require('./apps');
+const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
@@ -71,6 +71,7 @@ class Session extends EventEmitter {
     this.env = {
       findApp: (n) => this.apps.find(n, 80),
       findWindow: (n, exact) => findWindow(this.input.listWindows(), n, exact),
+      browsing: () => this.input.listWindows().some(isBrowser),
       hasBrowser: (key) => !!(key && this.agent.browsers?.find?.(key)),
       inked: () => this.inked,
     };
@@ -184,6 +185,7 @@ class Session extends EventEmitter {
       this.screen.followCursor();
       this.screen.ensure().catch(() => {});
       this.socket.ready().catch(() => {});
+      this.agent.prepare();
     }
     this.stt.start().catch(() => {}); // no-op unless the connection was lost
     this.emit('hearing', true);
@@ -524,6 +526,7 @@ class Session extends EventEmitter {
     this.busy = (this.busy || 0) + 1;
     const job = this.chain.then(async () => {
       const done = [];
+      this.input.hurry?.(true);
       try {
         // One short line for the whole chain, said as the work begins.
         const spoken = steps.filter((s) => s.doing);
@@ -545,6 +548,7 @@ class Session extends EventEmitter {
         return { done, error: e.message, refused: e.refused, why: e.why };
       } finally {
         this.busy--;
+        this.input.hurry?.(false);
         if (early && this.active && !this.agent.running && !more) this.setState('ready');
       }
     });
@@ -552,16 +556,8 @@ class Session extends EventEmitter {
     return job;
   }
 
-  /** Brings a window to the front and makes sure it got there, so keys can't land elsewhere. */
-  async bring(id) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      this.input.focusWindow(id);
-      for (let i = 0; i < 12; i++) {
-        await sleep(25);
-        if (String(this.input.foreground()) === String(id)) return sleep(60); // let its text box take the cursor
-      }
-    }
-    throw new Error('Windows would not bring that window to the front');
+  bring(id) {
+    return this.agent.bring(id);
   }
 
   /** The browser a tab command is about, brought to the front if it isn't already. */
@@ -610,11 +606,22 @@ class Session extends EventEmitter {
       await press(step.combo);
       for (let i = 1; i < (step.repeat || 1); i++) await input.combo(step.combo.split('+'));
     } else if (step.kind === 'tab') {
-      const w = await this.browser();
-      if (!isBrowser(w)) throw new Error('the window in front is not a browser');
-      const tab = pickTab((await this.uia?.tabs(w.id, input.windowInfo(w.id))) || [], step.name, step.act === 'close');
-      // A middle click closes a tab without having to switch to it first.
-      await input.click(tab.x, tab.y, { button: step.act === 'close' ? 'middle' : 'left' });
+      const closing = step.act === 'close';
+      try {
+        await this.agent.goToTab(step.name, { closing, any: !!step.orOpen, whole: closing || !!step.orOpen || step.guess });
+      } catch (e) {
+        if (!step.orOpen || e.name === 'Aborted') throw e;
+        await this.agent.open(step.orOpen);
+        step.note = `Opened ${step.title}`;
+      }
+    } else if (step.kind === 'folder') {
+      await this.agent.openFolder(step.name);
+    } else if (step.kind === 'find') {
+      await press('ctrl+f');
+      await sleep(120);
+      if ((await this.uia?.focusedIsEditable()) === false) throw new Error('no search box opened');
+      await input.type(step.text);
+      await input.combo(['enter']);
     } else if (step.kind === 'paste') {
       if (step.into) {
         await this.bring(step.into);
@@ -658,23 +665,6 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'error', text: e.message, code: e.code });
     this.setState('error');
   }
-}
-
-/**
- * The one tab that fits the name. Two that fit equally well are for the user or the model to settle.
- * Part of a word is only a guess, so it is never enough to close something.
- */
-function pickTab(tabs, name, closing = false) {
-  if (!tabs.length) throw new Error('the browser tabs could not be read');
-  const wanted = name.toLowerCase().split(/\s+/);
-  let fits = tabs.filter((t) => {
-    const title = t.name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
-    return wanted.every((w) => title.includes(w));
-  });
-  if (!fits.length && !closing) fits = tabs.filter((t) => wanted.every((w) => w.length > 2 && t.name.toLowerCase().includes(w)));
-  if (!fits.length) throw new Error(`no tab matches “${name}”`);
-  if (fits.length > 1) throw new Error(`${fits.length} tabs match “${name}”; ask which one unless it is obvious`);
-  return fits[0];
 }
 
 /** "Took a screenshot", "Pasted it" to "Took a screenshot and pasted it" */

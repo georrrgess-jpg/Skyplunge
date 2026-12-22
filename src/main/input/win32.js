@@ -61,6 +61,10 @@ function send(buf) {
   }
 }
 
+const timeBeginPeriod = koffi.load('winmm.dll').func('uint32 __stdcall timeBeginPeriod(uint32 ms)');
+const timeEndPeriod = koffi.load('winmm.dll').func('uint32 __stdcall timeEndPeriod(uint32 ms)');
+const fineTimers = (on) => (on ? timeBeginPeriod : timeEndPeriod)(1);
+
 const VK = {
   ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5b, meta: 0x5b, cmd: 0x5b, super: 0x5b,
   enter: 0x0d, return: 0x0d, tab: 0x09, esc: 0x1b, escape: 0x1b, space: 0x20, backspace: 0x08,
@@ -223,4 +227,4 @@ function windowInfo(id) {
   return { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1], scale: (GetDpiForWindow(id) || 96) / 96 };
 }
 
-module.exports = { closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { fineTimers, closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

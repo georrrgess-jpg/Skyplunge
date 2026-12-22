@@ -17,6 +17,8 @@ const { Browsers } = require('./browsers');
 const { Weather, townFromZone } = require('./weather');
 const { Chat } = require('./chat');
 const { LINES } = require('./quick');
+const { Clip } = require('./clip');
+const { Files } = require('./files');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -409,7 +411,22 @@ app.whenReady().then(async () => {
   const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
   const browsers = new Browsers();
   browsers.load();
-  agent = new Agent({ browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
+  const folder = (name) => {
+    try {
+      return app.getPath(name);
+    } catch {
+      return null;
+    }
+  };
+  const files = new Files(() => [...['desktop', 'documents', 'downloads', 'pictures'].map(folder), process.env.OneDrive, process.env.OneDriveCommercial].filter(Boolean));
+  const openPath = async (p) => {
+    const problem = await shell.openPath(p);
+    if (problem) throw new Error(problem);
+  };
+  files.open = openPath;
+  const openFolder = (name) => openPath(folder(name));
+  const clip = new Clip({ clipboard, ClipboardItem });
+  agent = new Agent({ clip, files, openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
   speaker = new Voice({
     getKey: () => settings.key(),
     mode: () => (voice ? settings.get('voice') : 'off'), // quiet when you type instead of talk
@@ -449,5 +466,5 @@ app.whenReady().then(async () => {
   registerShortcut(settings.get('shortcut'));
   apps.load();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
-  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
 });

@@ -6,14 +6,31 @@ const { Agent } = require('../src/main/agent');
 const { Session } = require('../src/main/session');
 const { Voice } = require('../src/main/voice');
 const { Chat } = require('../src/main/chat');
+const { Clip } = require('../src/main/clip');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function rig(t, { approval = 'risky', budget = 1 } = {}) {
   const values = { approval, budget, instructions: '', mouse: 'fast', inkSize: 21 };
-  const log = [], requests = [], script = [];
+  const log = [], requests = [], script = [], pasted = [], opened = [];
+  const board = {
+    held: {},
+    read: async () => [{ types: Object.keys(board.held), getType: async (type) => new Blob([board.held[type]], { type }) }],
+    readText: async () => { const v = board.held['text/plain'] ?? ''; return typeof v === 'string' ? v : v.text(); },
+    write: async ([item]) => void (board.held = item.parts),
+    writeText: async (text) => void (board.held = { 'text/plain': text }),
+    clear: () => (board.held = {}),
+  };
+  const clip = new Clip({ clipboard: board, ClipboardItem: class { constructor(parts) { this.parts = parts; } } });
+  const files = { found: [], find: async () => files.found, open: async (f) => opened.push(f) };
   const input = Object.assign(new EventEmitter(), {
-    idle: 1e6, title: 'App', combo: async (k) => log.push(`key ${k.join('+')}`),
+    idle: 1e6, title: 'App', combo: async (k) => {
+      const keys = k.join('+');
+      log.push(`key ${keys}`);
+      if (keys === 'ctrl+v') pasted.push(Object.fromEntries(await Promise.all(Object.entries(board.held).map(async ([t, v]) => [t, typeof v === 'string' ? v : await v.text()]))));
+      if (keys === 'ctrl+c' && input.selected) board.held = { 'text/plain': input.selected };
+      input.onKey?.(keys);
+    },
     click: async (x, y) => log.push(`click ${x}`), type: async (s) => log.push(`type ${s}`),
     glide: async () => {}, scroll: async () => log.push('scroll'), releaseAll() {}, startWatching() {}, stopWatching() {},
     windows: [], listWindows: () => input.windows, refuse: false, foreground: () => input.windows.find((w) => w.front)?.id,
@@ -51,7 +68,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   const views = []; // what the screen looks like, one letter per picture; the last one stays
   const screen = { grab: async () => ({ w: 1000, h: 500, screens: 1, index: 1, dataUrl: 'data:', look: views.length ? new Uint8Array(400).fill((views.length > 1 ? views.shift() : views[0]).charCodeAt(0)) : undefined }), settle: ({ max }) => sleep(max > 5000 ? max : 5), toPhysical: (_s, x, y) => ({ x, y }), followCursor() {}, ensure: async () => {}, release() {}, crop: async () => 'data:' };
   const settings = { get: (k) => values[k], pace: () => ({ effort: 'none', tier: 'fast' }), key: () => 'k' };
-  const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async () => uia.strip, buttons: {}, find: async (_w, names) => { const n = names.find((x) => uia.buttons[x]); return n ? { name: n, wanted: n, ...uia.buttons[n] } : null; } };
+  const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async (id) => (Array.isArray(uia.strip) ? uia.strip : uia.strip[id]), words: '', text: async () => uia.words, sees: async (_w, names) => names.some((n) => uia.words.includes(n)), focus: { name: 'cell', type: 1 }, focused: async () => uia.focus, buttons: {}, find: async (_w, names) => { const n = names.find((x) => uia.buttons[x]); return n ? { name: n, wanted: n, ...uia.buttons[n] } : null; } };
   const voice = new Voice({ getKey: () => 'k', mode: () => 'windows', dir: '/nowhere' });
   voice.speak = (line, playing = true) => (voice.noteSaid(line, 2000), voice.heardPlaying(playing));
   const apps = { list: [], find: (n) => (/^(chrome|spotify)$/i.test(n) ? { name: n } : null), launch: async (a) => log.push(`launch ${a.name}`) };
@@ -61,7 +78,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     if (!input.windows?.some((w) => w.exe === 'chrome')) input.windows = [{ id: 1, title: 'New Tab - Google Chrome', exe: 'chrome', front: true }];
     return { exe: 'chrome' };
   } };
-  const agent = new Agent({ browsers, socket, input, screen, uia, settings, composer, apps, openUrl: async (u) => log.push(`url ${u}`), saveScreenshot: async () => (log.push('shot'), 'x') });
+  const agent = new Agent({ clip, files, openFolder: async (f) => log.push(`folder ${f}`), browsers, socket, input, screen, uia, settings, composer, apps, openUrl: async (u) => log.push(`url ${u}`), saveScreenshot: async () => (log.push('shot'), 'x') });
   const chat = new Chat({ socket, settings, history: () => agent.history, place: () => ({ city: 'Ottawa' }) });
   const weather = { prepare: (q) => log.push(`prepare ${q.place}`), answer: async (q) => { log.push(`weather ${q.place || 'home'} ${q.when}`); return { answer: 'It’s 20 degrees.', card: { type: 'weather' } }; } };
   const talk = new Session({ chat, weather, agent, socket, screen, input, settings, uia, voice, apps, saveScreenshot: agent.saveScreenshot });
@@ -88,7 +105,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   };
   const lastText = () => JSON.stringify(requests.at(-1).input);
   t.after(() => talk.end());
-  return { agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText };
+  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText };
 }
 
 module.exports = { rig, sleep };

@@ -8,10 +8,10 @@ const NAMES = "(?:bob|buddy|there|man|mate|friend|skydive|bobby)";
 const TALK = [
   [new RegExp(`^(?:hi|hey|hello|hiya|howdy|yo|heya|what's up|whats up|sup|good (?:day|evening|afternoon))(?:[ ,]+${NAMES})*$`, 'i'), ['Hey! What can I do for you?', 'Hi there! What are we doing today?', 'Hey, good to see you! What’s first?'], 'wave'],
   [new RegExp(`^good morning(?:[ ,]+${NAMES})*$`, 'i'), ['Good morning! Ready when you are.'], 'wave'],
-  [new RegExp(`^(?:(?:hi|hey|hello)[ ,]+(?:${NAMES}[ ,]+)?)?(?:how are you(?: doing)?(?: today)?|how's it going|how are things|you good)(?:[ ,]+${NAMES})?$`, 'i'), ['Doing great, thanks! What’s next?', 'Feeling sunny! What can I take off your hands?'], 'happy'],
+  [new RegExp(`^(?:(?:hi|hey|hello)[ ,]+(?:${NAMES}[ ,]+)?)?(?:how are you(?: doing)?(?: today)?|how's it going|how are things|you good)(?:[ ,]+${NAMES})?$`, 'i'), ['Doing well, thanks! What’s next?', 'Very well, thank you. What can I take off your hands?'], 'happy'],
   [new RegExp(`^(?:thanks|thank you|cheers|thanks a lot|thank you so much|nice one|good job|well done|great job|awesome,? thanks?)(?:[ ,]+(?:so much|${NAMES}))*$`, 'i'), ['Anytime!', 'You got it!', 'Happy to help!'], 'happy', true],
   [/^(?:who are you|what are you|what's your name|introduce yourself)$/i, ['I’m Bob! I live at the top of your screen, and I can run your PC while you talk to me.'], 'wave'],
-  [/^(?:what can you do|what do you do|help|how can you help(?: me)?)$/i, ['I can open apps and sites, click, type, draw on your screen, answer questions and finish whole jobs for you. Just tell me what you need.'], 'happy'],
+  [/^(?:what can you do|what do you do|help|how can you help(?: me)?)$/i, ['I can work in your documents, spreadsheets, email, browser and code, look things up, and carry a whole job through from start to finish. Just tell me what you need.'], 'happy'],
   [/^(?:are you there|you there|can you hear me|are you listening)$/i, ['Loud and clear!', 'Right here!'], 'wave'],
   [new RegExp(`^(?:good night|goodnight|bye|goodbye|see you(?: later)?|see ya)(?:[ ,]+${NAMES})*$`, 'i'), ['See you soon!'], 'wave'],
 ];
