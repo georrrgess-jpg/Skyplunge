@@ -1,0 +1,77 @@
+'use strict';
+// What was done and what can be taken back, in a few plain words.
+const path = require('path');
+const { pageTitle } = require('../guides');
+
+const short = (s, n = 48) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const base = (p) => short(path.basename(p));
+const title = (t) => short(pageTitle(t || '').replace(/^\*/, '') || 'a window');
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const money = (usd) => require('../parts/spending').money(usd);
+
+/** Steps of the same kind belong in one sentence. @returns [[key, steps]] in the order they came */
+function groups(steps) {
+  const out = new Map();
+  for (const s of steps) {
+    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder' }[s.op];
+    out.set(k, [...(out.get(k) || []), s]);
+  }
+  return [...out.values()];
+}
+
+const SETTINGS = { inkSize: 'the size of my writing', inkColour: 'the colour of my writing', town: 'your town for the weather', voice: 'my voice', launchAtLogin: 'whether I start with Windows' };
+
+/** "Renamed 12 files in Photos" for each kind of thing. @param name (folder) => what to call it */
+function gist(steps, name = path.basename) {
+  const files = (g, p) => (g.length === 1 ? `“${base(g[0][p])}”` : count(g.length, 'file'));
+  return groups(steps.filter((s) => !s.failed)).map((g) => {
+    const [s] = g, one = g.length === 1;
+    switch (s.op) {
+      case 'move': return s.how === 'rename' ? (one ? `Renamed “${base(s.from)}” to “${base(s.to)}”` : `Renamed ${files(g, 'to')} in ${name(path.dirname(s.to))}`) : `Moved ${files(g, 'to')} to ${name(path.dirname(s.to))}`;
+      case 'made': return s.how === 'copy' ? `Copied ${files(g, 'to')} to ${name(path.dirname(s.to))}` : `${s.how === 'zip' ? 'Zipped into' : 'Made'} ${files(g, 'to')} in ${name(path.dirname(s.to))}`;
+      case 'folder': return `Made ${one ? `the folder “${base(s.to)}”` : count(g.length, 'folder')}`;
+      case 'bin': return `Put ${files(g, 'from')} in the Recycle Bin`;
+      case 'doc': return `Changed “${base(s.file)}”`;
+      case 'typed': return `Typed in ${title(s.title)}`;
+      case 'setting': return `Changed ${list([...new Set(g.map((x) => SETTINGS[x.name] || 'one of my settings'))])}`;
+      case 'tasks': return s.made?.length ? `Added ${count(s.made.length, 'task')}` : s.gone?.length ? `Deleted ${count(s.gone.length, 'task')}` : 'Changed your tasks';
+      case 'window': return `Opened ${list(g.map((x) => title(x.title)))}`;
+      case 'page': return `Went to ${list([...new Set(g.map((x) => x.name))].slice(0, 3))}`;
+      case 'acts': return `Worked in ${title(s.title)}`;
+      default: return `Did, with your okay: ${list(g.map((x) => x.what))}`;
+    }
+  });
+}
+
+/** How things are after undoing these steps. */
+function restored(steps) {
+  return groups(steps).map((g) => {
+    const [s] = g, one = g.length === 1, are = one ? 'is' : 'are';
+    const file = (p) => (one ? `“${base(s[p])}”` : count(g.length, 'file'));
+    switch (s.op) {
+      case 'move': return s.how === 'rename' ? `${file('from')} ${one ? 'has its' : 'have their'} old name${one ? '' : 's'} back` : `${file('from')} ${are} back where ${one ? 'it was' : 'they were'}`;
+      case 'made': return `${file('to')} ${are} in the Recycle Bin`;
+      case 'folder': return `the new folder ${one ? `“${base(s.to)}” is` : 's are'} gone`.replace('folder s', 'folders');
+      case 'bin': return `${file('from')} ${are} back from the Recycle Bin`;
+      case 'doc': return `“${base(s.file)}” is as it was`;
+      case 'typed': return `what I typed in ${title(s.title)} is gone`;
+      case 'setting': return `${list([...new Set(g.map((x) => SETTINGS[x.name] || 'my setting'))])} ${are} as before`;
+      case 'tasks': return 'your task list is as before';
+      default: return `${list(g.map((x) => title(x.title)))} ${are} closed`;
+    }
+  });
+}
+
+/** And after doing them once more. */
+const redone = (steps) => gist(steps).map((s) => s.charAt(0).toLowerCase() + s.slice(1));
+
+/** Why some of it stays, each reason once: [{ step, why }] to sentences without a full stop. */
+function reasons(left) {
+  const by = new Map();
+  for (const { step, why } of left) by.set(`${step.op} ${why.replace(/“[^”]*”/g, '“”')}`, [...(by.get(`${step.op} ${why.replace(/“[^”]*”/g, '“”')}`) || []), why]);
+  return [...by.values()].map((w) => (w.length === 1 ? w[0] : `${w[0]}, and ${w.length - 1} more like it`));
+}
+
+module.exports = { gist, restored, redone, reasons, short, list, count, title, upper, money, base };
