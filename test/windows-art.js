@@ -107,6 +107,8 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         const called = await uia.scout.ask({ kind: 'named', hwnds: uia.layers(paint), names: ['Black', 'Red', 'Brown', 'Color', 'Colour'], partly: true }, 1500);
         console.log(`NOTE  Paint lists: ${(list?.items || []).map((r) => `${r.name}:${r.type}`).join('; ').slice(0, 900)}`);
         console.log(`NOTE  Paint has by name: ${JSON.stringify((called || []).map?.((r) => [r.name, r.type, r.x, r.y, r.w, r.away || false]))}`.slice(0, 1500));
+        const squares = await studio.squares({ x: Math.round(at[0]), y: Math.round(at[1]) }).catch((e) => e.message);
+        console.log(`NOTE  Paint's colours by eye: ${squares instanceof Map ? JSON.stringify([...squares].map(([n, p]) => [n, p.x, p.y])) : squares}`);
         t = Date.now();
         script.push(`canvas ${box.join(' ')} draw a cat +free\ndone There it is.\n`);
         talk.submit('scripted test request');
@@ -123,7 +125,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         }
         const share = drawn / ((box[2] - box[0]) * (box[3] - box[1]));
         check('draws in Paint with the mouse', share > 0.01 && took < 90, `${(share * 100).toFixed(1)}% covered in ${took} s. ${agent.lastReport || ''}`);
-        console.log(`NOTE  colours picked by name: ${orange > 200 ? 'yes' : 'no, black lines only'}`);
+        check('and in the colours of Paint', orange > 200, `${orange} orange dots`);
       }
     }
   } catch (e) {

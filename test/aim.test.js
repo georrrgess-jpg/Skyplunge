@@ -544,6 +544,36 @@ test('a choice that did not take is typed instead, and only choices at the box c
   assert.doesNotMatch(told, /may not have taken/);
 });
 
+test('a choice far down a long list is taken without the mouse, or typed while the list has the keyboard', async (t) => {
+  // As in Chrome: once open, the keyboard is on a choice and no longer in the box.
+  const years = (r, tells) => {
+    const box = r.things[0], shut = (year) => ((box.value = year), (r.things = [box]), (box.focused = false));
+    box.onClick = () => {
+      box.focused = false;
+      const mark = (year) => (r.things = r.things.filter((e) => e.focused === undefined || e === box).concat(el(ITEM, year, 200, 160, { front: true, focused: true, onClick: () => shut(year), onType: () => mark('2019') })));
+      if (tells) r.things.push(el(ITEM, '2019', 200, 2400, { front: true, away: true, selected: false, onClick: () => shut('2019') }));
+      mark('1950');
+      r.shut = () => shut(r.things.at(-1).name);
+    };
+    const { combo } = r.input;
+    r.input.combo = async (k) => { await combo(k); if (['tab', 'esc'].includes(k.join()) && r.shut) (k[0] === 'tab' ? r.shut() : shut('1950')), (r.shut = null); };
+    return box;
+  };
+  const r = await desk(t, [el(LIST, 'Year', 200, 130, { value: '1950' })]), box = years(r, true);
+  assert.doesNotMatch(await r.run('set Year: 2019'), /failed|may not/);
+  assert.equal(box.value, '2019');
+  assert.ok(r.did.includes('select 2019') && !r.log.some((l) => /type/.test(l)), r.log.join());
+  // The same in a program that does not tell what is out of view.
+  const s = await desk(t, [el(LIST, 'Year', 200, 130, { value: '1950' })]), shy = years(s, false);
+  assert.doesNotMatch(await s.run('set Year: 2019'), /failed|may not/);
+  assert.equal(shy.value, '2019');
+  assert.ok(s.log.includes('type 2019') && !s.log.includes('ctrl+a'), s.log.join());
+  // And one that is not there is not taken for another.
+  const u = await desk(t, [el(LIST, 'Year', 200, 130, { value: '1950' })]), none = years(u, false);
+  assert.match(await u.run('set Year: 1066'), /has no choice called .*1066/);
+  assert.equal(none.value, '1950');
+});
+
 test('set ticks checkboxes and picks from drop-downs', async (t) => {
   const r = await desk(t, [el(CHECK, 'Gift wrap', 200, 50, { toggle: 0 }), el(CHECK, 'News', 200, 90, { toggle: 1 }), el(LIST, 'Country', 200, 130, { value: 'France' })]);
   r.things[2].onClick = () => r.things.push(el(ITEM, 'Germany', 200, 160, { front: true, onClick: () => (r.things[2].value = 'Germany') }), el(ITEM, 'Spain', 200, 190, { front: true }));
@@ -599,7 +629,8 @@ test('switching windows goes on once something in the new one has the cursor', a
   r.input.windowInfo = () => ({ x: 0, y: 0, width: 1000, height: 500, scale: 1 });
   let at = performance.now();
   await r.agent.bring(2);
-  assert.ok(performance.now() - at < 45, `${performance.now() - at} ms`);
+  // A timer on Windows takes at least 16 ms.
+  assert.ok(performance.now() - at < (process.platform === 'win32' ? 100 : 45), `${performance.now() - at} ms`);
   r.things[0].type = 50032; // only the window itself, so far
   at = performance.now();
   await r.agent.bring(1);

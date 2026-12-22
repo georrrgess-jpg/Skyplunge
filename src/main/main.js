@@ -161,7 +161,7 @@ function setTyping(on, { refocus = true } = {}) {
     previousFocus = input.foreground();
     offerIdeas();
     island.setFocusable(true);
-    island.focus();
+    input.focusOwn(island);
   } else {
     island.setFocusable(false);
     if (refocus && previousFocus) input.focusWindow(previousFocus);

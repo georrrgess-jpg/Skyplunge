@@ -50,7 +50,10 @@ async function field(bob, cmd, signal, again) {
 }
 
 const covers = (box, p) => Math.abs(p.x - box.x) <= (box.w + 8) / 2 && Math.abs(p.y - box.y) <= (box.h + 8) / 2;
-const within = (now, box) => !!now && TYPED.has(now.type) && covers(box, now);
+const within = (now, box) => !!now && ((TYPED.has(now.type) && covers(box, now)) || onChoice(now, box));
+/** In an open drop-down the keyboard is on one of its choices. `box.idle` is where it was before the list was opened. */
+const onChoice = (now, box) => box.type === LIST && 'idle' in box && !!now && CHOICES.has(now.type) && under(now, box) && Math.abs(now.y - box.y) < 700 && !(box.idle?.type === now.type && box.idle.name === now.name && box.idle.y === now.y);
+const under = (r, box) => Math.abs(r.x - box.x) < (r.w + box.w) / 2;
 
 /** Waits until the keyboard is in the box, and tells what the box holds. null when it isn't. */
 async function cursorIn(bob, box, signal, most = 350) {
@@ -70,9 +73,15 @@ async function choose(bob, box, text, batch, hit, patience) {
   if (!text) return false;
   const find = (again) => locate(bob, [text], batch.signal, { types: CHOICES, patience, again, fits: listOf(box) });
   const there = await find(true).catch(unlessAborted);
-  if (!there) return false;
-  await hit(find);
-  return true;
+  if (there) return await hit(find), true;
+  // In a long list it is further down, where no mouse gets at it.
+  const { uia, input } = bob, hwnd = input.foreground();
+  const far = await uia.find(hwnd, [text], { exact: true, types: CHOICES });
+  if (!far || far.many || !far.away || !under(far, box)) return false;
+  await bob.permit(await bob.risk({ op: 'click', mods: [], label: far.name }, () => far), batch.signal);
+  const done = await uia.act(hwnd, far, 'press');
+  input.mark?.();
+  return done !== '';
 }
 
 const unlessAborted = (e) => {
@@ -131,7 +140,7 @@ async function setBox(bob, cmd, batch, at) {
     // What is typed after a click on the box itself can't be overtaken by that.
     const calm = clicked ? covers(box, clicked) : Date.now() - (input.injectedAt || 0) > CALM_MS;
     if (!calm || !within(now, box) || box.type === LIST) {
-      box = await hit((again) => (again ? field(bob, cmd, signal, true) : box));
+      box = { ...(await hit((again) => (again ? field(bob, cmd, signal, true) : box))), idle: now };
       if (box.type === LIST && (await choose(bob, box, text, batch, hit, 250)) && (await turnedOut(bob, cmd, signal, took))) return;
       now = await cursorIn(bob, box, signal);
       if (!now && (await uia.act?.(input.foreground(), box, 'focus'))) now = await cursorIn(bob, box, signal, 150);
@@ -148,7 +157,7 @@ async function setBox(bob, cmd, batch, at) {
     };
     for (let i = 0; i < 2; i++) {
       await still();
-      if (now.value !== '') {
+      if (now.value !== '' && !onChoice(now, box)) {
         await input.combo(['ctrl', 'a'], signal);
         await still();
       }
@@ -163,7 +172,7 @@ async function setBox(bob, cmd, batch, at) {
         now = await uia.focused({ value: true });
         if (signal.aborted) throw new Aborted();
         there = within(now, box);
-        value = there ? now.value ?? null : null;
+        value = there ? (onChoice(now, box) ? now.name : now.value ?? null) : null;
         if (!there || value == null || reads(value, text)) break;
       }
       if (!there) {
@@ -171,8 +180,13 @@ async function setBox(bob, cmd, batch, at) {
         if (await turnedOut(bob, cmd, signal, (r) => reads(r.value, text))) return;
         throw new Error(`the cursor left "${name}" while typing, so the text may have gone elsewhere; look before going on`);
       }
-      if (value == null || reads(value, text)) return;
+      const marked = onChoice(now, box);
+      if (!marked && (value == null || reads(value, text))) return;
       if (box.type === LIST) {
+        if (marked && !reads(value, text)) {
+          await input.combo(['esc'], signal);
+          throw new Error(`"${name}" has no choice called "${short(text, 60)}"`);
+        }
         // The choice may only be marked in the open list. Tab takes it, where Enter could send off the form.
         await input.combo(['tab'], signal);
         return (await turnedOut(bob, cmd, signal, (r) => reads(r.value, text))) ? undefined : doubt();

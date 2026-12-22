@@ -10,6 +10,7 @@ const { paint, count, GUIDE } = require('./scene');
 const { cleanSvg } = require('./clean-svg');
 const { look, sharpness, calmPlace, namedPlace } = require('./check');
 const { timeFor, base } = require('./trace');
+const { palette } = require('./palette');
 const { Aborted } = require('../input');
 const wishes = require('./wish');
 const hand = require('./hand');
@@ -321,6 +322,15 @@ class Studio {
     return { id, area: a, key: a ? [id, a.x, a.y, a.w, a.h].join() : '' };
   }
 
+  /** Where Paint's colours are on the screen: above the canvas, in the same window. */
+  async squares(box) {
+    const { area: a } = this.front(), { src, bounds: b } = await this.wide();
+    if (!a) return new Map();
+    const px = await this.easel.read({ src, most: 8192 }), k = px.width / b.width;
+    const found = palette(px, { x: (a.x - b.x) * k, y: (a.y - b.y) * k, w: a.w * k, h: (box.y - a.y) * k });
+    return new Map([...found].map(([name, p]) => [name, { x: Math.round(b.x + p.x / k), y: Math.round(b.y + p.y / k) }]));
+  }
+
   /**
    * Their mouse is held down for every line, so not one may land on the desktop or in a window behind.
    * @returns the canvas, without the few pixels by which it was pointed out too large
@@ -371,6 +381,7 @@ class Studio {
       };
       // Making the picture took a while: is everything still where it was pointed out?
       if (this.front().key !== where.key) throw new Error('the window in front has changed or moved in the meantime, so not a line was drawn. Look again and point out the canvas');
+      let squares = null; // where the colours are, by name
       const done = await hand.draw(plan, {
         signal: stop, mine, front: () => this.front().key,
         stroke: (points) => input.stroke(points, stop),
@@ -380,7 +391,8 @@ class Studio {
           return this.easel.mark({ src: dataUrl, points: some.map((p) => [(p.x - b.x) / b.width, (p.y - b.y) / b.height]) }).catch(() => null);
         },
         pick: async (name) => {
-          const hit = await agent.findNamed([name], stop, { tries: 2, exact: true }).catch(() => null);
+          // Not every Paint tells what its colours are called. Then they are found by looking, once.
+          const hit = squares?.get(name) || (await agent.findNamed([name], stop, { tries: squares ? 1 : 2, exact: true }).catch(() => null)) || (squares ||= await this.squares(box).catch(() => new Map())).get(name);
           if (!hit) return false;
           mine();
           await input.click(hit.x, hit.y, { signal: stop });
@@ -391,7 +403,7 @@ class Studio {
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
       if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
       const some = done.cut === 'window' ? ' The window was moved or another came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
-      return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` No button called ${done.missing.join(', ')}, so those colours are missing.` : ''}` };
+      return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` There was no ${[...new Set(done.missing)].join(', ')} to pick, so those colours are missing.` : ''}` };
     }, { signal, title: c.title });
   }
 

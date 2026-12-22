@@ -107,6 +107,7 @@ module.exports = (ctx) => {
     board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, agent, talk, desktop, copied,
     screenSize: () => { const { bounds, scaleFactor } = eyes.current(); return [bounds.width * scaleFactor, bounds.height * scaleFactor]; },
     grab: () => eyes.grab(),
+    wide: async () => ({ src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, bounds: eyes.physicalBounds(eyes.current()) }), // every dot of the screen
     budget: () => settings.get('budget'),
   });
   setImmediate(() => ctx.parts.canvas?.onAction?.((a) => heard.forEach((fn) => fn(a))));

@@ -294,6 +294,15 @@ class Input extends EventEmitter {
   /** The inside of a window in real pixels: { x, y, w, h }, or null when it cannot be told. */
   area(id) { try { const a = backend.area(id); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }
   focusWindow(id) { this.mark(); return backend.focusWindow(id); }
+  /** Gives one of Bob's own windows the keyboard. They don't take it when clicked, and Windows may then refuse a plain focus(). */
+  focusOwn(win) {
+    win.focus();
+    if (process.platform === 'win32' && win.getNativeWindowHandle) {
+      const id = Number(win.getNativeWindowHandle().readBigUInt64LE());
+      if (Number(backend.foreground()) !== id) backend.focusWindow(id);
+    }
+    win.webContents?.focus?.();
+  }
 }
 
 module.exports = { Input, Aborted, sleep, GLIDE_MS };

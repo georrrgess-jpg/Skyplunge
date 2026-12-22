@@ -5,6 +5,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const fakeImages = require('./fake-images');
+const { ribbon } = require('./paint-ribbon');
+const { SWATCHES } = require('../src/main/art/hand');
 const { rig, sleep } = require('./rig');
 const { Studio } = require('../src/main/art/studio');
 const { ImageMaker } = require('../src/main/art/images');
@@ -496,6 +498,23 @@ test('a drawing that is all lines is followed line by line in a paint program, w
   assert.ok(s.log.filter((l) => /^stroke/.test(l)).length < 14);
 });
 
+test('where Paint does not name its colours, Bob finds them by eye and presses them where they are', async (t) => {
+  const s = await bench(t, { key: false }), { px, at } = ribbon(), { read } = s.studio.easel, clicks = [];
+  s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true, area: { x: 200, y: 60, w: 900, h: 600 } }];
+  // The screen starts at 200, 60 and a dot on it is a dot of the picture.
+  s.studio.wide = async () => ({ src: 'the screen', bounds: { x: 200, y: 60, width: px.width, height: px.height } });
+  let looks = 0;
+  s.studio.easel.read = async (o) => (o.src === 'the screen' ? (looks++, px) : read(o));
+  const { click } = s.agent.input;
+  s.agent.input.click = async (x, y, o) => (clicks.push([x, y]), (s.input.at = s.input.expected = { x, y }), click(x, y, o));
+  const r = await s.studio.create('draw a cat', { box: { x: 220, y: 270, w: 600, h: 360 } });
+  assert.equal(r.ok, true, r.text);
+  assert.doesNotMatch(r.note || '', /to pick/);
+  assert.equal(looks, 1, 'one look is enough');
+  assert.ok(clicks.length > 1);
+  for (const [x, y] of clicks) assert.ok(SWATCHES.some((_, i) => Math.hypot(at(i)[0] + 200 - x, at(i)[1] + 60 - y) < 7), `${x}, ${y}`);
+});
+
 test('drawing with their mouse goes through the same checks as any other use of it', async (t) => {
   const s = await bench(t, { key: false, approval: 'always' });
   s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true }];
@@ -654,8 +673,10 @@ test('a sticker is cut out along a white border', () => {
 });
 
 test('a scene without end is painted in a moment all the same', () => {
-  const t0 = Date.now(), { svg } = paint(`sky day | ${'scatter 60 castle 5 60 90 30 10 | '.repeat(300)}`, { w: 600, h: 400 });
-  assert.ok(Date.now() - t0 < 2500, `${Date.now() - t0} ms on the thread that also moves the mouse`);
+  // Its own time on the processor, whatever else the computer is doing.
+  const c0 = process.cpuUsage(), { svg } = paint(`sky day | ${'scatter 60 castle 5 60 90 30 10 | '.repeat(300)}`, { w: 600, h: 400 });
+  const { user, system } = process.cpuUsage(c0), took = Math.round((user + system) / 1000);
+  assert.ok(took < 2500, `${took} ms on the thread that also moves the mouse`);
   assert.ok(svg.length < 8e6, `${svg.length} letters`);
 });
 

@@ -39,6 +39,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     }, foregroundExe: () => input.windows.find((w) => w.front)?.exe || '', type: async (s) => log.push(`type ${s}`),
     glide: async () => {}, scroll: async () => log.push('scroll'), releaseAll() {}, startWatching() {}, stopWatching() {},
     windows: [], listWindows: () => input.windows, front: () => input.windows.find((w) => w.front), refuse: false, foreground: () => input.windows.find((w) => w.front)?.id,
+    focusOwn: (w) => w.focus?.(),
     focusWindow: (id) => {
       log.push(`focus ${id}`);
       if (!input.refuse) input.windows = input.windows.map((w) => ({ ...w, front: w.id === id }));

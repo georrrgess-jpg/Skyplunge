@@ -64,10 +64,15 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   check('Bob does not see his task panel', hidden.reduce((s, v, i) => s + Math.abs(v - seen[i]), 0) > 40, `${hidden} vs ${seen}`);
 
   // Only a click into a field asks for the keyboard.
-  await go(180, panel.rect.height - 34);
+  const ask = (code) => panel.win.webContents.executeJavaScript(`(() => { const r = document.getElementById('text').getBoundingClientRect(), at = [r.x + r.width / 2, r.y + r.height / 2]; return ${code}; })()`);
+  const [x, y] = await ask('at'), seenBy = [], { type } = panel;
+  for (const e of ['focus', 'blur']) panel.win.on(e, () => seenBy.push(e));
+  panel.type = function (on, o) { seenBy.push(`type ${on}`); return type.call(this, on, o); };
+  await go(x - panel.rect.x, y - panel.rect.y);
   check('the panel feels the user’s mouse', panel.over);
   await click();
-  check('a click into its field gives it the keyboard', panel.typing && panel.win.isFocused(), input.foregroundTitle());
+  check('a click into its field gives it the keyboard', panel.typing && panel.win.isFocused(), `${input.foregroundTitle()}; ${seenBy.join(', ')}; ${await ask("(document.elementFromPoint(...at)?.id || '?') + ', ' + (document.activeElement?.id || '?')")}; ${JSON.stringify([x, y, panel.at, panel.rect])}`);
+  delete panel.type;
   backend.typeChunk('buy milk tomorrow at noon');
   await sleep(300);
   await press('enter');

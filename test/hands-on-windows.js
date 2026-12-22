@@ -90,6 +90,15 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   [, ms] = await timed(() => run('press Down below\ndone ok\n'));
   check('scrolls to a button that is out of view and presses it', await becomes(/^Form Low/), `${ms} ms, ${title()}, ${agent.lastReport}`);
 
+  // What a long list tells once it is open.
+  await run('press Year\ndone ok\n');
+  await sleep(300);
+  const spot = async () => JSON.stringify([await uia.focused({ value: true }), await uia.find(input.foreground(), ['2019'], { exact: true, types: new Set([50007]) })]);
+  console.log(`note  an open list: ${await spot()}`);
+  await run('type 2019\ndone ok\n');
+  console.log(`note  after typing: ${await spot()}, ${run.told}`);
+  await run('key esc\ndone ok\n');
+
   // The click on Remarks is still under way when the next box is filled in.
   const remarks = await uia.find(input.foreground(), ['Remarks'], { types: new Set([50004]) });
   if (remarks?.away) await uia.act(input.foreground(), remarks, 'scroll');

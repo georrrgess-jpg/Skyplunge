@@ -195,8 +195,7 @@ class Panel extends EventEmitter {
     if (on) {
       this.before = input.foreground();
       this.win.setFocusable(true);
-      this.win.focus();
-      this.win.webContents.focus();
+      input.focusOwn(this.win);
     } else {
       this.win.setFocusable(false);
       if (back && this.before) input.focusWindow(this.before);

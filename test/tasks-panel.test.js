@@ -51,7 +51,7 @@ function stand() {
     showInactive: () => calls.push('showInactive'), moveTop: () => {}, show: () => calls.push('show'), hide: () => {}, setBounds: () => {}, webContents: { focus: () => {} },
   };
   const list = { panel: {}, keepPanel(p) { Object.assign(this.panel, p); } };
-  const input = { bobMovedLast: false, foreground: () => 'Excel', focusWindow: (w) => calls.push(`back to ${w}`) };
+  const input = { bobMovedLast: false, foreground: () => 'Excel', focusWindow: (w) => calls.push(`back to ${w}`), focusOwn: (w) => w.focus() };
   const ctx = { makeWindow: () => win, FLOATING: {}, screen: { getAllDisplays: () => [big], getCursorScreenPoint: () => pointer, getDisplayNearestPoint: () => big }, eyes: { current: () => big }, input, send: () => {} };
   const deps = { ringing: false, busy: false, here: true };
   const panel = new Panel({ ctx, list, ringing: () => deps.ringing, busy: () => deps.busy, here: () => deps.here });
