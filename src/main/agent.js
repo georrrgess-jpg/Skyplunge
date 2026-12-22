@@ -19,7 +19,7 @@ const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'pres
 const PRESS_TRIES = 6; // a page may still be drawing the button
 
 // Bob says he can't, although nobody but him is in the way.
-const GIVING_UP = /\b(?:can(?:'t|not)|could(?:n't| not)|unable|was(?:n't| not) able|not able|did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work)|stuck|no luck|having trouble|ran into)\b/i;
+const GIVING_UP = /\b(?:I|we)(?:'m| am| was)? (?:just |still |really |sadly )?(?:can't|cannot|could(?:n't| not)|was(?:n't| not) able|(?:not |un)able|stuck|got stuck|having trouble|had (?:no luck|trouble)|ran into)\b|^(?:sorry,? )?(?:can't|could(?:n't| not)|unable)\b|\b(?:it|that|the \w+(?: \w+)?|\w+) (?:did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work))\b|\bno luck\b/i;
 const NEEDS_USER = /\b(?:password|passcode|passkey|code|captcha|robot|human|verif\w+|fingerprint|face id|card|pay\w*|which|your (?:phone|account|email|pin|name|permission|okay|approval)|sign(?:ed)? in|log(?:ged)? in|subscri\w+|paid|internet|offline|not installed|isn't installed|doesn't exist)\b/i;
 
 /** Share of two small grey pictures that differs, or 1 when they can't be compared. */
@@ -29,8 +29,10 @@ function difference(a, b) {
   for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 9) n++;
   return n / a.length;
 }
-const SAME = 0.0002; // four of 20,000 dots: a blinking cursor, not a new page
+const SAME = 0.00006; // five of 83,000 dots: less than a ticked checkbox
 const FAMILIAR = 0.0006;
+// Copying, saving and typing a character or two may change nothing you can see.
+const leavesNoTrace = (cmd) => cmd.op === 'type' || (cmd.op === 'key' && cmd.combos.every((c) => /^(ctrl|cmd)\+(shift\+)?[cs]$/.test(c.join('+'))));
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
 
 const short = (s, n = 42) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -337,11 +339,11 @@ class Agent extends EventEmitter {
     this.stuck++;
     this.failed = false;
     const what = circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
-    if (this.stuck === 1) return what && `${what} Do not repeat it; use another route.`;
+    if (this.stuck === 1) return what && `${what} If you expected a change, do not repeat it; use another route.`;
     const nudge =
       this.stuck === 2
         ? 'Two tries in a row have not worked. Look for what is in the way (a pop-up, a sign-in or profile screen, a banner, a page still loading, the wrong window in front) and deal with that first, or switch method: press by name, the keyboard, a direct web address, the menu or search box, zoom in to aim.'
-        : `${this.stuck} tries in a row have not worked. Drop this approach completely. Write a new plan with a different route to the same goal, such as another app, site or address, closing the window and starting that part again, or searching the web for how it is done.`;
+        : `${this.stuck} tries in a row have not worked. Unless the goal is already reached, drop this approach completely. Write a new plan with a different route to the same goal, such as another app, site or address, closing the window and starting that part again, or searching the web for how it is done.`;
     return `${what} ${nudge}`.trim();
   }
 
@@ -495,7 +497,7 @@ class Agent extends EventEmitter {
       if (cmd.op !== 'move') {
         batch.touched = true;
         batch.settled = false;
-        batch.acts.push(cmd.op);
+        if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
         this.tried++;
       }
     }
@@ -636,7 +638,7 @@ class Agent extends EventEmitter {
       case 'ask':
       case 'ignore':
         // Giving up is only allowed once other routes have been tried too.
-        if (cmd.op !== 'ignore' && this.tried && !this.refused && this.pushes < 2 && GIVING_UP.test(cmd.text.replace(/’/g, "'")) && !NEEDS_USER.test(cmd.text)) {
+        if (cmd.op !== 'ignore' && this.tried && !this.refused && !(cmd.op === 'ask' && /\?\s*$/.test(cmd.text)) && this.pushes < 2 && GIVING_UP.test(cmd.text.replace(/’/g, "'")) && !NEEDS_USER.test(cmd.text)) {
           this.pushes++;
           this.stuck = Math.max(this.stuck, 2);
           throw Object.assign(new Error(`Not said to the user yet: "${short(cmd.text, 120)}". Do not give up so soon. Think about what is in the way and try a clearly different route to the same goal. If the goal is in fact reached, say so with done.`), { pushedBack: true });
@@ -734,9 +736,9 @@ class Agent extends EventEmitter {
   }
 
   /** A button or link in the front window, by the words on it. Waits a moment for it to appear. */
-  async findNamed(names, signal, tries = PRESS_TRIES) {
+  async findNamed(names, signal, { tries = PRESS_TRIES, exact = false } = {}) {
     for (let i = 0; i < tries; i++) {
-      const hit = await this.uia.find(this.input.foreground(), names);
+      const hit = await this.uia.find(this.input.foreground(), names, { exact });
       if (signal?.aborted) throw new Aborted();
       if (hit?.many) throw new Error(`${hit.many} different things are called "${hit.wanted}"; click the right one by its position`);
       if (hit) return hit;

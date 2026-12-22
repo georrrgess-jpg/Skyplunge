@@ -20,9 +20,9 @@ test('greetings and sums are answered on the spot', () => {
   for (const t of ['Hi Bob.', 'hi skydive', 'Hey!', 'Hello there', 'how are you?', 'Thanks Bob', 'Bob, what can you do?', 'Good morning.']) assert.ok(smallTalk(t)?.answer, t);
   for (const t of ['hi, open Chrome', 'thank you for the email', 'hello kitty', 'say hello to Dana', 'what can you do about this page']) assert.equal(smallTalk(t), null, t);
   assert.equal(smallTalk('thanks', { recent: false }), null);
-  const want = { 'What is 15% of 80?': '12.', "what's twelve times seven": '84.', '2 + 2': '4.', 'what is 1,200 divided by 4': '300.', 'square root of 144': '12.', 'what is 2 to the power of 10': '1,024.', 'half of 90': '45.' };
+  const want = { 'What is 15% of 80?': '12.', "what's twelve times seven": '84.', '2 + 2': '4.', 'what is 1,200 divided by 4': '300.', 'what is 10 - 4': '6.', 'square root of 144': '12.', 'what is 2 to the power of 10': '1,024.', 'half of 90': '45.' };
   for (const [q, a] of Object.entries(want)) assert.equal(sums(q)?.answer, a, q);
-  for (const t of ['2024', '25-3', '3/4', 'what is 5', 'three little pigs', 'what are the 3 laws of motion', 'open 3 tabs', 'what is 1 / 0', 'one plus']) assert.equal(sums(t), null, t);
+  for (const t of ['2024', '25-3', '3/4', 'what is 5', 'three little pigs', 'what are the 3 laws of motion', 'open 3 tabs', 'what is 1 / 0', 'one plus', '555-1234', 'One and two.', '613-555-0123', '1920x1080', 'What is 7-Eleven?', "What's 9/11?", '5 - 3']) assert.equal(sums(t), null, t);
 });
 
 test('weather questions are understood, look-alikes are not', () => {
@@ -32,7 +32,9 @@ test('weather questions are understood, look-alikes are not', () => {
   assert.deepEqual(w('Will it rain today?'), { place: '', when: 'today', about: 'rain' });
   assert.deepEqual(w("what's the temperature on Friday in Portland, Oregon?"), { place: 'Portland, Oregon', when: 'friday', about: 'temperature' });
   assert.equal(w('do I need an umbrella this weekend').when, 'weekend');
-  for (const t of ['what is the weather channel', 'is it cold in the fridge', 'weather app', 'open the weather app', 'is it nice to work there']) assert.equal(w(t), null, t);
+  for (const t of ['what is the weather channel', 'is it cold in the fridge', 'weather app', 'open the weather app', 'is it nice to work there', "it's going to be nice tomorrow", 'temperature for chicken', 'do I need a jacket for dinner', 'will it rain at night']) assert.equal(w(t), null, t);
+  assert.equal(weatherQuestion('is it cold?', { forBob: false }), null);
+  assert.ok(weatherQuestion('what is the weather for Paris', { forBob: false }));
 });
 
 test('only questions that need no screen skip it', () => {
@@ -101,6 +103,9 @@ test('drawing commands carry a colour and a size', () => {
   assert.throws(() => parseLine('style sparkly'));
   assert.deepEqual(parseLine('press Stay signed out | "Not now"'), { op: 'press', names: ['Stay signed out', 'Not now'] });
   assert.equal(parseLine('press enter').op, 'key');
+  assert.equal(parseLine('press ctrl+s').op, 'key');
+  for (const n of ['Home', 'Delete']) assert.equal(parseLine(`press ${n}`).op, 'press', 'a button, with its safety check');
+  assert.equal(parseLine('text 500 250 +5 points').label, '+5 points');
   assert.deepEqual(spokenStyle('a bit bigger and light blue'), { scale: 1.4, color: '#7CC4FF' });
   assert.equal(spokenStyle('my cat'), null);
 });
@@ -115,6 +120,9 @@ test('text on the screen is written and changed without the model', () => {
   assert.equal(step('make your text bigger').keep, true);
   assert.equal(step('change the colour to green', true).style.color, '#2BD576');
   assert.equal(step('make it funny', true), undefined);
+  assert.equal(step('display battery percentage on my screen'), undefined);
+  assert.equal(step('my location is wrong'), undefined);
+  assert.equal(step('I live in Halifax').name, 'Halifax');
 });
 
 test('quick answers never touch the screen, and the main model hears of them', async (t) => {
@@ -210,7 +218,7 @@ test('Bob notices when nothing changes, thinks harder and changes route', async 
   const said = r.requests.map((q) => JSON.stringify(q.input));
   assert.match(said[1], /looks exactly the same as before/);
   assert.match(said[2], /Two tries in a row/);
-  assert.match(said[3], /Drop this approach/);
+  assert.match(said[3], /drop this approach/);
   assert.deepEqual(r.requests.map((q) => q.reasoning.effort), ['none', 'none', 'low', 'medium']);
   // Progress resets it.
   r.views.splice(0, 9, '\x01', '~', '\x01');
@@ -290,4 +298,99 @@ test('a sign-in screen in front of a page is stepped past', async (t) => {
   for (let i = 0; i < 100 && !r.requests.length; i++) await sleep(50);
   await r.idle();
   assert.match(r.lastText(), /is in the way/);
+});
+
+test('the way past a sign-in screen is never a button that agrees to something', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const asked = [];
+  r.uia.find = async (_w, names, o) => (asked.push(o), null);
+  r.input.windows = [{ id: 1, title: 'Sign in - Google Accounts - Google Chrome', exe: 'chrome', front: true }];
+  r.script.push({ text: 'ask Please sign in.\n' });
+  r.say('open gmail in Chrome');
+  for (let i = 0; i < 100 && !r.requests.length; i++) await sleep(50);
+  await r.idle();
+  assert.ok(asked.length && asked.every((o) => o.exact), 'only whole names count');
+  assert.match(r.lastText(), /is in the way/, 'a sign-in page is noticed although Chrome’s own name says Google');
+  // A page that merely says "Welcome to" is the page.
+  r.input.windows = [{ id: 1, title: 'Welcome to Python.org - Google Chrome', exe: 'chrome', front: true }];
+  const n = r.requests.length;
+  r.say('open python.org in Chrome');
+  await sleep(1300);
+  assert.equal(r.requests.length, n);
+});
+
+test('stop holds while Bob is stepping past a screen', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.input.windows = [{ id: 1, title: 'Sign in to Chrome', exe: 'chrome', front: true }];
+  r.uia.buttons = { Skip: { x: 33, y: 9 } };
+  let signal;
+  r.input.click = async (_x, _y, o) => (signal = o.signal, await sleep(300));
+  r.say('open YouTube in Chrome');
+  for (let i = 0; i < 100 && !signal; i++) await sleep(50);
+  r.talk.stopEverything();
+  assert.ok(signal.aborted);
+  await sleep(400);
+  assert.equal(r.requests.length, 0);
+});
+
+test('an answer to Bob’s question is not a sum, and a misheard question is dropped', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'ask How many, and how much?\n' }, { text: 'done Thanks.\n' });
+  r.talk.submit('order them');
+  await r.idle();
+  r.say('5 plus 2');
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'Thanks.');
+  r.chats.push('Vienna. '.repeat(40));
+  const turn = {};
+  r.talk.speechStart();
+  r.talk.speechEnd(true);
+  r.talk.onFinal('What is the capital of Austria?', turn);
+  await sleep(20);
+  r.script.push({ text: 'done Canberra.\n' });
+  r.talk.onRevised('What is the capital of Australia?', turn);
+  const n = r.spoken.length;
+  await r.answered();
+  await r.idle();
+  assert.equal(r.spoken.length, n);
+  assert.equal(r.captions.at(-1), 'Canberra.');
+});
+
+test('talk in the room neither loses nor mutes an answer', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const create = r.agent.socket.create;
+  r.agent.socket.create = async (b, o) => (o.aside && (await sleep(60)), create.call(r.agent.socket, b, o));
+  r.chats.push('Frank Herbert wrote it.');
+  r.say('Who wrote the novel Dune?');
+  await sleep(15);
+  r.talk.speechStart();
+  r.talk.speechEnd(false); // a cough
+  await r.answered();
+  assert.deepEqual(r.spoken, ['Frank Herbert wrote it.']);
+  r.say('Who wrote the novel Emma?');
+  await sleep(15);
+  r.say('Mm-hmm, pass the salt.');
+  await sleep(20);
+  await r.idle();
+  assert.match(r.lastText(), /Who wrote the novel Emma/);
+});
+
+test('asking the user something is not giving up', () => {
+  for (const s of ["You can't miss it, it's on the left.", "Your flight can't be changed online."]) assert.ok(!GIVING_UP.test(s), s);
+  for (const s of ["I couldn't open it.", "Sorry, couldn't find the button.", "The page won't load.", "I'm stuck on this screen."]) assert.ok(GIVING_UP.test(s), s);
+});
+
+test('one passing error does not switch web search off', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.chats.push(Object.assign(new Error('slow down'), { code: 'rate' }), 'Blue.', 'Red.');
+  r.say('What colour is the sky?');
+  await r.answered();
+  r.say('What colour is Mars?');
+  await r.answered();
+  assert.deepEqual(r.asides.map((a) => !!a.tools), [true, false, true]);
 });

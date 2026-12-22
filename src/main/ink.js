@@ -18,7 +18,7 @@ function readOption(word, style) {
   else if (/^#[0-9a-f]{6}$/.test(w)) style.color = w;
   else if (/^#[0-9a-f]{3}$/.test(w)) style.color = `#${[...w.slice(1)].map((c) => c + c).join('')}`;
   else if (Object.hasOwn(SIZES, w)) style.size = SIZES[w];
-  else if (/^(?:size[:=]?)?\d{1,3}(?:px|pt)?$/.test(w)) style.size = clampSize(Number(w.match(/\d+/)[0]));
+  else if (/^size[:=]?\d{1,3}(?:px|pt)?$/.test(w)) style.size = clampSize(Number(w.match(/\d+/)[0]));
   else if (w === 'bigger' || w === 'larger') style.scale = 1.4;
   else if (w === 'smaller') style.scale = 1 / 1.4;
   else if (w === 'fill' || w === 'filled') style.fill = true;
@@ -32,7 +32,7 @@ function readOption(word, style) {
 function pullStyle(tail) {
   const style = {};
   let text = tail.trim();
-  for (let m; (m = /^\+(#?[\w:=-]+)\s*/.exec(text)); text = text.slice(m[0].length)) readOption(m[1], style);
+  for (let m; (m = /^\+(#[0-9a-f]{3,6}\b|[a-z][\w:=-]*)\s*/i.exec(text)); text = text.slice(m[0].length)) readOption(m[1], style);
   return { style, text: text.replace(/^["“]([^]*)["”]$/, '$1') };
 }
 

@@ -94,6 +94,8 @@ function spokenCombo(text) {
 }
 
 const quote = (s) => (s.length > 44 ? `${s.slice(0, 43).trimEnd()}…` : s);
+const SPELLED = { youtube: 'YouTube', github: 'GitHub', chatgpt: 'ChatGPT', tiktok: 'TikTok', linkedin: 'LinkedIn', ebay: 'eBay', whatsapp: 'WhatsApp' };
+const titled = (name) => SPELLED[name] || (/\./.test(name) ? name : name.replace(/(^| )\w/g, (c) => c.toUpperCase()));
 const openStep = (name, extra) => ({ kind: 'open', doing: `Opening ${name}`, note: `Opened ${name}`, ...extra });
 const searchStep = (q, url, where = '') => ({ kind: 'open', target: url + encodeURIComponent(q), solo: true, doing: `Searching ${where ? `${where} ` : ''}for ${quote(q)}`, note: `Searched ${where ? `${where} ` : ''}for “${quote(q)}”` });
 
@@ -101,24 +103,25 @@ const NOT_A_NAME = /\b(and|then|in|on|with|to|new|file|link|first|second|next|th
 
 const GENERIC = /^(?:link|file|files|task|tasks|phone|media|player|video|image|picture|photo|document|email|mail|message|page|folder|game|app|web|control|center|panel|tool|tools|editor|viewer|recorder|voice|sound|remote|connection|desktop|quick|support|help|home|search|security|update|user|cloud|one|project|report|list|item|result|article|post|chat|call|meeting|invite|attachment|download|menu|start|sheet|slide|presentation|notes?|new|first|last|next)$/i;
 
-function opener(raw, { findApp }) {
+function opener(raw, { findApp, hasBrowser = () => false }) {
   if (raw.length > 60) return null;
   // "YouTube in Chrome" goes straight to the page, in that browser.
   const inside = /^(.+?) (?:in|on|with|using|inside) ((?:the |my )?(?:google |microsoft |mozilla )?(?:chrome|edge|brave|vivaldi|firefox)(?: browser)?)$/i.exec(raw);
   if (inside) {
     const site = siteFor(inside[1]) || toUrl(bare(inside[1]).replace(/ dot /g, '.'));
-    if (!site || !findApp(keyFor(inside[2]))) return null;
-    return openStep(bare(inside[1]).replace(/^\w/, (c) => c.toUpperCase()), { target: site, browser: keyFor(inside[2]) });
+    const browser = keyFor(inside[2]);
+    if (!site || !(hasBrowser(browser) || findApp(browser))) return null;
+    return openStep(titled(bare(inside[1])), { target: site, browser });
   }
   if (raw.length > 40) return null;
   const name = bare(raw);
   if (name.length < 2) return null;
-  const app = findApp(name);
+  const app = findApp(name) || (hasBrowser(keyFor(name)) ? { name: titled(name) } : null); // the app list takes a moment to load
   // "The link" is not Phone Link.
   if (app && GENERIC.test(name) && app.name.toLowerCase() !== name) return null;
   if (app) return openStep(app.name.replace(/^(?:Google|Microsoft|Mozilla) (?=\w)/, ''), { target: name, app });
   const url = siteFor(name) || toUrl(name.replace(/ dot /g, '.'));
-  return url ? openStep(name.replace(/^\w/, (c) => c.toUpperCase()), { target: url }) : null;
+  return url ? openStep(titled(name), { target: url }) : null;
 }
 
 /** One clause to steps, or null when it needs the model. */
@@ -194,13 +197,14 @@ function matchClause(text, env) {
     const there = inked?.();
     if (style && (there || (yours && m[2]))) return [{ kind: 'style', style, which: /^(?:text|bubbles?|writing|words?|letters|font|notes?)$/i.test(m[2] || '') || (yours && !m[2]) ? 'words' : /s$/i.test(m[2] || '') || /^(?:those|these|them)$/i.test(m[1] || '') ? 'all' : 'last', keep: yours || lasting.test(m[3]), note: there ? 'Changed it' : 'I’ll write like that from now on' }];
   }
-  m = /^(?:write|display) (.{1,80}?)(?: in (.{3,30}?))? (?:on|across) (?:my |the )?screen(?: in (.{3,30}))?$/i.exec(t);
-  if (m && !/^(?:an?|the|my|some|this|that|these|something|your|his|her|what|down|it|me|in|about|out) /i.test(`${m[1]} `)) {
-    const said = m[2] || m[3];
+  m = /^(write|display) (.{1,80}?)(?: in (.{3,30}?))? (?:on|across) (?:my |the )?screen(?: in (.{3,30}))?$/i.exec(t);
+  if (m && !/^(?:an?|the|my|some|this|that|these|something|your|his|her|what|down|it|me|in|about|out) /i.test(`${m[2]} `)) {
+    const said = m[3] || m[4];
     const style = said ? spokenStyle(said) : {};
-    if (style) return [{ kind: 'ink', label: m[1].replace(/^["“]|["”]$/g, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()), style, note: 'There you go' }];
+    // "Display battery percentage on my screen" is a setting, not something to write.
+    if (style && (m[1].toLowerCase() === 'write' || said || /^["“]/.test(m[2]))) return [{ kind: 'ink', label: m[2].replace(/^["“]|["”]$/g, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()), style, note: 'There you go' }];
   }
-  m = /^(?:my (?:town|city|home ?town|location) is|set my (?:town|city|location) to) ([\p{L}][\p{L} .,'-]{1,40})$/iu.exec(t);
+  m = /^(?:my (?:town|city|home ?town) is|i live in|set my (?:town|city|location) to) ([\p{L}][\p{L} .,'-]{1,40})$/iu.exec(t);
   if (m) return [{ kind: 'town', name: m[1].replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()) }];
   if (/^(?:what time is it|what's the time|what is the time|tell me the time)(?: (?:right )?now)?$/i.test(t)) return [{ kind: 'time' }];
   if (/^(?:what's|what is) (?:the date|today's date|the date today)$/i.test(t) || /^what day is it(?: today)?$/i.test(t)) return [{ kind: 'date' }];

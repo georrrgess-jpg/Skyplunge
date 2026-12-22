@@ -78,9 +78,10 @@ class Uia {
    * The thing in a window that goes by one of these names, tried in order.
    * @returns the one match, null when there is none, or { many: n } when it isn't clear which
    */
-  async find(hwnd, names) {
-    for (const partly of [false, true]) {
-      const all = await this.ask({ kind: 'named', hwnd, names, partly }, 1500);
+  async find(hwnd, names, { exact = false } = {}) {
+    for (const partly of exact ? [false] : [false, true]) {
+      const types = [...(partly ? PRESSABLE : CLICKABLE)];
+      const all = await this.ask({ kind: 'named', hwnd, names, partly, types }, 1500);
       if (!Array.isArray(all)) return null;
       // Half a name is only good enough for a real button.
       const hits = all.filter((e) => (partly ? PRESSABLE : CLICKABLE).has(e.type) && (!partly || e.name.length < 60));

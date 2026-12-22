@@ -31,15 +31,15 @@ class Chat {
    */
   async ask(text, { signal, onSentence, onText, onCost } = {}) {
     try {
-      return await this.once(text, { signal, onSentence, onText, onCost });
+      return await this.once(text, { signal, onSentence, onText, onCost, search: this.search });
     } catch (e) {
       if (signal?.aborted || e.spoken || !this.search || ['auth', 'quota', 'network'].includes(e.code)) throw e;
-      this.search = false; // this account or model may not allow searching
+      if (/invalid|unsupported|tool|not_found|400/.test(`${e.code} ${e.message}`)) this.search = false; // this account may not allow searching
       return this.once(text, { signal, onSentence, onText, onCost });
     }
   }
 
-  async once(text, { signal, onSentence, onText, onCost }) {
+  async once(text, { signal, onSentence, onText, onCost, search = false }) {
     let all = '', told = 0, decided = false;
     const flush = (end) => {
       const clean = speakableText(all);
@@ -75,7 +75,7 @@ class Chat {
           model: MODEL,
           store: false,
           instructions: custom ? `${BRIEF}\n\nWhat this user prefers: ${custom}` : BRIEF,
-          ...(this.search ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...this.place() } }] } : {}),
+          ...(search ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...this.place() } }] } : {}),
           reasoning: { effort },
           service_tier: tier,
           input: [{ role: 'user', content: [{ type: 'input_text', text: `${past ? `[Earlier]\n${past}\n\n` : ''}[${now}]\n${text}` }] }],

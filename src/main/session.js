@@ -13,7 +13,9 @@ const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
-const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|welcome to|before you continue|make .{2,12} your own|set up|consent|verify|google chrome$|chrome$|microsoft edge$)/i;
+const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
+const WELCOME = /^(?:welcome to (?:google |microsoft )?(?:chrome|edge|brave|vivaldi|firefox)|make .{2,12} your own|set up|google chrome$|chrome$|microsoft edge$)/i;
+const SUFFIX = / [-–—] (?:[^-–—]{1,30} [-–—] )?(?:google chrome|microsoft\W+edge|brave|vivaldi|(?:mozilla )?firefox)$/i;
 const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +71,7 @@ class Session extends EventEmitter {
     this.env = {
       findApp: (n) => this.apps.find(n, 80),
       findWindow: (n, exact) => findWindow(this.input.listWindows(), n, exact),
+      hasBrowser: (key) => !!(key && this.agent.browsers?.find?.(key)),
       inked: () => this.inked,
     };
   }
@@ -134,6 +137,7 @@ class Session extends EventEmitter {
     if (!this.active) return;
     this.epoch++;
     this.answering?.abort();
+    this.clearing?.abort();
     this.agent.halt();
     this.active = false;
     this.resetSpeech();
@@ -156,6 +160,7 @@ class Session extends EventEmitter {
     clearTimeout(this.holdTimer);
     this.voice?.stop();
     this.answering?.abort();
+    this.clearing?.abort();
     this.agent.halt();
     this.wipe();
     if (wasBusy) this.emit('caption', { kind: 'done', text: 'Stopped.', voice: '' });
@@ -193,6 +198,7 @@ class Session extends EventEmitter {
       this.stt.commit();
     } else {
       this.stt.discard();
+      if (this.answering) this.answering.hushed = false; // only a cough
       if (this.held) this.waitForMore(this.held);
     }
   }
@@ -298,6 +304,9 @@ class Session extends EventEmitter {
     if (turn.outcome === 'held' && this.held?.turn === turn) return void (this.held.text = text);
     // What was ignored stays ignored, and a stop since then settled the matter.
     if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
+    this.answering?.abort(); // it is answering the wrong question
+    this.clearing?.abort();
+    this.request++;
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
     this.agent.send(text);
   }
@@ -324,10 +333,12 @@ class Session extends EventEmitter {
       if (!(handled && (await handled))) this.agent.send(text);
       return;
     }
+    const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
     this.answering?.abort();
     const handled = !early.length && this.quick(text, { spoken, wasAsked, wasChat });
     if (handled && (await handled)) return;
 
+    if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
     const { steps, complete } = plan(text, this.env);
@@ -378,12 +389,12 @@ class Session extends EventEmitter {
     // A greeting nobody addressed to Bob may be for someone in the room, so the model decides.
     const forBob = !spoken || /\b(?:bob|skydive)\b/i.test(text) || now - this.lastTalk < TALKING_MS;
     const chat = smallTalk(text, { recent: now - this.lastTalk < TALKING_MS });
-    const ready = (chat && forBob && !wasAsked && chat) || sums(text);
+    const ready = !wasAsked && ((chat && forBob && chat) || sums(text));
     if (ready) {
       this.say(text, ready, { stock: !!chat, aside });
       return true;
     }
-    const sky = this.weather && weatherQuestion(text);
+    const sky = this.weather && weatherQuestion(text, { forBob });
     if (sky) return this.sky(text, sky, aside);
     if (aside || wasAsked || !this.chat) return false;
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
@@ -419,17 +430,22 @@ class Session extends EventEmitter {
 
   /** A question for the model's knowledge. It is spoken sentence by sentence as it is written. */
   async answer(text) {
-    const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false }));
+    const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false, began: false, question: text }));
     const { signal } = ctl;
     this.busy = (this.busy || 0) + 1;
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
     let next = null;
+    if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
     try {
       if (!(await this.agent.withinBudget()) || signal.aborted) return;
       const { outcome, text: reply } = await this.chat.ask(text, {
         signal,
-        onText: (t) => !signal.aborted && this.emit('caption', { kind: 'stream', text: t }),
+        onText: (t) => {
+          if (signal.aborted) return;
+          ctl.began = true;
+          this.emit('caption', { kind: 'stream', text: t });
+        },
         onSentence: (t, first) => !signal.aborted && !ctl.hushed && this.emit('speak', { text: t, more: !first }),
         onCost: (usd) => this.addCost(usd, true),
       });
@@ -449,7 +465,7 @@ class Session extends EventEmitter {
       this.busy--;
       if (this.answering === ctl) {
         this.answering = null;
-        if (!next && this.state === 'thinking' && !this.agent.running) this.setState('ready');
+        if (!next && ['thinking', 'asking'].includes(this.state) && !this.agent.running) this.setState('ready');
       }
     }
     if (next) this.agent.send(next);
@@ -462,7 +478,10 @@ class Session extends EventEmitter {
   async clearTheWay(step, text) {
     const { epoch, request } = this;
     const current = () => this.active && epoch === this.epoch && request === this.request && !this.agent.running;
-    const site = new URL(step.target).hostname.replace(/^www\./, '').split('.').at(-2);
+    const { signal } = (this.clearing = new AbortController());
+    // The word that tells the page has come up: "youtube", "bbc", and for Google's own pages "docs" or "gmail".
+    const host = new URL(step.target).hostname.replace(/^www\./, '').split('.');
+    const site = host.at(-2) === 'google' && host.length > 2 ? host[0].replace(/^mail$/, 'gmail') : host.reduce((a, b) => (b.length > a.length ? b : a));
     const front = () => this.input.listWindows().find((w) => w.front);
     let blocked = 0, pressed = false;
     for (const end = Date.now() + 7000; Date.now() < end; ) {
@@ -470,8 +489,10 @@ class Session extends EventEmitter {
       if (!current()) return;
       const w = front();
       if (!w || !isBrowser(w)) continue;
-      if (!IN_THE_WAY.test(w.title.trim())) {
-        if (w.title.toLowerCase().includes(site)) return;
+      const title = w.title.trim().replace(SUFFIX, '');
+      const wall = IN_THE_WAY.test(title);
+      if (!wall && title.toLowerCase().includes(site)) return;
+      if (!wall && !WELCOME.test(title)) {
         blocked = 0;
         continue;
       }
@@ -480,15 +501,15 @@ class Session extends EventEmitter {
         pressed = true;
         blocked = 0;
         try {
-          const hit = await this.agent.findNamed(WAY_OUT, undefined, 2);
+          const hit = await this.agent.findNamed(WAY_OUT, signal, { tries: 2, exact: true }); // whole names only: "Skip", never "Skip trial and subscribe"
           if (!current()) return;
           await this.agent.vet(`Pressing “${hit.name}”`);
           if (!current()) return;
           this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
-          await this.input.click(hit.x, hit.y);
+          await this.input.click(hit.x, hit.y, { signal });
           continue;
         } catch (e) {
-          if (e.refused) return;
+          if (e.refused || e.name === 'Aborted') return; // a no, a stop, or the user took the mouse
         }
         if (!current()) return;
       }
@@ -622,6 +643,8 @@ class Session extends EventEmitter {
       this.inked = true;
       this.emit('draw', { op: 'text', x: 0.5, y: 0.42, size: 64, ...step.style, label: step.label, shot: { w: 1, h: 1 } });
     } else if (step.kind === 'town') {
+      const place = await this.weather.find(step.name);
+      if (place.name.toLowerCase() !== step.name.split(',')[0].trim().toLowerCase()) throw new Error(`there is no town called ${step.name}`);
       this.emit('prefer', { town: step.name });
       step.note = step.answer = `Got it, I’ll use ${step.name} for the weather.`;
     }

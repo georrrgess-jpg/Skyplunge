@@ -91,7 +91,7 @@ function tabs(hwnd, bottom) {
 }
 
 /** Everything in view inside a window whose name is, or else contains, one of `names`: [{ name, type, x, y, w, h, wanted }] */
-function named(hwnd, names, partly) {
+function named(hwnd, names, partly, types) {
   const root = [null];
   if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return [];
   const NAME = 30005, VT_BSTR = 8, IGNORE_CASE = 1, SUBSTRING = 2, DESCENDANTS = 4;
@@ -119,7 +119,7 @@ function named(hwnd, names, partly) {
         for (const o of [found[0], condition[0]]) if (o) release(o);
         SysFreeString(text);
       }
-      if (out.length) break; // the names come in order of preference
+      if (out.some((e) => types.includes(e.type) && (!partly || e.name.length < 60))) break; // the names come in order of preference
     }
   } finally {
     release(root[0]);
@@ -132,11 +132,11 @@ const slot = [null];
 const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
-parentPort.on('message', ({ id, kind, x, y, hwnd, bottom, names, partly }) => {
+parentPort.on('message', ({ id, kind, x, y, hwnd, bottom, names, partly, types }) => {
   let result = null;
   try {
     if (uia && kind === 'tabs') result = tabs(hwnd, bottom);
-    else if (uia && kind === 'named') result = named(hwnd, names, partly);
+    else if (uia && kind === 'named') result = named(hwnd, names, partly, types);
     else if (uia) {
       const out = [null];
       const ok = kind === 'point' ? method(uia, AUTOMATION.ElementFromPoint, FromPoint)(uia, { x, y }, out) : method(uia, AUTOMATION.GetFocusedElement, Focused)(uia, out);

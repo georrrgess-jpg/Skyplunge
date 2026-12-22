@@ -93,6 +93,18 @@ test('falls back to the Windows voice, and stops trying for a while', async (t) 
   assert.equal(r.fake.said.length, 2);
 });
 
+test('the Windows voice says a long answer in order, without cutting itself off', async (t) => {
+  const r = await rig(t);
+  r.fake.voiceBroken = true;
+  const said = [];
+  r.voice.on('windows', (line, more) => said.push([line, !!more]));
+  r.voice.say('One.');
+  r.voice.say('Two.', { more: true });
+  r.voice.say('Three.', { more: true });
+  await r.until(() => said.length === 3);
+  assert.deepEqual(said, [['One.', false], ['Two.', true], ['Three.', true]]);
+});
+
 test('learns everyday lines in the background, but yields to real speech', async (t) => {
   const r = await rig(t);
   r.voice.warm({ find: (n) => n === 'Chrome' });

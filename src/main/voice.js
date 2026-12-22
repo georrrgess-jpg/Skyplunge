@@ -84,7 +84,7 @@ class Voice extends EventEmitter {
     if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more);
     if (more) {
       const quiet = this.queue.findIndex((q) => q.quiet);
-      this.queue.splice(quiet < 0 ? this.queue.length : quiet, 0, { id: this.next++, text: line, stock });
+      this.queue.splice(quiet < 0 ? this.queue.length : quiet, 0, { id: this.next++, text: line, stock, more });
       return this.pump();
     }
     const behind = this.playedBy - Date.now();
@@ -194,6 +194,11 @@ class Voice extends EventEmitter {
       }
       return this.pump();
     }
+    if (!line.quiet && this.offUntil > Date.now()) {
+      this.current = null;
+      this.useWindows(line.text, line.more);
+      return this.pump();
+    }
     line.chunks = [];
     line.timer = setTimeout(() => this.broke(line, 'no sound arrived'), FIRST_SOUND_MS);
     this.ready()
@@ -233,7 +238,7 @@ class Voice extends EventEmitter {
     if (++this.failures >= 2) this.offUntil = Date.now() + 5 * 60e3;
     if (this.failures >= 2) this.queue = this.queue.filter((q) => !q.quiet);
     if (line.quiet) this.queue = [...this.queue.filter((q) => !q.quiet)];
-    else if (!line.sounded) this.useWindows(line.text);
+    else if (!line.sounded) this.useWindows(line.text, line.more);
     this.finish(line);
   }
 

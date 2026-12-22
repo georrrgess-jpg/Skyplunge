@@ -35,7 +35,7 @@ function pullModifiers(tail) {
 
 const unescapeText = (s) => s.replace(/\\(n|t|\\)/g, (_, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : '\\'));
 
-const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+)*(?:enter|return|esc|escape|tab|space|backspace|delete|home|end|up|down|left|right|pageup|pagedown|f\d{1,2})$/i;
+const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+(?:\S+\+)*\S+|enter|return|esc|escape|tab)$/i; // "press Home" and "press Delete" mean a button
 
 const drawn = (tail) => {
   const { style, text } = pullStyle(tail);

@@ -80,6 +80,10 @@ function calculate(s) {
 function sums(text) {
   const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(text.trim().replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, ''));
   if (!m || !/\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|half|hundred)\b/i.test(m[1])) return null;
+  // "555-1234", "9/11" and "one and two" are not sums. It takes a word, a sign that means nothing else, or spaces.
+  const asks = /^(?:what|how|calc|work|comp)/i.test(text.trim());
+  const clear = /\d ?[+*×÷^] ?\d|√|\d ?%|\b(?:plus|minus|less|times|multiplied by|divided by|over|percent|per cent|square root|squared|cubed|to the power of|half of)\b/i;
+  if (!clear.test(m[1]) && !(asks && /\d [-/x] \d/.test(m[1]))) return null;
   const s = digits(m[1])
     .replace(/(\d+(?:\.\d+)?) ?(?:%|percent|per cent) of/g, '($1/100) *')
     .replace(/\b(?:the )?square root of\b/g, '√')
@@ -91,7 +95,6 @@ function sums(text) {
     .replace(/\bcubed\b/g, '^3')
     .replace(/\bto the power of\b/g, '^');
   if (!/[-+*/^√]/.test(s) || /^\s*-?\s*[\d.]+\s*$/.test(s)) return null;
-  if (/^\d{1,4}\s*[-/]\s*\d{1,2}(\s*[-/]\s*\d+)?$/.test(m[1]) && !/^(what|how|calc|work|comp)/i.test(text)) return null; // a date or a score
   const v = calculate(s);
   if (v === null) return null;
   const n = Number(v.toPrecision(10));
@@ -105,18 +108,22 @@ const WEATHER = new RegExp(
   [
     "^(?:what(?:'s| is| will)|how(?:'s| is)|tell me|check|get|give me|show me)(?: the| me the)? (?:weather|temperature|temp|forecast)(?: forecast)?(?: be)?(?: like| looking| going to be| doing)*",
     '^(?:the )?(?:weather|forecast)(?: forecast)?',
-    "^(?:is it|will it(?: be)?|is it going to(?: be)?|it's going to)(?: be)? (?:rain(?:ing|y)?|snow(?:ing|y)?|cold|hot|warm|sunny|windy|nice)",
+    "^(?:is it|will it(?: be)?|is it going to(?: be)?)(?: be)? (?:rain(?:ing|y)?|snow(?:ing|y)?|cold|hot|warm|sunny|windy|nice)",
     "^(?:do|will|should) i (?:need|bring|take|wear|get)(?: an| a| my)? (?:umbrella|jacket|coat|sunscreen)",
     '^how (?:hot|cold|warm) (?:is it|will it be|is it going to be)',
   ].join('|'),
   'i',
 );
 
-/** "Will it rain in Paris tomorrow?" to { place, when, about } or null. */
-function weatherQuestion(text) {
+/**
+ * "Will it rain in Paris tomorrow?" to { place, when, about } or null.
+ * @param forBob false when they may be talking to someone else; then "is it cold?" doesn't count
+ */
+function weatherQuestion(text, { forBob = true } = {}) {
   let t = text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:bob|skydive)?[ ,]*/i, '').replace(/\s+(?:please|for me|bob)$/i, '');
   const m = WEATHER.exec(t);
-  if (!m) return null;
+  const named = m && /weather|forecast|temp/i.test(m[0]);
+  if (!m || !(named || forBob)) return null;
   let rest = t.slice(m[0].length).trim();
   let when = 'now';
   const w = new RegExp(`(?:^|\\s)(?:for |in )?(${WHEN})(?=\\s|$)`, 'i');
@@ -129,7 +136,7 @@ function weatherQuestion(text) {
   }
   let place = '';
   if (rest) {
-    const p = /^(?:in|for|at|over in|around|near) ([\p{L}][\p{L} .,'-]{1,40})$/iu.exec(rest);
+    const p = (/weather|forecast/i.test(m[0]) ? /^(?:in|for|at|over in|around|near) ([\p{L}][\p{L} .,'-]{1,40})$/iu : /^(?:in|over in|around|near) ([\p{L}][\p{L} .,'-]{1,40})$/iu).exec(rest);
     if (!p) return null;
     place = p[1].replace(/^(?:the )?(?:city of )?/i, '').trim();
     if (/^(?:here|my (?:area|city|town|location)|outside|town)$/i.test(place)) place = '';

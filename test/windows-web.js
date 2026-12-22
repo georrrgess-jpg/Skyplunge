@@ -15,7 +15,7 @@ const check = (name, ok, info = '') => {
 
 const PAGE = `<title>Wall</title><style>body{margin:0;font:20px sans-serif}button{font:inherit;padding:14px 24px}#wall{position:fixed;inset:0;background:#fff;z-index:2;padding:40px}#pad{height:90vh;background:#eef}</style>
 <div id="wall"><h1>Sign in to continue</h1><button>Continue with Google</button> <button onclick="wall.remove();document.title='Way clear'">Not now</button></div>
-<button onclick="document.title='Sent'">Send now</button><button>Same</button><button>Same</button><div id="pad"></div>
+<button onclick="document.title='Sent'">Send now</button><button>Same</button><button>Same</button> <label><input type="checkbox" id="tick"> Agree</label><div id="pad"></div>
 <script>let n=0,down=0;pad.onpointerdown=()=>(down=1,n=0);pad.onpointermove=(e)=>down&&e.buttons===1&&n++;pad.onpointerup=()=>{down=0;document.title='Drew '+n}</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers, weather }) => {
@@ -146,6 +146,16 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     await run(`stroke ${ring}\ndone Drawn.\n`);
     ok = await until(() => /^Drew/.test(front()?.title || ''), 3000);
     check('draws with the mouse in one stroke', ok && Number(/\d+/.exec(front().title)[0]) >= 10, `${front()?.title}, ${agent.lastReport || ''}`);
+
+    // A small tick is a change worth seeing
+    const box2 = await uia.find(input.foreground(), ['Agree']);
+    script.push(`move ${at(cx, cy)}\n`, `click ${at(box2?.x ?? cx, box2?.y ?? cy)} box\n`, 'done ok\n');
+    const ticked = [];
+    const plain = socket.create;
+    socket.create = (body, o) => (ticked.push(JSON.stringify(body.input).slice(0, 3000)), plain(body, o));
+    await run();
+    socket.create = plain;
+    check('notices one ticked checkbox', box2 && ticked.length === 3 && !/looks exactly/.test(ticked[2]), `${JSON.stringify(box2)}, ${/Ran [^"\\]{0,60}/.exec(ticked[2])?.[0]}`);
 
     // Notices that nothing happens
     script.push(`click ${at(cx, cy)} nothing\n`, `click ${at(cx, cy)} nothing\n`, 'done ok\n');
