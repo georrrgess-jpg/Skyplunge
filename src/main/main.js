@@ -152,6 +152,7 @@ const offerIdeas = () => send(island, 'ideas', IDEAS[appOf(input.listWindows().f
 function setTyping(on, { refocus = true } = {}) {
   if (typing === on) return;
   typing = on;
+  alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
     previousFocus = input.foreground();
     offerIdeas();
@@ -184,6 +185,7 @@ async function wake({ keyboard = false, quiet = false } = {}) {
 
 function rest() {
   setTyping(false);
+  alone = false;
   talk.end();
   updateMic();
   sendMode();

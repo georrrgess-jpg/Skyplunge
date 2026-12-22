@@ -8,7 +8,7 @@
 //   from    everything up to this moment has been dealt with, so nothing runs twice
 //   rang    when a reminder went off that nobody has answered yet, or 0
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
-//   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed', text, usd }
+//   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed' | 'limit', text, usd }
 const EventEmitter = require('events');
 const fs = require('fs');
 const path = require('path');
@@ -16,7 +16,7 @@ const { valid, nextAfter, repeats, whenText, dayKey } = require('./when');
 
 const MOST = 300;
 const KEEP_DONE_MS = 30 * 86400e3; // finished ones clear themselves away after a month
-const HOWS = ['done', 'failed', 'asked', 'unanswered', 'stopped', 'skipped', 'missed'];
+const HOWS = ['done', 'failed', 'asked', 'unanswered', 'stopped', 'skipped', 'missed', 'limit'];
 const line = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const moment = (n) => (Number.isFinite(n) && n > 0 ? n : 0);
 
@@ -50,6 +50,7 @@ class TaskList extends EventEmitter {
     super();
     Object.assign(this, { file, now });
     this.items = [];
+    this.spent = { day: '', usd: 0 }; // what ran by itself has cost today
     this.panel = {}; // where the panel was left: { display, x, y, pinned }
     this.bin = []; // what was deleted lately, for undo
     this.load();
@@ -86,10 +87,11 @@ class TaskList extends EventEmitter {
       if (this.items.length >= MOST) break;
     }
     if (data?.panel && typeof data.panel === 'object') this.panel = data.panel;
+    if (typeof data?.spent?.day === 'string' && data.spent.usd > 0) this.spent = { day: data.spent.day, usd: Number(data.spent.usd) };
   }
 
   text() {
-    return JSON.stringify({ version: 1, panel: this.panel, items: this.items }, null, 1);
+    return JSON.stringify({ version: 1, panel: this.panel, spent: this.spent, items: this.items }, null, 1);
   }
 
   /** Writes beside the old file and swaps the two, so there is a whole list at every moment. */
@@ -152,6 +154,16 @@ class TaskList extends EventEmitter {
     this.save();
   }
 
+  /** Kept in the file, so that starting Bob again does not open the purse again. */
+  spend(usd) {
+    this.spent = { day: dayKey(new Date(this.now())), usd: this.spentToday() + usd };
+    this.save();
+  }
+
+  spentToday() {
+    return this.spent.day === dayKey(new Date(this.now())) ? this.spent.usd : 0;
+  }
+
   // --- reading ------------------------------------------------------------
   get(id) {
     return this.items.find((t) => t.id === id) || null;
@@ -199,10 +211,7 @@ class TaskList extends EventEmitter {
     if (!t) return null;
     const now = this.now();
     if ('title' in patch) {
-      const title = line(patch.title, 140);
-      // A title made from the instruction stays in step with it.
-      if (title && t.prompt && t.prompt.toLowerCase() === t.title.toLowerCase()) t.prompt = title;
-      t.title = title || t.title;
+      t.title = line(patch.title, 140) || t.title; // what Bob does stays as it is; only the card gets another name
     }
     if ('prompt' in patch) t.prompt = String(patch.prompt).trim().slice(0, 2000);
     if ('when' in patch) {
@@ -259,7 +268,7 @@ class TaskList extends EventEmitter {
   remove(...ids) {
     const gone = this.items.map((t, at) => ({ t, at })).filter(({ t }) => ids.includes(t.id));
     if (!gone.length) return [];
-    this.bin.push(gone);
+    this.bin.push(Object.assign(gone, { when: this.now() }));
     if (this.bin.length > 20) this.bin.shift();
     this.items = this.items.filter((t) => !ids.includes(t.id));
     this.changed();
@@ -272,17 +281,30 @@ class TaskList extends EventEmitter {
     this.changed();
   }
 
-  /** Brings back a deleted task, or everything that went last, where it was. @returns the tasks */
-  undo(id = null) {
+  /**
+   * Brings back a deleted task, or everything that went last, where it was.
+   * @param together everything that went with it as well
+   * @returns the tasks
+   */
+  undo(id = null, together = false) {
     const gone = id ? this.bin.find((b) => b.some((g) => g.t.id === id)) : this.bin.at(-1);
-    const back = (gone || []).filter((g) => !id || g.t.id === id);
+    const back = (gone || []).filter((g) => !id || together || g.t.id === id);
     if (!back.length) return [];
     // What was due meanwhile is not due any more.
     for (const { t, at } of back) this.items.splice(Math.min(at, this.items.length), 0, { ...t, from: this.now() });
     const left = gone.filter((g) => !back.includes(g));
-    this.bin = this.bin.flatMap((b) => (b !== gone ? [b] : left.length ? [left] : []));
+    this.bin = this.bin.flatMap((b) => (b !== gone ? [b] : left.length ? [Object.assign(left, { when: gone.when })] : []));
     this.changed();
     return back.map((g) => this.get(g.t.id));
+  }
+
+  /** Puts tasks back to how they were, in all that the user decides. */
+  restore(copies) {
+    for (const { id, title, prompt, when, on, done } of copies) {
+      const t = this.get(id);
+      if (t) Object.assign(t, { title, prompt, when, on, done, from: this.now(), rang: 0, again: 0 });
+    }
+    this.changed();
   }
 
   clearDone() {

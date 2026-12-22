@@ -8,6 +8,7 @@ const { Clock } = require('../tasks/clock');
 const { Runner } = require('../tasks/runner');
 const { Panel } = require('../tasks/panel');
 const { TaskSkill, CLOCK24, MONTH_FIRST } = require('../tasks/skill');
+const { plan } = require('../local');
 const { whenText, readWhen, readSpan, spanIn, spanText, repeats, clockText } = require('../tasks/when');
 
 const AWAY_MS = 60000; // nobody has touched anything for this long
@@ -61,8 +62,11 @@ module.exports = (ctx) => {
     speaker?.rest();
   }
 
+  /** What is done on this PC, such as "open Spotify", costs nothing. */
+  const costs = (prompt) => !plan(prompt, talk.env).complete;
+
   const runner = new Runner({
-    list, agent, talk, settings, presence, notify, tell,
+    list, agent, talk, settings, presence, notify, tell, costs,
     h12: () => !h24,
     chime: (kind) => panel.send('chime', kind),
     wake: () => {
@@ -83,8 +87,10 @@ module.exports = (ctx) => {
     list, runner, h24, monthFirst: MONTH_FIRST(),
     request: () => talk.request || 0,
     note: (text) => agent.note(text),
+    costs, budget: () => settings.get('budget'),
     panel: {
       show: (ids) => panel.show(ids),
+      gone: (tasks) => gone(tasks),
       open: () => panel.open({ keyboard: !talk.stt?.wanted && !talk.speaking }), // typed, so the keyboard comes along
       close: () => panel.close(),
       isOpen: () => panel.isOpen(),
@@ -102,6 +108,12 @@ module.exports = (ctx) => {
     talk.emit('caption', { kind: 'done', text: 'Okay, I took it off your list.' });
   });
 
+  /** Several cards have gone at once, or one that was not deleted by hand. The panel says so, with an undo. */
+  function gone(tasks) {
+    const finished = tasks.every((t) => t.done);
+    panel.send('gone', { ids: tasks.map((t) => t.id), text: tasks.length === 1 ? `Deleted “${tasks[0].title}”` : `${finished ? 'Cleared' : 'Deleted'} ${tasks.length} ${finished ? 'finished ' : ''}tasks` });
+  }
+
   // --- the panel's own words ----------------------------------------------------------------
   const spoken = (when) => whenText(when, { now: Date.now(), h12: !h24 });
   function view(t) {
@@ -115,6 +127,7 @@ module.exports = (ctx) => {
   }
   let told = 0, soonTold = null;
   function refresh() {
+    clearImmediate(soonTold); // drawing the same list twice would cost the slide a few frames
     soonTold = null;
     const n = list.count();
     if (n !== told) toIsland('tasks:count', (told = n));
@@ -190,10 +203,10 @@ module.exports = (ctx) => {
     runner.quiet([id]);
     list.remove(id);
   }));
-  on('undo', ({ id, last }) => (last ? list.undo() : typeof id === 'string' && list.undo(id)));
+  on('undo', ({ id, all }) => typeof id === 'string' && list.undo(id, !!all));
   on('clear', () => {
-    const gone = list.clearDone();
-    if (gone.length) panel.send('cleared', { ids: gone.map((t) => t.id) });
+    const cleared = list.clearDone();
+    if (cleared.length) gone(cleared);
   });
   on('move', known((id, d) => list.move(id, list.get(d.before)?.id || null)));
   on('add', ({ text }) => {
@@ -211,7 +224,11 @@ module.exports = (ctx) => {
       if (got.unsure) return panel.send('told', { text: got.unsure === 'past' ? 'That time has already passed.' : 'I don’t know that time. Try “every weekday at 9”.', bad: true });
       patch.when = got.when;
     }
-    if (Object.keys(patch).length) list.edit(id, patch);
+    if (!Object.keys(patch).length) return;
+    list.edit(id, patch);
+    if (!patch.when || !skill.dear(t)) return;
+    list.turn(id, false);
+    panel.send('told', { text: `${skill.price(t)} Switch it on if that’s okay.` });
   }));
   on('preview', ({ n, text, field }) => {
     const said = String(text ?? '').slice(0, 400);
@@ -245,7 +262,11 @@ module.exports = (ctx) => {
   // --- the start -----------------------------------------------------------------------------------------
   // The island may load after this and then has to hear the number again.
   listen(() => windows().island, 'island:ready', () => toIsland('tasks:count', (told = list.count())));
-  listen(() => windows().island, 'island:end', () => nodding && sleepOn());
+  listen(() => windows().island, 'island:end', () => {
+    // Closing the bar that says "I'll begin in 10 seconds" means no, also when Bob was only looking up for it.
+    if (runner.soon()) runner.skip(runner.soon());
+    if (nodding) sleepOn();
+  });
   ctx.onSettings((s) => {
     panel.send('settings', s);
     changed();
@@ -267,6 +288,7 @@ module.exports = (ctx) => {
     named: (title) => list.open().find((t) => t.title.toLowerCase() === String(title).toLowerCase()) || null,
     titles: () => list.open().map((t) => `"${t.title}"`).slice(0, 25).join(', '),
     unattended: () => !!runner.current && !runner.current.asked,
+    price: (task) => (skill.dear(task) ? skill.price(task) : ''),
     save({ title, prompt, when }, same) {
       const t = same ? list.edit(same.id, { prompt, ...(when || !same.when ? { when } : {}) }) : list.add({ title, prompt, when });
       skill.touch([t.id]);
@@ -274,10 +296,10 @@ module.exports = (ctx) => {
       return t;
     },
     change(id, how) {
-      if (how === 'delete') list.remove(id);
-      else if (how === 'done') list.tick(id);
+      if (how === 'delete') return void skill.track(() => skill.do_remove({ ids: [id], sure: true }));
+      if (how === 'done') list.tick(id);
       else list.turn(id, how === 'on');
-      panel.show(how === 'delete' ? [] : [id]);
+      panel.show([id]);
     },
   };
 
@@ -299,7 +321,11 @@ module.exports = (ctx) => {
 
   return {
     /** The panel: toggle() opens or closes it, toggle(id, on) switches a task. */
-    toggle: (id, wanted) => (id ? list.turn(id, wanted ?? !list.get(id)?.on) : panel.toggle()),
+    toggle(id, wanted) {
+      if (id) return list.turn(id, wanted ?? !list.get(id)?.on);
+      skill.look();
+      panel.toggle();
+    },
     add: (task) => {
       const t = list.add(typeof task === 'string' ? { title: task } : { ...task, when: typeof task.when === 'string' ? readWhen(task.when, { now: Date.now() }).when : task.when });
       panel.show([t.id]);

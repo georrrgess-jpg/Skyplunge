@@ -7,11 +7,31 @@ const DOES = 'open|launch|start|close|quit|check|read|summari[sz]e|play|pause|mu
 const HUMAN = 'buy|call|ring|phone|pick up|collect|drop off|pay|go|walk|take|clean|wash|water|feed|visit|meet|ask|tell|finish|study|exercise|stretch|drink|eat|cook|bake|sleep|wake up|get|bring|return|fix|repair|book|renew|cancel|schedule|plan|think|learn|practi[sc]e|call back|mail|sign|charge|stand|sit|breathe|rest|leave|turn|do|prepare|pack|order|find|check|talk|speak|thank|wish|congratulate|remind|move|change|replace|empty|vacuum|mow|iron|fold|hang|make|give|put|use|try|look|work|write|read|send|email|text|message|submit|start|stop|start on|review|register|apply|vote|invite|celebrate|look into|follow up|reply|respond|hand in|train|run|jog|swim|shower|brush|floss|shave|meditate|pray|play|watch|listen|open|close|lock|print|download|install|update|back up|sell|donate|deposit|withdraw|transfer|save|join|attend|confirm|reschedule|catch|set|say|order|smile|relax|be|have|keep|let|see|grab|clear|sort|organi[sz]e|tidy|dust|sweep|mop|polish|paint|build|draw|sew|knit|plant|weed|rake|shovel|defrost|marinate|preheat|mix|stir|chop|slice';
 const canDo = (text) => new RegExp(`^(?:${DOES})\\b`, 'i').test(text);
 const isVerb = (text) => new RegExp(`^(?:${DOES}|${HUMAN})\\b`, 'i').test(text);
-// "Watch the kids", "open the shutters", "send flowers": words that only seem to be for Bob.
-const canOnlySeem = /^(?:watch|get|find|move|take|make|put|turn|switch|start|clean|sort|collect|order|book|open|close|lock|run|text|prepare|add|join|print|read|play|write|answer|return|empty|clear|share|save|give) (?:the |my |some |a |an |up |out |off |on )*(?:kids?|children|baby|dog|cat|car|shutters?|curtains?|windows? in|garage|front door|back door|door|gate|oven|heating|boiler|lights?|laundry|dishwasher|dishes|washing machine|washing|trash|garbage|bins?|rubbish|recycling|plants?|garden|lawn|fridge|freezer|dinner|lunch|breakfast|coffee|tea|soup|medicine|pills?|medication|vitamins?|milk|water|bread|eggs?|groceries|flowers|gift|present|cake|keys|wallet|shoes|doctor|dentist|haircut|passport|table|bed|bath|shower|errands?|marathon|mile|piano|guitar|violin|football|tennis|parcel|package|letters? in|stairs|room|kitchen|bathroom|house|flat|apartment)\b/i;
+// Things around the house and in a person's day. Bob has no hands for these.
+const HOUSE = /\b(?:kids?|children|baby|son|daughter|dogs?|cats?|puppy|kitten|horses?|chickens?|car|truck|van|bike|boat|t[iy]res?|shutters?|blinds?|curtains?|windows?|garage|doors?|gates?|shed|roof|gutters?|attic|basement|pool|oven|stove|grill|barbecue|bbq|microwave|kettle|heating|heater|radiators?|thermostat|boiler|furnace|fireplace|air ?con\w*|lights?|lamps?|candles?|laundry|dryer|dishwasher|dishes|washing(?: machine)?|washer|trash|garbage|bins?|rubbish|recycling|plants?|flowers|garden|lawn|yard|sprinklers?|fridge|freezer|dinner|lunch|breakfast|supper|coffee|tea|soup|roast|chicken|turkey|dough|bread|cake|cookies|pie|pasta|rice|eggs?|meat|medicine|meds|pills?|medication|vitamins?|milk|water|groceries|gifts?|presents?|keys|wallet|purse|glasses|shoes|coat|doctor|dentist|haircut|passport|table|bed|bath|shower|toilet|sink|tap|faucet|errands?|marathon|miles?|km|kilomet\w+|piano|guitar|violin|drums|football|soccer|basketball|baseball|tennis|golf|hockey|volleyball|parcels?|packages?|letters? in|mailbox|letterbox|stairs|rooms?|kitchen|bathroom|bedroom|house|home|flat|apartment|shop|store|desk|closet|wardrobe|cupboards?|drawers?|tv|television|router|modem|gym|school|park|beach|church|pharmacy|bank|post office|supermarket|smoke (?:alarm|detector)s?|chapters?|homework|workout|exercises)\b/i;
+// Things that live on a PC or on the web.
+const DIGITAL = /\b(?:e-?mails?|inbox|(?:my|new|unread) (?:new |unread )?mails?|messages?|dms?|notifications?|files?|folders?|documents?|docs?|downloads?|desktop|recycle bin|photos?|pictures?|videos?|screenshots?|backups?|disks?|pdfs?|spreadsheets?|sheets?|workbooks?|slides?|slideshow|presentations?|decks?|reports?|budgets?|invoices?|sales|orders?|numbers|stats|statistics|analytics|dashboards?|logs?|data|databases?|servers?|scripts?|code|repo\w*|pull requests?|builds?|pages?|web ?sites?|web ?pages?|sites?|links?|tabs?|browsers?|internet|wi-?fi|vpn|bluetooth|calendar|agenda|schedule|weather|forecast|news|headlines|stocks?|prices?|scores?|traffic|exchange rates?|bitcoin|crypto|flights?|tickets?|music|songs?|playlists?|podcasts?|radio|movies?|episodes?|volume|sound|audio|mic|microphone|webcam|screens?|displays?|monitors?|brightness|(?:dark|light|airplane|focus) mode|night light|do not disturb|computer|pc|laptop|updates?|software|apps?|programs?|antivirus|(?:virus|malware) scan|disk clean-?up|windows|accounts?|balance|statements?|transactions?|jobs? (?:board|listings?|ads?)|wrote|written|replied|answered|responded|posted|online|in stock|on sale)\b/i;
+const NAMES = /\b(?:outlook|gmail|excel|word|power ?point|one ?note|teams|slack|zoom|skype|discord|whatsapp|telegram|signal|messenger|facebook|instagram|twitter|reddit|linkedin|tiktok|youtube|netflix|hulu|disney|twitch|spotify|itunes|apple music|chrome|edge|firefox|brave|opera|vivaldi|notion|trello|asana|jira|obsidian|evernote|figma|photoshop|illustrator|lightroom|premiere|blender|vs ?code|visual studio|github|gitlab|steam|minecraft|fortnite|roblox|notepad|paint|calculator|explorer|task manager|control panel|settings|terminal|powershell|command prompt|onedrive|dropbox|google|bing|wikipedia|amazon|ebay|paypal|quickbooks|salesforce|hubspot|shopify|chatgpt|bbc|cnn)\b|\b[\w-]+\.(?:com|org|net|io|co|ca|uk|de|gov|edu|tv|app|dev|ai|exe|bat|ps1|docx?|xlsx?|pptx?|pdf|txt|csv)\b/i;
+// Words that people use for their own day as well, so they need to say what on the PC they mean:
+// "check my email" is for Bob, "check my tires", "run 5 km", "read chapter 3" and "find my keys" are not.
+const SHARED = /^(?:open|start|close|quit|lock|check|read|find|run|go to|visit|get|look (?:at|for)|look into|see (?:if|whether)|clean up|tidy(?: up)?|sort(?: out)?|organi[sz]e|update|copy|move|put|enter|turn|switch|restart|empty|clear|compare|collect|gather|watch|track|record|monitor|join|return|share|save|scan|log|order|book|text)\b/i;
+const ALOUD = /^read (?:me|out|aloud|to me)\b|\b(?:to me|aloud|out loud)\b/i;
+const FOR_EARS = /\b(?:e-?mails?|inbox|mails?|messages?|notifications?|news|headlines|subject lines?|weather|forecast)\b/i;
+const NAMED = /^(?:open|launch|close|quit|run|restart|start) (?:up )?(?:the |my )?(?:[A-Z][\w.+-]*|[\w-]+[A-Z][\w.+-]*)/;
 
-/** Would Bob do this himself, or is it something for the person? */
-const forBob = (text) => canDo(text) && !canOnlySeem.test(text);
+const atHome = (text) => HOUSE.test(text) || /^play with\b/i.test(text);
+
+/** Would Bob do this himself, or is it something for the person? When in doubt it is theirs: a reminder too many does no harm. */
+function forBob(text) {
+  if (!canDo(text)) return false;
+  const thing = text.replace(/^\S+ /, ''); // "update Dana" has nothing to do with updates
+  const digital = DIGITAL.test(thing.replace(/\bwindows?\b(?! updates?)/gi, '')) || NAMES.test(thing);
+  if (digital) return !/^read\b/i.test(text) || ALOUD.test(text) || FOR_EARS.test(text);
+  if (atHome(text)) return false;
+  if (ALOUD.test(text)) return true;
+  // "Open Figma", also typed as "open figma"
+  return !SHARED.test(text) || NAMED.test(text) || /^open (?!(?:the|my|an?|up) )[\w.+-]+(?: [\w.+-]+)?$/i.test(text);
+}
 
 const IRREGULAR = { goes: 'go', does: 'do', has: 'have', is: 'be', tells: 'tell', gives: 'give' };
 const base = (w) => IRREGULAR[w.toLowerCase()] || (/ies$/i.test(w) ? w.replace(/ies$/i, 'y') : /(?:ch|sh|ss|x|zz)es$/i.test(w) ? w.slice(0, -2) : w.replace(/s$/i, ''));
@@ -46,24 +66,26 @@ const about = (title) => (isVerb(title) ? `to ${yours(lower(title))}` : `about $
 
 /** When it is time. */
 function timeFor(t) {
-  if (t.when?.type === 'timer') return `Time’s up. ${/^timer$/i.test(t.title) ? `Your ${spanText(t.when.ms).replace(/(\d+) (\w+?)s?\b(?=$| and|,)/g, '$1-$2')} timer is done` : `Your ${lower(t.title).replace(/^(?:the|my|your) /i, '').toLowerCase()} is done`}.`;
+  if (t.when?.type === 'timer') return `Time’s up. ${/^timer$/i.test(t.title) ? `Your ${spanText(t.when.ms).replace(/(\d+) (\w+?)s?\b(?=$| and|,)/g, '$1-$2')} timer is done` : / timer$/i.test(t.title) ? `Your ${lower(t.title).replace(/^(?:the|my|your) /i, '').toLowerCase()} is done` : cap(isVerb(t.title) ? yours(lower(t.title)) : yours(t.title))}.`;
   if (/^alarm$/i.test(t.title)) return 'This is your alarm.';
   if (/^wake up$/i.test(t.title)) return 'Time to wake up!';
   if (t.prompt || isVerb(t.title)) return isVerb(t.title) ? `Time to ${yours(lower(t.title))}.` : `Time for your ${yours(lower(t.title)).replace(/^(?:the|your|a|an) /i, '')}.`;
   return `Here’s your reminder: ${yours(lower(t.title))}.`;
 }
 
+/** "$1", "$2.50" */
+const money = (usd) => `$${usd.toFixed(usd % 1 ? 2 : 0)}`;
+
 /** What Bob says when he has saved something. */
-function saved(t, { now, h12, guessed = false, ask = false }) {
+function saved(t, { now, h12, guessed = false, ask = false, offer = false }) {
   const when = inline(whenText(t.when, { now, h12, long: true }));
   if (ask) return `Added. When should I remind you?`;
   if (!t.when) return t.prompt ? `Saved. Say “run it” or press play and I’ll ${short(yours(lower(t.title)), 70)}.` : `Added “${short(t.title, 50)}” to your list.`;
-  const other = guessed ? ' Tell me if you’d like another time.' : '';
+  const other = offer ? ' Say “you do it” if that one is for me.' : guessed ? ' Tell me if you’d like another time.' : '';
   if (isAlarm(t)) return `Alarm set for ${when.replace(/^on /, '')}.${other}`;
   if (!t.prompt) return `I’ll remind you ${when} ${about(short(t.title, 70))}.${other}`;
-  const often = t.when.type === 'every' && t.when.ms < 30 * 60e3 ? ' Each run costs a little, so switch it off when you’re done.' : '';
   const todo = isVerb(t.title) ? `I’ll ${short(yours(lower(t.title)), 70)}` : `I’ll run “${short(t.title, 50)}”`;
-  return repeats(t.when) ? `${cap(when)}, ${todo}.${other}${often}` : `${todo} ${when}.${other}`;
+  return repeats(t.when) ? `${cap(when)}, ${todo}.${other}` : `${todo} ${when}.${other}`;
 }
 
-module.exports = { forBob, canDo, isVerb, commanding, yours, lower, titleOf, timeFor, saved, short, isAlarm, list };
+module.exports = { forBob, canDo, atHome, isVerb, commanding, yours, lower, titleOf, timeFor, saved, short, isAlarm, money, list };

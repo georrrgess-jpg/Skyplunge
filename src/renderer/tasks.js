@@ -69,7 +69,7 @@ const clock = (ms) => {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 };
-const RESULT = { done: ['Done', ''], failed: ['Didn’t work', 'bad'], asked: ['Has a question', 'ask'], unanswered: ['Nobody answered', 'ask'], stopped: ['Stopped', 'none'], skipped: ['Skipped', 'none'], missed: ['Missed', 'ask'] };
+const RESULT = { done: ['Done', ''], failed: ['Didn’t work', 'bad'], asked: ['Has a question', 'ask'], unanswered: ['Nobody answered', 'ask'], stopped: ['Stopped', 'none'], skipped: ['Skipped', 'none'], missed: ['Missed', 'ask'], limit: ['Over today’s limit', 'ask'] };
 
 /** The line under the title. @returns [bold part, the rest] */
 function lineFor(t) {
@@ -630,10 +630,12 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
   report();
   if (opening) {
     $('scroll').scrollTop = 0;
-    requestAnimationFrame(() => {
+    // The first frame draws the cards, which takes longest. The way in starts after it, so that it does not stutter.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!shown) return;
       root.classList.add('shown');
       if (keyboard) $('text').focus(); // nothing takes the focus before it can be seen
-    });
+    }));
   } else if (keyboard) $('text').focus();
   if (keyboard) byKeys = true;
   point();
@@ -666,18 +668,24 @@ on('told', ({ text, ids = [], bad }) => {
   tell(text, bad ? 'bad' : '');
   toldTimer = setTimeout(() => $('text').value.trim() || tell(''), 5000);
 });
-on('cleared', ({ ids }) => {
-  const key = ids[0];
+/** Cards that went without a click on them: all the finished ones, or what the user told Bob to delete. */
+on('gone', ({ ids, text }) => {
+  const [key] = ids;
   const undo = make('button', { type: 'button', className: 'link', textContent: 'Undo', onclick: () => {
     gone.delete(key);
-    send('undo', { last: true });
+    ids.forEach((id) => fresh.add(id));
+    send('undo', { id: key, all: true });
   } });
   const line = make('i', { onanimationend: () => {
     gone.delete(key);
     render();
   } });
-  gone.set(key, { el: make('li', { className: 'gone' }, make('span', { textContent: `Cleared ${plural(ids.length, 'finished task')}` }), undo, line), after: $('list').lastElementChild?.dataset.id || '' });
+  const el = make('li', { className: 'gone' }, make('span', { textContent: text }), undo, line);
+  const at = items.findIndex((t) => t.id === key);
+  gone.set(key, { el, after: (items[at]?.done ? $('list').lastElementChild?.dataset.id : items[at - 1]?.id) || '' });
+  items = items.filter((t) => !ids.includes(t.id));
   render();
+  say(`${text}. You can undo that for five seconds.`);
 });
 on('chime', chime);
 on('settings', (s) => applyTheme(s.accent));

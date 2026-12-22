@@ -2,8 +2,8 @@
 // Understands what people say about their tasks, on this PC and in a blink. What it is
 // not sure of it leaves alone, and then the model decides, who can save a task as well.
 const { clean } = require('../local');
-const { pull, settle, readWhen, readSpan, spanIn, spanText, shift, whenText, nextAfter, repeats, clockText, list: listed, cap, MINUTE } = require('./when');
-const { forBob, isVerb, commanding, yours, lower, titleOf, saved, short } = require('./words');
+const { pull, settle, readWhen, readSpan, spanIn, whenText, nextAfter, cap, MINUTE } = require('./when');
+const { forBob, canDo, atHome, isVerb, commanding, titleOf } = require('./words');
 const { kindOf } = require('./list');
 
 const FRESH_MS = 120000; // for this long "it" may be the task they just talked about
@@ -23,11 +23,23 @@ const POINTS_BACK = /^(?:(?! and | then ).)*\b(?:it|them|that|him|her)\b/i;
 
 const LEFT_OVER = /\b(?:once|twice|(?:\d+|two|three|four|five|several|a few) times) (?:a|an|per|every|each) \w+|\b(?:today|tomorrow|tonight) at \d|\bat (?:\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\b| o'clock)|\d{1,2}:\d\d)|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days? (?:at|and) \w|\bevery (?:day|week|month|morning|evening|night|weekday|hour|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i;
 
+const ENOUGH = /^(?:mute|unmute|pause|screenshot|restart|back-?up|sync|hibernate)$/i; // one word that says it all
+const MORE = /\bfrom now on\b|\bdo (?:it|this|that|the same)\b|\bremind me\b/i; // two requests in one, which the model can take apart
+const ONLY_RUNS = '(?:runs?|repeats?|happens?|recurs?|occurs?|starts?|fires?|works?|goes? off)';
+
 const care = { now: 'now', certain: 'certain' };
 
 /**
  * What the sentence wants done with a task, or null when it is about something else.
- * @param c { now, h24, monthFirst, list, recent: ids just talked about, pending, ringing: ids, soon: id, open: is the panel open, undo: can something be undone }
+ * @param c {
+ *   now, h24, monthFirst, list,
+ *   recent    ids just talked about
+ *   pending   the question Bob has asked about a task; `asked` and `askedAt`: he has asked something else
+ *   ringing   ids that wait for an answer; `heard` are those that rang a moment ago
+ *   soon      the id of a job that is about to begin
+ *   open      the panel is open; `looking`: because they are busy with it
+ *   undo      what a bare "undo" would take back: 'made', 'gone' or 'changed'; 'said' when it takes more words
+ * }
  */
 function understand(raw, c) {
   const text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
@@ -63,6 +75,7 @@ function made(content, spec, c, { job = false, ask = false, wake = false, title 
   const words = content.replace(/^["“]|["”]$/g, '').trim();
   if (LEFT_OVER.test(words)) return null; // a time that is not understood must not be passed over
   if (POINTS.test(words) || (POINTS_BACK.test(words) && !title)) return null;
+  if (job && ((!/\s/.test(words) && !ENOUGH.test(words)) || MORE.test(words))) return null; // "check" what?
   const t = spec.found ? settle(spec, { now: c.now, wake }) : { unsure: 'time' };
   if (['clash', 'repeats', 'words'].includes(t.unsure)) return null;
   const task = { title: titleOf(title || words), prompt: job ? words : '', when: t.when || null };
@@ -125,7 +138,9 @@ function create(text, c) {
     const t = pull(title, times(c, { ends: 'back' }));
     if (t.found) [title, spec] = [t.rest, both(spec, t.spec)];
   }
-  content = got.rest.replace(/^(?:to|that|which) /i, '');
+  content = got.rest.replace(/^(?:to|that|which) /i, '').replace(new RegExp(`^${ONLY_RUNS},? (?:and|to) (?=\\w)`, 'i'), '');
+  // "A task that runs every hour" says when, and not what.
+  if (does && new RegExp(`^${ONLY_RUNS}$`, 'i').test(content)) return { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun, care: care.certain };
   const job = does ? isVerb(content) : !plain && forBob(content);
   if (does && !job && noun === 'task' && !isVerb(content)) return null;
   // "Remind me at 5 and open Chrome" are two wishes.
@@ -138,7 +153,7 @@ const NUDGE = /^(?:nudge|ping|alert|notify|tell|warn) me\b ?(.*)$/i;
 
 function remind(text, c) {
   // The time may come first: "in 20 minutes remind me to..."
-  const lead = /\b(?:remind|wake|nudge|ping|alert|notify) me\b/i.exec(text);
+  const lead = /\b(?:(?:remind|wake|nudge|ping|alert|notify) me\b|tell me to\b)/i.exec(text);
   let spec = {}, t = text;
   if (lead?.index) {
     const front = pull(text.slice(0, lead.index), times(c, { ends: 'front', terse: true }));
@@ -215,7 +230,9 @@ function timer(text, c) {
   if (span.ms < 1000 || span.ms > 24 * 3600e3) return null;
   const strip = (s) => s.toLowerCase().replace(span.said, ' ').replace(/\s+/g, ' ').trim();
   const name = strip(before).replace(/^(?:new|quick|another)\b ?/, '').trim();
-  const thing = /^for (?:the |my )?([\p{L} ]+?),? \S+ \w+$/iu.exec(after)?.[1]; // "for tea, 4 minutes"
+  // "For tea, 4 minutes", "for the pasta for 8 minutes"
+  const ends = after.toLowerCase().endsWith(span.said) && after.slice(0, -span.said.length).trim();
+  const thing = ends && /^for (?:the |my )?([\p{L}' ]+?),?(?: for| of)?$/iu.exec(ends)?.[1];
   let label = thing && !before ? '' : strip(after).replace(/^(?:for|of|with)(?= |$) ?/, '').replace(/ ?(?:for|of|from)$/, '').trim();
   const link = /^(?:(?:called|named|labell?ed|saying) |(to) |for |(?:the|my) )(.+)$/.exec(label);
   if (label && !link) return null;
@@ -229,6 +246,16 @@ function timer(text, c) {
 const LATER = /^(?:open|launch|close|quit|play|pause|mute|unmute|lock|check|refresh|reload|take a screenshot|read|summari[sz]e|show me|search|look up|google|run|start|find|download|tell me|clean up|back up|update|go to|copy|draft|organi[sz]e|sort|turn|shut down|restart|empty|compare|collect|export)\b/i;
 const BELONGS = /\b(?:calendar|meetings?|events?|appointments?|invit\w+|class(?:es)?|sessions?|calls?|shifts?|bookings?|reservations?|flights?|trains?|tables?|tickets?|formula|column|row|cell|cron|trigger|rule|schedule|says?|saying|that (?:we|i|he|she|they)|alarm|slot|show ?times?)\b/i;
 
+/** Put off by Bob if it is for him, and otherwise a reminder: "at 7 run 5 km". */
+const putOff = (text) => LATER.test(text) && forBob(text);
+function laterOne(content, spec, c) {
+  const job = putOff(content);
+  if (!job && !/\s/.test(content.trim())) return null; // "every morning check"
+  const r = made(content, spec, c, { job });
+  // He could do some of these. When that is not clear he says how to get it.
+  return r?.act === 'add' && !job && r.tasks[0].when ? { ...r, offer: canDo(content) && !atHome(content) } : r;
+}
+
 /** "Every morning at 9 check my email", "open Spotify in 20 minutes": a task, although nobody called it that. */
 function later(text, c) {
   if (!/\b(?:every|each|daily|weekly|weekdays?|weekends?|hourly|in|at|tomorrow|tonight|on|after|when|whenever)\b/i.test(text)) return null;
@@ -239,7 +266,7 @@ function later(text, c) {
     const sure = spec.rec || spec.every || spec.rel?.ms || spec.clock || spec.start;
     const got = cut(job, c, spec);
     if (!sure && !got.spec.clock) return null;
-    return made(got.rest, got.spec, c, { job: true });
+    return laterOne(got.rest, got.spec, c);
   }
   const back = cut(text, c);
   const { spec } = back;
@@ -247,7 +274,7 @@ function later(text, c) {
   // At the end of a sentence a time may belong to the thing itself, so only what repeats or counts from now is clear.
   const repeating = (spec.rec && (spec.clock || spec.part)) || spec.every || spec.start;
   const soon = spec.rel?.ms && /^(?:open|launch|close|quit|play|pause|mute|unmute|lock|refresh|reload|shut down|restart|take a screenshot)\b/i.test(back.rest);
-  return repeating || soon ? made(back.rest, spec, c, { job: true }) : null;
+  return repeating || soon ? laterOne(back.rest, spec, c) : null;
 }
 
 // ------------------------------------------------------- which task is meant ---
@@ -255,7 +282,12 @@ const STOP = new Set("the a an my your our that this to for of about at on in an
 const stem = (w) => w.replace(/'s$/, '').replace(/(?:ing|ed|es|s)$/, (e) => (w.length - e.length >= 3 ? '' : e)).replace(/(.)\1$/, '$1').replace(/e$/, '');
 const tokens = (s) => (s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu) || []).filter((w) => !STOP.has(w)).map(stem);
 const ORDER = { first: 0, top: 0, '1st': 0, second: 1, '2nd': 1, third: 2, '3rd': 2, fourth: 3, '4th': 3, fifth: 4, '5th': 4, last: -1, bottom: -1 };
-const KINDS = { reminder: ['reminder', 'todo'], 'to-do': ['todo', 'reminder'], timer: ['timer'], alarm: ['reminder'], task: null };
+const KINDS = { reminder: ['reminder'], 'to-do': ['todo'], timer: ['timer'], alarm: ['reminder'], task: null };
+// One that is named may be called either: "the milk reminder" has no time, "the dentist to-do" may have one.
+const EITHER = ['reminder', 'todo'];
+// "This email" is on the screen. "Pause the music" is about what can be heard now.
+const ON_SCREEN = /\b(?:this|these|those|here)\b|^that \w/;
+const PLAYING = /\b(?:music|songs?|tracks?|album|videos?|movies?|playlists?|podcasts?|radio|sound|audio|spotify|youtube|netflix)\b/;
 
 /**
  * The tasks that "the email one", "it" or "my 3 o'clock reminder" stand for.
@@ -268,10 +300,13 @@ function refer(said, c, sure = 'strict') {
   const pool = list.open();
   if (/^(?:it|that|this|that one|this one|the last one|them|those|(?:that|this) (?:task|reminder|to-?do|timer|alarm))$/.test(r) && recent.length) return { ids: recent };
   if (/^(?:them|it|that|this|that one|this one|those)$/.test(r)) return null;
+  if (/^(?:it|that|this) an? (?:task|reminder|to-?do)$/.test(r)) return recent.length ? { ids: recent } : null; // "make that a reminder for 6"
   const said1 = /\b(task|reminder|to-?do|to do|timer|alarm)(s?)\b/.exec(r);
   const noun = said1 && said1[1].replace(/^to ?-?do$/, 'to-do');
+  if (!noun && ON_SCREEN.test(r)) return null;
   const kinds = noun && KINDS[noun];
   const fits = (t) => !kinds || kinds.includes(kindOf(t));
+  const may = (t) => fits(t) || (kinds && kinds !== KINDS.timer && EITHER.includes(kindOf(t)));
   if (/^(?:all|every|everything|each)\b/.test(r)) {
     if (!noun && !(/^(?:everything|all of them|all)$/.test(r) && recent.length)) return null;
     const rest = tokens(r.replace(/^(?:all|everything|every|each)(?: of)?/, ''));
@@ -279,19 +314,20 @@ function refer(said, c, sure = 'strict') {
     return ids.length ? { ids, all: true } : null;
   }
   const place = /^(?:the |my )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|top|bottom)(?: (?:one|task|reminder|to-?do|thing))$/.exec(r);
-  if (place && (noun || c.open)) {
+  if (place && (noun || c.looking)) {
     const t = pool.at(ORDER[place[1]]);
     return t ? { ids: [t.id] } : null;
   }
   const wanted = tokens(r);
   if (!wanted.length) {
     if (!noun) return null;
-    const some = pool.filter((t) => (noun === 'alarm' ? /alarm|wake/i.test(t.title) : fits(t)));
+    const called = (f) => pool.filter((t) => (noun === 'alarm' ? /alarm|wake/i.test(t.title) : f(t)));
+    const some = called(fits).length || said1[2] ? called(fits) : called(may);
     const one = some.filter((t) => recent.includes(t.id));
     return some.length === 1 || said1[2] ? some.length && { ids: some.map((t) => t.id), all: some.length > 1 } : one.length === 1 ? { ids: [one[0].id] } : some.length ? { many: some.map((t) => t.id) } : null;
   }
   const scored = pool
-    .filter((t) => !noun || fits(t) || noun === 'task')
+    .filter((t) => !noun || may(t) || noun === 'task')
     .map((t) => {
       const title = tokens(t.title), all = tokens(`${t.title} ${t.prompt}`);
       if (!wanted.every((w) => all.includes(w))) return null;
@@ -301,7 +337,12 @@ function refer(said, c, sure = 'strict') {
     .sort((a, b) => b.score - a.score);
   if (scored.length) {
     const best = scored.filter((s) => s.score === scored[0].score);
-    if (sure === 'strict' && !noun && scored[0].score < (c.open ? 0.5 : 0.75)) return null;
+    if (sure === 'strict' && !noun) {
+      const one = c.looking && / ones?$/.test(r); // "the milk one", with the list before them
+      if (scored[0].score < (one ? 0.5 : 0.75)) return null;
+      // One word may just as well be a thing on the screen: "delete the report".
+      if (wanted.length < 2 && !c.looking && !best.some((s) => recent.includes(s.t.id))) return null;
+    }
     return best.length > 1 ? { many: best.map((s) => s.t.id) } : { ids: [best[0].t.id] };
   }
   // "My 3 o'clock reminder", "the Friday task"
@@ -309,7 +350,7 @@ function refer(said, c, sure = 'strict') {
   const at = pull(r.replace(/^(?:the|my) /, '').replace(new RegExp(` ?\\b${NOUN}\\b`), ''), times(c, { ends: 'front', terse: true }));
   if (!at.found || at.rest) return null;
   const hits = pool.filter((t) => {
-    if (!t.when || !fits(t)) return false;
+    if (!t.when || !may(t)) return false;
     const next = new Date(list.next(t) || nextAfter(t.when, c.now) || 0);
     const hours = at.spec.clock?.every((x) => next.getMinutes() === x.m && (next.getHours() === x.h || (!x.sure && next.getHours() % 12 === x.h % 12)));
     const day = at.spec.wd === undefined || next.getDay() === at.spec.wd;
@@ -329,9 +370,12 @@ function manage(text, c) {
   };
   let m;
 
-  if (new RegExp(`^(?:clear|delete|remove|get rid of|clean up|hide)(?: up| out| away| all| my| the| of)* ?(?:finished|completed|complete|done|old|ticked(?: off)?|checked(?: off)?|crossed[- ]off)(?: (?:${NOUN}|items?|ones|things))?(?:${FROM_LIST})?$`, 'i').test(t) && (new RegExp(NOUN, 'i').test(t) || /list$/i.test(t) || c.open || c.recent?.length)) return { act: 'clearDone', care: care.now };
+  if (new RegExp(`^(?:clear|delete|remove|get rid of|clean up|hide)(?: up| out| away| all| my| the| of)* ?(?:finished|completed|complete|done|old|ticked(?: off)?|checked(?: off)?|crossed[- ]off)(?: (?:${NOUN}|items?|ones|things))?(?:${FROM_LIST})?$`, 'i').test(t) && (new RegExp(NOUN, 'i').test(t) || /list$/i.test(t) || c.looking || c.recent?.length)) return { act: 'clearDone', care: care.now };
   if (new RegExp(`^(?:clear|empty|wipe)(?: all| out)?(?: of)? (?:${MYLIST})$|^(?:delete|remove|clear) everything (?:on|in|from) (?:${MYLIST})$`, 'i').test(t)) return act('remove', 'all my tasks');
-  if (c.undo && /^(?:undo(?: that| it| this| the last (?:one|change|delete|thing))?|(?:bring|put|get|take) (?:it|that|them|those) back|restore (?:it|that|them))$/i.test(t)) return { act: 'undo', care: care.now };
+  // Said plainly it is about the tasks; a bare "undo" may be meant for the letter they are writing.
+  if (c.undo && new RegExp(`^(?:undo (?:the |that |my )?(?:last )?(?:delete|deletion|deleting|clearing)|(?:bring|put|get) (?:back )?(?:(?:all )?(?:of )?(?:the|my|that|those) )(?:\\w+ ){0,3}?${NOUN}(?: back)?|(?:restore|undelete|recover) .*\\b${NOUN})$`, 'i').test(t)) return { act: 'undo', gone: true, care: care.now };
+  if (c.undo && c.undo !== 'said' && /^undo(?: that| it| this| the last (?:one|change|thing))?$/i.test(t)) return { act: 'undo', care: care.now };
+  if (c.undo === 'gone' && /^(?:(?:bring|put|get|take) (?:it|that|them|those) back|bring back (?:it|that|them|those)|restore (?:it|that|them|those))$/i.test(t)) return { act: 'undo', care: care.now };
 
   // --- finished
   m = /^(?:mark|set|check|tick|cross|strike)(?: off)? (.+?)(?: off)?(?: as| to| is)? (?:not done|undone|unfinished|incomplete|not finished|open again)$/i.exec(t) || /^(?:uncheck|untick|un-tick) (.+)$/i.exec(t);
@@ -361,12 +405,13 @@ function manage(text, c) {
   }
 
   // --- on and off
+  const task = new RegExp(`\\b${NOUN}\\b`, 'i').test(t);
   m = /^(?:turn|switch) (on|off) (.+?)(?: again)?$/i.exec(t) || (/^(?:turn|switch) (.+?) (?:back )?(on|off)(?: again)?$/i.exec(t) || []).flatMap((x, i) => (i === 2 ? [] : i === 1 ? [/off$|off again$/i.test(t) ? 'off' : 'on', x] : [x]));
-  if (m?.length) return act('turn', m[2], { on: /on/i.test(m[1]) });
+  if (m?.length) return !task && PLAYING.test(m[2].toLowerCase()) ? null : act('turn', m[2], { on: /on/i.test(m[1]) });
   m = /^put (.+) on (?:hold|pause)$/i.exec(t);
   if (m) return act('turn', m[1], { on: false });
   m = /^(disable|enable|pause|resume|unpause|continue|activate|deactivate|suspend|start|stop|restart) (.+?)(?: again)?$/i.exec(t);
-  if (m) {
+  if (m && (task || !PLAYING.test(m[2].toLowerCase()))) {
     const on = /^(?:enable|resume|unpause|continue|activate|start|restart)$/i.test(m[1]);
     const found = refer(m[2], c);
     if (found?.ids && /^(?:start|restart|stop|continue)$/i.test(m[1])) {
@@ -441,22 +486,29 @@ function panel(text, c) {
 }
 
 // ---------------------------------------------------------- when Bob has asked ---
+const AGAIN = /^(?:snooze|remind me (?:again|later)|later|not now|ask me (?:again|later)|give me)(?: it| that)?(?: for)?(?: (.+?))?(?: more)?$/;
+
 /** Something is ringing, or about to start. */
 function goingOff(text, c) {
   const t = text.toLowerCase().replace(/[?.!]+$/, '');
   if (c.ringing?.length) {
-    if (/^(?:done|did it|i did(?: it)?|i'?m (?:on it|doing it|awake|up)|on it|ok(?:ay)?|got it|thanks|thank you|dismiss(?: it| that)?|all done|finished|will do|alright|yes|yep|yeah|(?:turn|switch) (?:it|that|the (?:alarm|timer)) off|(?:stop|silence|dismiss) (?:the )?(?:alarm|timer|reminder|ringing|beeping))(?:,? (?:bob|thanks|thank you|now))*$/.test(t)) return { act: 'dismiss', ids: c.ringing, care: care.now };
-    const m = /^(?:snooze|remind me (?:again|later)|later|not now|ask me (?:again|later)|give me)(?: it| that)?(?: for)?(?: (.+?))?(?: more)?$/.exec(t);
+    // "Okay" and "later" only count straight after it rang, and never when Bob has asked something: then they are the answer to that.
+    const heard = c.asked ? [] : c.heard || [];
+    const ids = c.heard?.length ? c.heard : c.ringing;
+    if (/^(?:(?:turn|switch) (?:the|my) (?:alarm|timer) off|(?:turn off|switch off|stop|silence|dismiss) (?:(?:the|my|that) )?(?:alarm|timer|reminder|ringing|beeping)|dismiss(?: it| that)?)(?:,? (?:bob|thanks|now))*$/.test(t)) return { act: 'dismiss', ids, care: care.now };
+    if (heard.length && /^(?:done|did it|i did(?: it)?|i'?m (?:on it|doing it|awake|up)|on it|ok(?:ay)?|got it|thanks|thank you|all done|finished|will do|alright|yes|yep|yeah|(?:turn|switch) (?:it|that) off)(?:,? (?:bob|thanks|thank you|now))*$/.test(t)) return { act: 'dismiss', ids: heard, care: care.now };
+    const m = (heard.length || /^(?:snooze|remind me again)\b/.test(t)) && AGAIN.exec(t);
     if (m) {
-      if (!m[1]) return { act: 'snooze', ids: c.ringing, ms: 10 * MINUTE, care: care.now };
+      if (!m[1]) return { act: 'snooze', ids, ms: 10 * MINUTE, care: care.now };
       const span = readSpan(m[1].replace(/^in /, ''));
       const at = span?.ms ? { ms: span.ms } : readWhen(m[1], times(c));
-      if (at.ms || at.when) return { act: 'snooze', ids: c.ringing, ...at, care: care.certain };
+      if (at.ms || at.when) return { act: 'snooze', ids, ...at, care: care.certain };
     }
   }
   if (c.soon) {
+    // A "no" stops it whatever else was asked; a "yes" may have been meant for that.
     if (/^(?:skip(?: it| that| this(?: one| time)?)?|not now|no(?: thanks)?|don'?t(?: do (?:it|that))?|not today|leave it|cancel the task)$/.test(t)) return { act: 'skip', ids: [c.soon], care: care.now };
-    if (/^(?:go(?: ahead)?|start(?: now| it)?|do it|yes|now|go for it|ok(?:ay)?|sure|yes please)$/.test(t)) return { act: 'now', ids: [c.soon], care: care.now };
+    if (/^(?:start now|go for it|go(?: ahead)?|start(?: it)?|do it|yes|now|ok(?:ay)?|sure|yes please)$/.test(t)) return c.asked && t !== 'start now' ? null : { act: 'now', ids: [c.soon], care: care.now };
     const m = /^(?:later|(?:do|start|try) it (?:later|again)|remind me|ask me again|give me|wait)(?: (.+?))?(?: more)?$/.exec(t);
     if (m) {
       const span = m[1] ? readSpan(m[1].replace(/^in /, '')) : { ms: 30 * MINUTE };
@@ -466,10 +518,15 @@ function goingOff(text, c) {
   return null;
 }
 
+const YES = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|yes please|go ahead|do (?:it|them|that)|run (?:it|them)|go for it|(?:delete|remove|clear) (?:it|them|all of them|them all|all|everything)|that'?s (?:ok(?:ay)?|fine|right))(?: now)?$/i;
+const NO = /^(?:no|nope|nah|no thanks|skip (?:it|them)|not now|leave (?:it|them)|don'?t|never)$/i;
+
 /** The answer to a question Bob has just asked about a task. */
 function answering(text, c) {
   const p = c.pending;
   if (!p) return null;
+  const theirs = c.asked && !(c.askedAt <= p.at); // Bob has asked something else since, and a yes is for that
+  if (theirs && (YES.test(text) || NO.test(text))) return null;
   if (p.ask === 'title') {
     if (/^(?:nothing|no|forget it|never ?mind)$/i.test(text)) return { act: 'drop', care: care.now };
     const whole = create(text, c) || remind(text, c) || timer(text, c);
@@ -494,8 +551,13 @@ function answering(text, c) {
     return t ? { ...p.intent, ids: [t.id], many: undefined } : null;
   }
   if (p.ask === 'missed') {
-    if (/^(?:yes|yeah|yep|sure|ok(?:ay)?|please|yes please|go ahead|do (?:it|them|that)|run (?:it|them)|go for it)(?: now)?$/i.test(text)) return { act: 'catchUp', ids: p.ids, care: care.now };
-    return /^(?:no|nope|no thanks|skip (?:it|them)|not now|leave (?:it|them))$/i.test(text) ? { act: 'letGo', ids: p.ids, care: care.now } : null;
+    if (YES.test(text)) return { act: 'catchUp', ids: p.ids, care: care.now };
+    return NO.test(text) ? { act: 'letGo', ids: p.ids, care: care.now } : null;
+  }
+  if (p.ask === 'sure') {
+    if (YES.test(text)) return { ...p.intent, sure: true, care: care.now };
+    if (NO.test(text)) return { act: 'drop', care: care.now };
+    if (!p.draft) return null; // or it is another time after all, "every hour then"
   }
   // A time, for the task that has just been added.
   if (/^(?:no|nope|no need|not needed|no time|never|whenever|any ?time|it doesn'?t matter|don'?t|just (?:add|keep) it|leave it|later)$/i.test(text)) return p.soft ? null : { act: p.draft ? 'drop' : 'noTime', care: care.now };
@@ -512,4 +574,10 @@ const mentions = (text) => {
   return !!m && !NOT_A_TASK.test(m[1]) && !TRACKER.test(text);
 };
 
-module.exports = { understand, mentions, refer, made, cut, FRESH_MS };
+/** "Delete the milk" is not sure enough to do at once, but the model should know that there is such a task. */
+const perhaps = (text, c) => {
+  const m = /^(?:delete|remove|cancel|erase|get rid of|drop|scrap) (.+)$/i.exec(clean(text));
+  return !!m && !!refer(m[1], c, 'named');
+};
+
+module.exports = { understand, mentions, perhaps, putOff, refer, made, cut, FRESH_MS };

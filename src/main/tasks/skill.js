@@ -1,21 +1,33 @@
 'use strict';
 // Does what was understood, and says so in one short sentence.
-const { understand, mentions, cut, FRESH_MS } = require('./phrases');
-const { pull, settle, shift, whenText, inline, spanText, list: listed, cap, dayKey } = require('./when');
-const { saved, yours, lower, short, forBob, titleOf, isAlarm } = require('./words');
+const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
+const { pull, settle, shift, whenText, inline, spanText, list: listed, cap, dayKey, MINUTE } = require('./when');
+const { saved, yours, lower, short, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
+const BACK_MS = 10 * MINUTE; // how long "bring my tasks back" does
+const OFTEN_MS = 30 * MINUTE; // a job that costs money and comes more often than this needs a yes
+const ASKS = /^(?:who|what|when|where|why|how|which|whose|is|are|was|were|does|did|tell me|explain|thanks|thank you|ok(?:ay)?|hello|hi)\b/i;
 const CLOCK24 = () => !new Date(2020, 0, 1, 15).toLocaleTimeString([], { hour: 'numeric' }).match(/[ap]\.?m/i);
 const MONTH_FIRST = () => new Date(2020, 10, 25).toLocaleDateString([]).startsWith('11');
 
 class TaskSkill {
   /**
-   * @param deps { list, runner, note(text) for the model, panel: { show(ids), open(), close(), isOpen(), pin(on) }, now, request: () => the number of the request being handled }
+   * @param deps {
+   *   list, runner, now,
+   *   note(text)       something for the model
+   *   panel            { show(ids), gone(tasks), open(), close(), isOpen(), pin(on) }
+   *   request()        the number of the request being handled
+   *   costs(prompt)    whether doing this takes the model; budget() what may be spent
+   * }
    */
-  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
-    Object.assign(this, { list, runner, panel, note, now, request, h24, monthFirst });
+  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, costs = () => true, budget = () => 1, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
+    Object.assign(this, { list, runner, panel, note, now, request, costs, budget, h24, monthFirst });
     this.touched = null; // { ids, at, request } the tasks "it" stands for
+    this.looked = null; // { at, request } when they asked to see the list
+    this.did = null; // { how, at, request, made, gone, changed } the last change, for "undo"
+    this.other = 0; // the last request that was about something else, and no mere question
     this.asked = null; // { ask, at, request, ... } a question that waits for its answer
   }
 
@@ -24,14 +36,20 @@ class TaskSkill {
     return x && this.now() - x.at < ms && this.request() - x.request <= 1 ? x : null;
   }
 
-  context() {
+  /** @param asked Bob has asked something that has nothing to do with tasks */
+  context({ wasAsked: asked = false } = {}) {
+    const { runner, did, list } = this, now = this.now();
     const t = this.fresh(this.touched, FRESH_MS);
+    const open = this.panel?.isOpen() || false;
+    const last = did && now - did.at < FRESH_MS && this.other <= did.request ? did.how : '';
     return {
-      now: this.now(), h24: this.h24, monthFirst: this.monthFirst, list: this.list,
-      recent: (t?.ids || []).filter((id) => this.list.get(id)),
-      pending: this.fresh(this.asked, ASK_MS),
-      ringing: this.runner?.ringing() || [], soon: this.runner?.soon() || null,
-      open: this.panel?.isOpen() || false, undo: !!t?.undo,
+      now, h24: this.h24, monthFirst: this.monthFirst, list,
+      recent: (t?.ids || []).filter((id) => list.get(id)),
+      pending: this.fresh(this.asked, ASK_MS), asked, askedAt: runner?.askedAt,
+      ringing: runner?.ringing() || [], heard: runner?.heard?.() || [], soon: runner?.soon() || null,
+      // A panel that is pinned, or came up for a reminder, does not make "the first one" a task.
+      open, looking: open && !!(t || this.fresh(this.looked, FRESH_MS)),
+      undo: last || (now - list.bin.at(-1)?.when < BACK_MS ? 'said' : ''),
     };
   }
 
@@ -45,13 +63,15 @@ class TaskSkill {
     next();
   }
 
-  /** For session.use(): null, or what to do about it. */
-  match(text) {
-    if (this.runner?.submitting) return null; // Bob is reading a task to himself
-    const r = understand(text, this.context());
+  /** For session.use(): null, or what to do about it. `about.spoken` is only there once the sentence is complete. */
+  match(text, about = {}) {
+    if (this.runner?.submitting || ('spoken' in about && this.runner?.begins?.(text))) return null; // Bob is reading a task to himself
+    const c = this.context(about);
+    const r = understand(text, c);
     if (r) return { care: r.care, run: async () => this.act(r) };
+    if ('spoken' in about && !ASKS.test(text)) this.other = this.request();
     // The model may know what is meant, if it knows what is on the list.
-    if (this.list.items.length && mentions(text)) return { care: 'soon', run: async () => void this.note(this.outline()) };
+    if (this.list.items.length && (mentions(text) || perhaps(text, c))) return { care: 'soon', run: async () => void this.note(this.outline()) };
     return null;
   }
 
@@ -60,8 +80,26 @@ class TaskSkill {
     return `Their task list: ${open.map((t) => `"${short(t.title, 60)}"${t.when ? ` (${this.when(t.when, false)}${t.on ? '' : ', off'})` : ''}`).join('; ') || 'empty'}. A task line with the same title changes one; task delete|done|off|on | TITLE does that to it`;
   }
 
+  /** They have the list before their eyes, and want to. */
+  look() {
+    this.looked = { at: this.now(), request: this.request() };
+  }
+
   touch(ids, extra = {}) {
     this.touched = { ids: [].concat(ids), at: this.now(), request: this.request(), ...extra };
+  }
+
+  /** Does something to the list and remembers how it was before. @returns what `change` gives */
+  track(change) {
+    const { list } = this;
+    const before = new Map(list.items.map((t) => [t.id, { ...t }]));
+    const result = change();
+    const same = (a, b) => ['title', 'prompt', 'on', 'done', 'when'].every((k) => a[k] === b[k]);
+    const made = list.items.filter((t) => !before.has(t.id)).map((t) => t.id);
+    const gone = [...before.keys()].filter((id) => !list.get(id));
+    const changed = list.items.map((t) => before.get(t.id)).filter((was) => was && !same(was, list.get(was.id)));
+    if (made.length + gone.length + changed.length) this.did = { how: gone.length ? 'gone' : made.length ? 'made' : 'changed', made, gone, changed, at: this.now(), request: this.request() };
+    return result;
   }
 
   ask(question, about) {
@@ -92,13 +130,24 @@ class TaskSkill {
       return this.ask(`Which one: ${this.names(r.many.slice(0, 4)).replace(/ and (?=“[^“]*”$)/, ' or ')}?`, { ask: 'which', ids: r.many, intent: r });
     }
     this.asked = null;
-    return this[`do_${r.act}`](r);
+    return this.track(() => this[`do_${r.act}`](r));
+  }
+
+  /** A job that costs money again and again, every few minutes. */
+  dear({ prompt, when }) {
+    return !!prompt && when?.type === 'every' && when.ms < OFTEN_MS && this.costs(prompt);
+  }
+
+  price({ when }) {
+    return `That’s ${Math.round(60 * MINUTE / when.ms)} runs an hour, at about a cent each. I’d stop for the day at ${money(this.budget())}, your limit.`;
   }
 
   // --- new ones -------------------------------------------------------------
   do_add(r) {
     // An alarm is nothing without its time.
     if (r.ask && isAlarm(r.tasks[0])) return this.ask(r.ask === 'past' ? 'That time has already passed. For when, then?' : 'For what time?', { ask: 'time', draft: r.tasks[0], wake: true });
+    const dear = !r.sure && r.tasks.find((t) => this.dear(t));
+    if (dear) return this.ask(`${this.price(dear)} Is that okay?`, { ask: 'sure', intent: r, draft: dear });
     const added = [], again = [];
     try {
       for (const t of [...r.tasks].reverse()) {
@@ -117,7 +166,7 @@ class TaskSkill {
     if (t.when?.type === 'timer') return { answer: `${spanText(t.when.ms).replace(/^\w/, (c) => c.toUpperCase())}, starting now.` };
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.asked = { ask: 'time', soft: true, ids, at: this.now(), request: this.request() }; // "at 8" is enough to change it
-    return { answer: saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }) };
+    return { answer: saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed, offer: r.offer }) };
   }
 
   do_askTitle(r) {
@@ -141,7 +190,8 @@ class TaskSkill {
   }
 
   // --- changes ----------------------------------------------------------------
-  do_when({ ids, spec, ready }) {
+  do_when(r) {
+    const { ids, spec, ready, sure } = r;
     const done = [];
     for (const id of ids) {
       const t = this.list.get(id);
@@ -150,6 +200,7 @@ class TaskSkill {
       if (got.unsure === 'past') return { answer: 'That time has already passed, so I left it as it was.' };
       if (got.unsure === 'repeats') return { answer: `That one repeats, ${this.at(t.when)}. Tell me a new day or time for all of them, such as “every Friday at 10”.` };
       if (!got.when) return null;
+      if (!sure && this.dear({ prompt: t.prompt, when: got.when })) return this.ask(`${this.price(got)} Is that okay?`, { ask: 'sure', intent: r });
       if (this.list.edit(id, { when: got.when })) done.push(id);
     }
     if (!done.length) return null;
@@ -184,10 +235,7 @@ class TaskSkill {
 
   do_rename({ ids, title }) {
     if (ids.length > 1) return null;
-    const t = this.list.get(ids[0]);
-    const own = t.prompt; // what Bob does stays as it is; only the card gets another name
-    this.list.edit(t.id, { title });
-    if (own) this.list.edit(t.id, { prompt: own });
+    const t = this.list.edit(ids[0], { title });
     this.touch(ids);
     this.panel?.show(ids);
     return { answer: `Renamed it to ${this.name(t)}.` };
@@ -223,28 +271,44 @@ class TaskSkill {
     return { answer: `Done!${left ? ` ${cap(count(left))} more on your list.` : this.list.open().length ? '' : ' That’s everything.'}` };
   }
 
-  do_remove({ ids }) {
-    const names = this.names(ids), some = ids.length > 1;
+  do_remove({ ids, sure }) {
+    if (ids.length > 2 && !sure) {
+      this.panel?.show(ids);
+      return this.ask(`Delete all ${ids.length}?`, { ask: 'sure', intent: { act: 'remove', ids } });
+    }
+    const names = this.names(ids);
     this.runner?.quiet(ids);
-    this.list.remove(...ids);
-    this.touch([], { undo: true });
+    this.gone(this.list.remove(...ids));
+    return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : `Deleted ${names}.` };
+  }
+
+  /** The panel shows for five seconds what has gone, with its undo. */
+  gone(tasks) {
+    this.touch([]);
     this.panel?.show([]);
-    return { answer: some ? `Deleted all ${ids.length}. Say “undo” to get them back.` : `Deleted ${names}.` };
+    if (tasks.length) this.panel?.gone?.(tasks);
   }
 
   do_clearDone() {
     const gone = this.list.clearDone();
-    this.touch([], { undo: gone.length > 0 });
-    this.panel?.show([]);
+    this.gone(gone);
     return { answer: gone.length ? `Cleared ${count(gone.length)} finished ${gone.length === 1 ? 'task' : 'tasks'}.` : 'There was nothing finished to clear.' };
   }
 
-  do_undo() {
-    const back = this.list.undo();
-    if (!back.length) return null;
-    this.touch(back.map((t) => t.id));
-    this.panel?.show(back.map((t) => t.id));
-    return { answer: back.length > 1 ? `Brought back ${back.length} of them.` : `${this.name(back[0])} is back.` };
+  /** @param gone they asked for the deleted ones, whatever else has happened since */
+  do_undo({ gone }) {
+    const { list } = this;
+    const { made, changed, gone: lost } = gone && this.did?.how !== 'gone' ? { made: [], changed: [], gone: [] } : this.did;
+    const back = lost.length || gone ? list.undo(lost[0] || null, true) : [];
+    this.runner?.quiet(made);
+    const off = list.remove(...made);
+    if (changed.length) list.restore(changed);
+    const ids = [...back, ...changed].map((t) => t.id);
+    this.touch(ids);
+    this.panel?.show(ids);
+    if (back.length) return { answer: back.length > 1 ? `Brought back ${back.length} of them.` : `${this.name(back[0])} is back.` };
+    if (off.length) return { answer: `Okay, I took ${off.length > 1 ? 'them' : 'it'} off your list.` };
+    return { answer: changed.length > 1 ? 'Okay, they are as before.' : changed.length ? `Okay, ${this.names(ids)} is as before.` : 'There is nothing left to bring back.' };
   }
 
   do_run({ ids }) {
@@ -292,6 +356,7 @@ class TaskSkill {
 
   // --- looking -------------------------------------------------------------------
   do_open() {
+    this.look();
     this.panel?.open();
     const n = this.list.count();
     return { answer: n ? 'Here are your tasks.' : 'Your list is empty. Tell me what to remember.', voice: n ? '' : undefined };
@@ -319,6 +384,7 @@ class TaskSkill {
 
   /** "Three things: buy milk, call Sam today at 3 PM, and your email check every weekday." */
   do_list({ kind, day }) {
+    this.look();
     this.panel?.open();
     const now = this.now();
     const on = (t) => {
@@ -329,7 +395,7 @@ class TaskSkill {
     if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${day}` : kind ? ' set' : ' on your list'}.` };
     // What comes first in time is said first; things without a time keep the user's order.
     const soon = [...all].sort((a, b) => (this.list.next(a) ?? Infinity) - (this.list.next(b) ?? Infinity));
-    const say = (t) => (kindOf(t) === 'timer' ? `your ${t.title.toLowerCase()}` : `${short(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    const say = (t) => (kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${short(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
     if (all.length === 1) return { answer: `One thing: ${say(all[0])}.` };
     const first = soon.slice(0, 3).map(say);
     const more = all.length - first.length;
@@ -348,7 +414,7 @@ class TaskSkill {
     if (!title) return null;
     const t = got.spec.found ? settle(got.spec, { now: c.now }) : {};
     const when = t.when || null;
-    return { act: 'add', guessed: !!t.guessed, ask: '', tasks: [{ title, prompt: when && forBob(got.rest) ? got.rest : '', when }] };
+    return { act: 'add', guessed: !!t.guessed, ask: '', tasks: [{ title, prompt: when && putOff(got.rest) ? got.rest : '', when }] };
   }
 
   /** @returns a short line for under the field, or '' */
@@ -358,8 +424,11 @@ class TaskSkill {
     if (r.act === 'askTitle') return 'Add a few words about what it is.';
     if (r.act === 'askSpan') return 'For how long? Try “timer 10 minutes”.';
     const ask = r.ask;
-    const told = this.act(r);
+    // Nobody can say yes here, so what costs money every few minutes waits for its switch, and what is deleted has its undo.
+    const dear = r.act === 'add' && r.tasks.find((t) => this.dear(t));
+    const told = this.act(dear ? { ...r, sure: true, tasks: r.tasks.map((t) => ({ ...t, on: false })) } : { ...r, sure: r.act === 'remove' });
     this.asked = null;
+    if (dear) return `${this.price(dear)} Switch it on if that’s okay.`;
     if (r.act === 'add' && !r.many) return ask === 'past' ? 'That time has already passed, so it has none yet.' : ask ? 'Added. Click it to set a time.' : '';
     return told?.answer || '';
   }
