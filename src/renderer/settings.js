@@ -1,12 +1,14 @@
+// The settings page of Bob's window. home.js has put settings.html in place before it loads this, once.
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
+import { bob } from './home/him.js';
+import { arrows } from './home/kit.js';
 
 const $ = (id) => document.getElementById(id);
-const bob = new Bob($('bob'), { size: 196, body: 0.68 });
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units'];
+const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units', 'look'];
 const HELP = {
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that he talks', windows: 'The voice built into Windows. Free, but he can’t hear you while he talks', off: 'Text only' },
   pace: { smart: 'Quick first reply, then half price for the steps after it', fast: 'Full speed for every step. Costs about twice as much', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model' },
@@ -18,9 +20,7 @@ function show(s) {
   current = { ...current, ...s };
   applyTheme(current.accent);
   bob.accent = current.accent;
-  $('combo').textContent = pretty(current.shortcut);
   $('shortcut').textContent = pretty(current.shortcut);
-  $('wake').disabled = !current.hasKey;
   $('s-key').classList.toggle('ok', !!current.hasKey);
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
@@ -79,16 +79,7 @@ for (const [name, v] of Object.entries(INKS)) {
   $('inkColour').append(el);
 }
 // In a group of choices the arrow keys move along, as they do everywhere else.
-for (const box of document.querySelectorAll('[role=radiogroup]')) {
-  box.addEventListener('keydown', (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...box.children], at = all.indexOf(document.activeElement);
-    if (!step || at < 0) return;
-    e.preventDefault();
-    const next = all[(at + step + all.length) % all.length];
-    next.focus();
-    next.click();
-  });
-}
+for (const box of $('settings').querySelectorAll('[role=radiogroup]')) box.addEventListener('keydown', arrows);
 for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
 for (const id of ['launchAtLogin']) $(id).onchange = (e) => set({ [id]: e.target.checked });
 $('budget').onchange = (e) => {
@@ -124,7 +115,6 @@ $('keyForm').onsubmit = async (e) => {
   }
 };
 $('getKey').onclick = () => call('keysPage');
-$('wake').onclick = () => call('wake');
 
 $('shortcut').onclick = () => {
   const btn = $('shortcut');
@@ -143,23 +133,9 @@ $('shortcut').onclick = () => {
   addEventListener('keydown', onKey, true);
 };
 
-/** The first time there are two things to do and a button to press; the rest can wait. */
-function firstRun(on) {
-  document.body.classList.toggle('first', on);
-  fitBob();
-}
-/** As large as there is room for him */
-const narrow = matchMedia('(max-width: 760px)'), low = matchMedia('(max-height: 560px)');
-const fitBob = () => bob.resize(narrow.matches ? 92 : low.matches ? 124 : document.body.classList.contains('first') ? 236 : 196);
-narrow.onchange = low.onchange = fitBob;
-$('more').onclick = () => {
-  firstRun(false);
-  $('find').focus();
-};
-
 // ---------------------------------------------------------- finding things ---
-const main = document.querySelector('main'), sections = [...main.querySelectorAll('section')];
-$('nav').append(...sections.map((s) => {
+const main = $('page'), sections = [...$('settings').querySelectorAll('section')];
+$('jump').append(...sections.map((s) => {
   const a = document.createElement('a');
   a.textContent = s.querySelector('h2').textContent;
   a.href = `#${s.id}`;
@@ -173,11 +149,12 @@ $('nav').append(...sections.map((s) => {
 
 /** Marks the section being read. At the very end that is the last one, however short it is. */
 function mark() {
+  if ($('settings').hidden) return;
   const end = main.scrollTop + main.clientHeight > main.scrollHeight - 4;
-  const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => s.offsetTop - main.scrollTop < main.clientHeight * 0.3) || sections[0];
-  [...$('nav').children].forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-  const here = $('nav').children[sections.indexOf(seen)];
-  $('nav').scrollLeft = here.offsetLeft + here.offsetWidth / 2 - $('nav').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
+  const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => !s.hidden && s.offsetTop - main.scrollTop < main.clientHeight * 0.4) || sections[0];
+  [...$('jump').children].forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const here = $('jump').children[sections.indexOf(seen)];
+  $('jump').scrollLeft = here.offsetLeft + here.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
 }
 main.addEventListener('scroll', mark, { passive: true });
 
@@ -208,21 +185,10 @@ async function listMics() {
   $('micId').value = current.micId || '';
 }
 
-addEventListener('mousemove', (e) => {
-  const at = $('bob').getBoundingClientRect();
-  bob.lookAt((e.clientX - at.x - at.width / 2) / 380, (e.clientY - at.y - at.height / 2) / 300);
-});
-$('bob').onclick = () => bob.poke();
-bobApi.on('settings', show);
+// The frame wears his colours too and hears of changes first: a channel has room for one listener.
+document.addEventListener('settings', (e) => show(e.detail));
 bobApi.on('level', (l) => (bob.level = l));
 show(await call('get'));
-bob.setState('wave');
-setTimeout(() => bob.setState('ready'), 2200);
-firstRun(!current.onboarded);
-if (current.onboarded) {
-  $('hello').textContent = 'Hey, it’s Bob.';
-  $('intro').textContent = 'Try “open YouTube in Chrome”, “what’s the weather?” or “draw me a cat”.';
-}
 navigator.mediaDevices.addEventListener('devicechange', listMics);
 listMics();
 mark();

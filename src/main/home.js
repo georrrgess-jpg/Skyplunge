@@ -7,10 +7,16 @@
 //                        ctx.home.open('memory')            opens the window on that page
 // In the window:         renderer/home/memory.js exports { mount(el, { call, on, ui }) }; see renderer/home.js
 //
+//                        ctx.home.ask('memory', 'list')     asks a page's handler from here; undefined when there is no such page
+//
 // Every call is answered only for the window itself. What a page sends is checked by its handler.
 const path = require('path');
 
-function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin }) {
+const PAPER = { dark: '#101114', light: '#f3f2ef' }; // as --ink in theme.css, so that the window does not flash
+
+/** @param look 'dark' or 'light', as the windows are shown just now */
+function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark' }) {
+  const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
   let win = null, first = '';
   const open = (page = '') => {
@@ -22,9 +28,9 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin }) {
     const room = screen.getPrimaryDisplay().workAreaSize;
     first = page;
     win = makeWindow('home', {
-      width: Math.min(1080, room.width), height: Math.min(760, room.height), minWidth: 560, minHeight: 420, title: 'Bob', backgroundColor: '#0c0d12',
+      width: Math.min(1120, room.width), height: Math.min(780, room.height), minWidth: 460, minHeight: 360, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
-      ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#c9ccd6', height: 40 } } : {}),
+      ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: buttons() } : {}),
     });
     win.once('ready-to-show', () => win.show());
   };
@@ -44,6 +50,14 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin }) {
     page: (name, handlers) => void pages.set(name, handlers),
     tell: (page, data) => send(win, 'home:event', { page, data }),
     open,
+    ask: async (page, name, data) => pages.get(page)?.[name]?.(data),
+    pages: () => [...pages.keys()],
+    /** Light has become dark, or the other way round. */
+    restyle() {
+      if (!win || win.isDestroyed()) return;
+      win.setBackgroundColor(PAPER[look()]);
+      if (isWin) win.setTitleBarOverlay(buttons());
+    },
     window: () => (win && !win.isDestroyed() ? win : null),
   };
 }

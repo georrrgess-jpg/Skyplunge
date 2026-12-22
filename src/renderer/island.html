@@ -23,24 +23,28 @@
         <span class="over" id="over" hidden></span>
         <span class="line" id="line"></span>
       </div>
+      <div class="meta" id="meta" hidden><b id="clock"></b><span id="price"></span></div>
       <kbd class="combo" id="combo" hidden></kbd>
       <div class="controls" id="controls">
-        <span class="more" id="more" title="More jobs in the queue"></span>
+        <span class="more" id="more" title="More jobs in line"></span>
+        <button class="icon-btn" id="home" aria-label="Open Bob’s window" title="Bob’s window">
+          <svg viewBox="0 0 24 24"><path d="M4 7.5a2.5 2.5 0 0 1 2.5-2.5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5zM4 9.5h16"/></svg>
+        </button>
         <button class="icon-btn" id="tasks" aria-label="Your tasks" title="Your tasks">
-          <svg viewBox="0 0 24 24"><path d="M4 7l1.7 1.7L8.8 5.5M4 16.5l1.7 1.7 3.1-3.2M12.5 7.5H20M12.5 17H20"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M4.5 7l1.6 1.6L9 5.7M4.5 16.2l1.6 1.6L9 14.9M12.5 7.5h7M12.5 16.7h7"/></svg>
           <b id="count" aria-hidden="true"></b>
         </button>
         <button class="icon-btn" id="keys" aria-label="Type instead" title="Type (Ctrl+D)">
-          <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8.5 14h7"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M3.5 9A2.5 2.5 0 0 1 6 6.5h12A2.5 2.5 0 0 1 20.5 9v6a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 15zM7.5 10.5h.01M12 10.5h.01M16.5 10.5h.01M9 14h6"/></svg>
         </button>
         <button class="icon-btn" id="mic" aria-label="Mute microphone" title="Mute">
-          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/><path class="slash" d="M4 4l16 16"/></svg>
         </button>
         <button class="icon-btn" id="close" aria-label="End session" title="Let Bob rest">
           <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
         </button>
-        <button class="icon-btn stop" id="stop" aria-label="Stop" title="Stop (Esc Esc)">
-          <svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></svg>
+        <button class="stop" id="stop" aria-label="Stop" title="Stop everything (Esc Esc)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z"/></svg><span>Stop</span>
         </button>
       </div>
     </div>
@@ -48,7 +52,7 @@
     <p class="aloud" id="aloud" role="alert"></p>
     <div class="drawer" id="drawer">
       <div class="drawer-in" id="drawerIn">
-        <ol class="plan" id="plan" hidden></ol>
+        <ol class="plan" id="plan" aria-label="Bob’s plan" hidden></ol>
         <ul class="jobs" id="jobs" aria-label="What Bob is doing" hidden></ul>
         <div class="sky" id="sky" hidden>
           <div class="art" id="art" aria-hidden="true"></div>
@@ -57,24 +61,27 @@
           <span class="source">Open-Meteo</span>
         </div>
         <p class="caption" id="caption" role="status" hidden></p>
-        <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" hidden>
+        <div class="acts" id="acts" role="group" aria-label="What you can do with this" hidden></div>
+        <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" aria-describedby="risk" hidden>
+          <span class="risk" id="risk"></span>
           <p id="question"></p>
           <div class="row">
-            <button class="yes" id="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Yes, do it</button>
+            <button class="yes" id="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.3 4.3L18.5 8"/></svg><span id="yesWord">Yes, do it</span></button>
             <span class="hint" id="hint" role="status">or just say yes or no</span>
             <button class="no" id="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>Don’t</button>
           </div>
         </div>
         <form class="composer" id="composer" hidden>
-          <input id="text" type="text" autocomplete="off" spellcheck="true" placeholder="Ask me, or tell me what to do" aria-label="Message Bob">
+          <input id="text" type="text" autocomplete="off" spellcheck="true" placeholder="Ask me, or tell me what to do" aria-label="Message Bob" role="combobox" aria-expanded="false" aria-controls="palette" aria-autocomplete="list">
           <button type="submit" id="go" aria-label="Send">
-            <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 18.5v-13M6.5 11 12 5.5 17.5 11"/></svg>
           </button>
         </form>
+        <ul class="palette" id="palette" role="listbox" aria-label="What you can ask" hidden></ul>
         <div class="chips" id="chips" role="group" aria-label="Suggestions" hidden></div>
         <div class="foot" id="foot" hidden>
-          <button id="settings">Settings</button>
-          <span id="cost" title="Bob takes a new picture of the screen only when something has changed, and then often only of that part. That keeps the cost down."></span>
+          <span class="tips" id="tips"></span>
+          <span id="cost"></span>
         </div>
       </div>
     </div>

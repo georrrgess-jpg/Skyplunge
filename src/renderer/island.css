@@ -1,6 +1,8 @@
-/* Bob's bar: a slab of dark glass with a round lens, Bob, set in its end. */
+/* Bob's bar: a slab of matt graphite, or porcelain, with a round lens, Bob, set in its end. */
 html, body { height: 100%; background: transparent; overflow: hidden; }
 [hidden] { display: none !important; }
+:root { --neck: #212328; }
+:root[data-look='light'] { --neck: #ffffff; }
 
 #island {
   --w: 76px; /* always set so that the edges land on whole pixels, at 125% and 150% too */
@@ -14,24 +16,18 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
   transition: width var(--quick) var(--spring), left var(--quick) var(--spring), top 0.26s var(--glide);
 }
 
-/* ------------------------------------------------------------- the glass --- */
+/* ----------------------------------------------------------- the material --- */
 .slab {
   position: absolute; inset: 0; border-radius: 24px; overflow: hidden;
   background: var(--glass);
   box-shadow: var(--glass-shadow);
   transition: border-radius 0.26s var(--glide);
 }
-/* A fine edge that catches the light: white from above, Bob's colour where he sits. */
-.slab::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
-  background:
-    radial-gradient(150px 74px at 24px 24px, color-mix(in srgb, var(--tone) 90%, white), transparent),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.15) 40px, rgba(255, 255, 255, 0.17));
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-/* The light Bob throws into the glass around him. There is more of it when he is busy. */
-.spill { position: absolute; left: -76px; top: -76px; width: 330px; height: 200px; background: radial-gradient(closest-side at 100px 100px, color-mix(in srgb, var(--tone) 55%, transparent), color-mix(in srgb, var(--bob-3) 14%, transparent) 52%, transparent); opacity: 0.4; transition: opacity 0.25s; }
-.lit .spill { opacity: 0.85; }
+/* A fine edge that catches the light from above. */
+.slab::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--glass-line); }
+/* The light Bob throws on what is right beside him, and nowhere else. */
+.spill { position: absolute; left: -46px; top: -46px; width: 140px; height: 140px; background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 60%, transparent), transparent); opacity: 0.35; transition: opacity 0.25s; }
+.lit .spill { opacity: 0.6; }
 .muted .spill { opacity: 0.12; }
 .thread { position: absolute; left: 50px; top: 18px; }
 
@@ -46,9 +42,9 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off'] .bar { height: 20px; }
 #island[data-state='off'] .face canvas { scale: 0.25; opacity: 0; }
 #island[data-state='off'] :is(.status, .controls, .combo) { opacity: 0; visibility: hidden; }
-.lids { position: absolute; left: 50%; top: 7px; width: 34px; height: 8px; margin-left: -17px; fill: none; stroke: color-mix(in srgb, var(--bob) 30%, white); stroke-width: 1.8; stroke-linecap: round; opacity: 0; transition: opacity 0.12s; }
+.lids { position: absolute; left: 50%; top: 7px; width: 34px; height: 8px; margin-left: -17px; fill: none; stroke: color-mix(in srgb, var(--bob) 30%, var(--cream)); stroke-width: 1.8; stroke-linecap: round; opacity: 0; transition: opacity 0.12s; }
 #island[data-state='off'] .lids { opacity: 0.85; }
-#island[data-state='off'] .spill { left: -127px; top: -88px; opacity: 0.5; }
+#island[data-state='off'] .spill { left: -58px; top: -74px; opacity: 0.4; }
 /* Come near and he drops down to see what you want. */
 #island[data-state='off'].near { top: 12px; }
 #island[data-state='off'].near .slab { border-radius: 24px; }
@@ -56,9 +52,9 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off'].near .face canvas { scale: 1; opacity: 1; }
 #island[data-state='off'].near :is(.status, .combo) { opacity: 1; visibility: visible; transition: opacity 0.16s 0.12s, visibility 0s 0.12s; } /* once the glass is wide enough to hold them */
 #island[data-state='off'].near .lids { opacity: 0; }
-#island[data-state='off'].near .spill { left: -76px; top: -76px; }
+#island[data-state='off'].near .spill { left: -46px; top: -46px; }
 /* The last drop of glass between him and the edge of the screen, as he comes away from it */
-.neck { position: absolute; left: calc(50% - 38px); top: -13px; width: 76px; height: 16px; fill: #1b1d26; transform-origin: 50% 0; scale: 0.3 0; transition: scale 0.18s ease-in; }
+.neck { position: absolute; left: calc(50% - 38px); top: -13px; width: 76px; height: 16px; fill: var(--neck); transform-origin: 50% 0; scale: 0.3 0; transition: scale 0.18s ease-in; }
 #island[data-state='off']:not(.near) .neck { scale: 1 1; }
 
 /* -------------------------------------------------------------------- bar --- */
@@ -68,8 +64,8 @@ body:has([data-state='off']) { cursor: pointer; }
 .face:focus-visible { outline-offset: 6px; }
 
 .status { flex: 1; min-width: 0; overflow: hidden; transition: opacity 0.16s, translate 0.2s var(--glide); }
-.over { display: block; font-size: 11.5px; font-weight: 500; color: var(--dust); line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.over b { font-weight: 600; color: color-mix(in srgb, var(--bob) 72%, white); }
+.over { display: block; font-size: 12px; font-weight: 500; color: var(--dust); line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.over b { font-weight: 600; color: var(--tint); }
 .line { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.012em; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .line.quiet { font-weight: 500; }
 .line.dim { color: var(--dust); }
@@ -80,22 +76,29 @@ body:has([data-state='off']) { cursor: pointer; }
 .line.swap { animation: rise 0.2s var(--glide); }
 @keyframes rise { from { transform: translateY(6px); opacity: 0; } }
 
-.combo { flex: none; margin-right: 10px; padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.09); font: inherit; font-size: 12px; font-weight: 500; color: var(--dust); transition: opacity 0.16s; }
+/* How long he has been at it, and what it has come to */
+.meta { flex: none; margin: 0 10px 0 14px; text-align: right; font-size: 12px; line-height: 16px; color: var(--dust); font-variant-numeric: tabular-nums; }
+.meta b { display: block; font-weight: 600; color: var(--cream); }
+
+.combo { flex: none; margin-right: 10px; padding: 2px 8px; border-radius: 7px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line-2); font: inherit; font-size: 12px; font-weight: 500; color: var(--dust); transition: opacity 0.16s; }
 
 .controls { display: flex; align-items: center; flex: none; }
-.controls > * { transition: width 0.2s var(--glide), opacity 0.14s, background 0.14s, color 0.14s, scale 0.2s var(--spring); }
-.controls > .gone { width: 0; opacity: 0; visibility: hidden; overflow: hidden; }
-.icon-btn { position: relative; color: #c9ccd6; }
+.controls > * { transition: width 0.2s var(--glide), opacity 0.14s, background 0.12s, color 0.12s, scale 0.2s var(--spring); }
+.controls > .gone { width: 0; padding: 0; margin: 0; opacity: 0; visibility: hidden; overflow: hidden; }
+.icon-btn { position: relative; }
 .slash { stroke-dasharray: 23; stroke-dashoffset: 23; transition: stroke-dashoffset 0.2s var(--glide); }
 .deaf .slash { stroke-dashoffset: 0; }
 .deaf #mic { color: var(--coral); }
 #tasks:has(#count:not(:empty)):not(.gone) { margin-right: 5px; }
-#count { position: absolute; right: -4px; top: -1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--bob); color: var(--on-bob); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+#count { position: absolute; right: -4px; top: -1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--key); color: var(--on-key); font-size: 10.5px; font-weight: 650; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 #count:empty { display: none; }
-.more { width: 40px; font-size: 12.5px; font-weight: 600; text-align: center; color: var(--dust); }
-.stop { background: color-mix(in srgb, var(--coral) 22%, transparent); color: var(--coral); }
-.stop svg { fill: currentColor; }
-.stop:hover { background: var(--coral); color: #2a060c; }
+.more { width: 40px; font-size: 13px; font-weight: 600; text-align: center; color: var(--dust); }
+.stop { display: flex; align-items: center; justify-content: center; gap: 5px; width: 74px; height: 32px; margin-left: 4px; padding: 0; border-radius: 16px; background: color-mix(in srgb, var(--coral) 15%, transparent); color: var(--coral); font-size: 13px; font-weight: 600; overflow: hidden; }
+.stop svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+.stop:hover { background: var(--danger); color: #fff; }
+.stop:active { scale: 0.95; }
+#island[data-state='asking'] .stop:not(.gone) { width: 32px; }
+#island[data-state='asking'] .stop span { display: none; }
 
 /* Only for a screen reader */
 .aloud { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
@@ -103,93 +106,120 @@ body:has([data-state='off']) { cursor: pointer; }
 /* ----------------------------------------------------------------- drawer --- */
 .drawer { position: relative; height: var(--h); overflow: hidden; opacity: 0; transition: height var(--quick) var(--spring), opacity 0.16s; }
 .open .drawer { opacity: 1; }
-.drawer-in { padding: 13px 18px 15px; }
+.drawer-in { padding: 12px 16px 16px; }
 .drawer-in > * { animation: rise 0.24s var(--glide); }
 
-/* A plan is a conduit: the light has come as far as he has. */
-.plan { list-style: none; padding: 0; font-size: 14px; line-height: 20px; }
-.plan li { position: relative; overflow-wrap: anywhere; padding: 5px 0 5px 28px; color: var(--dust); transition: color 0.2s; }
-.plan li::before { content: ''; position: absolute; left: 4px; top: 10px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.34); background: #171921; transition: background 0.2s, border-color 0.2s, box-shadow 0.2s; z-index: 1; }
-.plan li:not(:last-child)::after { content: ''; position: absolute; left: 8.25px; top: 20px; bottom: -10px; width: 1.5px; background: rgba(255, 255, 255, 0.16); transition: background 0.3s; }
+/* The plan: a line that is filled in as far as he has come, with the time each stage took. */
+.plan { list-style: none; padding: 0 4px; font-size: 14px; line-height: 20px; }
+.plan li { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: 16px; padding: 5px 0 5px 28px; color: var(--dust); transition: color 0.2s; }
+.plan span { min-width: 0; overflow-wrap: anywhere; }
+.plan time { font-size: 12px; font-variant-numeric: tabular-nums; }
+.plan li::before { content: ''; position: absolute; left: 4px; top: 10px; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); z-index: 1; }
+.plan li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 23px; bottom: -7px; width: 2px; border-radius: 1px; background: var(--line); transition: background 0.3s; }
 .plan li.now { color: var(--cream); font-weight: 600; }
-.plan li.now::before { border-color: var(--bob); background: var(--bob); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bob) 24%, transparent), 0 0 12px var(--bob); }
-.plan li.done { color: #c3c6d0; }
-.plan li.done::before { left: 2px; top: 8px; width: 14px; height: 14px; border: 0; background: url('tick.svg') center / 10px no-repeat, var(--bob); }
-.plan li.done:not(:last-child)::after { background: linear-gradient(var(--bob), color-mix(in srgb, var(--bob) 55%, var(--bob-2))); }
+.plan li.now::before { left: 2px; top: 8px; width: 14px; height: 14px; background: radial-gradient(circle, var(--bob) 3.5px, transparent 4px); box-shadow: inset 0 0 0 2px var(--bob); }
+.plan li.now time { color: var(--tint); }
+.plan li.done::before { left: 2px; top: 8px; width: 14px; height: 14px; background: var(--bob); mask: url('tick-out.svg') center / 14px; box-shadow: none; }
+.plan li.done:not(:last-child)::after { background: var(--bob); }
 
-/* Everything he has in hand */
+/* Everything else he has in hand: one line each, with a word at the end that says when its turn comes. */
 .jobs { list-style: none; padding: 0; margin: 0 -8px; font-size: 14px; }
-.jobs li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; column-gap: 8px; min-height: 36px; padding: 5px 4px 5px 8px; border-radius: 11px; transition: background 0.14s; }
-.jobs li:hover { background: rgba(255, 255, 255, 0.05); }
-.jobs span { min-width: 0; }
-.jobs b { display: block; font-weight: 500; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jobs small { display: block; font-size: 12px; line-height: 16px; color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobs li { position: relative; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; column-gap: 8px; min-height: 36px; padding: 5px 12px; border-radius: 12px; transition: background 0.12s; }
+.jobs li:hover { background: var(--fill); }
+.jobs b { min-width: 0; font-weight: 500; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobs small { font-size: 12px; color: var(--dust); max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.12s; }
 .jobs .running b { font-weight: 600; }
-.jobs .done b { color: var(--dust); }
-.lamp { width: 10px; height: 10px; margin: 0 auto; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.4); }
-.running .lamp { border-color: var(--bob); background: var(--bob); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bob) 24%, transparent), 0 0 10px var(--bob); }
-.background .lamp { border: 0; width: 14px; height: 14px; background: conic-gradient(var(--bob) 0 25%, rgba(255, 255, 255, 0.24) 0); mask: radial-gradient(closest-side, transparent 72%, #000 76%); }
-.done .lamp { width: 14px; height: 14px; border: 0; background: url('tick.svg') center / 10px no-repeat, var(--mint); }
-.failed .lamp { border-color: var(--coral); background: var(--coral); }
-.jobs .icon-btn { width: 26px; height: 26px; color: var(--dust); opacity: 0; transition: opacity 0.14s, background 0.14s; }
-.jobs .icon-btn svg { width: 14px; height: 14px; }
+.jobs :is(.done, .failed) b { color: var(--dust); }
+.lamp { width: 10px; height: 10px; margin: 0 auto; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.running .lamp { width: 14px; height: 14px; background: radial-gradient(circle, var(--bob) 3.5px, transparent 4px); box-shadow: inset 0 0 0 2px var(--bob); }
+.background .lamp { width: 14px; height: 14px; background: conic-gradient(var(--bob) 0 25%, var(--line-2) 0); mask: radial-gradient(closest-side, transparent 72%, #000 76%); box-shadow: none; }
+.done .lamp { width: 14px; height: 14px; background: var(--mint); mask: url('tick-out.svg') center / 14px; box-shadow: none; }
+.failed .lamp { box-shadow: inset 0 0 0 2px var(--coral); }
+.jobs small.bad { color: var(--coral); }
+.jobs .icon-btn { position: absolute; right: 6px; width: 26px; height: 26px; opacity: 0; }
+.jobs .icon-btn svg { width: 15px; height: 15px; }
 .jobs li:hover .icon-btn, .jobs .icon-btn:focus-visible { opacity: 1; }
-.plan:not([hidden]) ~ .jobs, .jobs:not([hidden]) ~ .caption { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.jobs li:has(.icon-btn):is(:hover, :focus-within) small { opacity: 0; }
+.plan:not([hidden]) ~ .jobs, .jobs:not([hidden]) ~ .caption { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 
-.caption { font-size: 15px; line-height: 23px; padding: 0 2px; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; max-height: min(276px, calc(100vh - 148px)); overflow-y: auto; user-select: text; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+.caption { font-size: 15px; line-height: 23px; padding: 0 4px; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; max-height: min(276px, calc(100vh - 190px)); overflow-y: auto; user-select: text; scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
 .caption.streaming { animation: none; }
-.caption.error { color: #ffb4bd; }
+.caption.error { color: var(--coral); }
+/* What can be done with the answer */
+.acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+.acts button { max-width: 100%; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--fill-2); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.12s, scale 0.2s var(--spring); }
+.acts button:hover { background: var(--fill-3); }
+.acts button:active { scale: 0.96; }
+.acts button.main { background: var(--key); color: var(--on-key); }
+.acts button.main:hover { background: color-mix(in srgb, var(--key) 86%, var(--on-key)); }
 
-/* A question that needs a yes: the two answers stand at opposite ends and look nothing alike. */
-.approval p { font-size: 17px; font-weight: 600; letter-spacing: -0.012em; line-height: 25px; margin: 2px 2px 16px; text-wrap: pretty; overflow-wrap: anywhere; max-height: min(250px, calc(100vh - 220px)); overflow-y: auto; }
+/* A question that needs a yes: what could go wrong stands above it, and the two answers are at opposite ends and look nothing alike. */
+.risk { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin: 0 0 8px 2px; padding: 0 11px 0 8px; border-radius: 13px; background: var(--fill-2); color: var(--cream); font-size: 12px; font-weight: 600; }
+.risk svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.approval[data-risk='lost'] .risk { background: color-mix(in srgb, var(--coral) 16%, transparent); color: var(--coral); }
+.approval:is([data-risk='out'], [data-risk='money']) .risk { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
+.approval p { font-size: 17px; font-weight: 600; letter-spacing: -0.012em; line-height: 25px; margin: 0 4px 16px; text-wrap: pretty; overflow-wrap: anywhere; max-height: min(225px, calc(100vh - 256px)); overflow-y: auto; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.row button { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px 0 15px; border-radius: 21px; font-weight: 600; font-size: 15px; white-space: nowrap; transition: background 0.14s, box-shadow 0.14s, scale 0.2s var(--spring); }
-.row svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.row button { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px 0 15px; border-radius: 20px; font-weight: 600; font-size: 15px; white-space: nowrap; transition: background 0.12s, box-shadow 0.12s, scale 0.2s var(--spring); }
+.row svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .row button:active { scale: 0.96; }
-.yes { background: var(--flow); color: var(--on-bob); box-shadow: 0 0 22px -4px color-mix(in srgb, var(--bob) 60%, transparent); }
-.yes:hover { box-shadow: 0 0 26px 0 color-mix(in srgb, var(--bob) 65%, transparent); }
-.no { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.32); }
-.no:hover { background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
+.yes { background: var(--key); color: var(--on-key); }
+.yes:hover { background: color-mix(in srgb, var(--key) 86%, var(--on-key)); }
+.approval[data-risk='lost'] .yes { background: var(--danger); color: #fff; }
+.approval[data-risk='lost'] .yes:hover { background: color-mix(in srgb, var(--danger) 86%, #000); }
+.no { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.no:hover { background: var(--fill-2); }
 /* With the keyboard open, the text box stays under the question. */
 .approval:not([hidden]) ~ .composer { margin: 14px 0 0; }
-.approval:has(~ .composer:not([hidden])) p { max-height: min(250px, calc(100vh - 250px)); }
-.hint { font-size: 12.5px; color: var(--dust); text-align: center; }
+.approval:has(~ .composer:not([hidden])) p { max-height: min(225px, calc(100vh - 310px)); }
+.hint { font-size: 12px; color: var(--dust); text-align: center; }
 
-.composer { display: flex; gap: 8px; margin-bottom: 11px; }
-.composer input { flex: 1; min-width: 0; height: 42px; padding: 0 17px; border: 0; border-radius: 21px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); font-size: 15px; font-weight: 450; user-select: text; transition: box-shadow 0.14s; }
-.composer input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--bob), 0 0 20px -6px var(--bob); }
+.composer { position: relative; margin-bottom: 8px; }
+.composer input { display: block; width: 100%; height: 44px; padding: 0 52px 0 16px; border: 0; border-radius: 14px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 15px; font-weight: 450; user-select: text; transition: box-shadow 0.12s; }
+.composer input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--tint); }
 .composer input::placeholder { color: var(--dust); }
-#go { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: var(--flow); color: var(--on-bob); display: grid; place-items: center; transition: scale 0.2s var(--spring), opacity 0.14s; }
-#go svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#go { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; padding: 0; border-radius: 10px; background: var(--key); color: var(--on-key); display: grid; place-items: center; transition: scale 0.2s var(--spring), background 0.12s, color 0.12s; }
+#go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 #go:active { scale: 0.92; }
-.composer:has(input:placeholder-shown) #go { opacity: 0.45; }
+.composer:has(input:placeholder-shown) #go { background: var(--fill-2); color: var(--dust); }
 
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chips button { max-width: 100%; height: 32px; padding: 0 13px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.14s, box-shadow 0.14s, scale 0.2s var(--spring); }
-.chips button:hover, .chips button:focus-visible { background: color-mix(in srgb, var(--bob) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 65%, transparent); }
+/* What one can ask, to pick with the arrow keys */
+.palette { list-style: none; margin: 0 -8px; padding: 0; max-height: min(296px, calc(100vh - 210px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 28px 0 4px; scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
+.palette li { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; column-gap: 12px; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.palette li:hover { background: var(--fill); }
+.palette li[aria-selected='true'] { background: var(--fill-2); }
+.palette li[data-group] { position: relative; margin-top: 28px; }
+.palette li[data-group]::before { content: attr(data-group); position: absolute; left: 12px; top: -21px; font-size: 12px; font-weight: 600; color: var(--dust); }
+.palette svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--dust); }
+.palette [aria-selected='true'] svg { color: var(--cream); }
+.palette span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette small { font-size: 12px; font-weight: 450; color: var(--dust); opacity: 0; }
+.palette li:is(:hover, [aria-selected='true']) small { opacity: 1; }
+.palette .none { display: block; line-height: 36px; color: var(--dust); cursor: default; background: none; }
+
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips button { max-width: 100%; height: 32px; padding: 0 13px; border-radius: 16px; background: var(--fill-2); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.12s, scale 0.2s var(--spring); }
+.chips button:is(:hover, :focus-visible) { background: var(--fill-3); }
 .chips button:active { scale: 0.97; }
 
-.foot { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--dust); }
-.drawer-in > :not([hidden]) ~ .foot { margin-top: 13px; }
-.foot button { padding: 3px 6px; margin: -3px -6px; border-radius: 7px; font-weight: 500; transition: color 0.14s, background 0.14s; }
-.foot button:hover { color: var(--cream); background: rgba(255, 255, 255, 0.08); }
-#cost { font-variant-numeric: tabular-nums; }
-#cost em { font-style: normal; color: color-mix(in srgb, var(--mint) 65%, var(--dust)); }
-#cost em::before { content: '·'; margin: 0 6px; color: var(--dust); }
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--dust); }
+.drawer-in > :not([hidden]) ~ .foot { margin-top: 12px; }
+.tips kbd, .hint kbd { display: inline-block; margin-right: 3px; padding: 0 5px; border-radius: 5px; background: var(--fill-2); font: inherit; font-weight: 500; line-height: 16px; }
+#cost { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- weather --- */
-.sky { position: relative; display: grid; grid-template-columns: 84px auto 1fr; align-items: center; gap: 14px; height: 94px; margin: 0 -4px 13px; padding: 0 18px 0 12px; border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(circle at 54px 47px, rgba(140, 214, 255, 0.55), transparent 62px), linear-gradient(120deg, #0f4fb4, #1662c4 50%, #1c77d2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.sky { position: relative; display: grid; grid-template-columns: 84px auto 1fr; align-items: center; gap: 14px; height: 94px; margin: 0 0 12px; padding: 0 18px 0 12px; border-radius: 14px; overflow: hidden; color: #fff; background: radial-gradient(circle at 54px 47px, rgba(140, 214, 255, 0.55), transparent 62px), linear-gradient(120deg, #0f4fb4, #1662c4 50%, #1c77d2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .sky.cloud, .sky.fog { background: linear-gradient(120deg, #3b4a72, #5f7399); }
 .sky.rain { background: linear-gradient(120deg, #1c3570, #356bb4); }
 .sky.snow { background: linear-gradient(120deg, #35589f, #4674bd); }
 .sky.storm { background: linear-gradient(120deg, #1d1740, #4a3a8c); }
 .sky.night { background: linear-gradient(120deg, #0e1036, #37318c); }
 .temp { font-size: 46px; font-weight: 500; letter-spacing: -0.045em; line-height: 1; }
-.facts { font-size: 13px; font-weight: 500; line-height: 18px; white-space: pre-line; }
+.sky .facts { font-size: 13px; font-weight: 500; line-height: 18px; white-space: pre-line; }
 .facts b { display: block; font-size: 15px; font-weight: 600; line-height: 21px; }
 .source { position: absolute; right: 13px; bottom: 7px; font-size: 11px; font-weight: 500; }
 .art { position: relative; width: 84px; height: 84px; }
-.sun { position: absolute; inset: 20px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff8d8, #ffd052 55%, #ffab2e); box-shadow: 0 0 34px 8px rgba(255, 206, 84, 0.55); }
+.sun { position: absolute; inset: 20px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff8d8, #ffd052 55%, #ffab2e); box-shadow: 0 0 22px 2px rgba(255, 206, 84, 0.4); }
 .night .sun { background: radial-gradient(circle at 68% 34%, #fffdf2, #e6e0ff 60%, #b9acec); box-shadow: 0 0 30px 4px rgba(214, 206, 255, 0.45); }
 .puff { position: absolute; left: 14px; top: 38px; width: 58px; height: 24px; border-radius: 14px; background: linear-gradient(#fff, #d5e1f7); animation: drift 5s ease-in-out infinite alternate; }
 .puff::before { content: ''; position: absolute; left: 13px; top: -13px; width: 29px; height: 29px; border-radius: 50%; background: #fff; }

@@ -13,6 +13,7 @@ const DEFAULTS = {
   micId: '',
   voice: 'natural', // natural | windows | off
   accent: '#FFB020',
+  look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
   inkSize: 21, // text that Bob writes on the screen, in pixels
   inkColour: '', // empty for Bob's own colour
   boardDark: false, // paper of the board for diagrams and pictures

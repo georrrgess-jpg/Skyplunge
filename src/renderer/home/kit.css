@@ -1,29 +1,87 @@
-/* What the pages of Bob's window are made of. Pages use these and add no looks of their own, so that one hand can restyle them all. */
-.page-head { margin-bottom: 22px; }
-.page-head h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.022em; }
-.page-head p { margin-top: 6px; color: var(--dust); line-height: 21px; max-width: 60ch; }
-.group { margin-bottom: 26px; }
-.group > h2 { font-size: 15px; font-weight: 600; margin: 0 2px 9px; display: flex; align-items: center; justify-content: space-between; }
-.card { border-radius: 16px; background: rgba(255, 255, 255, 0.038); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); padding: 4px 18px; }
-.row { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 10px 0; }
-.row + .row { border-top: 1px solid var(--line); }
+/* What the pages of Bob's window are made of. Pages use these and add no looks of their own, so that one hand can restyle them all.
+   A page is a head, then groups; a group is a heading and a sheet of rows. */
+.page-head { margin-bottom: 28px; }
+.page-head h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.028em; line-height: 36px; }
+.page-head p { margin-top: 8px; font-size: 15px; line-height: 23px; color: var(--dust); max-width: 62ch; text-wrap: pretty; }
+.group { margin-bottom: 32px; }
+.group > h2, .h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 20px; margin: 0 4px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group > h2 .btn { margin: -7px -10px -7px 0; }
+.card { border-radius: 16px; background: var(--fill); padding: 2px 18px; }
+.row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 11px 0; }
+.row + .row, .row + div > .row:first-child, div + div > .row:first-child { border-top: 1px solid var(--line); }
 .row .grow { flex: 1; min-width: 0; }
-.row .title { font-weight: 500; overflow-wrap: anywhere; }
-.row .sub { font-size: 12.5px; line-height: 18px; color: var(--dust); margin-top: 1px; overflow-wrap: anywhere; }
-.row .acts { display: flex; gap: 6px; flex: none; }
-.mark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 11px; background: color-mix(in srgb, var(--bob) 16%, #20232c); color: color-mix(in srgb, var(--bob) 75%, white); }
+.row .title { font-size: 15px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+.row .title + .input { margin-top: 8px; }
+.row .sub { font-size: 13px; line-height: 19px; color: var(--dust); margin-top: 2px; overflow-wrap: anywhere; text-wrap: pretty; max-width: 70ch; }
+.row .acts { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; max-width: 60%; }
+.row .acts:empty { display: none; }
+.row:has(.input):has(.acts > .btn + .btn) .acts { max-width: none; }
+/* A page's sign for something, or the number of a step */
+.mark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 11px; background: var(--fill-2); color: var(--cream); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mark svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.btn { height: 36px; padding: 0 15px; border-radius: 11px; background: rgba(255, 255, 255, 0.1); font-weight: 500; white-space: nowrap; transition: background 0.14s; }
-.btn:hover { background: rgba(255, 255, 255, 0.17); }
-.btn:disabled { opacity: 0.5; cursor: default; }
-.btn.main { background: var(--flow); color: var(--on-bob); font-weight: 600; }
-.btn.danger { color: #ffb0ba; }
-.input { width: 100%; height: 38px; padding: 0 13px; border: 0; border-radius: 11px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13); user-select: text; }
-.input:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--bob); }
-.bar { display: flex; gap: 8px; margin-bottom: 14px; }
-.tag { padding: 3px 9px; border-radius: 99px; background: var(--line); font-size: 12px; font-weight: 500; color: #d5d8e1; white-space: nowrap; }
-.tag.good { color: var(--mint); }
-.tag.bad { color: #ffb0ba; }
-.empty { padding: 44px 20px; text-align: center; color: var(--dust); line-height: 21px; }
-.empty b { display: block; color: var(--cream); font-size: 16px; font-weight: 600; margin-bottom: 5px; }
-.note { font-size: 12.5px; line-height: 18px; color: var(--dust); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 11px; background: var(--fill-2); font-size: 14px; font-weight: 550; white-space: nowrap; transition: background 0.12s, scale 0.2s var(--spring), opacity 0.12s; }
+.btn:hover { background: var(--fill-3); }
+.btn:active { scale: 0.97; }
+.btn:disabled { opacity: 0.55; cursor: default; scale: none; }
+.btn svg { width: 17px; height: 17px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.btn.main { background: var(--key); color: var(--on-key); font-weight: 600; }
+.btn.main:hover:enabled { background: color-mix(in srgb, var(--key) 86%, var(--on-key)); }
+.btn.danger { color: var(--coral); background: color-mix(in srgb, var(--coral) 11%, transparent); }
+.btn.danger:hover { background: color-mix(in srgb, var(--coral) 19%, transparent); }
+.btn.quiet { background: none; color: var(--dust); }
+.btn.quiet:hover { background: var(--fill-2); color: var(--cream); }
+.btn.big { height: 44px; padding: 0 22px; border-radius: 14px; font-size: 15px; }
+.link { padding: 0; color: var(--tint); font-weight: 550; text-align: left; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.input { width: 100%; height: 38px; padding: 0 13px; border: 0; border-radius: 11px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 15px; font-weight: 450; user-select: text; transition: box-shadow 0.12s; }
+.input:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cream) 34%, transparent); }
+.input:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--tint); }
+.input:disabled { opacity: 0.55; }
+.input::placeholder { color: var(--dust); }
+textarea.input { height: auto; min-height: 78px; padding: 10px 13px; line-height: 22px; resize: vertical; }
+select.input { width: auto; max-width: 260px; padding-right: 8px; font-size: 14px; font-weight: 500; text-overflow: ellipsis; }
+option { background: var(--ink-2); color: var(--cream); }
+.bar { display: flex; gap: 8px; margin-bottom: 20px; }
+.bar .btn { height: 38px; }
+
+.tag { flex: none; padding: 3px 9px; border-radius: 99px; background: var(--fill-2); font-size: 12px; font-weight: 550; line-height: 16px; white-space: nowrap; }
+.tag.good { color: var(--mint); background: color-mix(in srgb, var(--mint) 13%, transparent); }
+.tag.bad { color: var(--coral); background: color-mix(in srgb, var(--coral) 13%, transparent); }
+.empty { padding: 44px 20px; text-align: center; font-size: 14px; line-height: 21px; color: var(--dust); text-wrap: balance; }
+.empty b { display: block; color: var(--cream); font-size: 17px; font-weight: 600; letter-spacing: -0.012em; margin-bottom: 6px; }
+.note { font-size: 13px; line-height: 19px; color: var(--dust); text-wrap: pretty; }
+.note.bad { color: var(--coral); }
+.note.good { color: var(--mint); }
+kbd { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line-2); font: inherit; font-size: 12px; font-weight: 550; line-height: 20px; color: var(--cream); }
+
+/* Ways to choose one of a few */
+.seg { display: inline-flex; flex: none; padding: 3px; border-radius: 12px; background: var(--fill-2); }
+.seg button { height: 30px; padding: 0 13px; border-radius: 9px; font-size: 13px; font-weight: 550; color: var(--dust); white-space: nowrap; transition: background 0.12s, color 0.12s, box-shadow 0.12s; }
+.seg button:hover { color: var(--cream); }
+.seg button[aria-checked='true'] { background: var(--chosen); color: var(--cream); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24); }
+:root { --chosen: #4b4e57; }
+:root[data-look='light'] { --chosen: #ffffff; }
+
+/* A sentence that he does when it is clicked, and an offer to get more out of him */
+.says { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 8px; }
+.say { display: grid; grid-template-columns: 20px 1fr 16px; align-items: center; gap: 12px; min-height: 48px; padding: 9px 14px; border-radius: 14px; background: var(--fill); text-align: left; font-size: 14px; font-weight: 500; line-height: 20px; transition: background 0.12s, scale 0.2s var(--spring); }
+.say:hover { background: var(--fill-2); }
+.say:active { scale: 0.985; }
+.say svg { width: 20px; height: 20px; fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.say svg:last-child { width: 16px; height: 16px; opacity: 0; translate: -4px 0; transition: opacity 0.12s, translate 0.2s var(--glide); }
+.say:is(:hover, :focus-visible) svg:last-child { opacity: 1; translate: 0 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 18px; border-radius: 16px; background: var(--fill); }
+.tile .title { margin-top: 14px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.tile p { margin: 4px 0 16px; font-size: 13px; line-height: 19px; color: var(--dust); text-wrap: pretty; }
+.tile .btn { margin-top: auto; }
+.tile .icon-btn { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; }
+
+/* A phone's worth of width: what belongs to a row goes below it. */
+@media (max-width: 720px) {
+  .row { flex-wrap: wrap; gap: 8px 14px; }
+  .row .grow { flex-basis: 60%; }
+  .row .acts { max-width: 100%; }
+}

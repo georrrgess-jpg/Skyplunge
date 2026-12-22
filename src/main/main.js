@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -37,7 +37,7 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
-let island, overlay, capture, settingsWindow;
+let island, overlay, capture;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
 let previousFocus = null;
 let parts = {}, home;
@@ -113,16 +113,11 @@ function placeAll() {
   overlay.setBounds(overlayBounds(eyes.current()));
 }
 
-function openSettings() {
-  if (settingsWindow && !settingsWindow.isDestroyed()) return settingsWindow.show(), settingsWindow.focus();
-  const room = screen.getPrimaryDisplay().workAreaSize; // a small screen, or an ordinary one at 150%, has less than the page would like
-  settingsWindow = makeWindow('settings', {
-    width: Math.min(1000, room.width), height: Math.min(740, room.height), minWidth: 460, minHeight: 360, title: 'Bob settings', backgroundColor: '#0c0d12',
-    icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
-    ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#c9ccd6', height: 40 } } : {}),
-  });
-  settingsWindow.once('ready-to-show', () => settingsWindow.show());
-}
+/** The settings are a page of Bob's own window. The first time there is his introduction instead, which asks for the key. */
+const openSettings = () => home.open(settings.key() && settings.get('onboarded') ? 'settings' : 'welcome');
+
+/** Every window goes by what Chromium says is preferred, and that is set here. */
+const applyLook = () => (nativeTheme.themeSource = { dark: 'dark', light: 'light' }[settings.get('look')] || 'system');
 
 // ------------------------------------------------------------- pointer hit ---
 // The island window is larger than what you see. It only accepts the mouse
@@ -209,6 +204,7 @@ async function saveScreenshot() {
     .mkdir(path.dirname(file), { recursive: true })
     .then(() => fs.promises.writeFile(file, png))
     .catch((e) => console.error('Could not save the screenshot:', e.message));
+  talk.emit('made', { file });
   return file;
 }
 
@@ -313,7 +309,7 @@ function wire() {
   onCapture('end', (valid) => talk.speechEnd(valid));
   onCapture('level', (l) => {
     send(island, 'level', l);
-    send(settingsWindow, 'level', l);
+    send(home?.window(), 'level', l);
   });
   onCapture('error', (message) => talk.active && send(island, 'caption', { kind: 'error', text: message }));
   ipcMain.on('overlay:ready', () => {
@@ -333,14 +329,15 @@ function registerShortcut(accel) {
 }
 
 function broadcastSettings() {
-  for (const w of [island, overlay, settingsWindow, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
+  applyLook();
+  for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
 
 function wireSettings() {
   const handle = (name, fn) =>
     ipcMain.handle(`settings:${name}`, (e, data) => {
-      if (e.sender !== settingsWindow?.webContents) throw new Error('not allowed');
+      if (e.sender !== home?.window()?.webContents) throw new Error('not allowed');
       return fn(data);
     });
   handle('get', () => ({ ...settings.view(), version: app.getVersion(), guessedTown: townFromZone().town }));
@@ -384,7 +381,7 @@ function wireSettings() {
   });
   handle('wake', () => {
     settings.set({ onboarded: true });
-    settingsWindow.close();
+    home.window()?.close();
     return wake();
   });
   handle('weatherPage', () => shell.openExternal('https://open-meteo.com/'));
@@ -430,6 +427,7 @@ app.whenReady().then(async () => {
   electronSession.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
 
   settings = new Settings();
+  applyLook();
   input = new Input();
   eyes = new Screen();
   apps = new Apps();
@@ -472,12 +470,13 @@ app.whenReady().then(async () => {
   eyes.attach(capture);
   createIsland();
   createOverlay();
-  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin });
+  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look: () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') });
+  nativeTheme.on('updated', () => home.restyle());
   parts = loadParts({
     home,
     app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
     ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest,
-    windows: () => ({ island, overlay, capture, settingsWindow, home: home.window() }),
+    windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
     onQuit: (fn) => quitHeard.push(fn),
@@ -495,6 +494,7 @@ app.whenReady().then(async () => {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Wake / rest', click: toggle },
     { label: 'Type to Bob', click: () => (talk.active ? setTyping(true) : wake({ keyboard: true })) },
+    { label: 'Open Bob’s window', click: () => (settings.key() ? home.open('start') : openSettings()) },
     { label: 'Settings', click: openSettings },
     { type: 'separator' },
     { label: 'Quit Bob', click: () => app.quit() },
@@ -504,5 +504,5 @@ app.whenReady().then(async () => {
   registerShortcut(settings.get('shortcut'));
   apps.load();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
-  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow, home: home.window() }) });
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }) });
 });

@@ -1,23 +1,27 @@
 /* What Bob's floating panels have in common. Load after theme.css. */
 :root {
-  /* Dark enough not to let anything through: a see-through window can't blur what is behind it. */
-  --glass:
-    radial-gradient(120% 90px at 0 0, color-mix(in srgb, var(--bob-2) 13%, transparent), transparent),
-    linear-gradient(180deg, #1d1f28, #0f1015 70%);
-  --glass-line: rgba(255, 255, 255, 0.11);
-  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 34px -10px rgba(0, 0, 0, 0.55);
-  --radius-panel: 22px;
-  --radius-item: 13px;
+  /* Let nothing through: a see-through window can't blur what is behind it. */
+  --glass: linear-gradient(180deg, #212328, #17181c 64px);
+  --glass-line: rgba(255, 255, 255, 0.1);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), var(--lift);
+  --radius-panel: 24px;
+  --radius-item: 14px;
+}
+:root[data-look='light'] {
+  --glass: linear-gradient(180deg, #ffffff, #fbfaf9 64px);
+  --glass-line: rgba(20, 21, 26, 0.1);
+  --glass-shadow: inset 0 1px 0 #fff, var(--lift);
 }
 .panel { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius-panel); box-shadow: var(--glass-shadow); color: var(--cream); overflow: hidden; }
-.panel-head { display: flex; align-items: center; gap: 8px; padding: 13px 14px 11px 18px; cursor: grab; font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+.panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 18px; cursor: grab; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .panel-head:active { cursor: grabbing; }
-.icon-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; color: var(--dust); transition: background 0.14s, color 0.14s, scale 0.2s var(--spring); }
-.icon-btn:hover { background: rgba(255, 255, 255, 0.1); color: var(--cream); }
-.icon-btn:active { scale: 0.9; }
-.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.switch { position: relative; width: 40px; height: 24px; padding: 0; border-radius: 99px; background: var(--ink-3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); transition: background 0.18s; flex: none; }
-.switch::after { content: ''; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #c9ccd6; transition: transform 0.26s var(--spring), background 0.18s; }
-.switch[aria-checked='true'] { background: var(--flow); box-shadow: 0 0 12px -2px color-mix(in srgb, var(--bob) 70%, transparent); }
+.icon-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 10px; color: var(--dust); transition: background 0.12s, color 0.12s, scale 0.2s var(--spring); }
+.icon-btn:hover { background: var(--fill-2); color: var(--cream); }
+.icon-btn:active { scale: 0.92; }
+.icon-btn[aria-pressed='true'] { background: var(--fill-2); color: var(--cream); }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.switch { position: relative; width: 40px; height: 24px; padding: 0; border-radius: 99px; background: var(--ink-3); transition: background 0.16s; flex: none; }
+.switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 0.26s var(--spring), background 0.16s; }
+.switch[aria-checked='true'] { background: var(--bob); }
 .switch[aria-checked='true']::after { transform: translateX(16px); background: var(--on-bob); }
-.pill { padding: 4px 10px; border-radius: 99px; background: var(--line); font-size: 12.5px; font-weight: 500; color: var(--cream); }
+.pill { padding: 3px 9px; border-radius: 99px; background: var(--fill-2); font-size: 12px; font-weight: 500; color: var(--cream); }
