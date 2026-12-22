@@ -20,7 +20,7 @@ const MOST_ITEMS = 160, MOST_COPIES = 60, COPIES_IN_ALL = 500, LARGEST = 4e6, LO
 
 const ALIASES = {
   pony: 'horse', foal: 'horse', stallion: 'horse', mare: 'horse', bouquet: 'vase', fruits: 'bowl', fruitbowl: 'bowl',
-  kitten: 'cat', kitty: 'cat', puppy: 'dog', bunny: 'rabbit', hare: 'rabbit', cub: 'bear', teddy: 'bear', dino: 'dinosaur', orca: 'whale', chick: 'duck', duckling: 'duck', parrot: 'bird', robin: 'bird', bluebird: 'bird', goldfish: 'fish', clownfish: 'fish', husky: 'wolf', rat: 'mouse', hamster: 'mouse', tortoise: 'turtle', bumblebee: 'bee', piglet: 'pig', ape: 'monkey', chimp: 'monkey',
+  kitten: 'cat', kitty: 'cat', puppy: 'dog', bunny: 'rabbit', hare: 'rabbit', cub: 'bear', teddy: 'bear', teddybear: 'bear', dino: 'dinosaur', orca: 'whale', chick: 'duck', duckling: 'duck', parrot: 'bird', robin: 'bird', bluebird: 'bird', goldfish: 'fish', clownfish: 'fish', husky: 'wolf', rat: 'mouse', hamster: 'mouse', tortoise: 'turtle', bumblebee: 'bee', piglet: 'pig', ape: 'monkey', chimp: 'monkey',
   cottage: 'house', rooftop: 'roof', home: 'house', hut: 'cabin', barn: 'house', sailboat: 'boat', yacht: 'boat', automobile: 'car', spaceship: 'rocket', saturn: 'planet', globe: 'earth', world: 'earth', coffee: 'cup', tea: 'cup', mug: 'cup', present: 'gift', fire: 'campfire', bonfire: 'campfire', stone: 'rock', boulder: 'rock', shrub: 'bush', spruce: 'pine', conifer: 'pine', palmtree: 'palm', oaktree: 'oak', cherry: 'blossom', maple: 'autumn', streetlight: 'lantern', lamppost: 'lantern', toadstool: 'mushroom',
   man: 'person', woman: 'person', boy: 'person', girl: 'person', child: 'person', kid: 'person', people: 'person', face: 'portrait', bust: 'portrait', hotairballoon: 'balloon', poppy: 'flower', lily: 'tulip', ocean: 'sea', water: 'sea', skyline: 'city', town: 'city', pond: 'lake', path: 'road', river: 'road', field: 'hills', meadow: 'hills', desert: 'dunes', shape: 'blob', polygon: 'poly', ellipse: 'oval', rectangle: 'box', title: 'text', words: 'text', fogbank: 'fog', mist: 'fog',
 };
@@ -174,10 +174,10 @@ function place(p, item, g) {
   const draw = CREATURES[name] || THINGS[name];
   // Head and shoulders are cut by the lower edge and never float above it, unless they are a small picture in the picture.
   const y = name === 'portrait' && (n[2] ?? 84) > 50 ? Math.max(g.y(n[1] ?? 100), p.H) : g.y(Math.max(4, Math.min(112, n[1] ?? 86)));
-  // Nothing loses its head at the top, and nothing stands wholly outside.
-  const size = OPEN_AIR.has(name) || n[1] > 100 ? g.u(n[2], 30) : Math.min(g.u(n[2], 30), Math.max(60, y * 0.985));
+  // Nothing loses its head at the top but what towers behind something else, and nothing stands wholly outside.
+  const size = OPEN_AIR.has(name) || n[1] > 100 || has(item, 'behind') ? g.u(n[2], 30) : Math.min(g.u(n[2], 30), Math.max(60, y * 0.985));
   const x = g.x(Math.max(1, Math.min(99, n[0] ?? 50)));
-  const air = OPEN_AIR.has(name) || has(item, 'near') ? 0 : has(item, 'far') ? 0.45 : Math.max(0, Math.min(0.5, ((p.H * 0.86 - y) / Math.max(120, p.H * 0.86 - g.horizon)) * 0.34));
+  const air = OPEN_AIR.has(name) || has(item, 'near') ? 0 : has(item, 'far') ? 0.45 : has(item, 'behind') ? 0.14 : Math.max(0, Math.min(0.5, ((p.H * 0.86 - y) / Math.max(120, p.H * 0.86 - g.horizon)) * 0.34));
   const spot = p.at(x, y, size, { flip: has(item, 'flip', 'left'), turn: Number(/^turn:?(-?\d+)$/.exec(item.words.find((w) => w.startsWith('turn')) || '')?.[1] || 0), far: air });
   spot.asleep = has(item, 'asleep', 'sleeping');
   if (name === 'person' || name === 'portrait') {
