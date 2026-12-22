@@ -159,6 +159,25 @@ test('deleting can be undone, each to its own place', (t) => {
   assert.deepEqual(list.undo(), []);
 });
 
+test('another name for a job is only another name', () => {
+  const list = new TaskList('/nowhere/tasks.json');
+  list.save = () => {};
+  const t = list.add({ title: 'Check my email', prompt: 'Check my email', when: rule('every hour', Date.now()) });
+  list.edit(t.id, { title: 'Inbox' });
+  assert.deepEqual([t.title, t.prompt], ['Inbox', 'Check my email']);
+});
+
+test('what ran by itself today is remembered over a restart, and forgotten tomorrow', async (t) => {
+  const { clockwork, list, file } = world(t, at(2026, 12, 22, 10, 0));
+  list.spend(0.25);
+  list.spend(0.5);
+  await list.save();
+  const again = new TaskList(file, { now: () => clockwork.now });
+  assert.equal(again.spentToday(), 0.75);
+  clockwork.sleep(86400e3);
+  assert.equal(again.spentToday(), 0);
+});
+
 test('a paused timer keeps what was left of it', (t) => {
   const { clockwork, list, clock, seen } = world(t, at(2026, 12, 22, 10, 0));
   const timer = list.add({ title: 'Tea', when: { type: 'timer', ms: 300e3, ends: clockwork.now + 300e3, left: null } });

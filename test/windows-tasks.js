@@ -33,6 +33,7 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
 
   await until(() => panel.ready, 5000);
   await sleep(600);
+  const theirs = new Set(list.items.map((t) => t.id)); // whoever runs this may have tasks of their own
   const before = input.foreground();
   const start = Date.now();
   talk.submit('remind me to call Sam next friday at 3 pm');
@@ -69,5 +70,5 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   panel.close();
   await sleep(500);
   check('then the keyboard goes back to where it was', input.foreground() === before, input.foregroundTitle());
-  list.remove(...list.items.map((t) => t.id));
+  list.remove(...list.items.map((t) => t.id).filter((id) => !theirs.has(id)));
 };

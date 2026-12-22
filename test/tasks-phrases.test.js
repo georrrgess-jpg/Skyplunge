@@ -23,23 +23,24 @@ const SOME = [
 ];
 
 /** The skill on a list that is never written to disk. */
-function bob({ some = false, recent = '', live = {}, h24 = false } = {}) {
+function bob({ some = false, recent = '', live = {}, h24 = false, open = false, pinned = false } = {}) {
   let now = NOW, request = 0;
   const list = new TaskList('/nowhere/tasks.json', { now: () => now });
   list.save = () => {};
   if (some) for (const t of SOME) list.add(t);
   if (some) list.tick(list.items.find((t) => t.title === 'Old thing').id);
   const ran = [];
-  const runner = { ringing: () => live.ringing || [], soon: () => live.soon || null, quiet() {}, run: (id) => ran.push(list.get(id).title), dismiss: (id) => ran.push(`dismiss ${list.get(id).title}`), snooze: (id, when) => ran.push(`snooze ${whenText(when, { now })}`), skip: () => ran.push('skip'), begin: () => ran.push('now'), putOff: (_, ms) => ran.push(`later ${ms}`) };
-  const panel = { log: [], shown: false, show: (ids) => panel.log.push(ids.length), open: () => (panel.shown = true), close: () => (panel.shown = false), isOpen: () => panel.shown, pin() {} };
+  const runner = { ringing: () => live.ringing || [], heard: () => live.heard || [], soon: () => live.soon || null, quiet() {}, run: (id) => ran.push(list.get(id).title), dismiss: (id) => ran.push(`dismiss ${list.get(id).title}`), snooze: (id, when) => ran.push(`snooze ${whenText(when, { now })}`), skip: () => ran.push('skip'), begin: () => ran.push('now'), putOff: (_, ms) => ran.push(`later ${ms}`) };
+  list.panel.pinned = pinned;
+  const panel = { log: [], shown: open || pinned, gone: (tasks) => panel.log.push(`gone ${tasks.length}`), show: (ids) => panel.log.push(ids.length), open: () => (panel.shown = true), close: () => (panel.shown = false), isOpen: () => panel.shown, pin() {} };
   const notes = [];
   const skill = new TaskSkill({ list, runner, panel, note: (n) => notes.push(n), now: () => now, request: () => request, h24, monthFirst: true });
   if (recent) skill.touch([list.items.find((t) => t.title === recent).id]);
   const id = (title) => list.items.find((t) => t.title === title)?.id;
   /** @returns what Bob answers, or null when it is not for this */
-  const say = async (text) => {
+  const say = async (text, about = {}) => {
     request++;
-    const told = await skill.match(text)?.run();
+    const told = await skill.match(text, { spoken: true, ...about })?.run();
     return told ? told.answer : null;
   };
   return { list, skill, panel, ran, notes, id, live, say, pass: (ms) => (now += ms) };
@@ -68,7 +69,7 @@ const NEW = [
   ['set a pasta timer for 8 minutes', 'timer Pasta timer @ 8 minutes'],
   ['Timer 5 minutes.', 'timer Timer @ 5 minutes'],
   ['start a 25 minute timer called focus', 'timer Focus timer @ 25 minutes'],
-  ['set a timer for an hour and a half to check the roast', 'timer Timer @ 1 hour and 30 minutes'],
+  ['set a timer for an hour and a half to check the roast', 'timer Check the roast @ 1 hour and 30 minutes'],
   ['new task: buy bread', 'todo Buy bread'],
   ['to-do: call the bank', 'todo Call the bank'],
   ['create a to-do to renew my passport', 'todo Renew my passport'],
@@ -140,7 +141,10 @@ const NEW = [
   ['Hey Bob, set an alarm for quarter past seven every weekday', 'remind Alarm @ Every weekday at 7:15 AM'],
   ['wake me at 7 every day', 'remind Wake up @ Every day at 7 AM'],
   ['set a timer for 90 seconds', 'timer Timer @ 1 minute and 30 seconds'],
-  ['set a timer for half an hour', 'timer Half timer @ 30 minutes'],
+  ['set a timer for half an hour', 'timer Timer @ 30 minutes'],
+  ['set a timer for the pasta for 8 minutes', 'timer Pasta timer @ 8 minutes'],
+  ['set a timer for 8 minutes for the pasta', 'timer Pasta timer @ 8 minutes'],
+  ['set a timer for 20 minutes to turn the chicken', 'timer Turn the chicken @ 20 minutes'],
   ['set a 5 minute tea timer', 'timer Tea timer @ 5 minutes'],
   ['set a timer for tea, 4 minutes', 'timer Tea timer @ 4 minutes'],
   ['start a countdown of 3 minutes', 'timer Timer @ 3 minutes'],
@@ -164,7 +168,27 @@ const NEW = [
   ['every day at noon play some music', 'job Play some music @ Every day at noon'],
   ['Every hour check my email and tell me if Dana wrote', 'job Check my email and tell me if Dana wrote @ Every hour'],
   ['every Monday morning open my calendar', 'job Open my calendar @ Every Monday at 9 AM'],
-  ['every 15 minutes refresh the page', 'job Refresh the page @ Every 15 minutes'],
+  ['every hour refresh the page', 'job Refresh the page @ Every hour'],
+  // The time comes first, and it is something for a person: Bob has no hands for it
+  ['at 7 run 5 km', 'remind Run 5 km @ Today at 7 PM'],
+  ['every Sunday at 9 check my tires', 'remind Check my tires @ Every Sunday at 9 AM'],
+  ['every evening at 9 lock the door', 'remind Lock the door @ Every day at 9 PM'],
+  ['every night at 10 check the oven', 'remind Check the oven @ Every day at 10 PM'],
+  ['tomorrow at 8 clean up the garage', 'remind Clean up the garage @ Tomorrow at 8 AM'],
+  ['every morning at 7 open the shutters', 'remind Open the shutters @ Every day at 7 AM'],
+  ['every weekday at 8 start the dishwasher', 'remind Start the dishwasher @ Every weekday at 8 AM'],
+  ['at 5 pm close the shop', 'remind Close the shop @ Today at 5 PM'],
+  ['every Monday at 6 play football', 'remind Play football @ Every Monday at 6 PM'],
+  ['tomorrow at 10 check on the kids', 'remind Check on the kids @ Tomorrow at 10 AM'],
+  ['every day at 8 pm read chapter 3', 'remind Read chapter 3 @ Every day at 8 PM'],
+  ['in 30 minutes turn off the oven', 'remind Turn off the oven @ Today at 10:47 AM'],
+  ['every evening at 9 tell me to lock the door', 'remind Lock the door @ Every day at 9 PM'],
+  // ...and these are for him
+  ['every evening at 10 lock the PC', 'job Lock the PC @ Every day at 10 PM'],
+  ['every Friday at 5 clean up my downloads folder', 'job Clean up my downloads folder @ Every Friday at 5 PM'],
+  ['every morning at 8 check my messages in Slack', 'job Check my messages in Slack @ Every day at 8 AM'],
+  ['every weekday at 9 open QuickBooks', 'job Open QuickBooks @ Every weekday at 9 AM'],
+  ['create a scheduled task that runs every hour', 'What should it be?'],
   ['when you start, open Outlook', 'job Open Outlook @ When Bob starts'],
   ['every time I start my PC open Chrome', 'job Open Chrome @ When Bob starts'],
   ['in half an hour close Netflix', 'job Close Netflix @ Today at 10:47 AM'],
@@ -220,7 +244,7 @@ const CHANGES = [
   ['', 'turn off the email check', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
   ['', 'turn the email check off', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
   ['', 'disable the email task', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
-  ['', 'switch off all my reminders', 'Switched off 3 of them.', 'Water the plants|Every other day at 9 AM|off; Call Sam|Today at 3 PM|off; Buy milk||off'],
+  ['', 'switch off all my reminders', 'Switched off 2 of them.', 'Water the plants|Every other day at 9 AM|off; Call Sam|Today at 3 PM|off'],
   ['', 'pause the pasta timer', 'Paused with 6 minutes and 40 seconds left.', 'Pasta timer|10 minutes|off'],
   ['', 'stop the timer', 'Deleted “Pasta timer”.', 'GONE Pasta timer'],
   ['', 'add 5 minutes to the timer', 'Okay, 11 minutes and 40 seconds left.', 'Pasta timer|15 minutes|on'],
@@ -243,7 +267,7 @@ const CHANGES = [
   ['', 'I\'ve done the plants', null, ''],
   ['', 'clear finished tasks', 'Cleared one finished task.', 'GONE Old thing'],
   ['', 'clear completed tasks', 'Cleared one finished task.', 'GONE Old thing'],
-  ['', 'delete all my tasks', 'Deleted all 5. Say “undo” to get them back.', 'GONE Water the plants; GONE Pasta timer; GONE Check my email [check my email]; GONE Call Sam; GONE Buy milk'],
+  ['', 'delete all my tasks', 'Delete all 5?', ''],
   ['', 'what\'s on my list', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
   ['', 'What\'s on my list today?', 'Three things: your pasta timer, call Sam today at 3 PM and buy milk.', ''],
   ['', 'what are my tasks', 'Five things: your pasta timer, call Sam today at 3 PM, check your email every weekday at 9 AM, and two more.', ''],
@@ -257,7 +281,10 @@ const CHANGES = [
   ['', 'start the email check', '', ''],
   ['', 'uncheck old thing', '“Old thing” is back on your list.', 'Old thing||on'],
   ['', 'delete the task', 'Which one: “Water the plants”, “Pasta timer”, “Check my email” or “Call Sam”?', ''],
-  ['', 'delete the reminder', 'Which one: “Water the plants”, “Call Sam” or “Buy milk”?', ''],
+  ['', 'delete the reminder', 'Which one: “Water the plants” or “Call Sam”?', ''],
+  ['', 'delete all my reminders', 'Deleted “Water the plants” and “Call Sam”.', 'GONE Water the plants; GONE Call Sam'],
+  ['', 'delete all my to-dos', 'Deleted “Buy milk”.', 'GONE Buy milk'],
+  ['', 'delete the milk reminder', 'Deleted “Buy milk”.', 'GONE Buy milk'],
   ['', 'stop reminding me to water the plants', '“Water the plants” is off.', 'Water the plants|Every other day at 9 AM|off'],
   ['', 'don\'t remind me to call Sam anymore', '“Call Sam” is off.', 'Call Sam|Today at 3 PM|off'],
   ['', 'delete the last task', 'Deleted “Buy milk”.', 'GONE Buy milk'],
@@ -309,7 +336,7 @@ const CHANGES = [
   ['Buy milk', 'make that a reminder for 6 pm', 'Okay, today at 6 PM.', 'Buy milk|Today at 6 PM|on'],
   // out of the blue
   ['', 'turn on all my tasks', 'Switched on 5 of them.', ''],
-  ['', 'delete everything on my list', 'Deleted all 5. Say “undo” to get them back.', 'GONE Water the plants; GONE Pasta timer; GONE Check my email [check my email]; GONE Call Sam; GONE Buy milk'],
+  ['', 'delete everything on my list', 'Delete all 5?', ''],
   ['', 'remove milk from my list', 'Deleted “Buy milk”.', 'GONE Buy milk'],
   ['', 'take milk off my list', 'Deleted “Buy milk”.', 'GONE Buy milk'],
   ['', 'cancel the timer', 'Deleted “Pasta timer”.', 'GONE Pasta timer'],
@@ -331,7 +358,7 @@ const CHANGES = [
   ['', 'set the Sam reminder to every day at 5', 'Okay, every day at 5 PM.', 'Call Sam|Every day at 5 PM|on'],
   ['', 'change the plants reminder to every 3 days', 'Okay, every 3 days at 9 AM.', 'Water the plants|Every 3 days at 9 AM|on'],
   ['', 'put the email check on hold', '“Check my email” is off.', 'Check my email [check my email]|Every weekday at 9 AM|off'],
-  ['', 'mark all my reminders as done', 'Done!', 'Call Sam|Today at 3 PM|on|done; Buy milk||on|done'],
+  ['', 'mark all my reminders as done', 'Done! One more on your list.', 'Call Sam|Today at 3 PM|on|done'],
 ];
 
 test(`${CHANGES.length} ways to change, finish, find and delete them`, async (t) => {
@@ -444,16 +471,39 @@ const NOT_OURS = [
   'set the timer in the oven app to 10 minutes',
   'what\'s on my screen',
   'stop checking',
+  'open the news with me, and from now on do that every morning',
+  'read my email and then remind me every hour',
+  'every morning check',
+  // with the list in view these are still about what is on the screen
+  'delete this email',
+  'delete that email',
+  'delete the email',
+  'move this email to Friday',
+  'mark this as done',
+  'delete these messages',
+  'delete the report',
+  'delete the picture of the plants',
+  'turn off the music',
+  'stop the video',
+  'pause the email',
+  'open the second one',
+  'delete the first one',
+  'rename the file to Budget',
+  'close the email',
+  'undo',
 ];
 const ONLY_WITH_TASKS = new Set(['start the timer', 'what do I have to do today', 'how much time is left']);
 
 test(`${NOT_OURS.length} sentences that are about something else`, async (t) => {
   for (const text of NOT_OURS) {
     await t.test(text, async () => {
-      for (const some of ONLY_WITH_TASKS.has(text) ? [false] : [false, true]) {
-        const b = bob({ some });
+      const lists = { 'with an empty list': {}, 'with tasks on the list': { some: true }, 'with the panel pinned': { some: true, pinned: true }, 'while the panel is up for a reminder': { some: true, open: true } };
+      for (const [how, options] of Object.entries(lists)) {
+        if (options.some && ONLY_WITH_TASKS.has(text)) continue;
+        const b = bob(options);
         const before = JSON.stringify(b.list.items);
-        assert.equal(await b.say(text), null, some ? 'with tasks on the list' : 'with an empty list');
+        if (text === 'close the list' && b.panel.shown) continue; // that one is
+        assert.equal(await b.say(text), null, how);
         assert.equal(JSON.stringify(b.list.items), before);
         assert.deepEqual(b.ran, []);
       }
@@ -491,7 +541,7 @@ test('a guessed time is said out loud and can be put right at once', async () =>
 
 test('he asks which one, and understands the answer', async () => {
   const b = bob({ some: true });
-  assert.match(await b.say('delete the reminder'), /^Which one: “Water the plants”, “Call Sam” or “Buy milk”\?$/);
+  assert.match(await b.say('delete the reminder'), /^Which one: “Water the plants” or “Call Sam”\?$/);
   assert.equal(await b.say('the plants one'), 'Deleted “Water the plants”.');
   assert.equal(await b.say('undo'), '“Water the plants” is back.');
 });
@@ -517,16 +567,133 @@ test('the same thing is not saved twice', async () => {
 test('answers while a reminder rings and before a job starts', async () => {
   const b = bob({ some: true });
   assert.equal(await b.say('done'), null, 'nothing is ringing');
-  b.live.ringing = [b.id('Call Sam')];
+  b.live.ringing = b.live.heard = [b.id('Call Sam')];
   await b.say('done');
   await b.say('snooze');
   await b.say('remind me again in half an hour');
-  assert.deepEqual(b.ran, ['dismiss Call Sam', 'snooze Today at 10:27 AM', 'snooze Today at 10:47 AM']);
+  await b.say('later');
+  assert.deepEqual(b.ran, ['dismiss Call Sam', 'snooze Today at 10:27 AM', 'snooze Today at 10:47 AM', 'snooze Today at 10:27 AM']);
   b.ran.length = 0;
-  b.live.ringing = [];
+  b.live.ringing = b.live.heard = [];
   b.live.soon = b.id('Check my email');
   for (const text of ['not now', 'go ahead', 'in 20 minutes']) await b.say(text);
   assert.deepEqual(b.ran.slice(0, 2), ['skip', 'now']);
+});
+
+const LOOSE = ['yes', 'yeah', 'okay', 'ok', 'thanks', 'thank you', 'done', 'got it', 'finished', 'later', 'not now', 'alright'];
+test('a reminder that rang a while ago takes no “yes” or “later” that is meant for something else', async () => {
+  const b = bob({ some: true });
+  b.live.ringing = [b.id('Call Sam')]; // still on its card, but nobody would think of it now
+  for (const text of LOOSE) assert.equal(await b.say(text), null, text);
+  b.live.heard = b.live.ringing; // it has just rung, but Bob has asked them something else
+  for (const text of LOOSE) assert.equal(await b.say(text, { wasAsked: true }), null, `${text}, to a question`);
+  assert.deepEqual(b.ran, []);
+  b.live.heard = [];
+  await b.say('snooze');
+  await b.say('turn off the alarm');
+  assert.deepEqual(b.ran, ['snooze Today at 10:27 AM', 'dismiss Call Sam'], 'these can mean nothing else');
+});
+
+test('a “yes” to another question starts nothing, a “no” still stops it', async () => {
+  const b = bob({ some: true });
+  b.live.soon = b.id('Check my email');
+  assert.equal(await b.say('yes', { wasAsked: true }), null);
+  assert.equal(await b.say('okay', { wasAsked: true }), null);
+  assert.deepEqual(b.ran, []);
+  await b.say('no', { wasAsked: true });
+  assert.deepEqual(b.ran, ['skip']);
+});
+
+test('with the list just opened, “the first one” is a task', async () => {
+  const b = bob({ some: true });
+  await b.say('open my tasks');
+  assert.equal(await b.say('delete the first one'), 'Deleted “Water the plants”.');
+  assert.equal(await b.say('delete the milk one'), 'Deleted “Buy milk”.');
+});
+
+test('many at once are deleted only after a yes', async () => {
+  const b = bob({ some: true });
+  const n = b.list.items.length;
+  assert.equal(await b.say('delete all my tasks'), 'Delete all 5?');
+  assert.equal(await b.say('no'), 'Okay.');
+  assert.equal(b.list.items.length, n);
+  await b.say('delete all my tasks');
+  assert.equal(await b.say('open Chrome'), null);
+  assert.equal(await b.say('yes'), null, 'by now it is about Chrome');
+  assert.equal(b.list.items.length, n);
+  await b.say('delete all my tasks');
+  assert.equal(await b.say('yes'), 'Deleted all 5. Say “undo” to get them back.');
+  assert.equal(b.list.open().length, 0);
+  assert.equal(b.panel.log.at(-1), 'gone 5', 'the panel shows it with an undo');
+});
+
+test('what was deleted can be asked back, also after a question in between', async () => {
+  const b = bob({ some: true });
+  const before = b.list.items.map((t) => t.title);
+  await b.say('delete all my tasks');
+  await b.say('yes');
+  assert.equal(await b.say('what is the weather'), null);
+  assert.equal(await b.say('thanks'), null);
+  assert.equal(await b.say('undo'), 'Brought back 5 of them.');
+  assert.deepEqual(b.list.items.map((t) => t.title), before, 'in their old order');
+
+  await b.say('delete the milk reminder');
+  await b.say('type hello in the letter');
+  assert.equal(await b.say('undo'), null, 'that is about the letter');
+  assert.equal(await b.say('bring it back'), null);
+  assert.equal(await b.say('bring my task back'), '“Buy milk” is back.');
+  assert.equal(await b.say('restore my tasks'), 'There is nothing left to bring back.');
+});
+
+test('“undo” takes back the last thing that was done to the list, whatever it was', async () => {
+  const b = bob({ some: true });
+  const state = () => JSON.stringify(b.list.items.map((t) => [t.title, t.prompt, t.on, t.done, whenText(t.when, { now: NOW })]));
+  const before = state();
+  for (const [text, answer] of [
+    ['remind me to call Dana at 4', 'Okay, I took it off your list.'],
+    ['turn off the email check', 'Okay, “Check my email” is as before.'],
+    ['move the email check to 10', 'Okay, “Check my email” is as before.'],
+    ['mark milk as done', 'Okay, “Buy milk” is as before.'],
+    ['switch off all my reminders', 'Okay, they are as before.'],
+    ['rename the email task to Inbox', 'Okay, “Check my email” is as before.'],
+    ['clear finished tasks', '“Old thing” is back.'],
+  ]) {
+    await b.say(text);
+    assert.notEqual(state(), before, text);
+    assert.equal(await b.say('undo'), answer, text);
+    assert.equal(state(), before, text);
+  }
+});
+
+test('a job for every few minutes that costs money is saved only after a yes', async () => {
+  const b = bob();
+  assert.equal(await b.say('every 2 minutes check my email'), 'That’s 30 runs an hour, at about a cent each. I’d stop for the day at $1, your limit. Is that okay?');
+  assert.equal(b.list.items.length, 0);
+  assert.equal(await b.say('no'), 'Okay.');
+  assert.equal(b.list.items.length, 0);
+  await b.say('every 2 minutes check my email');
+  assert.equal(await b.say('make it every hour'), 'Every hour, I’ll check your email.', 'another time after all');
+  await b.say('move the email check to every 5 minutes');
+  assert.deepEqual(b.list.items.map(show), ['job Check my email @ Every hour'], 'also for one that is there already');
+  assert.equal(await b.say('yes'), 'Okay, every 5 minutes.');
+  await b.say('remind me every 5 minutes to breathe');
+  assert.equal(b.list.items.length, 2, 'a reminder costs nothing');
+  b.skill.costs = () => false;
+  await b.say('every 10 minutes lock the PC');
+  assert.equal(b.list.items.length, 3, 'nor does what is done on this PC');
+});
+
+test('typed into the panel, such a job waits for its switch', () => {
+  const b = bob();
+  assert.match(b.skill.enter('check my email every minute'), /^That’s 60 runs an hour.*Switch it on if that’s okay\.$/);
+  assert.equal(b.list.items[0].on, false);
+});
+
+test('a chore that Bob might be able to do says how he gets it', async () => {
+  const b = bob();
+  assert.equal(await b.say('tomorrow at 9 read the contract'), 'I’ll remind you tomorrow at 9 AM to read the contract. Say “you do it” if that one is for me.');
+  assert.equal(await b.say('you do it'), 'Okay, I’ll do it tomorrow at 9 AM.');
+  assert.equal(await b.say('every evening at 9 lock the door'), 'I’ll remind you every day at 9 PM to lock the door.');
 });
 
 test('what only the model can untangle reaches it with the list', async () => {
@@ -535,6 +702,8 @@ test('what only the model can untangle reaches it with the list', async () => {
   assert.match(b.notes[0], /Their task list: .*"Check my email" \(Every weekday at 9 AM\)/);
   assert.equal(await b.say('assign the task to Dana'), null);
   assert.equal(b.notes.length, 1, 'other people’s tasks cost nothing');
+  assert.equal(await b.say('delete the milk'), null, 'there may be milk on the screen as well');
+  assert.match(b.notes[1], /"Buy milk"/);
 });
 
 test('the add field takes the same sentences and anything else as a new task', () => {
