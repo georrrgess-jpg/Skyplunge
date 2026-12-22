@@ -4,15 +4,19 @@
 const fs = require('fs');
 const path = require('path');
 
-const FORM = `<title>Form</title><style>body{margin:0;font:18px sans-serif;padding:16px}label,p{display:block;margin:8px 0}button,input,select{font:inherit}#nest{position:relative;width:260px;height:44px}#nest>*{position:absolute;inset:0}#over{background:#fe9;z-index:2}#low{margin-top:2600px}</style>
+const FORM = `<title>Form</title><style>body{margin:0;font:18px sans-serif;padding:16px}label,p{display:block;margin:8px 0}button,input,select{font:inherit}.nest{position:relative;width:260px;height:44px}.nest>*{position:absolute;inset:0}.over{background:#fe9;z-index:2}.wide{position:relative;width:700px;height:70px}.wide>*{position:absolute;left:300px;top:15px}.wide>.over{inset:0}#low{margin-top:2600px}</style>
 <label>Full name <input id="who" value="Old name"></label><label>Secret <input id="secret" type="password"></label>
 <label>Country <select id="where"><option>Canada<option>France<option>Germany<option>Japan</select></label><label><input type="checkbox" id="news"> Send me news</label>
 <p>Anna <button onclick="say('Edit Anna')">Edit</button></p><p>Tom <button onclick="say('Edit Tom')">Edit</button></p>
 <button onclick="say(['Saved',who.value,where.value,news.checked,secret.value.length].join('/'))">Save draft</button>
-<div id="nest"><button onclick="say('Under')">Hidden away</button><div id="over">Cookies cover this</div></div>
-<div id="nest"><button onclick="say('Gone')">Delete everything</button><div id="over">Cookies cover this too</div></div>
-<button id="low" onclick="say('Low')">Down below</button><script>const say=(t)=>document.title='Form '+t</script>`;
-const BIG = `<title>Big</title><body style="font:15px sans-serif;columns:5"><script>for(let i=0;i<3000;i++){const p=document.createElement('p');p.innerHTML='<a href="#'+i+'">Link number '+i+'</a> <button>Go '+i+'</button>';document.body.append(p)}</script>`;
+<div class="nest"><button onclick="say('Under')">Hidden away</button><div class="over" onclick="say('Cover')">Cookies cover this</div></div>
+<div class="nest"><button onclick="say('Gone')">Delete everything</button><div class="over" onclick="say('Cover')">Cookies cover this too</div></div>
+<div class="wide"><button onclick="say('Went on')">Carry on</button><div class="over" role="region" aria-label="Cookie banner" onclick="say('Cover')">We use cookies</div></div>
+<button onclick="say('Lost')">Don't keep</button><label>Remarks <input id="rem" value="keep me"></label><label>Year <select id="year"><script>for(let y=1950;y<2030;y++)document.write('<option>'+y)</script></select></label>
+<button id="low" onclick="say('Low')">Down below</button><label>Postcode <input id="post"></label><button onclick="say(['Post',post.value,rem.value,who.value,year.value].join('/'))">Send details</button><script>const say=(t)=>document.title='Form '+t</script>`;
+const BIG = `<title>Big</title><body style="font:15px sans-serif;columns:5"><script>for(let i=0;i<3000;i++){const p=document.createElement('p');p.innerHTML='<a href="#'+i+'">Link number '+i+'</a> <button onclick="document.title=\\'Big went '+i+'\\'">Go '+i+'</button>';document.body.append(p)}</script>`;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 module.exports = async ({ check, run, until, front, bare, agent, input, uia, eyes, questions, OUT }) => {
   const page = async (name, html, title) => {
@@ -74,14 +78,39 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   const asked = questions.length;
   await run('press Delete everything\ndone ok\n');
   check('and still asks first when it is a risky one', (await becomes(/^Form Gone/)) && questions.slice(asked).some((q) => /Delete everything/.test(q)), `${questions.slice(asked).join(' | ')}, ${title()}, ${agent.lastReport}`);
+  await run('press Carry on\ndone ok\n');
+  check('and one that lies under a banner larger than itself', await becomes(/^Form Went on/), `${title()}, ${agent.lastReport}`);
+  const was = title();
+  await run('press keep\ndone ok\n');
+  check('"keep" never presses "Don\'t keep"', title() === was && /nothing called/.test(agent.lastReport), `${title()}, ${agent.lastReport}`);
   [, ms] = await timed(() => run('press Down below\ndone ok\n'));
   check('scrolls to a button that is out of view and presses it', await becomes(/^Form Low/), `${ms} ms, ${title()}, ${agent.lastReport}`);
+
+  // The click on Remarks is still under way when the next box is filled in.
+  const remarks = await uia.find(input.foreground(), ['Remarks'], { types: new Set([50004]) });
+  if (remarks?.away) await uia.act(input.foreground(), remarks, 'scroll');
+  await sleep(400);
+  const place = await uia.find(input.foreground(), ['Remarks'], { types: new Set([50004]) }), now = await eyes.grab();
+  const px = (n, from, size, dots) => Math.round(((n - from) / size) * dots);
+  await run(`click ${px(place?.x, now.bounds.x, now.bounds.width, now.w)} ${px(place?.y, now.bounds.y, now.bounds.height, now.h)} remarks\nset Full name: Grace\nset Year: 2019\nset Postcode: 0150\npress Send details\ndone ok\n`);
+  check('fills in the right box after a click elsewhere, a long list and a box out of view', await becomes(/^Form Post\/0150\/keep me\/Grace\/2019/, 5000), `${title()}, ${agent.lastReport}`);
 
   // A page with thousands of things must not hold anything up.
   await page('big', BIG, /^Big/);
   const waits = [];
   for (let i = 0; i < 4; i++) waits.push((await timed(() => uia.outline(input.foreground())))[1]);
   check('a huge page does not hold anything up', Math.max(...waits) < 450, `${waits.join(', ')} ms`);
+  await sleep(4000);
+  const [found, alone] = await timed(() => uia.find(input.foreground(), ['Go 7'], { exact: true }));
+  uia.heavy = null;
+  uia.outline(input.foreground());
+  await sleep(30);
+  [, ms] = await timed(() => run('press Go 7\n'));
+  check('pressing by name does not wait for the list of a huge page', found && (await becomes(/^Big went 7$/)) && ms < alone + 1500, `${ms} ms, the search alone ${alone} ms, ${title()}, ${agent.lastReport}`);
+  uia.heavy = null;
+  uia.outline(input.foreground());
+  [, ms] = await timed(() => run('read\n'));
+  check('nor does reading it', /Link number/.test(JSON.stringify(agent.lastRead || '')) || /Link number/.test(agent.lastReport), `${ms} ms, ${String(agent.lastReport).slice(0, 120)}`);
 
   await run('open chrome://version\ndone ok\n');
   check('opens a page of the browser itself', await becomes(/version/i, 5000), `${title()}, ${agent.lastReport}`);

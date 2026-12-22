@@ -9,8 +9,10 @@ const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PAGE = `<title>Pad 0</title><style>body{margin:0}button{position:fixed;width:140px;height:70px;font:24px sans-serif}</style><body><script>let n=0;const show=()=>{document.title='Pad '+n+' at '+[screenX+(outerWidth-innerWidth)/2,screenY+outerHeight-innerHeight,innerWidth,innerHeight].map(Math.round).join()};setInterval(show,300);for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent='Key '+i;b.style.left=8+(i%4)*24+'%';b.style.top=15+Math.floor(i/4)*25+'%';b.onclick=()=>{n++;show();b.style.background='hsl('+n*47+' 80% 60%)'};document.body.append(b)}</script>`;
 
+const { GLIDE_MS } = require('../src/main/input'); // not there before 2.0
+
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
-  setTimeout(() => app.exit(1), 80000);
+  setTimeout(() => app.exit(1), 100000);
   fs.mkdirSync(OUT, { recursive: true });
   const script = [], calls = [];
   socket.ready = async () => {};
@@ -75,6 +77,16 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     }
     await sleep(400);
     console.log(`note  SPEED ${app.getVersion()}: ${Math.round(middle(batches))} ms per click in a row; ${Math.round(middle(steps))} ms of overhead per step; ${before} and ${count() - before} of 48 and 24 clicks landed`);
+    // Whether a quicker pointer is as sure. If all 48 land here too, GLIDE_MS.fast in src/main/input can be 45.
+    if (GLIDE_MS) {
+      const usual = GLIDE_MS.fast, from = count();
+      GLIDE_MS.fast = 45;
+      const all = Date.now();
+      for (let k = 0; k < 4; k++) await run(`${order.map((i) => `click ${spots[i]} key`).join('\n')}\n`);
+      GLIDE_MS.fast = usual;
+      await sleep(400);
+      console.log(`note  QUICKER POINTER, 45 instead of ${usual}: ${count() - from} of 48 clicks landed in ${Date.now() - all - 400} ms`);
+    }
     // By name, and what the window says is in it (not in versions before 2.0)
     const at = count(), t = Date.now();
     await run(`${order.slice(0, 8).map((i) => `press Key ${i}`).join('\n')}\n`);

@@ -23,7 +23,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 260000);
+  }, 285000);
   const script = [], captions = [], questions = [];
   socket.ready = async () => {};
   socket.create = async (body, { onDelta, signal }) => {

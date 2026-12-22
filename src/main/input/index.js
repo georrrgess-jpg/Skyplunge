@@ -7,7 +7,7 @@ const backend = process.platform === 'win32' ? require('./win32') : require('./l
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TAKEOVER_PX = 40;
-const GLIDE_MS = { instant: 0, fast: 45, balanced: 150, slow: 440 };
+const GLIDE_MS = { instant: 0, fast: 60, balanced: 150, slow: 440 };
 
 class Aborted extends Error {
   constructor(why = 'aborted') {
@@ -261,4 +261,4 @@ class Input extends EventEmitter {
   focusWindow(id) { this.mark(); return backend.focusWindow(id); }
 }
 
-module.exports = { Input, Aborted, sleep };
+module.exports = { Input, Aborted, sleep, GLIDE_MS };
