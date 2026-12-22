@@ -5,7 +5,7 @@
 const { Transcriber } = require('../src/main/openai');
 
 const BLOCK_MS = 32, SYLLABLE_MS = 170;
-const vowels = (w) => Math.max(1, (w.toLowerCase().replace(/([^aeiouy]l)e$/, '$1e').replace(/([^l])e$/, '$1').match(/[aeiouy]+/g) || []).length);
+const vowels = (w) => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').replace(/([^aeiouy]l)e$/, '$1e').replace(/([^l])e$/, '$1').match(/[aeiouy]+/g) || []).length);
 const LONG = { it: 1, forty: 2, fifty: 2 };
 const sound = (on) => {
   const b = new Int16Array(768);
@@ -34,7 +34,7 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
   for (const part of [parts].flat()) {
     if (typeof part === 'number') at += part;
     else for (const w of part.split(' ')) {
-      const ms = ((LONG[w] || vowels(w)) * SYLLABLE_MS) / rate;
+      const ms = ((LONG[w.toLowerCase().replace(/[^a-z]/g, '')] || vowels(w)) * SYLLABLE_MS) / rate;
       spans.push([at, at + ms]);
       events.push({ at: at + ms + lag, word: w });
       at += ms;
