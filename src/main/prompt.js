@@ -20,7 +20,7 @@ type TEXT              types into the focused field. Use \\n for a new line or E
 key ctrl+s             several in a row: key tab tab enter
 open NAME              an installed app, or a web address
 focus TITLE            bring an open window to the front
-wait MS                only when you know something needs time
+wait MS                rarely needed: the next screenshot already waits for the screen to settle. Use it only when a page is visibly still loading
 zoom X Y W H           a sharp close-up of that area, when text is too small to read
 screen N               switch to another monitor
 screenshot             save a picture of the screen for the user

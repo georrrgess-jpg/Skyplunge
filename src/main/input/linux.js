@@ -27,7 +27,11 @@ module.exports = {
   button: (name, down) => run(down ? 'mousedown' : 'mouseup', BUTTONS[name]),
   wheel: (n, horizontal) => run('click', '--delay', 5, '--repeat', Math.max(1, Math.round(Math.abs(n))), horizontal ? (n > 0 ? 7 : 6) : n > 0 ? 5 : 4),
   keyEvent: (name, down) => run(down ? 'keydown' : 'keyup', keyName(name)),
-  typeChunk: (text) => run('type', '--delay', 1, '--', text),
+  typeChunk: (text) =>
+    text.split(/(\n)/).forEach((part) => {
+      if (part === '\n') run('key', 'Return');
+      else if (part) run('type', '--delay', 1, '--', part);
+    }),
   cursor() {
     const m = /x:(-?\d+) y:(-?\d+)/.exec(run('getmouselocation'));
     return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };

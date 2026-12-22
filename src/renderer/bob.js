@@ -214,6 +214,12 @@ export class Bob {
     ctx.lineWidth = D * 0.05;
     ctx.lineJoin = 'round';
     ctx.beginPath();
+    if (f.mc < 0.045 && open > D * 0.03) {
+      // A small round "oh?"
+      ctx.ellipse(0, my + open * 0.35, mw * 0.5, open * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return ctx.restore();
+    }
     ctx.moveTo(-mw / 2, my);
     ctx.bezierCurveTo(-mw * 0.32, my + curve * 1.34, mw * 0.32, my + curve * 1.34, mw / 2, my);
     if (open > D * 0.02) {

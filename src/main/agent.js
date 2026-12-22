@@ -426,10 +426,9 @@ class Agent extends EventEmitter {
         break;
       }
       case 'wait':
-        for (let left = cmd.ms; left > 0; left -= 50) {
-          if (signal.aborted) throw new Aborted();
-          await sleep(Math.min(50, left));
-        }
+        // A wait really means "until it has loaded", so end as soon as the picture settles.
+        await screen.settle({ quiet: 220, max: cmd.ms, expectChange: true });
+        if (signal.aborted) throw new Aborted();
         break;
       case 'zoom':
         batch.images.push({ type: 'input_image', image_url: await screen.crop(shot, cmd), detail: 'original' });
