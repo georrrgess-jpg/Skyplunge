@@ -8,18 +8,18 @@ const show = (n) => Number(n.toPrecision(Math.abs(n) >= 1000 ? 8 : 4)).toLocaleS
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // --- units ----------------------------------------------------------------------
-// [one, many, what people say, how much of the first unit in the group]
+// [one, many, what people say, how much of the first unit in the group, and how much in Britain where that is something else]
+// Not here: gigabytes, which are 1,000 or 1,024 megabytes depending on whom you ask.
 const UNITS = {
   length: [['metre', 'metres', 'meters?|metres?|m', 1], ['centimetre', 'centimetres', 'centimet(?:er|re)s?|cms?', 0.01], ['millimetre', 'millimetres', 'millimet(?:er|re)s?|mms?', 0.001], ['kilometre', 'kilometres', 'kilomet(?:er|re)s?|kms?|k', 1000], ['inch', 'inches', 'inch(?:es)?', 0.0254], ['foot', 'feet', 'foot|feet|ft', 0.3048], ['yard', 'yards', 'yards?|yds?', 0.9144], ['mile', 'miles', 'miles?', 1609.344]],
   weight: [['gram', 'grams', 'gram(?:me)?s?|g', 1], ['kilo', 'kilos', 'kilo(?:gram(?:me)?)?s?|kgs?', 1000], ['milligram', 'milligrams', 'milligram(?:me)?s?|mgs?', 0.001], ['pound', 'pounds', 'pounds?|lbs?', 453.59237], ['ounce', 'ounces', 'ounces?|oz', 28.349523125], ['stone', 'stone', 'stones?', 6350.29318], ['tonne', 'tonnes', 'tonnes?|metric tons?', 1e6]],
-  volume: [['litre', 'litres', 'lit(?:er|re)s?|l', 1], ['millilitre', 'millilitres', 'millilit(?:er|re)s?|mls?', 0.001], ['cup', 'cups', 'cups?', 0.2365882365], ['tablespoon', 'tablespoons', 'tablespoons?|tbsps?', 0.01478676478], ['teaspoon', 'teaspoons', 'teaspoons?|tsps?', 0.00492892159], ['pint', 'pints', 'pints?', 0.473176473], ['quart', 'quarts', 'quarts?', 0.946352946], ['gallon', 'gallons', 'gallons?', 3.785411784], ['fluid ounce', 'fluid ounces', '(?:fluid |fl )?(?:ounces?|oz)', 0.02957352956]],
+  volume: [['litre', 'litres', 'lit(?:er|re)s?|l', 1], ['millilitre', 'millilitres', 'millilit(?:er|re)s?|mls?', 0.001], ['cup', 'cups', 'cups?', 0.2365882365], ['tablespoon', 'tablespoons', 'tablespoons?|tbsps?', 0.01478676478], ['teaspoon', 'teaspoons', 'teaspoons?|tsps?', 0.00492892159], ['pint', 'pints', 'pints?', 0.473176473, 0.56826125], ['quart', 'quarts', 'quarts?', 0.946352946, 1.1365225], ['gallon', 'gallons', 'gallons?', 3.785411784, 4.54609], ['fluid ounce', 'fluid ounces', '(?:fluid |fl )?(?:ounces?|oz)', 0.02957352956, 0.0284130625]],
   time: [['second', 'seconds', 'seconds?|secs?', 1], ['minute', 'minutes', 'minutes?|mins?', 60], ['hour', 'hours', 'hours?|hrs?', 3600], ['day', 'days', 'days?', 86400], ['week', 'weeks', 'weeks?', 604800], ['fortnight', 'fortnights', 'fortnights?', 1209600]],
-  data: [['megabyte', 'megabytes', 'megabytes?|megs?|mbs?', 1], ['kilobyte', 'kilobytes', 'kilobytes?|kbs?', 0.001], ['gigabyte', 'gigabytes', 'gigabytes?|gigs?|gbs?', 1000], ['terabyte', 'terabytes', 'terabytes?|tbs?', 1e6]],
   speed: [['kilometre an hour', 'kilometres an hour', '(?:kilomet(?:er|re)s?|kms?) (?:per|an) hour|kph|kmh|km/h', 1], ['mile an hour', 'miles an hour', 'miles? (?:per|an) hour|mph', 1.609344], ['metre a second', 'metres a second', '(?:meters?|metres?) (?:per|a) second|m/s', 3.6], ['knot', 'knots', 'knots?', 1.852]],
   area: [['square metre', 'square metres', 'square (?:meters?|metres?)', 1], ['square foot', 'square feet', 'square (?:foot|feet|ft)', 0.09290304], ['acre', 'acres', 'acres?', 4046.8564224], ['hectare', 'hectares', 'hectares?', 10000], ['square kilometre', 'square kilometres', 'square (?:kilomet(?:er|re)s?|kms?)', 1e6], ['square mile', 'square miles', 'square miles?', 2589988.110336]],
   heat: [['degree Celsius', 'degrees Celsius', '(?:degrees? )?(?:celsius|centigrade|c)', 1], ['degree Fahrenheit', 'degrees Fahrenheit', '(?:degrees? )?(?:fahrenheit|f)', 1]],
 };
-const FOUND = Object.entries(UNITS).flatMap(([group, list]) => list.map(([one, many, said, worth]) => ({ group, one, many, worth, re: new RegExp(`^(?:${said})$`, 'i') })));
+const FOUND = Object.entries(UNITS).flatMap(([group, list]) => list.map(([one, many, said, worth, british = worth]) => ({ group, one, many, worth, british, re: new RegExp(`^(?:${said})$`, 'i') })));
 const unitsNamed = (said) => FOUND.filter((u) => u.re.test(said.trim().replace(/^°/, '')));
 
 const WORD = `(?:an?|half|${Object.keys(TENS).join('|')}|${[...ONES].reverse().join('|')}|hundred|thousand|million)`;
@@ -42,6 +42,9 @@ function amount(said) {
   const n = number(t);
   return n === null ? null : sign * (n + half);
 }
+
+/** A pint of 16 ounces or of 20? Cups and spoons are American anyway. */
+const twoSizes = (a, b) => ![a, b].some((u) => /^(?:cup|tablespoon|teaspoon)$/.test(u.one)) && Math.abs((a.british / b.british) * (b.worth / a.worth) - 1) > 0.001;
 
 function converted(n, from, to) {
   if (from.group !== 'heat') return (n * from.worth) / to.worth;
@@ -79,7 +82,7 @@ function units(t) {
     if (much === null) continue;
     for (const a of unitsNamed(m[from])) {
       const b = unitsNamed(m[to]).find((u) => u.group === a.group && u.one !== a.one);
-      if (!b) continue;
+      if (!b || twoSizes(a, b)) continue;
       const v = converted(much, a, b);
       const about = b.group === 'time' ? '' : Math.abs(v * 100 - Math.round(v * 100)) > 0.02 && Math.abs(v) >= 1 ? 'about ' : '';
       const tall = b.one === 'foot' && a.group === 'length' && a.one !== 'inch' && v >= 3 && v < 9 ? `, or ${feet(much * a.worth)}` : '';
@@ -237,13 +240,15 @@ function dates(t, now) {
 // --- the time somewhere else ---------------------------------------------------------
 // Cities that have no zone of their own, and countries with one time for all.
 const PLACES = {
-  'America/New_York': 'new york city|nyc|boston|washington|washington dc|miami|atlanta|philadelphia|orlando|florida|eastern time|the east coast|montreal|ottawa', 'America/Chicago': 'dallas|houston|austin|texas|new orleans|minneapolis|central time', 'America/Denver': 'colorado|salt lake city|mountain time',
-  'America/Los_Angeles': 'la|san francisco|san diego|seattle|california|portland|las vegas|vegas|silicon valley|pacific time|the west coast', 'Pacific/Honolulu': 'hawaii', 'America/Mexico_City': 'mexico city', 'America/Sao_Paulo': 'sao paulo|são paulo|rio|rio de janeiro', 'America/Argentina/Buenos_Aires': 'buenos aires|argentina',
-  'Europe/London': 'england|the uk|uk|britain|great britain|scotland|wales|manchester|edinburgh|glasgow|liverpool|birmingham', 'Europe/Dublin': 'ireland', 'Europe/Paris': 'france|lyon|marseille|nice', 'Europe/Berlin': 'germany|munich|hamburg|frankfurt|cologne', 'Europe/Madrid': 'barcelona|seville|valencia', 'Europe/Rome': 'italy|milan|venice|florence|naples',
+  'America/New_York': 'new york city|nyc|boston|washington dc|miami|atlanta|philadelphia|orlando|florida|eastern time|the east coast|montreal|ottawa', 'America/Chicago': 'dallas|houston|austin|texas|new orleans|minneapolis|central time', 'America/Denver': 'colorado|salt lake city|mountain time',
+  'America/Los_Angeles': 'la|san francisco|san diego|seattle|california|las vegas|vegas|silicon valley|pacific time|the west coast', 'Pacific/Honolulu': 'hawaii', 'America/Mexico_City': 'mexico city', 'America/Sao_Paulo': 'sao paulo|são paulo|rio|rio de janeiro', 'America/Argentina/Buenos_Aires': 'buenos aires|argentina',
+  'Europe/London': 'england|the uk|uk|britain|great britain|scotland|wales|manchester|edinburgh|glasgow|liverpool', 'Europe/Dublin': 'ireland', 'Europe/Paris': 'france|lyon|marseille|nice', 'Europe/Berlin': 'germany|munich|hamburg|frankfurt|cologne', 'Europe/Madrid': 'barcelona|seville|valencia', 'Europe/Rome': 'italy|milan|venice|florence|naples',
   'Europe/Amsterdam': 'the netherlands|netherlands|holland|rotterdam', 'Europe/Brussels': 'belgium', 'Europe/Zurich': 'switzerland|geneva', 'Europe/Vienna': 'austria', 'Europe/Stockholm': 'sweden', 'Europe/Oslo': 'norway', 'Europe/Copenhagen': 'denmark', 'Europe/Helsinki': 'finland', 'Europe/Warsaw': 'poland|krakow', 'Europe/Athens': 'greece', 'Europe/Kiev': 'kyiv|ukraine', 'Europe/Istanbul': 'turkey', 'Europe/Prague': 'the czech republic', 'Europe/Budapest': 'hungary', 'Europe/Bucharest': 'romania',
   'Asia/Tokyo': 'japan|osaka|kyoto', 'Asia/Seoul': 'south korea|korea', 'Asia/Shanghai': 'china|beijing', 'Asia/Calcutta': 'kolkata|india|mumbai|delhi|new delhi|bangalore|bengaluru|chennai|hyderabad', 'Asia/Dubai': 'abu dhabi|the uae|uae', 'Asia/Jerusalem': 'israel|tel aviv', 'Asia/Karachi': 'pakistan|lahore', 'Asia/Bangkok': 'thailand|phuket', 'Asia/Manila': 'the philippines|philippines', 'Asia/Saigon': 'ho chi minh city|vietnam|hanoi', 'Asia/Taipei': 'taiwan', 'Asia/Riyadh': 'saudi arabia', 'Asia/Dhaka': 'bangladesh',
   'Australia/Sydney': 'canberra', 'Pacific/Auckland': 'new zealand|wellington', 'Africa/Cairo': 'egypt', 'Africa/Johannesburg': 'south africa|cape town', 'Africa/Lagos': 'nigeria', 'Africa/Nairobi': 'kenya', 'Africa/Casablanca': 'morocco|marrakech', UTC: 'utc|gmt|greenwich',
 };
+// There are two of these, and people mean the other one often enough. Some are names in the list of time zones.
+const TWICE = /^(?:washington|portland|birmingham|san juan|san luis|cordoba|merida|petersburg|center|knox|easter)$/;
 let zones = null;
 function zoneOf(place) {
   if (!zones) {
@@ -252,7 +257,8 @@ function zoneOf(place) {
     for (const z of Intl.supportedValuesOf('timeZone')) if (/^(?:Africa|America|Asia|Atlantic|Australia|Europe|Pacific|Indian)\//.test(z)) zones.set(z.split('/').at(-1).replace(/_/g, ' ').toLowerCase(), z);
     for (const [z, names] of Object.entries(PLACES)) for (const n of names.split('|')) zones.set(n, z);
   }
-  return zones.get(place.toLowerCase().replace(/[.]/g, '').trim()) || null;
+  const name = place.toLowerCase().replace(/[.]/g, '').trim();
+  return (!TWICE.test(name) && zones.get(name)) || null;
 }
 
 function elsewhere(t, now) {
@@ -267,9 +273,13 @@ function elsewhere(t, now) {
 
 // --- the rest -------------------------------------------------------------------------
 const NOT_SPELLED = /^(?:it|that|this|them|these|those|check|checker|my|his|her|your|their name|a|the|out|cast|bound|correctly|right|better|so|well|casters?)\b/i;
+// Bob spells what he heard, and nobody can hear which of these was meant.
+const SOUNDS_LIKE = new Set('their there they\'re your you\'re its it\'s here hear where wear ware which witch whether weather write right rite know new knew see sea buy bye principal principle affect effect stationery stationary compliment complement piece peace break brake weak week meet meat mail male pair pear pare bare bear stair stare flour flower hole whole threw through allowed aloud capital capitol council counsel desert dessert sight site cite waist waste steel steal sell cell sent scent cent son sun tail tale plain plane rain reign rein role roll heal heel mourning morning practice practise licence license idle idol lesson lessen course coarse board bored cereal serial patience patients presence presents accept except berry bury bold bowled fair fare great grate knight night knot not made maid one won pole poll road rode rowed sauce source sore soar steak stake tide tied vain vein vane waive wave who\'s whose led lead past passed cue queue current currant discreet discrete draft draught ensure insure foreword forward hoard horde pedal peddle profit prophet storey story than then to too two'.split(' '));
 function spelling(t) {
   const m = /^(?:how (?:do|would|should) (?:you|i|we) spell|how(?:'s| is)|spell|what's the spelling of|what is the spelling of|how to spell) (?:the word )?["“]?([\p{L}'’-]+(?: [\p{L}'’-]+)??)["”]?(?: (spelled|spelt))?$/iu.exec(t);
-  if (!m || (/^how(?:'s| is) /i.test(t) && !m[2]) || NOT_SPELLED.test(m[1])) return null;
+  if (!m || (/^how(?:'s| is) /i.test(t) && !m[2]) || NOT_SPELLED.test(m[1]) || SOUNDS_LIKE.has(m[1].toLowerCase())) return null;
+  // Caitlin or Kaitlyn? A name is spelled the way its owner does.
+  if (/^\p{Lu}/u.test(m[1]) && ![...DAYS, ...MONTHS].includes(m[1].toLowerCase())) return null;
   const letters = m[1].toUpperCase().replace(/[^\p{L} ]/gu, '');
   if (letters.length < 3 || letters.length > 30) return null;
   return { answer: `${upper(m[1])}: ${letters.split(' ').map((w) => [...w].join(', ')).join('; ')}.` };

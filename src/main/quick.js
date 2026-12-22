@@ -2,6 +2,8 @@
 // Small talk, sums and weather questions that Bob answers by himself, and the
 // test for which other questions can skip the screen.
 
+const { figures } = require('./language');
+
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const NAMES = "(?:bob|buddy|there|man|mate|friend|skydive|bobby)";
@@ -27,15 +29,10 @@ function smallTalk(text, { recent = true } = {}) {
 }
 
 // --- sums --------------------------------------------------------------------
-const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
-const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
-
+/** "a hundred and twenty", "two and a half", "one point five": all of them in figures. */
 function digits(text) {
-  let t = text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
-  t = t.replace(new RegExp(`\\b(${Object.keys(TENS).join('|')})(?:[- ](${ONES.slice(1, 10).join('|')}))?\\b`, 'g'), (_, a, b) => TENS[a] + (b ? ONES.indexOf(b) : 0));
-  t = t.replace(new RegExp(`\\b(${ONES.join('|')})\\b`, 'g'), (w) => ONES.indexOf(w));
-  t = t.replace(/\ba hundred\b/g, '100').replace(/\ba thousand\b/g, '1000').replace(/\bhalf of\b/g, '0.5 *');
-  return t.replace(/(\d+(?:\.\d+)?) hundred\b/g, (_, n) => n * 100).replace(/(\d+(?:\.\d+)?) thousand\b/g, (_, n) => n * 1000).replace(/(\d+(?:\.\d+)?) million\b/g, (_, n) => n * 1e6);
+  const t = figures(text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\bhalf of\b/g, '0.5 *'));
+  return t.replace(/\b(\d+) and (a half|(?:a|1) quarter|3 quarters)\b/g, (_, n, part) => Number(n) + (/half/.test(part) ? 0.5 : /^3/.test(part) ? 0.75 : 0.25)).replace(/\b(\d+) point (\d(?: \d)*)\b/g, (_, a, b) => `${a}.${b.replace(/ /g, '')}`);
 }
 
 /** Works out + - * / ^ ( ) without ever running text as code. */
@@ -87,7 +84,7 @@ function sums(text) {
   const s = digits(m[1])
     .replace(/(\d+(?:\.\d+)?) ?(?:%|percent|per cent) of/g, '($1/100) *')
     .replace(/\b(?:the )?square root of\b/g, '√')
-    .replace(/\bplus\b|\band\b(?= ?\d)/g, '+')
+    .replace(/\bplus\b/g, '+') // an "and" that is left over could mean anything
     .replace(/\bminus\b|\bless\b/g, '-')
     .replace(/\b(?:times|multiplied by)\b|[×x](?= ?\d)/g, '*')
     .replace(/\b(?:divided by|over)\b|÷/g, '/')

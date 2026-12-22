@@ -125,22 +125,32 @@ const ONES = 'zero one two three four five six seven eight nine ten eleven twelv
 const TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
+// Numbers in words, put together the way people say them, so that "two hundred and fifty" is one number and "five and six" are two.
+const TEENS = ONES.slice(1).join('|'), NOT_MORE = '(?! (?:hundred|thousand|million))';
+const TO_99 = `(?:(?:${Object.keys(TENS).join('|')})(?:[ -](?:${ONES.slice(1, 10).join('|')}))?|${TEENS}|\\d+(?:\\.\\d+)?)\\b`;
+const HUNDREDS = `(?:(?:a|${TO_99}) )?hundred\\b(?:(?: and)? ${TO_99}${NOT_MORE})?`;
+const THOUSANDS = `(?:${HUNDREDS}|a|${TO_99}) thousand\\b(?:(?: and|,)? (?:${HUNDREDS}|${TO_99}${NOT_MORE}))?`;
+const MILLIONS = `(?:${HUNDREDS}|a|${TO_99}) million\\b(?:(?: and|,)? (?:${THOUSANDS}|${HUNDREDS}|${TO_99}${NOT_MORE}))?`;
+const IN_WORDS = new RegExp(`(?<![\\w.])(?:${MILLIONS}|${THOUSANDS}|${HUNDREDS}|${TO_99}|zero\\b)`, 'gi');
+
+function worth(words) {
+  let total = 0, part = 0;
+  for (const w of words.toLowerCase().split(/[\s,-]+/)) {
+    if (w === 'and') continue;
+    if (w === 'hundred') part = (part || 1) * 100;
+    else if (w === 'thousand' || w === 'million') [total, part] = [total + (part || 1) * (w === 'thousand' ? 1000 : 1e6), 0];
+    else part += w === 'a' ? 1 : Object.hasOwn(TENS, w) ? TENS[w] : ONES.includes(w) ? ONES.indexOf(w) : Number(w);
+  }
+  return total + part;
+}
+
+/** "a hundred and twenty divided by four" to "120 divided by 4" */
+const figures = (text) => text.replace(IN_WORDS, (m) => (/^[\d.]+$/.test(m) ? m : String(worth(m))));
+
 /** "forty five", "a hundred", "3" to a number, or null. */
 function number(text) {
-  const t = String(text).toLowerCase().replace(/-/g, ' ').replace(/\s*(?:%|per ?cent)$/, '').trim();
-  if (/^\d+(?:\.\d+)?$/.test(t)) return Number(t);
-  let total = 0, part = 0, any = false;
-  for (const w of t.split(/\s+/)) {
-    if (w === 'and' && any) continue;
-    if (w === 'a' && !any) part = 1;
-    else if (ONES.includes(w)) part += ONES.indexOf(w);
-    else if (Object.hasOwn(TENS, w)) part += TENS[w];
-    else if (w === 'hundred') part = (part || 1) * 100;
-    else if (w === 'thousand') [total, part] = [total + (part || 1) * 1000, 0];
-    else return null;
-    any = true;
-  }
-  return any && t !== 'a' ? total + part : null;
+  const t = figures(String(text).replace(/\s*(?:%|per ?cent)$/i, '').replace(/(?<=[a-z])-(?=[a-z])/gi, ' ').trim());
+  return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
 }
 
 /** "twice", "three times", "a couple of times" to a count, or null. */
@@ -237,6 +247,11 @@ class Phrases {
     this.size = 0;
   }
 
+  /** Small jobs that make the phrases quick from the first sentence on: a pattern is only built when it is first used, and built for good at the second. */
+  warmUp() {
+    return [...new Set([...this.byWord.values()].flat())].map(({ re }) => () => re.test('a') || re.test('a'));
+  }
+
   /** @param act (gaps, env) => steps, or null when it means something else after all */
   add(templates, act, about = {}) {
     for (const template of [].concat(templates)) {
@@ -264,4 +279,4 @@ class Phrases {
   }
 }
 
-module.exports = { GAPS, straight, tidy, loose, repaired, takenBack, secondThought, amended, number, count, level, ORDINALS, ONES, TENS, compile, Phrases, VERBS, PLAIN };
+module.exports = { GAPS, straight, tidy, loose, repaired, takenBack, secondThought, amended, number, figures, count, level, ORDINALS, ONES, TENS, compile, Phrases, VERBS, PLAIN };
