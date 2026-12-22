@@ -9,7 +9,8 @@ const { rig, sleep } = require('./rig');
 const { Studio } = require('../src/main/art/studio');
 const { ImageMaker } = require('../src/main/art/images');
 const { trace } = require('../src/main/art/trace');
-const { ideas, commission, promptOf, changePrompt } = require('../src/main/art/direct');
+const { ideas, commission, promptOf, changePrompt, titleOf } = require('../src/main/art/direct');
+const { MOODS, core } = require('../src/main/art/wish');
 const { STYLES } = require('../src/main/art/styles');
 const { paint, GUIDE } = require('../src/main/art/scene');
 const { compose } = require('../src/main/art/compose');
@@ -532,6 +533,39 @@ test('nor by a name that nobody has listed, however it is said', () => {
   }
   // Places, legends and those long gone are no such names.
   for (const [wish, kept] of [['a street like New York at night', /New York/], ['an old man like Santa Claus', /Santa Claus/], ['a poster in the style of Art Deco', /art deco/i], ['a field in the style of Vincent van Gogh', /van Gogh/], ['a cafe in the style of an old postcard', /old postcard/], ['a bridge like the Golden Gate', /Golden Gate/], ['a market in the style of japanese prints', /japanese prints/]]) assert.match(commission(wish).prompt, kept, wish);
+});
+
+test('a last name that others have too, and an everyday word, are no living artist', () => {
+  for (const wish of ['a cat that does yoga', 'draw one piece of cake', 'a dog that will obey', 'my son Blake on a horse', 'a snowboarder on a Burton board', 'a map of the Richter scale', 'the Ross ice shelf']) {
+    const c = commission(wish);
+    assert.equal(c.look, '', wish);
+    for (const w of wish.replace(/^(?:draw|a|my|the) /, '').split(' ')) assert.ok(c.prompt.toLowerCase().includes(w.toLowerCase()), `${wish}: ${w} is still there`);
+  }
+  for (const [wish, look] of [['a castle in the style of Burton', /gothic whimsy/], ['a hero in the style of Alex Ross', /gouache figures/], ['a ship in One Piece style', /adventure comic/], ['a girl in the style of Quentin Blake', /scratchy/]]) assert.match(commission(wish).look, look, wish);
+  assert.equal(commission('a castle like Tim Burton would draw it').subject, 'a castle');
+});
+
+test('Bob Ross is an old master with a look of his own', () => {
+  for (const wish of ['paint a landscape like Bob Ross', 'a Bob Ross painting of a mountain lake', 'Bob Ross style mountains', 'a cabin in the woods in the style of bob ross']) {
+    const c = commission(core(wish));
+    assert.match(c.prompt, /bob ross/i, wish);
+    assert.match(c.look, /wet into wet.*evergreens/, wish);
+    assert.doesNotMatch(c.prompt, /gouache|lit from below/, wish);
+  }
+});
+
+test('no title ends in a small word or in the middle of a phrase', () => {
+  const small = /\b(?:a|an|the|and|or|in|on|at|by|of|to|for|from|with|under|over|behind|next|front|my|its?|is|are|full|very)$/i;
+  const things = ['an owl', 'a small grey owl', 'a happy little fluffy golden retriever puppy'], where = ['in a dark forest', 'in front of a large medieval castle', 'next to the old wooden house by the sea', 'on it', ''], more = ['under a full moon', 'on a very rainy night in the middle of November', 'and the', 'with a', 'that is', 'at the foot of a'];
+  for (const a of things) for (const b of where) for (const c of more) {
+    const { title } = commission(`draw ${a} ${b} ${c}`.replace(/ +/g, ' '));
+    assert.ok(title && !small.test(title) && title.length <= 60, title);
+    assert.match(title, /owl|puppy/i);
+  }
+  assert.equal(commission('draw an owl in a dark forest under a full moon').title, 'Owl in a dark forest under a full moon');
+  assert.equal(commission('a portrait of the').title, 'Portrait');
+  assert.equal(titleOf('A sleepy village by the', 'Drawing'), 'Sleepy village');
+  for (const [, list] of MOODS) for (const wish of list) assert.doesNotMatch(commission(wish).title, small, wish);
 });
 
 test('a sticker is cut out along a white border', () => {
