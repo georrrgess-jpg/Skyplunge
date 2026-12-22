@@ -242,7 +242,7 @@ class Studio {
   scene(text, { screen = false, signal, onBegin = () => {} } = {}) {
     const wish = this.asked || '', t = String(text).trim();
     const given = /<svg[\s>]/i.test(t) ? cleanSvg(t) : null;
-    if (/<svg[\s>]/i.test(t) && !given) throw new Error('that SVG could not be used');
+    if (/<svg[\s>]/i.test(t) && !/<(?:path|rect|circle|ellipse|line|poly\w+|text|use)\b/.test(given?.svg || '')) throw new Error('that SVG could not be used');
     const first = t.split(/[|\n]/)[0].trim(), title = given ? /<title>([^<]{1,60})<\/title>/.exec(given.svg)?.[1] || 'Drawing' : first.slice(0, 60);
     const c = { ...commission(wish || title, { screen: this.screenSize() }), title: titleOf(title, 'Drawing'), wish: wish || title };
     if (given) c.size = [given.width, given.height];
@@ -494,9 +494,9 @@ class Studio {
       match: (text, { running, wasAsked } = {}) => {
         if (running || (wasAsked && !this.version?.picks)) return null;
         const a = this.about(text);
-        if (a) return { care: 'certain', run: () => this.told(text, (o) => this.follow(a, o)) };
+        if (a) return { care: 'certain', run: () => this.told(text, (o) => this.follow(a, o), 'Changing it…') };
         const mine = wishes.fromCopied(text);
-        if (mine) return { care: 'certain', run: () => this.told(text, (o) => this.fromCopied(mine, o)) };
+        if (mine) return { care: 'certain', run: () => this.told(text, (o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…') };
         const n = wishes.newPicture(text);
         return n ? { care: 'certain', run: () => this.told(text, (o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen })) } : null;
       },
@@ -514,21 +514,23 @@ class Studio {
   }
 
   /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
-  async told(text, start) {
+  async told(text, start, words = '') {
     this.asked = text;
     let begun, over = false;
     const began = new Promise((r) => (begun = r));
     const all = start({ onBegin: begun }).then((r) => ((over = true), r), (e) => ((over = true), { ok: false, text: e.message }));
-    const first = await Promise.race([began, all]);
+    let first = await Promise.race([began, all]);
+    // What takes no longer than a glance needs no announcement.
+    if (words && !over) first = (await Promise.race([all, new Promise((r) => setTimeout(r, 450, first))]));
     if (over) return this.reply(first);
     all.then((r) => {
       if (r.stopped) return void this.talk.emit?.('caption', { kind: 'clear' }); // "Drawing…" is no longer true
       const said = this.reply(r);
       if (said === null) return this.pass(text);
-      if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, stock: r.ok });
+      if (said.answer) this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok });
       if (r.note) this.agent.remember?.('bob', r.ok ? r.note : said.answer);
     });
-    return { answer: `${doing(first)}…`, voice: '' };
+    return { answer: words || `${doing(first)}…`, voice: '' };
   }
 
   /** What to tell them, or null when the model has to take over. */
@@ -546,7 +548,7 @@ class Studio {
   async press(say) {
     const a = this.meaning(say);
     this.now.touched = Date.now();
-    const said = await this.told(say, (o) => this.follow(a, o));
+    const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…');
     if (said === null) this.pass(say);
     else if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '' });
   }

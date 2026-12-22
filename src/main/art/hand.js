@@ -108,8 +108,8 @@ async function draw(plan, { stroke, pick, front, seen, signal, seconds = 60, now
   // What makes it a picture is its lines, so they keep their time however slow the mouse is here.
   const kept = plan.steps.filter((s) => s.outline).reduce((n, s) => n + PICK_MS + s.ms.reduce((a, b) => a + b, 0), 0);
   outer: for (const { swatch, outline, lines: some, ms } of plan.steps) {
-    const slow = () => (done > 1500 ? Math.max(0.5, (now() - start) / done) : 1);
-    if (!outline && now() - start + kept * slow() > limit) { cut = 'time'; continue; }
+    const slow = () => (done > 1500 ? Math.max(1, (now() - start) / done) : 1);
+    if (!outline && now() - start + (kept + PICK_MS) * slow() > limit) { cut = 'time'; continue; }
     if (swatch && swatch !== last) {
       if (await pick(swatch)) last = swatch;
       else {
@@ -120,7 +120,7 @@ async function draw(plan, { stroke, pick, front, seen, signal, seconds = 60, now
     done += PICK_MS;
     for (const [i, p] of some.entries()) {
       if (signal?.aborted) break outer;
-      if (now() - start > limit) { cut = 'time'; break outer; }
+      if (now() - start > limit * (outline ? 1.2 : 1)) { cut = 'time'; break outer; }
       if (!outline && now() - start + (kept + ms[i]) * slow() > limit) { cut = 'time'; break; }
       if (front() !== window) { cut = 'window'; break outer; }
       await stroke(p, signal);

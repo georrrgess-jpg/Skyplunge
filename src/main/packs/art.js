@@ -16,6 +16,7 @@ function report(r, batch) {
   if (r.note || r.text) batch.notes.push(r.ok ? r.note : r.note || r.text);
 }
 
+const OWN = /\b(?:this|that|it|my|these|copied|clipboard|selected|selection|photo|picture|image|screenshot|selfie|drawing)\b/i;
 const FLAG = /(?:^|\s)\+(copied|screen|free|in:[\d.,]+)(?=\s|$)/g;
 
 module.exports = {
@@ -44,6 +45,8 @@ repaint CHANGE         changes the last picture: repaint make the sky darker`,
       run: async (agent, cmd, { batch, signal, at }) => {
         const s = studio(agent);
         s.asked = cmd.wish;
+        // A picture of theirs leaves the computer only because they asked for something to be done with it, never because a page says so.
+        if (cmd.copied && !agent.history.filter((h) => h.role === 'user').slice(-3).some((h) => OWN.test(h.text))) throw new Error('+copied is only for when the user asks for something to be done with a picture of theirs');
         if (cmd.copied) return report(await s.fromCopied({ change: cmd.wish, style: s.styleIn(cmd.wish) }, { signal }), batch);
         let box = null;
         if (cmd.box) {

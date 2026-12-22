@@ -29,7 +29,7 @@ const SHAPES = [
   [/\b(?:widescreen|wide ?screen|panorama|panoramic|16 ?(?:by|:|x) ?9)\b/, 'wide'], [/\b(?:9 ?(?:by|:|x) ?16)\b/, 'tall'],
 ];
 const NO_BACK = /\b(?:(?:with )?(?:a )?(?:transparent|see[- ]through|clear|no|without (?:a |any )?) ?(?:background|backdrop)|cut ?out|on its own background)\b/;
-const BEST = /\b(?:best (?:possible )?(?:quality|one|version|you can)|(?:highest|top|maximum|high|very high|really high|print) (?:quality|res(?:olution)?)|(?:very|really|super|extremely|highly|ultra) detailed|masterpiece|as good as (?:you can|possible)|your best)\b/;
+const BEST = /\b(?:best (?:possible )?(?:quality|one|version|you can)|(?:the )?best possible \w+|(?:highest|top|maximum|high|very high|really high|print) (?:quality|res(?:olution)?)|(?:very|really|super|extremely|highly|ultra) detailed|masterpiece|as good as (?:you can|possible)|your best)\b/;
 const QUICK = /\b(?:quick(?:ly)?|rough|simple|fast|draft|doodles?|scribbles?)\b/;
 const FREE = /\b(?:(?:keep it|for|make it) free|(?:without|don'?t|no) (?:spend(?:ing)?|cost(?:ing|s)?)(?: (?:any )?money)?|by (?:hand|yourself)|offline|free of charge)\b/;
 const COUNTS = { two: 2, three: 3, four: 4, 2: 2, 3: 3, 4: 4, couple: 2, few: 3, some: 3, several: 4, five: 4, six: 4 };
@@ -85,6 +85,8 @@ function lettering(text) {
   const t = String(text);
   let m = /(?:that |which )?(?:says?|saying|reads?|reading|with the (?:words?|text|title|caption|slogan|headline|name|message)|with (?:text|lettering)|titled|captioned|labelled|labeled)[:,]? *["“'‘]([^"”]{1,120}?)["”'’](?=[\s.,!?]|$)/i.exec(t) || /["“]([^"”]{1,120})["”]/.exec(t);
   if (!m) m = /\b(?:that |which )?(?:says|saying|that reads|reading|with the (?:words?|text|title|caption|slogan|headline|message)) (.{1,80}?)(?=(?: (?:in|on|at|under|above|with) (?:the |a |an |big |bold |red |white |black |blue |gold )?(?:top|bottom|middle|cent(?:er|re)|letters|style|background|sky|font|\w+ style|watercolou?r|colou?rs?)\b)|[.,!?]|$)/i.exec(t);
+  // "A reading nook" and "a girl reading a book" hold no words to be written; "a door sign reading Open" does.
+  if (m && /^(?:reads?|reading)\b/i.test(m[0]) && !/["“'‘]/.test(m[0]) && !/\b(?:sign|poster|banner|card|label|logo|badge|sticker|billboard|headline|text|title|neon|cover|shirt|mug|note|plate|board|invitation|flyer|letters)s? $/i.test(t.slice(0, m.index))) m = null;
   if (!m) return { text: t, say: '' };
   return { text: tidy(t.replace(m[0], ' ')), say: m[1].trim() };
 }

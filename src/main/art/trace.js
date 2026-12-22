@@ -543,7 +543,9 @@ function walk(skeleton, w) {
 function lineStrokes(p, art, k) {
   const { w, h } = p, bones = thin(art.mark, w, h), deep = depth(art.mark, w, h);
   const shortest = Math.max(4, art.thick * 1.3);
-  let lines = walk(bones, w).filter((l) => l.length >= shortest || l.length <= 3).map((l) => {
+  // A dot by itself is meant; a crumb left beside a line at a bend is not.
+  const crumb = (l) => l.some((i) => [1, -1, w, -w, w + 1, w - 1, -w + 1, -w - 1].some((d) => bones[i + d] && !l.includes(i + d)));
+  let lines = walk(bones, w).filter((l) => l.length >= shortest || (l.length <= 3 && !crumb(l))).map((l) => {
     let c = [0, 0, 0], wide = 0;
     for (const i of l) (c = [c[0] + p.L[i], c[1] + p.A[i], c[2] + p.B[i]]), (wide += deep[i]);
     const pts = [], half = 2;
