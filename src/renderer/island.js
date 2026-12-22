@@ -58,7 +58,7 @@ function render() {
   $('drawerIn').style.width = `${width()}px`;
   $('drawer').style.height = open ? `${$('drawerIn').offsetHeight}px` : '0px';
 
-  bob.setState(performance.now() < happyUntil ? 'done' : hearing ? 'hearing' : state);
+  bob.setState(performance.now() < happyUntil && state === 'ready' ? 'done' : hearing ? 'hearing' : state);
   requestAnimationFrame(report);
 }
 
@@ -143,6 +143,7 @@ bobApi.on('caption', (c) => {
 });
 bobApi.on('approval', (a) => {
   approval = a;
+  if (a) caption.hidden = true;
   render();
 });
 bobApi.on('level', (l) => {

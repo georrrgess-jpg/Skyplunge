@@ -207,7 +207,7 @@ function wire() {
   });
   input.on('click', (c) => send(overlay, 'click', toOverlay(c)));
 
-  const from = (win, fn) => (e, data) => e.sender === win()?.webContents && fn(data);
+  const from = (win, fn) => (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data);
   const onIsland = (ch, fn) => ipcMain.on(`island:${ch}`, from(() => island, fn));
   const onCapture = (ch, fn) => ipcMain.on(`mic:${ch}`, from(() => capture, fn));
 
@@ -316,9 +316,28 @@ function wireSettings() {
 }
 
 // ------------------------------------------------------------------- boot ---
+// A stray error must not freeze Bob behind a system dialog. Log it, let go of
+// the mouse and keyboard, and tell the user in his own bar.
+function onCrash(e) {
+  const line = `${new Date().toISOString()} ${e?.stack || e}\n`;
+  console.error(line);
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'bob.log'), line);
+    if (quitting) return;
+    if (agent?.running) talk.stopEverything();
+    send(island, 'caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
+  } catch {}
+}
+let quitting = false;
+process.on('uncaughtException', onCrash);
+process.on('unhandledRejection', onCrash);
+
 app.on('second-instance', () => (settings?.key() ? wake() : openSettings()));
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => talk?.end()); // let go of the microphone, screen and sockets first
+app.on('before-quit', () => {
+  quitting = true;
+  talk?.end();
+}); // let go of the microphone, screen and sockets first
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   input?.releaseAll();

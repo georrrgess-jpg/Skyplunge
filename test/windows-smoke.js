@@ -3,8 +3,8 @@
 // the model, so it needs no API key. Run: npm run smoke
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
-const { clipboard, nativeImage } = require('electron');
+const { spawn, execFileSync } = require('child_process');
+const { nativeImage } = require('electron');
 const backend = require('../src/main/input/win32');
 
 const OUT = path.join(__dirname, '..', 'test-output');
@@ -91,16 +91,15 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await apps.load();
     check('finds installed apps', apps.list.length > 7, `${apps.list.length} apps`);
     const text = 'Hello from Bob! Café, naïve, 25°, “quotes”, 日本, 🙂';
-    await clipboard.clear();
     t = Date.now();
     await run('open notepad\n', `type ${text}\\nSecond line\nkey ctrl+a ctrl+c\ndone Typed it.\n`);
     await sleep(300);
-    const got = (await clipboard.readText()).replace(/\r\n?/g, '\n');
+    const got = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress ([string](Get-Clipboard -Raw))'], { encoding: 'utf8' }) || '""').replace(/\r\n?/g, '\n').trimEnd();
     check('opens Notepad and types any text', got === `${text}\nSecond line`, `${Date.now() - t} ms, got ${JSON.stringify(got)}`);
     check('sees open windows', input.listWindows().some((w) => /notepad/i.test(w.title)), input.listWindows().map((w) => w.title).join(' | '));
 
     // What is under the pointer, and the approval gate
-    const ps = spawn('powershell.exe', ['-NoProfile', '-Command', FORM], { windowsHide: true, stdio: 'ignore' });
+    const ps = spawn('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(FORM, 'utf16le').toString('base64')], { stdio: 'ignore' });
     for (let i = 0; i < 80 && !input.listWindows().some((w) => w.title === 'Bob target'); i++) await sleep(100);
     await sleep(700);
     const target = input.listWindows().find((w) => /^Bob target/.test(w.title));

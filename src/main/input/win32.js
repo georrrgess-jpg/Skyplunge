@@ -5,6 +5,7 @@ const koffi = require('koffi');
 
 const user32 = koffi.load('user32.dll');
 const kernel32 = koffi.load('kernel32.dll');
+const dwmapi = koffi.load('dwmapi.dll');
 
 const POINT = koffi.struct('BOB_POINT', { x: 'int32', y: 'int32' });
 const SendInput = user32.func('uint32 __stdcall SendInput(uint32 count, void *inputs, int size)');
@@ -23,6 +24,8 @@ const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadPr
 const GetWindow = user32.func('intptr __stdcall GetWindow(intptr hwnd, uint32 cmd)');
 const GetTopWindow = user32.func('intptr __stdcall GetTopWindow(intptr hwnd)');
 const GetCurrentProcessId = kernel32.func('uint32 __stdcall GetCurrentProcessId()');
+
+const DwmGetWindowAttribute = dwmapi.func('int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ uint32 *value, uint32 size)');
 
 const INPUT_SIZE = 40; // sizeof(INPUT) on 64-bit Windows
 const MOUSE = { MOVE: 0x1, LDOWN: 0x2, LUP: 0x4, RDOWN: 0x8, RUP: 0x10, MDOWN: 0x20, MUP: 0x40, WHEEL: 0x800, HWHEEL: 0x1000, VDESK: 0x4000, ABS: 0x8000 };
@@ -144,6 +147,12 @@ function titleOf(hwnd) {
   return String.fromCharCode(...buf.subarray(0, n));
 }
 
+// Windows keeps some invisible windows "visible", such as Start and Search.
+function isCloaked(hwnd) {
+  const v = [0];
+  return DwmGetWindowAttribute(hwnd, 14, v, 4) === 0 && v[0] !== 0;
+}
+
 function pidOf(hwnd) {
   const pid = [0];
   GetWindowThreadProcessId(hwnd, pid);
@@ -161,7 +170,7 @@ function listWindows() {
     if (!IsWindowVisible(h)) continue;
     if (GetWindowLongW(h, -20) & 0x80) continue; // tool windows
     const title = titleOf(h);
-    if (!title || title === 'Program Manager' || title === 'Windows Input Experience' || pidOf(h) === self) continue;
+    if (!title || title === 'Program Manager' || pidOf(h) === self || isCloaked(h)) continue;
     out.push({ id: h, title, minimized: IsIconic(h), front: Number(h) === front });
   }
   return out;
