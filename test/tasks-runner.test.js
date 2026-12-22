@@ -99,9 +99,42 @@ test('a running job is never disturbed; the task waits for its end', async (t) =
   await b.until(() => b.runner.live.get(task.id)?.state === 'waiting');
   assert.ok(b.agent.running);
   assert.equal(b.agent.inbox.length, 0);
+  assert.equal(b.said[0], 'Time to check your email. I’ll do it when I’m finished here.');
   await b.over();
   assert.deepEqual(b.captions.filter((c) => /Finished|Mail/.test(c)), ['Finished the first.', 'Mail read.']);
   assert.equal(task.last.text, 'Mail read.');
+});
+
+test('after a stop nothing begins out of the blue', async (t) => {
+  const b = set(t);
+  await b.talk.start();
+  b.runner.ANNOUNCE_MS = 300;
+  b.script.push({ text: 'wait 300\n', ms: 3000 });
+  b.talk.submit('do something long');
+  await sleep(20);
+  const task = b.job();
+  b.runner.due(task, Date.now());
+  await sleep(50);
+  b.talk.stopEverything();
+  await b.until(() => b.runner.live.get(task.id)?.state === 'soon');
+  assert.match(b.said.at(-1), /I’ll begin in/);
+  assert.equal(b.requests.length, 1);
+  b.talk.stopEverything();
+  await b.over();
+  assert.equal(b.requests.length, 1);
+  assert.equal(task.last.how, 'skipped');
+  // Several that the user started at once all end with one stop.
+  const [one, two] = [b.job('Read me the news'), b.job('Read me the weather report')];
+  b.script.push({ text: 'wait 300\n', ms: 3000 });
+  b.runner.run(one.id, { asked: true });
+  b.runner.run(two.id, { asked: true });
+  await b.until(() => b.requests.length === 2);
+  b.talk.stopEverything();
+  await b.over();
+  await sleep(100);
+  assert.equal(b.requests.length, 2);
+  assert.equal(b.runner.live.size, 0);
+  assert.equal(one.last.how, 'stopped');
 });
 
 test('two at the same time run one after the other', async (t) => {
@@ -314,7 +347,7 @@ test('they are offered once somebody is there', async (t) => {
 
 // --------------------------------------------------------------- the model's way ---
 function withTasks(b) {
-  b.agent.tasks = {
+  require('../src/main/packs/tasks').tasks = {
     named: (title) => b.list.open().find((x) => x.title.toLowerCase() === title.toLowerCase()) || null,
     titles: () => b.list.open().map((x) => x.title).join(', '), unattended: () => !!b.runner.current && !b.runner.current.asked,
     save: (cmd, same) => (same ? b.list.edit(same.id, { prompt: cmd.prompt, when: cmd.when }) : b.list.add(cmd)),

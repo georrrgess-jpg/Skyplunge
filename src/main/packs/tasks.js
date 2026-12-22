@@ -9,7 +9,8 @@ const WANTED = /\b(?:tasks?|to-?dos?|remind\w*|list|timer|alarm|every|each|daily
 /** Whether the user themselves wanted something for later, or only a page on the screen says so. */
 const asked = (agent) => WANTED.test(agent.history.filter((h) => h.role === 'user').slice(-2).map((h) => h.text).join(' '));
 
-module.exports = {
+const pack = (module.exports = {
+  tasks: null, // { named, titles, unattended, save, change }, from ../parts/tasks
   order: 60,
   brief: 'task WHEN | TITLE | WHAT TO DO   save for later, e.g. every weekday at 9, or none; no WHAT = only remind',
   ops: {
@@ -26,7 +27,7 @@ module.exports = {
       },
       describe: (cmd) => (cmd.change ? 'Changing your tasks' : 'Saving a task'),
       async run(agent, cmd, { batch }) {
-        const { tasks } = agent;
+        const { tasks } = pack;
         if (!tasks) throw new Error('the task list is not there');
         const same = tasks.named(cmd.title);
         if (cmd.change) {
@@ -44,4 +45,4 @@ module.exports = {
       },
     },
   },
-};
+});

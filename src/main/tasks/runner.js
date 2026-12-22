@@ -120,7 +120,7 @@ class Runner extends EventEmitter {
     const name = ({ task }) => (kindOf(task) === 'timer' ? `your ${lower(task.title).toLowerCase()}` : yours(lower(short(task.title, 40))));
     this.emit('missed', still.map((s) => s.task.id), jobs.map((s) => s.task.id));
     if (!jobs.length) this.chime('reminder');
-    if (still.length > 1) this.tell(`While I was off, ${still.length} things came up: ${listed(still.slice(0, 3).map(name))}${still.length > 3 ? ' and more' : ''}. ${jobs.length ? `Should I do ${jobs.length > 1 ? 'the ones for me' : 'mine'} now?` : 'They’re on your list.'}`);
+    if (still.length > 1) this.tell(`While I was off, ${still.length} things came up: ${listed(still.slice(0, 3).map(name))}${still.length > 3 ? ' and more' : ''}. ${jobs.length > 1 ? 'Should I do the ones for me now?' : jobs.length ? `Should I ${isVerb(jobs[0].task.title) ? name(jobs[0]) : `run “${short(jobs[0].task.title, 40)}”`} now?` : 'They’re on your list.'}`);
     else if (jobs.length) this.tell(`I was off at ${time(one)}, when it was time to ${isVerb(one.task.title) ? name(one) : `run “${short(one.task.title, 40)}”`}. Should I do it now?`);
     else this.tell(kindOf(one.task) === 'timer' ? `Your timer ended at ${time(one)}, while I was off.` : `While I was off, at ${time(one)}, you wanted to be reminded: ${name(one)}.`);
   }
@@ -152,6 +152,7 @@ class Runner extends EventEmitter {
   async pump() {
     if (this.current || !this.queue.length) return;
     const job = (this.current = this.queue.shift());
+    const { epoch } = this.talk;
     try {
       await this.work(job);
     } catch (e) {
@@ -160,6 +161,8 @@ class Runner extends EventEmitter {
     }
     this.current = null;
     this.set(job.id, null);
+    // After a stop only what is announced first may still come.
+    if (this.talk.epoch !== epoch) for (const q of this.queue.splice(0)) q.asked ? this.set(q.id, null) : this.queue.push(q);
     if (this.queue.length) this.pump();
     else this.windDown(job);
   }
@@ -184,30 +187,30 @@ class Runner extends EventEmitter {
     const { talk, list } = this;
     const t = list.get(job.id);
     if (!t) return;
-    if (!job.asked) {
-      if (this.presence() === 'locked') {
-        this.set(job.id, { state: 'locked', text: 'Waits until you unlock the PC' });
-        const since = this.now();
-        const go = await this.until(job, () => this.presence() !== 'locked' || this.now() - since > LOCKED_MS);
-        if (!go) return this.dropped(job);
-        if (this.now() - since > LOCKED_MS) return void this.missed([{ task: t, at: job.at }]);
-      }
-      const { epoch } = talk;
-      const seconds = Math.round(this.ANNOUNCE_MS / 1000);
-      const line = t.when?.type === 'start' ? `You wanted me to ${isVerb(t.title) ? yours(lower(short(t.title, 60))) : `run “${short(t.title, 40)}”`} when I start.` : timeFor(t);
-      this.set(job.id, { state: 'soon', until: this.now() + this.ANNOUNCE_MS, of: this.ANNOUNCE_MS });
-      this.chime('job');
-      this.tell(`${line} I’ll begin in ${seconds} seconds.`, `${line} I’ll begin in a moment.`);
-      if (this.presence() !== 'here') this.notify(t.title, `Bob starts in ${seconds} seconds.`, job.id);
-      const end = this.now() + this.ANNOUNCE_MS;
-      // "Stop" or a double Escape means this too.
-      const go = await this.until(job, () => talk.epoch !== epoch || this.now() >= end);
-      if (!go || talk.epoch !== epoch) return this.dropped(job);
+    if (!job.asked && this.presence() === 'locked') {
+      this.set(job.id, { state: 'locked', text: 'Waits until you unlock the PC' });
+      const since = this.now();
+      const go = await this.until(job, () => this.presence() !== 'locked' || this.now() - since > LOCKED_MS);
+      if (!go) return this.dropped(job);
+      if (this.now() - since > LOCKED_MS) return void this.missed([{ task: t, at: job.at }]);
     }
-    if (this.busy()) {
-      this.set(job.id, { state: 'waiting', text: 'Waits until Bob is free', until: 0 });
+    let known = job.asked; // whether the user has heard that it is about to begin
+    while (this.busy() || !known) {
+      const { epoch } = talk;
+      const busy = this.busy();
+      if (!known) this.announce(job, t, busy);
+      else this.set(job.id, { state: 'waiting', text: 'Waits until Bob is free', until: 0 });
       let calm = 0;
-      if (!(await this.until(job, () => (calm = this.busy() ? 0 : calm + 1) * this.LOOK_MS >= 1200))) return this.dropped(job);
+      const end = this.now() + this.ANNOUNCE_MS;
+      const go = await this.until(job, () => {
+        if (!busy) return talk.epoch !== epoch || this.now() >= end;
+        calm = this.busy() ? 0 : calm + 1; // a pause between two steps is no end
+        return calm * this.LOOK_MS >= 1200 || (calm > 1 && talk.epoch !== epoch);
+      });
+      const stopped = talk.epoch !== epoch; // "stop", or a double Escape
+      if (!go || (stopped && (job.asked || !busy))) return this.dropped(job);
+      // They stopped what was going on before. That must not be followed by something else out of the blue.
+      known = !stopped;
     }
     this.set(job.id, { state: 'running', text: '', until: 0, of: 0, at: 0 });
     if (!talk.active) {
@@ -215,6 +218,17 @@ class Runner extends EventEmitter {
       this.woke = true;
     }
     this.finish(job, await this.perform(job, t));
+  }
+
+  /** Says what is about to happen, with a moment to say no. */
+  announce(job, t, busy) {
+    const seconds = Math.round(this.ANNOUNCE_MS / 1000);
+    const line = t.when?.type === 'start' ? `You wanted me to ${isVerb(t.title) ? yours(lower(short(t.title, 60))) : `run “${short(t.title, 40)}”`} when I start.` : timeFor(t);
+    this.set(job.id, busy ? { state: 'waiting', text: 'Waits until Bob is free', until: 0 } : { state: 'soon', text: '', until: this.now() + this.ANNOUNCE_MS, of: this.ANNOUNCE_MS });
+    this.chime('job');
+    if (busy) this.tell(`${line} I’ll do it when I’m finished here.`);
+    else this.tell(`${line} I’ll begin in ${seconds} seconds.`, `${line} I’ll begin in a moment.`);
+    if (this.presence() !== 'here') this.notify(t.title, busy ? 'Bob does it when he has finished something else.' : `Bob starts in ${seconds} seconds.`, job.id);
   }
 
   /** Hands the job to Bob and watches how it goes. @returns { how, text, usd } */
@@ -253,7 +267,7 @@ class Runner extends EventEmitter {
       await sent;
       for (let calm = 0; calm < 3; ) {
         await sleep(this.LOOK_MS);
-        calm = agent.running || agent.approval || talk.busy > 0 || talk.answering ? 0 : calm + 1;
+        calm = agent.running || agent.approval || talk.busy > 0 || talk.answering || this.others.some((x) => x.state === 'running') ? 0 : calm + 1;
       }
     } finally {
       this.submitting = false;
@@ -299,6 +313,7 @@ class Runner extends EventEmitter {
     const end = this.now() + (asked ? 10 * MINUTE : this.LINGER_MS);
     while (this.now() < end) {
       await sleep(this.LOOK_MS);
+      if (!talk.active) this.woke = false; // somebody has sent him to bed already
       if (this.current || !talk.active) return;
     }
     this.woke = false;

@@ -124,6 +124,7 @@ module.exports = (ctx) => {
   }
   const changed = () => (soonTold ||= setImmediate(refresh)); // several changes at once are one
   list.on('change', changed);
+  panel.on('opening', refresh); // "tomorrow" may have become "today" since
   runner.on('change', changed);
 
   // --- the clock --------------------------------------------------------------------------------
@@ -206,7 +207,7 @@ module.exports = (ctx) => {
     if (typeof d.title === 'string' && d.title.trim() && d.title.trim() !== t.title) patch.title = d.title;
     if (typeof d.prompt === 'string' && d.prompt.trim() !== t.prompt) patch.prompt = d.prompt;
     if (typeof d.when === 'string' && d.when.trim() !== spoken(t.when)) {
-      const got = t.when?.type === 'timer' ? newTimer(d.when) : d.when.trim() ? readWhen(d.when, { now: Date.now(), h24, monthFirst: MONTH_FIRST() }) : { when: null };
+      const got = t.when?.type === 'timer' ? newTimer(d.when) : d.when.trim() ? readWhen(d.when.slice(0, 200), { now: Date.now(), h24, monthFirst: MONTH_FIRST() }) : { when: null };
       if (got.unsure) return panel.send('told', { text: got.unsure === 'past' ? 'That time has already passed.' : 'I don’t know that time. Try “every weekday at 9”.', bad: true });
       patch.when = got.when;
     }
@@ -262,7 +263,7 @@ module.exports = (ctx) => {
       box?.close();
     },
   };
-  agent.tasks = {
+  require('../packs/tasks').tasks = {
     named: (title) => list.open().find((t) => t.title.toLowerCase() === String(title).toLowerCase()) || null,
     titles: () => list.open().map((t) => `"${t.title}"`).slice(0, 25).join(', '),
     unattended: () => !!runner.current && !runner.current.asked,
@@ -286,6 +287,7 @@ module.exports = (ctx) => {
     // What rang before Bob was closed still waits for its answer.
     for (const t of list.items) if (t.rang && !t.done) runner.set(t.id, { state: 'ringing', text: `Since ${clockText(new Date(t.rang).getHours() * 60 + new Date(t.rang).getMinutes(), !h24)}`, at: t.rang });
     clock.start({ boot: true });
+    skill.warm();
   }, process.env.BOB_TEST ? 300 : START_MS);
   ctx.onQuit(() => {
     clearTimeout(starting);

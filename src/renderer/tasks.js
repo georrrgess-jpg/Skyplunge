@@ -140,7 +140,8 @@ function card(t) {
   const button = (text, channel, more = {}, main = false) => make('button', { type: 'button', className: main ? 'main' : '', textContent: text, onclick: () => send(channel, { id, ...more }) });
   function set(next) {
     task = next;
-    const v = next.live?.state || (next.last?.how === 'missed' && !next.done ? 'missed' : '');
+    const odd = next.done || next.live ? '' : next.last?.how;
+    const v = next.live?.state || (odd === 'missed' ? 'missed' : ['failed', 'unanswered'].includes(odd) && (!next.repeats || Date.now() - next.last.at < 12 * 3600e3) ? 'failed' : '');
     const keep = ['fresh', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
     el.className = ['card', next.kind, v, next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
     put(title, next.title);
@@ -167,12 +168,13 @@ function card(t) {
     extras.hidden = busy;
     for (const [b, what] of [[run, 'Do it now'], [bin, 'Delete'], [grip, 'Move, with the arrow keys or by dragging']]) b.setAttribute('aria-label', `${what}: ${next.title}`);
 
-    const want = v === 'ringing' ? `ring ${next.repeats}` : ['soon', 'missed'].includes(v) ? `${v} ${next.kind}` : '';
+    const want = v === 'ringing' ? `ring ${next.repeats}` : ['soon', 'missed', 'failed'].includes(v) ? `${v} ${next.kind}` : '';
     if (want !== buttons) {
       buttons = want;
       acts.replaceChildren(
         ...(v === 'ringing' ? [button(next.kind === 'timer' ? 'Stop' : 'Done', 'done', {}, true), button(next.kind === 'timer' ? '1 more minute' : '10 min', 'snooze', { ms: next.kind === 'timer' ? 60e3 : 600e3 }), button(next.kind === 'timer' ? '5 more' : '1 hour', 'snooze', { ms: next.kind === 'timer' ? 300e3 : 3600e3 })] : []),
         ...(v === 'soon' ? [button('Start now', 'now', {}, true), button('Not this time', 'skip')] : []),
+        ...(v === 'failed' ? [button('Try again', 'run')] : []),
         ...(v === 'missed' ? (next.kind === 'job' ? [button('Do it now', 'run', {}, true), button('Leave it', 'skip')] : [button('Done', 'done', {}, true), button('In an hour', 'snooze', { ms: 3600e3 })]) : []),
       );
     }
@@ -195,7 +197,7 @@ function card(t) {
     put(rest, b);
     line.hidden = !(a || b) || !!task.done;
     line.classList.toggle('late', task.last?.how === 'missed' && !task.live);
-    words.setAttribute('aria-label', `${task.title}. ${a}${b}${result.hidden ? '' : `. ${result.textContent}`}${task.done ? '' : '. Edit'}`);
+    words.setAttribute('aria-label', [task.title, `${a}${b}`, result.hidden ? '' : result.textContent, task.done ? '' : 'Edit'].filter(Boolean).join('. '));
     if (task.kind === 'timer') {
       const left = task.timer.ends ? task.timer.ends - Date.now() : task.timer.left;
       mark.firstChild.lastChild.style.strokeDashoffset = String(81.7 * (1 - Math.max(0, Math.min(1, left / task.timer.ms))));
@@ -215,7 +217,13 @@ function glide(change) {
   change();
   if (move) {
     const now = box.offsetHeight;
-    if (now !== tall) box.animate([{ height: `${tall}px` }, { height: `${now}px` }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    if (now !== tall) {
+      box.classList.add('gliding');
+      box.animate([{ height: `${tall}px` }, { height: `${now}px` }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = () => {
+        box.classList.remove('gliding');
+        edges();
+      };
+    }
     for (const [el, top] of before) {
       const by = el.isConnected ? top - el.getBoundingClientRect().top : 0;
       if (Math.abs(by) > 1 && el !== dragging?.el) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
@@ -622,13 +630,13 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
   report();
   if (opening) {
     $('scroll').scrollTop = 0;
-    requestAnimationFrame(() => root.classList.add('shown'));
-  }
+    requestAnimationFrame(() => {
+      root.classList.add('shown');
+      if (keyboard) $('text').focus(); // nothing takes the focus before it can be seen
+    });
+  } else if (keyboard) $('text').focus();
+  if (keyboard) byKeys = true;
   point();
-  if (keyboard) {
-    byKeys = true;
-    $('text').focus();
-  }
 });
 on('hide', () => {
   shown = byKeys = false;

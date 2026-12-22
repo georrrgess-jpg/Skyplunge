@@ -35,6 +35,16 @@ class TaskSkill {
     };
   }
 
+  /** Patterns are made ready when they are first used, which would cost the first request a tenth of a second. */
+  warm() {
+    const todo = ['remind me to call Sam at 3', 'create a task to check my email every weekday at 9', 'every other day at noon open Chrome', 'what is on my list', 'move the call to tomorrow at 5', 'set a timer for 10 minutes', 'why is the sky blue'];
+    const next = () => {
+      understand(todo.pop(), this.context());
+      if (todo.length) setTimeout(next, 30);
+    };
+    next();
+  }
+
   /** For session.use(): null, or what to do about it. */
   match(text) {
     if (this.runner?.submitting) return null; // Bob is reading a task to himself

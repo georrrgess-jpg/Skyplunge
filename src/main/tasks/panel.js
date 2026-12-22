@@ -37,7 +37,7 @@ function placeFor(spot, displays, bar) {
   return { x: Math.round(x), y: Math.round(y), max: Math.min(MOST, w.y + w.height - Math.round(y) - EDGE), display };
 }
 
-/** Events: closed() */
+/** Events: opening(), closed() */
 class Panel extends EventEmitter {
   /**
    * @param deps { ctx, list, ringing: () => whether something waits for an answer, busy: () => whether something is going on, here: () => whether somebody is there }
@@ -81,6 +81,12 @@ class Panel extends EventEmitter {
   began() {
     this.ready = true;
     this.onReady.splice(0).forEach((fn) => fn());
+    if (this.shown) return;
+    // The first time a window is drawn takes longest, so that happens now, with nothing to see on it.
+    this.place();
+    this.win.showInactive();
+    this.top();
+    this.leaving = setTimeout(() => this.win.isDestroyed() || this.win.hide(), 400);
   }
 
   place() {
@@ -114,6 +120,7 @@ class Panel extends EventEmitter {
     clearTimeout(this.leaving);
     if (!this.shown) {
       this.shown = true;
+      this.emit('opening');
       this.place();
       this.win.showInactive();
       this.top();
@@ -203,16 +210,18 @@ class Panel extends EventEmitter {
     if (this.drag || !this.shown) return;
     const p = this.ctx.screen.getCursorScreenPoint();
     const d = { dx: p.x - this.at.x, dy: p.y - this.at.y };
-    d.timer = setInterval(() => {
+    d.follow = () => {
       const now = this.ctx.screen.getCursorScreenPoint();
       if (now.x - d.dx !== this.at.x || now.y - d.dy !== this.at.y) this.moveTo(now.x - d.dx, now.y - d.dy);
-    }, 8);
+    };
+    d.timer = setInterval(d.follow, 8);
     this.drag = d;
   }
 
   drop() {
     if (!this.drag) return;
     clearInterval(this.drag.timer);
+    this.drag.follow();
     this.drag = null;
     this.keep();
   }
