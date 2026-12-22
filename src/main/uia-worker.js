@@ -1,7 +1,10 @@
 'use strict';
-// Asks Windows UI Automation what is really under a point, and whether the
-// focused box is a password field. It runs in a worker because a frozen app
-// can make these calls hang.
+// Talks to Windows UI Automation: what is under a point, whether the focused
+// box is a password field, and everything in a window that can be pressed or
+// typed in. It runs in a worker because a frozen app can make these calls hang.
+//
+// Asking an app for one property is a round trip to that app. A "cache request"
+// brings the properties of everything found along in a single trip.
 const { parentPort } = require('worker_threads');
 const koffi = require('koffi');
 
@@ -14,21 +17,24 @@ const SysAllocString = oleaut32.func('void * __stdcall SysAllocString(str16 s)')
 const SysStringLen = oleaut32.func('uint32 __stdcall SysStringLen(void *s)');
 
 // A VARIANT holding a 32-bit integer; 24 bytes on 64-bit Windows.
-const VARIANT = koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uint16', value: 'int64', pad: 'int64' });
-const RECT = koffi.struct('UIA_RECT', { left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' });
+koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uint16', value: 'int64', pad: 'int64' });
+koffi.struct('UIA_POINT', { x: 'int32', y: 'int32' });
 const FromHandle = koffi.proto('int32 __stdcall UiaFromHandle(void *self, intptr hwnd, _Out_ void **el)');
 const PropertyIs = koffi.proto('int32 __stdcall UiaPropertyIs(void *self, int32 id, UIA_VARIANT value, _Out_ void **condition)');
 const NameIs = koffi.proto('int32 __stdcall UiaNameIs(void *self, int32 id, UIA_VARIANT value, int32 flags, _Out_ void **condition)');
-const FindAll = koffi.proto('int32 __stdcall UiaFindAll(void *self, int32 scope, void *condition, _Out_ void **found)');
+const Join = koffi.proto('int32 __stdcall UiaJoin(void *self, void *a, void *b, _Out_ void **condition)');
+const FindCached = koffi.proto('int32 __stdcall UiaFindCached(void *self, int32 scope, void *condition, void *request, _Out_ void **found)');
 const GetElement = koffi.proto('int32 __stdcall UiaGetElement(void *self, int32 i, _Out_ void **el)');
-const GetRect = koffi.proto('int32 __stdcall UiaGetRect(void *self, _Out_ UIA_RECT *r)');
-const PT = koffi.struct('UIA_POINT', { x: 'int32', y: 'int32' });
-const FromPoint = koffi.proto('int32 __stdcall UiaFromPoint(void *self, UIA_POINT pt, _Out_ void **el)');
-const Focused = koffi.proto('int32 __stdcall UiaFocused(void *self, _Out_ void **el)');
-const GetStr = koffi.proto('int32 __stdcall UiaGetStr(void *self, _Out_ void **s)');
-const GetInt = koffi.proto('int32 __stdcall UiaGetInt(void *self, _Out_ int32 *v)');
+const FromPoint = koffi.proto('int32 __stdcall UiaFromPoint(void *self, UIA_POINT pt, void *request, _Out_ void **el)');
+const Related = koffi.proto('int32 __stdcall UiaRelated(void *self, void *el, void *request, _Out_ void **out)');
+const FromOne = koffi.proto('int32 __stdcall UiaFromOne(void *self, void *given, _Out_ void **out)');
+const GetObject = koffi.proto('int32 __stdcall UiaGetObject(void *self, _Out_ void **out)');
 const GetPattern = koffi.proto('int32 __stdcall UiaGetPattern(void *self, int32 id, _Out_ void **pattern)');
 const GetText = koffi.proto('int32 __stdcall UiaGetText(void *self, int32 max, _Out_ void **s)');
+const Into = koffi.proto('int32 __stdcall UiaInto(void *self, void *out)'); // a number, a rectangle or a string pointer
+const PropertyInto = koffi.proto('int32 __stdcall UiaPropertyInto(void *self, int32 id, void *variant)');
+const Give = koffi.proto('int32 __stdcall UiaGive(void *self, int32 value)');
+const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
 function guid(s) {
@@ -41,25 +47,50 @@ function guid(s) {
   return b;
 }
 
-// vtable slots from UIAutomationClient.h
-const AUTOMATION = { ElementFromHandle: 6, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, ElementFromPoint: 7, GetFocusedElement: 8 };
+// vtable slots, counted off in UIAutomationClient.h
+const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFocusedElementBuildCache: 12, ControlViewWalker: 14, CreateCacheRequest: 20, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, And: 25, Or: 28, Not: 31 };
+const REQUEST = { AddProperty: 3, PutMode: 11 };
+const ARRAY = { Length: 3, GetElement: 4 };
+const WALKER = { ParentBuildCache: 9 };
 const TEXT = { DocumentRange: 7, GetText: 12 }; // IUIAutomationTextPattern, IUIAutomationTextRange
-const ELEMENT = { FindAll: 6, GetCurrentPattern: 16, BoundingRectangle: 43, ControlType: 21, Name: 23, IsEnabled: 28, IsPassword: 35, IsOffscreen: 38 };
+const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CachedPropertyValue: 12, CurrentPattern: 16 };
+const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
+const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022;
+const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30070, MODAL = 30077, SELECTED = 30079, TOGGLE = 30086, HEADING = 30173, DIALOG = 30174;
+const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
+const DESCENDANTS = 4;
+
+const EDIT = 50004, WORDS = 50020, ROW = 50029, DOCUMENT = 50030, WINDOW = 50032;
+// Button, check box, drop-down, edit box, link, list item, menu item, radio button, slider, spinner, tab, tree item, split button, column header.
+const PRESSED = [50000, 50002, 50003, EDIT, 50005, 50007, 50011, 50013, 50015, 50016, 50019, 50024, 50031, 50035];
+// Web pages and home-made programs also press these: picture, text, custom, group, pane.
+const LOOSE = [50006, WORDS, 50025, 50026, 50033];
+
+const tables = new Map(); // decoded functions by class, as looking them up takes longer than calling them
 function method(obj, slot, proto) {
-  const vtable = koffi.decode(obj, 'void *');
-  return koffi.decode(koffi.decode(vtable, slot * 8, 'void *'), proto);
+  const table = koffi.decode(obj, 'void *');
+  let functions = tables.get(table);
+  if (!functions) tables.set(table, (functions = []));
+  return (functions[slot] ||= koffi.decode(koffi.decode(table, slot * 8, 'void *'), proto));
 }
 
 const release = (obj) => method(obj, 2, Release)(obj);
 
-function readString(el, slot) {
+/** Calls something that hands back an object, or returns null. */
+function get(obj, slot, proto, ...args) {
   const out = [null];
-  if (method(el, slot, GetStr)(el, out) !== 0 || !out[0]) return '';
-  const n = SysStringLen(out[0]);
-  const text = n ? String.fromCharCode(...koffi.decode(out[0], koffi.array('uint16', Math.min(n, 200)))) : '';
-  SysFreeString(out[0]);
-  return text;
+  return method(obj, slot, proto)(obj, ...args, out) === 0 && out[0] ? out[0] : null;
+}
+
+/** Runs `fn` with an object and lets go of it afterwards, whatever happens. */
+function using(obj, fn, otherwise = null) {
+  if (!obj) return otherwise;
+  try {
+    return fn(obj);
+  } finally {
+    release(obj);
+  }
 }
 
 function takeString(s) {
@@ -70,143 +101,302 @@ function takeString(s) {
   return text;
 }
 
+const answer = Buffer.alloc(24);
+const read = (obj, slot) => method(obj, slot, Into)(obj, answer) === 0;
+const readInt = (obj, slot) => (read(obj, slot) ? answer.readInt32LE(0) : 0);
+
+function readString(obj, slot, most = 300) {
+  answer.fill(0);
+  const s = read(obj, slot) && answer.readBigUInt64LE(0);
+  return s ? takeString(s).slice(0, most) : '';
+}
+
+function readRect(obj, slot) {
+  if (!read(obj, slot)) return { x: 0, y: 0, w: 0, h: 0 };
+  const [left, top, right, bottom] = [0, 4, 8, 12].map((o) => answer.readInt32LE(o));
+  return { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2), w: right - left, h: bottom - top };
+}
+
+/** A property that came along with the search: a number, some text, or null. */
+function property(el, id) {
+  answer.fill(0);
+  if (method(el, ELEMENT.CachedPropertyValue, PropertyInto)(el, id, answer) !== 0) return null;
+  const kind = answer.readUInt16LE(0);
+  if (kind === 3) return answer.readInt32LE(8);
+  if (kind === 11) return answer.readInt16LE(8) ? 1 : 0;
+  if (kind === 5) return answer.readDoubleLE(8);
+  const s = kind === 8 && answer.readBigUInt64LE(8);
+  return s ? takeString(s) : null;
+}
+
+const variant = (vt, value) => ({ vt, r1: 0, r2: 0, r3: 0, value, pad: 0 });
+const number = (n) => variant(3, n), truth = (yes) => variant(11, yes ? 0xffff : 0);
+
+// What an older Windows does not know gives null, and is left out.
+// Putting conditions together uses them up: the result keeps them alive.
+const where = (id, value) => get(uia, AUTOMATION.CreatePropertyCondition, PropertyIs, id, value);
+const isType = (t) => where(TYPE, number(t));
+const not = (a) => using(a, () => get(uia, AUTOMATION.Not, FromOne, a));
+function join(slot, a, b) {
+  if (!a || !b) return a || b;
+  return using(a, () => using(b, () => get(uia, slot, Join, a, b)));
+}
+const both = (a, b) => join(AUTOMATION.And, a, b);
+const either = (list) => list.reduce((a, b) => join(AUTOMATION.Or, a, b), null);
+
+// Conditions and requests that are always the same are made once and kept.
+const kept = new Map();
+function once(key, make) {
+  if (!kept.has(key)) kept.set(key, make());
+  return kept.get(key);
+}
+
+/** @param live false when the elements will only be read, which is quicker */
+function request(key, properties, live = true) {
+  return once(`request ${key}`, () => {
+    const r = get(uia, AUTOMATION.CreateCacheRequest, GetObject);
+    for (const p of properties) method(r, REQUEST.AddProperty, Give)(r, p);
+    if (!live) method(r, REQUEST.PutMode, Give)(r, 0);
+    return r;
+  });
+}
+const basics = () => request('basics', BASICS);
+const inView = () => where(OFFSCREEN, truth(false));
+const isDialog = () => either([where(DIALOG, truth(true)), where(MODAL, truth(true))]);
+
+/** What an outline is made of. The kind comes first, as it is the cheapest to check. */
+function outlined({ words, rows }) {
+  return once(`outlined ${!!words} ${!!rows}`, () => {
+    const pressed = [...PRESSED, DOCUMENT, ...(rows ? [ROW] : []), ...(words ? [WORDS] : [])].map(isType);
+    const loose = both(either(LOOSE.map(isType)), where(INVOKES, truth(true)));
+    const titled = words ? null : not(where(HEADING, number(80050))); // without this, all text would come along
+    return both(either([...pressed, loose, titled && both(isType(WORDS), titled), isDialog()]), inView());
+  });
+}
+
+/** Runs `fn` on everything below `root` that meets the condition, first to last. */
+function each(root, condition, wanted, most, fn) {
+  using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, condition, wanted), (found) => {
+    for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), most); i < n; i++) using(get(found, ARRAY.GetElement, GetElement, i), fn);
+  });
+}
+
+const window = (hwnd) => get(uia, AUTOMATION.ElementFromHandle, FromHandle, hwnd);
+const basic = (el) => ({ name: readString(el, CACHED.Name), type: readInt(el, CACHED.ControlType), ...readRect(el, CACHED.BoundingRectangle) });
+
+const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
+
+/** Everything about one found element that an outline can use. */
+function detail(el) {
+  const r = basic(el), { type } = r;
+  if (r.w < 1 || r.h < 1) return null;
+  if (readInt(el, CACHED.HasFocus)) r.focused = true;
+  if (readInt(el, CACHED.IsPassword)) r.password = true;
+  if (!readInt(el, CACHED.IsEnabled)) r.off = true;
+  if (VALUED.has(type) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
+  if (type === 50015) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
+  if (TOGGLES.has(type)) r.toggle = property(el, TOGGLE) ?? 2;
+  if (OPENS.has(type)) r.open = property(el, OPEN) ?? 3;
+  if (CHOSEN.has(type)) r.selected = property(el, SELECTED) === 1;
+  if (type === WORDS) {
+    r.heading = (property(el, HEADING) || 80050) - 80050;
+    r.presses = property(el, INVOKES) === 1;
+  }
+  if (type === WINDOW || LOOSE.includes(type)) r.dialog = property(el, DIALOG) === 1 || property(el, MODAL) === 1;
+  return r;
+}
+
+const place = (r) => `${r.type} ${r.name} ${r.x} ${r.y} ${r.w} ${r.h}`;
+
+/** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
+function outline(hwnd, popups, { words, rows, most = 700 }) {
+  const all = request('outline', [...BASICS, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES], false);
+  const gather = (root, options, front) => {
+    const out = [];
+    each(root, outlined(options), all, most, (el) => {
+      const r = detail(el);
+      if (r) out.push(front ? { ...r, front } : r);
+    });
+    return out;
+  };
+  const above = popups.flatMap((h) => using(window(h), (root) => gather(root, { words: true, rows: true }, true), []));
+  return using(window(hwnd), (root) => {
+    const rest = gather(root, { words, rows });
+    let inside = [];
+    if (rest.some((r) => r.dialog)) {
+      using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, once('dialogs', () => both(isDialog(), inView())), basics()), (found) => {
+        // Later ones lie on top of earlier ones.
+        for (let i = readInt(found, ARRAY.Length) - 1; i >= 0 && !inside.length; i--) using(get(found, ARRAY.GetElement, GetElement, i), (el) => (inside = gather(el, { words: true, rows: true }, true)));
+      });
+    }
+    const front = new Set([...above, ...inside].map(place));
+    return [...above, ...inside, ...rest.filter((r) => !front.has(place(r)))];
+  });
+}
+
+/** Everything in these windows whose name is, or contains, one of `names`. What must be scrolled to first is marked as away. */
+function named(hwnds, names, partly) {
+  const IGNORE_CASE = 1, SUBSTRING = 2;
+  const called = names.map((name) => {
+    const text = SysAllocString(name);
+    try {
+      return get(uia, AUTOMATION.CreatePropertyConditionEx, NameIs, NAME, variant(8, text), partly && name.length > 2 ? IGNORE_CASE | SUBSTRING : IGNORE_CASE);
+    } finally {
+      SysFreeString(text);
+    }
+  });
+  const out = [];
+  using(either(called), (wanted) => {
+    for (const hwnd of hwnds) {
+      using(window(hwnd), (root) =>
+        each(root, wanted, basics(), 150, (el) => {
+          const r = basic(el);
+          if (r.w < 4 || r.h < 4 || !readInt(el, CACHED.IsEnabled)) return;
+          if (readInt(el, CACHED.IsOffscreen)) r.away = true;
+          out.push(r);
+        }),
+      );
+    }
+  });
+  return out;
+}
+
+const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scroll: 10017, legacy: 10018 };
+const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
+
+/** Does something to one element without the mouse: 'scroll' to it, 'focus' it or 'press' it. Returns how, or ''. */
+function act(hwnds, { name, type, x, y }, how) {
+  const same = isType(type);
+  let best = null;
+  try {
+    for (const hwnd of hwnds) {
+      using(window(hwnd), (root) =>
+        using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, same, basics()), (found) => {
+          for (let i = 0, n = readInt(found, ARRAY.Length); i < n; i++) {
+            const el = get(found, ARRAY.GetElement, GetElement, i);
+            if (!el) continue;
+            const r = basic(el);
+            const far = r.name === name && readInt(el, CACHED.IsEnabled) ? Math.hypot(r.x - x, r.y - y) : Infinity;
+            if (far < (best ? best.far : Infinity)) {
+              if (best) release(best.el);
+              best = { el, far };
+            } else release(el);
+          }
+        }),
+      );
+      if (best) break;
+    }
+    if (!best || best.far > 12) return ''; // it has moved, so it may be another one by now
+    if (how === 'focus') return method(best.el, ELEMENT.SetFocus, Do)(best.el) === 0 ? 'focus' : '';
+    for (const way of how === 'scroll' ? ['scroll'] : ['invoke', 'toggle', 'select', 'expand']) {
+      const done = using(pattern(best.el, PATTERNS[way]), (p) => {
+        const open = way === 'expand' && readInt(p, 5) === 1; // then it is slot 4, collapse
+        return method(p, open ? 4 : 3, Do)(p) === 0;
+      });
+      if (done) return way;
+    }
+    return '';
+  } finally {
+    if (best) release(best.el);
+    if (same) release(same);
+  }
+}
+
+/** Tabs in the strip at the top of a window: [{ name, x, y }] at their centres. */
+function tabs(hwnd, bottom) {
+  const out = [];
+  using(window(hwnd), (root) =>
+    each(root, once('tabs', () => isType(50019)), basics(), 200, (el) => {
+      const r = basic(el);
+      // Web pages have "tabs" too; only the strip above the page counts.
+      if (r.w > 12 && r.y + r.h / 2 <= bottom) out.push({ name: r.name, x: r.x, y: r.y });
+    }),
+  );
+  return out;
+}
+
+const BUTTONS = new Set([50000, 50011, 50031]), INSIDES = new Set([50006, WORDS, 50025, 50026]);
+
+/** What is at a point. When that is the text or picture inside a button, `button` is the name of the button. */
+function at(x, y) {
+  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, basics()), (el) => {
+    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+    if (INSIDES.has(r.type)) r.button = holder(el, 3);
+    return r;
+  });
+}
+
+function holder(el, levels) {
+  const walker = levels && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+  if (!walker) return '';
+  return using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => (BUTTONS.has(readInt(up, CACHED.ControlType)) ? readString(up, CACHED.Name) : holder(up, levels - 1)), '');
+}
+
+/** What has the keyboard. @param value also what is written in it, unless it is a password */
+function focus(value) {
+  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
+    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+    if (value && !r.password) r.value = valueOf(el);
+    return r;
+  });
+}
+
 /** All the text an element shares through its text pattern, or ''. */
 function patternText(el, max) {
-  const pattern = [null], range = [null], s = [null];
-  try {
-    if (method(el, ELEMENT.GetCurrentPattern, GetPattern)(el, 10014, pattern) !== 0 || !pattern[0]) return '';
-    if (method(pattern[0], TEXT.DocumentRange, Focused)(pattern[0], range) !== 0 || !range[0]) return '';
-    if (method(range[0], TEXT.GetText, GetText)(range[0], max < 0 ? -1 : max, s) !== 0 || !s[0]) return '';
-    const text = takeString(s[0]);
+  return using(pattern(el, PATTERNS.text), (p) => using(get(p, TEXT.DocumentRange, GetObject), (range) => {
+    const s = get(range, TEXT.GetText, GetText, max < 0 ? -1 : max);
+    const text = s ? takeString(s) : '';
     return max < 0 ? text.slice(max) : text;
-  } finally {
-    for (const o of [range[0], pattern[0]]) if (o) release(o);
-  }
+  }, ''), '');
 }
 
-/** The value of an older control that has no text pattern, such as a plain edit box, or ''. */
-function valueText(el) {
-  for (const [id, slot] of [[10002, 4], [10018, 8]]) { // value pattern, legacy pattern
-    const pattern = [null], s = [null];
-    try {
-      if (method(el, ELEMENT.GetCurrentPattern, GetPattern)(el, id, pattern) !== 0 || !pattern[0]) continue;
-      const text = method(pattern[0], slot, GetStr)(pattern[0], s) === 0 && s[0] ? takeString(s[0]) : '';
-      if (text.trim()) return text;
-    } finally {
-      if (pattern[0]) release(pattern[0]);
-    }
+/** What is written in an older control that has no text pattern, such as a plain edit box, or null when it doesn't say. */
+function valueOf(el) {
+  let empty = null;
+  for (const [id, slot] of [[PATTERNS.value, 4], [PATTERNS.legacy, 8]]) {
+    const text = using(pattern(el, id), (p) => {
+      const s = get(p, slot, GetObject);
+      return s ? takeString(s) : '';
+    });
+    if (text?.trim()) return text;
+    empty ??= text;
   }
-  return '';
+  return empty;
 }
 
-/** Runs `use` on what is inside `root` and has this property value, biggest first. */
-function largest(root, property, value, use) {
-  const condition = [null], found = [null], kept = [];
+/** Runs `use` on what is inside `root` and meets this condition, biggest first. */
+function largest(root, condition, use) {
+  const all = [];
   try {
-    if (method(uia, AUTOMATION.CreatePropertyCondition, PropertyIs)(uia, property, value, condition) !== 0) return '';
-    if (method(root, ELEMENT.FindAll, FindAll)(root, 4, condition[0], found) !== 0 || !found[0]) return '';
-    for (let i = 0, n = Math.min(readInt(found[0], 3), 60); i < n; i++) {
-      const el = [null], r = {};
-      if (method(found[0], 4, GetElement)(found[0], i, el) !== 0 || !el[0]) continue;
-      const shown = method(el[0], ELEMENT.BoundingRectangle, GetRect)(el[0], r) === 0 && !readInt(el[0], ELEMENT.IsOffscreen);
-      kept.push({ el: el[0], area: shown ? (r.right - r.left) * (r.bottom - r.top) : 0 });
-    }
-    kept.sort((a, b) => b.area - a.area);
-    for (const { el, area } of kept) {
-      const text = area > 0 && !readInt(el, ELEMENT.IsPassword) && use(el);
+    using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, condition, basics()), (found) => {
+      for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), 60); i < n; i++) {
+        const el = get(found, ARRAY.GetElement, GetElement, i);
+        if (!el) continue;
+        const r = readRect(el, CACHED.BoundingRectangle);
+        all.push({ el, area: readInt(el, CACHED.IsOffscreen) ? 0 : r.w * r.h });
+      }
+    });
+    all.sort((a, b) => b.area - a.area);
+    for (const { el, area } of all) {
+      const text = area > 0 && !readInt(el, CACHED.IsPassword) && use(el);
       if (text) return text;
     }
     return '';
   } finally {
-    for (const { el } of kept) release(el);
-    for (const o of [found[0], condition[0]]) if (o) release(o);
+    for (const { el } of all) release(el);
   }
 }
 
 /** The text of the page or document in a window: its beginning, or with `tail` its end. */
 function textOf(hwnd, tail, max = tail ? -120000 : 120000) {
-  const root = [null];
-  if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return '';
-  const int = (value) => ({ vt: 3, r1: 0, r2: 0, r3: 0, value, pad: 0 });
-  const yes = { vt: 11, r1: 0, r2: 0, r3: 0, value: 0xffff, pad: 0 };
   const use = (el) => {
     const text = patternText(el, max);
-    return text.trim() ? text : valueText(el);
+    return text.trim() ? text : valueOf(el) || '';
   };
-  try {
+  const kind = (t) => once(`type ${t}`, () => isType(t));
+  return using(window(hwnd), (root) =>
     // A document first, then an edit box, then anything that shares text, such as a terminal.
-    return largest(root[0], 30003, int(50030), use) || largest(root[0], 30003, int(50004), use) || largest(root[0], 30040, yes, use);
-  } finally {
-    release(root[0]);
-  }
-}
-
-function readInt(el, slot) {
-  const out = [0];
-  return method(el, slot, GetInt)(el, out) === 0 ? out[0] : 0;
-}
-
-/** Tabs in the strip at the top of a window: [{ name, x, y }] at their centres. */
-function tabs(hwnd, bottom) {
-  const root = [null], condition = [null], found = [null];
-  if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return [];
-  const out = [];
-  try {
-    const TAB_ITEM = 50019, CONTROL_TYPE = 30003, VT_I4 = 3, DESCENDANTS = 4;
-    if (method(uia, AUTOMATION.CreatePropertyCondition, PropertyIs)(uia, CONTROL_TYPE, { vt: VT_I4, r1: 0, r2: 0, r3: 0, value: TAB_ITEM, pad: 0 }, condition) !== 0) return [];
-    if (method(root[0], ELEMENT.FindAll, FindAll)(root[0], DESCENDANTS, condition[0], found) !== 0 || !found[0]) return [];
-    const n = readInt(found[0], 3);
-    for (let i = 0; i < Math.min(n, 120); i++) {
-      const el = [null];
-      if (method(found[0], 4, GetElement)(found[0], i, el) !== 0 || !el[0]) continue;
-      const r = {};
-      // Web pages have "tabs" too; only the strip above the page counts.
-      if (method(el[0], ELEMENT.BoundingRectangle, GetRect)(el[0], r) === 0 && r.right - r.left > 12 && r.bottom <= bottom) {
-        out.push({ name: readString(el[0], ELEMENT.Name), x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) });
-      }
-      release(el[0]);
-    }
-  } finally {
-    for (const o of [found[0], condition[0], root[0]]) if (o) release(o);
-  }
-  return out;
-}
-
-/** Everything in view inside a window whose name is, or else contains, one of `names`: [{ name, type, x, y, w, h, wanted }] */
-function named(hwnd, names, partly, types) {
-  const root = [null];
-  if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return [];
-  const NAME = 30005, VT_BSTR = 8, IGNORE_CASE = 1, SUBSTRING = 2, DESCENDANTS = 4;
-  const out = [];
-  try {
-    for (const wanted of names) {
-      const condition = [null], found = [null];
-      const text = SysAllocString(wanted);
-      try {
-        const value = { vt: VT_BSTR, r1: 0, r2: 0, r3: 0, value: koffi.address(text), pad: 0 };
-        if (method(uia, AUTOMATION.CreatePropertyConditionEx, NameIs)(uia, NAME, value, partly ? IGNORE_CASE | SUBSTRING : IGNORE_CASE, condition) !== 0) continue;
-        if (method(root[0], ELEMENT.FindAll, FindAll)(root[0], DESCENDANTS, condition[0], found) !== 0 || !found[0]) continue;
-        const n = Math.min(readInt(found[0], 3), 40);
-        for (let i = 0; i < n; i++) {
-          const el = [null];
-          if (method(found[0], 4, GetElement)(found[0], i, el) !== 0 || !el[0]) continue;
-          const r = {};
-          const shown = method(el[0], ELEMENT.BoundingRectangle, GetRect)(el[0], r) === 0 && r.right - r.left > 3 && r.bottom - r.top > 3;
-          if (shown && !readInt(el[0], ELEMENT.IsOffscreen) && readInt(el[0], ELEMENT.IsEnabled)) {
-            out.push({ name: readString(el[0], ELEMENT.Name), type: readInt(el[0], ELEMENT.ControlType), x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2), w: r.right - r.left, h: r.bottom - r.top, wanted });
-          }
-          release(el[0]);
-        }
-      } finally {
-        for (const o of [found[0], condition[0]]) if (o) release(o);
-        SysFreeString(text);
-      }
-      if (out.some((e) => types.includes(e.type) && (!partly || e.name.length < 60))) break; // the names come in order of preference
-    }
-  } finally {
-    release(root[0]);
-  }
-  return out;
+    largest(root, kind(DOCUMENT), use) || largest(root, kind(EDIT), use) || largest(root, once('has text', () => where(HAS_TEXT, truth(true))), use), '');
 }
 
 CoInitializeEx(null, 0);
@@ -214,24 +404,23 @@ const slot = [null];
 const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
-parentPort.on('message', ({ id, kind, x, y, hwnd, tail, bottom, names, partly, types }) => {
+const JOBS = {
+  point: (m) => at(m.x, m.y),
+  focus: (m) => focus(m.value),
+  tabs: (m) => tabs(m.hwnd, m.bottom),
+  text: (m) => textOf(m.hwnd, m.tail),
+  named: (m) => named(m.hwnds, m.names, m.partly),
+  outline: (m) => outline(m.hwnd, m.popups, m),
+  act: (m) => act(m.hwnds, m.target, m.how),
+};
+
+parentPort.on('message', (m) => {
   let result = null;
   try {
-    if (uia && kind === 'tabs') result = tabs(hwnd, bottom);
-    else if (uia && kind === 'text') result = textOf(hwnd, tail);
-    else if (uia && kind === 'named') result = named(hwnd, names, partly, types);
-    else if (uia) {
-      const out = [null];
-      const ok = kind === 'point' ? method(uia, AUTOMATION.ElementFromPoint, FromPoint)(uia, { x, y }, out) : method(uia, AUTOMATION.GetFocusedElement, Focused)(uia, out);
-      if (ok === 0 && out[0]) {
-        const el = out[0];
-        result = { name: readString(el, ELEMENT.Name), type: readInt(el, ELEMENT.ControlType), password: readInt(el, ELEMENT.IsPassword) !== 0 };
-        release(el);
-      }
-    }
+    if (uia) result = JOBS[m.kind](m);
   } catch (e) {
     result = { error: e.message };
   }
-  parentPort.postMessage({ id, result });
+  parentPort.postMessage({ id: m.id, result });
 });
 parentPort.postMessage({ ready: !!uia, hr });

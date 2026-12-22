@@ -1,0 +1,147 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { Outline, sort, pick, plain, nearby } = require('../src/main/outline');
+
+const BUTTON = 50000, CHECK = 50002, LIST = 50003, EDIT = 50004, LINK = 50005, PICTURE = 50006, ITEM = 50007, TAB = 50019, WORDS = 50020, GROUP = 50026, ROW = 50029, PAGE = 50030, WINDOW = 50032;
+/** One element as the worker reports it. x and y are its middle. */
+const el = (type, name, x, y, w = 80, h = 24, more = {}) => ({ name, type, x, y, w, h, ...more });
+const box = { x: 0, y: 0, width: 1200, height: 900, scale: 1 };
+const shot = { w: 600, h: 450, bounds: { x: 0, y: 0, width: 1200, height: 900 } };
+const names = (o) => o.items.map((i) => i.name);
+
+/** A web page with everything a real one reports twice. */
+const page = () => [
+  el(BUTTON, 'Minimize', 1080, 15, 40, 30), el(BUTTON, 'Close', 1175, 15, 40, 30),
+  el(TAB, 'Shop', 100, 15, 180, 30, { selected: true }), el(BUTTON, 'Back', 20, 50, 30, 30), el(EDIT, 'Address and search bar', 500, 50, 700, 30, { value: 'shop.example.com' }),
+  el(PAGE, 'Shop', 600, 485, 1200, 830),
+  el(WORDS, 'Your basket', 100, 120, 160, 30, { heading: 1 }),
+  el(LINK, 'Blue mug', 200, 180, 160, 24), el(WORDS, 'Blue mug', 200, 180, 150, 20, { heading: 0 }), el(PICTURE, 'Blue mug', 60, 180, 80, 80),
+  el(EDIT, 'Discount code', 200, 260, 200, 30, { value: '', focused: true }),
+  el(EDIT, 'Card pin', 500, 260, 200, 30, { password: true }),
+  el(CHECK, 'Gift wrap', 160, 300, 120, 20, { toggle: 1 }), el(CHECK, 'Newsletter', 460, 300, 120, 20, { toggle: 0 }),
+  el(LIST, 'Country', 200, 340, 200, 30, { value: 'France', open: 0 }),
+  el(BUTTON, 'Buy now', 200, 400, 120, 36), el(GROUP, 'Buy now', 200, 400, 110, 30),
+  el(BUTTON, 'Out of stock', 400, 400, 120, 36, { off: true }), el(BUTTON, '', 600, 400, 30, 30), el(BUTTON, 'Help', 200, 1400, 80, 30),
+];
+
+test('an outline lists what can be pressed or typed in, once each', () => {
+  const o = new Outline(page(), { box, browser: true });
+  assert.deepStrictEqual(names(o), ['Back', 'Address and search bar', 'Blue mug', 'Discount code', 'Card pin', 'Gift wrap', 'Newsletter', 'Country', 'Buy now']);
+  assert.deepStrictEqual(o.items.map((i) => i.id), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const buy = o.items.at(-1);
+  assert.deepStrictEqual([buy.type, buy.x, buy.y, buy.w, buy.h], [BUTTON, 200, 400, 120, 36]);
+});
+
+test('the text of an outline is short, in screenshot pixels, and says the state of things', () => {
+  const o = new Outline(page(), { box, browser: true });
+  const text = o.text(shot);
+  assert.match(text, /^3 Blue mug \[link\] 100,90$/m);
+  assert.match(text, /^4 Discount code \[field has cursor\] 100,130$/m);
+  assert.match(text, /^5 Card pin \[password field\]/m);
+  assert.match(text, /^6 Gift wrap \[checkbox on\]/m);
+  assert.match(text, /^7 Newsletter \[checkbox off\]/m);
+  assert.match(text, /^8 Country \[dropdown "France"\]/m);
+  assert.match(text, /^9 Buy now 100,200$/m);
+  assert.match(text, /^# Your basket\n3 Blue mug/m);
+  assert.match(text, /shop\.example\.com/);
+  assert.doesNotMatch(text, /Back|Minimize|Out of stock|Help/);
+  // Another way to turn screen pixels into the picture's.
+  assert.match(o.text(shot, (x, y) => ({ x: x / 4, y: y / 4 })), /^9 Buy now 50,100$/m);
+});
+
+test('a password is never in an outline', () => {
+  const o = new Outline([el(EDIT, 'Password', 100, 100, 200, 30, { password: true })], { box });
+  assert.strictEqual(o.items[0].value, undefined);
+  assert.strictEqual(o.items[0].password, true);
+});
+
+test('what a dialog holds comes first, with its words', () => {
+  const o = new Outline([
+    el(WORDS, 'Save your changes?', 600, 400, 200, 20, { heading: 0, front: true }), el(BUTTON, 'Save', 560, 450, 80, 30, { front: true }), el(BUTTON, "Don't save", 660, 450, 90, 30, { front: true }),
+    el(BUTTON, 'Save', 40, 40, 30, 30), el(WINDOW, 'Notepad', 600, 420, 400, 200, { dialog: true }),
+  ], { box });
+  assert.deepStrictEqual(names(o), ['Save', "Don't save", 'Save']);
+  assert.match(o.text(shot), /In front, "Save your changes\?":\n1 Save .*\n2 Don't save .*\nBehind it:\n3 Save/);
+  assert.strictEqual(pick(o.items, ['Save']).item.id, 1);
+});
+
+test('a full window stays under 500 tokens or so, keeps what matters and says what it left out', () => {
+  const inbox = [el(PAGE, 'Mail', 600, 485, 1200, 830), el(EDIT, 'Search mail', 500, 100, 500, 40, { value: '' }), el(BUTTON, 'Compose', 80, 160, 120, 50)];
+  for (let i = 0; i < 40; i++) inbox.push(el(ROW, `Person ${i} wrote about the plan for week ${i} and what is still missing from it`, 700, 200 + i * 17, 900, 16), el(CHECK, 'Select', 270, 200 + i * 17, 14, 14, { toggle: 0 }), el(BUTTON, 'Archive', 1100, 200 + i * 17, 14, 14), el(LINK, `Label ${i}`, 100, 200 + i * 17, 90, 14));
+  const text = new Outline(inbox, { box, browser: true }).text(shot);
+  assert.ok(text.length < 1700, `${text.length} characters`);
+  assert.match(text, /Search mail/);
+  assert.match(text, /Compose/);
+  assert.match(text, /Not listed: .*\d+ rows/);
+  assert.ok((text.match(/ Archive /g) || []).length <= 40);
+  assert.ok(new Outline(inbox, { box, browser: true, max: 30 }).items.length === 30);
+});
+
+test('a window that says nothing gives no text', () => {
+  assert.strictEqual(new Outline([], { box }).text(shot), '');
+  assert.strictEqual(new Outline([el(BUTTON, 'Elsewhere', 5000, 100)], {}).text(shot), '');
+});
+
+test('numbers count as handed out only once the text was made', () => {
+  let shown = null;
+  const o = new Outline(page(), { box, browser: true, onShown: (x) => (shown = x) });
+  assert.strictEqual(shown, null);
+  o.text(shot);
+  assert.strictEqual(shown, o);
+});
+
+const list = (...items) => items.map(([type, name, more], i) => ({ id: i + 1, type, name, x: 100, y: 50 + i * 40, w: 100, h: 30, ...more }));
+const picked = (items, ...wanted) => {
+  const r = pick(items, wanted);
+  return r?.item ? r.item.name : r ? `${r.many.length} fit` : null;
+};
+
+test('a name is understood however it is written', () => {
+  assert.strictEqual(plain('Okay'), plain('OK'));
+  assert.strictEqual(plain('Résumé…'), plain('resume'));
+  assert.strictEqual(plain('Log in'), plain('Login'));
+  assert.strictEqual(plain('E-mail'), plain('email'));
+  assert.strictEqual(plain('Bold (Ctrl+B)'), plain('bold'));
+  assert.strictEqual(plain('Save & close'), plain('save and close'));
+  assert.notStrictEqual(plain('+'), plain('-'));
+  const items = list([BUTTON, 'OK'], [BUTTON, 'Send now'], [EDIT, 'Search products'], [BUTTON, 'Bold (Ctrl+B)'], [LINK, 'Café menu']);
+  assert.strictEqual(picked(items, 'Okay'), 'OK');
+  assert.strictEqual(picked(items, 'send'), 'Send now');
+  assert.strictEqual(picked(items, 'the Send button'), 'Send now');
+  assert.strictEqual(picked(items, 'search box'), 'Search products');
+  assert.strictEqual(picked(items, 'bold'), 'Bold (Ctrl+B)');
+  assert.strictEqual(picked(items, 'cafe menu'), 'Café menu');
+  assert.strictEqual(picked(items, 'Next', 'ok'), 'OK');
+});
+
+test('a near name counts only when there is one, and never when it means the opposite', () => {
+  assert.strictEqual(picked(list([BUTTON, 'Send now'], [BUTTON, 'Send later']), 'send'), '2 fit');
+  assert.strictEqual(picked(list([BUTTON, 'Send'], [BUTTON, 'Send later']), 'send'), 'Send');
+  assert.strictEqual(picked(list([BUTTON, "Don't save"]), 'save'), null);
+  assert.strictEqual(picked(list([BUTTON, 'Do not allow']), 'allow'), null);
+  assert.strictEqual(picked(list([BUTTON, 'Cancel subscription']), 'subscription'), null);
+  assert.strictEqual(picked(list([BUTTON, 'Sender details']), 'send'), null);
+  assert.strictEqual(picked(list([BUTTON, 'Delete']), 'Select'), null);
+  assert.strictEqual(pick(list([BUTTON, 'Skip trial and subscribe']), ['Skip'], { exact: true }), null);
+});
+
+test('of several with one name, the one in front and the real button wins', () => {
+  assert.strictEqual(pick(list([BUTTON, 'Close'], [BUTTON, 'Close', { front: true }]), ['close']).item.id, 2);
+  assert.strictEqual(pick(list([WORDS, 'Reply'], [BUTTON, 'Reply']), ['reply']).item.id, 2);
+  assert.strictEqual(pick(list([BUTTON, 'Edit'], [BUTTON, 'Edit']), ['edit']).many.length, 2);
+  assert.strictEqual(pick(list([LINK, 'Downloads'], [TAB, 'Downloads']), ['downloads tab']).item.id, 2);
+});
+
+test('what comes closest is told when a name is not there', () => {
+  const items = list([BUTTON, 'Send later'], [BUTTON, 'Attach'], [LINK, 'Settings']);
+  assert.deepStrictEqual(nearby(items, ['Send message']).map((i) => i.name), ['Send later']);
+  assert.strictEqual(nearby(items, ['Zzz']).length, 3);
+});
+
+test('sorting is quick', () => {
+  const many = Array.from({ length: 600 }, (_, i) => el(i % 3 ? BUTTON : WORDS, `Thing ${i}`, (i * 37) % 1200, (i * 53) % 900, 60, 20, { heading: 0 }));
+  const t = Date.now();
+  sort(many, { box });
+  assert.ok(Date.now() - t < 150);
+});

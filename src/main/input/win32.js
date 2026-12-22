@@ -16,6 +16,7 @@ const MapVirtualKeyW = user32.func('uint32 __stdcall MapVirtualKeyW(uint32 code,
 const GetForegroundWindow = user32.func('intptr __stdcall GetForegroundWindow()');
 const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr hwnd)');
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _Out_ uint16 *buf, int max)');
+const GetClassNameW = user32.func('int __stdcall GetClassNameW(intptr hwnd, _Out_ uint16 *buf, int max)');
 const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr hwnd)');
 const IsIconic = user32.func('bool __stdcall IsIconic(intptr hwnd)');
 const ShowWindow = user32.func('bool __stdcall ShowWindow(intptr hwnd, int cmd)');
@@ -151,11 +152,12 @@ const WATCHED = [];
 for (let vk = 0x08; vk <= 0xde; vk++) if (vk !== 0x1b && !(vk >= 0xa6 && vk <= 0xb9)) WATCHED.push(vk);
 const anyKeyDown = () => isDown(1) || isDown(2) || WATCHED.some(isDown);
 
-function titleOf(hwnd) {
+function titleOf(hwnd, ask = GetWindowTextW) {
   const buf = new Uint16Array(256);
-  const n = GetWindowTextW(hwnd, buf, 256);
+  const n = ask(hwnd, buf, 256);
   return String.fromCharCode(...buf.subarray(0, n));
 }
+const classOf = (hwnd) => titleOf(hwnd, GetClassNameW);
 
 // Windows keeps some invisible windows "visible", such as Start and Search.
 function isCloaked(hwnd) {
@@ -206,6 +208,27 @@ function listWindows() {
   return out;
 }
 
+/** The window in front as listWindows() gives it, without going through all the others. */
+function frontWindow() {
+  const id = GetForegroundWindow(), title = titleOf(id), pid = pidOf(id);
+  if (!title || title === 'Program Manager' || pid === GetCurrentProcessId() || GetWindowLongW(id, -20) & 0x80) return undefined;
+  return { id, title, exe: exeOf(pid), minimized: false, front: true };
+}
+
+// Tool tips, and the taskbar and desktop, which belong to the same program as File Explorer.
+const NO_POPUP = /tooltip|^Shell_|^Progman$|^WorkerW$|^SysShadow$|^TopLevelWindowForOverflow/i;
+
+/** Menus, drop-down lists and the like that a program has put on top of one of its windows, topmost first. */
+function popupsOver(id) {
+  const pid = pidOf(id), out = [];
+  for (let h = GetTopWindow(0), i = 0; h && Number(h) !== Number(id) && i < 400 && out.length < 4; h = GetWindow(h, 2), i++) {
+    if (!IsWindowVisible(h) || pidOf(h) !== pid || GetWindowLongW(h, -20) & 0x20 || isCloaked(h)) continue; // 0x20: the mouse goes right through it
+    const { width, height } = windowInfo(h);
+    if (width >= 24 && height >= 16 && !NO_POPUP.test(classOf(h))) out.push(h);
+  }
+  return out;
+}
+
 function focusWindow(id) {
   if (IsIconic(id)) ShowWindow(id, 9);
   if (Number(GetForegroundWindow()) === Number(id)) return true;
@@ -228,4 +251,4 @@ function windowInfo(id) {
   return { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1], scale: (GetDpiForWindow(id) || 96) / 96 };
 }
 
-module.exports = { exeOfWindow, fineTimers, closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
