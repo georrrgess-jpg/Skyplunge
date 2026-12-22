@@ -90,7 +90,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     let t = Date.now();
     await talk.submit('Open YouTube in Chrome.');
     const said = Date.now() - t;
-    let ok = await until(() => /youtube/i.test(front()?.title || ''), 12000);
+    let ok = await until(() => /youtube/i.test(front()?.title || ''), 25000); // the network there can be slow
     check('a brand new Chrome goes straight to YouTube', ok, `${Date.now() - t} ms, done talking after ${said} ms, front: ${front()?.title}`);
     if (!ok) console.log(`note  ${JSON.stringify({ captions, report: agent.lastReport, windows: input.listWindows(), chromes: execFileSync('tasklist', ['/FI', 'IMAGENAME eq chrome.exe']).toString().split('\n').length, states })}`);
     await photo('youtube');

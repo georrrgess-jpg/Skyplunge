@@ -194,7 +194,7 @@ class Uia {
    *          One with `away` set has to be scrolled to first; `near` when only a part of its name fits.
    */
   async find(hwnd, names, { exact = false, types = null } = {}) {
-    const all = await this.scout.ask({ kind: 'named', hwnds: this.layers(hwnd), names, partly: !exact }, 1500);
+    const all = await this.scout.ask({ kind: 'named', hwnds: this.layers(hwnd), names, partly: !exact }, this.running?.hwnd === hwnd ? 4000 : 1500); // a program that is busy listing all it holds answers this after that
     if (!Array.isArray(all)) return null;
     for (const partly of exact ? [false] : [false, true]) {
       for (const away of [false, true]) {

@@ -70,8 +70,43 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   panel.type = function (on, o) { seenBy.push(`type ${on}`); return type.call(this, on, o); };
   await go(x - panel.rect.x, y - panel.rect.y);
   check('the panel feels the user’s mouse', panel.over);
+  const events = [], hear = (_e, i) => /mouse(?:Down|Up)/i.test(i.type) && events.push(`${i.type} ${i.x},${i.y}`);
+  panel.win.webContents.on('input-event', hear);
+  /** Which window takes the click, and whether another way of getting ready for it helps. */
+  const why = async () => {
+    const koffi = require('koffi'), user32 = koffi.load('user32.dll');
+    const POINT = koffi.struct('BobTestPoint', { x: 'long', y: 'long' });
+    const from = user32.func('intptr __stdcall WindowFromPoint(BobTestPoint p)'), top = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 flags)');
+    const style = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, int index)'), cls = user32.func('int __stdcall GetClassNameW(intptr hwnd, _Out_ uint16 *s, int n)'), text = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _Out_ uint16 *s, int n)');
+    void POINT;
+    const read = (fn, h) => { const b = new Uint16Array(120); return String.fromCharCode(...b.subarray(0, fn(h, b, 120))); };
+    const tell = (h) => `${h} "${read(text, h)}" ${read(cls, h)} style ${(style(h, -20) >>> 0).toString(16)}`;
+    const own = Number(panel.win.getNativeWindowHandle().readBigUInt64LE());
+    const state = () => { const at = backend.cursor(), h = Number(from(at)); return `at ${at.x},${at.y} is ${tell(h)}, in ${tell(Number(top(h, 2)))}; the panel is ${tell(own)}, over ${panel.over}, bounds ${JSON.stringify(panel.win.getBounds())}; heard ${events.splice(0).join(' ') || 'nothing'}`; };
+    console.log(`note  1 as it was: ${state()}`);
+    await sleep(1200);
+    await click();
+    console.log(`note  2 after a while: ${state()}, typing ${panel.typing}`);
+    panel.win.setIgnoreMouseEvents(true);
+    await sleep(60);
+    panel.win.setIgnoreMouseEvents(false);
+    await sleep(60);
+    await click();
+    console.log(`note  3 let through once more: ${state()}, typing ${panel.typing}`);
+    panel.win.setFocusable(true);
+    await sleep(60);
+    await click();
+    console.log(`note  4 focusable: ${state()}, typing ${panel.typing}`);
+    for (const d of [-40, -80, -120]) {
+      backend.moveTo(backend.cursor().x, backend.cursor().y + d / 2);
+      await sleep(120);
+      await click();
+      console.log(`note  5 higher up: ${state()}, typing ${panel.typing}`);
+    }
+  };
   await click();
   check('a click into its field gives it the keyboard', panel.typing && panel.win.isFocused(), `${input.foregroundTitle()}; ${seenBy.join(', ')}; ${await ask("(document.elementFromPoint(...at)?.id || '?') + ', ' + (document.activeElement?.id || '?')")}; ${JSON.stringify([x, y, panel.at, panel.rect])}`);
+  if (!panel.typing && process.platform === 'win32') await why();
   delete panel.type;
   backend.typeChunk('buy milk tomorrow at noon');
   await sleep(300);

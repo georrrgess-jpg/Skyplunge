@@ -574,6 +574,12 @@ test('a choice far down a long list is taken without the mouse, or typed while t
   assert.equal(none.value, '1950');
 });
 
+test('a drop-down that is right already is left alone', async (t) => {
+  const r = await desk(t, [el(LIST, 'Country', 200, 130, { value: 'Germany' })]);
+  assert.match(await r.run('set Country: germany'), /Country.* was .*germany.* already/i);
+  assert.deepEqual(r.log, []);
+});
+
 test('set ticks checkboxes and picks from drop-downs', async (t) => {
   const r = await desk(t, [el(CHECK, 'Gift wrap', 200, 50, { toggle: 0 }), el(CHECK, 'News', 200, 90, { toggle: 1 }), el(LIST, 'Country', 200, 130, { value: 'France' })]);
   r.things[2].onClick = () => r.things.push(el(ITEM, 'Germany', 200, 160, { front: true, onClick: () => (r.things[2].value = 'Germany') }), el(ITEM, 'Spain', 200, 190, { front: true }));

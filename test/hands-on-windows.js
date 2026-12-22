@@ -90,15 +90,6 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   [, ms] = await timed(() => run('press Down below\ndone ok\n'));
   check('scrolls to a button that is out of view and presses it', await becomes(/^Form Low/), `${ms} ms, ${title()}, ${agent.lastReport}`);
 
-  // What a long list tells once it is open.
-  await run('press Year\ndone ok\n');
-  await sleep(300);
-  const spot = async () => JSON.stringify([await uia.focused({ value: true }), await uia.find(input.foreground(), ['2019'], { exact: true, types: new Set([50007]) })]);
-  console.log(`note  an open list: ${await spot()}`);
-  await run('type 2019\ndone ok\n');
-  console.log(`note  after typing: ${await spot()}, ${run.told}`);
-  await run('key esc\ndone ok\n');
-
   // The click on Remarks is still under way when the next box is filled in.
   const remarks = await uia.find(input.foreground(), ['Remarks'], { types: new Set([50004]) });
   if (remarks?.away) await uia.act(input.foreground(), remarks, 'scroll');
@@ -107,6 +98,12 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   const px = (n, from, size, dots) => Math.round(((n - from) / size) * dots);
   await run(`click ${px(place?.x, now.bounds.x, now.bounds.width, now.w)} ${px(place?.y, now.bounds.y, now.bounds.height, now.h)} remarks\nset Full name: Grace\nset Year: 2019\nset Postcode: 0150\npress Send details\ndone ok\n`);
   check('fills in the right box after a click elsewhere, a long list and a box out of view', await becomes(/^Form Post\/0150\/keep me\/Grace\/2019/, 5000), `${title()}, ${JSON.stringify([remarks, place])}, ${run.told}`);
+
+  // Setting it to what it is must not undo it, and another year is only a step away.
+  await run('set Year: 2019\nset Country: Canada\npress Send details\ndone ok\n');
+  check('a choice that is made already stays', await becomes(/^Form Post\/0150\/keep me\/Grace\/2019/, 5000), `${title()}, ${run.told}`);
+  await run('set Year: 2021\npress Send details\ndone ok\n');
+  check('another choice of the long list', await becomes(/^Form Post\/0150\/keep me\/Grace\/2021/, 5000), `${title()}, ${run.told}`);
 
   // A page with thousands of things must not hold anything up.
   await page('big', BIG, /^Big/);

@@ -77,7 +77,7 @@ async function choose(bob, box, text, batch, hit, patience) {
   // In a long list it is further down, where no mouse gets at it.
   const { uia, input } = bob, hwnd = input.foreground();
   const far = await uia.find(hwnd, [text], { exact: true, types: CHOICES });
-  if (!far || far.many || !far.away || !under(far, box)) return false;
+  if (!far || far.many || !far.away || far.on || !under(far, box)) return false;
   await bob.permit(await bob.risk({ op: 'click', mods: [], label: far.name }, () => far), batch.signal);
   const done = await uia.act(hwnd, far, 'press');
   input.mark?.();
@@ -134,6 +134,8 @@ async function setBox(bob, cmd, batch, at) {
 
   async function fill() {
     const took = (now) => now.value == null || reads(now.value, text);
+    // Choosing once more what is chosen already would take it away in some programs.
+    if (text && box.type === LIST && reads(box.value, text) && reads((await field(bob, cmd, signal, true)).value, text)) return void batch.notes.push(`"${name}" was "${short(text, 60)}" already.`);
     const doubt = () => void batch.notes.push(`"${name}" may not have taken "${short(text, 60)}". Check it.`);
     let now = await uia.focused({ value: true });
     // A click or key sent a moment ago may still be on its way to the program, and would take the cursor elsewhere.
