@@ -45,7 +45,7 @@ function bench(t) {
       if (channel === 'canvas:export') setTimeout(() => heard['canvas:made']({ job: data.job, data: new Uint8Array([1, 2, 3]) }), 1);
       if (channel === 'canvas:strokes') setTimeout(() => heard['canvas:made']({ job: data.job }), 1);
     },
-    listen: (_w, channel, fn) => (heard[channel] = fn), windows: () => ({}), onSettings() {}, onQuit: (fn) => t.after(fn),
+    listen: (_w, channel, fn) => (heard[channel] = fn), windows: () => ({}), onSettings: (fn) => (heard.settings = fn), onQuit: (fn) => t.after(fn),
   };
   ctx.clip = new Clip(ctx);
   const board = makeBoard(ctx);
@@ -208,8 +208,62 @@ test('"it" is the board right after it was drawn, and no longer once they do som
   b.ctx.talk.request += 1; // something else was asked for in between
   assert.equal(await b.say('zoom in'), undefined);
   b.heard['canvas:rect']({ x: 0, y: 0, w: 300, h: 200 });
+  b.ctx.screen.point = { x: 150, y: 90 };
   await sleep(120);
-  assert.equal(await b.say('zoom in').then((r) => r?.answer), '', 'the pointer is on it');
+  assert.equal(await b.say('zoom in').then((r) => r?.answer), '', 'they moved the pointer onto it');
+});
+
+test('a pointer says that they look at the board only when they moved it there, and only for a while', async (t) => {
+  const b = bench(t), real = Date.now;
+  let late = 0;
+  t.mock.method(Date, 'now', () => real() + late);
+  b.ctx.screen.point = { x: 150, y: 120 }; // where the board will open
+  b.board.show({ kind: 'diagram', title: 'Coffee', svg: SVG });
+  await sleep(10);
+  b.heard['canvas:rect']({ x: 100, y: 100, w: 300, h: 200 });
+  await sleep(70);
+  const chores = () => (b.ctx.talk.request += 2), theirs = async (why) => { for (const s of ['save it', 'copy this', 'make it bigger']) assert.equal(await b.say(s), undefined, `${s}: ${why}`); };
+  chores();
+  assert.equal(b.win.through, false, 'the board can be used at once all the same');
+  await theirs('the pointer lay there before');
+  b.ctx.screen.point = { x: 152, y: 121 };
+  await sleep(70);
+  await theirs('somebody touched the table');
+  b.heard['canvas:rect']({ x: 120, y: 60, w: 320, h: 260 });
+  await sleep(70);
+  await theirs('the board moved, not the pointer');
+  b.ctx.input.gliding = true;
+  b.ctx.screen.point = { x: 220, y: 160 };
+  await sleep(70);
+  assert.equal(b.win.through, true, 'Bob on his way to something underneath');
+  Object.assign(b.ctx.input, { gliding: false, bobMovedLast: true });
+  await sleep(70);
+  b.ctx.input.bobMovedLast = false;
+  await sleep(70);
+  await theirs('Bob moved it');
+  b.ctx.screen.point = { x: 260, y: 180 };
+  await sleep(70);
+  assert.match((await b.say('copy this')).answer, /Copied/, 'now they did');
+  chores();
+  late = 14000;
+  assert.match((await b.say('copy this')).answer, /Copied/);
+  chores();
+  late = 16000;
+  await theirs('that was a while ago');
+  b.ctx.screen.point = { x: 200, y: 150 };
+  await sleep(70);
+  b.ctx.screen.point = { x: 700, y: 600 };
+  await sleep(70);
+  await theirs('they moved on');
+  // A click or a drag on it counts as well.
+  b.heard['canvas:hold'](true);
+  b.heard['canvas:hold'](false);
+  assert.match((await b.say('copy this')).answer, /Copied/);
+  chores();
+  // New settings paint it again, which is no sign of the user.
+  b.board.onLook(() => b.board.show({ kind: 'diagram', title: 'Coffee', svg: SVG, id: b.board.current().id }));
+  b.heard.settings(b.values);
+  await theirs('only the paint is new');
 });
 
 test('phrases do nothing without a board, and work at once with one', async (t) => {
