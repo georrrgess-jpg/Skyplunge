@@ -6,7 +6,8 @@ const { parse, DOING } = require('../undo/disk');
 const pack = (module.exports = {
   disk: null, // { plan(cmd), done(), always() }, from ../parts/undo
   order: 64,
-  when: /\b(?:files?|folders?|directory|downloads|desktop|recycle bin|rename|renaming|zip|(?:my|the|these|those|all|in) (?:documents|photos|pictures|pics|images|videos|music|screenshots|pdfs)|invoices|receipts|scans|tidy|duplicates|installers?)\b/i,
+  when: /\b(?:files?|folders?|directory|downloads|desktop|recycle bin|rename|renaming|zip|(?:my|the|these|those|all|in) (?:documents|photos|pictures|pics|images|videos|music|screenshots|pdfs)|(?:sort|rename|move|organi[sz]e|tidy|zip|collect|put|back up) (?:\S+ ){0,3}(?:invoices|receipts|scans)|(?:my|the|these|those) scans|back up|tidy|(?:duplicate|double) (?:photos|pictures|documents|downloads|songs)|installers?)\b/i,
+  noScreen: { test: (text) => !!pack.disk && /^(?:tidy|clean|sort|organi[sz]e|rename|move|copy|zip|back up|delete|throw)\b.*\b(?:folders?|downloads|desktop|documents|pictures|photos)\b/i.test(text) },
   section: `# Files
 \`disk\` does many files in one line, better than File Explorer, and asks the user itself.
 disk list FOLDER
@@ -17,6 +18,8 @@ FILES: Downloads\\*.pdf | a.png, \`here\\*\` in front, +older:30d, +bigger:100mb
   ops: {
     disk: {
       quiet: true,
+      words: true,
+      lasting: ({ act, check }) => act !== 'list' && !check,
       parse,
       describe: ({ act, check }) => (check ? 'Checking the files' : DOING[act]),
       run: async (agent, cmd, { batch, signal }) => {
@@ -29,10 +32,7 @@ FILES: Downloads\\*.pdf | a.png, \`here\\*\` in front, +older:30d, +bigger:100mb
         if (question) {
           const { yes, why } = await disk.ask(question, batch.going);
           if (signal.aborted) return;
-          if (!yes) {
-            agent.refused = true;
-            return void batch.halt(`The user did not approve${why ? ` (${why})` : ''}. Do not do it. Finish with done unless they asked for something else.`);
-          }
+          if (!yes) return void batch.deny(question, why);
         }
         agent.tried++;
         batch.notes.push(await plan.run(signal));

@@ -56,6 +56,7 @@ const pack = (module.exports = {
   ops: {
     task: {
       quiet: true,
+      lasting: () => true,
       parse(rest, unescapeText) {
         const [when = '', title = '', ...what] = visible(rest).split('|').map((s) => s.trim().replace(/\s+/g, ' '));
         if (!title) throw new Error('task needs WHEN | TITLE | WHAT TO DO');
@@ -74,7 +75,7 @@ const pack = (module.exports = {
         const same = tasks.named(cmd.title);
         const agreed = async (question) => {
           const { yes, why } = await agent.askApproval(question);
-          if (!yes) batch.halt(`The user did not want that${why ? ` (${why})` : ''}. Finish with done unless they asked for something else.`);
+          if (!yes) batch.deny(question, why);
           return yes;
         };
         if (cmd.change) {

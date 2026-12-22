@@ -5,7 +5,9 @@ const { span } = require('../connect/days');
 const { lines, shown, recipients, content, cut } = require('../connect/mail');
 const { Aborted } = require('../input');
 
-const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|forward)\b/i;
+const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|(?<!\b(?:skip|go|fast|jump|move|step|look|looking) )forward|(?:wrote|written) (?:to )?(?:me|us)|confirmation|drop \w+ a line)\b/i;
+// "Tell Ben", "let my boss know", "send Dana the numbers": only with somebody named, which takes the capital.
+const SOMEBODY = /\b(?:[Tt]ell|[Aa]nswer|[Mm]essage|[Ss]end|[Aa]sk|[Ll]et) (?:my \w+|(?!Bob\b|I\b)\p{Lu}[\p{L}'’-]+)(?= (?:that|know|the|a|an|my|if|whether|about|I|we|when)\b)/u;
 
 /** Waits for it, but no longer than until the user stops or says something else. */
 function until(signal, promise) {
@@ -25,8 +27,7 @@ async function agreed(agent, batch, signal, question) {
   const { yes, why } = await agent.consent(question);
   if (signal.aborted) throw new Aborted();
   if (yes) return true;
-  agent.refused = true;
-  batch.halt(`The user did not want that${why ? ` (${why})` : ''}. It was not done. Finish with done unless they asked for something else.`);
+  batch.deny(question, why);
   return false;
 }
 
@@ -52,7 +53,8 @@ const pack = (module.exports = {
   link: null, // { mail, tools, has(kind), recent() }, from ../parts/connections
   until, agreed,
   order: 68,
-  when: { test: (text) => !!pack.link?.has('mail') && (ABOUT.test(text) || pack.link.recent()) },
+  when: { test: (text) => !!pack.link?.has('mail') && (ABOUT.test(text) || SOMEBODY.test(text) || pack.link.recent()) },
+  noScreen: /^(?:(?:reply|answer|respond|check|read|find|look|search|archive|forward|go through|any|anything|summari[sz]e)\b.*\b(?:e-?mails?|mails?|inbox)\b|(?:write|send|draft) (?:an? )?(?:\w+ )?(?:e-?mail|mail)\b|e-?mail (?!it\b))/i,
   section: `Their mail is connected. Use these lines instead of the screen, and end the call to see what they give:
 mail list            newest in the inbox, numbered. "mail list unread"
 mail search from:dana subject:budget since:2026-12-01 unread WORDS    any of these
@@ -65,6 +67,8 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
   ops: {
     mail: {
       quiet: true,
+      words: true,
+      lasting: ({ act }) => !['list', 'read'].includes(act),
       parse(rest, unescapeText) {
         const [, act = '', more = ''] = /^\s*(\S+)\s*([^]*)$/.exec(rest) || [], what = act.toLowerCase();
         const fields = more.split('|').map((s) => s.trim());
@@ -125,6 +129,8 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
     },
     tool: {
       quiet: true,
+      words: true,
+      lasting: ({ explain }) => !explain,
       parse(rest) {
         const m = /^\s*(\S+)\s*([^]*)$/.exec(rest);
         if (!m) throw new Error('tool needs NAME {json}');

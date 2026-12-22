@@ -600,7 +600,7 @@ async function line(b, said, text, answer = false) {
   const { task } = require('../src/main/packs/tasks').ops;
   const notes = [], before = b.questions.length;
   if (said) b.agent.remember('user', said);
-  const run = task.run(b.agent, task.parse(text, (s) => s.replace(/\\n/g, '\n')), { batch: { notes, halt() {} } });
+  const run = task.run(b.agent, task.parse(text, (s) => s.replace(/\\n/g, '\n')), { batch: { notes, halt() {}, deny() {} } });
   run.catch(() => {}); // whoever called gets to see it
   await sleep(5);
   const asked = b.agent.approval?.question || '';
@@ -728,7 +728,7 @@ test('a yes that comes too late says so, and a job whose time is over needs a ne
   withTasks(b);
   const { task } = require('../src/main/packs/tasks').ops;
   const cmd = task.parse('in 2 minutes | Mail | Read my mail', (s) => s);
-  const run = task.run(b.agent, cmd, { batch: { notes: [], halt() {} } });
+  const run = task.run(b.agent, cmd, { batch: { notes: [], halt() {}, deny() {} } });
   await sleep(5);
   cmd.when.at = Date.now() - 1;
   b.agent.answer(true);

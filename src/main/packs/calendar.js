@@ -5,7 +5,7 @@ const { content, cut } = require('../connect/mail');
 const { readWhen, readGuests, range, lines } = require('../connect/calendar');
 const shared = require('./connections');
 
-const ABOUT = /\b(?:calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call))\b/i;
+const ABOUT = /\b(?:calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
 
 const days = (text) => {
   const got = span(text);
@@ -23,6 +23,7 @@ const named = (s) => `“${cut((s || 'no title').replace(/\s+/g, ' ').replace(/[
 module.exports = {
   order: 69,
   when: { test: (text) => !!shared.link?.has('calendar') && ABOUT.test(text) },
+  noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
   section: `Their calendar is connected. Use these lines instead of the screen, and end the call to see what they give:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
 calendar free DAYS 60    when they have an hour
@@ -33,6 +34,8 @@ Inviting, deleting and changes that others are told of ask the user by themselve
   ops: {
     calendar: {
       quiet: true,
+      words: true,
+      lasting: ({ act }) => !['list', 'free'].includes(act),
       parse(rest, unescapeText) {
         const [, act = '', more = ''] = /^\s*(\S+)\s*([^]*)$/.exec(rest) || [];
         const fields = more.split('|').map((s) => unescapeText(s).trim());
