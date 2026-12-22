@@ -49,7 +49,8 @@ const recipes = (key, wish, most = 2) => (BY_KEY.get(key)?.jobs || []).map(([re,
 /** How parts such as sliders are worked, for a request that needs one of those on the screen, or after something went wrong. */
 function mechanics({ wish, trouble = '', items = [] }) {
   const kinds = new Set(items.map((r) => r.type));
-  trouble = trouble.replace(/(?:If you expected|Two tries in|\d+ tries in) .*?(?= The keys |$)/, ''); // that is said every time
+  // Leaves out what is said every time, and the names of what else is there, such as "#2 Cancel".
+  trouble = trouble.replace(/(?:If you expected|Two tries in|\d+ tries in) .*?(?= The keys |$)/, '').replace(/#\d+ .*?(?=\. Press |$)/g, '');
   if (trouble) return MECHANICS.filter((m) => m.trouble?.test(trouble)).slice(0, 1);
   return MECHANICS.filter((m) => m.wish?.test(wish) && (!m.kinds || m.kinds.some((k) => kinds.has(k)))).slice(0, 1);
 }

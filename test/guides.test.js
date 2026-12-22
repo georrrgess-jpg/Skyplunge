@@ -34,7 +34,7 @@ test('programs are recognised by what people say', () => {
   const said = {
     'play some jazz on spotify': ['spotify'], 'turn on dark mode': ['windows'], 'clear my browsing history': ['browser'], 'put the kettle on ebay': ['shop'], 'send Anna a whatsapp': ['whatsapp'], 'start a zoom call': ['zoom'],
     'why does my python script fail': ['python'], 'npm install fails': ['node'], 'undo my last commit': ['git'], 'make a post on instagram and tweet it': ['instagram', 'x'], 'how long does it take to drive to Leeds': ['gmaps'], 'how long is this video': [],
-    'zoom in on this': [], 'make the text bigger': [], 'meet me at five': [], 'open word and excel': ['word', 'excel'], 'find a flight to Rome': ['gmaps'], 'flights to Rome in May': ['gmaps'], 'show me the task manager': ['windows'], 'send it on teams': ['teams'],
+    'zoom in on this': [], 'make the text bigger': [], 'meet me at five': [], 'open word and excel': ['word', 'excel'], 'find a flight to Rome': ['gmaps'], 'flights to Rome in May': ['gmaps'], 'show me the task manager': ['windows'], 'send it on teams': ['teams'], 'set it to x': [], 'post this to x': ['x'], 'search my pc for the tax form': ['windows'],
   };
   for (const [text, keys] of Object.entries(said)) assert.deepEqual(mentioned(text), keys, text);
   assert.ok(mentioned('excel word powerpoint outlook slack').length <= 3);
@@ -49,7 +49,7 @@ test('every guide is short, and every program that shows on the bar has things t
     for (const idea of IDEAS[p.key] || []) assert.ok(idea.length <= 30, idea);
   }
   assert.equal(new Set(PROGRAMS.map((p) => p.key)).size, PROGRAMS.length);
-  for (const key of ['excel', 'word', 'powerpoint', 'outlook', 'gdocs', 'gsheets']) assert.ok(PROGRAMS.find((p) => p.key === key).jobs.length >= 20, key);
+  for (const key of ['excel', 'word', 'powerpoint', 'outlook', 'teams', 'gdocs', 'gsheets', 'gslides']) assert.ok(PROGRAMS.find((p) => p.key === key).jobs.length >= 20, key);
 });
 
 test('no guide tells Bob to send, buy or delete without asking', () => {
@@ -67,6 +67,10 @@ test('a recipe comes only with a request that needs it', () => {
   assert.match(first('gdocs', 'download it as a PDF'), /^Copy as PDF/);
   assert.match(first('teams', 'join the meeting'), /^Joining/);
   assert.match(first('windows', 'put chrome and word side by side'), /^Side by side/);
+  assert.match(GUIDES.windows, /win\+s/);
+  assert.match(first('windows', 'search my pc for the tax form'), /^Search/);
+  assert.match(first('teams', 'reply to that message with a thumbs up'), /^React/);
+  assert.match(first('gslides', 'put a video on this slide'), /^Video/);
   assert.match(first('explorer', 'unzip this'), /^Unzip/);
   assert.equal(first('excel', 'what is this?'), '');
   assert.ok(recipes('excel', 'sort, filter, chart, print, freeze and sum it all').length <= 2);
@@ -80,6 +84,11 @@ test('how a slider or a drop-down is worked is told when one is there, or when s
   assert.deepEqual(about({ wish: '', trouble: '"drag 1 1 2 2" failed: it did not move.' }), ['drag']);
   assert.deepEqual(about({ wish: '', trouble: '"press Next" failed: "Next" is covered by "Chat with us"; deal with that first.' }), ['dialog']);
   assert.deepEqual(about({ wish: '', trouble: 'Ran 1 command. If you expected a change, do not repeat it; use the menu.' }), []);
+  assert.deepEqual(about({ wish: '', trouble: '"right 300 200" failed: another thing.' }), ['context']);
+  assert.deepEqual(about({ wish: '', trouble: '"set City: Rome" failed: the cursor did not go into "City"; click it by its position and use type.' }), ['focus'], 'not the note on drop-downs');
+  // The names of what else is there say nothing about what went wrong.
+  assert.deepEqual(about({ wish: '', trouble: '"press Archive" failed: nothing called "Archive" was found by name; there is #1 Main menu, #4 Cancel. Press one of those by its number, or click it by its position instead.' }), []);
+  assert.deepEqual(about({ wish: '', trouble: '"press Edit" failed: 2 things fit "Edit": #2 Edit (beside "Scroll wheel"), #4 Edit (beside "Tom"). Press the right one by its number.' }), []);
 });
 
 test('advice is given once, and again only where it is new', () => {

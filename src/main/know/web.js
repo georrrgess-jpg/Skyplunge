@@ -32,7 +32,7 @@ const programs = [
     guide: 'Reddit. Search: https://www.reddit.com/search/?q=WORDS&sort=relevance&t=year; in one group https://www.reddit.com/r/NAME/search/?q=WORDS&restrict_sr=1; its best https://www.reddit.com/r/NAME/top/?t=month. `read` a thread instead of scrolling; opinions there are single voices, so say how many agree. New post: reddit.com/r/NAME/submit. Commenting and posting need a confirm.',
   },
   {
-    key: 'x', page: / \/ X$|^X$|\bTwitter\b/i, said: /\btwitter\b|\btweets?\b|\b(?:on|to|open) x\b(?![-.\w]| axis)/i, ideas: ['Summarize this thread', 'What’s trending?', 'Draft a post'],
+    key: 'x', page: / \/ X$|^X$|\bTwitter\b/i, said: /\btwitter\b|\btweets?\b|\b(?:on|open) x\b(?![-.\w]| axis)|\b(?:post|share|publish|go|log ?in|sign in)\b.* to x\b(?![-.\w]| axis)/i, ideas: ['Summarize this thread', 'What’s trending?', 'Draft a post'],
     guide: 'X. Search: https://x.com/search?q=WORDS&f=live for the newest (from:NAME, since:2026-01-01). New post filled in: https://x.com/intent/post?text=TEXT, URL-encoded, 280 characters; confirm before Post. Keys when no box is focused: j and k next and previous, enter opens, / search, n new post, r reply, l like. Messages: x.com/messages.',
   },
   {
