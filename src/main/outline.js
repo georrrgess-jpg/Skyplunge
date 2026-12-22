@@ -53,6 +53,15 @@ function inOrder(list) {
   return rows.flatMap((row) => row.items.sort((a, b) => a.x - b.x));
 }
 
+/** The kind of entry that the biggest list in a window is made of, such as the emails of an inbox or the files of a folder, or null. */
+function mainList(list, whole) {
+  const lists = new Map();
+  for (const r of list) if (LISTED.has(r.type) && !r.front && !r.frame) lists.set(r.type, [...(lists.get(r.type) || []), r]);
+  const size = (rows) => rows.reduce((n, r) => n + area(r), 0);
+  const [type, rows] = [...lists].sort((a, b) => size(b[1]) - size(a[1]))[0] || [];
+  return rows?.length > 3 && size(rows) > whole * 0.12 ? type : null;
+}
+
 /**
  * Turns what the worker found into a list of things to press or type in.
  * @param box the window: { x, y, width, height, scale }, x and y being its corner
@@ -95,11 +104,12 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
 
   let chosen = [...inOrder(list.filter((r) => r.front)), ...inOrder(list.filter((r) => !r.front))];
   // Of a button on every row the first few will do, and a long list should not crowd out the rest.
-  const seen = {};
+  const seen = {}, main = box && mainList(chosen, box.width * box.height);
   const count = (k) => (seen[k] = (seen[k] || 0) + 1);
   for (const r of chosen) {
     const alike = count(`${r.type} ${r.name}`), kind = count(r.type);
-    r.worth = weight(r) - (alike > 3 ? 35 : 0) - Math.min(18, kind * 0.4);
+    r.worth = weight(r) - (alike > 2 ? 35 : 0) - Math.min(18, kind * 0.4);
+    if (r.type === main) r.main = true;
   }
   const cut = {};
   if (chosen.length > max) {
@@ -115,7 +125,7 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
     if ([0, 1].includes(r.toggle)) item.on = r.toggle === 1;
     else if (r.selected || (r.type === 50013 && 'selected' in r)) item.on = !!r.selected;
     if (r.open === 1) item.open = true;
-    for (const k of ['focused', 'front', 'frame', 'password']) if (r[k]) item[k] = true;
+    for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
     return item;
   });
   return { items, headings, notes, worth, cut };
@@ -124,6 +134,8 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
 const WEIGHTS = { [BUTTON]: 40, 50031: 40, 50002: 42, 50003: 45, [EDIT]: 60, [LINK]: 22, 50007: 20, 50011: 40, 50013: 42, 50015: 40, 50016: 45, 50019: 34, 50024: 20, 50029: 18, 50035: 8 };
 /** How likely it is to be needed. */
 const weight = (r) => (WEIGHTS[r.type] ?? 15) + (r.front ? 60 : 0) + (r.focused ? 60 : 0) + (r.frame ? (r.type === EDIT ? -20 : -45) : 0) - (r.name.length > 60 ? 6 : 0);
+
+const MAIN_SHARE = 0.5; // of the room, for the entries of the main list
 
 const short = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 /** Roughly how many tokens a line costs. */
@@ -141,7 +153,7 @@ class Outline {
    * @param shot the screenshot, { w, h, bounds }  @param toShot turns physical pixels into its pixels
    * @param most tokens for the items, roughly  @param only which items to tell about
    */
-  text(shot, toShot = (x, y) => ({ x: ((x - shot.bounds.x) / shot.bounds.width) * shot.w, y: ((y - shot.bounds.y) / shot.bounds.height) * shot.h }), { most = 410, only = null } = {}) {
+  text(shot, toShot = (x, y) => ({ x: ((x - shot.bounds.x) / shot.bounds.width) * shot.w, y: ((y - shot.bounds.y) / shot.bounds.height) * shot.h }), { most = 400, only = null } = {}) {
     const lines = [];
     for (const it of this.items) {
       if (only && !only(it)) continue;
@@ -161,11 +173,16 @@ class Outline {
     if (!lines.length) return '';
     let left = most;
     const kept = new Set();
-    for (const l of [...lines].sort((a, b) => b.worth - a.worth)) {
-      if (l.it.frame && l.it.type !== EDIT) continue; // Back, Reload and the like have their own keys
-      const c = cost(l.line) + 1;
-      if (c <= left) kept.add(l) && (left -= c);
-    }
+    const keep = (some, floor = 0) => {
+      for (const l of some) {
+        const c = cost(l.line) + 1;
+        if (!kept.has(l) && left - c >= floor) kept.add(l) && (left -= c);
+      }
+    };
+    // What a window is there for, its emails or files, gets its share before the menus around it, from the top down.
+    keep(lines.filter((l) => l.it.main), most * (1 - MAIN_SHARE));
+    // Back, Reload and the like have their own keys.
+    keep(lines.filter((l) => !l.it.frame || l.it.type === EDIT).sort((a, b) => b.worth - a.worth));
     this.onShown?.(this);
 
     const out = ['On screen now. "press #N" presses one; the pair is its middle; no kind means a button.'];

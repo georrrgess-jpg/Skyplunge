@@ -1,75 +1,92 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const rig = require('./rig').rig || require('./rig');
-const { Outline } = require('../src/main/outline');
-const { onTop } = require('../src/main/aim');
+const { rig, sleep } = require('./rig');
+const { pretend, MENU } = require('./pretend-uia');
+const { Uia } = require('../src/main/uia');
 const { boxBy } = require('../src/main/packs/apps');
 const { parseLine } = require('../src/main/parser');
 
-const BUTTON = 50000, CHECK = 50002, LIST = 50003, EDIT = 50004, ITEM = 50007, WORDS = 50020, ROW = 50029;
+const BUTTON = 50000, CHECK = 50002, LIST = 50003, EDIT = 50004, ITEM = 50007, RADIO = 50013, WORDS = 50020, GROUP = 50026, ROW = 50029, PAGE = 50030;
 const el = (type, name, x, y, more = {}) => ({ name, type, x, y, w: 80, h: 24, ...more });
-const covers = (r, x, y) => Math.abs(r.x - x) <= r.w / 2 && Math.abs(r.y - y) <= r.h / 2;
 
-/** The rig with a window whose contents Windows knows. What comes later in `things` lies on top. */
+/**
+ * The rig with a window full of things, and the real code all the way down to
+ * a pretend UI Automation. `lag` is how long the program takes to get to each
+ * click and key, which wait in one queue. `took` is how long Windows takes to answer.
+ */
 async function desk(t, things, options) {
-  const r = rig(t, options);
-  const { uia, input } = r;
-  r.things = things;
-  r.asked = 0;
-  r.did = [];
+  const r = rig(t, options), { uia, input } = r, { changed } = uia;
+  Object.assign(pretend, { things, did: [], coarse: false, framework: 'Chrome' });
+  Object.defineProperty(r, 'things', { get: () => pretend.things, set: (list) => (pretend.things = list) });
+  Object.assign(r, { lag: 0, took: {}, asked: {}, did: pretend.did });
   input.windows = [{ id: 1, title: 'App', exe: 'app', front: true }];
   input.injectedAt = 0;
-  const inView = () => r.things.filter((e) => !e.away);
-  uia.outline = async (hwnd) => {
-    r.asked++;
-    return (uia.seen = new Outline(inView(), { hwnd, onShown: (o) => (uia.numbered = o) }));
+  for (const k of Object.keys(uia)) delete uia[k];
+  Object.setPrototypeOf(uia, Uia.prototype);
+  Object.assign(uia, new Uia(), { changed, desk: { windowInfo: () => ({ x: 0, y: 0, width: 1000, height: 1000, scale: 1 }), exeOfWindow: () => 'app', popupsOver: () => (r.things.some((e) => e.front) ? [MENU] : []) } });
+  for (const worker of [uia, uia.scout, uia.lister]) {
+    let queue = Promise.resolve(); // each does one thing at a time
+    worker.ready = true;
+    worker.ask = (m, patience = 180) => {
+      r.asked[m.kind] = (r.asked[m.kind] || 0) + 1;
+      const ms = r.took[m.kind];
+      const job = (queue = queue.then(() => ms && sleep(ms)).then(() => pretend.ask(m)));
+      return ms ? Promise.race([job, sleep(patience).then(() => null)]) : job;
+    };
+  }
+
+  let queue = Promise.resolve();
+  const sent = (fn) => ((input.injectedAt = Date.now()), r.lag ? void (queue = queue.then(() => sleep(r.lag)).then(fn)) : fn());
+  const active = () => r.things.find((e) => e.focused);
+  const write = (s) => {
+    const e = active();
+    if (!e) return;
+    e.value = (e.all ? '' : e.value || '') + (e.mangle ? e.mangle(s) : s);
+    e.all = false;
+    e.onType?.();
   };
-  uia.at = async (x, y) => inView().findLast((e) => covers(e, x, y)) || null;
-  uia.nameAt = async (x, y) => (await uia.at(x, y))?.name || '';
-  uia.find = async (_w, names, { exact } = {}) => {
-    const hits = r.things.filter((e) => names.some((n) => (exact ? e.name.toLowerCase() === n.toLowerCase() : e.name.toLowerCase().includes(n.toLowerCase()))));
-    return hits.length > 1 ? { many: hits.length, wanted: names[0] } : hits[0] ? { ...hits[0], wanted: names[0] } : null;
-  };
-  uia.act = async (_w, target, how) => {
-    r.did.push(`${how} ${target.name}`);
-    const e = r.things.find((x) => x.name === target.name);
-    if (how === 'scroll') Object.assign(e, { away: false, y: 300 });
-    return r.dead ? '' : how;
-  };
-  uia.focused = async () => r.things.find((e) => e.focused) || null;
-  uia.focusedIsPassword = async () => !!(await uia.focused())?.password;
-  input.click = async (x, y, o = {}) => {
-    const e = await uia.at(x, y);
+  input.click = async (x, y, o = {}) => sent(() => {
+    const e = pretend.at(x, y);
     r.log.push(`${o.count === 2 ? 'double' : o.button || 'left'} ${e?.name}`);
-    r.things.forEach((k) => (k.focused = k === e && [EDIT, LIST].includes(e.type)));
-    if (e?.type === CHECK) e.toggle = e.toggle ? 0 : 1;
-    input.injectedAt = Date.now();
-    e?.onClick?.();
+    let into = e;
+    while (into?.in && !into.onClick && ![BUTTON, CHECK, LIST, EDIT].includes(into.type)) into = into.in;
+    r.things.forEach((k) => (k.focused = k === into && [EDIT, LIST].includes(k.type)));
+    if (into?.type === CHECK && !into.stubborn) into.toggle = into.toggle ? 0 : 1;
+    into?.onClick?.();
+  });
+  const { combo } = input;
+  input.combo = async (k) => {
+    await combo(k);
+    const keys = k.join('+');
+    sent(() => {
+      const e = active();
+      if (keys === 'ctrl+a' && e) (e.all = true), e.onSelect?.();
+      if (keys === 'delete' && e?.all) e.value = '';
+      if (keys === 'ctrl+v') write(r.pasted.at(-1)['text/plain']);
+    });
   };
+  input.type = async (s) => (r.log.push(`type ${s}`), sent(() => write(s)));
   const { grab } = r.agent.screen;
   r.agent.screen.grab = async () => ({ ...(await grab()), bounds: { x: 0, y: 0, width: 1000, height: 500 } });
-  let all = false;
-  const combo = input.combo;
-  input.combo = async (k) => {
-    if (k.join('+') === 'ctrl+a') all = true;
-    if (k.join('+') === 'delete' && all) (await uia.focused()).value = '';
-    return combo(k);
-  };
-  input.type = async (s) => {
-    r.log.push(`type ${s}`);
-    const e = await uia.focused();
-    e.value = (all ? '' : e.value || '') + (e.mangle ? e.mangle(s) : s);
-    all = false;
-  };
   await r.talk.start();
   /** Runs commands as the model would write them, after it was given the list. */
   r.run = async (...lines) => {
     r.script.push({ text: `${lines.join('\n')}\n` }, { text: 'done ok\n' });
     r.talk.submit('please do it');
-    await new Promise((f) => setTimeout(f, 30));
+    await sleep(30);
     if (!r.agent.approval) await r.idle();
     return JSON.stringify(r.requests.at(-1).input);
+  };
+  /** The same, saying yes to every question. Returns the questions. */
+  r.runAndAgree = async (...lines) => {
+    const before = r.questions.length, agree = () => setTimeout(() => r.agent.answer(true), 5);
+    r.talk.on('approval', (a) => a && agree());
+    r.script.push({ text: `${lines.join('\n')}\n` }, { text: 'done ok\n' });
+    r.talk.submit('please do it');
+    await sleep(30);
+    await r.idle();
+    return r.questions.slice(before).map((q) => q.question);
   };
   r.number = async () => (await uia.outline(1)).text({ w: 1000, h: 1000, bounds: { x: 0, y: 0, width: 1000, height: 1000 } });
   return r;
@@ -90,7 +107,7 @@ test('an item is pressed by its number, without another look when nothing has ch
   await r.number();
   await r.run('press #2');
   assert.deepEqual(r.log, ['left Next']);
-  assert.equal(r.asked, 1);
+  assert.equal(r.asked.outline, 1);
 });
 
 test('a number follows its row, and is refused when that is no longer certain', async (t) => {
@@ -145,33 +162,148 @@ test('what is further down is scrolled to first', async (t) => {
 });
 
 test('what is covered is pressed without the mouse, but never without asking first', async (t) => {
-  const r = await desk(t, [el(BUTTON, 'Next', 200, 50), el(BUTTON, 'Chat with us', 215, 60, { w: 120, h: 40 })]);
-  await r.run('press Next');
+  const bubble = () => el(BUTTON, 'Chat with us', 215, 60, { w: 120, h: 40 });
+  const r = await desk(t, [el(BUTTON, 'Next', 200, 50), bubble()]);
+  const told = await r.run('press Next');
   assert.deepEqual(r.log, []);
-  assert.deepEqual(r.did, ['press Next']);
+  assert.deepEqual(r.did, ['invoke Next']);
+  assert.match(told, /Next.* lies under .*Chat with us/);
 
-  const s = await desk(t, [el(BUTTON, 'Send', 200, 50), el(BUTTON, 'Chat with us', 215, 60, { w: 120, h: 40 })]);
+  const s = await desk(t, [el(BUTTON, 'Send', 200, 50), bubble()]);
   s.script.push({ text: 'press Send\n' }, { text: 'done ok\n' });
   s.talk.submit('please do it');
-  for (let i = 0; i < 200 && !s.questions.length; i++) await new Promise((f) => setTimeout(f, 5));
+  for (let i = 0; i < 200 && !s.questions.length; i++) await sleep(5);
   assert.match(s.questions[0].question, /Send/);
   assert.deepEqual(s.did, []);
   s.agent.answer(false);
   await s.idle();
   assert.deepEqual([s.did, s.log], [[], []]);
 
-  const u = await desk(t, [el(BUTTON, 'Next', 200, 50), el(BUTTON, 'Chat with us', 215, 60, { w: 120, h: 40 })]);
-  u.dead = true;
+  const u = await desk(t, [el(BUTTON, 'Next', 200, 50, { invokes: false }), bubble()]);
   assert.match(await u.run('press Next'), /covered by .*Chat with us/);
+  assert.deepEqual(u.log, []);
 });
 
-test('only what certainly covers a thing counts', () => {
-  const hit = { name: 'Next', x: 100, y: 100, w: 80, h: 30 };
-  assert.equal(onTop(hit, null), '');
-  assert.equal(onTop(hit, { name: 'Next', type: BUTTON, x: 100, y: 100, w: 80, h: 30 }), '');
-  assert.equal(onTop(hit, { name: 'arrow', type: WORDS, x: 110, y: 100, w: 10, h: 10 }), '', 'part of it');
-  assert.equal(onTop(hit, { name: 'Page', type: 50030, x: 500, y: 500, w: 1000, h: 1000 }), '', 'it is part of that');
-  assert.equal(onTop(hit, { name: 'Cookies', type: BUTTON, x: 130, y: 110, w: 100, h: 40 }), 'Cookies');
+test('a cover is known by what it belongs to, however large or small it is', async (t) => {
+  const page = el(PAGE, 'Shop', 500, 500, { w: 1000, h: 1000 });
+  // A layer of the same size as the button, with its words inside the button's bounds.
+  const layer = { w: 260, h: 44, in: page, mute: true };
+  const r = await desk(t, [page, el(BUTTON, 'Hidden away', 200, 60, { ...layer, mute: false }), el(GROUP, '', 200, 60, layer), el(WORDS, 'Cookies cover this', 180, 60, { w: 180, h: 20, in: page })]);
+  await r.run('press Hidden away');
+  assert.deepEqual([r.log, r.did], [[], ['invoke Hidden away']]);
+  // A banner that is larger than the button, with nothing of its own at that point.
+  const s = await desk(t, [page, el(BUTTON, 'Continue', 200, 450, { w: 120, h: 40, in: page }), el(GROUP, 'Cookie banner', 500, 430, { w: 1000, h: 140, in: page })]);
+  await s.run('press Continue');
+  assert.deepEqual([s.log, s.did], [[], ['invoke Continue']]);
+  // A layer without words: the browser then tells of the page that the button is in too.
+  const u = await desk(t, [page, el(BUTTON, 'Continue', 200, 60, { in: page }), el(GROUP, '', 200, 60, layer)]);
+  await u.run('press Continue');
+  assert.deepEqual([u.log, u.did], [[], ['invoke Continue']]);
+});
+
+test('a button is not covered by what is in it, nor by a program that does not look closely', async (t) => {
+  const card = el(BUTTON, 'Upgrade to Pro', 300, 200, { w: 300, h: 120 }), inner = el(GROUP, '', 300, 200, { w: 200, h: 80, in: card });
+  const r = await desk(t, [card, inner, el(WORDS, 'Only 5 a month', 300, 200, { w: 90, h: 20, in: inner })]);
+  await r.run('press Upgrade to Pro');
+  assert.deepEqual([r.log, r.did], [['left Only 5 a month'], []]);
+  // Some older programs only ever tell of the whole window.
+  const s = await desk(t, [el(BUTTON, 'Apply', 300, 200)]);
+  Object.assign(pretend, { coarse: true, framework: 'Win32' });
+  await s.run('press Apply');
+  assert.deepEqual([s.log, s.did], [['left Apply'], []]);
+});
+
+test('the part that sticks out is clicked, and a covered box still gets the cursor', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Checkout', 300, 200, { w: 400 }), el(BUTTON, 'Chat', 300, 200)]);
+  assert.match((await r.runAndAgree('press Checkout')).join(), /Checkout/);
+  assert.deepEqual([r.log, r.did], [['left Checkout'], []]);
+  const s = await desk(t, [el(EDIT, 'City', 300, 200, { value: '' }), el(GROUP, 'Tip of the day', 300, 200, { w: 90, h: 40 })]);
+  await s.run('set City: Oslo');
+  assert.equal(s.things[0].value, 'Oslo');
+});
+
+test('part of a name never presses the opposite or something else that starts the same', async (t) => {
+  for (const [wish, there] of [['save', "Don't save"], ['send', 'Sender details'], ['subscribe', 'Unsubscribe'], ['allow', 'Do not allow']]) {
+    // In view, and also when it is only found by the search through all of the window.
+    for (const away of [false, true]) {
+      const r = await desk(t, [el(BUTTON, there, 200, 50, { away }), el(BUTTON, 'Help', 300, 50)]);
+      const told = await r.run(`press ${wish}`);
+      assert.deepEqual([r.log, r.did], [[], []], `${wish} / ${there}`);
+      assert.match(told, /nothing called/);
+    }
+  }
+  const r = await desk(t, [el(BUTTON, 'Next page', 200, 5000, { away: true }), el(BUTTON, 'Help', 300, 50)]);
+  assert.match(await r.run('press Next'), /Pressed .*Next page.*closest to/, 'a near name further down is told as such');
+});
+
+test('a whole name further down is better than a part of one in view, unless it cannot be reached', async (t) => {
+  const things = () => [el(BUTTON, 'Print preview', 200, 50), el(BUTTON, 'Print', 200, 5000, { away: true })];
+  const r = await desk(t, things());
+  await r.run('press Print');
+  assert.deepEqual(r.log, ['left Print']);
+  const s = await desk(t, things());
+  s.things[1].fixed = true;
+  await s.run('press Print');
+  assert.deepEqual(s.log, ['left Print preview']);
+});
+
+test('a window that is slow to list what is in it does not hold up a press', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Save', 200, 50), el(BUTTON, 'Close', 300, 50)]);
+  Object.assign(r.took, { outline: 2000, named: 60 });
+  r.uia.outline(1).catch(() => {}); // as when the user starts to speak
+  await sleep(20);
+  let at = performance.now();
+  await r.run('press Save');
+  assert.deepEqual(r.log, ['left Save']);
+  assert.ok(performance.now() - at < 700, `${performance.now() - at} ms`);
+  // From then on it is known to be slow.
+  await sleep(120);
+  at = performance.now();
+  await r.run('press Close');
+  assert.deepEqual(r.log, ['left Save', 'left Close']);
+  assert.ok(performance.now() - at < 350, `${performance.now() - at} ms`);
+  assert.ok(r.asked.outline <= 2);
+});
+
+test('a list that was begun before a click is not taken for how things are after it', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Next', 200, 50)]);
+  // What is asked first is read at once and told late.
+  const { ask } = r.uia.lister;
+  r.uia.lister.ask = (m) => ask(m).then(async (found) => (await sleep(r.late || 0), found));
+  r.late = 80;
+  const before = r.uia.outline(1);
+  await sleep(10);
+  await r.input.click(200, 50);
+  r.things = [el(BUTTON, 'Finish', 200, 50)];
+  await sleep(5);
+  r.late = 0;
+  const after = r.uia.outline(1);
+  assert.deepEqual((await before).items.map((i) => i.name), ['Next']);
+  assert.deepEqual((await after).items.map((i) => i.name), ['Finish']);
+  await sleep(100);
+  assert.equal(r.uia.seen.items[0].name, 'Finish', 'nor does it replace the newer one when it comes in late');
+});
+
+test('a number without # is a name first, and never a guess', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Delete', 50, 80), el(BUTTON, 'Archive', 150, 80), el(BUTTON, 'Page 2', 400, 400), el(BUTTON, 'Page 3', 500, 400)]);
+  await r.number();
+  const told = await r.run('press 2');
+  assert.deepEqual(r.log, []);
+  assert.match(told, /#2 Archive, #3 Page 2; press the right one with #/);
+  await r.run('press #3');
+  assert.deepEqual(r.log, ['left Page 2']);
+  await r.number();
+  await r.run('press 1');
+  assert.deepEqual(r.questions.map((q) => q.question), ['Click “Delete”?'], 'nothing else is called that, so it is number 1');
+  r.agent.answer(false);
+  await r.idle();
+  // A list of another window says nothing about this one.
+  const s = await desk(t, [el(BUTTON, 'Back', 50, 80), el(BUTTON, 'Next', 200, 80)]);
+  await s.number();
+  s.input.windows = [{ id: 2, title: 'Calculator', exe: 'calculatorapp', front: true }];
+  s.things = [el(BUTTON, 'Three', 100, 100), el(BUTTON, 'Two', 200, 100)];
+  await s.run('press 3');
+  assert.deepEqual(s.log, ['left Three']);
 });
 
 test('set fills in boxes by name, replaces what is there and checks it', async (t) => {
@@ -201,6 +333,75 @@ test('set does not type when the cursor went somewhere else', async (t) => {
   r.uia.act = async () => '';
   assert.match(await r.run('set City: Paris'), /cursor did not go into/);
   assert.equal(r.things[1].value, 'mine');
+});
+
+test('set never types into the box that was clicked just before', async (t) => {
+  const r = await desk(t, [el(EDIT, 'Email', 200, 50, { value: 'old@x.com', focused: true }), el(EDIT, 'Notes', 200, 150, { value: 'keep me' })]);
+  r.lag = 25;
+  await r.run('click 200 150 notes', 'set Email: sam@x.com');
+  await sleep(200);
+  assert.deepEqual(r.things.map((e) => e.value), ['sam@x.com', 'keep me']);
+  // Nor where a key sent it that the program has not got to yet.
+  const s = await desk(t, [el(EDIT, 'Email', 200, 50, { value: 'old@x.com', focused: true }), el(EDIT, 'Notes', 200, 150, { value: 'keep me' })]);
+  s.lag = 25;
+  const { combo } = s.input;
+  s.input.combo = async (k) => (await combo(k), k[0] === 'tab' && setTimeout(() => s.things.forEach((e) => (e.focused = e.name === 'Notes')), 20));
+  await s.run('key tab', 'set Email: sam@x.com');
+  await sleep(200);
+  assert.deepEqual(s.things.map((e) => e.value), ['sam@x.com', 'keep me']);
+});
+
+test('set stops when the cursor leaves the box, before or while it types', async (t) => {
+  const leave = (r) => r.things.forEach((e) => (e.focused = e.name === 'Notes'));
+  const things = () => [el(EDIT, 'Email', 200, 50, { value: 'old@x.com' }), el(EDIT, 'Notes', 200, 150, { value: 'keep me' })];
+  const r = await desk(t, things());
+  r.things[0].onSelect = () => leave(r);
+  assert.match(await r.run('set Email: sam@x.com'), /cursor left .*Email.* before the text was in/);
+  assert.deepEqual(r.things.map((e) => e.value), ['old@x.com', 'keep me']);
+  const s = await desk(t, things());
+  s.things[0].onType = () => (Object.assign(s.things[0], { value: 'sa' }), leave(s));
+  assert.match(await s.run('set Email: sam@x.com', 'press Save'), /failed: the cursor left .*Email.* while typing/);
+  // A box that hands on the cursor once it is full is fine.
+  const u = await desk(t, things());
+  u.things[0].onType = () => leave(u);
+  assert.doesNotMatch(await u.run('set Email: sam@x.com'), /cursor left/);
+  assert.equal(u.things[0].value, 'sam@x.com');
+});
+
+test('set scrolls to a box further down', async (t) => {
+  const r = await desk(t, [el(EDIT, 'Name', 200, 50, { value: '' }), el(EDIT, 'Postcode', 200, 4000, { value: '', away: true })]);
+  await r.run('set Postcode: 0150');
+  assert.deepEqual(r.did, ['scroll Postcode']);
+  assert.equal(r.things[1].value, '0150');
+});
+
+test('someone who approves everything is asked once for a box, and again before Enter', async (t) => {
+  const r = await desk(t, [el(EDIT, 'City', 200, 50, { value: '' }), el(CHECK, 'News', 200, 90, { toggle: 0 })], { approval: 'always' });
+  assert.deepEqual(await r.runAndAgree('set City: Paris', 'set News: on'), ['Filling in City?', 'Filling in News?']);
+  assert.deepEqual([r.things[0].value, r.things[1].toggle], ['Paris', 1]);
+  assert.deepEqual(await r.runAndAgree('set City: Rome\\n', 'press News'), ['Filling in City?', 'Pressing enter?', 'Clicking News?']);
+});
+
+test('a checkbox is never switched on a guess, and its new state is checked', async (t) => {
+  const r = await desk(t, [el(CHECK, 'Remember me', 200, 50), el(RADIO, 'Express', 200, 90, { selected: true })]);
+  assert.match(await r.run('set Remember me: on'), /does not tell whether it is on/);
+  assert.match(await r.run('set Express: off'), /goes off when another one is chosen/);
+  assert.deepEqual(r.log, []);
+  const s = await desk(t, [el(CHECK, 'Newsletter', 200, 50, { toggle: 1, stubborn: true })]);
+  assert.match(await s.run('set Newsletter: off'), /Newsletter.* may not be off now/);
+  assert.deepEqual(s.log, ['left Newsletter']);
+});
+
+test('a choice that did not take is typed instead, and only choices at the box count', async (t) => {
+  // The page has a "Germany" of its own, and the list of choices does nothing when clicked.
+  const r = await desk(t, [el(ROW, 'Germany', 800, 100), el(LIST, 'Country', 200, 130, { value: 'France' })]);
+  const box = r.things[1];
+  box.onClick = () => r.things.length < 3 && r.things.push(el(ITEM, 'Germany', 200, 160, { front: true, onClick: () => ((r.things = r.things.slice(0, 2)), (box.focused = true)) }));
+  box.onType = () => (box.onType = () => {});
+  const told = await r.run('set Country: Germany');
+  assert.equal(box.value, 'Germany');
+  assert.ok(!r.log.slice(0, 1).includes('left Germany') && r.log.includes('type Germany'), r.log.join());
+  assert.doesNotMatch(told, /may not have taken/);
 });
 
 test('set ticks checkboxes and picks from drop-downs', async (t) => {

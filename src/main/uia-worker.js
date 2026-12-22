@@ -7,6 +7,7 @@
 // brings the properties of everything found along in a single trip.
 const { parentPort } = require('worker_threads');
 const koffi = require('koffi');
+const { holds, tidyName } = require('./outline');
 
 const ole32 = koffi.load('ole32.dll');
 const oleaut32 = koffi.load('oleaut32.dll');
@@ -56,7 +57,7 @@ const TEXT = { DocumentRange: 7, GetText: 12 }; // IUIAutomationTextPattern, IUI
 const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CachedPropertyValue: 12, CurrentPattern: 16 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
-const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022;
+const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022, FRAMEWORK = 30024;
 const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30070, MODAL = 30077, SELECTED = 30079, TOGGLE = 30086, HEADING = 30173, DIALOG = 30174;
 const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
 const DESCENDANTS = 4;
@@ -183,6 +184,8 @@ function each(root, condition, wanted, most, fn) {
 
 const window = (hwnd) => get(uia, AUTOMATION.ElementFromHandle, FromHandle, hwnd);
 const basic = (el) => ({ name: readString(el, CACHED.Name), type: readInt(el, CACHED.ControlType), ...readRect(el, CACHED.BoundingRectangle) });
+/** Whether an element is the one that an outline or a search told of. There, names are tidied and places may be cut off at the window's edge. */
+const isIt = (r, wanted, slack = 4) => r.type === wanted.type && tidyName(r.name) === tidyName(wanted.name) && holds(r, wanted, slack);
 
 const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
 
@@ -265,8 +268,8 @@ const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, te
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
 /** Does something to one element without the mouse: 'scroll' to it, 'focus' it or 'press' it. Returns how, or ''. */
-function act(hwnds, { name, type, x, y }, how) {
-  const same = isType(type);
+function act(hwnds, target, how) {
+  const same = isType(target.type);
   let best = null;
   try {
     for (const hwnd of hwnds) {
@@ -276,7 +279,8 @@ function act(hwnds, { name, type, x, y }, how) {
             const el = get(found, ARRAY.GetElement, GetElement, i);
             if (!el) continue;
             const r = basic(el);
-            const far = r.name === name && readInt(el, CACHED.IsEnabled) ? Math.hypot(r.x - x, r.y - y) : Infinity;
+            // Further off than a few dots it has moved, so it may be another one by now.
+            const far = isIt(r, target, 12) && readInt(el, CACHED.IsEnabled) ? Math.hypot(r.x - target.x, r.y - target.y) : Infinity;
             if (far < (best ? best.far : Infinity)) {
               if (best) release(best.el);
               best = { el, far };
@@ -286,7 +290,7 @@ function act(hwnds, { name, type, x, y }, how) {
       );
       if (best) break;
     }
-    if (!best || best.far > 12) return ''; // it has moved, so it may be another one by now
+    if (!best) return '';
     if (how === 'focus') return method(best.el, ELEMENT.SetFocus, Do)(best.el) === 0 ? 'focus' : '';
     for (const way of how === 'scroll' ? ['scroll'] : ['invoke', 'toggle', 'select', 'expand']) {
       const done = using(pattern(best.el, PATTERNS[way]), (p) => {
@@ -316,20 +320,44 @@ function tabs(hwnd, bottom) {
 }
 
 const BUTTONS = new Set([50000, 50011, 50031]), INSIDES = new Set([50006, WORDS, 50025, 50026]);
+const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, and the thing asked about, are looked for
 
-/** What is at a point. When that is the text or picture inside a button, `button` is the name of the button. */
-function at(x, y) {
+/**
+ * What is at a point. When that is the text or picture inside a button, `button` is the name of the button.
+ * @param target something expected there; `mine` then says whether what is there is that or a part of it
+ */
+function at(x, y, target) {
   return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, basics()), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
-    if (INSIDES.has(r.type)) r.button = holder(el, 3);
+    const inside = INSIDES.has(r.type);
+    if (inside) r.button = '';
+    if (target) r.mine = isIt(r, target);
+    climb(el, 1, (up, level) => {
+      if (inside && !r.button && level <= BUTTON_LEVELS && BUTTONS.has(up.type)) r.button = up.name;
+      if (target && !r.mine) r.mine = isIt(up, target);
+      return (inside && !r.button && level < BUTTON_LEVELS) || (target && !r.mine && level < LEVELS && up.type !== DOCUMENT && up.type !== WINDOW);
+    }, inside || (target && !r.mine));
     return r;
   });
 }
 
-function holder(el, levels) {
-  const walker = levels && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
-  if (!walker) return '';
-  return using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => (BUTTONS.has(readInt(up, CACHED.ControlType)) ? readString(up, CACHED.Name) : holder(up, levels - 1)), '');
+/** Shows `look` what an element is in, one level after the other, for as long as it returns true. */
+function climb(el, level, look, more = true) {
+  const walker = more && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+  if (walker) using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => climb(up, level + 1, look, look(basic(up), level)));
+}
+
+/**
+ * Whether the thing at a point is only what `target` is in, as older programs
+ * don't look any closer. Browsers do, so there something else lies on top.
+ */
+function around(x, y, target) {
+  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, request('framework', [...BASICS, FRAMEWORK])), (el) => {
+    if (/^(?:Chrome|Gecko)$/.test(property(el, FRAMEWORK) || '')) return false;
+    let found = false;
+    using(isType(target.type), (same) => each(el, same, basics(), 5000, (part) => (found ||= isIt(basic(part), target))));
+    return found;
+  }, false);
 }
 
 /** What has the keyboard. @param value also what is written in it, unless it is a password */
@@ -405,7 +433,8 @@ const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 
 const uia = hr === 0 ? slot[0] : null;
 
 const JOBS = {
-  point: (m) => at(m.x, m.y),
+  point: (m) => at(m.x, m.y, m.target),
+  around: (m) => around(m.x, m.y, m.target),
   focus: (m) => focus(m.value),
   tabs: (m) => tabs(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail),

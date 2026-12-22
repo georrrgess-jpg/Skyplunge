@@ -166,6 +166,7 @@ class Agent extends EventEmitter {
     this.limit = this.settings.get('budget');
     this.freshStart();
     this.forget();
+    this.uia.changed = () => this.input.injectedAt || 0; // what was read from the screen before that is out of date
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
     });

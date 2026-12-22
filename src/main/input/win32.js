@@ -218,13 +218,25 @@ function frontWindow() {
 // Tool tips, and the taskbar and desktop, which belong to the same program as File Explorer.
 const NO_POPUP = /tooltip|^Shell_|^Progman$|^WorkerW$|^SysShadow$|^TopLevelWindowForOverflow/i;
 
-/** Menus, drop-down lists and the like that a program has put on top of one of its windows, topmost first. */
+/**
+ * Whether a window belongs on top of another one of the same program: a dialog
+ * it opened, a menu or a drop-down list. A video floating above everything
+ * (picture-in-picture) or a second browser window does not: nobody owns them,
+ * and they have a frame to move or resize them by.
+ */
+function belongsTo(h, id) {
+  for (let owner = GetWindow(h, 4), k = 0; Number(owner) && k < 5; owner = GetWindow(owner, 4), k++) if (Number(owner) === Number(id)) return true;
+  const style = GetWindowLongW(h, -16), popup = 0x80000000, caption = 0xc00000, resizable = 0x40000;
+  return ((style & popup) !== 0 && (style & caption) !== caption && !(style & resizable)) || /^(?:#32768|ComboLBox)$/i.test(classOf(h));
+}
+
+/** Menus, drop-down lists, dialogs and the like that a program has put on top of one of its windows, topmost first. */
 function popupsOver(id) {
   const pid = pidOf(id), out = [];
   for (let h = GetTopWindow(0), i = 0; h && Number(h) !== Number(id) && i < 400 && out.length < 4; h = GetWindow(h, 2), i++) {
     if (!IsWindowVisible(h) || pidOf(h) !== pid || GetWindowLongW(h, -20) & 0x20 || isCloaked(h)) continue; // 0x20: the mouse goes right through it
     const { width, height } = windowInfo(h);
-    if (width >= 24 && height >= 16 && !NO_POPUP.test(classOf(h))) out.push(h);
+    if (width >= 24 && height >= 16 && !NO_POPUP.test(classOf(h)) && belongsTo(h, id)) out.push(h);
   }
   return out;
 }

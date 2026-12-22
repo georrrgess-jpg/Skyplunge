@@ -1,0 +1,91 @@
+'use strict';
+// The code that talks to Windows, on a pretend one: the UI Automation worker, and which windows lie on top of another.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const { pretend, MENU } = require('./pretend-uia');
+
+const BUTTON = 50000, CHECK = 50002, EDIT = 50004, WORDS = 50020, GROUP = 50026, PAGE = 50030, WINDOW = 50032;
+const el = (type, name, x, y, more = {}) => ({ name, type, x, y, w: 80, h: 24, ...more });
+const target = ({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h });
+
+test('an outline comes with states and values, dialogs and menus first, and never a password', () => {
+  const dialog = el(WINDOW, 'Leave?', 500, 500, { w: 400, h: 200, dialog: true });
+  pretend.things = [
+    el(EDIT, 'Email', 200, 100, { value: 'a@b.c', focused: true }), el(EDIT, 'Password', 200, 140, { value: 'hunter2', password: true }), el(CHECK, 'Agree', 200, 180, { toggle: 1 }), el(BUTTON, 'Not yet', 200, 220, { off: true }),
+    el(BUTTON, 'Below', 200, 4000, { away: true }), el(GROUP, 'Just a box', 200, 260), el(WORDS, 'Plain words', 200, 300), el(WORDS, 'Heading', 200, 60, { heading: 1 }), dialog, el(BUTTON, 'Stay', 450, 550, { in: dialog }), el(BUTTON, 'Paste', 300, 300, { front: true }),
+  ];
+  const all = pretend.ask({ kind: 'outline', hwnd: 1, popups: [MENU], words: false, rows: true });
+  assert.deepEqual(all.map((r) => `${r.front ? 'front ' : ''}${r.name}`), ['front Paste', 'front Stay', 'Email', 'Password', 'Agree', 'Not yet', 'Heading', 'Leave?']);
+  const [email, password, agree, off] = all.slice(2);
+  assert.deepEqual([email.value, email.focused, password.value, password.password, agree.toggle, off.off], ['a@b.c', true, undefined, true, 1, true]);
+  assert.ok(!JSON.stringify(all).includes('hunter2'));
+});
+
+test('something is found again although its name was tidied and its edge cut off', () => {
+  const link = el(BUTTON, '\u200eMore  \ue712 options ', 960, 300, { w: 200 }); // sticks out of the window by 60
+  pretend.things = [el(BUTTON, 'More options', 300, 300), link];
+  const seen = { name: 'More options', type: BUTTON, x: 930, y: 300, w: 140, h: 24 };
+  assert.equal(pretend.ask({ kind: 'point', x: 930, y: 300, target: seen }).mine, true);
+  pretend.did.length = 0;
+  link.onClick = () => (link.pressed = true);
+  assert.equal(pretend.ask({ kind: 'act', hwnds: [1], target: seen, how: 'press' }), 'invoke');
+  assert.ok(link.pressed, 'and not the other one of that name');
+  assert.equal(pretend.ask({ kind: 'act', hwnds: [1], target: { ...seen, x: 600 }, how: 'press' }), '', 'nothing is pressed that is somewhere else by now');
+});
+
+test('nothing that Windows hands out is kept', () => {
+  const page = el(PAGE, 'Shop', 500, 500, { w: 1000, h: 1000 }), next = el(BUTTON, 'Next', 200, 200, { in: page });
+  const banner = el(GROUP, 'Cookies', 500, 300, { w: 900, h: 300, in: page });
+  pretend.things = [page, next, el(EDIT, 'Email', 200, 100, { value: 'x', focused: true, in: page }), banner, el(WORDS, 'We use cookies', 200, 200, { in: banner })];
+  const at = { x: 200, y: 200, target: target(next) };
+  const jobs = [{ kind: 'point', ...at }, { kind: 'point', x: 200, y: 200 }, { kind: 'around', ...at }, { kind: 'act', hwnds: [1], target: at.target, how: 'press' }, { kind: 'act', hwnds: [1], target: at.target, how: 'scroll' }, { kind: 'named', hwnds: [MENU, 1], names: ['next', 'x'], partly: true }, { kind: 'outline', hwnd: 1, popups: [MENU], words: true, rows: true }, { kind: 'focus', value: true }, { kind: 'tabs', hwnd: 1, bottom: 50 }];
+  jobs.forEach(pretend.ask);
+  const before = [pretend.live, pretend.strings];
+  for (let i = 0; i < 10; i++) jobs.forEach(pretend.ask);
+  assert.deepEqual([pretend.live, pretend.strings], before);
+});
+
+/** win32.js on a pretend desktop. `windows` go from the topmost down. */
+function desktop(windows) {
+  const by = (id) => windows.find((w) => w.id === Number(id));
+  const functions = {
+    GetTopWindow: () => windows[0].id,
+    GetWindow: (h, how) => (how === 4 ? by(h).owner || 0 : windows[windows.indexOf(by(h)) + 1]?.id || 0),
+    IsWindowVisible: () => true,
+    GetWindowThreadProcessId: (h, out) => (out[0] = by(h).pid),
+    GetWindowLongW: (h, what) => (what === -16 ? by(h).style | 0 : by(h).more || 0),
+    DwmGetWindowAttribute: () => 1,
+    GetWindowRect: (_h, r) => r.set([0, 0, 300, 200]),
+    GetDpiForWindow: () => 96,
+    GetClassNameW: (h, out) => ([...(by(h).cls || '')].forEach((c, i) => (out[i] = c.charCodeAt(0))), (by(h).cls || '').length),
+  };
+  const koffi = { struct() {}, load: () => ({ func: (signature) => functions[/(\w+)\(/.exec(signature)[1]] || (() => 0) }) };
+  const load = Module._load, file = require.resolve('../src/main/input/win32');
+  delete require.cache[file];
+  Module._load = function (name, ...rest) {
+    return name === 'koffi' ? koffi : load.call(this, name, ...rest);
+  };
+  try {
+    return require(file);
+  } finally {
+    Module._load = load;
+  }
+}
+
+test('menus, lists and dialogs of a window lie on top of it; a floating video and other windows do not', () => {
+  const POPUP = 0x80000000, FRAME = 0xcf0000;
+  const { popupsOver } = desktop([
+    { id: 10, pid: 7, style: FRAME, cls: 'Chrome_WidgetWin_1' }, // picture-in-picture
+    { id: 11, pid: 7, style: POPUP | 0x40000, cls: 'Chrome_WidgetWin_1' }, // the same without a title bar
+    { id: 12, pid: 7, style: POPUP, cls: 'Chrome_WidgetWin_2' }, // a drop-down list
+    { id: 13, pid: 7, style: POPUP, cls: 'tooltips_class32' },
+    { id: 14, pid: 8, style: POPUP, cls: 'Other' }, // another program's
+    { id: 15, pid: 7, style: 0x44800000, cls: 'ComboLBox' },
+    { id: 16, pid: 7, style: POPUP | 0xc00000, cls: '#32770', owner: 20 }, // a dialog that the window opened
+    { id: 17, pid: 7, style: FRAME, cls: 'Chrome_WidgetWin_1' }, // a second browser window
+    { id: 20, pid: 7, style: FRAME, cls: 'Chrome_WidgetWin_1' },
+    { id: 21, pid: 7, style: POPUP, cls: 'Below' },
+  ]);
+  assert.deepEqual(popupsOver(20), [12, 15, 16]);
+});

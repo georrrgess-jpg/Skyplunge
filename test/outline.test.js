@@ -78,6 +78,20 @@ test('a full window stays under 500 tokens or so, keeps what matters and says wh
   assert.ok(new Outline(inbox, { box, browser: true, max: 30 }).items.length === 30);
 });
 
+test('when it has to be cut, what a window is there for stays before the menus around it', () => {
+  const inbox = [el(PAGE, 'Mail', 600, 485, 1200, 830), el(EDIT, 'Search mail', 500, 100, 500, 40, { value: '' }), el(BUTTON, 'Compose', 80, 160, 120, 50)];
+  for (const [i, n] of ['Inbox', 'Starred', 'Snoozed', 'Sent', 'Drafts', 'More', 'Labels', 'Main menu', 'Settings', 'Google apps', 'Older', 'Newer'].entries()) inbox.push(el(LINK, n, 90, 230 + i * 32, 120, 28));
+  for (let i = 0; i < 18; i++) inbox.push(el(ROW, `Anna Schmidt ${i}, Offer for the kitchen, ${i}:14 PM, attached you find the new version`, 700, 210 + i * 36, 900, 34), ...['Select', 'Archive', 'Delete'].map((n, k) => el(BUTTON, n, 1000 + k * 40, 210 + i * 36, 30, 20)));
+  const lines = new Outline(inbox, { box, browser: true }).text(shot).split('\n');
+  const rows = lines.filter((l) => /\[row\]/.test(l));
+  assert.ok(rows.length >= 7, `only ${rows.length} of 18 emails:\n${lines.join('\n')}`);
+  rows.forEach((l, i) => assert.match(l, new RegExp(`Schmidt ${i},`), 'from the top down'));
+  for (const name of ['Search mail', 'Compose', 'Inbox', 'Archive', 'Delete']) assert.ok(lines.some((l) => l.includes(` ${name} `)), name);
+  // A menu at the side is not what a window is there for.
+  const settings = Array.from({ length: 10 }, (_, i) => el(ITEM, `Section ${i}`, 60, 60 + i * 30, 100, 28));
+  assert.ok(new Outline(settings, { box }).items.every((r) => !r.main));
+});
+
 test('a window that says nothing gives no text', () => {
   assert.strictEqual(new Outline([], { box }).text(shot), '');
   assert.strictEqual(new Outline([el(BUTTON, 'Elsewhere', 5000, 100)], {}).text(shot), '');
@@ -150,10 +164,10 @@ const { Uia } = require('../src/main/uia');
 /** The real class on a pretend Windows that takes `ms` to answer. */
 function windows(raw, { ms = 0, exe = 'app' } = {}) {
   const uia = new Uia(), asked = [];
-  uia.ready = uia.scout.ready = true;
+  uia.ready = uia.scout.ready = uia.lister.ready = true;
   uia.desk = { windowInfo: () => box, exeOfWindow: () => exe, popupsOver: () => [77] };
   uia.scout.ask = async (m) => (asked.push(m), await new Promise((r) => setTimeout(r, uia.ms ?? ms)), typeof raw === 'function' ? raw(m) : raw);
-  uia.ask = uia.scout.ask;
+  uia.ask = uia.lister.ask = uia.scout.ask;
   return Object.assign(uia, { asked });
 }
 
@@ -176,7 +190,7 @@ test('an outline asks for menus on top too, and is null when there is nothing to
   const uia = windows([el(BUTTON, 'Go', 100, 100)]);
   assert.deepStrictEqual(names(await uia.outline(5)), ['Go']);
   assert.deepStrictEqual(uia.asked[0].popups, [77]);
-  uia.scout.ready = false;
+  uia.lister.ready = false;
   assert.strictEqual(await uia.outline(5), null);
   assert.strictEqual(await windows(null).outline(5), null);
   assert.strictEqual(await windows([el(BUTTON, 'Back', 20, 50), el(PAGE, 'Shop', 600, 485, 1200, 830)], { exe: 'chrome' }).outline(5), null, 'a page that has not told anything yet');
@@ -198,7 +212,10 @@ test('finding by name goes by what is in view, and tells what is not', async () 
   assert.strictEqual((await uia.find(5, ['reply'])).type, BUTTON);
   assert.strictEqual((await uia.find(5, ['Forward'])).away, true);
   assert.strictEqual((await uia.find(5, ['share'])).name, 'Share this page');
+  assert.strictEqual((await uia.find(5, ['share'])).near, true, 'only a part of its name');
   assert.strictEqual(await uia.find(5, ['share'], { exact: true }), null);
+  assert.strictEqual(await uia.find(5, ['are this']), null, 'whole words only');
+  assert.strictEqual(await uia.find(5, ['Forward'], { types: new Set([EDIT]) }), null);
   assert.strictEqual(await uia.sees(5, ['Reply']), true);
   assert.strictEqual(await windows([rows[2]]).sees(5, ['Forward']), false, 'until waits for what can be seen');
 });

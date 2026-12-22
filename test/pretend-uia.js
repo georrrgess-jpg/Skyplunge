@@ -1,0 +1,145 @@
+'use strict';
+// A pretend Windows UI Automation, so that the real uia-worker.js runs on any
+// system: objects with numbered functions in the order of UIAutomationClient.h,
+// that must be let go of, and elements that come from a plain list:
+//
+//   { type, name, x, y, w, h, value, toggle, open, selected, password, off, away, fixed, focused, heading, invokes, dialog, in, front }
+//
+// x and y are the middle; `in` is the element it is a part of. Later ones lie on
+// top of earlier ones. Those with `front` are in a menu window of their own,
+// those with `away` out of view, and with `fixed` they can't be scrolled to.
+// A `mute` one is a layer that a page does not tell about: at such a point there is just the page.
+const Module = require('module');
+const MENU = 99, WINDOW = 1; // the number of the menu window; any other is the window itself
+
+const pretend = { things: [], live: 0, strings: 0, framework: 'Chrome', did: [] };
+
+const strings = new Map();
+let nextString = 1n;
+const bstr = (s) => (strings.set(nextString, s), pretend.strings++, nextString++);
+
+const E_FAIL = -2147467259;
+function make(slots, more) {
+  pretend.live++;
+  const o = { refs: 1, ...more };
+  o.table = slots;
+  return o;
+}
+const common = { 2: (o) => { if (o.refs <= 0) throw new Error('let go of too often'); if (!--o.refs) { pretend.live--; o.holds?.forEach((h) => common[2](h)); } return o.refs; } };
+const table = (slots) => ({ ...common, ...slots });
+const give = (out, o) => (o ? ((out[0] = o), 0) : E_FAIL);
+const int = (n) => (_o, buf) => (buf.writeInt32LE(n(_o), 0), 0);
+
+const PROPERTIES = {
+  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!t.away, 30024: () => pretend.framework,
+  30031: (t) => !!t.invokes, 30040: () => false, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: () => false, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
+};
+const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
+const windowOf = (t) => t.hwnd || (t.front ? MENU : WINDOW);
+const parentOf = (t) => (t.hwnd ? null : t.in || root(windowOf(t)));
+const inside = (t, e) => (e.hwnd ? windowOf(t) === e.hwnd : !!t.in && (t.in === e || inside(t.in, e)));
+
+function meets(c, t) {
+  if (c.any) return c.any.some((k) => meets(k, t));
+  if (c.all) return c.all.every((k) => meets(k, t));
+  if (c.not) return !meets(c.not, t);
+  const v = PROPERTIES[c.id](t);
+  if (c.flags === undefined) return typeof v === 'boolean' ? v === !!c.value : v === c.value;
+  const [a, b] = [v, c.value].map((s) => s.toLowerCase());
+  return c.flags & 2 ? a.includes(b) : a === b;
+}
+
+const element = (t, request) => make(ELEMENT, { t, request });
+const cached = (e, id) => {
+  if (!e.request?.ids.has(id)) throw new Error(`property ${id} was not asked for`);
+  return PROPERTIES[id](e.t);
+};
+const flag = (id) => int((e) => (cached(e, id) ? 1 : 0));
+const PATTERNS = {
+  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed,
+};
+function work(p) {
+  const { id, t } = p;
+  pretend.did.push(`${{ 10000: 'invoke', 10005: 'expand', 10010: 'select', 10015: 'toggle', 10017: 'scroll' }[id]} ${t.name}`);
+  if (id === 10017) Object.assign(t, { away: false, y: 300 });
+  else t.onClick?.();
+  return 0;
+}
+const PATTERN = table({ 3: work, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : work(p)), 5: int((p) => p.t.open ?? 3) });
+const ELEMENT = table({
+  3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
+  8: (e, _scope, condition, request, out) => give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
+  12: (e, id, buf) => {
+    const v = cached(e, id);
+    buf.fill(0);
+    if (typeof v === 'string') buf.writeUInt16LE(8, 0), buf.writeBigUInt64LE(bstr(v), 8);
+    else if (typeof v === 'boolean') buf.writeUInt16LE(11, 0), buf.writeInt16LE(v ? -1 : 0, 8);
+    else if (id === 30047) buf.writeUInt16LE(5, 0), buf.writeDoubleLE(v, 8);
+    else buf.writeUInt16LE(3, 0), buf.writeInt32LE(v, 8);
+    return 0;
+  },
+  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : give(out, PATTERNS[id]?.(e.t) && make(PATTERN, { id, t: e.t }))),
+  53: int((e) => cached(e, 30003)), 55: (e, buf) => (buf.writeBigUInt64LE(bstr(cached(e, 30005)), 0), 0), 58: flag(30008), 60: flag(30010), 67: flag(30019), 70: flag(30022),
+  75: (e, buf) => (cached(e, 30001), [e.t.x - e.t.w / 2, e.t.y - e.t.h / 2, e.t.x + e.t.w / 2, e.t.y + e.t.h / 2].forEach((n, i) => buf.writeInt32LE(Math.round(n), i * 4)), 0),
+});
+const ARRAY = table({ 3: int((a) => a.list.length), 4: (a, i, out) => give(out, element(a.list[i], a.request)) });
+const REQUEST = table({ 3: (r, id) => (r.ids.add(id), 0), 11: (r, mode) => ((r.live = mode === 1), 0) });
+const WALKER = table({ 9: (_w, e, request, out) => give(out, parentOf(e.t) && element(parentOf(e.t), request)) });
+const CONDITION = table({});
+const condition = (out, c, holds = []) => (holds.forEach((h) => h.refs++), give(out, make(CONDITION, { ...c, holds })));
+const covers = (t, { x, y }) => Math.abs(t.x - x) <= t.w / 2 && Math.abs(t.y - y) <= t.h / 2;
+/** What lies on top at a point. */
+pretend.at = (x, y) => {
+  const top = [...pretend.things.filter((t) => !t.front), ...pretend.things.filter((t) => t.front)].findLast((t) => !t.away && covers(t, { x, y }));
+  return (top?.mute ? top.in : top) || null;
+};
+
+const AUTOMATION = table({
+  6: (_u, hwnd, out) => give(out, element(root(Number(hwnd) === MENU ? MENU : WINDOW))),
+  11: (_u, p, request, out) => give(out, element((pretend.coarse ? null : pretend.at(p.x, p.y)) || root(WINDOW), request)),
+  12: (_u, request, out) => give(out, element(pretend.things.find((t) => t.focused) || root(WINDOW), request)),
+  14: (_u, out) => give(out, make(WALKER)),
+  20: (_u, out) => give(out, make(REQUEST, { ids: new Set(), live: true })),
+  23: (_u, id, v, out) => condition(out, { id, value: v.value }),
+  24: (_u, id, v, flags, out) => condition(out, { id, value: strings.get(v.value), flags }),
+  25: (_u, a, b, out) => condition(out, { all: [a, b] }, [a, b]),
+  28: (_u, a, b, out) => condition(out, { any: [a, b] }, [a, b]),
+  31: (_u, a, out) => condition(out, { not: a }, [a]),
+});
+
+const FUNCTIONS = {
+  CoInitializeEx: () => 0,
+  CoCreateInstance: (_a, _b, _c, _d, out) => give(out, make(AUTOMATION)),
+  SysFreeString: (s) => void (strings.delete(s) && pretend.strings--),
+  SysAllocString: bstr,
+  SysStringLen: (s) => strings.get(s)?.length || 0,
+};
+const koffi = {
+  load: () => ({ func: (signature) => FUNCTIONS[/(\w+)\(/.exec(signature)[1]] }),
+  struct() {}, proto: () => 'function', array: () => 'letters',
+  decode: (from, a, b) => {
+    if (typeof from === 'bigint') return Buffer.from(strings.get(from), 'utf16le');
+    if (b !== undefined) return from[a / 8] || (() => { throw new Error(`slot ${a / 8} is not one to use here`); }); // a function in a table
+    return a === 'void *' ? from.table : from;
+  },
+};
+
+let onMessage, answer;
+const port = { on: (_event, fn) => (onMessage = fn), postMessage: (m) => (answer = m.result) };
+const load = Module._load;
+Module._load = function (name, ...rest) {
+  return name === 'koffi' ? koffi : name === 'worker_threads' ? { parentPort: port } : load.call(this, name, ...rest);
+};
+try {
+  require('../src/main/uia-worker');
+} finally {
+  Module._load = load;
+}
+
+/** Gives the real worker a job and returns its answer. */
+pretend.ask = (job) => {
+  onMessage({ id: 1, ...job });
+  if (answer?.error) throw new Error(answer.error);
+  return answer;
+};
+module.exports = { pretend, MENU };
