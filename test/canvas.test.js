@@ -208,6 +208,7 @@ test('"it" is the board right after it was drawn, and no longer once they do som
   b.ctx.talk.request += 1; // something else was asked for in between
   assert.equal(await b.say('zoom in'), undefined);
   b.heard['canvas:rect']({ x: 0, y: 0, w: 300, h: 200 });
+  await sleep(70);
   b.ctx.screen.point = { x: 150, y: 90 };
   await sleep(120);
   assert.equal(await b.say('zoom in').then((r) => r?.answer), '', 'they moved the pointer onto it');
@@ -217,10 +218,12 @@ test('a pointer says that they look at the board only when they moved it there, 
   const b = bench(t), real = Date.now;
   let late = 0;
   t.mock.method(Date, 'now', () => real() + late);
-  b.ctx.screen.point = { x: 150, y: 120 }; // where the board will open
+  b.ctx.screen.point = { x: 990, y: 690 }; // what the system says until it has looked again
   b.board.show({ kind: 'diagram', title: 'Coffee', svg: SVG });
   await sleep(10);
   b.heard['canvas:rect']({ x: 100, y: 100, w: 300, h: 200 });
+  await sleep(70);
+  b.ctx.screen.point = { x: 150, y: 120 }; // where it has been all the time
   await sleep(70);
   const chores = () => (b.ctx.talk.request += 2), theirs = async (why) => { for (const s of ['save it', 'copy this', 'make it bigger']) assert.equal(await b.say(s), undefined, `${s}: ${why}`); };
   chores();
