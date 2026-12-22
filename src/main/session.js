@@ -2,20 +2,21 @@
 // One "press the button and talk" session: speech in, decisions about who
 // handles it (this machine or the model), and state out to the interface.
 const EventEmitter = require('events');
-const { plan, planEarly, careFor, isStop, isUnfinished, clean } = require('./local');
+const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, clean } = require('./local');
 const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
-const { vocabulary } = require('./hearing');
+const { vocabulary, isPrivate } = require('./hearing');
+const { labelOf } = require('./phrases');
 const system = require('./system');
 const { clampSize } = require('./ink');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
-const REMEMBER_MS = 120000; // for this long, "again" and "close it" are about what he did last
-const ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]; // the steps of Chrome and Edge
+const REMEMBER_MS = 120000; // for this long, "the same in Edge" is about what he did last
+const ABOUT = 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.';
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
 const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
@@ -32,9 +33,10 @@ class Session extends EventEmitter {
     this.system = system;
     this.names = []; // what was opened or gone to in this session, newest first
     this.active = false;
-    this.muted = false;
+    this.quiet = false;
     this.cost = 0;
     this.epoch = 0; // bumped by every stop, so queued shortcuts give up
+    this.stopped = new AbortController(); // the same for what is waiting right now; a new one after every stop
     this.chain = Promise.resolve();
     this.resetSpeech();
     this.stt = new Transcriber(() => settings.key());
@@ -91,6 +93,18 @@ class Session extends EventEmitter {
       tabs: () => this.agent.strip?.names || [],
       last: () => (this.last && Date.now() - this.last.at < REMEMBER_MS ? this.last : null),
     };
+  }
+
+  /** Whether the microphone is off. Main sets this. */
+  get muted() {
+    return this.quiet;
+  }
+
+  set muted(on) {
+    this.quiet = on;
+    // A connection that drops meanwhile and comes back must not send the names along again.
+    if (on) this.stt.keywords = [];
+    if (on) this.listeningFor = null;
   }
 
   /** The open windows. One sentence asks for them many times over, so they are looked up once for each. */
@@ -161,46 +175,45 @@ class Session extends EventEmitter {
     const warm = [this.socket.ready(), this.screen.ensure()];
     if (voice) warm.push(this.listen());
     this.voice?.warm(this.apps);
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t)]);
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
   }
 
   async listen() {
-    this.attune(true);
-    clearInterval(this.attuning);
-    this.attuning = setInterval(() => this.attune(), 4000);
-    this.attuning.unref?.();
+    this.listeningFor = null;
+    this.stt.configure({ context: ABOUT, keywords: vocabulary({ apps: this.apps.list }) });
     await this.stt.start();
   }
 
-  /** Tells the transcriber which names to expect, whenever other ones are on screen. Never while somebody is speaking. */
-  attune(always = false) {
-    if (!always && (!this.active || this.speaking || this.spoken.length || this.stt.turns.length)) return;
-    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: this.agent.strip?.names || [], recent: this.names });
-    if (!always && keywords.join('\n') === this.listeningFor) return;
+  /**
+   * Tells the transcriber which names to expect, when somebody starts to speak and other
+   * ones are on screen. What is open is nobody's business while nobody talks, or while he is muted.
+   */
+  attune() {
+    if (this.muted || this.spoken.length || this.stt.turns.length) return; // an earlier sentence is still being written down
+    const { strip } = this.agent;
+    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
+    if (keywords.join('\n') === this.listeningFor) return;
     this.listeningFor = keywords.join('\n');
-    this.stt.configure({ context: 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.', keywords });
+    this.stt.configure({ context: ABOUT, keywords });
   }
 
   async setVoice(on) {
     if (!this.active) return;
     if (on) await this.listen().catch((e) => this.fail(e));
-    else {
-      clearInterval(this.attuning);
-      this.stt.stop();
-    }
+    else this.stt.stop();
   }
 
   end() {
     if (!this.active) return;
-    this.epoch++;
+    this.giveUp();
     this.answering?.abort();
     this.clearing?.abort();
     this.agent.halt();
     this.active = false;
     this.resetSpeech();
     this.voice?.rest();
-    clearInterval(this.attuning);
     this.stt.stop();
     this.input.stopWatching();
     this.screen.release();
@@ -209,11 +222,17 @@ class Session extends EventEmitter {
     this.emit('state', { state: 'off', detail: '' });
   }
 
+  giveUp() {
+    this.epoch++;
+    this.stopped.abort();
+    this.stopped = new AbortController();
+  }
+
   /** Double Escape, the Stop button, or saying "stop". */
   stopEverything() {
     if (!this.active) return;
     const wasBusy = this.agent.running || this.busy > 0;
-    this.epoch++;
+    this.giveUp();
     this.last = null;
     this.early = [];
     this.held = null;
@@ -239,6 +258,7 @@ class Session extends EventEmitter {
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
     this.voice?.stop(); // never talk over the user
+    this.attune();
     if (this.answering) this.answering.hushed = true;
     if (!this.agent.running) {
       this.screen.followCursor();
@@ -662,8 +682,9 @@ class Session extends EventEmitter {
   }
 
   /** Waits for the window of a program that was just started, and makes sure that it is in front. */
-  async arrived(name) {
+  async arrived(name, still) {
     for (const end = Date.now() + 5000; Date.now() < end; await sleep(100)) {
+      still();
       const w = findWindow(this.input.listWindows(), name, true);
       if (w) return w.front ? undefined : this.bring(w.id);
     }
@@ -673,13 +694,21 @@ class Session extends EventEmitter {
   async perform(step) {
     const { input } = this;
     this.seen = null;
-    const press = async (combo) => {
-      const keys = combo.split('+');
-      const epoch = this.epoch;
-      await this.agent.vet({ op: 'key', combos: [keys] });
+    // A stop counts from here on, whatever this is waiting for.
+    const { epoch, stopped: { signal } } = this;
+    const still = () => {
       if (epoch !== this.epoch) throw new Error('stopped');
-      await input.combo(keys);
-      if (/^(enter|return)$/.test(keys.at(-1))) this.agent.typed = '';
+    };
+    const press = async (combo, times = 1) => {
+      const keys = combo.split('+');
+      // Each Enter lands on something else, so each is looked at; the rest is one question, with the number in it.
+      const each = /^(?:enter|return|space)$/.test(keys.at(-1));
+      for (let i = 0; i < times; i++) {
+        if (!i || each) await this.agent.vet({ op: 'key', combos: Array(each ? 1 : times).fill(keys) });
+        still();
+        await input.combo(keys);
+        if (/^(enter|return)$/.test(keys.at(-1))) this.agent.typed = '';
+      }
     };
     // Letters that are a command to a video are text to a search box, and the other way round.
     if (step.field || step.unfield) {
@@ -687,30 +716,29 @@ class Session extends EventEmitter {
       if (step.unfield && editable === true) throw new Error('a text box has the cursor, so the keys of the video player would be typed into it');
       if (step.field && editable === false) throw new Error('the cursor is not in the text');
     }
-    if (step.of) await this.arrived(step.of);
+    if (step.of) await this.arrived(step.of, still);
+    still();
     if (['tab', 'close', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom'].includes(step.kind)) {
-      const epoch = this.epoch;
       await this.agent.vet(step.doing || step.note);
-      if (epoch !== this.epoch) throw new Error('stopped');
+      still();
     }
     if (step.kind === 'keys' || step.kind === 'zoom') {
-      const epoch = this.epoch;
-      if (step.tab || step.kind === 'zoom') await this.browser(step);
-      const nearest = ZOOMS.reduce((a, b) => (Math.abs(b - step.level) < Math.abs(a - step.level) ? b : a));
-      const away = ZOOMS.indexOf(nearest) - ZOOMS.indexOf(100);
-      for (const combo of step.combos || ['ctrl+0', ...Array(Math.abs(away)).fill(away > 0 ? 'ctrl+=' : 'ctrl+-')]) {
-        if (epoch !== this.epoch) throw new Error('stopped');
+      const w = (step.tab || step.kind === 'zoom') && (await this.browser(step));
+      const zoom = step.kind === 'zoom' && zoomTo(step.level, w.exe);
+      for (const combo of zoom ? zoom.combos : step.combos) {
+        still();
         // They have said yes to the whole of it already when everything has to be asked.
         await (this.settings.get('approval') === 'always' ? input.combo(combo.split('+')) : press(combo));
         if (combo === 'alt+d') await sleep(80); // the address bar takes a moment to take the cursor
       }
-      if (step.kind === 'zoom') step.note = `Zoomed to ${nearest}%`;
+      if (zoom) step.note = `Zoomed to about ${zoom.level}%`;
     } else if (step.kind === 'volume') {
       // Without Windows' own control: all the way down, then up. One press is two percent.
       if (!this.system.setVolume(step.level)) {
-        const epoch = this.epoch, up = Math.round(step.level / 2);
-        for (let i = 0; i < 50 + up && epoch === this.epoch; i++) await input.combo([i < 50 ? 'volumedown' : 'volumeup']);
-        if (epoch !== this.epoch) throw new Error('stopped');
+        for (let i = 0; i < 50 + Math.round(step.level / 2); i++) {
+          still();
+          await input.combo([i < 50 ? 'volumedown' : 'volumeup']);
+        }
       }
     } else if (step.kind === 'brightness') {
       const level = await this.system.setBrightness(step);
@@ -727,13 +755,12 @@ class Session extends EventEmitter {
       if (front && !isBrowser(front) && front.exe !== 'explorer') throw new Error('that shortcut means something else in this app');
       // Alt+F4 on the bare desktop opens the shutdown dialog.
       if (step.combo === 'alt+f4' && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
-      const { epoch } = this;
-      await press(step.combo);
-      for (let i = 1; i < (step.repeat || 1) && epoch === this.epoch; i++) await input.combo(step.combo.split('+'));
+      still();
+      await press(step.combo, step.repeat);
     } else if (step.kind === 'tab') {
       const closing = step.act === 'close';
       try {
-        await this.agent.goToTab(step.name, { closing, site: !!step.orOpen, whole: closing || step.guess });
+        await this.agent.goToTab(step.name, { closing, site: !!step.orOpen, whole: closing || step.guess, signal });
       } catch (e) {
         if (!step.orOpen || e.name === 'Aborted') throw e;
         await this.agent.open(step.orOpen);
@@ -744,9 +771,12 @@ class Session extends EventEmitter {
       await this.agent.openFolder(step.name);
     } else if (step.kind === 'find') {
       await this.agent.vet(step.doing);
-      await this.agent.openBox(['ctrl', 'f']);
+      still();
+      await this.agent.openBox(['ctrl', 'f'], signal);
       if ((await this.uia?.focusedIsEditable()) !== true) throw new Error('no search box opened');
+      still();
       await input.type(step.text);
+      still();
       await input.combo(['enter']);
     } else if (step.kind === 'paste') {
       if (step.into) {
@@ -758,6 +788,9 @@ class Session extends EventEmitter {
       this.agent.typed += '(what was pasted)';
     } else if (step.kind === 'window') {
       if (!step.window && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
+      // "Minimise it", and then "bring it back": that takes knowing which one it was.
+      const w = !step.window && input.listWindows().find((x) => x.front);
+      if (w) Object.assign(step, { window: w.id, name: labelOf(w) });
       input.showForeground(step.how, step.window);
     } else if (step.kind === 'focus') await this.bring(step.window);
     else if (step.kind === 'close') for (const id of step.windows || [step.window]) input.closeWindow(id);
@@ -791,6 +824,14 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'error', text: e.message, code: e.code });
     this.setState('error');
   }
+}
+
+const CHROME_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500], FIREFOX_ZOOMS = [30, 50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200, 240, 300, 400, 500];
+/** The keys to the nearest of the steps that a browser zooms in. "About", as its own normal size can be set to something else. */
+function zoomTo(level, exe) {
+  const all = exe === 'firefox' ? FIREFOX_ZOOMS : CHROME_ZOOMS;
+  const nearest = all.reduce((a, b) => (Math.abs(b - level) < Math.abs(a - level) ? b : a)), away = all.indexOf(nearest) - all.indexOf(100);
+  return { level: nearest, combos: ['ctrl+0', ...Array(Math.abs(away)).fill(away > 0 ? 'ctrl+=' : 'ctrl+-')] };
 }
 
 /** 0.034 to "3 cents" */

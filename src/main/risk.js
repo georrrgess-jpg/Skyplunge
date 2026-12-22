@@ -66,8 +66,10 @@ function assess(cmd, ctx = {}) {
   }
   if (presses.some((p) => p === 'ctrl+enter')) return 'Send this?';
   if (presses.includes('alt+s') && (/^outlook/.test(ctx.app) || /\boutlook\b|- message\b/i.test(title))) return 'Send this email?';
-  if (presses.some((p) => p === 'shift+delete')) return 'Permanently delete the selected item?';
-  if (presses.some((p) => p === 'delete' || p === 'del') && FILE_WINDOW.test(title)) return 'Delete the selected file?';
+  // "Press delete three times" goes on to the files after it.
+  const times = presses.filter((p) => /^(?:shift\+)?del(?:ete)?$/.test(p)).length;
+  if (presses.some((p) => p === 'shift+delete')) return times > 1 ? `Permanently delete ${times} items, one after the other?` : 'Permanently delete the selected item?';
+  if (times && FILE_WINDOW.test(title)) return times > 1 ? `Delete ${times} files, one after the other?` : 'Delete the selected file?';
   return null;
 }
 
