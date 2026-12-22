@@ -10,10 +10,13 @@
   <main>
     <header class="page-head">
       <h1>Settings</h1>
+      <p>How I look, sound and work, and what I may spend.</p>
+    </header>
+    <div class="tools">
       <input class="input" id="find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
       <div id="jump" role="navigation" aria-label="Settings"></div>
       <p class="note" id="none" hidden>Nothing here by that name.</p>
-    </header>
+    </div>
 
     <section id="s-key" data-first="1">
       <h2>OpenAI key</h2>
@@ -31,7 +34,8 @@
       <h2>“Hey Bob”</h2>
       <p class="lead">Want to wake me by calling me? You can change your mind at any time.</p>
       <div class="card">
-        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>Say “Hey Bob, open Chrome” in one breath. Until I hear my name, the sound stays on this PC and is not kept. If something only sounded like it, the few words with it go to OpenAI before I notice. The microphone is off when you mute me, lock the screen or switch this off</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
+        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>Say “Hey Bob, open Chrome” in one breath. Until I hear my name, the sound stays on this PC and is not kept.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
+        <p class="note aside" id="wakeNote">If something only sounded like my name, the few words with it go to OpenAI before I notice. The microphone is off while I’m muted or the screen is locked.</p>
       </div>
     </section>
 
@@ -44,7 +48,7 @@
           <div class="line" data-find="dark light theme bright night appearance"><span>Dark or light</span>
             <div class="seg" id="look" role="radiogroup" aria-label="Dark or light"><button data-v="auto">Automatic</button><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
           <div class="stage" id="stage" aria-hidden="true"><div class="sample" id="sample">I write like this</div></div>
-          <label class="line"><span>Text I put on your screen<small>Or just say “make your text bigger”</small></span>
+          <label class="line"><span>Text I put on your screen<small>Or just say “make your text bigger”.</small></span>
             <span class="range"><i class="s">A</i><input type="range" id="inkSize" min="14" max="60" step="1"><i class="l">A</i></span></label>
           <div class="line"><span>Its colour</span><div class="inks" id="inkColour"></div></div>
         </div>
@@ -55,8 +59,8 @@
       <h2>Voice</h2>
       <div class="card">
         <label class="line"><span>Microphone</span><select class="input" id="micId"></select></label>
-        <div class="line"><span>Bob speaks<small id="voiceHelp"></small></span>
-          <div class="seg" id="voice" role="radiogroup" aria-label="Bob speaks"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
+        <div class="line"><span>How I answer<small id="voiceHelp"></small></span>
+          <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
       </div>
     </section>
 
@@ -77,7 +81,7 @@
       <div class="card">
         <div class="line" data-find="speed cheap money"><span>Pace<small id="paceHelp"></small></span>
           <div class="seg" id="pace" role="radiogroup" aria-label="Pace"><button data-v="smart">Smart</button><button data-v="fast">Fast</button><button data-v="careful">Careful</button><button data-v="saver">Saver</button></div></div>
-        <label class="line" data-find="budget limit money price tasks"><span>Check in after spending<small>Per session. I pause and ask before going over. Your tasks may use as much in a day</small></span>
+        <label class="line" data-find="budget limit money price tasks"><span>Check in after spending<small>Per session. I ask before going over. Your tasks may use as much in a day.</small></span>
           <span class="money">$<input class="input" id="budget" type="number" min="0.1" max="100" step="0.25"></span></label>
       </div>
     </section>
@@ -85,7 +89,7 @@
     <section id="s-weather">
       <h2>Weather</h2>
       <div class="card">
-        <label class="line" data-find="city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button></small></span>
+        <label class="line" data-find="city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button>.</small></span>
           <input class="input" id="town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
         <div class="line" data-find="celsius fahrenheit units degrees"><span>Temperature</span>
           <div class="seg" id="units" role="radiogroup" aria-label="Temperature"><button data-v="auto">Automatic</button><button data-v="c">°C</button><button data-v="f">°F</button></div></div>

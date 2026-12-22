@@ -41,7 +41,7 @@
 #shelf h2 { flex: 1; font-size: 18px; font-weight: 750; }
 #shelf header button { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13px; font-weight: 650; color: var(--dust); }
 #shelf header button:hover { background: var(--line); color: var(--cream); }
-#shelf ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 4px 8px; list-style: none; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px; align-content: start; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+#shelf ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 4px 8px; list-style: none; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px; align-content: start; }
 #shelf li { position: relative; }
 #shelf .old { display: block; width: 100%; text-align: left; border-radius: 14px; transition: scale 0.25s var(--spring); }
 #shelf .old:hover { scale: 1.02; }

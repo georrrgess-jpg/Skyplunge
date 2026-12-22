@@ -2,7 +2,8 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { arrows } from './home/kit.js';
+import { arrows, icon, scene } from './home/kit.js';
+import { ICONS } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
@@ -10,9 +11,9 @@ const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
 const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units', 'look'];
 const HELP = {
-  voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that he talks', windows: 'The voice built into Windows. Free, but he can’t hear you while he talks', off: 'Text only' },
-  pace: { smart: 'Quick first reply, then half price for the steps after it', fast: 'Full speed for every step. Costs about twice as much', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model' },
-  approval: { risky: 'Before sending, buying or deleting', always: 'Before every click and keystroke', never: 'I won’t check with you, even before sending or deleting' },
+  voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that I talk.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },
+  pace: { smart: 'Quick first reply, then half price for the steps after it.', fast: 'Full speed for every step. Costs about twice as much.', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly.', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model.' },
+  approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };
 let current = {};
 
@@ -136,6 +137,16 @@ $('shortcut').onclick = () => {
 
 // ---------------------------------------------------------- finding things ---
 const main = $('page'), sections = [...$('settings').querySelectorAll('section')];
+// A sign and a light for each, so that the eye finds them before the words do
+const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-weather': ['sun', 'files'], 's-start': ['keys', 'web'] };
+for (const s of sections) {
+  const [sign, area] = SIGNS[s.id];
+  s.dataset.area = area;
+  s.querySelector('h2').prepend(icon(...ICONS[sign]));
+}
+$('wakeNote').prepend(icon(...ICONS.shield));
+$('settings').querySelector('.page-head').classList.add('sky-line');
+$('settings').querySelector('.page-head').append(...scene(ICONS.settings));
 $('jump').append(...sections.map((s) => {
   const a = document.createElement('a');
   a.textContent = s.querySelector('h2').textContent;
@@ -152,7 +163,7 @@ $('jump').append(...sections.map((s) => {
 function mark() {
   if ($('settings').hidden) return;
   const end = main.scrollTop + main.clientHeight > main.scrollHeight - 4;
-  const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => !s.hidden && s.offsetTop - main.scrollTop < main.clientHeight * 0.4) || sections[0];
+  const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => !s.hidden && s.offsetTop - main.scrollTop < main.clientHeight * 0.45) || sections[0];
   [...$('jump').children].forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
   const here = $('jump').children[sections.indexOf(seen)];
   $('jump').scrollLeft = here.offsetLeft + here.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for

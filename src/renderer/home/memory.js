@@ -1,4 +1,6 @@
 // What Bob knows about the user: everything he keeps is here, to change or to wipe.
+import { ICONS } from '../icons.js';
+
 const PLACE = 'Dana is my manager';
 
 const day = (at) => {
@@ -12,6 +14,7 @@ const plain = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 export async function mount(el, { call, on, ui }) {
   const { h, row, button } = ui;
   let state = { on: true, items: [] }, editing = null, sure = false;
+  const sign = (name) => ui.icon(...ICONS[name]);
   const attempt = async (fn) => {
     try {
       return (await fn()) ?? true;
@@ -22,19 +25,19 @@ export async function mount(el, { call, on, ui }) {
   };
 
   // --- adding and searching ---
-  const input = h('input', { class: 'input', type: 'text', maxlength: '240', placeholder: `Tell Bob something, such as “${PLACE}”`, 'aria-label': 'Something Bob should know', onkeydown: (e) => e.key === 'Enter' && add() });
+  const input = h('input', { class: 'input', type: 'text', maxlength: '240', placeholder: `Tell me something, such as “${PLACE}”`, 'aria-label': 'Something I should know', onkeydown: (e) => e.key === 'Enter' && add() });
   const addButton = button('Remember', () => add(), 'main');
-  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search what he knows', 'aria-label': 'Search what Bob knows', oninput: () => draw() });
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search what I know', 'aria-label': 'Search what I know', oninput: () => draw() });
   async function add() {
     const text = input.value.trim();
     if (!text) return input.focus();
     const done = await attempt(() => call('add', text));
     if (!done) return;
     input.value = '';
-    ui.toast(done.instead?.length ? `Kept. It takes the place of “${done.instead[0]}”.` : done.known ? 'Bob knew that already.' : 'Bob will remember that.');
+    ui.toast(done.instead?.length ? `Kept. It takes the place of “${done.instead[0]}”.` : done.known ? 'I knew that already.' : 'I’ll remember that.');
   }
 
-  const facts = h('div', {}), found = h('div', { class: 'bar' }, search), controls = h('div', {});
+  const count = h('span', {}), sheet = h('div', { class: 'card' }), facts = h('section', { class: 'group' }, h('h2', {}, count, search), sheet), controls = h('div', {}); // the search box stays where it is while they type
 
   function editor(fact) {
     const box = h('input', { class: 'input', type: 'text', maxlength: '240', 'aria-label': 'Change this' });
@@ -57,10 +60,10 @@ export async function mount(el, { call, on, ui }) {
     if (editing === fact.id) return editor(fact);
     return row({
       title: fact.text,
-      sub: `${fact.by === 'bob' ? 'Bob picked this up' : 'You told him'} ${day(fact.at)}`.trim(),
+      sub: `${fact.by === 'bob' ? 'I picked this up' : 'You told me'} ${day(fact.at)}`.trim(),
       acts: [
-        button('Edit', () => ((editing = fact.id), draw())),
-        button('Forget', async () => (await attempt(() => call('remove', fact.id))) && offerBack('Forgotten.')),
+        button('Edit', () => ((editing = fact.id), draw()), 'quiet'),
+        button('Forget', async () => (await attempt(() => call('remove', fact.id))) && offerBack('Forgotten.'), 'quiet'),
       ],
     });
   }
@@ -76,28 +79,28 @@ export async function mount(el, { call, on, ui }) {
   function draw() {
     const { items } = state, wanted = plain(search.value.trim());
     const shown = wanted ? items.filter((f) => wanted.split(/\s+/).every((w) => plain(f.text).includes(w))) : items;
-    found.hidden = items.length < 6;
+    search.hidden = items.length < 6;
+    facts.firstChild.hidden = !items.length;
+    count.textContent = `${items.length === 1 ? 'One thing' : `${items.length} things`} I know`;
     const undo = back && row({ title: back, acts: [button('Undo', async () => ((back = null), (await attempt(() => call('undo'))) && draw()))] });
-    facts.replaceChildren(
-      !items.length && !back
-        ? h('section', { class: 'group' }, h('div', { class: 'card' }, ui.empty('Nothing yet', `Say “remember that I always fly aisle” to Bob, or type something above.`)))
-        : ui.group(items.length ? `${items.length === 1 ? 'One thing' : `${items.length} things`} he knows` : '', undo, ...(shown.length || back ? shown.map(line) : [ui.empty('Nothing like that', 'Try another word.')])),
-    );
+    sheet.replaceChildren(...[undo, ...(!items.length && !back
+      ? [ui.empty('I don’t know anything about you yet', 'Say “remember that I always fly aisle”, or type it above. Then you never have to say it again.', { mark: sign('memory'), act: button('Tell me something', () => input.focus()) })]
+      : shown.length || back ? shown.map(line) : [ui.empty('Nothing like that', 'Try another word.')])].filter(Boolean));
     input.disabled = addButton.disabled = !state.on;
     controls.replaceChildren(
       ui.group('How it works',
-        row({ title: 'Remember things about me', sub: state.on ? 'Bob uses what fits when you ask for something, and only that.' : 'Switched off. Bob keeps nothing new and uses none of this.', acts: [ui.toggle(state.on, 'Remember things about me', (next) => call('switch', next))] }),
-        row({ title: 'Where it is kept', sub: 'In a file on this PC, for your Windows account. When something fits a request, up to five of these lines go to OpenAI with it. The rest stays here.' }),
-        row({ title: 'What he never keeps', sub: 'Passwords, codes and card numbers. Health and beliefs only when you ask him to remember them.' }),
-        items.length ? row({ title: 'Forget everything', sub: sure ? 'This wipes the whole list.' : 'You can take it back for ten minutes, by saying “bring it back”.', acts: sure
+        row({ mark: sign('memory'), title: 'Remember things about me', sub: state.on ? 'I use what fits when you ask for something, and only that.' : 'Switched off. I keep nothing new and use none of this.', acts: [ui.toggle(state.on, 'Remember things about me', (next) => call('switch', next))] }),
+        row({ mark: sign('lock'), title: 'Where it is kept', sub: 'In a file on this PC, for your Windows account. When something fits a request, up to five of these lines go to OpenAI with it. The rest stays here.' }),
+        row({ mark: sign('shield'), title: 'What I never keep', sub: 'Passwords, codes and card numbers. Health and beliefs only when you ask me to remember them.' }),
+        items.length ? row({ mark: sign('bin'), title: 'Forget everything', sub: sure ? 'This wipes the whole list.' : 'You can take it back for ten minutes, by saying “bring it back”.', acts: sure
           ? [button('Keep it', () => ((sure = false), draw())), button('Yes, forget all', async () => ((sure = false), (await attempt(() => call('clear'))) && offerBack('Everything is forgotten.')), 'danger')]
           : [button('Forget all', () => ((sure = true), draw()), 'danger')] }) : null),
     );
   }
 
   el.replaceChildren(
-    ui.head('Memory', 'What Bob knows about you, so that you never have to say it twice. Tell him by voice at any time: “Remember that reports go in the Clients folder.”'),
-    h('div', { class: 'bar' }, input, addButton), found, facts, controls,
+    ui.head('Memory', 'What I know about you, so that you never have to say it twice. Tell me at any time: “Remember that reports go in the Clients folder.”'),
+    h('div', { class: 'bar' }, input, addButton), facts, controls,
   );
   on((next) => {
     state = next;

@@ -142,7 +142,7 @@ body:has([data-state='off']) { cursor: pointer; }
 .jobs li:has(.icon-btn):is(:hover, :focus-within) small { opacity: 0; }
 .plan:not([hidden]) ~ .jobs, .jobs:not([hidden]) ~ .caption { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 
-.caption { font-size: 15px; line-height: 23px; padding: 0 4px; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; max-height: min(276px, calc(100vh - 190px)); overflow-y: auto; user-select: text; scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
+.caption { font-size: 15px; line-height: 23px; padding: 0 4px; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; max-height: min(276px, calc(100vh - 190px)); overflow-y: auto; user-select: text; }
 .caption.streaming { animation: none; }
 .caption.error { color: var(--coral); }
 /* What can be done with the answer */
@@ -185,7 +185,7 @@ body:has([data-state='off']) { cursor: pointer; }
 .composer:has(input:placeholder-shown) #go { background: var(--fill-2); color: var(--dust); }
 
 /* What one can ask, to pick with the arrow keys */
-.palette { list-style: none; margin: 0 -8px; padding: 0; max-height: min(296px, calc(100vh - 210px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 28px 0 4px; scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
+.palette { list-style: none; margin: 0 -8px; padding: 0; max-height: min(296px, calc(100vh - 210px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 28px 0 4px; }
 .palette li { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; column-gap: 12px; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 500; cursor: pointer; }
 .palette li:hover { background: var(--fill); }
 .palette li[aria-selected='true'] { background: var(--fill-2); }

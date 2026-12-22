@@ -1,5 +1,7 @@
 // What Bob did, newest first, with a way back. Before anything is undone the page
 // says what would happen and what would stay.
+import { ICONS } from '../icons.js';
+
 const CLOCK = ['M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M12 8.500V12l2.500 1.500'], BACK = ['M9 7L5 11l4 4', 'M5 11h9a5 5 0 0 1 0 10h-3'], TICK = ['M6 12.500l4 4 8-9'], FLASH = ['M13 4L6 13.500h5L10.500 20 18 10.500h-5z'];
 const KEEP = [[1, 'For a day'], [7, 'For a week'], [30, 'For a month'], [0, 'Not at all']];
 
@@ -17,7 +19,7 @@ export async function mount(el, { call, on, ui }) {
   let open = null; // the job whose way back is being looked at: { id, redo, found }
   let sure = false; // "Clear" was pressed once
   let doing = false;
-  el.append(head('History and undo', 'Everything I did for you lately. If something turned out wrong, take the whole job back. I look first whether you have changed anything since, and leave that alone.'), body);
+  el.append(head('History and undo', 'What I did for you lately. If something turned out wrong, take the whole job back. What you have changed since stays as it is.'), body);
 
   const failed = (e) => toast(e.message);
   const lines = (all) => all.map((t) => h('div', {}, t));
@@ -54,13 +56,15 @@ export async function mount(el, { call, on, ui }) {
     const go = button(redo ? 'Do it again' : 'Take it back', () => turn(job, redo), 'main');
     go.dataset.first = '';
     const can = found.does.length > 0;
-    return [
+    const rows = [
       row({
         title: can ? (redo ? 'This will happen again' : 'After this') : redo ? 'There is nothing I could do again' : 'There is nothing left to take back', sub: can && lines(found.does),
         acts: [can && go, button(can ? 'Leave it' : 'Close', () => look(job))].filter(Boolean),
       }),
       found.stays.length > 0 && row({ title: 'This stays as it is', sub: lines(found.stays) }),
     ].filter(Boolean);
+    rows.forEach((r) => r.classList.add('in')); // they belong to the job above
+    return rows;
   }
 
   function jobRow(job) {
@@ -90,11 +94,11 @@ export async function mount(el, { call, on, ui }) {
       return call('clear').then(() => (toast('The history is empty.'), show()), failed);
     }, 'danger');
     body.replaceChildren(
-      ...(groups.size ? [...groups].map(([day, rows]) => group(day, ...rows)) : [group('', empty('Nothing here yet', 'Ask me to do something, and it will show up here with a way back.'))]),
+      ...(groups.size ? [...groups].map(([day, rows]) => group(day, ...rows)) : [group('', empty('Nothing here yet', 'Ask me to do something, and it will show up here with a way back.', { mark: icon(...ICONS.undo) }))]),
       group('What is kept',
-        row({ title: 'Keep this history', sub: days ? `What you asked, which files changed, and copies of documents from before I changed them.${room(bytes)}` : 'Nothing is written down. I only know what I did until I am closed, and I make no copies of documents.', acts: [keep] }),
-        row({ title: 'Clear the history', sub: 'After this, nothing in it can be taken back. Your files stay as they are.', acts: [jobs.length > 0 && clear].filter(Boolean) })),
-      h('p', { class: 'note' }, 'All of this stays on this PC, in Bob’s own folder. Nothing on this page is sent anywhere.'),
+        row({ mark: icon(...ICONS.lock), title: 'Keep this history', sub: days ? `What you asked, which files changed, and copies of documents from before I changed them.${room(bytes)}` : 'Nothing is written down. I only know what I did until I am closed, and I make no copies of documents.', acts: [keep] }),
+        row({ mark: icon(...ICONS.bin), title: 'Clear the history', sub: 'After this, nothing in it can be taken back. Your files stay as they are.', acts: [jobs.length > 0 && clear].filter(Boolean) })),
+      h('p', { class: 'note' }, 'All of this stays on this PC, in a folder of my own. Nothing on this page is sent anywhere.'),
     );
   }
 

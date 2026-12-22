@@ -1,6 +1,6 @@
 /* The look of every window. Bob is the only thing here that shines; all around him is quiet and matt,
    lit from above. His colour means Bob himself: where he is, how far he is, what is chosen.
-   Red stops or destroys, green is done, amber needs you. Nothing else has a colour.
+   Red stops or destroys, green is done, amber needs you. In his window each page has a light of its own besides (--area in home/kit.css).
    Sizes go in steps of 4, words in 12, 13, 15, 17, 22 and 30, and nothing moves for longer than 0.3 s. */
 @font-face {
   font-family: 'Onest';
@@ -94,6 +94,11 @@ html, body {
 
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { border: 0; background: none; cursor: pointer; }
+/* One slim bar for every window, without the arrows. (scrollbar-width would bring them back.) */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-button, ::-webkit-scrollbar-corner { display: none; }
+::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 99px; background: var(--fill-3) padding-box; }
+::-webkit-scrollbar-thumb:hover { border-width: 3px; background-color: var(--dust); }
 :focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {

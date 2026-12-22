@@ -23,12 +23,19 @@ export function icon(...paths) {
   return svg;
 }
 
-export const head = (title, text) => h('header', { class: 'page-head' }, h('h1', {}, title), text && h('p', {}, text));
+/** The head of a page, with its sign in front of a low sun. home.js knows which sign is whose. */
+export const scene = (sign) => [h('span', { class: 'sun', 'aria-hidden': 'true' }, icon(...sign)), h('i', { class: 'glitter' })];
+export const head = (title, text, sign) => h('header', { class: `page-head${sign ? ' sky-line' : ''}` }, h('h1', {}, title), text && h('p', {}, text), sign && scene(sign));
 export const group = (title, ...children) => h('section', { class: 'group' }, title && h('h2', {}, title), h('div', { class: 'card' }, ...children));
 /** @param row { mark: icon, title, sub, acts: [elements] } */
 export const row = ({ mark, title, sub, acts = [] }) => h('div', { class: 'row' }, mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));
 export const button = (text, onclick, kind = '') => h('button', { class: `btn ${kind}`.trim(), onclick }, text);
-export const empty = (title, text) => h('div', { class: 'empty' }, h('b', {}, title), text);
+/** Nothing here yet: what would be, and at most one thing to do about it. @param more { mark: icon, act: button } */
+export const empty = (title, text, { mark, act } = {}) => h('div', { class: 'empty' }, mark && h('span', { class: 'mark' }, mark), h('b', {}, title), text, act && h('div', {}, act));
+/** A box with its name above it. */
+export const labelled = (label, box, help) => h('label', { class: 'labelled' }, h('span', {}, label), box, help && h('small', {}, help));
+/** Steps close together. @param list [[text or element]] */
+export const steps = (list) => h('ol', { class: 'steps-in' }, ...list.map((x) => h('li', {}, x)));
 /** fn(on) is called with the new state; when it fails, the switch goes back. */
 export function toggle(on, label, fn) {
   const el = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label });

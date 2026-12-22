@@ -52,7 +52,7 @@ api.on('teach:show', ({ steps }) => {
 });
 api.on('teach:steps', ({ steps }) => draw(steps));
 api.on('teach:hide', () => document.body.classList.remove('shown'));
-api.on('settings', (s) => s.accent && applyTheme(s.accent));
+api.on('settings', (s) => s.accent && applyTheme(s.accent, s.look));
 
 const panel = $('panel');
 const tell = () => send('rect', { x: panel.offsetLeft, y: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight });

@@ -51,12 +51,13 @@ async function go(name, part) {
   try {
     if (own) await openSettings();
     else {
+      el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui, go });
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text) => ui.head(title, text, ICONS[page.icon]) }, go });
     }
   } catch (e) {
     console.error(e);
-    el.replaceChildren(ui.head(page.title), ui.group('', ui.empty('This page did not open', 'Close the window and try again.')));
+    el.replaceChildren(ui.head(page.title, '', ICONS[page.icon]), ui.group('', ui.empty('This page did not open', 'Close the window and try again.')));
   }
   if (mine !== asked) return void (typeof left === 'function' && left()); // they have gone on meanwhile
   const swap = () => {
@@ -101,7 +102,7 @@ api.invoke('settings:get').then(wear, () => {});
 
 const { page, pages } = await api.invoke('home:call', { page: 'home', name: 'start' });
 nav.append(...PAGES.filter((p) => pages.includes(p.name) && !p.alone).map((p) => {
-  const b = ui.h('button', { class: p.last ? 'last' : '', onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
+  const b = ui.h('button', { class: p.last ? 'last' : '', title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
   b.dataset.page = p.name;
   return b;
 }));
