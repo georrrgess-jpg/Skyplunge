@@ -5,7 +5,8 @@ const { guessIcon } = require('./icons');
 const { readNumber } = require('./text');
 const { labelSpots } = require('./spots');
 const { readDate, spanOf, dateTicks } = require('./dates');
-const { ramp, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
+const { figure, large, nameOf, isPlan, placeOf } = require('./figures');
+const { ramp, lift, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const white = '#ffffff';
 const fact = (s, max, set) => wrap(s, { max, size: 14, weight: 650, lines: 3, ...set });
@@ -188,13 +189,19 @@ function table(scene, lines, headline, problems) {
     if (r.includes('|')) return r.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
     const [name, rest] = pair(r);
     return rest !== null ? [name, ...list(rest)] : list(r);
-  }).filter((r) => r.some(Boolean) && !r.every((c) => /^:?-{2,}:?$/.test(c)));
+  }).filter((r) => r.some(Boolean));
+  const rule = (r) => r.every((c) => /^:?-{2,}:?$/.test(c)), dashed = grid.some(rule);
+  grid = grid.filter((r) => !rule(r));
   if (grid.length < 2) throw new Error('a table needs a line of headings and lines of cells, such as "| Plan | Free | Pro"');
   if (grid.length > 31) (grid = grid.slice(0, 31)), problems.push('only the first 30 rows fit');
   const n = Math.min(8, Math.max(...grid.map((r) => r.length)));
   if (grid.some((r) => r.length > 8)) problems.push('only the first 8 columns fit');
   // A heading line that lacks the corner has one cell less than the others.
   if (grid[0].length === n - 1 && grid.slice(1).every((r) => r.length === n)) grid[0].unshift('');
+  // "Mon: Maths, 17:00" is a day like those below it, not a heading.
+  const day = (s) => /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?$|^\d{1,2}(?:[:.]\d\d)?\s?(?:[ap]m|h)?(?:\s?[-–].*)?$|^(?:day|week|step|lesson)\s\d+$/i.test(s || '');
+  const bare = !dashed && day(grid[0][0]) && grid.slice(1).every((r) => day(r[0]));
+  if (bare) grid.unshift([]);
   const [heads, ...cells] = grid.map((r) => Array.from({ length: n }, (_, i) => item(r[i] || '')));
   const plain = (c) => c.label && !readNumber(c.label);
   const signs = cells.some((r) => r.some((c, i) => i && YES.test(c.label) && !/^[xy]$/i.test(c.label))); // then "no" is a sign as well
@@ -210,16 +217,17 @@ function table(scene, lines, headline, problems) {
   }));
   const cw = heads.map((_, i) => Math.max(i ? 74 : 90, ...m.map((r) => (r[i].sign ? 22 : Math.max(r[i].b.w, r[i].s?.w || 0)) + (r[i].c.icon ? 26 : 0))) + 32);
   const x = cw.reduce((a, w) => (a.push(a.at(-1) + w), a), [0]), W = x.at(-1);
-  const rh = m.map((r, j) => Math.max(j ? 40 : 46, ...r.map((q) => q.b.h + (q.s?.h || 0) + (j ? 20 : 24))));
+  const rh = m.map((r, j) => (!j && bare ? 0 : 1) * Math.max(j ? 40 : 46, ...r.map((q) => q.b.h + (q.s?.h || 0) + (j ? 20 : 24))));
   // One column can be brought forward with its colour.
   const best = heads.findIndex((h, i) => i && h.color !== undefined), H = rh.reduce((a, b) => a + b, 0);
   const mid = (i) => (kinds[i] === 'sign' ? 'middle' : kinds[i] === 'number' ? 'end' : 'start');
   const at = (i) => ({ start: x[i] + 16, middle: (x[i] + x[i + 1]) / 2, end: x[i + 1] - 16 })[mid(i)];
-  scene.item('head', { x: 0, y: 0, enter: 'fade' }, [rect(0, 0, W, rh[0], 13, { fill: t.solid })]);
+  if (!bare) scene.item('head', { x: 0, y: 0, enter: 'fade' }, [rect(0, 0, W, rh[0], 13, { fill: t.solid })]);
   if (best > 0) scene.item('best', { x: x[best], y: 0, enter: 'pop' }, [rect(0, -7, cw[best], H + 14, 14, { fill: t.tint(heads[best].color, 1.1), stroke: t.colour(heads[best].color), sw: 2 }), rect(0, -7, cw[best], rh[0] + 7, 14, { fill: t.deep(heads[best].color) })]);
   let y = 0;
   m.forEach((r, j) => {
     const els = [];
+    if (bare && !j) return;
     if (j > 1) els.push(path(`M0 0H${W}`, { stroke: t.line, sw: 1.3 }));
     r.forEach((q, i) => {
       const cy = rh[j] / 2, a = mid(i), h = q.b.h + (q.s?.h || 0), px = at(i) + (q.c.icon && a === 'start' ? 26 : 0), ink = !j ? (i === best ? white : t.onSolid) : t.ink;
@@ -242,9 +250,9 @@ function table(scene, lines, headline, problems) {
 const PLACE = { top: [50, 12], bottom: [50, 88], left: [12, 50], right: [88, 50], middle: [50, 50], centre: [50, 50], center: [50, 50], 'top left': [18, 18], 'top right': [82, 18], 'bottom left': [18, 82], 'bottom right': [82, 82] };
 
 /** A figure in the middle and the names of its parts to both sides. @param picture { href, w, h } what is on the board */
-function parts(scene, lines, headline, problems, { picture } = {}) {
+function parts(scene, lines, headline, problems, { picture, of } = {}) {
   const t = scene.theme, { about, rows } = body(lines, { meta: ['icon', 'picture', 'of'] });
-  let sign = null;
+  let sign = null, own = null;
   const all = [];
   for (const r of rows) {
     const only = /^@([a-z-]+)$/i.exec(r.text);
@@ -263,7 +271,15 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   }
   if (all.length < 1) throw new Error('labels need lines such as "| Beak: 30, 40, cracks seeds" (a name, its place in percent from the left and the top, what to say)');
   if (all.length > 14) (all.length = 14), problems.push('only the first 14 labels fit');
-  sign ||= item(`x @${about.icon || about.of || ''}`).icon || headline.icon || guessIcon(headline.title) || 'star';
+  const what = about.of || headline.title || of || '';
+  if (!picture && !sign && !about.icon && !headline.icon) {
+    if (isPlan(what, all.filter((p) => p.spot))) return room(scene, all, { ...about, title: headline.title });
+    own = nameOf(what);
+    // The picture knows best where its parts are. A "cell phone" has none of the parts of a cell.
+    if (all.filter((p) => placeOf(own, p.label)).length < Math.min(2, all.length)) own = null;
+    for (const p of all) p.spot = placeOf(own, p.label) || p.spot;
+  }
+  sign ||= item(`x @${about.icon || about.of || ''}`).icon || headline.icon || guessIcon(headline.title || of);
   const pic = picture && !about.icon ? picture : null, k = pic ? Math.min(430 / pic.h, 520 / pic.w) : 1;
   const w = pic ? pic.w * k : 230, h = pic ? pic.h * k : 230;
   all.forEach((p, i) => (p.at = p.spot ? [(p.spot[0] / 100) * w, (p.spot[1] / 100) * h] : null));
@@ -298,7 +314,7 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   const arm = 44, lw = Math.max(0, ...sides[0].map((p) => p.w)), rw = Math.max(0, ...sides[1].map((p) => p.w));
   const x0 = sides[0].length ? lw + arm + 12 : 0;
   if (pic) scene.item('figure', { x: x0, y: 0, enter: 'fade' }, [{ t: 'image', x: 0, y: 0, w, h, href: pic.href }]);
-  else scene.item('figure', { x: x0 + w / 2, y: h / 2, enter: 'pop' }, [circle(0, 0, w / 2, { fill: t.tint(0, 0.8) }), circle(0, 0, w / 2 - 22, { fill: t.tint(0, 1.7) }), icon(sign, 0, 0, 104, t.word(0), { sw: 1.5 })]);
+  else scene.item('figure', { x: x0 + w / 2, y: h / 2, enter: 'pop' }, figure(t, own) || large(t, sign));
   if (pic && free.length === all.length) problems.push('to point at the parts, say where each is in percent, such as "| Beak: 30, 40, cracks seeds"');
   all.forEach((p, i) => {
     const hue = p.color ?? (all.length <= 8 ? i : 0), s = p.side, tx = s < 0 ? x0 - arm - 12 : x0 + w + arm + 12, px = x0 + p.at[0], bend = s < 0 ? x0 - 18 : x0 + w + 18;
@@ -316,13 +332,62 @@ function parts(scene, lines, headline, problems, { picture } = {}) {
   return { ...about, title: headline.title, w: x0 + w + (sides[1].length ? arm + 12 + rw : 0), h: bottom - top };
 }
 
+/** A room seen from above: what stands in it, each thing at its place, doors and windows in the wall. */
+function room(scene, all, about) {
+  const t = scene.theme, W = 700, H = 420, PAD = 16, tiles = [], walls = [];
+  all.forEach((p, i) => {
+    const [px, py] = p.spot || [50, 50], edge = [[px, 'left'], [100 - px, 'right'], [py, 'top'], [100 - py, 'bottom']].sort((a, b) => a[0] - b[0])[0];
+    const label = wrap(p.label, { max: 140, size: 15.5, weight: 800, lines: 2 }), sub = p.sub ? wrap(p.sub, { max: 140, size: 12.5, weight: 600, lines: 2 }) : null, sign = p.icon || guessIcon(p.label), hue = p.color ?? i % 8;
+    const q = { p, label, sub, sign, hue, w: Math.max(96, label.w, sub?.w || 0) + 28, h: label.h + (sub ? sub.h + 2 : 0) + (sign ? 62 : 26) };
+    if (/\b(?:doors?|windows?|entrance|exit)\b/i.test(p.label) && edge[0] <= 16) return void walls.push({ ...q, side: edge[1], at: /left|right/.test(edge[1]) ? py : px, w: Math.max(label.w, sub?.w || 0), h: label.h + (sub ? sub.h : 0) });
+    tiles.push({ ...q, x: (px / 100) * W, y: (py / 100) * H });
+  });
+  const keep = (q) => ((q.x = Math.min(W - PAD - q.w / 2, Math.max(PAD + q.w / 2, q.x))), (q.y = Math.min(H - PAD - q.h / 2, Math.max(PAD + q.h / 2, q.y))));
+  const names = walls.map((q) => {
+    const upright = /left|right/.test(q.side), long = upright ? H : W, at = Math.min(long - 60, Math.max(60, (q.at / 100) * long)), s = /left|top/.test(q.side) ? 1 : -1, x = upright ? (s > 0 ? 0 : W) : at, y = upright ? at : s > 0 ? 0 : H;
+    return { ...q, upright, x, y, s, box: { x: upright ? (s > 0 ? 12 : W - 12 - q.w) : x - q.w / 2, y: upright ? y - q.h / 2 : s > 0 ? 12 : H - 12 - q.h, w: q.w, h: q.h } };
+  });
+  // Nothing stands on anything else, nor on the words of a door.
+  for (let n = 0; n < 80; n++) {
+    tiles.forEach(keep);
+    for (const [i, a] of tiles.entries()) {
+      for (const b of [...tiles.slice(i + 1), ...names.map((q) => ({ x: q.box.x + q.w / 2, y: q.box.y + q.h / 2, w: q.w, h: q.h, fixed: true }))]) {
+        const ox = (a.w + b.w) / 2 + 10 - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + 10 - Math.abs(a.y - b.y);
+        if (ox <= 0 || oy <= 0) continue;
+        const k = b.fixed ? 1 : 0.5, axis = ox < oy ? 'x' : 'y', by = Math.min(ox, oy) * (a[axis] < b[axis] || (a[axis] === b[axis] && i % 2) ? -1 : 1);
+        a[axis] += by * k;
+        if (!b.fixed) b[axis] -= by * k;
+      }
+    }
+  }
+  tiles.forEach(keep);
+  const dots = [];
+  for (let x = 35; x < W; x += 35) for (let y = 35; y < H; y += 35) dots.push(`M${x} ${y}h.01`);
+  scene.item('sheet', { enter: 'fade' }, [rect(0, 0, W, H, 16, { fill: t.card, stroke: t.solid, sw: 7 }), path(dots.join(''), { stroke: t.axis, sw: 2, o: 0.6 })]);
+  for (const q of names) {
+    const glass = /window/i.test(q.p.label), c = t.chip(q.hue), half = 42, line = (off) => (q.upright ? `M${off} ${-half}V${half}` : `M${-half} ${off}H${half}`);
+    scene.item(`l:${keyOf(q.p.label)}`, { x: q.x, y: q.y, enter: 'pop' }, [path(line(0), { stroke: t.paper, sw: 11 }), ...(glass ? [path(line(-3), { stroke: c, sw: 2.4 }), path(line(3), { stroke: c, sw: 2.4 })] : [path(line(0), { stroke: c, sw: 5 })])]);
+    const a = q.upright ? (q.s > 0 ? 'start' : 'end') : 'middle', tx = q.upright ? q.x + q.s * 14 : q.x, ty = q.box.y;
+    scene.item(`t:${keyOf(q.p.label)}`, { x: tx, y: ty }, [...words(q.label, 0, q.label.h / 2, { a, fill: t.word(q.hue) }), ...(q.sub ? words(q.sub, 0, q.label.h + q.sub.h / 2, { a, fill: t.soft }) : [])]);
+  }
+  for (const q of tiles) {
+    const top = -q.h / 2 + (q.sign ? 50 : 13);
+    scene.item(`t:${keyOf(q.p.label)}`, { x: q.x, y: q.y, enter: 'pop' }, [...lift(t, -q.w / 2, -q.h / 2, q.w, q.h, 14), rect(-q.w / 2, -q.h / 2, q.w, q.h, 14, { fill: t.raised, stroke: t.rim(q.hue), sw: 1.6 }), ...(q.sign ? [rect(-17, -q.h / 2 + 11, 34, 34, 10, { fill: t.chip(q.hue) }), icon(q.sign, 0, -q.h / 2 + 28, 20, '#ffffff')] : []), ...words(q.label, 0, top + q.label.h / 2, { fill: t.ink }), ...(q.sub ? words(q.sub, 0, top + q.label.h + 2 + q.sub.h / 2, { fill: t.soft }) : [])]);
+  }
+  return { ...about, w: W, h: H };
+}
+
 /** A plan: a bar for each task, from day to day or week to week. */
 function gantt(scene, lines, headline, problems) {
   const t = scene.theme, { about, rows } = body(lines, { keep: true }), tasks = [];
   let phase = null, skipped = 0;
   for (const { text: raw } of rows) {
     const title = /^(?:#+|section\b|phase\b(?=[^:]*$)|-{2,}(?=\s))\s*(.+?)\s*:?$/i.exec(raw), r = raw.replace(/^[-*•]\s+/, '');
-    const [name, rest] = pair(r.replace(/\s\|\s/, ': ').replace(/\s\|\s/g, ' - '));
+    let [name, rest] = pair(r.replace(/\s\|\s/, ': ').replace(/\s\|\s/g, ' - '));
+    // "Design, Mar 1: Mar 14" begins on the first of March, "Done, Apr 28" is one day.
+    const early = title ? null : /^(\S.*?)\s*,\s*([^,]+(?:,?\s\d{4})?)$/.exec(name), start = early && readDate(early[2]);
+    if (start && !rest) [name, rest] = [early[1], early[2]];
+    else if (start && readDate(rest, start.year)?.unit === start.unit) [name, rest] = [early[1], `${early[2]} - ${rest}`];
     if (title || (!rest && !readDate(name))) {
       phase = item(title ? title[1] : name);
       continue;

@@ -9,13 +9,15 @@
 //
 // All scenes without a kind share one picture. It grows from scene to scene: what was
 // there stays and moves over, what is new comes in, and what the scene is about is lit.
-const { KIND, keyOf, item, strip } = require('./parse');
+const { KIND, keyOf, item, strip, powers } = require('./parse');
 const { readGraph } = require('./read-graph');
 const { guessIcon } = require('./icons');
 const { place, chainOf, byDepth, diamond } = require('./graph');
 const { bare } = require('./index');
 const { makeTheme } = require('./theme');
 const { Scene, toSvg } = require('./scene');
+const { cover } = require('./spots');
+const { sums, sheet } = require('./sums');
 const { speakable } = require('../voice');
 const { lift, sheen, arrow, route, icon, rect, path, circle, text, words, wrap } = require('./page');
 
@@ -30,7 +32,7 @@ function heading(s) {
 
 class Story {
   constructor(title = '') {
-    this.title = strip(title);
+    this.title = powers(strip(title));
     this.scenes = [];
     this.problems = [];
   }
@@ -72,13 +74,24 @@ class Story {
     return [`explain ${this.title}`, ...this.scenes.flatMap((s) => [`| # ${s.kind ? `${s.kind} ` : ''}${s.title}`, ...s.lines.map((l) => `| ${l}`), ...(s.say ? [`| say ${s.say}`] : [])])].join('\n');
   }
 
+  /** A scene of nothing but equations is set as mathematics, under the last lines of the scenes before it. */
+  sums(i) {
+    const s = this.scenes[i], own = !s.kind && sums(s.lines);
+    if (!own) return null;
+    const before = [];
+    for (let k = i - 1; k >= 0 && !this.scenes[k].kind && (sums(this.scenes[k].lines) || !this.scenes[k].lines.length); k--) before.unshift(...(sums(this.scenes[k].lines) || []));
+    return { own, before: before.filter((l) => !own.includes(l)).slice(-Math.max(1, 5 - own.length)) };
+  }
+
   /** @returns { scene, svg, problems, parts: [{ name, ids }] } what is on the board during scene i */
   frame(i, { dark = false, accent, picture, values, still = false } = {}) {
     const s = this.scenes[i], theme = makeTheme({ dark, accent }), scene = new Scene(theme), problems = [], t = theme;
     let drawn = false;
+    const maths = this.sums(i);
+    if (maths) (sheet(scene, maths, { w: W, h: H, top: TOP }), (drawn = true));
     if (s.kind) {
       try {
-        this.other(scene, s, { picture, values, still, problems });
+        this.other(scene, s, { picture, values, still, problems, of: `${s.title} ${this.title}` });
         drawn = true;
       } catch (e) {
         problems.push(e.message);
@@ -112,19 +125,22 @@ class Story {
 
   /** The picture that all plain scenes share. */
   shared(scene, i) {
-    const t = scene.theme, plain = this.scenes.map((s, k) => ({ s, k })).filter(({ s }) => !s.kind);
+    const t = scene.theme, plain = this.scenes.map((s, k) => ({ s, k })).filter(({ s }) => !s.kind && !sums(s.lines));
     const all = readGraph(plain.flatMap(({ s }) => s.lines)), upto = readGraph(plain.filter(({ k }) => k <= i).flatMap(({ s }) => s.lines)), now = readGraph(this.scenes[i].kind ? [] : this.scenes[i].lines);
     const known = new Set(upto.nodes.map((n) => n.id)), lit = new Set(now.nodes.map((n) => n.id)), fresh = new Set(now.edges.map((e) => e.id)), drawn = new Set(upto.edges.map((e) => e.id));
     if (!known.size) return this.words(scene, i);
+    all.nodes.forEach((n) => (n.icon ||= guessIcon(n.label) || null));
+    const signed = all.nodes.some((n) => n.icon);
     all.nodes.forEach((n, k) => {
-      n.icon ||= guessIcon(n.label) || null;
+      // Between pictures a part without one shows its first letter.
+      if (!n.icon && signed) n.letter = (/\p{L}|\d/u.exec(n.label) || [''])[0].toUpperCase();
       delete n.group;
       n.shape = /\?$/.test(n.label) ? 'choice' : 'box';
       n.hue = n.color ?? k % 8;
       n.m = tile(n);
     });
-    all.edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 130, size: 14.5, weight: 750, lines: 2 })));
-    const at = ring(all.nodes, all.edges) || best(all.nodes, all.edges, t), P = (id) => at.nodes.get(id);
+    label(all.edges, 130, 56);
+    const at = ring(all.nodes, all.edges) || loop(all.nodes, all.edges) || best(all.nodes, all.edges, t), P = (id) => at.nodes.get(id);
     // The camera: everything so far when it can be read from there, else what this scene is about.
     const bounds = (ids) => {
       const b = [Infinity, Infinity, -Infinity, -Infinity], take = (x0, y0, x1, y1) => ((b[0] = Math.min(b[0], x0)), (b[1] = Math.min(b[1], y0)), (b[2] = Math.max(b[2], x1)), (b[3] = Math.max(b[3], y1)));
@@ -138,7 +154,7 @@ class Story {
     };
     const room = { w: W - EDGE * 2, h: H - TOP - 40 }, zoom = ([x0, y0, x1, y1]) => Math.min(1.35, room.w / (x1 - x0), room.h / (y1 - y0));
     let view = bounds(known);
-    if (zoom(view) < 0.72 && lit.size) {
+    if (zoom(view) < 0.8 && lit.size) {
       const near = bounds(lit);
       if (zoom(near) > zoom(view) * 1.15) view = near;
     }
@@ -149,7 +165,7 @@ class Story {
     const depth = byDepth(all.nodes, all.edges);
     for (const e of all.edges) {
       const l = at.edges.get(e.id);
-      if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) || inside(P(e.b).x, P(e.b).y))) continue;
+      if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) && inside(P(e.b).x, P(e.b).y))) continue; // a line to something out of sight is only a stump
       const on = fresh.has(e.id) || !lit.size, look = { enter: 'draw' }, hue = all.nodes.find((n) => n.id === e.a).hue;
       Object.assign(put(`e:${e.id}`, 0, 0, look, arrow(l.points, on ? t.colour(hue) : t.edge, { sw: on ? 3.2 : 2, dash: e.dash ? '2 7' : undefined, from: e.both, r: 16 })), quiet(on));
       if (on && !e.plain) scene.moves(`e:${e.id}`, route(l.points, 16), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
@@ -168,17 +184,28 @@ class Story {
 
   /** What can be pointed at, by the name that stands on it. */
   parts(page, s) {
-    const out = new Map();
+    const out = new Map(), put = (name, id) => {
+      const key = keyOf(name);
+      if (!key || key.length > 60 || !/\p{L}{2}|\p{L}\d?$|^(?:1[5-9]|20)\d\d$/u.test(key)) return;
+      if (!out.has(key)) out.set(key, { name, ids: [] });
+      if (!out.get(key).ids.includes(id)) out.get(key).ids.push(id);
+    };
     for (const it of page.items) {
-      if (/^(?:title|number|about|sheet|signs|hint|scale|words|grid|key:|l:\d|knob:)/.test(it.id)) continue;
-      const name = it.els.filter((e) => e.t === 'text').map((e) => e.v).join(' ').replace(/\u00ad|-(?= )/g, '').trim(), tail = keyOf(it.id.slice(it.id.indexOf(':') + 1));
-      const key = s.kind ? keyOf(name) : it.id.startsWith('n:') ? tail : keyOf(name);
-      if (!key || key.length > 60 || !/\p{L}{2}|\p{L}\d?$/u.test(key)) continue;
-      if (!out.has(key)) out.set(key, { name: it.id.startsWith('n:') && !s.kind ? this.nameOf(tail) || name : name, ids: [] });
-      out.get(key).ids.push(it.id);
+      if (/^(?:title|number|about|sheet|signs|hint|scale|words|grid|l:\d|knob:)/.test(it.id)) continue;
+      const tail = keyOf(it.id.slice(it.id.indexOf(':') + 1)), said = it.els.filter((e) => e.t === 'text'), tidy = (list) => list.map((e) => e.v).join(' ').replace(/\u00ad|-(?= )/g, '').trim();
+      if (!s.kind) put(it.id.startsWith('n:') ? this.nameOf(tail) || tidy(said) : tidy(said), it.id);
+      // "Intake" in bold is the name, "piston goes down" under it is not.
+      else for (let i = 0; i < said.length; ) {
+        const from = i, like = (e) => e.s === said[from].s && e.b === said[from].b && (e.x === said[from].x || it.id[0] === 'l');
+        while (i < said.length && like(said[i])) i++;
+        if ((said[from].b || 0) >= 700) put(tidy(said.slice(from, i)), it.id);
+      }
     }
-    // The bar of "Gas" is as much Gas as the word under it.
-    for (const [key, p] of out) for (const it of page.items) if (!p.ids.includes(it.id) && it.id.includes(':') && keyOf(it.id.slice(it.id.indexOf(':') + 1)) === key) p.ids.push(it.id);
+    // The bar of "Gas" is as much Gas as the word under it, and the mark over "Bake" as much Bake.
+    for (const [key, p] of out) for (const it of page.items) {
+      const [kind, ...rest] = it.id.split(':'), mark = /^[std]$/.test(kind) && /^\d+$/.test(rest[0]) && p.ids.some((id) => id !== it.id && /^[std]:/.test(id) && id.slice(2) === rest[0]);
+      if (!p.ids.includes(it.id) && !/^(?:title|knob|h)$/.test(kind) && (mark || rest.some((r) => keyOf(r) === key))) p.ids.push(it.id);
+    }
     return [...out.values()];
   }
 
@@ -197,16 +224,16 @@ function tile(n) {
   }
   const label = wrap(n.label, { max: 150, grow: 190, size: 17, weight: 800, lines: 3 }), sub = n.sub ? wrap(n.sub, { max: 160, size: 13, weight: 600, lines: 3 }) : null;
   const inner = label.h + (sub ? sub.h + 3 : 0);
-  return { label, sub, inner, w: Math.max(128, label.w + 34, (sub?.w || 0) + 34), h: inner + (n.icon ? 96 : 40) };
+  return { label, sub, inner, w: Math.max(128, label.w + 34, (sub?.w || 0) + 34), h: inner + (n.icon || n.letter ? 96 : 40) };
 }
 
 function face(scene, n) {
   const t = scene.theme, { m, hue } = n;
   if (n.shape === 'choice') return [path(diamond(m.w, m.h, 12), { fill: t.tint(hue, 1.35), stroke: t.rim(hue), sw: 1.8 }), ...words(m.label, 0, 0, { fill: t.ink })];
-  const top = n.icon ? -m.h / 2 + 82 : -m.inner / 2;
+  const top = n.icon || n.letter ? -m.h / 2 + 82 : -m.inner / 2;
   return [
     ...lift(t, -m.w / 2, -m.h / 2, m.w, m.h, 20, 1.15), rect(-m.w / 2, -m.h / 2, m.w, m.h, 20, { fill: t.raised, stroke: t.mix(t.line, t.colour(hue), 0.4), sw: 1.6 }),
-    ...(n.icon ? [rect(-29, -m.h / 2 + 15, 58, 58, 18, { fill: sheen(scene, hue) }), icon(n.icon, 0, -m.h / 2 + 44, 33, '#ffffff', { sw: 1.9 })] : [rect(-m.w / 2 + 12, m.h / 2 - 7, m.w - 24, 3.5, 1.7, { fill: t.colour(hue) })]),
+    ...(n.icon || n.letter ? [rect(-29, -m.h / 2 + 15, 58, 58, 18, { fill: sheen(scene, hue) }), n.icon ? icon(n.icon, 0, -m.h / 2 + 44, 33, '#ffffff', { sw: 1.9 }) : text(n.letter, 0, -m.h / 2 + 44, 30, { b: 850, fill: '#ffffff' })] : [rect(-m.w / 2 + 12, m.h / 2 - 7, m.w - 24, 3.5, 1.7, { fill: t.colour(hue) })]),
     ...words(m.label, 0, top + m.label.h / 2, { fill: t.ink }), ...(m.sub ? words(m.sub, 0, top + m.label.h + 3 + m.sub.h / 2, { fill: t.soft }) : []),
   ];
 }
@@ -214,7 +241,7 @@ function face(scene, n) {
 /** Things that lead round to where they began stand in a ring. */
 function ring(nodes, edges) {
   const n = nodes.length;
-  if (n < 3 || n > 8 || edges.length !== n) return null;
+  if (n < 3 || n > 8 || edges.length !== n || (n > 4 && nodes.some((q) => q.m.h > 110))) return null; // five tall cards stand better in two rows
   const next = new Map(edges.map((e) => [e.a, e]));
   if (next.size !== n) return null;
   const order = [nodes[0]];
@@ -232,8 +259,70 @@ function ring(nodes, edges) {
     const out = (p, node) => Math.abs(p[0] - at.get(node.id).x) > node.m.w / 2 + 9 || Math.abs(p[1] - at.get(node.id).y) > node.m.h / 2 + 9;
     const free = pts.filter((p) => out(p, q) && out(p, order[(i + 1) % n]));
     if (free.length < 5) return null; // no room for a line between them
-    const mid = free[Math.floor(free.length / 2)], d = Math.hypot(mid[0] / RX, mid[1] / RY) || 1;
-    lines.set(e.id, { points: free, label: e.block ? { x: mid[0] + (mid[0] / RX / d) * (Math.abs(mid[0]) > RX * 0.5 ? e.block.w / 2 + 14 : 0), y: mid[1] + (Math.abs(mid[0]) > RX * 0.5 ? 0 : Math.sign(mid[1]) * 20) } : null });
+    lines.set(e.id, { points: free, label: null });
+  }
+  // Words stand beside their line, outside or inside, where they cover neither a part nor each other.
+  const solid = nodes.map((q) => ({ x: at.get(q.id).x - q.m.w / 2 - 5, y: at.get(q.id).y - q.m.h / 2 - 5, w: q.m.w + 10, h: q.m.h + 10 }));
+  for (const e of edges.filter((q) => q.block)) {
+    const l = lines.get(e.id), p = l.points, bw = e.block.w + 16, bh = e.block.h + 6;
+    const tries = [0.5, 0.42, 0.58, 0.34, 0.66].flatMap((f, i) => {
+      const [x, y] = p[Math.round((p.length - 1) * f)], d = Math.hypot(x / RX, y / RY) || 1, nx = x / RX / d, ny = y / RY / d, off = Math.abs(nx) * (bw / 2) + Math.abs(ny) * (bh / 2) + 7;
+      return [1, -1].map((s) => ({ x: x + nx * off * s, y: y + ny * off * s, cost: i * 30 + (s < 0 ? 12 : 0) }));
+    });
+    const box = (o) => ({ x: o.x - bw / 2, y: o.y - bh / 2, w: bw, h: bh });
+    const price = (o) => o.cost + solid.reduce((c, q) => c + cover(box(o), q) * 4, 0) + p.reduce((c, [x, y]) => c + cover(box(o), { x: x - 3, y: y - 3, w: 6, h: 6 }) * 2, 0);
+    l.label = tries.map((o) => [price(o), o]).sort((a, b) => a[0] - b[0])[0][1];
+    solid.push(box(l.label));
+  }
+  return { nodes: at, edges: lines };
+}
+
+/**
+ * A round with things beside it, such as what a heat pump takes in and gives off: the round
+ * stands as a square in the middle, what belongs to a corner to the left or right of it.
+ */
+function loop(nodes, edges) {
+  const out = new Map(nodes.map((n) => [n.id, edges.filter((e) => e.a === n.id && !e.both)])), byId = new Map(nodes.map((n) => [n.id, n]));
+  let round = null;
+  const walk = (path) => {
+    for (const e of out.get(path.at(-1))) {
+      if (e.b === path[0] && path.length > 2 && path.length > (round?.length || 0)) round = path.slice();
+      else if (!path.includes(e.b) && path.length < 8) walk([...path, e.b]);
+    }
+  };
+  if (nodes.length > 9 || edges.length > 10) return null;
+  nodes.forEach((n) => walk([n.id]));
+  if (!round) return null;
+  const n = round.length, isRound = (e) => round.includes(e.a) && round[(round.indexOf(e.a) + 1) % n] === e.b, aside = new Map();
+  for (const e of edges) {
+    if (isRound(e)) continue;
+    const from = round.includes(e.a), to = round.includes(e.b);
+    if (from === to) return null;
+    const corner = from ? e.a : e.b, other = from ? e.b : e.a;
+    if (aside.has(corner) || [...aside.values()].some((v) => v.id === other)) return null; // one thing for each corner
+    aside.set(corner, { id: other, e, away: from });
+  }
+  if (nodes.length !== n + aside.size) return null;
+  // What was named first stands at the upper left. With three, the last one stands below, in the middle.
+  const start = nodes.findIndex((q) => round.includes(q.id)), order = round.map((_, i) => round[(round.indexOf(nodes[start].id) + i) % n]);
+  const size = (id) => byId.get(id).m, label = (e) => (e?.block ? e.block.w + 16 : 0), w = Math.max(...order.map((id) => size(id).w)), side = Math.max(0, ...[...aside.values()].map((v) => size(v.id).w));
+  const h = Math.max(...nodes.map((q) => q.m.h)), next = (i) => edges.find((e) => isRound(e) && e.a === order[i]);
+  const DX = w + Math.max(90, ...edges.filter(isRound).map((e) => label(e) + 64)), DY = h + 78, SX = w / 2 + side / 2 + Math.max(76, ...[...aside.values()].map((v) => label(v.e) + 56));
+  // On in the upper row, back in the lower one.
+  const top = Math.ceil(n / 2), low = n - top, wide = DX * (top - 1), spot = order.map((_, i) => (i < top ? [i * DX, 0] : [low === 1 ? wide / 2 : wide - ((i - top) * wide) / (low - 1), DY])), at = new Map(order.map((id, i) => [id, { x: spot[i][0], y: spot[i][1] }])), lines = new Map();
+  const put = (e, points, x, y) => lines.set(e.id, { points, label: e.block ? { x, y } : null });
+  order.forEach((id, i) => {
+    const a = at.get(id), to = order[(i + 1) % n], b = at.get(to), A = size(id), B = size(to), s = Math.sign(b.x - a.x);
+    if (a.y === b.y) put(next(i), [[a.x + (s * A.w) / 2, a.y], [b.x - (s * B.w) / 2, b.y]], (a.x + (s * A.w) / 2 + b.x - (s * B.w) / 2) / 2, a.y);
+    else if (a.x === b.x) put(next(i), [[a.x, a.y + (Math.sign(b.y - a.y) * A.h) / 2], [b.x, b.y - (Math.sign(b.y - a.y) * B.h) / 2]], a.x, (a.y + (Math.sign(b.y - a.y) * (A.h - B.h)) / 2 + b.y) / 2);
+    else if (b.y > a.y) put(next(i), [[a.x, a.y + A.h / 2], [a.x, b.y], [b.x + B.w / 2, b.y]], a.x, (a.y + A.h / 2 + b.y) / 2);
+    else put(next(i), [[a.x - A.w / 2, a.y], [b.x, a.y], [b.x, b.y + B.h / 2]], b.x, (a.y + b.y + B.h / 2) / 2);
+  });
+  for (const [corner, v] of aside) {
+    const c = at.get(corner), s = c.x < wide / 2 ? -1 : 1, o = { x: c.x + s * SX, y: c.y }, C = size(corner), V = size(v.id), inner = [c.x + (s * C.w) / 2, c.y], outer = [o.x - (s * V.w) / 2, c.y];
+    if (c.x > 0 && c.x < wide) return null; // no room beside it
+    at.set(v.id, o);
+    put(v.e, v.away ? [inner, outer] : [outer, inner], (inner[0] + outer[0]) / 2, c.y);
   }
   return { nodes: at, edges: lines };
 }
@@ -254,13 +343,29 @@ function fold(nodes, edges) {
   return { nodes: at, edges: lines, w: (cols - 1) * step + 190, h: (Math.ceil(nodes.length / cols) - 1) * down + tall };
 }
 
-/** Across or down, whichever fills the board better. */
+/** Words for the lines, and how long a line must be to carry them. */
+function label(edges, max, air) {
+  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, size: 14.5, weight: 750, lines: 3 })), (e.room = e.block.w + air);
+}
+
+/** Across or down, whichever fills the board better. Where it would be small, its lines are shorter. */
 function best(nodes, edges, theme) {
+  const wide = arranged(nodes, edges, theme);
+  if (wide.k >= 0.85) return wide.at;
+  label(edges, 84, 26);
+  const tight = arranged(nodes, edges, theme);
+  if (tight.k > wide.k * 1.08) return tight.at;
+  label(edges, 130, 56);
+  return wide.at;
+}
+
+function arranged(nodes, edges, theme) {
   const row = fold(nodes, edges);
   const all = [true, false].map((right) => place(nodes.map((n) => ({ ...n, group: undefined })), edges, [], theme, right));
   const k = (o) => Math.min((W - EDGE * 2) / o.w, (H - TOP - 40) / o.h);
   const first = k(all[0]) >= k(all[1]) * 0.9 ? all[0] : all[1];
-  return row && k(row) > Math.min(1.35, k(first)) * 1.12 ? row : first;
+  const at = row && k(row) > Math.min(1.35, k(first)) * 1.12 ? row : first;
+  return { at, k: k(at) };
 }
 
 /**
@@ -269,7 +374,7 @@ function best(nodes, edges, theme) {
  */
 function mentions(said, parts) {
   const low = said.toLowerCase(), found = [];
-  const names = parts.map((p) => ({ p, key: p.name.toLowerCase().replace(/[^\p{L}\p{N}%$.\s-]/gu, ' ').replace(/\s+/g, ' ').trim() })).filter((n) => n.key.length > 1).sort((a, b) => b.key.length - a.key.length);
+  const names = parts.map((p) => ({ p, key: p.name.toLowerCase().replace(/[^\p{L}\p{N}%$.\s-]/gu, ' ').replace(/\s+/g, ' ').trim() })).filter((n) => n.key.length > 1 && !/^(?:yes|no|not|and|or|ok)$/.test(n.key)).sort((a, b) => b.key.length - a.key.length);
   const tryAll = (keyFor) => {
     for (const { p, key } of names) {
       if (found.some((f) => f.p === p)) continue;

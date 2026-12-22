@@ -144,6 +144,60 @@ const ICONS = {
   bed: 'M3 19V6M3 16h18v3M21 16v-2.5A2.5 2.5 0 0 0 18.5 11H11v5M3 11h8M7 8.5h.01',
   shirt: 'M8.5 4 3.5 7l1.8 4 2.2-1v10h9V10l2.2 1 1.8-4-5-3c-.5 1.3-1.8 2-3.5 2S9 5.3 8.5 4Z',
   anchor: `${O(12, 5.5, 2)}M12 7.5V20.5M8.5 11h7M4 13.5c.5 4.5 3.5 7 8 7s7.5-2.5 8-7`,
+  // how things work: machines, the body, the kitchen
+  syringe: 'M17 3.5l3.5 3.5M18.7 5.2 16 8M13.2 5.7l5.1 5.1M14.8 7.3 6.5 15.6v2.9h2.9l8.3-8.3M6.5 18.5 3.3 21.7M9.5 12.6l1.8 1.8M12.2 9.9 14 11.7',
+  cell: `${O(12, 12, 9)}${O(13.2, 11.2, 3.2)}M7.2 9.3h.01M7.8 14.8h.01M12.6 17.3h.01M16.7 16h.01`,
+  virus: `${O(12, 12, 5)}M12 7V3.6M12 20.4V17M7 12H3.6M20.4 12H17M8.5 8.5 6 6M18 18l-2.5-2.5M15.5 8.5 18 6M6 18l2.5-2.5M10.9 3.6h2.2M10.9 20.4h2.2M3.6 10.9v2.2M20.4 10.9v2.2M10.5 11h.01M13.7 13.2h.01`,
+  antibody: 'M10.4 20.5v-8L5 5.2M13.6 20.5v-8L19 5.2M10.4 20.5h3.2M2.9 8.7 8.2 15.4M21.1 8.7 15.8 15.4M2.9 8.7 5 5.2M21.1 8.7 19 5.2',
+  vote: `M4 13.5h16v7H4ZM8 13.5 6.8 10.6M16 13.5l1.2-2.9M8.5 13.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.500 5v8.500M10.300 8.300l1.300 1.300 2.200-2.500M9 17h6`,
+  valve: 'M3 11.500l6.500 3.700v0L3 19ZM21 11.500l-6.500 3.700L21 19ZM9.500 15.200a2.600 2.600 0 0 0 5 0 2.600 2.600 0 0 0-5 0ZM12 12.600V7.500M7.500 7.500h9M9 4.800h6',
+  coil: 'M3 5.500h13.500a2.700 2.700 0 0 1 0 5.400H7.500a2.700 2.700 0 0 0 0 5.400H21M3 5.500v0M17.500 13.500l3.500 2.800-3.500 2.800',
+  gauge: `M4.700 18.500a9 9 0 1 1 14.600 0ZM12 13.800l4-4.600${O(12, 14, 1.3)}M6.300 13h.01M8.200 9h.01M12 7.300h.01M17.700 13h.01`,
+  fuel: `${BOX(4, 3.5, 10, 17, 2)}M3 20.500h12M7 7h4v4H7ZM14 11.500h1.500a1.500 1.500 0 0 1 1.500 1.500v3.500a1.700 1.700 0 0 0 3.400 0V9.500L17 6`,
+  wheel: `${O(12, 12, 9)}${O(12, 12, 5.4)}${O(12, 12, 1.2)}M12 6.600v4.200M12 13.200v4.200M6.600 12h4.200M13.200 12h4.200`,
+  piston: `M5 3v13M19 3v13M7.500 6.500h9v5h-9ZM7.500 9h9M12 11.500l3 6${O(12, 18.3, 2.7)}`,
+  spark: 'M12 2.800v5M12 16.200v5M2.800 12h5M16.200 12h5M5.500 5.500l3.200 3.200M15.300 15.300l3.200 3.200M18.500 5.500l-3.200 3.200M8.700 15.300l-3.200 3.200M12 10.800v2.400M10.800 12h2.400',
+  smoke: 'M6 20.500c0-3 3-3 3-6s-3-3-3-6 2.500-3 2.500-5.500M12 20.500c0-3 3-3 3-6s-3-3-3-6 2.500-3 2.500-5.500M18 20.500c0-3 2.500-3 2.500-6S18 11.500 18 8.500',
+  oven: `${BOX(4, 3.5, 16, 17, 2.5)}M4 8.500h16M7.500 6h.01M10.500 6h.01M15 6h2${BOX(7, 11, 10, 6.5, 1.5)}`,
+  bread: 'M6 10.200A3.300 3.300 0 0 1 7 4h10a3.300 3.300 0 0 1 1 6.200V18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2ZM10 9.500l-1.200 2.500M13.500 9.500l-1.200 2.500',
+  bowl: 'M3 11.500h18a9 9 0 0 1-6 8.200H9a9 9 0 0 1-6-8.200ZM13 11.500l5.500-8M8 8.500c0-1.200 1-1.200 1-2.400S8 4.700 8 3.700',
+  cake: 'M4 20.500v-7A1.500 1.500 0 0 1 5.500 12h13a1.500 1.500 0 0 1 1.500 1.500v7ZM2.800 20.500h18.400M4 15.500c1.300 1.500 2.700 1.500 4 0 1.300 1.500 2.700 1.500 4 0 1.300 1.500 2.700 1.500 4 0 1.300 1.500 2.700 1.500 4 0M8 12V8.500M12 12V8.500M16 12V8.500M8 5.500h.01M12 5.500h.01M16 5.500h.01',
+  lungs: 'M12 3.500v8M12 10.500 9.300 12.800M12 10.500l2.700 2.300M9.300 8.500c0-1.300-.7-2-1.700-2-2.600 0-4.600 6.500-4.600 10.500 0 2 .9 3 2.500 3 2.600 0 3.800-1 3.800-3.200ZM14.700 8.500c0-1.300.7-2 1.700-2 2.600 0 4.600 6.500 4.600 10.500 0 2-.9 3-2.500 3-2.600 0-3.800-1-3.800-3.200Z',
+  body: `${O(12, 4.8, 2.2)}M4.500 9.500h15M9.500 9.500l.3 5.500L8.500 21M14.500 9.500l-.3 5.500 1.300 6M9.800 15h4.400`,
+  bone: 'M7.800 13.600 13.600 7.800a2.500 2.500 0 1 1 4.600-1.900v0a2.500 2.500 0 1 1-1.900 4.600L10.500 16.300a2.500 2.500 0 1 1-4.600 1.900v0a2.500 2.500 0 1 1 1.900-4.600Z',
+  bubbles: `${O(9, 14, 5.5)}${O(17.5, 7, 3)}${O(18.5, 16.5, 1.8)}M6.300 13.200a3 3 0 0 1 2-2`,
+  cubes: `${BOX(3.5, 12, 8, 8, 1.6)}${BOX(12.5, 12, 8, 8, 1.6)}${BOX(8, 3.5, 8, 8, 1.6)}`,
+  sprout: 'M12 20.500v-9M12 13.500C12 9.500 9 7 3.800 7 3.800 11.500 7 13.500 12 13.500ZM12 11c0-4 3-6.500 8.200-6.500 0 4.500-3.200 6.500-8.200 6.500ZM7 20.500h10',
+  roots: 'M12 3v9M12 12c0 4-4 4-7.500 8.500M12 12c0 4 4 4 7.500 8.500M12 12v9M9.300 16.300 9 20.500M14.700 16.300l.3 4.200M4 10.500h16',
+  flower: `${O(12, 9.5, 2)}M12 7.500c-2.300-1.500-2-4.500 0-4.500s2.300 3 0 4.500ZM13.900 8.900c.7-2.700 3.600-3.300 4.200-1.400s-2.100 3.100-4.200 1.400ZM13.200 11.100c2.800.2 4.200 2.700 2.600 3.900s-3.600-1.200-2.600-3.900ZM10.800 11.100c1 2.700-1 5.100-2.600 3.900s-.2-3.700 2.600-3.900ZM10.100 8.900C8 10.600 5.300 9.400 5.900 7.500s3.500-1.300 4.200 1.400ZM12 14v7M12 19c1.500-2.500 3-3 5-3`,
+  satellite: 'M9.300 11.800l2.900-2.900 3 3-2.900 2.900ZM10.700 10.400 6 5.700 3.500 8.200 8.200 12.900M13.700 13.400l4.700 4.700 2.500-2.500-4.700-4.700M14 9l2-2M6.500 15.500a4 4 0 0 0 2.500 2.500M4 17a7 7 0 0 0 3.500 3.500',
+  printer: `M7 8.500v-5h10v5M7 17H5.500A1.500 1.500 0 0 1 4 15.500v-5.500A1.500 1.500 0 0 1 5.500 8.500h13A1.500 1.500 0 0 1 20 10v5.500a1.500 1.500 0 0 1-1.500 1.500H17M7 14h10v6.500H7ZM16.500 11.300h.01`,
+  headset: `M4.500 14v-2a7.500 7.500 0 0 1 15 0v2${BOX(3.5, 13, 3.5, 6, 1.5)}${BOX(17, 13, 3.5, 6, 1.5)}M19 19c0 1.500-1.500 2.200-3.500 2.200H13`,
+  briefcase: `${BOX(3, 7.5, 18, 12, 2.2)}M8.500 7.500V6A1.500 1.500 0 0 1 10 4.500h4A1.500 1.500 0 0 1 15.500 6v1.500M3 12.500c5.500 2.500 12.500 2.500 18 0M12 13.500v1.800`,
+  percent: `M18.500 5.500l-13 13${O(7.5, 7.5, 2.7)}${O(16.5, 16.5, 2.7)}`,
+  plus: `${O(12, 12, 9)}M12 8v8M8 12h8`,
+  minus: `${O(12, 12, 9)}M8 12h8`,
+  door: `M6 20.500V5a1.500 1.500 0 0 1 1.500-1.500h9A1.500 1.500 0 0 1 18 5v15.500M3.500 20.500h17M14.500 12h.01`,
+  window: `${BOX(4, 3.5, 16, 15, 1.5)}M12 3.500v15M4 11h16M3 21h18`,
+  desk: 'M3 9h18M5 9v10.500M19 9v10.500M12.500 9v6.500H19M15 12.200h1.500M7 9V6.500h4V9',
+  shelf: 'M4.500 3.500v17M19.500 3.500v17M4.500 9.500h15M4.500 16h15M7.500 9.500v-4M10 9.500v-5M12.500 9.500v-4M16 16v-4.500M13.500 16v-3.500M8 16v-2.500h2.500V16',
+  magnet: 'M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0ZM5 8h4M15 8h4',
+  thermometer: `M9.500 13.700V5.500a2.500 2.500 0 0 1 5 0v8.200a4.300 4.300 0 1 1-5 0ZM12 17.300V9M17.500 6h2M17.500 9.500h2`,
+  planet: `${O(12, 12, 5.5)}M7.300 14.800C4 17.300 2.300 18.800 3 19.800c1 1.500 6.300-1 11.500-5s8.300-8.300 7-10c-.8-1-3 0-6 2`,
+  windmill: `${O(12, 9, 1.4)}M12 7.600c1-1.600 1-3.300 0-5.100-1 1.800-1 3.500 0 5.100ZM13.200 9.700c.9 1.700 2.400 2.500 4.500 2.500-1-1.800-2.500-2.700-4.500-2.500ZM10.800 9.700c-2-.2-3.500.7-4.500 2.500 2.100 0 3.600-.8 4.500-2.500ZM11.500 10.400l-1 10.100h3l-1-10.100`,
+  calculator: `${BOX(5, 3, 14, 18, 2.5)}M8 6.500h8v3H8ZM8.500 13h.01M12 13h.01M15.500 13h.01M8.500 17h.01M12 17h.01M15.500 17h.01`,
+  scissors: `${O(6, 6.5, 2.5)}${O(6, 17.5, 2.5)}M8.200 7.800 20 16.500M8.200 16.200 20 7.500`,
+  fish: 'M3 12c2.500-4 6-6 9.500-6 3 0 5 1.700 6 3.500L21.500 7v10l-3-2.500c-1 1.800-3 3.500-6 3.500-3.500 0-7-2-9.500-6ZM7.500 11h.01',
+};
+
+// Said first, before the wider lists below: what a part of a machine or of the body is.
+const FIRST = {
+  syringe: 'vaccine vaccination vaccinate injection inject jab booster immunization immunisation', cell: 'cells bacteria bacterium nucleus microbe tissue chloroplast mitochondria', virus: 'viruses germ germs pathogen covid flu infection infected bacteria corona', antibody: 'antibodies protein proteins antigen receptor',
+  vote: 'votes voting ballot election elect poll senate congress parliament', valve: 'valves tap faucet nozzle throttle', coil: 'evaporator condenser radiator heatsink pipe pipes tube exchanger', gauge: 'compressor pressure pump speedometer speed meter tachometer performance-meter', fuel: 'petrol gasoline diesel petrol-pump', wheel: 'wheels tyre tire tyres tires steering', piston: 'pistons cylinder cylinders', spark: 'sparks ignite ignites ignition',
+  smoke: 'exhaust fumes steam vapor vapour', oven: 'stove bake baking microwave fridge refrigerator', bread: 'loaf dough toast flour bakery sandwich', bowl: 'mix mixing stir soup ingredients', cake: 'birthday dessert', lungs: 'lung breathing breath breathe respiration', body: 'human torso posture organs organ muscle muscles', bone: 'bones skeleton joint', bubbles: 'bubble oxygen co2 o2 carbon foam gas-out hydrogen',
+  cubes: 'sugar glucose block blocks', sprout: 'seed seeds seedling sapling grow-plant sow plant plants', roots: 'root soil', flower: 'flowers blossom bloom petal rose pollen', satellite: 'satellites orbit sputnik probe', printer: 'print printing printout', headset: 'support helpdesk hotline-support headphones call-centre', briefcase: 'job jobs career hire hiring opening vacancy', percent: 'percentage interest rate discount',
+  plus: 'add adds addition positive', minus: 'subtract subtraction negative', door: 'doors entrance exit', window: 'windows', desk: 'workstation', shelf: 'bookshelf shelves bookcase cabinet cabinets', magnet: 'magnetic magnetism attract', thermometer: 'temperature degrees fever', planet: 'mars jupiter saturn venus space galaxy', windmill: 'turbine wind-turbine windpower generator', calculator: 'calculate sum maths math arithmetic', scissors: 'cut trim', fish: 'fishing salmon seafood',
+  bank: 'president congressional', wind: 'atmosphere', water: 'blood vein veins', brain: 'nerve nerves', clock: 'wait waiting', bolt: 'electricity electric electrical current voltage', coin: 'principal dollars penny', heart: 'artery arteries cardiac atrium ventricle', upload: 'arrow-up upward compress compression', download: 'arrow-down downward', send: 'arrow-right',
 };
 
 // Other words for the same thing. Whole words of a label are looked up here too.
@@ -167,7 +221,7 @@ const ALSO = {
   food: 'eat restaurant dinner meal lunch kitchen cook cooking recipe diet nutrition groceries', coffee: 'cafe tea breakfast break cup brew espresso', apple: 'fruit healthy', book: 'read reading library knowledge manual guide story documentation books', pen: 'sign signature author', camera: 'photo photography', image: 'picture gallery photos', video: 'film movie youtube stream recording', music: 'song audio sound', mic: 'voice podcast speak speech', palette: 'art design colour color paint branding creative-work designer', game: 'gaming play-game controller entertainment games', ball: 'football soccer sports', bolt: 'fast speed quick energy-bolt electric instant efficiency', sofa: 'furniture lounge', bed: 'hotel rest stay', shirt: 'clothes clothing fashion', anchor: 'harbour harbor',
 };
 const WORDS = new Map(Object.keys(ICONS).map((k) => [k, k]));
-for (const [name, list] of Object.entries(ALSO)) for (const w of list.split(' ')) if (!WORDS.has(w)) WORDS.set(w, name);
+for (const [name, list] of [...Object.entries(FIRST), ...Object.entries(ALSO)]) for (const w of list.split(' ')) if (!WORDS.has(w)) WORDS.set(w, name);
 
 const single = (w) => (w.length > 3 ? w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1') : w);
 
@@ -178,7 +232,7 @@ const iconFor = (name) => {
 };
 
 /** An icon that suits a label, going by its words; the last ones say most: "customer database". */
-const PHRASES = { 'web app': 'browser', 'web application': 'browser', 'web site': 'browser', 'vector store': 'database', 'data store': 'database', 'feature store': 'database', 'message broker': 'list', 'load balancer': 'filter', 'web server': 'server', 'file server': 'server', 'app server': 'server', 'app store': 'shop', 'credit card': 'card', 'call center': 'call', 'call centre': 'call', 'real estate': 'home', 'high school': 'school', 'phone call': 'call' };
+const PHRASES = { 'spark plug': 'spark', 'expansion valve': 'valve', 'heat pump': 'gauge', 'combustion chamber': 'fire', 'post office': 'mail', 'shipping label': 'tag', 'white blood cell': 'shield', 'red blood cell': 'cell', 'carbon dioxide': 'bubbles', 'power plant': 'bolt', 'gas station': 'fuel', 'gas boiler': 'fire', 'bank account': 'bank', 'manufacturing plant': 'factory', 'sum of': 'plus', 'control panel': 'gear', 'first rise': 'clock', 'second rise': 'clock', 'web app': 'browser', 'web application': 'browser', 'web site': 'browser', 'vector store': 'database', 'data store': 'database', 'feature store': 'database', 'message broker': 'list', 'load balancer': 'filter', 'web server': 'server', 'file server': 'server', 'app server': 'server', 'app store': 'shop', 'credit card': 'card', 'call center': 'call', 'call centre': 'call', 'real estate': 'home', 'high school': 'school', 'phone call': 'call' };
 function guessIcon(label) {
   const phrase = Object.keys(PHRASES).find((p) => new RegExp(`\\b${p}s?\\b`, 'i').test(label || ''));
   if (phrase) return PHRASES[phrase];

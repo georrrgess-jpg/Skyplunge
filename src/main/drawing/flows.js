@@ -13,7 +13,7 @@ const white = '#ffffff';
 
 /** An icon each, or a number each: a mixture looks like a mistake. */
 function marks(list) {
-  const found = list.map((e) => e.icon || guessIcon(e.label));
+  const found = list.map((e) => e.icon || guessIcon(e.label) || (list.some((q) => q.icon) ? guessIcon(e.sub) : null));
   const chosen = list.some((e) => e.icon);
   const all = found.every(Boolean) && (chosen || new Set(found).size === found.length);
   return list.map((e, i) => (all || (chosen && found[i]) ? { icon: found[i] } : { number: String(i + 1) }));

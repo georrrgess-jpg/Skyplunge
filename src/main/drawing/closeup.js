@@ -56,12 +56,19 @@ function setFormula(tree, size, word, sign) {
       rank = RANK[q.op];
       const l = box(q.a, z, rank), r = box(q.b, z, rank + (q.op === '-' || q.op === '*' ? 0.5 : 0)), numbers = q.b.n !== undefined || /^[*]$/.test(q.b.op || '');
       // "2 x" needs no sign between them.
-      b = q.op === '*' ? (q.tacit && !numbers ? row(l, space(z * 0.13), r) : row(l, space(z * 0.16), plain(numbers || q.b.v === undefined ? '×' : '·', z * 0.9, 650), space(z * 0.16), r)) : row(l, space(z * (rank ? 0.24 : 0.36)), plain(LOOK[q.op] || q.op, z, 650), space(z * (rank ? 0.24 : 0.36)), r);
+      b = q.op === '*' ? (q.tacit && !numbers ? row(l, space(z * (q.a.n !== undefined ? 0.03 : 0.13)), r) : row(l, space(z * 0.16), plain(numbers || q.b.v === undefined ? '×' : '·', z * 0.9, 650), space(z * 0.16), r)) : row(l, space(z * (rank ? 0.24 : 0.36)), plain(LOOK[q.op] || q.op, z, 650), space(z * (rank ? 0.24 : 0.36)), r);
     }
     return rank < above ? held(b, z) : b;
   };
   return box(tree, size);
 }
+
+const LOWER = '₀₁₂₃₄₅₆₇₈₉';
+/** "6CO2 + 6H2O -> C6H12O6" with its small figures and a real arrow. */
+const chemical = (s) => {
+  const t = s.replace(/<[-=]+>/g, '⇄').replace(/\s*[-=]+>\s*/g, ' → ');
+  return t === s && !/^(?:\d*\s?(?:[A-Z][a-z]?\d*){2,}[\s+→⇄]*)+$/.test(s) ? s : t.replace(/(?<=\b\d*(?:\(?[A-Z][a-z]?\d*\)?\d*)*(?:[A-Z][a-z]?|\)))\d+/g, (n) => [...n].map((d) => LOWER[d]).join(''));
+};
 
 /** "E = m * c^2", then "m: mass of the body". Letters that are explained have a colour, here and there. */
 function formula(scene, lines, headline, problems) {
@@ -89,9 +96,9 @@ function formula(scene, lines, headline, problems) {
       if (b.w > MAX) b = setFormula(tree, Math.max(20, (46 * MAX) / b.w), word, sign);
       return b;
     } catch {
-      // Not a sum that can be set: it is shown as it was written.
-      const m = wrap(s, { max: MAX, size: 30, weight: 750, lines: 3 });
-      return { w: m.w, up: m.h / 2, down: m.h / 2, put: (x, cy) => rest.push(...words(m, x, cy, { a: 'start', fill: t.ink })) };
+      // Not a sum that can be set, such as a chemical equation: it is shown as it was written.
+      const m = wrap(chemical(s), { max: MAX, size: 30, weight: 750, lines: 3 });
+      return { w: m.w, up: m.h / 2, down: m.h / 2, put: (x, cy) => rest.push(...words(m, x + m.w / 2, cy, { fill: t.ink })) };
     }
   });
   const W = Math.max(440, ...made.map((b) => b.w + 72), Math.min(700, names.length * 160));
@@ -215,4 +222,4 @@ function shot(scene, lines, headline, problems, { picture } = {}) {
   return { ...about, title: headline.title, w: all.length ? X + list : w, h: Math.max(h, y - 16) };
 }
 
-module.exports = { formula, code, shot };
+module.exports = { setFormula, formula, code, shot };

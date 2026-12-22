@@ -110,7 +110,7 @@ function place(nodes, edges, groups, theme, right) {
   }
   const parts = pieces(V, linked).map((set) => {
     const ids = new Set(set.map((v) => v.id));
-    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: Math.min(widthOf(e.label, 13, 750), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 800) + 8, h: 24 })), right, gap: right ? 24 : 34 });
+    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: e.room || Math.min(widthOf(e.label, 13, 750), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 800) + 8, h: 24 })), right, gap: right ? 24 : 34 });
   });
   if (parts.length === 1) return parts[0];
   // Rows of pieces, about as wide as the whole should be.
