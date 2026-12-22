@@ -1,0 +1,43 @@
+/* Scores, sums of money and headlines in the bar. Quiet sheets like everything round Bob; only the
+   colours of the teams stand out, and his own where a game is going on. */
+.fresh { margin: 0 0 12px; border-radius: 14px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.fresh small { font-size: 12px; font-weight: 500; line-height: 16px; color: var(--dust); }
+.fresh .points { font-variant-numeric: tabular-nums; }
+.fresh .lost, .fresh .lost b { color: var(--dust); }
+.crest { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--fill-3); color: var(--cream); font-size: 12px; font-weight: 700; letter-spacing: 0.01em; box-shadow: inset 0 0 0 1px var(--line-2); }
+.fresh .lamp { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--bob); vertical-align: 1px; animation: lamp 1.6s ease-in-out infinite alternate; }
+@keyframes lamp { from { opacity: 1; } to { opacity: 0.35; } }
+.fresh .when { font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+
+.score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; min-height: 94px; padding: 12px 16px; }
+.score .side { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; min-width: 0; }
+.score .home { grid-template-columns: auto 1fr auto; direction: rtl; }
+.score .home > * { direction: ltr; }
+.score .who { display: grid; min-width: 0; }
+.score .home .who { text-align: right; }
+.score .who b { font-size: 13px; font-weight: 600; line-height: 16px; overflow-wrap: anywhere; }
+.score .points { font-size: 30px; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
+.score .middle { display: grid; justify-items: center; min-width: 64px; text-align: center; }
+.score .at { font-size: 12px; color: var(--dust); }
+
+.games { padding: 10px 14px 8px; }
+.games header { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; line-height: 20px; }
+.games ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.games li { display: grid; grid-template-columns: 1fr 1fr 96px; align-items: center; gap: 14px; height: 32px; border-top: 1px solid var(--line); }
+.games li:first-child { border-top: 0; }
+.games .team { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.games .team b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.games .points { font-weight: 600; }
+.games .crest { width: 10px; height: 10px; font-size: 0; }
+.games .when { text-align: right; font-weight: 500; font-size: 12px; color: var(--dust); }
+.games li.live .when { color: var(--cream); }
+
+.money { position: relative; display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 18px; min-height: 94px; padding: 14px 18px 20px; }
+.money div { display: grid; }
+.money b { font-size: 30px; font-weight: 600; line-height: 36px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money .from b, .money .to { font-size: 22px; font-weight: 500; color: var(--dust); font-style: normal; }
+.fresh .source { right: 14px; color: var(--dust); }
+
+.news { position: relative; padding: 12px 16px 24px; }
+.news ol { display: grid; gap: 8px; margin: 0; padding: 0 0 0 20px; font-size: 13px; font-weight: 500; line-height: 18px; }
+.news li::marker { color: var(--dust); font-weight: 600; }

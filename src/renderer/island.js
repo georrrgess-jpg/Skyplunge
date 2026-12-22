@@ -5,6 +5,7 @@ import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
 import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
+import { drawLive } from './live-cards.js';
 import { ears, showEars, restLine } from './wake-bar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@ const bob = new Bob($('bob'), { size: 84, body: 0.69 });
 const thread = new Thread($('thread'));
 
 let state = 'off', detail = '', hearing = false, muted = false, typing = false, voice = true, hovering = false;
-let transcript = '', approval = null, plan = null, planUntil = 0, jobs = [], jobsUntil = 0, sky = null;
+let transcript = '', approval = null, plan = null, planUntil = 0, jobs = [], jobsUntil = 0, sky = null, fresh = false;
 let shown = false, captionTimer; // is there an answer to read?
 let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
 let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
@@ -45,7 +46,7 @@ let least = 0;
 /** As wide as its words need, wider with something to read. While he works it only grows, or it would never sit still. */
 function width(open, tools) {
   if (state === 'off') return near() ? LENS + measure(REST.off(), '600 15px') + measure($('combo').textContent, '500 12px') + 50 : 76;
-  if (approval || typing || sky || (shown && (acts.length || caption.textContent.length > 70))) return 500;
+  if (approval || typing || sky || fresh || (shown && (acts.length || caption.textContent.length > 70))) return 500;
   if (open) return 476;
   const words = Math.max(measure(line.textContent, '600 15px'), $('over').hidden ? 0 : measure($('over').textContent, '500 12px'));
   const want = Math.max(BUSY.has(state) ? 172 : 0, Math.min(476, LENS + words + tools + 18));
@@ -129,6 +130,7 @@ function renderJobs() {
 const RAIN = [18, 34, 50, 64];
 function renderSky(c) {
   sky = c?.type === 'weather' ? c : null;
+  fresh = drawLive($('fresh'), c);
   if (!sky) return;
   const [kind, night] = sky.icon.split('-');
   $('sky').className = `sky ${kind}${night ? ' night' : ''}`;
@@ -281,6 +283,7 @@ function render() {
     plan: !!plan && free && (hovering || now < planUntil),
     jobs: $('jobs').children.length > 0 && free && (hovering || now < jobsUntil),
     sky: !!sky && free,
+    fresh: fresh && free,
     caption: shown && free,
     acts: renderActs(all) && shown && free,
     approval: !!approval,
@@ -337,6 +340,7 @@ function hideCaption() {
   acts = [];
   caption.classList.remove('streaming');
   sky = null;
+  fresh = false;
 }
 
 function showCaption({ kind, text: words, card, mood: feeling, acts: can }) {
