@@ -92,7 +92,8 @@ P.add(['<close> {name}', 'close (out of|down) {name}', '(shut|close) {name} (dow
 // "Open YouTube and search for lofi beats", or right after it opened: there.
 P.add('(search|look) [up] [for] {q} [(there|on there|in there|on it|in it)]', ({ q }, c, t) => {
   const at = c.at?.();
-  if (!at || !/\b(?:for|up)\b/i.test(t) || OWN.test(q) || NOT_A_NAME.test(q.split(' ')[0]) || /\b(?:and|then)\b/i.test(q) || somewhere(q, c)) return null;
+  // "Look for a parking spot" is said to people as well, and "look up" has had its turn: "look up, he's here".
+  if (!at || /^look up\b/i.test(t) || (at.old && /^look/i.test(t)) || !/\b(?:for|up)\b/i.test(t) || OWN.test(q) || NOT_A_NAME.test(q.split(' ')[0]) || /\b(?:and|then)\b/i.test(q) || somewhere(q, c)) return null;
   return at.where ? lookFor(q, at.where, at.browser && { browser: at.browser }) : null;
 });
 
@@ -173,7 +174,7 @@ function context(env, before = []) {
     const here = s || env.last?.()?.steps.at(-1), url = here?.orOpen || (here?.kind === 'open' && here.target);
     const name = url && (here.where || siteName(url));
     if (!name || !Object.hasOwn(SEARCHES, name)) return null;
-    return s || onPage(name, env) ? { where: name, browser: here.browser } : null;
+    return s || onPage(name, env) ? { where: name, browser: here.browser, old: !s && !recent(c) } : null;
   };
   c.before = before;
   return c;
@@ -196,11 +197,12 @@ const VOLUME = /^volume(?:up|down)$/, ZOOM = /^ctrl\+[=-]$/;
 const NO_REPEAT = /^(?:alt\+f4|playpause|volumemute|f11|ctrl\+[caxd0f]|win.*)$/;
 /** The other way round, for "too much" and "back a bit". */
 const opposite = (s, how) => (s.kind === 'scroll' ? { ...scroll(s.amount > 0, how) } : s.kind === 'brightness' && s.by ? shine(s.by < 0, how) : VOLUME.test(s.combo) ? turn(s.combo === 'volumedown', how) : ZOOM.test(s.combo) ? key(s.combo === 'ctrl+=' ? 'ctrl+-' : 'ctrl+=', s.combo === 'ctrl+=' ? 'Zoomed out' : 'Zoomed in', { page: true }) : null);
-// "More", "up" and "too much" are said to other people as well, so they count only
-// right after Bob did something, unless they come with his name.
+// "More", "on Amazon" and "bring it back" are said to other people as well, so they count
+// only right after Bob did something, unless they come with his name.
 const SOON = 30000, CLOSE_SOON = 10000;
 const age = (c) => Date.now() - c.last().at;
-const soon = (act) => (gaps, c, t) => (c.forBob || (age(c) < SOON && !c.wondering) ? act(gaps, c, t) : null);
+const recent = (c) => c.forBob || age(c) < SOON;
+const soon = (act) => (gaps, c, t) => (c.forBob || (recent(c) && !c.wondering) ? act(gaps, c, t) : null);
 const levelled = (s) => s.kind === 'scroll' || (s.kind === 'brightness' && s.by) || VOLUME.test(s.combo) || ZOOM.test(s.combo);
 
 const again = (n, c) => {
@@ -224,16 +226,18 @@ R.add('[(back|go|go back)] (up|down) [{small}] [(again|then)]', soon(({ small },
 R.add(['[(even|a bit|a little|make it)] (bigger|larger)', '[(even|a bit|a little|make it)] smaller'], soon((_, c, t) => (ZOOM.test(c.last().steps.at(-1).combo) ? key(/smaller/i.test(t) ? 'ctrl+-' : 'ctrl+=', /smaller/i.test(t) ? 'Zoomed out' : 'Zoomed in', { page: true }) : null)));
 R.add('[a bit] (brighter|dimmer|darker)', soon((_, c, t) => (c.last().steps.at(-1).kind === 'brightness' ? shine(/brighter/i.test(t), /bit/i.test(t) ? 'a bit' : '') : null)));
 
-R.add('[<same>] (in|with|using) [{which}] [instead]', ({ which = '' }, c) => {
+R.add('[<same>] (in|with|using) [{which}] [instead]', soon(({ which = '' }, c) => {
   const s = c.last().steps.at(-1), browser = keyFor(which), target = s.orOpen || (s.kind === 'open' && s.target);
   if (!browser || !/^https?:/.test(target || '') || !(c.hasBrowser?.(browser) || c.findApp(browser))) return null;
   const { id, done, orOpen, act, opened, ...rest } = s;
   return { ...rest, kind: 'open', target, browser, doing: `Opening it in ${titled(browser)}`, note: `Opened it in ${titled(browser)}` };
-});
-R.add(['[<same>] on {place} [instead]', '(now|what about|how about) {place}'], ({ place: where }, c) => {
+}));
+const there = ({ place: where }, c) => {
   const s = c.last().steps.at(-1);
-  return s.query ? searchStep(s.query, place(where)) : null;
-});
+  return s.query && recent(c) ? searchStep(s.query, place(where)) : null;
+};
+R.add('[<same>] on {place} [instead]', soon(there));
+R.add('(now|what about|how about) {place}', there); // a question by nature
 
 /** The program or page Bob opened, went to or changed last: { w, name } or { page: true }. */
 function lastThing(c) {
@@ -257,35 +261,37 @@ R.add(['(close|shut|quit|kill) (it|that|this) [(down|again|now)]'], (_, c) => {
   if (x.page) return key('ctrl+w', 'Closed the tab', { tab: true, files: true, closes: true, browser: '' });
   return { kind: 'close', window: x.w.id, name: x.name, late: true, closes: true, doing: `Closing ${x.name}`, note: `Closed ${x.name}` };
 });
-R.add(['(minimise|minimize|hide|put away) (it|that)', '(maximise|maximize) (it|that)', 'make (it|that) full size'], (_, c, t) => {
+R.add(['(minimise|minimize|hide|put away) (it|that)', '(maximise|maximize) (it|that)', 'make (it|that) full size'], soon((_, c, t) => {
   const x = lastThing(c), how = /^(?:max|make)/i.test(t) ? 'maximize' : 'minimize';
   return x && { kind: 'window', how, window: x.w.id, name: x.name, note: how === 'minimize' ? 'Minimized' : 'Maximized' };
-});
-R.add(['<put> (it|that) [over] (to|on|onto) the {side} [(half|side|hand side)] [of (the|my) screen]', '(snap|dock) (it|that) [(to|on)] [the] {side}'], ({ side }, c) => {
+}));
+R.add(['<put> (it|that) [over] (to|on|onto) the {side} [(half|side|hand side)] [of (the|my) screen]', '(snap|dock) (it|that) [(to|on)] [the] {side}'], soon(({ side }, c) => {
   const x = lastThing(c);
   return x && (x.w.id === front(c)?.id ? snap(side) : [focusOn(x), snap(side)]);
-});
+}));
 // Gone by mistake.
-R.add(['(bring|get|put) (it|that|them|everything) back', '(reopen|restore) (it|that|them)', 'open (it|that) again', 'undo (it|that)', 'bring back that'], (_, c) => {
+const back = (_, c) => {
   const s = c.last().steps.at(-1);
   if (s.combo === 'ctrl+w' || (s.kind === 'tab' && s.act === 'close')) return key('ctrl+shift+t', 'Reopened the tab', { tab: true });
   if (s.combo === 'win+m' || s.combo === 'win+home') return key(s.combo === 'win+m' ? 'win+shift+m' : 'win+home', 'Brought the windows back');
   if (s.combo === 'win+d') return key('win+d', 'Brought the windows back');
   if (s.kind === 'window' && s.how === 'minimize' && s.window) return focusOn({ w: { id: s.window }, name: s.name || 'it' });
   return null;
-});
+};
+R.add(['(bring|get|put) (it|that|them|everything) back', '(reopen|restore) (it|that|them)', 'open (it|that) again', 'bring back that'], soon(back));
+R.add('undo (it|that)', back); // nobody says that about the milk
 R.add(['[(go|switch|jump)] [back] to the other one', 'the other one', '(not that one|no) the other one', '<goto> the other {name}'], soon((_, c) => {
   const s = c.last().steps.at(-1);
   if (s.kind !== 'focus' || !c.windows) return null;
   const all = c.windows(), was = all.find((w) => w.id === s.window), twins = all.filter((w) => was && w.exe === was.exe && w.id !== was.id);
   return twins.length === 1 ? focusOn({ w: twins[0], name: s.name }) : null;
 }));
-R.add(['(switch|flip|jump|swap) back [again]', 'back again', 'go back to where i was'], (_, c) => (['focus', 'open'].includes(c.last().steps.at(-1).kind) || c.last().steps.at(-1).combo === 'alt+tab' ? key('alt+tab', 'Switched back') : null));
+R.add(['(switch|flip|jump|swap) back [again]', 'back again', 'go back to where i was'], soon((_, c) => (['focus', 'open'].includes(c.last().steps.at(-1).kind) || c.last().steps.at(-1).combo === 'alt+tab' ? key('alt+tab', 'Switched back') : null)));
 
 /** "Excel too", "and Excel", "now YouTube": the same again with another name. */
 function too(text, c) {
   const m = /^(?:(?:and|also|now|then|plus|oh and|and also|and now)[ ,]+)(.{2,30}?)(?:,? (?:too|as well|also|please|then|now))*[.!?]*$/i.exec(text) || /^(.{2,30}?),? (?:too|as well|also)(?: please)?[.!?]*$/i.exec(text);
-  const s = m && (c.forBob || age(c) < SOON) && c.last().steps.at(-1);
+  const s = m && recent(c) && c.last().steps.at(-1);
   if (!s || NOT_A_NAME.test(m[1]) || read(tidy(m[1]), c)) return null;
   if (s.kind === 'open' && !s.query) {
     const found = openable(m[1], c);
@@ -490,7 +496,7 @@ function planEarly(partial, env) {
 
 // The first sentences take a hundred times as long as those that follow, because every phrase has
 // to be made ready once. Bob does that as he wakes up, a few at a time so that nothing on screen stutters.
-const REHEARSAL = ['Um', 'Open Chrome', 'Switch to Slack', 'Turn it up', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about'];
+const REHEARSAL = ['Um', 'Open Chrome', 'Switch to Slack', 'Turn it up', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about', 'Set the volume to forty', 'What is a hundred and twenty divided by four', 'What time is it in Tokyo', 'How many ounces in a pound'];
 let rehearsed = false;
 /** @param others functions of a text that will be asked as well */
 function rehearse(env, others = []) {

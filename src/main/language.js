@@ -128,10 +128,10 @@ const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seven
 // Numbers in words, put together the way people say them, so that "two hundred and fifty" is one number and "five and six" are two.
 const TEENS = ONES.slice(1).join('|'), NOT_MORE = '(?! (?:hundred|thousand|million))';
 const TO_99 = `(?:(?:${Object.keys(TENS).join('|')})(?:[ -](?:${ONES.slice(1, 10).join('|')}))?|${TEENS}|\\d+(?:\\.\\d+)?)\\b`;
-const HUNDREDS = `(?:(?:a|${TO_99}) )?hundred\\b(?:(?: and)? ${TO_99}${NOT_MORE})?`;
-const THOUSANDS = `(?:${HUNDREDS}|a|${TO_99}) thousand\\b(?:(?: and|,)? (?:${HUNDREDS}|${TO_99}${NOT_MORE}))?`;
-const MILLIONS = `(?:${HUNDREDS}|a|${TO_99}) million\\b(?:(?: and|,)? (?:${THOUSANDS}|${HUNDREDS}|${TO_99}${NOT_MORE}))?`;
-const IN_WORDS = new RegExp(`(?<![\\w.])(?:${MILLIONS}|${THOUSANDS}|${HUNDREDS}|${TO_99}|zero\\b)`, 'gi');
+const HUNDRED = `(?:(?:a|${TO_99}) )?hundred\\b`, HUNDREDS = `${HUNDRED}(?:(?: and)? ${TO_99}${NOT_MORE})?`, HUNDREDS_OF = `${HUNDRED}(?:(?: and)? ${TO_99})?`; // the last is for "a hundred and fifty thousand"
+const THOUSANDS = `(?:${HUNDREDS_OF}|a|${TO_99}) thousand\\b(?:(?: and|,)? (?:${HUNDREDS}|${TO_99}${NOT_MORE}))?`;
+const MILLIONS = `(?:${HUNDREDS_OF}|a|${TO_99}) million\\b(?:(?: and|,)? (?:${THOUSANDS}|${HUNDREDS}|${TO_99}${NOT_MORE}))?`;
+const IN_WORDS = new RegExp(`(?<![\\w.])(?:${MILLIONS}|${THOUSANDS}|${HUNDREDS}|${TO_99}|zero\\b)`, 'g'); // in small letters only, which takes less than half the time to make ready
 
 function worth(words) {
   let total = 0, part = 0;
@@ -149,7 +149,7 @@ const figures = (text) => text.replace(IN_WORDS, (m) => (/^[\d.]+$/.test(m) ? m 
 
 /** "forty five", "a hundred", "3" to a number, or null. */
 function number(text) {
-  const t = figures(String(text).replace(/\s*(?:%|per ?cent)$/i, '').replace(/(?<=[a-z])-(?=[a-z])/gi, ' ').trim());
+  const t = figures(String(text).toLowerCase().replace(/\s*(?:%|per ?cent)$/i, '').replace(/(?<=[a-z])-(?=[a-z])/gi, ' ').trim());
   return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
 }
 

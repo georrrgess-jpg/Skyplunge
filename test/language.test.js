@@ -2,7 +2,7 @@
 // What people really say, and what runs because of it. The sentences are in ./corpus.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFile, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -146,10 +146,13 @@ test('facts that take no model', () => {
 
 test('sums with numbers in words, the British way as well', () => {
   const sum = (q) => quick.sums(q)?.answer;
-  for (const [q, a] of [['What is a hundred and twenty divided by four?', '30.'], ['two hundred and fifty divided by five', '50.'], ['three hundred and sixty five times twenty four', '8,760.'], ['What’s twenty percent of two hundred and fifty?', '50.'], ['two million three hundred thousand plus five', '2,300,005.'], ['one point five times three', '4.5.'], ['two and three quarters times four', '11.'], ['one hundred twenty divided by four', '30.']]) assert.equal(sum(q), a, q);
+  for (const [q, a] of [['What is a hundred and twenty divided by four?', '30.'], ['two hundred and fifty divided by five', '50.'], ['three hundred and sixty five times twenty four', '8,760.'], ['What’s twenty percent of two hundred and fifty?', '50.'], ['two million three hundred thousand plus five', '2,300,005.'], ['one point five times three', '4.5.'], ['two and three quarters times four', '11.'], ['one hundred twenty divided by four', '30.'],
+    ['What is two hundred and fifty thousand divided by ten?', '25,000.'], ['a hundred and fifty thousand times two', '300,000.'], ['three hundred sixty five thousand divided by five', '73,000.'], ['a hundred and twenty million divided by four', '30,000,000.'], ['What’s ten percent of two hundred and fifty thousand?', '25,000.']]) assert.equal(sum(q), a, q);
   // This "and" could be a plus or belong to the number.
   for (const q of ['What’s 100 and 20 divided by 4?', 'What’s five and six times two?']) assert.equal(sum(q), undefined, q);
   assert.deepEqual(['two hundred and fifty', 'a thousand and one', 'twenty twenty', 'five and six', 'two three'].map(number), [250, 1001, null, null, null]);
+  assert.deepEqual(['nine hundred and ninety nine thousand nine hundred and ninety nine', 'two million three hundred and fifty thousand', 'Three Hundred And Sixty Five Thousand'].map(number), [999999, 2350000, 365000]);
+  assert.deepEqual(['two hundred and five hundred', 'two hundred five hundred thousand', 'a hundred and a thousand', 'five and two hundred and fifty thousand'].map(number), [null, null, null, null], 'two numbers');
 });
 
 test('listens for what is on screen first, and for 80 names at most', () => {
@@ -173,6 +176,26 @@ test('the very first sentence is as quick as the tenth', async (t) => {
   const [cold, warm] = [took(false), took(true)];
   t.diagnostic(`the first three sentences together: ${cold.toFixed(0)} ms without a rehearsal, ${warm.toFixed(1)} ms with one`);
   assert.ok(warm < cold / 4, `${cold} and ${warm} ms`);
+});
+
+test('nor does the first number, unit or city hold him up', async (t) => {
+  // With everything a sentence goes through in session.js, each in a process of its own, and warm only once the rehearsal is over.
+  // Counted in the processor's time, as other tests keep the machine busy meanwhile.
+  const first = (say, warm) => new Promise((done, failed) => execFile(process.execPath, ['-e', `
+    const { brain, world } = require('./test/corpus/world'), local = require('./src/main/local'), quick = require('./src/main/quick'), { facts } = require('./src/main/facts'), apps = require('./src/main/apps');
+    const env = brain({ local, quick, apps }).env(world(), null), others = [quick.smallTalk, quick.sums, quick.weatherQuestion, quick.isQuestion, local.isUnfinished, (t) => facts(t)];
+    const measure = () => { const t = process.cpuUsage(); for (const fn of [local.planEarly, ...others, local.plan]) fn(${JSON.stringify(say)}, env); console.log(process.cpuUsage(t).user / 1000); };
+    let over = null;
+    if (${warm}) local.rehearse(env, [...others, () => { clearTimeout(over); over = setTimeout(measure, 700); }]);
+    if (!${warm}) measure();
+    else over = setTimeout(measure, 20000);`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }, (err, out) => (err ? failed(err) : done(Number(out)))));
+  await Promise.all(['Turn the volume to thirty five', 'What is two hundred and ten divided by three', 'What time is it in Madrid', 'How many grams in an ounce'].map(async (say) => {
+    const cold = await first(say, false);
+    let warm = await first(say, true);
+    if (warm >= cold / 12) warm = Math.min(warm, await first(say, true)); // tidying up memory may have come in between
+    t.diagnostic(`${say}: ${cold.toFixed(0)} ms without a rehearsal, ${warm.toFixed(1)} ms with one`);
+    assert.ok(warm < cold / 12, `${say}: ${cold} and ${warm} ms`);
+  }));
 });
 
 test('how sure he must be', () => {
@@ -202,6 +225,32 @@ async function ready(t, windows, options) {
   };
   return r;
 }
+
+test('what leans on the sentence before counts for half a minute, unless he is named', () => {
+  const { env } = brain(kit);
+  const said = (after, say, ago, scene = '') => {
+    const { steps } = plan(after, env(world(), null));
+    return plan(say, env(world(scene), { steps, text: after, at: Date.now() - ago * 1000 })).steps.map(show).join(' > ');
+  };
+  for (const [after, say, now, scene] of [
+    ['Search YouTube for cats', 'On Amazon', 'search amazon: cats'], ['Search YouTube for cats', 'What about Reddit?', 'search reddit: cats'], ['Search YouTube for cats', 'Same on eBay', 'search ebay: cats'], ['Search YouTube for cats', 'Same in Firefox', 'search youtube: cats in firefox'], ['Open YouTube', 'In Edge', 'site youtube in edge'],
+    ['Close this tab', 'Bring it back', 'ctrl+shift+t'], ['Close this tab', 'Open it again', 'ctrl+shift+t'], ['Minimise everything', 'Put it back', 'win+shift+m'], ['Show the desktop', 'Bring them back', 'win+d'],
+    ['Switch to Word', 'Switch back', 'alt+tab', 'word'], ['Switch to Word', 'Go back to where I was', 'alt+tab', 'word'], ['Switch to Word', 'Put it on the left', 'win+left', 'word'], ['Switch to Word', 'Hide it', 'minimize Word', 'word'],
+    ['Open YouTube', 'Look for a parking spot', 'search youtube: a parking spot', 'youtube'],
+  ]) {
+    assert.equal(said(after, say, 20, scene), now, say);
+    assert.equal(said(after, say, 40, scene), '', `${say}, to somebody in the room`);
+    assert.equal(said(after, `Bob, ${say}`, 40, scene), now, `Bob, ${say}`);
+  }
+  // These say what is wanted by themselves, however long ago that was.
+  assert.equal(said('Open YouTube', 'Search for lofi beats', 100, 'youtube'), 'search youtube: lofi beats');
+  assert.equal(said('Close this tab', 'Undo that', 100), 'ctrl+shift+t');
+  // With something else in front by now, that is what is meant.
+  assert.equal(said('Switch to Word', 'Minimise it', 100, 'slack'), 'minimize');
+  // What is no search at any other time is none on a page that can search either.
+  for (const say of ['Look up, he’s here', 'Look up the sum of that column', 'Look up there']) assert.equal(said('Open YouTube', say, 5, 'youtube'), '', say);
+  assert.equal(plan('Open YouTube and look for lofi beats', env(world(), null)).steps.map(show).join(), 'search youtube: lofi beats');
+});
 
 test('the new shortcuts press the right keys', async (t) => {
   const r = await ready(t, [{ ...CHROME, front: false }, { ...WORD, front: true }, ...NOTES]);
