@@ -18,7 +18,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     idle: 1e6, title: 'App', combo: async (k) => log.push(`key ${k.join('+')}`),
     click: async (x, y) => log.push(`click ${x}`), type: async (s) => log.push(`type ${s}`),
     glide: async () => {}, scroll: async () => log.push('scroll'), releaseAll() {}, startWatching() {}, stopWatching() {},
-    listWindows: () => [], focusWindow() {}, foregroundTitle: () => input.title, userIdleFor: () => input.idle,
+    windows: [], listWindows: () => input.windows, focusWindow: (id) => log.push(`focus ${id}`), windowInfo: () => ({ y: 0, scale: 1 }), closeWindow: (id) => log.push(`close ${id}`), foregroundTitle: () => input.title, userIdleFor: () => input.idle,
   });
   const socket = {
     generation: 1, ready: async () => {},
@@ -34,10 +34,12 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   };
   const screen = { grab: async () => ({ w: 1000, h: 500, screens: 1, index: 1, dataUrl: 'data:' }), settle: ({ max }) => sleep(max > 5000 ? max : 5), toPhysical: (_s, x, y) => ({ x, y }), followCursor() {}, ensure: async () => {}, release() {}, crop: async () => 'data:' };
   const settings = { get: (k) => values[k], pace: () => ({ effort: 'none', tier: 'fast' }), key: () => 'k' };
-  const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false };
+  const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async () => uia.strip };
+  const voice = { on: false, echo: '', talking: () => voice.on, isEcho: (s) => s === voice.echo, stop() {}, rest() {}, warm() {} };
+  const apps = { list: [], find: (n) => (/^(chrome|spotify)$/i.test(n) ? { name: n } : null), launch: async (a) => log.push(`launch ${a.name}`) };
   const composer = { on: false, focused: () => composer.on, close: () => (composer.on = false) };
-  const agent = new Agent({ socket, input, screen, uia, settings, composer, apps: { list: [], find: () => null }, openUrl: async () => {}, saveScreenshot: async () => 'x' });
-  const talk = new Session({ agent, socket, screen, input, settings, apps: agent.apps, saveScreenshot: agent.saveScreenshot });
+  const agent = new Agent({ socket, input, screen, uia, settings, composer, apps, openUrl: async (u) => log.push(`url ${u}`), saveScreenshot: async () => (log.push('shot'), 'x') });
+  const talk = new Session({ agent, socket, screen, input, settings, uia, voice, apps, saveScreenshot: agent.saveScreenshot });
   Object.assign(talk.stt, { start: async () => {}, commit() {}, discard() {} });
   const questions = [], captions = [];
   talk.on('approval', (a) => a && questions.push(a));
@@ -53,7 +55,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   };
   const lastText = () => JSON.stringify(requests.at(-1).input);
   t.after(() => talk.end());
-  return { agent, talk, input, uia, composer, script, requests, log, questions, captions, idle, say, lastText };
+  return { agent, talk, input, voice, uia, composer, script, requests, log, questions, captions, idle, say, lastText };
 }
 
 test('an approval covers one step only', async (t) => {
@@ -210,4 +212,117 @@ test('double Escape works while Bob is typing, but his own Escape does not count
   } finally {
     Object.assign(backend, real);
   }
+});
+
+test('a chain of shortcuts runs in order without the model', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  await r.talk.submit('Take a screenshot and paste it into the chat');
+  assert.deepEqual(r.log, ['shot', 'key ctrl+v']);
+  assert.equal(r.requests.length, 0);
+  assert.deepEqual(r.captions, ['Taking a screenshot and pasting it.', 'Took a screenshot and pasted it']);
+});
+
+test('with no text box selected, the model only has to find it', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.uia.editable = false;
+  await r.talk.submit('Take a screenshot and paste it into the chat');
+  await r.idle();
+  assert.deepEqual(r.log, ['shot']);
+  assert.match(r.lastText(), /on the clipboard/);
+  assert.match(r.lastText(), /Do not repeat it/);
+});
+
+test('starts mid-sentence and never does the same step twice', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.talk.speechStart();
+  r.talk.onPartial('Open Chrome');
+  await sleep(5);
+  assert.deepEqual(r.log, []);
+  r.talk.onPartial('Open Chrome and');
+  await sleep(5);
+  assert.deepEqual(r.log, ['launch chrome'], 'before the sentence is over');
+  assert.equal(r.captions[0], 'Opening chrome.');
+  r.talk.onPartial('Open Chrome and open Spotify');
+  r.talk.speechEnd(true);
+  r.talk.onFinal('Open Chrome and open Spotify.');
+  await sleep(30);
+  assert.deepEqual(r.log, ['launch chrome', 'launch spotify']);
+  assert.equal(r.requests.length, 0);
+});
+
+test('the model hears what was already started', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.talk.speechStart();
+  r.talk.onPartial('Open Chrome and find');
+  r.talk.speechEnd(true);
+  r.talk.onFinal('Open Chrome and find me a flight.');
+  await sleep(20);
+  await r.idle();
+  assert.deepEqual(r.log, ['launch chrome']);
+  assert.match(r.lastText(), /already done the first part.*Opened chrome/);
+  assert.match(r.lastText(), /find me a flight/);
+});
+
+test('half a sentence waits for its other half', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.say('Open the.');
+  await sleep(40);
+  assert.equal(r.requests.length, 0);
+  r.say('Quarterly report.');
+  await sleep(20);
+  await r.idle();
+  assert.equal(r.requests.length, 1);
+  assert.match(r.lastText(), /Open the Quarterly report\./);
+});
+
+test('Bob ignores his own voice, even when it sounds like a yes', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'confirm Send it?\nclick 5 5 Send\n' });
+  r.talk.submit('message Dana');
+  await sleep(30);
+  r.voice.on = true;
+  r.voice.echo = 'Send it.';
+  r.say('Send it.');
+  await sleep(20);
+  assert.ok(r.agent.approval, 'still waiting for a person');
+  r.voice.on = false;
+  r.say('Yes.');
+  await r.idle();
+  assert.ok(r.log.includes('click 5'));
+});
+
+test('tab commands reach the browser, and closing a named tab picks the right one', async (t) => {
+  const r = rig(t);
+  r.input.windows = [{ id: 7, title: 'Notes', front: true, exe: 'notepad' }, { id: 8, title: 'YouTube - Google Chrome', exe: 'chrome' }];
+  await r.talk.start();
+  await r.talk.submit('close the chrome tab');
+  assert.deepEqual(r.log, ['focus 8', 'key ctrl+w']);
+  r.log.length = 0;
+  r.input.windows = [{ id: 8, title: 'YouTube - Google Chrome', exe: 'chrome', front: true }];
+  r.uia.strip = [{ name: 'YouTube', x: 100, y: 10 }, { name: 'Gmail', x: 300, y: 10 }];
+  await r.talk.submit('close the gmail tab');
+  assert.deepEqual(r.log, ['click 300']);
+  await r.talk.submit('close the reddit tab');
+  await r.idle();
+  assert.match(r.lastText(), /no tab matches/);
+});
+
+test('stop cancels shortcuts that have not run yet', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const slow = r.talk.apps.launch;
+  r.talk.apps.launch = async (a) => (await sleep(30), slow(a));
+  const job = r.talk.submit('open Chrome and Spotify');
+  await sleep(10);
+  r.talk.stopEverything();
+  await job;
+  await sleep(60);
+  assert.deepEqual(r.log, ['launch chrome']);
+  assert.equal(r.requests.length, 0);
 });

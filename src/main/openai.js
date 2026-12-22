@@ -3,6 +3,7 @@
 // Keeping them open removes connection setup from every turn.
 const EventEmitter = require('events');
 const WebSocket = require('ws');
+const { sameWords } = require('./local');
 
 function proxyAgent() {
   const url = process.env.HTTPS_PROXY || process.env.https_proxy;
@@ -16,6 +17,8 @@ const PRICES = {
   'gpt-6.1-terra': { in: 1, cached: 0.05, write: 1.25, out: 5 },
 };
 const LISTEN_PER_MINUTE = 0.017;
+// The finished sentence shows up a few hundred ms before OpenAI marks it final.
+const SETTLE_MS = 110, SETTLE_KNOWN_MS = 35;
 
 function responseCost(model, usage, fast) {
   const p = PRICES[model] || PRICES['gpt-6.1-terra'];
@@ -44,7 +47,9 @@ function friendly(status, code, message) {
 
 function connect(url, key) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, { agent: proxyAgent(), headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 10000 });
+    // Tests point this at a stand-in server on this machine.
+    const base = process.env.BOB_API_BASE;
+    const ws = new WebSocket(base ? url.replace('wss://api.openai.com', base) : url, { agent: base ? undefined : proxyAgent(), headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 10000 });
     ws.once('open', () => {
       ws.off('error', onError);
       ws.on('error', () => {}); // close follows and is handled there
@@ -173,17 +178,33 @@ class ResponsesSocket {
 /**
  * Live transcription. The microphone side decides what is speech, so silence
  * is never uploaded and never billed.
- * Events: partial(text), final(text), error(err), seconds(n)
+ * `final` fires as soon as a finished-looking sentence stops changing after the
+ * speaker did. If the official version turns out different, `revised` follows.
+ * Events: partial(text), final(text), revised(text), error(err), seconds(n)
  */
 class Transcriber extends EventEmitter {
   constructor(getKey) {
     super();
     this.getKey = getKey;
     this.queue = [];
-    this.texts = new Map();
+    this.reset();
     this.wanted = false;
     this.context = '';
     this.keywords = [];
+    this.isKnown = null; // (text) => true when it is a complete instant command
+  }
+
+  reset() {
+    for (const u of this.turns || []) clearTimeout(u.timer);
+    this.turns = []; // spoken turns still being transcribed, oldest first
+  }
+
+  /** The turn an event belongs to. Turns are transcribed in order. */
+  turn(id) {
+    let u = this.turns.find((x) => x.id === id) || this.turns.find((x) => !x.id);
+    if (!u) this.turns.push((u = { text: '' }));
+    u.id = id;
+    return u;
   }
 
   configure({ context, keywords } = {}) {
@@ -208,7 +229,7 @@ class Transcriber extends EventEmitter {
       .then((ws) => {
         if (!this.wanted) return ws.close();
         this.ws = ws;
-        this.texts.clear();
+        this.reset();
         ws.on('message', (d) => this.onEvent(JSON.parse(d)));
         ws.on('close', () => {
           if (this.ws !== ws) return;
@@ -241,17 +262,39 @@ class Transcriber extends EventEmitter {
 
   onEvent(e) {
     if (e.type === 'conversation.item.input_audio_transcription.delta') {
-      const text = (this.texts.get(e.item_id) || '') + e.delta;
-      this.texts.set(e.item_id, text);
-      this.emit('partial', text.trim());
+      const u = this.turn(e.item_id);
+      u.text += e.delta;
+      if (!u.settled) this.emit('partial', u.text.trim());
+      this.watch(u);
     } else if (e.type === 'conversation.item.input_audio_transcription.completed') {
-      this.texts.delete(e.item_id);
-      this.emit('final', (e.transcript || '').trim());
+      const u = this.turn(e.item_id);
+      this.drop(u);
+      const text = (e.transcript || '').trim();
+      if (!u.settled) this.emit('final', text);
+      else if (text && !sameWords(text, u.settled)) this.emit('revised', text);
     } else if (e.type === 'conversation.item.input_audio_transcription.failed') {
-      this.emit('final', '');
+      const u = this.turn(e.item_id);
+      this.drop(u);
+      if (!u.settled) this.emit('final', '');
     } else if (e.type === 'error' && e.error?.code !== 'input_audio_buffer_commit_empty') {
       this.emit('error', friendly(0, e.error?.code, e.error?.message));
     }
+  }
+
+  watch(u) {
+    clearTimeout(u.timer);
+    if (!u.ended || u.settled || u !== this.turns.find((x) => !x.settled) || !/[.?!]["”']?\s*$/.test(u.text)) return;
+    u.timer = setTimeout(() => {
+      u.settled = u.text.trim();
+      this.emit('final', u.settled);
+      const next = this.turns.find((x) => !x.settled);
+      if (next) this.watch(next);
+    }, this.isKnown?.(u.text) ? SETTLE_KNOWN_MS : SETTLE_MS);
+  }
+
+  drop(u) {
+    clearTimeout(u.timer);
+    this.turns = this.turns.filter((x) => x !== u);
   }
 
   send(message) {
@@ -273,11 +316,17 @@ class Transcriber extends EventEmitter {
 
   commit() {
     this.send({ type: 'input_audio_buffer.commit' });
+    let u = this.turns.find((x) => !x.ended);
+    if (!u) this.turns.push((u = { text: '' }));
+    u.ended = true;
+    this.watch(u);
   }
 
   /** A cough or a click, not speech. */
   discard() {
     this.send({ type: 'input_audio_buffer.clear' });
+    const u = this.turns.find((x) => !x.ended);
+    if (u) this.drop(u);
     this.emit('partial', '');
   }
 
@@ -285,6 +334,7 @@ class Transcriber extends EventEmitter {
     this.wanted = false;
     clearTimeout(this.retry);
     this.queue = [];
+    this.reset();
     this.ws?.close();
     this.ws = null;
   }
@@ -300,4 +350,4 @@ async function checkKey(key) {
   }
 }
 
-module.exports = { ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, LISTEN_PER_MINUTE };
+module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, LISTEN_PER_MINUTE };

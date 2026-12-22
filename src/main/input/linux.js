@@ -49,6 +49,8 @@ module.exports = {
       .filter((w) => w.title && !/^(Bob|Bob overlay|Openbox|picom)$/i.test(w.title));
   },
   focusWindow: (id) => (run('windowactivate', '--sync', id), true),
+  closeWindow: (id) => run('windowclose', id),
+  windowInfo: () => ({ x: 0, y: 0, width: 0, height: 0, scale: 1 }),
   showForeground: (how) => run('getactivewindow', how === 'minimize' ? 'windowminimize' : 'windowsize', ...(how === 'minimize' ? [] : ['100%', '100%'])),
   vkFor: keyName,
 };

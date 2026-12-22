@@ -9,7 +9,7 @@ const DEFAULTS = {
   approval: 'risky', // risky | never | always
   shortcut: 'Control+Shift+Space',
   micId: '',
-  speakReplies: false,
+  voice: 'natural', // natural | windows | off
   accent: '#FFB020',
   budget: 1,
   instructions: '',
@@ -33,6 +33,7 @@ class Settings {
     this.secret = saved.secret || '';
     delete saved.secret;
     this.values = { ...DEFAULTS, ...saved };
+    delete this.values.speakReplies; // replaced by `voice`
   }
 
   get(k) {

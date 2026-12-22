@@ -62,6 +62,19 @@ class Uia {
     return r && PRESSABLE.has(r.type) ? r.name || '' : '';
   }
 
+  /** Browser tabs, or [] when they can't be read in time. */
+  async tabs(hwnd, info) {
+    const r = await this.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, 900);
+    return Array.isArray(r) ? r : [];
+  }
+
+  /** true, false, or null when Windows can't say. */
+  async focusedIsEditable() {
+    const r = await this.ask({ kind: 'focus' });
+    if (!r || !r.type) return null;
+    return r.type === 50004 ? !r.password : r.type === 50030 ? null : false; // edit box, document
+  }
+
   async focusedIsPassword() {
     const r = await this.ask({ kind: 'focus' });
     return !!r?.password;

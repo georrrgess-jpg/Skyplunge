@@ -97,20 +97,78 @@ function showCaption(kind, text) {
   render();
 }
 
-function speak(text) {
+// ----------------------------------------------------------------- voice ---
+// Bob's natural voice arrives as raw sound in small pieces and starts playing
+// with the first one. Chromium cancels it from the microphone, so you can
+// talk over him. The Windows voice can't be cancelled, so he stops listening
+// for as long as that one speaks.
+let sound = null, playhead = 0, sources = new Set(), talking = '', loud = null, waitingText = '';
+
+function setTalking(kind) {
+  if (talking === kind) return;
+  talking = kind;
+  bob.speaking = !!kind;
+  bobApi.send('island:speaking', kind);
+}
+
+function play(pcm) {
+  if (!sound) {
+    sound = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
+    loud = sound.createGain();
+    loud.connect(sound.destination);
+  }
+  const bytes = new Uint8Array(pcm);
+  const samples = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  if (!samples.length) return;
+  const buffer = sound.createBuffer(1, samples.length, 24000);
+  const out = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
+  loud.gain.value = hearing ? 0.55 : 1; // softer while you are still talking
+  const source = sound.createBufferSource();
+  source.buffer = buffer;
+  source.connect(loud);
+  playhead = Math.max(playhead, sound.currentTime + 0.03);
+  source.start(playhead);
+  playhead += buffer.duration;
+  sources.add(source);
+  setTalking('soft');
+  source.onended = () => {
+    sources.delete(source);
+    // A short gap between two pieces is not the end.
+    setTimeout(() => !sources.size && talking === 'soft' && setTalking(''), 160);
+  };
+}
+
+function hush() {
+  for (const s of sources) {
+    s.onended = null;
+    s.stop();
+  }
+  sources.clear();
+  playhead = 0;
+  waitingText = '';
+  speechSynthesis.cancel();
+  setTalking('');
+}
+
+function speakWindows(text) {
+  if (hearing) return void (waitingText = text); // it would drown out what you are saying
+  waitingText = '';
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(navigator.language.slice(0, 2)));
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
   u.rate = 1.12;
-  const talking = (on) => {
-    bob.speaking = on;
-    bobApi.send('island:speaking', on);
-  };
-  u.onstart = () => talking(true);
-  u.onend = u.onerror = () => talking(false);
+  u.onstart = () => setTalking('hard');
+  u.onend = u.onerror = () => setTalking('');
   speechSynthesis.speak(u);
 }
+
+bobApi.on('voice', (v) => {
+  if (v.op === 'audio') play(v.pcm);
+  else if (v.op === 'silence') hush();
+  else if (v.op === 'windows') speakWindows(v.text);
+});
 
 bobApi.on('state', (s) => {
   state = s.state;
@@ -121,26 +179,22 @@ bobApi.on('state', (s) => {
     hearing = false;
     approval = null;
     caption.hidden = true;
-    speechSynthesis.cancel();
+    hush();
   } else if (BUSY.has(state) && !hearing) transcript = '';
   render();
 });
 bobApi.on('hearing', (on) => {
   hearing = on;
-  if (on) {
-    transcript = '';
-    speechSynthesis.cancel();
-  }
+  if (on) transcript = '';
+  else if (waitingText) speakWindows(waitingText);
+  if (loud) loud.gain.value = on ? 0.55 : 1;
   render();
 });
 bobApi.on('transcript', (t) => {
   transcript = t.text;
   render();
 });
-bobApi.on('caption', (c) => {
-  showCaption(c.kind, c.text);
-  if (c.speak) speak(c.text);
-});
+bobApi.on('caption', (c) => showCaption(c.kind, c.text));
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
   if (a) caption.hidden = true;

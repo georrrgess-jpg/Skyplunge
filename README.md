@@ -23,16 +23,28 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 | Change direction | Say the new instruction while he works |
 | Take over | Move the mouse or type. He waits until you finish |
 | Answer a question | Say yes or no, or click |
+| Quiet him | Talk over him, or turn his voice off in Settings |
 
-Try "open Spotify", "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "take a screenshot" (saved in Pictures\Bob).
+Bob starts while you are still talking: say "open Chrome and find me a flight" and Chrome opens at "and". He says out loud what he is starting.
+
+These run on your PC without the AI model, alone or joined with "and" or "then":
+
+- open, switch to, minimize or close an app, folder or website
+- close, open, reopen or switch browser tabs, also by name ("close the YouTube tab")
+- take a screenshot and paste it, here or in another app
+- search Google, YouTube, Amazon, Reddit, Wikipedia or Maps
+- scroll, zoom, copy, paste, undo, save, press a key, change the volume, control music, tell the time
+
+For everything else, try "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "send Dana a screenshot of this". Screenshots go to the clipboard and to Pictures\Bob.
 
 ## Cost
 
 You pay OpenAI directly. At the prices listed in December 2026:
 
 - **Working:** most test tasks cost $0.004 to $0.02 at the Fast pace. **Saver** halves the model price.
+- **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time. His voice is AI-generated.
 - **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
-- Simple commands such as "scroll down" or "open Chrome" skip the model.
+- The instant commands above skip the model.
 
 Bob pauses and asks when a session reaches your limit ($1 by default).
 
@@ -57,7 +69,9 @@ npm run dist     # builds the installer, on Windows
 | File | What it does |
 | --- | --- |
 | `src/main/agent.js` | Runs the model's commands as they stream in |
-| `src/main/session.js` | Voice, instant commands, stop and approvals |
+| `src/main/session.js` | Listening, instant commands, stop and approvals |
+| `src/main/local.js` | Which words run instantly |
+| `src/main/voice.js` | Bob's speaking voice |
 | `src/main/prompt.js` | Bob's instructions and command list |
 | `src/main/risk.js` | The local safety check |
 | `src/main/input/win32.js` | Mouse and keyboard through user32 |

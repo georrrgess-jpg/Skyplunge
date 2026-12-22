@@ -6,6 +6,7 @@ const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const COLOURS = { Amber: '#FFB020', Coral: '#FF8A65', Rose: '#FF8FB1', Mint: '#5FD9A0', Sky: '#62BDFF', Lilac: '#B79CFF' };
 const HELP = {
+  voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that he talks', windows: 'The voice built into Windows. Free, but he can’t hear you while he talks', off: 'Text only' },
   pace: { fast: 'Quickest replies', careful: 'Thinks before each step. Slower, better at fiddly tasks', saver: 'About half the cost, a little slower' },
   approval: { risky: 'Before sending, buying or deleting', always: 'Before every click and keystroke', never: 'I won’t check with you, even before sending or deleting' },
 };
@@ -21,9 +22,9 @@ function show(s) {
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
   if (current.version) $('version').textContent = `Bob ${current.version}`;
-  for (const id of ['speakReplies', 'launchAtLogin']) $(id).checked = current[id];
+  for (const id of ['launchAtLogin']) $(id).checked = current[id];
   for (const id of ['budget', 'instructions']) if (document.activeElement !== $(id)) $(id).value = current[id];
-  for (const id of ['pace', 'mouse', 'approval']) {
+  for (const id of ['voice', 'pace', 'mouse', 'approval']) {
     for (const b of $(id).children) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', b.dataset.v === current[id]);
@@ -55,8 +56,8 @@ for (const [name, v] of Object.entries(COLOURS)) {
   b.onclick = () => (set({ accent: v }), cheer());
   $('accent').append(b);
 }
-for (const id of ['pace', 'mouse', 'approval']) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
-for (const id of ['speakReplies', 'launchAtLogin']) $(id).onchange = (e) => set({ [id]: e.target.checked });
+for (const id of ['voice', 'pace', 'mouse', 'approval']) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
+for (const id of ['launchAtLogin']) $(id).onchange = (e) => set({ [id]: e.target.checked });
 $('budget').onchange = (e) => {
   const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
   e.target.value = v;

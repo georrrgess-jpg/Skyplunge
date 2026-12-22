@@ -33,7 +33,8 @@
     <section>
       <h2>Voice</h2>
       <label class="line"><span>Microphone</span><select id="micId"></select></label>
-      <label class="line"><span>Read replies aloud<small>Uses a voice built into Windows, at no cost</small></span><input type="checkbox" class="switch" id="speakReplies"></label>
+      <div class="line"><span>Bob speaks<small id="voiceHelp"></small></span>
+        <div class="seg" id="voice" role="radiogroup" aria-label="Bob speaks"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
     </section>
 
     <section>

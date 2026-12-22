@@ -23,6 +23,12 @@ const GetWindowLongW = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, 
 const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr hwnd, _Out_ uint32 *pid)');
 const GetWindow = user32.func('intptr __stdcall GetWindow(intptr hwnd, uint32 cmd)');
 const GetTopWindow = user32.func('intptr __stdcall GetTopWindow(intptr hwnd)');
+const PostMessageW = user32.func('bool __stdcall PostMessageW(intptr hwnd, uint32 msg, intptr w, intptr l)');
+const GetDpiForWindow = user32.func('uint32 __stdcall GetDpiForWindow(intptr hwnd)');
+const GetWindowRect = user32.func('bool __stdcall GetWindowRect(intptr hwnd, _Out_ int32 *rect)');
+const OpenProcess = kernel32.func('intptr __stdcall OpenProcess(uint32 access, bool inherit, uint32 pid)');
+const CloseHandle = kernel32.func('bool __stdcall CloseHandle(intptr h)');
+const QueryFullProcessImageNameW = kernel32.func('bool __stdcall QueryFullProcessImageNameW(intptr h, uint32 flags, _Out_ uint16 *buf, _Inout_ uint32 *size)');
 const GetCurrentProcessId = kernel32.func('uint32 __stdcall GetCurrentProcessId()');
 
 const DwmGetWindowAttribute = dwmapi.func('int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ uint32 *value, uint32 size)');
@@ -159,6 +165,22 @@ function pidOf(hwnd) {
   return pid[0];
 }
 
+// "chrome" for C:\\...\\chrome.exe. Remembered, because names do not change.
+const exeNames = new Map();
+function exeOf(pid) {
+  if (exeNames.has(pid)) return exeNames.get(pid);
+  let name = '';
+  const h = OpenProcess(0x1000, false, pid);
+  if (h) {
+    const buf = new Uint16Array(512), size = [512];
+    if (QueryFullProcessImageNameW(h, 0, buf, size)) name = String.fromCharCode(...buf.subarray(0, size[0])).split('\\').pop().replace(/\.exe$/i, '').toLowerCase();
+    CloseHandle(h);
+  }
+  if (exeNames.size > 400) exeNames.clear(); // process ids get reused eventually
+  exeNames.set(pid, name);
+  return name;
+}
+
 const foreground = () => GetForegroundWindow();
 const foregroundTitle = () => titleOf(GetForegroundWindow());
 
@@ -170,8 +192,9 @@ function listWindows() {
     if (!IsWindowVisible(h)) continue;
     if (GetWindowLongW(h, -20) & 0x80) continue; // tool windows
     const title = titleOf(h);
-    if (!title || title === 'Program Manager' || pidOf(h) === self || isCloaked(h)) continue;
-    out.push({ id: h, title, minimized: IsIconic(h), front: Number(h) === front });
+    const pid = pidOf(h);
+    if (!title || title === 'Program Manager' || pid === self || isCloaked(h)) continue;
+    out.push({ id: h, title, exe: exeOf(pid), minimized: IsIconic(h), front: Number(h) === front });
   }
   return out;
 }
@@ -187,6 +210,15 @@ function focusWindow(id) {
   return SetForegroundWindow(id);
 }
 
-const showForeground = (how) => ShowWindow(GetForegroundWindow(), how === 'minimize' ? 6 : 3);
+const showForeground = (how, id) => ShowWindow(id || GetForegroundWindow(), how === 'minimize' ? 6 : 3);
 
-module.exports = { showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+/** Asks a window to close, the way its X button does, so apps can offer to save. */
+const closeWindow = (id) => PostMessageW(id, 0x10, 0, 0);
+
+function windowInfo(id) {
+  const r = new Int32Array(4);
+  GetWindowRect(id, r);
+  return { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1], scale: (GetDpiForWindow(id) || 96) / 96 };
+}
+
+module.exports = { closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

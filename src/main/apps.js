@@ -21,6 +21,11 @@ const BUILTIN = [
   { name: 'Calculator', cmd: ['calc.exe'] },
   { name: 'Command Prompt', cmd: ['cmd.exe', '/c', 'start', 'cmd.exe'] },
   { name: 'Paint', cmd: ['mspaint.exe'] },
+  { name: 'Snipping Tool', cmd: ['explorer.exe', 'ms-screenclip:'] },
+  { name: 'Downloads', cmd: ['explorer.exe', 'shell:Downloads'] },
+  { name: 'Documents', cmd: ['explorer.exe', 'shell:Personal'] },
+  { name: 'Pictures', cmd: ['explorer.exe', 'shell:My Pictures'] },
+  { name: 'Recycle Bin', cmd: ['explorer.exe', 'shell:RecycleBinFolder'] },
 ];
 
 const norm = (s) => s.toLowerCase().replace(/\.(exe|lnk)$/, '').replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
@@ -123,4 +128,31 @@ function toUrl(target) {
   return /^https?:/i.test(target) ? target : `https://${target}`;
 }
 
-module.exports = { Apps, toUrl, score };
+const EXES = { 'microsoft word': 'winword', word: 'winword', 'microsoft excel': 'excel', 'microsoft powerpoint': 'powerpnt', powerpoint: 'powerpnt', 'visual studio code': 'code', 'google chrome': 'chrome', 'microsoft edge': 'msedge', edge: 'msedge', 'file explorer': 'explorer', 'microsoft teams': 'ms-teams' };
+
+/**
+ * The open window a person means by "Discord" or "the invoice".
+ * `exact` accepts only the app itself, never a page that mentions its name.
+ */
+function findWindow(list, name, exact = false) {
+  const q = norm(name);
+  if (!q) return null;
+  const full = Object.hasOwn(ALIASES, q) ? ALIASES[q] : q;
+  const exe = EXES[full] || full.replace(/ /g, '');
+  let best = null, bestScore = 0;
+  for (const w of list) {
+    const parts = w.title.split(/\s[-–—|]\s/).map(norm);
+    const tail = parts.at(-1) || '';
+    let s = 0;
+    if (w.exe && w.exe === exe) s = 4;
+    else if (tail === full || tail === q || norm(w.title) === q) s = 3;
+    else if (!exact && ` ${norm(w.title)} `.includes(` ${q} `)) s = 1;
+    if (s > bestScore) [best, bestScore] = [w, s]; // the list runs front to back, so ties go to the nearest
+  }
+  return best;
+}
+
+const BROWSERS = /(?:Google Chrome|Chromium|Google Chrome for Testing|Microsoft\W*Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Arc)$/i;
+const isBrowser = (w) => /^(chrome|msedge|firefox|brave|opera|vivaldi|arc)$/.test(w.exe || '') || BROWSERS.test(w.title);
+
+module.exports = { Apps, toUrl, score, findWindow, isBrowser };

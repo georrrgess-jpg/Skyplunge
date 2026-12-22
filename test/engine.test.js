@@ -3,12 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseLine, LineStream } = require('../src/main/parser');
 const { assess, classifyAnswer } = require('../src/main/risk');
-const { matchLocal, matchEarlyOpen, isStop } = require('../src/main/local');
-const { Apps, toUrl } = require('../src/main/apps');
+const { plan, planEarly, isStop, isUnfinished } = require('../src/main/local');
+const { Apps, toUrl, findWindow } = require('../src/main/apps');
+const { pickTab } = require('../src/main/session');
 const { responseCost } = require('../src/main/openai');
 
 const apps = new Apps();
-apps.list = ['Google Chrome', 'Spotify', 'Microsoft Word', 'Visual Studio Code', 'Visual Studio Code - Insiders', 'WordPad', 'Steam', 'Notepad', 'Paint 3D'].map((name) => ({ name, cmd: ['x'] }));
+apps.list = ['Google Chrome', 'Spotify', 'Microsoft Word', 'Visual Studio Code', 'Visual Studio Code - Insiders', 'WordPad', 'Steam', 'Discord', 'Notepad', 'Paint 3D'].map((name) => ({ name, cmd: ['x'] }));
 const find = (n) => apps.find(n, 80);
 
 test('parses every command shape', () => {
@@ -64,22 +65,70 @@ test('spoken answers', () => {
   for (const t of ['Change the subject first', 'Sure, make it Friday instead', 'okay so what I told him was', 'yes but change the subject line to hello first']) assert.equal(classifyAnswer(t), 'other', t);
 });
 
-test('instant commands only fire when unambiguous', () => {
-  assert.equal(matchLocal('Hey Bob, open Chrome please.', find).app.name, 'Google Chrome');
-  assert.equal(matchLocal('Open YouTube.', find).target, 'https://www.youtube.com');
-  assert.equal(matchLocal('Scroll down a bit', find).amount, 3);
-  assert.equal(matchLocal('new tab', find).combo, 'ctrl+t');
-  assert.equal(matchLocal('Take a screenshot.', find).kind, 'screenshot');
-  assert.match(matchLocal('Google best pizza near me', find).target, /q=best%20pizza%20near%20me/);
-  for (const t of ['Open Chrome and search for cats', 'open the file I was editing', 'scroll down until you see pricing', 'open the settings for this page', 'search for shoes', 'back up my files']) assert.equal(matchLocal(t, find), null, t);
+const windows = [
+  { id: 1, title: 'Inbox - Gmail - Google Chrome', exe: 'chrome', front: true },
+  { id: 2, title: '#general | Friends - Discord', exe: 'discord' },
+  { id: 3, title: 'Why Spotify is slow - Mozilla Firefox', exe: 'firefox' },
+];
+const env = { findApp: find, findWindow: (n, exact) => findWindow(windows, n, exact) };
+const show = ({ steps, complete }) => steps.map((s) => s.combo || (s.kind === 'open' ? s.app?.name || s.target : s.kind + (s.name ? ` ${s.name}` : ''))).join(' > ') + (complete ? '' : ' + model');
+
+test('instant commands, alone and in chains', () => {
+  const cases = {
+    'Hey Bob, open Chrome please.': 'Google Chrome',
+    'Open YouTube.': 'https://www.youtube.com',
+    'Take a screenshot.': 'screenshot',
+    'Take a screenshot and paste it into the chat.': 'screenshot > paste',
+    'Screenshot this, then paste it in Discord': 'screenshot > paste',
+    'Close this tab.': 'ctrl+w',
+    'Can you close the Chrome tab for me?': 'ctrl+w',
+    'close the Gmail tab': 'tab gmail',
+    'Close tab and open YouTube': 'ctrl+w > https://www.youtube.com',
+    'Open a new tab and go to Reddit': 'https://www.reddit.com',
+    'Open Chrome and Spotify': 'Google Chrome > Spotify',
+    'switch to Discord': 'focus discord',
+    'close Discord': 'close discord',
+    'press control shift t': 'ctrl+shift+t',
+    'Google salt and pepper chicken': 'https://www.google.com/search?q=salt%20and%20pepper%20chicken',
+    'look up how to open and close a jar': 'https://www.google.com/search?q=how%20to%20open%20and%20close%20a%20jar',
+    'go to example.com': 'https://example.com',
+  };
+  for (const [said, want] of Object.entries(cases)) assert.equal(show(plan(said, env)), want, said);
+  assert.equal(plan('Scroll down a bit', env).steps[0].amount, 3);
+});
+
+test('anything that needs eyes or judgement goes to the model', () => {
+  const none = [
+    'open the file I was editing', 'scroll down until you see pricing', 'open the settings for this page', 'search for shoes', 'back up my files', 'close all tabs',
+    'close the tab on the left', 'press the send button', 'don’t close this tab', 'close it', 'go to settings', 'google the news and open the first result', 'show me how to crop this',
+    'close Spotify', // only a web page mentions it
+    'delete this and close the window',
+  ];
+  for (const t of none) assert.equal(show(plan(t, env)), ' + model', t);
+  assert.equal(show(plan('Open Chrome and search for the weather in Toronto', env)), 'Google Chrome + model');
+  assert.equal(show(plan('Screenshot this and send it to Dana', env)), 'screenshot + model');
   assert.ok(isStop('Stop!') && isStop('Bob, stop') && !isStop('stop the video') && !isStop('stop by the store page'));
 });
 
-test('acts while listening, but only on a finished app name', () => {
-  assert.equal(matchEarlyOpen('Open Chrome and', find).app.name, 'Google Chrome');
-  assert.equal(matchEarlyOpen('Could you open Spotify, then play', find).app.name, 'Spotify');
-  assert.equal(matchEarlyOpen('Open Chrome', find), null);
-  assert.equal(matchEarlyOpen('Open the document and', find), null);
+test('starts while you are still talking, but only on finished thoughts', () => {
+  const early = (t) => planEarly(t, env).map((s) => s.note).join(', ');
+  assert.equal(early('Open Chrome and'), 'Opened Chrome');
+  assert.equal(early('Could you open Spotify, then play'), 'Opened Spotify');
+  assert.equal(early('Take a screenshot and paste'), 'Took a screenshot');
+  for (const t of ['Open Chrome', 'Open the document and', 'Close Discord and open', 'Close this window and open', 'Google cats and open', 'Take a screenshot']) assert.equal(early(t), '', t);
+  for (const t of ['Open the.', 'Hey Bob, can you', 'search for']) assert.ok(isUnfinished(t), t);
+  for (const t of ['Open Chrome.', 'What is this for?', 'Close this tab']) assert.ok(!isUnfinished(t), t);
+});
+
+test('picks the right window and tab', () => {
+  assert.equal(findWindow(windows, 'chrome').id, 1);
+  assert.equal(findWindow(windows, 'spotify').id, 3);
+  assert.equal(findWindow(windows, 'spotify', true), null);
+  const tabs = [{ name: 'Inbox (3) - Gmail' }, { name: 'YouTube' }, { name: 'Lofi beats - YouTube' }];
+  assert.equal(pickTab(tabs, 'gmail').name, 'Inbox (3) - Gmail');
+  assert.throws(() => pickTab(tabs, 'youtube'), /2 tabs match/);
+  assert.throws(() => pickTab(tabs, 'reddit'), /no tab/);
+  assert.throws(() => pickTab([], 'gmail'), /could not be read/);
 });
 
 test('app matching and safe links', () => {

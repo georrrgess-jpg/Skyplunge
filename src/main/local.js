@@ -1,36 +1,44 @@
 'use strict';
 // Instant commands. Things with exactly one meaning run on this machine with
-// no model call, so they take milliseconds and cost nothing.
+// no model call, so they take milliseconds and cost nothing. Several can be
+// chained: "take a screenshot and paste it into the chat".
+const { toUrl } = require('./apps');
 
-const FILLER = /^(?:(?:hey|hi|ok|okay|yo|um|uh|so|alright|please|bob|can you|could you|would you|will you|just|now|go ahead and|i want you to|i need you to)[,.!]?\s+)+/i;
+const FILLER = /^(?:(?:hey|hi|ok|okay|yo|um|uh|so|alright|please|bob|can you|could you|would you|will you|just|now|also|then|quickly|go ahead and|i want you to|i need you to|i'd like you to|let's)[,.!]?\s+)+/i;
 
 function clean(text) {
-  let t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:hey |hi |ok |okay )?bob[,.!]*\s*/i, '');
-  t = t.replace(FILLER, '').replace(/[\s,]*(?:please|for me|thanks|thank you|bob)?[.!?\s]*$/i, '');
+  let t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:hey |hi |ok |okay )?bob\b[,.!]*\s*/i, '');
+  t = t.replace(FILLER, '').replace(/(?:[\s,]+(?:please|for me|thanks|thank you|bob|real quick|quickly))*[.!?\s]*$/i, '');
   return t.trim();
 }
 
-const STOP = /^(stop|cancel|abort|halt|freeze|quit it|never ?mind|stop it|stop that|stop now|that's enough|hold on|wait stop)$/i;
+const STOP = /^(stop|cancel|abort|halt|freeze|quit it|never ?mind|stop it|stop that|stop now|stop talking|be quiet|quiet|shush|that's enough|hold on|wait stop)$/i;
 
+// [pattern, keys, what happened, options]
 const KEYS = [
-  [/^(?:go )?back$/i, 'alt+left', 'Went back'],
-  [/^(?:go )?forward$/i, 'alt+right', 'Went forward'],
-  [/^(?:refresh|reload)(?: (?:the |this )?page)?$/i, 'f5', 'Refreshed'],
-  [/^(?:open (?:a )?)?new tab$/i, 'ctrl+t', 'New tab'],
-  [/^close (?:the |this |that )?tab$/i, 'ctrl+w', 'Closed the tab'],
-  [/^(?:reopen|restore) (?:the |that |last |closed )*tab$/i, 'ctrl+shift+t', 'Reopened the tab'],
-  [/^next tab$/i, 'ctrl+tab', 'Next tab'],
-  [/^(?:previous|last) tab$/i, 'ctrl+shift+tab', 'Previous tab'],
-  [/^(?:close (?:the |this |that )?window)$/i, 'alt+f4', 'Closed the window'],
-  [/^(?:minimi[sz]e)(?: (?:the |this |that )?window| this| it)?$/i, 'window:minimize', 'Minimized'],
-  [/^(?:maximi[sz]e)(?: (?:the |this |that )?window| this| it)?$/i, 'window:maximize', 'Maximized'],
+  [/^(?:go )?back(?: a page)?$/i, 'alt+left', 'Went back'],
+  [/^(?:go )?forward(?: a page)?$/i, 'alt+right', 'Went forward'],
+  [/^(?:refresh|reload)(?: (?:the |this )?(?:page|tab))?$/i, 'f5', 'Refreshed'],
+  [/^(?:make |open )?(?:a |another )?new tab$/i, 'ctrl+t', 'New tab', { tab: true, solo: true }],
+  [/^(?:reopen|restore|bring back) (?:the |that |my |last |closed )*tab$/i, 'ctrl+shift+t', 'Reopened the tab', { tab: true }],
+  [/^(?:go to (?:the )?|switch to (?:the )?)?next tab$/i, 'ctrl+tab', 'Next tab', { tab: true }],
+  [/^(?:go to (?:the )?|switch to (?:the )?)?(?:previous|last) tab$/i, 'ctrl+shift+tab', 'Previous tab', { tab: true }],
+  [/^(?:open )?(?:a |another )?new window$/i, 'ctrl+n', 'New window', { solo: true }],
+  [/^(?:open )?(?:a |an |another )?(?:new )?(?:incognito|private)(?: (?:window|tab))?$/i, 'ctrl+shift+n', 'Private window', { tab: true, solo: true }],
+  [/^(?:close (?:the |this |that )?window)$/i, 'alt+f4', 'Closed the window', { late: true }],
   [/^(?:show|go to) (?:me )?(?:the |my )?desktop$/i, 'win+d', 'Showing the desktop'],
   [/^(?:undo)(?: that| it)?$/i, 'ctrl+z', 'Undone'],
   [/^(?:redo)(?: that| it)?$/i, 'ctrl+y', 'Redone'],
   [/^select (?:all|everything)$/i, 'ctrl+a', 'Selected all'],
   [/^copy(?: that| this| it)?$/i, 'ctrl+c', 'Copied'],
-  [/^paste(?: that| this| it)?$/i, 'ctrl+v', 'Pasted'],
-  [/^(?:play|pause|resume|play pause)(?: (?:the |this )?(?:music|song|video|media))?$/i, 'playpause', 'Play / pause'],
+  [/^cut(?: that| this| it)?$/i, 'ctrl+x', 'Cut'],
+  [/^save(?: that| this| it)?$/i, 'ctrl+s', 'Saved'],
+  [/^(?:scroll|go) (?:back )?(?:up )?to the top(?: of (?:the|this) page)?$/i, 'ctrl+home', 'Went to the top'],
+  [/^(?:scroll|go) (?:down )?to the (?:bottom|end)(?: of (?:the|this) page)?$/i, 'ctrl+end', 'Went to the bottom'],
+  [/^zoom in(?: a (?:bit|little))?$/i, 'ctrl+=', 'Zoomed in'],
+  [/^zoom out(?: a (?:bit|little))?$/i, 'ctrl+-', 'Zoomed out'],
+  [/^(?:go |make (?:it|this) |exit |leave )?full ?screen$/i, 'f11', 'Toggled full screen'],
+  [/^(?:play|pause|resume|play pause)(?: (?:the |this |my )?(?:music|song|video|media))?$/i, 'playpause', 'Play / pause'],
   [/^(?:next|skip)(?: (?:the |this )?(?:song|track))$/i, 'nexttrack', 'Next track'],
   [/^(?:previous|last) (?:song|track)$/i, 'prevtrack', 'Previous track'],
   [/^(?:mute|unmute)(?: (?:the |my )?(?:sound|volume|computer|audio))?$/i, 'volumemute', 'Toggled mute'],
@@ -39,72 +47,233 @@ const KEYS = [
 const SITES = {
   youtube: 'https://www.youtube.com', gmail: 'https://mail.google.com', google: 'https://www.google.com',
   'google docs': 'https://docs.google.com', 'google drive': 'https://drive.google.com', 'google maps': 'https://maps.google.com',
-  'google calendar': 'https://calendar.google.com', netflix: 'https://www.netflix.com', reddit: 'https://www.reddit.com',
-  twitter: 'https://x.com', facebook: 'https://www.facebook.com', instagram: 'https://www.instagram.com',
-  amazon: 'https://www.amazon.com', github: 'https://github.com', chatgpt: 'https://chatgpt.com', wikipedia: 'https://www.wikipedia.org',
-  tiktok: 'https://www.tiktok.com', linkedin: 'https://www.linkedin.com', twitch: 'https://www.twitch.tv', ebay: 'https://www.ebay.com',
+  'google calendar': 'https://calendar.google.com', 'google sheets': 'https://sheets.google.com', 'google slides': 'https://slides.google.com',
+  netflix: 'https://www.netflix.com', reddit: 'https://www.reddit.com', twitter: 'https://x.com', facebook: 'https://www.facebook.com',
+  instagram: 'https://www.instagram.com', amazon: 'https://www.amazon.com', github: 'https://github.com', chatgpt: 'https://chatgpt.com',
+  wikipedia: 'https://www.wikipedia.org', tiktok: 'https://www.tiktok.com', linkedin: 'https://www.linkedin.com', twitch: 'https://www.twitch.tv',
+  ebay: 'https://www.ebay.com', whatsapp: 'https://web.whatsapp.com', pinterest: 'https://www.pinterest.com', canva: 'https://www.canva.com',
+};
+const SEARCHES = {
+  youtube: 'https://www.youtube.com/results?search_query=', google: 'https://www.google.com/search?q=', amazon: 'https://www.amazon.com/s?k=',
+  reddit: 'https://www.reddit.com/search/?q=', wikipedia: 'https://en.wikipedia.org/w/index.php?search=', 'google maps': 'https://www.google.com/maps/search/', maps: 'https://www.google.com/maps/search/',
 };
 
+const bare = (name) => name.toLowerCase().replace(/^(?:(?:the|my|a|up) )+/, '').replace(/ (?:app|application|program|website|site|folder|window)$/, '').trim();
+
 function siteFor(name) {
-  const key = name.toLowerCase().replace(/\.com$/, '').replace(/^(the |my )/, '').trim();
+  const key = bare(name).replace(/\.com$/, '');
   return Object.hasOwn(SITES, key) ? SITES[key] : null;
 }
 
-/**
- * @param findApp (name) => app | null, strong matches only
- * @returns null | { kind, note, ... }
- */
-function matchLocal(text, findApp) {
+const BROWSER = '(chrome|google chrome|edge|microsoft edge|firefox|brave|opera|vivaldi|browser)';
+const CLOSE_TAB = new RegExp(`^(?:close|shut|kill|get rid of) (?:(?:the|this|that|my|a|current) )*(?:${BROWSER} )?tab(?: (?:in|on|from) (?:the |my )?${BROWSER})?$`, 'i');
+const ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, last: 9 };
+// "close all tabs" or "the tab on the left" need eyes, so the model takes those.
+const VAGUE_TAB = /\b(all|other|others|every|both|these|those|right|left|extra|duplicate|next|previous|current|tabs|new|old)\b/i;
+
+const SPOKEN_KEYS = {
+  enter: 'enter', return: 'enter', escape: 'esc', esc: 'esc', tab: 'tab', space: 'space', 'space bar': 'space', spacebar: 'space', backspace: 'backspace', delete: 'delete',
+  up: 'up', down: 'down', left: 'left', right: 'right', 'up arrow': 'up', 'down arrow': 'down', 'left arrow': 'left', 'right arrow': 'right',
+  home: 'home', end: 'end', 'page up': 'pageup', 'page down': 'pagedown',
+};
+const SPOKEN_MODS = { control: 'ctrl', ctrl: 'ctrl', shift: 'shift', alt: 'alt', windows: 'win', win: 'win' };
+
+function spokenCombo(text) {
+  const words = text.toLowerCase().replace(/\bplus\b|[+-]/g, ' ').trim().split(/\s+/);
+  const mods = [];
+  while (words.length > 1 && Object.hasOwn(SPOKEN_MODS, words[0])) mods.push(SPOKEN_MODS[words.shift()]);
+  const last = words.join(' ');
+  const key = Object.hasOwn(SPOKEN_KEYS, last) ? SPOKEN_KEYS[last] : /^f([1-9]|1[0-2])$/.test(last) || (mods.length && /^[a-z0-9]$/.test(last)) ? last : null;
+  return key && [...mods, key].join('+');
+}
+
+const quote = (s) => (s.length > 44 ? `${s.slice(0, 43).trimEnd()}…` : s);
+const openStep = (name, extra) => ({ kind: 'open', doing: `Opening ${name}`, note: `Opened ${name}`, ...extra });
+const searchStep = (q, url, where = '') => ({ kind: 'open', target: url + encodeURIComponent(q), solo: true, doing: `Searching ${where ? `${where} ` : ''}for ${quote(q)}`, note: `Searched ${where ? `${where} ` : ''}for “${quote(q)}”` });
+
+const NOT_A_NAME = /\b(and|then|in|on|with|to|new|file|link|first|second|next|this|that|it)\b/i;
+
+function opener(raw, { findApp }) {
+  if (raw.length > 40) return null;
+  const name = bare(raw);
+  if (name.length < 2) return null;
+  const app = findApp(name);
+  if (app) return openStep(app.name.replace(/^(?:Google|Microsoft|Mozilla) (?=\w)/, ''), { target: name, app });
+  const url = siteFor(name) || toUrl(name.replace(/ dot /g, '.'));
+  return url ? openStep(name.replace(/^\w/, (c) => c.toUpperCase()), { target: url }) : null;
+}
+
+/** One clause to steps, or null when it needs the model. */
+function matchClause(text, env) {
   const t = clean(text);
-  if (!t) return null;
-  if (STOP.test(t)) return { kind: 'stop' };
+  if (!t || t.length > 160) return null;
+  const { findApp, findWindow } = env;
 
-  for (const [re, combo, note] of KEYS) {
-    if (re.test(t)) return combo.startsWith('window:') ? { kind: 'window', how: combo.slice(7), note } : { kind: 'key', combo, note };
-  }
+  for (const [re, combo, note, options] of KEYS) if (re.test(t)) return [{ kind: 'key', combo, note, ...options }];
 
-  let m = /^scroll (up|down)(?: (a (?:little|bit|tad)|a lot|more|to the (?:top|bottom)|all the way))?(?: (?:the )?page)?$/i.exec(t);
+  let m = CLOSE_TAB.exec(t);
+  if (m) return [{ kind: 'key', combo: 'ctrl+w', note: 'Closed the tab', tab: true, browser: (m[1] || m[2] || '').toLowerCase() }];
+
+  m = /^(close|shut|go to|switch to|open|show me) (?:the |my |that )?(.{1,40}?) tab$/i.exec(t);
   if (m) {
-    const how = (m[2] || '').toLowerCase();
-    if (/top|bottom|all the way/.test(how)) return { kind: 'key', combo: m[1].toLowerCase() === 'up' ? 'ctrl+home' : 'ctrl+end', note: `Scrolled ${m[1]}` };
+    const name = m[2].toLowerCase();
+    const close = /close|shut/i.test(m[1]);
+    const n = ORDINALS[name] || (/^[1-8]$/.test(name) ? Number(name) : 0);
+    if (n && !close) return [{ kind: 'key', combo: `ctrl+${n}`, note: `Went to the ${name} tab`, tab: true }];
+    if (n || VAGUE_TAB.test(name)) return null;
+    return [{ kind: 'tab', act: close ? 'close' : 'switch', name, late: close, doing: `${close ? 'Closing' : 'Going to'} the ${name} tab`, note: `${close ? 'Closed' : 'Went to'} the ${name} tab` }];
+  }
+  m = /^(?:go to|switch to) tab (?:number )?([1-8])$/i.exec(t);
+  if (m) return [{ kind: 'key', combo: `ctrl+${m[1]}`, note: `Went to tab ${m[1]}`, tab: true }];
+
+  m = /^(minimi[sz]e|maximi[sz]e)(?: (?:(?:the |this |that )?window|this|it|(?:the |my )?(.{2,30})))?$/i.exec(t);
+  if (m) {
+    const how = /^min/i.test(m[1]) ? 'minimize' : 'maximize';
+    const w = m[2] && findWindow(bare(m[2]), true);
+    if (m[2] && !w) return null;
+    return [{ kind: 'window', how, window: w?.id, note: how === 'minimize' ? 'Minimized' : 'Maximized' }];
+  }
+
+  m = /^scroll all the way (up|down)$/i.exec(t);
+  if (m) return [{ kind: 'key', combo: /up/i.test(m[1]) ? 'ctrl+home' : 'ctrl+end', note: `Scrolled ${m[1].toLowerCase()}` }];
+  m = /^scroll (up|down)(?: (a (?:little|bit|tad)|a lot|more|all the way))?(?: (?:the |this )?page)?$/i.exec(t);
+  if (m) {
+    const up = m[1].toLowerCase() === 'up', how = (m[2] || '').toLowerCase();
+    if (/all the way/.test(how)) return [{ kind: 'key', combo: up ? 'ctrl+home' : 'ctrl+end', note: `Scrolled ${m[1].toLowerCase()}` }];
     const size = /little|bit|tad/.test(how) ? 3 : /lot/.test(how) ? 20 : 8;
-    return { kind: 'scroll', amount: m[1].toLowerCase() === 'up' ? -size : size, note: `Scrolled ${m[1].toLowerCase()}` };
+    return [{ kind: 'scroll', amount: up ? -size : size, note: `Scrolled ${m[1].toLowerCase()}` }];
   }
 
-  m = /^(?:turn )?(?:the )?volume (up|down)(?: a (?:bit|little|lot))?$/i.exec(t) || /^turn (up|down) the volume$/i.exec(t);
-  if (m) return { kind: 'key', combo: m[1].toLowerCase() === 'up' ? 'volumeup' : 'volumedown', repeat: 5, note: `Volume ${m[1].toLowerCase()}` };
+  m = /^(?:turn )?(?:the )?volume (up|down)(?: a (?:bit|little|lot))?$/i.exec(t) || /^turn (up|down) the (?:volume|sound|music)$/i.exec(t) || /^turn (?:it|the (?:volume|sound|music)) (up|down)(?: a (?:bit|little|lot))?$/i.exec(t);
+  if (m) return [{ kind: 'key', combo: m[1].toLowerCase() === 'up' ? 'volumeup' : 'volumedown', repeat: 5, note: `Volume ${m[1].toLowerCase()}` }];
 
-  if (/^(?:take|grab|capture) (?:a )?screen ?shot(?: of (?:this|my screen|the screen))?$/i.test(t)) return { kind: 'screenshot', note: 'Took a screenshot' };
-  if (/^(?:clear|remove|hide) (?:the |all |your |those |these )*(?:drawings?|annotations?|circles?|arrows?|notes?|screen)$/i.test(t)) return { kind: 'clear', note: 'Cleared' };
+  const shot = { kind: 'screenshot', doing: 'Taking a screenshot', note: 'Took a screenshot' };
+  if (/^(?:(?:take|grab|capture|get)(?: me)? (?:a |another )?screen ?(?:shot|grab)|screen ?shot)(?: (?:of )?(?:this|that|it|my screen|the screen|(?:the|this) page))?$/i.test(t)) return [shot];
 
-  m = /^(?:google|search (?:google|the web|online) for|look up) (.{2,120})$/i.exec(t);
-  if (m && !/\b(and|then)\b/i.test(m[1])) {
-    return { kind: 'open', target: `https://www.google.com/search?q=${encodeURIComponent(m[1])}`, note: `Searched for “${m[1]}”` };
+  m = /^(paste|put|drop|stick|attach|add)(?: (this|that|it|the screen ?shot|my screen ?shot|a screen ?shot|the image|the picture))?(?: (here|(?:in|into|in to|to|on|onto) (.{2,40})))?$/i.exec(t);
+  if (m && (/^paste$/i.test(m[1]) || (m[2] && m[3]))) {
+    const where = (m[4] || '').toLowerCase().replace(/^(?:(?:the|this|my|that) )+/, '');
+    const paste = { kind: 'paste', note: 'Pasted it', doing: 'Pasting it' };
+    const field = /^(?:chat|here|message|message box|chat box|text box|conversation|box|reply|email|document|doc|page)$/.test(where);
+    if (where && !field) {
+      const w = findWindow(bare(where));
+      if (!w) return null;
+      Object.assign(paste, { into: w.id, needsField: true, doing: `Pasting it into ${m[4].replace(/^(?:the|my) /i, '')}` });
+    } else if (where) paste.needsField = true;
+    return /^a screen/i.test(m[2] || '') ? [shot, paste] : [paste];
   }
 
-  m = /^(?:open|launch|start|open up|pull up)(?: up)? (.{2,40})$/i.exec(t);
-  if (m && !/\b(and|then|in|on|with|to|new|file|folder)\b/i.test(m[1])) {
-    const name = m[1].replace(/^(the|my) /i, '');
-    const app = findApp(name);
-    if (app) return { kind: 'open', target: name, app, note: `Opened ${app.name}` };
-    const url = siteFor(name);
-    if (url) return { kind: 'open', target: url, note: `Opened ${name}` };
+  if (/^(?:clear|remove|hide) (?:the |all |your |those |these )*(?:drawings?|annotations?|circles?|arrows?|notes?|screen)$/i.test(t)) return [{ kind: 'clear', note: 'Cleared' }];
+  if (/^(?:what time is it|what's the time|what is the time|tell me the time)(?: (?:right )?now)?$/i.test(t)) return [{ kind: 'time' }];
+  if (/^(?:what's|what is) (?:the date|today's date|the date today)$/i.test(t) || /^what day is it(?: today)?$/i.test(t)) return [{ kind: 'date' }];
+
+  m = /^(?:press|hit|tap|push) (?:the )?(.{1,24}?)(?: key| button)?$/i.exec(t);
+  if (m) {
+    const combo = spokenCombo(m[1]);
+    return combo && !/^(ctrl\+alt\+delete|win\+l)$/.test(combo) ? [{ kind: 'key', combo, note: `Pressed ${combo.replace(/\+/g, ' + ')}`, late: true }] : null;
+  }
+
+  m = /^(?:search|look on|look up on) (youtube|google maps|google|amazon|reddit|wikipedia|maps) for (.{2,120})$/i.exec(t) || /^(?:search|look) (?:for |up )(.{2,120}?) on (youtube|google maps|google|amazon|reddit|wikipedia|maps)$/i.exec(t);
+  if (m) {
+    const [where, q] = Object.hasOwn(SEARCHES, m[1].toLowerCase()) ? [m[1], m[2]] : [m[2], m[1]];
+    return [searchStep(q, SEARCHES[where.toLowerCase()], where)];
+  }
+  m = /^(?:google|search (?:google|the web|online|the internet) for|look up) (.{2,120})$/i.exec(t);
+  if (m) return [searchStep(m[1], SEARCHES.google)];
+
+  m = /^(?:open|launch|start|open up|pull up|bring up|fire up)(?: up)? (.{2,60})$/i.exec(t);
+  if (m) {
+    const single = opener(m[1], env);
+    if (single) return [single];
+    const both = /^(.+?),? and (.+)$/i.exec(m[1]);
+    const steps = both && [opener(both[1], env), opener(both[2].replace(/^open /i, ''), env)];
+    return steps && steps.every(Boolean) ? steps : null;
+  }
+
+  m = /^(?:switch|change|jump|flip|go)(?: back| over)? to (.{2,40})$/i.exec(t) || /^focus(?: on)? (.{2,40})$/i.exec(t);
+  if (m) {
+    const name = bare(m[1]);
+    const w = !NOT_A_NAME.test(name) && findWindow(name);
+    if (w) return [{ kind: 'focus', window: w.id, name, doing: `Switching to ${name}`, note: `Switched to ${name}` }];
+    // "Settings" or "home" may well mean something inside the current app.
+    return /^(settings|home|messages|profile|search|files|photos|calendar|mail)$/.test(name) ? null : opener(m[1], env) && [opener(m[1], env)];
+  }
+
+  m = /^(?:close|quit|exit) (.{2,30})$/i.exec(t);
+  if (m && !NOT_A_NAME.test(m[1])) {
+    const name = bare(m[1]);
+    const w = findApp(name) && findWindow(name, true);
+    if (w) return [{ kind: 'close', window: w.id, name, late: true, doing: `Closing ${name}`, note: `Closed ${name}` }];
   }
   return null;
 }
 
+// A new clause starts where a joining word is followed by something to do.
+const VERB =
+  'open|launch|start|close|quit|take|grab|capture|copy|paste|cut|select|scroll|go|switch|show|search|google|look|type|write|send|click|press|hit|play|pause|mute|unmute|skip|minimi[sz]e|maximi[sz]e|refresh|reload|undo|redo|save|find|tell|put|drop|attach|add|make|create|reply|read|turn|zoom|ask|email|message|text|post|share|drag|move|delete|bring|pull|give|summari[sz]e|screenshot|pick|choose|check|draft|book|buy|set|rename|download|upload|watch|help';
+const SPLIT = new RegExp(`(?:\\s*[,;.!?]+\\s*(?:and then |and |then |after that,? |also )?|\\s+(?:and then|and also|and|then|after that,?)\\s+)(?=(?:(?:please|also|just|then|now) )*(?:${VERB})\\b)`, 'gi');
+
+const idOf = (s) => [s.kind, s.combo || s.target || s.window || s.name || s.act || '', s.into || ''].join('|');
+
 /**
- * Act while listening: given a partial transcript, find an app the user has
- * clearly finished naming ("open Chrome and ...").
+ * What of this request can run right here.
+ * @param env { findApp(name) strong matches only, findWindow(name, exact) }
+ * @returns { steps, complete } where `complete` means the model isn't needed
  */
-function matchEarlyOpen(partial, findApp) {
-  const t = partial.trim().replace(/^(?:hey |hi |ok |okay )?bob[,.!]*\s*/i, '').replace(FILLER, '');
-  const m = /^(?:open|launch|start)(?: up)? (.{2,30}?)(?:,|\s+and\b|\s+then\b)/i.exec(t);
-  if (!m) return null;
-  const app = findApp(m[1].replace(/^(the|my) /i, ''));
-  return app ? { app, name: m[1] } : null;
+function plan(text, env) {
+  const tag = (steps) => steps.map((s) => ({ ...s, id: idOf(s) }));
+  const t = text.trim().replace(/[‘’]/g, "'");
+  const whole = matchClause(t, env);
+  const parts = t.split(SPLIT).filter((p) => clean(p));
+  // "Google the news and open the first result" is two jobs; "look up how to open and close a jar" is one.
+  if (whole && (parts.length === 1 || !whole[0].solo || /\bhow (?:to|do|can)\b/i.test(parts[0]))) return { steps: tag(whole), complete: true };
+
+  const steps = [];
+  let i = 0;
+  for (; i < parts.length; i++) {
+    const found = matchClause(parts[i], env);
+    if (!found) break;
+    steps.push(...found);
+  }
+  if (i === parts.length && steps.length) {
+    // "New tab and go to YouTube": the site brings its own tab.
+    const trimmed = steps.filter((s, k) => !(s.combo === 'ctrl+t' && steps[k + 1]?.kind === 'open' && steps[k + 1].target?.startsWith('http')));
+    return { steps: tag(trimmed), complete: true };
+  }
+  const cut = steps.findIndex((s) => s.solo); // these only make sense together with what follows
+  return { steps: tag(cut < 0 ? steps : steps.slice(0, cut)), complete: false };
+}
+
+/**
+ * Act while listening: the steps of an unfinished sentence that are already
+ * certain, because the user has moved on to the next one.
+ */
+function planEarly(partial, env) {
+  const t = partial.trim().replace(/[‘’]/g, "'");
+  const parts = t.split(SPLIT).filter((p) => clean(p));
+  const steps = [];
+  const settled = parts.slice(0, -1);
+  // "open Chrome and ..." is settled a word sooner, whatever follows.
+  const joined = /^(.*?)(?:,|\s+(?:and|then))\s*(?:and|then)?\s*$/i.exec(parts.at(-1) || '') || /^(.*?)(?:,|\s+(?:and|then)\b)/i.exec(parts.at(-1) || '');
+  if (joined && /^(?:open|launch|start)\b/i.test(clean(joined[1]))) settled.push(joined[1]);
+  for (const part of settled) {
+    const found = matchClause(part, env);
+    if (!found || found.some((s) => s.late || s.solo)) break;
+    steps.push(...found);
+  }
+  return steps.map((s) => ({ ...s, id: idOf(s) }));
 }
 
 const isStop = (text) => STOP.test(clean(text));
 
-module.exports = { matchLocal, matchEarlyOpen, isStop, siteFor, clean };
+// "Open the..." followed by a breath: more is coming.
+const DANGLING = /\b(?:the|a|an|my|your|this|to|and|or|then|with|in|into|on|for|of|from|at|by|about|called|named|open|close|search|google|type|write|go|switch|take|tell|send|um|uh|like|so|can you|could you|please)[\s,.…]*$/i;
+const isUnfinished = (text) => {
+  const t = text.trim().replace(/^(?:hey |hi |ok |okay )?bob\b[,.!]*\s*/i, '');
+  return !/\?\s*$/.test(t) && DANGLING.test(t) && !matchClause(t, { findApp: () => null, findWindow: () => null });
+};
+
+const words = (text) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
+const sameWords = (a, b) => words(a).join(' ') === words(b).join(' ');
+
+module.exports = { plan, planEarly, isStop, isUnfinished, siteFor, clean, words, sameWords };

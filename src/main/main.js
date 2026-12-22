@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -12,19 +12,21 @@ const { Uia } = require('./uia');
 const { ResponsesSocket, checkKey } = require('./openai');
 const { Agent } = require('./agent');
 const { Session } = require('./session');
+const { Voice } = require('./voice');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 600, height: 460 };
 const isWin = process.platform === 'win32';
 
 if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
+if (app.isPackaged) delete process.env.BOB_API_BASE; // only tests may talk to anything but OpenAI
 if (!app.requestSingleInstanceLock()) app.quit();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep the hidden capture page awake
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-let settings, input, eyes, apps, uia, socket, agent, talk, tray;
+let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture, settingsWindow;
 let islandRect = null, hovering = false, typing = false, voice = true;
 let previousFocus = null;
@@ -172,13 +174,15 @@ function rest() {
 const toggle = () => (talk.active ? rest() : wake());
 
 async function saveScreenshot() {
-  const image = await eyes.full();
-  const dir = path.join(app.getPath('pictures'), 'Bob');
-  fs.mkdirSync(dir, { recursive: true });
+  const png = await eyes.full();
+  await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
   const stamp = new Date().toLocaleString('sv').replace(/[: ]/g, '-');
-  const file = path.join(dir, `Screenshot ${stamp}.png`);
-  fs.writeFileSync(file, image.toPNG());
-  await clipboard.writeImage(image);
+  const file = path.join(app.getPath('pictures'), 'Bob', `Screenshot ${stamp}.png`);
+  // It can be pasted already, so saving the file must not hold anything up.
+  fs.promises
+    .mkdir(path.dirname(file), { recursive: true })
+    .then(() => fs.promises.writeFile(file, png))
+    .catch((e) => console.error('Could not save the screenshot:', e.message));
   return file;
 }
 
@@ -201,7 +205,17 @@ function wire() {
     tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
   });
   for (const ch of ['hearing', 'transcript', 'approval', 'cost']) talk.on(ch, (v) => send(island, ch, v));
-  talk.on('caption', (c) => send(island, 'caption', { ...c, speak: settings.get('speakReplies') && ['done', 'ask', 'say'].includes(c.kind) }));
+  talk.on('caption', (c) => {
+    send(island, 'caption', c);
+    const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
+    if (line) speaker.say(line, { stock: c.stock });
+  });
+  talk.on('approval', (a) => a && speaker.say(a.question));
+  speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
+  speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
+  speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));
+  speaker.on('windows', (text) => send(island, 'voice', { op: 'windows', text }));
+  speaker.on('cost', (usd) => talk.addCost(usd, true));
   talk.on('clear', () => send(overlay, 'clear'));
   talk.on('draw', (d) => {
     const display = screen.getAllDisplays().find((x) => x.id === d.shot.displayId) || eyes.current();
@@ -235,7 +249,10 @@ function wire() {
   onIsland('stop', () => talk.stopEverything());
   onIsland('settings', openSettings);
   onIsland('answer', ({ id, yes }) => agent.answer(yes === true, '', Number(id)));
-  onIsland('speaking', (on) => send(capture, 'duck', on));
+  onIsland('speaking', (kind) => {
+    speaker.heardPlaying(!!kind);
+    send(capture, 'duck', kind);
+  });
   onIsland('mic', () => {
     if (!voice) voice = true;
     else talk.muted = !talk.muted;
@@ -296,6 +313,10 @@ function wireSettings() {
     if ('budget' in patch) agent.limit = Math.max(agent.spent, settings.get('budget'));
     if ('launchAtLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.get('launchAtLogin') });
     if ('micId' in patch) updateMic();
+    if ('voice' in patch) {
+      speaker.rest();
+      if (talk.active) speaker.warm(apps);
+    }
     broadcastSettings();
     return { ok: true };
   });
@@ -310,6 +331,7 @@ function wireSettings() {
       return { ok: false, message: e.message };
     }
     socket.close();
+    speaker.rest();
     broadcastSettings();
     return { ok: true };
   });
@@ -373,7 +395,12 @@ app.whenReady().then(async () => {
   input.sameScreen = (a, b) => screen.getDisplayNearestPoint(toDip(a)).id === screen.getDisplayNearestPoint(toDip(b)).id;
   const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
   agent = new Agent({ composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
-  talk = new Session({ agent, socket, screen: eyes, input, apps, settings, saveScreenshot });
+  speaker = new Voice({
+    getKey: () => settings.key(),
+    mode: () => (voice ? settings.get('voice') : 'off'), // quiet when you type instead of talk
+    dir: path.join(app.getPath('userData'), 'voice'),
+  });
+  talk = new Session({ agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
 
   wire();
   wireSettings();
@@ -403,5 +430,5 @@ app.whenReady().then(async () => {
   registerShortcut(settings.get('shortcut'));
   apps.load();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
-  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
 });

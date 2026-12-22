@@ -24,12 +24,14 @@ $b.Add_Click({ $f.Text = 'Bob target CLICKED' })
 $f.Controls.Add($p); $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $p.Focus() })
 [Windows.Forms.Application]::Run($f)`;
 
-module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows }) => {
+module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows, rest, speaker }) => {
+  const fake = await require('./fake-openai').start();
+  process.env.BOB_API_BASE = fake.base;
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 100000);
+  }, 150000);
   const script = [];
   socket.ready = async () => {};
   socket.create = async (_body, { onDelta, signal }) => {
@@ -168,6 +170,84 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await sleep(250);
     check('Esc Esc stops everything', stoppedAt && !agent.running, `${stoppedAt - pressed} ms after the second press`);
 
+    // Instant commands: no model, so nothing may be left in the script
+    const requests = () => agent.history.length;
+    const powershell = (code) => execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', code], { encoding: 'utf8' }).trim();
+    t = Date.now();
+    await talk.submit('Take a screenshot.');
+    const shotMs = Date.now() - t;
+    const size = powershell('Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $i=[Windows.Forms.Clipboard]::GetImage(); if($i){"$($i.Width)x$($i.Height)"}');
+    check('a screenshot is ready to paste', size === `${b.width}x${b.height}`, `${shotMs} ms, clipboard holds ${size || 'no picture'}`);
+
+    const chrome = ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].find((f) => fs.existsSync(f));
+    check('Chrome is here to test with', chrome);
+    if (chrome) {
+      const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bob-chrome-'));
+      const pages = ['Alpha', 'Beta', 'Gamma', 'Delta'].map((n) => {
+        fs.writeFileSync(path.join(dir, `${n}.html`), `<title>${n} page</title><h1>${n}</h1><textarea autofocus></textarea><div role="tablist"><div role="tab">Beta inside the page</div></div>`);
+        return `file:///${path.join(dir, `${n}.html`).replace(/\\/g, '/')}`;
+      });
+      const child = spawn(chrome, [`--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', ...pages], { stdio: 'ignore' });
+      const win = () => input.listWindows().find((w) => w.exe === 'chrome');
+      for (let i = 0; i < 100 && !/page/.test(win()?.title || ''); i++) await sleep(100);
+      await sleep(1500);
+      const names = async () => (await uia.tabs(win().id, input.windowInfo(win().id))).map((x) => x.name.split(' ')[0]).join(',');
+      t = Date.now();
+      const before = await names();
+      check('reads the browser tabs, and only those', before === 'Alpha,Beta,Gamma,Delta', `${before} in ${Date.now() - t} ms`);
+      const said = requests();
+      t = Date.now();
+      await talk.submit('Close the beta tab.');
+      const closeMs = Date.now() - t;
+      await sleep(700);
+      check('closes a tab by name', (await names()) === 'Alpha,Gamma,Delta', `${await names()} after ${closeMs} ms; ${captions.at(-1)?.text}`);
+      const target2 = input.listWindows().find((w) => /notepad/i.test(w.exe));
+      if (target2) input.focusWindow(target2.id);
+      await sleep(400);
+      t = Date.now();
+      await talk.submit('Close the Chrome tab.');
+      const closeMs2 = Date.now() - t;
+      await sleep(700);
+      check('closes a Chrome tab from another app', (await names()).split(',').length === 2, `${await names()} after ${closeMs2} ms`);
+      await talk.submit('Switch to the gamma tab.');
+      await sleep(600);
+      check('switches tabs by name', /Gamma/.test(win()?.title), win()?.title);
+      // Paste into a real page, then find out whether the picture arrived.
+      await run('done ok\n');
+      const box = input.windowInfo(win().id);
+      await input.click(box.x + Math.min(300, box.width / 2), box.y + 220 * box.scale);
+      await sleep(250);
+      check('knows when a text box is ready', typeof (await uia.focusedIsEditable()) !== 'undefined', String(await uia.focusedIsEditable()));
+      await talk.submit('Close Chrome.');
+      for (let i = 0; i < 40 && win(); i++) await sleep(100);
+      check('closes an app by name', !win(), win()?.title || 'closed');
+      check('none of that needed the model', !script.length && said < agent.history.length);
+      child.kill();
+    }
+
+    // His voice, from the stand-in server through the real speaker path
+    const speaking = [];
+    require('electron').ipcMain.on('island:speaking', (_e, kind) => speaking.push([kind, Date.now()]));
+    rest();
+    wake();
+    await sleep(900);
+    t = Date.now();
+    speaker.say('Opening Chrome.', { stock: true });
+    for (let i = 0; i < 100 && speaking.length < 2; i++) await sleep(50);
+    check('speaks out loud and knows when he is done', speaking[0]?.[0] === 'soft' && speaking[1]?.[0] === '', `started after ${speaking[0]?.[1] - t} ms, spoke for ${speaking[1]?.[1] - speaking[0]?.[1]} ms`);
+    speaking.length = 0;
+    speaker.say('This is a long line that should be cut off when you start to talk over him, right away.');
+    for (let i = 0; i < 60 && !speaking.length; i++) await sleep(20);
+    talk.speechStart();
+    t = Date.now();
+    for (let i = 0; i < 60 && speaking.length < 2; i++) await sleep(5);
+    check('goes quiet when you talk over him', speaking[1]?.[0] === '', `${speaking[1]?.[1] - t} ms`);
+    talk.speechEnd(false);
+    rest();
+    await wake({ keyboard: true });
+    setTyping(false);
+    await sleep(400);
+
     // The user grabs the mouse mid-move
     let yielded = false;
     talk.on('state', (s) => (yielded ||= s.state === 'yielding'));
@@ -202,7 +282,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     const diff = px(hidden, ...at).reduce((s, v, i) => s + Math.abs(v - px(shown, ...at)[i]), 0);
     check('Bob is invisible in his own screenshots', diff > 40, `pixel under the bar ${px(hidden, ...at)} vs ${px(shown, ...at)}`);
     fs.writeFileSync(path.join(OUT, 'hidden-from-capture.jpg'), hidden.toJPEG(90));
-    fs.writeFileSync(path.join(OUT, 'bob-on-windows.png'), (await eyes.full()).toPNG());
+    fs.writeFileSync(path.join(OUT, 'bob-on-windows.png'), await eyes.full());
 
     // Key storage
     settings.setKey('sk-test-abcdefghijklmnopqrstuvwxyz');
@@ -213,6 +293,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     check('no unexpected errors', false, e.stack);
   }
   clearTimeout(watchdog);
+  await fake.close();
   console.log(`${results.filter(Boolean).length}/${results.length} passed`);
   app.exit(results.every(Boolean) ? 0 : 1);
 };

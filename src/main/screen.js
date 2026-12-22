@@ -1,7 +1,7 @@
 'use strict';
 // The live view of the desktop. A hidden window keeps a continuous capture
 // stream open, so "take a screenshot" just means "copy the newest frame".
-const { screen, desktopCapturer, ipcMain, nativeImage } = require('electron');
+const { screen, desktopCapturer, ipcMain } = require('electron');
 
 class Screen {
   constructor() {
@@ -119,9 +119,9 @@ class Screen {
   async full() {
     try {
       await this.ensure();
-      return nativeImage.createFromBuffer(Buffer.from(await this.call('png')));
+      return Buffer.from(await this.call('png'));
     } catch {
-      return this.still();
+      return (await this.still()).toPNG();
     }
   }
 

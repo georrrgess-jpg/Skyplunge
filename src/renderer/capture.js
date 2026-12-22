@@ -105,11 +105,14 @@ bobApi.on('capture:call', async ({ id, method, args }) => {
 // ------------------------------------------------------------------ ears ---
 const PREROLL = 12; // blocks kept from before speech was detected (~380 ms)
 const START_AT = 0.55, KEEP_AT = 0.35;
-const END_BLOCKS = 13; // ~420 ms of quiet ends a turn
+// Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
+const endBlocks = () => (turn.blocks < 50 ? 8 : 12); // ~260 ms, ~380 ms
+// While Bob talks through the speakers, only a clear, sustained voice counts.
+const BARGE_AT = 0.85, BARGE_HITS = 7;
 const MIN_BLOCKS = 5;
 const MAX_BLOCKS = 940; // 30 s
 
-let mic = null, vad = null, ducked = false;
+let mic = null, vad = null, bobTalking = ''; // '' | 'soft' (echo is cancelled) | 'hard' (it is not)
 
 class SpeechDetector {
   static async load() {
@@ -159,15 +162,15 @@ async function onBlock(block, detector) {
   let sum = 0;
   for (const v of block) sum += v * v;
   const level = Math.min(1, Math.sqrt(sum / block.length) * 7);
-  if (++levelTick % 2 === 0) bobApi.send('mic:level', ducked ? 0 : level);
-  if (ducked) return endTurn(); // Bob is talking; do not listen to himself
+  if (++levelTick % 2 === 0) bobApi.send('mic:level', bobTalking && !turn.on ? 0 : level);
+  if (bobTalking === 'hard') return endTurn(); // the Windows voice would be heard as speech
 
   const p = await detector.score(block);
   if (!turn.on) {
     turn.pre.push(block);
     if (turn.pre.length > PREROLL) turn.pre.shift();
-    turn.hits = p > START_AT ? turn.hits + 1 : 0;
-    if (turn.hits >= 3) {
+    turn.hits = p > (bobTalking ? BARGE_AT : START_AT) ? turn.hits + 1 : 0;
+    if (turn.hits >= (bobTalking ? BARGE_HITS : 3)) {
       turn.on = true;
       turn.voiced = turn.hits;
       bobApi.send('mic:start');
@@ -182,7 +185,7 @@ async function onBlock(block, detector) {
     turn.quiet = 0;
     turn.voiced++;
   } else turn.quiet++;
-  if (turn.quiet >= END_BLOCKS || turn.blocks >= MAX_BLOCKS) endTurn();
+  if (turn.quiet >= endBlocks() || turn.blocks >= MAX_BLOCKS) endTurn();
 }
 
 function stopMic() {
@@ -241,5 +244,5 @@ bobApi.on('mic', ({ on, deviceId }) => {
     stopMic();
   }
 });
-bobApi.on('duck', (on) => (ducked = on));
+bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');
