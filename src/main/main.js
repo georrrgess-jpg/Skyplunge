@@ -448,7 +448,7 @@ app.whenReady().then(async () => {
   });
   const home = () => (settings.get('town') ? { town: settings.get('town') } : townFromZone());
   const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
-  const chat = new Chat({ socket, settings, history: () => agent.history, place: () => ({ city: home().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+  const chat = new Chat({ socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: home().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
 
   wire();

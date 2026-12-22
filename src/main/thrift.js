@@ -40,6 +40,7 @@ class Thrift {
     this.refused = new Set(); // what the server would not take: 'luna', 'updates', 'marks', 'halfday', 'prewarm'
     this.cores = {}; // for each model, how long its instructions stay in the cache
     this.misses = 0; // turns in a row for which a change of speed lost the cache
+    this.idleWarmth = false; // got ready last time, and then the model was not needed; so don't until it is
     this.goesOn = 0.35; // how often a request that looked like one step took more
     this.begin();
   }
@@ -57,9 +58,14 @@ class Thrift {
     return { model: small ? LUNA : TERRA, tier: speed, effort };
   }
 
+  /** Whether the cache has let go of a conversation that nothing was added to for so long. */
+  lapsed(idle) {
+    return idle > KEPT['30m'];
+  }
+
   /** Why the page so far should be left behind: 'cold', 'long', or '' to go on with it. */
   worn({ tokens, idle, asked, busy }) {
-    if (idle > KEPT['30m'] && tokens > COLD_AT) return 'cold';
+    if (this.lapsed(idle) && tokens > COLD_AT) return 'cold';
     if (tokens > REFRESH_AT || (asked && !busy && tokens > ROTATE_AT && !leans(asked))) return 'long';
     return '';
   }
@@ -98,20 +104,22 @@ class Thrift {
 
   /** Puts the instructions in the cache while the user is still speaking: at the lower price, and the reply starts sooner. */
   prewarm(socket, { instructions, tools }) {
-    const { model, effort } = this.pick({ asked: 'go', stuck: 0 });
-    if (!socket.prewarm || this.warming || this.warm(model) || this.steady || this.refused.has('prewarm') || this.refused.has('marks')) return null;
+    const choice = this.pick({ asked: 'go', stuck: 0 }), { model, effort } = choice;
+    const tier = this.steady ? choice.tier : 'default';
+    if (!socket.prewarm || this.warming || this.idleWarmth || this.warm(model) || this.refused.has('prewarm') || this.refused.has('marks')) return null;
     const body = {
-      model, store: false, tools, parallel_tool_calls: false, reasoning: { effort }, service_tier: 'default',
+      model, store: false, tools, parallel_tool_calls: false, reasoning: { effort }, service_tier: tier,
       prompt_cache_options: { mode: 'explicit', prewarm: true }, input: [this.opening(instructions, model)],
     };
     const ttl = this.lifetime(model);
     return (this.warming = socket
       .prewarm(body)
       .then((r) => {
-        this.charge(model, r, 'default');
+        this.charge(model, r, tier);
         this.keep(model, r.usage, ttl);
         if (!this.warm(model)) this.refused.add('prewarm'); // it did nothing, so don't pay for it again
-        this.lastTier = 'default';
+        this.lastTier = tier;
+        this.idleWarmth = true;
       })
       .catch((e) => e.code !== 'network' && e.code !== 'aborted' && this.refused.add('prewarm'))
       .finally(() => (this.warming = null)));
@@ -138,6 +146,7 @@ class Thrift {
       if (this.misses >= 2) this.steady = true; // each speed seems to have a cache of its own, so stay with the cheap one
     }
     this.lastTier = tier;
+    this.idleWarmth = false;
     this.keep(model, usage, ttl);
   }
 
@@ -177,8 +186,13 @@ class Thrift {
     return this.ledger;
   }
 
+  /** The reply says which speed it really got; now and then OpenAI charges less than was asked for. */
+  cost(model, response, tier) {
+    return responseCost(model, response.usage, response.service_tier || tier);
+  }
+
   charge(model, response, tier) {
-    const usd = responseCost(model, response.usage, response.service_tier || tier);
+    const usd = this.cost(model, response, tier);
     if (this.busy) this.ledger.usd += usd;
     else this.early = (this.early || 0) + usd;
     this.onCost?.(usd);

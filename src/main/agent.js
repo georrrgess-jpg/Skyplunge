@@ -435,7 +435,7 @@ class Agent extends EventEmitter {
     const input = [];
     const context = this.guidesFor(texts);
     if (!this.previousId && this.history.length) {
-      context.push('[Earlier in this session]\n' + this.history.map((h) => `${h.role}: ${h.text}`).join('\n'));
+      context.push('[Earlier in this session]\n' + this.history.slice(-10).map((h) => `${h.role}: ${short(h.text, 240)}`).join('\n'));
     }
     if (!this.previousId && this.facts.length) context.push(`[Your notes: ${this.facts.join(' | ')}]`);
     if (!this.previousId && this.steps && !this.steps.shown) {
@@ -531,8 +531,8 @@ class Agent extends EventEmitter {
     const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
     if (texts.length) this.granted = false; // a new instruction voids an earlier yes
-    const { thrift } = this;
-    const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle: Date.now() - this.repliedAt, asked, busy: this.done > 0 });
+    const { thrift } = this, idle = Date.now() - this.repliedAt;
+    const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle, asked, busy: this.done > 0 });
     if (this.generation !== this.socket.generation || worn) this.handOver();
     this.ctl = new AbortController();
     const signal = this.ctl.signal;
@@ -608,7 +608,7 @@ class Agent extends EventEmitter {
     this.noteShown(view, shot);
 
     const { chain } = this, usage = response.usage || {};
-    thrift.learn({ model: chain.model, usage, tier: choice.tier, kept: chain.kept, ttl: chain.ttl });
+    thrift.learn({ model: chain.model, usage, tier: choice.tier, kept: request.previous_response_id && thrift.lapsed(idle) ? 0 : chain.kept, ttl: chain.ttl });
     const d = usage.input_tokens_details || {};
     chain.kept = request.prompt_cache_options ? (d.cached_tokens || 0) + (d.cache_write_tokens || 0) : usage.input_tokens || 0;
     chain.thinking = effort;

@@ -388,9 +388,9 @@ test('one passing error does not switch web search off', async (t) => {
   const r = rig(t);
   await r.talk.start();
   r.chats.push(Object.assign(new Error('slow down'), { code: 'rate' }), 'Blue.', 'Red.');
-  r.say('What colour is the sky?');
+  r.say('What is the latest news about Dune?');
   await r.answered();
-  r.say('What colour is Mars?');
+  r.say('What is the latest news about Mars?');
   await r.answered();
   assert.deepEqual(r.asides.map((a) => !!a.tools), [true, false, true]);
 });
