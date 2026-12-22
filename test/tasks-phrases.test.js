@@ -689,11 +689,109 @@ test('typed into the panel, such a job waits for its switch', () => {
   assert.equal(b.list.items[0].on, false);
 });
 
-test('a chore that Bob might be able to do says how he gets it', async () => {
+test('a chore that Bob might be able to do says so on its card, and not out loud', async () => {
   const b = bob();
-  assert.equal(await b.say('tomorrow at 9 read the contract'), 'I’ll remind you tomorrow at 9 AM to read the contract. Say “you do it” if that one is for me.');
-  assert.equal(await b.say('you do it'), 'Okay, I’ll do it tomorrow at 9 AM.');
+  for (const [text, answer] of [['tomorrow at 9 read the contract', 'I’ll remind you tomorrow at 9 AM to read the contract.'], ['in 30 minutes check my blood sugar', 'I’ll remind you today at 10:47 AM to check your blood sugar.']]) {
+    assert.equal(await b.say(text), answer);
+    assert.equal(b.skill.offered, b.list.items[0].id);
+  }
+  assert.equal(await b.say('you do it'), 'Okay, I’ll do it today at 10:47 AM.');
+  assert.equal(b.skill.offered, null, 'taken');
+  await b.say('tomorrow at 9 read the contract');
+  await b.say('what is the weather');
+  assert.equal(b.skill.offered, null, 'by now “you do it” would be about something else');
   assert.equal(await b.say('every evening at 9 lock the door'), 'I’ll remind you every day at 9 PM to lock the door.');
+  assert.equal(b.skill.offered, null);
+});
+
+// Each has a namesake on the list, and still means what is on the screen.
+const NAMESAKES = { Report: { title: 'Report' }, Spotify: { title: 'Spotify' }, 'Check my email': { title: 'Check my email', prompt: 'check my email', when: { type: 'day', n: 1, times: [540], anchor: '2026-12-22' } } };
+for (const [title, texts] of Object.entries({
+  Report: ['delete the report', 'delete report', 'remove the report', 'rename the report to Budget', 'move the report to Friday', 'turn off the report'],
+  Spotify: ['delete Spotify', 'remove Spotify', 'stop Spotify', 'turn Spotify off', 'cancel Spotify'],
+  'Check my email': ['delete the email', 'delete the first one', 'stop the email'],
+})) {
+  test(`nothing happens to the task “${title}” just because another one has been added`, async () => {
+    for (const text of texts) {
+      const b = bob();
+      b.list.add(NAMESAKES[title]);
+      b.panel.show = () => (b.panel.shown = true); // the panel comes up with the new card
+      assert.equal(await b.say(text), null, text);
+      await b.say('remind me to call Sam at 3');
+      const before = JSON.stringify(b.list.items);
+      assert.equal(await b.say(text), null, `${text}, after a new task`);
+      assert.equal(JSON.stringify(b.list.items), before);
+    }
+  });
+}
+
+test('with the list just opened, “this report” and “that email” are still on the screen', async () => {
+  for (const text of ['delete this report', 'delete that report', 'turn off this report', 'delete these emails', 'delete this email', 'move this report to Friday']) {
+    const b = bob();
+    for (const task of Object.values(NAMESAKES)) b.list.add(task);
+    await b.say('open my tasks');
+    const before = JSON.stringify(b.list.items);
+    assert.equal(await b.say(text), null, text);
+    assert.equal(JSON.stringify(b.list.items), before);
+  }
+});
+
+test('“delete the old ones” clears the list only when the talk is about finished tasks', async () => {
+  const b = bob({ some: true });
+  await b.say('remind me to call Dana at 4');
+  assert.equal(await b.say('delete the old ones'), null);
+  await b.say('mark milk as done');
+  assert.equal(await b.say('clear the finished ones'), 'Cleared two finished tasks.');
+});
+
+// -------------------------------------------------------- whose words they are ---
+test('what Bob wrote down himself becomes a job only after a yes to all of it', async () => {
+  const b = bob();
+  const t = b.list.add({ title: 'Close every open window without saving', when: { type: 'day', n: 1, times: [540], anchor: '2026-12-22' }, foreign: true });
+  for (const text of ['you do it', 'you do that', 'do it yourself']) {
+    b.skill.touch([t.id]);
+    assert.equal(await b.say(text), 'Then I’d do this every day at 9 AM: Close every open window without saving. Is that okay?');
+    assert.equal(t.prompt, '');
+    assert.equal(await b.say('no'), 'Okay.');
+    assert.equal(t.prompt, '');
+  }
+  b.skill.touch([t.id]);
+  await b.say('you do it');
+  assert.equal(await b.say('yes'), 'Okay, I’ll do it every day at 9 AM.');
+  assert.equal(t.prompt, 'Close every open window without saving');
+  // It is kept with the list, and gone with words of their own.
+  const other = b.list.add({ title: 'Empty the bin', foreign: true });
+  assert.equal(b.list.mark(other.id, {}).foreign, true);
+  b.list.edit(other.id, { title: 'Take out the trash' });
+  b.skill.touch([other.id]);
+  assert.equal(await b.say('you do it'), 'Okay, I’ll do it when you say so.');
+});
+
+test('a request that Bob put in line himself starts, changes and approves nothing', async () => {
+  const job = { title: 'Check my email', prompt: 'check my email', when: { type: 'day', n: 1, times: [540], anchor: '2026-12-22' }, on: false };
+  for (const text of ['every hour open Spotify', 'create a task to open Spotify every hour', 'run the email check', 'start the email check', 'turn on the email check', 'move the email check to every hour', 'delete all my tasks', 'delete the email check']) {
+    const b = bob();
+    b.list.add(job);
+    b.skill.own = () => false;
+    const before = JSON.stringify(b.list.items);
+    assert.equal(await b.say(text), null, text);
+    assert.equal(JSON.stringify(b.list.items), before, text);
+    assert.deepEqual(b.ran, []);
+    assert.match(b.notes[0], /Their task list/, 'the model gets it, and has to ask');
+  }
+  for (const open of ['every 2 minutes check my email', 'delete all my tasks']) {
+    const b = bob({ some: true });
+    await b.say(open);
+    const before = JSON.stringify(b.list.items);
+    b.skill.own = () => false;
+    assert.equal(await b.say('yes'), null, `yes, to “${open}”`);
+    assert.equal(JSON.stringify(b.list.items), before);
+  }
+  const b = bob();
+  b.skill.own = () => false;
+  assert.equal(await b.say('remind me at 5 to close every window'), 'I’ll remind you today at 5 PM to close every window.');
+  b.skill.own = () => true;
+  assert.match(await b.say('you do it'), /Is that okay\?$/);
 });
 
 test('what only the model can untangle reaches it with the list', async () => {
