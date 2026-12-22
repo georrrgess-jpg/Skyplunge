@@ -55,9 +55,10 @@ function inOrder(a, b) {
  *         windows(text) use the built-in voice instead, cost(usd)
  */
 class Voice extends EventEmitter {
-  constructor({ getKey, mode, dir }) {
+  /** @param lines everyday phrases to learn ahead of time */
+  constructor({ getKey, mode, dir, lines = [] }) {
     super();
-    Object.assign(this, { getKey, mode, dir });
+    Object.assign(this, { getKey, mode, dir, lines });
     this.queue = [];
     this.current = null;
     this.next = 1;
@@ -74,12 +75,18 @@ class Voice extends EventEmitter {
   /**
    * @param stock  true for fixed phrases that are worth keeping
    * @param urgent true for a question, which must not wait behind small talk
+   * @param more   true when it carries on from the line before, so it waits its turn
    */
-  say(text, { stock = false, urgent = false } = {}) {
+  say(text, { stock = false, urgent = false, more = false } = {}) {
     const line = speakable(text || '');
     const mode = this.mode();
     if (!line || mode === 'off') return;
-    if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line);
+    if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more);
+    if (more) {
+      const quiet = this.queue.findIndex((q) => q.quiet);
+      this.queue.splice(quiet < 0 ? this.queue.length : quiet, 0, { id: this.next++, text: line, stock });
+      return this.pump();
+    }
     const behind = this.playedBy - Date.now();
     if (behind > BEHIND_MS || (urgent && (behind > 0 || (this.current && !this.current.quiet)))) this.stop();
     // Never fall behind: a newer line replaces any that haven't begun.
@@ -114,7 +121,7 @@ class Voice extends EventEmitter {
   warm(apps) {
     if (this.mode() !== 'natural') return;
     const names = COMMON_APPS.filter((n) => apps?.find(n, 80));
-    const lines = ['Taking a screenshot.', 'Taking a screenshot and pasting it.', ...names.map((n) => `Opening ${n}.`)];
+    const lines = [...this.lines, 'Taking a screenshot.', 'Taking a screenshot and pasting it.', 'Skipping the sign-in screen.', ...names.map((n) => `Opening ${n}.`)];
     const life = this.life;
     this.ready()
       .then(() => {
@@ -164,9 +171,9 @@ class Voice extends EventEmitter {
   }
 
   // --- inside ---------------------------------------------------------------
-  useWindows(line) {
+  useWindows(line, more = false) {
     this.noteSaid(line, line.length * 70);
-    this.emit('windows', line);
+    this.emit('windows', line, more);
   }
 
   noteSaid(text, ms) {

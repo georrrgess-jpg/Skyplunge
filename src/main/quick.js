@@ -1,0 +1,156 @@
+'use strict';
+// Small talk, sums and weather questions that Bob answers by himself, and the
+// test for which other questions can skip the screen.
+
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+const NAMES = "(?:bob|buddy|there|man|mate|friend|skydive|bobby)";
+const TALK = [
+  [new RegExp(`^(?:hi|hey|hello|hiya|howdy|yo|heya|what's up|whats up|sup|good (?:day|evening|afternoon))(?:[ ,]+${NAMES})*$`, 'i'), ['Hey! What can I do for you?', 'Hi there! What are we doing today?', 'Hey, good to see you! What’s first?'], 'wave'],
+  [new RegExp(`^good morning(?:[ ,]+${NAMES})*$`, 'i'), ['Good morning! Ready when you are.'], 'wave'],
+  [new RegExp(`^(?:(?:hi|hey|hello)[ ,]+(?:${NAMES}[ ,]+)?)?(?:how are you(?: doing)?(?: today)?|how's it going|how are things|you good)(?:[ ,]+${NAMES})?$`, 'i'), ['Doing great, thanks! What’s next?', 'Feeling sunny! What can I take off your hands?'], 'happy'],
+  [new RegExp(`^(?:thanks|thank you|cheers|thanks a lot|thank you so much|nice one|good job|well done|great job|awesome,? thanks?)(?:[ ,]+(?:so much|${NAMES}))*$`, 'i'), ['Anytime!', 'You got it!', 'Happy to help!'], 'happy', true],
+  [/^(?:who are you|what are you|what's your name|introduce yourself)$/i, ['I’m Bob! I live at the top of your screen, and I can run your PC while you talk to me.'], 'wave'],
+  [/^(?:what can you do|what do you do|help|how can you help(?: me)?)$/i, ['I can open apps and sites, click, type, draw on your screen, answer questions and finish whole jobs for you. Just tell me what you need.'], 'happy'],
+  [/^(?:are you there|you there|can you hear me|are you listening)$/i, ['Loud and clear!', 'Right here!'], 'wave'],
+  [new RegExp(`^(?:good night|goodnight|bye|goodbye|see you(?: later)?|see ya)(?:[ ,]+${NAMES})*$`, 'i'), ['See you soon!'], 'wave'],
+];
+/** Lines worth learning to say before they are needed. */
+const LINES = TALK.flatMap((t) => t[1]);
+
+/** @param recent true when Bob just did something; "thanks" is only for him then */
+function smallTalk(text, { recent = true } = {}) {
+  const t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:hey |hi |ok |okay )?bob[,.!]+\s*(?=\w)/i, '');
+  if (/^(?:hey |hi |ok |okay )?bob$/i.test(t)) return { answer: pick(TALK[0][1]), mood: 'wave' };
+  for (const [re, answers, mood, afterwards] of TALK) if (re.test(t)) return afterwards && !recent ? null : { answer: pick(answers), mood };
+  return null;
+}
+
+// --- sums --------------------------------------------------------------------
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
+function digits(text) {
+  let t = text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
+  t = t.replace(new RegExp(`\\b(${Object.keys(TENS).join('|')})(?:[- ](${ONES.slice(1, 10).join('|')}))?\\b`, 'g'), (_, a, b) => TENS[a] + (b ? ONES.indexOf(b) : 0));
+  t = t.replace(new RegExp(`\\b(${ONES.join('|')})\\b`, 'g'), (w) => ONES.indexOf(w));
+  t = t.replace(/\ba hundred\b/g, '100').replace(/\ba thousand\b/g, '1000').replace(/\bhalf of\b/g, '0.5 *');
+  return t.replace(/(\d+(?:\.\d+)?) hundred\b/g, (_, n) => n * 100).replace(/(\d+(?:\.\d+)?) thousand\b/g, (_, n) => n * 1000).replace(/(\d+(?:\.\d+)?) million\b/g, (_, n) => n * 1e6);
+}
+
+/** Works out + - * / ^ ( ) without ever running text as code. */
+function calculate(s) {
+  const tokens = s.match(/\d+(?:\.\d+)?|\.\d+|[-+*/^()√]/g) || [];
+  if (tokens.join('') !== s.replace(/\s+/g, '')) return null;
+  let i = 0;
+  const atom = () => {
+    const t = tokens[i++];
+    if (t === '(') {
+      const v = sum();
+      if (tokens[i++] !== ')') throw 0;
+      return v;
+    }
+    if (t === '-') return -power();
+    if (t === '√') return Math.sqrt(atom());
+    if (t === undefined || !/\d/.test(t)) throw 0;
+    return Number(t);
+  };
+  const power = () => {
+    const a = atom();
+    return tokens[i] === '^' ? (i++, a ** power()) : a;
+  };
+  const product = () => {
+    let a = power();
+    while (tokens[i] === '*' || tokens[i] === '/') a = tokens[i++] === '*' ? a * power() : a / power();
+    return a;
+  };
+  const sum = () => {
+    let a = product();
+    while (tokens[i] === '+' || tokens[i] === '-') a = tokens[i++] === '+' ? a + product() : a - product();
+    return a;
+  };
+  try {
+    const v = sum();
+    return i === tokens.length && Number.isFinite(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function sums(text) {
+  const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(text.trim().replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, ''));
+  if (!m || !/\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|half|hundred)\b/i.test(m[1])) return null;
+  const s = digits(m[1])
+    .replace(/(\d+(?:\.\d+)?) ?(?:%|percent|per cent) of/g, '($1/100) *')
+    .replace(/\b(?:the )?square root of\b/g, '√')
+    .replace(/\bplus\b|\band\b(?= ?\d)/g, '+')
+    .replace(/\bminus\b|\bless\b/g, '-')
+    .replace(/\b(?:times|multiplied by)\b|[×x](?= ?\d)/g, '*')
+    .replace(/\b(?:divided by|over)\b|÷/g, '/')
+    .replace(/\bsquared\b/g, '^2')
+    .replace(/\bcubed\b/g, '^3')
+    .replace(/\bto the power of\b/g, '^');
+  if (!/[-+*/^√]/.test(s) || /^\s*-?\s*[\d.]+\s*$/.test(s)) return null;
+  if (/^\d{1,4}\s*[-/]\s*\d{1,2}(\s*[-/]\s*\d+)?$/.test(m[1]) && !/^(what|how|calc|work|comp)/i.test(text)) return null; // a date or a score
+  const v = calculate(s);
+  if (v === null) return null;
+  const n = Number(v.toPrecision(10));
+  return { answer: `${n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) < 1 ? 6 : 3 })}.`, mood: 'happy' };
+}
+
+// --- weather -------------------------------------------------------------------
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const WHEN = `(?:right now|now|outside|today|tonight|tomorrow|this week|this weekend|the weekend|(?:on |this )?(?:${DAYS.join('|')}))`;
+const WEATHER = new RegExp(
+  [
+    "^(?:what(?:'s| is| will)|how(?:'s| is)|tell me|check|get|give me|show me)(?: the| me the)? (?:weather|temperature|temp|forecast)(?: forecast)?(?: be)?(?: like| looking| going to be| doing)*",
+    '^(?:the )?(?:weather|forecast)(?: forecast)?',
+    "^(?:is it|will it(?: be)?|is it going to(?: be)?|it's going to)(?: be)? (?:rain(?:ing|y)?|snow(?:ing|y)?|cold|hot|warm|sunny|windy|nice)",
+    "^(?:do|will|should) i (?:need|bring|take|wear|get)(?: an| a| my)? (?:umbrella|jacket|coat|sunscreen)",
+    '^how (?:hot|cold|warm) (?:is it|will it be|is it going to be)',
+  ].join('|'),
+  'i',
+);
+
+/** "Will it rain in Paris tomorrow?" to { place, when, about } or null. */
+function weatherQuestion(text) {
+  let t = text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:bob|skydive)?[ ,]*/i, '').replace(/\s+(?:please|for me|bob)$/i, '');
+  const m = WEATHER.exec(t);
+  if (!m) return null;
+  let rest = t.slice(m[0].length).trim();
+  let when = 'now';
+  const w = new RegExp(`(?:^|\\s)(?:for |in )?(${WHEN})(?=\\s|$)`, 'i');
+  for (let i = 0; i < 2; i++) {
+    const hit = w.exec(rest);
+    if (!hit) break;
+    const said = hit[1].toLowerCase().replace(/^(?:on|this) (?=\w+day$)/, '');
+    if (!['now', 'right now', 'outside'].includes(said)) when = /weekend/.test(said) ? 'weekend' : /week/.test(said) ? 'week' : said === 'tonight' ? 'today' : said;
+    rest = `${rest.slice(0, hit.index)} ${rest.slice(hit.index + hit[0].length)}`.trim();
+  }
+  let place = '';
+  if (rest) {
+    const p = /^(?:in|for|at|over in|around|near) ([\p{L}][\p{L} .,'-]{1,40})$/iu.exec(rest);
+    if (!p) return null;
+    place = p[1].replace(/^(?:the )?(?:city of )?/i, '').trim();
+    if (/^(?:here|my (?:area|city|town|location)|outside|town)$/i.test(place)) place = '';
+    if (place && /^(?:the|my|this|that|your|our|his|her|a) /i.test(p[1])) return null; // "in the fridge"
+  }
+  const about = /rain|umbrella/i.test(m[0]) ? 'rain' : /snow/i.test(m[0]) ? 'snow' : /jacket|coat|cold|hot|warm|temp/i.test(m[0]) ? 'temperature' : 'all';
+  return { place, when, about };
+}
+
+// --- which questions can skip the screen -------------------------------------------
+const ASKS = /^(?:who|what|when|where|why|how|which|whose|is|are|was|were|do|does|did|can|could|should|would|will|has|have|am|tell me|explain|define|translate|convert|name|give me|recommend|suggest|say|spell|sing|tell|compare|describe|summari[sz]e the (?:book|movie|film|history)|what's|who's|where's|how's|i'm|i feel|i am|let's talk|any)\b/i;
+const NEEDS_EYES = /\b(?:this|that|these|those|here|screen|page|tab|tabs|window|windows|click|button|menu|icon|cursor|mouse|selected|highlighted|clipboard|desktop|taskbar|my (?!name is|favou?rite)\w+|open|opened|close|closed|file|files|folder|document|spreadsheet|email|emails|inbox|calendar|show me|draw|circle|point|drawing|bubble|install|installed|download|downloaded|settings?|turn (?:on|off|up|down)|see|look(?:ing)? at|read|it|them)\b/i;
+const FOLLOW_UP = /^(?:and|what about|how about|why|really|are you sure|who|when|where|how|which|more|tell me more|go on|another one|in \w+)\b/i;
+
+/** @param after true when the last thing Bob did was answer such a question */
+function isQuestion(text, { after = false } = {}) {
+  const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
+  if (!t || t.length > 300) return false;
+  if (after && (FOLLOW_UP.test(t) || /^and\b/i.test(text.trim())) && t.split(/\s+/).length <= 9 && !/\b(?:screen|page|click|open|tab|window)\b/i.test(t)) return true;
+  if (/^(?:do|have) (?!you\b|i\b|we\b|they\b|people\b|\w+s\b)/i.test(t)) return false; // "do the dishes" is an order
+  return ASKS.test(t) && !NEEDS_EYES.test(t);
+}
+
+module.exports = { smallTalk, sums, calculate, weatherQuestion, isQuestion, LINES };

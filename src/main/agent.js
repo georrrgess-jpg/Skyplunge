@@ -6,6 +6,7 @@ const { INSTRUCTIONS, TOOL } = require('./prompt');
 const { responseCost, ApiError } = require('./openai');
 const { Aborted, sleep } = require('./input');
 const { toUrl } = require('./apps');
+const { keyFor } = require('./browsers');
 
 const MODEL = 'gpt-6.1-terra';
 const MAX_TURNS = 80;
@@ -14,7 +15,22 @@ const USER_REST_MS = 900;
 const COMPOSER_REST_MS = 6000;
 const INTERRUPT_GRACE_MS = 350;
 const POINTER_OPS = new Set(['click', 'double', 'right', 'middle', 'move', 'drag', 'scroll']);
-const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open']);
+const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'press', 'stroke']);
+const PRESS_TRIES = 6; // a page may still be drawing the button
+
+// Bob says he can't, although nobody but him is in the way.
+const GIVING_UP = /\b(?:can(?:'t|not)|could(?:n't| not)|unable|was(?:n't| not) able|not able|did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work)|stuck|no luck|having trouble|ran into)\b/i;
+const NEEDS_USER = /\b(?:password|passcode|passkey|code|captcha|robot|human|verif\w+|fingerprint|face id|card|pay\w*|which|your (?:phone|account|email|pin|name|permission|okay|approval)|sign(?:ed)? in|log(?:ged)? in|subscri\w+|paid|internet|offline|not installed|isn't installed|doesn't exist)\b/i;
+
+/** Share of two small grey pictures that differs, or 1 when they can't be compared. */
+function difference(a, b) {
+  if (!a || !b || a.length !== b.length) return 1;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 9) n++;
+  return n / a.length;
+}
+const SAME = 0.0002; // four of 20,000 dots: a blinking cursor, not a new page
+const FAMILIAR = 0.0006;
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
 
 const short = (s, n = 42) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -27,6 +43,8 @@ function describe(cmd) {
     case 'right':
       return cmd.label ? `Clicking ${short(cmd.label)}` : 'Clicking';
     case 'move': return 'Hovering';
+    case 'press': return `Pressing ${short(cmd.names[0])}`;
+    case 'stroke': return 'Drawing';
     case 'drag': return 'Dragging';
     case 'scroll': return 'Scrolling';
     case 'type': return `Typing “${short(cmd.text.replace(/\s+/g, ' '), 32)}”`;
@@ -54,6 +72,7 @@ class Batch {
     this.stopped = false;
     this.outcome = null; // done | ask | ignore
     this.touched = false;
+    this.acts = []; // what was pressed or typed, to notice repeats
   }
 
   push(line) {
@@ -85,7 +104,11 @@ class Batch {
       if (e instanceof Aborted) {
         if (e.message === 'user') this.halt('The user took the mouse, so I stopped here. The screen may have changed.');
         else this.stopped = true;
-      } else this.halt(`"${short(line.trim(), 80)}" failed: ${e.message}.`);
+      } else if (e.pushedBack) this.halt(e.message);
+      else {
+        this.failed = true;
+        this.halt(`"${short(line.trim(), 80)}" failed: ${e.message}.`);
+      }
     }
   }
 
@@ -116,6 +139,7 @@ class Agent extends EventEmitter {
     this.typed = '';
     this.spent = 0;
     this.limit = this.settings.get('budget');
+    this.freshStart();
     this.forget();
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
@@ -130,7 +154,19 @@ class Agent extends EventEmitter {
     this.generation = this.socket.generation;
   }
 
+  /** A new request: nothing has been tried yet. */
+  freshStart() {
+    this.steps = null; // { list, at } while working through a plan
+    this.stuck = 0; // turns in a row that got nowhere
+    this.looks = []; // small copies of the screens seen so far
+    this.lastActs = [];
+    this.pushes = 0;
+    this.tried = 0;
+    this.refused = false;
+  }
+
   resetSession() {
+    this.freshStart();
     this.forget();
     this.history = [];
     this.sideNotes = [];
@@ -154,12 +190,17 @@ class Agent extends EventEmitter {
     if (this.approval) this.answer(false, 'they said something else instead');
     if (this.running) {
       this.interrupted = true;
+      Object.assign(this, { stuck: 0, pushes: 0, refused: false });
       this.ctl?.abort();
       this.emit('state', 'thinking');
-    } else this.loop();
+    } else {
+      this.freshStart();
+      this.loop();
+    }
   }
 
   halt() {
+    this.halts = (this.halts || 0) + 1;
     this.halted = true;
     this.inbox = [];
     this.ctl?.abort();
@@ -226,6 +267,7 @@ class Agent extends EventEmitter {
     } finally {
       this.running = false;
       this.granted = false;
+      if (this.steps) this.emit('plan', null);
       this.input.releaseAll();
       this.emit('finished');
       if (this.inbox.length && !this.halted) this.loop(); // arrived while finishing
@@ -250,6 +292,9 @@ class Agent extends EventEmitter {
     if (!this.previousId && this.history.length) {
       context.push('[Earlier in this session]\n' + this.history.map((h) => `${h.role}: ${h.text}`).join('\n'));
     }
+    if (!this.previousId && this.steps && !this.steps.shown) {
+      context.push(`[Your plan: ${this.steps.list.map((s, i) => `${i + 1}. ${s}${i + 1 < this.steps.at ? ' (finished)' : i + 1 === this.steps.at ? ' (working on this)' : ''}`).join('  ')}]`);
+    }
     // Notes stay queued until a reply succeeds, so an interruption can't lose them.
     this.notesSent = this.sideNotes.length;
     context.push(...this.sideNotes.map((n) => `[${n}]`));
@@ -270,6 +315,36 @@ class Agent extends EventEmitter {
     return input;
   }
 
+  /**
+   * Compares the new picture with earlier ones. When the last commands got
+   * nowhere, says so plainly and points at another way, more firmly each time.
+   */
+  takeStock(shot) {
+    const acts = this.lastActs;
+    this.lastActs = [];
+    const last = this.looks.at(-1);
+    const seen = this.looks.filter((l) => difference(l, shot.look) < FAMILIAR).length;
+    if (shot.look) this.looks.push(shot.look);
+    if (this.looks.length > 24) this.looks.shift();
+    if (!acts.length && !this.failed) return '';
+    const still = !!acts.length && difference(last, shot.look) < SAME;
+    // Typing the same thing or clicking the same spot again only counts when it changes nothing new.
+    const circling = seen >= 3;
+    if (!still && !this.failed && !circling) {
+      this.stuck = 0;
+      return '';
+    }
+    this.stuck++;
+    this.failed = false;
+    const what = circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
+    if (this.stuck === 1) return what && `${what} Do not repeat it; use another route.`;
+    const nudge =
+      this.stuck === 2
+        ? 'Two tries in a row have not worked. Look for what is in the way (a pop-up, a sign-in or profile screen, a banner, a page still loading, the wrong window in front) and deal with that first, or switch method: press by name, the keyboard, a direct web address, the menu or search box, zoom in to aim.'
+        : `${this.stuck} tries in a row have not worked. Drop this approach completely. Write a new plan with a different route to the same goal, such as another app, site or address, closing the window and starting that part again, or searching the web for how it is done.`;
+    return `${what} ${nudge}`.trim();
+  }
+
   async turn() {
     const texts = this.inbox.splice(0);
     texts.forEach((t) => this.remember('user', t));
@@ -282,7 +357,14 @@ class Agent extends EventEmitter {
     const [shot] = await Promise.all([this.screen.grab(), this.socket.ready()]);
     if (this.halted) return true;
     if (this.generation !== this.socket.generation) this.forget(); // the socket was just reopened
-    const { effort, tier } = this.settings.pace();
+    const advice = this.takeStock(shot);
+    if (advice) {
+      this.lastReport = `${this.lastReport || ''} ${advice}`.trim();
+      if (texts.length) this.sideNotes.push(advice);
+    }
+    const { effort: usual, tier } = this.settings.pace();
+    // Quick by default; when the quick way fails, it is worth thinking first.
+    const effort = this.stuck >= 3 ? 'medium' : this.stuck >= 2 ? 'low' : usual;
     const custom = this.settings.get('instructions').trim();
 
     // On an interruption, give the reply a moment to end by itself, then walk away from it.
@@ -353,6 +435,9 @@ class Agent extends EventEmitter {
     this.pendingCall = call?.call_id || null;
     this.pendingImages = batch.images;
     this.lastReport = batch.report();
+    this.lastActs = batch.acts;
+    this.failed = batch.failed || false;
+    if (this.steps) this.steps.shown = true;
 
     if (!call) {
       const message = response.output.filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' ').trim();
@@ -370,7 +455,7 @@ class Agent extends EventEmitter {
     }
     if (batch.outcome && !batch.stopped) return true;
     this.interrupted = false;
-    if (batch.touched) await this.settle({ quiet: 110, max: batch.opened ? 3500 : 1100, expectChange: batch.opened }, signal);
+    if (batch.touched && !batch.settled) await this.settle({ quiet: 110, max: batch.opened ? 3500 : 1100, expectChange: batch.opened }, signal);
     return false;
   }
 
@@ -404,8 +489,15 @@ class Agent extends EventEmitter {
         inside(cmd.x, cmd.y);
         if (cmd.op === 'drag') inside(cmd.x2, cmd.y2);
       }
-      if (cmd.op !== 'key' || this.settings.get('approval') === 'always') await this.guard(cmd, at, signal);
-      if (cmd.op !== 'move') batch.touched = true;
+      cmd.points?.forEach((p) => inside(p.x, p.y));
+      const later = cmd.op === 'press' || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
+      if (!later) await this.guard(cmd, at, signal);
+      if (cmd.op !== 'move') {
+        batch.touched = true;
+        batch.settled = false;
+        batch.acts.push(cmd.op);
+        this.tried++;
+      }
     }
     const label = describe(cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', label);
@@ -421,6 +513,17 @@ class Agent extends EventEmitter {
         await sleep(45); // let focus land before any typing that follows
         break;
       }
+      case 'press': {
+        const hit = await this.findNamed(cmd.names, signal);
+        await this.guard({ op: 'click', x: hit.x, y: hit.y, mods: [], label: hit.name || hit.wanted }, (x, y) => ({ x, y }), signal);
+        await input.click(hit.x, hit.y, { signal });
+        this.granted = false;
+        await sleep(45);
+        break;
+      }
+      case 'stroke':
+        await input.stroke(cmd.points.map((p) => at(p.x, p.y)), signal);
+        break;
       case 'move': {
         const p = at(cmd.x, cmd.y);
         await input.glide(p.x, p.y, signal);
@@ -453,8 +556,9 @@ class Agent extends EventEmitter {
         this.granted = false;
         break;
       case 'open':
-        await this.open(cmd.target);
+        await this.open(cmd.target, null, signal);
         batch.opened = true;
+        batch.settled = true; // the wait below is enough
         // Anything after this in the same reply needs the new window.
         await this.settle({ quiet: 160, max: 3500, expectChange: true }, signal);
         break;
@@ -483,10 +587,26 @@ class Agent extends EventEmitter {
         batch.notes.push(`Saved to ${file} and copied to the clipboard.`);
         break;
       }
+      case 'plan':
+        this.steps = { list: cmd.steps, at: 1 };
+        this.emit('plan', { steps: cmd.steps, at: 1 });
+        break;
+      case 'step':
+        if (!this.steps) break;
+        this.steps.at = Math.max(1, Math.min(this.steps.list.length, cmd.index));
+        this.emit('plan', { steps: this.steps.list, at: this.steps.at });
+        break;
+      case 'style':
+        this.emit('style', { which: cmd.which, color: cmd.color, size: cmd.size, scale: cmd.scale });
+        break;
       case 'circle':
       case 'box':
       case 'arrow':
-      case 'note':
+      case 'line':
+      case 'pen':
+      case 'highlight':
+      case 'bubble':
+      case 'text':
         this.emit('draw', { ...cmd, shot: { w: shot.w, h: shot.h, displayId: shot.displayId } });
         break;
       case 'clear':
@@ -504,6 +624,7 @@ class Agent extends EventEmitter {
         const { yes, why } = this.settings.get('approval') === 'never' ? { yes: true } : await this.askApproval(cmd.text || 'Go ahead?');
         if (signal.aborted) throw new Aborted();
         if (!yes) {
+          this.refused = true;
           batch.halt(`The user did not approve${why ? ` (${why})` : ''}. Do not do it. Finish with done unless they asked for something else.`);
           return;
         }
@@ -514,6 +635,12 @@ class Agent extends EventEmitter {
       case 'done':
       case 'ask':
       case 'ignore':
+        // Giving up is only allowed once other routes have been tried too.
+        if (cmd.op !== 'ignore' && this.tried && !this.refused && this.pushes < 2 && GIVING_UP.test(cmd.text.replace(/’/g, "'")) && !NEEDS_USER.test(cmd.text)) {
+          this.pushes++;
+          this.stuck = Math.max(this.stuck, 2);
+          throw Object.assign(new Error(`Not said to the user yet: "${short(cmd.text, 120)}". Do not give up so soon. Think about what is in the way and try a clearly different route to the same goal. If the goal is in fact reached, say so with done.`), { pushedBack: true });
+        }
         batch.outcome = cmd.op;
         if (cmd.op === 'ignore') this.emit('caption', { kind: 'clear' });
         else if (cmd.text) {
@@ -551,6 +678,7 @@ class Agent extends EventEmitter {
     if (this.granted) return;
     const { yes, why } = await this.askApproval(question);
     if (signal.aborted) throw new Aborted();
+    if (!yes) this.refused = true;
     if (!yes) throw new Error(`the user did not approve it${why ? ` (${why})` : ''}; do not retry`);
     await this.yieldToUser(signal);
   }
@@ -575,12 +703,46 @@ class Agent extends EventEmitter {
     await this.yieldToUser(new AbortController().signal);
   }
 
-  async open(target) {
-    const url = toUrl(target);
-    if (url) return this.openUrl(url);
-    const app = this.apps.find(target);
-    if (!app) throw new Error(`no installed app is called "${target}"; try the Start menu or a website`);
+  async open(target, app = null, signal = null) {
+    // "youtube.com in chrome" names the browser as well.
+    const [, page, browser] = /^(\S+) (?:in|with|using) (.+)$/i.exec(target) || [null, target, null];
+    const url = toUrl(page);
+    if (url) {
+      const by = await this.browsers?.launch(browser, url).catch(() => null);
+      if (by) return this.raise(by, signal);
+      if (browser) throw new Error(`${browser} is not a browser on this PC; leave it out to use the usual one`);
+      return this.openUrl(url);
+    }
+    app = app || this.apps.find(target);
+    if (!app) throw new Error(`no installed app is called "${target}"; try its website, or the Start menu (key win, then type its name)`);
+    // Browsers start straight on a page instead of "Who's using Chrome?".
+    const by = keyFor(app.name) && (await this.browsers?.launch(app.name).catch(() => null));
+    if (by) return this.raise(by, signal);
     await this.apps.launch(app);
+  }
+
+  /** Windows may open a browser behind what is in front. Wait for its window and bring it forward. */
+  async raise({ exe }, signal) {
+    const { halts } = this;
+    for (let i = 0; i < 40 && !signal?.aborted && halts === this.halts; i++) {
+      const list = this.input.listWindows();
+      if (list.find((w) => w.front)?.exe === exe) return;
+      const w = i >= 4 && list.find((x) => x.exe === exe); // give it a moment to come up by itself
+      if (w) this.input.focusWindow(w.id);
+      await sleep(75);
+    }
+  }
+
+  /** A button or link in the front window, by the words on it. Waits a moment for it to appear. */
+  async findNamed(names, signal, tries = PRESS_TRIES) {
+    for (let i = 0; i < tries; i++) {
+      const hit = await this.uia.find(this.input.foreground(), names);
+      if (signal?.aborted) throw new Aborted();
+      if (hit?.many) throw new Error(`${hit.many} different things are called "${hit.wanted}"; click the right one by its position`);
+      if (hit) return hit;
+      if (i < tries - 1) await sleep(180);
+    }
+    throw new Error(`nothing called ${names.map((n) => `"${n}"`).join(' or ')} was found by name; click it by its position instead`);
   }
 
   watchUser(signal) {
@@ -606,4 +768,4 @@ class Agent extends EventEmitter {
   }
 }
 
-module.exports = { Agent, Batch, describe, MODEL, ApiError };
+module.exports = { Agent, Batch, describe, difference, GIVING_UP, NEEDS_USER, MODEL, ApiError };

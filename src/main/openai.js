@@ -104,11 +104,12 @@ class ResponsesSocket {
   }
 
   /** Streams one response. Resolves with the completed response object. */
-  async create(body, { onDelta, signal, onLate } = {}) {
+  async create(body, { onDelta, signal, onLate, aside } = {}) {
     const ws = await this.ready();
     if (signal?.aborted) throw new ApiError('aborted', 'aborted');
     // Requests on one lane queue up, so a new lane lets us abandon a stale one.
-    const lane = `lane-${this.lane % 24}`;
+    // An aside runs next to the main job, in a lane of its own.
+    const lane = aside ? `aside-${(this.asides = (this.asides || 0) + 1) % 6}` : `lane-${this.lane % 24}`;
     return new Promise((resolve, reject) => {
       const handlers = this.handlers;
       let quiet;

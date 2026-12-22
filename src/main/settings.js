@@ -11,6 +11,10 @@ const DEFAULTS = {
   micId: '',
   voice: 'natural', // natural | windows | off
   accent: '#FFB020',
+  inkSize: 21, // text that Bob writes on the screen, in pixels
+  inkColour: '', // empty for Bob's own colour
+  town: '', // for the weather; empty to go by the clock's time zone
+  units: 'auto', // auto | c | f
   budget: 1,
   instructions: '',
   launchAtLogin: false,

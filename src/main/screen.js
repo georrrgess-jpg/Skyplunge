@@ -97,8 +97,8 @@ class Screen {
     const base = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
     try {
       await this.ensure(display);
-      const bytes = await this.call('frame', { w, h });
-      return { ...base, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
+      const { bytes, look } = await this.call('frame', { w, h });
+      return { ...base, look, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
     } catch (e) {
       console.error('Live capture failed, using a still:', e.message);
       this.live = null;

@@ -1,10 +1,12 @@
 import { Bob } from './bob.js';
+import { THEMES, applyTheme } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
-const bob = new Bob($('bob'), { size: 210 });
+const bob = new Bob($('bob'), { size: 270 });
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const COLOURS = { Amber: '#FFB020', Coral: '#FF8A65', Rose: '#FF8FB1', Mint: '#5FD9A0', Sky: '#62BDFF', Lilac: '#B79CFF' };
+const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
+const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units'];
 const HELP = {
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that he talks', windows: 'The voice built into Windows. Free, but he can’t hear you while he talks', off: 'Text only' },
   pace: { fast: 'Quickest replies', careful: 'Thinks before each step. Slower, better at fiddly tasks', saver: 'About half the cost, a little slower' },
@@ -14,7 +16,7 @@ let current = {};
 
 function show(s) {
   current = { ...current, ...s };
-  document.documentElement.style.setProperty('--bob', current.accent);
+  applyTheme(current.accent);
   bob.accent = current.accent;
   $('combo').textContent = pretty(current.shortcut);
   $('shortcut').textContent = pretty(current.shortcut);
@@ -23,15 +25,22 @@ function show(s) {
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
   if (current.version) $('version').textContent = `Bob ${current.version}`;
   for (const id of ['launchAtLogin']) $(id).checked = current[id];
-  for (const id of ['budget', 'instructions']) if (document.activeElement !== $(id)) $(id).value = current[id];
-  for (const id of ['voice', 'pace', 'mouse', 'approval']) {
+  for (const id of ['budget', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
+  if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
+  for (const id of CHOICES) {
     for (const b of $(id).children) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', b.dataset.v === current[id]);
     }
     if (HELP[id]) $(`${id}Help`).textContent = HELP[id][current[id]];
   }
-  for (const b of $('accent').children) b.setAttribute('aria-pressed', b.dataset.v === current.accent);
+  for (const b of $('accent').children) b.setAttribute('aria-checked', b.dataset.v === current.accent);
+  for (const b of $('inkColour').children) b.setAttribute('aria-pressed', b.dataset.v === (current.inkColour || ''));
+  const ink = current.inkColour || current.accent || THEMES[0].a;
+  const [red, green, blue] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+  $('sample').style.setProperty('--fill', ink);
+  $('sample').style.setProperty('--on', red * 0.299 + green * 0.587 + blue * 0.114 > 128 ? '#241138' : '#fff');
+  $('sample').style.fontSize = `${current.inkSize}px`;
 }
 
 const pretty = (s = '') => s.replace('Control', 'Ctrl').split('+').join(' + ');
@@ -47,22 +56,35 @@ async function set(patch) {
   return null;
 }
 
-for (const [name, v] of Object.entries(COLOURS)) {
-  const b = document.createElement('button');
-  b.style.setProperty('--c', v);
-  b.dataset.v = v;
-  b.title = name;
-  b.setAttribute('aria-label', name);
-  b.onclick = () => (set({ accent: v }), cheer());
-  $('accent').append(b);
+for (const { name, a, b, c } of THEMES) {
+  const el = document.createElement('button');
+  for (const [k, v] of Object.entries({ a, b, c })) el.style.setProperty(`--${k}`, v);
+  el.dataset.v = a;
+  el.textContent = name;
+  el.setAttribute('role', 'radio');
+  el.onclick = () => (set({ accent: a }), cheer());
+  $('accent').append(el);
 }
-for (const id of ['voice', 'pace', 'mouse', 'approval']) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
+for (const [name, v] of Object.entries(INKS)) {
+  const el = document.createElement('button');
+  el.style.setProperty('--c', v || 'var(--flow)');
+  el.dataset.v = v;
+  el.title = name;
+  el.setAttribute('aria-label', name);
+  el.onclick = () => set({ inkColour: v });
+  $('inkColour').append(el);
+}
+for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
 for (const id of ['launchAtLogin']) $(id).onchange = (e) => set({ [id]: e.target.checked });
 $('budget').onchange = (e) => {
   const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
   e.target.value = v;
   set({ budget: v });
 };
+$('inkSize').oninput = (e) => show({ inkSize: Number(e.target.value) });
+$('inkSize').onchange = (e) => set({ inkSize: Number(e.target.value) });
+$('town').onchange = (e) => set({ town: e.target.value.trim() });
+$('openMeteo').onclick = (e) => (e.preventDefault(), call('weatherPage'));
 $('instructions').onchange = (e) => set({ instructions: e.target.value });
 $('micId').onchange = (e) => set({ micId: e.target.value });
 
@@ -113,13 +135,15 @@ async function listMics() {
   $('micId').value = current.micId || '';
 }
 
-addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 150) / 320, (e.clientY - 230) / 260));
+addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 165) / 340, (e.clientY - 250) / 280));
 bobApi.on('settings', show);
 bobApi.on('level', (l) => (bob.level = l));
 show(await call('get'));
+bob.setState('wave');
+setTimeout(() => bob.setState('ready'), 2200);
 if (current.onboarded) {
   $('hello').textContent = 'Hey, it’s Bob.';
-  $('intro').textContent = 'Try “open Spotify”, “show me how to crop this” or “find me a flight to Montreal”.';
+  $('intro').textContent = 'Try “open YouTube in Chrome”, “what’s the weather?” or “draw me a cat”.';
 }
 navigator.mediaDevices.addEventListener('devicechange', listMics);
 listMics();

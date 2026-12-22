@@ -9,6 +9,7 @@
 </head>
 <body>
   <aside>
+    <div class="blob one"></div><div class="blob two"></div>
     <div class="drag"></div>
     <canvas id="bob"></canvas>
     <h1 id="hello">Hi, I’m Bob.</h1>
@@ -28,6 +29,15 @@
         </div>
         <p class="note" id="keyNote">Encrypted on this PC and sent only to OpenAI. <button type="button" class="link" id="getKey">Get a key</button></p>
       </form>
+    </section>
+
+    <section>
+      <h2>Look</h2>
+      <div class="themes" id="accent" role="radiogroup" aria-label="Bob’s colours"></div>
+      <div class="stage" id="stage" aria-hidden="true"><div class="sample" id="sample">I write like this</div></div>
+      <label class="line"><span>Text I put on your screen<small>Or just say “make your text bigger”</small></span>
+        <span class="range"><i class="s">A</i><input type="range" id="inkSize" min="14" max="60" step="1"><i class="l">A</i></span></label>
+      <div class="line"><span>Its colour</span><div class="inks" id="inkColour"></div></div>
     </section>
 
     <section>
@@ -52,8 +62,15 @@
     </section>
 
     <section>
-      <h2>Look and launch</h2>
-      <div class="line"><span>Colour</span><div class="swatches" id="accent"></div></div>
+      <h2>Weather</h2>
+      <label class="line"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button></small></span>
+        <input id="town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
+      <div class="line"><span>Temperature</span>
+        <div class="seg" id="units" role="radiogroup" aria-label="Temperature"><button data-v="auto">Automatic</button><button data-v="c">°C</button><button data-v="f">°F</button></div></div>
+    </section>
+
+    <section>
+      <h2>Launch</h2>
       <div class="line"><span>Wake shortcut</span><button class="secondary" id="shortcut"></button></div>
       <label class="line"><span>Start with Windows</span><input type="checkbox" class="switch" id="launchAtLogin"></label>
     </section>

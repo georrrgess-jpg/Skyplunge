@@ -50,6 +50,17 @@ function thumb() {
   return tctx.getImageData(0, 0, 96, 54).data;
 }
 
+// A small grey copy of each picture sent to the model, to tell whether anything changed since.
+const grey = new OffscreenCanvas(192, 108);
+const gctx = grey.getContext('2d', { willReadFrequently: true, alpha: false });
+function look() {
+  gctx.drawImage(work, 0, 0, 192, 108);
+  const d = gctx.getImageData(0, 0, 192, 108).data;
+  const out = new Uint8Array(192 * 108);
+  for (let i = 0; i < out.length; i++) out[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+  return out;
+}
+
 // Share of the picture that visibly differs.
 function changed(a, b) {
   let n = 0;
@@ -81,7 +92,11 @@ async function settle({ quiet = 110, max = 1100, expectChange = false }) {
 const calls = {
   open: openScreen,
   close: closeScreen,
-  frame: ({ w, h }) => encode(0, 0, video.videoWidth, video.videoHeight, w, h),
+  frame: async ({ w, h }) => {
+    const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
+    const seen = look(); // before the canvas is reused
+    return { bytes: await drawn, look: seen };
+  },
   png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
   crop: ({ x, y, w, h }) => {
     need();

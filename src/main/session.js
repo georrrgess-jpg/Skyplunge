@@ -6,15 +6,21 @@ const { plan, planEarly, careFor, isStop, isUnfinished, clean } = require('./loc
 const { findWindow, isBrowser } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
+const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
+const { clampSize } = require('./ink');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
+const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
+// Titles of pages that stand between you and the page you asked for.
+const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|welcome to|before you continue|make .{2,12} your own|set up|consent|verify|google chrome$|chrome$|microsoft edge$)/i;
+const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Session extends EventEmitter {
-  constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice }) {
+  constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
     super();
-    Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice });
+    Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather });
     this.active = false;
     this.muted = false;
     this.cost = 0;
@@ -35,6 +41,7 @@ class Session extends EventEmitter {
     this.stt.patience = (t) => {
       if (this.agent.approval) return null; // a yes must be the whole answer
       if (this.agent.running || this.held) return 110;
+      if (smallTalk(t)) return PATIENCE.now;
       const p = plan(t, this.env);
       const wait = PATIENCE[careFor(p)];
       return p.complete || wait === null ? wait : 110;
@@ -42,11 +49,19 @@ class Session extends EventEmitter {
 
     agent.on('cost', (usd) => this.addCost(usd));
     agent.on('state', (state, detail) => this.setState(state, detail));
-    agent.on('caption', (c) => this.emit('caption', c));
+    agent.on('caption', (c) => {
+      this.asked = c.kind === 'ask';
+      this.emit('caption', c);
+    });
+    agent.on('plan', (p) => this.emit('plan', p));
+    agent.on('style', (s) => this.emit('style', s));
     agent.on('approval', (a) => this.emit('approval', a));
     agent.on('approval-end', () => this.emit('approval', null));
-    agent.on('draw', (d) => this.emit('draw', d));
-    agent.on('clear', () => this.emit('clear'));
+    agent.on('draw', (d) => {
+      this.inked = true;
+      this.emit('draw', d);
+    });
+    agent.on('clear', () => this.wipe());
     agent.on('error', (e) => this.fail(e));
     agent.on('finished', () => this.active && this.setState('ready'));
     input.on('panic', () => this.stopEverything());
@@ -54,7 +69,13 @@ class Session extends EventEmitter {
     this.env = {
       findApp: (n) => this.apps.find(n, 80),
       findWindow: (n, exact) => findWindow(this.input.listWindows(), n, exact),
+      inked: () => this.inked,
     };
+  }
+
+  wipe() {
+    this.inked = false;
+    this.emit('clear');
   }
 
   resetSpeech() {
@@ -80,6 +101,9 @@ class Session extends EventEmitter {
     if (this.active) return;
     this.active = true;
     this.cost = 0;
+    this.lastTalk = Date.now();
+    this.asked = false; // Bob is waiting for an answer
+    this.chatted = false; // the last thing he did was answer a question
     this.resetSpeech();
     this.agent.resetSession();
     this.input.speed = this.settings.get('mouse');
@@ -109,6 +133,7 @@ class Session extends EventEmitter {
   end() {
     if (!this.active) return;
     this.epoch++;
+    this.answering?.abort();
     this.agent.halt();
     this.active = false;
     this.resetSpeech();
@@ -117,7 +142,7 @@ class Session extends EventEmitter {
     this.input.stopWatching();
     this.screen.release();
     this.emit('approval', null);
-    this.emit('clear');
+    this.wipe();
     this.emit('state', { state: 'off', detail: '' });
   }
 
@@ -130,8 +155,9 @@ class Session extends EventEmitter {
     this.held = null;
     clearTimeout(this.holdTimer);
     this.voice?.stop();
+    this.answering?.abort();
     this.agent.halt();
-    this.emit('clear');
+    this.wipe();
     if (wasBusy) this.emit('caption', { kind: 'done', text: 'Stopped.', voice: '' });
     this.setState('ready');
   }
@@ -148,6 +174,7 @@ class Session extends EventEmitter {
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
     this.voice?.stop(); // never talk over the user
+    if (this.answering) this.answering.hushed = true;
     if (!this.agent.running) {
       this.screen.followCursor();
       this.screen.ensure().catch(() => {});
@@ -184,6 +211,8 @@ class Session extends EventEmitter {
     // Act while listening: "open Chrome and..." opens Chrome mid-sentence.
     if (this.agent.running || this.held || (this.speaking && this.spoken.length)) return;
     if (this.agent.approval) return;
+    const sky = /weather|rain|snow|umbrella|cold|hot|warm|temperature|forecast/i.test(text) && weatherQuestion(text);
+    if (sky) this.weather?.prepare(sky); // the forecast is here by the time the question is over
     let fresh = planEarly(text, this.env).slice(this.early.length);
     // Nothing that will need a yes may start before the sentence is over.
     if (this.settings.get('approval') === 'always') {
@@ -226,7 +255,7 @@ class Session extends EventEmitter {
       this.held = null;
     }
     this.emit('transcript', { text, final: true });
-    if (!text || !clean(text)) return;
+    if (!text || !(clean(text) || smallTalk(text))) return;
     // "Open the..." and a breath: wait for the rest instead of guessing.
     if (!this.agent.approval && !this.agent.running && !this.early.length && isUnfinished(text)) {
       turn.outcome = 'held';
@@ -285,9 +314,19 @@ class Session extends EventEmitter {
       return this.agent.send(text);
     }
     if (isStop(text)) return this.stopEverything();
+    const wasAsked = this.asked, wasChat = this.chatted;
+    this.asked = this.chatted = false;
+    this.request = (this.request || 0) + 1;
     const early = this.early;
     this.early = [];
-    if (this.agent.running) return this.agent.send(text);
+    if (this.agent.running) {
+      const handled = !early.length && this.quick(text, { spoken, aside: true });
+      if (!(handled && (await handled))) this.agent.send(text);
+      return;
+    }
+    this.answering?.abort();
+    const handled = !early.length && this.quick(text, { spoken, wasAsked, wasChat });
+    if (handled && (await handled)) return;
 
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
@@ -317,11 +356,145 @@ class Session extends EventEmitter {
       this.agent.remember('user', text);
       this.agent.remember('bob', done.map((s) => s.note).join('; '));
       this.emit('caption', { kind: 'done', text: done.at(-1)?.answer || phrase(done.map((s) => s.note)), voice: done.at(-1)?.answer || '' });
-      return this.setState('ready');
+      this.lastTalk = Date.now();
+      this.setState('ready');
+      const page = done.at(-1);
+      if (page?.kind === 'open' && page.target.startsWith('http')) this.clearTheWay(page, text);
+      return;
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
     this.agent.send(text);
+  }
+
+  // --- quick answers ------------------------------------------------------
+  /**
+   * Answers what needs no hands: greetings, sums, the weather, general questions.
+   * @param aside true while a job is running, which such an answer must not disturb
+   * @returns true when it has been dealt with (or a promise of that, for the weather)
+   */
+  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false }) {
+    const now = Date.now();
+    // A greeting nobody addressed to Bob may be for someone in the room, so the model decides.
+    const forBob = !spoken || /\b(?:bob|skydive)\b/i.test(text) || now - this.lastTalk < TALKING_MS;
+    const chat = smallTalk(text, { recent: now - this.lastTalk < TALKING_MS });
+    const ready = (chat && forBob && !wasAsked && chat) || sums(text);
+    if (ready) {
+      this.say(text, ready, { stock: !!chat, aside });
+      return true;
+    }
+    const sky = this.weather && weatherQuestion(text);
+    if (sky) return this.sky(text, sky, aside);
+    if (aside || wasAsked || !this.chat) return false;
+    if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
+    this.answer(text);
+    return true;
+  }
+
+  async sky(text, question, aside) {
+    const { epoch, request } = this;
+    if (!aside) this.setState('thinking', 'Checking the weather');
+    const report = await this.weather.answer(question).catch((e) => void console.error('Weather:', e.message));
+    if (epoch !== this.epoch || request !== this.request || !this.active) return true; // something else came up
+    if (report) this.say(text, report, { aside });
+    else if (aside) return false;
+    else this.answer(text); // the model can search the web for it
+    return true;
+  }
+
+  /** Shows and speaks an answer that is already complete. */
+  say(question, { answer, card, mood }, { stock = false, aside = false } = {}) {
+    this.lastTalk = Date.now();
+    this.told(question, answer);
+    this.emit('caption', { kind: 'done', text: answer, card, mood, stock });
+    if (!aside && !this.agent.running) this.setState('ready');
+  }
+
+  /** Lets the model know later what was said without it. */
+  told(question, answer) {
+    this.agent.remember('user', question);
+    this.agent.remember('bob', answer);
+    if (this.agent.previousId) this.agent.note(`Meanwhile the user asked “${question}” and Bob answered “${answer}”`);
+  }
+
+  /** A question for the model's knowledge. It is spoken sentence by sentence as it is written. */
+  async answer(text) {
+    const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false }));
+    const { signal } = ctl;
+    this.busy = (this.busy || 0) + 1;
+    this.emit('caption', { kind: 'clear' });
+    this.setState('thinking', 'Thinking');
+    let next = null;
+    try {
+      if (!(await this.agent.withinBudget()) || signal.aborted) return;
+      const { outcome, text: reply } = await this.chat.ask(text, {
+        signal,
+        onText: (t) => !signal.aborted && this.emit('caption', { kind: 'stream', text: t }),
+        onSentence: (t, first) => !signal.aborted && !ctl.hushed && this.emit('speak', { text: t, more: !first }),
+        onCost: (usd) => this.addCost(usd, true),
+      });
+      if (signal.aborted) return;
+      if (outcome === 'answered') {
+        this.told(text, reply);
+        this.lastTalk = Date.now();
+        this.chatted = true;
+        this.emit('caption', { kind: 'done', text: reply, voice: '' });
+      } else if (outcome === 'screen') next = text;
+      else this.emit('caption', { kind: 'clear' });
+    } catch (e) {
+      if (signal.aborted) return;
+      if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e);
+      next = text;
+    } finally {
+      this.busy--;
+      if (this.answering === ctl) {
+        this.answering = null;
+        if (!next && this.state === 'thinking' && !this.agent.running) this.setState('ready');
+      }
+    }
+    if (next) this.agent.send(next);
+  }
+
+  /**
+   * After opening a page: if a sign-in, profile or consent screen turned up
+   * instead, step past it, and call in the model when that isn't enough.
+   */
+  async clearTheWay(step, text) {
+    const { epoch, request } = this;
+    const current = () => this.active && epoch === this.epoch && request === this.request && !this.agent.running;
+    const site = new URL(step.target).hostname.replace(/^www\./, '').split('.').at(-2);
+    const front = () => this.input.listWindows().find((w) => w.front);
+    let blocked = 0, pressed = false;
+    for (const end = Date.now() + 7000; Date.now() < end; ) {
+      await sleep(200);
+      if (!current()) return;
+      const w = front();
+      if (!w || !isBrowser(w)) continue;
+      if (!IN_THE_WAY.test(w.title.trim())) {
+        if (w.title.toLowerCase().includes(site)) return;
+        blocked = 0;
+        continue;
+      }
+      if (++blocked < 4) continue;
+      if (!pressed) {
+        pressed = true;
+        blocked = 0;
+        try {
+          const hit = await this.agent.findNamed(WAY_OUT, undefined, 2);
+          if (!current()) return;
+          await this.agent.vet(`Pressing “${hit.name}”`);
+          if (!current()) return;
+          this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
+          await this.input.click(hit.x, hit.y);
+          continue;
+        } catch (e) {
+          if (e.refused) return;
+        }
+        if (!current()) return;
+      }
+      this.agent.note(`Bob opened ${step.target}${step.browser ? ` in ${step.browser}` : ''}, but a screen titled “${w.title.slice(0, 80)}” is in the way. Get past it so that the user ends up on the page they asked for, then finish with done`);
+      return this.agent.send(text);
+    }
   }
 
   /** Runs shortcuts one after another. Stops at the first that fails. */
@@ -435,8 +608,23 @@ class Session extends EventEmitter {
     } else if (step.kind === 'focus') await this.bring(step.window);
     else if (step.kind === 'close') input.closeWindow(step.window);
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false);
-    else if (step.kind === 'open') await (step.app ? this.apps.launch(step.app) : this.agent.open(step.target));
-    else if (step.kind === 'clear') this.emit('clear');
+    else if (step.kind === 'open') await this.agent.open(step.browser ? `${step.target} in ${step.browser}` : step.target, step.app);
+    else if (step.kind === 'clear') this.wipe();
+    else if (step.kind === 'style') {
+      this.emit('style', { ...step.style, which: step.which });
+      if (step.keep) {
+        const { color, size, scale = 1 } = step.style;
+        const patch = { inkSize: Math.min(76, clampSize(size || this.settings.get('inkSize') * scale)) };
+        if (color) patch.inkColour = color;
+        this.emit('prefer', patch);
+      }
+    } else if (step.kind === 'ink') {
+      this.inked = true;
+      this.emit('draw', { op: 'text', x: 0.5, y: 0.42, size: 64, ...step.style, label: step.label, shot: { w: 1, h: 1 } });
+    } else if (step.kind === 'town') {
+      this.emit('prefer', { town: step.name });
+      step.note = step.answer = `Got it, I’ll use ${step.name} for the weather.`;
+    }
     else if (step.kind === 'screenshot') await this.saveScreenshot();
     else if (step.kind === 'time') step.note = step.answer = `It’s ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
     else if (step.kind === 'date') step.note = step.answer = `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.`;

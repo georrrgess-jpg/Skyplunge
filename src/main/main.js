@@ -13,9 +13,13 @@ const { ResponsesSocket, checkKey } = require('./openai');
 const { Agent } = require('./agent');
 const { Session } = require('./session');
 const { Voice } = require('./voice');
+const { Browsers } = require('./browsers');
+const { Weather, townFromZone } = require('./weather');
+const { Chat } = require('./chat');
+const { LINES } = require('./quick');
 
 const ROOT = path.join(__dirname, '..', '..');
-const ISLAND = { width: 600, height: 460 };
+const ISLAND = { width: 620, height: 560 };
 const isWin = process.platform === 'win32';
 
 if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
@@ -101,9 +105,9 @@ function placeAll() {
 function openSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) return settingsWindow.show(), settingsWindow.focus();
   settingsWindow = makeWindow('settings', {
-    width: 940, height: 680, minWidth: 780, minHeight: 540, title: 'Bob settings', backgroundColor: '#16120e',
+    width: 1000, height: 740, minWidth: 820, minHeight: 560, title: 'Bob settings', backgroundColor: '#1a1230',
     icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
-    ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#b8a994', height: 40 } } : {}),
+    ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#d6cbf0', height: 40 } } : {}),
   });
   settingsWindow.once('ready-to-show', () => settingsWindow.show());
 }
@@ -205,24 +209,31 @@ function wire() {
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
     tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
   });
-  for (const ch of ['hearing', 'transcript', 'approval', 'cost']) talk.on(ch, (v) => send(island, ch, v));
+  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan']) talk.on(ch, (v) => send(island, ch, v));
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
     if (line) speaker.say(line, { stock: c.stock });
   });
+  talk.on('speak', ({ text, more }) => speaker.say(text, { more }));
+  talk.on('prefer', (patch) => {
+    settings.set(patch);
+    broadcastSettings();
+  });
   talk.on('approval', (a) => a && speaker.say(a.question, { urgent: true }));
   speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
   speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
   speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));
-  speaker.on('windows', (text) => send(island, 'voice', { op: 'windows', text }));
+  speaker.on('windows', (text, more) => send(island, 'voice', { op: 'windows', text, more }));
   speaker.on('cost', (usd) => talk.addCost(usd, true));
   talk.on('clear', () => send(overlay, 'clear'));
+  talk.on('style', (s) => send(overlay, 'style', s));
   talk.on('draw', (d) => {
     const display = screen.getAllDisplays().find((x) => x.id === d.shot.displayId) || eyes.current();
     if (overlay.getBounds().x !== display.bounds.x || overlay.getBounds().y !== display.bounds.y) overlay.setBounds(overlayBounds(display));
     const kx = display.bounds.width / d.shot.w, ky = display.bounds.height / d.shot.h;
-    send(overlay, 'draw', { op: d.op, label: d.label, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx });
+    const { op, label, color, size, fill, thick } = d;
+    send(overlay, 'draw', { op, label, color, size, fill, thick, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })) });
   });
   input.on('glide', (g) => {
     if (hovering) {
@@ -278,7 +289,7 @@ function wire() {
   });
   onCapture('error', (message) => talk.active && send(island, 'caption', { kind: 'error', text: message }));
   ipcMain.on('overlay:ready', () => {
-    send(overlay, 'settings', settings.view());
+    send(overlay, 'settings', { ...settings.view(), visible: !isWin });
     overlay.showInactive();
   });
 }
@@ -294,7 +305,7 @@ function registerShortcut(accel) {
 }
 
 function broadcastSettings() {
-  for (const w of [island, overlay, settingsWindow]) send(w, 'settings', settings.view());
+  for (const w of [island, overlay, settingsWindow]) send(w, 'settings', { ...settings.view(), visible: !isWin });
 }
 
 function wireSettings() {
@@ -303,7 +314,7 @@ function wireSettings() {
       if (e.sender !== settingsWindow?.webContents) throw new Error('not allowed');
       return fn(data);
     });
-  handle('get', () => ({ ...settings.view(), version: app.getVersion() }));
+  handle('get', () => ({ ...settings.view(), version: app.getVersion(), guessedTown: townFromZone().town }));
   handle('set', (patch) => {
     if (patch.shortcut && patch.shortcut !== settings.get('shortcut') && !registerShortcut(patch.shortcut)) {
       registerShortcut(settings.get('shortcut'));
@@ -347,6 +358,7 @@ function wireSettings() {
     settingsWindow.close();
     return wake();
   });
+  handle('weatherPage', () => shell.openExternal('https://open-meteo.com/'));
   handle('keysPage', () => shell.openExternal('https://platform.openai.com/api-keys'));
 }
 
@@ -395,13 +407,19 @@ app.whenReady().then(async () => {
   socket = new ResponsesSocket(() => settings.key());
   input.sameScreen = (a, b) => screen.getDisplayNearestPoint(toDip(a)).id === screen.getDisplayNearestPoint(toDip(b)).id;
   const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
-  agent = new Agent({ composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
+  const browsers = new Browsers();
+  browsers.load();
+  agent = new Agent({ browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
   speaker = new Voice({
     getKey: () => settings.key(),
     mode: () => (voice ? settings.get('voice') : 'off'), // quiet when you type instead of talk
     dir: path.join(app.getPath('userData'), 'voice'),
+    lines: LINES,
   });
-  talk = new Session({ agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
+  const home = () => (settings.get('town') ? { town: settings.get('town') } : townFromZone());
+  const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
+  const chat = new Chat({ socket, settings, history: () => agent.history, place: () => ({ city: home().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+  talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
 
   wire();
   wireSettings();
@@ -431,5 +449,5 @@ app.whenReady().then(async () => {
   registerShortcut(settings.get('shortcut'));
   apps.load();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
-  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
 });

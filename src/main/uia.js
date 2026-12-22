@@ -5,6 +5,10 @@ const { Worker } = require('worker_threads');
 // UIA control types that a person would press: button, hyperlink, menu item, split button.
 const PRESSABLE = new Set([50000, 50005, 50011, 50031]);
 
+// Also worth clicking when they carry the name asked for: check box, combo box, edit box,
+// list item, radio button, tab, text, tree item, picture, group and custom parts of web pages.
+const CLICKABLE = new Set([...PRESSABLE, 50002, 50003, 50004, 50007, 50013, 50019, 50020, 50024, 50006, 50025, 50026]);
+
 class Uia {
   constructor() {
     this.pending = new Map();
@@ -68,6 +72,27 @@ class Uia {
   async tabs(hwnd, info) {
     const r = await this.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, 900);
     return Array.isArray(r) ? r : [];
+  }
+
+  /**
+   * The thing in a window that goes by one of these names, tried in order.
+   * @returns the one match, null when there is none, or { many: n } when it isn't clear which
+   */
+  async find(hwnd, names) {
+    for (const partly of [false, true]) {
+      const all = await this.ask({ kind: 'named', hwnd, names, partly }, 1500);
+      if (!Array.isArray(all)) return null;
+      // Half a name is only good enough for a real button.
+      const hits = all.filter((e) => (partly ? PRESSABLE : CLICKABLE).has(e.type) && (!partly || e.name.length < 60));
+      if (!hits.length) continue;
+      // A button and the text inside it are one thing.
+      hits.sort((a, b) => PRESSABLE.has(b.type) - PRESSABLE.has(a.type));
+      const apart = hits.filter((e, i) => !hits.slice(0, i).some((o) => Math.abs(o.x - e.x) <= o.w / 2 + 2 && Math.abs(o.y - e.y) <= o.h / 2 + 2));
+      const best = apart.filter((e) => PRESSABLE.has(e.type));
+      if (best.length === 1 || apart.length === 1) return best[0] || apart[0];
+      return { many: apart.length, wanted: hits[0].wanted };
+    }
+    return null;
   }
 
   /** true, false, or null when Windows can't say. */

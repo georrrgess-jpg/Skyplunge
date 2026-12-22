@@ -3,6 +3,8 @@
 // no model call, so they take milliseconds and cost nothing. Several can be
 // chained: "take a screenshot and paste it into the chat".
 const { toUrl } = require('./apps');
+const { keyFor } = require('./browsers');
+const { spokenStyle } = require('./ink');
 
 const FILLER = /^(?:(?:hey|hi|ok|okay|yo|um|uh|so|alright|please|bob|can you|could you|would you|will you|just|now|also|then|quickly|go ahead and|i want you to|i need you to|i'd like you to|let's)[,.!]?\s+)+/i;
 
@@ -100,6 +102,14 @@ const NOT_A_NAME = /\b(and|then|in|on|with|to|new|file|link|first|second|next|th
 const GENERIC = /^(?:link|file|files|task|tasks|phone|media|player|video|image|picture|photo|document|email|mail|message|page|folder|game|app|web|control|center|panel|tool|tools|editor|viewer|recorder|voice|sound|remote|connection|desktop|quick|support|help|home|search|security|update|user|cloud|one|project|report|list|item|result|article|post|chat|call|meeting|invite|attachment|download|menu|start|sheet|slide|presentation|notes?|new|first|last|next)$/i;
 
 function opener(raw, { findApp }) {
+  if (raw.length > 60) return null;
+  // "YouTube in Chrome" goes straight to the page, in that browser.
+  const inside = /^(.+?) (?:in|on|with|using|inside) ((?:the |my )?(?:google |microsoft |mozilla )?(?:chrome|edge|brave|vivaldi|firefox)(?: browser)?)$/i.exec(raw);
+  if (inside) {
+    const site = siteFor(inside[1]) || toUrl(bare(inside[1]).replace(/ dot /g, '.'));
+    if (!site || !findApp(keyFor(inside[2]))) return null;
+    return openStep(bare(inside[1]).replace(/^\w/, (c) => c.toUpperCase()), { target: site, browser: keyFor(inside[2]) });
+  }
   if (raw.length > 40) return null;
   const name = bare(raw);
   if (name.length < 2) return null;
@@ -115,7 +125,7 @@ function opener(raw, { findApp }) {
 function matchClause(text, env) {
   const t = clean(text);
   if (!t || t.length > 160) return null;
-  const { findApp, findWindow } = env;
+  const { findApp, findWindow, inked } = env;
 
   for (const [re, combo, note, options] of KEYS) if (re.test(t)) return [{ kind: 'key', combo, note, ...options }];
 
@@ -174,7 +184,24 @@ function matchClause(text, env) {
     return [paste];
   }
 
-  if (/^(?:clear|remove|hide) (?:the |all |your |those |these )*(?:drawings?|annotations?|circles?|arrows?|notes?|screen)$/i.test(t)) return [{ kind: 'clear', note: 'Cleared' }];
+  if (/^(?:clear|remove|hide|erase|wipe|get rid of) (?:the |all |of |your |those |these |that |my )*(?:drawings?|annotations?|circles?|arrows?|notes?|bubbles?|writing|doodles?|screen)(?: (?:off|from) (?:the |my )?screen)?$/i.test(t)) return [{ kind: 'clear', note: 'Cleared' }];
+  // Bob's own writing on the screen: "make it bigger", "change the colour to blue".
+  m = /^make (your|bob's|that|the|those|these|it|them|this)? ?(text|bubbles?|writing|words?|letters|font|drawings?|notes?|lines?|circles?|arrows?)? ?(?:to be |be )?(.{3,40})$/i.exec(t) || /^change (your|bob's|that|the|its|their|those|these|this)? ?(text|bubbles?|writing|drawings?|notes?|lines?|circles?|arrows?)?(?:'s)? ?(?:colou?r|size|text size|font size)? ?to (.{3,40})$/i.exec(t);
+  if (m && (m[1] || m[2])) {
+    const lasting = /\b(?:from now on|always|by default|every time)\b/i;
+    const style = spokenStyle(m[3].replace(lasting, ''));
+    const yours = /^(your|bob's)$/i.test(m[1] || '');
+    const there = inked?.();
+    if (style && (there || (yours && m[2]))) return [{ kind: 'style', style, which: /^(?:text|bubbles?|writing|words?|letters|font|notes?)$/i.test(m[2] || '') || (yours && !m[2]) ? 'words' : /s$/i.test(m[2] || '') || /^(?:those|these|them)$/i.test(m[1] || '') ? 'all' : 'last', keep: yours || lasting.test(m[3]), note: there ? 'Changed it' : 'I’ll write like that from now on' }];
+  }
+  m = /^(?:write|display) (.{1,80}?)(?: in (.{3,30}?))? (?:on|across) (?:my |the )?screen(?: in (.{3,30}))?$/i.exec(t);
+  if (m && !/^(?:an?|the|my|some|this|that|these|something|your|his|her|what|down|it|me|in|about|out) /i.test(`${m[1]} `)) {
+    const said = m[2] || m[3];
+    const style = said ? spokenStyle(said) : {};
+    if (style) return [{ kind: 'ink', label: m[1].replace(/^["“]|["”]$/g, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()), style, note: 'There you go' }];
+  }
+  m = /^(?:my (?:town|city|home ?town|location) is|set my (?:town|city|location) to) ([\p{L}][\p{L} .,'-]{1,40})$/iu.exec(t);
+  if (m) return [{ kind: 'town', name: m[1].replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()) }];
   if (/^(?:what time is it|what's the time|what is the time|tell me the time)(?: (?:right )?now)?$/i.test(t)) return [{ kind: 'time' }];
   if (/^(?:what's|what is) (?:the date|today's date|the date today)$/i.test(t) || /^what day is it(?: today)?$/i.test(t)) return [{ kind: 'date' }];
 
@@ -195,7 +222,7 @@ function matchClause(text, env) {
   m = /^(?:google|search (?:google|the web|online|the internet) for|look up) (.{2,120})$/i.exec(t);
   if (m) return [searchStep(m[1], SEARCHES.google)];
 
-  m = /^(?:open|launch|start|open up|pull up|bring up|fire up)(?: up)? (.{2,60})$/i.exec(t);
+  m = /^(?:open|launch|start|open up|pull up|bring up|fire up)(?: up)? (.{2,60})$/i.exec(t) || /^(?:go to|head to|take me to|get me to|bring me to|navigate to|visit) (.{2,40} (?:in|on|with|using) (?:google |microsoft |mozilla )?(?:chrome|edge|brave|vivaldi|firefox))$/i.exec(t) || /^(?:head to|take me to|get me to|bring me to|navigate to|visit) (.{2,40})$/i.exec(t);
   if (m) {
     const single = opener(m[1], env);
     if (single) return [single];
@@ -240,7 +267,7 @@ function plan(text, env) {
   const whole = matchClause(t, env);
   const parts = t.split(SPLIT).filter((p) => clean(p));
   // "Google the news and open the first result" is two jobs; "look up how to open and close a jar" is one.
-  if (whole && !whole.some((s) => s.needsCopy) && (parts.length === 1 || !whole[0].solo || /\bhow (?:to|do|can)\b/i.test(parts[0]))) return { steps: tag(whole), complete: true };
+  if (whole && !whole.some((s) => s.needsCopy) && (parts.length === 1 || !whole[0].solo || /\bhow (?:to|do|can)\b/i.test(parts[0]))) return { steps: tag(merged(whole)), complete: true };
 
   const steps = [];
   let i = 0;
@@ -258,12 +285,18 @@ function plan(text, env) {
     return { steps: tag(steps.slice(0, save < 0 ? closing : Math.min(save, closing)).filter((s) => !s.solo)), complete: false };
   }
   if (i === parts.length && steps.length) {
-    // "New tab and go to YouTube": the site brings its own tab.
-    const trimmed = steps.filter((s, k) => !(s.combo === 'ctrl+t' && steps[k + 1]?.kind === 'open' && steps[k + 1].target?.startsWith('http')));
-    return { steps: tag(trimmed), complete: true };
+    return { steps: tag(merged(steps)), complete: true };
   }
   const cut = steps.findIndex((s) => s.solo); // these only make sense together with what follows
   return { steps: tag(cut < 0 ? steps : steps.slice(0, cut)), complete: false };
+}
+
+/** "New tab and go to YouTube", "open Chrome and YouTube": the page brings its own tab, and its own browser. */
+function merged(steps) {
+  const site = (s) => s?.kind === 'open' && s.target?.startsWith('http');
+  const browser = (s) => (s.app && keyFor(s.app.name)) || null;
+  for (const [k, s] of steps.entries()) if (browser(s) && site(steps[k + 1])) steps[k + 1].browser ||= browser(s);
+  return steps.filter((s, k) => !(site(steps[k + 1]) && (s.combo === 'ctrl+t' || (browser(s) && browser(s) === steps[k + 1].browser))));
 }
 
 /**

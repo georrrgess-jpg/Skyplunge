@@ -114,13 +114,15 @@ async function start({ onResponse } = {}) {
       const m = JSON.parse(d);
       if (m.type !== 'response.create') return;
       const id = `r_${++n}`, stream_id = m.stream_id;
-      const text = (await onResponse?.(m)) ?? 'done Okay.\n';
+      const works = m.tools?.some((t) => t.type === 'custom'); // the job lane; questions get plain text
+      const text = (await onResponse?.(m)) ?? (works ? 'done Okay.\n' : 'Paris is the capital of France. It has about two million people.');
       await sleep(400);
       for (const part of text.match(/[\s\S]{1,6}/g)) {
-        send({ type: 'response.custom_tool_call_input.delta', stream_id, delta: part });
+        send({ type: works ? 'response.custom_tool_call_input.delta' : 'response.output_text.delta', stream_id, delta: part });
         await sleep(6);
       }
-      send({ type: 'response.completed', stream_id, response: { id, usage: { input_tokens: 2000, output_tokens: 30 }, output: [{ type: 'custom_tool_call', call_id: `c_${n}`, name: 'do', input: text }] } });
+      const output = works ? { type: 'custom_tool_call', call_id: `c_${n}`, name: 'do', input: text } : { type: 'message', content: [{ type: 'output_text', text }] };
+      send({ type: 'response.completed', stream_id, response: { id, usage: { input_tokens: 2000, output_tokens: 30 }, output: [output] } });
     });
   }
   return fake;

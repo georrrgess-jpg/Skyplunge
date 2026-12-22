@@ -163,6 +163,38 @@ class Input extends EventEmitter {
     }
   }
 
+  /** Draws one line through all the points with the button held, for paint programs and signatures. */
+  async stroke(points, signal) {
+    await this.glide(points[0].x, points[0].y, signal);
+    backend.button('left', true);
+    try {
+      await sleep(40);
+      this.gliding = true; // this loop watches for the user itself
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 14));
+        for (let k = 1; k <= steps; k++) {
+          if (signal?.aborted) throw new Aborted();
+          const at = backend.cursor();
+          if (Math.hypot(at.x - this.expected.x, at.y - this.expected.y) > TAKEOVER_PX) {
+            this.noteUser(at);
+            throw new Aborted('user');
+          }
+          const p = { x: Math.round(a.x + ((b.x - a.x) * k) / steps), y: Math.round(a.y + ((b.y - a.y) * k) / steps) };
+          backend.moveTo(p.x, p.y);
+          this.expected = p;
+          this.mark();
+          await sleep(3);
+        }
+      }
+      await sleep(30);
+    } finally {
+      this.gliding = false;
+      backend.button('left', false);
+      this.mark();
+    }
+  }
+
   async scroll(x, y, amount, horizontal, signal) {
     if (x !== null) await this.glide(x, y, signal);
     const step = Math.sign(amount) * Math.max(1, Math.round(Math.abs(amount) / 8));

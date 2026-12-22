@@ -1,20 +1,24 @@
 import { Bob } from './bob.js';
+import { applyTheme } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption');
-const bob = new Bob($('bob'), { size: 50 });
+const bob = new Bob($('bob'), { size: 66 });
 const bars = [...$('wave').children];
 
 let state = 'off', detail = '', hearing = false, muted = false, typing = false;
 let transcript = '', approval = null, hovering = false, voice = true, happyUntil = 0, captionTimer;
+let plan = null, planOpenUntil = 0, mood = 'done', sky = null;
+const BAR = 66;
 
 const REST = {
   ready: () => (muted ? 'Mic off' : voice ? 'I’m listening' : 'Ready when you are'),
-  thinking: () => 'On it',
+  thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => 'Quick check',
   error: () => 'Something went wrong',
 };
+const IDEAS = ['What’s the weather?', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?'];
 const BUSY = new Set(['thinking', 'acting', 'yielding', 'watching', 'asking']);
 
 function setLine(text, { quiet = false, live = false } = {}) {
@@ -31,11 +35,57 @@ function setLine(text, { quiet = false, live = false } = {}) {
 }
 
 function width() {
-  if (state === 'off') return 74;
-  if (approval || typing || (!caption.hidden && caption.textContent.length > 60)) return 470;
-  if (!caption.hidden || BUSY.has(state) || transcript) return 420;
-  return 330;
+  if (state === 'off') return 84;
+  if (approval || typing || sky || (!caption.hidden && caption.textContent.length > 60)) return 490;
+  if (!caption.hidden || BUSY.has(state) || transcript || hovering) return 430;
+  return 356;
 }
+
+function renderPlan() {
+  const list = plan?.steps || [];
+  $('track').classList.toggle('on', !!plan);
+  if ($('track').children.length !== list.length) {
+    $('track').replaceChildren(...list.map(() => document.createElement('i')));
+    $('plan').replaceChildren(...list.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+  }
+  for (const box of [$('track'), $('plan')]) [...box.children].forEach((el, i) => (el.className = i + 1 < plan.at ? 'done' : i + 1 === plan.at ? 'now' : ''));
+  $('plan').hidden = !plan || !!approval || !(hovering || performance.now() < planOpenUntil);
+}
+
+const RAIN = [18, 34, 50, 64];
+function renderSky(c) {
+  sky = c?.type === 'weather' ? c : null;
+  $('sky').hidden = !sky;
+  if (!sky) return;
+  const [kind, night] = sky.icon.split('-');
+  $('sky').className = `sky ${kind}${night ? ' night' : ''}`;
+  const part = (name, left) => {
+    const el = document.createElement('i');
+    el.className = name;
+    if (left !== undefined) Object.assign(el.style, { left: `${left}px`, animationDelay: `${-left * 23}ms` });
+    return el;
+  };
+  $('art').replaceChildren(
+    ...(['clear', 'partly'].includes(kind) ? [part('sun')] : []),
+    ...(kind === 'clear' ? [] : [part('puff')]),
+    ...(['rain', 'snow', 'storm'].includes(kind) ? RAIN.map((x) => part('drop', x)) : []),
+    ...(kind === 'storm' ? [part('bolt')] : []),
+  );
+  $('temp').textContent = sky.temp;
+  $('place').textContent = sky.place;
+  $('facts').textContent = `High ${sky.hi}°, low ${sky.lo}°\n${sky.wet}% chance of ${kind === 'snow' ? 'snow' : 'rain'}`;
+}
+
+function newIdeas() {
+  const from = Math.floor(Math.random() * IDEAS.length);
+  $('chips').replaceChildren(...[0, 1, 2].map((i) => {
+    const b = document.createElement('button');
+    b.textContent = IDEAS[(from + i) % IDEAS.length];
+    b.onclick = () => bobApi.send('island:submit', b.textContent);
+    return b;
+  }));
+}
+newIdeas();
 
 function render() {
   island.dataset.state = state;
@@ -44,21 +94,28 @@ function render() {
   island.classList.toggle('busy', BUSY.has(state));
 
   if (transcript && (hearing || state === 'ready')) setLine(transcript, { live: true });
+  else if (plan && ['acting', 'thinking'].includes(state)) setLine(plan.steps[plan.at - 1]);
   else if (state === 'acting' || state === 'watching') setLine(detail || 'Working');
   else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
+
+  $('over').hidden = !plan || !['acting', 'thinking'].includes(state);
+  if (plan) $('over').textContent = `Step ${plan.at} of ${plan.steps.length}`;
+  renderPlan();
+  $('sky').hidden = !sky || !!approval;
 
   $('approval').hidden = !approval;
   if (approval) $('question').textContent = approval.question;
   $('composer').hidden = !typing || !!approval;
   $('foot').hidden = !(hovering || typing) || !!approval;
+  $('chips').hidden = !(hovering || typing) || !!approval || state !== 'ready' || !caption.hidden || !!transcript;
 
-  const open = state !== 'off' && (approval || typing || hovering || !caption.hidden);
+  const open = state !== 'off' && (approval || typing || hovering || !caption.hidden || !$('plan').hidden);
   island.style.setProperty('--w', `${width()}px`);
   // Measure at the final width so that text does not rewrap mid-animation.
   $('drawerIn').style.width = `${width()}px`;
   $('drawer').style.height = open ? `${$('drawerIn').offsetHeight}px` : '0px';
 
-  bob.setState(performance.now() < happyUntil && state === 'ready' ? 'done' : hearing ? 'hearing' : state);
+  bob.setState(performance.now() < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : state);
   requestAnimationFrame(report);
 }
 
@@ -66,29 +123,43 @@ function render() {
 function report() {
   const r = island.getBoundingClientRect();
   const w = width();
-  const h = 58 + ($('drawer').style.height ? parseFloat($('drawer').style.height) : 0);
+  const h = BAR + (plan ? 12 : 0) + ($('drawer').style.height ? parseFloat($('drawer').style.height) : 0);
   bobApi.send('island:rect', { x: (innerWidth - w) / 2, y: Math.max(0, state === 'off' ? r.y : 10), width: w, height: state === 'off' ? r.bottom : h });
 }
 island.addEventListener('transitionend', report);
 
-function showCaption(kind, text) {
+function showCaption({ kind, text, card, mood: feeling }) {
   clearTimeout(captionTimer);
-  if (kind === 'clear' || !text) caption.hidden = true;
+  const streamed = caption.classList.contains('streaming');
+  if (kind !== 'stream') renderSky(card);
+  if (kind === 'stream') {
+    caption.textContent = text;
+    caption.classList.remove('error');
+    caption.classList.add('streaming');
+    caption.hidden = !text;
+    caption.scrollTop = caption.scrollHeight;
+  } else if (kind === 'clear' || !text) caption.hidden = true;
   else {
-    caption.hidden = true;
-    void caption.offsetWidth;
+    if (!(streamed && caption.textContent && text.startsWith(caption.textContent.slice(0, 20)))) {
+      caption.classList.remove('streaming');
+      caption.hidden = true;
+      void caption.offsetWidth;
+    }
     caption.textContent = text;
     caption.classList.toggle('error', kind === 'error');
     caption.hidden = false;
     if (kind === 'done') {
-      happyUntil = performance.now() + 1700;
-      setTimeout(render, 1750);
+      mood = feeling === 'wave' ? 'wave' : 'done';
+      happyUntil = performance.now() + 1900;
+      setTimeout(render, 1950);
     }
     if (kind !== 'ask') {
-      const linger = Math.max(3800, Math.min(22000, text.length * 95));
+      const linger = Math.max(card ? 9000 : 3800, Math.min(22000, text.length * 95));
       const hide = () => {
         if (hovering) return void (captionTimer = setTimeout(hide, 1200)); // still reading
         caption.hidden = true;
+        caption.classList.remove('streaming');
+        renderSky(null);
         render();
       };
       captionTimer = setTimeout(hide, kind === 'error' ? linger + 6000 : linger);
@@ -151,23 +222,23 @@ function hush() {
   setTalking('');
 }
 
-function speakWindows(text) {
+function speakWindows(text, more = false) {
   if (hearing) return void (waitingText = text); // it would drown out what you are saying
   waitingText = '';
-  speechSynthesis.cancel();
+  if (!more) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(navigator.language.slice(0, 2)));
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
   u.rate = 1.12;
   u.onstart = () => setTalking('hard');
-  u.onend = u.onerror = () => setTalking('');
+  u.onend = u.onerror = () => !speechSynthesis.pending && setTalking('');
   speechSynthesis.speak(u);
 }
 
 bobApi.on('voice', (v) => {
   if (v.op === 'audio') play(v.pcm);
   else if (v.op === 'silence') hush();
-  else if (v.op === 'windows') speakWindows(v.text);
+  else if (v.op === 'windows') speakWindows(v.text, v.more);
 });
 
 bobApi.on('state', (s) => {
@@ -179,6 +250,8 @@ bobApi.on('state', (s) => {
     hearing = false;
     approval = null;
     caption.hidden = true;
+    plan = null;
+    renderSky(null);
     hush();
   } else if (BUSY.has(state) && !hearing) transcript = '';
   render();
@@ -194,17 +267,29 @@ bobApi.on('transcript', (t) => {
   transcript = t.text;
   render();
 });
-bobApi.on('caption', (c) => showCaption(c.kind, c.text));
+bobApi.on('caption', showCaption);
+bobApi.on('plan', (p) => {
+  if (p && !plan) {
+    // Show the whole list for a moment, then only the strip under the bar.
+    planOpenUntil = performance.now() + 3200;
+    setTimeout(render, 3250);
+  }
+  plan = p;
+  render();
+});
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
-  if (a) caption.hidden = true;
+  if (a) {
+    caption.hidden = true;
+    renderSky(null);
+  }
   render();
 });
 bobApi.on('level', (l) => {
   bob.level = l;
   bars.forEach((b, i) => {
     const wobble = 0.55 + 0.45 * Math.sin(performance.now() / 85 + i * 1.7);
-    b.style.transform = `scaleY(${Math.min(1, 0.14 + l * [0.7, 1.1, 1.4, 1.05, 0.75][i] * wobble)})`;
+    b.style.transform = `scaleY(${Math.min(1, 0.12 + l * [0.6, 0.9, 1.2, 1.45, 1.15, 0.85, 0.6][i] * wobble)})`;
   });
 });
 bobApi.on('look', ({ x, y }) => bob.lookAt(x, y));
@@ -212,6 +297,7 @@ bobApi.on('cost', (usd) => ($('cost').textContent = usd < 0.01 ? 'Under 1¢ this
 bobApi.on('hover', (on) => {
   if (hovering === on) return;
   hovering = on;
+  if (on) newIdeas();
   render();
 });
 bobApi.on('mode', (m) => {
@@ -222,7 +308,7 @@ bobApi.on('mode', (m) => {
   if (typing) setTimeout(() => $('text').focus(), 60);
 });
 bobApi.on('settings', (s) => {
-  document.documentElement.style.setProperty('--bob', s.accent);
+  applyTheme(s.accent);
   bob.accent = s.accent;
 });
 

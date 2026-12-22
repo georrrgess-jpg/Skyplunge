@@ -12,6 +12,10 @@ jobs:
     name: Test on Windows
     runs-on: windows-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [windows-smoke, windows-web]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,7 +25,7 @@ jobs:
       - name: Drive a real desktop
         shell: bash
         env:
-          BOB_TEST: test/windows-smoke.js
+          BOB_TEST: test/${{ matrix.script }}.js
           BOB_OPENAI_KEY: not-a-real-key
         run: |
           node node_modules/electron/install.js
@@ -30,7 +34,7 @@ jobs:
           exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: windows-test-output, path: test-output }
+        with: { name: "${{ matrix.script }}-output", path: test-output }
 
   installer:
     name: Build installer

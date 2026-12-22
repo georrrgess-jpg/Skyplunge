@@ -10,6 +10,7 @@ const oleaut32 = koffi.load('oleaut32.dll');
 const CoInitializeEx = ole32.func('int32 __stdcall CoInitializeEx(void *r, uint32 flags)');
 const CoCreateInstance = ole32.func('int32 __stdcall CoCreateInstance(void *clsid, void *outer, uint32 ctx, void *iid, _Out_ void **out)');
 const SysFreeString = oleaut32.func('void __stdcall SysFreeString(void *s)');
+const SysAllocString = oleaut32.func('void * __stdcall SysAllocString(str16 s)');
 const SysStringLen = oleaut32.func('uint32 __stdcall SysStringLen(void *s)');
 
 // A VARIANT holding a 32-bit integer; 24 bytes on 64-bit Windows.
@@ -17,6 +18,7 @@ const VARIANT = koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'u
 const RECT = koffi.struct('UIA_RECT', { left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' });
 const FromHandle = koffi.proto('int32 __stdcall UiaFromHandle(void *self, intptr hwnd, _Out_ void **el)');
 const PropertyIs = koffi.proto('int32 __stdcall UiaPropertyIs(void *self, int32 id, UIA_VARIANT value, _Out_ void **condition)');
+const NameIs = koffi.proto('int32 __stdcall UiaNameIs(void *self, int32 id, UIA_VARIANT value, int32 flags, _Out_ void **condition)');
 const FindAll = koffi.proto('int32 __stdcall UiaFindAll(void *self, int32 scope, void *condition, _Out_ void **found)');
 const GetElement = koffi.proto('int32 __stdcall UiaGetElement(void *self, int32 i, _Out_ void **el)');
 const GetRect = koffi.proto('int32 __stdcall UiaGetRect(void *self, _Out_ UIA_RECT *r)');
@@ -38,8 +40,8 @@ function guid(s) {
 }
 
 // vtable slots from UIAutomationClient.h
-const AUTOMATION = { ElementFromHandle: 6, CreatePropertyCondition: 23, ElementFromPoint: 7, GetFocusedElement: 8 };
-const ELEMENT = { FindAll: 6, BoundingRectangle: 43, ControlType: 21, Name: 23, IsPassword: 35 };
+const AUTOMATION = { ElementFromHandle: 6, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, ElementFromPoint: 7, GetFocusedElement: 8 };
+const ELEMENT = { FindAll: 6, BoundingRectangle: 43, ControlType: 21, Name: 23, IsEnabled: 28, IsPassword: 35, IsOffscreen: 38 };
 
 function method(obj, slot, proto) {
   const vtable = koffi.decode(obj, 'void *');
@@ -88,15 +90,53 @@ function tabs(hwnd, bottom) {
   return out;
 }
 
+/** Everything in view inside a window whose name is, or else contains, one of `names`: [{ name, type, x, y, w, h, wanted }] */
+function named(hwnd, names, partly) {
+  const root = [null];
+  if (method(uia, AUTOMATION.ElementFromHandle, FromHandle)(uia, hwnd, root) !== 0 || !root[0]) return [];
+  const NAME = 30005, VT_BSTR = 8, IGNORE_CASE = 1, SUBSTRING = 2, DESCENDANTS = 4;
+  const out = [];
+  try {
+    for (const wanted of names) {
+      const condition = [null], found = [null];
+      const text = SysAllocString(wanted);
+      try {
+        const value = { vt: VT_BSTR, r1: 0, r2: 0, r3: 0, value: koffi.address(text), pad: 0 };
+        if (method(uia, AUTOMATION.CreatePropertyConditionEx, NameIs)(uia, NAME, value, partly ? IGNORE_CASE | SUBSTRING : IGNORE_CASE, condition) !== 0) continue;
+        if (method(root[0], ELEMENT.FindAll, FindAll)(root[0], DESCENDANTS, condition[0], found) !== 0 || !found[0]) continue;
+        const n = Math.min(readInt(found[0], 3), 40);
+        for (let i = 0; i < n; i++) {
+          const el = [null];
+          if (method(found[0], 4, GetElement)(found[0], i, el) !== 0 || !el[0]) continue;
+          const r = {};
+          const shown = method(el[0], ELEMENT.BoundingRectangle, GetRect)(el[0], r) === 0 && r.right - r.left > 3 && r.bottom - r.top > 3;
+          if (shown && !readInt(el[0], ELEMENT.IsOffscreen) && readInt(el[0], ELEMENT.IsEnabled)) {
+            out.push({ name: readString(el[0], ELEMENT.Name), type: readInt(el[0], ELEMENT.ControlType), x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2), w: r.right - r.left, h: r.bottom - r.top, wanted });
+          }
+          release(el[0]);
+        }
+      } finally {
+        for (const o of [found[0], condition[0]]) if (o) release(o);
+        SysFreeString(text);
+      }
+      if (out.length) break; // the names come in order of preference
+    }
+  } finally {
+    release(root[0]);
+  }
+  return out;
+}
+
 CoInitializeEx(null, 0);
 const slot = [null];
 const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
-parentPort.on('message', ({ id, kind, x, y, hwnd, bottom }) => {
+parentPort.on('message', ({ id, kind, x, y, hwnd, bottom, names, partly }) => {
   let result = null;
   try {
     if (uia && kind === 'tabs') result = tabs(hwnd, bottom);
+    else if (uia && kind === 'named') result = named(hwnd, names, partly);
     else if (uia) {
       const out = [null];
       const ok = kind === 'point' ? method(uia, AUTOMATION.ElementFromPoint, FromPoint)(uia, { x, y }, out) : method(uia, AUTOMATION.GetFocusedElement, Focused)(uia, out);

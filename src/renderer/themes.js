@@ -1,0 +1,21 @@
+// Each look is three colours that flow into each other. The first is the one
+// kept in the settings, so older choices still work.
+export const THEMES = [
+  { name: 'Sunrise', a: '#FFB020', b: '#FF6A4D', c: '#FF3D9A' },
+  { name: 'Peach', a: '#FF8A65', b: '#FF5C8A', c: '#A855F7' },
+  { name: 'Candy', a: '#FF8FB1', b: '#F13CC8', c: '#7C5CFF' },
+  { name: 'Lagoon', a: '#5FD9A0', b: '#17C9B8', c: '#2F8BFF' },
+  { name: 'Sky', a: '#62BDFF', b: '#3D7BFF', c: '#8B4DFF' },
+  { name: 'Aurora', a: '#B79CFF', b: '#7A5CFF', c: '#19D3DA' },
+];
+
+export const themeFor = (accent = '') => THEMES.find((t) => t.a.toLowerCase() === accent.toLowerCase()) || { name: 'Own', a: accent || THEMES[0].a, b: accent || THEMES[0].b, c: accent || THEMES[0].c };
+
+export function applyTheme(accent) {
+  const t = themeFor(accent);
+  const root = document.documentElement.style;
+  root.setProperty('--bob', t.a);
+  root.setProperty('--bob-2', t.b);
+  root.setProperty('--bob-3', t.c);
+  return t;
+}

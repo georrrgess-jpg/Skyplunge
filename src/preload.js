@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const RECEIVE = new Set([
   'state', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'hover', 'mode', 'settings',
-  'glide', 'click', 'working', 'draw', 'clear', 'capture:call', 'mic', 'duck', 'voice',
+  'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'capture:call', 'mic', 'duck', 'voice',
 ]);
 const SEND = /^(island|overlay|capture|mic):[a-z]+$/;
 const INVOKE = /^settings:[a-z]+$/i;
