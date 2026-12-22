@@ -209,10 +209,10 @@ function changePrompt(change, c, { style } = {}) {
 }
 
 /** Buttons under a finished picture: what one often wants next. `say` goes the way of spoken words. */
-function ideas(c, { hand = false, versions = 1 } = {}) {
+function ideas(c, { hand = false, late = false, versions = 1 } = {}) {
   const b = [{ id: 'again', label: 'Another one', say: 'another one' }];
   const s = c.style;
-  if (hand) b.push(...(s === 'watercolour' ? [] : [{ id: 'watercolour', label: 'In watercolour', say: 'now in watercolour' }]), ...(s === 'ink' ? [] : [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }]), { id: 'night', label: 'At night', say: 'make it night' });
+  if (hand) b.push(...(s === 'watercolour' ? [] : [{ id: 'watercolour', label: 'In watercolour', say: 'now in watercolour' }]), ...(s === 'ink' ? [] : [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }]), late ? { id: 'sunset', label: 'At sunset', say: 'make it sunset' } : { id: 'night', label: 'At night', say: 'make it night' });
   else if (['logo', 'icon', 'lineicon', 'sticker', 'emoji'].includes(s)) b.push({ id: 'simpler', label: 'Simpler', say: 'make it simpler, with fewer details' }, { id: 'colours', label: 'Other colours', say: 'try different colours' });
   else if (s === 'photo' || s === 'cinematic' || s === 'product' || s === 'portraitphoto') b.push({ id: 'light', label: 'Warmer light', say: 'make the light warmer' }, { id: 'closer', label: 'Closer', say: 'move closer to the subject' }, { id: 'paint', label: 'As a painting', say: 'now as an oil painting' });
   else b.push({ id: 'real', label: 'More realistic', say: 'make it more realistic' }, ...(s === 'watercolour' ? [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }] : [{ id: 'watercolour', label: 'In watercolour', say: 'now in watercolour' }]));

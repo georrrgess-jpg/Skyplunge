@@ -51,7 +51,7 @@ class Studio {
 
   ideas() {
     const { now, version } = this;
-    return now ? ideas(version.c, { hand: !!version.script, versions: now.versions.length }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
+    return now ? ideas(version.c, { hand: !!version.script, late: /\bsky (?:night|dusk|space)/.test(version.script || ''), versions: now.versions.length }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
   }
 
   // ------------------------------------------------------------ one at a time ---
@@ -69,18 +69,21 @@ class Studio {
     try {
       return await fn(stop.signal, job);
     } catch (e) {
-      if (job.id && this.board.current()?.id === job.id) {
-        // Nothing half done stays behind: back to the picture before, or an empty table.
-        if (this.now?.id === job.id && this.version) this.show();
-        else this.board.close(job.id);
-      }
-      if (stopped(e) || stop.signal.aborted) return { ok: false, stopped: true, text: '' };
+      this.leave(job);
+      if (stopped(e) || stop.signal.aborted) return { ok: false, stopped: true, text: '', error: e };
       throw e;
     } finally {
       clearInterval(watch);
       signal?.removeEventListener('abort', outer);
       if (this.job === job) this.job = null;
     }
+  }
+
+  /** Nothing half done stays behind: back to the picture before, or an empty table. */
+  leave(job) {
+    if (!job.id || this.board.current()?.id !== job.id) return;
+    if (this.now?.id === job.id && this.version) this.show();
+    else this.board.close(job.id);
   }
 
   /** May this be spent? Beyond the budget, or for something dear, he asks. */
@@ -99,7 +102,7 @@ class Studio {
     const { now, version: v } = this;
     now.touched = Date.now();
     if (now.loose) return this.lay(v);
-    this.board.show({ id: now.id, kind: 'picture', title: v.c.title, source: `picture ${v.c.wish}`, ...(v.svg ? { svg: v.svg } : { image: v.image }), waiting: null, actions: this.ideas().map(({ id, label }) => ({ id, label })) });
+    this.board.show({ id: now.id, kind: 'picture', title: v.c.title, source: `picture ${v.c.wish}`, image: v.image, waiting: null, actions: this.ideas().map(({ id, label }) => ({ id, label })) });
   }
 
   keep(v, { fresh = false, id, loose = false } = {}) {
@@ -156,16 +159,17 @@ class Studio {
     const title = c.n > 1 ? `Making ${c.n} versions` : watching ? 'Bob is drawing' : 'Painting it';
     // While the picture is on its way, his own first idea of it lies underneath.
     const idea = c.loose ? null : compose(c.subject);
-    const preview = idea?.sure && c.background !== 'transparent' ? paint(idea.script, { w: Math.round(c.size[0] / 2), h: Math.round(c.size[1] / 2), medium: STYLES[c.style]?.by }).svg : null;
-    if (!c.loose) this.wait(job, c, title, preview);
+    let last = null;
+    if (!c.loose) this.wait(job, c, title);
     onBegin(c);
+    if (idea?.sure && c.background !== 'transparent' && c.n === 1) this.easel.picture({ src: this.draft(idea.script, c), type: 'image/jpeg' }).then((p) => last || stop.aborted || this.job !== job || this.wait(job, c, title, p), () => {});
     if (c.n > 1) return this.several(c, { stop, job });
-    let painting = null, last = null;
+    let painting = null;
     const { image, usd } = await this.maker.make(c, {
       signal: stop,
       onPartial: (partial, n) => {
-        if (c.loose) return;
         last = partial;
+        if (c.loose) return;
         // The unfinished picture shows enough to begin drawing: no moment is lost by watching.
         if (watching && n === 1) painting = this.watch(job.id, partial, stop).catch((e) => { if (stopped(e)) return; console.error('Drawing:', e.message); });
         else if (!painting) this.wait(job, c, title, partial);
@@ -173,11 +177,18 @@ class Studio {
     });
     const v = { c, image, usd };
     if (c.loose) return this.onScreen(v, stop);
+    const seen = last;
+    last = image;
     if (painting) await painting;
-    else if (watching && !last) await this.watch(job.id, image, stop, 5200).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
+    else if (watching && !seen) await this.watch(job.id, image, stop, 5200).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
     if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     this.keep(v, { fresh: true, id: job.id });
     return { ok: true, text: 'Here you go.', note: `On the board: ${c.title}.${this.tooLong(c)}` };
+  }
+
+  /** Half the size is plenty for something that lies blurred under a waiting sign. */
+  draft(script, c) {
+    return paint(script, { w: Math.round(c.size[0] / 2), h: Math.round(c.size[1] / 2), medium: STYLES[c.style]?.by }).svg;
   }
 
   tooLong(c) {
@@ -198,23 +209,26 @@ class Studio {
   async byHand(c, { stop, job, watching = true, onBegin, why = '', script = null, given = null }) {
     const known = script ? { script, sure: true } : compose(c.subject || c.wish, { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish });
     if (!given && !known?.sure) {
-      if (job.id) this.board.close(job.id);
+      this.leave(job);
       return { ok: false, ask: true, text: '', note: `${why ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${GUIDE}` };
     }
     let svg = given?.svg, unknown = [];
     if (!svg) ({ svg, unknown } = paint(known.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', seed: c.seed || c.wish }));
+    if (!c.loose && !job.id) this.wait(job, c, 'Bob is drawing');
+    // Drawn once, then handled as a picture: filters are too slow to be worked out again at every size.
+    let image = await this.easel.picture({ src: svg });
     // A critical look before anyone sees it.
-    const small = await this.easel.read({ src: svg, most: 240 });
-    const { faults } = look(small);
-    if (faults.includes('blank')) return { ok: false, ask: true, text: '', note: 'The drawing came out empty. Nothing was shown. Write it again with larger things inside 0 to 100.' };
-    let image = null;
-    if (faults.includes('pale')) image = await this.easel.effect({ src: svg, name: 'contrast', amount: 1.6 });
-    if (faults.includes('cut') && given) svg = given.svg.replace(/viewBox="([^"]+)"/, (_, b) => { const [x, y, w, h] = b.split(' ').map(Number); return `viewBox="${x - w * 0.09} ${y - h * 0.09} ${w * 1.18} ${h * 1.18}"`; });
-    const v = { c, script: known?.script || null, ...(image ? { image } : { svg }) };
+    const { faults } = look(await this.easel.read({ src: image, most: 240 }));
+    if (faults.includes('blank')) {
+      this.leave(job);
+      return { ok: false, ask: true, text: '', note: 'The drawing came out empty. Nothing was shown. Write it again with larger things inside 0 to 100.' };
+    }
+    if (faults.includes('pale')) image = await this.easel.effect({ src: image, name: 'contrast', amount: 1.6 });
+    if (faults.includes('cut') && given) image = await this.easel.picture({ src: given.svg.replace(/viewBox="([^"]+)"/, (_, b) => { const [x, y, w, h] = b.split(' ').map(Number); return `viewBox="${x - w * 0.09} ${y - h * 0.09} ${w * 1.18} ${h * 1.18}"`; }) });
+    const v = { c, script: known?.script || null, image };
     if (c.loose) { onBegin(c); return this.onScreen(v, stop, why); }
-    if (!job.id) this.wait(job, c, 'Bob is drawing');
     onBegin(c);
-    if (watching) await this.watch(job.id, image || svg, stop).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
+    if (watching) await this.watch(job.id, image, stop).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
     if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     this.keep(v, { fresh: this.now?.id !== job.id, id: job.id });
     return { ok: true, text: why || 'Here you go.', note: `On the board: ${c.title}, drawn by you.${unknown.length ? ` Not understood: ${unknown.slice(0, 5).join(', ')}.` : ''}` };
@@ -246,10 +260,12 @@ class Studio {
   // ------------------------------------------------------------ on the screen ---
   /** Lays a loose picture where the screen is calm, drawn stroke by stroke. */
   async onScreen(v, stop, why = '') {
-    const src = v.svg || v.image, image = await this.easel.read({ src, most: 700 }), traced = await this.trace(image, { size: 420 });
+    const image = await this.easel.read({ src: v.image, most: 700 }), traced = await this.trace(image, { size: 420 });
     if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     v.strokes = { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), ms: Math.min(6500, timeFor(traced)) };
     v.ratio = image.width / image.height;
+    if (this.now && !this.now.loose) this.board.close(this.now.id); // it would lie on top of the new one
+    this.spot = null;
     this.keep(v, { fresh: true, id: `screen${Date.now()}`, loose: true });
     await this.placed;
     return { ok: true, text: why || 'There it is.', note: 'It is on their screen; `clear` takes it away.' };
@@ -260,11 +276,12 @@ class Studio {
       const shot = await this.grab(), grey = shot.look, W = 384, H = 216, ratio = v.ratio || 1;
       let h = Math.round(H * 0.5), w = Math.round((h * ratio * W) / H / (shot.w / shot.h));
       if (w > W * 0.6) (h = Math.round((h * W * 0.6) / w)), (w = Math.round(W * 0.6));
-      const spot = (grey?.length === W * H && calmPlace(grey, W, H, { width: w, height: h })) || { x: (W - w) / 2, y: (H - h) / 2 };
-      if (this.laid) this.agent.emit('clear');
-      this.laid = true;
+      // A changed picture stays where it is, and is not drawn all over again.
+      const again = !!this.spot, spot = this.spot || (grey?.length === W * H && calmPlace(grey, W, H, { width: w, height: h })) || { x: (W - w) / 2, y: (H - h) / 2 };
+      this.spot = spot;
+      if (again) this.agent.emit('clear');
       const kx = shot.w / W, ky = shot.h / H;
-      this.agent.emit('draw', { op: 'picture', ...(v.svg ? { svg: v.svg } : { image: v.image }), strokes: v.strokes, x: spot.x * kx, y: spot.y * ky, w: w * kx, h: h * ky, shot: { w: shot.w, h: shot.h, displayId: shot.displayId } });
+      this.agent.emit('draw', { op: 'picture', image: v.image, ...(again ? {} : { strokes: v.strokes }), x: spot.x * kx, y: spot.y * ky, w: w * kx, h: h * ky, shot: { w: shot.w, h: shot.h, displayId: shot.displayId } });
     })().catch((e) => console.error('On the screen:', e.message));
   }
 
@@ -274,12 +291,13 @@ class Studio {
     return this.work(async (stop) => {
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
       const known = compose(c.subject || c.wish, { alone: true });
-      let src;
+      let src, ink = null;
       const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
       const own = c.free || !this.maker.model;
       if (known?.sure || own) {
         if (!known?.sure) return { ok: false, ask: true, text: '', note: `There is no picture to copy from. Draw it with stroke commands, or: scene TITLE | item | item\n${GUIDE}` };
-        src = paint(known.script, { ...size, medium: 'flat', clear: true }).svg;
+        // Its colours from the one, its lines from the other: the same drawing twice.
+        [src, ink] = ['flat', 'colouring'].map((medium) => paint(known.script, { ...size, medium, clear: medium === 'flat', seed: c.wish }).svg);
       } else {
         const quick = { ...c, quality: 'low', background: 'opaque', size: ratio > 1.2 ? FORMATS.landscape : ratio < 0.8 ? FORMATS.portrait : FORMATS.square, prompt: `${c.subject}.\nSimple bold picture on a pure white background: clean dark outlines, about six flat colours, large shapes, no shading, no texture, no background scenery, no text.` };
         if (!(await this.afford(this.maker.price(quick), 'A picture to draw from'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
@@ -287,12 +305,18 @@ class Studio {
       }
       onBegin(c);
       const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
-      const traced = await this.trace(image, { colours: 9, most: 90, size: 340, brush: false, hatch: 9 / k });
-      const plan = hand.plan(traced, box), { agent } = this;
-      const steady = agent.steady?.(stop) || (() => {});
+      const traced = await this.trace(image, { colours: 9, most: 90, size: 340, brush: false, hatch: 9 / k, lines: false });
+      const lines = await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
+      const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null }), { agent } = this;
+      const steady = agent.steady(stop);
       const done = await hand.draw(plan, {
         signal: stop, front: () => agent.input.foreground(),
         stroke: (points) => agent.input.stroke(points, stop),
+        seen: async (points) => {
+          await new Promise((r) => setTimeout(r, 120)); // until it is on the screen
+          const { dataUrl, bounds: b } = await this.grab(), some = [0.12, 0.25, 0.4, 0.55].map((f) => points[Math.floor((points.length - 1) * f)]);
+          return this.easel.mark({ src: dataUrl, points: some.map((p) => [(p.x - b.x) / b.width, (p.y - b.y) / b.height]) }).catch(() => null);
+        },
         pick: async (name) => {
           const hit = await agent.findNamed([name], stop, { tries: 2, exact: true }).catch(() => null);
           if (!hit) return false;
@@ -303,6 +327,7 @@ class Studio {
         },
       });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+      if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
       const some = done.cut === 'window' ? ' Another window came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
       return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` No button called ${done.missing.join(', ')}, so those colours are missing.` : ''}` };
     }, { signal, title: c.title });
@@ -325,8 +350,8 @@ class Studio {
     }
     if (a.kind === 'version') return Promise.resolve(this.turnTo(a));
     if (a.kind === 'effect') return this.work(async () => {
-      const image = await this.easel.effect({ src: v.svg || v.image, name: a.effect, amount: a.amount });
-      this.keep({ ...v, svg: null, image, note: a.effect, script: null });
+      const image = await this.easel.effect({ src: v.image, name: a.effect, amount: a.amount });
+      this.keep({ ...v, image, script: null });
       return { ok: true, text: '', note: `Done on the board: ${a.effect}.` };
     }, { signal });
     if (a.kind === 'wallpaper' || a.kind === 'oldwallpaper') return this.wallpaper(a.kind === 'oldwallpaper');
@@ -334,7 +359,7 @@ class Studio {
       const size = FORMATS[a.format], next = { ...c, format: a.format, size };
       if (v.script) return this.remake(v, next, onBegin, signal);
       if (!c.say) return this.work(async () => {
-        this.keep({ ...v, c: next, image: await this.easel.crop({ src: v.svg || v.image, ratio: size[0] / size[1] }), svg: null });
+        this.keep({ ...v, c: next, image: await this.easel.crop({ src: v.image, ratio: size[0] / size[1] }) });
         return { ok: true, text: '', note: `The picture is now ${a.format}.` };
       }, { signal });
       return this.edit(`Recompose this picture for a ${a.format} format. Nothing important may be cut off.`, next, { signal, onBegin });
@@ -366,11 +391,12 @@ class Studio {
   remake(v, c, onBegin, signal, watching = false) {
     return this.work(async (stop, job) => {
       job.id = this.now.loose ? null : this.now.id;
-      if (c.loose || this.now.loose) return this.byHand({ ...c, loose: true }, { stop, job, onBegin, script: v.script });
       const { svg } = paint(v.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', seed: c.seed || c.wish });
       onBegin(c);
-      if (watching) await this.watch(job.id, svg, stop, 3200).catch((e) => { if (stopped(e)) throw e; });
-      this.keep({ c, script: v.script, svg });
+      const image = await this.easel.picture({ src: svg });
+      if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
+      if (watching && job.id) await this.watch(job.id, image, stop, 3200).catch((e) => { if (stopped(e)) throw e; });
+      this.keep({ c, script: v.script, image, ratio: c.size[0] / c.size[1] });
       return { ok: true, text: '', note: 'The picture on the board is changed.' };
     }, { signal });
   }
@@ -395,7 +421,7 @@ class Studio {
     const inputs = 1, price = this.maker.price({ ...c, n: 1, inputs });
     if (!(await this.afford(price, 'Changing the picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
     return this.work(async (stop, job) => {
-      const v = from ? null : this.version, src = from || v.svg || v.image;
+      const v = from ? null : this.version, src = from || v.image;
       if (!from && !this.now.loose) job.id = this.now.id;
       // Only this one picture goes to OpenAI, no larger than needed.
       const image = await this.easel.picture({ src, width: from ? undefined : c.size[0], height: from ? undefined : c.size[1], type: c.background === 'transparent' ? 'image/png' : 'image/jpeg', back: c.background === 'transparent' ? undefined : '#ffffff' });
@@ -496,7 +522,7 @@ class Studio {
     const first = await Promise.race([began, all]);
     if (over) return this.reply(first);
     all.then((r) => {
-      if (r.stopped) return;
+      if (r.stopped) return void this.talk.emit?.('caption', { kind: 'clear' }); // "Drawing…" is no longer true
       const said = this.reply(r);
       if (said === null) return this.pass(text);
       if (said.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, stock: r.ok });

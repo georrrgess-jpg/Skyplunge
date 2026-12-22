@@ -8,12 +8,14 @@ const { lab } = require('./colour');
 const SWATCHES = [
   ['Black', 0, 0, 0], ['Gray-50%', 127, 127, 127], ['Dark red', 136, 0, 21], ['Red', 237, 28, 36], ['Orange', 255, 127, 39], ['Yellow', 255, 242, 0], ['Green', 34, 177, 76], ['Turquoise', 0, 162, 232], ['Indigo', 63, 72, 204], ['Purple', 163, 73, 164],
   ['White', 255, 255, 255], ['Gray-25%', 195, 195, 195], ['Brown', 185, 122, 87], ['Rose', 255, 174, 201], ['Gold', 255, 201, 14], ['Light yellow', 239, 228, 176], ['Lime', 181, 230, 29], ['Light turquoise', 153, 217, 234], ['Blue-gray', 112, 146, 190], ['Lavender', 200, 191, 231],
-].map(([name, ...c]) => ({ name, lab: lab(...c) }));
+].map(([name, ...c]) => ({ name, rgb: c, lab: lab(...c) }));
 
 const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** The button that comes closest; hue counts more than lightness, or everything ends up grey. */
 function swatchFor(color) {
-  const [l, a, b] = lab(...rgbOf(color)), strong = Math.hypot(a, b);
+  const [l, a, b] = lab(...rgbOf(color));
+  if (l < 0.4 && Math.hypot(a, b) < 0.09) return 'Black';
+  const strong = Math.hypot(a, b);
   let best = null, d = Infinity;
   for (const s of SWATCHES) {
     const [L, A, B] = s.lab, own = Math.hypot(A, B);
@@ -24,14 +26,28 @@ function swatchFor(color) {
 }
 
 const length = (p) => { let n = 0; for (let i = 2; i < p.length; i += 2) n += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return n; };
+/** Soft bends become round, sharp corners stay. */
+function rounded(p, times = 2) {
+  for (; times && p.length > 4; times--) {
+    const out = [p[0], p[1]], closed = Math.hypot(p[0] - p.at(-2), p[1] - p.at(-1)) < 1;
+    for (let i = 2; i < p.length - 2; i += 2) {
+      const [ax, ay, bx, by, cx, cy] = p.slice(i - 2, i + 4), ux = bx - ax, uy = by - ay, vx = cx - bx, vy = cy - by;
+      if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) < 0.3) out.push(bx, by);
+      else out.push(bx - ux * 0.25, by - uy * 0.25, bx + vx * 0.25, by + vy * 0.25);
+    }
+    p = closed ? out.concat(out[0], out[1]) : out.concat(p.slice(-2));
+  }
+  return p;
+}
 const PX_A_SECOND = 2600, LIFT_MS = 130, PICK_MS = 700;
 
 /**
  * @param traced from trace.js, made with `hatch`
+ * @param lines from trace.js too, of the same picture's lines alone: they become the outlines
  * @param box { x, y, w, h } of the canvas on the screen, in real pixels
  * @returns { steps: [{ swatch, lines: [[{ x, y }]] }], ms, left } `left` counts lines that there was no time for
  */
-function plan(traced, box, { seconds = 50, most = 320, colours = true } = {}) {
+function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: drawn = null } = {}) {
   const inset = 6, k = Math.min((box.w - inset * 2) / traced.width, (box.h - inset * 2) / traced.height);
   const ox = box.x + (box.w - traced.width * k) / 2, oy = box.y + (box.h - traced.height * k) / 2;
   const put = (p) => {
@@ -40,14 +56,15 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true } = {}) {
     return out;
   };
   const cost = (p) => (length(p) * k) / PX_A_SECOND * 1000 + LIFT_MS;
-  const lines = traced.kind === 'lines', jobs = [];
+  const lines = traced.kind === 'lines', jobs = (drawn?.strokes || []).map((s, i) => ({ swatch: colours ? 'Black' : null, p: rounded(s.pts), part: 1, worth: length(s.pts), i }));
   traced.strokes.forEach((s, i) => {
     const swatch = colours ? (lines ? 'Black' : swatchFor(s.color)) : null;
     if (swatch === 'White') return; // the paper is white
-    if (s.brush) return colours && jobs.push({ swatch, p: s.pts, part: 0, worth: s.size, i });
-    if (lines) return jobs.push({ swatch, p: s.pts, part: 1, worth: length(s.pts), i });
+    if (s.brush) return colours && jobs.push({ swatch, p: s.pts, part: 0, worth: s.solid ? 1 : s.size, i });
+    if (drawn) return;
+    if (lines) return jobs.push({ swatch, p: rounded(s.pts), part: 1, worth: length(s.pts), i });
     // Every shape gets its outline; the thin dark ones are the drawing's own lines.
-    if (s.pts.length >= 6) jobs.push({ swatch: s.size < 0.004 && colours ? swatch : colours ? 'Black' : null, p: s.pts.concat(s.pts.slice(0, 2)), part: s.size < 0.0015 && !colours ? 9 : 1, worth: s.size, i });
+    if (s.pts.length >= 6) jobs.push({ swatch: s.size < 0.004 && colours ? swatch : colours ? 'Black' : null, p: rounded(s.pts.concat(s.pts.slice(0, 2))), part: s.size < 0.0015 && !colours ? 9 : 1, worth: s.size, i });
   });
   // The most important come first when choosing, and find their place again when drawing.
   const chosen = [];
@@ -64,21 +81,35 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true } = {}) {
     const some = chosen.filter((j) => j.part === part), order = [...new Set(some.sort((a, b) => b.worth - a.worth || a.i - b.i).map((j) => j.swatch))];
     for (const swatch of order) {
       const own = some.filter((j) => j.swatch === swatch).sort((a, b) => (part || lines ? 0 : b.worth - a.worth) || a.i - b.i);
-      steps.push({ swatch, lines: own.map((j) => put(j.p)) });
+      steps.push({ swatch, outline: !!part || lines, lines: own.map((j) => put(j.p)), ms: own.map((j) => cost(j.p)) });
     }
   }
   return { steps, ms: Math.round(ms), left: jobs.length - chosen.length };
 }
 
+/** Is that really the colour, or still the one before? Told apart by hue, since a small picture of the screen mixes in the paper. */
+function rightColour(rgb, swatch) {
+  const from = (c) => { const v = c.map((n) => 255 - n), n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
+  const want = SWATCHES.find((s) => s.name === swatch);
+  if (!want) return true;
+  const a = from(rgb), like = (s) => from(s.rgb).reduce((n, v, i) => n + v * a[i], 0);
+  return like(want) > 0.965 || SWATCHES.every((s) => like(s) <= like(want) + 0.02);
+}
+
 /**
  * Draws the plan. Stops at once when the user takes the mouse (the input layer
  * throws then), when another window comes to the front, or when time is up.
- * @param deps stroke(points), pick(name) presses a colour, front() names the window, signal
+ * @param deps stroke(points), pick(name) presses a colour, front() names the window, signal,
+ *   seen(points) the colour that the first line of a colour left on the screen, 'nothing', or null when that cannot be told
  */
-async function draw(plan, { stroke, pick, front, signal, seconds = 60, now = Date.now }) {
-  const start = now(), window = front();
-  let lines = 0, missing = [], last = null, cut = '';
-  outer: for (const { swatch, lines: some } of plan.steps) {
+async function draw(plan, { stroke, pick, front, seen, signal, seconds = 60, now = Date.now }) {
+  const start = now(), window = front(), limit = seconds * 1000;
+  let lines = 0, missing = [], last = null, cut = '', done = 0;
+  // What makes it a picture is its lines, so they keep their time however slow the mouse is here.
+  const kept = plan.steps.filter((s) => s.outline).reduce((n, s) => n + PICK_MS + s.ms.reduce((a, b) => a + b, 0), 0);
+  outer: for (const { swatch, outline, lines: some, ms } of plan.steps) {
+    const slow = () => (done > 1500 ? Math.max(0.5, (now() - start) / done) : 1);
+    if (!outline && now() - start + kept * slow() > limit) { cut = 'time'; continue; }
     if (swatch && swatch !== last) {
       if (await pick(swatch)) last = swatch;
       else {
@@ -86,15 +117,23 @@ async function draw(plan, { stroke, pick, front, signal, seconds = 60, now = Dat
         if (swatch !== 'Black') continue; // rather without this colour than in the wrong one
       }
     }
-    for (const p of some) {
+    done += PICK_MS;
+    for (const [i, p] of some.entries()) {
       if (signal?.aborted) break outer;
-      if (now() - start > seconds * 1000) { cut = 'time'; break outer; }
+      if (now() - start > limit) { cut = 'time'; break outer; }
+      if (!outline && now() - start + (kept + ms[i]) * slow() > limit) { cut = 'time'; break; }
       if (front() !== window) { cut = 'window'; break outer; }
       await stroke(p, signal);
+      done += ms[i];
       lines++;
+      if (i || !seen) continue;
+      // A look at the first line of each colour: nothing there means that it is not a brush that he holds.
+      const mark = await seen(p);
+      if (mark === 'nothing' && !/^Light|^White/.test(swatch || '')) { cut = 'nothing'; lines--; break outer; }
+      if (Array.isArray(mark) && swatch && !rightColour(mark, swatch) && (await pick(swatch))) await stroke(p, signal);
     }
   }
   return { lines, missing, cut, ms: now() - start };
 }
 
-module.exports = { plan, draw, swatchFor, SWATCHES };
+module.exports = { plan, draw, rightColour, swatchFor, SWATCHES };

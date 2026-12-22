@@ -58,7 +58,7 @@ module.exports = (ctx) => {
       send(win, 'canvas:easel', { job, name, args });
     });
   };
-  const easel = Object.fromEntries(['read', 'picture', 'crop', 'grid', 'effect'].map((n) => [n, call(n)]));
+  const easel = Object.fromEntries(['read', 'mark', 'picture', 'crop', 'grid', 'effect'].map((n) => [n, call(n)]));
 
   // -------------------------------------------------------------- the tracer ---
   let worker = null;

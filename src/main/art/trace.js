@@ -354,6 +354,58 @@ function brushIn(px, me, id, deep, w, h, brush) {
 }
 
 /**
+ * Colours a region as with a felt-tip: slanting lines to and fro, without
+ * lifting the pen as long as the way to the next line lies inside.
+ */
+function toAndFro(px, me, id, w, h, gap) {
+  let x0 = w, x1 = 0, n0 = Infinity, n1 = -Infinity;
+  const slant = 0.42;
+  for (const i of px) {
+    const x = i % w, n = (((i / w) | 0) + x * slant) / gap;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (n < n0) n0 = n;
+    if (n > n1) n1 = n;
+  }
+  const inside = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < w && Y < h && id[Y * w + X] === me; };
+  const rows = [];
+  for (let n = Math.ceil(n0 + 0.2); n <= n1; n++) {
+    const runs = [];
+    let run = null;
+    for (let x = x0; x <= x1 + 1; x++) {
+      const y = n * gap - x * slant;
+      if (inside(x, y)) (run ||= [x, x])[1] = x;
+      else if (run && !inside(x + 1, y - slant)) {
+        const pad = Math.min(gap * 0.3, (run[1] - run[0]) / 3);
+        if (run[1] - run[0] >= 1.5) runs.push([[run[0] + pad, n * gap - (run[0] + pad) * slant], [run[1] - pad, n * gap - (run[1] - pad) * slant]]);
+        run = null;
+      }
+    }
+    rows.push(runs);
+  }
+  const out = [];
+  for (let r = 0; r < rows.length; r++) for (const first of rows[r]) {
+    if (first.used) continue;
+    first.used = true;
+    const line = [...first[0], ...first[1]];
+    for (let k = r + 1, right = true; k < rows.length; k++, right = !right) {
+      const x = line.at(-2), y = line.at(-1);
+      let best = null, d = gap * 3.6;
+      for (const o of rows[k]) {
+        if (o.used) continue;
+        const to = o[right ? 1 : 0], e = Math.hypot(to[0] - x, to[1] - y);
+        if (e < d && inside((to[0] + x) / 2, (to[1] + y) / 2)) (d = e), (best = o);
+      }
+      if (!best) break;
+      best.used = true;
+      line.push(...best[right ? 1 : 0], ...best[right ? 0 : 1]);
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/**
  * The light pencil sketch that comes before the paint: borders where one really
  * sees an edge, not the steps within a soft sky.
  */
@@ -403,7 +455,7 @@ function pencil(shapes, id, w, h, k, most = 110) {
 
 // ------------------------------------------------------------ line drawing ---
 /** Mostly paper, with thin dark lines and little colour? */
-function isLineArt({ L, A, B, on, w, h }) {
+function isLineArt({ L, A, B, on, w, h }, sure = false) {
   let paper = 0, dark = 0, tint = 0, edge = 0, n = 0;
   const hist = new Uint32Array(26);
   for (let i = 0; i < L.length; i++) if (on[i]) (hist[Math.min(25, (L[i] * 25) | 0)]++), n++;
@@ -420,6 +472,7 @@ function isLineArt({ L, A, B, on, w, h }) {
   }
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (mark[i] && (!mark[i - 1] || !mark[i + 1] || !mark[i - w] || !mark[i + w])) edge++; }
   const thick = (2 * dark) / Math.max(1, edge);
+  if (sure) return dark > 30 ? { mark, thick: Math.min(thick, 6), night } : null;
   const ok = dark > 30 && dark / L.length < 0.24 && (paper + clear * L.length) / L.length > 0.62 && tint / n < 0.1 && thick < 0.017 * Math.max(w, h) + 2.4;
   return ok ? { mark, thick, night } : null;
 }
@@ -518,19 +571,40 @@ function lineStrokes(p, art, k) {
   }
   return out;
 }
+/** Solid spots such as eyes have no middle line to follow: they are gone round and filled in. Takes them out of the lines. */
+function filledSpots(art, { w, h, k }, gap) {
+  const { mark } = art, id = new Int32Array(w * h).fill(-1), out = [];
+  let me = 0;
+  for (let i = 0; i < mark.length; i++) {
+    if (!mark[i] || id[i] >= 0) continue;
+    const px = [i];
+    id[i] = me;
+    for (let q = 0; q < px.length; q++) for (const j of [px[q] - 1, px[q] + 1, px[q] - w, px[q] + w]) if (mark[j] && id[j] < 0 && Math.abs((j % w) - (px[q] % w)) < 2) (id[j] = me), px.push(j);
+    const loops = px.length > art.thick * art.thick * 2.5 && px.length < w * h * 0.02 ? outlines(px, me, id, w, h) : [];
+    const around = loops.reduce((n, l) => n + l.points.length / 2, 0);
+    if (around && (2 * px.length) / around > art.thick * 0.8 && loops.length < 4 && px.length > Math.abs(loops[0].area) * 0.7) {
+      for (const j of px) mark[j] = 0;
+      const edge = simplify(smoothed(loops[0].points, 1), 0.7, true), full = (p) => ({ d: '', color: '#000000', width: r1(gap * k), pts: p.map((v) => v * k) });
+      out.push(full(edge.concat(edge.slice(0, 2))), ...toAndFro(px, me, id, w, h, gap).map(full));
+    }
+    me++;
+  }
+  return out;
+}
 const tint = ([l, a, b]) => hex(...unlab(l, a, b));
 
 // ------------------------------------------------------------ all together ---
 /**
  * @param image { data: RGBA bytes, width, height }
- * @param options colours, most (shapes), size (pixels looked at), brush false for shapes only, points to keep the plain points as well
+ * @param options lines true to take only the dark lines, false to look for shapes, else it decides; colours, most (shapes), size (pixels looked at), brush false for shapes only, points to keep the plain points as well
  */
 function trace(image, { colours = 18, most = 700, size = 460, brush = true, hatch = 0, lines } = {}) {
   const small = shrink(image, size);
   let p = planes(small);
-  const art = lines === false ? null : isLineArt(planes(shrink(image, Math.max(size, 760))));
+  const art = lines === false ? null : isLineArt(planes(shrink(image, Math.max(size, 760))), lines === true);
   if (art) {
     const big = shrink(image, Math.max(size, 760));
+    if (hatch) return { width: image.width, height: image.height, kind: 'lines', strokes: filledSpots(art, big, hatch / big.k).concat(lineStrokes(planes(big), art, big.k)), paper: null };
     return { width: image.width, height: image.height, kind: 'lines', strokes: lineStrokes(planes(big), art, big.k), paper: art.night ? paperOf(p) : null };
   }
   const grain = noise(p), { w, h } = p, k = small.k;
@@ -538,7 +612,7 @@ function trace(image, { colours = 18, most = 700, size = 460, brush = true, hatc
   const set = palette(p, colours);
   const rough = grain > 0.012 ? 2 : 0;
   const { id, list } = regions(settle(label(p, set), w, h, rough), p, Math.max(6, (w * h) / 9000), most);
-  const deep = brush || hatch ? depth(id, w, h) : null;
+  const deep = brush ? depth(id, w, h) : null;
   const shapes = [];
   list.forEach((r, me) => {
     if (!r) return;
@@ -592,7 +666,9 @@ function paintShape(s, { id, deep, w, h, k, brush, late, rough, hatch }) {
     });
   }
   // Shaded with a felt-tip of a fixed width instead: every part that is wide enough for it.
-  if (hatch && s.thick > hatch * 0.6) for (const p of brushIn(s.r.px, s.me, id, deep, w, h, hatch)) out.push({ d: '', color, width: hatch * k, pts: p.map((v) => (v + 0.5) * k), brush: true, shape: s.me, size: s.r.px.length / whole });
+  // Small dark things, eyes above all, are filled in solid.
+  const solid = s.mean[0] < 0.42 && s.r.px.length < whole * 0.012, gap = solid ? hatch * 0.42 : hatch;
+  if (hatch && s.thick > gap * 0.5) for (const p of toAndFro(s.r.px, s.me, id, w, h, gap)) out.push({ d: '', color, width: gap * k, solid, pts: p.map((v) => (v + 0.5) * k), brush: true, shape: s.me, size: s.r.px.length / whole });
   const eps = s.whole > whole * 0.02 ? 0.95 : 0.7;
   // Dark lines keep their openings; under everything else the holes are painted over later.
   const loops = late ? s.loops : s.loops.filter((l) => l.area > 0).slice(0, 1);

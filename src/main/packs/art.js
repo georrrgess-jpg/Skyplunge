@@ -9,7 +9,10 @@ const studio = (agent) => {
 /** Tells the model what became of it. */
 function report(r, batch) {
   if (r.refused) return batch.notes.push('The user did not want to spend that on a picture. Do not try again.');
-  if (r.stopped) return;
+  if (r.stopped) {
+    if (r.error?.name === 'Aborted') throw r.error; // they took the mouse: the agent knows what to do then
+    return;
+  }
   if (r.note || r.text) batch.notes.push(r.ok ? r.note : r.note || r.text);
 }
 

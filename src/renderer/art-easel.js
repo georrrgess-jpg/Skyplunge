@@ -70,6 +70,21 @@ const DO = {
     const [c, x] = drawn(img, img.naturalWidth * k, img.naturalHeight * k);
     return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
   },
+  /** What a line has left behind: its colour, or 'nothing' on white paper. @param points [[x, y]] from 0 to 1 */
+  async mark({ src, points }) {
+    const img = await open(src), [c, x] = drawn(img), found = [];
+    for (const [u, v] of points) {
+      const { data } = x.getImageData(Math.round(u * c.width) - 3, Math.round(v * c.height) - 3, 7, 7);
+      let most = 0, rgb = null;
+      for (let i = 0; i < data.length; i += 4) {
+        const d = 765 - data[i] - data[i + 1] - data[i + 2];
+        if (d > most) (most = d), (rgb = [data[i], data[i + 1], data[i + 2]]);
+      }
+      if (most > 48) found.push(rgb);
+    }
+    if (found.length < points.length / 2) return 'nothing';
+    return [0, 1, 2].map((k) => found.map((f) => f[k]).sort((a, b) => a - b)[found.length >> 1]);
+  },
   /** A drawing as a picture file. @param back a colour to lay under it */
   async picture({ src, width, height, type, back }) {
     const img = await open(src), [c, x] = sheet(width || img.naturalWidth, height || img.naturalHeight);
