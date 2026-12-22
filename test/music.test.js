@@ -199,6 +199,17 @@ test('a song by its singer: found by its exact name, or handed on', async (t) =>
   assert.match(b.lastText(), /search results for “Yellow” by Coldplay/);
 });
 
+test('with a question before everything, a no is a no', async (t) => {
+  const b = await ready(t, {}, { approval: 'always' });
+  const going = b.talk.submit('play my gym playlist');
+  await sleep(20);
+  assert.match(b.questions.at(-1).question || JSON.stringify(b.questions.at(-1)), /Playing the playlist “gym”/);
+  await b.talk.submit('no');
+  await going;
+  assert.equal(b.captions.at(-1), 'Okay, I won’t.');
+  assert.deepEqual([b.w.log, b.requests.length], [[], 0]);
+});
+
 test('while a job runs only questions are answered, and a stop ends the search', async (t) => {
   const b = await ready(t, { on: 'Gym 💪' });
   b.script.push({ text: 'say On it.\n', ms: 60000 });

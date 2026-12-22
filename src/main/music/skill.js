@@ -102,11 +102,17 @@ function musicSkill({ music, playlists, talk, agent, readClip, widget = () => fa
   const DOES = {
     title: () => tell('title'), artist: () => tell('artist'), album: () => tell('album'), show: () => tell('show'),
     playlist, learn, song: find,
-    list: () => (playlists.items.length ? says(`${playlists.items.length === 1 ? 'One' : `${playlists.items.length}`}: ${list(playlists.items.slice(-12).map((x) => x.name))}. They’re on the Memory page, where you can remove them.`) : says('None yet. Copy a playlist’s link and say “this is my gym playlist”, or just ask me to play one.')),
-    forget: (w) => {
+    list: async () => (playlists.items.length ? says(`${playlists.items.length === 1 ? 'One' : `${playlists.items.length}`}: ${list(playlists.items.slice(-12).map((x) => x.name))}. They’re on the Memory page, where you can remove them.`) : says('None yet. Copy a playlist’s link and say “this is my gym playlist”, or just ask me to play one.')),
+    forget: async (w) => {
       const { hit } = playlists.find(w.name);
       return hit && playlists.remove(hit.id) ? says(`Forgotten. I no longer know the link of your ${hit.name} playlist. The playlist itself is still there.`) : null;
     },
+  };
+  /** They were asked first and said no. The model must not try it another way. */
+  const refused = (e) => {
+    if (!e.refused) throw e;
+    if (!agent.running) talk.setState('ready');
+    return e.why ? true : says('Okay, I won’t.');
   };
   const READS = new Set(['title', 'artist', 'album', 'show', 'list']);
 
@@ -132,7 +138,7 @@ function musicSkill({ music, playlists, talk, agent, readClip, widget = () => fa
       if (wasAsked && !reads) return null;
       if (reads && w.act !== 'list') lookAhead();
       else if (w.act === 'playlist' || w.act === 'song') music.player.warm?.();
-      return { care: reads ? 'now' : 'soon', reads, run: async () => DOES[w.act]({ ...w, said }) };
+      return { care: reads ? 'now' : 'soon', reads, run: () => DOES[w.act]({ ...w, said }).catch(refused) };
     },
   };
 }
