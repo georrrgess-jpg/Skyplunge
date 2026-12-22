@@ -7,7 +7,8 @@ const { INSTRUCTIONS, TOOL } = require('./prompt');
 const { responseCost, ApiError } = require('./openai');
 const { Aborted, sleep } = require('./input');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
-const { appOf, pageTitle, mentioned, demanding, GUIDES } = require('./guides');
+const { appOf, pageTitle, demanding, advice } = require('./guides');
+const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS } = require('./ops');
@@ -295,6 +296,15 @@ class Agent extends EventEmitter {
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
   prepare() {
+    this.lookAtTabs();
+    // Browsers and others get ready to tell what is in them only once they are asked.
+    const w = this.front();
+    if (!w || (this.warmed?.id === w.id && Date.now() - this.warmed.at < 20000)) return;
+    this.warmed = { id: w.id, at: Date.now() };
+    Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
+  }
+
+  lookAtTabs() {
     const w = this.front();
     if (!w || !isBrowser(w)) return void (this.strip = null);
     if (this.strip?.title === w.title && Date.now() - this.strip.at < 4000) return;
@@ -306,7 +316,7 @@ class Agent extends EventEmitter {
 
   /** The names of the open tabs, if they can be had without holding anything up. */
   async knowTabs() {
-    this.prepare();
+    this.lookAtTabs();
     if (this.strip) await Promise.race([this.strip.ready, sleep(120)]);
   }
 
@@ -362,11 +372,14 @@ class Agent extends EventEmitter {
     return yes;
   }
 
-  /** Guides for the program in front and those the request names, unless the model has them already. */
+  /** What to know about the programs at hand and about what is asked there, unless the model has been told already. */
   guidesFor(texts) {
-    const keys = [appOf(this.front()), ...mentioned(texts.join(' '))].filter((k) => GUIDES[k] && !this.guided.has(k));
-    this.guidesSent = [...new Set(keys)].slice(0, 3);
-    return this.guidesSent.map((k) => `[Guide. ${GUIDES[k]}]`);
+    if (texts.length) this.wish = texts.join(' ');
+    const front = this.front(), { seen } = this.uia;
+    const trouble = this.stuck ? `${this.lastReport || ''} ${this.idle || ''}` : '';
+    const lines = advice({ front, texts: texts.join(' '), wish: this.wish || '', trouble, items: seen && String(seen.hwnd) === String(front?.id) ? seen.items : [], has: this.guided });
+    this.guidesSent = lines.map((l) => l.key);
+    return lines.map((l) => l.text);
   }
 
   buildInput(texts, shot, report) {
@@ -424,6 +437,7 @@ class Agent extends EventEmitter {
     }
     this.stuck++;
     this.failed = false;
+    this.idle = still && acts.includes('key') ? 'The keys did nothing.' : '';
     const what = circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
     if (this.stuck === 1) return what && `${what} If you expected a change, do not repeat it; use another route.`;
     const nudge =
@@ -895,6 +909,7 @@ class Agent extends EventEmitter {
   }
 
   async open(target, app = null, signal = null) {
+    if (isPlace(target)) return openPlace(this, target, signal);
     // "youtube.com in chrome" names the browser as well.
     const [, page, browser] = /^(\S+) (?:in|with|using) (.+)$/i.exec(target) || [null, target, null];
     const url = toUrl(page);
