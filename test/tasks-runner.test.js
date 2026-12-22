@@ -59,6 +59,7 @@ for (const [how, act] of [['says “not now”', (b) => b.talk.submit('not now')
     const b = set(t);
     await b.talk.start();
     const task = b.job();
+    b.runner.ANNOUNCE_MS = 60000; // the card goes at once, not when the time is up
     b.runner.due(task, Date.now());
     await sleep(20);
     act(b, task.id);
