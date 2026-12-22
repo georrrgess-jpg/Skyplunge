@@ -38,6 +38,7 @@ const BOB = 'Bob is the assistant himself: a round glossy glowing ball without a
 const COUNTS = { two: 2, three: 3, four: 4, 2: 2, 3: 3, 4: 4, couple: 2, few: 3, some: 3, several: 4, five: 4, six: 4 };
 
 // Living artists and studios are not imitated: what is general about such a look is described instead.
+// [name, look, a last name that others have too or that is an everyday word: it counts only after "in the style of", "like" or "by"]
 const LOOKS = [
   [/banksy/, 'stencilled street art in black with a single red accent and dry wit'],
   [/(?:david )?hockney/, 'sunlit pools and gardens in flat bright acrylic colour with playful perspective'],
@@ -46,28 +47,30 @@ const LOOKS = [
   [/(?:studio )?ghibli|(?:hayao )?miyazaki/, 'gentle hand-painted animation with lush countryside, towering clouds and quiet wonder'],
   [/pixar|dreamworks/, 'warm three-dimensional family animation with big expressive eyes, soft light and rich textures'],
   [/disney/, 'classic hand-drawn family animation with graceful curves and glowing colour'],
-  [/(?:tim )?burton/, 'gothic whimsy with spindly shapes, spirals, stripes and moonlit gloom'],
+  [/tim burton/, 'gothic whimsy with spindly shapes, spirals, stripes and moonlit gloom', /burton/],
   [/(?:greg )?rutkowski/, 'dramatic painterly fantasy with stormy light and loose visible brushwork'],
-  [/(?:shepard )?fairey|obey/, 'bold stencil poster in red, cream and navy with strong contrast'],
+  [/(?:shepard )?fairey/, 'bold stencil poster in red, cream and navy with strong contrast'],
   [/kaws/, 'smooth cartoon-like toy figures in flat clean colour'],
   [/beeple/, 'surreal science-fiction scenes with immense scale and glowing haze'],
-  [/(?:quentin )?blake/, 'scratchy lively pen lines with loose splashes of watercolour'],
+  [/quentin blake/, 'scratchy lively pen lines with loose splashes of watercolour'],
   [/(?:axel )?scheffler/, 'friendly picture-book animals with clean dark outlines and bright woodland colour'],
-  [/(?:oliver )?jeffers/, 'spare picture-book figures with stick legs, painterly skies and dry humour'],
+  [/oliver jeffers/, 'spare picture-book figures with stick legs, painterly skies and dry humour', /jeffers/],
   [/(?:annie )?leibovitz/, 'theatrical portrait with painterly backdrop and sculpted directional light'],
   [/(?:steve )?mccurry/, 'saturated travel portrait with an intense direct gaze'],
-  [/(?:gerhard )?richter/, 'photographic image softly dragged and blurred while the paint was wet'],
-  [/(?:damien )?hirst/, 'cool clinical grid of evenly spaced coloured dots'],
+  [/gerhard richter/, 'photographic image softly dragged and blurred while the paint was wet', /richter/],
+  [/damien hirst/, 'cool clinical grid of evenly spaced coloured dots', /hirst/],
   [/(?:jeff )?koons/, 'mirror-polished inflated shapes in candy colours'],
-  [/(?:junji )?ito/, 'dense uncanny black ink hatching with spirals'],
-  [/(?:eiichiro )?oda|one piece/, 'exuberant adventure comic with elastic figures and busy detail'],
+  [/junji ito/, 'dense uncanny black ink hatching with spirals', /ito/],
+  [/eiichiro oda|one piece (?:manga|anime|comic|character|style)s?/, 'exuberant adventure comic with elastic figures and busy detail', /oda|one piece/],
   [/(?:matt )?groening|simpsons/, 'flat bright cartoon with round eyes and simple even outlines'],
   [/loish|(?:lois )?van baarle/, 'flowing stylised figures with glowing skin tones and sweeping hair'],
-  [/(?:sam )?does(?:arts)?|(?:ilya )?kuvshinov/, 'luminous stylised portrait with bold colour shadows'],
-  [/(?:alex )?ross/, 'heroic realistic gouache figures lit from below'],
+  [/sam ?does(?: ?arts)?|(?:ilya )?kuvshinov/, 'luminous stylised portrait with bold colour shadows'],
+  [/alex ross/, 'heroic realistic gouache figures lit from below'],
 ];
 // Long gone, part of everyone's heritage: their names may stand.
-const MASTERS = /\b(?:van gogh|gogh|monet|manet|degas|renoir|cezanne|cézanne|rembrandt|vermeer|da vinci|leonardo|michelangelo|raphael|botticelli|caravaggio|goya|turner|constable|hokusai|hiroshige|klimt|schiele|munch|seurat|gauguin|toulouse|mucha|beardsley|durer|dürer|bosch|bruegel|brueghel|titian|velazquez|velázquez|el greco|kandinsky|klee|mondrian|malevich|rousseau|friedrich|sargent|homer|whistler|doré|dore|rackham|potter|tenniel|audubon|morris|blake)\b/i;
+const MASTERS = /\b(?:bob ross|van gogh|gogh|monet|manet|degas|renoir|cezanne|cézanne|rembrandt|vermeer|da vinci|leonardo|michelangelo|raphael|botticelli|caravaggio|goya|turner|constable|hokusai|hiroshige|klimt|schiele|munch|seurat|gauguin|toulouse|mucha|beardsley|durer|dürer|bosch|bruegel|brueghel|titian|velazquez|velázquez|el greco|kandinsky|klee|mondrian|malevich|rousseau|friedrich|sargent|homer|whistler|doré|dore|rackham|potter|tenniel|audubon|morris|blake)\b/i;
+// One of them painted on television, and what is meant is always the same picture.
+const BOB_ROSS = [/\bbob ross\b/i, 'oil landscape painted wet into wet in one sitting: soft blended sky, misty snow-capped mountains cut in with a knife, happy little evergreens and bushes tapped in with the corner of a brush, still water with their reflection, warm and peaceful'];
 // Names that are not of a person whose hand one could copy.
 const NOT_THEM = /^(?:New|San|Santa|Los|Las|Saint|St|Mount|Mt|Lake|Great|North|South|East|West|Old|Big|Golden|Father|Mother|Mr|Mrs|King|Queen|Prince|Princess|Hong|Taj|Eiffel|Notre|Grand|Central|Times|Star|Ice|Art|Pop|United|Christmas|Harry Potter|Sherlock|Robin|Peter Pan|Super|Captain|The)\b|\b(?:City|Street|Park|Bridge|Tower|River|Island|Islands|Sea|Ocean|Beach|Mountain|Mountains|Valley|Castle|Palace|House|Claus|Christmas|Easter|Halloween|Day|Summer|Winter|Spring|Autumn|Wars|Trek|Kong|Mahal|Age|Era|Nouveau|Deco|Arts?|Gothic|Cup|Express|Museum|Club|Party|Festival)$/;
 const NAME = "[A-Z][\\p{L}'’.-]+(?: (?:[A-Z][\\p{L}'’.-]+|de|van|von|la|di))+";
@@ -83,9 +86,10 @@ const NOT_A_NAME = /\b(?:books?|posters?|art|paintings?|movies?|films?|comics?|c
 
 /** Takes living artists' names out of a wish. @returns { text, look } */
 function withoutNames(text) {
-  const t = String(text);
-  for (const [re, look] of LOOKS) {
-    const named = new RegExp(`(?:,? (?:in|with) (?:the |an? )?(?:style|manner|look) of |,? inspired by |,? styled? (?:after|like) |,? by |,? like |,? as |,? in (?:an? )?)?(?:the )?\\b(?:${re.source})\\b(?:['’]s)?(?:[- ](?:style|like|look|painting|esque))*`, 'i');
+  const t = String(text), AS = ",? (?:in|with) (?:the |an? )?(?:style|manner|look) of |,? inspired by |,? styled? (?:after|like) |,? by |,? like ", NAMED = "(?:the )?\\b(?:NAME)\\b(?:['’]s)?(?:[- ](?:style|like|look|painting|esque))*(?: (?:would|does|did|might)(?: (?:have )?(?:paint|draw|do|make|done|painted|drawn|made)(?: (?:it|this|them))?)?)?";
+  if (BOB_ROSS[0].test(t)) return { text: t, look: BOB_ROSS[1] };
+  for (const [re, look, last] of LOOKS) {
+    const full = new RegExp(`(?:${AS}|,? as |,? in (?:an? )?)?${NAMED.replace('NAME', re.source)}`, 'i'), named = !last || full.test(t) ? full : new RegExp(`(?:${AS})${NAMED.replace('NAME', last.source)}`, 'i');
     if (named.test(t) && !/\b(?:princess|castle|land|world|movie)\b/i.test(t.slice(t.search(named)).slice(0, 30).replace(named, ''))) return { text: tidy(t.replace(named, '')), look };
   }
   for (const re of SOMEONE) {
@@ -133,7 +137,7 @@ function light(t, style) {
   return style ? '' : 'Soft light from one side, warm lights against cool shadows, a harmony of a few colours with one accent.';
 }
 
-const LEAD = /^(?:(?:hey |ok(?:ay)? )?bob[,.]?\s+)?(?:(?:please|now|and|so|then|ok(?:ay)?|hey|well|um|uh|maybe)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just )?|i(?:'d| would) (?:like|love)(?: for)?(?: you)?(?: to (?:have|get|see))? |i (?:want|need)(?: you)?(?: to (?:have|get|see))? |let'?s (?:have |see )?|try to |go ahead and )?(?:to )?(?:(?:draw|paint|sketch|make|create|design|generate|illustrate|do|produce|render|doodle|imagine|show|give|get)(?: me| us| my \w+(?= (?:an?|the|some|two|three) ))?(?: up)?|picture|image|have)?\s*/i;
+const LEAD = /^(?:(?:hey |ok(?:ay)? )?bob(?! ross\b)[,.]?\s+)?(?:(?:please|now|and|so|then|ok(?:ay)?|hey|well|um|uh|maybe)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just )?|i(?:'d| would) (?:like|love)(?: for)?(?: you)?(?: to (?:have|get|see))? |i (?:want|need)(?: you)?(?: to (?:have|get|see))? |let'?s (?:have |see )?|try to |go ahead and )?(?:to )?(?:(?:draw|paint|sketch|make|create|design|generate|illustrate|do|produce|render|doodle|imagine|show|give|get)(?: me| us| my \w+(?= (?:an?|the|some|two|three) ))?(?: up)?|picture|image|have)?\s*/i;
 const KIND = '(?:pictures?|images?|drawings?|paintings?|illustrations?|sketch(?:es)?|artworks?|art|renders?|renderings?|pics?|designs?|doodles?|scenes?|views?|graphics?|visuals?|prints?|cartoons?|photos?|photographs?|style|version|panel|page|strip)';
 
 /** What is to be seen, without the words that only say how. "a watercolour painting of a fox" gives "a fox". */
@@ -151,12 +155,24 @@ function subjectOf(text, style, use) {
   }
   t = t.replace(new RegExp(`^(?:an? |the |some |\\w+ )?(?:(?:very |really |nice |beautiful |simple |quick |small |big |little |new |rough |good |great |detailed )+)?${KIND}(?: of| for| about| showing| with| that shows| where)\\b`, 'i'), '');
   if (use) t = t.replace(new RegExp(`^(?:an? |the |my |new )*(?:\\w+ )?${use[1].source}(?: (?:of|with|about|showing|for))?\\b`, 'i'), (m) => (/ for$/.test(m) ? 'for' : ''));
-  return tidy(t.replace(/^(?:quick|rough|simple) /i, '').replace(/ (?:to use|that i can use)$/i, ''));
+  t = t.replace(/(?:, ?| in )(?:portrait|landscape|square|wide|tall)$/i, ''); // the shape of the picture, not a thing in it
+  return tidy(t.trim().replace(/^(?:quick|rough|simple|of) /i, '').replace(/ (?:to use|that i can use)$/i, ''));
 }
 
 const TITLE_OFF = /^(?:an?|the|some|my|our|for|for my|about) /i;
+// No title ends in one of these. The second kind begins something: without its end it says nothing.
+const SMALL = /^(?:an?|the|and|or|but|as|than|so|very|is|are|was|its?|my|your|his|her|our|their|this|that|these|those|some|any)$/i;
+const BEGINS = /^(?:in|on|at|by|of|to|for|from|with|without|under|underneath|over|above|below|beneath|behind|beside|between|near|next|into|onto|inside|outside|through|across|around|along|against|among|towards?|beyond|during|while|upon|atop|past)$/i;
+const TITLE_LONG = 44; // letters
 const titleOf = (subject, fallback) => {
-  const t = tidy(subject.replace(TITLE_OFF, '').replace(TITLE_OFF, '')).split(/[,.;]| (?:with|while|where|who|which|that|because|holding|wearing) /)[0].split(' ').slice(0, 7).join(' ');
+  const all = tidy(subject.replace(TITLE_OFF, '').replace(TITLE_OFF, '')).split(/[,.;]| (?:with|while|where|who|which|that|because|holding|wearing) /)[0].split(' ').filter(Boolean);
+  let words = all;
+  while (words.length > 1 && words.join(' ').length > TITLE_LONG) words = words.slice(0, -1);
+  // Cut in the middle of "under a full moon": then better without it.
+  const last = words.findLastIndex((w) => BEGINS.test(w));
+  if (words.length < all.length && last > 0 && !BEGINS.test(all[words.length]) && all[words.length] !== 'and') words = words.slice(0, words[last - 1] === 'front' && words[last - 2] === 'in' ? last - 2 : last);
+  while (words.length && (SMALL.test(words.at(-1)) || BEGINS.test(words.at(-1)))) words = words.slice(0, -1);
+  const t = words.join(' ');
   return (t ? t[0].toUpperCase() + t.slice(1) : fallback).slice(0, 60);
 };
 

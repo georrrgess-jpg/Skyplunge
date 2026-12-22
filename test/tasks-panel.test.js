@@ -48,7 +48,7 @@ function stand() {
   const win = {
     isDestroyed: () => false, on: () => {}, setAlwaysOnTop: () => {}, setContentProtection: (v) => calls.push(`hidden from capture ${v}`),
     setIgnoreMouseEvents: (v) => calls.push(`through ${v}`), setFocusable: (v) => calls.push(`focusable ${v}`), focus: () => calls.push('focus'),
-    showInactive: () => calls.push('showInactive'), show: () => calls.push('show'), hide: () => {}, setBounds: () => {}, webContents: { focus: () => {} },
+    showInactive: () => calls.push('showInactive'), moveTop: () => {}, show: () => calls.push('show'), hide: () => {}, setBounds: () => {}, webContents: { focus: () => {} },
   };
   const list = { panel: {}, keepPanel(p) { Object.assign(this.panel, p); } };
   const input = { bobMovedLast: false, foreground: () => 'Excel', focusWindow: (w) => calls.push(`back to ${w}`) };

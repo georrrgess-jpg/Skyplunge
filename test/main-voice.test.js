@@ -18,7 +18,7 @@ const nothing = (known = {}) => new Proxy(function () {}, {
   construct: () => nothing({ isDestroyed: () => false, isFocused: () => true, webContents: nothing() }),
 });
 const box = { x: 0, y: 0, width: 1920, height: 1080 };
-const display = { id: 1, bounds: box, workArea: box, scaleFactor: 1 };
+const display = { id: 1, bounds: box, workArea: box, workAreaSize: { width: 1920, height: 1080 }, scaleFactor: 1 };
 const electron = nothing({
   app: nothing({ isPackaged: false, getPath: () => dir, requestSingleInstanceLock: () => true, whenReady: async () => {}, getLocaleCountryCode: () => 'CA' }),
   screen: nothing({ getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),

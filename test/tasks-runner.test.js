@@ -619,7 +619,7 @@ test('the model saves a task out of a longer talk, after a yes to all of it', as
   await b.until(() => b.agent.approval);
   assert.equal(b.agent.approval.question, 'Save the task “Orders”, which does this every weekday at 9 AM: Open the orders sheet and tell me what is new?');
   assert.equal(b.list.items.length, 0);
-  await b.talk.submit('yes');
+  await b.talk.submit('yes', { during: b.agent.approval });
   await b.idle();
   assert.deepEqual([b.list.items[0].title, b.list.items[0].prompt, b.list.items[0].when.days], ['Orders', 'Open the orders sheet and tell me what is new.', [1, 2, 3, 4, 5]]);
 });

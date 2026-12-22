@@ -4,7 +4,7 @@
 // and Bob's own screen capture does not see it.
 //
 //   show({ id?, kind: 'diagram' | 'picture', title, source?, svg?, image?, scene?, waiting?, actions?, place?, growing? }) returns the id
-//   strokes(id, { width, height, strokes: [{ d, color, width, fill? }], ms }) resolves when they are painted
+//   strokes(id, { width, height, strokes: [{ d, color, width, fill? }], base?: { w, h, colors }, ms }) resolves when they are painted
 //   current(), close(id?), copy(id?, 'png' | 'svg'), save(id?, 'png' | 'svg'), onAction(fn), view('bigger' | ...)
 //   attention() says whether a bare "it" can only mean the board
 const fs = require('fs');
@@ -205,10 +205,10 @@ module.exports = (ctx) => {
     return id;
   }
 
-  const strokes = (id, { width, height, strokes: list, ms = 2500 }) =>
+  const strokes = (id, { width, height, strokes: list, base = null, ms = 2500 }) =>
     open().then(() => {
       if (item?.id !== String(id)) return;
-      return ask('canvas:strokes', { id: String(id), width, height, strokes: list, ms }, ms + 6000).catch(() => {});
+      return ask('canvas:strokes', { id: String(id), width, height, strokes: list, base, ms }, ms + 6000).catch(() => {});
     });
 
   function current() {

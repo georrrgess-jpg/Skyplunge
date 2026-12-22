@@ -11,6 +11,7 @@ const NUMBERS = { a: 1, an: 1, one: 1, the: 1, my: 1, two: 2, couple: 2, pair: 2
 const SEA = new Set(['fish', 'whale', 'octopus', 'turtle', 'crab']);
 const AIR = new Set(['bird', 'butterfly', 'bee', 'bat', 'balloon', 'heart', 'star']);
 const SPACE = new Set(['rocket', 'planet', 'earth']);
+const AFLOAT = new Set(['boat', 'ship']);
 const PLANTS = new Set(['tree', 'oak', 'blossom', 'autumn', 'pine', 'fir', 'snowpine', 'palm', 'birch', 'bush', 'cactus', 'flower', 'daisy', 'sunflower', 'tulip', 'rose', 'mushroom', 'lavender', 'grass']);
 const FLOWERY = new Set(['flower', 'daisy', 'sunflower', 'tulip', 'rose', 'lavender']);
 const TREEISH = new Set(['tree', 'oak', 'blossom', 'autumn', 'birch', 'palm', 'pine', 'fir', 'snowpine']);
@@ -19,11 +20,25 @@ const STILL = new Set(['cup', 'cake', 'gift', 'crown', 'apple', 'book', 'guitar'
 // How tall things look best beside each other, in percent of the picture's height.
 const SIZE = { vase: 60, bowl: 48, horse: 50, unicorn: 50, mouse: 26, bee: 24, snail: 26, butterfly: 34, bird: 30, crab: 28, rabbit: 36, duck: 32, cat: 44, dog: 44, fox: 46, pig: 44, bear: 54, elephant: 56, dinosaur: 60, whale: 44, person: 56, house: 46, cabin: 42, castle: 60, lighthouse: 64, windmill: 58, rocket: 54, car: 30, train: 34, boat: 42, ship: 42, tree: 62, oak: 62, palm: 62, blossom: 62, autumn: 62, pine: 62, balloon: 52, flower: 52, rose: 60, sunflower: 66, tulip: 52, portrait: 84, daisy: 50, mushroom: 40, cup: 44, cake: 56, gift: 46, crown: 40, robot: 60, snowman: 56, planet: 52, earth: 54, campfire: 32, bench: 26, pumpkin: 34, heart: 56, star: 56, guitar: 66, apple: 46, book: 38, christmastree: 78, bicycle: 56, pizza: 66, frog: 46, spider: 50, bat: 34, hauntedhouse: 66, lavender: 50, ghost: 50, umbrella: 50, fence: 34 };
 // How tall they are in life, in metres. Beside the thing a picture is about, a small thing stays small and a large one stands further off.
-const METRES = { bee: 0.1, butterfly: 0.12, snail: 0.08, spider: 0.1, mouse: 0.1, frog: 0.13, bird: 0.2, bat: 0.25, crab: 0.2, fish: 0.25, rabbit: 0.35, duck: 0.35, owl: 0.4, cat: 0.42, turtle: 0.4, octopus: 0.6, penguin: 0.6, koala: 0.6, fox: 0.6, dog: 0.6, monkey: 0.7, wolf: 0.8, pig: 0.8, panda: 1.2, lion: 1.2, tiger: 1.2, bear: 1.6, cow: 1.6, person: 1.7, portrait: 1.7, horse: 1.9, unicorn: 1.9, elephant: 3, dinosaur: 5, whale: 5,
-  flower: 0.35, daisy: 0.3, tulip: 0.35, rose: 0.4, lavender: 0.45, sunflower: 1.2, mushroom: 0.12, bush: 1, cactus: 2, tree: 7, oak: 8, blossom: 6, autumn: 7, birch: 8, palm: 7, pine: 9, fir: 9, snowpine: 9, christmastree: 2.3,
-  cup: 0.12, apple: 0.1, book: 0.22, bowl: 0.18, vase: 0.35, cake: 0.25, pizza: 0.3, gift: 0.35, crown: 0.2, pumpkin: 0.35, heart: 0.3, star: 0.3, lantern: 3, guitar: 1, umbrella: 1, bicycle: 1, bench: 0.9, fence: 1.1, rock: 0.8, campfire: 0.6, robot: 1.6, ghost: 1.6, snowman: 1.7, tent: 1.8, car: 1.5, train: 4, boat: 6, ship: 14, house: 7, cabin: 5, hauntedhouse: 10, bridge: 12, windmill: 16, balloon: 18, castle: 25, lighthouse: 25, rocket: 30, planet: 60, earth: 60 };
+const METRES = { bee: 0.1, butterfly: 0.12, snail: 0.08, spider: 0.1, mouse: 0.1, frog: 0.13, bird: 0.2, bat: 0.25, crab: 0.2, fish: 0.25, rabbit: 0.4, duck: 0.35, owl: 0.4, cat: 0.42, turtle: 0.4, octopus: 0.6, penguin: 0.6, koala: 0.6, fox: 0.6, dog: 0.6, monkey: 0.7, wolf: 0.8, pig: 0.8, panda: 1.2, lion: 1.2, tiger: 1.2, bear: 1.6, cow: 1.6, person: 1.7, portrait: 1.7, horse: 1.9, unicorn: 1.9, elephant: 3, dinosaur: 5, whale: 5,
+  flower: 0.35, daisy: 0.3, tulip: 0.35, rose: 0.4, lavender: 0.45, sunflower: 1.2, mushroom: 0.12, bush: 1, cactus: 2, tree: 7, oak: 8, blossom: 6, autumn: 7, birch: 8, palm: 7, pine: 9, fir: 9, snowpine: 9, christmastree: 4,
+  cup: 0.12, apple: 0.1, book: 0.22, bowl: 0.18, vase: 0.35, cake: 0.25, pizza: 0.3, gift: 0.25, crown: 0.2, pumpkin: 0.35, heart: 0.3, star: 0.3, lantern: 3, guitar: 1, umbrella: 1, bicycle: 1, bench: 0.9, fence: 1.1, rock: 0.8, campfire: 0.6, robot: 1.6, ghost: 1.6, snowman: 1.7, tent: 1.8, car: 1.5, train: 4, boat: 6, ship: 14, house: 7, cabin: 5, hauntedhouse: 10, bridge: 12, windmill: 16, balloon: 18, castle: 25, lighthouse: 25, rocket: 30, planet: 60, earth: 60 };
+// Young ones and those that go by a name of their own.
+const NAMED = { kitten: 0.2, kitty: 0.35, puppy: 0.3, cub: 0.6, teddy: 0.35, teddybear: 0.35, foal: 1.1, pony: 1.3, chick: 0.1, duckling: 0.12, piglet: 0.35, goldfish: 0.1, hamster: 0.08, boy: 1.2, girl: 1.2, child: 1.1, kid: 1.1 };
+// A word for size belongs to the thing that it stands with.
+const SCALE = { tiny: 0.4, little: 0.65, small: 0.65, big: 1.6, large: 1.6, huge: 2.6, giant: 4 };
+const metres = (f) => (NAMED[f.as] || METRES[f.name] || 1) * (f.baby ? 0.5 : 1);
+const life = (f) => metres(f) * (f.scale || 1);
+/** How large one thing is drawn beside another: as in life as long as both can be seen well, beyond that less and less, but never the other way round. */
+function against(f, main) {
+  const r = life(f) / life(main), taller = r > 3.2 ? 2.39 * (r / 3.2) ** 0.12 : r > 0.15 ? r ** 0.75 : 0.241 * (r / 0.15) ** 0.12;
+  return (taller * high(main.name)) / high(f.name);
+}
+// How high a drawing really comes for its size: a car stays low, a castle has flags on top.
+const HIGH = { car: 0.68, bench: 0.6, fence: 0.58, rock: 0.48, bush: 0.64, tent: 0.66, cup: 0.67, book: 0.65, snail: 0.72, turtle: 0.7, bee: 0.75, castle: 1.3, hauntedhouse: 1.27, windmill: 1.25, rabbit: 1.3, unicorn: 1.2, horse: 1.12, snowman: 1.1, christmastree: 1.07, house: 1.05, cabin: 1.05 };
+const high = (name) => HIGH[name] || 1;
 // How wide they are for their height, where that is not about the same as most.
-const WIDE = { duck: 1.15, horse: 1.15, unicorn: 1.15, elephant: 1.2, dinosaur: 1.1, whale: 1.8, turtle: 1.4, crab: 1.15, frog: 1.25, spider: 1.4, bat: 1.45, fish: 1.3, octopus: 1, snail: 1.15, butterfly: 1.25, person: 0.4, penguin: 0.65, owl: 0.65, car: 2.1, train: 2, bicycle: 1.7, boat: 1, ship: 1, bridge: 2.6, bench: 1.5, fence: 2.2, castle: 1.15, house: 1.25, hauntedhouse: 1.1, cabin: 1.25, lighthouse: 0.5, flower: 0.5, daisy: 0.5, tulip: 0.45, rose: 0.45, sunflower: 0.55, lavender: 0.6, palm: 0.9, cactus: 0.6, rocket: 0.45, guitar: 0.7, robot: 0.7, vase: 0.6, lantern: 0.3, balloon: 0.75, book: 1.25, cup: 1.1 };
+const WIDE = { duck: 1.15, horse: 1.15, unicorn: 1.15, elephant: 1.2, dinosaur: 1.1, whale: 1.8, turtle: 1.4, crab: 1.15, frog: 1.25, spider: 1.4, bat: 1.45, fish: 1.3, octopus: 1, snail: 1.15, butterfly: 1.25, person: 0.4, penguin: 0.8, owl: 0.65, car: 1.7, planet: 1.6, tent: 1.4, bird: 1.2, bush: 1.2, crown: 1.3, cake: 1.15, train: 2, bicycle: 1.7, boat: 1, ship: 1, bridge: 2.6, bench: 1.05, fence: 2.2, castle: 1.15, house: 1.25, hauntedhouse: 1.1, cabin: 1.25, lighthouse: 0.5, flower: 0.5, daisy: 0.5, tulip: 0.45, rose: 0.45, sunflower: 0.55, lavender: 0.6, palm: 0.9, cactus: 0.6, rocket: 0.45, guitar: 0.7, robot: 0.7, vase: 0.6, lantern: 0.3, balloon: 0.75, book: 1.25, cup: 1.1 };
 // What an animal can sit on: how far up its seat is, and how large it and the animal are drawn.
 const SEATS = { fence: [0.52, 42, 36], bench: [0.24, 40, 36], rock: [0.46, 28, 38], pumpkin: [0.68, 44, 34], mushroom: [0.86, 52, 24], branch: [0, 44, 32], roof: [0, 36, 34] };
 const SITTERS = new Set([...CURL, 'frog', 'owl', 'bird', 'duck', 'snail']);
@@ -54,10 +69,12 @@ const TIMES = [
   [/\b(?:snow|snowy|snowing|winter)\b/, 'winter'], [/\b(?:day|daytime|sunny|noon|summer|spring)\b/, 'day'],
 ];
 const AUTUMN = /\b(?:autumn|fall|october)\b/;
+// Where the words about one thing end and those about the next begin.
+const BETWEEN = new Set(['and', 'with', 'in', 'on', 'under', 'by', 'at', 'near', 'over', 'to', 'behind', 'beside', 'above', 'between', 'from']);
 
 /** The things a sentence names, with their number and colour. */
 function subjects(t) {
-  const words = t.split(/\s+/), found = [], used = new Set();
+  const words = t.split(/\s+/), found = [], used = new Set(), sized = new Set();
   for (let i = 0; i < words.length; i++) {
     const two = words[i] + (words[i + 1] || ''), pick = (w) => {
       for (const v of [w, w.replace(/ies$/, 'y'), w.replace(/(?:ves)$/, 'f'), w.replace(/es$/, ''), w.replace(/s$/, ''), { mice: 'mouse', wolves: 'wolf', foxes: 'fox', men: 'man', women: 'woman', children: 'child', geese: 'duck' }[w]]) {
@@ -70,10 +87,12 @@ function subjects(t) {
     if (!hit) [hit, span] = [pick(words[i]), 1];
     if (!hit || ['world', 'home', 'fire', 'cherry', 'lily'].includes(words[i]) || (hit.name === 'autumn' && !/maple/.test(words[i])) || (hit.name === 'star' && words[i] === 'stars') || (hit.name === 'lantern' && !/lantern|lamp|light/.test(words[i]))) continue;
     // Numbers and colours stand before the thing: "two small red birds".
-    let n = 0, colour = null;
+    let n = 0, colour = null, scale = 1, of = false; // "a big group of cats": the group is big
     for (let k = i - 1; k >= Math.max(0, i - 5); k--) {
-      if (found.some((f) => f.at === k) || ['and', 'with', 'in', 'on', 'under', 'by', 'at', 'near', 'over'].includes(words[k])) break;
+      if (found.some((f) => f.at === k) || BETWEEN.has(words[k])) break;
       const c = C.read(words[k]);
+      of ||= words[k] === 'of';
+      if (SCALE[words[k]] && !of) (scale *= SCALE[words[k]]), sized.add(k);
       if (c && !colour && !['rose', 'sky', 'sea', 'gold'].includes(words[k])) [colour] = [c], used.add(k);
       else if (NUMBERS[words[k]]) n = Math.max(n, NUMBERS[words[k]]);
       else if (/^\d+$/.test(words[k])) n = Number(words[k]);
@@ -83,20 +102,36 @@ function subjects(t) {
     const old = human && /old|elderly/.test(words[age]), fits = old || (words[age] === 'young' && (human || CREATURES[hit.name])) || (words[age] === 'baby' && CREATURES[hit.name]);
     if (fits) used.add(age);
     const plural = words[i + span - 1] !== hit.as && /s$|mice|men|geese|ren$/.test(words[i + span - 1]);
-    found.push({ name: hit.name, as: hit.as, n: Math.min(12, n > 1 ? n : plural ? 3 : 1), many: plural && !(n > 1), old, baby: words[age] === 'baby', colour, at: i, end: i + span - 1 });
+    found.push({ name: hit.name, as: hit.as, n: Math.min(12, n > 1 ? n : plural ? 3 : 1), many: plural && !(n > 1), old, baby: words[age] === 'baby', scale: Math.max(0.3, Math.min(5, scale)), colour, at: i, end: i + span - 1 });
     for (let k = i; k < i + span; k++) used.add(k);
     i += span - 1;
   }
-  // "A cup of coffee" is one cup, "a portrait of a woman" one face.
+  // "A mouse that is tiny next to an elephant": the word stands behind its thing.
+  words.forEach((w, i) => {
+    const f = SCALE[w] && !sized.has(i) && (!words[i + 1] || BETWEEN.has(words[i + 1]) || words[i + 1] === 'next') && found.findLast((o) => o.end < i);
+    if (f) f.scale *= SCALE[w];
+  });
+  // "A cup of coffee" is one cup, "a portrait of a woman" one face, and "a portrait of a cat" has nobody else in it.
   for (let i = found.length - 1; i > 0; i--) {
     const [a, b] = [found[i - 1], found[i]];
     if (words[a.at + 1] !== 'of' || b.at > a.at + 4) continue;
     if (a.name === 'portrait' && b.name === 'person') (a.as = b.as), (a.old ||= b.old), (a.words = b.words);
+    else if (a.name === 'portrait') { found.splice(i - 1, 1); continue; }
     else if (a.name === 'vase' || a.name === 'bowl') ; // what is in it is drawn with it
     else if (a.name !== b.name) continue;
     found.splice(i, 1);
   }
   return { found, used };
+}
+
+/** "A giant cat next to a house" and "a tiny bear beside a dog" mean what they say, however large a house or a bear is. */
+function believe(found) {
+  for (const f of found) for (const o of found) {
+    if (f === o || f.scale === o.scale) continue;
+    const r = life(f) / life(o), alive = CREATURES[f.name] || f.name === 'person', plain = o.scale === 1;
+    if ((f.scale > 1 && o.scale < 1 && r < 1.4) || (alive && plain && f.scale >= 4 && r < 1.8 && life(o) < 12)) f.scale *= (plain ? 1.8 : 1.4) / r;
+    if (alive && plain && f.scale <= 0.4 && r > 0.55 && r < 4 && CREATURES[o.name]) f.scale *= 0.55 / r;
+  }
 }
 
 /** What a person wears and looks like: "with a long white beard and glasses". @returns words for the scene */
@@ -115,26 +150,28 @@ function looks(take, text) {
 }
 
 /**
- * Puts the things of a picture in their places: what it is about is the largest
- * and stands in the middle, the rest goes round it as large as it is in life.
+ * Puts the things of a picture in their places. What it is about stands in
+ * front, near the middle, and everything is as large beside it as it is in life:
+ * what towers over it stands behind it, and may leave the picture on the far side.
  * @returns [{ f, x, y, size, behind }]
  */
-function layOut(found, { front, ratio, floating, fixed, bare, rnd, sunside }) {
+function layOut(found, { front, ratio, floating, fixed, bare, aloft, shore, rnd, sunside }) {
   const [main, ...rest] = found, near = (v, d) => v + (rnd() - 0.5) * 2 * d;
   const wide = (f, size) => (size * (WIDE[f.name] || 0.85)) / ratio;
   const crowd = (n) => (n > 9 ? 0.36 : n > 6 ? 0.42 : n > 3 ? 0.52 : n > 2 ? 0.64 : n > 1 ? 0.78 : 1);
-  const own = SIZE[main.name] || 46, whole = main.n === 1 && !rest.length;
-  let lead = own * crowd(main.n) * (bare ? (whole ? 82 / own : 1.5) : rest.length ? 0.96 : 1) * (main.baby ? 0.84 : 1) * (main.pose ? 1.2 : 1);
+  const own = SIZE[main.name] || 46, whole = main.n === 1 && !rest.length, towers = (f) => life(f) > life(main) * 1.6;
+  let lead = own * crowd(main.n) * (bare ? (whole ? 82 / own : 1.5) : rest.length ? 0.96 : Math.max(0.6, Math.min(1.6, main.scale ** 0.35))) * (main.baby ? 0.84 : 1) * (main.pose ? 1.2 : 1);
   // Alone on a sheet it needs air all round: tails and the white rim of a sticker as well.
   lead = bare ? Math.min(lead, 82, (80 * ratio) / (WIDE[main.name] || 0.95)) : Math.min(lead, 86);
-  const sizeOf = (f) => {
-    const life = Math.sqrt((METRES[f.name] || 1) / (METRES[main.name] || 1));
-    const size = lead * Math.max(0.2, Math.min(0.8, life)) * crowd(f.n) * (f.baby ? 0.7 : 1);
-    // Never more room than the thing it is about.
-    return Math.max(AIR.has(f.name) ? 9 : 7, Math.min(size, lead * Math.sqrt((0.8 * Math.max(0.85, WIDE[main.name] || 0.85)) / (WIDE[f.name] || 0.85))));
-  };
+  // A crown may go out at the top; a roof, a lamp or a back belongs in the picture.
+  const most = (f) => Math.min((bare ? 82 : TREEISH.has(f.name) ? 104 : 76) / high(f.name), (78 * ratio) / (WIDE[f.name] || 0.85));
+  const large = rest.filter((f) => towers(f) || f.over || (f.back && life(f) > life(main))), times = (f) => Math.max(against(f, main), f.over ? 1.5 : 0) * (f.back ? 0.8 : 1);
+  // It makes room for what towers over it, but never so much that one has to look for it: rather, that one goes past the edge.
+  const least = Math.min(lead, (bare ? 14 : 25) / high(main.name));
+  lead = Math.max(least, Math.min(lead, ...large.map((f) => most(f) / times(f))));
+  const sizeOf = (f) => (large.includes(f) ? Math.min(lead * times(f), Math.max(most(f), bare ? 0 : Math.min(76 / high(f.name), most(f) * 1.8))) * Math.sqrt(crowd(f.n)) : Math.max(AIR.has(f.name) ? 9 : 7, lead * times(f) * Math.sqrt(crowd(f.n))));
   const lay = (k) => {
-    const out = [], flies = (f) => !bare && AIR.has(f.name), y0 = floating ? (whole ? 72 : 70) : front;
+    const out = [], flies = (f) => !bare && AIR.has(f.name) && (aloft || f === main || !towers(f)), y0 = floating ? (whole ? 72 : 70) : front;
     const step = wide(main, lead * k) * 0.94;
     let left = 50 - (step * main.n) / 2, right = 50 + (step * main.n) / 2;
     for (let i = 0; i < main.n; i++) {
@@ -143,32 +180,45 @@ function layOut(found, { front, ratio, floating, fixed, bare, rnd, sunside }) {
       if (flies(main)) out.push({ f: main, x: main.n > 1 ? 14 + (72 * (i + 0.5)) / main.n : x, y: main.n > 1 ? near(i % 2 ? 40 : 60, 5) : whole ? 72 : 62, size: lead * k * near(1, 0.06) });
       else out.push({ f: main, x, y: y0 - (row ? 6 : 0) - (floating && main.n > 1 ? (i % 2 ? 22 : -6) : 0), size: lead * k * (row ? 0.88 : 1) * near(1, main.n > 1 ? 0.03 : 0.02) });
     }
-    const half = (right - left) / 2;
-    let side = sunside === 18 ? 1 : -1, high = 0, foot = [0, 0];
+    const half = (right - left) / 2, back = [0, 0];
+    let side = sunside === 18 ? 1 : -1, up = 0, foot = [0, 0];
     for (const f of rest) for (let i = 0; i < f.n; i++, side = -side) {
-      const size = sizeOf(f) * k, w = wide(f, size), large = (METRES[f.name] || 1) > (METRES[main.name] || 1) * 1.6, low = size < lead * k * 0.6;
-      if (flies(f)) { out.push({ f, x: 50 + side * Math.min(40, half + w * 0.7 + 4 + high * 5), y: (large ? 46 : 52) - (high++ % 3) * 11, size: Math.min(size, 30) }); continue; }
-      if (floating) { out.push({ f, x: 50 + side * Math.min(38, half + w * 0.6 + 2), y: 38 + (high++ % 3) * 22, size }); continue; }
-      if (f.over) { out.push({ f, x: 50 + side * (half * 0.9 + 9), y: y0 - 4, size: Math.min(86, lead * 1.7), behind: true }); continue; }
-      if (low && !large) {
+      const size = sizeOf(f) * k, w = wide(f, size), low = size < lead * k * 0.6;
+      if (large.includes(f) && !flies(f)) {
+        // One sees what it is about in front of it, before its corner or beside its trunk.
+        const stem = TREEISH.has(f.name) ? w * 0.24 : w, at = side > 0 ? 1 : 0, off = back[at] || (flies(main) ? half - stem * 0.2 : Math.max(half * 0.4, half - stem * 0.25));
+        const x = 50 + side * (off + stem / 2), y = floating ? Math.min(96, 52 + size / 2) : AFLOAT.has(f.name) && shore ? shore : y0 - (BUILT.has(f.name) ? 11 : 8);
+        out.push({ f, x, y, size: TREEISH.has(f.name) && !bare ? size : Math.min(size, (y - 2) / high(f.name)), behind: true });
+        back[at] = off + stem * 1.1;
+        const edge = x + side * (bare ? w / 2 : Math.min(34, stem * 0.38));
+        [left, right] = [Math.min(left, edge), Math.max(right, edge)];
+        continue;
+      }
+      if (flies(f)) { out.push({ f, x: 50 + side * Math.min(40, half + w * 0.7 + 4 + up * 5), y: (towers(f) ? 46 : 52) - (up++ % 3) * 11, size: Math.min(size, 30) }); continue; }
+      if (floating) { out.push({ f, x: 50 + side * Math.min(38, half + w * 0.6 + 2), y: 38 + (up++ % 3) * 22, size }); continue; }
+      if (low) {
         // At its feet, a little in front.
         const n = foot[side > 0 ? 1 : 0]++, x = 50 + side * (half * 0.72 + w * (0.5 + n * 0.96));
         out.push({ f, x, y: Math.min(98, y0 + 3 + (n % 2) * 1.5), size });
         [left, right] = [Math.min(left, x - w / 2), Math.max(right, x + w / 2)];
         continue;
       }
-      const x = side > 0 ? right + w * (large ? 0.36 : 0.46) : left - w * (large ? 0.36 : 0.46);
-      out.push({ f, x, y: large ? y0 - (BUILT.has(f.name) ? 11 : 8) : y0, size, behind: large });
+      const x = side > 0 ? right + w * 0.46 : left - w * 0.46;
+      out.push({ f, x, y: y0, size });
       if (side > 0) right = x + w / 2; else left = x - w / 2;
     }
     return { out, left, right };
   };
   let done = lay(1);
-  const room = bare ? 96 : 92;
+  const room = bare ? 88 : 92;
   if (done.right - done.left > room) done = lay(room / (done.right - done.left));
+  // A low thing with small ones beside it, such as a car and a dog, fills the picture as well as others do.
+  else if (!bare && rest.length && !large.length && lead * high(main.name) < 40) done = lay(Math.max(1, Math.min(62 / (done.right - done.left), 40 / (lead * high(main.name)))));
   // The whole group stands in the middle; one thing alone stands on a third when there is something behind it to look at.
   const shift = 50 - (done.left + done.right) / 2 + (whole && !bare && !floating && ratio > 1.2 && !BUILT.has(main.name) && !STILL.has(main.name) && main.name !== 'christmastree' && main.name !== 'portrait' && !fixed ? (sunside === 18 ? 10 : -10) : 0);
-  return done.out.map((p) => (AIR.has(p.f.name) && !bare && p.f !== main ? p : { ...p, x: p.x + shift }));
+  const moved = bare ? shift : Math.max(-20, Math.min(20, shift));
+  return done.out.map((p) => (flown(p) ? p : { ...p, x: p.x + moved }));
+  function flown(p) { return AIR.has(p.f.name) && !bare && p.f !== main && !p.behind; }
 }
 
 /**
@@ -180,6 +230,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   const t = ` ${String(wish).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim();
   const rnd = random(`${seed}`), pick = (...a) => a[Math.floor(rnd() * a.length)], near = (v, d) => Math.round((v + (rnd() - 0.5) * 2 * d) * 10) / 10;
   let { found, used } = subjects(t);
+  believe(found);
   const words = t.split(/\s+/), missed = [];
   let left = words.map((w, i) => (used.has(i) ? '' : w)).join(' ');
   const take = (re) => { const hit = re.test(left); left = left.replace(new RegExp(re.source, 'g'), ' '); return hit; };
@@ -201,6 +252,8 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   let seat = null, pad = false;
   for (const f of [...found]) {
     const before = words.slice(Math.max(0, f.at - 4), f.at), prep = before.findLastIndex((w) => ['in', 'on', 'inside', 'into', 'onto', 'atop', 'under', 'underneath', 'below'].includes(w));
+    // "In front of a house": the house is further off.
+    f.back = f !== found[0] && (/\bin front of (?:\w+ ){0,2}$/.test(`${words.slice(Math.max(0, f.at - 5), f.at).join(' ')} `) || (words[f.end + 1] === 'behind' && /^(?:it|him|her|them)$/.test(words[f.end + 2])));
     if (prep < 0 || before.slice(prep + 1).some((w) => ['and', 'with', 'of', 'front', 'top'].includes(w) && w !== 'top')) continue;
     const who = found.find((o) => o !== f && o.at < f.at), word = before[prep];
     if (!who) continue;
@@ -209,7 +262,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
     if (f.name === 'bowl' && who.name === 'bowl') { found = found.filter((o) => o !== f); continue; }
     const on = TREEISH.has(f.name) || f.name === 'branch' ? 'branch' : ['house', 'cabin'].includes(f.name) && word === 'on' ? 'roof' : f.name;
     const lands = FLOWERY.has(on) && (who.name === 'butterfly' || who.name === 'bee');
-    if ((SEATS[on] && (word !== 'in' || on === 'branch') && SITTERS.has(who.name) && who.n < 4 && !(on === 'mushroom' && METRES[who.name] > 0.35)) || lands) seat = { on, who, f, lands };
+    if ((SEATS[on] && (word !== 'in' || on === 'branch') && SITTERS.has(who.name) && who.n < 4 && !(on === 'mushroom' && metres(who) > 0.41)) || lands) seat = { on, who, f, lands };
     else missed.push(`${word} ${f.as}`);
   }
   if (seat) found = found.filter((f) => f !== seat.f && !(f.name === 'house' && seat.on === 'roof')), take(/\btop\b/);
@@ -261,9 +314,11 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
 
   // Of two animals named together the one that is larger in life leads: "a mouse and an elephant".
   const both = found.filter((f, i) => (CREATURES[f.name] || f.name === 'person') && (!i || words.slice(found[0].end + 1, f.at).includes('and')));
-  if (both.length > 1) found = [...both.sort((a, b) => (METRES[b.name] > METRES[a.name] * 1.6 ? 1 : METRES[a.name] > METRES[b.name] * 1.6 ? -1 : a.at - b.at)), ...found.filter((f) => !both.includes(f))];
-  const main = found[0], kind = main?.name;
-  const where = place || (seat?.on === 'roof' ? 'city' : seat ? 'hills' : SPACE.has(kind) ? 'space' : SEA.has(kind) && kind !== 'crab' ? 'reef' : kind === 'boat' || kind === 'ship' || kind === 'lighthouse' ? 'sea' : kind === 'crab' || kind === 'palm' ? 'beach' : kind === 'cactus' ? 'desert' : kind === 'penguin' || kind === 'snowman' || kind === 'snowpine' || kind === 'christmastree' ? 'snow' : kind === 'lantern' ? 'city' : STILL.has(kind) || kind === 'portrait' ? 'still' : fall ? 'hills' : time === 'winter' ? 'snow' : 'hills');
+  if (both.length > 1) found = [...both.sort((a, b) => (life(b) > life(a) * 1.6 ? 1 : life(a) > life(b) * 1.6 ? -1 : a.at - b.at)), ...found.filter((f) => !both.includes(f))];
+  const main = found[0], kind = main?.name, outside = found.some((f) => BUILT.has(f.name) || TREEISH.has(f.name) || ['car', 'train', 'boat', 'ship', 'bench', 'fence', 'campfire'].includes(f.name));
+  // One place has to suit them all: no boat on the grass, no rabbit under water, no earth on a hill.
+  const boat = found.some((f) => AFLOAT.has(f.name)), ashore = found.some((f) => !SEA.has(f.name) && (CREATURES[f.name] || f.name === 'person'));
+  const where = place || (seat?.on === 'roof' ? 'city' : seat ? 'hills' : SPACE.has(kind) || found.some((f) => f.name === 'planet' || f.name === 'earth') ? 'space' : boat ? (ashore && kind !== 'boat' && kind !== 'ship' ? 'beach' : 'sea') : ashore && kind === 'turtle' ? 'beach' : SEA.has(kind) && kind !== 'crab' ? 'reef' : kind === 'boat' || kind === 'ship' || kind === 'lighthouse' ? 'sea' : kind === 'crab' || kind === 'palm' ? 'beach' : kind === 'cactus' ? 'desert' : kind === 'penguin' || kind === 'snowman' || kind === 'snowpine' || kind === 'christmastree' ? 'snow' : kind === 'lantern' ? 'city' : (STILL.has(kind) && !outside) || kind === 'portrait' ? 'still' : fall ? 'hills' : time === 'winter' ? 'snow' : 'hills');
   time ||= where === 'reef' ? 'underwater' : where === 'space' || where === 'moon' ? 'space' : kind === 'christmastree' || kind === 'hauntedhouse' || kind === 'bat' || kind === 'ghost' || seat?.on === 'roof' ? 'night' : where === 'snow' ? 'winter' : where === 'still' ? 'studio' : where === 'city' ? pick('dusk', 'day') : 'day';
   if (kind === 'christmastree' && time === 'winter') time = 'night';
   if (where === 'reef') time = 'underwater';
@@ -318,19 +373,25 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   };
   if (seat) {
     // The seat comes first, then whoever sits on it, side by side.
-    const bough = seat.on === 'branch', [up, high, small] = seat.lands ? [0.8, 64, 24] : bough && bare ? [0, 40, 50] : SEATS[seat.on], big = high * Math.min(1, ratio / 1.25), y = bough && bare ? 74 : seat.on === 'branch' ? 60 : seat.on === 'roof' ? 72 : bare ? 94 : 95;
+    const bough = seat.on === 'branch', [up, tall, small] = seat.lands ? [0.8, 64, 24] : bough && bare ? [0, 40, 50] : SEATS[seat.on], big = tall * Math.min(1, ratio / 1.25), y = bough && bare ? 74 : seat.on === 'branch' ? 60 : seat.on === 'roof' ? 72 : bare ? 94 : 95;
     // A bough reaches in from the right: its trunk stands at the edge. Without scenery there is only the bough.
     const bx = bough && !bare ? 94 - (116 * big) / 100 / ratio : 50, cx = bough && !bare ? bx - (34 * big) / 100 / ratio : seat.lands ? 53 : 50;
-    s.push(`${seat.on} ${Math.round(bx * 10) / 10} ${y} ${Math.round(big * 10) / 10}${seat.f.colour ? ` ${seat.f.colour}` : ''}`);
-    const n = seat.who.n, size = small * (big / high) * (n > 2 ? 0.7 : n > 1 ? 0.88 : 1) * (seat.who.pose ? 1.1 : 1), step = (size * 0.84) / ratio;
-    for (let i = 0; i < n; i++) s.push(line(seat.who, cx + (i - (n - 1) / 2) * step, y - up * big, size, ' near'));
+    // A bird on a bench is smaller than a bear on it.
+    const own = seat.lands ? 1 : Math.max(0.55, Math.min(1.25, Math.sqrt(life(seat.who) / 0.42 / seat.f.scale)));
+    const n = seat.who.n, size = small * own * (big / tall) * (n > 2 ? 0.7 : n > 1 ? 0.88 : 1) * (seat.who.pose ? 1.1 : 1), step = (size * 0.84) / ratio;
     found = found.filter((f) => f !== seat.who);
+    // Whatever else there is stands left and right, behind it when it is much larger.
+    if (!bare) for (const [i, f] of found.entries()) {
+      const towers = life(f) > life(seat.who) * 1.6, to = AIR.has(f.name) ? Math.min(24, size * against(f, seat.who)) : Math.min((TREEISH.has(f.name) ? 96 : 70) / high(f.name), (60 * ratio) / (WIDE[f.name] || 0.85), size * against(f, seat.who));
+      s.push(line(f, i % 2 ? 84 : 15, AIR.has(f.name) ? 30 : towers ? 86 : 96, to, towers ? ' behind' : ''));
+    }
+    s.push(`${seat.on} ${Math.round(bx * 10) / 10} ${y} ${Math.round(big * 10) / 10}${seat.f.colour ? ` ${seat.f.colour}` : ''}`);
+    for (let i = 0; i < n; i++) s.push(line(seat.who, cx + (i - (n - 1) / 2) * step, y - up * big, size, ' near'));
   }
   const groups = found.filter((f) => !(TREEISH.has(f.name) && f.many && found.length > 1)), woods = found.filter((f) => !groups.includes(f));
-  for (const f of woods) s.push(`scatter ${Math.max(9, f.n * 2)} ${f.name} 4 70 92 10 ${Math.round((SIZE[f.name] || 50) * 0.42)}`);
+  for (const f of woods) s.push(`scatter ${Math.max(9, f.n * 2)} ${f.name} 4 70 92 10 ${Math.round((SIZE[f.name] || 50) * (life(found[0]) < 4 && !bare ? 0.7 : 0.42))}`); // beside a cat they are tall trees, beyond a house a far wood
   if (groups.length && !(groups[0].many && TREEISH.has(groups[0].name))) {
-    if (!seat || bare) s.push(...layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), floating: !bare && (where === 'space' || (where === 'reef' && kind !== 'octopus' && kind !== 'crab')), bare, rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y).map((p) => line(p.f, p.x, p.y, p.size)));
-    else for (const [i, f] of groups.entries()) s.push(line(f, i % 2 ? 84 : 14, AIR.has(f.name) ? 30 : 95, (SIZE[f.name] || 44) * 0.4));
+    if (!seat || bare) s.push(...layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), shore: where === 'beach' ? 81 : 0, floating: !bare && (where === 'space' || (where === 'reef' && kind !== 'octopus' && kind !== 'crab')), bare, aloft: /\b(?:over|above|flying|floating|in the (?:sky|air))\b/.test(t), rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y).map((p) => line(p.f, p.x, p.y, p.size, p.behind && !bare ? ' behind' : '')));
   } else if (groups.length) s.push(`scatter 12 ${groups[0].name} 4 72 92 22 ${Math.round((SIZE[groups[0].name] || 50) * 0.62)}`);
   if (!bare) s.push(...over);
   if (say) s.push(`text 50 ${where === 'still' || bare ? 11 : 12} 9 "${say.replace(/["|\n]/g, '')}"${/still/.test(where) ? ' #3b2a3f' : ''}`);
@@ -366,8 +427,17 @@ function alter(script, change) {
     // New things take the free side.
     const busy = items.filter((x) => PLACED.has(nameOf(x)) || ALIASES[nameOf(x)]).map((x) => Number(x.split(' ')[1])).filter(Number.isFinite);
     const free = [18, 82, 34, 66, 50].sort((a, b) => Math.min(...busy.map((x) => Math.abs(x - b)), 99) - Math.min(...busy.map((x) => Math.abs(x - a)), 99));
+    // As large as it is in life beside what the picture is about: the thing in front that stands nearest the middle.
+    const at = items.reduce((best, x, i) => { const [n, X, Y] = x.split(' '), off = Math.abs(X - 50); return known(n).length && off < 26 && Y > 68 && (best < 0 || off < Math.abs(items[best].split(' ')[1] - 50)) ? i : best; }, -1);
+    const main = at < 0 ? null : { ...known(nameOf(items[at]))[0], size: Number(items[at].split(' ')[3]) || 40 };
     let k = 0;
-    for (const f of what) for (let i = 0; i < Math.min(5, f.n); i++) items.push(`${f.as === f.name || CREATURES[f.name] ? f.name : f.as} ${free[k++ % free.length]} ${AIR.has(f.name) ? 26 + (k % 2) * 7 : 91} ${Math.round((SIZE[f.name] || 40) * (AIR.has(f.name) ? 0.42 : 0.62))}${f.colour ? ` ${f.colour}` : ''}`);
+    const behind = [];
+    for (const f of what) for (let i = 0; i < Math.min(5, f.n); i++) {
+      const towers = main && !AIR.has(f.name) && life(f) > life(main) * 1.6;
+      const size = AIR.has(f.name) ? (SIZE[f.name] || 40) * 0.42 : !main ? (SIZE[f.name] || 40) * 0.62 : Math.max(7, Math.min(main.size * against(f, main), (TREEISH.has(f.name) ? 100 : 74) / high(f.name), 105 / (WIDE[f.name] || 0.85)));
+      (towers ? behind : items).push(`${f.as === f.name || CREATURES[f.name] ? f.name : f.as} ${free[k++ % free.length]} ${AIR.has(f.name) ? 26 + (k % 2) * 7 : towers ? 82 : 91} ${Math.round(size)}${f.colour ? ` ${f.colour}` : ''}${towers ? ' behind' : ''}`);
+    }
+    if (behind.length) items.splice(at, 0, ...behind);
     return items.join(' | ');
   }
   if ((m = /^(?:now |and |also |but )*(?:remove|take (?:away|out|off)|get rid of|erase|lose|without) (?:the |all the |that |his |her )?(\w+)(?: \w+)?$/.exec(t))) {
@@ -398,4 +468,4 @@ function alter(script, change) {
   return null;
 }
 
-module.exports = { compose, alter, subjects, PLACES };
+module.exports = { compose, alter, subjects, high, PLACES };

@@ -51,6 +51,11 @@ module.exports = {
   focusWindow: (id) => (run('windowactivate', '--sync', id), true),
   closeWindow: (id) => run('windowclose', id),
   windowInfo: () => ({ x: 0, y: 0, width: 0, height: 0, scale: 1 }),
+  area(id) {
+    // xdotool counts the frame twice under some window managers, so xwininfo is asked.
+    const said = execFileSync('xwininfo', ['-id', id], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }), n = (name) => Number(new RegExp(`${name}:\\s*(-?\\d+)`).exec(said)?.[1]);
+    return { x: n('Absolute upper-left X'), y: n('Absolute upper-left Y'), w: n('Width'), h: n('Height') };
+  },
   showForeground: (how) => run('getactivewindow', how === 'minimize' ? 'windowminimize' : 'windowsize', ...(how === 'minimize' ? [] : ['100%', '100%'])),
   vkFor: keyName,
 };

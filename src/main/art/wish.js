@@ -4,7 +4,7 @@
 // screen, the conversation or a plan is left to the model.
 const { findStyle } = require('./styles');
 
-const LEAD = /^(?:(?:(?:hey|hi|ok(?:ay)?)[ ,]+)?bob[ ,.!]+)?(?:(?:please|now|so|then|ok(?:ay)?|well|um+|uh+|hey|actually|hmm|oh|great|nice|cool|perfect|thanks|thank you)[ ,.!]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just |kindly )*|i(?:'d| would) (?:like|love) you to |i want you to |i need you to |let'?s (?:see you )?|go ahead and |try to |you can )?/i;
+const LEAD = /^(?:(?:(?:hey|hi|ok(?:ay)?)[ ,]+)?bob(?! ross\b)[ ,.!]+)?(?:(?:please|now|so|then|ok(?:ay)?|well|um+|uh+|hey|actually|hmm|oh|great|nice|cool|perfect|thanks|thank you)[ ,.!]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just |kindly )*|i(?:'d| would) (?:like|love) you to |i want you to |i need you to |let'?s (?:see you )?|go ahead and |try to |you can )?/i;
 const TAIL = /(?:[ ,]+(?:please|for me|thanks|thank you|bob|now|if you can|if you could|if possible))+[.!?]*$/i;
 
 // Names of pictures. The first are made and never looked for; "picture" and "photo" can also be found or taken.

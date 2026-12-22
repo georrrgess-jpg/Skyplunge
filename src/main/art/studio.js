@@ -9,7 +9,7 @@ const { compose, alter } = require('./compose');
 const { paint, count, GUIDE } = require('./scene');
 const { cleanSvg } = require('./clean-svg');
 const { look, sharpness, calmPlace, namedPlace } = require('./check');
-const { timeFor } = require('./trace');
+const { timeFor, base } = require('./trace');
 const { Aborted } = require('../input');
 const wishes = require('./wish');
 const hand = require('./hand');
@@ -18,6 +18,7 @@ const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
 const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
 const LINES = new Set(['ink', 'pencil', 'colouring', 'chalk', 'blueprint']);
 const NUDGE = 24; // pixels: further than a mouse moves when the table is bumped
+const SLIP = 12; // by so many pixels a canvas may be pointed out too large
 const ASK_ABOVE = 0.15; // dollars for one wish, above which he asks first
 const OUT_OF_REACH = new Set(['noaccess', 'nokey', 'quota', 'network', 'rate', 'auth', 'timeout', 'broken']);
 const WHY = {
@@ -134,7 +135,7 @@ class Studio {
   }
 
   wait(job, c, title, preview) {
-    job.id = this.board.show({ ...(job.id ? { id: job.id } : {}), kind: 'picture', title: c.title, waiting: { title, ...(preview ? { preview } : {}) }, actions: [] });
+    job.id = this.board.show({ ...(job.id ? { id: job.id } : {}), kind: 'picture', title: c.title, waiting: { title, ...(preview ? { preview } : {}), ...(c.n > 1 ? {} : { size: c.size }) }, actions: [] });
     return job.id;
   }
 
@@ -148,7 +149,7 @@ class Studio {
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     const traced = await this.trace(image, {});
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
-    const painting = this.board.strokes(id, { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), ms: ms || timeFor(traced) });
+    const painting = this.board.strokes(id, { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), base: base(image, traced.kind), ms: ms || timeFor(traced) });
     // The board finishes by itself when it is closed; a stop need not wait for it.
     await Promise.race([painting, new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('stopped'), { code: 'stopped' })), { once: true }))]);
     return true;
@@ -314,9 +315,30 @@ class Studio {
   }
 
   // ------------------------------------------------------- inside a program ---
+  /** Which window is in front, and where its inside is: changes as soon as another comes up or this one moves. */
+  front() {
+    const { input } = this.agent, id = input.foreground(), a = id ? input.area(id) : null;
+    return { id, area: a, key: a ? [id, a.x, a.y, a.w, a.h].join() : '' };
+  }
+
+  /**
+   * Their mouse is held down for every line, so not one may land on the desktop or in a window behind.
+   * @returns the canvas, without the few pixels by which it was pointed out too large
+   */
+  within(box, { area: a }) {
+    const no = (why) => Object.assign(new Error(why), { area: a });
+    // Lines on the desktop or in a folder would drag their files about.
+    if (!a || /^explorer(?:\.exe)?$/i.test(this.agent.input.foregroundExe?.() || '')) throw no('there is no program with a canvas in front. Open one, or bring it to the front, and then point out its canvas');
+    const x = Math.max(box.x, a.x), y = Math.max(box.y, a.y), x2 = Math.min(box.x + box.w, a.x + a.w), y2 = Math.min(box.y + box.h, a.y + a.h);
+    if (Math.max(x - box.x, y - box.y, box.x + box.w - x2, box.y + box.h - y2) > SLIP) throw no('that canvas reaches past the window in front, so not a line was drawn. Look again and give the corners of the empty canvas inside that window');
+    return { x, y, w: x2 - x, h: y2 - y };
+  }
+
   /** Draws with the user's own mouse on a canvas that the model has pointed out. */
   inside(c, box, { signal, onBegin }) {
     return this.work(async (stop) => {
+      const where = this.front();
+      box = this.within(box, where);
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
       const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
       const known = compose(c.subject || c.wish, { alone: true, ratio });
@@ -347,8 +369,10 @@ class Studio {
         }
         steady();
       };
+      // Making the picture took a while: is everything still where it was pointed out?
+      if (this.front().key !== where.key) throw new Error('the window in front has changed or moved in the meantime, so not a line was drawn. Look again and point out the canvas');
       const done = await hand.draw(plan, {
-        signal: stop, mine, front: () => input.foreground(),
+        signal: stop, mine, front: () => this.front().key,
         stroke: (points) => input.stroke(points, stop),
         seen: async (points) => {
           await new Promise((r) => setTimeout(r, 120)); // until it is on the screen
@@ -366,7 +390,7 @@ class Studio {
       });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
       if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
-      const some = done.cut === 'window' ? ' Another window came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
+      const some = done.cut === 'window' ? ' The window was moved or another came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
       return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` No button called ${done.missing.join(', ')}, so those colours are missing.` : ''}` };
     }, { signal, title: c.title });
   }

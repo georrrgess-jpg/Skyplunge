@@ -89,7 +89,7 @@ module.exports = (ctx) => {
     note: (text) => agent.note(text),
     costs, budget: () => settings.get('budget'),
     // What was said while Bob was busy comes with its utterance; what he put in line himself does not.
-    own: () => !talk.jobs?.starting || !!talk.jobs.starting.turn,
+    own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     panel: {
       show: (ids) => panel.show(ids),
       gone: (tasks) => gone(tasks),

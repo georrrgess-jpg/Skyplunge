@@ -682,4 +682,31 @@ function paintShape(s, { id, deep, w, h, k, brush, late, rough, hatch }) {
 /** How long a hand should take: enough to follow, never a wait. */
 const timeFor = (traced) => Math.round(Math.max(2800, Math.min(8000, 2000 + traced.strokes.length * 11)));
 
-module.exports = { trace, timeFor, simplify, curve, shrink, planes, calm, palette, noise, thin, walk };
+const BASE_COLUMNS = 16;
+/**
+ * What lies under the strokes while a picture is painted: its colours as a few soft patches, or the plain paper of a line drawing.
+ * Without it the white of the board shines through between the strokes until the very end.
+ * @returns { w, h, colors: ['#rrggbb', ...] } row by row, or null for a picture without a background
+ */
+function base({ data, width, height }, kind = 'shapes') {
+  const w = kind === 'lines' ? 1 : BASE_COLUMNS, h = kind === 'lines' ? 1 : Math.max(4, Math.min(32, Math.round((w * height) / width)));
+  const step = Math.max(1, Math.floor(Math.min(width, height) / 160)), sums = Array.from({ length: w * h }, () => [0, 0, 0, 0]), often = new Map();
+  let clear = 0, all = 0;
+  for (let y = 0; y < height; y += step) for (let x = 0; x < width; x += step) {
+    const i = (y * width + x) * 4, rgb = [data[i], data[i + 1], data[i + 2]];
+    all++;
+    if (data[i + 3] < 200) { clear++; continue; }
+    let sum = sums[Math.floor((y * h) / height) * w + Math.floor((x * w) / width)];
+    if (kind === 'lines') {
+      const key = (rgb[0] >> 4) * 256 + (rgb[1] >> 4) * 16 + (rgb[2] >> 4);
+      sum = often.get(key) || often.set(key, [0, 0, 0, 0]).get(key);
+    }
+    rgb.forEach((v, c) => (sum[c] += v));
+    sum[3]++;
+  }
+  if (clear > all * 0.02) return null;
+  const list = kind === 'lines' ? [[...often.values()].sort((a, b) => b[3] - a[3])[0]] : sums;
+  return list.every((s) => s?.[3]) ? { w, h, colors: list.map(([r, g, b, n]) => `#${[r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('')}`) } : null;
+}
+
+module.exports = { base, trace, timeFor, simplify, curve, shrink, planes, calm, palette, noise, thin, walk };

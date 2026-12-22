@@ -215,10 +215,10 @@ class Jobs {
   }
 
   // --- waiting in line ----------------------------------------------------------------
-  /** Does this when the running job is over, or now if there is none. @returns its id */
-  enqueue(text, { title = '', turn = null } = {}) {
+  /** Does this when the running job is over, or now if there is none. @param said the user said it, in these words @returns its id */
+  enqueue(text, { title = '', turn = null, said = false } = {}) {
     if (this.queue.length >= MOST_WAITING) throw new Error('there are too many jobs waiting already');
-    const job = { id: `job-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', turn };
+    const job = { id: `job-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', turn, said };
     this.queue.push(job);
     this.show();
     this.pump();
@@ -307,7 +307,7 @@ class Jobs {
     if (found.kind === 'later') {
       if (this.queue.length >= MOST_WAITING) return false;
       const first = !this.queue.length;
-      this.enqueue(found.text, { turn });
+      this.enqueue(found.text, { turn, said: true });
       agent.remember('user', text);
       this.tell(first ? 'Got it, that’s next.' : 'Got it, I’ve added that.');
       return true;

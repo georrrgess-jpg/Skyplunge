@@ -258,6 +258,8 @@ class Input extends EventEmitter {
   showForeground(how, id) { this.mark(); return backend.showForeground(how, id); }
   closeWindow(id) { this.mark(); return backend.closeWindow(id); }
   windowInfo(id) { return backend.windowInfo(id); }
+  /** The inside of a window in real pixels: { x, y, w, h }, or null when it cannot be told. */
+  area(id) { try { const a = backend.area(id); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }
   focusWindow(id) { this.mark(); return backend.focusWindow(id); }
 }
 

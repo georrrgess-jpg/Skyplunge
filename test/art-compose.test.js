@@ -2,7 +2,7 @@
 // What Bob makes of simple words by himself: who is shown how, where, and how large.
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { compose } = require('../src/main/art/compose');
+const { compose, alter, high } = require('../src/main/art/compose');
 const { paint, readItem, PLACED, ALIASES } = require('../src/main/art/scene');
 const { look } = require('../src/main/art/check');
 const { commission } = require('../src/main/art/direct');
@@ -44,18 +44,77 @@ test('who sits on something touches it', () => {
   }
 });
 
-test('what the picture is about is the largest thing in it, and near the middle', () => {
-  const real = [['a windmill with a tulip', 'tulip', 0.35], ['a christmas tree with gifts in front of a cabin', 'gift', 0.6], ['a cat and a mouse', 'mouse', 0.6], ['a mouse and an elephant', 'mouse', 0.35], ['a woman with a dog', 'dog', 0.75], ['a house with a flower', 'flower', 0.4]];
-  for (const wish of [...real.map((x) => x[0]), 'a cat in front of a house', 'a fox next to a tree', 'a dog and a car', 'a bird and a castle', 'a snowman with a penguin and a cabin', 'a tulip and a windmill']) for (const seed of ['a', 'b', 'c']) {
-    const r = of(wish, { seed }), list = things(r.script), kinds = wish.replace(/christmas tree/, 'christmastree').split(' ').map((w) => (PLACED.has(w) ? w : ALIASES[w] || w)).filter((w) => PLACED.has(w)).slice(0, 1);
-    const lead = wish.startsWith('a mouse and') ? 'elephant' : wish.startsWith('a woman') ? 'person' : kinds[0], main = one(r.script, lead);
-    const named = list.filter((i) => i.line !== main.line && new RegExp(`\\b(?:${i.name}s?)\\b`).test(wish.replace('woman', 'person')) && !/scatter/.test(i.line));
-    assert.ok(main && named.length, `${wish}: ${r.script}`);
-    for (const i of named) assert.ok(i.size < main.size, `${wish}: ${i.line} is not smaller than ${main.line}`);
-    assert.ok(Math.abs(main.x - 50) < 22, `${wish}: ${main.line}`);
-    for (const i of [main, ...named]) assert.ok(i.x > 2 && i.x < 98, `${wish}: ${i.line}`);
+// [wish, how many times as tall the first is as the second, at least and at most]: what towers in life towers in the picture.
+const PAIRS = [
+  ['a cat next to a tree', 'tree', 'cat', 2.2, 5], ['a dog next to a car', 'car', 'dog', 1.5, 3], ['a duck by a lighthouse', 'lighthouse', 'duck', 2.5, 5], ['a tiny mouse next to a huge elephant', 'elephant', 'mouse', 2.5, 5],
+  ['a boy next to a castle', 'castle', 'boy', 2, 5], ['a fox near a cabin', 'cabin', 'fox', 2, 5], ['a mouse beside a cat', 'cat', 'mouse', 1.8, 4], ['a cat next to a horse', 'horse', 'cat', 1.8, 4],
+  ['a rabbit near a house', 'house', 'rabbit', 1.8, 5], ['a bird next to a bicycle', 'bicycle', 'bird', 1.6, 4], ['a woman next to a horse', 'horse', 'woman', 1, 1.4], ['a man beside a small pumpkin', 'man', 'pumpkin', 2.5, 9],
+  ['a christmas tree with gifts', 'christmastree', 'gift', 3, 9], ['a windmill with a tulip', 'windmill', 'tulip', 3, 12], ['a bee next to a sunflower', 'sunflower', 'bee', 1.8, 5], ['a snail beside a mushroom', 'mushroom', 'snail', 1.1, 2],
+  ['a frog by a windmill', 'windmill', 'frog', 2, 5], ['a girl with a cat', 'girl', 'cat', 1.6, 3.5], ['a man next to a train', 'train', 'man', 1.5, 3], ['a fish next to a whale', 'whale', 'fish', 1.8, 5],
+  ['a small dog next to a big bear', 'bear', 'dog', 2, 5], ['a man next to a bear', 'man', 'bear', 1, 1.3], ['a house next to a windmill', 'windmill', 'house', 1.4, 3], ['a cat under a tree', 'tree', 'cat', 2.2, 5],
+  ['a dinosaur next to a car', 'dinosaur', 'car', 1.8, 4], ['a cat in front of a house', 'house', 'cat', 1.6, 4], ['three cats next to a tree', 'tree', 'cat', 2.2, 5], ['a penguin next to a snowman', 'snowman', 'penguin', 1.6, 4],
+  ['a woman with a dog', 'woman', 'dog', 1.6, 3.5], ['a car next to a dog', 'car', 'dog', 1.5, 3], ['a pumpkin next to a house', 'house', 'pumpkin', 2, 5], ['a tulip and a windmill', 'windmill', 'tulip', 2, 5], ['a bird and a castle', 'castle', 'bird', 2, 5],
+  ['a dog and a car', 'car', 'dog', 1.5, 3], ['a mouse and an elephant', 'elephant', 'mouse', 2.8, 9], ['a woman with a girl', 'woman', 'girl', 1.15, 1.8], ['a girl with a teddy bear', 'girl', 'bear', 1.8, 4],
+  // The words for size go with the thing that they stand by.
+  ['a giant cat next to a house', 'cat', 'house', 1.2, 4], ['a tiny bear beside a dog', 'dog', 'bear', 1.2, 4], ['a dog and a cat that is tiny', 'dog', 'cat', 1.5, 5], ['a house and a tiny house', 'house', 'house', 1.5, 4], ['a cat next to a giant mushroom', 'mushroom', 'cat', 1, 2],
+];
+const tall = (i) => i.size * high(i.name);
+
+test(`${PAIRS.length} pairs are as large beside each other as in life, whatever the shape of the picture`, () => {
+  for (const [wish, large, small, least, most] of PAIRS) for (const o of [{}, { seed: 'b' }, { seed: 'c' }, { ratio: 1 }, { ratio: 0.67 }, { alone: true, ratio: 1 }]) {
+    const { script, sure, missed } = of(wish, o), find = (n) => things(script).filter((i) => (i.name === (ALIASES[n] || n)) && !/^scatter/.test(i.line)).map(tall).sort((a, b) => b - a);
+    assert.ok(sure, `${wish}: ${missed}`);
+    const [a, b] = [find(large)[0], find(small).at(-1)], times = a / b;
+    assert.ok(times >= least * 0.99 && times <= most, `${wish} ${JSON.stringify(o)}: ${large} ${a?.toFixed(1)}, ${small} ${b?.toFixed(1)}, ${times.toFixed(2)} times`);
   }
-  for (const [wish, small, most] of real) { const l = things(of(wish).script), big = Math.max(...l.map((i) => i.size)); assert.ok(l.find((i) => i.name === small).size <= big * most, `${wish}: ${l.map((i) => i.line)}`); }
+});
+
+test('what the picture is about stands in front, near the middle, whole and large enough to see', () => {
+  for (const wish of [...PAIRS.map((p) => p[0]), 'a christmas tree with gifts in front of a cabin', 'a snowman with a penguin and a cabin', 'a cat next to a tree and a house']) for (const o of [{}, { seed: 'b' }, { seed: 'c' }, { ratio: 1 }, { ratio: 0.67 }]) {
+    const { script, subject } = of(wish, o), list = things(script).filter((i) => !/^scatter/.test(i.line)), kind = subject || '';
+    const main = list.filter((i) => i.name === kind).sort((a, b) => Math.abs(a.x - 50) - Math.abs(b.x - 50))[0];
+    assert.ok(main, `${wish}: no ${kind} in ${script}`);
+    assert.ok(Math.abs(main.x - 50) <= 22, `${wish}: ${main.line}`);
+    assert.ok(tall(main) >= 15 && main.y - tall(main) > 0, `${wish} ${JSON.stringify(o)}: ${main.line}`);
+    assert.ok(!/ behind/.test(main.line), main.line);
+    // Whatever is much larger is behind it: painted earlier, and further up.
+    for (const i of list.filter((x) => / behind/.test(x.line))) assert.ok(script.indexOf(i.line) < script.indexOf(main.line) && (i.y < main.y || kind === 'fish' || ['bird', 'bee'].includes(kind)), `${wish}: ${i.line} before ${main.line}`);
+  }
+});
+
+test('small things that belong to it stay small, and what is added later has its real size too', () => {
+  for (const [wish, small, part] of [['a christmas tree with gifts in front of a cabin', 'gift', 0.3], ['a windmill with a tulip', 'tulip', 0.35], ['a house with a flower', 'flower', 0.4], ['a cat with a gift', 'gift', 0.75]]) {
+    const l = things(of(wish).script), main = l.find((i) => i.name === of(wish).subject);
+    for (const i of l.filter((x) => x.name === small)) assert.ok(tall(i) <= tall(main) * part, `${wish}: ${i.line} beside ${main.line}`);
+  }
+  const cat = of('a cat in the garden').script;
+  for (const [add, name, least, most] of [['a tree', 'tree', 1.8, 4], ['an elephant', 'elephant', 1.4, 4], ['a house', 'house', 1.4, 4], ['a mouse', 'mouse', 0.15, 0.5], ['a big dog', 'dog', 1.2, 2.5]]) {
+    const s = alter(cat, `add ${add}`), i = one(s, name), times = tall(i) / tall(one(s, 'cat'));
+    assert.ok(times > least && times < most, `add ${add}: ${i.line}, ${times.toFixed(2)} times the cat`);
+    if (times > 1.4 && name !== 'dog') assert.ok(s.indexOf(i.line) < s.indexOf(one(s, 'cat').line), `${name} behind the cat`);
+  }
+  const { script } = of('a cat on a fence next to a tree');
+  assert.ok(tall(one(script, 'tree')) > 2 * tall(one(script, 'cat')), script);
+  assert.ok(one(of('a bird on a bench').script, 'bird').size < one(of('a bear on a bench').script, 'bear').size);
+});
+
+test('the shape of a picture is nobody in it', () => {
+  for (const [wish, kind] of [['a bicycle, portrait', 'bicycle'], ['a cat in portrait', 'cat'], ['a portrait of a cat', 'cat'], ['a car, wide', 'car'], ['a ship, landscape', 'ship']]) {
+    const { subject } = commission(wish), { script, sure } = of(subject);
+    assert.ok(sure, `${wish}: ${subject}`);
+    assert.doesNotMatch(script, /\| portrait/, wish);
+    one(script, kind);
+  }
+  assert.match(of(commission('a portrait of a woman with a cat').subject).script, /\| portrait/);
+  assert.equal(commission('a square picture of a car').title, 'Car');
+});
+
+test('one place suits them all: no boat on the grass, no rabbit under water', () => {
+  for (const [wish, sky, not] of [['a whale and a boat', /\| sea /, /underwater/], ['a dog next to a boat', /\| beach /, /\| hills /], ['a turtle next to a rabbit', /\| beach /, /underwater/], ['a cat next to the earth', /sky space/, /\| hills /], ['a robot next to a house', /\| hills /, /^paper/], ['a fish next to a whale', /underwater/, /\| sea /]]) {
+    const { script } = of(wish);
+    assert.match(script, sky, wish);
+    assert.doesNotMatch(script, not, wish);
+  }
 });
 
 test('a field is a field: small ones far away, large ones near', () => {

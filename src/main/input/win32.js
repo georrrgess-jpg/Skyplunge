@@ -27,6 +27,8 @@ const GetTopWindow = user32.func('intptr __stdcall GetTopWindow(intptr hwnd)');
 const PostMessageW = user32.func('bool __stdcall PostMessageW(intptr hwnd, uint32 msg, intptr w, intptr l)');
 const GetDpiForWindow = user32.func('uint32 __stdcall GetDpiForWindow(intptr hwnd)');
 const GetWindowRect = user32.func('bool __stdcall GetWindowRect(intptr hwnd, _Out_ int32 *rect)');
+const GetClientRect = user32.func('bool __stdcall GetClientRect(intptr hwnd, _Out_ int32 *rect)');
+const ClientToScreen = user32.func('bool __stdcall ClientToScreen(intptr hwnd, _Inout_ int32 *point)');
 const OpenProcess = kernel32.func('intptr __stdcall OpenProcess(uint32 access, bool inherit, uint32 pid)');
 const CloseHandle = kernel32.func('bool __stdcall CloseHandle(intptr h)');
 const QueryFullProcessImageNameW = kernel32.func('bool __stdcall QueryFullProcessImageNameW(intptr h, uint32 flags, _Out_ uint16 *buf, _Inout_ uint32 *size)');
@@ -263,4 +265,11 @@ function windowInfo(id) {
   return { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1], scale: (GetDpiForWindow(id) || 96) / 96 };
 }
 
-module.exports = { frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+/** The inside of a window on the screen, without its frame and title bar. */
+function area(id) {
+  const r = new Int32Array(4), p = new Int32Array(2);
+  if (!GetClientRect(id, r) || !ClientToScreen(id, p)) return null;
+  return { x: p[0], y: p[1], w: r[2], h: r[3] };
+}
+
+module.exports = { frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

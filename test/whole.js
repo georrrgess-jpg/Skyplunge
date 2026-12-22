@@ -28,6 +28,8 @@ async function whole(t, options) {
   const r = rig(t, options);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
   const heard = new Map(), sent = [], quit = [];
+  let made;
+  const panel = new Promise((resolve) => (made = resolve)); // it is made shortly after the start
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }) });
   const ctx = {
@@ -36,6 +38,7 @@ async function whole(t, options) {
     eyes: { current: () => big }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
     windows: () => ({ island: 'island' }),
     makeWindow: (name) => {
+      if (name === 'tasks') made();
       if (name === 'canvas') setImmediate(() => page('canvas:ready'));
       if (name === 'art-easel') setImmediate(() => page('canvas:easelready'));
       return win;
@@ -63,7 +66,7 @@ async function whole(t, options) {
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const page = (channel, data) => heard.get(channel.includes(':') ? channel : `tasks:${channel}`)(data);
-  await sleep(330);
+  await panel;
   page('ready');
   await sleep(5);
   sent.length = 0;

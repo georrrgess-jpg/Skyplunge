@@ -64,7 +64,11 @@ repaint CHANGE         changes the last picture: repaint make the sky darker`,
       run: async (agent, cmd, { batch, signal, at }) => {
         const s = studio(agent), [a, b] = cmd.points.map((p) => at(p.x, p.y));
         s.asked = cmd.wish;
-        report(await s.create(`${cmd.wish}${cmd.free ? ', keep it free' : ''}`, { signal, box: { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(b.x - a.x), h: Math.round(b.y - a.y) } }), batch);
+        // A canvas pointed out wrongly: say where the window is, in the numbers of the screenshot that the model knows.
+        const { shot } = batch, o = at(0, 0), end = at(shot.w, shot.h);
+        const seen = (x, y) => [[x, o.x, end.x, shot.w], [y, o.y, end.y, shot.h]].map(([v, from, to, all]) => Math.max(0, Math.min(all, Math.round(((v - from) / (to - from)) * all)))).join();
+        const told = (e) => { if (e.area) e.message += `. The inside of the window in front is ${seen(e.area.x, e.area.y)} to ${seen(e.area.x + e.area.w, e.area.y + e.area.h)}`; throw e; };
+        report(await s.create(`${cmd.wish}${cmd.free ? ', keep it free' : ''}`, { signal, box: { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(b.x - a.x), h: Math.round(b.y - a.y) } }).catch(told), batch);
       },
     },
     repaint: {
