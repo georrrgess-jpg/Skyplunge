@@ -15,6 +15,7 @@ const system = require('./system');
 const { clampSize } = require('./ink');
 const { Jobs, sort } = require('./jobs');
 const { placeOf } = require('./routines');
+const { Ahead, rest } = require('./ahead');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -55,6 +56,7 @@ class Session extends EventEmitter {
     this.stt.on('error', (e) => this.fail(e, null));
     this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
 
+    this.ahead = new Ahead(this);
     this.stt.patience = (t) => {
       if (this.agent.approval) return null; // a yes must be the whole answer
       const skill = this.skillFor(t);
@@ -317,12 +319,15 @@ class Session extends EventEmitter {
 
   // --- microphone ---------------------------------------------------------
   audio(pcm) {
-    if (this.active && !this.muted) this.stt.audio(pcm);
+    if (!this.active || this.muted) return;
+    this.stt.audio(pcm);
+    this.ahead.sound(pcm);
   }
 
   speechStart() {
     if (!this.active) return;
     this.speaking = true;
+    this.ahead.start();
     this.heard = { approval: this.agent.approval, overBob: !!this.voice?.talking() };
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
@@ -342,10 +347,11 @@ class Session extends EventEmitter {
   speechEnd(valid) {
     if (!this.active) return;
     this.speaking = false;
+    this.ahead.over();
     this.emit('hearing', false);
     if (valid) {
       this.spoken.push(this.heard);
-      this.stt.commit();
+      this.stt.commit(this.ahead.ear.voiced);
     } else {
       this.stt.discard();
       if (this.answering) this.answering.hushed = false; // only a cough
@@ -380,6 +386,7 @@ class Session extends EventEmitter {
       this.early.push(step);
       step.done = this.run([step], { early: true }).then((r) => !r.error);
     }
+    this.ahead.words(text);
   }
 
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
@@ -491,6 +498,7 @@ class Session extends EventEmitter {
     }
     if (isStop(text)) return this.stopEverything();
     text = rightAtTheStart(text);
+    this.agent.routines.hear(text);
     this.seen = null; // look again
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;
@@ -537,12 +545,12 @@ class Session extends EventEmitter {
     const { steps, complete, hint } = this.understand(text);
     this.last = null;
     // Leave out what was already started mid-sentence.
-    const begun = early.map((s) => s.id);
-    const todo = steps.filter((s) => {
-      const i = begun.indexOf(s.id);
-      if (i >= 0) begun.splice(i, 1);
-      return i < 0;
-    });
+    const begun = [...early];
+    const todo = steps.map((s) => {
+      const i = begun.findIndex((b) => b.id === s.id);
+      const [b] = i < 0 ? [] : begun.splice(i, 1);
+      return b ? b.ahead && rest(s, b) : s;
+    }).filter(Boolean);
     const epoch = this.epoch;
     const ran = todo.length ? await this.run(todo, { more: !complete }) : { done: [] };
     const started = early.length ? await Promise.all(early.map((s) => s.done)) : [];
@@ -554,7 +562,7 @@ class Session extends EventEmitter {
       return;
     }
 
-    const done = [...early.filter((_, i) => started[i]), ...ran.done];
+    const done = [...early.filter((s, i) => started[i] && !s.part), ...ran.done];
     const failed = ran.error || (started.includes(false) && 'one of the first steps did not work');
     if (complete && !failed) {
       this.last = { steps: done, text, at: Date.now() };

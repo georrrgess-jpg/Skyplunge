@@ -24,6 +24,7 @@ const LISTEN_PER_MINUTE = 0.017;
 // The finished sentence shows up a few hundred ms before OpenAI marks it final.
 const SETTLE_MS = 110;
 const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
+const TAIL_KNOWN_MS = 30; // the same when the words fill the time they talked, see ear.js
 
 /** @param tier the speed it really ran at, as the reply reports it; `true` also means fast */
 function responseCost(model, usage, tier) {
@@ -206,6 +207,7 @@ class Transcriber extends EventEmitter {
     this.context = '';
     this.keywords = [];
     this.patience = null; // (text) => ms without new words before acting on it, or null to wait for the official version
+    this.whole = null; // (text, voiced) => whether that is all that was said, as far as the voice can tell
   }
 
   reset() {
@@ -285,6 +287,7 @@ class Transcriber extends EventEmitter {
       const u = this.turn(e.item_id);
       this.drop(u);
       const text = (e.transcript || '').trim();
+      if (text) this.emit('heard', text, u.voiced);
       if (!u.settled) this.emit('final', text, u);
       else if (text && !sameWords(text, u.settled)) this.emit('revised', text, u);
     } else if (e.type === 'conversation.item.input_audio_transcription.failed') {
@@ -302,7 +305,7 @@ class Transcriber extends EventEmitter {
     const wait = this.patience ? this.patience(u.text) : SETTLE_MS;
     if (wait === null) return;
     // "Yes." may be all that has arrived of "Yes. Not yet."
-    const tail = u.ended + (u.trailed ? TAIL_MS : TAIL_SILENT_MS) - Date.now();
+    const tail = u.ended + (this.whole?.(u.text, u.voiced) ? TAIL_KNOWN_MS : u.trailed ? TAIL_MS : TAIL_SILENT_MS) - Date.now();
     u.timer = setTimeout(() => {
       if (this.patience?.(u.text) === null) return; // something changed meanwhile, such as a question appearing
       u.settled = u.text.trim();
@@ -334,11 +337,13 @@ class Transcriber extends EventEmitter {
     this.emit('seconds', pcm.byteLength / 48000);
   }
 
-  commit() {
+  /** @param voiced how long the voice was heard, in ms */
+  commit(voiced) {
     this.send({ type: 'input_audio_buffer.commit' });
     let u = this.turns.find((x) => !x.ended);
     if (!u) this.turns.push((u = { text: '' }));
     u.ended = Date.now();
+    u.voiced = voiced;
     this.watch(u);
   }
 
