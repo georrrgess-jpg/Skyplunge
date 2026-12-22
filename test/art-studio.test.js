@@ -359,7 +359,7 @@ test('few words become a strong commission', () => {
     ['a quick sketch of a bicycle', { quality: 'low' }],
     ['the best possible painting of a stormy sea', { quality: 'high' }],
     ['a wallpaper of misty mountains', { format: 'wide', use: 'wallpaper' }],
-    ['a colouring page of a dinosaur', { style: 'colouring' }],
+    ['a colouring page of a dinosaur', { style: 'coloring' }],
     ['a dragon in watercolour, square', { style: 'watercolour', format: 'square' }],
     ['a comic panel of a robot missing its bus', { style: 'comic' }],
   ];
