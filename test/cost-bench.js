@@ -368,7 +368,7 @@ async function main() {
     }
     table('What fewer replies for the same work would add to that', ['', '1.3.0', 'now', 'fewer', 'from fewer', 'in all'], fewer);
 
-    // A working day: 14 one-step requests, 5 questions, 3 forms, 2 documents and a long job, in 6 sittings.
+    // A working day: 15 one-step requests, 5 questions, 3 forms, 2 documents and a long job, in 6 sittings.
     const day = [['open', 'click', 'question'], ['form', 'open', 'click', 'open'], ['document', 'click', 'news'], ['open', 'question', 'click', 'form'], ['repeated', 'open', 'click', 'question'], ['open', 'click', 'form', 'document', 'open', 'click', 'question', 'open']];
     const days = [];
     for (const [version, pace] of [[old, FAST], [now, SMART], [now, SAVER]]) {
@@ -383,7 +383,7 @@ async function main() {
       days.at(-1).usd = usd;
       b.end();
     }
-    table('A working day in 6 sittings: 13 one-step requests, 5 questions, 3 forms, 2 documents, a long job', ['', 'cost', 'change', 'shown to the user, of what was charged'], days);
+    table('A working day in 6 sittings: 15 one-step requests, 5 questions, 3 forms, 2 documents, a long job', ['', 'cost', 'change', 'shown to the user, of what was charged'], days);
     console.log('');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
