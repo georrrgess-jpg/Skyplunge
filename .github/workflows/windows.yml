@@ -36,29 +36,6 @@ jobs:
         if: always()
         with: { name: "${{ matrix.script }}-output", path: test-output }
 
-  speed:
-    name: Compare speed with 1.2.0
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci --no-audit --no-fund
-      - name: Measure both on the same machine
-        shell: bash
-        env: { BOB_OPENAI_KEY: not-a-real-key, BOB_TEST: test/windows-speed.js }
-        run: |
-          node node_modules/electron/install.js
-          git show v1.2.0:package.json > /dev/null
-          for v in new old; do
-            if [ $v = old ]; then git checkout -q v1.2.0 -- src; sed -i 's/"version": "[^"]*"/"version": "1.2.0"/' package.json; rm -f src/main/{guides,files,clip,markup}.js; fi
-            timeout 100 node_modules/electron/dist/electron.exe . > speed-$v.log 2>&1 || true
-            grep note speed-$v.log || tail -20 speed-$v.log
-            sleep 2
-          done
-
   installer:
     name: Build installer
     runs-on: windows-latest

@@ -53,6 +53,10 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 "Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done. Copied files and private items from a password manager cannot be put back; he tells you when that happens.
 
+### Speed
+
+In 1.3.0 clicks in a row take about 89 ms each, down from 185 ms in 1.2.0, and Bob adds 281 ms between steps, down from 336 ms. That was measured on one Windows test machine without the model, whose thinking time comes on top. He also skips sending a picture when the screen has not changed, and starts afresh sooner in long sessions, which keeps each step cheaper.
+
 ### Longer jobs
 
 Bob thinks a demanding request through before he starts, then moves fast. He writes a short plan, shows which step he is on, keeps notes of what he finds, and goes back to stages he has skipped before he calls the job done. When a click changes nothing, or he keeps landing on the same screen, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
