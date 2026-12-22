@@ -69,7 +69,7 @@ const clock = (ms) => {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 };
-const RESULT = { done: ['Done', ''], failed: ['Didn’t work', 'bad'], asked: ['Has a question', 'ask'], unanswered: ['Nobody answered', 'ask'], stopped: ['Stopped', 'none'], skipped: ['Skipped', 'none'], missed: ['Missed', 'ask'], limit: ['Over today’s limit', 'ask'] };
+const RESULT = { done: ['Done', ''], failed: ['Didn’t work', 'bad'], asked: ['Has a question', 'ask'], unanswered: ['Nobody answered', 'ask'], stopped: ['Stopped', 'none'], skipped: ['Skipped', 'none'], missed: ['Missed', 'ask'], limit: ['Not run', 'ask'] };
 
 /** The line under the title. @returns [bold part, the rest] */
 function lineFor(t) {

@@ -291,13 +291,13 @@ class Runner extends EventEmitter {
 
   tooMuch(job, t) {
     const day = new Date(this.now()).toDateString();
-    const text = `My tasks have used today’s limit of ${money(this.settings.get('budget'))}.`;
+    const text = `Today’s limit of ${money(this.settings.get('budget'))} for tasks is used up`;
     if (this.toldDay !== day) {
-      this.tell(`${text} I’ll leave “${short(t.title, 40)}” for now, but you can still start it yourself.`);
-      if (this.presence() !== 'here') this.notify(t.title, `${text} You can still start it yourself.`, job.id);
+      this.tell(`${text}, so I’ll leave “${short(t.title, 40)}” for now. You can still start it yourself.`);
+      if (this.presence() !== 'here') this.notify(t.title, `${text}. You can still start it yourself.`, job.id);
     }
     this.toldDay = day; // once is enough
-    this.finish(job, { how: 'limit', text });
+    this.finish(job, { how: 'limit', text: `${text}.` });
   }
 
   // --- Bob's own line of jobs ---------------------------------------------------------

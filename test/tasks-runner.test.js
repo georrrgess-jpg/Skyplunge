@@ -452,7 +452,7 @@ test('all that runs by itself in a day costs no more than the limit', async (t) 
   assert.equal(runs, 3, 'the limit holds for all of them together');
   assert.deepEqual([often.last.how, other.last.how], ['limit', 'limit']);
   assert.deepEqual([often.on, often.fails], [true, 0], 'tomorrow it goes on');
-  assert.deepEqual(b.said, ['My tasks have used today’s limit of $0.10. I’ll leave “Check my email” for now, but you can still start it yourself.'], 'said once');
+  assert.deepEqual(b.said, ['Today’s limit of $0.10 for tasks is used up, so I’ll leave “Check my email” for now. You can still start it yourself.'], 'said once');
   b.counted = false;
   b.runner.run(often.id, { asked: true });
   await b.until(() => b.agent.approval); // “You’ve used $0.12 this session. Keep going?”
