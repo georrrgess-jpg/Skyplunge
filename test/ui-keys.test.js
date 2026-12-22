@@ -344,6 +344,16 @@ test('while a question is open the bar says how to answer it from the keyboard',
   assert.ok(p.byId.composer.shown);
 });
 
+test('Enter on other words during a question says what to do first and keeps the words', async (t) => {
+  const p = await open(t);
+  p.ask();
+  p.keyboard();
+  p.type([...'then mail it', 'Enter'], 10);
+  assert.deepEqual(p.answers, []);
+  assert.match(p.byId.hint.textContent, /first answer yes or no/i);
+  assert.equal(p.byId.text.value, 'then mail it');
+});
+
 test('a yes that was sent just before a question came up does not approve it', async (t) => {
   const r = rig(t);
   await r.talk.start();
