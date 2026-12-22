@@ -23,7 +23,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 170000);
+  }, 285000);
   const script = [], captions = [], questions = [];
   socket.ready = async () => {};
   socket.create = async (body, { onDelta, signal }) => {
@@ -180,6 +180,8 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     await photo('drawing');
     const shown = await overlay.webContents.executeJavaScript("document.querySelectorAll('.bubble, .words').length + ',' + document.querySelectorAll('#marks path').length");
     check('bubbles, words and shapes are on the screen', /^2,[1-9]/.test(shown), shown);
+
+    await require('./hands-on-windows')({ check, run, until, front, bare, agent, input, uia, eyes, questions, OUT });
 
     // The real forecast, once
     t = Date.now();

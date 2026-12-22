@@ -9,13 +9,17 @@ const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
-const { appOf, pageTitle, mentioned, demanding, GUIDES } = require('./guides');
+const { appOf, pageTitle, demanding, advice } = require('./guides');
+const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS } = require('./ops');
+const { press, locate } = require('./aim');
 
+const EDIT = 50004, WINDOW = 50032, PANE = 50033; // what Windows calls a text box, a window and a bare part of one
 const MAX_TURNS = 80;
-const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went
+const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went, unless Windows says it has
+const BOX_LANDING_MS = 300; // when a text box was clicked and the keyboard is still elsewhere
 const READ_CHARS = 7000;
 const UNTIL_MS = 15000;
 const USER_REST_MS = 900;
@@ -25,7 +29,6 @@ const POINTER_OPS = new Set(['click', 'double', 'right', 'middle', 'move', 'drag
 const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'press', 'stroke', 'tab', 'cell', 'fill', 'write', 'paste', 'read', 'file']);
 const KEYBOARD_OPS = new Set(['type', 'key', 'cell', 'fill', 'write', 'paste', 'read', 'stroke']);
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets']);
-const PRESS_TRIES = 6; // a page may still be drawing the button
 
 // Bob says he can't, although nobody but him is in the way.
 const GIVING_UP = /\b(?:I|we)(?:'m| am| was)? (?:just |still |really |sadly )?(?:can't|cannot|could(?:n't| not)|was(?:n't| not) able|(?:not |un)able|stuck|got stuck|having trouble|had (?:no luck|trouble)|ran into)\b|^(?:sorry,? )?(?:can't|could(?:n't| not)|unable)\b|\b(?:it|that|the \w+(?: \w+)?|\w+) (?:did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work))\b|\bno luck\b/i;
@@ -59,7 +62,7 @@ function describe(cmd) {
     case 'right':
       return cmd.label ? `Clicking ${short(cmd.label)}` : 'Clicking';
     case 'move': return 'Hovering';
-    case 'press': return `Pressing ${short(cmd.names[0])}`;
+    case 'press': return `Pressing ${short(cmd.label || cmd.names[0])}`;
     case 'stroke': return 'Drawing';
     case 'drag': return 'Dragging';
     case 'scroll': return 'Scrolling';
@@ -173,6 +176,7 @@ class Agent extends EventEmitter {
     };
     this.freshStart();
     this.forget();
+    this.uia.changed = () => this.input.injectedAt || 0; // what was read from the screen before that is out of date
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
     });
@@ -306,16 +310,21 @@ class Agent extends EventEmitter {
 
   /** The window in front. */
   front() {
-    return this.input.listWindows().find((w) => w.front);
+    return this.input.front ? this.input.front() : this.input.listWindows().find((w) => w.front);
   }
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
   prepare() {
     this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL] });
-    this.askTabs();
+    this.lookAtTabs();
+    // Browsers and others get ready to tell what is in them only once they are asked.
+    const w = this.front();
+    if (!w || (this.warmed?.id === w.id && Date.now() - this.warmed.at < 20000)) return;
+    this.warmed = { id: w.id, at: Date.now() };
+    Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
   }
 
-  askTabs() {
+  lookAtTabs() {
     const w = this.front();
     if (!w || !isBrowser(w)) return void (this.strip = null);
     if (this.strip?.title === w.title && Date.now() - this.strip.at < 4000) return;
@@ -327,7 +336,7 @@ class Agent extends EventEmitter {
 
   /** The names of the open tabs, if they can be had without holding anything up. */
   async knowTabs() {
-    this.askTabs();
+    this.lookAtTabs();
     if (this.strip) await Promise.race([this.strip.ready, sleep(120)]);
   }
 
@@ -386,16 +395,20 @@ class Agent extends EventEmitter {
     return yes;
   }
 
-  /** Guides and notes that suit the program in front and the request, unless the model has them already. */
+  /** What to know about the programs at hand and about what is asked there, unless the model has been told already. */
   guidesFor(texts) {
     // In the middle of a job it is still about what was asked at first, also on a page that starts afresh.
-    const asked = texts.join(' '), about = asked || this.wish || '', front = this.front(), app = appOf(front);
+    const asked = texts.join(' '), wish = this.wish || asked, front = this.front(), { seen } = this.uia;
     // "Click the blue button" takes no guide. If there turns out to be more to it, the guide comes with the next step.
-    const brief = !!asked && oneStep(asked);
-    const keys = [...new Set([...(brief ? [] : [app]), ...mentioned(about)])].filter((k) => GUIDES[k] && !this.guided.has(k)).slice(0, 3);
-    const notes = notesFor({ text: about, app: brief ? '' : app, title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 }, this.guided);
-    this.guidesSent = [...keys, ...notes.map((n) => n.key)];
-    return [...keys.map((k) => `[Guide. ${GUIDES[k]}]`), ...notes.map((n) => `[${n.text}]`)];
+    const here = asked && oneStep(asked) ? null : front;
+    const trouble = this.stuck ? `${this.lastReport || ''} ${this.idle || ''}` : '';
+    const items = seen && String(seen.hwnd) === String(front?.id) ? seen.items : [];
+    const lines = [
+      ...advice({ front: here, texts: asked || wish, wish, trouble, items, has: this.guided }),
+      ...notesFor({ text: asked || wish, app: appOf(here), title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 }, this.guided).map((n) => ({ key: n.key, text: `[${n.text}]` })),
+    ];
+    this.guidesSent = lines.map((l) => l.key);
+    return lines.map((l) => l.text);
   }
 
   /**
@@ -522,6 +535,7 @@ class Agent extends EventEmitter {
     }
     this.stuck++;
     this.failed = false;
+    this.idle = still && acts.includes('key') ? 'The keys did nothing.' : '';
     const what = circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
     if (this.stuck === 1) return what && `${what} If you expected a change, do not repeat it; use another route.`;
     const nudge =
@@ -732,6 +746,7 @@ class Agent extends EventEmitter {
         this.tried++;
       }
     }
+    if (cmd.id && ['press', 'set'].includes(cmd.op)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
     const label = describe(cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', label);
     if (label && (INPUT_OPS.has(cmd.op) || extra?.hands)) this.trail = [...this.trail.slice(-11), label];
@@ -742,20 +757,15 @@ class Agent extends EventEmitter {
       case 'right':
       case 'middle': {
         const p = at(cmd.x, cmd.y);
-        if (cmd.op === 'click' || cmd.op === 'double') await this.approach(cmd, p, signal);
+        const under = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal) : {};
         await input.click(p.x, p.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
         this.granted = false; // one approval covers one step
-        this.landing = Date.now() + LANDING_MS;
+        this.touchdown(p, under.thing);
         break;
       }
-      case 'press': {
-        const hit = await this.findNamed(cmd.names, signal);
-        await this.approach({ op: 'click', mods: [], label: hit.name || hit.wanted }, hit, signal);
-        await input.click(hit.x, hit.y, { signal });
-        this.granted = false;
-        this.landing = Date.now() + LANDING_MS;
+      case 'press':
+        await press(this, cmd, batch);
         break;
-      }
       case 'stroke':
         await input.stroke(cmd.points.map((p) => at(p.x, p.y)), signal);
         break;
@@ -944,16 +954,33 @@ class Agent extends EventEmitter {
     }
   }
 
+  /** Remembers where a click went. @param thing what is there, or a promise of it */
+  touchdown(p, thing) {
+    this.landing = { at: Date.now(), x: p?.x, y: p?.y, thing };
+  }
+
   /** Waits until the last click has moved the keyboard to where it went. */
   async landed() {
-    const left = (this.landing || 0) - Date.now();
-    if (left > 0) await sleep(left);
+    const click = this.landing;
+    this.landing = null;
+    if (!click) return;
+    const waited = () => Date.now() - click.at;
+    const thing = await Promise.race([click.thing, sleep(Math.max(0, LANDING_MS - waited()))]);
+    for (;;) {
+      const now = await this.uia.focused?.();
+      // The box that was clicked has it. Pages and documents say so too early, as they had it before.
+      if (now?.type === EDIT && Math.abs(now.x - click.x) <= now.w / 2 + 2 && Math.abs(now.y - click.y) <= now.h / 2 + 2) return;
+      if (waited() >= (thing?.type === EDIT && now ? BOX_LANDING_MS : LANDING_MS)) return;
+      await sleep(6);
+    }
   }
 
   /** Moves the pointer while checking what is under the target, so that the check costs no time. */
   async approach(cmd, p, signal) {
+    const thing = this.uia.at?.(p.x, p.y);
     const [question] = await Promise.all([this.risk(cmd, () => p), this.input.glide(p.x, p.y, signal)]);
     await this.permit(question, signal);
+    return { thing };
   }
 
   /** Local checks that hold whatever the model decided. */
@@ -961,8 +988,11 @@ class Agent extends EventEmitter {
     await this.permit(await this.risk(cmd, at), signal);
   }
 
-  /** @returns what to ask the user before this command, or null */
-  async risk(cmd, at) {
+  /**
+   * @param name what a click will press, when that is not what is under the pointer
+   * @returns what to ask the user before this command, or null
+   */
+  async risk(cmd, at, name = null) {
     const { input, uia } = this;
     if (['type', 'paste', 'write', 'fill'].includes(cmd.op) && (await uia.focusedIsPassword())) {
       throw new Error('that is a password field; ask the user to type it themselves');
@@ -978,7 +1008,7 @@ class Agent extends EventEmitter {
       if (cmd.op === 'paste' && appOf(this.front()) === 'terminal') cmd = { op: 'type', text: `${cmd.text}\n` };
       if (cmd.op === 'click' || cmd.op === 'double') {
         const p = at(cmd.x, cmd.y);
-        elementName = await uia.nameAt(p.x, p.y);
+        elementName = name ?? (await uia.nameAt(p.x, p.y));
       } else if (cmd.op === 'key' && /^(enter|return|space)$/.test(cmd.combos[0].at(-1))) {
         elementName = await uia.focusedName();
       }
@@ -1017,6 +1047,7 @@ class Agent extends EventEmitter {
   }
 
   async open(target, app = null, signal = null) {
+    if (isPlace(target)) return openPlace(this, target, signal);
     // "youtube.com in chrome" names the browser as well.
     const [, page, browser] = /^(\S+) (?:in|with|using) (.+)$/i.exec(target) || [null, target, null];
     const url = toUrl(page);
@@ -1037,22 +1068,37 @@ class Agent extends EventEmitter {
   /** Windows may open a browser behind what is in front. Wait for its window and bring it forward. */
   async raise({ exe }, signal) {
     const { halts } = this;
-    for (let i = 0; i < 40 && !signal?.aborted && halts === this.halts; i++) {
+    for (let i = 0; i < 100 && !signal?.aborted && halts === this.halts; i++) {
       const list = this.input.listWindows();
       if (list.find((w) => w.front)?.exe === exe) return;
-      const w = i >= 4 && list.find((x) => x.exe === exe); // give it a moment to come up by itself
-      if (w) this.input.focusWindow(w.id);
-      await sleep(75);
+      const w = i >= 10 && list.find((x) => x.exe === exe); // give it a moment to come up by itself
+      if (w && i % 3 === 1) this.input.focusWindow(w.id);
+      await sleep(30);
+    }
+  }
+
+  /** Waits until what has the keyboard passes the test twice running, but no longer than `most`. */
+  async cursor(test, most) {
+    for (let end = Date.now() + most, good = 0; ; await sleep(8)) {
+      const now = await this.uia.focused?.();
+      good = now?.w && test(now) ? good + 1 : 0;
+      if (good === 2 || Date.now() >= end) return;
     }
   }
 
   /** Brings a window to the front and makes sure it got there, so keys can't land elsewhere. */
   async bring(id) {
+    const { input } = this;
+    const there = () => String(input.foreground()) === String(id);
+    if (there()) return;
     for (let attempt = 0; attempt < 2; attempt++) {
-      this.input.focusWindow(id);
-      for (let i = 0; i < 12; i++) {
-        await sleep(25);
-        if (String(this.input.foreground()) === String(id)) return sleep(60); // let its text box take the cursor
+      input.focusWindow(id);
+      for (const end = Date.now() + 300; Date.now() < end; ) {
+        await sleep(8);
+        if (!there()) continue;
+        const box = input.windowInfo(id);
+        // Let something in it take the cursor: anything but the bare window will do.
+        return this.cursor((f) => f.type !== WINDOW && f.type !== PANE && f.x > box.x && f.y > box.y && f.x < box.x + box.width && f.y < box.y + box.height, 60);
       }
     }
     throw new Error('Windows would not bring that window to the front');
@@ -1127,8 +1173,8 @@ class Agent extends EventEmitter {
     const window = String(input.foreground()), exe = input.foregroundExe();
     const before = (await uia.focused()) || (await uia.focused());
     await input.combo(combo, signal);
-    for (let i = 0; i < 40; i++) {
-      await sleep(25);
+    for (const end = Date.now() + 1000; Date.now() < end; ) {
+      await sleep(10);
       steady();
       const moved = String(input.foreground()) !== window;
       if (own) {
@@ -1157,14 +1203,16 @@ class Agent extends EventEmitter {
       steady();
       if (String(input.foreground()) !== box) throw new Error('another window came to the front, so nothing was entered');
     };
-    await sleep(app === 'excel' ? 30 : 100);
+    const slow = app === 'excel' ? 40 : 120;
+    await this.cursor((f) => f.type === EDIT, slow);
     still();
+    const asked = await this.uia.focused?.();
     await input.type(range, signal);
     await sleep(30);
     still();
     await input.combo(['enter'], signal);
-    for (let i = 0; i < 20 && String(input.foreground()) !== home; i++) await sleep(20);
-    await sleep(app === 'excel' ? 40 : 120);
+    for (const end = Date.now() + 400; Date.now() < end && String(input.foreground()) !== home; ) await sleep(8);
+    await this.cursor((f) => asked?.w && (f.x !== asked.x || f.y !== asked.y || f.name !== asked.name), slow); // back in the sheet
     steady();
     if (String(input.foreground()) !== home) throw new Error(`the program did not accept ${range}; look at its message`);
   }
@@ -1279,15 +1327,8 @@ class Agent extends EventEmitter {
   }
 
   /** A button or link in the front window, by the words on it. Waits a moment for it to appear. */
-  async findNamed(names, signal, { tries = PRESS_TRIES, exact = false } = {}) {
-    for (let i = 0; i < tries; i++) {
-      const hit = await this.uia.find(this.input.foreground(), names, { exact });
-      if (signal?.aborted) throw new Aborted();
-      if (hit?.many) throw new Error(`${hit.many} different things are called "${hit.wanted}"; click the right one by its position`);
-      if (hit) return hit;
-      if (i < tries - 1) await sleep(180);
-    }
-    throw new Error(`nothing called ${names.map((n) => `"${n}"`).join(' or ')} was found by name; click it by its position instead`);
+  findNamed(names, signal, { tries = 6, exact = false } = {}) {
+    return locate(this, names, signal, { exact, patience: tries * 180 });
   }
 
   watchUser(signal) {

@@ -39,6 +39,8 @@ const unescapeText = (s) => s.replace(/\\(n|t|\\)/g, (_, c) => (c === 'n' ? '\n'
 
 const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+(?:\S+\+)*\S+|enter|return|esc|escape|tab)$/i; // "press Home" and "press Delete" mean a button
 
+const NUMBERED = /^\s*#(\d{1,3})(?=\s|$)/; // "click #14": number 14 in the last list of what is on screen
+
 const drawn = (tail) => {
   const { style, text } = pullStyle(tail);
   return { ...style, label: unescapeText(text) };
@@ -58,6 +60,8 @@ function parseLine(raw) {
     case 'right':
     case 'middle':
     case 'move': {
+      const m = op !== 'move' && NUMBERED.exec(rest);
+      if (m) return { op: 'press', id: Number(m[1]), names: [m[0].trim()], how: op };
       const { nums, tail } = splitArgs(rest, 2);
       const { mods, text } = pullModifiers(tail);
       return { op, x: nums[0], y: nums[1], mods, label: text.replace(/^["']|["']$/g, '') };
@@ -125,6 +129,8 @@ function parseLine(raw) {
       const names = rest.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
       if (!names.length) throw new Error('press needs the name of a button');
       // "press enter" means the key.
+      const m = names.length === 1 && /^(#?)(\d{1,3})$/.exec(NUMBERED.exec(rest)?.[0].trim() || names[0]);
+      if (m) return { op, id: Number(m[2]), names: [m[0]], bare: !m[1] };
       if (names.length === 1 && KEY_NAME.test(names[0])) return { op: 'key', combos: [names[0].toLowerCase().split('+')] };
       return { op, names: names.slice(0, 8) };
     }

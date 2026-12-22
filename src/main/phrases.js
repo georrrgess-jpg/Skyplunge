@@ -84,11 +84,16 @@ const HANDS = {
   excel: { replace: 'ctrl+h', fresh: 'ctrl+n' },
 };
 const front = (c) => c.front?.() || null;
+// The programs whose own shortcuts are told apart below.
+const KEYS_KNOWN = /^(?:gdocs|gsheets|gslides|gmail|gcalendar|gdrive|excel|excelweb|word|powerpoint|outlook|outlookweb|teams|slack|vscode|visualstudio|jetbrains|terminal|github|notion|explorer|pdf)$/;
 /** 'word', 'gdocs', 'web' and so on; '' for a program Bob knows nothing about; undefined when he can't see. */
 function program(c) {
   if (!c.front) return undefined;
   const w = front(c);
-  return w?.exe === 'notepad' ? 'notepad' : appOf(w);
+  if (w?.exe === 'notepad') return 'notepad';
+  const key = appOf(w);
+  // A shop or a video site is a page like any other here.
+  return KEYS_KNOWN.test(key) ? key : isBrowser(w || {}) ? 'web' : '';
 }
 const playing = (c) => /(?:^|[-–] )YouTube$/.test(pageTitle(front(c)?.title || ''));
 const inCall = (c) => /^(?:ms-teams|teams|zoom|webex)$/.test(front(c)?.exe || '') || /^Meet [-–]/.test(front(c)?.title || '');

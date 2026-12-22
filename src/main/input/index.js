@@ -7,7 +7,7 @@ const backend = process.platform === 'win32' ? require('./win32') : require('./l
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TAKEOVER_PX = 40;
-const GLIDE_MS = { instant: 0, fast: 60, balanced: 160, slow: 440 };
+const GLIDE_MS = { instant: 0, fast: 60, balanced: 150, slow: 440 };
 
 class Aborted extends Error {
   constructor(why = 'aborted') {
@@ -249,10 +249,16 @@ class Input extends EventEmitter {
   foregroundExe() { try { return backend.exeOfWindow?.(backend.foreground()) || ''; } catch { return ''; } }
   foregroundTitle() { try { return backend.foregroundTitle() || ''; } catch { return ''; } }
   listWindows() { try { return backend.listWindows(); } catch { return []; } }
+  /** The window in front, as listWindows() gives it. */
+  front() {
+    try {
+      return backend.frontWindow ? backend.frontWindow() : backend.listWindows().find((w) => w.front);
+    } catch {}
+  }
   showForeground(how, id) { this.mark(); return backend.showForeground(how, id); }
   closeWindow(id) { this.mark(); return backend.closeWindow(id); }
   windowInfo(id) { return backend.windowInfo(id); }
   focusWindow(id) { this.mark(); return backend.focusWindow(id); }
 }
 
-module.exports = { Input, Aborted, sleep };
+module.exports = { Input, Aborted, sleep, GLIDE_MS };

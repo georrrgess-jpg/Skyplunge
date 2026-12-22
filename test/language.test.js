@@ -190,7 +190,10 @@ async function ready(t, windows, options) {
   const r = rig(t, options);
   r.input.windows = windows;
   r.talk.system = { setVolume: (n) => (r.log.push(`volume ${n}`), true), setMuted: (on) => (r.log.push(`muted ${on}`), true), setBrightness: async ({ level = 50, by = 0 }) => (r.log.push(`brightness ${level + by}`), level + by) };
-  r.input.showForeground = (how, id) => r.log.push(`${how} ${id}`);
+  r.input.showForeground = (how, id) => {
+    r.log.push(`${how} ${id}`);
+    if (how === 'minimize') r.input.windows = r.input.windows.map((w) => (w.id === id ? { ...w, front: false, minimized: true } : w));
+  };
   await r.talk.start();
   r.tell = async (text) => {
     r.log.length = 0;
@@ -217,6 +220,7 @@ test('the new shortcuts press the right keys', async (t) => {
   r.input.windows = [CHROME, WORD];
   assert.deepEqual(await r.tell('Zoom to 150 percent'), ['key ctrl+0', 'key ctrl+=', 'key ctrl+=', 'key ctrl+=']);
   assert.equal(r.captions.at(-1), 'Zoomed to about 150%');
+  assert.deepEqual(plan('Make that bold', r.talk.env).steps, [], 'there is no bold on YouTube');
   r.input.windows = [{ id: 7, title: 'News — Mozilla Firefox', exe: 'firefox', front: true }];
   assert.equal((await r.tell('Zoom to 150 percent')).length, 5, 'Firefox takes a step more: 110, 120, 133, 150');
   assert.equal(r.requests.length, asked, 'none of that needed the model');
