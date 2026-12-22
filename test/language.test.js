@@ -203,6 +203,16 @@ test('without exact control the volume keys do it, and a screen that can’t is 
   await r.tell('volume at 10%');
   assert.deepEqual([r.log.filter((k) => k === 'key volumedown').length, r.log.filter((k) => k === 'key volumeup').length], [50, 5]);
   assert.deepEqual(await r.tell('Mute'), ['key volumemute']);
+  // Those are many presses, and Esc Esc has to end them.
+  const combo = r.input.combo, before = r.log.length;
+  r.input.combo = async (keys) => {
+    await sleep(2);
+    if (r.log.length === before + 9) r.talk.stopEverything();
+    return combo.call(r.input, keys);
+  };
+  await r.tell('volume at 10%');
+  r.input.combo = combo;
+  assert.ok(r.log.length < before + 12, `${r.log.length - before} presses`);
   await r.tell('Brightness to 40');
   await r.idle();
   assert.match(r.lastText(), /does not let Windows change its brightness/);
@@ -276,6 +286,8 @@ test('the names to listen for follow what is open, never while somebody speaks',
 
 test('says what he cost', async (t) => {
   const r = await ready(t, [CHROME]);
+  await r.tell('What have you cost so far?');
+  assert.equal(r.captions.at(-1), 'Nothing so far.');
   r.talk.addCost(0.012, true);
   await r.tell('Scroll down');
   r.talk.addCost(0.031, true);

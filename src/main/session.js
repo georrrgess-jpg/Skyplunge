@@ -481,6 +481,7 @@ class Session extends EventEmitter {
   fact(text, about) {
     const found = facts(text, about);
     if (found?.about !== 'cost') return found;
+    if (money(this.cost) === 'nothing') return { answer: 'Nothing so far.', mood: 'happy' };
     const all = `${money(this.cost)} since you woke me`;
     return { answer: found.job ? `That cost ${money(this.costOfThat)}. It’s ${all}.` : `It’s ${all}.`, mood: 'happy' };
   }
@@ -707,8 +708,9 @@ class Session extends EventEmitter {
     } else if (step.kind === 'volume') {
       // Without Windows' own control: all the way down, then up. One press is two percent.
       if (!this.system.setVolume(step.level)) {
-        for (let i = 0; i < 50; i++) await input.combo(['volumedown']);
-        for (let i = 0; i < Math.round(step.level / 2); i++) await input.combo(['volumeup']);
+        const epoch = this.epoch, up = Math.round(step.level / 2);
+        for (let i = 0; i < 50 + up && epoch === this.epoch; i++) await input.combo([i < 50 ? 'volumedown' : 'volumeup']);
+        if (epoch !== this.epoch) throw new Error('stopped');
       }
     } else if (step.kind === 'brightness') {
       const level = await this.system.setBrightness(step);

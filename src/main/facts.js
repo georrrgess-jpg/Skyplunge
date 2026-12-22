@@ -290,8 +290,9 @@ function chance(t) {
 }
 
 // What Bob himself has used up. The session knows how much that is.
-const SPENT = /^how much (?:money )?(?:(?:have|did|do) you cost(?: me)?|(?:have i|did i|have we|am i|are we) (?:spent|spend|spending)(?: on (?:you|bob|this))|(?:has|did) (?:this|talking to you|this session|this chat|using you) cost(?: me)?)(?: (?:so far|today|now|already|until now|this time|to (?:run|use)))*$/i;
-const JUST_NOW = /^(?:and )?(?:how much did (?:that|this)(?: (?:job|one|last one|request))? cost(?: me| us)?|what did (?:that|this) cost(?: me| us)?)$/i;
+const SPENT = /^(?:how much|what) (?:money )?(?:(?:have|did|do) you cost(?: me)?|(?:have i|did i|have we|am i|are we) (?:spent|spend|spending)(?: on (?:you|bob))|(?:has|did) (?:talking to you|this session|this chat|using you) cost(?: me)?)(?: (?:so far|today|now|already|until now|this time|to (?:run|use)))*$/i;
+// "This" may just as well be the kitchen on screen, so it counts only right after a job.
+const JUST_NOW = /^(?:and )?(?:how much|what) (?:did|has) (?:that|this)(?: (?:job|one|last one|request))? cost(?: me| us)?(?: so far)?$/i;
 
 /**
  * An answer that takes no more than arithmetic, a calendar or a clock, or null.
