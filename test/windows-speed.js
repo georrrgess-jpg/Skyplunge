@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PAGE = `<title>Pad 0</title><style>body{margin:0}button{position:fixed;width:140px;height:70px;font:24px sans-serif}</style><script>let n=0;const show=()=>{document.title='Pad '+n+' at '+[screenX+(outerWidth-innerWidth)/2,screenY+outerHeight-innerHeight,innerWidth,innerHeight].map(Math.round).join()};setInterval(show,300);for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent='Key '+i;b.style.left=8+(i%4)*24+'%';b.style.top=15+Math.floor(i/4)*25+'%';b.onclick=()=>{n++;show();b.style.background='hsl('+n*47+' 80% 60%)'};document.body.append(b)}</script>`;
+const PAGE = `<title>Pad 0</title><style>body{margin:0}button{position:fixed;width:140px;height:70px;font:24px sans-serif}</style><body><script>let n=0;const show=()=>{document.title='Pad '+n+' at '+[screenX+(outerWidth-innerWidth)/2,screenY+outerHeight-innerHeight,innerWidth,innerHeight].map(Math.round).join()};setInterval(show,300);for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent='Key '+i;b.style.left=8+(i%4)*24+'%';b.style.top=15+Math.floor(i/4)*25+'%';b.onclick=()=>{n++;show();b.style.background='hsl('+n*47+' 80% 60%)'};document.body.append(b)}</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
   setTimeout(() => app.exit(1), 80000);
