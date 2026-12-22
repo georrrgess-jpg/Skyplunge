@@ -1,56 +1,9 @@
 'use strict';
 // The task list, clock, runner, phrases and panel as parts/tasks.js puts them
 // together, with stand-ins for the windows. What the page does is played here.
-process.env.TZ = 'America/Toronto';
-process.env.BOB_TEST = 'tasks'; // no waiting for the start of Bob
-const Module = require('node:module');
-const EventEmitter = require('node:events');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rig, sleep } = require('./rig');
-
-const power = Object.assign(new EventEmitter(), { getSystemIdleTime: () => 0 });
-const load = Module._load;
-Module._load = function (name, ...rest) {
-  return name === 'electron' ? { Notification: { isSupported: () => false }, powerMonitor: power } : load.call(this, name, ...rest);
-};
-const part = require('../src/main/parts/tasks');
-Module._load = load;
-
-const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
-
-async function start(t) {
-  const r = rig(t);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
-  const heard = new Map(), sent = [], quit = [];
-  const win = new Proxy({ isDestroyed: () => false, webContents: { focus() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
-  const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }) });
-  const ctx = {
-    app: { getPath: () => dir, isPackaged: false }, ROOT: dir, FLOATING: {},
-    screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
-    eyes: { current: () => big }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
-    windows: () => ({ island: 'island' }), makeWindow: () => win,
-    send: (w, channel, data) => sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) }),
-    listen: (_, channel, fn) => heard.set(channel, fn),
-    onSettings() {}, onQuit: (fn) => quit.push(fn),
-  };
-  const api = part(ctx);
-  t.after(() => {
-    api.close();
-    quit.forEach((fn) => fn());
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
-  const page = (channel, data) => heard.get(channel.includes(':') ? channel : `tasks:${channel}`)(data);
-  await sleep(330);
-  page('ready');
-  await sleep(5);
-  sent.length = 0;
-  const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, api, ...api.inside, page, sent, last };
-}
+const { whole: start, sleep } = require('./whole');
 
 const DAILY = { type: 'day', n: 1, times: [540], anchor: '2020-01-01' };
 

@@ -12,7 +12,7 @@ const { vocabulary, isPrivate } = require('./hearing');
 const { labelOf } = require('./phrases');
 const system = require('./system');
 const { clampSize } = require('./ink');
-const { Jobs } = require('./jobs');
+const { Jobs, sort } = require('./jobs');
 const { placeOf } = require('./routines');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
@@ -121,9 +121,11 @@ class Session extends EventEmitter {
    * @param skill { match(text, { running, wasAsked, spoken }) } gives null, or { run, care }:
    *   run() does it and resolves to { answer, voice, card } to show and say, or null to pass it on after all;
    *   care is 'now', 'soon' or 'certain', as for instant commands.
+   *   skill.order says who is asked first when several might understand it; the lowest number is.
    */
   use(skill) {
     this.skills.push(skill);
+    this.skills.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
   }
 
   /**
@@ -139,12 +141,16 @@ class Session extends EventEmitter {
     this.jobs.drop(id);
   }
 
-  skillFor(text, about = {}) {
+  /** Those that understand it, one after the other: the next is only asked when the one before passes it on. */
+  *skillsFor(text, about = {}) {
     for (const s of this.skills) {
       const found = s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
-      if (found) return found;
+      if (found) yield found;
     }
-    return null;
+  }
+
+  skillFor(text) {
+    return this.skillsFor(text).next().value || null;
   }
 
   /** What of it can be done here. "Keep going" with a repetition paused may be about that, whatever has happened since. */
@@ -265,6 +271,8 @@ class Session extends EventEmitter {
     this.agent.halt();
     this.wipe();
     if (wasBusy) this.emit('caption', { kind: 'done', text: 'Stopped.', voice: '' });
+    this.asked = false; // whatever he wanted to know, it is off as well
+    this.emit('stopped', wasBusy);
     this.setState('ready');
   }
 
@@ -417,6 +425,18 @@ class Session extends EventEmitter {
   }
 
   // --- requests -----------------------------------------------------------
+  /**
+   * Who gets a sentence. The first in this order that understands it:
+   *   1. an open question about permission, and "stop"
+   *   2. the skills, by their order: what is ringing and the tasks, the jobs in hand
+   *      ("how far are you?"), what it all cost
+   *   while a job runs:                      otherwise:
+   *   3. what needs no hands (quick)         3. small talk, sums, the weather, questions (quick)
+   *   4. what is plainly another job         4. "again" and "carry on", about a job of his
+   *   5. the running job itself              5. what can be done here, on the spot
+   *                                          6. the agent, with what was done of it already
+   * test/together.test.js has a table of sentences and who gets them.
+   */
   async submit(text, { spoken = false, during = null, turn = null } = {}) {
     if (!this.active) await this.start({ voice: false });
     if (this.agent.approval) {
@@ -435,12 +455,15 @@ class Session extends EventEmitter {
     this.request = (this.request || 0) + 1;
     const early = this.early;
     this.early = [];
-    const skill = !early.length && this.skillFor(text, { wasAsked, spoken });
-    if (skill) {
+    const due = !this.agent.running && !wasAsked && !early.length && sort(text);
+    if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
+    if (!early.length) {
       const { epoch, request } = this;
-      const told = await skill.run();
-      if (epoch !== this.epoch || request !== this.request || !this.active) return;
-      if (told) return this.say(text, told, { aside: this.agent.running });
+      for (const skill of this.skillsFor(text, { wasAsked, spoken })) {
+        const told = await skill.run();
+        if (epoch !== this.epoch || request !== this.request || !this.active) return;
+        if (told) return this.say(text, told, { aside: this.agent.running });
+      }
     }
     if (this.agent.running) {
       const handled = !early.length && this.quick(text, { spoken, aside: true });

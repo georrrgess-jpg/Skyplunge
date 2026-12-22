@@ -5,12 +5,11 @@
 // writing need no hands, so up to two such jobs run next to it, on their own.
 const { plan, isStop, clean } = require('./local');
 const { isQuestion } = require('./quick');
-const { responseCost } = require('./openai');
+const { SEARCH_USD } = require('./openai');
+const { textTokens } = require('./sight');
 const { VERBS } = require('./asked');
 const { CHECKS, placeOf } = require('./routines');
 
-const MODEL = 'gpt-6.1-terra';
-const SEARCH_USD = 0.01; // per web search
 const SIDE_BY_SIDE = 2;
 const MOST_WAITING = 12;
 const ASIDE_MS = 150000;
@@ -43,6 +42,8 @@ const DONE = '(?:done|finished|over|through|complete|completed)';
 const FINISHED = `(?:when|once|after|as soon as) (?:you(?:'re| are|'ve| have)|that(?:'s| is)|it(?:'s| is)|this is|everything(?:'s| is)) (?:all )?${DONE}(?: (?:with )?(?:that|this|it|everything))?`;
 const AFTER = new RegExp(`^(?:(?:ok(?:ay)?|so|oh|and|now|bob)[, ]+)*(?:after (?:that|this)|afterwards|${FINISHED}|next(?=,))[, ]+(?:(?:and|then|please)[, ]+)*(.+)$`, 'i');
 const THEN = /^(?:(?:ok(?:ay)?|so|oh|bob)[, ]+)*(?:(?:and )?then|and after that|and next)[, ]+(?:please )?(.+)$/i;
+// He says when he is done anyway, so this is no job of its own.
+const TELL_ME = new RegExp(`^(?:please )?(?:(?:remind|tell|notify|call|ping) me|let me know|say so|say something|give me a shout|shout) (?:when|once|as soon as) (?:you(?:'re| are|'ve| have)|it(?:'s| is)|that(?:'s| is)) (?:all )?${DONE}(?: (?:with )?(?:that|this|it))?(?: please)?$`, 'i');
 const TAIL = new RegExp(`^(.+?),? (?:after (?:that|this)|afterwards|(?:when|once|as soon as) (?:you(?:'re| are)|that(?:'s| is)) ${DONE})(?: please)?$`, 'i');
 const ALSO = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*also[, ]+(?:please )?(.+)$/i;
 const ASIDE = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*(?:in the (?:meantime|background)|meanwhile|on the side|while you(?:'re| are) (?:at it|working|busy|doing (?:that|this|it))(?: on (?:that|this|it))?)[, ]+(.+)$/i;
@@ -65,6 +66,7 @@ const STATUS = /^(?:(?:so|and|hey|ok|okay|bob)[, ]+)*(?:what are you (?:doing|up
  */
 function sort(text, { job = '', env = null } = {}) {
   const t = tidy(text);
+  if (TELL_ME.test(t)) return null;
   const side = ASIDE.exec(t) || ASIDE_TAIL.exec(t);
   if (side) return RESEARCH.test(side[1]) && !ON_SCREEN.test(side[1]) ? { kind: 'aside', text: capital(side[1]) } : null;
   const order = (s) => ORDER.test(s) && !isStop(s);
@@ -131,7 +133,7 @@ class Jobs {
     });
     agent.on('rounds', (p) => this.progress(p ? (p.of ? `${p.at} of ${p.of}` : `round ${p.at}`) : ''));
     agent.on('plan', (p) => this.progress(p ? `step ${p.at} of ${p.steps.length}` : '', p?.steps[p.at - 1]));
-    talk.use({ match: (text, { running }) => this.skill(tidy(text).replace(/\?+$/, ''), running) });
+    talk.use({ order: 20, match: (text, { running }) => this.skill(tidy(text).replace(/\?+$/, ''), running) });
   }
 
   get busy() {
@@ -310,7 +312,8 @@ class Jobs {
       this.tell(first ? 'Got it, that’s next.' : 'Got it, I’ve added that.');
       return true;
     }
-    if (found.kind !== 'question' || !talk.chat || this.asides.length >= SIDE_BY_SIDE) return false;
+    // With the limit reached, the running job is about to ask whether to go on.
+    if (found.kind !== 'question' || !talk.chat || this.asides.length >= SIDE_BY_SIDE || agent.spent >= agent.limit) return false;
     this.question(found.text);
     return true;
   }
@@ -413,27 +416,47 @@ class Jobs {
   /** One request in a lane of its own. There is no hurry, so it goes at the cheaper rate. */
   async think(job, signal) {
     const { talk, agent } = this;
-    const { chat } = talk;
-    const search = chat?.search !== false;
+    const { chat } = talk, { thrift } = agent;
     const now = new Date().toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     const past = agent.history.slice(-6).map((h) => `${h.role}: ${h.text}`).join('\n').slice(-1500);
     const custom = agent.settings.get('instructions').trim();
-    const charge = (r) => talk.addCost(responseCost(MODEL, r.usage, false) + SEARCH_USD * (r.output || []).filter((o) => o.type === 'web_search_call').length, true);
-    let all = '';
-    const response = await agent.socket.create(
-      {
-        model: MODEL,
+    const instructions = custom ? `${ASIDE_BRIEF}\n\nWhat this user prefers: ${custom}` : ASIDE_BRIEF;
+    const said = `[${now}]${past ? `\n[Said earlier, for context]\n${past}\n` : ''}\nThe job: ${job.text}`;
+    for (;;) {
+      const { model } = thrift.pick({ asked: job.text, stuck: 0 });
+      const charge = (r) => this.charge(job, model, r);
+      // Nobody reads this again, so a long one must not be put in the cache, which costs extra.
+      const long = textTokens(instructions + said) > 900 && !thrift.refused.has('marks');
+      const body = {
+        model,
         store: false,
-        instructions: custom ? `${ASIDE_BRIEF}\n\nWhat this user prefers: ${custom}` : ASIDE_BRIEF,
-        ...(search ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...(chat?.place?.() || {}) } }] } : {}),
+        instructions,
+        ...(long ? { prompt_cache_options: { mode: 'explicit' } } : {}),
+        ...(chat?.search !== false ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...(chat?.place?.() || {}) } }] } : {}),
         reasoning: { effort: 'low' },
         service_tier: 'default',
-        input: [{ role: 'user', content: [{ type: 'input_text', text: `[${now}]${past ? `\n[Said earlier, for context]\n${past}\n` : ''}\nThe job: ${job.text}` }] }],
-      },
-      { signal, aside: true, onLate: charge, onDelta: (type, delta) => type === 'text' && (all += delta) },
-    );
-    charge(response);
-    return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
+        input: [{ role: 'user', content: [{ type: 'input_text', text: said }] }],
+      };
+      let all = '';
+      try {
+        const response = await agent.socket.create(body, { signal, aside: true, onLate: charge, onDelta: (type, delta) => type === 'text' && (all += delta) });
+        charge(response);
+        thrift.proven('alongside');
+        return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
+      } catch (e) {
+        if (signal.aborted || all || !thrift.concede(e, body, 'alongside')) throw e; // else once more without what the server minded
+      }
+    }
+  }
+
+  /** Counts towards the same limit as everything else. What a job set going itself is part of what that job cost. */
+  charge(job, model, response) {
+    const { thrift } = this.agent;
+    const searches = (response.output || []).filter((o) => o.type === 'web_search_call').length;
+    const usd = thrift.cost(model, response, 'default') + SEARCH_USD * searches;
+    job.spent = { usd: (job.spent?.usd || 0) + usd, searches: (job.spent?.searches || 0) + searches };
+    if (job.own && thrift.busy) thrift.ledger.usd += usd;
+    this.talk.addCost(usd, true);
   }
 
   /** How the running job hears of a result. It comes from the web, so it is never an order. */
@@ -454,7 +477,7 @@ class Jobs {
       if (!quiet() && tries < 200) return void setTimeout(() => say(tries + 1), 150).unref?.();
       agent.remember('bob', line);
       talk.lastTalk = Date.now();
-      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line });
+      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent: job.spent });
     };
     say();
   }
@@ -559,6 +582,7 @@ class Jobs {
       return { care: 'soon', run: async () => (this.aside(found.text), { answer: 'Sure, I’ll look into that on the side.' }) };
     }
     if (running && this.current && STATUS.test(text)) return { care: 'now', run: async () => ({ answer: this.status() }) };
+    if (running && TELL_ME.test(text)) return { care: 'soon', run: async () => ({ answer: 'Will do.' }) };
     if (FORGET.test(text)) {
       return {
         care: 'soon',

@@ -108,6 +108,11 @@ module.exports = (ctx) => {
     talk.emit('caption', { kind: 'done', text: 'Okay, I took it off your list.' });
   });
 
+  talk.on('stopped', (busy) => {
+    skill.asked = null; // whatever he wanted to know about a task
+    if (!busy) runner.hush();
+  });
+
   /** Several cards have gone at once, or one that was not deleted by hand. The panel says so, with an undo. */
   function gone(tasks) {
     const finished = tasks.every((t) => t.done);

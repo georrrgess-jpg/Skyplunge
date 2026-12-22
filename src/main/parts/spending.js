@@ -39,20 +39,23 @@ function spending({ talk, agent }) {
     last = { ...entry, at: Date.now() };
     all++;
   };
-  agent.on('spent', (s) => s.turns && book({ kind: 'job', ...s }));
+  const gratis = () => {
+    book({ kind: 'free' });
+    free++;
+  };
+  // A way that he had learned takes hands but no model.
+  agent.on('spent', (s) => (s.turns ? book({ kind: 'job', ...s }) : agent.ended?.op === 'done' && gratis()));
   talk.on('cost', (usd) => usd === 0 && reset()); // he was woken up
   talk.on('caption', (c) => {
     if (c.text && c.text !== mine) about = `${agent.running ? agent.wish : ''} ${c.text}`;
+    if (c.kind !== 'done' || !c.text || c.text === mine) return;
+    const answer = talk.chat?.last, asked = answer !== answers && answer;
+    answers = answer;
     // A job has its own report, and what he says about money is no request.
-    if (c.kind !== 'done' || agent.running || !c.text || c.text === mine || c.text === 'Stopped.') return;
-    const answer = talk.chat?.last;
-    if (answer && answer !== answers) {
-      answers = answer;
-      book({ kind: 'answer', ...answer });
-      return;
-    }
-    book({ kind: 'free' });
-    free++;
+    if (agent.running || c.text === 'Stopped.') return;
+    const cost = c.spent || asked; // `spent` comes with what was done alongside
+    if (cost) book({ kind: 'answer', ...cost });
+    else gratis();
   });
 
   const total = () => `Since you woke me it’s ${money(talk.cost)}, speech included.`;
@@ -72,6 +75,7 @@ function spending({ talk, agent }) {
   const aboutAll = () => !last && talk.cost < 0.0005 ? 'Nothing so far.' : `${total()}${free ? ` I did ${free} of ${all} requests on this PC for free.` : ''}`;
 
   talk.use({
+    order: 30,
     match(text, { running, wasAsked }) {
       if (wasAsked) return null;
       const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so)[ ,]+)*(?:bob[ ,]+)?/, '').replace(/,? (?:bob|please)$/, '').trim();

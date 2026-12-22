@@ -4,7 +4,7 @@
 const EventEmitter = require('events');
 const { kindOf } = require('./list');
 const { repeats, nextAfter, clockText, list: listed, MINUTE } = require('./when');
-const { timeFor, yours, lower, isVerb, short, money } = require('./words');
+const { timeFor, yours, lower, isAlarm, isVerb, short, money } = require('./words');
 
 const ANNOUNCE_MS = 10000; // to say "not now"
 const ANSWER_MS = 10 * MINUTE; // how long an unattended run waits for a yes
@@ -103,6 +103,13 @@ class Runner extends EventEmitter {
     if (t.last?.how === 'missed') this.list.mark(id, { last: null });
     if (kindOf(t) === 'timer') this.list.forget(id);
     else this.list.tick(id);
+  }
+
+  /** A bare "stop" with nothing else going on. For a timer or an alarm that is all the answer it needs; a reminder still has to be done. */
+  hush() {
+    const over = this.heard().filter((id) => kindOf(this.list.get(id)) === 'timer' || isAlarm(this.list.get(id)));
+    over.forEach((id) => this.dismiss(id));
+    return over.length;
   }
 
   /** @param when a rule for one more time */

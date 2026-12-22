@@ -1,0 +1,86 @@
+'use strict';
+// Bob with all his parts on a pretend computer: the real agent, session, jobs,
+// task list and books, with stand-ins for the windows and a scripted model.
+process.env.TZ = 'America/Toronto';
+process.env.BOB_TEST = 'whole'; // no waiting for the start of Bob
+const Module = require('node:module');
+const EventEmitter = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { rig, sleep } = require('./rig');
+
+const power = Object.assign(new EventEmitter().setMaxListeners(0), { getSystemIdleTime: () => 0 }); // all the Bobs of a test listen to it
+const load = Module._load;
+Module._load = function (name, ...rest) {
+  return name === 'electron' ? { Notification: { isSupported: () => false }, powerMonitor: power } : load.call(this, name, ...rest);
+};
+const part = require('../src/main/parts/tasks');
+Module._load = load;
+const spending = require('../src/main/parts/spending');
+
+const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+
+/** @returns the rig with the parts of the task list, `api`, `books`, page(channel, data) as if the panel had sent it, and what was `sent` to the windows */
+async function whole(t, options) {
+  const r = rig(t, options);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
+  const heard = new Map(), sent = [], quit = [];
+  const win = new Proxy({ isDestroyed: () => false, webContents: { focus() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
+  const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }) });
+  const ctx = {
+    app: { getPath: () => dir, isPackaged: false }, ROOT: dir, FLOATING: {},
+    screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
+    eyes: { current: () => big }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
+    windows: () => ({ island: 'island' }), makeWindow: () => win,
+    send: (w, channel, data) => sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) }),
+    listen: (_, channel, fn) => heard.set(channel, fn),
+    onSettings() {}, onQuit: (fn) => quit.push(fn),
+  };
+  const books = spending(ctx);
+  const api = part(ctx);
+  t.after(() => {
+    api.close();
+    quit.forEach((fn) => fn());
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const page = (channel, data) => heard.get(channel.includes(':') ? channel : `tasks:${channel}`)(data);
+  await sleep(330);
+  page('ready');
+  await sleep(5);
+  sent.length = 0;
+  const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
+  return { ...r, api, books, ...api.inside, page, sent, last };
+}
+
+/** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */
+function takers({ talk, agent, skill }) {
+  const seen = [];
+  const tap = (o, method, name) => {
+    const was = o[method].bind(o);
+    o[method] = (...args) => {
+      const said = typeof name === 'function' ? name(...args) : name;
+      if (said) seen.push(said);
+      return was(...args);
+    };
+  };
+  tap(talk, 'stopEverything', 'stop');
+  tap(agent, 'answer', 'approval');
+  tap(skill, 'act', (r) => (['dismiss', 'snooze', 'skip', 'now', 'putOff'].includes(r.act) ? 'ringing' : 'tasks'));
+  const { jobs } = talk;
+  tap(jobs, 'enqueue', 'in line');
+  tap(jobs, 'aside', 'alongside');
+  tap(jobs, 'question', 'alongside');
+  tap(jobs, 'status', 'jobs');
+  tap(agent.routines, 'forget', 'jobs');
+  tap(agent, 'follow', 'again');
+  tap(talk, 'perform', 'here');
+  tap(talk, 'answer', 'question');
+  tap(talk, 'sky', 'quick');
+  tap(agent, 'send', 'agent');
+  // What only says something: the books, or one of the quick answers.
+  tap(talk, 'say', (_, told) => (/Since you woke me|^Nothing so far/.test(told.answer) ? 'books' : 'quick'));
+  return () => seen.splice(0)[0] || 'nobody';
+}
+
+module.exports = { whole, takers, sleep };
