@@ -69,8 +69,8 @@ const SECRET = /\b(?:pass ?(?:word|code|key|phrase)s?|pin|cvv|cvc|security code|
 const TOKEN = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,}/i;
 // What these point at is something else next time.
 const CHANGING = /\b(?:latest|newest|last|first|next|previous|recent|unread|new|today|tonight|tomorrow|yesterday|now|current|this|that|these|those|it|them|here|there|same|again|another|random|different|selected|other|rest|all|any|some|every)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i;
-// "Open the budget and print it" says itself what "it" is.
-const OWN_IT = /(?<=\w \w.* )(?:it|them)\b/gi;
+// "Open the budget and print it" says itself what "it" is; "add a row to it" does not.
+const OWN_IT = /(?<=\w \w.*(?: and| then|,) .*)\b(?:it|them)\b/gi;
 const QUESTION = /\?\s*$|^(?:who|what|when|where|why|how|which|is|are|was|does|do|did|can i|should|has|have|summari[sz]e|read|tell me|check|compare|explain|find out|write|draft|translate)\b/i;
 // "Write to Dana that ...": what comes after is the message itself, and that is nobody's business later on.
 const MESSAGE = /\s*(?:[:“"]|\b(?:saying|telling (?:him|her|them|\w+)|that (?:i|i'm|i'll|i've|my|we|we're|we'll|our|he|she|they|the|it|it's|there)\b|about (?:my|our|his|her|how)\b)).*$/is;

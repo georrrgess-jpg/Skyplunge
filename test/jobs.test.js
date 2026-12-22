@@ -399,7 +399,8 @@ test('nothing private is kept, and nothing risky or changing runs by itself', ()
   // Proven, but only the harmless one may run by itself.
   const route = ['open sheets.google.com', 'press Budget'];
   assert.ok(learn('open the budget sheet for the house', trailOf(...route)).ready('open the budget sheet for the house'));
-  for (const text of ['open the latest budget sheet', 'show me today’s budget sheet', 'what is in the budget sheet?', 'summarize the budget sheet']) assert.equal(learn(text, trailOf(...route)).ready(text), null, text);
+  for (const text of ['open the latest budget sheet', 'show me today’s budget sheet', 'what is in the budget sheet?', 'summarize the budget sheet', 'add twelve rows to it']) assert.equal(learn(text, trailOf(...route)).ready(text), null, text);
+  assert.ok(learn('open the budget sheet and print it', trailOf(...route)).ready('open the budget sheet and print it'));
   const asked = trailOf(...route);
   asked.asked = true;
   assert.equal(learn('open the budget and share it', asked).ready('open the budget and share it'), null, 'what needed a yes needs it again');
