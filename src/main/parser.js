@@ -49,7 +49,7 @@ function parseLine(raw) {
   const trimmed = line.trim();
   if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('```')) return null;
   const m = /^(\S+)(?:\s([\s\S]*))?$/.exec(line.trimStart());
-  const op = m[1].toLowerCase();
+  const op = m[1].toLowerCase().replace(/^done[.!]$/, 'done'); // "Done." as in a sentence
   const rest = m[2] || '';
 
   switch (op) {
@@ -198,12 +198,21 @@ function parseLine(raw) {
 }
 
 const COMMANDS = new Set('click double right middle move drag scroll type key tab cell fill write paste read until file wait open focus press plan step circle zoom box highlight line arrow pen stroke note bubble text style say done ask confirm screen clear look watch screenshot ignore'.split(' '));
+const SPEAKING = /^(?:say|done|ask|confirm|type|write|fill|paste|note)$/; // what follows is free text, which may well hold an arrow
+const COUNTING = /^(?:click|double|right|middle|move|drag|scroll|wait|step|circle|zoom|box|highlight|line|arrow|pen|stroke|bubble|text|screen)$/; // these begin with a number
 
-/** Whether a line under a diagram still belongs to it: the model may forget the bar in front. */
+/**
+ * Whether a line under a diagram still belongs to it: the model may forget the
+ * bar in front. "done Boil → steep" is a command, "Done -> Archive" and "Right side: 12" are not.
+ */
 function ofDiagram(line) {
-  if (!line.trim() || /^\s|^[|+*•#-]/.test(line) || /-->?|→|=>/.test(line)) return true;
-  const word = /^\S*/.exec(line)[0];
-  return !COMMANDS.has(word) && !OPS.has(word);
+  if (!line.trim() || /^\s|^[|+*•#-]/.test(line)) return true;
+  const [, first, rest] = /^(\S+)\s*([^]*)$/.exec(line);
+  if (/^(?:-+>|→|=>)/.test(rest)) return true;
+  if (/^done[.!]?$/i.test(first) || OPS.has(first)) return false; // "Done" also with a capital, as in a sentence
+  if (!COMMANDS.has(first)) return true;
+  if (COUNTING.test(first) && line !== 'wait') return !/^[#-]?\d/.test(rest) || (first === 'step' && /^\d+\W*\s\S/.test(rest));
+  return /-+>|→|=>/.test(rest) && !SPEAKING.test(first);
 }
 
 // Turns streamed text into complete lines.
