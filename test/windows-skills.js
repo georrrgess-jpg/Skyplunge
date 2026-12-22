@@ -3,9 +3,12 @@
 // Windows gives, a password box, and a skill done again without the model.
 // Runs inside the app. Alone: BOB_TEST=test/windows-skills.js with electron; or
 // from windows-smoke.js, which hands over its own `check`. Takes about a minute.
+const fs = require('fs');
+const path = require('path');
 const { spawn } = require('child_process');
 const { sleep } = require('../src/main/input');
 
+const OUT = path.join(__dirname, '..', 'test-output');
 const FORM = `
 Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object Windows.Forms.Form; $f.Text = 'Bob lesson'; $f.StartPosition = 'Manual'; $f.Left = 90; $f.Top = 130; $f.Width = 460; $f.Height = 340; $f.TopMost = $true
@@ -16,9 +19,9 @@ $b.Add_Click({ $f.Text = 'Bob kept ' + $c.Text + ' ' + $d.Text; $c.Text = ''; $d
 $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $c.Focus() })
 [Windows.Forms.Application]::Run($f)`;
 
-async function run({ check, parts, input, uia, talk, agent, backend }) {
+async function run({ eyes: ctxEyes, check, parts, input, uia, talk, agent, backend }) {
   const { teacher, recorder, store, watch } = parts.skills;
-  const form = spawn('powershell', ['-NoProfile', '-Command', FORM], { windowsHide: true });
+  const form = spawn('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(FORM, 'utf16le').toString('base64')], { stdio: 'ignore' });
   const title = () => input.foregroundTitle();
   const until = async (test, ms) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(80)) if (await test()) return true;
@@ -27,6 +30,7 @@ async function run({ check, parts, input, uia, talk, agent, backend }) {
   const kept = store.items.length;
   try {
     check('skills: the form is there', await until(() => /Bob lesson/.test(title()), 15000), title());
+    await sleep(700);
     const id = input.foreground(), at = async (name) => {
       let hit = null; // the first look at a new window can take its time
       await until(async () => (hit = await uia.find(id, [name], { types: new Set([50004, 50000]) }))?.x !== undefined, 8000);
@@ -35,6 +39,9 @@ async function run({ check, parts, input, uia, talk, agent, backend }) {
     const [customer, date, password, keep] = [await at('Customer'), await at('Date'), await at('Password'), await at('Keep it')];
     check('skills: boxes are found by name', customer && date && password && keep, JSON.stringify([customer, date, password, keep]).slice(0, 500));
     if (!customer) {
+      fs.mkdirSync(OUT, { recursive: true });
+      fs.writeFileSync(path.join(OUT, 'lesson.png'), await ctxEyes.full());
+      console.log(`note  at a point: ${await uia.nameAt(90 + 8 + 20 + 100, 130 + 31 + 190 + 25)}, ${JSON.stringify(await uia.ask({ kind: 'focus' }))}`);
       const from = Date.now(), raw = await uia.scout.ask({ kind: 'named', hwnds: uia.layers(id), names: ['Customer'], partly: true }, 9000);
       console.log(`note  ready ${uia.ready}/${uia.scout.ready}/${uia.lister.ready}, ${uia.layers(id).length} layers, ${Date.now() - from} ms: ${JSON.stringify(raw)?.slice(0, 600)}`);
       const list = await uia.outline(id, { patience: 9000 }).catch((e) => e.message);

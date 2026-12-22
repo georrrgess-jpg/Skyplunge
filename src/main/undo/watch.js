@@ -247,6 +247,18 @@ class Watch {
     if (made.length + gone.length + changed.length) this.journal.step(job, { op: 'tasks', made, gone, changed, after: faces(list, [...made, ...changed.map((t) => t.id)]) });
   }
 
+  /** The text once the last letters have arrived: some programs show them a good while after the keys. */
+  async comeToRest(w, first) {
+    let last = await within(this.textOf(w), 1500);
+    for (let i = 0; last && i < 8; i++) {
+      await sleep(120);
+      const now = await within(this.textOf(w), 1500);
+      if (now === last && now !== first) break;
+      last = now;
+    }
+    return last;
+  }
+
   // --- the end ---------------------------------------------------------------------------------
   /** Settles what only shows once everything has come to rest. */
   async finish(patience = 500) {
@@ -257,7 +269,7 @@ class Watch {
     for (const [id, t] of typed) {
       const w = t.step && this.input.listWindows().find((x) => String(x.id) === id);
       if (!t.step) continue;
-      const after = w ? await within(this.textOf(w), 1500) : '';
+      const after = w ? await this.comeToRest(w, t.first) : '';
       // Nothing to see of it: the program does not show its text, so nobody could tell whether ctrl+z has brought it back.
       if (!after || after === t.first) this.journal.mark(job, t.step, { failed: after === t.first && !!w, blind: true });
       else this.journal.mark(job, t.step, { after, title: w.title });

@@ -112,6 +112,19 @@ test('what he typed goes with ctrl+z, only while the text is still as he left it
   assert.match(await b.tell('undo what you just did'), /is not in front any more/);
 });
 
+test('a program that shows the typed letters late is waited for', async (t) => {
+  const b = await bob(t), steps = ['Dear Sam'];
+  let since = 0;
+  b.input.windows = [{ id: 5, title: 'Untitled - Notepad', exe: 'notepad', front: true }];
+  b.uia.text = async () => (Date.now() - since < 300 ? steps.at(-2) || steps[0] : steps.at(-1));
+  b.input.type = async (s) => ((since = Date.now()), void steps.push(`${steps.at(-1)}${s}`));
+  b.input.onKey = (k) => k === 'ctrl+z' && steps.length > 1 && steps.pop();
+  b.script.push({ text: 'type , hello there\ndone Written.\n' });
+  await b.tell('Add a friendly greeting to the letter');
+  assert.match(await b.tell('undo what you just did'), /what I typed in Untitled - Notepad is gone/);
+  assert.deepEqual(steps, ['Dear Sam']);
+});
+
 test('files moved with the mouse in File Explorer are noticed and go back', async (t) => {
   const b = await bob(t, { 'Downloads/a.pdf': 'a', 'Downloads/b.pdf': 'b', 'Downloads/c.pdf': 'c', 'Downloads/Bills/x.pdf': 'x' });
   b.folder = b.at('Downloads');

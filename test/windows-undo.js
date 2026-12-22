@@ -119,7 +119,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
       await sleep(1000);
       const slow = Date.now(), first = await inside.watch.uia.text(pad().id); // a slow machine needs its time for the first look
       console.log(`note  the first look at its text took ${Date.now() - slow} ms: ${JSON.stringify(first)}`);
-      await say('Say hello in the letter', 'key ctrl+end', 'wait 2500', 'type , hello there');
+      await say('Say hello in the letter', 'key ctrl+end', 'wait 1000', 'type , hello there');
       check('he can see what he typed', inside.journal.jobs[0].steps.some((s) => s.op === 'typed' && s.after), JSON.stringify(inside.journal.jobs[0].steps).slice(0, 300));
       const words = await inside.watch.uia.text(pad().id);
       said = await undo();
