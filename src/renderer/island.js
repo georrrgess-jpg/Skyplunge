@@ -148,6 +148,7 @@ function render() {
   island.classList.toggle('near', near());
   island.classList.toggle('hearing', hearing);
   island.classList.toggle('muted', quiet && !busy);
+  island.classList.toggle('deaf', quiet);
   island.classList.toggle('lit', hearing || busy || now < happyUntil);
 
   const live = !!transcript && (hearing || state === 'ready');
@@ -190,7 +191,7 @@ function render() {
   if (open) apply();
   else shutTimer = setTimeout(apply, 260); // the words go once the glass has closed over them
 
-  const buttons = Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? (id === 'more' ? 40 : 32) : 0), 0);
+  const buttons = Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { more: 40, tasks: tasks ? 37 : 32 }[id] || 32 : 0), 0);
   const w = snapWidth(width(open, buttons), innerWidth);
   line.classList.toggle('cut', live && measure(transcript, '600 15px') > w - LENS - buttons - 10);
   island.classList.toggle('open', open);

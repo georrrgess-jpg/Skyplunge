@@ -87,9 +87,10 @@ body:has([data-state='off']) { cursor: pointer; }
 .controls > .gone { width: 0; opacity: 0; visibility: hidden; overflow: hidden; }
 .icon-btn { position: relative; color: #c9ccd6; }
 .slash { stroke-dasharray: 23; stroke-dashoffset: 23; transition: stroke-dashoffset 0.2s var(--glide); }
-.muted .slash { stroke-dashoffset: 0; }
-.muted #mic { color: var(--coral); }
-#count { position: absolute; right: 0; top: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--bob); color: var(--on-bob); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.deaf .slash { stroke-dashoffset: 0; }
+.deaf #mic { color: var(--coral); }
+#tasks:has(#count:not(:empty)):not(.gone) { margin-right: 5px; }
+#count { position: absolute; right: -4px; top: -1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--bob); color: var(--on-bob); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 #count:empty { display: none; }
 .more { width: 40px; font-size: 12.5px; font-weight: 600; text-align: center; color: var(--dust); }
 .stop { background: color-mix(in srgb, var(--coral) 22%, transparent); color: var(--coral); }
@@ -170,7 +171,8 @@ body:has([data-state='off']) { cursor: pointer; }
 .foot button { padding: 3px 6px; margin: -3px -6px; border-radius: 7px; font-weight: 500; transition: color 0.14s, background 0.14s; }
 .foot button:hover { color: var(--cream); background: rgba(255, 255, 255, 0.08); }
 #cost { font-variant-numeric: tabular-nums; }
-#cost em { font-style: normal; color: var(--mint); margin-left: 7px; }
+#cost em { font-style: normal; color: color-mix(in srgb, var(--mint) 65%, var(--dust)); }
+#cost em::before { content: '·'; margin: 0 6px; color: var(--dust); }
 
 /* ---------------------------------------------------------------- weather --- */
 .sky { position: relative; display: grid; grid-template-columns: 84px auto 1fr; align-items: center; gap: 14px; height: 94px; margin: 0 -4px 13px; padding: 0 18px 0 12px; border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(circle at 54px 47px, rgba(140, 214, 255, 0.55), transparent 62px), linear-gradient(120deg, #0f4fb4, #1662c4 50%, #1c77d2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }

@@ -176,6 +176,8 @@ function mark() {
   const end = main.scrollTop + main.clientHeight > main.scrollHeight - 4;
   const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => s.offsetTop - main.scrollTop < main.clientHeight * 0.3) || sections[0];
   [...$('nav').children].forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const here = $('nav').children[sections.indexOf(seen)];
+  $('nav').scrollLeft = here.offsetLeft + here.offsetWidth / 2 - $('nav').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
 }
 main.addEventListener('scroll', mark, { passive: true });
 
