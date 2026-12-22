@@ -14,7 +14,7 @@ const L = require('./land');
 const { CREATURES } = require('./creatures');
 const { THINGS, HAIR } = require('./things');
 
-const { Pic, smooth, straight, oval, rect, f } = P;
+const { Pic, random, smooth, straight, oval, rect, f } = P;
 const MOST_ITEMS = 160, MOST_COPIES = 60, LONGEST = 12000;
 
 const ALIASES = {
@@ -156,7 +156,10 @@ function brush(p, kind, colour, width, pts) {
 function place(p, item, g) {
   const { name, n, colours } = item;
   const draw = CREATURES[name] || THINGS[name];
-  const x = g.x(n[0], 50), y = g.y(n[1], 86), size = g.u(n[2], 30);
+  const y = g.y(Math.max(4, Math.min(112, n[1] ?? 86)));
+  // Nothing loses its head at the top, and nothing stands wholly outside.
+  const size = OPEN_AIR.has(name) || n[1] > 100 ? g.u(n[2], 30) : Math.min(g.u(n[2], 30), Math.max(60, y * 0.985));
+  const x = g.x(Math.max(1, Math.min(99, n[0] ?? 50)));
   const air = OPEN_AIR.has(name) || has(item, 'near') ? 0 : has(item, 'far') ? 0.45 : Math.max(0, Math.min(0.5, ((p.H * 0.86 - y) / Math.max(120, p.H * 0.86 - g.horizon)) * 0.34));
   const spot = p.at(x, y, size, { flip: has(item, 'flip', 'left'), turn: Number(/^turn:?(-?\d+)$/.exec(item.words.find((w) => w.startsWith('turn')) || '')?.[1] || 0), far: air });
   if (name === 'person' || name === 'portrait') {
@@ -174,7 +177,7 @@ function place(p, item, g) {
  */
 function paint(script, { w = 1536, h = 1024, medium, clear = false, seed } = {}) {
   const parts = String(script).slice(0, LONGEST).replace(/\\n/g, '\n').split(/[|\n]/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')).slice(0, MOST_ITEMS);
-  const items = parts.map(readItem), unknown = [];
+  const items = parts.map((text) => ({ ...readItem(text), text })), unknown = [];
   let title = '';
   const kept = [];
   for (const [i, it] of items.entries()) {
@@ -206,7 +209,12 @@ function paint(script, { w = 1536, h = 1024, medium, clear = false, seed } = {})
   if (p.light.stars && !clear && !kept.some((i) => i.name === 'stars')) kept.splice(1, 0, { name: 'stars', n: [p.time === 'space' ? 200 : 110], colours: [], words: [] });
   let mirrored = null;
   const put = (it) => (PLACED.has(it.name) ? place(p, it, g) : ITEMS[it.name]?.(p, it, g));
+  const times = new Map();
   for (const it of kept) {
+    // Chance belongs to the line, so that changing one line leaves the rest as it was.
+    const nth = (times.get(it.text) || 0) + 1;
+    times.set(it.text, nth);
+    p.rnd = random(`${seed || ''}|${it.text}|${nth}`);
     if (it.name === 'mirror') {
       // "mirror ... mirror end": what lies between is painted on both sides.
       if (mirrored === null) mirrored = p.out.length;

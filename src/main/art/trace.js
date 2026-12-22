@@ -353,6 +353,54 @@ function brushIn(px, me, id, deep, w, h, brush) {
   return done.concat(live.map((l) => l.points)).filter((p) => p.length >= 4);
 }
 
+/**
+ * The light pencil sketch that comes before the paint: borders where one really
+ * sees an edge, not the steps within a soft sky.
+ */
+function pencil(shapes, id, w, h, k, most = 110) {
+  const means = new Map(shapes.map((s) => [s.me, s.mean])), runs = [];
+  const other = (x, y, me) => {
+    // Points lie in the middle of pixel edges: look on both sides of the edge.
+    const up = Number.isInteger(x), a = up ? [x - 1, Math.floor(y)] : [Math.floor(x), y - 1], b = up ? [x, Math.floor(y)] : [Math.floor(x), y];
+    for (const [u, v] of [a, b]) if (u >= 0 && v >= 0 && u < w && v < h && id[v * w + u] !== me) return id[v * w + u];
+    return -2; // the frame
+  };
+  for (const s of shapes) for (const l of s.loops) {
+    const n = l.points.length / 2, sees = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = other(l.points[i * 2], l.points[i * 2 + 1], s.me);
+      if (o === -2 || (o >= 0 && o < s.me)) continue; // every border once
+      const m = means.get(o);
+      sees[i] = m ? Math.hypot(s.mean[0] - m[0], 1.6 * (s.mean[1] - m[1]), 1.6 * (s.mean[2] - m[2])) : 0.3;
+    }
+    let run = null, gap = 0;
+    for (let i = 0; i < n; i++) {
+      if (sees[i] > 0.095) {
+        run ||= { p: [], sum: 0 };
+        run.sum += sees[i];
+        gap = 0;
+      } else if (run && ++gap > 4) {
+        if (run.p.length > 24) runs.push(run);
+        run = null;
+      }
+      run?.p.push(l.points[i * 2], l.points[i * 2 + 1]);
+    }
+    if (run && run.p.length > 24) runs.push(run);
+  }
+  const some = runs.sort((a, b) => b.sum - a.sum).slice(0, most), out = [];
+  for (const part of [some.slice(0, 24), some.slice(24)]) {
+    let at = [w * 0.4, h * 0.2];
+    while (part.length) {
+      let best = 0, d = Infinity;
+      part.forEach((r, i) => { const e = Math.hypot(r.p[0] - at[0], r.p[1] - at[1]); if (e < d) (d = e), (best = i); });
+      const [r] = part.splice(best, 1), soft = r.p.map((v, i) => (i > 3 && i < r.p.length - 4 ? (r.p[i - 4] + r.p[i - 2] + v + r.p[i + 2] + r.p[i + 4]) / 5 : v)), p = simplify(soft, 0.8, false);
+      at = p.slice(-2);
+      out.push({ d: curve(p, false, k), color: '#8f8794', width: r1(Math.max(1, 1.15 * k)), pts: p.map((v) => v * k), pencil: true });
+    }
+  }
+  return out;
+}
+
 // ------------------------------------------------------------ line drawing ---
 /** Mostly paper, with thin dark lines and little colour? */
 function isLineArt({ L, A, B, on, w, h }) {
@@ -477,7 +525,7 @@ const tint = ([l, a, b]) => hex(...unlab(l, a, b));
  * @param image { data: RGBA bytes, width, height }
  * @param options colours, most (shapes), size (pixels looked at), brush false for shapes only, points to keep the plain points as well
  */
-function trace(image, { colours = 18, most = 700, size = 460, brush = true, lines } = {}) {
+function trace(image, { colours = 18, most = 700, size = 460, brush = true, hatch = 0, lines } = {}) {
   const small = shrink(image, size);
   let p = planes(small);
   const art = lines === false ? null : isLineArt(planes(shrink(image, Math.max(size, 760))));
@@ -490,7 +538,7 @@ function trace(image, { colours = 18, most = 700, size = 460, brush = true, line
   const set = palette(p, colours);
   const rough = grain > 0.012 ? 2 : 0;
   const { id, list } = regions(settle(label(p, set), w, h, rough), p, Math.max(6, (w * h) / 9000), most);
-  const deep = brush ? depth(id, w, h) : null;
+  const deep = brush || hatch ? depth(id, w, h) : null;
   const shapes = [];
   list.forEach((r, me) => {
     if (!r) return;
@@ -506,7 +554,7 @@ function trace(image, { colours = 18, most = 700, size = 460, brush = true, line
 
   // First all that lies underneath, larger before smaller and one thing after the
   // other where it can be; then the dark lines, and the lights at the very end.
-  const strokes = [], holds = (a, b) => a.box[0] <= b.box[0] && a.box[1] <= b.box[1] && a.box[2] >= b.box[2] && a.box[3] >= b.box[3];
+  const strokes = brush ? pencil(shapes, id, w, h, k) : [], holds = (a, b) => a.box[0] <= b.box[0] && a.box[1] <= b.box[1] && a.box[2] >= b.box[2] && a.box[3] >= b.box[3];
   for (const late of [0, 1, 2]) {
     const rest = shapes.filter((s) => s.late === late).sort((a, b) => b.whole - a.whole);
     let at = [w / 2, 0];
@@ -521,7 +569,7 @@ function trace(image, { colours = 18, most = 700, size = 460, brush = true, line
         }
         const s = some.splice(best, 1)[0];
         at = s.c;
-        strokes.push(...paintShape(s, { id, deep, w, h, k, brush, late, rough }));
+        strokes.push(...paintShape(s, { id, deep, w, h, k, brush, late, rough, hatch: hatch / k }));
       }
     }
   }
@@ -533,7 +581,7 @@ function paperOf(p) {
   return set.length ? tint(set[0]) : null;
 }
 
-function paintShape(s, { id, deep, w, h, k, brush, late, rough }) {
+function paintShape(s, { id, deep, w, h, k, brush, late, rough, hatch }) {
   const out = [], color = tint(s.mean), whole = w * h;
   if (brush && !late && s.r.px.length > whole * 0.008) {
     const width = Math.max(5, Math.min(Math.max(w, h) * 0.075, Math.sqrt(s.r.px.length) / 4.5));
@@ -543,15 +591,17 @@ function paintShape(s, { id, deep, w, h, k, brush, late, rough }) {
       out.push({ d: curve(p.map((v) => v + 0.5), false, k), color: c, width: r1(width * k * 0.94), pts: p.map((v) => (v + 0.5) * k), brush: true });
     });
   }
+  // Shaded with a felt-tip of a fixed width instead: every part that is wide enough for it.
+  if (hatch && s.thick > hatch * 0.6) for (const p of brushIn(s.r.px, s.me, id, deep, w, h, hatch)) out.push({ d: '', color, width: hatch * k, pts: p.map((v) => (v + 0.5) * k), brush: true, shape: s.me, size: s.r.px.length / whole });
   const eps = s.whole > whole * 0.02 ? 0.95 : 0.7;
   // Dark lines keep their openings; under everything else the holes are painted over later.
   const loops = late ? s.loops : s.loops.filter((l) => l.area > 0).slice(0, 1);
   const fitted = loops.map((l) => simplify(smoothed(l.points, s.whole > whole * 0.004 ? 1 + rough : rough ? 1 : 0), eps, true)).filter((l) => l.length >= 6);
-  if (fitted.length) out.push({ d: fitted.map((l) => curve(l, true, k)).join(''), color, width: r1(Math.max(0.6, 1.1 * k)), fill: color, pts: fitted[0].map((v) => v * k), size: s.r.px.length / whole });
+  if (fitted.length) out.push({ d: fitted.map((l) => curve(l, true, k)).join(''), color, width: r1(Math.max(0.6, 1.1 * k)), fill: color, pts: fitted[0].map((v) => v * k), size: s.r.px.length / whole, shape: s.me });
   return out;
 }
 
 /** How long a hand should take: enough to follow, never a wait. */
-const timeFor = (traced) => Math.round(Math.max(2600, Math.min(9000, 1800 + traced.strokes.length * 13)));
+const timeFor = (traced) => Math.round(Math.max(2800, Math.min(8000, 2000 + traced.strokes.length * 11)));
 
 module.exports = { trace, timeFor, simplify, curve, shrink, planes, calm, palette, noise, thin, walk };

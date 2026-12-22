@@ -86,7 +86,7 @@ function subjects(t) {
  * @returns { script, sure, missed } or null when no part of the wish is known.
  * `missed` are words that matter and that the scene cannot show; `sure` means there are none.
  */
-function compose(wish, { seed = wish, wide = true } = {}) {
+function compose(wish, { seed = wish, alone: only = false, say = '' } = {}) {
   const t = ` ${String(wish).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim();
   const rnd = random(`${seed}`), pick = (...a) => a[Math.floor(rnd() * a.length)], near = (v, d) => Math.round((v + (rnd() - 0.5) * 2 * d) * 10) / 10;
   const { found, used } = subjects(t);
@@ -135,7 +135,10 @@ function compose(wish, { seed = wish, wide = true } = {}) {
     space() { s.push('sky space', 'nebula', 'stars 220'); if (!SPACE.has(kind) || kind === 'rocket') back.push(`planet ${sunside} ${near(38, 5)} 24`, `moon ${100 - sunside} 18 4`); else back.push(`moon ${sunside} 20 6`, `rocket ${100 - sunside} 84 20 turn:28`); front = kind === 'rocket' ? 76 : 78; },
     still() { const c = pick(['#fbe3d0', '#f3b79c'], ['#d6e8e4', '#7fb3ac'], ['#e8def4', '#b49ad4'], ['#fdeec2', '#f2c46a']); s.push(`paper ${c[0]} ${c[1]}`, `glow 50 46 46 white`); if (kind !== 'heart' && kind !== 'star') s.push(`floor 80 ${c[1]}`); front = kind === 'portrait' ? 100 : kind === 'heart' || kind === 'star' ? 80 : 90; },
   };
-  make[where]();
+  // On a screen or a sheet of paper: only what they asked for, no scenery.
+  const bare = only && found.length > 0;
+  if (bare) s.push('clear'), (back = []), (front = 97);
+  else make[where]();
   s.push(...back);
   // Animals and people stand to one side of the light; what is asked for comes last, in front.
   const alone = found.length === 1 && main.n === 1;
@@ -145,9 +148,9 @@ function compose(wish, { seed = wish, wide = true } = {}) {
   for (const f of found) {
     if (PLANTS.has(f.name) && f.n > 1) { spots.push([80, `scatter ${Math.max(9, f.n * 2)} ${f.name} 4 70 92 24 ${Math.round((SIZE[f.name] || 40) * 0.5)}`]); slot += 1; continue; }
     for (let k = 0; k < f.n; k++) {
-      const flying = AIR.has(f.name) || (where === 'reef' && f.name !== 'octopus' && f.name !== 'crab') || (where === 'space' && !SPACE.has(f.name) && f.name !== 'person');
-      const x = alone ? (['still', 'space', 'reef'].includes(where) || BUILT.has(f.name) ? 50 : sunside === 18 ? 60 : 40) : 12 + (76 * (slot + 0.5)) / count;
-      const size = Math.round((SIZE[f.name] || 44) * crowd * (BUILT.has(f.name) && !alone ? 0.72 : 1) * (0.94 + rnd() * 0.12));
+      const flying = (!bare && AIR.has(f.name)) || (!bare && where === 'reef' && f.name !== 'octopus' && f.name !== 'crab') || (!bare && where === 'space' && !SPACE.has(f.name) && f.name !== 'person');
+      const x = bare && alone ? 50 : alone ? (['still', 'space', 'reef'].includes(where) || BUILT.has(f.name) ? 50 : sunside === 18 ? 60 : 40) : 12 + (76 * (slot + 0.5)) / count;
+      const size = Math.round((SIZE[f.name] || 44) * crowd * (BUILT.has(f.name) && !alone ? 0.72 : 1) * (0.94 + rnd() * 0.12) * (bare ? (alone ? 90 / (SIZE[f.name] || 44) / 1.06 : 1.5) : 1));
       const y = flying ? (alone ? 72 : near(48, 18)) : BUILT.has(f.name) ? front - (size > 54 ? 4 : 11) : front - (count > 3 && k % 2 ? 4 : 0);
       const extra = f.name === 'person' || f.name === 'portrait' ? ` ${['skin', 'light skin', 'tan skin', 'dark skin', 'fair skin'][Math.floor(rnd() * 5)]} ${pick('black', 'brown', 'auburn', 'blond')} hair` : '';
       const says = f.name === 'person' && /man|woman|boy|girl|child|kid/.test(f.as) ? f.as : f.name;
@@ -157,7 +160,9 @@ function compose(wish, { seed = wish, wide = true } = {}) {
     }
   }
   s.push(...spots.sort((a, b) => a[0] - b[0]).map((x) => x[1]));
-  s.push(...over);
+  if (!bare) s.push(...over);
+  if (say) s.push(`text 50 ${where === 'still' || bare ? 11 : 12} 9 "${say.replace(/["|\n]/g, '')}"${/still/.test(where) ? ' #3b2a3f' : ''}`);
+  if (bare) return { script: s.join(' | '), sure: !missed.length, missed, subject: kind };
   if (rain) s.push('rain 90');
   if (snowing && where !== 'snow') s.push('snow 110');
   if (fog && where !== 'forest') s.push('fog 62');
@@ -165,4 +170,60 @@ function compose(wish, { seed = wish, wide = true } = {}) {
   return { script: s.join(' | '), sure: !missed.length && (!!found.length || !!place || !!time), missed, subject: kind || where };
 }
 
-module.exports = { compose, subjects, PLACES };
+const SKY = [[/\b(?:sunset|evening|golden hour)\b/, 'sunset'], [/\b(?:sunrise|dawn|morning)\b/, 'dawn'], [/\b(?:dusk|twilight)\b/, 'dusk'], [/\b(?:night|midnight|dark)\b/, 'night'], [/\b(?:storm|stormy|rain|raining|rainy)\b/, 'storm'], [/\b(?:winter|snow|snowing|snowy)\b/, 'winter'], [/\b(?:day|daytime|sunny|noon)\b/, 'day'], [/\b(?:cloudy|overcast)\b/, 'overcast']];
+
+/**
+ * Changes a script as asked: another hour, one thing more, one thing less, another colour.
+ * @returns the new script, or null when that takes more than this
+ */
+function alter(script, change) {
+  const t = String(change).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const items = script.split('|').map((x) => x.trim()), nameOf = (x) => x.split(' ')[0];
+  const known = (w) => subjects(w).found;
+  let m;
+  if ((m = /^(?:now |and |also |but )*(?:add|put|give (?:him|her|it)|include|draw) (.+?)(?: (?:in|on|to|into) the (?:sky|background|foreground|picture|image|scene|left|right|front|back))?$/.exec(t))) {
+    const what = known(m[1]), sky = /\b(?:rainbow|moon|sun|clouds?|stars|snow|rain|fog|flowers|grass|aurora)\b/.exec(m[1]);
+    const rest = m[1].split(' ').filter((w) => !PLAIN.has(w) && !C.read(w) && !subjects(w).found.length && !NUMBERS[w] && !(sky && w.startsWith(sky[0].replace(/s$/, ''))));
+    if (rest.length || (!what.length && !sky)) return null;
+    if (sky && !what.length) {
+      const word = sky[0], line = { rainbow: 'rainbow 50 68 56', moon: 'moon 24 18 7', sun: 'sun 24 18 6', cloud: 'clouds 5', clouds: 'clouds 5', stars: 'stars 140', snow: 'snow 120', rain: 'rain 90', fog: 'fog 62', flowers: 'flowers 92 34', grass: 'grass 93 90', aurora: 'aurora' }[word];
+      if (['snow', 'rain', 'fog', 'flowers', 'grass'].includes(word)) items.push(line);
+      else items.splice(items.findIndex((x) => /^(?:sky|paper)\b/.test(x)) + 1, 0, line);
+      return items.join(' | ');
+    }
+    // New things take the free side.
+    const busy = items.filter((x) => PLACED.has(nameOf(x)) || ALIASES[nameOf(x)]).map((x) => Number(x.split(' ')[1])).filter(Number.isFinite);
+    const free = [18, 82, 34, 66, 50].sort((a, b) => Math.min(...busy.map((x) => Math.abs(x - b)), 99) - Math.min(...busy.map((x) => Math.abs(x - a)), 99));
+    let k = 0;
+    for (const f of what) for (let i = 0; i < Math.min(5, f.n); i++) items.push(`${f.as === f.name || CREATURES[f.name] ? f.name : f.as} ${free[k++ % free.length]} ${AIR.has(f.name) ? 26 + (k % 2) * 7 : 91} ${Math.round((SIZE[f.name] || 40) * (AIR.has(f.name) ? 0.42 : 0.62))}${f.colour ? ` ${f.colour}` : ''}`);
+    return items.join(' | ');
+  }
+  if ((m = /^(?:now |and |also |but )*(?:remove|take (?:away|out|off)|get rid of|erase|lose|without) (?:the |all the |that |his |her )?(\w+)(?: \w+)?$/.exec(t))) {
+    const name = known(m[1])[0]?.name || m[1].replace(/s$/, ''), left = items.filter((x) => { const n = nameOf(x); return !(n === name || n === `${name}s` || n.replace(/s$/, '') === name || ALIASES[n] === name || (n === 'scatter' && x.split(' ').includes(name)) || (name === 'tree' && (/^(?:pine|oak|autumn|birch|blossom|snowpine|forest)$/.test(n) || /^scatter \d+ (?:tree|oak|pine|autumn|birch|blossom|snowpine)\b/.test(x)))); });
+    return left.length < items.length && left.length ? left.join(' | ') : null;
+  }
+  if ((m = /^(?:now |and |also |but )*(?:make|paint|colou?r|turn) (?:the |his |her |its )?(\w+) (?:to )?(?:(?:dark|light|bright) )?(\w+)$/.exec(t))) {
+    const colour = C.read(t.split(' ').slice(-2).join(' ')) || C.read(m[2]), one = known(m[1])[0]?.name;
+    if (colour && one && !['it', 'that', 'this'].includes(m[1])) {
+      let hit = false;
+      const out = items.map((x) => {
+        const n = nameOf(x);
+        if (n !== one && ALIASES[n] !== one && !(n === 'scatter' && x.split(' ').includes(one))) return x;
+        hit = true;
+        return `${x.split(' ').filter((w, i) => i === 0 || !C.read(w)).join(' ')} ${colour}`;
+      });
+      return hit ? out.join(' | ') : null;
+    }
+  }
+  const hour = SKY.find(([re]) => re.test(t))?.[1], plain = t.replace(/\b(?:now|and|make|it|the|sky|at|in|a|to|be|scene|picture|time|turn|change|into|with|sun|moon|light|look|like|with|some)\b/g, '').replace(/\b(?:sunset|evening|golden hour|sunrise|dawn|morning|dusk|twilight|night|midnight|storm|stormy|rain|raining|rainy|winter|snow|snowing|snowy|day|daytime|sunny|noon|cloudy|overcast)\b/g, '').trim();
+  if (hour && !plain && items.some((x) => /^sky\b/.test(x)) && !/\b(?:underwater|space)\b/.test(items.find((x) => /^sky\b/.test(x)))) {
+    const out = items.filter((x) => !/^(?:sun|moon|clouds|stars|rain|snow)\b/.test(x)).map((x) => (/^sky\b/.test(x) ? `sky ${hour}` : x)), late = ['night', 'dusk'].includes(hour);
+    out.splice(1, 0, late ? 'moon 76 20 7' : hour === 'sunset' || hour === 'dawn' ? 'sun 70 50 7' : 'sun 76 18 6', ...(late ? [] : [`clouds ${hour === 'storm' || hour === 'overcast' ? 8 : 5}`]));
+    if (hour === 'storm') out.push('rain 90');
+    if (hour === 'winter') out.push('snow 120');
+    return out.join(' | ');
+  }
+  return null;
+}
+
+module.exports = { compose, alter, subjects, PLACES };
