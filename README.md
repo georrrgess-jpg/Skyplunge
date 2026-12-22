@@ -148,7 +148,9 @@ npm run dist     # builds the installer, on Windows
 | `src/main/risk.js` | The local safety check |
 | `src/main/input/win32.js` | Mouse and keyboard through user32 |
 | `src/renderer/bob.js`, `thread.js` | Bob's face, and the line of light along his bar |
-| `src/renderer/theme.css`, `themes.js`, `panel.css` | The look that every window shares |
+| `src/renderer/theme.css`, `themes.js`, `panel.css`, `icons.js` | The look that every window shares, dark and light |
+| `src/renderer/home.js`, `home/`, `settings.js`, `src/main/parts/start.js` | Bob's own window: its frame, start page, introduction, settings and the other pages |
+| `src/renderer/palette.js` | What "/" lists in the text box |
 | `src/renderer/overlay.js` | Bubbles, text and drawings |
 
 Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use), place names by [GeoNames](https://www.geonames.org/). Speech detection uses [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). The typefaces are [Onest](https://github.com/simpals/onest) and [Nunito](https://github.com/googlefonts/nunito) (both OFL).

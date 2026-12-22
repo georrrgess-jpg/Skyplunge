@@ -1,0 +1,210 @@
+'use strict';
+// The start page of Bob's window and his introduction: what matters now, what was spent
+// today, and things to try that run when clicked. It also gives the answers on his bar
+// their buttons, such as "Open" and "Undo".
+//
+// Any caption may bring buttons of its own:
+//   talk.emit('caption', { kind: 'done', text, acts: [{ label: 'Open', send: 'island:open', data: path, said: 'Opened' }] })
+// `send` and `data` go to the main process when it is pressed: 'island:open' (a file or an https page),
+// 'island:show' (its folder), 'island:copy' (text), 'island:home' (a page of the window), 'island:undo' (the id of a job),
+// or a channel that the part itself listens to with ctx.listen. With `said` the button stays and says that for a moment.
+// { kind: 'acts', acts } adds buttons to the answer that is there already.
+const fs = require('fs');
+const path = require('path');
+const { writeSync } = require('../safe-file');
+
+const KEEP_DAYS = 62;
+const FRESH_MS = 6000; // a file and the sentence about it belong together for this long
+const dayKey = (at = Date.now()) => new Date(at).toLocaleDateString('sv'); // 2026-12-22, by the user's own clock
+
+/** What was spent on each day. The session only counts up from when Bob was woken. */
+class Purse {
+  constructor(file) {
+    this.file = file;
+    this.last = 0;
+    this.saved = { days: {}, hidden: [] };
+    try {
+      const { days, hidden } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      this.saved = { days: Object.fromEntries(Object.entries(days || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v > 0)), hidden: Array.isArray(hidden) ? hidden : [] };
+    } catch {}
+  }
+
+  /** @param usd what the session has cost so far; 0 when a new one begins */
+  count(usd, at = Date.now()) {
+    const more = usd - this.last;
+    this.last = usd;
+    if (!(more > 0)) return;
+    const { days } = this.saved, key = dayKey(at);
+    days[key] = (days[key] || 0) + more;
+    for (const old of Object.keys(days).sort().slice(0, -KEEP_DAYS)) delete days[old];
+    this.timer ||= setTimeout(() => this.save(), 4000);
+    this.timer.unref?.();
+  }
+
+  save() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    try {
+      writeSync(this.file, JSON.stringify(this.saved));
+    } catch (e) {
+      console.error('Could not note what was spent:', e.message);
+    }
+  }
+
+  view(at = Date.now()) {
+    const { days } = this.saved, month = dayKey(at).slice(0, 7);
+    return { today: days[dayKey(at)] || 0, month: Object.entries(days).reduce((sum, [k, v]) => sum + (k.startsWith(month) ? v : 0), 0) };
+  }
+}
+
+/** Today's tasks in the order they come up: what is going on, what has a time, then what is only to be done. */
+function today(tasks, at = Date.now()) {
+  const end = new Date(at).setHours(24, 0, 0, 0);
+  return tasks
+    .filter((t) => t.on && !t.done && (t.live || !t.next || t.next < end) && (t.live || t.next || t.kind === 'todo' || t.kind === 'timer'))
+    .sort((a, b) => !!b.live - !!a.live || (a.next || Infinity) - (b.next || Infinity))
+    .map(({ id, title, kind, when, next, repeats }) => ({ id, title, kind, when, next, repeats }));
+}
+
+/** Is anything there yet? Pages answer in their own shapes: a list, or an object with lists in it. */
+const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === 'object' && Object.values(v).some((x) => Array.isArray(x) && x.length > 0));
+
+module.exports = (ctx) => {
+  const { app, agent, talk, settings, home, shell, clipboard, windows, send, listen } = ctx;
+  const purse = new Purse(path.join(app.getPath('userData'), 'spent.json'));
+  const toBar = (channel, data) => send(windows().island, channel, data);
+  const ask = (page, name, data) => home.ask(page, name, data).catch(() => undefined);
+
+  // --- what is going on, for the window ----------------------------------------------------
+  let state = { state: 'off', detail: '' }, soon = null;
+  /** Something on the start page may have changed. Several things at once are one. */
+  const changed = () => {
+    if (!home.window() || soon) return;
+    soon = setTimeout(() => ((soon = null), home.tell('start', {})), 250);
+  };
+  talk.on('state', (s) => {
+    state = s;
+    home.tell('home', s);
+  });
+  talk.on('cost', (usd) => {
+    purse.count(usd);
+    changed();
+  });
+  ctx.onSettings(changed);
+
+  // Without the history page there is at least what was asked since he was started.
+  const lately = [];
+  agent.on('begin', ({ text }) => text && lately.unshift({ text, at: Date.now(), said: '' }) && lately.splice(6));
+  talk.on('caption', (c) => c.kind === 'done' && c.text && lately[0] && !lately[0].said && (lately[0].said = c.text));
+
+  async function jobs() {
+    const kept = await ask('history', 'list');
+    if (!Array.isArray(kept?.jobs)) return lately;
+    return kept.jobs.slice(0, 5).map((j) => ({ id: j.id, text: j.text, at: j.at, said: j.did?.length ? j.did.join('. ') : j.said, undo: !!j.undo && !j.running, running: !!j.running }));
+  }
+
+  /** What would make him more useful, only as long as it is not done or waved away. */
+  async function hints() {
+    const there = home.pages(), out = [];
+    if (ctx.parts.wake && !settings.get('wakeWord')) out.push('wake');
+    if (there.includes('connections')) {
+      const { mail, calendar, apps } = (await ask('connections', 'state')) || {};
+      if (!filled({ mail, calendar, apps })) out.push('connections');
+    }
+    if (there.includes('skills')) {
+      const taught = await ask('skills', 'list');
+      if (!filled(taught?.skills ?? taught)) out.push('skills');
+    }
+    return out.filter((k) => !purse.saved.hidden.includes(k));
+  }
+
+  /** Does what the user clicked on. The window steps aside, so that they see him do it. */
+  async function run(text) {
+    const words = String(text || '').trim().slice(0, 4000);
+    if (!words) return;
+    if (!settings.key()) return home.open('welcome');
+    home.window()?.minimize();
+    if (!talk.active) await ctx.wake({ quiet: true });
+    talk.submit(words);
+  }
+
+  const wake = async (on) => {
+    if (on && !talk.active) await ctx.wake();
+    else if (!on) ctx.rest();
+  };
+  home.page('start', {
+    state: () => state,
+    async view() {
+      return {
+        ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
+        spent: purse.view(), limit: settings.get('budget'), jobs: await jobs(), hints: await hints(),
+        tasks: today(ctx.parts.tasks?.list?.() || []),
+      };
+    },
+    run, wake,
+    hide(key) {
+      purse.saved.hidden.push(String(key).slice(0, 20));
+      purse.save();
+    },
+    tick: (id) => void ctx.parts.tasks?.inside.list.tick(String(id)),
+    tasks: () => void ctx.parts.tasks?.open?.({ keyboard: true }),
+    undo: (id) => ask('history', 'turn', { id }),
+  });
+  home.page('settings', {});
+  home.page('welcome', {
+    canWake: () => !!ctx.parts.wake,
+    /** The introduction is over. */
+    done() {
+      settings.set({ onboarded: true });
+      home.open('start');
+    },
+    async run(text) {
+      settings.set({ onboarded: true });
+      await run(text);
+      home.window()?.close();
+    },
+  });
+
+  // --- the buttons under his answers ----------------------------------------------------------
+  const offered = new Set(); // only what an answer has offered can be opened from there
+  const offer = (acts) => {
+    acts.forEach((a) => offered.add(a.data));
+    toBar('caption', { kind: 'acts', acts });
+  };
+  let made = null;
+  const aboutFile = (file) => [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }];
+  talk.on('made', ({ file }) => (made = { file, at: Date.now() }));
+  talk.on('caption', (c) => {
+    c.acts?.forEach((a) => offered.add(a.data));
+    if (c.kind !== 'done' || !made) return;
+    if (Date.now() - made.at < FRESH_MS) {
+      const { file } = made;
+      setImmediate(() => offer(aboutFile(file))); // after the answer itself
+    }
+    made = null;
+  });
+  // A job that can be taken back says so on the spot. The history needs a moment to look at what has changed.
+  agent.on('finished', () => setTimeout(async () => {
+    changed();
+    const [last] = (await jobs()) || [];
+    if (last?.undo && Date.now() - last.at < 30 * 60e3 && !agent.running) toBar('caption', { kind: 'acts', acts: [{ label: 'Undo', send: 'island:undo', data: last.id }] });
+  }, 1200).unref?.());
+
+  const bar = (name, fn) => listen(() => windows().island, `island:${name}`, fn);
+  bar('ready', () => toBar('pages', home.pages()));
+  bar('copy', (text) => void clipboard.writeText(String(text ?? '').slice(0, 1e5)));
+  bar('open', (what) => {
+    if (!offered.has(what)) return;
+    if (/^https:\/\//i.test(what)) return void shell.openExternal(what);
+    if (path.isAbsolute(String(what))) shell.openPath(what).then((problem) => problem && toBar('caption', { kind: 'error', text: 'That file could not be opened. It may have been moved.' }));
+  });
+  bar('show', (file) => offered.has(file) && shell.showItemInFolder(file));
+  bar('undo', async (id) => {
+    const text = await home.ask('history', 'turn', { id }).catch((e) => e.message);
+    if (text) talk.emit('caption', { kind: 'done', text: String(text) });
+  });
+
+  ctx.onQuit(() => purse.timer && purse.save());
+  return { run, jobs };
+};
+Object.assign(module.exports, { Purse, today, filled });

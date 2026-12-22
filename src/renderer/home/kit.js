@@ -44,6 +44,32 @@ export function toggle(on, label, fn) {
   return el;
 }
 
+/** The keys of a shortcut, such as "Control+Shift+Space" */
+export const keys = (combo) => h('span', { class: 'combo' }, ...String(combo || '').replace('Control', 'Ctrl').split('+').flatMap((k, i) => [i ? ' ' : null, h('kbd', {}, k)]));
+/** A sentence that Bob does when it is clicked. @param mark an icon */
+export const say = (mark, text, onclick) => h('button', { class: 'say', onclick }, mark, h('span', {}, text), icon('M9.5 6l6 6-6 6'));
+/** One of a few. @param choices [[value, text]] */
+export function seg(label, choices, value, fn) {
+  const box = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
+  const pick = (v) => [...box.children].forEach((b, i) => (b.setAttribute('aria-checked', String(choices[i][0] === v)), (b.tabIndex = choices[i][0] === v ? 0 : -1)));
+  box.append(...choices.map(([v, text]) => h('button', { role: 'radio', onclick: () => (pick(v), fn(v)) }, text)));
+  box.addEventListener('keydown', arrows);
+  pick(value);
+  return box;
+}
+/** In a group of choices the arrow keys move along, as they do everywhere else. */
+export function arrows(e) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...e.currentTarget.children], at = all.indexOf(document.activeElement);
+  if (!step || at < 0) return;
+  e.preventDefault();
+  const next = all[(at + step + all.length) % all.length];
+  next.focus();
+  next.click();
+}
+/** An offer that can be waved away. */
+export const tile = ({ mark, title, text, act, onhide }) => h('div', { class: 'tile' }, h('span', { class: 'mark' }, mark), h('div', { class: 'title' }, title), h('p', {}, text), act,
+  onhide && h('button', { class: 'icon-btn', title: 'Not for me', 'aria-label': `Hide: ${title}`, onclick: onhide }, icon('M7 7l10 10', 'M17 7L7 17')));
+
 let hiding;
 export function toast(text) {
   const el = document.getElementById('toast');

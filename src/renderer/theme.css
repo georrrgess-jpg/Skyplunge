@@ -1,4 +1,7 @@
-/* Dark glass with light in it. The glass is the same everywhere; the light is the colour the user picked. */
+/* The look of every window. Bob is the only thing here that shines; all around him is quiet and matt,
+   lit from above. His colour means Bob himself: where he is, how far he is, what is chosen.
+   Red stops or destroys, green is done, amber needs you. Nothing else has a colour.
+   Sizes go in steps of 4, words in 12, 13, 15, 17, 22 and 30, and nothing moves for longer than 0.3 s. */
 @font-face {
   font-family: 'Onest';
   src: url('/assets/onest.woff2') format('woff2');
@@ -29,18 +32,52 @@
   --on-bob: #17090f;
   /* for lines and lamps */
   --spectrum: linear-gradient(90deg, var(--bob), var(--bob-2) 50%, var(--bob-3));
-  --ink: #0c0d12;
-  --ink-2: #14161d;
-  --ink-3: #2b2e39;
-  --cream: #f5f4f2;
-  --dust: #a9adba;
-  --line: rgba(255, 255, 255, 0.09);
-  --coral: #ff7384;
-  --mint: #55e0ad;
+  --tint: color-mix(in srgb, var(--bob) 62%, white); /* his colour as writing */
+
+  --ink: #101114; /* the ground */
+  --ink-2: #191a1e; /* a sheet on it */
+  --ink-3: #35373e; /* a solid key */
+  --cream: #f3f2ef; /* writing */
+  --dust: #a6a9b1; /* quieter writing */
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.16); /* the edge of something one can press or write in */
+  --fill: rgba(255, 255, 255, 0.055);
+  --fill-2: rgba(255, 255, 255, 0.1);
+  --fill-3: rgba(255, 255, 255, 0.16);
+  --well: rgba(0, 0, 0, 0.24); /* sunk in, for what is typed */
+  --key: #f3f2ef; /* the one thing to press */
+  --on-key: #141519;
+  --coral: #ff7f8a;
+  --mint: #5fd8a6;
+  --amber: #ffc76b;
+  --danger: #cf2f45; /* a button that destroys something */
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -8px rgba(0, 0, 0, 0.45), 0 26px 50px -22px rgba(0, 0, 0, 0.5);
+
   --round: 'Nunito', 'Segoe UI', sans-serif;
   /* springy, and over in under a third of a second */
   --spring: linear(0, 0.013 1.2%, 0.052 2.6%, 0.21 5.7%, 0.65 13.2%, 0.843 17.4%, 0.975 21.7%, 1.045 26.4%, 1.063 29.2%, 1.066 32.4%, 1.05 38.4%, 1.013 48.5%, 0.999 55.4%, 0.996 63.5%, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-look='light'] {
+  color-scheme: light;
+  --tint: color-mix(in srgb, var(--bob) 42%, #14100a);
+  --ink: #f3f2ef;
+  --ink-2: #ffffff;
+  --ink-3: #c4c5c9;
+  --cream: #1b1c20;
+  --dust: #5c5f67;
+  --line: rgba(20, 21, 26, 0.09);
+  --line-2: rgba(20, 21, 26, 0.2);
+  --fill: rgba(20, 21, 26, 0.045);
+  --fill-2: rgba(20, 21, 26, 0.08);
+  --fill-3: rgba(20, 21, 26, 0.13);
+  --well: #ffffff;
+  --key: #1b1c20;
+  --on-key: #ffffff;
+  --coral: #b92438;
+  --mint: #0a7048;
+  --amber: #825300;
+  --lift: 0 1px 2px rgba(30, 32, 44, 0.12), 0 10px 24px -8px rgba(30, 32, 44, 0.24), 0 26px 50px -22px rgba(30, 32, 44, 0.3);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -57,7 +94,7 @@ html, body {
 
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { border: 0; background: none; cursor: pointer; }
-:focus-visible { outline: 2px solid var(--bob); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

@@ -1,7 +1,7 @@
 // The thread: one line of light along the bottom edge of the bar, fed by Bob.
 // It swells with your voice, runs while he thinks, fills up as a plan is done,
 // and lies still, undrawn, for the rest of the day.
-import { themeFor } from './themes.js';
+import { themeFor, isLight } from './themes.js';
 import { sameBeat, pulse, pulsing } from './bob.js';
 
 const TAU = Math.PI * 2;
@@ -10,7 +10,8 @@ const MOVING = new Set(['hearing', 'thinking', 'acting', 'drawing', 'asking']);
 const QUICK = new Set(['thinking', 'hearing']); // the rest takes its time, and needs only every other frame
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const pale = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
+let day = false; // on light glass a pale line would not be seen, so there the colours stay as deep as they are
+const pale = (c, t) => (day ? c : c.map((v) => Math.round(v + (255 - v) * t)));
 const css = (c, a) => `rgba(${c.join()},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 
 export class Thread {
@@ -85,6 +86,7 @@ export class Thread {
   }
 
   draw() {
+    day = isLight();
     const { canvas, ctx, show, time: t } = this, dpr = window.devicePixelRatio || 1;
     const W = Math.round(this.width), w = Math.round(W * dpr), h = Math.round(HEIGHT * dpr);
     if (canvas.width !== w || canvas.height !== h) {
@@ -172,7 +174,7 @@ export class Thread {
     const lit = along(on, 0.1);
     for (let i = 0; i < n; i++) {
       const x = left + i * (size + gap), part = Math.max(0, Math.min(1, this.fill - i));
-      ctx.fillStyle = css([255, 255, 255], 0.17 * on);
+      ctx.fillStyle = css(day ? [20, 21, 26] : [255, 255, 255], (day ? 0.13 : 0.17) * on);
       ctx.beginPath();
       ctx.roundRect(x, BASE - 1.5, size, 3, 1.5);
       ctx.fill();
@@ -200,7 +202,7 @@ export class Thread {
   drawVoice(ctx, W, loud, t) {
     const tall = 3 + Math.min(1, loud * 1.25) * 15;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    if (!day) ctx.globalCompositeOperation = 'lighter';
     for (const [wide, speed, high, tone, turn] of [[210, 3, 1, 1, 0], [165, -3.8, 0.9, 2, 2.2], [120, 5, 0.74, 0, 4.1]]) {
       const colour = this.tones[tone];
       ctx.beginPath();

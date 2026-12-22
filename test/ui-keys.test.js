@@ -369,3 +369,36 @@ test('a yes that was sent just before a question came up does not approve it', a
   await r.idle();
   assert.ok(r.log.includes('click 5'));
 });
+
+test('the list under the text box is worked with the arrows, and Enter sends what was typed unless a line is marked', async (t) => {
+  const p = await open(t);
+  p.tell('state', { state: 'ready', detail: '' });
+  p.keyboard();
+  p.type('draw');
+  p.type(['Enter']);
+  assert.deepEqual(p.messages, ['draw'], 'words are sent as they are, whatever is offered');
+  p.type(['ArrowDown']);
+  assert.equal(p.focus, 'text', 'the keyboard stays in the box');
+  assert.equal(p.text['aria-activedescendant'], 'line0', 'a screen reader hears which line is marked');
+  p.type(['Enter']);
+  assert.deepEqual(p.messages, ['draw', 'What’s on my screen?']);
+  p.type('/draw a f');
+  p.type(['Enter']);
+  assert.equal(p.text.value, 'Draw a flowchart of ', 'a line that needs more words waits for them');
+  p.type('tea');
+  p.type(['Enter']);
+  assert.deepEqual(p.messages.at(-1), 'Draw a flowchart of tea');
+  p.type('/zebra');
+  p.type(['Enter']);
+  assert.equal(p.messages.length, 3, 'a name that is not in the list is sent nowhere');
+});
+
+test('during a question the list is out of the way and answers nothing', async (t) => {
+  const p = await working(t);
+  p.type('/dra');
+  p.ask();
+  p.wait(1500);
+  assert.equal(p.byId.palette.hidden, true);
+  p.type(['ArrowDown', 'Enter']);
+  assert.deepEqual([p.answers, p.messages], [[], []]);
+});

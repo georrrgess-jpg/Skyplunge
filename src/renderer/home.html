@@ -8,13 +8,21 @@
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="home/kit.css">
 <link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <aside>
-    <div class="drag"></div>
-    <nav id="nav" aria-label="Bob"></nav>
+  <div class="drag"></div>
+  <aside id="side">
+    <button class="me" id="me">
+      <canvas id="him"></canvas>
+      <span><b>Bob</b><small id="mood">Resting</small></span>
+    </button>
+    <nav id="nav" aria-label="Pages"></nav>
   </aside>
-  <main id="page" tabindex="-1"></main>
+  <main id="page" tabindex="-1">
+    <div id="view"></div>
+    <div id="settings" hidden></div>
+  </main>
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="home.js"></script>
 </body>

@@ -339,7 +339,7 @@ bobApi.on('clear', () => {
 });
 
 bobApi.on('settings', (s) => {
-  applyTheme(s.accent);
+  applyTheme(s.accent, s.look);
   Object.assign(look, { accent: s.accent, size: s.inkSize, colour: s.inkColour });
   document.body.classList.toggle('still', !!s.visible); // an overlay that the camera can see must hold still
 });

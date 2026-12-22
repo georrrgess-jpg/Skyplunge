@@ -470,6 +470,6 @@ bobApi.on('canvas:export', async ({ job, svg, image, scale }) => {
 
 bobApi.on('canvas:shelf', (all) => openShelf($('shelf'), all, (name, id) => bobApi.send('canvas:shelf', { name, id })));
 bobApi.on('canvas:look', ({ dark }) => document.body.classList.toggle('dark', dark));
-bobApi.on('settings', (s) => applyTheme(s.accent));
+bobApi.on('settings', (s) => applyTheme(s.accent, s.look));
 addEventListener('resize', () => shown && !board.hidden && fit({ still: true }));
 bobApi.send('canvas:ready');

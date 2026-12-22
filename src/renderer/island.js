@@ -1,3 +1,6 @@
+import { svg } from './icons.js';
+import { palette } from './palette.js';
+import { clockText, priceText, riskOf } from './bar.js';
 import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
@@ -14,6 +17,9 @@ let transcript = '', approval = null, plan = null, planUntil = 0, jobs = [], job
 let shown = false, captionTimer; // is there an answer to read?
 let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
 let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
+let acts = []; // what can be done with the answer: [{ label, send, data, said }]
+let list = [], pick = -1, pages = []; // the lines of the palette, the one that is chosen, and the parts of Bob's window
+let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the session had cost by then, when this stage began, and how long the others took
 
 const REST = {
   off: restLine,
@@ -39,9 +45,9 @@ let least = 0;
 /** As wide as its words need, wider with something to read. While he works it only grows, or it would never sit still. */
 function width(open, tools) {
   if (state === 'off') return near() ? LENS + measure(REST.off(), '600 15px') + measure($('combo').textContent, '500 12px') + 50 : 76;
-  if (approval || typing || sky || (shown && caption.textContent.length > 70)) return 500;
+  if (approval || typing || sky || (shown && (acts.length || caption.textContent.length > 70))) return 500;
   if (open) return 476;
-  const words = Math.max(measure(line.textContent, '600 15px'), $('over').hidden ? 0 : measure($('over').textContent, '500 11.5px'));
+  const words = Math.max(measure(line.textContent, '600 15px'), $('over').hidden ? 0 : measure($('over').textContent, '500 12px'));
   const want = Math.max(BUSY.has(state) ? 172 : 0, Math.min(476, LENS + words + tools + 18));
   least = BUSY.has(state) || transcript ? Math.max(least, want) : 0;
   return Math.max(want, least);
@@ -62,34 +68,56 @@ function setLine(words, { quiet = false, live = false } = {}) {
   }
 }
 
+let laid = ''; // the plan as it stands in the list
 function renderPlan() {
   if (!plan) return;
-  const list = $('plan');
-  if (list.children.length !== plan.steps.length || [...list.children].some((li, i) => li.textContent !== plan.steps[i])) {
-    list.replaceChildren(...plan.steps.map((s) => Object.assign(document.createElement('li'), { textContent: s })));
+  const box = $('plan');
+  if (laid !== (laid = JSON.stringify(plan.steps)) || box.children.length !== plan.steps.length) {
+    box.replaceChildren(...plan.steps.map((s) => {
+      const li = document.createElement('li');
+      li.append(Object.assign(document.createElement('span'), { textContent: s }), document.createElement('time'));
+      return li;
+    }));
   }
-  [...list.children].forEach((li, i) => {
+  [...box.children].forEach((li, i) => {
     li.className = i + 1 < plan.at ? 'done' : i + 1 === plan.at ? 'now' : '';
     if (i + 1 === plan.at) li.setAttribute('aria-current', 'step');
     else li.removeAttribute('aria-current');
+    li.children[1].textContent = i + 1 < plan.at && took[i] ? clockText(took[i]) : '';
   });
 }
 
-const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
-const SAYS = { running: 'Working on it', waiting: 'Up next', background: 'In the background', done: 'Done', failed: 'Didn’t work' };
+/** How long and how much, told once a second and only while he works. */
+let ticking = null;
+function renderMeta() {
+  const now = performance.now(), on = !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && (now - since > 3500 || !!plan);
+  $('meta').hidden = !on;
+  if (on) {
+    $('clock').textContent = clockText(now - since);
+    $('price').textContent = priceText(spentUsd - paid);
+    if (plan) $('plan').children[plan.at - 1]?.children[1] && ($('plan').children[plan.at - 1].children[1].textContent = clockText(now - stepAt));
+  }
+  return on ? 14 + 10 + Math.max(measure($('clock').textContent, '600 12px'), measure($('price').textContent, '500 12px')) + 2 : 0;
+}
+function tick() {
+  clearTimeout(ticking);
+  ticking = since ? setTimeout(() => (render(), tick()), 1000) : null;
+}
+
+const SAYS = { running: 'Now', waiting: 'Next', background: 'On the side', done: 'Done', failed: 'Didn’t work' };
 function renderJobs() {
   const next = jobs.find((j) => j.state === 'waiting');
-  $('jobs').replaceChildren(...jobs.slice(0, 6).map((j) => {
+  // The one he is doing is the plan above, if there is one.
+  $('jobs').replaceChildren(...jobs.filter((j) => !(plan && j.state === 'running')).slice(0, 6).map((j) => {
     const li = document.createElement('li');
     const known = j.state in SAYS ? j.state : 'waiting';
     li.className = known;
     const lamp = Object.assign(document.createElement('i'), { className: 'lamp' });
-    const words = document.createElement('span');
-    words.append(Object.assign(document.createElement('b'), { textContent: j.title }));
-    if (known !== 'done' || j.detail) words.append(Object.assign(document.createElement('small'), { textContent: j.detail || (known === 'waiting' && next && j !== next ? 'Then' : SAYS[known]) }));
-    li.append(lamp, words);
+    const title = Object.assign(document.createElement('b'), { textContent: j.title, title: j.title });
+    const when = Object.assign(document.createElement('small'), { textContent: j.detail || (known === 'waiting' && next && j !== next ? 'Later' : SAYS[known]), className: known === 'failed' ? 'bad' : '' });
+    li.append(lamp, title, when);
     if (known !== 'done' && known !== 'failed') {
-      const x = Object.assign(document.createElement('button'), { className: 'icon-btn', innerHTML: CROSS, title: 'Drop this' });
+      const x = Object.assign(document.createElement('button'), { className: 'icon-btn', innerHTML: svg('close'), title: 'Drop this' });
       x.setAttribute('aria-label', `Drop “${j.title}”`);
       x.onclick = () => bobApi.send('island:dropjob', j.id);
       li.append(x);
@@ -130,16 +158,56 @@ function renderChips() {
     room -= wide;
     return true;
   };
-  const list = suggest(typing ? text.value : '', { recent, fitting, ideas, max: typing && text.value ? 5 : 4 }).filter(fits); // one row of them, whatever their length
+  const some = suggest('', { recent, fitting, ideas }).filter(fits); // one row of them, whatever their length
   const box = $('chips');
-  if (list.join('\n') === [...box.children].map((b) => b.textContent).join('\n')) return;
-  box.replaceChildren(...list.map((words) => {
+  if (some.join('\n') === [...box.children].map((b) => b.textContent).join('\n')) return;
+  box.replaceChildren(...some.map((words) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = words;
     b.onclick = () => submit(words);
     return b;
   }));
+}
+
+// --------------------------------------------------------------- palette ---
+/** What one can ask, under the text box. The keyboard stays in the box; the arrows only move the mark. */
+function renderPalette() {
+  list = typing ? palette(text.value, { pages, fitting, recent }) : [];
+  const all = text.value.trimStart().startsWith('/');
+  pick = all && text.value.trim().length > 1 && list.length ? 0 : -1;
+  $('palette').replaceChildren(...list.map((c, i) => {
+    const li = document.createElement('li');
+    li.id = `line${i}`;
+    if (c.first) li.dataset.group = c.group;
+    li.innerHTML = svg(c.icon);
+    li.append(Object.assign(document.createElement('span'), { textContent: c.text }), Object.assign(document.createElement('small'), { textContent: c.fill ? 'goes on with your words' : c.send ? 'opens' : 'starts at once' }));
+    li.setAttribute('role', 'option');
+    li.onmousedown = (e) => e.preventDefault(); // the keyboard stays where it is
+    li.onclick = () => choose(c);
+    return li;
+  }), ...(all && !list.length ? [Object.assign(document.createElement('li'), { className: 'none', textContent: 'Nothing by that name. Leave out the / and just say it.' })] : []));
+  $('palette').scrollTop = 0;
+  mark();
+}
+function mark() {
+  [...$('palette').children].forEach((li, i) => li.setAttribute('aria-selected', String(i === pick)));
+  if (pick < 0) text.removeAttribute('aria-activedescendant');
+  else {
+    text.setAttribute('aria-activedescendant', `line${pick}`);
+    $('palette').children[pick].scrollIntoView?.({ block: 'nearest' });
+  }
+}
+function choose(c) {
+  if (c.say) return submit(c.say);
+  if (c.send) {
+    text.value = '';
+    bobApi.send('island:keys');
+    return bobApi.send(c.send, c.data);
+  }
+  text.value = c.fill;
+  text.focus();
+  text.oninput();
 }
 
 /** Other ideas each time, so that hovering now and then teaches something. */
@@ -149,6 +217,33 @@ function shuffleIdeas() {
 }
 
 // --------------------------------------------------------------- picture ---
+const RISK = { lost: 'bin', money: 'money', out: 'send', plain: 'shield' };
+/** One hint at a time, for what one can do right now. */
+function renderTips() {
+  const [key, words] = BUSY.has(state) ? ['Esc Esc', 'stops me'] : typing ? (list.length ? ['↑ ↓', 'and Enter to pick one'] : ['Enter', 'sends it']) : ['/', 'in the text box lists all I can do'];
+  $('tips').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: key }), ` ${words}`);
+}
+
+/** The buttons under an answer. Copying comes with the pointer. @returns whether there are any */
+let laidActs = '';
+function renderActs(all) {
+  const words = caption.textContent, copy = all && !caption.classList.contains('error') && !caption.classList.contains('streaming') && words.length > 40;
+  const now = [...acts, ...(copy ? [{ label: 'Copy', send: 'island:copy', data: words, said: 'Copied' }] : [])];
+  if (laidActs !== (laidActs = JSON.stringify(now))) {
+    $('acts').replaceChildren(...now.map((a, i) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: a.label, className: !i && acts.length ? 'main' : '' });
+      b.onclick = () => {
+        bobApi.send(a.send, a.data);
+        if (a.said) return void ((b.textContent = a.said), setTimeout(() => (b.textContent = a.label), 1400));
+        hideCaption();
+        render();
+      };
+      return b;
+    }));
+  }
+  return now.length > 0;
+}
+
 let shutTimer;
 function render() {
   const now = performance.now();
@@ -170,13 +265,13 @@ function render() {
 
   const step = plan && ['acting', 'thinking', 'drawing'].includes(state);
   $('over').hidden = !step;
-  if (step) $('over').replaceChildren(Object.assign(document.createElement('b'), { textContent: `Step ${plan.at} of ${plan.steps.length}` }), state !== 'thinking' && detail ? `  ·  ${detail}` : '');
+  if (step) $('over').replaceChildren(Object.assign(document.createElement('b'), { textContent: `${plan.at} of ${plan.steps.length}` }), state !== 'thinking' && detail ? `  ·  ${detail}` : state === 'thinking' ? '  ·  Thinking' : '');
   $('combo').hidden = state !== 'off' || !$('combo').textContent;
   $('face').setAttribute('aria-label', faceLabel(state));
 
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing);
-  const tools = { more: !all && behind(jobs) > 0, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy, stop: busy };
+  const tools = { more: !all && behind(jobs) > 0, home: all, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy, stop: busy };
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   $('more').textContent = `+${behind(jobs)}`;
 
@@ -184,16 +279,26 @@ function render() {
   const free = !approval, idle = state === 'ready' && !shown && !transcript;
   const blocks = {
     plan: !!plan && free && (hovering || now < planUntil),
-    jobs: jobs.length > 0 && free && (hovering || now < jobsUntil),
+    jobs: $('jobs').children.length > 0 && free && (hovering || now < jobsUntil),
     sky: !!sky && free,
     caption: shown && free,
+    acts: renderActs(all) && shown && free,
     approval: !!approval,
     composer: typing,
-    chips: all && free && idle && $('chips').children.length > 0,
+    palette: typing && free && $('palette').children.length > 0,
+    chips: all && !typing && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
   blocks.foot = open && all && free;
-  if (approval) $('question').textContent = approval.question;
+  if (approval) {
+    const { kind, text: words, yes } = riskOf(approval.question, approval.risk);
+    $('question').textContent = approval.question;
+    $('yesWord').textContent = yes;
+    $('approval').dataset.risk = kind;
+    $('risk').innerHTML = svg(RISK[kind]);
+    $('risk').append(words);
+  }
+  renderTips();
   $('hint').textContent = typing ? 'or type yes or no, then Enter' : 'or just say yes or no';
   $('hint').hidden = !canHear({ voice, muted }) && !typing;
   text.placeholder = approval ? 'Yes or no?' : 'Ask me, or tell me what to do';
@@ -203,7 +308,7 @@ function render() {
   if (open) apply();
   else shutTimer = setTimeout(apply, 260); // the words go once the glass has closed over them
 
-  const buttons = Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { more: 40, tasks: tasks ? 37 : 32 }[id] || 32 : 0), 0);
+  const buttons = renderMeta() + Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { more: 40, tasks: tasks ? 37 : 32, stop: state === 'asking' ? 36 : 78 }[id] || 32 : 0), 0);
   const w = snapWidth(width(open, buttons), innerWidth);
   line.classList.toggle('cut', live && measure(transcript, '600 15px') > w - LENS - buttons - 10);
   island.classList.toggle('open', open);
@@ -229,12 +334,20 @@ function report() {
 // --------------------------------------------------------------- answers ---
 function hideCaption() {
   shown = false;
+  acts = [];
   caption.classList.remove('streaming');
   sky = null;
 }
 
-function showCaption({ kind, text: words, card, mood: feeling }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can }) {
+  if (kind === 'acts') {
+    // Something to do with the answer that was known only a moment later, such as taking it back
+    if (!shown || !can?.length) return;
+    acts = [...acts, ...can].slice(0, 4);
+    return render();
+  }
   clearTimeout(captionTimer);
+  acts = Array.isArray(can) ? can.slice(0, 4) : [];
   const streamed = caption.classList.contains('streaming');
   if (kind !== 'stream' && words) renderSky(card);
   if (kind === 'stream') {
@@ -262,7 +375,7 @@ function showCaption({ kind, text: words, card, mood: feeling }) {
       setTimeout(render, 1950);
     }
     if (kind !== 'ask') {
-      const linger = Math.max(card ? 9000 : 3800, Math.min(22000, words.length * 95));
+      const linger = Math.max(card || acts.length ? 9000 : 3800, Math.min(22000, words.length * 95));
       const hide = () => {
         if (hovering) return void (captionTimer = setTimeout(hide, 1200)); // still reading
         hideCaption();
@@ -371,7 +484,14 @@ bobApi.on('voice', (v) => {
 
 // ---------------------------------------------------------------- events ---
 bobApi.on('state', (s) => {
+  const works = BUSY.has(s.state) && s.state !== 'soon';
   if (BUSY.has(s.state) !== BUSY.has(state)) least = 0;
+  if (works !== !!since) {
+    since = stepAt = works ? performance.now() : 0;
+    paid = spentUsd;
+    took = [];
+    tick();
+  }
   state = s.state;
   detail = s.detail || '';
   if (state === 'off') {
@@ -406,15 +526,22 @@ bobApi.on('ideas', (list) => {
   fitting = list || [];
   shuffleIdeas();
   renderChips();
+  if (typing && pick < 0) renderPalette();
   render();
 });
 bobApi.on('plan', (p) => {
+  if (p && plan && p.at !== plan.at) {
+    took[plan.at - 1] = performance.now() - stepAt;
+    stepAt = performance.now();
+  }
   if (p && !plan) {
+    stepAt = performance.now();
     // Show the whole list for a moment, then only the thread under the words.
     planUntil = performance.now() + 3200;
     setTimeout(render, 3250);
   }
   plan = p;
+  if (jobs.length) renderJobs();
   render();
 });
 bobApi.on('jobs', ({ items = [] } = {}) => {
@@ -428,6 +555,7 @@ bobApi.on('jobs', ({ items = [] } = {}) => {
   }
   render();
 });
+bobApi.on('pages', (names) => (pages = names || []));
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
   if (a) hideCaption();
@@ -451,7 +579,8 @@ bobApi.on('tasks:count', (n) => {
 });
 function renderCost() {
   const { cost, saved } = costLine(spentUsd, spent);
-  $('cost').replaceChildren(cost, ...(saved ? [Object.assign(document.createElement('em'), { textContent: saved })] : []));
+  $('cost').textContent = cost;
+  $('cost').title = saved ? `To save money: ${saved}` : '';
 }
 bobApi.on('cost', (usd) => {
   spentUsd = usd;
@@ -481,6 +610,7 @@ bobApi.on('mode', (m) => {
   $('keys').setAttribute('aria-pressed', typing);
   if (opened) back = 0;
   renderChips();
+  renderPalette();
   render();
   if (typing) {
     text.focus();
@@ -488,7 +618,7 @@ bobApi.on('mode', (m) => {
   } else document.activeElement.blur(); // or the next key would press the button that was used last
 });
 bobApi.on('settings', (s) => {
-  applyTheme(s.accent);
+  applyTheme(s.accent, s.look);
   bob.accent = thread.accent = s.accent;
   $('combo').textContent = (s.shortcut || '').replace('Control', 'Ctrl').split('+').join(' ');
   render();
@@ -500,7 +630,7 @@ document.onclick = (e) => {
   if (state === 'off') bobApi.send('island:face');
   else if ($('face').contains(e.target)) bob.poke();
 };
-for (const [id, channel] of [['mic', 'mic'], ['keys', 'keys'], ['stop', 'stop'], ['close', 'end'], ['tasks', 'tasks'], ['settings', 'settings']]) $(id).onclick = () => bobApi.send(`island:${channel}`);
+for (const [id, channel] of [['mic', 'mic'], ['keys', 'keys'], ['stop', 'stop'], ['close', 'end'], ['tasks', 'tasks'], ['home', 'home']]) $(id).onclick = () => bobApi.send(`island:${channel}`);
 
 const answer = (yes, { keys = false } = {}) => {
   // The second half of a double-click must not answer the next question, nor a key that was on its way when it came up.
@@ -536,16 +666,20 @@ function submit(words) {
   text.value = '';
   begun = 0;
   bobApi.send('island:submit', words);
+  renderPalette();
+  render();
 }
 $('composer').onsubmit = (e) => {
   e.preventDefault();
   if (approval) answerTyped();
+  else if (pick >= 0) choose(list[pick]);
+  else if (text.value.trim().startsWith('/')) return; // a name that is not in the list
   else if (text.value.trim()) submit(text.value.trim());
 };
 text.oninput = () => {
   back = 0;
   if (!begun || text.value.length < 2) begun = text.value ? performance.now() : 0;
-  renderChips();
+  renderPalette();
   render();
 };
 addEventListener('keydown', (e) => {
@@ -553,29 +687,27 @@ addEventListener('keydown', (e) => {
   if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && document.activeElement !== text))) return e.preventDefault();
   // Words always go into the box: Enter after a typed yes must not press “Don’t”.
   if (approval && typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
-  const chips = [...$('chips').children], at = chips.indexOf(document.activeElement);
+  const inBox = document.activeElement === text, down = e.key === 'ArrowDown';
   if (e.ctrlKey && e.key.toLowerCase() === 'd') {
     e.preventDefault();
     bobApi.send('island:keys');
   } else if (e.key === 'Escape' && typing) {
     // First empty the box, then put it away.
-    if (at >= 0) return text.focus();
     if (!text.value) return bobApi.send('island:keys');
     text.value = '';
     text.oninput();
-  } else if (at >= 0 && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+  } else if (inBox && !approval && !back && list.length && (down || (e.key === 'ArrowUp' && pick >= 0))) {
     e.preventDefault();
-    const next = at + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
-    (chips[next] || text).focus();
-  } else if (document.activeElement === text && e.key === 'ArrowDown' && !back && chips.length && !$('chips').hidden) {
-    e.preventDefault();
-    chips[0].focus();
-  } else if (document.activeElement === text && ['ArrowUp', 'ArrowDown'].includes(e.key) && (back || !text.value)) {
+    pick = down ? Math.min(list.length - 1, pick + 1) : pick - 1;
+    mark();
+  } else if (inBox && ['ArrowUp', 'ArrowDown'].includes(e.key) && (back || !text.value)) {
     // Up brings back what you wrote before.
     e.preventDefault();
     back = Math.max(0, Math.min(recent.length, back + (e.key === 'ArrowUp' ? 1 : -1)));
     text.value = back ? recent[back - 1] : '';
     begun = 0;
+    renderPalette();
+    render();
   }
 });
 // Another screen, or another scale: everything is drawn anew, so that it is sharp there.

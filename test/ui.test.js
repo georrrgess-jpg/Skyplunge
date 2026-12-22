@@ -292,7 +292,7 @@ test('words can be read on the glass and on the buttons, in every colour', async
     const near = mix(rgb(b), glass, 0.13);
     assert.ok(contrast(token(theme, 'cream'), lit) >= 4.5, `${name}: words beside Bob`);
     for (const t of ['dust', 'coral', 'mint']) assert.ok(contrast(token(theme, t), near) >= 4.5, `${name}: ${t} ${contrast(token(theme, t), near).toFixed(2)}`);
-    assert.ok(contrast(mix(rgb(a), white, 0.72), lit) >= 4.5, `${name}: "Step 2 of 4"`);
+    assert.ok(contrast(mix(rgb(a), white, Number(/--tint: color-mix\(in srgb, var\(--bob\) (\d+)%, white/.exec(theme)[1]) / 100), lit) >= 4.5, `${name}: "2 of 4"`);
     // The button runs from the first colour half way to the second.
     const on = lightness(a) > 0.2 ? rgb('#17090f') : white;
     for (const c of [rgb(a), mix(rgb(a), rgb(b), 0.5)]) assert.ok(contrast(on, c) >= 4.5, `${name}: words on the button, ${contrast(on, c).toFixed(2)}`);
@@ -321,7 +321,7 @@ test('the bar says what a click on Bob does, and offers the voice only while he 
 });
 
 test('settings fit a small or strongly enlarged screen', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8'), css = read('settings.css');
+  const main = fs.readFileSync(path.join(__dirname, '../src/main/home.js'), 'utf8'), css = read('settings.css');
   const [, w, h] = /minWidth: (\d+), minHeight: (\d+)/.exec(main).map(Number);
   assert.ok(w <= 480 && h <= 400, `${w}x${h}: 800x600 at 150% leaves 533x400`);
   assert.match(css, /@media \(max-width: 760px\)/);
@@ -348,11 +348,13 @@ test('every button has a name, and motion can be switched off', () => {
 
 test('every setting has its place, a heading above it and something to find it by', () => {
   const html = read('settings.html'), js = read('settings.js');
-  for (const id of ['key', 'saveKey', 'getKey', 'accent', 'inkSize', 'inkColour', 'micId', 'voice', 'pace', 'mouse', 'approval', 'budget', 'instructions', 'town', 'units', 'shortcut', 'launchAtLogin', 'version', 'wake']) {
+  for (const id of ['key', 'saveKey', 'getKey', 'accent', 'inkSize', 'inkColour', 'micId', 'voice', 'pace', 'mouse', 'approval', 'budget', 'instructions', 'town', 'units', 'shortcut', 'launchAtLogin', 'version', 'look']) {
     assert.strictEqual(html.split(`id="${id}"`).length, 2, id);
   }
   // Everything the script reaches for is there.
-  for (const [, id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`), `settings.js wants #${id}`);
+  const frame = read('home.html'); // the settings are a page of Bob's window
+  for (const [, id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`) || frame.includes(`id="${id}"`), `settings.js wants #${id}`);
+  for (const [, id] of html.matchAll(/id="([\w-]+)"/g)) assert.ok(!frame.includes(`id="${id}"`), `#${id} is there twice`);
   for (const section of html.split('<section').slice(1)) assert.match(section, /<h2>[^<]+<\/h2>/);
   const island = read('island.html');
   for (const [, id] of read('island.js').matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(island.includes(`id="${id}"`), `island.js wants #${id}`);

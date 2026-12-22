@@ -1,0 +1,59 @@
+// What one can ask of Bob, as a list to pick from while typing. "/" shows all of it.
+// A line either says something as it stands (`say`), begins a sentence for the user to finish (`fill`),
+// or opens something (`send`). `page` names the part of Bob's window that it needs.
+export const COMMANDS = [
+  { group: 'Do', icon: 'open', text: 'Open an app or a site', fill: 'Open ', words: 'start launch go to website program' },
+  { group: 'Do', icon: 'camera', text: 'Take a screenshot', say: 'Take a screenshot', words: 'picture capture' },
+  { group: 'Do', icon: 'window', text: 'Put two windows side by side', fill: 'Put these side by side: ', words: 'split arrange' },
+  { group: 'Do', icon: 'globe', text: 'Look something up while I work', fill: 'In the background, find ', words: 'web research browser compare', page: 'web' },
+  { group: 'Do', icon: 'undo', text: 'Undo the last job', say: 'Undo everything you just did', words: 'take back revert', page: 'history' },
+  { group: 'Ask', icon: 'eye', text: 'What’s on my screen?', say: 'What’s on my screen?', words: 'see look explain' },
+  { group: 'Ask', icon: 'page', text: 'Summarize this page', say: 'Summarize this page', words: 'short tldr read' },
+  { group: 'Ask', icon: 'folder', text: 'Ask my own files', fill: 'What do my files say about ', words: 'documents search find pdf', page: 'files' },
+  { group: 'Ask', icon: 'sun', text: 'What’s the weather?', say: 'What’s the weather?', words: 'rain forecast' },
+  { group: 'Show', icon: 'flow', text: 'Draw a flowchart', fill: 'Draw a flowchart of ', words: 'diagram process steps' },
+  { group: 'Show', icon: 'chart', text: 'Make a chart', fill: 'Make a chart of ', words: 'graph bars pie numbers' },
+  { group: 'Show', icon: 'brush', text: 'Draw a picture', fill: 'Draw ', words: 'image paint logo art' },
+  { group: 'Show', icon: 'eye', text: 'Show me how to do something here', fill: 'Show me how to ', words: 'help explain guide point' },
+  { group: 'Remember', icon: 'bell', text: 'Remind me', fill: 'Remind me to ', words: 'reminder task at' },
+  { group: 'Remember', icon: 'clock', text: 'Set a timer', fill: 'Set a timer for ', words: 'alarm minutes' },
+  { group: 'Remember', icon: 'memory', text: 'Remember something about me', fill: 'Remember that ', words: 'memory know fact', page: 'memory' },
+  { group: 'Remember', icon: 'teach', text: 'Teach me a skill', say: 'Watch how I do this', words: 'learn record show skills', page: 'skills' },
+  { group: 'Bob', icon: 'mail', text: 'Connect mail, calendar and apps', send: 'island:home', data: 'connections', words: 'gmail outlook', page: 'connections' },
+  { group: 'Bob', icon: 'tasks', text: 'My tasks', send: 'island:tasks', words: 'list reminders todo' },
+  { group: 'Bob', icon: 'clock', text: 'What you did lately', send: 'island:home', data: 'history', words: 'history undo', page: 'history' },
+  { group: 'Bob', icon: 'money', text: 'What did that cost?', say: 'How much did that cost?', words: 'price spent money' },
+  { group: 'Bob', icon: 'settings', text: 'Settings', send: 'island:settings', words: 'options preferences voice look key' },
+];
+// What to see first in an empty box, before anything is typed
+const FIRST = ['What’s on my screen?', 'Open an app or a site', 'Remind me', 'Draw a flowchart', 'Look something up while I work', 'Summarize this page'];
+
+const plain = (s) => s.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim();
+const said = (icon, group) => (text) => ({ group, icon, text, say: text });
+
+/**
+ * @param typed   what is in the box
+ * @param pages   the parts of Bob's window that are there
+ * @param fitting ideas for the program in front
+ * @param recent  what was typed before, newest first
+ * @returns lines, each with a `group`; a line with `first` starts one, for its heading
+ */
+export function palette(typed, { pages = [], fitting = [], recent = [] } = {}) {
+  const all = typed.trimStart().startsWith('/'), words = plain(typed).split(/\s+/).filter(Boolean);
+  const known = COMMANDS.filter((c) => !c.page || pages.includes(c.page));
+  const here = fitting.map(said('spark', 'Here')), before = recent.map(said('clock', 'Before'));
+  let list;
+  if (!all && !words.length) list = [...here.slice(0, 3), ...FIRST.map((t) => known.find((c) => c.text === t)).filter(Boolean)].slice(0, 6);
+  else {
+    // Every word typed has to begin one of its words. Those that match by name come before those that match by meaning.
+    const fits = (s) => words.every((w) => plain(s).split(/\s+/).some((h) => h.startsWith(w)));
+    const pool = all ? [...here, ...known] : [...before, ...here, ...known];
+    const named = pool.filter((c) => fits(c.text)), meant = pool.filter((c) => !named.includes(c) && fits(`${c.text} ${c.words || ''} ${c.group}`));
+    list = all && !words.length ? pool : [...named, ...meant];
+    const seen = new Set(all ? [] : [plain(typed)]); // what is there already need not be offered
+    list = list.filter((c) => !seen.has(plain(c.text)) && seen.add(plain(c.text)));
+    if (!all) list = list.slice(0, 5);
+  }
+  const headed = all && !words.length;
+  return list.map((c, i) => ({ ...c, first: headed && c.group !== list[i - 1]?.group }));
+}

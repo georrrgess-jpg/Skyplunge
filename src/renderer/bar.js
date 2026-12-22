@@ -51,6 +51,39 @@ export function costLine(usd, sum) {
   return { cost: cost ? `${cost[0].toUpperCase()}${cost.slice(1)} this session` : '', saved };
 }
 
+/** "0:42", "1:02:03" */
+export function clockText(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600);
+  return `${h ? `${h}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** What this job has cost, in the few letters there is room for. */
+export const priceText = (usd) => (usd > 0 ? (usd < 0.01 ? '< 1¢' : money(usd)) : '');
+
+const LOST = /\b(?:delete|remove|erase|discard|empty|overwrite|uninstall|reset|wipe|clear|format|cancel your)\b/i;
+const MONEY = /\b(?:buy|purchase|pay|order|check ?out|book|reserve|subscribe|donate|transfer|withdraw|deposit)\b|[$€£¥]\s?\d/i;
+const OUT = /\b(?:send|post|publish|tweet|reply|forward|share|submit|invite|accept|decline)\b/i;
+const VERB = /^(?:permanently |now )?(send|post|publish|reply|forward|share|submit|invite|delete|remove|erase|empty|buy|order|pay|book|run|uninstall|save|move|rename|replace)\b/i;
+
+/**
+ * What a question is about, so that nobody says yes to it by habit.
+ * @param given 'lost', 'money', 'out' or 'plain', when whoever asks knows better
+ * @returns { kind, text, yes } the kind of risk, the words above the question, and what the button says
+ */
+export function riskOf(question, given = '') {
+  // What is written in quotes is somebody's text and says nothing, unless it is the name of a button.
+  const bare = question.replace(/“[^”]*”|"[^"]*"/g, ' '), about = /^(?:click|press)\b/i.test(question) ? question : bare;
+  const kind = ['lost', 'money', 'out', 'plain'].includes(given) ? given : LOST.test(about) ? 'lost' : MONEY.test(about) ? 'money' : OUT.test(about) ? 'out' : 'plain';
+  const text = {
+    lost: /\bpermanent|\bfor good\b|recycle bin/i.test(bare) ? 'This can’t be undone' : 'This removes something',
+    money: 'This costs money',
+    out: 'Other people will see this',
+    plain: /^run\b/i.test(question) ? 'This runs a command on your PC' : 'I need your okay',
+  }[kind];
+  const verb = VERB.exec(question)?.[1].toLowerCase();
+  return { kind, text, yes: verb ? `Yes, ${verb}${['run'].includes(verb) ? ' it' : ''}` : 'Yes, do it' };
+}
+
 const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
 
 /**
