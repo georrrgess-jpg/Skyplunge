@@ -19,15 +19,15 @@ const ASKS = "(?:who|what|when|where|why|how|which|is|are|was|were|do|does|did|c
 const IN_FILES = new RegExp(`\\b(?:in|from|through|among|according to|based on) (?:any of |all |one of )?(?:my|our) ${DOCS}\\b|\\b(?:do|does|did) (?:my|our|any of my) ${DOCS} (?:say|mention|have)\\b`, 'iu');
 // It asks for something that stands in a paper of theirs.
 const IN_PAPER = new RegExp(`^${ASKS}.*\\b(?:my|our) (?:[\\p{L}-]+ ){0,2}?${PAPER}\\b|^(?:what|where|when|how|does|do|did|is|are|which).*\\b(?:according to|in|does|did|do) the (?:[\\p{L}-]+ ){0,2}?${PAPER}\\b.*\\b(?:say|mention|about|state|allow|include|cover|end|expire|start|cost|require)`, 'iu');
-const WHO_SAID = new RegExp(`^(?:what|when|why|how much|how many|where|which)${ASKED} ${PERSON} ${SAID}\\b`, 'iu');
+const WHO_SAID = new RegExp(`^(?:what|when|why|how much|how many|where|which)${ASKED} ${PERSON} ${SAID}\\b|^(?:did|has) ${PERSON} (?:ever |already )?${SAID}\\b`, 'iu');
 const NAME_SAID = new RegExp(`^(?:[Ww]hat|[Ww]hen|[Ww]hy|[Hh]ow|[Ww]here|[Ww]hich)${ASKED} \\p{Lu}[\\p{L}'’-]+(?: \\p{Lu}[\\p{L}'’-]+)? ${SAID}\\b`, 'u');
 // It asks about something that only they can have.
 const THEIRS = /^(?:what|when|how (?:much|many|long)|where|who|which|do|does|is|am|are)\b.*\b(?:my|our) (?!screen|computer|pc|laptop|mouse|keyboard|clipboard|desktop|taskbar|browser|tabs?|windows?|inbox|e-?mails?|calendar|day|tasks?|list|battery|volume|speakers?|wi-?fi|internet|ip|location|opinion|cursor|settings?|screenshots?|downloads?|name|age|friends?|job|life|cart|order|reminders?|timers?|memory)[\p{L}-]+/iu;
 // What is before their eyes, what is on the web and what they want done are for others.
-const NOT = /\b(?:this|these|here|on (?:the |my )?screen|on (?:the )?(?:page|web|internet)|online|website|google|youtube|weather|news|open (?:tab|window)|right now|tab|button|click)\b/i;
+const NOT = /^(?:did|do|have|has|will|are) you\b|^do (?:my|our|the|it|this|that|some)\b|\b(?:this|these|here|on (?:the |my )?screen|on (?:the )?(?:page|web|internet)|online|website|google|youtube|weather|news|open (?:tab|window)|settings|right now|tab|button|click)\b/i;
 const DO = /^(?:please |can you |could you |would you )*(?:open|close|write|send|draw|make|create|move|delete|rename|print|play|type|copy|paste|put|add|go to|switch|start|stop|turn|show me how|click|press)\b/i;
 
-const FIND = new RegExp(`^(?:please )?(?:search|look|go) (?:in |through )?(?:all )?(?:of )?(?:my|the) ${DOCS} for (.+)$|^(?:please )?(?:search|look) for (.+) in (?:all )?(?:of )?(?:my) ${DOCS}$|^(?:please )?(?:find|search) (.+) in (?:all )?(?:of )?my ${DOCS}$`, 'iu');
+const FIND = new RegExp(`^(?:please )?(?:search|look|go) (?:in |through )?(?:all )?(?:of )?(?:my ${DOCS}|the (?:files|documents|papers|folders)) for (.+)$|^(?:please )?(?:search|look) for (.+) in (?:all )?(?:of )?(?:my) ${DOCS}$|^(?:please )?(?:find|search) (.+) in (?:all )?(?:of )?my ${DOCS}$`, 'iu');
 const SHOW = /^(?:please )?(?:open|show(?: me)?|pull up|bring up|let me see) (?:it|that|this|(?:the|that|this) (?:one|file|document|doc|letter|paper|pdf|email|mail|contract|lease|sheet|spreadsheet|presentation|source|original))$/i;
 const WHERE = /^(?:where is (?:it|that|that (?:file|document))(?: (?:saved|stored|kept))?|(?:open|show)(?: me)? (?:its|the|that) folder|show (?:it |that |me )?(?:it )?in (?:its|the) folder)$/i;
 

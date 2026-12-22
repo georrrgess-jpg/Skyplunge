@@ -91,13 +91,13 @@ function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
 
   async function connectMail(d = {}) {
     const p = Object.hasOwn(MAIL, d.provider) ? MAIL[d.provider] : MAIL.other, address = text(d.address);
-    if (!isAddress(address)) throw new Trouble('Enter your whole mail address, such as dana@example.com.');
+    if (!isAddress(address)) throw new Trouble('Enter your full mail address, such as dana@example.com.');
     if (NO_PASSWORDS.test(address)) throw new Trouble('Microsoft no longer lets other programs in with a password. Signing in with Microsoft is the way for this address.');
     twice('mail', address);
     let pass = text(d.pass, 200);
     if (p.pass) {
       pass = pass.replace(/[\s-]/g, '');
-      if (!p.pass.test(pass)) throw new Trouble(`That is not an app password of ${p.title}, which has 16 letters. Bob does not take your ordinary password.`);
+      if (!p.pass.test(pass)) throw new Trouble(`That doesn’t look like an app password from ${p.title}. Those have 16 letters. Please don’t use your everyday password here.`);
     }
     if (!pass) throw new Trouble('Enter the app password.');
     const port = (v, usual) => {
@@ -214,7 +214,7 @@ function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
   // --- the page -----------------------------------------------------------------
   const one = (id) => {
     const a = typeof id === 'string' && vault.get(id);
-    if (!a) throw new Trouble('That is not connected any more.');
+    if (!a) throw new Trouble('That is no longer connected.');
     return a;
   };
 
@@ -280,13 +280,13 @@ function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
     setClient({ who, id, secret } = {}) {
       if (!Object.hasOwn(PROVIDERS, who)) throw new Trouble('That is not a sign-in that I know.');
       const value = text(id, 300);
-      if (value && !(who === 'google' ? /^[\w-]+\.apps\.googleusercontent\.com$/ : /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i).test(value)) throw new Trouble(who === 'google' ? 'A client ID of Google ends in .apps.googleusercontent.com.' : 'A client ID of Microsoft looks like 1a2b3c4d-1111-2222-3333-1a2b3c4d5e6f.');
+      if (value && !(who === 'google' ? /^[\w-]+\.apps\.googleusercontent\.com$/ : /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i).test(value)) throw new Trouble(who === 'google' ? 'A Google client ID ends in .apps.googleusercontent.com.' : 'A Microsoft client ID looks like 1a2b3c4d-1111-2222-3333-1a2b3c4d5e6f.');
       vault.setClient(who, value ? { id: value, secret: text(secret, 300) } : null);
       return view();
     },
     always({ id, tool, on } = {}) {
       const a = one(id), t = a.tools?.find((x) => x.name === tool);
-      if (!t) throw new Trouble('There is no such tool any more.');
+      if (!t) throw new Trouble('That tool is no longer there.');
       const { [tool]: _, ...others } = a.always || {};
       vault.update(id, { always: on === true ? { ...others, [tool]: print(t) } : others });
       return view();

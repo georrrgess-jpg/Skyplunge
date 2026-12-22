@@ -170,7 +170,7 @@ test('passwords and private addresses are only kept locked, and never reach a wi
 
 test('an ordinary password is refused before anything is sent, and Outlook is told what it needs', async (t) => {
   const w = await world(t, { mail: false, calendar: false });
-  await assert.rejects(w.page.connectMail({ provider: 'gmail', address: 'me@example.com', pass: 'My-Password1!' }), /not an app password of Gmail.*does not take your ordinary password/);
+  await assert.rejects(w.page.connectMail({ provider: 'gmail', address: 'me@example.com', pass: 'My-Password1!' }), /doesn’t look like an app password from Gmail.*everyday password/);
   await assert.rejects(w.page.connectMail({ provider: 'other', address: 'me@outlook.com', pass: 'x' }), /Signing in with Microsoft is the way/);
   await assert.rejects(w.page.connectMail({ provider: 'other', address: 'me@example.org', pass: 'wrong', imap: 'localhost', imapPort: w.imap.port, smtp: 'localhost' }), /did not accept the address and the app password/);
   await assert.rejects(w.page.connectCalendar({ url: 'http://example.com/a.ics' }));

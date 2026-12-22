@@ -44,7 +44,7 @@ class Vault {
 
   secret(id) {
     const a = this.get(id), s = a && this.open(a.secret);
-    if (!s) throw new Trouble('I cannot open what was saved for this connection any more. Disconnect it and connect it again.', 'auth');
+    if (!s) throw new Trouble('I can no longer open what was saved for this connection. Disconnect it and connect it again.', 'auth');
     return s;
   }
 

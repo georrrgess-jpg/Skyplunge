@@ -6,14 +6,17 @@ const { classifyAnswer } = require('../risk');
 const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./run');
 const { valueOf } = require('./lines');
 
+// "Then do my weekly invoice", said while he is at something else.
+const THEN = /^(?:(?:ok(?:ay)?|so|and)[, ]+)*(?:then|after (?:that|this)|afterwards?|next(?=,)|when you(?:['’]re| are) (?:done|finished))[, ]+(?=\w)/i;
+
 const TEACH = [
-  /^(?:(?:hey |ok(?:ay)? |now |so )*(?:just )?(?:watch|look at) (?:this|me(?: do (?:this|it|that))?|what i(?:'m| am)? do(?:ing)?|how (?:i do|it'?s done|this is done)(?: (?:this|it|that))?)(?: closely| carefully| now)?)$/i,
+  /^(?:(?:hey |ok(?:ay)? |now |so )*(?:just )?(?:watch (?:this|me(?: do (?:this|it|that))?)|(?:watch|look at) (?:what i(?:'m| am)? do(?:ing)?|how (?:i do|it'?s done|this is done)(?: (?:this|it|that))?))(?: closely| carefully| now)?)$/i,
   /^(?:(?:hey |ok(?:ay)? |now |so )*(?:just )?watch (?:me |how i )(?:do |make |create |write |fill (?:in|out) )?(?<name>.+))$/i,
   /^(?:(?:can|could|may) i |(?:please )?(?:let me|i(?:'ll| will| want to| would like to|'d like to| can| am going to|'m going to)) )(?:teach you|(?:teach|show) you (?:something(?: new)?|a (?:new )?(?:skill|trick)|(?:this|it|how)|how (?:it'?s|this is) done|how (?:i do |to do )(?:it|this|that)))$/i,
   /^(?:(?:can|could|may) i |(?:please )?(?:let me|i(?:'ll| will| want to| would like to|'d like to| can| am going to|'m going to)) )(?:teach|show) you (?:how (?:i |to |we )(?:do |make |create |write |fill (?:in|out) )?|a (?:new )?skill(?: called| named|:)? )(?<name>.+)$/i,
   /^(?:let me|i want to|i'd like to|i'll) teach you (?<name>(?:the|my|our) .+)$/i,
   /^(?:(?:please )?(?:learn|remember) (?:how i (?:do |make |create |write )?(?<name>.+)|(?:this|a new skill|something new)))$/i,
-  /^(?:teach you(?: (?:a (?:new )?skill|something(?: new)?))?|new skill|learn a (?:new )?skill|start (?:teaching|watching|recording(?: a skill)?))$/i,
+  /^(?:teach you(?: (?:a (?:new )?skill|something(?: new)?))?|new skill|learn a (?:new )?skill|start (?:teaching|watching me|recording (?:a (?:new )?skill|what i do)))$/i,
 ];
 const OVER = /^(?:(?:ok(?:ay)?|so|and|right|alright|there(?: you go)?|yes|yeah|bob)[\s,.!]+)*(?:that(?:'s| is| was) (?:it|all|that|everything|how (?:it'?s done|i do it|you do it))|(?:i(?:'m| am) |we(?:'re| are) |all )?(?:done|finished)|finish(?:ed)?|the end|(?:stop|end) (?:watching|recording|teaching|the lesson)|you can stop(?: watching)?(?: now)?|got it|did you get (?:that|it))(?:[\s,.!?]+(?:bob|now|thanks|thank you|then))*$/i;
 const FORGET = /\b(?:cancel|never ?mind|forget (?:it|that|about it)|throw (?:it|that) away|abort)\b/i;
@@ -57,10 +60,11 @@ class SkillTalk extends EventEmitter {
       return { care: 'certain', run: () => this.begin(nameIn(name), s) };
     }
     if (SHOW.test(s)) return { care: 'soon', run: () => (this.page(), { answer: 'Here they are.' }) };
-    const hit = wanted(s, this.store.items, this.about());
+    const asked = text.replace(THEN, '');
+    const hit = wanted(asked, this.store.items, this.about());
     if (!hit) return null;
-    if (running) return { care: 'certain', run: () => (this.talk.enqueue(text, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
-    return { care: 'certain', run: () => this.go(hit.skill, hit.values, text) };
+    if (running) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
+    return { care: 'certain', run: () => this.go(hit.skill, hit.values, asked) };
   }
 
   /** "Watch me for a second" names nothing. */

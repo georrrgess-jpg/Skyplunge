@@ -66,6 +66,8 @@ function sort(text, { job = '', env = null } = {}) {
   const t = tidy(text);
   if (TELL_ME.test(t)) return null;
   const side = ASIDE.exec(t) || ASIDE_TAIL.exec(t);
+  // "Which programs run in the background?", "a story with a storm in the background": that is where it is, not how he should do it.
+  if (side && /in the background(?: please)?$/i.test(t) && (/^(?:what|who|where|when|why|which|how)\b/i.test(side[1]) || /\bwith (?:an?|the|some|lots of|two|three|my|our|us)\b/i.test(side[1]))) return null;
   if (side) return RESEARCH.test(side[1]) && !ON_SCREEN.test(side[1]) ? { kind: 'aside', text: capital(side[1]) } : null;
   const order = (s) => ORDER.test(s) && !isStop(s);
   const plain = AFTER.exec(t) || TAIL.exec(t);

@@ -235,7 +235,7 @@ class Imap {
     return this.use(async () => {
       await this.go(ref);
       const [m] = await this.fetch([ref.uid], 'UID BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (REFERENCES)]');
-      if (!m) throw new Trouble('That mail is not there any more. It may have been moved or deleted.', 'gone');
+      if (!m) throw new Trouble('That mail is no longer there. It may have been moved or deleted.', 'gone');
       const all = parts(m.BODYSTRUCTURE), words = all.filter((p) => p.type === 'text' && !p.attached);
       // The plain version if there is one, or else the one with looks. A mail can have several pieces of either.
       const plain = words.filter((p) => p.sub === 'plain'), chosen = (plain.length ? plain : words.filter((p) => p.sub === 'html')).slice(0, 6);

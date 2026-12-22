@@ -50,7 +50,7 @@ function namesIn(text) {
 function fit(text) {
   const t = tidy(text);
   if (t.length < 3) throw new Error('That is too short to remember.');
-  if (t.length > LONGEST) throw new Error(`Please keep it under ${LONGEST} letters.`);
+  if (t.length > LONGEST) throw new Error(`Please keep it under ${LONGEST} characters.`);
   if (isSecret(t)) throw new Error('I don’t keep passwords, codes or card numbers. A password manager is the safe place for those.');
   return t;
 }

@@ -4,8 +4,9 @@
 // these goes on to it.
 const { toYou, slotOf, cap, CANON, lower } = require('./facts');
 const { terms } = require('./words');
+const { apostrophes, noNoise, secondThought, takenBack } = require('../language');
 
-const POLITE = /^(?:(?:hey|hi|ok|okay|alright|so|and|oh|please|bob|also|now|by the way|btw|can you|could you|would you|will you|i want you to|i(?:'d| would) like you to|i need you to)[ ,]+)+/i;
+const POLITE = /^(?:(?:hey|hi|ok|okay|alright|so|and|oh|please|bob|also|now|by the way|btw|can you|could you|would you|will you|i want you to|i(?:'d| would) like you to|i need you to|well|actually|yeah|yes)[ ,]+)+/i;
 const TAIL = /[ ,]+(?:please|bob|thanks|thank you|okay|for me|for (?:the )?(?:future|next time|later)|from now on)$/i;
 
 const REMEMBER = /^(?:(?:please )?(?:always )?(?:remember|keep in mind|bear in mind|make a mental note|do(?:n't| not) forget)|for future reference,?(?: remember)?)\b[ ,:]*(that\b[ ,:]*)?(.+)$/i;
@@ -16,6 +17,8 @@ const HAS_VERB = /\b(?:is|are|was|am|has|have|likes?|loves?|hates?|prefers?|want
 const ABOUT_THEM = /^(?:i|i'm|i've|i'd|we|we're|my|our|call me|always|never)\b/i;
 // An order hidden in the sentence, or something that takes a clock and not a memory.
 const ORDER = /(?:\band\b|\bthen\b|,|\bso\b)\s+(?:then |please |also |now )*(?:open|send|e-?mail|write|call (?!me\b)|make|create|put|add|book|find|search|remind|set|tell|show|start|close|play|draw|move|delete|print|message|reply|schedule|order|buy|check)\b/i;
+// It is about what they have in front of them: "remember that the second paragraph is too long".
+const IN_FRONT = /\bthe (?:[\w-]+ )?(?:paragraph|sentence|column|row|cell|slide|page|title|heading|headline|table|chart|graph|button|tab|window|font)\b/i;
 const DUE = /\bi(?:'ve got|'ve| have| need| must| should|'ve to| have to| gotta)\b.*\b(?:at \d|today|tonight|tomorrow|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|in (?:an?|\d+) (?:hours?|minutes?|days?))/i;
 
 const FORGET_LAST = /^(?:no[ ,]+|actually[ ,]+)*(?:forget (?:that|this|that one|what i just (?:said|told you))(?: again)?|do(?:n't| not) (?:remember|keep|save) (?:that|this|it)|un-?remember (?:that|this|it))$/i;
@@ -25,9 +28,9 @@ const BACK = /^(?:bring|put|get) (?:it|that|them|those|my memor(?:y|ies))(?: all
 
 const ALL = /^(?:what|which things) (?:do|did|have|can) you (?:know|remember(?:ed)?|learn(?:ed|t)?|saved?|stored?|got|keep|kept)(?: down)? (?:about|on|from) (?:me|us)(?: so far| now)?$|^(?:tell me |do you know )?(?:what|anything|everything) you (?:know|remember|have learned)?(?: |$)?(?:about|on) me$|^do you (?:know|remember) anything about me$/i;
 const SHOW = /^(?:show|open|bring up|let me see)(?: me)? (?:(?:your|the|my|bob's) memor(?:y|ies)|(?:everything|what|all)(?: that)? you (?:know|remember) about me)(?: page)?$/i;
-const ABOUT = /^(?:what|do) (?:do |did )?you (?:know|remember)(?: anything)? about (.+)$|^what did i (?:tell|say to) you about (.+)$/i;
+const ABOUT = /^(?:show me |tell me )?(?:what|do) (?:do |did )?you (?:know|remember)(?: anything)? about (.+)$|^what did i (?:tell|say to) you about (.+)$/i;
 const ASKS = [
-  [/^(?:who|what)(?:'s| is| are) (?:my|our) ([\p{L} -]+?)(?:'s name)?$/u, (m) => `my ${canon(m[1])}`],
+  [/^(?:who|what)(?:'s| is| are) (?:my|our) ([\p{L} -]+?)(?:'?s name)?$/u, (m) => `my ${canon(m[1])}`],
   [/^(?:when|what)(?:'s| is) my (birthday|anniversary)$/, (m) => `my ${canon(m[1])}`],
   [/^(?:when|what|who)(?:'s| is) ([\p{L}][\p{L} -]*?)'s ([\p{L} -]+)$/u, (m) => `${m[1].replace(/^my /, '')}'s ${canon(m[2])}`],
   [/^where do i (live|work)$/, (m) => `i ${m[1]}`],
@@ -39,7 +42,7 @@ const list = (texts) => texts.map((t) => toYou(t)).join('. ').replace(/(^|\. )(\
 
 /** What somebody wants of the memory: { act, text } or null. */
 function understand(text) {
-  let t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(POLITE, '');
+  let t = noNoise(apostrophes(text.trim().replace(/[‘’]/g, "'"))).replace(/[.!?\s]+$/, '').replace(POLITE, '');
   if (SHOW.test(t)) return { act: 'show' };
   if (ALL.test(t)) return { act: 'all' };
   if (FORGET_LAST.test(t)) return { act: 'undo' };
@@ -56,6 +59,8 @@ function understand(text) {
   m = !last && REMEMBER.exec(t);
   const fact = (last ? last[1] : m?.[2] || '').replace(/^(?:that|the fact that) /i, '');
   if (!fact || OTHER.test(fact) || ORDER.test(fact) || DUE.test(fact) || !HAS_VERB.test(fact) || fact.split(/\s+/).length < (/^i'm /i.test(fact) ? 2 : 3)) return null;
+  // "... is Karen, no, Carol": what is left of it after a second thought, the model can tell.
+  if (secondThought(fact.replace(/\brather\b/gi, 'sooner')) || takenBack(fact) || IN_FRONT.test(fact)) return null;
   // "Remember that" makes it plain. Without it, it has to be about them, or the kind of thing one knows.
   if (!m?.[1] && !ABOUT_THEM.test(fact) && !slotOf(fact)) return null;
   return { act: 'add', text: fact };
@@ -70,6 +75,8 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
   let mine = -10; // the request that last changed the memory; "forget that" is about it for as long as nothing else came in between
   const changed = () => void (mine = request());
   const does = (answer, care = 'soon') => ({ care, run: async () => (typeof answer === 'function' ? answer() : { answer }) });
+  /** "The spare key is in the shed" in the middle of a sentence. */
+  const within = (fact) => toYou(fact.text).replace(/^(?:The|An?|When|If|On|In|At|All|Every|Never|Always)\b/, (w) => w.toLowerCase());
   const wording = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
   const off = () => ({ answer: 'My memory is switched off. You can switch it on under Memory in my window.' });
 
@@ -87,7 +94,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
   const drop = (facts) => {
     const gone = memory.remove(facts.map((f) => f.id));
     changed();
-    return { answer: gone.length === 1 ? `Forgotten: ${toYou(gone[0].text)}.` : `Forgotten, all ${gone.length} of them. Say “bring them back” if that was too much.` };
+    return { answer: gone.length === 1 ? `Forgotten: ${within(gone[0])}.` : `Forgotten, all ${gone.length} of them. Say “bring them back” if that was too much.` };
   };
 
   return {
@@ -102,7 +109,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
       if (act === 'undo') {
         // Only straight after something was kept; else it is about whatever they were talking of.
         if (wasAsked || !memory.last || !['added', 'changed'].includes(memory.last.how) || request() - mine > 1) return null;
-        return does(() => ({ answer: memory.undo() ? 'Forgotten.' : 'There is nothing to forget any more.' }));
+        return does(() => ({ answer: memory.undo() ? 'Forgotten.' : 'There is nothing left to forget.' }));
       }
       if (act === 'back') {
         if (memory.last?.how !== 'removed' || request() - mine > 2) return null;
@@ -117,9 +124,11 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
         });
       }
       if (act === 'forget') {
+        // "Forget the budget", without a "that" or "about", may just as well be said of the work in hand.
+        if (!want.plainly && /^(?:the|a|an|his|her|their|its|our|\w+[’']s)\b/i.test(want.text)) return null;
         const facts = memory.meant(want.text);
         if (facts.length === 1 || (facts.length && want.some)) return wasAsked && !want.plainly ? null : does(() => drop(facts));
-        if (facts.length) return does(`That fits ${facts.length} things: ${facts.slice(0, 3).map((f) => toYou(f.text)).join('; ')}. Which one should I forget?`);
+        if (facts.length) return does(`That fits ${facts.length} things: ${facts.slice(0, 3).map(within).join('; ')}. Which one should I forget?`);
         return null;
       }
       if (!on()) return act === 'all' ? does(off) : null;

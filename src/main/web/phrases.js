@@ -10,8 +10,13 @@ const WEB = /^(?:find(?! out)|search|look (?:up|for|on|at|through)|compare|check
 // Knowledge rather than looking around on sites: one question to the model with its web search is quicker.
 const KNOWING = /^(?:research|find out|look into|what|who|when|where|which|how|is there|are there)\b/i;
 // Their own things, or something that was said or shown before. The model can tell what is meant.
-const THEIRS = /\b(?:this|that|these|those|it|them|here|there|screen|tabs?|windows?|files?|folders?|documents?|docs?|spreadsheet|inbox|clipboard|my|our|downloads?|desktop|e-?mails?|calendar|him|her|his|same|again)\b/i;
+const THEIRS = /\b(?:this|that|these|those|it|them|here|there|screen|tabs?|windows?|files?|folders?|documents?|docs?|spreadsheet|inbox|clipboard|my|our|downloads?|desktop|(?:e-?)?mails?|messages?|calendar|him|her|his|same|again)\b/i;
+const FOR_SOMEONE = /\bfor (?:my|our) (?:dad|mom|mum|father|mother|parents|wife|husband|partner|girlfriend|boyfriend|son|daughter|kids?|sister|brother|friend|grandma|grandpa|boss|team|dog|cat)\b/gi;
 const RELATIVE = /\bthat (?=(?:is|are|has|have|costs?|can|fits?|works?|does|do|opens?|comes?|ships?|delivers?|serves?|allows?|takes?)\b)/gi;
+
+// "Find the photo with the red car in the background", "check if anything is downloading in the background": there it is no way of working.
+const PICTURED = /\b(?:photos?|pictures?|images?|pics?|videos?|films?|scenes?|man|woman|person|people|guys?|girl|boy|someone|somebody|actors?|music|songs?|sounds?|noise)\b/i;
+const ON_THIS_PC = /^(?:check|see|look)\b.*\b(?:downloading|running|installed|installing|syncing|battery|cpu|ram|process(?:es)?|disk|storage|updates?|virus|wi-?fi|printer|computer|pc|laptop)\b/i;
 
 const SHOW_BROWSER = new RegExp(`^${HEY}(?:(?:show|let) me (?:see )?|open |bring up )(?:the|your)(?: background)? browser(?: window)?$`, 'i');
 const SHOW_PAGE = new RegExp(`^${HEY}(?:show(?: me)?|open|let me see) (?:the|your) (?:(?:web |background |browser )?(?:results?|findings)|table|list)(?: from the (?:web|background))?$|^${HEY}(?:show me|let me see) what you(?:'ve| have)? found$`, 'i');
@@ -26,7 +31,9 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function jobIn(text) {
   const t = plain(text), first = FIRST.exec(t), last = !first && LAST.exec(t);
   const job = first?.[3] || last?.[1];
-  if (!job || THEIRS.test(job.replace(RELATIVE, '')) || job.split(/\s+/).length < 3) return null;
+  if (!job || THEIRS.test(job.replace(RELATIVE, '').replace(FOR_SOMEONE, '')) || job.split(/\s+/).length < 3) return null;
+  if (last && (PICTURED.test(job) || / to \w+(?: to)?$/i.test(job))) return null; // "find some music to play while I work"
+  if (ON_THIS_PC.test(job)) return null;
   const quietly = first?.[1] || last?.[2];
   return WEB.test(job) || (!quietly && KNOWING.test(job)) ? capital(job) : null;
 }

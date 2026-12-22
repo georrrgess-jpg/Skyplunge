@@ -10,6 +10,7 @@ const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
 const { vocabulary, isPrivate } = require('./hearing');
 const { labelOf } = require('./phrases');
+const { begun: rightAtTheStart } = require('./language');
 const system = require('./system');
 const { clampSize } = require('./ink');
 const { Jobs, sort } = require('./jobs');
@@ -489,6 +490,7 @@ class Session extends EventEmitter {
       return this.agent.send(text);
     }
     if (isStop(text)) return this.stopEverything();
+    text = rightAtTheStart(text);
     this.seen = null; // look again
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;

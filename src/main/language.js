@@ -39,9 +39,28 @@ const straight = (text) => text.replace(/[‘’`]/g, "'").replace(/[“”]/g, 
 const WHY = "(?:i can'?t (?:hear|see) (?:it|this|that|a thing|anything|you|much)|(?:it|this|that)(?:'s| is) (?:(?:way |much )?too|so|very|really) (?:loud|quiet|bright|dark|dim|small|big))";
 const WHY_FIRST = new RegExp(`^${WHY}[\\s,.;!-]+(?:(?:so|and|can you|could you|please)[\\s,]+)*(?=\\w+ )`, 'i'), WHY_LAST = new RegExp(`(?<=\\w \\w.*)(?:\\s*[,.;!-]\\s*|\\s+(?:because|cause|cos|as|since)\\s+)${WHY}[\\s.!]*$`, 'i');
 
+const NOISES = /(?:^|[\s,]+)(?:um+|uh+|uhm|erm?|hmm+)(?=[\s,.!?]|$)[,.]*/gi;
+const NOISE_FIRST = /^((?:(?:hey|hi|ok|okay|so|and|well|oh|yeah|bob|please)[\s,]+)*)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?…-]|$)[\s,.!?…-]*/i;
+// Typed in a hurry, or written down by ears that know no apostrophes.
+const BARE = { im: "i'm", ive: "i've", youre: "you're", theyre: "they're", lets: "let's", dont: "don't", cant: "can't", wont: "won't" };
+for (const w of ['what', 'who', 'where', 'when', 'how', 'that']) BARE[`${w}s`] = `${w}'s`;
+for (const w of ['does', 'did', 'is', 'are', 'was', 'were', 'has', 'have', 'had', 'could', 'would', 'should']) BARE[`${w}nt`] = `${w}n't`;
+const likeIt = (w, to) => (/^\p{Lu}/u.test(w) ? to.charAt(0).toUpperCase() + to.slice(1) : to);
+/** "dana doesnt eat meat" to "dana doesn't eat meat" */
+const apostrophes = (text) => text.replace(/(?<![\w'’.-])[a-z]+(?![\w'’-])/gi, (w) => (Object.hasOwn(BARE, w.toLowerCase()) ? likeIt(w, BARE[w.toLowerCase()]) : w));
+/** Without "um", wherever it was said. */
+const noNoise = (text) => text.replace(/(?:^|[\s,]+)(?:[Uu]m+|[Uu]h+|[Uu]hm|[Ee]rm|[Hh]mm+)(?=[\s,.!?]|$)[,.]*/g, ' ').replace(/ {2,}/g, ' ').trim();
+/** The beginning put right, which says what a sentence is: "um whats on today" to "what's on today". The rest may be words to be written down, and stays as it is. */
+function begun(text) {
+  let t = text, was;
+  do [was, t] = [t, t.replace(NOISE_FIRST, '$1')]; while (t !== was);
+  t = t.replace(/^(\W*(?:(?:hey|hi|ok|okay|so|and|well|oh|yeah|bob|please)[\s,]+)*)([a-z]+)(?![\w'’-])/i, (_, first, w) => first + apostrophes(w));
+  return /\w/.test(t) ? t : text;
+}
+
 /** Takes the "um", "Bob", "could you" and "please" off, and leaves what is asked. */
 function tidy(text) {
-  let t = straight(text).replace(/(?:^|[\s,]+)(?:um+|uh+|uhm|erm?|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/ {2,}/g, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ').trim();
+  let t = straight(text).replace(NOISES, ' ').replace(/ {2,}/g, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ').trim();
   t = t.replace(/^[\s,.!?-]+/, '').replace(WHY_FIRST, '').replace(WHY_LAST, '');
   const lead = LEAD.exec(t);
   if (lead) {
@@ -279,4 +298,4 @@ class Phrases {
   }
 }
 
-module.exports = { GAPS, straight, tidy, loose, repaired, takenBack, secondThought, amended, number, figures, count, level, ORDINALS, ONES, TENS, compile, Phrases, VERBS, PLAIN };
+module.exports = { GAPS, straight, apostrophes, noNoise, begun, tidy, loose, repaired, takenBack, secondThought, amended, number, figures, count, level, ORDINALS, ONES, TENS, compile, Phrases, VERBS, PLAIN };

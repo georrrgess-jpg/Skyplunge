@@ -40,13 +40,13 @@ class TaskSkill {
   }
 
   /** @param asked Bob has asked something that has nothing to do with tasks */
-  context({ wasAsked: asked = false } = {}) {
+  context({ wasAsked: asked = false, running = false } = {}) {
     const { runner, did, list } = this, now = this.now();
     const t = this.fresh(this.touched, FRESH_MS);
     const open = this.panel?.isOpen() || false;
     const last = did && now - did.at < FRESH_MS && this.other <= did.request ? did.how : '';
     return {
-      now, h24: this.h24, monthFirst: this.monthFirst, list,
+      now, h24: this.h24, monthFirst: this.monthFirst, list, busy: running,
       recent: (t?.ids || []).filter((id) => list.get(id)),
       pending: this.fresh(this.asked, ASK_MS), asked, askedAt: runner?.askedAt,
       ringing: runner?.ringing() || [], heard: runner?.heard?.() || [], soon: runner?.soon() || null,

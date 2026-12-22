@@ -18,7 +18,7 @@ async function call(pass, url, { body, ...options } = {}) {
     reason = e.message || e.code || '';
   } catch {}
   const { who } = pass.about;
-  if (r.status === 404 || r.status === 410) throw new Trouble('That is not there any more. It may have been moved or deleted.', 'gone');
+  if (r.status === 404 || r.status === 410) throw new Trouble('That is no longer there. It may have been moved or deleted.', 'gone');
   if (r.status === 403 && /scope|permission|insufficient|access/i.test(reason)) throw new Trouble(`${who} did not give me the right for that. Disconnect, sign in again and leave every box ticked.`, 'auth');
   if (r.status === 429 || (r.status === 403 && /rate|quota|limit/i.test(reason))) throw new Trouble(`${who} asks me to slow down. Try again in a minute.`, 'slow');
   if (r.status >= 500) throw new Trouble(`${who} has a problem of its own right now. Try again later.`, 'offline');

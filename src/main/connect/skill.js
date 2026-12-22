@@ -22,9 +22,10 @@ const ON = [
   re('what(?:\'s| is) on(?: for)?(?: (.+))?'),
   re(`(?:what(?:'s| is)|tell me what(?:'s| is)|check|read me|tell me) (?:on |in )?(?:my|the) ${AGENDA}(?: (?:looking )?like)?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:what|which|what ${MEETING}|which ${MEETING}|how many ${MEETING}) (?:do i have|have i got)(?: (?:on|planned|scheduled|coming up))?(?: (?:for|on))?(?: (.+))?`),
-  re(`(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? (.+)`),
-  re(`(?:how does|what does) my (?:day|${AGENDA}) look(?: like)?(?: (?:for|on))?(?: (.+))?`),
+  re(`(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? ((?!my ).+)`),
+  re(`(?:how does|what does|how(?:'s| is)) my (?:day|week|${AGENDA}) look(?:ing)?(?: like)?(?: (?:for|on))?(?: (.+))?`),
 ];
+const OTHER_DAY = re('(?:(?:what|how) about |on )?(.+)'); // "And on Friday?"
 const NEXT = [re(`(?:what|when|where)(?:'s| is) my next ${MEETING}`), re(`what(?:'s| is) (?:next|up next|coming up)(?: (?:on|in) my ${AGENDA})`)];
 const WHEN_FREE = re('(?:when|what time|what times) am i (?:free|available)(?: on)?(?: (.+))?');
 const IS_FREE = re('(?:am i|do i have time|do i have (?:a )?free time) ?(free|available|busy)?(?: (.+))?');
@@ -36,7 +37,7 @@ const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get) )?any 
 const READ = re(`read (?:me |out )?(?:the|my) (?:last|latest|newest|most recent|new) ${MAIL}(?: from ${NAME})?(?: (?:out loud|aloud|to me|out))*`);
 const READ_THAT = re(`read (?:me |out )?(?:(it|that|that one|them|that ${MAIL}|the ${MAIL})|(?:the )?(first|second|third|fourth|fifth|last)(?: (?:one|${MAIL}))?|(?:number|mail) (one|two|three|four|five|[1-9])|the (?:one|${MAIL}) from ${NAME})(?: (?:out loud|aloud|to me|out))*`);
 const READ_ON = re('(?:read on|keep reading|go on reading|continue reading|read (?:me )?the rest)(?: of it)?');
-const PAGE = re(`(?:open|show me|go to) (?:the |my |your )?connections(?: page)?|connect (?:my|to my|an?) (?:${MAIL}(?: account)?|${AGENDA}|apps?)`);
+const PAGE = re(`(?:open|show(?: me)?|go to) (?:the |my |your )?connections(?: page)?|connect (?:my|to my|an?) (?:${MAIL}(?: account)?|${AGENDA}|apps?)`);
 
 const plain = (text) => text.toLowerCase().normalize('NFC').replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so|um|uh)[ ,]+)*(?:bob[ ,]+)?(?:please |(?:can|could|would) you (?:please )?)?/, '').replace(/,? (?:bob|please)$/, '').replace(/,/g, '').replace(/\s+/g, ' ').trim();
 const and = (list) => (list.length < 2 ? list[0] || '' : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
@@ -56,7 +57,9 @@ function readTime(text = '', now) {
   }
   const part = /\b(morning|afternoon|evening|night)$/.exec(t)?.[1] || (/^tonight$/.test(t) ? 'evening' : '');
   const day = span(t, now);
-  return day && { ...day, at, part, hours: PARTS[part] };
+  // "Nothing today" would not be true of an evening alone.
+  const label = !day || !part || day.days > 1 ? day?.label : day.label === 'today' ? (part === 'evening' || part === 'night' ? 'tonight' : `this ${part}`) : `${day.label} ${part}`;
+  return day && { ...day, label, at, part, hours: PARTS[part] };
 }
 
 class Skill {
@@ -66,12 +69,13 @@ class Skill {
     this.order = 25;
     this.told = null; // { at, mails } what he has just said there is
     this.reading = null; // { at, mail, from } how far he has read
+    this.days = null; // { at, how } he has just told them of a day, in this way
     this.last = 0; // when something of this was last asked
   }
 
   match(text, { wasAsked = false } = {}) {
     if (wasAsked || text.length > 120) return null; // an answer to a question of the model's
-    const t = plain(text), hit = this.meant(t);
+    const t = plain(text), hit = this.meant(t, text);
     return hit && { care: 'soon', run: async () => {
       this.last = this.now();
       try {
@@ -84,27 +88,34 @@ class Skill {
     } };
   }
 
-  meant(t) {
+  meant(t, said = '') {
     if (PAGE.test(t)) return () => (this.openPage(), { answer: 'Here are your connections.' });
     if (this.hasCalendar()) {
       if (NEXT.some((r) => r.test(t))) return () => this.next();
       const free = WHEN_FREE.exec(t);
       const about = free && readTime(free[1], this.now());
-      if (about && about.at === null) return () => this.free(about);
+      if (about && about.at === null) return () => this.day('free', about);
       const is = IS_FREE.exec(t);
       const when = is && (is[1] || /^do i have (?:a )?(?:free )?time/.test(t)) && is[2] && readTime(is[2].replace(/^on /, ''), this.now());
-      if (when) return () => (when.at === null ? this.free(when) : this.at(when));
+      if (is?.[1] && /^(?:right now|now|at the moment|just now)?$/.test(is[2] || '')) {
+        const d = new Date(this.now());
+        return () => this.at({ from: d.getTime(), at: d.getHours() * 60 + d.getMinutes(), label: 'today' });
+      }
+      if (when) return () => (when.at === null ? this.day('free', when) : this.at(when));
       for (const r of ON) {
         const m = r.exec(t);
         // "What's on" alone, or "what do I have", is about anything at all.
-        if (!m || (!m[1] && !new RegExp(`${AGENDA}|my day|${MEETING}`).test(t))) continue;
-        const day = readTime(m[1], this.now());
-        if (day && day.at === null) return () => this.on(day);
+        if (!m || (!m[1] && !new RegExp(`${AGENDA}|my day|my week|${MEETING}`).test(t))) continue;
+        const day = readTime(m[1] || (/\bmy week\b/.test(t) ? 'this week' : ''), this.now());
+        if (day && day.at === null) return () => this.day('on', day);
       }
+      const other = this.days && this.now() - this.days.at < FOLLOW_MS && readTime(OTHER_DAY.exec(t)?.[1], this.now());
+      if (other && other.at === null) return () => this.day(this.days.how, other);
     }
     if (this.hasMail()) {
       for (const r of NEW_MAIL) {
         const m = r.exec(t);
+        if (m && /^new e?-?mail$/.test(t) && !/\?/.test(said)) continue; // "New email" may be an order for an empty one
         if (m) return () => this.newMail(m[1]);
       }
       let m = FROM.exec(t);
@@ -125,6 +136,12 @@ class Skill {
   }
 
   // --- the calendar ---------------------------------------------------------
+  async day(how, about) {
+    const told = await this[how](about);
+    this.days = { at: this.now(), how };
+    return told;
+  }
+
   time(e) {
     return `${clock(e.start)} ${title(e.title)}${e.place && !/^https?:/.test(e.place) ? `, at ${cut(e.place.split(/[\n,]/)[0].trim(), 40)}` : ''}`;
   }
@@ -178,8 +195,10 @@ class Skill {
       answer = d.over ? `That is over for ${label}. I look ${between}.` : d.open ? `${cap(label)} you’re free all the time ${between}.` : d.gaps.length ? `${cap(label)}, ${between}, you’re free ${times(d)}.` : `${cap(label)} you have no half hour free ${between}.`;
       answer += extra(d);
     } else {
-      const open = got.days.filter((d) => ![0, 6].includes(new Date(d.day).getDay()) && !d.over).slice(0, 7);
-      answer = `${cap(between)}: ${open.map((d) => `${dayName(d.day, now)} ${d.open ? 'all of it' : times(d) || 'nothing'}`).join('; ') || 'nothing left'}.`;
+      // The weekend is left out of a week, unless it is what they asked about.
+      const left = got.days.filter((d) => !d.over), weekdays = left.filter((d) => ![0, 6].includes(new Date(d.day).getDay()));
+      const open = (weekdays.length ? weekdays : left).slice(0, 7);
+      answer = open.length ? `${cap(between)} you’re free ${open.map((d) => `${dayName(d.day, now)} ${d.open ? 'the whole time' : times(d) || 'not at all'}`).join('; ')}.` : `That is over for ${label}. I look ${between}.`;
     }
     return { answer: answer + this.but(got), known: known(`Bob told them when they are free ${on(label)}; “calendar free” has it`) };
   }
@@ -233,7 +252,7 @@ class Skill {
   }
 }
 
-const on = (label) => (/^(?:today|tomorrow|yesterday|this|next|the next)/.test(label) ? label : `on ${label}`);
+const on = (label) => (/^(?:today|tonight|tomorrow|yesterday|this|next|the next)/.test(label) ? label : `on ${label}`);
 const age = (ms, now) => (/^(?:today|yesterday)$/.test(dayName(ms, now)) ? `${dayName(ms, now)} at ${clock(ms)}` : `on ${dayName(ms, now)}`);
 /** Without what nobody wants to hear letter by letter. */
 const readable = (text) => text.replace(/<?https?:\/\/\S+>?/g, '(a link)').replace(/(?:\(a link\)\s*){2,}/g, '(links) ').replace(/^[-=_*~]{3,}$/gm, '').replace(/\n{2,}/g, '\n').trim();

@@ -60,7 +60,7 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, onSettings, 
   /** Only what is in the index can be opened, whatever the page asks for. */
   const known = async (id) => {
     const file = await library.path(id);
-    if (!file) throw new Error('That file is not there any more.');
+    if (!file) throw new Error('That file is no longer there.');
     return file;
   };
   /** The text around the words that were found, in pieces, so that the page can light them up. */

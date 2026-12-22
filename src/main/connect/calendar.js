@@ -35,7 +35,7 @@ class IcalCalendar {
     const r = await request(this.fetch, this.url, { who: this.title, headers: { Accept: 'text/calendar, */*;q=0.1', ...(held?.tag ? { 'If-None-Match': held.tag } : {}) } });
     this.old = null;
     if (r.status === 304 && held) return (held.at = this.now()), held.calendar;
-    if ([401, 403, 404, 410].includes(r.status)) throw new Trouble(`${this.title} does not know this address any more. Copy the current one and connect it again.`, 'auth');
+    if ([401, 403, 404, 410].includes(r.status)) throw new Trouble(`${this.title} no longer knows this address. Copy the current one and connect it again.`, 'auth');
     if (!r.ok) throw new Trouble(`${this.title} has a problem of its own right now. Try again later.`, 'offline');
     const calendar = held?.text === r.text ? held.calendar : parse(r.text);
     if (!calendar) throw new Trouble('That address does not lead to a calendar. Make sure to copy the one that ends in .ics or says iCal.', 'odd');

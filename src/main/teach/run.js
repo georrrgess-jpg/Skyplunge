@@ -3,10 +3,14 @@
 // learned when a step had to be done another way.
 const { keyOf } = require('./store');
 const { meant } = require('./dates');
+const { VERBS } = require('../asked');
+const { secondThought, takenBack } = require('../language');
 const { fill, valueOf, escape, flat, opOf, gaps, TYPES, check, MOST } = require('./lines');
 
 const DO = /^(?:(?:can|could|would) you |please |now |let'?s |go (?:ahead )?and |i (?:want|need) (?:you )?to |time (?:for|to do) )*(?:(?:do|run|start|make|create|prepare|begin|go through|carry out|execute|write|use|show(?: me)?|open|draft|new) )?(?:(?:the|my|our|a|an|another|that|this) )*(?:skill (?:called )?)?/i;
 const LINKS = /^(?:for|with|to|from|about|on|in|at|of|by|called|named|titled|saying|and|using|dated|as|is|=|:|,)\b[:,\s]*|^[:,=\s]+/i;
+// "... for Miller and then send it to him": more than the skill can do, and no name of a customer.
+const MORE = new RegExp(`(?:\\b(?:and|then)|[,;])\\s+(?:(?:and|then|also|after that|please)[, ]+)*(?:${VERBS}|print|do|run|call|show) (?=\\w)|\\b(?:and then|then) (?:${VERBS}|print|do|run|call|show)\\b|,\\s*then\\b`, 'iu');
 const straight = (s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '').replace(/,? please$/i, '');
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
@@ -86,7 +90,9 @@ function wanted(text, skills, about = {}) {
           if (!start.toLowerCase().startsWith(n.toLowerCase()) || /^[\p{L}\p{N}]/u.test(start.slice(n.length))) continue;
           // One word alone, such as "invoice", may be anything. With "do my" before it, or something for it, it is the skill.
           if (i === 0 && !/\s/.test(n) && start.length === n.length) continue;
-          const rest = start.slice(n.length).trim(), values = assign(rest, skill.params, about);
+          const rest = start.slice(n.length).trim();
+          if (MORE.test(rest) || takenBack(rest) || secondThought(rest)) continue;
+          const values = assign(rest, skill.params, about);
           // "For last month", where a day or a name is needed, was not understood. The model may ask.
           if (values && skill.params.some((p) => p.kind !== 'date' && values[p.key] && meant(values[p.key], 'MMMM YYYY', { now: about.now || new Date() }))) continue;
           if (values && (!best || n.length > best.length)) best = { skill, values, length: n.length };

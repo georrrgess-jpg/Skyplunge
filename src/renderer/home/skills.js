@@ -66,7 +66,7 @@ export async function mount(el, { call, on, ui }) {
   }
 
   const incomingCard = (s) => group(`“${s.name}” from a file`,
-    row({ mark: icon(...PATHS.file), title: 'Look at what it does before you add it', sub: s.about || 'Somebody else made this. It does nothing until you add it and ask for it.' }),
+    row({ mark: icon(...PATHS.file), title: 'Look at what it does before you add it', sub: s.about || 'Only add it if you trust where it came from. It does nothing until you add it and ask for it.' }),
     stepList(s.steps),
     h('div', { class: 'row' }, h('div', { class: 'grow' }), h('div', { class: 'acts' }, button('No, thanks', () => attempt(() => call('decline'))), button('Add it', () => attempt(() => call('approve'), 'Added to your skills.'), 'main'))));
 

@@ -38,6 +38,7 @@ const care = { now: 'now', certain: 'certain' };
  *   ringing   ids that wait for an answer; `heard` are those that rang a moment ago
  *   soon      the id of a job that is about to begin
  *   open      the panel is open; `looking`: because they have just asked for it
+ *   busy      a job is running, which "don't forget to..." may be about
  *   undo      what a bare "undo" would take back: 'made', 'gone' or 'changed'; 'said' when it takes more words
  * }
  */
@@ -45,7 +46,7 @@ function understand(raw, c) {
   const text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
   if (!text || text.length > 400) return null;
   return (
-    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || remind(text, c) || create(text, c) || addTo(text, c) || manage(text, c) || later(text, c) || null
+    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || manage(text, c) || later(text, c) || null
   );
 }
 
@@ -189,6 +190,18 @@ function remind(text, c) {
   const got = cut(link ? link[1] : rest, c, spec);
   if (got.middle) return null;
   return made(got.rest, got.spec, c, { ask: true, wake: /^wake\b/i.test(got.rest) });
+}
+
+const AT_WORK = /\b(?:windows?|tabs?|pages?|files?|documents?|text|apps?|programs?|screen|slides?|sheets?|front|attention|heed)\b/i;
+const ERRAND = /^(?:buy|feed|pay|pick up|drop off|call|ring|phone|water|walk|wash|vacuum|mow|clean|empty|lock|return|renew|take|bring|collect|turn (?:on|off))\b/i;
+/** "Remember to call the dentist tomorrow at 9", "don't forget to feed the cat". "Remember to use British spelling" is for Bob himself, and takes the model. */
+function errand(text, c) {
+  const m = !c.busy && /^(?:remember|do(?:n't| not) forget) to (.+)$/i.exec(text);
+  const got = m && cut(m[1], c);
+  if (!got || got.middle || !isVerb(got.rest) || BELONGS.test(got.rest.replace(/^\S+ /, ''))) return null;
+  const { rest, spec } = got;
+  if (spec.found) return /\blater\b/i.test(text) ? null : made(rest, spec, c, { ask: true });
+  return ERRAND.test(rest) && !AT_WORK.test(rest) && (atHome(rest) || /^(?:buy|feed|pay)\b/i.test(rest)) ? made(rest, {}, c) : null;
 }
 
 /** "Add milk to my list", "put call Sam on my to-dos for tomorrow" */

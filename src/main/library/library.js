@@ -50,7 +50,7 @@ class Library extends EventEmitter {
   // --- the process ------------------------------------------------------------------------------
   start() {
     if (this.child) return this.ready;
-    if (this.falls >= MOST_FALLS) return Promise.reject(new Error('The search in your files has stopped working. Rebuild it on the page “Your files”.'));
+    if (this.falls >= MOST_FALLS) return Promise.reject(new Error('The search in your files has stopped working. Open “Your files” in my window and press “Start over”.'));
     const child = (this.child = this.spawn());
     child.on('message', (m) => this.child === child && this.hear(m));
     child.on('error', (e) => console.error('Library:', e?.message || e));
