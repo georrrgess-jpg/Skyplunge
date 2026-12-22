@@ -22,10 +22,11 @@ function show(s) {
   $('shortcut').textContent = pretty(current.shortcut);
   $('wake').disabled = !current.hasKey;
   $('s-key').classList.toggle('ok', !!current.hasKey);
+  $('s-wake').hidden = !current.hasKey; // nothing to offer before he can do anything
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
   if (current.version) $('version').textContent = `Bob ${current.version}`;
-  for (const id of ['launchAtLogin']) $(id).checked = current[id];
+  for (const id of ['launchAtLogin', 'wakeWord']) $(id).checked = current[id];
   for (const id of ['budget', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
   for (const id of CHOICES) {
@@ -90,7 +91,7 @@ for (const box of document.querySelectorAll('[role=radiogroup]')) {
   });
 }
 for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
-for (const id of ['launchAtLogin']) $(id).onchange = (e) => set({ [id]: e.target.checked });
+for (const id of ['launchAtLogin', 'wakeWord']) $(id).onchange = (e) => set({ [id]: e.target.checked });
 $('budget').onchange = (e) => {
   const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
   e.target.value = v;

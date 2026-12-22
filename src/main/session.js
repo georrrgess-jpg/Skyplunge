@@ -353,6 +353,7 @@ class Session extends EventEmitter {
 
   onPartial(text) {
     if (!this.active) return;
+    if (this.gate && !(text = this.gate(text, false))) return; // called by his name: is it really there? See wake.js
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
     const heard = this.spoken[0] || this.heard;
     if (heard?.overBob && this.voice?.isEcho(text)) return;
@@ -382,7 +383,7 @@ class Session extends EventEmitter {
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
   onFinal(text, turn = {}) {
     const heard = this.spoken.shift() || {};
-    if (!this.active) return;
+    if (!this.active || (this.gate && !(text = this.gate(text, true)))) return;
     const stopped = this.halfStopped;
     this.halfStopped = false;
     turn.epoch = this.epoch;

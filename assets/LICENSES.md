@@ -1,0 +1,38 @@
+# What is in this folder, and whose it is
+
+## Models, all of them run on the PC
+
+| File | What it does | From | Licence |
+| --- | --- | --- | --- |
+| `hey-ears.onnx`, `hey-pair.onnx`, `hey-join.onnx` | Hear “Hey Bob” while Bob rests: encoder, decoder and joiner of a small streaming zipformer transducer, 3.3 M weights, 8 bit | `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01` in the [releases of sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models), by the k2-fsa project (author pkufool). The files `encoder-`, `decoder-` and `joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx`, renamed and otherwise unchanged. Trained with icefall on GigaSpeech XL | Apache License 2.0, as stated in the README of that archive. Full text: `apache-2.0.txt` |
+| `silero_vad.onnx` | Tells speech from silence | [Silero VAD](https://github.com/snakers4/silero-vad) | MIT, below |
+
+The code that weighs what the first one hears (`src/renderer/wake-spotter.js`) is Bob's own. It follows the feature settings of kaldi-native-fbank, and takes no code from it.
+
+SHA-256, to check against the originals:
+
+```
+1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678  hey-ears.onnx
+eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c  hey-join.onnx
+e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  hey-pair.onnx
+2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f  silero_vad.onnx
+```
+
+## Typefaces
+
+| File | From | Licence |
+| --- | --- | --- |
+| `onest.woff2`, `onest-ext.woff2` | [Onest](https://github.com/simpals/onest) | SIL Open Font License 1.1 |
+| `nunito.woff2` | [Nunito](https://github.com/googlefonts/nunito) | SIL Open Font License 1.1 |
+
+The pictures and the icon are Bob's own.
+
+## MIT licence of Silero VAD
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
