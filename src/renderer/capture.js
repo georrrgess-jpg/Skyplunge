@@ -301,7 +301,8 @@ async function startMic() {
     if (!deviceId || e.name === 'NotAllowedError') throw e;
     s = await navigator.mediaDevices.getUserMedia({ audio: base }); // that mic was unplugged
   }
-  const ctx = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
+  // Waiting for his name goes on all day, so that is opened the cheap way: it plays nothing, and need not hurry more than a block takes.
+  const ctx = new AudioContext(mode === 'name' ? { sampleRate: 24000, latencyHint: 0.032, sinkId: { type: 'none' } } : { sampleRate: 24000, latencyHint: 'interactive' });
   const drop = () => {
     s.getTracks().forEach((t) => t.stop());
     ctx.close();

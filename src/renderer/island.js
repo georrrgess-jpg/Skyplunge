@@ -154,7 +154,7 @@ function render() {
   const now = performance.now();
   const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = !canHear({ voice, muted });
   island.dataset.state = state;
-  showEars(document.querySelector('.slab'), state === 'off' && !hovering);
+  showEars($('slab'), state === 'off' && !hovering);
   island.classList.toggle('near', near());
   island.classList.toggle('hearing', hearing);
   island.classList.toggle('muted', quiet && !busy);

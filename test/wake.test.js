@@ -102,6 +102,30 @@ test('the microphone is let go when nobody wants it', async () => {
   assert.equal(p.tracks.open, 0);
 });
 
+test('in a quiet room or an even hum nothing is worked out, and a likeness has to hold when it is heard again', async () => {
+  const { NameListener } = await import('../src/renderer/wake.js');
+  let looked = 0, heard = 0, near = -20;
+  const detector = { reset() {}, score: async (b) => (looked++, b.some((v) => Math.abs(v) > 0.1) ? 0.9 : 0) };
+  const spotter = { reset() {}, push: async () => (++heard % 40 ? null : { score: -3, from: 0.4, to: 0.8 }), again: async () => near };
+  const l = new NameListener(detector, spotter);
+  const room = (loud, n) => Array.from({ length: n }, (_, k) => Float32Array.from({ length: BLOCK }, (_, i) => Math.sin((k * BLOCK + i) * 1.3) * loud));
+  const calls = async (blocks) => {
+    let n = 0;
+    for (const b of blocks) if (await l.hear(b)) n++;
+    return n;
+  };
+  await calls(room(0.0001, 100));
+  assert.equal(looked, 0, 'silence');
+  await calls(room(0.02, 1500));
+  const settled = looked;
+  await calls(room(0.02, 300));
+  assert.equal(looked, settled, 'a fan that keeps running');
+  assert.equal(heard, 0);
+  assert.equal(await calls(room(0.4, 100)), 0, 'it fell apart the second time');
+  near = -1;
+  assert.equal(await calls(room(0.4, 60)), 1);
+});
+
 test('the words themselves have to begin with his name', () => {
   const table = {
     'Hey Bob, open Chrome.': 'open Chrome.', 'Hey, Bob! What time is it?': 'What time is it?', 'hey bob': '', 'Hey Bob.': '', 'Bob, stop that': 'stop that',

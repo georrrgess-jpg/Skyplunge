@@ -26,7 +26,8 @@ const PATH = [
 const NAME = PATH.length - 1;
 const HOPELESS = -25; // so much worse that it need not be followed
 
-export const SURE = -6; // how much less likely than the best guess it may be, as a natural logarithm
+export const SURE = -8; // how much less likely than the best guess it may be, as a natural logarithm
+const PAUSE = 9600; // silence put behind a piece, so that its end is read too
 const STAY = 2; // answers for which it must stay so. “Hey body” starts out the same
 
 // ------------------------------------------------------------------ sound ---
@@ -131,6 +132,7 @@ export class Weigher {
     this.said = [0, 0]; // the last two pieces of the best guess
     this.odds = PATH.map(() => -Infinity); // of having got that far, against the best guess
     this.from = PATH.map(() => 0);
+    this.best = -Infinity; // how near it ever came
     this.at = -1;
     this.stays = 0;
   }
@@ -155,6 +157,7 @@ export class Weigher {
     });
     [this.odds, this.from] = [odds, from];
     const score = odds[NAME];
+    this.best = Math.max(this.best, score);
     this.stays = score > this.sure ? this.stays + 1 : 0;
     if (this.stays <= STAY) return null;
     return { score, from: from[NAME] * FRAME_S, to: (this.at - STAY) * FRAME_S };
@@ -219,6 +222,21 @@ export class Spotter {
       found = (await this.listen(x)) || found;
     }
     return found;
+  }
+
+  /**
+   * Hears a short piece again on its own, a little shifted, without losing the thread.
+   * @returns how near it comes to his name then: what really was his name still does
+   */
+  async again(samples, gap) {
+    const { sound, rows, weigher, state } = this, padded = new Float32Array(gap + samples.length + PAUSE);
+    padded.set(samples, gap);
+    this.reset();
+    this.weigher.sure = Infinity;
+    await this.push(padded);
+    const { best } = this.weigher;
+    Object.assign(this, { sound, rows, weigher, state });
+    return best;
   }
 
   async listen(x) {
