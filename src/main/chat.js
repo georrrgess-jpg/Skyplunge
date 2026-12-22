@@ -65,6 +65,7 @@ class Chat {
   /**
    * Tries again without what the server may have minded: first the search, which not
    * every account has, and only when it wasn't that, something that just saves money.
+   * If it fails without the search too, it goes again only when the error says what for.
    */
   async sure(text, { search: wanted, ...about }) {
     let search = wanted, minded = false;
@@ -81,7 +82,7 @@ class Chat {
           minded = /invalid|unsupported|tool|not_found|400/.test(`${e.code} ${e.message}`);
           continue;
         }
-        const other = !over && this.thrift.concede(e, e.body || {}, 'question');
+        const other = !over && this.thrift.concede(e, e.body || {}, 'question', { guess: search === wanted });
         if (over) this.thrift.recant('question');
         if (over || (!other && tries)) throw e;
         search = wanted;

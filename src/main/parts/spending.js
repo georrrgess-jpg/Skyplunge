@@ -59,17 +59,23 @@ function spending({ talk, agent }) {
   });
 
   const total = () => `Since you woke me it’s ${money(talk.cost)}, speech included.`;
+  const fresh = () => last && Date.now() - last.at < FRESH_MS;
+  const price = () => {
+    if (last.kind === 'free') return 'nothing. I did that on this PC without asking OpenAI. ';
+    if (last.kind === 'answer') return `that answer cost ${money(last.usd)}${last.searches ? ', mostly for searching the web' : ''}. `;
+    return `that took ${last.turns === 1 ? 'one step' : `${last.turns} steps`} and cost ${money(last.usd)}. `;
+  };
+  /** During a job "that" is not over yet, or it is the request before. */
   const aboutLast = () => {
-    if (last.kind === 'free') return `Nothing. I did that on this PC without asking OpenAI. ${total()}`;
-    if (last.kind === 'answer') return `That answer cost ${money(last.usd)}${last.searches ? ', mostly for searching the web' : ''}. ${total()}`;
-    return `That took ${last.turns === 1 ? 'one step' : `${last.turns} steps`} and cost ${money(last.usd)}. ${total()}`;
+    const known = !fresh() ? '' : agent.running ? `The one before: ${price()}` : price().replace(/^./, (c) => c.toUpperCase());
+    return `${agent.running ? 'I’m not done with this one yet. ' : ''}${known}${total()}`;
   };
   const tell = (what) => ({ care: 'soon', run: async () => ({ answer: (mine = what()) }) });
   /** The model decides what they mean, and knows this in case it is Bob himself. */
   const passOn = () => {
     const known = `If they ask what Bob himself cost: ${aboutLast()}`;
     agent.remember('note', known);
-    if (agent.previousId) agent.note(known);
+    if (agent.previousId || agent.running) agent.note(known); // a first reply that is on its way may still come in
     return null;
   };
   const aboutAll = () => !last && talk.cost < 0.0005 ? 'Nothing so far.' : `${total()}${free ? ` I did ${free} of ${all} requests on this PC for free.` : ''}`;
@@ -77,16 +83,14 @@ function spending({ talk, agent }) {
   talk.use({
     order: 30,
     match(text, { running, wasAsked }) {
-      if (wasAsked) return null;
       const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so)[ ,]+)*(?:bob[ ,]+)?/, '').replace(/,? (?:bob|please)$/, '').trim();
-      const fresh = last && Date.now() - last.at < FRESH_MS;
-      // During a job "that" is not over yet, but the total can be told without disturbing it.
       const asked = aboutCost(text);
-      if (asked === 'all' || TOTAL.some((re) => re.test(t))) return tell(aboutAll);
-      if (running || !fresh) return null;
-      const that = asked === 'that' || LAST.test(t);
-      if (that && !PRICES.test(about)) return tell(aboutLast);
-      return that || MAYBE.test(t) ? { care: 'soon', run: async () => passOn() } : null;
+      const all = asked === 'all' || TOTAL.some((re) => re.test(t)), that = asked === 'that' || LAST.test(t);
+      if (!all && !that && !MAYBE.test(t)) return null;
+      // When Bob had just asked something himself, the model has to go on from there.
+      if (all && !wasAsked) return tell(aboutAll);
+      if (that && !wasAsked && (running || fresh()) && !PRICES.test(`${running ? agent.wish : ''} ${about}`)) return tell(aboutLast);
+      return { care: 'soon', run: async () => passOn() };
     },
   });
   return { last: () => last };

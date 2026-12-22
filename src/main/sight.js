@@ -126,13 +126,14 @@ const enough = ({ full, part, eyes = false, since = 0 }) => !eyes && since < MOS
 
 /**
  * A place that was read off a part in the part's own pixels, by mistake.
- * @returns where that is in the full screenshot, or null when it can't be such a place
+ * @returns { places, sound }: where that is in the full screenshot, for each part it may have been
+ *   read off, and whether it is a sound place as it stands, within one of the parts
  */
 function readOff(parts, x, y) {
   const within = (p, dx, dy, slack) => x - dx >= -slack && y - dy >= -slack && x - dx <= p.w + slack && y - dy <= p.h + slack;
-  if (parts.some((p) => within(p, p.x, p.y, 12))) return null; // it is in one of them, as it should be
-  const p = parts.find((q) => within(q, RULER.left, RULER.top, 0));
-  return p ? { x: p.x + x - RULER.left, y: p.y + y - RULER.top } : null;
+  const others = parts.filter((p) => !within(p, p.x, p.y, 12));
+  const places = others.filter((p) => within(p, RULER.left, RULER.top, 0)).map((p) => ({ x: p.x + x - RULER.left, y: p.y + y - RULER.top }));
+  return { places, sound: others.length < parts.length };
 }
 
 module.exports = { LOOK, RULER, SEEN, imageTokens, textTokens, pictureSize, changes, cuts, enough, readOff };

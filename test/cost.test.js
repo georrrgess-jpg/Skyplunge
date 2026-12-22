@@ -332,7 +332,7 @@ test('a question that is turned down for how it is cached keeps its web search',
   chat.socket.create = async (body, how) => {
     if (!body.prompt_cache_options) return create(body, how);
     r.asides.push(body);
-    throw Object.assign(new Error('Something is not valid here'), { code: 'invalid_request_error', status: 400 });
+    throw Object.assign(new Error('Unknown parameter: prompt_cache_options'), { code: 'invalid_request_error', status: 400 });
   };
   r.chats.push('Four hundred.');
   r.say('What is the latest price of bitcoin?');
@@ -341,6 +341,22 @@ test('a question that is turned down for how it is cached keeps its web search',
   assert.ok(r.asides.at(-1).tools);
   assert.equal(chat.search, true);
   assert.deepEqual([...chat.thrift.refused], ['marks']);
+});
+
+test('a question that is turned down for another reason is sent twice at most', async (t) => {
+  for (const [q, wanted] of [['What is the latest price of bitcoin?', 'offered'], ['What is the capital of France?', 'on request']]) {
+    const r = rig(t), { chat } = r.talk;
+    chat.settings = { get: () => 'I am a teacher in Leeds. '.repeat(200) };
+    chat.socket.create = async (body) => {
+      r.asides.push(body);
+      throw Object.assign(new Error("Invalid 'input[0].content[0].text': string too long."), { code: 'invalid_request_error', status: 400, param: 'input' });
+    };
+    await assert.rejects(chat.ask(q), /too long/);
+    assert.equal(!!r.asides[0].tools, wanted === 'offered');
+    assert.equal(r.asides.length, 2, q);
+    assert.equal(chat.search, true);
+    assert.deepEqual([...chat.thrift.refused], []);
+  }
 });
 
 test('a guess is only proven by the kind of request it was made for', () => {
@@ -451,6 +467,67 @@ test('a click aimed with the pixels of a part does not land in the corner of the
   assert.equal(await run('click 90 60 | File menu\n'), 1); // meant and right
   assert.equal(await run('click 90 60\n'), 1); // nothing to go by
   assert.equal(await run('click 150 380 | Next page\n'), 1);
+});
+
+/** Two parts of the screen change, and the next click goes to a place that fits in both. */
+const twoParts = (t) => {
+  const r = desk(t);
+  const { click } = r.input;
+  let first = true;
+  r.input.click = async (x, y) => {
+    if (first) [[0.1, 0.45], [0.8, 0.8]].forEach(([px, py]) => r.paint(px, py, 0.05, 0.05));
+    first = false;
+    return click(x, y);
+  };
+  /** What is where: in the first part, in the second, and anywhere else. */
+  r.names = (one, two, other) => {
+    r.uia.nameAt = async (x, y) => [one, two][r.parts.findIndex((p) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h)] ?? other;
+  };
+  r.go = async (...replies) => {
+    r.script.push({ text: 'click 900 5 | A\n' }, ...replies.map((text) => ({ text })), { text: 'done ok\n' });
+    r.agent.send('book a table for two and tell me');
+    await r.idle();
+    assert.equal(r.parts.length, 2);
+    return r.log.filter((l) => l.startsWith('click')).length - 1;
+  };
+  return r;
+};
+
+test('a click aimed with the pixels of the second part is stopped as well', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', 'Save', 'File');
+  assert.equal(await r.go('click 60 40 | Save\n'), 0);
+  const { left, top } = sight.RULER, [, p] = r.parts;
+  assert.match(r.lastText(), new RegExp(`in the full screenshot that is ${p.x + 60 - left},${p.y + 40 - top}"?`));
+});
+
+test('when names do not tell which part a click was meant for, he looks again first', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', '', 'File');
+  assert.equal(await r.go('click 60 40 | Save\n', 'click 1000 570 | Save\n'), 1);
+  assert.deepEqual(r.kinds(), ['full', 'part', 'full', 'same']); // the whole picture, without being asked for it
+  assert.match(JSON.stringify(r.requests[2].input), /60,40 may be a place in one of the parts/);
+  const s = twoParts(t);
+  s.names('Status', '', 'File');
+  assert.equal(await s.go('click 60 40 | File menu\n'), 1); // meant and right
+});
+
+test('a stopped click is stopped again when it is repeated on the same screen', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', 'Save', 'File');
+  assert.equal(await r.go('click 60 40 | Save\n', 'click 60 40 | Save\n'), 0);
+  assert.deepEqual(r.kinds(), ['full', 'part', 'same', 'same']);
+});
+
+test('a place in one part may still have been read off another', async (t) => {
+  const r = twoParts(t);
+  r.names('Status', 'Save', 'File');
+  const [one, two] = [{ x: 40, y: 20, w: 200, h: 100 }, { x: 900, y: 600, w: 200, h: 100 }], shot = { w: 1248, h: 702 };
+  r.parts.push(one, two);
+  const { left, top } = sight.RULER;
+  await assert.rejects(r.agent.aimed({ x: 60, y: 40, label: 'Save' }, { shot, parts: r.parts }), new RegExp(`that is ${two.x + 60 - left},${two.y + 40 - top}$`));
+  await r.agent.aimed({ x: 60, y: 40, label: 'Status' }, { shot, parts: r.parts });
+  await r.agent.aimed({ x: 60, y: 40, label: 'Next' }, { shot, parts: r.parts }); // it is where it should be, and nothing speaks against it
 });
 
 test('a page that changed is always shown, even when its controls could be listed', async (t) => {
@@ -712,6 +789,75 @@ test('the total is told during a job too, without disturbing it', async (t) => {
   assert.equal(r.captions.at(-1), 'ok');
 });
 
+test('"how much did that cost?" is answered during a job too, and the job goes on', async (t) => {
+  for (const earlier of [true, false]) {
+    const r = desk(t, { usage: () => ({ input_tokens: 10000, output_tokens: 0 }) });
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    if (earlier) {
+      r.agent.send('write a letter to the council');
+      await r.idle();
+    }
+    const from = r.requests.length;
+    r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'done ok\n' });
+    r.agent.send('book a table for two and tell me');
+    await sleep(20);
+    r.say('How much did that cost?');
+    await sleep(10);
+    assert.ok(r.agent.running && !r.agent.interrupted);
+    assert.match(r.captions.at(-1), earlier ? /^I’m not done with this one yet\. The one before: that took one step and cost about 2 cents\. Since you woke me/ : /^I’m not done with this one yet\. Since you woke me/);
+    await r.idle();
+    assert.equal(r.requests.length - from, 2);
+    assert.equal(r.asides.length, 0);
+    assert.equal(r.captions.at(-1), 'ok');
+  }
+});
+
+test('a question about cost that only the model can place always comes with the figures', async (t) => {
+  const figures = /what Bob himself cost: I’m not done with this one yet\. The one before: that took one step and cost about 2 cents/;
+  // In the first reply, which still comes in after the question, and in a later one.
+  for (const [wish, q, wait] of [['find the cheapest flights to Paris', 'How much did that cost?', 20], ['book a table for two and tell me', 'How much was that?', 20], ['book a table for two and tell me', 'How much was that?', 100]]) {
+    const r = desk(t, { usage: () => ({ input_tokens: 10000, output_tokens: 0 }) });
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    r.agent.send('write a letter to the council');
+    await r.idle();
+    r.agent.forget();
+    r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'click 5 6 | B\n', ms: 60 }, { text: 'done ok\n' });
+    r.agent.send(wish);
+    await sleep(wait);
+    const from = r.requests.length;
+    r.say(q);
+    await r.idle();
+    const asked = r.requests.slice(from).map((x) => JSON.stringify(x.input)).find((x) => x.includes(q));
+    assert.match(asked, figures, `${wish} / ${q} / ${wait}`);
+  }
+  // After a question of his own, which only the model can go on with.
+  for (const q of ['How much have I spent so far?', 'How much did that cost?']) {
+    const r = desk(t);
+    spending({ talk: r.talk, agent: r.agent });
+    await r.talk.start();
+    r.script.push({ text: 'ask Which of the two shall I take?\n' });
+    r.agent.send('book a table for two and tell me');
+    await r.idle();
+    r.say(q);
+    await r.answered();
+    await r.idle();
+    assert.equal(r.requests.length, 2);
+    assert.match(r.lastText(), /what Bob himself cost: .*Since you woke me/, q);
+  }
+  // Long after the last request too, when "that" may be anything.
+  const r = desk(t), part = spending({ talk: r.talk, agent: r.agent });
+  await r.talk.start();
+  r.agent.send('write a letter to the council');
+  await r.idle();
+  part.last().at -= 11 * 60e3;
+  r.say('How much did that cost?');
+  await r.answered();
+  await r.idle();
+  assert.match(JSON.stringify([...r.requests, ...r.asides].map((x) => x.input)), /what Bob himself cost: Since you woke me/);
+});
+
 test('an unclear question about cost goes to the model, which then knows what he cost', async (t) => {
   for (const [wish, q, local] of [
     ['write a letter to the council', 'How much did you spend on that?', true],
@@ -770,6 +916,21 @@ test('moves old settings to the smart pace once, and never again', (t) => {
   assert.equal(open().get('pace'), 'fast');
   assert.deepEqual(open({}).pace(), PACES.smart);
   assert.equal(PACES.careful.tier, 'default');
+});
+
+test('the settings say which paces may answer more slowly', async (t) => {
+  const load = Module._load;
+  Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest));
+  t.after(() => {
+    Module._load = load;
+    delete require.cache[require.resolve('../src/main/settings')];
+  });
+  const { PACES } = require('../src/main/settings');
+  const page = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.js'), 'utf8');
+  for (const [name, { tier }] of Object.entries(PACES)) {
+    const [, text] = new RegExp(`\\b${name}: '([^']+)'`).exec(page.slice(page.indexOf('pace: {')));
+    assert.equal(/cheap/i.test(text) && /may answer more slowly/.test(text), tier !== 'fast', text);
+  }
 });
 
 test('everyday words of his are kept, and nothing private is', (t) => {
