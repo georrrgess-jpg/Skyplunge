@@ -1,0 +1,197 @@
+'use strict';
+// Drives the real app on a real Windows desktop with a scripted stand-in for
+// the model, so it needs no API key. Run: npm run smoke
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { clipboard, nativeImage } = require('electron');
+const backend = require('../src/main/input/win32');
+
+const OUT = path.join(__dirname, '..', 'test-output');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, info = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
+};
+
+const FORM = `
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form; $f.Text = 'Bob target'; $f.StartPosition = 'Manual'; $f.Left = 80; $f.Top = 120; $f.Width = 420; $f.Height = 260; $f.TopMost = $true
+$p = New-Object Windows.Forms.TextBox; $p.UseSystemPasswordChar = $true; $p.Left = 20; $p.Top = 20; $p.Width = 300
+$b = New-Object Windows.Forms.Button; $b.Text = 'Delete forever'; $b.Left = 20; $b.Top = 80; $b.Width = 200; $b.Height = 50
+$b.Add_Click({ $f.Text = 'Bob target CLICKED' })
+$f.Controls.Add($p); $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $p.Focus() })
+[Windows.Forms.Application]::Run($f)`;
+
+module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, setTyping, windows }) => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const watchdog = setTimeout(() => {
+    console.log('FAIL  timed out');
+    app.exit(1);
+  }, 100000);
+  const script = [];
+  socket.ready = async () => {};
+  socket.create = async (_body, { onDelta }) => {
+    const text = script.length ? script.shift() : 'done ok\n';
+    for (const part of text.match(/[\s\S]{1,9}/g)) {
+      onDelta('tool', part);
+      await sleep(2);
+    }
+    return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
+  };
+  const captions = [];
+  let approvals = [], approve = false;
+  talk.on('caption', (c) => captions.push(c));
+  talk.on('approval', (a) => {
+    if (!a) return;
+    approvals.push(a.question);
+    setTimeout(() => agent.answer(approve), 150);
+  });
+  const run = async (...replies) => {
+    script.push(...replies);
+    talk.submit('scripted test request');
+    await sleep(50);
+    while (agent.running) await sleep(15);
+  };
+
+  try {
+    settings.set({ onboarded: true });
+    await sleep(2500);
+    windows().settingsWindow?.close();
+    await wake({ keyboard: true });
+    setTyping(false);
+    await sleep(500);
+
+    // Pointer precision across the whole screen
+    const b = eyes.physicalBounds(eyes.current());
+    let worst = 0;
+    for (const [fx, fy] of [[0.01, 0.01], [0.5, 0.5], [0.33, 0.77], [0.99, 0.98]]) {
+      const x = Math.round(b.x + b.width * fx), y = Math.round(b.y + b.height * fy);
+      backend.moveTo(x, y);
+      await sleep(20);
+      const p = backend.cursor();
+      worst = Math.max(worst, Math.abs(p.x - x), Math.abs(p.y - y));
+    }
+    input.expected = backend.cursor();
+    input.lastUserAt = 0;
+    check('mouse lands on the exact pixel', worst <= 1, `off by ${worst}px on ${b.width}x${b.height}`);
+
+    // Screen
+    let t = Date.now();
+    const shot = await eyes.grab();
+    const firstGrab = Date.now() - t;
+    t = Date.now();
+    for (let i = 0; i < 10; i++) await eyes.grab();
+    const image = nativeImage.createFromDataURL(shot.dataUrl);
+    fs.writeFileSync(path.join(OUT, 'what-bob-sees.jpg'), image.toJPEG(90));
+    check('live screen stream', eyes.live !== null && image.getSize().width === shot.w, `first ${firstGrab} ms, then ${(Date.now() - t) / 10} ms each`);
+
+    // Apps, typing, unicode
+    await apps.load();
+    check('finds installed apps', apps.list.length > 7, `${apps.list.length} apps`);
+    const text = 'Hello from Bob! Café, naïve, 25°, “quotes”, 日本, 🙂';
+    clipboard.clear();
+    t = Date.now();
+    await run('open notepad\n', `type ${text}\\nSecond line\nkey ctrl+a ctrl+c\ndone Typed it.\n`);
+    await sleep(300);
+    const got = clipboard.readText().replace(/\r\n?/g, '\n');
+    check('opens Notepad and types any text', got === `${text}\nSecond line`, `${Date.now() - t} ms, got ${JSON.stringify(got)}`);
+    check('sees open windows', input.listWindows().some((w) => /notepad/i.test(w.title)), input.listWindows().map((w) => w.title).join(' | '));
+
+    // What is under the pointer, and the approval gate
+    const ps = spawn('powershell.exe', ['-NoProfile', '-Command', FORM], { windowsHide: true, stdio: 'ignore' });
+    for (let i = 0; i < 80 && !input.listWindows().some((w) => w.title === 'Bob target'); i++) await sleep(100);
+    await sleep(700);
+    const target = input.listWindows().find((w) => /^Bob target/.test(w.title));
+    check('test window is up', target);
+    if (target) {
+      input.focusWindow(target.id);
+      await sleep(300);
+      check('brings a window to the front', /^Bob target/.test(input.foregroundTitle()), input.foregroundTitle());
+      check('recognises a password box', await uia.focusedIsPassword());
+      const bx = 80 + 8 + 20 + 100, by = 120 + 31 + 80 + 25;
+      const name = await uia.nameAt(bx, by);
+      check('reads the real button name', name === 'Delete forever', name);
+      const sx = Math.round(((bx - b.x) / b.width) * shot.w), sy = Math.round(((by - b.y) / b.height) * shot.h);
+      const title = () => input.listWindows().find((w) => /^Bob target/.test(w.title))?.title;
+
+      await run('type hunter2\ndone Typed the password.\n', 'done Stopped.\n');
+      check('refuses to type passwords', /password field/.test(agent.lastReport) || captions.at(-1)?.text === 'Stopped.', agent.lastReport);
+
+      approve = false;
+      approvals = [];
+      await run(`click ${sx} ${sy} blue button\n`, 'done Okay.\n');
+      check('asks before a risky click, even when mislabelled', approvals.length === 1 && title() === 'Bob target', approvals[0]);
+      approve = true;
+      await run(`confirm Delete it?\nclick ${sx} ${sy} blue button\ndone Deleted.\n`);
+      await sleep(250);
+      check('clicks once approved, asking only once', approvals.length === 2 && title() === 'Bob target CLICKED', `${title()}, ${approvals.length} questions`);
+    }
+    ps.kill();
+    await sleep(400);
+
+    // Double Escape, pressed the way a person would
+    let stoppedAt = 0;
+    script.push('wait 9000\nmove 200 200\n');
+    talk.submit('something slow');
+    await sleep(500);
+    talk.once('caption', () => (stoppedAt = Date.now()));
+    for (let i = 0; i < 2; i++) {
+      backend.keyEvent('esc', true);
+      await sleep(45);
+      backend.keyEvent('esc', false);
+      await sleep(90);
+    }
+    const pressed = Date.now() - 135;
+    await sleep(250);
+    check('Esc Esc stops everything', stoppedAt && !agent.running, `${stoppedAt - pressed} ms after the second press`);
+
+    // The user grabs the mouse mid-move
+    let yielded = false;
+    talk.on('state', (s) => (yielded ||= s.state === 'yielding'));
+    input.speed = 'slow';
+    backend.moveTo(b.x + 100, b.y + 400);
+    input.expected = backend.cursor();
+    input.lastUserAt = 0;
+    script.push(`click ${shot.w - 200} ${shot.h - 200} far away\ntype should not appear\n`, 'done Resumed.\n');
+    talk.submit('go');
+    await sleep(330);
+    backend.moveTo(b.x + 150, b.y + 700);
+    while (agent.running) await sleep(20);
+    check('gives way when you take the mouse', yielded && /took the mouse/.test(agent.lastReport + captions.map((c) => c.text)) | yielded, `yielded ${yielded}`);
+    input.speed = 'fast';
+
+    // Bob must not see himself. Then unprotect him for the photo album.
+    talk.emit('approval', { question: 'Send “Running ten minutes late, sorry!” to Dana?' });
+    talk.setState('asking');
+    talk.emit('draw', { op: 'circle', x: 300, y: 300, r: 40, label: 'Click here first', shot });
+    await sleep(1200);
+    const px = (img, x, y) => {
+      const { width } = img.getSize(), d = img.toBitmap(), i = (y * width + x) * 4;
+      return [d[i + 2], d[i + 1], d[i]];
+    };
+    const hidden = nativeImage.createFromDataURL((await eyes.grab()).dataUrl);
+    const { island, overlay } = windows();
+    island.setContentProtection(false);
+    overlay.setContentProtection(false);
+    await sleep(900);
+    const shown = nativeImage.createFromDataURL((await eyes.grab()).dataUrl);
+    const at = [Math.round(shot.w / 2 + 60), Math.round(shot.h * (16 / (b.height)))];
+    const diff = px(hidden, ...at).reduce((s, v, i) => s + Math.abs(v - px(shown, ...at)[i]), 0);
+    check('Bob is invisible in his own screenshots', diff > 40, `pixel under the bar ${px(hidden, ...at)} vs ${px(shown, ...at)}`);
+    fs.writeFileSync(path.join(OUT, 'hidden-from-capture.jpg'), hidden.toJPEG(90));
+    fs.writeFileSync(path.join(OUT, 'bob-on-windows.png'), (await eyes.full()).toPNG());
+
+    // Key storage
+    settings.setKey('sk-test-abcdefghijklmnopqrstuvwxyz');
+    const raw = fs.readFileSync(settings.file, 'utf8');
+    check('the API key is encrypted on disk', !raw.includes('abcdefghij') && settings.secret.length > 40);
+    settings.clearKey();
+  } catch (e) {
+    check('no unexpected errors', false, e.stack);
+  }
+  clearTimeout(watchdog);
+  console.log(`${results.filter(Boolean).length}/${results.length} passed`);
+  app.exit(results.every(Boolean) ? 0 : 1);
+};

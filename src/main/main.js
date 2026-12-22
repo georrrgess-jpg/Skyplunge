@@ -1,0 +1,373 @@
+'use strict';
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, nativeImage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+
+const { Settings } = require('./settings');
+const { Input } = require('./input');
+const { Screen } = require('./screen');
+const { Apps } = require('./apps');
+const { Uia } = require('./uia');
+const { ResponsesSocket, checkKey } = require('./openai');
+const { Agent } = require('./agent');
+const { Session } = require('./session');
+
+const ROOT = path.join(__dirname, '..', '..');
+const ISLAND = { width: 600, height: 460 };
+const isWin = process.platform === 'win32';
+
+if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
+if (!app.requestSingleInstanceLock()) app.quit();
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep the hidden capture page awake
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+
+let settings, input, eyes, apps, uia, socket, agent, talk, tray;
+let island, overlay, capture, settingsWindow;
+let islandRect = null, hovering = false, typing = false, voice = true;
+let previousFocus = null;
+
+const send = (win, channel, data) => win && !win.isDestroyed() && win.webContents.send(channel, data);
+
+// ---------------------------------------------------------------- windows ---
+function serveFiles() {
+  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), assets: path.join(ROOT, 'assets') };
+  protocol.handle('bob', (req) => {
+    const parts = decodeURIComponent(new URL(req.url).pathname).split('/').filter(Boolean);
+    const mount = mounts[parts[0]];
+    const base = mount || path.join(ROOT, 'src', 'renderer');
+    const file = path.normalize(path.join(base, ...(mount ? parts.slice(1) : parts)));
+    if (!file.startsWith(base + path.sep)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+}
+
+function makeWindow(page, options) {
+  const win = new BrowserWindow({
+    show: false,
+    ...options,
+    webPreferences: { preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
+  win.loadURL(`bob://app/${page}.html`);
+  return win;
+}
+
+const FLOATING = { frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: false, alwaysOnTop: true, backgroundColor: '#00000000' };
+
+function createIsland() {
+  island = makeWindow('island', { ...FLOATING, ...ISLAND, title: 'Bob' });
+  island.setAlwaysOnTop(true, 'screen-saver', 2);
+  island.setContentProtection(true); // invisible to screen capture, so Bob never sees himself
+  island.setIgnoreMouseEvents(true);
+  placeIsland();
+  island.on('blur', () => typing && !agent.running && setTyping(false, { refocus: false }));
+}
+
+function createOverlay() {
+  const d = eyes.current();
+  overlay = makeWindow('overlay', { ...FLOATING, ...overlayBounds(d), title: 'Bob overlay' });
+  overlay.setAlwaysOnTop(true, 'screen-saver', 1);
+  overlay.setContentProtection(true);
+  overlay.setIgnoreMouseEvents(true);
+}
+
+// One pixel short of full screen, so Windows doesn't treat it as a full-screen app.
+const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height - 1 });
+
+function placeIsland() {
+  const { bounds } = eyes.current();
+  island.setBounds({ x: Math.round(bounds.x + (bounds.width - ISLAND.width) / 2), y: bounds.y, ...ISLAND });
+}
+
+function placeAll() {
+  if (!island || island.isDestroyed()) return;
+  placeIsland();
+  overlay.setBounds(overlayBounds(eyes.current()));
+}
+
+function openSettings() {
+  if (settingsWindow && !settingsWindow.isDestroyed()) return settingsWindow.show(), settingsWindow.focus();
+  settingsWindow = makeWindow('settings', {
+    width: 940, height: 680, minWidth: 780, minHeight: 540, title: 'Bob settings', backgroundColor: '#16120e',
+    icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
+    ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#b8a994', height: 40 } } : {}),
+  });
+  settingsWindow.once('ready-to-show', () => settingsWindow.show());
+}
+
+// ------------------------------------------------------------- pointer hit ---
+// The island window is larger than what you see. It only accepts the mouse
+// while the user's own pointer is on the visible part; Bob's clicks pass through.
+function trackPointer() {
+  if (!islandRect || island.isDestroyed()) return;
+  const p = screen.getCursorScreenPoint();
+  const b = island.getBounds();
+  const x = p.x - b.x, y = p.y - b.y;
+  const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + islandRect.height;
+  const mine = agent.running && !agent.approval && input.userIdleFor() > 1500;
+  const next = on && !mine;
+  if (next !== hovering) {
+    hovering = next;
+    island.setIgnoreMouseEvents(!next);
+    send(island, 'hover', next);
+  }
+  if (talk.active) {
+    const d = eyes.current().bounds;
+    send(island, 'look', { x: ((p.x - (d.x + d.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
+  }
+}
+
+// ---------------------------------------------------------------- session ---
+const sendMode = () => send(island, 'mode', { typing, voice, muted: talk.muted });
+const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted, deviceId: settings.get('micId') });
+
+function setTyping(on, { refocus = true } = {}) {
+  if (typing === on) return;
+  typing = on;
+  if (on) {
+    previousFocus = input.foreground();
+    island.setFocusable(true);
+    island.focus();
+  } else {
+    island.setFocusable(false);
+    if (refocus && previousFocus) input.focusWindow(previousFocus);
+    previousFocus = null;
+  }
+  island.setAlwaysOnTop(true, 'screen-saver', 2); // changing focusability can drop this
+  sendMode();
+}
+
+async function wake({ keyboard = false } = {}) {
+  if (!settings.key()) return openSettings();
+  if (talk.active) return;
+  eyes.followCursor();
+  placeAll();
+  talk.muted = false;
+  voice = !keyboard;
+  const started = talk.start({ voice });
+  sendMode();
+  updateMic();
+  if (keyboard) setTyping(true);
+  await started;
+}
+
+function rest() {
+  setTyping(false);
+  talk.end();
+  updateMic();
+  sendMode();
+}
+
+const toggle = () => (talk.active ? rest() : wake());
+
+async function saveScreenshot() {
+  const image = await eyes.full();
+  const dir = path.join(app.getPath('pictures'), 'Bob');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toLocaleString('sv').replace(/[: ]/g, '-');
+  const file = path.join(dir, `Screenshot ${stamp}.png`);
+  fs.writeFileSync(file, image.toPNG());
+  clipboard.writeImage(image);
+  return file;
+}
+
+function toOverlay(p) {
+  const d = isWin ? screen.screenToDipPoint({ x: Math.round(p.x), y: Math.round(p.y) }) : { x: p.x / eyes.current().scaleFactor, y: p.y / eyes.current().scaleFactor };
+  const b = overlay.getBounds();
+  return { x: d.x - b.x, y: d.y - b.y };
+}
+
+function wire() {
+  talk.on('state', (s) => {
+    send(island, 'state', s);
+    send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
+    tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
+  });
+  for (const ch of ['hearing', 'transcript', 'approval', 'cost']) talk.on(ch, (v) => send(island, ch, v));
+  talk.on('caption', (c) => send(island, 'caption', { ...c, speak: settings.get('speakReplies') && ['done', 'ask', 'say'].includes(c.kind) }));
+  talk.on('clear', () => send(overlay, 'clear'));
+  talk.on('draw', (d) => {
+    const display = screen.getAllDisplays().find((x) => x.id === d.shot.displayId) || eyes.current();
+    if (overlay.getBounds().x !== display.bounds.x || overlay.getBounds().y !== display.bounds.y) overlay.setBounds(overlayBounds(display));
+    const kx = display.bounds.width / d.shot.w, ky = display.bounds.height / d.shot.h;
+    send(overlay, 'draw', { op: d.op, label: d.label, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx });
+  });
+  input.on('glide', (g) => {
+    if (hovering) {
+      hovering = false;
+      send(island, 'hover', false);
+    }
+    island.setIgnoreMouseEvents(true); // Bob may need to click something underneath his own bar
+    send(overlay, 'glide', { ...toOverlay(g), ms: g.ms });
+  });
+  input.on('click', (c) => send(overlay, 'click', toOverlay(c)));
+
+  const from = (win, fn) => (e, data) => e.sender === win()?.webContents && fn(data);
+  const onIsland = (ch, fn) => ipcMain.on(`island:${ch}`, from(() => island, fn));
+  const onCapture = (ch, fn) => ipcMain.on(`mic:${ch}`, from(() => capture, fn));
+
+  onIsland('ready', () => {
+    send(island, 'settings', settings.view());
+    send(island, 'state', { state: talk.state && talk.active ? talk.state : 'off', detail: '' });
+    sendMode();
+    island.showInactive();
+  });
+  onIsland('rect', (r) => (islandRect = r));
+  onIsland('face', () => !talk.active && wake());
+  onIsland('end', rest);
+  onIsland('stop', () => talk.stopEverything());
+  onIsland('settings', openSettings);
+  onIsland('answer', (yes) => agent.answer(yes === true));
+  onIsland('speaking', (on) => send(capture, 'duck', on));
+  onIsland('mic', () => {
+    if (!voice) voice = true;
+    else talk.muted = !talk.muted;
+    if (!talk.muted) talk.setVoice(true);
+    updateMic();
+    sendMode();
+  });
+  onIsland('keys', () => setTyping(!typing));
+  onIsland('submit', (text) => {
+    // Give the keyboard back to the user's app before Bob starts using it.
+    if (previousFocus) input.focusWindow(previousFocus);
+    setTyping(false);
+    talk.submit(String(text).slice(0, 4000));
+  });
+
+  onCapture('audio', (pcm) => talk.audio(pcm));
+  onCapture('start', () => talk.speechStart());
+  onCapture('end', (valid) => talk.speechEnd(valid));
+  onCapture('level', (l) => {
+    send(island, 'level', l);
+    send(settingsWindow, 'level', l);
+  });
+  onCapture('error', (message) => talk.active && send(island, 'caption', { kind: 'error', text: message }));
+  ipcMain.on('overlay:ready', () => {
+    send(overlay, 'settings', settings.view());
+    overlay.showInactive();
+  });
+}
+
+// --------------------------------------------------------------- settings ---
+function registerShortcut(accel) {
+  globalShortcut.unregisterAll();
+  try {
+    return globalShortcut.register(accel, toggle);
+  } catch {
+    return false;
+  }
+}
+
+function broadcastSettings() {
+  for (const w of [island, overlay, settingsWindow]) send(w, 'settings', settings.view());
+}
+
+function wireSettings() {
+  const handle = (name, fn) =>
+    ipcMain.handle(`settings:${name}`, (e, data) => {
+      if (e.sender !== settingsWindow?.webContents) throw new Error('not allowed');
+      return fn(data);
+    });
+  handle('get', () => ({ ...settings.view(), version: app.getVersion() }));
+  handle('set', (patch) => {
+    if (patch.shortcut && patch.shortcut !== settings.get('shortcut') && !registerShortcut(patch.shortcut)) {
+      registerShortcut(settings.get('shortcut'));
+      return { error: 'Another app already uses that shortcut.' };
+    }
+    settings.set(patch);
+    input.speed = settings.get('mouse');
+    if ('budget' in patch) agent.limit = Math.max(agent.spent, settings.get('budget'));
+    if ('launchAtLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.get('launchAtLogin') });
+    if ('micId' in patch) updateMic();
+    broadcastSettings();
+    return { ok: true };
+  });
+  handle('key', async (key) => {
+    const value = String(key || '').trim();
+    if (!/^sk-[\w-]{20,}$/.test(value)) return { ok: false, message: 'That doesn’t look like an OpenAI key. It starts with “sk-”.' };
+    const result = await checkKey(value);
+    if (!result.ok) return result;
+    try {
+      settings.setKey(value);
+    } catch (e) {
+      return { ok: false, message: e.message };
+    }
+    socket.close();
+    broadcastSettings();
+    return { ok: true };
+  });
+  handle('clearKey', () => {
+    settings.clearKey();
+    rest();
+    socket.close();
+    broadcastSettings();
+  });
+  handle('wake', () => {
+    settings.set({ onboarded: true });
+    settingsWindow.close();
+    return wake();
+  });
+  handle('keysPage', () => shell.openExternal('https://platform.openai.com/api-keys'));
+}
+
+// ------------------------------------------------------------------- boot ---
+app.on('second-instance', () => (settings?.key() ? wake() : openSettings()));
+app.on('window-all-closed', () => {});
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  input?.releaseAll();
+});
+
+app.whenReady().then(async () => {
+  app.setAppUserModelId('com.skyplunge.bob');
+  serveFiles();
+  // Microphone for Bob's own pages; the screen only for the hidden capture page.
+  const allowed = (wc, permission) =>
+    !!wc && wc.getURL().startsWith('bob://app/') && (permission === 'media' || (permission === 'display-capture' && wc === capture?.webContents));
+  electronSession.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
+  electronSession.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
+
+  settings = new Settings();
+  input = new Input();
+  eyes = new Screen();
+  apps = new Apps();
+  uia = new Uia();
+  socket = new ResponsesSocket(() => settings.key());
+  agent = new Agent({ socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
+  talk = new Session({ agent, socket, screen: eyes, input, apps, settings, saveScreenshot });
+
+  wire();
+  wireSettings();
+  capture = makeWindow('capture', { width: 320, height: 200, skipTaskbar: true, focusable: false });
+  eyes.attach(capture);
+  createIsland();
+  createOverlay();
+  setInterval(trackPointer, 50);
+  screen.on('display-metrics-changed', () => {
+    eyes.live = null;
+    placeAll();
+  });
+  screen.on('display-removed', placeAll);
+
+  const icon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png')).resize({ width: 32, height: 32 });
+  tray = new Tray(icon);
+  tray.setToolTip('Bob is resting');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Wake / rest', click: toggle },
+    { label: 'Type to Bob', click: () => (talk.active ? setTyping(true) : wake({ keyboard: true })) },
+    { label: 'Settings', click: openSettings },
+    { type: 'separator' },
+    { label: 'Quit Bob', click: () => app.quit() },
+  ]));
+  tray.on('click', toggle);
+
+  registerShortcut(settings.get('shortcut'));
+  apps.load();
+  if (!settings.key() || !settings.get('onboarded')) openSettings();
+  if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ app, settings, input, eyes, apps, uia, socket, agent, talk, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow }) });
+});

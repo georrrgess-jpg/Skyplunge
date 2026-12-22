@@ -1,0 +1,147 @@
+'use strict';
+// The live view of the desktop. A hidden window keeps a continuous capture
+// stream open, so "take a screenshot" just means "copy the newest frame".
+const { screen, desktopCapturer, ipcMain, nativeImage } = require('electron');
+
+class Screen {
+  constructor() {
+    this.pending = new Map();
+    this.next = 1;
+    this.chosen = null;
+    ipcMain.on('capture:reply', (e, { id, ok, value }) => {
+      if (e.sender !== this.window?.webContents) return;
+      const p = this.pending.get(id);
+      if (!p) return;
+      this.pending.delete(id);
+      clearTimeout(p.timer);
+      ok ? p.resolve(value) : p.reject(new Error(value));
+    });
+  }
+
+  attach(window) {
+    this.window = window;
+  }
+
+  call(method, args = {}, timeout = 6000) {
+    return new Promise((resolve, reject) => {
+      const id = this.next++;
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`screen ${method} timed out`));
+      }, timeout);
+      this.pending.set(id, { resolve, reject, timer });
+      this.window.webContents.send('capture:call', { id, method, args });
+    });
+  }
+
+  displays() {
+    return screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+  }
+
+  use(index) {
+    const all = this.displays();
+    if (!all[index - 1]) throw new Error(`there are ${all.length} monitors`);
+    this.chosen = all[index - 1].id;
+  }
+
+  /** Called when the user starts a request: look where they are working. */
+  followCursor() {
+    this.chosen = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
+  }
+
+  current() {
+    const all = this.displays();
+    return all.find((d) => d.id === this.chosen) || screen.getPrimaryDisplay();
+  }
+
+  physicalBounds(display) {
+    if (process.platform === 'win32') return screen.dipToScreenRect(null, display.bounds);
+    const { x, y, width, height } = display.bounds, s = display.scaleFactor;
+    return { x: x * s, y: y * s, width: width * s, height: height * s };
+  }
+
+  async ensure(display = this.current()) {
+    if (this.live === display.id) return;
+    if (this.opening?.id === display.id) return this.opening.promise;
+    const promise = (async () => {
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+      const source = sources.find((s) => s.display_id === String(display.id)) || sources[Math.max(0, this.displays().findIndex((d) => d.id === display.id))] || sources[0];
+      if (!source) throw new Error('no screen to capture');
+      const p = this.physicalBounds(display);
+      await this.call('open', { sourceId: source.id, width: p.width, height: p.height });
+      this.live = display.id;
+    })();
+    this.opening = { id: display.id, promise };
+    try {
+      await promise;
+    } finally {
+      this.opening = null;
+    }
+  }
+
+  async release() {
+    this.live = null;
+    if (this.window && !this.window.isDestroyed()) await this.call('close').catch(() => {});
+  }
+
+  target(display) {
+    const p = this.physicalBounds(display);
+    const w = Math.min(p.width, p.width > 2000 ? 1600 : 1280);
+    return { w: Math.round(w), h: Math.round((w * p.height) / p.width), bounds: p };
+  }
+
+  async grab() {
+    const display = this.current();
+    const { w, h, bounds } = this.target(display);
+    const all = this.displays();
+    const base = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
+    try {
+      await this.ensure(display);
+      const bytes = await this.call('frame', { w, h });
+      return { ...base, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
+    } catch (e) {
+      console.error('Live capture failed, using a still:', e.message);
+      this.live = null;
+      const image = await this.still(display, w, h);
+      return { ...base, dataUrl: `data:image/jpeg;base64,${image.toJPEG(82).toString('base64')}` };
+    }
+  }
+
+  async still(display = this.current(), w, h) {
+    const p = this.physicalBounds(display);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w || p.width, height: h || p.height } });
+    const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
+    if (!source || source.thumbnail.isEmpty()) throw new Error("Bob can't see your screen.");
+    return source.thumbnail;
+  }
+
+  /** Full-resolution PNG for "take a screenshot". */
+  async full() {
+    try {
+      await this.ensure();
+      return nativeImage.createFromBuffer(Buffer.from(await this.call('png')));
+    } catch {
+      return this.still();
+    }
+  }
+
+  async crop(shot, { x, y, w, h }) {
+    const bytes = await this.call('crop', { x: x / shot.w, y: y / shot.h, w: w / shot.w, h: h / shot.h });
+    return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+  }
+
+  /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
+  async settle(options) {
+    await this.call('settle', options, (options.max || 1000) + 1500).catch(() => {});
+  }
+
+  toPhysical(shot, x, y) {
+    const b = shot.bounds;
+    return {
+      x: Math.min(b.x + b.width - 1, b.x + ((x + 0.5) / shot.w) * b.width),
+      y: Math.min(b.y + b.height - 1, b.y + ((y + 0.5) / shot.h) * b.height),
+    };
+  }
+}
+
+module.exports = { Screen };

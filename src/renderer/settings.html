@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Bob settings</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <aside>
+    <div class="drag"></div>
+    <canvas id="bob"></canvas>
+    <h1 id="hello">Hi, I’m Bob.</h1>
+    <p id="intro">Tell me what you want done and I’ll do it on your screen while you watch.</p>
+    <button class="primary" id="wake" disabled>Wake Bob</button>
+    <p class="keys"><kbd id="combo"></kbd> wakes or rests me<br><kbd>Esc</kbd> <kbd>Esc</kbd> stops me instantly</p>
+  </aside>
+
+  <main>
+    <div class="drag"></div>
+    <section>
+      <h2>OpenAI key</h2>
+      <form id="keyForm">
+        <div class="field">
+          <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI API key">
+          <button class="secondary" id="saveKey">Save key</button>
+        </div>
+        <p class="note" id="keyNote">Encrypted on this PC and sent only to OpenAI. <button type="button" class="link" id="getKey">Get a key</button></p>
+      </form>
+    </section>
+
+    <section>
+      <h2>Voice</h2>
+      <label class="line"><span>Microphone</span><select id="micId"></select></label>
+      <label class="line"><span>Read replies aloud<small>Uses a voice built into Windows, at no cost</small></span><input type="checkbox" class="switch" id="speakReplies"></label>
+    </section>
+
+    <section>
+      <h2>How I work</h2>
+      <div class="line"><span>Pace<small id="paceHelp"></small></span>
+        <div class="seg" id="pace" role="radiogroup" aria-label="Pace"><button data-v="fast">Fast</button><button data-v="careful">Careful</button><button data-v="saver">Saver</button></div></div>
+      <div class="line"><span>Mouse speed</span>
+        <div class="seg" id="mouse" role="radiogroup" aria-label="Mouse speed"><button data-v="slow">Slow</button><button data-v="balanced">Balanced</button><button data-v="fast">Fast</button><button data-v="instant">Instant</button></div></div>
+      <div class="line"><span>Ask before acting<small id="approvalHelp"></small></span>
+        <div class="seg" id="approval" role="radiogroup" aria-label="Ask before acting"><button data-v="risky">Risky steps</button><button data-v="always">Every step</button><button data-v="never">Never</button></div></div>
+      <label class="line"><span>Check in after spending<small>Per session. I pause and ask before going over</small></span>
+        <span class="money">$<input id="budget" type="number" min="0.1" max="100" step="0.25"></span></label>
+      <label class="stack"><span>Anything I should always know?</span>
+        <textarea id="instructions" rows="3" maxlength="2000" placeholder="I use Spotify for music. Keep emails short."></textarea></label>
+    </section>
+
+    <section>
+      <h2>Look and launch</h2>
+      <div class="line"><span>Colour</span><div class="swatches" id="accent"></div></div>
+      <div class="line"><span>Wake shortcut</span><button class="secondary" id="shortcut"></button></div>
+      <label class="line"><span>Start with Windows</span><input type="checkbox" class="switch" id="launchAtLogin"></label>
+    </section>
+    <p class="note" id="version"></p>
+  </main>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

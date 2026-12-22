@@ -1,0 +1,183 @@
+'use strict';
+// Windows input through user32.dll. No helper process, so a click costs
+// microseconds. Coordinates are physical pixels on the virtual desktop.
+const koffi = require('koffi');
+
+const user32 = koffi.load('user32.dll');
+const kernel32 = koffi.load('kernel32.dll');
+
+const POINT = koffi.struct('BOB_POINT', { x: 'int32', y: 'int32' });
+const SendInput = user32.func('uint32 __stdcall SendInput(uint32 count, void *inputs, int size)');
+const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ BOB_POINT *p)');
+const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int i)');
+const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int vk)');
+const MapVirtualKeyW = user32.func('uint32 __stdcall MapVirtualKeyW(uint32 code, uint32 type)');
+const GetForegroundWindow = user32.func('intptr __stdcall GetForegroundWindow()');
+const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr hwnd)');
+const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _Out_ uint16 *buf, int max)');
+const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr hwnd)');
+const IsIconic = user32.func('bool __stdcall IsIconic(intptr hwnd)');
+const ShowWindow = user32.func('bool __stdcall ShowWindow(intptr hwnd, int cmd)');
+const GetWindowLongW = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, int index)');
+const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr hwnd, _Out_ uint32 *pid)');
+const GetWindow = user32.func('intptr __stdcall GetWindow(intptr hwnd, uint32 cmd)');
+const GetTopWindow = user32.func('intptr __stdcall GetTopWindow(intptr hwnd)');
+const GetCurrentProcessId = kernel32.func('uint32 __stdcall GetCurrentProcessId()');
+
+const INPUT_SIZE = 40; // sizeof(INPUT) on 64-bit Windows
+const MOUSE = { MOVE: 0x1, LDOWN: 0x2, LUP: 0x4, RDOWN: 0x8, RUP: 0x10, MDOWN: 0x20, MUP: 0x40, WHEEL: 0x800, HWHEEL: 0x1000, VDESK: 0x4000, ABS: 0x8000 };
+const KEY = { EXTENDED: 0x1, UP: 0x2, UNICODE: 0x4 };
+
+function mouseInput(buf, i, flags, dx = 0, dy = 0, data = 0) {
+  const o = i * INPUT_SIZE;
+  buf.writeUInt32LE(0, o);
+  buf.writeInt32LE(dx, o + 8);
+  buf.writeInt32LE(dy, o + 12);
+  buf.writeInt32LE(data, o + 16);
+  buf.writeUInt32LE(flags, o + 20);
+}
+
+function keyInput(buf, i, vk, scan, flags) {
+  const o = i * INPUT_SIZE;
+  buf.writeUInt32LE(1, o);
+  buf.writeUInt16LE(vk, o + 8);
+  buf.writeUInt16LE(scan, o + 10);
+  buf.writeUInt32LE(flags, o + 12);
+}
+
+function send(buf) {
+  const n = buf.length / INPUT_SIZE;
+  if (SendInput(n, buf, INPUT_SIZE) !== n) {
+    throw new Error('Windows blocked that input. The window in front may be running as administrator.');
+  }
+}
+
+const VK = {
+  ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5b, meta: 0x5b, cmd: 0x5b, super: 0x5b,
+  enter: 0x0d, return: 0x0d, tab: 0x09, esc: 0x1b, escape: 0x1b, space: 0x20, backspace: 0x08,
+  delete: 0x2e, del: 0x2e, insert: 0x2d, home: 0x24, end: 0x23, pageup: 0x21, pgup: 0x21, pagedown: 0x22, pgdn: 0x22,
+  up: 0x26, down: 0x28, left: 0x25, right: 0x27, arrowup: 0x26, arrowdown: 0x28, arrowleft: 0x25, arrowright: 0x27,
+  capslock: 0x14, printscreen: 0x2c, menu: 0x5d, apps: 0x5d,
+  volumemute: 0xad, volumedown: 0xae, volumeup: 0xaf, nexttrack: 0xb0, prevtrack: 0xb1, playpause: 0xb3,
+  ';': 0xba, '=': 0xbb, plus: 0xbb, ',': 0xbc, '-': 0xbd, minus: 0xbd, '.': 0xbe, '/': 0xbf, '`': 0xc0, '[': 0xdb, '\\': 0xdc, ']': 0xdd, "'": 0xde,
+};
+for (let i = 1; i <= 24; i++) VK['f' + i] = 0x6f + i;
+const EXTENDED = new Set([0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2d, 0x2e, 0x5b, 0x5d, 0xad, 0xae, 0xaf, 0xb0, 0xb1, 0xb3]);
+
+function vkFor(name) {
+  if (VK[name] !== undefined) return VK[name];
+  if (/^[a-z0-9]$/.test(name)) return name.toUpperCase().charCodeAt(0);
+  throw new Error(`unknown key "${name}"`);
+}
+
+function moveTo(x, y) {
+  const left = GetSystemMetrics(76), top = GetSystemMetrics(77);
+  const w = GetSystemMetrics(78), h = GetSystemMetrics(79);
+  const buf = Buffer.alloc(INPUT_SIZE);
+  // +0.5 lands in the middle of the target pixel after Windows rounds down.
+  const nx = Math.floor(((x - left + 0.5) * 65536) / w), ny = Math.floor(((y - top + 0.5) * 65536) / h);
+  mouseInput(buf, 0, MOUSE.MOVE | MOUSE.ABS | MOUSE.VDESK, nx, ny);
+  send(buf);
+}
+
+const BUTTONS = { left: [MOUSE.LDOWN, MOUSE.LUP], right: [MOUSE.RDOWN, MOUSE.RUP], middle: [MOUSE.MDOWN, MOUSE.MUP] };
+
+function button(name, down) {
+  const buf = Buffer.alloc(INPUT_SIZE);
+  mouseInput(buf, 0, BUTTONS[name][down ? 0 : 1]);
+  send(buf);
+}
+
+function wheel(notches, horizontal) {
+  const buf = Buffer.alloc(INPUT_SIZE);
+  // Positive means down or right for us; Windows wheel-up is positive.
+  mouseInput(buf, 0, horizontal ? MOUSE.HWHEEL : MOUSE.WHEEL, 0, 0, Math.round((horizontal ? notches : -notches) * 120));
+  send(buf);
+}
+
+function keyEvent(name, down) {
+  const vk = vkFor(name);
+  const buf = Buffer.alloc(INPUT_SIZE);
+  keyInput(buf, 0, vk, MapVirtualKeyW(vk, 0), (down ? 0 : KEY.UP) | (EXTENDED.has(vk) ? KEY.EXTENDED : 0));
+  send(buf);
+}
+
+// Types any text, including emoji and accents, whatever the keyboard layout.
+function typeChunk(text) {
+  const units = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 13) continue;
+    units.push(c);
+  }
+  const buf = Buffer.alloc(units.length * 2 * INPUT_SIZE);
+  units.forEach((c, i) => {
+    if (c === 10 || c === 9) {
+      const vk = c === 10 ? 0x0d : 0x09;
+      const scan = MapVirtualKeyW(vk, 0);
+      keyInput(buf, i * 2, vk, scan, 0);
+      keyInput(buf, i * 2 + 1, vk, scan, KEY.UP);
+    } else {
+      keyInput(buf, i * 2, 0, c, KEY.UNICODE);
+      keyInput(buf, i * 2 + 1, 0, c, KEY.UNICODE | KEY.UP);
+    }
+  });
+  if (units.length) send(buf);
+}
+
+function cursor() {
+  const p = {};
+  GetCursorPos(p);
+  return { x: p.x, y: p.y };
+}
+
+const isDown = (vk) => (GetAsyncKeyState(vk) & 0x8000) !== 0;
+const escapeDown = () => isDown(0x1b);
+
+const WATCHED = [];
+for (let vk = 0x08; vk <= 0xde; vk++) if (vk !== 0x1b && !(vk >= 0xa6 && vk <= 0xb9)) WATCHED.push(vk);
+const anyKeyDown = () => isDown(1) || isDown(2) || WATCHED.some(isDown);
+
+function titleOf(hwnd) {
+  const buf = new Uint16Array(256);
+  const n = GetWindowTextW(hwnd, buf, 256);
+  return String.fromCharCode(...buf.subarray(0, n));
+}
+
+function pidOf(hwnd) {
+  const pid = [0];
+  GetWindowThreadProcessId(hwnd, pid);
+  return pid[0];
+}
+
+const foreground = () => GetForegroundWindow();
+const foregroundTitle = () => titleOf(GetForegroundWindow());
+
+function listWindows() {
+  const self = GetCurrentProcessId();
+  const out = [];
+  const front = Number(GetForegroundWindow());
+  for (let h = GetTopWindow(0), i = 0; h && Number(h) !== 0 && i < 2000; h = GetWindow(h, 2), i++) {
+    if (!IsWindowVisible(h)) continue;
+    if (GetWindowLongW(h, -20) & 0x80) continue; // tool windows
+    const title = titleOf(h);
+    if (!title || title === 'Program Manager' || title === 'Windows Input Experience' || pidOf(h) === self) continue;
+    out.push({ id: h, title, minimized: IsIconic(h), front: Number(h) === front });
+  }
+  return out;
+}
+
+function focusWindow(id) {
+  if (IsIconic(id)) ShowWindow(id, 9);
+  if (Number(GetForegroundWindow()) === Number(id)) return true;
+  // Windows only lets the process that had the last input take the front, so tap a harmless key first.
+  const buf = Buffer.alloc(INPUT_SIZE * 2);
+  keyInput(buf, 0, 0xff, 0, 0);
+  keyInput(buf, 1, 0xff, 0, KEY.UP);
+  send(buf);
+  return SetForegroundWindow(id);
+}
+
+const showForeground = (how) => ShowWindow(GetForegroundWindow(), how === 'minimize' ? 6 : 3);
+
+module.exports = { showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

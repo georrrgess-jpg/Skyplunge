@@ -1,0 +1,209 @@
+'use strict';
+// Human-feeling mouse and keyboard on top of the raw platform backend, plus
+// the watcher that notices when the real user takes over.
+const EventEmitter = require('events');
+
+const backend = process.platform === 'win32' ? require('./win32') : require('./linux');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const TAKEOVER_PX = 40;
+const GLIDE_MS = { instant: 0, fast: 110, balanced: 230, slow: 520 };
+
+class Aborted extends Error {
+  constructor(why = 'aborted') {
+    super(why);
+    this.name = 'Aborted';
+  }
+}
+
+class Input extends EventEmitter {
+  constructor() {
+    super();
+    this.speed = 'fast';
+    this.expected = null; // where Bob last left the pointer
+    this.injectedAt = 0;
+    this.lastUserAt = 0;
+    this.lastEsc = 0;
+    this.escWasDown = false;
+    this.watching = false;
+    this.held = new Set();
+  }
+
+  // --- user watcher -------------------------------------------------------
+  startWatching() {
+    if (this.timer) return;
+    this.expected = backend.cursor();
+    this.timer = setInterval(() => this.poll(), process.platform === 'win32' ? 12 : 60);
+  }
+
+  stopWatching() {
+    clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  poll() {
+    const now = Date.now();
+    const esc = backend.escapeDown();
+    if (esc && !this.escWasDown && now - this.injectedAt > 80) {
+      if (now - this.lastEsc < 1000) {
+        this.lastEsc = 0;
+        this.emit('panic');
+      } else this.lastEsc = now;
+    }
+    this.escWasDown = esc;
+
+    if (this.gliding) return; // glide() checks for itself, step by step
+    const p = backend.cursor();
+    if (this.expected && Math.hypot(p.x - this.expected.x, p.y - this.expected.y) > TAKEOVER_PX) this.noteUser(p);
+    else if (now - this.injectedAt > 150 && backend.anyKeyDown()) this.noteUser(p);
+  }
+
+  noteUser(p) {
+    this.expected = p;
+    this.lastUserAt = Date.now();
+    this.emit('user');
+  }
+
+  userIdleFor() {
+    return Date.now() - this.lastUserAt;
+  }
+
+  mark() {
+    this.injectedAt = Date.now();
+  }
+
+  // --- actions ------------------------------------------------------------
+  async glide(x, y, signal) {
+    const from = backend.cursor();
+    const dist = Math.hypot(x - from.x, y - from.y);
+    const base = GLIDE_MS[this.speed] ?? 110;
+    const ms = dist < 4 ? 0 : base * Math.min(1.4, 0.55 + dist / 1400);
+    this.emit('glide', { x, y, ms });
+    this.gliding = true;
+    try {
+      const t0 = Date.now();
+      let last = from;
+      while (ms > 0) {
+        const t = Math.min(1, (Date.now() - t0) / ms);
+        const e = 1 - Math.pow(1 - t, 3);
+        if (signal?.aborted) throw new Aborted();
+        const now = backend.cursor();
+        if (Math.hypot(now.x - last.x, now.y - last.y) > TAKEOVER_PX) {
+          this.noteUser(now);
+          throw new Aborted('user');
+        }
+        last = { x: Math.round(from.x + (x - from.x) * e), y: Math.round(from.y + (y - from.y) * e) };
+        backend.moveTo(last.x, last.y);
+        if (t >= 1) break;
+        await sleep(7);
+      }
+      backend.moveTo(Math.round(x), Math.round(y));
+      this.expected = { x: Math.round(x), y: Math.round(y) };
+      this.mark();
+    } finally {
+      this.gliding = false;
+    }
+  }
+
+  async withMods(mods, fn) {
+    for (const m of mods) this.press(m, true);
+    try {
+      return await fn();
+    } finally {
+      for (const m of [...mods].reverse()) this.press(m, false);
+    }
+  }
+
+  press(name, down) {
+    backend.keyEvent(name, down);
+    if (down) this.held.add(name);
+    else this.held.delete(name);
+    this.mark();
+  }
+
+  async click(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
+    await this.glide(x, y, signal);
+    if (signal?.aborted) throw new Aborted();
+    this.emit('click', { x, y, button, count });
+    await this.withMods(mods, async () => {
+      for (let i = 0; i < count; i++) {
+        backend.button(button, true);
+        await sleep(12);
+        backend.button(button, false);
+        if (i < count - 1) await sleep(45);
+      }
+    });
+    this.mark();
+  }
+
+  async drag(x, y, x2, y2, signal) {
+    await this.glide(x, y, signal);
+    backend.button('left', true);
+    try {
+      await sleep(60);
+      const speed = this.speed;
+      this.speed = speed === 'instant' ? 'fast' : speed; // drop targets need to see movement
+      try {
+        await this.glide(x2, y2, signal);
+      } finally {
+        this.speed = speed;
+      }
+      await sleep(60);
+    } finally {
+      backend.button('left', false);
+      this.mark();
+    }
+  }
+
+  async scroll(x, y, amount, horizontal, signal) {
+    if (x !== null) await this.glide(x, y, signal);
+    const step = Math.sign(amount) * Math.max(1, Math.round(Math.abs(amount) / 8));
+    for (let left = Math.abs(amount); left > 0; left -= Math.abs(step)) {
+      if (signal?.aborted) throw new Aborted();
+      backend.wheel(Math.sign(amount) * Math.min(left, Math.abs(step)), horizontal);
+      await sleep(12);
+    }
+    this.mark();
+  }
+
+  async combo(keys, signal) {
+    if (signal?.aborted) throw new Aborted();
+    keys.forEach((k) => backend.vkFor(k)); // reject unknown keys before pressing anything
+    const mods = keys.slice(0, -1);
+    const main = keys[keys.length - 1];
+    await this.withMods(mods, async () => {
+      this.press(main, true);
+      await sleep(14);
+      this.press(main, false);
+    });
+    await sleep(10);
+  }
+
+  async type(text, signal) {
+    const chars = Array.from(text);
+    for (let i = 0; i < chars.length; i += 12) {
+      if (signal?.aborted) throw new Aborted();
+      backend.typeChunk(chars.slice(i, i + 12).join(''));
+      this.mark();
+      await sleep(8);
+    }
+  }
+
+  // Never leave the user with a stuck key or button.
+  releaseAll() {
+    for (const k of [...this.held]) {
+      try {
+        this.press(k, false);
+      } catch {}
+    }
+  }
+
+  cursor() { return backend.cursor(); }
+  foreground() { return backend.foreground(); }
+  foregroundTitle() { try { return backend.foregroundTitle() || ''; } catch { return ''; } }
+  listWindows() { try { return backend.listWindows(); } catch { return []; } }
+  showForeground(how) { this.mark(); return backend.showForeground(how); }
+  focusWindow(id) { this.mark(); return backend.focusWindow(id); }
+}
+
+module.exports = { Input, Aborted, sleep };

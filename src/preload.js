@@ -1,0 +1,21 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+const RECEIVE = new Set([
+  'state', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'hover', 'mode', 'settings',
+  'glide', 'click', 'working', 'draw', 'clear', 'capture:call', 'mic', 'duck',
+]);
+const SEND = /^(island|overlay|capture|mic):[a-z]+$/;
+const INVOKE = /^settings:[a-z]+$/i;
+
+contextBridge.exposeInMainWorld('bobApi', {
+  on(channel, fn) {
+    if (RECEIVE.has(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
+  },
+  send(channel, data) {
+    if (SEND.test(channel)) ipcRenderer.send(channel, data);
+  },
+  invoke(channel, data) {
+    return INVOKE.test(channel) ? ipcRenderer.invoke(channel, data) : Promise.reject(new Error('not allowed'));
+  },
+});

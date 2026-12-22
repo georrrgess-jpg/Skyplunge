@@ -1,0 +1,67 @@
+name: Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Test on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Drive a real desktop
+        shell: bash
+        env:
+          BOB_TEST: test/windows-smoke.js
+          BOB_OPENAI_KEY: not-a-real-key
+        run: |
+          node node_modules/electron/install.js
+          mkdir -p test-output
+          node_modules/electron/dist/electron.exe . 2>&1 | tee test-output/smoke.log
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-test-output, path: test-output }
+
+  installer:
+    name: Build installer
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx electron-builder --win --publish never
+      - name: Install it and check that it starts
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/Bob-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\bob\Bob.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 | Select-Object FullName; throw 'Bob.exe was not installed' }
+          New-Item test-output -ItemType Directory -Force | Out-Null
+          $p = Start-Process $exe -PassThru -RedirectStandardError test-output/installed-err.log -RedirectStandardOutput test-output/installed-out.log
+          Start-Sleep 9
+          if ($p.HasExited) { Get-Content test-output/*.log; throw "Bob closed with code $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object Drawing.Bitmap $r.Width, $r.Height
+          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("$pwd\test-output\installed.png")
+          Get-Content test-output/*.log
+          "Installer: {0:N0} MB" -f ($setup.Length / 1MB)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: installed-app-check, path: test-output }
+      - uses: actions/upload-artifact@v4
+        with: { name: Bob-Setup, path: dist/Bob-Setup-*.exe }

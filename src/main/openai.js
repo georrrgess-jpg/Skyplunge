@@ -1,0 +1,281 @@
+'use strict';
+// Two long-lived sockets to OpenAI: one for the model, one for live speech.
+// Keeping them open removes connection setup from every turn.
+const EventEmitter = require('events');
+const WebSocket = require('ws');
+
+function proxyAgent() {
+  const url = process.env.HTTPS_PROXY || process.env.https_proxy;
+  if (!url) return undefined;
+  const { HttpsProxyAgent } = require('https-proxy-agent');
+  return new HttpsProxyAgent(url);
+}
+
+// USD per 1M tokens (standard tier); fast mode doubles these.
+const PRICES = {
+  'gpt-6.1-terra': { in: 1, cached: 0.05, write: 1.25, out: 5 },
+};
+const LISTEN_PER_MINUTE = 0.017;
+
+function responseCost(model, usage, fast) {
+  const p = PRICES[model] || PRICES['gpt-6.1-terra'];
+  const d = usage?.input_tokens_details || {};
+  const cached = d.cached_tokens || 0;
+  const written = d.cache_write_tokens || 0;
+  const fresh = Math.max(0, (usage?.input_tokens || 0) - cached - written);
+  const usd = (fresh * p.in + cached * p.cached + written * p.write + (usage?.output_tokens || 0) * p.out) / 1e6;
+  return fast ? usd * 2 : usd;
+}
+
+class ApiError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+  }
+}
+
+function friendly(status, code, message) {
+  if (status === 401 || code === 'invalid_api_key') return new ApiError('OpenAI rejected the API key. Check it in Settings.', 'auth');
+  if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit.', 'quota');
+  if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate');
+  return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'));
+}
+
+function connect(url, key) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url, { agent: proxyAgent(), headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 10000 });
+    ws.once('open', () => {
+      ws.off('error', onError);
+      ws.on('error', () => {}); // close follows and is handled there
+      resolve(ws);
+    });
+    const onError = (e) => {
+      const status = Number(/Unexpected server response: (\d+)/.exec(e.message)?.[1]);
+      reject(status ? friendly(status, '', `OpenAI refused the connection (${status}).`) : new ApiError("Can't reach OpenAI. Check your internet connection.", 'network'));
+    };
+    ws.once('error', onError);
+  });
+}
+
+class ResponsesSocket {
+  constructor(getKey) {
+    this.getKey = getKey;
+    this.lane = 0;
+    this.generation = 0; // changes whenever server-side context is lost
+  }
+
+  async ready() {
+    if (this.ws?.readyState === WebSocket.OPEN && Date.now() - this.openedAt < 55 * 60e3) return this.ws;
+    if (this.opening) return this.opening;
+    const old = this.ws;
+    this.opening = connect('wss://api.openai.com/v1/responses', this.getKey())
+      .then((ws) => {
+        this.ws = ws;
+        this.openedAt = Date.now();
+        this.generation++;
+        this.handlers = new Map();
+        const handlers = this.handlers;
+        ws.on('message', (d) => {
+          let e;
+          try {
+            e = JSON.parse(d);
+          } catch {
+            return;
+          }
+          if (e.stream_id) handlers.get(e.stream_id)?.(e);
+          else for (const h of [...handlers.values()]) h(e);
+        });
+        ws.on('close', () => {
+          for (const h of [...handlers.values()]) h({ type: 'closed' });
+          if (this.ws === ws) this.ws = null;
+        });
+        old?.close();
+        return ws;
+      })
+      .finally(() => (this.opening = null));
+    return this.opening;
+  }
+
+  /** Streams one response. Resolves with the completed response object. */
+  async create(body, { onDelta, signal, onLate } = {}) {
+    const ws = await this.ready();
+    if (signal?.aborted) throw new ApiError('aborted', 'aborted');
+    // Requests on one lane queue up, so a new lane lets us abandon a stale one.
+    const lane = `lane-${this.lane % 24}`;
+    return new Promise((resolve, reject) => {
+      const handlers = this.handlers;
+      let quiet;
+      const finish = (fn, v) => {
+        clearTimeout(quiet);
+        if (handlers.get(lane) === onEvent) handlers.delete(lane);
+        signal?.removeEventListener('abort', onAbort);
+        fn(v);
+      };
+      const arm = () => {
+        clearTimeout(quiet);
+        quiet = setTimeout(() => {
+          this.lane++;
+          ws.terminate();
+          finish(reject, new ApiError('OpenAI stopped responding.', 'network'));
+        }, 30000);
+      };
+      const onAbort = () => {
+        this.lane++;
+        finish(reject, new ApiError('aborted', 'aborted'));
+        // The server still finishes an abandoned reply, so keep counting its cost.
+        const late = (e) => {
+          if (!/^(response\.(completed|failed|incomplete)|error|closed)$/.test(e.type)) return;
+          if (handlers.get(lane) === late) handlers.delete(lane);
+          if (e.response?.usage) onLate?.(e.response);
+        };
+        handlers.set(lane, late);
+      };
+      const onEvent = (e) => {
+        arm();
+        switch (e.type) {
+          case 'response.custom_tool_call_input.delta':
+            onDelta?.('tool', e.delta);
+            break;
+          case 'response.output_text.delta':
+            onDelta?.('text', e.delta);
+            break;
+          case 'response.completed':
+            finish(resolve, e.response);
+            break;
+          case 'response.incomplete':
+            finish(reject, new ApiError('The reply was cut short.', 'incomplete'));
+            break;
+          case 'response.failed':
+            finish(reject, friendly(0, e.response?.error?.code, e.response?.error?.message));
+            break;
+          case 'error':
+            finish(reject, friendly(e.status, e.error?.code, e.error?.message));
+            break;
+          case 'closed':
+            finish(reject, new ApiError('Lost the connection to OpenAI.', 'network'));
+            break;
+        }
+      };
+      handlers.set(lane, onEvent);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      arm();
+      ws.send(JSON.stringify({ type: 'response.create', stream_id: lane, ...body }));
+    });
+  }
+
+  close() {
+    this.ws?.close();
+    this.ws = null;
+  }
+}
+
+/**
+ * Live transcription. The microphone side decides what is speech, so silence
+ * is never uploaded and never billed.
+ * Events: partial(text), final(text), error(err), seconds(n)
+ */
+class Transcriber extends EventEmitter {
+  constructor(getKey) {
+    super();
+    this.getKey = getKey;
+    this.queue = [];
+    this.texts = new Map();
+    this.wanted = false;
+    this.context = '';
+    this.keywords = [];
+  }
+
+  configure({ context, keywords } = {}) {
+    this.context = context || '';
+    this.keywords = (keywords || []).map((k) => k.replace(/[<>\r\n]/g, '').trim()).filter(Boolean).slice(0, 80);
+    this.sendConfig();
+  }
+
+  sendConfig() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const transcription = { model: 'gpt-live-transcribe', delay: 'low' };
+    if (this.context) transcription.prompt = this.context;
+    if (this.keywords.length) transcription.keywords = this.keywords;
+    this.ws.send(JSON.stringify({ type: 'session.update', session: { type: 'transcription', audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription, turn_detection: null } } } }));
+  }
+
+  async start() {
+    this.wanted = true;
+    if (this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.opening) return this.opening;
+    this.opening = connect('wss://api.openai.com/v1/realtime?intent=transcription', this.getKey())
+      .then((ws) => {
+        if (!this.wanted) return ws.close();
+        this.ws = ws;
+        this.texts.clear();
+        ws.on('message', (d) => this.onEvent(JSON.parse(d)));
+        ws.on('close', () => {
+          if (this.ws !== ws) return;
+          this.ws = null;
+          // Anything still being transcribed is gone; tell the UI to stop waiting.
+          this.emit('lost');
+          if (this.wanted) setTimeout(() => this.wanted && this.start().catch((e) => this.emit('error', e)), 400);
+        });
+        this.sendConfig();
+        for (const m of this.queue.splice(0)) ws.send(m);
+      })
+      .finally(() => (this.opening = null));
+    return this.opening;
+  }
+
+  onEvent(e) {
+    if (e.type === 'conversation.item.input_audio_transcription.delta') {
+      const text = (this.texts.get(e.item_id) || '') + e.delta;
+      this.texts.set(e.item_id, text);
+      this.emit('partial', text.trim());
+    } else if (e.type === 'conversation.item.input_audio_transcription.completed') {
+      this.texts.delete(e.item_id);
+      this.emit('final', (e.transcript || '').trim());
+    } else if (e.type === 'conversation.item.input_audio_transcription.failed') {
+      this.emit('final', '');
+    } else if (e.type === 'error' && e.error?.code !== 'input_audio_buffer_commit_empty') {
+      this.emit('error', friendly(0, e.error?.code, e.error?.message));
+    }
+  }
+
+  send(message) {
+    const s = JSON.stringify(message);
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(s);
+    else if (this.queue.length < 600) this.queue.push(s); // ~20 s of speech while reconnecting
+  }
+
+  audio(pcm) {
+    this.send({ type: 'input_audio_buffer.append', audio: Buffer.from(pcm).toString('base64') });
+    this.emit('seconds', pcm.byteLength / 48000);
+  }
+
+  commit() {
+    this.send({ type: 'input_audio_buffer.commit' });
+  }
+
+  /** A cough or a click, not speech. */
+  discard() {
+    this.send({ type: 'input_audio_buffer.clear' });
+    this.emit('partial', '');
+  }
+
+  stop() {
+    this.wanted = false;
+    this.queue = [];
+    this.ws?.close();
+    this.ws = null;
+  }
+}
+
+async function checkKey(key) {
+  try {
+    const ws = await connect('wss://api.openai.com/v1/responses', key);
+    ws.close();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e.message };
+  }
+}
+
+module.exports = { ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, LISTEN_PER_MINUTE };

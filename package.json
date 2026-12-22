@@ -1,0 +1,54 @@
+{
+  "name": "bob",
+  "productName": "Bob",
+  "version": "1.0.0",
+  "description": "Bob: a fast, friendly voice assistant that sees your screen and works your computer.",
+  "main": "src/main/main.js",
+  "author": "Skyplunge",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "smoke": "node -e \"process.env.BOB_TEST='test/windows-smoke.js';process.env.BOB_OPENAI_KEY='not-a-real-key';require('child_process').spawnSync(require('electron'),['.'],{stdio:'inherit'})\"",
+    "icons": "electron scripts/make-icon.js",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "https-proxy-agent": "^7.0.6",
+    "koffi": "^3.5.1",
+    "onnxruntime-web": "^1.22.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.skyplunge.bob",
+    "productName": "Bob",
+    "asar": true,
+    "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
+    "files": [
+      "src/**",
+      "assets/**",
+      "package.json",
+      "!node_modules/onnxruntime-web/**",
+      "node_modules/onnxruntime-web/package.json",
+      "node_modules/onnxruntime-web/dist/ort.wasm.min.js",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm"
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "assets/icon.png",
+      "artifactName": "Bob-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "runAfterFinish": true
+    }
+  }
+}

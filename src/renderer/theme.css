@@ -1,0 +1,37 @@
+@font-face {
+  font-family: 'Nunito';
+  src: url('/assets/nunito.woff2') format('woff2');
+  font-weight: 200 1000;
+}
+
+:root {
+  --bob: #ffb020;
+  --ink: #16120e;
+  --ink-2: #221c16;
+  --ink-3: #30281f;
+  --cream: #fff4e2;
+  --dust: #b8a994;
+  --line: rgba(255, 236, 205, 0.1);
+  --coral: #ff7a59;
+  --mint: #6fe0a8;
+  --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body {
+  font-family: 'Nunito', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  color: var(--cream);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button, input, textarea, select { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--bob); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
