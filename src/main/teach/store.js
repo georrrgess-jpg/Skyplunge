@@ -6,7 +6,7 @@ const path = require('path');
 const EventEmitter = require('events');
 const crypto = require('crypto');
 const { write, writeSync } = require('../safe-file');
-const { check, visible, gaps, MOST } = require('./lines');
+const { check, visible, gaps, valueOf, filledIn, MOST } = require('./lines');
 const { READY } = require('./ready');
 
 const KINDS = new Set(['text', 'date', 'amount', 'file']);
@@ -32,6 +32,8 @@ function proper(raw, { from = '' } = {}) {
     params.push({ key: p.key, label: tidyText(p.label, 40) || p.key, kind, value: visible(String(p.value ?? '')).trim().slice(0, 600), ask: !!p.ask, ...(kind === 'date' ? { format: p.format } : {}) });
   }
   for (const k of used) if (!params.some((p) => p.key === k)) throw new Error(`The skill has a gap called “${k}” that nothing is said about.`);
+  // What a gap is filled with when nobody says anything is part of the step: "key {a}" is fine, and with "win+r" in it it is not.
+  if (from === 'file') filledIn({ lines, params }, Object.fromEntries(params.map((p) => [p.key, valueOf(p) ?? '']).filter(([, v]) => v)), { from });
   const wordings = [...new Set((Array.isArray(raw.wordings) ? raw.wordings : []).map((w) => tidyText(w, 80)).filter((w) => /\p{L}{2}/u.test(w) && keyOf(w) !== keyOf(name)))].slice(0, 8);
   return { name, about: tidyText(raw.about, 160), wordings, lines, params };
 }

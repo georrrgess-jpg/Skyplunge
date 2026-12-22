@@ -10,6 +10,7 @@ const { parse } = require('./commands');
 const { View, Numbers, address, tame, LOOK } = require('./view');
 const { pressing, filling, enters, fromRequest } = require('./guard');
 const { siteOf } = require('./address');
+const { Outside } = require('../outside');
 const { Rows, linked } = require('./result');
 
 const LIMITS = {
@@ -81,6 +82,7 @@ class Helper {
     this.engine = 0;
     this.text = '';
     this.behind = ''; // the site behind a sign-in that was read
+    this.private = new Outside(); // and what stood there
   }
 
   get page() {
@@ -230,6 +232,7 @@ class Helper {
     this.sources.set(top.url, top.title || address(top.url));
     const site = siteOf(top.url);
     if (this.accounts().some((h) => siteOf(h) === site)) this.behind = site;
+    if (this.behind === site) this.private.add(page.view.all.map((l) => l.text).join(' '));
     return page;
   }
 
@@ -309,7 +312,7 @@ class Helper {
   leaving(url, words) {
     if (!this.behind || siteOf(url) === this.behind) return;
     const said = words ?? (URL.canParse(url) ? `${decodeURIComponent(new URL(url).search)}`.replace(/[?&=]+/g, ' ') : '');
-    if (said.trim() && !fromRequest(said, this.job)) throw new Error(`you have read pages of ${this.behind} that only the user can see, so other sites only get words from the job itself`);
+    if ((said.trim() && !fromRequest(said, this.job)) || (words === undefined && this.private.taken(url, this.job))) throw new Error(`you have read pages of ${this.behind} that only the user can see, so other sites only get words from the job itself`);
   }
 
   async do_go({ urls }) {

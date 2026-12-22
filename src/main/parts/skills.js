@@ -79,7 +79,7 @@ module.exports = (ctx) => {
     lines(skill, values) {
       const got = ready(skill, given(skill, values), about());
       if (got.missing) throw new Error(`the skill needs “${got.missing.label}”${got.wrong ? `, and "${got.wrong}" is none` : ''}: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
-      return linesOf(skill, got.values);
+      return linesOf(skill, got.values, { from: skill.from });
     },
     ran: (skill) => store.ran(skill.id),
   };
@@ -96,7 +96,7 @@ module.exports = (ctx) => {
       ready: store.ready().map((r) => ({ name: r.name, about: r.about, steps: steps(r) })),
       watching: teacher.watching, missed: !!teacher.missed,
       draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })) },
-      incoming: incoming && { name: incoming.name, about: incoming.about, steps: steps(incoming), params: incoming.params },
+      incoming: incoming && { name: incoming.name, about: incoming.about, steps: steps({ ...incoming, params: incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)) }), params: incoming.params },
       canWatch: process.platform === 'win32' || !!watch.pretend,
       file: store.file,
     };

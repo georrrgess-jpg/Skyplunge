@@ -3,7 +3,7 @@
 // learned when a step had to be done another way.
 const { keyOf } = require('./store');
 const { meant } = require('./dates');
-const { fill, valueOf, escape, flat, opOf, gaps, TYPES, check, MOST } = require('./lines');
+const { filledIn, valueOf, escape, flat, opOf, gaps, TYPES, check, MOST } = require('./lines');
 
 const DO = /^(?:(?:can|could|would) you |please |now |let'?s |go (?:ahead )?and |i (?:want|need) (?:you )?to |time (?:for|to do) )*(?:(?:do|run|start|make|create|prepare|begin|go through|carry out|execute|write|use|show(?: me)?|open|draft|new) )?(?:(?:the|my|our|a|an|another|that|this) )*(?:skill (?:called )?)?/i;
 const LINKS = /^(?:for|with|to|from|about|on|in|at|of|by|called|named|titled|saying|and|using|dated|as|is|=|:|,)\b[:,\s]*|^[:,=\s]+/i;
@@ -117,7 +117,8 @@ function ready(skill, given, about = {}) {
   return { values };
 }
 
-const linesOf = (skill, values) => skill.lines.map((l) => fill(l, values));
+/** @param from 'file' to have what goes into the gaps checked, when it was not the user who said it */
+const linesOf = (skill, values, { from = '' } = {}) => filledIn(skill, values, { from });
 
 /**
  * The way it went after the model had to step in, as lines with the same gaps.

@@ -72,6 +72,15 @@ function fill(line, values) {
   });
 }
 
+/** All steps with their gaps filled in. In one from a file each is checked once more, as it is what is in the gaps that counts. */
+function filledIn({ lines, params }, values, { from = '' } = {}) {
+  return lines.map((l) => {
+    const line = fill(l, values);
+    if (from === 'file' && line !== l) check(line, { from });
+    return line;
+  });
+}
+
 // --- in plain words ------------------------------------------------------------------
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const KEYS = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Windows', enter: 'Enter', esc: 'Esc', tab: 'Tab', space: 'Space', delete: 'Delete', backspace: 'Backspace', pagedown: 'Page down', pageup: 'Page up' };
@@ -137,4 +146,4 @@ function withValue(line, text) {
   throw new Error('This step has nothing to change.');
 }
 
-module.exports = { check, fill, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES };
+module.exports = { check, fill, filledIn, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES };

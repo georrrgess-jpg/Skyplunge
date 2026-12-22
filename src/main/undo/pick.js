@@ -153,4 +153,4 @@ async function folders(files, pattern) {
   return files.map((f, i) => fill(pattern, f, { taken: taken[i] }));
 }
 
-module.exports = { pick, look, inside, names, folders, clean, wild, natural, MOST };
+module.exports = { pick, look, inside, names, folders, clean, wild, natural, MOST, TAKEN };
