@@ -30,8 +30,12 @@ const CHANGES = {
   on: /\b(?:on|start|resume|enable|activate|again|continue)\b/i,
   remind: /\b(?:just|only|simply)\b.{0,30}\bremind|\bremind me\b.{0,40}\binstead\b|\binstead\b.{0,20}\bremind|\b(?:into|to|as|make it|make that|be) an? (?:\w+ )?reminder\b|\bmyself\b|\bon my own\b|\bi(?:'ll| will| can| want to| would rather|'d rather) do (?:it|that|this)\b/i,
 };
-/** Whether the user's own words are about this task, or about their tasks. */
+/** Said so plainly that a job may stop being one with no question, though the model only wrote another time. */
+const JUST = /\b(?:just|only|simply) remind me(?! (?:when|how|if|once|after|what|that it)\b)|\b(?:just|only|into|make (?:it|that)) an? (?:\w+ )?reminder\b|\bi(?:'ll| will| want to| would rather|'d rather) do (?:it|that|this) (?:myself|on my own)\b/i;
+
+/** Whether the user's own words are about this task, or about their tasks. What Bob put in line himself is not theirs. */
 function meant(agent, title, how) {
+  if (pack.tasks.own?.() === false) return false;
   const own = wish(agent);
   const names = title.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [title.toLowerCase()];
   return CHANGES[how].test(own) && (/\b(?:tasks?|reminders?|to-?dos?|to-?do list|my list|timers?|alarms?)\b/.test(own) || names.some((w) => own.includes(stem(w))));
@@ -87,7 +91,7 @@ const pack = (module.exports = {
         const like = !!same && whenText(same.when) === whenText(when);
         const name = quote(same?.title || cmd.title);
         // Without WHAT another time changes nothing about what Bob does, unless they want to do it themselves from now on.
-        const theirs = !!same?.prompt && !cmd.prompt && meant(agent, same.title, 'remind');
+        const theirs = !!same?.prompt && !cmd.prompt && JUST.test(wish(agent)) && meant(agent, same.title, 'remind');
         const drops = theirs || (!!same?.prompt && !cmd.prompt && !!cmd.when && like);
         if (drops && !theirs && !(await agreed(`Only remind you of your task “${name}”?`))) return;
         const prompt = drops ? '' : cmd.prompt || same?.prompt || '';

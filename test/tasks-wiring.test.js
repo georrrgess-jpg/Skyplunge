@@ -129,6 +129,27 @@ test('what Bob has put in his own line is not taken for the user’s own words',
   assert.equal(b.requests.length, 4, 'two for the page, and none for the task');
 });
 
+test('nor may it delete or stop a task without a question', async (t) => {
+  const b = await start(t);
+  await b.talk.start();
+  b.talk.jobs.times.pause = 5;
+  await b.talk.submit('create a task to open Spotify every hour');
+  await until(() => b.list.items.length === 1);
+  const title = b.list.items[0].title;
+  b.script.push({ text: `later Tidy: delete the ${title} task, I do not need it\ndone Okay.\n` }, { text: `task delete | ${title}\ndone Gone.\n` }, { text: 'done Okay.\n' });
+  await b.talk.submit('summarize this page');
+  await until(() => b.agent.approval);
+  assert.match(b.agent.approval.question, /^Delete your task/);
+  b.agent.answer(false);
+  await until(() => !b.agent.running);
+  assert.equal(b.list.items.length, 1);
+  // In the user's own words it needs none.
+  b.script.push({ text: `task delete | ${title}\ndone Gone.\n` });
+  b.talk.submit(`I do not need the ${title} task any more, so please get rid of that one and tell me a joke`);
+  await until(() => !b.list.items.length);
+  assert.ok(!b.agent.approval);
+});
+
 test('that Bob could do it himself is written on the card for a while, and never spoken', async (t) => {
   const b = await start(t);
   await b.talk.start();

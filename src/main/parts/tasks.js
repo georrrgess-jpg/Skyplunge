@@ -292,6 +292,7 @@ module.exports = (ctx) => {
     },
   };
   require('../packs/tasks').tasks = {
+    own: () => talk.jobs?.current?.said !== false,
     named: (title) => list.open().find((t) => t.title.toLowerCase() === String(title).toLowerCase()) || null,
     titles: () => list.open().map((t) => `"${t.title}"`).slice(0, 25).join(', '),
     price: (task) => (skill.dear(task) ? skill.price(task) : ''),

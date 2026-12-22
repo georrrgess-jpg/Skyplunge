@@ -707,6 +707,22 @@ test('a job becomes a plain reminder when the user wants to do it themselves', a
   }
 });
 
+test('another time for a job leaves it a job, whatever else they say about themselves', async (t) => {
+  for (const [said, text] of [
+    ['move my email check to 10, I am busy myself at 9', 'every day at 10 | Check my email'],
+    ['can the email check run at 10 instead, I want to read the summary myself', 'every day at 10 | Check my email'],
+    ['make my email check run only on weekdays and remind me when it is done', 'every weekday at 9 | Check my email'],
+    ['just push the email check to 10 and remind me how it went', 'every day at 10 | Check my email'],
+    ['do the email check at 10 and just remind me when it is done', 'every day at 10 | Check my email'],
+  ]) {
+    const b = set(t);
+    withTasks(b);
+    const job = b.job(), { asked } = await line(b, said, text);
+    assert.match(asked, /^Change the task “Check my email” to do this every (?:day|weekday) at (?:10|9)[^]*: Check my email\?/, said);
+    assert.equal(job.prompt, 'Check my email', said);
+  }
+});
+
 test('a yes that comes too late says so, and a job whose time is over needs a new one', async (t) => {
   const b = set(t);
   withTasks(b);

@@ -178,7 +178,7 @@ class Jobs {
    */
   begin(text, { known = false, reply = false } = {}) {
     const title = this.starting?.title || (reply && this.last?.title) || titleOf(text);
-    this.current = { id: this.starting?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!this.starting, known, reply };
+    this.current = { id: this.starting?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!this.starting, said: !this.starting || !!this.starting.said, known, reply };
     this.starting = this.paused = null;
     this.detail = '';
     if (this.others().length) this.show();
