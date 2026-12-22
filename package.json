@@ -32,6 +32,8 @@
     "files": [
       "src/**",
       "assets/**",
+      "!assets/screenshot.png",
+      "!assets/*.jpg",
       "package.json",
       "!node_modules/onnxruntime-web/**",
       "node_modules/onnxruntime-web/package.json",

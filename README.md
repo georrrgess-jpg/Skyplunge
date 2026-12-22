@@ -2,7 +2,7 @@
 
 Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say what you want, and he does it with your mouse, keyboard and apps while you watch. He runs on your own OpenAI key.
 
-![Bob following a plan, a list of tasks and a diagram he made](assets/screenshot.png)
+![Bob on the last step of his plan, showing on a page why the moon is almost full](assets/screenshot.png)
 
 ## Install
 
@@ -60,6 +60,8 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 ### Tasks
 
+![A flowchart on Bob's board and the list of tasks](assets/tasks-and-diagram.jpg)
+
 "Create a task to check my email every weekday at 9", "remind me to call Sam at 3", "add buy milk to my tasks", "set a timer for ten minutes". A small panel opens next to Bob with the new card in it. There you can switch a task on or off, run it now, delete it (with a few seconds to undo), rename it, change its time, and drag the cards into another order. Drag the panel itself anywhere, pin it, or close it. The list button on the bar or "show my tasks" brings it back.
 
 - A reminder rings and is read out, also while Bob rests.
@@ -78,6 +80,8 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - When a click changes nothing, he is told so, thinks harder and tries another route. He closes sign-in offers and pop-ups that have a "not now". He never signs in for you.
 
 ### Diagrams, charts and pictures
+
+![A fox in the snow at sunset, drawn by Bob himself](assets/drawn-by-bob.jpg)
 
 - **Diagrams and charts:** "draw a flowchart of how an order is handled", "make a mind map about my trip", "chart these sales". Flowcharts, networks, mind maps, org charts, sequences, timelines, cycles, pyramids, funnels, Venn diagrams, matrices, tables, plans, bars, lines, pies, figures and whole infographics. Bob writes a few words; your PC lays them out and paints them.
 - **The board** they appear on can be moved, resized, zoomed, switched to dark, copied as a picture, saved and closed, by hand or by asking. "Make it a pie chart" and "add a step" change what is there.
@@ -104,6 +108,8 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 ## Privacy and safety
 
 - Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
+- What you ask him to draw goes to OpenAI's picture model, and so does the picture he is to change. One you copied goes only after your yes. What he draws himself never leaves your PC.
+- Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
@@ -127,6 +133,12 @@ npm run dist     # builds the installer, on Windows
 | `src/main/local.js`, `language.js`, `phrases.js`, `names.js` | What people say, and which of it runs instantly |
 | `src/main/facts.js`, `hearing.js`, `system.js` | Units, dates and percentages; names to listen for; volume and brightness |
 | `src/main/guides.js` | What he knows about each program |
+| `src/main/packs`, `src/main/parts` | Abilities that plug in: commands for the model, and parts with a window of their own |
+| `src/main/jobs.js`, `routines.js`, `src/main/packs/repeat.js`, `look-ahead.js` | Jobs in line and side by side, routes he remembers, repeating, thinking ahead |
+| `src/main/tasks`, `src/renderer/tasks.js` | The task list, its times and its window |
+| `src/main/drawing`, `src/renderer/canvas.js` | Lays out diagrams and charts, and the board they are on |
+| `src/main/art` | Pictures: his own hand, the picture model, drawing in Paint |
+| `src/main/thrift.js`, `sight.js` | Keeps requests small: what to send, and which part of the screen changed |
 | `src/main/markup.js`, `clip.js`, `files.js` | Formatting, the clipboard, finding documents |
 | `src/main/quick.js`, `chat.js`, `weather.js` | Answers that need no hands |
 | `src/main/browsers.js` | Opens pages past a browser's welcome screens |
