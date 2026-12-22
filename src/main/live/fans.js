@@ -9,6 +9,10 @@ const { LEAGUES } = require('./teams');
 const sportOf = (o) => (o.team.college ? 'college' : o.team.leagues[0] === 'wnba' ? 'wnba' : o.team.sport);
 const kind = { wnba: 'WNBA', college: 'college' };
 
+/** Facts are kept in many words: "Their favourite team is ...", "Favourite team: ...", "Is a fan of ..." */
+const own = (text) => String(text).replace(/[‘’]/g, "'").replace(/^(?:the user's|user's|their|your|his|her) /i, 'my ').replace(/^(?=favou?rite )/i, 'my ').replace(/^(my favou?rite (?:[\w ]+ )?team): /i, '$1 is ')
+  .replace(/^(?:(?:the user|user|they|you) )?(?:is|are)? ?(?=an? (?:big |huge |lifelong )?fan )/i, "I'm ").replace(/^(?:the user|user|they|you) (support|root|cheer)s?\b/i, 'I $1');
+
 class Fans {
   /** @param memory () => { memory, on } of ../parts/memory, or nothing */
   constructor({ memory = () => null }) {
@@ -35,7 +39,7 @@ class Fans {
     const list = [], sports = new Set();
     for (const f of [...all].reverse()) {
       if (!/\bteams?\b|\bfan\b|\b(?:support|root|cheer)\b/i.test(f.text)) continue;
-      const u = understand(f.text);
+      const u = understand(own(f.text));
       if (u?.act !== 'fan') continue;
       for (const { options } of choices(u)) {
         const sport = options.length === 1 ? sportOf(options[0]) : '';

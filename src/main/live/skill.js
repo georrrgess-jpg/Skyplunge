@@ -208,6 +208,20 @@ class ScoreSkill {
     return { answer: `${told || ask.act === 'pin' ? `${first} ` : ''}${will}`, card: W.card(game, team, now) };
   }
 
+  /** For the board of the morning: puts up the game that one of their teams plays today. @returns a sentence about it, or '' */
+  async day() {
+    const now = this.now();
+    for (const { options } of this.fans.list()) {
+      for (const entry of this.scores.entries(options)) {
+        const game = (await this.scores.today(entry)).find((g) => g.state === 'live' || (g.state === 'pre' && W.daysTo(g.start, now) === 0));
+        if (!game) continue;
+        if (this.pinnable()) this.watch.start(game, entry.team, { show: true });
+        return `${game.state === 'live' ? W.live(game, entry.team) : W.coming(game, entry.team, now)}.`;
+      }
+    }
+    return '';
+  }
+
   /** He has been woken: the scores of their teams, so that the first question is quick. */
   warm() {
     const month = new Date(this.now()).getMonth() + 1;

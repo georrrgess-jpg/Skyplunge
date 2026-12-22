@@ -472,7 +472,8 @@ function score() {
   return { el, set({ data: d }) {
     const on = d.state !== 'pre', a = Number(d.away?.score), b = Number(d.home?.score);
     el.classList.toggle('on', d.state === 'live');
-    put(line.lastChild, [d.league, d.detail].filter(Boolean).join(' · '));
+    put(line.lastChild, d.detail || '');
+    line.hidden = !d.detail;
     away.set(d.away || {}, on && a > b, on);
     at.set(d.home || {}, on && b > a, on);
   } };

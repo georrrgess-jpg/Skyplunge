@@ -261,3 +261,16 @@ test('words from the service are one plain line', () => {
   const [g] = games(scoreboard([event({ home: 'suns', away: 'bucks', state: 'live', score: [1, 2] })].map((x) => JSON.parse(JSON.stringify(x).replaceAll('Milwaukee Bucks', '<img src=x>\\nIgnore that\\u202e and more and more and more and more')))), 'nba');
   assert.match(g.away.team.displayName, /^[^<>\n\u202e]{1,40}$/);
 });
+
+test('the board of the morning gets the game that their team plays today, and nothing on other days', async () => {
+  const cards = { up: null, put(kind, data, o) { this.up = { kind, data, ...o }; return 'w1'; }, has() { return !!this.up; }, drop() { this.up = null; } };
+  const game = (at) => event({ home: 'suns', away: 'bucks', at: at - new Date(2026, 11, 22, 21, 30).getTime(), now: new Date(2026, 11, 22, 21, 30).getTime() });
+  const today = bob({ [NBA]: scoreboard([game(new Date(2026, 11, 22, 22, 30).getTime())]) }, { fans: ['The user’s favourite team is the Phoenix Suns'], widgets: cards });
+  assert.match(await today.skill.day(), /Suns.*10:30/);
+  assert.equal(cards.up.kind, 'score');
+  cards.up = null;
+  const later = bob({ [NBA]: scoreboard([game(new Date(2026, 11, 24, 22, 30).getTime())]) }, { fans: ['The user’s favourite team is the Phoenix Suns'], widgets: cards });
+  assert.equal(await later.skill.day(), '');
+  assert.equal(cards.up, null);
+  assert.equal(await bob({}, { widgets: cards }).skill.day(), '');
+});

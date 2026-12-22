@@ -38,7 +38,7 @@ class Watch {
     if (!cards?.put) return;
     const { type, won, mine, ...data } = W.card(on.game, on.team, this.now());
     try {
-      on.shown = cards.put('score', data, { key: KEY }) !== null || !first;
+      on.shown = cards.put('score', data, { key: KEY, title: data.league }) !== null || !first;
     } catch (e) {
       console.error('The score is not on the screen:', e.message);
     }

@@ -20,7 +20,7 @@ const hourly = (at, h12) => clockText(new Date(at).getHours() * 60 + new Date(at
 
 /**
  * @param deps { store, now, h12, touch(id), ask(id): the answer goes on that list, day: async (offset) => ({ events, tasks, weather }), calendar: () => whether one is connected,
- *   score: async () => puts up the score of their team, if they have one, copy(text), toTasks(titles), note(text), tell(text, voice), chime(kind) }
+ *   score: async () => puts up the game their team plays today and says a sentence about it, copy(text), toTasks(titles), note(text), tell(text, voice), chime(kind) }
  */
 function makeSetups(deps) {
   const { store, now = Date.now, touch } = deps;
@@ -44,8 +44,7 @@ function makeSetups(deps) {
     }
     open('morning', { kind: 'list', title: 'Morning', data: { items: MORNING, daily: true } });
     touch(day.id);
-    deps.score?.()?.catch?.(() => {});
-    const d = await within(deps.day(0), 2500, null);
+    const [d, game] = await Promise.all([within(deps.day(0), 2500, null), within(deps.score?.(), 2000, '')]);
     const lines = [];
     if (d?.weather) lines.push(d.weather.answer.split('. ')[0].replace(/\.?$/, '.'));
     const events = d?.events?.filter((e) => !e.allDay && e.end > now()) || [];
@@ -53,6 +52,7 @@ function makeSetups(deps) {
     else if (deps.calendar()) lines.push('Nothing on your calendar today.');
     const open1 = [...(d?.tasks || []).map((t) => t.title), ...(keyed('today')?.data.items.filter((i) => !i.done).map((i) => i.text) || [])];
     if (open1.length) lines.push(`To do: ${say(open1.map(small), 3)}.`);
+    if (game) lines.push(game);
     const hour = new Date(now()).getHours();
     return { answer: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', ...lines, lines.length ? '' : 'Your board is up.'].filter(Boolean).join(' ') };
   }

@@ -223,7 +223,7 @@ module.exports = (ctx) => {
   const setups = (skill.setups = makeSetups({
     store, h12, touch: (id) => skill.touch(id), ask: (id) => skill.ask(id),
     day: async (n) => (n ? day(n) : ((await fill(true)) || day(0))), calendar: hasCalendar,
-    score: async () => ctx.parts.live?.show?.(),
+    score: async () => ctx.parts.live?.skill.day(),
     copy: (text) => clipboard.writeText(text), toTasks, note: (text) => agent.note(text), chime,
     doneToday: () => (tasks()?.list.items || []).filter((t) => t.done >= new Date().setHours(0, 0, 0, 0)).length,
     tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),
@@ -278,7 +278,7 @@ module.exports = (ctx) => {
   }));
   const text = (s, n) => String(s ?? '').slice(0, n);
   const ACTS = {
-    close: (w) => (w.kind === 'timer' && w.data.task ? tasks()?.list.remove(w.data.task) : LIVE.has(w.kind) ? (w.kind === 'score' && ctx.parts.live?.unpin?.(w.key), store.remove(w.id)) : store.edit(w.id, { open: false })),
+    close: (w) => (w.kind === 'timer' && w.data.task ? tasks()?.list.remove(w.data.task) : LIVE.has(w.kind) ? store.remove(w.id) : store.edit(w.id, { open: false })),
     remove: (w) => store.remove(w.id),
     fold: (w, d) => store.edit(w.id, { folded: !!d.on }),
     title: (w, d) => text(d.title, 80).trim() && store.edit(w.id, { title: d.title }),
