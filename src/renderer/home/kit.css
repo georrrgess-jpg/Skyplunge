@@ -5,6 +5,7 @@
 :root { --area: #ffc46b; --card: rgba(255, 255, 255, 0.052); --card-edge: inset 0 1px 0 rgba(255, 255, 255, 0.045); }
 [data-page='start'] { --area: var(--tint); }
 [data-page='memory'], [data-area='memory'] { --area: #ff9bab; --s1: #ff9f7d; --s2: #ec5479; --s3: #8d3fc4; }
+[data-page='learned'], [data-area='learned'] { --area: #f2b8e6; --s1: #ffb38a; --s2: #d862b4; --s3: #6a3fc0; }
 [data-page='files'], [data-area='files'] { --area: #ffc46b; --s1: #ffc04a; --s2: #ef7d3a; --s3: #b23a63; }
 [data-page='connections'], [data-area='connections'] { --area: #62d9c3; --s1: #7be3b4; --s2: #1fa3a0; --s3: #2d5fbe; }
 [data-page='skills'], [data-area='skills'] { --area: #bfa8ff; --s1: #ffa0c4; --s2: #8f63ee; --s3: #4a45c9; }
@@ -15,6 +16,7 @@
 [data-page='settings'], [data-area='settings'] { --area: #b9c1d6; --s1: #ffd3a1; --s2: #8d8fb5; --s3: #515c92; }
 :root[data-look='light'] { --area: #8a5600; --card: #ffffff; --card-edge: 0 0 0 1px var(--line), 0 1px 2px rgba(30, 32, 44, 0.05), 0 6px 16px -10px rgba(30, 32, 44, 0.16); }
 :root[data-look='light'] :is([data-page='memory'], [data-area='memory']) { --area: #b52b50; }
+:root[data-look='light'] :is([data-page='learned'], [data-area='learned']) { --area: #9c2f7d; }
 :root[data-look='light'] :is([data-page='files'], [data-area='files']) { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='connections'], [data-area='connections']) { --area: #0b6e62; }
 :root[data-look='light'] :is([data-page='skills'], [data-area='skills']) { --area: #6b44c8; }
@@ -271,3 +273,6 @@ img.su-prog { background: none; object-fit: contain; border-radius: 0; }
 :root[data-look='light'] .su-stage { background: radial-gradient(110% 95% at 50% 0%, color-mix(in srgb, var(--s2) 17%, transparent), transparent 72%); }
 :root[data-look='light'] .su-glass { box-shadow: 0 0 0 3px #2b2d34, 0 0 0 4px #6a6e7a, 0 14px 22px -12px rgba(30, 32, 44, 0.45); }
 @media (max-width: 900px) { .setup { grid-template-columns: 1fr; } .row.new { flex-wrap: wrap; } .row.new .acts { max-width: none; flex: 1 1 100%; flex-wrap: nowrap; padding-left: 50px; } .row.new .input { flex: 1; width: 0; } }
+
+/* A lesson being changed: what is asked for above what to do. */
+.lesson-edit .grow { display: grid; gap: 8px; }

@@ -66,5 +66,12 @@ module.exports = (ctx) => {
   warm.unref?.();
   ctx.onQuit(() => clearTimeout(warm));
 
-  return { length: (id, text) => skill.length(id, text), forget: () => (skill.learnt = {}), reset: () => (skill.reset(), (skill.learnt = {})), inside: { skill } };
+  /** Forgets what one wording means, or all of them. */
+  const unlearn = (wording) => {
+    const n = Object.keys(skill.learnt).length;
+    skill.learnt = wording === undefined ? {} : Object.fromEntries(Object.entries(skill.learnt).filter(([k]) => k !== wording));
+    if (n) writeSync(file, JSON.stringify({ learnt: skill.learnt }));
+    return n;
+  };
+  return { unlearn, length: (id, text) => skill.length(id, text), forget: () => (skill.learnt = {}), reset: () => (skill.reset(), (skill.learnt = {})), inside: { skill } };
 };

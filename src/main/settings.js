@@ -10,6 +10,9 @@ const DEFAULTS = {
   mouse: 'fast', // instant | fast | balanced | slow
   browser: '', // chrome | edge | brave | vivaldi | firefox, for every page Bob opens; empty for the one that Windows uses
   approval: 'risky', // risky | never | always
+  share: true, // with two monitors, they can go on with theirs while he works on the other
+  check: 'long', // long | always | off: which jobs he has looked over before he calls them done
+  learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
   micId: '',
   voice: 'natural', // natural | windows | off

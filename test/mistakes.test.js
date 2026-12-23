@@ -1,0 +1,216 @@
+'use strict';
+// He does not make the same mistake twice, and has his longer jobs looked over before he calls them done.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { whole, sleep } = require('./whole');
+const { objection, rule } = require('../src/main/learned/phrases');
+const { Mistakes } = require('../src/main/learned/mistakes');
+const check = require('../src/main/check');
+
+test('“no, wrong one” is told from thanks, orders and talk', () => {
+  for (const t of ['no', 'No, wrong one.', 'that’s the wrong file', 'not that one', 'you opened the wrong tab', 'wrong person']) assert.equal(objection(t)?.bare, true, t);
+  for (const [t, to] of [['no, the 2024 one', 'the 2024 one'], ['that’s the wrong file, I meant the one from May', 'the one from May'], ['not the old one, the new one', 'the new one'], ['no, open Excel', 'open Excel'], ['use Chrome instead', 'use Chrome']]) assert.deepEqual([objection(t)?.bare, objection(t)?.to], [false, to], t);
+  for (const t of ['no thanks', 'no worries', 'no, that’s fine', 'thanks', 'open the budget', 'I want a timer', 'not bad', 'No problem, now open Word', 'nothing', 'no wait, stop', 'what is the time', 'note that down']) assert.equal(objection(t), null, t);
+  assert.equal(rule('next time save it as a PDF').text, 'save it as a PDF');
+  assert.equal(rule('don’t do that again').that, true);
+  assert.equal(rule('what is up next time'), null);
+});
+
+async function bob(t, options) {
+  const b = await whole(t, options), pages = (b.pages = {});
+  Object.assign(b.ctx, { uia: b.uia, home: { page: (n, fns) => (pages[n] = fns), tell() {}, open() {} } });
+  for (const n of ['learned', 'memory', 'sense']) b.ctx.parts[n] = require(`../src/main/parts/${n}`)(b.ctx);
+  await b.talk.start();
+  b.book = b.ctx.parts.learned.book;
+  b.ask = async (text) => {
+    await b.talk.submit(text);
+    await sleep(5);
+    await b.idle();
+    await sleep(5);
+  };
+  return b;
+}
+
+test('a wrong file is right the next time, without the model', async (t) => {
+  const b = await bob(t);
+  b.files.found = [{ file: '/x/Forecast.xlsx', score: 2, time: 1 }];
+  b.script.push({ text: 'file forecast sheet\ndone Here it is.\n' }, { text: 'file forecast sheet 2024\ndone Here is the right one.\n' });
+  await b.ask('Get me the forecast sheet for our club');
+  await b.ask('no, the 2024 one');
+  assert.equal(b.book.list.length, 1);
+  assert.match(b.captions.at(-1), /I’ll remember that for next time\.$/);
+  const [l] = b.book.list;
+  assert.equal(l.ask, 'Get me the forecast sheet for our club');
+  assert.deepEqual([l.said, l.did, l.route], ['no, the 2024 one', ['file forecast sheet'], ['file forecast sheet 2024']]);
+  const n = b.requests.length;
+  await b.ask('Get me the forecast sheet for our club');
+  assert.equal(b.requests.length, n);
+  assert.match(b.captions.at(-1), /the way you wanted it/);
+});
+
+test('a request much like it hears of the correction, once', async (t) => {
+  const b = await bob(t);
+  b.book.add({ ask: 'write the weekly report for Dana', said: 'no, keep it to one page' });
+  b.script.push({ text: 'say On it.\n' }, { text: 'press Save\ndone Done.\n' });
+  await b.ask('Write the weekly report for Dana please');
+  assert.match(JSON.stringify(b.requests[0].input), /keep it to one page/);
+  assert.doesNotMatch(JSON.stringify(b.requests.at(-1).input), /own corrections/);
+});
+
+test('what was done on the spot and was wrong is not done on the spot again', async (t) => {
+  const b = await bob(t);
+  await b.ask('open spotify');
+  assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, 1);
+  b.script.push({ text: 'open Chrome\ndone Here is Chrome.\n' });
+  await b.ask('no, open Chrome');
+  assert.match(b.captions.at(-1), /remember that/);
+  const before = b.log.filter((l) => /spotify/i.test(l)).length, asked = b.requests.length;
+  await b.ask('open spotify');
+  assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, before);
+  assert.equal(b.requests.length, asked);
+});
+
+test('“next time, …” is kept for that request, secrets and other people’s words are not', async (t) => {
+  const b = await bob(t);
+  b.script.push({ text: 'press Save\ndone Saved.\n' });
+  await b.ask('Write up the club minutes');
+  await b.ask('next time save it as a PDF');
+  assert.equal(b.book.list[0].said, 'save it as a PDF');
+  assert.match(b.captions.at(-1), /next time/);
+  assert.equal(b.book.add({ ask: 'log in', said: 'no, the password is hunter22' }), null);
+  // What a task says is nobody's correction.
+  await b.talk.submit('no, the other one', { by: 'some task' });
+  await b.idle();
+  assert.equal(b.book.list.length, 1);
+});
+
+test('names from the screen never get into a lesson', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = { 'Divorce papers': { x: 10, y: 10 }, 'Club minutes': { x: 20, y: 20 } };
+  b.script.push({ text: 'press Divorce papers\ndone Open.\n' }, { text: 'press Club minutes\ndone This one.\n' });
+  await b.ask('Bring up the minutes of the club');
+  await b.ask('no, wrong one');
+  assert.doesNotMatch(JSON.stringify(b.book.list), /divorce/i);
+  assert.match(JSON.stringify(b.book.list), /Club minutes/);
+});
+
+test('switched off, nothing is kept and nothing is used', async (t) => {
+  const b = await bob(t);
+  b.book.add({ ask: 'open spotify', said: 'no, open Chrome', redo: 'open Chrome' });
+  const { get } = b.agent.settings;
+  b.agent.settings.get = (k) => (k === 'learning' ? false : get(k));
+  await b.ask('open spotify');
+  assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, 1);
+  await b.ask('no, open Chrome');
+  assert.equal(b.book.list.length, 1);
+});
+
+test('he tells what he has learned, forgets it when asked, and gives it back', async (t) => {
+  const b = await bob(t);
+  await b.ask('what have you learned?');
+  assert.match(b.captions.at(-1), /Nothing yet/);
+  b.book.add({ ask: 'open the budget', said: 'the 2024 one' });
+  await b.ask('what have you learned?');
+  assert.match(b.captions.at(-1), /one correction of yours, such as for “open the budget”/);
+  await b.ask('forget everything you learned');
+  assert.equal(b.book.list.length, 0);
+  assert.equal(b.book.undo(), true);
+  assert.equal(b.book.list.length, 1);
+});
+
+test('the book is checked when it is read, and an edited lesson loses its old steps', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-learn-')), file = path.join(dir, 'c.json');
+  fs.writeFileSync(file, JSON.stringify({ list: [{ ask: 'a b', said: 'c' }, { ask: 5 }, null, { ask: 'x', said: 'my pin is 4321' }] }));
+  const m = new Mistakes(file);
+  assert.deepEqual(m.list.map((l) => l.ask), ['a b']);
+  const l = m.add({ ask: 'open the plan', said: 'the new one', did: ['file plan'], route: ['file new plan'] });
+  m.edit(l.id, { said: 'the old one after all' });
+  assert.deepEqual(new Mistakes(file).list.at(-1).route, []);
+  assert.throws(() => m.edit(l.id, { said: '' }), /Tell me/);
+});
+
+test('when they take the mouse, he hears what they pressed', async (t) => {
+  const b = await bob(t);
+  b.uia.name = 'Save As';
+  b.uia.buttons = { Save: { x: 10, y: 10 }, File: { x: 10, y: 10 } };
+  let idle = 1e6;
+  b.input.userIdleFor = () => idle;
+  const { click } = b.input;
+  let n = 0;
+  b.input.click = async (...a) => {
+    await click(...a);
+    if (++n > 1) return;
+    b.input.emit('user', { x: 5, y: 5, pressed: true });
+    idle = 0;
+    setTimeout(() => (idle = 1e6), 40);
+  };
+  b.script.push({ text: 'press File\npress Save\ndone Saved.\n' }, { text: 'done All set.\n' });
+  await b.ask('Put the letter away as a copy');
+  assert.match(JSON.stringify(b.requests[1].input), /they pressed something themselves: <<<\\nSave As/);
+});
+
+// --- the second look ---------------------------------------------------------------------------------
+const LONG = ['press One\npress Two\n', 'press Three\npress Four\n', 'press Five\ndone All five are done.\n'].map((text) => ({ text }));
+const buttons = Object.fromEntries(['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((n, i) => [n, { x: i * 10, y: 5 }]));
+
+test('a longer job is looked over by itself before it is called done, and put right', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = buttons;
+  b.uia.words = 'Order for Dana Fix, 3 chairs';
+  b.input.windows = [{ id: 1, title: 'Orders', exe: 'orders', front: true }];
+  b.chats.push('FIX: It is addressed to Dana Fix, they said Dana Fox.', 'OK');
+  b.script.push(...LONG, { text: 'press Six\ndone Done, it goes to Dana Fox.\n' });
+  await b.ask('Go through all the boxes for the chairs of Dana Fox');
+  assert.equal(b.asides.length, 2);
+  const seen = JSON.stringify(b.asides[0].input);
+  assert.match(seen, /chairs of Dana Fox/);
+  assert.match(seen, /press Five/);
+  assert.match(seen, /Order for Dana Fix/);
+  assert.match(JSON.stringify(b.requests.at(-1).input), /Not said to the user yet. A second look at the result says: <<<\\nIt is addressed to Dana Fix/);
+  assert.deepEqual(b.captions.filter((c) => /Done|done/.test(c)), ['Done, it goes to Dana Fox.']);
+});
+
+test('he may stand by his work, and nobody looks twice at the same', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = buttons;
+  b.chats.push('FIX: Something is off.');
+  b.script.push(...LONG, { text: 'done It is right as it is.\n' });
+  await b.ask('Go through all the boxes for the chairs');
+  assert.equal(b.asides.length, 1);
+  assert.equal(b.captions.at(-1), 'It is right as it is.');
+});
+
+test('a small job is not held up, and a look that fails holds up nothing', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = buttons;
+  b.script.push({ text: 'press One\ndone Done.\n' });
+  await b.ask('Get the first box out of the way');
+  assert.equal(b.asides.length, 0);
+  b.chats.push(new Error('no'));
+  b.script.push(...LONG);
+  await b.ask('Go through all the boxes for the chairs');
+  assert.equal(b.captions.at(-1), 'All five are done.');
+});
+
+test('before something is sent, it is looked at first', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = buttons;
+  b.chats.push('FIX: The recipient is Dan, they said Dana.', 'OK');
+  b.script.push({ text: 'press One\npress Two\nconfirm Send this to Dan?\npress Three\n' }, { text: 'press Four\nconfirm Send this to Dana?\npress Three\ndone Sent.\n' });
+  const p = b.ask('Tell Dana in the chat that the chairs are here');
+  for (let i = 0; i < 200 && !b.questions.length; i++) await sleep(5);
+  assert.deepEqual(b.questions.map((q) => q.question), ['Send this to Dana?']);
+  b.agent.answer(true);
+  await p;
+  assert.equal(b.captions.at(-1), 'Sent.');
+});
+
+test('the verdict is read strictly', () => {
+  assert.equal(check.verdict('OK'), '');
+  assert.equal(check.verdict('Sure.'), '');
+  assert.equal(check.verdict('Nothing to fix.'), '');
+  assert.equal(check.verdict('FIX: wrong date'), 'wrong date');
+});

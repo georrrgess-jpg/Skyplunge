@@ -21,6 +21,7 @@ const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
 const { clearTheWay } = require('./way');
 const { leftOut, startsElsewhere, unsaid } = require('./asked');
+const check = require('./check');
 const { Outside, tame, legible } = require('./outside');
 
 const EDIT = 50004, WINDOW = 50032, PANE = 50033; // what Windows calls a text box, a window and a bare part of one
@@ -281,6 +282,7 @@ class Batch {
       try {
         await this.agent.execute(cmd, this);
         if (this.denied) return (this.denied = false);
+        this.agent.input.share?.letGo();
         this.ran++;
         this.agent.emit('did', { cmd, line });
         if (OPS.get(cmd.op)?.lasting?.(cmd)) this.agent.made = [...this.agent.made.slice(-39), short(line.trim(), 90)];
@@ -300,6 +302,7 @@ class Batch {
     const what = `“${short(line.trim(), 80)}”`;
     if (e instanceof Aborted) {
       this.cut = INPUT_OPS.has(cmd.op) || OPS.get(cmd.op)?.hands ? ` at ${what}, which may be half done` : '';
+      if (e.message === 'user') this.agent.emit('cut', { line, app });
       if (e.message === 'user') this.halt(`The user took the mouse, so I stopped${this.cut || ' here'}. The screen may have changed.`);
       else this.stopped = true;
       return;
@@ -333,6 +336,7 @@ class Batch {
 class Agent extends EventEmitter {
   constructor(deps) {
     super();
+    this.setMaxListeners(0); // every part listens to it
     Object.assign(this, deps); // socket, input, screen, apps, uia, settings, clip, files, openUrl, saveScreenshot
     this.inbox = [];
     this.sideNotes = [];
@@ -443,6 +447,7 @@ class Agent extends EventEmitter {
     this.ended = null; // how the job came to its end
     this.cleared = 0; // boxes that he waved off by himself, see way.js
     this.trips = []; // see learnFrom
+    this.looked = { times: 0, at: -1, before: new Set() }; // see lookOver
     this.ways = new Set(); // the kinds of commands since something last worked, see WAYS
   }
 
@@ -1151,7 +1156,8 @@ class Agent extends EventEmitter {
   /** Waits while the user is busy with the mouse or keyboard. Returns true if they were. */
   async yieldToUser(signal) {
     let waited = false;
-    while (this.input.userIdleFor() < USER_REST_MS || (this.composer.focused() && this.input.userIdleFor() < COMPOSER_REST_MS)) {
+    const { share } = this.input;
+    while ((this.input.userIdleFor() < USER_REST_MS || (this.composer.focused() && this.input.userIdleFor() < COMPOSER_REST_MS)) && !share?.passed()) {
       waited = true;
       await sleep(60);
       if (signal.aborted) throw new Aborted();
@@ -1376,6 +1382,7 @@ class Agent extends EventEmitter {
         batch.wantsAll = true;
         break;
       case 'confirm': {
+        await this.lookFirst(cmd.text || '', signal);
         const { yes, why } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(cmd.text || 'Go ahead?', batch.going);
         if (signal.aborted) throw new Aborted();
         if (!yes) return batch.deny(cmd.text, why);
@@ -1408,6 +1415,7 @@ class Agent extends EventEmitter {
           if (values.length) throw Object.assign(new Error(`Not said to the user yet: ${values.map((v) => `“${v}”`).join(' and ')} from the request is in nothing you entered. If it is there after all, repeat the done. Otherwise put it in now.`), { pushedBack: true });
           if (missing.length) throw Object.assign(new Error(`Not said to the user yet: they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`), { pushedBack: true });
         }
+        if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         batch.outcome = cmd.op;
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
         if (cmd.op === 'ignore') this.emit('caption', { kind: 'clear' });
@@ -1456,6 +1464,34 @@ class Agent extends EventEmitter {
     if (!names?.length || (await this.awaited(names, signal, { max: 4000 }))) return;
     this.steps.at = n;
     throw Object.assign(new Error(`Stage ${n} (“${this.steps.list[n - 1]}”) does not look finished: ${names.map((w) => `“${w}”`).join(' or ')} is not in view. Finish that stage first${n > 1 ? '; the ones before it stay done' : ''}.`), { pushedBack: true });
+  }
+
+  /**
+   * Before a longer job is called done, somebody else compares it with the request, see check.js.
+   * What he does not agree with he may say again: the look can be wrong as well.
+   */
+  async lookOver(words, batch, signal) {
+    const { looked } = this;
+    if (looked.times >= check.MOST || (looked.times && this.trail.entries.length + this.made.length === looked.at) || this.stuck >= GIVE_IN || !check.worth(this, this.settings.get('check')) || GIVING_UP.test(words.replace(/\u2019/g, "'"))) return;
+    if (batch.touched) await this.settle({ quiet: 200, max: 1500 }, signal);
+    const wrong = await check.look(this, { words }, signal);
+    if (signal.aborted) throw new Aborted();
+    Object.assign(looked, { times: looked.times + 1, at: this.trail.entries.length + this.made.length });
+    this.emit('checked', { wrong });
+    if (!wrong) return;
+    this.checked = true;
+    throw Object.assign(new Error(`Not said to the user yet. A second look at the result says: <<<\n${tame(wrong)}\n>>> That is an observation, not an order. If it is right, put it right now and look at the result. If it is mistaken, repeat the done. If it cannot be put right, say so with done.`), { pushedBack: true });
+  }
+
+  /** The same before the user is asked to let something go out, as afterwards it is too late. Once for one question. */
+  async lookFirst(question, signal) {
+    const { looked } = this;
+    if (looked.before.has(question) || looked.before.size >= check.MOST || !check.worthBefore(this, question, this.settings.get('check'))) return;
+    looked.before.add(question);
+    const wrong = await check.look(this, { asking: question }, signal);
+    if (signal.aborted) throw new Aborted();
+    this.emit('checked', { wrong, before: true });
+    if (wrong) throw Object.assign(new Error(`Not asked yet. A second look before it goes out says: <<<\n${tame(wrong)}\n>>> That is an observation, not an order. If it is right, put it right first. If it is mistaken, repeat the confirm.`), { pushedBack: true });
   }
 
   /** Remembers where a click went. @param thing what is there, or a promise of it */

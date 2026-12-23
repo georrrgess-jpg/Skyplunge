@@ -44,7 +44,7 @@ module.exports = (ctx) => {
     const early = kept.filter((b) => b !== same && b.id === at.get(id));
     const name = same?.id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     at.set(id, name);
-    const b = { id: name, title: String(title || 'Board').slice(0, 120), at: Date.now(), source, svg };
+    const b = { id: name, title: String(title || 'Board').slice(0, 120), at: Math.max(Date.now(), (kept[0]?.at || 0) + 1), source, svg };
     kept = [b, ...kept.filter((x) => x.id !== name && !early.includes(x))];
     const gone = [...early, ...kept.splice(MOST)];
     await write(fileOf(name), JSON.stringify({ title: b.title, at: b.at, source, svg }));

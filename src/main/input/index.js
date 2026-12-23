@@ -30,6 +30,8 @@ class Input extends EventEmitter {
     this.held = new Set();
     this.bobMovedLast = false;
     this.sameScreen = () => true;
+    this.raw = backend;
+    this.share = null; // see ../desk/share.js
   }
 
   // --- user watcher -------------------------------------------------------
@@ -71,6 +73,7 @@ class Input extends EventEmitter {
   /** @param pressed a key or a button of the mouse is down */
   noteUser(p, pressed = false) {
     this.expected = p;
+    if (this.share?.beside(p, pressed)) return void (this.bobMovedLast = false); // in their own window on another monitor
     this.lastUserAt = Date.now();
     this.bobMovedLast = false;
     this.emit('user', { ...p, pressed });
@@ -86,6 +89,9 @@ class Input extends EventEmitter {
 
   // --- actions ------------------------------------------------------------
   async glide(x, y, signal) {
+    return this.share ? this.share.during(() => this.glideNow(x, y, signal), signal, { stay: true }) : this.glideNow(x, y, signal);
+  }
+  async glideNow(x, y, signal) {
     const from = backend.cursor();
     const dist = Math.hypot(x - from.x, y - from.y);
     const base = GLIDE_MS[this.speed] ?? 110;
@@ -137,6 +143,9 @@ class Input extends EventEmitter {
   }
 
   async click(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
+    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal }), signal) : this.clickNow(x, y, { button, count, mods, signal });
+  }
+  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
     await this.glide(x, y, signal);
     if (signal?.aborted) throw new Aborted();
     this.emit('click', { x, y, button, count });
@@ -152,6 +161,9 @@ class Input extends EventEmitter {
   }
 
   async drag(x, y, x2, y2, signal) {
+    return this.share ? this.share.during(() => this.dragNow(x, y, x2, y2, signal), signal) : this.dragNow(x, y, x2, y2, signal);
+  }
+  async dragNow(x, y, x2, y2, signal) {
     await this.glide(x, y, signal);
     backend.button('left', true);
     try {
@@ -172,6 +184,9 @@ class Input extends EventEmitter {
 
   /** Draws one line through all the points with the button held, for paint programs and signatures. */
   async stroke(points, signal) {
+    return this.share ? this.share.during(() => this.strokeNow(points, signal), signal) : this.strokeNow(points, signal);
+  }
+  async strokeNow(points, signal) {
     await this.glide(points[0].x, points[0].y, signal);
     backend.button('left', true);
     try {
@@ -203,6 +218,9 @@ class Input extends EventEmitter {
   }
 
   async scroll(x, y, amount, horizontal, signal) {
+    return this.share ? this.share.during(() => this.scrollNow(x, y, amount, horizontal, signal), signal) : this.scrollNow(x, y, amount, horizontal, signal);
+  }
+  async scrollNow(x, y, amount, horizontal, signal) {
     if (x !== null) await this.glide(x, y, signal);
     const step = Math.sign(amount) * Math.max(1, Math.round(Math.abs(amount) / 8));
     for (let left = Math.abs(amount); left > 0; left -= Math.abs(step)) {
@@ -214,10 +232,14 @@ class Input extends EventEmitter {
   }
 
   async combo(keys, signal) {
+    return this.share ? this.share.during(() => this.comboNow(keys, signal), signal) : this.comboNow(keys, signal);
+  }
+  async comboNow(keys, signal) {
     if (signal?.aborted) throw new Aborted();
     keys.forEach((k) => backend.vkFor(k)); // reject unknown keys before pressing anything
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
+    this.share?.sure();
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
     await this.withMods(mods, async () => {
@@ -261,9 +283,13 @@ class Input extends EventEmitter {
   }
 
   async type(text, signal) {
+    return this.share ? this.share.during(() => this.typeNow(text, signal), signal) : this.typeNow(text, signal);
+  }
+  async typeNow(text, signal) {
     const chars = Array.from(text);
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
+      this.share?.sure();
       backend.typeChunk(chars.slice(i, i + 12).join(''));
       this.mark();
       await sleep(8);
@@ -280,13 +306,24 @@ class Input extends EventEmitter {
   }
 
   cursor() { return backend.cursor(); }
-  foreground() { return backend.foreground(); }
-  foregroundExe() { try { return backend.exeOfWindow?.(backend.foreground()) || ''; } catch { return ''; } }
-  foregroundTitle() { try { return backend.foregroundTitle() || ''; } catch { return ''; } }
-  listWindows() { try { return backend.listWindows(); } catch { return []; } }
+  foreground() { return this.share?.work() || backend.foreground(); }
+  foregroundExe() { try { return backend.exeOfWindow?.(this.foreground()) || ''; } catch { return ''; } }
+  foregroundTitle() {
+    try {
+      const work = this.share?.work();
+      return (work ? backend.listWindows().find((w) => String(w.id) === String(work))?.title : backend.foregroundTitle()) || '';
+    } catch { return ''; }
+  }
+  listWindows() {
+    try {
+      const work = this.share?.work(), all = backend.listWindows();
+      return work ? all.map((w) => ({ ...w, front: String(w.id) === String(work) })) : all;
+    } catch { return []; }
+  }
   /** The window in front, as listWindows() gives it. */
   front() {
     try {
+      if (this.share?.work()) return this.listWindows().find((w) => w.front);
       return backend.frontWindow ? backend.frontWindow() : backend.listWindows().find((w) => w.front);
     } catch {}
   }
@@ -324,7 +361,7 @@ class Input extends EventEmitter {
     if (state !== 'normal') backend.setState(id, state);
     return true;
   }
-  focusWindow(id) { this.mark(); return backend.focusWindow(id); }
+  focusWindow(id) { this.mark(); this.share?.goes(id); return backend.focusWindow(id); }
   /**
    * Lets a window that never takes the keyboard feel the mouse all the same. On Windows, Chromium throws away
    * the press of a click on such a window; only the release arrives, and no button of it would ever work. There

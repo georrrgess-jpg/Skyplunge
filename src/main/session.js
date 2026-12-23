@@ -173,7 +173,7 @@ class Session extends EventEmitter {
 
   /** What of it can be done here. "Keep going" with a repetition paused may be about that, whatever has happened since. */
   understand(text) {
-    return this.jobs.carriesOn(text) ? { steps: [], complete: false } : plan(text, this.env);
+    return this.jobs.carriesOn(text) || this.corrected?.(text) ? { steps: [], complete: false } : plan(text, this.env);
   }
 
   wipe() {
@@ -516,6 +516,9 @@ class Session extends EventEmitter {
     }
     text = rightAtTheStart(text);
     this.emit('asked', text);
+    // They have corrected just this before, see parts/learned.js. The quick ways would do it wrong again.
+    let taught = this.asked ? null : this.corrected?.(text);
+    if (taught?.redo) [text, taught] = [taught.redo, null];
     this.agent.routines.hear(text);
     this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked) });
     this.seen = null; // look again
@@ -529,7 +532,7 @@ class Session extends EventEmitter {
     if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
     if (!early.length) {
       const { epoch, request } = this;
-      for (const skill of this.skillsFor(text, { wasAsked, spoken })) {
+      for (const skill of taught ? [] : this.skillsFor(text, { wasAsked, spoken })) {
         const told = await (async () => skill.run())().catch((e) => {
           if (this.jobs.starting) throw e;
           console.error('That did not work:', e);
@@ -590,7 +593,8 @@ class Session extends EventEmitter {
       this.agent.remember('user', text);
       this.agent.remember('bob', done.map((s) => s.note).join('; '));
       this.jobs.instant();
-      this.emit('caption', { kind: 'done', text: done.at(-1)?.answer || phrase(done.map((s) => s.note)), voice: done.at(-1)?.answer || '' });
+      this.emit('instant', { text, steps: done });
+      this.emit('caption', { kind: 'done', text: [done.at(-1)?.answer || phrase(done.map((s) => s.note)), this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
       this.setState('ready');
       const page = done.at(-1), target = page?.opened || (page?.kind === 'open' && page.target);
@@ -610,7 +614,8 @@ class Session extends EventEmitter {
    */
   work(text, { fresh = true, reply = false } = {}) {
     const { agent } = this;
-    const known = fresh && !reply && agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle() });
+    const taught = this.corrected?.(text);
+    const known = fresh && !reply && (taught ? this.wayFor(text) : agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle() }));
     // "Click Save" takes no thinking: he presses it by name. If there is no such thing, or two, the model looks.
     const clicks = !known && fresh && !reply && this.uia ? clicksOf(text) : [];
     this.jobs.begin(text, { known: !!(known || clicks.length), reply });

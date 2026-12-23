@@ -15,6 +15,7 @@ const PAGES = [
   { name: 'widgets', title: 'Widgets', icon: 'tasks' },
   { name: 'spaces', title: 'Setups', icon: 'layout' },
   { name: 'memory', title: 'Memory', icon: 'memory' },
+  { name: 'learned', title: 'What I’ve learned', icon: 'spark' },
   { name: 'files', title: 'Your files', icon: 'folder' },
   { name: 'connections', title: 'Connections', icon: 'link' },
   { name: 'skills', title: 'Skills', icon: 'teach' },

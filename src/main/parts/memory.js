@@ -51,7 +51,8 @@ module.exports = (ctx) => {
     return memory.words(facts);
   });
   // The quick lane has no conversation, so each question brings its own.
-  if (talk.chat) talk.chat.lore = (text) => memory.words(memory.choose(text));
+  const also = talk.chat?.lore; // what they have corrected, see learned.js
+  if (talk.chat) talk.chat.lore = (text) => [memory.words(memory.choose(text)), also?.(text)].filter(Boolean).join(' ');
 
   // --- the page ------------------------------------------------------------------------------
   const view = () => ({ on: on(), items: memory.items.map(({ id, text, at, by }) => ({ id, text, at, by })).reverse() });

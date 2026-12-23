@@ -1,0 +1,184 @@
+'use strict';
+// Two monitors: Bob works on the left one (x < 1000), the user on the right one.
+const test = require('node:test');
+const assert = require('node:assert');
+const Module = require('node:module');
+const path = require('node:path');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A pretend Windows in place of the real backend.
+const pc = { at: { x: 200, y: 200 }, front: 1, menu: 0, down: false, key: false, log: [], windows: [] };
+const backend = {
+  moveTo: (x, y) => (pc.at = { x, y }) && pc.log.push(`move ${x},${y}`),
+  button: (b, down) => down && pc.log.push(`click in ${pc.front} at ${pc.at.x},${pc.at.y}`),
+  wheel: () => pc.log.push(`wheel at ${pc.at.x}`),
+  keyEvent: (k, down) => down && pc.log.push(`key ${k} in ${pc.front}`),
+  typeChunk: (s) => pc.log.push(`type ${s} in ${pc.front}`),
+  cursor: () => ({ ...pc.at }), escapeDown: () => false, anyKeyDown: () => pc.key || pc.down, buttonDown: () => pc.down,
+  foreground: () => pc.front, foregroundTitle: () => pc.windows.find((w) => w.id === pc.front)?.title || '',
+  listWindows: () => pc.windows.map((w) => ({ ...w, front: w.id === pc.front })),
+  windowInfo: (id) => { const w = pc.windows.find((x) => x.id === id); return w ? { x: w.x, y: 0, width: 900, height: 800, scale: 1 } : { x: 0, y: 0, width: 0, height: 0 }; },
+  focusWindow: (id) => ((pc.front = id), pc.log.push(`front ${id}`), true),
+  menuOpen: (id) => pc.menu === id, exists: (id) => pc.windows.some((w) => w.id === id), vkFor: () => 1, exeOfWindow: (id) => pc.windows.find((w) => w.id === id)?.exe || '',
+};
+for (const name of ['linux.js', 'win32.js']) {
+  const file = path.join(__dirname, '../src/main/input', name), fake = new Module(file);
+  Object.assign(fake, { exports: backend, loaded: true });
+  require.cache[file] = fake;
+}
+const { Input } = require('../src/main/input');
+const { Share } = require('../src/main/desk/share');
+
+function two(t, { on = true } = {}) {
+  Object.assign(pc, { at: { x: 200, y: 200 }, front: 1, menu: 0, down: false, key: false, log: [], windows: [{ id: 1, title: 'Bob works here', exe: 'word', x: 20 }, { id: 2, title: 'Mail', exe: 'mail', x: 1050 }, { id: 3, title: 'More mail', exe: 'mail', x: 1050 }] });
+  const input = new Input(), displayAt = (p) => (p.x < 1000 ? 'left' : 'right'), notes = [];
+  input.speed = 'instant';
+  input.sameScreen = (a, b) => displayAt(a) === displayAt(b);
+  input.expected = { ...pc.at };
+  input.lastUserAt = 0;
+  const users = [];
+  input.on('user', (p) => users.push(p));
+  const share = (input.share = new Share({ input, raw: backend, displayAt, bobs: () => 'left', on: () => on, busy: () => true, said: (w) => notes.push(w) }));
+  share.start();
+  t.after(() => share.stop());
+  /** The user goes to their own window on the right and clicks in it. */
+  const theirs = (id = 2, x = 1400) => {
+    pc.at = { x, y: 300 };
+    input.noteUser({ ...pc.at });
+    pc.front = id;
+    pc.down = true;
+    input.noteUser({ ...pc.at }, true);
+    pc.down = false;
+  };
+  return { input, share, users, notes, theirs };
+}
+
+test('what they do on the other monitor does not stop him', async (t) => {
+  const b = two(t);
+  b.theirs();
+  assert.equal(b.users.length, 0);
+  assert.ok(b.input.userIdleFor() > 1e6);
+  // ...while all that asks for the window in front is told his.
+  assert.equal(b.input.foreground(), 1);
+  assert.equal(b.input.foregroundTitle(), 'Bob works here');
+  assert.equal(b.input.foregroundExe(), 'word');
+  assert.equal(b.input.front().id, 1);
+  assert.deepEqual(b.input.listWindows().filter((w) => w.front).map((w) => w.id), [1]);
+});
+
+test('on his monitor it is theirs at once', async (t) => {
+  const b = two(t);
+  pc.at = { x: 600, y: 300 };
+  b.input.noteUser({ ...pc.at });
+  assert.equal(b.users.length, 1);
+  assert.ok(b.input.userIdleFor() < 100);
+  pc.key = true;
+  b.input.noteUser({ ...pc.at }, true); // typing with his window in front
+  assert.equal(b.users.length, 2);
+});
+
+test('one that passes through on the way to theirs has taken nothing over', async (t) => {
+  const b = two(t);
+  pc.at = { x: 900, y: 300 };
+  b.input.noteUser({ ...pc.at });
+  assert.equal(b.share.passed(), false);
+  await sleep(5);
+  b.theirs();
+  assert.equal(b.share.passed(), true);
+});
+
+test('a click goes to his window, and the pointer and their window come back', async (t) => {
+  const b = two(t);
+  b.theirs();
+  await b.input.click(400, 500);
+  assert.ok(pc.log.includes('click in 1 at 400,500'), pc.log.join(' | '));
+  assert.deepEqual(pc.at, { x: 1400, y: 300 }); // at once
+  b.share.letGo();
+  await sleep(600);
+  assert.equal(pc.front, 2);
+  assert.equal(b.input.foreground(), 1); // his is still his
+});
+
+test('steps in a row do not flicker back and forth', async (t) => {
+  const b = two(t);
+  b.theirs();
+  await b.input.click(400, 500);
+  await b.input.type('Hello there', null);
+  await b.input.combo(['ctrl', 's']);
+  b.share.letGo();
+  assert.equal(pc.log.filter((l) => l === 'front 1').length, 1);
+  assert.ok(pc.log.includes('type Hello there in 1') && pc.log.includes('key s in 1'), pc.log.join(' | '));
+  assert.ok(!pc.log.includes('front 2'));
+  await sleep(600);
+  assert.equal(pc.log.at(-1), 'front 2');
+});
+
+test('an open menu of theirs is left alone until they are done with it', async (t) => {
+  const b = two(t);
+  b.theirs();
+  pc.menu = 2;
+  let done = false;
+  const click = b.input.click(400, 500).then(() => (done = true));
+  await sleep(700);
+  assert.equal(done, false);
+  assert.ok(!pc.log.some((l) => /click|front/.test(l)));
+  pc.menu = 0;
+  await click;
+  assert.ok(pc.log.includes('click in 1 at 400,500'));
+});
+
+test('he waits while they type, says so when it takes long, and can be stopped', async (t) => {
+  const b = two(t);
+  b.theirs();
+  const typing = setInterval(() => ((pc.key = true), b.input.noteUser({ ...pc.at }, true)), 100);
+  t.after(() => clearInterval(typing));
+  const stop = new AbortController(), gone = b.input.type('Hi', stop.signal);
+  gone.catch(() => {});
+  await sleep(1800);
+  assert.deepEqual(b.notes, [true]);
+  assert.ok(!pc.log.some((l) => /type/.test(l)));
+  stop.abort();
+  await assert.rejects(gone);
+});
+
+test('typing stops when they take their window back', async (t) => {
+  const b = two(t);
+  b.theirs();
+  const long = b.input.type('x'.repeat(12 * 60), null);
+  const back = setInterval(() => pc.log.filter((l) => /^type/.test(l)).length > 5 && ((pc.front = 2), clearInterval(back)), 4);
+  await assert.rejects(long);
+  assert.ok(!pc.log.some((l) => / in 2$/.test(l)), 'nothing was typed into theirs');
+});
+
+test('a program of his that comes up in front of them goes back behind', async (t) => {
+  const b = two(t);
+  b.theirs();
+  pc.windows.push({ id: 9, title: 'New program', exe: 'new', x: 30 });
+  await sleep(120);
+  pc.front = 9;
+  await sleep(200);
+  assert.equal(pc.front, 2);
+  assert.equal(b.input.foreground(), 9);
+});
+
+test('a menu that he has opened himself stays open for the next step', async (t) => {
+  const b = two(t);
+  b.theirs();
+  await b.input.click(400, 500);
+  pc.menu = 1;
+  b.share.letGo();
+  await sleep(700);
+  assert.equal(pc.front, 1);
+  pc.menu = 0;
+  await sleep(200);
+  assert.equal(pc.front, 2);
+});
+
+test('with one monitor or switched off, all is as before', async (t) => {
+  const b = two(t, { on: false });
+  b.theirs();
+  assert.equal(b.users.length, 2);
+  assert.equal(b.input.foreground(), 2);
+  await b.input.click(400, 500);
+  assert.deepEqual(pc.at, { x: 400, y: 500 });
+});

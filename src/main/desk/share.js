@@ -1,0 +1,225 @@
+'use strict';
+// Two at one PC: Bob works on one monitor while the user goes on in their own windows on another.
+// Windows has one pointer and one keyboard for both. So what the user does over there does not stop
+// him, and what he does with the mouse and keys is fitted into the moments between: when they
+// neither move, type nor have a menu open, he takes both for an instant, and gives the pointer and
+// their window back as they were. As soon as they do something on his monitor, it is theirs again.
+//
+// While their window is in front, everybody who asks which window is in front is told Bob's, as
+// that is what the work is about.
+const { Aborted } = require('../input');
+
+const MOUSE_REST_MS = 280; // after the last move of theirs
+const KEY_REST_MS = 900; // ...and after the last key: between two words nobody wants to lose the keyboard
+const LINGER_MS = 350; // he keeps it so long for the next step, instead of giving it back in between
+const LONGEST_MS = 1500; // without a step
+const SAY_MS = 1500; // he waits so long before he says so
+const MENU_MS = 25e3; // a menu that stands open so long has been forgotten
+const PRESS_MS = 700; // a window that comes to the front so soon after a press of theirs is theirs
+const LATELY_MS = 90e3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const same = (a, b) => !!a && !!b && String(a) === String(b);
+
+class Share {
+  /**
+   * @param deps { raw: the backend of ../input, displayAt(point) the id of the monitor there, bobs() the id of his, on() whether it is wanted
+   *               and there is more than one monitor, busy() a job is running, said(waiting) }
+   */
+  constructor({ input, raw, displayAt, bobs, on, busy, said = () => {}, now = Date.now }) {
+    Object.assign(this, { input, raw, displayAt, bobs, on, busy, said, now });
+    this.reset();
+  }
+
+  reset() {
+    this.stop();
+    Object.assign(this, { home: 0, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, depth: 0 });
+  }
+
+  /** While a job runs. */
+  start() {
+    this.reset();
+    if (!this.on()) return;
+    this.work();
+    this.timer = setInterval(() => this.tick(), 50);
+    this.timer.unref?.();
+  }
+  stop() {
+    if (this.held) this.release();
+    clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  get active() {
+    return !!this.timer && this.busy() && this.on();
+  }
+
+  monitorOf(id) {
+    const b = this.raw.windowInfo(id);
+    return b && b.width > 0 ? this.displayAt({ x: b.x + b.width / 2, y: b.y + b.height / 2 }) : null;
+  }
+  isHis(display) {
+    return display === null || display === this.bobs();
+  }
+  alive(id) {
+    return !!id && (this.raw.exists ? this.raw.exists(id) : this.raw.listWindows().some((w) => same(w.id, id)));
+  }
+
+  // --- what the user does ------------------------------------------------------------------------
+  /**
+   * The user has moved the mouse or pressed something.
+   * @returns true when it was in their own place, so that it is no business of his
+   */
+  beside(p, pressed) {
+    if (!this.active) return false;
+    const typing = pressed && !this.raw.buttonDown?.(), front = this.raw.foreground();
+    const his = typing ? this.isHis(this.monitorOf(front)) : this.isHis(this.displayAt(p));
+    if (his) {
+      if (pressed) this.hereAt = this.now();
+      if (pressed) this.theirs = 0;
+      return false;
+    }
+    this[typing ? 'keyAt' : 'movedAt'] = this.now();
+    if (pressed) this.pressAt = this.now();
+    if (pressed && !this.held) this.belongs(front);
+    return true;
+  }
+
+  /** The window that is theirs, unless it is one of Bob's own, such as the box to write to him. */
+  belongs(front) {
+    if (front && !this.isHis(this.monitorOf(front)) && this.raw.listWindows().some((w) => same(w.id, front))) this.theirs = front;
+  }
+
+  /** They have only come through his monitor on the way to theirs. */
+  passed() {
+    return this.active && this.movedAt >= (this.input.lastUserAt || 0) && this.movedAt > 0 && this.now() - this.hereAt > 1500;
+  }
+
+  tick() {
+    if (!this.active) return;
+    if (this.held) {
+      const last = Math.max(this.input.injectedAt || 0, this.held.at);
+      if (!this.depth && this.now() - last > (this.held.done ? LINGER_MS : LONGEST_MS)) this.release();
+      return;
+    }
+    const front = this.raw.foreground();
+    if (this.now() - this.pressAt < PRESS_MS && !same(front, this.theirs)) this.belongs(front);
+    // Something of his came up in front of them, such as a program that he has started.
+    if (this.theirs && !same(front, this.theirs) && this.isHis(this.monitorOf(front)) && this.now() - this.pressAt < LATELY_MS && this.now() - (this.input.injectedAt || 0) > LINGER_MS && this.alive(this.theirs) && !this.raw.menuOpen?.(front)) {
+      this.home = front;
+      this.raw.focusWindow(this.theirs);
+    }
+  }
+
+  // --- which window is meant --------------------------------------------------------------------------
+  /** Bob's window when theirs is in front of it, or 0 when what is in front is the one. */
+  work() {
+    if (!this.active) return 0;
+    const front = this.raw.foreground();
+    if (this.held || !this.theirs || !same(front, this.theirs)) {
+      if (front) this.home = front;
+      return 0;
+    }
+    if (this.alive(this.home) && !same(this.home, this.theirs)) return this.home;
+    const his = this.raw.listWindows().find((w) => !w.minimized && !same(w.id, this.theirs) && this.isHis(this.monitorOf(w.id)));
+    return (this.home = his?.id || 0);
+  }
+  /** He goes to another window himself. */
+  goes(id) {
+    this.home = id;
+    if (same(id, this.theirs)) this.theirs = 0;
+  }
+
+  // --- taking and giving back ----------------------------------------------------------------------------
+  /** Whether mouse and keyboard are with the user on another monitor. */
+  needed() {
+    if (!this.active) return false;
+    return !this.isHis(this.displayAt(this.raw.cursor())) || (!!this.theirs && same(this.raw.foreground(), this.theirs));
+  }
+
+  free() {
+    const now = this.now();
+    if (this.raw.buttonDown?.() || now - this.movedAt < MOUSE_REST_MS || now - this.keyAt < KEY_REST_MS) return false;
+    return !this.theirs || !this.raw.menuOpen?.(this.theirs) || now - Math.max(this.movedAt, this.keyAt) > MENU_MS;
+  }
+
+  /** Waits for a moment in which they need neither, and takes both. */
+  async take(signal) {
+    if (this.held) return void Object.assign(this.held, { done: false, at: this.now() });
+    if (!this.needed()) return;
+    const since = this.now();
+    let told = false;
+    while (!this.free()) {
+      if (!told && this.now() - since > SAY_MS) this.said((told = true));
+      await sleep(25);
+      if (signal?.aborted) throw new Aborted();
+      if (!this.active) return;
+    }
+    if (told) this.said(false);
+    if (!this.needed()) return;
+    const front = this.raw.foreground(), p = this.raw.cursor(), goal = this.work();
+    this.held = { at: this.now(), window: this.theirs && same(front, this.theirs) ? front : 0, pointer: this.isHis(this.displayAt(p)) ? null : p, done: false };
+    if (!goal || same(goal, front)) return;
+    for (let i = 0; i < 2; i++) {
+      this.raw.focusWindow(goal);
+      for (let n = 0; n < 40; n++) {
+        if (same(this.raw.foreground(), goal)) return;
+        await sleep(8);
+      }
+    }
+    this.release();
+    throw new Error('Windows would not bring that window to the front'); // or the keys would go to theirs
+  }
+
+  /** The step is over. What follows at once still gets it as it is. */
+  letGo() {
+    if (this.held && !this.depth) Object.assign(this.held, { done: true, at: this.now() });
+  }
+
+  pointerBack() {
+    const { held } = this;
+    if (!held?.pointer) return;
+    const p = this.raw.cursor(), mine = this.input.expected;
+    // Unless they have moved it meanwhile, which says where they want it.
+    if (mine && Math.hypot(p.x - mine.x, p.y - mine.y) < 6 && this.isHis(this.displayAt(p))) {
+      this.raw.moveTo(held.pointer.x, held.pointer.y);
+      this.input.expected = { ...held.pointer };
+      this.input.bobMovedLast = false;
+      this.input.mark();
+    }
+  }
+
+  /** Gives both back. A menu of his that is open would close with that, so then they get the pointer only. */
+  release() {
+    const { held } = this;
+    if (!held) return;
+    this.pointerBack();
+    const front = this.raw.foreground();
+    if (held.window && !same(front, held.window) && this.raw.menuOpen?.(front) && this.now() - held.at < 20e3 && this.timer) return void (held.pointer = null);
+    this.held = null;
+    if (!held.window || same(front, held.window)) return;
+    if (this.isHis(this.monitorOf(front))) this.home = front;
+    if (this.alive(held.window)) this.raw.focusWindow(held.window);
+  }
+
+  /** They have taken their window back in the middle of it: no key may land in there. */
+  sure() {
+    if (this.held && this.theirs && same(this.raw.foreground(), this.theirs)) throw new Aborted('user');
+  }
+
+  /** For whatever uses the real mouse or keys. @param stay the pointer has to rest there for a moment */
+  async during(fn, signal, { stay = false } = {}) {
+    if (!this.depth) await this.take(signal);
+    this.depth++;
+    try {
+      return await fn();
+    } finally {
+      this.depth--;
+      if (!this.depth && this.held) {
+        if (!stay) this.pointerBack();
+        this.held.at = this.now();
+      }
+    }
+  }
+}
+
+module.exports = { Share };

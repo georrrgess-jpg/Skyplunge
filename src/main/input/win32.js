@@ -43,6 +43,9 @@ const GetCurrentProcessId = kernel32.func('uint32 __stdcall GetCurrentProcessId(
 
 const DwmGetWindowAttribute = dwmapi.func('int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ uint32 *value, uint32 size)');
 
+const IsWindow = user32.func('bool __stdcall IsWindow(intptr hwnd)');
+const GetGUIThreadInfo = user32.func('bool __stdcall GetGUIThreadInfo(uint32 thread, _Inout_ int32 *info)');
+
 const INPUT_SIZE = 40; // sizeof(INPUT) on 64-bit Windows
 const MOUSE = { MOVE: 0x1, LDOWN: 0x2, LUP: 0x4, RDOWN: 0x8, RUP: 0x10, MDOWN: 0x20, MUP: 0x40, WHEEL: 0x800, HWHEEL: 0x1000, VDESK: 0x4000, ABS: 0x8000 };
 const KEY = { EXTENDED: 0x1, UP: 0x2, UNICODE: 0x4 };
@@ -161,6 +164,8 @@ const WATCHED = [];
 for (let vk = 0x08; vk <= 0xde; vk++) if (vk !== 0x1b && !(vk >= 0xa6 && vk <= 0xb9)) WATCHED.push(vk);
 const anyKeyDown = () => isDown(1) || isDown(2) || WATCHED.some(isDown);
 
+const buttonDown = () => isDown(1) || isDown(2) || isDown(4);
+
 function titleOf(hwnd, ask = GetWindowTextW) {
   const buf = new Uint16Array(256);
   const n = ask(hwnd, buf, 256);
@@ -272,6 +277,16 @@ function focusWindow(id) {
   return SetForegroundWindow(id);
 }
 
+const exists = (id) => IsWindow(id);
+
+/** Whether a menu of this window is open: one of Windows' own, or a list or menu that the program has put up in a window of its own. */
+function menuOpen(id) {
+  const info = new Int32Array(18); // GUITHREADINFO on 64-bit Windows
+  info[0] = 72;
+  if (GetGUIThreadInfo(GetWindowThreadProcessId(id, [0]), info) && info[1] & 0x1c) return true; // in a menu, a system menu, a popup menu
+  return popupsOver(id).some((h) => (GetWindowLongW(h, -16) & 0xc00000) !== 0xc00000); // with a title bar it is a dialog
+}
+
 const showForeground = (how, id) => ShowWindow(id || GetForegroundWindow(), how === 'minimize' ? 6 : 3);
 
 /** Asks a window to close, the way its X button does, so apps can offer to save. */
@@ -362,4 +377,4 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
-module.exports = { letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

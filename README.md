@@ -59,6 +59,7 @@ None of this needs the model or drags anything with the mouse.
 - **Tell them apart:** "identify my monitors" puts a big number on each. "Call this monitor the gaming one" and "my main monitor is the left one" are kept.
 - **Split view:** "split my screen between Discord and YouTube" opens what is not open yet. Up to four windows, halves, thirds, two thirds or corners. "Swap them", "make it bigger", and "put it back" undoes it.
 - **Tabs:** "go to the tab about flights", "move this tab to its own window", "put these two tabs side by side", "close duplicate tabs". The menu of a tab is only known in English.
+- **You on one, Bob on the other:** with two monitors you can open menus, click and type in your own windows on one while he works on the other. Windows has a single pointer and keyboard, so when he needs them he waits until you have paused and no menu of yours is open, takes them for an instant and puts your pointer and window back. Touch his monitor and he stops for you, as ever. Switch it off with "Share the PC on two monitors" in Settings.
 
 ### On your screen
 
@@ -152,6 +153,8 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 - **Undo a whole job:** "undo everything you just did" puts back files, documents, text, tasks and settings, and leaves alone what you have changed since. The page "History and undo" shows what he did, what it cost, and what can't be taken back, such as a sent mail.
 - **Teach him by showing:** say "let me teach you my weekly invoice", do it once and say "that's it". From then on "do my weekly invoice for Miller" runs by itself, without the model unless a screen has changed. Passwords are never kept: that step stays yours.
+- **He learns when you put him right.** Say "no, the other one", tell him what you meant or take the mouse, and he keeps the lesson for the next time you ask. "Next time use the one in the Clients folder" works too. Everything is on the page "What I've learned", where you can change it, add to it or remove it.
+- **He looks over long jobs** before he says they are done: right file, right person, nothing left out. If something is off he mends it first, at most twice. It is a second question to the model, so it costs a little. In Settings you can have it for every job, or not at all.
 - **While you keep working:** "in the background, find me a quiet dishwasher under 600 dollars". Bob looks in a browser of his own, compares, and tells you what he found. He fills in forms too, but the last press, sign-ins and payments are yours.
 
 He does what takes one or two clicks straight away, and does not keep looking around on easy steps. When a job is done he may offer the next step: say yes, or no and he drops it.
@@ -202,7 +205,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 - Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
 - What you ask him to draw goes to OpenAI's picture model, and so does the picture he is to change. One you copied goes only after your yes. What he draws himself never leaves your PC.
 - "Hey Bob" is off until you switch it on. In Settings you choose how easily he wakes, and "Try it" shows whether he hears you. Your PC listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
-- What he remembers, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
+- What he remembers, what he learned from your corrections, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
 - The text of pages he reads in his own browser goes to OpenAI, and now and then a small picture of one. His browser has its own sign-ins, which you can clear.
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
 - For scores, ESPN learns which league or team you ask about; for headlines, the BBC which kind. Exchange rates come as one whole list. None of them learns who you are, beyond the address of your internet connection.

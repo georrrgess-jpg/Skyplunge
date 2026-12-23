@@ -59,6 +59,7 @@ async function everyone(t, options) {
   add('connections');
   add('desk');
   add('explain');
+  add('learned');
   add('library');
   add('live', { fetch: options?.fetch });
   add('memory');

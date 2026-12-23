@@ -126,7 +126,7 @@ class Desk {
   follow(target, before, signal) {
     const all = this.monitors.list();
     if (all.length < 2) return;
-    const to = this.monitors.here(all), url = toUrl(String(target).split(/\s/)[0]), since = Date.now();
+    const to = this.where?.() || this.monitors.here(all), url = toUrl(String(target).split(/\s/)[0]), since = Date.now();
     const fits = (w) => (url ? isBrowser(w) : !!findWindow([w], target, true));
     this.following = (async () => {
       for (; Date.now() - since < FOLLOW_MS && !signal?.aborted; await sleep(40)) {

@@ -402,4 +402,4 @@ class Routines {
   }
 }
 
-module.exports = { Trail, Routines, keyOf, likeness, endWords, placeOf, pointsBack, harmless, SPELLED, CHECKS };
+module.exports = { Trail, Routines, keepable, saidIn, keyOf, likeness, endWords, placeOf, pointsBack, harmless, SPELLED, CHECKS };

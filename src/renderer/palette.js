@@ -29,6 +29,7 @@ export const COMMANDS = [
   { group: 'Remember', icon: 'bell', text: 'Remind me', fill: 'Remind me to ', words: 'reminder task at' },
   { group: 'Remember', icon: 'clock', text: 'Set a timer', fill: 'Set a timer for ', words: 'alarm minutes' },
   { group: 'Remember', icon: 'memory', text: 'Remember something about me', fill: 'Remember that ', words: 'memory know fact', page: 'memory' },
+  { group: 'Remember', icon: 'spark', text: 'What you’ve learned from me', send: 'island:home', data: 'learned', words: 'lessons corrections mistakes', page: 'learned' },
   { group: 'Remember', icon: 'layout', text: 'Save my windows as a setup', fill: 'Save this setup as ', words: 'workspace layout programs tabs arrange', page: 'spaces' },
   { group: 'Remember', icon: 'teach', text: 'Teach me a skill', say: 'Watch how I do this', words: 'learn record show skills', page: 'skills' },
   { group: 'Bob', icon: 'mail', text: 'Connect mail, calendar and apps', send: 'island:home', data: 'connections', words: 'gmail outlook', page: 'connections' },

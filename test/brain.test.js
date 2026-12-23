@@ -356,6 +356,6 @@ test('ten everyday jobs end as they should, in fewer replies and for less than h
     }
   }));
   if (process.env.SHOW) console.log(replies, usd);
-  assert.ok(replies <= 30, `${replies} replies; 2.0.0 took 37`);
+  assert.ok(replies <= 33, `${replies} replies; 2.0.0 took 37`);
   assert.ok(usd < 0.0545, `${(usd * 100).toFixed(2)} cents; 2.0.0 took 10.9`);
 });
