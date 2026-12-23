@@ -141,8 +141,9 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         check('and in the colours of Paint', orange > 200, `${orange} orange dots`);
 
         // The same canvas, empty again, for a picture that they copied.
-        const image = `data:image/jpeg;base64,${fs.readFileSync(path.join(__dirname, '..', 'assets', 'drawn-by-bob.jpg')).toString('base64')}`;
-        require('electron').clipboard.writeImage(require('electron').nativeImage.createFromDataURL(image));
+        const { clipboard, ClipboardItem, nativeImage } = require('electron');
+        const png = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'drawn-by-bob.jpg')).toPNG();
+        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
         await input.combo(['escape']);
         await input.combo(['ctrl', 'a']);
         await input.combo(['delete']);
