@@ -747,8 +747,9 @@ class Session extends EventEmitter {
     const host = new URL(step.target).hostname.replace(/^www\./, '').split('.');
     const site = host.at(-2) === 'google' && host.length > 2 ? host[0].replace(/^mail$/, 'gmail') : host.reduce((a, b) => (b.length > a.length ? b : a));
     const front = () => this.input.listWindows().find((w) => w.front);
-    let blocked = 0, presses = 0, misses = 0; // such a screen can take seconds to be ready: Chrome's has its buttons late, and lets a press go by until then
-    for (const end = Date.now() + 9000; Date.now() < end; ) {
+    const pressed = {}; // by name: a welcome may have several pages, each with a way out of its own
+    let blocked = 0, presses = 0, misses = 0, stuck = false; // such a screen can take seconds to be ready: Chrome's has its buttons late, and lets a press go by until then
+    for (let end = Date.now() + 9000; Date.now() < end; ) {
       await sleep(200);
       if (!current()) return;
       const w = front();
@@ -761,10 +762,15 @@ class Session extends EventEmitter {
         continue;
       }
       if (++blocked < 4) continue;
-      if (presses < 2 && misses < 4) {
+      if (!stuck && presses < 6 && misses < 4) {
         try {
           const hit = await this.agent.findNamed(WAY_OUT, signal, { tries: 2, exact: true }); // whole names only: "Skip", never "Skip trial and subscribe"
           if (!current()) return;
+          if ((pressed[hit.name] = (pressed[hit.name] || 0) + 1) > 2) {
+            stuck = true;
+            continue;
+          }
+          if (pressed[hit.name] === 1 && presses) end += 3000;
           await this.agent.vet(`Pressing “${hit.name}”`);
           if (!current()) return;
           if (!presses++) this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
