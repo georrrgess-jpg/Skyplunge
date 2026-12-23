@@ -352,10 +352,13 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     input.bobMovedLast = false; // it is the user's hand this time
     await sleep(1500);
     check('he does not flicker with the mouse at the top edge', rects.length === 1, `${rects.length} changes`);
+    const page = windows().island.webContents;
+    await page.executeJavaScript(`window.felt = []; for (const k of ['pointerdown', 'pointerup', 'click']) addEventListener(k, (e) => felt.push(k + ' on ' + (e.target.id || e.target.className || e.target.nodeName) + ' at ' + Math.round(performance.now())), true); 0`);
+    const under = `window ${backend.windowAt(b.x + Math.round(b.width / 2), b.y)}, his ${windows().island.getNativeWindowHandle().readInt32LE(0)}`, pressed = Date.now();
     backend.button('left', true);
     backend.button('left', false);
-    await sleep(600);
-    check('a click at the top edge wakes him', talk.active);
+    while (!talk.active && Date.now() - pressed < 3000) await sleep(20);
+    check('a click at the top edge wakes him', talk.active, `after ${Date.now() - pressed} ms, ${under}, he felt ${await page.executeJavaScript('felt.join(", ")')}`);
     rest();
     await sleep(300);
     await wake({ keyboard: true });

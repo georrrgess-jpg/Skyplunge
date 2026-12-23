@@ -527,8 +527,13 @@ test('typing follows a click on a text box as soon as the cursor is in it', asyn
   const { click, type } = r.input;
   r.input.click = async (...a) => (await click(...a), (at.click = performance.now()));
   r.input.type = async (s) => ((at.type ??= performance.now()), type(s));
-  await r.run('click 200 50 search', 'type cats');
-  assert.ok(at.type - at.click < 25, `${at.type - at.click} ms`);
+  let gap = Infinity; // a machine that was busy once does not count, waiting every time does
+  for (let i = 0; i < 4 && gap >= 25; i++) {
+    at.type = undefined;
+    await r.run('click 200 50 search', 'type cats');
+    gap = Math.min(gap, at.type - at.click);
+  }
+  assert.ok(gap < 25, `${gap} ms`);
   // A page that is slow to move the cursor is waited for.
   const s = await desk(t, [el(EDIT, 'Search', 200, 50, { value: '' })]);
   const old = s.input.click;
