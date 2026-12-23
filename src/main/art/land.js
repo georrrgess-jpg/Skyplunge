@@ -327,4 +327,32 @@ function vignette(p, strength = 0.34) {
   p.write(`<rect x="-20" y="-20" width="${p.W + 40}" height="${p.H + 40}" fill="${p.radial([[0.55, p.light.dark, 0], [1, p.light.dark, strength]], { cx: 0.5, cy: 0.46, r: 0.78 })}"/>`);
 }
 
-module.exports = { ridge, over, down, land, sky, nebula, stars, sun, moon, cloud, clouds, hills, mountains, sea, lake, road, grass, bloom, city, weather, rainbow, aurora, depths, bubble, vignette };
+/** Leaves of a branch right before the eye, out of focus: they frame the view and push the rest back. */
+function frame(p, side = 1, colour) {
+  if (p.m.line || p.m.neon || p.clear) return;
+  const c = C.mix(colour || (p.time === 'winter' ? '#5f7f8a' : '#3f7a45'), p.light.dark, p.light.lamps ? 0.5 : 0.28), X = (x) => (side > 0 ? p.W - x : x);
+  const leaves = (n, blur, k) => { let d = ''; for (let i = 0; i < n; i++) { const t = i / n, x = -30 + t * 330 * k + p.between(-14, 14), y = 20 + (1 - t) * 210 * k + p.between(-26, 26) - 60 * t, a = p.between(0.2, 1.5), l = p.between(100, 160) * k, w = l * 0.27, ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l, nx = -Math.sin(a) * w, ny = Math.cos(a) * w; d += `M${f(X(x))} ${f(y)}Q${f(X((x + ex) / 2 + nx))} ${f((y + ey) / 2 + ny)} ${f(X(ex))} ${f(ey)}Q${f(X((x + ex) / 2 - nx))} ${f((y + ey) / 2 - ny)} ${f(X(x))} ${f(y)}Z`; } p.shape(d, blur > 6 ? c : C.lit(c, 0.18, p.light.light), { flat: true, soft: p.m.flat ? 0 : blur, op: blur > 6 ? 0.8 : 0.94 }); };
+  leaves(9, 8, 1.2);
+  leaves(11, 3, 0.9);
+}
+
+/** Sunbeams through the air, from the side of the sun. */
+function shafts(p, x) {
+  if (p.m.line || p.m.neon || p.m.flat || p.clear) return;
+  const way = x < p.W / 2 ? 1 : -1, id = p.linear([[0, p.light.warm, 0.34], [0.75, p.light.warm, 0.08], [1, p.light.warm, 0]]);
+  for (let i = 0; i < 6; i++) { const at = x + way * (i * 120 - 160) + p.between(-30, 30), w = p.between(24, 70); p.write(`<path d="M${f(at)} -20h${f(w)}L${f(at + way * 420 + w * 2.6)} 900h${f(-w * 2.4)}Z" fill="${id}" filter="url(#${p.blur(9)})"/>`); }
+}
+
+function waterline(p, y, colour, x, w) {
+  if (p.clear) return;
+  const c = p.tone(colour), sky = p.light.sky.at(-1), n = [];
+  for (let i = 0; i <= 12; i++) n.push(-20 + (i / 12) * (p.W + 40), y + Math.sin(i * 1.9) * 9 + p.between(-4, 4));
+  const d = `${smooth(n)}V${p.H + 40}H-20Z`;
+  if (p.m.line || p.m.neon) return p.stroke(smooth(n), '#3f7fdc', 3);
+  p.write(`<path d="${d}" fill="${p.linear([[0, C.mix(c, sky, 0.18), 0.62], [0.4, c, 0.86], [1, C.shade(c, 0.3, p.light.dark), 0.95]], { y1: y - 10, y2: p.H, abs: true })}"/>`);
+  p.stroke(smooth(n), C.mix(c, '#ffffff', 0.55), 3, { op: 0.55, raw: true });
+  // Foam where it breaks around the body.
+  for (let i = 0; i < 16; i++) { const at = x + (((i * 0.618) % 1) - 0.5) * w, k = Math.round(((at + 20) / (p.W + 40)) * 12) * 2; p.shape(oval(at, (n[k + 1] || y) + p.between(-3, 6), p.between(9, 24), p.between(3, 6)), '#ffffff', { flat: true, bare: true, op: 0.7 }); }
+}
+
+module.exports = { waterline, frame, shafts, ridge, over, down, land, sky, nebula, stars, sun, moon, cloud, clouds, hills, mountains, sea, lake, road, grass, bloom, city, weather, rainbow, aurora, depths, bubble, vignette };

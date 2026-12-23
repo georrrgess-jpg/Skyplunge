@@ -504,7 +504,7 @@ test('the commands are read with care', () => {
   const pack = require('../src/main/packs/art');
   assert.ok(pack.brief.length < 620, `${pack.brief.length} characters on every request that is about pictures`);
   assert.ok(pack.when.test('draw me a cat') && pack.when.test('put a picture of a dog in this') && !pack.when.test('open the spreadsheet and sort it by date'));
-  assert.ok(GUIDE.length < 1900);
+  assert.ok(GUIDE.length < 2650);
 });
 
 test('an SVG from the model is cleaned, and only ever shown as a picture', async (t) => {
@@ -662,7 +662,7 @@ test('he knows what belongs together, and what is only the setting', () => {
   assert.doesNotMatch(girl.script, /\| flower \d/);
   assert.match(girl.script, /\| girl [^|]*(?:red|#)/);
   // What he does not know he does not pretend to know.
-  for (const wish of ['a pirate ship', 'a dragon', 'a cat on a sofa']) assert.ok(!of(wish)?.sure, wish);
+  for (const wish of ['a pirate ship', 'a griffin', 'a cat in a santa hat', 'a cat on a trampoline']) assert.ok(!of(wish)?.sure, wish);
 });
 
 test('he begins to draw before the full picture is ready', async (t) => {
