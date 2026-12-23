@@ -190,6 +190,20 @@ class Voice extends EventEmitter {
     this.emit('windows', line, more);
   }
 
+  /** What the live conversation says goes the same way as his own lines, so that all that asks whether he talks, and what, is right. */
+  play(line, pcm) {
+    this.byWindows = false;
+    this.playedBy = Math.max(this.playedBy, Date.now()) + pcm.length / BYTES_PER_MS;
+    this.emit('audio', { id: line.id, pcm });
+  }
+
+  /** Words that come while they are being said. @param id of what they belong to */
+  saying(id, text) {
+    let s = this.said.find((x) => x.live === id);
+    if (!s) this.said.push((s = { live: id }));
+    Object.assign(s, { words: plain(text), question: /\?\s*$/.test(text), until: Math.max(Date.now() + 300, this.playedBy) + TAIL_MS });
+  }
+
   noteSaid(text, ms) {
     const from = Math.max(Date.now(), ...this.said.map((s) => s.until));
     this.said.push({ words: plain(text), question: /\?\s*$/.test(text), until: from + ms + TAIL_MS });
@@ -231,12 +245,6 @@ class Voice extends EventEmitter {
         );
       })
       .catch((e) => this.broke(line, e.message));
-  }
-
-  play(line, pcm) {
-    this.byWindows = false;
-    this.playedBy = Math.max(this.playedBy, Date.now()) + pcm.length / BYTES_PER_MS;
-    this.emit('audio', { id: line.id, pcm });
   }
 
   finish(line) {

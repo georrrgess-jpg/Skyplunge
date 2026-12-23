@@ -323,6 +323,7 @@ class Session extends EventEmitter {
   audio(pcm) {
     if (!this.active || this.muted) return;
     this.stt.audio(pcm);
+    this.live?.hears(pcm);
     this.ahead.sound(pcm);
   }
 
@@ -333,9 +334,12 @@ class Session extends EventEmitter {
     this.heard = { approval: this.agent.approval, overBob: !!this.voice?.talking() };
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
-    this.voice?.stop(); // never talk over the user
+    // Never talk over the user. In a live conversation it takes more than a cough, see talk/call.js.
+    if (!this.live?.begins()) {
+      this.voice?.stop();
+      if (this.answering) this.answering.hushed = true;
+    }
     this.attune();
-    if (this.answering) this.answering.hushed = true;
     if (!this.agent.running) {
       this.screen.followCursor();
       this.screen.ensure().catch(() => {});
@@ -359,6 +363,7 @@ class Session extends EventEmitter {
       if (this.answering) this.answering.hushed = false; // only a cough
       if (this.held) this.waitForMore(this.held);
     }
+    this.live?.ends();
   }
 
   onPartial(text) {
@@ -367,6 +372,7 @@ class Session extends EventEmitter {
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
     const heard = this.spoken[0] || this.heard;
     if (heard?.overBob && this.voice?.isEcho(text)) return;
+    this.live?.words(text);
     // "Stop" must not wait for the end of the sentence.
     if (!this.halfStopped && (this.agent.running || this.busy > 0) && isStop(text)) {
       this.halfStopped = true;
@@ -427,6 +433,7 @@ class Session extends EventEmitter {
       turn.outcome = 'held';
       return this.waitForMore({ text, during: heard.approval, turn });
     }
+    if (this.live?.takes(text, { during: heard.approval, turn })) return;
     turn.outcome = 'sent';
     this.submit(text, { spoken: true, during: heard.approval, turn });
   }
@@ -453,6 +460,7 @@ class Session extends EventEmitter {
     if (this.speaking || this.spoken.length) return; // the rest is on its way
     this.holdTimer = setTimeout(() => {
       this.held = null;
+      if (this.live?.takes(held.text, held)) return;
       this.submit(held.text, { spoken: true, during: held.during });
     }, HOLD_MS);
   }
@@ -462,6 +470,7 @@ class Session extends EventEmitter {
     if (!this.active || !text) return;
     if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything();
     if (turn.outcome === 'held' && this.held?.turn === turn) return void (this.held.text = text);
+    if (this.live?.revised(text, turn)) return;
     // What was ignored stays ignored, and a stop since then settled the matter.
     if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
     if (this.jobs.revise(turn, text)) return; // it is still waiting in line

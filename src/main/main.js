@@ -231,6 +231,7 @@ function toOverlay(p) {
 }
 
 function wire() {
+  const aloud = (text, how) => talk.live?.says(text, how) || speaker.say(text, how); // see parts/talk.js
   talk.on('state', (s) => {
     send(island, 'state', s);
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
@@ -241,9 +242,9 @@ function wire() {
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
-    if (line) speaker.say(line, { stock: c.stock });
+    if (line) aloud(line, { stock: c.stock, kind: c.kind });
   });
-  talk.on('speak', ({ text, more }) => speaker.say(text, { more }));
+  talk.on('speak', ({ text, more }) => aloud(text, { more, kind: 'speak' }));
   talk.on('prefer', (patch) => {
     settings.set(patch);
     broadcastSettings();
