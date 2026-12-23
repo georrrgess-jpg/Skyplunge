@@ -52,17 +52,36 @@ module.exports = (scene) => async (x) => {
     windows().settingsWindow?.close();
     const tools = ['ffmpeg-full', ...(scene.choco || [])].map((p) => spawn('choco', ['install', p, '-y', '--no-progress'], { stdio: 'ignore', shell: true }));
     const paper = scene.wallpaper || 'C:\\Windows\\Web\\Wallpaper\\Windows\\img19.jpg';
+    const { screen } = require('electron');
+    const size = () => { const d = screen.getPrimaryDisplay(); return [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]; };
+    for (const [w, h] of [[2560, 1440], [1920, 1080]]) {
+      ps(`Set-DisplayResolution -Width ${w} -Height ${h} -Force`);
+      await sleep(1500);
+      if (size()[0] === w) break;
+    }
+    [k.W, k.H] = size();
+    console.log('view', k.W, k.H);
+    const dark = !scene.light;
     console.log('desk', ps(`${SHELL}
-Set-DisplayResolution -Width ${scene.w || 1920} -Height ${scene.h || 1080} -Force
 $p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize'
-Set-ItemProperty $p AppsUseLightTheme ${scene.dark ? 0 : 1} -Type DWord; Set-ItemProperty $p SystemUsesLightTheme ${scene.dark ? 0 : 1} -Type DWord; Set-ItemProperty $p EnableTransparency 1 -Type DWord
+Set-ItemProperty $p AppsUseLightTheme ${dark ? 0 : 1} -Type DWord; Set-ItemProperty $p SystemUsesLightTheme ${dark ? 0 : 1} -Type DWord; Set-ItemProperty $p EnableTransparency 1 -Type DWord
 Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' PaintDesktopVersion 0 -Type DWord
 Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' ShowTaskViewButton 0 -Type DWord
 Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' SearchboxTaskbarMode 1 -Type DWord
-"scale " + [W]::Spi(0x9F, ${scene.scale ?? 1}, [IntPtr]::Zero, 1)
-"paper " + [W]::SystemParametersInfo(20, 0, '${paper}', 3)
+"scale " + [W]::Spi(0x9F, ${(k.W > 2000 ? 3 : 1) - (scene.scale || 0)}, [IntPtr]::Zero, 1)
 [W]::Hide()
 Set-TimeZone -Id 'Eastern Standard Time'`));
+    // The desktop icons of the machine's own trade go to a folder of their own.
+    ps(`$to='C:\\Users\\Public\\Other'; New-Item $to -ItemType Directory -Force | Out-Null; foreach($d in 'C:\\Users\\Public\\Desktop',[Environment]::GetFolderPath('Desktop')){ Get-ChildItem $d -Filter 'R *.lnk' | Move-Item -Destination $to; Get-ChildItem $d -Filter 'Epic*' | Move-Item -Destination $to }`);
+    // The wallpaper at the size of the screen, and a piece of it over the words in the corner that Windows writes there on test machines.
+    let cover = null;
+    k.paper = (file) => {
+      const bmp = path.join(OUT, `paper-${Date.now()}.bmp`);
+      console.log('paper', ps(`${SHELL} Add-Type -AssemblyName System.Drawing; $s=[Drawing.Image]::FromFile('${file}'); $b=New-Object Drawing.Bitmap ${k.W},${k.H}; $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $r=[Math]::Max(${k.W}/$s.Width,${k.H}/$s.Height); $w=$s.Width*$r; $h=$s.Height*$r; $g.DrawImage($s,[single]((${k.W}-$w)/2),[single]((${k.H}-$h)/2),[single]$w,[single]$h); $g.Dispose(); $b.Save('${bmp}',[Drawing.Imaging.ImageFormat]::Bmp); [W]::SystemParametersInfo(20,0,'${bmp}',3)`));
+      cover?.kill();
+      cover = spawn('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; Add-Type 'using System;using System.Runtime.InteropServices;public class Z{[DllImport("user32.dll")]public static extern bool SetProcessDpiAwarenessContext(IntPtr c);[DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int c,uint f);[DllImport("user32.dll")]public static extern int SetWindowLong(IntPtr h,int i,int v);}'; [Z]::SetProcessDpiAwarenessContext([IntPtr](-4)); $b=[Drawing.Bitmap]::FromFile('${bmp}'); $w=[int](${k.W}*0.2); $h=[int](${k.H}*0.075); $x=${k.W}-$w; $y=[int](${k.H}*0.87); $f=New-Object Windows.Forms.Form; $f.Text='cover'; $f.FormBorderStyle='None'; $f.ShowInTaskbar=$false; $f.StartPosition='Manual'; $f.BackgroundImage=$b.Clone((New-Object Drawing.Rectangle $x,$y,$w,$h),$b.PixelFormat); $f.Add_Shown({ [Z]::SetWindowLong($f.Handle,-20,0x08000080) | Out-Null; [Z]::SetWindowPos($f.Handle,[IntPtr]1,$x,$y,$w,$h,0x10) | Out-Null }); [Windows.Forms.Application]::Run($f)`], { stdio: 'ignore', windowsHide: true });
+    };
+    k.paper(paper);
     for (const t of tools) await new Promise((r) => (t.exitCode !== null ? r() : t.on('close', r)));
     console.log('tools', fs.existsSync(FF));
 
@@ -87,24 +106,24 @@ Set-TimeZone -Id 'Eastern Standard Time'`));
       return null;
     };
     k.find = (re) => raw.listWindows().find((w) => re.test(w.title));
-    k.place = (w, x0, y0, wd, h) => ps(`${SHELL} Add-Type 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int c,bool r);}'; [W]::ShowWindow([IntPtr]${w.hwnd ?? w.id ?? w.handle}, 9); [M]::MoveWindow([IntPtr]${w.hwnd ?? w.id ?? w.handle}, ${x0}, ${y0}, ${wd}, ${h}, $true)`);
     k.job = async (words, replies) => {
       k.replies.push(...replies);
       mark('ask', words);
       talk.submit(words);
-      await sleep(80);
-      for (const end = Date.now() + 90000; agent.running && Date.now() < end; ) await sleep(20);
+      await k.until(() => agent.running, 1800);
+      for (let still = 0, end = Date.now() + 90000; still < 15 && Date.now() < end; still = agent.running ? 0 : still + 1) await sleep(20);
       mark('end', agent.lastReport || '');
       return agent.lastReport;
     };
     k.still = (name) => {
-      execFileSync(FF, ['-v', 'error', '-y', '-f', 'gdigrab', '-draw_mouse', '0', '-i', 'desktop', '-frames:v', '1', '-q:v', '3', path.join(OUT, name)]);
+      execFileSync(FF, ['-v', 'error', '-y', '-f', 'gdigrab', '-draw_mouse', '0', '-i', 'desktop', '-frames:v', '1', '-q:v', '3', path.join(OUT, name)], { windowsHide: true });
       put(name, path.join(OUT, name));
     };
     const log = [], mark = (what, data) => log.push([now(), 'mark', what, data]);
     k.mark = mark;
     await scene.setup?.(k);
     if (scene.look) k.still('ready.jpg');
+    k.still('before.jpg');
     if (!scene.play) return;
 
     // Everything he tells his windows, with the time.
@@ -117,13 +136,13 @@ Set-TimeZone -Id 'Eastern Standard Time'`));
       };
     }
     let last = '';
-    const { screen } = require('electron');
     const mouse = setInterval(() => {
       const p = screen.dipToScreenPoint ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint(), s = `${Math.round(p.x)},${Math.round(p.y)}`;
       if (s !== last) log.push([now(), 'mouse', (last = s)]);
     }, 8);
+    talk.on('approval', (a) => a && setTimeout(() => (mark('yes'), agent.answer(true)), 1300));
     const film = path.join(OUT, `${scene.name}.mkv`);
-    const cam = spawn(FF, ['-hide_banner', '-v', 'error', '-y', '-f', 'gdigrab', '-draw_mouse', '0', '-framerate', String(scene.fps || 30), '-i', 'desktop', '-copyts', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', film], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const cam = spawn(FF, ['-hide_banner', '-v', 'error', '-y', '-f', 'gdigrab', '-draw_mouse', '0', '-framerate', String(scene.fps || 30), '-i', 'desktop', '-copyts', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', film], { stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
     await k.until(() => fs.existsSync(film) && fs.statSync(film).size > 60000, 10000);
     await sleep(700);
     mark('go');
