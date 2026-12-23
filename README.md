@@ -125,6 +125,8 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Documents and slides:** Google Docs, Google Slides, Word, PowerPoint, Notion. He puts in headings, lists and tables with their formatting in one go.
 - **Spreadsheets:** Google Sheets and Excel. He jumps to cells by address, enters whole tables and formulas at once, and reads the sheet as text before he works on it.
 - **Email, calendar and chat:** Gmail, Outlook, Google Calendar, Teams, Slack. He drafts; you confirm before anything is sent.
+- **From the inside:** in the desktop versions of Word, Excel, PowerPoint and classic Outlook he changes the document directly, without your mouse or keyboard and also when the window is not in front. "Make the selected text bold", "sum column B", "add a row with Tea, 4" and "save this as PDF" need no model at all. "Undo that" takes back what he changed. In Excel this empties the list behind Ctrl+Z. The new Outlook and the versions in the browser don't offer this, so there he works on the screen.
+- **Without your mouse:** he presses buttons and links and fills in web pages from the inside where a program allows it, so the pointer stays yours and a window behind yours can stay behind. Lists, drop-downs and drawing still need the real mouse.
 - **Code:** VS Code, Visual Studio, JetBrains editors, terminals, GitHub.
 - **The web:** he reads a page's full text instead of scrolling through it, and notes facts as he goes.
 

@@ -145,3 +145,7 @@ test('in Google Docs the cursor gets from the box for the name back into the tex
   assert.match(await r.run('write Hello'), /not in the document/);
   assert.ok(!r.log.includes('key ctrl+v'));
 });
+
+test('Windows is told not to bring a window to the front for a press from the inside', () => {
+  assert.equal(require('./pretend-uia').pretend.takesFocus, false);
+});

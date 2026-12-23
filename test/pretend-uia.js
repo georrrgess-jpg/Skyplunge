@@ -139,6 +139,7 @@ function firstAnswer(p) {
 }
 
 const AUTOMATION = table({
+  59: (_u, on) => ((pretend.takesFocus = !!on), 0), // whether a press gives the window the keyboard, as it does unless told otherwise
   6: (_u, hwnd, out) => give(out, element(root(Number(hwnd) === MENU ? MENU : WINDOW))),
   11: (_u, p, request, out) => give(out, element((pretend.coarse ? null : firstAnswer(p)) || root(WINDOW), request)),
   12: (_u, request, out) => give(out, element(pretend.things.find((t) => t.focused) || root(WINDOW), request)),
