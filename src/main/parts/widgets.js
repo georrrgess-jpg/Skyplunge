@@ -355,7 +355,7 @@ module.exports = (ctx) => {
   };
   on('act', known((w, d) => {
     if (Object.hasOwn(ACTS, d.act)) ACTS[d.act](w, d);
-    skill.touch(w.id);
+    if (store.get(w.id)) skill.touch(w.id); // the card that asked how long has made way for the timer
   }));
   on('undo', ({ id }) => store.get(String(id)) ? store.edit(String(id), { open: true }) : store.restore(String(id)));
 

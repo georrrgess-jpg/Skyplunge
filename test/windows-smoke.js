@@ -215,7 +215,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       });
       const child = spawn(chrome, [`--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', ...pages], { stdio: 'ignore' });
       const win = () => input.listWindows().find((w) => w.exe === 'chrome');
-      for (let i = 0; i < 100 && !/page/.test(win()?.title || ''); i++) await sleep(100);
+      for (let i = 0; i < 300 && !/page/.test(win()?.title || ''); i++) await sleep(100);
       await sleep(1500);
       const names = async () => (await uia.tabs(win().id, input.windowInfo(win().id))).map((x) => x.name.split(' ')[0]).join(',');
       t = Date.now();

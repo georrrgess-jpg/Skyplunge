@@ -63,6 +63,8 @@ test('a timer without a length is asked for it in two words, and the answer is t
   await b.say('start a timer for the pasta');
   b.part.length(b.up()[0].id, '10');
   assert.deepEqual([b.timers()[0].title, b.timers()[0].when.ms], ['Pasta timer', 600e3], 'pressed on the card');
+  await b.say('make it 15 minutes');
+  assert.equal(b.timers()[0].when.ms, 900e3, 'and what they say next is about the new timer');
 });
 
 test('what comes right after is about the timer they have just made', async (t) => {

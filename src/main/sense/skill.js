@@ -64,7 +64,7 @@ class SenseSkill {
 
   /** The timer, stopwatch or other card of the last request, or null: what a bare "pause it" can only be about. */
   current({ any = false } = {}) {
-    const { recent } = this.widgets, touched = this.tasks()?.skill.touched, now = this.now();
+    const last = this.widgets.recent, recent = last && this.store.get(last.id) ? last : null, touched = this.tasks()?.skill.touched, now = this.now();
     const id = touched && touched.at > (recent?.at || 0) + 50 ? this.store.items.find((w) => w.data.task && touched.ids.includes(w.data.task))?.id : recent?.id;
     const at = Math.max(recent?.at || 0, touched?.at || 0), w = id && this.store.get(id);
     if (!w || now - at > FRESH_MS || (!any && at < this.was - 50)) return null; // something else has come in between

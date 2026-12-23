@@ -6,6 +6,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 
 const ASK_MS = 1500;
+const START_MS = 4000; // the first answer, while its thread is still starting
 const IDLE_MS = 5 * 60e3; // then its thread ends; starting it again takes a tenth of a second
 
 const NAMES = [
@@ -35,8 +36,10 @@ class Player {
     this.idle = setTimeout(() => this.rest(), IDLE_MS);
     this.idle.unref?.();
     if (this.worker) return;
+    this.told = false;
     const worker = (this.worker = this.make());
     worker.on('message', (m) => {
+      this.told = true;
       if (m.id !== undefined) return this.pending.get(m.id)?.(m);
       if (m.ready) return;
       console.error('The media controls are unavailable:', m.error);
@@ -58,6 +61,7 @@ class Player {
   }
 
   ask(message) {
+    const starting = !this.worker || !this.told;
     this.warm();
     if (!this.worker) return Promise.resolve(undefined);
     return new Promise((resolve) => {
@@ -71,7 +75,7 @@ class Player {
       const timer = setTimeout(() => {
         finish({ error: 'no answer' });
         this.rest(); // whatever it hangs on, a new one starts free of it
-      }, ASK_MS);
+      }, starting ? START_MS : ASK_MS);
       this.pending.set(id, finish);
       this.worker.postMessage({ id, ...message });
     });
