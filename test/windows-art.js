@@ -159,7 +159,9 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         talk.submit('scripted test request about the copied picture');
         await sleep(100);
         await settled();
-        const full = await ink();
+        const full = await ink(), p = await easel.read({ src: (await eyes.grab()).dataUrl, most: 4096 }), hues = {};
+        for (let v = box[1]; v < box[3]; v += 2) for (let u = box[0]; u < box[2]; u += 2) { const i = (v * p.width + u) * 4, c = [...p.data.slice(i, i + 3)]; if (Math.max(...c) - Math.min(...c) > 60) { const h = c.indexOf(Math.max(...c)) + (c[1] > c[0] * 0.6 ? 'y' : 'n'); hues[h] = (hues[h] || 0) + 4; } }
+        check('and in its colours', Object.values(hues).filter((n) => n > 400).length > 1, JSON.stringify(hues));
         await photo('art-paint-reference');
         check('draws a copied picture in Paint', full > empty + 0.05 && Date.now() - t < 150000, `${(full * 100).toFixed(1)}% covered in ${Math.round((Date.now() - t) / 1000)} s. ${reports.join(' / ')}`);
       }

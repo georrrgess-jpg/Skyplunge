@@ -395,10 +395,10 @@ class Studio {
       }
       onBegin(c);
       const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
-      const traced = await this.trace(image, { most: 90, size: 340, brush: false, hatch: 9 / k, inks: hand.INKS, ...(ink ? { lines: false } : {}) });
+      const traced = await this.trace(ref ? hand.vivid(image) : image, { most: ref ? 300 : 90, size: 340, brush: false, hatch: (ref ? 6 : 9) / k, inks: hand.INKS, ...(ink ? { lines: false } : {}) });
       // A drawing that is all lines has nothing to be coloured in: its lines are followed, and that is all.
       const lines = traced.kind === 'lines' ? {} : ref ? { kind: 'lines', strokes: (await this.trace(image, { after: true, medium: 'lines', size: 460 })).strokes } : await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
-      const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null }), { agent } = this;
+      const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null, ...(ref ? { seconds: 85, most: 500, share: 0.35 } : {}) }), { agent } = this;
       const steady = agent.steady(stop), { input } = agent;
       /** Is the pointer still where he left it? He lifts it hundreds of times, and each time they may reach for the mouse. */
       const mine = () => {
@@ -413,6 +413,7 @@ class Studio {
       if (this.front().key !== where.key) throw new Error('the window in front has changed or moved in the meantime, so not a line was drawn. Look again and point out the canvas');
       let squares = null; // where the colours are, by name
       const deps = {
+        ...(ref ? { seconds: 100 } : {}),
         signal: stop, mine, front: () => this.front().key,
         stroke: (points) => input.stroke(points, stop),
         seen: async (points) => {

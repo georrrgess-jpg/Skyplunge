@@ -47,9 +47,10 @@ const timeFor = (to) => to.reduce((n, p, i) => (i ? n + Math.max(1, Math.ceil(Ma
  * @param traced from trace.js, made with `hatch`
  * @param lines from trace.js too, of the same picture's lines alone: they become the outlines
  * @param box { x, y, w, h } of the canvas on the screen, in real pixels
+ * @param share how much of the time the outlines may take before every colour has had its turn: a photo has more lines than anybody could wait for
  * @returns { steps: [{ swatch, lines: [[{ x, y }]] }], ms, left } `left` counts lines that there was no time for
  */
-function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: drawn = null } = {}) {
+function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: drawn = null, share = 1 } = {}) {
   const inset = 6, k = Math.min((box.w - inset * 2) / traced.width, (box.h - inset * 2) / traced.height);
   const ox = box.x + (box.w - traced.width * k) / 2, oy = box.y + (box.h - traced.height * k) / 2;
   const put = (p) => {
@@ -74,12 +75,19 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: dr
   const chosen = [];
   let ms = 0;
   for (const j of jobs) j.ms = timeFor((j.to = put(j.p)));
-  for (const j of jobs.sort((a, b) => (b.part === 1) - (a.part === 1) || b.worth - a.worth)) {
-    const c = j.ms + (chosen.some((o) => o.swatch === j.swatch) ? 0 : PICK_MS);
-    if (chosen.length >= most || ms + c > seconds * 1000) continue;
-    ms += c;
-    chosen.push(j);
-  }
+  const choose = (some, until, number) => {
+    for (const j of some) {
+      const c = j.ms + (chosen.some((o) => o.swatch === j.swatch) ? 0 : PICK_MS);
+      if (chosen.length >= number || ms + c > until * 1000) { j.over = true; continue; }
+      ms += c;
+      chosen.push(j);
+    }
+  };
+  jobs.sort((a, b) => (b.part === 1) - (a.part === 1) || b.worth - a.worth);
+  const outer = jobs.filter((j) => j.part === 1);
+  choose(outer, seconds * share, most * share);
+  choose(jobs.filter((j) => j.part !== 1), seconds, most);
+  if (share < 1) choose(outer.filter((j) => j.over), seconds, most);
   // Colour first, one felt-tip after the other, larger areas before smaller; the outlines last.
   const steps = [];
   for (const part of [0, 1]) {
@@ -145,7 +153,17 @@ async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, 
   return { lines, missing, cut, ms: now() - start };
 }
 
+/** A photo's soft colours, strengthened: Paint has only twenty, and next to those every shadow would come out grey. */
+function vivid({ width, height, data }) {
+  const out = Uint8ClampedArray.from(data);
+  for (let i = 0; i < out.length; i += 4) {
+    const m = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2], light = 255 * (m / 255) ** 0.88;
+    for (let c = 0; c < 3; c++) out[i + c] = light + (data[i + c] - m) * 1.5;
+  }
+  return { width, height, data: out };
+}
+
 // For trace.js, so that the areas of a picture are cut out in these colours from the start.
 const INKS = SWATCHES.map((s) => s.lab);
 
-module.exports = { INKS, plan, draw, rightColour, swatchFor, SWATCHES };
+module.exports = { INKS, vivid, plan, draw, rightColour, swatchFor, SWATCHES };

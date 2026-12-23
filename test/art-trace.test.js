@@ -195,3 +195,15 @@ test('with a mouse that is slow the colour is cut short, never the lines', async
   assert.ok(colour < 40 && done.cut === 'time', `${colour} strokes of colour`);
   assert.ok(clock <= 72000, `${clock}`);
 });
+
+test('a picture with more lines than there is time for still gets its colours', () => {
+  const outlines = Array.from({ length: 400 }, (_, i) => ({ pts: Array.from({ length: 60 }, (_, j) => (j % 2 ? 20 + i : j * 14)), color: '#000000', size: 0.01 }));
+  const fills = ['#ed1c24', '#00a2e8', '#22b14c'].map((color, i) => ({ brush: true, color, size: 0.3 - i / 10, pts: [20, 50 + i * 90, 800, 50 + i * 90, 20, 70 + i * 90] }));
+  const some = { kind: 'photo', width: 900, height: 600, strokes: fills }, box = { x: 0, y: 0, w: 900, h: 600 }, lines = { kind: 'lines', strokes: outlines };
+  const without = hand.plan(some, box, { lines }), shared = hand.plan(some, box, { lines, share: 0.35 });
+  assert.equal(without.steps.length, 1, 'the lines alone took it all');
+  assert.deepEqual(shared.steps.map((s) => s.outline), [false, false, false, true]);
+  assert.ok(shared.ms > 40000 && shared.ms <= 50000, `what is left goes to more lines: ${shared.ms}`);
+  const grey = hand.vivid({ width: 2, height: 1, data: Uint8ClampedArray.from([90, 90, 90, 255, 120, 80, 60, 255]) }).data;
+  assert.ok(grey[0] === grey[1] && grey[1] === grey[2] && grey[4] - grey[6] > 80 && grey[7] === 255);
+});
