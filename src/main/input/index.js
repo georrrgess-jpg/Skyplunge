@@ -361,7 +361,12 @@ class Input extends EventEmitter {
     if (state !== 'normal') backend.setState(id, state);
     return true;
   }
-  focusWindow(id) { this.mark(); this.share?.goes(id); return backend.focusWindow(id); }
+  focusWindow(id) {
+    if (this.share?.quietly(id)) return true;
+    this.mark();
+    this.share?.goes(id);
+    return backend.focusWindow(id);
+  }
   /**
    * Lets a window that never takes the keyboard feel the mouse all the same. On Windows, Chromium throws away
    * the press of a click on such a window; only the release arrives, and no button of it would ever work. There

@@ -174,6 +174,17 @@ test('a menu that he has opened himself stays open for the next step', async (t)
   assert.equal(pc.front, 2);
 });
 
+test('he goes to another window of his without taking the keyboard from them', async (t) => {
+  const b = two(t);
+  pc.windows.push({ id: 5, title: 'Sheet', exe: 'excel', x: 30 });
+  b.theirs();
+  assert.equal(b.input.focusWindow(5), true);
+  assert.equal(pc.front, 2);
+  assert.equal(b.input.foregroundTitle(), 'Sheet');
+  await b.input.type('12', null);
+  assert.ok(pc.log.includes('type 12 in 5'), pc.log.join(' | '));
+});
+
 test('with one monitor or switched off, all is as before', async (t) => {
   const b = two(t, { on: false });
   b.theirs();

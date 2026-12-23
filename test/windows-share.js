@@ -34,8 +34,11 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
   }, 150000);
   const script = [];
   socket.ready = async () => {};
-  socket.create = async (_body, { onDelta, signal }) => {
+  const said = [];
+  socket.create = async (body, { onDelta, signal }) => {
     const text = script.length ? script.shift() : 'done ok\n';
+    const told = JSON.stringify(body.input?.slice(-1) || '').replace(/data:image[^"]+/g, '…');
+    said.push(`${text.slice(0, 30)} <- ${told.slice(0, 260)}`);
     for (const part of text.match(/[\s\S]{1,9}/g)) {
       if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
       onDelta('tool', part);
@@ -118,6 +121,8 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     check('he finishes the job', await until(() => finished, 30000), states.slice(-4).join(', '));
     await sleep(900);
     const text = read();
+    for (const l of said.splice(0)) console.log('note ', l.replace(/\n/g, ' / '));
+    talk.on('caption', (c) => console.log('note  caption', JSON.stringify(c).slice(0, 160)));
     check('all of his text is in his document, once and in order', Array.from({ length: 6 }, (_, i) => `${line}${i}`).every((l, i, all) => text.includes(l) && (!i || text.indexOf(l) > text.indexOf(all[i - 1]))) && text.split(line).length === 7, JSON.stringify(text.slice(0, 260)));
     check('nothing of it went into theirs', /CHOSEN 0$/.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
     check('their window is in front again', String(raw.foreground()) === String(form.id), raw.foregroundTitle());
@@ -136,6 +141,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     for (const k of ['h', 'e', 'l', 'l', 'o']) await hand.key(k);
     check('what they type goes into theirs', /has hello$/i.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
     check('and he comes after them', await until(() => finished, 15000) && (await until(() => read().includes('The last line.'), 2000)), JSON.stringify(read().slice(-60)));
+    for (const l of said.splice(0)) console.log('note ', l.replace(/\n/g, ' / '));
     await sleep(900);
     check('with nothing of his in theirs', /has hello$/i.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
 
@@ -149,7 +155,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     await sleep(700);
     await hand.go(m.x + 420, m.y + 330);
     await hand.go(m.x + 520, m.y + 420);
-    check('a hand on his own side still stops him', await until(() => states.includes('yielding'), 2000) || !agent.running, states.join(', '));
+    check('a hand on his own side still stops him', await until(() => states.includes('yielding'), 2000), states.join(', '));
     talk.stop?.();
     agent.stop?.();
     await shot('share-end');

@@ -123,6 +123,16 @@ class Share {
     const his = this.raw.listWindows().find((w) => !w.minimized && !same(w.id, this.theirs) && this.isHis(this.monitorOf(w.id)));
     return (this.home = his?.id || 0);
   }
+  /**
+   * He goes to another window on his side while theirs is in front. It is laid on top there and is his from
+   * now on, but the keyboard stays with them until he has something to press.
+   */
+  quietly(id) {
+    if (!this.work() || same(id, this.theirs) || !this.isHis(this.monitorOf(id)) || this.raw.listWindows().some((w) => same(w.id, id) && w.minimized)) return false;
+    this.home = id;
+    this.raw.raise?.(id);
+    return true;
+  }
   /** He goes to another window himself. */
   goes(id) {
     this.home = id;
