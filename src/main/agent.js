@@ -33,6 +33,7 @@ const GLANCE_MS = 600; // what a click brings up may take this long to show
 const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went, unless Windows says it has
 const BOX_LANDING_MS = 300; // when a text box was clicked and the keyboard is still elsewhere
 const READ_CHARS = 7000;
+const THIN_CHARS = 200; // less than this is little for a page
 const UNTIL_MS = 15000;
 const USER_REST_MS = 900;
 const COMPOSER_REST_MS = 6000;
@@ -1912,6 +1913,13 @@ class Agent extends EventEmitter {
         for (let i = 0; i < 3 && !text && !signal.aborted; i++) {
           if (i) await sleep(300); // a browser prepares this when first asked
           text = await this.uia.text(this.input.foreground(), { tail: newest });
+        }
+        // And it may hand out the first words of a page while it is still at the rest, so a few of them are looked at again.
+        for (let i = 0; i < 4 && text && text.length < THIN_CHARS && isBrowser(this.front() || {}) && !signal.aborted; i++) {
+          await sleep(250);
+          const now = await this.uia.text(this.input.foreground(), { tail: newest });
+          if (now.length <= text.length) break;
+          text = now;
         }
       }
       if (signal.aborted) throw new Aborted();

@@ -331,7 +331,7 @@ test('those who want to be asked are asked first', async (t) => {
 test('it is in the history, without the text', async (t) => {
   const b = await desk(t, { replies: ['Please send them.'] });
   await b.ask('make this nicer');
-  await sleep(260);
+  for (const end = Date.now() + 3000; !b.journal.jobs.length && Date.now() < end; ) await sleep(20);
   assert.equal(b.journal.jobs.length, 1);
   assert.equal(b.journal.jobs[0].steps[0].op, 'typed');
   assert.ok(!JSON.stringify(b.captions).includes('Please send them'));

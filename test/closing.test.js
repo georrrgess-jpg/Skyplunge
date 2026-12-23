@@ -191,3 +191,21 @@ test('a window that has only just opened is waited for, and the one that lies th
   assert.deepEqual(s.log, ['left Bold']);
   assert.ok(asked.includes(1));
 });
+
+test('a page that a browser is still getting ready is read to its end', async (t) => {
+  const r = await desk(t, []);
+  r.input.windows = [{ id: 1, title: 'Long read - Google Chrome', exe: 'chrome', front: true }];
+  const parts = ['The first words of it.', 'The first words of it. '.repeat(6), 'The first words of it. '.repeat(40) + 'The end.'];
+  r.uia.text = async () => (parts.length > 1 ? parts.shift() : parts[0]);
+  assert.match(await r.run('read'), /The end\./);
+});
+
+test('whoever wants to be asked about everything is asked once', async (t) => {
+  const r = closable(await desk(t, [el(BUTTON, 'Save', 200, 50)], { approval: 'always' }));
+  const box = el(BUTTON, 'Close', 500, 400, { front: true, onClick: () => (r.things = r.things.filter((x) => x !== box)) });
+  r.things = [...r.things, box];
+  r.talk.on('approval', (a) => a && setTimeout(() => r.agent.answer(true), 5));
+  await heard(r, 'press close');
+  for (let i = 0; i < 200 && !r.log.length; i++) await sleep(5);
+  assert.deepEqual([r.log, r.questions.length, r.input.windows.length], [['left Close'], 1, 1]);
+});

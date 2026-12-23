@@ -982,7 +982,8 @@ class Session extends EventEmitter {
       const asks = all.find((r) => r.asks);
       if (asks) step.note = step.answer = this.leftOpen(asks.name || step.name);
     } else if (step.kind === 'dismiss') {
-      const r = await this.agent.dismiss(signal, step.own);
+      this.agent.granted = this.settings.get('approval') === 'always'; // they have just said yes to it
+      const r = await this.agent.dismiss(signal, step.own).finally(() => (this.agent.granted = false));
       if (r?.asks) step.note = step.answer = this.leftOpen(r.what);
       else if (r?.what && r.what !== 'it') step.note = `Closed ${r.what}`;
     }
