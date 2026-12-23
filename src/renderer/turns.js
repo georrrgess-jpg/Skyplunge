@@ -69,7 +69,7 @@ export class Turns {
     this.blocks++;
     this.now += (loud - this.now) * SMOOTH;
     if (p > KEEP_AT) {
-      this.paused = Math.max(this.paused, this.quiet);
+      if (this.after || !this.called) this.paused = Math.max(this.paused, this.quiet); // the breath after his name says nothing
       this.quiet = 0;
       this.voiced++;
       this.after++;

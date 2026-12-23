@@ -49,7 +49,7 @@ class Wake {
 
   update() {
     const { settings } = this, on = this.may();
-    const how = { on, deviceId: settings.get('micId'), ease: settings.get('wakeEase'), bare: !!settings.get('wakeBare'), tune: settings.get('wakeTune') || 0, trying: !!this.trying }, now = JSON.stringify(how);
+    const how = { on, deviceId: settings.get('micId'), ease: settings.get('wakeEase'), bare: !!settings.get('wakeBare'), trying: !!this.trying }, now = JSON.stringify(how);
     if (now === this.told) return;
     this.told = now;
     this.capture('wake', how);

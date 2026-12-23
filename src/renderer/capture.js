@@ -3,6 +3,7 @@
 // While he rests the ears can wait for his name, which is all done in here.
 import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
+import { CALLS } from './wake-calls.js';
 import { Turns } from './turns.js';
 
 const video = document.getElementById('video');
@@ -228,7 +229,7 @@ async function onResting(block) {
 
 /** The test in the settings: he says what he hears of his name, and does nothing about it. The sound stays in here. */
 function tried(block, call) {
-  if (call) bobApi.send('mic:tried', { call: call.call, score: call.score });
+  if (call) bobApi.send('mic:tried', { call: call.call, first: call.first, score: call.score });
   else if (++levelTick % 2 === 0) bobApi.send('mic:tried', { level: loudness(block) });
 }
 
@@ -257,6 +258,7 @@ function stopMic() {
 // Two may want the microphone: Bob while he is awake, and his name while he rests.
 const want = { talk: false, name: false, trying: false, deviceId: '' };
 let hearing = {}; // how easily he wakes, see NameListener.set
+let following = false; // “Bob, …” too?
 let gen = 0, mode = '', spotter = null; // mode: '' | 'talk' | 'name'
 
 async function startMic() {
@@ -301,11 +303,21 @@ async function startMic() {
 async function loadSpotter(detector) {
   const read = async (name) => new Uint8Array(await (await fetch(`/assets/${name}`)).arrayBuffer());
   spotter ||= Spotter.load(ort, read);
-  listener ||= new NameListener(detector, await spotter.catch((e) => {
+  const s = await spotter.catch((e) => {
     spotter = null;
     throw e;
-  }));
-  listener.set(hearing);
+  });
+  listener ||= new NameListener(detector, s);
+  await tune();
+}
+
+/** The test hears even what would not quite wake him, to say so. */
+async function tune() {
+  if (!listener) return;
+  const { ease, bare } = hearing;
+  listener.set({ ease: want.trying ? 'easy' : ease });
+  if (!!bare !== following) await (await spotter).follow(bare ? CALLS : undefined);
+  following = !!bare;
 }
 
 const micError = (e) =>
@@ -339,8 +351,8 @@ async function serve(patch) {
 bobApi.on('mic', ({ on, deviceId }) => serve({ talk: on, deviceId }));
 bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
   hearing = how;
-  listener?.set(how);
   serve({ name: on || trying, trying, deviceId });
+  tune().catch(micError);
 });
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');

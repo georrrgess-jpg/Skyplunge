@@ -194,6 +194,12 @@ export class Spotter {
     return s;
   }
 
+  /** @param calls what he may be called by, see wake-calls.js */
+  async follow(calls) {
+    this.tree = paths(calls);
+    for (const { after } of this.tree) await this.picture(after);
+  }
+
   /** Forgets everything, for a new stretch of speech. */
   reset() {
     this.sound = new Float32Array(0);
@@ -270,7 +276,7 @@ export class Spotter {
         b.set(await this.picture(asks[i]), i * HEAR);
       }
       const { logit } = await this.join.run({ encoder_out: new Tensor('float32', a, [n, HEAR]), decoder_out: new Tensor('float32', b, [n, HEAR]) });
-      found ||= this.weigher.hear(logit.data);
+      found = this.weigher.hear(logit.data) || found;
     }
     return found;
   }

@@ -369,6 +369,76 @@ test('he can be asked to listen for his name, or not to, without the model', asy
   assert.equal(e.w.asked('listen for the bell'), null);
 });
 
+test('how easily he wakes and what else he goes by reach the page that listens', async (t) => {
+  const e = ears(t), last = () => e.told.filter(([c]) => c === 'wake').at(-1)[1];
+  Object.assign(e.values, { wakeEase: 'strict', wakeBare: true });
+  e.w.update();
+  assert.equal(last().ease, 'strict');
+  assert.equal(last().bare, true);
+  const { NameListener } = await import('../src/renderer/wake.js'), spotter = {}, l = new NameListener({ reset() {} }, spotter), sure = {};
+  for (const ease of ['strict', 'balanced', 'easy', 'nonsense']) (l.set({ ease }), (sure[ease] = spotter.sure));
+  assert.ok(sure.strict > sure.balanced && sure.balanced > sure.easy);
+  assert.equal(sure.nonsense, sure.balanced);
+});
+
+test('called without a “hey” only a request counts, and the bar shows it before anything else happens', async (t) => {
+  const e = ears(t), order = [];
+  e.w.bar = (_c, s) => order.push(s);
+  e.talk.on('state', ({ state }) => order.push(state));
+  e.w.called({ call: 'bob' });
+  assert.equal(order[0], 'called');
+  e.talk.speechStart();
+  e.talk.speechEnd(true);
+  e.talk.onFinal('Bob told me about it.');
+  await sleep(20);
+  assert.equal(e.talk.active, false);
+  assert.equal(e.captions.length, 0);
+  e.w.called({ call: 'bob' });
+  e.talk.speechStart();
+  e.talk.speechEnd(true);
+  e.talk.onFinal('Bob, what time is it?');
+  await sleep(20);
+  assert.equal(e.talk.active, true);
+  assert.equal(e.captions.length, 1);
+});
+
+test('the test in the settings listens without waking him, and ends by itself', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const e = ears(t, { wakeWord: false }), heard = [], last = () => e.told.filter(([c]) => c === 'wake').at(-1)[1];
+  e.w.try((what) => heard.push(what));
+  assert.deepEqual([last().on, last().trying], [false, true]);
+  e.w.called({ call: 'hey' });
+  assert.equal(e.talk.active, false);
+  pass(t, 61000);
+  assert.deepEqual(heard, [{ over: true }]);
+  assert.equal(last().trying, false);
+  e.talk.start();
+  await new Promise(setImmediate);
+  e.script.push({ text: 'done Fine.\n', ms: 50 });
+  e.talk.submit('write a poem about the sea in my document');
+  await new Promise(setImmediate);
+  assert.throws(() => e.w.try(() => {}), /in the middle/);
+});
+
+test('“Bob” in the middle of a sentence is a word like any other', async () => {
+  const { NameListener } = await import('../src/renderer/wake.js');
+  const at = async (call, before) => {
+    let n = 0;
+    const found = { call, first: -1, from: 1.28, to: 1.5 }; // 40 blocks after he began to listen
+    const spotter = { push: async () => (++n === 70 ? found : null), again: async () => ({ best: 0, onward: -20 }), reset: () => (n = 0) };
+    let block = 0;
+    const l = new NameListener({ reset() {}, score: async () => (++block < 24 || block > 43 || before ? 0.9 : 0.1) }, spotter);
+    for (let i = 0; i < 90; i++) {
+      const got = await l.hear(Float32Array.from({ length: 768 }, () => (i < 3 ? 0 : (Math.random() - 0.5) * 0.4)));
+      if (got) return got.call;
+    }
+    return null;
+  };
+  assert.equal(await at('bob', false), 'bob');
+  assert.equal(await at('bob', true), null);
+  assert.equal(await at('hey', true), 'hey');
+});
+
 test('the models are packed, small, and their licences written down', () => {
   const pkg = require('../package.json'), files = ['hey-ears.onnx', 'hey-pair.onnx', 'hey-join.onnx'];
   assert.ok(pkg.build.files.includes('assets/**'));

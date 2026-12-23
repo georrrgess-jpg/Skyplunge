@@ -17,7 +17,7 @@
 #version { padding: 0 4px; }
 
 .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 60px; padding: 11px 0; font-weight: 500; }
-.line + .line, .line + .stack, .stage + .line, .themes + .later { border-top: 1px solid var(--line); }
+.line + .line, .line + .stack, #wakeTry + .line, .stage + .line, .themes + .later { border-top: 1px solid var(--line); }
 .line small { display: block; max-width: 56ch; margin-top: 2px; font-size: 13px; line-height: 19px; font-weight: 450; color: var(--dust); text-wrap: pretty; }
 .line > .input { width: 220px; flex: none; }
 .line > .btn { min-width: 120px; }
