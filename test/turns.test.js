@@ -62,7 +62,7 @@ test('somebody who pauses for thought may pause as long again', async () => {
   say(2000, 0.9);
   say(350, 0.02);
   say(1500, 0.9);
-  say(480, 0.02); // longer than he gives anybody else
+  say(400, 0.02); // longer than he gives anybody else
   say(900, 0.9);
   say(1500, 0.02);
   assert.equal(out.starts, 1);
@@ -84,7 +84,9 @@ test('while Bob talks it takes more than a sound to interrupt him', async () => 
   say(160, 0.95, { over: true });
   say(600, 0.05, { over: true });
   assert.equal(out.starts, 0);
-  say(500, 0.95, { over: true });
+  say(160, 0.95, { over: true });
+  say(96, 0.65, { over: true }); // a weak moment, from across the room
+  say(160, 0.95, { over: true });
   assert.equal(out.starts, 1);
 });
 

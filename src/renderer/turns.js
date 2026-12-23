@@ -9,14 +9,14 @@ const AFTER_NAME = 28; // “Hey Bob” and a breath, ~900 ms: what they want is
 export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
 const MAX_BLOCKS = 940; // 30 s
 // While Bob talks through the speakers, only a clear, sustained voice counts.
-const BARGE_AT = 0.85, BARGE_HITS = 7;
+const BARGE_AT = 0.85, BARGE_HITS = 7, DOUBT = 0.5;
 
 // Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
 const SHORT = 50, SOON = 8, LATER = 12; // ~1.6 s, ~260 ms, ~380 ms
 // Somebody who pauses gets as long a pause again, and a little more.
-const PAUSE = 4, AND_MORE = 5, LONGEST = 22;
+const PAUSE = 4, AND_MORE = 3, LONGEST = 22;
 // Whoever goes on right after he took them to be done was cut off. Then he waits longer, until that stops happening.
-const GOES_ON = 26, CUT_OFF = 4, MOST = 10, CALMS = 1;
+const GOES_ON = 26, CUT_OFF = 5, MOST = 10, CALMS = 1;
 // A television goes on when they are done, but it is not as loud as they were.
 const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks longer that takes to end a turn
 const SMOOTH = 0.35, SINKS = 0.992;
@@ -55,7 +55,8 @@ export class Turns {
       this.since++;
       this.pre.push(block);
       if (this.pre.length > PREROLL) this.pre.shift();
-      this.hits = p > (over ? BARGE_AT : START_AT) ? this.hits + 1 : 0;
+      if (p > (over ? BARGE_AT : START_AT)) this.hits++;
+      else if (!over || p < DOUBT) this.hits = 0; // from across the room a voice has weak moments
       if (this.hits < (over ? BARGE_HITS : STARTS)) return;
       this.extra = this.since < GOES_ON && !over ? Math.min(MOST, this.extra + CUT_OFF) : Math.max(0, this.extra - CALMS);
       this.on = true;
