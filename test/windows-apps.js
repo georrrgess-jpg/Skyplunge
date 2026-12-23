@@ -208,7 +208,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>BobPage</title><style>
 /** @param about what Bob hands to a test */
 async function windows({ input, uia, agent, browsers }) {
   const { screen: display } = require('electron');
-  const started = [], powershell = (code) => started.push(spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(code, 'utf16le').toString('base64')], { stdio: 'ignore', windowsHide: true }));
+  const started = [], powershell = (code) => started.push(spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(code, 'utf16le').toString('base64')], { stdio: 'ignore', windowsHide: false }));
   const called = (start) => input.listWindows().find((w) => w.title.startsWith(start));
   const until = async (ok, what, ms = 20000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(80)) {
