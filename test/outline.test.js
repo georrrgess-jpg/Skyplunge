@@ -199,6 +199,7 @@ test('an outline asks for menus on top too, and is null when there is nothing to
 test('whoever asks while a window is busy listing all it holds waits for that, and does not give up on it', async () => {
   const uia = windows([], { ms: 60 }), given = [], { ask } = uia.scout;
   uia.scout.ask = (m, most) => (given.push([m.kind, most]), ask(m));
+  uia.toldTabs.add(5); // a browser that has just started is asked twice
   const look = async () => { await uia.tabs(5, { y: 0, scale: 1 }); await uia.find(5, ['Go']); return given.splice(0).filter(([kind]) => kind !== 'outline').map(([, most]) => most); };
   const calm = await look();
   uia.running = { hwnd: 5, at: Date.now() };

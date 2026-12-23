@@ -92,7 +92,7 @@ class Input extends EventEmitter {
     // Between monitors there may be no screen under a straight path, so jump.
     const ms = dist < 4 || !this.sameScreen(from, { x, y }) ? 0 : base * Math.min(1.4, 0.55 + dist / 1400);
     this.emit('glide', { x, y, ms });
-    this.gliding = true;
+    this.gliding = this.bobMovedLast = true; // from the first moment, or his bar would take the click on what lies beneath it
     try {
       const t0 = Date.now();
       let last = from;
