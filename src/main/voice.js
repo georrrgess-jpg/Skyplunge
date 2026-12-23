@@ -79,10 +79,11 @@ class Voice extends EventEmitter {
    * @param stock  true for fixed phrases that are worth keeping
    * @param urgent true for a question, which must not wait behind small talk
    * @param more   true when it carries on from the line before, so it waits its turn
+   * @param as     the voice for it, when they have asked to hear it although he is to be quiet otherwise
    */
-  say(text, { stock = false, urgent = false, more = false } = {}) {
+  say(text, { stock = false, urgent = false, more = false, as = '' } = {}) {
     const line = speakable(text || '');
-    const mode = this.mode();
+    const mode = as || this.mode();
     if (!line || mode === 'off') return;
     stock = stock || EVERYDAY.test(line.replace(/’/g, "'"));
     if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more);
@@ -148,6 +149,14 @@ class Voice extends EventEmitter {
     return this.playing || this.said.some((s) => s.until > Date.now());
   }
 
+  /** How many ms of what he has been given to say are still to be heard, or Infinity while that isn't known yet. */
+  left() {
+    if (this.queue.some((q) => !q.quiet) || (this.current && !this.current.quiet)) return Infinity;
+    // How long the voice of Windows takes is only guessed, but it tells when it is over.
+    if (this.byWindows) return Math.max(this.playing ? 400 : 0, ...this.said.map((s) => s.until - Date.now()));
+    return Math.max(0, this.playedBy - Date.now());
+  }
+
   recent() {
     const cutoff = Date.now() - 4000;
     return (this.said = this.said.filter((s) => s.until > cutoff));
@@ -176,6 +185,7 @@ class Voice extends EventEmitter {
 
   // --- inside ---------------------------------------------------------------
   useWindows(line, more = false) {
+    this.byWindows = true;
     this.noteSaid(line, line.length * 70);
     this.emit('windows', line, more);
   }
@@ -224,6 +234,7 @@ class Voice extends EventEmitter {
   }
 
   play(line, pcm) {
+    this.byWindows = false;
     this.playedBy = Math.max(this.playedBy, Date.now()) + pcm.length / BYTES_PER_MS;
     this.emit('audio', { id: line.id, pcm });
   }
