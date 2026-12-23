@@ -2,8 +2,9 @@
 // Flowcharts, state charts and maps of systems.
 const { layered, pieces } = require('./layered');
 const { choice } = require('./choice');
-const { guessIcon } = require('./icons');
-const { icon, arrow, lift, sheen, route, rect, path, text, words, wrap, widthOf } = require('./page');
+const { guessPic: guessIcon } = require('./pics');
+const { badge, small } = require('./plates');
+const { arrow, lift, route, rect, path, text, words, wrap, widthOf } = require('./page');
 
 const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
 
@@ -18,8 +19,8 @@ function measure(n, { net, tight }) {
   const label = wrap(n.label, { max, grow, size: 15, weight: n.shape === 'end' ? 800 : 750, lines: 6 });
   const sub = n.sub ? wrap(n.sub, { max: Math.max(max, label.w), grow, size: 12.5, weight: 600, lines: 4 }) : null;
   const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
-  const lead = n.icon ? 38 : 0;
-  return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(net || n.icon ? 52 : 44, h + 24), textH: h };
+  const lead = n.icon ? 50 : 0;
+  return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(n.icon ? 58 : net ? 52 : 44, h + 24), textH: h };
 }
 
 /** A diamond with soft corners. */
@@ -36,8 +37,8 @@ function drawNode(scene, n, x, y) {
   else els.push(...lift(t, -m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13), rect(-m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13, solid ? { fill: back } : { fill: t.mix(t.raised, t.colour(hue), t.dark ? 0.08 : 0.035), stroke: t.mix(t.line, t.colour(hue), 0.42), sw: 1.4 }));
   const cx = m.lead ? m.lead / 2 - 1 : 0;
   if (m.lead) {
-    if (solid) els.push(icon(n.icon, -m.w / 2 + 29, 0, 21, ink));
-    else els.push(rect(-m.w / 2 + 10, -15, 30, 30, 9, { fill: sheen(scene, hue) }), icon(n.icon, -m.w / 2 + 25, 0, 18, '#ffffff', { sw: 2.1 }));
+    if (solid) els.push(small(scene, n.icon, -m.w / 2 + 31, 0, 30, hue));
+    else els.push(...badge(scene, n.icon, -m.w / 2 + 30, 0, 42, hue));
   }
   const top = -m.textH / 2;
   els.push(...words(m.label, cx + (m.lead && !solid ? 3 : 0), top + m.label.h / 2, { fill: ink }));
@@ -145,7 +146,8 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   const first = nodes.every((n) => count(n.id, 'b')) ? nodes[0] : null;
   for (const n of nodes) {
     n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
-    if (net && !n.icon) n.icon = guessIcon(n.label) || (n.sub && guessIcon(n.sub)) || null;
+    // Up to a dozen things are easier to tell apart by a picture; more of them need the room for words.
+    if (!n.icon && n.shape !== 'choice' && (net || nodes.length <= 12)) n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null;
     n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);
   }
   if (net && nodes.some((n) => n.icon)) nodes.forEach((n) => (n.icon ||= 'box'));

@@ -16,6 +16,10 @@ const { cards, decide, layers, before } = require('./cards');
 const { calc } = require('./calc');
 const { formula, code, shot } = require('./closeup');
 const { finish } = require('./page');
+const { worldOf, scenery } = require('./worlds');
+const { hash } = require('./pics');
+
+const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before']);
 
 const DRAW = {
   tree,
@@ -66,10 +70,17 @@ const DRAW = {
 function render(head, lines, { dark = false, accent, picture, growing, way, values, still } = {}) {
   const h = header(head), problems = [];
   const kind = h.kind || guessKind(lines);
-  const theme = makeTheme({ dark, accent, lead: h.color && makeTheme({}).colour(h.color) });
+  // A topic brings its world, as in an explanation. Figures and what is for paper stay plain.
+  const world = h.color || still || CHARTS.has(kind) ? 'neutral' : worldOf(h.title);
+  const theme = makeTheme({ dark, accent, world, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
   const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still });
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
+  if (world !== 'neutral') {
+    const count = scene.items.length;
+    scenery(scene, { w: page.w, h: page.h, seed: hash(h.title), i: 0 });
+    page.items.unshift(...scene.items.splice(count));
+  }
   return { scene: page, svg: toSvg(page), title: h.title, kind, problems, way: drawn.right };
 }
 

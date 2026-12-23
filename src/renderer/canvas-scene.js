@@ -9,6 +9,19 @@ const MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 const PLAIN = /^(?:none|#[0-9a-f]{3,8}|url\(#[\w-]+\))$/i;
 let count = 0;
 
+const MOVERS = 14, LASTS = 24000; // so many at once, for so long: more would keep the processor busy
+const turn = (d) => `rotate(${d}deg)`, down = (y) => `translateY(${y}px)`;
+const MOVES = {
+  spin: () => [{ transform: turn(0) }, { transform: turn(360) }],
+  sway: (by) => [{ transform: turn(0) }, { transform: turn(by || 4) }, { transform: turn(0) }, { transform: turn(-by || -4) }, { transform: turn(0) }],
+  beat: (by) => [{ transform: 'scale(1)' }, { transform: `scale(${1 + (by || 0.05)})`, offset: 0.2 }, { transform: 'scale(1)', offset: 0.5 }, { transform: `scale(${1 + (by || 0.05)})`, offset: 0.7 }, { transform: 'scale(1)' }],
+  rise: (by) => [{ transform: down(0), opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.6 }, { transform: down(by || -8), opacity: 0 }],
+  bob: (by) => [{ transform: down(0) }, { transform: down(-by || -4) }, { transform: down(0) }, { transform: down(-by || -4) }, { transform: down(0) }],
+  push: (by) => [{ transform: down(0) }, { transform: down(by || 8) }, { transform: down(0) }, { transform: down(by || 8) }, { transform: down(0) }],
+  glow: () => [{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }],
+  flow: () => [{ strokeDashoffset: 72 }, { strokeDashoffset: 0 }],
+};
+
 /** While a diagram is being written there is free paper for its next lines, so that they need no larger sheet each time. @param was the sheet so far */
 export function paperFor({ w, h }, growing, was) {
   if (!growing) return { w, h };
@@ -26,6 +39,7 @@ export class SceneView {
     this.items = new Map(); // by id: { g, inner, els, spec }
     this.box = null;
     this.lit = []; // the items that are spoken of
+    this.going = []; // what moves by itself
   }
 
   /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param live a handle is being dragged, so everything follows at once  @param room { w, h } of the paper, when more is to come than what is there */
@@ -51,28 +65,37 @@ export class SceneView {
       if (it.g !== next) this.root.insertBefore(it.g, next);
       before = it.g;
     }
+    let gone = false;
     for (const [id, it] of this.items) {
       if (seen.has(id)) continue;
+      gone = true;
       this.items.delete(id);
       if (calm) it.g.remove();
       else it.inner.animate([{}, { opacity: 0, transform: 'scale(0.9)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).finished.then(() => it.g.remove(), () => it.g.remove());
     }
+    this.stir(calm);
     if (calm) return;
     // One after another, but never so slowly that one has to wait for a large diagram.
     const step = Math.min(first ? 55 : 40, 1100 / Math.max(1, fresh.length));
-    fresh.forEach((it, i) => enter(it, i * step));
+    fresh.forEach((it, i) => enter(it, (gone ? 150 : 0) + i * step)); // what was there steps aside first
   }
 
   paintFills(fills) {
-    this.defs.replaceChildren(...Object.entries(fills).map(([name, g]) => {
-      const e = el('linearGradient');
-      const at = g.user ? { gradientUnits: 'userSpaceOnUse', x1: g.user[0], y1: 0, x2: g.user[1], y2: 0 } : { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
+    // What fades out still needs its own for a moment.
+    const old = [...this.defs.childNodes].filter((e) => !(e.id.slice(this.id.length) in fills));
+    clearTimeout(this.sweep);
+    this.sweep = setTimeout(() => old.forEach((e) => e.remove()), 700);
+    this.defs.replaceChildren(...old, ...Object.entries(fills).map(([name, g]) => {
+      const e = el(g.r ? 'radialGradient' : 'linearGradient');
+      const at = g.r ? { cx: g.cx, cy: g.cy, r: g.r } : g.user ? { gradientUnits: 'userSpaceOnUse', x1: g.user[0], y1: 0, x2: g.user[1], y2: 0 } : { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
       e.id = this.id + name;
       Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v));
       g.stops.forEach((c, i) => {
         const s = e.appendChild(el('stop'));
         s.setAttribute('offset', i / (g.stops.length - 1));
-        s.setAttribute('stop-color', c);
+        const [colour, solid] = Array.isArray(c) ? c : [c, 1];
+        s.setAttribute('stop-color', colour);
+        if (solid < 1) s.setAttribute('stop-opacity', solid);
       });
       return e;
     }));
@@ -121,9 +144,10 @@ export class SceneView {
     it.g.style.transition = calm ? 'none' : `transform ${MOVE_MS}ms ${EASE}, opacity ${MOVE_MS}ms ease`;
     this.place(it, spec);
     if (JSON.stringify(old.els) === JSON.stringify(spec.els)) return;
-    const same = old.els.length === spec.els.length && spec.els.every((e, i) => e.t === old.els[i].t && (e.t !== 'text' || e.v === old.els[i].v));
-    if ((same || (live && old.els.length === spec.els.length && spec.els.every((e, i) => e.t === old.els[i].t))) && spec.els.every((e, i) => live || e.t !== 'path' || likes(e.d, old.els[i].d))) {
+    const same = old.els.length === spec.els.length && spec.els.every((e, i) => e.t === old.els[i].t && (e.t !== 'text' || e.v === old.els[i].v) && (e.t !== 'g' || JSON.stringify(e) === JSON.stringify(old.els[i])));
+    if ((same || (live && old.els.length === spec.els.length && spec.els.every((e, i) => e.t === old.els[i].t && e.t !== 'g'))) && spec.els.every((e, i) => live || e.t !== 'path' || likes(e.d, old.els[i].d))) {
       spec.els.forEach((e, i) => {
+        if (e.t === 'g') return; // a picture is as it was, or it is made anew
         it.els[i].style.transition = calm ? 'none' : `all ${MOVE_MS}ms ${EASE}`;
         this.set(it.els[i], e);
       });
@@ -143,15 +167,15 @@ export class SceneView {
   /** Lights up what is spoken of, and lets the rest step back. @param ids of items, none for all alike */
   light(ids = [], calm = false) {
     // With a line, what it joins stays clear as well.
-    const on = new Set(ids.filter((id) => this.items.has(id))), ends = new Set([...on].flatMap((id) => this.links?.get(id) || []));
+    const on = new Set(ids.filter((id) => this.items.has(id))), ends = new Set([...on].flatMap((id) => this.links?.get(id.replace(/^l:/, 'e:')) || []));
     if (on.size === this.lit.length && this.lit.every((id) => on.has(id))) return;
     this.lit = [...on];
     for (const [id, it] of this.items) {
       const s = it.inner.style;
       s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
-      const lit = on.has(id), k = lit && !/^(?:e|f):/.test(id) ? 1.07 : 1, b = k > 1 ? it.inner.getBBox() : null;
+      const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : 1.07;
       s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
-      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about)/.test(id) ? 1 : 0.55;
+      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|vs)/.test(id) ? 1 : 0.55;
       // Words on a line stand on a piece of paper that hides it. Were that faint too, the line would strike them out.
       const held = it.spec.els.length > 1 && it.spec.els[0].t === 'rect' && id.startsWith('l:');
       s.opacity = held ? 1 : o;
@@ -159,7 +183,32 @@ export class SceneView {
     }
   }
 
+  /** Wheels turn, a heart beats, steam rises: whatever says so of itself, for as long as someone is likely to look. */
+  stir(calm) {
+    this.going.forEach((a) => a.cancel());
+    this.going = [];
+    if (calm) return;
+    const all = [...this.items.values()].filter((it) => (it.spec.dim ?? 1) === 1).flatMap((it) => [...it.inner.querySelectorAll('[data-move]')]);
+    for (const node of all.slice(0, MOVERS)) {
+      const m = node.move, frames = MOVES[m.how]?.(Number(m.by) || 0);
+      if (!frames) continue;
+      const ms = Math.max(200, Number(m.ms) || 2000), pace = ['spin', 'flow', 'rise'].includes(m.how);
+      if (m.at) node.style.transformOrigin = `${Number(m.at[0]) || 0}px ${Number(m.at[1]) || 0}px`;
+      this.going.push(node.animate(frames, { duration: pace ? ms : ms * 2, delay: 500 + (Number(m.wait) || 0), iterations: Math.ceil(LASTS / (pace ? ms : ms * 2)), easing: pace ? 'linear' : 'ease-in-out' }));
+    }
+  }
+
   shape(e) {
+    if (e.t === 'g') {
+      // Where it stands belongs to the outer one, how it moves to the inner one.
+      const g = el('g');
+      let to = g;
+      g.setAttribute('transform', `translate(${Number(e.x) || 0} ${Number(e.y) || 0}) rotate(${Number(e.turn) || 0}) scale(${Number(e.k) || 1})`);
+      if (e.o !== undefined) g.style.opacity = e.o;
+      if (e.move) (to = g.appendChild(el('g'))), (to.move = e.move), (to.dataset.move = '');
+      to.append(...e.els.map((q) => this.shape(q)));
+      return g;
+    }
     const node = el({ rect: 'rect', circle: 'circle', path: 'path', text: 'text', image: 'image' }[e.t] || 'g');
     this.set(node, e);
     return node;

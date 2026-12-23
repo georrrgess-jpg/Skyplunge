@@ -21,6 +21,7 @@ const player = data.talks ? new window.Player({ root: document.getElementById('t
 
 function draw(live = false) {
   const scene = sceneOf(at);
+  if (/^#[0-9a-f]{6}$/i.test(scene.paper || '')) stage.style.background = scene.paper;
   view.show(scene, { calm: calm.matches, live });
   if (!live) scene.motion?.length && !calm.matches ? motion.play(view, scene.motion, { loop: !!scene.loop, after: 900 }) : motion.stop();
 }

@@ -90,7 +90,8 @@ test('labels point at the real part of a picture that Bob draws, whatever place 
 
 test('the heart is there though the scene is called something else', () => {
   const f = story('How the heart pumps blood', '# The four chambers', 'parts', 'Right atrium: from the body', 'Left atrium: from the lungs', 'say It has four chambers.').frame(0, {});
-  assert.ok(f.scene.items.find((i) => i.id === 'n:parts').els.length > 6);
+  const flat = (els) => els.flatMap((e) => (e.els ? flat(e.els) : [e]));
+  assert.ok(flat(f.scene.items.find((i) => i.id === 'figure').els).length > 12);
 });
 
 test('a room is a room', () => {

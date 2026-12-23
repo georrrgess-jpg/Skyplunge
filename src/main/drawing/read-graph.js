@@ -80,7 +80,7 @@ function readGraph(lines, { net = false } = {}, problems = []) {
     // Words after a colon at the end belong to the last line.
     let last = parts.at(-1);
     const at = last.lastIndexOf(': ');
-    if (at > 0 && !heads.at(-1).label && !whole.has(keyOf(item(last).label)) && !/^(?:(?:step|phase|stage|part|day|week|level|option|plan|q)\s*[\da-z]{1,2}|\d{1,2})$/i.test(last.slice(0, at).trim()) && last.length - at < 60) {
+    if (at > 0 && !heads.at(-1).label && !whole.has(keyOf(item(last).label)) && !/^(?:(?:step|phase|stage|part|day|week|level|option|plan|q)(?:\s+[\da-z]{1,2}|\d{1,2})|\d{1,2})$/i.test(last.slice(0, at).trim()) && last.length - at < 60) {
       heads.at(-1).label = strip(last.slice(at + 2));
       last = parts[parts.length - 1] = last.slice(0, at);
     }

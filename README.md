@@ -153,7 +153,9 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 
 ![A fox in the snow at sunset, drawn by Bob himself](assets/drawn-by-bob.jpg)
 
-- **Explanations that move:** "How does a heat pump work?" He draws it scene by scene while he talks and lights up the part he means. Pause him, go back, click a part to ask about it, or say "go deeper".
+![Eight explanations: a heart, a volcano, a black hole, the water cycle, the fall of Rome and more](assets/explanations.jpg)
+
+- **Explanations that move:** "How does a heat pump work?" He draws it scene by scene while he talks and lights up the part he means. Every topic gets a look of its own: parchment for Rome, a blueprint for an engine, a starry sky for black holes, with detailed cutaways and small pictures. Pause him, go back, click a part to ask about it, or say "go deeper".
 - **Charts from your own table:** copy a table or open a sheet and say "chart this". He picks the right kind and tells you what stands out. The numbers stay on your PC.
 - **What if:** "What does a loan of 20,000 cost me?" gives a board with handles to drag.
 - **Show me how:** "show me how to crop this" dims the screen, points at each button in turn and waits for your click.

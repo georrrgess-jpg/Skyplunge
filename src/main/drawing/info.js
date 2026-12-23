@@ -6,7 +6,8 @@
 //   | # Did you know?                     a heading
 //   | Decaf: still has a little caffeine  a text
 const { KIND, body, item, list, pair, valueRow, fasten } = require('./parse');
-const { guessIcon } = require('./icons');
+const { guessPic: guessIcon } = require('./pics');
+const { badge } = require('./plates');
 const { readNumber } = require('./text');
 const { Scene } = require('./scene');
 const charts = require('./charts');
@@ -108,7 +109,7 @@ function info(scene, lines, head, problems) {
     } else if (p.kind === 'figure' && p.all.length === 1 && !p.all[0].delta && p.all[0].trend.length < 2) {
       // One figure alone is a line across the page: a large card with a lone number in its corner looks unfinished.
       const f = p.all[0], hue = f.color ?? 0, sign = f.icon || guessIcon(f.label), x = sign ? 84 : 26, vw = widthOf(f.value, 38, 850), words1 = wrap(f.label, { max: W - x - vw - 50, size: 17.5, weight: 750, lines: 2 }), h = Math.max(84, words1.h + 36);
-      scene.item(`f${n++}`, { x: 0, y, enter: 'up' }, [rect(0, 0, W, h, 18, { fill: t.tint(hue, 0.85) }), ...(sign ? [rect(20, h / 2 - 23, 46, 46, 13, { fill: t.chip(hue) }), icon(sign, 43, h / 2, 26, '#ffffff')] : []), text(f.value, x, h / 2, 38, { a: 'start', b: 850, fill: t.ink }), ...words(words1, x + vw + 20, h / 2, { a: 'start', fill: t.soft })]);
+      scene.item(`f${n++}`, { x: 0, y, enter: 'up' }, [rect(0, 0, W, h, 18, { fill: t.tint(hue, 0.85) }), ...(sign ? [...badge(scene, sign, 44, h / 2, 52, hue)] : []), text(f.value, x, h / 2, 38, { a: 'start', b: 850, fill: t.ink }), ...words(words1, x + vw + 20, h / 2, { a: 'start', fill: t.soft })]);
       y += h + GAP;
     } else if (p.kind === 'figure') {
       const c = p.all.length, cols = c <= 4 ? c : c === 5 || c === 6 || c === 9 ? 3 : 4;
@@ -141,7 +142,7 @@ function info(scene, lines, head, problems) {
         const h = Math.max(66, ...row.map((q) => (q.a ? q.a.h + 3 : 0) + q.b.h + 30));
         row.forEach((q, k) => {
           const hue = q.f.color ?? i + k, own = (q.a ? q.a.h + 3 : 0) + q.b.h, top = (h - own) / 2;
-          scene.item(`t${n++}`, { x: k * (w + GAP), y, enter: 'up' }, [rect(0, 0, w, h, 18, { fill: t.card }), rect(16, h / 2 - 19, 38, 38, 11, { fill: t.chip(hue) }), icon(signs[i + k], 35, h / 2, 22, '#ffffff'), ...(q.a ? words(q.a, 70, top + q.a.h / 2, { a: 'start', fill: t.ink }) : []), ...words(q.b, 70, top + own - q.b.h / 2, { a: 'start', fill: q.a ? t.soft : t.ink })]);
+          scene.item(`t${n++}`, { x: k * (w + GAP), y, enter: 'up' }, [rect(0, 0, w, h, 18, { fill: t.card }), ...badge(scene, signs[i + k], 36, h / 2, 42, hue), ...(q.a ? words(q.a, 70, top + q.a.h / 2, { a: 'start', fill: t.ink }) : []), ...words(q.b, 70, top + own - q.b.h / 2, { a: 'start', fill: q.a ? t.soft : t.ink })]);
         });
         y += h + GAP;
       }

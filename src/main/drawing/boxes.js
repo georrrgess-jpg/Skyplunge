@@ -1,10 +1,11 @@
 'use strict';
 // Things side by side: overlapping circles, quadrants, strengths and weaknesses, tables, named parts, plans in time.
 const { body, item, arrows, pair, list, keyOf, strip } = require('./parse');
-const { guessIcon } = require('./icons');
 const { readNumber } = require('./text');
 const { labelSpots } = require('./spots');
 const { readDate, spanOf, dateTicks } = require('./dates');
+const { picFor, guessPic, guessPic: guessIcon } = require('./pics');
+const { badge, small } = require('./plates');
 const { figure, large, nameOf, isPlan, placeOf } = require('./figures');
 const { ramp, lift, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
@@ -170,7 +171,7 @@ function swot(scene, lines, headline) {
     const row = Math.floor(i / cols), known = SIGN[keyOf(c.label)] || SIGN[`${keyOf(c.label)}s`], hue = c.color ?? known?.[1] ?? i, sign = c.icon || known?.[0] || guessIcon(c.label) || 'check';
     if (i && i % cols === 0) y += h[row - 1] + gap;
     let q = 72;
-    const els = [rect(0, 0, W, h[row], 18, { fill: t.tint(hue, 0.85) }), rect(18, 18, 38, 38, 11, { fill: t.chip(hue) }), icon(sign, 37, 37, 22, white), text(c.label, 68, 37, 18, { a: 'start', b: 850, fill: t.ink })];
+    const els = [rect(0, 0, W, h[row], 18, { fill: t.tint(hue, 0.85) }), ...badge(scene, sign, 37, 37, 40, hue), text(c.label, 68, 37, 18, { a: 'start', b: 850, fill: t.ink })];
     for (const l of c.lines) {
       els.push(circle(26, q + 9, 3, { fill: t.colour(hue) }), ...words(l, 40, q + l.h / 2, { a: 'start', fill: t.ink }));
       q += l.h + 7;
@@ -236,7 +237,7 @@ function table(scene, lines, headline, problems) {
         els.push(circle((x[i] + x[i + 1]) / 2, cy, 11.5, { fill: yes ? t.tint('green', 1.5) : t.card }), path(yes ? `M${(x[i] + x[i + 1]) / 2 - 4.6} ${cy + 0.4}l3.2 3.3l6 -6.8` : `M${(x[i] + x[i + 1]) / 2 - 3.6} ${cy - 3.6}l7.2 7.2m0 -7.2l-7.2 7.2`, { stroke: yes ? t.good : t.grey, sw: 2.4 }));
         return;
       }
-      if (q.c.icon && a === 'start') els.push(icon(q.c.icon, x[i] + 25, cy, 19, j ? t.word(q.c.color ?? 0) : ink));
+      if (q.c.icon && a === 'start') els.push(small(scene, q.c.icon, x[i] + 25, cy, 24, q.c.color ?? 0));
       els.push(...words(q.b, px, cy - h / 2 + q.b.h / 2, { a, fill: j && q.c.color !== undefined ? t.word(q.c.color) : ink }));
       if (q.s) els.push(...words(q.s, px, cy + h / 2 - q.s.h / 2, { a, fill: j ? t.soft : ink }));
     });
@@ -257,7 +258,7 @@ function parts(scene, lines, headline, problems, { picture, of } = {}) {
   for (const r of rows) {
     const only = /^@([a-z-]+)$/i.exec(r.text);
     if (only) {
-      sign = item(`x ${r.text}`).icon;
+      sign = picFor(only[1]);
       continue;
     }
     let [name, rest] = pair(r.text), spot = null;
@@ -277,59 +278,105 @@ function parts(scene, lines, headline, problems, { picture, of } = {}) {
     own = nameOf(what);
     // The picture knows best where its parts are. A "cell phone" has none of the parts of a cell.
     if (all.filter((p) => placeOf(own, p.label)).length < Math.min(2, all.length)) own = null;
-    for (const p of all) p.spot = placeOf(own, p.label) || p.spot;
   }
-  sign ||= item(`x @${about.icon || about.of || ''}`).icon || headline.icon || guessIcon(headline.title || of);
-  const pic = picture && !about.icon ? picture : null, k = pic ? Math.min(430 / pic.h, 520 / pic.w) : 1;
-  const w = pic ? pic.w * k : 230, h = pic ? pic.h * k : 230;
-  all.forEach((p, i) => (p.at = p.spot ? [(p.spot[0] / 100) * w, (p.spot[1] / 100) * h] : null));
-  // Without places of their own, parts stand evenly beside the figure, first those on the left.
-  const free = all.filter((p) => !p.at), half = Math.ceil(free.length / 2);
-  free.forEach((p, i) => {
-    const left = i < half, m = left ? half : free.length - half, a = ((left ? i : i - half) + 0.5) / m;
-    p.at = [w / 2, h / 2 + Math.sin((a - 0.5) * 1.9) * (h / 2 + 4)];
-    p.side = left ? -1 : 1;
-  });
-  // The rest go to the side they are nearer to, as evenly as possible.
-  const spots = all.filter((p) => !p.side).sort((a, b) => a.at[0] - b.at[0]);
-  spots.forEach((p, i) => (p.side = i < spots.length / 2 ? -1 : 1));
-  const max = 190, sides = [-1, 1].map((s) => {
-    const col = all.filter((p) => p.side === s).sort((a, b) => a.at[1] - b.at[1]);
-    for (const p of col) {
-      p.m = wrap(p.label, { max, grow: 240, size: 16, weight: 800, lines: 3 });
-      p.d = p.sub ? wrap(p.sub, { max, size: 13.5, weight: 600, lines: 4 }) : null;
-      p.h = p.m.h + (p.d ? p.d.h + 2 : 0);
-      p.w = Math.max(p.m.w, p.d?.w || 0);
-      p.y = p.at[1];
-    }
-    // As near to their parts as they can be without touching each other.
-    for (let round = 0; round < 60; round++) {
-      for (let i = 1; i < col.length; i++) {
-        const over = col[i - 1].y + col[i - 1].h / 2 + 16 - (col[i].y - col[i].h / 2);
-        if (over > 0) (col[i - 1].y -= over / 2), (col[i].y += over / 2);
-      }
-    }
-    return col;
-  });
-  const arm = 44, lw = Math.max(0, ...sides[0].map((p) => p.w)), rw = Math.max(0, ...sides[1].map((p) => p.w));
-  const x0 = sides[0].length ? lw + arm + 12 : 0;
-  if (pic) scene.item('figure', { x: x0, y: 0, enter: 'fade' }, [{ t: 'image', x: 0, y: 0, w, h, href: pic.href }]);
-  else scene.item('figure', { x: x0 + w / 2, y: h / 2, enter: 'pop' }, figure(t, own) || large(t, sign));
-  if (pic && free.length === all.length) problems.push('to point at the parts, say where each is in percent, such as "| Beak: 30, 40, cracks seeds"');
-  all.forEach((p, i) => {
-    const hue = p.color ?? (all.length <= 8 ? i : 0), s = p.side, tx = s < 0 ? x0 - arm - 12 : x0 + w + arm + 12, px = x0 + p.at[0], bend = s < 0 ? x0 - 18 : x0 + w + 18;
+  sign ||= picFor(about.icon || about.of || '') || picFor(headline.icon) || guessPic(headline.title || of);
+  // What the picture has no place for is only named beside it: a wrong place would teach something wrong.
+  if (own) for (const p of all) p.spot = placeOf(own, p.label);
+  const pic = picture && !about.icon ? picture : null, art = pic ? null : (own && figure(scene, own)) || large(scene, sign), wide = !!art?.wide, box = pic || art;
+  const k = pic ? Math.min(430 / pic.h, 520 / pic.w) : wide ? Math.min(700 / art.w, 330 / art.h) : Math.min(410 / art.h, 440 / art.w), w = box.w * k, h = box.h * k;
+  all.forEach((p, i) => (p.at = p.spot ? [(p.spot[0] / 100) * w, (p.spot[1] / 100) * h] : null, (p.hue = p.color ?? (all.length <= 8 ? i : 0))));
+  if (pic && all.every((p) => !p.at)) problems.push('to point at the parts, say where each is in percent, such as "| Beak: 30, 40, cracks seeds"');
+  const drawn = pic ? { t: 'image', x: -w / 2, y: -h / 2, w, h, href: pic.href } : { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: art.els }, size = wide ? rowed(all, w, h) : sided(all, w, h);
+  scene.item('figure', { x: size.x + w / 2, y: size.y + h / 2, enter: pic ? 'fade' : 'pop' }, [drawn]);
+  for (const p of all) {
+    const key = keyOf(p.label), c = t.chip(p.hue), line = p.line?.map(([x, y]) => `${(x + size.x).toFixed(1)} ${(y + size.y).toFixed(1)}`).join('L'), x = p.x + size.x, y = p.y + size.y;
     // A line to the figure says "this is here", so without a known place there is only a mark in front of the name.
-    if (!p.spot) scene.item(`l:${keyOf(p.label)}`, { x: tx - s * 13, y: p.y, enter: 'pop' }, [rect(-2.5, -p.h / 2, 5, p.h, 2.5, { fill: t.chip(hue) })]);
-    else scene.item(`l:${keyOf(p.label)}`, { x: 0, y: 0, enter: 'draw' }, [
-      path(`M${px.toFixed(1)} ${p.at[1].toFixed(1)}L${bend.toFixed(1)} ${p.y.toFixed(1)}H${(tx - s * 8).toFixed(1)}`, { stroke: t.paper, sw: 4.5 }),
-      path(`M${px.toFixed(1)} ${p.at[1].toFixed(1)}L${bend.toFixed(1)} ${p.y.toFixed(1)}H${(tx - s * 8).toFixed(1)}`, { stroke: t.chip(hue), sw: 2 }), circle(px, p.at[1], 6, { fill: t.chip(hue), stroke: t.paper, sw: 2.5 }),
-    ]);
-    const a = s < 0 ? 'end' : 'start';
-    scene.item(`t:${keyOf(p.label)}`, { x: tx, y: p.y }, [...words(p.m, 0, -p.h / 2 + p.m.h / 2, { a, fill: t.ink }), ...(p.d ? words(p.d, 0, p.h / 2 - p.d.h / 2, { a, fill: t.soft }) : [])]);
+    if (line) scene.item(`l:${key}`, { x: 0, y: 0, enter: 'draw' }, [path(`M${line}`, { stroke: t.paper, sw: 5 }), path(`M${line}`, { stroke: c, sw: 2.2 }), circle(p.at[0] + size.x, p.at[1] + size.y, 6.5, { fill: c, stroke: t.paper, sw: 2.6 })]);
+    else scene.item(`l:${key}`, { x: x - (p.a === 'end' ? -13 : p.a === 'start' ? 13 : p.w / 2 + 13), y, enter: 'pop' }, [rect(-2.5, -p.h / 2, 5, p.h, 2.5, { fill: c })]);
+    scene.item(`t:${key}`, { x, y }, [...words(p.m, 0, -p.h / 2 + p.m.h / 2, { a: p.a, fill: t.ink }), ...(p.d ? words(p.d, 0, p.h / 2 - p.d.h / 2, { a: p.a, fill: t.soft }) : [])]);
+  }
+  return { ...about, title: headline.title, w: size.w, h: size.h };
+}
+
+const sizeOf = (p, max) => {
+  p.m = wrap(p.label, { max, grow: max + 50, size: 17, weight: 820, lines: 3 });
+  p.d = p.sub ? wrap(p.sub, { max, size: 14, weight: 600, lines: 4 }) : null;
+  p.h = p.m.h + (p.d ? p.d.h + 2 : 0);
+  p.w = Math.max(p.m.w, p.d?.w || 0);
+};
+/** Moves things along a line until none touches the next. @param at, half names of where it is and half its size */
+function spread(list, at, half, gap) {
+  for (let round = 0; round < 80; round++) for (let i = 1; i < list.length; i++) {
+    const over = list[i - 1][at] + half(list[i - 1]) + gap - (list[i][at] - half(list[i]));
+    if (over > 0) (list[i - 1][at] -= over / 2), (list[i][at] += over / 2);
+  }
+}
+const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const cross = ([a, b], [c, d]) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+/** Puts the names into an order in which no line crosses another. @param set places them all and gives each its line */
+function untangle(list, set) {
+  set();
+  for (let round = 0; round < 8; round++) {
+    let done = true;
+    for (let i = 1; i < list.length; i++) if (list[i].line && list[i - 1].line && cross(list[i - 1].line, list[i].line)) ([list[i - 1], list[i]] = [list[i], list[i - 1]]), set(), (done = false);
+    if (done) return;
+  }
+}
+
+/** Names to the left and right of a figure that is w wide and h high. @returns how large it all is, and where the figure stands in it */
+function sided(all, w, h) {
+  const free = all.filter((p) => !p.at), half = Math.ceil(free.length / 2), arm = 38;
+  free.forEach((p, i) => (p.side = i < half ? -1 : 1));
+  // The rest go to the side they are nearer to, as evenly as possible.
+  const spots = all.filter((p) => p.at).sort((a, b) => a.at[0] - b.at[0]);
+  spots.forEach((p, i) => (p.side = i < spots.length / 2 ? -1 : 1));
+  for (const s of [-1, 1]) {
+    const col = all.filter((p) => p.side === s), x = s < 0 ? -arm : w + arm;
+    for (const p of col) sizeOf(p, 185), (p.a = s < 0 ? 'end' : 'start'), (p.x = x);
+    const known = col.filter((p) => p.at).sort((a, b) => a.at[1] - b.at[1]), rest = col.filter((p) => !p.at);
+    const order = [...known, ...rest];
+    untangle(order, () => {
+      order.forEach((p, i) => (p.y = p.at ? p.at[1] : h * ((i + 0.5) / order.length)));
+      const sum = order.reduce((a, p) => a + p.h, 0), gap = Math.max(16, Math.min(40, (h - sum) / order.length));
+      // What an exchange has put in another order must not stand where it stood.
+      for (let i = 1; i < order.length; i++) order[i].y = Math.max(order[i].y, order[i - 1].y + 1);
+      spread(order, 'y', (p) => p.h / 2, gap);
+      for (const p of known) p.line = [p.at, [s < 0 ? -10 : w + 10, p.y], [x + s * -8, p.y]];
+    });
+  }
+  const lw = Math.max(0, ...all.filter((p) => p.side < 0).map((p) => p.w)), rw = Math.max(0, ...all.filter((p) => p.side > 0).map((p) => p.w));
+  const top = Math.min(0, ...all.map((p) => p.y - p.h / 2)), bottom = Math.max(h, ...all.map((p) => p.y + p.h / 2)), x = lw ? lw + arm : 0;
+  return { x, y: -top, w: x + w + (rw ? arm + rw : 0), h: bottom - top };
+}
+
+/** Names above and below a figure that is wide. */
+function rowed(all, w, h) {
+  const known = all.filter((p) => p.at).sort((a, b) => a.at[1] - b.at[1]), most = Math.max(2, Math.ceil(all.length / 2)), up = known.filter((p) => p.at[1] < h * 0.5).slice(0, most);
+  const down = known.filter((p) => !up.includes(p));
+  while (down.length > most && up.length < most) up.push(down.shift());
+  for (const p of all.filter((q) => !q.at)) (up.length < down.length ? up : down).push(p);
+  const room = Math.max(w, 840), rows = [up, down].map((row) => {
+    for (const p of row) sizeOf(p, Math.min(210, room / row.length - 30)), (p.a = 'middle');
+    return { row, h: Math.max(0, ...row.map((p) => p.h)) };
   });
-  const top = Math.min(0, ...all.map((p) => p.y - p.h / 2)), bottom = Math.max(h, ...all.map((p) => p.y + p.h / 2));
-  scene.shift(0, -top);
-  return { ...about, title: headline.title, w: x0 + w + (sides[1].length ? arm + 12 + rw : 0), h: bottom - top };
+  rows.forEach(({ row, h: tall }, i) => {
+    row.sort((a, b) => (a.at?.[0] ?? w) - (b.at?.[0] ?? w));
+    untangle(row, () => {
+      row.forEach((p, k) => (p.x = p.at ? p.at[0] : k ? row[k - 1].x + 1 : w / 2));
+      for (let k = 1; k < row.length; k++) row[k].x = Math.max(row[k].x, row[k - 1].x + 1);
+      spread(row, 'x', (p) => p.w / 2, 24);
+      // Back over the figure as a whole when the row has slid off to one side.
+      const l = Math.min(...row.map((p) => p.x - p.w / 2)), r = Math.max(...row.map((p) => p.x + p.w / 2)), over = l < (w - room) / 2 ? (w - room) / 2 - l : r > (w + room) / 2 ? (w + room) / 2 - r : 0;
+      for (const p of row) {
+        p.x += over;
+        p.y = i ? h + 22 + p.h / 2 : -22 - p.h / 2;
+        if (p.at) p.line = [p.at, [p.x, i ? h + 16 : -16]];
+      }
+    });
+    rows[i].h = tall ? tall + 22 : 0;
+  });
+  const l = Math.min(0, ...all.map((p) => p.x - p.w / 2)), r = Math.max(w, ...all.map((p) => p.x + p.w / 2));
+  return { x: -l, y: rows[0].h, w: r - l, h: rows[0].h + h + rows[1].h };
 }
 
 /** A room seen from above: what stands in it, each thing at its place, doors and windows in the wall. */

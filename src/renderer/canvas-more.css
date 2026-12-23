@@ -1,5 +1,5 @@
 /* What explanations, moving diagrams and the shelf of old boards add to the board. The paper is as in drawing/theme.js. */
-.dark #stage:not(.waits) { background: #14151e; }
+.dark #stage:not(.waits) { background: var(--paper, #14151e); }
 #stage [data-knob] { cursor: grab; }
 #stage.pulling, #stage.pulling * { cursor: grabbing; }
 #stage .ask { cursor: pointer; }

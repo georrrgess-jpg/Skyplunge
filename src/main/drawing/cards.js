@@ -2,9 +2,10 @@
 // Things to choose between and things that lie on top of each other: comparison cards,
 // decisions with their outcomes, the layers of a system, before and after.
 const { body, item, arrows, list, pair, keyOf } = require('./parse');
-const { guessIcon } = require('./icons');
+const { guessPic: guessIcon } = require('./pics');
+const { badge, small } = require('./plates');
 const { readNumber, style, unitOf, tidy } = require('./text');
-const { better, lift, sheen, arrow, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
+const { better, lift, arrow, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const n1 = (v) => Number(v.toFixed(1));
 const white = '#ffffff';
@@ -35,7 +36,7 @@ function cards(scene, lines, headline, problems) {
   if (made.every((c) => c.icon || guessIcon(c.label))) made.forEach((c) => (c.icon ||= guessIcon(c.label)));
   const signs = made.some((c) => c.icon), figures = made.some((c) => c.figure), big = (c) => (c.figure && widthOf(c.figure.v, 32, 850) > W - 40 ? 24 : 32);
   const topOf = Math.max(...made.map((c) => c.head.h + (c.sub ? c.sub.h + 2 : 0))), figureOf = figures ? 40 + Math.max(0, ...made.map((c) => c.unit?.h || 0)) + 12 : 0;
-  const rowsOf = Math.ceil(n / cols), H = Array.from({ length: rowsOf }, (_, r) => 20 + (signs ? 54 : 0) + topOf + 8 + figureOf + Math.max(...made.slice(r * cols, (r + 1) * cols).map((c) => c.lines.reduce((s, l) => s + l.m.h + 9, 0))) + 16);
+  const rowsOf = Math.ceil(n / cols), H = Array.from({ length: rowsOf }, (_, r) => 20 + (signs ? 64 : 0) + topOf + 8 + figureOf + Math.max(...made.slice(r * cols, (r + 1) * cols).map((c) => c.lines.reduce((s, l) => s + l.m.h + 9, 0))) + 16);
   const crown = made.some((c) => c.best) ? 16 : 0;
   let y0 = crown;
   made.forEach((c, i) => {
@@ -43,7 +44,7 @@ function cards(scene, lines, headline, problems) {
     if (i && i % cols === 0) y0 += H[r - 1] + gap + crown;
     let y = 20;
     const els = [...lift(t, 0, 0, W, h, 20, c.best ? 1.6 : 1), rect(0, 0, W, h, 20, { fill: t.raised, stroke: c.best ? t.colour(hue) : t.line, sw: c.best ? 2.6 : 1.4 })];
-    if (signs) els.push(rect(20, y, 42, 42, 13, { fill: sheen(scene, hue) }), icon(c.icon || 'star', 41, y + 21, 24, white)), (y += 54);
+    if (signs) els.push(...badge(scene, c.icon || 'star', 47, y + 26, 54, hue)), (y += 64);
     els.push(...words(c.head, 20, y + c.head.h / 2, { a: 'start', fill: signs ? t.ink : t.word(hue) }));
     if (c.sub) els.push(...words(c.sub, 20, y + c.head.h + 2 + c.sub.h / 2, { a: 'start', fill: t.soft }));
     y += topOf + 8;
@@ -219,7 +220,7 @@ function layers(scene, lines, headline, problems) {
       used += b.w + 10;
     }
     const hs = lines2.map((r) => Math.max(0, ...r.map((b) => b.h))), h = Math.max(74, heads[i].h + (subs[i]?.h || 0) + 30, hs.reduce((a, b) => a + b + 10, -10) + 32);
-    scene.item(`l:${keyOf(l.label)}`, { x: 0, y, enter: 'up' }, [rect(0, 0, 860, h, 18, { fill: t.tint(hue, 0.8), stroke: t.tint(hue, 1.8), sw: 1.3 }), ...(lead ? [rect(20, h / 2 - 21, 42, 42, 13, { fill: sheen(scene, hue) }), icon(signs[i], 41, h / 2, 24, white)] : []), ...words(heads[i], 22 + lead, h / 2 - (subs[i] ? subs[i].h / 2 + 1 : 0), { a: 'start', fill: t.word(hue) }), ...(subs[i] ? words(subs[i], 22 + lead, h / 2 + heads[i].h / 2 + 1, { a: 'start', fill: t.soft }) : [])]);
+    scene.item(`l:${keyOf(l.label)}`, { x: 0, y, enter: 'up' }, [rect(0, 0, 860, h, 18, { fill: t.tint(hue, 0.8), stroke: t.tint(hue, 1.8), sw: 1.3 }), ...(lead ? [...badge(scene, signs[i], 43, h / 2, 48, hue)] : []), ...words(heads[i], 22 + lead, h / 2 - (subs[i] ? subs[i].h / 2 + 1 : 0), { a: 'start', fill: t.mix(t.word(hue), t.ink, 0.3) }), ...(subs[i] ? words(subs[i], 22 + lead, h / 2 + heads[i].h / 2 + 1, { a: 'start', fill: t.soft }) : [])]);
     let ty = y + (h - hs.reduce((a, b) => a + b + 10, -10)) / 2;
     lines2.forEach((r, k) => {
       let x = left;
@@ -227,7 +228,7 @@ function layers(scene, lines, headline, problems) {
       const spare = lines2.length > 1 || r.length > 2 ? Math.max(0, Math.min(60, (room - r.reduce((a, b) => a + b.w + 10, -10)) / r.length)) : 0;
       for (const b of r) {
         const w = b.w + spare, inner = b.m.h + (b.s ? b.s.h + 2 : 0), cx = w / 2 + (b.sign ? 14 : 0);
-        scene.item(`n:${keyOf(l.label)}/${keyOf(b.q.label)}`, { x, y: ty, enter: 'pop' }, [...lift(t, 0, 0, w, hs[k], 12, 0.8), rect(0, 0, w, hs[k], 12, { fill: t.raised }), b.sign ? icon(b.sign, cx - Math.max(b.m.w, b.s?.w || 0) / 2 - 18, hs[k] / 2, 20, t.word(b.q.color ?? hue)) : null, ...words(b.m, cx, hs[k] / 2 - inner / 2 + b.m.h / 2, { fill: t.ink }), ...(b.s ? words(b.s, cx, hs[k] / 2 + inner / 2 - b.s.h / 2, { fill: t.soft }) : [])].filter(Boolean));
+        scene.item(`n:${keyOf(l.label)}/${keyOf(b.q.label)}`, { x, y: ty, enter: 'pop' }, [...lift(t, 0, 0, w, hs[k], 12, 0.8), rect(0, 0, w, hs[k], 12, { fill: t.raised }), b.sign ? small(scene, b.sign, cx - Math.max(b.m.w, b.s?.w || 0) / 2 - 18, hs[k] / 2, 27, b.q.color ?? hue) : null, ...words(b.m, cx, hs[k] / 2 - inner / 2 + b.m.h / 2, { fill: t.ink }), ...(b.s ? words(b.s, cx, hs[k] / 2 + inner / 2 - b.s.h / 2, { fill: t.soft }) : [])].filter(Boolean));
         x += w + 10;
       }
       ty += hs[k] + 10;
@@ -265,7 +266,7 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
   all.forEach((r, i) => {
     const hue = r.color ?? i % 8, sign = signs ? r.icon || guessIcon(r.label) : null, id = keyOf(r.label) || i;
     const word = r.p === undefined ? wrap(k < 0.5 ? r.a : r.b, { max: bar + side - 10, size: 18, weight: 850, lines: 3 }) : null, h = Math.max(62, labels[i].h + 24, word ? Math.max(word.h, wrap(r.a, { max: bar + side - 10, size: 18, weight: 850, lines: 3 }).h, wrap(r.b, { max: bar + side - 10, size: 18, weight: 850, lines: 3 }).h) + 40 : 0), cy = h / 2;
-    scene.item(`r:${id}`, { x: 0, y }, [i ? path(`M0 0H${W}`, { stroke: t.line, sw: 1.3 }) : null, sign ? icon(sign, 13, cy, 24, t.word(hue)) : null, ...words(labels[i], lead, cy, { a: 'start', fill: t.ink })].filter(Boolean));
+    scene.item(`r:${id}`, { x: 0, y }, [i ? path(`M0 0H${W}`, { stroke: t.line, sw: 1.3 }) : null, sign ? small(scene, sign, 14, cy, 32, hue) : null, ...words(labels[i], lead, cy, { a: 'start', fill: t.ink })].filter(Boolean));
     if (word) {
       const other = k < 0.5 ? `then ${r.b}` : `was ${r.a}`, low = wrap(other, { max: bar + side - 10, size: 13, weight: 600, lines: 1 });
       scene.item(`w:${id}`, { x: left, y: y + cy }, [...words(word, 0, -9, { a: 'start', fill: k < 0.5 ? t.soft : t.word(hue) }), ...words(low, 0, word.h / 2 + 4, { a: 'start', fill: t.soft })]);
