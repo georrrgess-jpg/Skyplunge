@@ -94,7 +94,10 @@ function mood({ state = 'off', detail = '' } = {}) {
 }
 
 api.on('home:event', ({ page, data }) => {
-  if (page === 'home') mood(data);
+  if (page === 'home' && 'doing' in data) {
+    bob.setDoing(data.doing);
+    document.dispatchEvent(new CustomEvent('doing', { detail: data.doing }));
+  } else if (page === 'home') mood(data);
   if (page === current) heard.forEach((fn) => fn(data));
 });
 api.on('home:go', (name) => go(name));

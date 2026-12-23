@@ -498,6 +498,7 @@ class Session extends EventEmitter {
     }
     if (isStop(text)) return this.stopEverything();
     text = rightAtTheStart(text);
+    this.emit('asked', text);
     this.agent.routines.hear(text);
     this.seen = null; // look again
     const wasAsked = this.asked, wasChat = this.chatted;

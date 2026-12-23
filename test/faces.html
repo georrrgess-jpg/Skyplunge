@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bob's faces</title>
+<link rel="stylesheet" href="../src/renderer/theme.css">
+<style>
+  body { margin: 0; padding: 18px; width: max-content; background: var(--back); color: var(--text); font: 600 13px Onest, "Segoe UI", sans-serif; overflow: auto; }
+  body.dark { --back: #17181d; --text: #e9e7e2; }
+  body.light { --back: #f3f2ef; --text: #2a2a30; }
+  #sheet { display: grid; gap: 14px 22px; }
+  .cell { display: flex; align-items: end; gap: 6px; position: relative; padding-top: 18px; }
+  .cell b { position: absolute; top: 0; left: 2px; }
+  canvas { display: block; }
+</style>
+<div id="sheet"></div>
+<script type="module">
+// All that Bob can look like, on one page. Opened by test/faces.js, which says what to show in the address.
+import { Bob } from '../src/renderer/bob.js';
+import { ACTS } from '../src/renderer/bob-acts.js';
+const q = new URLSearchParams(location.search), sheet = document.getElementById('sheet');
+document.body.className = q.get('look') || 'dark';
+let clock = 1e5;
+performance.now = () => clock;
+await document.fonts.load('700 40px Onest').catch(() => {});
+
+export const SHOWN = [
+  ...Object.keys(ACTS).filter((n) => !['listen', 'weather'].includes(n)).map((name) => ({ name })),
+  { label: 'maths, solved', name: 'maths', answer: '42' }, { label: 'long sum', name: 'maths', answer: '1,048,576' },
+  ...['clear', 'clear-night', 'partly', 'cloud', 'rain', 'snow', 'storm', 'fog'].map((k) => ({ label: `weather ${k}`, name: 'weather', kind: k.split('-')[0], night: k.endsWith('night') })),
+  { label: 'long job, writing', name: 'write', long: true, at: 3, of: 5 }, { label: 'plan, 2 of 4', name: 'search', at: 2, of: 4 },
+  { label: 'listening closely', state: 'hearing', wait: 5, level: 0.45 }, { label: 'thinking', state: 'thinking' }, { label: 'at work', state: 'acting' }, { label: 'error', state: 'error' }, { label: 'asking', state: 'asking' }, { label: 'ready', state: 'ready' },
+  { label: 'late at night', state: 'off', late: true }, { label: 'left alone', state: 'ready', idle: 300 },
+];
+const HZ = 60;
+/** One Bob, moved on by so many seconds */
+function him({ size, accent, calm }, v) {
+  const canvas = document.createElement('canvas'), b = new Bob(canvas, { size, accent, still: true, body: 0.7 });
+  b.still = false;
+  b.calm = { matches: calm };
+  b.nextBlink = 60;
+  const { label, state = 'acting', wait, level, late, idle, ...doing } = v;
+  b.setState(state === 'ready' ? 'acting' : 'ready');
+  b.setState(state);
+  if (doing.name) b.setDoing(doing);
+  b.nextBlink = 60;
+  if (late) b.late = true;
+  if (idle) b.idleAt -= idle * 1000;
+  b.level = level || 0;
+  const run = (s) => {
+    for (let i = 0; i < s * HZ; i++) {
+      clock += 1000 / HZ;
+      b.last = clock;
+      b.nextBlink = 60;
+      b.nextFancy = Math.max(b.nextFancy, 60);
+      b.step(1 / HZ, clock / 1000);
+    }
+    b.draw(clock / 1000);
+  };
+  return { canvas, run };
+}
+const cell = (name, ...of) => {
+  const el = document.createElement('div');
+  el.className = 'cell';
+  el.append(Object.assign(document.createElement('b'), { textContent: name }), ...of);
+  sheet.append(el);
+};
+const only = q.get('only')?.split(','), list = SHOWN.filter((v) => !only || only.includes(v.label || v.name)), accent = q.get('accent') ? `#${q.get('accent')}` : '#FFB020', calm = q.has('calm');
+if (q.get('kind') === 'motion') {
+  sheet.style.gridTemplateColumns = 'repeat(2, max-content)';
+  for (const v of list) {
+    const strip = Array.from({ length: 6 }, (_, i) => {
+      const h = him({ size: 104, accent, calm }, v);
+      h.run((v.wait || 0) + 0.12 + i * (v.answer ? 0.28 : 0.42));
+      return h.canvas;
+    });
+    cell(v.label || v.name, ...strip);
+  }
+} else {
+  sheet.style.gridTemplateColumns = `repeat(${q.get('columns') || 5}, max-content)`;
+  for (const v of list) {
+    cell(v.label || v.name, ...[160, 72, 40].map((size) => {
+      const h = him({ size, accent, calm }, v);
+      h.run((v.wait || 0) + (v.answer ? 1.25 : Math.max(0.5, ACTS[v.name]?.still || 1.1)));
+      return h.canvas;
+    }));
+  }
+}
+document.title = 'ready';
+</script>

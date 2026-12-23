@@ -2,6 +2,9 @@
 // describes a face; every mood is a different set, and springs carry him between
 // them so he never snaps. He is only drawn when something about him changes.
 import { themeFor } from './themes.js';
+import { Kit, TAU, WHITE, clamp, mix, css } from './bob-kit.js';
+import { ACTS, whimFor } from './bob-acts.js';
+import { headband, nightcap, ring } from './bob-things.js';
 
 // Lengths are parts of his width.
 //   eyes   ew width, eh height, ey place, gap between, arc (1 smiling, -1 closed), lid (0 open, 1 shut), slant (+ focused, - worried), raise (one eye up)
@@ -19,6 +22,7 @@ const MOODS = {
   happy:    { ew: 0.165, eh: 0.12, ey: -0.05, gap: 0.175, arc: 1, lid: 0, slant: 0, raise: 0, mw: 0.27, mc: 0.075, mo: 0.09, my: 0.11, smirk: 0, lean: 0, lit: 1, warm: 0, sway: 0.8 },
   wave:     { ew: 0.12, eh: 0.235, ey: -0.05, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0.1, mw: 0.28, mc: 0.08, mo: 0.08, my: 0.115, smirk: 0.015, lean: 0.12, lit: 1, warm: 0, sway: 1 },
   asking:   { ew: 0.118, eh: 0.235, ey: -0.06, gap: 0.17, arc: 0, lid: 0, slant: 0, raise: 0.26, mw: 0.05, mc: 0.006, mo: 0.055, my: 0.175, smirk: 0, lean: 0.12, lit: 0.9, warm: 0.1, sway: 0.3 },
+  tired:    { ew: 0.112, eh: 0.19, ey: -0.02, gap: 0.165, arc: 0, lid: 0.36, slant: -0.03, raise: 0, mw: 0.15, mc: 0.04, mo: 0, my: 0.17, smirk: 0, lean: 0.02, lit: 0.36, warm: 0, sway: 0.3 },
   sorry:    { ew: 0.112, eh: 0.185, ey: -0.01, gap: 0.17, arc: 0, lid: 0.12, slant: -0.42, raise: 0, mw: 0.15, mc: -0.05, mo: 0, my: 0.215, smirk: 0, lean: -0.05, lit: 0.42, warm: 0.8, sway: 0 },
 };
 
@@ -37,26 +41,35 @@ const PULSE = 5;
 export const pulse = (seconds) => (seconds < PULSE ? Math.sin(seconds * 4.2) * Math.min(1, (PULSE - seconds) / 1.5) : 0);
 export const pulsing = (seconds) => seconds < PULSE;
 
-const TAU = Math.PI * 2;
-const WHITE = [255, 255, 255], RED = [255, 62, 84];
+// Things he may wear besides what belongs to an activity
+const BAND = { worn: headband, still: 0.3 }, CAP = { worn: nightcap, still: 0, quiet: true };
+const RING = { back: (K) => ring(K, K.value), still: 0 };
+const OPEN_TO = new Set(['ready', 'quiet', 'thinking', 'acting', 'drawing', 'happy']); // the moods in which what he does may show; the others matter more
+const LISTENS_MS = 4500; // somebody who talks for so long has his whole ear
+const TIRED_MS = 4 * 60e3, LATE_MS = 40e3; // left alone for so long, by day and by night
+const LONGEST = 12; // seconds that anything may stay with nothing going on
+
+const RED = [255, 62, 84];
 
 function hexToRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
-const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const shade = (c, k) => c.map((v) => Math.round(v * k)); // darker, but no greyer
-const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const bow = (u) => (Math.sqrt(1 - 0.84 * u * u) - 0.4) / 0.6; // an even curve: 1 in the middle, 0 at both ends
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export class Bob {
-  /** @param body his own width, as a part of the canvas; the rest is room for his glow */
-  constructor(canvas, { accent = '#FFB020', size = 40, still = false, body = 0.7 } = {}) {
+  /**
+   * @param body  his own width, as a part of the canvas; the rest is room for his glow
+   * @param above how far up there is room, in his radius. In the bar the screen ends soon; for a tall hat he ducks a little
+   */
+  constructor(canvas, { accent = '#FFB020', size = 40, still = false, body = 0.7, above = 2 } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.accent = accent;
     this.body = body;
+    this.above = above;
+    this.duck = 0;
     this.level = 0; // how loud you are, 0 to 1
     this.voice = null; // how loud he is; null when nobody can measure it
     this.smoothLevel = this.smoothVoice = 0;
@@ -75,6 +88,13 @@ export class Bob {
     this.kept = {};
     this.pokes = 0;
     this.mood = 'ready';
+    this.doing = null; // what he is busy with, see bob-acts.js
+    this.things = new Map(); // what he has with him, with how much of it is there
+    this.eyes = [{ x: -0.33, y: -0.09, k: 1 }, { x: 0.33, y: -0.09, k: 1 }];
+    this.grow = 1;
+    this.squint = 0;
+    this.whims = [];
+    this.touched();
     this.calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.resize(size);
     this.still = still;
@@ -104,7 +124,8 @@ export class Bob {
     const was = this.mood;
     this.mood = mood;
     this.moodAt = performance.now();
-    this.glance = null;
+    this.glance = this.fancy = null;
+    this.touched();
     if (!this.calm?.matches) {
       this.bounceV += mood === 'happy' || mood === 'wave' ? 5.4 : mood === 'asleep' || mood === 'quiet' ? 0 : was === 'asleep' ? 4 : 1.8;
       if (mood === 'happy' || mood === 'wave') this.burst();
@@ -114,12 +135,77 @@ export class Bob {
     this.wake();
   }
 
+  /**
+   * What he is busy with, or how he feels about it. It shows while he works or rests, never over listening or a question.
+   * @param doing null, or { name: one of ACTS, at, of: the stage of a long job, long: true once it has taken long, and what
+   *              the thing itself needs, such as { answer } of a sum or { kind, night } of the weather }
+   */
+  setDoing(doing) {
+    const to = doing?.name && !ACTS[doing.name] ? { ...doing, name: '' } : doing || null;
+    if (JSON.stringify(to) === JSON.stringify(this.doing)) return;
+    // Something else, or the same once more: it begins at its beginning.
+    if (to?.name !== this.doing?.name || to?.answer !== this.doing?.answer) {
+      this.doingAt = performance.now();
+      this.hopped = 0;
+      this.glance = this.fancy = null;
+      this.touched();
+      if (this.bounceV < 1.6 && to?.name && !this.calm?.matches && this.mood !== 'asleep') this.bounceV += 1.6;
+      this.nextBlink = Math.min(this.nextBlink, 0.25);
+    }
+    this.doing = to;
+    this.wake();
+  }
+
+  /** The activity that shows just now, if any */
+  get act() {
+    if (this.mood === 'hearing') return performance.now() - this.moodAt > LISTENS_MS ? 'listen' : '';
+    if (!OPEN_TO.has(this.mood)) return '';
+    return this.doing?.name || (this.mood === 'drawing' ? 'draw' : '');
+  }
+
+  /** Seconds since that began */
+  get span() {
+    const from = this.mood === 'hearing' ? this.moodAt + LISTENS_MS : this.doing?.name ? this.doingAt : this.moodAt;
+    return Math.max(0, (performance.now() - (from || 0)) / 1000);
+  }
+
+  /** Somebody is there, so he is wide awake. */
+  touched() {
+    this.idleAt = performance.now();
+    const hour = new Date().getHours();
+    this.late = hour >= 23 || hour < 5;
+  }
+
+  /** Left alone for long he gets tired, late at night sooner. */
+  get tired() {
+    return this.mood === 'ready' && !this.act && performance.now() - this.idleAt > (this.late ? LATE_MS : TIRED_MS);
+  }
+
+  /** The face he is on his way to */
+  target() {
+    const act = ACTS[this.act];
+    if (act) return { ...MOODS.acting, sway: 0.4, ...(this.doing?.answer && act.solved && (this.span > 0.6 || this.calm?.matches) ? act.solved : act.face) };
+    const base = MOODS[this.tired ? 'tired' : this.mood];
+    return this.fancy?.face ? { ...base, ...this.fancy.face } : base;
+  }
+
+  /** What he should have with him: [name, what it is, what it is about] */
+  wanted() {
+    const act = this.act, list = [], d = this.doing;
+    if (act) list.push([act, ACTS[act], act === 'listen' ? {} : d || {}]);
+    if (OPEN_TO.has(this.mood) && d?.of > 1) list.push(['ring', RING, { at: d.at, of: d.of }]);
+    if (d?.long && act && ACTS[act].head) list.push(['band', BAND, {}]);
+    if (this.late && !act && (this.mood === 'asleep' || this.tired)) list.push(['cap', CAP, {}]);
+    if (this.fancy?.thing) list.push([this.fancy.name, { front: this.fancy.thing }, {}]);
+    return list;
+  }
+
   /** Small lights that float off him when he is pleased. */
-  burst(n = 9) {
+  burst(n = 9, flat = false) {
     for (let i = 0; i < n; i++) {
       const a = -Math.PI * (0.06 + (0.88 * (i + Math.random() * 0.7)) / n);
-      const v = 0.42 + Math.random() * 0.5;
-      this.sparks.push({ x: Math.cos(a) * 0.95, y: Math.sin(a) * 0.95, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, r: 0.022 + Math.random() * 0.036, tone: i % 3 });
+      const v = (0.42 + Math.random() * 0.5) * (flat ? 1.7 : 1);
+      this.sparks.push({ x: Math.cos(a) * 0.95, y: Math.sin(a) * 0.95, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, r: 0.022 + Math.random() * 0.036, tone: i % 3, ...(flat ? { flat: true, turn: Math.random() * 6, spin: Math.random() * 14 - 7 } : {}) });
     }
     this.wake();
   }
@@ -128,6 +214,7 @@ export class Bob {
   poke() {
     this.pokes = performance.now() - (this.pokedAt || 0) < 1500 ? this.pokes + 1 : 1;
     this.pokedAt = performance.now();
+    this.touched();
     if (!this.calm?.matches) this.bounceV -= 5;
     this.laugh = this.pokes > 2 ? 1.5 : 0.7;
     if (this.pokes === 3 && !this.calm?.matches) this.burst(7);
@@ -146,6 +233,7 @@ export class Bob {
   set level(v) {
     this._level = v;
     if (v > 0.03) this.wake?.();
+    if (v > 0.2) this.touched?.();
   }
   get level() {
     return this._level;
@@ -207,16 +295,21 @@ export class Bob {
 
   /** Is he doing something that needs every frame? */
   lively() {
-    return (QUICK.has(this.mood) && !this.calm?.matches) || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
+    return (QUICK.has(this.mood) && !this.act && !this.calm?.matches) || this.sparks.length > 0 || this.laugh > 0 || performance.now() - (this.moodAt || 0) < 700;
   }
 
   moving() {
     if (((BUSY.has(this.mood) || (this.mood === 'asking' && pulsing(this.age(this.last / 1000)))) && !this.calm?.matches) || this.speaking || this.smoothLevel > 0.02) return true;
+    if (this.act && !this.calm?.matches) return true;
+    const wanted = this.wanted();
+    if (wanted.length !== this.things.size || [...this.things.values()].some((o) => Math.abs(o.k - 1) + Math.abs(o.v) > 0.01)) return true;
+    if (wanted.some(([name, , value]) => name === 'ring' && value.at !== this.things.get(name)?.value.at)) return true;
     if (this.blink > 0 || this.wink > 0 || this.winkSoon > 0 || this.fancy || Math.abs(this.bounce) + Math.abs(this.bounceV) > 0.004) return true;
     if (this.orbit + this.sweep > 0.01) return true;
+    if (Math.abs(this.duck - Math.max(0, (ACTS[this.act]?.tall || 0) - this.above)) > 0.004) return true;
     const to = this.gaze(0);
     if (Math.abs(to.x - this.eye.x) + Math.abs(to.y - this.eye.y) > 0.006) return true;
-    const target = MOODS[this.mood];
+    const target = this.target();
     return Object.keys(target).some((k) => Math.abs(target[k] - this.now[k]) > 0.0015 || Math.abs(this.vel[k]) > 0.004);
   }
 
@@ -228,14 +321,17 @@ export class Bob {
   gaze(t) {
     if (this.calm?.matches) t = 0;
     if (this.mood === 'asleep') return { x: 0, y: 0 };
+    const act = ACTS[this.act];
+    if (act?.gaze) return act.gaze(this.calm?.matches ? act.still || 0 : this.span, this.doing || {});
     if (this.mood === 'thinking') return { x: 0.34 + Math.sin(t * 1.4) * 0.3, y: -0.62 + Math.cos(t * 1.1) * 0.12 };
-    if (this.mood === 'drawing') return { x: 0.55 + Math.cos(t * 3.4) * 0.28, y: 0.42 + Math.sin(t * 6.8) * 0.2 };
     if (this.mood === 'asking') return { x: this.look.x * 0.4, y: 0.12 };
     return this.glance || this.look;
   }
 
   step(dt, t) {
-    const target = MOODS[this.mood], calm = this.calm?.matches;
+    const act = ACTS[this.act], span = this.span, calm = this.calm?.matches;
+    if (this.doing && ['ready', 'quiet'].includes(this.mood) && span > LONGEST) this.setDoing(null);
+    const target = this.target();
     for (const k of Object.keys(target)) {
       if (calm) {
         this.now[k] = target[k];
@@ -255,10 +351,20 @@ export class Bob {
     const ease = (from, to, rate) => from + (to - from) * Math.min(1, dt * rate);
     this.smoothLevel = ease(this.smoothLevel, this.level, this.level > this.smoothLevel ? 26 : 8);
     if (this.smoothLevel < 0.004) this.smoothLevel = 0;
+    this.carry(dt, calm);
+    this.grow = calm ? act?.grows || 1 : ease(this.grow, act?.grows || 1, 12);
+    const low = Math.max(0, (act?.tall || 0) - this.above);
+    this.duck = calm ? low : ease(this.duck, low, 14);
+    this.squint = calm ? act?.wink || 0 : ease(this.squint, act?.wink || 0, 14);
+    if (act?.hops && !calm && span > this.hopped * 0.62 && this.hopped < act.hops.length) {
+      this.bounceV += act.hops[this.hopped];
+      if (act.burst?.[this.hopped]) this.burst(act.burst[this.hopped], true);
+      this.hopped++;
+    }
     const own = !this.speaking ? 0 : this.voice ?? Math.max(0, 0.4 + 0.34 * Math.sin(t * 13.3) + 0.26 * Math.sin(t * 21.7 + 1));
     this.smoothVoice = ease(this.smoothVoice, own, 24);
-    for (const [k, on, rate] of [['orbit', this.mood === 'thinking', 7], ['sweep', this.mood === 'acting' || this.mood === 'drawing', 7]]) {
-      this[k] = ease(this[k], on && !calm ? 1 : 0, rate);
+    for (const [k, on, rate] of [['orbit', this.mood === 'thinking' && !act, 7], ['sweep', this.mood === 'acting' || this.mood === 'drawing' ? (act ? act.sweep || 0 : 1) : 0, 7]]) {
+      this[k] = ease(this[k], calm ? 0 : Number(on), rate);
       if (!on && this[k] < 0.01) this[k] = 0;
     }
     if (!calm) this.phase += dt * (this.mood === 'thinking' ? 2 : this.mood === 'acting' ? 1.5 : this.mood === 'asleep' ? 0.1 : 0.5 + this.smoothLevel * 2);
@@ -268,7 +374,11 @@ export class Bob {
       s.y += s.vy * dt;
       s.vx *= 1 - 1.9 * dt;
       s.vy = s.vy * (1 - 1.9 * dt) - 0.1 * dt;
-      s.life -= dt * 1.25;
+      s.life -= dt * (s.flat ? 0.75 : 1.25);
+      if (s.flat) {
+        s.vy += 0.75 * dt;
+        s.turn += s.spin * dt;
+      }
     }
     if (this.sparks.length) this.sparks = this.sparks.filter((s) => s.life > 0);
 
@@ -288,24 +398,50 @@ export class Bob {
     this.whim(dt);
   }
 
+  /** What he has with him comes and goes on springs, as his face does. */
+  carry(dt, calm) {
+    const wanted = new Map(this.wanted().map(([name, def, value]) => [name, { def, value }]));
+    for (const [name, w] of wanted) if (!this.things.has(name)) this.things.set(name, { ...w, k: calm ? 1 : 0, v: 0, at: performance.now() - (name === this.act ? this.span * 1000 : 0) });
+    for (const [name, o] of this.things) {
+      const w = wanted.get(name);
+      if (w) {
+        o.value = w.value;
+        if (name === this.act) o.at = performance.now() - this.span * 1000;
+      }
+      if (calm) {
+        o.k = 1;
+        if (!w) this.things.delete(name);
+        continue;
+      }
+      for (let i = 0; i < 2; i++) {
+        o.v += w ? ((1 - o.k) * 260 - o.v * 22) * (dt / 2) : (-o.k * 420 - o.v * 42) * (dt / 2);
+        o.k += o.v * (dt / 2);
+      }
+      if (!w && o.k < 0.03) this.things.delete(name);
+    }
+  }
+
   /** Now and then, with nothing to do, he does something small of his own accord. */
   whim(dt) {
     if (this.fancy) {
       this.fancy.left -= dt;
       const f = this.fancy;
-      if (f.look) this.glance = f.look[Math.min(f.look.length - 1, Math.floor((1 - f.left / f.time) * f.look.length))];
-      if (f.left <= 0) this.fancy = this.glance = null;
+      if (f.look) this.glance = f.look[Math.min(f.look.length - 1, Math.floor((1 - f.left / f.time) * f.look.length))] || this.look;
+      if (f.left <= 0) {
+        this.fancy = this.glance = null;
+        if (f.end) this.bounceV += f.end;
+      }
       return;
     }
-    if (this.mood !== 'ready') return void (this.nextFancy = Math.max(this.nextFancy, 9));
+    if (this.mood !== 'ready' || this.act) return void (this.nextFancy = Math.max(this.nextFancy, 9));
     this.nextFancy -= dt;
     if (this.nextFancy > 0) return;
     this.nextFancy = 11 + Math.random() * 16;
-    const pick = Math.random();
-    if (pick < 0.5) this.fancy = { time: 2.2, left: 2.2, look: [{ x: -0.75, y: -0.1 }, { x: 0.8, y: 0.05 }, this.look] };
-    else if (pick < 0.68) this.wink = 1;
-    else if (pick < 0.84) this.bounceV += 2.6;
-    else this.fancy = { time: 1.6, left: 1.6 }; // the light in him takes a turn
+    const w = whimFor(Math.random(), this.whims, this.tired ? 'tired' : 'awake');
+    this.whims = [w.name, ...this.whims].slice(0, 3);
+    if (w.wink) this.wink = 1;
+    if (w.hop) this.bounceV += w.hop;
+    if (w.look || w.face || w.turn || w.beat) this.fancy = { ...w, left: w.time };
   }
 
   // -------------------------------------------------------------- picture ---
@@ -318,7 +454,7 @@ export class Bob {
 
     ctx.clearRect(0, 0, S, S);
     ctx.save();
-    ctx.translate(S / 2, S / 2);
+    ctx.translate(S / 2, S / 2 + this.duck * R);
 
     if (!this.still) {
       const loud = Math.max(lvl, talk * 0.8);
@@ -332,23 +468,66 @@ export class Bob {
     ctx.save();
     ctx.translate(0, -this.bounce * S * 0.07);
     ctx.scale(1 - sq * 0.6, 1 + sq);
+    const act = ACTS[this.act], beat = calm ? null : (act?.beat || this.fancy?.beat)?.(act ? this.span : t);
+    if (beat) {
+      ctx.translate(0, -beat.up * R);
+      if (beat.squash) ctx.scale(1 - beat.squash * 0.6, 1 + beat.squash);
+    }
+    const kits = [...this.things.values()].map((o) => {
+      const s = calm ? 9 : (performance.now() - o.at) / 1000, still = calm || o.def.quiet;
+      return { def: o.def, kit: new Kit(ctx, R, [a, b, c], { t: still ? o.def.still || 0 : s, s, k: o.k, value: o.def === ACTS.listen ? { loud: lvl * 1.6 } : o.value, look: this.eye }) };
+    });
+    /** One layer of all he has with him, measured in his radius */
+    const layer = (name, place) => {
+      for (const { def, kit } of kits) {
+        if (!def[name]) continue;
+        ctx.save();
+        ctx.scale(R, R);
+        place(kit, () => def[name](kit, this.eyes));
+        ctx.restore();
+      }
+    };
+    const fades = (kit, paint) => kit.fade(kit.k, paint);
+    layer('back', (kit, paint) => kit.pop(0, 0, paint));
     if (this.orbit > 0.02) this.drawOrbit(ctx, R, t, a, c, true);
     const D = Math.ceil(R) * 2;
     ctx.drawImage(this.keep('glass', D, [lit, this.phase * 0.4, ...a, ...b, ...c], (g) => this.drawGlass(g, R, lit, a, b, c)), -D / 2, -D / 2);
+    layer('skin', fades);
     if (this.sweep > 0.02) this.drawSweep(ctx, R, a, c);
+    const tilt = f.lean + (beat?.tilt || 0) + (calm ? 0 : Math.sin(this.phase * 1.3) * 0.02 * f.sway);
     ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, R * 0.985, 0, TAU);
     ctx.clip();
-    ctx.rotate(f.lean + (calm ? 0 : Math.sin(this.phase * 1.3) * 0.02 * f.sway));
-    this.drawFace(ctx, R, f, lit, talk, a);
+    ctx.rotate(tilt);
+    this.drawFace(ctx, R, f, lit, talk, a, act?.closes && !calm ? act.closes(this.span) : 0);
     ctx.restore();
+    layer('frame', fades);
     this.drawShine(ctx, R, lit, a);
+    ctx.save();
+    ctx.rotate(tilt);
+    // What he wears comes from above, and turns a little with his face.
+    layer('worn', (kit, paint) => kit.fade(kit.k * 1.4, () => kit.at(this.eye.x * 0.03, this.eye.y * 0.03 - (1 - kit.k) * 0.4, 0, 1, paint)));
+    layer('held', (kit, paint) => paint());
+    ctx.restore();
     if (this.orbit > 0.02) this.drawOrbit(ctx, R, t, a, c, false);
+    layer('front', (kit, paint) => kit.pop(0.25, 0.9, paint));
     ctx.restore();
 
     for (const s of this.sparks) {
       const r = s.r * R * (0.6 + s.life * 0.6), x = s.x * R, y = s.y * R;
+      if (s.flat) {
+        // A piece of paper that turns as it falls
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(s.turn);
+        ctx.scale(1, Math.cos(s.turn * 2.3));
+        ctx.fillStyle = css(mix([a, b, c][s.tone], WHITE, 0.25), Math.min(1, s.life * 2.4));
+        const w = R * (0.1 + s.r), h = R * 0.085;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.restore();
+        continue;
+      }
       this.spot(ctx, x, y, r * 3.4, [a, b, c][s.tone], 0.5 * Math.min(1, s.life * 1.5));
       ctx.fillStyle = css(mix([a, b, c][s.tone], WHITE, 0.6), Math.min(1, s.life * 1.6));
       ctx.beginPath();
@@ -483,7 +662,7 @@ export class Bob {
   }
 
   /** Eyes and mouth are light too. They sit on a ball, so they turn away as he looks aside. */
-  drawFace(ctx, R, f, lit, talk, a) {
+  drawFace(ctx, R, f, lit, talk, a, closed = 0) {
     const D = R * 2, ball = R * 0.9;
     const yaw = this.eye.x * 0.36, pitch = this.eye.y * 0.3;
     const place = (x, y) => {
@@ -494,15 +673,17 @@ export class Bob {
     const ink = css(mix(a, WHITE, 0.92).map((v) => Math.round(v * bright))), halo = mix(a, WHITE, 0.15);
     ctx.lineJoin = ctx.lineCap = 'round';
     const laugh = Math.min(1, (this.laugh || 0) * 3);
-    const shut = this.mood === 'asleep' ? 0 : Math.sin(Math.min(1, this.blink) * Math.PI);
-    const winked = Math.sin(Math.min(1, this.wink) * Math.PI) ** 0.6 || 0;
+    const shut = this.mood === 'asleep' ? 0 : Math.max(closed, Math.sin(Math.min(1, this.blink) * Math.PI));
+    const winked = Math.max(this.squint, Math.sin(Math.min(1, this.wink) * Math.PI) ** 0.6 || 0), big = this.grow;
 
     for (const side of [-1, 1]) {
       const up = f.raise * (side === 1 ? 1 : -0.45);
       const p = place(side * D * f.gap, D * (f.ey - up * 0.05));
       const arc = clamp(f.arc + (1 - f.arc) * Math.max(laugh, side === 1 ? winked : 0), -1, 1);
       const open = (1 - shut * 0.93 * (1 - Math.abs(arc))) * (1 + up * 0.16);
-      const w = D * (f.ew + (0.165 - f.ew) * Math.max(0, arc - f.arc)) * p.kx, h = D * f.eh * open * p.ky;
+      const size = side === 1 ? big : 1; // what a magnifying glass is held to
+      const w = D * (f.ew + (0.165 - f.ew) * Math.max(0, arc - f.arc)) * p.kx * size, h = D * f.eh * open * p.ky * size;
+      this.eyes[side === 1 ? 1 : 0] = { x: p.x / R, y: p.y / R, k: p.kx };
       this.spot(ctx, p.x, p.y, D * 0.24, halo, 0.42 * bright, 0.4, 0.42);
       ctx.fillStyle = ctx.strokeStyle = ink;
       this.drawEye(ctx, p.x, p.y, w, Math.max(D * 0.032, h + (D * 0.05 - h) * Math.abs(arc)), { arc, lid: f.lid, slant: f.slant * side, line: D * 0.05 });

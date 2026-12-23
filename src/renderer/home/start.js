@@ -119,10 +119,13 @@ export async function mount(el, { call, on, ui, go }) {
     if (fresh) (v = fresh), show();
   });
   const mood = (e) => ((v = { ...v, ...e.detail }), show());
+  const busy = (e) => bob.setDoing(e.detail);
   document.addEventListener('mood', mood);
+  document.addEventListener('doing', busy);
   return () => {
     bob.stop();
     removeEventListener('mousemove', look);
     document.removeEventListener('mood', mood);
+    document.removeEventListener('doing', busy);
   };
 }
