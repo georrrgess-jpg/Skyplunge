@@ -300,7 +300,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     await talk.submit('Put File Explorer on the left and Notepad on the right.');
     await sleep(1200);
     const halves = [folder(), pad()].map((w) => w && input.windowInfo(w.id));
-    check('puts two windows side by side', halves.every((r, i) => r && Math.abs(r.width - b.width / 2) < b.width * 0.1 && Math.abs(r.x - (b.x + (i * b.width) / 2)) < b.width * 0.05), JSON.stringify(halves));
+    check('puts two windows side by side', halves.every((r, i) => r && Math.abs(r.width - b.width / 2) < b.width * 0.1 && Math.abs(r.x - (b.x + (i * b.width) / 2)) < b.width * 0.05), `${JSON.stringify(halves)} he said “${captions.at(-1)?.text}”, ${input.listWindows().map((w) => `${w.id} ${w.exe} “${w.title}” ${JSON.stringify(input.frame(w.id))}`).join('; ')}`);
     await talk.submit('Minimise this window.');
     await sleep(500);
     const gone = !/notepad/i.test(input.foregroundExe());
