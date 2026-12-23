@@ -4,7 +4,7 @@ import { clockText, priceText, riskOf } from './bar.js';
 import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
-import { snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
+import { callText, snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
 import { drawLive } from './live-cards.js';
 import { ears, showEars, restLine } from './wake-bar.js';
 
@@ -20,6 +20,7 @@ let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
 let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
 let acts = []; // what can be done with the answer: [{ label, send, data, said }]
 let list = [], pick = -1, pages = []; // the lines of the palette, the one that is chosen, and the parts of Bob's window
+let call = null; // the open line: { usd, left }
 let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the session had cost by then, when this stage began, and how long the others took
 
 const REST = {
@@ -273,9 +274,16 @@ function render() {
 
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing);
-  const tools = { more: !all && behind(jobs) > 0, home: all, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy, stop: busy };
+  const tools = { call: !!call && state !== 'off', more: !all && behind(jobs) > 0, home: all, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy, stop: busy };
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   $('more').textContent = `+${behind(jobs)}`;
+  if (call) {
+    const { text: sum, few, title } = callText(call);
+    $('callSum').textContent = sum;
+    $('call').title = title;
+    $('call').setAttribute('aria-label', title);
+    $('call').classList.toggle('few', few);
+  }
 
   if (plan) renderPlan();
   const free = !approval, idle = state === 'ready' && !shown && !transcript;
@@ -311,7 +319,7 @@ function render() {
   if (open) apply();
   else shutTimer = setTimeout(apply, 260); // the words go once the glass has closed over them
 
-  const buttons = renderMeta() + Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { more: 40, tasks: tasks ? 37 : 32, stop: state === 'asking' ? 36 : 78 }[id] || 32 : 0), 0);
+  const buttons = renderMeta() + Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { call: 41 + measure($('callSum').textContent, '600 12px'), more: 40, tasks: tasks ? 37 : 32, stop: state === 'asking' ? 36 : 78 }[id] || 32 : 0), 0);
   const w = snapWidth(width(open, buttons), innerWidth);
   line.classList.toggle('cut', live && measure(transcript, '600 15px') > w - LENS - buttons - 10);
   island.classList.toggle('open', open);
@@ -403,6 +411,7 @@ function setTalking(kind) {
   talking = kind;
   bob.voice = null;
   bob.speaking = !!kind;
+  island.classList.toggle('talking', !!kind);
   if (kind) requestAnimationFrame(lips);
   else thread.hear(0);
   bobApi.send('island:speaking', kind);
@@ -558,6 +567,10 @@ bobApi.on('jobs', ({ items = [] } = {}) => {
     jobsUntil = performance.now() + 2800;
     setTimeout(render, 2850);
   }
+  render();
+});
+bobApi.on('call', (c) => {
+  call = c?.on ? c : null;
   render();
 });
 bobApi.on('pages', (names) => (pages = names || []));

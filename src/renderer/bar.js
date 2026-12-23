@@ -51,6 +51,14 @@ export function costLine(usd, sum) {
   return { cost: cost ? `${cost[0].toUpperCase()}${cost.slice(1)} this session` : '', saved };
 }
 
+const FEW = 5; // minutes
+/** The line that is open for talking as if on the phone: what it has cost today, or how little is left of it. */
+export function callText({ usd = 0, left = Infinity } = {}) {
+  const few = left <= FEW, spent = priceText(usd) || '< 1¢';
+  const time = `about ${left === 1 ? 'a minute' : `${left} minutes`} left`;
+  return { text: few ? `${left} min left` : spent, few, title: `We’re talking live. ${spent === '< 1¢' ? 'Less than a cent' : spent} today, ${time}.` };
+}
+
 /** "0:42", "1:02:03" */
 export function clockText(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600);

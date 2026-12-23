@@ -211,6 +211,7 @@ const turns = new Turns({
   start: () => bobApi.send('mic:start'),
   audio: (block) => bobApi.send('mic:audio', toPcm(block)),
   end: (valid) => bobApi.send('mic:end', valid),
+  firm: () => bobApi.send('mic:firm'),
 });
 
 /** He rests, and only his name wakes him. What came with it is the beginning of the first request. */
