@@ -33,6 +33,7 @@ if (app.isPackaged) delete process.env.BOB_API_BASE; // only tests may talk to a
 if (!app.requestSingleInstanceLock()) app.quit();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep the hidden capture page awake
+app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // holograms on a PC whose graphics card can't; every page here is Bob's own
 
 // Otherwise Chromium fetches word lists from Google by itself, in every session.
 app.on('session-created', (s) => s.setSpellCheckerLanguages([])); // switching the checker off comes too late
@@ -50,7 +51,7 @@ const send = (win, channel, data) => win && !win.isDestroyed() && win.webContent
 
 // ---------------------------------------------------------------- windows ---
 function serveFiles() {
-  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), assets: path.join(ROOT, 'assets') };
+  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), three: path.join(ROOT, 'node_modules', 'three', 'build'), assets: path.join(ROOT, 'assets') };
   protocol.handle('bob', (req) => {
     const parts = decodeURIComponent(new URL(req.url).pathname).split('/').filter(Boolean);
     const mount = mounts[parts[0]];

@@ -1,0 +1,555 @@
+// The hologram's page: the camera, the light, the hand that turns it, the names beside it.
+import * as T from '/three/three.module.min.js';
+import { applyTheme } from './themes.js';
+import { Body } from './holo-body.js';
+import { shared, room, baseLook, beamLook, dots } from './holo-look.js';
+
+const $ = (id) => document.getElementById(id);
+const holo = $('holo'), canvas = $('space'), signs = $('signs'), lines = $('lines'), head = $('head'), tools = $('tools'), dusk = $('dusk');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2;
+const LOOKS = ['real', 'light', 'blueprint'];
+
+let model = null, body = null, geo = { x: 0, y: 0, s: 700, w: 1000 }, owned = false, bar = 92;
+const want = { apart: 0, cut: 0, zoom: 1, pitch: 0.2, light: 0, plan: 0, speed: 1, turn: true, names: true, frozen: false, look: 'real' };
+const now = { apart: 0, cut: 0, zoom: 1, pitch: 0.2, yaw: 0, light: 0, plan: 0, fit: 1, base: -1, dim: 0 };
+let push = 0, yawTo = null, clock = 0, born = 0, picked = null, held = null, awake = 0, writing = false, sat = 0;
+
+// ------------------------------------------------------------------ the stage ---
+function begin() {
+  try {
+    return new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  } catch (e) {
+    bobApi.send('holo:lost', { never: true }); // no graphics card that can do it, and none pretended
+    throw e;
+  }
+}
+const renderer = begin();
+let fine = 1.5, slow = 0; // dots for each pixel, less when the machine cannot keep up
+renderer.setClearColor(0, 0);
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, 0.5, 30), turner = new T.Group();
+scene.add(turner);
+scene.environment = room(renderer);
+const key = new T.DirectionalLight('#fff4e6', 2.5), rim = new T.DirectionalLight('#9fc0ff', 1.3), sun = new T.PointLight('#fff0d0', 0, 0, 0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 1, far: 9 });
+key.shadow.bias = -0.0006;
+key.shadow.normalBias = 0.012;
+key.shadow.radius = 5;
+rim.position.set(-3, 1.2, -3.5);
+scene.add(key, key.target, rim, sun);
+
+const base = new T.Group(), plate = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), baseLook()), beam = new T.Mesh(new T.CylinderGeometry(0.98, 0.6, 1, 56, 1, true).translate(0, 0.5, 0), beamLook()), dust = dots({ size: [1, 90], colour: '#ffffff' }, 'dust');
+plate.renderOrder = -3;
+beam.renderOrder = -2;
+base.add(plate, beam, dust);
+scene.add(base);
+
+/** Where it stands on the screen: a square with room for the names at its sides */
+function lay() {
+  const W = innerWidth, H = innerHeight, foot = 62;
+  if (!owned) {
+    const s = Math.round(clamp(Math.min((H - bar - foot) * 0.93, W * 0.52), 300, 900) * clamp(want.zoom, 1, 1.12));
+    geo = { s, x: Math.round((geo.place === 'left' ? W * 0.3 : geo.place === 'right' ? W * 0.7 : W / 2) - s / 2), y: Math.round(bar + (H - bar - foot - s) * 0.6), place: geo.place };
+  }
+  geo.x = clamp(geo.x, -geo.s * 0.3, W - geo.s * 0.7);
+  geo.y = clamp(geo.y, 0, H - geo.s * 0.8);
+  // Wider than high, as there is room for wings; x is that of the square in its middle.
+  const { x, y, s } = geo;
+  geo.w = Math.round(Math.min(s * 1.6, innerWidth));
+  geo.left = Math.round(x + s / 2 - geo.w / 2);
+  camera.aspect = geo.w / s;
+  camera.updateProjectionMatrix();
+  Object.assign(canvas.style, { left: `${geo.left}px`, top: `${y}px` });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, fine));
+  renderer.setSize(geo.w, s);
+  const wide = s * 1.72;
+  Object.assign(dusk.style, { left: `${x + s / 2 - wide / 2}px`, top: `${y + s * 0.5 - s * 0.72}px`, width: `${wide}px`, height: `${s * 1.44}px` });
+  Object.assign(head.style, { left: `${x}px`, width: `${s}px`, top: `${Math.max(bar - 8, y - 26)}px` });
+  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${Math.min(H - 54, y + s - 2)}px` });
+  tell();
+}
+
+/** How far the model goes to each side now, as a part of half the height */
+const reachNow = () => (body ? (body.rest.r + (body.wide.r - body.rest.r) * now.apart) * now.fit * now.zoom : 0.8);
+
+let told = '';
+/** What of the window takes the mouse */
+function tell() {
+  if (!model) return;
+  const { x, y, s } = geo, b = tools.getBoundingClientRect(), half = s * clamp(reachNow() * 0.52, 0.36, geo.w / s / 2), rects = [{ x: x + s / 2 - half, y: y + s * 0.09, w: half * 2, h: s * 0.85 }, { x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 }];
+  for (const el of signs.children) if (!el.classList.contains('off')) { const r = el.getBoundingClientRect(); r.width && rects.push({ x: r.x, y: r.y, w: r.width, h: r.height }); }
+  const text = JSON.stringify(rects.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]))));
+  if (text !== told) bobApi.send('holo:rect', JSON.parse((told = text)));
+}
+
+// ------------------------------------------------------------------- the names ---
+const signOf = new Map();
+function name() {
+  signs.replaceChildren();
+  lines.replaceChildren();
+  signOf.clear();
+  for (const x of body.parts) {
+    if (x.p.quiet) continue;
+    const el = document.createElement('button'), note = document.createElement('p'), title = document.createElement('span');
+    title.textContent = x.p.name;
+    el.append(title, note);
+    el.className = 'off';
+    el.onclick = () => pick(picked === x ? null : x, true);
+    signs.append(el);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), line = document.createElementNS(g.namespaceURI, 'path'), dot = document.createElementNS(g.namespaceURI, 'circle');
+    dot.setAttribute('r', 3);
+    g.setAttribute('class', 'off');
+    g.append(line, dot);
+    lines.append(g);
+    signOf.set(x, { el, g, line, dot, note, side: 0, at: null, tries: 0, missed: 0, seen: false, touch: null, spot: null });
+  }
+}
+
+const v = new T.Vector3(), ray = new T.Raycaster();
+/** What a ray meets, without what has been cut away. Glass is looked through. */
+function meets() {
+  const hits = ray.intersectObject(body.root, true).filter(({ object: o, point }) => {
+    const x = o.userData.part;
+    if (!x || x.p.jet || x.p.flame) return false;
+    if (x.p.whole || now.cut < 0.5) return true;
+    const p = body.root.worldToLocal(point.clone()).sub(x.shift).sub(body.mid);
+    return body.model.cut === 'z' ? p.z < 0.001 : Math.abs(Math.atan2(p.x, p.z) - Math.PI / 4) > Math.PI / 4 - 0.01;
+  });
+  const clear = ({ object: { userData: { part: x } } }) => x.p.finish === 'glass' || x.p.air;
+  return { solid: hits.find((h) => !clear(h)), glass: hits.find((h) => clear(h) && !h.object.userData.part.p.air) };
+}
+
+/** Looks where a part can be seen, a few of them each time, so that its line ends on it and not on what hides it. */
+let turnOf = 0;
+function lookAt() {
+  const all = [...signOf];
+  if (!all.length || body.orbits || (body.row && now.apart > 0.5)) return;
+  const [x, s] = all[turnOf++ % all.length], places = [];
+  if (x.p.shape === 'dots' || x.p.jet || x.p.four) return void ((s.seen = true), (s.touch = null));
+  if (s.touch) places.push(body.root.localToWorld(v.copy(s.touch).add(x.shift)).clone());
+  places.push(body.centre(x, new T.Vector3(), now.cut));
+  // Somewhere else on it, another place each time
+  const m = x.meshes[s.tries % x.meshes.length], at = m.geometry.attributes.position;
+  s.tries++;
+  for (let i = 0; i < 2; i++) {
+    const q = v.fromBufferAttribute(at, Math.floor(Math.random() * at.count));
+    if (m.isInstancedMesh) { const k = new T.Matrix4(); m.getMatrixAt(0, k); q.applyMatrix4(k); }
+    places.push(m.localToWorld(q).clone());
+  }
+  for (const p of places) {
+    ray.set(camera.position, p.sub(camera.position).normalize());
+    const { solid, glass } = meets(), hit = x.p.finish === 'glass' ? glass : solid;
+    if (hit?.object.userData.part !== x) continue;
+    s.touch = body.root.worldToLocal(hit.point.clone()).sub(x.shift);
+    s.seen = true;
+    s.missed = 0;
+    return;
+  }
+  if (++s.missed > 4) (s.seen = false), (s.touch = null);
+}
+
+function seat(x) {
+  const s = signOf.get(x);
+  if (s?.touch && !x.p.crank && !x.p.spin) {
+    const to = body.root.localToWorld(v.copy(s.touch).add(x.shift));
+    s.spot = s.spot ? s.spot.lerp(to, 0.25) : to.clone();
+    v.copy(s.spot);
+  } else body.centre(x, v, now.cut), s && (s.spot = null);
+  v.project(camera);
+  return { x: geo.left + ((v.x + 1) / 2) * geo.w, y: geo.y + ((1 - v.y) / 2) * geo.s };
+}
+
+function letter() {
+  const shown = performance.now() - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = body.orbits || (body.row && now.apart > 0.5);
+  const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
+  for (const [x, s] of all) {
+    const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || x.hold.scale.x < 0.9 || (!near && !on && !s.seen);
+    s.el.classList.toggle('off', off);
+    s.g.classList.toggle('off', off || near);
+    s.el.classList.toggle('on', on);
+    s.g.classList.toggle('on', on);
+    s.el.classList.toggle('near', near);
+    if (s.on !== on) (s.on = on), (s.note.textContent = on ? x.p.note : ''), (s.high = 0);
+    s.high ||= s.el.offsetHeight;
+    s.width = s.el.offsetWidth;
+    if (off) continue;
+    if (near) {
+      const px = clamp(p.x - s.width / 2, 8, innerWidth - s.width - 8), r = (Math.max(...x.p.size) || 0.2) * now.fit * now.zoom * geo.s * 0.42;
+      let py = p.y + Math.min(r, geo.s * 0.2) + 7;
+      for (let i = 0; i < 6; i++) {
+        const hit = taken.find((q) => px < q.x + q.w && px + s.width > q.x && py < q.y + q.h && py + s.high > q.y);
+        if (!hit) break;
+        py = hit.y + hit.h + 2;
+      }
+      taken.push({ x: px, y: py, w: s.width, h: s.high });
+      s.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+      continue;
+    }
+    if (!s.side || Math.abs(p.x - mid) > geo.s * 0.07) s.side = p.x < mid ? -1 : 1;
+    list.push({ x, s, p });
+  }
+  // Two columns, each in the order in which their things lie from top to bottom, so that no lines cross.
+  for (const side of [-1, 1]) {
+    const mine = list.filter((q) => q.s.side === side).sort((a, b) => a.p.y - b.p.y);
+    const gap = 9, top = geo.y + geo.s * 0.1, foot = geo.y + geo.s * 0.92;
+    let y = top;
+    for (const q of mine) (q.y = Math.max(y, q.p.y - q.s.high / 2)), (y = q.y + q.s.high + gap);
+    let end = foot;
+    for (const q of mine.slice().reverse()) (q.y = Math.min(q.y, end - q.s.high)), (end = q.y - gap);
+    for (const q of mine) {
+      const { s, p } = q, edge = side < 0 ? Math.max(14, mid - out - s.width) : Math.min(innerWidth - s.width - 14, mid + out);
+      s.at = s.at ? { x: s.at.x + (edge - s.at.x) * 0.2, y: s.at.y + (q.y - s.at.y) * 0.2 } : { x: edge, y: q.y };
+      s.el.style.transform = `translate(${s.at.x.toFixed(1)}px, ${s.at.y.toFixed(1)}px)`;
+      const from = side < 0 ? s.at.x + s.width : s.at.x, high = s.at.y + Math.min(s.high / 2, 16), bend = from + side * -14;
+      s.line.setAttribute('d', `M${from.toFixed(1)} ${high.toFixed(1)}H${bend.toFixed(1)}L${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
+      s.dot.setAttribute('cx', p.x.toFixed(1));
+      s.dot.setAttribute('cy', p.y.toFixed(1));
+    }
+  }
+}
+
+/** Turns the light on one part. @param mine whether the user did it */
+function pick(x, mine = false) {
+  picked = x;
+  if (mine) bobApi.send('holo:pick', { id: x?.p.id || null });
+  stir();
+  if (!x || body.orbits || x.p.four) return void (yawTo = null);
+  // Bring it round to the front, unless it lies near the middle.
+  const at = x.mid.clone().add(x.shift).sub(body.mid);
+  if (Math.hypot(at.x, at.z) > body.rest.r * 0.25 && !want.cut) yawTo = now.yaw + ((((Math.atan2(-at.x, at.z) + 0.3 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
+}
+
+// ----------------------------------------------------------------- the picture ---
+const stir = () => (awake = performance.now());
+let last = 0, asleep = true;
+function frame(t) {
+  if (asleep) return;
+  requestAnimationFrame(frame);
+  // Half as often when nobody touches it: it only turns slowly then.
+  const busy = held || t - awake < 1500 || t - born < 3000;
+  if (t - last < (busy ? 12 : 30)) return;
+  const dt = Math.min(0.4, (t - last) / 1000);
+  // A dozen late pictures in a row: draw it more simply.
+  slow = dt > 0.075 && t - born > 1200 ? slow + 1 : 0;
+  if (slow > 11 && fine > 0.5) {
+    slow = 0;
+    fine = Math.min(devicePixelRatio || 1, fine) * 0.7;
+    if (fine < 0.8) key.castShadow = false;
+    lay();
+  }
+  last = t;
+  step(dt, t);
+  renderer.render(scene, camera);
+  for (let i = 0; i < 2; i++) lookAt();
+  letter();
+}
+
+function step(dt, t) {
+  const soft = calm.matches ? 1 : 1 - Math.exp(-dt * 5);
+  for (const k of ['apart', 'zoom', 'pitch', 'light', 'plan']) now[k] += (want[k] - now[k]) * soft;
+  now.cut += clamp(want.cut - now.cut, -dt * 1.1, dt * 1.1);
+  now.dim += ((picked ? 1 : 0) - now.dim) * soft;
+  if (!want.frozen) clock += dt * want.speed;
+  if (yawTo !== null) {
+    now.yaw += (yawTo - now.yaw) * soft;
+    if (Math.abs(yawTo - now.yaw) < 0.01) yawTo = null;
+  } else if (!held) {
+    now.yaw += push * dt;
+    push *= Math.exp(-dt * 2.6);
+    if (want.turn && !want.frozen && !picked && !calm.matches) {
+      if (body.model.still || want.cut) now.yaw += Math.cos(t / 3400) * dt * 0.1 * want.speed;
+      else if (!body.orbits) now.yaw += ((dt * TAU) / (body.model.spin || 34)) * want.speed;
+      else now.yaw += dt * 0.03;
+    }
+  }
+  body.place(clock, now.apart);
+  // As large as fits, at rest and apart
+  const size = (r) => 0.92 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), ((r.high - r.low) / 2) * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62));
+  const a = body.rest, b = body.wide, fit = size(a) + (size(b) - size(a)) * now.apart, midY = ((a.high + a.low) / 2) * (1 - now.apart) + ((b.high + b.low) / 2) * now.apart, low = a.low * (1 - now.apart) + b.low * now.apart;
+  now.fit = writing || sat < 1 ? now.fit + (fit - now.fit) * (sat ? soft : 1) : fit;
+  sat = 1;
+  const f = now.fit;
+  body.root.scale.setScalar(f);
+  body.root.position.set(-body.mid.x * f, -midY * f, -body.mid.z * f);
+  turner.rotation.y = now.yaw;
+  turner.position.y = body.model.hover ? Math.sin(t / 1300) * 0.03 : 0;
+  now.base += (clamp((low - midY) * f - 0.1, -1.05, -0.3) - now.base) * (now.base === -1 ? 1 : soft);
+  base.position.y = now.base;
+  const wide = clamp(a.r * f * 0.72, 0.42, 0.72);
+  base.scale.set(wide, 1, wide);
+  plate.scale.setScalar(1.12);
+  base.visible = now.zoom < 1.9;
+  camera.position.set(0, Math.sin(now.pitch), Math.cos(now.pitch)).multiplyScalar(4.75 / now.zoom).add(v.set(0, -0.03, 0));
+  camera.up.set(0, 1, 0);
+  camera.lookAt(0, -0.03, 0);
+  key.position.set(1.9, 3.1, 2.6).applyAxisAngle(new T.Vector3(1, 0, 0), 0);
+  if (body.model.sunlight) turner.localToWorld(key.position.set(4.4, 0.25, 0));
+  shared.uTime.value = t / 1000;
+  shared.uReveal.value = calm.matches ? 2 : ((t - born) / 1500) * 1.15;
+  shared.uCut.value = now.cut * now.cut * (3 - 2 * now.cut);
+  shared.uHolo.value = now.light;
+  shared.uPlan.value = now.plan;
+  shared.uDim.value = now.dim;
+  scene.updateMatrixWorld(true);
+  shared.uRoot.value.copy(body.root.matrixWorld).invert();
+  body.light({ picked, cut: now.cut, revealed: shared.uReveal.value > 1.1 && now.light < 0.5 });
+  body.edges(now.plan);
+  if (writing || t - born < 6000) for (const x of body.parts) if (x.late) {
+    const k = clamp((t - x.born) / 420, 0, 1);
+    x.hold.scale.setScalar(k < 1 ? Math.max(0.001, 1 - (1 - k) ** 3 * Math.cos(k * 5)) : 1);
+    if (k === 1) x.late = false;
+  }
+  const s = renderer.getDrawingBufferSize(new T.Vector2()).y / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  scene.traverseVisible((o) => o.isPoints && (o.material.uniforms.uScale.value = s));
+}
+
+function wake() {
+  if (!asleep) return;
+  asleep = false;
+  last = performance.now() - 16;
+  requestAnimationFrame(frame);
+}
+
+// --------------------------------------------------------------------- the hand ---
+/** Which part is under the pointer */
+function under(e) {
+  ray.setFromCamera(new T.Vector2(((e.clientX - geo.left) / geo.w) * 2 - 1, 1 - ((e.clientY - geo.y) / geo.s) * 2), camera);
+  const { solid, glass } = meets(), hit = (solid || glass)?.object.userData.part;
+  if (!hit) return null;
+  // A nameless piece belongs to the one with a name that is like it: the second piston is a piston, too.
+  if (!hit.p.quiet) return hit;
+  if (hit.parent && !hit.parent.p.quiet) return hit.parent;
+  const like = body.parts.filter((x) => !x.p.quiet && x.p.shape === hit.p.shape && x.p.colour === hit.p.colour && String(x.p.size) === String(hit.p.size));
+  return like[0] || null;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  held = { x: e.clientX, y: e.clientY, far: 0, at: e.timeStamp, move: e.button === 2 || e.shiftKey, from: { ...geo } };
+  canvas.setPointerCapture(e.pointerId);
+  canvas.classList.add('held');
+  bobApi.send('holo:hold', true);
+  push = 0;
+  yawTo = null;
+  stir();
+});
+canvas.addEventListener('pointermove', (e) => {
+  stir();
+  if (!held) return void canvas.classList.toggle('part', !!under(e));
+  const dx = e.clientX - held.x, dy = e.clientY - held.y;
+  held.far += Math.hypot(dx, dy);
+  if (held.move) {
+    owned = true;
+    geo.x += dx;
+    geo.y += dy;
+    lay();
+  } else {
+    const k = 3.4 / geo.s;
+    now.yaw += dx * k;
+    push = (dx * k) / Math.max(0.008, (e.timeStamp - held.at) / 1000);
+    want.pitch = now.pitch = clamp(now.pitch + dy * k, -0.6, 1.5);
+  }
+  Object.assign(held, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+});
+const drop = (e) => {
+  if (!held) return;
+  if (held.far < 5 && e.type === 'pointerup') pick(((x) => (x === picked ? null : x))(under(e)), true);
+  if (e.timeStamp - held.at > 80) push = 0;
+  push = clamp(push, -6, 6);
+  held = null;
+  canvas.classList.remove('held');
+  bobApi.send('holo:hold', false);
+};
+canvas.addEventListener('pointerup', drop);
+canvas.addEventListener('pointercancel', drop);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('dblclick', () => act({ do: 'reset' }));
+canvas.addEventListener('wheel', (e) => (stir(), (want.zoom = clamp(want.zoom * Math.exp(-e.deltaY * 0.0012), 0.5, 3.2))), { passive: true });
+document.addEventListener('mouseleave', () => held || bobApi.send('holo:out'));
+tools.addEventListener('click', (e) => {
+  const what = e.target.closest('button')?.dataset.do;
+  if (what) bobApi.send('holo:act', { name: what });
+});
+
+// ------------------------------------------------------------- what he is told ---
+function press() {
+  const set = (what, on) => tools.querySelector(`[data-do=${what}]`).setAttribute('aria-pressed', String(!!on));
+  set('apart', want.apart);
+  set('open', want.cut);
+  set('spin', want.turn && !want.frozen);
+  set('names', want.names);
+  const show = (what, on) => (tools.querySelector(`[data-do=${what}]`).hidden = !on);
+  show('apart', body?.canPart && !writing);
+  show('open', model?.opens && !writing);
+  show('tour', !writing && body?.parts.some((x) => x.p.note));
+  const t = tools.querySelector('[data-do=apart] span');
+  t.textContent = want.apart ? 'Put together' : 'Take apart';
+}
+
+function act(m) {
+  if (!body) return;
+  stir();
+  const { value } = m;
+  switch (m.do) {
+    case 'apart': want.apart = clamp(Number(value), 0, 1.6); break;
+    case 'open':
+      want.cut = value ? 1 : 0;
+      // Turn the opening to the front.
+      if (value) yawTo = now.yaw + ((((model.cut === 'z' ? 0.32 : -0.62) - now.yaw) % TAU) + TAU * 1.5) % TAU - Math.PI;
+      break;
+    case 'turn': want.turn = !!value; want.frozen = false; push = 0; break;
+    case 'freeze': want.frozen = !!value; push = 0; break;
+    case 'speed': want.speed = clamp(want.speed * value, 0.1, 12); want.frozen = false; break;
+    case 'zoom': want.zoom = clamp(want.zoom * value, 0.5, 3.2); break;
+    case 'around': yawTo = now.yaw + (value * Math.PI) / 180; break;
+    case 'view': want.pitch = { top: 1.45, below: -0.55, side: 0.02, front: 0.12 }[value] ?? (model.tilt ?? 0.2); if (value === 'front') yawTo = Math.round(now.yaw / TAU) * TAU; break;
+    case 'names': want.names = !!value; break;
+    case 'look': want.look = LOOKS.includes(value) ? value : 'real'; want.light = want.look === 'light' ? 1 : 0; want.plan = want.look === 'blueprint' ? 1 : 0; break;
+    case 'place': owned = false; geo.place = value; lay(); break;
+    case 'pick': pick(value ? body.byId.get(value) || null : null); break;
+    case 'reset': Object.assign(want, { zoom: 1, pitch: model.tilt ?? 0.2, speed: 1, frozen: false }); pick(null); break;
+  }
+  press();
+}
+
+function show(m) {
+  body?.free();
+  const before = model?.id === m.id;
+  model = m;
+  body = new Body(m);
+  turner.add(body.root);
+  writing = !!m.writing;
+  Object.assign(want, { apart: 0, cut: m.open ? 1 : 0, zoom: 1, pitch: m.tilt ?? 0.2, speed: 1, turn: true, frozen: false });
+  Object.assign(now, { apart: 0, cut: 0, zoom: calm.matches ? 1 : 0.86, pitch: (m.tilt ?? 0.2) + (calm.matches ? 0 : 0.25), base: -1, yaw: (m.turn ?? 0) + (before || calm.matches ? 0 : -1.2) });
+  yawTo = m.open ? (m.cut === 'z' ? 0.32 : -0.62) : before ? null : m.turn ?? 0;
+  shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
+  shared.uCut.value = 0;
+  sat = 0;
+  picked = null;
+  // The Sun of a model is its light; else a lamp above it.
+  const star = body.parts.find((x) => x.p.shine);
+  sun.intensity = star ? 3.4 : 0;
+  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.5;
+  rim.intensity = star || m.sunlight ? 0.12 : 1.3;
+  key.castShadow = !star && !m.sunlight && fine >= 0.8;
+  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.62;
+  $('name').textContent = m.title;
+  $('about').textContent = m.about || '';
+  born = performance.now();
+  stir();
+  name();
+  holo.hidden = false;
+  lay();
+  press();
+  wake();
+  requestAnimationFrame(() => holo.classList.add('on'));
+}
+
+/** Another part of what is just being built */
+function more({ part, done, model: whole }) {
+  if (!body) return;
+  if (part) {
+    const x = body.add(part);
+    x.late = !calm.matches;
+    body.measure();
+    born = Math.min(born, performance.now() - 1400);
+  }
+  if (done) {
+    writing = false;
+    Object.assign(model, whole);
+    $('about').textContent = model.about || '';
+  }
+  name();
+  press();
+  stir();
+}
+
+function gone() {
+  if (!model) return;
+  model = null;
+  holo.classList.remove('on');
+  setTimeout(() => {
+    if (model) return;
+    asleep = true;
+    holo.hidden = true;
+    body?.free();
+    body = null;
+    signs.replaceChildren();
+    lines.replaceChildren();
+    signOf.clear();
+    told = '';
+    bobApi.send('holo:gone');
+  }, calm.matches ? 0 : 460);
+}
+
+/** A picture of it, on nothing, twice as fine. With its names if they are on. */
+async function shoot({ job }) {
+  try {
+    const { s, w } = geo, px = 1600, pw = Math.round((px * w) / s), ratio = renderer.getPixelRatio();
+    renderer.setPixelRatio(1);
+    renderer.setSize(pw, px, false);
+    // As it will be when it has come to rest
+    for (const k of ['apart', 'zoom', 'pitch', 'light', 'plan', 'cut']) now[k] = want[k];
+    step(0, performance.now());
+    renderer.render(scene, camera);
+    const W = Math.max(pw, Math.round(px * 1.5)), out = new OffscreenCanvas(W, px), g = out.getContext('2d'), k = px / s, ox = (W - px) / 2; // where the square begins
+    const back = g.createRadialGradient(W / 2, px * 0.45, 0, W / 2, px * 0.5, W * 0.62);
+    back.addColorStop(0, '#1a2140');
+    back.addColorStop(1, '#080a15');
+    g.fillStyle = back;
+    g.fillRect(0, 0, W, px);
+    g.drawImage(canvas, (W - pw) / 2, 0);
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(w, s);
+    renderer.render(scene, camera);
+    letter();
+    g.textBaseline = 'middle';
+    if (want.names) for (const [x, q] of signOf) {
+      if (q.el.classList.contains('off')) continue;
+      const r = q.el.getBoundingClientRect(), near = q.el.classList.contains('near'), X = clamp((r.x - geo.x) * k + ox, 20, W - 20), Y = (r.y - geo.y) * k;
+      if (!near) {
+        const p = seat(x), side = q.side < 0 ? X + r.width * k : X;
+        g.strokeStyle = 'rgba(255,255,255,0.6)';
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.moveTo(side, Y + (r.height * k) / 2);
+        g.lineTo((p.x - geo.x) * k + ox, (p.y - geo.y) * k);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(13,16,30,0.86)';
+      g.beginPath();
+      g.roundRect(X, Y, r.width * k, r.height * k, 26);
+      g.fill();
+      g.fillStyle = '#f3f5fb';
+      g.font = `600 ${(near ? 12.5 : 14) * k}px Nunito`;
+      g.fillText(x.p.name, X + (near ? 8 : 12) * k, Y + Math.min(r.height * k, 32 * k) / 2);
+    }
+    g.fillStyle = '#ffffff';
+    g.font = '750 54px Nunito';
+    g.fillText(model.title, 56, 74);
+    const data = new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    bobApi.send('holo:made', { job, data });
+  } catch (e) {
+    bobApi.send('holo:made', { job, error: e.message });
+  }
+}
+
+bobApi.on('settings', (s) => {
+  const t = applyTheme(s.accent, s.look);
+  shared.uTint.value.set(t.a).lerp(new T.Color('#ffffff'), 0.12);
+});
+bobApi.on('holo:show', show);
+bobApi.on('holo:more', more);
+bobApi.on('holo:do', act);
+bobApi.on('holo:close', gone);
+bobApi.on('holo:shoot', shoot);
+bobApi.on('holo:room', ({ top }) => ((bar = Math.max(92, top || 0)), model && lay()));
+addEventListener('resize', () => model && lay());
+setInterval(tell, 400);
+canvas.addEventListener('webglcontextlost', () => bobApi.send('holo:lost'));
+bobApi.send('holo:ready');

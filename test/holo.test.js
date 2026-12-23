@@ -1,0 +1,110 @@
+'use strict';
+// Holograms: what a line says, the models Bob knows by heart, what people say to them, and how one is built from the model's reply.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { build, readPart, SHAPES } = require('../src/main/holo/parse');
+const { known, MODELS } = require('../src/main/holo/models');
+const { MOLECULES } = require('../src/main/holo/molecules');
+const { understand } = require('../src/main/holo/phrases');
+const { opens } = require('../src/main/parts/holo');
+const pack = require('../src/main/packs/holo');
+const { rig } = require('./rig');
+
+test('a line is a part: shape, size, place, looks, movement and note', () => {
+  const p = readPart('Front wheel: ring 0.5 0.15 at 1 0 -2 turned 0 0 90 black x4 around y spins y 3s - Rolls, does not slide');
+  assert.deepEqual([p.shape, p.size, p.at, p.turn, p.copies, p.spin, p.note], ['ring', [0.5, 0.15], [1, 0, -2], [0, 0, 90], { n: 4, axis: 'y' }, { axis: 'y', secs: 3 }, 'Rolls, does not slide']);
+  assert.ok(readPart('(Bolt): tube 0.1 0.3 steel').quiet);
+  assert.equal(readPart('(Bolt): tube 0.1 0.3 steel').finish, 'metal');
+  assert.deepEqual(readPart('Pipe: path 0.1 0 0 0, 1 2 0').points, [[0, 0, 0], [1, 2, 0]]);
+  assert.match(readPart('Thing: banana 3'), /no shape/);
+  assert.match(readPart('no colon here'), /colon/);
+});
+
+test('parts hang on each other, but never in a circle, and bad lines are only left out', () => {
+  const m = build('T', ['A: ball 1 in B', 'B: ball 1 in A', 'Moon: ball 0.2 orbits A 3 5s', 'what', 'C: box 1 1 1 in Nowhere']);
+  assert.equal(m.parts.filter((p) => p.in).length, 1);
+  assert.equal(m.parts[2].orbit.of, m.parts[0].id);
+  assert.equal(m.problems.length, 1);
+  assert.ok(!m.parts[3].in);
+  assert.throws(() => build('T', ['what']));
+});
+
+test('every model he knows can be built, says something, and is found by each of its names', () => {
+  for (const [id, { say }] of Object.entries(MODELS)) for (const name of say) {
+    const m = known(name);
+    assert.equal(m?.id, id, name);
+    assert.ok(m.parts.length && m.about && m.title, name);
+    for (const p of m.parts) {
+      assert.ok(SHAPES[p.shape], `${id} ${p.name}`);
+      assert.ok([...p.size, ...p.at, ...p.turn, ...(p.points || []).flat()].every(Number.isFinite), `${id} ${p.name}`);
+      if (!p.quiet && /\w$/.test(p.note)) assert.ok(p.note.length < 130, p.note);
+    }
+    assert.equal(new Set(m.parts.map((p) => p.id)).size, m.parts.length);
+  }
+  for (const name of [...MOLECULES.map((n) => `${n} molecule`), 'gold atom', 'an atom', 'atom of iron', 'salt crystal', 'diamond']) {
+    const m = known(name);
+    assert.ok(m?.parts.every((p) => p.id && p.at && p.turn), name);
+  }
+  for (const name of ['rubber duck', 'water', 'my cat', 'gold', '']) assert.equal(known(name), null, name);
+});
+
+test('only what has an inside can be cut open', () => {
+  for (const name of ['earth', 'cell', 'volcano', 'eye', 'pyramid', 'rocket', 'virus']) assert.ok(opens(known(name)), name);
+  for (const name of ['solar system', 'dna', 'tesseract', 'gears', 'water molecule']) assert.ok(!opens(known(name)), name);
+});
+
+test('what asks for a hologram, and what does not', () => {
+  for (const [text, what] of [
+    ['Show me a hologram of the solar system', 'the solar system'], ['hey Bob, can you show me a volcano in 3D please', 'a volcano'], ['I want to see a hologram of the human heart', 'the human heart'], ['show me a 3D model of DNA', 'dna'],
+    ['hologram of a gold atom', 'a gold atom'], ['project a black hole as a hologram', 'a black hole'], ['make a hologram of a rubber duck', 'a rubber duck'], ['show me a car engine hologram', 'car engine'], ['Let me see Saturn in three dimensions', 'saturn'],
+  ]) assert.deepEqual(understand(text), { act: 'show', what }, text);
+  assert.equal(understand('what holograms can you show me?').act, 'which');
+  for (const text of ['play Avatar in 3D', 'watch a movie in 3D', 'show me the chart in 3D', 'open 3D viewer', 'show me a hologram of this', 'explain how a volcano works', 'draw a heart', 'search for 3D printers', 'take it apart', 'make it bigger', 'close it', "what's the mantle?", 'show me the way home', 'print a 3D model'])
+    assert.equal(understand(text), null, text);
+});
+
+test('with one up, it is told what to do; the less they look at it, the plainer they must be', () => {
+  const m = known('earth'), on = (fresh, near) => ({ title: m.title, parts: m.parts, fresh, near });
+  const all = [on(true, true), on(false, true), on(false, false)];
+  const is = (text, ...want) => all.forEach((o, i) => assert.deepEqual(understand(text, o), want[i] ?? null, `${text} ${i}`));
+  const apart = { act: 'apart', value: 1 }, cut = { act: 'open', value: 1 }, shut = { act: 'close', value: null };
+  is('take it apart', apart, apart);
+  is('cut it open', cut, cut);
+  is('put it back together', { act: 'apart', value: 0 }, { act: 'apart', value: 0 });
+  is('make it bigger', { act: 'zoom', value: 1.4 });
+  is('spin faster', { act: 'speed', value: 2 });
+  is('make it a blueprint', { act: 'look', value: 'blueprint' });
+  is('close it', shut);
+  is('close the hologram', shut, shut, shut);
+  is("what's the mantle?", { act: 'part', id: 'p2' }, { act: 'part', id: 'p2' });
+  is('show me the outer core', { act: 'part', id: 'p1' }, { act: 'part', id: 'p1' });
+  for (const text of ['save it', 'close Chrome', 'open it', 'what time is it', 'next', 'stop', 'make it friendlier', 'show me the weather', 'turn it down', 'copy that', 'scroll down', 'make it bold']) is(text);
+});
+
+test('one that he does not know is built from the lines of the model, and told what was left out', async (t) => {
+  const r = rig(t), lines = [];
+  let on = null;
+  r.agent.holo = {
+    start: (title) => (on = { title }), add: (l) => lines.push(l), writing: () => !!on && !on.done,
+    finish: () => ((on.done = true), ['"nonsense" needs a name, a colon and a shape']), current: () => ({ title: 'Duck', parts: [{ name: 'Body' }] }),
+  };
+  r.replies = ['hologram Duck\n| Body: blob 0 0 0 1 yellow\n| nonsense\nend\ndone'];
+  const { PACKS } = require('../src/main/ops');
+  assert.ok(PACKS.some((p) => p.ops?.hologram));
+  const { OPS } = require('../src/main/ops'), batch = { notes: [] };
+  await OPS.get('hologram').run(r.agent, OPS.get('hologram').parse('Duck'), { batch });
+  await OPS.get('|').run(r.agent, { text: 'Body: blob 0 0 0 1 yellow' }, { batch });
+  await OPS.get('hologram').run(r.agent, OPS.get('hologram').parse('end'), { batch });
+  assert.deepEqual(lines, ['Body: blob 0 0 0 1 yellow']);
+  assert.match(batch.notes.join(), /left out/);
+});
+
+test('what the model is told is short, comes only when it is wanted, and every example in it can be built', () => {
+  assert.ok(pack.section.length < 2300, String(pack.section.length));
+  for (const text of ['make a hologram of a rubber duck', 'show me this in 3D']) assert.ok(pack.when.test(text), text);
+  for (const text of ['open my mail', 'draw a cat', 'play some music']) assert.ok(!pack.when.test(text), text);
+  const lines = pack.section.split('\n').filter((l) => /^\| (?!about|view)/.test(l)).map((l) => l.slice(2));
+  const { parts, problems } = build('T', lines);
+  assert.deepEqual(problems, []);
+  assert.equal(parts.length, lines.length);
+});

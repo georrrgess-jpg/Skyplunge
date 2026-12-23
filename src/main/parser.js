@@ -293,7 +293,7 @@ class LineStream {
     }
     this.close();
     // "explain click Name: words" is a single line, see packs/explain.js.
-    const [, op] = /^\s*(diagram|explain(?!\s+click\s[^]*:))\s/i.exec(line) || [];
+    const [, op] = /^\s*(diagram|hologram|explain(?!\s+click\s[^]*:))\s/i.exec(line) || [];
     this.drawing = !!op && OPS.has(op.toLowerCase()) && op.toLowerCase();
     this.onLine(line);
   }

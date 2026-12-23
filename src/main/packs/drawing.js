@@ -115,6 +115,7 @@ parts: | Stem: 50%, 70%, drinks
       parse: (rest) => ({ text: rest }),
       describe: () => '',
       run: async (agent, cmd) => {
+        if (agent.holo?.writing()) return agent.holo.add(cmd.text);
         if (agent.explainer?.writing()) return agent.explainer.add(cmd.text);
         if (cmd.text.trim() || /^code\b/i.test(agent.sketch?.draft?.head)) need(agent).add(cmd.text); // code has empty lines
       },
