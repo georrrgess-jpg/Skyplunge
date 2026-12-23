@@ -196,6 +196,18 @@ test('an outline asks for menus on top too, and is null when there is nothing to
   assert.strictEqual(await windows([el(BUTTON, 'Back', 20, 50), el(PAGE, 'Shop', 600, 485, 1200, 830)], { exe: 'chrome' }).outline(5), null, 'a page that has not told anything yet');
 });
 
+test('whoever asks while a window is busy listing all it holds waits for that, and does not give up on it', async () => {
+  const uia = windows([], { ms: 60 }), given = [], { ask } = uia.scout;
+  uia.scout.ask = (m, most) => (given.push([m.kind, most]), ask(m));
+  const look = async () => { await uia.tabs(5, { y: 0, scale: 1 }); await uia.find(5, ['Go']); return given.splice(0).filter(([kind]) => kind !== 'outline').map(([, most]) => most); };
+  const calm = await look();
+  uia.running = { hwnd: 5, at: Date.now() };
+  const busy = await look();
+  assert.ok(busy.length === 2 && busy.every((most, i) => most >= 2500 && most > calm[i]), `${calm} and ${busy}`);
+  uia.running = { hwnd: 6, at: Date.now() };
+  assert.deepStrictEqual(await look(), calm, 'another window has nothing to do with it');
+});
+
 test('the safety check knows the button from the words in it, and asks once', async () => {
   const uia = windows({ name: 'Send', type: WORDS, x: 5, y: 5, w: 10, h: 10, button: 'Send now' });
   const [a, b] = await Promise.all([uia.nameAt(10, 10), uia.at(10.2, 9.8)]);
