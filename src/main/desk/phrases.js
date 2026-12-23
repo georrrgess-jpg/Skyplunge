@@ -52,7 +52,7 @@ function thing(raw, c, { open = false } = {}) {
   if (/^(?:the )?(?:other|last|previous|second)(?: (?:one|window|app|program))?$/i.test(s)) return { other: true };
   const name = s.replace(/^(?:the|my|that|this) (?=.)/i, '').replace(new RegExp(` ${WIN}s?$`, 'i'), '');
   if ((!open && new RegExp(`\\b${OUT}\\b`, 'i').test(name)) || name.split(' ').length > 6) return null;
-  if (!open) {
+  if (!open && c.findWindow) {
     const w = windowOf(name, c) || (name !== s && windowOf(s, c));
     if (w) return { id: w.w.id, name: called(w) };
   }
@@ -68,7 +68,7 @@ const called = ({ w, name }) => {
 
 /** "Word and Excel", "Word, Excel and Chrome" as windows, or null when one of them is unknown. */
 function things(raw, c, most = 4) {
-  const whole = !/,| and /i.test(raw) ? null : c.windows && windowOf(raw, c); // "Food and Drink"
+  const whole = !/,| and /i.test(raw) ? null : c.windows && c.findWindow && windowOf(raw, c); // "Food and Drink"
   if (whole) return [{ id: whole.w.id, name: called(whole) }];
   const parts = raw.split(/\s*,\s*(?:and |plus )?|\s+(?:and|plus|&|with)\s+(?:then )?/i).map(strip).filter(Boolean);
   if (!parts.length || parts.length > most) return null;

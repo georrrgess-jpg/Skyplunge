@@ -18,7 +18,7 @@ class DeskSkill {
 
   context() {
     const { talk, desk } = this, { last } = desk.mover, since = (talk.request || 0) - this.at;
-    return Object.assign(Object.create(this.env), {
+    return Object.assign(this.env(), {
       names: desk.monitors.kept.names.map((n) => n.name),
       moved: !!last && since <= 1 && Date.now() - last.at < 60e3,
       undoable: !!last?.was.length && since <= 2 && Date.now() - last.at < UNDO_MS,
@@ -48,6 +48,9 @@ class DeskSkill {
       const told = await desk.run(r, signal);
       if (epoch !== talk.epoch) return true;
       if (!LOOKS.has(r.act) && r.act !== 'undo') this.at = talk.request || 0;
+      // A sign-in or welcome screen may be in the way of the page, as with any other that is opened.
+      const page = r.things?.length === 1 && r.things[0].open, target = page && (page.orOpen || page.target);
+      if (/^https?:/.test(target || '')) talk.clearTheWay?.({ target, browser: page.browser }, page.title || target)?.catch(() => {});
       return told;
     } catch (e) {
       if (epoch !== talk.epoch || e.name === 'Aborted') {

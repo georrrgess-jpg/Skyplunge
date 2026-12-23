@@ -84,8 +84,8 @@ module.exports = (ctx) => {
   }
 
   // --- the ways in -----------------------------------------------------------------------------------------
-  const plainEnv = { ...talk.env };
-  const env = { ...talk.env, opening: (text) => opening(text, plainEnv, plan) };
+  const plainEnv = () => ({ ...talk.env, desk: null }); // or opening something would come back here
+  const env = () => ({ ...plainEnv(), opening: (text) => opening(text, plainEnv(), plan) });
   const skill = new DeskSkill({ desk, talk, agent, env });
   talk.use(skill);
   talk.env.desk = (text) => skill.step(text);
@@ -101,7 +101,7 @@ module.exports = (ctx) => {
   pack.desk = {
     names: () => monitors.kept.names.map((n) => n.name),
     find: (name) => {
-      const w = windowOf(name, plainEnv)?.w || findWindow(mover.windows(), name);
+      const w = windowOf(name, plainEnv())?.w || findWindow(mover.windows(), name);
       return w ? { id: w.id, name: nameOf(w) } : null;
     },
     run: (r, signal) => desk.run(r, signal),
