@@ -35,7 +35,7 @@ ${set('/org.openoffice.Office.Writer/Layout/Zoom', 'Value', '150')}${set('/org.o
   };
 }
 const chromeExe = () => ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].find(fs.existsSync);
-const chrome = (...urls) => go(chromeExe(), '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--hide-crash-restore-bubble', '--host-resolver-rules=MAP meta.wikimedia.org 127.0.0.1', '--new-window', ...urls);
+const chrome = (...urls) => go(chromeExe(), '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--hide-crash-restore-bubble', ...(urls.join().includes('wikipedia') ? ['--host-resolver-rules=MAP meta.wikimedia.org 127.0.0.1'] : []), '--new-window', ...urls);
 
 /** A window onto its place, in the points of the screen. */
 async function put(k, re, x, y, w, h, state = 'normal') {
@@ -159,12 +159,18 @@ exports.sheet = {
 <style:style style:name="h" style:family="table-cell"><style:table-cell-properties fo:background-color="#1f6f54" ${pad} style:vertical-align="middle"/><style:text-properties ${text} fo:color="#ffffff" fo:font-weight="bold"/></style:style><style:style style:name="t" style:family="table-cell"><style:table-cell-properties ${pad} style:vertical-align="middle"/><style:text-properties ${text}/></style:style><style:style style:name="n" style:family="table-cell"><style:table-cell-properties ${pad} style:vertical-align="middle"/><style:text-properties ${text}/></style:style></office:automatic-styles>
 <office:body><office:spreadsheet><table:table table:name="2026"><table:table-column table:style-name="c" table:number-columns-repeated="6" table:default-cell-style-name="t"/>${rows.map((r, i) => `<table:table-row table:style-name="r">${r.map((c) => cell(c, i)).join('')}</table:table-row>`).join('')}</table:table></office:spreadsheet></office:body></office:document>`);
     go(OFFICE, '--calc', '--nologo', doc);
-    await put(k, /Budget.*Calc/i, 0, 0, 1, 0.944);
+    const sheet = await put(k, /Budget.*Calc/i, 0, 0, 1, 0.944);
     await k.sleep(4000);
+    k.input.focusWindow(sheet.id);
+    await k.sleep(500);
+    const at = async (what) => console.log('view focus', what, JSON.stringify(await k.agent.uia.focused({ value: true })));
+    await at('cell');
+    for (const c of [['ctrl', 'shift', 't'], ['f5']]) { await k.input.combo(c); await k.sleep(400); await at(c.join('+')); await k.input.combo(['esc']); await k.sleep(300); await at('esc'); }
+    if (k.find(/Navigator/i)) await k.input.combo(['f5']);
   },
   async play(k) {
     await k.job('Work out what I saved each month and make a chart', [
-      { think: 600, text: 'say Sure, doing the maths.\nfill F2 =B2-C2-D2-E2\\n=B3-C3-D3-E3\\n=B4-C4-D4-E4\\n=B5-C5-D5-E5\\n=B6-C6-D6-E6\\n=B7-C7-D7-E7\nfill A8 Total\\t=SUM(B2:B7)\\t=SUM(C2:C7)\\t=SUM(D2:D7)\\t=SUM(E2:E7)\\t=SUM(F2:F7)\ncell A1:F7\nwait 400\npress Insert Chart\nwait 1800\nlook\n' },
+      { think: 600, text: `say Sure, doing the maths.\nkey ctrl+home\nkey right\nkey right\nkey right\nkey right\nkey right\nfill =B2-C2-D2-E2\\n=B3-C3-D3-E3\\n=B4-C4-D4-E4\\n=B5-C5-D5-E5\\n=B6-C6-D6-E6\\n=B7-C7-D7-E7\nkey home\nfill Total\\t=SUM(B2:B7)\\t=SUM(C2:C7)\\t=SUM(D2:D7)\\t=SUM(E2:E7)\\t=SUM(F2:F7)\nwait 300\nkey ctrl+home\n${'key shift+right\n'.repeat(5)}${'key shift+down\n'.repeat(6)}wait 400\npress Insert Chart\nwait 1800\nlook\n` },
       { think: 700, text: 'press Finish\nwait 4200\nkey escape\ndone You saved the most in March.\n' },
     ]);
   },
