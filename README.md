@@ -76,6 +76,16 @@ Five things they are good for, each started with a sentence:
 - **Scores:** "What's the score?", "did we win?", "when do they play next?" He asks once which team is yours and keeps it on the Memory page, where you can remove it. "Keep the score on screen" and "tell me when the game ends" work too. Exchange rates, headlines and sunset are as quick.
 - **Music:** play, pause, next, shuffle and repeat go straight to the program that plays. Copy a link to a playlist, say "this is my gym playlist", and from then on "shuffle my gym playlist" starts it.
 
+### Holograms
+
+![Holograms: the solar system, the inside of the Earth, a heart, a battery, a car taken apart and more](assets/holograms.jpg)
+
+"Show me a hologram of the solar system", and it floats over your desktop. Turn it with the mouse, or say "take it apart", "cut it open", "what's the mantle?", "from above", "make it a blueprint", "explain it to me".
+
+- **At once, without the model:** the solar system, the inside of the Earth, a volcano, a beating heart, DNA, a cell, a virus, a nerve cell, an eye, a running car engine, a car, a rocket, an airliner, a wind turbine, a battery, a house, a castle, the Great Pyramid, the Eiffel Tower, a black hole, a cube in four dimensions, 36 kinds of atoms and many molecules. "What holograms can you show me?" lists them.
+- **Anything else** ("a hologram of a rubber duck") the model builds, and you watch it come together part by part.
+- "Save the hologram" puts a picture in Pictures, in the folder Bob.
+
 ### Office work, code and research
 
 Bob has a short guide for each of these, and gets it only while you use that program:
