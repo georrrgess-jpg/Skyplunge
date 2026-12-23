@@ -65,9 +65,9 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     spawn('notepad.exe', [notes], { detached: true, stdio: 'ignore' }).unref();
     const pad = await until(() => find(/bob share notes/i));
     const x = mid + 60, y = m.y + 200;
-    procs.push(spawn('powershell.exe', ['-NoProfile', '-Command', THEIRS(x, y)], { stdio: 'ignore', windowsHide: true }));
+    procs.push(spawn('powershell.exe', ['-NoProfile', '-Command', THEIRS(x, y)], { stdio: 'ignore', windowsHide: false }));
     const form = await until(() => find(/^Their window/), 20000);
-    if (!check('Notepad and their window are open', pad && form)) throw new Error('cannot go on without them');
+    if (!check('Notepad and their window are open', pad && form, raw.listWindows().map((w) => w.title).join(' | '))) throw new Error('cannot go on without them');
     raw.setFrame(pad.id, { x: m.x + 20, y: m.y + 160, w: Math.round(m.w / 2) - 60, h: 420 });
     await wake({ quiet: true });
     await sleep(800);
