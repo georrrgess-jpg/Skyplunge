@@ -40,6 +40,8 @@ class DeskSkill {
   async run(r) {
     const { talk, agent, desk } = this, signal = talk.stopped?.signal, epoch = talk.epoch;
     try {
+      // A monitor that is not there is said before anything is opened.
+      for (const t of r.things || []) if (t.open && t.to) desk.monitor(t.to);
       const doing = this.doing(r);
       if (!LOOKS.has(r.act)) await agent.vet(doing);
       if (epoch !== talk.epoch) return true;

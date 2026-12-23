@@ -116,7 +116,7 @@ exports.TUNED = [
   ['Open my downloads folder on the right monitor', 'open downloads @right'],
   ['Google lemon cake on my left monitor', 'open lemon cake @left'],
   ['Open YouTube on my laptop screen', 'open youtube @laptop'],
-  ['open youtube in chrome on my main monitor', 'open youtube in chrome @main'],
+  ['open youtube in chrome on my main monitor', 'open youtube @main'],
   ['On my main monitor, open YouTube', 'open youtube @main'],
   ['Open YouTube on the left monitor and Spotify on the right one', 'open youtube @left; put spotify @right'],
   ['Open Word and Excel on my main monitor', 'put word @main; put excel @main'],

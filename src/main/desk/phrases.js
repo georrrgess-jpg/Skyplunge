@@ -58,7 +58,7 @@ function thing(raw, c, { open = false } = {}) {
   }
   // What is not open is opened, if there is no doubt what it is.
   const step = c.opening?.(open || name);
-  return step ? (step.kind === 'focus' ? { id: step.window, name: step.name } : { open: step, name: step.title || step.app?.name || step.name || name }) : null;
+  return step ? (step.kind === 'focus' ? { id: step.window, name: step.name } : { open: step, name: step.title || step.app?.name || step.name || /^Opening (.{2,30})$/.exec(step.doing || '')?.[1] || name }) : null;
 }
 const called = ({ w, name }) => {
   const label = labelOf(w).replace(/^(?:Google|Microsoft\W*|Mozilla) /i, '');
