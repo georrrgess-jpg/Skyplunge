@@ -33,7 +33,7 @@ const give = (out, o) => (o ? ((out[0] = o), 0) : E_FAIL);
 const int = (n) => (_o, buf) => (buf.writeInt32LE(n(_o), 0), 0);
 
 const PROPERTIES = {
-  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!t.away, 30024: () => pretend.framework,
+  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!t.away, 30024: () => pretend.framework, 30034: (t) => t.scrolls !== undefined,
   30031: (t) => !!t.invokes, 30040: () => false, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: () => false, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
 };
 const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
@@ -58,16 +58,31 @@ const cached = (e, id) => {
 };
 const flag = (id) => int((e) => (cached(e, id) ? 1 : 0));
 const PATTERNS = {
-  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed,
+  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10004: (t) => t.scrolls !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed,
 };
 function work(p) {
   const { id, t } = p;
   pretend.did.push(`${{ 10000: 'invoke', 10005: 'expand', 10010: 'select', 10015: 'toggle', 10017: 'scroll' }[id]} ${t.name}`);
+  if (t.deaf) return 0; // it says that it did it
+  if (t.refuses) return E_FAIL;
+  if (id === 10015) t.toggle = t.toggle ? 0 : 1;
+  if (id === 10010) t.selected = true;
   if (id === 10017) Object.assign(t, { away: false, y: 300 });
   else t.onClick?.();
   return 0;
 }
-const PATTERN = table({ 3: work, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : work(p)), 5: int((p) => p.t.open ?? 3) });
+const percent = (n) => (p, buf) => (buf.writeDoubleLE(n(p), 0), 0);
+/** `scrolls` is how far down something is, in percent; a quarter of it is in view. */
+const SCROLLING = table({
+  4: (p, _across, down) => (pretend.did.push(`scroll to ${Math.round(down)}`), (p.t.scrolls = down), 0),
+  6: percent((p) => p.t.scrolls), 8: percent(() => 25), 10: int(() => 1),
+});
+const PATTERN = table({ 3: (p, text) => {
+  if (p.id !== 10002) return work(p);
+  pretend.did.push(`put ${p.t.name}`);
+  if (!p.t.deaf) p.t.value = p.t.mangle ? p.t.mangle(strings.get(text)) : strings.get(text);
+  return 0;
+}, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : work(p)), 5: int((p) => (p.id === 10002 ? (p.t.fixedText ? 1 : 0) : p.t.open ?? 3)) });
 // A text with something selected in it: `words`, from letter `from` to letter `to`, and `fixedText` when it can only be read.
 const RANGE = table({
   3: (r, out) => give(out, make(RANGE, { t: r.t, from: r.from, to: r.to })),
@@ -89,6 +104,7 @@ const TEXT_PATTERN = table({
 const ELEMENT = table({
   3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
   8: (e, _scope, condition, request, out) => give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
+  10: (e, id, buf) => (buf.fill(0), typeof PROPERTIES[id](e.t) === 'boolean' ? (buf.writeUInt16LE(11, 0), buf.writeInt16LE(PROPERTIES[id](e.t) ? -1 : 0, 8)) : (buf.writeUInt16LE(3, 0), buf.writeInt32LE(PROPERTIES[id](e.t), 8)), 0),
   12: (e, id, buf) => {
     const v = cached(e, id);
     buf.fill(0);
@@ -98,7 +114,7 @@ const ELEMENT = table({
     else buf.writeUInt16LE(3, 0), buf.writeInt32LE(v, 8);
     return 0;
   },
-  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : id === 10014 ? give(out, e.t.words !== undefined && make(TEXT_PATTERN, { t: e.t })) : give(out, PATTERNS[id]?.(e.t) && make(PATTERN, { id, t: e.t }))),
+  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : id === 10014 ? give(out, e.t.words !== undefined && make(TEXT_PATTERN, { t: e.t })) : give(out, PATTERNS[id]?.(e.t) && make(id === 10004 ? SCROLLING : PATTERN, { id, t: e.t }))),
   23: (e, buf) => (buf.writeBigUInt64LE(bstr(e.t.name || ''), 0), 0),
   53: int((e) => cached(e, 30003)), 55: (e, buf) => (buf.writeBigUInt64LE(bstr(cached(e, 30005)), 0), 0), 58: flag(30008), 60: flag(30010), 67: flag(30019), 70: flag(30022),
   75: (e, buf) => (cached(e, 30001), [e.t.x - e.t.w / 2, e.t.y - e.t.h / 2, e.t.x + e.t.w / 2, e.t.y + e.t.h / 2].forEach((n, i) => buf.writeInt32LE(Math.round(n), i * 4)), 0),

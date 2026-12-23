@@ -15,10 +15,14 @@ const missing = (text, more) => Object.assign(new Error(text), { missing: true, 
 const quoted = (names) => names.map((n) => `"${n}"`).join(' or ');
 const numbered = (items) => items.map((r) => `#${r.id} ${short(r.name, 40)}`).join(', ');
 
+/** The window he works in, which need not have the keyboard. */
+const workIn = (bob) => (bob.workWindow ? bob.workWindow() : bob.input.foreground());
+
 /** The latest list of what is on screen, if nothing can have changed since. */
-function fresh({ uia, input }) {
+function fresh(bob) {
+  const { uia, input } = bob;
   const { seen } = uia;
-  return seen && String(seen.hwnd) === String(input.foreground()) && seen.at > (input.injectedAt || 0) && Date.now() - seen.at < FRESH_MS ? seen : null;
+  return seen && String(seen.hwnd) === String(workIn(bob)) && seen.at > (input.injectedAt || 0) && Date.now() - seen.at < FRESH_MS ? seen : null;
 }
 
 /** "#4 Edit (beside Anna), #9 Edit (beside Tom)" */
@@ -57,7 +61,7 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
   const { uia, input } = bob;
   let list = null;
   for (let i = 0, end = Date.now() + patience; ; i++) {
-    const hwnd = input.foreground();
+    const hwnd = workIn(bob);
     list = (!i && !again && fresh(bob)) || (await uia.outline?.(hwnd, { patience: i ? 700 : 300 })) || null;
     let hit = list && pick(fits ? list.items.filter(fits) : list.items, names, { exact, types });
     // The list has only the likeliest things in view. The real thing may be further down, or plain text.
@@ -87,7 +91,7 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
   const { uia, input } = bob, old = uia.numbered, was = old?.items[id - 1];
   if (!was) throw new Error(old ? `the last list has no #${id}` : 'nothing on the screen has a number yet; use list first, or press it by name');
   const gone = (why) => missing(`#${id}${was.name ? ` (${short(was.name, 40)})` : ''} ${why}`, { waited: true });
-  const hwnd = input.foreground();
+  const hwnd = workIn(bob);
   if (String(hwnd) !== String(old.hwnd)) throw gone('is in a window that is no longer in front; look again');
   if (!again && fresh(bob) === old) return was;
   // Something has happened since. When there was only one of that name, a look at its place is enough, though it may be on or off by now.
@@ -118,7 +122,7 @@ async function onTop(bob, hit, { x, y } = hit) {
 function isNumber(bob, { id, bare }) {
   const { numbered: list } = bob.uia;
   if (!id || !bare) return !!id;
-  if (!list || String(list.hwnd) !== String(bob.input.foreground())) return false;
+  if (!list || String(list.hwnd) !== String(workIn(bob))) return false;
   const said = list.items.filter((r) => plain(r.name).split(' ').includes(String(id)));
   if (said.some((r) => plain(r.name) === String(id))) return false;
   const other = said.find((r) => r.id !== id), own = list.items[id - 1];
@@ -140,12 +144,13 @@ async function press(bob, cmd, batch) {
  */
 async function hitIt(bob, find, how, { signal, notes = [] }) {
   const { uia, input } = bob;
-  let hit, spot, question, over;
+  let hit, spot, question, over, quiet;
   for (let i = 0; i < 2; i++) {
     hit = await find(i > 0);
     const target = { op: how === 'double' ? 'double' : 'click', mods: [], label: hit.name || hit.wanted || '' };
+    quiet = how === 'click' && !!uia.canPress?.(hit);
     // The pointer is on its way while the checks are made, so they cost no time.
-    [over, question] = await Promise.all([onTop(bob, hit), bob.risk(target, () => hit), input.glide(hit.x, hit.y, signal)]);
+    [over, question] = await Promise.all([onTop(bob, hit), bob.risk(target, () => hit), quiet ? null : input.glide(hit.x, hit.y, signal)]);
     spot = hit;
     if (!over) break;
     if (!i) await sleep(120); // it may have moved, or something may just be going away
@@ -158,10 +163,11 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
   const asks = question && !bob.granted;
   await bob.permit(question, signal);
   if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
+  if (quiet && !over && (await fromInside(bob, workIn(bob), hit, name, { signal, notes, once: !!question }))) return hit;
   if (spot) {
     await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal });
   } else {
-    const done = how === 'click' ? await uia.act(input.foreground(), hit, FIELDS.has(hit.type) && hit.type !== DROPDOWN ? 'focus' : 'press') : '';
+    const done = how === 'click' ? await uia.act(workIn(bob), hit, FIELDS.has(hit.type) && hit.type !== DROPDOWN ? 'focus' : 'press') : '';
     input.mark?.();
     if (done === '') throw missing(`"${name}" is covered by "${short(over, 60)}"; deal with that first`);
     notes.push(`"${name}" lies under "${short(over, 60)}", so it was pressed without the mouse.`);
@@ -172,6 +178,43 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
   return hit;
 }
 
+const LINK = 50005, TAB = 50019, MENU = 50011;
+const HARMLESS = new Set([LINK, TAB, MENU]); // going to the same place twice does no harm; a button pressed twice may
+
+/**
+ * Presses something without the mouse, in any window. It has been approved by then.
+ * @param once whether pressing it a second time might do harm
+ * @returns whether it is done; if not, nothing has happened and the mouse has to do it
+ */
+async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
+  const { uia, input } = bob, windows = () => JSON.stringify(input.listWindows().map((w) => [String(w.id), w.title]));
+  const doubt = HARMLESS.has(hit.type) && !once, was = doubt ? [windows(), await glimpse(bob)] : null;
+  const r = await uia.pressIn(hwnd, hit);
+  if (signal?.aborted) throw new Aborted();
+  if (!r.quiet) return false;
+  if (r.sure === false && was?.[1]) {
+    // The program says that it did it. Where nothing at all moves after that, it only said so.
+    let same = true;
+    for (const end = Date.now() + 600; same && Date.now() < end; ) {
+      await sleep(80);
+      if (signal?.aborted) throw new Aborted();
+      const now = await glimpse(bob);
+      same = windows() === was[0] && !!now && Buffer.compare(Buffer.from(now), Buffer.from(was[1])) === 0;
+    }
+    if (same) return false;
+  }
+  input.mark?.();
+  uia.seen = null;
+  bob.granted = false; // one approval covers one step
+  bob.landing = null; // there is no click on its way
+  if (!r.way) notes.push(`"${name}" was pressed, but the program has not answered yet. Look before pressing it again.`);
+  if (hit.near) notes.push(`Pressed "${name}", the closest to "${hit.wanted}".`);
+  return true;
+}
+
+/** The screen in small, or null. */
+const glimpse = async (bob) => (await Promise.resolve(bob.glimpse?.()).catch(() => null)) || null;
+
 /** A part of something that sticks out from under what covers its middle, or null. */
 async function barePart(bob, hit) {
   for (const share of [-0.38, 0.38]) {
@@ -181,4 +224,4 @@ async function barePart(bob, hit) {
   return null;
 }
 
-module.exports = { press, hitIt, locate, byNumber, isNumber, onTop, fresh };
+module.exports = { press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh };

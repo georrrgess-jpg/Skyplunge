@@ -15,7 +15,7 @@ const money = (usd) => require('../parts/spending').money(usd);
 function groups(steps) {
   const out = new Map();
   for (const s of steps) {
-    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', office: `office ${s.title}` }[s.op];
+    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', office: `office ${s.title}` }[s.op];
     out.set(k, [...(out.get(k) || []), s]);
   }
   return [...out.values()];
@@ -35,6 +35,7 @@ function gist(steps, name = path.basename) {
       case 'bin': return `Put ${files(g, 'from')} in the Recycle Bin`;
       case 'doc': return `Changed “${base(s.file)}”`;
       case 'office': return `Changed “${short(s.title)}”`;
+      case 'field': return `Filled in ${count(g.length, 'box', 'boxes')} in ${title(s.title)}`;
       case 'typed': return `Typed in ${title(s.title)}`;
       case 'setting': return `Changed ${list([...new Set(g.map((x) => SETTINGS[x.name] || 'one of my settings'))])}`;
       case 'tasks': return s.made?.length ? `Added ${count(s.made.length, 'task')}` : s.gone?.length ? `Deleted ${count(s.gone.length, 'task')}` : 'Changed your tasks';
@@ -58,6 +59,7 @@ function restored(steps) {
       case 'bin': return `${file('from')} ${are} back from the Recycle Bin`;
       case 'doc': return `“${base(s.file)}” is as it was`;
       case 'office': return `“${short(s.title)}” is as it was`;
+      case 'field': return `${count(g.length, 'box', 'boxes')} in ${title(s.title)} ${one ? 'reads' : 'read'} as before`;
       case 'typed': return `what I typed in ${title(s.title)} is gone`;
       case 'setting': return `${list([...new Set(g.map((x) => SETTINGS[x.name] || 'my setting'))])} ${are} as before`;
       case 'tasks': return 'your task list is as before';

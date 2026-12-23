@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const EventEmitter = require('node:events');
-const { rig, sleep } = require('./rig');
+const { rig } = require('./rig');
 const { PretendCom, word, excel, powerpoint, outlook } = require('./pretend-office');
 const { perform } = require('../src/main/office/jobs');
 const { Helper } = require('../src/main/office/helper');
@@ -276,12 +276,10 @@ test('sentences that are certain are done at once, without the model', async (t)
   await say('make the selected text bold');
   assert.equal(d.lookAt('words', 'Bold'), -1);
   assert.equal(d.lookAt('here', 'Bold'), 0);
-  assert.equal(b.requests.length, 0);
+  assert.deepEqual([b.requests.length, b.log.length], [0, 0]);
   b.helper.fails = new ComError('busy', 'it is busy');
   await say('make the selected text bold');
-  for (let i = 0; i < 100 && !b.requests.length; i++) await sleep(10);
-  await b.idle();
-  assert.equal(b.requests.length, 1, 'then the model has a go at it');
+  assert.deepEqual(b.log, ['key ctrl+b'], 'then it goes the way it always did');
 });
 
 test('what those sentences are, and what they are not', () => {

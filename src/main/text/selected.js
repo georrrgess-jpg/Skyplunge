@@ -32,6 +32,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => squash(a) === squash(b);
 const plain = (t) => String(t || '').replace(/\r\n?/g, '\n');
 
+/** Whether a window is none of his business: a password manager or a private one. */
+const offLimits = (w) => VAULT_EXE.test(w.exe || '') || (isBrowser(w) && VAULT.test(pageTitle(w.title))) || isPrivate(w.title);
+
 class Selected {
   /** @param deps { input, uia, clip, clipboard, agent, own: () => whether the pointer is on Bob's own card, times } */
   constructor(deps) {
@@ -235,4 +238,4 @@ class Selected {
   }
 }
 
-module.exports = { Selected, SHEETS };
+module.exports = { Selected, SHEETS, offLimits };

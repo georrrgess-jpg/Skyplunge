@@ -1487,6 +1487,11 @@ class Agent extends EventEmitter {
     return { thing };
   }
 
+  /** The window that he works in. */
+  workWindow() {
+    return this.input.foreground();
+  }
+
   /** Local checks that hold whatever the model decided. */
   async guard(cmd, at, signal) {
     await this.permit(await this.risk(cmd, at), signal);

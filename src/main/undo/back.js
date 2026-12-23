@@ -154,13 +154,13 @@ async function replace(file, by) {
   }
 }
 
-const REVERSIBLE = new Set(['move', 'made', 'folder', 'bin', 'doc', 'typed', 'setting', 'tasks', 'window', 'office']);
+const REVERSIBLE = new Set(['move', 'made', 'folder', 'bin', 'doc', 'typed', 'setting', 'tasks', 'window', 'office', 'field']);
 /** Whether there is anything in a job to undo, or to redo. */
 const some = (job, redo = false) => job.steps.some((s) => REVERSIBLE.has(s.op) && !(redo && s.op === 'window') && !s.failed && !!s.undone === redo && !(redo && s.beside));
 
 class Back {
   /**
-   * @param others what is no file: { typed, setting, tasks, window, office }, each (step, { redo }) => like those above
+   * @param others what is no file: { typed, setting, tasks, window, office, field }, each (step, { redo }) => like those above
    */
   constructor(journal, others = {}) {
     Object.assign(this, { journal, others });
@@ -171,7 +171,7 @@ class Back {
     const steps = job.steps.filter((s) => !s.failed && !!s.undone === redo);
     if (redo) return steps;
     // First what was done inside programs and what was typed, then the windows are closed, and with that their documents are free again.
-    const rank = (s) => ({ office: 0, typed: 0, window: 1 })[s.op] ?? 2;
+    const rank = (s) => ({ office: 0, field: 0, typed: 0, window: 1 })[s.op] ?? 2;
     return steps.reverse().sort((a, b) => rank(a) - rank(b));
   }
 
