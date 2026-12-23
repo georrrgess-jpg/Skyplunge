@@ -2,7 +2,7 @@
 
 Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say what you want, and he does it with your mouse, keyboard and apps while you watch. He runs on your own OpenAI key.
 
-![Bob on the last step of his plan, showing on a page why the moon is almost full](assets/screenshot.png)
+![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
 ## Install
 
@@ -21,6 +21,8 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 | Talk | Just speak. He keeps listening until you rest or mute him |
 | Type instead | The keyboard button, or Ctrl+D while his bar has focus |
 | See what he can do | Type "/" in his text box |
+| Open his window | The window button on his bar, or right-click his icon beside the clock |
+| Find a page or setting in it | Ctrl+K, then type a word. Anything else you type there is sent to him |
 | Take a whole job back | Say "undo everything you just did" |
 | Stop immediately | Esc twice, the red button, or say "stop" |
 | Change direction | Say the new instruction while he works |
@@ -70,7 +72,7 @@ None of this needs the model or drags anything with the mouse.
 
 ### On your screen
 
-![A packing list, a stopwatch, a timer, habits, a sticky note and a water counter on the screen](assets/widgets.jpg)
+![Lists, timers, a stopwatch, habits, clocks of the world, a water counter, a score and the weather on the screen](assets/widgets.jpg)
 
 Say it, and it stands over your programs until you put it away. None of this needs the model.
 
@@ -129,8 +131,8 @@ He never reads selected passwords or private windows.
 
 Bob has a short guide for each of these, and gets it only while you use that program:
 
-- **Documents and slides:** Google Docs, Google Slides, Word, PowerPoint, Notion. He puts in headings, lists and tables with their formatting in one go.
-- **Spreadsheets:** Google Sheets and Excel. He jumps to cells by address, enters whole tables and formulas at once, and reads the sheet as text before he works on it.
+- **Documents and slides:** Google Docs, Google Slides, Word, PowerPoint, LibreOffice Writer, Notion. He puts in headings, lists and tables with their formatting in one go.
+- **Spreadsheets:** Google Sheets, Excel and LibreOffice Calc. He jumps to cells by address, enters whole tables and formulas at once, and reads the sheet as text before he works on it.
 - **Email, calendar and chat:** Gmail, Outlook, Google Calendar, Teams, Slack. He drafts; you confirm before anything is sent.
 - **From the inside:** in the desktop versions of Word, Excel, PowerPoint and classic Outlook he changes the document directly, without your mouse or keyboard and also when the window is not in front. "Make the selected text bold", "sum column B", "add a row with Tea, 4" and "save this as PDF" need no model at all. "Undo that" takes back what he changed. In Excel this empties the list behind Ctrl+Z. The new Outlook and the versions in the browser don't offer this, so there he works on the screen.
 - **Without your mouse:** he presses buttons and links and fills in web pages from the inside where a program allows it, so the pointer stays yours and a window behind yours can stay behind. Lists, drop-downs and drawing still need the real mouse.
@@ -148,7 +150,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 ### Tasks
 
-![A flowchart on Bob's board and the list of tasks](assets/tasks-and-diagram.jpg)
+![The list of tasks beside a few widgets on the desktop](assets/tasks-and-diagram.jpg)
 
 "Create a task to check my email every weekday at 9", "remind me to call Sam at 3", "add buy milk to my tasks", "set a timer for ten minutes". A small panel opens next to Bob with the new card in it. There you can switch a task on or off, run it now, delete it (with a few seconds to undo), rename it, change its time, and drag the cards into another order. Drag the panel itself anywhere, pin it, or close it. The list button on the bar or "show my tasks" brings it back.
 
