@@ -39,6 +39,7 @@ const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double across, double down)');
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
+const Switch = koffi.proto('int32 __stdcall UiaSwitch(void *self, int32 on)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
 function guid(s) {
@@ -52,7 +53,7 @@ function guid(s) {
 }
 
 // vtable slots, counted off in UIAutomationClient.h
-const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFocusedElementBuildCache: 12, ControlViewWalker: 14, RawViewCondition: 17, CreateCacheRequest: 20, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, And: 25, Or: 28, Not: 31 };
+const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFocusedElementBuildCache: 12, ControlViewWalker: 14, RawViewCondition: 17, CreateCacheRequest: 20, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, And: 25, Or: 28, Not: 31, AutoSetFocus: 59 };
 const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
@@ -674,7 +675,11 @@ function before(text, letters, select) {
 
 CoInitializeEx(null, 0);
 const slot = [null];
-const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
+// By itself it gives the keyboard to whatever is pressed or read, which brings that window to the front. The second
+// version, which every Windows since 8 has, can be told not to: then the user stays in the window where they are.
+let hr = CoCreateInstance(guid('e22ad333-b25f-460c-83d0-0581107395c9'), null, 1, guid('34723aff-0c9d-49d0-9896-7ab52df8cd8a'), slot);
+if (hr === 0) method(slot[0], AUTOMATION.AutoSetFocus, Switch)(slot[0], 0);
+else hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
 const JOBS = {
