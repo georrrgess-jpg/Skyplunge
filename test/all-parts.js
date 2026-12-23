@@ -61,6 +61,7 @@ async function everyone(t, options) {
   add('live', { fetch: options?.fetch });
   add('memory');
   add('ocr');
+  add('sense');
   add('shelf');
   add('skills');
   add('spaces');

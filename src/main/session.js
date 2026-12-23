@@ -496,6 +496,8 @@ class Session extends EventEmitter {
       if (a === 'no') return this.agent.answer(false);
       return this.agent.send(text);
     }
+    const let_ = isStop(text) && this.letGo?.(text); // it was only about the timer they have just set
+    if (let_) return this.say(text, let_);
     if (isStop(text)) return this.stopEverything();
     text = rightAtTheStart(text);
     this.agent.routines.hear(text);

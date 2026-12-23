@@ -5,6 +5,7 @@
 // does those on this PC.
 const { readLook } = require('../widgets/look');
 const { readSpan, readWhen, cap } = require('../tasks/when');
+const more = require('../sense/ops');
 
 const HOWS = ['list', 'add', 'tick', 'untick', 'drop', 'note', 'counter', 'habits', 'countdown', 'timer', 'look', 'close'];
 const FORMS = 'widget list TITLE | item | item, widget add TITLE | item, widget tick TITLE | item, widget drop TITLE | item, widget note TITLE | text, widget counter TITLE | name | name, widget habits | name | name, widget countdown TITLE | 2027-06-05, widget timer 8 min | Pasta, widget look TITLE | blue, handwritten font, widget close TITLE';
@@ -15,7 +16,7 @@ const plain = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 const pack = (module.exports = {
   widgets: null, // { store, skill, setups, tasks }, from ../parts/widgets
   order: 43,
-  when: /\b(?:check ?-?lists?|(?:shopping|grocery|packing|to-?do|the|this|my|a|reading|guest|cleaning) list|widgets?|sticky|counter|tracker|habits?|count ?down|action items|agenda|cook|cooking|recipe|bake|on (?:my|the) screen|steps? for|pack for|prepare for|timers?|plan (?:my|a|the|out))\b/i,
+  when: /\b(?:check ?-?lists?|(?:shopping|grocery|packing|to-?do|the|this|my|a|reading|guest|cleaning) list|widgets?|sticky|counter|tracker|habits?|count ?down|action items|agenda|cook|cooking|recipe|bake|on (?:my|the) screen|steps? for|pack for|prepare for|timers?|stop ?watch|pomodoro|flash ?cards|time ?table|score ?board|progress bar|plan (?:my|a|the|out))\b/i,
   noScreen: /\b(?:check ?-?list|packing list|shopping list|grocery list|habit tracker|sticky note)\b(?!.*\b(?:this|these|that|those|it|here|page|screen)\b)|\b(?:cook|bake|recipe for)\b(?!.*\b(?:this|these|page|screen)\b)/i,
   section: `# Widgets
 Cards of yours that stay on their screen, over any program, quicker than opening an app. For any checklist, steps to follow, sticky note, count or countdown, unless they name a program or file.
@@ -25,7 +26,11 @@ widget note TITLE | text
 widget counter TITLE | name | name    a score or tally; no names for one count
 widget habits | name | name
 widget countdown TITLE | 2027-06-05
-widget timer 8 min | Pasta
+widget timer 8 min | Pasta             also interval 30 sec / 15 sec x 8 | NAME, pomodoro 25 / 5 x 4 | WHAT FOR, stopwatch, clock | PLACE
+widget table TITLE | head, head | cell, cell
+widget cards TITLE | question = answer     flashcards
+widget week TITLE | 9:00: Mon Math, Wed Art
+widget progress TITLE | 40%
 widget look TITLE | blue, handwritten font, large, dark        only when they ask
 widget close TITLE
 For a recipe: a list Ingredients, a list Steps, and a timer only once they reach that step.`,
@@ -33,10 +38,11 @@ For a recipe: a list Ingredients, a list Steps, and a timer only once they reach
     widget: {
       quiet: true,
       parse(rest, unescapeText = (s) => s) {
-        const [head = '', ...more] = rest.split('|').map((s) => s.trim());
+        const [head = '', ...parts] = rest.split('|').map((s) => s.trim());
         const how = (/^\S+/.exec(head)?.[0] || '').toLowerCase(), title = unescapeText(head.slice(how.length).trim().replace(/^["“]|["”]$/g, '')).slice(0, 80);
-        if (!HOWS.includes(how)) throw new Error(`write it like: ${FORMS}`);
-        const items = more.map((s) => unescapeText(s).trim()).filter(Boolean).map((s) => (['list', 'add'].includes(how) ? cap(s) : s));
+        if (!HOWS.includes(how) && !more.MORE.includes(how)) throw new Error(`write it like: ${FORMS}, ${Object.values(more.FORMS).join(', ')}`);
+        const items = parts.map((s) => unescapeText(s).trim()).filter(Boolean).map((s) => (['list', 'add'].includes(how) ? cap(s) : s));
+        if (more.MORE.includes(how)) return more.check({ how, title, items }), { how, title, items };
         if (!title && !['habits', 'note'].includes(how)) throw new Error(`widget ${how} needs a title`);
         if (['add', 'tick', 'untick', 'drop', 'look', 'countdown', 'note'].includes(how) && !items.length) throw new Error(`widget ${how} TITLE | ...`);
         if (how === 'look' && !lookOf(items)) throw new Error('that look is not one of mine: a colour, a font (round, handwritten, marker, bookish, code, typewriter, poster, easy), small, large, dark, light, see-through');
@@ -46,7 +52,8 @@ For a recipe: a list Ingredients, a list Steps, and a timer only once they reach
       describe: ({ how, title }) => ({ list: `Making your ${title} list`.replace(/ list list$/i, ' list'), note: 'Writing you a note', timer: 'Setting a timer', close: '' }[how] ?? 'Updating your screen'),
       async run(agent, { how, title, items }, { batch }) {
         if (!pack.widgets) throw new Error('widgets are not there');
-        const { store, skill, tasks } = pack.widgets;
+        const { store, skill, tasks, sense } = pack.widgets;
+        if (more.MORE.includes(how)) return void batch.notes.push(await more.make({ how, title, items }, { store, skill, sense: sense() }));
         const named = (kind) => {
           const all = store.items.filter((w) => !kind || w.kind === kind), want = plain(title), short = want.replace(/ (?:check ?)?list$/, '');
           return all.findLast((w) => plain(w.title) === want) || all.findLast((w) => plain(w.title).replace(/ (?:check ?)?list$/, '') === short) || null;

@@ -185,7 +185,7 @@ function remind(text, c) {
   if (last && spec.found && !last.when) return { act: 'when', ids: [last.id], spec, care: care.certain };
   if (!rest) return spec.found || !m[2] ? { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun: 'reminder', care: care.certain } : null;
   // "Remind me when it rains", "remind me how this works", "10 minutes before my flight"
-  if (!link && !isVerb(rest)) return null;
+  if (!link && !isVerb(rest) && !(/^don'?t let me forget/i.test(t) && /^(?:the|my|our) /i.test(rest))) return null; // "don't let me forget the milk"
   if (/^(?:in|on|with|using|via) (?:outlook|google|teams|slack|my calendar|the calendar|my phone)/i.test(rest)) return null;
   const got = cut(link ? link[1] : rest, c, spec);
   if (got.middle) return null;
