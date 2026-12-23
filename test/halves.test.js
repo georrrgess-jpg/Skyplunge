@@ -32,6 +32,18 @@ test('a window goes to one half of its screen, above the taskbar, and stays ther
   assert.deepEqual(d.keys, [], 'no key that opens the picker of Windows');
 });
 
+test('a window that is still busy opening is waited for, and told again when it jumps back', async (t) => {
+  const d = desk(t);
+  backend.setFrame = (_id, want) => (d.moves.push(want), setTimeout(() => Object.assign(d.w, want), d.moves.length < 3 ? 700 : 0), true);
+  d.input.placement = () => ({ state: 'normal' });
+  await d.input.combo(['win', 'left']);
+  assert.deepEqual(d.at(), [100, 0, 960, 1040]);
+  await new Promise((go) => setTimeout(go, 100));
+  Object.assign(d.w, { x: 300, y: 200, w: 900, h: 600 });
+  await new Promise((go) => setTimeout(go, 700));
+  assert.deepEqual(d.at(), [100, 0, 960, 1040]);
+});
+
 test('from a half it goes to a corner; up and down are for Windows otherwise', async (t) => {
   const d = desk(t);
   await d.input.combo(['win', 'up']);

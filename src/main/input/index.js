@@ -297,7 +297,9 @@ class Input extends EventEmitter {
       // Some programs will not be that narrow: then their outer edge goes to the edge of the screen.
       if (right && at && at.w > want.w + 3) Object.assign(want, { x: room.x + room.w - at.w, w: at.w });
     }
+    if (at && old && !near(at, want) && this.placed?.id !== id) at = await this.stirs(id, old);
     this.placed = { id, side: right ? 'right' : 'left', at: at || want };
+    this.stays(id, want);
     return true;
   }
 
@@ -387,13 +389,17 @@ class Input extends EventEmitter {
         if (!backend.setFrame(id, want)) return false;
         for (const end = Date.now() + 160; Date.now() < end && !near(backend.frame(id)); ) await sleep(15);
       }
-      // One that is still busy opening hears of it later. To ask it for more before that would only confuse it.
-      const waits = () => { const at = backend.frame(id); return at && size && ['x', 'y', 'w', 'h'].every((k) => at[k] === size[k]) && !near(at); };
-      for (const end = Date.now() + 2000; Date.now() < end && waits(); ) await sleep(30);
+      if (!near(backend.frame(id))) await this.stirs(id, size);
     }
     if (state !== 'normal') backend.setState(id, state);
     else this.stays(id, want);
     return true;
+  }
+  /** One that is still busy opening hears only later that it was moved. @returns where it then is */
+  async stirs(id, from) {
+    let at = backend.frame(id);
+    for (const end = Date.now() + 2000; at && from && Date.now() < end && ['x', 'y', 'w', 'h'].every((k) => at[k] === from[k]); at = backend.frame(id)) await sleep(30);
+    return at;
   }
   /** A window that has only just opened may put itself back where it wanted to be. Once that is seen, it is told again. */
   stays(id, want) {
