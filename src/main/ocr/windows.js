@@ -55,6 +55,7 @@ ${TYPES.map((t) => `  $null = [Windows.${t}, Windows.${t.replace(/\.\w+$/, '')},
     return $task.Result
   }
   function AwaitDone($what) { $null = $done.Invoke($null, @($what)).Wait(-1) }
+  $rewind = [Windows.Storage.Streams.IRandomAccessStream].GetMethod('Seek')
   $most = [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension
   $tags = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag })
   $own = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
@@ -79,6 +80,7 @@ function Letters($lines) { $n = 0; foreach ($l in $lines) { if ($l -ne 'L') { $n
 # One picture. A part that is larger than the reader takes is read in strips that overlap a little,
 # since text that is made too small for it is lost.
 function Look($stream, $rect, $tag, $turn) {
+  try { $null = $rewind.Invoke($stream, @([uint64]0)) } catch {}
   $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
   $pw = [double]$dec.PixelWidth; $ph = [double]$dec.PixelHeight; $ow = [double]$dec.OrientedPixelWidth; $oh = [double]$dec.OrientedPixelHeight
   if ($pw * $ph -gt 150e6) { throw 'bob:large' }
@@ -187,8 +189,8 @@ while ($true) {
     $out.WriteLine(('OK', $best.w, $best.h, $best.angle, $used, $pages) -join $tab)
     foreach ($l in $best.lines) { $out.WriteLine($l) }
   } catch { $out.WriteLine((Trouble $_)) }
-  if ($page) { $page.Dispose() }
-  if ($stream) { $stream.Dispose() }
+  try { if ($page) { $page.Dispose() } } catch {}
+  try { if ($stream) { $stream.Dispose() } } catch {}
   $out.WriteLine('END')
   $out.Flush()
 }

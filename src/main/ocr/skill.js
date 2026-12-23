@@ -16,7 +16,7 @@ const GIVEN = 6000; // that go along when it is to be told in short
 const PICTURE = /\.(?:png|jpe?g|webp|bmp|tiff?|heic)$/i, PDF = /\.pdf$/i, PAPER = /\.(?:docx?|docm|rtf|txt|md|pptx|xlsx)$/i;
 const VIEWERS = new Set(['photos', 'microsoft.photos', 'mspaint', 'snippingtool', 'screenclippinghost', 'photoviewer', 'irfanview', 'i_view64', 'imageglass']);
 
-const COPY_IT = /^(?:please )?(?:copy|copy (?:it|that|this|all of it|everything|the text|the whole (?:text|thing))|put (?:it|that|the text) (?:in|on|into) (?:my |the )?clipboard)(?: please)?$/i;
+const COPY_IT = /^(?:please )?(?:copy (?:it|that|all of it|the (?:whole )?text)|put (?:it|that|the text) (?:in|on|into) (?:my |the )?clipboard)(?: please)?$/i;
 const READ_IT = /^(?:please )?read (?:it|that|the text|all of it)(?: (?:out|aloud|out loud|to me))*(?: please)?$/i;
 const READ_ON = /^(?:read on|keep reading|go on reading|continue reading|read (?:me )?the rest(?: of it)?)$/i;
 const SUM_UP = /^(?:please )?(?:summari[sz]e (?:it|that|the text)|sum (?:it|that) up|what is it about|give me a summary)$/i;
@@ -49,7 +49,7 @@ class OcrSkill {
     if (about.wasAsked) return null;
     if (fresh && !about.running) {
       const { last } = this;
-      if (COPY_IT.test(t)) return { care: 'soon', run: () => this.give('copy', last) };
+      if (COPY_IT.test(t) && !last.copied) return { care: 'soon', run: () => this.give('copy', last) };
       if (READ_IT.test(t)) return { care: 'soon', run: () => this.give('read', last) };
       if (READ_ON.test(t) && last.upTo) return { care: 'soon', run: () => (last.upTo < last.text.length ? this.give('read', last, last.upTo) : { answer: 'That was all of it.' }) };
       if (SUM_UP.test(t)) return { care: 'soon', run: () => this.give('sum', last) };
@@ -83,6 +83,7 @@ class OcrSkill {
     this.last = { ...last, at: this.talk.request };
     const left = more ? ` It is the first ${more} pages.` : '';
     if (act === 'copy') {
+      this.last.copied = true; // "copy that" is about something else from now on
       this.copy(text);
       const start = text.replace(/\s+/g, ' ').slice(0, 70);
       return { answer: `Copied ${n === 1 ? 'one word' : `${n.toLocaleString('en-US')} words`}: “${start}${text.length > 70 ? '…' : ''}”${left}`, voice: `Copied.${left}`, known };

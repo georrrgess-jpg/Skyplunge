@@ -164,6 +164,8 @@ test('a copied picture is read, copied, read aloud, and told in short', async ()
   assert.match((await b.say('What does this picture say?')).answer, /It says: “Dear tenant, The water is off/);
   assert.match((await b.say('read it')).voice, /water is off/);
   assert.match((await b.say('copy it')).answer, /^Copied/);
+  assert.equal(await b.say('copy that'), null, 'that is something else by now');
+  assert.equal(await b.say('copy'), null);
   b.talk.request += 5;
   assert.equal(await b.say('copy it'), null, 'long ago');
   const long = skilled({ pic: page(Array.from({ length: 60 }, (_, i) => [`Line ${i} of a long letter says one more thing here. password: hunter2`, 80, 80 + i * 22]), { h: 2000 }) }, { copied: Buffer.from('pic') });
