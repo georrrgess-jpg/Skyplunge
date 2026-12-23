@@ -2,6 +2,7 @@
 // Takes down what is open: which programs, with which files, folders and pages, and where
 // their windows are. Nothing is touched, brought to the front or clicked for it.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { isBrowser } = require('../apps');
 const { DOCUMENT } = require('../files');
@@ -36,7 +37,7 @@ class Look {
    *               readShortcut(file) => target, facts, lookUp, filesOf, icon }
    */
   constructor(deps) {
-    Object.assign(this, { facts, lookUp, filesOf, recent: '', readShortcut: () => '', exists: (f) => fs.existsSync(f) }, deps);
+    Object.assign(this, { facts, lookUp, filesOf, recent: '', readShortcut: () => '', exists: (f) => fs.existsSync(f), homes: ['', 'Documents', 'Desktop', 'Downloads'].map((d) => path.join(os.homedir(), d)) }, deps);
   }
 
   windows() {
@@ -154,6 +155,9 @@ class Look {
       const all = known.folders.get(String(w.id)) || [], named = parts(w.title).first.toLowerCase();
       const dir = all.find((d) => path.win32.basename(d).toLowerCase() === named) || all[0];
       if (dir && (/^::\{/.test(dir) || (await this.good(dir)))) return { ...out, kind: 'folder', file: dir };
+      // Explorer does not always tell, for instance after it was started anew. Its title says the name, and most folders are near.
+      const near = known.folders.size || !named || /[<>:"/\\|?*]/.test(named) ? [] : this.homes.map((h) => path.join(h, parts(w.title).first));
+      for (const d of near) if (await this.good(d)) return { ...out, kind: 'folder', file: d };
       return { ...out, kind: 'program' };
     }
     const file = await this.fileOf(w, known, program);
