@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Pace, partsOf } = require('../src/main/pace');
+const { Pace, partsOf, clicksOf } = require('../src/main/pace');
 const { asQuestion } = require('../src/main/packs/offer');
 const { namedIn, ownEngine, Browsers } = require('../src/main/browsers');
 
@@ -81,4 +81,10 @@ test('a search goes to Google unless they name another engine', () => {
   assert.equal(ownEngine('https://www.bing.com/search?q=desk+lamps&form=x', 'find desk lamps'), 'https://www.google.com/search?q=desk%20lamps');
   assert.match(ownEngine('https://www.bing.com/search?q=desk', 'search bing for desk'), /bing/);
   assert.equal(ownEngine('https://www.bing.com/maps', ''), 'https://www.bing.com/maps');
+});
+
+test('a plain click needs no thinking', () => {
+  const same = { 'click save': ['save'], 'Click the Save button.': ['Save'], 'press next': ['next'], 'click on Submit please': ['Submit'], 'click File then Save as': ['File', 'Save as'], 'click New, then click Blank document': ['New', 'Blank document'], 'can you hit cancel': ['cancel'] };
+  for (const [t, names] of Object.entries(same)) assert.deepEqual(clicksOf(t), names, t);
+  for (const t of ['click it', 'click the blue button', 'click the second link', 'press enter', 'press F5', 'click there', 'click on my name', 'click the button in the top right', 'click save and close the window', 'press play', 'click', 'click through the slides', 'click File then tell me what is in it']) assert.deepEqual(clicksOf(t), [], t);
 });

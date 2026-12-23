@@ -190,7 +190,7 @@ test('the same look-up again is pointed out, waiting for something is not', asyn
 test('after six tries he is told to stop, and after eight the user is asked', async (t) => {
   const r = at(t);
   r.script.push(...Array.from({ length: 20 }, () => ({ text: 'press Export\n' })));
-  await r.talk.submit('press the export button');
+  await r.talk.submit('find and press the export button');
   await r.ended(30000);
   assert.equal(r.requests.length, 8);
   assert.match(r.seen(6), /Stop trying: finish with done/);
@@ -200,7 +200,7 @@ test('after six tries he is told to stop, and after eight the user is asked', as
 
 test('giving up after six tries is accepted', async (t) => {
   const r = at(t);
-  await r.do('press the export button', ...Array(6).fill('press Export'), 'done I could not find an export button here.');
+  await r.do('find and press the export button', ...Array(6).fill('press Export'), 'done I could not find an export button here.');
   assert.match(r.captions.at(-1), /could not find an export/);
 });
 

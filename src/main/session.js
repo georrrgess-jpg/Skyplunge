@@ -5,6 +5,7 @@ const EventEmitter = require('events');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, clean } = require('./local');
 const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const { clicksOf } = require('./pace');
 const { open: openOffer } = require('./packs/offer');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
@@ -607,8 +608,11 @@ class Session extends EventEmitter {
   work(text, { fresh = true, reply = false } = {}) {
     const { agent } = this;
     const known = fresh && !reply && agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle() });
-    this.jobs.begin(text, { known: !!known, reply });
+    // "Click Save" takes no thinking: he presses it by name. If there is no such thing, or two, the model looks.
+    const clicks = !known && fresh && !reply && this.uia ? clicksOf(text) : [];
+    this.jobs.begin(text, { known: !!(known || clicks.length), reply });
     if (known) return agent.follow(known);
+    if (clicks.length) return agent.follow({ text, lines: clicks.map((n) => `press ${n}`), done: clicks.length > 1 ? 'All clicked.' : `Clicked ${clicks[0]}.`, how: 'by the names they gave' });
     const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text));
     if (hint) agent.note(hint);
     agent.send(text, { goingOn: reply || this.jobs.carriesOn(text) });

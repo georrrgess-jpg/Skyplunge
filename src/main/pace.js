@@ -55,7 +55,7 @@ class Pace {
   }
 }
 
-const VERB = "(?:open|go|find|look|search|write|draft|make|create|send|e-?mail|text|message|reply|add|put|move|copy|paste|save|download|upload|delete|remove|rename|close|play|pause|set|start|stop|turn|check|compare|read|summari[sz]e|tell|show|book|order|buy|schedule|remind|print|share|export|convert|translate|calculate|work out|fill|sort|format|draw|take|get|pull|fetch|give|call|post|log|sign|install|update|change|switch|organi[sz]e|list|count|explain|clean|attach|highlight|bold|insert|build|plan|research|collect|enter|type|click|choose|pick)";
+const VERB = "(?:open|go|find|look|search|write|draft|make|create|send|e-?mail|text|message|reply|add|put|move|copy|paste|save|download|upload|delete|remove|rename|close|play|pause|set|start|stop|turn|check|compare|read|summari[sz]e|tell|show|book|order|buy|schedule|remind|print|share|export|convert|translate|calculate|work out|fill|sort|format|draw|take|get|pull|fetch|give|call|post|log|sign|install|update|change|switch|organi[sz]e|list|count|explain|clean|attach|highlight|bold|insert|build|plan|research|collect|enter|type|click|choose|pick|refresh|reload|rewrite|merge|fix|edit|tidy|combine|split|filter|archive|mark|run|insert|press|select|scroll|minimi[sz]e|maximi[sz]e|snap|bring)";
 const JOINT = new RegExp(`(?:[.;!]\\s+|,\\s*|\\s+)(?:(?:and |but )?(?:(?:then|after that|afterwards|next|also|finally|lastly|once (?:that|you)(?:'s|'re| is| are) done)\\b[ ,]*)+(?:(?:please|also|i want you to|can you|could you) )*|(?:and|plus) (?:please |also )?(?=${VERB}\\b))|(?:[.;!,]\\s+)(?=(?:please )?${VERB}\\b)`, 'gi');
 
 /** "Open the report, copy the totals and email them to Dana" in its parts, when there are at least three. */
@@ -67,4 +67,23 @@ function partsOf(text) {
   return doing.length >= 3 && doing.length === parts.length && parts.length <= 12 ? parts : [];
 }
 
-module.exports = { Pace, partsOf };
+// --- "click Save" -----------------------------------------------------------------
+const CLICK = /^(?:(?:please|now|just|bob|ok|okay|and|can you|could you|would you|go ahead and)[ ,]+)*(?:click|press|hit|tap|push)(?: on)? (.+?)(?: (?:please|for me|now))*$/i;
+const THING = / (?:button|link|tab|menu|menu item|icon|option|entry)$/i;
+// What has to be seen to be found, or is a key: that is for the model.
+const UNSURE = /^(?:it|that|this|them|these|those|here|there|one|ok|okay|play|pause|record|a|b|x|y|\w|f\d+)$|\b(?:it|that|this|here|there|one|my|your|first|second|third|last|next to|top|bottom|left|right|corner|middle|red|blue|green|yellow|orange|purple|pink|gr[ae]y|white|black|big|small|ctrl|control|alt|shift|windows|win|escape|esc|enter|return|space|spacebar|tab|delete|backspace|arrow|key|keys|times|twice|again|until|every|all|each|some|any|and|or|if|when|to|for|with|around|through|away)\b/i;
+
+/** "Click Save", "click File, then Save as": the names in their order, or [] when it takes eyes or thought. */
+function clicksOf(text) {
+  const plain = String(text || '').replace(/[‘’]/g, "'").trim().replace(/[.!\s]+$/, '');
+  const parts = plain.split(/,? (?:and )?then |, (?:and )?(?=(?:click|press|hit|tap)\b)| and (?=(?:click|press|hit|tap)\b)/i);
+  if (parts.length > 4) return [];
+  const names = parts.map((p, i) => {
+    const said = CLICK.exec(p)?.[1] ?? (i ? p : '');
+    const name = said.replace(/^(?:the|on|on the) /i, '').replace(THING, '').replace(/^["“'](.+)["”']$/, '$1').trim();
+    return name && !UNSURE.test(name) && name.length <= 40 && name.split(/\s+/).length <= 4 && !/[?|#:]/.test(name) ? name : '';
+  });
+  return names.every(Boolean) ? names : [];
+}
+
+module.exports = { Pace, partsOf, clicksOf };

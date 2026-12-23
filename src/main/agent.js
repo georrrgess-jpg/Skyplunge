@@ -1593,6 +1593,7 @@ class Agent extends EventEmitter {
     const url = toUrl(page);
     if (url) {
       const by = await this.browsers?.launch(this.browsers.meant?.(browser) ?? browser, url).catch(() => null);
+      this.openedIn = by?.key || '';
       if (by) return this.raise(by, signal);
       if (browser) throw new Error(`${browser} is not a browser on this PC; leave it out to use the usual one`);
       return this.openUrl(url);

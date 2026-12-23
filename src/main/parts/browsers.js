@@ -60,9 +60,8 @@ module.exports = (ctx) => {
           keep(key);
           // "I said use Chrome!": the page that just went to the wrong one comes along.
           const { steps = [], at = 0 } = talk.last || {}, page = steps.at(-1), url = page?.opened || (page?.kind === 'open' && page.target);
-          if (/^https?:/.test(url || '') && Date.now() - at < LATELY && page.browser !== key && page.by !== key) {
+          if (/^https?:/.test(url || '') && Date.now() - at < LATELY && page.browser !== key && agent.openedIn !== key) {
             await agent.open(url);
-            page.by = key;
             return { answer: `Here it is in ${titled(key)}, and that’s where I’ll open everything from now on.` };
           }
           return { answer: `Got it. Links and searches open in ${titled(key)} from now on.` };
