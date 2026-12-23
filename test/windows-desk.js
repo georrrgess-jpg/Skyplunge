@@ -126,8 +126,24 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     check('a big number, which leaves the keyboard alone', sign && !sign.isFocused(), heard);
 
     // --- tabs ---
+    const t0 = Date.now(), trace = [], { tabs } = parts.desk;
+    for (const [o, k] of [[tabs, 'strip'], [tabs, 'find'], [tabs, 'show'], [agent, 'bring'], [input, 'click'], [agent, 'vet']]) {
+      const was = o[k].bind(o);
+      o[k] = async (...a) => {
+        const from = Date.now() - t0;
+        try {
+          const r = await was(...a);
+          trace.push(`${k} ${from}-${Date.now() - t0} ${Array.isArray(r) ? JSON.stringify(r.map((x) => [x.name, x.x, x.y])) : k === 'click' ? `${a[0]},${a[1]}` : ''}`);
+          return r;
+        } catch (e) {
+          trace.push(`${k} ${from}-${Date.now() - t0} failed: ${e.message}`);
+          throw e;
+        }
+      };
+    }
     await say('Go to the tab about lakes', () => /lakes of the north/i.test(input.foregroundTitle()), 8000);
     check('a tab by what it is about', /lakes of the north/i.test(input.foregroundTitle()), `${input.foregroundTitle()}, ${heard}`);
+    for (const line of trace) console.log(`note  ${line}`);
     const before = input.listWindows().filter((w) => w.exe === 'chrome').length;
     r = await say('Move this tab to its own window', () => input.listWindows().filter((w) => w.exe === 'chrome').length === before + 1, 9000);
     check('a tab gets a window of its own', r.ok && find(/lakes of the north/i, 'chrome'), `${r.ms} ms, ${heard}, ${all()}`);
