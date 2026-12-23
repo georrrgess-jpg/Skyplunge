@@ -16,13 +16,13 @@
   #room > .w.moving { transition: none; cursor: grabbing; }
   #room > .w.moving .w-head { cursor: grabbing; }
   #room { position: absolute; inset: 0; z-index: 0; }
-  #back { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; border-radius: 99px; font-size: 13px; opacity: 0; translate: 0 12px; pointer-events: none; transition: opacity 0.16s, translate 0.28s var(--glide); }
+  #back { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 14px; padding: 7px 7px 7px 18px; border: 0; border-radius: 99px; font-size: 13px; font-weight: 550; opacity: 0; translate: 0 12px; pointer-events: none; transition: opacity 0.16s, translate 0.28s var(--glide); }
   #back.up { opacity: 1; translate: 0; pointer-events: auto; }
 </style>
 </head>
 <body>
   <main id="room" aria-label="Bob’s widgets"></main>
-  <div class="panel" id="back" role="status"><span></span><button class="w-pill" type="button">Undo</button></div>
+  <div class="panel rim" id="back" role="status"><span></span><button class="w-pill" type="button">Undo</button></div>
   <script type="module" src="widgets.js"></script>
 </body>
 </html>

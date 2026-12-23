@@ -1,7 +1,8 @@
-// The start page: Bob, what he can do for you right now, what he did, and what is still to come today.
+// The start page: Bob and a box to tell him something, the job he is on, what is still to come today, what he did
+// lately, how the week went, and things to try. What has no figures yet is left out.
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
-import { priceText } from '../bar.js';
+import { clockText, priceText } from '../bar.js';
 
 // Things to try. Those that need a part of him that is not there are left out.
 const IDEAS = [
@@ -33,6 +34,8 @@ const SAYS = {
   watching: 'I’m watching you do it.', yielding: 'Go ahead, I’ll wait.', asking: 'I have a question for you, up on my bar.', soon: 'I’m about to start on something.', error: 'Something went wrong. Try me again.',
 };
 
+const LATER = { waiting: 'Next', background: 'On the side' };
+
 const hour = () => new Date().getHours();
 const greeting = () => (hour() < 5 ? 'Still up?' : hour() < 12 ? 'Good morning' : hour() < 18 ? 'Good afternoon' : 'Good evening');
 export function ago(at, now = Date.now()) {
@@ -52,16 +55,16 @@ export async function mount(el, { call, on, ui, go }) {
   let v = await call('view');
 
   // --- Bob, and a box to tell him something ---
-  const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { size: 196, body: 0.7 });
+  const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { size: 212, body: 0.7 });
   const lead = h('p', { class: 'lead-in', role: 'status' }), wake = button('', () => act('wake', v.state === 'off'));
   const box = h('input', { class: 'input', type: 'text', 'aria-label': 'Tell Bob what to do', placeholder: 'Ask me, or tell me what to do', autocomplete: 'off', maxlength: '4000' });
-  const send = h('button', { class: 'btn main', 'aria-label': 'Send' }, mark('up'));
+  const send = h('button', { class: 'btn flow', 'aria-label': 'Send' }, mark('up'));
   const run = (text) => text.trim() && act('run', text.trim());
-  const how = h('span', {}), spent = h('span', {});
-  const hero = h('section', { class: 'hero sky-line' }, canvas, h('div', {},
+  const how = h('span', {});
+  const hero = h('section', { class: 'hero sky-line rim' }, h('i', { class: 'rays' }), canvas, h('div', {},
     h('h1', {}, greeting()), lead,
     h('form', { class: 'ask', onsubmit: (e) => (e.preventDefault(), run(box.value), (box.value = '')) }, box, send),
-    h('div', { class: 'facts' }, how, spent)));
+    h('div', { class: 'facts' }, how, wake)));
   canvas.onclick = () => bob.poke();
   const look = (e) => {
     const at = canvas.getBoundingClientRect();
@@ -72,7 +75,10 @@ export async function mount(el, { call, on, ui, go }) {
   // --- everything below him ---
   const ideas = h('div', { class: 'says' }), hints = h('div', { class: 'tiles' }), hinted = h('section', { class: 'group' }, h('h2', {}, 'Get more out of me'), hints);
   const day = h('section', { class: 'group' }), done = h('section', { class: 'group' });
-  el.append(hero, h('section', { class: 'group' }, h('h2', {}, 'Try one', button('More ideas', () => shuffle(), 'quiet')), ideas), hinted, h('div', { class: 'columns' }, day, done));
+  const present = h('section', { class: 'present', 'aria-label': 'Right now' }), figures = h('div', { class: 'columns' });
+  const tries = h('section', { class: 'group' }, h('h2', {}, 'Try one', button('More ideas', () => shuffle(), 'quiet')), ideas), lists = h('div', { class: 'columns' }, day, done);
+  // Whoever has nothing on the list yet is better off with things to try.
+  el.append(hero, present, ...(v.tasks.length || v.jobs.length ? [lists, figures, tries] : [tries, lists, figures]), hinted);
 
   let from = 0;
   function shuffle() {
@@ -94,37 +100,80 @@ export async function mount(el, { call, on, ui, go }) {
       b.disabled = false;
     })));
 
+  // --- the job that is going on ---
+  const time = h('b', {});
+  let ticking = null, drawn = '';
+  const tick = () => v.now?.since && (time.textContent = clockText(Date.now() - v.now.since));
+  function showNow() {
+    const { now } = v, on = !!now && v.state !== 'off';
+    present.hidden = !on;
+    clearInterval(ticking);
+    if (!on) return void (drawn = '');
+    ticking = now.since && setInterval(tick, 1000);
+    tick();
+    const { plan } = now, stage = plan?.steps[plan.at - 1], doing = v.state === 'acting' && v.detail;
+    const key = JSON.stringify([now.title, plan, doing, now.usd, now.others]);
+    if (key === drawn) return;
+    drawn = key;
+    const cost = priceText(now.usd);
+    present.replaceChildren(...[
+      now.title && h('div', { class: 'top' }, h('i', { class: 'lamp lit' }), h('div', { class: 'grow' }, h('div', { class: 'over' }, plan ? `Right now, step ${plan.at} of ${plan.steps.length}` : 'Right now'), h('h2', {}, now.title), (stage || doing) && h('div', { class: 'stage' }, [stage, doing].filter(Boolean).join('  ·  '))),
+        h('div', { class: 'figure' }, time, cost && `${cost} so far`)),
+      plan && ui.path(plan),
+      now.others.length > 0 && h('ul', {}, ...now.others.slice(0, 5).map((j) => h('li', {}, h('i', { class: 'lamp hollow' }), h('span', {}, j.title), h('small', {}, LATER[j.state])))),
+    ].filter(Boolean));
+  }
+
+  // --- the week in figures, as far as there are any ---
+  function showWeek() {
+    const names = v.week.map(({ day: d }) => new Date(`${d}T12:00`)), sum = (key) => v.week.reduce((n, x) => n + x[key], 0);
+    const cols = (label, key, text) => ui.columns(label, v.week.map((x, i) => ({ name: i === 6 ? 'Today' : names[i].toLocaleDateString([], { weekday: 'short' }), long: names[i].toLocaleDateString([], { weekday: 'long' }), value: x[key], text: text(x[key]) })));
+    const usd = sum('usd'), jobs = v.week[0].jobs === null ? 0 : sum('jobs');
+    figures.replaceChildren(...[
+      jobs > 0 && h('section', { class: 'group' }, h('h2', {}, 'Done this week'), h('div', { class: 'card figures' }, h('div', { class: 'count' }, h('b', {}, String(jobs)), jobs === 1 ? 'thing in seven days' : 'things in seven days'), cols('Done on each day', 'jobs', String))),
+      usd > 0 && h('section', { class: 'group' }, h('h2', {}, 'Spent this week'), h('div', { class: 'card figures' }, h('div', { class: 'count' }, h('b', {}, priceText(usd)), h('span', {}, 'in seven days'), h('span', { title: 'What this PC’s own count says. Your OpenAI account has the exact sum.' }, `${priceText(v.spent.month) || 'Nothing'} this month`)), cols('Spent on each day', 'usd', (n) => priceText(n) || 'Nothing'))),
+    ].filter(Boolean));
+  }
+
   function show() {
     bob.setState(v.state === 'soon' ? 'ready' : v.state);
-    const step = v.state === 'acting' && v.detail;
-    lead.textContent = step ? `${v.detail}…` : SAYS[v.state] || SAYS.ready;
+    lead.textContent = v.state === 'acting' && v.now?.title ? 'I’m on it. You can watch, or carry on with something else.' : SAYS[v.state] || SAYS.ready;
     wake.textContent = v.state === 'off' ? 'Wake me' : 'Let me rest';
     how.replaceChildren(...(v.state === 'off' ? [...(v.wakeWord ? ['Say “Hey Bob” or press '] : ['Call me with ']), keys(v.shortcut)] : [h('kbd', {}, 'Esc'), ' ', h('kbd', {}, 'Esc'), ' stops me at once']));
-    const { today, month } = v.spent;
-    spent.replaceChildren(...(month > 0 ? [h('b', {}, today > 0 ? priceText(today) : 'Nothing'), ' spent today', h('span', { title: 'What this PC’s own count says. Your OpenAI account has the exact sum.' }, `, ${priceText(month)} this month`)] : ['Nothing spent yet']));
+    showNow();
+  }
+  function showRest() {
     hints.replaceChildren(...v.hints.map((k) => {
       const { icon: name, title, text, act: word } = HINTS[k];
-      return lit(tile({ mark: mark(name), title, text, act: button(word, () => (k === 'wake' ? go('settings', 's-wake') : go(k))), onhide: async () => (await act('hide', k), (v.hints = v.hints.filter((x) => x !== k)), show()) }), name);
+      return lit(tile({ mark: mark(name), title, text, act: button(word, () => (k === 'wake' ? go('settings', 's-wake') : go(k))), onhide: async () => (await act('hide', k), (v.hints = v.hints.filter((x) => x !== k)), showRest()) }), name);
     }));
     hinted.hidden = !v.hints.length;
-    const tasks = v.tasks.slice(0, 5), more = v.tasks.length - tasks.length;
+    const jobs = v.jobs.filter((j) => !(j.running && v.now)), tasks = v.tasks.slice(0, 5), more = v.tasks.length - tasks.length;
     day.replaceChildren(h('h2', {}, 'Today', button(more > 0 ? `All ${v.tasks.length}` : 'My tasks', () => act('tasks'), 'quiet')), h('div', { class: 'card' }, ...(tasks.length ? tasks.map(taskRow) : [empty('Nothing planned', 'Say “remind me to call Ana at five” and it will be here.', { mark: mark('tasks') })])));
-    done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('History', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(v.jobs.length ? v.jobs.map(jobRow) : [empty('Nothing yet', 'What I do for you is listed here, so that you can look it up.', { mark: mark('clock') })])));
+    done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('History', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(jobs.length ? jobs.map(jobRow) : [empty('Nothing yet', 'What I do for you is listed here, so that you can look it up.', { mark: mark('clock') })])));
+    showWeek();
   }
   shuffle();
   show();
+  showRest();
   on(async (s) => {
     if (s.state) return;
     const fresh = await call('view').catch(() => null);
-    if (fresh) (v = fresh), show();
+    if (fresh) (v = fresh), show(), showRest();
   });
   const mood = (e) => ((v = { ...v, ...e.detail }), show());
   const busy = (e) => bob.setDoing(e.detail);
+  const wear = (s) => (bob.accent = s.accent); // the colours chosen in the settings
+  const dressed = (e) => wear(e.detail);
+  window.bobApi.invoke('settings:get').then(wear, () => {});
+  document.addEventListener('settings', dressed);
   document.addEventListener('mood', mood);
   document.addEventListener('doing', busy);
   return () => {
+    clearInterval(ticking);
     bob.stop();
     removeEventListener('mousemove', look);
+    document.removeEventListener('settings', dressed);
     document.removeEventListener('mood', mood);
     document.removeEventListener('doing', busy);
   };

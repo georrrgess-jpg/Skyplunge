@@ -16,9 +16,11 @@
   <aside id="side">
     <button class="me" id="me">
       <canvas id="him"></canvas>
-      <span><b>Bob</b><small id="mood">Resting</small></span>
+      <span><b>Bob</b><small id="rouse">Wake me</small></span>
     </button>
+    <button id="seek" title="Find a page or a setting, or tell me something (Ctrl+K)"></button>
     <nav id="nav" aria-label="Pages"></nav>
+    <div id="live"><i class="lamp hollow"></i><div><b id="mood" role="status">Resting</b><small id="more"></small></div><div class="path" id="stages" hidden></div></div>
   </aside>
   <main id="page" tabindex="-1">
     <div id="view"></div>

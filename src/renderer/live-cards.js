@@ -28,7 +28,9 @@ function score(card) {
     return make('div', `side ${key}${lost ? ' lost' : ''}`, badge(t), make('div', 'who', make('b', '', t.name), make('small', '', t.record)), known(t.score) ? make('span', 'points', String(t.score)) : null);
   };
   const live = card.state === 'live', what = make('span', 'when', live ? make('i', 'lamp') : null, card.detail);
-  return make('div', `score ${card.state}`, side('away'), make('div', 'middle', known(card.home.score) ? null : make('span', 'at', 'at'), what, make('small', '', card.league)), side('home'));
+  const el = make('div', `score ${card.state}`, side('away'), make('div', 'middle', known(card.home.score) ? null : make('span', 'at', 'at'), what, make('small', '', card.league)), side('home'));
+  for (const key of ['away', 'home']) if (hex(card[key].colour)) el.style.setProperty(`--${key}`, hex(card[key].colour));
+  return el;
 }
 
 function games(card) {

@@ -18,7 +18,8 @@ test('what is understood without the model, and that a plain undo stays ctrl+z',
     show: ['show me your history', 'open the undo history'],
   };
   for (const [what, said] of Object.entries(all)) for (const s of said) assert.equal(understand(s), what, s);
-  for (const s of ['undo', 'undo that', 'undo the last thing', 'undo the last change', 'redo', 'redo that', 'undo changes', 'show my history', 'undo the last three changes', 'undo my last commit', 'undo everything after the second paragraph', 'put it back on the shelf in the drawing', 'what did you just do that for', 'undo the changes from yesterday', 'write undo everything you just did', 'what did you do before you were an assistant', 'undo the bold in the title']) assert.equal(understand(s), null, s);
+  for (const s of ['undo', 'undo the last thing', 'undo the last change', 'redo', 'redo that', 'undo changes', 'show my history', 'undo the last three changes', 'undo my last commit', 'undo everything after the second paragraph', 'put it back on the shelf in the drawing', 'what did you just do that for', 'undo the changes from yesterday', 'write undo everything you just did', 'what did you do before you were an assistant', 'undo the bold in the title']) assert.equal(understand(s), null, s);
+  for (const s of ['undo that', 'Bob, undo it please', 'reverse this']) assert.equal(understand(s), 'that', s); // counts only right after he moved files
 });
 
 test('twenty renames cost one reply, and "undo everything you just did" costs none', async (t) => {

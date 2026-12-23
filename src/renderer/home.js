@@ -9,26 +9,31 @@ import * as ui from './home/kit.js';
 import { applyTheme } from './themes.js';
 import { ICONS } from './icons.js';
 import { bob } from './home/him.js';
+import { finder } from './home/find.js';
 
+// The list in the order it is shown; `words` are others by which a page can be found.
 const PAGES = [
-  { name: 'start', title: 'Start', icon: 'start' },
-  { name: 'widgets', title: 'Widgets', icon: 'tasks' },
-  { name: 'spaces', title: 'Setups', icon: 'layout' },
-  { name: 'memory', title: 'Memory', icon: 'memory' },
-  { name: 'learned', title: 'What I’ve learned', icon: 'spark' },
-  { name: 'files', title: 'Your files', icon: 'folder' },
-  { name: 'connections', title: 'Connections', icon: 'link' },
-  { name: 'skills', title: 'Skills', icon: 'teach' },
-  { name: 'web', title: 'Background browser', icon: 'globe' },
-  { name: 'history', title: 'History and undo', icon: 'clock' },
-  { name: 'settings', title: 'Settings', icon: 'settings', last: true },
+  { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
+  { name: 'widgets', title: 'Widgets', icon: 'tasks', part: 'Everyday', words: 'timer checklist note clock focus stopwatch' },
+  { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Everyday', words: 'windows workspace layout programs' },
+  { name: 'web', title: 'Background browser', icon: 'globe', part: 'Everyday', words: 'web internet research look up results signed in' },
+  { name: 'history', title: 'History and undo', icon: 'clock', part: 'Everyday', words: 'lately jobs take back did' },
+  { name: 'memory', title: 'Memory', icon: 'memory', part: 'What I know', words: 'remember about you facts forget playlists' },
+  { name: 'learned', title: 'What I’ve learned', icon: 'spark', part: 'What I know', words: 'lessons corrections mistakes tricks' },
+  { name: 'files', title: 'Your files', icon: 'folder', part: 'What I know', words: 'documents folders search pdf' },
+  { name: 'connections', title: 'Connections', icon: 'link', part: 'Set up', words: 'mail calendar apps gmail outlook notion' },
+  { name: 'skills', title: 'Skills', icon: 'teach', part: 'Set up', words: 'teach learn record routine' },
+  { name: 'settings', title: 'Settings', icon: 'settings', part: 'Set up', words: 'options preferences' },
   { name: 'welcome', title: 'Welcome', alone: true }, // without the list beside it
 ];
-const MOOD = { off: 'Resting', ready: 'Awake', thinking: 'Thinking', acting: 'Working', drawing: 'Drawing', watching: 'Watching you', yielding: 'Waiting for you', asking: 'Has a question', soon: 'About to start', error: 'Something went wrong' };
+const MOOD = { off: 'Resting', ready: 'Ready', thinking: 'Thinking', acting: 'Working', drawing: 'Drawing', watching: 'Watching you', yielding: 'Waiting for you', asking: 'I have a question', soon: 'About to start', error: 'Something went wrong' };
+const MORE = { ready: 'What would you like done?', thinking: 'One moment', watching: 'Do it as you always do', yielding: 'Go ahead', asking: 'It is up on my bar', error: 'Try me again' };
+const LAMP = { off: 'hollow', asking: 'ask', yielding: 'ask', error: 'bad', ready: 'ready' };
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const nav = $('nav'), room = $('page'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 let current = '', heard = [], leave = null, asked = 0;
+let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the keys that call him
 
 const ask = async (page, name, data) => {
   const r = await api.invoke('home:call', { page, name, data });
@@ -73,52 +78,97 @@ async function go(name, part) {
     $('view').hidden = own;
     $('view').replaceChildren(...(own ? [] : [el]));
     room.scrollTop = 0;
-    if (own && part) document.getElementById(part)?.scrollIntoView();
+    const fresh = own ? $('settings') : el;
+    fresh.classList.add('arriving');
+    setTimeout(() => fresh.classList.remove('arriving'), 600);
+    if (own && part) light(part);
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
   };
   if (current && !calm.matches && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
   else swap();
 }
+/** Goes to a setting, and lets it light up for a moment. A whole section is only gone to. */
+function light(id) {
+  const find = $('find'), at = $(id);
+  if (find.value) (find.value = ''), find.dispatchEvent(new Event('input'));
+  if (!at || at.matches('section')) return at?.scrollIntoView();
+  const row = at.closest('.line, .stack, .card') || at;
+  row.scrollIntoView({ block: 'center' });
+  row.classList.add('found');
+  setTimeout(() => row.classList.remove('found'), 1800);
+}
+const links = () => [...nav.querySelectorAll('button')];
 function mark(name) {
-  for (const b of nav.children) {
+  for (const b of links()) {
     if (b.dataset.page === name) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
+  nav.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }
 
-function mood({ state = 'off', detail = '' } = {}) {
+function mood(next) {
+  how = { state: 'off', detail: '', ...next };
+  const { state } = how;
   bob.setState(state === 'soon' ? 'ready' : state);
-  document.dispatchEvent(new CustomEvent('mood', { detail: { state, detail } }));
-  $('mood').textContent = (state === 'acting' && detail) || MOOD[state] || MOOD.ready;
+  document.dispatchEvent(new CustomEvent('mood', { detail: how }));
+  $('rouse').textContent = state === 'off' ? 'Wake me' : 'Let me rest';
   $('me').title = state === 'off' ? 'Wake Bob' : 'Let Bob rest';
   $('me').onclick = () => ask('start', 'wake', state === 'off').catch((e) => ui.toast(e.message));
+  foot();
+}
+/** The line below the list: how he is, or what he is on and how far he has come. */
+function foot() {
+  const { state, detail } = how, on = !!now?.title && state !== 'off', plan = on && now.plan, side = now?.others?.length || 0;
+  $('live').classList.toggle('busy', on && !LAMP[state]);
+  $('live').title = on ? now.title : '';
+  $('live').querySelector('.lamp').className = `lamp ${LAMP[state] || 'lit'}`;
+  $('mood').textContent = on && !['asking', 'yielding', 'error'].includes(state) ? now.title : MOOD[state] || MOOD.ready;
+  const doing = [plan && `Step ${plan.at} of ${plan.steps.length}`, detail || (on && MOOD[state])].filter(Boolean).join(' · ');
+  $('more').textContent = state === 'off' ? shortcut && `${shortcut} calls me` : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '';
+  $('stages').hidden = !plan;
+  if (plan) $('stages').replaceChildren(...ui.path(plan).children);
 }
 
 api.on('home:event', ({ page, data }) => {
   if (page === 'home' && 'doing' in data) {
     bob.setDoing(data.doing);
     document.dispatchEvent(new CustomEvent('doing', { detail: data.doing }));
-  } else if (page === 'home') mood(data);
+  } else if (page === 'home' && 'now' in data) (now = data.now), foot();
+  else if (page === 'home') mood(data);
   if (page === current) heard.forEach((fn) => fn(data));
 });
 api.on('home:go', (name) => go(name));
-const wear = (s) => (bob.accent = applyTheme(s.accent, s.look).a);
+const wear = (s) => {
+  bob.accent = applyTheme(s.accent, s.look).a;
+  shortcut = String(s.shortcut || shortcut).replace('Control', 'Ctrl').replaceAll('+', ' ');
+  foot();
+};
 api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s }))));
 api.invoke('settings:get').then(wear, () => {});
 
 const { page, pages } = await api.invoke('home:call', { page: 'home', name: 'start' });
-nav.append(...PAGES.filter((p) => pages.includes(p.name) && !p.alone).map((p) => {
-  const b = ui.h('button', { class: p.last ? 'last' : '', title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
+const there = PAGES.filter((p) => pages.includes(p.name) && !p.alone);
+nav.append(...there.flatMap((p, i) => {
+  const b = ui.h('button', { title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
   b.dataset.page = p.name;
-  return b;
+  return [p.part && p.part !== there[i - 1]?.part && ui.h('h2', {}, p.part), b].filter(Boolean);
 }));
 // Up and down go through the list, as in any other.
 nav.addEventListener('keydown', (e) => {
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...nav.children];
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = links();
   if (!step) return;
   e.preventDefault();
   all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
 });
+const seek = finder({ pages: there, openSettings, go, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)) });
+$('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
+$('seek').onclick = () => seek();
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || current === 'welcome') return;
+  e.preventDefault();
+  seek();
+});
+if (pages.includes('start')) now = await ask('start', 'now').catch(() => null);
 mood(pages.includes('start') ? await ask('start', 'state') : {});
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
 await go(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n))));

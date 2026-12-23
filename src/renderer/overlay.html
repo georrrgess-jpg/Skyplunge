@@ -37,16 +37,16 @@
   #cursor.on { opacity: 1; }
   #cursor::before { content: ''; position: absolute; left: -26px; top: -26px; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--bob-2) 30%, transparent), color-mix(in srgb, var(--bob-2) 9%, transparent) 55%, transparent); transition: transform 0.25s var(--glide); }
   #cursor.press::before { transform: scale(1.35); transition-duration: 0.05s; }
-  #cursor svg { position: absolute; left: -4px; top: -4px; width: 38px; height: 38px; filter: drop-shadow(0 2px 4px rgba(6, 7, 12, 0.5)); transform-origin: 4px 4px; transition: transform 0.24s var(--spring); }
+  #cursor svg { position: absolute; left: -4px; top: -4px; width: 38px; height: 38px; filter: drop-shadow(0 1px 1px rgba(6, 7, 12, 0.35)) drop-shadow(0 4px 7px rgba(6, 7, 12, 0.45)); transform-origin: 4px 4px; transition: transform 0.24s var(--spring); }
   #cursor.press svg { transform: scale(0.8); transition-duration: 0.05s; }
   /* A click: a fine ring that runs out from the tip */
-  .ripple { position: fixed; width: 48px; height: 48px; margin: -24px; border-radius: 50%; border: 2px solid var(--bob); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); animation: ripple 0.3s var(--glide) forwards; }
+  .ripple { position: fixed; width: 48px; height: 48px; margin: -24px; border-radius: 50%; border: 2px solid var(--bob); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.3); animation: ripple 0.34s var(--glide) forwards; }
   .ripple + .ripple { display: none; }
   @keyframes ripple { from { transform: scale(0.1); opacity: 1; } 60% { opacity: 0.8; } to { transform: scale(1); opacity: 0; } }
 
   #marks { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
   #marks path { stroke-linecap: round; stroke-linejoin: round; }
-  #marks .shade { fill: none; stroke: rgba(24, 6, 44, 0.13); }
+  #marks .shade { fill: none; stroke: rgba(10, 8, 24, 0.12); }
   #marks .ink { fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink 0.6s cubic-bezier(0.45, 0.05, 0.25, 1) forwards; }
   #marks .head { animation: head 0.34s var(--spring) backwards; }
   #marks .fill { stroke: none; transform-box: fill-box; transform-origin: center; animation: pop 0.4s var(--glide) backwards 0.25s; }
@@ -61,12 +61,12 @@
   .picture.hush img { opacity: 0; }
   @keyframes arrive { from { opacity: 0; transform: scale(0.96); } }
 
-  .bubble, .words { position: fixed; font-weight: 850; line-height: 1.22; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: balance; }
-  .bubble { padding: 0.55em 0.9em 0.6em; border-radius: min(1.15em, 34px); color: var(--on); isolation: isolate; transform-origin: var(--ox, 50%) var(--oy, 100%); animation: pop 0.5s var(--spring) backwards 0.12s; transition: left 0.35s var(--glide), top 0.35s var(--glide); }
-  .bubble::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(170deg, var(--lit), var(--fill) 60%); }
-  .bubble::after { content: ''; position: absolute; inset: 0; z-index: -3; border-radius: inherit; box-shadow: 0 0 0 3px #fff, 0 12px 26px -6px rgba(24, 6, 44, 0.5); }
+  .bubble, .words { position: fixed; font-weight: 800; line-height: 1.24; letter-spacing: -0.005em; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: balance; }
+  .bubble { padding: 0.52em 0.92em 0.56em; border-radius: min(1.05em, 30px); color: var(--on); isolation: isolate; transform-origin: var(--ox, 50%) var(--oy, 100%); animation: pop 0.5s var(--spring) backwards 0.12s; transition: left 0.35s var(--glide), top 0.35s var(--glide); }
+  .bubble::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(180deg, var(--lit), var(--fill) 62%); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(10, 8, 24, 0.1); }
+  .bubble::after { content: ''; position: absolute; inset: 0; z-index: -3; border-radius: inherit; box-shadow: 0 0 0 2px #fff, 0 0 0 2.5px rgba(10, 8, 24, 0.16), 0 3px 6px -1px rgba(10, 8, 24, 0.28), 0 16px 32px -10px rgba(10, 8, 24, 0.6); }
   .bubble svg { position: absolute; left: 0; top: 0; overflow: visible; z-index: -2; width: 1px; height: 1px; }
-  .words { text-align: center; color: var(--fill); font-weight: 950; letter-spacing: -0.02em; -webkit-text-stroke: max(4px, 0.17em) var(--rim); paint-order: stroke fill; filter: drop-shadow(0 0.07em 0.12em rgba(24, 6, 44, 0.45)); animation: pop 0.5s var(--spring) backwards; }
+  .words { text-align: center; color: var(--fill); font-weight: 900; letter-spacing: -0.025em; -webkit-text-stroke: max(3.5px, 0.13em) var(--rim); paint-order: stroke fill; filter: drop-shadow(0 0.05em 0.09em rgba(10, 8, 24, 0.5)); animation: pop 0.5s var(--spring) backwards; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   .settled, #marks .settled, #marks .settled * { animation: none !important; stroke-dashoffset: 0 !important; }
   .leaving { transition: opacity 0.2s; opacity: 0 !important; }

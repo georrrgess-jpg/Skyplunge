@@ -22,30 +22,34 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
     <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9.5 6.5v.01M9.5 12v.01m0 5.49v.01m5-11.01v.01M14.5 12v.01m0 5.49v.01"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18.5v-13m-5.5 5.5L12 5.5l5.5 5.5"/></symbol>
+    <symbol id="i-again" viewBox="0 0 24 24"><path d="M5 10.5A6.5 6.5 0 0 1 11.500 5H18m0 0-3-2.800M18 5l-3 2.800M19 13.500a6.500 6.500 0 0 1-6.500 5.500H6m0 0 3 2.800M6 19l3-2.800"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 20.500a7.500 7.500 0 1 0 0-15 7.500 7.500 0 0 0 0 15zM12 9v4l2.500 1.800M10 2.800h4"/></symbol>
   </svg>
 
-  <section class="panel" id="panel" aria-label="Your tasks">
+  <section class="panel rim" id="panel" aria-label="Your tasks">
     <header class="panel-head" id="head">
       <button class="handle" id="handle" aria-label="Move this panel. Use the arrow keys."></button>
-      <h1>Tasks</h1><span class="pill" id="count" hidden></span>
-      <span class="gap"></span>
+      <div class="today" id="ring" role="img">
+        <svg viewBox="0 0 44 44" aria-hidden="true"><defs><linearGradient id="day-flow" x1="1" y1="0" x2="0" y2="1"><stop class="s1"/><stop class="s2" offset="1"/></linearGradient></defs><circle cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19"/></svg>
+        <b id="share"></b><svg class="tick" aria-hidden="true"><use href="#i-tick"/></svg>
+      </div>
+      <div class="when-is"><h1 id="day">Today</h1><p id="date"></p></div>
       <button class="icon-btn" id="pin" aria-pressed="false" aria-label="Keep it open" title="Keep it open"><svg><use href="#i-pin"/></svg></button>
       <button class="icon-btn" id="close" aria-label="Close" title="Close"><svg><use href="#i-close"/></svg></button>
     </header>
 
     <div class="scroll" id="scroll">
-      <ul id="list" aria-label="Tasks"></ul>
       <div class="empty" id="empty" hidden>
-        <div class="art" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
-        <h2>All clear</h2>
-        <p>Tell me what to remember, or what to do for you and when.</p>
+        <div class="art" aria-hidden="true"><i></i><i></i><i></i><b><svg><use href="#i-tick"/></svg></b></div>
+        <h2 id="emptyTitle">All clear</h2>
+        <p id="emptyText">Tell me what to remember, or what to do for you and when.</p>
         <div class="ideas" id="ideas"></div>
       </div>
-      <div class="past" id="past" hidden>
-        <h2 id="pastTitle">Finished</h2>
-        <button class="link" id="clear">Clear</button>
-      </div>
-      <ul id="finished" aria-labelledby="pastTitle"></ul>
+      <div id="list" role="group" aria-label="Tasks"></div>
+      <section class="group" id="past" data-group="done" hidden>
+        <header class="label"><h2 id="pastTitle">Done</h2><i aria-hidden="true"></i><button class="link" id="clear">Clear</button></header>
+        <ul id="finished" aria-labelledby="pastTitle"></ul>
+      </section>
     </div>
 
     <footer>

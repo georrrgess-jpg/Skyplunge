@@ -10,7 +10,8 @@ let byKeys = false; // the user came by keyboard, so the keyboard stays here
 let fresh = new Set(); // cards to point out as soon as they are there
 let editing = null, dragging = null, late = false; // a list that came while a card was in the user's hand
 const cards = new Map(); // id -> { el, set(task) }
-const gone = new Map(); // id -> { el, after } what was just deleted, with its undo
+const gone = new Map(); // id -> { el, group, after } what was just deleted, with its undo
+const began = new Map(); // id -> when Bob started on it, or 0 when that was before this page was there
 
 /** The window gets the keyboard only for a text field. Until it has it, pages hear nothing of a focus, so this asks for it. */
 function typeInto(field) {
@@ -69,26 +70,62 @@ const clock = (ms) => {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 };
+const clockOf = (ms) => {
+  const d = new Date(ms), h = d.getHours(), m = d.getMinutes(), two = String(m).padStart(2, '0');
+  if (!h12) return `${h}:${two}`;
+  return !m && !(h % 12) ? (h ? 'noon' : 'midnight') : `${h % 12 || 12}${m ? `:${two}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+};
+/** Midnight, so many days from today. Not 24 hours a day, because of summer time. */
+const dawn = (days = 0) => new Date(new Date().setHours(0, 0, 0, 0)).setDate(new Date().getDate() + days);
+const day = (ms, options) => new Date(ms).toLocaleDateString('en-US', options);
+/** The chip at the end of a row: "3 PM", "Tomorrow, 9 AM", "Sun, 8 PM", "Jan 4, noon" */
+function chipFor(t) {
+  if (!t.next || t.done || t.live) return '';
+  const at = clockOf(t.next);
+  if (t.next < dawn(1)) return at.charAt(0).toUpperCase() + at.slice(1);
+  if (t.next < dawn(2)) return `Tomorrow, ${at}`;
+  return `${day(t.next, t.next < dawn(7) ? { weekday: 'short' } : { month: 'short', day: 'numeric', ...(t.next - Date.now() > 200 * 86400e3 && { year: 'numeric' }) })}, ${at}`;
+}
 const RESULT = { done: ['Done', ''], failed: ['Didn’t work', 'bad'], asked: ['Has a question', 'ask'], unanswered: ['Nobody answered', 'ask'], stopped: ['Stopped', 'none'], skipped: ['Skipped', 'none'], missed: ['Missed', 'ask'], limit: ['Not run', 'ask'] };
 
-/** The line under the title. @returns [bold part, the rest] */
+/** @returns [what stands over the title of something that is going on, the line under it] */
 function lineFor(t) {
   const v = t.live, now = Date.now();
-  if (v?.state === 'soon') return ['', `Starts in ${Math.max(1, Math.ceil((v.until - now) / 1000))} s`];
-  if (v?.state === 'waiting' || v?.state === 'locked') return [v.text, ''];
-  if (v?.state === 'asking') return ['', `Needs your OK: ${v.text}`];
-  if (v?.state === 'running') return [v.of ? `Step ${v.at} of ${v.of}` : '', v.text ? `${v.of ? ' · ' : ''}${v.text}` : v.of ? '' : 'Bob is on it'];
-  if (v?.state === 'ringing') return ['', v.text || (t.kind === 'timer' ? 'Time’s up' : 'It’s time')];
+  if (v?.state === 'soon') return [`Starts in ${Math.max(1, Math.ceil((v.until - now) / 1000))} s`, ''];
+  if (v?.state === 'waiting' || v?.state === 'locked') return ['', v.text];
+  if (v?.state === 'asking') return ['Needs your OK', v.text];
+  if (v?.state === 'running') return [v.of ? `Step ${Math.min(v.at, v.of)} of ${v.of}` : 'Working on it', v.text || ''];
+  if (v?.state === 'ringing') return [v.text || (t.kind === 'timer' ? 'Time’s up' : 'It’s time'), ''];
   if (t.last?.how === 'missed') return ['', `Missed ${ago(t.last.at)}`];
-  if (t.kind === 'timer') return t.timer.ends ? [clock(t.timer.ends - now), ` left of ${t.when.toLowerCase()}`] : [clock(t.timer.left), ' left, paused'];
+  if (t.kind === 'timer') return ['', t.timer.ends ? t.when : `${t.when} · paused`];
   if (!t.when) return ['', t.prompt ? 'Bob does it when you press play' : ''];
-  if (!t.on) return ['', `${t.when} · off`];
-  if (t.again) return ['', `${t.repeats ? `${t.when} · ` : ''}again in ${span(t.again - now)}`];
-  // "Tomorrow at 3 PM" says it all; "every weekday" does not.
-  if (!t.next || !(t.repeats || t.next - now < 86400e3)) return ['', t.when];
-  const left = `in ${span(t.next - now)}`.replaceAll(' ', '\u00a0'); // stays together when the line is full
-  return ['', `${t.when} · ${t.repeats && t.when.length + left.length < 29 ? 'next\u00a0' : ''}${left}`];
+  if (!t.on || !t.next) return ['', t.when];
+  // The chip says when; here stands what it leaves out.
+  const at = ` at ${clockOf(t.next)}`, often = !t.repeats ? '' : t.when.endsWith(at) ? t.when.slice(0, -at.length) : t.when;
+  const left = t.again ? `again in ${span(t.again - now)}` : t.next - now < 86400e3 && t.next < dawn(1) ? `in ${span(t.next - now)}` : '';
+  const text = [often, left.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · '); // the time left stays together when the line is full
+  return ['', text.charAt(0).toUpperCase() + text.slice(1)];
 }
+
+// ------------------------------------------------------------------ groups ---
+/** What is going on with it, or went wrong a while ago: that needs the user. */
+function stateOf(t) {
+  if (t.live) return t.live.state;
+  const odd = t.done ? '' : t.last?.how;
+  if (odd === 'missed') return 'missed';
+  return ['failed', 'unanswered'].includes(odd) && (!t.repeats || Date.now() - t.last.at < 12 * 3600e3) ? 'failed' : '';
+}
+const GROUPS = { now: 'Now', today: 'Today', later: 'Later', whenever: 'Whenever', off: 'Switched off' };
+function groupOf(t) {
+  if (t.done) return 'done';
+  if (stateOf(t) || t.kind === 'timer') return 'now';
+  if (!t.on) return 'off';
+  return t.next ? (t.next < dawn(1) ? 'today' : 'later') : t.when ? 'later' : 'whenever';
+}
+/** In "Now" the most urgent comes first. Within one rank the order is the user's own. */
+const URGENT = { asking: 0, ringing: 0, soon: 1, running: 1, waiting: 2, locked: 2, '': 3, missed: 4, failed: 4 };
+const rankOf = (t) => (groupOf(t) === 'now' ? URGENT[stateOf(t)] : 9);
+const alike = (a, b) => groupOf(a) === groupOf(b) && rankOf(a) === rankOf(b);
 
 // ------------------------------------------------------------------- a card ---
 /** Something for once has a tick; what repeats or is Bob's to do has a switch. */
@@ -100,8 +137,9 @@ function card(t) {
   let task = t;
   const el = make('li', { className: 'card' });
   el.dataset.id = id;
-  const title = make('span', { className: 'title' });
-  const bold = make('b'), rest = make('span'), line = make('span', { className: 'line' }, bold, rest);
+  const over = make('span', { className: 'over' }), title = make('span', { className: 'title' });
+  const rest = make('span'), line = make('span', { className: 'line' }, ...(t.repeats ? [icon('again')] : []), rest);
+  const when = make('span', { className: 'when' }), spent = make('span');
   const how = make('i'), what = make('span'), result = make('span', { className: 'result' }, how, what);
   const words = make('button', { type: 'button', className: 'words', onclick: () => (task.done ? null : edit(id)) }, title, line, result);
 
@@ -116,7 +154,7 @@ function card(t) {
     flip.setAttribute('aria-checked', String(!task.on)); // at once, the list follows
     send('turn', { id, on: !task.on });
   }, aria: { role: 'switch' } });
-  const act = iconButton('stop', 'Stop', () => send(['running', 'asking'].includes(task.live?.state) ? 'stop' : 'skip', { id }), 'act');
+  const word = make('span'), act = iconButton('stop', 'Stop', () => send(['running', 'asking'].includes(task.live?.state) ? 'stop' : 'skip', { id }), 'act');
   const run = iconButton('play', 'Do it now', () => send('run', { id }), 'run');
   const bin = iconButton('bin', 'Delete', () => remove(task), 'bin');
   const grip = iconButton('grip', 'Move with the arrow keys, or drag', null, 'grip');
@@ -130,20 +168,20 @@ function card(t) {
     grip.focus();
   };
   const extras = make('div', { className: 'extras' }, run, bin, grip);
-  const fill = make('i'), bar = make('div', { className: 'bar' }, fill);
+  act.append(word);
+  const fill = make('i'), bar = make('div', { className: 'bar' }, fill), track = make('div', { className: 'track', aria: { hidden: 'true' } });
   const acts = make('div', { className: 'acts' });
-  const row = make('div', { className: 'row' }, mark, words, act, ...(round ? [] : t.kind === 'timer' ? [] : [flip]), extras);
-  words.append(bar);
-  el.append(row, make('div', { className: 'live' }, acts));
+  over.append(make('b'), spent);
+  const row = make('div', { className: 'row' }, mark, over, words, when, act, ...(round || t.kind === 'timer' ? [] : [flip]), extras);
+  el.append(row, bar, track, make('div', { className: 'live' }, acts));
 
   let buttons = '';
   const button = (text, channel, more = {}, main = false) => make('button', { type: 'button', className: main ? 'main' : '', textContent: text, onclick: () => send(channel, { id, ...more }) });
   function set(next) {
     task = next;
-    const odd = next.done || next.live ? '' : next.last?.how;
-    const v = next.live?.state || (odd === 'missed' ? 'missed' : ['failed', 'unanswered'].includes(odd) && (!next.repeats || Date.now() - next.last.at < 12 * 3600e3) ? 'failed' : '');
+    const v = stateOf(next), hero = ['running', 'asking', 'ringing', 'soon'].includes(v);
     const keep = ['fresh', 'still', 'fading', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
-    el.className = ['card', next.kind, v, next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
+    el.className = ['card', next.kind, v, hero ? 'hero' : '', next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
     put(title, next.title);
     time();
     const r = next.kind === 'job' && !next.live && !next.done && next.last && RESULT[next.last.how];
@@ -167,6 +205,8 @@ function card(t) {
     const busy = ['running', 'asking', 'waiting', 'locked'].includes(v);
     act.hidden = !busy;
     act.title = ['running', 'asking'].includes(v) ? 'Stop' : 'Not now';
+    act.firstChild.firstChild.setAttribute('href', act.title === 'Stop' ? '#i-stop' : '#i-close');
+    put(word, act.title === 'Stop' ? 'Stop' : '');
     act.setAttribute('aria-label', `${act.title}: ${next.title}`);
     run.hidden = !next.prompt || !!next.done || !!next.live;
     grip.hidden = !!next.done;
@@ -191,18 +231,32 @@ function card(t) {
       }
     } else if (v === 'running') {
       fill.dataset.until = '';
-      bar.classList.toggle('unsure', !next.live.of);
-      fill.style.cssText = next.live.of ? `--part: ${Math.max(0.04, (next.live.at - 0.5) / next.live.of)}` : '';
-    }
+      const { at, of } = next.live, parts = of > 1 && of <= 12 ? of : 0; // more would be crumbs
+      bar.classList.toggle('unsure', !of);
+      bar.hidden = !!parts;
+      fill.style.cssText = of ? `--part: ${Math.max(0.04, (at - 0.5) / of)}` : '';
+      while (track.children.length > parts) track.lastChild.remove();
+      while (track.children.length < parts) track.append(make('i'));
+      [...track.children].forEach((x, i) => {
+        x.className = i + 1 < at ? 'past' : i + 1 === at ? 'now' : '';
+        x.style.setProperty('--k', `${Math.round((100 * i) / parts)}%`);
+      });
+    } else bar.hidden = false;
+    track.hidden = v !== 'running' || !track.children.length;
   }
   /** What changes while nothing happens. */
   function time() {
-    const [a, b] = lineFor(task);
-    put(bold, a);
+    const [a, b] = lineFor(task), busy = began.get(id);
+    const end = task.kind === 'timer' && !task.live ? clock(task.timer.ends ? task.timer.ends - Date.now() : task.timer.left) : chipFor(task);
+    put(over.firstChild, a);
+    put(spent, busy ? clock(Date.now() - busy) : '');
     put(rest, b);
-    line.hidden = !(a || b) || !!task.done;
+    put(when, end);
+    over.hidden = !a;
+    when.hidden = !end;
+    line.hidden = !b || !!task.done;
     line.classList.toggle('late', task.last?.how === 'missed' && !task.live);
-    words.setAttribute('aria-label', [task.title, `${a}${b}`, result.hidden ? '' : result.textContent, task.done ? '' : 'Edit'].filter(Boolean).join('. '));
+    words.setAttribute('aria-label', [task.title, a, end, b, task.on || task.done ? '' : 'Off', result.hidden ? '' : result.textContent, task.done ? '' : 'Edit'].filter(Boolean).join('. '));
     if (task.kind === 'timer') {
       const left = task.timer.ends ? task.timer.ends - Date.now() : task.timer.left;
       mark.firstChild.lastChild.style.strokeDashoffset = String(81.7 * (1 - Math.max(0, Math.min(1, left / task.timer.ms))));
@@ -217,7 +271,7 @@ function card(t) {
 function glide(change) {
   const box = $('scroll');
   const move = shown && !calm.matches;
-  const before = new Map(move ? [...document.querySelectorAll('.card, .gone')].map((el) => [el, el.getBoundingClientRect().top]) : []);
+  const before = new Map(move ? [...document.querySelectorAll('.card, .gone, .label')].filter((el) => el.offsetParent).map((el) => [el, el.getBoundingClientRect().top]) : []);
   const tall = box.offsetHeight;
   change();
   if (move) {
@@ -230,12 +284,22 @@ function glide(change) {
       };
     }
     for (const [el, top] of before) {
-      const by = el.isConnected ? top - el.getBoundingClientRect().top : 0;
+      const by = el.offsetParent ? top - el.getBoundingClientRect().top : 0;
       if (Math.abs(by) > 1 && el !== dragging?.el) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     }
   }
   edges();
 }
+
+const lists = {}; // the name of a group -> its list
+for (const [name, text] of Object.entries(GROUPS)) {
+  const id = `g-${name}`;
+  lists[name] = make('ul', { aria: { labelledby: id } });
+  const box = make('section', { className: 'group', hidden: true }, make('header', { className: 'label' }, make('h2', { id, textContent: text }), make('i', { aria: { hidden: 'true' } })), lists[name]);
+  box.dataset.group = name;
+  $('list').append(box);
+}
+lists.done = $('finished');
 
 function render() {
   if (dragging) return void (late = true);
@@ -249,8 +313,8 @@ function render() {
       cards.delete(id);
       if (editing?.id === id) editing = null;
     }
-    const open = [], past = [];
-    for (const t of items) {
+    const groups = Object.fromEntries(Object.keys(lists).map((name) => [name, []]));
+    for (const t of [...items].sort((a, b) => rankOf(a) - rankOf(b))) {
       let c = cards.get(t.id);
       if (c && c.shape !== shape(t) && editing?.id !== t.id) {
         c.el.remove();
@@ -258,22 +322,44 @@ function render() {
       }
       if (c) c.set(t);
       else cards.set(t.id, (c = card(t)));
-      (t.done ? past : open).push(c.el);
+      groups[groupOf(t)].push(c.el);
     }
+    const past = groups.done.length;
+    groups.done.splice(30);
     // The undo of a deleted card stands where the card was.
-    for (const g of gone.values()) open.splice(g.after ? open.findIndex((el) => el.dataset.id === g.after) + 1 : 0, 0, g.el);
-    arrange($('list'), open);
-    arrange($('finished'), past.slice(0, 30));
-    $('past').hidden = !past.length;
-    put($('pastTitle'), `Finished ${past.length > 1 ? past.length : ''}`.trim());
-    $('empty').hidden = items.length > 0 || gone.size > 0;
-    const n = items.filter((t) => t.on && !t.done).length;
-    $('count').hidden = !n;
-    put($('count'), String(n));
-    $('count').setAttribute('aria-label', plural(n, 'task'));
+    for (const g of gone.values()) groups[g.group].splice(groups[g.group].findIndex((el) => el.dataset.id === g.after) + 1, 0, g.el);
+    for (const [name, els] of Object.entries(groups)) {
+      arrange(lists[name], els);
+      const box = lists[name].closest('.group'), n = els.filter((el) => el.dataset.id).length;
+      box.hidden = !els.length;
+      put(box.querySelector('.label i'), n > 1 ? String(name === 'done' ? past : n) : '');
+    }
+    $('clear').hidden = !past;
+    // The next thing today is the one to look out for.
+    const next = items.filter((t) => groupOf(t) === 'today').sort((a, b) => a.next - b.next)[0]?.id;
+    for (const [id, c] of cards) c.el.classList.toggle('next', id === next);
+    const open = Object.entries(groups).some(([name, els]) => name !== 'done' && els.length);
+    $('empty').hidden = open;
+    $('empty').classList.toggle('done-all', !!past);
+    put($('emptyTitle'), past ? 'All done' : 'All clear');
+    put($('emptyText'), past ? 'Nothing else is on your list.' : 'Tell me what to remember, or what to do for you and when.');
   });
+  today();
   if (active && !document.activeElement?.closest?.('.card')) cards.get(active)?.words.focus();
   point();
+}
+/** The head: which day it is, and how far this day has come. Timers do not count, they are gone once they have rung. */
+function today() {
+  const now = Date.now(), from = dawn();
+  const left = items.filter((t) => t.kind !== 'timer' && ['now', 'today'].includes(groupOf(t))).length;
+  const did = items.filter((t) => (t.done ? t.done >= from : t.last?.how === 'done' && t.last.at >= from && !['now', 'today'].includes(groupOf(t)))).length;
+  const all = left + did, ring = $('ring');
+  put($('day'), day(now, { weekday: 'long' }));
+  put($('date'), [day(now, { month: 'long', day: 'numeric' }), left ? `${left} to go` : did ? 'all done today' : items.length ? 'nothing due today' : ''].filter(Boolean).join(' · '));
+  ring.className = `today ${all ? (left ? '' : 'full') : 'none'}`;
+  ring.style.setProperty('--part', all ? did / all : 0);
+  put($('share'), all ? `${did}/${all}` : '');
+  ring.setAttribute('aria-label', all ? `${did} of ${all} done today` : 'Nothing due today');
 }
 function arrange(ul, els) {
   els.forEach((el, i) => ul.children[i] !== el && ul.insertBefore(el, ul.children[i] || null));
@@ -303,14 +389,21 @@ function point(still = false) {
 
 function tick(t) {
   const c = cards.get(t.id);
-  c.el.classList.toggle('done', !t.done); // at once; the list follows when the tick has been seen
-  setTimeout(() => send('tick', { id: t.id, done: !t.done }), t.done || calm.matches ? 0 : 260);
+  // At once; the list follows when the tick has been seen.
+  if (t.done) c.el.classList.remove('done');
+  else c.el.classList.add('ticked');
+  c.el.querySelector('.mark').setAttribute('aria-checked', String(!t.done));
+  setTimeout(() => send('tick', { id: t.id, done: !t.done }), t.done || calm.matches ? 0 : 420);
   say(`${t.title}, ${t.done ? 'open again' : 'done'}`);
 }
 
+/** Where the undo of a card belongs. */
+const whereIs = (id) => {
+  const el = cards.get(id)?.el;
+  return { group: el?.closest('.group')?.dataset.group || 'whenever', after: el?.previousElementSibling?.dataset.id || '' };
+};
 function remove(t) {
   const el = cards.get(t.id)?.el;
-  const before = el?.previousElementSibling;
   const undo = make('button', { type: 'button', className: 'link', textContent: 'Undo', aria: { label: `Undo, bring back ${t.title}` }, onclick: () => {
     gone.delete(t.id);
     fresh.add(t.id);
@@ -322,8 +415,7 @@ function remove(t) {
     gone.delete(t.id);
     render();
   };
-  if (!t.done) gone.set(t.id, { el: row, after: before?.dataset.id || '' });
-  else gone.set(t.id, { el: row, after: $('list').lastElementChild?.dataset.id || '' });
+  gone.set(t.id, { el: row, ...whereIs(t.id) });
   const keys = el?.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
   items = items.filter((x) => x.id !== t.id);
   send('remove', { id: t.id });
@@ -334,12 +426,17 @@ function remove(t) {
 
 // ---------------------------------------------------------- another order ---
 function shift(id, step) {
-  const open = items.filter((t) => !t.done);
+  const own = items.find((t) => t.id === id), open = items.filter((t) => alike(t, own));
   const from = open.findIndex((t) => t.id === id), to = from + step;
   if (to < 0 || to >= open.length) return say(step < 0 ? 'Already at the top' : 'Already at the bottom');
-  place(id, step < 0 ? open[to].id : open[to + 1]?.id || null);
+  place(id, step < 0 ? open[to].id : after(open[to].id, id));
   say(`${open[from].title}, ${to + 1} of ${open.length}`);
 }
+/** The one that follows this one in the whole list, without the one that is being moved. */
+const after = (id, moved) => {
+  const rest = items.filter((t) => t.id !== moved);
+  return rest[rest.findIndex((t) => t.id === id) + 1]?.id || null;
+};
 function place(id, before) {
   const t = items.find((x) => x.id === id);
   items = items.filter((x) => x !== t);
@@ -349,14 +446,15 @@ function place(id, before) {
   render();
 }
 
-/** Picks a card up by its grip; the others make room under it. */
+/** Picks a card up by its grip; the others make room under it. It stays in its group, as that comes from its time. */
 function lift(e, el, grip) {
   if (e.button) return;
   e.preventDefault();
   const box = $('scroll');
-  const all = [...$('list').querySelectorAll('.card')];
+  const ul = el.parentNode, own = items.find((t) => t.id === el.dataset.id);
+  const all = [...ul.querySelectorAll('.card')].filter((x) => alike(items.find((t) => t.id === x.dataset.id), own));
   const from = all.indexOf(el), tops = all.map((x) => x.offsetTop), talls = all.map((x) => x.offsetHeight);
-  const step = el.offsetHeight + 6, y0 = e.clientY, s0 = box.scrollTop;
+  const step = el.offsetHeight + (parseFloat(getComputedStyle(ul).rowGap) || 0), y0 = e.clientY, s0 = box.scrollTop;
   let to = from, y = y0, frame;
   grip.setPointerCapture(e.pointerId);
   dragging = { el };
@@ -387,10 +485,8 @@ function lift(e, el, grip) {
     if (!cancelled && to !== from) {
       const rest = all.filter((x) => x !== el);
       rest.splice(to, 0, el);
-      const before = rest[to + 1]?.dataset.id || null;
       const was = calm.matches;
-      arrange($('list'), rest);
-      place(el.dataset.id, before);
+      place(el.dataset.id, rest[to + 1]?.dataset.id || after(rest[to - 1].dataset.id, el.dataset.id));
       if (!was) for (const x of all) {
         const by = now.get(x) - x.getBoundingClientRect().top;
         x.getAnimations().filter((a) => !(a instanceof CSSAnimation)).forEach((a) => a.cancel());
@@ -431,7 +527,7 @@ function edit(id) {
     title,
     make('label', {}, make('span', {}, t.kind === 'timer' ? 'How long' : 'When', means), when),
     doesBox,
-    make('div', { className: 'foot' }, let_, make('span', { className: 'gap' }), make('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: () => close(false) }), make('button', { className: 'pill save', textContent: 'Save' })));
+    make('div', { className: 'foot' }, let_, make('span', { className: 'gap' }), make('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: () => close(false) }), make('button', { className: 'save', textContent: 'Save' })));
   form.onkeydown = (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -504,12 +600,12 @@ $('add').onsubmit = (e) => {
   $('add').classList.remove('typed');
   tell('');
 };
-const IDEAS = ['Remind me to call Sam at 3', 'Every weekday at 9, check my email', 'Set a timer for 10 minutes'];
-$('ideas').replaceChildren(...IDEAS.map((text) => make('button', { type: 'button', textContent: text, onclick: () => {
+const IDEAS = [['bell', 'Remind me to call Sam at 3'], ['spark', 'Every weekday at 9, check my email'], ['clock', 'Set a timer for 10 minutes']];
+$('ideas').replaceChildren(...IDEAS.map(([sign, text]) => make('button', { type: 'button', onclick: () => {
   $('text').value = text;
   typeInto($('text'));
   $('text').oninput();
-} })));
+} }, icon(sign), make('span', { textContent: text }))));
 
 // ------------------------------------------------------------------- sound ---
 let audio;
@@ -618,8 +714,15 @@ const pinned = (yes) => {
   $('pin').title = yes ? 'Let it close by itself' : 'Keep it open';
   $('pin').setAttribute('aria-label', 'Keep it open');
 };
+let heard = false; // the list has come at least once
 on('list', (l) => {
+  const first = !heard;
+  heard = true;
   ({ items, h12 } = l);
+  for (const t of items) {
+    if (!['running', 'asking'].includes(t.live?.state)) began.delete(t.id);
+    else if (!began.has(t.id)) began.set(t.id, first ? 0 : Date.now());
+  }
   // What comes back needs no undo any more.
   for (const t of items) gone.delete(t.id);
   pinned(l.pinned);
@@ -636,6 +739,7 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
   const pulse = () => cards.forEach((c) => c.time());
   beat = setInterval(pulse, 1000);
   pulse();
+  today();
   report();
   if (opening) {
     $('scroll').scrollTop = 0;
@@ -696,8 +800,7 @@ on('gone', ({ ids, text }) => {
     render();
   } });
   const el = make('li', { className: 'gone' }, make('span', { textContent: text }), undo, line);
-  const at = items.findIndex((t) => t.id === key);
-  gone.set(key, { el, after: (items[at]?.done ? $('list').lastElementChild?.dataset.id : items[at - 1]?.id) || '' });
+  gone.set(key, { el, ...whereIs(key) });
   items = items.filter((t) => !ids.includes(t.id));
   render();
   say(`${text}. You can undo that for five seconds.`);

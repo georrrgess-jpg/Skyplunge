@@ -167,26 +167,31 @@ export function cards(ctx) {
 
 // ------------------------------------------------------------------------- the weather ---
 const CLOUD = 'M20 45a10 10 0 0 1 .8-19.900 14 14 0 0 1 27-1.300A11 11 0 0 1 47 45z';
+let skies = 0;
 /** A small picture of the sky, by the names of ../../main/weather.js. */
 export function skyPicture(name) {
-  const [kind, night] = String(name).split('-'), all = [];
+  const [kind, night] = String(name).split('-'), all = [], id = `sky${skies++}`, own = (part) => `url(#${id}${part})`;
+  const shade = (part, tag, set, ...stops) => svg(tag, { id: `${id}${part}`, ...set }, ...stops.map(([offset, colour]) => svg('stop', { offset, 'stop-color': colour })));
+  const defs = svg('defs', {}, shade('s', 'radialGradient', { cx: 0.36, cy: 0.3, r: 0.8 }, [0, '#fff6cf'], [0.5, '#ffd052'], [1, '#ff9d2b']), shade('m', 'linearGradient', { x1: 0, y1: 0, x2: 1, y2: 1 }, [0, '#fffdf2'], [1, '#bdb2f0']),
+    shade('p', 'linearGradient', { x1: 0, y1: 0, x2: 0, y2: 1 }, [0.1, '#ffffff'], [1, '#c9d8f0']), shade('b', 'linearGradient', { x1: 0, y1: 0, x2: 0, y2: 1 }, [0, '#dfe8f7'], [1, '#93a9cd']));
   if (kind === 'clear' || kind === 'partly') {
-    const [cx, cy, r] = kind === 'clear' ? [32, 32, 13] : [24, 22, 9];
-    if (night) all.push(svg('path', { class: 'moon', d: `M${cx + r * 0.9} ${cy + r * 0.5}A${r} ${r} 0 1 1 ${cx - r * 0.2} ${cy - r}a${r * 0.82} ${r * 0.82} 0 0 0 ${r * 1.1} ${r * 1.5}z` }));
+    const [cx, cy, r] = kind === 'clear' ? [32, 32, 14] : [41, 21, 11];
+    if (night) all.push(svg('path', { class: 'moon', fill: own('m'), d: `M${cx + r * 0.9} ${cy + r * 0.5}A${r} ${r} 0 1 1 ${cx - r * 0.2} ${cy - r}a${r * 0.82} ${r * 0.82} 0 0 0 ${r * 1.1} ${r * 1.5}z` }));
     else {
-      all.push(svg('circle', { class: 'sun', cx, cy, r }));
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4, from = r + 4.5, to = r + 9;
+      all.push(svg('circle', { class: 'halo', cx, cy, r: r + 5 }), svg('circle', { class: 'sun', fill: own('s'), cx, cy, r }));
+      if (kind === 'clear') for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6, from = r + 7.5, to = r + (i % 2 ? 9.5 : 12);
         all.push(svg('line', { class: 'ray', x1: cx + Math.cos(a) * from, y1: cy + Math.sin(a) * from, x2: cx + Math.cos(a) * to, y2: cy + Math.sin(a) * to }));
       }
     }
   }
-  if (kind !== 'clear') all.push(svg('path', { class: 'puff', d: CLOUD }));
+  if (!['clear', 'partly'].includes(kind)) all.push(svg('path', { class: 'behind', fill: own('b'), d: CLOUD, transform: 'translate(20 -1) scale(0.74)' })); // a second one gives it depth
+  if (kind !== 'clear') all.push(svg('path', { class: 'puff', fill: own('p'), d: CLOUD }));
   if (kind === 'fog') all.push(svg('line', { class: 'mist', x1: 16, y1: 51, x2: 48, y2: 51 }), svg('line', { class: 'mist', x1: 22, y1: 57, x2: 42, y2: 57 }));
   if (['rain', 'storm'].includes(kind)) for (const x of kind === 'storm' ? [20, 46] : [22, 33, 44]) all.push(svg('line', { class: 'drop', x1: x + 1.5, y1: 49, x2: x - 1.5, y2: 57 }));
   if (kind === 'snow') for (const [x, y] of [[22, 51], [33, 55], [44, 51]]) all.push(svg('circle', { class: 'flake', cx: x, cy: y, r: 2.2 }));
   if (kind === 'storm') all.push(svg('path', { class: 'bolt', d: 'M35 40l-7 11h5l-2 9 8-12h-5l3-8z' }));
-  return svg('svg', { viewBox: '0 0 64 64', class: 'w-skypic', 'aria-hidden': 'true' }, ...all);
+  return svg('svg', { viewBox: '0 0 64 64', class: 'w-skypic', 'aria-hidden': 'true' }, defs, ...all);
 }
 export function weather() {
   const pic = h('div', { class: 'w-pic' }), temp = h('b', { class: 'w-huge' }), hilo = h('span', { class: 'w-sub' }), place = h('span', { class: 'w-words' }), wet = h('span', { class: 'w-sub' }), none = h('p', { class: 'w-note' }, 'Looking at the sky…');
@@ -197,6 +202,7 @@ export function weather() {
     all.hidden = !c;
     put(none, failed ? 'The forecast did not come through. I’ll try again.' : 'Looking at the sky…');
     if (!c) return;
+    all.dataset.sky = c.icon;
     pic.replaceChildren(skyPicture(c.icon));
     put(temp, `${c.temp}°`);
     put(hilo, `${c.hi}° / ${c.lo}°`);

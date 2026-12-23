@@ -57,6 +57,16 @@ class Purse {
   }
 }
 
+/** The seven days up to today, by the user's own clock: what was spent on each, and how many jobs were done when that is known. */
+function week(days, jobs = null, at = Date.now()) {
+  const done = {};
+  for (const j of jobs || []) if (!j.running) done[dayKey(j.at)] = (done[dayKey(j.at)] || 0) + 1;
+  return Array.from({ length: 7 }, (_, i) => {
+    const noon = new Date(at).setHours(12, 0, 0, 0), day = dayKey(new Date(noon).setDate(new Date(noon).getDate() - 6 + i));
+    return { day, usd: days[day] || 0, jobs: jobs && (done[day] || 0) };
+  });
+}
+
 /** Today's tasks in the order they come up: what is going on, what has a time, then what is only to be done. */
 function today(tasks, at = Date.now()) {
   const end = new Date(at).setHours(24, 0, 0, 0);
@@ -84,6 +94,7 @@ module.exports = (ctx) => {
   };
   talk.on('state', (s) => {
     state = s;
+    if (s.state === 'off') now = null;
     home.tell('home', s);
   });
   talk.on('cost', (usd) => {
@@ -92,13 +103,28 @@ module.exports = (ctx) => {
   });
   ctx.onSettings(changed);
 
+  // The job he is on, for the line below the list of pages and the card on the start page.
+  let now = null, others = [];
+  const present = () => (now || others.length ? { ...now, usd: now ? Math.max(0, purse.last - now.paid) : 0, others } : null);
+  const working = () => {
+    home.tell('home', { now: present() });
+    changed();
+  };
+  agent.on('begin', ({ text } = {}) => {
+    now = { title: talk.jobs?.current?.title || String(text || '').slice(0, 120), since: Date.now(), paid: purse.last, plan: null };
+    working();
+  });
+  agent.on('finished', () => ((now = null), working()));
+  talk.on('plan', (plan) => now && ((now.plan = plan && { steps: plan.steps, at: plan.at }), working()));
+  talk.on('jobs', (list) => ((others = (Array.isArray(list) ? list : list?.items || []).filter((j) => ['waiting', 'background'].includes(j.state)).map(({ id, title, state }) => ({ id, title, state }))), working()));
+
   // Without the history page there is at least what was asked since he was started.
   const lately = [];
   agent.on('begin', ({ text }) => text && lately.unshift({ text, at: Date.now(), said: '' }) && lately.splice(6));
   talk.on('caption', (c) => c.kind === 'done' && c.text && lately[0] && !lately[0].said && (lately[0].said = c.text));
 
-  async function jobs() {
-    const kept = await ask('history', 'list');
+  async function jobs(kept) {
+    kept ??= await ask('history', 'list');
     if (!Array.isArray(kept?.jobs)) return lately;
     return kept.jobs.slice(0, 5).map((j) => ({ id: j.id, text: j.text, at: j.at, said: j.did?.length ? j.did.join('. ') : j.said, undo: !!j.undo && !j.running, running: !!j.running }));
   }
@@ -135,10 +161,13 @@ module.exports = (ctx) => {
   };
   home.page('start', {
     state: () => state,
+    now: present,
     async view() {
+      const kept = (await ask('history', 'list')) || {};
       return {
         ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
-        spent: purse.view(), limit: settings.get('budget'), jobs: await jobs(), hints: await hints(),
+        spent: purse.view(), limit: settings.get('budget'), jobs: await jobs(kept), hints: await hints(), now: present(),
+        week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
         tasks: today(ctx.parts.tasks?.list?.() || []),
       };
     },
@@ -208,4 +237,4 @@ module.exports = (ctx) => {
   ctx.onQuit(() => purse.timer && purse.save());
   return { run, jobs };
 };
-Object.assign(module.exports, { Purse, today, filled });
+Object.assign(module.exports, { Purse, today, week, filled });

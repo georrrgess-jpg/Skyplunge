@@ -69,20 +69,16 @@ export async function mount(el, { call, on, ui }) {
 
   function jobRow(job) {
     const what = job.did.length ? job.did.join('. ') : job.said || 'Nothing that changed anything';
-    const facts = [clock(job.at), job.scheduled && 'from your task list', job.cost && (job.cost === 'free' ? 'free' : `cost ${job.cost}`), ENDED[job.outcome], job.undone > 0 && !job.undo && 'taken back', job.running && 'still on it'].filter(Boolean).join(' · ');
+    const facts = [job.scheduled && 'from your task list', job.cost && (job.cost === 'free' ? 'free' : `cost ${job.cost}`), ENDED[job.outcome], job.undone > 0 && !job.undo && 'taken back', job.running && 'still on it'].filter(Boolean).join(' · ');
     const redo = !job.undo && job.redo;
-    const r = row({
-      mark: icon(...(job.undone && !job.undo ? BACK : job.instant ? FLASH : job.outcome === 'done' ? TICK : CLOCK)), title: job.text || 'Something you asked for', sub: what,
-      acts: job.running ? [] : [(job.undo || redo) && button(redo ? 'Redo' : 'Undo', () => look(job, redo))].filter(Boolean),
-    });
-    r.querySelector('.grow').append(h('div', { class: 'sub' }, facts));
-    return open?.id === job.id ? [r, ...panel(job)] : [r];
+    const r = row({ title: job.text || 'Something you asked for', sub: [what, facts].filter(Boolean).join('  ·  '), acts: job.running ? [] : [(job.undo || redo) && button(redo ? 'Redo' : 'Undo', () => look(job, redo))].filter(Boolean) });
+    return h('article', { class: 'moment' }, h('time', {}, clock(job.at)), h('span', { class: 'mark' }, icon(...(job.undone && !job.undo ? BACK : job.instant ? FLASH : job.outcome === 'done' ? TICK : CLOCK))), h('div', { class: 'card' }, r, ...(open?.id === job.id ? panel(job) : [])));
   }
 
   async function show() {
     const { days, bytes, jobs } = await call('list');
     const groups = new Map();
-    for (const job of jobs) groups.set(dayOf(job.at), [...(groups.get(dayOf(job.at)) || []), ...jobRow(job)]);
+    for (const job of jobs) groups.set(dayOf(job.at), [...(groups.get(dayOf(job.at)) || []), jobRow(job)]);
     const keep = h('select', { class: 'input', 'aria-label': 'How long to keep this', onchange: (e) => call('keep', { days: Number(e.target.value) }).then(show, failed) }, ...KEEP.map(([n, t]) => h('option', { value: String(n), selected: n === days }, t)));
     const clear = button(sure ? 'Yes, clear it all' : 'Clear', () => {
       if (!sure) {
@@ -94,7 +90,7 @@ export async function mount(el, { call, on, ui }) {
       return call('clear').then(() => (toast('The history is empty.'), show()), failed);
     }, 'danger');
     body.replaceChildren(
-      ...(groups.size ? [...groups].map(([day, rows]) => group(day, ...rows)) : [group('', empty('Nothing here yet', 'Ask me to do something, and it will show up here with a way back.', { mark: icon(...ICONS.undo) }))]),
+      ...(groups.size ? [...groups].map(([day, all]) => h('section', { class: 'group day' }, h('h2', {}, day, h('small', {}, all.length === 1 ? 'One thing' : `${all.length} things`)), ...all)) : [group('', empty('Nothing here yet', 'Ask me to do something, and it will show up here with a way back.', { mark: icon(...ICONS.undo) }))]),
       group('What is kept',
         row({ mark: icon(...ICONS.lock), title: 'Keep this history', sub: days ? `What you asked, which files changed, and copies of documents from before I changed them.${room(bytes)}` : 'Nothing is written down. I only know what I did until I am closed, and I make no copies of documents.', acts: [keep] }),
         row({ mark: icon(...ICONS.bin), title: 'Clear the history', sub: 'After this, nothing in it can be taken back. Your files stay as they are.', acts: [jobs.length > 0 && clear].filter(Boolean) })),

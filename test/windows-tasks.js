@@ -81,10 +81,11 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   await click();
   check('a click on its switch turns the task off', await until(() => !mine('Open the weather').on), `on: ${mine('Open the weather').on}`);
   check('...and still takes the keyboard from nobody', input.foreground() === before, input.foregroundTitle());
+  parts.tasks.add({ title: 'Buy stamps' });
   parts.tasks.add({ title: 'Water the plants' });
   await sleep(700);
   const order = () => list.open().filter((t) => !theirs.has(t.id)).map((t) => t.title).join(', '), was = order();
-  const [low, high] = was.startsWith('Call Sam') ? ['Water the plants', 'Call Sam'] : ['Call Sam', 'Water the plants'];
+  const [low, high] = ['Buy stamps', 'Water the plants']; // the newest stands on top; both are in the group without a time, and a card stays in its group
   await goTo(`${card(low)} .words`); // the grip shows when the mouse is on the card
   const [gx, gy] = await page(`(() => { const r = document.querySelector(${JSON.stringify(card(low))}).querySelector('.extras').lastElementChild.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   const [, ty] = await spotOf(card(high));

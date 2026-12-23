@@ -1,32 +1,35 @@
 /* The settings page of Bob's window: rows as in home/kit.css, and the few things only this page has. */
 #settings .page-head { margin-bottom: 0; }
-/* Finding one stays at hand all the way down. */
-.tools { position: sticky; top: -40px; /* up into the room above the page */ z-index: 2; margin: 0 -8px 20px; padding: 16px 8px 12px; background: linear-gradient(var(--sheet) calc(100% - 10px), transparent); }
-#find { height: 42px; }
+/* Finding one stays at hand all the way down, on a slip of glass of its own. */
+.tools { position: sticky; top: -32px; z-index: 2; margin: 14px 0 32px; padding: 10px; border-radius: 20px; background: var(--slip); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-2), var(--slip-fall); }
+:root { --slip-fall: 0 18px 34px -22px rgba(0, 0, 0, 0.7); --slip: linear-gradient(180deg, #282a33, #202229); }
+:root[data-look='light'] { --slip-fall: 0 14px 28px -20px rgba(30, 32, 44, 0.32); --slip: #ffffff; }
+#find { height: 44px; border-radius: 13px; }
 #settings ::-webkit-search-cancel-button { filter: grayscale(1); }
-#jump { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px -6px 0; }
-#jump a { padding: 5px 10px; border-radius: 9px; font-size: 13px; font-weight: 500; line-height: 20px; color: var(--dust); text-decoration: none; cursor: pointer; transition: background 0.12s, color 0.12s; }
+#jump { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px 0 0; }
+#jump a { padding: 5px 11px; border-radius: 10px; font-size: 13px; font-weight: 550; line-height: 20px; color: var(--dust); text-decoration: none; cursor: pointer; transition: background 0.12s, color 0.12s; }
 #jump a:hover { background: var(--fill); color: var(--cream); }
-#jump a[aria-current] { color: var(--cream); background: var(--fill-2); }
+#jump a[aria-current] { color: var(--cream); background: var(--fill-3); }
 #jump a:active { background: var(--fill-3); }
-#none { margin: 16px 4px; }
-#settings section { margin-bottom: 32px; scroll-margin-top: 122px; }
-#settings section > h2 svg { width: 19px; height: 19px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#settings section > h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 20px; margin: 0 4px 10px; display: flex; align-items: center; gap: 9px; }
+#none { margin: 14px 8px 6px; }
+#settings section { margin-bottom: 40px; scroll-margin-top: 100px; }
+#settings section > h2 { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; line-height: 24px; margin: 0 2px 14px; display: flex; align-items: center; gap: 12px; }
+#settings section > h2 svg { width: 32px; height: 32px; flex: none; padding: 7px; border-radius: 10px; background: linear-gradient(180deg, color-mix(in srgb, var(--area) 20%, transparent), color-mix(in srgb, var(--area) 11%, transparent)); color: var(--area); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lead { display: none; }
-#version { padding: 0 4px; }
+#version { padding: 0 4px; text-align: center; }
 
-.line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 60px; padding: 11px 0; font-weight: 500; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; padding: 13px 0; font-weight: 550; letter-spacing: -0.006em; }
 .line + .line, .line + .stack, #wakeTry + .line, .stage + .line, .themes + .later { border-top: 1px solid var(--line); }
-.line small { display: block; max-width: 56ch; margin-top: 2px; font-size: 13px; line-height: 19px; font-weight: 450; color: var(--dust); text-wrap: pretty; }
+.line small { display: block; max-width: 56ch; margin-top: 2px; font-size: 13px; line-height: 19px; font-weight: 450; letter-spacing: 0; color: var(--dust); text-wrap: pretty; }
 .line > .input { width: 220px; flex: none; }
 .line > .btn { min-width: 120px; }
-.stack { display: block; padding: 15px 0 16px; font-weight: 500; }
+.stack { display: block; padding: 17px 0 18px; font-weight: 550; }
 .stack .input { margin-top: 10px; }
-.field { display: flex; gap: 8px; padding-top: 14px; }
+.stack .note { font-weight: 450; letter-spacing: 0; }
+.field { display: flex; gap: 8px; padding-top: 16px; }
 .field .input { flex: 1; min-width: 0; }
-.field .btn { height: 38px; }
-#keyNote { margin: 10px 0 14px; }
+.field .btn { height: 40px; }
+#keyNote { margin: 12px 0 16px; }
 .aside { display: flex; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
 .aside svg { width: 18px; height: 18px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -34,14 +37,14 @@
 .money .input { width: 96px; color: var(--cream); }
 
 /* Each choice is Bob himself in that light. */
-.themes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 12px 0; margin: 0 -8px; }
-.themes button { display: grid; justify-items: center; gap: 2px; padding: 8px 0 9px; border-radius: 14px; font-size: 13px; font-weight: 500; color: var(--dust); transition: background 0.12s, color 0.12s; }
+.themes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 14px 0; margin: 0 -8px; }
+.themes button { display: grid; justify-items: center; gap: 2px; padding: 10px 0 11px; border-radius: 16px; font-size: 13px; font-weight: 550; color: var(--dust); transition: background 0.12s, color 0.12s; }
 .themes canvas { transition: scale 0.25s var(--spring); }
 .themes button:hover { color: var(--cream); }
 .themes button:hover canvas { scale: 1.06; }
-.themes button[aria-checked='true'] { background: var(--fill-2); color: var(--cream); }
+.themes button[aria-checked='true'] { background: linear-gradient(180deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--a) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 44%, transparent); color: var(--cream); font-weight: 640; }
 
-.stage { height: 112px; margin: 0 0 8px; border-radius: 12px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(#e6e8ee, #e6e8ee) 0 0 / 100% 22px no-repeat, #fbfbfd; box-shadow: inset 0 0 0 1px var(--line); }
+#stage { height: 124px; margin: 4px 0 10px; border-radius: 14px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(#e6e8ee, #e6e8ee) 0 0 / 100% 22px no-repeat, #fbfbfd; box-shadow: inset 0 0 0 1px var(--line); }
 .sample { position: relative; margin-top: 18px; padding: 0.5em 0.9em 0.55em; border-radius: 1.1em; font-family: var(--round); font-weight: 850; line-height: 1.2; white-space: nowrap; color: var(--on); background: linear-gradient(135deg, color-mix(in srgb, var(--fill) 72%, white), var(--fill) 60%); box-shadow: 0 0 0 3px #fff, 0 10px 20px -6px rgba(24, 6, 44, 0.45); }
 .range { display: flex; align-items: center; gap: 12px; flex: none; }
 .range i { font-style: normal; font-weight: 600; }
@@ -58,11 +61,11 @@ input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring)
 .inks button[aria-pressed='true'] { outline: 2px solid var(--cream); outline-offset: 2px; }
 
 /* Only what was looked for */
-.finding #settings section:not(:has(.hit)), .finding .miss, .finding #jump { display: none; }
+.finding #settings section:not(:has(.hit)), .finding .miss, .finding #jump { display: none !important; }
 .finding .line, .finding .stack, .finding .later { border-top-color: transparent !important; }
 
 @media (max-width: 860px) {
-  .tools { top: -28px; }
+  .tools { top: -22px; }
 }
 @media (max-width: 760px) {
   #jump { flex-wrap: nowrap; overflow-x: auto; }

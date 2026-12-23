@@ -1,37 +1,48 @@
 /* The hologram: a model in light above the desktop. It is always dark, whatever the look of Windows. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
-#holo { position: absolute; inset: 0; opacity: 0; transition: opacity 0.45s; color: #f3f5fb; }
+#holo {
+  /* The glass of the dark look, as this stays dark when the rest is light */
+  --night: linear-gradient(180deg, #20222b, #14151b 60%, #0f1015); --edge: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0.06) 66%, rgba(255, 255, 255, 0.1));
+  --say: 'Onest', 'Segoe UI Variable Text', 'Segoe UI', sans-serif; --lamp: color-mix(in srgb, var(--bob) 62%, white);
+  position: absolute; inset: 0; opacity: 0; transition: opacity 0.45s; color: #f6f5f2;
+}
 #holo[hidden] { display: none; }
 #holo.on { opacity: 1; }
-#dusk { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(7, 9, 20, 0.9), rgba(7, 9, 20, 0.84) 45%, rgba(7, 9, 20, 0.52) 72%, rgba(7, 9, 20, 0)); }
+#dusk { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(8, 9, 16, 0.9), rgba(8, 9, 16, 0.84) 42%, rgba(8, 9, 16, 0.6) 62%, rgba(8, 9, 16, 0.26) 80%, rgba(8, 9, 16, 0.07) 92%, rgba(8, 9, 16, 0)); }
 #space { position: absolute; cursor: grab; touch-action: none; }
 #space.held { cursor: grabbing; }
 #space.part { cursor: pointer; }
 #lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#lines path { fill: none; stroke: color-mix(in srgb, var(--bob) 55%, white); stroke-width: 1.2; opacity: 0.6; }
-#lines circle { fill: #fff; stroke: var(--bob); stroke-width: 1.5; }
+#lines path { fill: none; stroke: var(--lamp); stroke-width: 1; opacity: 0.55; }
+#lines circle { fill: #fff; stroke: color-mix(in srgb, var(--bob) 60%, transparent); stroke-width: 4; }
 #lines g { transition: opacity 0.25s; }
 #lines g.off { opacity: 0; }
-#lines g.on path { opacity: 1; stroke-width: 1.8; }
+#lines g.on path { opacity: 1; stroke-width: 1.5; }
 
-#signs button { position: absolute; left: 0; top: 0; max-width: 250px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 13px; background: rgba(13, 16, 30, 0.86); color: #f3f5fb; font: 600 14px/1.3 Nunito, sans-serif; text-align: left; transition: opacity 0.25s, border-color 0.2s, background 0.2s; cursor: pointer; }
+:is(#tools, #signs button)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--edge); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+#signs button { position: absolute; left: 0; top: 0; max-width: 260px; padding: 7px 13px; border-radius: 14px; background: rgba(20, 21, 28, 0.94); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); color: #f6f5f2; font: 600 13.5px/1.3 var(--say); letter-spacing: -0.01em; text-align: left; transition: opacity 0.25s, background 0.2s; cursor: pointer; }
 #signs button.off { opacity: 0; pointer-events: none; }
-#signs button:hover { border-color: var(--bob); }
-#signs button.on { border-color: var(--bob); background: rgba(20, 23, 42, 0.96); z-index: 2; }
-#signs button.near { padding: 2px 8px; border-radius: 9px; font-size: 12.5px; background: rgba(13, 16, 30, 0.62); border-color: transparent; }
-#signs button.near.on { padding: 6px 12px; background: rgba(20, 23, 42, 0.96); border-color: var(--bob); font-size: 14px; }
-#signs p { margin: 3px 0 1px; font-weight: 450; font-size: 13.5px; line-height: 1.42; color: #c9d0e2; }
+#signs button:hover::after { background: linear-gradient(100deg, var(--lamp), color-mix(in srgb, var(--bob) 40%, transparent)); }
+#signs button.on { z-index: 2; padding: 10px 15px 11px; border-radius: 16px; background: linear-gradient(100deg, color-mix(in srgb, var(--bob) 15%, transparent), transparent 70%), #16171e; }
+#signs button.on::after { background: linear-gradient(100deg, var(--lamp), color-mix(in srgb, var(--bob) 34%, transparent) 45%, rgba(255, 255, 255, 0.12)); }
+#signs button.near { padding: 3px 9px; border-radius: 10px; font-size: 12px; background: rgba(20, 21, 28, 0.76); box-shadow: none; }
+#signs button.near:not(.on, :hover)::after { opacity: 0.4; }
+#signs button.near.on { padding: 10px 15px 11px; border-radius: 16px; background: linear-gradient(100deg, color-mix(in srgb, var(--bob) 15%, transparent), transparent 70%), #16171e; font-size: 13.5px; }
+#signs p { margin: 4px 0 0; font-weight: 450; font-size: 13px; line-height: 1.45; letter-spacing: 0; color: #c3c6d0; text-wrap: pretty; }
 #signs p:empty { display: none; }
 
-#head { position: absolute; text-align: center; pointer-events: none; text-shadow: 0 1px 12px rgba(4, 6, 14, 0.9); }
-#head h1 { margin: 0; font: 750 25px/1.2 Nunito, sans-serif; letter-spacing: -0.015em; }
-#head p { max-width: 520px; margin: 5px auto 0; font: 500 14px/1.45 Nunito, sans-serif; color: #c3cbe0; text-wrap: balance; }
+#head { position: absolute; text-align: center; pointer-events: none; text-shadow: 0 1px 14px rgba(4, 6, 14, 0.95), 0 0 3px rgba(4, 6, 14, 0.7); }
+#head h1 { margin: 0; font: 680 30px/1.15 var(--say); letter-spacing: -0.03em; text-wrap: balance; }
+#head p { max-width: 520px; margin: 7px auto 0; font: 450 14px/1.5 var(--say); color: #ced1da; text-wrap: balance; }
 
-#tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border: 1px solid rgba(255, 255, 255, 0.13); border-radius: 18px; background: rgba(13, 16, 30, 0.92); transform: translateX(-50%); }
-#tools i { width: 1px; height: 20px; margin: 0 4px; background: rgba(255, 255, 255, 0.14); }
-#tools button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 9px; border: 0; border-radius: 12px; background: none; color: #d8deec; font: 600 13.5px Nunito, sans-serif; cursor: pointer; transition: background 0.12s; }
-#tools button:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
-#tools button[aria-pressed='true'] { background: color-mix(in srgb, var(--bob) 26%, transparent); color: #fff; }
+/* One bar of glass under it. What is on has his light in it. */
+#tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 19px; background: var(--night); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.75); transform: translateX(-50%); }
+#tools i { width: 1px; height: 18px; margin: 0 5px; background: rgba(255, 255, 255, 0.14); }
+#tools button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 36px; height: 36px; padding: 0 9px; border: 0; border-radius: 14px; background: none; color: #b4b8c3; font: 600 13px var(--say); letter-spacing: -0.005em; white-space: nowrap; cursor: pointer; transition: background 0.12s, color 0.12s, scale 0.2s var(--spring); }
+#tools button:has(span) { padding: 0 13px 0 10px; color: #f6f5f2; }
+#tools button:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+#tools button:active { scale: 0.95; }
+#tools button[aria-pressed='true'] { background: linear-gradient(120deg, color-mix(in srgb, var(--bob) 26%, transparent), color-mix(in srgb, var(--bob-2) 14%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 30%, transparent); color: var(--lamp); }
 #tools button[hidden] { display: none; }
 #tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-@media (prefers-reduced-motion: reduce) { #holo, #lines g, #signs button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #holo, #lines g, #signs button, #tools button { transition: none; } }

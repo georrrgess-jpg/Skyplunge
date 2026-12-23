@@ -92,7 +92,7 @@ function flow(paths, line, width, shape, seconds) {
   requestAnimationFrame(step);
 }
 
-const RIM = 2.4; // pixels of rim on each side
+const RIM = 1.8; // pixels of rim on each side
 
 /** Solid in a picture, see-through around something worth reading. It lies on the rim and under the ink. */
 const filled = (spec, d, g) => spec.fill && d && add('path', 'fill', { d, fill: colourOf(spec), 'fill-opacity': spec.label ? 0.24 : 1 }, g);
@@ -171,7 +171,7 @@ function arrange() {
     const d = i.spec.op === 'bubble' || apart ? tail({ w, h }, to, sizeOf(i.spec)) : '';
     if (!d) continue;
     const svg = document.createElementNS(NS, 'svg'), p = add('path', '', { d }, svg);
-    Object.assign(p.style, { fill: to.y < 0 ? 'var(--lit)' : 'var(--fill)', stroke: '#fff', strokeWidth: 6, strokeLinejoin: 'round', paintOrder: 'stroke' });
+    Object.assign(p.style, { fill: to.y < 0 ? 'var(--lit)' : 'var(--fill)', stroke: '#fff', strokeWidth: 4, strokeLinejoin: 'round', paintOrder: 'stroke' });
     el.append(svg);
   }
 }

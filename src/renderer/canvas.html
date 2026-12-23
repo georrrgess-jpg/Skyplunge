@@ -10,11 +10,12 @@
 <link rel="stylesheet" href="canvas-more.css">
 </head>
 <body>
-  <section id="board" class="panel" hidden>
+  <section id="board" class="panel rim" hidden>
     <header id="head" class="panel-head">
       <i class="grip" aria-hidden="true"></i>
       <span id="name"></span>
       <nav>
+        <div class="tools">
         <button class="icon-btn" data-do="out" title="Smaller" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
         <button id="percent" data-do="fit" title="Fit to the board">100%</button>
         <button class="icon-btn" data-do="in" title="Closer" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
@@ -23,7 +24,9 @@
         <button class="icon-btn" data-act="shelf" title="Your boards" aria-label="Your boards"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4.5v4h4M12 8v4.4l3 1.8"/></svg></button>
         <button class="icon-btn" data-act="look" title="Light or dark paper" aria-label="Light or dark paper"><svg viewBox="0 0 24 24"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg></button>
         <button class="icon-btn" id="save" data-do="ways" title="Save to Pictures" aria-label="Save to Pictures"><svg viewBox="0 0 24 24"><path d="M12 4.5v10M8 11l4 4 4-4M5 19.5h14"/></svg></button>
+        <i class="gap"></i>
         <button id="copy" data-act="copy" title="Copy as a picture"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5"/></svg><span>Copy</span></button>
+        </div>
         <button class="icon-btn" data-act="close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
       </nav>
     </header>
@@ -31,11 +34,11 @@
       <div id="view"><div id="layers"></div><canvas id="dry"></canvas><canvas id="wet"></canvas></div>
       <div id="wait" hidden><div class="aurora"><i></i><i></i><i></i></div><p id="waiting"></p></div>
       <div id="tip" hidden></div>
-      <div id="part" hidden><b></b><button data-ask="what"></button><button data-ask="deeper"></button></div>
+      <div id="part" class="rim" hidden><b></b><button data-ask="what"></button><button data-ask="deeper"></button></div>
     </div>
     <section id="talk" hidden></section>
     <footer id="actions" hidden></footer>
-    <div id="ways" hidden>
+    <div id="ways" class="rim" hidden>
       <button data-act="save">Picture <small>PNG</small></button>
       <button data-act="savepdf">Page to print <small>PDF</small></button>
       <button data-act="savehtml">Page that moves <small>HTML</small></button>

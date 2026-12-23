@@ -146,11 +146,17 @@ function list(ctx) {
 let rings = 0;
 function ring(size = 176) {
   const id = `ring${rings++}`, r = 80, round = 2 * Math.PI * r;
-  const lit = svg('circle', { cx: 92, cy: 92, r, class: 'lit', stroke: `url(#${id})`, 'stroke-dasharray': round, 'stroke-dashoffset': 0 });
+  const arc = (name) => svg('circle', { cx: 92, cy: 92, r, class: name, stroke: `url(#${id})`, 'stroke-dasharray': round, 'stroke-dashoffset': 0 });
+  const lit = arc('lit'), halo = arc('halo'), tip = svg('g', { class: 'tip' }, svg('circle', { cx: 92 + r, cy: 92, r: 1.9 })), sixth = (2 * Math.PI * 89.5) / 60;
   const el = svg('svg', { viewBox: '0 0 184 184', width: size, height: size, class: 'w-ring', 'aria-hidden': 'true' },
     svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, svg('stop', { offset: 0, class: 'c1' }), svg('stop', { offset: 0.55, class: 'c2' }), svg('stop', { offset: 1, class: 'c3' }))),
-    svg('circle', { cx: 92, cy: 92, r, class: 'dim' }), lit);
-  return { el, set: (part) => lit.setAttribute('stroke-dashoffset', String(round * (1 - Math.max(0, Math.min(1, part))))) };
+    svg('circle', { cx: 92, cy: 92, r: 89.5, class: 'ticks', 'stroke-dasharray': `1 ${sixth - 1}`, 'stroke-dashoffset': 0.5 }), svg('circle', { cx: 92, cy: 92, r, class: 'dim' }), halo, lit, tip);
+  return { el, set(part) {
+    const p = Math.max(0, Math.min(1, part)) || 0;
+    for (const c of [lit, halo]) c.setAttribute('stroke-dashoffset', String(round * (1 - p)));
+    tip.style.transform = `rotate(${p * 360}deg)`;
+    el.classList.toggle('none', !p);
+  } };
 }
 
 const pill = (text, onclick, cls = '') => h('button', { class: `w-pill ${cls}`.trim(), type: 'button', onclick }, text);
@@ -391,13 +397,23 @@ function clocks(ctx) {
     parts.forEach((fn) => fn(new Date()));
     return untilNext(60e3);
   };
+  const face = () => {
+    const hand = (y2) => svg('line', { x1: 20, y1: 20, x2: 20, y2 }), hour = hand(12.5), minute = hand(7.5);
+    const el = svg('svg', { viewBox: '0 0 40 40', class: 'w-dialet', 'aria-hidden': 'true' }, svg('circle', { cx: 20, cy: 20, r: 18.5 }), hour, minute, svg('circle', { cx: 20, cy: 20, r: 2, class: 'pin' }));
+    return { el, set(at) {
+      const min = at.getUTCHours() * 60 + at.getUTCMinutes();
+      hour.setAttribute('transform', `rotate(${min / 2} 20 20)`);
+      minute.setAttribute('transform', `rotate(${(min % 60) * 6} 20 20)`);
+      el.classList.toggle('day', min >= 360 && min < 1080);
+    } };
+  };
+  const wall = (z, now) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: z || undefined, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(now).map((x) => [x.type, Number(x.value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  };
   /** How far a zone is from here, in days and hours. */
   const away = (zone, now) => {
-    const at = (z) => {
-      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: z || undefined, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(now).map((x) => [x.type, Number(x.value)]));
-      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
-    };
-    const hours = (at(zone) - at('')) / 36e5, day = new Date(at(zone)).getUTCDate() !== new Date(at('')).getUTCDate() ? (hours > 0 ? 'Tomorrow, ' : 'Yesterday, ') : '';
+    const at = (z) => wall(z, now), hours = (at(zone) - at('')) / 36e5, day = new Date(at(zone)).getUTCDate() !== new Date(at('')).getUTCDate() ? (hours > 0 ? 'Tomorrow, ' : 'Yesterday, ') : '';
     return hours ? `${day}${Math.abs(hours)} h ${hours > 0 ? 'ahead' : 'behind'}` : 'Same time as here';
   };
   return { el, tick, set(w) {
@@ -405,14 +421,15 @@ function clocks(ctx) {
     const one = zones.length === 1;
     parts = [];
     el.replaceChildren(...zones.map((z) => {
-      const big = h('b', { class: one ? 'w-huge' : 'w-digits' }), half = h('small', {}), sub = h('span', { class: 'w-sub' }), form = there(z.zone);
+      const big = h('b', { class: one ? 'w-huge' : 'w-digits' }), half = h('small', {}), sub = h('span', { class: 'w-sub' }), form = there(z.zone), dial = !one && face();
       parts.push((now) => {
         const p = form.formatToParts(now), get = (type) => p.find((x) => x.type === type)?.value || '';
         put(big, `${get('hour')}:${get('minute')}`);
         put(half, get('dayPeriod'));
+        if (dial) dial.set(new Date(wall(z.zone, now)));
         put(sub, z.zone ? away(z.zone, now) : now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
       });
-      return h('div', { class: one ? 'w-round one' : 'w-zone' }, !one && h('span', { class: 'w-who' }, h('span', { class: 'w-words' }, z.name || 'Here'), sub), h('div', { class: 'w-time' }, big, half), one && sub);
+      return h('div', { class: one ? 'w-round one' : 'w-zone' }, dial && dial.el, !one && h('span', { class: 'w-who' }, h('span', { class: 'w-words' }, z.name || 'Here'), sub), h('div', { class: 'w-time' }, big, half), one && sub);
     }));
     tick();
   } };
@@ -505,6 +522,8 @@ function music(ctx) {
   return { el, set({ data: d }) {
     put(title, d.title || 'Nothing is playing');
     put(who, [d.artist, d.app].filter(Boolean).join(' · '));
+    // No cover comes with it, so every song gets colours of its own.
+    waves.style.setProperty('--turn', String(d.title ? ([...`${d.title}${d.artist || ''}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 130) - 65 : 0));
     el.classList.toggle('on', !!d.playing);
     hold.dataset.how = d.playing ? 'pause' : 'play';
     hold.replaceChildren(icon(hold.dataset.how));
@@ -519,18 +538,21 @@ export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 
 
 /** Dresses a card in a look: { colour, font, size, paper }. */
 export function dress(el, look, night = true) {
-  const s = el.style;
+  const s = el.style, paper = look.paper || (night ? 'dark' : 'light');
   if (look.colour) {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(look.colour.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)), light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    s.setProperty('--bob', look.colour);
-    s.setProperty('--bob-2', 'oklch(from var(--bob) calc(l - 0.06) c calc(h - 28))');
-    s.setProperty('--bob-3', 'oklch(from var(--bob) calc(l - 0.1) c calc(h - 58))');
-    s.setProperty('--on-bob', light > 0.2 ? '#17090f' : '#ffffff');
-  } else ['--bob', '--bob-2', '--bob-3', '--on-bob'].forEach((k) => s.removeProperty(k));
+    // White on white and black on black would leave nothing to see.
+    const worn = paper === 'light' && light > 0.8 ? '#3c3f49' : paper !== 'light' && paper !== 'colour' && light < 0.05 ? '#9094a0' : look.colour, dark = worn === look.colour ? light > 0.18 : light < 0.05;
+    s.setProperty('--bob', worn);
+    s.setProperty('--bob-2', 'oklch(from var(--bob) calc(l - 0.04) c calc(h - 18))');
+    s.setProperty('--bob-3', 'oklch(from var(--bob) calc(l - 0.07) c calc(h - 38))');
+    s.setProperty('--on-bob', dark ? '#17090f' : '#ffffff');
+    s.setProperty('--ground', dark ? 'var(--bob)' : 'color-mix(in oklab, var(--bob) 86%, black)'); // under white words when it is filled
+  } else ['--bob', '--bob-2', '--bob-3', '--on-bob', '--ground'].forEach((k) => s.removeProperty(k));
   el.dataset.font = look.font.startsWith('own:') ? 'own' : look.font;
   if (look.font.startsWith('own:')) s.setProperty('--hand', `"${look.font.slice(4).replace(/[^\w ]/g, '')}"`);
   else s.removeProperty('--hand');
   el.dataset.size = look.size;
-  el.dataset.paper = look.paper || (night ? 'dark' : 'light');
+  el.dataset.paper = paper;
   el.dataset.own = String(!look.paper);
 }

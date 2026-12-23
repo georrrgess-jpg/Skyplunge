@@ -23,9 +23,9 @@ export function icon(...paths) {
   return svg;
 }
 
-/** The head of a page, with its sign in front of a low sun. home.js knows which sign is whose. */
-export const scene = (sign) => [h('span', { class: 'sun', 'aria-hidden': 'true' }, icon(...sign)), h('i', { class: 'glitter' })];
-export const head = (title, text, sign) => h('header', { class: `page-head${sign ? ' sky-line' : ''}` }, h('h1', {}, title), text && h('p', {}, text), sign && scene(sign));
+/** The head of a page: its sign on a tile, and the aurora of its colours behind. home.js knows which sign is whose. */
+export const scene = (sign) => [h('span', { class: 'emblem', 'aria-hidden': 'true' }, icon(...sign)), h('i', { class: 'rays' })];
+export const head = (title, text, sign) => h('header', { class: `page-head${sign ? ' sky-line rim' : ''}` }, sign && scene(sign), h('h1', {}, title), text && h('p', {}, text));
 export const group = (title, ...children) => h('section', { class: 'group' }, title && h('h2', {}, title), h('div', { class: 'card' }, ...children));
 /** @param row { mark: icon, title, sub, acts: [elements] } */
 export const row = ({ mark, title, sub, acts = [] }) => h('div', { class: 'row' }, mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));
@@ -76,6 +76,19 @@ export function arrows(e) {
 /** An offer that can be waved away. */
 export const tile = ({ mark, title, text, act, onhide }) => h('div', { class: 'tile' }, h('span', { class: 'mark' }, mark), h('div', { class: 'title' }, title), h('p', {}, text), act,
   onhide && h('button', { class: 'icon-btn', title: 'Not for me', 'aria-label': `Hide: ${title}`, onclick: onhide }, icon('M7 7l10 10', 'M17 7L7 17')));
+
+/** How far a job with stages has come. @param plan { steps, at } */
+export const path = ({ steps: all, at }) => h('div', { class: 'path', role: 'img', 'aria-label': `Step ${at} of ${all.length}` }, ...all.map((_, i) => h('i', { class: i + 1 < at ? 'on' : i + 1 === at ? 'at' : '' })));
+
+/** Columns from one line up, for a few numbers in a row. The last one is now. @param list [{ name, long, value, text }] */
+export function columns(label, list) {
+  const most = Math.max(...list.map((x) => x.value)), top = list.findLastIndex((x) => x.value === most);
+  return h('div', { class: 'cols', role: 'img', 'aria-label': `${label}: ${list.map((x) => `${x.long} ${x.text}`).join(', ')}` }, ...list.map((x, i) => {
+    const bar = h('i', { class: x.value > 0 ? '' : 'none' });
+    bar.style.height = `${x.value > 0 ? Math.max(6, (x.value / most) * 100) : 0}%`;
+    return h('div', { class: `col${i === list.length - 1 ? ' now' : ''}${i === top && x.value > 0 ? ' top' : ''}` }, h('div', { class: 'track' }, bar, h('b', {}, x.text)), h('span', {}, x.name));
+  }));
+}
 
 let hiding;
 export function toast(text) {

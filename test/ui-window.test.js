@@ -135,6 +135,41 @@ test('today holds what is going on, what still comes today and what has no time,
   assert.deepStrictEqual(today(list, now).map((x) => x.id), ['now', 'soon', 'later', 'list']);
 });
 
+test('the week on the start page is seven days up to today, and knows no jobs when they are not kept that long', async (t) => {
+  const { week } = require('../src/main/parts/start');
+  const noon = new Date(2026, 5, 10, 12).getTime(), day = 864e5;
+  const got = week({ '2026-06-10': 0.02, '2026-06-04': 0.5, '2026-06-03': 9 }, [{ at: noon }, { at: noon - 3600e3 }, { at: noon - day }, { at: noon, running: true }, { at: noon - 9 * day }], noon);
+  assert.deepStrictEqual(got.map((x) => x.day), ['04', '05', '06', '07', '08', '09', '10'].map((d) => `2026-06-${d}`));
+  assert.deepStrictEqual([got[0].usd, got[6].usd, got.map((x) => x.jobs)], [0.5, 0.02, [0, 0, 0, 0, 0, 1, 2]]);
+  assert.strictEqual(week({}, null, noon)[6].jobs, null);
+  const page = (days) => part(t, { pages: { history: { list: () => ({ days, jobs: [{ id: 1, at: Date.now(), text: 'a', did: [] }] }) } } }).page('start', 'view');
+  assert.deepStrictEqual([(await page(7)).week[6].jobs, (await page(1)).week[6].jobs], [1, null]);
+});
+
+test('the window hears of the job he is on, how far it is and what it cost, and that it is over', async (t) => {
+  const p = part(t), now = () => p.page('start', 'now');
+  assert.strictEqual(now(), null);
+  p.talk.emit('cost', 0.05);
+  p.agent.emit('begin', { text: 'Find a flight' });
+  p.talk.emit('plan', { steps: ['Look', 'Book'], at: 2 });
+  p.talk.emit('cost', 0.08);
+  p.talk.emit('jobs', { items: [{ id: 1, title: 'Find a flight', state: 'running' }, { id: 2, title: 'Write to Ana', state: 'waiting' }] });
+  const { title, plan, usd, others } = now();
+  assert.deepStrictEqual([title, plan, usd.toFixed(2), others], ['Find a flight', { steps: ['Look', 'Book'], at: 2 }, '0.03', [{ id: 2, title: 'Write to Ana', state: 'waiting' }]]);
+  assert.strictEqual(p.log.findLast(([c, page]) => c === 'tell' && page === 'home')[2].now.title, 'Find a flight');
+  p.talk.emit('jobs', { items: [] });
+  p.agent.emit('finished');
+  assert.strictEqual(now(), null);
+});
+
+test('Ctrl+K finds by the beginning of a name first, then by what else it is called', async () => {
+  const { rank } = await load('home/find.js');
+  const list = [{ text: 'Mouse speed', words: 'pointer cursor' }, { text: 'Your files', words: 'documents mouse' }, { text: 'Share the mouse' }, { text: 'What I’ve learned' }];
+  assert.deepStrictEqual(rank(list, 'mouse').map((x) => x.text), ['Mouse speed', 'Share the mouse', 'Your files']);
+  assert.deepStrictEqual(rank(list, "i've").map((x) => x.text), ['What I’ve learned'], 'whatever apostrophe is typed');
+  assert.deepStrictEqual([rank(list, 'zebra'), rank(list, ' ')], [[], []]);
+});
+
 // --------------------------------------------------- buttons under an answer ---
 test('an answer about a file he made can open it, and only what an answer offered can be opened', async (t) => {
   const p = part(t), file = path.join(os.tmpdir(), 'shot.png');

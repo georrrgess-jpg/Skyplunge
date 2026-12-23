@@ -1,49 +1,56 @@
 /* The card with a text. The window is see-through and a little larger than this, for the shadow. */
+/* No wider than the window has room for */
+:root { --shade: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px -4px rgba(0, 0, 0, 0.5); --edge: rgba(255, 255, 255, 0.07); }
+:root[data-look='light'] { --shade: 0 1px 2px rgba(30, 32, 44, 0.12), 0 6px 20px -4px rgba(30, 32, 44, 0.26); --edge: #fff; }
 html, body { height: 100%; background: transparent; overflow: hidden; }
 [hidden] { display: none !important; }
 .panel {
-  position: absolute; left: 24px; top: 24px; width: 408px; max-height: 440px; display: flex; flex-direction: column;
+  position: absolute; left: 24px; top: 24px; width: 408px; max-height: 440px; display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 var(--edge), var(--shade);
   opacity: 0; visibility: hidden; transform: translateY(-8px) scale(0.97); transform-origin: 0 0;
   transition: opacity 0.14s ease-in, transform 0.15s ease-in, visibility 0s 0.16s;
 }
 .up .panel { top: auto; bottom: 24px; transform: translateY(8px) scale(0.97); transform-origin: 0 100%; }
 .shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity 0.14s ease-out, transform 0.28s var(--glide); }
-.panel-head { touch-action: none; padding-bottom: 6px; }
-.panel-head h1 { font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head { position: relative; touch-action: none; padding: 14px 12px 14px 20px; }
+.panel-head h1 { font-size: 17px; line-height: 24px; font-weight: 650; letter-spacing: -0.018em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head .icon-btn, footer .icon-btn { border-radius: 50%; }
 .grow { flex: 1; min-width: 0; }
-/* His light: it breathes while he writes. */
-.lamp { flex: none; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--flow); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bob) 20%, transparent); }
-.busy .lamp { animation: breathe 1.1s ease-in-out infinite alternate; }
-@keyframes breathe { to { opacity: 0.35; scale: 0.8; } }
+/* His light runs out along a thread under the title, and to and fro on it while he writes. */
+.thread { position: absolute; left: 20px; right: 20px; bottom: 2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--bob), var(--bob-2) 18%, var(--line) 62%, transparent); overflow: hidden; }
+.busy .thread { background: var(--fill-2); }
+.busy .thread::after { content: ''; position: absolute; inset: 0; width: 42%; background: linear-gradient(90deg, transparent, var(--bob), var(--bob-2), transparent); animation: sweep 1.5s ease-in-out infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(240%); } }
 
-.scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 4px 18px 12px 20px; user-select: text; cursor: text; }
+.scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 12px 18px 12px 20px; user-select: text; cursor: text; }
 .scroll.below { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
-#body { font-size: 15px; line-height: 23px; letter-spacing: -0.003em; overflow-wrap: anywhere; }
-#body > * + * { margin-top: 9px; }
-#body :is(h2, h3) { font-size: 15px; line-height: 22px; font-weight: 650; }
-#body > * + :is(h2, h3) { margin-top: 15px; }
+#body { font-size: 15px; line-height: 24px; text-wrap: pretty; overflow-wrap: anywhere; }
+#body > * + * { margin-top: 10px; }
+#body :is(h2, h3) { font-size: 15px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+#body > * + :is(h2, h3) { margin-top: 18px; }
 #body b { font-weight: 650; }
 #body a { color: var(--tint); text-decoration: underline; text-underline-offset: 2px; }
 #body code { padding: 1px 5px; border-radius: 5px; background: var(--fill-2); font: 13px/19px 'Cascadia Mono', Consolas, monospace; }
-#body :is(ul, ol) { list-style: none; padding: 0; display: grid; gap: 5px; }
+#body :is(ul, ol) { list-style: none; padding: 0; display: grid; gap: 6px; }
 #body li { position: relative; padding-left: 21px; }
-#body li::before { content: ''; position: absolute; left: 6px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--tint); }
+#body li::before { content: ''; position: absolute; left: 6px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--flow); }
 #body ol { counter-reset: n; }
 #body ol > li { counter-increment: n; }
 #body ol > li::before { content: counter(n) '.'; left: 0; top: 0; width: auto; height: auto; background: none; color: var(--tint); font-weight: 600; font-variant-numeric: tabular-nums; }
-#body table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 19px; }
-#body :is(td, th) { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+#body table { width: 100%; border-spacing: 0; border-radius: 14px; background: var(--tile); box-shadow: var(--tile-light); font-size: 13px; line-height: 19px; font-variant-numeric: tabular-nums; }
+#body :is(td, th) { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 #body tr:last-child td { border-bottom: 0; }
-#body th { font-weight: 600; color: var(--dust); }
+#body th { font-size: 12px; font-weight: 600; color: var(--dust); }
 
-footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px 14px; border-top: 1px solid var(--line); }
-.act { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 11px; background: var(--fill-2); font-size: 13px; font-weight: 600; transition: background 0.14s, opacity 0.14s, scale 0.2s var(--spring); }
+footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px; }
+footer .icon-btn { width: 36px; height: 36px; }
+.act { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 600; transition: background 0.12s, filter 0.12s, opacity 0.14s, scale 0.2s var(--spring); }
 .act:hover { background: var(--fill-3); }
-.act:active { scale: 0.97; }
-.act svg { width: 17px; height: 17px; margin-left: -2px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.main { min-width: 92px; justify-content: center; background: var(--key); color: var(--on-key); }
-.main:hover { background: color-mix(in srgb, var(--key) 88%, var(--ink)); }
+.act:active { scale: 0.96; }
+.act svg { width: 17px; height: 17px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.main { min-width: 96px; justify-content: center; background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); }
+.main:hover { background: var(--key-face); filter: brightness(0.93); }
+.copied svg { stroke-width: 2.4; }
 .tick, .copied .sheets { display: none; }
 .copied .tick { display: inline; }
 .busy .act, .busy #read { opacity: 0.4; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .panel { transition: none !important; } .busy .lamp { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .panel { transition: none !important; } .busy .thread::after { transform: translateX(70%); } }

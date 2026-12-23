@@ -168,8 +168,8 @@ $('wakeTry').append(trial.el);
 // Whoever goes elsewhere has stopped trying.
 new IntersectionObserver(([e]) => e.isIntersecting || trial.stop()).observe($('wakeTry'));
 document.addEventListener('visibilitychange', () => document.hidden && trial.stop());
-$('settings').querySelector('.page-head').classList.add('sky-line');
-$('settings').querySelector('.page-head').append(...scene(ICONS.settings));
+$('settings').querySelector('.page-head').classList.add('sky-line', 'rim');
+$('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));
 $('jump').append(...sections.map((s) => {
   const a = document.createElement('a');
   a.textContent = s.querySelector('h2').textContent;

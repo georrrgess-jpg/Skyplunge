@@ -3,15 +3,17 @@
 // light over instead of beginning anew. The screen underneath stays usable.
 const style = document.createElement('style');
 style.textContent = `
-#spot { position: fixed; z-index: 3; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(9, 8, 20, 0.56); transition: left 0.6s var(--glide), top 0.6s var(--glide), width 0.6s var(--glide), height 0.6s var(--glide), opacity 0.25s; opacity: 0; }
+#spot { position: fixed; z-index: 3; border-radius: 13px; box-shadow: 0 0 0 200vmax rgba(9, 9, 16, 0.6); transition: left 0.6s var(--glide), top 0.6s var(--glide), width 0.6s var(--glide), height 0.6s var(--glide), opacity 0.25s; opacity: 0; }
 #spot.on { opacity: 1; }
-#spot::before { content: ''; position: absolute; inset: -3px; border-radius: 15px; border: 3px solid var(--bob); box-shadow: 0 0 22px 2px color-mix(in srgb, var(--bob-2) 60%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
-#spot::after { content: ''; position: absolute; inset: -3px; border-radius: 15px; border: 3px solid var(--bob-2); animation: call 1.8s ease-out 3; opacity: 0; }
+/* A hair of white and a ring of his colour, with its light falling outwards */
+#spot::before { content: ''; position: absolute; inset: -1px; border-radius: 14px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 0 0 4px var(--bob), 0 0 26px 5px color-mix(in srgb, var(--bob-2) 55%, transparent); }
+#spot::after { content: ''; position: absolute; inset: -4px; border-radius: 17px; border: 2px solid var(--bob); animation: call 1.8s ease-out 3; opacity: 0; }
 @keyframes call { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(calc(1 + 26 / var(--w)), calc(1 + 26 / var(--h))); } }
-#note { position: fixed; z-index: 4; display: flex; align-items: center; gap: 12px; max-width: 420px; padding: 11px 18px 11px 11px; border-radius: 20px; background: #fff; color: #1c1d26; font-weight: 750; line-height: 1.3; box-shadow: 0 2px 4px rgba(9, 8, 20, 0.2), 0 18px 40px -10px rgba(9, 8, 20, 0.6); transition: left 0.6s var(--glide), top 0.6s var(--glide), opacity 0.25s; opacity: 0; overflow-wrap: anywhere; }
+#note { --ground: linear-gradient(180deg, #23252f, #14151b 70%); position: fixed; z-index: 4; display: flex; align-items: center; gap: 13px; max-width: 420px; padding: 11px 20px 11px 11px; border-radius: 22px; background: radial-gradient(150px 90px at 0 0, color-mix(in srgb, var(--bob-2) 20%, transparent), transparent), var(--ground); color: var(--cream); font-family: 'Onest', 'Segoe UI', sans-serif; font-weight: 600; line-height: 1.32; letter-spacing: -0.012em; box-shadow: var(--lift); transition: left 0.6s var(--glide), top 0.6s var(--glide), opacity 0.25s; opacity: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+:root[data-look='light'] #note { --ground: linear-gradient(180deg, #ffffff, #f8f7f5); }
 #note.on { opacity: 1; }
-#note b { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(150deg, var(--bob-2), var(--bob)); color: var(--on-bob, #241138); font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
-#hand { position: fixed; left: 0; top: 0; z-index: 5; width: 40px; height: 40px; opacity: 0; filter: drop-shadow(0 3px 6px rgba(6, 7, 12, 0.55)); }
+#note b { flex: none; display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 12px; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), var(--glow); color: var(--on-bob); font-size: 16px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#hand { position: fixed; left: 0; top: 0; z-index: 5; width: 40px; height: 40px; opacity: 0; filter: drop-shadow(0 4px 7px rgba(6, 7, 12, 0.5)); }
 .still #spot::after { animation: none; }
 @media (prefers-reduced-motion: reduce) { #spot, #note { transition: opacity 0.2s; } #spot::after { animation: none; } }`;
 document.head.append(style);
@@ -44,6 +46,7 @@ export function showSpot(s, size = 21) {
   if (!spot) {
     spot = make('div', 'spot');
     note = make('div', 'note');
+    note.className = 'rim';
     note.append(document.createElement('b'), document.createElement('span'));
     hand = make('div', 'hand');
     hand.append(document.querySelector('#cursor svg').cloneNode(true));

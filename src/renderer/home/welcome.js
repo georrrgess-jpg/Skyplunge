@@ -13,7 +13,7 @@ export async function mount(el, { call, on, ui }) {
   const { h, icon, row, say, toggle, seg, keys } = ui;
   const set = (name, data) => window.bobApi.invoke(`settings:${name}`, data);
   let s = await set('get'), at = 0, quiet = () => {};
-  const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { size: 300, body: 0.7 });
+  const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { accent: s.accent, size: 300, body: 0.7 });
   canvas.onclick = () => bob.poke();
   const cheer = () => (bob.setState('done'), setTimeout(() => bob.setState('ready'), 1500));
 
@@ -135,7 +135,7 @@ export async function mount(el, { call, on, ui }) {
     onward();
     (step.first || fresh.firstChild).focus({ preventScroll: true });
   }
-  el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line' }, canvas), h('div', { class: 'steps' }, h('div', {}, way, inner, h('div', { class: 'next' }, back, next)))));
+  el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line rim' }, h('i', { class: 'rays' }), canvas, h('i', { class: 'pool' })), h('div', { class: 'steps' }, h('div', {}, way, inner, h('div', { class: 'next' }, back, next)))));
   s.canWake = await call('canWake').catch(() => false);
   go(0);
   const look = (e) => bob.lookAt((e.clientX - innerWidth * 0.21) / 420, (e.clientY - innerHeight / 2) / 320);
