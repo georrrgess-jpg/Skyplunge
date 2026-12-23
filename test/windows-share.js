@@ -44,7 +44,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
       onDelta('tool', part);
       await sleep(2);
     }
-    return { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [] };
+    return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
   };
   const until = async (what, ms = 8000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) {
