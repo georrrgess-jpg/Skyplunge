@@ -13,7 +13,7 @@ const LANDED_MS = 700; // so long a program may take to show what was pasted
 const WAKE_MS = 100; // between two looks at what has yet to come up
 const BACK_MS = 700; // and to fetch it, before the clipboard of the user comes back
 
-const SHEETS = new Set(['excel', 'excelweb', 'gsheets']);
+const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
 const VAULT = /\b(?:1password|bitwarden|keepass(?:xc)?|lastpass|dashlane|nordpass|proton ?pass|roboform|enpass|keeper(?:password manager| security)?|password manager|passwords?\.google|credential manager)\b/i;
 const VAULT_EXE = /^(?:1password|bitwarden|keepass(?:xc)?|lastpass|dashlane|nordpass|proton ?pass|roboform|enpass|keeper\w*|passwordsafe|pwsafe|credwiz)$/i;
 const TERMINAL_EXE = /^(?:putty|kitty|tabby|hyper|terminus|securecrt|mobaxterm|conemu(?:64)?|cmder|warp|xterm|gnome-terminal.*|konsole|mstsc|vmconnect)$/i; // ctrl+c stops what runs there

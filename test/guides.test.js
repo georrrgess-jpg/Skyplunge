@@ -184,3 +184,10 @@ test('when a key does nothing, the model is told how keys find their place, once
   assert.match(sent[1], /How to\. Keys go to what has the cursor/);
   assert.doesNotMatch(sent[2], /How to\. Keys/);
 });
+
+test('LibreOffice is one program with several faces', () => {
+  const { appOf } = require('../src/main/guides');
+  assert.equal(appOf({ exe: 'soffice.bin', title: 'Budget.xlsx — LibreOffice Calc' }), 'localc');
+  assert.equal(appOf({ exe: 'soffice.bin', title: 'Letter.docx — LibreOffice Writer' }), 'lowriter');
+  assert.equal(appOf({ exe: 'soffice.bin', title: 'LibreOffice' }), '');
+});

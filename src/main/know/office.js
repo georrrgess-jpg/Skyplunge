@@ -167,6 +167,15 @@ const programs = [
     ],
   },
   {
+    key: 'localc', said: /\blibre ?office calc\b/i, ideas: TABLES,
+    guide: 'LibreOffice Calc. `cell B7` jumps, `cell A1:C10` selects, `fill A1 ...` enters a whole table, `read` gives the data as text. Commands: press Insert, then the entry; shift+esc searches all of them. ctrl+s keeps the format of the file: press Keep Current Format.',
+    jobs: FORMULAS,
+  },
+  {
+    key: 'lowriter', said: /\blibre ?office(?: writer)?\b/i, ideas: WRITING,
+    guide: 'LibreOffice Writer. `write` puts formatted text at the cursor, `read` gives the text. ctrl+1, 2, 3 headings, ctrl+0 body text, ctrl+h find and replace, shift+esc searches all commands. As a PDF: File, Export As. ctrl+s keeps the format of the file: press Keep Current Format.',
+  },
+  {
     key: 'excelweb', page: /\.xlsx\b|\bExcel(?: Online| for the web)?$/i, ideas: TABLES,
     guide: 'Excel in the browser. `cell B7` jumps, `cell A1:C10` selects, `fill A1 ...` enters a whole table, `read` gives the data as text. Any command: key alt+q, type its name, enter. It saves by itself. Save a copy: File, Create a Copy.',
     jobs: FORMULAS,

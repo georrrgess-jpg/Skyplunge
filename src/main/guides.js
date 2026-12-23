@@ -34,6 +34,7 @@ function appOf(w) {
     }
     return 'web';
   }
+  if (exe.startsWith('soffice')) return / Calc$/.test(w.title) ? 'localc' : / Writer$/.test(w.title) ? 'lowriter' : ''; // one program for all of LibreOffice
   if (BY_EXE.has(exe)) return BY_EXE.get(exe);
   // Windows shows its own small programs in a frame that belongs to none of them.
   if (!exe || exe === 'applicationframehost') return TITLES.find((p) => p.title.test(w.title))?.key || '';
