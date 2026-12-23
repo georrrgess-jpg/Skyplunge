@@ -355,10 +355,12 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     const bar = windows().island.webContents;
     await bar.executeJavaScript(`window.felt = []; for (const k of ['pointerdown', 'pointerup', 'click']) addEventListener(k, (e) => felt.push(k + ' on ' + (e.target.id || e.target.className || e.target.nodeName) + ' at ' + Math.round(performance.now())), true); 0`);
     const lies = `window ${backend.windowAt(b.x + Math.round(b.width / 2), b.y)}, his ${windows().island.getNativeWindowHandle().readInt32LE(0)}`, hitAt = Date.now();
+    const own = require('electron').BrowserWindow.getAllWindows().map((w) => `${w.getNativeWindowHandle().readInt32LE(0)} ${w.isVisible() ? 'shown' : 'hidden'} ${w.isAlwaysOnTop() ? 'on top' : ''} ${w.webContents.getURL().split('/').pop()}`).join(', '), top = backend.windowAt(b.x + Math.round(b.width / 2), b.y);
+    const whose = `${JSON.stringify(backend.programOf(top))} ${JSON.stringify(backend.frame?.(top) || null)}, own: ${own}`;
     backend.button('left', true);
     backend.button('left', false);
     while (!talk.active && Date.now() - hitAt < 3000) await sleep(20);
-    check('a click at the top edge wakes him', talk.active, `after ${Date.now() - hitAt} ms, ${lies}, he felt ${await bar.executeJavaScript('felt.join(", ")')}`);
+    check('a click at the top edge wakes him', talk.active, `after ${Date.now() - hitAt} ms, ${lies}, ${talk.active ? '' : whose} he felt ${await bar.executeJavaScript('felt.join(", ")')}`);
     rest();
     await sleep(300);
     await wake({ keyboard: true });
