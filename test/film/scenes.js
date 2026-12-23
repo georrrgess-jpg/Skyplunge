@@ -146,7 +146,7 @@ exports.ask = {
 };
 
 exports.sheet = {
-  name: 'sheet', choco: ['libreoffice-fresh'], tail: 1500,
+  name: 'sheet', finish: 'key enter', choco: ['libreoffice-fresh'], tail: 1500,
   async setup(k) {
     office(k);
     const rows = [['Month', 'Income', 'Rent', 'Food', 'Fun', 'Saved'], ['January', 2850, 1100, 412, 260, ''], ['February', 2850, 1100, 388, 310, ''], ['March', 3100, 1100, 440, 295, ''], ['April', 2850, 1100, 371, 180, ''], ['May', 3240, 1150, 402, 350, ''], ['June', 3240, 1150, 455, 520, '']];
@@ -163,18 +163,21 @@ exports.sheet = {
     await k.sleep(4000);
     k.input.focusWindow(sheet.id);
     await k.sleep(500);
-    const at = async (what) => console.log('view focus', what, JSON.stringify(await k.agent.uia.focused({ value: true })));
-    await at('cell');
-    for (const c of [['ctrl', 'shift', 't'], ['f5']]) { await k.input.combo(c); await k.sleep(400); await at(c.join('+')); await k.input.combo(['esc']); await k.sleep(300); await at('esc'); }
-    if (k.find(/Navigator/i)) await k.input.combo(['f5']);
+    await k.input.combo(['ctrl', 'home']);
   },
   async play(k) {
+    const sums = 'BCDEF'.split('').map((c) => `=SUM(${c}2:${c}7)`).join('\\t'), left = [2, 3, 4, 5, 6, 7].map((n) => `=B${n}-C${n}-D${n}-E${n}`).join('\\n');
+    // the button for a chart has no name that Windows knows, so it is clicked where it is seen
+    const seen = setInterval(() => console.log('view open', JSON.stringify(k.raw.listWindows().map((w) => w.title))), 1500);
     await k.job('Work out what I saved each month and make a chart', [
-      { think: 600, text: `say Sure, doing the maths.\nkey ctrl+home\nkey right\nkey right\nkey right\nkey right\nkey right\nfill =B2-C2-D2-E2\\n=B3-C3-D3-E3\\n=B4-C4-D4-E4\\n=B5-C5-D5-E5\\n=B6-C6-D6-E6\\n=B7-C7-D7-E7\nkey home\nfill Total\\t=SUM(B2:B7)\\t=SUM(C2:C7)\\t=SUM(D2:D7)\\t=SUM(E2:E7)\\t=SUM(F2:F7)\nwait 300\nkey ctrl+home\n${'key shift+right\n'.repeat(5)}${'key shift+down\n'.repeat(6)}wait 400\npress Insert Chart\nwait 1800\nlook\n` },
-      { think: 700, text: 'press Finish\nwait 4200\nkey escape\ndone You saved the most in March.\n' },
+      { think: 600, text: `say Sure, doing the maths.\nfill F2 ${left}\nfill A8 Total\\t${sums}\nwait 300\ncell A1:F7\nwait 400\nclick 592 56 "Insert Chart"\nwait 1500\nlook\n` },
+      { think: 500, text: `${this.finish}\nwait 3500\nkey escape\ndone You saved the most in March.\n` },
     ]);
+    clearInterval(seen);
   },
 };
+
+exports.sheet2 = { ...exports.sheet, name: 'sheet2', finish: 'key alt+f' };
 
 exports.close = {
   name: 'close', scale: 1, tail: 900,

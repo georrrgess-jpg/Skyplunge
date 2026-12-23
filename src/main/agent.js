@@ -1318,7 +1318,7 @@ class Agent extends EventEmitter {
         if (!SHEETS.has(appOf(this.front()))) throw new Error('fill is for spreadsheets, and none is in front');
         if (cmd.at) await this.goToCell(cmd.at.replace(/:[^:]*$/, ''), signal);
         // LibreOffice asks how to take in a pasted table; typed, the cells go in as they are.
-        if (appOf(this.front()) === 'localc') await this.input.type(toCells(cmd.text) + '\n', signal);
+        if (appOf(this.front()) === 'localc') await this.typeCells(toCells(cmd.text), signal);
         else await this.insert({ text: toCells(cmd.text) }, signal);
         break;
       case 'write':
@@ -1826,7 +1826,14 @@ class Agent extends EventEmitter {
     const app = appOf(this.front());
     if (!SHEETS.has(app)) throw new Error('no spreadsheet is in front; bring it up first');
     const home = String(input.foreground());
-    const steady = await this.openBox(app === 'localc' ? ['ctrl', 'shift', 't'] : ['ctrl', 'g'], signal, { window: app === 'excel' }).catch((e) => {
+    // LibreOffice says of its whole window that it has the keyboard, wherever the cursor is, so its box cannot be waited for.
+    const plain = async () => {
+      const steady = this.steady(signal);
+      await input.combo(['ctrl', 'shift', 't'], signal);
+      await sleep(90);
+      return steady;
+    };
+    const steady = await (app === 'localc' ? plain() : this.openBox(['ctrl', 'g'], signal, { window: app === 'excel' })).catch((e) => {
       if (e instanceof Aborted) throw e;
       throw new Error('the Go to box did not open; finish or cancel the cell being edited (enter or esc) and try again, or click the cell');
     });
@@ -1835,7 +1842,7 @@ class Agent extends EventEmitter {
       steady();
       if (String(input.foreground()) !== box) throw new Error('another window came to the front, so nothing was entered');
     };
-    const slow = app === 'excel' ? 40 : 120;
+    const slow = app === 'excel' ? 40 : app === 'localc' ? 0 : 120;
     await this.cursor((f) => f.type === EDIT, slow);
     still();
     const asked = await this.uia.focused?.();
@@ -1847,6 +1854,18 @@ class Agent extends EventEmitter {
     await this.cursor((f) => asked?.w && (f.x !== asked.x || f.y !== asked.y || f.name !== asked.name), slow); // back in the sheet
     steady();
     if (String(input.foreground()) !== home) throw new Error(`the program did not accept ${range}; look at its message`);
+  }
+
+  /** Types a table cell by cell. LibreOffice finishes a word it has seen in the column; delete takes that away again. */
+  async typeCells(text, signal) {
+    for (const row of text.split('\n')) {
+      for (const [k, cell] of row.split('\t').entries()) {
+        if (k) await this.input.type('\t', signal);
+        if (cell) await this.input.type(cell, signal);
+        if (/^\p{L}/u.test(cell)) await this.input.combo(['delete'], signal);
+      }
+      await this.input.type('\n', signal);
+    }
   }
 
   /** Copied files, for instance, cannot be put back. */
