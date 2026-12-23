@@ -89,7 +89,8 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
     speaker.on('audio', ({ id }) => id === 'live' && (live = Date.now()));
     ipcMain.on('mic:start', () => starts++);
     const bar = (code) => windows().island.webContents.executeJavaScript(code);
-    const quiet = () => until(() => !speaker.talking() && talk.state === 'ready' && !talk.speaking, 25000);
+    // His voice begins a moment after the words are there, so that moment has to pass first.
+    const quiet = async () => (await sleep(600), until(() => !speaker.talking() && talk.state === 'ready' && !talk.speaking, 25000));
 
     await wake();
     await sleep(9000); // the detector loads, and its code gets quicker for a while
