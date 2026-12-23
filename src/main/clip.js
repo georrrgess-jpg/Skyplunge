@@ -4,6 +4,7 @@
 
 const KEPT = ['text/plain', 'text/html', 'image/png'];
 const LARGEST = 40 << 20;
+const HOLD_MS = 1000; // at most this long from putting something there to pasting it
 // Password managers mark what they copy like this. Bob must not keep it, nor bring it back.
 const SECRET = ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore'];
 
@@ -14,6 +15,8 @@ class Clip {
     this.saved = null; // what the user had
     this.mine = null; // the text Bob put there
     this.lost = false; // it held something that could not be kept
+    this.heldUntil = 0; // what was just put there is about to be pasted, so nothing else may go there
+    this.giving = null; // what the user had is on its way back
   }
 
   async isSecret() {
@@ -46,17 +49,20 @@ class Clip {
   async settled() {
     const left = (this.pastedAt || 0) + 350 - Date.now();
     if (left > 0) await new Promise((r) => setTimeout(r, left));
+    await this.giving; // or that would land on top of what comes now
   }
 
   /** @param extra how much longer than usual the program may take, as with a picture */
   pasted(extra = 0) {
     this.pastedAt = Date.now() + extra;
+    this.heldUntil = 0;
   }
 
   async put({ text, html }) {
     await this.settled();
     await this.borrow();
     this.mine = text;
+    this.heldUntil = Date.now() + HOLD_MS;
     if (!html) return this.clipboard.writeText(text);
     await this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
   }
@@ -65,6 +71,7 @@ class Clip {
   async lend(picture) {
     await this.settled();
     await this.borrow();
+    this.heldUntil = Date.now() + HOLD_MS;
     this.mine = ''; // the words on the clipboard while a picture is there
     await this.clipboard.write([picture]);
   }
@@ -76,6 +83,15 @@ class Clip {
     const mark = `\u2063bob-${Date.now()}\u2063`;
     await this.clipboard.writeText(mark);
     this.mine = mark;
+    this.heldUntil = Date.now() + patience + 500;
+    try {
+      return await this.fetched(copy, mark, { patience, signal });
+    } finally {
+      this.heldUntil = 0;
+    }
+  }
+
+  async fetched(copy, mark, { patience, signal }) {
     await copy();
     // Interrupted, it still waits a moment: a copy that lands later would pass for the user's own.
     for (let end = Date.now() + patience, cut = false; Date.now() < end; ) {
@@ -93,16 +109,21 @@ class Clip {
   }
 
   async giveBack() {
-    await this.settled();
+    // Another paste may have begun while this one waited its turn.
+    for (let left; (left = Math.max(this.heldUntil, (this.pastedAt || 0) + 350) - Date.now()) > 0; ) await new Promise((r) => setTimeout(r, left));
+    if (!this.giving) this.giving = this.bringBack().finally(() => (this.giving = null));
+    return this.giving;
+  }
+
+  async bringBack() {
     const { saved, mine, lost } = this;
     this.keep();
     if (!saved || lost) return;
     try {
       const same = (t) => String(t || '').replace(/\r\n?/g, '\n').trimEnd();
       if (same(await this.clipboard.readText()) !== same(mine)) return; // the user has copied something since
-      if (this.saved) return; // the next job has already borrowed it
       if (Object.keys(saved).length) await this.clipboard.write([new this.ClipboardItem(saved)]);
-      else this.clipboard.clear();
+      else await this.clipboard.clear();
     } catch (e) {
       console.error('Could not put the clipboard back:', e.message);
     }
