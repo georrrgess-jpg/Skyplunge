@@ -84,7 +84,7 @@ class Call extends EventEmitter {
       this.held = null;
       if (this.line) this.handled('stop', 'They told you to stop, and everything has stopped. Be quiet now.');
     });
-    talk.on('transcript', () => this.talk.speaking && this.ring()); // he was called by name, and it was really his name
+    talk.on('transcript', () => this.talk.speaking && this.ring({ named: true })); // was he called by name, these words only come when it was really his
     talk.on('caption', (c) => c !== this.mine && this.shown(c));
     talk.on('approval', (a) => this.question(a));
     talk.on('state', (s) => this.doing(s));
@@ -123,9 +123,12 @@ class Call extends EventEmitter {
     return this.wanted() && Date.now() >= this.restUntil && this.allowance.left() > LAST_USD;
   }
 
-  /** Opens it if it is not there. What they say meanwhile is kept. */
-  ring() {
-    if (this.line || this.ringing || this.talk.gate || !this.may()) return;
+  /**
+   * Opens it if it is not there. What they say meanwhile is kept.
+   * @param named it is known that they mean him. Until then, `talk.gate` is there and nothing is sent, see wake.js
+   */
+  ring({ named = false } = {}) {
+    if (this.line || this.ringing || (this.talk.gate && !named) || !this.may()) return;
     const { agent } = this;
     const phone = (this.ringing = new this.Phone({ key: this.settings.key(), voice: VOICES[this.voice], instructions: INSTRUCTIONS, input: before(agent.history, this.situation()) }));
     phone.on('sound', (pcm) => this.line === phone && this.sound(pcm));

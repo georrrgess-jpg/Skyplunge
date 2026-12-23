@@ -173,11 +173,14 @@ test('called by something like his name, no line is opened', async (t) => {
   await r.speak('Hey Rob open the window');
   await sleep(600);
   assert.equal(r.line.calls.length, 0);
-  r.talk.gate = (text) => text.replace(/^Hey Bob,? ?/, '') || null;
-  setTimeout(() => (r.talk.gate = null), 900);
+  // As in wake.js: it lets the words through once it is his name, and is gone when the sentence is over.
+  r.talk.gate = (text, final) => {
+    if (final) r.talk.gate = null;
+    return /^Hey Bob /.test(text) ? text.slice(8) : null;
+  };
   await r.speak('Hey Bob what do you think of jazz');
   await r.until(() => r.line.calls.length === 1);
-  await r.until(() => r.now().loudMs > 1200, 'what he had kept');
+  await r.until(() => r.now().loudMs > 1200, 'what he had kept').catch((e) => assert.fail(`${e.message}: ${r.now().loudMs} ms`));
 });
 
 test('stop stops everything, and he does not talk on', async (t) => {
