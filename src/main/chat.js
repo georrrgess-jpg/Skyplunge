@@ -169,4 +169,4 @@ class Chat {
   }
 }
 
-module.exports = { Chat, speakableText, ABOUT_NOW, followsUp };
+module.exports = { Chat, speakableText, SENTENCE, ABOUT_NOW, followsUp };

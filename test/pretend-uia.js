@@ -68,6 +68,24 @@ function work(p) {
   return 0;
 }
 const PATTERN = table({ 3: work, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : work(p)), 5: int((p) => p.t.open ?? 3) });
+// A text with something selected in it: `words`, from letter `from` to letter `to`, and `fixedText` when it can only be read.
+const RANGE = table({
+  3: (r, out) => give(out, make(RANGE, { t: r.t, from: r.from, to: r.to })),
+  9: (r, id, buf) => (buf.fill(0), id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
+  12: (r, max, out) => give(out, bstr(r.t.words.slice(r.from, r.to).slice(0, max < 0 ? undefined : max))),
+  14: (r, end, _unit, by, moved) => {
+    const was = end ? r.to : r.from, now = Math.max(0, Math.min(r.t.words.length, was + by));
+    r[end ? 'to' : 'from'] = now;
+    moved[0] = now - was;
+    return 0;
+  },
+  16: (r) => (Object.assign(r.t, { from: r.from, to: r.to }), 0),
+});
+const RANGES = table({ 3: int(() => 1), 4: (a, _i, out) => RANGE[3](a, out) });
+const TEXT_PATTERN = table({
+  5: (p, out) => give(out, make(RANGES, { t: p.t, from: p.t.from, to: p.t.to })),
+  7: (p, out) => give(out, make(RANGE, { t: p.t, from: 0, to: p.t.words.length })),
+});
 const ELEMENT = table({
   3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
   8: (e, _scope, condition, request, out) => give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
@@ -80,7 +98,8 @@ const ELEMENT = table({
     else buf.writeUInt16LE(3, 0), buf.writeInt32LE(v, 8);
     return 0;
   },
-  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : give(out, PATTERNS[id]?.(e.t) && make(PATTERN, { id, t: e.t }))),
+  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : id === 10014 ? give(out, e.t.words !== undefined && make(TEXT_PATTERN, { t: e.t })) : give(out, PATTERNS[id]?.(e.t) && make(PATTERN, { id, t: e.t }))),
+  23: (e, buf) => (buf.writeBigUInt64LE(bstr(e.t.name || ''), 0), 0),
   53: int((e) => cached(e, 30003)), 55: (e, buf) => (buf.writeBigUInt64LE(bstr(cached(e, 30005)), 0), 0), 58: flag(30008), 60: flag(30010), 67: flag(30019), 70: flag(30022),
   75: (e, buf) => (cached(e, 30001), [e.t.x - e.t.w / 2, e.t.y - e.t.h / 2, e.t.x + e.t.w / 2, e.t.y + e.t.h / 2].forEach((n, i) => buf.writeInt32LE(Math.round(n), i * 4)), 0),
 });

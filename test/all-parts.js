@@ -64,6 +64,7 @@ async function everyone(t, options) {
   add('shelf');
   add('skills');
   add('spaces');
+  add('text');
   add('undo');
   add('wake');
   add('web');

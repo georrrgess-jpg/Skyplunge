@@ -37,6 +37,7 @@ const PropertyInto = koffi.proto('int32 __stdcall UiaPropertyInto(void *self, in
 const Give = koffi.proto('int32 __stdcall UiaGive(void *self, int32 value)');
 const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
+const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
 function guid(s) {
@@ -54,8 +55,8 @@ const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFo
 const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
-const TEXT = { DocumentRange: 7, GetText: 12 }; // IUIAutomationTextPattern, IUIAutomationTextRange
-const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CachedPropertyValue: 12, CurrentPattern: 16 };
+const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
+const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
 const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022, FRAMEWORK = 30024;
@@ -436,7 +437,7 @@ function focus(value) {
 /** All the text an element shares through its text pattern, or ''. */
 function patternText(el, max) {
   return using(pattern(el, PATTERNS.text), (p) => using(get(p, TEXT.DocumentRange, GetObject), (range) => {
-    const s = get(range, TEXT.GetText, GetText, max < 0 ? -1 : max);
+    const s = get(range, RANGE_OF.GetText, GetText, max < 0 ? -1 : max);
     const text = s ? takeString(s) : '';
     return max < 0 ? text.slice(max) : text;
   }, ''), '');
@@ -491,6 +492,92 @@ function textOf(hwnd, tail, max = tail ? -120000 : 120000) {
     largest(root, kind(DOCUMENT), use) || largest(root, kind(EDIT), use) || largest(root, once('has text', () => where(HAS_TEXT, truth(true))), use), '');
 }
 
+// --- the words that are selected ----------------------------------------------------------
+const READ_ONLY = 40015; // what a text says about itself: it can only be read
+const ONE_LETTER = 0, START = 0;
+const wordsOf = (range, max) => {
+  const s = get(range, RANGE_OF.GetText, GetText, max);
+  return s ? takeString(s) : '';
+};
+
+/** true or false when a range says whether it can be written in, or null. */
+function readOnly(range) {
+  answer.fill(0);
+  if (method(range, RANGE_OF.Attribute, PropertyInto)(range, READ_ONLY, answer) !== 0) return null;
+  const kind = answer.readUInt16LE(0);
+  if (kind === 11) return answer.readInt16LE(8) !== 0;
+  if (kind === 13) release(koffi.decode(answer, 8, 'void *')); // "mixed" and "not supported" are objects
+  return null;
+}
+
+/** Runs `use` with the first range that is selected, asking what has the keyboard first and then what that is in. */
+function chosen(use) {
+  let known = false, found = null;
+  const look = (el) => using(pattern(el, PATTERNS.text), (p) => using(get(p, TEXT.Selection, GetObject), (list) => {
+    known = true;
+    const all = [];
+    try {
+      for (let i = 0, n = Math.min(readInt(list, ARRAY.Length), 50); i < n; i++) {
+        const range = get(list, ARRAY.GetElement, GetElement, i);
+        if (range) all.push(range);
+      }
+      return all.length ? use(all) : null;
+    } finally {
+      all.forEach(release);
+    }
+  }));
+  const climbUp = (el, level) => {
+    found = look(el);
+    if (found || level > 10) return;
+    const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+    if (walker && readInt(el, CACHED.ControlType) !== DOCUMENT) using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => climbUp(up, level + 1));
+  };
+  const at = using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
+    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+    if (!r.password) climbUp(el, 0);
+    return r;
+  });
+  return at && { ...at, known, found };
+}
+
+/**
+ * What is selected where the keyboard is: { text, readonly, known, password, name, type, window }. `known` is false
+ * when the program does not say, `readonly` null; `window` is the full name of the window, which tells of private ones.
+ */
+function selection(hwnd, max = 200000) {
+  const at = chosen((ranges) => {
+    const text = ranges.map((r) => wordsOf(r, max)).filter(Boolean).join('\n');
+    return text ? { text, readonly: readOnly(ranges[0]) } : null;
+  });
+  if (!at) return null;
+  const { found, ...rest } = at;
+  return { ...rest, text: found?.text || '', readonly: found ? found.readonly : null, window: hwnd ? using(window(hwnd), (w) => readString(w, ELEMENT.CurrentName), '') : '' };
+}
+
+/**
+ * Whether the words right before the cursor are these. @param letters how many there are  @param select also selects them
+ * @returns true or false, or null when the program does not say
+ */
+function before(text, letters, select) {
+  const bare = (s) => s.replace(/[\s\u200b\ufeff\ufffc]+/g, ''), wanted = bare(text);
+  const at = chosen(([range]) => using(get(range, RANGE_OF.Clone, GetObject), (r) => {
+    const moved = [0];
+    // Selected they may still be, and then there is no going back from the start of them.
+    if (bare(wordsOf(r, letters * 2 + 8)) !== wanted) {
+      if (method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, moved) !== 0) return null;
+      // Line breaks count as one letter or as two, and spaces at the end may be on top.
+      for (let i = 0; i < 8; i++) {
+        const off = bare(wordsOf(r, letters * 2 + 80)).length - wanted.length;
+        if (!off || method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, off, moved) !== 0 || !moved[0]) break;
+      }
+    }
+    const same = bare(wordsOf(r, letters * 2 + 80)) === wanted;
+    if (same && select && method(r, RANGE_OF.Select, Do)(r) !== 0) return null;
+    return { same };
+  }));
+  return at?.found ? at.found.same : null;
+}
+
 CoInitializeEx(null, 0);
 const slot = [null];
 const hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
@@ -500,6 +587,8 @@ const JOBS = {
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
   focus: (m) => focus(m.value),
+  selection: (m) => selection(m.hwnd, m.max),
+  before: (m) => before(m.text, m.letters, m.select),
   tabs: (m) => tabs(m.hwnd, m.bottom),
   address: (m) => address(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail),
