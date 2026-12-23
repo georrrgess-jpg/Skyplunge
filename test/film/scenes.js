@@ -18,7 +18,7 @@ function office(k) {
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 ${set('/org.openoffice.Office.Common/Misc', 'ShowTipOfTheDay', 'false')}${set('/org.openoffice.Office.Common/Misc', 'FirstRun', 'false')}
 ${set('/org.openoffice.Setup/Product', 'ooSetupLastVersion', '99.9')}${set('/org.openoffice.Setup/Product', 'WhatsNew', 'false')}${set('/org.openoffice.Setup/Product', 'WhatsNewDialog', 'false')}
-${set('/org.openoffice.Office.UI.ToolbarMode', 'ActiveWriter', 'notebookbar.ui')}${set('/org.openoffice.Office.UI.ToolbarMode', 'ActiveCalc', 'notebookbar.ui')}
+${set('/org.openoffice.Office.Writer/Layout/Zoom', 'Value', '150')}${set('/org.openoffice.Office.Writer/Layout/Zoom', 'Type', '0')}${set('/org.openoffice.Office.Calc/Layout/Zoom', 'Value', '150')}${set('/org.openoffice.Office.Calc/Layout/Zoom', 'Type', '0')}
 </oor:items>`);
   k.convert = (name, html, to, filter = '') => {
     const src = path.join(k.OUT, `${name}.html`);
@@ -32,7 +32,7 @@ ${set('/org.openoffice.Office.UI.ToolbarMode', 'ActiveWriter', 'notebookbar.ui')
   };
 }
 const chromeExe = () => ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].find(fs.existsSync);
-const chrome = (...urls) => go(chromeExe(), '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--hide-crash-restore-bubble', '--new-window', ...urls);
+const chrome = (...urls) => go(chromeExe(), '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--hide-crash-restore-bubble', '--host-resolver-rules=MAP meta.wikimedia.org 127.0.0.1', '--new-window', ...urls);
 
 /** A window onto its place, in the points of the screen. */
 async function put(k, re, x, y, w, h, state = 'normal') {
@@ -60,12 +60,14 @@ exports.homework = {
   async play(k) {
     await k.job('Do my homework', [
       { think: 700, text: 'say On it. Let me see what they want.\nplan Read the assignment | Research Apollo 11 | Write the essay | Check it\nread\n' },
-      { think: 900, text: 'step 2\nopen https://en.wikipedia.org/wiki/Apollo_11 in chrome\nexpect Apollo 11\nwait 900\nscroll 1100 800 4\nwait 350\nscroll 1100 800 5\nwait 350\nscroll 1100 800 6\nwait 500\nread for lunar material | million\n' },
-      { think: 900, text: 'note Landed July 20, 1969. 21.5 kg of samples.\nopen https://www.nasa.gov/mission/apollo-11/ in chrome\nexpect Apollo 11\nwait 1200\nscroll 1100 800 5\nwait 500\nscroll 1100 800 6\nwait 600\nread for Armstrong\n' },
+      { think: 900, text: 'step 2\nopen https://en.wikipedia.org/wiki/Apollo_11 in chrome\nexpect Apollo 11\nlook\n' },
+      { think: 500, text: 'scroll 900 600 4\nwait 400\nscroll 900 600 5\nwait 400\nscroll 900 600 6\nwait 500\nread for lunar material | million\n' },
+      { think: 900, text: 'note Landed July 20, 1969. 21.5 kg of samples.\nopen https://www.nasa.gov/mission/apollo-11/ in chrome\nexpect Apollo 11\nlook\n' },
+      { think: 500, text: 'scroll 900 600 5\nwait 500\nscroll 900 600 6\nwait 600\nread for Armstrong\n' },
       { think: 900, text: `step 3
 focus History homework
 key ctrl+end
-write # One Small Step, One Giant Turn\\nOn July 20, 1969, two people walked on another world for the first time. Apollo 11 did more than win a race. It changed what people believed was possible.
+write \\n# One Small Step, One Giant Turn\\nOn July 20, 1969, two people walked on another world for the first time. Apollo 11 did more than win a race. It changed what people believed was possible.
 wait 500
 write \\n## 1. It ended the space race\\nThe Soviet Union had launched the first satellite and the first human. When Neil Armstrong and Buzz Aldrin landed in the Sea of Tranquility, the United States met the goal President Kennedy had set in 1961, **with five months to spare**.
 wait 500
@@ -126,21 +128,37 @@ done All sorted into five folders.
   },
 };
 
+exports.ask = {
+  name: 'ask', tail: 2200, choco: ['libreoffice-fresh'],
+  async setup(k) {
+    await exports.tidy.setup(k);
+  },
+  async play(k) {
+    await k.job('Throw out the old archives', [{ think: 500, text: `disk bin ${DOWN}\\*.zip\ndone Gone. They are in the bin if you miss them.\n` }]);
+  },
+};
+
 exports.sheet = {
   name: 'sheet', choco: ['libreoffice-fresh'], tail: 1500,
   async setup(k) {
     office(k);
     const rows = [['Month', 'Income', 'Rent', 'Food', 'Fun', 'Saved'], ['January', 2850, 1100, 412, 260, ''], ['February', 2850, 1100, 388, 310, ''], ['March', 3100, 1100, 440, 295, ''], ['April', 2850, 1100, 371, 180, ''], ['May', 3240, 1150, 402, 350, ''], ['June', 3240, 1150, 455, 520, '']];
-    const doc = k.convert('Budget', `<!doctype html><meta charset="utf-8"><table>${rows.map((r, i) => `<tr>${r.map((c) => `<td width="120" style="font-family:'Segoe UI';font-size:13pt;${i ? '' : 'font-weight:bold;background:#1f6f54;color:#ffffff'}">${c}</td>`).join('')}</tr>`).join('')}</table>`, 'xlsx', ':Calc MS Excel 2007 XML');
+    const cell = (c, i, j) => (typeof c === 'number' ? `<table:table-cell table:style-name="n" office:value-type="float" office:value="${c}"><text:p>${c}</text:p></table:table-cell>` : `<table:table-cell table:style-name="${i ? 't' : 'h'}" office:value-type="string"><text:p>${c}</text:p></table:table-cell>`);
+    const text = 'style:font-name="Segoe UI" fo:font-family="Segoe UI" fo:font-size="12pt"', pad = 'fo:padding="0.06in"';
+    const doc = path.join(DOCS, 'Budget.fods');
+    fs.writeFileSync(doc, `<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+<office:automatic-styles><style:style style:name="c" style:family="table-column"><style:table-column-properties style:column-width="1.25in"/></style:style><style:style style:name="r" style:family="table-row"><style:table-row-properties style:row-height="0.32in" style:use-optimal-row-height="false"/></style:style>
+<style:style style:name="h" style:family="table-cell"><style:table-cell-properties fo:background-color="#1f6f54" ${pad} style:vertical-align="middle"/><style:text-properties ${text} fo:color="#ffffff" fo:font-weight="bold"/></style:style><style:style style:name="t" style:family="table-cell"><style:table-cell-properties ${pad} style:vertical-align="middle"/><style:text-properties ${text}/></style:style><style:style style:name="n" style:family="table-cell"><style:table-cell-properties ${pad} style:vertical-align="middle"/><style:text-properties ${text}/></style:style></office:automatic-styles>
+<office:body><office:spreadsheet><table:table table:name="2026"><table:table-column table:style-name="c" table:number-columns-repeated="6" table:default-cell-style-name="t"/>${rows.map((r, i) => `<table:table-row table:style-name="r">${r.map((c) => cell(c, i)).join('')}</table:table-row>`).join('')}</table:table></office:spreadsheet></office:body></office:document>`);
     go(OFFICE, '--calc', '--nologo', doc);
     await put(k, /Budget.*Calc/i, 0, 0, 1, 0.944);
     await k.sleep(4000);
   },
   async play(k) {
     await k.job('Work out what I saved each month and make a chart', [
-      { think: 600, text: 'say Sure, doing the maths.\nfill F2 =B2-C2-D2-E2\\n=B3-C3-D3-E3\\n=B4-C4-D4-E4\\n=B5-C5-D5-E5\\n=B6-C6-D6-E6\\n=B7-C7-D7-E7\nfill A8 Total\\t=SUM(B2:B7)\\t=SUM(C2:C7)\\t=SUM(D2:D7)\\t=SUM(E2:E7)\\t=SUM(F2:F7)\ncell A1:F7\nkey alt+i\nwait 700\nlook\n' },
-      { think: 700, text: 'key h\nwait 1800\nlook\n' },
-      { think: 700, text: 'press Finish\nwait 1200\nkey escape\ndone You saved the most in March.\n' },
+      { think: 600, text: 'say Sure, doing the maths.\nfill F2 =B2-C2-D2-E2\\n=B3-C3-D3-E3\\n=B4-C4-D4-E4\\n=B5-C5-D5-E5\\n=B6-C6-D6-E6\\n=B7-C7-D7-E7\nfill A8 Total\\t=SUM(B2:B7)\\t=SUM(C2:C7)\\t=SUM(D2:D7)\\t=SUM(E2:E7)\\t=SUM(F2:F7)\ncell A1:F7\nwait 400\npress Insert Chart\nwait 1800\nlook\n' },
+      { think: 700, text: 'press Finish\nwait 4200\nkey escape\ndone You saved the most in March.\n' },
     ]);
   },
 };
@@ -154,19 +172,20 @@ exports.close = {
     await put(k, /Documents/, 0.3, 0.06, 0.5, 0.6);
     go('mspaint.exe');
     await put(k, /paint/i, 0.46, 0.22, 0.5, 0.66);
-    chrome('https://en.wikipedia.org/wiki/Moon');
+    chrome('https://science.nasa.gov/moon/');
     await put(k, /chrome/i, 0.12, 0.3, 0.52, 0.6);
     go('calc.exe');
     await put(k, /calculator/i, 0.66, 0.12, 0.22, 0.55);
-    go('winver.exe');
-    await put(k, /about windows/i, 0.36, 0.2, 0.3, 0.5);
+    fs.writeFileSync(path.join(DOCS, 'Lecture notes.txt'), 'The Moon');
+    spawn('powershell', ['-NoProfile', '-Command', `$s=New-Object -ComObject Shell.Application; $s.NameSpace('${DOCS}').ParseName('Lecture notes.txt').InvokeVerb('Properties'); Start-Sleep 90`], { stdio: 'ignore', windowsHide: true });
+    await put(k, /properties/i, 0.36, 0.2, 0.24, 0.55);
     await k.sleep(2500);
     console.log('open', JSON.stringify(k.raw.listWindows().map((w) => w.title)));
   },
   async play(k) {
-    await k.job('Press OK', []);
+    await k.job('Press cancel', [{ think: 300, text: 'press Cancel\ndone Closed.\n' }]);
     await k.sleep(900);
-    await k.job('Now close everything', [{ think: 400, text: 'close Calculator\nwait 120\nclose Chrome\nwait 120\nclose Paint\nwait 120\nclose Documents\nwait 120\nclose Notepad\ndone All closed.\n' }]);
+    await k.job('Now close everything', [{ think: 400, text: 'close Calculator\nwait 420\nclose Chrome\nwait 420\nclose Paint\nwait 420\nclose Documents\nwait 420\nclose Notepad\ndone All closed.\n' }]);
   },
 };
 
@@ -174,11 +193,13 @@ exports.dark = {
   name: 'dark', wallpaper: 'C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg', light: true, tail: 1800,
   async setup(k) {
     go('explorer.exe', 'C:\\Windows\\Web\\Wallpaper');
-    await put(k, /Wallpaper/, 0.05, 0.08, 0.5, 0.6);
-    await k.sleep(1500);
+    await put(k, /Wallpaper/, 0.03, 0.12, 0.4, 0.66);
+    go('explorer.exe', 'ms-settings:colors');
+    await put(k, /^settings$/i, 0.46, 0.08, 0.5, 0.8);
+    await k.sleep(2500);
   },
   async play(k) {
-    await k.job('Turn on dark mode', [{ think: 400, text: 'open ms-settings:colors\nexpect Colors\nwait 500\nset Choose your mode: Dark\nwait 900\ndone Dark mode is on.\n' }]);
+    await k.job('Turn on dark mode', [{ think: 400, text: 'focus Settings\nset Choose your mode: Dark\nwait 900\ndone Dark mode is on.\n' }]);
   },
 };
 
@@ -207,9 +228,8 @@ exports.paint = {
 };
 
 exports.work = {
-  name: 'work', choco: ['libreoffice-fresh'], tail: 1500,
+  name: 'work', tail: 1500,
   async setup(k) {
-    office(k);
     fs.writeFileSync(path.join(DOCS, 'Lecture notes.txt'), 'Lecture 7: How the Moon was formed\r\n\r\n- Giant impact, about 4.5 billion years ago\r\n- A body the size of Mars hit the young Earth\r\n- The debris became the Moon\r\n- Apollo samples: same oxygen as on Earth\r\n\r\nQuestions for Thursday\r\n- Why is there so little iron?\r\n- How long did it take to cool down?\r\n');
     fs.mkdirSync(path.join(DOCS, 'Astronomy'), { recursive: true });
     ['Week 1', 'Week 2', 'Week 3', 'Slides', 'Lab reports'].forEach((d) => fs.mkdirSync(path.join(DOCS, 'Astronomy', d), { recursive: true }));
@@ -217,8 +237,8 @@ exports.work = {
     await put(k, /Lecture notes/, 0.6, 0, 0.4, 0.5);
     go('explorer.exe', path.join(DOCS, 'Astronomy'));
     await put(k, /Astronomy/, 0.6, 0.5, 0.4, 0.444);
-    chrome('https://en.wikipedia.org/wiki/Moon');
-    await put(k, /Moon.*chrome/i, 0, 0, 0.6, 0.944);
+    chrome('https://science.nasa.gov/moon/');
+    await put(k, /chrome/i, 0, 0, 0.6, 0.944);
     await k.sleep(12000); // Chrome writes its pages down every ten seconds
     let told = '';
     k.talk.on('caption', (c) => c.text && c.kind !== 'stream' && (told = c.text));

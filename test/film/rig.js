@@ -61,6 +61,8 @@ module.exports = (scene) => async (x) => {
     }
     [k.W, k.H] = size();
     console.log('view', k.W, k.H);
+    // Late in the evening, by the clock of some place on earth.
+    const hour = new Date().getUTCHours(), off = ((((scene.hour ?? 23) - hour + 12) % 24) + 24) % 24 - 12;
     const dark = !scene.light;
     console.log('desk', ps(`${SHELL}
 $p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize'
@@ -70,7 +72,9 @@ Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\
 Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' SearchboxTaskbarMode 1 -Type DWord
 "scale " + [W]::Spi(0x9F, ${(k.W > 2000 ? 3 : 1) - (scene.scale || 0)}, [IntPtr]::Zero, 1)
 [W]::Hide()
-Set-TimeZone -Id 'Eastern Standard Time'`));
+Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' IconsOnly 0 -Type DWord
+Get-TimeZone -ListAvailable | ? { $_.BaseUtcOffset.TotalHours -eq ${off} -and -not $_.SupportsDaylightSavingTime } | select -First 1 | Set-TimeZone
+Stop-Process -Name explorer -Force; Start-Sleep 3; if(-not (Get-Process explorer -ErrorAction SilentlyContinue)){ Start-Process explorer }; Start-Sleep 3; [W]::Hide()`));
     // The desktop icons of the machine's own trade go to a folder of their own.
     ps(`$to='C:\\Users\\Public\\Other'; New-Item $to -ItemType Directory -Force | Out-Null; foreach($d in 'C:\\Users\\Public\\Desktop',[Environment]::GetFolderPath('Desktop')){ Get-ChildItem $d -Filter 'R *.lnk' | Move-Item -Destination $to; Get-ChildItem $d -Filter 'Epic*' | Move-Item -Destination $to }`);
     // The wallpaper at the size of the screen, and a piece of it over the words in the corner that Windows writes there on test machines.
@@ -87,8 +91,10 @@ Set-TimeZone -Id 'Eastern Standard Time'`));
 
     // The model's part is scripted: each entry is what it would write in one turn. All else is Bob himself.
     socket.ready = async () => {};
-    socket.create = async (_body, { onDelta, signal }) => {
+    socket.create = async (body, { onDelta, signal }) => {
       const r = k.replies.shift() ?? 'done All done.\n', { text, think = 500, pace = 14 } = typeof r === 'string' ? { text: r } : r;
+      const seen = JSON.stringify(body.input?.at?.(-1) || '').replace(/data:image[^"]*/g, '').slice(0, 700);
+      console.log('view told', seen);
       await sleep(think);
       for (const part of text.match(/[\s\S]{1,12}/g)) {
         if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
@@ -112,6 +118,7 @@ Set-TimeZone -Id 'Eastern Standard Time'`));
       talk.submit(words);
       await k.until(() => agent.running, 1800);
       for (let still = 0, end = Date.now() + 90000; still < 15 && Date.now() < end; still = agent.running ? 0 : still + 1) await sleep(20);
+      k.replies.length = 0;
       mark('end', agent.lastReport || '');
       return agent.lastReport;
     };
