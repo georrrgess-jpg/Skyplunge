@@ -9,7 +9,7 @@ const AFTER_NAME = 28; // “Hey Bob” and a breath, ~900 ms: what they want is
 export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
 const MAX_BLOCKS = 940; // 30 s
 // While Bob talks through the speakers, only a clear, sustained voice counts.
-const BARGE_AT = 0.85, BARGE_HITS = 7;
+const BARGE_AT = 0.85, BARGE_HITS = 7, DOUBT = 0.5;
 
 // Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
 const SHORT = 50, SOON = 8, LATER = 12; // ~1.6 s, ~260 ms, ~380 ms
@@ -55,7 +55,8 @@ export class Turns {
       this.since++;
       this.pre.push(block);
       if (this.pre.length > PREROLL) this.pre.shift();
-      this.hits = p > (over ? BARGE_AT : START_AT) ? this.hits + 1 : 0;
+      if (p > (over ? BARGE_AT : START_AT)) this.hits++;
+      else if (!over || p < DOUBT) this.hits = 0; // from across the room a voice has weak moments
       if (this.hits < (over ? BARGE_HITS : STARTS)) return;
       this.extra = this.since < GOES_ON && !over ? Math.min(MOST, this.extra + CUT_OFF) : Math.max(0, this.extra - CALMS);
       this.on = true;

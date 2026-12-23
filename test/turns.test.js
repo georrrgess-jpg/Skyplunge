@@ -84,7 +84,9 @@ test('while Bob talks it takes more than a sound to interrupt him', async () => 
   say(160, 0.95, { over: true });
   say(600, 0.05, { over: true });
   assert.equal(out.starts, 0);
-  say(500, 0.95, { over: true });
+  say(160, 0.95, { over: true });
+  say(96, 0.65, { over: true }); // a weak moment, from across the room
+  say(160, 0.95, { over: true });
   assert.equal(out.starts, 1);
 });
 
