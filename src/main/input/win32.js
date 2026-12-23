@@ -415,4 +415,8 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
-module.exports = { windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
+/** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
+const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
+
+module.exports = { ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

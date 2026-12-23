@@ -29,6 +29,7 @@ class Input extends EventEmitter {
     this.watching = false;
     this.held = new Set();
     this.bobMovedLast = false;
+    this.moved = {}; // which windows were put somewhere, and by which call
     this.sameScreen = () => true;
     this.raw = backend;
     this.share = null; // see ../desk/share.js
@@ -177,6 +178,7 @@ class Input extends EventEmitter {
   }
 
   async drag(x, y, x2, y2, signal) {
+    this.moved = {};
     return this.share ? this.share.during(() => this.dragNow(x, y, x2, y2, signal), signal) : this.dragNow(x, y, x2, y2, signal);
   }
   async dragNow(x, y, x2, y2, signal) {
@@ -280,6 +282,7 @@ class Input extends EventEmitter {
     if (corner ? !(this.placed?.id === id && near(backend.frame(id), this.placed.at)) : side !== 'left' && side !== 'right') return false;
     const room = backend.workArea(id);
     if (!room || !backend.foregroundTitle()) return false;
+    delete this.moved[id];
     this.mark();
     if (backend.unfold(id)) await sleep(60);
     const old = backend.frame(id), half = Math.round(room.w / 2);
@@ -372,6 +375,7 @@ class Input extends EventEmitter {
     const near = (a) => a && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - want[k]) <= 3);
     const now = this.placement(id);
     if (!now) return false;
+    delete this.moved[id];
     if (now.state === state && near(now)) return true;
     // Out of full size first. One that was at full size before it was put away needs that twice.
     for (let i = 0; i < 2 && now.state !== 'normal' && backend.unfold(id); i++) await sleep(60);
@@ -385,7 +389,20 @@ class Input extends EventEmitter {
       }
     }
     if (state !== 'normal') backend.setState(id, state);
+    else this.stays(id, want);
     return true;
+  }
+  /** A window that has only just opened may put itself back where it wanted to be. Once that is seen, it is told again. */
+  stays(id, want) {
+    const same = (a, b) => a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 3);
+    const at = this.frame(id), turn = {}, user = this.lastUserAt;
+    this.moved[id] = turn;
+    if (!at) return;
+    setTimeout(() => {
+      if (this.moved[id] !== turn) return; // it has been sent somewhere else since
+      const now = this.frame(id);
+      if (now && !same(now, at) && this.lastUserAt === user && this.placement(id)?.state === 'normal') backend.setFrame(id, want);
+    }, 400).unref?.();
   }
   focusWindow(id) {
     if (this.share?.quietly(id)) return true;
@@ -402,6 +419,27 @@ class Input extends EventEmitter {
     if (process.platform !== 'win32') return;
     const id = Number(win.getNativeWindowHandle().readBigUInt64LE());
     win.hookWindowMessage(0x21, () => win.isDestroyed() || win.isFocusable() || backend.letClick(id)); // WM_MOUSEACTIVATE
+    // Now and then Windows goes on sending the mouse through a window that has just been told to take it, and the
+    // click lands on whatever lies beneath. So as soon as one takes it, a look shows whether it does.
+    const set = win.setIgnoreMouseEvents.bind(win);
+    let turn = 0;
+    win.setIgnoreMouseEvents = (ignore, options) => {
+      set(ignore, options);
+      const mine = ++turn;
+      if (ignore) return;
+      const look = (left) => {
+        if (mine !== turn || win.isDestroyed() || this.gliding || !win.isVisible()) return;
+        const p = backend.cursor(), under = backend.windowAt(p.x, p.y);
+        if (under && !backend.ownWindow(under)) {
+          this.leaks = [...(this.leaks || []).slice(-9), backend.styles(id, under)];
+          set(true);
+          set(false);
+          win.moveTop();
+        }
+        if (left) setTimeout(look, 90, left - 1).unref?.();
+      };
+      setTimeout(look, 15, 4).unref?.();
+    };
   }
   /** Gives one of Bob's own windows the keyboard. They don't take it when clicked, and Windows may then refuse a plain focus(). */
   focusOwn(win) {

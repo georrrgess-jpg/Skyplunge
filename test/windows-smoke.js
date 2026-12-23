@@ -360,7 +360,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     backend.button('left', true);
     backend.button('left', false);
     while (!talk.active && Date.now() - hitAt < 3000) await sleep(20);
-    check('a click at the top edge wakes him', talk.active, `after ${Date.now() - hitAt} ms, ${lies}, ${talk.active ? '' : whose} he felt ${await bar.executeJavaScript('felt.join(", ")')}`);
+    check('a click at the top edge wakes him', talk.active, `after ${Date.now() - hitAt} ms, ${lies}, asked again: ${(input.leaks || []).join(', ') || 'never'}, ${talk.active ? '' : `${backend.styles(windows().island.getNativeWindowHandle().readInt32LE(0), top)} ${whose}`} he felt ${await bar.executeJavaScript('felt.join(", ")')}`);
     rest();
     await sleep(300);
     await wake({ keyboard: true });

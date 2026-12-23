@@ -134,7 +134,11 @@ class Uia {
     const ask = (ms) => this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, ms);
     let r = await ask(this.running?.hwnd === hwnd ? 2500 : 900); // as in find()
     // A browser begins to tell what is in it only once it is asked, and the first time that takes a while.
-    if (!r?.length && !this.toldTabs.has(hwnd)) r = await ask(2500);
+    // Until then it may well answer at once that there are none, so it is asked for a little while.
+    for (const end = Date.now() + 1500; !r?.length && !this.toldTabs.has(hwnd); await new Promise((go) => setTimeout(go, 60))) {
+      r = await ask(2500);
+      if (r?.length || Date.now() > end) break;
+    }
     if (r?.length) this.toldTabs.add(hwnd);
     // Chrome tells more than the title there.
     return Array.isArray(r) ? r.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') })) : [];
