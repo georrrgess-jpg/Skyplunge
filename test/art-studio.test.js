@@ -380,6 +380,22 @@ test('in a paint program: with the mouse, on the canvas, colours by name', async
   await assert.rejects(Promise.resolve(s.studio.create('draw a cat', { box: { x: 1, y: 1, w: 40, h: 40 } })).then((x) => { if (!x.ok) throw new Error(x.text); }), /too small/);
 });
 
+test('with another tool in Paint’s hand he takes a brush and begins again', async (t) => {
+  const s = await bench(t, { key: false }), box = { x: 100, y: 100, w: 600, h: 400 };
+  s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true }];
+  s.uia.buttons = Object.fromEntries(['Black', 'Orange', 'Pencil'].map((n, i) => [n, { x: 10 + i * 20, y: 5, w: 10, h: 10 }]));
+  const pressed = () => s.log.filter((l) => /^click/.test(l) && /\b5\d\b/.test(l)).length;
+  s.studio.easel.mark = async () => (pressed() ? null : 'nothing');
+  const r = await s.studio.create('draw a cat', { box });
+  assert.equal(r.ok, true, r.text || r.note);
+  assert.equal(pressed(), 1, s.log.filter((l) => /^click/.test(l)).join());
+  // Nothing helps: he says so, and does not go on.
+  s.studio.easel.mark = async () => 'nothing';
+  const no = await s.studio.create('draw a cat', { box }).catch((e) => ({ ok: false, text: e.message }));
+  assert.equal(no.ok, false);
+  assert.match(`${no.text} ${no.note} ${no.error?.message}`, /left nothing/);
+});
+
 test('not one line lands outside the window in front, whatever canvas is pointed out', async (t) => {
   const s = await bench(t, { key: false }), points = [];
   const front = (area, o = {}) => (s.input.windows = [{ id: 7, title: 'Untitled - Paint', exe: 'mspaint', front: true, area, ...o }]);

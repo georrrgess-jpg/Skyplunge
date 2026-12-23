@@ -151,6 +151,9 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         const ink = async () => { const p = await easel.read({ src: (await eyes.grab()).dataUrl, most: 4096 }); let n = 0; for (let v = box[1]; v < box[3]; v += 2) for (let u = box[0]; u < box[2]; u += 2) { const i = (v * p.width + u) * 4; if (p.data[i] + p.data[i + 1] + p.data[i + 2] < 690) n++; } return (n * 4) / ((box[2] - box[0]) * (box[3] - box[1])); };
         const empty = await ink();
         check('the canvas is empty again', empty < 0.01, `${(empty * 100).toFixed(1)}%`);
+        // Selecting everything has put the brush out of Paint's hand: he has to take it up again himself.
+        const reports = [], hear = agent.outside.hear;
+        agent.outside.hear = function (r) { reports.push(r); return hear.apply(this, arguments); };
         t = Date.now();
         script.push(`canvas ${box.join(' ')} draw it +copied\ndone There it is.\n`);
         talk.submit('scripted test request about the copied picture');
@@ -158,7 +161,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         await settled();
         const full = await ink();
         await photo('art-paint-reference');
-        check('draws a copied picture in Paint', full > empty + 0.05 && Date.now() - t < 150000, `${(full * 100).toFixed(1)}% covered in ${Math.round((Date.now() - t) / 1000)} s. ${agent.lastReport || ''}`);
+        check('draws a copied picture in Paint', full > empty + 0.05 && Date.now() - t < 150000, `${(full * 100).toFixed(1)}% covered in ${Math.round((Date.now() - t) / 1000)} s. ${reports.join(' / ')}`);
       }
     }
   } catch (e) {

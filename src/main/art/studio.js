@@ -412,7 +412,7 @@ class Studio {
       // Making the picture took a while: is everything still where it was pointed out?
       if (this.front().key !== where.key) throw new Error('the window in front has changed or moved in the meantime, so not a line was drawn. Look again and point out the canvas');
       let squares = null; // where the colours are, by name
-      const done = await hand.draw(plan, {
+      const deps = {
         signal: stop, mine, front: () => this.front().key,
         stroke: (points) => input.stroke(points, stop),
         seen: async (points) => {
@@ -429,7 +429,18 @@ class Studio {
           await new Promise((r) => setTimeout(r, 90));
           return true;
         },
-      });
+      };
+      let done = await hand.draw(plan, deps);
+      // Nothing there: Paint had another tool in its hand, such as the one that selects. He takes a brush, or else the pencil, and begins again.
+      for (const tool of ['Brushes', 'Pencil']) {
+        if (done.cut !== 'nothing' || stop.aborted) break;
+        const hit = await agent.findNamed([tool], stop, { tries: 1, exact: true }).catch(() => null);
+        if (!hit) continue;
+        mine();
+        await input.click(hit.x, Math.round(hit.y - (hit.h || 0) / 4), { signal: stop }); // the lower half of the brushes opens a list
+        await new Promise((r) => setTimeout(r, 250));
+        done = await hand.draw(plan, deps);
+      }
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
       if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
       const some = done.cut === 'window' ? ' The window was moved or another came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
