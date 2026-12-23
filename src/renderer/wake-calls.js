@@ -11,7 +11,7 @@ const BEFORE = {
   okay: [[[P.OKAY], -3]], // people say that all day
   hi: [[[P.HI], 0], [[P.HIGH], -1]],
   hello: [[[P.HE, P.LL, P.O], 0]],
-  yo: [[[P.GAP, P.Y, P.O], 0], [[P.YOUR], -1], [[P.YOU], -1.5]],
+  yo: [[[P.GAP, P.Y, P.O], -1], [[P.YOUR], -5], [[P.YOU], -5]], // “you” and “your” are in every other sentence
   wakeup: [[[P.WA, P.KE, P.UP], 0], [[P.WE, P.GOT], -3]],
   bob: [[[], -3.5]], // it fits wherever the others do, so it has to cost more than any of them
 };
