@@ -1,7 +1,7 @@
 // While Bob rests: waits for his name. Most of the time nobody speaks, and then
 // next to nothing runs. When the room gets louder the speech detector says
 // whether that is somebody speaking, and only then the spotter listens closer.
-// What it takes for a call it hears twice more, cut a little differently: chance
+// What it takes for a call it hears again, cut differently and as loud as from close by: chance
 // likenesses fall apart then, and “Hey Bobby” shows how it goes on. The last
 // seconds are held in memory, so that “Hey Bob, open Chrome” works in one breath,
 // and are gone unless he was called.
@@ -20,7 +20,7 @@ const STALE = 125; // blocks of music or noise without a voice, 4 s: after that 
 const STARTS = 0.4, GOES_ON = 0.25;
 const OVER = 25; // quiet blocks after which nobody is speaking any more. “Hey... Bob” has a gap in it
 const LEAD_S = 0.3; // sound from before his name that goes along, so that it is written down right
-const AGAIN = [[0.35, 1600], [0.6, 800]]; // sound from before his name, and silence before that in samples
+const AGAIN = [[0.35, 1600], [0.6, 800], [0.35, 1600, 0.5], [0.6, 800, 0.5]]; // sound from before his name, silence before that in samples, and how loud it is made
 const HUSHED = 14; // blocks before “Bob, …” in which nobody speaks
 const LAG_S = 0.12; // the spotter's own clock is this much behind the sound
 
@@ -120,15 +120,19 @@ export class NameListener {
     return this.held.slice(Math.max(0, start - HUSHED), Math.max(0, start - 1)).filter((h) => h.voice).length > 1;
   }
 
-  /** Hears it twice more. @returns how near it comes to his name, and to a word that goes on after it */
+  /** Hears it a few times more. @returns how near it comes to his name, and to a word that goes on after it */
   async again({ from }) {
     let near = 0, further = 0;
-    for (const [lead, gap] of AGAIN) {
+    for (const [lead, gap, loud] of AGAIN) {
       const part = this.held.slice(-this.ago(from - lead)), samples = new Float32Array(part.reduce((n, h) => n + h.samples.length, 0));
       let at = 0;
       for (const h of part) {
         samples.set(h.samples, at);
         at += h.samples.length;
+      }
+      if (loud) {
+        const most = samples.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-6);
+        for (let i = 0; i < samples.length; i++) samples[i] *= loud / most;
       }
       const { best, onward } = await this.spotter.again(samples, gap);
       near += best / AGAIN.length;

@@ -14,14 +14,16 @@ const FRAME_S = 0.04; // for each of its answers
 const HEAR = 320, PIECES = 500; // how wide its picture of a moment is, and how many pieces of words it knows
 const NOTHING = 0, UNKNOWN = 2;
 
-const HOPELESS = -12; // so much worse that it need not be followed
+const HOPELESS = -16; // so much worse that it need not be followed
 
 export const SURE = -8; // how much less likely than the best guess it may be, as a natural logarithm
 const PAUSE = 9600; // silence put behind a piece, so that its end is read too
 const APART = 5; // two that begin with fewer answers between them are one
 const STAY = 2; // how many answers ago that began, see `before`
-// Which of the pieces go on with a word instead of starting a new one, a bit for each: “by” after “Bob” makes him somebody else.
-const INSIDE = Uint8Array.from([...'187c73ecee0eb2f96016ed79c24032ae90704c1b42c48e99c1657ec31c102059a10200a37cbe747160802a0060218b8a02300440001002404000004000001'].flatMap((h) => [...parseInt(h, 16).toString(2).padStart(4, '0')].map(Number)));
+// What goes on after “Bob” and makes him somebody or something else: b y s 's c ch ck ca co ce ci ber ed ing ies. Not all that
+// can go on with a word: “Hey Bob, are you there?” would often count as one word then.
+const INSIDE = new Set([34, 17, 3, 13, 23, 59, 122, 287, 176, 66, 149, 375, 18, 12, 191, 289]);
+const LONGEST = 34; // answers, some 1.4 s: whoever calls him does not take longer. In talk something like “okay” and much later something like “Bob” is easily found
 
 // ------------------------------------------------------------------ sound ---
 const window_ = Float64Array.from({ length: WINDOW }, (_, i) => (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WINDOW - 1))) ** 0.85);
@@ -117,7 +119,7 @@ function level(scores, row) {
   const off = top + Math.log(sum);
   return { best, of: (piece) => scores[at + piece] - off, inside: () => {
     let more = 0;
-    for (let i = 0; i < PIECES; i++) if (INSIDE[i]) more += Math.exp(scores[at + i] - off);
+    for (const i of INSIDE) more += Math.exp(scores[at + i] - off);
     return Math.log(more);
   } };
 }
@@ -144,7 +146,7 @@ export class Weigher {
     const pairs = [this.said], row = new Map();
     this.live = [];
     this.tree.forEach(({ after }, i) => {
-      if (i && this.odds[i] < this.hopeless) return;
+      if (i && (this.odds[i] < this.hopeless || this.at - this.from[i] >= LONGEST)) return;
       const key = after[0] * PIECES + after[1];
       if (!row.has(key)) row.set(key, pairs.push(after) - 1);
       this.live.push([i, row.get(key)]);

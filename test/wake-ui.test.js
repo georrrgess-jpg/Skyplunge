@@ -41,7 +41,7 @@ test('the test in the settings says what he heard, how well, and what would help
   talks(20);
   quiet();
   assert.match(said.textContent, /not my name/);
-  tell({ call: 'hey', first: -9, score: -7 }); // enough for “Easily” only
+  tell({ call: 'hey', first: -11, score: -9 }); // enough for “Easily” only
   assert.match(said.textContent, /not close enough.*“Easily”/);
   tell({ call: 'hey', first: -2, score: -2 });
   tell({ call: 'hey', first: -7.5, score: -5.5 });

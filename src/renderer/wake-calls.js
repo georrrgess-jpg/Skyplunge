@@ -8,12 +8,12 @@ const P = { HE: 49, Y: 17, HI: 397, HIGH: 426, LL: 60, O: 22, OKAY: 472, YOU: 27
 /** what the setting calls it => how it may begin, and what each of these costs */
 const BEFORE = {
   hey: [[[P.HE, P.Y], 0], [[P.HE], -2]],
-  okay: [[[P.OKAY], 0]],
+  okay: [[[P.OKAY], -3]], // people say that all day
   hi: [[[P.HI], 0], [[P.HIGH], -1]],
   hello: [[[P.HE, P.LL, P.O], 0]],
   yo: [[[P.GAP, P.Y, P.O], 0], [[P.YOUR], -1], [[P.YOU], -1.5]],
   wakeup: [[[P.WA, P.KE, P.UP], 0], [[P.WE, P.GOT], -3]],
-  bob: [[[], 0]],
+  bob: [[[], -3.5]], // it fits wherever the others do, so it has to cost more than any of them
 };
 const NAME = [[[P.BO, P.B], 0], [[P.BU, P.B, P.B], -1], [[P.BA, P.B], -3], [[P.B, P.O, P.B], -1.5], [[P.B, P.U, P.B], -3], [[P.B, P.A, P.B], -3]];
 const GLUED = P.B; // “heybob”: that only comes after another word

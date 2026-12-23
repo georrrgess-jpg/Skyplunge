@@ -451,3 +451,26 @@ test('the models are packed, small, and their licences written down', () => {
   assert.ok(size < 8e6);
   for (const f of ['silero_vad.onnx', 'onest.woff2', 'nunito.woff2']) assert.ok(licences.includes(f), f);
 });
+
+test('a call takes a moment, and what is found spread over seconds of talk is none; “Hey Bob, are” is a call and “Hey Bobby” is not', async () => {
+  const { Weigher } = await import('../src/renderer/wake-spotter.js'), HEY = [49, 17], BOB = [177, 34], QUIET = 0;
+  /** What the recogniser is as good as sure of, one piece after another. */
+  const hear = (pieces) => {
+    const w = new Weigher();
+    let found = null;
+    for (const piece of pieces) {
+      const rows = w.asks().length, scores = new Float32Array(rows * 500);
+      for (let i = 0; i < rows; i++) scores[i * 500 + piece] = 20;
+      found = w.hear(scores) || found;
+    }
+    return { call: found?.call, further: w.onward - w.best };
+  };
+  const pause = (n) => Array(n).fill(QUIET);
+  assert.equal(hear([...HEY, ...BOB, ...pause(5)]).call, 'hey');
+  assert.equal(hear([...HEY, ...pause(15), ...BOB, ...pause(5)]).call, 'hey', 'with a breath in it');
+  assert.equal(hear([...HEY, ...pause(60), ...BOB, ...pause(5)]).call, undefined);
+  assert.equal(hear([...HEY, ...pause(60), ...HEY, ...BOB, ...pause(5)]).call, 'hey', 'an old “hey” is not in the way of a new one');
+  assert.ok(hear([...HEY, ...BOB, ...pause(3), 34, 17, ...pause(5)]).further > -0.5, 'Bob-b-y');
+  const other = 300; // begins a word of its own
+  assert.ok(hear([...HEY, ...BOB, ...pause(3), other, ...pause(5)]).further < -0.5);
+});
