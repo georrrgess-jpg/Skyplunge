@@ -113,6 +113,16 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   await sleep(4000);
   const [found, alone] = await timed(() => uia.find(input.foreground(), ['Go 7'], { exact: true }));
   uia.heavy = null;
+  // On a slow machine this has to be known when the next check fails.
+  const asks = [];
+  for (const [who, worker] of Object.entries({ list: uia.lister, search: uia.scout })) {
+    const { ask } = worker;
+    worker.ask = async (m, most) => {
+      const from = Date.now(), r = await ask.call(worker, m, most);
+      asks.push(`${who} ${m.kind} ${Date.now() - from} of ${most} ms${r === null ? ', no answer' : ''}`);
+      return r;
+    };
+  }
   uia.outline(input.foreground());
   await sleep(30);
   [, ms] = await timed(() => run('press Go 7\n'));
@@ -120,6 +130,9 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   uia.heavy = null;
   uia.outline(input.foreground());
   [, ms] = await timed(() => run('read\n'));
+  console.log(`note  ${require('os').cpus()[0].model}, ${require('os').cpus().length} cores: ${asks.join('; ')}`);
+  delete uia.lister.ask;
+  delete uia.scout.ask;
   check('nor does reading it', /Link number/.test(JSON.stringify(agent.lastRead || '')) || /Link number/.test(agent.lastReport), `${ms} ms, ${String(agent.lastReport).slice(0, 120)}`);
 
   await run('open chrome://version\ndone ok\n');
