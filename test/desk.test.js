@@ -6,8 +6,8 @@ const { Monitors } = require('../src/main/desk/monitors');
 const { Mover } = require('../src/main/desk/mover');
 const layout = require('../src/main/desk/layout');
 const { placeOf, takeOut } = require('../src/main/desk/places');
-const { likeness } = require('../src/main/desk/tabs');
-const { TUNED, FRESH } = require('./desk-sentences');
+const { Tabs, likeness } = require('../src/main/desk/tabs');
+const { TUNED, FRESH, LATER } = require('./desk-sentences');
 const { world, told } = require('./desk-world');
 const { rig, sleep } = require('./rig');
 
@@ -196,9 +196,11 @@ test('what people say about windows and monitors', () => {
   for (const [said, want] of TUNED) assert.equal(short(told(w.understand(said))), want, said);
 });
 
+// At the first look 36 of the 48 in FRESH came out right and, once that had been learned from, 41 of the 45 in LATER.
+// None of the 23 look-alikes among them did anything. By now both only guard what works.
 test('sentences that were written after the code was done', () => {
   const w = world({ names: ['gaming'] });
-  for (const [said, want] of FRESH) assert.equal(told(w.understand(said)).toLowerCase(), want, said);
+  for (const [said, want] of [...FRESH, ...LATER]) assert.equal(told(w.understand(said)).toLowerCase(), want, said);
 });
 
 test('the short words of the model', () => {
@@ -213,6 +215,66 @@ test('a tab by what it is about', () => {
   assert.equal(likeness('Cheap flights to Lisbon - Skyscanner', 'the flight to Lisbon'), 1);
   assert.equal(likeness('Lemon chicken recipe - Allrecipes', 'recipes'), 1);
   assert.equal(likeness('BBC News - Home', 'flights'), 0);
+});
+
+/** A pretend browser: windows with tabs that can be clicked, and the menu that a tab has. */
+function browser(strips) {
+  const b = { windows: strips.map((tabs, i) => ({ id: i + 1, exe: 'chrome', tabs: [...tabs], at: 0 })), front: 1, next: 90, menu: null, log: [] };
+  const by = (id) => b.windows.find((w) => w.id === id), name = (t) => t.split('|')[0], title = (w) => `${name(w.tabs[w.at])} - Google Chrome`;
+  const input = {
+    listWindows: () => [...b.windows].sort((x, y) => (y.id === b.front) - (x.id === b.front)).map((w) => ({ id: w.id, exe: 'chrome', title: title(w), front: w.id === b.front, minimized: false })),
+    windowInfo: () => ({ x: 0, y: 0, scale: 1 }), foregroundTitle: () => title(by(b.front)), foreground: () => b.front,
+    async click(x, y, { button = 'left' } = {}) {
+      const w = by(b.front);
+      if (y === 500) return b.pick(b.menu);
+      if (button === 'right') return void (b.menu = x);
+      w.at = x;
+    },
+    async combo(keys) {
+      b.log.push(keys.join('+'));
+      const w = by(b.front);
+      if (keys.join('+') === 'ctrl+w') w.tabs.splice(w.at, 1), (w.at = Math.max(0, w.at - 1));
+    },
+  };
+  const uia = {
+    tabs: async (id) => by(id).tabs.map((t, x) => ({ name: name(t), x, y: 5 })),
+    address: async (id) => ({ address: by(id).tabs[by(id).at].split('|')[1] || '' }),
+    outline: async () => null,
+    find: async (_, names) => {
+      const hit = b.items.find((i) => names.includes(i));
+      return hit && b.menu !== null ? { name: hit, x: 300, y: 500, w: 100, h: 20 } : null;
+    },
+  };
+  b.tabs = new Tabs({ agent: { input, uia, bring: async (id) => (b.front = id) }, input, uia });
+  b.titles = () => b.windows.map((w) => w.tabs.map(name));
+  return b;
+}
+
+test('a tab is found in any window, and one that is not certain is asked about', async () => {
+  const b = browser([['Inbox - Gmail', 'BBC News'], ['Report', 'Cheap flights to Lisbon - Skyscanner']]);
+  assert.match(await b.tabs.go('flights'), /Lisbon/);
+  assert.equal(b.front, 2);
+  assert.equal(b.windows[1].at, 1);
+  await assert.rejects(b.tabs.go('hotels'), /don’t see a tab/);
+  const twin = browser([['Flights to Rome', 'Flights to Oslo']]);
+  await assert.rejects(twin.tabs.go('flights'), /2 tabs fit/);
+});
+
+test('a tab comes out into its own window through the menu of the browser', async () => {
+  const b = browser([['Inbox', 'News', 'Recipe']]);
+  b.items = ['Move tab to new window'];
+  b.pick = (x) => b.windows.push({ id: b.next, exe: 'chrome', tabs: b.windows[0].tabs.splice(x, 1), at: 0 });
+  assert.equal((await b.tabs.out('recipe')).id, 90);
+  assert.deepEqual(b.titles(), [['Inbox', 'News'], ['Recipe']]);
+  b.items = []; // a menu in another language
+  await assert.rejects(b.tabs.out('news'), (e) => e.passOn === true);
+  assert.equal(b.log.at(-1), 'esc');
+});
+
+test('of tabs with the same name only those with the same page are closed', async () => {
+  const b = browser([['Report|docs/1', 'Inbox|mail', 'Report|docs/2', 'Report|docs/1']]);
+  assert.equal(await b.tabs.duplicates(), 1);
+  assert.deepEqual(b.windows[0].tabs, ['Report|docs/1', 'Inbox|mail', 'Report|docs/2']);
 });
 
 // --- all of it together ------------------------------------------------------------------------------------------

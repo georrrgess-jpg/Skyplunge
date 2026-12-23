@@ -27,8 +27,14 @@ class DeskSkill {
 
   match(text, { running = false } = {}) {
     const r = understand(text, this.context());
+    if (r && this.elsewhere(r)) return null;
     if (!r || (running && !LOOKS.has(r.act))) return null; // with a job going on it is a word to that
     return { care: r.act === 'tabs' ? 'certain' : 'soon', run: () => this.run(r) };
+  }
+
+  /** "On the TV" with no TV among the monitors may be about casting to it. */
+  elsewhere(r) {
+    return [r.to, ...(r.things || []).map((t) => t.to)].some((to) => to?.by === 'tv' && this.desk.monitors.resolve(to).problem);
   }
 
   async run(r) {
@@ -67,7 +73,7 @@ class DeskSkill {
   /** A part of a longer request, as a step of ../local.js. */
   step(text) {
     const r = understand(text, this.context());
-    if (!r || !CHAINED.has(r.act)) return null;
+    if (!r || !CHAINED.has(r.act) || this.elsewhere(r)) return null;
     const doing = this.doing(r);
     // Not before the sentence is over: what follows may still say where.
     return [{ kind: 'desk', does: r, name: text.toLowerCase(), doing, note: doing, late: true }];

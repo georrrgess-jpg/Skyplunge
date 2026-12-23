@@ -9,7 +9,7 @@ const { understand } = require('../src/main/desk/phrases');
 const APPS = ['Google Chrome', 'Microsoft Edge', 'Word', 'Excel', 'PowerPoint', 'Outlook', 'Spotify', 'Notepad', 'Paint', 'Calculator', 'Discord', 'Slack', 'Steam', 'File Explorer', 'Visual Studio Code', 'Settings', 'Zoom', 'OneNote'];
 const OPEN = [[1, 'Trip to Rome - Google Chrome', 'chrome'], [2, 'Report - Word', 'winword'], [3, 'Budget - Excel', 'excel'], [4, 'Spotify Premium', 'spotify'], [5, 'general - Discord', 'discord']];
 
-function world({ names = [], moved = false, undoable = true } = {}) {
+function world({ names = [], moved = true, undoable = true } = {}) {
   const list = APPS.map((name) => ({ name, id: name })), apps = new Apps({});
   apps.list = list;
   const windows = OPEN.map(([id, title, exe], i) => ({ id, title, exe, front: !i, minimized: false }));

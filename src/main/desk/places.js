@@ -5,7 +5,7 @@
 const { number, ORDINALS } = require('../language');
 
 const N = '(?:monitors?|screens?|displays?|moniters?|scream|monitor screen)';
-const PRE = '(?:(?<!\\b(?:the|my|top|bottom|upper|lower) )(?:(?:right|back|over|up|down|across|out|away|round|around|full on|all) )*(?:on ?to|on|to|in|into|at|of|over) )';
+const PRE = '(?:(?<!\\b(?:the|my|top|bottom|upper|lower) )(?:(?:right|back|over|up|down|across|out|off|away|round|around|full on|all) )*(?:on ?to|on|to|in|into|at|of|over) )';
 const MOUSE = '(?:(?:mouse|cursor|curser|pointer|mouse cursor|mouse pointer|courser|arrow))';
 const NOW = '(?: (?:right now|now|currently|at the moment|just now))?';
 const ONE = `(?:${N}|one)`;
@@ -78,11 +78,12 @@ function monitorIn(text, names = []) {
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // --- places on a monitor ----------------------------------------------------------------
-const TO = '(?:(?:over|back|up|down|out|all the way|right|just|way|hard|along) )*(?:to|on|onto|on to|in|into|at|against|across|along|over|as|(?:to )?(?:fill|filling|take up|takes up|taking up|occupy|occupying|cover|covering|use|using))(?: up)?(?: (?:the|my|its|a|one))? ';
+const TO = '(?:(?:over|back|up|down|out|off|all the way|right|just|way|hard|along) )*(?:to|on|onto|on to|in|into|at|against|across|along|over|as|(?:to )?(?:(?<=[\\w}] )take|fill|filling|take up|takes up|taking up|occupy|occupying|cover|covering|use|using))(?: up)?(?: (?:the|my|its|a|one))? ';
 const OF = '(?: (?:of|on) (?:the|my|this|that|its) (?:whole |entire |same )?(?:monitor|screen|display|desktop))?';
 const LR = '(left|right)(?:[ -]hand)?', TB = '(top|upper|bottom|lower)';
 const up = (w) => (/^(?:top|upper)$/i.test(w) ? 'top' : 'bottom');
 const SPOTS = [
+  [`corner,? (?:on |at |in )?(?:the )?${TB}[ -]${LR}`, (m) => up(m[1]) + m[2].toLowerCase()],
   [`${TB}[ -]${LR}(?:[ -](?:corner|quarter|quadrant|side|part|hand corner|hand side))?`, (m) => up(m[1]) + m[2].toLowerCase()],
   [`${LR}[ -]${TB}[ -](?:corner|quarter|quadrant)`, (m) => up(m[2]) + m[1].toLowerCase()],
   [`${LR}[ -]two[ -]thirds?`, (m) => `${m[1].toLowerCase()}23`],

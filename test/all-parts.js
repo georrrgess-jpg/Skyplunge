@@ -56,6 +56,7 @@ async function everyone(t, options) {
   const add = (n, more) => ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
   add('connections');
+  add('desk');
   add('explain');
   add('library');
   add('live', { fetch: options?.fetch });
