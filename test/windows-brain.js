@@ -21,7 +21,7 @@ const PAGE = `<!doctype html><title>Orders 0</title><style>body{margin:40px;font
 const show=()=>document.title='Orders '+done.join(' ');
 addEventListener('keydown',(e)=>{if(e.key==='F9'){e.preventDefault();done.push('finished');show();setTimeout(()=>{const b=document.createElement('button');b.textContent='Close the day';b.onclick=()=>{done.push('closed');show()};list.append(b)},1800)}})</script>`;
 
-module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake, setTyping, windows, browsers }) => {
+module.exports = async ({ app, settings, input, uia, eyes, socket, agent, talk, wake, setTyping, windows, browsers }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
@@ -71,9 +71,18 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
     check('the page is there', await until(() => /^Orders/.test(front()), 20000), front());
     await sleep(1500);
 
+    // Should the box stay, this tells whether Chrome had shown Bob what is in the page.
+    const saw = [], { outline } = uia, t0 = Date.now();
+    uia.outline = async function (...args) {
+      const from = Date.now(), list = await outline.apply(this, args);
+      saw.push(`${from - t0}+${Date.now() - from} ms ${list ? `${list.items.length}${list.items.some((r) => r.name === 'Reject all') ? ' with it' : ''}` : 'no answer'}`);
+      return list;
+    };
     let ms = await run('work through the five orders on this page', 'each 1 | 2 | 3 | 4 | 5\npress Check order {item}\nelse skip\nend\n', 'done ok\n');
     fs.writeFileSync(path.join(OUT, 'brain-orders.png'), await eyes.full());
     check('the cookie box is refused, not accepted', /Orders Rejected/.test(front()), `${ms} ms, ${front()}`);
+    if (!/Rejected/.test(front())) console.log('note ', saw.join(', '), '| the words:', await uia.sees(input.foreground(), ['cookies']), '| front:', input.listWindows().find((w) => w.front)?.title);
+    uia.outline = outline;
     check('every order that can be checked is checked', /Rejected 1 2 4 5\b/.test(front()), front());
     console.log('note  he told the model:', (/(?:All \d+ rounds|The repetition|round \d|Round \d|Left out)[^"]{0,500}/.exec(told.at(-1)) || [told.at(-1).slice(-900)])[0]);
     check('the model hears which one was left out', /Left out: 3 \(3\)/.test(told.join()), agent.lastReport);
