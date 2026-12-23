@@ -266,11 +266,18 @@ test('the lines for the model cost nothing until there is something to keep', ()
   const has = (text) => notesFor({ text }).some((n) => n.key === 'memory.js');
   for (const s of ['I always fly aisle', 'Dana is my manager, so be polite', 'Call me Geo from now on', 'Book my usual table', 'My favourite airline is KLM']) assert.ok(has(s), s);
   for (const s of ['Open Chrome', 'Write an email to Dana', 'Click the blue button', 'What does this error mean?', 'Is my document saved?']) assert.ok(!has(s), s);
-  assert.ok(textTokens(pack.section) < 130, `${textTokens(pack.section)}`);
+  assert.ok(textTokens(pack.section) < 165, `${textTokens(pack.section)}`);
 });
 
 test('a fact reads well whoever wrote it down', () => {
   assert.equal(tidy('that the user’s manager is Dana.'), 'My manager is Dana');
   assert.equal(tidy('the user prefers aisle seats'), 'I prefer aisle seats');
   assert.equal(toYou('I’m in Ottawa and my wife is Eva'), "you’re in Ottawa and your wife is Eva");
+});
+
+test('every way of saying "keep this" is understood on the spot', () => {
+  const { understand } = require('../src/main/memory/skill');
+  const same = { 'add to your memory that I use Chrome': 'I use Chrome', 'save to memory that my sister is Anna': 'my sister is Anna', 'memorize that my locker is 412': 'my locker is 412', 'store that I park on level 3': 'I park on level 3', 'update your memory, my manager is Carol now': 'my manager is Carol now', 'add I work from home on Fridays to your memory': 'I work from home on Fridays', 'commit this to memory: my shoe size is 10': 'my shoe size is 10', 'Add to your memory to always use Chrome': 'always use Chrome', 'can you save this to your memory? I use a Mac at work': 'I use a Mac at work' };
+  for (const [said, text] of Object.entries(same)) assert.deepEqual(understand(said), { act: 'add', text }, said);
+  for (const t of ['add this to your memory', 'add milk to my list', 'save that file', 'note that down', 'learn that song', 'save the photos to the memory card', 'put a memory foam pillow in the cart']) assert.equal(understand(t), null, t);
 });

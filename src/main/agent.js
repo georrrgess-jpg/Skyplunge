@@ -6,6 +6,7 @@ const { assess } = require('./risk');
 const { INSTRUCTIONS, TOOL, notesFor } = require('./prompt');
 const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
+const { Pace, partsOf } = require('./pace');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const { siteFor } = require('./local');
@@ -340,6 +341,8 @@ class Agent extends EventEmitter {
     this.routines = new Routines();
     this.lessons = new Lessons();
     this.lore = []; // see buildInput
+    this.pace = new Pace();
+    this.offered = null; // see packs/offer.js
     this.outside = new Outside(); // what the model has read that others wrote
     this.running = false;
     this.granted = false;
@@ -654,6 +657,8 @@ class Agent extends EventEmitter {
     this.wish = [this.resumed && this.wish, ...this.inbox].filter(Boolean).join(' ');
     if (this.steps && this.planned) this.showPlan();
     this.thrift.begin();
+    this.pace.begin();
+    this.offered = null;
     this.input.startWatching();
     let turns = 0;
     try {
@@ -834,6 +839,8 @@ class Agent extends EventEmitter {
         if (line) this.outside.add(line); // it goes nowhere either
       }
     }
+    const parts = texts.length && !this.underWay ? partsOf(texts.join(' ')) : [];
+    if (parts.length) context.push(`[Parts of this request: ${parts.map((p, i) => `${i + 1}. ${short(p, 80)}`).join('  ')}. Make them your plan. What needs no screen goes into \`aside\` first and is done meanwhile.]`);
     // Notes stay queued until a reply succeeds, so an interruption can't lose them.
     this.notesSent = this.sideNotes.length;
     context.push(...this.sideNotes.map((n) => `[${n}]`));
@@ -1091,6 +1098,8 @@ class Agent extends EventEmitter {
       this.failed = true;
     }
     if (this.steps) this.steps.shown = true;
+    const slow = this.pace.after({ lines: batch.lines, acts: batch.acts.length, stage: this.steps?.at || 0, trouble: this.failed || this.stuck > 0 || batch.stopped });
+    if (slow && !batch.outcome) this.lastReport = `${this.lastReport} ${slow}`;
 
     if (!call) {
       const message = response.output.filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' ').trim();
@@ -1401,8 +1410,9 @@ class Agent extends EventEmitter {
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
         if (cmd.op === 'ignore') this.emit('caption', { kind: 'clear' });
         else if (cmd.text) {
-          this.remember('bob', cmd.text);
-          this.emit('caption', { kind: cmd.op, text: cmd.text });
+          const more = cmd.op === 'done' && this.offered ? ` ${this.offered.question}` : '';
+          this.remember('bob', cmd.text + more);
+          this.emit('caption', { kind: cmd.op, text: cmd.text + more });
         }
         break;
       case 'look':

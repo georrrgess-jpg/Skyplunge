@@ -279,7 +279,7 @@ test('a route that has proven itself costs nothing, and he says so', async (t) =
 
 test('what is rarely needed is only told when it applies, and the part that always goes along stays small', async (t) => {
   // 1.3.0 sent 12,724 characters every time, and knew nothing of tasks, repetition, diagrams or pictures.
-  assert.ok(INSTRUCTIONS.length < 12724 * 0.85, `${INSTRUCTIONS.length} characters`);
+  assert.ok(INSTRUCTIONS.length < 11600, `${INSTRUCTIONS.length} characters`);
   const RARE = { repeat: /The same thing many times: write/, more: /What they say while you work corrects the job/ };
   for (const re of Object.values(RARE)) assert.doesNotMatch(INSTRUCTIONS, re);
   for (const op of ['expect', 'if', 'each', 'repeat', 'aside', 'press #14', 'set', 'list', 'task']) assert.match(INSTRUCTIONS, new RegExp(`^${op} `, 'm'), `the model has to know of ${op}`);

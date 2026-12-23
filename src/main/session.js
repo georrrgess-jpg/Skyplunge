@@ -5,6 +5,7 @@ const EventEmitter = require('events');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, clean } = require('./local');
 const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const { open: openOffer } = require('./packs/offer');
 const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
@@ -498,6 +499,18 @@ class Session extends EventEmitter {
       return this.agent.send(text);
     }
     if (isStop(text)) return this.stopEverything();
+    // "Should I add it to your calendar?" A yes to that is the request itself.
+    const offer = !this.agent.running && openOffer(this.agent);
+    this.agent.offered = null;
+    if (offer) {
+      const a = classifyAnswer(text);
+      if (a === 'no') {
+        this.agent.declined = (this.agent.declined || 0) + 1;
+        this.agent.note(`They did not want what you offered: “${offer.question}”`);
+        return this.say(text, { answer: 'Okay.' });
+      }
+      if (a === 'yes') (text = offer.request), (this.agent.declined = 0);
+    }
     text = rightAtTheStart(text);
     this.agent.routines.hear(text);
     this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked) });

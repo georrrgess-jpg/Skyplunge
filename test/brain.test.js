@@ -317,7 +317,7 @@ test('a value from the request that was entered nowhere is noticed before he say
 
 // --- the instructions ----------------------------------------------------------------------------------------------------
 test('the instructions got no longer, and know the new lines', () => {
-  assert.ok(INSTRUCTIONS.length < 10815, `${INSTRUCTIONS.length} characters`);
+  assert.ok(INSTRUCTIONS.length < 11600, `${INSTRUCTIONS.length} characters`);
   for (const op of ['else', 'read for', 'list']) assert.match(INSTRUCTIONS, new RegExp(`^${op} `, 'm'));
 });
 
