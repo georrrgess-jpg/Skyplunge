@@ -38,16 +38,27 @@ These run on your PC without the AI model, alone or joined with "and" or "then":
 - take a screenshot and paste it, here or in another app
 - search Google, YouTube, Amazon, Reddit, Wikipedia, Maps, GitHub, Stack Overflow, Gmail, Drive and more
 - scroll, zoom, copy, paste, undo, save, press a key, change the volume, control music, tell the time
-- open a site in the browser you name ("open YouTube in Chrome"). It opens in the profile you used last, so Chrome doesn't stop to ask who you are
-- put two windows side by side, set the volume or brightness to a number, open a page of the Windows settings, jump ahead in a video
+- open a site in the browser you name ("open YouTube in Chrome"). "Always use Chrome" holds for every link and search from then on, whatever Windows says, and Settings has the same choice. Without a word from you he takes the browser you have open. It opens in the profile you used last, so Chrome doesn't stop to ask who you are
+- press what you name ("click Save"), set the volume or brightness to a number, open a page of the Windows settings, jump ahead in a video
 - tell you the weather, do sums, convert units, work out dates and time zones, spell words, and say hello
 - create, change and tick off tasks, reminders and timers
 - repeat or take up what he did last: "again", "three more times", "the same in Edge", "close it"
 - write on your screen ("write hello on the screen in big red letters") and restyle it ("make it bigger", "make it blue")
 
+His face shows what he is doing: figures circle him while he does a sum, he puts on headphones for music and glasses to read. On a long job a ring fills up stage by stage, and he celebrates when it is done.
+
 He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chrome, no wait, Spotify" opens Spotify. When a sentence could mean two things, he leaves it to the model instead of guessing.
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
+
+### Monitors, windows and tabs
+
+None of this needs the model or drags anything with the mouse.
+
+- **Which monitor:** "open YouTube on my main monitor", "open Spotify where my cursor is", "put Chrome on the left screen". Without a word about it, new windows go to the monitor where your pointer was when you began to speak.
+- **Tell them apart:** "identify my monitors" puts a big number on each. "Call this monitor the gaming one" and "my main monitor is the left one" are kept.
+- **Split view:** "split my screen between Discord and YouTube" opens what is not open yet. Up to four windows, halves, thirds, two thirds or corners. "Swap them", "make it bigger", and "put it back" undoes it.
+- **Tabs:** "go to the tab about flights", "move this tab to its own window", "put these two tabs side by side", "close duplicate tabs". The menu of a tab is only known in English.
 
 ### On your screen
 
@@ -56,8 +67,10 @@ General questions ("why is the sky blue?") skip the screenshot, and he starts sp
 Say it, and it stands over your programs until you put it away. None of this needs the model.
 
 - **Checklists:** "make a packing list with socks and a charger", "add sunscreen", "tick off socks", "what's left?" Tick, type and drag with the mouse too.
-- **Time:** "set a timer for ten minutes", "start a stopwatch", "lap", "countdown to June 5", "show me the time in Tokyo".
+- **Time:** "set a timer for ten minutes", "timers for 5 and 8 minutes", "pomodoro with 50 minutes work and 10 minutes break", "interval timer 30 seconds on 10 seconds off"; then "make it 15", "pause", "add 5 minutes". "Make me a timer" asks how long. Also "start a stopwatch", "lap", "countdown to June 5", "show me the time in Tokyo".
 - **Notes and counts:** sticky notes, a scorekeeper, glasses of water, habits, a coin, dice, "pick one: pizza, sushi or tacos".
+- **For school and plans:** a weekly timetable ("math on Monday at 9"), a progress bar, a table, the weather, and flashcards, which the model fills when you name a topic.
+- **The wrong thing?** "No, I meant a timer" or "not a drawing, a widget" puts the right one in its place.
 - **Your look:** "make it blue", "change the font to handwriting", "bigger", "light background". Any of nine fonts or those on your PC, any colour, for one or for all.
 - "Undo that" takes back the last change. "Hide my widgets" clears the view.
 
@@ -118,7 +131,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 ### What he knows about you
 
-- **Memory:** "remember that Dana is my manager", and he uses it when it fits. See, change or wipe it all on the Memory page.
+- **Memory:** "remember that Dana is my manager", and he uses it when it fits. It is kept at once, without opening a window. See, change or wipe it all on the Memory page.
 - **Your own files:** "What does my lease say about pets?" He finds the passage in your Word, PDF, Excel, PowerPoint, text and mail files, names the file and page, and opens it if you like. The list of what is in them is made and kept on your PC. Scanned pages without text can't be read.
 - **Mail and calendar:** connect Gmail, iCloud, Yahoo, Fastmail or another IMAP mailbox with an app password, and a calendar by its private address. Then "any new mail?", "what's on today?" and "when am I free tomorrow?" are answered without your screen, and mostly without the model. He asks before he sends, invites or deletes.
 - **Other apps:** Notion, Linear and others that offer an MCP server, on the Connections page. Signing in with a Google or Microsoft account is built in but not switched on yet, so changing a calendar opens the provider's own page, and Outlook.com mail has to wait for it.
@@ -140,6 +153,8 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Undo a whole job:** "undo everything you just did" puts back files, documents, text, tasks and settings, and leaves alone what you have changed since. The page "History and undo" shows what he did, what it cost, and what can't be taken back, such as a sent mail.
 - **Teach him by showing:** say "let me teach you my weekly invoice", do it once and say "that's it". From then on "do my weekly invoice for Miller" runs by itself, without the model unless a screen has changed. Passwords are never kept: that step stays yours.
 - **While you keep working:** "in the background, find me a quiet dishwasher under 600 dollars". Bob looks in a browser of his own, compares, and tells you what he found. He fills in forms too, but the last press, sign-ins and payments are yours.
+
+He does what takes one or two clicks straight away, and does not keep looking around on easy steps. When a job is done he may offer the next step: say yes, or no and he drops it.
 
 Bob plans before he starts: a short list of stages, which he ticks off. He writes a whole known route at once, across several screens, and checks at each one that the right screen has come up. If it hasn't, he stops there and looks again.
 
@@ -228,7 +243,10 @@ npm run dist     # builds the installer, on Windows
 | `src/main/thrift.js`, `sight.js` | Keeps requests small: what to send, and which part of the screen changed |
 | `src/main/markup.js`, `clip.js`, `files.js` | Formatting, the clipboard, finding documents |
 | `src/main/quick.js`, `chat.js`, `weather.js` | Answers that need no hands |
-| `src/main/browsers.js` | Opens pages past a browser's welcome screens |
+| `src/main/browsers.js` | Which browser is yours, and opening pages past its welcome screens |
+| `src/main/desk` | Monitors, windows, split view and tabs |
+| `src/main/sense` | What sort of thing is wanted: a timer, a drawing, an answer |
+| `src/main/pace.js`, `doing.js` | Keeps him from dawdling; what his face shows meanwhile |
 | `src/main/voice.js` | Bob's speaking voice |
 | `src/main/prompt.js` | Bob's instructions and command list |
 | `src/main/risk.js` | The local safety check |

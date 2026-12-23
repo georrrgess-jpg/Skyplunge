@@ -3,6 +3,8 @@
 // test for which other questions can skip the screen.
 
 const { figures } = require('./language');
+const { confides, reacts, waits, orders, ANYBODY, WONDER } = require('./sense/talk');
+const { sense } = require('./sense/kind');
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -17,14 +19,17 @@ const TALK = [
   [/^(?:are you there|you there|can you hear me|are you listening)$/i, ['Loud and clear!', 'Right here!'], 'wave'],
   [new RegExp(`^(?:good night|goodnight|bye|goodbye|see you(?: later)?|see ya)(?:[ ,]+${NAMES})*$`, 'i'), ['See you soon!'], 'wave'],
 ];
+const WAITING = ['Take your time.', 'No rush.'], PLEASED = ['Glad you like it.', 'Good to hear.'];
 /** Lines worth learning to say before they are needed. */
-const LINES = TALK.flatMap((t) => t[1]);
+const LINES = [...TALK.flatMap((t) => t[1]), ...WAITING, ...PLEASED];
 
 /** @param recent true when Bob just did something; "thanks" is only for him then */
 function smallTalk(text, { recent = true } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:hey |hi |ok |okay )?bob[,.!]+\s*(?=\w)/i, '');
   if (/^(?:hey |hi |ok |okay )?bob$/i.test(t)) return { answer: pick(TALK[0][1]), mood: 'wave' };
   for (const [re, answers, mood, afterwards] of TALK) if (re.test(t)) return afterwards && !recent ? null : { answer: pick(answers), mood };
+  if (waits(t)) return { answer: pick(WAITING), mood: 'wave' };
+  if (recent && reacts(t)) return { answer: pick(PLEASED), mood: 'happy' };
   return null;
 }
 
@@ -150,10 +155,20 @@ const NEEDS_EYES = /\b(?:this|that|these|those|here|screen|page|tab|tabs|window|
 const WHO_IS_MEANT = /^(?:\w+ (?:does|did|is|was|has|will|would|should)|\w+'s|is|does|did|has|was|will) (?:he|she)\b|^what (?:just )?happened\W*$|^what(?:'s| is|’s) on(?:\W*$| (?:for |on )?(?:today|tomorrow|tonight|this|next|mon|tues|wednes|thurs|fri|satur|sun))/i;
 const FOLLOW_UP = /^(?:and|what about|how about|why|really|are you sure|who|when|where|how|which|more|tell me more|go on|another one|in \w+)\b/i;
 
+const MAKES = new Set(['timer', 'interval', 'pomodoro', 'stopwatch', 'countdown', 'clock', 'timetable', 'plan', 'cards', 'table', 'progress', 'score', 'note', 'habits', 'counter', 'diagram', 'chart', 'picture', 'hologram', 'sheet', 'slides']);
+
 /** @param after true when the last thing Bob did was answer such a question */
 function isQuestion(text, { after = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
   if (!t || t.length > 300) return false;
+  if (orders(text)) return false;
+  // "Give me a checklist for moving out" is a thing to be made, "give me a list of planets" can be said.
+  if (/^(?:give me|any|name) /i.test(t)) {
+    const s = sense(t);
+    if (s?.check || MAKES.has(s?.thing)) return false;
+  }
+  if (confides(text) || ANYBODY.test(t)) return true;
+  if (WONDER.test(t)) return isQuestion(t.replace(WONDER, '').replace(/^(?:if|whether) /i, 'is '), { after });
   if (after && (FOLLOW_UP.test(t) || /^and\b/i.test(text.trim())) && t.split(/\s+/).length <= 9 && !/\b(?:screen|page|click|open|tab|window)\b/i.test(t)) return true;
   // How something works is better shown than told, see packs/explain.js.
   if (/^(?:explain (?:to me )?(?:how|the process|what happens)\b|how (?:do|does) (?!you\b|i\b|we\b|one\b).{2,60}(?<!\bto) works?\??$|(?:describe|tell me) how .{2,60}(?<!\bto) works?\b)/i.test(t)) return false;

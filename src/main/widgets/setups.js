@@ -103,17 +103,33 @@ function makeSetups(deps) {
   }
 
   // --- work and breaks in turn ---------------------------------------------------------------
-  function focus({ ms = 0, goal = '' }) {
-    const there = store.items.find((w) => w.kind === 'focus');
+  const LONG = 15; // minutes, for the break after every fourth round
+  /**
+   * @param o { ms or work, rest, long: minutes; rounds; total: ms for all of it with its breaks; goal; mode: 'interval', name; wait: only put it up }
+   */
+  function focus({ ms = 0, goal = '', work = 0, rest = 5, long = 0, rounds = 0, total = 0, mode = '', name = '', wait = false }) {
+    // Several of sport, or a repeating one beside a study session, do not get in each other's way.
+    const there = store.items.find((w) => w.kind === 'focus' && w.data.mode === mode);
+    work ||= ms ? Math.max(1, Math.round(ms / 60e3)) : 25;
+    if (total) rounds = Math.max(1, Math.round((total / 60e3 + rest) / (work + rest)));
     // One long stretch is what they asked for; without a length it is four times twenty-five minutes.
-    const work = ms ? Math.max(1, Math.round(ms / 60e3)) : 25, rounds = work > 30 ? 1 : 4;
-    const data = { goal, work, rest: 5, rounds, round: 1, phase: 'work', ends: now() + work * 60e3, left: 0 };
-    const w = there ? store.edit(there.id, { open: true, folded: false, data }) : store.add({ kind: 'focus', title: 'Focus', data });
+    rounds ||= ms && work > 30 ? 1 : 4;
+    const data = { goal, work, rest, long: mode ? 0 : long, rounds, round: 1, phase: 'work', mode, ends: wait ? 0 : now() + work * 60e3, left: wait ? work * 60e3 : 0 };
+    const title = name || (mode ? 'Intervals' : 'Focus');
+    const w = there ? store.edit(there.id, { open: true, folded: false, title, data }) : store.add({ kind: 'focus', title, data });
     touch(w.id);
-    return { answer: `${goal ? `${goal}. ` : ''}${work} minutes, starting now.${rounds > 1 ? ' I’ll tell you when it’s time for a break.' : ''}` };
+    const start = wait ? 'Say “start” when you’re ready.' : 'Starting now.';
+    if (mode && rounds >= 99 && !rest) return { answer: `Every ${every(work)}, until you stop it. ${start}` };
+    if (mode) return { answer: `${cap(length(work))} on${rest ? `, ${length(rest)} off` : ''}, ${plural(rounds, 'round')}. ${start}` };
+    if (wait) return { answer: `${goal ? `${goal}. ` : ''}${work} minutes, ${plural(rounds, 'round')}. ${start}` };
+    return { answer: `${goal ? `${goal}. ` : ''}${length(work)}, starting now.${rounds > 1 ? ` ${total || rounds !== 4 ? `${cap(plural(rounds, 'round'))} with ${rest}-minute breaks.` : 'I’ll tell you when it’s time for a break.'}` : ''}` };
   }
+  const length = (minutes) => spanText(Math.round(minutes * 60) * 1000);
+  const every = (minutes) => length(minutes).replace(/^1 (?=\w+$)/, '');
+  const restAfter = (d) => (d.long && d.round % 4 === 0 ? d.long : d.rest);
   function credit(w, ms) {
     const day = dayKey(new Date(now())), minutes = { ...w.data.minutes };
+    if (w.data.mode) return minutes; // sport is no work at the desk
     minutes[day] = (minutes[day] || 0) + ms / 60e3;
     return minutes;
   }
@@ -125,11 +141,13 @@ function makeSetups(deps) {
     if (d.phase === 'work') {
       const minutes = credit(w, spentIn(d));
       if (d.round >= d.rounds) return store.edit(w.id, { data: { minutes, phase: 'done', ends: 0, left: 0 } });
-      return store.edit(w.id, { data: { minutes, phase: d.rest ? 'rest' : 'work', round: d.rest ? d.round : d.round + 1, ends: now() + (d.rest || d.work) * 60e3, left: 0 } });
+      return store.edit(w.id, { data: { minutes, phase: d.rest ? 'rest' : 'work', round: d.rest ? d.round : d.round + 1, ends: from(d, early) + (restAfter(d) || d.work) * 60e3, left: 0 } });
     }
-    if (d.phase === 'rest') return store.edit(w.id, { data: { phase: 'work', round: d.round + 1, ends: now() + d.work * 60e3, left: 0 } });
+    if (d.phase === 'rest') return store.edit(w.id, { data: { phase: 'work', round: d.round + 1, ends: from(d, early) + d.work * 60e3, left: 0 } });
     return early ? store.edit(w.id, { data: { phase: 'work', round: 1, ends: now() + d.work * 60e3, left: 0 } }) : w;
   }
+  /** The next part begins when this one ended, not when somebody looked, or thirty rounds of sport would be off by half a minute. */
+  const from = (d, early) => (!early && d.ends && now() - d.ends < 3000 ? d.ends : now());
   const today = (w) => Math.round(w.data.minutes[dayKey(new Date(now()))] || 0);
   /** Called every second while one is on: is a part over? */
   function look() {
@@ -143,25 +161,43 @@ function makeSetups(deps) {
       const was = w.data.phase;
       next(w);
       deps.chime(was === 'work' ? 'timer' : 'reminder');
-      const { phase, rest, round, rounds } = w.data;
-      const line = phase === 'done' ? `That was the last round. ${today(w)} minutes of focus today.` : phase === 'rest' ? `Time for a break, ${plural(rest, 'minute')}.` : `Back to it. Round ${round} of ${rounds}.`;
+      const { phase, rest, round, rounds, mode } = w.data;
+      if (mode) {
+        // Every half minute: a word at most, and the chime does the rest.
+        const over = phase === 'done' ? `That’s it, ${plural(rounds, 'round')} done.` : was === 'work' && phase === 'work' ? `${cap(length(w.data.work))} are up. Round ${round}.`.replace(/^1 (\w+) are/, '1 $1 is') : '';
+        if (over) deps.tell(over, phase === 'done' ? over : w.data.work >= 1 ? 'Time.' : '');
+        continue;
+      }
+      const line = phase === 'done' ? `That was the last round. ${today(w)} minutes of focus today.` : phase === 'rest' ? `Time for a ${w.data.long && round % 4 === 0 ? 'long ' : ''}break, ${length(restAfter(w.data) || rest)}.` : `Back to it. Round ${round} of ${rounds}.`;
       deps.tell(line, line);
     }
   }
-  function focused(how) {
-    const w = store.items.find((x) => x.kind === 'focus' && x.open);
+  function focused(how, id = '') {
+    const on = store.items.filter((x) => x.kind === 'focus' && x.open), w = on.find((x) => x.id === id) || on.at(-1);
     if (!w) return 'There’s no focus session on.';
     const d = w.data;
     touch(w.id);
     if (how === 'pause') return d.ends ? (store.edit(w.id, { data: { left: d.ends - now(), ends: 0 } }), 'Paused.') : 'It’s paused already.';
     if (how === 'resume') return !d.ends && d.left ? (store.edit(w.id, { data: { ends: now() + d.left, left: 0 } }), 'Back to it.') : 'It’s running.';
+    if (how === 'again') return store.edit(w.id, { data: { minutes: d.phase === 'work' ? credit(w, spentIn(d)) : d.minutes, phase: 'work', round: 1, ends: now() + d.work * 60e3, left: 0 } }), 'From the start.';
     if (how === 'skip') {
       next(w, { early: true });
-      return w.data.phase === 'rest' ? `Break time, ${plural(w.data.rest, 'minute')}.` : w.data.phase === 'done' ? 'That was the last round.' : 'Back to it.';
+      return w.data.phase === 'rest' ? `Break time, ${length(restAfter(w.data))}.` : w.data.phase === 'done' ? 'That was the last round.' : 'Back to it.';
     }
     const minutes = d.phase === 'work' && (d.ends || d.left) ? credit(w, spentIn(d)) : d.minutes;
     store.edit(w.id, { open: false, data: { minutes, phase: 'done', ends: 0, left: 0 } });
-    return today(w) ? `Well done. ${plural(today(w), 'minute')} of focus today.` : 'Okay, stopped.';
+    return !d.mode && today(w) ? `Well done. ${plural(today(w), 'minute')} of focus today.` : 'Okay, stopped.';
+  }
+  /** "Make it 50 minutes", "ten minute breaks", "six rounds": what has run already counts. */
+  function reshape(id, { work, rest, rounds }) {
+    const w = store.get(id), d = w.data, data = { ...(rounds ? { rounds: Math.max(d.round, rounds) } : {}), ...(work ? { work } : {}), ...(rest !== undefined ? { rest } : {}) };
+    const by = d.phase === 'work' && work ? (work - d.work) * 60e3 : d.phase === 'rest' && rest !== undefined ? (rest - d.rest) * 60e3 : 0;
+    if (by && d.ends) data.ends = Math.max(now() + 1000, d.ends + by);
+    else if (by && d.left) data.left = Math.max(1000, d.left + by);
+    if (d.phase === 'done') Object.assign(data, { phase: 'work', round: 1, ends: now() + (work || d.work) * 60e3, left: 0 });
+    store.edit(id, { data });
+    touch(id);
+    return work ? `Okay, ${length(work)}.` : rounds ? `Okay, ${plural(data.rounds, 'round')}.` : `Okay, breaks of ${length(rest)}.`;
   }
 
   // --- cooking ------------------------------------------------------------------------------------
@@ -197,7 +233,7 @@ function makeSetups(deps) {
   }
   const today1 = (w, day) => w.data.minutes[day] || 0;
 
-  return { morning, meeting, 'meeting-end': meetingEnd, focus, focused, look, next, cook, evening };
+  return { morning, meeting, 'meeting-end': meetingEnd, focus, focused, reshape, look, next, cook, evening };
 }
 
 module.exports = { makeSetups, MORNING, EVENING };

@@ -26,7 +26,7 @@ const SAID = {
   ],
   tasks: [
     'Remember to buy milk.', 'don\'t forget to feed the cat', 'don\'t forget to call Sam tomorrow at 5', 'remember to pay the rent on Friday', 'remember to call the dentist tomorrow at nine', 'Remind me to teach Sam the invoice tomorrow at 10', 'remind me to undo the settings tomorrow at 9',
-    'Every morning at 8 check my email', 'What\'s on my to-do list?', 'Set a timer for the pasta, 9 minutes',
+    'Every morning at 8 check my email', 'What\'s on my to-do list?',
   ],
   connections: [
     'Any new mail?', 'um any new mail', 'bob please check my mail', 'any mail from Dana', 'whats on today', 'so um whats on tomorrow', 'hey bob um am i free friday at 2', 'whens my next meeting', 'Do I have anything tonight?', 'Am I free this weekend?',
@@ -71,6 +71,7 @@ const SAID = {
     // no setup of windows
     'Set up the printer', 'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',
   ],
+  sense: ['Set a timer for the pasta, 9 minutes'],
   question: ['when is Easter in Greece', 'What did Trump say about tariffs?'],
 };
 

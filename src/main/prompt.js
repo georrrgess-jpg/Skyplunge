@@ -4,6 +4,7 @@
 // it may depend on the user, the time or the request. Advice for some requests
 // only is in NOTES and goes along once, when it applies.
 const { PACKS, OPS } = require('./ops');
+const { meant, rightNotes } = require('./sense/kind');
 
 const extra = (key, end) => PACKS.filter((p) => key !== 'section' || !p.when).map((p) => p[key]).filter(Boolean).map((t) => t.trim() + end).join('');
 
@@ -144,7 +145,8 @@ const NOTES = [
 
 /** The notes that apply now and that the model doesn't have yet. */
 function notesFor({ text = '', app = '', title = '', stuck = false, interrupted = false }, has = new Set()) {
-  return NOTES.filter((n) => !has.has(n.key) && ((stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || (text && n.asked?.test(text)) || (title && n.title?.test(title))));
+  const right = text ? rightNotes(meant(text)) : null; // one maker for one thing: the others would only tempt it
+  return NOTES.filter((n) => !has.has(n.key) && !right?.drops(n.key) && (right?.wants === n.key || (stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || (text && n.asked?.test(text)) || (title && n.title?.test(title))));
 }
 
 module.exports = { INSTRUCTIONS, TOOL, NOTES, notesFor };

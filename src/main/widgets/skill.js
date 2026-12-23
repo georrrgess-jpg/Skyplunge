@@ -246,13 +246,22 @@ class WidgetSkill {
   }
   do_pick({ mode, options = [], n = 1, sides = 6 }) {
     const { store, roll } = this;
-    store.remove(...store.of('pick').map((w) => w.id)); // the one before has been read
+    store.remove(...store.of('pick').filter((w) => !w.data.stay).map((w) => w.id)); // the one before has been read
     const result = mode === 'coin' ? [roll(2) === 1 ? 'Heads' : 'Tails'] : mode === 'dice' ? Array.from({ length: n }, () => roll(sides)) : [options[roll(options.length) - 1]];
     const w = store.add({ kind: 'pick', title: { coin: 'Coin', dice: n > 1 ? 'Dice' : 'Die', choice: 'And it is' }[mode], data: { mode, options, result, sides, at: this.now() } });
     this.touch(w.id);
     if (mode === 'coin') return `${result[0]}!`;
     if (mode === 'dice') return n > 1 ? `${say(result.map(String), 6)}, that’s ${result.reduce((a, b) => a + b)}.` : `${result[0]}!`;
     return `${result[0]}!`;
+  }
+  /** Once more, on a card that stays. */
+  reroll(id) {
+    const { store, roll } = this, w = store.get(id), { mode, options, sides, n = 1 } = w.data;
+    if (mode === 'choice' && options.length < 2) return 'Give me at least two names first.';
+    const result = mode === 'coin' ? [roll(2) === 1 ? 'Heads' : 'Tails'] : mode === 'dice' ? Array.from({ length: n }, () => roll(sides)) : [options[roll(options.length) - 1]];
+    store.edit(id, { open: true, data: { result, at: Math.max(this.now(), w.data.at + 1) } });
+    this.touch(id);
+    return result.length > 1 ? `${say(result.map(String), 6)}, that’s ${result.reduce((a, b) => a + b)}.` : `${result[0]}!`;
   }
   async do_day() {
     const w = this.store.items.find((x) => x.kind === 'day') || this.store.add({ kind: 'day', title: 'Today', data: {} });

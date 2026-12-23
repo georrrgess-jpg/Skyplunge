@@ -499,6 +499,8 @@ class Session extends EventEmitter {
       if (a === 'no') return this.agent.answer(false);
       return this.agent.send(text);
     }
+    const gone = isStop(text) && this.letGo?.(text); // it was only about the timer they have just set
+    if (gone) return this.say(text, gone);
     if (isStop(text)) return this.stopEverything();
     // "Should I add it to your calendar?" A yes to that is the request itself.
     const offer = !this.agent.running && openOffer(this.agent);
