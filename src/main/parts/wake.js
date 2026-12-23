@@ -3,7 +3,7 @@
 const { powerMonitor } = require('electron');
 const { Wake } = require('../wake');
 
-module.exports = ({ settings, talk, agent, windows, send, listen, onSettings, wake, rest }) => {
+module.exports = ({ settings, talk, agent, windows, home, send, listen, onSettings, wake, rest }) => {
   const w = new Wake({
     settings, talk, agent, wake, rest,
     capture: (channel, data) => send(windows().capture, channel, data),
@@ -12,10 +12,13 @@ module.exports = ({ settings, talk, agent, windows, send, listen, onSettings, wa
     power: powerMonitor,
   });
   const capture = () => windows().capture, island = () => windows().island;
-  listen(capture, 'mic:called', () => w.called());
-  listen(capture, 'mic:error', () => w.broken());
+  listen(capture, 'mic:called', (call) => w.called(call || {}));
+  listen(capture, 'mic:tried', (what) => w.trying?.(what));
+  listen(capture, 'mic:error', (why) => w.broken(why));
   listen(capture, 'capture:ready', () => ((w.told = ''), w.update()));
   listen(island, 'island:ready', () => w.show(w.ears || 'off'));
   onSettings(() => w.update());
+  // No page of its own: the test stands in the settings and in the welcome, see renderer/wake-try.js.
+  home?.page('wake', { try: (on) => w.try(on === true ? (what) => home.tell('wake', what) : null) });
   return w;
 };

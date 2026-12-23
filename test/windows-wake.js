@@ -1,8 +1,9 @@
 'use strict';
 // “Hey Bob” in the real app, with recorded voices (test/voices) in place of the
 // microphone: no word leaves the PC before his name, the request in the same
-// breath is done, and locking the screen lets go of the microphone. Also says
-// how quick he is and how much of the processor waiting costs.
+// breath is done, “that's all” sends him to rest, the test in the settings hears
+// him, and locking the screen lets go of the microphone. Also says how quick he is
+// and how much of the processor waiting costs.
 // Start it like the others: BOB_TEST=test/windows-wake.js BOB_OPENAI_KEY=not-a-real-key
 const fs = require('fs');
 const path = require('path');
@@ -41,8 +42,8 @@ const PRETEND = () => {
   };
 };
 
-module.exports = async ({ app, talk, settings, windows, speaker }) => {
-  setTimeout(() => (console.log('FAIL  took too long'), app.exit(1)), 100000);
+module.exports = async ({ app, talk, settings, windows, speaker, parts }) => {
+  setTimeout(() => (console.log('FAIL  took too long'), app.exit(1)), 150000);
   let bad = 0;
   const check = (name, ok, more = '') => {
     if (!ok) bad++;
@@ -60,6 +61,8 @@ module.exports = async ({ app, talk, settings, windows, speaker }) => {
     const play = (name) => page(`pretend.play('${fs.readFileSync(path.join(__dirname, 'voices', `${name}.wav`)).toString('base64')}')`);
     await sleep(2500);
     windows().settingsWindow?.close();
+    talk.emit('prefer', { wakeWord: false }); // whoever has it on already has the real microphone open
+    await sleep(500);
     await page(`(${PRETEND})(); 0`);
     speaker.warm = () => {};
     let sent = 0, called = 0, at = 0;
@@ -89,11 +92,22 @@ module.exports = async ({ app, talk, settings, windows, speaker }) => {
     check('what was said in the same breath is done, without his name in it', await until(() => seen.length > 1), seen.join(' / '));
     check('it was the request alone', seen[0] === 'what time is it?', seen[0]);
 
-    talk.end();
-    talk.muted = false;
-    settings.set({}); // as when he is sent to rest by hand, which main.js does through the same event
-    windows().capture.webContents.send('mic', { on: false, deviceId: settings.get('micId') });
+    talk.onFinal('That’s all, thanks.');
+    check('“that’s all” sends him to rest at once', await until(() => !talk.active, 1500));
     check('at rest he listens again', await until(() => page('pretend.open() === 1')));
+    await sleep(1200);
+    const calls = called;
+    await play('bobby');
+    await sleep(700);
+    check('“Hey Bobby” does not wake him', called === calls && !talk.active);
+    const tried = [];
+    parts.wake.try((what) => tried.push(what));
+    await sleep(600);
+    await play('okay');
+    check('the test in the settings hears “Okay Bob”, and he stays at rest', (await until(() => tried.some((w) => w.call === 'okay'), 2000)) && called === calls && !talk.active, JSON.stringify(tried.find((w) => w.call)));
+    check('and shows how loud it is', Math.max(...tried.map((w) => w.level || 0)) > 0.15);
+    parts.wake.try(null);
+    await sleep(1200);
     powerMonitor.emit('lock-screen');
     check('locking the screen lets go of the microphone', await until(() => page('pretend.open() === 0')));
     powerMonitor.emit('unlock-screen');

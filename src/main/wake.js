@@ -3,26 +3,18 @@
 // have heard it. The listening itself is done in the hidden page, on this PC
 // (renderer/wake.js). Nothing is sent anywhere until then.
 
-const BACK_TO_REST = 30000; // called by his name, he goes back to rest when nobody wants anything more
-const ASKED = 60000; // and waits longer for an answer
+const { afterName, toRest, listening } = require('./wake-words');
+
+// Called by his name, he hears what comes next without it, for as long as it takes to read or hear an answer and
+// think of another question. Then he goes back to rest: the talk in the room is not for him.
+const GOES_ON = 20000;
+const JUST_WOKEN = 12000; // “Hey Bob”, and then nothing
+const ASKED = 60000; // he waits longer for an answer
+const BUSY = 2000; // how soon he looks again when he was in the middle of something, or still talking
+const FAREWELL = 2500; // “See you soon!” is still said
+const TRIAL = 60000; // a test ends by itself
 const UNDECIDED = 10000; // for the first words to be written down
 const FEW_WORDS = 5; // that many without his name, and it was not for him
-
-const HEY = 'hey|hay|hei|hi|he|eh|ey|ay|a|oh|yo|hello|um|uh';
-const BOB = '(?:hey|hay|he)?b(?:o|a|u)[bp]'; // as it may be written down
-const FIRST = new RegExp(`^\\W*(?:(?:\\S+\\s+)?(?:hey|hay|hi|hello)\\W+|(?:(?:${HEY})\\W+)*)${BOB}(?![\\p{L}\\p{N}'’])[\\s,.!?…-]*`, 'iu');
-
-/**
- * The second look, at the words themselves.
- * @returns what was said after his name, '' for his name alone, or null when he wasn't called
- */
-function afterName(text) {
-  const m = FIRST.exec(text);
-  return m && text.slice(m[0].length);
-}
-
-const LISTEN = /^(?:please )?(?:(?:start |keep )?listen(?:ing)? (?:out )?for your name|wake up when (?:i|you hear me) (?:say|call) (?:your name|hey bob)|(?:turn|switch) on (?:the )?(?:hey bob|wake ?word)|(?:turn|switch) (?:the )?(?:hey bob|wake ?word) on)(?: please)?$/;
-const DONT = /^(?:please )?(?:(?:stop|quit) listening (?:out )?for your name|don't (?:listen for|wake up to) your name(?: any ?more)?|(?:turn|switch) off (?:the )?(?:hey bob|wake ?word)|(?:turn|switch) (?:the )?(?:hey bob|wake ?word) off)(?: please)?$/;
 
 class Wake {
   /** @param capture, bar (channel, data) => sends it to that window  @param power Electron's powerMonitor */
@@ -30,6 +22,8 @@ class Wake {
     Object.assign(this, { settings, talk, agent, capture, bar, wake, rest, typing });
     this.away = new Set(); // 'locked', 'asleep'
     this.byName = false;
+    this.trying = null; // who is told what he hears, in the test in the settings
+    this.words = 0; // how much he has heard and said since he woke
     for (const [event, why, on] of [['lock-screen', 'locked', true], ['unlock-screen', 'locked', false], ['suspend', 'asleep', true], ['resume', 'asleep', false]]) {
       power?.on(event, () => {
         on ? this.away.add(why) : this.away.delete(why);
@@ -42,8 +36,8 @@ class Wake {
       else this.linger();
       this.update();
     });
-    talk.on('caption', () => this.linger());
-    talk.use({ order: 45, match: (text) => this.asked(text) });
+    talk.on('caption', () => (this.words++, this.linger()));
+    talk.use({ order: 45, match: (text, about) => this.asked(text, about) });
   }
 
   // --- listening --------------------------------------------------------------
@@ -54,10 +48,11 @@ class Wake {
   }
 
   update() {
-    const on = this.may(), deviceId = this.settings.get('micId'), now = `${on} ${deviceId}`;
+    const { settings } = this, on = this.may();
+    const how = { on, deviceId: settings.get('micId'), ease: settings.get('wakeEase'), bare: !!settings.get('wakeBare'), trying: !!this.trying }, now = JSON.stringify(how);
     if (now === this.told) return;
     this.told = now;
-    this.capture('wake', { on, deviceId });
+    this.capture('wake', how);
     this.show(on ? 'on' : 'off');
   }
 
@@ -66,20 +61,40 @@ class Wake {
     this.bar('ears', ears);
   }
 
+  /**
+   * The test in the settings: is he heard, and how well? Nothing is done about it and nothing leaves the PC.
+   * @param heard({ level } or { call, score } or { over })  null ends it
+   */
+  try(heard) {
+    clearTimeout(this.trial);
+    if (heard && this.talk.active && !this.leave()) throw new Error('I’m in the middle of something. Try again once I’m done.');
+    const { trying } = this;
+    this.trying = heard;
+    if (heard) {
+      this.trial = setTimeout(() => this.try(null), TRIAL);
+      this.trial.unref?.();
+    } else trying?.({ over: true });
+    this.update();
+  }
+
   /** The microphone would not open. The bar says so, as he cannot be called. */
-  broken() {
+  broken(why) {
+    this.trying?.({ broken: why });
     if (!this.talk.active && this.ears === 'on') this.show('broken');
   }
 
   // --- called -----------------------------------------------------------------
-  called() {
+  /** @param call what he was called by, as in renderer/wake-calls.js. 'bob' is his name with nothing before it */
+  called({ call = 'hey' } = {}) {
     if (!this.may()) return void this.capture('mic', { on: false, deviceId: this.settings.get('micId') });
+    this.bar('ears', 'called'); // before anything else, so that they see it while they still speak
     this.byName = true;
+    const bare = call === 'bob';
     clearTimeout(this.undecided);
     this.undecided = setTimeout(() => this.mistaken(), UNDECIDED); // never act on what nobody has checked
     this.undecided.unref?.();
     this.talk.gate = (text, final) => {
-      const rest = afterName(text);
+      const rest = afterName(text, { bare, final });
       if (rest !== null) clearTimeout(this.undecided);
       // “Bob” may still become “Bobby”, so his name alone has to wait for the end.
       if (!final && !rest) {
@@ -92,6 +107,7 @@ class Wake {
       return rest || 'Hey Bob';
     };
     this.wake();
+    this.words = 0;
     this.linger();
   }
 
@@ -104,42 +120,69 @@ class Wake {
   }
 
   // --- and back to rest ---------------------------------------------------------
-  /** Whoever woke him with a key wants him to stay up. Called by name, he does not listen on for ever. */
-  linger() {
+  /**
+   * Whoever woke him with a key wants him to stay up. Called by name, he does not listen on for ever: the time runs
+   * from when he has finished, and has finished talking.
+   * @param ms how long, if not as long as usual
+   */
+  linger(ms = this.farewell ? FAREWELL : this.talk.asked ? ASKED : this.words ? GOES_ON : JUST_WOKEN) {
     clearTimeout(this.timer);
-    if (!this.byName || !this.talk.active) return;
-    this.timer = setTimeout(() => this.leave() || this.linger(), this.talk.asked ? ASKED : BACK_TO_REST);
+    if (!(this.byName || this.farewell) || !this.talk.active) return;
+    let left = ms;
+    const look = () => {
+      left = this.free() ? left - BUSY : ms;
+      if (left <= 0) return this.rest();
+      this.timer = setTimeout(look, Math.min(BUSY, left));
+      this.timer.unref?.();
+    };
+    this.timer = setTimeout(look, Math.min(BUSY, left));
     this.timer.unref?.();
+  }
+
+  /** Is he awake with nothing going on? */
+  free() {
+    const { talk, agent } = this;
+    return talk.active && talk.state === 'ready' && !(agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.voice?.talking() || this.typing());
   }
 
   /** Goes to rest unless he is in the middle of something. */
   leave() {
-    const { talk, agent } = this;
-    if (!talk.active || talk.state !== 'ready' || agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.voice?.talking() || this.typing()) return false;
-    this.rest();
-    return true;
+    const free = this.free();
+    if (free) this.rest();
+    return free;
   }
 
   forget() {
     clearTimeout(this.timer);
     clearTimeout(this.undecided);
-    this.byName = false;
+    this.byName = this.farewell = false;
     this.talk.gate = null;
   }
 
   // --- by asking ------------------------------------------------------------------
-  asked(text) {
-    const t = text.toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
-    const on = LISTEN.test(t);
-    if (!on && !DONT.test(t)) return null;
-    return {
-      care: 'soon',
-      run: async () => {
-        this.talk.emit('prefer', { wakeWord: on });
-        return { answer: on ? 'Okay. When I rest, say “Hey Bob” and I’m here. Until then the sound stays on this PC.' : 'Okay, I won’t listen for my name. Use the shortcut or click me.' };
-      },
-    };
+  /** @param about { running, wasAsked, spoken } see Session.use */
+  asked(text, about = {}) {
+    this.farewell &&= !('spoken' in about); // they go on after all
+    const { running = false, wasAsked = false } = about, on = listening(text), to = on === null && toRest(text, { wasAsked });
+    if (on === null && !to) return null;
+    return { care: 'soon', run: async () => (to ? this.dismissed(to, running) : this.prefer(on)) };
+  }
+
+  prefer(on) {
+    this.talk.emit('prefer', { wakeWord: on });
+    return { answer: on ? 'Okay. When I rest, say “Hey Bob” and I’m here. Until then the sound stays on this PC.' : 'Okay, I won’t listen for my name. Use the shortcut or click me.' };
+  }
+
+  /** “That’s all.” He rests at once, but finishes what he has begun. @returns what there is to say about it, or true */
+  dismissed(how, running) {
+    if (how === 'rest' && !running) {
+      this.rest();
+      return true;
+    }
+    this.farewell = true;
+    this.linger();
+    return { answer: running ? 'Okay. I’ll finish this first, then I rest.' : 'See you soon!', ...(running ? {} : { mood: 'wave' }) };
   }
 }
 
-module.exports = { Wake, afterName };
+module.exports = { Wake };

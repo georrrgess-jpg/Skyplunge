@@ -1,10 +1,11 @@
-// Hears one thing only: “Hey Bob”. A very small speech recogniser writes down
-// what might be said, piece by piece, and this file weighs one question: how
-// much worse is “hey Bob” than whatever it heard best? Nothing is kept and
-// nothing leaves this page.
+// Hears one thing only: his name, called. A very small speech recogniser writes
+// down what might be said, piece by piece, and this file weighs one question: how
+// much worse is “hey Bob” than whatever it heard best? The ways to call him are in
+// wake-calls.js. Nothing is kept and nothing leaves this page.
 //
 // The recogniser is a keyword model of sherpa-onnx (see assets/LICENSES.md). It
 // takes the loudness in 80 bands, 100 times a second, and answers every 40 ms.
+import { paths } from './wake-calls.js';
 
 export const RATE = 16000;
 const SIZE = 512, WINDOW = 400, HOP = 160, BANDS = 80;
@@ -13,22 +14,14 @@ const FRAME_S = 0.04; // for each of its answers
 const HEAR = 320, PIECES = 500; // how wide its picture of a moment is, and how many pieces of words it knows
 const NOTHING = 0, UNKNOWN = 2;
 
-const HE = 49, Y = 17, BO = 177, B = 34; // “hey Bob” in its pieces
-// What may follow what, and what that costs. In a hurry the y goes missing; then the rest has to be clearer.
-const PATH = [
-  { after: [0, 0], next: [[1, HE, 0]] },
-  { after: [0, HE], next: [[2, Y, 0], [3, BO, -2]] },
-  { after: [HE, Y], next: [[4, BO, 0]] },
-  { after: [HE, BO], next: [[5, B, 0]] },
-  { after: [Y, BO], next: [[5, B, 0]] },
-  { after: [BO, B], next: [] }, // that was his name
-];
-const NAME = PATH.length - 1;
-const HOPELESS = -25; // so much worse that it need not be followed
+const HOPELESS = -12; // so much worse that it need not be followed
 
 export const SURE = -8; // how much less likely than the best guess it may be, as a natural logarithm
 const PAUSE = 9600; // silence put behind a piece, so that its end is read too
-const STAY = 2; // answers for which it must stay so. “Hey body” starts out the same
+const APART = 5; // two that begin with fewer answers between them are one
+const STAY = 2; // how many answers ago that began, see `before`
+// Which of the pieces go on with a word instead of starting a new one, a bit for each: “by” after “Bob” makes him somebody else.
+const INSIDE = Uint8Array.from([...'187c73ecee0eb2f96016ed79c24032ae90704c1b42c48e99c1657ec31c102059a10200a37cbe747160802a0060218b8a02300440001002404000004000001'].flatMap((h) => [...parseInt(h, 16).toString(2).padStart(4, '0')].map(Number)));
 
 // ------------------------------------------------------------------ sound ---
 const window_ = Float64Array.from({ length: WINDOW }, (_, i) => (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WINDOW - 1))) ** 0.85);
@@ -122,66 +115,96 @@ function level(scores, row) {
   for (let i = 0; i < PIECES; i++) if (scores[at + i] > top) [top, best] = [scores[at + i], i];
   for (let i = 0; i < PIECES; i++) sum += Math.exp(scores[at + i] - top);
   const off = top + Math.log(sum);
-  return { best, of: (piece) => scores[at + piece] - off };
+  return { best, of: (piece) => scores[at + piece] - off, inside: () => {
+    let more = 0;
+    for (let i = 0; i < PIECES; i++) if (INSIDE[i]) more += Math.exp(scores[at + i] - off);
+    return Math.log(more);
+  } };
 }
 
-/** Follows “hey Bob” through what is heard, next to the best guess at everything that is said. */
+/** Follows the ways to call him through what is heard, next to the best guess at everything that is said. */
 export class Weigher {
-  constructor(sure = SURE) {
+  constructor(tree = paths(), sure = SURE) {
+    this.tree = tree;
     this.sure = sure;
+    this.hopeless = HOPELESS;
     this.said = [0, 0]; // the last two pieces of the best guess
-    this.odds = PATH.map(() => -Infinity); // of having got that far, against the best guess
-    this.from = PATH.map(() => 0);
-    this.best = -Infinity; // how near it ever came
+    this.odds = tree.map(() => -Infinity); // of having got that far, against the best guess
+    this.from = tree.map(() => 0);
+    this.ends = tree.flatMap((n, i) => (n.call ? [i] : []));
+    this.best = -Infinity; // how near it ever came, and stayed there
+    this.onward = -Infinity; // the same for “Hey Bobby”, “Hey Bob's” and whatever else goes on
+    this.before = [-Infinity, -Infinity];
     this.at = -1;
-    this.stays = 0;
+    this.since = -Infinity; // when the one began that `best` is about
   }
 
   /** The pairs of pieces that it needs to know the next moment for. The best guess comes first. */
   asks() {
-    this.live = PATH.map((_, i) => i).filter((i) => !i || this.odds[i] > HOPELESS);
-    return [this.said, ...this.live.map((i) => PATH[i].after)];
+    const pairs = [this.said], row = new Map();
+    this.live = [];
+    this.tree.forEach(({ after }, i) => {
+      if (i && this.odds[i] < this.hopeless) return;
+      const key = after[0] * PIECES + after[1];
+      if (!row.has(key)) row.set(key, pairs.push(after) - 1);
+      this.live.push([i, row.get(key)]);
+    });
+    return pairs;
   }
 
-  /** @returns { score, from, to } in seconds once it is his name, and is so for a moment longer */
+  /** @returns { call, first: how near, from, to: in seconds } each time that it comes nearer to a call, and is near enough */
   hear(scores) {
     this.at++;
-    const free = level(scores, 0), gone = free.of(free.best);
+    const free = level(scores, 0), gone = free.of(free.best), rows = [];
     if (free.best !== NOTHING && free.best !== UNKNOWN) this.said = [this.said[1], free.best];
-    const odds = PATH.map(() => -Infinity), from = [...this.from];
-    this.live.forEach((i, n) => {
-      const here = level(scores, n + 1), now = i ? this.odds[i] : 0;
+    const odds = this.tree.map(() => -Infinity), from = [...this.from];
+    let onward = -Infinity;
+    for (const [i, row] of this.live) {
+      const here = (rows[row] ||= level(scores, row)), now = i ? this.odds[i] : 0, { next, call } = this.tree[i];
       const take = (to, p, start) => p > odds[to] && ([odds[to], from[to]] = [p, start]);
       if (i) take(i, now + here.of(NOTHING) - gone, this.from[i]);
-      for (const [to, piece, cost] of PATH[i].next) take(to, now + here.of(piece) + cost - gone, i ? this.from[i] : this.at);
-    });
+      for (const [to, piece, cost] of next) take(to, now + here.of(piece) + cost - gone, i ? this.from[i] : this.at);
+      if (call) onward = Math.max(onward, now + here.inside() - gone);
+    }
     [this.odds, this.from] = [odds, from];
-    const score = odds[NAME];
-    this.best = Math.max(this.best, score);
-    this.stays = score > this.sure ? this.stays + 1 : 0;
-    if (this.stays <= STAY) return null;
-    return { score, from: from[NAME] * FRAME_S, to: (this.at - STAY) * FRAME_S };
+    const end = this.ends.reduce((a, b) => (odds[b] > odds[a] ? b : a)), stays = Math.min(...this.before, odds[end]);
+    this.now = { score: odds[end], more: onward, end };
+    this.before = [this.before[1], odds[end]]; // for STAY answers it must stay so. “Hey body” starts out the same
+    this.onward = Math.max(this.onward, onward);
+    if (stays > this.sure && Math.abs(from[end] - this.since) > APART) {
+      this.best = -Infinity; // another one
+      this.since = from[end];
+    }
+    if (stays <= this.best) return null;
+    this.best = stays;
+    return stays > this.sure ? { call: this.tree[end].call, first: stays, from: from[end] * FRAME_S, to: (this.at - STAY) * FRAME_S } : null;
   }
 }
 
 // ------------------------------------------------------------------ hearing ---
 export class Spotter {
   /** @param ort onnxruntime-web  @param read (file name) => what the runtime makes a model from */
-  static async load(ort, read) {
+  static async load(ort, read, tree = paths()) {
     const s = new Spotter(), make = async (name) => ort.InferenceSession.create(await read(name), { executionProviders: ['wasm'], intraOpNumThreads: 1 });
-    s.ort = ort;
+    Object.assign(s, { ort, tree });
     [s.ears, s.pair, s.join] = [await make('hey-ears.onnx'), await make('hey-pair.onnx'), await make('hey-join.onnx')];
     s.pairs = new Map();
-    for (const { after } of PATH) await s.picture(after);
+    for (const { after } of tree) await s.picture(after);
     s.reset();
     return s;
+  }
+
+  /** @param calls what he may be called by, see wake-calls.js */
+  async follow(calls) {
+    this.tree = paths(calls);
+    for (const { after } of this.tree) await this.picture(after);
   }
 
   /** Forgets everything, for a new stretch of speech. */
   reset() {
     this.sound = new Float32Array(0);
     this.rows = new Float32Array(0);
-    this.weigher = new Weigher(this.sure);
+    this.weigher = new Weigher(this.tree, this.sure);
     this.state = null;
   }
 
@@ -226,7 +249,7 @@ export class Spotter {
 
   /**
    * Hears a short piece again on its own, a little shifted, without losing the thread.
-   * @returns how near it comes to his name then: what really was his name still does
+   * @returns { best, onward } how near it comes to his name then: what really was his name still does
    */
   async again(samples, gap) {
     const { sound, rows, weigher, state } = this, padded = new Float32Array(gap + samples.length + PAUSE);
@@ -234,9 +257,9 @@ export class Spotter {
     this.reset();
     this.weigher.sure = Infinity;
     await this.push(padded);
-    const { best } = this.weigher;
+    const { best, onward } = this.weigher;
     Object.assign(this, { sound, rows, weigher, state });
-    return best;
+    return { best, onward };
   }
 
   async listen(x) {
@@ -253,7 +276,7 @@ export class Spotter {
         b.set(await this.picture(asks[i]), i * HEAR);
       }
       const { logit } = await this.join.run({ encoder_out: new Tensor('float32', a, [n, HEAR]), decoder_out: new Tensor('float32', b, [n, HEAR]) });
-      found ||= this.weigher.hear(logit.data);
+      found = this.weigher.hear(logit.data) || found;
     }
     return found;
   }

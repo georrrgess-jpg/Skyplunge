@@ -4,13 +4,15 @@ import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
 import { arrows, icon, scene } from './home/kit.js';
 import { ICONS } from './icons.js';
+import { tryIt } from './wake-try.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units', 'look'];
+const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound'];
 const HELP = {
+  wakeEase: { strict: 'Hardly ever by mistake. Say it clearly, and not from too far.', balanced: 'Right for most rooms and voices.', easy: 'For quiet or far voices. Other words will wake me now and then.' },
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that I talk.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },
   pace: { smart: 'Quick first reply, then half price for the steps after it.', fast: 'Full speed for every step. Costs about twice as much.', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly.', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model.' },
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
@@ -27,7 +29,7 @@ function show(s) {
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
   if (current.version) $('version').textContent = `Bob ${current.version}`;
-  for (const id of ['launchAtLogin', 'wakeWord']) $(id).checked = current[id];
+  for (const id of SWITCHES) $(id).checked = current[id];
   for (const id of ['budget', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
   for (const id of CHOICES) {
@@ -83,7 +85,7 @@ for (const [name, v] of Object.entries(INKS)) {
 // In a group of choices the arrow keys move along, as they do everywhere else.
 for (const box of $('settings').querySelectorAll('[role=radiogroup]')) box.addEventListener('keydown', arrows);
 for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
-for (const id of ['launchAtLogin', 'wakeWord']) $(id).onchange = (e) => set({ [id]: e.target.checked });
+for (const id of SWITCHES) $(id).onchange = (e) => set({ [id]: e.target.checked });
 $('budget').onchange = (e) => {
   const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
   e.target.value = v;
@@ -145,6 +147,11 @@ for (const s of sections) {
   s.querySelector('h2').prepend(icon(...ICONS[sign]));
 }
 $('wakeNote').prepend(icon(...ICONS.shield));
+const trial = tryIt({ get: () => current, level: (l) => (bob.level = l) });
+$('wakeTry').append(trial.el);
+// Whoever goes elsewhere has stopped trying.
+new IntersectionObserver(([e]) => e.isIntersecting || trial.stop()).observe($('wakeTry'));
+document.addEventListener('visibilitychange', () => document.hidden && trial.stop());
 $('settings').querySelector('.page-head').classList.add('sky-line');
 $('settings').querySelector('.page-head').append(...scene(ICONS.settings));
 $('jump').append(...sections.map((s) => {

@@ -1,0 +1,97 @@
+// When somebody begins to talk to Bob, and when they are done. The speech
+// detector says for every 32 ms how sure it is that it hears a voice; this says
+// what to make of it. No two people pause alike, so it goes by how they talk.
+
+export const BLOCK_S = 0.032;
+const PREROLL = 12; // blocks kept from before speech was detected (~380 ms)
+const START_AT = 0.55, KEEP_AT = 0.35, STARTS = 3;
+const AFTER_NAME = 28; // “Hey Bob” and a breath, ~900 ms: what they want is still to come
+export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
+const MAX_BLOCKS = 940; // 30 s
+// While Bob talks through the speakers, only a clear, sustained voice counts.
+const BARGE_AT = 0.85, BARGE_HITS = 7;
+
+// Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
+const SHORT = 50, SOON = 8, LATER = 12; // ~1.6 s, ~260 ms, ~380 ms
+// Somebody who pauses gets as long a pause again, and a little more.
+const PAUSE = 4, AND_MORE = 5, LONGEST = 22;
+// Whoever goes on right after he took them to be done was cut off. Then he waits longer, until that stops happening.
+const GOES_ON = 26, CUT_OFF = 4, MOST = 10, CALMS = 1;
+// A television goes on when they are done, but it is not as loud as they were.
+const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks longer that takes to end a turn
+const SMOOTH = 0.35, SINKS = 0.992;
+
+export class Turns {
+  /** @param out { start(), audio(block), end(valid) } what is to happen */
+  constructor(out) {
+    this.out = out;
+    this.on = false;
+    this.extra = 0; // blocks that he waits longer for this person
+    this.since = Infinity; // blocks since the last turn ended
+    this.fresh();
+  }
+
+  fresh() {
+    Object.assign(this, { hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [], paused: 0, loud: 0, now: 0, faint: 0 });
+  }
+
+  /** A turn that began with his name, of which some has been heard already. */
+  join(call) {
+    Object.assign(this, { on: true, called: true, after: call.after, quiet: call.quiet, blocks: call.blocks.length, voiced: MIN_BLOCKS });
+    this.out.start();
+    call.blocks.forEach((b) => this.out.audio(b));
+  }
+
+  /** How many blocks of quiet mean that they are done. */
+  patience() {
+    if (this.called && this.after < MIN_BLOCKS) return AFTER_NAME;
+    const usual = (this.blocks < SHORT ? SOON : LATER) + this.extra;
+    return this.paused >= PAUSE ? Math.max(usual, Math.min(this.paused + AND_MORE, LONGEST)) : usual;
+  }
+
+  /** @param p how likely there is a voice in it  @param over does Bob talk? */
+  hear(block, p, over = false, loud = volume(block)) {
+    if (!this.on) {
+      this.since++;
+      this.pre.push(block);
+      if (this.pre.length > PREROLL) this.pre.shift();
+      this.hits = p > (over ? BARGE_AT : START_AT) ? this.hits + 1 : 0;
+      if (this.hits < (over ? BARGE_HITS : STARTS)) return;
+      this.extra = this.since < GOES_ON && !over ? Math.min(MOST, this.extra + CUT_OFF) : Math.max(0, this.extra - CALMS);
+      this.on = true;
+      this.voiced = this.hits;
+      this.out.start();
+      this.pre.forEach((b) => this.out.audio(b));
+      this.pre = [];
+      return;
+    }
+    this.out.audio(block);
+    this.blocks++;
+    this.now += (loud - this.now) * SMOOTH;
+    if (p > KEEP_AT) {
+      if (this.after || !this.called) this.paused = Math.max(this.paused, this.quiet); // the breath after his name says nothing
+      this.quiet = 0;
+      this.voiced++;
+      this.after++;
+      this.loud = Math.max(this.now, this.loud * SINKS);
+    } else this.quiet++;
+    this.faint = this.now < this.loud * FAINT ? this.faint + 1 : 0;
+    const enough = this.patience();
+    if (this.quiet >= enough || this.faint >= enough + FAINT_FOR || this.blocks >= MAX_BLOCKS) this.end();
+  }
+
+  end() {
+    if (!this.on) return;
+    this.on = false;
+    this.since = 0;
+    const valid = this.voiced >= MIN_BLOCKS;
+    this.fresh();
+    this.out.end(valid);
+  }
+}
+
+function volume(block) {
+  let sum = 0;
+  for (const v of block) sum += v * v;
+  return Math.sqrt(sum / block.length);
+}

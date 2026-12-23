@@ -26,6 +26,9 @@ const DEFAULTS = {
   memory: true, // Bob keeps what he learns about the user, on this PC
   fileSearch: true, // the words in the user's documents are kept in an index, on this PC
   wakeWord: false, // he listens for “Hey Bob” while he rests, on this PC
+  wakeEase: 'balanced', // strict | balanced | easy: how near to it has to sound
+  wakeBare: false, // “Bob, open Chrome” wakes him too, without a “hey”
+  wakeSound: false, // a quiet sound once he has heard his name
   keepUndo: 7, // days that copies for undoing are kept
   launchAtLogin: false,
   onboarded: false,

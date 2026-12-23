@@ -1,10 +1,12 @@
 // While Bob rests: waits for his name. Most of the time nobody speaks, and then
 // next to nothing runs. When the room gets louder the speech detector says
 // whether that is somebody speaking, and only then the spotter listens closer.
-// What it takes for his name it hears twice more, cut a little differently: chance
-// likenesses fall apart then. The last seconds are held in memory, so that “Hey
-// Bob, open Chrome” works in one breath, and are gone unless he was called.
+// What it takes for a call it hears twice more, cut a little differently: chance
+// likenesses fall apart then, and “Hey Bobby” shows how it goes on. The last
+// seconds are held in memory, so that “Hey Bob, open Chrome” works in one breath,
+// and are gone unless he was called.
 import { Downsampler } from './wake-spotter.js';
+import { EASE, GOES_FURTHER } from './wake-ease.js';
 
 const BLOCK_S = 0.032;
 const HELD = 94; // blocks, some 3 s
@@ -19,14 +21,22 @@ const STARTS = 0.4, GOES_ON = 0.25;
 const OVER = 25; // quiet blocks after which nobody is speaking any more. “Hey... Bob” has a gap in it
 const LEAD_S = 0.3; // sound from before his name that goes along, so that it is written down right
 const AGAIN = [[0.35, 1600], [0.6, 800]]; // sound from before his name, and silence before that in samples
-const STILL = -6; // how near both together must come to his name
+const HUSHED = 14; // blocks before “Bob, …” in which nobody speaks
 const LAG_S = 0.12; // the spotter's own clock is this much behind the sound
 
 export class NameListener {
-  /** @param detector { score(block), reset() }  @param spotter { push(samples), again(samples, gap), reset() } */
+  /** @param detector { score(block), reset() }  @param spotter { push(samples), again(samples, gap), reset(), sure } */
   constructor(detector, spotter) {
     Object.assign(this, { detector, spotter });
+    this.set();
     this.reset();
+  }
+
+  /** @param ease how easily he wakes, see EASE */
+  set({ ease = 'balanced' } = {}) {
+    const { sure, still } = EASE[ease] || EASE.balanced;
+    this.still = still;
+    this.spotter.sure = sure;
   }
 
   reset({ midSentence = false } = {}) {
@@ -43,8 +53,8 @@ export class NameListener {
 
   /**
    * @param block 32 ms at 24 kHz
-   * @returns null, or once he was called { blocks, after, quiet, score }: the sound from just before his
-   *   name until now, how many blocks after the name have a voice in them, and for how many it has been quiet
+   * @returns null, or once he was called { call, blocks, after, quiet, first, score }: what he was called by, the sound from
+   *   just before his name until now, how many blocks after the name have a voice in them, and for how many it has been quiet
    */
   async hear(block) {
     const woken = this.stir(block) || (this.looks > 0 && this.quiet > 0 && this.quiet % STALE === 0);
@@ -62,8 +72,8 @@ export class NameListener {
     }
     this.fed += feed.length;
     for (const h of feed) {
-      const found = await this.spotter.push(h.samples);
-      if (found && (await this.certain(found))) return this.called(found);
+      const found = await this.spotter.push(h.samples), score = found && (await this.certain(found));
+      if (score) return this.called({ ...found, ...score });
     }
     if (this.quiet >= OVER) this.close = false;
     return null;
@@ -97,8 +107,22 @@ export class NameListener {
     return Math.min(this.held.length, this.fed - Math.floor((s + LAG_S) / BLOCK_S));
   }
 
-  async certain({ from }) {
-    let sum = 0;
+  /** @returns how near it came the first time and on average when heard again, or null when it was no call */
+  async certain(found) {
+    if (found.call === 'bob' && this.amid(found)) return null;
+    const { near, further } = await this.again(found);
+    return near > this.still && further < GOES_FURTHER ? { first: found.first, score: near } : null;
+  }
+
+  /** Did they speak just before it? Then “Bob” is a word like any other. */
+  amid({ from }) {
+    const start = this.held.length - this.ago(from);
+    return this.held.slice(Math.max(0, start - HUSHED), Math.max(0, start - 1)).filter((h) => h.voice).length > 1;
+  }
+
+  /** Hears it twice more. @returns how near it comes to his name, and to a word that goes on after it */
+  async again({ from }) {
+    let near = 0, further = 0;
     for (const [lead, gap] of AGAIN) {
       const part = this.held.slice(-this.ago(from - lead)), samples = new Float32Array(part.reduce((n, h) => n + h.samples.length, 0));
       let at = 0;
@@ -106,16 +130,18 @@ export class NameListener {
         samples.set(h.samples, at);
         at += h.samples.length;
       }
-      sum += await this.spotter.again(samples, gap);
+      const { best, onward } = await this.spotter.again(samples, gap);
+      near += best / AGAIN.length;
+      further += (onward - best) / AGAIN.length;
     }
-    return sum / AGAIN.length > STILL;
+    return { near, further };
   }
 
-  called({ score, from, to }) {
+  called({ call, first, score, from, to }) {
     const start = this.ago(from - LEAD_S), end = Math.max(0, Math.min(start, this.ago(to)));
     const kept = this.held.slice(-start), after = end ? this.held.slice(-end) : [];
     const { quiet } = this;
     this.reset({ midSentence: true });
-    return { score, quiet, blocks: kept.map((h) => h.block), after: after.filter((h) => h.voice).length };
+    return { call, first, score, quiet, blocks: kept.map((h) => h.block), after: after.filter((h) => h.voice).length };
   }
 }

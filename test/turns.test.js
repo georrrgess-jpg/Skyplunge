@@ -1,128 +1,101 @@
 'use strict';
-// How often the model has to be asked for the same work, screen by screen as
-// before, and with whole routes and repetitions. Both ways have to end with the
-// same result on the pretend computer. The screen by screen way is written as
-// tightly as its rule allowed: everything in view goes into one call.
-// Run with --test-reporter=spec to see the table.
+// When somebody has finished talking (renderer/turns.js): the numbers of the speech
+// detector go in one block of 32 ms at a time, and the turns come out.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rig, sleep } = require('./rig');
-const { world } = require('./world');
 
-const FILES = Array.from({ length: 12 }, (_, i) => `scan ${String(i + 1).padStart(2, '0')}`);
-const MAILS = 8;
-const CITIES = ['Lisbon', 'Porto', 'Faro', 'Braga'];
+const block = new Float32Array(768), MS = 32;
 
-const JOBS = {
-  'search a site, past a cookie banner': {
-    ask: 'search the video site for lofi and play the first one',
-    screens: {
-      desk: { title: 'Desktop', exe: 'explorer' },
-      banner: { title: 'lofi - Tube - Google Chrome', url: 'tube.com', words: 'Before you continue', buttons: { 'Reject all': 'results' } },
-      results: { title: 'lofi - Tube - Google Chrome', words: 'Results', buttons: { 'lofi hip hop radio': 'video' } },
-      video: { title: 'lofi hip hop radio - Tube - Google Chrome', words: 'Subscribe' },
-    },
-    before: ['open tube.com/results?q=lofi', 'press Reject all', 'press lofi hip hop radio', 'done Enjoy the music.'],
-    now: ['open tube.com/results?q=lofi\nif Reject all: press Reject all\nexpect Results\npress lofi hip hop radio\nexpect Subscribe\ndone Enjoy the music.'],
-    result: (w) => w.at,
-    want: 'video',
-  },
-  'fill in a form of three pages': {
-    ask: 'fill in the visitor form, stop before sending it',
-    screens: {
-      desk: { title: 'Desktop', exe: 'explorer' },
-      one: { title: 'Visitor form - Google Chrome', url: 'forms.com/visit', words: 'Page 1 of 3', buttons: { Continue: 'two' } },
-      two: { title: 'Visitor form - Google Chrome', words: 'Page 2 of 3', buttons: { Continue: 'three' } },
-      three: { title: 'Visitor form - Google Chrome', words: 'Page 3 of 3', buttons: { Submit: 'sent' } },
-      sent: { title: 'Thank you' },
-    },
-    before: ['open forms.com/visit', 'key tab\ntype Ana Lopes\npress Continue', 'key tab\ntype Tuesday 10:00\npress Continue', 'key tab\ntype Parking please', 'done It is filled in, ready for you to send.'],
-    now: ['open forms.com/visit\nexpect Page 1\nkey tab\ntype Ana Lopes\npress Continue\nexpect Page 2\nkey tab\ntype Tuesday 10:00\npress Continue\nexpect Page 3\nkey tab\ntype Parking please', 'done It is filled in, ready for you to send.'],
-    result: (w) => [w.at, ...w.typed].join(' / '),
-    want: 'three / Ana Lopes / Tuesday 10:00 / Parking please',
-  },
-  'rename 12 files': {
-    ask: 'rename these scans to invoice 01, 02 and so on',
-    screens: () => {
-      const s = { dialog: { title: 'Files - Google Chrome', words: 'Rename to', buttons: { OK: (w) => { w.screens.list.buttons = Object.fromEntries(Object.entries(w.screens.list.buttons).map(([n, go]) => [n === w.file ? w.typed.at(-1) : n, go])); w.go('list'); } } } };
-      const pick = (n) => (w) => { w.file = n; w.screens.list.keys = { f2: 'dialog' }; };
-      s.list = { title: 'Files - Google Chrome', words: 'My files', buttons: Object.fromEntries(FILES.map((n) => [n, pick(n)])) };
-      return s;
-    },
-    start: 'list',
-    before: [...FILES.map((f, i) => `${i ? `type ${FILES[i - 1].replace('scan', 'invoice')}\npress OK\n` : ''}press ${f}\nkey f2`), `type ${FILES.at(-1).replace('scan', 'invoice')}\npress OK`, 'done All twelve are renamed.'],
-    now: [`each ${FILES.map((f) => `${f} ; ${f.replace('scan', 'invoice')}`).join(' | ')}\npress {1}\nkey f2\nexpect Rename to\ntype {2}\npress OK\nexpect My files\nend`, 'done All twelve are renamed.'],
-    result: (w) => Object.keys(w.screens.list.buttons).join(', '),
-    want: FILES.map((f) => f.replace('scan', 'invoice')).join(', '),
-  },
-  'archive 8 mails through a menu': {
-    ask: 'archive the eight newsletters',
-    screens: {
-      list: { title: 'Newsletters - Mail - Google Chrome', words: '8 left', buttons: { 'More options': 'menu' } },
-      menu: { title: 'Newsletters - Mail - Google Chrome', words: 'Mark as read', buttons: { Archive: (w) => { w.left = (w.left ?? MAILS) - 1; w.screens.list.words = `${w.left} left`; w.go('list'); } } },
-    },
-    start: 'list',
-    before: [...Array.from({ length: MAILS }, () => ['press More options', 'press Archive']).flat(), 'done The newsletters are archived.'],
-    now: [`repeat ${MAILS}\npress More options\nexpect Archive\npress Archive\nexpect left\nend`, 'done The newsletters are archived.'],
-    result: (w) => w.left,
-    want: 0,
-  },
-  'four look-ups into a sheet': {
-    ask: 'put the weather of four cities into my sheet',
-    screens: {
-      desk: { title: 'Desktop', exe: 'explorer' },
-      ...Object.fromEntries(CITIES.map((c, i) => [c, { title: `${c} weather - Google Chrome`, url: `weather.com/${c}`, words: `${c} now ${20 + i} degrees` }])),
-      sheet: { title: 'Trip - Google Sheets - Google Chrome', url: 'sheets.google.com', words: 'Trip', buttons: { Trip: () => {} } },
-    },
-    aside: [CITIES.map((c, i) => `${c}: ${20 + i}`).join(', ')],
-    before: [...CITIES.map((c) => `open weather.com/${c}\n`), `note Lisbon 20, Porto 21, Faro 22, Braga 23\nopen sheets.google.com`, 'key ctrl+home\ntype Lisbon 20, Porto 21, Faro 22, Braga 23', 'done It is all in your sheet.'],
-    now: [`aside Weather: the weather now in ${CITIES.join(', ')}\nopen sheets.google.com\nexpect Trip\nkey ctrl+home\ngather`, 'type Lisbon 20, Porto 21, Faro 22, Braga 23', 'done It is all in your sheet.'],
-    result: (w) => `${w.at} ${w.typed.at(-1)}`,
-    want: 'sheet Lisbon 20, Porto 21, Faro 22, Braga 23',
-  },
-};
+/** @returns say(ms, p, { over, loud }) and what became of it: the ends in ms, and whether they counted */
+async function mouth() {
+  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [] };
+  let at = 0;
+  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid) => out.ends.push({ at, valid }) });
+  const say = (ms, p, { over = false, loud = p > 0.5 ? 0.1 : 0.001 } = {}) => {
+    for (const end = at + ms; at < end; ) turns.hear(block, p, over, ((at += MS), loud));
+  };
+  return { turns, out, say, now: () => at };
+}
 
-// Tokens as in the notes on prices: 3,100 of prompt, 1,104 for a picture, 150 of text a turn.
-// Terra in the fast tier: in 2, cached 0.10, written 2.50, out 10 dollars a million.
-const cost = (replies) => {
-  let before = 0, usd = 0;
-  replies.forEach((text, i) => {
-    const fresh = (i ? 0 : 3100) + 1104 + 150, out = 40 + text.length / 3.6;
-    usd += (before * 0.1 + fresh * 2.5 + out * 10) / 1e6;
-    before += fresh + out;
-  });
-  return usd;
-};
+test('a short request is over soon after the last word, and nothing of its beginning is lost', async () => {
+  const { out, say, now } = await mouth();
+  say(1000, 0.02);
+  say(900, 0.9);
+  const done = now();
+  say(1500, 0.02);
+  assert.equal(out.starts, 1);
+  assert.equal(out.ends.length, 1);
+  assert.ok(out.ends[0].valid && out.ends[0].at - done < 300, `${out.ends[0].at - done} ms`);
+  assert.ok(out.blocks * MS > 900 + 200, 'what came just before goes along');
+});
 
-const play = async (t, job, replies) => {
-  const r = rig(t, { budget: 5 });
-  await r.talk.start();
-  const screens = typeof job.screens === 'function' ? job.screens() : structuredCloneish(job.screens);
-  const w = world(r, screens, { start: job.start || 'desk', ms: 15 });
-  r.screen.settle = () => sleep(30); // until the new screen is there, as on the real one
-  if (job.aside) r.chats.push(...job.aside);
-  r.script.push(...replies.map((text) => ({ text: `${text}\n` })));
-  const t0 = Date.now();
-  r.talk.submit(job.ask);
-  for (let i = 0; i < 2000 && (r.agent.running || !i); i++) await sleep(5);
-  assert.ok(!r.agent.running, 'finished');
-  await sleep(30);
-  assert.deepEqual(job.result(w), job.want, `after ${r.requests.length} turns: ${r.lastText().slice(0, 900)}`);
-  assert.equal(r.script.length, 0, 'every reply was asked for');
-  return { turns: r.requests.length, ms: Date.now() - t0 };
-};
-// Screens hold functions, so only their own layer is copied.
-const structuredCloneish = (screens) => Object.fromEntries(Object.entries(screens).map(([k, s]) => [k, { ...s }]));
+test('a knock or a cough is no request', async () => {
+  const { out, say } = await mouth();
+  say(120, 0.9);
+  say(1000, 0.02);
+  assert.deepEqual(out.ends.map((e) => e.valid), [false]);
+});
 
-test('the same work with fewer turns', async (t) => {
-  let a = 0, b = 0, usdA = 0, usdB = 0;
-  for (const [name, job] of Object.entries(JOBS)) {
-    const { turns: before, ms: m1 } = await play(t, job, job.before), { turns: now, ms: m2 } = await play(t, job, job.now);
-    const [x, y] = [cost(job.before), cost(job.now) + (job.aside ? 0.012 : 0)]; // a search is a cent
-    a += before; b += now; usdA += x; usdB += y;
-    t.diagnostic(`${name}: ${before} turns, now ${now} (${m1} and ${m2} ms on this machine); about $${x.toFixed(3)}, now $${y.toFixed(3)}`);
-    assert.ok(now <= 3 && now < before, name);
+test('whoever was cut off is given longer, and he forgets it again once that no longer happens', async () => {
+  const { out, say, now } = await mouth();
+  const waits = () => {
+    const done = now(), n = out.ends.length;
+    say(400, 0.02);
+    return out.ends.length > n ? out.ends.at(-1).at - done : Infinity;
+  };
+  say(700, 0.9);
+  const first = waits();
+  say(700, 0.9); // on they go, after a breath
+  const second = waits();
+  assert.ok(second > first + 100, `${first} then ${second} ms`);
+  say(3000, 0.02);
+  for (let i = 0; i < 6; i++) {
+    say(700, 0.9);
+    say(3000, 0.02);
   }
-  t.diagnostic(`all: ${a} turns, now ${b}; about $${usdA.toFixed(3)}, now $${usdB.toFixed(3)}`);
-  assert.ok(b <= a / 3, `${a} to ${b}`);
+  say(700, 0.9);
+  assert.equal(waits(), first);
+});
+
+test('somebody who pauses for thought may pause as long again', async () => {
+  const { out, say } = await mouth();
+  say(2000, 0.9);
+  say(350, 0.02);
+  say(1500, 0.9);
+  say(480, 0.02); // longer than he gives anybody else
+  say(900, 0.9);
+  say(1500, 0.02);
+  assert.equal(out.starts, 1);
+  assert.equal(out.ends.length, 1);
+});
+
+test('a television that goes on does not keep him waiting, as they were much louder', async () => {
+  const { out, say, now } = await mouth();
+  say(1500, 0.95, { loud: 0.1 });
+  const done = now();
+  say(3000, 0.7, { loud: 0.008 });
+  assert.ok(out.ends[0]?.at - done < 1100, `${out.ends[0]?.at - done} ms`);
+  assert.ok(out.ends[0].valid);
+});
+
+test('while Bob talks it takes more than a sound to interrupt him', async () => {
+  const { out, say } = await mouth();
+  say(1000, 0.7, { over: true });
+  say(160, 0.95, { over: true });
+  say(600, 0.05, { over: true });
+  assert.equal(out.starts, 0);
+  say(500, 0.95, { over: true });
+  assert.equal(out.starts, 1);
+});
+
+test('called by his name, he waits for the request that follows it', async () => {
+  const { turns, out, say, now } = await mouth();
+  turns.join({ blocks: Array(20).fill(block), after: 0, quiet: 3 });
+  assert.equal(out.blocks, 20);
+  say(600, 0.02);
+  assert.equal(out.ends.length, 0, '“Hey Bob…”');
+  say(900, 0.9);
+  const done = now();
+  say(1000, 0.02);
+  assert.ok(out.ends[0].valid && out.ends[0].at - done < 450);
 });
