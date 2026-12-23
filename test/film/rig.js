@@ -74,7 +74,7 @@ Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' S
 [W]::Hide()
 Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' IconsOnly 0 -Type DWord
 Get-TimeZone -ListAvailable | ? { $_.BaseUtcOffset.TotalHours -eq ${off} -and -not $_.SupportsDaylightSavingTime } | select -First 1 | Set-TimeZone
-Stop-Process -Name explorer -Force; Start-Sleep 3; if(-not (Get-Process explorer -ErrorAction SilentlyContinue)){ Start-Process explorer }; Start-Sleep 3; [W]::Hide()`));
+Stop-Process -Name explorer -Force; Start-Sleep 8; if(-not (Get-Process explorer -ErrorAction SilentlyContinue)){ Start-Process explorer; Start-Sleep 4 }; [W]::Hide()`));
     // The desktop icons of the machine's own trade go to a folder of their own.
     ps(`$to='C:\\Users\\Public\\Other'; New-Item $to -ItemType Directory -Force | Out-Null; foreach($d in 'C:\\Users\\Public\\Desktop',[Environment]::GetFolderPath('Desktop')){ Get-ChildItem $d -Filter 'R *.lnk' | Move-Item -Destination $to; Get-ChildItem $d -Filter 'Epic*' | Move-Item -Destination $to }`);
     // The wallpaper at the size of the screen, and a piece of it over the words in the corner that Windows writes there on test machines.
@@ -93,7 +93,7 @@ Stop-Process -Name explorer -Force; Start-Sleep 3; if(-not (Get-Process explorer
     socket.ready = async () => {};
     socket.create = async (body, { onDelta, signal }) => {
       const r = k.replies.shift() ?? 'done All done.\n', { text, think = 500, pace = 14 } = typeof r === 'string' ? { text: r } : r;
-      const seen = JSON.stringify(body.input?.at?.(-1) || '').replace(/data:image[^"]*/g, '').slice(0, 700);
+      const seen = JSON.stringify((body.input || []).slice(-3)).replace(/data:image[^"]*/g, '').replace(/\[Guide.*?\]/g, '').slice(-900);
       console.log('view told', seen);
       await sleep(think);
       for (const part of text.match(/[\s\S]{1,12}/g)) {

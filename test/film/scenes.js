@@ -28,7 +28,10 @@ ${set('/org.openoffice.Office.Writer/Layout/Zoom', 'Value', '150')}${set('/org.o
     } catch (e) {
       console.log('NOTE  convert', e.message.slice(0, 200));
     }
-    return path.join(DOCS, `${name}.${to.split(':')[0]}`);
+    const out = path.join(DOCS, `${name}.${to.split(':')[0]}`);
+    // Larger letters: the zoom is part of the document.
+    if (/docx$/.test(out)) console.log('view zoom', k.ps(`Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::Open('${out}','Update'); $e=$z.GetEntry('word/settings.xml'); $r=New-Object IO.StreamReader $e.Open(); $t=$r.ReadToEnd(); $r.Close(); $n=$t -replace '<w:zoom [^>]*/>','<w:zoom w:percent="150"/>'; $e.Delete(); $w=New-Object IO.StreamWriter $z.CreateEntry('word/settings.xml').Open(); $w.Write($n); $w.Close(); $z.Dispose(); [regex]::Match($n,'<w:zoom[^>]*>').Value`));
+    return out;
   };
 }
 const chromeExe = () => ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].find(fs.existsSync);
@@ -50,9 +53,13 @@ exports.homework = {
   async setup(k) {
     office(k);
     const doc = k.convert('History homework', PAPER(`<h1>History homework</h1><p>Mr. Alvarez, period 4. <b>Due tomorrow, 8:00 AM.</b></p><p>Write one page: <b>Why was Apollo 11 a turning point?</b></p><ul><li>Give at least three reasons.</li><li>Use facts and dates.</li><li>Name two sources.</li></ul><p>&nbsp;</p>`), 'docx', ':MS Word 2007 XML');
-    chrome('https://en.wikipedia.org/wiki/Main_Page');
-    await put(k, /chrome/i, 0.03, 0.07, 0.9, 0.86);
-    await k.sleep(2500);
+    // The pages once before, so that they come as quickly as from a home line.
+    chrome('https://en.wikipedia.org/wiki/Main_Page', 'https://en.wikipedia.org/wiki/Apollo_11', 'https://www.nasa.gov/mission/apollo-11/');
+    const web = await put(k, /chrome/i, 0.03, 0.05, 0.94, 0.89);
+    await k.sleep(4000);
+    k.input.focusWindow(web.id);
+    for (const n of ['2', '3']) { await k.input.combo(['ctrl', n]); await k.sleep(6000); }
+    for (let i = 0; i < 2; i++) { await k.input.combo(['ctrl', 'w']); await k.sleep(600); }
     go(OFFICE, '--writer', '--nologo', doc);
     await put(k, /History homework.*Writer/i, 0.0, 0.0, 1, 0.944);
     await k.sleep(4000);
@@ -180,6 +187,9 @@ exports.close = {
     spawn('powershell', ['-NoProfile', '-Command', `$s=New-Object -ComObject Shell.Application; $s.NameSpace('${DOCS}').ParseName('Lecture notes.txt').InvokeVerb('Properties'); Start-Sleep 90`], { stdio: 'ignore', windowsHide: true });
     await put(k, /properties/i, 0.36, 0.2, 0.24, 0.55);
     await k.sleep(2500);
+    const box = k.find(/properties/i);
+    if (box) k.input.focusWindow(box.id);
+    await k.sleep(600);
     console.log('open', JSON.stringify(k.raw.listWindows().map((w) => w.title)));
   },
   async play(k) {
