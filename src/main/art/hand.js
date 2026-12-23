@@ -109,19 +109,26 @@ function rightColour(rgb, swatch) {
   return like(want) > 0.965 || SWATCHES.every((s) => like(s) <= like(want) + 0.02);
 }
 
+const strong = (name) => { const c = SWATCHES.find((s) => s.name === name)?.rgb; return !!c && Math.max(...c) - Math.min(...c) > 85 && !/^Light/.test(name); };
+
 /**
  * Draws the plan. Stops at once when the user takes the mouse, when another
  * window comes to the front, or when time is up.
  * @param deps stroke(points), pick(name) presses a colour, front() names the window, signal,
  *   mine() throws when the mouse is not where he left it: during a line the input layer watches, between two lines nobody else does,
+ *   trust: go on although the colours do not come out right, because no other tool was to be had,
  *   seen(points) the colour that the first line of a colour left on the screen, 'nothing', or null when that cannot be told
  */
-async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, seconds = 60, now = Date.now }) {
+async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, seconds = 60, trust = false, now = Date.now }) {
   const start = now(), window = front(), limit = seconds * 1000;
   let lines = 0, missing = [], last = null, cut = '', done = 0;
   // What makes it a picture is its lines, so they keep their time however slow the mouse is here.
   const kept = plan.steps.filter((s) => s.outline).reduce((n, s) => n + PICK_MS + s.ms.reduce((a, b) => a + b, 0), 0);
-  outer: for (const { swatch, outline, lines: some, ms } of plan.steps) {
+  // A strong colour comes first, as proof that it is a brush that draws here: the dashes around a selection are grey, and pass for black.
+  const steps = [...plan.steps], first = steps.findIndex((s) => !s.outline && strong(s.swatch));
+  if (seen && first > 0) steps.unshift(...steps.splice(first, 1));
+  let proven = trust;
+  outer: for (const { swatch, outline, lines: some, ms } of steps) {
     const slow = () => (done > 1500 ? Math.max(1, (now() - start) / done) : 1);
     if (!outline && now() - start + (kept + PICK_MS) * slow() > limit) { cut = 'time'; continue; }
     if (swatch && swatch !== last) {
@@ -147,7 +154,15 @@ async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, 
       const mark = await seen(p);
       mine();
       if (mark === 'nothing' && !/^Light|^White/.test(swatch || '')) { cut = 'nothing'; lines--; break outer; }
-      if (Array.isArray(mark) && swatch && !rightColour(mark, swatch) && (await pick(swatch))) await stroke(p, signal);
+      if (!Array.isArray(mark) || !swatch) continue;
+      if (rightColour(mark, swatch)) { proven ||= strong(swatch); continue; }
+      if (!(await pick(swatch))) continue;
+      await stroke(p, signal);
+      if (proven || !strong(swatch)) continue;
+      const again = await seen(p);
+      mine();
+      if (again === 'nothing' || (Array.isArray(again) && !rightColour(again, swatch))) { cut = 'tool'; lines--; break outer; }
+      proven = true;
     }
   }
   return { lines, missing, cut, ms: now() - start };

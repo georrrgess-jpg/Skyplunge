@@ -351,6 +351,14 @@ class Studio {
     return { id, area: a, key: a ? [id, a.x, a.y, a.w, a.h].join() : '' };
   }
 
+  /** The button of a tool. Paint calls two things "Brushes": the button, and what it stands in together with its list. */
+  async tool(name, signal) {
+    const { uia, input } = this.agent, hwnd = input.foreground();
+    const all = await uia.scout?.ask?.({ kind: 'named', hwnds: uia.layers(hwnd), names: [name], partly: false }, 1500).catch(() => null);
+    const button = Array.isArray(all) && all.filter((r) => r.type === 50000 && !r.away && r.w > 0).sort((a, b) => a.y - b.y)[0];
+    return button || this.agent.findNamed([name], signal, { tries: 1, exact: true }).catch(() => null);
+  }
+
   /** Where Paint's colours are on the screen: above the canvas, in the same window. */
   async squares(box) {
     const { area: a } = this.front(), { src, bounds: b } = await this.wide();
@@ -418,7 +426,8 @@ class Studio {
         stroke: (points) => input.stroke(points, stop),
         seen: async (points) => {
           await new Promise((r) => setTimeout(r, 120)); // until it is on the screen
-          const { dataUrl, bounds: b } = await this.grab(), some = [0.12, 0.25, 0.4, 0.55].map((f) => points[Math.floor((points.length - 1) * f)]);
+          // Every dot of the screen: in a smaller picture a thin line has no colour of its own.
+          const { src: dataUrl, bounds: b } = await this.wide(), some = [0.12, 0.25, 0.4, 0.55].map((f) => points[Math.floor((points.length - 1) * f)]);
           return this.easel.mark({ src: dataUrl, points: some.map((p) => [(p.x - b.x) / b.width, (p.y - b.y) / b.height]) }).catch(() => null);
         },
         pick: async (name) => {
@@ -432,16 +441,17 @@ class Studio {
         },
       };
       let done = await hand.draw(plan, deps);
-      // Nothing there: Paint had another tool in its hand, such as the one that selects. He takes a brush, or else the pencil, and begins again.
+      // Nothing there, or not in colour: Paint had another tool in its hand, such as the one that selects. He takes a brush, or else the pencil, and begins again.
       for (const tool of ['Brushes', 'Pencil']) {
-        if (done.cut !== 'nothing' || stop.aborted) break;
-        const hit = await agent.findNamed([tool], stop, { tries: 1, exact: true }).catch(() => null);
+        if (!['nothing', 'tool'].includes(done.cut) || stop.aborted) break;
+        const hit = await this.tool(tool, stop);
         if (!hit) continue;
         mine();
-        await input.click(hit.x, Math.round(hit.y - (hit.h || 0) / 4), { signal: stop }); // the lower half of the brushes opens a list
+        await input.click(hit.x, hit.y, { signal: stop });
         await new Promise((r) => setTimeout(r, 250));
         done = await hand.draw(plan, deps);
       }
+      if (done.cut === 'tool' && !stop.aborted) done = await hand.draw(plan, { ...deps, trust: true });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
       if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
       const some = done.cut === 'window' ? ' The window was moved or another came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';

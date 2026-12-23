@@ -166,9 +166,9 @@ test('he looks at his first line of each colour', async () => {
   const none = await drive({ seen: async () => 'nothing' });
   assert.deepEqual([none.cut, none.lines, none.did.strokes], ['nothing', 0, 1], 'no scribbling on with a tool that is no brush');
   let looks = 0;
-  const again = await drive({ seen: async () => (++looks === 2 ? [0, 0, 0] : null) });
-  assert.equal(again.did.picks[1], 'Green');
-  assert.equal(again.did.picks[2], 'Green', 'a colour that was not taken is pressed again');
+  const again = await drive({ seen: async () => (++looks === 2 ? [255, 0, 0] : null) });
+  assert.notEqual(again.did.picks[0], again.did.picks[1]);
+  assert.equal(again.did.picks[2], again.did.picks[1], 'a colour that was not taken is pressed again');
   assert.equal(hand.rightColour([255, 160, 100], 'Orange'), true);
   assert.equal(hand.rightColour([90, 90, 90], 'Orange'), false);
   assert.equal(hand.rightColour([120, 120, 120], 'Black'), true);
@@ -206,4 +206,13 @@ test('a picture with more lines than there is time for still gets its colours', 
   assert.ok(shared.ms > 40000 && shared.ms <= 50000, `what is left goes to more lines: ${shared.ms}`);
   const grey = hand.vivid({ width: 2, height: 1, data: Uint8ClampedArray.from([90, 90, 90, 255, 120, 80, 60, 255]) }).data;
   assert.ok(grey[0] === grey[1] && grey[1] === grey[2] && grey[4] - grey[6] > 80 && grey[7] === 255);
+});
+
+test('the frame of a selection is not taken for a line of his', async () => {
+  const none = await drive({ seen: async () => [75, 77, 80] });
+  assert.equal(none.cut, 'tool');
+  assert.ok(none.did.strokes <= 2, 'found out with the first colour');
+  assert.ok(!['Black', 'Gray-50%', 'Gray-25%'].includes(none.did.picks[0]), 'which is one that tells');
+  const anyway = await drive({ seen: async () => [75, 77, 80], trust: true });
+  assert.equal(anyway.cut, '');
 });

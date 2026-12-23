@@ -40,7 +40,7 @@ async function bench(t, { key = true, budget = 1, delay = 15, approval = 'risky'
   Object.assign(r.input, { at: { x: 0, y: 0 }, expected: null, cursor: () => r.input.at, noteUser: () => (r.input.idle = 0) });
   r.agent.input.stroke = async (points) => (r.log.push(`stroke ${points.length}`), (r.input.at = r.input.expected = points.at(-1)), b.onStroke?.());
   const wall = { now: 'C:\\old.jpg', get: () => wall.now, set: (f) => (wall.now = f) };
-  const studio = new Studio({ board, maker, easel, trace: async (i, o) => (b.traced = o, o?.after ? replicate(i, { ...o, size: 80 }) : trace(i, o)), agent: r.agent, talk: r.talk, screenSize: () => [1920, 1080], grab: async () => ({ w: 1000, h: 500, bounds: { x: 0, y: 0, width: 1000, height: 500 }, dataUrl: 'data:', look: new Uint8Array(384 * 216) }), desktop: wall, copied: async () => b.clipboard || null, sources, budget: () => budget });
+  const studio = new Studio({ board, maker, easel, trace: async (i, o) => (b.traced = o, o?.after ? replicate(i, { ...o, size: 80 }) : trace(i, o)), agent: r.agent, talk: r.talk, screenSize: () => [1920, 1080], grab: async () => ({ w: 1000, h: 500, bounds: { x: 0, y: 0, width: 1000, height: 500 }, dataUrl: 'data:', look: new Uint8Array(384 * 216) }), wide: async () => ({ src: 'data:', bounds: { x: 0, y: 0, width: 1000, height: 500 } }), desktop: wall, copied: async () => b.clipboard || null, sources, budget: () => budget });
   r.agent.studio = studio;
   r.talk.use(studio.skill());
   const settled = async () => { for (let i = 0; i < 600 && (studio.job || r.agent.running); i++) await sleep(5); await sleep(10); };
