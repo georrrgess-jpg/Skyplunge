@@ -45,7 +45,7 @@ async function aim(bob, cmd, p) {
     misses = !!window;
   }
   const under = await uia.at?.(p.x, p.y);
-  const scale = input.windowInfo?.(workIn(bob))?.scale || 1;
+  const hwnd = windowFor(bob, p), scale = input.windowInfo?.(hwnd)?.scale || 1;
   const middle = (r, more) => (r.w <= SMALL * scale && r.h <= SMALL * scale ? { x: r.x, y: r.y, moved: false, ...more } : null);
   // On the right thing, or on one that nothing speaks against.
   const on = isThing(under), fit = label ? named(label, under?.name) || named(label, under?.button) : 0;
@@ -53,8 +53,10 @@ async function aim(bob, cmd, p) {
   if (!on && fit) return asIs; // the words of a button
   if (under?.type === FIELD) return asIs;
 
-  const hwnd = workIn(bob), out = cmd.op === 'click' && wantsOut(label);
-  const list = fresh(bob) || (lasting(bob, hwnd) ? uia.seen : null) || (await uia.outline?.(hwnd, { patience: 260 })) || null;
+  const out = cmd.op === 'click' && wantsOut(label);
+  // A window that has only just opened takes a moment to tell what is in it, and that is no reason to click blindly.
+  const known = fresh(bob);
+  const list = (known && String(known.hwnd) === String(hwnd) && known) || (lasting(bob, hwnd) ? uia.seen : null) || (await uia.outline?.(hwnd, { patience: under ? 260 : 1100 })) || null;
   const around = (list?.spots || []).map((r) => ({ r, far: beside(r, p), fit: label ? named(label, r.name) : 0 })).sort((a, b) => b.fit - a.fit || a.far - b.far);
   const x = out && input.closeSpot?.(hwnd), toX = x ? beside(x, p) : Infinity;
   // Another button with a name of its own only gives way to one that is called just what was said.
@@ -68,6 +70,14 @@ async function aim(bob, cmd, p) {
   const close = around.filter((c) => c.far <= ALONE * scale && !(under && !on && holds(c.r, under)));
   if (close.length === 1 && close[0].far > 0 && close[0].far <= NEAREST * scale && middle(close[0].r) && (!label || !close[0].r.name)) return (await there(bob, close[0].r, p, scale)) || asIs;
   return asIs;
+}
+
+/** The window that a click there goes to: the one he works in or something on top of it, unless another one lies there. */
+function windowFor(bob, p) {
+  const { input } = bob, mine = workIn(bob), there = input.windowAt?.(p.x, p.y), same = (a, b) => String(a) === String(b);
+  if (!there || same(there, mine)) return mine;
+  if (mine && Number(mine) && input.popupsOver?.(mine).some((h) => same(h, there))) return mine;
+  return input.listWindows().some((w) => same(w.id, there)) ? there : mine;
 }
 
 /** Whether the last list still holds, though it is no longer new: nobody has done anything since. */

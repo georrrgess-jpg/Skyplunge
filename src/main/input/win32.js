@@ -301,9 +301,12 @@ function partAt(id, x, y) {
   return SendMessageTimeoutW(id, 0x84, 0, at, 0x2, 60, said) ? Number(said[0]) : 0;
 }
 
+/** The window that a click at a point of the screen would go to. */
+const windowAt = (x, y) => GetAncestor(WindowFromPoint((BigInt(Math.round(y)) << 32n) | BigInt.asUintN(32, BigInt(Math.round(x)))), 2);
+
 /** The window whose own X is at a point of the screen, or 0. */
 function closerAt(x, y) {
-  const top = GetAncestor(WindowFromPoint((BigInt(Math.round(y)) << 32n) | BigInt.asUintN(32, BigInt(Math.round(x)))), 2);
+  const top = windowAt(x, y);
   return Number(top) && partAt(top, x, y) === 20 ? top : 0;
 }
 
@@ -412,4 +415,4 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
-module.exports = { partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

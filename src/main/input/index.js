@@ -345,6 +345,8 @@ class Input extends EventEmitter {
   }
   showForeground(how, id) { this.mark(); return backend.showForeground(how, id); }
   closeWindow(id) { this.mark(); return backend.closeWindow(id); }
+  /** The window that a click at this point would go to, or 0. */
+  windowAt(x, y) { try { return backend.windowAt?.(x, y) || 0; } catch { return 0; } }
   /** The window whose own X is at this point, or 0. */
   closerAt(x, y) { try { return backend.closerAt?.(x, y) || 0; } catch { return 0; } }
   /** Where the X of a window is, or null. */

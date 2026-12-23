@@ -175,3 +175,19 @@ test('names that mean the same, and those that do not', () => {
   assert.ok(wantsOut('the X of the dialog') && wantsOut('Close Notepad') && !wantsOut('close tab') && !wantsOut('Closed captions'));
   assert.deepEqual([named('Save button', 'Save'), named('Save', 'Save as'), named('Save', "Guardar"), named('X', 'Close')], [2, 1, 0, 2]);
 });
+
+test('a window that has only just opened is waited for, and the one that lies there counts, not the one with the keyboard', async (t) => {
+  const r = await desk(t, [el(BUTTON, 'Bold', 300, 200, { w: 18, h: 18 })]);
+  r.took.outline = 700;
+  r.uia.at = async () => null; // nothing yet
+  await r.run('click 312 200 Bold');
+  assert.deepEqual(r.log, ['left Bold']);
+  const s = await desk(t, [el(BUTTON, 'Bold', 300, 200, { w: 18, h: 18 })]);
+  s.input.windows = [{ id: 5, title: 'Other', exe: 'other', front: true }, { id: 1, title: 'App', exe: 'app' }];
+  s.input.windowAt = () => 1;
+  const asked = [], { outline } = s.uia;
+  s.uia.outline = (id, o) => (asked.push(id), outline.call(s.uia, id, o));
+  await s.run('click 312 200 Bold');
+  assert.deepEqual(s.log, ['left Bold']);
+  assert.ok(asked.includes(1));
+});
