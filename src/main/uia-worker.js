@@ -37,6 +37,7 @@ const PropertyInto = koffi.proto('int32 __stdcall UiaPropertyInto(void *self, in
 const Give = koffi.proto('int32 __stdcall UiaGive(void *self, int32 value)');
 const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
+const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double across, double down)');
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
@@ -56,7 +57,7 @@ const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
 const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
-const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
+const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
 const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022, FRAMEWORK = 30024;
@@ -107,6 +108,8 @@ function takeString(s) {
 const answer = Buffer.alloc(24);
 const read = (obj, slot) => method(obj, slot, Into)(obj, answer) === 0;
 const readInt = (obj, slot) => (read(obj, slot) ? answer.readInt32LE(0) : 0);
+
+const readDouble = (obj, slot) => (read(obj, slot) ? answer.readDoubleLE(0) : 0);
 
 function readString(obj, slot, most = 300) {
   answer.fill(0);
@@ -294,11 +297,11 @@ function links(hwnd, words, most = 400) {
   return out;
 }
 
-const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scroll: 10017, legacy: 10018 };
+const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scrolls: 10004, scroll: 10017, legacy: 10018 };
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
-/** Does something to one element without the mouse: 'scroll' to it, 'focus' it or 'press' it. Returns how, or ''. */
-function act(hwnds, target, how) {
+/** Runs `use` on the element in these windows that `target` tells of, or returns null. */
+function seek(hwnds, target, use) {
   const same = isType(target.type);
   let best = null;
   try {
@@ -320,20 +323,111 @@ function act(hwnds, target, how) {
       );
       if (best) break;
     }
-    if (!best) return '';
-    if (how === 'focus') return method(best.el, ELEMENT.SetFocus, Do)(best.el) === 0 ? 'focus' : '';
-    for (const way of how === 'scroll' ? ['scroll'] : ['invoke', 'toggle', 'select', 'expand']) {
-      const done = using(pattern(best.el, PATTERNS[way]), (p) => {
-        const open = way === 'expand' && readInt(p, 5) === 1; // then it is slot 4, collapse
-        return method(p, open ? 4 : 3, Do)(p) === 0;
-      });
-      if (done) return way;
-    }
-    return '';
+    return best && use(best.el);
   } finally {
     if (best) release(best.el);
     if (same) release(same);
   }
+}
+
+/** Presses an element from the inside. Returns how, or ''. */
+function pressed(el) {
+  for (const way of ['invoke', 'toggle', 'select', 'expand']) {
+    const done = using(pattern(el, PATTERNS[way]), (p) => {
+      const open = way === 'expand' && readInt(p, 5) === 1; // then it is slot 4, collapse
+      return method(p, open ? 4 : 3, Do)(p) === 0;
+    });
+    if (done) return way;
+  }
+  return '';
+}
+
+/** Does something to one element without the mouse: 'scroll' to it, 'focus' it or 'press' it. Returns how, or ''. */
+function act(hwnds, target, how) {
+  return seek(hwnds, target, (el) => {
+    if (how === 'focus') return method(el, ELEMENT.SetFocus, Do)(el) === 0 ? 'focus' : '';
+    if (how === 'press') return pressed(el);
+    return using(pattern(el, PATTERNS.scroll), (p) => method(p, 3, Do)(p) === 0) ? 'scroll' : '';
+  }) || '';
+}
+
+/** How an element is right now: { on } for what is on or off, chosen or open. Null when it is nothing of that kind. */
+function stateNow(el, way) {
+  const id = { toggle: TOGGLE, select: SELECTED, expand: OPEN }[way];
+  if (!id) return null;
+  answer.fill(0);
+  if (method(el, ELEMENT.CurrentPropertyValue, PropertyInto)(el, id, answer) !== 0) return null;
+  const kind = answer.readUInt16LE(0);
+  return kind === 3 ? answer.readInt32LE(8) : kind === 11 ? Math.abs(answer.readInt16LE(8)) : null;
+}
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Presses something without mouse or focus and looks whether it took.
+ * @returns { way, took }: `took` is null when it does not show, as with a plain button. Null when it isn't there
+ */
+function press(hwnds, target) {
+  return seek(hwnds, target, (el) => {
+    const was = Object.fromEntries(['toggle', 'select', 'expand'].map((w) => [w, stateNow(el, w)])), way = pressed(el);
+    if (!way || way === 'invoke') return { way, took: way ? null : false };
+    // What was chosen already stays so, and that is as it should be.
+    if (way === 'select' && was.select) return { way, took: true };
+    for (let i = 0; i < 8; i++) {
+      if (stateNow(el, way) !== was[way]) return { way, took: true };
+      pause(25);
+    }
+    return { way, took: false };
+  });
+}
+
+/** Puts a text into a box without the keyboard. @returns { was, value, took }, or { password } or { readonly } */
+function put(hwnds, target, text) {
+  return seek(hwnds, target, (el) => {
+    if (readInt(el, CACHED.IsPassword)) return { password: true };
+    return using(pattern(el, PATTERNS.value), (p) => {
+      if (readInt(p, 5)) return { readonly: true };
+      const read = () => {
+        const t = get(p, 4, GetObject);
+        return t ? takeString(t) : '';
+      };
+      const was = read(), s = SysAllocString(text);
+      let done;
+      try {
+        done = method(p, 3, Hand)(p, s) === 0;
+      } finally {
+        SysFreeString(s);
+      }
+      const same = (v) => v.replace(/\r\n?/g, '\n') === text.replace(/\r\n?/g, '\n');
+      let value = read();
+      for (let i = 0; done && i < 6 && !same(value); i++) pause(25), (value = read());
+      return { was, value, took: done && same(value) };
+    }, { readonly: true });
+  });
+}
+
+const CAN_SCROLL = 30034, NO_SCROLL = -1; // "leave this direction as it is"
+/** Scrolls what is at a place of a window by so many dots, down when they are more than none. @returns { from, to } in percent, or null */
+function scroll(hwnd, x, y, by) {
+  return using(window(hwnd), (root) => {
+    let best = null;
+    each(root, once('scrolls', () => both(where(CAN_SCROLL, truth(true)), inView())), basics(), 200, (el) => {
+      const r = basic(el), at = Math.abs(r.x - x) <= r.w / 2 && Math.abs(r.y - y) <= r.h / 2;
+      if (!at || (best && r.w * r.h > best.w * best.h)) return;
+      using(pattern(el, PATTERNS.scrolls), (p) => {
+        if (!readInt(p, 10)) return;
+        const size = readDouble(p, 8), from = readDouble(p, 6);
+        if (size > 0 && size < 100) best = { w: r.w, h: r.h, size, from, el: r };
+      });
+    });
+    if (!best) return null;
+    const step = (by / (best.h / (best.size / 100) - best.h)) * 100, to = Math.max(0, Math.min(100, best.from + step));
+    return seek([hwnd], best.el, (el) => using(pattern(el, PATTERNS.scrolls), (p) => {
+      if (method(p, 4, Percent)(p, NO_SCROLL, to) !== 0) return null;
+      let now = readDouble(p, 6);
+      for (let i = 0; i < 6 && Math.abs(now - best.from) < 0.01 && Math.abs(to - best.from) > 0.01; i++) pause(25), (now = readDouble(p, 6));
+      return { from: best.from, to: now };
+    }));
+  });
 }
 
 /** Tabs in the strip at the top of a window: [{ name, x, y }] at their centres. */
@@ -596,6 +690,9 @@ const JOBS = {
   links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),
   act: (m) => act(m.hwnds, m.target, m.how),
+  press: (m) => press(m.hwnds, m.target),
+  put: (m) => put(m.hwnds, m.target, m.text),
+  scroll: (m) => scroll(m.hwnd, m.x, m.y, m.by),
 };
 
 parentPort.on('message', (m) => {

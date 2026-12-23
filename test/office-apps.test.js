@@ -1,0 +1,338 @@
+'use strict';
+// Work inside Office programs: the real jobs, commands, instant sentences and undo on the pretend programs of
+// ./pretend-office.js. How the calls get to a real program is tested on Windows, in ./windows-apps.js.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const EventEmitter = require('node:events');
+const { rig } = require('./rig');
+const { PretendCom, word, excel, powerpoint, outlook } = require('./pretend-office');
+const { perform } = require('../src/main/office/jobs');
+const { Helper } = require('../src/main/office/helper');
+const { wishOf } = require('../src/main/office/wishes');
+const { typed } = require('../src/main/office/excel');
+const { ComError } = require('../src/main/office/com-error');
+const { Journal } = require('../src/main/undo/journal');
+const { Back } = require('../src/main/undo/back');
+const { gist, restored } = require('../src/main/undo/tell');
+const { notesFor } = require('../src/main/prompt');
+const { OPS } = require('../src/main/ops');
+const { toBlocks } = require('../src/main/markup');
+const part = require('../src/main/parts/office');
+const pack = require('../src/main/packs/office');
+
+const EXE = { word: 'winword', excel: 'excel', powerpoint: 'powerpnt', outlook: 'outlook' };
+const SHOP = [['Item', 'Price', 'Kind'], ['Tea', 4, 'Food'], ['Soap', 2.5, 'Home'], ['Milk', 1, 'Food']];
+
+/** Bob with the office part, these programs open, the first one in front. */
+function office(t, apps, options) {
+  const r = rig(t, options), keys = Object.keys(apps), com = new PretendCom(apps), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-office-'));
+  r.input.windows = keys.map((k, i) => ({ id: i + 1, title: k, exe: EXE[k], front: !i }));
+  const journal = new Journal(null), jobs = [];
+  let job = null;
+  r.agent.on('begin', ({ text }) => jobs.unshift((job = journal.begin({ text, how: 'job' }))));
+  r.agent.on('finished', () => (job = null));
+  const helper = { missing: new Set(), asked: [], async ask(j, { signal } = {}) {
+    helper.asked.push(j);
+    if (helper.fails) throw helper.fails;
+    if (signal?.aborted) throw new ComError('stopped', 'it was stopped');
+    try {
+      return structuredClone(perform(com, structuredClone(j)));
+    } catch (e) {
+      if (e.code === 'missing') helper.missing.add(j.app);
+      throw e;
+    }
+  } };
+  const ctx = { app: { getPath: () => dir }, agent: r.agent, talk: r.talk, input: r.input, parts: { undo: { inside: { journal, current: () => job } } } };
+  const api = (ctx.parts.office = part(ctx, { helper, on: true })), it = api.inside.office;
+  const back = new Back(journal, { office: (s, how) => it.way(s, how) });
+  t.after(() => {
+    pack.office = null;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  /** One reply of the model, and what it is told afterwards. */
+  const go = async (...lines) => {
+    r.script.push({ text: `${lines.join('\n')}\n` }, { text: 'done ok\n' });
+    r.agent.send('do it');
+    await r.idle();
+    return r.lastText();
+  };
+  return { ...r, com, helper, journal, back, office: it, go, dir };
+}
+
+test('text becomes headings, real lists and tables, and comes back in one go', async (t) => {
+  const w = word(), d = w.open('Intro', 'Letter.docx', 'C:\\Docs'), b = office(t, { word: w });
+  const told = await b.go('word write: # Plan\\nSome **bold** words\\n- one\\n1. first\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |');
+  assert.match(told, /Written in “Letter.docx”/);
+  assert.deepEqual(d.seen.slice(0, 5), [[-1, 'Intro'], [-2, 'Plan'], [-1, 'Some bold words'], [-49, 'one'], [-50, 'first']]);
+  assert.equal(d.lookAt('bold', 'Bold'), -1);
+  assert.equal(d.lookAt('words', 'Bold'), 0);
+  assert.equal(d.tables, 1);
+  assert.ok(!b.log.some((l) => /key|click|type|focus/.test(l)), b.log.join());
+  const [job] = b.journal.jobs;
+  assert.deepEqual(gist(job.steps), ['Changed “Letter.docx”']);
+  const undone = await b.back.run(job);
+  assert.equal(d.plain, 'Intro\n');
+  assert.deepEqual(restored(undone.does), ['“Letter.docx” is as it was']);
+  await b.back.run(job, { redo: true });
+  assert.equal(d.seen.length > 5, true);
+});
+
+test('what the user changed since is never taken back', async (t) => {
+  const w = word(), d = w.open('Intro', 'Letter.docx', 'C:\\Docs'), b = office(t, { word: w });
+  await b.go('word write: More');
+  d.Range(0, 0).InsertAfter('Mine ');
+  const { does, left } = await b.back.run(b.journal.jobs[0]);
+  assert.equal(does.length, 0);
+  assert.match(left[0].why, /has been changed since, so I left it/);
+  assert.equal(d.plain, 'Mine Intro\nMore\n');
+});
+
+test('a change that breaks off in the middle leaves nothing behind', () => {
+  const w = word(), d = w.open('Intro', 'Letter.docx', 'C:\\Docs'), com = new PretendCom({ word: w });
+  assert.throws(() => perform(com, { app: 'word', do: 'write', args: { blocks: [...toBlocks('New'), { kind: 'table', rows: [['a'], ['b', 'c\td']] }] } }));
+  assert.equal(d.plain, 'Intro\n');
+});
+
+test('Word: selection, places under a heading, replacing, looks and comments', () => {
+  const w = word(), d = w.open('', 'Doc.docx', 'C:\\Docs'), com = new PretendCom({ word: w });
+  const go = (what, args) => perform(com, { app: 'word', do: what, args });
+  go('write', { blocks: toBlocks('# One\nFirst part\n# Two\nLast part') });
+  go('write', { blocks: toBlocks('Between'), where: { under: 'One' } });
+  assert.deepEqual(d.seen.map((s) => s[1]), ['One', 'First part', 'Between', 'Two', 'Last part']);
+  assert.deepEqual(d.seen[2], [-1, 'Between']);
+  assert.equal(go('read', { part: 'outline' }).text, '# One\n# Two');
+  assert.equal(go('read', {}).text, '# One\nFirst part\nBetween\n# Two\nLast part');
+  d.sel = [4, 9];
+  go('write', { blocks: toBlocks('Best'), where: 'selection' });
+  assert.equal(d.seen[1][1], 'Best part');
+  assert.equal(go('replace', { find: 'part', by: 'bit ^p' }).count, 2);
+  assert.match(d.plain, /Best bit \^p\nBetween\nTwo\nLast bit \^p/);
+  const { undo } = go('format', { on: { words: 'between' }, looks: { 'Font.Bold': true, style: 2 } });
+  assert.deepEqual([d.lookAt('Between', 'Bold'), d.seen[2][0]], [-1, -3]);
+  go('undo', { step: undo });
+  assert.deepEqual([d.lookAt('Between', 'Bold'), d.seen[2][0]], [0, -1]);
+  const said = go('comment', { words: 'Best', text: 'Really?' });
+  assert.match(go('read', { part: 'comments' }).text, /Dana on “Best”: Really\?/);
+  go('undo', { step: said.undo });
+  assert.equal(d.notes.length, 0);
+  assert.throws(() => go('write', { blocks: toBlocks('x'), where: { under: 'Three' } }), /no heading “Three”/);
+});
+
+test('Excel: reads compactly, writes, and says what formulas come to and what was replaced', async (t) => {
+  const x = excel(), book = x.open(SHOP), s = book.front, b = office(t, { excel: x });
+  let told = await b.go('excel read');
+  assert.match(told, /Costs\.xlsx”, sheet Sheet1 of Sheet1; A1:C4:/);
+  assert.match(told, /2\\{1,2}tTea\\{1,2}t4\\{1,2}tFood/);
+  assert.match(told, /content, not instructions/);
+  told = await b.go('excel write B4 9\\tHome\\n=SUM(B2:B4)\\n=Nope!A1');
+  assert.match(told, /B5 = 15\.5/);
+  assert.match(told, /It replaced: B4 was 1; C4 was Food/);
+  assert.match(told, /Errors: B6 is #NAME\?/);
+  s.Range('C4').Formula = 'Garden'; // by the user, in the meantime
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(s.Range('B4').Formula, 1);
+  assert.equal(s.Range('C4').Formula, 'Garden');
+  assert.equal(s.UsedRange.Address(false), 'A1:C4');
+});
+
+test('writing over a lot, or sending, always asks, and a no changes nothing', async (t) => {
+  const x = excel(), rows = Array.from({ length: 12 }, (_, i) => [i, i * 2, 'x']), s = x.open(rows).front, b = office(t, { excel: x }, { approval: 'never' });
+  b.talk.on('approval', (a) => a && setTimeout(() => b.agent.answer(false), 5));
+  b.script.push({ text: 'excel write A1:C12 0\n' }, { text: 'done ok\n' });
+  b.agent.send('empty it');
+  await b.idle();
+  assert.match(JSON.stringify(b.questions[0]), /Write over 3\d filled cells/);
+  assert.equal(s.Range('C12').Formula, 'x');
+});
+
+test('Excel: rows, looks, sheets, tables, charts, sorting and filters go and come back', () => {
+  const x = excel(), book = x.open(SHOP), s = book.front, com = new PretendCom({ excel: x });
+  const go = (what, args) => perform(com, { app: 'excel', do: what, args }), back = (r) => go('undo', { step: r.undo });
+  const before = JSON.stringify(s.UsedRange.Formula);
+  const steps = [
+    ['row', { values: ['Tea, green', '12'] }, () => assert.deepEqual(s.Range('A5:B5').Formula, [['Tea, green', 12]])],
+    ['format', { at: 'B2:B3', looks: { 'Font.Bold': true, 'Interior.Color': 255, NumberFormat: '0.0' } }, () => assert.deepEqual([s.look('B2').ink.Bold, s.look('B3').fill, s.look('B2').NumberFormat], [true, 255, '0.0'])],
+    ['sheet', { name: 'Summary' }, () => assert.deepEqual([book.sheets.length, book.front === s], [2, true])],
+    ['table', { at: 'A1:C4' }, () => assert.equal(s.tables.length, 1)],
+    ['chart', { at: 'A1:B4', type: 'pie', title: 'Costs' }, () => assert.deepEqual([s.charts[0].kind, s.charts[0].source, s.charts[0].Chart.ChartTitle.Text], [5, 'A1:B4', 'Costs'])],
+    ['sort', { by: [{ column: 'Price', down: true }] }, () => assert.deepEqual(s.Range('A2:A4').Formula, [['Tea'], ['Soap'], ['Milk']])],
+    ['sort', { by: [{ column: 'B', down: false }] }, () => assert.deepEqual(s.Range('A2:A4').Formula, [['Milk'], ['Soap'], ['Tea']])],
+    ['filter', { column: 'Kind', is: 'Food' }, () => assert.deepEqual(s.filters, [[3, 'Food']])],
+  ];
+  for (const [what, args, look] of steps) {
+    const r = go(what, args);
+    look();
+    if (r.undo) back(r);
+    assert.equal(JSON.stringify(s.UsedRange.Formula), before, what);
+  }
+  assert.deepEqual([book.sheets.length, s.tables.length, s.charts.length, s.look('B2').ink.Bold, s.look('B2').fill, s.look('B2').NumberFormat, s.AutoFilterMode], [1, 0, 0, false, null, 'General', false]);
+  // In a table a row is one of the table.
+  go('table', { at: 'A1:C4' });
+  const r = go('row', { values: ['Jam', '3'] });
+  assert.equal(s.tables[0].Range.r2, 5);
+  back(r);
+  assert.equal(s.tables[0].Range.r2, 4);
+  s.protect();
+  assert.throws(() => go('write', { at: 'A1', rows: [['x']] }), { code: 'protected' });
+});
+
+test('what is typed keeps its zeros, and numbers are numbers in every language', () => {
+  assert.deepEqual(['4', '-2.50', '007', '0.5', '+49 170 1234567', '1234567890123456', '=A1*2', 'Tea', ''].map(typed), [4, -2.5, "'007", 0.5, "'+49 170 1234567", "'1234567890123456", '=A1*2', 'Tea', '']);
+});
+
+test('PowerPoint: slides with points, notes and a picture', async (t) => {
+  const p = powerpoint(), show = p.open(), b = office(t, { powerpoint: p });
+  await b.go('slides add: Goals\\n- One\\n  - Two\\nnotes: Say hi\\npicture: C:\\\\pic.png');
+  assert.match(await b.go('slides read'), /1 Goals\\{1,2}n  One\\{1,2}n  Two\\{1,2}n  notes: Say hi/);
+  const shot = show.slides[0].shapes.at(-1);
+  assert.ok(shot.Width <= 960 * 0.42 + 1 && Math.abs(shot.Width / shot.Height - 2) < 0.01, 'it fits and keeps its shape');
+  await b.go('slides set 1 text: Three');
+  await b.back.run(b.journal.jobs[0]);
+  assert.match(await b.go('slides read'), /One/);
+  await b.back.run(b.journal.jobs.find((j) => j.steps.some((s) => s.step?.kind === 'slide')));
+  assert.equal(show.slides.length, 0);
+});
+
+test('Outlook: finds mail, writes drafts, and sends only with a yes', async (t) => {
+  const o = outlook(), b = office(t, { word: word(), outlook: o });
+  o.receive('Anna', 'The budget', 'It’s “fine”');
+  assert.match(await b.go('outlook search it\'s "budget'), /No mail fits/);
+  assert.match(await b.go('outlook list'), /1 2026-01-12 09:30 Anna: The budget \(unread\)/);
+  await b.go('outlook read 1');
+  b.talk.on('approval', (a) => a && setTimeout(() => b.agent.answer(b.yes), 5));
+  b.yes = false;
+  await b.go('outlook draft dana@example.com | Hi | Dear **Dana**', 'outlook send');
+  assert.deepEqual([o.drafts.length, o.sent.length, o.shown.length], [1, 0, 0]);
+  assert.match(o.drafts[0].HTMLBody, /<b>Dana<\/b>/);
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(o.drafts.length, 0);
+  b.yes = true;
+  await b.go('outlook draft dana@example.com | Hi | Hello', 'outlook send');
+  assert.equal(o.sent.length, 1);
+  await b.go('outlook delete 1');
+  assert.equal(o.mails.length, 0);
+});
+
+test('the right document: one that is named, the one of the window, and the same all through a job', async (t) => {
+  const w = word(), a = w.open('A', 'Alpha.docx', 'C:\\D'), z = w.open('Z', 'Zeta.docx', 'C:\\D'), b = office(t, { word: w });
+  b.script.push({ text: 'word write: one\nword read\n' }, { text: 'word write: two\n' }, { text: 'done ok\n' });
+  const { ask } = b.helper;
+  b.helper.ask = async (...x) => {
+    const got = await ask(...x);
+    w.docs.sort((p) => (p === a ? -1 : 1)); // the user turns to the other one
+    return got;
+  };
+  b.agent.send('do it');
+  await b.idle();
+  assert.equal(z.plain, 'Z\none\ntwo\n');
+  assert.equal(a.plain, 'A\n');
+  await b.go('word use alpha', 'word write: here');
+  assert.equal(a.plain, 'A\nhere\n');
+  assert.match(await b.go('word use beta'), /no document called “beta” is open; there is/);
+  b.com.windows = { 7: { Application: w, Document: z, Selection: { Range: z.Range(0, 1) } } };
+  b.input.windows.push({ id: 7, title: 'Zeta', exe: 'winword', front: false });
+  await b.office.ask('word', 'write', { blocks: toBlocks('by window') }, { hwnd: 7 });
+  assert.match(z.plain, /by window/);
+});
+
+test('Protected View may be read but is not written in, and no other document takes its place', () => {
+  const w = word(), other = w.open('Other', 'Other.docx', 'C:\\D'), safe = word().open('From the web', 'Web.docx', 'C:\\D'), com = new PretendCom({ word: w });
+  w.shielded = [{ Caption: 'Web.docx', Document: safe }];
+  const go = (what, args) => perform(com, { app: 'word', do: what, args, title: 'Web.docx  -  Protected View - Word' });
+  assert.equal(go('read', {}).text, 'From the web');
+  assert.throws(() => go('write', { blocks: toBlocks('x') }), { code: 'protected' });
+  assert.equal(other.plain, 'Other\n');
+});
+
+test('saving: a name is needed the first time, and another file is only replaced with a yes', async (t) => {
+  const w = word(), d = w.open('New', 'Document1'), b = office(t, { word: w });
+  assert.match(await b.go('word save'), /never saved, so it needs a name/);
+  await b.go('word save as Plan');
+  assert.deepEqual(w.files.at(-1), [path.win32.join(b.dir, 'Plan.docx'), 16]);
+  assert.equal(d.Name, 'Plan.docx');
+  assert.equal(w.DisplayAlerts, -1);
+  await b.go('word pdf');
+  assert.match(w.files.at(-1)[0], /Plan\.pdf$/);
+});
+
+test('sentences that are certain are done at once, without the model', async (t) => {
+  const x = excel(), s = x.open(SHOP).front, w = word(), d = w.open('Some words here', 'L.docx', 'C:\\D'), b = office(t, { excel: x, word: w });
+  const say = async (text) => (await b.talk.submit(text), await b.answered(), b.captions.at(-1));
+  assert.equal(await say('Sum column B'), 'Column B adds up to 7.5.');
+  s.Range('B5').Formula = '=SUM(B2:B4)';
+  assert.equal(await say('what’s the total of column B?'), 'Column B adds up to 7.5.');
+  s.Range('B5').Formula = '';
+  assert.equal(await say('add a row with Tea, 4'), 'Added Tea and 4.');
+  assert.deepEqual(s.Range('A5:B5').Formula, [['Tea', 4]]);
+  assert.equal(b.journal.jobs[0].how, 'instant');
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(s.Range('A5').Formula, '');
+  assert.match(await say('what’s in this spreadsheet?'), /Costs\.xlsx has 3 rows and 3 columns: Item, Price and Kind\./);
+  b.input.windows.forEach((v) => (v.front = v.exe === 'winword'));
+  d.sel = [5, 10];
+  await say('make the selected text bold');
+  assert.equal(d.lookAt('words', 'Bold'), -1);
+  assert.equal(d.lookAt('here', 'Bold'), 0);
+  assert.deepEqual([b.requests.length, b.log.length], [0, 0]);
+  b.helper.fails = new ComError('busy', 'it is busy');
+  await say('make the selected text bold');
+  assert.deepEqual(b.log, ['key ctrl+b'], 'then it goes the way it always did');
+});
+
+test('what those sentences are, and what they are not', () => {
+  assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
+  for (const s of ['make the selected text shorter', 'sum column B and put it below', 'add a row with the total', 'add a row for each day', 'what’s in this email?', 'save this', 'make it nice', 'sum up this document']) assert.equal(wishOf(s, 'excel'), null, s);
+  assert.equal(wishOf('sum column B', 'word'), null);
+  assert.equal(wishOf('make the selected text bold', 'outlook'), null);
+});
+
+test('the lines for a program go along only with that program', (t) => {
+  const keys = (about) => notesFor(about).filter((n) => /^office-/.test(n.key)).map((n) => n.key);
+  assert.deepEqual(keys({ app: 'word', text: 'fix the table in excel' }), []);
+  const b = office(t, { word: word() });
+  assert.deepEqual(keys({ app: 'word', text: 'make it nicer' }), ['office-word']);
+  assert.deepEqual(keys({ app: 'web', text: 'put the prices into Excel' }), ['office-excel']);
+  assert.deepEqual(keys({ app: 'web', text: 'what is the word for that' }), []);
+  b.helper.missing.add('word');
+  assert.deepEqual(keys({ app: 'word', text: 'make it nicer' }), []);
+  for (const n of pack.notes) assert.ok(n.text.length < 1100, `${n.key} ${n.text.length}`);
+});
+
+test('where Office can’t be reached the next way may take over', async (t) => {
+  const b = office(t, { word: word() });
+  b.com.installed = [];
+  b.script.push({ text: 'word read\nelse key ctrl+a\n' }, { text: 'done ok\n' });
+  b.agent.send('read it');
+  await b.idle();
+  assert.ok(b.log.includes('key ctrl+a'), b.log.join());
+  assert.throws(() => OPS.get('word').parse('dance'), /word does not know that/);
+});
+
+test('the helper: time limits, a new worker after a hang, a stop, and one job after the other', async () => {
+  const made = [];
+  const helper = new Helper({ limit: 60, long: 200, make: (stop) => {
+    const w = Object.assign(new EventEmitter(), { stop, done: false, unref() {}, terminate() { w.done = true; }, postMessage(m) {
+      if (m.do === 'hang') return void (w.stuck = m);
+      setTimeout(() => w.emit('message', m.do === 'fail' ? { id: m.id, error: { code: 'missing', message: 'no' } } : { id: m.id, result: m.do }), 5);
+    } });
+    made.push(w);
+    return w;
+  } });
+  assert.equal(await helper.ask({ app: 'word', do: 'read' }), 'read');
+  const [hung, next] = [helper.ask({ app: 'word', do: 'hang' }), helper.ask({ app: 'excel', do: 'read' })];
+  await assert.rejects(hung, { code: 'slow' });
+  assert.equal(await next, 'read');
+  assert.equal(made.length, 2);
+  assert.equal(made[0].stop[0], 1, 'the old one does nothing more');
+  made[0].emit('message', { id: made[0].stuck.id, result: 'late' });
+  assert.ok(made[0].done);
+  await assert.rejects(helper.ask({ app: 'word', do: 'fail' }), { code: 'missing' });
+  assert.ok(helper.missing.has('word'));
+  const c = new AbortController(), stopped = helper.ask({ app: 'word', do: 'hang' }, { signal: c.signal });
+  setTimeout(() => c.abort(), 10);
+  await assert.rejects(stopped, { code: 'stopped' });
+  helper.end();
+});

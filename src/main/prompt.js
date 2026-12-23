@@ -141,6 +141,7 @@ const NOTES = [
     text: `Good research: open the sources, never answer from search snippets alone when it matters. Say where a figure comes from and how recent it is. If you are unsure or sources disagree, say so.`,
   },
   ...PACKS.filter((p) => p.when && p.section).map((p) => ({ key: p.name, ...(p.when === 'interrupted' ? { interrupted: true } : { asked: p.when }), text: p.section.trim() })),
+  ...PACKS.flatMap((p) => p.notes || []),
 ];
 
 /** The notes that apply now and that the model doesn't have yet. */

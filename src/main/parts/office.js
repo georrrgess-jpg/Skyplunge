@@ -1,0 +1,67 @@
+'use strict';
+// Word, Excel, PowerPoint and classic Outlook from the inside; see ../office. What is certain is done here
+// without the model: "make the selected text bold", "sum column B", "add a row with Tea, 4", "save this as PDF".
+const path = require('path');
+const { Office } = require('../office');
+const { wishOf } = require('../office/wishes');
+const { list, short } = require('../undo/tell');
+const pack = require('../packs/office');
+
+const HOW = { Sum: 'adds up to', Average: 'is on average', Max: 'is at most', Min: 'is at least' };
+const amount = (n) => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(n);
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+module.exports = (ctx, more = {}) => {
+  const { app, agent, talk, input, onQuit } = ctx;
+  const office = (pack.office = new Office({
+    agent, input, documents: () => app.getPath('documents'), undo: () => ctx.parts.undo?.inside || null, ...more,
+  }));
+  agent.on('begin', () => office.begin());
+
+  /** @returns what to say, or null when the model should have a go at it */
+  async function perform(key, wish, text) {
+    office.now = { text, said: '' };
+    const agreed = async (q) => (await agent.consent(q)).yes, done = (said) => ({ answer: said, voice: said });
+    const { do: what, args = {} } = wish;
+    office.begin();
+    if (what === 'pdf') {
+      await agent.vet('Saving it as a PDF');
+      const r = await office.pdf(key, { agreed });
+      return done(r.denied ? 'I left the old file.' : `Saved as ${path.win32.basename(r.file)}, in ${path.win32.basename(path.win32.dirname(r.file)) || 'your documents'}.`);
+    }
+    if (what === 'total') {
+      const r = await office.ask(key, 'total', args), column = args.column.length < 4 ? `Column ${args.column.toUpperCase()}` : short(args.column);
+      return done(args.how === 'Count' ? `${column} has ${count(r.count, 'number')}.` : `${column} ${HOW[args.how]} ${amount(r.value)}.`);
+    }
+    if (what === 'about') {
+      const r = await office.ask(key, 'read', {}), name = short(r.name);
+      if (r.empty) return done(`${name} is empty.`);
+      const head = r.head.filter(Boolean).slice(0, 6), sheets = r.sheets.length > 1 ? ` There are ${r.sheets.length} sheets: ${list(r.sheets.slice(0, 5))}.` : '';
+      return done(`${name} has ${count(Math.max(0, r.rows - 1), 'row')} and ${count(r.columns, 'column')}: ${list(head)}.${sheets}`);
+    }
+    await agent.vet(what === 'row' ? 'Adding a row' : 'Changing how it looks');
+    office.now.said = what === 'row' ? `Added ${list(args.values)}.` : 'Done.';
+    await office.ask(key, what, args);
+    return done(office.now.said);
+  }
+
+  // After undo and the calendar, before what is selected goes to somebody else.
+  talk.use({
+    order: 25,
+    match(text, { running, wasAsked }) {
+      const key = running || wasAsked ? '' : office.front(), wish = key && wishOf(text, key);
+      if (!wish) return null;
+      return { care: 'certain', run: async () => {
+        try {
+          return await perform(key, wish, text);
+        } catch (e) {
+          if (e.code === 'nothing') return { answer: `${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`, voice: 'That didn’t work.' };
+          if (e.code) return null; // it is still on the screen, so it can be done there
+          throw e;
+        }
+      } };
+    },
+  });
+  onQuit?.(() => office.helper.end?.());
+  return { inside: { office } };
+};

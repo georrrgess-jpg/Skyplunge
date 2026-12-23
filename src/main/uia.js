@@ -16,6 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const bare = ({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h });
 
+// What is pressed from the inside. Lists, trees and boxes for text stay with the mouse, as programs do more there than they tell.
+const QUIET = new Set([50000, 50002, 50005, 50011, 50013, 50019, 50031]);
 const WINDOW = 50032; // the kind of a whole window
 
 class Uia {
@@ -33,6 +35,7 @@ class Uia {
     this.scout = slow ? this : new Uia({ slow: true });
     this.lister = slow ? this : new Uia({ slow: true });
     this.changed = () => 0; // when Bob last did something, after which what was seen may no longer be true; set by the agent
+    this.quiet = process.platform === 'win32'; // whether things are pressed and filled in without the mouse where that works
     this.desk = process.platform === 'win32' ? require('./input/win32') : null; // knows windows and their menus
     if (process.platform === 'win32') this.spawn();
   }
@@ -235,6 +238,49 @@ class Uia {
    */
   act(hwnd, target, how) {
     return this.scout.ask({ kind: 'act', hwnds: this.layers(hwnd), target: bare(target), how }, 1500);
+  }
+
+  // --- without mouse, keyboard or focus --------------------------------------------------------
+  // `hwnd` may be any window, also one that lies behind others or on another monitor. It is not activated, and
+  // what is in front keeps the keyboard and its open menus. Each says how it went:
+  //   { quiet: true, … }                  done, and nobody noticed
+  //   { needsMouse: true, x, y, why }     nothing has happened; it takes a real click there
+
+  /** Whether something like this can be pressed from the inside at all. */
+  canPress(target) {
+    return this.quiet && QUIET.has(target.type);
+  }
+
+  /**
+   * Presses a button, link, tab, menu item, check box or radio button.
+   * @param target one that `find` or `outline` told of
+   * @returns as above, with `sure: false` when the program does not show whether it took, or has not answered yet
+   */
+  async pressIn(hwnd, target) {
+    const mouse = (why) => ({ needsMouse: true, x: target.x, y: target.y, why });
+    if (!this.canPress(target)) return mouse('it is not the kind of thing that can be pressed from the inside');
+    if (!this.scout.ready) return mouse('Windows does not answer');
+    const r = await this.scout.ask({ kind: 'press', hwnds: this.layers(hwnd), target: bare(target) }, 1500);
+    // Some programs only answer once the dialog that they have opened is closed again.
+    if (!r) return { quiet: true, way: '', sure: false };
+    if (r.error || !r.way || r.took === false) return mouse(r.way ? 'it did nothing' : 'it can’t be pressed from the inside');
+    return { quiet: true, way: r.way, sure: r.took === true };
+  }
+
+  /** Replaces what is in a text box. @returns as above, with `was`, the text from before; or { password: true }, and then nothing was touched */
+  async setIn(hwnd, target, text) {
+    const mouse = (why) => ({ needsMouse: true, x: target.x, y: target.y, why });
+    if (target.password) return { password: true };
+    if (!this.quiet || !this.scout.ready) return mouse('Windows does not answer');
+    const r = await this.scout.ask({ kind: 'put', hwnds: this.layers(hwnd), target: bare(target), text }, 1500);
+    if (r?.password) return { password: true };
+    return r?.took ? { quiet: true, was: r.was } : { ...mouse(r?.readonly ? 'it does not take text that way' : 'it did not take the text'), ...(r && r.value !== r.was ? { was: r.was, value: r.value } : {}) };
+  }
+
+  /** Scrolls what is at a place in physical pixels, by so many of them; more than none is down. @returns as above, with { from, to } in percent */
+  async scrollIn(hwnd, { x, y }, by) {
+    const r = this.quiet ? await this.scout.ask({ kind: 'scroll', hwnd, x, y, by }, 1500) : null;
+    return r && !r.error ? { quiet: true, ...r } : { needsMouse: true, x, y, why: 'it can’t be scrolled from the inside' };
   }
 
   /** Everything in a window with exactly one of these names, in view or not, with its state. */

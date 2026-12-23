@@ -93,6 +93,7 @@ module.exports = (ctx) => {
       console.error('Undo:', e.message);
     }
   });
+  agent.on('filled', (step) => journal.step(current(), { op: 'field', ...step }));
   let asking = false; // about files, which can be taken back
   const askApproval = agent.askApproval.bind(agent);
   agent.askApproval = async (question) => {
@@ -209,6 +210,17 @@ module.exports = (ctx) => {
         if (now === goal) return {};
         if (String(input.foreground()) === String(w.id)) for (; n > 0; n--) await input.combo(back);
         throw new Error(`${name} did not go back to the text from before, so I left it as it was`);
+      } };
+    },
+    office: async (step, how) => ctx.parts.office?.inside.office.way(step, how) || no(`I can’t reach “${step.title}” any more`),
+    /** Only as long as the box still holds what Bob put there. */
+    async field(step, { redo }) {
+      const w = windowOf(step), name = title(step.title), [from, to] = redo ? [step.before, step.after] : [step.after, step.before];
+      if (!w) return no(`${name} is closed`);
+      const box = await uia.find(w.id, [step.target.name], { exact: true, types: new Set([step.target.type]) });
+      if (!box || box.many || box.value !== from.slice(0, 300)) return no(`the box “${short(step.target.name, 40)}” in ${name} has been changed since, so I left it`);
+      return { act: async () => {
+        if (!(await uia.setIn(w.id, box, to)).quiet) throw new Error(`${name} did not take the old text back`);
       } };
     },
     async setting(step, { redo }) {
@@ -439,5 +451,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, watch, disk, back, where, takeBack, whatWasDone, settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, watch, disk, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };
