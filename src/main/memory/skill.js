@@ -10,10 +10,26 @@ const POLITE = /^(?:(?:hey|hi|ok|okay|alright|so|and|oh|please|bob|also|now|by t
 const TAIL = /[ ,]+(?:please|bob|thanks|thank you|okay|for me|for (?:the )?(?:future|next time|later)|from now on)$/i;
 
 const REMEMBER = /^(?:(?:please )?(?:always )?(?:remember|keep in mind|bear in mind|make a mental note|do(?:n't| not) forget)|for future reference,?(?: remember)?)\b[ ,:]*(that\b[ ,:]*)?(.+)$/i;
+// The same in other words, all of which end up as "remember that ...".
+const MEMORY = "(?:(?:your|the|my|bob's|his) )?(?:(?:long[- ]term|own|permanent) )?memor(?:y|ies)\\b(?! (?:card|stick|usage|leak|foam|lane|of|test|game|slot)\\b)";
+const KEEP = '(?:add|save|put|store|write|commit|keep|log|record|stick|enter|note|file|lock|have|update|include)';
+const INTO = new RegExp(`^${KEEP}(?: (?:this|that|it|the following|down|a note|something|one thing|the fact))?(?: down)? (?:to|in|into|on|with) ${MEMORY}(?: (?:bank|page|list))?(?: the fact)?[ ,:;.?!-]*(?:(?:that|with|to say|saying|this)\\b[ ,:]*)?(.+)$`, 'i');
+const TO_IT = new RegExp(`^${KEEP} (?:the fact )?(?:that )?(.+?),? (?:to|in|into) ${MEMORY}$`, 'i');
+const UPDATE = new RegExp(`^(?:update|change|correct|fix) ${MEMORY}[ ,:;.-]*(?:(?:to say|so that|because|with|and|that|to)\\b[ ,:]*)?(?:that )?(.+)$`, 'i');
+const MEMORISE = /^(?:(?:please )?(?:memori[sz]e|(?:learn|note|take note|make (?:a )?note|store|save|record|register|know)(?= that\b)|make sure (?:that )?(?:you |to )(?:always )?(?:remember|know|keep in mind)|(?:always )?remember for (?:the future|next time|later)|never forget|you (?:should|need to|must|have to|can) (?:remember|know|keep in mind)|try to remember|remember (?:this|the following)(?=\s*[:,])))[ ,:]*(?:(?:that|this)\b[ ,:]*)?(.+)$/i;
+const POINTS = /^(?:this|that|it|these|those|them)(?: (?:too|as well|for me|now))?$/i;
+
+/** What they plainly want kept, or ''. "To always use Chrome" is a rule: "always use Chrome". */
+function toKeep(t) {
+  const m = INTO.exec(t) || UPDATE.exec(t) || TO_IT.exec(t) || MEMORISE.exec(t);
+  const fact = (m?.[1] || '').replace(/^(?:that|the fact that) /i, '').replace(/^to (?=(?:always|never|not)\b)/i, '').replace(/^not /i, 'never ').replace(/^to (?=(?:use|open|call|keep|put|write|speak|answer)\b)/i, 'always ').trim();
+  return POINTS.test(fact) ? '' : fact;
+}
+
 const REMEMBER_LAST = /^(.{8,}?)[,.;]+ (?:please )?(?:remember|keep) (?:that|this)(?: in mind)?$/i;
 // "Remember to buy milk" is a task, "remember this page" is about the screen, "remember when we..." is talk.
 const OTHER = /^(?:to|when|how|what|where|who|which|why|whether|if|the (?:last|next|first)|me|it|this|these|those|here|there|he|she|they|you|your|(?:i|we) (?:said|told|asked|mentioned|was|were))\b/i;
-const HAS_VERB = /\b(?:is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
+const HAS_VERB = /\b(?:park|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
 const ABOUT_THEM = /^(?:i|i'm|i've|i'd|we|we're|my|our|call me|always|never)\b/i;
 // An order hidden in the sentence, or something that takes a clock and not a memory.
 const ORDER = /(?:\band\b|\bthen\b|,|\bso\b)\s+(?:then |please |also |now )*(?:open|send|e-?mail|write|call (?!me\b)|make|create|put|add|book|find|search|remind|set|tell|show|start|close|play|draw|move|delete|print|message|reply|schedule|order|buy|check)\b/i;
@@ -57,8 +73,9 @@ function understand(text) {
   if (m && !OTHER.test(m[2])) return { act: 'forget', text: m[2], some: /about/.test(m[1] || ''), plainly: !!m[1] };
   const low = lower(t);
   for (const [re, slot] of ASKS) if ((m = re.exec(low))) return { act: 'ask', slot: slot(m) };
-  const last = REMEMBER_LAST.exec(t);
-  m = !last && REMEMBER.exec(t);
+  const plain = toKeep(t);
+  const last = !plain && REMEMBER_LAST.exec(t);
+  m = plain ? [t, 'that', plain] : !last && REMEMBER.exec(t);
   const fact = (last ? last[1] : m?.[2] || '').replace(/^(?:that|the fact that) /i, '');
   if (!fact || OTHER.test(fact) || ORDER.test(fact) || DUE.test(fact) || !HAS_VERB.test(fact) || fact.split(/\s+/).length < (/^i'm /i.test(fact) ? 2 : 3)) return null;
   // "... is Karen, no, Carol": what is left of it after a second thought, the model can tell.

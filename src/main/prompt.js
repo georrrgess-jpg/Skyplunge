@@ -22,6 +22,7 @@ Call \`do\` with one command per line. Each line runs the instant you finish it,
 - Pick sensible defaults. \`ask\` only when a wrong guess would waste their time. Mention what matters, such as an error or a clash.
 - X Y are pixels in the full screenshot, at the centre of the target. Give clicks a short label.
 - Take the fastest reliable route: \`open\` with a direct address (https://www.google.com/search?q=..., https://www.youtube.com/results?search_query=...), shortcuts, \`press\`, then clicking. Never start at a browser's home page.
+- Your own window, settings and memory are never worked with the mouse; there are commands for what you can do.
 - Never clear or overwrite what is already there unless they asked for that; go to the end (key ctrl+end) or start a new document.
 - \`read\` gives the exact text of a page, document, email, sheet or terminal. Use it to summarise, answer, copy facts and check your work, never scrolling. For a fact or two \`read for\` is far cheaper; several pages fit in one call.
 ${cheaper}- Enter text in one command: \`write\` for documents and emails, \`fill\` for tables, \`paste\` for code, \`type\` for short fields.

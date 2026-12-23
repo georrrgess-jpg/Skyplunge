@@ -355,8 +355,9 @@ class Studio {
   async tool(name, signal) {
     const { uia, input } = this.agent, hwnd = input.foreground();
     const all = await uia.scout?.ask?.({ kind: 'named', hwnds: uia.layers(hwnd), names: [name], partly: false }, 1500).catch(() => null);
-    const button = Array.isArray(all) && all.filter((r) => r.type === 50000 && !r.away && r.w > 0).sort((a, b) => a.y - b.y)[0];
-    return button || this.agent.findNamed([name], signal, { tries: 1, exact: true }).catch(() => null);
+    const there = (Array.isArray(all) ? all : []).filter((r) => !r.away && r.w > 0), whole = there.find((r) => r.type === 50031) || there.sort((a, b) => a.y - b.y)[0];
+    const hit = whole || (await this.agent.findNamed([name], signal, { tries: 1, exact: true }).catch(() => null));
+    return hit && { x: hit.x, y: Math.round(hit.y - (hit.type === 50031 ? (hit.h || 0) / 4 : 0)) }; // the lower half of a split button opens its list
   }
 
   /** Where Paint's colours are on the screen: above the canvas, in the same window. */
@@ -447,8 +448,13 @@ class Studio {
         const hit = await this.tool(tool, stop);
         if (!hit) continue;
         mine();
+        const { key } = this.front();
         await input.click(hit.x, hit.y, { signal: stop });
         await new Promise((r) => setTimeout(r, 250));
+        if (this.front().key !== key) { // its list has opened after all
+          await input.combo(['esc']);
+          await new Promise((r) => setTimeout(r, 200));
+        }
         done = await hand.draw(plan, deps);
       }
       if (done.cut === 'tool' && !stop.aborted) done = await hand.draw(plan, { ...deps, trust: true });

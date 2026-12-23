@@ -350,7 +350,7 @@ function wireSettings() {
       if (e.sender !== home?.window()?.webContents) throw new Error('not allowed');
       return fn(data);
     });
-  handle('get', () => ({ ...settings.view(), version: app.getVersion(), guessedTown: townFromZone().town }));
+  handle('get', () => ({ ...settings.view(), version: app.getVersion(), guessedTown: townFromZone().town, browsers: agent.browsers.installed() }));
   handle('set', (patch) => {
     if (patch.shortcut && patch.shortcut !== settings.get('shortcut') && !registerShortcut(patch.shortcut)) {
       registerShortcut(settings.get('shortcut'));
@@ -462,7 +462,9 @@ app.whenReady().then(async () => {
   files.open = openPath;
   const openFolder = (name) => openPath(folder(name));
   const clip = new Clip({ clipboard, ClipboardItem });
-  agent = new Agent({ clip, files, openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: (u) => shell.openExternal(u) });
+  // Every page goes to their browser. Windows opens what is no page, and all of it when that browser can't be started.
+  const openLink = async (u) => (/^https?:/i.test(u) && (await browsers.launch(null, u).catch(() => null))) || shell.openExternal(u);
+  agent = new Agent({ clip, files, openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: openLink });
   agent.setMaxListeners(40); // every part listens for the end of a job
   speaker = new Voice({
     getKey: () => settings.key(),
@@ -490,7 +492,7 @@ app.whenReady().then(async () => {
   });
   parts = loadParts({
     home,
-    app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
+    openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
     ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),

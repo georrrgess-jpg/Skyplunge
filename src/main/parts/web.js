@@ -323,7 +323,7 @@ module.exports = (ctx) => {
     open: async ({ id, url }) => {
       const r = find(id), mine = new Set([...r.sources.map((s) => s.url), ...(r.table?.rows || []).map((x) => x.href), ...[...r.result.matchAll(/\]\((https?:[^)]+)\)/g)].map((m) => m[1])]);
       if (!mine.has(url) || !/^https?:/.test(url)) throw new Error('That address is not in the result.');
-      await ctx.shell.openExternal(url);
+      await (ctx.openLink || ((u) => ctx.shell.openExternal(u)))(url);
     },
     copy: async (id) => {
       const r = find(id), { ClipboardItem, clipboard } = ctx;

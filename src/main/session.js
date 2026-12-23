@@ -467,6 +467,7 @@ class Session extends EventEmitter {
     this.clearing?.abort();
     this.request++;
     this.last = null;
+    this.agent.browsers?.heard?.(text);
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
     this.agent.running ? this.agent.send(text) : this.work(text, { fresh: false });
   }
@@ -499,6 +500,7 @@ class Session extends EventEmitter {
     if (isStop(text)) return this.stopEverything();
     text = rightAtTheStart(text);
     this.agent.routines.hear(text);
+    this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked) });
     this.seen = null; // look again
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;
@@ -800,7 +802,8 @@ class Session extends EventEmitter {
     if (front && (isBrowser(front) || (files && !named && /^(explorer|notepad)$/.test(front.exe)))) return front;
     // Which tab "the tab" is, from inside another app, takes eyes.
     if (combo === 'ctrl+w' && !named && front) throw new Error('the window in front has no tabs that a shortcut could close');
-    const w = list.find(isBrowser);
+    const exe = this.agent.browsers?.wantedExe?.();
+    const w = (exe && list.find((x) => x.exe === exe)) || list.find(isBrowser);
     if (!w) throw new Error('no browser is open');
     await this.bring(w.id);
     return w;

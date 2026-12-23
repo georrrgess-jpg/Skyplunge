@@ -8,6 +8,7 @@ const { writeSync } = require('./safe-file');
 const DEFAULTS = {
   pace: 'smart', // smart | fast | careful | saver
   mouse: 'fast', // instant | fast | balanced | slow
+  browser: '', // chrome | edge | brave | vivaldi | firefox, for every page Bob opens; empty for the one that Windows uses
   approval: 'risky', // risky | never | always
   shortcut: 'Control+Shift+Space',
   micId: '',

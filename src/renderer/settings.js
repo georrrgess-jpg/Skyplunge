@@ -17,6 +17,7 @@ const HELP = {
   pace: { smart: 'Quick first reply, then half price for the steps after it.', fast: 'Full speed for every step. Costs about twice as much.', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly.', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model.' },
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };
+const BROWSERS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', firefox: 'Firefox', brave: 'Brave', vivaldi: 'Vivaldi' };
 let current = {};
 
 function show(s) {
@@ -32,6 +33,9 @@ function show(s) {
   for (const id of SWITCHES) $(id).checked = current[id];
   for (const id of ['budget', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
+  const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
+  $('browser').replaceChildren(new Option('The one Windows uses', ''), ...there.map((k) => new Option(BROWSERS[k], k)));
+  $('browser').value = current.browser || '';
   for (const id of CHOICES) {
     for (const b of $(id).children) {
       b.setAttribute('role', 'radio');
@@ -96,6 +100,7 @@ $('inkSize').onchange = (e) => set({ inkSize: Number(e.target.value) });
 $('town').onchange = (e) => set({ town: e.target.value.trim() });
 $('openMeteo').onclick = (e) => (e.preventDefault(), call('weatherPage'));
 $('instructions').onchange = (e) => set({ instructions: e.target.value });
+$('browser').onchange = (e) => set({ browser: e.target.value });
 $('micId').onchange = (e) => set({ micId: e.target.value });
 
 $('keyForm').onsubmit = async (e) => {

@@ -1582,7 +1582,7 @@ class Agent extends EventEmitter {
     const [, page, browser] = /^(\S+) (?:in|with|using) (.+)$/i.exec(target) || [null, target, null];
     const url = toUrl(page);
     if (url) {
-      const by = await this.browsers?.launch(browser, url).catch(() => null);
+      const by = await this.browsers?.launch(this.browsers.meant?.(browser) ?? browser, url).catch(() => null);
       if (by) return this.raise(by, signal);
       if (browser) throw new Error(`${browser} is not a browser on this PC; leave it out to use the usual one`);
       return this.openUrl(url);
@@ -1590,7 +1590,7 @@ class Agent extends EventEmitter {
     app = app || this.apps.find(target);
     if (!app) throw new Error(`no installed app is called "${target}"; try its website, or the Start menu (key win, then type its name)`);
     // Browsers start straight on a page instead of "Who's using Chrome?".
-    const by = keyFor(app.name) && (await this.browsers?.launch(app.name).catch(() => null));
+    const by = keyFor(app.name) && (await this.browsers?.launch(this.browsers.meant?.(app.name) ?? app.name).catch(() => null));
     if (by) return this.raise(by, signal);
     await this.apps.launch(app);
   }
@@ -1640,8 +1640,10 @@ class Agent extends EventEmitter {
    */
   async goToTab(name, { closing = false, whole = closing, site = false, signal } = {}) {
     const { input, uia } = this;
-    const windows = input.listWindows().filter(isBrowser);
-    if (!windows.length) throw new Error('no browser is open');
+    const all = input.listWindows().filter(isBrowser), exe = this.browsers?.wantedExe?.();
+    // A site that is open in another browser than theirs is not open for them; elsewhere theirs is only looked through first.
+    const windows = !exe ? all : site ? all.filter((w) => w.exe === exe) : [...all.filter((w) => w.exe === exe), ...all.filter((w) => w.exe !== exe)];
+    if (!windows.length) throw new Error(all.length ? 'it is not open in their browser' : 'no browser is open');
     let problem = null;
     for (const w of windows.slice(0, 5)) {
       if (w.minimized) {
