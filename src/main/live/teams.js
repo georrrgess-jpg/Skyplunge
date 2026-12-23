@@ -56,9 +56,9 @@ Utah;Jazz;UTAH
 Washington;Wizards;WSH;wiz`,
   wnba: `Atlanta;Dream;ATL
 Chicago;Sky;CHI
-Connecticut;Sun;CON
 Dallas;Wings;DAL
 Golden State;Valkyries;GS;valks
+Houston;Comets;HOU
 Indiana;Fever;IND
 Las Vegas;Aces;LV
 Los Angeles;Sparks;LA;la sparks
@@ -235,6 +235,10 @@ Stoke City;Stoke City;
 Sunderland;Sunderland;
 Swansea City;Swansea;
 Tottenham Hotspur;Tottenham;spurs
+Bolton Wanderers;Bolton;
+Cardiff City;Cardiff City;~cardiff
+Charlton Athletic;Charlton;
+Lincoln City;Lincoln City;~lincoln
 Watford;Watford;
 West Bromwich Albion;West Brom;
 West Ham United;West Ham;hammers
@@ -256,7 +260,32 @@ Real Madrid;Real Madrid;madrid
 Real Sociedad;Real Sociedad;
 Sevilla;Sevilla;
 Valencia;Valencia;
-Villarreal;Villarreal;`],
+Villarreal;Villarreal;
+Deportivo La Coruña;Deportivo La Coruña;deportivo
+Elche;Elche;
+Levante;Levante;
+Málaga;Málaga;~malaga
+Racing Santander;Racing Santander;
+Albacete;Albacete;
+Almería;Almería;
+Burgos;Burgos;
+CD Sabadell;Sabadell;
+Castellón;Castellón;
+Ceuta;Ceuta;
+Cádiz;Cádiz;~cadiz
+Córdoba;Córdoba;~cordoba
+Eibar;Eibar;
+Eldense;Eldense;
+FC Andorra;FC Andorra;~andorra
+Granada CF;Granada CF;~granada
+UD Las Palmas;Las Palmas;~las palmas
+Leganés;Leganés;
+RC Celta Fortuna;Celta Fortuna;
+Real Oviedo;Real Oviedo;~oviedo
+Real Sociedad II;Real Sociedad B;
+Real Valladolid;Real Valladolid;~valladolid
+Sporting Gijón;Sporting Gijón;
+Tenerife;Tenerife;`],
   germany: [['bundesliga'], `Bayer Leverkusen;Leverkusen;
 Bayern Munich;Bayern Munich;bayern,fc bayern,bayern münchen
 Borussia Dortmund;Dortmund;bvb
@@ -266,7 +295,16 @@ RB Leipzig;Leipzig;
 SC Freiburg;Freiburg;
 VfB Stuttgart;Stuttgart;
 VfL Wolfsburg;Wolfsburg;
-Werder Bremen;Bremen;`],
+Werder Bremen;Bremen;
+1. FC Union Berlin;Union Berlin;
+FC Augsburg;FC Augsburg;~augsburg
+FC Cologne;FC Köln;1 fc koln,~cologne
+Hamburg SV;Hamburger SV;hsv,~hamburg
+Mainz 05;Mainz 05;~mainz
+SC Paderborn 07;Paderborn;
+SV Elversberg;Elversberg;
+Schalke 04;Schalke;
+TSG Hoffenheim;Hoffenheim;`],
   italy: [['seriea'], `AC Milan;AC Milan;milan
 AS Roma;Roma;
 Atalanta;Atalanta;
@@ -275,20 +313,84 @@ Fiorentina;Fiorentina;
 Internazionale;Inter Milan;inter
 Juventus;Juventus;juve
 Lazio;Lazio;
-Napoli;Napoli;`],
+Napoli;Napoli;
+Cagliari Calcio;Cagliari;~cagliari
+Como 1907;Como 1907;~como
+Frosinone;Frosinone;
+Genoa CFC;Genoa CFC;~genoa
+US Lecce;Lecce;~lecce
+AC Monza;AC Monza;~monza
+Parma Calcio;Parma Calcio;~parma
+Sassuolo;Sassuolo;
+Torino;Torino;
+Udinese;Udinese;
+Venezia;Venezia;`],
   france: [['ligue1'], `Paris Saint-Germain;PSG;paris saint germain
 Marseille;Marseille;olympique marseille
 Lyon;Lyon;olympique lyonnais
 Lille;Lille;
-AS Monaco;Monaco;`],
+AS Monaco;Monaco;
+AJ Auxerre;Auxerre;
+Angers SCO;Angers SCO;~angers
+Stade Brestois;Stade Brestois;~brest
+Le Havre AC;Le Havre AC;~le havre
+Le Mans FC;Le Mans FC;~le mans
+RC Lens;RC Lens;~lens
+FC Lorient;Lorient;
+OGC Nice;OGC Nice;~nice
+Paris FC;Paris FC;
+Stade Rennais;Rennes;
+RC Strasbourg;RC Strasbourg;~strasbourg
+Toulouse FC;Toulouse FC;~toulouse
+ESTAC Troyes;ESTAC Troyes;~troyes`],
   netherlands: [['eredivisie'], `Ajax Amsterdam;Ajax;
 PSV Eindhoven;PSV;
-Feyenoord Rotterdam;Feyenoord;`],
+Feyenoord Rotterdam;Feyenoord;
+ADO Den Haag;ADO Den Haag;
+AZ Alkmaar;AZ Alkmaar;
+SBV Excelsior;SBV Excelsior;~excelsior
+FC Groningen;FC Groningen;~groningen
+FC Twente;Twente;
+FC Utrecht;FC Utrecht;~utrecht
+Fortuna Sittard;Fortuna Sittard;
+Go Ahead Eagles;Go Ahead Eagles;
+Heerenveen;Heerenveen;
+NEC Nijmegen;NEC Nijmegen;
+PEC Zwolle;PEC Zwolle;
+SC Cambuur;Cambuur;
+Sparta Rotterdam;Sparta Rotterdam;
+Telstar 1963;Telstar 1963;~telstar
+Willem II;Willem II;`],
   portugal: [['portugal'], `Benfica;Benfica;sl benfica
 FC Porto;Porto;
-Sporting CP;Sporting;sporting lisbon`],
+Sporting CP;Sporting;sporting lisbon
+Académico de Viseu;Académico de Viseu;
+FC Alverca;Alverca;
+Arouca;Arouca;
+SC Braga;Braga;~braga
+CD Nacional;Nacional da Madeira;~nacional,~c d nacional
+Casa Pia;Casa Pia;
+Estoril Praia;Estoril Praia;~estoril
+Estrela da Amadora;Estrela da Amadora;~estrela
+FC Famalicao;Famalicão;
+Gil Vicente;Gil Vicente;
+Maritimo;Marítimo;
+Moreirense;Moreirense;
+Rio Ave;Rio Ave;
+CD Santa Clara;CD Santa Clara;~santa clara
+Vitória de Guimaraes;Vitória Guimarães;`],
   scotland: [['scotland'], `Celtic;Celtic;glasgow celtic
-Rangers;Rangers;glasgow rangers`],
+Rangers;Rangers;glasgow rangers
+Aberdeen FC;Aberdeen FC;~aberdeen
+Dundee FC;Dundee FC;~dundee
+Dundee United;Dundee United;
+Falkirk;Falkirk;
+Heart of Midlothian;Hearts;~hearts
+Hibernian;Hibernian;hibs
+Kilmarnock;Kilmarnock;
+Motherwell;Motherwell;
+St Johnstone;St Johnstone;
+St Mirren;St Mirren;`],
 };
 
 // Colleges play men's and women's basketball, and most of them football: school ; name ; other names. A star: no top-level football.
@@ -425,12 +527,13 @@ for (const [league, lines] of Object.entries(TABLE)) for (const line of lines.sp
   if (place === 'New York') call('ny', team, true);
 }
 for (const [leagues, lines] of Object.values(CLUBS)) for (const line of lines.split('\n')) {
-  const [full, name, more = ''] = line.split(';');
-  const bare = name.replace(/^the /, '');
-  const team = { key: `${leagues[0]}:${flat(full)}`, leagues, sport: 'soccer', name, bare, full, place: '', abbr: '', plural: true, known: [full, bare, ...more.split(',')].map(club).filter(Boolean) };
+  const [full, name, more = ''] = line.split(';'), others = more.split(',');
+  const bare = name.replace(/^the /, ''), towns = others.filter((n) => n.startsWith('~')).map((n) => n.slice(1)); // "~nice" is a town or a word before it is a club
+  const team = { key: `${leagues[0]}:${flat(full)}`, leagues, sport: 'soccer', name, bare, full, place: '', abbr: '', plural: true, known: [full, bare, ...others, ...towns].map(club).filter(Boolean) };
   teams.push(team);
-  for (const n of [full, bare, ...more.split(',')]) call(n, team);
-  call(club(full), team, leagues[0] === 'mls'); // "Toronto" is a club here, and a city first of all
+  for (const n of [full, bare, ...others]) if (!n.startsWith('~')) call(n, team);
+  for (const n of towns) call(n, team, true);
+  if (!towns.length) call(club(full), team, leagues[0] === 'mls'); // "Toronto" is a club here, and a city first of all
 }
 for (const line of SCHOOLS.split('\n')) {
   const [star, nick, more = ''] = line.split(';'), school = star.replace('*', '');

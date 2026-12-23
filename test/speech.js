@@ -50,7 +50,7 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
     for (let i = 0; i < 3; i++) talk.audio(QUIET); // from before the voice
   };
   const words = () => {
-    while (events.length && Date.now() >= begin + events[0].at) {
+    while (turns.length && events.length && Date.now() >= begin + events[0].at) {
       const { at: when, word } = events.shift();
       const t = turns.findLast((x) => x.from <= when - lag) || turns[0];
       t.said = `${t.said || ''} ${word}`.trim();

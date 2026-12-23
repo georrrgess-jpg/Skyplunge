@@ -251,7 +251,7 @@ test('the card: shown with what is on, kept up to date while it is there, and it
 
 test('names of programs, and a thread that dies or never answers', async () => {
   assert.deepEqual(['Spotify.exe', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', 'MSEdge', '308046B0AF4A39CB', 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic', 'mpv.exe'].map(nameOf), ['Spotify', 'Spotify', 'Edge', 'Firefox', 'Media Player', 'mpv']);
-  assert.equal(await new Player({ make: null }).now(), undefined);
+  assert.equal(await Object.assign(new Player(), { make: null }).now(), undefined); // where Windows can't be asked
   let made = 0;
   const silent = new Player({ make: () => (made++, { on() {}, postMessage() {}, terminate() {} }) });
   const first = silent.now();
