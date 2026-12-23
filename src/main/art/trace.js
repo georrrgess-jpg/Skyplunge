@@ -114,6 +114,22 @@ function palette({ L, A, B, on }, most, near = 0.028) {
   return set;
 }
 
+/** Of the colours that a program offers, those with which the picture is told best: each one more has to be worth picking up. */
+function fewInks(p, inks, most) {
+  const own = palette(p, 24), n = new Float32Array(own.length), hits = label(p, own);
+  for (const v of hits) if (v !== 255) n[v]++;
+  const cost = own.map((c) => inks.map((q) => (c[0] - q[0]) ** 2 + 4 * ((c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2))), all = hits.length, set = [];
+  const now = own.map(() => 0.5);
+  while (set.length < Math.min(most, 10)) {
+    let best = -1, top = 0;
+    inks.forEach((_, k) => { const g = own.reduce((sum, _c, i) => sum + n[i] * Math.max(0, now[i] - cost[i][k]), 0) / all; if (g > top) (top = g), (best = k); });
+    if (best < 0 || (set.length > 2 && top < 0.0012)) break;
+    set.push(best);
+    own.forEach((_, i) => (now[i] = Math.min(now[i], cost[i][best])));
+  }
+  return set.map((k) => inks[k]);
+}
+
 /** Which colour of the palette each pixel has; 255 where the picture is clear. */
 function label({ L, A, B, on }, set) {
   const out = new Uint8Array(L.length).fill(255);
@@ -601,7 +617,7 @@ const tint = ([l, a, b]) => hex(...unlab(l, a, b));
  * @param image { data: RGBA bytes, width, height }
  * @param options lines true to take only the dark lines, false to look for shapes, else it decides; colours, most (shapes), size (pixels looked at), brush false for shapes only, points to keep the plain points as well
  */
-function trace(image, { colours = 18, most = 700, size = 460, brush = true, hatch = 0, lines } = {}) {
+function trace(image, { colours = 18, most = 700, size = 460, brush = true, hatch = 0, lines, inks = null } = {}) {
   const small = shrink(image, size);
   let p = planes(small);
   const art = lines === false ? null : isLineArt(planes(shrink(image, Math.max(size, 760))), lines === true);
@@ -612,7 +628,7 @@ function trace(image, { colours = 18, most = 700, size = 460, brush = true, hatc
   }
   const grain = noise(p), { w, h } = p, k = small.k;
   if (grain > 0.012) p = calm(p, grain > 0.05 ? 3 : 2);
-  const set = palette(p, colours);
+  const set = inks ? fewInks(p, inks, colours) : palette(p, colours);
   const rough = grain > 0.012 ? 2 : 0;
   const { id, list } = regions(settle(label(p, set), w, h, rough), p, Math.max(6, (w * h) / 9000), most);
   const deep = brush ? depth(id, w, h) : null;

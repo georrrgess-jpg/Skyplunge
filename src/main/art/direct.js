@@ -262,4 +262,23 @@ function ideas(c, { hand = false, hour = 'day', versions = 1 } = {}) {
   return b.slice(0, 5);
 }
 
-module.exports = { commission, promptOf, changePrompt, ideas, withoutNames, lettering, subjectOf, sizeOf, titleOf, FORMATS, USES };
+/**
+ * What the image model reads when it works from pictures of theirs.
+ * @param o { wish, style: of STYLES or null, content, look: which picture shows what is to be seen and which one how, counted from 1, or 0; fresh: a new picture of the same kind }
+ */
+function referencePrompt({ wish, style = null, content = 0, look = 0, fresh = false, note = '' }) {
+  const words = withoutNames(String(wish)).text.replace(/[“”"]/g, "'"), nth = (n) => (content && look && content !== look ? `Picture ${n}` : 'The picture');
+  const one = content && content === look;
+  return [
+    fresh ? 'Make a new picture that belongs beside the one given.' : `The wish, in their own words, comes before all notes below: “${words}”`,
+    fresh ? 'Take from it its subject matter, mood, palette, light, technique and format, but find another moment, arrangement and point of view. It must not be a copy.' : '',
+    content && !one ? `${nth(content)} shows WHAT is to be seen. Keep the likeness: the same face, build, markings, proportions, colours and clothing, recognisable at a glance, and the pose, layout and viewpoint too, unless the wish says otherwise. Change only what the wish asks for.` : '',
+    look && !one ? `${nth(look)} shows HOW it is to look. Take over its technique, marks and texture, line, palette, light and way of simplifying. Do not take over its subject, people, objects or lettering.` : '',
+    one && !fresh ? 'The picture is a reference for the subject and for the look: stay with its technique, palette and light, and with whatever of its subject the wish speaks of.' : '',
+    style ? `Style: ${style.how}` : '',
+    note,
+    'One coherent picture made in one hand from edge to edge: consistent light from one side, sound anatomy and perspective, clean edges, no collage, no frame, no border, no signature, no watermark, no added text.',
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { referencePrompt, commission, promptOf, changePrompt, ideas, withoutNames, lettering, subjectOf, sizeOf, titleOf, FORMATS, USES };

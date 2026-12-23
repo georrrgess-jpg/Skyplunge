@@ -4,6 +4,7 @@
 const path = require('path');
 const { ImageMaker } = require('../art/images');
 const { Studio } = require('../art/studio');
+const { Sources } = require('../art/sources');
 const desktop = require('../art/desktop');
 
 const IDLE_MS = 90e3; // the easel and the tracer go away when nobody draws
@@ -58,7 +59,7 @@ module.exports = (ctx) => {
       send(win, 'canvas:easel', { job, name, args });
     });
   };
-  const easel = Object.fromEntries(['read', 'mark', 'picture', 'crop', 'grid', 'effect'].map((n) => [n, call(n)]));
+  const easel = Object.fromEntries(['read', 'mark', 'picture', 'crop', 'grid', 'effect', 'compare', 'region'].map((n) => [n, call(n)]));
 
   // -------------------------------------------------------------- the tracer ---
   let worker = null;
@@ -103,8 +104,21 @@ module.exports = (ctx) => {
   const heard = [];
   const later = { onAction: (fn) => heard.push(fn) };
   const maker = new ImageMaker({ getKey: () => settings.key(), onCost: (usd) => talk.addCost(usd, true) });
+  // Where a picture of theirs may be. The screen itself is looked at last, and only the window in front.
+  const { input } = ctx;
+  const sources = new Sources({
+    copied, files: ctx.files,
+    front: () => { const id = input.foreground(), w = input.listWindows().find((x) => x.front) || {}; return { id, title: w.title || input.foregroundTitle?.() || '', exe: w.exe || input.foregroundExe?.() || '' }; },
+    look: async ({ id }) => {
+      const a = input.area(id), b = eyes.physicalBounds(eyes.current());
+      if (!a) return null;
+      const x = Math.max(0, (a.x - b.x) / b.width), y = Math.max(0, (a.y - b.y) / b.height), p = input.cursor?.();
+      return { src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, area: { x, y, w: Math.min(1, (a.x + a.w - b.x) / b.width) - x, h: Math.min(1, (a.y + a.h - b.y) / b.height) - y }, pointer: p ? { x: (p.x - b.x) / b.width, y: (p.y - b.y) / b.height } : null };
+    },
+    region: easel.region,
+  });
   const studio = new Studio({
-    board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, agent, talk, desktop, copied,
+    board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, agent, talk, desktop, copied, sources,
     screenSize: () => { const { bounds, scaleFactor } = eyes.current(); return [bounds.width * scaleFactor, bounds.height * scaleFactor]; },
     grab: () => eyes.grab(),
     wide: async () => ({ src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, bounds: eyes.physicalBounds(eyes.current()) }), // every dot of the screen
@@ -119,5 +133,5 @@ module.exports = (ctx) => {
     studio.job?.stop.abort();
     worker?.terminate();
   });
-  return { studio, maker, easel, trace };
+  return { studio, maker, easel, trace, sources };
 };

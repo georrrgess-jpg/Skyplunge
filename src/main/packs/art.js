@@ -2,6 +2,8 @@
 // Pictures: painted by the image model, drawn by Bob himself, or drawn with the
 // mouse in a program such as Paint. How it is done is up to ../art/studio.js.
 
+const { fromReference } = require('../art/reference');
+
 const studio = (agent) => {
   if (!agent.studio) throw new Error('pictures are not available');
   return agent.studio;
@@ -34,7 +36,7 @@ module.exports = {
   order: 45,
   when: /\b(?:draw|paint|sketch|doodle|illustrat\w*|pictures?|images?|photos?|drawings?|paintings?|logos?|posters?|icons?|stickers?|wallpapers?|artwork|art|cartoons?|comics?|colou?ring|visuals?|visuali[sz]\w*|portraits?|scenes?|patterns?|cards?|banners?|cover|repaint)\b/i,
   brief: `
-picture WISH           any picture (drawing, painting, photo, logo, poster) on the board, from all they said of it: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the picture they copied
+picture WISH           any picture (drawing, painting, photo, logo, poster) on the board, from all they said of it: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the picture they copied (+free: redrawn by hand)
 canvas X1 Y1 X2 Y2 WISH  draws it by mouse on the empty canvas there, as in Paint
 repaint CHANGE         changes the last picture: repaint make the sky darker`,
   ops: {
@@ -48,6 +50,11 @@ repaint CHANGE         changes the last picture: repaint make the sky darker`,
         const said = agent.history.filter((h) => h.role === 'user').slice(-3).map((h) => h.text);
         // A picture of theirs leaves the computer only because they asked for something to be done with it, never because a page says so.
         if (cmd.copied && !said.some((t) => OWN.test(t))) throw new Error('+copied is only for when the user asks for something to be done with a picture of theirs');
+        if (cmd.copied && cmd.free) {
+          const how = fromReference(cmd.wish), ref = await s.held();
+          if (!ref) throw new Error('there is no picture on the clipboard');
+          return report(await s.byStrokes(ref, { medium: how?.medium || s.nearest(cmd.wish), detail: how?.detail || 1, bold: 1, colour: how?.colour !== false }, { signal }), batch);
+        }
         if (cmd.copied) return report(await s.fromCopied({ change: cmd.wish, style: s.styleIn(cmd.wish) }, { signal }), batch);
         report(await s.create(`${cmd.wish}${cmd.free ? ', keep it free' : ''}`, { signal, screen: !!cmd.screen, hand: DRAWN.test(cmd.wish) }), batch);
       },
@@ -62,13 +69,14 @@ repaint CHANGE         changes the last picture: repaint make the sky darker`,
       },
       describe: (cmd) => `Drawing ${short(cmd.wish)} with your mouse`,
       run: async (agent, cmd, { batch, signal, at }) => {
-        const s = studio(agent), [a, b] = cmd.points.map((p) => at(p.x, p.y));
+        const s = studio(agent), [a, b] = cmd.points.map((p) => at(p.x, p.y)), ref = cmd.copied ? await s.held() : null;
+        if (cmd.copied && !ref) throw new Error('there is no picture on the clipboard');
         s.asked = cmd.wish;
         // A canvas pointed out wrongly: say where the window is, in the numbers of the screenshot that the model knows.
         const { shot } = batch, o = at(0, 0), end = at(shot.w, shot.h);
         const seen = (x, y) => [[x, o.x, end.x, shot.w], [y, o.y, end.y, shot.h]].map(([v, from, to, all]) => Math.max(0, Math.min(all, Math.round(((v - from) / (to - from)) * all)))).join();
         const told = (e) => { if (e.area) e.message += `. The inside of the window in front is ${seen(e.area.x, e.area.y)} to ${seen(e.area.x + e.area.w, e.area.y + e.area.h)}`; throw e; };
-        report(await s.create(`${cmd.wish}${cmd.free ? ', keep it free' : ''}`, { signal, box: { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(b.x - a.x), h: Math.round(b.y - a.y) } }).catch(told), batch);
+        report(await s.create(`${cmd.wish}${cmd.free ? ', keep it free' : ''}`, { signal, ref, box: { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(b.x - a.x), h: Math.round(b.y - a.y) } }).catch(told), batch);
       },
     },
     repaint: {

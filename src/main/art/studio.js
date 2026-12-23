@@ -13,6 +13,9 @@ const { timeFor, base } = require('./trace');
 const { palette } = require('./palette');
 const { Aborted } = require('../input');
 const wishes = require('./wish');
+const { fromReference, aboutReplica } = require('./reference');
+const { Sources } = require('./sources');
+const { methods, buttons, NEAREST } = require('./after');
 const hand = require('./hand');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
@@ -32,6 +35,7 @@ const lower = (s) => (/^[A-Z][a-z]/.test(s) && !/^(?:[A-Z][a-z]+ ){1,}[A-Z]/.tes
 
 /** "draw my boat" is under way as "Drawing your boat". */
 function doing(c) {
+  if (c?.doing) return c.doing;
   const s = (c?.subject || '').replace(/\bmy\b/gi, 'your').replace(/\bour\b/gi, 'your');
   return !s || /^(?:for|about|with|that|to)\b/i.test(s) || s.length > 70 ? 'Working on it' : `Drawing ${lower(s)}`;
 }
@@ -39,17 +43,20 @@ function doing(c) {
 class Studio {
   /**
    * @param deps board, maker (images.js), easel { read, picture, crop, grid, effect }, trace(image, options), agent, talk,
-   *   screenSize() [w, h] of the user's display, grab() the live screen for finding a calm place, desktop { get, set }, copied() the copied picture or null
+   *   screenSize() [w, h] of the user's display, grab() the live screen for finding a calm place, desktop { get, set }, copied() the copied picture or null, sources where else a picture of theirs may be
    */
   constructor(deps) {
     Object.assign(this, deps);
     this.now = null; // { id, c, versions, at, touched, loose }
     this.job = null; // what is being made
+    this.sources ||= new Sources({ copied: this.copied, files: this.agent.files || { find: async () => [] }, front: () => null, look: async () => null, region: async () => null });
     let walls = {};
     this.kept ||= { get: () => walls, set: (w) => (walls = w) }; // the wallpaper before Bob's, and Bob's; the app writes them down
     this.sent = new Set(); // copied pictures that may go to OpenAI, by their fingerprint
     this.board.onAction(({ id, action }) => {
+      if (id === this.gift?.id) return void this.unwrap(action);
       if (id !== this.now?.id) return;
+      if (action === 'backto') return this.show();
       const wish = this.ideas().find((i) => i.id === action);
       if (wish) this.press(wish.say);
     });
@@ -61,6 +68,7 @@ class Studio {
 
   ideas() {
     const { now, version } = this;
+    if (version?.ref) return buttons(version);
     const [, sky] = /\bsky (night|dusk|day|dawn|sunset|winter|storm|overcast)/.exec(version?.script || '') || [];
     return now ? ideas(version.c, { hand: !!version.script, hour: /night|dusk/.test(sky) ? 'night' : sky && version.c.style !== 'blueprint' ? 'day' : '', versions: now.versions.length }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
   }
@@ -182,10 +190,10 @@ class Studio {
    *   place: the part of the screen they named, signal, onBegin(text) as soon as it is under way
    * @returns { ok, text for the user, note for the model, ask: true when the model has to write the scene }
    */
-  create(wish, { hand: watching = false, screen = false, place = null, box = null, signal, bill, onBegin = () => {} } = {}) {
+  create(wish, { hand: watching = false, screen = false, place = null, box = null, ref = null, signal, bill, onBegin = () => {} } = {}) {
     const c = commission(wish, { screen: this.screenSize() });
     if (screen) Object.assign(c, { background: 'transparent', loose: true, format: 'square', size: FORMATS.square, place });
-    if (box) return this.inside(c, box, { signal, bill, onBegin });
+    if (box) return this.inside(c, box, { ref, signal, bill, onBegin });
     return this.work(async (stop, job) => {
       const own = c.free || !this.maker.model;
       if (own) return this.byHand(c, { stop, job, watching, onBegin, why: c.free ? '' : WHY[this.maker.key ? 'noaccess' : 'nokey'] });
@@ -365,16 +373,17 @@ class Studio {
   }
 
   /** Draws with the user's own mouse on a canvas that the model has pointed out. */
-  inside(c, box, { signal, bill, onBegin }) {
+  inside(c, box, { ref = null, signal, bill, onBegin }) {
     return this.work(async (stop, job) => {
       const where = this.front();
       box = this.within(box, where);
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
       const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
-      const known = compose(c.subject || c.wish, { alone: true, ratio });
+      const known = ref ? null : compose(c.subject || c.wish, { alone: true, ratio });
       let src, ink = null;
       const own = c.free || !this.maker.model;
-      if (known?.sure || own) {
+      if (ref) src = ref.image;
+      else if (known?.sure || own) {
         if (!known?.sure) return { ok: false, ask: true, text: '', note: `There is no picture to copy from. Draw it with stroke commands, or: scene TITLE | item | item\n${GUIDE}` };
         // Its colours from the one, its lines from the other: the same drawing twice.
         [src, ink] = ['flat', 'colouring'].map((medium) => paint(known.script, { ...size, medium, clear: medium === 'flat', seed: c.wish }).svg);
@@ -385,9 +394,9 @@ class Studio {
       }
       onBegin(c);
       const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
-      const traced = await this.trace(image, { colours: 9, most: 90, size: 340, brush: false, hatch: 9 / k, ...(ink ? { lines: false } : {}) });
+      const traced = await this.trace(image, { most: 90, size: 340, brush: false, hatch: 9 / k, inks: hand.INKS, ...(ink ? { lines: false } : {}) });
       // A drawing that is all lines has nothing to be coloured in: its lines are followed, and that is all.
-      const lines = traced.kind === 'lines' ? {} : await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
+      const lines = traced.kind === 'lines' ? {} : ref ? { kind: 'lines', strokes: (await this.trace(image, { after: true, medium: 'lines', size: 460 })).strokes } : await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
       const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null }), { agent } = this;
       const steady = agent.steady(stop), { input } = agent;
       /** Is the pointer still where he left it? He lifts it hundreds of times, and each time they may reach for the mouse. */
@@ -432,7 +441,8 @@ class Studio {
   follow(a, { signal, bill, onBegin = () => {} } = {}) {
     const { now, version: v } = this;
     if (!now) return Promise.resolve({ ok: false, note: 'There is no picture of yours to change.' });
-    const c = v.c;
+    const c = v.c, anew = v.ref && (a.kind === 'again' ? { kind: 'redo', seed: now.versions.length + 7 } : a.kind === 'style' && NEAREST[a.style] ? { kind: 'redo', medium: NEAREST[a.style] } : ['redo', 'compare', 'original', 'paint'].includes(a.kind) ? a : null);
+    if (anew) return this.redo(anew, { signal, bill, onBegin });
     if (a.kind === 'again') {
       const again = { ...c, n: Math.max(1, a.n || 1) };
       // Another one of his own drawings: the same words, other chance.
@@ -512,7 +522,10 @@ class Studio {
 
   /** Has the image model change the picture. @param from another picture than the one on the board */
   async edit(change, c, { style, signal, bill, onBegin = () => {}, from = null, onto, title } = {}) {
-    const inputs = 1, price = this.maker.price({ ...c, n: 1, inputs });
+    const inputs = 1, price = this.maker.price({ ...c, n: 1, inputs }), theirs = !from && this.version?.ref;
+    // A drawing after a picture of theirs shows what that picture shows.
+    if (theirs && !(await this.mayGo([theirs], 'Changing that needs OpenAI. Send your picture there?'))) return { ok: false, refused: true, text: 'Okay, it stays here.', note: 'The user did not want that picture sent. Do not try again.' };
+    if (theirs) this.show();
     if (!(await this.afford(price, 'Changing the picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
     return this.work(async (stop, job) => {
       const v = from ? null : this.version, src = from || v.image;
@@ -536,14 +549,16 @@ class Studio {
    * leaves this computer. Once for each picture.
    */
   async fromCopied({ change, style }, { signal, bill, onBegin } = {}) {
-    const picture = await this.copied();
+    // "This photo" may also be one that is selected or open; "the photo I copied" is not.
+    const found = /\b(?:copied|clipboard)\b/i.test(change) || signal ? null : await this.sources.find({ kind: 'pointed', bare: true }), picture = found?.image || (await this.copied());
     if (!picture) return { ok: false, none: true, note: 'There is no picture on the clipboard. Select it and copy it with key ctrl+c first, then picture ... +copied.' };
+    if (!this.reach() && NEAREST[style]) return this.byStrokes({ image: picture, name: found?.name || 'the picture you copied' }, { medium: NEAREST[style], detail: 1, bold: 1, colour: true }, { signal, bill, onBegin });
     if (!this.reach()) return { ...this.beyond(), text: 'That needs OpenAI’s picture maker, which your account can’t use yet.' };
     const { width, height } = await this.easel.read({ src: picture, most: 64 }), r = width / height;
     const format = r > 1.2 ? 'landscape' : r < 0.83 ? 'portrait' : 'square';
     const c = { wish: change, subject: '', title: style ? `Your picture as ${STYLES[style].name}` : 'Your picture', style, format, size: FORMATS[format], quality: 'medium', background: 'opaque', n: 1, say: '' };
     const before = this.version && !this.now.loose && this.board.current()?.id === this.now.id; // was theirs on the board until now?
-    const id = this.board.show({ kind: 'picture', title: 'The picture you copied', image: picture, waiting: null, actions: [] }), mark = crypto.createHash('sha256').update(picture).digest('hex');
+    const id = this.board.show({ kind: 'picture', title: found?.name && found.from !== 'copied' ? found.name : 'The picture you copied', image: picture, waiting: null, actions: [] }), mark = crypto.createHash('sha256').update(picture).digest('hex');
     if (!this.sent.has(mark) && !((await this.ask('Send this picture to OpenAI to change it?')) && this.board.current()?.id === id)) {
       if (this.board.current()?.id === id) before ? this.show() : this.board.close(id);
       return { ok: false, refused: true, text: 'Okay, it stays here. If you meant another one, copy it and ask me again.', note: 'The user did not want that picture sent. Do not try again.' };
@@ -590,7 +605,7 @@ class Studio {
 
   /** What the model's words for a change come to: done here if that is possible, else by the image model. */
   meaning(change) {
-    return wishes.aboutPicture(change) || { kind: 'change', change };
+    return (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
   }
 
   styleIn(text) {
@@ -603,8 +618,11 @@ class Studio {
     return {
       match: (text, { running, wasAsked } = {}) => {
         if (running || (wasAsked && !this.version?.picks)) return null;
+        const after = fromReference(text), draw = after && { care: 'certain', run: () => this.told(text, (o) => this.after(after, o), after.way === 'keep' ? '' : 'Looking for the picture…') };
+        if (after?.clear) return draw; // it cannot mean the picture on the board
         const a = this.about(text);
         if (a) return { care: 'certain', run: () => this.told(text, (o) => this.follow(a, o), 'Changing it…') };
+        if (draw) return draw;
         const mine = wishes.fromCopied(text);
         if (mine) return { care: 'certain', run: () => this.told(text, (o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…') };
         const n = wishes.newPicture(text);
@@ -618,7 +636,7 @@ class Studio {
     if (!now || Date.now() - now.touched > FRESH_MS || (!now.loose && this.board.current()?.id !== now.id)) return null;
     // With something else drawn on the screen "it" could be that.
     if (!now.loose && this.talk.inked && !/\b(?:picture|image|painting|drawing|logo|poster|illustration)\b/i.test(text)) return null;
-    const a = wishes.aboutPicture(text);
+    const a = (version.ref && aboutReplica(text)) || wishes.aboutPicture(text);
     if (a?.lettering && !version.c.say) return null;
     return a;
   }
@@ -670,10 +688,20 @@ class Studio {
     else if (said.answer) this.talk.cameUp?.(), this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
   }
 
+  /** A button under a picture that they have dropped on him. */
+  async unwrap(action) {
+    const { ref } = this.gift, medium = { draw: 'paint', pencil: 'pencil', watercolour: 'watercolour', lines: 'lines' }[action];
+    if (!medium) return;
+    const said = await this.told('draw this', (o) => this.byStrokes(ref, { medium, detail: 1, bold: 1, colour: true }, o), '', null);
+    if (said?.answer) this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
+  }
+
   /** Hands it to the model after all. */
   pass(text) {
     this.agent.send(text);
   }
 }
+
+Object.assign(Studio.prototype, methods);
 
 module.exports = { Studio };
