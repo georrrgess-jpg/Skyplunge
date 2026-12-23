@@ -158,7 +158,7 @@ class Selected {
 
   /** Whether they have pressed a key or a button there since. */
   touchedSince(time) {
-    return this.pressed > time;
+    return this.pressed >= time;
   }
 
   // ------------------------------------------------------------- putting it back ---

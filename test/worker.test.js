@@ -98,3 +98,37 @@ test('menus, lists and dialogs of a window lie on top of it; a floating video an
   ]);
   assert.deepEqual(popupsOver(20), [12, 15, 16]);
 });
+
+test('what is selected is told, from the box with the keyboard or the page around it, and never of a password', () => {
+  const words = 'Dear Sam,\r\nSend them now.', page = el(PAGE, 'Form', 500, 500, { words, from: 11, to: 25, fixedText: true }), box = el(EDIT, 'Note', 200, 100, { words, from: 0, to: 9, fixedText: false, focused: true, in: page });
+  const before = pretend.live;
+  pretend.things = [page, box];
+  let r = pretend.ask({ kind: 'selection', hwnd: 1 });
+  assert.deepEqual([r.text, r.readonly, r.known, r.name, r.window], ['Dear Sam,', false, true, 'Note', 'App']);
+  delete box.words;
+  r = pretend.ask({ kind: 'selection', hwnd: 1 });
+  assert.deepEqual([r.text, r.readonly], ['Send them now.', true]);
+  page.from = 25;
+  r = pretend.ask({ kind: 'selection', hwnd: 1 });
+  assert.deepEqual([r.text, r.known], ['', true]);
+  Object.assign(box, { words: 'hunter2', from: 0, to: 7, password: true });
+  r = pretend.ask({ kind: 'selection', hwnd: 1 });
+  assert.deepEqual([r.text, r.known, r.password], ['', false, true]);
+  pretend.things = [el(BUTTON, 'Go', 200, 100, { focused: true })];
+  assert.equal(pretend.ask({ kind: 'selection', hwnd: 1 }).known, false);
+  assert.equal(pretend.live, before, 'nothing is left lying about');
+});
+
+test('the words before the cursor are found again and selected, whatever its line breaks count', () => {
+  const words = 'One.\r\nTwo lines\r\nof it. ', box = el(EDIT, 'Note', 200, 100, { words, from: words.length, to: words.length, focused: true });
+  pretend.things = [box];
+  const mine = 'Two lines\nof it. ', ask = (text, select) => pretend.ask({ kind: 'before', text, letters: text.length, select });
+  assert.equal(ask(mine, false), true);
+  assert.equal(box.from, words.length);
+  assert.equal(ask('Two lines\nof hers. ', false), false);
+  assert.equal(ask(mine, true), true);
+  assert.equal(box.words.slice(box.from, box.to).trim(), 'Two lines\r\nof it.');
+  assert.equal(ask(mine, false), true, 'also while it is still selected');
+  pretend.things = [el(BUTTON, 'Go', 200, 100, { focused: true })];
+  assert.equal(ask(mine, false), null);
+});
