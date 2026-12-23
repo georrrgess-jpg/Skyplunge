@@ -24,6 +24,7 @@ class Uia {
    * @param slow true for the other two
    */
   constructor({ slow = false } = {}) {
+    this.toldTabs = new Set(); // windows that have told their tabs before
     this.pending = new Map();
     this.next = 1;
     this.ready = false;
@@ -125,7 +126,11 @@ class Uia {
 
   /** Browser tabs, or [] when they can't be read in time. */
   async tabs(hwnd, info) {
-    const r = await this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, this.running?.hwnd === hwnd ? 2500 : 900); // as in find()
+    const ask = (ms) => this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, ms);
+    let r = await ask(this.running?.hwnd === hwnd ? 2500 : 900); // as in find()
+    // A browser begins to tell what is in it only once it is asked, and the first time that takes a while.
+    if (!r?.length && !this.toldTabs.has(hwnd)) r = await ask(2500);
+    if (r?.length) this.toldTabs.add(hwnd);
     // Chrome tells more than the title there.
     return Array.isArray(r) ? r.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') })) : [];
   }
