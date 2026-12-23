@@ -124,7 +124,8 @@ function setup(text, c) {
   let m;
   if (/^(?:(?:let's |please )?(?:start|begin|set up|kick off|open|plan|show me) my (?:day|morning|work ?day)|(?:run|start|do) (?:my|the) morning (?:routine|briefing|brief|setup)|(?:my )?morning (?:briefing|brief|routine|setup)|brief me(?: on my day)?|what(?:'s| is) my day look(?:ing)? like)$/i.test(text)) return { act: 'setup', which: 'morning' };
   m = /^(?:(?:start|begin|open|set up|run|kick off) (?:an? |the |my )?(?:(.{2,40}?) )?meeting(?: mode| board)?|meeting mode)(?:,? (?:for|of|with|called|about) (.+))?$/i.exec(text);
-  if (m && !ELSEWHERE.test(text) && !/\b(?:zoom|teams|google|meet|webex|recording|online|video)\b/i.test(text)) {
+  // "Set up a meeting with John" is for the calendar, "start a meeting with John" is about to happen.
+  if (m && !(/^set up\b/i.test(text) && / with /i.test(text)) && !ELSEWHERE.test(text) && !/\b(?:zoom|teams|google|meet|webex|recording|online|video)\b/i.test(text)) {
     const span = m[2] && spanIn(m[2]);
     const about = strip((span ? m[2].toLowerCase().replace(span.said, ' ') : m[2] || '').replace(/^(?:for|about|with|called|and)\b/i, '').replace(/\s+/g, ' '));
     const name = m[1] && spanIn(m[1]) ? '' : m[1] || '';

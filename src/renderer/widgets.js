@@ -47,7 +47,7 @@ function make(w) {
   function close() {
     const { kind: what } = card.w;
     act('close');
-    if (!['pick', 'score', 'music', 'timer'].includes(what)) offer(`${card.w.title} is put away`, card.w.id);
+    if (!['score', 'music', 'timer', 'weather'].includes(what) && (what !== 'pick' || card.w.data.stay)) offer(`${card.w.title} is put away`, card.w.id);
   }
   function sheet() {
     if (card.open) return card.open.remove(), (card.open = null), paint.setAttribute('aria-pressed', 'false'), report();
@@ -93,7 +93,7 @@ function make(w) {
     card.open?.set(next);
     card.run();
   };
-  if (w.kind === 'pick') card.leave = setTimeout(function go() {
+  if (w.kind === 'pick' && !w.data.stay) card.leave = setTimeout(function go() {
     if (el.matches('.near')) return void (card.leave = setTimeout(go, 4000));
     act('close');
   }, 14000);

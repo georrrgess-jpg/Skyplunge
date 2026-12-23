@@ -8,7 +8,7 @@
 //                       .has(key), .drop(key), .get(key)
 const path = require('path');
 const { powerMonitor, ipcMain } = require('electron');
-const { Store, KINDS, LIVE } = require('../widgets/store');
+const { Store, KINDS, passing } = require('../widgets/store');
 const { WidgetSkill, streak } = require('../widgets/skill');
 const { makeSetups } = require('../widgets/setups');
 const { COLOURS, FONTS, WINDOWS, SIZES, PAPERS } = require('../widgets/look');
@@ -166,7 +166,7 @@ module.exports = (ctx) => {
       const w = store.items.find((x) => x.data.task === t.id);
       if (!w) store.add({ kind: 'timer', title: t.title, data: { task: t.id } });
       else {
-        w.title = t.title;
+        if (w.title !== t.title) w.title = t.title;
         if (!w.open && tasks().runner.live.get(t.id)?.state === 'ringing') store.edit(w.id, { open: true });
       }
     }
@@ -203,6 +203,18 @@ module.exports = (ctx) => {
     }, () => {}).finally(() => (filling = null)));
   }
 
+  let sky = null;
+  /** The forecast for a weather card, when it comes up and every half hour after. */
+  function forecast() {
+    const w = store.shown().find((x) => x.kind === 'weather' && Date.now() - (x.data.at || 0) > (x.data.failed ? 60e3 : 30 * 60e3));
+    if (!w || sky || !talk.weather) return;
+    sky = talk.weather.answer({ when: 'now', about: 'all', ...(w.data.place ? { place: w.data.place } : {}) }).catch(() => null).then((got) => {
+      sky = null;
+      Object.assign(w.data, { at: Date.now(), failed: !got?.card, ...(got?.card ? { card: got.card } : {}) });
+      changed();
+    });
+  }
+
   // --- what people say -----------------------------------------------------------------------------
   const chime = (kind) => {
     const o = [...wins.values()].find((x) => x.ready);
@@ -231,7 +243,7 @@ module.exports = (ctx) => {
   talk.use(skill);
   talk.on('transcript', ({ text }) => {
     // The window is there by the end of the sentence.
-    if (/\b(?:lists?|checklist|timer|stop ?watch|sticky|note|counter|tracker|focus|pomodoro|meeting|countdown|my day|coin|dice|clock|widgets?|score)\b/i.test(text)) warm();
+    if (/\b(?:lists?|checklist|timer|stop ?watch|sticky|note|counter|tracker|focus|pomodoro|meeting|countdown|my day|coin|dice|clock|widgets?|score|progress|timetable|flash ?cards?|interval|table)\b/i.test(text)) warm();
   });
   const warm = () => windowOn(main());
 
@@ -278,10 +290,10 @@ module.exports = (ctx) => {
   }));
   const text = (s, n) => String(s ?? '').slice(0, n);
   const ACTS = {
-    close: (w) => (w.kind === 'timer' && w.data.task ? tasks()?.list.remove(w.data.task) : LIVE.has(w.kind) ? store.remove(w.id) : store.edit(w.id, { open: false })),
+    close: (w) => (w.kind === 'timer' && w.data.task ? tasks()?.list.remove(w.data.task) : passing(w) ? store.remove(w.id) : store.edit(w.id, { open: false })),
     remove: (w) => store.remove(w.id),
     fold: (w, d) => store.edit(w.id, { folded: !!d.on }),
-    title: (w, d) => text(d.title, 80).trim() && store.edit(w.id, { title: d.title }),
+    title: (w, d) => text(d.title, 80).trim() && (w.data.task ? tasks()?.list.edit(w.data.task, { title: text(d.title, 80).trim() }) : store.edit(w.id, { title: d.title })),
     look: (w, d) => {
       store.edit(w.id, { look: d.look || {} });
       if (d.all) store.setBase(w.look), store.items.forEach((x) => store.edit(x.id, { look: w.look }));
@@ -302,19 +314,29 @@ module.exports = (ctx) => {
     unrow: (w, d) => store.edit(w.id, { data: { rows: w.data.rows.filter((r) => r.id !== d.row) } }),
     goal: (w, d) => store.edit(w.id, { data: { goal: Number(d.goal) || 0 } }),
     habit: (w, d) => store.habit(w.id, d.row, d.day),
-    again: (w) => skill.do_pick({ ...w.data, n: w.data.result.length }),
-    focus: (w, d) => (d.how === 'start' ? setups.focus({ goal: w.data.goal }) : setups.focused(d.how)),
+    again: (w) => (w.data.stay ? skill.reroll(w.id) : skill.do_pick({ ...w.data, n: w.data.result.length })),
+    options: (w, d) => w.kind === 'pick' && store.edit(w.id, { data: { options: [...w.data.options, ...text(d.text, 600).split(/\s*[,;\n]\s*|\s+and\s+/i).filter(Boolean)] } }),
+    progress: (w, d) => w.kind === 'progress' && store.edit(w.id, { data: { value: Number(d.value) || 0 } }),
+    cell: (w, d) => w.kind === 'table' && store.cell(w.id, d.row, d.col, text(d.text, 80)),
+    tablerow: (w, d) => w.kind === 'table' && store.edit(w.id, { data: { rows: d.add ? [...w.data.rows, []] : w.data.rows.filter((_, i) => i !== d.drop) } }),
+    tablecol: (w) => w.kind === 'table' && store.edit(w.id, { data: { cols: [...w.data.cols, ''] } }),
+    card: (w, d) => store.card(w.id, String(d.how)),
+    newcard: (w, d) => w.kind === 'cards' && store.edit(w.id, { data: { cards: [...w.data.cards, { front: text(d.front, 240), back: text(d.back, 240) }] } }),
+    focus: (w, d) => setups.focused(d.how, w.id),
     timer(w, d) {
       const list = tasks()?.list, id = w.data.task, now = Date.now();
+      if (d.how === 'length') return ctx.parts.sense?.length(w.id, text(d.text, 60));
       if (!id) {
         const { ends, left, ms } = w.data;
         if (d.how === 'pause') return store.edit(w.id, { data: ends ? { left: ends - now, ends: null } : { ends: now + left, left: null } });
         if (d.how === 'more') return store.edit(w.id, { data: ends ? { ends: Math.max(now, ends) + 60e3, ms: ms + 60e3 } : { left: left + 60e3, ms: ms + 60e3 } });
+        if (d.how === 'restart') return store.edit(w.id, { data: { ends: now + ms, left: null } });
         return d.how === 'done' && store.remove(w.id);
       }
       const t = list?.get(id);
       if (!t) return;
       if (d.how === 'pause') list.turn(id, !t.on);
+      else if (d.how === 'restart') list.edit(id, { when: { type: 'timer', ms: t.when.ms, ends: now + t.when.ms, left: null } });
       else if (d.how === 'done') tasks().runner.dismiss(id);
       else if (d.how === 'more') {
         const ringing = tasks().runner.live.get(id)?.state === 'ringing';
@@ -341,11 +363,12 @@ module.exports = (ctx) => {
   const PRESETS = {
     list: { title: 'Checklist' }, shopping: { kind: 'list', title: 'Shopping list' }, note: { title: 'Note' }, stopwatch: {}, counter: { title: 'Counter' },
     water: { kind: 'counter', title: 'Water', key: 'water', look: { colour: '#3fd3f2' }, data: { rows: [{ name: '' }], goal: 8, unit: 'glasses', daily: true } },
-    score: { kind: 'counter', title: 'Score', data: { rows: [{ name: 'Us' }, { name: 'Them' }] } }, habits: { title: 'Habits' }, clock: { data: { zones: [{ name: '', zone: '' }] } }, day: { title: 'Today' },
+    score: { kind: 'counter', title: 'Score', data: { rows: [{ name: 'Us' }, { name: 'Them' }] } }, habits: { title: 'Habits' }, progress: { title: 'Progress' }, cards: { title: 'Flashcards' }, weather: { title: 'Weather' }, focus: { title: 'Focus', data: { left: 25 * 60e3 } },
+    week: { kind: 'table', title: 'My week', key: 'week', data: { week: true, cols: ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'], rows: ['9:00', '10:00', '11:00', '13:00', '14:00'].map((t) => [t]) } }, clock: { data: { zones: [{ name: '', zone: '' }] } }, day: { title: 'Today' },
   };
   const SETUPS = { morning: {}, meeting: {}, focus: {}, evening: {}, cook: {} };
   home.page('widgets', {
-    list: () => ({ hidden: store.hidden, base: store.base, h12, env: env().themes, items: store.items.filter((w) => !LIVE.has(w.kind)).sort((a, b) => b.used - a.used).map((w) => ({ id: w.id, kind: w.kind, title: w.title, open: w.open, look: w.look, sub: about(w) })) }),
+    list: () => ({ hidden: store.hidden, base: store.base, h12, env: env().themes, items: store.items.filter((w) => !passing(w)).sort((a, b) => b.used - a.used).map((w) => ({ id: w.id, kind: w.kind, title: w.title, open: w.open, look: w.look, sub: about(w) })) }),
     add({ what, minutes } = {}) {
       if (what === 'timer') {
         const ms = Math.max(1, Math.min(1440, Number(minutes) || 5)) * 60e3;
@@ -353,7 +376,7 @@ module.exports = (ctx) => {
       }
       const p = Object.hasOwn(PRESETS, what) && PRESETS[what];
       if (!p) throw new Error('That is not a widget I know.');
-      const kind = p.kind || what, there = ['stopwatch', 'day', 'habits'].includes(kind) || p.key ? store.items.find((w) => w.kind === kind && (!p.key || w.key === p.key)) : null;
+      const kind = p.kind || what, there = ['stopwatch', 'day', 'habits', 'weather', 'focus'].includes(kind) || p.key ? store.items.find((w) => w.kind === kind && (!p.key || w.key === p.key)) : null;
       const w = there ? store.edit(there.id, { open: true, folded: false }) : store.add({ kind, title: p.title, key: p.key, look: p.look, data: p.data || {} });
       skill.touch(w.id);
       return w.id;
@@ -383,17 +406,20 @@ module.exports = (ctx) => {
     if (w.kind === 'counter') return d.rows.map((r) => `${r.name ? `${r.name} ` : ''}${r.n}`).join(', ') + (d.goal ? ` of ${d.goal}` : '');
     if (w.kind === 'habits') return d.rows.map((r) => r.name).join(', ') || 'Empty';
     if (w.kind === 'countdown') return new Date(d.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    if (w.kind === 'progress') return d.unit && d.unit !== '%' ? `${d.value} of ${d.goal} ${d.unit}` : `${Math.round((d.value / d.goal) * 100)}%`;
+    if (w.kind === 'table') return `${d.rows.filter((r) => r.some(Boolean)).length} rows filled`;
+    if (w.kind === 'cards') return `${d.cards.length} cards, ${d.cards.filter((c) => c.box > 1).length} known`;
     if (w.kind === 'clock') return d.zones.map((z) => z.name || 'Here').join(', ');
     return '';
   }
 
   // --- the model's hands: ../packs/widgets.js ------------------------------------------------------------
-  require('../packs/widgets').widgets = { store, skill, setups, tasks };
+  require('../packs/widgets').widgets = { store, skill, setups, tasks, sense: () => ctx.parts.sense.inside.skill };
 
   // --- the clock ----------------------------------------------------------------------------------------
   const tick = setInterval(() => {
     setups.look();
-    if (new Date().getSeconds() === 0) store.fresh(), fill();
+    if (new Date().getSeconds() === 0) store.fresh(), fill(), forecast();
   }, 1000);
   tick.unref?.();
   powerMonitor.on('resume', () => setTimeout(() => (store.fresh(), setups.look(), fill(true)), 1500));
@@ -413,6 +439,7 @@ module.exports = (ctx) => {
 
   store.on('change', () => {
     fill();
+    forecast();
     if (!writing) return;
     const w = store.get(writing), id = writing;
     writing = '';

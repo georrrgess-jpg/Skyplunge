@@ -22,12 +22,17 @@ const day = (back) => {
 const GALLERY = [
   ['list', 'list', 'Checklist', '“Make a packing list with socks and a charger”', { title: 'Packing', data: { items: [['Passport', 1], ['Charger', 1], ['Sunscreen'], ['Something to read']].map(([text, done], i) => ({ id: String(i), text, done: done ? at : 0 })) } }],
   ['timer', 'timer', 'Timer', '“Set a timer for 5 minutes”', { title: 'Pasta', data: { ms: 480e3, ends: null, left: 312e3 } }],
+  ['focus', 'focus', 'Pomodoro', '“Pomodoro, 50 minutes and 10 minutes break”', { title: 'Focus', data: { goal: '', work: 25, rest: 5, long: 0, rounds: 4, round: 2, mode: '', phase: 'work', ends: 0, left: 1122e3, minutes: {} } }],
   ['stopwatch', 'stopwatch', 'Stopwatch', '“Start a stopwatch”, then “lap”', { title: 'Stopwatch', data: { from: 0, sum: 83420, laps: [41200] } }],
   ['note', 'note', 'Sticky note', '“Make a yellow sticky note that says call Ana”', { title: 'Note', look: { colour: '#ffd84d', paper: 'colour', font: 'hand' }, data: { text: 'Call Ana about Friday' } }],
   ['water', 'counter', 'Water', '“I drank a glass of water”', { title: 'Water', look: { colour: '#3fd3f2' }, data: { rows: [{ name: '', n: 5 }], goal: 8, unit: 'glasses' } }],
   ['score', 'counter', 'Scorekeeper', '“Keep score for Ana and Ben”', { title: 'Score', data: { rows: [{ name: 'Ana', n: 7 }, { name: 'Ben', n: 5 }], goal: 0, unit: '' } }],
   ['habits', 'habits', 'Habits', '“Track my habits: reading and stretching”', { title: 'Habits', data: { rows: [{ id: 'a', name: 'Reading', streak: 4, days: [0, 1, 2, 3, 5].map(day) }, { id: 'b', name: 'Stretching', streak: 1, days: [0, 2, 4, 5].map(day) }] } }],
   ['clock', 'clock', 'World clock', '“Show me the time in Tokyo and London”', { title: 'Clock', data: { zones: [{ name: 'Tokyo', zone: 'Asia/Tokyo' }, { name: 'London', zone: 'Europe/London' }] } }],
+  ['progress', 'progress', 'Progress', '“Put a progress bar for my essay at 40 percent”', { title: 'Essay', data: { value: 40, goal: 100, unit: '' } }],
+  ['cards', 'cards', 'Flashcards', '“Make flashcards for Spanish verbs”', { title: 'Spanish', data: { cards: [{ id: 'a', front: 'to run', back: 'correr', box: 1 }, { id: 'b', front: 'to eat', back: 'comer', box: 0 }], at: 0, turned: false } }],
+  ['week', 'table', 'Weekly timetable', '“Make a weekly schedule”, then “math on Monday at 9”', { title: 'My week', data: { week: true, cols: ['', 'Mon', 'Tue', 'Wed'], rows: [['9:00', 'Math', '', 'Math'], ['10:00', '', 'Biology', ''], ['11:00', 'English', '', 'Gym']] } }],
+  ['weather', 'weather', 'Weather', '“Put the weather on my screen”', { title: 'Weather', data: { place: '', card: { type: 'weather', icon: 'partly', temp: 71, hi: 75, lo: 60, wet: 10, place: 'Austin' } } }],
   ['', 'countdown', 'Countdown', '“Countdown to June 5”', { title: 'Holiday', data: { at: at + 12 * 864e5, whole: true } }],
   ['', 'pick', 'Coin, dice, choices', '“Pick one: pizza, sushi or tacos”', { title: 'Dice', data: { at: 1, mode: 'dice', sides: 6, result: [6, 3], options: [] } }],
 ];

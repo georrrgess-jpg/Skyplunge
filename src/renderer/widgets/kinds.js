@@ -6,8 +6,10 @@
 // Everything shown goes in as text, never as HTML.
 import { h, icon as draw } from '../home/kit.js';
 import { ICONS } from '../icons.js';
+import { cards, chooser, progress, table, weather } from './makers.js';
 
 const MORE = {
+  table: ['M4.500 6.500h15v11h-15z', 'M4.500 10.500h15M10 10.500v7'], stack: ['M7.500 9.500h11v9h-11z', 'M5.500 15.500v-10h10.500'], gauge: ['M4.500 12h15', 'M4.500 8.500v7M19.500 8.500v7', 'M10.500 9.500v5'],
   pause: ['M9.2 6.5v11M14.8 6.5v11'], minus: ['M6 12h12'], lap: ['M6.5 4.5v15', 'M6.5 5.5h9l-1.6 3.2 1.6 3.3h-9'], restart: ['M5.5 12a6.5 6.5 0 1 0 2-4.7', 'M5 4.8v3.4h3.4'],
   forward: ['M7 6.500v11l7.500-5.500z', 'M17 6.500v11'], back: ['M17 6.500v11L9.500 12z', 'M7 6.500v11'], shuffle: ['M4.500 7.500h2.800c4.500 0 4.900 9 9.400 9h2.300', 'M4.500 16.500h2.800c1.500 0 2.500-1 3.300-2.300', 'M13.400 9.800c.8-1.300 1.800-2.300 3.300-2.300h2.300', 'M17 5.300l2.300 2.200L17 9.700', 'M17 14.300l2.300 2.200-2.300 2.200'],
   grip: ['M9.500 7v.01M9.500 12v.01M9.500 17v.01M14.500 7v.01M14.500 12v.01M14.500 17v.01'], flame: ['M12 4c.5 3 4.500 4.500 4.500 9a4.500 4.500 0 0 1-9 0c0-1.800.8-2.900 1.700-3.800.3 1.200.9 1.800 1.600 2C10.400 8.600 10.700 6 12 4z'],
@@ -15,9 +17,9 @@ const MORE = {
 };
 export const icon = (name) => draw(...(MORE[name] || ICONS[name] || []));
 export const key = (name, label, onclick, cls = '') => h('button', { class: `w-key ${cls}`.trim(), type: 'button', title: label, 'aria-label': label, onclick }, icon(name));
-const put = (el, text) => el.textContent !== text && (el.textContent = text);
+export const put = (el, text) => el.textContent !== text && (el.textContent = text);
 const NS = 'http://www.w3.org/2000/svg';
-const svg = (tag, props, ...children) => {
+export const svg = (tag, props, ...children) => {
   const el = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
   el.append(...children);
@@ -35,7 +37,7 @@ const time = (at, h12) => {
 const untilNext = (ms) => ms - (Date.now() % ms) + 4;
 
 /** Keeps the elements of a row of things, so that what did not change does not flicker. */
-function rows(box, make) {
+export function rows(box, make) {
   const have = new Map();
   return (items) => {
     const wanted = new Set(items.map((i) => i.id));
@@ -49,7 +51,7 @@ function rows(box, make) {
   };
 }
 /** A line to type into. Enter hands it over. */
-function field(ctx, placeholder, onenter, { label = placeholder, cls = '' } = {}) {
+export function field(ctx, placeholder, onenter, { label = placeholder, cls = '' } = {}) {
   const box = h('input', { class: `w-field ${cls}`.trim(), type: 'text', placeholder, 'aria-label': label, maxlength: '200', autocomplete: 'off', spellcheck: 'false' });
   box.addEventListener('pointerdown', () => ctx.type(box));
   box.addEventListener('keydown', (e) => {
@@ -151,69 +153,82 @@ function ring(size = 176) {
   return { el, set: (part) => lit.setAttribute('stroke-dashoffset', String(round * (1 - Math.max(0, Math.min(1, part))))) };
 }
 
+const pill = (text, onclick, cls = '') => h('button', { class: `w-pill ${cls}`.trim(), type: 'button', onclick }, text);
+/** The digits of a clock that runs down. Long ones are set smaller, so that they stay inside the ring. */
+const show = (digits, text) => (put(digits, text), digits.classList.toggle('long', text.length > 5), digits.classList.toggle('five', text.length === 5));
+
 function timer(ctx) {
-  const r = ring(), digits = h('b', { class: 'w-digits' }), sub = h('span', { class: 'w-sub' });
-  const hold = key('pause', 'Pause', () => ctx.act('timer', { how: 'pause' }), 'big'), more = h('button', { class: 'w-pill', type: 'button', onclick: () => ctx.act('timer', { how: 'more' }) }, '+1 min');
-  const done = h('button', { class: 'w-pill main', type: 'button', onclick: () => ctx.act('timer', { how: 'done' }) }, 'Done'), again = h('button', { class: 'w-pill', type: 'button', onclick: () => ctx.act('timer', { how: 'again' }) }, 'Again');
-  const el = h('div', { class: 'w-round' }, h('div', { class: 'w-dial' }, r.el, h('div', { class: 'w-in' }, digits, sub)), h('div', { class: 'w-keys' }, hold, done, more, again));
+  const r = ring(204), digits = h('b', { class: 'w-digits' }), sub = h('span', { class: 'w-sub' }), act = (how) => () => ctx.act('timer', { how });
+  const hold = key('pause', 'Pause', act('pause'), 'big'), more = pill('+1 min', act('more')), from = key('restart', 'From the start', act('restart'));
+  const done = pill('Done', act('done'), 'main'), again = pill('Again', act('again'));
+  const dial = h('div', { class: 'w-dial' }, r.el, h('div', { class: 'w-in' }, digits, sub)), keys = h('div', { class: 'w-keys' }, from, hold, done, more, again), ask = chooser(ctx);
+  const el = h('div', { class: 'w-round' }, dial, keys, ask.el);
   let d = null, shape = '';
   const tick = () => {
-    if (!d) return 0;
+    if (!d || d.choose) return 0;
     const left = d.ends ? d.ends - Date.now() : d.left || 0, over = left <= 0;
-    put(digits, over && d.quiet ? `+${clock(-left)}` : clock(left));
+    show(digits, over && d.quiet ? `+${clock(-left)}` : clock(left));
     r.set(over ? (d.quiet ? 1 : 0) : left / d.ms);
     el.classList.toggle('over', over || !!d.ringing);
-    el.classList.toggle('soon', !over && left < Math.min(60e3, d.ms * 0.15));
-    digits.classList.toggle('long', digits.textContent.length > 5);
-    put(sub, d.ringing || (over && !d.quiet) ? 'Time’s up' : over ? 'over time' : !d.ends ? 'Paused' : `until ${time(d.ends, ctx.h12())}`);
+    el.classList.toggle('soon', !over && !!d.ends && left < Math.min(60e3, d.ms * 0.15));
+    put(sub, d.ringing || (over && !d.quiet) ? 'Time’s up' : over ? 'over time' : !d.ends ? (d.left >= d.ms ? 'Ready' : 'Paused') : `until ${time(d.ends, ctx.h12())}`);
     return d.ends ? (left > 0 ? (left % 1000) + 4 : 1000 - (-left % 1000) + 4) : 0;
   };
-  return { el, tick, set(w) {
+  return { el, tick, write: ask.write, set(w) {
     d = w.data;
-    const rings = !!d.ringing, now = `${rings}${!d.ends}${d.quiet}`;
+    const rings = !!d.ringing, now = `${rings}${!d.ends}${d.quiet}${!!d.choose}${d.left >= d.ms}`;
     if (now !== shape) {
       shape = now;
+      dial.hidden = keys.hidden = !!d.choose;
+      ask.el.hidden = !d.choose;
+      el.classList.toggle('held', !d.ends && !rings);
       hold.replaceChildren(icon(d.ends ? 'pause' : 'play'));
-      hold.title = d.ends ? 'Pause' : 'Go on';
+      hold.title = d.ends ? 'Pause' : d.left >= d.ms ? 'Start' : 'Go on';
       hold.setAttribute('aria-label', hold.title);
-      hold.hidden = rings;
-      done.hidden = !rings;
-      again.hidden = !rings;
+      hold.hidden = from.hidden = rings;
+      done.hidden = again.hidden = !rings;
+      from.disabled = !d.ends && d.left >= d.ms;
     }
     tick();
   } };
 }
 
+/** Work and breaks in turn, at the desk or on the mat, and a timer that comes round again and again. */
 function focus(ctx) {
-  const r = ring(), digits = h('b', { class: 'w-digits' }), sub = h('span', { class: 'w-sub' }), dots = h('span', { class: 'w-dots', 'aria-hidden': 'true' }), goal = h('p', { class: 'w-goal' }), today = h('span', { class: 'w-note' });
-  const hold = key('pause', 'Pause', () => ctx.act('focus', { how: d.phase === 'done' ? 'start' : d.ends ? 'pause' : 'resume' }), 'big'), skip = key('forward', 'Next part', () => ctx.act('focus', { how: 'skip' }));
-  const el = h('div', { class: 'w-round' }, goal, h('div', { class: 'w-dial' }, r.el, h('div', { class: 'w-in' }, digits, sub, dots)), h('div', { class: 'w-keys' }, hold, skip), today);
+  const r = ring(204), digits = h('b', { class: 'w-digits' }), sub = h('span', { class: 'w-sub' }), dots = h('span', { class: 'w-dots', 'aria-hidden': 'true' }), goal = h('p', { class: 'w-goal' }), today = h('span', { class: 'w-note' });
+  const hold = key('pause', 'Pause', () => ctx.act('focus', { how: d.phase === 'done' ? 'again' : d.ends ? 'pause' : 'resume' }), 'big'), skip = key('forward', 'Next part', () => ctx.act('focus', { how: 'skip' })), from = key('restart', 'From the start', () => ctx.act('focus', { how: 'again' }));
+  const el = h('div', { class: 'w-round' }, goal, h('div', { class: 'w-dial' }, r.el, h('div', { class: 'w-in' }, sub, digits, dots)), h('div', { class: 'w-keys' }, from, hold, skip), today);
   let d = null;
   const tick = () => {
     if (!d) return 0;
-    const whole = (d.phase === 'rest' ? d.rest : d.work) * 60e3, left = d.phase === 'done' ? 0 : d.ends ? d.ends - Date.now() : d.left;
-    put(digits, d.phase === 'done' ? '✓' : clock(left));
+    const rest = d.long && d.round % 4 === 0 ? d.long : d.rest, whole = (d.phase === 'rest' ? rest : d.work) * 60e3, left = d.phase === 'done' ? 0 : d.ends ? d.ends - Date.now() : d.left;
+    d.phase === 'done' ? put(digits, '✓') : show(digits, clock(left));
     r.set(d.phase === 'done' ? 1 : left / whole);
     return d.ends && left > 0 ? (left % 1000) + 4 : 0;
   };
   return { el, tick, set(w) {
     d = w.data;
+    const sport = d.mode === 'interval', endless = d.rounds >= 99;
     el.classList.toggle('rest', d.phase === 'rest');
     el.classList.toggle('fin', d.phase === 'done');
     put(goal, d.goal);
     goal.hidden = !d.goal;
-    put(sub, d.phase === 'done' ? 'Done' : !d.ends ? 'Paused' : d.phase === 'rest' ? 'Break' : 'Focus');
+    const ready = d.phase === 'work' && d.round === 1 && !d.ends && d.left >= d.work * 60e3;
+    put(sub, d.phase === 'done' ? 'Done' : ready ? 'Ready' : !d.ends ? 'Paused' : d.phase === 'rest' ? (sport ? 'Rest' : d.long && d.round % 4 === 0 ? 'Long break' : 'Break') : endless ? 'Repeating' : sport ? 'Go' : 'Focus');
     const n = d.phase === 'done' ? d.rounds : d.phase === 'rest' ? d.round : d.round - 1;
     dots.hidden = d.rounds < 2;
-    dots.replaceChildren(...Array.from({ length: d.rounds }, (_, i) => h('i', { class: i < n ? 'on' : i === n && d.phase === 'work' ? 'now' : '' })));
+    // More than eight dots are a row of pearls, not a count.
+    dots.classList.toggle('said', d.rounds > 8);
+    if (d.rounds > 8) dots.replaceChildren(endless ? `Round ${d.round}` : `Round ${d.round} of ${d.rounds}`);
+    else dots.replaceChildren(...Array.from({ length: d.rounds }, (_, i) => h('i', { class: i < n ? 'on' : i === n && d.phase === 'work' ? 'now' : '' })));
     const goes = d.ends && d.phase !== 'done';
     hold.replaceChildren(icon(goes ? 'pause' : 'play'));
-    hold.title = d.phase === 'done' ? 'Once more' : goes ? 'Pause' : 'Go on';
+    hold.title = d.phase === 'done' ? 'Once more' : goes ? 'Pause' : ready ? 'Start' : 'Go on';
     hold.setAttribute('aria-label', hold.title);
-    skip.hidden = d.phase === 'done';
+    skip.hidden = from.hidden = d.phase === 'done';
     const day = new Date(), min = Math.round(d.minutes?.[`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`] || 0);
-    put(today, min ? `${min} min today` : '');
-    today.hidden = !min;
+    put(today, min && !sport ? `${min} min today` : '');
+    today.hidden = !today.textContent;
     tick();
   } };
 }
@@ -404,13 +419,17 @@ function clocks(ctx) {
 }
 
 const PIPS = { 1: [[50, 50]], 2: [[27, 27], [73, 73]], 3: [[27, 27], [50, 50], [73, 73]], 4: [[27, 27], [73, 27], [27, 73], [73, 73]], 5: [[27, 27], [73, 27], [50, 50], [27, 73], [73, 73]], 6: [[27, 25], [73, 25], [27, 50], [73, 50], [27, 75], [73, 75]] };
+/** One more name for a picker that stays. */
+const names = (ctx, d) => field(ctx, d.options.length ? 'Add a name' : 'Add names, with commas', (text) => ctx.act('options', { text }), { cls: 'w-newname' });
 function pick(ctx) {
   const el = h('div', { class: 'w-round w-pick' });
-  let at = 0;
-  return { el, set({ data: d }) {
-    if (at === d.at) return;
-    at = d.at;
-    const again = h('button', { class: 'w-pill', type: 'button', onclick: () => ctx.act('again') }, 'Again');
+  let at = '';
+  return { el, write: () => el.querySelector('input') && ctx.type(el.querySelector('input')), set({ data: d }) {
+    const now = `${d.at}|${d.options.join('|')}`;
+    if (at === now) return;
+    at = now;
+    const again = h('button', { class: 'w-pill', type: 'button', onclick: () => ctx.act('again') }, !d.stay ? 'Again' : { coin: 'Flip', dice: 'Roll' }[d.mode] || 'Pick one');
+    again.classList.toggle('main', !!d.stay);
     let shown;
     if (d.mode === 'coin') shown = h('div', { class: 'w-coin' }, h('b', {}, String(d.result[0])[0]));
     else if (d.mode === 'dice') {
@@ -419,8 +438,8 @@ function pick(ctx) {
         die.style.animationDelay = `${i * 60}ms`;
         return die;
       }));
-    } else shown = h('div', { class: 'w-options' }, ...d.options.map((o) => h('span', { class: o === d.result[0] ? 'won' : '' }, o)));
-    const said = d.mode === 'coin' ? d.result[0] : d.mode === 'dice' ? (d.result.length > 1 ? String(d.result.reduce((a, b) => a + b, 0)) : '') : d.result[0];
+    } else shown = h('div', { class: 'w-options' }, ...d.options.map((o) => h('span', { class: o === d.result[0] ? 'won' : '' }, o)), ...(d.stay ? [names(ctx, d)] : []));
+    const said = !d.result.length ? '' : d.mode === 'dice' ? (d.result.length > 1 ? String(d.result.reduce((a, b) => a + b, 0)) : '') : d.result[0];
     el.replaceChildren(...[shown, said && h('b', { class: 'w-said' }, String(said)), again].filter(Boolean));
   } };
 }
@@ -495,8 +514,8 @@ function music(ctx) {
   } };
 }
 
-export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music };
-export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound' };
+export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music, progress, table, cards, weather };
+export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound', progress: 'gauge', table: 'table', cards: 'stack', weather: 'sun' };
 
 /** Dresses a card in a look: { colour, font, size, paper }. */
 export function dress(el, look, night = true) {

@@ -9,22 +9,27 @@
 //   data    by kind:
 //     list       { items: [{ id, text, done }], daily, day }          daily: the ticks go every night
 //     stopwatch  { from, sum, laps: [ms] }                            from: when it was last started, or 0
-//     focus      { goal, work, rest, rounds, round, phase, ends, left, minutes: { day: n } }
+//     focus      { goal, work, rest, long, rounds, round, phase, ends, left, minutes: { day: n }, mode }   in minutes. long: the break after every fourth round.
+//                mode 'interval' for sport and for a timer that comes round again and again (99 rounds, no rest)
 //     countdown  { at, whole }                                        whole: a day, not a time of day
 //     note       { text }
 //     counter    { rows: [{ name, n }], goal, unit, daily, day }
 //     habits     { rows: [{ id, name, days: ['2026-12-21'] }] }
 //     clock      { zones: [{ name, zone }] }
-//     pick       { mode: 'coin' | 'dice' | 'choice', options, result, at }
-//     timer, day, score, music: what they show comes from elsewhere and is not kept
+//     pick       { mode: 'coin' | 'dice' | 'choice', options, result, at, stay }                           stay: it was asked for as a thing of its own and is kept
+//     progress   { value, goal, unit }
+//     table      { cols: [text], rows: [[text]], week }                                                   week: the first column holds the times
+//     cards      { cards: [{ id, front, back, box }], at, turned }                                        box: how well it is known, 0 to 3
+//     timer, day, score, music, weather: what they show comes from elsewhere and is not kept
 const EventEmitter = require('events');
 const fs = require('fs');
 const { writeSync } = require('../safe-file');
 const { dayKey } = require('../tasks/when');
 const look = require('./look');
 
-const KINDS = ['list', 'timer', 'stopwatch', 'focus', 'countdown', 'note', 'counter', 'habits', 'clock', 'pick', 'day', 'score', 'music'];
-const LIVE = new Set(['timer', 'pick', 'score', 'music']); // nothing of these is kept
+const KINDS = ['list', 'timer', 'stopwatch', 'focus', 'countdown', 'note', 'counter', 'habits', 'clock', 'pick', 'day', 'score', 'music', 'progress', 'table', 'cards', 'weather'];
+const LIVE = new Set(['timer', 'pick', 'score', 'music', 'weather']); // nothing of these is kept
+const passing = (w) => LIVE.has(w.kind) && !w.data?.stay;
 const MOST = 60, ITEMS = 200, SAVE_MS = 400, DAYS = 60;
 
 const line = (s, n) => String(s ?? '').replace(/(?![\n\t])[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -34,7 +39,7 @@ let count = 0;
 const newId = (letter) => `${letter}${Date.now().toString(36)}${(count++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`;
 const isDay = (s) => /^\d{4}-\d\d-\d\d$/.test(s);
 
-const NAMES = { list: 'Checklist', stopwatch: 'Stopwatch', focus: 'Focus', countdown: 'Countdown', note: 'Note', counter: 'Counter', habits: 'Habits', clock: 'Clock', pick: 'Decider', day: 'Today', timer: 'Timer', score: 'Score', music: 'Now playing' };
+const NAMES = { list: 'Checklist', stopwatch: 'Stopwatch', focus: 'Focus', countdown: 'Countdown', note: 'Note', counter: 'Counter', habits: 'Habits', clock: 'Clock', pick: 'Decider', day: 'Today', timer: 'Timer', score: 'Score', music: 'Now playing', progress: 'Progress', table: 'Table', cards: 'Flashcards', weather: 'Weather' };
 
 /** What a kind keeps, made sound. */
 const DATA = {
@@ -44,7 +49,7 @@ const DATA = {
   }),
   stopwatch: (d) => ({ from: num(d.from, 0, 1e14), sum: num(d.sum, 0, 1e12), laps: some(d.laps, 200).map((n) => num(n, 0, 1e12)) }),
   focus: (d) => ({
-    goal: line(d.goal, 120), work: num(d.work, 1, 240, 25), rest: num(d.rest, 0, 60, 5), rounds: num(d.rounds, 1, 12, 4), round: num(d.round, 1, 12, 1),
+    goal: line(d.goal, 120), work: num(d.work, 1 / 60, 1440, 25), rest: num(d.rest, 0, 60, 5), long: num(d.long, 0, 60, 0), rounds: num(d.rounds, 1, 99, 4), round: num(d.round, 1, 99, 1), mode: d.mode === 'interval' ? 'interval' : '',
     phase: ['work', 'rest', 'done'].includes(d.phase) ? d.phase : 'work', ends: num(d.ends, 0, 1e14), left: num(d.left, 0, 1e9),
     minutes: Object.fromEntries(Object.entries(d.minutes || {}).filter(([k, v]) => isDay(k) && v > 0).slice(-DAYS)),
   }),
@@ -53,7 +58,19 @@ const DATA = {
   counter: (d) => ({ rows: some(d.rows, 8).map((r) => ({ name: line(r?.name, 40), n: num(r?.n, -99999, 99999) })), goal: num(d.goal, 0, 9999), unit: line(d.unit, 30), daily: !!d.daily, day: isDay(d.day) ? d.day : '' }),
   habits: (d) => ({ rows: some(d.rows, 12).map((r) => ({ id: /^h\w{4,20}$/.test(r?.id) ? r.id : newId('h'), name: line(r?.name, 40), days: some([...new Set(some(r?.days, 1000))].filter(isDay).sort().slice(-370), 370) })).filter((r) => r.name) }),
   clock: (d) => ({ zones: some(d.zones, 6).map((z) => ({ name: line(z?.name, 40), zone: /^[\w+/-]{0,40}$/.test(z?.zone || '') ? z.zone || '' : '' })) }),
-  pick: (d) => ({ mode: ['coin', 'dice', 'choice'].includes(d.mode) ? d.mode : 'choice', options: some(d.options, 24).map((o) => line(o, 60)), result: some([].concat(d.result ?? []), 6).map((r) => (typeof r === 'number' ? r : line(r, 60))), sides: num(d.sides, 2, 100, 6), at: num(d.at, 0, 1e14) }),
+  pick: (d) => ({ mode: ['coin', 'dice', 'choice'].includes(d.mode) ? d.mode : 'choice', options: some(d.options, 24).map((o) => line(o, 60)), result: some([].concat(d.result ?? []), 6).map((r) => (typeof r === 'number' ? r : line(r, 60))), sides: num(d.sides, 2, 100, 6), at: num(d.at, 0, 1e14), ...(d.stay ? { stay: true, n: num(d.n, 1, 6, 1) } : {}) }),
+  progress: (d) => {
+    const goal = num(d.goal, 1, 1e6, 100);
+    return { value: num(d.value, 0, goal), goal, unit: line(d.unit, 30) };
+  },
+  table: (d) => {
+    const cols = some(d.cols, 8).map((c) => line(c, 40)), wide = Math.max(1, cols.length);
+    return { cols: cols.length ? cols : [''], rows: some(d.rows, 40).map((r) => Array.from({ length: wide }, (_, i) => line(r?.[i], 80))), week: !!d.week };
+  },
+  cards: (d) => {
+    const cards = some(d.cards, 100).map((c) => ({ id: /^c\w{4,20}$/.test(c?.id) ? c.id : newId('c'), front: line(c?.front, 240), back: line(c?.back, 240), box: num(c?.box, 0, 3) })).filter((c) => c.front || c.back);
+    return { cards, at: num(d.at, 0, Math.max(0, cards.length - 1)), turned: !!d.turned };
+  },
 };
 
 const CORNER = /^(?:top|bottom|middle) (?:left|right|middle)$/;
@@ -94,7 +111,7 @@ class Store extends EventEmitter {
     }
     if (kept) {
       this.base = look.sound(kept.base);
-      this.items = some(kept.items, MOST).map(sound).filter((w) => w && !LIVE.has(w.kind));
+      this.items = some(kept.items, MOST).map(sound).filter((w) => w && !passing(w));
     }
     this.fresh();
   }
@@ -103,7 +120,7 @@ class Store extends EventEmitter {
     clearTimeout(this.timer);
     this.timer = null;
     try {
-      writeSync(this.file, JSON.stringify({ base: this.base, items: this.items.filter((w) => !LIVE.has(w.kind)) }));
+      writeSync(this.file, JSON.stringify({ base: this.base, items: this.items.filter((w) => !passing(w)) }));
     } catch (e) {
       console.error('Could not save the widgets:', e.message);
     }
@@ -156,7 +173,7 @@ class Store extends EventEmitter {
     const out = this.items.filter((w) => ids.includes(w.id));
     if (!out.length) return [];
     this.items = this.items.filter((w) => !ids.includes(w.id));
-    this.gone.push({ at: this.now(), items: out.filter((w) => !LIVE.has(w.kind)) });
+    this.gone.push({ at: this.now(), items: out.filter((w) => !passing(w)) });
     this.gone = this.gone.filter((g) => g.items.length).slice(-10);
     this.changed();
     return out;
@@ -175,13 +192,13 @@ class Store extends EventEmitter {
 
   /** How everything is just now, for takeBack(). */
   kept() {
-    return structuredClone(this.items.filter((w) => !LIVE.has(w.kind)));
+    return structuredClone(this.items.filter((w) => !passing(w)));
   }
   /** @param was from kept(). @returns whether anything had changed since */
   takeBack(was) {
     const old = new Map(was.map((w) => [w.id, w])), same = (a, b) => JSON.stringify({ ...a, used: 0 }) === JSON.stringify({ ...b, used: 0 });
     let n = 0;
-    this.remove(...this.items.filter((w) => !LIVE.has(w.kind) && !old.has(w.id) && ++n).map((w) => w.id));
+    this.remove(...this.items.filter((w) => !passing(w) && !old.has(w.id) && ++n).map((w) => w.id));
     for (const w of was) {
       const now = this.get(w.id);
       if (now && same(now, w)) continue;
@@ -262,6 +279,30 @@ class Store extends EventEmitter {
     return want;
   }
 
+  // --- tables and cards -------------------------------------------------------------------
+  /** Writes into a table. Row -1 holds the headings. */
+  cell(id, row, col, text) {
+    const w = this.get(id);
+    if (w?.kind !== 'table' || !Number.isInteger(row) || !Number.isInteger(col) || col < 0 || col >= w.data.cols.length || row < -1 || row >= w.data.rows.length) return null;
+    return this.edit(id, { data: row < 0 ? { cols: w.data.cols.map((c, i) => (i === col ? text : c)) } : { rows: w.data.rows.map((r, i) => (i === row ? r.map((c, j) => (j === col ? text : c)) : r)) } });
+  }
+  /** Learning: what was not known comes again soon, what was comes later, until all are known twice over. */
+  card(id, how) {
+    const w = this.get(id), c = w?.kind === 'cards' && w.data.cards[w.data.at];
+    if (!c) return null;
+    const { cards, at } = w.data;
+    if (how === 'turn') return this.edit(id, { data: { turned: !w.data.turned } });
+    if (how === 'back') return this.edit(id, { data: { at: (at + cards.length - 1) % cards.length, turned: false } });
+    if (how === 'next') return this.edit(id, { data: { at: (at + 1) % cards.length, turned: false } });
+    if (how === 'afresh') return this.edit(id, { data: { cards: cards.map((x) => ({ ...x, box: 0 })), at: 0, turned: false } });
+    if (how !== 'knew' && how !== 'again') return null;
+    const now = cards.map((x, i) => (i === at ? { ...x, box: how === 'knew' ? Math.min(3, x.box + 1) : 0 } : x));
+    // The next that is known least, going round from here, but never the same one twice while there are others.
+    const least = Math.min(...now.filter((_, i) => i !== at || now.length === 1).map((x) => x.box));
+    const step = now.findIndex((_, i) => (i > 0 || now.length === 1) && now[(at + i) % now.length].box === least);
+    return this.edit(id, { data: { cards: now, at: (at + Math.max(0, step)) % now.length, turned: false } });
+  }
+
   // --- the stopwatch ----------------------------------------------------------------------
   watch(id, how) {
     const w = this.get(id);
@@ -295,4 +336,4 @@ class Store extends EventEmitter {
   }
 }
 
-module.exports = { Store, KINDS, LIVE, NAMES, line, sound };
+module.exports = { Store, KINDS, LIVE, NAMES, line, sound, passing };
