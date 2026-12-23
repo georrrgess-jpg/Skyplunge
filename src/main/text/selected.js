@@ -189,7 +189,6 @@ class Selected {
   async paste(s, { text, html }, signal) {
     const { clip, input, agent } = this;
     await clip.put({ text, html });
-    this.lost = !!clip.lost && !clip.told; // copied files, or something private
     agent.ownUp?.();
     try {
       if (signal?.aborted || this.changed(s.win)) return false;

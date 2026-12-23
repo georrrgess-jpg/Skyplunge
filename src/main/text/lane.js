@@ -77,7 +77,9 @@ class Lane {
   // -------------------------------------------------------------------- doing it ---
   /** Runs with a signal that every stop sets off, and counts as busy, so that "stop" is heard at once. */
   async during(work) {
-    const { talk, agent } = this, { signal } = talk.stopped;
+    const { talk, agent } = this;
+    this.current?.abort(); // one text at a time: "no, more formal" while he is still writing means that instead
+    const mine = (this.current = new AbortController()), signal = AbortSignal.any([talk.stopped.signal, mine.signal]);
     talk.busy = (talk.busy || 0) + 1;
     try {
       return await work(signal);
@@ -128,7 +130,7 @@ class Lane {
     const out = await this.words(w, { text: source, rich }, signal);
     if (out === undefined || signal.aborted) return true;
     if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
-    if (same(out, source) && (!w.local || out === source)) return { answer: 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
+    if (out.trim() === source) return { answer: 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
     const last = { s, old: s.text, source, rich, out, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
     return this.land(last, signal);
   }
@@ -142,7 +144,7 @@ class Lane {
 
   /** Puts his last version in the place of what is selected now, or in the card. */
   async land(last, signal) {
-    const { s } = last, put = fit(s, last.out, last);
+    const { s } = last, put = this.moved(s) ? null : fit(s, last.out, last);
     this.told = null;
     this.last = Object.assign(last, { at: Date.now(), request: this.talk.request, win: s.win, told: s.told, now: put?.now ?? last.out, inPlace: false, undone: false });
     const landed = !!put && (await this.selected.replace(s, put, { since: s.since, signal }));
@@ -154,6 +156,11 @@ class Lane {
     this.landed(last);
     this.card.hide();
     return { answer: last.done, known: `Changed the text they had selected in ${title(s.win.title)}, as they asked: ${last.wishes.at(-1)}`, mood: 'happy' };
+  }
+
+  /** Whether Bob himself has done something else since, which where nothing can be told may have moved the selection. */
+  moved(s) {
+    return !s.told && (this.agent.running || this.talk.last?.at > s.since);
   }
 
   landed(last) {
@@ -174,9 +181,10 @@ class Lane {
         if (s && !same(s.text, last.now)) return this.change(Object.assign(s, { since }), w, signal);
       }
       if (last.inPlace) {
+        const still = await selected.still(last);
         await this.allowed(last.s);
         if (signal.aborted) return true;
-        if (last.told !== true) last.at = Math.max(last.at, last.s.since || 0); // pressing "yes" was no change
+        if (still) last.at = Math.max(last.at, last.s.since); // pressing "yes" was no change
       }
       if (f.do === 'original') return this.original(last, signal);
       talk.emit('caption', { kind: 'clear' });
@@ -185,7 +193,7 @@ class Lane {
       const out = await this.words({ wish }, { text: last.out, original: last.source, before: again ? [] : last.wishes, again, rich: last.rich }, signal);
       if (out === undefined || signal.aborted) return true;
       if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
-      if (same(out, last.out)) return { answer: 'It’s that already, so I left it.' };
+      if (out.trim() === last.out.trim()) return { answer: 'It’s that already, so I left it.' };
       const next = { ...last, out, wishes: again ? last.wishes : [...last.wishes, wish].slice(-6), done: f.done, to: f.to || last.to };
       if (last.inPlace && !last.undone) {
         if (!(await selected.undo(last, signal))) {
@@ -334,6 +342,7 @@ class Lane {
         this.card.hide();
         return { answer: last.done };
       }
+      if (signal.aborted) return true;
       return { answer: 'The text isn’t selected there any more, so I left it. You can copy mine.' };
     });
   }

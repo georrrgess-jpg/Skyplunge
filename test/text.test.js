@@ -175,6 +175,17 @@ test('"stop" while he writes leaves the text alone', async (t) => {
   assert.ok(!b.talk.busy);
 });
 
+test('another wish while he is still writing takes the place of the first', async (t) => {
+  const b = await desk(t, { replies: ['x'.repeat(600), 'Kindly send them.'] });
+  const first = b.ask('make this longer');
+  while (!b.asides.length) await sleep(1);
+  await b.ask('make this more formal');
+  await first;
+  assert.match(b.e.text, /\n\nKindly send them\. /);
+  assert.equal(b.e.past.length, 1);
+  assert.ok(!b.talk.busy && !b.shown.length);
+});
+
 test('what can only be read comes on a card, and is never pasted', async (t) => {
   const b = await desk(t, { win: CHROME, readonly: true, replies: ['Envíame los números.'] });
   await b.ask('Translate this to Spanish');
