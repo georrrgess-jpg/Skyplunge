@@ -76,6 +76,24 @@ Five things they are good for, each started with a sentence:
 - **Scores:** "What's the score?", "did we win?", "when do they play next?" He asks once which team is yours and keeps it on the Memory page, where you can remove it. "Keep the score on screen" and "tell me when the game ends" work too. Exchange rates, headlines and sunset are as quick.
 - **Music:** play, pause, next, shuffle and repeat go straight to the program that plays. Copy a link to a playlist, say "this is my gym playlist", and from then on "shuffle my gym playlist" starts it.
 
+### Highlight and ask
+
+Select text in any program and say what should happen to it. Bob changes it in place, without a look at your screen, and one undo brings yours back.
+
+- **Change it:** "make this friendlier", "shorten it", "fix the grammar", "turn this into bullet points", "translate this to Spanish". Then "shorter", "try again" or "go back to the original".
+- **Ask about it:** "explain this", "what does this mean?", "is this true?"
+- **Listen to it:** "read this to me", then "pause", "go on", "say that again".
+
+He never reads selected passwords or private windows.
+
+### Setups
+
+"Save this as my school setup" remembers which programs, files, folders and pages are open and where each window stands. "Open my school setup" brings it all back. "Add Spotify to it", "what's in my school setup" and "open my school setup and close everything else" work too. Private windows, password managers and banks are left out.
+
+### Scans and photos
+
+"Copy the text from this window", "what does this letter say?", "summarise this scan". Windows reads the text on your PC. While you are away, Bob also reads the scans and photos among your documents, so "what does my lease say about pets?" finds the answer on a photographed page.
+
 ### Holograms
 
 ![Holograms: the solar system, the inside of the Earth, a heart, a battery, a car taken apart and more](assets/holograms.jpg)
