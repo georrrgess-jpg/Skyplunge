@@ -75,6 +75,7 @@ module.exports = async ({ app, settings, input, eyes, socket, agent, talk, wake,
     fs.writeFileSync(path.join(OUT, 'brain-orders.png'), await eyes.full());
     check('the cookie box is refused, not accepted', /Orders Rejected/.test(front()), `${ms} ms, ${front()}`);
     check('every order that can be checked is checked', /Rejected 1 2 4 5\b/.test(front()), front());
+    console.log('note  he told the model:', (/(?:All \d+ rounds|The repetition|round \d|Round \d|Left out)[^"]{0,500}/.exec(told.at(-1)) || [told.at(-1).slice(-900)])[0]);
     check('the model hears which one was left out', /Left out: 3 \(3\)/.test(told.join()), agent.lastReport);
 
     ms = await run('finish the work on this page', 'press Finish the lot\nelse key f9\nexpect finished\npress Close the day\nread for price\n', 'done ok\n');
