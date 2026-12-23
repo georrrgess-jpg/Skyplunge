@@ -109,7 +109,7 @@ function subjects(t) {
     }
     // An age belongs to the thing right behind it, and only people can be shown old.
     const human = hit.name === 'person' || hit.name === 'portrait' || ROLES.has(hit.name), age = [i - 1, i - 2].find((k) => ['old', 'elderly', 'young', 'baby'].includes(words[k]));
-    const old = human && !ROLES.has(hit.name) && /old|elderly/.test(words[age]), fits = old || (words[age] === 'young' && (human || CREATURES[hit.name])) || (words[age] === 'baby' && CREATURES[hit.name]);
+    const old = human && !ROLES.has(hit.name) && /old|elderly/.test(words[age]), fits = old || (ROLES.has(hit.name) && /old|elderly/.test(words[age])) || (words[age] === 'young' && (human || CREATURES[hit.name])) || (words[age] === 'baby' && CREATURES[hit.name]);
     if (fits) used.add(age);
     const plural = words[i + span - 1] !== hit.as && /s$|mice|men|geese|ren$/.test(words[i + span - 1]);
     found.push({ name: hit.name, as: hit.as, n: Math.min(12, n > 1 ? n : plural ? 3 : 1), many: plural && !(n > 1), old, baby: words[age] === 'baby', scale: Math.max(0.3, Math.min(5, scale)), colour, at: i, end: i + span - 1 });
@@ -339,11 +339,11 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   if (!found.length && !place && !time && !fall && !rainbow) return null;
 
   // Of two animals named together the one that is larger in life leads: "a mouse and an elephant".
-  const both = found.filter((f, i) => (alive(f.name)) && (!i || words.slice(found[0].end + 1, f.at).includes('and')));
+  const both = found.filter((f, i) => alive(f.name) && (!i || words.slice(found[0].end + 1, f.at).includes('and')));
   if (both.length > 1) found = [...both.sort((a, b) => (life(b) > life(a) * 1.6 ? 1 : life(a) > life(b) * 1.6 ? -1 : a.at - b.at)), ...found.filter((f) => !both.includes(f))];
   const main = found[0], kind = main?.name, outside = found.some((f) => BUILT.has(f.name) || TREEISH.has(f.name) || ['car', 'train', 'boat', 'ship', 'bench', 'fence', 'campfire'].includes(f.name));
   // One place has to suit them all: no boat on the grass, no rabbit under water, no earth on a hill.
-  const boat = found.some((f) => AFLOAT.has(f.name)), ashore = found.some((f) => !SEA.has(f.name) && (alive(f.name)));
+  const boat = found.some((f) => AFLOAT.has(f.name)), ashore = found.some((f) => !SEA.has(f.name) && alive(f.name));
   const where = place || (seat?.on === 'roof' ? 'city' : ['table', 'sofa', 'chair'].includes(seat?.on) ? 'still' : seat ? 'hills' : SPACE.has(kind) || found.some((f) => f.name === 'planet' || f.name === 'earth') ? 'space' : boat ? (ashore && kind !== 'boat' && kind !== 'ship' ? 'beach' : 'sea') : ashore && kind === 'turtle' ? 'beach' : SEA.has(kind) && kind !== 'crab' ? 'reef' : kind === 'boat' || kind === 'ship' || kind === 'lighthouse' ? 'sea' : kind === 'crab' || kind === 'palm' ? 'beach' : kind === 'cactus' ? 'desert' : kind === 'penguin' || kind === 'snowman' || kind === 'snowpine' || kind === 'christmastree' ? 'snow' : kind === 'lantern' ? 'city' : (STILL.has(kind) && !outside) || kind === 'portrait' ? 'still' : KIND[kind] && !fall && !(time === 'winter' && KIND[kind].home === 'hills') && KIND[kind].home !== 'still' ? KIND[kind].home : fall ? 'hills' : time === 'winter' ? 'snow' : 'hills');
   time ||= where === 'reef' ? 'underwater' : where === 'space' || where === 'moon' ? 'space' : kind === 'christmastree' || kind === 'hauntedhouse' || kind === 'bat' || kind === 'ghost' || kind === 'ufo' || kind === 'witch' || kind === 'santa' || seat?.on === 'roof' ? 'night' : where === 'snow' ? 'winter' : where === 'still' ? 'studio' : where === 'city' ? pick('dusk', 'day') : 'day';
   if (kind === 'christmastree' && time === 'winter') time = 'night';
@@ -392,13 +392,13 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   // Another seed is another animal: on its feet or sitting down, in another coat, seen past a branch or not.
   const luck = random(`${seed}|look`), up = random(`${String(seed).replace(/#\d+$/, '')}|pose`)() < 0.45 !== other;
   for (const f of found) {
-    if (f.pose === undefined && !f.sits && FEET.has(f.name) && found.length === 1 && f.n < 3 && !f.baby && !seat && !bare && up) f.pose = 'walking';
+    if (f.pose === undefined && !f.sits && FEET.has(f.name) && found.length === 1 && f.n === 1 && !f.baby && !seat && !bare && up) f.pose = 'walking';
     if (!f.colour && COATS[f.name] && luck() < 0.6) f.coat = COATS[f.name][Math.floor(luck() * COATS[f.name].length)];
   }
   if (!bare && main && ['hills', 'forest', 'lake', 'mountains', 'meadow'].includes(where) && !BUILT.has(kind) && !fall && !white && luck() < 0.45) over.push(`frame ${sunside === 18 ? 'right' : 'left'}`);
   if (where === 'forest' && !late && !bare && !fog && time !== 'storm') over.push('shafts');
   const line = (f, x, y, size, o = '') => {
-    if (f.pose === 'walking') size *= 1.22;
+    if (f.pose === 'walking') size = Math.min(size * 1.22, (80 * ratio) / 1.38); // from the side it is longer than it is high
     const role = ROLES.has(f.name), human = f.name === 'person' || f.name === 'portrait' || role, dress = (f.dress || []).join(' '), hair = / hair/.test(dress);
     const extra = human ? ` ${['light skin', 'brown skin', 'tan skin', 'dark skin', 'fair skin'][Math.floor(rnd() * 5)]}${f.old ? ' old' : ''}${hair || role ? '' : f.old ? ` ${pick('grey', 'white')} hair` : ` ${pick('black', 'brown', 'auburn', 'blond')} hair`}` : '';
     const says = f.name === 'person' && /man|woman|boy|girl|child|kid/.test(f.as) ? f.as : f.name;

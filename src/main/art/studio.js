@@ -63,7 +63,7 @@ class Studio {
   }
 
   get version() {
-    return this.now?.versions[this.now.at] || null;
+    return this.now?.versions?.[this.now.at] || null;
   }
 
   ideas() {
