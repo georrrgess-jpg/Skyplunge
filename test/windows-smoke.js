@@ -163,7 +163,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       input.focusWindow(target.id);
       await sleep(300);
       check('brings a window to the front', /^Bob target/.test(input.foregroundTitle()), input.foregroundTitle());
-      check('recognises a password box', await uia.focusedIsPassword());
+      check('recognises a password box', await uia.focusedIsPassword(), JSON.stringify(await uia.focused()));
       const bx = 80 + 8 + 20 + 100, by = 120 + 31 + 80 + 25;
       const name = await uia.nameAt(bx, by);
       check('reads the real button name', name === 'Delete forever', name);

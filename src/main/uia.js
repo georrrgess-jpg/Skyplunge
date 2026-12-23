@@ -16,6 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const bare = ({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h });
 
+const WINDOW = 50032; // the kind of a whole window
+
 class Uia {
   /**
    * There are three workers, as each does one thing at a time: this one for the
@@ -279,8 +281,14 @@ class Uia {
   }
 
   async focusedIsPassword() {
-    const r = await this.sure({ kind: 'focus' });
-    return !!r?.password;
+    // Right after a window has come to the front, Windows may know of the window only and not yet of the
+    // box in it, or say nothing at all. That must not pass for "no password", so it is asked again.
+    for (let i = 0; ; i++) {
+      const r = await this.sure({ kind: 'focus' });
+      if (r?.password) return true;
+      if (i === 3 || !this.worker || (r?.type && r.type !== WINDOW)) return false;
+      await sleep(60);
+    }
   }
 }
 

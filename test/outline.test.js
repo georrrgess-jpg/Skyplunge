@@ -232,3 +232,16 @@ test('finding by name goes by what is in view, and tells what is not', async () 
   assert.strictEqual(await uia.sees(5, ['Reply']), true);
   assert.strictEqual(await windows([rows[2]]).sees(5, ['Forward']), false, 'until waits for what can be seen');
 });
+
+test('a window that has only just come up is asked again whether its box is for a password', async () => {
+  const { Uia } = require('../src/main/uia');
+  const asks = async (...told) => {
+    const uia = Object.assign(Object.create(Uia.prototype), { worker: {} });
+    let n = 0;
+    uia.sure = async () => told[Math.min(n++, told.length - 1)];
+    return [await uia.focusedIsPassword(), n];
+  };
+  assert.deepEqual(await asks({ type: 50032 }, null, { type: 50004, password: true }), [true, 3]);
+  assert.deepEqual(await asks({ type: 50004, password: false }), [false, 1], 'an answer about a box counts at once');
+  assert.deepEqual(await asks({ type: 50032 }), [false, 4], 'some windows have nothing else to tell');
+});
