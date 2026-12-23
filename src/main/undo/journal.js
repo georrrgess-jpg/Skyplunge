@@ -13,6 +13,7 @@
 //   typed   { win, title, before, after }                       marks of the text in that window
 //   setting { name, before, after }     tasks { made, gone, changed, after }
 //   window  { win, title, exe }         one that he opened
+//   office  { app, doc, title, step }   what was done inside a program, as ../office tells it
 //   acts    { title }   page { name }   out { what }            these cannot be taken back
 // `failed` it did not happen after all, `undone` it has been taken back.
 const fs = require('fs');

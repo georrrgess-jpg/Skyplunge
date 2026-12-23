@@ -7,6 +7,7 @@
 //     section: '# Heading\n...',                // optional, a part of its own; keep it very short
 //     when: /\bdraw\b/i,                        // optional: the section goes along once with requests that match, instead of always;
 //                                              // 'interrupted': once the user says something in the middle of a job
+//     notes: [{ key, apps, asked, text }],    // optional: several sections, each for requests that match or once one of these programs is in front
 //     noScreen: /\brename\b/i,                 // optional, with `when`: a request like this begins without a look at the screen
 //     // Reading the core again costs 0.05 a step and a note 1.25 once, so what most requests need is cheaper without `when`.
 //     ops: {

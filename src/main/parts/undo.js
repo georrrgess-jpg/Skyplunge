@@ -211,6 +211,7 @@ module.exports = (ctx) => {
         throw new Error(`${name} did not go back to the text from before, so I left it as it was`);
       } };
     },
+    office: async (step, how) => ctx.parts.office?.inside.office.way(step, how) || no(`I can’t reach “${step.title}” any more`),
     async setting(step, { redo }) {
       const [from, to] = redo ? [step.before, step.after] : [step.after, step.before];
       if (settings.get(step.name) !== from) return no('you have changed that setting since');
@@ -439,5 +440,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, watch, disk, back, where, takeBack, whatWasDone, settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, watch, disk, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };
