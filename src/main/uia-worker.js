@@ -282,6 +282,7 @@ function links(hwnd, words, most = 400) {
     const take = (el) => {
       const r = { name: readString(el, CACHED.Name), type: readInt(el, CACHED.ControlType), id: String(property(el, OWN_ID) || '').slice(0, 300), url: String(property(el, VALUE) || '').slice(0, 600) };
       if (!r.name) r.name = patternText(el, 200).trim();
+      if (!r.name) each(el, once('any text', () => isType(WORDS)), request('basics', BASICS), 3, (t) => (r.name = `${r.name} ${readString(t, CACHED.Name)}`.trim())); // a paragraph has no name of its own, only what is in it
       out.push(r);
     };
     each(root, condition, wanted, most, take);

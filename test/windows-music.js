@@ -4,7 +4,7 @@
 // playlists and a play button built like Spotify's. What this can't prove is Spotify itself.
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,8 +26,8 @@ const LISTS = `<!doctype html><title>Gym - playlist - Spotify</title><style>body
 <main><h1>Gym Heroes</h1><button id=p aria-label=Play>&#9654;</button></main>${PLAYER.replace('SONGS', "['Heavy Tone','Heavier Tone']")}
 <script>const p=document.getElementById('p');window.after=()=>p.setAttribute('aria-label','Pause');p.onclick=()=>a.paused?go(0):(a.pause(),p.setAttribute('aria-label','Play'))</script>`;
 
-module.exports = async ({ app, parts, settings, input, talk, wake, setTyping, browsers, windows }) => {
-  setTimeout(() => (console.log('FAIL  it took too long'), app.exit(1)), 200000);
+module.exports = async ({ app, parts, settings, input, uia, talk, wake, setTyping, browsers, windows }) => {
+  setTimeout(() => (console.log('FAIL  it took too long'), leave(1)), 200000);
   fs.mkdirSync(OUT, { recursive: true });
   let failed = 0;
   const check = (name, ok, info = '') => {
@@ -42,11 +42,19 @@ module.exports = async ({ app, parts, settings, input, talk, wake, setTyping, br
     }
     return null;
   };
+  const opened = [];
+  /** The browser that it started would keep the run open. */
+  const leave = (code) => {
+    for (const pid of opened) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    app.exit(code);
+  };
   const show = (name, html) => {
     const file = path.join(OUT, name);
     fs.writeFileSync(file, html);
     const edge = browsers.find('edge') || browsers.find('chrome');
-    spawn(edge.file, ['--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${path.join(OUT, 'edge-profile')}`, '--new-window', `file:///${file.replace(/\\/g, '/')}`], { detached: true, stdio: 'ignore' }).unref();
+    const child = spawn(edge.file, ['--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${path.join(OUT, 'edge-profile')}`, '--new-window', `file:///${file.replace(/\\/g, '/')}`], { detached: true, stdio: 'ignore' });
+    child.unref();
+    opened.push(child.pid);
   };
   const captions = [];
   talk.on('caption', (c) => c.text && c.kind !== 'clear' && captions.push(c.text));
@@ -111,6 +119,7 @@ module.exports = async ({ app, parts, settings, input, talk, wake, setTyping, br
       await until(async () => (list = await music.listed('Spotify'))?.length >= 2, 15000);
       const names = (list || []).map((x) => `${x.name} = ${x.link}`).join(', ');
       check('playlists are read off the page, by id and by address', /Gym Heroes = spotify:playlist:0+abc/.test(names) && /Quiet Evening = spotify:playlist:0+xyz/.test(names), `${names} after ${Date.now() - t} ms`);
+      if (names.split(',').length < 2) console.log('note  what leads somewhere:', JSON.stringify(await uia.links(input.listWindows().find((w) => /playlist - Spotify/.test(w.title)).id, ['playlist', ':collection'])).slice(0, 1500));
       t = Date.now();
       await music.listed('Spotify');
       console.log(`note  reading them again takes ${Date.now() - t} ms`);
@@ -130,5 +139,5 @@ module.exports = async ({ app, parts, settings, input, talk, wake, setTyping, br
     console.log('FAIL  an error:', e.stack);
   }
   console.log(failed ? `${failed} checks failed` : 'All music checks passed');
-  app.exit(failed ? 1 : 0);
+  leave(failed ? 1 : 0);
 };
