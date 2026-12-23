@@ -70,6 +70,7 @@ module.exports = async ({ check, parts, talk, input, eyes, backend }) => {
   const spotOf = (sel) => page(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   const goTo = async (sel) => {
     const [px, py] = await spotOf(sel);
+    await go(px - panel.rect.x - 14, py - panel.rect.y); // a hand arrives in more than one step, and what only shows under the mouse needs that
     await go(px - panel.rect.x, py - panel.rect.y);
   };
   const card = (title) => `.card[data-id="${list.items.find((t) => t.title === title).id}"]`;
