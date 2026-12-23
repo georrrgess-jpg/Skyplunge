@@ -55,6 +55,17 @@ function heart(img, w, h) {
   return [best(across, Math.max(1, Math.round(w * k))) * img.naturalWidth, best(down, Math.max(1, Math.round(h * k))) * img.naturalHeight];
 }
 
+/** Takes off the strips of page that were caught at the edges: rows and columns of a single colour. */
+function trimmed({ data, width: w, height: h }) {
+  const b = { x0: 0, y0: 0, x1: w - 1, y1: h - 1 }, most = Math.round(Math.max(w, h) * 0.06);
+  const flat = (i, step, n) => { for (let k = 1; k < n; k++) for (let c = 0; c < 3; c++) if (Math.abs(data[(i + k * step) * 4 + c] - data[i * 4 + c]) > 5) return false; return true; };
+  for (let k = 0; k < most && b.x1 - b.x0 > 40 && flat(b.y0 * w + b.x0, w, b.y1 - b.y0); k++) b.x0++;
+  for (let k = 0; k < most && b.x1 - b.x0 > 40 && flat(b.y0 * w + b.x1, w, b.y1 - b.y0); k++) b.x1--;
+  for (let k = 0; k < most && b.y1 - b.y0 > 40 && flat(b.y0 * w + b.x0, 1, b.x1 - b.x0); k++) b.y0++;
+  for (let k = 0; k < most && b.y1 - b.y0 > 40 && flat(b.y1 * w + b.x0, 1, b.x1 - b.x0); k++) b.y1--;
+  return { x: b.x0, y: b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 };
+}
+
 /** Pages and programs are flat areas with text on them; a picture has other shades at every step. */
 function photoIn(img, area, pointer) {
   const W = img.naturalWidth, H = img.naturalHeight, ax = area.x * W, ay = area.y * H, aw = area.w * W, ah = area.h * H, step = Math.max(6, Math.round(Math.max(aw, ah) / 130)), cols = Math.floor(aw / step), rows = Math.floor(ah / step), fine = 4;
@@ -202,7 +213,9 @@ const DO = {
     if (!box) return null;
     const [c, x] = sheet(box.w, box.h);
     x.drawImage(img, -box.x, -box.y);
-    return url(c);
+    const at = trimmed(x.getImageData(0, 0, c.width, c.height)), [cut, y] = sheet(at.w, at.h);
+    y.drawImage(c, -at.x, -at.y);
+    return url(cut);
   },
   async effect({ src, name, amount = 1 }) {
     const img = await open(src), W = img.naturalWidth, H = img.naturalHeight;

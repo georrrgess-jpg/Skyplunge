@@ -120,7 +120,8 @@ function fromReference(text) {
   if (!(m = HAND.exec(t))) return null;
   const verb = m[1].split(' ')[0], made = /^(?:make|do|create) an? (.+?) (?:of|from)$/.exec(m[1])?.[1], { rest, how } = manner(m[2]);
   if (OTHER_PROGRAM.test(rest) || OTHER_PROGRAM.test(t.replace(/\bpaint\b/g, ''))) return null;
-  const source = sourceOf(rest);
+  // "Redraw it in pencil" with nothing of his on the board is about theirs.
+  const source = rest === 'it' && (how.medium || /^(?:redraw|trace|replicate)$/.test(verb)) ? { kind: 'pointed', bare: true } : sourceOf(rest);
   if (source) {
     if (source.vague && !how.medium && !how.hand && !how.paint && !/^(?:replicate|recreate|reproduce|redraw|trace|sketch)/.test(verb)) return null;
     // "Copy this picture" is for the clipboard. By hand, or a drawing: then it is for the pencil.

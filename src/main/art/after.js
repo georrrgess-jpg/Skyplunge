@@ -71,6 +71,7 @@ const methods = {
       const pixels = await this.easel.read({ src: ref.image, most: SHARP }), c = this.sheet(ref.name, how.medium, pixels);
       if (halt.aborted) throw stop();
       if (same && this.board.current()?.id === this.now?.id) job.id = this.now.id;
+      if (job.id && this.aside) this.show(); // two pictures side by side have another shape
       this.wait(job, c, 'Looking at it closely', ref.image);
       onBegin(c);
       const drawing = await this.trace(pixels, { after: true, ...how });
@@ -171,6 +172,7 @@ const methods = {
     const shown = image || (await this.easel.compare({ left: v.ref.image, right: v.image }));
     if (this.now !== now) return { ok: true, text: '' };
     now.touched = Date.now();
+    this.aside = true;
     this.board.show({ id: now.id, kind: 'picture', title, image: shown, waiting: null, actions: [{ id: 'backto', label: 'Back to the drawing' }, { id: 'detail', label: 'Closer to it' }] });
     return { ok: true, text: '', note: `${title} is on the board.` };
   },

@@ -4,7 +4,7 @@
 const path = require('path');
 const { ImageMaker } = require('../art/images');
 const { Studio } = require('../art/studio');
-const { Sources } = require('../art/sources');
+const { Sources, kindOf } = require('../art/sources');
 const desktop = require('../art/desktop');
 
 const IDLE_MS = 90e3; // the easel and the tracer go away when nobody draws
@@ -125,7 +125,22 @@ module.exports = (ctx) => {
     budget: () => settings.get('budget'),
     kept: { get: () => settings.get('wallpaper'), set: (wallpaper) => settings.set({ wallpaper }) },
   });
-  setImmediate(() => ctx.parts.canvas?.onAction?.((a) => heard.forEach((fn) => fn(a))));
+  /** A picture let go over his bar or his board. The bytes say what it is, not the page. */
+  function dropped({ name, image } = {}) {
+    const bytes = Buffer.from(String(image || '').split(';base64,')[1] || '', 'base64'), kind = kindOf(bytes), called = String(name || '').replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 80) || 'your picture';
+    if (!kind) return talk.emit('caption', { kind: 'done', text: `I can’t open ${called} as a picture. A JPG or PNG up to 40 MB works.`, voice: '' });
+    try {
+      studio.given({ image: `data:image/${kind};base64,${bytes.toString('base64')}`, name: called });
+      talk.emit('caption', { kind: 'done', text: 'Nice one. Shall I draw it?', voice: '' });
+    } catch (e) {
+      console.error('Dropped picture:', e.message);
+    }
+  }
+  ctx.listen(() => ctx.windows?.().island, 'island:dropped', dropped);
+  setImmediate(() => {
+    ctx.parts.canvas?.onAction?.((a) => heard.forEach((fn) => fn(a)));
+    ctx.parts.canvas?.listen?.('dropped', dropped);
+  });
   agent.studio = studio;
   talk.use?.(studio.skill());
   ctx.onQuit?.(() => {

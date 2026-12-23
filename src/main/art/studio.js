@@ -149,6 +149,7 @@ class Studio {
   show() {
     const { now, version: v } = this;
     now.touched = Date.now();
+    this.aside = false;
     if (now.loose) return this.lay(v);
     this.board.show({ id: now.id, kind: 'picture', title: v.c.title, source: `picture ${v.c.wish}`, image: v.image, waiting: null, actions: this.ideas().map(({ id, label }) => ({ id, label })) });
   }
