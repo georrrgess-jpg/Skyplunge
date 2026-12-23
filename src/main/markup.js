@@ -69,6 +69,42 @@ function toRich(source) {
   return { html: html.join(''), text: text.join('\n') };
 }
 
+const UNESCAPE = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };
+/** A line as { text, marks: [{ from, to, b, i, code, href }] }, for programs that take text and its look one after the other. */
+function toMarks(line) {
+  const open = [], marks = [];
+  let text = '';
+  for (const [, tag, letters] of inline(line).matchAll(/(<[^>]*>)|([^<]+)/g)) {
+    if (letters) text += letters.replace(/&(?:amp|lt|gt|quot);/g, (e) => UNESCAPE[e]);
+    else if (tag[1] === '/') {
+      const m = open.pop();
+      if (m && text.length > m.from) marks.push({ ...m, to: text.length });
+    } else open.push({ from: text.length, ...(/^<a href="(.*)">$/.test(tag) ? { href: /"(.*)"/.exec(tag)[1].replace(/&amp;/g, '&') } : { [tag.slice(1, -1)]: true }) });
+  }
+  return { text, marks };
+}
+
+/** The same source as toRich takes, as paragraphs and tables: [{ kind: 'p' | 'h' | 'li' | 'quote' | 'hr' | 'table', text, marks, level, tag, first, rows, head }] */
+function toBlocks(source) {
+  const out = [], lines = source.replace(/\r/g, '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], item = ITEM.exec(line), h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line), last = out.at(-1);
+    if (item) {
+      const level = Math.floor(item[1].replace(/\t/g, '  ').length / 2) + 1, tag = item[2] ? 'ul' : 'ol';
+      out.push({ kind: 'li', tag, level, first: !(last?.kind === 'li' && (last.tag === tag || level > 1)), ...toMarks(item[4]) });
+    } else if (/^\s*\|.*\|\s*$/.test(line)) {
+      const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
+      i--;
+      out.push({ kind: 'table', head: rows.length > 1 && RULE.test(rows[1]), rows: rows.filter((r) => !RULE.test(r)).map((r) => cells(r).map((c) => plainInline(c).replace(/[\t\n]/g, ' '))) });
+    } else if (h) out.push({ kind: 'h', level: h[1].length, ...toMarks(h[2]) });
+    else if (/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)) out.push({ kind: 'hr', text: '', marks: [] });
+    else if (/^>\s?/.test(line)) out.push({ kind: 'quote', ...toMarks(line.replace(/^>\s?/, '')) });
+    else if (line.trim()) out.push({ kind: 'p', ...toMarks(line) });
+  }
+  return out;
+}
+
 /** Rows for a spreadsheet: tabs between cells, or | when there are no tabs. */
 function toCells(source) {
   const rows = source.replace(/\r/g, '').replace(/\n+$/, '').split('\n').filter((r) => !(r.includes('|') && RULE.test(r)));
@@ -80,4 +116,4 @@ const COLUMNS = /^(?:\$?[a-z]{1,3}:\$?[a-z]{1,3}|\$?\d{1,7}:\$?\d{1,7})$/i; // B
 const isRange = (s) => RANGE.test(s) || COLUMNS.test(s);
 const isCell = (s) => RANGE.test(s);
 
-module.exports = { toRich, toCells, isRange, isCell };
+module.exports = { toRich, toBlocks, toCells, isRange, isCell };
