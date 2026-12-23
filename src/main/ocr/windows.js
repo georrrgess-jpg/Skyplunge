@@ -75,7 +75,21 @@ function Engine($tag) {
   }
   return $engines[$tag]
 }
-function Letters($lines) { $n = 0; foreach ($l in $lines) { if ($l -ne 'L') { $n += ($l.Split([char]9)[5] -replace '[^\\p{L}\\p{N}]', '').Length } }; return $n }
+# How much it looks like a language. Upside down there are letters as well, but signs in the middle of the words
+# and none of the little words that every page is full of.
+$little = @{}
+foreach ($w in 'the of and to in is for on with that are this you be or not it at der die das und ist mit von den zu nicht ein eine le la les et est des une pour dans que el los las por con para una del il che di per non och att det som en het een van op je og er til'.Split(' ')) { $little[$w] = 1 }
+function Sense($lines, $tag) {
+  $good = 0; $all = 0; $known = 0; $words = 0
+  foreach ($l in $lines) {
+    if ($l -eq 'L') { continue }
+    $w = $l.Split([char]9)[5]; $n = ($w -replace '[^\\p{L}\\p{N}]', '').Length
+    $all += $n; $words += 1
+    if ($w -cmatch '^[^\\p{L}\\p{N}]?(\\p{L}\\p{Ll}*|\\p{Lu}+|[\\p{Lo}\\p{M}]+|\\p{N}[\\p{N}.,:/-]*)[^\\p{L}\\p{N}]{0,2}$') { $good += $n }
+    if ($little.ContainsKey(($w -replace '[^\\p{L}]', '').ToLowerInvariant())) { $known += 1 }
+  }
+  return @{ letters = $all; score = $good + 12 * $known; doubt = ($all -lt 12) -or ($good -lt 0.8 * $all) -or ($words -gt 25 -and $tag -match '^(en|de|fr|es|it|pt|nl|sv|da|nb|no)\\b' -and $known -lt 0.06 * $words) }
+}
 
 # One picture. A part that is larger than the reader takes is read in strips that overlap a little,
 # since text that is made too small for it is lost.
@@ -177,13 +191,16 @@ while ($true) {
       } else { $stream = Open-File $path }
     }
     $best = Look $stream $rect $tag 'None'; $used = $tag
-    # Hardly anything: it may lie on its side, or be in the letters of another language.
-    if ($full -and (Letters $best.lines) -lt 12) {
+    # Hardly anything, or nothing that makes sense: it may lie on its side, or be in the letters of another language.
+    $sense = Sense $best.lines $tag
+    if ($full -and $sense.doubt) {
       $more = @(); foreach ($l in $tags) { if ($l -ne $tag) { $more += ,@($l, 'None') } }
       foreach ($way in 'Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees') { $more += ,@($tag, $way) }
       foreach ($m in ($more | Select-Object -First 6)) {
         $r = Look $stream $rect $m[0] $m[1]
-        if ((Letters $r.lines) -gt 2 * (Letters $best.lines) + 8) { $best = $r; $used = $m[0] }
+        $now = Sense $r.lines $m[0]
+        if ($now.score -gt 1.3 * $sense.score + 8) { $best = $r; $used = $m[0]; $sense = $now }
+        if (!$sense.doubt) { break }
       }
     }
     $out.WriteLine(('OK', $best.w, $best.h, $best.angle, $used, $pages) -join $tab)

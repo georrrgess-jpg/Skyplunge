@@ -46,8 +46,10 @@ jobs:
         run: |
           node node_modules/electron/install.js
           mkdir -p test-output
-          node_modules/electron/dist/electron.exe . 2>&1 | tee test-output/smoke.log
-          exit ${PIPESTATUS[0]}
+          # Not through a pipe: programs that the script opens would hold it, and the step would never end.
+          code=0; node_modules/electron/dist/electron.exe . > test-output/smoke.log 2>&1 || code=$?
+          cat test-output/smoke.log
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.script }}-output", path: test-output }

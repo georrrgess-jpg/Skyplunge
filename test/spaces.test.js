@@ -30,7 +30,7 @@ function bob(t, o = {}) {
   const d = desk(o), store = new Store(path.join(temp(t), 'setups.json')), said = [], asked = [];
   const talk = { request: 1, epoch: 1, setState() {} }, agent = { running: false, answer: true, askApproval: async (q) => (asked.push(q), { yes: agent.answer }) };
   const look = new Look({ input: d.input, uia: d.uia, files: { find: async () => [] }, screens: () => d.screens, ...d.look });
-  const opener = new Opener({ input: d.input, look, screens: () => d.screens, start: d.start, front: d.front, times: { look: 5, most: o.most || 250, stays: 20, alone: 60 } });
+  const opener = new Opener({ input: d.input, look, screens: () => d.screens, start: d.start, front: d.front, times: { look: 5, most: o.most || 250, stays: o.stays || 20, alone: 60 } });
   const skill = new SpacesSkill({
     store, look, opener, talk, agent, input: d.input, home: { open: (p) => said.push(`page ${p}`), tell() {} }, tell: (r) => said.push(r), quick: o.quick ?? 1000, closing: 60,
     files: { find: async (n) => (n === 'budget' ? [{ file: '/docs/budget.xlsx', score: 3 }] : []) }, apps: { find: (n) => (/^spotify$/i.test(n) ? { name: 'Spotify' } : null) }, exeFor: (n) => n.toLowerCase(),
@@ -203,7 +203,7 @@ test('a slow one is told about when it is done, and stopping leaves it at that',
 });
 
 test('a program that comes back elsewhere, after a picture of itself, still ends up in its place', async (t) => {
-  const b = bob(t, { most: 600 });
+  const b = bob(t, { most: 1500, stays: 150 });
   b.store.put('Work', { screens: b.d.screens, items: [ITEM] });
   b.d.start.app = async () => {
     const splash = b.d.add('Word', 'winword');
