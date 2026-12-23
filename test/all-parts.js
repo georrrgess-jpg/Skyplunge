@@ -55,6 +55,7 @@ async function everyone(t, options) {
   Object.assign(ctx.clipboard, { readText: async () => '' });
   const add = (n, more) => ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
+  add('browsers');
   add('connections');
   add('explain');
   add('library');

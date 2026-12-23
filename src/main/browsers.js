@@ -58,7 +58,7 @@ function namedIn(text) {
   const use = m ? m.slice(1).find(Boolean).toLowerCase() : null;
   if (use && use === not) not = null;
   const only = (use || not) && plain.toLowerCase().replace(new RegExp(NAMES, 'gi'), ' ').split(/[^a-z']+/).filter(Boolean).every((w) => ABOUT_IT.has(w));
-  const lasting = LASTING.test(plain) || (only && (/^(?:(?:please|bob|hey|no|ok|okay|just|i said|i want you to|you should|can you|could you) )*use\b/i.test(plain) || /\bi (?:only |just )?(?:use|prefer)\b/i.test(plain) || !!not));
+  const lasting = LASTING.test(plain) || (only && (/^(?:(?:please|bob|hey|no|ok|okay|just|i said|i want you to|you should|can you|could you)[ ,.!]+)*use\b/i.test(plain) || /\bi (?:only |just )?(?:use|prefer)\b/i.test(plain) || !!not));
   return { use, not, lasting: !!lasting, only: !!only };
 }
 
