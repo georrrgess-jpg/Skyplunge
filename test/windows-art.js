@@ -155,13 +155,20 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         const reports = [], hear = agent.outside.hear;
         agent.outside.hear = function (r) { reports.push(r); return hear.apply(this, arguments); };
         t = Date.now();
+        const steps = [], since = () => `${((Date.now() - t) / 1000).toFixed(1)}`, { click, stroke } = input, { findNamed } = agent, { mark } = easel;
+        let run = 0;
+        input.click = function (x, y) { steps.push(`${since()} after ${run} lines: press ${x},${y}`); run = 0; return click.apply(this, arguments); };
+        input.stroke = function () { run++; return stroke.apply(this, arguments); };
+        agent.findNamed = async function (names) { const hit = await findNamed.apply(this, arguments); steps.push(`${since()} look for ${names}: ${hit ? `${hit.name || ''} ${hit.x},${hit.y}` : 'none'}`); return hit; };
+        easel.mark = async function () { const m = await mark.apply(this, arguments); steps.push(`${since()} sees ${m}`); return m; };
         script.push(`canvas ${box.join(' ')} draw it +copied\ndone There it is.\n`);
         talk.submit('scripted test request about the copied picture');
         await sleep(100);
         await settled();
         const full = await ink(), p = await easel.read({ src: (await eyes.grab()).dataUrl, most: 4096 }), hues = {};
-        for (let v = box[1]; v < box[3]; v += 2) for (let u = box[0]; u < box[2]; u += 2) { const i = (v * p.width + u) * 4, c = [...p.data.slice(i, i + 3)]; if (Math.max(...c) - Math.min(...c) > 60) { const h = c.indexOf(Math.max(...c)) + (c[1] > c[0] * 0.6 ? 'y' : 'n'); hues[h] = (hues[h] || 0) + 4; } }
-        check('and in its colours', Object.values(hues).filter((n) => n > 400).length > 1, JSON.stringify(hues));
+        for (let v = box[1]; v < box[3]; v += 2) for (let u = box[0]; u < box[2]; u += 2) { const i = (v * p.width + u) * 4, c = [...p.data.slice(i, i + 3)]; if (Math.min(...c) < 245) { const h = c.map((n) => Math.round(n / 32)).join('-'); hues[h] = (hues[h] || 0) + 4; } }
+        for (const line of steps) console.log(`note  ${line}`);
+        check('and in its colours', Object.entries(hues).filter(([h, n]) => n > 300 && Math.max(...h.split('-')) - Math.min(...h.split('-')) > 1).length > 2, JSON.stringify(Object.entries(hues).sort((a, b) => b[1] - a[1]).slice(0, 14)));
         await photo('art-paint-reference');
         check('draws a copied picture in Paint', full > empty + 0.05 && Date.now() - t < 150000, `${(full * 100).toFixed(1)}% covered in ${Math.round((Date.now() - t) / 1000)} s. ${reports.join(' / ')}`);
       }
