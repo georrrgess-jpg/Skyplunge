@@ -179,6 +179,15 @@ test('administrator programs and boxes of one size are told as they are', async 
   assert.equal(at(2).monitor.id, '12');
 });
 
+test('a window that is still busy opening is not sent back to where it was', async () => {
+  const { mover, monitors, input } = bench([win(1, 'a', 'a', { x: 10, y: 900, w: 800, h: 600 })]);
+  const asked = [];
+  input.putWindow = async (id, at) => asked.push(at); // it will do as told, but later
+  await mover.put([{ id: 1, name: 'File Explorer', to: monitors.resolve({ by: 'main' }), spot: 'left' }]);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].x, 0);
+});
+
 test('swap, everything to one monitor, and all of it back', async () => {
   const A = { x: 0, y: 0, w: 900, h: 700 }, B = { x: -1900, y: 300, w: 800, h: 600 };
   const { mover, monitors, at } = bench([win(1, 'a', 'a', A, { front: true }), win(2, 'b', 'b', B)]);

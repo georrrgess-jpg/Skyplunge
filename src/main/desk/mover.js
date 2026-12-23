@@ -71,7 +71,8 @@ class Mover {
     const got = input.frame?.(id) || input.placement(id), to = this.monitors.of(goal);
     if (!got || near(got, goal)) return {};
     const back = layout.inside(got, to.work);
-    if (!near(back, got)) await input.putWindow(id, { state: 'normal', ...back });
+    // One that has not stirred at all has not heard yet, and will still go there. It must not be sent back.
+    if (!near(back, got) && !near(got, old)) await input.putWindow(id, { state: 'normal', ...back });
     return { fixed: Math.abs(got.w - old.w) <= NEAR && Math.abs(got.h - old.h) <= NEAR && !near({ ...got, x: 0, y: 0 }, { ...goal, x: 0, y: 0 }), larger: smaller(goal, got) };
   }
 

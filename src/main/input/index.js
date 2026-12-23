@@ -387,6 +387,9 @@ class Input extends EventEmitter {
         if (!backend.setFrame(id, want)) return false;
         for (const end = Date.now() + 160; Date.now() < end && !near(backend.frame(id)); ) await sleep(15);
       }
+      // One that is still busy opening hears of it later. To ask it for more before that would only confuse it.
+      const waits = () => { const at = backend.frame(id); return at && size && ['x', 'y', 'w', 'h'].every((k) => at[k] === size[k]) && !near(at); };
+      for (const end = Date.now() + 2000; Date.now() < end && waits(); ) await sleep(30);
     }
     if (state !== 'normal') backend.setState(id, state);
     else this.stays(id, want);
@@ -398,11 +401,12 @@ class Input extends EventEmitter {
     const at = this.frame(id), turn = {}, user = this.lastUserAt;
     this.moved[id] = turn;
     if (!at) return;
-    setTimeout(() => {
-      if (this.moved[id] !== turn) return; // it has been sent somewhere else since
-      const now = this.frame(id);
-      if (now && !same(now, at) && this.lastUserAt === user && this.placement(id)?.state === 'normal') backend.setFrame(id, want);
-    }, 400).unref?.();
+    for (const ms of [250, 600, 1100]) {
+      setTimeout(() => {
+        if (this.moved[id] !== turn || this.lastUserAt !== user) return; // it has been sent somewhere else since, or taken there by hand
+        if (!same(this.frame(id), at) && this.placement(id)?.state === 'normal') backend.setFrame(id, want);
+      }, ms).unref?.();
+    }
   }
   focusWindow(id) {
     if (this.share?.quietly(id)) return true;
