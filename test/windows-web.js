@@ -113,19 +113,23 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     await talk.submit('Open YouTube in Chrome.');
     ok = await until(() => /youtube/i.test(front()?.title || ''), 12000);
     check('gets past an open profile screen', ok, `${Date.now() - t} ms, front: ${front()?.title}`);
-    const state = () => {
+    const state = async () => {
       const ask = 'Get-CimInstance Win32_Process | Where-Object { $_.Name -match "chrome|setup|updater" } | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToString("HH:mm:ss")) $($_.CommandLine)" }; Get-ChildItem "C:\\Program Files\\Google\\Chrome\\Application" -Name';
       const programs = execFileSync('powershell', ['-NoProfile', '-Command', ask]).toString().split(/\r?\n/).filter((l) => l && !/--type=/.test(l)).map((l) => l.slice(0, 260));
+      const id = input.foreground();
+      console.log(`note  in front: ${JSON.stringify({ id, title: id && input.windowInfo(id), exe: id && input.exeOfWindow?.(id) })}`);
+      const seen = require('electron').nativeImage.createFromBuffer(await eyes.full()).resize({ width: 640 });
+      console.log(`PIC ${seen.toJPEG(45).toString('base64')}`);
       console.log(`note  ${JSON.stringify({ now: new Date().toISOString(), report: agent.lastReport, captions: captions.slice?.(-4), windows: input.listWindows(), programs })}`);
     };
-    if (!ok) state();
+    if (!ok) await state();
     await photo('past-profiles');
     await closeChrome();
     t = Date.now();
     await run('open www.wikipedia.org in chrome\ndone Open.\n');
     ok = await until(() => /wikipedia/i.test(front()?.title || ''), 12000);
     check('the model reaches a page in a named browser', ok, `${Date.now() - t} ms, front: ${front()?.title}`);
-    if (!ok) state();
+    if (!ok) await state();
 
     // A wall on the page itself
     const file = path.join(OUT, 'wall.html');
