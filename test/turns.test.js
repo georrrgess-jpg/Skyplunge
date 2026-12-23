@@ -8,9 +8,9 @@ const block = new Float32Array(768), MS = 32;
 
 /** @returns say(ms, p, { over, loud }) and what became of it: the ends in ms, and whether they counted */
 async function mouth() {
-  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [] };
+  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [], firm: 0 };
   let at = 0;
-  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid) => out.ends.push({ at, valid }) });
+  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid) => out.ends.push({ at, valid }), firm: () => out.firm++ });
   const say = (ms, p, { over = false, loud = p > 0.5 ? 0.1 : 0.001 } = {}) => {
     for (const end = at + ms; at < end; ) turns.hear(block, p, over, ((at += MS), loud));
   };
@@ -34,6 +34,15 @@ test('a knock or a cough is no request', async () => {
   say(120, 0.9);
   say(1000, 0.02);
   assert.deepEqual(out.ends.map((e) => e.valid), [false]);
+});
+
+test('only a voice that goes on is more than an “uh-huh”', async () => {
+  const { out, say } = await mouth();
+  say(400, 0.95, { over: true });
+  say(1000, 0.02);
+  assert.deepEqual([out.starts, out.firm], [1, 0]);
+  say(800, 0.95, { over: true });
+  assert.deepEqual([out.starts, out.firm], [2, 1], 'and it is said once');
 });
 
 test('whoever was cut off is given longer, and he forgets it again once that no longer happens', async () => {

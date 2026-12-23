@@ -123,6 +123,7 @@ function phone(ws, send, line, req) {
       else if (s.delegation?.type !== 'client' || !(s.delegation.acknowledgement_delay_ms <= 800)) wrong('invalid_value', 'Bad delegation.', 'session.delegation', id);
       else {
         return void setTimeout(() => {
+          if (ending) return; // they have hung up already
           started = true;
           call.openedAt = Date.now();
           emit('session.started', { client_event_id: id, session: { id: 'live_1', status: 'active', expires_at: Math.round(Date.now() / 1000) + 3600 } });

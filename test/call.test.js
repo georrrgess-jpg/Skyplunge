@@ -154,6 +154,32 @@ test('a correction during a job reaches it at once', async (t) => {
   assert.match(r.lastText(), /make it Tuesday/);
 });
 
+test('what he did was wrong: that goes to the brain as well, whatever the voice says to it', async (t) => {
+  const r = await bench(t);
+  await r.speak('Open Chrome.');
+  await r.until(() => r.launched().length === 1);
+  await sleep(1500);
+  r.line.replies.push('Oh, sorry about that.');
+  const asked = [];
+  r.talk.on('asked', (text) => asked.push(text));
+  await r.speak('No I meant the other one');
+  await r.until(() => asked.length === 1, 'the correction', 2500);
+  assert.match(asked[0], /the other one/);
+});
+
+test('called by something like his name, no line is opened', async (t) => {
+  const r = await bench(t);
+  r.talk.gate = () => null;
+  await r.speak('Hey Rob open the window');
+  await sleep(600);
+  assert.equal(r.line.calls.length, 0);
+  r.talk.gate = (text) => text.replace(/^Hey Bob,? ?/, '') || null;
+  setTimeout(() => (r.talk.gate = null), 900);
+  await r.speak('Hey Bob what do you think of jazz');
+  await r.until(() => r.line.calls.length === 1);
+  await r.until(() => r.now().loudMs > 1200, 'what he had kept');
+});
+
 test('stop stops everything, and he does not talk on', async (t) => {
   const r = await bench(t);
   r.line.replies.push({ say: 'This is a very long story that goes on and on and on and on, and then some more of it, and more.', through: true });
@@ -269,6 +295,7 @@ test('the day’s money: a word before it runs out, then the quick way', async (
   await r.speak('Open Chrome.');
   await r.until(() => r.launched().length === 1);
   assert.equal(r.line.calls.length, length);
+  assert.equal(r.seen.filter((c) => /for today\. I’m still here/.test(c.text)).length, 1);
   assert.ok(JSON.parse(fs.readFileSync(path.join(r.dir, 'talk.json'))).usd >= 0.999);
 });
 

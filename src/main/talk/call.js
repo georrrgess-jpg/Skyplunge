@@ -37,12 +37,18 @@ const PRE = 6, BURST_MS = 30; // blocks from before the voice that need not be s
 const FAINT = 60; // loudness of sound that is none
 const PAUSE_BYTES = 500 * BYTES_PER_MS;
 const PROGRESS_MS = 5000;
+const LAST_USD = PER_MINUTE / 4; // too little of the day's money to begin, or go on, with
+const STALE_MS = 3000; // a request of the voice without any words for it
+const FOREVER_MS = 60e3; // of quiet, whatever seems to be going on
 const REST_MS = [20e3, 60e3, 5 * 60e3]; // after a line that failed, before the next one is tried
 
 /** "Uh-huh", "yeah", a laugh: they are listening, and he can go on. Their beginnings as well, as words come in pieces. */
 const LISTENING = /^(?:(?:u+h*|u+h+[ -]?h+u+h*|m+|m+[ -]?h+m*|h+m+|a+h*|o+h*|wow|yeah|yea|yep|yup|yes|right|okay|ok|k|sure|true|i see|i know|got it|gotcha|cool|nice|great|good|ha(?:ha)*|hehe|wow|really|exactly|of course|go on|interesting|alright|all right)[\s,.!?…-]*)+$/i;
 /** They have thought of something else, or add to it. */
 const CHANGES = /^(?:(?:oh|uh|um|and|but|hey|bob|okay|ok|please|hmm)[\s,.]+)*(?:actually|no\b|wait|instead|not\b|don'?t|make (?:it|that|them)|change (?:it|that)|rather|sorry|i (?:meant|mean)|also|and\b|plus|with(?:out)?\b|use\b|only|just)/i;
+/** The same with nothing going on: it is about what he has just done, and that is for the brain, which also learns from it. */
+const CORRECTS = /^(?:(?:oh|uh|um|hey|bob|okay|ok|sorry|hmm)[\s,.]+)*(?:no\b|wait|instead|not (?:that|this|the)\b|that'?s not|i (?:meant|mean)\b|(?:actually[\s,]+)?make (?:it|that|them)\b|wrong\b|the other)/i;
+const CORRECT_MS = 120e3;
 const ORDER = new RegExp(`^(?:(?:hey|hi|ok|okay|so|and|then|um|uh|bob|please|now|also|actually|no|wait|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|let's|go ahead and|just|quickly|maybe)[,.!]?\\s+)*(?:${VERBS}|make|remind|play|pause|schedule|put|look up|figure out|work out|clean|organi[sz]e|fix|edit|continue|carry on)\\b`, 'i');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'");
@@ -114,7 +120,7 @@ class Call extends EventEmitter {
 
   /** May a line be opened right now? */
   may() {
-    return this.wanted() && Date.now() >= this.restUntil && this.allowance.left() > 0;
+    return this.wanted() && Date.now() >= this.restUntil && this.allowance.left() > LAST_USD;
   }
 
   /** Opens it if it is not there. What they say meanwhile is kept. */
@@ -262,7 +268,7 @@ class Call extends EventEmitter {
     const quiet = now - this.talkedAt, open = this.running();
     if (talk.muted ? quiet > 300 : !this.wanted()) return this.hangUp();
     // Between two sentences if that comes in time, and never over the limit.
-    if (allowance.left(open) <= 0 || (quiet > 300 && allowance.left(open + PER_MINUTE / 4) <= 0)) {
+    if (allowance.left(open) <= 0 || (quiet > 300 && allowance.left(open) <= LAST_USD)) {
       this.hangUp();
       return this.emit('notice', { text: 'That’s all the natural conversation for today. I’m still here, and we go on the quick way.', aloud: true });
     }
@@ -271,7 +277,9 @@ class Call extends EventEmitter {
       const minutes = Math.max(1, Math.round(allowance.minutes(open)));
       this.emit('notice', { text: `We have about ${minutes === 1 ? 'a minute' : `${minutes} minutes`} of natural conversation left for today. After that we go on the quick way.`, aloud: true });
     }
-    const busy = this.held || this.owed.length || this.pending || talk.held || talk.spoken.length;
+    // What is waited for may never come, and waiting costs as much as talking.
+    if (this.pending && quiet > STALE_MS && !talk.held && !talk.spoken.length) this.pending = '';
+    const busy = quiet < FOREVER_MS && (this.held || this.owed.length || this.pending || talk.held || talk.spoken.length);
     if (!busy && quiet > (talk.asked ? IDLE_ASKED_MS : IDLE_MS)) return this.hangUp();
     this.show();
   }
@@ -401,7 +409,8 @@ class Call extends EventEmitter {
     const { held, talk } = this;
     if (!held || talk.speaking || talk.spoken.length) return; // the rest is on its way
     if (this.pending) return this.release(this.pending);
-    const order = !held.idle && ordering(held.text);
+    const about = this.last && !this.last.answered && Date.now() - this.last.at < CORRECT_MS;
+    const order = !held.idle && (ordering(held.text) || (about && CORRECTS.test(straight(held.text))));
     this.wait(order ? ORDER_MS : TALK_MS, () => {
       if (this.held !== held) return;
       // He is answering it. That is settled when he has finished, see settle().
