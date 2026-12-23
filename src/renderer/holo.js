@@ -129,7 +129,7 @@ function meets() {
 let turnOf = 0;
 function lookAt() {
   const all = [...signOf];
-  if (!all.length || body.orbits || (body.row && now.apart > 0.5)) return;
+  if (!all.length || beneath()) return;
   const [x, s] = all[turnOf++ % all.length], places = [];
   if (x.p.shape === 'dots' || x.p.jet || x.p.four) return void ((s.seen = true), (s.touch = null));
   if (s.touch) places.push(body.root.localToWorld(v.copy(s.touch).add(x.shift)).clone());
@@ -154,9 +154,11 @@ function lookAt() {
   if (++s.missed > 4) (s.seen = false), (s.touch = null);
 }
 
+/** Whether each name stands under its own thing: apart in a row, or going round. */
+const beneath = () => !!(body.orbits || (body.row && now.apart > 0.5));
 function seat(x) {
   const s = signOf.get(x);
-  if (s?.touch && !x.p.crank && !x.p.spin) {
+  if (s?.touch && !beneath() && !x.p.crank && !x.p.spin) {
     const to = body.root.localToWorld(v.copy(s.touch).add(x.shift));
     s.spot = s.spot ? s.spot.lerp(to, 0.25) : to.clone();
     v.copy(s.spot);
@@ -166,7 +168,7 @@ function seat(x) {
 }
 
 function letter() {
-  const shown = performance.now() - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = body.orbits || (body.row && now.apart > 0.5);
+  const shown = performance.now() - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
   const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
   for (const [x, s] of all) {
     const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || x.hold.scale.x < 0.9 || (!near && !on && !s.seen);
