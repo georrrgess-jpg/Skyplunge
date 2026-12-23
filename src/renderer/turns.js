@@ -14,9 +14,9 @@ const BARGE_AT = 0.85, BARGE_HITS = 7;
 // Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
 const SHORT = 50, SOON = 8, LATER = 12; // ~1.6 s, ~260 ms, ~380 ms
 // Somebody who pauses gets as long a pause again, and a little more.
-const PAUSE = 4, AND_MORE = 5, LONGEST = 22;
+const PAUSE = 4, AND_MORE = 3, LONGEST = 22;
 // Whoever goes on right after he took them to be done was cut off. Then he waits longer, until that stops happening.
-const GOES_ON = 26, CUT_OFF = 4, MOST = 10, CALMS = 1;
+const GOES_ON = 26, CUT_OFF = 5, MOST = 10, CALMS = 1;
 // A television goes on when they are done, but it is not as loud as they were.
 const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks longer that takes to end a turn
 const SMOOTH = 0.35, SINKS = 0.992;

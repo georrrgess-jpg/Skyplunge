@@ -62,7 +62,7 @@ test('somebody who pauses for thought may pause as long again', async () => {
   say(2000, 0.9);
   say(350, 0.02);
   say(1500, 0.9);
-  say(480, 0.02); // longer than he gives anybody else
+  say(400, 0.02); // longer than he gives anybody else
   say(900, 0.9);
   say(1500, 0.02);
   assert.equal(out.starts, 1);
