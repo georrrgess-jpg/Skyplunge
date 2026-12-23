@@ -19,6 +19,9 @@ const NO = {
 const CARD = { explain: 'Explained', 'sum up': 'In short', mean: 'What it means', define: 'Definition', true: 'Is it true?', tone: 'What I think', tongue: 'The language', translate: 'Translation' };
 const same = (a, b) => squash(a) === squash(b);
 
+/** What it was like before has to be known before it is changed, which some changes are quick enough to overtake. */
+const soon = (before) => Promise.race([before, new Promise((r) => setTimeout(r, 400))]);
+
 class Lane {
   /** @param deps { talk, agent, selected, writer, reader, card, copy(text, html), undo: () => the journal and watch of ../parts/undo or null } */
   constructor(deps) {
@@ -131,6 +134,7 @@ class Lane {
     if (out === undefined || signal.aborted) return true;
     if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
     if (out.trim() === source) return { answer: 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
+    await soon(before);
     const last = { s, old: s.text, source, rich, out, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
     return this.land(last, signal);
   }
@@ -336,6 +340,7 @@ class Lane {
     if (!last || last.inPlace) return { answer: 'I don’t have a place for it any more. Copy it instead.' };
     return this.during(async (signal) => {
       const s = { ...last.s, editable: last.s.editable !== false }, put = fit(s, last.out, last), before = this.mark(s.win);
+      await soon(before);
       if (put && (await this.selected.replace(s, put, { since: last.s.since, signal }))) {
         Object.assign(last, { now: put.now, before });
         this.landed(last);

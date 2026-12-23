@@ -27,7 +27,7 @@ Ann</textarea>
 <p id="only">The undersigned shall be liable jointly and severally for the whole amount.</p>
 <input id="pw" type="password" value="hunter2" aria-label="Password">
 <script>
-const tell=()=>document.title='Form '+JSON.stringify({box:box.value.split('\\n')[2],rich:rich.children[1]?.innerHTML,lines:box.value.split('\\n').length});
+const tell=()=>document.title='Form '+JSON.stringify({box:box.value.split('\\n')[2],rich:[...rich.children].slice(1).map((c)=>c.innerHTML).join(' ').replace(/ (?:style|class)="[^"]*"/g,'').replace(/<\\/?span>/g,''),lines:box.value.split('\\n').length});
 const range=(n)=>{const r=document.createRange();r.selectNodeContents(n);const s=getSelection();s.removeAllRanges();s.addRange(r)};
 addEventListener('keydown',(e)=>{
   if(e.key==='F7'){box.focus();const i=box.value.indexOf('\\n\\n')+2;box.setSelectionRange(i,box.value.indexOf('\\n',i))}
@@ -146,7 +146,11 @@ module.exports = async ({ app, input, uia, socket, agent, talk, wake, parts, bro
 
     await pick('f7');
     if (isWin) {
-      const s = await uia.selection(page.id);
+      // Chrome only starts to tell once it has been asked.
+      let s = null;
+      const t = Date.now();
+      await until(async () => (s = await uia.selection(page.id))?.known);
+      console.log(`note  Chrome tells after ${Date.now() - t} ms`);
       check('Windows tells what is selected in a text box of Chrome, and that it can be changed', s?.text.trim() === 'Send me the numbers now.' && s.readonly === false, JSON.stringify(s));
     }
     let said = await say('Make this friendlier', 'Could you send me the numbers when you have a moment?');

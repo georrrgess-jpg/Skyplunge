@@ -21,7 +21,7 @@ const CHROME = { id: 8, title: 'My form - Google Chrome', exe: 'chrome', front: 
 const LETTER = 'Dear Sam,\n\nSend me the numbers now. \n\nAnn';
 
 /** Bob with only this part, a program in front and a model that says `replies`. */
-async function desk(t, { win = NOTEPAD, replies = [], approval, ...about } = {}) {
+async function desk(t, { win = NOTEPAD, replies = [], approval, slow = 0, ...about } = {}) {
   const b = rig(t, { approval });
   await b.talk.start({ voice: false });
   b.input.windows = [win];
@@ -34,7 +34,7 @@ async function desk(t, { win = NOTEPAD, replies = [], approval, ...about } = {})
   const writer = new Writer({ socket: b.agent.socket, settings: b.agent.settings });
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
   const card = { shown: false, now: null, show(a) { this.shown = true; shown.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
-  const watch = { textOf: async () => `t${e.text}` };
+  const watch = { textOf: async () => (await new Promise((r) => setTimeout(r, slow)), `t${e.text}`) };
   const lane = new Lane({ talk: b.talk, agent: b.agent, selected, writer, reader, card, copy: async (text) => kept.push(text), undo: () => ({ journal, watch }) });
   b.talk.use({ order: 8, match: (x, a) => lane.control(x, a) });
   b.talk.use({ order: 16, match: (x, a) => lane.follow(x, a) });
@@ -483,4 +483,13 @@ test('with all his parts around, the sentences come here when something is selec
   for (const s of [...corpus.change, ...corpus.ask, ...corpus.read]) if ((await to(s)) === 'text') wrong.push(`nothing for ${s}`);
   assert.deepEqual(wrong, []);
   assert.ok(![...corpus.change, ...corpus.ask].some((s) => b.talk.understand(s).complete), 'none of them is the command of a program');
+});
+
+test('a change that takes no time is remembered too, where a program is slow to say what it was like before', async (t) => {
+  const b = await desk(t, { slow: 60 });
+  await b.ask('Put this in all caps');
+  await new Promise((r) => setTimeout(r, 450));
+  assert.match(b.e.text, /SEND ME THE NUMBERS NOW/);
+  const [step] = b.journal.jobs[0]?.steps || [];
+  assert.ok(step && step.before !== step.after && /Send me/.test(step.before));
 });
