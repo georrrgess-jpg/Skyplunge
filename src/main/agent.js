@@ -1831,6 +1831,8 @@ class Agent extends EventEmitter {
       const steady = this.steady(signal);
       await input.combo(['ctrl', 'shift', 't'], signal);
       await sleep(90);
+      await input.combo(['ctrl', 'a'], signal); // the address that stands there is not marked by itself
+      await sleep(30);
       return steady;
     };
     const steady = await (app === 'localc' ? plain() : this.openBox(['ctrl', 'g'], signal, { window: app === 'excel' })).catch((e) => {
