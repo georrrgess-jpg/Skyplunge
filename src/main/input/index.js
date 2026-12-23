@@ -239,7 +239,7 @@ class Input extends EventEmitter {
     keys.forEach((k) => backend.vkFor(k)); // reject unknown keys before pressing anything
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
-    this.share?.sure();
+    if (this.share) await this.share.sure(signal);
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
     await this.withMods(mods, async () => {
@@ -289,7 +289,7 @@ class Input extends EventEmitter {
     const chars = Array.from(text);
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
-      this.share?.sure();
+      if (this.share) await this.share.sure(signal);
       backend.typeChunk(chars.slice(i, i + 12).join(''));
       this.mark();
       await sleep(8);

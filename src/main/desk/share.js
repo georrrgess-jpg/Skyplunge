@@ -32,14 +32,14 @@ class Share {
 
   reset() {
     this.stop();
-    Object.assign(this, { home: 0, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, depth: 0 });
+    Object.assign(this, { home: 0, homeAt: null, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, depth: 0 });
   }
 
   /** While a job runs. */
   start() {
     this.reset();
     if (!this.on()) return;
-    this.work();
+    this.goes(this.raw.foreground());
     this.timer = setInterval(() => this.tick(), 50);
     this.timer.unref?.();
   }
@@ -58,7 +58,7 @@ class Share {
     return b && b.width > 0 ? this.displayAt({ x: b.x + b.width / 2, y: b.y + b.height / 2 }) : null;
   }
   isHis(display) {
-    return display === null || display === this.bobs();
+    return display === null || display === this.bobs() || display === this.homeAt;
   }
   alive(id) {
     return !!id && (this.raw.exists ? this.raw.exists(id) : this.raw.listWindows().some((w) => same(w.id, id)));
@@ -89,6 +89,19 @@ class Share {
     if (front && !this.isHis(this.monitorOf(front)) && this.raw.listWindows().some((w) => same(w.id, front))) this.theirs = front;
   }
 
+  /**
+   * Which window is in front, and whose it is. A press of theirs can fall into the same moment as one of his
+   * and go unnoticed, so it is the window that counts: one on their side that he has not gone to is theirs.
+   */
+  look() {
+    const front = this.raw.foreground();
+    if (!front || same(front, this.theirs) || same(front, this.home)) return front;
+    if (this.monitorOf(front) === this.bobs()) return this.held || this.now() - this.pressAt > PRESS_MS || !this.theirs ? (this.goes(front), front) : front;
+    const now = this.now();
+    if (now - Math.max(this.movedAt, this.pressAt) < LATELY_MS || (!this.held && !this.isHis(this.displayAt(this.raw.cursor())))) this.belongs(front);
+    return front;
+  }
+
   /** They have only come through his monitor on the way to theirs. */
   passed() {
     return this.active && this.movedAt >= (this.input.lastUserAt || 0) && this.movedAt > 0 && this.now() - this.hereAt > 1500;
@@ -102,7 +115,7 @@ class Share {
       return;
     }
     const front = this.raw.foreground();
-    if (this.now() - this.pressAt < PRESS_MS && !same(front, this.theirs)) this.belongs(front);
+    this.look();
     // Something of his came up in front of them, such as a program that he has started.
     if (this.theirs && !same(front, this.theirs) && this.isHis(this.monitorOf(front)) && this.now() - this.pressAt < LATELY_MS && this.now() - (this.input.injectedAt || 0) > LINGER_MS && this.alive(this.theirs) && !this.raw.menuOpen?.(front)) {
       this.home = front;
@@ -114,11 +127,8 @@ class Share {
   /** Bob's window when theirs is in front of it, or 0 when what is in front is the one. */
   work() {
     if (!this.active) return 0;
-    const front = this.raw.foreground();
-    if (this.held || !this.theirs || !same(front, this.theirs)) {
-      if (front) this.home = front;
-      return 0;
-    }
+    const front = this.look();
+    if (!this.theirs || !same(front, this.theirs)) return 0;
     if (this.alive(this.home) && !same(this.home, this.theirs)) return this.home;
     const his = this.raw.listWindows().find((w) => !w.minimized && !same(w.id, this.theirs) && this.isHis(this.monitorOf(w.id)));
     return (this.home = his?.id || 0);
@@ -133,9 +143,11 @@ class Share {
     this.raw.raise?.(id);
     return true;
   }
-  /** He goes to another window himself. */
+  /** He goes to another window himself. When it lies on their side, he works on both, and there is no side of theirs. */
   goes(id) {
     this.home = id;
+    const at = id ? this.monitorOf(id) : null;
+    this.homeAt = at === this.bobs() ? null : at;
     if (same(id, this.theirs)) this.theirs = 0;
   }
 
@@ -143,6 +155,7 @@ class Share {
   /** Whether mouse and keyboard are with the user on another monitor. */
   needed() {
     if (!this.active) return false;
+    this.look();
     return !this.isHis(this.displayAt(this.raw.cursor())) || (!!this.theirs && same(this.raw.foreground(), this.theirs));
   }
 
@@ -211,9 +224,16 @@ class Share {
     if (this.alive(held.window)) this.raw.focusWindow(held.window);
   }
 
-  /** They have taken their window back in the middle of it: no key may land in there. */
-  sure() {
-    if (this.held && this.theirs && same(this.raw.foreground(), this.theirs)) throw new Aborted('user');
+  /** Before every few keys: have they gone to their window in the middle of it? Then he waits and goes on where he was, and none of it lands in there. */
+  async sure(signal) {
+    while (this.active && (this.raw.buttonDown?.() || (same(this.look(), this.theirs) && this.theirs))) {
+      this.held = null;
+      this.movedAt = this.now();
+      if (this.raw.buttonDown?.()) {
+        await sleep(15);
+        if (signal?.aborted) throw new Aborted();
+      } else await this.take(signal);
+    }
   }
 
   /** For whatever uses the real mouse or keys. @param stay the pointer has to rest there for a moment */

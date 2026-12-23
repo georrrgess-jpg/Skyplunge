@@ -145,6 +145,24 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     await sleep(900);
     check('with nothing of his in theirs', /has hello$/i.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
 
+    // --- again and again into the middle of his typing ---
+    finished = 0;
+    raw.focusWindow(pad.id);
+    await sleep(500);
+    const long = Array.from({ length: 150 }, (_, i) => `number ${i} of many.`).join(' ');
+    script.push(`key ctrl+end\ntype ${long}\nkey ctrl+s\nwait 500\ndone Done.\n`);
+    talk.submit('write all the numbers into this document for me please');
+    await until(() => agent.running, 3000);
+    let clicks = 0;
+    for (let i = 0; i < 9 && agent.running; i++, clicks++) {
+      await hand.click(boxAt.x + i * 3, boxAt.y);
+      await sleep(330 + i * 37);
+    }
+    check('he gets through a long text all the same', await until(() => finished, 30000), `${clicks} clicks into theirs meanwhile`);
+    await sleep(900);
+    check('without losing a letter', read().includes(long), read().length);
+    check('and still not one of his is in theirs', /has hello$/i.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
+
     // --- on his side it is theirs at once ---
     finished = 0;
     raw.focusWindow(pad.id);

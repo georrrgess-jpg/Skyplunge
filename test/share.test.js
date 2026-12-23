@@ -141,13 +141,36 @@ test('he waits while they type, says so when it takes long, and can be stopped',
   await assert.rejects(gone);
 });
 
-test('typing stops when they take their window back', async (t) => {
+test('typing waits when they take their window back, and goes on where it was', async (t) => {
   const b = two(t);
   b.theirs();
   const long = b.input.type('x'.repeat(12 * 60), null);
   const back = setInterval(() => pc.log.filter((l) => /^type/.test(l)).length > 5 && ((pc.front = 2), clearInterval(back)), 4);
-  await assert.rejects(long);
+  await long;
+  assert.equal(pc.log.filter((l) => /^type/.test(l)).length, 60);
   assert.ok(!pc.log.some((l) => / in 2$/.test(l)), 'nothing was typed into theirs');
+});
+
+test('a click into theirs that nobody noticed, in the middle of his typing', async (t) => {
+  const b = two(t);
+  pc.at = { x: 1400, y: 300 };
+  b.input.noteUser({ ...pc.at }); // only the way there was seen
+  const long = b.input.type('x'.repeat(12 * 40), null);
+  const click = setInterval(() => pc.log.filter((l) => /^type/.test(l)).length > 5 && ((pc.front = 3), clearInterval(click)), 1);
+  await long;
+  assert.equal(pc.log.filter((l) => / in 1$/.test(l) && /^type/.test(l)).length, 40);
+  assert.ok(!pc.log.some((l) => / in 3$/.test(l)));
+  b.share.letGo();
+  await sleep(600);
+  assert.equal(pc.front, 3);
+});
+
+test('when he works in a window on their side, a hand there stops him', async (t) => {
+  const b = two(t);
+  b.input.focusWindow(2);
+  pc.at = { x: 1400, y: 300 };
+  b.input.noteUser({ ...pc.at });
+  assert.equal(b.users.length, 1);
 });
 
 test('a program of his that comes up in front of them goes back behind', async (t) => {
