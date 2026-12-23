@@ -300,6 +300,24 @@ test('a sign-in screen in front of a page is stepped past', async (t) => {
   assert.match(r.lastText(), /is in the way/);
 });
 
+test('a sign-in screen that is slow to be ready is waited for, and pressed again when the first press did nothing', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const show = (title) => (r.input.windows = [{ id: 1, title, exe: 'chrome', front: true }]);
+  show('Google Chrome');
+  r.uia.buttons = {};
+  const from = Date.now(), { click } = r.input;
+  let clicks = 0;
+  r.input.click = async (...a) => { await click(...a); if (++clicks === 2) show('YouTube - Google Chrome'); };
+  setTimeout(() => (r.uia.buttons = { 'Stay signed out': { x: 33, y: 9 } }), 1700);
+  r.say('open YouTube in Chrome');
+  for (let i = 0; i < 160 && clicks < 2; i++) await sleep(50);
+  assert.equal(clicks, 2, `after ${Date.now() - from} ms`);
+  await sleep(1300);
+  assert.equal(clicks, 2);
+  assert.equal(r.requests.length, 0, 'no need for the model');
+});
+
 test('the way past a sign-in screen is never a button that agrees to something', async (t) => {
   const r = rig(t);
   await r.talk.start();

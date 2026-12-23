@@ -197,10 +197,21 @@ const foreground = () => GetForegroundWindow();
 const exeOfWindow = (hwnd) => exeOf(pidOf(hwnd));
 const foregroundTitle = () => titleOf(GetForegroundWindow());
 
+/** The window that the user would say is in front. A bubble of Chrome's, such as “Restore pages?”, is a window without a name. */
+function inFront() {
+  let id = GetForegroundWindow();
+  for (let k = 0; k < 5 && !titleOf(id); k++) {
+    const owner = GetWindow(id, 4);
+    if (!owner || !Number(owner)) break;
+    id = owner;
+  }
+  return id;
+}
+
 function listWindows() {
   const self = GetCurrentProcessId();
   const out = [], pids = new Set();
-  const front = Number(GetForegroundWindow());
+  const front = Number(inFront());
   for (let h = GetTopWindow(0), i = 0; h && Number(h) !== 0 && i < 2000; h = GetWindow(h, 2), i++) {
     if (!IsWindowVisible(h)) continue;
     if (GetWindowLongW(h, -20) & 0x80) continue; // tool windows
@@ -217,7 +228,7 @@ function listWindows() {
 
 /** The window in front as listWindows() gives it, without going through all the others. */
 function frontWindow() {
-  const id = GetForegroundWindow(), title = titleOf(id), pid = pidOf(id);
+  const id = inFront(), title = titleOf(id), pid = pidOf(id);
   if (!title || title === 'Program Manager' || pid === GetCurrentProcessId() || GetWindowLongW(id, -20) & 0x80) return undefined;
   return { id, title, exe: exeOf(pid), minimized: false, front: true };
 }

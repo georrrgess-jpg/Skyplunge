@@ -711,8 +711,8 @@ class Session extends EventEmitter {
     const host = new URL(step.target).hostname.replace(/^www\./, '').split('.');
     const site = host.at(-2) === 'google' && host.length > 2 ? host[0].replace(/^mail$/, 'gmail') : host.reduce((a, b) => (b.length > a.length ? b : a));
     const front = () => this.input.listWindows().find((w) => w.front);
-    let blocked = 0, pressed = false;
-    for (const end = Date.now() + 7000; Date.now() < end; ) {
+    let blocked = 0, presses = 0, misses = 0; // such a screen can take seconds to be ready: Chrome's has its buttons late, and lets a press go by until then
+    for (const end = Date.now() + 9000; Date.now() < end; ) {
       await sleep(200);
       if (!current()) return;
       const w = front();
@@ -725,21 +725,22 @@ class Session extends EventEmitter {
         continue;
       }
       if (++blocked < 4) continue;
-      if (!pressed) {
-        pressed = true;
-        blocked = 0;
+      if (presses < 2 && misses < 4) {
         try {
           const hit = await this.agent.findNamed(WAY_OUT, signal, { tries: 2, exact: true }); // whole names only: "Skip", never "Skip trial and subscribe"
           if (!current()) return;
           await this.agent.vet(`Pressing “${hit.name}”`);
           if (!current()) return;
-          this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
+          if (!presses++) this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
+          blocked = 0;
           await this.input.click(hit.x, hit.y, { signal });
           continue;
         } catch (e) {
           if (e.refused || e.name === 'Aborted') return; // a no, a stop, or the user took the mouse
+          misses++;
         }
         if (!current()) return;
+        if (misses < 4) continue;
       }
       this.agent.note(`Bob opened ${step.target}${step.browser ? ` in ${step.browser}` : ''}, but a screen titled “${w.title.slice(0, 80)}” is in the way. Get past it so that the user ends up on the page they asked for, then finish with done`);
       return this.work(text, { fresh: false });
