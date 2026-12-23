@@ -10,7 +10,7 @@ import { ears, showEars, restLine } from './wake-bar.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
-const bob = new Bob($('bob'), { size: 84, body: 0.69 });
+const bob = new Bob($('bob'), { size: 84, body: 0.69, above: 1.22 });
 const thread = new Thread($('thread'));
 
 let state = 'off', detail = '', hearing = false, muted = false, typing = false, voice = true, hovering = false;
@@ -508,6 +508,7 @@ bobApi.on('state', (s) => {
   } else if (BUSY.has(state) && !hearing) transcript = '';
   render();
 });
+bobApi.on('doing', (d) => bob.setDoing(d)); // what he is busy with, for his face; see main/doing.js
 bobApi.on('hearing', (on) => {
   hearing = on;
   if (on) {

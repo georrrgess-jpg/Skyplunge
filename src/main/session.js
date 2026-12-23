@@ -513,6 +513,7 @@ class Session extends EventEmitter {
       if (a === 'yes') (text = offer.request), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
+    this.emit('asked', text);
     this.agent.routines.hear(text);
     this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked) });
     this.seen = null; // look again

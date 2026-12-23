@@ -1200,6 +1200,7 @@ class Agent extends EventEmitter {
     }
     if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
     const label = describe(cmd);
+    this.emit('op', cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', batch.going ? `${label} (${batch.going.progress()})` : label);
     if (label && (INPUT_OPS.has(cmd.op) || extra?.hands)) this.deeds = [...this.deeds.slice(-11), label];
 
