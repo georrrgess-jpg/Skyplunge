@@ -8,7 +8,7 @@ const WORD = { id: 2, title: 'Letter - Word', exe: 'winword', front: true };
 
 async function ready(t) {
   const b = await whole(t), { Browsers, keyFor } = require('../src/main/browsers');
-  const browsers = Object.assign(new Browsers(), { preferred: 'edge', asked: Date.now(), started: [], find(name) { const key = name ? keyFor(name) : this.wanted() || this.preferred; return ['edge', 'chrome'].includes(key) ? { key, exe: key === 'edge' ? 'msedge' : key } : null; } });
+  const browsers = Object.assign(new Browsers(), { preferred: 'edge', asked: Date.now(), started: [], find(name) { const key = name ? keyFor(name) : this.usual(); return ['edge', 'chrome'].includes(key) ? { key, exe: key === 'edge' ? 'msedge' : key } : null; } });
   browsers.launch = async function (name, url) { const f = this.find(name); if (f) this.started.push(`${f.key} ${url || ''}`.trim()); return f; };
   b.agent.browsers = browsers;
   b.agent.raise = async () => {};

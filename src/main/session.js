@@ -864,6 +864,11 @@ class Session extends EventEmitter {
     }
     if (step.of) await this.arrived(step.of, still);
     still();
+    if (step.kind === 'desk') {
+      await this.agent.vet(step.doing);
+      still();
+      return this.desk.perform(step); // see parts/desk.js
+    }
     if (['tab', 'close', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom', 'media'].includes(step.kind)) {
       await this.agent.vet(step.doing || step.note);
       still();

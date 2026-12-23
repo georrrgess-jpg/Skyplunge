@@ -50,7 +50,7 @@ test('which browser a sentence names, and whether for good', () => {
   assert.equal(namedIn('never open anything in Edge').not, 'edge');
 });
 
-const having = (...keys) => Object.assign(new Browsers(), { preferred: 'edge', find(name) { const k = name ? require('../src/main/browsers').keyFor(name) : this.wanted() || this.preferred; return keys.includes(k) ? { key: k } : null; } });
+const having = (...keys) => Object.assign(new Browsers(), { preferred: 'edge', find(name) { const k = name ? require('../src/main/browsers').keyFor(name) : this.usual(); return keys.includes(k) ? { key: k } : null; } });
 
 test('their browser wins over the one Windows says', () => {
   const b = having('edge', 'chrome');
@@ -87,4 +87,14 @@ test('a plain click needs no thinking', () => {
   const same = { 'click save': ['save'], 'Click the Save button.': ['Save'], 'press next': ['next'], 'click on Submit please': ['Submit'], 'click File then Save as': ['File', 'Save as'], 'click New, then click Blank document': ['New', 'Blank document'], 'can you hit cancel': ['cancel'] };
   for (const [t, names] of Object.entries(same)) assert.deepEqual(clicksOf(t), names, t);
   for (const t of ['click it', 'click the blue button', 'click the second link', 'press enter', 'press F5', 'click there', 'click on my name', 'click the button in the top right', 'click save and close the window', 'press play', 'click', 'click through the slides', 'click File then tell me what is in it']) assert.deepEqual(clicksOf(t), [], t);
+});
+
+test('without a word, the browser that is open counts more than what Windows says', () => {
+  const b = having('edge', 'chrome');
+  b.running = () => ['winword', 'chrome'];
+  assert.equal(b.usual(), 'chrome');
+  b.running = () => ['chrome', 'msedge'];
+  assert.equal(b.usual(), 'edge');
+  b.running = () => ['winword'];
+  assert.equal(b.usual(), 'edge');
 });

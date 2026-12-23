@@ -73,6 +73,7 @@ class Browsers {
     this.chosen = () => ''; // for good: see parts/browsers.js
     this.learned = () => {}; // named so often that it is what they always want
     this.decided = () => {}; // "always open links in Chrome", said along with something else
+    this.running = () => []; // the programs with a window, the one in front first
     this.said = '';
     this.paths = {};
     this.named = this.lately = null;
@@ -107,6 +108,14 @@ class Browsers {
   /** The browser that they have asked for in some way, or null when it is only what Windows says. */
   wanted() {
     return [this.named, this.chosen(), this.lately].find((k) => k && this.find(k)) || null;
+  }
+
+  /** Without a word from them: the one they have open, if that is not the one that Windows says. */
+  usual() {
+    const wanted = this.wanted();
+    if (wanted) return wanted;
+    const open = this.running().map((exe) => Object.keys(BROWSERS).find((k) => BROWSERS[k].exe === exe)).filter(Boolean);
+    return !open.length || open.includes(this.preferred) ? this.preferred : open.find((k) => this.find(k)) || this.preferred;
   }
 
   wantedExe() {
@@ -144,7 +153,7 @@ class Browsers {
 
   /** @returns { exe, args(url) } for a browser that is installed, or null. */
   find(name) {
-    const key = name ? keyFor(name) : this.wanted() || this.preferred;
+    const key = name ? keyFor(name) : this.usual();
     const b = key && BROWSERS[key];
     if (!b) return null;
     const file = roots().map((r) => path.join(r, b.at)).concat(this.paths[key] || []).find((f) => fs.existsSync(f));

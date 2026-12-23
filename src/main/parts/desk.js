@@ -1,0 +1,117 @@
+'use strict';
+// Monitors, windows and tabs: which monitor is meant, and everything in its place at a word.
+// The pieces are in ../desk; here they get the real screens, the browsers and their ears.
+const { spawn } = require('child_process');
+const { Monitors } = require('../desk/monitors');
+const { Mover } = require('../desk/mover');
+const { Tabs } = require('../desk/tabs');
+const { Desk, nameOf } = require('../desk/doer');
+const { DeskSkill } = require('../desk/skill');
+const { Labels } = require('../desk/labels');
+const { opening } = require('../desk/opening');
+const { placeOf } = require('../desk/places');
+const { windowOf } = require('../phrases');
+const { findWindow, toUrl } = require('../apps');
+const { plan } = require('../local');
+const pack = require('../packs/desk');
+
+const launch = (file, args) => new Promise((resolve, reject) => {
+  const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+  child.once('error', reject);
+  child.once('spawn', () => (child.unref(), resolve()));
+});
+
+module.exports = (ctx) => {
+  const { screen, eyes, input, uia, agent, talk, settings, isWin } = ctx;
+  const monitors = new Monitors({ screen, settings, input, isWin, native: input.monitorAt && ((x, y) => input.monitorAt(x, y)) });
+  const mover = new Mover({ input, monitors, front: (id) => agent.bring(id).catch(() => input.raise?.(id)) });
+  const tabs = new Tabs({ agent, input, uia });
+  const labels = new Labels(ctx);
+  const open = agent.open.bind(agent);
+  /** A page in a window of its own, where a browser would else add it to one on another monitor. */
+  async function fresh(key, url) {
+    const b = agent.browsers?.find?.(key || undefined);
+    if (!b?.file) return false;
+    await launch(b.file, [...b.args(), '--new-window', ...(url ? [url] : [])]);
+    return true;
+  }
+  const desk = new Desk({ input, agent, monitors, mover, tabs, open, perform: (step) => talk.perform(step), fresh: ctx.desk?.fresh || fresh, show: (list) => labels.show(list) });
+
+  // --- opening somewhere --------------------------------------------------------------------------
+  // The model's `open NAME on main` and everything that is opened without a word about where come through here.
+  const count = () => screen.getAllDisplays().length;
+  agent.open = async (target, app = null, signal = null) => {
+    const m = /^(.+?) on (?:the |my )?([\w ,]{1,40})$/i.exec(target || ''), names = monitors.kept.names.map((n) => n.name);
+    const place = m && !(app || ctx.apps?.find?.(target, 95)) && placeOf(m[2], names);
+    if (place) {
+      if (count() > 1 && !place.to && /^(?:left|right|top|bottom|middle)$/i.test(m[2])) Object.assign(place, { to: { by: place.spot === 'centre' ? 'middle' : place.spot }, spot: null }); // "open Word on left"
+      const [, bare, browser] = /^(\S+) (?:in|with|using) (.+)$/i.exec(m[1]) || [null, m[1], null], url = toUrl(bare);
+      const found = url ? null : ctx.apps?.find?.(m[1]);
+      if (!url && !found) throw new Error(`no installed app is called "${m[1]}"; try its website, or the Start menu (key win, then type its name)`);
+      const step = url ? { kind: 'open', target: url, browser, title: bare } : { kind: 'open', target: m[1], app: found };
+      await desk.run({ act: 'put', things: [{ open: step, name: found?.name || bare, ...place }] }, signal);
+      return;
+    }
+    const before = new Set(input.listWindows().map((w) => w.id));
+    if (app || target) desk.launched.set(String(app?.name || target).toLowerCase(), Date.now());
+    await open(target, app, signal);
+    if (count() > 1) desk.follow(app?.name || target, before, signal || talk.stopped?.signal);
+  };
+
+  // --- where they are ----------------------------------------------------------------------------------
+  // Their place counts as it is when they begin to speak, not once the sentence has been understood.
+  const { speechStart, submit } = talk;
+  talk.speechStart = function (...args) {
+    if (this.active !== false) monitors.begin();
+    return speechStart.apply(this, args);
+  };
+  talk.submit = function (text, about = {}, ...rest) {
+    if (!about.spoken) monitors.begin();
+    return submit.call(this, text, about, ...rest);
+  };
+  const follow = eyes?.followCursor?.bind(eyes);
+  if (follow) {
+    // `screen 2` and "monitor 2 of 3" go by the same numbers as all the rest.
+    eyes.displays = () => {
+      const all = screen.getAllDisplays(), n = new Map(monitors.list().map((x) => [x.id, x.n]));
+      return all.sort((a, b) => n.get(String(a.id)) - n.get(String(b.id)));
+    };
+    eyes.followCursor = () => {
+      follow();
+      // Where Bob has left the pointer says nothing about where they are looking.
+      if (monitors.bobs && count() > 1) eyes.chosen = screen.getAllDisplays().find((d) => String(d.id) === monitors.here().id)?.id ?? eyes.chosen;
+    };
+  }
+
+  // --- the ways in -----------------------------------------------------------------------------------------
+  const plainEnv = () => ({ ...talk.env, desk: null }); // or opening something would come back here
+  const env = () => ({ ...plainEnv(), opening: (text) => opening(text, plainEnv(), plan) });
+  const skill = new DeskSkill({ desk, talk, agent, env });
+  talk.use(skill);
+  talk.env.desk = (text) => skill.step(text);
+  talk.desk = skill;
+  /** win+shift+arrow without the keys: from the model, and from the older phrases. */
+  input.desk = async (keys) => {
+    if (keys.length !== 3 || keys[0] !== 'win' || keys[1] !== 'shift' || !/^(?:left|right)$/.test(keys[2]) || count() < 2) return false;
+    const w = mover.windows().find((x) => x.front), now = w && mover.where(w.id);
+    if (!now) return false;
+    const all = monitors.list(), i = all.findIndex((m) => m.id === now.monitor.id), to = all[(i + (keys[2] === 'right' ? 1 : -1) + all.length) % all.length];
+    return mover.put([{ id: w.id, name: nameOf(w), to }]).then(() => true, () => false);
+  };
+  pack.desk = {
+    names: () => monitors.kept.names.map((n) => n.name),
+    find: (name) => {
+      const w = windowOf(name, plainEnv())?.w || findWindow(mover.windows(), name);
+      return w ? { id: w.id, name: nameOf(w) } : null;
+    },
+    run: (r, signal) => desk.run(r, signal),
+  };
+  agent.desk = {
+    layout: () => (count() > 1 ? ` ${monitors.forModel()}.` : ''),
+    on: (id) => {
+      const at = count() > 1 && mover.where(id);
+      return at && at.state !== 'min' ? ` (monitor ${at.monitor.n})` : '';
+    },
+  };
+  return { desk, monitors, mover, tabs, skill, labels };
+};

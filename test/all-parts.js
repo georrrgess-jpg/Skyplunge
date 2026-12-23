@@ -57,6 +57,7 @@ async function everyone(t, options) {
   const { jobs } = talk;
   add('browsers');
   add('connections');
+  add('desk');
   add('explain');
   add('library');
   add('live', { fetch: options?.fetch });

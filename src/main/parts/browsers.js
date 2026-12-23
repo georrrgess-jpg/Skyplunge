@@ -20,6 +20,7 @@ module.exports = (ctx) => {
     return '';
   };
   browsers.chosen = () => keyFor(settings.get('browser')) || remembered();
+  browsers.running = () => ctx.input?.listWindows?.().map((w) => w.exe) || [];
   const keep = (key) => settings.get('browser') !== key && talk.emit('prefer', { browser: key });
 
   let news = '';

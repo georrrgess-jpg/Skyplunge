@@ -145,7 +145,7 @@ P.add(['(take|grab|capture|get|do|make) [me] [(a|another|one)] [(quick|new)] (sc
 
 /** One reading of a sentence that has been tidied up. */
 function read(t, c) {
-  return P.match(t, c)?.steps || special(t, c);
+  return P.match(t, c)?.steps || special(t, c) || c.desk?.(t) || null; // the last one: windows and monitors, see parts/desk.js
 }
 
 /** One clause to steps, or null when it needs the model. */
