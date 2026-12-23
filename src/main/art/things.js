@@ -183,7 +183,7 @@ function pane(s, x, y, w, h, { round = false, frame = '#ffffff' } = {}) {
   const on = s.pic.light.lamps, d = round ? oval(x + w / 2, y + h / 2, w / 2) : rect(x, y, w, h, 0.6);
   if (on) s.glow(x + w / 2, y + h / 2, w * 1.9, '#ffc65a', 0.6);
   if (s.pic.m.line) s.path('#bcdcee', d, { fine: true });
-  else s.path('#a', d, { fill: on ? s.pic.linear([[0, '#fff0b8'], [1, '#ffb648']]) : s.pic.linear([[0, '#cfeaf8'], [1, '#7fb2d6']], { x2: 0.7 }) });
+  else s.path('#8fc0e0', d, { fill: on ? s.pic.linear([[0, '#fff0b8'], [1, '#ffb648']]) : s.pic.linear([[0, '#cfeaf8'], [1, '#7fb2d6']], { x2: 0.7 }) });
   s.curve(frame, 1.3, `M${x + w / 2} ${y}V${y + h}M${x} ${y + h / 2}H${x + w}`);
   s.curve(frame, 1.6, d);
 }

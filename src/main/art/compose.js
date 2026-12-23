@@ -251,6 +251,8 @@ function layOut(found, { front, ratio, floating, fixed, bare, aloft, shore, rnd,
 function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5 } = {}) {
   const t = ` ${String(wish).toLowerCase().replace(/ (?:looking|staring|smiling|gazing) (?:at|into|towards?) (?:the camera|us|me|you)\b/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim();
   const rnd = random(`${seed}`), pick = (...a) => a[Math.floor(rnd() * a.length)], near = (v, d) => Math.round((v + (rnd() - 0.5) * 2 * d) * 10) / 10;
+  // "Another one" comes as the same seed with a number behind it: every other time the light and the pose change sides.
+  const other = /#\d*[02468]$/.test(`${seed}`);
   let { found, used } = subjects(t);
   believe(found);
   const words = t.split(/\s+/), missed = [];
@@ -347,7 +349,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   if (kind === 'christmastree' && time === 'winter') time = 'night';
   if (where === 'reef') time = 'underwater';
   if (where === 'space' || where === 'moon') time = 'space';
-  const late = ['night', 'dusk'].includes(time), sunside = pick(18, 78), white = where === 'snow' || time === 'winter' || (snowing && where !== 'moon');
+  const late = ['night', 'dusk'].includes(time), sunside = other ? 96 - pick(18, 78) : pick(18, 78), white = where === 'snow' || time === 'winter' || (snowing && where !== 'moon');
   const s = [];
   const sky = () => {
     s.push(`sky ${time}`);
@@ -388,9 +390,9 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   if (pad) s.push('oval 50 88.6 34 7 #3f8a50', 'oval 50 87.4 33 6.4 #67b45f flat noline', ...[[84, 80, 9], [15, 78, 8], [74, 70, 4], [30, 71, 4], [92, 94, 12], [7, 95, 11]].map(([x, y, r]) => `oval ${x} ${y} ${r} ${r * 0.22} #4f9a55 flat`)), (front = 89);
 
   // Another seed is another animal: on its feet or sitting down, in another coat, seen past a branch or not.
-  const luck = random(`${seed}|look`);
+  const luck = random(`${seed}|look`), up = random(`${String(seed).replace(/#\d+$/, '')}|pose`)() < 0.45 !== other;
   for (const f of found) {
-    if (f.pose === undefined && !f.sits && FEET.has(f.name) && found.length === 1 && f.n < 3 && !f.baby && !seat && !bare && luck() < 0.42) f.pose = 'walking';
+    if (f.pose === undefined && !f.sits && FEET.has(f.name) && found.length === 1 && f.n < 3 && !f.baby && !seat && !bare && up) f.pose = 'walking';
     if (!f.colour && COATS[f.name] && luck() < 0.6) f.coat = COATS[f.name][Math.floor(luck() * COATS[f.name].length)];
   }
   if (!bare && main && ['hills', 'forest', 'lake', 'mountains', 'meadow'].includes(where) && !BUILT.has(kind) && !fall && !white && luck() < 0.45) over.push(`frame ${sunside === 18 ? 'right' : 'left'}`);
@@ -402,7 +404,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
     const says = f.name === 'person' && /man|woman|boy|girl|child|kid/.test(f.as) ? f.as : f.name;
     const locks = f.name === 'portrait' && !/\b(?:long|short|curly)\b/.test(dress) ? (/woman|girl/.test(f.as) ? (f.old ? ' bun' : pick(' long', ' long', ' curly', ' bun')) : f.old ? ' short' : pick(' short', ' short', ' curly')) : f.old && f.as === 'woman' && !/\b(?:long|short|curly)\b/.test(dress) ? ' bun' : '';
     const alone = found.length === 1 && f.n === 1, turned = x > 55 && !BUILT.has(f.name) && f.name !== 'portrait' && !(alone && SPACE.has(f.name));
-    return `${says} ${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10} ${Math.round(size * 10) / 10}${f.colour || f.coat ? ` ${f.colour || f.coat}` : ''}${locks}${dress ? ` ${dress}` : ''}${extra}${f.pose ? ` ${f.pose}` : ''}${f.name === 'duck' && afloat && ['lake', 'sea', 'pond'].includes(where) ? ' swimming' : ''}${f.name === 'portrait' && /^(?:man|boy)$/.test(f.as) ? ' man' : ''}${turned ? ' flip' : ''}${f.name === 'rocket' && where === 'space' ? ' turn:22' : ''}${o}`;
+    return `${says} ${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10} ${Math.round(size * 10) / 10}${f.colour || f.coat ? ` ${f.colour || f.coat}` : ''}${locks}${dress ? ` ${dress}` : ''}${extra}${f.pose ? ` ${f.pose}` : ''}${f.name === 'duck' && afloat && ['lake', 'sea', 'pond'].includes(where) ? ' swimming' : ''}${f.name === 'portrait' && /^(?:man|boy)$/.test(f.as) ? ' man' : ''}${(f.faces ?? turned) ? ' flip' : ''}${f.name === 'rocket' && where === 'space' ? ' turn:22' : ''}${o}`;
   };
   if (seat) {
     // The seat comes first, then whoever sits on it, side by side.
@@ -424,7 +426,12 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   const groups = found.filter((f) => !(TREEISH.has(f.name) && f.many && found.length > 1)), woods = found.filter((f) => !groups.includes(f));
   for (const f of woods) s.push(`scatter ${Math.max(9, f.n * 2)} ${f.name} 4 70 92 10 ${Math.round((SIZE[f.name] || 50) * (life(found[0]) < 4 && !bare ? 0.7 : 0.42))}`); // beside a cat they are tall trees, beyond a house a far wood
   if (groups.length && !(groups[0].many && TREEISH.has(groups[0].name))) {
-    if (!seat) s.push(...layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), shore: where === 'beach' ? 81 : 0, floating: !bare && (where === 'space' || (where === 'reef' && !['octopus', 'crab', 'starfish'].includes(kind))), bare, aloft: /\b(?:over|above|flying|floating|in the (?:sky|air))\b/.test(t), rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y).map((p) => line(p.f, p.x, p.y, p.size, p.behind && !bare ? ' behind' : '')));
+    if (!seat) {
+      const laid = layOut(groups, { front, ratio, fixed: pad || (where === 'lake' && afloat), shore: where === 'beach' ? 81 : 0, floating: !bare && (where === 'space' || (where === 'reef' && !['octopus', 'crab', 'starfish'].includes(kind))), bare, aloft: /\b(?:over|above|flying|floating|in the (?:sky|air))\b/.test(t), rnd, sunside }).sort((a, b) => (b.behind ? 1 : 0) - (a.behind ? 1 : 0) || a.y - b.y);
+      // Two that meet look at each other.
+      if (laid.length === 2 && laid.every((p) => alive(p.f.name) && p.f.n === 1) && laid[0].f !== laid[1].f) for (const [p, q] of [laid, [...laid].reverse()]) if (KIND[p.f.name] || p.f.name === 'horse' || p.f.name === 'unicorn') p.f.faces = q.x < p.x;
+      s.push(...laid.map((p) => line(p.f, p.x, p.y, p.size, p.behind && !bare ? ' behind' : '')));
+    }
   } else if (groups.length) s.push(`scatter 12 ${groups[0].name} 4 72 92 22 ${Math.round((SIZE[groups[0].name] || 50) * 0.62)}`);
   if (where === 'sea' && SWIMMERS.has(kind)) s.push(`waterline ${kind === 'dolphin' ? 80 : 74} 50 70`);
   if (!bare) s.push(...over);
