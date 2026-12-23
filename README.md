@@ -40,7 +40,7 @@ These run on your PC without the AI model, alone or joined with "and" or "then":
 - search Google, YouTube, Amazon, Reddit, Wikipedia, Maps, GitHub, Stack Overflow, Gmail, Drive and more
 - scroll, zoom, copy, paste, undo, save, press a key, change the volume, control music, tell the time
 - open a site in the browser you name ("open YouTube in Chrome"). "Always use Chrome" holds for every link and search from then on, whatever Windows says, and Settings has the same choice. Without a word from you he takes the browser you have open. It opens in the profile you used last, so Chrome doesn't stop to ask who you are
-- press what you name ("click Save"), set the volume or brightness to a number, open a page of the Windows settings, jump ahead in a video
+- press what you name ("click Save"), close what is on top or the whole program ("press close", "close the application"), set the volume or brightness to a number, open a page of the Windows settings, jump ahead in a video
 - tell you the weather, do sums, convert units, work out dates and time zones, spell words, and say hello
 - create, change and tick off tasks, reminders and timers
 - repeat or take up what he did last: "again", "three more times", "the same in Edge", "close it"
@@ -173,6 +173,7 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - **The same thing many times.** "Rename these 20 files", "add these rows", "delete every second line": he works that out once and your PC does the rounds, with a look after each, "4 of 20" on the bar, and a pause at the first surprise.
 - **Several things at once.** Say "and when you're done, write to Ana" and it waits in line. Looking things up runs in the background, at most two at a time, while his hands stay on the main job. Your list of jobs is in the bar, where you can drop any of them.
 - **He remembers what worked.** A job that went well twice can run again without the model, if nothing in it is risky. Only your own words, program names and keys are kept, on your PC. "Forget what you learned" deletes them.
+- **Hits what he aims at:** a position that is a little beside a small button is put right by what Windows says is there, and the pointer is checked once more before it goes down. "Press close" takes the dialog, message or banner on top, or else the window, and never the X of one of your tabs. A window is asked to close rather than clicked on its tiny X, and he looks whether it is gone before he says so. If it asks about unsaved work, he leaves that to you.
 - When a click changes nothing, he is told so, thinks harder and tries another route. When a button is missing he takes the other way he had in mind, and with twenty orders he leaves out the one that is locked and tells you so. He closes cookie boxes, sign-in offers and pop-ups by the button that says no. He never signs in for you.
 - He renames, sorts, copies, zips and throws away many files in one go, without the mouse, and asks before more than 25 files or the Recycle Bin.
 

@@ -43,7 +43,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     focusWindow: (id) => {
       log.push(`focus ${id}`);
       if (!input.refuse) input.windows = input.windows.map((w) => ({ ...w, front: w.id === id }));
-    }, windowInfo: () => ({ y: 0, scale: 1 }), area: (id) => (input.windows.some((w) => w.id === id) ? input.windows.find((w) => w.id === id).area || { x: 0, y: 0, w: 1000, h: 500 } : null), closeWindow: (id) => log.push(`close ${id}`), foregroundTitle: () => input.windows.find((w) => w.front && w.exe === 'chrome')?.title || input.title, userIdleFor: () => input.idle,
+    }, windowInfo: () => ({ y: 0, scale: 1 }), area: (id) => (input.windows.some((w) => w.id === id) ? input.windows.find((w) => w.id === id).area || { x: 0, y: 0, w: 1000, h: 500 } : null), closeWindow: (id) => (log.push(`close ${id}`), (input.windows = input.windows.filter((w) => w.id !== id))), foregroundTitle: () => input.windows.find((w) => w.front && w.exe === 'chrome')?.title || input.title, userIdleFor: () => input.idle,
   });
   const socket = {
     generation: 1, ready: async () => {},

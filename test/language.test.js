@@ -323,6 +323,7 @@ test('“again”, “it” and “the other one” are about what he did last',
     r.talk.last.at -= ms;
     return local.plan(say, r.talk.env).steps.map((s) => s.kind).join();
   };
+  r.input.windows = [CHROME, WORD, ...NOTES]; // it is opened again
   await r.tell('Switch to Word');
   r.talk.seen = null;
   assert.deepEqual([later('Close it', 15000), later('Bob, close it', 0)], ['', 'close']);

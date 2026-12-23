@@ -610,7 +610,7 @@
     ["Close the other tabs.","model"],
     ["Close everything.","model"],
     ["Close the tab on the left.","model"],
-    ["Close the pop-up.","model"],
+    ["Close the pop-up.","dismiss"],
     ["Close the email.","model"],
     ["Close my account.","model"],
     ["Save me a seat.","model"],

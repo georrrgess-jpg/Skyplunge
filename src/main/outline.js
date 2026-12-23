@@ -20,6 +20,14 @@ const tidyName = (s) => (s || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2
 const area = (r) => r.w * r.h;
 const holds = (a, b, slack = 3) => Math.abs(a.x - b.x) <= (a.w - b.w) / 2 + slack && Math.abs(a.y - b.y) <= (a.h - b.h) / 2 + slack;
 const CAPTION = /^(?:minimi[sz]e|maximi[sz]e|restore(?: down)?|close)$/i;
+const EDGE = 14; // how far at most a window's own X is from its edge. An X that a page or program has drawn in there keeps more distance
+
+/** Whether this is one of the window's own buttons in its top right corner. */
+function isCaption(r, box, scale) {
+  if (r.front || !box || r.type !== BUTTON || !CAPTION.test(r.name) || r.y - box.y >= 48 * scale) return false;
+  const room = box.x + box.width - r.x;
+  return /^close$/i.test(r.name) ? room - r.w / 2 <= EDGE * scale : room < 160 * scale;
+}
 
 /** The part of `r` that lies within `box`, or null. */
 function clip(r, box) {
@@ -82,8 +90,9 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
   const all = raw.map((r) => (r.front ? r : clip(r, box))).filter(Boolean).map((r) => ({ ...r, name: tidyName(r.name) }));
   const page = browser && all.filter((r) => r.type === PAGE && !r.front).sort((a, b) => area(b) - area(a))[0];
   const top = page ? page.y - page.h / 2 : -Infinity;
-  const headings = [], notes = [];
-  let list = [];
+  const strip = browser ? all.filter((r) => r.type === 50019 && !r.front && r.y < top) : [];
+  const headings = [], notes = [], spots = [];
+  let list = [], shutter = null;
   for (const r of all) {
     if (r.type === WORDS && !r.presses) {
       if (r.name) (r.heading ? headings : notes).push(r);
@@ -91,10 +100,15 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
     }
     if (r.off || r.dialog || r.type === WINDOW) continue;
     if (r.type === PAGE && (browser || !r.focused)) continue;
+    if (r.type !== PAGE && (!PLAIN.has(r.type) || r.presses)) spots.push(r); // with or without a name, for aiming
     if (!r.name && !FIELDS.has(r.type)) continue;
-    if (!r.front && box && r.type === BUTTON && CAPTION.test(r.name) && r.y - box.y < 48 * scale && box.x + box.width - r.x < 160 * scale) continue;
+    if (isCaption(r, box, scale)) {
+      if (/^close$/i.test(r.name)) shutter = r;
+      continue;
+    }
     if (!r.front && r.y < top) r.frame = true; // the browser's own buttons, not the page's
     if (r.frame && r.type === 50019) continue; // `tab` is for those
+    if (r.frame && r.type === BUTTON && isCloser(r.name) && strip.some((s) => holds(s, r))) continue; // and for the X on each
     list.push(r);
   }
 
@@ -134,7 +148,7 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
     for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
     return item;
   });
-  return { items, headings, notes, worth, cut };
+  return { items, headings, notes, worth, cut, spots, shutter, scale };
 }
 
 const WEIGHTS = { [BUTTON]: 40, 50031: 40, 50002: 42, 50003: 45, [EDIT]: 60, [LINK]: 22, 50007: 20, 50011: 40, 50013: 42, 50015: 40, 50016: 45, 50019: 34, 50024: 20, 50029: 18, 50035: 8 };
@@ -221,6 +235,11 @@ class Outline {
 
 // --- which one is meant ----------------------------------------------------------
 const SPELLINGS = [[/\bokay\b/g, 'ok'], [/\be mail(s?)\b/g, 'email$1'], [/\blog ?(in|out|on|off)\b/g, 'log$1'], [/\bsign ?(in|out|up)\b/g, 'sign$1'], [/\bset ?up\b/g, 'setup'], [/\bcolour/g, 'color'], [/\bfavourite/g, 'favorite'], [/\bcentre\b/g, 'center'], [/(\w)ise\b/g, '$1ize']];
+
+// Names of what closes something: a dialog, a banner, a message, a window.
+const WAY_OUT = '(?:the|this|esc|escape|button|icon|cross|dialog(?:ue)?|modal|window|pop ?up|banner|box|panel|message|notification|notice|overlay|sidebar|drawer|ad|alert|card|sheet|tour|tip|tooltip|hint|x)';
+const CLOSER = new RegExp(`^(?:(?:close|dismiss|x|×)(?: ${WAY_OUT})*|(?:cross|close) (?:button|icon))$`), CROSS = /^[×✕✖⨯✗✘╳🗙❌]\ufe0f?$/u;
+const isCloser = (name) => CROSS.test(tidyName(name)) || CLOSER.test(plain(name).replace(/^(?:the|a) /, ''));
 
 const DIGITS = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' }; // what Calculator calls its keys
 
@@ -318,4 +337,4 @@ function nearby(items, names, most = 6) {
   return (close.length ? close : some.filter((x) => !x.r.frame)).slice(0, most).map((x) => x.r);
 }
 
-module.exports = { Outline, sort, stateOf, pick, plain, nearby, beside, follow, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };
+module.exports = { isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };

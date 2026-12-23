@@ -23,6 +23,8 @@ const IsZoomed = user32.func('bool __stdcall IsZoomed(intptr hwnd)');
 const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr hwnd, intptr after, int x, int y, int w, int h, uint32 flags)');
 const MonitorFromWindow = user32.func('intptr __stdcall MonitorFromWindow(intptr hwnd, uint32 flags)');
 const MonitorFromPoint = user32.func('intptr __stdcall MonitorFromPoint(int64 point, uint32 flags)');
+const WindowFromPoint = user32.func('intptr __stdcall WindowFromPoint(int64 point)');
+const GetAncestor = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 which)');
 const GetMonitorInfoW = user32.func('bool __stdcall GetMonitorInfoW(intptr monitor, _Inout_ int32 *info)');
 const GetWindowPlacement = user32.func('bool __stdcall GetWindowPlacement(intptr hwnd, _Inout_ int32 *place)');
 const ShowWindow = user32.func('bool __stdcall ShowWindow(intptr hwnd, int cmd)');
@@ -30,6 +32,7 @@ const GetWindowLongW = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, 
 const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr hwnd, _Out_ uint32 *pid)');
 const GetWindow = user32.func('intptr __stdcall GetWindow(intptr hwnd, uint32 cmd)');
 const GetTopWindow = user32.func('intptr __stdcall GetTopWindow(intptr hwnd)');
+const SendMessageTimeoutW = user32.func('intptr __stdcall SendMessageTimeoutW(intptr hwnd, uint32 msg, intptr w, intptr l, uint32 flags, uint32 ms, _Out_ intptr *result)');
 const PostMessageW = user32.func('bool __stdcall PostMessageW(intptr hwnd, uint32 msg, intptr w, intptr l)');
 const SetPropW = user32.func('bool __stdcall SetPropW(intptr hwnd, str16 name, intptr value)');
 const GetDpiForWindow = user32.func('uint32 __stdcall GetDpiForWindow(intptr hwnd)');
@@ -292,6 +295,38 @@ const showForeground = (how, id) => ShowWindow(id || GetForegroundWindow(), how 
 /** Asks a window to close, the way its X button does, so apps can offer to save. */
 const closeWindow = (id) => PostMessageW(id, 0x10, 0, 0);
 
+/** What a window says is at a point of it, by Windows' own numbers: 20 is its X, 2 its title bar, 1 its inside. 0 when it does not answer. */
+function partAt(id, x, y) {
+  const said = [0], at = ((Math.round(y) & 0xffff) << 16) | (Math.round(x) & 0xffff);
+  return SendMessageTimeoutW(id, 0x84, 0, at, 0x2, 60, said) ? Number(said[0]) : 0;
+}
+
+/** The window whose own X is at a point of the screen, or 0. */
+function closerAt(x, y) {
+  const top = GetAncestor(WindowFromPoint((BigInt(Math.round(y)) << 32n) | BigInt.asUintN(32, BigInt(Math.round(x)))), 2);
+  return Number(top) && partAt(top, x, y) === 20 ? top : 0;
+}
+
+/** Where the X of a window is: { x, y, w, h } around its middle, or null when it has none that Windows knows of. The window itself is asked, point by point. */
+function closeSpot(id) {
+  const f = frame(id), { scale } = windowInfo(id), step = Math.max(2, Math.round(3 * scale));
+  if (!f || IsIconic(id)) return null;
+  for (const down of [16, 9, 24]) {
+    const y = Math.round(f.y + down * scale), on = [];
+    for (let x = f.x + f.w - 2; x > f.x + Math.max(0, f.w - 90 * scale); x -= step) {
+      if (partAt(id, x, y) === 20) on.push(x);
+      else if (on.length) break;
+    }
+    if (!on.length) continue;
+    const x = Math.round((on[0] + on.at(-1)) / 2);
+    let top = y, bottom = y;
+    while (top - step > f.y && partAt(id, x, top - step) === 20) top -= step;
+    while (bottom + step < f.y + 60 * scale && partAt(id, x, bottom + step) === 20) bottom += step;
+    return { x, y: Math.round((top + bottom) / 2), w: on[0] - on.at(-1) + step, h: bottom - top + step };
+  }
+  return null;
+}
+
 function windowInfo(id) {
   const r = new Int32Array(4);
   GetWindowRect(id, r);
@@ -377,4 +412,4 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
-module.exports = { exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

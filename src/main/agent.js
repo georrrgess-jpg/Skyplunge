@@ -17,6 +17,8 @@ const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
 const { press, locate, isNumber } = require('./aim');
+const { aim } = require('./marksman');
+const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
@@ -1218,13 +1220,28 @@ class Agent extends EventEmitter {
       case 'right':
       case 'middle': {
         const p = at(cmd.x, cmd.y);
-        const under = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal) : {};
-        await input.click(p.x, p.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
+        const { thing, to = p, window } = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal) : {};
+        if (window) {
+          this.granted = false;
+          batch.notes.push((await shutWindow(this, window, signal)).note);
+          break;
+        }
+        if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”, so that was clicked.`);
+        await input.click(to.x, to.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
         this.granted = false; // one approval covers one step
-        this.touchdown(p, under.thing);
+        this.touchdown(to, thing);
         break;
       }
       case 'press':
+        if (cmd.names && !cmd.id && isCloser(cmd.names[0])) {
+          // "Close" is on many things, so which one is meant has rules of its own.
+          const others = cmd.names.filter((n) => !isCloser(n));
+          const done = await dismiss(this, { signal, notes: batch.notes }, { own: false, name: cmd.names[0] }).catch((e) => {
+            if (!e.missing || !others.length) throw e;
+          });
+          if (done) break;
+          if (others.length) cmd = { ...cmd, names: others };
+        }
         await press(this, cmd, batch);
         break;
       case 'stroke': {
@@ -1260,6 +1277,13 @@ class Agent extends EventEmitter {
         for (const combo of cmd.combos) {
           // Checked one at a time: "tab enter" may move onto a Send button first.
           if (this.settings.get('approval') === 'risky') await this.guard({ op: 'key', combos: [combo] }, at, signal);
+          if (combo.join('+') === 'alt+f4') {
+            const w = this.front();
+            if (w) {
+              batch.notes.push((await shutWindow(this, w, signal)).note);
+              continue;
+            }
+          }
           const pasting = ['ctrl+v', 'ctrl+shift+v', 'shift+insert'].includes(combo.join('+'));
           if (pasting) await this.clip?.giveBack(); // they mean what the user copied
           await input.combo(combo, signal);
@@ -1516,12 +1540,31 @@ class Agent extends EventEmitter {
     }
   }
 
-  /** Moves the pointer while checking what is under the target, so that the check costs no time. */
+  /** Moves the pointer while checking what is under the target, so that the check costs no time. `to` is where the click really has to go. */
   async approach(cmd, p, signal) {
-    const thing = this.uia.at?.(p.x, p.y);
-    const [question] = await Promise.all([this.risk(cmd, () => p), this.input.glide(p.x, p.y, signal)]);
-    await this.permit(question, signal);
-    return { thing };
+    const thing = this.uia.at?.(p.x, p.y), first = { ...cmd };
+    const [to, asked] = await Promise.all([aim(this, cmd, p), this.risk(first, () => p).catch((e) => e), this.input.glide(p.x, p.y, signal)]);
+    const window = to.window && this.input.listWindows().find((w) => String(w.id) === String(to.window));
+    if (!window && !to.moved) {
+      if (asked instanceof Error) throw asked;
+      cmd.name = first.name;
+      await this.permit(asked, signal);
+      return { thing, to };
+    }
+    // It is about another thing after all, so that is the one to ask about.
+    await this.permit(await this.risk(cmd, () => to, window ? 'Close' : null), signal);
+    if (window) cmd.name = ''; // "press Close" would not be the same thing another time
+    return { thing: this.uia.at?.(to.x, to.y), to, window };
+  }
+
+  /** Closes a window and sees to it that it is gone. @returns { gone, name, asks, note } */
+  shut(w, signal) {
+    return shutWindow(this, w, signal);
+  }
+
+  /** Closes what lies on top, or else the window itself, as "press close" asks for. @returns { what, asks } */
+  dismiss(signal, own = true) {
+    return dismiss(this, { signal }, { own });
   }
 
   /** The window that he works in. */

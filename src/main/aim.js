@@ -224,4 +224,4 @@ async function barePart(bob, hit) {
   return null;
 }
 
-module.exports = { press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh };
+module.exports = { press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };

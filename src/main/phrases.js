@@ -3,6 +3,7 @@
 // anything that takes eyes or judgement is left out and goes to the model.
 //
 // Steps: { kind, ... } as session.perform runs them. Options they may carry:
+// dismiss closes what lies on top, or else the window itself (own).
 // solo: only certain once the whole sentence is known. late: never mid-sentence. closes: something goes away.
 // tab: goes to a browser (files: File Explorer and Notepad have such tabs too).
 // page: means something else entirely in Word or Excel, so only where there is a page.
@@ -415,8 +416,13 @@ P.add(['(minimise|minimize|hide) {name}', '(maximise|maximize) {name}'], ({ name
   const x = !NOT_A_NAME.test(name) && windowOf(name, c), hide = !/^max/i.test(t);
   return x ? { kind: 'window', how: hide ? 'minimize' : 'maximize', window: x.w.id, name: x.name, note: hide ? 'Minimized' : 'Maximized' } : null;
 });
-P.add('(close|quit|exit) (this|that|the current) (app|program|programme|application)', () => key('alt+f4', 'Closed it', { late: true, closes: true }));
-P.add('(close|shut) [(the|this|that)] [(current|active|whole)] window [[that] (i am|i\'m|we\'re) (in|on|using)]', () => key('alt+f4', 'Closed the window', { late: true, closes: true }));
+P.add('(close|quit|exit|shut) [(down|out of|off)] (the|this|that|my|the current|this current|the whole) (app|program|programme|application) [(down|now|for me)]', () => key('alt+f4', 'Closed it', { late: true, closes: true }));
+// "Press close": whatever is on top that has such a button, or else the window. Which one that is, is seen to when it is done; see closing.js.
+const ON_IT = '[(on|in|at|off|of) [(my|the|this|that)] [(top|upper)] [(right|left)] [hand] [(corner|screen|window|page|popup|pop up|dialog|dialogue|dialog box|box|message|notification|banner|app|application|program)]] [(please|now|for me)]';
+const out = (own, note = 'Closed it') => ({ kind: 'dismiss', own, late: true, closes: true, doing: 'Closing it', note });
+P.add([`(press|click|hit|tap|push|select|choose) [on] [the] close [(button|icon|x|sign)] ${ON_IT}`, `(press|click|hit|tap|push) [on] the (x|cross|ex) [(button|icon|sign)] ${ON_IT}`, `(press|click|hit|tap|push) [on] (x|cross) (button|icon) ${ON_IT}`, `click [on] x ${ON_IT}`], (_, c, t) => out(!/\b(?:page|pop ?up|dialog\w*|box|message|notification|banner)\b/i.test(t)));
+P.add('(close|dismiss|get rid of|clear) (the|this|that) [(little|small|annoying|stupid|open)] (popup|pop up|pop-up|dialog|dialogue|dialog box|dialogue box|message box|message|notification|banner|alert|prompt|warning|error|error message|ad|overlay) [(box|window|message)] [(please|now|for me)]', () => out(false));
+P.add('(close|shut) [(the|this|that|my)] [(current|active|whole)] [(app|program|application)] window [[that] (i am|i\'m|we\'re) (in|on|using)]', () => key('alt+f4', 'Closed the window', { late: true, closes: true }));
 P.add(['(switch|swap|change|flip|toggle) windows', '(<goto>|previous|last|show me) [the] (last|previous|other) (window|app|program|programme)', '(previous|last|other) window', 'switch window'], () => key('alt+tab', 'Switched windows'));
 P.add(['<show> all [of] [(my|the)] [open] windows', '[(open|show)] [me] [the] task view', '<show> everything [(that\'s|that is)] open'], () => key('win+tab', 'Showing your windows'));
 P.add('[(make|create|add|open)] [(a|another)] new [virtual] desktop', () => key('win+ctrl+d', 'Made a new desktop'));

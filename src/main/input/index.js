@@ -147,6 +147,7 @@ class Input extends EventEmitter {
   }
   async clickNow(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
     await this.glide(x, y, signal);
+    await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
@@ -158,6 +159,21 @@ class Input extends EventEmitter {
       }
     });
     this.mark();
+  }
+
+  /** A nudge of the mouse in the last moment is too small to be a wish for it, but enough to miss a small button. */
+  async onSpot(x, y) {
+    const want = { x: Math.round(x), y: Math.round(y) };
+    for (let i = 0; i < 3; i++) {
+      const p = backend.cursor(), off = Math.hypot(p.x - want.x, p.y - want.y);
+      if (off <= 1) return;
+      if (off > TAKEOVER_PX) {
+        this.noteUser(p);
+        throw new Aborted('user');
+      }
+      backend.moveTo(want.x, want.y);
+      await sleep(4);
+    }
   }
 
   async drag(x, y, x2, y2, signal) {
@@ -329,6 +345,14 @@ class Input extends EventEmitter {
   }
   showForeground(how, id) { this.mark(); return backend.showForeground(how, id); }
   closeWindow(id) { this.mark(); return backend.closeWindow(id); }
+  /** The window whose own X is at this point, or 0. */
+  closerAt(x, y) { try { return backend.closerAt?.(x, y) || 0; } catch { return 0; } }
+  /** Where the X of a window is, or null. */
+  closeSpot(id) { try { return backend.closeSpot?.(id) || null; } catch { return null; } }
+  /** Boxes, menus and the like that lie on top of a window, topmost first. */
+  popupsOver(id) { try { return backend.popupsOver?.(id) || []; } catch { return []; } }
+  /** Whether a window is a box of a fixed size, as dialogs are. */
+  isBox(id) { try { return backend.sizable ? !backend.sizable(id) : false; } catch { return false; } }
   windowInfo(id) { return backend.windowInfo(id); }
   /** The inside of a window in real pixels: { x, y, w, h }, or null when it cannot be told. */
   area(id) { try { const a = backend.area(id); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }

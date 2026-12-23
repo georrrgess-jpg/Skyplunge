@@ -853,6 +853,10 @@ class Session extends EventEmitter {
     throw new Error(`${name} is taking long to open`);
   }
 
+  leftOpen(name) {
+    return `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
+  }
+
   async perform(step) {
     const { input } = this;
     this.seen = null;
@@ -885,7 +889,7 @@ class Session extends EventEmitter {
       still();
       return this.desk.perform(step); // see parts/desk.js
     }
-    if (['tab', 'close', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom', 'media'].includes(step.kind)) {
+    if (['tab', 'close', 'dismiss', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom', 'media'].includes(step.kind)) {
       await this.agent.vet(step.doing || step.note);
       still();
     }
@@ -926,6 +930,14 @@ class Session extends EventEmitter {
       // Alt+F4 on the bare desktop opens the shutdown dialog.
       if (step.combo === 'alt+f4' && /^(Program Manager)?$/.test(input.foregroundTitle())) throw new Error('no window is in front');
       still();
+      const w = step.combo === 'alt+f4' && input.listWindows().find((x) => x.front);
+      if (w) {
+        // The keys go to whatever has the keyboard, which need not be this window, and nothing tells whether it went.
+        await this.agent.vet({ op: 'key', combos: [['alt', 'f4']] });
+        const r = await this.agent.shut(w, signal);
+        if (r.asks) step.note = step.answer = this.leftOpen(r.name);
+        return;
+      }
       await press(step.combo, step.repeat);
     } else if (step.kind === 'tab') {
       const closing = step.act === 'close';
@@ -963,7 +975,17 @@ class Session extends EventEmitter {
       if (w) Object.assign(step, { window: w.id, name: labelOf(w) });
       input.showForeground(step.how, step.window);
     } else if (step.kind === 'focus') await this.bring(step.window);
-    else if (step.kind === 'close') for (const id of step.windows || [step.window]) input.closeWindow(id);
+    else if (step.kind === 'close') {
+      const list = input.listWindows();
+      const ids = step.windows || [step.window], all = await Promise.all(ids.map((id) => this.agent.shut(list.find((w) => String(w.id) === String(id)) || { id, title: step.name || '' }, signal)));
+      still();
+      const asks = all.find((r) => r.asks);
+      if (asks) step.note = step.answer = this.leftOpen(asks.name || step.name);
+    } else if (step.kind === 'dismiss') {
+      const r = await this.agent.dismiss(signal, step.own);
+      if (r?.asks) step.note = step.answer = this.leftOpen(r.what);
+      else if (r?.what && r.what !== 'it') step.note = `Closed ${r.what}`;
+    }
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false);
     else if (step.kind === 'open') await this.agent.open(step.browser ? `${step.target} in ${step.browser}` : step.target, step.app);
     else if (step.kind === 'clear') this.wipe();
