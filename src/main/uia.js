@@ -248,6 +248,19 @@ class Uia {
     return this.ask({ kind: 'focus', value });
   }
 
+  /** The words that are selected where the keyboard is, as { text, readonly, known, password, name, type, window }, or null; see the worker. */
+  async selection(hwnd) {
+    const r = await this.scout.ask({ kind: 'selection', hwnd: hwnd && Number(hwnd) }, 900);
+    return r && !r.error ? { ...r, text: r.text.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n') } : null;
+  }
+
+  /** Whether the words right before the cursor are these, or null when the program does not say. @param select also selects them */
+  async before(text, { select = false } = {}) {
+    const letters = [...new Intl.Segmenter().segment(text.replace(/\r\n?/g, '\n'))].length;
+    const r = await this.scout.ask({ kind: 'before', text, letters, select }, 900);
+    return typeof r === 'boolean' ? r : null;
+  }
+
   /** true, false, or null when Windows can't say. */
   async focusedIsEditable() {
     const r = await this.ask({ kind: 'focus' });
