@@ -1,6 +1,6 @@
 'use strict';
 // "Undo everything you just did": what is said about the last job, understood without the
-// model. A plain "undo" is not among it, as that is ctrl+z in the program in front.
+// model. A plain "undo that" is ctrl+z in the program in front, except right after he has moved files: 'that'.
 
 const POLITE = /^(?:(?:hey|hi|ok(?:ay)?|oh|no|wait|sorry|so|and|well|now|please|bob|actually|hmm+|can you|could you|would you|will you|i want you to|i'd like you to|let's|just|go ahead and)[,.! ]+)+/i;
 const AFTER = /(?:[, ]+(?:please|bob|for me|again|thanks|thank you|now|right now))+$/i;
@@ -26,12 +26,13 @@ const WHAT = /^(?:what (?:did|have) you (?:just |actually |really )?(?:do|done|c
 const SHOW = /^(?:(?:show|open|bring up|let me see|see)(?: me)? )(?:(?:your|the|bob's) )?(?:history(?: (?:of (?:what you did|your jobs)|and undo))?|undo history|job history|list of (?:jobs|what you(?:'ve| have)? d(?:id|one))|what you(?:'ve| have)?(?: just)? (?:did|done)(?: today| lately| so far| just now)?)$/i;
 const CLEAR = /^(?:clear|delete|erase|wipe|empty) (?:(?:all )?(?:of )?your (?:undo |job )?|(?:the |my )?(?:undo|job) )history$/i;
 
-/** @returns 'undo' | 'back' | 'redo' | 'what' | 'show' | 'clear' or null */
+/** @returns 'undo' | 'back' | 'that' | 'redo' | 'what' | 'show' | 'clear' or null */
 function understand(text) {
   let t = text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, '').replace(POLITE, '').replace(AFTER, '').trim();
   if (t.length > 120) return null;
   if (UNDO.some((re) => re.test(t))) return 'undo';
   if (PUT_BACK.test(t)) return 'back';
+  if (/^(?:undo|reverse|revert) (?:that|it|this)$/i.test(t)) return 'that';
   if (REDO.some((re) => re.test(t))) return 'redo';
   if (WHAT.test(t)) return 'what';
   if (CLEAR.test(t)) return 'clear';

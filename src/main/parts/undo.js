@@ -14,6 +14,7 @@ const bin = require('../undo/bin');
 
 const FRESH_MS = 60 * 60e3; // older than this he makes sure that it is meant
 const BACK_MS = 5 * 60e3; // "put it back" is about the last job for this long
+const THAT_MS = 60e3; // and "undo that", which means the program in front at any other time, for this long
 const REPLY_MS = 10 * 60e3;
 const MOST_KEYS = 60; // ctrl+z, until the text is as it was
 const LATE_MS = 2500; // a program takes this long to show its window
@@ -353,9 +354,9 @@ module.exports = (ctx) => {
       }
       if (what === 'clear') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s my history. Press “Clear” there to wipe it.' }) };
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
-      if (what === 'back') {
+      if (what === 'back' || what === 'that') {
         const { target, sure } = lastJob();
-        if (running || !sure || Date.now() - (target.end || target.at) > BACK_MS || !target.steps.some((s) => ['move', 'bin', 'doc'].includes(s.op) && !s.undone && !s.failed)) return null;
+        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc'].includes(s.op) && !s.undone && !s.failed)) return null;
       }
       return { care: 'certain', run: async () => {
         if (agent.running) {
