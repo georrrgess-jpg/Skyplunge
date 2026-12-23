@@ -216,6 +216,7 @@ class Input extends EventEmitter {
   async combo(keys, signal) {
     if (signal?.aborted) throw new Aborted();
     keys.forEach((k) => backend.vkFor(k)); // reject unknown keys before pressing anything
+    if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
@@ -298,6 +299,8 @@ class Input extends EventEmitter {
   placement(id) { try { return backend.placement?.(id) || null; } catch { return null; } }
   /** Which program has this window: { pid, path } */
   programOf(id) { try { return backend.programOf?.(id) || { pid: 0, path: '' }; } catch { return { pid: 0, path: '' }; } }
+  frame(id) { try { return backend.frame?.(id) || null; } catch { return null; } }
+  monitorAt(x, y) { try { return backend.monitorAt?.(x, y) || null; } catch { return null; } }
   raise(id) { this.mark(); return backend.raise?.(id); }
   /** Puts a window somewhere, at its usual, full or no size. @returns false when it may not be moved */
   async putWindow(id, { state = 'normal', ...want }) {

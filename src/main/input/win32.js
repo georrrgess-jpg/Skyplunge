@@ -299,6 +299,15 @@ function workAreaOf(monitor) {
   return { x: m[5], y: m[6], w: m[7] - m[5], h: m[8] - m[6] };
 }
 
+/** The monitor at a point as Windows knows it: { x, y, w, h, work, device }, where `device` ends in the number that Windows counts it by. */
+function monitorAt(x, y) {
+  const m = new Int32Array(26); // MONITORINFOEXW
+  m[0] = 104;
+  if (!GetMonitorInfoW(MonitorFromPoint((BigInt(Math.round(y)) << 32n) | BigInt.asUintN(32, BigInt(Math.round(x))), 2), m)) return null;
+  const device = Buffer.from(m.buffer, 40, 64).toString('utf16le').replace(/\0.*$/s, '');
+  return { x: m[1], y: m[2], w: m[3] - m[1], h: m[4] - m[2], work: { x: m[5], y: m[6], w: m[7] - m[5], h: m[8] - m[6] }, device };
+}
+
 /** Takes a window out of its full size. @returns whether it was in it */
 const unfold = (id) => (IsZoomed(id) || IsIconic(id)) && (ShowWindow(id, 9), true);
 const sizable = (id) => (GetWindowLongW(id, -16) & 0x40000) !== 0;
@@ -353,4 +362,4 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
-module.exports = { letClick, placement, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

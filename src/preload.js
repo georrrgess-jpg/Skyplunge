@@ -7,7 +7,7 @@ const RECEIVE = new Set([
   'home:event', 'home:go',
   'wake', 'ears',
 ]);
-const PANEL = /^(tasks|canvas|teach|widgets|holo|text):[a-z]+$/;
+const PANEL = /^(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+$/;
 const SEND = /^(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+$/;
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 

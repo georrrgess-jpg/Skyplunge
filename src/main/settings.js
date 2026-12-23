@@ -14,6 +14,7 @@ const DEFAULTS = {
   voice: 'natural', // natural | windows | off
   accent: '#FFB020',
   look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
+  monitors: { main: null, names: [] }, // which one is theirs to work on, and what they call them; see desk/monitors.js
   inkSize: 21, // text that Bob writes on the screen, in pixels
   inkColour: '', // empty for Bob's own colour
   boardDark: false, // paper of the board for diagrams and pictures

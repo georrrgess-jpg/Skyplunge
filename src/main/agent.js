@@ -845,11 +845,12 @@ class Agent extends EventEmitter {
     }
     if (texts.length || !this.pendingCall) {
       const windows = this.input.listWindows();
+      const on = (w) => (w && this.desk?.on(w.id)) || ''; // which monitor it is on, see parts/desk.js
       const front = windows.find((w) => w.front)?.title || this.input.foregroundTitle();
-      const others = windows.filter((w) => !w.front).slice(0, 8).map((w) => short(w.title, 40));
+      const others = windows.filter((w) => !w.front).slice(0, 8).map((w) => short(w.title, 40) + on(w));
       const tabs = (this.strip?.id === windows.find((w) => w.front)?.id && this.strip?.names) || [];
       const now = new Date().toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-      context.push(`[${now}. Screenshot ${shot.w}x${shot.h}${shot.screens > 1 ? `, monitor ${shot.index} of ${shot.screens}` : ''}. In front: ${short(front || 'desktop', 90)}.${others.length ? ` Also open: ${others.join('; ')}.` : ''}${tabs.length > 1 ? ` Tabs in this browser: ${tabs.slice(0, 12).map((n) => short(n, 32)).join('; ')}.` : ''}]`);
+      context.push(`[${now}. Screenshot ${shot.w}x${shot.h}${shot.screens > 1 ? `, monitor ${shot.index} of ${shot.screens}` : ''}. In front: ${short(front || 'desktop', 90)}${on(windows.find((w) => w.front))}.${this.desk?.layout() || ''}${others.length ? ` Also open: ${others.join('; ')}.` : ''}${tabs.length > 1 ? ` Tabs in this browser: ${tabs.slice(0, 12).map((n) => short(n, 32)).join('; ')}.` : ''}]`);
       input.push({ role: 'user', content: [{ type: 'input_text', text: [...context, ...(texts.length ? texts : ['Continue.'])].join('\n') }, ...(this.carried || []), ...view.items] });
     }
     return input;
