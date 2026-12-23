@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: ${{ fromJSON(inputs.only || '["windows-smoke", "windows-ui", "windows-web", "windows-office", "windows-art", "windows-speed", "windows-brain", "windows-browser", "windows-choice", "windows-connect", "windows-memory", "windows-skills", "windows-undo", "windows-wake", "windows-widgets", "windows-sense", "windows-music", "windows-holo", "windows-spaces", "windows-desk", "windows-ocr", "windows-text"]') }}
+        script: ${{ fromJSON(inputs.only || '["windows-smoke", "windows-ui", "windows-web", "windows-office", "windows-art", "windows-speed", "windows-brain", "windows-browser", "windows-choice", "windows-connect", "windows-memory", "windows-skills", "windows-undo", "windows-wake", "windows-widgets", "windows-sense", "windows-music", "windows-holo", "windows-spaces", "windows-desk", "windows-ocr", "windows-text", "windows-apps"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

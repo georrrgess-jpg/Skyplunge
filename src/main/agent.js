@@ -17,6 +17,7 @@ const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
 const { press, locate, isNumber } = require('./aim');
+const { toEditor } = require('./office/editor');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
 const { clearTheWay } = require('./way');
@@ -1778,6 +1779,7 @@ class Agent extends EventEmitter {
   async insert({ text, html }, signal) {
     if (!this.clip) return this.input.type(text, signal);
     if (html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
+    await toEditor(this, signal);
     const steady = this.steady(signal), window = String(this.input.foreground());
     await this.clip.put({ text, html });
     this.ownUp();
@@ -1793,6 +1795,7 @@ class Agent extends EventEmitter {
   /** Copies everything, or what is selected, and leaves nothing selected that typing could replace. */
   async copyAll(app, selection, signal) {
     const { input } = this;
+    if (!selection) await toEditor(this, signal);
     if (SHEETS.has(app) && !selection) await this.goToCell('A1', signal); // also proves that no cell is being edited
     const steady = this.steady(signal), window = String(input.foreground());
     let selected = false;

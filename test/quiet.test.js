@@ -126,3 +126,22 @@ test('the lines for windows behind go along only when that is meant', () => {
   assert.ok(has('fill in the form on my other monitor'));
   assert.ok(!has('fill in the form'));
 });
+
+test('in Google Docs the cursor gets from the box for the name back into the text, or nothing is pasted', async (t) => {
+  const r = await quiet(t, []);
+  r.input.windows[0] = { id: 1, title: 'Plan - Google Docs - Google Chrome', exe: 'chrome', front: true };
+  let box = 'Rename', stuck = false;
+  r.uia.focused = async () => (box ? { name: box, type: EDIT } : { name: 'Document content', type: EDIT });
+  const { combo } = r.input;
+  r.input.combo = async (k) => (await combo(k), !stuck && k[0] === (/^Address/.test(box) ? 'f6' : 'esc') && (box = ''));
+  await r.run('write Hello');
+  assert.deepEqual(r.log.slice(0, 2), ['key esc', 'key ctrl+v']);
+  Object.assign(r.log, { length: 0 });
+  box = 'Address and search bar';
+  await r.run('write Hello');
+  assert.deepEqual(r.log.slice(0, 3), ['key esc', 'key f6', 'key ctrl+v']);
+  [box, stuck] = ['Rename', true];
+  r.log.length = 0;
+  assert.match(await r.run('write Hello'), /not in the document/);
+  assert.ok(!r.log.includes('key ctrl+v'));
+});
