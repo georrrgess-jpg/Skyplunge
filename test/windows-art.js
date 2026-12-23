@@ -71,7 +71,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('a copied picture can be worked on', size?.width > 600, size ? `${size.width}x${size.height}` : 'nothing on the clipboard');
 
     // A picture of theirs, by the name of its file, redrawn by hand from the first shape to the last light.
-    const folder = path.join(OUT, `downloads-${process.pid}`);
+    const folder = path.join(OUT, `files-${process.pid}`, 'Downloads');
     fs.mkdirSync(folder, { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', 'assets', 'drawn-by-bob.jpg'), path.join(folder, 'harbour view.jpg'));
     app.setPath('downloads', folder);
