@@ -220,7 +220,7 @@ function layers(scene, lines, headline, problems) {
       used += b.w + 10;
     }
     const hs = lines2.map((r) => Math.max(0, ...r.map((b) => b.h))), h = Math.max(74, heads[i].h + (subs[i]?.h || 0) + 30, hs.reduce((a, b) => a + b + 10, -10) + 32);
-    scene.item(`l:${keyOf(l.label)}`, { x: 0, y, enter: 'up' }, [rect(0, 0, 860, h, 18, { fill: t.tint(hue, 0.8), stroke: t.tint(hue, 1.8), sw: 1.3 }), ...(lead ? [...badge(scene, signs[i], 43, h / 2, 48, hue)] : []), ...words(heads[i], 22 + lead, h / 2 - (subs[i] ? subs[i].h / 2 + 1 : 0), { a: 'start', fill: t.word(hue) }), ...(subs[i] ? words(subs[i], 22 + lead, h / 2 + heads[i].h / 2 + 1, { a: 'start', fill: t.soft }) : [])]);
+    scene.item(`l:${keyOf(l.label)}`, { x: 0, y, enter: 'up' }, [rect(0, 0, 860, h, 18, { fill: t.tint(hue, 0.8), stroke: t.tint(hue, 1.8), sw: 1.3 }), ...(lead ? [...badge(scene, signs[i], 43, h / 2, 48, hue)] : []), ...words(heads[i], 22 + lead, h / 2 - (subs[i] ? subs[i].h / 2 + 1 : 0), { a: 'start', fill: t.mix(t.word(hue), t.ink, 0.3) }), ...(subs[i] ? words(subs[i], 22 + lead, h / 2 + heads[i].h / 2 + 1, { a: 'start', fill: t.soft }) : [])]);
     let ty = y + (h - hs.reduce((a, b) => a + b + 10, -10)) / 2;
     lines2.forEach((r, k) => {
       let x = left;

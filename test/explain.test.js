@@ -50,10 +50,10 @@ test('the lines of an explanation belong to it, spoken ones as well, and its end
 });
 
 test('what the model must know about explaining is short, and its example can be drawn', () => {
-  assert.ok(pack.section.trim().split(/\s+/).length < 70, `${pack.section.trim().split(/\s+/).length} words`);
+  assert.ok(pack.section.trim().split(/\s+/).length < 230, `${pack.section.trim().split(/\s+/).length} words`);
   const s = new Story('Example');
   pack.section.split('\n').filter((l) => l.startsWith('| ')).forEach((l) => s.add(l.slice(2)));
-  assert.deepEqual([s.scenes.length, s.problems.length], [2, 0]);
+  assert.deepEqual([s.scenes.length, s.problems.length], [3, 0]);
   s.scenes.forEach((_, i) => s.frame(i, {}));
   for (const yes of ['explain how a heat pump works', 'walk me through this formula', 'how does a car engine work?', 'show me how to add a chart', 'visualize the water cycle']) assert.match(yes, pack.when);
   for (const no of ['open notepad', 'how do you do', 'reply that I am late']) assert.doesNotMatch(no, pack.when);

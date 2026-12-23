@@ -109,7 +109,9 @@ function toSvg({ w, h, paper, items, fills = {}, title = '' }) {
     return `<linearGradient id="${id}" ${g.user ? `gradientUnits="userSpaceOnUse" x1="${f(g.user[0])}" y1="0" x2="${f(g.user[1])}" y2="0"` : `x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}"`}>${stops}</linearGradient>`;
   }).join('');
   const body = items.map((it) => `<g${it.x || it.y || it.k ? ` transform="translate(${it.x} ${it.y})${it.k ? ` scale(${it.k})` : ''}${it.turn ? ` rotate(${it.turn})` : ''}"` : ''}${it.dim !== undefined ? ` opacity="${it.dim}"` : ''}>${it.els.map(shape).join('')}</g>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${FONT}">${title ? `<title>${esc(title)}</title>` : ''}${defs ? `<defs>${defs}</defs>` : ''}<rect width="${w}" height="${h}" fill="${paper}"/>${body}</svg>`;
+  // Scenery goes over the edge, which a page of another shape would show.
+  const edge = items.some((it) => /^back/.test(it.id)) ? `page${Math.round(w)}x${Math.round(h)}` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${FONT}">${title ? `<title>${esc(title)}</title>` : ''}${defs || edge ? `<defs>${defs}${edge ? `<clipPath id="${edge}"><rect width="${w}" height="${h}"/></clipPath>` : ''}</defs>` : ''}<rect width="${w}" height="${h}" fill="${paper}"/>${edge ? `<g clip-path="url(#${edge})">${body}</g>` : body}</svg>`;
 }
 
 module.exports = { Scene, rect, path, circle, group, text, words, toSvg, wrap, widthOf, f, esc };

@@ -180,4 +180,28 @@ function versus(scene, lines) {
   return true;
 }
 
-module.exports = { SCENES: { steps, timeline, cycle, kpi, table: versus } };
+/** A few things side by side, each with its picture and what there is to know of it. */
+function cards(scene, lines) {
+  const t = scene.theme, { about, rows } = body(lines, { meta: ['pick', 'best', 'winner'] });
+  const all = rows.map((r) => {
+    const [name, rest] = pair(r.text);
+    return { ...item(name), things: rest === null ? [] : list(rest, rest.includes(';') ? /;/ : /,/).map((q) => item(q).label) };
+  }), n = all.length;
+  if (n < 2 || n > 4 || Object.keys(about).length || all.some((e) => !e.things.length || e.things.length > 5 || /^(?:[-+✓✔✗✘]|no\b|yes\b)/i.test(e.things.join('\n')))) return false;
+  dress(scene, all);
+  all.forEach((e) => (e.pic = /^solid/.test(e.pic) ? e.things.map((q) => guessPic(q, t.world)).find(Boolean) || e.pic : e.pic));
+  const gap = 28, w = Math.min(330, (wide - gap * (n - 1)) / n), split = n > 3 ? 140 : 165, size = n > 3 ? 16 : 18;
+  const m = all.map((e) => ({ title: wrap(e.label, { max: w - 36, size: n > 3 ? 20 : 23, weight: 850, lines: 2 }), things: e.things.map((q) => wrap(q, { max: w - 66, size, weight: 650, lines: 3 })) }));
+  const h = Math.min(high, split + 34 + Math.max(...m.map((q) => q.title.h + q.things.reduce((a, b) => a + b.h + 13, 0))) + 16);
+  if (m.some((q) => split + 30 + q.title.h + q.things.reduce((a, b) => a + b.h + 13, 0) > h || cut(q) || q.things.some((b) => /…$/.test(b.lines.at(-1))))) return false;
+  const x0 = W / 2 - (n * w + (n - 1) * gap) / 2, y0 = TOP + (high - h) / 2;
+  all.forEach((e, i) => {
+    let y = split + 24 + m[i].title.h;
+    const els = [...plate(scene, 0, 0, w, h, e.hue, { split }), drawPic(scene, e.pic, w / 2, split / 2 + 2, split * 0.86, { hue: t.colour(e.hue) }), ...words(m[i].title, w / 2, split + 16 + m[i].title.h / 2, { fill: t.ink })];
+    for (const b of m[i].things) els.push(circle(30, y + 6 + size * 0.62, 4, { fill: t.colour(e.hue) }), ...words(b, 46, y + 6 + b.h / 2, { a: 'start', fill: t.ink })), (y += b.h + 13);
+    scene.item(`s:${i}`, { x: x0 + i * (w + gap), y: y0, enter: 'pop' }, els);
+  });
+  return true;
+}
+
+module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus } };

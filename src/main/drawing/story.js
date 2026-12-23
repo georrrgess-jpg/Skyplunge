@@ -197,7 +197,7 @@ class Story {
     }
     const k = Number(zoom(view).toFixed(4)), dx = W / 2 - ((view[0] + view[2]) / 2) * k, dy = TOP - 2 + space.h / 2 - ((view[1] + view[3]) / 2) * k;
     // A scene about nothing new looks back at the whole.
-    const quiet = (on) => (lit.size && !on ? { dim: 0.42 } : {}), put = (id, x, y, set, els) => Object.assign(scene.item(id, { ...set, x: dx + x * k, y: dy + y * k }, els), { k });
+    const quiet = (on) => (lit.size && !on ? { dim: 0.66 } : {}), put = (id, x, y, set, els) => Object.assign(scene.item(id, { ...set, x: dx + x * k, y: dy + y * k }, els), { k });
     const inside = (x, y) => dx + x * k > 4 && dx + x * k < W - 4 && dy + y * k > TOP - 22 && dy + y * k < H - 4;
     const depth = byDepth(all.nodes, all.edges);
     if (at.middle && known.size === all.nodes.length) {
@@ -208,10 +208,10 @@ class Story {
       const l = at.edges.get(e.id);
       if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) && inside(P(e.b).x, P(e.b).y))) continue; // a line to something out of sight is only a stump
       const on = fresh.has(e.id) || !lit.size, hue = of.get(e.a).hue;
-      Object.assign(put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both })), quiet(on));
+      Object.assign(put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both })), quiet(on), on ? {} : { dim: 0.42 });
       if (on && !e.plain) scene.moves(`e:${e.id}`, route(l.points, 16), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
       // It lies on its line, so it is paler rather than half clear.
-      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [rect(-e.block.w / 2 - 9, -e.block.h / 2 - 4, e.block.w + 18, e.block.h + 8, 12, { fill: t.paper }), ...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.mix(t.paper, t.soft, 0.45) })]);
+      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [rect(-e.block.w / 2 - 9, -e.block.h / 2 - 4, e.block.w + 18, e.block.h + 8, 12, { fill: t.paper }), ...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
     }
     for (const n of all.nodes) if (known.has(n.id) && inside(P(n.id).x, P(n.id).y)) Object.assign(put(`n:${n.id}`, P(n.id).x, P(n.id).y, { enter: 'pop' }, n.shape === 'choice' ? asked(t, n) : face(scene, n)), quiet(lit.has(n.id)));
   }

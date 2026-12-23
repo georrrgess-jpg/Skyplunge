@@ -62,14 +62,21 @@ module.exports = {
   order: 42,
   when: /\b(?:explain|walk me through|visuali[sz]e|how (?:do|does|did|is|are) (?!you\b|i\b|we\b).{2,60} (?:works?|made|done|run|happen|function)|what happens (?:when|if|in)|step by step|go deeper|show me how|teach me|how (?:do|can|would) (?:i|we)|how to|in the explanation)\b/i,
   section: `# Explaining, animated and spoken
-explain TITLE
+explain TITLE @WORLD
 | # Scene title
 | Air @wind -> Coil: heat
 | say A sentence or two.
+| # parts What is inside
+| Aorta: the main pipe
+| say ...
 | # bar What it costs
 | Gas: 1400
 | say ...
-3 to 8 scenes, one idea each; a part keeps its name. Arrows or a \`diagram\` KIND. No done after.
+3 to 8 scenes, one idea each; a part keeps its name. No done after.
+@WORLD, the look: space nature body earth sea history tech machine money food science maths law art sport
+A new form for each scene, whatever shows it best, not the same ones each time: arrows (paths, causes, loops), \`parts\` (a cutaway: name its real parts, no places needed), \`steps\`, \`timeline\`, \`cycle\`, \`table\` (two things: | : A, B, then | Price: 5, 9), \`cards\`, \`kpi\` (one big number), \`calc\` (they try it), any \`diagram\` KIND. @PICTURE after a name, if it does not say it.
+Open with the question or something they know. Give a real example or number. Say why, not only what. End with it all in one picture, or something to try.
+Like I'm five: 3 or 4 scenes, everyday things, no terms. In detail or for an exam: 6 to 8, the terms, a common mistake.
 Showing how on screen, click by click:
 explain click BUTTON NAME: what to say`,
   ops: { explain },

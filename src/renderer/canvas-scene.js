@@ -65,8 +65,10 @@ export class SceneView {
       if (it.g !== next) this.root.insertBefore(it.g, next);
       before = it.g;
     }
+    let gone = false;
     for (const [id, it] of this.items) {
       if (seen.has(id)) continue;
+      gone = true;
       this.items.delete(id);
       if (calm) it.g.remove();
       else it.inner.animate([{}, { opacity: 0, transform: 'scale(0.9)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).finished.then(() => it.g.remove(), () => it.g.remove());
@@ -75,11 +77,15 @@ export class SceneView {
     if (calm) return;
     // One after another, but never so slowly that one has to wait for a large diagram.
     const step = Math.min(first ? 55 : 40, 1100 / Math.max(1, fresh.length));
-    fresh.forEach((it, i) => enter(it, i * step));
+    fresh.forEach((it, i) => enter(it, (gone ? 150 : 0) + i * step)); // what was there steps aside first
   }
 
   paintFills(fills) {
-    this.defs.replaceChildren(...Object.entries(fills).map(([name, g]) => {
+    // What fades out still needs its own for a moment.
+    const old = [...this.defs.childNodes].filter((e) => !(e.id.slice(this.id.length) in fills));
+    clearTimeout(this.sweep);
+    this.sweep = setTimeout(() => old.forEach((e) => e.remove()), 700);
+    this.defs.replaceChildren(...old, ...Object.entries(fills).map(([name, g]) => {
       const e = el(g.r ? 'radialGradient' : 'linearGradient');
       const at = g.r ? { cx: g.cx, cy: g.cy, r: g.r } : g.user ? { gradientUnits: 'userSpaceOnUse', x1: g.user[0], y1: 0, x2: g.user[1], y2: 0 } : { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
       e.id = this.id + name;
@@ -161,7 +167,7 @@ export class SceneView {
   /** Lights up what is spoken of, and lets the rest step back. @param ids of items, none for all alike */
   light(ids = [], calm = false) {
     // With a line, what it joins stays clear as well.
-    const on = new Set(ids.filter((id) => this.items.has(id))), ends = new Set([...on].flatMap((id) => this.links?.get(id) || []));
+    const on = new Set(ids.filter((id) => this.items.has(id))), ends = new Set([...on].flatMap((id) => this.links?.get(id.replace(/^l:/, 'e:')) || []));
     if (on.size === this.lit.length && this.lit.every((id) => on.has(id))) return;
     this.lit = [...on];
     for (const [id, it] of this.items) {

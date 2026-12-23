@@ -304,7 +304,7 @@ test('phrases do nothing without a board, and work at once with one', async (t) 
 function page(t, { rows = 1, size = [1536, 1024] } = {}) {
   const heard = {}, sent = [], painted = [], byId = {};
   class El {
-    constructor(id = '') { Object.assign(this, { id, hidden: false, children: [], style: {}, dataset: {}, names: new Set(), width: 0, height: 0, offsetWidth: 80, clientWidth: 900, clientHeight: 600, naturalWidth: size[0], naturalHeight: size[1], isConnected: true }); this.classList = { add: (...n) => n.forEach((x) => this.names.add(x)), remove: (...n) => n.forEach((x) => this.names.delete(x)), contains: (n) => this.names.has(n), toggle: (n, on = !this.names.has(n)) => this.names[on ? 'add' : 'delete'](n) }; }
+    constructor(id = '') { Object.assign(this, { id, hidden: false, children: [], style: { setProperty() {} }, dataset: {}, names: new Set(), width: 0, height: 0, offsetWidth: 80, clientWidth: 900, clientHeight: 600, naturalWidth: size[0], naturalHeight: size[1], isConnected: true }); this.classList = { add: (...n) => n.forEach((x) => this.names.add(x)), remove: (...n) => n.forEach((x) => this.names.delete(x)), contains: (n) => this.names.has(n), toggle: (n, on = !this.names.has(n)) => this.names[on ? 'add' : 'delete'](n) }; }
     get offsetHeight() { return this.id === 'actions' ? (this.children.length ? 46 + (rows - 1) * 39 : 46) : 24; }
     append(...c) { this.children.push(...c); c.forEach((x) => (x.parent = this)); }
     insertBefore(c) { this.append(c); }

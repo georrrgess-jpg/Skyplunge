@@ -78,7 +78,7 @@ function colours({ dark, accent, lead, world, set, paper, ink, tone, order: give
     return set[c] || (/^#[0-9a-f]{6}$/i.test(c) ? c : hues[0]);
   };
   // Behind the words of a world there is scenery, so they are a little stronger than on plain paper.
-  const strong = tone ? 5.7 : 4.6, k = (share) => mix(paper, ink, share);
+  const strong = tone || dark ? 5.7 : 5.1, k = (share) => mix(paper, ink, share);
   const t = {
     dark, paper, ink, hues, order, colour, mix, world,
     soft: tone ? until(k(0.6), ink, paper, strong) : dark ? '#adafc2' : '#665d80',
@@ -95,7 +95,7 @@ function colours({ dark, accent, lead, world, set, paper, ink, tone, order: give
     /** Paper with a breath of colour, its rim, the colour itself, and a deeper one that carries white words. */
     tint: (c, k = 1) => mix(paper, colour(c), (dark ? 0.24 : 0.12) * k),
     rim: (c) => mix(paper, colour(c), dark ? 0.62 : 0.5),
-    deep: (c) => until(colour(c), '#1a1030', '#ffffff', 4.6),
+    deep: (c) => until(colour(c), '#1a1030', '#ffffff', 5.3),
     /** The same behind a white icon, which may be paler. */
     chip: (c) => until(colour(c), '#1a1030', '#ffffff', 3.1),
     /** The strongest thing on the paper: beginnings, ends, headings. */
@@ -103,7 +103,7 @@ function colours({ dark, accent, lead, world, set, paper, ink, tone, order: give
     onSolid: tone ? (dark ? mix(paper, '#000000', 0.2) : '#ffffff') : dark ? '#231a3b' : '#ffffff',
     word: (c) => until(colour(c), ink, paper, strong),
     /** Words on a solid mark. */
-    on: (c) => (contrast(colour(c), '#ffffff') >= 3 ? '#ffffff' : '#231a3b'),
+    on: (c) => (contrast(colour(c), '#ffffff') >= Math.min(4.5, contrast(colour(c), '#231a3b')) ? '#ffffff' : '#231a3b'),
   };
   return t;
 }

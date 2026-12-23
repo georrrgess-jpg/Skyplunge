@@ -52,8 +52,8 @@ const SAID = {
   bank: 'banks, central bank, lender, banking, financial institution, loan, investment bank', capitol: 'government, parliament, congress, senate, house of representatives, president, state, democracy, white house, legislature, administration, republic, politics, political, policy, ministry, commons, house of commons, house of lords, floor vote, house vote, senate vote, council, politician',
   school: 'university, education, graduate, student, students, college, training, degree, learning, learn, teach, teacher, class, course, lesson, academic, study', hospital: 'clinic, healthcare, medical centre, medical center, ward, surgery', castle: 'fortress, medieval, middle ages, feudalism, fort, knights, knight, wall, walls, defences, stronghold, siege', temple: 'greece, ancient greece, religion, athens, parthenon, philosophy, church, gods, christianity, faith, ancient, museum, classical',
   ruin: 'ruins, decline, fall, decay, downfall, aftermath, fall of rome, destruction, sack of rome, western empire, archaeology, remains, end of the empire, overexpansion', colosseum: 'rome, roman, ancient rome, roman empire, empire, gladiator, arena, italy, romans, stadium', pyramid: 'egypt, pyramids, ancient egypt, giza, tomb', bridge: 'crossing point, bridges, golden gate, connection between',
-  door: 'entrance, exit, doorway, gate, gateway, opening, entry, doors, stomata', window: 'windows, glass, glazing, pane', sofa: 'couch, furniture, relax, living room, armchair, rest, comfort', bed: 'bedroom, mattress, hotel, beds', desk: 'workstation, workplace, office desk, work, table', shelf: 'bookshelf, shelves, library, cabinet, archive shelf, stock, inventory',
-  shirt: 'clothes, clothing, fashion, t shirt, uniform, textile, cotton', bag: 'shopping, handbag, shopping bag, purchase, goods, product, products, retail bag, buy', scissors: 'cut, cutting, trim, budget cuts, tailor, haircut', fridge: 'refrigerator, freezer, fridge inside, cold storage, refrigeration', kettle: 'boiler, teakettle', thermometer: 'temperature, fever, degrees, climate change, global warming, warming, body temperature, absolute zero',
+  door: 'entrance, exit, doorway, gate, gateway, opening, entry, doors, stomata', window: 'windows, glass, glazing, pane', sofa: 'couch, furniture, relax, living room, armchair, rest, comfort', bed: 'bedroom, dark room, cool dark room, mattress, hotel, beds', desk: 'workstation, workplace, office desk, work, table', shelf: 'bookshelf, shelves, library, cabinet, archive shelf, stock, inventory',
+  shirt: 'clothes, clothing, fashion, t shirt, uniform, textile, cotton', bag: 'shopping, handbag, shopping bag, purchase, goods, product, products, retail bag, buy', scissors: 'cut, cutting, trim, budget cuts, tailor, haircut', fridge: 'refrigerator, freezer, fridge inside, cold storage, refrigeration', kettle: 'pour, pouring, boiler, teakettle', thermometer: 'temperature, fever, degrees, climate change, global warming, warming, body temperature, absolute zero',
   tap: 'faucet, tap water, plumbing, sink, drinking water', car: 'vehicle, drive, driving, taxi, cars, traffic, automobile, electric car, transport', truck: 'delivery, shipping, logistics, lorry, courier, deliver, dispatch, freight, van, supply chain, distribution', bus: 'coach, public transport, school bus', plane: 'flight, airport, airplane, aeroplane, aircraft, trip, travel, fly, jet, planes, aviation',
   ship: 'boat, cruise, ferry, vessel at sea, cargo ship, port, ships, export, exports, import, imports, container ship, submarine, titanic', sailship: 'sailing, sail, columbus, voyage, caravel, colonies, colonialism, navy, colonization, imperialism, pirates, overseas, discovery', train: 'railway, rail, metro, subway, railroad, locomotive, trains, trams, tram', bike: 'bicycle, cycling, bikes, cyclist',
   wheel: 'tyre, tire, wheels, steering wheel, axle, tyres, tires, drivetrain', rocket: 'launch, spaceship, spacecraft, start up, nasa, lift off, deploy, launch day, go live, release, booster rocket, escape velocity', satellite: 'gps, satellites, sputnik, probe, space station, telecom', anchor: 'harbour, harbor, marina', fuel: 'petrol, gasoline, diesel, gas station, petrol station, air fuel mix, fuel tank, ethanol, kerosene, fuel and air', oilrig: 'oil, crude oil, petroleum, drilling, fossil fuel, fossil fuels, oil price, oil prices, natural gas',
@@ -112,7 +112,7 @@ const WEAK = new Set('run runs move moves more less fewer higher lower bigger sm
 // A word can mean another thing in a topic of its own: the shield of a volcano, the plate of a continent.
 const HERE = {
   neutral: { spring: 'sprout', autumn: 'leaf', fall: 'leaf' },
-  earth: { spring: 'sprout', autumn: 'leaf', shield: 'volcano', stratovolcano: 'volcano', plate: 'earthcore', core: 'earthcore', crust: 'rock', fault: 'earthquake', pressure: 'pressure', cycle: 'recycle', apart: 'earthquake', together: 'mountain', sideways: 'earthquake', bed: 'rock', current: 'waves' },
+  earth: { spring: 'sprout', autumn: 'leaf', shield: 'volcano', stratovolcano: 'volcano', plate: 'earthcore', core: 'earthcore', crust: 'rock', fault: 'earthquake', pressure: 'pressure', cycle: 'recycle', apart: 'volcano', together: 'mountain', sideways: 'earthquake', bed: 'rock', current: 'waves' },
   space: { star: 'sun', core: 'sun', supernova: 'bomb', explosion: 'bomb', marble: 'ball', collapse: 'atom', collapses: 'atom', shield: 'satellite', gas: 'gas', probe: 'satellite', ring: 'planet' },
   machines: { power: 'bolt', stroke: 'piston', crankshaft: 'gears', nose: 'plane', climb: 'plane', exhaust: 'smoke', intake: 'air', faster: 'gauge', wing: 'plane', plane: 'plane', arm: 'robot', gravity: 'earthcore', drag: 'wind', thrust: 'rocket' },
   food: { rise: 'dough', rises: 'dough', cool: 'window', rest: 'hourglass', plate: 'plate', fold: 'dough', culture: 'yeast', starter: 'yeast', net: 'dough', cut: 'scissors', simmer: 'pot', boil: 'pot' },
@@ -167,9 +167,14 @@ function pictureOf(label, asked, world = 'neutral') {
 
 /** A picture for what it is all about, from its titles, that is not one of the pictures around it. */
 function heartOf(titles, around, world) {
-  for (const s of titles) for (const w of [s, ...plain(s).split(' ').filter((q) => !SMALL.has(q) && !WEAK.has(q))]) {
-    const pic = guessPic(w, world);
-    if (pic && !around.includes(pic) && !/^(?:recycle|gear|cycle|arrow|play)$/.test(pic)) return pic;
+  // In a heading these mean nothing: how it works, when it comes, what it does.
+  const hollow = /^(?:works?|working|real|comes?|does|do|made|inside|things?|when|what|how|why|who|where|happens?|kinds?|which|way|goes|going|round|again|night|better|whole)$/;
+  for (const s of titles) {
+    const told = plain(s).split(' ').filter((q) => q && !SMALL.has(q) && !WEAK.has(q) && !hollow.test(q));
+    for (const w of told.length ? [told.join(' '), ...told] : []) {
+      const pic = guessPic(w, world);
+      if (pic && !around.includes(pic) && !/^(?:recycle|gear|cycle|arrow|play|question|solid.*)$/.test(pic)) return pic;
+    }
   }
   return null;
 }
@@ -182,7 +187,7 @@ function paintPic(paint, name, hue) {
 
 /** A picture as one shape of an item. @param size how wide its square is */
 function drawPic(scene, name, x, y, size, { hue, turn, o, still = false } = {}) {
-  const key = `${name}|${/^solid/.test(name) ? hue : ''}|${still}`;
+  const key = `${name}|${/^(?:solid|flag$)/.test(name) ? hue : ''}|${still}`;
   let of = made.get(scene.theme);
   if (!of) made.set(scene.theme, (of = new Map()));
   let got = of.get(key);
