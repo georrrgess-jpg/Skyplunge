@@ -1,5 +1,5 @@
-/* The look of every window. Bob is the only thing here that shines; all around him is quiet and matt,
-   lit from above. His colour means Bob himself: where he is, how far he is, what is chosen.
+/* The look of every window. Bob is the only thing here that shines; all around him is dark, polished glass,
+   lit from above: a fine edge that catches the light (--rim), a trace of his colour near him, and deep, soft shadow. His colour means Bob himself: where he is, how far he is, what is chosen.
    Red stops or destroys, green is done, amber needs you. In his window each page has a light of its own besides (--area in home/kit.css).
    Sizes go in steps of 4, words in 12, 13, 15, 17, 22 and 30, and nothing moves for longer than 0.3 s. */
 @font-face {
@@ -34,24 +34,31 @@
   --spectrum: linear-gradient(90deg, var(--bob), var(--bob-2) 50%, var(--bob-3));
   --tint: color-mix(in srgb, var(--bob) 62%, white); /* his colour as writing */
 
-  --ink: #101114; /* the ground */
-  --ink-2: #191a1e; /* a sheet on it */
-  --ink-3: #35373e; /* a solid key */
-  --cream: #f3f2ef; /* writing */
-  --dust: #a6a9b1; /* quieter writing */
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.16); /* the edge of something one can press or write in */
-  --fill: rgba(255, 255, 255, 0.055);
-  --fill-2: rgba(255, 255, 255, 0.1);
-  --fill-3: rgba(255, 255, 255, 0.16);
-  --well: rgba(0, 0, 0, 0.24); /* sunk in, for what is typed */
-  --key: #f3f2ef; /* the one thing to press */
-  --on-key: #141519;
+  --ink: #0a0b0f; /* the ground */
+  --ink-2: #13141a; /* a sheet on it */
+  --ink-3: #3a3d48; /* a solid key */
+  --cream: #f6f5f2; /* writing */
+  --dust: #a4a8b4; /* quieter writing */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.15); /* the edge of something one can press or write in */
+  --fill: rgba(255, 255, 255, 0.045);
+  --fill-2: rgba(255, 255, 255, 0.085);
+  --fill-3: rgba(255, 255, 255, 0.145);
+  --well: rgba(0, 0, 0, 0.32); /* sunk in, for what is typed */
+  --key: #f6f5f2; /* the one thing to press */
+  --on-key: #121318;
+  --key-face: linear-gradient(180deg, #ffffff, #e2e0db); /* the same, with light on it */
+  --key-light: inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px -8px rgba(0, 0, 0, 0.6);
   --coral: #ff7f8a;
   --mint: #5fd8a6;
   --amber: #ffc76b;
   --danger: #cf2f45; /* a button that destroys something */
-  --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -8px rgba(0, 0, 0, 0.45), 0 26px 50px -22px rgba(0, 0, 0, 0.5);
+  /* The edge of a piece of glass: bright where the light falls on it, all but gone below. Worn by .rim. */
+  --rim: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0.05) 62%, rgba(255, 255, 255, 0.09));
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 26px -8px rgba(0, 0, 0, 0.52), 0 30px 60px -22px rgba(0, 0, 0, 0.62);
+  --tile: linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.03)); /* something that lies on the glass */
+  --tile-light: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+  --glow: 0 0 18px -2px color-mix(in srgb, var(--bob) 55%, transparent); /* round what is lit in his colour */
 
   --round: 'Nunito', 'Segoe UI', sans-serif;
   /* springy, and over in under a third of a second */
@@ -61,7 +68,7 @@
 :root[data-look='light'] {
   color-scheme: light;
   --tint: color-mix(in srgb, var(--bob) 42%, #14100a);
-  --ink: #f3f2ef;
+  --ink: #eeedea;
   --ink-2: #ffffff;
   --ink-3: #c4c5c9;
   --cream: #1b1c20;
@@ -74,6 +81,12 @@
   --well: #ffffff;
   --key: #1b1c20;
   --on-key: #ffffff;
+  --key-face: linear-gradient(180deg, #33353d, #191a1f);
+  --key-light: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(30, 32, 44, 0.3), 0 6px 14px -8px rgba(30, 32, 44, 0.5);
+  --rim: linear-gradient(180deg, rgba(255, 255, 255, 1), rgba(20, 21, 26, 0.08) 30%, rgba(20, 21, 26, 0.13));
+  --tile: linear-gradient(180deg, #ffffff, #fbfaf8);
+  --tile-light: 0 0 0 1px rgba(20, 21, 26, 0.07), 0 1px 2px rgba(30, 32, 44, 0.05), 0 8px 18px -12px rgba(30, 32, 44, 0.18);
+  --glow: 0 0 14px -3px color-mix(in srgb, var(--bob) 60%, transparent);
   --coral: #b92438;
   --mint: #0a7048;
   --amber: #825300;
@@ -94,6 +107,8 @@ html, body {
 
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { border: 0; background: none; cursor: pointer; }
+/* A fine edge that catches the light. It lies on top and lets the mouse through; the element itself needs a position. */
+.rim::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--rim); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
 /* One slim bar for every window, without the arrows. (scrollbar-width would bring them back.) */
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-button, ::-webkit-scrollbar-corner { display: none; }
