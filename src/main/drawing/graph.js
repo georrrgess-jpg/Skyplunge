@@ -4,7 +4,7 @@ const { layered, pieces } = require('./layered');
 const { choice } = require('./choice');
 const { guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
-const { icon, arrow, lift, sheen, route, rect, path, text, words, wrap, widthOf } = require('./page');
+const { arrow, lift, route, rect, path, text, words, wrap, widthOf } = require('./page');
 
 const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
 

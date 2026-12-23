@@ -5,7 +5,7 @@ const { body, item, pair, list } = require('./parse');
 const { readDate } = require('./dates');
 const { readNumber, style, tidy, widthOf } = require('./text');
 const { small } = require('./plates');
-const { better, rect, path, circle, text, words, wrap, icon } = require('./page');
+const { better, rect, path, circle, text, words, wrap } = require('./page');
 
 const n1 = (v) => Number(v.toFixed(1));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

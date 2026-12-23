@@ -2,10 +2,8 @@
 // Large pictures of what people have built, cut open where that shows more. As in figures-nature.js.
 const f = (v) => v.toFixed(1);
 const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i, n));
-const polar = (deg, r, x = 0, y = 0) => [x + Math.cos((deg * Math.PI) / 180) * r, y + Math.sin((deg * Math.PI) / 180) * r];
 const tip = (p, x, y, deg, c, s = 9) => p.g(x, y, 1, deg, () => p.q(`M${s} 0L${-s} ${-s * 0.8}L${-s * 0.5} 0L${-s} ${s * 0.8}Z`, c));
 const wheel = (p, x, y, r) => p.g(x, y, 1, 0, () => { p.b(0, 0, r, 'ink', 0.1).c(0, 0, r * 0.66, 'steel').c(0, 0, r * 0.56, 'iron'); many(5, (i) => p.g(0, 0, 1, i * 72, () => p.f(`M${-r * 0.09} 0L${-r * 0.13} ${-r * 0.6}H${r * 0.13}L${r * 0.09} 0Z`, 'steel'))); p.c(0, 0, r * 0.18, 'steel'); }, { how: 'spin', ms: 4200 });
-const cloud = (p, x, y, k) => p.g(x, y, k, 0, () => p.n('M-44 22C-66 22 -68 -8 -46 -10C-46 -36 -10 -44 4 -24C20 -38 46 -22 42 -2C64 -2 64 22 44 22Z', ['#ffffff', '#d3e2f1']), { how: 'bob', ms: 4200, by: 3 });
 
 module.exports = {
   house: [430, 350, (p) => {

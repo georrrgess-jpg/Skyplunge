@@ -5,7 +5,7 @@ const { body, item, arrows, list, pair, keyOf } = require('./parse');
 const { guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
 const { readNumber, style, unitOf, tidy } = require('./text');
-const { better, lift, sheen, arrow, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
+const { better, lift, arrow, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const n1 = (v) => Number(v.toFixed(1));
 const white = '#ffffff';

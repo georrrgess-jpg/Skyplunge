@@ -7,9 +7,9 @@ const { events } = require('./flows');
 const { readFigure } = require('./charts');
 const { chance } = require('./worlds');
 const { drawPic, guessPic, heartOf } = require('./pics');
-const { measure, face, plate, well, numeral, connector, field, at: moved, pictureOf, look } = require('./plates');
+const { face, plate, well, numeral, connector, pictureOf, look } = require('./plates');
 const { arrange, W, H, TOP, EDGE, LOW } = require('./stage');
-const { route, lift, sheen, rect, path, circle, text, words, wrap, widthOf } = require('./page');
+const { route, sheen, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const L = EDGE, R = W - EDGE, wide = R - L, B = H - LOW, high = B - TOP, n1 = (v) => Number(v.toFixed(1));
 const small = (scene, i, hue, x, y, k = 0.72) => ({ t: 'g', x: n1(x), y: n1(y), k, els: numeral(scene, i, hue) });
