@@ -92,6 +92,14 @@ body:has([data-state='off']) { cursor: pointer; }
 #tasks:has(#count:not(:empty)):not(.gone) { margin-right: 5px; }
 #count { position: absolute; right: -4px; top: -1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--key); color: var(--on-key); font-size: 10.5px; font-weight: 650; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 #count:empty { display: none; }
+/* The open line: they and he, each lit while that one speaks, both when both do. */
+.call { display: flex; align-items: center; height: 32px; margin: 0 6px 0 8px; white-space: nowrap; }
+.call i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--dust); transition: background 0.12s, box-shadow 0.12s, scale 0.24s var(--spring); }
+.call .him { margin-left: -4px; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--bob) 70%, var(--dust)); }
+.hearing .call .you { background: var(--cream); box-shadow: none; scale: 1.18; }
+.talking .call .him { background: var(--bob); box-shadow: none; scale: 1.18; }
+.call b { margin-left: 7px; font-size: 12px; font-weight: 500; color: var(--dust); font-variant-numeric: tabular-nums; }
+.call.few b { font-weight: 600; color: var(--amber); }
 .more { width: 40px; font-size: 13px; font-weight: 600; text-align: center; color: var(--dust); }
 .stop { display: flex; align-items: center; justify-content: center; gap: 5px; width: 74px; height: 32px; margin-left: 4px; padding: 0; border-radius: 16px; background: color-mix(in srgb, var(--coral) 15%, transparent); color: var(--coral); font-size: 13px; font-weight: 600; overflow: hidden; }
 .stop svg { flex: none; width: 16px; height: 16px; fill: currentColor; }

@@ -24,7 +24,8 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 | Take a whole job back | Say "undo everything you just did" |
 | Stop immediately | Esc twice, the red button, or say "stop" |
 | Change direction | Say the new instruction while he works |
-| Take over | Move the mouse or type. He waits until you finish |
+| Take over | Move the mouse or type on the monitor he works on. He waits until you finish |
+| Put him right | "No, the other one". He does it again, and remembers it |
 | Answer a question | Say yes or no, or click |
 | Quiet him | Talk over him, or turn his voice off in Settings |
 
@@ -50,6 +51,12 @@ His face shows what he is doing: figures circle him while he does a sum, he puts
 He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chrome, no wait, Spotify" opens Spotify. When a sentence could mean two things, he leaves it to the model instead of guessing.
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
+
+### Talk like on the phone
+
+Say "switch to natural conversation", or choose it under Voice in Settings. Then you can cut in, think out loud and change your mind halfway ("write to Tom, no wait, to Anna"), and he goes on through a cough or an "uh-huh". What you ask for is still done from your own words, and his questions before risky steps are answered by you alone.
+
+It costs 5¢ a minute while the line is open, pauses included, on top of the rest. The line closes by itself after a short quiet. A daily limit, $1 unless you change it, is about 20 minutes: he tells you when it runs low, and then goes back to the usual way. It is off until you choose it, and your OpenAI account must have access to the live voice.
 
 ### Monitors, windows and tabs
 
@@ -196,6 +203,7 @@ You pay OpenAI directly. At the prices listed in December 2026:
 - **Working:** at the **Smart** pace, the default, usually $0.003 to $0.005 for a one-step request, up to $0.01 when you come back to him after a break, and $0.01 to $0.02 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart answers fast, then works at OpenAI's standard speed, which costs half. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
 - Ask "how much did that cost?" or "how much have I spent?", also while he works. The answer is worked out on your PC and is free. Only when it is unclear what you mean, as while shopping, does the question go to the model, together with what Bob cost.
 - **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time. His voice is AI-generated.
+- **Natural conversation:** $0.05 per minute while the line is open, up to your daily limit. Off by default.
 - **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
 - **Web searches:** about $0.01 each.
 - The instant commands above skip the model.
@@ -205,6 +213,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 ## Privacy and safety
 
 - Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
+- In natural conversation, what you say after Bob wakes also goes to OpenAI's live voice, with the last few things you two said, what Bob is doing and what came of it. Between sentences he sends silence that he makes himself, not the sound of your room. While he is muted, nothing from the microphone is sent.
 - What you ask him to draw goes to OpenAI's picture model, and so does the picture he is to change. One you copied goes only after your yes. What he draws himself never leaves your PC.
 - "Hey Bob" is off until you switch it on. In Settings you choose how easily he wakes, and "Try it" shows whether he hears you. Your PC listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
 - What he remembers, what he learned from your corrections, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.

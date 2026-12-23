@@ -3,6 +3,7 @@
 // follows the message shapes in OpenAI's own SDK and the transcript timing
 // measured in live runs. Point the app at it with BOB_API_BASE.
 const { WebSocketServer } = require('ws');
+const { phone } = require('./fake-phone');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -13,6 +14,7 @@ async function start({ onResponse } = {}) {
     base: `ws://127.0.0.1:${server.address().port}`,
     said: [], stallAfter: Infinity, cancelled: [], sessions: [], problems: [],
     voiceDelay: 60, voiceBroken: false, transcriptOf: (t) => t,
+    phone: { replies: [], heard: [], calls: [] }, // the live voice, see fake-phone.js
     heard: [], // what the next spoken turns will be transcribed as
     close: () => new Promise((r) => {
       for (const c of server.clients) c.terminate();
@@ -23,6 +25,7 @@ async function start({ onResponse } = {}) {
   server.on('connection', (ws, req) => {
     const send = (e) => ws.readyState === 1 && ws.send(JSON.stringify(e));
     if (req.url.includes('intent=transcription')) return listen(ws, send);
+    if (req.url === '/v1/live/sessions') return phone(ws, send, fake.phone, req);
     if (req.url.startsWith('/v1/realtime?model=')) return speak(ws, send);
     return think(ws, send);
   });

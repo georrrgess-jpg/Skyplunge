@@ -10,10 +10,11 @@ const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['voice', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share'];
+const CHOICES = ['voice', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share'];
 const HELP = {
   wakeEase: { strict: 'Hardly ever by mistake. Say it clearly, and not from too far.', balanced: 'Right for most rooms and voices.', easy: 'For quiet or far voices. Other words will wake me now and then.' },
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that I talk.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },
+  conversation: { quick: 'You speak, I do it or answer. You pay only while one of us talks.', natural: 'Like on the phone: cut in whenever you like. 5¢ a minute while the line is open, pauses included, on top of the rest.' },
   pace: { smart: 'Quick first reply, then half price for the steps after it.', fast: 'Full speed for every step. Costs about twice as much.', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly.', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model.' },
   check: { long: 'A second look at long jobs before I say they are done.', always: 'A second look at every job. A little slower and dearer.', off: 'I say it is done as soon as I think it is.' },
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
@@ -32,7 +33,7 @@ function show(s) {
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
   if (current.version) $('version').textContent = `Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
-  for (const id of ['budget', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
+  for (const id of ['budget', 'talkLimit', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
   const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
   $('browser').replaceChildren(new Option('The one Windows uses', ''), ...there.map((k) => new Option(BROWSERS[k], k)));
@@ -44,6 +45,10 @@ function show(s) {
     }
     if (HELP[id]) $(`${id}Help`).textContent = HELP[id][current[id]];
   }
+  const natural = current.conversation === 'natural';
+  if (natural && current.voice !== 'natural') $('conversationHelp').textContent = 'This needs “Natural” under How I answer. Until then we talk the quick way.';
+  $('talkLine').hidden = !natural;
+  $('talkHelp').textContent = `About ${Math.round(current.talkLimit / 0.05)} minutes. I say so before it runs out, and then we go on the quick way.`;
   for (const b of $('accent').children) b.setAttribute('aria-checked', b.dataset.v === current.accent);
   for (const b of $('inkColour').children) b.setAttribute('aria-pressed', b.dataset.v === (current.inkColour || ''));
   const ink = current.inkColour || current.accent || THEMES[0].a;
@@ -95,6 +100,11 @@ $('budget').onchange = (e) => {
   const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
   e.target.value = v;
   set({ budget: v });
+};
+$('talkLimit').onchange = (e) => {
+  const v = Math.max(0.25, Math.min(50, Number(e.target.value) || 1));
+  e.target.value = v;
+  set({ talkLimit: v });
 };
 $('inkSize').oninput = (e) => show({ inkSize: Number(e.target.value) });
 $('inkSize').onchange = (e) => set({ inkSize: Number(e.target.value) });

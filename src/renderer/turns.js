@@ -10,6 +10,7 @@ export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
 const MAX_BLOCKS = 940; // 30 s
 // While Bob talks through the speakers, only a clear, sustained voice counts.
 const BARGE_AT = 0.85, BARGE_HITS = 7, DOUBT = 0.5;
+const FIRM = 16; // that many blocks with a voice in them (~510 ms) are no cough and no “uh-huh”
 
 // Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
 const SHORT = 50, SOON = 8, LATER = 12; // ~1.6 s, ~260 ms, ~380 ms
@@ -22,7 +23,7 @@ const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks
 const SMOOTH = 0.35, SINKS = 0.992;
 
 export class Turns {
-  /** @param out { start(), audio(block), end(valid) } what is to happen */
+  /** @param out { start(), audio(block), end(valid), firm() } what is to happen; firm, if it is there, once they talk for longer than one does by the way */
   constructor(out) {
     this.out = out;
     this.on = false;
@@ -72,7 +73,7 @@ export class Turns {
     if (p > KEEP_AT) {
       if (this.after || !this.called) this.paused = Math.max(this.paused, this.quiet); // the breath after his name says nothing
       this.quiet = 0;
-      this.voiced++;
+      if (++this.voiced === FIRM) this.out.firm?.();
       this.after++;
       this.loud = Math.max(this.now, this.loud * SINKS);
     } else this.quiet++;

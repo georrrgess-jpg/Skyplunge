@@ -53,6 +53,13 @@ test('a question shows what it risks, and its yes says what will happen', async 
   assert.strictEqual(of('Shall I go on?', 'money')[0], 'money', 'whoever asks may know better');
 });
 
+test('the open line says what it has cost today, and then how little is left', async () => {
+  const { callText } = await load('bar.js');
+  assert.deepStrictEqual(callText({ usd: 0.12, left: 18 }), { text: '12¢', few: false, title: 'We’re talking live. 12¢ today, about 18 minutes left.' });
+  assert.strictEqual(callText({ usd: 0, left: 20 }).text, '< 1¢');
+  assert.deepStrictEqual([callText({ usd: 0.95, left: 1 }).text, callText({ usd: 0.95, left: 1 }).few], ['1 min left', true]);
+});
+
 test('times and small sums are short enough for the bar', async () => {
   const { clockText, priceText } = await load('bar.js');
   assert.deepStrictEqual([0, 9e3, 72e3, 3723e3].map(clockText), ['0:00', '0:09', '1:12', '1:02:03']);
