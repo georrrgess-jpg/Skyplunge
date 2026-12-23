@@ -16,7 +16,8 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 
 | To | Do this |
 | --- | --- |
-| Wake or rest Bob | Ctrl+Shift+Space, click him, or say "Hey Bob" once you have switched that on |
+| Wake Bob | Ctrl+Shift+Space, click him, or say "Hey Bob", "Okay Bob", "Hi Bob" or "Wake up, Bob" once you have switched that on. "Hey Bob, what time is it?" works in one breath |
+| Send him to rest | "Go to sleep", "that's all, thanks", "goodnight Bob", or the same keys |
 | Talk | Just speak. He keeps listening until you rest or mute him |
 | Type instead | The keyboard button, or Ctrl+D while his bar has focus |
 | See what he can do | Type "/" in his text box |
@@ -154,7 +155,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 
 - Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
 - What you ask him to draw goes to OpenAI's picture model, and so does the picture he is to change. One you copied goes only after your yes. What he draws himself never leaves your PC.
-- "Hey Bob" is off until you switch it on. Your PC then listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong: "Hey Bobby" may wake him, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
+- "Hey Bob" is off until you switch it on. In Settings you choose how easily he wakes, and "Try it" shows whether he hears you. Your PC listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
 - What he remembers, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
 - The text of pages he reads in his own browser goes to OpenAI, and now and then a small picture of one. His browser has its own sign-ins, which you can clear.
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.

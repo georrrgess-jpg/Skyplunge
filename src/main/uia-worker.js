@@ -35,6 +35,7 @@ const GetText = koffi.proto('int32 __stdcall UiaGetText(void *self, int32 max, _
 const Into = koffi.proto('int32 __stdcall UiaInto(void *self, void *out)'); // a number, a rectangle or a string pointer
 const PropertyInto = koffi.proto('int32 __stdcall UiaPropertyInto(void *self, int32 id, void *variant)');
 const Give = koffi.proto('int32 __stdcall UiaGive(void *self, int32 value)');
+const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
@@ -49,8 +50,8 @@ function guid(s) {
 }
 
 // vtable slots, counted off in UIAutomationClient.h
-const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFocusedElementBuildCache: 12, ControlViewWalker: 14, CreateCacheRequest: 20, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, And: 25, Or: 28, Not: 31 };
-const REQUEST = { AddProperty: 3, PutMode: 11 };
+const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFocusedElementBuildCache: 12, ControlViewWalker: 14, RawViewCondition: 17, CreateCacheRequest: 20, CreatePropertyCondition: 23, CreatePropertyConditionEx: 24, And: 25, Or: 28, Not: 31 };
+const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
 const TEXT = { DocumentRange: 7, GetText: 12 }; // IUIAutomationTextPattern, IUIAutomationTextRange
@@ -152,12 +153,13 @@ function once(key, make) {
   return kept.get(key);
 }
 
-/** @param live false when the elements will only be read, which is quicker */
-function request(key, properties, live = true) {
+/** @param live false when the elements will only be read, which is quicker  @param raw also what no reader would stop at, such as a paragraph */
+function request(key, properties, live = true, raw = false) {
   return once(`request ${key}`, () => {
     const r = get(uia, AUTOMATION.CreateCacheRequest, GetObject);
     for (const p of properties) method(r, REQUEST.AddProperty, Give)(r, p);
     if (!live) method(r, REQUEST.PutMode, Give)(r, 0);
+    if (raw) using(get(uia, AUTOMATION.RawViewCondition, GetObject), (all) => method(r, REQUEST.PutTreeFilter, Hand)(r, all));
     return r;
   });
 }
@@ -277,7 +279,7 @@ function links(hwnd, words, most = 400) {
       SysFreeString(text);
     }
   }));
-  const wanted = request('links', [...BASICS, OWN_ID, VALUE]);
+  const wanted = request('links', [...BASICS, OWN_ID, VALUE], true, true);
   using(either(holding), (condition) => using(window(hwnd), (root) => {
     const take = (el) => {
       const r = { name: readString(el, CACHED.Name), type: readInt(el, CACHED.ControlType), id: String(property(el, OWN_ID) || '').slice(0, 300), url: String(property(el, VALUE) || '').slice(0, 600) };
