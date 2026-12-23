@@ -94,6 +94,31 @@ test('one undo brings the old text back, also after "shorter" and "try again"', 
   assert.equal(b.requests.length, 0);
 });
 
+test('after a plain undo he tries again in the same place, or on the card when that is gone', async (t) => {
+  const b = await desk(t, { replies: ['One.', 'Two.', 'Three.'] });
+  await b.ask('reword this');
+  await b.ask('undo that');
+  assert.equal(b.e.text, LETTER);
+  await b.ask('try again');
+  assert.match(b.e.text, /\n\nTwo\. /);
+  await b.ask('go back to the original');
+  b.e.select('');
+  await b.ask('try again');
+  assert.equal(b.e.text, LETTER);
+  assert.equal(b.shown.at(-1).text, 'Three.');
+});
+
+test('what a program copies with bullets that it does not tell of still finds its place', async (t) => {
+  const b = await desk(t, { replies: ['One.', 'Two.'] }), combo = b.input.combo;
+  b.input.combo = async (k) => {
+    await combo(k);
+    if (k.join('+') === 'ctrl+c') b.board.held = { 'text/plain': `• ${b.input.selected}` };
+  };
+  await b.ask('reword this');
+  await b.ask('shorter');
+  assert.match(b.e.text, /\n\nTwo\. /);
+});
+
 test('where the undo does not select anything, he selects it himself', async (t) => {
   const b = await desk(t, { reselects: false, replies: ['One.', 'Two.'] });
   await b.ask('reword this');
@@ -423,4 +448,28 @@ test('the model can have it done as a step', async (t) => {
   assert.match(b.e.text, /\n\nPlease send them\. /);
   assert.match(b.lastText(), /has been replaced/);
   assert.throws(() => pack.ops.reword.parse(' '));
+});
+
+test('with all his parts around, the sentences come here when something is selected, and only those', async (t) => {
+  const { everyone } = require('./all-parts');
+  const b = await everyone(t), wrong = [];
+  let selected = 'Send me the numbers now.';
+  b.uia.selection = async () => ({ text: selected, readonly: false, known: true, password: false, name: '', type: 50030, window: '' });
+  b.agent.clip.take = async () => selected;
+  b.input.windows = [NOTEPAD];
+  const { lane, card, reader, selected: hands } = b.parts.text.inside;
+  Object.assign(hands.times, { landed: 10, back: 1, wake: 1 });
+  const to = async (s) => {
+    lane.last = lane.told = null;
+    reader.over();
+    card.hide();
+    b.chats.splice(0, Infinity, 'New words for it.');
+    return (await b.route(s)).who;
+  };
+  for (const s of [...corpus.change, ...corpus.ask, ...corpus.read]) if ((await to(s)) !== 'text') wrong.push(s);
+  for (const s of corpus.never.filter((x) => !/^stop/i.test(x))) if ((await to(s)) === 'text') wrong.push(`not ${s}`);
+  selected = '';
+  for (const s of [...corpus.change, ...corpus.ask, ...corpus.read]) if ((await to(s)) === 'text') wrong.push(`nothing for ${s}`);
+  assert.deepEqual(wrong, []);
+  assert.ok(![...corpus.change, ...corpus.ask].some((s) => b.talk.understand(s).complete), 'none of them is the command of a program');
 });

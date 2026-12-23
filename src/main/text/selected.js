@@ -7,7 +7,7 @@ const { isBrowser } = require('../apps');
 const { isPrivate } = require('../hearing');
 const { toMarks, squash, unmarked } = require('./marks');
 
-const COPY_MS = 450; // a program that has something to copy has done so by then
+const COPY_MS = 600; // a program that has something to copy has done so by then
 const SURE_MS = 1500; // the same where Windows has said that something is selected
 const LANDED_MS = 700; // so long a program may take to show what was pasted
 const WAKE_MS = 100; // between two looks at what has yet to come up
@@ -89,10 +89,11 @@ class Selected {
     if (seen?.password || (await this.uia.focusedIsPassword?.())) return { no: 'password' };
     if (seen && (isPrivate(seen.window) || VAULT.test(isBrowser(at.win) ? seen.window || '' : ''))) return { no: 'private' };
     if (/^terminal\b/i.test(seen?.name || '') && at.code) at.terminal = true; // the one inside an editor
-    const told = !!seen?.known && !PAINTED.has(at.app);
-    const s = { ...at, text: seen?.text || '', told, editable: this.writable(at, seen) };
+    const knows = !!seen?.known && !PAINTED.has(at.app) && !at.sheet;
+    // `seen` is the text in the words of Windows; what is copied may have bullets or breaks that it does not tell of.
+    const s = { ...at, text: seen?.text || '', seen: seen?.text || '', told: knows && !!seen.text.trim(), editable: this.writable(at, seen) };
     if (at.terminal) return s.text.trim() ? { ...s, editable: false } : null; // there ctrl+c means something else
-    if (!s.text.trim() && told && !at.code) return null;
+    if (!s.text.trim() && knows && !at.code) return null;
     if (!seen && at.code) return null; // the cursor may be in its terminal
     if (s.text.trim() && !write) return s;
     const copied = await this.copy({ html: write, signal, patience: s.text.trim() ? this.times.sure : this.times.copy });
@@ -124,8 +125,9 @@ class Selected {
   }
 
   writable({ app, locked, terminal }, seen) {
-    if (locked || terminal) return false;
+    if (terminal || READERS.has(app)) return false;
     if (typeof seen?.readonly === 'boolean') return !seen.readonly;
+    if (locked) return false;
     if (seen?.type === EDIT) return true;
     return WRITES.has(app) ? true : null;
   }
@@ -137,7 +139,9 @@ class Selected {
       if (!text) return { text: '' };
       if (await clip.isSecret()) return { no: 'private' };
       let rich = '';
-      if (html) {
+      // The formatting can be a moment behind the words.
+      for (let i = 0; html && !rich && i < 2; i++) {
+        if (i) await sleep(60);
         const [item] = await this.clipboard.read().catch(() => []);
         if (item?.types.includes('text/html')) {
           const blob = await item.getType('text/html').catch(() => '');
@@ -170,14 +174,14 @@ class Selected {
   async replace(s, put, { since, signal } = {}) {
     if (!s.editable || this.changed(s.win) || signal?.aborted) return false;
     const now = s.told ? await this.ask(s.win.id) : null;
-    if (s.told ? !now || now.password || !same(now.text, s.text) : this.touchedSince(since)) return false;
+    if (s.told ? !now || now.password || !same(now.text, s.seen) : this.touchedSince(since)) return false;
     if (signal?.aborted || (await this.uia.focusedIsPassword?.())) return false;
     if (!(await this.paste(s, put, signal))) return false;
-    if (!s.told || same(put.text, s.text)) return true;
+    if (!s.told || same(put.text, s.seen)) return true;
     // Still selected and still the old words: the program did not take it.
     for (const end = Date.now() + this.times.landed; ; await sleep(40)) {
       const after = await this.ask(s.win.id);
-      if (!after || !same(after.text, s.text)) return true;
+      if (!after || !same(after.text, s.seen)) return true;
       if (Date.now() > end) return false;
     }
   }
@@ -201,13 +205,12 @@ class Selected {
 
   /**
    * Whether what he put there is still the last thing that was written there.
-   * @param last { win, now, at, told }
+   * @param last { win, now, at, told, s: what was taken }
    */
   async still(last) {
     if (this.changed(last.win) || last.undone) return false;
     const there = last.told ? await Promise.resolve(this.uia.before?.(last.now)).catch(() => null) : null;
-    if (typeof there === 'boolean') return there;
-    return !this.touchedSince(last.at);
+    return there === true || !this.touchedSince(last.at); // a program may count its bullets otherwise, or correct a word itself
   }
 
   /** ctrl+z, and a look whether the old words are back and selected. @returns true, or false once it is as it was before this */
@@ -220,10 +223,10 @@ class Selected {
       await sleep(50);
       const now = await this.ask(last.win.id);
       if (!now?.known) sees = false;
-      else if (same(now.text, last.old)) return true;
+      else if (same(now.text, last.s.seen)) return true;
     }
     // Back, but not selected: in some programs only the cursor stands behind it.
-    if (sees && (await Promise.resolve(uia.before?.(last.old, { select: true })).catch(() => null))) return true;
+    if (sees && (await Promise.resolve(uia.before?.(last.s.seen, { select: true })).catch(() => null))) return true;
     if (!sees) {
       const { text = '', no } = await this.copy({ patience: this.times.sure, signal });
       if (!no && same(text.replace(/^"|"$/g, ''), last.old.replace(/^"|"$/g, ''))) return true;

@@ -40,7 +40,7 @@ const FIX = re(`(?:fix|correct|check(?: and (?:fix|correct))?|clean up|sort out|
 const PROOF = re(`(?:proof-?read|spell-?check|grammar-?check) ${IT}${TAIL}|(?:do a )?(?:spell|grammar)[- ]?check(?: on)? ${IT}${TAIL}`);
 const REWRITE = re(`(re-?write|re-?word|re-?phrase|paraphrase|polish(?: up)?|improve|formali[sz]e|simplify|shorten|condense|tighten(?: up)?|trim(?: down)?|lengthen|expand(?: on)?|elaborate on|flesh out|soften|neutrali[sz]e|humani[sz]e|punctuate|translate|bullet[- ]?point) ${IT}(?: (?:up|down|out|a (?:bit|little)|slightly|some more))?${TAIL}`);
 const CUT = re(`(?:(?:cut|trim|slim|pare|boil|tone|dumb|water|bring) ${IT} down|(?:cut|trim|slim|pare|boil|tone|dumb|water) down ${IT}|jazz ${IT} up|jazz up ${IT}|spice ${IT} up|(?:smooth|clean|tidy|touch|polish|tighten|spruce) (?:up |out )?(?:${CHOSEN}|(?:this|these|that) (?:whole )?${PART}|(?:this|that) ${NOTE})(?: up| out)?)${TAIL}`);
-const INTO = re(`(?:turn|convert|change|transform|rewrite|re-?write|format|reformat|re-?phrase|make|put|rework|recast|restructure|write|express|say|break) ${IT}(?: up| out| down)? (?:(?:in ?to|to|as|in|using|like|with) )?(${FORM})${TAIL}`);
+const INTO = re(`(?:turn|convert|change|transform|rewrite|re-?write|format|reformat|re-?phrase|make|put|rework|recast|restructure|write|express|say|break) ${IT}(?: up| out| down)? (?:in ?to|to|as|in|using|like|with) (${FORM})${TAIL}|(?:make|write) ${IT} (${FORM})${TAIL}`);
 const TRANSLATE = re(`(?:translate|convert|turn|change|put|rewrite|write|make|say|switch) ${IT}(?: back)?(?: over)? ?(?:in ?to|to|in|as)? ${TONGUE}${TAIL}`);
 const EMOJI = re(`(?:add|put) (?:some |a few |an? |more )?(?:emojis?|smileys?|emoticons?) (?:to|in|into) ${IT}|(?:remove|delete|take out|strip|drop|lose|get rid of) (?:all )?(?:the |any )?(?:emojis?|smileys?|hashtags?|filler words?|jargon|repetitions?|swear words|exclamation (?:marks|points)|adverbs|passive voice|line breaks?|extra (?:spaces|lines)|blank lines) (?:from|in|out of) ${IT}`);
 const EDITED = re(`(?:edit|change|adjust|adapt|revise|rework|update) (?:${CHOSEN}|(?:this|that) (?:whole )?(?:${PART}|${NOTE})) ((?:so (?:that )?|to |for |by |with ).{3,200})`);
@@ -106,8 +106,8 @@ function understand(text) {
     return change(what.length > 40 ? saying('Correcting it', 'Corrected it') : saying(`Fixing the ${low(what)}`, `Fixed the ${low(what)}`));
   }
   if (PROOF.test(t)) return change(saying('Checking the spelling and grammar', 'Checked it and fixed the mistakes'));
-  if ((m = INTO.exec(t)) && !NO_TEXT.test(m[1])) {
-    const what = m[1].toLowerCase();
+  if ((m = INTO.exec(t)) && !NO_TEXT.test(m[1] || m[3])) {
+    const what = (m[1] || m[3]).toLowerCase();
     return change({ ...(/\b(?:bullets?|bullet[- ]?points?|lists?|tables?)\b/.test(what) ? { shape: true } : {}), ...saying(`Turning it into ${what}`, `Turned it into ${what}`) });
   }
   if ((m = REWRITE.exec(t)) && !(m[2] && /^ ?(?:to|in ?to|as|in) /i.test(m[2]) && NO_TEXT.test(m[2]))) {

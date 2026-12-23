@@ -58,7 +58,12 @@ class Lane {
     const f = followUp(text);
     if (!f) return null;
     if (told && (!last || told.at > last.at)) return f.do === 'tweak' && !(told.s.editable ? /\b(?:it|this|that|these|those|selected|highlighted)\b/i : /\b(?:this|that|these|those|selected|highlighted)\b/i).test(text) ? { care: 'certain', run: () => this.answer(told.s, { do: 'ask', about: told.about, wish: f.wish, to: f.to || told.to, before: told }) } : null;
-    if (!last || (f.do === 'again' && !this.recent(last, 1)) || this.talk.last?.at > last.at) return null;
+    if (!last) return null;
+    const done = this.talk.last; // by a command of its own since
+    if (done?.at > last.at) {
+      if (!/^\W*(?:\w+\W+)?undo\b/i.test(done.text) || done.steps?.length !== 1) return null;
+      last.undone = true;
+    } else if (f.do === 'again' && !this.recent(last, 1)) return null; // something else came in between
     return { care: 'certain', run: () => this.goOn(last, f, text) };
   }
 
@@ -124,7 +129,7 @@ class Lane {
     if (out === undefined || signal.aborted) return true;
     if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
     if (same(out, source) && (!w.local || out === source)) return { answer: 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
-    const last = { s, old: s.text, source, rich, out, wishes: [w.wish], doing: w.doing, done: w.done, before, request: talk.request };
+    const last = { s, old: s.text, source, rich, out, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
     return this.land(last, signal);
   }
 
@@ -143,8 +148,8 @@ class Lane {
     const landed = !!put && (await this.selected.replace(s, put, { since: s.since, signal }));
     if (!landed) {
       if (signal?.aborted) return true;
-      this.openCard({ title: 'New version', text: last.out, replace: s.editable !== false && !!put });
-      return { answer: s.editable !== true ? 'Here it is.' : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
+      this.openCard({ title: nameOf(last), text: last.out, replace: s.editable !== false && !!put });
+      return { answer: s.editable !== true && !last.wrote ? 'Here it is.' : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
     }
     this.landed(last);
     this.card.hide();
@@ -162,7 +167,7 @@ class Lane {
       const { talk, selected } = this;
       // They may have selected something else since, and mean that.
       const w = understand(text);
-      if (w?.do === 'change' && (last.undone || selected.changed(last.win) || selected.touchedSince(last.at))) {
+      if (w?.do === 'change' && (selected.changed(last.win) || selected.touchedSince(last.at))) {
         const since = Date.now(), s = await selected.take({ write: true, signal });
         if (signal.aborted) return true;
         if (s?.no) return { answer: NO[s.no] };
@@ -181,19 +186,24 @@ class Lane {
       if (out === undefined || signal.aborted) return true;
       if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
       if (same(out, last.out)) return { answer: 'It’s that already, so I left it.' };
-      const next = { ...last, out, wishes: again ? last.wishes : [...last.wishes, wish].slice(-6), done: f.done };
+      const next = { ...last, out, wishes: again ? last.wishes : [...last.wishes, wish].slice(-6), done: f.done, to: f.to || last.to };
       if (last.inPlace && !last.undone) {
         if (!(await selected.undo(last, signal))) {
           if (signal.aborted) return true;
           this.last = Object.assign(next, { at: Date.now(), request: talk.request, inPlace: false });
-          this.openCard({ title: 'New version', text: out });
+          this.openCard({ title: nameOf(next), text: out });
           return { answer: 'I couldn’t be sure of the place, so here it is to copy.', known: 'The next version of the text is in a card on the screen.' };
         }
         next.s = { ...last.s, since: Date.now() };
-      } else if (!last.undone) {
+      } else if (last.undone) {
+        // Their own text is back. Whether it is still selected as well shows only by looking.
+        const since = Date.now(), s = await selected.take({ write: true, signal });
+        if (signal.aborted) return true;
+        next.s = s && !s.no && same(s.text, last.old) ? { ...s, since } : { ...last.s, editable: false };
+      } else {
         // It is in the card, and there it stays.
         this.last = Object.assign(next, { at: Date.now(), request: talk.request });
-        this.openCard({ title: 'New version', text: out, replace: !last.wrote && !!this.card.now?.replace });
+        this.openCard({ title: nameOf(next), text: out, replace: !last.wrote && !!this.card.now?.replace });
         return { answer: 'Here it is.', known: 'The next version of the text is in the card.' };
       }
       return this.land(next, signal);
@@ -254,7 +264,7 @@ class Lane {
       this.told = { s, about: w.about, to: w.to, wish: w.wish, answer: out, at: Date.now(), request };
       const short = out.length <= SPOKEN;
       if (open) this.openCard({ title: name, text: out, replace });
-      if (replace) this.last = { s, old: s.text, source: words, rich: false, out, wishes: [w.wish], doing: '', done: 'It’s in its place now.', at: Date.now(), request, win: s.win, told: s.told, now: out, inPlace: false };
+      if (replace) this.last = { s, old: s.text, source: words, rich: false, out, wishes: [w.wish], done: 'It’s in its place now.', to: w.to, at: Date.now(), request, win: s.win, told: s.told, now: out, inPlace: false };
       if (replace) this.told.at = this.last.at + 1; // "in German" is about what he said last
       talk.told(w.wish, `Answered that about a text they had selected in ${title(s.win.title)}${open ? '; the answer is in a card on the screen' : ''}`);
       talk.lastTalk = Date.now();
@@ -376,6 +386,8 @@ class Lane {
     return 'The selected text has been replaced.';
   }
 }
+
+const nameOf = ({ to }) => (to ? `In ${to}` : 'New version');
 
 /** As much of a long answer as fits on the bar. */
 function opening(text) {
