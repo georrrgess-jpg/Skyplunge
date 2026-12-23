@@ -130,6 +130,11 @@ class Uia {
     return Array.isArray(r) ? r.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') })) : [];
   }
 
+  /** What the bar of a browser shows, and whether it is a private window: { address, hidden }. Null when it does not say. */
+  address(hwnd, info) {
+    return this.scout.ask({ kind: 'address', hwnd, bottom: info.y + 130 * info.scale }, 2500);
+  }
+
   /**
    * Everything on screen in a window that one can press or type in, as an
    * Outline: { items: [{ id, name, type, x, y, w, h, value?, on?, focused? }], text(shot, toShot) },

@@ -83,4 +83,4 @@ class Browsers {
   }
 }
 
-module.exports = { Browsers, keyFor, lastProfile };
+module.exports = { Browsers, BROWSERS, keyFor, lastProfile };

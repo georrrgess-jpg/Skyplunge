@@ -39,6 +39,10 @@ const SAID = {
   ],
   alongside: ['in the background, research electric bikes', 'In the background find out who won the game', '[busy] who wrote Hamlet'],
   shelf: ['show me my boards', 'Make a chart of what I copied'],
+  spaces: [
+    'Save this as my school setup.', 'um remember this layout as work', 'okay save my windows as gaming', 'which setups do I have', 'open my gym setup', 'whats in my gym setup', 'show my setups', 'add Spotify to my gym setup', 'delete my gym setup', '[after: save this as my school setup] whats in my school setup',
+    '[after: save this as my school setup] add Spotify to it', '[after: save this as my school setup] set up for school', '[after: save this as my school setup] undo that', '[after: save this as my school setup] open my school setup',
+  ],
   wake: ['Turn off hey Bob', 'Listen for your name'],
   art: ['draw a fox with mountains in the background'],
   quick: ['whats twelve times nine', 'can you hear me', 'thank you'],
@@ -61,6 +65,8 @@ const SAID = {
     // what only eyes can tell
     'Did Dana write back?', 'Has Dana answered yet?', 'Did anyone write to me?', 'who emailed me', 'What time is the meeting?', 'what\'s on the second monitor', '[after: any new mail] what does she want', 'What\'s on tomorrow, I mean Friday?', 'what\'s on today and what\'s the weather', '[bare] any new mail',
     '[bare] do my weekly invoice',
+    // no setup of windows
+    'Set up the printer', 'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',
   ],
   question: ['when is Easter in Greece', 'What did Trump say about tariffs?'],
 };

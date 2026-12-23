@@ -294,6 +294,33 @@ class Input extends EventEmitter {
   windowInfo(id) { return backend.windowInfo(id); }
   /** The inside of a window in real pixels: { x, y, w, h }, or null when it cannot be told. */
   area(id) { try { const a = backend.area(id); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }
+  /** Where a window is or goes back to: { state: 'normal' | 'max' | 'min', x, y, w, h } in real pixels, or null. */
+  placement(id) { try { return backend.placement?.(id) || null; } catch { return null; } }
+  /** Which program has this window: { pid, path } */
+  programOf(id) { try { return backend.programOf?.(id) || { pid: 0, path: '' }; } catch { return { pid: 0, path: '' }; } }
+  raise(id) { this.mark(); return backend.raise?.(id); }
+  /** Puts a window somewhere, at its usual, full or no size. @returns false when it may not be moved */
+  async putWindow(id, { state = 'normal', ...want }) {
+    if (!backend.setFrame) return false;
+    this.mark();
+    const near = (a) => a && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - want[k]) <= 3);
+    const now = this.placement(id);
+    if (!now) return false;
+    if (now.state === state && near(now)) return true;
+    // Out of full size first. One that was at full size before it was put away needs that twice.
+    for (let i = 0; i < 2 && now.state !== 'normal' && backend.unfold(id); i++) await sleep(60);
+    if (!near(backend.frame(id))) {
+      const size = backend.frame(id), fixed = !backend.sizable(id) && size; // a box of a fixed size only moves
+      if (fixed) Object.assign(want, { w: size.w, h: size.h });
+      // On a screen with another scale Windows changes the size once more, so it is told twice.
+      for (let i = 0; i < 3 && !near(backend.frame(id)); i++) {
+        if (!backend.setFrame(id, want)) return false;
+        for (const end = Date.now() + 160; Date.now() < end && !near(backend.frame(id)); ) await sleep(15);
+      }
+    }
+    if (state !== 'normal') backend.setState(id, state);
+    return true;
+  }
   focusWindow(id) { this.mark(); return backend.focusWindow(id); }
   /**
    * Lets a window that never takes the keyboard feel the mouse all the same. On Windows, Chromium throws away
