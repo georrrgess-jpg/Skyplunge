@@ -11,6 +11,7 @@ const LONGEST_MS = 5 * 60e3;
 const PARKED_MS = 15 * 60e3;
 const SAME = 0.00006; // as in agent.js: less than a ticked checkbox
 const REST_MS = 700; // the longest that a round waits for the screen to come to rest
+const LATE_MS = 1000; // a program that is busy may take as long to show what a press did
 const HANDS_MS = 1500; // reaching for the Stop button is not doing something else
 // These end a job or start something else, so they close a repetition whose "end" was forgotten.
 const CLOSES = /^(?:done|ask|ignore|plan|step|resume)\b/i;
@@ -24,6 +25,7 @@ const OTHERWISE = /^\s*else\b/i; // what to do when the line before did not work
 const IN_A_ROW = 3; // so many rounds left out one after the other means that something else is wrong
 const NOW_AND_THEN = 4; // such rounds look at the screen only every so often
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clip = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
@@ -206,8 +208,16 @@ class Rounds {
     if (!this.home) this.home = { id: front?.id, kind: kind(front), title: front?.title };
     else if (front && !this.belongs(front)) return `“${clip(front.title, 60)}” came to the front.`;
     if (own || skip || skipped || this.at === this.count) return '';
-    const look = screen.look ? await screen.look() : (await screen.grab()).look; // nobody needs the picture itself
-    const still = !!(look && this.look?.length === look.length && !differs(this.look, look));
+    const see = async () => (screen.look ? screen.look() : (await screen.grab()).look); // nobody needs the picture itself
+    const same = () => !!(look && this.look?.length === look.length && !differs(this.look, look));
+    let look = await see(), still = same();
+    // What is pressed without the mouse is pressed at once, and the program may show it a moment later. So a doubt gets a second look.
+    if (still && acted && (this.moved || this.still)) {
+      for (const end = Date.now() + LATE_MS; still && Date.now() < end && !signal.aborted; still = same()) {
+        await sleep(60);
+        look = await see();
+      }
+    }
     this.look = look;
     this.still = still ? (this.still || 0) + 1 : 0;
     if (!still) this.moved = this.moved || this.at > 1;

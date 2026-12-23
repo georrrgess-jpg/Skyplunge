@@ -410,6 +410,20 @@ test('stop ends a repetition at once, and there is a limit to it', async (t) => 
   assert.match(r.lastText(), /cannot hold another/);
 });
 
+test('a program that shows what was done only a moment later is not taken for a standstill', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  let shown = 0, keys = 0;
+  r.input.windows = [{ id: 1, title: 'Orders - Chrome', exe: 'chrome', front: true }];
+  r.input.onKey = () => setTimeout(() => shown++, ++keys > 2 ? 300 : 0);
+  r.screen.look = async () => new Uint8Array(400).fill((shown % 12) * 20);
+  r.screen.settle = () => sleep(5);
+  r.script.push({ text: 'repeat 5\nkey enter\nend\ndone ok\n' });
+  await go(r, 'confirm the five orders');
+  assert.equal(keys, 5);
+  assert.equal(r.requests.length, 1);
+});
+
 test('rounds that only copy or look things up are not taken for a standstill', async (t) => {
   const r = rig(t);
   await r.talk.start();
