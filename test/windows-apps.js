@@ -231,7 +231,8 @@ async function windows({ input, uia, agent, browsers }) {
     const got = await work();
     await sleep(250);
     assert.equal(JSON.stringify(display.getCursorScreenPoint()), at, 'the pointer has moved');
-    assert.equal(String(input.foreground()), before, 'another window is in front');
+    const now = String(input.foreground());
+    assert.equal(now, before, `another window is in front: ${now} ${input.foregroundTitle()} (${input.foregroundExe()}), popups ${desk.popupsOver(front.id).length}, ${input.listWindows().map((w) => `${w.id} ${w.title}`).join(' | ')}`);
     assert.ok(desk.popupsOver(front.id).length, 'the menu was closed');
     return got;
   }
