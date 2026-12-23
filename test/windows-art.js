@@ -19,7 +19,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 200000);
+  }, 420000);
   const fake = await require('./fake-images').start({ delay: 150 });
   process.env.BOB_API_BASE = fake.base;
   const script = [], captions = [];
@@ -35,7 +35,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (ok()) return true;
     return false;
   };
-  const settled = () => until(() => !studio.job && !agent.running, 100000);
+  const settled = () => until(() => !studio.job && !agent.running, 150000);
   const photo = async (name) => fs.writeFileSync(path.join(OUT, `${name}.png`), await eyes.full());
 
   try {
@@ -69,6 +69,19 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     const back = await studio.copied();
     const size = back && (await easel.read({ src: back, most: 4000 }));
     check('a copied picture can be worked on', size?.width > 600, size ? `${size.width}x${size.height}` : 'nothing on the clipboard');
+
+    // A picture of theirs, by the name of its file, redrawn by hand from the first shape to the last light.
+    const folder = path.join(OUT, `files-${process.pid}`, 'Downloads');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.copyFileSync(path.join(__dirname, '..', 'assets', 'drawn-by-bob.jpg'), path.join(folder, 'harbour view.jpg'));
+    app.setPath('downloads', folder);
+    const calls = fake.asked.length;
+    t = Date.now();
+    await talk.submit('draw the photo harbour view.jpg from my downloads');
+    await settled();
+    check('redraws a picture from a file, for nothing', !!studio.version?.ref && fake.asked.length === calls, `${Date.now() - t} ms, ${captions.at(-1) || ''}`);
+    await sleep(700);
+    await photo('art-reference');
 
     if (process.platform === 'win32') {
       const before = desktop.get(), said = await studio.wallpaper(false);
@@ -110,7 +123,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         const squares = await studio.squares({ x: Math.round(at[0]), y: Math.round(at[1]) }).catch((e) => e.message);
         console.log(`NOTE  Paint's colours by eye: ${squares instanceof Map ? JSON.stringify([...squares].map(([n, p]) => [n, p.x, p.y])) : squares}`);
         t = Date.now();
-        script.push(`canvas ${box.join(' ')} draw a cat +free\ndone There it is.\n`);
+        script.push(`canvas ${box.join(' ')} draw an orange cat +free\ndone There it is.\n`);
         talk.submit('scripted test request');
         await sleep(100);
         await settled();
@@ -126,6 +139,25 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         const share = drawn / ((box[2] - box[0]) * (box[3] - box[1]));
         check('draws in Paint with the mouse', share > 0.01 && took < 90, `${(share * 100).toFixed(1)}% covered in ${took} s. ${agent.lastReport || ''}`);
         check('and in the colours of Paint', orange > 200, `${orange} orange dots`);
+
+        // The same canvas, empty again, for a picture that they copied.
+        const image = `data:image/jpeg;base64,${fs.readFileSync(path.join(__dirname, '..', 'assets', 'drawn-by-bob.jpg')).toString('base64')}`;
+        require('electron').clipboard.writeImage(require('electron').nativeImage.createFromDataURL(image));
+        await input.combo(['escape']);
+        await input.combo(['ctrl', 'a']);
+        await input.combo(['delete']);
+        await sleep(700);
+        const ink = async () => { const p = await easel.read({ src: (await eyes.grab()).dataUrl, most: 4096 }); let n = 0; for (let v = box[1]; v < box[3]; v += 2) for (let u = box[0]; u < box[2]; u += 2) { const i = (v * p.width + u) * 4; if (p.data[i] + p.data[i + 1] + p.data[i + 2] < 690) n++; } return (n * 4) / ((box[2] - box[0]) * (box[3] - box[1])); };
+        const empty = await ink();
+        check('the canvas is empty again', empty < 0.01, `${(empty * 100).toFixed(1)}%`);
+        t = Date.now();
+        script.push(`canvas ${box.join(' ')} draw it +copied\ndone There it is.\n`);
+        talk.submit('scripted test request about the copied picture');
+        await sleep(100);
+        await settled();
+        const full = await ink();
+        await photo('art-paint-reference');
+        check('draws a copied picture in Paint', full > empty + 0.05 && Date.now() - t < 150000, `${(full * 100).toFixed(1)}% covered in ${Math.round((Date.now() - t) / 1000)} s. ${agent.lastReport || ''}`);
       }
     }
   } catch (e) {

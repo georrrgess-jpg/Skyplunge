@@ -145,4 +145,7 @@ async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, 
   return { lines, missing, cut, ms: now() - start };
 }
 
-module.exports = { plan, draw, rightColour, swatchFor, SWATCHES };
+// For trace.js, so that the areas of a picture are cut out in these colours from the start.
+const INKS = SWATCHES.map((s) => s.lab);
+
+module.exports = { INKS, plan, draw, rightColour, swatchFor, SWATCHES };

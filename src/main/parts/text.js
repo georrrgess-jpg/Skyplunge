@@ -36,7 +36,10 @@ module.exports = (ctx) => {
     if (!html || !/<(?:b|i|a|ul|ol|table|h\d)\b/.test(html)) return clipboard.writeText(plain ? text : words);
     await clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([words], { type: 'text/plain' }) })]);
   }
-  lane = new Lane({ talk, agent, selected, writer, reader, card, copy, undo: () => ctx.parts.undo?.inside || null });
+  lane = new Lane({
+    talk, agent, selected, writer, reader, card, copy, undo: () => ctx.parts.undo?.inside || null,
+    newer: (time) => !!ctx.parts.canvas?.attention?.().fresh && (ctx.parts.canvas.current()?.at || 0) > time,
+  });
 
   talk.use({ order: 8, match: (text, about) => lane.control(text, about) });
   talk.use({ order: 16, match: (text, about) => lane.follow(text, about) });

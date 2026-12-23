@@ -151,7 +151,7 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 
 ### Diagrams, charts and pictures
 
-![A fox in the snow at sunset, drawn by Bob himself](assets/drawn-by-bob.jpg)
+![Twelve pictures drawn by Bob himself: a fox, a horse, a castle at night, a whale and more](assets/drawings.jpg)
 
 ![Eight explanations: a heart, a volcano, a black hole, the water cycle, the fall of Rome and more](assets/explanations.jpg)
 
@@ -163,6 +163,7 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - **The board** they appear on can be moved, resized, zoomed, switched to dark, copied, saved as a picture, a PDF or a page that plays by itself, and closed, by hand or by asking. "Make it a pie chart" and "add a step" change what is there.
 - **Pictures:** "draw a fox in the snow at sunset", "design a logo for my bakery", "paint my garden as an oil painting", in any of 55 styles. OpenAI's picture model paints them, for about $0.02 each and up to $0.06 in the best quality. Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
 - **Drawn by Bob himself, free:** say "draw a cat for free" or "draw a cat yourself". He also does it when your account has no access to the picture model. In paint, watercolour, ink, pencil, chalk or as a colouring page.
+- **After a picture of yours, free:** copy a picture, drop it on Bob or name the file, and say "draw this", "sketch this in pencil" or "draw beach.jpg from my downloads". He redraws it stroke by stroke on your PC, in paint, watercolour, pencil, colour pencil or ink. Then "more detail", "now in ink", "compare it with the original". "Draw my dog in the style of this painting" uses OpenAI's picture model, and Bob asks before your picture leaves the PC.
 - **Watch him draw:** on your screen, or in Paint with the mouse: "draw a cat in Paint".
 - **Marks on your screen:** bubbles, arrows, circles and highlights that point things out and keep off what they point at. "Clear the screen" wipes them.
 

@@ -6,7 +6,7 @@ const LARGEST = 4096;
 async function open(src) {
   const img = new Image();
   const svg = /^\s*<svg/.test(src);
-  if (!svg && !/^data:image\/(?:png|webp|jpeg|gif)[;,]/.test(src)) throw new Error('not a picture');
+  if (!svg && !/^data:image\/(?:png|webp|jpeg|gif|bmp|avif)[;,]/.test(src)) throw new Error('not a picture');
   const url = svg ? URL.createObjectURL(new Blob([src], { type: 'image/svg+xml' })) : src;
   img.src = url;
   try {
@@ -53,6 +53,55 @@ function heart(img, w, h) {
     return at / line.length;
   };
   return [best(across, Math.max(1, Math.round(w * k))) * img.naturalWidth, best(down, Math.max(1, Math.round(h * k))) * img.naturalHeight];
+}
+
+/** Takes off the strips of page that were caught at the edges: rows and columns of a single colour. */
+function trimmed({ data, width: w, height: h }) {
+  const b = { x0: 0, y0: 0, x1: w - 1, y1: h - 1 }, most = Math.round(Math.max(w, h) * 0.06);
+  const flat = (i, step, n) => { for (let k = 1; k < n; k++) for (let c = 0; c < 3; c++) if (Math.abs(data[(i + k * step) * 4 + c] - data[i * 4 + c]) > 5) return false; return true; };
+  for (let k = 0; k < most && b.x1 - b.x0 > 40 && flat(b.y0 * w + b.x0, w, b.y1 - b.y0); k++) b.x0++;
+  for (let k = 0; k < most && b.x1 - b.x0 > 40 && flat(b.y0 * w + b.x1, w, b.y1 - b.y0); k++) b.x1--;
+  for (let k = 0; k < most && b.y1 - b.y0 > 40 && flat(b.y0 * w + b.x0, 1, b.x1 - b.x0); k++) b.y0++;
+  for (let k = 0; k < most && b.y1 - b.y0 > 40 && flat(b.y1 * w + b.x0, 1, b.x1 - b.x0); k++) b.y1--;
+  return { x: b.x0, y: b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 };
+}
+
+/** Pages and programs are flat areas with text on them; a picture has other shades at every step. */
+function photoIn(img, area, pointer) {
+  const W = img.naturalWidth, H = img.naturalHeight, ax = area.x * W, ay = area.y * H, aw = area.w * W, ah = area.h * H, step = Math.max(6, Math.round(Math.max(aw, ah) / 130)), cols = Math.floor(aw / step), rows = Math.floor(ah / step), fine = 4;
+  if (cols < 8 || rows < 8) return null;
+  const c = new OffscreenCanvas(cols * fine, rows * fine), x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, ax, ay, cols * step, rows * step, 0, 0, c.width, c.height);
+  const { data } = x.getImageData(0, 0, c.width, c.height), often = new Map(), key = (i) => ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+  for (let i = 0; i < data.length; i += 4) often.set(key(i), (often.get(key(i)) || 0) + 1);
+  // The two or three colours that whole areas of a page are made of.
+  const flat = new Set([...often].filter(([, n]) => n > (c.width * c.height) * 0.06).map(([k]) => k)), full = new Uint8Array(cols * rows);
+  for (let v = 0; v < rows; v++) for (let u = 0; u < cols; u++) {
+    const seen = new Set();
+    let plain = 0;
+    for (let b = 0; b < fine; b++) for (let a = 0; a < fine; a++) { const k = key(((v * fine + b) * c.width + u * fine + a) * 4); if (flat.has(k)) plain++; else seen.add(k); }
+    full[v * cols + u] = plain < 10 && seen.size > 1 ? 1 : 0;
+  }
+  // Calm places in a picture, such as its sky, belong to it when there is picture on both sides.
+  for (let pass = 0; pass < 2; pass++) for (let v = 1; v < rows - 1; v++) for (let u = 1; u < cols - 1; u++) if (!full[v * cols + u] && ((full[v * cols + u - 1] && full[v * cols + u + 1]) || (full[(v - 1) * cols + u] && full[(v + 1) * cols + u]))) full[v * cols + u] = 1;
+  const id = new Int32Array(cols * rows), found = [];
+  for (let s = 0; s < full.length; s++) {
+    if (!full[s] || id[s]) continue;
+    const me = found.length + 1, list = [s], b = { n: 0, x0: cols, y0: rows, x1: 0, y1: 0 };
+    id[s] = me;
+    while (list.length) {
+      const i = list.pop(), u = i % cols, v = (i - u) / cols;
+      b.n++;
+      (b.x0 = Math.min(b.x0, u)), (b.x1 = Math.max(b.x1, u)), (b.y0 = Math.min(b.y0, v)), (b.y1 = Math.max(b.y1, v));
+      for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = u + du, r = v + dv, j = r * cols + q; if (q >= 0 && r >= 0 && q < cols && r < rows && full[j] && !id[j]) (id[j] = me), list.push(j); }
+    }
+    const w = b.x1 - b.x0 + 1, h = b.y1 - b.y0 + 1;
+    if (w > 7 && h > 7 && b.n > w * h * 0.6 && w * h > cols * rows * 0.03) found.push({ ...b, w, h });
+    else found.push(null);
+  }
+  const at = pointer && { u: ((pointer.x - area.x) / area.w) * cols, v: ((pointer.y - area.y) / area.h) * rows }, all = found.filter(Boolean);
+  const best = (at && all.find((b) => at.u >= b.x0 && at.u <= b.x1 + 1 && at.v >= b.y0 && at.v <= b.y1 + 1)) || all.sort((a, b) => b.n - a.n)[0];
+  return best ? { x: Math.round(ax + best.x0 * step), y: Math.round(ay + best.y0 * step), w: best.w * step, h: best.h * step } : null;
 }
 
 const FILTER = {
@@ -130,6 +179,43 @@ const DO = {
       x.fillText(String(i + 1), u + r + 16, v + r + 18);
     });
     return url(c, 'image/jpeg');
+  },
+  /** Two pictures next to each other at the same height, with a word below each. */
+  async compare({ left, right, words = ['The original', 'Bob’s drawing'] }) {
+    const all = await Promise.all([left, right].map(open)), h = 760, gap = 22, foot = 54, wide = all.map((img) => Math.min(1100, Math.round((h * img.naturalWidth) / img.naturalHeight)));
+    const [c, x] = sheet(wide[0] + wide[1] + gap * 3, h + gap + foot);
+    x.fillStyle = '#f7f3ec';
+    x.fillRect(0, 0, c.width, c.height);
+    await document.fonts.load('700 24px Nunito');
+    all.forEach((img, i) => {
+      const u = gap + i * (wide[0] + gap), k = Math.min(wide[i] / img.naturalWidth, h / img.naturalHeight), w = img.naturalWidth * k, v = img.naturalHeight * k;
+      x.save();
+      x.beginPath();
+      x.roundRect(u + (wide[i] - w) / 2, gap + (h - v) / 2, w, v, 12);
+      x.clip();
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(img, u + (wide[i] - w) / 2, gap + (h - v) / 2, w, v);
+      x.restore();
+      x.fillStyle = '#5a5262';
+      x.font = '700 24px Nunito, sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(words[i], u + wide[i] / 2, gap + h + foot / 2 - 2);
+    });
+    return url(c, 'image/jpeg');
+  },
+  /**
+   * The picture within a window on the screen: the area full of colours and shades that lies under the pointer, or else the largest.
+   * @param area, pointer in parts of the picture, 0 to 1 @returns null when there is none to be sure of
+   */
+  async region({ src, area = { x: 0, y: 0, w: 1, h: 1 }, pointer = null }) {
+    const img = await open(src), box = photoIn(img, area, pointer);
+    if (!box) return null;
+    const [c, x] = sheet(box.w, box.h);
+    x.drawImage(img, -box.x, -box.y);
+    const at = trimmed(x.getImageData(0, 0, c.width, c.height)), [cut, y] = sheet(at.w, at.h);
+    y.drawImage(c, -at.x, -at.y);
+    return url(cut);
   },
   async effect({ src, name, amount = 1 }) {
     const img = await open(src), W = img.naturalWidth, H = img.naturalHeight;

@@ -17,9 +17,19 @@ function ground(ctx, { w, h, colors }, width, height) {
   ctx.restore();
 }
 
+/** One colour, or one that runs from a place to another. */
+const paintOf = (ctx, s) => {
+  const f = s.fill;
+  if (!f?.from) return f === true ? s.color : f;
+  const g = ctx.createLinearGradient(f.x0, f.y0, f.x1, f.y1);
+  g.addColorStop(0, f.from);
+  g.addColorStop(1, f.to);
+  return g;
+};
+
 /**
  * @param into { dry, wet } two canvases on top of each other: finished strokes, and the one being painted
- * @param box { w, h } their size on the page  @param picture { width, height, strokes: [{ d, color, width, fill? }], ms }
+ * @param box { w, h } their size on the page  @param picture { width, height, strokes: [{ d, color, width, fill?: a colour, true for its own, or { x0, y0, x1, y1, from, to } }], ms }
  * @param base { w, h, colors } soft patches of colour under all of it, row by row
  * @returns { finish() } to skip to the end
  */
@@ -45,8 +55,9 @@ export function paintStrokes({ dry, wet }, box, { width, height, strokes, base, 
     return [{ ...s, len, from, to: total, path: new Path2D(d) }];
   });
   const whole = (s) => {
-    if (s.fill) (a.fillStyle = s.fill === true ? s.color : s.fill), a.fill(s.path);
-    if (s.width && s.color) (a.strokeStyle = s.color), (a.lineWidth = s.width), a.stroke(s.path);
+    const paint = s.fill && paintOf(a, s);
+    if (paint) (a.fillStyle = paint), a.fill(s.path);
+    if (s.width && s.color) (a.strokeStyle = s.fill?.from && !s.rim ? paint : s.color), (a.lineWidth = s.width), a.stroke(s.path);
   };
   let i = 0, frame = 0, over = false;
   const start = performance.now();

@@ -119,6 +119,7 @@ const FOOD = /\b(?:cake|pizza|burger|coffee|tea|bread|fruit|food|soup|salad|brea
 /** How the picture is arranged. */
 function arrangement(t, style) {
   if (style?.back === 'none' || ['pattern', 'lineart', 'botanical', 'blueprint'].includes(style?.id)) return '';
+  if ((PEOPLE.test(t) || ANIMAL.test(t)) && PLACE.test(t)) return 'The figure is the clear focus on a third of the picture, well built, in a natural pose, eyes lit, with room where it looks. The place overlaps in three layers: something near and soft at the edge, the figure, then distance that turns paler and cooler.';
   if (PEOPLE.test(t)) return 'The figure is the clear focus with a natural pose, well-drawn hands and a readable feeling in the face; the head sits on an upper third with room in the direction of the gaze.';
   if (ANIMAL.test(t)) return 'The animal is the clear focus, anatomically convincing and full of character, seen at its own eye level, eyes sharp and lit, with room in the direction it looks.';
   if (FOOD.test(t)) return 'Appetising and close, seen at a slight angle from above, one hero with a few supporting details.';
@@ -135,6 +136,32 @@ function light(t, style) {
   if (/\b(?:scary|spooky|horror|halloween|haunted)\b/.test(t)) return 'Low eerie light from behind, deep but readable shadows, a sickly accent colour.';
   if (/\b(?:cute|happy|cheerful|baby|kids?|children|birthday|party)\b/.test(t)) return 'Bright friendly light, fresh cheerful colour.';
   return style ? '' : 'Soft light from one side, warm lights against cool shadows, a harmony of a few colours with one accent.';
+}
+
+// Hues that belong together: named, so that they do not come out as every colour at once.
+const PALETTES = [
+  [/\b(?:autumn|fall leaves|october|harvest|pumpkins?)\b/, 'rust, ochre and deep plum against a cool grey-blue'],
+  [/\b(?:underwater|ocean|sea|beach|waves?|lake|whale|dolphin|fish|mermaid)\b/, 'turquoise to deep teal, warm sand, one coral accent'],
+  [/\b(?:forest|woods|jungle|garden|meadow|leaves|deer|fox|frog)\b/, 'moss and pine greens kept slightly muted, golden light, one warm red or orange accent'],
+  [/\b(?:desert|savannah?|safari|canyon|camel|lion|giraffe)\b/, 'sand, terracotta and dusty rose under a clear turquoise sky'],
+  [/\b(?:city|street|skyline|cafe|café|rooftops?)\b/, 'slate blue and warm grey, lit windows in amber, one saturated accent'],
+  [/\b(?:space|galaxy|planet|astronaut|rocket|nebula)\b/, 'near-black indigo, violet and cyan glows, one warm orange accent'],
+];
+const PAINTED = ['watercolour', 'oil', 'gouache', 'acrylic', 'impressionist', 'pastel', 'storybook', 'fantasy', 'illustration', 'anime'];
+/** A few hues chosen for the subject, unless the wish or the style has its own. */
+function palette(t, style, c) {
+  if (style ? !PAINTED.includes(style.id) : false) return '';
+  if (c.look || c.say || /\b(?:colou?rs?|coloured|colorful|palette|black and white|monochrome|red|blue|green|yellow|orange|purple|pink|sunset|sunrise|dawn|dusk|night|snow|winter|storm)\b/.test(t)) return '';
+  const found = PALETTES.find(([re]) => re.test(t));
+  return found ? `Palette: ${found[1]}; the strongest contrast of colour and value at the focus.` : '';
+}
+/** How a good hand of this trade goes about it. */
+function craft(style) {
+  if (!style) return '';
+  if (PAINTED.includes(style.id)) return 'Worked from large to small: big shapes of light and dark read at thumbnail size, edges sharp at the focus and lost elsewhere, brush marks that follow the form.';
+  if (['pencil', 'colouredpencil', 'ink', 'charcoal', 'sketch'].includes(style.id)) return 'Strokes follow the form, heavier on the side away from the light; the paper itself is the brightest light.';
+  if (['photo', 'cinematic', 'product', 'portraitphoto'].includes(style.id)) return 'One plausible camera position, natural falloff of focus, highlights not blown out.';
+  return '';
 }
 
 const LEAD = /^(?:(?:hey |ok(?:ay)? )?bob(?! ross\b)[,.]?\s+)?(?:(?:please|now|and|so|then|ok(?:ay)?|hey|well|um|uh|maybe)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just )?|i(?:'d| would) (?:like|love)(?: for)?(?: you)?(?: to (?:have|get|see))? |i (?:want|need)(?: you)?(?: to (?:have|get|see))? |let'?s (?:have |see )?|try to |go ahead and )?(?:to )?(?:(?:draw|paint|sketch|make|create|design|generate|illustrate|do|produce|render|doodle|imagine|show|give|get)(?: me| us| my \w+(?= (?:an?|the|some|two|three) ))?(?: up)?|picture|image|have)?\s*/i;
@@ -231,7 +258,7 @@ function promptOf(c) {
     use ? use[3] : '',
     style ? `Style: ${style.how}` : '',
     c.look ? `Look: ${c.look}.` : '',
-    arrangement(t, style), light(t, style),
+    arrangement(t, style), light(t, style), palette(t, style, c), craft(style),
     c.background === 'transparent' ? 'The subject alone, complete and centred with even space around it, on a fully transparent background: no backdrop, no scenery, no shadow on the ground.' : style?.back === 'plain' ? 'Plain quiet background.' : '',
     c.say ? `Lettering in the picture: exactly “${c.say}”, spelled just so, large, well set and part of the design. No other text.` : 'No text, letters, numbers, signature or watermark.',
     'Finished and professional: coherent anatomy and perspective, clean edges, nothing important cut off.',
@@ -262,4 +289,23 @@ function ideas(c, { hand = false, hour = 'day', versions = 1 } = {}) {
   return b.slice(0, 5);
 }
 
-module.exports = { commission, promptOf, changePrompt, ideas, withoutNames, lettering, subjectOf, sizeOf, titleOf, FORMATS, USES };
+/**
+ * What the image model reads when it works from pictures of theirs.
+ * @param o { wish, style: of STYLES or null, content, look: which picture shows what is to be seen and which one how, counted from 1, or 0; fresh: a new picture of the same kind }
+ */
+function referencePrompt({ wish, style = null, content = 0, look = 0, fresh = false, note = '' }) {
+  const words = withoutNames(String(wish)).text.replace(/[“”"]/g, "'"), nth = (n) => (content && look && content !== look ? `Picture ${n}` : 'The picture');
+  const one = content && content === look;
+  return [
+    fresh ? 'Make a new picture that belongs beside the one given.' : `The wish, in their own words, comes before all notes below: “${words}”`,
+    fresh ? 'Take from it its subject matter, mood, palette, light, technique and format, but find another moment, arrangement and point of view. It must not be a copy.' : '',
+    content && !one ? `${nth(content)} shows WHAT is to be seen. Keep the likeness: the same face, build, markings, proportions, colours and clothing, recognisable at a glance, and the pose, layout and viewpoint too, unless the wish says otherwise. Change only what the wish asks for.` : '',
+    look && !one ? `${nth(look)} shows HOW it is to look. Take over its technique, marks and texture, line, palette, light and way of simplifying. Do not take over its subject, people, objects or lettering.` : '',
+    one && !fresh ? 'The picture is a reference for the subject and for the look: stay with its technique, palette and light, and with whatever of its subject the wish speaks of.' : '',
+    style ? `Style: ${style.how}` : '',
+    note,
+    'One coherent picture made in one hand from edge to edge: consistent light from one side, sound anatomy and perspective, clean edges, no collage, no frame, no border, no signature, no watermark, no added text.',
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { referencePrompt, commission, promptOf, changePrompt, ideas, withoutNames, lettering, subjectOf, sizeOf, titleOf, FORMATS, USES };

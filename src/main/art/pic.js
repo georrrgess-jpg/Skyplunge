@@ -120,9 +120,16 @@ class Pic {
     return `url(#${this.define(`r${cx},${cy},${r}${s}`, (id) => `<radialGradient id="${id}" cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}">${s}</radialGradient>`)})`;
   }
 
-  hatch(colour, strength) {
-    const gap = strength > 0.66 ? 9 : strength > 0.4 ? 15 : 24, w = strength > 0.66 ? 2.4 : 1.7;
-    return `url(#${this.define(`h${colour}${gap}`, (id) => `<pattern id="${id}" width="${gap}" height="${gap}" patternUnits="userSpaceOnUse" patternTransform="rotate(${this.m.rough ? 52 : 45})"><path d="M0 0V${gap}" stroke="${colour}" stroke-width="${w}" stroke-opacity="${this.m.rough ? 0.55 : 0.8}"/></pattern>`)})`;
+  // `k` is the scale of what is hatched: the pen has the same width on a mouse and on a barn.
+  hatch(colour, strength, k = 1, turn = 0) {
+    const by = 1.25 ** Math.round(Math.log(k) / Math.log(1.25)), gap = f((strength > 0.66 ? 9 : strength > 0.4 ? 13 : 19) / by), w = f((strength > 0.66 ? 2.3 : 1.6) / by);
+    return `url(#${this.define(`h${colour}${gap}${turn}`, (id) => `<pattern id="${id}" width="${gap}" height="${gap}" patternUnits="userSpaceOnUse" patternTransform="rotate(${(this.m.rough ? 52 : 45) + turn})"><path d="M0 0V${gap}" stroke="${colour}" stroke-width="${w}" stroke-opacity="${this.m.rough ? 0.55 : 0.8}"/></pattern>`)})`;
+  }
+
+  /** Only the side of a shape that lies away from the light. */
+  shady() {
+    const x = this.light.side < 0 ? [0.15, 1] : [0.85, 0];
+    return this.define(`shady${x}`, (id) => `<linearGradient id="${id}g" x1="${x[0]}" y1="0.1" x2="${x[1]}" y2="0.9"><stop offset=".42" stop-color="#000"/><stop offset=".74" stop-color="#fff"/></linearGradient><mask id="${id}" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#${id}g)"/></mask>`);
   }
 
   write(s) {
@@ -191,7 +198,12 @@ class Pic {
     const solid = o.raw && dark > 0.55 ? (m.chalk || this.medium === 'blueprint' ? m.line : C.mix(m.line, c, 0.2)) : null;
     const base = m.chalk ? C.mix(m.paper, c, 0.34) : m.paper;
     this.write(`<path d="${d}" fill="${solid || base}"${op < 1 ? ` fill-opacity="${f(op)}"` : ''}/>`);
-    if (!solid && m.hatch && dark > 0.24) this.write(`<path d="${d}" fill="${this.hatch(C.mix(m.line, c, 0.35), dark * 1.15)}" opacity="${f(op)}"/>`);
+    if (!solid && m.hatch) {
+      const pen = C.mix(m.line, c, 0.35);
+      if (dark > 0.24) this.write(`<path d="${d}" fill="${this.hatch(pen, dark * 1.15, k)}" opacity="${f(op)}"/>`);
+      // A second set of lines on the shaded side makes it round.
+      if (k > 1 && !o.flat && !o.fine && !o.bare && !o.up) this.write(`<path d="${d}" fill="${this.hatch(pen, 0.5, k, dark > 0.24 ? 68 : 0)}" mask="url(#${this.shady()})" opacity="${f(op * 0.85)}"/>`);
+    }
     if (!o.bare) this.write(`<path d="${d}" fill="none" stroke="${m.chalk ? C.mix(m.line, c, 0.45) : m.line}" stroke-width="${f(width)}" stroke-linejoin="round" stroke-linecap="round" opacity="${f(op)}"/>`);
   }
 
@@ -242,7 +254,7 @@ class Pic {
     let look = '';
     const add = (key, make) => this.define(key, make);
     // Where water has run the paper shows through. Over dark colours that would look like smoke, so there only a breath of it.
-    const run = { night: 0.22, space: 0.22, storm: 0.22, sunset: 0.4 }[this.time] || 1;
+    const run = { night: 0.22, space: 0.22, storm: 0.22, sunset: 0.3 }[this.time] || 0.5;
     if (m.wash) look = ` filter="url(#${add('wash', (id) => `<filter id="${id}" x="-3%" y="-3%" width="106%" height="106%"><feTurbulence type="fractalNoise" baseFrequency=".013" numOctaves="4" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".006 .009" numOctaves="3" seed="9" result="b"/><feColorMatrix in="b" values="0 0 0 0 1  0 0 0 0 .99  0 0 0 0 .95  ${f(1.05 * run)} 0 0 0 ${f(-0.54 * run)}" result="bloom"/><feComposite in="bloom" in2="d" operator="in" result="pale"/><feMerge><feMergeNode in="d"/><feMergeNode in="pale"/></feMerge></filter>`)})"`;
     else if (m.rough) look = ` filter="url(#${add('rough', (id) => `<filter id="${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${m.chalk ? 6 : 5}" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3" result="g"/><feColorMatrix in="g" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 ${m.chalk ? 1.95 : 2.1}" result="t"/><feComposite in="d" in2="t" operator="in"/></filter>`)})"`;
     else if (m.soft) look = ` filter="url(#${add('soft', (id) => `<filter id="${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".11 .05" numOctaves="3" seed="5" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="17" xChannelSelector="R" yChannelSelector="G"/></filter>`)})"`;

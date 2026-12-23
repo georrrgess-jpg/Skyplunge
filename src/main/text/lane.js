@@ -23,7 +23,7 @@ const same = (a, b) => squash(a) === squash(b);
 const soon = (before) => Promise.race([before, new Promise((r) => setTimeout(r, 400))]);
 
 class Lane {
-  /** @param deps { talk, agent, selected, writer, reader, card, copy(text, html), undo: () => the journal and watch of ../parts/undo or null } */
+  /** @param deps { talk, agent, selected, writer, reader, card, copy(text, html), undo: () => the journal and watch of ../parts/undo or null, newer: (time) => whether something was drawn since, which they mean then } */
   constructor(deps) {
     Object.assign(this, deps);
     this.last = null; // the text he has just changed
@@ -59,7 +59,7 @@ class Lane {
     const told = this.recent(this.told, 1) ? this.told : null;
     if (!last && !told) return null;
     const f = followUp(text);
-    if (!f) return null;
+    if (!f || this.newer?.(Math.max(last?.at || 0, told?.at || 0))) return null;
     if (told && (!last || told.at > last.at)) return f.do === 'tweak' && !(told.s.editable ? /\b(?:it|this|that|these|those|selected|highlighted)\b/i : /\b(?:this|that|these|those|selected|highlighted)\b/i).test(text) ? { care: 'certain', run: () => this.answer(told.s, { do: 'ask', about: told.about, wish: f.wish, to: f.to || told.to, before: told }) } : null;
     if (!last) return null;
     const done = this.talk.last; // by a command of its own since

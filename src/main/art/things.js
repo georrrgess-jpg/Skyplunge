@@ -19,7 +19,7 @@ function leaves(s, c, clumps, { fruit, leafy = 1 } = {}) {
   if (plain) {
     const d = clumps.map(([x, y, r]) => smooth(edge(x, y, r), true)).join('');
     s.pic.write(`<path d="${d}" fill="none" stroke="${s.pic.m.neon ? C.lit(c, 0.2) : s.pic.m.chalk ? C.mix(s.pic.m.line, c, 0.45) : s.pic.m.line}" stroke-width="${f((s.pic.m.width * 2) / s.k)}" stroke-linejoin="round"/><path d="${d}" fill="${s.pic.m.chalk ? C.mix(s.pic.m.paper, c, 0.34) : s.pic.m.paper}"/>`);
-    if (s.pic.m.hatch) s.pic.write(`<path d="${d}" fill="${s.pic.hatch(C.mix(s.pic.m.line, c, 0.4), 0.6)}"/>`);
+    if (s.pic.m.hatch) s.pic.write(`<path d="${d}" fill="${s.pic.hatch(C.mix(s.pic.m.line, c, 0.4), 0.6, s.k)}"/>`);
   } else {
     clumps.forEach(([x, y, r]) => s.blob(C.shade(c, 0.3), edge(x - side * r * 0.12, y + r * 0.14, r * 1.02), { flat: true, bare: true }));
     clumps.forEach(([x, y, r]) => s.blob(c, edge(x + side * r * 0.04, y - r * 0.05, r * 0.9)));
@@ -155,10 +155,18 @@ const FLOWERS = {
     s.path('#4f8f46', 'M-2 -30C-14 -28 -22 -36 -26 -46C-14 -48 -4 -42 -2 -30Z');
     s.path('#5da24c', 'M-2 -18C10 -18 18 -26 22 -36C10 -36 0 -30 -2 -18Z');
     for (const x of [-9, 9, 0]) s.path('#4f8f46', `M${x * 0.3} -60Q${x} -58 ${x * 1.7} -66Q${x * 0.8} -67 ${x * 0.3} -60Z`);
-    s.blob(C.shade(c, 0.14), [0, -101, 14, -96, 20, -82, 13, -66, 0, -60, -13, -66, -20, -82, -14, -96]);
-    s.path(c, 'M-18 -84C-12 -96 10 -96 16 -84C18 -70 6 -62 -2 -62C-12 -62 -19 -72 -18 -84Z');
-    s.path(C.lit(c, 0.12), 'M-11 -86C-6 -95 8 -94 11 -85C12 -76 4 -71 -1 -71C-7 -71 -12 -77 -11 -86Z');
-    s.curve(C.shade(c, 0.4), 1.5, 'M-5 -85C-2 -91 6 -89 5 -83C4 -78 -3 -78 -3 -83C-3 -86 1 -87 2 -84');
+    // Petals from the outside in, each a little lighter and turned a little further round the heart.
+    const petal = (k, w, d) => s.path(k, d, w ? { fine: true } : {});
+    for (const [k, x] of [[-1, -15], [1, 15]]) petal(C.shade(c, 0.2), 0, `M${x * 0.1} -60C${x * 1.2} -60 ${x * 1.75} -76 ${x * 1.5} -92C${x * 1.1} -100 ${x * 0.5} -96 ${k * 2} -88Z`);
+    petal(C.shade(c, 0.24), 1, 'M-15 -92C-17 -70 -8 -62 0 -62C8 -62 17 -70 15 -92Z');
+    petal(C.shade(c, 0.1), 0, 'M-13 -92C-10 -106 10 -106 13 -92C10 -78 -10 -78 -13 -92Z');
+    petal(C.shade(c, 0.42), 1, 'M-9 -94C-6 -100 6 -100 9 -94C6 -88 -6 -88 -9 -94Z');
+    petal(C.lit(c, 0.08), 1, 'M-7 -95C-4 -99 5 -99 6 -94C5 -89 -6 -88 -7 -95Z');
+    s.curve(C.shade(c, 0.45), 1.1, 'M-3 -95C-1 -98 4 -96 2 -93C0 -91 -3 -92 -2 -94');
+    petal(c, 0, 'M-15 -92C-21 -76 -13 -60 0 -60C8 -60 13 -66 14 -73C4 -76 -10 -82 -15 -92Z');
+    petal(C.lit(c, 0.1), 0, 'M15 -92C22 -78 14 -60 0 -60C-7 -61 -11 -65 -12 -70C0 -72 11 -80 15 -92Z');
+    petal(C.lit(c, 0.2), 1, 'M15 -92C11 -80 0 -72 -12 -70C-2 -76 9 -84 15 -92Z');
+    petal(C.lit(c, 0.14), 1, 'M-15 -92C-10 -82 -4 -79 2 -77C-7 -78 -14 -83 -15 -92Z');
   },
   mushroom(s, c = '#e2483d') {
     s.ground(0, 0, 40, 7);
@@ -175,7 +183,7 @@ function pane(s, x, y, w, h, { round = false, frame = '#ffffff' } = {}) {
   const on = s.pic.light.lamps, d = round ? oval(x + w / 2, y + h / 2, w / 2) : rect(x, y, w, h, 0.6);
   if (on) s.glow(x + w / 2, y + h / 2, w * 1.9, '#ffc65a', 0.6);
   if (s.pic.m.line) s.path('#bcdcee', d, { fine: true });
-  else s.path('#a', d, { fill: on ? s.pic.linear([[0, '#fff0b8'], [1, '#ffb648']]) : s.pic.linear([[0, '#cfeaf8'], [1, '#7fb2d6']], { x2: 0.7 }) });
+  else s.path('#8fc0e0', d, { fill: on ? s.pic.linear([[0, '#fff0b8'], [1, '#ffb648']]) : s.pic.linear([[0, '#cfeaf8'], [1, '#7fb2d6']], { x2: 0.7 }) });
   s.curve(frame, 1.3, `M${x + w / 2} ${y}V${y + h}M${x} ${y + h / 2}H${x + w}`);
   s.curve(frame, 1.6, d);
 }
@@ -627,6 +635,7 @@ function portrait(s, top = '#3f7fdc', o = {}) {
   if (o.hat) { s.path(o.hat, 'M-25 -82C-26 -116 26 -116 25 -82Z'); s.path(C.shade(o.hat, 0.16), 'M-42 -80Q0 -96 42 -80Q0 -72 -42 -80Z'); }
 }
 
-const ALL = { ...TREES, ...FLOWERS, ...THINGS, person, portrait };
+const { RIDE, BUILT, FOOD, HOME, costumes } = require('./objects');
+const ALL = { ...RIDE, ...BUILT, ...FOOD, ...HOME, ...costumes(person), ...TREES, ...FLOWERS, ...THINGS, person, portrait };
 
 module.exports = { THINGS: ALL, HAIR, star, leaves, TREES, FLOWERS };

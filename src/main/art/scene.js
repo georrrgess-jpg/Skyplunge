@@ -13,19 +13,23 @@ const P = require('./pic');
 const L = require('./land');
 const { CREATURES } = require('./creatures');
 const { THINGS, HAIR } = require('./things');
+const { WORDS, ROLES } = require('./kinds');
 
 const { Pic, random, smooth, straight, oval, rect, f } = P;
 // A runaway script must not hold up the mouse: so many lines, copies in one scatter, copies in all, and letters of SVG.
 const MOST_ITEMS = 160, MOST_COPIES = 60, COPIES_IN_ALL = 500, LARGEST = 4e6, LONGEST = 12000;
 
 const ALIASES = {
+  ...WORDS,
   pony: 'horse', foal: 'horse', stallion: 'horse', mare: 'horse', bouquet: 'vase', fruits: 'bowl', fruitbowl: 'bowl',
-  kitten: 'cat', kitty: 'cat', puppy: 'dog', bunny: 'rabbit', hare: 'rabbit', cub: 'bear', teddy: 'bear', teddybear: 'bear', dino: 'dinosaur', orca: 'whale', chick: 'duck', duckling: 'duck', parrot: 'bird', robin: 'bird', bluebird: 'bird', goldfish: 'fish', clownfish: 'fish', husky: 'wolf', rat: 'mouse', hamster: 'mouse', tortoise: 'turtle', bumblebee: 'bee', piglet: 'pig', ape: 'monkey', chimp: 'monkey',
-  cottage: 'house', rooftop: 'roof', home: 'house', hut: 'cabin', barn: 'house', sailboat: 'boat', yacht: 'boat', automobile: 'car', spaceship: 'rocket', saturn: 'planet', globe: 'earth', world: 'earth', coffee: 'cup', tea: 'cup', mug: 'cup', present: 'gift', fire: 'campfire', bonfire: 'campfire', stone: 'rock', boulder: 'rock', shrub: 'bush', spruce: 'pine', conifer: 'pine', palmtree: 'palm', oaktree: 'oak', cherry: 'blossom', maple: 'autumn', streetlight: 'lantern', lamppost: 'lantern', toadstool: 'mushroom',
+  kitten: 'cat', kitty: 'cat', puppy: 'dog', bunny: 'rabbit', hare: 'rabbit', cub: 'bear', teddy: 'bear', teddybear: 'bear', dino: 'dinosaur', orca: 'whale', chick: 'duck', duckling: 'duck', robin: 'bird', bluebird: 'bird', goldfish: 'fish', clownfish: 'fish', husky: 'wolf', rat: 'mouse', tortoise: 'turtle', bumblebee: 'bee', piglet: 'pig', ape: 'monkey', chimp: 'monkey',
+  cottage: 'house', rooftop: 'roof', home: 'house', hut: 'cabin', sailboat: 'boat', yacht: 'boat', automobile: 'car', spaceship: 'rocket', saturn: 'planet', globe: 'earth', world: 'earth', coffee: 'cup', tea: 'cup', mug: 'cup', present: 'gift', fire: 'campfire', bonfire: 'campfire', stone: 'rock', boulder: 'rock', shrub: 'bush', spruce: 'pine', conifer: 'pine', palmtree: 'palm', oaktree: 'oak', cherry: 'blossom', maple: 'autumn', streetlight: 'lantern', lamppost: 'lantern', toadstool: 'mushroom',
   man: 'person', woman: 'person', boy: 'person', girl: 'person', child: 'person', kid: 'person', people: 'person', face: 'portrait', bust: 'portrait', hotairballoon: 'balloon', poppy: 'flower', lily: 'tulip', ocean: 'sea', water: 'sea', skyline: 'city', town: 'city', pond: 'lake', path: 'road', river: 'road', field: 'hills', meadow: 'hills', desert: 'dunes', shape: 'blob', polygon: 'poly', ellipse: 'oval', rectangle: 'box', title: 'text', words: 'text', fogbank: 'fog', mist: 'fog',
 };
 const PLACED = new Set([...Object.keys(CREATURES), ...Object.keys(THINGS)]);
-const OPEN_AIR = new Set(['balloon', 'bird', 'butterfly', 'bee', 'rocket', 'planet', 'earth', 'heart', 'star', 'fish', 'whale', 'octopus', 'cloud']);
+const OPEN_AIR = new Set(['balloon', 'bird', 'butterfly', 'bee', 'rocket', 'planet', 'earth', 'heart', 'star', 'fish', 'whale', 'octopus', 'cloud', 'eagle', 'dragonfly', 'airplane', 'helicopter', 'ufo', 'kite', 'shark', 'dolphin', 'seahorse', 'jellyfish', 'submarine', 'mermaid']);
+// What is lit from behind casts no long shadow when it flies, glows or is made of light.
+const NO_SHADOW = new Set([...OPEN_AIR, 'portrait', 'branch', 'roof', 'ghost', 'swan', 'parrot', 'sloth', 'bridge', 'volcano', 'waterfall', 'campfire', 'mermaid']), NO_RIM = new Set(['tree', 'oak', 'blossom', 'autumn', 'birch', 'pine', 'fir', 'snowpine', 'bush', 'branch', 'roof', 'volcano', 'waterfall', 'campfire', 'planet', 'earth', 'star', 'ghost', 'jellyfish']);
 
 /** Splits "boat 30 74 16 red flip" into its name, numbers, colours and remaining words. */
 function readItem(text) {
@@ -62,7 +66,7 @@ function dressed(item) {
   const at = w.indexOf('hair'), before = at > 0 ? w.slice(Math.max(0, at - 2), at) : [];
   const shade = before.find((k) => Object.hasOwn(HAIR, k)) || w.find((k) => ['blond', 'blonde', 'ginger', 'auburn'].includes(k));
   if (shade) o.hairColour = HAIR[shade];
-  const tone = { fair: 0, pale: 0, light: 1, tan: 2, olive: 2, dark: 4, darkskin: 4, black: 5 };
+  const tone = { fair: 0, pale: 0, light: 1, tan: 2, olive: 2, brown: 3, dark: 4, darkskin: 4, black: 5 };
   const skin = w.find((k, i) => Object.hasOwn(tone, k) && w[i + 1] === 'skin');
   if (skin) o.skin = C.SKIN[tone[skin]];
   if (/girl|boy|child|kid/.test(item.spoken) || has(item, 'child')) o.child = true;
@@ -132,6 +136,11 @@ const ITEMS = {
   brush(p, i, g) { if (i.n.length >= 5) brush(p, ['ink', 'pencil', 'marker', 'watercolour', 'chalk', 'pen'].find((k) => has(i, k)) || 'ink', i.colours[0] || '#23222b', g.u(i.n[0]), g.points(i.n.slice(1))); },
   text(p, i, g) { const size = g.u(i.n[2], 8), dark = i.colours[0] || (C.luma(p.light.sky[1]) > 0.62 && !p.m.chalk && !p.m.neon ? '#23222b' : '#fffdf6'); if (i.label) p.words(i.label, g.x(i.n[0], 50), g.y(i.n[1], 15), Math.min(size, (p.W * 0.94) / (i.label.length * 0.56)), dark, { font: ['serif', 'hand', 'poster', 'sans'].find((k) => has(i, k)) || 'sans', rim: i.colours[1] }); },
   vignette(p) { L.vignette(p, 0.45); },
+  // Something close to the eye, out of focus: it gives a picture its depth.
+  frame(p, i) { L.frame(p, has(i, 'left') ? -1 : 1, i.colours[0]); },
+  // A wave in front of what swims, so that it is in the water and not on top of it.
+  waterline(p, i, g) { L.waterline(p, g.y(i.n[0], 80), i.colours[0] || '#3b78b8', g.x(i.n[1], 50), g.u(i.n[2], 60)); },
+  shafts(p, i, g) { L.shafts(p, g.lamp ? g.lamp.x : g.x(i.n[0], 70)); },
 };
 
 /** One stroke of a real tool: pressure, bristles, dry ends. */
@@ -180,12 +189,38 @@ function place(p, item, g) {
   const air = OPEN_AIR.has(name) || has(item, 'near') ? 0 : has(item, 'far') ? 0.45 : has(item, 'behind') ? 0.14 : Math.max(0, Math.min(0.5, ((p.H * 0.86 - y) / Math.max(120, p.H * 0.86 - g.horizon)) * 0.34));
   const spot = p.at(x, y, size, { flip: has(item, 'flip', 'left'), turn: Number(/^turn:?(-?\d+)$/.exec(item.words.find((w) => w.startsWith('turn')) || '')?.[1] || 0), far: air });
   spot.asleep = has(item, 'asleep', 'sleeping');
+  const paint = (fn) => lit(p, g, spot, { name, size, x, y, air }, fn);
   if (name === 'person' || name === 'portrait') {
     const { colour, o } = dressed(item);
-    spot.draw((s) => draw(s, colour || (name === 'person' ? g.pick(['#e5484d', '#3f7fdc', '#f7a928', '#4fa35b', '#8655c7', '#23a094']) : '#3f7fdc'), o));
-  } else if (name === 'house') spot.draw((s) => draw(s, colours[0], { roof: colours[1] }));
-  else if (name === 'tree') spot.draw((s) => draw(s, colours[0], { fruit: has(item, 'apples', 'fruit') ? '#e5484d' : undefined }));
-  else spot.draw((s) => draw(s, colours[0], { lying: has(item, 'lying', 'curled'), swimming: has(item, 'swimming'), flying: name === 'bird' && (y < g.horizon || has(item, 'flying')) }));
+    paint((s) => draw(s, colour || (name === 'person' ? g.pick(['#e5484d', '#3f7fdc', '#f7a928', '#4fa35b', '#8655c7', '#23a094']) : '#3f7fdc'), o));
+  } else if (ROLES.has(name)) {
+    // Their costume says how they wear their hair, unless the wish does.
+    const { colour, o } = dressed(item), keep = Object.fromEntries(Object.entries(o).filter(([k]) => ['skin', 'hairColour', 'glasses'].includes(k)));
+    paint((s) => draw(s, colour, { ...keep, ...(has(item, 'long', 'short', 'bun', 'curly') ? { hair: o.hair } : {}) }));
+  } else if (name === 'house') paint((s) => draw(s, colours[0], { roof: colours[1] }));
+  else if (name === 'tree') paint((s) => draw(s, colours[0], { fruit: has(item, 'apples', 'fruit') ? '#e5484d' : undefined }));
+  else paint((s) => draw(s, colours[0], { lying: has(item, 'lying', 'curled'), walking: has(item, 'walking'), swimming: has(item, 'swimming'), flying: name === 'bird' && (y < g.horizon || has(item, 'flying')) }));
+}
+
+/** One light for the whole picture: what stands before the sun throws its shadow towards us, and has a bright edge on that side. */
+function lit(p, g, spot, { name, size, x, y, air }, fn) {
+  const soft = ['paint', 'pastel', 'watercolour'].includes(p.medium) && !p.clear && !p.sticker, sun = g.lamp;
+  if (!soft || !sun || size < 130 || p.studies >= 14) return spot.draw(fn);
+  p.studies = (p.studies || 0) + 1;
+  const from = p.out.length;
+  spot.draw(fn);
+  const own = p.out.splice(from).join(''), out = [], away = Math.max(-1.5, Math.min(1.5, ((x - sun.x) / p.W) * 2.6)), low = Math.max(0, Math.min(1, (sun.y - 150) / 380));
+  if (!NO_SHADOW.has(name) && !g.wet && size > 180 && y > g.horizon) {
+    const long = 0.26 + low * 0.34, id = p.define('cast', (i) => `<filter id="${i}" x="-20%" y="-20%" width="140%" height="140%"><feColorMatrix values="0 0 0 0 ${f(C.rgb(p.light.dark)[0] / 255)} 0 0 0 0 ${f(C.rgb(p.light.dark)[1] / 255)} 0 0 0 0 ${f(C.rgb(p.light.dark)[2] / 255)} 0 0 0 1 0"/><feGaussianBlur stdDeviation="7"/></filter>`);
+    out.push(`<g opacity="${f((p.light.lamps ? 0.34 : 0.5) * (1 - air))}" transform="matrix(1 0 ${f(-away * long)} ${f(-long)} ${f(away * long * y)} ${f(y * (1 + long))})"><g filter="url(#${id})">${own}</g></g>`);
+  }
+  if (NO_RIM.has(name) || p.medium === 'watercolour') out.push(own);
+  else {
+    const dir = away > 0 ? 1 : -1, w = f(Math.max(2.2, Math.min(5.5, size * 0.011)) * dir), warm = C.mix(p.light.warm, '#ffffff', 0.25);
+    const id = p.define(`rim${w}`, (i) => `<filter id="${i}" x="-5%" y="-5%" width="110%" height="110%"><feOffset in="SourceAlpha" dx="${w}" dy="${f(Math.abs(w) * 0.7)}" result="o"/><feComposite in="SourceAlpha" in2="o" operator="out" result="e"/><feGaussianBlur in="e" stdDeviation="1.6" result="b"/><feFlood flood-color="${warm}" flood-opacity="${p.light.lamps ? 0.5 : 0.62}"/><feComposite in2="b" operator="in"/><feComposite in2="SourceAlpha" operator="in" result="r"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="r"/></feMerge></filter>`);
+    out.push(`<g filter="url(#${id})">${own}</g>`);
+  }
+  p.write(out.join(''));
 }
 
 /** Takes a script apart. */
@@ -223,6 +258,7 @@ function paint(script, { w = 1536, h = 1024, medium, clear = false, sticker = fa
   const lamp = kept.find((i) => i.name === 'sun' || i.name === 'moon');
   const g = {
     horizon: Math.max(120, Math.min(940, (flatLand?.n[0] ?? 64) * 10)),
+    lamp: lamp ? { x: ((lamp.n[0] ?? 75) / 100) * p.W, y: (lamp.n[1] ?? 22) * 10 } : null,
     lightAt: lamp ? ((lamp.n[0] ?? 75) / 100) * p.W : null,
     x: (v, or) => ((v ?? or) / 100) * p.W, y: (v, or) => (v ?? or) * 10, u: (v, or) => Math.max(0.1, v ?? or) * 10, w: (v, or) => ((v ?? or) / 100) * p.W,
     points: (n) => n.slice(0, 400).map((v, k) => (k % 2 ? v * 10 : (v / 100) * p.W)),
@@ -281,9 +317,9 @@ function scatter(p, it, g, put) {
 const GUIDE = `One line, items apart by |, from back to front. X Y are percent of the picture (for things on the ground Y is their feet), SIZE percent of its height. Colours by name or #hex.
 sky day|dawn|sunset|dusk|night|storm|winter|space|underwater, paper COLOUR (instead of a sky), sun X Y SIZE, moon X Y SIZE, stars N, clouds N, cloud X Y SIZE, aurora, rainbow, rain, snow, fog Y
 mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y
-THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses. Animals: asleep, lying. An animal sits on branch or roof when both have the same X Y
+THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses. Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
 scatter N THING X Y W H SIZE
 circle X Y R COLOUR, oval X Y RX RY, box X Y W H, blob COLOUR X Y X Y ... (smooth), poly, line WIDTH X Y X Y ..., brush ink|pencil|marker|chalk WIDTH X Y ..., glow X Y R, add soft, flat, faint, and straight for a line with corners
-text X Y SIZE "words", mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
+text X Y SIZE "words", frame left|right (leaves close to the eye), shafts (sunbeams), mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
 
 module.exports = { paint, count, readItem, GUIDE, ITEMS, PLACED, ALIASES, MEDIUM, MOST_ITEMS };

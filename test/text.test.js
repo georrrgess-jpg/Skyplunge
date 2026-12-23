@@ -493,3 +493,12 @@ test('a change that takes no time is remembered too, where a program is slow to 
   const [step] = b.journal.jobs[0]?.steps || [];
   assert.ok(step && step.before !== step.after && /Send me/.test(step.before));
 });
+
+test('what is said after something was drawn is about the drawing', async (t) => {
+  const b = await desk(t, { replies: ['Hello there.'] });
+  await b.ask('Make this friendlier');
+  const about = { running: false, wasAsked: false };
+  assert.ok(b.lane.follow('try again', about));
+  b.lane.newer = (time) => time < Date.now() + 1;
+  assert.equal(b.lane.follow('try again', about), null);
+});
