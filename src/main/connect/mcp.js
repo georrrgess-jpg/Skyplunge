@@ -233,7 +233,7 @@ class Mcp {
 
   async start() {
     await this.link.open();
-    const hello = await this.ask('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'Bob', version: '2.1.0' } }, { wait: START_MS });
+    const hello = await this.ask('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'Bob', version: require('../../../package.json').version } }, { wait: START_MS });
     if (!KNOWN.includes(hello.protocolVersion)) throw new Trouble(`${this.link.who} speaks a version of MCP that I do not know.`, 'odd');
     this.link.version = hello.protocolVersion;
     await this.link.post({ jsonrpc: '2.0', method: 'notifications/initialized' });

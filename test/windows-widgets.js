@@ -128,7 +128,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     await say('Add budget and salaries to the agenda');
     await say('Add write the job ad to the action items');
     await say('Wrap up the meeting');
-    check('a meeting ends as a summary on the clipboard', await until(() => /Budget[^]*Write the job ad/.test(clipboard.readText())), clipboard.readText().replace(/\s+/g, ' ').slice(0, 160));
+    check('a meeting ends as a summary on the clipboard', await until(async () => /Budget[^]*Write the job ad/.test(await clipboard.readText())), String(await clipboard.readText()).replace(/\s+/g, ' ').slice(0, 160));
     check('...and its action item on the task list', parts.tasks.inside.list.items.some((t) => /write the job ad/i.test(t.title)));
 
     fs.writeFileSync(path.join(OUT, 'widgets.png'), (await win.webContents.capturePage()).toPNG());

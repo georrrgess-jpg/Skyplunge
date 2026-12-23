@@ -48,6 +48,33 @@ He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chr
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
 
+### On your screen
+
+![A packing list, a stopwatch, a timer, habits, a sticky note and a water counter on the screen](assets/widgets.jpg)
+
+Say it, and it stands over your programs until you put it away. None of this needs the model.
+
+- **Checklists:** "make a packing list with socks and a charger", "add sunscreen", "tick off socks", "what's left?" Tick, type and drag with the mouse too.
+- **Time:** "set a timer for ten minutes", "start a stopwatch", "lap", "countdown to June 5", "show me the time in Tokyo".
+- **Notes and counts:** sticky notes, a scorekeeper, glasses of water, habits, a coin, dice, "pick one: pizza, sushi or tacos".
+- **Your look:** "make it blue", "change the font to handwriting", "bigger", "light background". Any of nine fonts or those on your PC, any colour, for one or for all.
+- "Undo that" takes back the last change. "Hide my widgets" clears the view.
+
+Five things they are good for, each started with a sentence:
+
+| Say | You get |
+| --- | --- |
+| "Start my day" | Weather, calendar, what is to do, today's game of your team, and a list that is new every morning |
+| "Start a meeting for 30 minutes" | A quiet clock, agenda, notes and action items. "Wrap up the meeting" copies a summary and files the action items as tasks |
+| "Help me focus on my report" | 25 minutes of work and 5 of rest in turn, and how long you really worked today |
+| "Let's cook" | Ingredients, steps to tick by voice, and a timer for each pot |
+| "Wrap up my day" | What you got done. What is left over is tomorrow's list |
+
+### Scores and music
+
+- **Scores:** "What's the score?", "did we win?", "when do they play next?" He asks once which team is yours and keeps it on the Memory page, where you can remove it. "Keep the score on screen" and "tell me when the game ends" work too. Exchange rates, headlines and sunset are as quick.
+- **Music:** play, pause, next, shuffle and repeat go straight to the program that plays. Copy a link to a playlist, say "this is my gym playlist", and from then on "shuffle my gym playlist" starts it.
+
 ### Office work, code and research
 
 Bob has a short guide for each of these, and gets it only while you use that program:
@@ -131,6 +158,8 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 - What he remembers, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
 - The text of pages he reads in his own browser goes to OpenAI, and now and then a small picture of one. His browser has its own sign-ins, which you can clear.
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
+- For scores, ESPN learns which league or team you ask about; for headlines, the BBC which kind. Exchange rates come as one whole list. None of them learns who you are, beyond the address of your internet connection.
+- What is on your widgets is kept on your PC. When you ask the model something about them, what they say goes along.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks, unless you choose **Never** under "Ask before acting" in Settings. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
