@@ -3,20 +3,23 @@
 // sizes are looked at here, nothing is opened.
 const fs = require('fs');
 const path = require('path');
-const { canRead } = require('./extract');
+const { canRead, PICTURE } = require('./extract');
 
 const DEEP = 9;
 const MOST = 12000; // documents; the newest ones
+const PICTURES = 3000; // the newest ones as well
+const SMALL = 12 << 10, LARGE = 30 << 20; // an icon has no text worth looking for, and what is larger is no scan
 // Folders full of what programs made, not people.
 const SKIP = /^(?:\..*|\$.*|~.*|node_modules|bower_components|vendor|site-packages|__pycache__|v?env|dist|build|out|target|obj|bin|coverage|AppData|Application Data|Library|Program Files.*|Windows|System Volume Information|.*\.(?:app|photoslibrary|bundle))$/i;
 // Nobody wants to be quoted from these.
 const PRIVATE = /pass ?w(?:or)?ds?|passwort|recovery.?(?:codes?|keys?|phrase)|backup.?codes|seed.?phrase|private.?key|credentials|keepass|2fa/i;
 
 /**
+ * @param pictures whether there is a reader for them
  * @returns { files: [{ file, root, mtime, size }], reached: roots that could be read, cloud: how many are only in the cloud }
  */
-async function scan(roots, { pause = async () => {}, isWin = process.platform === 'win32', skip = [] } = {}) {
-  const files = [], reached = [], seen = new Set();
+async function scan(roots, { pause = async () => {}, isWin = process.platform === 'win32', skip = [], pictures = false } = {}) {
+  const files = [], shots = [], reached = [], seen = new Set();
   let cloud = 0;
   const left = new Set(skip);
   for (const root of roots) {
@@ -40,7 +43,7 @@ async function scan(roots, { pause = async () => {}, isWin = process.platform ==
             [isDir, isFile] = [!!s?.isDirectory(), !!s?.isFile()];
           }
           if (isDir) !SKIP.test(e.name) && next.push(at);
-          else if (isFile && canRead(e.name) && !/^(?:~\$|\.)/.test(e.name) && !PRIVATE.test(e.name)) docs.push(at);
+          else if (isFile && (canRead(e.name) || (pictures && PICTURE.test(e.name))) && !/^(?:~\$|\.)/.test(e.name) && !PRIVATE.test(e.name)) docs.push(at);
         }
         for (let i = 0; i < docs.length; i += 32) {
           const stats = await Promise.all(docs.slice(i, i + 32).map((f) => fs.promises.stat(f).catch(() => null)));
@@ -48,7 +51,8 @@ async function scan(roots, { pause = async () => {}, isWin = process.platform ==
             if (!s?.size) return;
             // It would have to be fetched from the cloud first, for which nobody has asked.
             if (isWin && s.blocks === 0 && s.size > 4096) return void cloud++;
-            files.push({ file: docs[i + j], root, mtime: Math.round(s.mtimeMs), size: s.size });
+            const shot = PICTURE.test(docs[i + j]);
+            if (!shot || (s.size >= SMALL && s.size <= LARGE)) (shot ? shots : files).push({ file: docs[i + j], root, mtime: Math.round(s.mtimeMs), size: s.size });
           });
         }
         await pause();
@@ -57,8 +61,8 @@ async function scan(roots, { pause = async () => {}, isWin = process.platform ==
     }
     if (ok) reached.push(root);
   }
-  files.sort((a, b) => b.mtime - a.mtime);
-  return { files: files.slice(0, MOST), reached, cloud, more: Math.max(0, files.length - MOST) };
+  for (const l of [files, shots]) l.sort((a, b) => b.mtime - a.mtime);
+  return { files: [...files.slice(0, MOST), ...shots.slice(0, PICTURES)], reached, cloud, more: Math.max(0, files.length - MOST) };
 }
 
 module.exports = { scan };

@@ -116,6 +116,14 @@ class Look {
     return hits.length === 1 && (await this.good(hits[0].file)) ? hits[0].file : ''; // two of the same name are a guess
   }
 
+  /** The file that this window shows, or ''. Office is only asked when its title does not lead there. */
+  async shown(w) {
+    return (await this.fileOf(w, { office: new Map() }, null)) || (/^(?:winword|excel|powerpnt|acrobat|acrord32|sumatrapdf|foxit\w*|photos|notepad)$/.test(w.exe || '') ? (async () => {
+      const known = await this.facts_([w]);
+      return this.fileOf(w, known, known.programs.get(String(this.input.programOf?.(w.id)?.pid)));
+    })() : '');
+  }
+
   // --- all of it ------------------------------------------------------------------------------------------
   nameOf(w, program) {
     if (Object.hasOwn(NAMES, w.exe || '')) return NAMES[w.exe];

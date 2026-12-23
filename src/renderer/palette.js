@@ -5,6 +5,8 @@ export const COMMANDS = [
   { group: 'Do', icon: 'open', text: 'Open an app or a site', fill: 'Open ', words: 'start launch go to website program' },
   { group: 'Do', icon: 'camera', text: 'Take a screenshot', say: 'Take a screenshot', words: 'picture capture' },
   { group: 'Do', icon: 'window', text: 'Put two windows side by side', fill: 'Put these side by side: ', words: 'split arrange' },
+  { group: 'Do', icon: 'page', text: 'Copy the text from this window', say: 'Copy the text from this window', words: 'ocr scan picture screenshot read letters' },
+  { group: 'Do', icon: 'page', text: 'Copy the text from the picture I copied', say: 'Copy the text from the picture I copied', words: 'ocr scan screenshot photo read' },
   { group: 'Do', icon: 'layout', text: 'Open one of my setups', fill: 'Set up for ', words: 'workspace layout windows school work', page: 'spaces' },
   { group: 'Do', icon: 'globe', text: 'Look something up while I work', fill: 'In the background, find ', words: 'web research browser compare', page: 'web' },
   { group: 'Do', icon: 'undo', text: 'Undo the last job', say: 'Undo everything you just did', words: 'take back revert', page: 'history' },

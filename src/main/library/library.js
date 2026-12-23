@@ -17,11 +17,11 @@ const MOST_FALLS = 6;
 class Library extends EventEmitter {
   /**
    * @param deps { dir: where the index is kept, spawn() a new process or worker, roots() the user's folders,
-   *               wanted() whether they want this at all, onBattery(), now }
+   *               wanted() whether they want this at all, onBattery(), pictures() whether there is a reader for them, now }
    */
-  constructor({ dir, spawn, roots, wanted = () => true, onBattery = () => false, now = Date.now }) {
+  constructor({ dir, spawn, roots, wanted = () => true, onBattery = () => false, pictures = () => false, now = Date.now }) {
     super();
-    Object.assign(this, { dir, spawn, usual: roots, wanted, onBattery, now });
+    Object.assign(this, { dir, spawn, usual: roots, wanted, onBattery, pictures, now });
     this.file = path.join(dir, 'index.db');
     this.config = path.join(dir, 'folders.json');
     this.folders = { added: [], without: [], avoid: [] };
@@ -29,7 +29,7 @@ class Library extends EventEmitter {
       const saved = JSON.parse(fs.readFileSync(this.config, 'utf8'));
       for (const k of Object.keys(this.folders)) this.folders[k] = (saved[k] || []).filter((f) => typeof f === 'string' && path.isAbsolute(f));
     } catch {}
-    this.status = { state: 'idle', done: 0, total: 0, files: 0, letters: 0, empty: 0, locked: 0, failed: 0, cloud: 0, more: 0, roots: {} };
+    this.status = { state: 'idle', done: 0, total: 0, files: 0, letters: 0, empty: 0, scans: 0, unread: 0, locked: 0, failed: 0, cloud: 0, more: 0, roots: {} };
     this.child = null;
     this.waiting = new Map();
     this.next = 1;
@@ -141,7 +141,7 @@ class Library extends EventEmitter {
     this.lookedAt = this.now();
     try {
       await this.pace();
-      await this.ask('update', { roots: this.roots().filter((r) => r.on).map((r) => r.dir), skip: this.folders.without, avoid: this.folders.avoid });
+      await this.ask('update', { roots: this.roots().filter((r) => r.on).map((r) => r.dir), skip: this.folders.without, avoid: this.folders.avoid, pictures: this.pictures() });
     } catch (e) {
       console.error('Library:', e.message);
     }
@@ -166,6 +166,32 @@ class Library extends EventEmitter {
     const list = await this.ask('search', { question: String(question).slice(0, 400), options });
     if (this.now() - this.lookedAt > STALE_MS) this.update(); // what was saved just now is there for the next question
     return list;
+  }
+
+  /** The next file with pages that only the reader of pictures can read: { file, mtime, size, pages }, or null */
+  nextScan(without) {
+    return this.ask('waiting', { without });
+  }
+
+  /** What it found there. */
+  seen(file, pages) {
+    return this.ask('seen', { ...file, pages }, STUCK_MS);
+  }
+
+  /** The words of one document of theirs, by its path. With the search switched off, nothing of it is kept anywhere. */
+  async words(file) {
+    if (this.wanted()) return this.ask('words', { file }, 30e3);
+    const child = this.spawn();
+    try {
+      return await new Promise((resolve, reject) => {
+        setTimeout(() => reject(new Error('Reading that took too long.')), 30e3).unref?.();
+        child.on('message', (m) => m.id === 1 && (m.error ? reject(new Error(m.error)) : resolve(m.value)));
+        child.on('exit', () => reject(new Error('I couldn’t read that one. It may be damaged.')));
+        child.postMessage({ id: 1, act: 'words', file });
+      });
+    } finally {
+      child.terminate ? child.terminate() : child.kill();
+    }
   }
 
   path(id) {
@@ -215,7 +241,7 @@ class Library extends EventEmitter {
         await new Promise((r) => setTimeout(r, 150));
       }
     }
-    this.note({ state: 'idle', done: 0, total: 0, files: 0, letters: 0, empty: 0, locked: 0, failed: 0, cloud: 0, more: 0, roots: {} });
+    this.note({ state: 'idle', done: 0, total: 0, files: 0, letters: 0, empty: 0, scans: 0, unread: 0, locked: 0, failed: 0, cloud: 0, more: 0, roots: {} });
   }
 
   async rebuild() {

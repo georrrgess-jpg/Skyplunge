@@ -5,6 +5,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 const PAGES = 500;
+const FEW = 12; // letters; the number of a page, or a stamp
 const DIR = path.dirname(require.resolve('pdfjs-dist/legacy/build/pdf.min.mjs'));
 let loading = null;
 
@@ -54,7 +55,7 @@ function page(items, out) {
   end();
 }
 
-async function pdf(buf, out, { pause } = {}) {
+async function pdf(buf, out, { pause, see } = {}) {
   const { getDocument, VerbosityLevel } = await load();
   const task = getDocument({ data: new Uint8Array(buf), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, stopAtErrors: false });
   try {
@@ -65,6 +66,8 @@ async function pdf(buf, out, { pause } = {}) {
       const p = await doc.getPage(n);
       const { items } = await p.getTextContent();
       out.where(`page ${n}`);
+      // Next to no letters: most likely a scan, or a drawing.
+      if (see && items.reduce((n, it) => n + (it.str?.trim().length || 0), 0) < FEW) see(n);
       page(items, out);
       p.cleanup();
       await pause?.();

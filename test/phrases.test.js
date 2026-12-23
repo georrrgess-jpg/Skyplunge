@@ -43,6 +43,9 @@ const SAID = {
     'Save this as my school setup.', 'um remember this layout as work', 'okay save my windows as gaming', 'which setups do I have', 'open my gym setup', 'whats in my gym setup', 'show my setups', 'add Spotify to my gym setup', 'delete my gym setup', '[after: save this as my school setup] whats in my school setup',
     '[after: save this as my school setup] add Spotify to it', '[after: save this as my school setup] set up for school', '[after: save this as my school setup] undo that', '[after: save this as my school setup] open my school setup',
   ],
+  ocr: [
+    'Copy the text from this window', 'um can you copy the text from the screen please', 'read the text in this picture', 'what does this letter say', 'copy the text from this screenshot', 'copy the text from nowhere.png', 'summarise this scan', 'copy the text in the top half of the screen',
+  ],
   wake: ['Turn off hey Bob', 'Listen for your name'],
   art: ['draw a fox with mountains in the background'],
   quick: ['whats twelve times nine', 'can you hear me', 'thank you'],

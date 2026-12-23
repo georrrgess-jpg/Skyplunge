@@ -5,7 +5,7 @@
 const os = require('os');
 const { Index } = require('./index');
 const { scan } = require('./scan');
-const { extract } = require('./extract');
+const { extract, PICTURE } = require('./extract');
 
 const port = process.parentPort || require('worker_threads').parentPort;
 const say = (m) => port.postMessage(m);
@@ -34,11 +34,11 @@ async function rest() {
 }
 
 /** Brings the index up to date: only what is new or has changed is read. */
-async function update({ roots, skip = [], avoid = [] }) {
+async function update({ roots, skip = [], avoid = [], pictures = false }) {
   worked = Date.now();
   at = { ...at, state: 'looking', done: 0, total: 0 };
   tell(true);
-  const { files, reached, cloud, more } = await scan(roots, { pause: rest, skip });
+  const { files, reached, cloud, more } = await scan(roots, { pause: rest, skip, pictures });
   if (stop) return;
   const known = index.known(), there = new Set(files.map((f) => f.file));
   // What is on a drive that is not plugged in is not gone. What is in a folder that they took out is.
@@ -59,7 +59,7 @@ async function update({ roots, skip = [], avoid = [] }) {
     else {
       try {
         doc = await extract(f.file, { pause: rest });
-        doc.state = doc.large ? 'large' : doc.passages.length ? 'ok' : 'empty';
+        doc.state = stateOf(f.file, doc);
       } catch (e) {
         if (['EBUSY', 'EPERM', 'EACCES', 'ENOENT', 'ETIMEDOUT'].includes(e.code)) { // in use, or gone since; another time
           at.done++;
@@ -80,6 +80,8 @@ async function update({ roots, skip = [], avoid = [] }) {
   }
   say({ event: 'at', file: null });
 }
+
+const stateOf = (file, doc) => (doc.large ? 'large' : doc.passages.length ? 'ok' : !PICTURE.test(file) ? 'empty' : doc.scans.length ? 'wait' : 'blank');
 
 async function keepUp(wish) {
   if (going) return void (again = wish);
@@ -102,6 +104,25 @@ const DO = {
   update: (wish) => void keepUp(wish),
   ease: ({ by }) => void (ease = by),
   search: ({ question, options }) => index.search(question, options),
+  /** The next one for the reader of pictures. */
+  waiting: ({ without }) => index.waiting(without),
+  /** What it has found there: [[page, [{ text, head }]]]. Where the document has changed since, it has been read again already, and comes again. */
+  seen: async ({ file, mtime, size, pages }) => {
+    const known = index.known().get(file);
+    if (!known || known.mtime !== mtime || known.size !== size) return false;
+    const { mtimeMs, size: now } = await require('fs').promises.stat(file).catch(() => ({}));
+    if (now !== size || Math.abs(mtimeMs - mtime) > 1) return false;
+    const doc = await extract(file, { pause: rest, seen: new Map(pages) }).catch(() => ({ passages: [], scans: [] }));
+    if (!index) return false;
+    index.put({ file, mtime, size, root: index.rootOf(file) }, { ...doc, state: stateOf(file, doc) });
+    tell(true);
+    return true;
+  },
+  /** The words of one document, whether it is in the index or not. */
+  words: async ({ file }) => {
+    const doc = await extract(file);
+    return { scans: doc.scans, large: !!doc.large, passages: doc.passages };
+  },
   path: ({ id }) => index.path(id),
   status: () => ({ ...at, ...index.numbers() }),
   /** Waits for what is being read right now, so that nothing writes afterwards. */

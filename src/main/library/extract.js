@@ -13,16 +13,24 @@ const KINDS = {
   rtf: [rtf, 20, true], eml: [eml, 25, true],
   pdf: [(...args) => require('./pdf').pdf(...args), 80, true],
 };
+// Their text comes from the reader of pictures (../ocr), later and one at a time.
+const PICTURE = /\.(?:png|jpe?g|webp|bmp|tiff?|heic)$/i;
 const kindOf = (file) => path.extname(file).slice(1).toLowerCase();
 const canRead = (file) => Object.hasOwn(KINDS, kindOf(file));
 
 /**
  * @param pause called now and then in long ones, so that others get their turn
- * @returns { title, passages: [{ where, head, text }], locked }
+ * @param seen what the reader of pictures found: page to [{ text, head }]
+ * @returns { title, passages: [{ where, head, text }], scans: the pages without words that `seen` does not have }
  */
-async function extract(file, { pause } = {}) {
+async function extract(file, { pause, seen } = {}) {
+  if (PICTURE.test(file)) {
+    const out = new Reader();
+    see(out, seen?.get(1));
+    return { title: '', passages: passages(out.blocks), scans: seen ? [] : [1] };
+  }
   const [read, most, whole] = KINDS[kindOf(file)];
-  const out = new Reader();
+  const out = new Reader(), scans = [];
   const { size } = await fs.promises.stat(file);
   if (whole && size > most * MB) return { title: '', passages: [], large: true };
   let buf;
@@ -36,8 +44,13 @@ async function extract(file, { pause } = {}) {
       await f.close();
     }
   }
-  if (buf.length) await read(whole ? buf : decode(buf), out, { pause });
-  return { title: out.title.slice(0, 200), passages: passages(out.blocks) };
+  if (buf.length) await read(whole ? buf : decode(buf), out, { pause, see: (n) => (seen ? see(out, seen.get(n)) : scans.push(n)) });
+  return { title: out.title.slice(0, 200), passages: passages(out.blocks), scans };
 }
 
-module.exports = { extract, canRead, kindOf };
+/** Puts what was read from a picture where the words of a page would be. */
+function see(out, blocks = []) {
+  for (const b of blocks) b.head ? out.head(b.text) : out.para(b.text.replace(/\t/g, ' | '));
+}
+
+module.exports = { extract, canRead, kindOf, PICTURE };
