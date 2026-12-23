@@ -103,7 +103,7 @@ const TEXT_PATTERN = table({
 });
 const ELEMENT = table({
   3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
-  8: (e, _scope, condition, request, out) => give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
+  8: (e, _scope, condition, request, out) => (pretend.searches = (pretend.searches || 0) + 1, 0) || give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
   10: (e, id, buf) => (buf.fill(0), typeof PROPERTIES[id](e.t) === 'boolean' ? (buf.writeUInt16LE(11, 0), buf.writeInt16LE(PROPERTIES[id](e.t) ? -1 : 0, 8)) : (buf.writeUInt16LE(3, 0), buf.writeInt32LE(PROPERTIES[id](e.t), 8)), 0),
   12: (e, id, buf) => {
     const v = cached(e, id);
@@ -157,6 +157,8 @@ const FUNCTIONS = {
   CoCreateInstance: (_a, _b, _c, _d, out) => give(out, make(AUTOMATION)),
   SysFreeString: (s) => void (strings.delete(s) && pretend.strings--),
   SysAllocString: bstr,
+  WindowFromPoint: (p) => (pretend.coarse ? 0 : (pretend.at(p.x, p.y)?.front ? MENU : WINDOW)),
+  GetAncestor: (hwnd) => hwnd,
   SysStringLen: (s) => strings.get(s)?.length || 0,
 };
 const koffi = {

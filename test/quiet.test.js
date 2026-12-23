@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { desk, el, KINDS: { BUTTON, CHECK, EDIT, RADIO, PAGE } } = require('./aim-rig');
+const { pretend } = require('./pretend-uia');
 const { notesFor } = require('../src/main/prompt');
 
 const LINK = 50005;
@@ -147,5 +148,17 @@ test('in Google Docs the cursor gets from the box for the name back into the tex
 });
 
 test('Windows is told not to bring a window to the front for a press from the inside', () => {
-  assert.equal(require('./pretend-uia').pretend.takesFocus, false);
+  assert.equal(pretend.takesFocus, false);
+});
+
+test('what is still in its place is pressed without going through the whole page', () => {
+  pretend.things = [el(BUTTON, 'Go 7', 200, 50), ...Array.from({ length: 50 }, (_, i) => el(BUTTON, `Row ${i}`, 600, 100 + i * 10))];
+  pretend.did.length = 0;
+  const target = { name: 'Go 7', type: BUTTON, x: 200, y: 50, w: 80, h: 24 }, was = pretend.searches;
+  assert.equal(pretend.ask({ kind: 'press', hwnds: [1], target }).way, 'invoke');
+  assert.equal(pretend.searches, was);
+  // In a window behind it the place shows something else, so it is looked for.
+  assert.equal(pretend.ask({ kind: 'press', hwnds: [5], target }).way, 'invoke');
+  assert.equal(pretend.searches, was + 1);
+  assert.deepEqual(pretend.did, ['invoke Go 7', 'invoke Go 7']);
 });

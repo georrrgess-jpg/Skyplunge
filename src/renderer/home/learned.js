@@ -83,7 +83,7 @@ export async function mount(el, { call, on, ui }) {
     ].filter(Boolean));
     ask.disabled = said.disabled = addButton.disabled = !state.on;
     controls.replaceChildren(ui.group('How it works',
-      row({ mark: sign('teach'), title: 'Learn from my corrections', sub: state.on ? 'When you put me right, I keep what to do instead.' : 'Switched off. I learn nothing new and use none of this.', acts: [ui.toggle(state.on, 'Learn from my corrections', (next) => call('switch', next))] }),
+      row({ mark: sign('teach'), title: 'Learn from your corrections', sub: state.on ? 'When you put me right, I keep what to do instead.' : 'Switched off. I learn nothing new and use none of this.', acts: [ui.toggle(state.on, 'Learn from your corrections', (next) => call('switch', next))] }),
       row({ mark: sign('lock'), title: 'Where it is kept', sub: 'On this PC, for your Windows account. A lesson that fits a request goes to OpenAI with it. The rest stays here.' }),
       any ? row({ mark: sign('bin'), title: 'Forget everything', sub: sure ? 'This wipes every lesson on this page.' : 'Then I start again as on the first day.', acts: sure
         ? [button('Keep it', () => ((sure = false), draw())), button('Yes, forget all', async () => ((sure = false), (await attempt(() => call('clear'))) && draw()), 'danger')]

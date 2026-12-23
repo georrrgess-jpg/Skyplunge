@@ -144,6 +144,16 @@ module.exports = async ({ app, input, uia, socket, agent, talk, wake, parts, bro
     }
     await clipboard.writeText('what I had copied');
 
+    if (isWin) {
+      // A key that comes before the page has the keyboard goes to Chrome itself, which has a use of its own for this one.
+      const inPage = async () => /^(?:Message|Letter)$/.test((await uia.focused())?.name || '');
+      if (!(await until(inPage, 6000))) {
+        const f = input.frame(page.id);
+        await input.click(f.x + 200, f.y + Math.min(260, f.h / 2));
+        console.log('note  the page did not have the keyboard and was clicked:', JSON.stringify(await uia.focused()));
+        await until(inPage, 3000);
+      }
+    }
     await pick('f7');
     if (isWin) {
       // Chrome only starts to tell once it has been asked.

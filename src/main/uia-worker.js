@@ -20,6 +20,9 @@ const SysStringLen = oleaut32.func('uint32 __stdcall SysStringLen(void *s)');
 // A VARIANT holding a 32-bit integer; 24 bytes on 64-bit Windows.
 koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uint16', value: 'int64', pad: 'int64' });
 koffi.struct('UIA_POINT', { x: 'int32', y: 'int32' });
+const user32 = koffi.load('user32.dll');
+const WindowFromPoint = user32.func('intptr __stdcall WindowFromPoint(UIA_POINT at)');
+const GetAncestor = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 which)');
 const FromHandle = koffi.proto('int32 __stdcall UiaFromHandle(void *self, intptr hwnd, _Out_ void **el)');
 const PropertyIs = koffi.proto('int32 __stdcall UiaPropertyIs(void *self, int32 id, UIA_VARIANT value, _Out_ void **condition)');
 const NameIs = koffi.proto('int32 __stdcall UiaNameIs(void *self, int32 id, UIA_VARIANT value, int32 flags, _Out_ void **condition)');
@@ -301,8 +304,23 @@ function links(hwnd, words, most = 400) {
 const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scrolls: 10004, scroll: 10017, legacy: 10018 };
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
+/** Runs `use` on this element or the one around it that `target` tells of. @returns { value }, or null when it is none of them */
+function upTo(el, target, use, level) {
+  const r = basic(el);
+  if (isIt(r, target, 12)) return readInt(el, CACHED.IsEnabled) ? { value: use(el) } : null;
+  if (level >= LEVELS || r.type === DOCUMENT || r.type === WINDOW) return null;
+  const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+  return using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => upTo(up, target, use, level + 1));
+}
+
 /** Runs `use` on the element in these windows that `target` tells of, or returns null. */
 function seek(hwnds, target, use) {
+  // It is where it was, more often than not. Then nobody has to go through a page with thousands of things.
+  const top = GetAncestor(WindowFromPoint({ x: target.x, y: target.y }), 2);
+  if (hwnds.some((h) => Number(h) === Number(top))) {
+    const there = using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x: target.x, y: target.y }, basics()), (el) => upTo(el, target, use, 0));
+    if (there) return there.value;
+  }
   const same = isType(target.type);
   let best = null;
   try {

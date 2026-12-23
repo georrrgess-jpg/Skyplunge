@@ -21,7 +21,7 @@ async function desk(t, things, options) {
   input.injectedAt = 0;
   for (const k of Object.keys(uia)) delete uia[k];
   Object.setPrototypeOf(uia, Uia.prototype);
-  Object.assign(uia, new Uia(), { changed, desk: { windowInfo: () => ({ x: 0, y: 0, width: 1000, height: 1000, scale: 1 }), exeOfWindow: () => 'app', popupsOver: () => (r.things.some((e) => e.front) ? [MENU] : []) } });
+  Object.assign(uia, new Uia(), { changed, quiet: false, desk: { windowInfo: () => ({ x: 0, y: 0, width: 1000, height: 1000, scale: 1 }), exeOfWindow: () => 'app', popupsOver: () => (r.things.some((e) => e.front) ? [MENU] : []) } });
   for (const worker of [uia, uia.scout, uia.lister]) {
     let queue = Promise.resolve(); // each does one thing at a time
     worker.ready = true;
