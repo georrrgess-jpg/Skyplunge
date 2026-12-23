@@ -348,6 +348,38 @@ function tabs(hwnd, bottom) {
   return out;
 }
 
+/**
+ * What a browser's window says about itself above its page: { address, hidden }. `address` is what its bar
+ * shows, and `hidden` whether it says that it is a private window, which its title does not.
+ */
+function address(hwnd, bottom) {
+  const IGNORE_CASE = 1, SUBSTRING = 2, ITSELF = 1;
+  const says = once('private', () => either(['incognito', 'inprivate', 'private brows'].map((word) => {
+    const text = SysAllocString(word);
+    try {
+      return get(uia, AUTOMATION.CreatePropertyConditionEx, NameIs, NAME, variant(8, text), IGNORE_CASE | SUBSTRING);
+    } finally {
+      SysFreeString(text);
+    }
+  })));
+  return using(window(hwnd), (root) => {
+    let hidden = false, best = null;
+    using(get(root, ELEMENT.FindAllBuildCache, FindCached, ITSELF | DESCENDANTS, says, basics()), (found) => {
+      for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), 200); i < n && !hidden; i++) {
+        using(get(found, ARRAY.GetElement, GetElement, i), (el) => {
+          const r = basic(el);
+          hidden = r.type === WINDOW || (r.type !== 50019 && r.w > 0 && r.y + r.h / 2 <= bottom); // a page may speak of it as well, and so may the name of a tab
+        });
+      }
+    });
+    each(root, once('edits', () => isType(EDIT)), request('address', [...BASICS, VALUE], false), 200, (el) => {
+      const r = basic(el);
+      if (r.y + r.h / 2 <= bottom && r.w > (best?.w || 100)) best = { ...r, value: String(property(el, VALUE) || '') };
+    });
+    return { hidden, address: best ? best.value.slice(0, 2000) : '' };
+  });
+}
+
 const BUTTONS = new Set([50000, 50011, 50031]), INSIDES = new Set([50006, WORDS, 50025, 50026]);
 const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, and the thing asked about, are looked for
 
@@ -469,6 +501,7 @@ const JOBS = {
   around: (m) => around(m.x, m.y, m.target),
   focus: (m) => focus(m.value),
   tabs: (m) => tabs(m.hwnd, m.bottom),
+  address: (m) => address(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail),
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),

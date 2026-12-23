@@ -58,7 +58,7 @@ export async function mount(el, { call, on, ui }) {
     const { status: s, folders } = state;
     // "Three have no text in them": each part names a number and what is the matter.
     const n = (count, one, more) => count > 0 && `${count.toLocaleString()} ${count === 1 ? one : more}`;
-    const left = [n(s.empty, 'has no text in it, as scans do', 'have no text in them, as scans do'), n(s.locked, 'needs a password', 'need a password'), n(s.cloud, 'is only in the cloud', 'are only in the cloud'), n(s.failed, 'is too large or damaged', 'are too large or damaged'), n(s.more, 'older one did not fit', 'older ones did not fit')].filter(Boolean);
+    const scans = state.reader && s.scans > 0, left = [!state.reader && n(s.unread, 'is a scan, which Windows cannot read without a language with text recognition', 'are scans, which Windows cannot read without a language with text recognition'), n(s.empty, 'has no text in it', 'have no text in them'), n(s.locked, 'needs a password', 'need a password'), n(s.cloud, 'is only in the cloud', 'are only in the cloud'), n(s.failed, 'is too large or damaged', 'are too large or damaged'), n(s.more, 'older one did not fit', 'older ones did not fit')].filter(Boolean);
     const twice = (key, title, sub, text, warning, fn, kind = 'danger') => row({ mark: sign('undo'), title, sub: sure === key ? warning : sub, acts: sure === key
       ? [button('Keep it', () => ((sure = ''), drawControls())), button(text, async () => ((sure = ''), await attempt(fn), drawControls()), kind)]
       : [button(text, () => ((sure = key), drawControls()))] });
@@ -73,7 +73,8 @@ export async function mount(el, { call, on, ui }) {
       ui.group('How it works',
         row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” I have read ${many(s.files, 'document')} so far.` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
         row({ mark: sign('lock'), title: 'Where it is kept', sub: 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask me a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.' }),
-        row({ mark: sign('page'), title: 'What I can read', sub: 'Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails. Files that seem to hold passwords are left out.' }),
+        row({ mark: sign('page'), title: 'What I can read', sub: `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails${state.reader ? ', and the text in scans and pictures' : ''}. Files that seem to hold passwords are left out.` }),
+        scans && state.on ? row({ mark: sign('eye'), title: `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' }) : null,
         left.length && state.on ? row({ mark: sign('eye'), title: 'What I could not read', sub: `${left.join(', ')}.` }) : null,
         state.on ? twice('rebuild', 'Start over', 'If something is missing or out of date.', 'Read everything again', 'I forget what I have read and start again. Your documents are not touched.', () => call('rebuild'), 'main') : null),
     );
@@ -94,7 +95,7 @@ export async function mount(el, { call, on, ui }) {
     state = { ...state, ...next };
     drawProgress();
     // While he reads there is news twice a second; the rest is only drawn again when it says something else.
-    const now = JSON.stringify([state.on, state.folders, state.status.state, state.status.files >> 5]);
+    const now = JSON.stringify([state.on, state.folders, state.status.state, state.status.files >> 5, Math.ceil((state.status.scans || 0) / 8), state.reader]);
     if (now === drawn) return;
     drawn = now;
     draw();

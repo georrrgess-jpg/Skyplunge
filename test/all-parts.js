@@ -60,8 +60,10 @@ async function everyone(t, options) {
   add('library');
   add('live', { fetch: options?.fetch });
   add('memory');
+  add('ocr');
   add('shelf');
   add('skills');
+  add('spaces');
   add('undo');
   add('wake');
   add('web');

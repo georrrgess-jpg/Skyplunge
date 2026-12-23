@@ -22,7 +22,9 @@ const IsIconic = user32.func('bool __stdcall IsIconic(intptr hwnd)');
 const IsZoomed = user32.func('bool __stdcall IsZoomed(intptr hwnd)');
 const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr hwnd, intptr after, int x, int y, int w, int h, uint32 flags)');
 const MonitorFromWindow = user32.func('intptr __stdcall MonitorFromWindow(intptr hwnd, uint32 flags)');
+const MonitorFromPoint = user32.func('intptr __stdcall MonitorFromPoint(int64 point, uint32 flags)');
 const GetMonitorInfoW = user32.func('bool __stdcall GetMonitorInfoW(intptr monitor, _Inout_ int32 *info)');
+const GetWindowPlacement = user32.func('bool __stdcall GetWindowPlacement(intptr hwnd, _Inout_ int32 *place)');
 const ShowWindow = user32.func('bool __stdcall ShowWindow(intptr hwnd, int cmd)');
 const GetWindowLongW = user32.func('int32 __stdcall GetWindowLongW(intptr hwnd, int index)');
 const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr hwnd, _Out_ uint32 *pid)');
@@ -289,10 +291,11 @@ function frame(id) {
 }
 
 /** The part of its screen a window may cover: all but the taskbar. */
-function workArea(id) {
+const workArea = (id) => workAreaOf(MonitorFromWindow(id, 2));
+function workAreaOf(monitor) {
   const m = new Int32Array(10);
   m[0] = 40;
-  if (!GetMonitorInfoW(MonitorFromWindow(id, 2), m)) return null;
+  if (!GetMonitorInfoW(monitor, m)) return null;
   return { x: m[5], y: m[6], w: m[7] - m[5], h: m[8] - m[6] };
 }
 
@@ -308,6 +311,38 @@ function setFrame(id, want) {
   return SetWindowPos(id, 0, want.x - (seen.x - r[0]), want.y - (seen.y - r[1]), want.w + (r[2] - r[0] - seen.w), want.h + (r[3] - r[1] - seen.h), 0x4 | 0x10 | 0x4000);
 }
 
+/**
+ * Where a window is, and where it goes back to when it is not at full size or down in the taskbar any more.
+ * @returns { state: 'normal' | 'max' | 'min', x, y, w, h }
+ */
+function placement(id) {
+  const p = new Int32Array(11), seen = frame(id);
+  p[0] = 44;
+  if (!seen || !GetWindowPlacement(id, p)) return null;
+  const state = IsIconic(id) ? 'min' : IsZoomed(id) ? 'max' : 'normal';
+  if (state === 'normal') return { state, ...seen };
+  // Those are counted from the corner of the work area, and with the unseen edge around the window.
+  const [x, y, right, bottom] = p.subarray(7), edge = sizable(id) ? Math.round(7 * ((GetDpiForWindow(id) || 96) / 96)) : 0, main = workAreaOf(MonitorFromPoint(0, 1));
+  return { state, x: x + edge + (main?.x || 0), y: y + (main?.y || 0), w: right - x - 2 * edge, h: bottom - y - edge };
+}
+
+/** Shows a window at its usual, full or no size, and leaves the keyboard where it is as far as Windows lets it. */
+const setState = (id, state) => ShowWindow(id, { max: 3, min: 7, normal: 4 }[state] || 4);
+/** Lays a window over the others, without giving it the keyboard. */
+const raise = (id) => SetWindowPos(id, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x4000);
+
+/** The program that a window belongs to: { pid, path } */
+function programOf(id) {
+  const pid = pidOf(id), buf = new Uint16Array(1024), size = [1024];
+  let file = '';
+  const h = OpenProcess(0x1000, false, pid);
+  if (h) {
+    if (QueryFullProcessImageNameW(h, 0, buf, size)) file = String.fromCharCode(...buf.subarray(0, size[0]));
+    CloseHandle(h);
+  }
+  return { pid, path: file };
+}
+
 /** The inside of a window on the screen, without its frame and title bar. */
 function area(id) {
   const r = new Int32Array(4), p = new Int32Array(2);
@@ -318,4 +353,4 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
-module.exports = { letClick, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { letClick, placement, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

@@ -8,7 +8,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { split, stem, formsOf, EMPTY, plain } = require('../memory/words');
 const { kinOf, asWritten } = require('./synonyms');
 
-const VERSION = 1; // of what is in the database; another one is built anew
+const VERSION = 2; // of what is in the database; another one is built anew
 const MOST_LETTERS = 250e6; // of all documents together
 const LOOK_AT = 300; // passages that are weighed for one question, and for each telling word in it
 const EACH = 100;
@@ -62,12 +62,12 @@ class Index {
     const { user_version: has } = db.prepare('PRAGMA user_version').get();
     if (has && has !== VERSION) throw new Error('made by another version');
     db.exec(`
-      CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, path TEXT UNIQUE, root TEXT, name TEXT, title TEXT, mtime REAL, size INTEGER, letters INTEGER, state TEXT, last INTEGER);
+      CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, path TEXT UNIQUE, root TEXT, name TEXT, title TEXT, mtime REAL, size INTEGER, letters INTEGER, state TEXT, last INTEGER, scans TEXT NOT NULL DEFAULT '');
       CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5 (title, folder, head, body, place UNINDEXED, file UNINDEXED, tokenize = 'porter unicode61 remove_diacritics 2');
       CREATE VIRTUAL TABLE IF NOT EXISTS vocab USING fts5vocab (passages, row);
       PRAGMA user_version = ${VERSION}`);
     this.sql = {
-      put: db.prepare('INSERT INTO files (id, path, root, name, title, mtime, size, letters, state, last) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+      put: db.prepare('INSERT INTO files (id, path, root, name, title, mtime, size, letters, state, last, scans) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
       add: db.prepare('INSERT INTO passages (rowid, title, folder, head, body, place, file) VALUES (?, ?, ?, ?, ?, ?, ?)'),
       by: db.prepare('SELECT * FROM files WHERE path = ?'),
       wipe: db.prepare('DELETE FROM passages WHERE rowid BETWEEN ? AND ?'),
@@ -103,18 +103,22 @@ class Index {
     return new Map(this.all('SELECT path, mtime, size, state FROM files').map((f) => [f.path, f]));
   }
 
-  /** @param doc { title, passages, state } */
-  put({ file, root, mtime, size }, { title = '', passages = [], state = 'ok' }) {
+  /**
+   * @param doc { title, passages, state, scans }. State is 'wait' and 'blank' for a picture that nobody has read yet and for one
+   *   without words. `scans` are the pages that the reader of pictures has still to look at
+   */
+  put({ file, root, mtime, size }, { title = '', passages = [], state = 'ok', scans = [] }) {
     const { sql } = this, name = path.basename(file);
     const folder = path.relative(path.dirname(root), path.dirname(file)).split(path.sep).join(' ');
     const said = `${name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')} ${title && !name.includes(title) ? title : ''}`.trim();
     this.db.exec('BEGIN');
     try {
       this.take(file);
-      const first = this.next;
+      const first = this.next, unseen = state === 'wait' || state === 'blank';
+      if (unseen) this.next++; // a photo is not found by its name, or every question about holidays would end there
       // One without any words in it can still be found by its name.
-      for (const p of passages.length ? passages : [{ head: '', text: '', where: '' }]) sql.add.run(this.next++, said, folder, p.head || '', p.text, p.where || '', first);
-      sql.put.run(first, file, root, name, title, mtime, size, passages.reduce((n, p) => n + p.text.length, 0), state, this.next - 1); // its number is that of its first passage
+      for (const p of passages.length ? passages : unseen ? [] : [{ head: '', text: '', where: '' }]) sql.add.run(this.next++, said, folder, p.head || '', p.text, p.where || '', first);
+      sql.put.run(first, file, root, name, title, mtime, size, passages.reduce((n, p) => n + p.text.length, 0), state, this.next - 1, scans.join()); // its number is that of its first passage
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');
@@ -136,8 +140,14 @@ class Index {
   }
 
   numbers() {
-    const t = this.db.prepare(`SELECT count(*) AS files, coalesce(sum(letters), 0) AS letters, coalesce(sum(state = 'empty'), 0) AS empty, coalesce(sum(state = 'locked'), 0) AS locked, coalesce(sum(state IN ('failed', 'large')), 0) AS failed FROM files`).get();
-    return { ...t, roots: Object.fromEntries(this.all('SELECT root, count(*) AS n FROM files GROUP BY root').map((r) => [r.root, r.n])) };
+    const t = this.db.prepare(`SELECT coalesce(sum(state NOT IN ('wait', 'blank')), 0) AS files, coalesce(sum(letters), 0) AS letters, coalesce(sum(state = 'empty' AND scans = ''), 0) AS empty, coalesce(sum(scans <> ''), 0) AS scans, coalesce(sum(state = 'empty' AND scans <> ''), 0) AS unread, coalesce(sum(state = 'locked'), 0) AS locked, coalesce(sum(state IN ('failed', 'large')), 0) AS failed FROM files`).get();
+    return { ...t, roots: Object.fromEntries(this.all(`SELECT root, count(*) AS n FROM files WHERE state NOT IN ('wait', 'blank') GROUP BY root`).map((r) => [r.root, r.n])) };
+  }
+
+  /** What the reader of pictures should look at next: the scanned papers first, then the pictures, the newest ones of each. */
+  waiting(without = []) {
+    const f = this.all(`SELECT path, mtime, size, scans FROM files WHERE scans <> '' ORDER BY state = 'wait', mtime DESC LIMIT ${without.length + 1}`).find((r) => !without.includes(r.path));
+    return f ? { file: f.path, mtime: f.mtime, size: f.size, pages: f.scans.split(',').map(Number) } : null;
   }
 
   get full() {
@@ -260,6 +270,10 @@ class Index {
     const good = out.filter((r) => r.id === best.id || r.score > best.score * 0.45);
     const more = rest.slice(0, Math.max(0, most - good.length)).map((r) => ({ ...best, ...r, score: 0, covers: 0, hits: [] }));
     return [...good, ...more, ...out.filter((r) => !good.includes(r))].slice(0, most).sort((a, b) => b.score - a.score);
+  }
+
+  rootOf(file) {
+    return this.sql.by.get(file)?.root;
   }
 
   path(id) {

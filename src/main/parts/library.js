@@ -9,7 +9,7 @@ const pack = require('../packs/library');
 const START_MS = 20e3; // Bob's own start comes first, and that of Windows
 const SOON_MS = 5e3; // after Bob is woken
 
-module.exports = ({ app, agent, talk, settings, home, files, shell, onSettings, onQuit }) => {
+module.exports = ({ app, agent, talk, settings, home, files, shell, parts, onSettings, onQuit }) => {
   const { utilityProcess, powerMonitor, dialog } = require('electron');
   const on = () => settings.get('fileSearch') !== false;
   const library = new Library({
@@ -18,6 +18,7 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, onSettings, 
     roots: () => files.roots(),
     wanted: on,
     onBattery: () => !!powerMonitor?.isOnBatteryPower?.(),
+    pictures: () => !!parts?.ocr?.reader.able,
   });
   const own = () => !talk.jobs?.starting || talk.jobs.starting.said;
   const open = (file) => files.open(file), reveal = (file) => shell.showItemInFolder(file);
@@ -55,7 +56,7 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, onSettings, 
   });
 
   // --- the page --------------------------------------------------------------------------------------
-  const view = () => ({ on: on(), status: library.status, folders: library.roots().map((r) => ({ ...r, name: path.basename(r.dir) || r.dir, count: library.status.roots[r.dir] || 0 })) });
+  const view = () => ({ on: on(), reader: !!parts?.ocr?.reader.able, status: library.status, folders: library.roots().map((r) => ({ ...r, name: path.basename(r.dir) || r.dir, count: library.status.roots[r.dir] || 0 })) });
   library.on('status', () => home.tell('files', view()));
   /** Only what is in the index can be opened, whatever the page asks for. */
   const known = async (id) => {
