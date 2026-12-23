@@ -105,7 +105,9 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     const list = await uia.outline(range.id, { patience: 1500 }), shot = await eyes.grab();
     const places = Object.fromEntries((list?.items || []).map((r) => [r.name, r]));
     let hits = 0, blind = 0;
-    const lost = [], took = [];
+    const lost = [], took = [], went = [];
+    let clicks = 0;
+    input.on('click', (c) => went.push([c.x, c.y, raw.foregroundTitle(), ++clicks]));
     for (let i = 0; i < 30; i++) {
       const it = places[`T${i}`];
       if (!it) { lost.push(`T${i} is not listed`); continue; }
@@ -114,13 +116,14 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       const q = { x: Math.round(((p.x - shot.bounds.x) / shot.bounds.width) * shot.w), y: Math.round(((p.y - shot.bounds.y) / shot.bounds.height) * shot.h) };
       if (Math.abs(p.x - it.x) <= it.w / 2 && Math.abs(p.y - it.y) <= it.h / 2) blind++;
       const t = Date.now();
+      went.length = 0;
       await run(`click ${q.x} ${q.y} T${i}\ndone ok\n`);
       took.push(Date.now() - t);
       const now = await until(() => find(new RegExp(`^Range \\d+ T${i}$`)), 700);
       if (now) hits++;
-      else lost.push(`T${i} aimed ${Math.round(far)} px off: ${find(/^Range/)?.title}`);
+      else lost.push(`T${i} at ${it.x},${it.y} aimed ${Math.round(far)} px off: ${find(/^Range/)?.title}; ${JSON.stringify({ report: agent.lastReport, went, cursor: raw.cursor(), front: raw.foregroundTitle(), own: raw.partAt(range.id, it.x, it.y), user: Date.now() - input.lastUserAt, clicks })}`);
     }
-    check('clicks aimed 8 to 20 pixels beside a button of 18 land on it', hits === 30, `${hits} of 30, where going by the position alone hits ${blind}; ${took.sort((a, b) => a - b)[15]} ms each; ${lost.slice(0, 5).join('; ')}`);
+    check('clicks aimed 8 to 20 pixels beside a button of 18 land on it', hits === 30, `${hits} of 30, where going by the position alone hits ${blind}; ${took.sort((a, b) => a - b)[15]} ms each; ${lost.slice(0, 3).join('; ')}`);
     const total = Number(/^Range (\d+)/.exec(find(/^Range/)?.title || '')?.[1]);
     check('and each is pressed just once', total === hits, `${total} presses`);
 
