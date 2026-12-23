@@ -61,7 +61,7 @@ function placed(p) {
   if (!p || typeof p !== 'object') return null;
   if (CORNER.test(p.corner)) return { corner: p.corner, ...(p.screen ? { screen: p.screen } : {}) };
   if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
-  return { screen: p.screen || null, h: p.h === 'r' ? 'r' : 'l', x: Math.round(p.x), v: p.v === 'b' ? 'b' : 't', y: Math.round(p.y) };
+  return { screen: p.screen || null, h: p.h === 'r' ? 'r' : 'l', x: Math.round(p.x), v: p.v === 'b' ? 'b' : 't', y: Math.round(p.y), ...(p.auto ? { auto: true } : {}) };
 }
 
 /** A widget as it may be, or null when there is nothing to show. */

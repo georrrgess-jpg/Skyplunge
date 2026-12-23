@@ -161,7 +161,9 @@ test('a document that takes the reader down is left out, and the rest is read', 
   let fell = '';
   l.hear = (m) => {
     hear(m);
-    if (m.event === 'at' && m.file && !fell) (fell = m.file), l.kill();
+    if (m.event !== 'at' || !m.file || spawned.length > 1) return;
+    if (!fell) l.kill();
+    fell = m.file; // on a busy machine it gets on to the next one before it dies
   };
   await l.update();
   await sleep(300);

@@ -64,7 +64,7 @@ module.exports = (ctx) => {
   /** What a page needs to draw them. */
   function view(w) {
     const { id, kind, title, look, place, folded, key } = w;
-    return { id, kind, title, look, folded, key, place: place?.auto ? null : place, data: kind === 'timer' ? timerData(w) : kind === 'habits' ? { ...w.data, rows: w.data.rows.map((r) => ({ ...r, streak: streak(r.days), days: r.days.slice(-14) })) } : w.data };
+    return { id, kind, title, look, folded, key, place: Number.isFinite(place?.x) || place?.corner ? place : null, data: kind === 'timer' ? timerData(w) : kind === 'habits' ? { ...w.data, rows: w.data.rows.map((r) => ({ ...r, streak: streak(r.days), days: r.days.slice(-14) })) } : w.data };
   }
   const env = () => ({ h12, themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS, sizes: SIZES, papers: PAPERS } });
 
@@ -274,7 +274,7 @@ module.exports = (ctx) => {
   on('let', (_, o) => (o.held = false));
   /** The page has found a free spot for one without a place of its own. */
   on('settled', known((w, d) => {
-    if (!w.place || w.place.auto || w.place.corner) store.edit(w.id, { place: { screen: w.place?.screen, h: d.h === 'r' ? 'r' : 'l', v: d.v === 'b' ? 'b' : 't', x: Number(d.x) || 0, y: Number(d.y) || 0 } });
+    if (!w.place || w.place.auto || w.place.corner) store.edit(w.id, { place: { screen: w.place?.screen, h: d.h === 'r' ? 'r' : 'l', v: d.v === 'b' ? 'b' : 't', x: Number(d.x) || 0, y: Number(d.y) || 0, auto: true } });
   }));
   const text = (s, n) => String(s ?? '').slice(0, n);
   const ACTS = {

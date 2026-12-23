@@ -135,7 +135,17 @@ function free(card, corner = 'top right') {
   return { x: Math.max(4, innerWidth - width - EDGE - cards.size * 14), y: EDGE + cards.size * 14 }; // no room left, so on top of the others
 }
 
-/** Puts a card where it belongs. It hangs from its nearest corner, so that it grows away from the edge. */
+/** To a free spot. It hangs from the edge it was put along, so that it grows away from that. */
+function settle(card, corner = card.corner) {
+  const { x, y } = free(card, corner), { width, height } = size(card.el);
+  stand(card, x, y);
+  card.corner = corner;
+  card.auto = true;
+  const right = x + width / 2 > innerWidth / 2, low = /^bottom/.test(corner || '');
+  send('settled', { id: card.w.id, h: right ? 'r' : 'l', v: low ? 'b' : 't', x: right ? innerWidth - x - width : x, y: low ? innerHeight - y - height : y });
+}
+
+/** Puts a card where it belongs. */
 function place(card) {
   const p = card.w.place;
   if (moving?.card === card) return;
@@ -143,14 +153,20 @@ function place(card) {
     const { width, height } = size(card.el);
     const x = p.h === 'r' ? innerWidth - p.x - width : p.x, y = p.v === 'b' ? innerHeight - p.y - height : p.y;
     stand(card, Math.max(4, Math.min(innerWidth - Math.min(width, innerWidth) - 4, x)), Math.max(4, Math.min(innerHeight - Math.min(height, innerHeight) - 4, y)));
-  } else if (!card.placed || p?.corner !== card.corner) {
-    const { x, y } = free(card, p?.corner);
-    stand(card, x, y);
-    card.corner = p?.corner;
-    const { width, height } = size(card.el), right = x + width / 2 > innerWidth / 2, low = y + height / 2 > innerHeight / 2;
-    send('settled', { id: card.w.id, h: right ? 'r' : 'l', v: low ? 'b' : 't', x: right ? innerWidth - x - width : x, y: low ? innerHeight - y - height : y });
-  }
+    card.auto = !!p.auto;
+  } else if (!card.placed || p?.corner !== card.corner) settle(card, p?.corner);
   card.placed = true;
+}
+
+/** One has grown over its neighbours: those that nobody has put where they are line up again, in the order they are in. */
+function makeRoom(card) {
+  if (!card.placed || card.gone || moving) return;
+  const all = [...cards.values()].filter((c) => c.placed && !c.gone);
+  if (!all.some((c) => c !== card && (c.auto || card.auto) && meet(box(c), box(card)))) return;
+  const right = (c) => c.x + size(c.el).width;
+  const loose = all.filter((c) => c.auto).sort((a, b) => (Math.abs(right(a) - right(b)) < 40 ? a.y - b.y : right(b) - right(a)));
+  loose.forEach((c) => (c.placed = false));
+  loose.forEach((c) => (settle(c), (c.placed = true)));
 }
 
 let told = '';
@@ -164,7 +180,7 @@ function report() {
 const sizes = new ResizeObserver((all) => {
   for (const { target } of all) {
     const card = [...cards.values()].find((c) => c.el === target);
-    if (card?.placed) place(card);
+    if (card?.placed) place(card), makeRoom(card);
   }
   report();
 });
