@@ -289,7 +289,8 @@ function curve(p, closed, k = 1, ox = 0, oy = 0) {
     const ax = X(i) - X(i - 1), ay = Y(i) - Y(i - 1), bx = X(i + 1) - X(i), by = Y(i + 1) - Y(i), la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
     const turn = (ax * bx + ay * by) / la / lb;
     if (turn < 0.42) return [0, 0];
-    const tx = ax / la + bx / lb, ty = ay / la + by / lb, t = Math.hypot(tx, ty) || 1;
+    // The longer side has more say, so that a straight edge stays straight up to its corner.
+    const tx = ax + bx, ty = ay + by, t = Math.hypot(tx, ty) || 1;
     return [tx / t, ty / t];
   };
   let d = `M${c(X(0), ox)} ${c(Y(0), oy)}`, t0 = tangent(0);
@@ -709,4 +710,4 @@ function base({ data, width, height }, kind = 'shapes') {
   return list.every((s) => s?.[3]) ? { w, h, colors: list.map(([r, g, b, n]) => `#${[r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('')}`) } : null;
 }
 
-module.exports = { base, trace, timeFor, simplify, curve, shrink, planes, calm, palette, noise, thin, walk };
+module.exports = { base, trace, timeFor, simplify, curve, shrink, planes, calm, palette, noise, thin, walk, label, settle, regions, outlines, smoothed, isLineArt, lineStrokes, pencil };
