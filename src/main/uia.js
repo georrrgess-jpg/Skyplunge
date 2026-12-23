@@ -295,9 +295,12 @@ class Uia {
     return Array.isArray(all) ? all : [];
   }
 
-  /** The text of a page, document or terminal, or '' when the program doesn't share it. */
-  async text(hwnd, { tail = false } = {}) {
-    const r = await this.scout.ask({ kind: 'text', hwnd, tail }, 3000);
+  /**
+   * The text of a page, document or terminal, or '' when the program doesn't share it.
+   * @param page it is a browser: only what the page says counts, never what stands in the address bar
+   */
+  async text(hwnd, { tail = false, page = false } = {}) {
+    const r = await this.scout.ask({ kind: 'text', hwnd, tail, page }, 3000);
     return typeof r === 'string' ? r.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
   }
 

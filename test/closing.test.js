@@ -192,12 +192,12 @@ test('a window that has only just opened is waited for, and the one that lies th
   assert.ok(asked.includes(1));
 });
 
-test('a page that a browser is still getting ready is read to its end', async (t) => {
+test('while a browser is still getting a page ready, its address does not pass for the page', async (t) => {
   const r = await desk(t, []);
   r.input.windows = [{ id: 1, title: 'Long read - Google Chrome', exe: 'chrome', front: true }];
-  const parts = ['The first words of it.', 'The first words of it. '.repeat(6), 'The first words of it. '.repeat(40) + 'The end.'];
-  r.uia.text = async () => (parts.length > 1 ? parts.shift() : parts[0]);
-  assert.match(await r.run('read'), /The end\./);
+  let asked = 0;
+  r.uia.text = async (id, { page }) => (!page ? 'example.org/article.html' : ++asked > 4 ? 'The words of the page.' : '');
+  assert.match(await r.run('read'), /The words of the page\./);
 });
 
 test('whoever wants to be asked about everything is asked once', async (t) => {

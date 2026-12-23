@@ -33,7 +33,6 @@ const GLANCE_MS = 600; // what a click brings up may take this long to show
 const LANDING_MS = 45; // a click needs this long to move the keyboard to where it went, unless Windows says it has
 const BOX_LANDING_MS = 300; // when a text box was clicked and the keyboard is still elsewhere
 const READ_CHARS = 7000;
-const THIN_CHARS = 200; // less than this is little for a page
 const UNTIL_MS = 15000;
 const USER_REST_MS = 900;
 const COMPOSER_REST_MS = 6000;
@@ -1910,16 +1909,10 @@ class Agent extends EventEmitter {
       if (copied && newest) throw new Error('a terminal cannot copy like that; use read');
       if (copied) text = this.clip ? await this.copyAll(app, selection, signal) : '';
       else {
-        for (let i = 0; i < 3 && !text && !signal.aborted; i++) {
+        const page = isBrowser(this.front() || {}), end = Date.now() + (page ? 4000 : 0);
+        for (let i = 0; (i < 3 || Date.now() < end) && !text && !signal.aborted; i++) {
           if (i) await sleep(300); // a browser prepares this when first asked
-          text = await this.uia.text(this.input.foreground(), { tail: newest });
-        }
-        // And it may hand out the first words of a page while it is still at the rest, so a few of them are looked at again.
-        for (let i = 0; i < 4 && text && text.length < THIN_CHARS && isBrowser(this.front() || {}) && !signal.aborted; i++) {
-          await sleep(250);
-          const now = await this.uia.text(this.input.foreground(), { tail: newest });
-          if (now.length <= text.length) break;
-          text = now;
+          text = await this.uia.text(this.input.foreground(), { tail: newest, page });
         }
       }
       if (signal.aborted) throw new Aborted();
@@ -1956,7 +1949,7 @@ class Agent extends EventEmitter {
     let looks = 0;
     const within = async () => {
       const w = input.foreground();
-      if (!terminal) return (await uia.sees(w, names)) || (looks++ % 4 === 1 && said(await uia.text(w))); // in view, or further down the page
+      if (!terminal) return (await uia.sees(w, names)) || (looks++ % 4 === 1 && said(await uia.text(w, { page: isBrowser(this.front() || {}) }))); // in view, or further down the page
       // The command itself may contain the words, so its own line doesn't count.
       const lines = (await uia.text(w, { tail: true })).split('\n').slice(-40).filter((l) => !(command && l.includes(command)));
       return said(lines.join('\n'));

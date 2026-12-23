@@ -594,15 +594,17 @@ function largest(root, condition, use) {
 }
 
 /** The text of the page or document in a window: its beginning, or with `tail` its end. */
-function textOf(hwnd, tail, max = tail ? -120000 : 120000) {
+function textOf(hwnd, tail, page, max = tail ? -120000 : 120000) {
   const use = (el) => {
     const text = patternText(el, max);
-    return text.trim() ? text : valueOf(el) || '';
+    return text.trim() ? text : (!page && valueOf(el)) || ''; // the value of a web page is its address
   };
   const kind = (t) => once(`type ${t}`, () => isType(t));
   return using(window(hwnd), (root) =>
+    // While a page is still being prepared, the address bar is all there is, and that is not the page.
+    page ? largest(root, kind(DOCUMENT), use)
     // A document first, then an edit box, then anything that shares text, such as a terminal.
-    largest(root, kind(DOCUMENT), use) || largest(root, kind(EDIT), use) || largest(root, once('has text', () => where(HAS_TEXT, truth(true))), use), '');
+      : largest(root, kind(DOCUMENT), use) || largest(root, kind(EDIT), use) || largest(root, once('has text', () => where(HAS_TEXT, truth(true))), use), '');
 }
 
 // --- the words that are selected ----------------------------------------------------------
@@ -708,7 +710,7 @@ const JOBS = {
   before: (m) => before(m.text, m.letters, m.select),
   tabs: (m) => tabs(m.hwnd, m.bottom),
   address: (m) => address(m.hwnd, m.bottom),
-  text: (m) => textOf(m.hwnd, m.tail),
+  text: (m) => textOf(m.hwnd, m.tail, m.page),
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),
