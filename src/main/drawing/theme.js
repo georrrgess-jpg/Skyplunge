@@ -50,34 +50,48 @@ function nearest(colour) {
 }
 
 /**
+ * @param world the name of one of worlds.js, which brings its own paper and order of colours
  * @param accent Bob's own colour, which leads  @param lead a colour asked for in the diagram itself
  */
-function makeTheme({ dark = false, accent = '#FFB020', lead = null } = {}) {
-  const set = dark ? DARK : LIGHT;
-  const paper = dark ? '#14151e' : '#ffffff', ink = dark ? '#f4f3f8' : '#231a3b';
+function makeTheme({ dark = false, accent = '#FFB020', lead = null, world = 'neutral' } = {}) {
+  const own = require('./worlds').LOOK[world], [tone, share] = own?.tone || ['#000000', 0], plain = !own?.tone;
+  if (!plain) return dress({ dark, lead, world, own, tone, share });
+  return colours({ dark, accent, lead, world: 'neutral', set: dark ? DARK : LIGHT, paper: dark ? '#14151e' : '#ffffff', ink: dark ? '#f4f3f8' : '#231a3b' });
+}
+
+/** The same eight hues, a little nearer to the colour of a world, on its own paper. */
+function dress({ dark, lead, world, own, tone, share }) {
+  const base = dark ? DARK : LIGHT, set = Object.fromEntries(Object.entries(base).map(([n, c]) => [n, mix(c, tone, share)]));
+  const paper = own.paper[+dark], ink = own.ink[+dark], first = lead && nearest(lead);
+  return colours({ dark, world, set, paper, ink, tone, order: first ? [first, ...own.order.filter((n) => n !== first)] : own.order });
+}
+
+function colours({ dark, accent, lead, world, set, paper, ink, tone, order: given }) {
   // Sunrise starts at amber, which is weak on white; its middle, coral, leads instead.
-  const own = nearest(lead || accent) || 'coral';
+  const own = nearest(lead || accent || '#FFB020') || 'coral';
   const first = own === 'red' ? 'coral' : own === 'green' ? 'teal' : !lead && own === 'gold' ? 'coral' : own;
-  const order = ORDERS[first];
+  const order = given || ORDERS[first];
   const hues = order.map((n) => set[n]);
   const colour = (c) => {
     if (c === undefined || c === null) return hues[0];
     if (typeof c === 'number') return hues[c % hues.length];
     return set[c] || (/^#[0-9a-f]{6}$/i.test(c) ? c : hues[0]);
   };
+  // Behind the words of a world there is scenery, so they are a little stronger than on plain paper.
+  const strong = tone ? 5.7 : 4.6, k = (share) => mix(paper, ink, share);
   const t = {
-    dark, paper, ink, hues, order, colour, mix,
-    soft: dark ? '#adafc2' : '#665d80',
-    line: dark ? '#2b2d3c' : '#e8e4f1',
-    axis: dark ? '#4d5067' : '#c6bfd6',
-    edge: dark ? '#8a8da8' : '#8b82a3',
-    card: dark ? '#1e202c' : '#f7f5fb',
+    dark, paper, ink, hues, order, colour, mix, world,
+    soft: tone ? until(k(0.6), ink, paper, strong) : dark ? '#adafc2' : '#665d80',
+    line: tone ? k(dark ? 0.14 : 0.1) : dark ? '#2b2d3c' : '#e8e4f1',
+    axis: tone ? k(dark ? 0.3 : 0.24) : dark ? '#4d5067' : '#c6bfd6',
+    edge: tone ? k(0.5) : dark ? '#8a8da8' : '#8b82a3',
+    card: tone ? k(dark ? 0.06 : 0.035) : dark ? '#1e202c' : '#f7f5fb',
     /** A sheet that lies on the paper, and what it throws its shadow with. */
-    raised: dark ? '#232634' : '#ffffff',
+    raised: tone ? (dark ? mix(paper, '#ffffff', 0.075) : mix(paper, '#ffffff', 0.72)) : dark ? '#232634' : '#ffffff',
     shade: dark ? '#000000' : '#2a1a52',
-    grey: dark ? '#696d86' : '#b5aec6',
-    good: dark ? '#53c98a' : '#12804f',
-    bad: dark ? '#ff8494' : '#c22a44',
+    grey: tone ? k(0.36) : dark ? '#696d86' : '#b5aec6',
+    good: until(dark ? '#53c98a' : '#12804f', ink, paper, strong - 0.1),
+    bad: until(dark ? '#ff8494' : '#c22a44', ink, paper, strong - 0.1),
     /** Paper with a breath of colour, its rim, the colour itself, and a deeper one that carries white words. */
     tint: (c, k = 1) => mix(paper, colour(c), (dark ? 0.24 : 0.12) * k),
     rim: (c) => mix(paper, colour(c), dark ? 0.62 : 0.5),
@@ -85,9 +99,9 @@ function makeTheme({ dark = false, accent = '#FFB020', lead = null } = {}) {
     /** The same behind a white icon, which may be paler. */
     chip: (c) => until(colour(c), '#1a1030', '#ffffff', 3.1),
     /** The strongest thing on the paper: beginnings, ends, headings. */
-    solid: dark ? '#efedf8' : '#33275a',
-    onSolid: dark ? '#231a3b' : '#ffffff',
-    word: (c) => until(colour(c), ink, paper, 4.6),
+    solid: tone ? mix(ink, paper, 0.06) : dark ? '#efedf8' : '#33275a',
+    onSolid: tone ? (dark ? mix(paper, '#000000', 0.2) : '#ffffff') : dark ? '#231a3b' : '#ffffff',
+    word: (c) => until(colour(c), ink, paper, strong),
     /** Words on a solid mark. */
     on: (c) => (contrast(colour(c), '#ffffff') >= 3 ? '#ffffff' : '#231a3b'),
   };

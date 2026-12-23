@@ -21,8 +21,8 @@ html, body { height: 100%; overflow: hidden; background: transparent; }
 .narrow #percent, .narrow [data-do], .narrow .gap, .narrow #copy span { display: none; }
 .narrow #copy { padding: 0 9px; }
 
-#stage { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; border-radius: 16px; overflow: hidden; background: #fff; transition: background 0.35s; --ink-on: #241a3d; }
-.dark #stage { background: #15161a; --ink-on: #f4effc; }
+#stage { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; border-radius: 16px; overflow: hidden; background: var(--paper, #fff); transition: background 0.35s; --ink-on: #241a3d; }
+.dark #stage { background: var(--paper, #15161a); --ink-on: #f4effc; }
 #stage.waits { background: #15161a; transition: none; } /* the waiting fades in and out over its own colour, not over white */
 #stage.zoomed { cursor: grab; }
 #stage.zoomed:active { cursor: grabbing; }

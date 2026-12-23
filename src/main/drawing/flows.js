@@ -1,7 +1,8 @@
 'use strict';
 // Things that follow each other: steps, cycles, timelines, levels, messages and plans.
 const { body, item, arrows, pair, keyOf, strip, entries, list } = require('./parse');
-const { guessIcon } = require('./icons');
+const { guessPic: guessIcon, pictureOf } = require('./pics');
+const { small } = require('./plates');
 const { readNumber, style, unitOf } = require('./text');
 const { ramp, sheen, icon, arrow, head, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
@@ -11,14 +12,16 @@ const need = (list, least, message) => {
 };
 const white = '#ffffff';
 
-/** An icon each, or a number each: a mixture looks like a mistake. */
-function marks(list) {
-  const found = list.map((e) => e.icon || guessIcon(e.label) || (list.some((q) => q.icon) ? guessIcon(e.sub) : null));
-  const chosen = list.some((e) => e.icon);
-  const all = found.every(Boolean) && (chosen || new Set(found).size === found.length);
-  return list.map((e, i) => (all || (chosen && found[i]) ? { icon: found[i] } : { number: String(i + 1) }));
+/** A picture each, or a number each: a mixture looks like a mistake. */
+function marks(list, world) {
+  const found = list.map((e) => e.icon || guessIcon(e.label, world) || guessIcon(e.sub || '', world)), some = found.filter(Boolean);
+  const all = list.some((e) => e.icon) || (some.length * 2 >= list.length && new Set(some).size * 2 > list.length);
+  return list.map((e, i) => (all ? { icon: found[i] || pictureOf(e.label, null, world) } : { number: String(i + 1) }));
 }
 const mark = (m, x, y, size, colour) => (m.icon ? icon(m.icon, x, y, size, colour, { sw: 2 }) : text(m.number, x, y, size * 0.86, { b: 850, fill: colour }));
+
+/** A picture on a light ground, as it would be lost on a strong colour, or a number. */
+const held = (scene, m, x, y, hue) => (m.icon ? [circle(x, y, 21, { fill: scene.theme.raised }), small(scene, m.icon, x, y, 32, hue)] : [mark(m, x, y, 25, white)]);
 
 /** A process: round marks in a row, joined by arrows, with words below. */
 function steps(scene, lines, headline, problems, { width = 0 } = {}) {
@@ -26,7 +29,7 @@ function steps(scene, lines, headline, problems, { width = 0 } = {}) {
   need(all, 2, 'steps need lines such as "| Harvest: pick the ripe cherries"');
   const n = all.length, cols = n <= 5 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 3) < 4 ? 4 : Math.ceil(n / 3);
   const pitch = width ? width / cols : cols <= 3 ? 216 : cols === 4 ? 200 : 182;
-  const sign = marks(all), R = 28;
+  const sign = marks(all, t.world), R = sign[0].icon ? 40 : 28;
   const cells = all.map((e) => ({ e, title: wrap(e.label, { max: pitch - 22, size: 16, weight: 800, lines: 3 }), sub: e.sub ? wrap(e.sub, { max: pitch - 26, size: 13.5, weight: 600, lines: 5 }) : null }));
   let y = 0;
   for (let from = 0; from < n; from += cols) {
@@ -34,7 +37,7 @@ function steps(scene, lines, headline, problems, { width = 0 } = {}) {
     row.forEach((c, k) => {
       const i = from + k, x = pitch * k + pitch / 2, hue = c.e.color ?? ramp(t, i, n), cy = y + R;
       if (k + 1 < row.length) scene.item(`e:${i}`, { x, y: cy, enter: 'draw' }, arrow([[R + 9, 0], [pitch - R - 7, 0]], t.edge, { off: 0 })), scene.moves(`e:${i}`, `M${R + 6} 0H${pitch - R - 6}`, { from: `s:${i}`, to: `s:${i + 1}`, at: i });
-      scene.item(`s:${i}`, { x, y: cy, enter: 'pop' }, [circle(0, 3, R + 2, { fill: t.shade, o: t.dark ? 0.3 : 0.07 }), circle(0, 0, R, { fill: sheen(scene, hue) }), circle(0, 0, R + 5, { fill: 'none', stroke: t.tint(hue, 1.6), sw: 3 }), mark(sign[i], 0, 0, 26, white)]);
+      scene.item(`s:${i}`, { x, y: cy, enter: 'pop' }, [circle(0, 3, R + 2, { fill: t.shade, o: t.dark ? 0.3 : 0.07 }), ...(sign[i].icon ? [circle(0, 0, R, { fill: t.tint(hue, 1.6), stroke: t.rim(hue), sw: 1.8 }), small(scene, sign[i].icon, 0, 0, R * 1.5, hue)] : [circle(0, 0, R, { fill: sheen(scene, hue) }), circle(0, 0, R + 5, { fill: 'none', stroke: t.tint(hue, 1.6), sw: 3 }), mark(sign[i], 0, 0, 26, white)])]);
       const top = y + R * 2 + 17;
       scene.item(`t:${i}`, { x, y: top }, [...words(c.title, 0, c.title.h / 2, { fill: t.ink }), ...(c.sub ? words(c.sub, 0, c.title.h + 5 + c.sub.h / 2, { fill: t.soft }) : [])]);
     });
@@ -49,7 +52,7 @@ function cycle(scene, lines, headline, problems) {
   need(all, 2, 'a cycle needs lines such as "| Plan: decide what to do"');
   // "Plan -> Do -> Check -> Plan" closes by itself.
   if (all.length > 2 && keyOf(all[0].label) === keyOf(all.at(-1).label)) all.pop();
-  const n = all.length, sign = marks(all), T = 54, R = Math.max(122, 34 + n * 21), full = Math.PI * 2;
+  const n = all.length, sign = marks(all, t.world), T = 54, R = Math.max(122, 34 + n * 21), full = Math.PI * 2;
   const parts = all.map((e, i) => {
     const mid = -Math.PI / 2 + (full * i) / n, c = Math.cos(mid), s = Math.sin(mid);
     const side = n === 2 ? 0 : Math.abs(c) < 0.25 ? 0 : Math.sign(c);
@@ -73,7 +76,7 @@ function cycle(scene, lines, headline, problems) {
   for (const p of parts) {
     const hue = p.e.color ?? p.i, gap = 5 / R, tip = 17 / R, a0 = p.mid - Math.PI / n + gap / 2 - tip / 2, a1 = p.mid + Math.PI / n - gap / 2 - tip / 2, o = R + T / 2, q = R - T / 2, big = a1 - a0 > Math.PI ? 1 : 0;
     const d = `M${at(a0, o)}A${o} ${o} 0 ${big} 1 ${at(a1, o)}L${at(a1 + tip, R)}L${at(a1, q)}A${q} ${q} 0 ${big} 0 ${at(a0, q)}L${at(a0 + tip, R)}Z`;
-    scene.item(`s:${p.i}`, { x: half, y: -top, enter: 'pop' }, [path(d, { fill: sheen(scene, hue), stroke: t.chip(hue), sw: 3 }), mark(sign[p.i], Math.cos(p.mid + tip / 2) * R, Math.sin(p.mid + tip / 2) * R, 25, white)]);
+    scene.item(`s:${p.i}`, { x: half, y: -top, enter: 'pop' }, [path(d, { fill: sheen(scene, hue), stroke: t.chip(hue), sw: 3 }), ...held(scene, sign[p.i], Math.cos(p.mid + tip / 2) * R, Math.sin(p.mid + tip / 2) * R, hue)]);
     const a = p.side ? (p.side > 0 ? 'start' : 'end') : 'middle';
     scene.item(`t:${p.i}`, { x: half + p.x, y: p.y - top }, [...words(p.title, 0, -p.h / 2 + p.title.h / 2, { a, fill: t.ink }), ...(p.sub ? words(p.sub, 0, p.h / 2 - p.sub.h / 2, { a, fill: t.soft }) : [])]);
   }
@@ -88,9 +91,9 @@ function cycle(scene, lines, headline, problems) {
 }
 
 /** "2019: Founded (in a garage)" in the order given. */
-function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
-  const t = scene.theme, { about, rows } = body(lines);
-  let all = rows.map((r) => {
+/** What happened when: "2019: Founded (two people and a dog)". @returns [{ when, label, sub, icon, color }] */
+function events(rows) {
+  return rows.map((r) => {
     let [when, rest] = pair(r.text.replace(/\s\|\s/, ': '));
     if (rest === null) {
       const m = /^((?:c\.?\s*)?(?:\d{1,2}\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4]|early|mid|late)[a-z.]*[\s-]*)?(?:\d{1,2},?\s+)?\d{3,4}s?(?:\s*(?:BC|BCE|AD|CE))?)\s+[-–]?\s*(.+)$/i.exec(r.text);
@@ -103,6 +106,11 @@ function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
     if (more && more[1]) [label, sub] = more;
     return { when: a.label, label, sub, icon: b.icon || a.icon, color: b.color ?? a.color };
   }).filter((e) => e.label);
+}
+
+function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
+  const t = scene.theme, { about, rows } = body(lines);
+  let all = events(rows);
   need(all, 2, 'a timeline needs lines such as "| 2019: Founded (two people and a dog)"');
   if (all.length > 24) (all = all.slice(0, 24)), problems.push('only the first 24 dates fit');
   const n = all.length, longest = Math.max(...all.map((e) => (e.sub || '').length + e.label.length));
@@ -130,12 +138,13 @@ function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
     const when = wrap(e.when, { max, size: 19, weight: 850, lines: 1 }), title = wrap(e.label, { max, size: 15.5, weight: 800, lines: 3 }), sub = e.sub ? wrap(e.sub, { max, size: 13, weight: 600, lines: 4 }) : null;
     return { e, i, up, when, title, sub, h: when.h * (e.when ? 1 : 0) + 3 + title.h + (sub ? sub.h + 3 : 0) };
   });
-  const above = Math.max(0, ...cells.filter((c) => c.up).map((c) => c.h)), stem = turns ? 26 : 20, y = above ? above + stem + 8 : 13;
+  const signs = marks(all, t.world), iconic = signs[0].icon || all.some((e) => e.icon);
+  const above = Math.max(0, ...cells.filter((c) => c.up).map((c) => c.h)), stem = iconic ? 34 : turns ? 26 : 20, y = above ? above + stem + 8 : iconic ? 27 : 13;
   scene.item('axis', { x: pad, y, enter: 'draw' }, [path(`M${pitch / 2 - 30} 0H${pitch * n - pitch / 2 + 30}`, { stroke: scene.gradient('time', [ramp(t, 0, 2), ramp(t, 1, 2)], { user: [0, pitch * n] }), sw: 5 })]);
   for (const c of cells) {
-    const x = pad + pitch * (c.i + 0.5), hue = c.e.color ?? ramp(t, c.i, n), sign = c.e.icon;
+    const x = pad + pitch * (c.i + 0.5), hue = c.e.color ?? ramp(t, c.i, n), sign = signs[c.i].icon;
     if (turns) scene.item(`l:${c.i}`, { x, y, enter: 'draw' }, [path(`M0 0V${c.up ? -stem : stem}`, { stroke: t.axis, sw: 1.8 })]);
-    scene.item(`d:${c.i}`, { x, y, enter: 'pop' }, sign ? [circle(0, 0, 17, { fill: t.chip(hue), stroke: t.paper, sw: 4 }), icon(sign, 0, 0, 18, white)] : [circle(0, 0, 11, { fill: t.chip(hue), stroke: t.paper, sw: 4 }), circle(0, 0, 3.4, { fill: white })]);
+    scene.item(`d:${c.i}`, { x, y, enter: 'pop' }, sign ? [circle(0, 0, 25, { fill: t.tint(hue, 1.6), stroke: t.paper, sw: 4 }), circle(0, 0, 23, { fill: 'none', stroke: t.rim(hue), sw: 1.6 }), small(scene, sign, 0, 0, 34, hue)] : [circle(0, 0, 11, { fill: t.chip(hue), stroke: t.paper, sw: 4 }), circle(0, 0, 3.4, { fill: white })]);
     let at = c.up ? -stem - 5 - c.h : stem + (sign && !turns ? 8 : 5);
     const els = [];
     if (c.e.when) els.push(...words(c.when, 0, at + c.when.h / 2, { fill: t.word(hue) })), (at += c.when.h + 3);
@@ -177,7 +186,7 @@ function pyramid(scene, lines, headline, problems) {
       right = Math.max(right, tx + Math.max(b.title?.w || 0, b.sub?.w || 0));
     }
     const label = fits && !b.title ? inside[i] : null;
-    scene.item(`s:${i}`, { x: cx, y: 0, enter: 'pop' }, [path(`M${-h0} ${y0}L${h0} ${y0}L${h1} ${y1}L${-h1} ${y1}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 5 }), ...(label ? words(label, 0, my + (i ? 0 : step * 0.14), { fill: white }) : e.icon && i ? [icon(e.icon, 0, my, 24, white)] : [])]);
+    scene.item(`s:${i}`, { x: cx, y: 0, enter: 'pop' }, [path(`M${-h0} ${y0}L${h0} ${y0}L${h1} ${y1}L${-h1} ${y1}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 5 }), ...(label ? words(label, 0, my + (i ? 0 : step * 0.14), { fill: white }) : e.icon && i ? [small(scene, e.icon, 0, my, 32, hue)] : [])]);
   });
   return { ...about, title: headline.title, w: some ? right : W, h: H };
 }
@@ -197,7 +206,7 @@ function funnel(scene, lines, headline, problems) {
     const y = i * step, a = wide[i] / 2, b = (i + 1 < n ? (wide[i] + wide[i + 1]) / 2 : wide[i] * 0.86) / 2, c = i ? (wide[i - 1] + wide[i]) / 4 : a, hue = e.color ?? ramp(t, i, n), h = step - gap;
     scene.item(`t:${i}`, { x: left - 24, y: y + h / 2 }, words(labels[i], 0, 0, { a: 'end', fill: t.ink }));
     const shown = counted ? show(values[i].value) : '', fits = widthOf(shown, 17, 850) < Math.min(a, b, c) * 2 - 14;
-    scene.item(`s:${i}`, { x: cx, y, enter: 'pop' }, [path(`M${-c} 0L${c} 0L${b} ${h}L${-b} ${h}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 4 }), ...(shown ? [text(shown, fits ? 0 : Math.max(b, c) + 12, h / 2, 17, { b: 850, a: fits ? 'middle' : 'start', fill: fits ? white : t.ink })] : e.icon ? [icon(e.icon, 0, h / 2, 22, white)] : [])]);
+    scene.item(`s:${i}`, { x: cx, y, enter: 'pop' }, [path(`M${-c} 0L${c} 0L${b} ${h}L${-b} ${h}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 4 }), ...(shown ? [text(shown, fits ? 0 : Math.max(b, c) + 12, h / 2, 17, { b: 850, a: fits ? 'middle' : 'start', fill: fits ? white : t.ink })] : e.icon ? [small(scene, e.icon, 0, h / 2, 32, hue)] : [])]);
     if (counted && i) {
       const kept = values[i - 1].value ? Math.round((values[i].value / values[i - 1].value) * 100) : 0, x = left + W + 22;
       scene.item(`k:${i}`, { x, y: y - gap / 2 }, [rect(0, -13, 58, 26, 13, { fill: t.card }), text(`${kept}%`, 29, 0, 14, { b: 800, fill: t.soft })]);
@@ -313,10 +322,10 @@ function sequence(scene, lines, headline, problems) {
   cast.forEach((p) => {
     const hue = p.color ?? p.i, lead = iconic ? 28 : 0;
     scene.item(`l:${p.key}`, { x: p.x, y: top, enter: 'draw' }, [path(`M0 0V${(y - top + 8).toFixed(1)}`, { stroke: t.rim(hue), sw: 3 })]);
-    scene.item(`n:${p.key}`, { x: p.x, y: top / 2, enter: 'pop' }, [rect(-p.w / 2, -top / 2, p.w, top, 13, { fill: t.deep(hue) }), ...(iconic ? [icon(p.icon, -p.w / 2 + 25, 0, 20, white)] : []), ...words(p.m, lead / 2, 0, { fill: white })]);
+    scene.item(`n:${p.key}`, { x: p.x, y: top / 2, enter: 'pop' }, [rect(-p.w / 2, -top / 2, p.w, top, 13, { fill: t.deep(hue) }), ...(iconic ? [small(scene, p.icon, -p.w / 2 + 24, 0, 29, hue)] : []), ...words(p.m, lead / 2, 0, { fill: white })]);
   });
   later.forEach((f) => f());
   return { ...about, title: headline.title, w, h: y + 8 };
 }
 
-module.exports = { steps, cycle, timeline, pyramid, funnel, sequence, need, marks, mark, head };
+module.exports = { steps, cycle, timeline, events, pyramid, funnel, sequence, need, marks, mark, head };

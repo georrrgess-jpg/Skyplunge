@@ -276,12 +276,16 @@ function cross(el, covered = false) {
   old.forEach((o) => (o.style.opacity = 0));
 }
 
+/** A drawing brings its own paper, which goes on to the edge of the board. */
+const paperOf = (colour) => stage.style.setProperty('--paper', /^#[0-9a-f]{6}$/i.test(colour || '') ? colour : '');
+
 let turn = 0;
 let drawn = null; // { id, view } the diagram that is there, so that it can move into its next shape
 async function draw(spec) {
   const mine = ++turn;
   if (spec.scene) {
     size = paperFor(spec.scene, spec.growing, drawn?.id === spec.id ? size : null);
+    paperOf(spec.scene.paper);
     if (drawn?.id !== spec.id || !drawn.view.svg.isConnected) {
       drawn = { id: spec.id, view: new SceneView() };
       if (layers.children.length) cross(drawn.view.svg);
@@ -296,6 +300,7 @@ async function draw(spec) {
   }
   if (!spec.svg && !spec.image) return;
   drawn = null;
+  paperOf('');
   const img = await picture(spec).catch(() => null);
   if (mine !== turn || !img) return;
   size = { w: img.naturalWidth || 960, h: img.naturalHeight || 600 };

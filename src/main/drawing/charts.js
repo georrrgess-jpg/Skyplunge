@@ -4,6 +4,7 @@
 const { body, item, list, valueRow, fasten, pair, keyOf } = require('./parse');
 const { readNumber, unitOf, style, ticks, ellipsis } = require('./text');
 const { labelSpots } = require('./spots');
+const { badge, small } = require('./plates');
 const { icon, legend, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const white = '#ffffff';
@@ -219,7 +220,7 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
   rows.forEach((r, i) => {
     const cy = pitch * (i + 0.5);
     let base = 0;
-    scene.item(`x:${i}`, { x: x0 - 14 - (lo < 0 ? end - 14 : 0), y: cy }, [...words(labels[i], 0, 0, { a: 'end', fill: t.ink }), signs && icon(r.icon, -labels[i].w - 18, 0, 20, t.word(hue(r, 0)))]);
+    scene.item(`x:${i}`, { x: x0 - 14 - (lo < 0 ? end - 14 : 0), y: cy }, [...words(labels[i], 0, 0, { a: 'end', fill: t.ink }), signs && small(scene, r.icon, -labels[i].w - 18, 0, 27, hue(r, 0))]);
     r.v.forEach((v, k) => {
       if (v === null || (stacked && !v)) return;
       const y = stacked ? -thick / 2 : -((thick + 2) * columns - 2) / 2 + k * (thick + 2), len = Math.abs(X(v) - X(0)), start = X(stacked ? base : 0) - X(0), last = stacked && r.v.slice(k + 1).every((q) => !q);
@@ -452,7 +453,7 @@ function progress(scene, lines, head, problems, { width = 0, small = false } = {
   const W = width || 560, step = small ? 48 : 58;
   all.forEach((p, i) => {
     const hue = p.color ?? 0, y = i * step, w = Math.max(p.share > 0 ? 12 : 0, Math.min(1, p.share) * W), dx = p.icon ? 28 : 0;
-    scene.item(`n:${p.label}`, { x: 0, y: y + 10 }, [p.icon && icon(p.icon, 10, 0, 20, t.word(hue)), text(ellipsis(p.label, W - 130 - dx, small ? 14 : 15.5, 750), dx, 0, small ? 14 : 15.5, { a: 'start', b: 750, fill: t.ink }), text(p.say, W, 0, small ? 14 : 15.5, { a: 'end', b: 850, fill: p.share >= 1 ? t.good : t.ink })]);
+    scene.item(`n:${p.label}`, { x: 0, y: y + 10 }, [p.icon && small(scene, p.icon, 10, 0, 26, hue), text(ellipsis(p.label, W - 130 - dx, small ? 14 : 15.5, 750), dx, 0, small ? 14 : 15.5, { a: 'start', b: 750, fill: t.ink }), text(p.say, W, 0, small ? 14 : 15.5, { a: 'end', b: 850, fill: p.share >= 1 ? t.good : t.ink })]);
     scene.item(`t:${p.label}`, { x: 0, y: y + 32 }, [rect(0, -6, W, 12, 6, { fill: t.tint(hue, 1.4) })]);
     scene.item(`b:${p.label}`, { x: 0, y: y + 32, enter: 'right', tip: `${p.label}: ${p.say}` }, [rect(0, -6, w, 12, 6, { fill: p.share >= 1 ? t.colour('green') : t.colour(hue) })]);
   });
@@ -502,7 +503,7 @@ function tiles(scene, all, { width, cols, plain = false, gap = 14 }) {
     let at = 18;
     const els = [rect(0, 0, own, h, 18, { fill: icons || plain ? t.tint(hue, 0.85) : t.card })];
     if (icons) {
-      if (f.icon) els.push(rect(18, at, 38, 38, 11, { fill: t.chip(hue) }), icon(f.icon, 37, at + 19, 22, white));
+      if (f.icon) els.push(...badge(scene, f.icon, 38, at + 20, 42, hue));
       at += icons;
     }
     els.push(text(f.value, 18, at + size * 0.55, size, { a: 'start', b: 850, fill: t.ink }));

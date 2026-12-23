@@ -1,7 +1,8 @@
 'use strict';
 // Family trees of things: organisation charts and mind maps.
 const { body, item, arrows, list, pair, keyOf, strip } = require('./parse');
-const { guessIcon } = require('./icons');
+const { guessPic: guessIcon } = require('./pics');
+const { small } = require('./plates');
 const { icon, rect, path, text, words, wrap, route } = require('./page');
 
 const MOST = 90;
@@ -212,7 +213,7 @@ function tree(scene, lines, head, problems, { way } = {}) {
     const ink = main ? t.onSolid : solid ? '#ffffff' : t.ink, lead = n.icon ? 30 : 0, { label, sub } = n.m, h = label.h + (sub ? sub.h + 2 : 0);
     scene.item(`n:${n.key || 'root'}`, { x: p.x, y: p.y, enter: 'pop' }, [
       rect(-p.w / 2, -p.h / 2, p.w, p.h, 12, main ? { fill: t.solid } : solid ? { fill: t.deep(n.hue) } : { fill: t.tint(n.hue), stroke: t.rim(n.hue), sw: 1.4 }),
-      n.icon && icon(n.icon, -p.w / 2 + 24, 0, 20, solid ? ink : t.word(n.hue)),
+      n.icon && small(scene, n.icon, -p.w / 2 + 23, 0, 27, n.hue),
       ...words(label, lead / 2, -h / 2 + label.h / 2, { fill: ink }),
       ...(sub ? words(sub, lead / 2, -h / 2 + label.h + 2 + sub.h / 2, { fill: solid ? ink : t.soft, ...(solid ? { o: 0.85 } : {}) }) : []),
     ]);
@@ -302,7 +303,7 @@ function mind(scene, lines, head, problems) {
     const wx = one ? tx : (-n.dir * n.bw) / 2 + n.dir * 6;
     scene.item(`n:${n.parent?.key || ''}/${n.key}`, { x: X(cx), y: Y(n.y), enter: one ? 'pop' : 'fade' }, [
       one && rect(-n.bw / 2, -n.bh / 2, n.bw, n.bh, 13, { fill: solid }),
-      lead ? icon(n.icon, -n.bw / 2 + 25, 0, 19, '#ffffff') : null,
+      lead ? small(scene, n.icon, -n.bw / 2 + 24, 0, 26, n.hue) : null,
       ...words(n.m, wx, -h / 2 + n.m.h / 2, { ...pos, fill: one ? '#ffffff' : t.ink }),
       ...(n.s ? words(n.s, wx, -h / 2 + n.m.h + n.s.h / 2, { ...pos, fill: one ? '#ffffff' : t.soft }) : []),
     ]);

@@ -4,6 +4,7 @@ const { readData } = require('./charts');
 const { body, item, pair, list } = require('./parse');
 const { readDate } = require('./dates');
 const { readNumber, style, tidy, widthOf } = require('./text');
+const { small } = require('./plates');
 const { better, rect, path, circle, text, words, wrap, icon } = require('./page');
 
 const n1 = (v) => Number(v.toFixed(1));
@@ -107,7 +108,7 @@ function sparks(scene, lines, headline, problems) {
     const from = r.v[0], change = from ? ((r.v.at(-1) - from) / Math.abs(from)) * 100 : null, flat = change === null || Math.abs(change) < 0.5, good = better(r.label, change);
     const said = change === null ? '–' : `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change) >= 1000 ? `${tidy(Math.round(Math.abs(change) / 100), { compact: true })}x` : `${Number(Math.abs(change).toFixed(Math.abs(change) < 10 ? 1 : 0))}%`}`, cw = widthOf(said, 13.5, 800) + 20;
     const chip = flat || good === null ? t.soft : good ? t.good : t.bad;
-    scene.item(`r:${r.label}`, { x: 0, y, enter: 'up' }, [i ? path(`M0 0H${n1(W)}`, { stroke: t.line, sw: 1.3 }) : null, signs && r.icon ? icon(r.icon, 13, cy, 24, t.word(hue)) : null, ...words(names[i], signs, cy, { a: 'start', fill: t.ink })].filter(Boolean));
+    scene.item(`r:${r.label}`, { x: 0, y, enter: 'up' }, [i ? path(`M0 0H${n1(W)}`, { stroke: t.line, sw: 1.3 }) : null, signs && r.icon ? small(scene, r.icon, 14, cy, 32, hue) : null, ...words(names[i], signs, cy, { a: 'start', fill: t.ink })].filter(Boolean));
     scene.item(`a:${r.label}`, { x: 0, y, enter: 'fade' }, [path(`${line}L${n1(left + L)} ${cy + 21}L${n1(left)} ${cy + 21}Z`, { fill: scene.gradient(`spark${i}`, [t.mix(t.paper, c, 0.32), t.mix(t.paper, c, 0.02)], { x2: 0, y2: 1 }) })]);
     scene.item(`s:${r.label}`, { x: 0, y, enter: 'draw' }, [path(line, { stroke: c, sw: 2.6 }), circle(...pts.at(-1), 4.6, { fill: c, stroke: t.paper, sw: 2 })]);
     scene.item(`v:${r.label}`, { x: x2, y: y + cy, tip: `${r.label}: from ${r.show(from)} to ${r.show(r.v.at(-1))}, lowest ${r.show(lo)}, highest ${r.show(hi)}` }, [text(r.show(r.v.at(-1)), 0, 0, 21, { a: 'start', b: 850, fill: t.ink }), rect(W - x2 - cw, -13, cw, 26, 13, { fill: t.mix(t.paper, chip, t.dark ? 0.24 : 0.12) }), text(said, W - x2 - cw / 2, 0, 13.5, { b: 800, fill: chip })]);
