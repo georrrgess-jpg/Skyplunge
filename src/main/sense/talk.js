@@ -7,7 +7,7 @@ const FEELING = new RegExp(`^(?:i'?m|i am|i feel|i'?m feeling|i'?ve been|i(?: ju
 // Something that happened to them. The verbs are of life and not of the computer.
 const LIVED = [
   /^i(?:'ve)?(?: just| finally| actually)? (?:had|have had) (?:a|an|such a|the)(?: (?:really|very|so|pretty))? ?(?:long|bad|rough|hard|great|good|terrible|awful|crazy|weird|amazing|nice|busy|best|worst|fun|tough|stressful|fight|argument|breakup|dream|nightmare)\b(?: \w+){0,4}$/i,
-  /^i(?:'ve)?(?: just| finally| actually)? (?:passed|failed|aced|won|lost|broke up|got (?:the job|a job|accepted|in|married|engaged|fired|promoted|a promotion|an? [a-f](?: plus| minus)?|a new (?:dog|cat|car|puppy|kitten|job))|graduated|quit|retired|turned \w+)\b(?!.*\b(?:file|document|password|page|tab|window|email|folder|connection|internet|place|spot)\b)(?: [\w']+){0,7}$/i,
+  /^(?:i|we)(?:'ve)?(?: just| finally| actually)? (?:passed|failed|aced|won|lost|broke up|got (?:the job|a job|accepted|in|married|engaged|fired|promoted|a promotion|an? [a-f](?: plus| minus)?|a new (?:dog|cat|car|puppy|kitten|job))|graduated|quit|retired|turned \w+)\b(?!.*\b(?:file|document|password|page|tab|window|email|folder|connection|internet|place|spot)\b)(?: [\w']+){0,7}$/i,
   /^(?:my|our) (?:\w+ )?(?:dog|cat|pet|hamster|fish|bird|horse|grandma|grandpa|grandmother|grandfather|mom|mum|dad|mother|father|brother|sister|friend|wife|husband|girlfriend|boyfriend|son|daughter|baby|team|teacher|boss)(?:'s| is| has|) ?(?:just )?(?:died|passed away|sick|ill|in (?:the )?hospital|won|lost|mean|mad at me|had a baby|born|broke up with me|left me|getting married|visiting|moving away)\b(?: \w+){0,4}$/i,
   /^(?:it'?s|today(?:'s| is)) (?:my|our) (?:birthday|anniversary|(?:first|last) day(?: (?:of|at) \w+)?|wedding day)(?: today)?$/i,
   /^(?:today|it|life|work|school)(?:'s| was| is| has been) (?:so |really |a |such a )*(?:boring|hard|rough|great|fun|long day|bad day|good day|tough|stressful|exhausting)(?: day)?(?: today)?$/i,
@@ -35,7 +35,7 @@ const WAITS = /^(?:(?:hey|bob|okay|ok|just|please|um|oh)[ ,]+)*(?:(?:give|gimme)
 const waits = (text) => WAITS.test(String(text).trim().replace(/[‘’]/g, "'"));
 
 // "Could you play some jazz" has the shape of a question and is an order.
-const ORDER = /^(?:(?:hey|hi|ok|okay|so|um)[ ,]+)*(?:bob[ ,]+)?(?:can|could|would|will) you (?:please |maybe |quickly |just )*(?:play|put|open|close|move|send|text|email|call|find|search|book|order|buy|make|create|write|draw|start|stop|turn|set|add|remove|delete|clean|sort|organi[sz]e|fix|change|check|read|save|print|download|install|scroll|click|type|copy|paste|rename|remind|schedule|finish|do (?:my|the|this)|help me (?:with|write|find|clean|make)|look (?:at|up|for)|show|bring|take|switch|go|share|upload|post|reply|fill|edit|format|record)\b/i;
+const ORDER = /^(?:(?:hey|hi|ok|okay|so|um)[ ,]+)*(?:bob[ ,]+)?(?:can|could|would|will) you (?:please |maybe |quickly |just )*(?:time (?!travel)|play|put|open|close|move|send|text|email|call|find|search|book|order|buy|make|create|write|draw|start|stop|turn|set|add|remove|delete|clean|sort|organi[sz]e|fix|change|check|read|save|print|download|install|scroll|click|type|copy|paste|rename|remind|schedule|finish|do (?:my|the|this)|help me (?:with|write|find|clean|make)|look (?:at|up|for)|show|bring|take|switch|go|share|upload|post|reply|fill|edit|format|record)\b/i;
 const orders = (text) => ORDER.test(String(text).trim());
 
 // Things anybody could tell them, whose "it" stands for nothing on the screen.

@@ -4,6 +4,7 @@
 
 const { figures } = require('./language');
 const { confides, reacts, waits, orders, ANYBODY, WONDER } = require('./sense/talk');
+const { sense } = require('./sense/kind');
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -154,11 +155,18 @@ const NEEDS_EYES = /\b(?:this|that|these|those|here|screen|page|tab|tabs|window|
 const WHO_IS_MEANT = /^(?:\w+ (?:does|did|is|was|has|will|would|should)|\w+'s|is|does|did|has|was|will) (?:he|she)\b|^what (?:just )?happened\W*$|^what(?:'s| is|’s) on(?:\W*$| (?:for |on )?(?:today|tomorrow|tonight|this|next|mon|tues|wednes|thurs|fri|satur|sun))/i;
 const FOLLOW_UP = /^(?:and|what about|how about|why|really|are you sure|who|when|where|how|which|more|tell me more|go on|another one|in \w+)\b/i;
 
+const MAKES = new Set(['timer', 'interval', 'pomodoro', 'stopwatch', 'countdown', 'clock', 'timetable', 'plan', 'cards', 'table', 'progress', 'score', 'note', 'habits', 'counter', 'diagram', 'chart', 'picture', 'hologram', 'sheet', 'slides']);
+
 /** @param after true when the last thing Bob did was answer such a question */
 function isQuestion(text, { after = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
   if (!t || t.length > 300) return false;
   if (orders(text)) return false;
+  // "Give me a checklist for moving out" is a thing to be made, "give me a list of planets" can be said.
+  if (/^(?:give me|any|name) /i.test(t)) {
+    const s = sense(t);
+    if (s?.check || MAKES.has(s?.thing)) return false;
+  }
   if (confides(text) || ANYBODY.test(t)) return true;
   if (WONDER.test(t)) return isQuestion(t.replace(WONDER, '').replace(/^(?:if|whether) /i, 'is '), { after });
   if (after && (FOLLOW_UP.test(t) || /^and\b/i.test(text.trim())) && t.split(/\s+/).length <= 9 && !/\b(?:screen|page|click|open|tab|window)\b/i.test(t)) return true;

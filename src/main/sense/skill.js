@@ -3,7 +3,7 @@
 // the screen that nobody else makes. Also what comes right after: "ten" when he asked how long, "make
 // it 15", "another one for the rice", and "no, I meant a timer", which takes the wrong thing away, makes
 // the right one and is remembered for that wording.
-const { sense, plainly, lengthOf, correction, wording, names, countdownTo, SURE } = require('./kind');
+const { sense, begins, vague, plainly, lengthOf, correction, wording, names, countdownTo, SURE } = require('./kind');
 const { cap, spanText, toNumber, NUMBER } = require('../tasks/when');
 const { small, say } = require('../widgets/skill');
 
@@ -81,7 +81,7 @@ class SenseSkill {
     this.asked = null; // whatever they say, it was the answer
     const wrong = correction(text);
     // "Milk and eggs" is said to the list that has just come up: what can have gone wrong is the list.
-    if (!wrong && (!this.did || this.now() - this.did.at > WRONG_MS || this.words(text))) this.did = this.before(text);
+    if (!wrong && !found?.more && (!this.did || this.now() - this.did.at > WRONG_MS || begins(text))) this.did = this.before(text);
     [this.was, this.last] = [this.last, this.now()];
     if (asked?.id && !found?.answers) this.drop(asked.id); // they went on with something else
     return found && { care: found.care || 'certain', run: () => found.run({ did, asked }) };
@@ -91,13 +91,13 @@ class SenseSkill {
     const { asked } = this;
     if (asked && this.now() - asked.at < ASK_MS) {
       const run = this.answer(text, asked);
-      if (run) return { run, answers: true };
+      if (run) return { run, answers: true, more: true };
     }
     if (wasAsked && !/\b(?:timer|stop ?watch|pomodoro)\b/i.test(text)) return null; // it may be the answer to a question of the model
     const fix = this.corrected(text);
     if (fix) return { run: fix };
     const more = this.follow(text, running);
-    if (more) return { run: more, care: 'soon' };
+    if (more) return { run: more, care: 'soon', more: true };
     const s = this.read(text);
     if (!s || !this.can(s) || (running && LATER.test(text))) return null;
     return { run: () => this.make(s, text) };
@@ -342,6 +342,8 @@ class SenseSkill {
       if (ms) return ran(() => this.resize(w, ms));
     }
     // --- going on and stopping ---
+    // With a job under way "pause", "go on" and "start over" may just as well be about that.
+    if (running && t.split(' ').length < 4 && !/\b(?:it|that|one|timers?|stop ?watch|clock|rounds?|break|rest|pomodoro)\b/.test(t)) return null;
     const pause = /^(?:pause|hold|stop|freeze|halt)(?: (?:it|that|there|the (?:timer|clock|stopwatch)))?(?: for (?:now|a (?:moment|minute|second|bit)))?$|^hold on a (?:sec|second|minute|moment)$/.test(t), go = /^(?:(?:continue|resume|unpause|go on|go|keep going|carry on)(?: (?:it|that|with it|the timer))?|(?:start|begin|run)(?: (?:it|that|them|both|now|the timer|the timers|the clock))?(?: now| again| back up)?|i'?m ready|ready)$/.test(t);
     const afresh = /^(?:start (?:it )?(?:over|again from the (?:start|beginning|top)|from the (?:start|beginning))|restart(?: it| that)?|reset(?: it| that)?|from the (?:start|beginning|top)|begin again|do it again|run it again|again|once more|one more time)$/.test(t);
     if (w.kind === 'stopwatch') {
@@ -497,11 +499,14 @@ class SenseSkill {
   corrected(text) {
     const fix = correction(text), { did } = this;
     if (!fix) return null;
+    fix.to = fix.to.replace(/\b(?:real|actual|proper|working|normal|regular|visible) (?=\w)/gi, (w) => (fix.widget ? w : ''));
     const w = this.current(), about = w && (w.data.task || w.kind === 'focus');
     // "No, 15 minutes": only the length was wrong.
     const ms = about && lengthOf(fix.to);
     if (ms) return async () => ({ answer: this.resize(w, ms) });
     const recent = did && this.now() - did.at < WRONG_MS, first = recent ? this.words(did.text) : null;
+    // "No, a picture of one": of what they had asked for.
+    if (first && !['command', 'question'].includes(first.thing)) fix.to = fix.to.replace(/\b(of|with) (?:one|it|that|this)$/i, `$1 a ${{ cards: 'flashcard', pick: 'dice', score: 'scoreboard' }[first.thing] || first.thing}`);
     let s = null;
     if (fix.widget) {
       // Only the sort was wrong: the same once more, as a card.
@@ -518,7 +523,7 @@ class SenseSkill {
     return async ({ did: was = did } = {}) => {
       const gone = recent && this.takeAway(was, s);
       this.did = { ...this.before(recent ? was.text : text), text: recent ? was.text : text };
-      if (recent && s.thing !== first?.thing && s.where !== 'program') this.learn(wording(was.text), s.thing);
+      if (recent && s.thing !== first?.thing && s.where !== 'program' && vague(was.text)) this.learn(wording(was.text), s.thing);
       if (this.can(s)) return this.make(s, text);
       const plain = fix.widget ? was.text.replace(DRAWN, 'make ') : /^(?:an?|the|my|some)\b/i.test(fix.to) ? `make ${fix.to}` : fix.to;
       const told = await this.others(plain);

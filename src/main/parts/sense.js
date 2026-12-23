@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeSync } = require('../safe-file');
 const { SenseSkill, learnt } = require('../sense/skill');
-const { sense, lineFor } = require('../sense/kind');
+const { sense, lineFor, taught } = require('../sense/kind');
 const { zoneOf } = require('../facts');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 
@@ -53,6 +53,7 @@ module.exports = (ctx) => {
     },
   });
   talk.use(skill);
+  taught.read = (text) => skill.read(text);
   // What takes the model hears in one line what it is about, so that a timer does not become a drawing.
   agent.lore?.push(({ texts, wish }) => {
     const s = texts[0] && texts.length === 1 && texts[0] === (wish || texts[0]) ? skill.read(texts[0]) : null, line = s ? lineFor(s) : '';
