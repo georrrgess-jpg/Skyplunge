@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { bench, sleep } = require('./call-rig');
+const { utter } = require('./speech');
 const { listens, ordering } = require('../src/main/talk/call');
 const { fitting } = require('../src/main/talk/line');
 
@@ -69,7 +70,7 @@ test('an instant command is done here, once, and the voice only tells of it', as
   await r.until(() => r.phoneSaid().some((s) => /Opening Chrome/i.test(s)));
   await sleep(1500);
   assert.equal(r.launched().length, 1);
-  assert.equal(r.requests.length, 0, 'no model was asked to act');
+  assert.equal(r.requests.length, 0, `no model was asked to act: ${r.requests.length && r.lastText().slice(-300)}`);
   assert.deepEqual(r.fake.said, [], 'the other voice says nothing');
   assert.ok(r.now().heardMs > 1500, 'it gets silence between the sentences');
   assert.ok(!r.now().events.includes('error'));
@@ -90,6 +91,29 @@ test('talk is answered by the voice alone, and the brain knows of it', async (t)
   assert.equal(r.requests.length + r.asides.length, 0);
   assert.equal(r.seen.find((c) => c.kind === 'done').text, 'I would go for the green one, it is warmer.');
   assert.deepEqual(r.agent.history.map((h) => h.role), ['user', 'bob']);
+});
+
+for (const official of [450, 2600]) {
+  test(`an answer that is quicker than their written words, ${official} ms later, is not paid for twice`, async (t) => {
+    const r = await bench(t);
+    r.line.replies.push('It sure is.');
+    await utter(r.talk, ['What a lovely day it is today'], { official });
+    await r.until(() => r.agent.history.length === 2, 'the brain hears of it');
+    await sleep(2800);
+    assert.deepEqual(r.agent.history.map((h) => h.text), ['What a lovely day it is today', 'It sure is.']);
+    assert.equal(r.requests.length + r.asides.length, 0);
+    assert.deepEqual(r.phoneSaid(), ['It sure is.']);
+  });
+}
+
+test('an order is not taken for done because the voice was quick to say something', async (t) => {
+  const r = await bench(t);
+  await chat(r);
+  r.line.replies.push('Sure.');
+  r.script.push({ text: 'done The letter is on your screen.\n' });
+  await utter(r.talk, ['Write a letter to Anna about the heating'], { official: 2600 });
+  await r.until(() => r.requests.length === 1, 'the order');
+  assert.match(r.lastText(), /Write a letter to Anna about the heating/);
 });
 
 test('what the voice asks for goes to the brain in their own words, pauses and all', async (t) => {

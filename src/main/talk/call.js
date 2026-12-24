@@ -32,6 +32,7 @@ const IDLE_MS = 6000, IDLE_ASKED_MS = 10000, IDLE_BUSY_MS = 3000; // of quiet, a
 const SURE = 4; // words, before it is plain that they want to talk. "What time is" may still become something that is done here
 const ORDER_MS = 600; // the breath in the middle of an order: "Write to Tom … no wait, to Anna"
 const TALK_MS = 2500; // for the voice to begin with an answer
+const LAPSE_MS = 600; // so much later than they do we notice that they have stopped speaking
 const SETTLED_MS = 900; // this long after his last word he is done
 const NOT_SAID_MS = 5000; // a line that the voice has not said by then is read out
 const GAP_MS = 350; // sound that comes after as much quiet is something new
@@ -107,9 +108,11 @@ class Call extends EventEmitter {
       notes: [], // what to tell it once it is open
       owed: [], // { id, text, at }: lines given to the voice that it has not said yet
       utterance: null, // what he is saying: { id, text, parts, at, own }
+      ahead: null, // { text, at }: what he has finished saying since they last began, before their words were there
       unread: '', // what he said and the brain does not know of
       over: null, // they began while he was talking
       deaf: false, // what still arrives belongs to what they have cut off
+      beganAt: 0, endedAt: 0, // when they last spoke
       playsUntil: 0, // when all that the voice has said will have been heard
       readingUntil: 0, quiet: [], soundAt: 0, talkedAt: Date.now(), booked: 0, progressAt: 0, lost: '',
     });
@@ -333,6 +336,7 @@ class Call extends EventEmitter {
     if (!this.line && !this.ringing) this.kept = [];
     this.wait(null);
     if (this.utterance && !this.playing()) this.settle();
+    this.ahead = null;
     if (!this.line || !this.playing()) return false;
     this.over = { cut: false };
     return true;
@@ -348,6 +352,7 @@ class Call extends EventEmitter {
   }
 
   ends() {
+    this.endedAt = Date.now();
     this.arm();
   }
 
@@ -432,8 +437,33 @@ class Call extends EventEmitter {
     const was = this.held;
     this.held = { text: was ? `${was.text.replace(/[\s,.…]+$/, '')}${idle ? '.' : ','} ${text}` : text, during, turn, idle: idle && (!was || was.idle), at: Date.now() };
     if (turn) turn.outcome = 'kept';
-    this.arm();
+    const { ahead, held } = this;
+    this.ahead = null;
+    if (ahead && !this.utterance && !idle && !this.pending && this.answers(ahead, held)) {
+      this.unread = '';
+      this.answered(ahead.text);
+    } else this.arm();
     return true;
+  }
+
+  /**
+   * Is what he says the answer to what is kept here? He goes by their voice, and may well be done
+   * before their words are written out. An order isn't done by talking about it.
+   */
+  answers(u, held) {
+    if (u.at > held.at) return true;
+    return !!u.own && !this.talk.speaking && !ordering(held.text) && u.from > this.beganAt && u.at > this.endedAt - LAPSE_MS;
+  }
+
+  /** The voice has answered what is kept here, and the brain hears of it. */
+  answered(text) {
+    const { held, talk } = this;
+    this.held = null;
+    this.wait(null);
+    this.last = { text: held.text, at: Date.now(), task: '', answered: true };
+    this.lost = '';
+    talk.lastTalk = Date.now();
+    talk.told(held.text, text);
   }
 
   /** The finished transcript of something that is still kept here is another. @returns true when that was all */
@@ -454,7 +484,7 @@ class Call extends EventEmitter {
     this.wait(order ? ORDER_MS : TALK_MS, () => {
       if (this.held !== held) return;
       // He is answering it. That is settled when he has finished, see settle().
-      if (!order && this.utterance && this.utterance.at > held.at) return;
+      if (!order && this.utterance && this.answers(this.utterance, held)) return;
       if (held.idle) this.held = null;
       else this.release();
     });
@@ -584,16 +614,14 @@ class Call extends EventEmitter {
     this.utterance = null;
     if (!text || !talk.active) return;
     if (u.own) this.caption({ kind: 'done', text, voice: '', spent: { usd: ((Date.now() - u.from) / 60e3) * PER_MINUTE, by: null } });
-    if (held && held.at < u.at) {
+    if (held && this.answers(u, held)) {
+      this.unread = '';
+      if (!held.idle) return this.answered(text);
       this.held = null;
       this.wait(null);
-      this.unread = '';
-      if (held.idle) return void (this.unread = text);
-      this.last = { text: held.text, at: Date.now(), task: '', answered: true };
-      this.lost = '';
-      talk.lastTalk = Date.now();
-      return talk.told(held.text, text);
+      return void (this.unread = text);
     }
+    if (!held && u.own && u.from > this.beganAt) this.ahead = { ...u, text };
     if (u.own) this.unread = `${this.unread} ${text}`.trim().slice(-600);
   }
 
