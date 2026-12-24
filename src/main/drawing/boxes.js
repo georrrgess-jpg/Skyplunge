@@ -186,7 +186,8 @@ const YES = /^(?:yes|y|true|✓|✔|✅|x|tick|check|included)$/i, NO = /^(?:no|
 /** Rows of cells between bars. yes and no become signs, numbers stand to the right. */
 function table(scene, lines, headline, problems) {
   const t = scene.theme, { about, rows } = body(lines, { keep: true });
-  let grid = rows.map(({ text: r }) => {
+  let grid = rows.map(({ text: r }, i) => {
+    if (!i) r = r.replace(/^\s*:\s*(?=[^\s:-])/, ''); // ": Blue, Red" has nothing over the first column
     if (r.includes('|')) return r.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
     const [name, rest] = pair(r);
     return rest !== null ? [name, ...list(rest)] : list(r);

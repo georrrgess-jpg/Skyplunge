@@ -45,6 +45,9 @@ const care = { now: 'now', certain: 'certain' };
 function understand(raw, c) {
   const text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
   if (!text || text.length > 400) return null;
+  // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
+  const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
+  if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
   return (
     answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || manage(text, c) || later(text, c) || null
   );
@@ -226,7 +229,7 @@ function addTo(text, c) {
 
 /** "Set a pasta timer for 8 minutes" */
 function timer(text, c) {
-  if (!/\b(?:timer|count ?down)\b/i.test(text) || TRACKER.test(text)) return null;
+  if (!/\b(?:timer|count ?down)\b/i.test(text) || TRACKER.test(text) || /^(?:i )?(?:do(?:n'?t| not)|didn'?t|did not)\b/i.test(text)) return null;
   const t = text.replace(/(\w)-(?=(?:minute|second|hour)s?\b)/gi, '$1 ');
   if (/^(?:add|give me|put) .+ (?:to|on|onto) (?:the|my) /i.test(t)) return null; // more time for one that runs already
   const said = /^(?:set|start|create|make|begin|run|add|give me|put on|i need|i want|new)(?: me)?(?: up)? (?:(an?|another|the|my) )?(.{0,60}?) ?\b(?:timer|count ?down)\b ?(.{0,80})$/i.exec(t);
@@ -446,6 +449,9 @@ function manage(text, c) {
   if (m && (m[2] || !/^(?:take|cross|strike)/i.test(t))) return act('remove', m[1], {}, m[2] ? 'named' : 'strict');
 
   // --- longer, sooner, another time
+  m = c.recent?.length === 1 && kindOf(c.list.get(c.recent[0])) === 'timer' && /^(?:(?:and|give (?:me|it)|just|add|make (?:it|that)) )*(?:another (.+)|(.+?) (?:more|extra) (\w+))$/i.exec(t);
+  const extra = m && readSpan(m[1] || `${m[2]} ${m[3]}`);
+  if (extra?.ms) return { act: 'shift', ids: c.recent, ms: extra.ms, care: care.certain };
   m = /^(?:add|give me|put) (?:another )?(.+?) (?:to|on|onto) (?:the |my )?((?:.+ )?timer)$/i.exec(t);
   const span = m && readSpan(m[1].replace(/ more\b/, ''));
   if (span?.ms) return act('shift', m[2], { ms: span.ms });
@@ -459,6 +465,10 @@ function manage(text, c) {
   m = /^(?:move|change|reschedule|push|shift|set|switch|update|make|put|delay|postpone|bring|have|do|run) (.+)$/i.exec(t);
   if (m) {
     const body = m[1].replace(/ instead(?: of .+)?$| from now on$/i, '').replace(/^the time (?:of|for) /i, '').replace(/^the time\b/i, 'it').replace(/^(?:it|that) (?:so (?:that )?it )?(?:repeats?|runs?|happens?|goes off|be) /i, 'it ');
+    // "Make it 15" of a timer is its length. Three in the afternoon is not what they mean.
+    const it = /^(?:it|that|the timer) (?:to |for |last )?(\d{1,3}|[a-z-]+)(?: (minutes?|mins?|seconds?|hours?))?$/i.exec(body);
+    const long = it && c.recent?.length === 1 && kindOf(c.list.get(c.recent[0])) === 'timer' && readSpan(`${it[1]} ${it[2] || 'minutes'}`);
+    if (long?.ms) return { act: 'when', ids: c.recent, ready: { type: 'timer', ms: long.ms, ends: c.now + long.ms, left: null }, care: care.certain };
     const at = pull(body, times(c, { ends: 'back', terse: true, loose: true }));
     const ref = at.rest.replace(/(?: (?:to|for|until|till|on|at|by|be|into|repeat|run|happen|go off|from|only|just|out to|back to|over to))+$/i, '').trim();
     if (at.found && ref) {
@@ -494,7 +504,9 @@ function panel(text, c) {
   if (new RegExp(`^(?:close|hide|shut|dismiss|put away|get rid of|minimi[sz]e) (?:${MINE} )?(?:tasks?|to-?dos?|to do|reminders?|list)(?: (?:panel|list|window|pop-?up|menu))?$`).test(t)) return c.open ? { act: 'close', care: care.now } : null;
   if (/^(?:pin|keep) (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list|reminders)(?: (?:panel|list|window))?(?: open| there| on (?:the|my) screen)?$/.test(t)) return { act: 'pin', on: true, care: care.now };
   if (/^unpin (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list)(?: (?:panel|list|window))?$/.test(t)) return { act: 'pin', on: false, care: care.now };
-  if (c.list.open().some((x) => kindOf(x) === 'timer') && /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)?(?: (?:is )?(?:left|remaining))?(?: (?:on|in|for|with) (?:the|my) (?:.+ )?timer)?|(?:check|how's|how is) (?:the|my) (?:.+ )?timer(?: doing)?|what's (?:left )?on (?:the|my) timer|time left)$/.test(t)) return { act: 'left', care: care.now };
+  // Nothing is running, and saying so takes no model and no look at the screen.
+  if (!c.busy && !c.list.open().some((x) => kindOf(x) === 'timer') && !c.ringing.length && (/^(?:cancel|stop|pause|end|kill|turn off|switch off|resume|unpause|restart|reset|delete|remove) (?:the|my|that) timer$/.test(t) || /^(?:how much longer(?: (?:is )?left)?(?: (?:on|for) (?:the|my) timer)?|how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)? (?:(?:left|remaining) )?(?:on|in|for) (?:the|my) timer|how long (?:till|until|before) (?:the|my) timer (?:goes off|ends|is (?:up|done))|is (?:the|my) timer (?:still )?(?:running|on|going)(?: still)?|(?:check|how's) (?:the|my) timer)$/.test(t))) return { act: 'noTimer', care: care.now };
+  if (c.list.open().some((x) => kindOf(x) === 'timer') && /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)?(?: (?:is )?(?:left|remaining))?(?: (?:on|in|for|with) (?:the|my) (?:.+ )?timer)?|(?:check|how's|how is) (?:the|my) (?:.+ )?timer(?: doing)?|is (?:the|my) (?:.+ )?timer (?:still )?(?:running|on|going)(?: still)?|how long (?:till|until|before) (?:the|my) (?:.+ )?timer (?:goes off|ends|is (?:up|done))|what's (?:left )?on (?:the|my) timer|time left)$/.test(t)) return { act: 'left', care: care.now };
   return null;
 }
 

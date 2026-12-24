@@ -456,6 +456,10 @@ P.add(['turn <bright> (up|down) [{small}]', 'turn (up|down) <bright> [{small}]',
 P.add(['(raise|increase|boost) <bright> [{small}]', 'make (the|my) (screen|display|monitor) [{small}] brighter [{small}]', 'brighten (the|my) (screen|display|monitor) [{small}]', '(the|my) screen is too (dark|dim)'], ({ small }) => shine(true, small));
 P.add(['(lower|reduce|decrease) <bright> [{small}]', 'make (the|my) (screen|display|monitor) [{small}] (dimmer|darker) [{small}]', '(dim|darken) (the|my) (screen|display|monitor) [{small}]', '(the|my) screen is too bright'], ({ small }) => shine(false, small));
 
+// The two things of the PC itself that people ask for by voice and that need no look at the screen.
+P.add(['lock [(up|down)] (the|my|this) (computer|pc|laptop|screen|machine|workstation|desktop)', 'lock (computer|pc|windows|screen)'], () => ({ kind: 'lock', solo: true, late: true, note: 'Locked' }));
+P.add(["(what's|what is|check|how's|how is|show me|tell me) (my|the) battery [(at|on|like|doing|level|percentage|life|status|left|looking)] [(now|right now|at)]", 'how much (battery|charge|battery life|power) [(have i got|do i have|is there|is|has my laptop got)] [(left|remaining)] [(on this|on my) (laptop|pc|computer)]', '[(the|my)] battery (level|percentage|status)', 'is my (laptop|battery|pc|computer) charging'], () => ({ kind: 'battery', solo: true, note: 'The battery' }));
+
 // Windows settings.
 /** Whether the program in front may have settings of that name itself. */
 const itsOwn = (s, w) => {
@@ -517,7 +521,8 @@ P.add('(find|show me|get me|search for|look up|google|search google for|look for
 P.add(['(search|look on|look up on|try) [my] {place} for {q}', '(search|look) [for] [up] {q} (on|in|with|using) [my] {place}', 'search [up] on [my] {place} for {q}', 'look on [my] {place} for {q}', '(go on|go to|open) {place} and (search|look) for {q}'], ({ place: where, q }, c, t) => (/^try\b/i.test(t) && OWN.test(q) ? null : lookFor(q, place(where))));
 P.add('(youtube|google|amazon|ebay|reddit|wikipedia) search [for] {q}', ({ q }, c, t) => lookFor(q, /^\w+/.exec(t)[0].toLowerCase()));
 P.add('(find [me]|get me|show me) {q} on {place}', ({ q, place: where }) => (OWN.test(q) || /^(?:gmail|google drive)$/i.test(where) ? null : lookFor(q, place(where))));
-P.add('((get|give|show) me directions|directions|find [me] directions|how do i drive) to {q}', ({ q }) => (/^(?:the|my|his|her|their|do|use|this|that|it|home|work|there)\b/i.test(q) ? null : { ...openStep(`directions to ${quote(q)}`, { target: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`, solo: true }) }));
+P.add('((get|give|show) me directions|directions|find [me] directions|how do i drive) to {q}', ({ q }) => (/^(?:the|my|his|her|their|do|use|this|that|it|home|work|there)\b/i.test(q) ? null : { ...openStep(`directions to ${/^(?:nearest |closest )/i.test(q) || /^(?:airport|beach|hospital|supermarket|pharmacy|chemist|post office|bank|cinema|(?:train|bus|railway|petrol|gas|police)? ?station|(?:city|town) cent(?:er|re))\b/i.test(q) ? 'the ' : ''}${quote(q)}`, { target: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`, solo: true }) }));
+P.add('[(get|give|show) me] directions from {q} to {p}', ({ q, p }) => ([q, p].some((x) => /^(?:the|my|his|her|their|this|that|it|here|there)\b/i.test(x)) ? null : { ...openStep(`directions from ${quote(q)} to ${quote(p)}`, { target: `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(q)}&destination=${encodeURIComponent(p)}`, solo: true }) }));
 /** "...in my contacts", "...in Slack": to be looked for in there, not on the web. */
 const somewhere = (q, c) => {
   const at = /\b(?:in|on|from|inside) (?!.*\b(?:in|on|from|inside) )(.{2,30})$/i.exec(q);

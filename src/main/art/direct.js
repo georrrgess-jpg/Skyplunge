@@ -176,6 +176,7 @@ function subjectOf(text, style, use) {
   t = t.replace(new RegExp(`,? ?(?:with |on |and |in )?(?:a )?${NO_BACK.source}`, 'i'), '').replace(new RegExp(`,? ?(?:in |with |at |your |the |of )*${BEST.source}`, 'i'), '').replace(new RegExp(`,? ?(?:and |but )?${FREE.source}`, 'i'), '');
   if (style?.said) {
     const said = style.said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (/^like /.test(style.said)) t = t.replace(new RegExp(`,? ?\\b${said}\\b`, 'i'), '').trim();
     t = t.replace(new RegExp(`,? ?\\b(?:(?:done |made |drawn |painted )?(?:in|as|with|using) (?:an? |the )?(?:style of |form of )?(?:an? )?)${said}(?: ${KIND})*\\b`, 'i'), '');
     t = t.replace(new RegExp(`(?:, ?| (?:in|as|on|with|using) )(?:an? |the )?(?:\\w+ )?${said}(?: (?:style|vector|art|illustration|design|look))*$`, 'i'), '');
     t = t.replace(new RegExp(`^(?:an? |the |some |my |another )?(?:(?:very |really |nice |beautiful |simple |quick |small |big |little |new |cute |cool |modern |rough |black and white )+)?${said}(?: ${KIND})*(?: (?:of|for|about|showing|with|from))?\\b`, 'i'), (m) => (/ (?:for)$/.test(m) ? 'for' : ''));

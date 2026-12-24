@@ -140,15 +140,19 @@ function readNumber(text) {
 
 const trim = (s) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 
-/** 1234567 as "1.23M", 12345 as "12,345" or "12.3K", and 0.5 as "0.5". */
-function tidy(value, { compact = false, digits = 3 } = {}) {
+/** How many decimals a number has */
+const decimals = (v) => (/\.(\d+)$/.exec(Number(v.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 12, useGrouping: false })) || ['', ''])[1].length;
+
+/** 1234567 as "1.23M", 12345 as "12,345" or "12.3K", and 0.5 as "0.5". @param step the distance between the steps of a scale, none of which may be rounded */
+function tidy(value, { compact = false, digits = 3, step = 0 } = {}) {
   const v = Math.abs(value), sign = value < 0 ? '−' : '';
   if (v >= 1e15) return sign + v.toExponential(1).replace('e+', 'e');
   const from = compact ? 1e4 : 1e6;
   if (v >= from) {
     const [unit, by] = v >= 999.5e9 ? ['T', 1e12] : v >= 999.5e6 ? ['B', 1e9] : v >= 999.5e3 ? ['M', 1e6] : ['K', 1e3];
-    return sign + trim(Number((v / by).toPrecision(digits)).toString()) + unit;
+    return sign + trim(step ? (v / by).toFixed(Math.min(4, decimals(step / by))) : Number((v / by).toPrecision(digits)).toString()) + unit;
   }
+  if (step) return sign + v.toLocaleString('en-US', { maximumFractionDigits: Math.min(12, decimals(step)) });
   const rounded = v >= 100 ? Math.round(v * 10) / 10 : Number(v.toPrecision(digits));
   return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
 }
@@ -180,9 +184,11 @@ function style(samples) {
   if (!shared) return (value, options = {}) => (options.free || !given(value) ? tidy(value, options) : style([given(value)])(value, options));
   const { before, after } = shared;
   const compact = list.some((s) => s.scaled) || list.some((s) => Math.abs(s.value) >= 1e6);
-  const most = compact ? 0 : Math.min(3, Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
+  // Three decimals at most, unless the smallest of them would then be written as nothing.
+  const small = Math.min(...list.map((s) => Math.abs(s.value)).filter(Boolean)), enough = small < 0.1 ? Math.min(10, Math.ceil(-Math.log10(small)) + 1) : 0;
+  const most = compact ? 0 : Math.min(Math.max(3, enough), Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
   return (value, { free = false, plain = false, ...options } = {}) => {
-    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
+    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits > 3 ? 0 : digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
     const own = plain ? '' : list.find((q) => q.value === value && q.after && q.before === before)?.after || after; // "1 cup" but "3 cups"
     const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own, rough = (!free && given(value)?.rough) || ''; // "<5" is said of that one alone
     return n.startsWith('−') ? `${rough}−${before}${n.slice(1)}${unit}` : `${rough}${before}${n}${unit}`;

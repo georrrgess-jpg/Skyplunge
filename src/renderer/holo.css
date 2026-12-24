@@ -33,7 +33,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 
 #head { position: absolute; text-align: center; pointer-events: none; text-shadow: 0 1px 14px rgba(4, 6, 14, 0.95), 0 0 3px rgba(4, 6, 14, 0.7); }
 #head h1 { margin: 0; font: 680 30px/1.15 var(--say); letter-spacing: -0.03em; text-wrap: balance; }
-#head p { max-width: 520px; margin: 7px auto 0; font: 450 14px/1.5 var(--say); color: #ced1da; text-wrap: balance; }
+#head p { max-width: 520px; margin: 7px auto 0; font: 450 14px/1.5 var(--say); color: #e6e8ee; text-shadow: 0 0 2px rgba(4, 6, 14, 0.9), 0 0 8px rgba(4, 6, 14, 0.8), 0 1px 18px rgba(4, 6, 14, 0.95); text-wrap: balance; }
 
 /* One bar of glass under it. What is on has his light in it. */
 #tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 19px; background: var(--night); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.75); transform: translateX(-50%); }

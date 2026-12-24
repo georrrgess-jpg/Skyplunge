@@ -18,6 +18,14 @@ const WIDGET = '(?:widgets?|cards?|panels?)';
 
 const care = { now: 'now', soon: 'soon', certain: 'certain' };
 const strip = (s) => s.replace(/^["“'‘]+|["”'’.,!]+$/g, '').trim();
+// Speech has no commas. Of a row of things that everybody has to buy or pack, each word is one; anything else stays whole.
+const GOODS = new Set('milk eggs bread butter cheese flour sugar salt pepper rice pasta tea coffee juice water beer wine yoghurt yogurt cream ham bacon chicken beef pork fish salmon tuna sausages mince apples bananas oranges lemons limes grapes strawberries blueberries tomatoes potatoes onions garlic carrots cucumber lettuce spinach broccoli peppers mushrooms avocado avocados cereal oats honey jam ketchup mayo mustard oil vinegar crisps chips biscuits cookies chocolate crackers nuts soap shampoo toothpaste toothbrush deodorant tissues bleach nappies diapers batteries candles socks shirts shorts trousers jeans jumper underwear pyjamas shoes sandals towel towels passport tickets charger sunscreen sunglasses hat camera pizza sushi tacos burgers curry pasta ramen salad'.split(' '));
+// The first word says what sort: "chicken soup", "peanut butter", "milk chocolate" are one thing.
+const SORT = /\b(?:(?:chicken|beef|fish|tomatoes|peanut|coffee|potatoes|garlic|tuna|rice|ham|beer|cream|nuts?|salt|vinegar|cheese|lemons?) (?:juice|oil|cream|cheese|soup|bread|cake|butter|sauce|rolls?|stock|pie|salad|water|vinegar|flour|milk|cookies|biscuits|chips|crisps|burgers|pasta|pizza|curry|crackers)|milk chocolate|(?:chocolate|butter|oats?) (?:milk|biscuits|cookies|cake|chicken|curry)|(?:pasta|pepper) (?:salad|sauce)|(?:beer|chocolate) batter)\b/i;
+function apart(row) {
+  const words = row.split(/\s+/);
+  return words.length > 1 && words.length < 13 && words.every((w) => GOODS.has(w.toLowerCase())) && !SORT.test(row) ? words : [row];
+}
 /** "Milk, eggs and mac and cheese" are three things. */
 function things(said) {
   const s = strip(said.replace(/^(?:and|also) /i, ''));
@@ -30,7 +38,7 @@ function things(said) {
   if (two.length === 2 && (row || !pair.test(two[0])) && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
   else if (two.length > 2 && !parts.length && two.every((p) => p.split(' ').length < 4)) parts.push(...two);
   else parts.push(last);
-  return parts.map((p) => strip(p.replace(/^(?:some|a|an|the|then) (?=\w{3})/i, (m) => (/^some/i.test(m) ? '' : m)))).filter(Boolean).map((p) => cap(p));
+  return parts.flatMap(apart).map((p) => strip(p.replace(/^(?:some|a|an|the|then) (?=\w{3})/i, (m) => (/^some/i.test(m) ? '' : m)))).filter(Boolean).map((p) => cap(p));
 }
 
 /** Cuts a wish for its look off the end or the front: "... in blue", "a blue ..." @returns { rest, look } */
@@ -287,6 +295,9 @@ function sticky(text, c) {
   if (m) return { act: 'note', text: cap(m[1] || m[2]), look };
   const last = c.recent && c.now - c.recent.at < FRESH_MS && c.shown.find((w) => w.id === c.recent.id && w.kind === 'note');
   const only = last || (c.shown.filter((w) => w.kind === 'note').length === 1 && c.shown.find((w) => w.kind === 'note'));
+  // An empty note that has just come up waits for its words.
+  m = last && !last.data?.text && c.now - c.recent.at < BARE_MS && /^(?:write|put|say|type)(?: down)? (?!(?:it|this|that|these|an?|the) ?(?:$|letter|email|essay|story|poem|in|on|to))(.{2,120})$/i.exec(rest);
+  if (m) return { act: 'jot', id: last.id, text: cap(strip(m[1])) };
   m = /^(?:add|write|append|note) (.+) (?:to|on|onto|in) (?:the|my|that) (?:(?:sticky|meeting) )?(?:notes?|sticky)$/i.exec(rest) || /^(?:add|write|append) (?:to|on) (?:the|my|that) (?:sticky |meeting )?(?:notes?)[:,]? (.+)$/i.exec(rest);
   if (m && only) return { act: 'jot', id: only.id, text: cap(strip(m[1])) };
   return null;
@@ -299,9 +310,10 @@ function picks(text) {
   if (m) return { act: 'pick', mode: 'dice', n: /pair|couple/i.test(m[1] || '') ? 2 : /^(?:the|some)$/i.test(m[1] || 'the') ? 1 : Math.min(6, Math.max(1, amount(m[1]))), care: care.soon };
   m = /^(?:roll|throw) (?:an? )?(\d)? ?d ?(\d{1,3})$/i.exec(text);
   if (m) return { act: 'pick', mode: 'dice', n: Math.min(6, Number(m[1] || 1)), sides: Math.max(2, Math.min(100, Number(m[2]))), care: care.soon };
-  m = /^(?:(?:spin|make) (?:a |the )?wheel (?:with|for|of|between)|pick (?:one|a random one|randomly|at random)(?: (?:of|from|between|for me))?[:,]?|randomly (?:pick|choose)(?: (?:one|between|from|of))?[:,]?|decide between|(?:pick|choose) (?:for me )?between|draw (?:a )?(?:name|straws?) (?:from|between|for)[:,]?) (.+)$/i.exec(text);
+  m = /^(?:(?:spin|make) (?:a |the )?wheel (?:with|for|of|between)|pick (?:one|a random one|randomly|at random)(?: (?:of|from|between|for me))?[:,]?|randomly (?:pick|choose)(?: (?:one|between|from|of))?[:,]?|decide between|(?:pick|choose) (?:for me )?between|choose for me[:,]?|draw (?:a )?(?:name|straws?) (?:from|between|for)[:,]?) (.+)$/i.exec(text);
   if (m) {
-    const options = m[1].split(/\s*,\s*(?:(?:and|or) )?|\s+(?:and|or)\s+/i).map(strip).filter(Boolean);
+    const hues = /^(?:(?:red|blue|green|yellow|orange|purple|pink|black|white|brown|grey|gray)(?: |$)){2,}$/i; // "red blue and green"
+    const options = m[1].split(/\s*,\s*(?:(?:and|or) )?|\s+(?:and|or)\s+/i).flatMap((x) => (hues.test(x) ? x.split(' ') : apart(x))).map(strip).filter(Boolean);
     // "Pick one of these laptops" needs eyes.
     if (options.length < 2 || options.length > 24 || options.some((o) => o.split(' ').length > 5 || /^(?:these|those|them|this|that|the (?:first|second|two|three))\b/i.test(o))) return null;
     return { act: 'pick', mode: 'choice', options: options.map((o) => cap(o)) };
@@ -395,8 +407,16 @@ function list(text, c) {
   }
   // "Add milk" straight after the list came up
   const last = c.recent && c.now - c.recent.at < FRESH_MS && c.shown.find((w) => w.id === c.recent.id && w.kind === 'list');
-  m = last && /^(?:(?:and |also |then )?add|and|also) (?!then\b)(.{2,120})$/i.exec(rest);
-  if (m && !/\b(?:to|on|into|in|at|as) (?:the|my|a|an|this|that)\b|\b(?:tasks?|to-?dos?|timer|note|reminder|event|column|row|slide|page|minutes?|hours?|it|them|this|that)\b/i.test(m[1]) && (/^(?:and |also |then )?add /i.test(rest) || m[1].split(' ').length < 4) && c.front !== 'writing') return { act: 'put', id: last.id, texts: things(m[1]) };
+  if (last && c.now - c.recent.at < BARE_MS) {
+    if (/^(?:what(?:'s| is) on (?:it|there|the list)|read (?:it|that|the list|them)(?: out| back| to me| out loud)*)(?: now| again)?$/i.test(rest)) return { act: 'read', id: last.id, care: care.now };
+    m = /^(?:put|stick|add) (?!(?:it|this|that|them)\b)(.{2,60}) (?:on|to) (?:it|there)$/i.exec(rest);
+    if (m) return { act: 'put', id: last.id, texts: things(m[1]) };
+    m = /^(?:remove|delete|scrap|drop|take out) (?:the )?(.+)$/i.exec(rest);
+    const e = m && entry(m[1], { ...c, shown: [last] }, { sure: true });
+    if (e) return { act: 'drop', id: e.id, items: e.items };
+  }
+  m = last && /^(?:(?:and |also |then )?add|(?:and |also )?put|and|also|(?:oh )?and) (?!then\b)(.{2,120})$/i.exec(rest);
+  if (m && !/\b(?:to|on|into|in|at|as) (?:the|my|a|an|this|that)\b|\b(?:tasks?|to-?dos?|timer|note|reminder|event|column|row|slide|page|minutes?|hours?|it|them|this|that)\b/i.test(m[1]) && (/^(?:and |also |then )?add /i.test(rest) || m[1].split(' ').length < 4) && (c.front !== 'writing' || (c.now - c.recent.at < BARE_MS && things(m[1]).every((x) => x.split(' ').some((w) => GOODS.has(w.toLowerCase())))))) return { act: 'put', id: last.id, texts: things(m[1]) };
 
   // --- a new one ---
   const kind = `((?:(?!(?:an?|the|my|of|for|to(?!-))\\b)[\\w'-]+ ){0,3}?)(check ?-?list|list)`;
@@ -505,11 +525,12 @@ function part(what, value) {
 function screens(text, c) {
   if (c.undoable && /^(?:undo(?: (?:that|it|this))?|take (?:that|it) back|put (?:it|that|them) back)$/i.test(text)) return { act: 'undo', care: care.now };
   if (/^(?:bring (?:it|that|them) back|restore (?:it|that))$/i.test(text) && c.gone) return { act: 'restore', care: care.now };
+  if (!c.shown.length && /^(?:hide|put away|get rid of|clear|remove|close)(?: all)?(?: of)? (?:my |the |your )?widgets(?: away| for now| (?:off|from) (?:my|the) screen)?$/i.test(text)) return { act: 'noneUp', care: care.now };
   if (!c.items.length) return /^(?:open|show(?: me)?)(?: my| the| all)*? widgets?(?: (?:page|gallery|library))?$/i.test(text) ? { act: 'gallery' } : null;
   let m;
   if (/^(?:open|show(?: me)?|see) (?:the |your |all )?(?:widgets? (?:page|gallery|library|settings)|widgets i can (?:have|add))$|^what widgets (?:do you have|are there|can (?:i|you) (?:have|make|add))$/i.test(text)) return { act: 'gallery' };
   if (/^(?:show|bring back|unhide|open)(?: me)?(?: all)?(?: of)? (?:my |the )?(?:widgets|cards)(?: again| back)?$/i.test(text)) return { act: 'showAll', care: care.now };
-  if (/^(?:hide|put away|tuck away|minimi[sz]e|get rid of|clear)(?: all)?(?: of)? (?:my |the |your )?(?:widgets|cards)(?: away| for now)?$/i.test(text)) return { act: 'hideAll', care: care.now };
+  if (/^(?:hide|put away|tuck away|minimi[sz]e|get rid of|clear)(?: all)?(?: of)? (?:my |the |your )?(?:widgets|cards)(?: away| for now| (?:off|from) (?:my|the) screen)?$/i.test(text)) return { act: 'hideAll', care: care.now };
   m = /^(?:close|remove|delete|dismiss|get rid of|take down|take away|clear away|hide|put away) (.+?)(?: (?:off|from) (?:the|my) screen| for now| away)?$/i.exec(text);
   if (m) {
     const ids = refer(m[1], c);

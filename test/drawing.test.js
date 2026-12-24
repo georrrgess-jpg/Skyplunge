@@ -515,3 +515,27 @@ test('a chart becomes another kind at a word, without asking the model', () => {
   assert.ok(s.turn());
   assert.notEqual(b.shown.at(-1).scene.h > b.shown.at(-1).scene.w, tall);
 });
+
+test('a chart says the numbers it was given, however small, missing or incomplete they are', () => {
+  const words = (head, lines) => { const r = render(head, lines, {}); return { svg: r.svg, said: [...r.svg.matchAll(/>([^<>]+)<\/text>/g)].map((m) => m[1]), problems: r.problems || [] }; };
+  const tiny = words('bar: Sizes', ['Virus: 0.0000001', 'Hair: 0.00007']);
+  assert.ok(tiny.said.includes('0.0000001') && tiny.said.includes('0.00007'), tiny.said.join());
+  // Steps of a quarter are not rounded to tenths.
+  const gap = words('line: Weight', ['Mon: 80', 'Tue: –', 'Wed: 79.5', 'Thu: 79.4', 'Fri: n/a', 'Sat: 78.9']);
+  assert.ok(gap.said.includes('79.25') && !gap.said.includes('79.3'), gap.said.join());
+  assert.ok(gap.said.includes('Tue') && gap.said.includes('Fri'));
+  assert.deepEqual(gap.problems, []);
+  // 64% stays 64%, and what is missing to the whole is there as that.
+  const share = words('donut: Browsers', ['Chrome: 64%', 'Safari: 18%', 'Edge: 5%', 'Firefox: 3%']);
+  assert.ok(share.said.includes('64%') && !share.said.includes('71%') && share.said.includes('Other'), share.said.join());
+  assert.match(words('pie: Too much', ['A: 80%', 'B: 60%']).problems.join(), /add up to 140%/);
+  assert.throws(() => render('pie: None', ['A: 0', 'B: 0'], {}), /above zero/);
+  const board = words('kpi: Week', ['Revenue: 1234567 (+12%)', 'Visitors: 38k, +0%']);
+  assert.ok(board.said.includes('1,234,567') && board.said.includes('12%') && board.said.includes('0%'), board.said.join());
+});
+
+test('the scenery of a topic keeps away from words', () => {
+  const made = draw('steps Make bread', 'Mix: flour, water, salt and yeast\nKnead: ten minutes\nRise: one hour somewhere warm\nBake: 30 minutes at 220 degrees'), back = made.scene.items.find((it) => it.id === 'back');
+  const lowest = Math.max(...wordsOf(made).map((w) => w.y + w.h)), cloth = back.els.filter((e) => e.t === 'rect');
+  assert.ok(cloth.length && cloth.every((e) => e.y >= lowest), 'the tablecloth lies below the last word');
+});

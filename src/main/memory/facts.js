@@ -55,7 +55,9 @@ function toYou(text) {
   return text
     .replace(/\b(I) am\b/g, 'you are').replace(/\bI was\b/g, 'you were').replace(/\bam I\b/gi, 'are you')
     .replace(/\b(?:I|we|i)[’'](?:m|ve|d|ll|re)\b|\b(?:I|me|my|mine|myself|we|us|our|ours)\b/gi, (w) => map[w.toLowerCase().replace('’', "'")] ?? w)
-    .replace(/^(Your?)\b/, (w) => w.toLowerCase());
+    .replace(/^(Your?)\b/, (w) => w.toLowerCase())
+    // Days and months come out of a transcript in small letters. "March" and "may" are words too.
+    .replace(/\b(?:january|february|april|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|(?<=\b(?:of|\d(?:st|nd|rd|th)?|in) )(?:march|may)\b/g, (w) => w.charAt(0).toUpperCase() + w.slice(1));
 }
 
 const NAME = "[\\p{L}][\\p{L}.'-]*(?: (?:van|de|von|der|la|al|bin|[\\p{L}][\\p{L}.'-]*)){0,3}";

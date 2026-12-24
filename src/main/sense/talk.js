@@ -31,7 +31,9 @@ function reacts(text) {
 }
 
 /** "Give me a minute", "one second": they need him to wait and nothing else. "Five minutes" may be a timer. */
-const WAITS = /^(?:(?:hey|bob|okay|ok|just|please|um|oh)[ ,]+)*(?:(?:give|gimme) ?(?:me )?(?:just )?(?:an?|one) (?:sec|second|minute|moment|min)|(?:wait )?(?:just )?(?:a|one) (?:sec|second|minute|moment)|(?:wait|hang on) (?:a|one) (?:sec|second|minute|moment|bit)|hang on|let me think(?: about (?:it|that))?|i'?ll be right back|brb|be right back)(?:[ ,]+(?:bob|please))?[.!…\s]*$/i;
+const WAITS = /^(?:(?:hey|bob|okay|ok|just|please|um|oh)[ ,]+)*(?:(?:give|gimme) ?(?:me )?(?:just )?(?:an?|one) (?:sec|second|minute|moment|min)|(?:wait )?(?:just )?(?:a|one) (?:sec|second|minute|moment)|(?:wait|hang on) (?:a|one) (?:sec|second|minute|moment|bit)|hang on(?: a (?:sec|tick|mo))?|hold on (?:a|one) (?:sec|second|minute|moment|tick|mo)|let me think(?: about (?:it|that))?|i'?ll be right back|brb|be right back)(?:[ ,]+(?:bob|please))?[.!…\s]*$/i;
+// With nothing going on there is nothing to hold; while a job runs, "wait" is about the job.
+const HOLDS_ON = /^(?:(?:oh|no|um|bob|hey)[ ,]+)*(?:wait|hold on|wait wait)(?:[ ,]+(?:bob|please))?[.!…\s]*$/i;
 const waits = (text) => WAITS.test(String(text).trim().replace(/[‘’]/g, "'"));
 
 // "Could you play some jazz" has the shape of a question and is an order.
@@ -42,4 +44,4 @@ const orders = (text) => ORDER.test(String(text).trim());
 const ANYBODY = /^(?:is|was|would) it (?:(?:really|ever|still|actually|always) )*(?:safe|bad|good|healthy|unhealthy|normal|okay|ok|legal|illegal|possible|true|rude|weird|dangerous|worth|hard|easy|expensive|better|cheaper|wrong|common|rare)(?: for (?:you|me|people|kids|dogs|cats|\w+))? (?:to|that|if)\b(?!.*\b(?:this|here|page|screen|file|link|email|download|install|open (?:the|my))\b)/i;
 const WONDER = /^(?:i(?:'?m| am| was)?(?: just)? wonder(?:ing)?|i(?:'d like| want) to know|i(?:'?m| am) curious|do you happen to know)(?: about)?,? (?=(?:who|what|when|where|why|how|which|whose|is|are|if|whether)\b)/i;
 
-module.exports = { confides, reacts, waits, orders, ANYBODY, WONDER };
+module.exports = { confides, reacts, waits, orders, ANYBODY, WONDER, HOLDS_ON };

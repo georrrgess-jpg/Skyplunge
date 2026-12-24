@@ -18,6 +18,9 @@ const MORE = {
 export const icon = (name) => draw(...(MORE[name] || ICONS[name] || []));
 export const key = (name, label, onclick, cls = '') => h('button', { class: `w-key ${cls}`.trim(), type: 'button', title: label, 'aria-label': label, onclick }, icon(name));
 export const put = (el, text) => el.textContent !== text && (el.textContent = text);
+/** A count with its thousands apart, and how long it is, so that the page can set it to fit beside its buttons. */
+export const count = (n) => Number(n).toLocaleString('en-US');
+export const large = (el, text) => (put(el, text), el.style.setProperty('--long', text.length));
 const NS = 'http://www.w3.org/2000/svg';
 export const svg = (tag, props, ...children) => {
   const el = document.createElementNS(NS, tag);
@@ -324,9 +327,9 @@ function counter(ctx) {
       el.replaceChildren(h('div', { class: 'w-tally' }, key('minus', 'One less', () => ctx.act('count', { row: 0, by: -1 })), h('div', { class: 'w-in' }, n, sub), key('plus', 'One more', () => ctx.act('count', { row: 0, by: 1 }), 'main')), drops);
       parts = [(d) => {
         const v = d.rows[0].n;
-        put(n, String(v));
+        large(n, count(v));
         n.classList.toggle('word', String(v).length > 3);
-        put(sub, d.goal ? `of ${d.goal}${d.unit ? ` ${d.unit}` : ''}` : d.unit);
+        put(sub, d.goal ? `of ${count(d.goal)}${d.unit ? ` ${d.unit}` : ''}` : d.unit);
         sub.hidden = !sub.textContent;
         drops.hidden = !d.goal || d.goal > 16;
         if (!drops.hidden) drops.replaceChildren(...Array.from({ length: d.goal }, (_, i) => h('i', { class: i < v ? 'on' : '' })));
@@ -345,8 +348,10 @@ function counter(ctx) {
       parts.push((d) => {
         const r = d.rows[row], top = Math.max(...d.rows.map((x) => x.n));
         if (document.activeElement !== name) name.value = was = r.name;
-        put(n, String(r.n));
-        n.classList.toggle('word', String(r.n).length > 2);
+        const longest = Math.max(...d.rows.map((x) => count(x.n).length)); // all in one size, that of the longest
+        put(n, count(r.n));
+        n.style.setProperty('--long', longest);
+        n.classList.toggle('word', longest > 2);
         box.classList.toggle('ahead', r.n === top && d.rows.some((x) => x.n < top));
       });
       return box;
@@ -476,7 +481,7 @@ function day(ctx) {
   return { el, tick, set(w) {
     d = w.data;
     const date = new Date(), c = d.weather;
-    sky.replaceChildren(h('div', {}, h('b', {}, date.toLocaleDateString('en-US', { weekday: 'long' })), h('span', {}, date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }))), ...(c ? [h('div', { class: 'w-air' }, h('b', {}, c.temp), h('span', {}, `${c.hi}° / ${c.lo}°`))] : []));
+    sky.replaceChildren(h('div', {}, h('b', {}, date.toLocaleDateString('en-US', { weekday: 'long' })), h('span', {}, date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }))), ...(c ? [h('div', { class: 'w-air' }, h('b', {}, `${c.temp}°`), h('span', {}, `${c.hi}° / ${c.lo}°`))] : []));
     const all = d.events || [], shown = all.slice(0, 7);
     events.replaceChildren(...shown.map((e) => {
       const li = h('li', {}, h('span', { class: 'w-at' }, e.allDay ? 'All day' : time(e.start, ctx.h12())), h('span', { class: 'w-who' }, h('span', { class: 'w-words' }, e.title), e.place && h('span', { class: 'w-sub' }, e.place)));

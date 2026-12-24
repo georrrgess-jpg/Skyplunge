@@ -34,7 +34,7 @@ class SenseSkill {
    */
   constructor(deps) {
     Object.assign(this, { now: Date.now, own: () => true, others: async () => null, painting: () => false, stopPainting() {}, job: () => '', stopJob() {}, note() {}, tell() {}, wipe() {}, learnt: {}, learn() {}, tasks: () => undefined }, deps);
-    this.order = 8.5; // before the widgets and the tasks, who would each take their half of it
+    this.order = 8.5; this.brief = true; // before the widgets and the tasks, who would each take their half of it
     this.reset();
   }
 
@@ -73,6 +73,7 @@ class SenseSkill {
 
   // ------------------------------------------------------------------ what was said ---
   match(text, about = {}) {
+    if (MORE_TIME.test(text) && this.tasks()?.skill.ticking?.()) return null; // the timer that runs, not another one
     const real = 'spoken' in about;
     if (!this.cards() || (real && !this.own())) return null;
     const found = this.find(text, about);
@@ -478,6 +479,8 @@ class SenseSkill {
   // -------------------------------------------------------------- stopping what runs ---
   /** "Stop it", "cancel that" right after a timer was set, with nothing else going on: it is the timer. @returns what to say, or null */
   letGo(text) {
+    const gone = /^(?:(?:no|wait|please|oh|actually)[ ,]+)*(?:cancel|scrap|never ?mind|forget it|forget)(?: (?:it|that|this))?[.!\s]*$/i.test(text) && this.tasks()?.skill.letGo?.();
+    if (gone) return gone;
     if (!this.cards()) return null;
     const t = plainly(text).toLowerCase().replace(/^(?:no|wait|please|oh)[ ,]+/, ''), { asked } = this;
     if (asked?.id && this.now() - asked.at < ASK_MS) return this.store.remove(asked.id), (this.asked = null), { answer: 'Okay.' };
@@ -581,5 +584,8 @@ function learnt(all, words, thing) {
   next[words] = thing;
   return Object.fromEntries(Object.entries(next).slice(-MOST_LEARNT));
 }
+
+/** "Another two minutes", "five more minutes" */
+const MORE_TIME = /^(?:(?:and|give (?:me|it)|just|add|oh|make (?:it|that)) )*(?:another \S+(?: \S+)?|\S+(?: \S+)? more|\S+ extra) (?:seconds?|minutes?|mins?|hours?)(?: more| please)*[.!?\s]*$/i;
 
 module.exports = { SenseSkill, learnt, HERE };

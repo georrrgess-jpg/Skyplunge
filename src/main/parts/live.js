@@ -49,7 +49,7 @@ module.exports = (ctx, more = {}) => {
 
   const country = () => ctx.app?.getLocaleCountryCode?.() || 'US';
   const money = new Money({ fetch, country, ...more.money }), news = new News({ fetch, ...more.news }), sun = new Sun({ weather: () => talk.weather });
-  for (const one of [money, news, sun]) talk.use({ order: 48, match: (text, about) => one.match(text, about) });
+  for (const one of [money, news, sun]) talk.use({ order: 48, brief: true, match: (text, about) => one.match(text, about) });
 
   let active = false;
   talk.on('state', ({ state }) => {

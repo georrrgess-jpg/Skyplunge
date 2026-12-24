@@ -89,3 +89,16 @@ test('a copied picture is only used when they speak of it', () => {
   assert.ok(fromCopied('turn the picture I copied into an oil painting'));
   for (const s of ['turn this into a table', 'turn this picture into a pdf', 'make this image smaller', 'draw a cat', 'turn this text into a poem']) assert.equal(fromCopied(s), null, s);
 });
+
+test('several people in one word are several people, and a child\'s drawing is a way of drawing', () => {
+  const { compose } = require('../src/main/art/compose'), { commission } = require('../src/main/art/direct');
+  const who = (w) => (compose(w)?.script.match(/(?:^| )(?:man|woman|boy|girl) \d/g) || []).length;
+  assert.equal(who('a family at the beach'), 4);
+  assert.equal(who('a family'), 4);
+  assert.equal(who('a couple in the park'), 2);
+  assert.equal(who('people in the park'), 3);
+  assert.equal(who('a family of ducks'), 0);
+  assert.equal(who('a couple of cats'), 0);
+  for (const w of ["draw a sheep as a child's drawing", 'draw a sheep like a kid would']) assert.deepEqual([commission(w).subject, commission(w).style], ['a sheep', 'childlike'], w);
+  assert.equal(commission('draw a girl like my kid').style, null);
+});

@@ -249,7 +249,11 @@ function layOut(found, { front, ratio, floating, fixed, bare, aloft, shore, rnd,
  * `missed` are words that matter and that the scene cannot show; `sure` means there are none.
  */
 function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5 } = {}) {
-  const t = ` ${String(wish).toLowerCase().replace(/ (?:looking|staring|smiling|gazing) (?:at|into|towards?) (?:the camera|us|me|you)\b/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim();
+  const t = ` ${String(wish).toLowerCase().replace(/ (?:looking|staring|smiling|gazing) (?:at|into|towards?) (?:the camera|us|me|you)\b/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/'s\b/g, '').replace(/\s+/g, ' ').trim()} `.trim()
+    // Words for several people at once are drawn as those people, never as an empty place or as one alone.
+    .replace(/\b(?:my |our |the |an? )?(?:(?:big|small|little|happy|young|whole) )*family\b(?! (?:of|car|house|home|tree|dinner|photo|portrait))/, 'man and woman and boy and girl').replace(/\bfamily of (?:three|3)\b/, 'man and woman and girl').replace(/\bfamily of (?:four|4|people)\b/, 'man and woman and boy and girl')
+    .replace(/\b(?:an? |the |my )?(?:(?:young|happy|loving) )*(?:couple(?! of)|parents|newlyweds)\b/, 'man and woman').replace(/(?<!\b(?:two|three|four|five|six|seven|eight|nine|ten|few|some|\d+|old|young) )\b(?:a crowd of |lots of |many )?people\b/, 'woman and man and girl');
+  const kin = /man and woman and/.test(t);
   const rnd = random(`${seed}`), pick = (...a) => a[Math.floor(rnd() * a.length)], near = (v, d) => Math.round((v + (rnd() - 0.5) * 2 * d) * 10) / 10;
   // "Another one" comes as the same seed with a number behind it: every other time the light and the pose change sides.
   const other = /#\d*[02468]$/.test(`${seed}`);
@@ -364,7 +368,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   let front = 90, back = [], over = [];
   const treeKind = fall ? 'autumn' : white ? 'snowpine' : pick('tree', 'oak'), afloat = ['boat', 'ship', 'duck', 'swan'].includes(kind);
   const make = {
-    hills() { sky(); s.push(`hills ${near(62, 2)} ${fall ? '#c9a052 ' : ''}3 14${rnd() < 0.5 && !fall ? ' trees' : ''}`); if (!seat && (!BUILT.has(kind) || rnd() < 0.6)) s.push(`${/river/.test(t) ? 'river' : 'road'} ${sunside === 18 ? 72 : 30} 63 28${sunside === 18 ? ' left' : ''}`); back.push(`scatter ${fall ? 13 : 8} ${treeKind} 2 65 96 12 ${near(17, 2)}${fall ? ' orange gold rust' : ''}`); if (!fall && !white) over.push(`flowers 92 ${late ? 14 : 34}`); },
+    hills() { sky(); s.push(`hills ${near(62, 2)} ${fall ? '#c9a052 ' : ''}3 14${rnd() < 0.5 && !fall ? ' trees' : ''}`); if (!seat && (!BUILT.has(kind) || rnd() < 0.6)) s.push(`${/river/.test(t) ? 'river' : 'road'} ${sunside === 18 ? 22 : 78} 63 28${sunside === 18 ? '' : ' left'}`); back.push(`scatter ${fall ? 13 : 8} ${treeKind} 2 65 96 12 ${near(17, 2)}${fall ? ' orange gold rust' : ''}`); if (!fall && !white) over.push(`flowers 92 ${late ? 14 : 34}`); },
     meadow() { sky(); s.push(`hills ${near(58, 2)} 3 12 trees`); back.push(`scatter 5 ${pick('blossom', 'tree')} 4 62 92 6 19`); over.push('meadow 80 90'); front = 91; },
     // Small and close together far away, large in front: rows that lead into the distance.
     field() { sky(); s.push(`hills 58 ${near(2, 0)} 9 trees`, 'ground 64 #5f9a48'); const c = field.colour ? ` ${field.colour}` : field.name === 'tulip' ? ' #e8445a #f7a928 #ec7fa9' : field.name === 'lavender' ? ' #8f6fd0 #7d5cc4' : ''; for (const [n, y, h, size] of [[60, 65, 3, 4], [54, 69, 4, 6.5], [44, 75, 5, 10]]) back.push(`scatter ${n} ${field.name} -2 ${y} 104 ${h} ${size}${c}`); over.push(`scatter 26 ${field.name} -2 86 104 6 15${c}`, `scatter ${main ? 9 : 14} ${field.name} -2 99 104 6 ${main ? 20 : 27}${c}`); front = 86; },
@@ -397,10 +401,11 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   }
   if (!bare && main && ['hills', 'forest', 'lake', 'mountains', 'meadow'].includes(where) && !BUILT.has(kind) && !fall && !white && luck() < 0.45) over.push(`frame ${sunside === 18 ? 'right' : 'left'}`);
   if (where === 'forest' && !late && !bare && !fog && time !== 'storm') over.push('shafts');
+  const skins = ['light skin', 'brown skin', 'tan skin', 'dark skin', 'fair skin'], one = kin && skins[Math.floor(rnd() * 5)]; // a family takes after each other
   const line = (f, x, y, size, o = '') => {
     if (f.pose === 'walking') size = Math.min(size * 1.22, (80 * ratio) / 1.38); // from the side it is longer than it is high
     const role = ROLES.has(f.name), human = f.name === 'person' || f.name === 'portrait' || role, dress = (f.dress || []).join(' '), hair = / hair/.test(dress);
-    const extra = human ? ` ${['light skin', 'brown skin', 'tan skin', 'dark skin', 'fair skin'][Math.floor(rnd() * 5)]}${f.old ? ' old' : ''}${hair || role ? '' : f.old ? ` ${pick('grey', 'white')} hair` : ` ${pick('black', 'brown', 'auburn', 'blond')} hair`}` : '';
+    const extra = human ? ` ${one || skins[Math.floor(rnd() * 5)]}${f.old ? ' old' : ''}${hair || role ? '' : f.old ? ` ${pick('grey', 'white')} hair` : ` ${pick('black', 'brown', 'auburn', 'blond')} hair`}` : '';
     const says = f.name === 'person' && /man|woman|boy|girl|child|kid/.test(f.as) ? f.as : f.name;
     const locks = f.name === 'portrait' && !/\b(?:long|short|curly)\b/.test(dress) ? (/woman|girl/.test(f.as) ? (f.old ? ' bun' : pick(' long', ' long', ' curly', ' bun')) : f.old ? ' short' : pick(' short', ' short', ' curly')) : f.old && f.as === 'woman' && !/\b(?:long|short|curly)\b/.test(dress) ? ' bun' : '';
     const alone = found.length === 1 && f.n === 1, turned = x > 55 && !BUILT.has(f.name) && f.name !== 'portrait' && !(alone && SPACE.has(f.name));

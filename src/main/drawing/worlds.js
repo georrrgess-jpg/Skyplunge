@@ -4,6 +4,7 @@
 // that a volcano and a heartbeat do not look alike; a seed from its title varies the rest.
 const { Paint, oval } = require('./paint');
 const { mix, contrast } = require('./theme');
+const { widthOf } = require('./text');
 
 // The first words count most, so the narrow ones stand first. Each hit in the title counts three times.
 const TOPIC = {
@@ -211,13 +212,45 @@ const SCENERY = {
   },
 };
 
-/** Draws what stands behind, as one item that nothing points at. */
-function scenery(scene, { w, h, seed = 1, i = 0 }) {
+/** The box around a shape of the scenery, roughly. A turned one is taken as it was before. */
+function reach(e) {
+  if (e.t === 'circle') return [e.x - e.r, e.y - e.r, e.x + e.r, e.y + e.r];
+  if (e.t === 'rect') return [e.x, e.y, e.x + e.w, e.y + e.h];
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  let x = 0, y = 0;
+  const at = (u, v) => ((box[0] = Math.min(box[0], u)), (box[1] = Math.min(box[1], v)), (box[2] = Math.max(box[2], u)), (box[3] = Math.max(box[3], v)));
+  for (const [, c, rest] of String(e.d || '').matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const v = (rest.match(/-?\d*\.?\d+/g) || []).map(Number), own = c === c.toLowerCase(), kind = c.toUpperCase(), size = { H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7 }[kind] || 2;
+    for (let i = 0; i + size <= v.length; i += size) {
+      const [dx, dy] = own ? [x, y] : [0, 0];
+      if (kind === 'H') x = v[i] + dx;
+      else if (kind === 'V') y = v[i] + dy;
+      else {
+        if (kind !== 'A') for (let j = 0; j < size; j += 2) at(v[i + j] + dx, v[i + j + 1] + dy);
+        else at(v[i + 5] + dx, v[i + 6] + dy - v[i + 1]), at(v[i + 5] + dx, v[i + 6] + dy + v[i + 1]);
+        [x, y] = [v[i + size - 2] + dx, v[i + size - 1] + dy];
+      }
+      at(x, y);
+    }
+  }
+  return box;
+}
+
+/** Draws what stands behind, as one item that nothing points at. @param over what else will stand on it, so that it keeps away from its words */
+function scenery(scene, { w, h, seed = 1, i = 0, over = [] }) {
   const t = scene.theme, draw = SCENERY[t.world];
   if (!draw) return;
   const p = new Paint(scene), r = chance(seed), [x, y, z] = t.order.map((c) => t.colour(c));
   const tone = LOOK[t.world].tone[0];
   draw(p, { W: w, H: h, a: hush(t, tone), b: hush(t, x, 0.75), c: hush(t, i % 2 ? y : z, 0.6), r, t, i });
+  // What would lie behind words steps back, so that they stand on calm paper.
+  const said = scene.items.concat(over).flatMap((it) => (it.turn ? [] : it.els.filter((e) => e && e.t === 'text').map((e) => { const long = widthOf(e.v, e.s, e.b), x0 = (it.x || 0) + e.x - (e.a === 'middle' ? long / 2 : e.a === 'end' ? long : 0), y0 = (it.y || 0) + e.y; return [x0 - 8, y0 - e.s * 0.8, x0 + long + 8, y0 + e.s * 0.8]; })));
+  const calm = (e, k, x0, y0) => {
+    if (e.t === 'g') return e.els.forEach((q) => calm(q, k * (e.k || 1), x0 + e.x * k, y0 + e.y * k));
+    const box = reach(e).map((v, j) => v * k + (j % 2 ? y0 : x0));
+    if (said.some((s) => s[0] < box[2] && box[0] < s[2] && s[1] < box[3] && box[1] < s[3])) for (const key of ['fill', 'stroke']) if (/^#/.test(e[key] || '')) e[key] = mix(t.paper, e[key], 0.35);
+  };
+  p.els.forEach((e) => calm(e, 1, 0, 0));
   scene.item('back', {}, p.els);
 }
 

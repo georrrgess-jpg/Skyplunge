@@ -99,10 +99,12 @@ export class Player {
     const s = this.now;
     if (!s) return;
     const at = s.playing && !s.hold ? performance.now() - this.from : s.at || 0, k = s.over ? 1 : Math.max(0, Math.min(1, at / Math.max(1, s.ms))), letter = k * s.text.length;
-    for (const w of this.words) w.className = letter > w.at ? 'heard' : '';
-    // The line that is spoken stays in sight.
-    const here = this.words.findLast((w) => w.className);
-    if (here && this.said.scrollHeight > this.said.clientHeight + 4) this.said.scrollTop = Math.max(0, here.offsetTop - this.said.clientHeight / 2);
+    const here = this.words.findLast((w) => letter > w.at);
+    // The line that is spoken stays in sight. It is looked at once for each word, not in every frame.
+    const next = here !== this.here;
+    if (next) for (const w of this.words) w.className = letter > w.at ? 'heard' : '';
+    this.here = here;
+    if (next && here && this.said.scrollHeight > this.said.clientHeight + 4) this.said.scrollTop = Math.max(0, here.offsetTop - this.said.clientHeight / 2);
     const bead = this.beads.children[s.i]?.firstChild;
     if (bead) bead.style.scale = `${s.over ? 1 : k} 1`;
     // A part lights up a little before its name is heard, and stays so until the next one. While it

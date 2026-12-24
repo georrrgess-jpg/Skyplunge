@@ -114,7 +114,7 @@ class Music {
       throw new Error(s === null ? 'nothing is playing or paused on this PC' : 'Windows does not say what is playing');
     }
     if (step.media === 'pause' && !s.playing) step.note = 'It is paused already';
-    else if (step.media === 'play' && s.playing) step.note = 'It is playing already';
+    else if (step.media === 'play' && s.playing) step.note = 'It’s already playing';
     for (let i = 0; i < (step.repeat || 1); i++) {
       if (await this.press(s, step.media, step.value)) continue;
       if (step.kind === 'key' && !i) return false;

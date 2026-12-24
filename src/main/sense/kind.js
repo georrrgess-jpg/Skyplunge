@@ -392,8 +392,15 @@ function sense(raw, c = {}) {
   return got && { where: 'screen', sure: 0.6, short: '', ...got };
 }
 
+// "Don't set a timer", "I don't want a timer": the thing is named, and it is not wanted.
+const NOT_WANTED = /^(?:(?:no|please|bob|oh|wait)[ ,]+)*(?:i )?(?:do(?:n'?t| not)|didn'?t|did not) (?:want|need|ask for|set|start|make|create|add|put|give|show|open|draw|build|run|begin)\b(?!.*\b(?:but|instead|just|want (?:a|an|the) .+ want)\b)/i;
+// "Don't cancel the timer", "I never said set a timer", "no more timers", "not a timer"; and a joke about one.
+const NOT_ONE = /^(?:(?:please|bob|oh|wait)[ ,]+)*(?:(?:i |you )?(?:do(?:n'?t| not)|never) (?:cancel|stop|touch|delete|remove|pause|reset|close|hide|said?|asked|wanted|told)\b|(?:kill|end|cancel|stop|delete|remove|get rid of) (?:the|my|that) timers?$|no (?:more|new) |not an? [\w -]+$)/i;
+const ABOUT_ONE = /\b(?:joke|story|poem|song|haiku|limerick|riddle|essay|paragraph|sentence|fact|rap|quote|e-?mail|message|text)s? (?:about|on|with|for|describing) /i;
+
 function read(t, raw, c) {
   let m;
+  if (NOT_WANTED.test(t) || NOT_ONE.test(t) || ABOUT_ONE.test(t)) return null;
   // "How many days until Christmas, on my screen": a question by its words, and a wish by where it goes.
   m = /^how (?:many days|long|much time)(?: (?:is it|is left|left|are left|do i have))? (?:until|till|til|to) (.+?),? (?:(?:and )?(?:put|show|keep|pin|have) (?:it|that|this) )?(?:up )?on (?:my|the) screen$/i.exec(t) || /^(?:show|put|display|keep)(?: me)?(?: up)? how (?:many days|long|much time)(?: (?:is|it is|there are|is left|are left|left))* (?:until|till|til|to) (.+?)(?:,? (?:up )?on (?:my|the) screen)?$/i.exec(t);
   if (m) {
@@ -422,6 +429,7 @@ function read(t, raw, c) {
   }
   if (HOLO.test(t)) return { thing: 'hologram', where: 'board', sure: 0.85 };
   if (!verb && HANDS.test(t)) return about ? { thing: 'command', where: 'program', sure: 0.8 } : null;
+  if (verb === 'add' && / to (?:my|the|this|our) (?:\w+ ){0,2}(?:presentation|power ?point|slides?|slide ?show|deck|video|recipe|game|web ?site|page|app|document|form|quiz|stream)$/i.test(t) && about) return { thing: 'command', where: 'program', sure: 0.85 };
   if (WORN.test(t)) return { thing: 'command', where: '', sure: 0.7 };
   if (/^(?:the|my|this|that) /i.test(body) && THERE.test(t) && about) return { thing: 'command', where: 'program', sure: 0.85 };
 

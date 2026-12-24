@@ -2,6 +2,8 @@
 // Holograms: what a line says, the models Bob knows by heart, what people say to them, and how one is built from the model's reply.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { build, readPart, SHAPES } = require('../src/main/holo/parse');
 const { known, MODELS } = require('../src/main/holo/models');
 const { MOLECULES } = require('../src/main/holo/molecules');
@@ -107,4 +109,10 @@ test('what the model is told is short, comes only when it is wanted, and every e
   const { parts, problems } = build('T', lines);
   assert.deepEqual(problems, []);
   assert.equal(parts.length, lines.length);
+});
+
+test('what a model says of its parts is known to the page that draws them', () => {
+  const page = ['holo.js', 'holo-body.js', 'holo-look.js', 'holo-shapes.js', 'holo-skins.js'].map((f) => fs.readFileSync(path.join(__dirname, '../src/renderer', f), 'utf8')).join('\n');
+  const said = new Set(Object.values(MODELS).flatMap((m) => m.make().rows.flatMap(([, more]) => Object.keys(more || {}))));
+  assert.deepEqual([...said].filter((k) => !new RegExp(`\\.${k}\\b`).test(page)), []); // the ring of light around the black hole once lay flat, as nothing read "faces"
 });

@@ -99,7 +99,8 @@ function understand(text, c) {
     const name = nameIn(m[1]);
     return m[1] && !name ? null : { act: 'save', name: name ? shown(name) : '' }; // "as a PDF" is no name
   }
-  if ((m = R.saveAs.exec(t))) {
+  // "Make this window full screen", "make the screen brighter": with "make" it takes the word itself.
+  if ((m = !(/^make\b/i.test(t) && !new RegExp(`\\b${ONE}\\b`, 'i').test(t)) && R.saveAs.exec(t))) {
     const name = nameIn(m[1]);
     // "Save this as budget" is about a document, unless a setup goes by that name.
     if (name && (has || /\b(?:windows|programs|apps|screens?|desktop)\b/i.test(t) || (/^(?:save|remember|keep) (?:this|that|it|everything) (?:as|for) my /i.test(t) && c.find(name, false)))) return { act: 'save', name: shown(name) };

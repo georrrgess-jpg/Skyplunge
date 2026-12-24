@@ -31,7 +31,7 @@ class WidgetSkill {
    */
   constructor(deps) {
     Object.assign(this, { now: Date.now, front: () => '', note: () => {}, gallery: () => {}, write: () => {}, roll: (n) => 1 + Math.floor(Math.random() * n), own: () => true, turn: () => 0, plans: () => false }, deps);
-    this.order = 9; // before the tasks: what stands on the screen by that name is what they mean
+    this.order = 9; this.brief = true; // before the tasks: what stands on the screen by that name is what they mean
     this.recent = null;
   }
 
@@ -127,11 +127,16 @@ class WidgetSkill {
     this.touch(id);
     return done ? 'All ticked.' : `${cap(this.name(w))} starts afresh.`;
   }
+  do_read({ id }) {
+    const left = this.store.get(id).data.items.filter((i) => !i.done).map((i) => i.text);
+    this.touch(id);
+    return left.length ? `${say(left, 12)}.` : 'There is nothing on it yet.';
+  }
   do_drop({ id, items }) {
     const names = this.store.get(id).data.items.filter((i) => items.includes(i.id)).map((i) => i.text);
     this.store.drop(id, items);
     this.touch(id);
-    return `${say(names)} ${names.length > 1 ? 'are' : 'is'} off the list.`;
+    return `Took ${say(names)} off the list.`;
   }
   do_sweep({ id }) {
     const w = this.store.get(id), done = w.data.items.filter((i) => i.done);
@@ -318,6 +323,9 @@ class WidgetSkill {
     const back = this.store.restore();
     if (back[0]) this.touch(back[0].id);
     return back.length ? 'It’s back.' : 'There’s nothing to bring back.';
+  }
+  do_noneUp() {
+    return { answer: 'There are no widgets on your screen.' };
   }
   do_hideAll() {
     this.store.hide(true);

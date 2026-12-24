@@ -1,7 +1,7 @@
 // The model itself: its parts as things in space, how they move, come apart and open.
 import * as T from '/three/three.module.min.js';
 import { shapeOf, turnOf, curveOf } from './holo-shapes.js';
-import { material, dress, shared, ringLook, swirlLook, jetLook, dots, spot } from './holo-look.js';
+import { material, dress, shared, ringLook, swirlLook, lensLook, jetLook, dots, spot } from './holo-look.js';
 
 const TAU = Math.PI * 2, AXIS = { x: new T.Vector3(1, 0, 0), y: new T.Vector3(0, 1, 0), z: new T.Vector3(0, 0, 1) };
 const keyOf = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -98,6 +98,11 @@ export class Body {
     if (p.rings || p.swirl) {
       const [from, to] = p.rings || p.swirl, m = put(new T.Mesh(new T.RingGeometry(from, to, 160, 1).rotateX(-Math.PI / 2), (p.rings ? ringLook : swirlLook)(from, to)));
       m.renderOrder = 3;
+      return;
+    }
+    if (p.faces) {
+      const r = p.size[0], m = put(new T.Mesh(new T.RingGeometry(r * 0.8, r * 1.5, 96, 3), lensLook(r)));
+      m.renderOrder = 2; // behind the near half of what goes round it
       return;
     }
     if (p.jet || p.flame) {
@@ -248,6 +253,11 @@ export class Body {
       if (beat && p.shape === 'blob') spin.scale.setScalar(1 - beat * 0.055);
       if (p.crank) this.crank(x, t, k);
     }
+  }
+
+  /** Turns what always faces whoever looks */
+  face(camera) {
+    for (const { p, spin } of this.parts) if (p.faces) spin.quaternion.copy(spin.parent.getWorldQuaternion(new T.Quaternion()).invert()).multiply(camera.quaternion);
   }
 
   /** The round and round of a crankshaft, and what hangs on it */

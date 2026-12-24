@@ -8,7 +8,8 @@ const { badge, small } = require('./plates');
 const { icon, legend, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const white = '#ffffff';
-const FREE = { free: true };
+const scaled = (at) => ({ free: true, step: at[1] - at[0] || 0 });
+const BLANK = /^(?:[-–—?]|n\/?a|n\.a\.|none|null|missing|no data)$/i; // a day without a number is a gap, not a mistake
 const n1 = (v) => Number(v.toFixed(1));
 const TIME = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|q[1-4]|week|w|day|month|year|h)[a-z]*\.?[\s'’-]*\d*$|^['’]?\d{1,4}(?:[/:.-]\d{1,4})*(?:\s?[ap]m|h)?$|^\d{1,2}\s[a-z]{3,9}$/i;
 
@@ -46,11 +47,12 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
     if (got.some(Boolean)) {
       samples.push(...got);
       rows.push({ label: it.label, sub: it.sub, icon: it.icon, color: it.color, v: got.map((g) => g?.value ?? null), from: got, group });
-    } else if (cells.length > 1 && !rows.length && !series.length) series = cells.map((c) => item(c));
+    } else if (name && cells.length && cells.every((c) => BLANK.test(c.trim()))) rows.push({ label: it.label, sub: it.sub, icon: it.icon, color: it.color, v: got.map(() => null), from: got, group });
+    else if (cells.length > 1 && !rows.length && !series.length) series = cells.map((c) => item(c));
     else if (cells.length <= 1 && (!cells[0] || cells[0] === line.trim())) group = item(line);
     else if (odd++ < 2) problems.push(`"${line.slice(0, 50)}" has no plain number in it`);
   }
-  if (!rows.length) return { about, series, rows, show: String };
+  if (!samples.some(Boolean)) return { about, series, rows: [], show: String };
   const width = Math.max(...rows.map((r) => r.v.length));
   if (!pairs && width > 1 && (across.length === width || (rows.length === 1 && !series.length) || (rows.every((r) => r.v.length === width) && series.length === width && width > rows.length && series.every((s) => TIME.test(s.label)) && !rows.some((r) => TIME.test(r.label))))) {
     // Written the other way round: a line for each series.
@@ -73,7 +75,7 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   if (!pairs && !unitOf(samples)) problems.push('the numbers have different units and cannot be compared; give all of them the same one, or draw a table');
   const base = style(samples), show = unit && samples.filter(Boolean).every((s) => !s.before && !s.after) ? (v, o) => (o?.plain && !/^[$€£¥%°]/.test(unit) ? base(v, o) : /^[$€£¥]/.test(unit) ? `${unit}${base(v, o)}` : `${base(v, o)}${/^[%°]/.test(unit) ? '' : '\u00a0'}${unit}`) : base;
   const after = unitOf(samples)?.after || (/^[$€£¥%°]/.test(unit) ? '' : unit), word = after.length > 4 ? after : ''; // too long to stand at every step of a scale
-  return { about, series, rows, show, word, percent: samples.filter(Boolean).every((s) => s.after.startsWith('%')), digits: samples.filter(Boolean).map((s) => s.digits), bare: samples.filter(Boolean).every((s) => !s.after && !s.before) };
+  return { about, series, rows, show, word, percent: samples.filter(Boolean).every((s) => s.after.startsWith('%')), samples: samples.filter(Boolean).map((s) => s.value), digits: samples.filter(Boolean).map((s) => s.digits), bare: samples.filter(Boolean).every((s) => !s.after && !s.before) };
 }
 
 const most = (rows) => Math.max(0, ...rows.flatMap((r) => r.v.filter((v) => v !== null)));
@@ -92,7 +94,7 @@ function grid(scene, { lo, hi, x, w, h, show, quiet = false, want = 5 }) {
   const it = scene.item('grid', { x, y: 0, enter: 'fade' });
   for (const v of at) {
     if (!quiet || v === 0) it.els.push(path(`M0 ${n1(Y(v))}H${n1(w)}`, { stroke: v === 0 || v === a ? t.axis : t.line, sw: v === 0 || v === a ? 1.6 : 1.2 }));
-    if (!quiet) it.els.push(text(show(v, FREE), -10, Y(v), 12.5, { a: 'end', b: 600, fill: t.soft }));
+    if (!quiet) it.els.push(text(show(v, scaled(at)), -10, Y(v), 12.5, { a: 'end', b: 600, fill: t.soft }));
   }
   return { Y, at, a, b };
 }
@@ -102,7 +104,7 @@ function scaleOf(about, show, word) {
   const named = about.y ? (about.y.toLowerCase().includes(word.toLowerCase()) ? about.y : `${about.y}, ${word}`) : word[0].toUpperCase() + word.slice(1);
   return { about: { ...about, y: named }, step: (v, o) => show(v, { ...o, plain: true }) };
 }
-const gutter = (lo, hi, show, want = 5) => Math.max(...ticks(lo, hi, want).map((v) => widthOf(show(v, FREE), 12.5, 600))) + 12;
+const gutter = (lo, hi, show, want = 5) => Math.max(...ticks(lo, hi, want).map((v, i, at) => widthOf(show(v, scaled(at)), 12.5, 600))) + 12;
 
 /** Words under the columns: all of them, on two lines, or every second or third. */
 function below(scene, labels, xs, y, pitch) {
@@ -149,6 +151,8 @@ function bars(scene, lines, head, problems, { width = 0, stacked = false, small 
   if (!d.rows.length) throw nothing('a bar chart');
   if (d.rows.length > 40) (d.rows.length = 40), problems.push('only the first 40 bars fit');
   const { rows, series, about, show } = d, n = rows.length, s = series.length;
+  // One number alone is no comparison: a bar as large as the paper says less than the figure.
+  if (n === 1 && s === 1 && !goalOf(about)) return { ...about, title: head.title, w: 300, h: tiles(scene, [{ label: rows[0].label || about.y || '', value: show(rows[0].v[0]), color: rows[0].color, icon: rows[0].icon, sub: rows[0].sub, trend: [] }], { width: 300, cols: 1 }), right: head.right };
   stacked &&= s > 1 && least(rows) >= 0;
   const time = rows.every((r) => TIME.test(r.label)), long = Math.max(...rows.map((r) => widthOf(r.label, 13.5, 700)));
   const room = width || (n * (stacked ? 1 : s) > 14 ? 780 : 660), said = /^h|horiz/.test(head.given) || head.right === true ? true : head.right === false || /^col/.test(head.given) || time ? false : null;
@@ -178,6 +182,7 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
   rows.forEach((r, i) => {
     let base = 0;
     r.v.forEach((v, k) => {
+      if (v === null && s === 1) scene.item(`v:${i}:${k}`, { x: xs[i], y: Y(0) - 13 }, [text('–', 0, 0, size, { b: 700, fill: t.soft })]);
       if (v === null || (stacked && !v)) return;
       const x = stacked ? -thick / 2 : -((thick + 2) * columns - 2) / 2 + k * (thick + 2), y = Y(stacked ? base + v : Math.max(v, 0)), h = Math.abs(Y(stacked ? base : 0) - Y(stacked ? base + v : v)), last = stacked && r.v.slice(k + 1).every((q) => !q);
       const from = Y(0);
@@ -271,32 +276,36 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
   let hi = Math.max(...all), lo = Math.min(...all);
   // Areas stand on zero. A line may start higher when all of it would lie in a thin band at the top.
   if (area || lo < 0 || lo < hi * 0.55) lo = Math.min(0, lo);
-  if (hi === lo) hi = lo + (Math.abs(lo) || 1);
+  // What never changes runs through the middle, not along the edge.
+  if (hi === lo) [lo, hi] = lo > 0 ? [0, lo * 2] : lo < 0 ? [lo * 2, 0] : [0, 1];
   const scale = scaleOf(about, show, d.word), left = gutter(lo, hi, scale.step, small ? 4 : 5), named = s > 1 && s <= 5 && !stack, latest = rows.findLast((r) => r.v.some((v) => v !== null));
   const ends = series.map((x, k) => ({ x, k, i: rows.findLastIndex((r) => r.v[k] !== null) })).filter((e) => e.i >= 0);
-  const right = named ? Math.min(170, Math.max(...ends.map((e) => Math.max(widthOf(e.x.label, 14, 800), widthOf(show(rows[e.i].v[e.k]), 13.5, 700))))) + 18 : Math.max(18, widthOf(show(latest.v[0] ?? 0), 14, 800) / 2 + 4);
+  const right = named ? Math.min(170, Math.max(...ends.map((e) => Math.max(widthOf(e.x.label, 14, 800), widthOf(show(rows[e.i].v[e.k]), 13.5, 700))))) + 28 : Math.max(18, widthOf(show(latest.v[0] ?? 0), 14, 800) / 2 + 4);
   let top = 0;
   if (s > 1 && !named) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: W, mark: stack ? 'dot' : 'line' }) + 12;
   if (scale.about.y) top += 20;
   const mark = scene.items.length, w = W - left - right;
   // Uneven years stand as far apart as they are.
-  const years = rows.map((r) => (/^\d{1,4}$/.test(r.label) ? Number(r.label) : NaN)), scaled = years.every((y, i) => Number.isFinite(y) && (!i || y > years[i - 1]));
-  const X = (i) => left + (scaled ? (years[i] - years[0]) / (years.at(-1) - years[0]) : i / (n - 1)) * w;
-  const { Y, a } = grid(scene, { lo, hi, x: left, w, h: H, show: scale.step, want: small ? 4 : 5 });
+  const years = rows.map((r) => (/^\d{1,4}$/.test(r.label) ? Number(r.label) : NaN)), apart = years.every((y, i) => Number.isFinite(y) && (!i || y > years[i - 1]));
+  const X = (i) => left + (apart ? (years[i] - years[0]) / (years.at(-1) - years[0]) : i / (n - 1)) * w;
+  const { Y, a, b: upper } = grid(scene, { lo, hi, x: left, w, h: H, show: scale.step, want: small ? 4 : 5 }), base = Y(Math.max(a, Math.min(upper, 0)));
   const xs = rows.map((_, i) => X(i));
   const order = series.map((_, k) => k);
   for (const k of stack ? order.slice().reverse() : order) {
     const hue = series[k].color ?? k, runs = [[]];
     rows.forEach((r, i) => (r.v[k] === null && !stack ? runs.at(-1).length && runs.push([]) : runs.at(-1).push([X(i), Y(stack ? sum(r, k) : r.v[k])])));
-    for (const run of runs.filter((q) => q.length)) {
+    const parts = runs.filter((q) => q.length);
+    // Over a gap goes a dotted line, so that nobody takes it for measured.
+    if (parts.length > 1) scene.item(`gap:${series[k].label}`, { enter: 'fade' }, [path(parts.slice(1).map((q, i) => `M${parts[i].at(-1).map(n1).join(' ')}L${q[0].map(n1).join(' ')}`).join(''), { stroke: t.mix(t.paper, t.colour(hue), 0.6), sw: 2, dash: '1.5 6' })]);
+    for (const run of parts) {
       const top2 = curve(run);
       if (stack) {
         const under = k ? rows.map((r, i) => [X(i), Y(sum(r, k - 1))]) : [[X(0), Y(0)], [X(n - 1), Y(0)]];
         scene.item(`a:${series[k].label}`, { enter: 'fade' }, [path(`${top2}L${curve(under.slice().reverse()).slice(1)}Z`, { fill: t.mix(t.paper, t.colour(hue), 0.82), stroke: t.paper, sw: 2 })]);
       } else {
-        if (area || s === 1) {
+        if (area || (s === 1 && parts.length === 1)) {
           const name = `under${k}`;
-          scene.item(`a:${series[k].label}`, { enter: 'fade' }, [path(`${top2}L${n1(run.at(-1)[0])} ${n1(Y(a))}L${n1(run[0][0])} ${n1(Y(a))}Z`, { fill: scene.gradient(name, [t.mix(t.paper, t.colour(hue), area ? 0.6 : 0.3), t.mix(t.paper, t.colour(hue), area ? 0.12 : 0.02)], { x2: 0, y2: 1 }) })]);
+          scene.item(`a:${series[k].label}`, { enter: 'fade' }, [path(`${top2}L${n1(run.at(-1)[0])} ${n1(base)}L${n1(run[0][0])} ${n1(base)}Z`, { fill: scene.gradient(name, [t.mix(t.paper, t.colour(hue), area ? 0.6 : 0.3), t.mix(t.paper, t.colour(hue), area ? 0.12 : 0.02)], { x2: 0, y2: 1 }) })]);
         }
         scene.item(`s:${series[k].label}`, { enter: 'draw' }, [path(top2, { stroke: t.colour(hue), sw: small ? 2.6 : 3 })]);
         if (run.length === 1) scene.item(`p:${series[k].label}`, { x: run[0][0], y: run[0][1] }, [circle(0, 0, 4, { fill: t.colour(hue) })]);
@@ -317,7 +326,7 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
     for (const e of named ? col : spots) {
       const hue = e.x.color ?? e.k;
       scene.item(`p:${e.x.label}:end`, { x: e.x0, y: e.y, enter: 'pop' }, [circle(0, 0, 5.5, { fill: t.colour(hue), stroke: t.paper, sw: 2.5 })]);
-      if (named) scene.item(`n:${e.x.label}`, { x: X(n - 1) + 14, y: e.at }, [text(ellipsis(e.x.label, 160, 14, 800), 0, -8, 14, { a: 'start', b: 800, fill: t.ink }), text(show(rows[e.i].v[e.k]), 0, 9, 13.5, { a: 'start', b: 700, fill: t.soft })]);
+      if (named) scene.item(`n:${e.x.label}`, { x: X(n - 1) + 24, y: e.at }, [rect(-11, -15, 4, 30, 2, { fill: t.colour(hue) }), Math.abs(e.at - e.y) > 6 && path(`M${n1(e.x0 - X(n - 1) - 16)} ${n1(e.y - e.at)}L-13 0`, { stroke: t.colour(hue), sw: 1.2, o: 0.55 }), text(ellipsis(e.x.label, 150, 14, 800), 0, -8, 14, { a: 'start', b: 800, fill: t.ink }), text(show(rows[e.i].v[e.k]), 0, 9, 13.5, { a: 'start', b: 700, fill: t.soft })]);
     }
     if (s === 1) {
       // The last value and the highest are what one asks for.
@@ -325,9 +334,9 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
       for (const i of new Set([last, peak])) {
         if (i !== last && Math.abs(X(i) - X(last)) < 60) continue;
         if (i !== last) scene.item('p:peak', { x: X(i), y: Y(vals[i]), enter: 'pop' }, [circle(0, 0, 5.5, { fill: t.colour(series[0].color ?? 0), stroke: t.paper, sw: 2.5 })]);
-        // At the end of a falling line there is room only on its right.
+        // At the end of a falling line there is room only on its right, and at the start the axis has its own numbers on the left.
         const falls = i === last && i > 0 && vals[i - 1] !== null && Y(vals[i]) - Y(vals[i - 1]) > 8;
-        scene.item(`v:${i}`, { x: X(i) + (falls ? Math.min(24, widthOf(show(vals[i]), 14.5, 850) / 2 + 4) : 0), y: Y(vals[i]) - 17 }, [text(show(vals[i]), 0, 0, 14.5, { b: 850, fill: t.ink })]);
+        scene.item(`v:${i}`, { x: X(i) + (falls ? Math.min(24, widthOf(show(vals[i]), 14.5, 850) / 2 + 4) : i === 0 && last > 0 ? widthOf(show(vals[i]), 14.5, 850) / 2 + 9 : 0), y: Y(vals[i]) - 17 }, [text(show(vals[i]), 0, 0, 14.5, { b: 850, fill: t.ink })]);
       }
     }
   }
@@ -349,9 +358,12 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   const several = d.rows.length > 1 && d.series.length > 1 && d.rows.some((r) => r.v.length > 1), only = several && !/^Series \d+$/.test(d.series[0].label) ? d.series[0].label || '' : '';
   if (several) problems.push(`a pie shows only the first number of each line${only ? `, “${only}”` : ''}`);
   if (only && !head.title.toLowerCase().includes(only.toLowerCase())) head = { ...head, title: head.title ? `${head.title}: ${only}` : only };
-  if (!rows.length) throw nothing('a pie');
+  if (!rows.length) throw d.rows.length ? new Error('a pie shows shares, so at least one number has to be above zero') : nothing('a pie');
   if (d.rows.length > rows.length) problems.push('a pie cannot show zero or negative numbers');
-  const total = rows.reduce((a, r) => a + r.value, 0);
+  let total = rows.reduce((a, r) => a + r.value, 0);
+  // Percentages keep the size they were given: what is missing to the whole is shown as that.
+  if (d.percent && total < 98.5 && !d.about.total) rows.push({ label: 'Other', value: 100 - total, color: 'grey' }), (total = 100);
+  if (d.percent && total > 101.5) problems.push(`these percentages add up to ${Number(total.toFixed(1))}%, so they are not shares of one whole; bars would show them truly`);
   if (rows.length > 7) {
     const sorted = rows.slice().sort((a, b) => b.value - a.value), keep = new Set(sorted.slice(0, 6)), rest = rows.filter((r) => !keep.has(r));
     rows = [...rows.filter((r) => keep.has(r)), { label: `Other (${rest.length})`, value: rest.reduce((a, r) => a + r.value, 0), color: 'grey' }];
@@ -359,22 +371,27 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   const R = small ? 78 : 132, hole = donut ? R * (small ? 0.56 : 0.61) : 0, share = (v) => (v / total) * 100;
   // All with as many decimals as it takes to tell none "0%", and "100%" only the whole.
   const least = Math.max(0, ...(d.percent ? d.digits : [])), honest = (n) => rows.every((r) => Number(share(r.value).toFixed(n)) > 0 && (rows.length === 1 || Number(share(r.value).toFixed(n)) < 100));
-  const digits = Math.max(Math.min(2, least), [0, 1, 2].find(honest) ?? 2), pct = (v) => `${share(v).toFixed(digits)}%`;
   const colour = (r, i) => (r.color === 'grey' ? t.grey : t.colour(r.color ?? i));
   const already = (d.percent && Math.abs(total - 100) < 1.5) || (d.bare && total === 100), at = (a, r) => `${n1(Math.sin(a) * r)} ${n1(-Math.cos(a) * r)}`;
+  const digits = Math.max(Math.min(2, least), [0, 1, 2].find(honest) ?? 2), pct = (v) => (already && d.percent && d.samples.includes(v) ? d.show(v) : `${share(v).toFixed(digits)}%`);
   let angle = 0;
   rows.forEach((r, i) => {
     const sweep = (r.value / total) * Math.PI * 2, a0 = angle, a1 = angle + sweep, big = sweep > Math.PI ? 1 : 0, mid = (a0 + a1) / 2;
     angle = a1;
     const whole = rows.length === 1, d2 = whole ? `M0 ${-R}A${R} ${R} 0 1 1 0 ${R}A${R} ${R} 0 1 1 0 ${-R}Z${hole ? `M0 ${-hole}A${hole} ${hole} 0 1 0 0 ${hole}A${hole} ${hole} 0 1 0 0 ${-hole}Z` : ''}` : `M${at(a0, R)}A${R} ${R} 0 ${big} 1 ${at(a1, R)}L${at(a1, hole)}${hole ? `A${hole} ${hole} 0 ${big} 0 ${at(a0, hole)}` : ''}Z`;
     const els = [path(d2, { fill: colour(r, i), stroke: t.paper, sw: whole ? 0 : 3 })], rr = hole ? (R + hole) / 2 : R * 0.66, room = small ? 0.11 : 0.055;
-    if (r.value / total >= room) els.push(text(pct(r.value), Math.sin(mid) * rr, -Math.cos(mid) * rr, small ? 12 : 15, { b: 850, fill: r.color === 'grey' ? t.ink : t.on(r.color ?? i) }));
+    if (r.value / total >= room && !(whole && hole)) els.push(text(pct(r.value), Math.sin(mid) * rr, -Math.cos(mid) * rr, small ? 12 : 15, { b: 850, fill: r.color === 'grey' ? t.ink : t.on(r.color ?? i) }));
     scene.item(`s:${r.label}`, { x: R, y: R, enter: 'pop', tip: `${r.label}: ${d.show(r.value)}${already ? '' : ` (${pct(r.value)})`}` }, els);
   });
   if (donut && !already) {
     const [name, given] = d.about.total ? (([a, b]) => (b ? [a, b] : readNumber(a) ? ['Total', a] : [a, null]))(pair(d.about.total)) : ['Total', null];
     const big = given || d.show(total), size = Math.min(small ? 22 : 32, ((hole * 1.55) / widthOf(big, 10, 850)) * 10);
     scene.item('total', { x: R, y: R }, [text(big, 0, small ? -5 : -7, size, { b: 850, fill: t.ink }), text(ellipsis(name, hole * 1.5, small ? 11.5 : 13.5, 700), 0, small ? 13 : 19, small ? 11.5 : 13.5, { b: 700, fill: t.soft })]);
+  }
+  if (donut && already && !small) {
+    // The ring would be empty: the largest share is what one looks for first.
+    const top = rows.reduce((a, r) => (r.value > a.value ? r : a));
+    scene.item('total', { x: R, y: R }, [text(pct(top.value), 0, -7, Math.min(34, ((hole * 1.5) / widthOf(pct(top.value), 10, 850)) * 10), { b: 850, fill: t.ink }), text(ellipsis(top.label, hole * 1.5, 13.5, 700), 0, 19, 13.5, { b: 700, fill: t.soft })]);
   }
   const step = small ? 25 : 34, max = width ? Math.max(90, width - R * 2 - 34 - (already ? 48 : 60)) : 230, size = small ? 13 : 15;
   const names = rows.map((r) => wrap(r.label, { max, size, weight: 750, lines: 2 })), gaps = names.map((b) => Math.max(step, b.h + 10));
@@ -393,7 +410,7 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
 function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   const t = scene.theme, d = readData(lines, problems, { pairs: true });
   const rows = d.rows.filter((r) => r.v.length >= 2 && r.v[0] !== null && r.v[1] !== null);
-  if (rows.length < 2) throw new Error('a scatter chart needs lines with two numbers, such as "| Berlin: 18, 42", and "| x: Price", "| y: Rating"');
+  if (!rows.length) throw new Error('a scatter chart needs lines with two numbers, such as "| Berlin: 18, 42", and "| x: Price", "| y: Rating"');
   if (rows.length > 150) (rows.length = 150), problems.push('only the first 150 points fit');
   const W = width || 720, H = 400, xs = rows.map((r) => r.v[0]), ys = rows.map((r) => r.v[1]), z = rows.map((r) => r.v[2]).filter((v) => v > 0);
   const range = (v) => {
@@ -413,7 +430,7 @@ function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   if (d.about.y) top += 24;
   const mark = scene.items.length, { Y } = grid(scene, { lo: y0, hi: y1, x: left, w, h: H, show: showY });
   const tx = ticks(x0, x1, 6), X = (v) => left + ((v - tx[0]) / (tx.at(-1) - tx[0])) * w;
-  scene.item('ticks', { x: 0, y: H + 18 }, tx.map((v) => text(showX(v, FREE), X(v), 0, 12.5, { b: 600, fill: t.soft })));
+  scene.item('ticks', { x: 0, y: H + 18 }, tx.map((v) => text(showX(v, scaled(tx)), X(v), 0, 12.5, { b: 600, fill: t.soft })));
   const big = Math.max(...z, 0), r = (p) => (z.length ? 6 + 20 * Math.sqrt(Math.max(p.v[2] || 0, 0) / big) : rows.length > 60 ? 4.5 : 7);
   const pts = rows.map((p) => ({ x: X(p.v[0]), y: Y(p.v[1]), r: r(p), m: p.label && rows.length <= 26 ? wrap(p.label, { max: 130, size: 13, weight: 700, lines: 2 }) : null }));
   const spots = labelSpots(pts.map((p) => ({ ...p, w: p.m?.w || 0, h: p.m?.h || 0 })), { x: left + 4, y: -4, w: w + 10, h: H });
@@ -475,8 +492,12 @@ function readFigure(line) {
     if (!m) return null;
     return { label: m[2], value: nicely(m[1]), icon: it.icon, color: it.color, trend: [], sub: it.sub };
   }
-  const it = item(name), end = item(rest), bits = list(end.label), value = bits.shift() || '';
+  const it = item(name), end = item(rest), bits = list(end.label.replace(/^([^,(]*\d[^,(]*?)\s*\(([+−–-][^(),]*\d[^(),]*)\)(?=,|$)/, '$1, $2')), value = bits.shift() || '';
   const out = { label: it.label, value: TOLD.test(value) ? nicely(value) : value, icon: it.icon || end.icon, color: it.color ?? end.color, sub: end.sub || it.sub, delta: '', trend: [] };
+  // "Revenue: 1234567 (+12%)": what stands in brackets is the change as well.
+  const change = /^([+−–↑↓▲▼-]\s?\D{0,3}\d(?:.{0,10}$|[^\s,]*))(?:[\s,]+(.*))?$/.exec(out.sub || '');
+  if (change) bits.push(change[1]), (out.sub = change[2]);
+  if (/^[^\d.,]{0,3}\d{5,}(?:\.\d+)?\D{0,12}$/.test(out.value)) out.value = out.value.replace(/\d+/, (n) => Number(n).toLocaleString('en-US'));
   for (const b of bits) {
     const numbers = b.split(/[\s;/]+/).map((v) => readNumber(v)?.value);
     if (/^[+−–↑↓▲▼-]/.test(b) && !out.delta) out.delta = b.replace(/^[↑▲]\s*/, '+').replace(/^[↓▼–−-]\s*/, '−');
@@ -495,7 +516,7 @@ function tiles(scene, all, { width, cols, plain = false, gap = 14 }) {
   const t = scene.theme, w = (width - gap * (cols - 1)) / cols, rest = all.length % cols, full = all.length - rest;
   const m = all.map((f) => ({ f, label: wrap(f.label, { max: w - 40, size: 14, weight: 700, lines: 2 }), sub: f.sub ? wrap(f.sub, { max: w - 40, size: 12.5, weight: 600, lines: 2 }) : null }));
   const labels = Math.max(...m.map((q) => q.label.h)), some = (key) => m.some((q) => (key === 'sub' ? q.sub : key === 'trend' ? q.f.trend.length > 1 : q.f[key]));
-  const icons = m.some((q) => q.f.icon) ? 48 : 0, trend = some('trend') ? 46 : 0, line = some('delta') || some('sub') ? 24 : 0, subs = Math.max(0, ...m.map((q) => q.sub?.h || 0)), under = some('delta') && some('sub') ? 24 + subs : some('sub') ? subs + 6 : line;
+  const icons = m.some((q) => q.f.icon) ? 48 : 0, trend = some('trend') ? 46 : 0, line = some('delta') || some('sub') ? 26 : 0, subs = Math.max(0, ...m.map((q) => q.sub?.h || 0)), under = some('delta') && some('sub') ? 24 + subs : some('sub') ? subs + 6 : line;
   const size = Math.min(34, ...m.map((q) => ((w - 36) / widthOf(q.f.value || '0', 10, 850)) * 10)), h = 18 + icons + size * 1.15 + 6 + labels + under + trend + 16;
   m.forEach((q, i) => {
     // A last row that is not full shares the width, so that no corner stays empty.
@@ -511,9 +532,10 @@ function tiles(scene, all, { width, cols, plain = false, gap = 14 }) {
     els.push(...words(q.label, 18, at + q.label.h / 2, { a: 'start', fill: t.soft }));
     at += labels + 6;
     if (f.delta) {
-      const down = f.delta.startsWith('−'), c = down === LESS.test(f.label) ? t.good : t.bad, dw = widthOf(f.delta.replace(/^[+−]/, ''), 14, 800);
-      els.push(path(down ? `M20 ${n1(at + 6)}l4.5 6.5l4.5 -6.5Z` : `M20 ${n1(at + 12.5)}l4.5 -6.5l4.5 6.5Z`, { fill: c, stroke: c, sw: 1.6 }), text(f.delta.replace(/^[+−]/, ''), 36, at + 9, 14, { a: 'start', b: 800, fill: c }));
-      if (q.sub && q.sub.lines.length === 1 && 46 + dw + q.sub.w < own - 14 && under > 24) els.push(text(q.sub.lines[0], 44 + dw, at + 9, 12.5, { a: 'start', b: 600, fill: t.soft })), (q.said = true);
+      // On a pill, so that good and bad news stand out before anything is read. No change is neither.
+      const same = readNumber(f.delta.replace('−', '-'))?.value === 0, said = f.delta.replace(/^[+−]\s*/, ''), down = f.delta.startsWith('−'), c = same ? t.soft : down === LESS.test(f.label) ? t.good : t.bad, dx = same ? 0 : 14, dw = widthOf(said, 13.5, 800);
+      els.push(rect(18, at - 2, dw + dx + 18, 23, 11.5, { fill: t.mix(t.card, c, 0.14) }), !same && path(down ? `M27 ${n1(at + 6.5)}l4 5.8l4 -5.8Z` : `M27 ${n1(at + 12.3)}l4 -5.8l4 5.8Z`, { fill: c, stroke: c, sw: 1.6 }), text(said, 27 + dx, at + 9.5, 13.5, { a: 'start', b: 800, fill: c }));
+      if (q.sub && q.sub.lines.length === 1 && 46 + dx + dw + q.sub.w < own - 14 && under > 24) els.push(text(q.sub.lines[0], 44 + dx + dw, at + 9.5, 12.5, { a: 'start', b: 600, fill: t.soft })), (q.said = true);
       at += 24;
     }
     if (q.sub && !q.said) els.push(...words(q.sub, 18, at + q.sub.h / 2, { a: 'start', fill: t.soft }));

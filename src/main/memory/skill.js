@@ -29,7 +29,7 @@ function toKeep(t) {
 const REMEMBER_LAST = /^(.{8,}?)[,.;]+ (?:please )?(?:remember|keep) (?:that|this)(?: in mind)?$/i;
 // "Remember to buy milk" is a task, "remember this page" is about the screen, "remember when we..." is talk.
 const OTHER = /^(?:to|when|how|what|where|who|which|why|whether|if|the (?:last|next|first)|me|it|this|these|those|here|there|he|she|they|you|your|(?:i|we) (?:said|told|asked|mentioned|was|were))\b/i;
-const HAS_VERB = /\b(?:park|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
+const HAS_VERB = /\b(?:park|parked|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
 const ABOUT_THEM = /^(?:i|i'm|i've|i'd|we|we're|my|our|call me|always|never)\b/i;
 // An order hidden in the sentence, or something that takes a clock and not a memory.
 const ORDER = /(?:\band\b|\bthen\b|,|\bso\b)\s+(?:then |please |also |now )*(?:open|send|e-?mail|write|call (?!me\b)|make|create|put|add|book|find|search|remind|set|tell|show|start|close|play|draw|move|delete|print|message|reply|schedule|order|buy|check)\b/i;
@@ -54,6 +54,10 @@ const ASKS = [
   [/^where do i (live|work)$/, (m) => `i ${m[1]}`],
   [/^where do (?:the |my )?(.+?) (?:go|belong)$/, (m) => `place ${m[1]}`],
 ];
+// "Where's the spare key?" An answer only when they have told him so, in one plain fact. See recall().
+const QUESTION = /^(?:(?:do you (?:know|remember) |remind me |tell me )(?=who|where|when|how))?(who(?:'s| is)|where(?:'s| is| are| did i (?:say|tell you|put|leave|park))|when (?:does|do|is|did i say)|how do i (?:take|like|have)) (?:(?:the|my|our) )?(?!(?:it|this|that|he|she|they|you|here|there)\b)([\p{L}\d][\p{L}\d' -]{1,50}?)(?: (?:is|was|are|were|again|run out|runs out|end|expire|start|finish))*$/u;
+const PLACED = /\b(?:in|on|at|under|behind|by|beside|next to|inside|with|above|below|near)\b/i;
+const DATED = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|20\d\d|\d{1,2}(?::\d\d)? ?[ap]m|at \d|the \d{1,2}(?:st|nd|rd|th))\b/i;
 const canon = (w) => (CANON.get(w) || w).replace(/\b(favo|colo)r/g, '$1ur');
 
 const list = (texts) => texts.map((t) => toYou(t)).join('. ').replace(/(^|\. )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
@@ -73,6 +77,8 @@ function understand(text) {
   if (m && !OTHER.test(m[2])) return { act: 'forget', text: m[2], some: /about/.test(m[1] || ''), plainly: !!m[1] };
   const low = lower(t);
   for (const [re, slot] of ASKS) if ((m = re.exec(low))) return { act: 'ask', slot: slot(m) };
+  m = QUESTION.exec(low);
+  if (m) return { act: 'recall', text: m[2], how: m[1].split(/[' ]/)[0] };
   const plain = toKeep(t);
   const last = !plain && REMEMBER_LAST.exec(t);
   m = plain ? [t, 'that', plain] : !last && REMEMBER.exec(t);
@@ -120,6 +126,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
   };
 
   return {
+    brief: true, // see Session.knows()
     order: 15, // before the jobs, which also know a "forget what you learned"
     changed,
     match(text, { wasAsked = false } = {}) {
@@ -163,6 +170,11 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
         if (!items.length) return routines?.list?.length ? null : does('Nothing yet. Tell me things like “remember that Dana is my manager”.');
         const some = items.slice(-5).reverse();
         return does(`${list(some.map((f) => f.text))}.${items.length > 5 ? ` And ${items.length - 5} more. Say “show me your memory” to see them all.` : ''}`);
+      }
+      if (act === 'recall') {
+        const said = want.text.replace(/^(?:the |my )/, ''), all = terms(said).length ? memory.meant(said) : [];
+        const fits = all.filter(({ text: f }) => (want.how === 'where' ? PLACED.test(f) : want.how === 'when' ? DATED.test(f) : want.how === 'who' ? lower(f).startsWith(`${said} is `) || lower(f).endsWith(` is ${said}`) : /^i\b/i.test(f)));
+        return fits.length === 1 && fits.length === all.length ? does(`${cap(toYou(fits[0].text))}.`) : null;
       }
       if (act === 'about') {
         // Only what bears their name: what else there is to know about it, the model says.

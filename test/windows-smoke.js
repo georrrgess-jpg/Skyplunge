@@ -279,6 +279,10 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       check('and the sound comes back', system.getVolume() && !system.getVolume().muted);
       if (loud) system.setVolume(loud.level);
     }
+    // A machine on GitHub has no battery. The lock is only looked for: a locked screen would end the rest of this test.
+    const charge = system.battery();
+    check('reads the battery, or that there is none', charge && (charge.none || (charge.level >= 0 && charge.level <= 100)), JSON.stringify(charge));
+    check('finds the lock of Windows', (() => { try { return !!require('koffi').load('user32.dll').func('bool __stdcall LockWorkStation()'); } catch { return false; } })());
     const bright = () => parseInt(powershell('(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness'), 10);
     const lit = bright();
     if (Number.isNaN(lit)) console.log('SKIP  brightness  (this screen does not take it from Windows)');

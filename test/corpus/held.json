@@ -450,7 +450,7 @@
     ["Discord among friends.","model"],
     ["Signal lost.","model"],
     ["Calculator is broken.","model"],
-    ["Wait.","model"],
+    ["Wait.","chat"],
     ["Maybe.","model"],
     ["The one on the left.","model"],
     ["That's it for today.","model"],

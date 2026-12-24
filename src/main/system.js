@@ -101,4 +101,31 @@ function setBrightness({ level, by }) {
   return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 6000 }, (err, out) => resolve(err || !/^\d+/.test(out.trim()) ? false : Number(out.trim()))));
 }
 
-module.exports = { setVolume, setMuted, getVolume, setBrightness };
+/** As Windows+L does, which cannot be pressed by a program. @returns whether it was done */
+function lock() {
+  try {
+    return isWin && !!require('koffi').load('user32.dll').func('bool __stdcall LockWorkStation()')();
+  } catch {
+    return false;
+  }
+}
+
+/** @returns { level, charging, minutes } or { none: true }, or null when it can't be told */
+function battery() {
+  if (!isWin) return null;
+  try {
+    const raw = Buffer.alloc(12);
+    if (!require('koffi').load('kernel32.dll').func('bool __stdcall GetSystemPowerStatus(void *status)')(raw)) return null;
+    return power(raw);
+  } catch {
+    return null;
+  }
+}
+/** SYSTEM_POWER_STATUS: on mains, flags, percent, and the seconds left in four bytes; 255 and -1 mean unknown. */
+function power(raw) {
+  const [mains, flag, level] = raw, left = raw.readInt32LE(4);
+  if (flag !== 255 && flag & 128) return { none: true };
+  return level > 100 ? null : { level, charging: mains === 1 && level < 100, minutes: left > 0 ? Math.round(left / 60) : 0 };
+}
+
+module.exports = { setVolume, setMuted, getVolume, setBrightness, lock, battery, power };

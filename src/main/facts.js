@@ -294,7 +294,7 @@ function chance(t) {
     const [a, b] = [roll(6), roll(6)];
     return { answer: `${a} and ${b}, that’s ${a + b}.`, about: 'dice', mood: 'happy' };
   }
-  const m = new RegExp(`^(?:pick|choose|give me|say|tell me|think of) (?:a|any|me a) (?:random )?number (?:between|from) (${NUMBER}) (?:and|to) (${NUMBER})$`, 'i').exec(t);
+  const m = new RegExp(`^(?:(?:pick|choose|give me|say|tell me|think of) (?:a|any|me a) (?:random )?|(?:a )?random )number (?:between|from) (${NUMBER}) (?:and|to) (${NUMBER})$`, 'i').exec(t);
   const [a, b] = m ? [amount(m[1]), amount(m[2])] : [];
   return m && Number.isInteger(a) && Number.isInteger(b) && a < b ? { answer: `${a + roll(b - a + 1) - 1}.`, about: 'number', mood: 'happy' } : null;
 }

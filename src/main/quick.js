@@ -3,32 +3,36 @@
 // test for which other questions can skip the screen.
 
 const { figures } = require('./language');
-const { confides, reacts, waits, orders, ANYBODY, WONDER } = require('./sense/talk');
+const { confides, reacts, waits, orders, ANYBODY, WONDER, HOLDS_ON } = require('./sense/talk');
 const { sense } = require('./sense/kind');
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-const NAMES = "(?:bob|buddy|there|man|mate|friend|skydive|bobby)";
+const NAMES = "(?:bob|buddy|there|man|mate|friend|skydive|bobby|pal|dude|bro|love|dear|my friend)";
 const TALK = [
   [new RegExp(`^(?:hi|hey|hello|hiya|howdy|yo|heya|what's up|whats up|sup|good (?:day|evening|afternoon))(?:[ ,]+${NAMES})*$`, 'i'), ['Hey! What can I do for you?', 'Hi there! What are we doing today?', 'Hey, good to see you! What’s first?'], 'wave'],
-  [new RegExp(`^good morning(?:[ ,]+${NAMES})*$`, 'i'), ['Good morning! Ready when you are.'], 'wave'],
+  [new RegExp(`^(?:good )?morning(?:[ ,]+(?:to you|${NAMES}))*$`, 'i'), ['Good morning! Ready when you are.'], 'wave'],
   [new RegExp(`^(?:(?:hi|hey|hello)[ ,]+(?:${NAMES}[ ,]+)?)?(?:how are you(?: doing)?(?: today)?|how's it going|how are things|you good)(?:[ ,]+${NAMES})?$`, 'i'), ['Doing well, thanks! What’s next?', 'Very well, thank you. What can I take off your hands?'], 'happy'],
-  [new RegExp(`^(?:thanks|thank you|cheers|thanks a lot|thank you so much|nice one|good job|well done|great job|awesome,? thanks?)(?:[ ,]+(?:so much|${NAMES}))*$`, 'i'), ['Anytime!', 'You got it!', 'Happy to help!'], 'happy', true],
-  [/^(?:who are you|what are you|what's your name|introduce yourself)$/i, ['I’m Bob! I live at the top of your screen, and I can run your PC while you talk to me.'], 'wave'],
-  [/^(?:what can you do|what do you do|help|how can you help(?: me)?)$/i, ['I can work in your documents, spreadsheets, email, browser and code, look things up, and carry a whole job through from start to finish. Just tell me what you need.'], 'happy'],
-  [/^(?:are you there|you there|can you hear me|are you listening)$/i, ['Loud and clear!', 'Right here!'], 'wave'],
-  [new RegExp(`^(?:good night|goodnight|bye|goodbye|see you(?: later)?|see ya)(?:[ ,]+${NAMES})*$`, 'i'), ['See you soon!'], 'wave'],
+  [new RegExp(`^(?:thanks|thank you|cheers|ta|ta very much|(?:thanks|cheers) very much|good (?:boy|lad|bot)|thanks a (?:lot|bunch|million)|thank you so much|many thanks|much appreciated|nice one|good job|well done|great job|awesome,? thanks?|(?:you're|you are) (?:the best|a star|a legend|a lifesaver|amazing|awesome|brilliant|great|so helpful))(?:[ ,]+(?:so much|${NAMES}))*$`, 'i'), ['Anytime!', 'You got it!', 'Happy to help!'], 'happy', true],
+  [/^(?:who are you|what are you|what are you called|what's your name|introduce yourself)$/i, ['I’m Bob! I live at the top of your screen, and I can run your PC while you talk to me.'], 'wave'],
+  [/^(?:are you (?:a )?(?:robot|human|person|real(?: person)?|(?:an )?ai|machine|alive)|are you an ai)$/i, ['I’m software, not a person. I’m Bob, and I live at the top of your screen.'], 'happy'],
+  [/^(?:(?:i'm |i am |so |very )?sorry(?: about that)?|my (?:bad|mistake)|oops|whoops)$/i, ['No problem at all.'], 'happy'],
+  [/^(?:(?:actually|no|oh)[ ,]+)*(?:don't|do not) worry(?: about (?:it|that))?$/i, ['Okay.'], 'happy', false, true],
+  [/^(?:(?:no|nah|nope)[ ,]+)?(?:no,? thanks|no thank you|nothing(?:,? (?:thanks|never ?mind))?|(?:it'?s|that'?s|i'?m) (?:fine|okay|ok|all right|alright|good)(?: thanks)?|leave it)$/i, ['Okay.'], 'happy', false, true],
+  [/^(?:what (?:else )?(?:things )?can i ask(?: you)?(?: to do| for)?|what can you (?:do|help(?: me)? with)(?: for me)?|what do you do|help(?: me)?|how can you help(?: me)?|what are you able to do)$/i, ['I can work in your documents, spreadsheets, email, browser and code, look things up, and carry a whole job through from start to finish. Just tell me what you need.'], 'happy'],
+  [/^(?:are you there|you there|can you hear me|are you (?:still )?(?:there|listening|awake|on|working)|(?:do|did) you hear me)$/i, ['Loud and clear!', 'Right here!'], 'wave'],
+  [new RegExp(`^(?:good night|goodnight|night night|night|bye|bye bye|goodbye|see you(?: later)?|see ya)(?:[ ,]+${NAMES})*$`, 'i'), ['See you soon!'], 'wave'],
 ];
 const WAITING = ['Take your time.', 'No rush.'], PLEASED = ['Glad you like it.', 'Good to hear.'];
 /** Lines worth learning to say before they are needed. */
 const LINES = [...TALK.flatMap((t) => t[1]), ...WAITING, ...PLEASED];
 
 /** @param recent true when Bob just did something; "thanks" is only for him then */
-function smallTalk(text, { recent = true } = {}) {
+function smallTalk(text, { recent = true, busy = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:hey |hi |ok |okay )?bob[,.!]+\s*(?=\w)/i, '');
   if (/^(?:hey |hi |ok |okay )?bob$/i.test(t)) return { answer: pick(TALK[0][1]), mood: 'wave' };
-  for (const [re, answers, mood, afterwards] of TALK) if (re.test(t)) return afterwards && !recent ? null : { answer: pick(answers), mood };
-  if (waits(t)) return { answer: pick(WAITING), mood: 'wave' };
+  for (const [re, answers, mood, afterwards, idle] of TALK) if (re.test(t) && !(idle && busy)) return afterwards && !recent ? null : { answer: pick(answers), mood };
+  if (waits(t) || (!busy && HOLDS_ON.test(t))) return { answer: pick(WAITING), mood: 'wave' };
   if (recent && reacts(t)) return { answer: pick(PLEASED), mood: 'happy' };
   return null;
 }
@@ -80,6 +84,7 @@ function calculate(s) {
 }
 
 function sums(text) {
+  text = text.trim().replace(/^(?:can you )?(?:divide|split) (?:[£$€])?(\S.*?)(?: (?:pounds|dollars|euros|quid|bucks))? (?:by|between|among) ([\w -]+?)(?: (?:people|persons|friends|of us|ways|kids|children))?[?.!\s]*$/i, (all, a, b) => (/^(?:(?:£|\$|€)?\d[\d,.]*|[a-z -]+)$/i.test(a) ? `what is ${a} divided by ${b}` : all)).replace(/^multiply (.+) by (.+)$/i, 'what is $1 times $2').replace(/^add (\d[\d.,]*) (?:and|to) (\d[\d.,]*)$/i, 'what is $1 plus $2');
   const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(text.trim().replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, ''));
   if (!m || !/\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|half|hundred)\b/i.test(m[1])) return null;
   // "555-1234", "9/11" and "one and two" are not sums. It takes a word, a sign that means nothing else, or spaces.
@@ -111,7 +116,8 @@ const WEATHER = new RegExp(
     "^(?:what(?:'s| is| will)|how(?:'s| is)|tell me|check|get|give me|show me)(?: the| me the)? (?:weather|temperature|temp|forecast)(?: forecast)?(?: be)?(?: like| looking| going to be| doing)*",
     '^(?:the )?(?:weather|forecast)(?: forecast)?',
     "^(?:is it|will it(?: be)?|is it going to(?: be)?)(?: be)? (?:rain(?:ing|y)?|snow(?:ing|y)?|cold|hot|warm|sunny|windy|nice)",
-    "^(?:do|will|should) i (?:need|bring|take|wear|get)(?: an| a| my)? (?:umbrella|jacket|coat|sunscreen)",
+    "^(?:what(?:'s| is| will)|how(?:'s| is)) it (?:be )?(?:like |looking )?(?:outside|outdoors|out(?: there)?)(?![\\w ]*\\b(?:of|for|with|on the)\\b)",
+    "^(?:do|will|should) i (?:need|bring|take|wear|get)(?: an| a| my)? (?:umbrella|brolly|jacket|coat|sunscreen)",
     '^how (?:hot|cold|warm) (?:is it|will it be|is it going to be)',
   ].join('|'),
   'i',
@@ -144,7 +150,7 @@ function weatherQuestion(text, { forBob = true } = {}) {
     if (/^(?:here|my (?:area|city|town|location)|outside|town)$/i.test(place)) place = '';
     if (place && /^(?:the|my|this|that|your|our|his|her|a) /i.test(p[1])) return null; // "in the fridge"
   }
-  const about = /rain|umbrella/i.test(m[0]) ? 'rain' : /snow/i.test(m[0]) ? 'snow' : /jacket|coat|cold|hot|warm|temp/i.test(m[0]) ? 'temperature' : 'all';
+  const about = /rain|umbrella|brolly/i.test(m[0]) ? 'rain' : /snow/i.test(m[0]) ? 'snow' : /jacket|coat|cold|hot|warm|temp/i.test(m[0]) ? 'temperature' : 'all';
   return { place, when, about };
 }
 

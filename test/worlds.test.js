@@ -129,3 +129,12 @@ test('a diagram alone is in the world of its topic, but charts and paper stay pl
   assert.equal(render('timeline Space race', lines, { still: true }).scene.paper, '#ffffff');
   assert.equal(render('bar Rockets in space', ['A: 3', 'B: 5'], {}).scene.paper, '#ffffff');
 });
+
+test('words of everyday explanations have a picture that suits them', () => {
+  const words = 'Hunger,Anger,Horizon,Earn,Einstein,Habit,Evolution,Colony,Census,Clergy,Compiler,Gradient,Backup,Friction,Resistor,Eclipse,Erosion,Penalty,Sprint,Chord,Theorem,Grammar,Median,Witness,Prison'.split(',');
+  assert.deepEqual(words.filter((w) => /^solid/.test(pics.pictureOf(w))), []);
+  // "The Bastille falls" is not a falling sales chart.
+  assert.equal(pics.pictureOf('Robespierre falls', null, 'history'), 'ruin');
+  const f = told('Colours', '# table Blue or red\n: Blue, Red\nWavelength: short, long\nScattering: strong, weak').frame(0, {});
+  assert.ok(!all(f).some((e) => e.t === 'text' && /^:/.test(e.v)), 'the colon of the heading line is not a word');
+});

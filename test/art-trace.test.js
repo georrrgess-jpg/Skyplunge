@@ -216,3 +216,12 @@ test('the frame of a selection is not taken for a line of his', async () => {
   const anyway = await drive({ seen: async () => [75, 77, 80], trust: true });
   assert.equal(anyway.cut, '');
 });
+
+test('the hand goes on to the nearest line, and does not lift where two lines meet', () => {
+  const lines = [[100, 100, 200, 100], [700, 500, 800, 500], [200, 100, 200, 200], [810, 400, 803, 500], [200, 300, 200, 204]].map((pts) => ({ pts }));
+  const p = hand.plan({ kind: 'photo', width: 900, height: 600, strokes: [] }, { x: 0, y: 0, w: 912, h: 612 }, { lines: { kind: 'lines', strokes: lines } }), [{ lines: drawn, ms }] = p.steps;
+  assert.equal(drawn.length, 2, 'five lines in two strokes');
+  assert.ok(drawn.flat().length >= 8 && ms.every((v) => v > 130));
+  assert.equal(p.left, 0);
+  assert.ok(Math.abs(p.ms - 700 - ms.reduce((a, b) => a + b, 0)) <= 1);
+});

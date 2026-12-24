@@ -128,6 +128,7 @@ function musicSkill({ music, playlists, talk, agent, readClip, widget = () => fa
 
   return {
     order: 47,
+    brief: true,
     match(text, { running, wasAsked } = {}) {
       const said = clean(text);
       const w = wish(said, known);

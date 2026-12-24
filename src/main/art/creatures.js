@@ -2,7 +2,7 @@
 // Animals, each built the way a book illustrator would: a few clean volumes,
 // a clear outline and a face with life in it. 100 units high, feet at 0,0.
 const C = require('./colour');
-const { fourLegs, FEET, walking } = require('./animals');
+const { fourLegs, FEET, walking, locks } = require('./animals');
 const { WILD } = require('./wildlife');
 const { smooth, oval, f } = require('./pic');
 
@@ -175,10 +175,9 @@ const PETS = {
   panda: [ '#fbf8f2', () => ({ ears: 'round', earColour: '#34303c', inner: '#4a4553', legs: '#34303c', feet: '#34303c', noseSize: 1.2, pale: '#ffffff', wide: 1.08, belly: false, marks: (s) => s.path('#34303c', smooth([-30, -58, 0, -54, 30, -58, 30, -38, 0, -34, -30, -38], true), { bare: true }), face: (s) => s.both(() => s.turn(-24, -11, -68, () => s.oval('#34303c', -11, -68, 6.6, 8.6, { bare: true }))), eye: 3.6 }) ],
   koala: [ '#a3a9b5', () => ({ ears: 'big', inner: '#f0dfe0', nose: '#3a3542', noseSize: 2.2, pale: '#eceaf0', wide: 1.04 }) ],
   lion: [ '#eab35a', (c) => ({ ears: 'round', tail: 'lion', tip: '#a5552a', noseSize: 1.3, pale: '#fff0d2', behind: (s) => {
-    const n = [];
-    for (let i = 0; i < 36; i++) { const a = (i / 36) * 6.283, r = i % 2 ? 43 : 35; n.push(Math.cos(a) * r, -69 + Math.sin(a) * r * 0.98); }
-    s.blob('#a5552a', n, { tight: 0.8 });
-    s.blob('#c9733a', n.map((v, i) => (i % 2 ? -69 + (v + 69) * 0.82 : v * 0.82)), { tight: 0.8, bare: true });
+    s.path('#8f4522', locks(0, -66, 38, 39, 17, 11));
+    s.path('#b9622f', locks(0, -67, 33, 33, 15, 9, 0.5), { bare: true });
+    s.path('#d98a42', locks(0, -68, 28, 27, 13, 8), { bare: true });
   }, iris: '#8a5a22', face: (s) => s.path(C.lit(c, 0.3), smooth([0, -90, 6, -80, 5, -64, 0, -58, -5, -64, -6, -80], true), { bare: true }) }) ],
   tiger: [ '#f08a35', (c) => ({ ears: 'round', tail: 'cat', pale: '#fff5e6', whiskers: true, nose: '#e07c86', noseSize: 1.3, marks: stripes('#352733'), iris: '#e6b93d', face: (s) => { s.both(() => s.path('#fff5e6', smooth([-27, -64, -16, -64, -8, -58, -6, -46, -26, -48], true), { bare: true })); brow('#352733')(s); } }) ],
   mouse: [ '#b9b4bd', () => ({ ears: 'big', tail: 'cat', tailColour: '#e7a6ab', nose: '#e58a98', whiskers: true, noseSize: 0.9 }) ],
