@@ -88,6 +88,7 @@ export function riskOf(question, given = '') {
     out: 'Other people will see this',
     plain: /^run\b/i.test(question) ? 'This runs a command on your PC' : 'I need your okay',
   }[kind];
+  if (/keep going\?$/i.test(question)) return { kind: 'money', text: 'You’ve reached your limit', yes: 'Yes, keep going' };
   const verb = VERB.exec(question)?.[1].toLowerCase();
   return { kind, text, yes: verb ? `Yes, ${verb}${['run'].includes(verb) ? ' it' : ''}` : 'Yes, do it' };
 }

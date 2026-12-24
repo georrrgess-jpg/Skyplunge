@@ -13,7 +13,7 @@ const lower = (s) => (/^.\p{Lu}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.sl
 const times = (n) => (n === 1 ? 'done once' : `done ${n} times`);
 
 export async function mount(el, { call, on, ui }) {
-  const { h, icon, head, group, row, button, empty, toast } = ui;
+  const { h, icon, head, group, notes, row, button, empty, toast } = ui;
   const open = new Set(), editing = new Set(), filled = new Map(); // what the user has unfolded and typed stays as it is when the list changes
   let state = await call('list');
 
@@ -141,10 +141,10 @@ export async function mount(el, { call, on, ui }) {
     if (state.skills.length) parts.push(h('h2', { class: 'h2' }, 'What I can do for you'), ...state.skills.map(skillCard));
     else if (!state.draft && !state.watching) parts.push(group('', empty('You haven’t taught me anything yet', 'Say “let me teach you my weekly invoice”, do it once, and say “that’s it”. I ask what changes from time to time, and that is all.', { mark: icon(...ICONS.teach) })));
     if (state.ready.length) parts.push(group('Ready to use', state.ready.map((r) => row({ mark: icon(...ICONS[SIGNS[r.name.toLowerCase()] || 'spark']), title: r.name, sub: r.about, acts: [button('Add', () => attempt(() => call('add', r.name), `Added. Say “${lower(r.name)}”.`))] }))));
-    parts.push(group('Good to know',
-      row({ mark: icon(...ICONS.lock), title: 'Kept on this PC', sub: `In one file and nowhere else: ${state.file}. Passwords are never in it.` }),
-      row({ mark: icon(...ICONS.cloud), title: 'What goes to OpenAI', sub: 'Most steps run here, for free. Only where a screen differs from what you showed does a picture of it go there, with the steps, as with any other request.' }),
-      row({ mark: icon(...ICONS.shield), title: 'I still ask first', sub: 'Before sending, buying and deleting, unless you switched that off in the settings.' })));
+    parts.push(notes('Good to know', [
+      [icon(...ICONS.lock), 'Kept on this PC', 'In one file and nowhere else. Passwords are never in it.'],
+      [icon(...ICONS.cloud), 'What goes to OpenAI', 'Most steps run here, for free. Only where a screen differs from what you showed does a picture of it go there, with the steps, as with any other request.'],
+      [icon(...ICONS.shield), 'I still ask first', 'Before sending, buying and deleting, unless you switched that off in the settings.']]));
     el.replaceChildren(...parts);
     if (at) [...el.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === at)?.focus();
   }

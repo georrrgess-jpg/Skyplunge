@@ -247,6 +247,10 @@ function renderActs(all) {
   return now.length > 0;
 }
 
+/** A list that goes on below fades out there, so that a line cut in half does not look like a mistake. */
+const fade = (box) => box.classList.toggle('more-below', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
+for (const box of [caption, $('palette')]) box.onscroll = () => fade(box);
+
 let shutTimer;
 function render() {
   const now = performance.now();
@@ -328,6 +332,7 @@ function render() {
   if (open) $('drawerIn').style.width = `${w}px`;
   size = { w, h: open ? Math.min($('drawerIn').offsetHeight, innerHeight - 100) : 0 };
   island.style.setProperty('--h', `${size.h}px`);
+  if (open) for (const id of ['caption', 'palette']) if (blocks[id]) fade($(id));
 
   bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state === 'soon' ? 'ready' : state);
   thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });

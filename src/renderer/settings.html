@@ -26,7 +26,7 @@
           <input class="input" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI API key">
           <button class="btn main" id="saveKey">Save key</button>
         </div>
-        <p class="note" id="keyNote" role="status">Encrypted on this PC and sent only to OpenAI. <button type="button" class="link" id="getKey">Get a key</button></p>
+        <p class="note" id="keyNote" role="status"><span id="keySaid">Encrypted on this PC and sent only to OpenAI.</span> <button type="button" class="link" id="getKey">Get a key</button><button type="button" class="link" id="dropKey" hidden>Remove my key</button></p>
       </form>
     </section>
 
@@ -103,8 +103,8 @@
     <section id="s-weather">
       <h2>Weather</h2>
       <div class="card">
-        <label class="line" data-find="city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button>.</small></span>
-          <input class="input" id="town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
+        <label class="line" for="town" data-find="city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button>.</small></span>
+          <input class="input" id="town" aria-label="Your town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
         <div class="line" data-find="celsius fahrenheit units degrees"><span>Temperature</span>
           <div class="seg" id="units" role="radiogroup" aria-label="Temperature"><button data-v="auto">Automatic</button><button data-v="c">°C</button><button data-v="f">°F</button></div></div>
         <p class="note aside" data-find="scores sports team news money currency rates privacy">Ask me for scores, the news or what your money is worth abroad as well. ESPN learns only which team or league you ask about, the BBC which headlines, and exchange rates come as one whole list. Your teams stand on the Memory page.</p>

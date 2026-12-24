@@ -12,7 +12,7 @@ const ICONS = {
 };
 
 export async function mount(el, { call, on, ui }) {
-  const { h, icon, head, group, row, button, toggle, toast } = ui;
+  const { h, icon, head, group, notes, row, button, toggle, toast } = ui;
   let state = await call('state');
   const unfolded = new Set(); // apps whose tools are shown
   const cards = { mail: h('div'), calendar: h('div'), apps: h('div') };
@@ -258,10 +258,10 @@ export async function mount(el, { call, on, ui }) {
     group('Mail', cards.mail),
     group('Calendar', cards.calendar),
     group('More apps', cards.apps),
-    group('Good to know',
-      row({ mark: icon(...ICONS.lock), title: 'Kept on this PC', sub: 'App passwords, sign-ins and private addresses are encrypted with your Windows account. Your mails and events are not stored; I fetch them when you ask.' }),
-      row({ mark: icon(...ICONS.cloud), title: 'What goes to OpenAI', sub: 'Only what a request is about: the mails or events it needs, and what I read aloud in my natural voice. “What’s on today” and “any new mail” are answered on this PC.' }),
-      row({ mark: icon(...ICONS.shield), title: 'I ask first', sub: 'Before I send a mail, invite somebody, delete an event, or let an app change something. I name the recipient and the subject.' })),
+    notes('Good to know', [
+      [icon(...ICONS.lock), 'Kept on this PC', 'App passwords, sign-ins and private addresses are encrypted with your Windows account. Your mails and events are not stored; I fetch them when you ask.'],
+      [icon(...ICONS.cloud), 'What goes to OpenAI', 'Only what a request is about: the mails or events it needs, and what I read aloud in my natural voice. “What’s on today” and “any new mail” are answered on this PC.'],
+      [icon(...ICONS.shield), 'I ask first', 'Before I send a mail, invite somebody, delete an event, or let an app change something. I name the recipient and the subject.']]),
   );
   on((next) => {
     state = next;

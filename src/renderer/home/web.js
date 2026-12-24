@@ -21,7 +21,7 @@ function ago(at) {
 }
 
 export async function mount(el, { call, on, ui }) {
-  const { h, icon, head, group, row, button, empty, toggle, toast } = ui;
+  const { h, icon, head, group, notes, row, button, empty, toggle, toast } = ui;
   const tried = (fn) => async (...a) => {
     try {
       return await fn(...a);
@@ -135,9 +135,12 @@ export async function mount(el, { call, on, ui }) {
       group('Signed in',
         ...state.accounts.map((a) => row({ mark: icon(...PERSON), title: a, sub: 'Only in my browser, not in yours', acts: [button('Sign out', tried(async () => (draw(await call('signOut', a)), toast(`Signed out of ${a}.`))))] })),
         row({ mark: icon(...ICONS.key), title: 'Stay signed in', sub: state.accounts.length ? 'Switched off, I forget every site as soon as a job is over.' : 'When a site wants a sign-in, I show you its page and you do it. Switched off, I forget it as soon as the job is over.', acts: [toggle(state.keep, 'Stay signed in', (v) => call('keep', v))] })),
-      group('Private',
-        row({ mark: icon(...ICONS.lock), title: 'What stays on this PC and what leaves it', sub: 'Results and sign-ins are kept only on this PC. The text of the pages I read goes to OpenAI while I work, now and then with a small picture of one. I never type passwords or card numbers, never send, buy, book or post anything, and stay out of your home network.' }),
-        row({ mark: icon(...ICONS.bin), title: 'Clear everything', sub: 'Stops what is running, and removes results, cookies and sign-ins.', acts: [button('Clear', tried(async () => (draw(await call('clear')), toast('Cleared.'))), 'danger')] })));
+      group('Start afresh', row({ mark: icon(...ICONS.bin), title: 'Clear everything', sub: 'Stops what is running, and removes results, cookies and sign-ins.', acts: [button('Clear', tried(async () => (draw(await call('clear')), toast('Cleared.'))), 'danger')] })),
+      notes('Good to know', [
+        [icon(...ICONS.lock), 'What stays on this PC', 'Results and sign-ins are kept only here, and I stay out of your home network.'],
+        [icon(...ICONS.cloud), 'What goes to OpenAI', 'The text of the pages I read while I work, now and then with a small picture of one.'],
+        [icon(...ICONS.shield), 'What I never do here', 'Type passwords or card numbers, or send, buy, book or post anything.'],
+      ]));
   }
 
   el.append(
