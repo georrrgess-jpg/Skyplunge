@@ -278,7 +278,12 @@ function step(dt, t) {
   }
   body.place(clock, now.apart);
   // As large as fits, at rest and apart
-  const size = (r) => 0.92 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), ((r.high - r.low) / 2) * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62));
+  // From above, what is high comes nearer to the eye and shows its whole width: it must not run through its title.
+  const above = clamp((Math.abs(now.pitch) - 0.45) / 0.7, 0, 1);
+  const size = (r) => {
+    const half = (r.high - r.low) / 2, at = 0.9 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), half * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62));
+    return at + (Math.min(at, 4.8 / (4.75 * r.r * (body.orbits ? 0.9 : 1) + 0.82 * half)) - at) * above;
+  };
   const a = body.rest, b = body.wide, fit = size(a) + (size(b) - size(a)) * now.apart, midY = ((a.high + a.low) / 2) * (1 - now.apart) + ((b.high + b.low) / 2) * now.apart, low = a.low * (1 - now.apart) + b.low * now.apart;
   now.fit = writing || sat < 1 ? now.fit + (fit - now.fit) * (sat ? soft : 1) : fit;
   sat = 1;
