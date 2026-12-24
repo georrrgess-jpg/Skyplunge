@@ -84,13 +84,17 @@ function line(scene, all) {
   return true;
 }
 
+/** One word out of a whole sentence proves little about what it shows. */
+const brief = (s) => !!s && s.split(/\s+/).length < 5;
+/** What is called blue is shown in blue. */
+const named = (s) => /^(?:red|blue|green|gold|teal|violet|pink|coral)$/.exec(String(s || '').toLowerCase())?.[0];
 const dress = (scene, all, topic) => {
   const world = scene.theme.world;
   all.forEach((e, i) => {
-    e.hue = e.color ?? i % 8;
+    e.hue = e.color ?? named(e.label) ?? i % 8;
     e.pic = pictureOf(e.label, e.icon, world);
     // What is said about it, or what it all is about, may show more than a plain solid.
-    if (/^solid/.test(e.pic)) e.pic = (e.sub && guessPic(e.sub, world)) || (topic && guessPic(topic, world)) || e.pic;
+    if (/^solid/.test(e.pic)) e.pic = (brief(e.sub) && guessPic(e.sub, world)) || (topic && guessPic(topic, world)) || e.pic;
   });
 };
 /** The first form, in an order of their own for each explanation, that has room for all the words. */
@@ -152,7 +156,8 @@ function kpi(scene, lines, { of = '' }) {
 
 /** Two things face to face: what is compared stands between them. */
 function versus(scene, lines) {
-  const t = scene.theme, grid = body(lines, { keep: true }).rows.map(({ text: r }) => {
+  const t = scene.theme, grid = body(lines, { keep: true }).rows.map(({ text: r }, i) => {
+    if (!i) r = r.replace(/^\s*:\s*(?=[^\s:-])/, ''); // ": Blue, Red" has nothing over the first column
     if (r.includes('|')) return r.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
     const [name, rest] = pair(r);
     return rest !== null ? [name, ...list(rest)] : list(r);
@@ -160,7 +165,7 @@ function versus(scene, lines) {
   if (grid.length < 2 || grid.length > 7) return false;
   if (grid[0].length === 2 && grid.slice(1).every((r) => r.length === 3)) grid[0].unshift('');
   if (grid.some((r) => r.length !== 3) || grid.slice(1).some((r) => /^(?:yes|no|x|✓|✗|-)?$/i.test(r[1]) || /^(?:yes|no|x|✓|✗|-)?$/i.test(r[2]))) return false;
-  const [head, ...rows] = grid, sides = [head[1], head[2]].map((s, i) => { const it = item(s); return { ...it, hue: it.color ?? i * 2, pic: pictureOf(it.label, it.icon, t.world) }; });
+  const [head, ...rows] = grid, sides = [head[1], head[2]].map((s, i) => { const it = item(s); return { ...it, hue: it.color ?? named(it.label) ?? i * 2, pic: pictureOf(it.label, it.icon, t.world) }; });
   if (sides.some((s) => !s.label)) return false;
   const half = (wide - 20) / 2, top = 126, mid = Math.min(150, Math.max(...rows.map((r) => widthOf(item(r[0]).label, 14.5, 800))) + 34), max = half - mid / 2 - 40, m = rows.map((r) => ({ name: wrap(item(r[0]).label, { max: mid - 22, size: 14.5, weight: 800, lines: 2 }), of: [1, 2].map((k) => wrap(item(r[k]).label, { max, size: rows.length > 4 ? 16 : 18, weight: 700, lines: 3 })) }));
   const need = m.map((q) => Math.max(q.name.h, ...q.of.map((b) => b.h)) + 20), sum = need.reduce((a, b) => a + b, 0), spare = (high - top - 10 - sum) / rows.length;
@@ -189,7 +194,7 @@ function cards(scene, lines) {
   }), n = all.length;
   if (n < 2 || n > 4 || Object.keys(about).length || all.some((e) => !e.things.length || e.things.length > 5 || /^(?:[-+✓✔✗✘]|no\b|yes\b)/i.test(e.things.join('\n')))) return false;
   dress(scene, all);
-  all.forEach((e) => (e.pic = /^solid/.test(e.pic) ? e.things.map((q) => guessPic(q, t.world)).find(Boolean) || e.pic : e.pic));
+  all.forEach((e) => (e.pic = /^solid/.test(e.pic) ? e.things.filter(brief).map((q) => guessPic(q, t.world)).find(Boolean) || e.pic : e.pic));
   const gap = 28, w = Math.min(330, (wide - gap * (n - 1)) / n), split = n > 3 ? 140 : 165, size = n > 3 ? 16 : 18;
   const m = all.map((e) => ({ title: wrap(e.label, { max: w - 36, size: n > 3 ? 20 : 23, weight: 850, lines: 2 }), things: e.things.map((q) => wrap(q, { max: w - 66, size, weight: 650, lines: 3 })) }));
   const h = Math.min(high, split + 34 + Math.max(...m.map((q) => q.title.h + q.things.reduce((a, b) => a + b.h + 13, 0))) + 16);

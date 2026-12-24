@@ -334,9 +334,9 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
       for (const i of new Set([last, peak])) {
         if (i !== last && Math.abs(X(i) - X(last)) < 60) continue;
         if (i !== last) scene.item('p:peak', { x: X(i), y: Y(vals[i]), enter: 'pop' }, [circle(0, 0, 5.5, { fill: t.colour(series[0].color ?? 0), stroke: t.paper, sw: 2.5 })]);
-        // At the end of a falling line there is room only on its right.
+        // At the end of a falling line there is room only on its right, and at the start the axis has its own numbers on the left.
         const falls = i === last && i > 0 && vals[i - 1] !== null && Y(vals[i]) - Y(vals[i - 1]) > 8;
-        scene.item(`v:${i}`, { x: X(i) + (falls ? Math.min(24, widthOf(show(vals[i]), 14.5, 850) / 2 + 4) : 0), y: Y(vals[i]) - 17 }, [text(show(vals[i]), 0, 0, 14.5, { b: 850, fill: t.ink })]);
+        scene.item(`v:${i}`, { x: X(i) + (falls ? Math.min(24, widthOf(show(vals[i]), 14.5, 850) / 2 + 4) : i === 0 && last > 0 ? widthOf(show(vals[i]), 14.5, 850) / 2 + 9 : 0), y: Y(vals[i]) - 17 }, [text(show(vals[i]), 0, 0, 14.5, { b: 850, fill: t.ink })]);
       }
     }
   }
