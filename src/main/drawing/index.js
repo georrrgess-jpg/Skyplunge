@@ -69,6 +69,9 @@ const DRAW = {
  */
 function render(head, lines, { dark = false, accent, picture, growing, way, values, still } = {}) {
   const h = header(head), problems = [];
+  // A headline on a line of its own is a headline, not the first of the things.
+  const own = !h.title && /^\s*\|?\s*title\s*:\s*(\S[^|]*)$/i.exec(lines.find((l) => l.trim()) || '');
+  if (own) (h.title = own[1].trim()), (lines = lines.slice(lines.findIndex((l) => l.trim()) + 1));
   const kind = h.kind || guessKind(lines);
   // A topic brings its world, as in an explanation. Figures and what is for paper stay plain.
   const world = h.color || still || CHARTS.has(kind) ? 'neutral' : worldOf(h.title);

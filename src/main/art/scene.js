@@ -13,6 +13,7 @@ const P = require('./pic');
 const L = require('./land');
 const { CREATURES } = require('./creatures');
 const { THINGS, HAIR } = require('./things');
+const { astride, MOUNT } = require('./people');
 const { WORDS, ROLES } = require('./kinds');
 
 const { Pic, random, smooth, straight, oval, rect, f } = P;
@@ -27,7 +28,7 @@ const ALIASES = {
   man: 'person', woman: 'person', boy: 'person', girl: 'person', child: 'person', kid: 'person', people: 'person', face: 'portrait', bust: 'portrait', hotairballoon: 'balloon', poppy: 'flower', lily: 'tulip', ocean: 'sea', water: 'sea', skyline: 'city', town: 'city', pond: 'lake', path: 'road', river: 'road', field: 'hills', meadow: 'hills', desert: 'dunes', shape: 'blob', polygon: 'poly', ellipse: 'oval', rectangle: 'box', title: 'text', words: 'text', fogbank: 'fog', mist: 'fog',
 };
 const PLACED = new Set([...Object.keys(CREATURES), ...Object.keys(THINGS)]);
-const OPEN_AIR = new Set(['balloon', 'bird', 'butterfly', 'bee', 'rocket', 'planet', 'earth', 'heart', 'star', 'fish', 'whale', 'octopus', 'cloud', 'eagle', 'dragonfly', 'airplane', 'helicopter', 'ufo', 'kite', 'shark', 'dolphin', 'seahorse', 'jellyfish', 'submarine', 'mermaid']);
+const OPEN_AIR = new Set(['balloon', 'bird', 'butterfly', 'bee', 'rocket', 'planet', 'earth', 'heart', 'star', 'fish', 'whale', 'octopus', 'cloud', 'eagle', 'dragonfly', 'airplane', 'helicopter', 'ufo', 'kite', 'shark', 'dolphin', 'seahorse', 'jellyfish', 'submarine', 'mermaid', 'partyballoon']);
 // What is lit from behind casts no long shadow when it flies, glows or is made of light.
 const NO_SHADOW = new Set([...OPEN_AIR, 'portrait', 'branch', 'roof', 'ghost', 'swan', 'parrot', 'sloth', 'bridge', 'volcano', 'waterfall', 'campfire', 'mermaid']), NO_RIM = new Set(['tree', 'oak', 'blossom', 'autumn', 'birch', 'pine', 'fir', 'snowpine', 'bush', 'branch', 'roof', 'volcano', 'waterfall', 'campfire', 'planet', 'earth', 'star', 'ghost', 'jellyfish']);
 
@@ -77,7 +78,11 @@ function dressed(item) {
   if (has(item, 'beard')) o.beard = true;
   if (/^(?:man|boy)$/.test(item.spoken) || has(item, 'man', 'boy', 'beard')) o.man = true;
   if (has(item, 'hat')) o.hat = item.colours[1] || C.NAMES.straw;
+  // "riding:horse", "sitting:bench", "holding:balloon", "playing:guitar", "running": what they are doing, and with what.
+  const does = w.map((k) => /^(sitting|riding|holding|playing|kicking|running|walking|jumping|dancing)(?::([a-z]+))?$/.exec(k)).find(Boolean);
+  if (does) o.does = [does[1], ALIASES[does[2]] || does[2]];
   const worn = item.colours.filter((c) => !shade || c !== C.read(shade));
+  if (does && worn[1]) o.thing = worn[1];
   return { colour: worn[0], o };
 }
 
@@ -192,11 +197,12 @@ function place(p, item, g) {
   const paint = (fn) => lit(p, g, spot, { name, size, x, y, air }, fn);
   if (name === 'person' || name === 'portrait') {
     const { colour, o } = dressed(item);
-    paint((s) => draw(s, colour || (name === 'person' ? g.pick(['#e5484d', '#3f7fdc', '#f7a928', '#4fa35b', '#8655c7', '#23a094']) : '#3f7fdc'), o));
+    paint((s) => draw(s, colour || (name === 'person' ? g.pick(['#e5484d', '#3f7fdc', '#f7a928', '#4fa35b', '#8655c7', '#23a094']) : '#3f7fdc'), { ...o, draw: (what) => (CREATURES[what] || THINGS[what])?.(s, o.thing) }));
   } else if (ROLES.has(name)) {
     // Their costume says how they wear their hair, unless the wish does.
     const { colour, o } = dressed(item), keep = Object.fromEntries(Object.entries(o).filter(([k]) => ['skin', 'hairColour', 'glasses'].includes(k)));
-    paint((s) => draw(s, colour, { ...keep, ...(has(item, 'long', 'short', 'bun', 'curly') ? { hair: o.hair } : {}) }));
+    const role = (s) => draw(s, colour, { ...keep, ...(has(item, 'long', 'short', 'bun', 'curly') ? { hair: o.hair } : {}) });
+    paint((s) => (o.does?.[0] === 'riding' && Object.hasOwn(MOUNT, o.does[1]) && !/cycle/.test(o.does[1]) ? astride(s, o.does[1], role, (what) => (CREATURES[what] || THINGS[what])(s, o.thing)) : role(s)));
   } else if (name === 'house') paint((s) => draw(s, colours[0], { roof: colours[1] }));
   else if (name === 'tree') paint((s) => draw(s, colours[0], { fruit: has(item, 'apples', 'fruit') ? '#e5484d' : undefined }));
   else paint((s) => draw(s, colours[0], { lying: has(item, 'lying', 'curled'), walking: has(item, 'walking'), swimming: has(item, 'swimming'), flying: name === 'bird' && (y < g.horizon || has(item, 'flying')) }));
@@ -317,7 +323,7 @@ function scatter(p, it, g, put) {
 const GUIDE = `One line, items apart by |, from back to front. X Y are percent of the picture (for things on the ground Y is their feet), SIZE percent of its height. Colours by name or #hex.
 sky day|dawn|sunset|dusk|night|storm|winter|space|underwater, paper COLOUR (instead of a sky), sun X Y SIZE, moon X Y SIZE, stars N, clouds N, cloud X Y SIZE, aurora, rainbow, rain, snow, fog Y
 mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y
-THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses. Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
+THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses riding:horse|bicycle, sitting:bench|sofa|chair, holding:balloon|umbrella|book, playing:guitar, kicking, running, dancing, sitting (thing included). Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
 scatter N THING X Y W H SIZE
 circle X Y R COLOUR, oval X Y RX RY, box X Y W H, blob COLOUR X Y X Y ... (smooth), poly, line WIDTH X Y X Y ..., brush ink|pencil|marker|chalk WIDTH X Y ..., glow X Y R, add soft, flat, faint, and straight for a line with corners
 text X Y SIZE "words", frame left|right (leaves close to the eye), shafts (sunbeams), mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;

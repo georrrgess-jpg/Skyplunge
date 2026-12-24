@@ -153,6 +153,7 @@
 .w[data-kind='stopwatch'], .w[data-kind='clock'], .w[data-kind='note'] { width: 260px; }
 .w[data-kind='clock']:has(.w-zone) { width: 296px; }
 .w[data-kind='habits'] { width: 368px; }
+.w[data-kind='habits']:has(.w-words.long) { width: 432px; }
 .w[data-kind='day'], .w[data-kind='music'] { width: 330px; }
 .w-round { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 0 4px; text-align: center; }
 .w-dial { position: relative; display: grid; place-items: center; }
@@ -358,6 +359,9 @@
 .w-week .today { color: var(--tint); }
 .w-habit { position: relative; display: grid; grid-template-columns: 1fr auto 20px; align-items: center; gap: 5px; min-height: 36px; }
 .w-habit .w-who { flex-direction: row; align-items: center; gap: 7px; }
+/* The name of a habit keeps two lines beside its week; more of it is in the hint */
+.w-habit .w-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; line-height: 1.22; }
+.w-habit .w-words.long { font-size: 0.86em; }
 .w-boxes { display: flex; gap: 5px; }
 .w-boxes .w-tick { width: 22px; height: 22px; border: 0; border-radius: 7px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); }
 .w-boxes .w-tick[aria-checked='true'] { background: var(--face); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }

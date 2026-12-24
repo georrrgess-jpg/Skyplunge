@@ -380,6 +380,8 @@ function habits(ctx) {
     return { el: line, set(next) {
       row = next;
       put(name, row.name);
+      name.title = row.name.length > 22 ? row.name : '';
+      name.classList.toggle('long', row.name.length > 22);
       flame.hidden = !(row.streak > 1);
       put(flame.lastChild, String(row.streak || 0));
       dots.replaceChildren(...week().map((d, i) => h('button', { type: 'button', class: `w-tick${i === 6 ? ' today' : ''}`, role: 'checkbox', 'aria-checked': String(row.days.includes(d.key)), 'aria-label': `${row.name}, ${d.long}`, title: d.long, onclick: () => ctx.act('habit', { row: row.id, day: d.key }) }, icon('check'))));
