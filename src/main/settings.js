@@ -31,7 +31,7 @@ const DEFAULTS = {
   units: 'auto', // auto | c | f
   widgetTimers: true, // a timer shows itself as a widget on the screen instead of in the task list
   budget: 1,
-  easyAfter: 0.5, // dollars in a day, after which he goes the cheapest way until midnight; 0 for never
+  easyAfter: 5, // dollars in a day, after which he goes the cheapest way until midnight; 0 for never
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC

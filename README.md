@@ -221,7 +221,7 @@ An ordinary day, 48 things said and 23 jobs, comes to about 20¢ by these prices
 
 The start page shows what the week's money went on: thinking, hearing you, talking to you, searches, pictures. "Where does my money go?" gets the same answer, for free.
 
-Once a day has cost 50¢ he goes easy: until midnight he works at the Saver pace, listens the thrifty way and opens no natural conversation. He says so once, and one press gives you full strength for that day. The sum is under Settings, Pace and cost; 0 switches it off. Bob pauses and asks when a session reaches your limit ($1 by default).
+Once a day has cost $5 he goes easy: until midnight he works at the Saver pace, listens the thrifty way and opens no natural conversation. He says so once, and one press gives you full strength for that day. The sum is under Settings, Pace and cost; 0 switches it off. Bob pauses and asks when a session reaches your limit ($1 by default).
 
 ## Privacy and safety
 
