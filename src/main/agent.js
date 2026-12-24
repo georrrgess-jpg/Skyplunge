@@ -64,6 +64,20 @@ function difference(a, b) {
   for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 9) n++;
   return n / a.length;
 }
+const A_CLOCK = 60; // so few dots may be the clock beside the taskbar, or a badge on an icon
+/** Whether something has moved between two small pictures of the screen; so little that it may be a clock counts only inside `area`. */
+function moved(a, b, { bounds } = {}, area = null) {
+  const share = difference(a, b);
+  if (share < SAME || !area || !bounds?.w || share * a.length >= A_CLOCK) return share >= SAME;
+  const cols = 384, rows = a.length / cols; // whatever the shape of the screen, see look() in capture.js
+  let n = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i] - b[i]) <= 9) continue;
+    const x = bounds.x + (((i % cols) + 0.5) * bounds.w) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.h) / rows;
+    if (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h) n++;
+  }
+  return n / a.length >= SAME;
+}
 const SMALL_VIEW = 300; // tokens; a part of the screen that costs less goes along anyway
 const SAME = 0.00006; // five of 83,000 dots: less than a ticked checkbox
 const FAMILIAR = 0.0006;
@@ -1619,7 +1633,7 @@ class Agent extends EventEmitter {
       if (front() !== title) return;
       const now = await this.glimpse().catch(() => null);
       if (signal.aborted) throw new Aborted();
-      if (!now || difference(was, now) >= SAME) return;
+      if (!now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return;
       if (Date.now() - this.actedAt >= EFFECT_MS) break;
       await sleep(40);
     }
@@ -2248,4 +2262,4 @@ class Agent extends EventEmitter {
   }
 }
 
-module.exports = { Agent, Batch, describe, difference, GIVING_UP, NEEDS_USER, ApiError };
+module.exports = { Agent, Batch, describe, difference, moved, GIVING_UP, NEEDS_USER, ApiError };

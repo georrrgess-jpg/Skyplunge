@@ -190,3 +190,14 @@ test('a file that is there already is never replaced without asking', () => {
   assert.equal(assess({ op: 'click', label: 'No' }, { windowTitle }), null);
   assert.equal(assess({ op: 'click', label: 'Yes' }, { windowTitle: 'Setup' }), null);
 });
+
+test('a clock that moves on beside the taskbar is no effect of a click, a tick in the window is', () => {
+  const { moved } = require('../src/main/agent');
+  const was = new Uint8Array(384 * 216), shot = { bounds: { x: 1920, y: 0, w: 1920, h: 1200 } }, area = { x: 2000, y: 40, w: 1000, h: 800 };
+  const at = (n, x, y) => { const now = was.slice(); for (let i = 0; i < n; i++) now[Math.floor((y * 216) / 1200) * 384 + Math.floor((x - 1920) / 5) + i] = 90; return now; };
+  assert.equal(moved(was, at(7, 3700, 1180), shot, area), false, 'the clock');
+  assert.equal(moved(was, at(7, 2300, 300), shot, area), true, 'in the window');
+  assert.equal(moved(was, at(200, 1920, 1180), shot, area), true, 'much elsewhere, such as a list that opens');
+  assert.equal(moved(was, at(7, 3700, 1180), shot, null), true, 'nobody knows where the window is');
+  assert.equal(moved(was, at(3, 2300, 300), shot, area), false);
+});
