@@ -499,10 +499,10 @@ function planEarly(partial, env) {
 const REHEARSAL = ['Um', 'Open Chrome', 'Switch to Slack', 'Turn it up', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about', 'Set the volume to forty', 'What is a hundred and twenty divided by four', 'What time is it in Tokyo', 'How many ounces in a pound'];
 let rehearsed = false;
 /** @param others functions of a text that will be asked as well */
-function rehearse(env, others = []) {
+function rehearse(env, others = [], more = []) {
   if (rehearsed) return;
   rehearsed = true;
-  const jobs = [...P.warmUp(), ...R.warmUp(), ...REHEARSAL.flatMap((say) => [planEarly, plan, ...others].map((fn) => () => fn(say, env)))];
+  const jobs = [...P.warmUp(), ...R.warmUp(), ...more, ...REHEARSAL.flatMap((say) => [planEarly, plan, ...others].map((fn) => () => fn(say, env)))];
   const next = () => {
     for (const end = Date.now() + 4; jobs.length && Date.now() < end; ) {
       try {

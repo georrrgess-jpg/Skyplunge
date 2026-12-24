@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 const modules = require('module');
 
 if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
+if (!app.requestSingleInstanceLock()) app.exit(0); // at once: the one that is up is told, and needs no second one half started beside him
 // His 200 files are compiled once and kept, not at every start.
 modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
@@ -34,7 +35,6 @@ const ISLAND = { width: 620, height: 560 };
 const isWin = process.platform === 'win32';
 
 if (app.isPackaged) delete process.env.BOB_API_BASE; // only tests may talk to anything but OpenAI
-if (!app.requestSingleInstanceLock()) app.quit();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep the hidden capture page awake
 app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // holograms on a PC whose graphics card can't; every page here is Bob's own
