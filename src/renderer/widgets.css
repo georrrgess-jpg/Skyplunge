@@ -214,6 +214,13 @@
 .w-count .w-note { margin-top: 4px; }
 
 .w-tally { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 2px 2px 4px; }
+.w-tally .w-in { flex: 1; min-width: 0; padding: 0 6px; }
+/* As large as the place beside the buttons allows, however long the number is */
+.w-tally .w-in, .w-point { container-type: inline-size; }
+.w-tally .w-huge, .w-side .w-huge { max-width: 100%; white-space: nowrap; font-size: min(var(--full, 66px), calc(100cqw / (var(--long, 1) * 0.6))); }
+:is(.w-tally, .w-side) .w-huge.word { --full: 42px; }
+.w-progress .w-tally .w-huge { --full: 56px; }
+.w-progress .w-tally .w-huge.word { --full: 40px; }
 .w-drops { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding-bottom: 4px; }
 /* Tumblers: the empty ones are only their glass */
 .w-drops i { width: 20px; height: 26px; border-radius: 4px 4px 8px 8px; background: var(--fill); box-shadow: inset 0 0 0 1.5px var(--fill-3); }
@@ -266,8 +273,6 @@
 .w-other:focus { box-shadow: inset 0 0 0 1.5px var(--lit); }
 
 /* ------------------------------------------------------- how far, tables, learning --- */
-.w-progress .w-huge { font-size: 56px; }
-.w-progress .w-huge.word { font-size: 40px; }
 .w-track { position: relative; height: 10px; margin: 12px 4px 8px; border-radius: 99px; background: var(--fill-2); cursor: pointer; touch-action: none; }
 .w-track::after { content: ''; position: absolute; inset: -9px 0; } /* easier to catch than it looks */
 .w-track i { display: block; min-width: 10px; height: 100%; border-radius: inherit; background: var(--spectrum); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), var(--glow); transition: width 0.25s var(--glide); }

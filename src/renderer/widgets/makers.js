@@ -1,7 +1,7 @@
 // More things that stand on the screen: how far something is, a table or a week, cards to learn
 // from, the weather, and the question "how long?" of a timer. Made as those in ./kinds.js are.
 import { h } from '../home/kit.js';
-import { icon, key, put, svg, field, rows } from './kinds.js';
+import { icon, key, put, svg, count, large, field, rows } from './kinds.js';
 
 /** Hands a field over when it is left or Enter is pressed. Escape puts back what was there. */
 function hands(ctx, box, give, { enter } = {}) {
@@ -38,10 +38,12 @@ export function progress(ctx) {
   const by = () => (d.goal === 100 ? 5 : d.goal <= 40 ? 1 : Math.max(1, Math.round(d.goal / 20)));
   const step = (n) => ctx.act('progress', { value: Math.max(0, Math.min(d.goal, d.value + n * by())) });
   function show(value) {
-    const part = value / d.goal, percent = !d.unit || d.unit === '%';
-    put(big, percent && d.goal === 100 ? `${Math.round(value)}%` : String(Math.round(value)));
+    const part = Math.min(1, value / d.goal), percent = !d.unit || d.unit === '%';
+    // Money has its sign in front of it.
+    const money = /^[$€£¥]$/.test(d.unit || ''), said = (n) => (money ? d.unit : '') + count(Math.round(n));
+    large(big, percent && d.goal === 100 ? `${Math.round(value)}%` : said(value));
     big.classList.toggle('word', big.textContent.length > 4);
-    put(sub, percent && d.goal === 100 ? (value >= d.goal ? 'Done' : value ? `${Math.round(d.goal - value)}% to go` : 'Not started') : `of ${d.goal}${percent ? '' : ` ${d.unit}`}`);
+    put(sub, percent && d.goal === 100 ? (value >= d.goal ? 'Done' : value ? `${Math.round(d.goal - value)}% to go` : 'Not started') : `of ${said(d.goal)}${percent || money ? '' : ` ${d.unit}`}`);
     fill.style.width = `${part * 100}%`;
     knob.style.left = `${part * 100}%`;
     track.setAttribute('aria-valuemax', String(d.goal));
