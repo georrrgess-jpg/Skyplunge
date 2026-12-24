@@ -21,6 +21,20 @@ function limb(p, { ends = 0.7 } = {}) {
   return smooth([...left, last[0] + b[0] * last[2] * ends, last[1] + b[1] * last[2] * ends, ...right, first[0] - a[0] * first[2] * ends, first[1] - a[1] * first[2] * ends], true);
 }
 
+/** Locks of hair all round, each with a soft tip that hangs a little: a mane. */
+function locks(x, y, rx, ry, n, long, from = 0) {
+  const at = (a, k) => `${f(x + Math.cos(a) * (rx + k))} ${f(y + Math.sin(a) * (ry + k) + Math.max(0, k) * 0.3)}`, step = 6.2832 / n;
+  let d = '';
+  for (let i = 0; i < n; i++) { const a = (i + from) * step, tip = long * (0.8 + 0.4 * ((i * 0.618) % 1)), lean = Math.cos(a) * step * 0.22; d += `${i ? 'L' : 'M'}${at(a, 0)}Q${at(a + step * 0.12, tip * 0.75)} ${at(a + step * 0.5 + lean, tip)}Q${at(a + step * 0.92, tip * 0.7)} ${at(a + step, 0)}`; }
+  return `${d}Z`;
+}
+
+/** A fleece: round tufts side by side along an oval. */
+function fleece(x, y, rx, ry, n) {
+  const p = Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * 6.2832) * rx, y + Math.sin((i / n) * 6.2832) * ry]);
+  return p.map(([a, b], i) => { const [c, d] = p[(i + 1) % n], r = f(Math.hypot(c - a, d - b) * 0.54); return `${i ? '' : `M${f(a)} ${f(b)}`}A${r} ${r} 0 0 1 ${f(c)} ${f(d)}`; }).join('') + 'Z';
+}
+
 /** One light over the whole animal, so that head, neck, body and legs are of one piece. */
 function coat(s, c, top) {
   if (plainFill(s)) return {};
@@ -44,7 +58,8 @@ const shadeAt = (s, x, y, rx, ry, k = 0.4) => plainFill(s) || s.pic.write(`<elli
  *   neck: [x, y] of the head from the shoulders, thick: of the neck at both ends, head: [length, depth, depth of the muzzle, angle],
  *   ears, horns, tail, feet, marks(s, whole, P), mane, pale: belly and muzzle, stride 0 to 1, sag: of the back
  */
-function walker(s, c, o) {
+function walker(s, coatColour, o) {
+  const c = o.skin || coatColour; // under wool the skin has a colour of its own
   const { back = 62, long: L = 27, deep: D = 25, legs: w = 2.6, neck = [14, -16], thick = [9, 6], head: [hl, hd, md, ha] = [20, 12, 7, 0.35], sag = 1.5 } = o;
   const far = C.shade(c, 0.3), pale = o.pale || C.mix(c, '#fff6ea', 0.66), under = back - D, step = under * 0.24 * (o.stride ?? 0.8), top = back - neck[1] + 14, fill = coat(s, c, top), farFill = coat(s, far, top);
   const hx = L * 0.86 + neck[0], hy = -back + neck[1], cos = Math.cos(ha), sin = Math.sin(ha), P = (u, v) => [hx + u * cos - v * sin, hy + u * sin + v * cos], Q = (...n) => n.reduce((a, v, i) => (i % 2 ? [...a, ...P(n[i - 1], v)] : a), []);
@@ -79,12 +94,12 @@ function walker(s, c, o) {
   const neckD = limb([[L * 0.62, -back + D * 0.44, D * 0.42], [L * 0.8, -back + Math.max(D * 0.08, thick[0] * 0.78), thick[0]], [L * 0.86 + mid[0], -back + mid[1], (thick[0] + thick[1]) / 2], [...P(hl * 0.06, hd * 0.05), thick[1]]]);
   const headD = smooth(Q(-hd * 0.3, -hd * 0.2, hl * 0.12, -hd * 0.52, hl * 0.42, -hd * 0.42, hl * 0.74, -md * 0.52, hl * 0.96, -md * 0.42, hl * 1.03, md * 0.05, hl * 0.92, md * 0.5, hl * 0.6, md * 0.62, hl * 0.3, hd * 0.55, 0, hd * 0.5, -hd * 0.34, hd * 0.2), true);
   const whole = bodyD + neckD + headD;
-  if (o.wool) o.wool(s, L, D, back, c);
-  else s.path(c, bodyD, fill);
+  if (!o.wool) s.path(c, bodyD, fill);
   // With a pen, body and neck get one outline: both are drawn, then what lies between them is filled again.
   if (s.pic.m.line || s.pic.m.neon) s.path(c, neckD, fill), o.wool || s.path(c, bodyD, { ...fill, bare: true });
   s.path(c, neckD, { ...fill, bare: true });
   leg(false, 1, false);
+  o.wool?.(s, L, D, back, coatColour); // over the neck and the tops of the legs
   o.ruff?.(s, P, c);
   s.path(c, headD, fill);
   if (!s.pic.m.line) s.within(whole, () => {
@@ -138,6 +153,16 @@ const antlers = (c, big) => (s, P, hd, far) => {
   const [x, y] = P(far ? 2 : -0.4, -hd * 0.5), k = big ? 1.35 : 1, col = far ? C.shade(c, 0.24) : c, t = (d) => s.pic.group(`transform="translate(${f(x)} ${f(y)}) scale(${f(far ? k * 0.95 : -k)} ${f(k)}) ${far ? '' : 'rotate(-6)'}"`, () => s.curve(col, 1.8 / k ** 0.4, d));
   t('M0 1C-1 -8 9 -9 10 -20C10.4 -25 8 -28 7 -30M2.2 -7.4Q-2 -11 -2.4 -16M9 -14Q15 -16 16 -23M10 -21Q5 -23 3 -28');
 };
+/** A moose carries wide shovels with fingers along the rim, not branches. */
+const shovels = (c) => (s, P, hd, far) => {
+  const [x, y] = P(far ? 2 : -0.4, -hd * 0.42), col = far ? C.shade(c, 0.24) : c;
+  s.pic.group(`transform="translate(${f(x)} ${f(y)}) scale(${far ? 0.92 : -1} ${far ? 0.94 : 1})"`, () => {
+    s.path(col, 'M-1.2 1C1 -3 5 -4 8 -6C9 -10 7.4 -14 5.6 -17.6Q8.6 -16.6 10.6 -13.4C11 -17 10.4 -21 9.4 -24.4Q13 -22 14.6 -17.6C15.8 -21 16.2 -24.4 16 -27.6Q19.4 -24 19.8 -18.6C21.8 -21 23.2 -23.6 24 -26.4Q26 -21.6 24.6 -16.4C27 -17.4 29 -19 30.6 -21Q31 -14.6 26.4 -9.4C21 -3.6 14 -2 8.6 -2.6C5.6 -1.4 2.4 0.8 1 3Z', { fine: true });
+    if (!s.pic.m.line) s.curve(C.shade(col, 0.2), 0.9, 'M10 -6Q15 -8 18 -14M13 -5Q20 -7 23 -13', { op: 0.6 });
+  });
+};
+/** The flap of skin under a moose's throat. */
+const bell = (s, P, { hl, hd }, c) => { const [x, y] = P(hl * 0.12, hd * 0.52); s.path(C.shade(c, 0.12), limb([[x, y, 2.6], [x - 1, y + 6, 2.2], [x - 0.4, y + 12, 0.6]]), { fine: true }); };
 const horn = (c, d, w = 3) => (s, P, hd, far) => { const [x, y] = P(far ? 2.4 : 0, -hd * 0.5); s.pic.group(`transform="translate(${f(x)} ${f(y)})"`, () => { s.path(far ? C.shade(c, 0.25) : c, limb(d.map(([a, b], i) => [a, b, w * (1 - i / d.length) + 0.4])), { fine: true }); }); };
 const patches = (c, r, rows) => (s, P, { L, D, back }) => {
   // Laid out by the golden angle: no two alike, and no gaps.
@@ -166,25 +191,25 @@ const crest = (c, h) => (s, P, { L, back, mid, thick }) => {
 const nostril = (s, P, { hl, md }, c) => { const [x, y] = P(hl * 0.9, -md * 0.22), [a, b] = P(hl * 0.96, md * 0.3), [d, e] = P(hl * 0.6, md * 0.36); s.oval(C.shade(c, 0.6), x, y, 1.3, 1, { flat: true, bare: true }); s.curve(C.shade(c, 0.55), 1, `M${f(a)} ${f(b)}Q${f((a + d) / 2)} ${f((b + e) / 2 + 2)} ${f(d)} ${f(e)}`); };
 const whisk = (s, P, { hl, md }) => { for (const v of [-0.1, 0.12, 0.34]) { const [x, y] = P(hl * 0.8, md * v), [a, b] = P(hl * 0.55, md * (v * 2.6 + 0.5)); s.curve('#ffffff', 0.45, `M${f(x)} ${f(y)}L${f(a)} ${f(b)}`, { op: 0.8 }); } };
 const lionMane = (c) => (s, P, { hd }) => {
-  const [x, y] = P(-1, hd * 0.24), n = (k) => Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * 6.283, r = (i % 2 ? 1 : 0.84) * k; return [x + Math.cos(a) * r * 0.92 - 3, y + Math.sin(a) * r + 2]; }).flat();
-  s.blob(c, n(17), { tight: 0.8 });
-  s.blob(C.lit(c, 0.2), n(12.5), { tight: 0.8, bare: true });
+  const [x, y] = P(-3, hd * 0.3);
+  s.path(C.shade(c, 0.16), locks(x - 2, y + 2, 13, 14.5, 15, 5));
+  s.path(C.lit(c, 0.12), locks(x - 1, y + 1, 10, 11, 13, 4.4, 0.5), { bare: true });
+  s.path('#d98a42', locks(x, y, 7, 8, 11, 3.6), { bare: true });
 };
 
 // [colour, proportions]. Numbers were set by eye against photographs' proportions, not measured from any one picture.
 const FOUR = {
   deer: ['#b97b48', (c) => ({ back: 58, long: 25, deep: 21, legs: 1.75, neck: [12, -21], thick: [7, 4.4], head: [16, 10, 5.4, 0.42], ears: 'leaf', horns: antlers('#8a6a4c'), tail: TAIL.flag, throat: true, pale: '#f8ead6', noseSize: 1.6, nose: '#33262c', lift: true, marks: (s, P, { L, back, D }) => { for (const [x, y] of [[-0.9, 0.2], [-0.6, 0.12], [-0.35, 0.28], [-0.7, 0.42], [-0.1, 0.14], [0.12, 0.3], [-0.24, 0.48]]) s.oval('#fbeedb', x * L, -back + y * D, 1.2, 1, { flat: true, bare: true, op: 0.85 }); } })],
   reindeer: ['#93705a', () => ({ back: 58, long: 26, deep: 23, legs: 2.1, neck: [15, -13], thick: [9, 6], head: [17, 11, 7, 0.36], ears: 'side', horns: antlers('#c9ab84', true), tail: TAIL.flag, throat: true, pale: '#f3e8da', nose: '#d9443f', noseSize: 2.5, socks: '#6a4f41' })],
-  moose: ['#6a4c3b', (c) => ({ back: 66, long: 27, deep: 27, legs: 2.3, hump: 4, neck: [14, -9], thick: [10, 7], head: [22, 12, 9.6, 0.5], ears: 'side', horns: antlers('#c9ab84', true), tail: TAIL.short, pale: '#a58a76', socks: '#a58a76', belly: false })],
+  moose: ['#6a4c3b', (c) => ({ back: 66, long: 27, deep: 27, legs: 2.3, hump: 4, neck: [14, -9], thick: [10, 7], head: [25, 12, 10.6, 0.5], ears: 'side', horns: shovels('#d3b689'), face: bell, tail: TAIL.short, pale: '#a58a76', socks: '#a58a76', belly: false })],
   giraffe: ['#f0c67c', (c) => ({ back: 53, long: 19, deep: 18, legs: 1.8, neck: [15, -37], bend: [7, -19], thick: [6.4, 3.7], head: [14, 8.4, 5, 0.42], sag: 1, ears: 'side', tail: TAIL.tuft, stride: 0.6, eye: 2, belly: false, pale: '#fbe9c8', marks: patches('#b8733a', 3.5, 3), mane: crest('#a5622f', 1.3), horns: (s, P, hd, far) => { const [x, y] = P(far ? 2.6 : 0.4, -hd * 0.46); s.curve(c, 1.7, `M${f(x)} ${f(y)}L${f(x - 1)} ${f(y - 6)}`); s.oval('#5b3a2c', x - 1.1, y - 6.6, 1.5, 1.4, { fine: true }); } })],
   zebra: ['#fbf8f4', () => ({ back: 62, long: 27, deep: 25, legs: 2.3, neck: [14, -19], thick: [9.4, 6], head: [20, 12, 7.4, 0.5], ears: 'leaf', tail: TAIL.tuft, tuft: '#2f2a36', belly: false, pale: '#fbf8f4', muzzle: '#4a4450', nose: '#1e1a22', marks: zebra, mane: crest('#2f2a36', 2.2) })],
   donkey: ['#9c948f', () => ({ back: 60, long: 26, deep: 24, legs: 2.3, neck: [13, -15], thick: [9, 6.4], head: [21, 12.4, 8, 0.52], ears: 'leaf', tail: TAIL.tuft, pale: '#f0ebe3', mane: crest('#4f474c', 1.8) })],
   goat: ['#f3eee6', () => ({ back: 58, long: 26, deep: 25, legs: 2.1, neck: [12, -16], thick: [8.4, 6], head: [16, 11, 7, 0.4], ears: 'side', horns: horn('#a08a70', [[0, 0], [-3, -8], [-9, -13], [-16, -13]], 2.6), tail: TAIL.short, face: (s, P, { hl, md }, c) => { const [x, y] = P(hl * 0.66, md * 0.5); s.path(C.shade(c, 0.1), limb([[x, y, 1.8], [x - 0.6, y + 6, 1.5], [x - 2, y + 12, 0.4]]), { fine: true }); } })],
-  sheep: ['#fbf6ee', () => ({ back: 56, long: 26, deep: 27, legs: 2.1, neck: [12, -7], thick: [8, 6], head: [15, 11.4, 7.4, 0.42], stride: 0.4, ears: 'side', belly: false, pale: '#5a4d52', feetColour: '#3b3236', muzzle: false, wool: (s, L, D, back, c) => {
-    const n = []; for (let i = 0; i < 34; i++) { const a = (i / 34) * 6.283, r = i % 2 ? 1.12 : 0.98; n.push(Math.cos(a) * L * 1.22 * r - 1, -back + D * 0.46 + Math.sin(a) * D * 0.72 * r); }
-    s.blob(c, n, { tight: 1.1 });
-    if (!s.pic.m.line) for (let i = 0; i < 16; i++) { const a = i * 2.4, r = Math.sqrt((i + 0.6) / 17), x = Math.cos(a) * L * r * 1.02, y = -back + D * 0.46 + Math.sin(a) * D * 0.56 * r; s.curve(C.shade(c, 0.2), 1, `M${f(x - 3.4)} ${f(y)}a3.4 3.4 0 1 1 6 1.6`, { op: 0.5 }); }
-  } })],
+  sheep: ['#fbf6ee', () => ({ back: 54, long: 24, deep: 27, legs: 2.3, neck: [13, -3], thick: [8, 6], head: [16, 11.4, 7.6, 0.55], stride: 0.3, ears: 'side', skin: '#574a50', belly: false, muzzle: false, nose: '#2b2429', feetColour: '#2f272b', eye: 2.1, iris: '#e9c46a', wool: (s, L, D, back, c) => {
+    s.path(c, fleece(-1, -back + D * 0.46, L * 1.3, D * 0.72, 15), coat(s, c, back + 6));
+    if (!s.pic.m.line) for (let i = 0; i < 15; i++) { const a = i * 2.4, r = Math.sqrt((i + 0.6) / 16), x = Math.cos(a) * L * r * 1.08, y = -back + D * 0.46 + Math.sin(a) * D * 0.56 * r; s.curve(C.shade(c, 0.2), 1, `M${f(x - 3.4)} ${f(y)}a3.4 3.4 0 1 1 6 1.6`, { op: 0.45 }); }
+  }, face: (s, P, { hd }) => { const [x, y] = P(0.4, -hd * 0.5); s.path('#fbf6ee', fleece(x, y - 0.6, 5, 3.4, 7), { fine: true }); } })],
   camel: ['#d3a366', (c) => ({ back: 58, long: 24, deep: 21, legs: 2, neck: [22, -21], bend: [15, 2], thick: [7.4, 4.4], head: [15, 9.4, 6.6, 0.2], ears: 'tiny', tail: TAIL.tuft, eye: 2.1, behind: (s, P, col) => s.path(col, 'M-19 -52C-17 -66 -11 -80 -4 -80C2 -80 3 -70 7 -68C10 -78 15 -81 19 -76C24 -70 24 -58 26 -50Z', coat(s, col, 90)) })],
   llama: ['#f0e2cc', (c) => ({ back: 50, long: 22, deep: 23, legs: 2.3, neck: [7, -34], bend: [5, -17], thick: [7.6, 5.4], head: [14, 10.6, 6.6, 0.12], ears: 'point', tail: TAIL.puff, stride: 0.4, pale: '#fff8ec' })],
   bull: ['#7c4a34', (c) => ({ back: 64, long: 28, deep: 30, legs: 3, hump: 5, neck: [14, -3], thick: [13, 9], head: [18, 15, 9.6, 0.5], ears: 'side', horns: horn('#efe3cb', [[-1, 0], [5, -3], [9, -9], [7, -15]], 2.5), tail: TAIL.tuft, muzzle: '#e6c3a4', belly: false, noseSize: 1.8 })],
@@ -209,4 +234,4 @@ const FEET = {
 const walking = (name, base) => (s, c, o = {}) => walker(s, c || base, { ...FEET[name](c || base), ...o });
 const fourLegs = Object.fromEntries(Object.entries(FOUR).map(([k, [base, make]]) => [k, (s, c = base) => walker(s, c, { stride: s.stride, ...make(c) })]));
 
-module.exports = { fourLegs, FEET: new Set(Object.keys(FEET)), walking, walker, limb, coat, eye, blushAt, shadeAt, TAIL };
+module.exports = { fourLegs, FEET: new Set(Object.keys(FEET)), walking, walker, limb, locks, coat, eye, blushAt, shadeAt, TAIL };

@@ -102,10 +102,18 @@ const TREES = {
   },
   cactus(s, c = '#4fa36b') {
     s.ground(0, 0, 24, 5);
-    const arms = 'M-9 0V-84Q-9 -98 0 -98Q9 -98 9 -84V0Z';
-    s.curve(c, 12, 'M-4 -34H-20Q-26 -34 -26 -42V-60M4 -26H20Q26 -26 26 -36V-50');
-    s.path(c, arms);
-    s.within(arms, () => { for (const x of [-5, 0, 5]) s.curve(C.shade(c, 0.35), 0.9, `M${x} 0V-96`); });
+    // Arms and trunk are of one kind: ribs that follow the form, light from one side, and thorns.
+    const limbs = [['M-3 -30H-15Q-21 -30 -21 -37V-60', 13], ['M3 -21H15Q23 -21 23 -30V-49', 12.4], ['M0 -8V-88', 20]], light = s.side || 1;
+    for (const [d, w] of limbs) {
+      s.curve(C.shade(c, 0.4), w + 1.4, d, { ends: 'round' });
+      s.curve(c, w, d, { ends: 'round' });
+      if (s.pic.m.line) continue;
+      s.pic.group(`transform="translate(${f(w * 0.24 * -light)} 0)"`, () => s.curve(C.shade(c, 0.24), w * 0.42, d, { ends: 'round', op: 0.75 }));
+      s.pic.group(`transform="translate(${f(w * 0.28 * light)} 0)"`, () => s.curve(C.lit(c, 0.35), w * 0.16, d, { ends: 'round', op: 0.8 }));
+      s.curve(C.shade(c, 0.34), 0.8, d, { op: 0.7 });
+    }
+    for (const [x, y] of [[-5, -16], [4, -24], [-4, -40], [5, -50], [-5, -62], [4, -72], [-3, -84], [-21, -44], [-21, -55], [23, -36], [23, -46]]) s.curve('#fdf6df', 0.8, `M${x} ${y}l-2 -2M${x} ${y}l2 -2M${x} ${y}v-2.8`, { op: 0.9 });
+    s.path('#f48fb1', smooth([-21, -73, -17, -70, -18, -66, -24, -66, -25, -70], true), { fine: true });
     s.path('#f48fb1', smooth([0, -108, 5, -104, 9, -100, 4, -96, -4, -96, -9, -100, -5, -104], true));
   },
 };
@@ -130,9 +138,15 @@ const FLOWERS = {
     s.curve('#4f8f46', 4, 'M0 0Q3 -34 0 -62');
     s.path('#5da24c', 'M1 -24C-16 -20 -26 -32 -30 -44C-14 -44 -2 -38 1 -24Z');
     s.path('#5da24c', 'M1 -14C16 -12 26 -22 30 -32C16 -34 4 -28 1 -14Z');
-    for (const [n, r, k] of [[16, 1.12, 0], [16, 1, 11]]) for (let i = 0; i < n; i++) s.turn(i * (360 / n) + k, 0, -76, () => s.path(k ? c : C.shade(c, 0.22, '#b5501b'), `M-4 -86Q-5.4 ${-76 - 22 * r} 0 ${-76 - 27 * r}Q5.4 ${-76 - 22 * r} 4 -86Z`, { fine: true }));
+    // In a field most are small: there a ring of petals is one shape, and seeds too fine to see are left out.
+    const small = s.k < 1.5, spin = (a, x, y) => `${f(x * Math.cos(a) - y * Math.sin(a))} ${f(-76 + x * Math.sin(a) + y * Math.cos(a))}`;
+    for (const [n, r, k] of [[16, 1.12, 0], [16, 1, 11]]) {
+      const col = k ? c : C.shade(c, 0.22, '#b5501b'), petals = Array.from({ length: n }, (_, i) => { const a = ((i * (360 / n) + k) * Math.PI) / 180; return `M${spin(a, -4, -10)}Q${spin(a, -5.4, -22 * r)} ${spin(a, 0, -27 * r)}Q${spin(a, 5.4, -22 * r)} ${spin(a, 4, -10)}Z`; });
+      if (small && !s.pic.m.line) s.path(col, petals.join(''), { fine: true });
+      else petals.forEach((d) => s.path(col, d, { fine: true }));
+    }
     s.oval('#6b4326', 0, -76, 12.6);
-    if (!s.pic.m.line) for (let i = 0; i < 60; i++) s.oval(i % 2 ? '#3f2616' : '#a0682f', Math.cos(i * 2.4) * Math.sqrt(i) * 1.45, -76 + Math.sin(i * 2.4) * Math.sqrt(i) * 1.45, 0.7, 0.7, { flat: true, bare: true });
+    if (!s.pic.m.line && s.k > 0.5) for (const odd of [0, 1]) s.path(odd ? '#3f2616' : '#a0682f', Array.from({ length: 30 }, (_, q) => { const i = q * 2 + odd; return oval(Math.cos(i * 2.4) * Math.sqrt(i) * 1.45, -76 + Math.sin(i * 2.4) * Math.sqrt(i) * 1.45, 0.7, 0.7); }).join(''), { flat: true, bare: true });
   },
   tulip(s, c = '#e8445a') {
     s.curve('#4f8f46', 3.2, 'M0 0Q2 -34 0 -64');
