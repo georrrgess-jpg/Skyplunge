@@ -465,7 +465,7 @@ app.whenReady().then(async () => {
   const clip = new Clip({ clipboard, ClipboardItem });
   // Every page goes to their browser. Windows opens what is no page, and all of it when that browser can't be started.
   const openLink = async (u) => (/^https?:/i.test(u) && (await browsers.launch(null, u).catch(() => null))) || shell.openExternal(u);
-  agent = new Agent({ clip, files, openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: openLink });
+  agent = new Agent({ clip, files, downloads: () => folder('downloads'), openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: openLink });
   agent.setMaxListeners(40); // every part listens for the end of a job
   speaker = new Voice({
     getKey: () => settings.key(),

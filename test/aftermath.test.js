@@ -3,11 +3,15 @@
 // comes up or goes by itself, a download that takes long, replies that are cut short, buttons in other languages.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { rig, sleep } = require('./rig');
 const { desktop } = require('./everyday');
 const { complaint, asking, commits } = require('../src/main/aftermath');
 const { parseLine } = require('../src/main/parser');
 const { assess } = require('../src/main/risk');
+const { Clip } = require('../src/main/clip');
 const { inTheWay } = require('../src/main/way');
 const { sort } = require('../src/main/jobs');
 
@@ -133,6 +137,61 @@ test('waiting goes on for as long as a download moves, and ends when it stands s
     assert.deepEqual([r.captions, r.requests.length], [[said], turns]);
     if (turns > 1) assert.match(r.lastText(), /the window says “Downloading 60%”, and that has stopped moving/);
   }));
+});
+
+test('a download is over when the file is there, whatever the window shows', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-load-')), put = (n, more) => fs.writeFileSync(path.join(dir, n), more);
+  put('older.pdf', 'x');
+  await sleep(30);
+  const { follow } = require('../src/main/downloads'), since = Date.now() - 5;
+  await sleep(10);
+  assert.equal(follow(dir, ['Ready', 'Download'], since), null, 'a button that says Download');
+  const any = follow(dir, ['Download complete'], since), plan = follow(dir, ['plan.pdf'], since);
+  assert.equal(await any.arrived(), '');
+  put('Unconfirmed 12.crdownload', 'half');
+  put('notes.txt', 'x');
+  assert.equal(await any.arrived(), '', 'something is still coming');
+  assert.match(await any.coming(), /MB have come in/);
+  fs.renameSync(path.join(dir, 'Unconfirmed 12.crdownload'), path.join(dir, 'plan (1).pdf'));
+  assert.equal(await plan.arrived(), 'plan (1).pdf');
+
+  // The page has the name of the file on it from the first moment.
+  const page = { title: 'Files - Google Chrome', text: 'plan.pdf', buttons: { Get: () => {
+    put('Unconfirmed 13.crdownload', 'half');
+    setTimeout(() => fs.renameSync(path.join(dir, 'Unconfirmed 13.crdownload'), path.join(dir, 'plan (2).pdf')), 2500);
+  } } };
+  const r = at(t, { page }, 'page');
+  r.agent.downloads = () => dir;
+  await sleep(30);
+  const from = Date.now();
+  await r.do('get the plan', 'press Get\nuntil plan.pdf\ndone It is there.');
+  assert.deepEqual([r.requests.length, r.captions], [1, ['It is there.']]);
+  assert.ok(Date.now() - from >= 2400, 'not before the file');
+});
+
+test('a clipboard that was taken for a while still goes back to what the user had', async () => {
+  let held = true, words = 'theirs';
+  const free = () => { if (held) throw new Error('held'); };
+  const clipboard = {
+    readText: async () => (free(), words), writeText: async (s) => (free(), void (words = s)),
+    read: async () => (free(), [{ types: ['text/plain'], getType: async () => new Blob([words]) }]), write: async ([i]) => (free(), void (words = await i.parts['text/plain'].text())),
+  };
+  const clip = new Clip({ clipboard, ClipboardItem: class { constructor(parts) { this.parts = parts; } } });
+  await assert.rejects(clip.put({ text: 'his' }), /holding the clipboard/);
+  held = false;
+  await clip.put({ text: 'his' });
+  assert.equal(words, 'his');
+  clip.pasted();
+  await clip.giveBack();
+  assert.equal(words, 'theirs');
+});
+
+test('the “Save as” of an editor is no document: enter there may bring up a question', async (t) => {
+  const screens = { as: { title: 'Save As', exe: 'notepad', keys: { enter: 'sure' } }, sure: { title: 'Confirm Save As', exe: 'notepad', id: 5, buttons: { Yes: null, No: null } } };
+  const r = at(t, screens, 'as');
+  await r.do('save it as Plan', 'type Plan\nkey enter\ndone It is saved.', 'ask There is a Plan already. Replace it?');
+  assert.match(r.lastText(), /a box is still open/);
+  assert.ok(!r.captions.includes('It is saved.'));
 });
 
 test('buttons in other languages: the risky ones are asked about, and cookies are turned down', () => {

@@ -26,6 +26,7 @@ const { clearTheWay } = require('./way');
 const { leftOut, startsElsewhere, unsaid } = require('./asked');
 const check = require('./check');
 const aftermath = require('./aftermath');
+const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
 
 const EDIT = 50004, WINDOW = 50032, PANE = 50033; // what Windows calls a text box, a window and a bare part of one
@@ -73,7 +74,7 @@ const SILENT = /\b(?:copy|copied|mute|unmute|volume|refresh|reload|sync|play|pau
 const SHOWS = /^(?:enter|space|delete|backspace|(?:ctrl\+)(?:enter|v|n|p|t|w|z|y)|f2)$/;
 const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.join('+'))) : ['click', 'double', 'press'].includes(cmd.op) && !SILENT.test(cmd.label || cmd.names?.join(' ') || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
-const ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
+const SOON_MS = 200, ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
 const picture = (url) => ({ type: 'input_image', image_url: url, detail: 'original' });
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
 const SUM_UP = 'You will not see the screens so far again. Begin with `note`: which items are done, which one is next, and what else you still need from them.';
@@ -700,6 +701,7 @@ class Agent extends EventEmitter {
     this.input.hurry?.(true);
     this.interrupted = false;
     this.done = 0; // turns of this job so far
+    if (!this.resumed) this.began = Date.now();
     this.wish = [this.resumed && this.wish, ...this.inbox].filter(Boolean).join(' ');
     if (this.steps && this.planned) this.showPlan();
     this.thrift.begin();
@@ -1025,10 +1027,12 @@ class Agent extends EventEmitter {
   }
 
   /** A box that came up by itself, or a window that closed, takes the keys. Then they are held back, as they would go to the wrong place. */
-  sameWindow(batch) {
-    const now = batch.home && this.inFrontNow();
-    if (!now || now === batch.home) return;
-    throw Object.assign(new Error(`“${short(this.input.foregroundTitle(), 60)}” has come to the front by itself since you last looked, so no keys were sent. Deal with it if it is in the way, or bring the right window back with \`focus\``), { missing: true, waited: true });
+  async sameWindow(batch) {
+    if (!batch.home) return;
+    // One that has just gone leaves nothing in front for a moment.
+    for (const end = Date.now() + 300; !this.inFrontNow() && Date.now() < end; ) await sleep(15);
+    if (this.inFrontNow() === batch.home) return;
+    throw Object.assign(new Error(`“${short(this.input.foregroundTitle() || 'the desktop', 60)}” has come to the front by itself since you last looked, so no keys were sent. Deal with it if it is in the way, or bring the right window back with \`focus\``), { missing: true, waited: true });
   }
 
   /** What he brought to the front may be on another monitor than the one he looks at. @returns true when he looks elsewhere now */
@@ -1289,7 +1293,7 @@ class Agent extends EventEmitter {
       }
       cmd.points?.forEach((p) => inside(p.x, p.y));
       if (KEYBOARD_OPS.has(cmd.op) || extra?.keys) {
-        this.sameWindow(batch);
+        await this.sameWindow(batch);
         await this.landed();
       }
       const later = ['click', 'double', 'press', 'set'].includes(cmd.op) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
@@ -1301,9 +1305,11 @@ class Agent extends EventEmitter {
         batch.settled = false;
         batch.moves = (batch.moves || 0) + 1;
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
-        const writing = cmd.op !== 'scroll' && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
+        const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
+        const writing = cmd.op !== 'scroll' && !box && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
         if (!shows(cmd) || typing || (writing && /^save\b/i.test(cmd.label || cmd.names?.[0] || ''))) batch.unseen = true;
         if (cmd.op !== 'scroll') batch.committed = !typing && aftermath.commits(cmd); // a new line in a letter is no order
+        if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
         this.tried++;
       }
     }
@@ -1445,11 +1451,13 @@ class Agent extends EventEmitter {
           batch.notes.push(`Your notes are full, so the oldest one was dropped: “${short(gone, 200)}”. Put what you still need into fewer words.`);
         }
         break;
-      case 'until':
-        await this.waitFor(cmd.names, signal);
+      case 'until': {
+        const file = await this.waitFor(cmd.names, signal);
+        if (file) batch.notes.push(`“${short(tame(file), 80)}” has arrived in Downloads.`);
         batch.touched = true;
         batch.settled = false;
         break;
+      }
       case 'file': {
         const note = await this.openFile(cmd.name);
         batch.notes.push(note);
@@ -1617,8 +1625,9 @@ class Agent extends EventEmitter {
   async wasAccepted(words, batch, signal) {
     if (!batch.committed || batch.proof || this.refused || this.stuck >= GIVE_IN || this.objections.size >= 2) return;
     // A box takes a moment to come up. Where something has changed already, it is only a matter of coming to rest.
-    const { shot } = batch, still = async () => this.screen.look && shot.look && this.input.foregroundTitle() === batch.title && difference(shot.look, await this.glimpse().catch(() => null)) < SAME;
-    while (Date.now() - this.actedAt < ANSWER_MS && !signal.aborted && (await still())) await sleep(40);
+    const { before } = batch, was = await before?.look, passed = () => Date.now() - this.actedAt;
+    const still = async () => was && this.input.foregroundTitle() === before.title && difference(was, await this.glimpse().catch(() => null)) < SAME;
+    while (!signal.aborted && passed() < ANSWER_MS && (passed() < SOON_MS || (await still()))) await sleep(30);
     await this.settle({ quiet: 110, max: 900 }, signal);
     const wrong = await aftermath.look(this, words, { was: batch.shot.front });
     if (signal.aborted) throw new Aborted();
@@ -2097,15 +2106,26 @@ class Agent extends EventEmitter {
   /**
    * Waits until words appear in the title or anywhere in the window. After the usual time he goes on waiting for as
    * long as what is there counts on: a download may take minutes, and asking the model every 15 seconds gains nothing.
+   * @returns the file that came in, when the words were about a download and it was the folder that told
    */
   async waitFor(names, signal) {
     const start = Date.now(), waited = () => Date.now() - start;
-    let was = '', now = '';
-    if (await this.awaited(names, signal, { max: UNTIL_MS - COUNT_MS })) return;
+    const load = arriving.follow(this.downloads?.(), names, this.began || start);
+    let was = '', now = '', file = '', next = 0;
+    const also = load && (async (yes) => {
+      // The bubble shows the name of a file from the start, or still has it from the last time.
+      if (yes) return !(await load.coming()) && (waited() > 1500 || !!(await load.arrived()));
+      if (Date.now() < next) return false;
+      file = await load.arrived();
+      next = Date.now() + 400;
+      return !!file;
+    });
+    const count = async () => [await this.counting(), await load?.coming()].filter(Boolean).join(' / ');
+    if (await this.awaited(names, signal, { max: UNTIL_MS - COUNT_MS, also })) return file;
     do {
-      was = now || (await this.counting());
-      if (await this.awaited(names, signal, { max: COUNT_MS })) return;
-      now = await this.counting();
+      was = now || (await count());
+      if (await this.awaited(names, signal, { max: COUNT_MS, also })) return file;
+      now = await count();
     } while (now && now !== was && waited() < UNTIL_MOST_MS);
     throw Object.assign(new Error(`${names.map((n) => `"${n}"`).join(' or ')} has not appeared after ${Math.round(waited() / 1000)} seconds${now ? `; the window says “${short(tame(now), 120)}”${now === was ? ', and that has stopped moving' : ''}` : ''}`), { missing: true, waited: true });
   }
@@ -2121,9 +2141,10 @@ class Agent extends EventEmitter {
    * takes no time, so it is watched closely while the slower look inside goes on.
    * @param fresh the words must belong to a new screen. If they are there from the start, they
    *              may be left over from the last one, so they count once that has had time to go
+   * @param also has the last word on whether they are there: (yes) => true or false
    * @returns false when it did not happen in time
    */
-  async awaited(names, signal, { max, fresh = false }) {
+  async awaited(names, signal, { max, fresh = false, also = null }) {
     const { input, uia } = this;
     const said = (s) => names.some((n) => s.toLowerCase().includes(n.toLowerCase()));
     const terminal = appOf(this.front()) === 'terminal';
@@ -2151,6 +2172,7 @@ class Agent extends EventEmitter {
       if ((!late || !looked) && !looking && Date.now() >= next) { // however short the time, there is one look
         looked = true;
         looking = within()
+          .then((yes) => (also ? also(yes) : yes))
           .then((yes) => (seen = yes), () => {})
           .then(() => ((looking = null), (next = Date.now() + Math.min(90, (gap += 20)))));
       }

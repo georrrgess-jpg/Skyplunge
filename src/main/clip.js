@@ -24,12 +24,22 @@ class Clip {
     return false;
   }
 
+  /** What is there. Another program may be holding it for a moment. */
+  async reading() {
+    for (const wait of [40, 120]) {
+      const items = await this.clipboard.read().catch(() => null);
+      if (items) return items;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    return this.clipboard.read();
+  }
+
   async borrow() {
     if (this.saved) return;
     const parts = {};
     this.lost = this.told = false;
     try {
-      const [item] = await this.clipboard.read();
+      const [item] = await this.reading();
       if (item?.types.length && (await this.isSecret())) throw new Error('it is marked as private');
       // Read now: once something else is copied, it is gone.
       for (const type of KEPT.filter((t) => item?.types.includes(t))) {
@@ -60,23 +70,31 @@ class Clip {
 
   async put({ text, html }) {
     await this.settled();
+    const { saved, mine } = this;
     await this.borrow();
     this.mine = text;
     this.heldUntil = Date.now() + HOLD_MS;
-    await this.sure(text, () => (!html ? this.clipboard.writeText(text) : this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])));
+    const write = () => (!html ? this.clipboard.writeText(text) : this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]));
+    // Where nothing was put there, what the user had copied is there still, and the next try keeps it anew.
+    await this.sure(text, write).catch((e) => {
+      if (!e.wrote) Object.assign(this, { saved, mine });
+      throw e;
+    });
     this.heldUntil = Date.now() + HOLD_MS;
   }
 
   /** Another program may be holding the clipboard just now. Pasted all the same, what the user had copied would end up in the document. */
   async sure(text, write) {
     const same = (t) => String(t ?? '').replace(/\s+/g, '') === text.replace(/\s+/g, '');
+    let ever = false;
     for (const wait of [30, 80, 160, 0]) {
       const wrote = await Promise.resolve(write()).then(() => true, () => false);
+      ever = ever || wrote;
       if (wrote && same(await this.clipboard.readText().catch(() => ''))) return;
       if (wait) await new Promise((r) => setTimeout(r, wait));
     }
     this.heldUntil = 0;
-    throw Object.assign(new Error('another program is holding the clipboard, so nothing was pasted; try once more or use type'), { missing: true });
+    throw Object.assign(new Error('another program is holding the clipboard, so nothing was pasted; try once more or use type'), { missing: true, wrote: ever });
   }
 
   /** Puts a picture there for a moment; giveBack() brings back what was there. */
