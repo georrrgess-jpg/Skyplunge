@@ -12,6 +12,7 @@ const OFFER_QUIET = 10e3; // with nothing going on
 const ON = /^(?:(?:please|bob|let's|can we|can you|could we|i want to|switch(?: over)? to|turn on|start|use|go to|do) )*(?:(?:a |the )?natural (?:conversations?|talking|mode)|(?:talk|speak|have a conversation|chat)(?: (?:to|with) (?:me|you))?(?: (?:more )?naturally| like (?:on the phone|a phone call|a real conversation)))(?: (?:on|please|bob|mode))*$/;
 const OFF = /^(?:(?:please|bob|let's|can we|can you|switch(?: back)?(?: over)? to|turn on|use|go back to|back to) )*(?:the )?quick (?:conversations?|talking)(?: (?:please|mode|bob))*$|^(?:please )?(?:turn off|stop|end|no more) (?:the )?natural (?:conversations?|talking|mode)(?: please)?$/;
 const LEFT = /^how (?:much|many minutes of|long)(?: (?:of )?(?:the )?)?(?: ?natural)? ?(?:conversation|talking)(?: time)? (?:is|are|do i have|do we have|have we got)(?: still)? ?left(?: (?:for )?today)?$/;
+const READ_ON = /^(?:(?:ok|okay|yes|sure|and|please|bob) )*(?:go on|keep (?:going|reading)|carry on|continue(?: reading)?|read (?:on|more|the rest|it all|all of it|me the rest)|(?:tell me |what is |what's )?the rest)(?: please| bob)*$/;
 const flat = (t) => t.toLowerCase().replace(/[‘’]/g, "'").replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 const minutes = (n) => (n < 1.5 ? 'about a minute' : `about ${Math.round(n)} minutes`);
@@ -56,6 +57,10 @@ module.exports = (ctx) => {
       return null;
     },
   });
+
+  // --- a long answer, of which he has only read the beginning -----------------------
+  talk.use({ order: 12, match: (text, { wasAsked } = {}) => (!wasAsked && READ_ON.test(flat(text)) && talk.readOn?.({ look: true }) ? { care: 'soon', run: async () => talk.readOn() } : null) });
+  listen(() => windows().island, 'island:readon', () => talk.readOn?.());
 
   // --- offered once ------------------------------------------------------------------
   let timer = null;

@@ -18,6 +18,7 @@ const DEFAULTS = {
   voice: 'natural', // natural | windows | off
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 1, // dollars a day for that
+  readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown
   accent: '#FFB020',
   look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
   monitors: { main: null, names: [] }, // which one is theirs to work on, and what they call them; see desk/monitors.js
