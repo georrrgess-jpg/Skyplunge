@@ -43,6 +43,29 @@ const STEP_MS = 5.4, LIFT_MS = 130, PICK_MS = 700;
 /** How long the mouse needs for a line. input.stroke goes in steps of 14 pixels and stops at every point, so close points cost as much as far ones. */
 const timeFor = (to) => to.reduce((n, p, i) => (i ? n + Math.max(1, Math.ceil(Math.hypot(p.x - to[i - 1].x, p.y - to[i - 1].y) / 14)) : 0), 0) * STEP_MS + LIFT_MS;
 
+const TOUCH = 7; // a gap that the width of the line all but covers
+/**
+ * Lines of one colour in the order in which a hand would draw them: on to the nearest end, and without
+ * lifting where one begins as good as where the last one stopped. Every lift costs as much as a line of 25 steps.
+ * @param own jobs, @param same(a, b) whether those two may change places
+ */
+function flowing(own, same) {
+  const rest = [...own], out = [];
+  let end = null;
+  while (rest.length) {
+    let best = 0, turn = false, near = Infinity;
+    if (end) for (let i = 0; i < rest.length && same(rest[0], rest[i]); i++) for (const back of [false, true]) {
+      const p = rest[i].to.at(back ? -1 : 0), d = Math.hypot(p.x - end.x, p.y - end.y);
+      if (d < near - 0.5) (near = d), (best = i), (turn = back);
+    }
+    const [j] = rest.splice(best, 1), to = turn ? [...j.to].reverse() : j.to, was = out.at(-1);
+    if (was && near <= TOUCH) (was.to = was.to.concat(near ? to : to.slice(1))), (was.ms = timeFor(was.to));
+    else out.push({ to, ms: j.ms });
+    end = to.at(-1);
+  }
+  return out;
+}
+
 /**
  * @param traced from trace.js, made with `hatch`
  * @param lines from trace.js too, of the same picture's lines alone: they become the outlines
@@ -94,7 +117,9 @@ function plan(traced, box, { seconds = 50, most = 320, colours = true, lines: dr
     const some = chosen.filter((j) => j.part === part), order = [...new Set(some.sort((a, b) => b.worth - a.worth || a.i - b.i).map((j) => j.swatch))];
     for (const swatch of order) {
       const own = some.filter((j) => j.swatch === swatch).sort((a, b) => (part || lines ? 0 : b.worth - a.worth) || a.i - b.i);
-      steps.push({ swatch, outline: !!part || lines, lines: own.map((j) => j.to), ms: own.map((j) => j.ms) });
+      const drawn = flowing(own, (a, b) => part || lines || b.worth >= a.worth * 0.25);
+      steps.push({ swatch, outline: !!part || lines, lines: drawn.map((j) => j.to), ms: drawn.map((j) => j.ms) });
+      ms += drawn.reduce((n, j) => n + j.ms, 0) - own.reduce((n, j) => n + j.ms, 0);
     }
   }
   return { steps, ms: Math.round(ms), left: jobs.length - chosen.length };
