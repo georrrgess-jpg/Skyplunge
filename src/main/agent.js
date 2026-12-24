@@ -1581,7 +1581,7 @@ class Agent extends EventEmitter {
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         batch.outcome = cmd.op;
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
-        if (cmd.op === 'ignore') this.emit('caption', { kind: 'clear' });
+        if (cmd.op === 'ignore') this.emit('caption', { kind: 'clear' }), this.emit('ignored');
         else if (cmd.text) {
           const more = cmd.op === 'done' && this.offered ? ` ${this.offered.question}` : '';
           this.remember('bob', cmd.text + more);

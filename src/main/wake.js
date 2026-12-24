@@ -13,13 +13,18 @@ const ASKED = 60000; // he waits longer for an answer
 const BUSY = 2000; // how soon he looks again when he was in the middle of something, or still talking
 const FAREWELL = 2500; // “See you soon!” is still said
 const TRIAL = 60000; // a test ends by itself
+const STRANGERS = 3, AGAIN = 2; // sentences in a row that were not for him, and he dozes off. Sooner when that has happened before
+const MINUTE = 60000;
 const UNDECIDED = 10000; // for the first words to be written down
 const FEW_WORDS = 5; // that many without his name, and it was not for him
 
 class Wake {
   /** @param capture, bar (channel, data) => sends it to that window  @param power Electron's powerMonitor */
-  constructor({ settings, talk, agent, capture, bar, wake, rest, typing, power }) {
-    Object.assign(this, { settings, talk, agent, capture, bar, wake, rest, typing });
+  constructor({ settings, talk, agent, capture, bar, wake, rest, typing, power, mic = () => {} }) {
+    Object.assign(this, { settings, talk, agent, capture, bar, wake, rest, typing, mic });
+    this.dozing = false; // awake, but listening for nothing but his name: what is said in the room is paid for otherwise
+    this.strangers = 0;
+    this.enough = STRANGERS;
     this.away = new Set(); // 'locked', 'asleep'
     this.byName = false;
     this.trying = null; // who is told what he hears, in the test in the settings
@@ -33,10 +38,25 @@ class Wake {
     }
     talk.on('state', ({ state }) => {
       if (state === 'off') this.forget();
-      else this.linger();
+      else {
+        this.linger();
+        if (state !== 'ready' && state !== 'error') this.stir(); // "stop" has to be heard
+        else if (this.strangers) this.enoughOf();
+      }
       this.update();
     });
-    talk.on('caption', () => (this.words++, this.linger()));
+    talk.on('caption', (c) => {
+      this.words++;
+      this.linger();
+      if (c?.text && c !== this.news && c.kind !== 'error') this.forMe();
+    });
+    talk.on('asked', () => this.watch());
+    talk.on('approval', (a) => a && this.stir());
+    talk.on('stir', (keep) => {
+      if (keep === true) this.cannot = true; // they want to be heard, whatever is going on
+      this.stir();
+    });
+    talk.on('overheard', () => (this.strangers++, this.enoughOf()));
     talk.use({ order: 45, match: (text, about) => this.asked(text, about) });
   }
 
@@ -44,16 +64,16 @@ class Wake {
   /** Never while he is awake, muted, or when nobody can be in front of the screen. */
   may() {
     const { talk, settings } = this;
-    return !!(settings.get('wakeWord') && settings.key() && !talk.active && !talk.muted && !this.away.size);
+    return this.dozing || !!(settings.get('wakeWord') && settings.key() && !talk.active && !talk.muted && !this.away.size);
   }
 
   update() {
     const { settings } = this, on = this.may();
-    const how = { on, deviceId: settings.get('micId'), ease: settings.get('wakeEase'), bare: !!settings.get('wakeBare'), trying: !!this.trying }, now = JSON.stringify(how);
+    const how = { on, deviceId: settings.get('micId'), ease: settings.get('wakeEase'), bare: this.dozing || !!settings.get('wakeBare'), trying: !!this.trying }, now = JSON.stringify(how);
     if (now === this.told) return;
     this.told = now;
     this.capture('wake', how);
-    this.show(on ? 'on' : 'off');
+    this.show(this.dozing ? 'doze' : on ? 'on' : 'off');
   }
 
   show(ears) {
@@ -81,6 +101,7 @@ class Wake {
   broken(why) {
     this.trying?.({ broken: why });
     if (!this.talk.active && this.ears === 'on') this.show('broken');
+    if (this.dozing) (this.cannot = true), this.stir(); // he would hear nothing at all
   }
 
   // --- called -----------------------------------------------------------------
@@ -88,7 +109,10 @@ class Wake {
   called({ call = 'hey' } = {}) {
     if (!this.may()) return void this.capture('mic', { on: false, deviceId: this.settings.get('micId') });
     this.bar('ears', 'called'); // before anything else, so that they see it while they still speak
-    this.byName = true;
+    const dozed = this.dozing;
+    if (dozed) this.stir();
+    else this.byName = true;
+    this.dozed = dozed;
     const bare = call === 'bob';
     clearTimeout(this.undecided);
     this.undecided = setTimeout(() => this.mistaken(), UNDECIDED); // never act on what nobody has checked
@@ -106,7 +130,7 @@ class Wake {
       if (rest === null) return this.mistaken();
       return rest || 'Hey Bob';
     };
-    this.wake();
+    if (!dozed) this.wake();
     this.words = 0;
     this.linger();
   }
@@ -115,8 +139,65 @@ class Wake {
   mistaken() {
     clearTimeout(this.undecided);
     this.talk.gate = null;
-    this.rest();
+    this.dozed ? this.doze() : this.rest();
     return null;
+  }
+
+  // --- dozing -------------------------------------------------------------------
+  /** Something was for him, or from him. */
+  forMe() {
+    this.strangers = 0;
+    this.stir();
+    this.watch();
+  }
+
+  /** They have not needed him for so long that he only listens for his name. */
+  watch() {
+    clearTimeout(this.unused);
+    const all = this.settings.get('doze') * 60e3;
+    if (!(all > 0) || !this.talk.active || this.dozing) return;
+    let left = all;
+    const look = () => {
+      left -= Math.min(MINUTE, left);
+      if (left <= 0 && this.free()) return this.doze();
+      this.unused = setTimeout(look, Math.min(MINUTE, Math.max(left, BUSY)));
+      this.unused.unref?.();
+    };
+    this.unused = setTimeout(look, Math.min(MINUTE, left));
+    this.unused.unref?.();
+  }
+
+  /** The television, or a call: he need not hear, and pay for, all of it. What is being said now is heard out, once. */
+  enoughOf() {
+    if (this.strangers < this.enough || !(this.settings.get('doze') > 0)) return;
+    if (!this.free(this.strangers > this.enough)) return;
+    if (this.byName) return void this.rest();
+    this.doze({ why: 'talk' });
+  }
+
+  doze({ why = '' } = {}) {
+    const { talk } = this;
+    if (this.dozing || this.cannot || !talk.active || talk.muted || !talk.stt.wanted || talk.live?.line) return;
+    if (talk.speaking) talk.speechEnd(false);
+    this.dozing = talk.dozing = true;
+    this.strangers = 0;
+    if (why) this.enough = AGAIN;
+    clearTimeout(this.unused);
+    this.update(); // first the one, then the other, so that the microphone stays open
+    this.mic();
+    if (!why || this.toldWhy) return;
+    this.toldWhy = true; // once; from then on the bar says it
+    this.news = { kind: 'say', voice: '', text: 'That didn’t sound like it was for me, so I’m dozing. Say “Hey Bob” or click me.', acts: [{ label: 'Keep listening', send: 'island:mic', data: true }] };
+    talk.emit('caption', this.news);
+  }
+
+  /** He is all ears again. */
+  stir() {
+    if (!this.dozing) return;
+    this.dozing = this.talk.dozing = false;
+    this.mic();
+    this.update();
+    this.watch();
   }
 
   // --- and back to rest ---------------------------------------------------------
@@ -139,10 +220,10 @@ class Wake {
     this.timer.unref?.();
   }
 
-  /** Is he awake with nothing going on? */
-  free() {
+  /** Is he awake with nothing going on? @param midSentence even if somebody is speaking */
+  free(midSentence = false) {
     const { talk, agent } = this;
-    return talk.active && talk.state === 'ready' && !(agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.voice?.talking() || this.typing());
+    return talk.active && talk.state === 'ready' && !(agent.running || agent.approval || talk.busy > 0 || (talk.speaking && !midSentence) || talk.voice?.talking() || this.typing());
   }
 
   /** Goes to rest unless he is in the middle of something. */
@@ -155,6 +236,10 @@ class Wake {
   forget() {
     clearTimeout(this.timer);
     clearTimeout(this.undecided);
+    clearTimeout(this.unused);
+    this.dozing = this.talk.dozing = this.dozed = this.cannot = false;
+    this.strangers = 0;
+    this.enough = STRANGERS;
     this.byName = this.farewell = false;
     this.talk.gate = null;
   }

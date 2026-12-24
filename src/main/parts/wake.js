@@ -3,9 +3,9 @@
 const { powerMonitor } = require('electron');
 const { Wake } = require('../wake');
 
-module.exports = ({ settings, talk, agent, windows, home, send, listen, onSettings, wake, rest }) => {
+module.exports = ({ settings, talk, agent, windows, home, send, listen, onSettings, wake, rest, mic }) => {
   const w = new Wake({
-    settings, talk, agent, wake, rest,
+    settings, talk, agent, wake, rest, mic,
     capture: (channel, data) => send(windows().capture, channel, data),
     bar: (channel, data) => send(windows().island, channel, data),
     typing: () => !!windows().island?.isFocusable(), // only while its text box is open
@@ -17,7 +17,11 @@ module.exports = ({ settings, talk, agent, windows, home, send, listen, onSettin
   listen(capture, 'mic:error', (why) => w.broken(why));
   listen(capture, 'capture:ready', () => ((w.told = ''), w.update()));
   listen(island, 'island:ready', () => w.show(w.ears || 'off'));
-  onSettings(() => w.update());
+  let doze = settings.get('doze');
+  onSettings(() => {
+    if (doze !== (doze = settings.get('doze'))) doze > 0 ? w.watch() : w.stir();
+    w.update();
+  });
   // No page of its own: the test stands in the settings and in the welcome, see renderer/wake-try.js.
   home?.page('wake', { try: (on) => w.try(on === true ? (what) => home.tell('wake', what) : null) });
   return w;

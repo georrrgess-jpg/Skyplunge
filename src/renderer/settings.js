@@ -10,10 +10,11 @@ const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['voice', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share'];
+const CHOICES = ['voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share'];
 const HELP = {
   wakeEase: { strict: 'Hardly ever by mistake. Say it clearly, and not from too far.', balanced: 'Right for most rooms and voices.', easy: 'For quiet or far voices. Other words will wake me now and then.' },
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that I talk.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },
+  listening: { thrifty: 'About 0.5¢ a minute of speech. Your words show up at each pause. While I work I still hear “stop” at once.', live: 'Your words show up while you speak. About 1.7¢ a minute, almost four times as much.' },
   conversation: { quick: 'You speak, I do it or answer. You pay only while one of us talks.', natural: 'Like on the phone: cut in whenever you like. 5¢ a minute while the line is open, pauses included, on top of the rest.' },
   pace: { smart: 'Quick first reply, then half price for the steps after it.', fast: 'Full speed for every step. Costs about twice as much.', careful: 'Thinks first, for fiddly tasks. Cheaper for small requests, dearer for long jobs, and may answer more slowly.', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model.' },
   check: { long: 'A second look at long jobs before I say they are done.', always: 'A second look at every job. A little slower and dearer.', off: 'I say it is done as soon as I think it is.' },
@@ -34,6 +35,7 @@ function show(s) {
   $('dropKey').hidden = !current.hasKey;
   if (current.version) $('version').textContent = `Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
+  $('doze').value = String(current.doze);
   for (const id of ['budget', 'talkLimit', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
   const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
@@ -118,6 +120,7 @@ $('town').onchange = (e) => set({ town: e.target.value.trim() });
 $('openMeteo').onclick = (e) => (e.preventDefault(), call('weatherPage'));
 $('instructions').onchange = (e) => set({ instructions: e.target.value });
 $('browser').onchange = (e) => set({ browser: e.target.value });
+$('doze').onchange = (e) => set({ doze: Number(e.target.value) });
 $('micId').onchange = (e) => set({ micId: e.target.value });
 
 $('keyForm').onsubmit = async (e) => {

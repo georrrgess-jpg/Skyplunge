@@ -26,7 +26,7 @@ let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the
 
 const REST = {
   off: restLine,
-  ready: () => (muted ? 'Mic off' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (muted ? 'Mic off' : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
@@ -57,6 +57,7 @@ function width(open, tools) {
   return Math.max(want, least);
 }
 
+const dozing = () => state !== 'off' && ears.state === 'doze'; // awake, but he hears only his name
 const near = () => state === 'off' && hovering;
 
 // ----------------------------------------------------------------- words ---
@@ -256,7 +257,9 @@ for (const box of [caption, $('palette')]) box.onscroll = () => fade(box);
 let shutTimer;
 function render() {
   const now = performance.now();
-  const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = !canHear({ voice, muted });
+  const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = !canHear({ voice, muted }) || dozing();
+  $('mic').title = muted || !voice ? 'Unmute' : dozing() ? 'Listen again' : 'Mute';
+  $('mic').setAttribute('aria-label', muted || !voice ? 'Unmute microphone' : dozing() ? 'Listen to everything again' : 'Mute microphone');
   island.dataset.state = state;
   showEars($('slab'), state === 'off' && !hovering);
   island.classList.toggle('near', near());
@@ -635,8 +638,6 @@ bobApi.on('hover', (on) => {
 bobApi.on('mode', (m) => {
   const opened = m.typing && !typing;
   ({ typing, voice, muted } = m);
-  $('mic').title = muted || !voice ? 'Unmute' : 'Mute';
-  $('mic').setAttribute('aria-label', muted || !voice ? 'Unmute microphone' : 'Mute microphone');
   $('keys').setAttribute('aria-pressed', typing);
   if (opened) back = 0;
   renderChips();
@@ -657,7 +658,7 @@ bobApi.on('settings', (s) => {
 // ----------------------------------------------------------------- hands ---
 // At rest that is anywhere: above him, at the very edge of the screen, is where a hurried hand ends up.
 document.onclick = (e) => {
-  if (state === 'off') bobApi.send('island:face');
+  if (state === 'off' || (dozing() && !e.target.closest('button:not(#face), input, #drawerIn'))) bobApi.send('island:face');
   else if ($('face').contains(e.target)) bob.poke();
 };
 for (const [id, channel] of [['mic', 'mic'], ['keys', 'keys'], ['stop', 'stop'], ['close', 'end'], ['tasks', 'tasks'], ['home', 'home']]) $(id).onclick = () => bobApi.send(`island:${channel}`);

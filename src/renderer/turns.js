@@ -23,7 +23,7 @@ const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks
 const SMOOTH = 0.35, SINKS = 0.992;
 
 export class Turns {
-  /** @param out { start(), audio(block), end(valid), firm() } what is to happen; firm, if it is there, once they talk for longer than one does by the way */
+  /** @param out { start(), audio(block, voice), end(valid), firm() } what is to happen; firm, if it is there, once they talk for longer than one does by the way */
   constructor(out) {
     this.out = out;
     this.on = false;
@@ -67,7 +67,7 @@ export class Turns {
       this.pre = [];
       return;
     }
-    this.out.audio(block);
+    this.out.audio(block, p > KEEP_AT);
     this.blocks++;
     this.now += (loud - this.now) * SMOOTH;
     if (p > KEEP_AT) {

@@ -20,7 +20,7 @@ const PRICES = {
 };
 const FAST = 2; // times the standard price
 const SEARCH_USD = 0.01; // for each web search
-const LISTEN_PER_MINUTE = 0.017;
+const LISTEN_PER_MINUTE = 0.017; // with words that come while they speak; see listen.js for the other way
 // The finished sentence shows up a few hundred ms before OpenAI marks it final.
 const SETTLE_MS = 110;
 const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
@@ -299,9 +299,13 @@ class Transcriber extends EventEmitter {
     this.sendConfig();
   }
 
+  model() {
+    return { model: 'gpt-live-transcribe', delay: 'medium' };
+  }
+
   sendConfig() {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
-    const transcription = { model: 'gpt-live-transcribe', delay: 'medium' };
+    const transcription = this.model();
     if (this.context) transcription.prompt = this.context;
     if (this.keywords.length) transcription.keywords = this.keywords;
     this.ws.send(JSON.stringify({ type: 'session.update', session: { type: 'transcription', audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription, turn_detection: null } } } }));
@@ -317,7 +321,7 @@ class Transcriber extends EventEmitter {
         if (!this.wanted) return ws.close();
         this.ws = ws;
         this.reset();
-        ws.on('message', (d) => this.onEvent(JSON.parse(d)));
+        ws.on('message', (d) => this.ws === ws && this.onEvent(JSON.parse(d)));
         ws.on('close', () => {
           if (this.ws !== ws) return;
           this.ws = null;
@@ -343,13 +347,22 @@ class Transcriber extends EventEmitter {
   /** Says again what the line that dropped, or was not there yet, has not written down. */
   replay() {
     if (this.takes.some((t) => t.ended && Date.now() - t.ended > LATE_MS)) this.giveUp();
-    for (const t of this.takes) {
-      for (const audio of t.sound) this.send({ type: 'input_audio_buffer.append', audio });
-      this.emit('seconds', t.seconds);
-      if (!t.ended) continue;
-      this.send({ type: 'input_audio_buffer.commit' });
-      this.turns.push((t.turn = { text: '', ended: Date.now(), voiced: t.voiced }));
-    }
+    for (const t of this.takes) this.say(t);
+  }
+
+  say(t) {
+    for (const audio of t.sound) this.send({ type: 'input_audio_buffer.append', audio });
+    this.emit('seconds', t.seconds);
+    if (!t.ended) return;
+    this.send({ type: 'input_audio_buffer.commit' });
+    this.turns.push((t.turn = { text: '', ended: Date.now(), voiced: t.voiced, mark: t.mark }));
+  }
+
+  /** Takes over what another line was to write down, see listen.js. Not in the middle of a sentence of its own. */
+  adopt(t) {
+    this.takes.push(t);
+    if (t.ended) this.expire(t);
+    if (this.ws?.readyState === WebSocket.OPEN) this.say(t);
   }
 
   /** What was said before this comes too late now, if it ever does. */
@@ -378,22 +391,35 @@ class Transcriber extends EventEmitter {
       const u = this.turn(e.item_id);
       u.text += e.delta;
       if (u.ended) u.trailed = true;
-      if (!u.settled) this.emit('partial', u.text.trim());
+      if (!u.settled) this.partial(u.text.trim(), u);
       this.watch(u);
     } else if (e.type === 'conversation.item.input_audio_transcription.completed') {
       const u = this.turn(e.item_id);
       this.drop(u);
       const text = (e.transcript || '').trim();
       if (text) this.emit('heard', text, u.voiced);
-      if (!u.settled) this.emit('final', text, u);
-      else if (text && !sameWords(text, u.settled)) this.emit('revised', text, u);
+      if (!u.settled) this.final(text, u);
+      else if (text && !sameWords(text, u.settled)) this.revised(text, u);
     } else if (e.type === 'conversation.item.input_audio_transcription.failed') {
       const u = this.turn(e.item_id);
       this.drop(u);
-      if (!u.settled) this.emit('final', '', u);
+      if (!u.settled) this.final('', u);
     } else if (e.type === 'error' && e.error?.code !== 'input_audio_buffer_commit_empty') {
       this.emit('error', friendly(0, e.error?.code, e.error?.message));
     }
+  }
+
+  // What it tells the others, in one place each.
+  partial(text) {
+    this.emit('partial', text);
+  }
+
+  final(text, u) {
+    this.emit('final', text, u);
+  }
+
+  revised(text, u) {
+    this.emit('revised', text, u);
   }
 
   watch(u) {
@@ -409,7 +435,7 @@ class Transcriber extends EventEmitter {
       if (this.patience?.(u.text) === null) return; // something changed meanwhile, such as a question appearing
       u.settled = u.text.trim();
       this.written(u);
-      this.emit('final', u.settled, u);
+      this.final(u.settled, u);
       const next = this.turns.find((x) => !x.settled);
       if (next) this.watch(next);
     }, Math.max(wait, tail));
@@ -435,7 +461,7 @@ class Transcriber extends EventEmitter {
   audio(pcm) {
     const audio = Buffer.from(pcm).toString('base64'), seconds = pcm.byteLength / 48000;
     let t = this.takes.at(-1);
-    if (!t || t.ended) this.takes.push((t = { sound: [], seconds: 0 }));
+    if (!t || t.ended) this.takes.push((t = { sound: [], seconds: 0, mark: this.mark }));
     t.sound.push(audio);
     t.seconds += seconds;
     this.send({ type: 'input_audio_buffer.append', audio });
@@ -447,6 +473,7 @@ class Transcriber extends EventEmitter {
     this.send({ type: 'input_audio_buffer.commit' });
     let u = this.turns.find((x) => !x.ended);
     if (!u) this.turns.push((u = { text: '' }));
+    u.mark = this.mark;
     u.ended = Date.now();
     u.voiced = voiced;
     this.watch(u);
@@ -455,6 +482,11 @@ class Transcriber extends EventEmitter {
     Object.assign(t, { ended: u.ended, voiced, turn: u });
     this.ws?.prod?.(1000);
     if (this.down) this.emit('error', this.down); // they have said something, and nobody has heard it yet
+    this.expire(t);
+  }
+
+  /** What takes too long is given up. */
+  expire(t) {
     t.timer = setTimeout(() => {
       const why = this.down;
       this.ws?.terminate?.();
@@ -517,4 +549,4 @@ async function checkKey(key, { patience = 8000 } = {}) {
   }
 }
 
-module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };
+module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, GIVE_UP_MS, LATE_MS, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };

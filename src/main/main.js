@@ -173,7 +173,7 @@ function nearBar() {
 
 // ---------------------------------------------------------------- session ---
 const sendMode = () => send(island, 'mode', { typing, voice, muted: talk.muted });
-const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted, deviceId: settings.get('micId') });
+const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted && !talk.dozing, deviceId: settings.get('micId') });
 
 /** Suggestions on the bar that suit the program in front. */
 const offerIdeas = () => send(island, 'ideas', IDEAS[appOf(input.listWindows().find((w) => w.front))] || null);
@@ -232,7 +232,7 @@ function rest() {
   sendMode();
 }
 
-const toggle = () => (talk.active ? rest() : wake());
+const toggle = () => (talk.dozing ? talk.emit('stir') : talk.active ? rest() : wake()); // dozing he comes back first
 
 async function saveScreenshot() {
   const png = await eyes.full();
@@ -322,7 +322,7 @@ function wire() {
     island.showInactive();
   });
   onIsland('rect', (r) => (islandRect = r));
-  onIsland('face', () => !talk.active && wake());
+  onIsland('face', () => (talk.dozing ? talk.emit('stir') : !talk.active && wake()));
   onIsland('end', rest);
   onIsland('stop', () => talk.stopEverything());
   onIsland('settings', openSettings);
@@ -334,7 +334,8 @@ function wire() {
     speaker.heardPlaying(!!kind);
     send(capture, 'duck', kind);
   });
-  onIsland('mic', () => {
+  onIsland('mic', (keep) => {
+    if (talk.dozing) return talk.emit('stir', keep);
     if (!voice) voice = true;
     else talk.muted = !talk.muted;
     if (!talk.muted) talk.setVoice(true);
@@ -351,6 +352,7 @@ function wire() {
 
   ipcMain.on('capture:ready', from(() => capture, () => talk.active && updateMic())); // it was wanted before the page was there, or the page is there again
   onCapture('audio', (pcm) => talk.audio(pcm));
+  onCapture('voice', (on) => talk.voiced(on));
   onCapture('start', () => talk.speechStart());
   onCapture('end', (valid) => talk.speechEnd(valid));
   onCapture('level', (l) => {
@@ -538,7 +540,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest,
+    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
