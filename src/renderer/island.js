@@ -21,6 +21,7 @@ let fitting = [], recent = [], back = 0, begun = 0; // when the words in the tex
 let acts = []; // what can be done with the answer: [{ label, send, data, said }]
 let list = [], pick = -1, pages = []; // the lines of the palette, the one that is chosen, and the parts of Bob's window
 let call = null; // the open line: { usd, left }
+let wrong = ''; // what kind of trouble there was, see session.js
 let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the session had cost by then, when this stage began, and how long the others took
 
 const REST = {
@@ -29,8 +30,9 @@ const REST = {
   thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
-  error: () => 'Something went wrong',
+  error: () => (wrong === 'network' && !navigator.onLine ? 'No internet' : WRONG[wrong]) || 'Something went wrong',
 };
+const WRONG = { network: 'Can’t reach OpenAI', quota: 'Out of credit', auth: 'That key didn’t work', rate: 'OpenAI is busy' };
 const IDEAS = ['What’s the weather?', 'Start my day', 'Make a shopping list', 'Start a stopwatch', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Turn up the volume', 'Summarize this page'];
 const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking', 'soon']);
 
@@ -356,7 +358,7 @@ function hideCaption() {
   fresh = false;
 }
 
-function showCaption({ kind, text: words, card, mood: feeling, acts: can }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can, code }) {
   if (kind === 'acts') {
     // Something to do with the answer that was known only a moment later, such as taking it back
     if (!shown || !can?.length) return;
@@ -364,6 +366,11 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can }) {
     return render();
   }
   clearTimeout(captionTimer);
+  wrong = kind === 'error' ? code : '';
+  if (wrong && words) {
+    const head = `${REST.error()}. `; // it stands above already
+    if (words.replace(/'/g, '’').startsWith(head)) words = words.slice(head.length);
+  }
   acts = Array.isArray(can) ? can.slice(0, 4) : [];
   const streamed = caption.classList.contains('streaming');
   if (kind !== 'stream' && words) renderSky(card);

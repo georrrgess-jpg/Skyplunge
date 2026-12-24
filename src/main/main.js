@@ -9,7 +9,7 @@ const { Input } = require('./input');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
 const { Uia } = require('./uia');
-const { ResponsesSocket, checkKey } = require('./openai');
+const { ResponsesSocket, checkKey, CREDIT } = require('./openai');
 const { Agent } = require('./agent');
 const { Session } = require('./session');
 const { Voice } = require('./voice');
@@ -370,19 +370,20 @@ function wireSettings() {
     return { ok: true };
   });
   handle('key', async (key) => {
-    const value = String(key || '').trim();
+    const had = settings.key(), value = String(key || '').trim() || had; // nothing typed: is the saved one all right now?
     if (!/^sk-[\w-]{20,}$/.test(value)) return { ok: false, message: 'That doesn’t look like an OpenAI key. It starts with “sk-”.' };
     const result = await checkKey(value);
-    if (!result.ok) return result;
+    // Right, but nothing to pay with: it is kept if there is no other, as OpenAI shows a key only once.
+    if (!result.ok && (result.code !== 'quota' || had)) return had && value !== had ? { ...result, message: `${result.message} Until then I use the old one.` } : result;
     try {
-      settings.setKey(value);
+      if (value !== had) settings.setKey(value);
     } catch (e) {
       return { ok: false, message: e.message };
     }
     socket.close();
     speaker.rest();
     broadcastSettings();
-    return { ok: true };
+    return result.ok ? result : { ...result, saved: true };
   });
   handle('clearKey', () => {
     settings.clearKey();
@@ -396,6 +397,7 @@ function wireSettings() {
     return wake();
   });
   handle('weatherPage', () => shell.openExternal('https://open-meteo.com/'));
+  handle('creditPage', () => shell.openExternal(CREDIT));
   handle('keysPage', () => shell.openExternal('https://platform.openai.com/api-keys'));
 }
 

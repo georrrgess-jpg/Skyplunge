@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { writeSync } = require('../safe-file');
+const { CREDIT } = require('../openai');
 
 const KEEP_DAYS = 62;
 const FRESH_MS = 6000; // a file and the sentence about it belong together for this long
@@ -206,7 +207,7 @@ module.exports = (ctx) => {
   talk.on('asked', (text) => (last = text));
   const helps = ({ code, by }) => {
     if (code === 'auth') return [{ label: 'Open Settings', send: 'island:settings' }];
-    if (code === 'quota') return [{ label: 'Add credit', send: 'island:open', data: 'https://platform.openai.com/settings/organization/billing/overview' }];
+    if (code === 'quota') return [{ label: 'Add credit', send: 'island:open', data: CREDIT }];
     return !by && last && (['network', 'rate', 'timeout', 'incomplete'].includes(code) || /^(?:5\d\d|server_error)$/.test(code)) ? [{ label: 'Try again', send: 'island:again', data: last }] : [];
   };
   let made = null;

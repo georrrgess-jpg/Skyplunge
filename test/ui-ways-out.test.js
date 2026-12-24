@@ -89,3 +89,36 @@ test('clicking the name of a setting leads to its field, never to a link inside 
   for (const [label] of html.matchAll(/<label\b[\s\S]*?<\/label>/g)) if (/class="link"/.test(label)) assert.match(label, /^<label[^>]* for="/, label.slice(0, 90));
   assert.match(read('settings.js'), /\$\('dropKey'\)[\s\S]{0,200}dataset\.sure[\s\S]{0,80}clearKey/, 'the key goes after a second press');
 });
+
+test('a key is only good when something can be paid with it', async (t) => {
+  const { WebSocketServer } = require('ws'), { checkKey } = require('../src/main/openai');
+  const asked = [], server = new WebSocketServer({ port: 0, host: '127.0.0.1', verifyClient: ({ req }, cb) => cb(!/sk-bad/.test(req.headers.authorization), 401) });
+  await new Promise((r) => server.once('listening', r));
+  server.on('connection', (ws, req) => ws.on('message', (d) => {
+    const m = JSON.parse(d), who = req.headers.authorization, say = (e) => ws.send(JSON.stringify({ stream_id: m.stream_id, ...e }));
+    asked.push(m);
+    if (/empty/.test(who)) say({ type: 'error', status: 429, error: { code: 'insufficient_quota', message: 'x' } });
+    else if (/odd/.test(who)) say({ type: 'error', status: 400, error: { code: 'model_not_found', message: 'x' } });
+    else if (/good/.test(who)) say({ type: 'response.completed', response: { id: 'r', output: [] } });
+  }));
+  const before = process.env.BOB_API_BASE;
+  process.env.BOB_API_BASE = `ws://127.0.0.1:${server.address().port}`;
+  t.after(() => {
+    if (before === undefined) delete process.env.BOB_API_BASE;
+    else process.env.BOB_API_BASE = before;
+    for (const c of server.clients) c.terminate();
+    server.close();
+  });
+  assert.deepStrictEqual(await checkKey('sk-good'), { ok: true });
+  assert.ok(asked[0].max_output_tokens <= 16 && asked[0].store === false, 'the question costs next to nothing');
+  const empty = await checkKey('sk-empty'), bad = await checkKey('sk-bad');
+  assert.deepStrictEqual([empty.ok, empty.code, bad.ok, bad.code], [false, 'quota', false, 'auth']);
+  assert.match(empty.message, /key is right.*no credit/);
+  assert.doesNotMatch(bad.message, /Settings/, 'it is said in the settings');
+  assert.deepStrictEqual([await checkKey('sk-odd'), await checkKey('sk-slow', { patience: 60 })], [{ ok: true }, { ok: true }], 'other trouble says nothing about the key');
+});
+
+test('coming back to the settings one finds all of them, and what could not be set is shown as it is', () => {
+  assert.match(read('home.js'), /if \(!own && \$\('find'\)\?\.value\)/);
+  assert.match(read('settings.js'), /if \(r\.error\) return show\(\{\}\), r\.error;/);
+});

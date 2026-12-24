@@ -57,7 +57,7 @@ paste TEXT             plain text or code at the cursor, exactly as written. \\n
 cell B7                in a spreadsheet: jump there, or select A1:C10
 fill A1 a\\tb\\nc\\td   enters rows from that cell on. \\t next column, \\n next row, formulas start with =
 note FACT              keep it for later in this job
-until WORDS | WORDS    wait until one of these appears in the window or its title, up to 15 seconds
+until WORDS | WORDS    wait until one of these appears in the window or its title, up to 15 seconds, or as long as a percentage there is moving
 wait MS                only while a page is visibly still loading
 zoom X Y W H           a sharp close-up, when text is too small to read
 look                   the full screenshot, when you were given only parts or none

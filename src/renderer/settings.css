@@ -29,8 +29,7 @@
 .field { display: flex; gap: 8px; padding-top: 16px; }
 .field .input { flex: 1; min-width: 0; }
 .field .btn { height: 40px; }
-#keyNote { margin: 12px 0 16px; }
-#keyNote .link + .link { margin-left: 12px; }
+#keyNote { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 12px 0 16px; }
 .aside { display: flex; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
 .aside svg { width: 18px; height: 18px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 

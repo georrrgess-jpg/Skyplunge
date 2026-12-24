@@ -14,16 +14,16 @@ const OFFERS = [
   {
     // "Accept all" and "Reject all" are in Google Docs as well, for the suggestions in a text. So the word cookie has to be there.
     what: 'the cookie box',
-    no: /^(?:(?:reject|decline|refuse|deny)(?: all| optional| non essential| additional| unnecessary)?(?: cookies)?|(?:use |allow |accept )?(?:only )?(?:strictly )?(?:necessary|essential|required)(?: cookies)?(?: only)?|continue without (?:accepting|agreeing|consent))$/,
-    beside: /^(?:yes )?(?:(?:i )?(?:accept|agree|allow|consent|understand)|ok$|got it)/,
-    words: ['cookie', 'cookies', 'Before you continue', 'value your privacy'],
+    no: /^(?:(?:reject|decline|refuse|deny)(?: all| optional| non essential| additional| unnecessary)?(?: cookies)?|(?:use |allow |accept )?(?:only )?(?:strictly )?(?:necessary|essential|required)(?: cookies)?(?: only)?|continue without (?:accepting|agreeing|consent)|(?:alle )?ablehnen|alles ablehnen|nur (?:notwendige|erforderliche|essenzielle)(?: cookies)?|(?:tout )?refuser(?: tout)?|continuer sans accepter|rechazar(?: tod[oa]s?)?|rifiuta(?: tutt[oi])?|continua senza accettare|alles (?:weigeren|afwijzen)|(?:rejeitar|recusar)(?: tud[oa]| tod[oa]s)?)$/,
+    beside: /^(?:yes )?(?:(?:i )?(?:accept|agree|allow|consent|understand)|ok$|got it|(?:alle[sn]? )?(?:akzeptieren|zulassen|annehmen|accepteren|toestaan)|(?:tout )?accepter|aceptar|accetta|aceitar)/,
+    words: ['cookie', 'cookies', 'Cookies', 'Before you continue', 'value your privacy'],
     asked: /\bcookies?\b|\bprivacy\b|\bconsent\b/i,
     browser: true,
   },
   {
     what: 'the offer to sign in',
-    no: /^(?:stay signed out|no thanks|not now|maybe later|skip(?: for now)?|(?:continue|use) without (?:an account|signin|signing in|signup))$/,
-    beside: /^(?:signin|signup|log ?in|create (?:an )?account|continue as .+|turn on sync|continue with (?:google|apple|microsoft|facebook|email))(?: |$)/,
+    no: /^(?:stay signed out|no thanks|not now|maybe later|skip(?: for now)?|(?:continue|use) without (?:an account|signin|signing in|signup)|nicht jetzt|spater|plus tard|pas maintenant|ahora no|mas tarde|non ora|niet nu|agora nao)$/,
+    beside: /^(?:signin|signup|log ?in|create (?:an )?account|continue as .+|turn on sync|continue with (?:google|apple|microsoft|facebook|email)|anmelden|registrieren|se connecter|sidentifier|s identifier|iniciar sesion|accedi|inloggen|aanmelden|entrar)(?: |$)/,
     asked: /\b(?:sign|log)(?:ing|ged)?[ -]?(?:in|up|on)\b|\blogin\b|\baccount\b|\bsync\b/i,
   },
   {

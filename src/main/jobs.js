@@ -39,7 +39,7 @@ const titleOf = (text) => short(capital(clean(text) || text.trim()), 44);
 // --- what new speech means while a job is running -----------------------------------
 const DONE = '(?:done|finished|over|through|complete|completed)';
 const FINISHED = `(?:when|once|after|as soon as) (?:you(?:'re| are|'ve| have)|that(?:'s| is)|it(?:'s| is)|this is|everything(?:'s| is)) (?:all )?${DONE}(?: (?:with )?(?:that|this|it|everything))?`;
-const AFTER = new RegExp(`^(?:(?:ok(?:ay)?|so|oh|and|now|bob)[, ]+)*(?:after (?:that|this)|afterwards|${FINISHED}|next(?=,))[, ]+(?:(?:and|then|please)[, ]+)*(.+)$`, 'i');
+const AFTER = new RegExp(`^(?:(?:ok(?:ay)?|so|oh|and|now|bob|then)[, ]+)*(?:after (?:that|this)|afterwards|${FINISHED}|next(?=,))[, ]+(?:(?:and|then|please)[, ]+)*(.+)$`, 'i');
 const THEN = /^(?:(?:ok(?:ay)?|so|oh|bob)[, ]+)*(?:(?:and )?then|and after that|and next)[, ]+(?:please )?(.+)$/i;
 // He says when he is done anyway, so this is no job of its own.
 const TELL_ME = new RegExp(`^(?:please )?(?:(?:remind|tell|notify|call|ping) me|let me know|say so|say something|give me a shout|shout) (?:when|once|as soon as) (?:you(?:'re| are|'ve| have)|it(?:'s| is)|that(?:'s| is)) (?:all )?${DONE}(?: (?:with )?(?:that|this|it))?(?: please)?$`, 'i');
