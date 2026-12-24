@@ -128,7 +128,7 @@ class Writer extends Chat {
     const body = {
       model, store: false, instructions,
       ...(long ? { prompt_cache_options: { mode: 'explicit' } } : {}),
-      ...(search === 'offered' ? { tools: [{ type: 'web_search', search_context_size: 'low' }] } : {}),
+      ...(search === 'offered' ? { max_tool_calls: 2, tools: [{ type: 'web_search', search_context_size: 'low' }] } : {}),
       reasoning: { effort }, service_tier: tier,
       input: [{ role: 'user', content: [{ type: 'input_text', text: said }] }],
     };

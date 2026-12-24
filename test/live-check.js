@@ -12,6 +12,7 @@ const { Scores } = require('../src/main/live/scores');
 const { understand } = require('../src/main/live/ask');
 const { Money, PLACES } = require('../src/main/live/money');
 const { News } = require('../src/main/live/news');
+const { Sources } = require('../src/main/live/sources');
 const { Sun } = require('../src/main/live/sun');
 const { Weather } = require('../src/main/weather');
 
@@ -70,6 +71,10 @@ const attempt = async (what, fn) => {
 
   // --- the others ---
   for (let i = 0; i < PLACES.length; i++) await attempt(`exchange rates from ${PLACES[i].source}`, async () => ({ more: `1 euro is ${(await new Money({ fetch, limit: 8000 }).table(i)).rates.USD} US dollars` }));
+  for (const [q, word] of [['Who is the president of France?', /president/i], ['What’s the latest version of Python?', /version|release/i]]) await attempt(`Wikipedia: ${q}`, async () => {
+    const got = await new Sources({ fetch, limit: 8000 }).find(q);
+    return { ok: got.startsWith('Wikipedia') && word.test(got), more: got.slice(0, 160).replace(/\n/g, ' ') };
+  });
   const news = new News({ fetch, limit: 8000 });
   for (const topic of ['', 'world', 'business', 'technology', 'science', 'health', 'sport']) await attempt(`headlines ${topic}`, async () => ({ more: (await news.read(topic))[0] }));
   await attempt('sunset', async () => {

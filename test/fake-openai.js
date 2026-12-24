@@ -49,7 +49,8 @@ async function start({ onResponse } = {}) {
       send({ type: 'response.created', response: { id, metadata: m.response.metadata, status: 'in_progress' } });
       await sleep(fake.voiceDelay);
       const pieces = Math.max(2, Math.round(text.length / 4)); // about 75 ms of sound per letter pair
-      for (let i = 0; i < pieces && live.has(id); i++) {
+      let made = 0;
+      for (let i = 0; i < pieces && live.has(id); i++, made++) {
         if (i >= fake.stallAfter) return;
         const pcm = Buffer.alloc(24000 * 2 * 0.2);
         for (let k = 0; k < pcm.length / 2; k++) pcm.writeInt16LE(Math.round(6000 * Math.sin((k + i * 4800) / 18)), k * 2);
@@ -57,6 +58,8 @@ async function start({ onResponse } = {}) {
         await sleep(12);
       }
       const usage = { input_tokens: 120, output_tokens: 40, input_token_details: { cached_tokens: 0 }, output_token_details: { audio_tokens: 34, text_tokens: 6 } };
+      // As it is billed: a token for each 50 ms of sound that was made, whether anybody heard it or not. Bob speaks about 14 letters a second.
+      if (fake.realBills) Object.assign(usage.output_token_details, { audio_tokens: Math.round((text.length * 71 * made) / pieces / 50), text_tokens: Math.round(text.length / 4) });
       if (live.delete(id)) {
         send({ type: 'response.output_audio_transcript.done', response_id: id, transcript: fake.transcriptOf(text) });
         send({ type: 'response.done', response: { id, status: 'completed', usage } });

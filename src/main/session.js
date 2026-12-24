@@ -19,6 +19,7 @@ const { Jobs, sort } = require('./jobs');
 const { placeOf } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
+const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
@@ -27,6 +28,9 @@ const THANKS = /^(?:(?:ok(?:ay)?|alright|all right|got it|thanks|thank you|bob)\
 const OFFHAND_MS = 10000; // this soon after Bob spoke up by himself, "okay" may be for that
 const REMEMBER_MS = 120000; // for this long, "the same in Edge" is about what he did last
 const ABOUT = 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.';
+const ALOUD = 260, LITTLE = 90; // letters of an answer that are read out, about 18 seconds, and a rest too short to be left out
+const ALL_OF_IT = /\b(?:story|tale|poem|joke|song|sing|rhyme|prayer|recite|read|aloud|out loud|in detail|everything|full|whole)\b/i; // that is for listening to
+const READ_ON_MS = 180000; // for this long he can go on with it
 const ONWARD_MS = 90000; // for this long "and tomorrow?" goes on from the last answer
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
@@ -87,7 +91,7 @@ class Session extends EventEmitter {
     // at all that comes while a question is open: whoever asks says nothing more until it is answered.
     this.on('caption', (c) => {
       if (!('by' in c)) c.by = (c.spent ? c.spent.by : this.relays ? agent.by : this.by) || null;
-      if (c.text && /^(?:done|say|ask)$/.test(c.kind)) this.lastLine = c.text;
+      if (c.text && /^(?:done|say|ask)$/.test(c.kind)) [this.lastLine, this.lastVoice] = [c.text, c.voice || undefined];
       if (c.text && c.kind !== 'ask' && (agent.approval || (agent.running && !this.relays))) this.cameUp();
     });
     agent.whose = () => this.by || null;
@@ -322,7 +326,7 @@ class Session extends EventEmitter {
     // Warm everything up so the first request is as quick as the tenth.
     const warm = [this.socket.ready(), this.screen.ensure()];
     if (voice) warm.push(this.listen());
-    this.voice?.warm(this.apps);
+    this.voice?.warm();
     rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
@@ -748,7 +752,7 @@ class Session extends EventEmitter {
   quick(text, { spoken, aside = false, wasAsked = false, wasChat = false }) {
     const now = Date.now();
     if (pardon(text) && !wasAsked) {
-      if (this.lastLine) this.say(text, { answer: this.lastLine }, { aside });
+      if (this.lastLine) this.say(text, { answer: this.lastLine, voice: this.lastVoice }, { aside }); // the same words, so that they have been made already
       else if (aside) return false;
       else this.say(text, { answer: 'I hadn’t said anything yet.' });
       return true;
@@ -791,16 +795,17 @@ class Session extends EventEmitter {
     return true;
   }
 
-  /** Shows and speaks an answer that is already complete. */
-  say(question, { answer, card, acts, mood, voice, spent, by, known }, { stock = false, aside = false } = {}) {
+  /** Shows and speaks an answer that is already complete. `common`: what is spoken says nothing about anyone, and will be said again. */
+  say(question, { answer, card, acts, mood, voice, spent, by, known, common = false }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
     this.told(question, known || answer); // `known`: what the model is told instead of words that came from outside, such as a mail
-    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }) });
+    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 
   /** Lets the model know later what was said without it. */
   told(question, answer) {
+    this.unread = null;
     this.jobs.talked();
     this.agent.remember('user', question);
     this.agent.remember('bob', answer);
@@ -818,7 +823,8 @@ class Session extends EventEmitter {
     this.busy = (this.busy || 0) + 1;
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
-    let next = null;
+    let next = null, heard = 0;
+    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text), more = [];
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
     try {
       if (!(await this.agent.withinBudget()) || signal.aborted) return;
@@ -829,7 +835,13 @@ class Session extends EventEmitter {
           ctl.began = true;
           this.emit('caption', { kind: 'stream', text: t });
         },
-        onSentence: (t, first) => !signal.aborted && !ctl.hushed && this.emit('speak', { text: t, more: !first }),
+        onSentence: (t, first) => {
+          if (signal.aborted) return;
+          // He begins, and the rest is there to be read. "Go on" has him read it.
+          if (!whole && !first && (more.length || heard + t.length > ALOUD)) return void more.push(t);
+          heard += t.length;
+          if (!ctl.hushed) this.emit('speak', { text: t, more: !first });
+        },
         onCost: (usd, kind) => this.addCost(usd, true, by, kind),
         given,
       });
@@ -839,7 +851,12 @@ class Session extends EventEmitter {
         this.told(text, reply);
         this.lastTalk = Date.now();
         this.chatted = true;
-        this.emit('caption', { kind: 'done', text: reply, voice: '', by });
+        const rest = more.join(' '), left = rest.length > LITTLE && !ctl.hushed && this.voice?.mode?.() !== 'off';
+        if (left) {
+          this.emit('speak', { text: 'The rest is on your screen.', more: true, stock: true });
+          this.unread = { text: rest, at: Date.now() };
+        } else if (rest && !ctl.hushed) this.emit('speak', { text: rest, more: true });
+        this.emit('caption', { kind: 'done', text: reply, voice: '', by, ...(left ? { acts: [{ label: 'Read me the rest', send: 'island:readon' }] } : {}) });
       } else if (outcome === 'screen') next = text;
       else this.emit('caption', { kind: 'clear' });
     } catch (e) {
@@ -854,6 +871,19 @@ class Session extends EventEmitter {
       }
     }
     if (next) this.agent.running ? this.agent.send(next) : this.work(next);
+  }
+
+  /** The part of the last long answer that was only shown. @returns whether there is one */
+  readOn({ look = false } = {}) {
+    const { unread } = this;
+    if (!unread || Date.now() - unread.at > READ_ON_MS) return false;
+    if (look) return true;
+    this.unread = null;
+    this.lastTalk = Date.now();
+    let rest = unread.text, first = true;
+    for (let m; (m = SENTENCE.exec(rest)); rest = rest.slice(m[0].length), first = false) this.emit('speak', { text: m[0].trim(), more: !first });
+    if (rest.trim()) this.emit('speak', { text: rest.trim(), more: !first });
+    return true;
   }
 
   /**

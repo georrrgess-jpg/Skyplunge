@@ -25,10 +25,11 @@ const NOTE_CHARS = 1600;
 const AGAIN_MS = 15 * 60e3;
 const JUST_NOW_MS = 3 * 60e3;
 
+const SEARCHES = { careful: 12, other: 5 }; // for one piece of research, by pace. Each is a cent, and as much again for the pages
 const ASIDE_BRIEF = `You are the second pair of hands of Bob, an assistant on the user's PC. You do one piece of research or writing while Bob works on something else.
 - Do the whole job now. Never ask anything back; make sensible choices.
 - First line: the outcome in one spoken sentence of at most 25 words, no symbols, no links. Then an empty line, then the full result as short Markdown.
-- Research: use web search, prefer official and recent sources, give figures with their date and the site they come from. Say so when sources disagree or you are unsure.
+- Research: use web search, a few good ones and no more than five, prefer official and recent sources, give figures with their date and the site they come from. Say so when sources disagree or you are unsure.
 - Writing: after the first line only the finished text itself, ready to use.
 - You cannot see the screen or use the PC. If the job cannot be done without that, reply with exactly SCREEN.`;
 
@@ -446,6 +447,7 @@ class Jobs {
         store: false,
         instructions,
         ...(long ? { prompt_cache_options: { mode: 'explicit' } } : {}),
+        ...(chat?.search !== false && !chat?.unlimited ? { max_tool_calls: SEARCHES[agent.settings.get('pace')] || SEARCHES.other } : {}),
         ...(chat?.search !== false ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...(chat?.place?.() || {}) } }] } : {}),
         reasoning: { effort: 'low' },
         service_tier: 'default',
@@ -458,6 +460,10 @@ class Jobs {
         thrift.proven('alongside');
         return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
       } catch (e) {
+        if (!signal.aborted && !all && chat && body.max_tool_calls && !chat.unlimited && /max_tool_calls/.test(`${e.param} ${e.message}`)) {
+          chat.unlimited = true;
+          continue;
+        }
         if (signal.aborted || all || !thrift.concede(e, body, 'alongside')) throw e; // else once more without what the server minded
       }
     }

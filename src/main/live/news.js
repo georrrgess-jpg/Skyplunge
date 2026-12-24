@@ -23,11 +23,19 @@ function newsQuestion(text) {
 }
 
 const SIGNS = { amp: '&', lt: '', gt: '', quot: '"', apos: '’', nbsp: ' ' };
-const clean = (s) => word(s.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => (n ? SIGNS[n.toLowerCase()] ?? '' : String.fromCodePoint(Math.min(0x10ffff, d ? Number(d) : parseInt(x, 16))))), 140);
+const clean = (s) => word(s.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => (n ? SIGNS[n.toLowerCase()] ?? '' : String.fromCodePoint(Math.min(0x10ffff, d ? Number(d) : parseInt(x, 16))))), 300);
 /** The titles of a feed, those that are only a label for something else left out. */
 function titles(xml) {
   const seen = new Set();
-  return [...String(xml).slice(0, 4e5).matchAll(/<item\b[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<\/item>/g)].map((m) => clean(m[1])).filter((t) => t.length > 12 && !/^(?:watch|video|listen|quiz|weekly quiz|in pictures)\b/i.test(t) && !seen.has(t) && seen.add(t));
+  return [...String(xml).slice(0, 4e5).matchAll(/<item\b[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<\/item>/g)].map((m) => clean(m[1]).slice(0, 140)).filter((t) => t.length > 12 && !/^(?:watch|video|listen|quiz|weekly quiz|in pictures)\b/i.test(t) && !seen.has(t) && seen.add(t));
+}
+
+/** The stories of a feed with what each is about: [{ title, about, at }] */
+async function newest(fetch, topic, signal) {
+  const r = await fetch(`https://feeds.bbci.co.uk/${FEEDS[topic]}/rss.xml`, { signal, credentials: 'omit' });
+  if (!r.ok) throw new Error(`the news answered ${r.status}`);
+  const part = (item, tag, most) => clean(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(item)?.[1] || '').slice(0, most);
+  return [...(await r.text()).slice(0, 4e5).matchAll(/<item\b[\s\S]*?<\/item>/g)].map(([item]) => ({ title: part(item, 'title', 140), about: part(item, 'description', 300), at: part(item, 'pubDate', 16) })).filter((n) => n.title);
 }
 
 class News {
@@ -67,4 +75,4 @@ class News {
   }
 }
 
-module.exports = { News, newsQuestion, titles };
+module.exports = { News, newsQuestion, titles, newest };
