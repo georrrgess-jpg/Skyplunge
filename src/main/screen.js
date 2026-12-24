@@ -123,8 +123,8 @@ class Screen {
     const base = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
     try {
       await this.ensure(display);
-      const { bytes, look, frame, ready } = await this.call('frame', { w, h });
-      return { ...base, look, frame, ready, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
+      const { bytes, look, plain, frame, ready } = await this.call('frame', { w, h });
+      return { ...base, look, plain, frame, ready, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
     } catch (e) {
       console.error('Live capture failed, using a still:', e.message);
       this.live = null;
@@ -133,7 +133,7 @@ class Screen {
     }
   }
 
-  /** Only the small grey copy, to see whether anything changed. No picture is made of it. Undefined when there is no live view. */
+  /** Only the small grey copy, to see whether anything changed. It goes with the `plain` of a grab(): its `look` is made in two steps and is never quite the same. Undefined when there is no live view. */
   async look() {
     await this.ensure().catch(() => {});
     return this.call('look').catch(() => undefined);

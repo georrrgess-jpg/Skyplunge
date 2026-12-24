@@ -164,10 +164,10 @@ const calls = {
     wanted = { w, h };
     const was = early;
     early = null;
-    if (was && was.w === w && was.h === h && was.frame === frames && alike(was.plain, look(video))) return { bytes: await was.drawn, look: was.look, frame: was.frame, ready: true };
+    if (was && was.w === w && was.h === h && was.frame === frames && alike(was.plain, look(video))) return { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
-    const seen = look(), frame = hold(w, h); // before the canvas is reused
-    return { bytes: await drawn, look: seen, frame };
+    const seen = look(), frame = hold(w, h), plain = look(video); // before the canvas is reused
+    return { bytes: await drawn, look: seen, frame, plain };
   },
   part,
   look: async () => {
