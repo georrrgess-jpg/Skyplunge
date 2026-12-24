@@ -40,6 +40,7 @@ module.exports = (ctx) => {
     hush();
     tour = { id: `explain${++count}`, story: new Story(title), i: -1, playing: true, over: false, writing: true, lines: new Map(), values: {}, trail: deeper ? [...deeper.trail, deeper].slice(-TRAIL) : [] };
     deeper = null;
+    agent.holo?.close?.(); // it would stand in front of the board
     board.warm();
   }
 

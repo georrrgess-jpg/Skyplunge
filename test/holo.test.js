@@ -7,7 +7,7 @@ const path = require('node:path');
 const { build, readPart, SHAPES } = require('../src/main/holo/parse');
 const { known, MODELS } = require('../src/main/holo/models');
 const { MOLECULES } = require('../src/main/holo/molecules');
-const { understand } = require('../src/main/holo/phrases');
+const { understand, wantsTold } = require('../src/main/holo/phrases');
 const { opens } = require('../src/main/parts/holo');
 const pack = require('../src/main/packs/holo');
 const { rig } = require('./rig');
@@ -63,6 +63,21 @@ test('what asks for a hologram, and what does not', () => {
   assert.equal(understand('what holograms can you show me?').act, 'which');
   for (const text of ['play Avatar in 3D', 'watch a movie in 3D', 'show me the chart in 3D', 'open 3D viewer', 'show me a hologram of this', 'explain how a volcano works', 'draw a heart', 'search for 3D printers', 'take it apart', 'make it bigger', 'close it', "what's the mantle?", 'show me the way home', 'print a 3D model'])
     assert.equal(understand(text), null, text);
+});
+
+test('to have something explained in 3D is to see it and be told', () => {
+  for (const [text, id] of [
+    ['Explain how a volcano works in 3D', 'volcano'], ['give me a 3D explanation of how a car engine works', 'engine'], ['3D explanation of a black hole', 'black hole'], ['teach me about DNA with a hologram', 'dna'], ['show me how a heart works in 3D', 'heart'],
+    ['In 3D, explain how a cell works', 'cell'], ['show me how the heart beats in three dimensions', 'heart'],
+  ]) {
+    const found = understand(text);
+    assert.ok(found?.act === 'show' && found.told, text);
+    assert.ok(known(found.what), `${text}: ${found.what}`);
+  }
+  assert.ok(!understand('show me the heart in 3D').told);
+  for (const text of ['explain this in 3D', 'explain how a volcano works', 'explain it', 'explain the chart in 3D']) assert.equal(understand(text), null, text);
+  for (const text of ['give me a 3D explanation of a toaster', 'explain a toaster in 3D', 'explain a toaster using 3D']) assert.ok(pack.when.test(text) && wantsTold(text), text);
+  for (const text of ['make a hologram of a rubber duck', 'show me a duck in 3D']) assert.ok(!wantsTold(text), text);
 });
 
 test('with one up, it is told what to do; the less they look at it, the plainer they must be', () => {

@@ -19,6 +19,14 @@ const START = [
   `(?:can i|i want to|i would like to|i'd like to|let me) (?:see|look at) (.+?) in (?:3-?d|three dimensions)`,
   `(?:show|give|build)(?: me| us)? (?:an? |the )?3-?d (?!model|print|movie|film|chart|glasses|view|printer|effect|text|paint|touch)(.+)`,
 ].map((p) => new RegExp(`^${p}$`));
+// Asked to be explained, it is told part by part as well.
+const D3 = "(?:3-?d|three dimensions|three dimensional|an? hologram|holograms?|holographic(?: form)?)", TEACH = "(?:explain|describe|teach me(?: about)?|tell me(?: more)? about|talk me through|walk me through|take me through|help me understand|demonstrate|show(?: me)?|let me see)(?: to me)?";
+const TOLD = [
+  `${TEACH} (.+?),? (?:in|with|using|as|through) ${D3}`,
+  `(?:in|with|using) ${D3},? ${TEACH} (.+)`,
+  `(?:${SHOW} )?(?:(?:an?|the|another|your) )?(?:3-?d|three dimensional|holographic) (?:explanation|explainer|tour|walk-?through|lesson|demo|demonstration)s? (?:of|for|about|on) (.+)`,
+].map((p) => new RegExp(`^${p}$`));
+const HOW = /^(?:to me )?(?:about )?(?:how|what|why) (?:does |do |is |are |the inside of )?|^(?:the )?(?:parts|inside|insides|anatomy|structure|workings) of /, WORKS = / (?:works?|is made|are made|is built|are built|functions?|operates?|looks? like|is|are|does|beats?|runs?|fl(?:y|ies)|turns?|spins?|moves?|erupts?)$/;
 const NOT = /\b(?:movie|film|chart|graph|printer|excel|word|powerpoint|blender|paint 3d|google|maps?|website|video|youtube|game|this|that|these|those|it|here|my screen|picture i|photo)\b/;
 const WHAT = /^(?:what|which)(?: kinds? of| other| ready-?made)? (?:holograms?|3-?d models?) (?:can you|do you|could you|are there|have you).*$|^(?:list|show me)(?: all)?(?: of)? (?:your|the) holograms$|^what can you show (?:me )?(?:as|in) (?:an? )?(?:hologram|holograms|3-?d)$/;
 
@@ -61,6 +69,7 @@ const SURE = [ // named as what it is, at any time
 const CLOSE = [`(?:close|hide|dismiss|put away|turn off|get rid of|remove|clear) (?:it|this|that|the @title)|put (?:it|that) away|(?:i'?m|we'?re) (?:done|finished)(?: with (?:it|this|that|the hologram))?|that'?s enough`, 'close', null, 0];
 const ABOUT = /^(?:(?:and )?what(?: is|'s|s| are| does| do)|what about|how about|and|show me|where(?: is|'s| are)|point (?:to|at)|zoom (?:in )?(?:on|to|into)|focus on|highlight|light up|tell me (?:more )?about|explain|find|which (?:one|part) is|go to|look at) (?:the |an? |this |that |its )?(.+?)(?: (?:do|for|here|there|again|does|part|called|on (?:it|this|the hologram)|in (?:it|this|the hologram|here)))?$/;
 
+const SKIP = [[/^(?:(?:go )?(?:on )?to the )?next(?: (?:one|part))?$|^skip(?: (?:this|that|it|this part|this one))?$/, 1], [/^(?:go )?back$|^(?:the )?(?:last|previous) (?:one|part)$/, -1], [/^(?:again|say that again|repeat that|once more)$/, 0]];
 const compile = (rules, title) => rules.map(([p, act, value, sure]) => [new RegExp(`^(?:${p.replace(/@title/g, title)})$`), act, value, sure]);
 let made = { title: null, rules: [] };
 const rulesFor = (title) => {
@@ -88,12 +97,19 @@ function understand(text, on = null) {
   const t = words(text);
   if (!t || t.length > 120) return null;
   if (WHAT.test(t)) return { act: 'which' };
+  for (const re of TOLD) {
+    const m = re.exec(t);
+    if (!m || NOT.test(m[1])) continue;
+    const told = !/^(?:show|let me)\b/.test(t) || HOW.test(m[1]) || /\b(?:explanation|explainer|tour|walk-?through|lesson|demo|demonstration)s?\b/.test(t);
+    return { act: 'show', what: m[1].replace(HOW, '').replace(WORKS, '').trim(), ...(told ? { told } : {}) };
+  }
   for (const re of START) {
     const m = re.exec(t);
     if (!m || (NOT.test(m[1]) && !/^(?:computer|video) game/.test(m[1]))) continue;
     return { act: 'show', what: m[1].replace(/ (?:on (?:my|the) (?:desktop|screen|desk)|(?:floating|hovering).*|above my desktop)$/, '').trim() };
   }
   if (!on) return null;
+  if (on.touring) for (const [re, value] of SKIP) if (re.test(t)) return { act: 'skip', value };
   const least = on.fresh ? 0 : on.near ? 1 : 2;
   for (const [re, act, value, sure] of rulesFor(on.title)) {
     const m = sure >= least && re.exec(t);
@@ -110,4 +126,7 @@ function understand(text, on = null) {
   return bare ? { act: 'part', id: bare.id } : null;
 }
 
-module.exports = { understand, partOf, words };
+/** Is it to be explained, and not only looked at? */
+const wantsTold = (text) => /\b(?:expla(?:in|nation|iner)\w*|teach|describe|walk ?-?through|(?:walk|talk|take) me through|tour|lesson|help me understand|demonstrat\w+|tell me (?:more )?about|how (?:does|do|is|are|an?|the|it|they)\b.{2,60})/i.test(String(text || ''));
+
+module.exports = { understand, wantsTold, partOf, words };

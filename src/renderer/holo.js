@@ -13,7 +13,7 @@ const LOOKS = ['real', 'light', 'blueprint'];
 let model = null, body = null, geo = { x: 0, y: 0, s: 700, w: 1000 }, owned = false, bar = 92;
 const want = { apart: 0, cut: 0, zoom: 1, pitch: 0.2, light: 0, plan: 0, speed: 1, turn: true, names: true, frozen: false, look: 'real' };
 const now = { apart: 0, cut: 0, zoom: 1, pitch: 0.2, yaw: 0, light: 0, plan: 0, fit: 1, base: -1, dim: 0 };
-let push = 0, yawTo = null, clock = 0, born = 0, picked = null, held = null, awake = 0, writing = false, sat = 0;
+let push = 0, yawTo = null, clock = 0, born = 0, picked = null, held = null, awake = 0, writing = false, sat = 0, easing = false;
 
 // ------------------------------------------------------------------ the stage ---
 function begin() {
@@ -90,12 +90,12 @@ function tell() {
 
 // ------------------------------------------------------------------- the names ---
 const signOf = new Map();
+/** Those that are there already stay as they are, or all of them would blink with each new part. */
 function name() {
-  signs.replaceChildren();
-  lines.replaceChildren();
-  signOf.clear();
+  const here = new Set(body.parts);
+  for (const [x, s] of signOf) if (!here.has(x)) s.el.remove(), s.g.remove(), signOf.delete(x);
   for (const x of body.parts) {
-    if (x.p.quiet) continue;
+    if (x.p.quiet || signOf.has(x)) continue;
     const el = document.createElement('button'), note = document.createElement('p'), title = document.createElement('span');
     title.textContent = x.p.name;
     el.append(title, note);
@@ -111,6 +111,7 @@ function name() {
   }
 }
 
+const FADE_MS = 280; // a little more than the names take to fade, see holo.css
 const v = new T.Vector3(), ray = new T.Raycaster();
 /** What a ray meets, without what has been cut away. Glass is looked through. */
 function meets() {
@@ -151,7 +152,7 @@ function lookAt() {
     s.missed = 0;
     return;
   }
-  if (++s.missed > 4) (s.seen = false), (s.touch = null);
+  if (++s.missed > 2) (s.seen = false), (s.touch = null);
 }
 
 /** Whether each name stands under its own thing: apart in a row, or going round. */
@@ -168,7 +169,7 @@ function seat(x) {
 }
 
 function letter() {
-  const shown = performance.now() - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
+  const t = performance.now(), shown = t - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
   const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
   for (const [x, s] of all) {
     const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || x.hold.scale.x < 0.9 || (!near && !on && !s.seen);
@@ -180,7 +181,12 @@ function letter() {
     if (s.on !== on) (s.on = on), (s.note.textContent = on ? x.p.note : ''), (s.high = 0);
     if (s.near !== near) (s.near = near), (s.high = 0);
     if (!s.high) (s.high = s.el.offsetHeight), (s.width = s.el.offsetWidth); // measured once, not in each picture
-    if (off) continue;
+    if (off) {
+      if (!s.hid) s.hid = t;
+      else if (t - s.hid > FADE_MS) s.at = null, s.side = 0; // it comes back where it belongs by then
+      continue;
+    }
+    s.hid = 0;
     if (near) {
       const px = clamp(p.x - s.width / 2, 8, innerWidth - s.width - 8), r = (Math.max(...x.p.size) || 0.2) * now.fit * now.zoom * geo.s * 0.42;
       let py = p.y + Math.min(r, geo.s * 0.2) + 7;
@@ -193,12 +199,25 @@ function letter() {
       s.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
       continue;
     }
-    if (!s.side || Math.abs(p.x - mid) > geo.s * 0.07) s.side = p.x < mid ? -1 : 1;
+    // To the other side only when its thing is well over there, and never across the model: it fades out here and comes up there.
+    const side = p.x < mid ? -1 : 1;
+    if (!s.side) s.side = side;
+    else if (side === s.side || Math.abs(p.x - mid) < geo.s * 0.12) s.leaves = 0;
+    else {
+      s.leaves ||= t;
+      s.el.classList.add('off');
+      s.g.classList.add('off');
+      if (t - s.leaves < FADE_MS) {
+        if (s.at) continue; // it stays where it is until it cannot be seen any more
+      } else Object.assign(s, { side, leaves: 0, at: null });
+    }
+    // Things at about the same height must not make their names change places all the time.
+    if (s.level === undefined || Math.abs(p.y - s.level) > 26) s.level = p.y;
     list.push({ x, s, p });
   }
   // Two columns, each in the order in which their things lie from top to bottom, so that no lines cross.
   for (const side of [-1, 1]) {
-    const mine = list.filter((q) => q.s.side === side).sort((a, b) => a.p.y - b.p.y);
+    const mine = list.filter((q) => q.s.side === side).sort((a, b) => a.s.level - b.s.level);
     const gap = 9, top = geo.y + geo.s * 0.1, foot = geo.y + geo.s * 0.92;
     let y = top;
     for (const q of mine) (q.y = Math.max(y, q.p.y - q.s.high / 2)), (y = q.y + q.s.high + gap);
@@ -285,7 +304,10 @@ function step(dt, t) {
     return at + (Math.min(at, 4.8 / (4.75 * r.r * (body.orbits ? 0.9 : 1) + 0.82 * half)) - at) * above;
   };
   const a = body.rest, b = body.wide, fit = size(a) + (size(b) - size(a)) * now.apart, midY = ((a.high + a.low) / 2) * (1 - now.apart) + ((b.high + b.low) / 2) * now.apart, low = a.low * (1 - now.apart) + b.low * now.apart;
-  now.fit = writing || sat < 1 ? now.fit + (fit - now.fit) * (sat ? soft : 1) : fit;
+  // While it grows, and until it has the size that it will have
+  if (writing) easing = true;
+  else if (Math.abs(fit - now.fit) < fit * 0.004) easing = false;
+  now.fit = sat && easing ? now.fit + (fit - now.fit) * soft : fit;
   sat = 1;
   const f = now.fit;
   body.root.scale.setScalar(f);
@@ -314,7 +336,7 @@ function step(dt, t) {
   shared.uRoot.value.copy(body.root.matrixWorld).invert();
   body.light({ picked, cut: now.cut, revealed: shared.uReveal.value > 1.1 && now.light < 0.5 });
   body.edges(now.plan);
-  if (writing || t - born < 6000) for (const x of body.parts) if (x.late) {
+  for (const x of body.parts) if (x.late) {
     const k = clamp((t - x.born) / 420, 0, 1);
     x.hold.scale.setScalar(k < 1 ? Math.max(0.001, 1 - (1 - k) ** 3 * Math.cos(k * 5)) : 1);
     if (k === 1) x.late = false;
@@ -445,13 +467,8 @@ function show(m) {
   shared.uCut.value = 0;
   sat = 0;
   picked = null;
-  // The Sun of a model is its light; else a lamp above it.
-  const star = body.parts.find((x) => x.p.shine);
-  sun.intensity = star ? 3.4 : 0;
-  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.5;
-  rim.intensity = star || m.sunlight ? 0.12 : 1.3;
-  key.castShadow = !star && !m.sunlight && fine >= 0.8;
-  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.62;
+  easing = false;
+  lights();
   $('name').textContent = m.title;
   $('about').textContent = m.about || '';
   born = performance.now();
@@ -462,6 +479,39 @@ function show(m) {
   press();
   wake();
   requestAnimationFrame(() => holo.classList.add('on'));
+}
+
+/** The same thing, written better: it takes the place of the old one as it stands and turns, without a new entrance. */
+function swap(m) {
+  if (!body || !model) return show(m);
+  body.free();
+  model = m;
+  body = new Body(m);
+  turner.add(body.root);
+  writing = false;
+  easing = true;
+  picked = null;
+  want.apart = 0;
+  want.cut = m.open ? 1 : 0;
+  if (m.open) yawTo = now.yaw + ((((-0.62 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
+  shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
+  lights();
+  $('name').textContent = m.title;
+  $('about').textContent = m.about || '';
+  stir();
+  name();
+  press();
+}
+
+/** The Sun of a model is its light; else a lamp above it. */
+function lights() {
+  const m = model;
+  const star = body.parts.find((x) => x.p.shine);
+  sun.intensity = star ? 3.4 : 0;
+  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.5;
+  rim.intensity = star || m.sunlight ? 0.12 : 1.3;
+  key.castShadow = !star && !m.sunlight && fine >= 0.8;
+  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.62;
 }
 
 /** Another part of what is just being built */
@@ -559,6 +609,7 @@ bobApi.on('settings', (s) => {
   stir();
 });
 bobApi.on('holo:show', show);
+bobApi.on('holo:swap', swap);
 bobApi.on('holo:more', more);
 bobApi.on('holo:do', act);
 bobApi.on('holo:close', gone);

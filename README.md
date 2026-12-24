@@ -128,6 +128,7 @@ He never reads selected passwords or private windows.
 
 - **At once, without the model:** the solar system, the inside of the Earth, a volcano, a beating heart, DNA, a cell, a virus, a nerve cell, an eye, a running car engine, a car, a rocket, an airliner, a wind turbine, a battery, a house, a castle, the Great Pyramid, the Eiffel Tower, a black hole, a cube in four dimensions, 36 kinds of atoms and many molecules. "What holograms can you show me?" lists them.
 - **Anything else** ("a hologram of a rubber duck") the model builds, and you watch it come together part by part.
+- **To have it explained:** "explain how a volcano works in 3D". The model comes up, and Bob goes through it part by part. "Next", "back" and "stop" work while he does.
 - "Save the hologram" puts a picture in Pictures, in the folder Bob.
 
 ### Office work, code and research

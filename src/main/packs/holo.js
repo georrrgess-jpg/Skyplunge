@@ -9,7 +9,7 @@ const DO = { apart: ['apart', 1], together: ['apart', 0], open: ['open', 1], shu
 
 module.exports = {
   order: 41,
-  when: /\b(?:holograms?|holographic|in 3-?d|3-?d (?:model|view)|three dimensions)\b/i,
+  when: /\b(?:holograms?|holographic|(?:in|with|using) 3-?d|3-?d (?:model|view|version|explanation|explainer|tour|lesson|demo\w*|walk-?through)|three dimensions)\b/i,
   noScreen: /\bhologram of (?!(?:this|that|these|it|what|my screen)\b)/i,
   section: `# Holograms
 A model in space over their desktop, which they can turn, take apart and cut open. Build it from many parts, 15 to 40, true to how the thing is made, inside too, with real proportions and colours.
@@ -23,6 +23,8 @@ hologram TITLE
 x right, y up, z to the viewer; "at" is the middle of a part, "turned" degrees round x y z. A name in brackets gets no sign: for repeats and details.
 Shapes: ball r (or rx ry rz), shell R r, box w h d, tube r h, pipe r h hole, cone r h, ring R thick, disc r h, dome r, capsule r h, helix r h turns thick, gear r h teeth, wedge w h d, pyramid w h, star r h, arrow long r, dots r n; tubes stand, rings lie flat. By points: path THICK x y z, x y z; turned r y, r y (spun round y); blob x y z r, x y z r (melts together: bodies, organs); slab x y, x y (an outline).
 After that: a colour or #hex; metal glass glow rough shiny; earth moon mars rock marble; x6 around y, x5 along 1 0 0; in PART
+To explain something: the 5 to 9 parts that matter get notes, in the order to tell them; Bob reads "about" and the notes aloud. No explain command with it.
+It is not in the screenshot, but it is there: never build it twice.
 "view: open" when the inside is the point. Then only: hologram apart, together, open, shut, blueprint, light, real, tour, close`,
   ops: {
     hologram: {
@@ -52,6 +54,7 @@ After that: a colour or #hex; metal glass glow rough shiny; earth moon mars rock
         if (m) agent.remember('bob', `(Built a hologram: ${m.title}, with ${m.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 20).join(', ')})`);
         if (problems.length) batch.notes.push(`Some lines of the hologram were left out: ${problems.slice(0, 4).join('; ')}.`);
         if (!agent.steps && m) batch.outcome = 'done';
+        else if (m) batch.notes.push(`The hologram "${m.title}" is up, over their screen. It is not in the screenshot; do not build it again.`);
       },
     },
   },

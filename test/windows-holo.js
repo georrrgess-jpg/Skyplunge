@@ -24,19 +24,37 @@ const DUCK = `hologram Rubber duck
 | Water: disc 3 0.1 at 0 -0.8 0 water - Its home
 end
 done`;
+const TOASTER = `hologram Toaster
+| about: Bread turns brown at 140 degrees, and not before.
+| Base: box 4 0.3 2 at 0 -1.2 0 black - Keeps the heat off the table
+| Shell: box 4 2.2 0.1 at 0 0 1 silver shiny - Stays cool enough to touch
+| (Back): box 4 2.2 0.1 at 0 0 -1 silver shiny
+| Bread: box 2.6 1.8 0.4 at 0 0.6 0 tan rough - What it is all for
+| Heating wires: path 0.05 -1.4 -0.8 0.45, 1.4 -0.5 0.45, -1.4 -0.2 0.45, 1.4 0.1 0.45, -1.4 0.4 0.45 orange glow - Glow red hot
+| (Wires): path 0.05 -1.4 -0.8 -0.45, 1.4 -0.5 -0.45, -1.4 -0.2 -0.45, 1.4 0.1 -0.45, -1.4 0.4 -0.45 orange glow
+| Spring: helix 0.2 1.6 8 0.04 at -1.7 0 0 steel - Throws the toast up
+| Lever: box 0.4 0.15 0.5 at 2.2 0.2 0 black - Pushes the bread down
+| Magnet: box 0.4 0.4 0.4 at 1.6 -0.8 0 red - Holds the lever until time is up
+| Dial: disc 0.3 0.1 at 2.05 -0.6 0.6 turned 0 0 90 white - Sets how long
+| (Slot): box 2.8 0.05 0.6 at 0 1.1 0 dark
+| (Foot): ball 0.15 at -1.7 -1.4 0.7 black x2 along 3.4 0 0
+| (Foot2): ball 0.15 at -1.7 -1.4 -0.7 black x2 along 3.4 0 0
+| Cord: path 0.06 -2 -1 -0.8, -3 -1.3 -1, -3.6 -1.3 -0.4 black - Carries as much power as a kettle
+end`;
 
-module.exports = async ({ app, socket, talk, wake, parts, input, windows: wins }) => {
+module.exports = async ({ app, settings, socket, talk, wake, parts, input, windows: wins }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 200000);
-  let asked = 0;
+  }, 260000);
+  settings.set({ voice: 'off' }); // nobody answers for the voice here, so he goes by the time it takes to read
+  let asked = 0, pace = 60, reply = DUCK;
   socket.ready = async () => {};
   socket.create = async (body, { onDelta }) => {
     asked++;
-    for (const line of DUCK.split('\n')) onDelta('tool', `${line}\n`), await sleep(60);
-    return { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [] };
+    for (const line of reply.split('\n')) onDelta('tool', `${line}\n`), await sleep(pace);
+    return { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: `c${asked}` }] };
   };
   const until = async (what, ms = 8000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await what()) return true;
@@ -103,6 +121,49 @@ module.exports = async ({ app, socket, talk, wake, parts, input, windows: wins }
     await until(async () => (await signs()).length >= 3, 12000);
     await look('holo-7-duck');
     check('...and its names are on it', (await signs()).includes('Head'), (await signs()).join(', '));
+    await say('Close it');
+    await until(() => page(`!document.querySelector('#signs button')`));
+
+    // Slowly, as a real model writes: it is one thing that grows, and not one that begins again with each part.
+    pace = 450;
+    const sofar = asked;
+    reply = TOASTER;
+    await page(`(() => {
+      const seen = (window.seen = { gone: 0, entrances: 0, small: 0 }), title = document.getElementById('name');
+      new MutationObserver((all) => all.forEach((m) => (seen.gone += m.removedNodes.length))).observe(document.getElementById('signs'), { childList: true });
+      new MutationObserver(() => seen.entrances++).observe(title, { childList: true });
+    })()`);
+    await say('Give me a 3D explanation of a toaster');
+    await until(async () => (await signs()).length >= 3, 6000);
+    await look('holo-8-growing');
+    check('one written slowly is built as well', await until(() => holo.current()?.title === 'Toaster' && !holo.writing(), 20000));
+    await sleep(700);
+    const seen = await page('window.seen');
+    check('...in one go: it comes up once and no name blinks', seen.entrances === 1 && seen.gone === 0, JSON.stringify(seen));
+    check('...with one request', asked === sofar + 1, asked - sofar);
+    check('...and is then explained, part by part', await until(() => holo.state().touring, 5000));
+    check('...with the part that he is at lit up', await until(() => page(`!!document.querySelector('#signs button.on:not(.off) p')?.textContent`), 15000));
+    await sleep(600);
+    await look('holo-9-explained');
+    const begun = holo.state().picked;
+    await say('Next');
+    check('...and goes on to the next one when told', holo.state().touring && holo.state().picked !== begun, `${begun} → ${holo.state().picked}`);
+    await say('Stop');
+    check('...and is quiet after stop, with the model still there', !holo.state().touring && holo.current()?.title === 'Toaster');
+    // Turning by itself, no two names lie on each other, and none crosses the model.
+    const marred = await page(`(async () => {
+      const wide = document.getElementById('space').getBoundingClientRect(), mid = wide.x + wide.width / 2;
+      let bad = 0, all = 0;
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        const on = [...document.querySelectorAll('#signs button:not(.off)')].map((e) => e.getBoundingClientRect());
+        all += on.length;
+        bad += on.filter((r) => r.x < mid && r.right > mid).length;
+      }
+      return { bad, all };
+    })()`);
+    check('...no name wanders across it as it turns', marred.all > 60 && marred.bad === 0, JSON.stringify(marred));
+    await look('holo-10-turning');
     await say('Close it');
   } catch (e) {
     check('no error', false, e.stack);

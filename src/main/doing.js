@@ -31,7 +31,7 @@ const WORDS = [
   ['weather', /\b(?:weather|forecast|temperature outside|umbrella)\b|\b(?:will|is) it (?:going to |gonna )?(?:rain|snow|cold|hot|sunny|windy)|\bdo i need (?:a |an |my )?(?:jacket|coat|sunscreen)\b|\bhow (?:hot|cold|warm) (?:is|will|does)\b/],
   ['shop', /\b(?:shop(?:ping)? for|buy|order me|cheap(?:est|er)?|prices?|deals?|order (?:more|some|another)|discount|coupon|add .{2,40} to (?:my |the )?(?:cart|basket))\b/],
   ['score', /\b(?:the score|scores|who won|standings|box score)\b|\bdid the \w+ (?:win|lose)\b/],
-  ['build', /\b(?:hologram|3d model|in 3d)\b/],
+  ['build', /\b(?:hologram|3d (?:model|explanation|tour)|in 3d)\b/],
   ['chart', /\b(?:bar |pie |line )?(?:charts?|graphs?|flow ?charts?|diagrams?)\b/],
   ['draw', /\b(?:draw|sketch|paint|doodle|illustrate|colou?r (?:it|this|the) in)\b/],
   ['list', /\b(?:check ?list|to-?do(?: list)?|shopping list|packing list|grocery list|make (?:me )?a list)\b/],

@@ -8,11 +8,11 @@ const fs = require('fs');
 const path = require('path');
 const { build, readPart, keyOf } = require('../holo/parse');
 const { known, MODELS } = require('../holo/models');
-const { understand } = require('../holo/phrases');
+const { understand, wantsTold } = require('../holo/phrases');
 const { fileName } = require('./canvas');
 
 const FRESH_MS = 60e3, NEAR_MS = 6 * 60e3; // how long "it" and "take it apart" are about the hologram
-const SHOOT_MS = 20e3, IDLE_MS = 120e3, START_MS = 15e3, LETTER_MS = 62, LATE_MS = 7000;
+const SHOOT_MS = 20e3, IDLE_MS = 120e3, START_MS = 15e3, LETTER_MS = 62, LATE_MS = 7000, COUGH_MS = 2600;
 const LIST = 'the solar system, a volcano, a beating heart, DNA, a cell, a car engine, a rocket, a castle, a black hole, a cube in four dimensions, or any atom and many molecules';
 
 /** Whether there is something inside that a cut would show */
@@ -64,7 +64,7 @@ module.exports = (ctx) => {
   function lost() {
     const old = win;
     clearInterval(watch);
-    watch = win = item = null;
+    watch = win = item = teller = null;
     quiet();
     old?.destroy();
   }
@@ -152,9 +152,32 @@ module.exports = (ctx) => {
   }
 
   // --------------------------------------------------------------- what is shown ---
+  let onPage = { of: null, parts: [] }; // what the page has been given, so that nothing is given to it twice
+  const bare = (it) => (({ parts, ...rest }) => rest)(it);
+  /** Puts all of it on the page. @param how 'show' as something new, 'swap' in place of what stands there, without a new entrance */
+  function put(how) {
+    onPage = { of: item, parts: item.parts.map((p) => JSON.stringify(p)) };
+    tell(`holo:${how}`, { ...item });
+  }
+  /** Only what is new goes there. */
+  function putMore() {
+    if (onPage.of !== item) return; // the window is still opening, and gets all of it then
+    for (const p of item.parts.slice(onPage.parts.length)) onPage.parts.push(JSON.stringify(p)), tell('holo:more', { part: p });
+  }
+
   function show(m, { writing = false } = {}) {
     endTour();
-    picked = null;
+    if (picked) (picked = null), does('pick', null);
+    makeRoom();
+    // It stands there already: once more from the front, but not all over again.
+    if (item && !writing && !item.writing && item.id === m.id) {
+      Object.assign(state, { apart: 0, open: item.open ? 1 : 0, turn: true });
+      used();
+      return open().then(() => {
+        appear();
+        for (const [how, value] of [['apart', 0], ['open', state.open], ['turn', true], ['reset']]) does(how, value);
+      });
+    }
     item = { ...m, key: ++count, opens: !writing && opens(m), writing };
     state = { apart: 0, open: m.open ? 1 : 0, turn: true, names: true, look: state.look || 'real' };
     const mine = item;
@@ -162,15 +185,20 @@ module.exports = (ctx) => {
     return open().then(() => {
       if (item !== mine) return;
       appear();
-      tell('holo:show', mine);
+      put('show');
       if (state.look !== 'real') tell('holo:do', { do: 'look', value: state.look });
     });
+  }
+  /** An explanation on the board would stand right behind it, and talk about something else. The shelf keeps it. */
+  function makeRoom() {
+    const board = ctx.parts?.canvas, told = agent.explainer?.now?.();
+    if (told && board?.current?.()?.id === told.id) board.close(told.id);
   }
 
   function close() {
     if (!item) return false;
     endTour();
-    item = picked = null;
+    item = picked = teller = null;
     tell('holo:close');
     setTimeout(() => item || !watch || vanish(), 900);
     return true;
@@ -178,11 +206,12 @@ module.exports = (ctx) => {
 
   /** What the model writes, part by part */
   function start(title) {
-    draft = { title, lines: [] };
     // One that he knows by heart is better than any that is made up; what is written for it goes unread.
-    const ready = known(title);
-    if (ready) (draft.ready = true), show(ready);
-    else open();
+    const ready = known(title), id = keyOf(title);
+    // Written once more, better or because the first reply broke off: the old one stands until the new one is whole.
+    draft = { title, id, lines: [], epoch: talk.epoch, ready: !!ready, again: !ready && !!item && item.id === id };
+    if (ready) show(ready);
+    else if (!draft.again) open();
   }
   function add(line) {
     if (!draft) throw new Error('a line starting with | belongs under a hologram command');
@@ -192,46 +221,67 @@ module.exports = (ctx) => {
     if (view) return void (draft.open = /\bopen\b/i.test(view[1]) || undefined);
     if (!line.trim()) return;
     draft.lines.push(line);
+    if (draft.again) return;
     const good = draft.lines.filter((l) => typeof readPart(l) !== 'string');
     if (!good.length) return;
     const { parts } = build(draft.title, good);
     if (!parts.length) return;
-    if (!draft.key) {
-      draft.up = true;
-      return void show({ id: keyOf(draft.title), title: draft.title, parts, about: '', tilt: 0.25 }, { writing: true });
+    if (!draft.up) {
+      draft.up = true; // once: closed meanwhile, it stays away
+      return void show({ id: draft.id, title: draft.title, parts, about: '', tilt: 0.25 }, { writing: true });
     }
-    // Only what is new goes to the page.
-    const more = parts.slice(item?.parts.length || 0);
-    if (!item?.writing || !more.length) return;
+    if (!item?.writing || item.id !== draft.id) return;
     item.parts = parts;
-    const mine = item;
-    open().then(() => item === mine && more.forEach((p) => tell('holo:more', { part: p })));
+    putMore();
   }
   /** @returns what is wrong with it, for the model; throws when nothing can be shown */
   function finish() {
     if (!draft) return [];
-    const { title, lines, about = '', open: cut, ready } = draft;
+    const { title, id, lines, about = '', open: cut, ready, again, epoch } = draft;
     draft = null;
-    if (ready) return [];
-    const m = build(title, lines);
-    Object.assign(m, { id: keyOf(title), about, tilt: 0.25, ...(cut ? { open: true } : {}) });
-    if (!item?.writing) return m.problems; // they have closed it already
-    Object.assign(item, m, { writing: false, opens: opens(m) });
-    const mine = item, { parts, ...rest } = item;
+    const tellIt = () => wantsTold(agent.wish || agent.request) && (teller = { item, epoch });
+    if (ready) return tellIt(), [];
+    let m;
+    try {
+      m = build(title, lines);
+    } catch (e) {
+      whole(); // what stands there from before stays, as it is
+      throw e;
+    }
+    if (!item || item.id !== id || (!again && !item.writing)) return m.problems; // they have closed it already
+    if (again) item = { key: ++count };
+    Object.assign(item, m, { id, about, tilt: 0.25, open: cut, writing: false, opens: opens({ ...m, open: cut }) });
+    Object.assign(state, { apart: 0, open: cut ? 1 : 0 });
+    picked = null;
+    const mine = item;
     open().then(() => {
       if (item !== mine) return;
-      tell('holo:more', { done: true, model: rest });
-      if (cut) act({ act: 'open', value: 1 });
+      // A later line can change an earlier part: what goes round something that had no name yet.
+      const same = onPage.of === mine && mine.parts.length === onPage.parts.length && mine.parts.every((p, i) => JSON.stringify(p) === onPage.parts[i]);
+      if (!same) return put('swap');
+      tell('holo:more', { done: true, model: bare(mine) });
+      if (cut) does('open', 1);
     });
+    tellIt();
     return m.problems;
   }
+  /** What is still marked as being written is all that there will be. */
+  function whole() {
+    if (!item?.writing) return;
+    Object.assign(item, { writing: false, opens: opens(item) });
+    const mine = item;
+    open().then(() => item === mine && tell('holo:more', { done: true, model: bare(mine) }));
+  }
+  let teller = null; // the one that they wanted explained
   agent.on?.('finished', () => {
-    if (!draft) return;
     try {
       finish(); // cut off: what there is can be looked at
-    } catch {
-      draft = null;
-    }
+    } catch {}
+    whole();
+    const mine = teller;
+    teller = null;
+    // After what he says at the end of the job, which would push it out of the way
+    if (mine) setTimeout(() => item && item === mine.item && talk.epoch === mine.epoch && !agent.running && !going && tour(), 400).unref?.();
   });
 
   // --------------------------------------------------------------- what is done to it ---
@@ -244,6 +294,7 @@ module.exports = (ctx) => {
     if (!item) return null;
     if (how === 'close') return close(), '';
     if (how === 'tour') return tour() ? '' : null;
+    if (how === 'skip') return skip(value);
     endTour();
     if (how === 'part') {
       const p = part(id);
@@ -263,17 +314,20 @@ module.exports = (ctx) => {
   }
 
   // ----------------------------------------------------------------- told part by part ---
-  let going = null;
+  let going = null, cough = null; // the tour, and the wait after somebody made a sound in it
   const speaks = () => !!speaker && speaker.mode() !== 'off' && talk.active !== false;
+  const at = () => going?.stops[going.i] || null; // the part that he is telling them about
+  const unpick = () => item && tell('holo:do', { do: 'pick', value: null });
   function endTour() {
+    clearTimeout(cough);
     if (!going) return;
     const { spoken } = going;
-    clearTimeout(going.timer);
-    going = null;
+    quiet();
     if (spoken) speaker.stop();
-    if (item) tell('holo:do', { do: 'pick', value: null });
+    unpick();
   }
   function quiet() {
+    clearTimeout(cough);
     clearTimeout(going?.timer);
     going = null;
   }
@@ -283,46 +337,63 @@ module.exports = (ctx) => {
     if (!stops.length) return false;
     endTour();
     if (item.opens && !state.open && !state.apart) (state.open = 1), does('open', 1); // so that there is something to see
-    const mine = (going = { i: -1, spoken: false, timer: null }), wait = (fn, ms) => (mine.timer = setTimeout(() => going === mine && fn(), ms));
-    const next = () => {
-      const p = stops[++mine.i];
-      if (!p) {
-        going = null;
-        does('pick', null);
-        return;
-      }
-      does('pick', p.id);
-      const text = `${p.name}. ${p.note}.`, least = 900 + text.length * LETTER_MS;
+    walk(stops, -1);
+    return true;
+  }
+  /** @param i where it begins; -1 is what there is to say about all of it */
+  function walk(stops, i) {
+    const mine = (going = { stops, i, spoken: false, timer: null }), wait = (fn, ms) => (mine.timer = setTimeout(() => going === mine && fn(), ms));
+    const next = () => (mine.i++, go());
+    /** Says it, and goes on when it has been heard to its end: a gap in the sound is not the end. */
+    const say = (text) => {
+      const least = 900 + text.length * LETTER_MS, from = Date.now();
       if (!speaks()) return void wait(next, Math.max(2600, least));
       mine.spoken = true;
-      const from = Date.now();
-      let begun = 0, still = 0;
+      let begun = false, still = 0;
       speaker.say(text, { more: true });
       const look = () => {
-        const now = Date.now();
-        if (speaker.playing) (begun ||= now), (still = 0);
-        else if (begun) still ||= now;
+        const now = Date.now(), rest = speaker.left?.() ?? 0;
+        if (speaker.playing) (begun = true), (still = 0);
+        else if (begun && !rest) still ||= now;
         if ((still && now - still > 380) || (!begun && now - from > LATE_MS + least) || now - from > 40e3) return next();
         wait(look, 120);
       };
       wait(look, 120);
     };
-    if (item.about && speaks()) {
-      mine.spoken = true;
-      speaker.say(item.about, { more: true });
-      let begun = 0;
-      const from = Date.now(), first = () => {
-        if (speaker.playing) begun ||= Date.now();
-        else if (begun || Date.now() - from > LATE_MS) return next();
-        wait(first, 150);
-      };
-      wait(first, 150);
-    } else next();
-    return true;
+    const go = () => {
+      const p = stops[mine.i];
+      if (mine.i < 0) return item.about ? say(item.about) : next();
+      if (!p) return quiet(), void does('pick', null);
+      does('pick', p.id);
+      say(`${p.name}. ${p.note}.`);
+    };
+    go();
   }
-  talk.on?.('stopped', () => going && (quiet(), item && tell('holo:do', { do: 'pick', value: null })));
-  // They speak, or something else is said: the tour is over.
-  speaker?.on?.('silence', () => going && (quiet(), item && tell('holo:do', { do: 'pick', value: null })));
+  /** Another stop of the tour than the next one */
+  function skip(by) {
+    if (!going) return null;
+    const { stops, i } = going;
+    endTour();
+    walk(stops, Math.max(0, i + by));
+    return '';
+  }
+  talk.on?.('stopped', () => {
+    clearTimeout(cough);
+    if (going) quiet(), unpick();
+  });
+  // They speak, or something else is said: he falls silent. If it was nothing, he goes on with the part he was at.
+  speaker?.on?.('silence', () => {
+    if (!going) return;
+    const { stops, i } = going, mine = item, { epoch, request } = talk, from = Date.now();
+    quiet();
+    unpick();
+    const look = () => {
+      if (item !== mine || going || talk.epoch !== epoch || talk.request !== request || Date.now() - from > 20e3) return;
+      if (talk.speaking || talk.held || talk.spoken?.length || agent.running || speaker.playing) return void (cough = setTimeout(look, 700));
+      walk(stops, i);
+    };
+    cough = setTimeout(look, COUGH_MS);
+  });
 
   /** @returns the file in Pictures/Bob */
   async function save() {
@@ -350,7 +421,7 @@ module.exports = (ctx) => {
   talk.use?.({
     order: 8, // before the widgets and the board: with a hologram up, "take it apart" is about nothing else
     match(text, { wasAsked, practice } = {}) {
-      const on = item && !item.writing ? { title: item.title, parts: item.parts, ...attention() } : null;
+      const on = item && !item.writing ? { title: item.title, parts: item.parts, touring: !!going, ...attention() } : null;
       const found = understand(text, on);
       if (!found) return null;
       if (wasAsked && !['show', 'which'].includes(found.act)) return null;
@@ -358,10 +429,14 @@ module.exports = (ctx) => {
       if (found.act === 'show') {
         const m = known(found.what);
         if (!m) return practice ? null : void open(); // the model builds it, and the window is there by then
-        return { care: 'soon', run: async () => (await show(m), agent.remember('bob', `(Showed a hologram: ${m.title})`), { answer: m.about || `Here is ${m.title}.` }) };
+        return { care: 'soon', run: async () => {
+          await show(m);
+          agent.remember('bob', `(${found.told ? 'Explained with' : 'Showed'} a hologram: ${m.title})`);
+          return found.told && tour() ? { answer: '', known: `(Explaining it part by part on the hologram: ${m.title})` } : { answer: m.about || `Here is ${m.title}.` };
+        } };
       }
       return {
-        care: found.act === 'close' || found.act === 'tour' ? 'soon' : 'now',
+        care: ['close', 'tour', 'skip'].includes(found.act) ? 'soon' : 'now',
         run: async () => {
           if (found.act === 'save') return { answer: await save().then(() => 'Saved to your pictures.', () => 'I could not save it.') };
           const answer = act(found);
@@ -372,9 +447,9 @@ module.exports = (ctx) => {
   });
 
   /** What the model is told when a conversation starts afresh */
-  const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : ''}` : '');
+  const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: picked?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

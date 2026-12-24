@@ -342,7 +342,7 @@ function widget(body, verb, t, c) {
 // ------------------------------------------------------------- what the board is for ---
 const DIAGRAM = /\b(?:flow ?-?charts?|diagrams?|mind ?-?maps?|time ?-?lines?|org(?:ani[sz]ation)? charts?|venn|gantt|family tree|decision tree|road ?-?map|infographics?|concept map)\b/i;
 const CHART = /\b(?:(?:bar|pie|line|column|donut|doughnut|area|scatter|radar) (?:charts?|graphs?|plots?)|charts?|graphs?|plots?|histograms?)\b/i;
-const HOLO = /\b(?:holograms?|holographic|in 3 ?-?d|3 ?-?d (?:model|view))\b/i;
+const HOLO = /\b(?:holograms?|holographic|(?:in|with|using) 3 ?-?d|3 ?-?d (?:model|view|version|explanation|explainer|tour|lesson|demo\w*|walk-?through))\b/i;
 
 /**
  * @param c { now, h24, monthFirst } for days and clocks

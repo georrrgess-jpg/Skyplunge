@@ -40,7 +40,8 @@ export class Body {
     this.parts = [];
     this.byId = new Map();
     this.apart = 0;
-    this.wires = null;
+    this.wires = [];
+    this.wired = 0; // how many of the parts have their lines already
     for (const p of model.parts) this.add(p);
     this.measure();
   }
@@ -291,9 +292,8 @@ export class Body {
 
   /** The lines of a blueprint */
   edges(k) {
-    if (k > 0.01 && !this.wires) {
-      this.wires = [];
-      for (const x of this.parts) for (const m of x.meshes) {
+    if (k > 0.01 && this.wired < this.parts.length) {
+      for (const x of this.parts.slice(this.wired)) for (const m of x.meshes) {
         if (!m.isMesh || m.isInstancedMesh && m.count > 40 || !m.material.userData.u || !m.geometry.attributes.position || m.geometry.attributes.position.count > 9000) continue;
         const mat = new T.LineBasicMaterial({ color: '#cfe4ff', transparent: true, opacity: 0 }), g = new T.EdgesGeometry(m.geometry, 32), add = (matrix) => {
           const l = new T.LineSegments(g, mat);
@@ -305,8 +305,9 @@ export class Body {
         else add();
         this.wires.push(mat);
       }
+      this.wired = this.parts.length;
     }
-    this.wires?.forEach((m) => ((m.opacity = k * 0.8), (m.visible = k > 0.01)));
+    this.wires.forEach((m) => ((m.opacity = k * 0.8), (m.visible = k > 0.01)));
   }
 
   /** The middle of a part as it stands now, in the world */
