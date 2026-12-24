@@ -5,7 +5,7 @@ const { everyone, sleep } = require('./all-parts');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readings, pieces, onward, refused, pardon } = require('../src/main/plainer');
-const { power } = require('../src/main/system');
+const { charge: power } = require('../src/main/system');
 const { things } = require('../src/main/widgets/phrases');
 
 const MODEL = /^(?:agent|question)$/;

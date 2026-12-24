@@ -40,7 +40,7 @@ function smallTalk(text, { recent = true, busy = false } = {}) {
 // --- sums --------------------------------------------------------------------
 /** "a hundred and twenty", "two and a half", "one point five": all of them in figures. */
 function digits(text) {
-  const t = figures(text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\bhalf of\b/g, '0.5 *'));
+  const t = figures(text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\bhalf of\b/g, '0.5 *').replace(/\b(?:a|one) third of\b/g, '(1/3) *').replace(/\b(?:a|one) quarter of\b/g, '0.25 *').replace(/\b(?:three|3) quarters of\b/g, '0.75 *').replace(/\b(?:two|2) thirds of\b/g, '(2/3) *'));
   return t.replace(/\b(\d+) and (a half|(?:a|1) quarter|3 quarters)\b/g, (_, n, part) => Number(n) + (/half/.test(part) ? 0.5 : /^3/.test(part) ? 0.75 : 0.25)).replace(/\b(\d+) point (\d(?: \d)*)\b/g, (_, a, b) => `${a}.${b.replace(/ /g, '')}`);
 }
 
@@ -84,12 +84,13 @@ function calculate(s) {
 }
 
 function sums(text) {
+  if (/(?:third|quarter)s? of/i.test(text) && !/of (?:£|\$|€)?(?:\d|[a-z -]*(?:ty|teen|ten|dred|sand|one|two|three|four|five|six|seven|eight|nine|twelve|eleven)\b)[^a-z]*[a-z -]*$/i.test(text)) return null;
   text = text.trim().replace(/^(?:can you )?(?:divide|split) (?:[£$€])?(\S.*?)(?: (?:pounds|dollars|euros|quid|bucks))? (?:by|between|among) ([\w -]+?)(?: (?:people|persons|friends|of us|ways|kids|children))?[?.!\s]*$/i, (all, a, b) => (/^(?:(?:£|\$|€)?\d[\d,.]*|[a-z -]+)$/i.test(a) ? `what is ${a} divided by ${b}` : all)).replace(/^multiply (.+) by (.+)$/i, 'what is $1 times $2').replace(/^add (\d[\d.,]*) (?:and|to) (\d[\d.,]*)$/i, 'what is $1 plus $2');
   const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(text.trim().replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, ''));
   if (!m || !/\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|half|hundred)\b/i.test(m[1])) return null;
   // "555-1234", "9/11" and "one and two" are not sums. It takes a word, a sign that means nothing else, or spaces.
   const asks = /^(?:what|how|calc|work|comp)/i.test(text.trim());
-  const clear = /\d ?[+*×÷^] ?\d|√|\d ?%|\b(?:plus|minus|less|times|multiplied by|divided by|over|percent|per cent|square root|squared|cubed|to the power of|half of)\b/i;
+  const clear = /\d ?[+*×÷^] ?\d|√|\d ?%|\b(?:plus|minus|less|times|multiplied by|divided by|over|percent|per cent|square root|squared|cubed|to the power of|half of|(?:a|one|two|three|1|2|3) (?:thirds?|quarters?) of)\b/i;
   if (!clear.test(m[1]) && !(asks && /\d [-/x] \d/.test(m[1]))) return null;
   const s = digits(m[1])
     .replace(/(\d+(?:\.\d+)?) ?(?:%|percent|per cent) of/g, '($1/100) *')

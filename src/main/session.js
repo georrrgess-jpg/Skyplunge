@@ -51,9 +51,14 @@ class Session extends EventEmitter {
     this.resetSpeech();
     this.stt = new Transcriber(() => settings.key());
     this.stt.on('partial', (t) => this.onPartial(t));
-    this.stt.on('final', (t, turn) => this.onFinal(t, turn));
+    this.stt.on('caught', (t) => this.onCaught(t));
+    this.stt.on('final', async (t, turn) => {
+      await this.onFinal(t, turn);
+      if (this.signed) this.setState('ready'); // nothing came of it
+    });
     this.stt.on('revised', (t, turn) => this.onRevised(t, turn));
     this.stt.on('lost', () => {
+      if (this.signed) this.setState('ready');
       this.resetSpeech();
       this.emit('transcript', { text: '', final: true });
     });
@@ -283,6 +288,7 @@ class Session extends EventEmitter {
     const job = !this.agent.running && this.agent.studio?.job;
     if (state === 'ready' && job && !job.stop.signal.aborted) [state, detail] = ['drawing', 'Drawing'];
     this.state = state;
+    this.signed = false;
     this.emit('state', { state, detail });
   }
 
@@ -497,7 +503,7 @@ class Session extends EventEmitter {
     }
     if (this.live?.takes(text, { during: heard.approval, turn })) return;
     turn.outcome = 'sent';
-    this.submit(text, { spoken: true, during: heard.approval, turn });
+    return this.submit(text, { spoken: true, during: heard.approval, turn });
   }
 
   /**
@@ -528,6 +534,14 @@ class Session extends EventEmitter {
   }
 
   /** The finished transcript differs from what Bob already acted on. Rare. */
+  /** The sentence is over, and nothing is done about it yet: they see that he has heard it. It decides nothing. */
+  onCaught(text) {
+    if (!this.active || this.state !== 'ready' || this.agent.running || this.agent.approval || this.held || this.spoken[0]?.overBob || this.live?.line) return;
+    if ((this.gate && !(text = this.gate(text, false))) || isStop(text) || isUnfinished(text) || !clean(text)) return;
+    this.setState('thinking', 'One moment');
+    this.signed = true;
+  }
+
   onRevised(text, turn = {}) {
     if (!this.active || !text) return;
     if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything();

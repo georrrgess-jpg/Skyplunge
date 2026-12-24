@@ -279,6 +279,16 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       check('and the sound comes back', system.getVolume() && !system.getVolume().muted);
       if (loud) system.setVolume(loud.level);
     }
+    // Dark mode there and back. Shutting down and sleep are only looked for: they would end this test.
+    const light = () => { try { return Number(/AppsUseLightTheme\s+REG_DWORD\s+0x(\d)/.exec(execFileSync('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize']).toString())?.[1] ?? 1); } catch { return 1; } };
+    const wasLight = light();
+    await talk.submit(wasLight ? 'Turn on dark mode.' : 'Turn on light mode.');
+    check('switches dark mode', light() === 1 - wasLight, `from ${wasLight} to ${light()}`);
+    await system.setDark(!wasLight);
+    check('and back', light() === wasLight);
+    let sleeps = false;
+    try { sleeps = !!require('koffi').load('powrprof.dll').func('bool __stdcall SetSuspendState(bool hibernate, bool force, bool noWake)'); } catch {}
+    check('could shut down and sleep', sleeps && fs.existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'shutdown.exe')));
     // A machine on GitHub has no battery. The lock is only looked for: a locked screen would end the rest of this test.
     const charge = system.battery();
     check('reads the battery, or that there is none', charge && (charge.none || (charge.level >= 0 && charge.level <= 100)), JSON.stringify(charge));

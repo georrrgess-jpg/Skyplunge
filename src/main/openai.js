@@ -312,6 +312,8 @@ class Transcriber extends EventEmitter {
     clearTimeout(u.timer);
     if (!u.ended || u.settled || u !== this.turns.find((x) => !x.settled) || !/[.?!]["”']?\s*$/.test(u.text)) return;
     const wait = this.patience ? this.patience(u.text) : SETTLE_MS;
+    // It waits for the finished transcript, or for a last word: that he has heard it can be seen before.
+    if (!u.caught && (wait === null || wait > 100)) (u.caught = true), this.emit('caught', u.text.trim());
     if (wait === null) return;
     // "Yes." may be all that has arrived of "Yes. Not yet."
     const tail = u.ended + (this.whole?.(u.text, u.voiced) ? TAIL_KNOWN_MS : u.trailed ? TAIL_MS : TAIL_SILENT_MS) - Date.now();

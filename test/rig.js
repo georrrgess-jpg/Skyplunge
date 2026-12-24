@@ -90,7 +90,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   } };
   const agent = new Agent({ clip, files, openFolder: async (f) => log.push(`folder ${f}`), browsers, socket, input, screen, uia, settings, composer, apps, openUrl: async (u) => log.push(`url ${u}`), saveScreenshot: async () => (log.push('shot'), 'x') });
   const chat = new Chat({ socket, settings, history: () => agent.history, place: () => ({ city: 'Ottawa' }) });
-  const weather = { prepare: (q) => log.push(`prepare ${q.place}`), answer: async (q) => { log.push(`weather ${q.place || 'home'} ${q.when}`); return { answer: 'It’s 20 degrees.', card: { type: 'weather' } }; } };
+  const weather = { find: async () => { throw new Error('no network here'); }, prepare: (q) => log.push(`prepare ${q.place}`), answer: async (q) => { log.push(`weather ${q.place || 'home'} ${q.when}`); return { answer: 'It’s 20 degrees.', card: { type: 'weather' } }; } };
   const talk = new Session({ chat, weather, agent, socket, screen, input, settings, uia, voice, apps, saveScreenshot: agent.saveScreenshot });
   Object.assign(talk.stt, { start: async () => {}, commit() {}, discard() {} });
   const questions = [], captions = [], spoken = [], plans = [];

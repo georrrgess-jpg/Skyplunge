@@ -22,7 +22,7 @@ const BACK = new RegExp(`[\\s,.!-]+(?:${[
   `(?:and |ok )?(?:please|pls|plz|thanks|thank you|thankyou|cheers|ta)(?: (?:very much|so much|a lot|a bunch|a million))?`, NAME, 'sir', "ma'?am", 'madam', 'innit', 'yeah', 'will you', 'would you', 'could you', 'can you', "won't you", "if you (?:would|could|can|please|don't mind|wouldn't mind|like)",
   '(?:for|to) (?:me|us)', '(?:real |really )?quick(?:ly)?', 'asap', 'straight away', 'right away', 'right now', 'or (?:whatever|something|somewhere|anything)(?: like that)?', "(?:and )?that(?:'s| is|’s) (?:all|it)(?: for now)?", "(?:because |cos |cause )?i(?:'m| am) in (?:a|a bit of a) (?:hurry|rush)", "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)",
   "there's a (?:good (?:lad|girl|boy)|dear|love)", "if (?:that's|it's|that is|it is) (?:ok|okay|alright|possible|not too much trouble)", 'if possible', 'at all', 'before i forget',
-  "(?:because |cos |cause |as )?(?:it's|its|it is|that's|this is) (?:(?:way|far|much|a bit|really|so|too|very|absolutely|bloody|fucking|just) )*(?:loud|quiet|deafening|blinding|bright|dark|dim|annoying|noisy|boring|rubbish|distracting|late|freezing)",
+  "(?:because |cos |cause |as )?(?:it's|its|it is|that's|this is) (?:(?:way|far|much|a bit|really|so|too|very|absolutely|bloody|fucking|just) )*(?:loud|quiet|deafening|blinding|bright|dark|dim|annoying|noisy|boring|rubbish|distracting|late)(?: in here| for me)?",
   "(?:that |which )?i(?:'ve| have)? (?:just |last )?(?:typed|wrote|written|did|done|opened|made|said|added|changed)",
 ].join('|')})[\\s.!?]*$`, 'i');
 
@@ -42,6 +42,7 @@ function unwrapped(text) {
 // "I need word" and "I want signal" could be about anything. With "open" there is no doubt.
 const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|maps?|code|terminal|store|documents?|downloads?|help|words?|slack|teams?|notion|copilot|narrator|magnifier|clock|calendar|files?|music|videos?|signal|settings?|access|discord|steam|zoom|edge|brave|opera|arc|publisher|project|outlook|excel|excess|mail|e-?mails?|google|games?|messages?|phone|weather|sleep|focus|notes?)$/i;
 const THING = '((?!(?:it|this|that|them|these|those|me|you|us|him|her|some|any|something|a|an)\\b)[\\p{L}\\d][\\p{L}\\d .\'&+-]{1,34}?)';
+const SITE = '(youtube|netflix|facebook|instagram|gmail|reddit|amazon|ebay|twitter|tiktok|wikipedia|twitch|pinterest|linkedin|disney plus|prime video|bbc iplayer|iplayer|google docs|google drive|google classroom)';
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
 // [as it is said, as it is usually said]: the first that anybody understands counts.
 const USUAL = [
@@ -66,6 +67,16 @@ const USUAL = [
   [/^make the (?:text|writing|letters|words|font) (?:on (?:this|the) (?:page|website|site) )?(bigger|larger|smaller)(?: on (?:this|the) (?:page|website|site))$/i, (m) => `zoom ${/small/i.test(m[1]) ? 'out' : 'in'}`],
   [/^(?:keep|carry on|continue|go on) scrolling$/i, () => 'scroll down'],
   [/^(?:carry on|keep|continue|go on|resume) playing(?: (?:it|the music|that))?$/i, () => 'resume the music'],
+  [/^(?:have i (?:got|had)|do i have|did i get|is there|are there|check for)(?: any(?:thing)?)?(?: new)? (?:e-?mails?|mail|messages? in my inbox|(?:anything )?in my inbox)(?: today| yet)?$/i, () => 'any new emails'],
+  [/^(?:did|has) (?:any ?(?:one|body)|someone) (?:(?:e-?mail|e-?mailed) me|(?:sent|send) me an? e-?mail)(?: today| yet| back)?$/i, () => 'any new emails'],
+  [/^(?:did|has) ((?!(?:he|she|they|it|you|i|we|that|this)\b)(?:the |my )?[\p{L}][\p{L}' -]{1,25}?) (?:(?:e-?mail|e-?mailed) me|(?:sent|send) me an e-?mail)(?: today| yet| back)?$/iu, (m) => `any emails from ${m[1].replace(/^(?:the|my) /i, '')}`],
+  [new RegExp(`^(?:close|shut|quit|exit) (?:down )?(?:the )?${SITE}(?: (?:tab|page|website|site))?$`, 'i'), (m) => `close the ${m[1]} tab`],
+  [/^(?:switch|turn|put) the (sound|volume|audio) back on$/i, () => 'unmute'],
+  [/^(turn the (?:volume|sound|music)) right (up|down)$/i, (m) => `${m[1]} ${m[2]}`],
+  [/^(?:turn|switch) (?:off the music|the music off)$/i, () => 'pause the music'],
+  [/^(what(?:'s| is) on (?:today|tonight|tomorrow)) then$/i, (m) => m[1]],
+  [/^what have i got to do tonight$/i, () => "what's on my list today"],
+  [/^(?:flip|toss) a coin (?:to|and) (?:see|decide) .+$/i, () => 'flip a coin'],
   [/^close (.+) down$/i, (m) => `close ${m[1]}`],
   [/^(?:stop|quit) playing(?: (?:it|that|the music|this))?$/i, () => 'pause the music'],
   [/^search (?:on|in) (youtube|google|amazon|ebay|wikipedia|reddit) (?:for )?(.+)$/i, (m) => `search ${m[1]} for ${m[2]}`],
@@ -122,8 +133,17 @@ function readings(text, about = {}) {
     const m = re.exec(s);
     if (m) add(to(m, about));
   }
+  // "Turn it down, the kids are asleep": why they want it is no part of what they want. Not where it could say which one is meant.
+  const why = WHY.exec(plain);
+  if (why && !ONE_WAY.test(plain)) {
+    const bare = unwrapped(plain.slice(0, why.index));
+    add(bare);
+    for (const [re, to] of USUAL) if (re.test(bare)) add(to(re.exec(bare), about));
+  }
   return out;
 }
+const WHY = /[\s,.]+(?:because |cos |cause |as |so )?(?:i(?:'m| am) (?:on (?:the phone|a call)|going (?:for|to|out)|trying to|in a (?:meeting|call|lesson)|tired|late|busy)\b.*|i (?:need|have|want|(?:'ve )?got) to (?:revise|study|work|focus|concentrate|sleep|go|think)\b.*|i(?:'ve|'ve got| have) (?:got )?(?:a (?:lesson|class|meeting|call|headache|migraine))\b.*|i can't (?:hear|see|think|concentrate|sleep)\b.*|(?:(?:the|my) )?(?:baby|kids?|children|mum|mom|dad|boss|teacher|wife|husband|dinner|tea|lunch|film|movie|phone|neighbours|neighbors)(?:'s| is| are)? (?:asleep|sleeping|coming|here|ready|ringing|starting|watching|on|in|calling)\b.*|it's (?:bedtime|late|dinner ?time|dinner time))$/i;
+const ONE_WAY = /^(?:close|shut|delete|remove|quit|exit|send|clear|save|cut|find|search|write|type|say|tell|email|reply|ask|play|open the|which|what|who)\b/i;
 
 // --- one sentence, several requests ---------------------------------------------------
 const JOINT = /[\s,.;]+(?:and then|and also|and after that|then|and|also|plus)[\s,]+|\s*[.;!?]\s+/gi;
@@ -187,7 +207,7 @@ function refused(text) {
 }
 
 // --- "pardon?" ------------------------------------------------------------------------------
-const PARDON = new RegExp(`^(?:(?:sorry|bob|hey|oh|um|wait)[\\s,.!]+)*(?:(?:can|could|would) you )?(?:(?:what|pardon|come again|huh|eh|excuse me|say (?:that|it|what)(?: again| once more| one more time)|(?:repeat|say) (?:that|it|yourself)(?: again| once more| one more time| back)?|repeat (?:that|it|yourself)|what (?:did you (?:just )?say|were you saying|was that you said|was that again)|(?:i )?(?:didn'?t|did not|couldn'?t) (?:quite )?(?:catch|hear|get|understand) (?:that|you|it|what you said)|(?:i )?missed that)(?:[\\s,]+(?:sorry|pardon|again|please|bob|me|for me))*)[.!?\\s]*$`, 'i');
+const PARDON = new RegExp(`^(?:(?:sorry|bob|hey|oh|um|wait)[\\s,.!]+)*(?:(?:can|could|would) you )?(?:(?:what|pardon|come again|huh|eh|excuse me|say (?:that|it|what)(?: again| once more| one more time)|(?:repeat|say) (?:that|it|yourself)(?: again| once more| one more time| back)?|repeat (?:that|it|yourself)|what (?:did you (?:just )?say|were you saying|was that you said|was that again)|(?:i )?(?:didn'?t|did not|couldn'?t) (?:quite )?(?:catch|hear|get|understand) (?:that|you|it|what you said)|(?:i )?missed that)(?:[\\s,]+(?:i|we) (?:missed (?:it|that)|(?:didn't|couldn't) (?:hear|catch)(?: (?:it|that|you))?))?(?:[\\s,]+(?:sorry|pardon|again|please|bob|me|for me))*)[.!?\\s]*$`, 'i');
 const pardon = (text) => PARDON.test(straight(text)) && !/^say it$|^say that$/i.test(straight(text));
 
 module.exports = { readings, unwrapped, pieces, onward, refused, pardon };
