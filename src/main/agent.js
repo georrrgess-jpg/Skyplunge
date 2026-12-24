@@ -2,7 +2,7 @@
 const path = require('path');
 const EventEmitter = require('events');
 const { parseLine, LineStream } = require('./parser');
-const { assess } = require('./risk');
+const { assess, replaces } = require('./risk');
 const { INSTRUCTIONS, TOOL, notesFor } = require('./prompt');
 const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
@@ -1611,14 +1611,14 @@ class Agent extends EventEmitter {
    * success. It takes no time when something has changed already, and is said once in a job, as there are silent buttons.
    */
   async tookEffect(batch, signal) {
-    const { shot } = batch;
-    if (this.doubted || this.refused || !this.screen.look || !shot.look || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
+    const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
+    if (this.doubted || this.refused || !this.screen.look || !was || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
     const title = batch.title, front = () => this.input.foregroundTitle();
     for (;;) {
       if (front() !== title) return;
       const now = await this.glimpse().catch(() => null);
       if (signal.aborted) throw new Aborted();
-      if (!now || difference(shot.look, now) >= SAME) return;
+      if (!now || difference(was, now) >= SAME) return;
       if (Date.now() - this.actedAt >= EFFECT_MS) break;
       await sleep(40);
     }
@@ -1761,9 +1761,24 @@ class Agent extends EventEmitter {
       } else if (cmd.op === 'key' && /^(enter|return|space)$/.test(cmd.combos[0].at(-1))) {
         elementName = await uia.focusedName();
       }
-      question = assess(cmd, { windowTitle: input.foregroundTitle(), elementName, typed: this.typed, app: appOf(this.front()) });
+      const box = await this.boxes(cmd, elementName, ['click', 'double'].includes(cmd.op) ? at(cmd.x, cmd.y) : null);
+      question = assess(cmd, { windowTitle: input.foregroundTitle(), elementName, typed: this.typed, app: appOf(this.front()), ...box });
     }
     return question;
+  }
+
+  /**
+   * What a step may be the answer to, for the safety check. A box can be seen and pressed some moments before it is the
+   * window in front, and then the title in front is still that of the window under it.
+   * @returns { over: the titles of the boxes there, words: what is said in them }
+   */
+  async boxes(cmd, name, p) {
+    const { input, uia } = this, id = input.foreground();
+    const over = [...(input.popupsOver?.(id) || []), p && input.windowAt?.(p.x, p.y)].filter(Boolean).map((h) => input.titleOf?.(h) || '');
+    if (!replaces(name || cmd.label)) return { over };
+    const known = uia.seen && String(uia.seen.hwnd) === String(id) && uia.seen.at > (input.injectedAt || 0) && uia.seen.items?.some((r) => r.name === name) ? uia.seen : await Promise.resolve(uia.outline?.(id, { patience: 500 })).catch(() => null);
+    const notes = known?.notes || [], top = notes.filter((n) => n.front), small = (known?.items?.length || 0) <= 12;
+    return { over, words: (top.length ? top : small ? notes : []).map((n) => n.name).join('\n').slice(0, 2000) };
   }
 
   /**
@@ -1822,7 +1837,8 @@ class Agent extends EventEmitter {
     if (mode === 'always') question = `${typeof action === 'string' ? action : describe(action)}?`;
     else if (typeof action !== 'string') {
       const enter = /^(enter|return|space)$/.test(action.combos[0].at(-1));
-      question = assess(action, { windowTitle: this.input.foregroundTitle(), elementName: enter ? await this.uia.focusedName() : '', typed: this.typed, unseen: true, app: appOf(this.front()) });
+      const name = enter ? await this.uia.focusedName() : '';
+      question = assess(action, { windowTitle: this.input.foregroundTitle(), elementName: name, typed: this.typed, unseen: true, app: appOf(this.front()), ...(await this.boxes(action, name, null)) });
     }
     if (!question) return;
     if (!this.running) this.halted = false;

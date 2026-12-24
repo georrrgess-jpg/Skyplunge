@@ -33,8 +33,11 @@ const DANGEROUS_COMMAND =
 const FILE_WINDOW = /\b(file explorer|explorer|pcmanfm|thunar|desktop|downloads|documents|pictures|recycle bin)\b/i;
 
 // Windows asks this when a file of that name is there already. The old one would be gone for good.
-const OVERWRITES = /^(?:confirm save as|replace or skip files?|confirm (?:file|folder) replace|confirm replace)\b/i;
-const GOES_AHEAD = /^&?(?:yes|ok|replace)\b/i;
+const OVERWRITES = /^(?:confirm save as|replace or skip files?|confirm (?:file|folder) replace|confirm replace|speichern unter bestätigen|confirmer l.enregistrement|confirmar guardar como|conferma salva\S* con nome|opslaan als bevestigen|confirmar salvar como)(?!\p{L})/iu;
+// Programs that ask it in a box with another title say it in the box.
+const REPLACES = /\balready exists\b|\b(?:replace|overwrite) (?:it|this|them|the|existing)\b|bereits vorhanden|existiert bereits|existe déjà|ya existe|esiste già|bestaat al(?!\p{L})|já existe/iu;
+const GOES_AHEAD = /^&?(?:yes|ok|replace|overwrite|ja|oui|sí|sì|sim|ersetzen|remplacer|reemplazar|sostituisci|vervangen|substituir)(?!\p{L})/iu;
+const replaces = (name) => GOES_AHEAD.test((name || '').trim());
 
 function labelRisk(label) {
   if (!label) return null;
@@ -48,17 +51,18 @@ function labelRisk(label) {
 
 /**
  * @param cmd     parsed command
- * @param ctx     { windowTitle, elementName, typed, unseen } where `typed` is what
+ * @param ctx     { windowTitle, elementName, typed, unseen, over, words } where `typed` is what
  *                Bob has typed since the last submit, and `unseen` means that nobody
- *                has looked at what is in the box
+ *                has looked at what is in the box; `over` are the titles of the boxes on top of that
+ *                window, which may not be in front yet, and `words` is what the box says
  * @returns null when fine, otherwise a short question for the user
  */
 function assess(cmd, ctx = {}) {
-  const title = ctx.windowTitle || '';
+  const title = ctx.windowTitle || '', overwrites = [title, ...(ctx.over || [])].some((t) => OVERWRITES.test(t)) || REPLACES.test(ctx.words || '');
 
   if (cmd.op === 'click' || cmd.op === 'double') {
     const hit = labelRisk(ctx.elementName) || labelRisk(cmd.label);
-    if (OVERWRITES.test(title) && GOES_AHEAD.test(ctx.elementName || cmd.label || '')) return 'Replace the file that is already there?';
+    if (overwrites && replaces(ctx.elementName || cmd.label)) return 'Replace the file that is already there?';
     if (hit) return `Click “${(ctx.elementName || cmd.label).slice(0, 60)}”?`;
     return null;
   }
@@ -70,7 +74,7 @@ function assess(cmd, ctx = {}) {
         ? ['enter']
         : [];
   if (!presses.length) return null;
-  if (OVERWRITES.test(title) && (presses.some((p) => /^(?:alt\+)?y$/.test(p)) || GOES_AHEAD.test(ctx.elementName || ''))) return 'Replace the file that is already there?';
+  if (overwrites && (presses.some((p) => /^(?:alt\+)?[yjos]$/.test(p)) || replaces(ctx.elementName))) return 'Replace the file that is already there?';
   // Enter or Space on a focused button presses it.
   if (ctx.elementName && labelRisk(ctx.elementName)) return `Press “${ctx.elementName.slice(0, 60)}”?`;
   const typed = (ctx.typed || '') + (cmd.op === 'type' ? cmd.text : '');
@@ -105,4 +109,4 @@ function classifyAnswer(text) {
   return YES.test(t) && YES_WORDS.test(t) ? 'yes' : 'other';
 }
 
-module.exports = { assess, classifyAnswer, labelRisk };
+module.exports = { assess, replaces, classifyAnswer, labelRisk };

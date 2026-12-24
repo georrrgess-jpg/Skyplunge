@@ -204,3 +204,38 @@ test('buttons in other languages: the risky ones are asked about, and cookies ar
 test('“and then after that” is another job, like “after that”', () => {
   assert.deepEqual(sort('and then after that, rename the third layer to Sun', { job: 'rename a layer' }), { kind: 'later', text: 'Rename the third layer to Sun' });
 });
+
+test('a question to replace a file is asked even while the box is not the window in front yet, or has another title', async (t) => {
+  for (const [title, text, over] of [['Save As', '', 'Confirm Save As'], ['Microsoft Excel', '“Plan.xlsx” already exists in this location. Do you want to replace it?', ''], ['Speichern unter', '', 'Speichern unter bestätigen']]) {
+    const yes = over.startsWith('Speichern') ? 'Ja' : 'Yes', pressed = [];
+    const screens = { as: { title, exe: 'notepad', over: 'sure' }, sure: { box: true, text, buttons: { [yes]: () => pressed.push(1), No: null } } };
+    const r = at(t, screens, 'as'), asked = [];
+    const { outline } = r.uia;
+    r.uia.outline = async (...a) => Object.assign(await outline(...a), { notes: text ? [{ name: text, front: true }] : [] });
+    r.input.popupsOver = () => (over ? [5] : []);
+    r.input.titleOf = (h) => (h === 5 ? over : title);
+    r.talk.on('approval', (a) => a && (asked.push(a.question), setTimeout(() => r.agent.answer(false), 5)));
+    await r.do('save it as Plan', `press ${yes}\ndone It is replaced.`, 'done I left the old one.');
+    assert.deepEqual([asked, pressed], [['Replace the file that is already there?'], []], title);
+  }
+  assert.equal(assess({ op: 'click', label: 'Yes' }, { windowTitle: 'Setup', over: ['Setup'], words: 'Do you want to go on?' }), null);
+  assert.equal(assess({ op: 'click', label: 'No' }, { windowTitle: 'Save As', over: ['Confirm Save As'] }), null);
+});
+
+test('a dead button is noticed although the picture for the model is never quite like the quick one', async (t) => {
+  const r = at(t, { page: { title: 'Form - Google Chrome', buttons: { 'Save my form': null } } }, 'page');
+  const { grab } = r.screen;
+  r.screen.grab = async () => {
+    const shot = await grab();
+    return { ...shot, plain: shot.look, look: shot.look.map((v, i) => (i % 9 ? v : v + 30)) }; // so it is on every real screen
+  };
+  await r.do('save this form', 'press Save my form\ndone It is saved.', 'done It would not save.');
+  assert.deepEqual(r.captions, ['It would not save.']);
+});
+
+test('a link to a download that shows nothing yet is not pressed a second time, another link is', async () => {
+  const { fromInside } = require('../src/main/aim');
+  const look = new Uint8Array(9), bob = { glimpse: async () => look, input: { listWindows: () => [] }, uia: { pressIn: async () => ({ quiet: true, way: 'invoke', sure: false }) } };
+  const by = (name) => fromInside(bob, 1, { type: 50005, name }, name, { notes: [] });
+  assert.deepEqual(await Promise.all(['Download', 'Get the file', 'plan.pdf', 'Our team'].map(by)), [true, true, true, false]);
+});

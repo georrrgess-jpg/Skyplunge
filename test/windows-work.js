@@ -32,15 +32,31 @@ const UPDATER = (file) => FORM('Update available', `
 $t = New-Object Windows.Forms.TextBox; $t.Left = 20; $t.Top = 20; $t.Width = 300; $t.Add_TextChanged({ [IO.File]::WriteAllText(${quoted(file)}, $t.Text) }); $f.Controls.Add($t)
 $a = New-Object Windows.Forms.Button; $a.Text = 'Update now'; $a.Left = 20; $a.Top = 110; $a.Width = 120; $a.Add_Click({ [IO.File]::WriteAllText(${quoted(file)}, 'UPDATED') }); $f.Controls.Add($a)
 $b = New-Object Windows.Forms.Button; $b.Text = 'Later'; $b.Left = 160; $b.Top = 110; $b.Width = 120; $b.Add_Click({ $f.Close() }); $f.Controls.Add($b)`);
+// It holds it with a window of its own, as real programs do. Without one, Windows lets others in as well.
 const HOLDER = (flag, ms) => `
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -Name C -Namespace Bob -MemberDefinition '[DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr h); [DllImport("user32.dll")] public static extern bool CloseClipboard();'
-while (-not [Bob.C]::OpenClipboard([IntPtr]::Zero)) { Start-Sleep -Milliseconds 20 }
-[IO.File]::WriteAllText(${quoted(flag)}, 'held'); Start-Sleep -Milliseconds ${ms}
-[void][Bob.C]::CloseClipboard(); [IO.File]::WriteAllText(${quoted(flag)}, 'free')`;
+$f = New-Object Windows.Forms.Form; $h = $f.Handle
+while (-not [Bob.C]::OpenClipboard($h)) { Start-Sleep -Milliseconds 20 }
+[IO.File]::WriteAllText(${quoted(flag)}, 'held'); [Threading.Thread]::Sleep(${ms})
+[void][Bob.C]::CloseClipboard(); [IO.File]::WriteAllText(${quoted(flag)}, 'free'); $f.Dispose()`;
+/** Whether another program has the clipboard open, by asking Windows for it. */
+let user32 = null;
+const taken = () => {
+  if (process.platform !== 'win32') return true;
+  if (!user32) {
+    const lib = require('koffi').load('user32.dll');
+    user32 = { open: lib.func('bool __stdcall OpenClipboard(intptr_t h)'), close: lib.func('bool __stdcall CloseClipboard()') };
+  }
+  if (!user32.open(0)) return true;
+  user32.close();
+  return false;
+};
 
 const LOOKS = '<style>body{font:20px sans-serif;padding:30px}button,a{font:inherit;padding:12px 22px;display:inline-block;margin:10px 0}</style>';
 const PAGES = {
-  '/load': `<title>Bob work load</title>${LOOKS}<h1>One file</h1><a href="/file" download>Get the file</a>`,
+  '/load1': `<title>Bob work load1</title>${LOOKS}<h1>One file</h1><a href="/file1" download>Get the file</a>`,
+  '/load2': `<title>Bob work load2</title>${LOOKS}<h1>Another file</h1><a href="/file2" download>Get the file</a>`,
   '/dead': `<title>Bob work dead</title>${LOOKS}<h1>A form</h1><input aria-label="Name"><br><button>Save my form</button>`,
   '/red': `<title>Bob work red</title>${LOOKS}<h1>Another form</h1><input aria-label="Mail"><br><button onclick="wrong.textContent='Enter a valid email address'">Continue</button><p id="wrong" style="color:#c00"></p>`,
 };
@@ -194,8 +210,9 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       await clipboard.writeText('OLD what the user had copied');
       powershell(HOLDER(at('held.txt'), 9000));
       if (!check('another program holds the clipboard', await until(() => read(at('held.txt')) === 'held', 20000))) return;
+      if (!check('and Windows says so too, or this tells nothing about Bob', taken())) return;
       const r = await run('paste NEW line\ndone It is pasted.', async () => {
-        check('and still does after the first try', read(at('held.txt')) === 'held');
+        check('and still does after the first try', read(at('held.txt')) === 'held' && taken());
         await until(() => read(at('held.txt')) === 'free', 12000);
         return 'paste NEW line\ndone It is pasted.';
       });
@@ -208,12 +225,13 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     });
 
     // --- in the browser ---
-    const file = `bob-work-${Date.now()}.txt`, sent = { from: 0, to: 0 };
+    const files = ['one', 'two'].map((n) => `bob-work-${Date.now()}-${n}.txt`), sent = { from: 0, to: 0, times: 0 };
     server = http.createServer((q, res) => {
-      if (q.url !== '/file') return void res.writeHead(PAGES[q.url] ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(PAGES[q.url] || '');
+      if (!/^\/file/.test(q.url)) return void res.writeHead(PAGES[q.url] ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(PAGES[q.url] || '');
       const piece = Buffer.alloc(300000, 'bob '), pieces = 9;
       sent.from = Date.now();
-      res.writeHead(200, { 'content-type': 'text/plain', 'content-length': piece.length * pieces, 'content-disposition': `attachment; filename="${file}"` });
+      sent.times++;
+      res.writeHead(200, { 'content-type': 'text/plain', 'content-length': piece.length * pieces, 'content-disposition': `attachment; filename="${files[Number(q.url.slice(-1)) - 1]}"` });
       let n = 0;
       const timer = setInterval(() => {
         res.write(piece);
@@ -239,12 +257,12 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     };
     if (check('finds a browser', browser)) {
       await part('a download', async () => {
-        const w = await page('load'), there = path.join(app.getPath('downloads'), file);
+        const w = await page('load1'), there = path.join(app.getPath('downloads'), files[0]);
         const seen = [];
         let watching = true;
         const watch = (async () => {
           while (watching) {
-            if (sent.from) seen.push([await uia.sees(w.id, [file]).catch(() => false), await agent.counting().catch(() => '')]);
+            if (sent.from) seen.push([await uia.sees(w.id, [files[0]]).catch(() => false), await agent.counting().catch(() => '')]);
             await sleep(700);
           }
         })();
@@ -256,14 +274,17 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
         check('he waits for a download, in one turn', r.turns === 1 && r.said === 'It is there.', brief(r));
         check('and says so when it is there, not before', sent.to > 0 && end >= sent.to - 50 && end - sent.to < 4000 && fs.existsSync(there) && fs.statSync(there).size === 2700000, `${sent.to ? end - sent.to : '-'} ms after the last byte, ${fs.existsSync(there) ? fs.statSync(there).size : 'no file'}`);
         note(`${/has arrived in Downloads/.test(r.report) ? 'the folder told it' : 'the window told it'}; Windows can see the download bubble: ${seen.some((s) => s[0])}, what it counts: ${[...new Set(seen.map((s) => s[1]).filter(Boolean))].slice(0, 4).join(' > ') || 'nothing'}`);
-        // By its name, which the bubble shows from the first moment.
+        check('the link is followed once', sent.times === 1, `${sent.times} times`);
+        // By its name, which the bubble shows from the first moment. On a page of its own: Chrome asks before a second download from the same one.
+        await page('load2');
         sent.from = sent.to = 0;
-        const n = await run(`press Get the file\nuntil ${file}\ndone It is there.`, 'done It takes too long.'), late = sent.to && Date.now() - sent.to;
+        const n = await run(`press Get the file\nuntil ${files[1]}\ndone It is there.`, 'done It takes too long.'), late = sent.to && Date.now() - sent.to;
         check('waiting for the name of the file is no quicker than the file', n.said === 'It is there.' && sent.to > 0 && late >= -50, `${late} ms after the last byte; ${brief(n)}`);
       });
       await part('a dead button', async () => {
         await page('dead');
-        const was = await eyes.look();
+        const was = await eyes.look(), shot = await eyes.grab(), off = (a) => (a && was ? a.reduce((k, v, i) => k + (Math.abs(v - was[i]) > 9), 0) : 'no picture');
+        note(`with nothing done, the picture for the model is ${off(shot.look)} dots off the quick one, the one to compare with ${off(shot.plain)}`);
         const r = await run('press Save my form\ndone It is saved.', 'done It would not save.'), now = await eyes.look();
         check('a button that does nothing is not called a success', !captions.includes('It is saved.') && r.said === 'It would not save.', brief(r));
         if (was && now) note(`${was.reduce((k, v, i) => k + (Math.abs(v - now[i]) > 9), 0)} of ${was.length} dots differ after the press; five are taken for a change`);

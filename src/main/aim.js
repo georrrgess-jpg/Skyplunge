@@ -182,6 +182,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
 
 const LINK = 50005, TAB = 50019, MENU = 50011;
 const HARMLESS = new Set([LINK, TAB, MENU]); // going to the same place twice does no harm; a button pressed twice may
+const LOADS = /\b(?:down ?loads?|export|install(?:er)?|file|attachment|invoice|receipt|pdf|csv|zip|herunterladen|télécharger|descargar|scarica|downloaden|baixar)\b|\.[a-z]\w{1,4}$/i; // this would be fetched twice, and a download shows nothing until the server answers
 
 /**
  * Presses something without the mouse, in any window. It has been approved by then.
@@ -190,7 +191,7 @@ const HARMLESS = new Set([LINK, TAB, MENU]); // going to the same place twice do
  */
 async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
   const { uia, input } = bob, windows = () => JSON.stringify(input.listWindows().map((w) => [String(w.id), w.title]));
-  const doubt = HARMLESS.has(hit.type) && !once, was = doubt ? [windows(), await glimpse(bob)] : null;
+  const doubt = HARMLESS.has(hit.type) && !once && !(hit.type === LINK && LOADS.test(hit.name || name)), was = doubt ? [windows(), await glimpse(bob)] : null;
   const r = await uia.pressIn(hwnd, hit);
   // Stopped in this very moment: it has been pressed, and "carry on" must not press it once more.
   const stopped = () => Object.assign(new Aborted(), { landed: r.quiet });
@@ -199,7 +200,8 @@ async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
   if (r.sure === false && was?.[1]) {
     // The program says that it did it. Where nothing at all moves after that, it only said so.
     let same = true;
-    for (const end = Date.now() + 600; same && Date.now() < end; ) {
+    // A page that is slow to answer has not moved yet either, and would be asked for twice.
+    for (const end = Date.now() + (hit.type === LINK ? 1200 : 600); same && Date.now() < end; ) {
       await sleep(80);
       if (signal?.aborted) throw stopped();
       const now = await glimpse(bob);
