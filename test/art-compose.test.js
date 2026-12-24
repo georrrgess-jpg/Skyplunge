@@ -219,3 +219,12 @@ test('what stands alone on the screen has air below it, and a bough comes withou
   const trunk = (clear) => paint('branch 60 70 40', { w: 600, h: 600, medium: 'flat', clear }).svg.includes('V170Z');
   assert.deepEqual([trunk(false), trunk(true)], [true, false]);
 });
+
+test('a pine tree is one tree, and only a snowy one has snow', () => {
+  const of1 = (w) => things(of(w, { alone: true }).script).map((i) => i.name);
+  assert.deepEqual(of1('a pine tree'), ['pine']);
+  assert.deepEqual(of1('a snowy pine tree'), ['snowpine']);
+  const svg = (s) => paint(s, { w: 400, h: 400, clear: true }).svg;
+  assert.ok(svg('snowpine 50 90 80').length > svg('pine 50 90 80').length * 1.3);
+  assert.equal(/#dbe7f3/i.test(svg('pine 50 90 80')), false);
+});

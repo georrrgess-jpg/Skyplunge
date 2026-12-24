@@ -37,13 +37,13 @@ function large(scene, sign) {
 }
 
 const spots = new Map();
-/** @returns the place of a part on the picture, in percent of its box, or null */
+/** @returns the place of a part on the picture, in percent of its box, or null; for a small round thing its radius as well, so that a line stops at its rim */
 function placeOf(name, label) {
   const own = FIGURES[name];
   if (!own) return null;
   if (!spots.has(name)) spots.set(name, Object.entries(own[3]).map(([re, at]) => [new RegExp(re, 'i'), at]));
   const low = String(label).toLowerCase(), hit = spots.get(name).find(([re]) => re.test(low));
-  return hit ? [((hit[1][0] + own[0] / 2) / own[0]) * 100, ((hit[1][1] + own[1] / 2) / own[1]) * 100] : null;
+  return hit ? [((hit[1][0] + own[0] / 2) / own[0]) * 100, ((hit[1][1] + own[1] / 2) / own[1]) * 100, ...(hit[1][2] ? [(hit[1][2] / own[0]) * 100] : [])] : null;
 }
 
 module.exports = { figure, large, nameOf, isPlan, placeOf, FIGURES };

@@ -539,3 +539,16 @@ test('the scenery of a topic keeps away from words', () => {
   const lowest = Math.max(...wordsOf(made).map((w) => w.y + w.h)), cloth = back.els.filter((e) => e.t === 'rect');
   assert.ok(cloth.length && cloth.every((e) => e.y >= lowest), 'the tablecloth lies below the last word');
 });
+
+test('a line to a planet stops at its rim, and what the lines begin with is not read out', () => {
+  const { scene } = render('parts The solar system', ['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']);
+  const fig = scene.items.find((i) => i.key === 'figure' || i.id === 'figure'), ends = scene.items.filter((i) => /^l:/.test(i.key || i.id)).map((i) => i.els.find((e) => e.t === 'circle'));
+  assert.equal(ends.length, 8);
+  for (const e of ends) assert.ok(Math.abs(e.y - (fig.y - (scene.items.find((i) => /^l:/.test(i.key || i.id)).y))) > 6, 'the dot is beside the planet, not on it');
+  for (const [head, lines] of [['matrix', ['title: Priorities', '| Do first: tax, mum', '| Schedule: gym', '| Delegate: mail', '| Drop: news']], ['swot', ['| title: Our shop', '| Strengths: team', '| Weaknesses: price']]]) {
+    const r = render(head, lines);
+    assert.deepEqual(r.problems, []);
+    assert.match(r.title, /Priorities|Our shop/);
+    assert.doesNotMatch(r.svg, />\|/, 'no stroke before a name');
+  }
+});

@@ -125,6 +125,7 @@ function body(lines, { meta = [], keep = false } = {}) {
     if (!full.trim()) continue;
     let text = full.trimStart();
     const indent = full.length - text.length;
+    if (!keep) text = text.replace(/^\|\s*(?=\S)/, ''); // "| Do first: ..." is a line, the stroke only says so
     const bullet = /^(-{1,6}|\*{1,3}(?!\*?\w)|•|–|#{1,4}(?=\s))\s*(?=\S)/.exec(keep ? '' : text);
     const dashes = bullet && !/^-{1,3}[^-]*>/.test(text) ? bullet[1].length : 0;
     if (dashes) text = text.slice(bullet[0].length);

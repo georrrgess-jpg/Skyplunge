@@ -49,7 +49,7 @@ const TREES = {
     if (!s.pic.m.line) for (let i = 0; i < 9; i++) s.oval(C.lit(c, 0.3), s.rnd(-30, 34), s.rnd(-34, 0), 1.2, 0.8, { flat: true, bare: true });
   },
   autumn(s, c = '#e58a35') { TREES.tree(s, c); },
-  pine(s, c = '#3a7a54') {
+  pine(s, c = '#3a7a54', snow = false) {
     s.ground(2, 0, 21, 4);
     s.path('#7a5038', 'M-3 0L-2.2 -20H2.2L3 0Z');
     for (const [y, w, h] of [[-12, 23, 30], [-31, 19, 28], [-50, 15, 26], [-68, 10.5, 31]]) {
@@ -60,17 +60,17 @@ const TREES = {
       const pts = [...right, [w * 0.45, y + 2.6], [0, y - 0.6], [-w * 0.45, y + 2.6], ...right.slice(1).reverse().map(([a, b]) => [-a, b])];
       const d = straight(pts.flat());
       s.path(c, d);
-      if (s.pic.m.line || s.pic.m.flat || s.pic.m.neon) continue;
-      s.within(d, () => {
+      if (!(s.pic.m.line || s.pic.m.flat || s.pic.m.neon)) s.within(d, () => {
         s.path(C.shade(c, 0.4), `M${s.side < 0 ? 0 : -w * 1.2} ${y - h - 2}H${s.side < 0 ? w * 1.2 : 0}V${y + 5}H${s.side < 0 ? 0 : -w * 1.2}Z`, { flat: true, bare: true, op: 0.42 });
         s.path(C.shade(c, 0.5), oval(0, y - h * 1.02, w * 0.7, h * 0.28), { flat: true, bare: true, op: 0.35 });
       });
+      // The snow lies on every tier, under the next one. It is never quite white: on a sheet of paper it would not be there.
+      if (snow === true) s.path(s.pic.clear || s.pic.sticker ? '#dbe7f3' : '#f7fbff', smooth([0, y - h - 0.6, w * 0.34, y - h * 0.6, w * 0.8, y - h * 0.14, w * 0.62, y - h * 0.13, w * 0.42, y - h * 0.32, w * 0.24, y - h * 0.1, w * 0.02, y - h * 0.34, -w * 0.2, y - h * 0.12, -w * 0.44, y - h * 0.34, -w * 0.64, y - h * 0.12, -w * 0.8, y - h * 0.14, -w * 0.34, y - h * 0.6], true), { bare: !s.pic.m.line });
     }
   },
   fir(s, c) { TREES.pine(s, c); },
   snowpine(s, c = '#4c7d73') {
-    TREES.pine(s, c);
-    for (const [y, w, h] of [[-12, 23, 30], [-31, 19, 28], [-50, 15, 26], [-68, 10.5, 31]]) s.path('#ffffff', smooth([0, y - h, w * 0.4, y - h * 0.52, w * 0.78, y - h * 0.12, w * 0.4, y - h * 0.3, w * 0.12, y - h * 0.16, -w * 0.2, y - h * 0.34, -w * 0.72, y - h * 0.12, -w * 0.42, y - h * 0.52], true), { bare: true });
+    TREES.pine(s, c, true);
   },
   christmastree(s, c = '#2f7a4d') {
     TREES.pine(s, c);

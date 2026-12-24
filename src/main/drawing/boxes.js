@@ -79,6 +79,9 @@ const CORNER = { 'top left': 0, 'top right': 1, 'bottom left': 2, 'bottom right'
 const LEVEL = { low: 0.2, 'very low': 0.08, medium: 0.5, mid: 0.5, moderate: 0.5, high: 0.8, 'very high': 0.92 };
 
 /** Four fields between two scales, with things in the fields or at a place of their own. */
+// The names that quadrants usually have. "Drop" is no drop of water here.
+const QUADRANT = [[/^(?:do|now|urgent|must|act)\b/i, 'bolt'], [/^(?:schedule|plan|decide|later)\b/i, 'calendar'], [/^(?:delegate|share|pass|hand over)\b/i, 'people'], [/^(?:drop|delete|eliminate|don.?t|never|skip|bin|ignore)\b/i, 'cross'], [/^(?:quick|easy) wins?/i, 'bolt'], [/^(?:big bets?|major projects?|strategic)/i, 'rocket'], [/^(?:fill[ -]?ins?|nice to have|maybe)/i, 'clock'], [/^(?:money pits?|time sinks?|thankless|avoid)/i, 'warning']];
+const signOf = (f) => f.icon || QUADRANT.find(([re]) => re.test(f.label))?.[1] || guessIcon(f.label);
 function matrix(scene, lines, headline, problems) {
   const t = scene.theme, { about, rows } = body(lines, { meta: ['x', 'y'] });
   const axis = (s, other) => {
@@ -106,10 +109,11 @@ function matrix(scene, lines, headline, problems) {
   // Places are read as 0 to 1, 0 to 10 or 0 to 100, whichever they fit.
   const biggest = Math.max(...dots.flatMap((d) => d.at), 0), by = biggest <= 1 ? 1 : biggest <= 10 ? 10 : 100;
   const W = 330, gap = 10, left = y.name || y.ends[0] ? 46 : 0;
+  const signed = !dots.length && fields.every((f) => !f || (f.label && signOf(f))); // all of them or none
   const blocks = fields.map((f) => {
     if (!f) return null;
-    const head = f.label && wrap(f.label, { max: W - 40, size: 16.5, weight: 850, lines: 2 });
-    return { f, head, things: f.things.map((v) => fact(item(v).label, W - 58)), h: (head ? head.h + 8 : 0) };
+    const sign = signed && signOf(f), head = f.label && wrap(f.label, { max: W - (sign ? 78 : 40), size: 16.5, weight: 850, lines: 2 });
+    return { f, head, sign, things: f.things.map((v) => fact(item(v).label, W - 58)), h: (head ? Math.max(head.h, sign ? 32 : 0) + 8 : 0) };
   });
   const tall = (b) => (b ? 40 + b.h + b.things.reduce((s, q) => s + q.h + 6, 0) : 0);
   const H = [Math.max(dots.length ? 215 : 150, tall(blocks[0]), tall(blocks[1])), Math.max(dots.length ? 215 : 150, tall(blocks[2]), tall(blocks[3]))];
@@ -117,10 +121,15 @@ function matrix(scene, lines, headline, problems) {
   const full = W * 2 + gap, tallAll = H[0] + H[1] + gap;
   for (let i = 0; i < 4; i++) {
     const cx = left + (i % 2 ? W + gap : 0), cy = i > 1 ? H[0] + gap : 0, b = blocks[i], hue = colours[i], plain = dots.length && !fields.some(Boolean);
-    const els = [rect(0, 0, W, H[i >> 1], 16, { fill: plain ? t.card : t.tint(hue, 0.85) })];
+    const els = [rect(0, 0, W, H[i >> 1], 16, { fill: plain ? t.tint([2, 4, 5, 1][i], 0.9) : t.tint(hue, 0.85) })];
     if (b) {
       let q = 20;
-      if (b.head) els.push(...words(b.head, 20, q + b.head.h / 2, { a: 'start', fill: t.word(hue) })), (q += b.head.h + 8);
+      if (b.head) {
+        const tall = Math.max(b.head.h, b.sign ? 32 : 0);
+        if (b.sign) els.push(...badge(scene, b.sign, 34, q + tall / 2 - 2, 32, hue));
+        els.push(...words(b.head, b.sign ? 60 : 20, q + tall / 2 - (b.sign ? 2 : 0), { a: 'start', fill: t.word(hue) }));
+        q += tall + 8;
+      }
       for (const line of b.things) {
         els.push(circle(25, q + 9, 3, { fill: t.colour(hue) }), ...words(line, 38, q + line.h / 2, { a: 'start', fill: t.ink }));
         q += line.h + 6;
@@ -290,9 +299,14 @@ function parts(scene, lines, headline, problems, { picture, of } = {}) {
   const drawn = pic ? { t: 'image', x: -w / 2, y: -h / 2, w, h, href: pic.href } : { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: art.els }, size = wide ? rowed(all, w, h) : sided(all, w, h);
   scene.item('figure', { x: size.x + w / 2, y: size.y + h / 2, enter: pic ? 'fade' : 'pop' }, [drawn]);
   for (const p of all) {
+    // What is hardly larger than the dot at the end of a line would vanish under it: the line stops at its rim.
+    if (p.line && p.spot?.[2]) {
+      const [a, b] = p.line, d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, r = (p.spot[2] / 100) * w + 5, end = [a[0] + ((b[0] - a[0]) / d) * r, a[1] + ((b[1] - a[1]) / d) * r];
+      (p.line = [end, ...p.line.slice(1)]), (p.at = end);
+    }
     const key = keyOf(p.label), c = t.chip(p.hue), line = p.line?.map(([x, y]) => `${(x + size.x).toFixed(1)} ${(y + size.y).toFixed(1)}`).join('L'), x = p.x + size.x, y = p.y + size.y;
     // A line to the figure says "this is here", so without a known place there is only a mark in front of the name.
-    if (line) scene.item(`l:${key}`, { x: 0, y: 0, enter: 'draw' }, [path(`M${line}`, { stroke: t.paper, sw: 5 }), path(`M${line}`, { stroke: c, sw: 2.2 }), circle(p.at[0] + size.x, p.at[1] + size.y, 6.5, { fill: c, stroke: t.paper, sw: 2.6 })]);
+    if (line) scene.item(`l:${key}`, { x: 0, y: 0, enter: 'draw' }, [path(`M${line}`, { stroke: t.paper, sw: 5 }), path(`M${line}`, { stroke: c, sw: 2.2 }), circle(p.at[0] + size.x, p.at[1] + size.y, p.spot[2] ? 4 : 6.5, { fill: c, stroke: t.paper, sw: 2.6 })]);
     else scene.item(`l:${key}`, { x: x - (p.a === 'end' ? -13 : p.a === 'start' ? 13 : p.w / 2 + 13), y, enter: 'pop' }, [rect(-2.5, -p.h / 2, 5, p.h, 2.5, { fill: c })]);
     scene.item(`t:${key}`, { x, y }, [...words(p.m, 0, -p.h / 2 + p.m.h / 2, { a: p.a, fill: t.ink }), ...(p.d ? words(p.d, 0, p.h / 2 - p.d.h / 2, { a: p.a, fill: t.soft }) : [])]);
   }
