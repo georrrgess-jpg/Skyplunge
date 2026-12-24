@@ -45,12 +45,15 @@ These run on your PC without the AI model, alone or joined with "and" or "then":
 - press what you name ("click Save"), close what is on top or the whole program ("press close", "close the application"), set the volume or brightness to a number, open a page of the Windows settings, jump ahead in a video
 - tell you the weather, do sums, convert units, work out dates and time zones, spell words, and say hello
 - create, change and tick off tasks, reminders and timers
+- shut down, restart or sleep the PC, always after asking you, and with a few seconds left to say "stop"; lock it, switch dark mode, tell you how full the battery is
 - repeat or take up what he did last: "again", "three more times", "the same in Edge", "close it"
 - write on your screen ("write hello on the screen in big red letters") and restyle it ("make it bigger", "make it blue")
 
 His face shows what he is doing: figures circle him while he does a sum, he puts on headphones for music and glasses to read. On a long job a ring fills up stage by stage, and he celebrates when it is done.
 
 He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chrome, no wait, Spotify" opens Spotify. When a sentence could mean two things, he leaves it to the model instead of guessing.
+
+If the Wi-Fi drops or the PC has slept, what you just said is kept in memory for a few seconds and sent once he is back. When something is in the way, such as no internet or no credit, he says so in plain words, with the button that helps.
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
 
@@ -177,6 +180,8 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - **He remembers what worked.** A job that went well twice can run again without the model, if nothing in it is risky. Only your own words, program names and keys are kept, on your PC. "Forget what you learned" deletes them.
 - **Hits what he aims at:** a position that is a little beside a small button is put right by what Windows says is there, and the pointer is checked once more before it goes down. "Press close" takes the dialog, message or banner on top, or else the window, and never the X of one of your tabs. A window is asked to close rather than clicked on its tiny X, and he looks whether it is gone before he says so. If it asks about unsaved work, he leaves that to you.
 - When a click changes nothing, he is told so, thinks harder and tries another route. When a button is missing he takes the other way he had in mind, and with twenty orders he leaves out the one that is locked and tells you so. He closes cookie boxes, sign-in offers and pop-ups by the button that says no. He never signs in for you.
+- He says that something is saved or sent only when the screen bears it out. An error under the button or a second question is dealt with first, or told. If another window comes up while he works, he types nothing into it.
+- He waits for downloads and slow programs without asking the model again.
 - He renames, sorts, copies, zips and throws away many files in one go, without the mouse, and asks before more than 25 files or the Recycle Bin.
 
 ### Diagrams, charts and pictures
