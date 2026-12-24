@@ -504,6 +504,27 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     fs.writeFileSync(path.join(OUT, 'hidden-from-capture.jpg'), hidden.toJPEG(90));
     fs.writeFileSync(path.join(OUT, 'bob-on-windows.png'), await eyes.full());
 
+    // The live picture is closed when nobody needs it, and is back in no time.
+    const heavy = () => app.getAppMetrics().find((m) => m.pid === windows().capture.webContents.getOSProcessId())?.memory.privateBytes / 1024;
+    const before = heavy();
+    for (let i = 0; i < 60; i++) await eyes.grab();
+    console.log(`note  60 pictures of the screen took ${Math.round(heavy() - before)} MB in the hidden page`);
+    await eyes.release();
+    await sleep(500);
+    t = Date.now();
+    await eyes.ensure();
+    const opened = Date.now() - t;
+    await eyes.grab();
+    check('sees again soon after his eyes were closed', eyes.live !== null && Date.now() - t < 2500, `open after ${opened} ms, a picture after ${Date.now() - t} ms`);
+    // A page that crashes comes back by itself.
+    for (const name of ['island', 'overlay', 'capture']) {
+      const { webContents } = windows()[name], back = new Promise((r) => webContents.once('did-finish-load', () => r(true)));
+      webContents.forcefullyCrashRenderer();
+      check(`${name} comes back after a crash`, await Promise.race([back, sleep(8000).then(() => false)]));
+    }
+    await sleep(1500);
+    check('and sees the screen again', (await eyes.grab()).look?.length > 0 && eyes.live !== null);
+
     // Key storage
     settings.setKey('sk-test-abcdefghijklmnopqrstuvwxyz');
     const raw = fs.readFileSync(settings.file, 'utf8');
