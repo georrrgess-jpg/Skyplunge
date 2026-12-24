@@ -145,7 +145,8 @@ class Chat {
       service_tier: tier,
       input: [{ role: 'user', content: [{ type: 'input_text', text: said }] }],
     };
-    let response;
+    const sent = Date.now();
+    let response, first = 0;
     try {
       response = await this.socket.create(body, {
         signal,
@@ -153,6 +154,7 @@ class Chat {
         onLate: charge,
         onDelta: (type, delta) => {
           if (type !== 'text') return;
+          first ||= Date.now();
           all += delta;
           flush(false);
         },
@@ -161,6 +163,7 @@ class Chat {
       throw Object.assign(e, { spoken: told > 0, body });
     }
     charge(response);
+    if (first && effort === 'none' && search !== 'offered') this.thrift.heard({ asked: text, tier, ms: first - sent });
     if (!all) all = (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' ');
     const word = /^\s*(SCREEN|IGNORE|SEARCH)\b/.exec(all)?.[1];
     if (word && !decided) return { outcome: word.toLowerCase(), text: '' };

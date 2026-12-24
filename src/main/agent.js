@@ -1100,7 +1100,7 @@ class Agent extends EventEmitter {
       return true;
     }
     if (this.pushes) this.strong = true;
-    let choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong, long: hard });
+    let choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong, long: hard, lane: 'job' });
     this.strong = choice.model !== LUNA; // no going back to the small one within a request
     if (this.previousId && this.chain.model !== choice.model) this.handOver();
     // One step that has nothing to do with what came before, and needs the whole picture anyway, is cheapest on a page of its own.
@@ -1132,14 +1132,18 @@ class Agent extends EventEmitter {
         this.blind = view.kind === 'none';
         if (signal.aborted) throw new ApiError('interrupted', 'aborted'); // while getting ready, so nothing has been paid for yet
         request = this.body({ texts, shot, view, choice, effort });
+        const sent = Date.now();
+        let first = 0;
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
+            first ||= Date.now();
             if (kind === 'tool') lines.push(delta);
             else if (kind === 'written') lines.end(); // the last line seldom ends in a new line, and the books are closed only a while later
           },
           signal: cutoff.signal,
           onLate: (r) => thrift.charge(request.model, r, choice.tier),
         });
+        if (first && effort === 'none') thrift.heard({ asked, tier: choice.tier, ms: first - sent, lane: 'job' });
         break;
       } catch (e) {
         batch.halt();
@@ -1150,7 +1154,7 @@ class Agent extends EventEmitter {
           return false;
         }
         if (!this.halted && !batch.ran && thrift.concede(e, request)) {
-          choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong, long: hard });
+          choice = thrift.pick({ asked, stuck: this.stuck, strong: this.strong, long: hard, lane: 'job' });
           this.handOver(); // after a refusal the server has dropped the conversation
           attempt--;
           continue;
