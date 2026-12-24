@@ -47,10 +47,16 @@ class ApiError extends Error {
   }
 }
 
+/** "Please try again in 1.2s": how long OpenAI itself wants him to wait, in ms, or undefined. */
+function restFor(message) {
+  const m = /try again in (?:(\d+)m(?!s))?\s*(?:(\d+(?:\.\d+)?)\s*(ms|s)\b)?/i.exec(message || '');
+  return m && (m[1] || m[2]) ? Math.ceil(Number(m[1] || 0) * 60e3 + Number(m[2] || 0) * (m[3] === 'ms' ? 1 : 1000)) : undefined;
+}
+
 function friendly(status, code, message, param) {
   if (status === 401 || code === 'invalid_api_key') return new ApiError('OpenAI rejected the API key. Check it in Settings.', 'auth');
   if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit.', 'quota');
-  if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate');
+  if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate', { after: restFor(message) });
   return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'), { status, param });
 }
 
@@ -151,6 +157,9 @@ class ResponsesSocket {
         switch (e.type) {
           case 'response.custom_tool_call_input.delta':
             onDelta?.('tool', e.delta);
+            break;
+          case 'response.custom_tool_call_input.done':
+            onDelta?.('written', '');
             break;
           case 'response.output_text.delta':
             onDelta?.('text', e.delta);

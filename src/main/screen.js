@@ -45,6 +45,14 @@ class Screen {
     this.chosen = all[index - 1].id;
   }
 
+  /** Looks at the monitor with this id. @returns false when it does already, or there is none */
+  turnTo(id) {
+    const to = this.displays().find((d) => String(d.id) === String(id));
+    if (!to || to.id === this.current().id) return false;
+    this.chosen = to.id;
+    return true;
+  }
+
   /** Called when the user starts a request: look where they are working. */
   followCursor() {
     this.chosen = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
@@ -97,8 +105,8 @@ class Screen {
     const base = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
     try {
       await this.ensure(display);
-      const { bytes, look, frame } = await this.call('frame', { w, h });
-      return { ...base, look, frame, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
+      const { bytes, look, frame, ready } = await this.call('frame', { w, h });
+      return { ...base, look, frame, ready, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
     } catch (e) {
       console.error('Live capture failed, using a still:', e.message);
       this.live = null;

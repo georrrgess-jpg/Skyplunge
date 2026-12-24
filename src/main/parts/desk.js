@@ -107,6 +107,7 @@ module.exports = (ctx) => {
     run: (r, signal) => desk.run(r, signal),
   };
   agent.desk = {
+    display: (id) => (count() > 1 && mover.where(id)?.monitor.id) || null,
     layout: () => (count() > 1 ? ` ${monitors.forModel()}.` : ''),
     on: (id) => {
       const at = count() > 1 && mover.where(id);

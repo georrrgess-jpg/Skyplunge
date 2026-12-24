@@ -46,6 +46,9 @@ const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
 const GIVING_UP = /\b(?:I|we)(?:'m| am| was)? (?:just |still |really |sadly )?(?:can't|cannot|could(?:n't| not)|was(?:n't| not) able|(?:not |un)able|stuck|got stuck|having trouble|had (?:no luck|trouble)|ran into)\b|^(?:sorry,? )?(?:can't|could(?:n't| not)|unable)\b|\b(?:it|that|the \w+(?: \w+)?|\w+) (?:did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work))\b|\bno luck\b/i;
 const NEEDS_USER = /\b(?:password|passcode|passkey|code|captcha|robot|human|verif\w+|fingerprint|face id|card|pay\w*|which|your (?:phone|account|email|pin|name|permission|okay|approval)|sign(?:ed)? in|log(?:ged)? in|subscri\w+|paid|internet|offline|not installed|isn't installed|doesn't exist)\b/i;
 
+// "Sure, I'll open it now." without a command behind it.
+const PROMISES = /^(?:(?:sure|okay|ok|alright|all right|got it|certainly|of course|yes|great|right|no problem|on it)\b[,.!]*\s*)*(?:(?:first|now|next)[, ]+)?(?:I(?:['’]ll| will| am going to|['’]m going to| need to)|let me|going to|one moment|on it)\b/i;
+
 /** Share of two small grey pictures that differs, or 1 when they can't be compared. */
 function difference(a, b) {
   if (!a || !b || a.length !== b.length) return 1;
@@ -58,6 +61,11 @@ const SAME = 0.00006; // five of 83,000 dots: less than a ticked checkbox
 const FAMILIAR = 0.0006;
 // Copying, saving and typing a character or two may change nothing you can see.
 const leavesNoTrace = (cmd) => ['type', 'read', 'cell'].includes(cmd.op) || (cmd.op === 'key' && cmd.combos.every((c) => /^(ctrl|cmd)\+(shift\+)?[cs]$/.test(c.join('+'))));
+// What a click or a key does that nobody could miss. Copying, sounds and the like may leave the screen as it is.
+const SILENT = /\b(?:copy|copied|mute|unmute|refresh|reload|sync|play|pause|next|previous|skip|like)\b/i;
+const SHOWS = /^(?:enter|space|delete|backspace|(?:ctrl\+)(?:enter|v|n|p|t|w|z|y)|f2)$/;
+const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.join('+'))) : ['click', 'double', 'press'].includes(cmd.op) && !SILENT.test(cmd.label || cmd.names?.join(' ') || ''));
+const EFFECT_MS = 700; // so long after a click there would be something to see
 const picture = (url) => ({ type: 'input_image', image_url: url, detail: 'original' });
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
 const SUM_UP = 'You will not see the screens so far again. Begin with `note`: which items are done, which one is next, and what else you still need from them.';
@@ -155,6 +163,10 @@ class Batch {
     this.touched = false;
     this.acts = []; // what was pressed or typed, to notice repeats
     this.lines = [];
+    this.title = agent.input.foregroundTitle(); // to tell whether something else has come to the front
+    this.unseen = false; // it did something that may leave the screen as it is
+    this.proof = false; // it has seen words that it waited for
+    this.starting = null; // the title in front before a program was opened, until its window is there
     this.at = -1; // the line that is running
     this.block = null; // a repetition whose lines are still coming in
     this.rounds = null; // a repetition that is going round
@@ -279,12 +291,19 @@ class Batch {
     }
     if (!cmd) return true;
     this.last = cmd.op;
+    // What is kept of it reads as the book has it, however it was written.
+    if (cmd.op === 'key' && /^\s*key\s/i.test(line)) {
+      line = `key ${cmd.combos.map((c) => c.join('+')).join(' ')}`;
+      if (raw !== undefined) raw = line;
+    }
     if (INPUT_OPS.has(cmd.op)) this.agent.ways.add(cmd.op);
     const app = placeOf(this.agent.front?.());
     for (let again = false; ; again = true) {
       try {
         await this.agent.execute(cmd, this);
         if (this.denied) return (this.denied = false);
+        if (cmd.op === 'expect' || cmd.op === 'until') this.proof = true;
+        else if (INPUT_OPS.has(cmd.op)) this.proof = false;
         this.agent.input.share?.letGo();
         this.ran++;
         this.agent.emit('did', { cmd, line });
@@ -444,6 +463,8 @@ class Agent extends EventEmitter {
     this.lastRead = null;
     this.strong = false; // the small model is out of its depth here
     this.wantsAll = false; // the model asked for the full picture
+    this.doubted = false; // see tookEffect
+    this.empty = 0; // replies without a command, see noCommand
     this.wordy = false; // what did not work last had nothing to do with the screen
     this.trail = new Trail(); // what worked, in order
     this.request = ''; // what the user asked for, as long as it is one thing
@@ -622,7 +643,7 @@ class Agent extends EventEmitter {
   calm(batch) {
     if (!batch.touched || batch.settled || batch.signal.aborted || batch.outcome) return;
     const calming = (batch.calming = { moves: batch.moves });
-    calming.done = this.settle({ quiet: 110, max: 1100 }, batch.signal).then(() => (calming.at = Date.now()));
+    calming.done = this.settle({ quiet: 110, max: 1100, ready: true }, batch.signal).then(() => (calming.at = Date.now()));
   }
 
   /** The window in front. */
@@ -935,8 +956,9 @@ class Agent extends EventEmitter {
     this.failed = false;
     this.idle = still && acts.includes('key') ? 'The keys did nothing.' : '';
     if (still || circling) this.trail.takeBack(); // what got nowhere is no part of the route
-    const what = circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
-    if (this.stuck === 1) return what && (circling || !told) && `${what} If you expected a change, do not repeat it; use another route.`;
+    const slow = still && !circling && acts.every((a) => a === 'open');
+    const what = slow ? 'Nothing new has come up yet. A large program takes a while: wait with `until` and its name rather than open it a second time.' : circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
+    if (this.stuck === 1) return what && (circling || !told || slow) && (slow ? what : `${what} If you expected a change, do not repeat it; use another route.`);
     if (this.stuck >= GIVE_IN) return `${this.stuck} tries in a row have not worked${this.triedWays()}. Stop trying: finish with done, saying what is done, what stopped you and what you suggest.`;
     // Nothing on the screen is in the way of a search in the mail.
     if (this.wordy) return `${this.stuck} tries in a row have not worked. Try other words or another place, or finish with done and say what you could not do.`;
@@ -970,6 +992,25 @@ class Agent extends EventEmitter {
     return this.steps?.at > 1 ? `Stages 1 to ${this.steps.at - 1} of your plan are done, so write a new plan for the rest only, starting from this screen.` : 'Write a new plan.';
   }
 
+  /** The next picture. One that was got ready while the screen came to rest is good for as long as nothing moves. */
+  async still(signal) {
+    const { rested } = this;
+    this.rested = false;
+    const shot = await this.screen.grab();
+    if (!rested || shot.ready || signal.aborted) return shot;
+    await this.settle({ quiet: 60, max: 1100, idle: 35 }, signal);
+    return signal.aborted ? shot : this.screen.grab();
+  }
+
+  /** What he brought to the front may be on another monitor than the one he looks at. @returns true when he looks elsewhere now */
+  goAlong() {
+    const id = String(this.input.foreground() || ''), was = this.wasFront;
+    this.wasFront = id;
+    if (!this.underWay || !id || id === was || was === undefined) return false;
+    const display = this.desk?.display?.(id);
+    return !!display && !!this.screen.turnTo?.(display);
+  }
+
   async turn() {
     const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
@@ -989,8 +1030,10 @@ class Agent extends EventEmitter {
     const hard = demanding(asked);
     this.emit('state', 'thinking', hard ? 'Thinking it through' : '');
 
-    const [shot, waited] = await Promise.all([this.screen.grab(), this.connected(signal), texts.length && this.knowTabs()]);
+    const went = this.goAlong();
+    const [shot, waited] = await Promise.all([this.still(signal), this.connected(signal), texts.length && this.knowTabs()]);
     if (this.halted) return true;
+    if (went) this.lastReport = `${this.lastReport || ''} You now see monitor ${shot.index}, where “${short(this.input.foregroundTitle(), 60)}” is.`.trim();
     if (waited) Object.assign(shot, await this.screen.grab());
     if (this.generation !== this.socket.generation) this.handOver(); // the socket was just reopened
     const advice = await this.takeStock(shot);
@@ -1038,6 +1081,7 @@ class Agent extends EventEmitter {
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
             if (kind === 'tool') lines.push(delta);
+            else if (kind === 'written') lines.end(); // the last line seldom ends in a new line, and the books are closed only a while later
           },
           signal: cutoff.signal,
           onLate: (r) => thrift.charge(request.model, r, choice.tier),
@@ -1060,10 +1104,10 @@ class Agent extends EventEmitter {
         // A connection that comes and goes, a pause that OpenAI asks for and a fault of theirs all pass.
         const passes = ['network', 'rate'].includes(e.code) || e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|internal\w*error)$/.test(e.code);
         const retry = passes || e.code === 'previous_response_not_found' || e.code === 'incomplete';
-        if (this.halted || attempt >= (passes ? 3 : 1) || !retry) throw e;
+        if (this.halted || attempt >= (passes ? 3 : 1) || !retry || e.after > NET.busy) throw e;
         if (batch.ran) this.sideNotes.push(`The connection dropped after ${batch.ran} commands had already run. Check the screen before repeating anything`);
         this.handOver();
-        if (passes && e.code !== 'network') await this.pause(e.code === 'rate' ? NET.rate * (attempt + 1) : NET.every, 'OpenAI is busy, one moment', signal);
+        if (passes && e.code !== 'network') await this.pause(e.code !== 'rate' ? NET.every : e.after === undefined ? NET.rate * (attempt + 1) : e.after + 150 * (attempt + 1), 'OpenAI is busy, one moment', signal);
         const late = await this.connected(signal);
         if (this.halted) return true;
         this.generation = this.socket.generation;
@@ -1112,10 +1156,12 @@ class Agent extends EventEmitter {
 
     if (!call) {
       const message = response.output.filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' ').trim();
-      if (message && !signal.aborted) {
+      if (signal.aborted) return true;
+      if (this.noCommand(message)) return false;
+      if (message) {
         this.remember('bob', message);
         this.emit('caption', { kind: 'done', text: message });
-      }
+      } else this.askOn('I lost my thread there. Should I try again?');
       return true;
     }
     if (signal.aborted) return false;
@@ -1130,10 +1176,24 @@ class Agent extends EventEmitter {
       const { calming } = batch;
       const early = calming?.moves === batch.moves;
       if (early) await calming.done;
-      // It came to rest a while ago, so make sure that nothing has started moving since.
-      if (!early || Date.now() - calming.at > 60) await this.settle({ quiet: early ? 60 : 110, max: 1100, idle: early ? 35 : undefined }, signal);
+      // It came to rest a while ago. The next picture tells whether anything has moved since, see still().
+      if (!early) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
+      else if (Date.now() - calming.at > 60) this.rested = true;
     }
     return false;
+  }
+
+  /**
+   * A reply without the tool is an answer in words. One that is empty, only announces what comes next or has the
+   * commands in it as text has done nothing, and must not end the job. @returns true when he gets another try
+   */
+  noCommand(message) {
+    const announces = PROMISES.test(message) && !/\?\s*$/.test(message);
+    const commands = message.split('\n').some((l) => /^\s*(?:click|press|open|key|type|expect|done|say|scroll|focus|set) \S/.test(l));
+    if ((message && !announces && !commands) || this.empty >= 2) return false;
+    this.empty++;
+    this.sideNotes.push(message ? `You answered in words: “${short(message, 160)}”. That does nothing, and they have not heard it. Use the \`do\` tool now` : 'Your last reply was empty, so nothing was done. Go on with the `do` tool');
+    return true;
   }
 
   /** Whether he looks up the same thing again although nothing has happened in between. Waiting may take a few goes. */
@@ -1205,6 +1265,7 @@ class Agent extends EventEmitter {
         batch.settled = false;
         batch.moves = (batch.moves || 0) + 1;
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
+        if (!shows(cmd)) batch.unseen = true;
         this.tried++;
       }
     }
@@ -1263,7 +1324,8 @@ class Agent extends EventEmitter {
         break;
       }
       case 'scroll': {
-        const p = at(cmd.x, cmd.y);
+        // Without a place it is the middle of the window in front.
+        const w = cmd.x === null && input.area?.(input.foreground()), p = w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
         await input.scroll(p.x, p.y, cmd.amount, cmd.horizontal, signal);
         break;
       }
@@ -1295,11 +1357,12 @@ class Agent extends EventEmitter {
         this.granted = false;
         break;
       case 'open':
+        if (!toUrl(cmd.target.split(/\s/)[0]) && !isPlace(cmd.target)) batch.starting = { title: input.foregroundTitle(), at: Date.now() };
         await this.open(cmd.target, null, signal);
         batch.opened = true;
         batch.settled = true; // the wait below is enough
         // Anything after this in the same reply needs the new window, unless it waits for that itself.
-        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true }, signal), batch.nextWaits()]);
+        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true, ready: true }, signal), batch.nextWaits()]);
         break;
       case 'focus': {
         const q = cmd.target.toLowerCase(), list = input.listWindows();
@@ -1363,6 +1426,7 @@ class Agent extends EventEmitter {
         break;
       case 'screen':
         screen.use(cmd.index);
+        this.wasFront = String(input.foreground() || ''); // his own choice stands
         break;
       case 'screenshot': {
         const file = await this.saveScreenshot();
@@ -1432,6 +1496,7 @@ class Agent extends EventEmitter {
           const left = this.steps.list.slice(this.steps.at).join('; ');
           throw Object.assign(new Error(`Not said to the user yet, because your plan still has: ${left}. If that is really finished too, repeat the done. Otherwise carry on with it.`), { pushedBack: true });
         }
+        if (cmd.op === 'done') await this.tookEffect(batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) {
           this.proven = true;
           await this.prove(this.steps.list.length, signal);
@@ -1483,6 +1548,26 @@ class Agent extends EventEmitter {
     const steps = [...before, ...list];
     this.planned = this.planned || steps.length > 2;
     if (this.planned) this.emit('plan', { steps, at: before.length + at });
+  }
+
+  /**
+   * "press Save, done Saved": where the button was dead or greyed out, nothing at all has moved since, and that is no
+   * success. It takes no time when something has changed already, and is said once in a job, as there are silent buttons.
+   */
+  async tookEffect(batch, signal) {
+    const { shot } = batch;
+    if (this.doubted || this.refused || !this.screen.look || !shot.look || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
+    const title = batch.title, front = () => this.input.foregroundTitle();
+    for (;;) {
+      if (front() !== title) return;
+      const now = await this.glimpse().catch(() => null);
+      if (signal.aborted) throw new Aborted();
+      if (!now || difference(shot.look, now) >= SAME) return;
+      if (Date.now() - this.actedAt >= EFFECT_MS) break;
+      await sleep(40);
+    }
+    this.doubted = true;
+    throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
   }
 
   /** Looks for the words that go with a finished stage, if the plan gave any. */

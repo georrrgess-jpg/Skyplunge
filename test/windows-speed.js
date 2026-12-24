@@ -15,11 +15,13 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   setTimeout(() => app.exit(1), 100000);
   fs.mkdirSync(OUT, { recursive: true });
   const script = [], calls = [];
+  let closes = 60;
   socket.ready = async () => {};
   socket.create = async (_body, { onDelta }) => {
     calls.push(Date.now());
     onDelta('tool', script.length ? script.shift() : 'done ok\n');
-    await sleep(60); // the reply is closed a moment after its last word
+    onDelta('written', ''); // versions before 3.2 take no notice
+    await sleep(closes); // the reply is closed a moment after its last word
     return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
   };
   const run = async (...replies) => {
@@ -77,6 +79,16 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     }
     await sleep(400);
     console.log(`note  SPEED ${app.getVersion()}: ${Math.round(middle(batches))} ms per click in a row; ${Math.round(middle(steps))} ms of overhead per step; ${before} and ${count() - before} of 48 and 24 clicks landed`);
+    // As it is when OpenAI takes its time to close a reply: by then the hands are done, so next to nothing should be left.
+    closes = 400;
+    const late = [];
+    for (let k = 0; k < 2; k++) {
+      await run(...order.slice(0, 8).map((i) => `click ${spots[i]} key`));
+      for (let i = 1; i < calls.length; i++) late.push(calls[i] - calls[i - 1] - closes);
+    }
+    closes = 60;
+    await sleep(400);
+    console.log(`note  LATE CLOSE ${Math.round(middle(late))} ms of overhead per step when the reply is closed 400 ms after its last word`);
     // Whether a quicker pointer is as sure. If all 48 land here too, GLIDE_MS.fast in src/main/input can be 45.
     if (GLIDE_MS) {
       const usual = GLIDE_MS.fast, from = count();

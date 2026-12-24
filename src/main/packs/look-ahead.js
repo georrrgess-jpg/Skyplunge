@@ -4,7 +4,7 @@
 
 const { clearTheWay } = require('../way');
 
-const times = { expect: 6000, look: 1500 }; // after `look` he checks whether a box is in the way
+const times = { expect: 6000, look: 1500, start: 18000 }; // after `look` he checks whether a box is in the way; `start` is for a program that has just been opened
 
 const words = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 5);
 const quoted = (names) => names.map((n) => `“${n}”`).join(' or ');
@@ -54,6 +54,10 @@ const ops = {
       if (await agent.awaited(names, signal, { max: soon, fresh: true })) return;
       await clearTheWay(agent, batch);
       if (await agent.awaited(names, signal, { max: times.expect - soon })) return;
+      // A large program may take that long to show anything at all. As long as nothing new is in front, it is still on its way.
+      const { starting } = batch, waiting = () => !!starting && agent.input.foregroundTitle() === starting.title;
+      while (waiting() && Date.now() - starting.at < times.start) if (await agent.awaited(names, signal, { max: 400 })) return;
+      if (starting && !waiting() && Date.now() - starting.at >= times.expect && (await agent.awaited(names, signal, { max: times.expect / 2 }))) return;
       const title = agent.input.foregroundTitle().slice(0, 80);
       throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${times.expect / 1000} seconds${title ? `; “${title}” is in front` : ''}. Go on from what the screen shows now.`), { pushedBack: true, missing: true, waited: true });
     },

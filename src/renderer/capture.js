@@ -106,6 +106,21 @@ async function part({ frame, x, y, w, h, left, top }) {
   return new Uint8Array(await (await out.convertToBlob({ type: 'image/jpeg', quality: 0.86 })).arrayBuffer());
 }
 
+// The picture for the next step, made while the screen comes to rest instead of after it. It only counts when the
+// screen still looks the same by the time it is asked for.
+let wanted = null, early = null; // the size last asked for; { look, drawn, w, h, frame, plain }
+function getReady() {
+  const { w, h } = wanted;
+  const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
+  drawn.catch(() => {});
+  const seen = look(), frame = hold(w, h);
+  early = { look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
+}
+const alike = (a, b) => {
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 6) return false;
+  return true;
+};
+
 // Share of the picture that visibly differs.
 function changed(a, b) {
   let n = 0;
@@ -115,23 +130,27 @@ function changed(a, b) {
   return n / (a.length / 4);
 }
 
-/** @param idle how long to wait for a first change; without one, nothing is going to happen */
-async function settle({ quiet = 110, max = 1100, expectChange = false, idle = Math.max(quiet, 140) }) {
+const READY_MS = 60; // about what a picture takes
+/** @param idle how long to wait for a first change; without one, nothing is going to happen  @param ready whether a picture is wanted next */
+async function settle({ quiet = 110, max = 1100, expectChange = false, idle = Math.max(quiet, 140), ready = false }) {
   need();
   const start = performance.now();
   let prev = thumb(), still = start, moved = false;
+  early = null;
   for (;;) {
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 15));
     const now = performance.now();
     const next = thumb();
     if (changed(prev, next) > 0.0015) {
       moved = true;
       still = now;
+      early = null;
     }
     prev = next;
     // Nothing visible yet: give a new window longer to appear than a click.
     const patience = moved ? quiet : expectChange ? max * 0.7 : idle;
     if (now - still >= patience || now - start >= max) return moved;
+    if (ready && !early && wanted && patience - (now - still) <= READY_MS) getReady();
   }
 }
 
@@ -141,6 +160,11 @@ const calls = {
   open: openScreen,
   close: closeScreen,
   frame: async ({ w, h }) => {
+    need();
+    wanted = { w, h };
+    const was = early;
+    early = null;
+    if (was && was.w === w && was.h === h && was.frame === frames && alike(was.plain, look(video))) return { bytes: await was.drawn, look: was.look, frame: was.frame, ready: true };
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
     const seen = look(), frame = hold(w, h); // before the canvas is reused
     return { bytes: await drawn, look: seen, frame };
