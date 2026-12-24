@@ -15,7 +15,7 @@ const check = (name, ok, info = '') => {
 
 module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTyping, windows, home, parts, openSettings }) => {
   fs.mkdirSync(OUT, { recursive: true });
-  setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 200000);
+  setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 240000);
   const until = async (ok, ms = 5000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) if (await ok()) return true;
     return false;
@@ -58,6 +58,66 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       }
       home.open('settings');
       await until(() => own("document.body.dataset.page === 'settings'"));
+    }
+
+    // --- the window comes with its page in it, and the pages come at once ---
+    home.window().close();
+    await until(() => !home.window());
+    const asked0 = Date.now();
+    home.open('settings');
+    const seen = await new Promise((resolve) => {
+      home.window().once('show', async () => resolve({ ms: Date.now() - asked0, page: await own("document.querySelectorAll('#settings section').length + ' sections on ' + document.body.dataset.page") }));
+      setTimeout(() => resolve({ ms: Infinity, page: 'never shown' }), 6000);
+    });
+    check('the window appears with its page in it', /^[6-9] sections on settings$/.test(seen.page), `${seen.ms} ms, ${seen.page}`);
+    await photo(home.window(), 'appears');
+    await sleep(1500);
+    const turns = await own(`(async () => {
+      const got = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
+      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button')) {
+        const from = performance.now();
+        let last = from, worst = 0, swapped = 0;
+        b.click();
+        while (performance.now() - from < 500) {
+          await new Promise(requestAnimationFrame);
+          const now = performance.now();
+          worst = Math.max(worst, now - last);
+          last = now;
+          if (!swapped && document.body.dataset.page === b.dataset.page) swapped = now - from;
+        }
+        if (round === 2) got.push({ page: b.dataset.page, swapped: Math.round(swapped), worst: Math.round(worst) });
+        await rest(50);
+      }
+      return got;
+    })()`);
+    const middle = (key) => turns.map((x) => x[key]).sort((a, b) => a - b)[turns.length >> 1];
+    console.log(turns.map((x) => `      ${x.page}: there after ${x.swapped} ms, longest frame ${x.worst} ms`).join('\n'));
+    check('every page comes', turns.length > 8 && turns.every((x) => x.swapped > 0));
+    check('and at once', middle('swapped') < 80 && middle('worst') < 80, `${middle('swapped')} ms, longest frame ${middle('worst')} ms`);
+
+    // --- a key that was really saved, encrypted by Windows, can be taken away again ---
+    const given = process.env.BOB_OPENAI_KEY;
+    delete process.env.BOB_OPENAI_KEY;
+    try {
+      const onDisk = () => JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8')).secret;
+      const before = settings.secret, FAKE = 'sk-test-not-a-real-key-000000000000';
+      settings.setKey(FAKE);
+      check('a saved key is encrypted and can be read again', settings.key() === FAKE && onDisk() && !Buffer.from(onDisk(), 'base64').includes(FAKE));
+      home.window().close();
+      await until(() => !home.window());
+      home.open('settings');
+      await until(() => own("document.getElementById('dropKey')?.hidden === false"));
+      await own("document.getElementById('dropKey').click()");
+      await sleep(200);
+      check('one press only asks', settings.key() === FAKE);
+      await own("document.getElementById('dropKey').click()");
+      check('the second takes it away, from the disk too', (await until(() => !settings.key())) && !onDisk());
+      check('and the page says so', await until(() => own("document.getElementById('dropKey').hidden && /gone/.test(document.getElementById('keySaid').textContent)")));
+      await photo(home.window(), 'key-gone');
+      settings.secret = before;
+      settings.save();
+    } finally {
+      if (given !== undefined) process.env.BOB_OPENAI_KEY = given;
     }
 
     // --- an example that is clicked is done ---
