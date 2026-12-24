@@ -7,10 +7,11 @@ const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { clicksOf } = require('./pace');
 const { open: openOffer } = require('./packs/offer');
-const { Transcriber, LISTEN_PER_MINUTE } = require('./openai');
+const { Listener, LISTEN_PER_MINUTE } = require('./listen');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
 const { vocabulary, isPrivate } = require('./hearing');
+const { chatter } = require('./chatter');
 const { labelOf } = require('./phrases');
 const { begun: rightAtTheStart } = require('./language');
 const system = require('./system');
@@ -32,6 +33,7 @@ const ALOUD = 260, LITTLE = 90; // letters of an answer that are read out, about
 const ALL_OF_IT = /\b(?:story|tale|poem|joke|song|sing|rhyme|prayer|recite|read|aloud|out loud|in detail|everything|full|whole)\b/i; // that is for listening to
 const READ_ON_MS = 180000; // for this long he can go on with it
 const ONWARD_MS = 90000; // for this long "and tomorrow?" goes on from the last answer
+const AGAIN_MS = 60e3; // what is said twice within that was meant for him after all
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
 const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
@@ -53,10 +55,12 @@ class Session extends EventEmitter {
     this.epoch = 0; // bumped by every stop, so queued shortcuts give up
     this.stopped = new AbortController(); // the same for what is waiting right now; a new one after every stop
     this.chain = Promise.resolve();
-    this.meant = new Meant();
+    this.forHim = new Meant();
     this.resetSpeech();
-    this.stt = new Transcriber(() => settings.key());
-    this.stt.on('partial', (t) => this.onPartial(t));
+    this.stt = new Listener(() => settings.key());
+    this.stt.thrifty = () => settings.sparing || settings.get('listening') === 'thrifty';
+    this.stt.lively = () => this.lively();
+    this.stt.on('partial', (t, all) => this.onPartial(t, all));
     this.stt.on('caught', (t) => this.onCaught(t));
     this.stt.on('final', async (t, turn) => {
       await this.onFinal(t, turn);
@@ -74,7 +78,7 @@ class Session extends EventEmitter {
       this.emit('caption', { kind: 'clear' }); // it is no longer true
       this.setState('ready');
     });
-    this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true, null, 'listen'));
+    this.stt.on('seconds', (s, perMinute = LISTEN_PER_MINUTE) => this.addCost((s / 60) * perMinute, true, null, 'listen'));
 
     this.ahead = new Ahead(this);
     this.stt.patience = (t) => {
@@ -103,6 +107,7 @@ class Session extends EventEmitter {
       this.emit('caption', c);
       this.relays = false;
     });
+    agent.on('ignored', () => this.emit('overheard'));
     agent.on('plan', (p) => this.emit('plan', p));
     agent.on('jobs', (j) => this.emit('jobs', j));
     agent.on('style', (s) => this.emit('style', s));
@@ -305,6 +310,7 @@ class Session extends EventEmitter {
     this.state = state;
     this.signed = false;
     this.emit('state', { state, detail });
+    if (this.lively()) this.stt.expect();
   }
 
   async start({ voice = true } = {}) {
@@ -343,7 +349,7 @@ class Session extends EventEmitter {
    * ones are on screen. What is open is nobody's business while nobody talks, or while he is muted.
    */
   attune() {
-    if (this.muted || this.spoken.length || this.stt.turns.length) return; // an earlier sentence is still being written down
+    if (this.muted || this.spoken.length || this.stt.writing) return; // an earlier sentence is still being written down
     const { strip } = this.agent;
     const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
     if (keywords.join('\n') === this.listeningFor) return;
@@ -403,16 +409,30 @@ class Session extends EventEmitter {
   }
 
   // --- microphone ---------------------------------------------------------
+  /**
+   * Are their words needed while they are still speaking? "Stop" must count at once, a yes and what comes with it
+   * is weighed word by word, and a live conversation goes by them. See listen.js.
+   */
+  lively() {
+    return !!(this.agent.running || this.busy > 0 || this.agent.approval || this.agent.studio?.job || this.live?.wanted?.());
+  }
+
+  /** The speech detector hears a voice in what follows, or none any more. */
+  voiced(on) {
+    this.hearsVoice = on;
+  }
+
   audio(pcm) {
-    if (!this.active || this.muted) return;
-    this.stt.audio(pcm);
+    if (!this.active || this.muted || this.dozing) return;
+    this.stt.audio(pcm, this.speaking ? this.hearsVoice : undefined);
     this.live?.hears(pcm);
     this.ahead.sound(pcm);
   }
 
   speechStart() {
-    if (!this.active) return;
+    if (!this.active || this.dozing) return;
     this.speaking = true;
+    this.hearsVoice = undefined;
     this.ahead.start();
     this.heard = { approval: this.agent.approval, overBob: !!this.voice?.talking() };
     this.halfStopped = false;
@@ -435,7 +455,7 @@ class Session extends EventEmitter {
   }
 
   speechEnd(valid) {
-    if (!this.active) return;
+    if (!this.active || this.dozing) return;
     this.speaking = false;
     this.ahead.over();
     this.emit('hearing', false);
@@ -450,7 +470,8 @@ class Session extends EventEmitter {
     this.live?.ends();
   }
 
-  onPartial(text) {
+  /** @param all whether that is everything they have said so far, for certain */
+  onPartial(text, all = false) {
     if (!this.active) return;
     if (this.gate && !(text = this.gate(text, false))) return; // called by his name: is it really there? See wake.js
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
@@ -478,12 +499,12 @@ class Session extends EventEmitter {
       this.early.push(step);
       step.done = this.run([step], { early: true }).then((r) => !r.error);
     }
-    this.ahead.words(text);
+    this.ahead.words(text, all);
   }
 
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
   onFinal(text, turn = {}) {
-    const heard = this.spoken.shift() || {};
+    const heard = this.spoken.shift() || {}, named = !!this.gate;
     if (!this.active || (this.gate && !(text = this.gate(text, true)))) return;
     const stopped = this.halfStopped;
     this.halfStopped = false;
@@ -512,6 +533,11 @@ class Session extends EventEmitter {
     }
     this.emit('transcript', { text, final: true });
     if (!text || !(clean(text) || smallTalk(text))) return;
+    if (!named && this.forOthers(text)) {
+      this.emit('transcript', { text: '', final: true });
+      this.emit('overheard');
+      return;
+    }
     // "Open the..." and a breath: wait for the rest instead of guessing.
     if (!this.agent.approval && !this.agent.running && !this.early.length && isUnfinished(text)) {
       turn.outcome = 'held';
@@ -520,6 +546,18 @@ class Session extends EventEmitter {
     if (this.live?.takes(text, { during: heard.approval, turn })) return;
     turn.outcome = 'sent';
     return this.submit(text, { spoken: true, during: heard.approval, turn });
+  }
+
+  /**
+   * Talk in the room that plainly isn't for him, told without the model. Never in the middle of a job or a talk with
+   * him, when it may add to what they said, and never twice: whoever says it again means him.
+   */
+  forOthers(text) {
+    const now = Date.now(), before = this.passed, { agent } = this;
+    if (this.asked || this.early.length || agent.running || agent.approval || agent.offered || this.live?.line || now - this.lastTalk < TALKING_MS) return false;
+    if (!chatter(text) || (before && now - before.at < AGAIN_MS && clean(before.text) === clean(text)) || this.skillFor(text) || this.knows(text)) return false;
+    this.passed = { text, at: now };
+    return true;
   }
 
   /**
@@ -710,10 +748,11 @@ class Session extends EventEmitter {
     }
     // Nothing tells that it is for him, and it has been quiet between them: asking that costs a fiftieth of a picture and an answer.
     if (spoken && !done.length && !early.length && !ran.error && !wasAsked && !unanswered && !taught && doubtful(text, Date.now() - Math.max(this.lastTalk || 0, this.agent.repliedAt || 0), TALKING_MS)) {
-      const { request } = this, his = await this.meant.ask(this.agent, text);
+      const { request } = this, his = await this.forHim.ask(this.agent, text);
       if (epoch !== this.epoch || request !== this.request || !this.active) return;
       if (!his) {
         this.emit('caption', { kind: 'clear' });
+        this.emit('overheard');
         if (!this.agent.running) this.setState('ready');
         return;
       }
@@ -858,7 +897,7 @@ class Session extends EventEmitter {
         } else if (rest && !ctl.hushed) this.emit('speak', { text: rest, more: true });
         this.emit('caption', { kind: 'done', text: reply, voice: '', by, ...(left ? { acts: [{ label: 'Read me the rest', send: 'island:readon' }] } : {}) });
       } else if (outcome === 'screen') next = text;
-      else this.emit('caption', { kind: 'clear' });
+      else this.emit('caption', { kind: 'clear' }), this.emit('overheard');
     } catch (e) {
       if (signal.aborted) return;
       if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e, by);

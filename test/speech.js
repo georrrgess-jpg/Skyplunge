@@ -24,6 +24,27 @@ function ears(talk, Kind = Transcriber) {
 }
 
 /**
+ * The same with the thrifty way of listening, see listen.js: nothing is written down before a piece is sent off.
+ * @param takes ms from then until its words are there
+ */
+function thrifty(talk, takes = 300) {
+  const { stt } = talk, { pieces } = stt;
+  stt.thrifty = () => true;
+  for (const k of ['commit', 'discard']) delete stt[k];
+  pieces.reset();
+  pieces.sent = 0; // blocks
+  let n = 0;
+  pieces.ws = { readyState: 1, close() {}, terminate() {}, send(m) {
+    const { type } = JSON.parse(m);
+    if (type === 'input_audio_buffer.append') pieces.sent++;
+    if (type !== 'input_audio_buffer.commit') return;
+    const id = `p${++n}`, transcript = pieces.said?.() || '';
+    setTimeout(() => pieces.onEvent({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript }), takes);
+  } };
+  return stt;
+}
+
+/**
  * @param parts what is said; a number is a pause of so many ms: ['Turn it up', 200, 'to fifty.']
  * @param lag how far the words are behind the voice  @param rate how fast they talk, 1 is usual  @param official when the finished transcript comes, after the turn
  * @returns { last, words, over } when the last sound was heard, all words were there and the turn was called over
@@ -40,6 +61,7 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
       at += ms;
     }
   }
+  const slow = !!stt.pieces?.ws, left = [...events]; // the thrifty way: all that has been said by then
   const last = at, begin = Date.now() + 20, text = { now: '' };
   let turn = null, quiet = 0, blocks = 0, n = 0;
   const marks = { last: begin + last, words: begin + last + lag };
@@ -49,7 +71,9 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
     talk.speechStart();
     for (let i = 0; i < 3; i++) talk.audio(QUIET); // from before the voice
   };
+  if (slow) stt.pieces.said = () => left.splice(0, left.filter((e) => begin + e.at - lag - BLOCK_MS < Date.now()).length).map((e) => e.word).join(' ');
   const words = () => {
+    if (slow) return void (events.length = 0);
     while (turns.length && events.length && Date.now() >= begin + events[0].at) {
       const { at: when, word } = events.shift();
       const t = turns.findLast((x) => x.from <= when - lag) || turns[0];
@@ -72,15 +96,16 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
       turns.push(turn);
     }
     if (turn) {
+      quiet = loud ? 0 : quiet + 1;
+      if (slow) talk.voiced(quiet < 3); // the speech detector is a little behind as well
       talk.audio(loud ? LOUD : QUIET);
       blocks++;
-      quiet = loud ? 0 : quiet + 1;
       if (quiet >= (blocks < 50 ? 8 : 12)) {
         const over = turn;
         turn = null;
         marks.over = Date.now();
         talk.speechEnd(true);
-        setTimeout(() => stt.onEvent({ type: 'conversation.item.input_audio_transcription.completed', item_id: over.id, transcript: over.said }), Math.max(official, lag + 60)).unref?.();
+        if (!slow) setTimeout(() => stt.onEvent({ type: 'conversation.item.input_audio_transcription.completed', item_id: over.id, transcript: over.said }), Math.max(official, lag + 60)).unref?.();
       }
     }
     if (!turn && !events.length && from > last) break;
@@ -91,4 +116,4 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
 /** He knows by now how fast they talk. */
 const used = (talk, ms = SYLLABLE_MS) => talk.ahead && (talk.ahead.ear.paces = [ms, ms, ms]);
 
-module.exports = { ears, utter, used, sound, BLOCK_MS };
+module.exports = { ears, thrifty, utter, used, sound, BLOCK_MS };

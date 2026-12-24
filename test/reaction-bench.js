@@ -4,17 +4,18 @@
 // a pretend computer that does everything at once, words that trail the voice by a set
 // time, and a model that takes a set time to begin. So these numbers are Bob's own part,
 // plus the assumptions printed above the table.
-//   node test/reaction-bench.js [folder of another version of Bob] [--lag 200] [--each] [--even]
+//   node test/reaction-bench.js [folder of another version of Bob] [--lag 200] [--each] [--even] [--thrifty 300]
 const path = require('node:path');
 const args = process.argv.slice(2), lagAt = args.indexOf('--lag');
 const LAG = lagAt < 0 ? 200 : Number(args[lagAt + 1]);
-const ROOT = path.resolve(args.find((a, i) => !a.startsWith('--') && (lagAt < 0 || i !== lagAt + 1)) || path.join(__dirname, '..'));
+const thriftyAt = args.indexOf('--thrifty'), THRIFTY = thriftyAt < 0 ? 0 : Number(args[thriftyAt + 1]) || 300; // ms that OpenAI takes to write down a piece
+const ROOT = path.resolve(args.find((a, i) => !a.startsWith('--') && (lagAt < 0 || i !== lagAt + 1) && (thriftyAt < 0 || i !== thriftyAt + 1)) || path.join(__dirname, '..'));
 const MODEL_MS = 900; // until the first command of the model is there
 const OFFICIAL_MS = 450; // until the finished transcript is, after the turn
 const RATES = args.includes('--even') ? [1] : [1, 0.8, 1.15, 0.9, 1.3, 1.05, 0.7, 0.95]; // nobody says every sentence at the same pace; 1 is what Bob has got used to
 const { rig } = require(path.join(ROOT, 'test', 'rig'));
 const { Transcriber } = require(path.join(ROOT, 'src', 'main', 'openai'));
-const { ears, utter, used } = require('./speech');
+const { ears, thrifty, utter, used } = require('./speech');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SAID = {
@@ -76,6 +77,7 @@ async function one(kind, text, rate = 1) {
   const { create } = b.agent.socket;
   b.agent.socket.create = (body, o) => (body.input && !o.aside ? sleep(b.script[0]?.ms || 0).then(() => create(body, o)) : create(body, o));
   ears(b.talk, Transcriber);
+  if (THRIFTY) thrifty(b.talk, THRIFTY);
   used(b.talk);
   await sleep(120); // rehearsed
   const t = {};
@@ -110,7 +112,7 @@ const cell = (x) => String(x === null ? '-' : Math.round(x)).padStart(7);
 async function main() {
   await one('in place', 'Louder.'); // the first one makes everything ready
   const all = await bench();
-  console.log(`${ROOT}\nms after the last sound. Assumed: words trail the voice by ${LAG}, the finished transcript comes ${OFFICIAL_MS} after the turn, the model begins after ${MODEL_MS}. Pace of speech: ${RATES.join(', ')} times the usual.\n`);
+  console.log(`${ROOT}\nms after the last sound. Assumed: ${THRIFTY ? `a piece of speech takes ${THRIFTY} to be written down` : 'live words'}, words trail the voice by ${LAG}, the finished transcript comes ${OFFICIAL_MS} after the turn, the model begins after ${MODEL_MS}. Pace of speech: ${RATES.join(', ')} times the usual.\n`);
   console.log(`${''.padEnd(42)}   turn   sign   word   deed  model`);
   const line = (name, list) => console.log(`${name.padEnd(42)}${['turn', 'sign', 'word', 'deed'].map((k) => cell(middle(list.map((x) => x[k])))).join('')}${String(list.reduce((n, x) => n + x.asks, 0)).padStart(7)}`);
   for (const kind of Object.keys(SAID)) {

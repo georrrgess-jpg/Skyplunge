@@ -231,9 +231,13 @@ function toPcm(block) {
   return new Uint8Array(out.buffer);
 }
 
+let voice; // whether the detector hears one, told when it changes. Of what came before the turn nobody knows
 const turns = new Turns({
-  start: () => bobApi.send('mic:start'),
-  audio: (block) => bobApi.send('mic:audio', toPcm(block)),
+  start: () => ((voice = undefined), bobApi.send('mic:start')),
+  audio: (block, now) => {
+    if (now !== undefined && now !== voice) bobApi.send('mic:voice', (voice = now));
+    bobApi.send('mic:audio', toPcm(block));
+  },
   end: (valid) => bobApi.send('mic:end', valid),
   firm: () => bobApi.send('mic:firm'),
 });

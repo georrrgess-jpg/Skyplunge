@@ -41,17 +41,20 @@ class Ahead {
 
   sound(pcm) {
     if (this.ear.hear(pcm)) this.look();
+    else if (!this.ear.paused) this.all = false; // they go on
   }
 
-  words(text) {
+  /** @param all it is known that no word is missing, so it need not be worked out */
+  words(text, all = false) {
     this.text = text;
+    this.all = all;
     this.look();
   }
 
   look() {
     clearTimeout(this.timer);
     const { talk } = this;
-    if (!this.text || !this.ear.paused || !this.free() || !this.ear.complete(this.text)) return;
+    if (!this.text || !this.ear.paused || !this.free() || !(this.all || this.ear.complete(this.text))) return;
     this.timer = setTimeout(() => {
       if (!this.ear.paused || !this.free() || talk.skillFor(this.text)) return;
       const p = talk.understand(this.text);
@@ -63,7 +66,7 @@ class Ahead {
           step.done = talk.run([step], { early: true }).then((r) => !r.error);
         }
       } else this.show(p.steps[0].doing || p.steps[0].note);
-    }, STILL_MS);
+    }, this.all ? 0 : STILL_MS);
   }
 
   /** Nothing else is going on, and nothing has to be asked first. */

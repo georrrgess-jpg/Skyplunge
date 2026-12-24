@@ -15,6 +15,8 @@ const DEFAULTS = {
   learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
   micId: '',
+  listening: 'thrifty', // thrifty | live: what a word costs to be written down, see listen.js
+  doze: 10, // minutes without a word for him after which he only listens for his name, on this PC; 0 for never
   voice: 'natural', // natural | windows | off
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 1, // dollars a day for that

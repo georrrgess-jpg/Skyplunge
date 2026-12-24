@@ -129,11 +129,7 @@ export async function mount(el, { call, on, ui, go }) {
   function where(usd) {
     const list = (v.where || []).filter((x) => WENT[x.kind]), sum = list.reduce((n, x) => n + x.usd, 0);
     if (!list.length || sum < usd * 0.5) return null;
-    return h('section', { class: 'group wide' }, h('h2', {}, 'What it went on'), h('div', { class: 'card went' }, ...list.map((x) => {
-      const bar = h('i', {});
-      bar.style.width = `${Math.max(2, (x.usd / list[0].usd) * 100)}%`;
-      return h('div', {}, h('span', {}, WENT[x.kind]), h('span', { class: 'share', 'aria-hidden': 'true' }, bar), h('b', {}, priceText(x.usd)));
-    }), v.easy && h('p', {}, 'I’m going the cheapest way until midnight. Where that begins is up to you, under Settings, Pace and cost.')));
+    return h('section', { class: 'group wide' }, h('h2', {}, 'What it went on'), h('div', { class: 'card went' }, ...ui.bars(list.map((x) => ({ name: WENT[x.kind], value: x.usd, text: priceText(x.usd) }))), v.easy && h('p', {}, 'I’m going the cheapest way until midnight. Where that begins is up to you, under Settings, Pace and cost.')));
   }
 
   // --- the week in figures, as far as there are any ---

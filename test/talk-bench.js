@@ -19,6 +19,7 @@ const { Voice } = require('../src/main/voice');
 const { Weather } = require('../src/main/weather');
 const live = require('../src/main/parts/live');
 const { textTokens } = require('../src/main/sight');
+const { PACES } = require('../src/main/settings');
 
 const PAGES = 6000; // tokens that one search brings along
 // For a question: a: the answer. now: it takes looking up; wiki: an encyclopedia has it; n: how often the model would search if nobody stopped it.
@@ -65,7 +66,7 @@ async function day(t, dir, begun = 0) {
   process.env.BOB_API_BASE = fake.base;
   const r = await whole(t, { budget: 100 }), { talk, agent } = r;
   const books = {}, lines = [], late = [];
-  agent.settings.pace = () => ({ effort: 'none', tier: 'fast', later: 'default' }); // smart, as it is for everyone at first
+  agent.settings.pace = () => PACES?.smart || { effort: 'none', tier: 'fast', later: 'default' }; // as each version has it at first
   const voice = (talk.voice = new Voice({ getKey: () => 'k', mode: () => 'natural', dir, lines: require('../src/main/quick').LINES })); // `lines` for versions that learned them ahead
   const book = (usd, kind) => (books[kind] = (books[kind] || 0) + usd);
   talk.on('paid', ({ usd, kind }) => book(usd, kind));

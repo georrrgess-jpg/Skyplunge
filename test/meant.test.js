@@ -70,3 +70,17 @@ test('nothing is asked about what is plainly for him, what is typed, or in the m
   await fast.hear(TALK);
   assert.deepEqual([fast.asides.length, fast.requests.length], [0, 1], 'at the Fast pace nothing is held up');
 });
+
+test('the question to the small model survives the task list, which has a word of the same name', async (t) => {
+  const { whole } = require('./whole');
+  const b = await whole(t);
+  b.agent.settings.pace = () => ({ effort: 'none', tier: 'default' });
+  await b.talk.start();
+  b.talk.lastTalk = b.agent.repliedAt = 0;
+  b.chats.push('NO');
+  let others = 0;
+  b.talk.on('overheard', () => others++);
+  await b.talk.submit(TALK, { spoken: true });
+  await b.idle();
+  assert.deepEqual([b.asides.length, b.requests.length, others], [1, 0, 1]);
+});

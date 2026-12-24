@@ -16,6 +16,7 @@ async function start({ onResponse } = {}) {
     voiceDelay: 60, voiceBroken: false, transcriptOf: (t) => t,
     phone: { replies: [], heard: [], calls: [] }, // the live voice, see fake-phone.js
     heard: [], // what the next spoken turns will be transcribed as
+    pieces: { delay: 300, refuse: false, hears: null, sound: [], committed: 0 }, // the thrifty way of that, see listen.js: hears(seconds) gives the words of a piece
     close: () => new Promise((r) => {
       for (const c of server.clients) c.terminate();
       server.close(r);
@@ -68,10 +69,16 @@ async function start({ onResponse } = {}) {
   }
 
   function listen(ws, send) {
-    let turns = 0, bytes = 0, turn = null;
+    let turns = 0, bytes = 0, turn = null, thrifty = false;
     const delta = (id, text) => send({ type: 'conversation.item.input_audio_transcription.delta', item_id: id, delta: text });
     ws.on('message', async (d) => {
       const m = JSON.parse(d);
+      if (m.type === 'session.update') {
+        thrifty = m.session.audio.input.transcription.model === 'gpt-transcribe';
+        if (thrifty && fake.pieces.refuse) send({ type: 'error', error: { code: 'model_not_found', message: 'No such model for you.' } });
+        return;
+      }
+      if (thrifty) return piece(m);
       if (m.type === 'input_audio_buffer.append') {
         if (!bytes) turn = begin();
         bytes += Buffer.byteLength(m.audio, 'base64');
@@ -84,6 +91,23 @@ async function start({ onResponse } = {}) {
       turn = null;
       t.committed();
     });
+    // Nothing is written before a piece is committed, and then all of it at once.
+    async function piece(m) {
+      const { pieces } = fake;
+      if (m.type === 'input_audio_buffer.append') bytes += Buffer.byteLength(m.audio, 'base64');
+      if (m.type === 'input_audio_buffer.clear') bytes = 0;
+      if (m.type !== 'input_audio_buffer.commit' || pieces.refuse) return;
+      const seconds = bytes / 48000, id = `piece_${++turns}`;
+      bytes = 0;
+      if (seconds < 0.1) return send({ type: 'error', error: { code: 'input_audio_buffer_commit_empty', message: 'too small' } });
+      pieces.sound.push(seconds);
+      pieces.committed++;
+      send({ type: 'input_audio_buffer.committed', item_id: id });
+      const next = pieces.hears ? pieces.hears(seconds, ws) : fake.heard.shift() ?? 'Hello.', { text, delay = pieces.delay } = typeof next === 'string' ? { text: next } : next;
+      await sleep(delay);
+      send({ type: 'conversation.item.input_audio_transcription.delta', item_id: id, delta: text });
+      send({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript: text });
+    }
     // Words trail the voice; the last two arrive after the turn has ended.
     function begin() {
       const next = fake.heard.shift() ?? 'Hello.';

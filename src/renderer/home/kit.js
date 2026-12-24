@@ -92,6 +92,13 @@ export function columns(label, list) {
   }));
 }
 
+/** Bars beside each other's names, the longest first. @param list [{ name, value, text }] */
+export const bars = (list) => list.map((x) => {
+  const bar = h('i', {});
+  bar.style.width = `${Math.max(2, (x.value / list[0].value) * 100)}%`;
+  return h('div', {}, h('span', {}, x.name), h('span', { class: 'share', 'aria-hidden': 'true' }, bar), h('b', {}, x.text));
+});
+
 let hiding;
 export function toast(text) {
   const el = document.getElementById('toast');

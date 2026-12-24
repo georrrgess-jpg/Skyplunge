@@ -18,7 +18,7 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 | --- | --- |
 | Wake Bob | Ctrl+Shift+Space, click him, or say "Hey Bob", "Okay Bob", "Hi Bob" or "Wake up, Bob" once you have switched that on. "Hey Bob, what time is it?" works in one breath |
 | Send him to rest | "Go to sleep", "that's all, thanks", "goodnight Bob", or the same keys |
-| Talk | Just speak. He keeps listening until you rest or mute him |
+| Talk | Just speak. He listens until you rest or mute him, and dozes off when nobody has needed him for a while |
 | Type instead | The keyboard button, or Ctrl+D while his bar has focus |
 | See what he can do | Type "/" in his text box |
 | Open his window | The window button on his bar, or right-click his icon beside the clock |
@@ -208,22 +208,27 @@ For everything else, try "find a pancake recipe on YouTube", "what does this err
 
 You pay OpenAI directly. At the prices listed in December 2026:
 
+An ordinary day, 48 things said and 23 jobs, comes to about 20¢ by these prices. `node test/day-bench.js` works that out; it is no measured bill.
+
 - **Working:** at the **Smart** pace, the default, usually about $0.002 for a one-step request, up to $0.01 when you come back to him after a break, and $0.01 to $0.02 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart works at OpenAI’s standard speed, which costs half. Only when that has proven to be slow on your line does he pay for a faster first reply. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
 - Ask "how much did that cost?" or "how much have I spent?", also while he works. The answer is worked out on your PC and is free. Only when it is unclear what you mean, as while shopping, does the question go to the model, together with what Bob cost.
 - **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time, and nothing that he has said since he was started is paid for twice. With the sound of the PC off he says nothing. His voice is AI-generated.
 - **Natural conversation:** $0.05 per minute while the line is open, up to your daily limit. Off by default.
-- **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
+- **Listening:** $0.0045 per minute of actual speech the **Thrifty** way, the default: what you say is written down at each short pause. While he works or waits for a yes, and always with **Live words** in Settings, your words are written down as you speak, for $0.017 per minute. If OpenAI is slow with the thrifty way or refuses it, Bob goes over to live words by himself. Silence is detected on your PC and never sent.
+- **Dozing:** after ten minutes without a word for him, or a few sentences in a row that were not for him, such as a TV or a call, he only listens for "Hey Bob", on your PC and for free. The bar says so. Call him, click him or press the shortcut and he is back, with all he knew. The time is in Settings, and so is "Never".
 - **Web searches:** about $0.01 each, and nearly as much again for the pages they bring. One for a question, five at most for a piece of research; at the **Careful** pace three and twelve.
 - The instant commands above skip the model.
 
-Bob pauses and asks when a session reaches your limit ($1 by default).
+The start page shows what the week's money went on: thinking, hearing you, talking to you, searches, pictures. "Where does my money go?" gets the same answer, for free.
+
+Once a day has cost 50¢ he goes easy: until midnight he works at the Saver pace, listens the thrifty way and opens no natural conversation. He says so once, and one press gives you full strength for that day. The sum is under Settings, Pace and cost; 0 switches it off. Bob pauses and asks when a session reaches your limit ($1 by default).
 
 ## Privacy and safety
 
-- Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake and unmuted, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
+- Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake, unmuted and not dozing, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.
 - In natural conversation, what you say after Bob wakes also goes to OpenAI's live voice, with the last few things you two said, what Bob is doing and what came of it. Between sentences he sends silence that he makes himself, not the sound of your room. While he is muted, nothing from the microphone is sent.
 - What you ask him to draw goes to OpenAI's picture model, and so does the picture he is to change. One you copied goes only after your yes. What he draws himself never leaves your PC.
-- "Hey Bob" is off until you switch it on. In Settings you choose how easily he wakes, and "Try it" shows whether he hears you. Your PC listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
+- "Hey Bob" is off until you switch it on. Only while he dozes does he listen for his name without that, in the same way. In Settings you choose how easily he wakes, and "Try it" shows whether he hears you. Your PC listens for his name by itself and sends no sound until it thinks it heard it. It can be wrong, and then a few seconds of sound go to OpenAI before he rests again. The microphone is off while he is muted, the screen is locked or the PC sleeps.
 - What he remembers, what he learned from your corrections, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
 - The text of pages he reads in his own browser goes to OpenAI, and now and then a small picture of one. His browser has its own sign-ins, which you can clear.
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
