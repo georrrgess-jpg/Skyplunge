@@ -56,6 +56,11 @@ class Session extends EventEmitter {
       this.emit('transcript', { text: '', final: true });
     });
     this.stt.on('error', (e) => this.fail(e, null));
+    this.stt.on('back', () => {
+      if (!this.active || this.state !== 'error' || this.agent.running) return;
+      this.emit('caption', { kind: 'clear' }); // it is no longer true
+      this.setState('ready');
+    });
     this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
 
     this.ahead = new Ahead(this);
@@ -339,6 +344,7 @@ class Session extends EventEmitter {
       this.voice?.stop();
       if (this.answering) this.answering.hushed = true;
     }
+    this.voice?.check?.();
     this.attune();
     if (!this.agent.running) {
       this.screen.followCursor();

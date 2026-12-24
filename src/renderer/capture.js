@@ -357,3 +357,5 @@ bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
 });
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');
+// Loading the detector takes most of a second, and whoever presses the keys begins to talk at once. So it is there before that.
+setTimeout(() => (vad ||= SpeechDetector.load()).catch(() => (vad = null)), 1500);

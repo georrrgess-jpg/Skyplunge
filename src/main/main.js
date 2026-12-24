@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -43,7 +43,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: t
 let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
-let previousFocus = null;
+let previousFocus = null, quitting = false;
 let parts = {}, home;
 const settingsHeard = [], quitHeard = [];
 
@@ -62,6 +62,19 @@ function serveFiles() {
   });
 }
 
+/** A page that crashes is loaded again: without his bar or his ears he would be gone until the next start. */
+function revive(win, page) {
+  const { webContents } = win;
+  let falls = [];
+  webContents.on('render-process-gone', (_e, { reason }) => {
+    if (quitting || reason === 'clean-exit' || webContents.listenerCount('render-process-gone') > 1) return; // some are seen to by those who made them
+    note(`The page ${page} went down (${reason})`);
+    falls = [...falls.filter((at) => Date.now() - at < 60e3), Date.now()];
+    if (win === capture) eyes.lost();
+    setTimeout(() => !win.isDestroyed() && webContents.reload(), falls.length > 3 ? 30e3 : 100);
+  });
+}
+
 function makeWindow(page, options) {
   const win = new BrowserWindow({
     show: false,
@@ -72,6 +85,7 @@ function makeWindow(page, options) {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
   if (options.focusable === false) input.takeClicks(win);
+  revive(win, page);
   win.loadURL(`bob://app/${page}.html`);
   return win;
 }
@@ -230,6 +244,8 @@ function toOverlay(p) {
   return { x: d.x - b.x, y: d.y - b.y };
 }
 
+const TROUBLE = new Set(['network', 'auth', 'quota', 'rate']);
+
 function wire() {
   const aloud = (text, how) => talk.live?.says(text, how) || speaker.say(text, how); // see parts/talk.js
   talk.on('state', (s) => {
@@ -243,6 +259,8 @@ function wire() {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
     if (line) aloud(line, { stock: c.stock, kind: c.kind });
+    // Whoever talks to him may not be looking. His own voice comes from OpenAI too, so for this it is that of Windows.
+    if (c.kind === 'error' && TROUBLE.has(c.code) && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(c.text, { as: 'windows' });
   });
   talk.on('speak', ({ text, more }) => aloud(text, { more, kind: 'speak' }));
   talk.on('prefer', (patch) => {
@@ -315,6 +333,7 @@ function wire() {
     talk.submit(String(text).slice(0, 4000));
   });
 
+  ipcMain.on('capture:ready', from(() => capture, () => talk.active && updateMic())); // it was wanted before the page was there, or the page is there again
   onCapture('audio', (pcm) => talk.audio(pcm));
   onCapture('start', () => talk.speechStart());
   onCapture('end', (valid) => talk.speechEnd(valid));
@@ -402,17 +421,23 @@ function wireSettings() {
 // ------------------------------------------------------------------- boot ---
 // A stray error must not freeze Bob behind a system dialog. Log it, let go of
 // the mouse and keyboard, and tell the user in his own bar.
-function onCrash(e) {
-  const line = `${new Date().toISOString()} ${e?.stack || e}\n`;
+function note(what) {
+  const line = `${new Date().toISOString()} ${what}\n`, file = path.join(app.getPath('userData'), 'bob.log');
   console.error(line);
   try {
-    fs.appendFileSync(path.join(app.getPath('userData'), 'bob.log'), line);
+    if (fs.statSync(file, { throwIfNoEntry: false })?.size > LOG_BYTES) fs.renameSync(file, `${file}.old`);
+    fs.appendFileSync(file, line);
+  } catch {} // a full disk is no reason to say nothing at all
+}
+function onCrash(e) {
+  note(e?.stack || e);
+  try {
     if (quitting) return;
     if (agent?.running) talk.stopEverything();
     send(island, 'caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
   } catch {}
 }
-let quitting = false;
+const LOG_BYTES = 1e6;
 process.on('uncaughtException', onCrash);
 process.on('unhandledRejection', onCrash);
 
@@ -444,6 +469,7 @@ app.whenReady().then(async () => {
   apps = new Apps();
   uia = new Uia();
   socket = new ResponsesSocket(() => settings.key());
+  eyes.busy = () => agent.running || talk.speaking || talk.busy > 0 || !!agent.approval;
   input.sameScreen = (a, b) => screen.getDisplayNearestPoint(toDip(a)).id === screen.getDisplayNearestPoint(toDip(b)).id;
   const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
   const browsers = new Browsers();
@@ -506,6 +532,10 @@ app.whenReady().then(async () => {
     setTimeout(track, talk.active || hovering || nearBar() ? 50 : 200);
   };
   track();
+  powerMonitor.on('resume', () => {
+    for (const line of [socket, talk.stt, speaker]) line.renew();
+    eyes.live = null;
+  });
   screen.on('display-metrics-changed', () => {
     eyes.live = null;
     placeAll();
