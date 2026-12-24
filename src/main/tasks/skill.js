@@ -25,7 +25,7 @@ class TaskSkill {
    */
   constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
     Object.assign(this, { list, runner, panel, note, now, request, costs, budget, own, h24, monthFirst });
-    this.order = 10; // for session.use(): what is ringing comes before anything else
+    this.order = 10; this.brief = true; // for session.use(): what is ringing comes before anything else
     this.touched = null; // { ids, at, request } the tasks "it" stands for
     this.looked = null; // { at, request } when they asked to see the list
     this.did = null; // { how, at, request, made, gone, changed } the last change, for "undo"
@@ -81,8 +81,14 @@ class TaskSkill {
     }
     if ('spoken' in about && !ASKS.test(text)) this.other = this.request();
     // The model may know what is meant, if it knows what is on the list.
-    if (this.list.items.length && (mentions(text) || perhaps(text, c))) return { care: 'soon', run: async () => void this.note(this.outline()) };
+    if (this.list.items.length && (mentions(text) || perhaps(text, c))) return { care: 'soon', weak: true, run: async () => void this.note(this.outline()) }; // weak: it does nothing yet, it only tells the model
     return null;
+  }
+
+  /** "Cancel that", straight after a reminder was made, is about the reminder. */
+  letGo() {
+    const t = this.fresh(this.touched, 60e3);
+    return t?.made?.length && this.request() === t.request ? this.act({ act: 'remove', ids: t.made.filter((id) => this.list.get(id)) }) : null;
   }
 
   outline() {
@@ -203,6 +209,10 @@ class TaskSkill {
 
   do_noTime() {
     return { answer: 'Okay, it stays on your list.' };
+  }
+
+  do_noTimer() {
+    return { answer: 'There’s no timer running.' };
   }
 
   do_past() {
