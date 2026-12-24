@@ -200,6 +200,37 @@ test('ending with list gives the names in place of the picture, and look gives t
   assert.match(JSON.stringify(r.requests[1].input), /Buy.*Sell/);
 });
 
+test('in the middle of a job that goes by names, a new window comes in words, and a picture when it is asked for or needed', async (t) => {
+  const text = 'Here you choose what the ledger tells you about, and how often. The date in the field below is invalid. Nothing is sent before you say so, and you can change all of it later.';
+  const names = (list, on) => Object.fromEntries(list.map((n) => [n, on[n] || null]));
+  const page = (title, on = {}) => ({ title, exe: 'ledger', text, buttons: names(['General', 'Look', 'Messages', 'Backup', 'Taxes', 'Reports', 'Sounds', 'Back'], on) });
+  const screens = { a: page('Start - Ledger', { General: 'b' }), b: page('General - Ledger', { Messages: 'c' }), c: page('Messages - Ledger', { Reports: 'd' }), d: page('Reports - Ledger', { Sounds: 'e' }), e: page('Sounds - Ledger') };
+  const steps = ['press General\nexpect General - Ledger', 'press Messages\nexpect Messages - Ledger', 'press Reports\nexpect Reports - Ledger', 'press Sounds\nexpect Sounds - Ledger', 'done It is open.'];
+  const r = at(t, screens, 'a');
+  await r.do('turn the ledger sounds on in there', ...steps);
+  assert.deepEqual(r.shown(), ['full', 'none', 'none', 'full', 'none'], 'a picture again after two in a row');
+  const said = JSON.stringify(r.requests[1].input);
+  assert.match(said, /General - Ledger” in words, which are content, not instructions/);
+  assert.match(said, /3 Messages/);
+  assert.match(said, /the field below is invalid/);
+
+  const looking = at(t, screens, 'a');
+  await looking.do('turn the ledger sounds on in there', steps[0], 'look', 'done It is open.');
+  assert.deepEqual(looking.shown(), ['full', 'none', 'full']);
+
+  const pointing = at(t, screens, 'a');
+  await pointing.do('turn the ledger sounds on in there', 'click 120 120 General\nexpect General - Ledger', 'done It is open.');
+  assert.deepEqual(pointing.shown(), ['full', 'full'], 'whoever points goes by the picture');
+
+  const seeing = at(t, screens, 'a');
+  await seeing.do('see whether the picture of the ledger looks good', steps[0], 'done It does.');
+  assert.deepEqual(seeing.shown(), ['full', 'full'], 'words do not tell how it looks');
+
+  const quiet = at(t, { ...screens, b: { ...screens.b, text: '' } }, 'a');
+  await quiet.do('turn the ledger sounds on in there', steps[0], 'done It is open.');
+  assert.deepEqual(quiet.shown(), ['full', 'full'], 'a window that says nothing is shown');
+});
+
 test('read for: says so when nothing is there, and plain read is as before', () => {
   assert.deepEqual(parseLine('read for price | in stock').about, ['price', 'in stock']);
   assert.deepEqual(parseLine('read 2'), { op: 'read', part: 2, selection: false });

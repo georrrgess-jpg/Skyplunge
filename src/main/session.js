@@ -17,6 +17,7 @@ const system = require('./system');
 const { clampSize } = require('./ink');
 const { Jobs, sort } = require('./jobs');
 const { placeOf } = require('./routines');
+const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 
@@ -48,6 +49,7 @@ class Session extends EventEmitter {
     this.epoch = 0; // bumped by every stop, so queued shortcuts give up
     this.stopped = new AbortController(); // the same for what is waiting right now; a new one after every stop
     this.chain = Promise.resolve();
+    this.meant = new Meant();
     this.resetSpeech();
     this.stt = new Transcriber(() => settings.key());
     this.stt.on('partial', (t) => this.onPartial(t));
@@ -701,6 +703,16 @@ class Session extends EventEmitter {
       const page = done.at(-1), target = page?.opened || (page?.kind === 'open' && page.target);
       if (target && target.startsWith('http')) this.clearTheWay({ target, browser: page.browser }, text);
       return;
+    }
+    // Nothing tells that it is for him, and it has been quiet between them: asking that costs a fiftieth of a picture and an answer.
+    if (spoken && !done.length && !early.length && !ran.error && !wasAsked && !unanswered && !taught && doubtful(text, Date.now() - Math.max(this.lastTalk || 0, this.agent.repliedAt || 0), TALKING_MS)) {
+      const { request } = this, his = await this.meant.ask(this.agent, text);
+      if (epoch !== this.epoch || request !== this.request || !this.active) return;
+      if (!his) {
+        this.emit('caption', { kind: 'clear' });
+        if (!this.agent.running) this.setState('ready');
+        return;
+      }
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);

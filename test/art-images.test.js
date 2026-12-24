@@ -20,7 +20,7 @@ async function bench(t, options) {
 test('sends the commission, shows the picture forming, and says what it cost', async (t) => {
   const { fake, maker, spent } = await bench(t);
   const seen = [];
-  const r = await maker.make({ prompt: 'A fox', size: [1536, 1024], quality: 'medium' }, { onPartial: (p) => seen.push(p) });
+  const r = await maker.make({ prompt: 'A fox', size: [1536, 1024], quality: 'medium', glances: 1 }, { onPartial: (p) => seen.push(p) });
   assert.match(r.image, /^data:image\/jpeg;base64,/);
   assert.equal(seen.length, 1);
   const [a] = fake.asked;
@@ -91,7 +91,7 @@ test('stops at once, hangs up, and still counts what was begun', async (t) => {
   const { fake, maker, spent } = await bench(t, { delay: 30 });
   const stop = new AbortController();
   fake.next.push({ hang: true });
-  const going = maker.make({ prompt: 'x' }, { signal: stop.signal, onPartial: () => stop.abort() });
+  const going = maker.make({ prompt: 'x', glances: 1 }, { signal: stop.signal, onPartial: () => stop.abort() });
   await assert.rejects(going, (e) => e.code === 'stopped');
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(fake.open, 0);

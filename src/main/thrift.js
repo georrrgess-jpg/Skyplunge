@@ -4,6 +4,7 @@
 // clean page, and what each request has cost.
 const { demanding } = require('./guides');
 const { responseCost, FAST } = require('./openai');
+const { Habits } = require('./habits');
 
 const TERRA = 'gpt-6.1-terra';
 const LUNA = 'gpt-6-luna'; // a tenth of the price and clearly less able; only the saver pace uses it, for plain requests
@@ -46,7 +47,8 @@ class Thrift {
     this.cores = {}; // for each model, its instructions in the cache: how long they stay, their size, and which speeds have put them there
     this.misses = 0; // times in a row that a change of speed lost the cache
     this.idleWarmth = false; // got ready last time, and then the model was not needed; so don't until it is
-    this.goesOn = {}; // for "open", "click" and so on, how often a request that looked like one step took more
+    this.habits = new Habits(settings, () => this.now()); // what he knows from the days before
+    this.goesOn = this.habits.goesOn; // for "open", "click" and so on, how often a request that looked like one step took more
     this.begin();
   }
 
@@ -56,13 +58,21 @@ class Thrift {
    * @param strong true once the small model has got stuck on this request
    * @param long   true for a job of many steps, see `demanding`: a second sooner at the start would cost double
    *               for its dearest reply, and they watch him for a minute anyway
+   * @param lane 'job' or 'talk', which are not equally quick
    */
-  pick({ asked, stuck, strong, long = false }) {
-    const { effort, tier, later = tier, model = TERRA } = this.settings.pace();
+  pick({ asked, stuck, strong, long = false, lane = 'talk' }) {
+    const { effort, tier: usual, later = usual, model = TERRA, adapts = false } = this.settings.pace();
+    // The dear speed is only paid for where the usual one has proven to be slow, see habits.js.
+    const tier = adapts && asked && !long && !this.steady && this.habits.hurry(lane) ? 'fast' : usual;
     const small = model === LUNA && !strong && !this.refused.has('luna') && stuck < 2 && (!asked || plain(asked));
     // They are waiting for the first reply; after that they watch him work.
     const speed = this.steady || long || !asked ? later : tier;
     return { model: small ? LUNA : TERRA, tier: speed, effort };
+  }
+
+  /** The first words of the first reply have come, after so long. Only where it is his to choose the speed, and nothing else slowed them down. */
+  heard({ asked, tier, ms, lane = 'talk' }) {
+    if (asked && this.settings.pace().adapts && !demanding(asked)) this.habits.took(lane, tier, ms);
   }
 
   /** Whether the cache has let go of a conversation that nothing was added to for so long. */
@@ -86,7 +96,13 @@ class Thrift {
    * of its 1.25 at the next step, so it only pays when there is likely to be one.
    */
   passing(asked, tier) {
-    return !!asked && !this.refused.has('marks') && oneStep(asked) && (this.goesOn[verb(asked)] ?? 0.35) * 1.2 < 0.25 * (tier === 'fast' ? FAST : 1);
+    return !!asked && !this.refused.has('marks') && oneStep(asked) && this.likely(asked) * 1.2 < 0.25 * (tier === 'fast' ? FAST : 1);
+  }
+
+  /** How likely such a request takes more than one reply, from 0 to 1. What a question asks for is in the first picture or nowhere. */
+  likely(asked) {
+    const v = verb(asked);
+    return this.goesOn[v] ?? (/^(?:what|what's|whats|which|who|is|are|does|read)$/.test(v) ? 0.15 : 0.35);
   }
 
   /** The instructions, marked so that every later conversation finds them in the cache. */
@@ -99,12 +115,14 @@ class Thrift {
   /**
    * Half an hour costs 1.25 of the input price to keep and twelve hours 2.5. The first
    * time gets half an hour; when he is needed again after a longer break, he is
-   * someone's companion for the day, and it pays from the second break on.
+   * someone's companion for the day, and it pays from the second break on. Once he
+   * knows how the day before was, it is right from the first request of the day.
    */
   lifetime(model) {
-    const core = this.cores[model];
-    if (!core || this.refused.has('halfday')) return '30m';
+    const core = this.cores[model], known = this.refused.has('halfday') ? '30m' : this.habits.lifetime();
+    if (!core || this.refused.has('halfday')) return known || '30m';
     if (this.now() < core.until) return core.ttl;
+    if (known) return known;
     return this.now() - core.written < KEPT['12h'] ? '12h' : '30m';
   }
 
@@ -145,6 +163,7 @@ class Thrift {
   keep({ model, usage, tier, ttl, size = 0 }) {
     const { cached_tokens: read = 0, cache_write_tokens: wrote = 0 } = usage?.input_tokens_details || {};
     if (read + wrote < LEAST_CACHED) return;
+    this.habits.used();
     const now = this.now(), core = (this.cores[model] = this.cores[model] || { until: 0, written: 0, ttl, size: LEAST_CACHED, speeds: new Set() });
     // Written afresh, or read, which is good for another half hour.
     if (read < LEAST_CACHED) {
@@ -219,7 +238,8 @@ class Thrift {
 
   end(asked) {
     this.busy = false;
-    if (asked && this.ledger.turns && oneStep(asked)) this.goesOn[verb(asked)] = (this.goesOn[verb(asked)] ?? 0.35) * 0.7 + (this.ledger.turns > 1 ? 0.3 : 0);
+    if (asked && this.ledger.turns && oneStep(asked)) this.goesOn[verb(asked)] = this.likely(asked) * 0.7 + (this.ledger.turns > 1 ? 0.3 : 0);
+    this.habits.save();
     return this.ledger;
   }
 

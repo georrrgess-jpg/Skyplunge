@@ -16,7 +16,7 @@ const EACH = {
   'gpt-image-2.6-flare': { low: 0.025, medium: 0.043, high: 0.17 },
 };
 const PARTIAL_USD = 0.003; // each look at the unfinished picture
-const GLANCES = { low: 0, medium: 1, high: 2 }; // so often one may look: a quick sketch is done before it is worth it
+const GLANCES = { low: 0, medium: 0, high: 1 }; // so often one may look: only the best quality takes so long that it is worth a fifth of the price of a picture
 const LONGEST_MS = 180e3, SILENT_MS = 100e3, LARGEST = 48e6;
 
 /** What a request will come to, near enough to ask before spending. */

@@ -931,6 +931,7 @@ test('moves old settings to the smart pace once, and never again', (t) => {
   s.set({ pace: 'fast' }); // chosen this time
   assert.equal(open().get('pace'), 'fast');
   assert.deepEqual(open({}).pace(), PACES.smart);
+  assert.equal(PACES.smart.tier, 'default'); // twice the price only where it has proven to be worth it
   assert.equal(PACES.careful.tier, 'default');
 });
 

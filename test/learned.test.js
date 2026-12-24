@@ -58,3 +58,17 @@ test('only going somewhere is trusted after one time; pressing and typing still 
   // What changes from day to day is never gone by itself.
   assert.equal(learn(['open drive.google.com'], 'open the latest file on my drive').ready('open the latest file on my drive', { title: 'App' }), null);
 });
+
+test('a way through menus and pages to a place is trusted after one time too, and what does something on the way is not', () => {
+  const ask = 'go to the privacy page in my settings', learn = (lines, title = 'Privacy settings - Google Chrome') => {
+    const r = new Routines(), trail = new Trail();
+    for (const l of lines) trail.add({ op: l.split(' ')[0] }, l);
+    r.learn({ text: ask, trail, title, from: 'App' });
+    return r;
+  };
+  const way = ['open settings', 'press Privacy', 'expect Privacy'];
+  assert.ok(learn(way).ready(ask, { title: 'App' }));
+  for (const other of ['take me to the privacy page in my settings', 'Open the privacy page in my settings, please.', 'pull up the privacy page in my settings']) assert.ok(learn(way).ready(other, { title: 'App' }), other);
+  for (const does of ['press Archive', 'press Turn off', 'press Next', 'press Report', 'key delete', 'key ctrl+w', 'tab close', 'type privacy']) assert.equal(learn(['open settings', does, 'press Privacy']).ready(ask, { title: 'App' }), null, does);
+  assert.equal(learn(way, 'App').ready(ask, { title: 'App' }), null, 'nothing shows that it got there');
+});

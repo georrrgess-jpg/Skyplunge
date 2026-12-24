@@ -40,13 +40,14 @@ const DEFAULTS = {
   keepUndo: 7, // days that copies for undoing are kept
   launchAtLogin: false,
   onboarded: false,
+  habits: {}, // what he has found out about how he is used, to save money: numbers only, see habits.js
   format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen
 };
 
-// `tier` is the speed of the first reply, which they are waiting for, and `later` that of the steps after it.
+// `tier` is the speed of the first reply, which they are waiting for, and `later` that of the steps after it, if it is another.
 // The fast tier costs twice as much.
 const PACES = {
-  smart: { effort: 'none', tier: 'fast', later: 'default' },
+  smart: { effort: 'none', tier: 'default', adapts: true }, // the first reply at the fast tier only where the standard one is slow, see habits.js
   fast: { effort: 'none', tier: 'fast' },
   careful: { effort: 'low', tier: 'default' },
   saver: { effort: 'none', tier: 'default', model: LUNA }, // and the small model for plain requests

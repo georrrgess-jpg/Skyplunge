@@ -214,3 +214,65 @@ test('the verdict is read strictly', () => {
   assert.equal(check.verdict('Nothing to fix.'), '');
   assert.equal(check.verdict('FIX: wrong date'), 'wrong date');
 });
+
+test('where the words of the window tell how things are, the second look goes by them, and asks for the picture when they do not', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = buttons;
+  b.uia.words = Array.from({ length: 200 }, (_, i) => `Box ${i} holds the chairs number ${1000 + i}`).join('\n');
+  b.input.windows = [{ id: 1, title: 'Orders', exe: 'orders', front: true }];
+  const images = (r) => r.input[0].content.filter((c) => c.type === 'input_image').length;
+  b.chats.push('OK');
+  b.script.push(...LONG);
+  await b.ask('Go through all the boxes for the chairs');
+  assert.equal(b.asides.length, 1);
+  assert.equal(images(b.asides[0]), 0);
+  assert.ok(b.asides[0].input[0].content[0].text.length < 4500);
+  b.chats.push('LOOK', 'FIX: There is an error.');
+  b.script.push(...LONG, { text: 'done It is right as it is.\n' });
+  await b.ask('Go through all the boxes for the chairs once more');
+  assert.deepEqual(b.asides.slice(1).map(images), [0, 1]);
+  assert.match(JSON.stringify(b.requests.at(-1).input), /There is an error/);
+});
+
+test('looks, spreadsheets, pages without words and whatever goes out are judged by the picture, which is not put in the cache', async (t) => {
+  const text = 'The chairs are here. '.repeat(30), about = { wish: 'go through the boxes', text, title: 'Orders', exe: 'orders' };
+  assert.ok(check.told(about));
+  assert.ok(!check.told({ ...about, text: 'OK Cancel' }));
+  assert.ok(!check.told({ ...about, wish: 'make the title red' }));
+  assert.ok(!check.told({ ...about, asking: 'Send this to Dana?' }));
+  assert.ok(!check.told({ ...about, title: 'Budget.xlsx - Excel', exe: 'excel' }));
+  const b = await bob(t), grab = b.screen.grab;
+  b.screen.grab = async () => ({ ...(await grab()), w: 1280, h: 720 });
+  b.uia.buttons = buttons;
+  b.chats.push('OK');
+  b.script.push(...LONG);
+  await b.ask('Go through all the boxes for the chairs');
+  assert.equal(b.asides[0].input[0].content.length, 2);
+  assert.deepEqual(b.asides[0].prompt_cache_options, { mode: 'explicit' });
+});
+
+test('of a long text he keeps the beginning, the end and what the request is about', () => {
+  const text = Array.from({ length: 400 }, (_, i) => (i === 230 ? 'Total for Dana Fox: 118.40' : `Line ${i} of the page`)).join('\n'), g = check.gist(text, 'Add up what Dana Fox has ordered');
+  assert.match(g, /^Line 0 /);
+  assert.match(g, /Dana Fox: 118\.40/);
+  assert.match(g, /Line 399 of the page/);
+  assert.ok(g.length < 3400);
+});
+
+test('nobody looks again at a way that has proven itself at every stage, unless something was entered, sent or deleted', () => {
+  const { Trail } = require('../src/main/routines');
+  const job = (lines, more = {}) => {
+    const trail = new Trail();
+    lines.forEach((l) => trail.add({ op: l.split(' ')[0] }, l));
+    return { trail, wish: 'find the export options', made: [], steps: { list: ['a', 'b', 'c'], proof: [['A'], ['B'], ['C']], at: 3 }, objections: new Set(), done: 3, ...more };
+  };
+  const way = ['open settings', 'expect Export', 'press Export', 'press Options'];
+  assert.ok(check.proven(job(way)));
+  assert.ok(!check.worth(job(way), 'long'));
+  assert.ok(check.worth(job(way), 'always'));
+  for (const no of [
+    job([...way, 'type Dana']), job([...way, 'press Delete all']), job([...way, 'press Send']), job([...way, 'click 3 4']),
+    job(way, { stuck: 1 }), job(way, { made: ['a file'] }), job(way, { wish: 'delete the old export' }),
+    job(way, { steps: { list: ['a', 'b', 'c'], proof: [['A'], [], ['C']], at: 3 } }), job(way, { steps: { list: ['a', 'b', 'c'], proof: [['A'], ['B'], ['C']], at: 2 } }),
+  ]) assert.ok(check.worth(no, 'long'));
+});

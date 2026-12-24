@@ -9,6 +9,7 @@
 //   rang    when a reminder went off that nobody has answered yet, or 0
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
 //   foreign true when its words are not the user's own: Bob wrote them down, maybe from a page
+//   seen    for one that waits for something, what the last look found: { url, print, at } or { mails, at }, see ./news
 //   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed' | 'limit', text, usd }
 const EventEmitter = require('events');
 const fs = require('fs');
@@ -23,6 +24,13 @@ const moment = (n) => (Number.isFinite(n) && n > 0 ? n : 0);
 
 /** 'timer' | 'reminder' | 'job' | 'todo' */
 const kindOf = (t) => (t.when?.type === 'timer' ? 'timer' : t.prompt ? 'job' : t.when ? 'reminder' : 'todo');
+
+const isPrint = (s) => typeof s === 'string' && /^[0-9a-f]{24}$/.test(s);
+const looked = (s) => {
+  if (!s || !moment(s.at)) return null;
+  if (Array.isArray(s.mails)) return s.mails.length <= 50 && s.mails.every(isPrint) ? { mails: s.mails, at: s.at } : null;
+  return (s.print === '' || isPrint(s.print)) && typeof s.url === 'string' && s.url.length < 2000 ? { url: s.url, print: s.print, at: s.at } : null;
+};
 
 /** A task as it may be, whatever the file or a caller says. Null when there is nothing to save. */
 function sound(t, now) {
@@ -43,6 +51,7 @@ function sound(t, now) {
     fails: Math.max(0, Math.min(99, Number(t.fails) || 0)),
     made: moment(t.made) || now,
     ...(t.foreign ? { foreign: true } : {}),
+    ...(looked(t.seen) ? { seen: looked(t.seen) } : {}),
   };
 }
 
@@ -216,7 +225,7 @@ class TaskList extends EventEmitter {
       t.title = line(patch.title, 140) || t.title; // what Bob does stays as it is; only the card gets another name
       delete t.foreign;
     }
-    if ('prompt' in patch) t.prompt = String(patch.prompt).trim().slice(0, 2000);
+    if ('prompt' in patch) (t.prompt = String(patch.prompt).trim().slice(0, 2000)), delete t.seen;
     if ('when' in patch) {
       if (!valid(patch.when)) return null;
       Object.assign(t, { when: patch.when, from: now, on: true, done: 0, rang: 0, again: 0, fails: 0, last: t.last?.how === 'missed' ? null : t.last });

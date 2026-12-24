@@ -15,6 +15,7 @@ const { timeFor, base } = require('./trace');
 const { palette } = require('./palette');
 const { Aborted } = require('../input');
 const wishes = require('./wish');
+const { GLANCES } = require('./images');
 const { fromReference, aboutReplica } = require('./reference');
 const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
@@ -222,7 +223,9 @@ class Studio {
     if (c.n > 1) return this.several(c, { stop, job });
     let painting = null;
     const lines = LINES.has(STYLES[c.style]?.by);
-    const { image, usd } = await this.order(job, c, {
+    // Drawing by hand begins with a look at the unfinished picture. Where nothing of that is shown, it is not paid for.
+    const glances = c.loose || lines ? 0 : watching ? Math.max(1, GLANCES[c.quality] || 0) : GLANCES[c.quality] || 0;
+    const { image, usd } = await this.order(job, { ...c, glances }, {
       signal: stop, agree: this.again(c),
       onPartial: (partial) => {
         last = partial;

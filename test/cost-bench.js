@@ -327,7 +327,7 @@ async function pages(now) {
     };
     const row = [at];
     for (const everything of [true, false]) {
-      const b = await bob(now, { pace: { effort: 'none', tier: 'fast', later: 'default' }, everything });
+      const b = await bob(now, { pace: SMART, everything });
       await b.ask(JOBS.click);
       await b.pause(12);
       row.push(cents((await b.ask(job)).usd));
@@ -338,6 +338,8 @@ async function pages(now) {
   Thrift.prototype.worn = worn;
   table('60 steps, by the number of tokens at which a job goes on with a fresh page', ['', 'all of the screen changes', 'parts change'], rows);
 }
+
+const SMART = { effort: 'none', tier: 'default', adapts: true }; // the default pace, as in settings.js
 
 /** An earlier version of Bob, taken from the history. */
 function earlier(commit, name, dir) {
@@ -351,13 +353,13 @@ function earlier(commit, name, dir) {
 /** The jobs of everyday life, in 2.0.0 and now, each on a PC where Bob has been woken up after a break. */
 async function everyday(last, now) {
   const { jobs } = require('./everyday');
-  const pace = { effort: 'none', tier: 'fast', later: 'default' };
+  const was = { effort: 'none', tier: 'fast', later: 'default' }; // Smart as it was in 2.0.0
   for (const [v, root] of [[last, last.root], [now, ROOT]]) if (v) require(path.join(root, 'src/main/packs/look-ahead')).times.expect = 700; // nobody has to wait for that here
   const rows = [], sums = [0, 0, 0], replies = [0, 0, 0];
   for (const job of Object.values(jobs)) {
     const results = [];
     for (const [version, texts] of [[last, job.before], [now, job.before], [now, job.now]]) {
-      const b = await bob(version, { pace });
+      const b = await bob(version, { pace: version === last ? was : SMART });
       await b.ask(JOBS.click);
       await b.pause(12);
       results.push(await b.work(job, texts));
@@ -381,7 +383,7 @@ async function main() {
     if (process.argv.includes('--jobs')) return;
     const old = earlier(OLD, '1.3.0', path.join(dir, 'old'));
     if (process.argv.includes('--pages')) return await pages(now);
-    const FAST = { effort: 'none', tier: 'fast' }, SMART = { ...FAST, later: 'default' }, SAVER = { effort: 'none', tier: 'default', model: 'gpt-6-luna' };
+    const FAST = { effort: 'none', tier: 'fast' }, SAVER = { effort: 'none', tier: 'default', model: 'gpt-6-luna' };
 
     /** Runs a job in a given situation and says what that job alone cost. */
     const run = async (version, { meanwhile, ...options }, job, before) => {
@@ -442,7 +444,7 @@ async function main() {
     ]);
 
     const rows = [];
-    for (const [name, pace] of [['1.3.0', null], ['Smart', SMART], ['Fast', FAST], ['Careful', { effort: 'low', tier: 'default' }], ['Saver', SAVER], ['Smart, if the first reply were not fast either', { effort: 'none', tier: 'default' }]]) {
+    for (const [name, pace] of [['1.3.0', null], ['Smart', SMART], ['Fast', FAST], ['Careful', { effort: 'low', tier: 'default' }], ['Saver', SAVER], ['Smart, where the standard speed is slow', { effort: 'none', tier: 'fast', later: 'default' }]]) {
       const row = [name], [who, how] = pace ? [now, pace] : [old, FAST];
       for (const before of [cold, amid]) row.push(cents((await run(who, { pace: how }, JOBS.open, before)).usd));
       for (const job of [JOBS.open, JOBS.click, JOBS.form, JOBS.document, JOBS.repeated]) row.push(cents((await run(who, { pace: how }, job, woken)).usd));

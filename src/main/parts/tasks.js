@@ -2,11 +2,14 @@
 // Bob's task list: puts the list, the clock, the runner, the phrases and the
 // little panel together. The pieces are in ../tasks.
 const path = require('path');
-const { Notification, powerMonitor } = require('electron');
+const { Notification, powerMonitor, net } = require('electron');
 const { TaskList, kindOf } = require('../tasks/list');
 const { Clock } = require('../tasks/clock');
 const { Runner } = require('../tasks/runner');
 const { Panel } = require('../tasks/panel');
+const { News } = require('../tasks/news');
+const { safeUrl } = require('../connect/net');
+const mailPack = require('../packs/connections');
 const { TaskSkill, CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 const { plan } = require('../local');
 const { whenText, readWhen, readSpan, spanIn, spanText, repeats, clockText } = require('../tasks/when');
@@ -74,8 +77,13 @@ module.exports = (ctx) => {
   /** What is done on this PC, such as "open Spotify", costs nothing. */
   const costs = (prompt) => !plan(prompt, talk.env).complete;
 
+  const news = new News({
+    fetch: (url, options) => net.fetch(url, options), // Electron's own goes through the proxy of the PC
+    safe: (url) => safeUrl(url),
+    mail: () => (mailPack.link?.has('mail') ? mailPack.link.mail : null),
+  });
   const runner = new Runner({
-    list, agent, talk, settings, presence, notify, tell, costs,
+    list, agent, talk, settings, presence, notify, tell, costs, news,
     h12: () => !h24,
     chime: (kind) => {
       panel.create();

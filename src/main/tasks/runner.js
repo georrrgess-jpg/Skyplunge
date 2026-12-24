@@ -4,6 +4,7 @@
 const EventEmitter = require('events');
 const { kindOf } = require('./list');
 const { repeats, nextAfter, clockText, list: listed, MINUTE } = require('./when');
+const { toUrl } = require('../apps');
 const { timeFor, yours, lower, isAlarm, isVerb, short, aloud, money } = require('./words');
 
 const ANNOUNCE_MS = 10000; // to say "not now"
@@ -30,6 +31,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *   notify(title, body, id)   a Windows notification
  *   chime(kind)     'reminder' | 'timer' | 'job'
  *   costs(prompt)   whether doing this takes the model
+ *   news            tells for free whether there is anything new for a task that waits for something, see ./news
  * }
  */
 class Runner extends EventEmitter {
@@ -290,6 +292,11 @@ class Runner extends EventEmitter {
       if (!go) return this.dropped(job);
       if (this.now() - since > LOCKED_MS) return void this.missed([{ task: t, at: job.at }]);
     }
+    // Nothing has changed since the last look, so nobody is told and nothing is paid.
+    const { same, found } = !job.asked && this.news?.waits(t) && this.costs(t.prompt) ? await this.news.before(t) : {};
+    if (this.calledOff(job)) return this.dropped(job);
+    if (same) return void list.mark(job.id, { fails: 0, last: { ...t.last, at: this.now(), usd: 0 } });
+    job.found = found;
     if (!job.asked && this.spentUp(t)) return this.tooMuch(job, t);
     if (!job.asked && this.questioned()) {
       this.set(job.id, { state: 'waiting', text: 'Waits for your answer' });
@@ -403,6 +410,8 @@ class Runner extends EventEmitter {
   watch(job, t, line = null) {
     const { agent, talk, settings } = this;
     const seen = { how: 'done', text: '' };
+    const pages = (job.pages = []); // what was opened for it
+    const did = ({ cmd }) => agent.by === job && cmd?.op === 'open' && /^https:\/\//i.test(toUrl(cmd.target.split(/\s/)[0]) || '') && pages.push(toUrl(cmd.target.split(/\s/)[0]));
     // Its own pictures and research are part of it. The user may ask for something meanwhile, which is not.
     const own = new Set();
     let usd = 0;
@@ -439,6 +448,7 @@ class Runner extends EventEmitter {
     };
     this.set(job.id, { state: 'running', text: '', until: 0, of: 0, at: 0 });
     for (const [name, fn] of Object.entries(on)) talk.on(name, fn);
+    agent.on?.('did', did);
     const { epoch } = talk, spent = agent.spent, limit = agent.limit;
     // One run may never cost more than the user's limit, whatever they allowed earlier, and all of a day's together neither.
     agent.limit = Math.min(limit, spent + (job.asked ? settings.get('budget') : Math.max(LEAST_USD, this.left())));
@@ -447,6 +457,7 @@ class Runner extends EventEmitter {
     const end = () => {
       clearTimeout(timer);
       for (const [name, fn] of Object.entries(on)) talk.off(name, fn);
+      agent.off?.('did', did);
       if (agent.sideNotes) agent.sideNotes = agent.sideNotes.filter((n) => n !== note); // it was done without the model
       if (agent.limit < limit) agent.limit = limit;
       if (talk.by === job) talk.by = null;
@@ -507,6 +518,8 @@ class Runner extends EventEmitter {
     // Something for one moment is over once it went well or was called off.
     if (!again && t.when && ['done', 'skipped', 'stopped'].includes(how)) patch.done = now;
     this.list.mark(job.id, patch);
+    const seen = how === 'done' && this.news?.keep(t, { text, pages: job.pages, found: job.found });
+    if (seen) this.list.mark(job.id, { seen });
     if (this.presence() !== 'here' && ['done', 'failed', 'asked', 'unanswered'].includes(how)) this.notify(how === 'done' ? t.title : `${t.title}: ${how === 'asked' ? 'Bob has a question' : 'not finished'}`, text || 'Done.', job.id);
   }
 
