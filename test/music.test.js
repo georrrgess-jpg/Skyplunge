@@ -199,6 +199,16 @@ test('a song by its singer: found by its exact name, or handed on', async (t) =>
   assert.match(b.lastText(), /search results for “Yellow” by Coldplay/);
 });
 
+test('a singer alone: the button that is called just that, or handed on', async (t) => {
+  const b = await ready(t);
+  assert.equal(await b.ask('put on some taylor swift'), 'Playing Cruel Summer by Somebody.');
+  assert.match(await b.ask('put some music on'), /^It’s already playing: Cruel Summer/);
+  for (const text of ['play The Weeknd', 'put some Adele on', 'play some smooth jazz', 'play Phoebe Bridgers on spotify']) assert.equal(wish(text)?.act, 'anyone', text);
+  await b.ask('play Coldplay');
+  assert.match(b.lastText(), /search results for “Coldplay”/);
+  for (const text of ['play the video on this page', 'play devil’s advocate on my argument', 'play around with the layout', 'play dough recipe', 'play next', 'play hangman', 'play roblox', 'play peppa pig', 'put on some weight', 'put some headings on', 'play some chess', 'play some volleyball', 'play some sudoku', 'put on dave', 'play some games', 'play coldplay on youtube', 'play adele and close word', 'dave', 'queen', 'write a play about a shipwreck']) assert.equal(wish(text)?.act, undefined, text);
+});
+
 test('with a question before everything, a no is a no', async (t) => {
   const b = await ready(t, {}, { approval: 'always' });
   const going = b.talk.submit('play my gym playlist');

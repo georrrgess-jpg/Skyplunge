@@ -56,12 +56,13 @@ function pretend({ open = true, on = null, autoplay = false, slow = 5, deaf = fa
       if (id !== 9 || !w.open) return [];
       const here = w.playing && w.list === w.page, all = [{ ...BUTTON, name: w.playing ? 'Pause' : 'Play', y: 980, bar: true }];
       if (w.page?.songs) all.push({ ...BUTTON, name: here ? 'Pause' : 'Play', y: 400 }, { ...BUTTON, type: 50020, heading: 1, name: w.page.name, y: 200 });
-      if (w.page?.search) all.push({ ...BUTTON, name: 'Play Bohemian Rhapsody by Queen', y: 300 });
+      if (w.page?.search) all.push({ ...BUTTON, name: 'Play Bohemian Rhapsody by Queen', y: 300 }, { ...BUTTON, name: 'Play Taylor Swift', y: 250 });
       return all.filter((b) => names.some((n) => n.toLowerCase() === b.name.toLowerCase()));
     },
     act: async (_id, b, how) => {
       w.log.push(`${how} ${b.name}${b.bar ? ' in the bar' : ''}`);
       if (/ by /.test(b.name)) begin({ songs: ['Bohemian Rhapsody'] });
+      else if (b.name === 'Play Taylor Swift') begin({ songs: ['Cruel Summer'] });
       else if (b.name === 'Pause') w.playing = false;
       else begin(w.page);
       return 'invoke';
