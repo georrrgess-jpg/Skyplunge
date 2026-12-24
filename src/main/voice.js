@@ -14,6 +14,7 @@ const MODEL = 'gpt-realtime-2.1-mini';
 const VOICE = 'cedar';
 const PRICE = { text: 0.6, cached: 0.06, textOut: 2.4, audioOut: 20 }; // USD per 1M tokens
 const FIRST_SOUND_MS = 2500; // after this the built-in Windows voice takes over
+const SULK_MS = 5 * 60e3, BLIP_MS = 20e3; // how long the Windows voice stays: when OpenAI says no, and when only the line was bad
 const GAP_MS = 3000; // a stream that goes quiet for this long has died
 const BEHIND_MS = 2000; // more unplayed speech than this and a new line cuts in
 const TAIL_MS = 60; // the last of his voice still in the room
@@ -137,6 +138,18 @@ class Voice extends EventEmitter {
       .catch(() => {}); // say() reports it if it matters
   }
 
+  /** Somebody has begun to talk to him, so he will have something to say in a moment: is the line still good? */
+  check() {
+    if (this.mode() !== 'natural' || Date.now() < this.offUntil) return;
+    this.ws?.prod?.(3000);
+    this.ready().catch(() => {}); // say() reports it if it matters
+  }
+
+  /** The PC slept: whatever was open is not any more, whether it says so or not. */
+  renew() {
+    this.ws?.terminate();
+  }
+
   /** The speaker reports when sound starts and stops. */
   heardPlaying(on) {
     this.playing = on;
@@ -244,7 +257,7 @@ class Voice extends EventEmitter {
           }),
         );
       })
-      .catch((e) => this.broke(line, e.message));
+      .catch((e) => this.broke(line, e.message, e.code !== 'network'));
   }
 
   finish(line) {
@@ -253,12 +266,21 @@ class Voice extends EventEmitter {
     this.pump();
   }
 
-  /** The natural voice failed. Never leave the user in silence because of it. */
-  broke(line, why) {
+  /**
+   * The natural voice failed. Never leave the user in silence because of it.
+   * @param no OpenAI has refused it, so that another line would not help either
+   */
+  broke(line, why, no = false) {
     if (this.current !== line) return;
     console.error('Natural voice:', why);
     if (line.response) this.sendCancel(line.response);
-    if (++this.failures >= 2) this.offUntil = Date.now() + 5 * 60e3;
+    if (++this.failures >= 2) this.offUntil = Date.now() + (no ? SULK_MS : BLIP_MS);
+    // The next line of his goes over a fresh connection. This one may be dead without anyone having said so.
+    if (!no && this.ws) {
+      const { ws } = this;
+      this.ws = null;
+      ws.terminate();
+    }
     if (this.failures >= 2) this.queue = this.queue.filter((q) => !q.quiet);
     if (line.quiet) this.queue = [...this.queue.filter((q) => !q.quiet)];
     else if (!line.sounded) this.useWindows(line.text, line.more);
@@ -331,7 +353,7 @@ class Voice extends EventEmitter {
     }
     if (e.type === 'error') {
       // Cancelling something that just finished is not a problem.
-      if (this.current && !/cancel/i.test(`${e.error?.code} ${e.error?.message}`)) this.broke(this.current, friendly(0, e.error?.code, e.error?.message).message);
+      if (this.current && !/cancel/i.test(`${e.error?.code} ${e.error?.message}`)) this.broke(this.current, friendly(0, e.error?.code, e.error?.message).message, true);
       return;
     }
     const line = this.replies.get(e.response_id || e.response?.id);
@@ -353,7 +375,7 @@ class Voice extends EventEmitter {
     } else if (e.type === 'response.output_audio_transcript.done') line.transcript = e.transcript;
     else if (e.type === 'response.done') {
       const pcm = Buffer.concat(line.chunks);
-      if (e.response.status !== 'completed' || !pcm.length) return this.broke(line, e.response.status_details?.error?.message || `the reply ended as ${e.response.status}`);
+      if (e.response.status !== 'completed' || !pcm.length) return this.broke(line, e.response.status_details?.error?.message || `the reply ended as ${e.response.status}`, true);
       this.failures = 0;
       // Keep it only if the words came out right.
       if (line.stock && sameWords(line.transcript || '', line.text)) this.keep(line.text, pcm);

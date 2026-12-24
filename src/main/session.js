@@ -58,6 +58,11 @@ class Session extends EventEmitter {
       this.emit('transcript', { text: '', final: true });
     });
     this.stt.on('error', (e) => this.fail(e, null));
+    this.stt.on('back', () => {
+      if (!this.active || this.state !== 'error' || this.agent.running) return;
+      this.emit('caption', { kind: 'clear' }); // it is no longer true
+      this.setState('ready');
+    });
     this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
 
     this.ahead = new Ahead(this);
@@ -306,7 +311,7 @@ class Session extends EventEmitter {
     const warm = [this.socket.ready(), this.screen.ensure()];
     if (voice) warm.push(this.listen());
     this.voice?.warm(this.apps);
-    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t)]);
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t)], this.skills.map((s) => () => s.match('why is the', {})));
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
   }
@@ -401,6 +406,7 @@ class Session extends EventEmitter {
       this.voice?.stop();
       if (this.answering) this.answering.hushed = true;
     }
+    this.voice?.check?.();
     this.attune();
     if (!this.agent.running) {
       this.screen.followCursor();

@@ -4,6 +4,8 @@
 const { screen, desktopCapturer, ipcMain } = require('electron');
 const { pictureSize, RULER } = require('./sight');
 
+const REST_MS = 30e3; // nobody has looked for so long, and the live picture is closed: it costs work for as long as it is open
+
 class Screen {
   constructor() {
     this.pending = new Map();
@@ -17,6 +19,13 @@ class Screen {
       clearTimeout(p.timer);
       ok ? p.resolve(value) : p.reject(new Error(value));
     });
+  }
+
+  /** The page that sees went down. It is on its way back, and nobody has to wait for an answer from the old one. */
+  lost() {
+    this.live = null;
+    for (const p of this.pending.values()) clearTimeout(p.timer), p.reject(new Error('the live picture is gone for a moment'));
+    this.pending.clear();
   }
 
   attach(window) {
@@ -69,7 +78,15 @@ class Screen {
     return { x: x * s, y: y * s, width: width * s, height: height * s };
   }
 
+  /** Closed when there is nothing to see it for. Whoever begins to speak has it open again before they are done. */
+  tire() {
+    clearTimeout(this.tired);
+    this.tired = setTimeout(() => (this.busy?.() ? this.tire() : this.release()), REST_MS);
+    this.tired.unref?.();
+  }
+
   async ensure(display = this.current()) {
+    this.tire();
     if (this.live === display.id) return;
     if (this.opening?.id === display.id) return this.opening.promise;
     const promise = (async () => {
@@ -89,6 +106,7 @@ class Screen {
   }
 
   async release() {
+    clearTimeout(this.tired);
     this.live = null;
     if (this.window && !this.window.isDestroyed()) await this.call('close').catch(() => {});
   }
@@ -152,6 +170,7 @@ class Screen {
 
   /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
   async settle(options) {
+    await this.ensure().catch(() => {});
     await this.call('settle', options, (options.max || 1000) + 1500).catch(() => {});
   }
 

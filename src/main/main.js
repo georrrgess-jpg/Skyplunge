@@ -1,8 +1,14 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const modules = require('module');
+
+if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
+if (!app.requestSingleInstanceLock()) app.exit(0); // at once: the one that is up is told, and needs no second one half started beside him
+// His 200 files are compiled once and kept, not at every start.
+modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
 const { Settings } = require('./settings');
 const { Input } = require('./input');
@@ -28,9 +34,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
 const isWin = process.platform === 'win32';
 
-if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
 if (app.isPackaged) delete process.env.BOB_API_BASE; // only tests may talk to anything but OpenAI
-if (!app.requestSingleInstanceLock()) app.quit();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep the hidden capture page awake
 app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // holograms on a PC whose graphics card can't; every page here is Bob's own
@@ -43,7 +47,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: t
 let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
-let previousFocus = null;
+let previousFocus = null, quitting = false;
 let parts = {}, home;
 const settingsHeard = [], quitHeard = [];
 
@@ -62,6 +66,19 @@ function serveFiles() {
   });
 }
 
+/** A page that crashes is loaded again: without his bar or his ears he would be gone until the next start. */
+function revive(win, page) {
+  const { webContents } = win;
+  let falls = [];
+  webContents.on('render-process-gone', (_e, { reason }) => {
+    if (quitting || reason === 'clean-exit' || webContents.listenerCount('render-process-gone') > 1) return; // some are seen to by those who made them
+    note(`The page ${page} went down (${reason})`);
+    falls = [...falls.filter((at) => Date.now() - at < 60e3), Date.now()];
+    if (win === capture) eyes.lost();
+    setTimeout(() => !win.isDestroyed() && webContents.reload(), falls.length > 3 ? 30e3 : 100);
+  });
+}
+
 function makeWindow(page, options) {
   const win = new BrowserWindow({
     show: false,
@@ -72,6 +89,7 @@ function makeWindow(page, options) {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
   if (options.focusable === false) input.takeClicks(win);
+  revive(win, page);
   win.loadURL(`bob://app/${page}.html`);
   return win;
 }
@@ -166,6 +184,7 @@ function setTyping(on, { refocus = true } = {}) {
   alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
     previousFocus = input.foreground();
+    eyes.ensure().catch(() => {}); // what they type may be about the screen
     offerIdeas();
     island.setFocusable(true);
     input.focusOwn(island);
@@ -192,6 +211,17 @@ async function wake({ keyboard = false, quiet = false } = {}) {
   updateMic();
   if (keyboard) setTyping(true);
   await started;
+  if (!quiet) room();
+}
+
+/** With a full disk he goes on, but forgets it all when he is closed. Better they know before they count on a reminder. */
+const ROOM_BYTES = 20e6, REMIND_MS = 60 * 60e3;
+let warnedAt = 0;
+async function room() {
+  const { bavail, bsize } = await fs.promises.statfs(app.getPath('userData')).catch(() => ({}));
+  if (!(bavail * bsize < ROOM_BYTES) || Date.now() - warnedAt < REMIND_MS || !talk.active) return;
+  warnedAt = Date.now();
+  talk.emit('caption', { kind: 'say', text: 'Your disk is full. Until there’s room again, I can’t keep new tasks, reminders or settings.' });
 }
 
 function rest() {
@@ -230,6 +260,8 @@ function toOverlay(p) {
   return { x: d.x - b.x, y: d.y - b.y };
 }
 
+const TROUBLE = new Set(['network', 'auth', 'quota', 'rate', 'busy', 'model_not_found']);
+
 function wire() {
   const aloud = (text, how) => talk.live?.says(text, how) || speaker.say(text, how); // see parts/talk.js
   talk.on('state', (s) => {
@@ -243,6 +275,8 @@ function wire() {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
     if (line) aloud(line, { stock: c.stock, kind: c.kind });
+    // Whoever talks to him may not be looking. His own voice comes from OpenAI too, so for this it is that of Windows.
+    if (c.kind === 'error' && TROUBLE.has(c.code) && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(c.text, { as: 'windows' });
   });
   talk.on('speak', ({ text, more }) => aloud(text, { more, kind: 'speak' }));
   talk.on('prefer', (patch) => {
@@ -315,6 +349,7 @@ function wire() {
     talk.submit(String(text).slice(0, 4000));
   });
 
+  ipcMain.on('capture:ready', from(() => capture, () => talk.active && updateMic())); // it was wanted before the page was there, or the page is there again
   onCapture('audio', (pcm) => talk.audio(pcm));
   onCapture('start', () => talk.speechStart());
   onCapture('end', (valid) => talk.speechEnd(valid));
@@ -404,17 +439,23 @@ function wireSettings() {
 // ------------------------------------------------------------------- boot ---
 // A stray error must not freeze Bob behind a system dialog. Log it, let go of
 // the mouse and keyboard, and tell the user in his own bar.
-function onCrash(e) {
-  const line = `${new Date().toISOString()} ${e?.stack || e}\n`;
+function note(what) {
+  const line = `${new Date().toISOString()} ${what}\n`, file = path.join(app.getPath('userData'), 'bob.log');
   console.error(line);
   try {
-    fs.appendFileSync(path.join(app.getPath('userData'), 'bob.log'), line);
+    if (fs.statSync(file, { throwIfNoEntry: false })?.size > LOG_BYTES) fs.renameSync(file, `${file}.old`);
+    fs.appendFileSync(file, line);
+  } catch {} // a full disk is no reason to say nothing at all
+}
+function onCrash(e) {
+  note(e?.stack || e);
+  try {
     if (quitting) return;
     if (agent?.running) talk.stopEverything();
     send(island, 'caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
   } catch {}
 }
-let quitting = false;
+const LOG_BYTES = 1e6;
 process.on('uncaughtException', onCrash);
 process.on('unhandledRejection', onCrash);
 
@@ -446,6 +487,7 @@ app.whenReady().then(async () => {
   apps = new Apps();
   uia = new Uia();
   socket = new ResponsesSocket(() => settings.key());
+  eyes.busy = () => typing || agent.running || talk.speaking || talk.busy > 0 || !!agent.approval;
   input.sameScreen = (a, b) => screen.getDisplayNearestPoint(toDip(a)).id === screen.getDisplayNearestPoint(toDip(b)).id;
   const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
   const browsers = new Browsers();
@@ -508,6 +550,10 @@ app.whenReady().then(async () => {
     setTimeout(track, talk.active || hovering || nearBar() ? 50 : 200);
   };
   track();
+  powerMonitor.on('resume', () => {
+    for (const line of [socket, talk.stt, speaker]) line.renew();
+    eyes.live = null;
+  });
   screen.on('display-metrics-changed', () => {
     eyes.live = null;
     placeAll();
@@ -529,6 +575,7 @@ app.whenReady().then(async () => {
 
   registerShortcut(settings.get('shortcut'));
   apps.load();
+  setTimeout(() => modules.flushCompileCache?.(), 15e3).unref?.(); // Windows may end him without a goodbye
   if (!settings.key() || !settings.get('onboarded')) openSettings();
   if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }) });
 });

@@ -6,12 +6,17 @@ const path = require('path');
 
 const OWN = 0o600; // nobody else on this computer needs to read it
 
+/** They may read the reason, on a page or on the bar. */
+const plainly = (e) => (e.code === 'ENOSPC' ? Object.assign(new Error('Your disk is full, so that could not be saved.'), { code: e.code }) : e);
+
 function writeSync(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`, f = fs.openSync(tmp, 'w', OWN);
   try {
     fs.writeFileSync(f, text);
     fs.fsyncSync(f);
+  } catch (e) {
+    throw plainly(e);
   } finally {
     fs.closeSync(f);
   }
@@ -28,6 +33,8 @@ async function write(file, text) {
   try {
     await f.writeFile(text);
     await f.sync();
+  } catch (e) {
+    throw plainly(e);
   } finally {
     await f.close();
   }

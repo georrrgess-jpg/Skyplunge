@@ -24,6 +24,9 @@ const LISTEN_PER_MINUTE = 0.017;
 // The finished sentence shows up a few hundred ms before OpenAI marks it final.
 const SETTLE_MS = 110;
 const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
+const QUIET_MS = 30e3, PROD_MS = 5000; // a reply that stops for so long is given up, and the line is asked meanwhile
+const LATE_MS = 8000; // speech older than this must not turn into a surprise command
+const GIVE_UP_MS = 10e3; // words that take longer than this to be written down don't come any more
 const TAIL_KNOWN_MS = 30; // the same when the words fill the time they talked, see ear.js
 
 /** @param tier the speed it really ran at, as the reply reports it; `true` also means fast */
@@ -57,7 +60,40 @@ function friendly(status, code, message, param) {
   if (status === 401 || code === 'invalid_api_key') return new ApiError('OpenAI rejected the API key. Check it in Settings.', 'auth');
   if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit.', 'quota');
   if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate', { after: restFor(message) });
+  if (status >= 500 || /^(?:server_error|overloaded\w*|internal\w*error)$/.test(code)) return new ApiError('OpenAI has trouble of its own right now. Try again in a minute.', 'busy', { status: status || 500 });
+  if (code === 'model_not_found') return new ApiError('Your OpenAI account can’t use a model that I need. It may need some credit first, at platform.openai.com.', code, { status, param });
   return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'), { status, param });
+}
+
+const BEAT_MS = 20e3; // how often a quiet line is asked whether it is still there
+const PONG_MS = 2500; // and how long it has for the answer, or longer where every answer is slow
+
+/**
+ * A line can be dead without anybody being told: the PC slept, the Wi-Fi changed. Whatever is sent into it then is
+ * gone, and nothing comes back, for minutes. So it is asked now and then, and hung up when it doesn't answer.
+ */
+function heartbeat(ws) {
+  let asked = 0, limit = 0; // no limit until it has answered once: a proxy may swallow the question
+  const heard = () => (ws.heardAt = Date.now());
+  heard();
+  ws.on('message', heard);
+  ws.on('pong', () => {
+    if (asked) limit = Math.max(PONG_MS, (heard() - asked) * 3);
+    asked = 0;
+  });
+  /** @param after only when it has been quiet for so long */
+  ws.prod = (after = 0) => {
+    if (asked || ws.readyState !== WebSocket.OPEN || Date.now() - ws.heardAt < after) return;
+    const at = (asked = Date.now());
+    ws.ping();
+    if (!limit) return;
+    // A little later again, so that an answer that is only waiting for a busy Bob is still read.
+    setTimeout(() => setTimeout(() => asked === at && (ws.heardAt < at ? ws.terminate() : (asked = 0)), 60), limit);
+  };
+  const beat = setInterval(ws.prod, BEAT_MS);
+  beat.unref?.();
+  ws.on('close', () => clearInterval(beat));
+  ws.prod();
 }
 
 function connect(url, key) {
@@ -68,6 +104,7 @@ function connect(url, key) {
     ws.once('open', () => {
       ws.off('error', onError);
       ws.on('error', () => {}); // close follows and is handled there
+      heartbeat(ws);
       resolve(ws);
     });
     const onError = (e) => {
@@ -118,7 +155,17 @@ class ResponsesSocket {
   }
 
   /** Streams one response. Resolves with the completed response object. */
-  async create(body, { onDelta, signal, onLate, aside } = {}) {
+  async create(body, options = {}) {
+    try {
+      return await this.once(body, options);
+    } catch (e) {
+      // The line was dead, or died before a word had come. A question that stands by itself is simply asked again.
+      if (!e.cut || !options.aside || body.previous_response_id || options.signal?.aborted) throw e;
+      return this.once(body, options);
+    }
+  }
+
+  async once(body, { onDelta, signal, onLate, aside } = {}) {
     const ws = await this.ready();
     if (signal?.aborted) throw new ApiError('aborted', 'aborted');
     // Requests on one lane queue up, so a new lane lets us abandon a stale one.
@@ -126,20 +173,22 @@ class ResponsesSocket {
     const lane = aside ? `aside-${(this.asides = (this.asides || 0) + 1) % 6}` : `lane-${this.lane % 24}`;
     return new Promise((resolve, reject) => {
       const handlers = this.handlers;
-      let quiet;
+      let quiet, begun = false;
       const finish = (fn, v) => {
         clearTimeout(quiet);
         if (handlers.get(lane) === onEvent) handlers.delete(lane);
         signal?.removeEventListener('abort', onAbort);
         fn(v);
       };
-      const arm = () => {
+      const arm = (left = QUIET_MS) => {
         clearTimeout(quiet);
         quiet = setTimeout(() => {
+          ws.prod?.();
+          if (left > PROD_MS) return arm(left - PROD_MS);
           this.lane++;
           ws.terminate();
           finish(reject, new ApiError('OpenAI stopped responding.', 'network'));
-        }, 30000);
+        }, Math.min(left, PROD_MS));
       };
       const onAbort = () => {
         this.lane++;
@@ -154,6 +203,7 @@ class ResponsesSocket {
       };
       const onEvent = (e) => {
         arm();
+        if (e.type !== 'closed') begun = true;
         switch (e.type) {
           case 'response.custom_tool_call_input.delta':
             onDelta?.('tool', e.delta);
@@ -177,13 +227,14 @@ class ResponsesSocket {
             finish(reject, friendly(e.status, e.error?.code, e.error?.message, e.error?.param));
             break;
           case 'closed':
-            finish(reject, new ApiError('Lost the connection to OpenAI.', 'network'));
+            finish(reject, new ApiError('Lost the connection to OpenAI.', 'network', { cut: !begun }));
             break;
         }
       };
       handlers.set(lane, onEvent);
       signal?.addEventListener('abort', onAbort, { once: true });
       arm();
+      ws.prod?.(3000);
       ws.send(JSON.stringify({ type: 'response.create', stream_id: lane, ...body }));
     });
   }
@@ -197,6 +248,11 @@ class ResponsesSocket {
     this.ws?.close();
     this.ws = null;
   }
+
+  /** The PC slept: whatever was open is not any more, whether it says so or not. */
+  renew() {
+    this.ws?.terminate();
+  }
 }
 
 /**
@@ -204,13 +260,18 @@ class ResponsesSocket {
  * is never uploaded and never billed.
  * `final` fires as soon as a finished-looking sentence stops changing after the
  * speaker did. If the official version turns out different, `revised` follows.
- * Events: partial(text), final(text, turn), revised(text, turn), error(err), seconds(n)
+ * What has been said is kept until it is written down. If the line drops before that, even in the
+ * middle of a sentence, the next one gets all of it.
+ * Events: partial(text), final(text, turn), revised(text, turn), error(err), seconds(n),
+ *         lost() what was said is gone, back() it can hear again after an error
  */
 class Transcriber extends EventEmitter {
   constructor(getKey) {
     super();
     this.getKey = getKey;
-    this.queue = [];
+    this.takes = []; // what was said and is not written down yet: { sound, seconds, ended, voiced, turn }
+    this.down = null; // why there is no line
+    this.wait = 400; // until the next try
     this.reset();
     this.wanted = false;
     this.context = '';
@@ -248,8 +309,9 @@ class Transcriber extends EventEmitter {
 
   async start() {
     this.wanted = true;
-    if (this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.ws?.readyState === WebSocket.OPEN) return void this.ws.prod?.(3000);
     if (this.opening) return this.opening;
+    clearTimeout(this.retry);
     this.opening = connect('wss://api.openai.com/v1/realtime?intent=transcription', this.getKey())
       .then((ws) => {
         if (!this.wanted) return ws.close();
@@ -259,29 +321,55 @@ class Transcriber extends EventEmitter {
         ws.on('close', () => {
           if (this.ws !== ws) return;
           this.ws = null;
-          // Anything still being transcribed is gone; tell the UI to stop waiting.
-          this.emit('lost');
-          this.reconnect(400);
+          this.reset();
+          this.reconnect(this.takes.length ? 0 : 400);
         });
         this.sendConfig();
-        const waiting = this.queue.splice(0);
-        // Old speech must not turn into a surprise command minutes later.
-        if (waiting.length && Date.now() - waiting[0].at > 8000) this.emit('lost');
-        else for (const m of waiting) ws.send(m.data);
+        this.replay();
+        const back = !!this.down;
+        this.down = null;
+        this.wait = 400;
+        if (back) this.emit('back');
+      })
+      .catch((e) => {
+        this.down = e;
+        if (this.wanted && e.code !== 'auth') this.reconnect(this.wait);
+        throw e;
       })
       .finally(() => (this.opening = null));
     return this.opening;
   }
 
+  /** Says again what the line that dropped, or was not there yet, has not written down. */
+  replay() {
+    if (this.takes.some((t) => t.ended && Date.now() - t.ended > LATE_MS)) this.giveUp();
+    for (const t of this.takes) {
+      for (const audio of t.sound) this.send({ type: 'input_audio_buffer.append', audio });
+      this.emit('seconds', t.seconds);
+      if (!t.ended) continue;
+      this.send({ type: 'input_audio_buffer.commit' });
+      this.turns.push((t.turn = { text: '', ended: Date.now(), voiced: t.voiced }));
+    }
+  }
+
+  /** What was said before this comes too late now, if it ever does. */
+  giveUp() {
+    for (const t of this.takes.filter((x) => x.ended)) {
+      clearTimeout(t.timer);
+      if (t.turn) this.drop(t.turn);
+    }
+    this.takes = this.takes.filter((t) => !t.ended);
+    this.emit('lost');
+  }
+
   /** Keeps trying, less and less often, for as long as Bob is meant to listen. */
   reconnect(delay) {
     clearTimeout(this.retry);
+    this.wait = Math.min(8000, Math.max(400, delay * 2));
     this.retry = setTimeout(() => {
       if (!this.wanted) return;
-      this.start().catch((e) => {
-        if (delay === 400) this.emit('error', e);
-        if (e.code !== 'auth') this.reconnect(Math.min(8000, delay * 2));
-      });
+      const known = this.down;
+      this.start().catch((e) => !known && this.emit('error', e));
     }, delay);
   }
 
@@ -318,6 +406,7 @@ class Transcriber extends EventEmitter {
     u.timer = setTimeout(() => {
       if (this.patience?.(u.text) === null) return; // something changed meanwhile, such as a question appearing
       u.settled = u.text.trim();
+      this.written(u);
       this.emit('final', u.settled, u);
       const next = this.turns.find((x) => !x.settled);
       if (next) this.watch(next);
@@ -327,23 +416,28 @@ class Transcriber extends EventEmitter {
   drop(u) {
     clearTimeout(u.timer);
     this.turns = this.turns.filter((x) => x !== u);
+    this.written(u);
+  }
+
+  /** Its sound is not needed any more. */
+  written(u) {
+    const t = this.takes.find((x) => x.turn === u);
+    clearTimeout(t?.timer);
+    this.takes = this.takes.filter((x) => x !== t);
   }
 
   send(message) {
-    const s = JSON.stringify(message);
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(s);
-    else {
-      if (this.queue.length && Date.now() - this.queue[0].at > 8000) {
-        this.queue = [];
-        this.emit('lost');
-      }
-      this.queue.push({ at: Date.now(), data: s });
-    }
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
   }
 
   audio(pcm) {
-    this.send({ type: 'input_audio_buffer.append', audio: Buffer.from(pcm).toString('base64') });
-    this.emit('seconds', pcm.byteLength / 48000);
+    const audio = Buffer.from(pcm).toString('base64'), seconds = pcm.byteLength / 48000;
+    let t = this.takes.at(-1);
+    if (!t || t.ended) this.takes.push((t = { sound: [], seconds: 0 }));
+    t.sound.push(audio);
+    t.seconds += seconds;
+    this.send({ type: 'input_audio_buffer.append', audio });
+    if (this.ws) this.emit('seconds', seconds); // what waits for a line is paid once it is sent
   }
 
   /** @param voiced how long the voice was heard, in ms */
@@ -354,11 +448,24 @@ class Transcriber extends EventEmitter {
     u.ended = Date.now();
     u.voiced = voiced;
     this.watch(u);
+    const t = this.takes.at(-1);
+    if (!t || t.ended) return;
+    Object.assign(t, { ended: u.ended, voiced, turn: u });
+    this.ws?.prod?.(1000);
+    if (this.down) this.emit('error', this.down); // they have said something, and nobody has heard it yet
+    t.timer = setTimeout(() => {
+      const why = this.down;
+      this.ws?.terminate?.();
+      this.giveUp();
+      if (!why) this.emit('error', new ApiError('That took OpenAI too long. Please say it again.', 'network'));
+    }, GIVE_UP_MS);
+    t.timer.unref?.();
   }
 
   /** A cough or a click, not speech. */
   discard() {
     this.send({ type: 'input_audio_buffer.clear' });
+    if (this.takes.length && !this.takes.at(-1).ended) this.takes.pop();
     const u = this.turns.find((x) => !x.ended);
     if (u) this.drop(u);
     this.emit('partial', '');
@@ -367,10 +474,16 @@ class Transcriber extends EventEmitter {
   stop() {
     this.wanted = false;
     clearTimeout(this.retry);
-    this.queue = [];
+    for (const x of this.takes) clearTimeout(x.timer);
+    this.takes = [];
+    this.down = null;
     this.reset();
     this.ws?.close();
     this.ws = null;
+  }
+
+  renew() {
+    this.ws?.terminate();
   }
 }
 
