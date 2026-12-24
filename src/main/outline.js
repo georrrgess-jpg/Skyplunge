@@ -92,12 +92,13 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
   const top = page ? page.y - page.h / 2 : -Infinity;
   const strip = browser ? all.filter((r) => r.type === 50019 && !r.front && r.y < top) : [];
   const headings = [], notes = [], spots = [];
-  let list = [], shutter = null;
+  let list = [], shutter = null, grey = []; // what is there but greyed out
   for (const r of all) {
     if (r.type === WORDS && !r.presses) {
       if (r.name) (r.heading ? headings : notes).push(r);
       continue;
     }
+    if (r.off && r.name && !r.dialog && r.type !== WINDOW && r.type !== PAGE) grey.push(r);
     if (r.off || r.dialog || r.type === WINDOW) continue;
     if (r.type === PAGE && (browser || !r.focused)) continue;
     if (r.type !== PAGE && (!PLAIN.has(r.type) || r.presses)) spots.push(r); // with or without a name, for aiming
@@ -148,7 +149,7 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
     for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
     return item;
   });
-  return { items, headings, notes, worth, cut, spots, shutter, scale };
+  return { items, headings, notes, worth, cut, spots, shutter, scale, grey };
 }
 
 const WEIGHTS = { [BUTTON]: 40, 50031: 40, 50002: 42, 50003: 45, [EDIT]: 60, [LINK]: 22, 50007: 20, 50011: 40, 50013: 42, 50015: 40, 50016: 45, 50019: 34, 50024: 20, 50029: 18, 50035: 8 };

@@ -35,11 +35,76 @@ function pullModifiers(tail) {
   return { mods, text };
 }
 
+const namesOf = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
 const unescapeText = (s) => s.replace(/\\(n|t|\\)/g, (_, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : '\\'));
 
-const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+(?:\S+\+)*\S+|enter|return|esc|escape|tab)$/i; // "press Home" and "press Delete" mean a button
+const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+(?:\S+\+)*\S+|enter|return|esc|escape|tab|f(?:[1-9]|1[0-2]))$/i; // "press Home" and "press Delete" mean a button
 
 const NUMBERED = /^\s*#(\d{1,3})(?=\s|$)/; // "click #14": number 14 in the last list of what is on screen
+
+// --- slips of the pen --------------------------------------------------------------------
+// A line that does not follow the book to the letter but can mean only one thing is taken for that. Turned down,
+// it would cost another call, and "key ctrl + s" would press ctrl and then type an s.
+const KEYS = {
+  control: 'ctrl', ctl: 'ctrl', option: 'alt', windows: 'win', super: 'win', meta: 'win', return: 'enter', escape: 'esc', del: 'delete', ins: 'insert', spacebar: 'space', bksp: 'backspace',
+  pgup: 'pageup', pgdn: 'pagedown', pgdown: 'pagedown', arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right', prtsc: 'printscreen', printscrn: 'printscreen',
+};
+const MOVES = /^(?:up|down|left|right|pageup|pagedown|backspace|delete)$/; // "key down 5" is five times, "key tab 5" may well be a 5 in the next box
+const MOST_TIMES = 50;
+
+/** "Ctrl + Shift + T", "ctrl-s", "page down", "down x3" as the keys that they are. */
+function combosOf(rest) {
+  const text = rest.trim().toLowerCase().replace(/(?:\\n)+$/, '')
+    .replace(/\s*\+\s*/g, '+').replace(/\+\+(?=\s|$)/g, '+plus')
+    .replace(/\b(ctrl|control|alt|shift|win|cmd)-(?=\S)/g, '$1+')
+    .replace(/\b(?:page|pg) ?(up|down)\b/g, 'page$1').replace(/\barrow (up|down|left|right)\b|\b(up|down|left|right) arrow\b/g, '$1$2')
+    .replace(/\bspace bar\b/g, 'space').replace(/\bback space\b/g, 'backspace').replace(/\bprint screen\b/g, 'printscreen').replace(/\bcaps lock\b/g, 'capslock')
+    .replace(/,(?=\s)|(?<=[^\s+]),$/g, '').replace(/\s+(?:and )?then\s+/g, ' ');
+  const combos = [], again = (n) => {
+    for (let i = 1; combos.length && i < Math.min(MOST_TIMES, n); i++) combos.push(combos.at(-1));
+  };
+  const words = text.split(/\s+/).filter((w) => w !== 'times');
+  for (const [i, w] of words.entries()) {
+    const times = /^(?:[x*×](\d+)|(\d+)[x×])$/.exec(w) || (i === 1 && words.length === 2 && MOVES.test(combos[0]?.join()) && /^()(\d{1,2})$/.exec(w));
+    if (times) {
+      again(Number(times[1] || times[2]));
+      continue;
+    }
+    const [, one, n] = /^(.+?)[*×](\d+)$/.exec(w) || [null, w];
+    const keys = one.split('+').filter(Boolean).map((k) => (Object.hasOwn(KEYS, k) ? KEYS[k] : k));
+    if (!keys.length) throw new Error('no key given');
+    if (keys.length > 1 && /^(?:cmd|command)$/.test(keys[0])) keys[0] = 'ctrl'; // a habit from the Mac
+    combos.push(keys);
+    if (n) again(Number(n));
+  }
+  if (!combos.length) throw new Error('no key given');
+  return combos;
+}
+
+/** "(100, 200) Save" and "x=100 y=200 Save" as "100 200 Save". */
+const barePlace = (rest) => rest.replace(/^\s*[([]?\s*(?:x\s*[=:]?\s*)?(-?\d+(?:\.\d+)?)\s*(?:[,;]\s*|\s+)(?:y\s*[=:]?\s*)?(-?\d+(?:\.\d+)?)(?:\s*[)\]])?[,:]?(?=\s|$)/i, '$1 $2');
+
+/** "scroll down", "scroll up 5", "scroll 640 400 down 3". Without a place, it is the middle of the window. */
+function scrollOf(rest) {
+  const [, place = '', way = '', n = '', more = ''] = /^\s*(-?\d+(?:\.\d+)?[\s,]+-?\d+(?:\.\d+)?[\s,]+)?(up|down|left|right)?\s*(-?\d+)?\s*(.*)$/i.exec(barePlace(rest));
+  if (!way && !n) return null;
+  if (!way && !place && /\d/.test(more)) return null; // two numbers: a place without an amount, or the other way round
+  const [x, y] = place ? place.split(/[\s,]+/).map(Number) : [null, null], back = /^(?:up|left)$/i.test(way);
+  const amount = (back ? -1 : 1) * (way ? Math.abs(Number(n || 5)) : Number(n));
+  return { x, y, amount, horizontal: /^(?:left|right)$/i.test(way) || /^h/i.test(more) };
+}
+
+/** Other names for a few commands, where the rest of the line leaves no doubt. */
+function otherName(op, rest) {
+  if (/^(?:goto|navigate|go|visit)$/.test(op) && /^(?:to\s+)?(?:https?:\/\/\S+|[\w-]+(?:\.[\w-]+)+(?:\/\S*)?)$/i.test(rest.trim())) return `open ${rest.trim().replace(/^to\s+/i, '')}`;
+  if (op === 'hover' && /^\s*[([]?\s*-?\d/.test(rest)) return `move ${rest}`;
+  if (op === 'sleep' && /^\s*\d/.test(rest)) return `wait ${rest}`;
+  if (/^(?:refresh|reload)$/.test(op) && !rest.trim()) return 'key f5';
+  if (op === 'back' && !rest.trim()) return 'key alt+left';
+  return null;
+}
+
+const NOWHERE = /^\s*(?:on )?(?:here|there|it|this|that|(?:the |this |that )?(?:button|link|icon|box|field|item|one))\s*[.!]?\s*$/i; // points at something without saying what
 
 const drawn = (tail) => {
   const { style, text } = pullStyle(tail);
@@ -62,25 +127,28 @@ function parseLine(raw) {
     case 'move': {
       const m = op !== 'move' && NUMBERED.exec(rest);
       if (m) return { op: 'press', id: Number(m[1]), names: [m[0].trim()], how: op };
-      const { nums, tail } = splitArgs(rest, 2);
+      const placed = barePlace(rest);
+      // "click Save": what is written on it will do.
+      if (op !== 'move' && /^\s*["'“]?\p{L}/u.test(placed) && !/^\s*[xy]\s*[=:]?\s*\d/i.test(placed) && !NOWHERE.test(placed)) return { op: 'press', names: namesOf(placed.replace(/^\s*on\s+(?=\S)/i, '')), how: op };
+      const { nums, tail } = splitArgs(placed, 2);
       const { mods, text } = pullModifiers(tail);
       return { op, x: nums[0], y: nums[1], mods, label: text.replace(/^["']|["']$/g, '') };
     }
     case 'drag': {
-      const { nums, tail } = splitArgs(rest, 4);
+      const { nums, tail } = splitArgs(rest.replace(/^([^a-z]*?\d)\s*(?:to|->|→)\s*(?=\d)/i, '$1 '), 4);
       return { op, x: nums[0], y: nums[1], x2: nums[2], y2: nums[3], label: tail };
     }
     case 'scroll': {
-      const { nums, tail } = splitArgs(rest, 3);
-      const horizontal = /^h/i.test(tail);
-      return { op, x: nums[0], y: nums[1], amount: Math.max(-50, Math.min(50, nums[2])), horizontal };
+      const how = scrollOf(rest);
+      if (!how) throw new Error('scroll needs X Y and how many notches, or a direction such as "scroll down 5"');
+      return { op, ...how, amount: Math.max(-50, Math.min(50, how.amount)) };
     }
     case 'type':
       if (!rest) throw new Error('nothing to type');
       return { op, text: unescapeText(rest) };
     case 'key':
       if (!rest.trim()) throw new Error('no key given');
-      return { op, combos: rest.trim().split(/\s+/).map((c) => c.toLowerCase().split('+').filter(Boolean)) };
+      return { op, combos: combosOf(rest) };
     case 'tab': {
       const name = rest.trim().replace(/^["']|["']$/g, '');
       const keys = { '': 'tab', next: 'ctrl+tab', previous: 'ctrl+shift+tab', last: 'ctrl+9', new: 'ctrl+t', close: 'ctrl+w', reopen: 'ctrl+shift+t' };
@@ -114,26 +182,31 @@ function parseLine(raw) {
       return { op, part: Math.max(1, Math.floor(Number(what)) || 1), selection: /^select/.test(what) };
     }
     case 'until': {
-      const names = rest.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
+      const names = namesOf(rest);
       if (!names.length) throw new Error('until needs the words to wait for');
       return { op, names: names.slice(0, 5) };
     }
     case 'file':
       if (!rest.trim()) throw new Error('file needs a name');
       return { op, name: rest.trim() };
-    case 'wait':
+    case 'wait': {
+      const [, n, unit = ''] = /^(?:for\s+)?(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?)?$/i.exec(rest.trim()) || [];
+      if (n) return { op, ms: Math.min(10000, Number(n) * (/^s/i.test(unit) ? 1000 : 1)) };
+      const words = /^(?:for|until)\s+(.+)$/i.exec(rest.trim());
+      if (words) return { op: 'until', names: namesOf(words[1]).slice(0, 5) };
       return { op, ms: Math.max(0, Math.min(10000, num(rest.trim() || '500'))) };
+    }
     case 'open':
     case 'focus':
       if (!rest.trim()) throw new Error(`nothing to ${op}`);
       return { op, target: rest.trim().replace(/^["']|["']$/g, '') };
     case 'press': {
-      const names = rest.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
+      const names = namesOf(rest);
       if (!names.length) throw new Error('press needs the name of a button');
       // "press enter" means the key.
       const m = names.length === 1 && /^(#?)(\d{1,3})$/.exec(NUMBERED.exec(rest)?.[0].trim() || names[0]);
       if (m) return { op, id: Number(m[2]), names: [m[0]], bare: !m[1] };
-      if (names.length === 1 && KEY_NAME.test(names[0])) return { op: 'key', combos: [names[0].toLowerCase().split('+')] };
+      if (names.length === 1 && KEY_NAME.test(names[0])) return { op: 'key', combos: combosOf(names[0]) };
       return { op, names: names.slice(0, 8) };
     }
     case 'plan': {
@@ -142,7 +215,7 @@ function parseLine(raw) {
       return { op, steps };
     }
     case 'step':
-      return { op, index: num(rest.trim().split(/\s/)[0]) };
+      return { op, index: num(rest.trim().split(/[\s:.]/)[0]) };
     case 'circle': {
       const { nums, tail } = splitArgs(rest, 3);
       return { op, x: nums[0], y: nums[1], r: nums[2], ...drawn(tail) };
@@ -207,6 +280,8 @@ function parseLine(raw) {
         const bare = trimmed.replace(/^(?:[-*•]|\d{1,2}[.)])\s+/, '').replace(/^`+([^`]+)`+$/, '$1').replace(/^([a-z]+):\s+/i, '$1 ');
         if (bare !== trimmed && (/^[a-z]/.test(bare) || /^(?:done|say|ask|confirm):\s/i.test(trimmed)) && isCommand(bare)) return parseLine(bare);
       }
+      const other = otherName(op, rest);
+      if (other) return parseLine(other);
       throw new Error(`unknown command "${op}"`);
   }
 }
@@ -243,6 +318,26 @@ function ofDiagram(line) {
   return ARROW.test(rest) && !SPEAKING.test(first);
 }
 
+const WRITES = /^\s*(?:else\s+)?(write|paste|fill)\s+\S/;
+const IN_CODE = /^(?:if|else|open|read|list|set|repeat|end|type|unless|text|line|box|note|step|wait|file|move|drag|tab|cell|key|style|clear|close|undo)$/; // as likely the first word of a line of code
+
+/**
+ * Whether a line after `write`, `paste` or `fill` goes on with that text. The book says \\n, but now and then
+ * a text comes on lines of its own. Taken for commands, all of it but its first line would be lost.
+ */
+function goesOn(line, writing) {
+  if (!line.trim() || /^\s/.test(line)) return true;
+  const [, first, rest] = /^(\S+)\s*([^]*)$/.exec(line), op = first.toLowerCase().replace(/^done[.!:]$/, 'done');
+  if (/^(?:say|done|ask|confirm)$/.test(op) && (first === op || first === first.toUpperCase() || spoken(op, rest.trim()))) return false;
+  if (!isCommand(first, first)) return true;
+  if (writing !== 'paste' || !IN_CODE.test(first)) return false;
+  try {
+    return !parseLine(line);
+  } catch {
+    return true;
+  }
+}
+
 // Turns streamed text into complete lines.
 class LineStream {
   /** @param onLong told once when a long piece of writing has begun */
@@ -269,8 +364,10 @@ class LineStream {
     while ((i = this.buffer.indexOf('\n')) >= 0) {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i + 1);
-      this.give(line);
+      this.take(line);
     }
+    // The first word of the next line tells whether the text is over.
+    if (this.held && /^\S+\s/.test(this.buffer) && !(this.writing === 'paste' && IN_CODE.test(/^\S+/.exec(this.buffer)[0])) && !goesOn(this.buffer, this.writing)) this.release();
     if (this.onLong && this.buffer.length > 60) {
       const m = /^(write|fill|paste) /.exec(this.buffer);
       if (m && this.told !== m[1]) this.onLong((this.told = m[1]));
@@ -281,8 +378,33 @@ class LineStream {
   end() {
     const line = this.buffer;
     this.buffer = '';
-    if (line.trim()) this.give(line);
+    if (line.trim()) this.take(line);
+    this.release();
     this.close();
+  }
+
+  /** Keeps a piece of writing until it is certain that no more of it follows. */
+  take(line) {
+    if (this.held && goesOn(line, this.writing)) {
+      if (!line.trim()) this.gap += '\\n';
+      else if (!/^\s*```/.test(line)) {
+        this.held += `${this.gap}\\n${line.replace(/\r$/, '')}`;
+        this.gap = '';
+      }
+      return;
+    }
+    this.release();
+    const writes = !this.drawing && WRITES.exec(line);
+    if (!writes) return this.give(line);
+    this.held = line.replace(/\r$/, '');
+    this.writing = writes[1];
+    this.gap = ''; // empty lines, which only count when more text follows
+  }
+
+  release() {
+    const { held } = this;
+    this.held = '';
+    if (held) this.give(held);
   }
 
   /** The lines under a diagram are its content, whatever they look like; the end of it is said aloud. */

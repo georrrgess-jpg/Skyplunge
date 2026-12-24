@@ -81,6 +81,8 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
     if (Date.now() >= end) break;
     await sleep(90);
   }
+  const grey = list?.grey?.length && pick(list.grey, names, { exact: true, types });
+  if (grey) throw missing(`"${short((grey.item || grey.many[0]).name, 60)}" is there but greyed out, so a click does nothing: something has to be filled in, ticked or chosen first, or it is still busy`, { waited: true });
   const close = list ? nearby(types ? list.items.filter((r) => types.has(r.type)) : list.items, names) : [];
   if (close.length) uia.numbered = list;
   throw missing(`nothing called ${quoted(names)} was found by name${close.length ? `; there is ${numbered(close)}. Press one of those by its number, or click it by its position instead` : '; click it by its position instead'}`);

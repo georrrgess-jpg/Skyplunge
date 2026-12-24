@@ -63,8 +63,20 @@ class Clip {
     await this.borrow();
     this.mine = text;
     this.heldUntil = Date.now() + HOLD_MS;
-    if (!html) return this.clipboard.writeText(text);
-    await this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    await this.sure(text, () => (!html ? this.clipboard.writeText(text) : this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])));
+    this.heldUntil = Date.now() + HOLD_MS;
+  }
+
+  /** Another program may be holding the clipboard just now. Pasted all the same, what the user had copied would end up in the document. */
+  async sure(text, write) {
+    const same = (t) => String(t ?? '').replace(/\s+/g, '') === text.replace(/\s+/g, '');
+    for (const wait of [30, 80, 160, 0]) {
+      const wrote = await Promise.resolve(write()).then(() => true, () => false);
+      if (wrote && same(await this.clipboard.readText().catch(() => ''))) return;
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+    }
+    this.heldUntil = 0;
+    throw Object.assign(new Error('another program is holding the clipboard, so nothing was pasted; try once more or use type'), { missing: true });
   }
 
   /** Puts a picture there for a moment; giveBack() brings back what was there. */
