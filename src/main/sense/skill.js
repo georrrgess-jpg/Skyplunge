@@ -73,6 +73,7 @@ class SenseSkill {
 
   // ------------------------------------------------------------------ what was said ---
   match(text, about = {}) {
+    if (MORE_TIME.test(text) && this.tasks()?.skill.ticking?.()) return null; // the timer that runs, not another one
     const real = 'spoken' in about;
     if (!this.cards() || (real && !this.own())) return null;
     const found = this.find(text, about);
@@ -583,5 +584,8 @@ function learnt(all, words, thing) {
   next[words] = thing;
   return Object.fromEntries(Object.entries(next).slice(-MOST_LEARNT));
 }
+
+/** "Another two minutes", "five more minutes" */
+const MORE_TIME = /^(?:(?:and|give (?:me|it)|just|add|oh|make (?:it|that)) )*(?:another \S+(?: \S+)?|\S+(?: \S+)? more|\S+ extra) (?:seconds?|minutes?|mins?|hours?)(?: more| please)*[.!?\s]*$/i;
 
 module.exports = { SenseSkill, learnt, HERE };

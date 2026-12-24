@@ -85,6 +85,12 @@ class TaskSkill {
     return null;
   }
 
+  /** Whether the timer they have just spoken of is still running. */
+  ticking() {
+    const [id] = this.context().recent, t = id && this.list.get(id);
+    return !!t?.on && t.when?.type === 'timer';
+  }
+
   /** "Cancel that", straight after a reminder was made, is about the reminder. */
   letGo() {
     const t = this.fresh(this.touched, 60e3);
@@ -308,10 +314,10 @@ class TaskSkill {
       this.panel?.show(ids);
       return this.ask(`Delete all ${ids.length}?`, { ask: 'sure', intent: { act: 'remove', ids } });
     }
-    const names = this.names(ids);
+    const names = this.names(ids), bare = ids.length === 1 && this.list.get(ids[0]).when?.type === 'timer' && this.list.get(ids[0]).title === 'Timer';
     this.runner?.quiet(ids);
     this.gone(this.list.remove(...ids));
-    return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : `Deleted ${names}.` };
+    return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : bare ? 'Timer cancelled.' : `Deleted ${names}.` };
   }
 
   /** The panel shows for five seconds what has gone, with its undo. */

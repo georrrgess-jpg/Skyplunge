@@ -45,6 +45,9 @@ const care = { now: 'now', certain: 'certain' };
 function understand(raw, c) {
   const text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
   if (!text || text.length > 400) return null;
+  // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
+  const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
+  if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
   return (
     answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || manage(text, c) || later(text, c) || null
   );
@@ -446,6 +449,9 @@ function manage(text, c) {
   if (m && (m[2] || !/^(?:take|cross|strike)/i.test(t))) return act('remove', m[1], {}, m[2] ? 'named' : 'strict');
 
   // --- longer, sooner, another time
+  m = c.recent?.length === 1 && kindOf(c.list.get(c.recent[0])) === 'timer' && /^(?:(?:and|give (?:me|it)|just|add|make (?:it|that)) )*(?:another (.+)|(.+?) (?:more|extra) (\w+))$/i.exec(t);
+  const extra = m && readSpan(m[1] || `${m[2]} ${m[3]}`);
+  if (extra?.ms) return { act: 'shift', ids: c.recent, ms: extra.ms, care: care.certain };
   m = /^(?:add|give me|put) (?:another )?(.+?) (?:to|on|onto) (?:the |my )?((?:.+ )?timer)$/i.exec(t);
   const span = m && readSpan(m[1].replace(/ more\b/, ''));
   if (span?.ms) return act('shift', m[2], { ms: span.ms });
@@ -499,7 +505,7 @@ function panel(text, c) {
   if (/^(?:pin|keep) (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list|reminders)(?: (?:panel|list|window))?(?: open| there| on (?:the|my) screen)?$/.test(t)) return { act: 'pin', on: true, care: care.now };
   if (/^unpin (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list)(?: (?:panel|list|window))?$/.test(t)) return { act: 'pin', on: false, care: care.now };
   // Nothing is running, and saying so takes no model and no look at the screen.
-  if (!c.busy && !c.list.open().some((x) => kindOf(x) === 'timer') && !c.ringing.length && (/^(?:cancel|stop|pause|end|kill|turn off|switch off|resume|unpause|restart|reset|delete|remove) (?:the|my|that) timer$/.test(t) || /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)? (?:(?:left|remaining) )?(?:on|in|for) (?:the|my) timer|how long (?:till|until|before) (?:the|my) timer (?:goes off|ends|is (?:up|done))|is (?:the|my) timer (?:still )?(?:running|on|going)(?: still)?|(?:check|how's) (?:the|my) timer)$/.test(t))) return { act: 'noTimer', care: care.now };
+  if (!c.busy && !c.list.open().some((x) => kindOf(x) === 'timer') && !c.ringing.length && (/^(?:cancel|stop|pause|end|kill|turn off|switch off|resume|unpause|restart|reset|delete|remove) (?:the|my|that) timer$/.test(t) || /^(?:how much longer(?: (?:is )?left)?(?: (?:on|for) (?:the|my) timer)?|how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)? (?:(?:left|remaining) )?(?:on|in|for) (?:the|my) timer|how long (?:till|until|before) (?:the|my) timer (?:goes off|ends|is (?:up|done))|is (?:the|my) timer (?:still )?(?:running|on|going)(?: still)?|(?:check|how's) (?:the|my) timer)$/.test(t))) return { act: 'noTimer', care: care.now };
   if (c.list.open().some((x) => kindOf(x) === 'timer') && /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)?(?: (?:is )?(?:left|remaining))?(?: (?:on|in|for|with) (?:the|my) (?:.+ )?timer)?|(?:check|how's|how is) (?:the|my) (?:.+ )?timer(?: doing)?|is (?:the|my) (?:.+ )?timer (?:still )?(?:running|on|going)(?: still)?|how long (?:till|until|before) (?:the|my) (?:.+ )?timer (?:goes off|ends|is (?:up|done))|what's (?:left )?on (?:the|my) timer|time left)$/.test(t)) return { act: 'left', care: care.now };
   return null;
 }

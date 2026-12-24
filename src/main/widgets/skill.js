@@ -127,11 +127,16 @@ class WidgetSkill {
     this.touch(id);
     return done ? 'All ticked.' : `${cap(this.name(w))} starts afresh.`;
   }
+  do_read({ id }) {
+    const left = this.store.get(id).data.items.filter((i) => !i.done).map((i) => i.text);
+    this.touch(id);
+    return left.length ? `${say(left, 12)}.` : 'There is nothing on it yet.';
+  }
   do_drop({ id, items }) {
     const names = this.store.get(id).data.items.filter((i) => items.includes(i.id)).map((i) => i.text);
     this.store.drop(id, items);
     this.touch(id);
-    return `${say(names)} ${names.length > 1 ? 'are' : 'is'} off the list.`;
+    return `Took ${say(names)} off the list.`;
   }
   do_sweep({ id }) {
     const w = this.store.get(id), done = w.data.items.filter((i) => i.done);
