@@ -162,4 +162,4 @@ async function put(agent, content, signal, shot = null) {
   return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
 }
 
-module.exports = { worth, worthBefore, proven, told, gist, verdict, question, look, MOST, BRIEF };
+module.exports = { LOOKS, DRAWN, worth, worthBefore, proven, told, gist, verdict, question, look, MOST, BRIEF };

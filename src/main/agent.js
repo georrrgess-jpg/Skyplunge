@@ -25,6 +25,7 @@ const { Lessons } = require('./lessons');
 const { clearTheWay } = require('./way');
 const { leftOut, startsElsewhere, unsaid } = require('./asked');
 const check = require('./check');
+const worded = require('./worded');
 const aftermath = require('./aftermath');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
@@ -432,6 +433,7 @@ class Agent extends EventEmitter {
     this.guided = new Set(); // the guides and notes the model has
     this.shown = null; // the screen as the pictures it was given show it
     this.blind = false; // the screen in front is one that it was given no picture of
+    this.worded = 0; // times in a row that it got a new window in words, see worded.js
     this.partly = 0; // times in a row that it got less than a full picture
     this.parts = null; // the ones it was given last, if it was that
     this.chain = null; // what this conversation was begun with: { model, effort, thinking, custom, ttl, held }
@@ -489,6 +491,7 @@ class Agent extends EventEmitter {
     this.lastActs = [];
     this.pushes = 0;
     this.byWords = false; // its last command had something read or listed
+    this.named = false; // its last commands went by names and keys alone
     this.tried = 0;
     this.refused = false;
     this.checked = answers; // reminded of unfinished stages; the answer may have changed the plan
@@ -862,7 +865,11 @@ class Agent extends EventEmitter {
     }
     const view = await this.view(shot);
     const costs = view.kind === 'full' ? imageTokens(shot.w, shot.h) : view.tokens || 0;
-    if (!this.byWords || wants || texts.length || !this.previousId || costs < SMALL_VIEW) return view;
+    if (wants || texts.length || !this.previousId || costs < SMALL_VIEW) return view;
+    if (!this.byWords) {
+      const words = view.kind === 'full' && this.shown && this.named && this.worded < worded.IN_A_ROW ? await worded.inWords(this, shot) : '';
+      return words ? { kind: 'none', words: true, items: [{ type: 'input_text', text: words }] } : view;
+    }
     return { kind: 'none', items: [{ type: 'input_text', text: '[No picture this time, as you went by the words. Press by name, or `look` first.]' }] };
   }
 
@@ -1205,6 +1212,7 @@ class Agent extends EventEmitter {
     this.outside.hear(this.lastReport);
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
+    this.named = !batch.stopped && worded.byName(batch.lines);
     this.byWords = (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
     if (this.repeats(batch)) {
@@ -1269,6 +1277,7 @@ class Agent extends EventEmitter {
   /** Keeps track of what the model has seen, and of what it did not cost. */
   noteShown(view, shot) {
     const { saved } = this.thrift.ledger;
+    this.worded = view.words ? this.worded + 1 : 0;
     if (view.kind === 'none') return void saved.pictures++; // what it knows of the screen is what it knew before
     if (view.kind === 'same') saved.pictures++;
     if (view.kind === 'part') saved.parts++;
