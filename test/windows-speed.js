@@ -135,11 +135,14 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       await going;
       await sleep(600);
       const stopped = count() - start;
+      const { parked } = agent, w = agent.front();
+      const why = parked ? { part: parked.part, line: parked.line, same: w?.id === parked.place?.id, was: parked.place?.title, is: w?.title, idle: Math.round(input.userIdleFor()), since: Date.now() - parked.time, latest: talk.jobs.paused === parked } : 'nothing is paused';
       calls.length = 0;
       await talk.submit('Carry on.');
       while (agent.running) await sleep(5);
       await sleep(400);
       console.log(`note  CARRY ON ${count() - start} of 10 landed, stopped after ${stopped}, ${calls.length} turns (0 unless somebody touched the mouse)`);
+      if (calls.length) console.log(`note  he asked the model because of ${JSON.stringify(why)}`);
     }
   } catch (e) {
     console.log(`note  speed test failed: ${e.stack}`);
