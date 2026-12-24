@@ -92,7 +92,7 @@ test('an uh-huh does not stop him, real words do, and the rest of it is not play
   assert.ok(r.voice.talking());
   const began = Date.now();
   await r.speak('Okay but what about the light');
-  assert.ok(r.player.silencedAt, 'cut off');
+  await r.until(() => r.player.silencedAt, 'cut off');
   assert.ok(r.player.silencedAt - began < 1100, `after ${r.player.silencedAt - began} ms`);
   assert.ok(!r.player.log.some((a) => a.at > r.player.silencedAt + 5 && a.at < began + 900), 'late sound is dropped');
 });

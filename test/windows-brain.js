@@ -89,7 +89,7 @@ module.exports = async ({ app, settings, input, uia, eyes, socket, agent, talk, 
 
     ms = await run('finish the work on this page', 'press Finish the lot\nelse key f9\nexpect finished\npress Close the day\nread for price\n', 'done ok\n');
     check('the other way is taken without asking', /finished/.test(front()), `${ms} ms, ${front()}`);
-    check('a button that comes two seconds late is pressed', /closed/.test(front()), front());
+    check('a button that comes two seconds late is pressed', await until(() => /closed/.test(front()), 1500), `${front()}, ${told.at(-1).slice(-500)}`); // the title follows the press a moment later
     check('only the lines asked for are read', /Price: \$219/.test(told.at(-1)) && told.at(-1).length < 2500, `${told.at(-1).length} letters`);
     check('no large picture is sent after reading', pictures.at(-1) < 80, `${pictures.join(' and ')} kB`);
   } catch (e) {
