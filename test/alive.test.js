@@ -172,7 +172,7 @@ test('what OpenAI refuses is said in words that help', () => {
   assert.deepEqual([friendly(503, '', 'x').code, friendly(0, 'server_error', 'x').code], ['busy', 'busy']);
   assert.match(friendly(503, '', 'OpenAI refused the connection (503).').message, /trouble of its own/);
   assert.match(friendly(0, 'model_not_found', 'The model `x` does not exist').message, /^Your OpenAI account can’t use a model/);
-  assert.match(friendly(429, 'insufficient_quota', 'x').message, /platform\.openai\.com/);
+  assert.match(friendly(429, 'insufficient_quota', 'x').message, /out of credit/); // the button beside it leads to the page
 });
 
 test('settings that cannot be read come back from the copy, and one odd value does not spoil the rest', async (t) => {

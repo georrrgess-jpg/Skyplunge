@@ -12,7 +12,7 @@ const MINUTE = 60e3, HOUR = 60 * MINUTE;
 const KEPT = { '30m': 28 * MINUTE, '12h': 11.8 * HOUR }; // how long the cache lasts, less a margin
 const LEAST_CACHED = 1024; // OpenAI keeps nothing shorter
 const TELLING = 512; // tokens; whether fewer than these were found in the cache proves nothing
-const NOT_ITS_FAULT = new Set(['auth', 'quota', 'rate', 'network', 'aborted', 'incomplete', 'previous_response_not_found']); // errors that say nothing about what was sent
+const NOT_ITS_FAULT = new Set(['auth', 'quota', 'rate', 'busy', 'network', 'aborted', 'incomplete', 'previous_response_not_found']); // errors that say nothing about what was sent
 
 // When to start on a clean page. Every step reads the page so far at 0.05 of the
 // price; a clean page has to be shown the screen, the gist and the guides again.

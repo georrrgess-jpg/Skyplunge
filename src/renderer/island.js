@@ -32,7 +32,7 @@ const REST = {
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
   error: () => (wrong === 'network' && !navigator.onLine ? 'No internet' : WRONG[wrong]) || 'Something went wrong',
 };
-const WRONG = { network: 'Can’t reach OpenAI', quota: 'Out of credit', auth: 'That key didn’t work', rate: 'OpenAI is busy' };
+const WRONG = { network: 'Can’t reach OpenAI', quota: 'Out of credit', auth: 'That key didn’t work', rate: 'OpenAI is busy', busy: 'OpenAI is busy' };
 const IDEAS = ['What’s the weather?', 'Start my day', 'Make a shopping list', 'Start a stopwatch', 'What’s on my screen?', 'Draw me a cat', 'Open YouTube', 'Take a screenshot', 'Tell me a joke', 'What can you do?', 'Turn up the volume', 'Summarize this page'];
 const BUSY = new Set(['thinking', 'acting', 'drawing', 'yielding', 'watching', 'asking', 'soon']);
 
