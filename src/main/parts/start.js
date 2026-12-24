@@ -208,7 +208,7 @@ module.exports = (ctx) => {
   const helps = ({ code, by }) => {
     if (code === 'auth') return [{ label: 'Open Settings', send: 'island:settings' }];
     if (code === 'quota') return [{ label: 'Add credit', send: 'island:open', data: CREDIT }];
-    return !by && last && (['network', 'rate', 'timeout', 'incomplete'].includes(code) || /^(?:5\d\d|server_error)$/.test(code)) ? [{ label: 'Try again', send: 'island:again', data: last }] : [];
+    return !by && last && (['network', 'rate', 'busy', 'timeout', 'incomplete'].includes(code) || /^(?:5\d\d|server_error)$/.test(code)) ? [{ label: 'Try again', send: 'island:again', data: last }] : [];
   };
   let made = null;
   const aboutFile = (file) => [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }];
