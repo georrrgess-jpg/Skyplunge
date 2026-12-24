@@ -690,7 +690,7 @@
     ["Zoom call at three.","model"],
     ["Join the Zoom meeting.","model"],
     ["Zoom in on the left corner of the picture.","model"],
-    ["Lock the computer.","model"],
+    ["Lock the computer.","lock"],
     ["Shut down the computer.","model"],
     ["Restart my PC.","model"],
     ["Log me out.","model"],
