@@ -233,9 +233,10 @@ function mind(scene, lines, head, problems) {
     paint(k, 1);
   });
   // The height that each branch takes decides which side it goes to.
+  const signs = root.kids.map((k) => k.icon || guessIcon(k.label)), alike = signs.length > 2 && new Set(signs).size === 1; // the same picture on each says nothing
   const size = (n) => {
     const one = n.d === 1;
-    n.icon ||= one ? guessIcon(n.label) : null;
+    n.icon ||= one && !alike ? guessIcon(n.label) : null;
     n.m = wrap(n.label, { max: one ? 160 : 170, grow: 240, size: one ? 15.5 : 14, weight: one ? 800 : 650, lines: 4 });
     n.s = n.sub ? wrap(n.sub, { max: 170, grow: 220, size: 12, weight: 600, lines: 3 }) : null;
     n.bw = Math.max(n.m.w, n.s?.w || 0) + (one ? 30 + (n.icon ? 27 : 0) : 8);

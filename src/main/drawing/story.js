@@ -116,7 +116,7 @@ class Story {
     }
     if (!drawn) this.shared(scene, i, seed);
     const body = scene.items.splice(0), hue = i % 8;
-    scenery(scene, { w: W, h: H, seed, i });
+    scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
     const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 28, weight: 850, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
     if (n) scene.item('number', { x: EDGE + 19, y: 52, enter: 'pop' }, numeral(scene, n, hue));

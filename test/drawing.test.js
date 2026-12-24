@@ -533,3 +533,9 @@ test('a chart says the numbers it was given, however small, missing or incomplet
   const board = words('kpi: Week', ['Revenue: 1234567 (+12%)', 'Visitors: 38k, +0%']);
   assert.ok(board.said.includes('1,234,567') && board.said.includes('12%') && board.said.includes('0%'), board.said.join());
 });
+
+test('the scenery of a topic keeps away from words', () => {
+  const made = draw('steps Make bread', 'Mix: flour, water, salt and yeast\nKnead: ten minutes\nRise: one hour somewhere warm\nBake: 30 minutes at 220 degrees'), back = made.scene.items.find((it) => it.id === 'back');
+  const lowest = Math.max(...wordsOf(made).map((w) => w.y + w.h)), cloth = back.els.filter((e) => e.t === 'rect');
+  assert.ok(cloth.length && cloth.every((e) => e.y >= lowest), 'the tablecloth lies below the last word');
+});

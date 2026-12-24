@@ -78,7 +78,8 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
   if (world !== 'neutral') {
     const count = scene.items.length;
-    scenery(scene, { w: page.w, h: page.h, seed: hash(h.title), i: 0 });
+    page.h += 34; // the ground that it stands on
+    scenery(scene, { w: page.w, h: page.h, seed: hash(h.title), i: 0, over: page.items });
     page.items.unshift(...scene.items.splice(count));
   }
   return { scene: page, svg: toSvg(page), title: h.title, kind, problems, way: drawn.right };
