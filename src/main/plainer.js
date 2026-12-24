@@ -16,7 +16,7 @@ const FRONT = new RegExp(`^(?:${[
   "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)", 'sorry to (?:bother|trouble|interrupt|disturb) you(?: again)?(?: but)?',
   "(?:i(?:'m| am| was)? (?:just )?(?:hoping|wondering|thinking)(?: that| if| whether)*(?: maybe)? you (?:could|can|would|might)(?: be able to)?)", 'is there any (?:way|chance)(?: that)? you (?:could|can)',
   "(?:please )?(?:could|can|would|will) (?:you|u|ya)(?: (?:please|kindly|maybe|possibly|just|like|perhaps|quickly))*(?: (?:be able to|be so kind(?: as)? to|be so kind and|to))?", 'you (?:please|could|can)', '(?:please )?be so kind(?: as)?(?: to| and)', 'please (?:to|you)', 'please', 'kindly', 'quickly', 'real quick', 'just', 'maybe', 'like',
-  "(?:what )?i(?:'d| would)? (?:want|need|like|wish)(?: is)?(?: for)?(?: that)? you(?: to)?(?: do is(?: to)?)?", "i(?:'d| would)? (?:want|wish|like)(?: is)? to(?= (?:open|close|see|hear|go|have|know|play|set|start|stop|turn|watch|check|listen|use)\\b)", 'time to',
+  "(?:what )?i(?:'d| would)? (?:want|need|like|wish)(?: is)?(?: for)?(?: that)? you(?: to)?(?: do is(?: to)?)?", "i(?:'d| would)? (?:want|wish|like)(?: is)? to(?= (?:open|close|see|hear|go|have|know|play|set|start|stop|turn|watch|check|listen|use)\\b)", 'time to', '(?:may|can|could) i (?:please|just)',
 ].join('|')})[\\s,.:!-]+`, 'i');
 const BACK = new RegExp(`[\\s,.!-]+(?:${[
   `(?:and |ok )?(?:please|pls|plz|thanks|thank you|thankyou|cheers|ta)(?: (?:very much|so much|a lot|a bunch|a million))?`, NAME, 'sir', "ma'?am", 'madam', 'innit', 'yeah', 'will you', 'would you', 'could you', 'can you', "won't you", "if you (?:would|could|can|please|don't mind|wouldn't mind|like)",
@@ -50,7 +50,7 @@ const USUAL = [
   [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) on (?:the |my )?${THING}$`, 'iu'), (m) => `open ${m[1]}`],
   [new RegExp(`^(?:i(?:'d| would)? (?:need|want|like|could do with|could use|fancy)|(?:can|could|may) (?:i|we) (?:have|get)|give me|get me|let me have)(?: up)? (the |my |a |to (?:use|get on|go on|be on|get to|get into|watch|check|see|look at) (?:the |my )?)?${THING}(?: (app|program|programme|website))?$`, 'iu'), (m) => (!m[1] && !m[3] && EVERYDAY.test(m[2]) ? null : `open ${m[2]}`)],
   [new RegExp(`^(?:let me|let's|can i|i want to) (?:have a look|take a look|look|get|go) (?:at|on(?:to)?|to) (?:the |my )?${THING}$`, 'iu'), (m) => `go to ${m[1]}`],
-  [new RegExp(`^where(?:'s| is| has) (?:my |the )?${THING}(?: window| gone| window gone)$`, 'iu'), (m) => `switch to ${m[1]}`],
+  [new RegExp(`^where(?:'s| is| has) (?:my |the )?${THING} window(?: gone)?$`, 'iu'), (m) => `switch to ${m[1]}`],
   [/^(?:i )?(?:want|need|would like|like)(?: to)? (?:see|know|check) (the weather|the time|my (?:tasks|list|calendar|e-?mails?|mail))\b(.*)$/i, (m) => `show me ${m[1]}${m[2]}`],
   [/^(?:show|tell|give|read) me (the weather|the forecast)\b(.*)$/i, (m) => `what's ${m[1]}${m[2]}`],
   // In a browser that is the page, not all of their tabs.
@@ -66,6 +66,14 @@ const USUAL = [
   [/^make the (?:text|writing|letters|words|font) (?:on (?:this|the) (?:page|website|site) )?(bigger|larger|smaller)(?: on (?:this|the) (?:page|website|site))$/i, (m) => `zoom ${/small/i.test(m[1]) ? 'out' : 'in'}`],
   [/^(?:keep|carry on|continue|go on) scrolling$/i, () => 'scroll down'],
   [/^(?:carry on|keep|continue|go on|resume) playing(?: (?:it|the music|that))?$/i, () => 'resume the music'],
+  [/^close (.+) down$/i, (m) => `close ${m[1]}`],
+  [/^(?:stop|quit) playing(?: (?:it|that|the music|this))?$/i, () => 'pause the music'],
+  [/^search (?:on|in) (youtube|google|amazon|ebay|wikipedia|reddit) (?:for )?(.+)$/i, (m) => `search ${m[1]} for ${m[2]}`],
+  [/^(?:have a look|have a browse|look around) on (youtube|google|amazon|ebay|wikipedia|reddit) for (.+)$/i, (m) => `search ${m[1]} for ${m[2]}`],
+  [/^(?:type|put|stick) (?!(?:it|this|that)\b)(.+) in(?:to)? (google|youtube)$/i, (m) => `search ${m[2]} for ${m[1]}`],
+  [/^today's date$/i, () => "what's today's date"],
+  [/^what date is (?:it )?(next .+|this .+)$/i, (m) => `what's the date ${m[1]}`],
+  [/^(.*\bto )([\w-]+)[\s,.]+(?:(?:no|actually|wait|sorry|i mean)[\s,.]+)+(?:make (?:it|that) )?([\w-]+)$/i, (m) => (/\d|^(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred)/i.test(m[3]) ? `${m[1]}${m[3]}` : null)],
   [/^mute it$/i, () => 'mute'],
   // Google Maps knows which one is near them.
   [/^(?:(?:get|give|show|find) me )?directions to the ((?:nearest |closest )?(?:airport|(?:train |bus |railway |petrol |gas |police )?station|beach|hospital|supermarket|pharmacy|chemist|post office|bank|cinema|city cent(?:er|re)|town cent(?:er|re))\b.*)$/i, (m) => `directions to ${m[1]}`],
@@ -80,7 +88,9 @@ const USUAL = [
   [/^(put|stick|chuck|pop|add|get) (.+) on (?:the |my )?(?:shopping |grocery )?list$/i, (m) => `add ${m[2]} to the list`],
   [/^(?:put|stick|chuck|pop|add) (?!(?:it|this|that|these|those|them|the)\b)(.+) on the list$/i, (m) => `add ${m[1]} to my list`],
   [/^(?:and|also|oh and|plus) (?:some )?(?!(?:then|now|the|in|on|at|for|what|how|if|so)\b)([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
-  [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:tomorrow|today|tonight|next|on|at|in|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*)$/i, (m) => `make it ${m[1]}`],
+  [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:tomorrow|today|tonight|next|on|at|in|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half past \w+|quarter (?:past|to) \w+)$).*)$/i, (m) => `make it ${m[1]}`],
+  [/^((?:on |at |in |next |this )?[\w: ]{3,25}) instead$/i, (m) => `make it ${m[1]}`],
+  [/^(?:i(?:'ve| have)? got|i have|there's|there is) (.+?)[\s,.]+(?:so |can you |could you |please )*remind me(?: (?:about|of) (?:it|that))?$/i, (m) => `remind me about ${m[1]}`],
   [/^(?:cross|scratch|strike|tick) (?:the )?(.+?) off(?: (?:the|my) list)?$/i, (m) => `tick off ${m[1]}`],
   [/^i(?:'ve| have)? (?:just |already )?(?:(?:bought|picked up) (?:the |my |some )?(.+)|(?:done|finished) (?:the |my )?(.+) one)$/i, (m) => `tick off ${m[1] || m[2]}`],
   [/^what(?:'ve| have| do)? i (?:got|have|need) to do( today| tomorrow| this week)?$|^what(?:'s| is) on (?:for )?(?:my list )?( today)$/i, (m) => `what's on my list${m[1] || m[2] || ''}`],

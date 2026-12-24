@@ -96,6 +96,25 @@ test('a row without commas is several things, and what belongs together stays to
   assert.deepEqual(things('chicken soup'), ['Chicken soup']);
 });
 
+test('what he says is put the way one would say it', { timeout: 60000 }, async (t) => {
+  const { phrase } = require('../src/main/session');
+  assert.equal(phrase(['Opened Discord', 'Opened Spotify']), 'Opened Discord and Spotify');
+  assert.equal(phrase(['Switched to chrome', 'Moved it to the left']), 'Switched to Chrome and moved it to the left');
+  assert.equal(phrase(['Searched youtube for “cats”']), 'Searched YouTube for “cats”');
+  const { toYou } = require('../src/main/memory/facts');
+  assert.equal(toYou("my sister's birthday is the 4th of march"), "your sister's birthday is the 4th of March");
+  const { out } = await all(t, ['remind me to call mum at five no at six']);
+  assert.match(out[0].said, /at 6 PM to call mum\.$/);
+});
+
+test('"another two minutes" is for the timer that runs', { timeout: 60000 }, async (t) => {
+  const { out } = await all(t, ['set a timer for five minutes', 'another two minutes', 'cancel it']);
+  assert.match(out[1].said, /7 minutes left/);
+  assert.equal(out[2].said, 'Timer cancelled.');
+  const { out: [none] } = await all(t, ['kill the timer']);
+  assert.match(none.said, /no timer running/);
+});
+
 test('the battery, as Windows tells it', () => {
   const raw = (mains, flag, level, left) => { const b = Buffer.alloc(12); b[0] = mains; b[1] = flag; b[2] = level; b.writeInt32LE(left, 4); return b; };
   assert.deepEqual(power(raw(0, 1, 63, 7200)), { level: 63, charging: false, minutes: 120 });

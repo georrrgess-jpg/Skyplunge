@@ -1126,8 +1126,19 @@ function zoomTo(level, exe) {
 }
 
 /** "Took a screenshot", "Pasted it" to "Took a screenshot and pasted it" */
+// Names come out of a transcript in small letters.
+const NAMES = { youtube: 'YouTube', ebay: 'eBay', powerpoint: 'PowerPoint', 'google maps': 'Google Maps', 'google images': 'Google Images', onenote: 'OneNote', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', tiktok: 'TikTok', 'vs code': 'VS Code' };
+const NAMED = /^((?:Switch|Search|Clos)(?:ed|ing) (?:to )?(?:the )?)(youtube|google maps|google images|google|amazon|ebay|reddit|wikipedia|netflix|gmail|facebook|instagram|twitter|whatsapp|linkedin|tiktok|chrome|edge|firefox|brave|word|excel|powerpoint|outlook|onenote|teams|slack|spotify|discord|steam|notepad|zoom|vs code)\b/;
 function phrase(parts) {
-  const text = parts.map((s, i) => (i ? s.charAt(0).toLowerCase() + s.slice(1) : s));
+  const all = [];
+  for (const s of parts.map((p) => String(p).replace(NAMED, (_, verb, name) => `${verb}${NAMES[name] || name.charAt(0).toUpperCase() + name.slice(1)}`))) {
+    // "Opened Discord and Spotify", not "Opened Discord and opened Spotify"
+    const verb = /^(?:Open|Clos)(?:ed|ing) (?!a\b|the\b|your\b)(?=[^,“]+$)/.exec(s)?.[0], last = all.at(-1);
+    if (verb && last?.verb === verb) last.of.push(s.slice(verb.length));
+    else all.push({ verb, of: [s.slice(verb?.length || 0)] });
+  }
+  const list = (of) => (of.length < 3 ? of.join(' and ') : `${of.slice(0, -1).join(', ')} and ${of.at(-1)}`);
+  const text = all.map((x) => (x.verb || '') + list(x.of)).map((s, i) => (i ? s.charAt(0).toLowerCase() + s.slice(1) : s));
   return text.length < 3 ? text.join(' and ') : `${text.slice(0, -1).join(', ')} and ${text.at(-1)}`;
 }
 
