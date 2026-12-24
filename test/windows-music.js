@@ -26,7 +26,7 @@ const LISTS = `<!doctype html><title>Gym - playlist - Spotify</title><style>body
 <main><h1>Gym Heroes</h1><button id=p aria-label=Play>&#9654;</button></main>${PLAYER.replace('SONGS', "['Heavy Tone','Heavier Tone']")}
 <script>const p=document.getElementById('p');window.after=()=>p.setAttribute('aria-label','Pause');p.onclick=()=>a.paused?go(0):(a.pause(),p.setAttribute('aria-label','Play'))</script>`;
 
-module.exports = async ({ app, parts, settings, input, uia, talk, wake, setTyping, browsers, windows }) => {
+module.exports = async ({ app, agent, parts, settings, input, uia, talk, wake, setTyping, browsers, windows }) => {
   setTimeout(() => (console.log('FAIL  it took too long'), leave(1)), 200000);
   fs.mkdirSync(OUT, { recursive: true });
   let failed = 0;
@@ -126,6 +126,7 @@ module.exports = async ({ app, parts, settings, input, uia, talk, wake, setTypin
       music.open = async () => {}; // it is on that page already, and the real address would leave it
       let r = await ask('Play my gym playlist.');
       check('“play my gym playlist” finds it, presses play and sees that it plays', /^Playing Gym Heroes: Heavy Tone/.test(r.said), `${r.said} ${r.ms} ms`);
+      if (!/^Playing/.test(r.said)) console.log('note  windows:', input.listWindows().map((w) => `${w.exe}: ${w.title}`).join(' | '), '| player:', JSON.stringify(await player.now()), '| running:', agent.running);
       check('its link is kept', parts.music.list().some((p) => p.name === 'gym' && p.how === 'found'));
       await music.act('pause');
       await until(async () => (await player.now())?.playing === false, 3000);

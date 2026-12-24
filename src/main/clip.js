@@ -47,6 +47,9 @@ class Clip {
         const data = typeof blob === 'string' ? blob : await blob.arrayBuffer();
         if ((data.byteLength ?? data.length) <= LARGEST) parts[type] = new Blob([data], { type });
       }
+      // After another program has held it, the list of what is there can be empty while the words are there.
+      const words = Object.keys(parts).length ? '' : String((await this.clipboard.readText().catch(() => '')) || '');
+      if (words && !item?.types.length && !(await this.isSecret())) parts['text/plain'] = new Blob([words], { type: 'text/plain' });
       this.lost = !!item?.types.length && !Object.keys(parts).length; // files, for instance
     } catch (e) {
       console.error('Could not keep the clipboard:', e.message);

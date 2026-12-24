@@ -61,7 +61,7 @@ const PAGES = {
   '/red': `<title>Bob work red</title>${LOOKS}<h1>Another form</h1><input aria-label="Mail"><br><button onclick="wrong.textContent='Enter a valid email address'">Continue</button><p id="wrong" style="color:#c00"></p>`,
 };
 
-module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings, windows, uia, browsers, apps }) => {
+module.exports = async ({ app, clip, socket, agent, talk, wake, input, eyes, settings, windows, uia, browsers, apps }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const procs = [];
   const tidy = () => {
@@ -214,11 +214,13 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       const r = await run('paste NEW line\ndone It is pasted.', async () => {
         check('and still does after the first try', read(at('held.txt')) === 'held' && taken());
         await until(() => read(at('held.txt')) === 'free', 12000);
+        console.log(`note  once it is free: “${await clipboard.readText().catch((e) => e.message)}”, ${JSON.stringify(await clipboard.read().then((all) => all.map((i) => i.types), (e) => e.message))}, kept: ${JSON.stringify(Object.keys(clip.saved || {}))}`);
         return 'paste NEW line\ndone It is pasted.';
       });
       const text = await pad.text();
       check('what the user had copied is never pasted', !/OLD/.test(text), `“${text}”`);
       check('he says that the clipboard is taken, and pastes once it is free', text.trim() === 'NEW line' && /holding the clipboard/.test(r.report), `“${text}” ${brief(r)}`);
+      console.log(`note  kept: ${JSON.stringify(Object.keys(clip.saved || {}))}, lost: ${clip.lost}, holds: “${await clipboard.readText().catch(() => '')}”`);
       await sleep(1500);
       const back = await clipboard.readText();
       check('the user has what they had copied', back === 'OLD what the user had copied', back);
