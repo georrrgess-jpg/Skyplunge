@@ -19,6 +19,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
   let win = null, first = '';
+  const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && w.show();
   const open = (page = '') => {
     if (win && !win.isDestroyed()) {
       if (page) send(win, 'home:go', page);
@@ -32,11 +33,14 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
       ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: buttons() } : {}),
     });
-    win.once('ready-to-show', () => win.show());
+    // It is shown with its page in it, not as an empty frame that fills up; but nobody waits longer than this for it.
+    const mine = win;
+    win.once('ready-to-show', () => setTimeout(() => appear(mine), 400));
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('not allowed');
-    if (page === 'home' && name === 'start') return { page: first, pages: [...pages.keys()] };
+    if (page === 'home' && name === 'start') return { page: first, pages: [...pages.keys()], ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'there') return void appear(win);
     const handlers = pages.get(page);
     if (!handlers || !Object.hasOwn(handlers, name)) throw new Error('not allowed');
     // A failure is told in words; Electron would wrap a thrown one in its own.

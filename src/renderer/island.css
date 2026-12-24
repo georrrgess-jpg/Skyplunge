@@ -120,7 +120,8 @@ body:has([data-state='off']) { cursor: pointer; }
 /* ----------------------------------------------------------------- drawer --- */
 .drawer { position: relative; height: var(--h); overflow: hidden; opacity: 0; transition: height var(--quick) var(--spring), opacity 0.16s; }
 .open .drawer { opacity: 1; }
-.drawer-in { padding: 14px 14px 14px; }
+.drawer-in { padding: 14px 14px 14px; display: flex; flex-direction: column; max-height: calc(100vh - 100px); }
+.drawer-in > * { flex: none; }
 /* What he has to say or show lies on the glass as a tile of its own. */
 .plan, .jobs, .approval { border-radius: 18px; background: var(--tile); box-shadow: var(--tile-light); }
 .drawer-in > * { animation: rise 0.24s var(--glide); }
@@ -162,7 +163,12 @@ body:has([data-state='off']) { cursor: pointer; }
 
 .caption { font-size: 15px; line-height: 24px; padding: 0 6px; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; max-height: min(276px, calc(100vh - 190px)); overflow-y: auto; user-select: text; }
 .caption.streaming { animation: none; }
-.caption.error { color: var(--coral); }
+/* When it is a lot, the words give way and scroll; what can be done with them stays in sight. */
+.drawer-in > :is(.caption, .palette) { flex: 0 1 auto; min-height: 0; }
+.drawer-in > .jobs:has(~ .caption:not([hidden])) { flex: 0 2 auto; min-height: 50px; overflow-y: auto; scrollbar-width: none; }
+.more-below { mask: linear-gradient(#000 calc(100% - 34px), transparent); }
+.caption.error { position: relative; padding: 13px 16px 13px 46px; border-radius: 18px; background: linear-gradient(90deg, color-mix(in srgb, var(--coral) 17%, transparent), color-mix(in srgb, var(--coral) 6%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 24%, transparent); line-height: 22px; font-weight: 500; }
+.caption.error::before { content: '!'; position: absolute; left: 15px; top: 14px; width: 20px; height: 20px; border-radius: 50%; background: var(--coral); color: var(--ink-2); font-size: 14px; font-weight: 750; line-height: 20px; text-align: center; }
 /* What can be done with the answer */
 .acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .acts button { max-width: 100%; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--fill-2); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.12s, scale 0.2s var(--spring); }

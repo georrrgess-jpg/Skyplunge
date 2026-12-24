@@ -12,7 +12,7 @@
 #jump a[aria-current] { color: var(--cream); background: var(--fill-3); }
 #jump a:active { background: var(--fill-3); }
 #none { margin: 14px 8px 6px; }
-#settings section { margin-bottom: 40px; scroll-margin-top: 100px; }
+#settings section { margin-bottom: 40px; scroll-margin-top: 116px; }
 #settings section > h2 { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; line-height: 24px; margin: 0 2px 14px; display: flex; align-items: center; gap: 12px; }
 #settings section > h2 svg { width: 32px; height: 32px; flex: none; padding: 7px; border-radius: 10px; background: linear-gradient(180deg, color-mix(in srgb, var(--area) 20%, transparent), color-mix(in srgb, var(--area) 11%, transparent)); color: var(--area); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lead { display: none; }
@@ -30,6 +30,7 @@
 .field .input { flex: 1; min-width: 0; }
 .field .btn { height: 40px; }
 #keyNote { margin: 12px 0 16px; }
+#keyNote .link + .link { margin-left: 12px; }
 .aside { display: flex; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
 .aside svg { width: 18px; height: 18px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 

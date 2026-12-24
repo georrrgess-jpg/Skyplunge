@@ -27,6 +27,8 @@ export function icon(...paths) {
 export const scene = (sign) => [h('span', { class: 'emblem', 'aria-hidden': 'true' }, icon(...sign)), h('i', { class: 'rays' })];
 export const head = (title, text, sign) => h('header', { class: `page-head${sign ? ' sky-line rim' : ''}` }, sign && scene(sign), h('h1', {}, title), text && h('p', {}, text));
 export const group = (title, ...children) => h('section', { class: 'group' }, title && h('h2', {}, title), h('div', { class: 'card' }, ...children));
+/** What is only to be read: side by side and without a sheet, so that it does not look like something to set. @param list [[icon, title, text]] */
+export const notes = (title, list) => h('section', { class: 'group notes' }, title && h('h2', {}, title), h('div', {}, ...list.filter(Boolean).map(([sign, name, text]) => h('div', {}, sign, h('div', {}, h('b', {}, name), h('p', {}, text))))));
 /** @param row { mark: icon, title, sub, acts: [elements] } */
 export const row = ({ mark, title, sub, acts = [] }) => h('div', { class: 'row' }, mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));
 export const button = (text, onclick, kind = '') => h('button', { class: `btn ${kind}`.trim(), onclick }, text);

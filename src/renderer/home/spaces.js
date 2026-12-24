@@ -106,10 +106,10 @@ export async function mount(el, { call, on, ui }) {
   const tips = h('section', { class: 'group' }, h('h2', {}, 'What you can say'), h('div', { class: 'card' },
     row({ mark: sign('sound'), title: '“Set up for work”', sub: 'Opens it. What is open already is only moved. “Undo that” puts the windows back.' }),
     row({ mark: sign('plus'), title: '“Add Spotify to my school setup”', sub: 'Or a site, a file, or “this window”.' }),
-    row({ mark: sign('window'), title: '“Open my school setup and close everything else”', sub: 'I ask first, and every program can still ask you to save.' }),
-    row({ mark: sign('shield'), title: 'Private stays private', sub: 'Private windows, password managers and the pages of banks are never saved. Everything here stays on this PC.' })));
+    row({ mark: sign('window'), title: '“Open my school setup and close everything else”', sub: 'I ask first, and every program can still ask you to save.' })));
+  const quiet = ui.notes('', [[sign('shield'), 'Private stays private', 'Private windows, password managers and the pages of banks are never saved. Everything here stays on this PC.']]);
 
-  el.append(ui.head('Setups', 'The programs, files and pages for one kind of work, each in its place, at a word.'), maker, list, tips);
+  el.append(ui.head('Setups', 'The programs, files and pages for one kind of work, each in its place, at a word.'), maker, list, tips, quiet);
   draw();
   const show = (id) => {
     const at = el.querySelector(`#setup-${CSS.escape(id)}`);

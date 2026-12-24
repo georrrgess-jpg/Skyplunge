@@ -31,6 +31,7 @@ function show(s) {
   $('s-wake').hidden = !current.hasKey; // nothing to offer before he can do anything
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
+  $('dropKey').hidden = !current.hasKey;
   if (current.version) $('version').textContent = `Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
   for (const id of ['budget', 'talkLimit', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
@@ -124,7 +125,7 @@ $('keyForm').onsubmit = async (e) => {
   const r = await call('key', $('key').value);
   $('saveKey').disabled = false;
   note.className = `note ${r.ok ? 'good' : 'bad'}`;
-  note.textContent = r.ok ? 'Key works and is saved.' : r.message;
+  $('keySaid').textContent = r.ok ? 'Key works and is saved.' : r.message;
   if (r.ok) {
     $('key').value = '';
     show(await call('get'));
@@ -135,6 +136,17 @@ $('keyForm').onsubmit = async (e) => {
   }
 };
 $('getKey').onclick = () => call('keysPage');
+// Without a key he can do nothing, so it takes a second press.
+$('dropKey').onclick = async (e) => {
+  const b = e.currentTarget;
+  if (b.dataset.sure) {
+    await call('clearKey');
+    return show(await call('get'));
+  }
+  b.dataset.sure = '1';
+  b.textContent = 'Remove it? I can’t work without one';
+  setTimeout(() => (delete b.dataset.sure, (b.textContent = 'Remove my key')), 4000);
+};
 
 $('shortcut').onclick = () => {
   const btn = $('shortcut');

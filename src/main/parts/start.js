@@ -201,11 +201,23 @@ module.exports = (ctx) => {
     acts.forEach((a) => offered.add(a.data));
     toBar('caption', { kind: 'acts', acts });
   };
+  // Something went wrong: what helps stands right under it, instead of only being told. A task of its own tries again by itself.
+  let last = '';
+  talk.on('asked', (text) => (last = text));
+  const helps = ({ code, by }) => {
+    if (code === 'auth') return [{ label: 'Open Settings', send: 'island:settings' }];
+    if (code === 'quota') return [{ label: 'Add credit', send: 'island:open', data: 'https://platform.openai.com/settings/organization/billing/overview' }];
+    return !by && last && (['network', 'rate', 'timeout', 'incomplete'].includes(code) || /^(?:5\d\d|server_error)$/.test(code)) ? [{ label: 'Try again', send: 'island:again', data: last }] : [];
+  };
   let made = null;
   const aboutFile = (file) => [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }];
   talk.on('made', ({ file }) => (made = { file, at: Date.now() }));
   talk.on('caption', (c) => {
     c.acts?.forEach((a) => offered.add(a.data));
+    if (c.kind === 'error') {
+      const acts = helps(c);
+      if (acts.length) setImmediate(() => offer(acts));
+    }
     if (c.kind !== 'done' || !made) return;
     if (Date.now() - made.at < FRESH_MS) {
       const { file } = made;
@@ -228,6 +240,7 @@ module.exports = (ctx) => {
     if (/^https:\/\//i.test(what)) return void shell.openExternal(what);
     if (path.isAbsolute(String(what))) shell.openPath(what).then((problem) => problem && toBar('caption', { kind: 'error', text: 'That file could not be opened. It may have been moved.' }));
   });
+  bar('again', (text) => text && text === last && offered.has(text) && talk.submit(text));
   bar('show', (file) => offered.has(file) && shell.showItemInFolder(file));
   bar('undo', async (id) => {
     const text = await home.ask('history', 'turn', { id }).catch((e) => e.message);

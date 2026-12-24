@@ -65,7 +65,7 @@ async function go(name, part) {
     }
   } catch (e) {
     console.error(e);
-    el.replaceChildren(ui.head(page.title, '', ICONS[page.icon]), ui.group('', ui.empty('This page did not open', 'Close the window and try again.')));
+    el.replaceChildren(ui.head(page.title, '', ICONS[page.icon]), ui.group('', ui.empty('This page did not open', 'It may have been a hiccup.', { act: ui.button('Try again', () => go(name, part)) })));
   }
   if (mine !== asked) return void (typeof left === 'function' && left()); // they have gone on meanwhile
   const swap = () => {
@@ -84,7 +84,10 @@ async function go(name, part) {
     if (own && part) light(part);
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
   };
-  if (current && !calm.matches && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
+  // Only between the introduction and the start does Bob go over from one page to the other. A picture of the whole
+  // window for every other page cost several frames each time, and the page comes in by itself (.arriving).
+  const glides = [current, name].includes('welcome') && [current, name].includes('start');
+  if (glides && !calm.matches && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
   else swap();
 }
 /** Goes to a setting, and lets it light up for a moment. A whole section is only gone to. */
@@ -146,7 +149,7 @@ const wear = (s) => {
 api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s }))));
 api.invoke('settings:get').then(wear, () => {});
 
-const { page, pages } = await api.invoke('home:call', { page: 'home', name: 'start' });
+const { page, pages, now: job, state: mind } = await api.invoke('home:call', { page: 'home', name: 'start' });
 const there = PAGES.filter((p) => pages.includes(p.name) && !p.alone);
 nav.append(...there.flatMap((p, i) => {
   const b = ui.h('button', { title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
@@ -168,7 +171,17 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   seek();
 });
-if (pages.includes('start')) now = await ask('start', 'now').catch(() => null);
-mood(pages.includes('start') ? await ask('start', 'state') : {});
+now = job;
+mood(mind);
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
 await go(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n))));
+api.invoke('home:call', { page: 'home', name: 'there' }); // now there is something to see
+// The other pages are fetched while nobody waits, so that the first visit is as quick as the next.
+requestIdleCallback(async () => {
+  for (const p of there) if (p.name !== 'settings') await import(`./home/${p.name}.js`).catch(() => {});
+  if (current !== 'welcome' && pages.includes('settings')) openSettings().catch(() => {});
+}, { timeout: 2000 });
+// Where the list of pages is longer than the window, it fades out at the end that goes on.
+const fade = () => (nav.classList.toggle('above', nav.scrollTop > 3), nav.classList.toggle('below', nav.scrollHeight - nav.scrollTop - nav.clientHeight > 3));
+nav.addEventListener('scroll', fade, { passive: true });
+new ResizeObserver(fade).observe(nav);

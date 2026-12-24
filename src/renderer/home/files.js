@@ -6,6 +6,12 @@ const many = (n, one, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? on
 const SHEET = 'M5 4h14v16H5zM5 9h14M5 14.5h14M11 9v11', PAGE = 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6', SLIDE = 'M4 5h16v11H4zM12 16v4M9 20h6', MAIL = 'M4 6h16v12H4zM4 7l8 6 8-6', FOLDER = 'M4 6.5h6l2 2h8v9.5H4z';
 const drawing = (name) => (/\.(?:xls\w|csv|tsv)$/i.test(name) ? SHEET : /\.ppt\w$/i.test(name) ? SLIDE : /\.eml$/i.test(name) ? MAIL : PAGE);
 
+/** "C:\\Users\\ana\\Documents\\Flat" as one would say it: Documents › Flat. Nothing for a folder that says it all with its name. */
+export function whereabouts(dir, name = '') {
+  const own = dir.replace(/^(?:[a-z]:\\Users\\[^\\]+|\/(?:home|Users)\/[^/]+)[\\/]/i, ''), text = own.split(/[\\/]/).filter(Boolean).join(' › ');
+  return text === name ? '' : text;
+}
+
 export async function mount(el, { call, on, ui }) {
   const { h, row, button, icon } = ui;
   let state = await call('view'), sure = '', asked = 0, timer = null;
@@ -65,18 +71,20 @@ export async function mount(el, { call, on, ui }) {
     controls.replaceChildren(
       ui.group('Where I look',
         ...folders.map((f) => row({
-          mark: icon(FOLDER), title: f.name, sub: [f.on && state.on ? many(f.count, 'document') : '', f.dir].filter(Boolean).join(' · '),
+          mark: icon(FOLDER), title: f.name, sub: [f.on && state.on ? many(f.count, 'document') : '', whereabouts(f.dir, f.name)].filter(Boolean).join(' · '),
           acts: [f.own && button('Remove', () => attempt(() => call('drop', f.dir)), 'quiet'), ui.toggle(f.on, `Look in ${f.name}`, (next) => call('include', { dir: f.dir, on: next }))].filter(Boolean),
         })),
         row({ mark: sign('plus'), title: 'Another folder', sub: 'With everything in it.', acts: [button('Add a folder', () => attempt(() => call('add')))] }),
       ),
-      ui.group('How it works',
+      ui.group('Options',
         row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” I have read ${many(s.files, 'document')} so far.` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
-        row({ mark: sign('lock'), title: 'Where it is kept', sub: 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask me a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.' }),
-        row({ mark: sign('page'), title: 'What I can read', sub: `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails${state.reader ? ', and the text in scans and pictures' : ''}. Files that seem to hold passwords are left out.` }),
         scans && state.on ? row({ mark: sign('eye'), title: `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' }) : null,
         left.length && state.on ? row({ mark: sign('eye'), title: 'What I could not read', sub: `${left.join(', ')}.` }) : null,
         state.on ? twice('rebuild', 'Start over', 'If something is missing or out of date.', 'Read everything again', 'I forget what I have read and start again. Your documents are not touched.', () => call('rebuild'), 'main') : null),
+      ui.notes('Good to know', [
+        [sign('lock'), 'Where it is kept', 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask me a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.'],
+        [sign('page'), 'What I can read', `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails${state.reader ? ', and the text in scans and pictures' : ''}. Files that seem to hold passwords are left out.`],
+      ]),
     );
   }
 
