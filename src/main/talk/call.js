@@ -115,7 +115,7 @@ class Call extends EventEmitter {
   /** Do they want it, and is he up and listening? */
   wanted() {
     const { talk, settings, speaker } = this;
-    return settings.get('conversation') === 'natural' && talk.active && !talk.muted && !this.denied && speaker.mode() === 'natural';
+    return settings.get('conversation') === 'natural' && !settings.sparing && talk.active && !talk.muted && !this.denied && speaker.mode() === 'natural';
   }
 
   /** May a line be opened right now? */

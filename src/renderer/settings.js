@@ -34,7 +34,7 @@ function show(s) {
   $('dropKey').hidden = !current.hasKey;
   if (current.version) $('version').textContent = `Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
-  for (const id of ['budget', 'talkLimit', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
+  for (const id of ['budget', 'easyAfter', 'talkLimit', 'instructions', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
   const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
   $('browser').replaceChildren(new Option('The one Windows uses', ''), ...there.map((k) => new Option(BROWSERS[k], k)));
@@ -50,6 +50,7 @@ function show(s) {
   if (natural && current.voice !== 'natural') $('conversationHelp').textContent = 'This needs “Natural” under How I answer. Until then we talk the quick way.';
   $('talkLine').hidden = !natural;
   $('talkHelp').textContent = `About ${Math.round(current.talkLimit / 0.05)} minutes. I say so before it runs out, and then we go on the quick way.`;
+  $('easyHelp').textContent = current.easyAfter > 0 ? 'Per day. From there on I keep working, the cheapest way I can, until midnight. 0 switches this off.' : 'Off. I work the same way, however much the day has cost.';
   for (const b of $('accent').children) b.setAttribute('aria-checked', b.dataset.v === current.accent);
   for (const b of $('inkColour').children) b.setAttribute('aria-pressed', b.dataset.v === (current.inkColour || ''));
   const ink = current.inkColour || current.accent || THEMES[0].a;
@@ -106,6 +107,11 @@ $('budget').onchange = (e) => {
   const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
   e.target.value = v;
   set({ budget: v });
+};
+$('easyAfter').onchange = (e) => {
+  const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+  e.target.value = v;
+  set({ easyAfter: v });
 };
 $('talkLimit').onchange = (e) => {
   const v = Math.max(0.25, Math.min(50, Number(e.target.value) || 1));

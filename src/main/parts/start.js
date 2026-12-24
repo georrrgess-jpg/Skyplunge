@@ -17,16 +17,17 @@ const { CREDIT } = require('../openai');
 const KEEP_DAYS = 62;
 const FRESH_MS = 6000; // a file and the sentence about it belong together for this long
 const dayKey = (at = Date.now()) => new Date(at).toLocaleDateString('sv'); // 2026-12-22, by the user's own clock
+const dollars = (usd) => (usd < 0.995 ? `${Math.round(usd * 100)} cents` : `$${usd.toFixed(2)}`);
 
-/** What was spent on each day. The session only counts up from when Bob was woken. */
+/** What was spent on each day, and what it went on. The session only counts up from when Bob was woken. */
 class Purse {
   constructor(file) {
     this.file = file;
     this.last = 0;
-    this.saved = { days: {}, hidden: [] };
+    this.saved = { days: {}, kinds: {}, full: '', hidden: [] };
     try {
-      const { days, hidden } = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.saved = { days: Object.fromEntries(Object.entries(days || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v > 0)), hidden: Array.isArray(hidden) ? hidden : [] };
+      const { days, kinds, full, hidden } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      this.saved = { kinds: kinds && typeof kinds === 'object' ? kinds : {}, full: String(full || ''), days: Object.fromEntries(Object.entries(days || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v > 0)), hidden: Array.isArray(hidden) ? hidden : [] };
     } catch {}
   }
 
@@ -38,8 +39,32 @@ class Purse {
     const { days } = this.saved, key = dayKey(at);
     days[key] = (days[key] || 0) + more;
     for (const old of Object.keys(days).sort().slice(0, -KEEP_DAYS)) delete days[old];
+    this.soon();
+  }
+
+  /** @param kind what it went on, see Session.addCost */
+  note(kind, usd, at = Date.now()) {
+    if (!(usd > 0)) return;
+    const today = dayKey(at), day = this.saved.kinds[today] || {};
+    const all = { ...this.saved.kinds, [today]: { ...day, [kind]: (day[kind] || 0) + usd } };
+    this.saved.kinds = Object.fromEntries(Object.entries(all).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-KEEP_DAYS));
+    this.soon();
+  }
+
+  soon() {
     this.timer ||= setTimeout(() => this.save(), 4000);
     this.timer.unref?.();
+  }
+
+  /** What it went on, the most first. @param n in how many days up to today, or 'month' */
+  where(n = 7, at = Date.now()) {
+    const today = dayKey(at), noon = new Date(at).setHours(12, 0, 0, 0), sum = {};
+    const first = n === 'month' ? `${today.slice(0, 7)}-01` : dayKey(new Date(noon).setDate(new Date(noon).getDate() + 1 - n));
+    for (const [day, kinds] of Object.entries(this.saved.kinds)) {
+      if (day < first || day > today) continue;
+      for (const [k, usd] of Object.entries(kinds || {})) if (usd > 0) sum[k] = (sum[k] || 0) + usd;
+    }
+    return Object.entries(sum).map(([kind, usd]) => ({ kind, usd })).sort((a, b) => b.usd - a.usd);
   }
 
   save() {
@@ -100,9 +125,32 @@ module.exports = (ctx) => {
   });
   talk.on('cost', (usd) => {
     purse.count(usd);
+    goEasy();
     changed();
   });
-  ctx.onSettings(changed);
+  talk.on('paid', ({ kind, usd }) => purse.note(kind, usd));
+
+  // Past the sum they have set for a day he goes on, the cheapest way that still does the job.
+  // He says so once, when nothing else is going on, and one press gives him back his full strength.
+  let told = false;
+  function goEasy() {
+    const after = Number(settings.get('easyAfter')) || 0, was = !!settings.sparing, { today: usd } = purse.view();
+    settings.sparing = after > 0 && purse.saved.full !== dayKey() && usd >= after;
+    if (!settings.sparing) return void (told = false);
+    if (!was) talk.live?.changed?.();
+    if (told || !talk.active || talk.state !== 'ready' || agent.running || agent.approval || talk.asked || talk.speaking || talk.busy > 0) return;
+    told = true;
+    talk.emit('caption', { kind: 'say', voice: '', text: `That’s ${dollars(usd)} today, so I go the cheapest way until midnight.`, acts: [{ label: 'Full strength today', send: 'island:full', data: true }] });
+  }
+  goEasy();
+  agent.on('finished', () => setTimeout(goEasy, 4000).unref?.());
+  listen(() => windows().island, 'island:full', () => {
+    purse.saved.full = dayKey();
+    purse.save();
+    goEasy();
+    talk.emit('caption', { kind: 'done', voice: '', text: 'Full strength for the rest of the day.' });
+  });
+  ctx.onSettings(() => (goEasy(), changed()));
 
   // The job he is on, for the line below the list of pages and the card on the start page.
   let now = null, others = [];
@@ -167,7 +215,7 @@ module.exports = (ctx) => {
       const kept = (await ask('history', 'list')) || {};
       return {
         ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
-        spent: purse.view(), limit: settings.get('budget'), jobs: await jobs(kept), hints: await hints(), now: present(),
+        spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: await hints(), now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
         tasks: today(ctx.parts.tasks?.list?.() || []),
       };
@@ -249,6 +297,6 @@ module.exports = (ctx) => {
   });
 
   ctx.onQuit(() => purse.timer && purse.save());
-  return { run, jobs };
+  return { run, jobs, purse };
 };
 Object.assign(module.exports, { Purse, today, week, filled });

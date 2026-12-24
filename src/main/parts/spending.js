@@ -16,6 +16,11 @@ const TOTAL = [
   /^(?:what's|what is) (?:the|my) (?:bill|session cost|cost so far)(?: so far| today)?$/,
 ];
 
+// "How much did you cost today?", over all the times he was awake, and what the money went on.
+const OVER = /^(?:how much|what) (?:money )?(?:have|has|did|do|are|is) (?:i|we|you|bob|all this)(?: all)? (?:spent|spend|cost|costing)(?: me| us)?(?: on (?:you|bob|openai))?,?(?: so far)? (today|this week|this month)(?: so far)?$/;
+const WHERE = /^(?:what (?:did|do|am|have) (?:i|we) (?:spend|spent|spending) (?:my |the |all that )?money on(?: (?:you|bob|openai))?|what do you (?:spend|use) (?:my|the) money (?:on|for)|where (?:does|did|is) (?:my|the|all (?:my|the|that)) money (?:go|going|gone))(?: (today|this week|this month))?$/;
+const WENT = { think: 'thinking and looking at the screen', listen: 'hearing you', speak: 'talking to you', search: 'searching the web', picture: 'pictures', call: 'natural conversation' };
+
 /** Small sums of money the way one says them. */
 function money(usd) {
   const cents = usd * 100;
@@ -26,7 +31,15 @@ function money(usd) {
   return cents < 99.5 ? `about ${Math.round(cents)} cents` : `about $${usd.toFixed(2)}`;
 }
 
-function spending({ talk, agent }) {
+function spending({ talk, agent, parts = {} }) {
+  const aboutSpan = (span, always) => {
+    const { purse } = parts.start, { today, month } = purse.view(), list = purse.where({ today: 1, 'this week': 7, 'this month': 'month' }[span]);
+    const usd = span === 'today' ? today : span === 'this month' ? month : list.reduce((n, x) => n + x.usd, 0);
+    const when = { today: 'Today', 'this week': 'In the last seven days', 'this month': 'This month' }[span];
+    if (!(usd > 0)) return `${when} it’s nothing so far.`;
+    const most = always || usd >= 0.05 ? list.filter((x) => WENT[x.kind]).slice(0, 2).map((x) => `${money(x.usd)} for ${WENT[x.kind]}`).join(' and ') : '';
+    return `${when} it’s ${money(usd)}${most ? `: ${most}${list.length > 2 ? ', and the rest for smaller things' : ''}` : ''}.`;
+  };
   let last, all, free, later, mine, answers, about;
   const reset = () => {
     last = null;
@@ -91,6 +104,8 @@ function spending({ talk, agent }) {
     order: 30,
     match(text, { running, wasAsked }) {
       const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so)[ ,]+)*(?:bob[ ,]+)?/, '').replace(/,? (?:bob|please)$/, '').trim();
+      const over = !wasAsked && parts.start?.purse && OVER.exec(t), where = !over && !wasAsked && parts.start?.purse && WHERE.exec(t);
+      if (over || where) return tell(() => aboutSpan((over || where)[1] || 'this week', !!where));
       const asked = aboutCost(text);
       const all = asked === 'all' || TOTAL.some((re) => re.test(t)), that = asked === 'that' || LAST.test(t);
       if (!all && !that && !MAYBE.test(t)) return null;

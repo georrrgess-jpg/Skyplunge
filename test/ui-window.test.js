@@ -269,3 +269,41 @@ test('the look that is chosen is taken at once, and otherwise Windows decides', 
   applyTheme('#62BDFF');
   assert.strictEqual(look(), 'light');
 });
+
+test('the books say what the money went on', async (t) => {
+  const { Purse } = require('../src/main/parts/start');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-purse-')), 'spent.json');
+  const p = new Purse(file), noon = new Date(2026, 5, 10, 12).getTime(), day = 864e5;
+  p.note('listen', 0.04, noon - 8 * day);
+  p.note('listen', 0.02, noon - day);
+  p.note('think', 0.05, noon);
+  p.note('listen', 0.01, noon);
+  p.save();
+  const back = new Purse(file), whole = (n) => back.where(n, noon).map((x) => [x.kind, Math.round(x.usd * 100)]);
+  assert.deepStrictEqual([whole(1), whole(7), whole('month')], [[['think', 5], ['listen', 1]], [['think', 5], ['listen', 3]], [['listen', 7], ['think', 5]]]);
+});
+
+test('past the sum for a day he goes the cheapest way, says so once, and gives way when asked', async (t) => {
+  const p = part(t, { active: true }), said = [];
+  Object.assign(p.conf, { easyAfter: 0.5 });
+  p.talk.state = 'ready';
+  p.talk.on('caption', (c) => said.push(c));
+  p.talk.emit('cost', 0.3);
+  assert.equal(p.ctx.settings.sparing, false);
+  p.agent.running = true;
+  p.talk.emit('cost', 0.52);
+  assert.deepStrictEqual([p.ctx.settings.sparing, said.length], [true, 0], 'not in the middle of a job');
+  p.agent.running = false;
+  p.talk.emit('cost', 0.53);
+  p.talk.emit('cost', 0.54);
+  assert.equal(said.length, 1);
+  assert.match(said[0].text, /^That’s 53 cents today/);
+  assert.equal((await p.page('start', 'view')).easy, true);
+  p.heard['island:full']();
+  assert.equal(p.ctx.settings.sparing, false);
+  p.talk.emit('cost', 0.9);
+  assert.equal(p.ctx.settings.sparing, false, 'for the rest of the day');
+  const off = part(t, { active: true });
+  off.talk.emit('cost', 5);
+  assert.equal(off.ctx.settings.sparing, false, 'switched off');
+});

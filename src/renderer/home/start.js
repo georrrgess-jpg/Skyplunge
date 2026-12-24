@@ -34,6 +34,7 @@ const SAYS = {
   watching: 'I’m watching you do it.', yielding: 'Go ahead, I’ll wait.', asking: 'I have a question for you, up on my bar.', soon: 'I’m about to start on something.', error: 'Something went wrong. Try me again.',
 };
 
+const WENT = { think: 'Thinking and looking', listen: 'Hearing you', speak: 'Talking to you', search: 'Searching the web', picture: 'Pictures', call: 'Natural conversation' }; // what the money went on
 const LATER = { waiting: 'Next', background: 'On the side' };
 
 const hour = () => new Date().getHours();
@@ -124,6 +125,17 @@ export async function mount(el, { call, on, ui, go }) {
     ].filter(Boolean));
   }
 
+  /** The same money by what it went on, once the books hold most of the week that way. */
+  function where(usd) {
+    const list = (v.where || []).filter((x) => WENT[x.kind]), sum = list.reduce((n, x) => n + x.usd, 0);
+    if (!list.length || sum < usd * 0.5) return null;
+    return h('section', { class: 'group wide' }, h('h2', {}, 'What it went on'), h('div', { class: 'card went' }, ...list.map((x) => {
+      const bar = h('i', {});
+      bar.style.width = `${Math.max(2, (x.usd / list[0].usd) * 100)}%`;
+      return h('div', {}, h('span', {}, WENT[x.kind]), h('span', { class: 'share', 'aria-hidden': 'true' }, bar), h('b', {}, priceText(x.usd)));
+    }), v.easy && h('p', {}, 'I’m going the cheapest way until midnight. Where that begins is up to you, under Settings, Pace and cost.')));
+  }
+
   // --- the week in figures, as far as there are any ---
   function showWeek() {
     const names = v.week.map(({ day: d }) => new Date(`${d}T12:00`)), sum = (key) => v.week.reduce((n, x) => n + x[key], 0);
@@ -132,6 +144,7 @@ export async function mount(el, { call, on, ui, go }) {
     figures.replaceChildren(...[
       jobs > 0 && h('section', { class: 'group' }, h('h2', {}, 'Done this week'), h('div', { class: 'card figures' }, h('div', { class: 'count' }, h('b', {}, String(jobs)), jobs === 1 ? 'thing in seven days' : 'things in seven days'), cols('Done on each day', 'jobs', String))),
       usd > 0 && h('section', { class: 'group' }, h('h2', {}, 'Spent this week'), h('div', { class: 'card figures' }, h('div', { class: 'count' }, h('b', {}, priceText(usd)), h('span', {}, 'in seven days'), h('span', { title: 'What this PC’s own count says. Your OpenAI account has the exact sum.' }, `${priceText(v.spent.month) || 'Nothing'} this month`)), cols('Spent on each day', 'usd', (n) => priceText(n) || 'Nothing'))),
+      usd > 0 && where(usd),
     ].filter(Boolean));
   }
 

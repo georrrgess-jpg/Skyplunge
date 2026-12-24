@@ -503,3 +503,14 @@ test('says what he cost', async (t) => {
   assert.equal(r.captions.at(-1), 'Nothing. I did that on this PC without asking OpenAI. Since you woke me it’s about 4 cents, speech included.');
   assert.equal(r.requests.length, 0);
 });
+
+test('says what a day cost, over all the times he was awake, and what it went on', async (t) => {
+  const r = await ready(t, [CHROME]);
+  const purse = { view: () => ({ today: 0.12, month: 1.4 }), where: () => [{ kind: 'think', usd: 0.07 }, { kind: 'listen', usd: 0.04 }, { kind: 'speak', usd: 0.01 }] };
+  spending({ talk: r.talk, agent: r.agent, parts: { start: { purse } } });
+  const ask = async (q) => (await r.tell(q), r.captions.at(-1));
+  assert.equal(await ask('How much have you cost me today?'), 'Today it’s about 12 cents: about 7 cents for thinking and looking at the screen and about 4 cents for hearing you, and the rest for smaller things.');
+  assert.match(await ask('How much have I spent on you this month?'), /^This month it’s about \$1\.40/);
+  assert.match(await ask('Where does my money go?'), /^In the last seven days it’s about 12 cents: about 7/);
+  assert.equal(r.requests.length, 0);
+});

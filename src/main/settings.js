@@ -28,6 +28,7 @@ const DEFAULTS = {
   units: 'auto', // auto | c | f
   widgetTimers: true, // a timer shows itself as a widget on the screen instead of in the task list
   budget: 1,
+  easyAfter: 0.5, // dollars in a day, after which he goes the cheapest way until midnight; 0 for never
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC
@@ -98,8 +99,9 @@ class Settings {
     this.written = text;
   }
 
+  /** `sparing` is set once the money for a day at full strength is spent, see parts/start.js. */
   pace() {
-    return PACES[this.values.pace] || PACES.smart;
+    return this.sparing ? PACES.saver : PACES[this.values.pace] || PACES.smart;
   }
 
   // The key is encrypted by Windows for this user account and never leaves the main process.
