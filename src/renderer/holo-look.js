@@ -137,11 +137,22 @@ export const ringLook = (from, to) => shade(`float r = (length(vP.xz) - ${from.t
 
 /** Gas that falls in, faster the nearer it is */
 export const swirlLook = (from, to) => shade(`float q = length(vP.xz), r = (q - ${from.toFixed(3)}) / ${(to - from).toFixed(3)}; if (r < 0.0 || r > 1.0) discard;
-  float a = atan(vP.z, vP.x), t = a * 3.0 + 9.0 / (0.25 + r) + uTime * 2.4 / (0.5 + r * 2.0);
-  float s = 0.55 + 0.45 * sin(t) * n(vec2(r * 14.0, 2.0)); s *= 0.55 + 0.75 * n(vec2(r * 34.0 + sin(a) * 1.5, cos(a) * 3.0 + uTime * 0.25));
+  float a = atan(vP.z, vP.x), t = a * 2.0 + 5.0 / (0.45 + r) + uTime * 1.4;
+  // Seen from the side its streaks lie closer than the dots of the screen: there they melt into one glow, or they would flicker as a pattern.
+  float w = fwidth(r), fine = 1.0 - smoothstep(0.25, 0.8, w * 24.0);
+  float s = 0.72 + 0.28 * sin(t) * (1.0 - smoothstep(0.5, 1.8, w * 5.0 / ((0.45 + r) * (0.45 + r))));
+  s *= mix(0.92, 0.55 + 0.75 * n(vec2(r * 24.0 + sin(a + uTime * 0.2) * 1.5, cos(a + uTime * 0.2) * 3.0)), fine);
   vec3 c = mix(vec3(1.0, 0.97, 0.88), mix(vec3(1.0, 0.62, 0.18), vec3(0.72, 0.13, 0.03), smoothstep(0.3, 1.0, r)), smoothstep(0.0, 0.35, r));
-  float near = 1.0 + 0.45 * sin(a + 0.6);
+  float near = 0.82 + 0.3 * sin(a + 0.6);
   gl_FragColor = vec4(mix(c, uTint, uHolo * 0.7) * near * 1.25, s * smoothstep(0.0, 0.05, r) * pow(1.0 - r, 0.85) * 1.5 * step(0.3, uReveal));`);
+
+/** The light of the disc behind a black hole, bent over and under it: it always faces whoever looks */
+export const lensLook = (r) => shade(`float q = length(vP.xy) / ${r.toFixed(3)}, a = atan(vP.y, vP.x), up = sin(a) * 0.5 + 0.5;
+  float line = exp(-pow((q - 0.9) / 0.03, 2.0)), wide = mix(0.12, 0.3, smoothstep(0.35, 0.95, up)), arch = smoothstep(0.9, 0.98, q) * exp(-pow(max(0.0, q - 1.0) / wide, 1.5)) * (1.0 - smoothstep(1.3, 1.5, q));
+  arch *= 0.62 + 0.38 * n(vec2(q * 16.0, a * 2.2 + uTime * 0.3)); arch *= mix(0.42, 1.0, smoothstep(0.4, 0.8, up));
+  float near = 0.86 - 0.2 * cos(a + 0.4);
+  vec3 c = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.52, 0.14), smoothstep(0.92, 1.35, q));
+  gl_FragColor = vec4(mix(c, uTint, uHolo * 0.7) * near * 1.15, min(1.0, line * 0.95 + arch * 0.9) * step(0.3, uReveal));`);
 
 /** A stream of light that thins out: jets and flames */
 export const jetLook = (colour, flame) => shade(flame

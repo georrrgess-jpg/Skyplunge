@@ -48,10 +48,10 @@ const MODELS = {
     make: (said) => ({
       title: 'Inside the Earth', tilt: 0.25, open: /layer|inside|core|cut/.test(said), about: 'The ground we stand on is thinner, for its size, than the skin of an apple.',
       rows: [
-        ['Inner core: ball 1.05 #fff0b8 glow - Solid iron, as hot as the face of the Sun', { layer: 0, whole: true }],
-        ['Outer core: shell 1.95 1.05 #ffb02e glow - Liquid iron. Its swirling makes the magnetic field', { layer: 1 }],
-        ['Mantle: shell 3.35 1.95 #d9502a - Rock so hot that it creeps, a few centimetres a year', { layer: 2 }],
-        ['Crust: shell 3.5 3.35 earth - The solid skin, 5 to 70 kilometres thick', { layer: 3 }],
+        ['Inner core: ball 1.05 #fff0b8 glow - Solid iron, as hot as the face of the Sun', { whole: true }],
+        ['Outer core: shell 1.95 1.05 #ffb02e glow - Liquid iron. Its swirling makes the magnetic field'],
+        ['Mantle: shell 3.35 1.95 #d9502a - Rock so hot that it creeps, a few centimetres a year'],
+        ['Crust: shell 3.5 3.35 earth - The solid skin, 5 to 70 kilometres thick'],
         ['(Air): ball 3.62 #7cc4ff glass', { air: 1, stays: true, whole: true }],
       ],
       spin: 40,
@@ -172,9 +172,9 @@ const MODELS = {
   volcano: {
     say: ['volcano', 'volcanoes', 'inside of a volcano', 'inside a volcano', 'erupting volcano', 'volcanic eruption'],
     make: () => ({ title: 'A volcano', tilt: 0.16, open: true, cut: 'z', about: 'Gas in the molten rock pushes it up, like shaking a bottle of soda.', rows: [
-      ...[[5.2, 0, '#6b5648', 'Rock layers', 'Old lava and ash, one coat for each eruption'], [4.55, 0.1, '#8a6a52', '(L2)', ''], [3.85, 0.2, '#5d4a40', '(L3)', ''], [3.1, 0.3, '#9c7758', '(L4)', '']].map(([r, d, c, n, note], i) => [`${n}: turned ${r} -1.6, ${f(r * 0.72)} 0.1, ${f(r * 0.44)} 1.9, ${f(0.62 + (3 - i) * 0.12)} ${f(3.6 - i * 0.25)}, 0.42 ${f(3.55 - i * 0.25)} ${c} rough${note ? ` - ${note}` : ''}`, i ? {} : { rocky: true }]),
+      ...[[5.2, 0, '#6b5648', 'Rock layers', 'Old lava and ash, one coat for each eruption'], [4.55, 0.1, '#8a6a52', '(L2)', ''], [3.85, 0.2, '#5d4a40', '(L3)', ''], [3.1, 0.3, '#9c7758', '(L4)', '']].map(([r, d, c, n, note], i) => [`${n}: turned ${r} -1.6, ${f(r * 0.72)} 0.1, ${f(r * 0.44)} 1.9, ${f(0.62 + (3 - i) * 0.12)} ${f(3.6 - i * 0.25)}, 0.42 ${f(3.55 - i * 0.25)} ${c} rough${note ? ` - ${note}` : ''}`]),
       ['Ground: tube 5.6 1.3 at 0 -2.3 0 #4a5a3f rough - The Earth’s crust', {}],
-      ['Magma chamber: blob 0 -2.3 0 1.35, 1.2 -2.4 0.1 0.95, -1.2 -2.35 -0.1 1 lava - A pool of molten rock, kilometres down', { whole: true, churn: true }],
+      ['Magma chamber: blob 0 -2.3 0 1.35, 1.2 -2.4 0.1 0.95, -1.2 -2.35 -0.1 1 lava - A pool of molten rock, kilometres down', { whole: true }],
       ['Main vent: path 0.3 0 -1.6 0, 0.08 0.4 0, -0.05 2 0, 0 3.6 0 lava - The way up', { whole: true, flow: 1.4 }],
       ['Side vent: path 0.16 0.05 0.5 0, 1 1 0, 1.9 1.35 0 lava - Some of it finds another way out', { whole: true, flow: 1.4 }],
       ['Crater: ring 0.62 0.13 at 0 3.62 0 #3d322c rough - The mouth', { whole: true }],

@@ -178,8 +178,8 @@ function letter() {
     s.g.classList.toggle('on', on);
     s.el.classList.toggle('near', near);
     if (s.on !== on) (s.on = on), (s.note.textContent = on ? x.p.note : ''), (s.high = 0);
-    s.high ||= s.el.offsetHeight;
-    s.width = s.el.offsetWidth;
+    if (s.near !== near) (s.near = near), (s.high = 0);
+    if (!s.high) (s.high = s.el.offsetHeight), (s.width = s.el.offsetWidth); // measured once, not in each picture
     if (off) continue;
     if (near) {
       const px = clamp(p.x - s.width / 2, 8, innerWidth - s.width - 8), r = (Math.max(...x.p.size) || 0.2) * now.fit * now.zoom * geo.s * 0.42;
@@ -228,10 +228,14 @@ function pick(x, mine = false) {
 }
 
 // ----------------------------------------------------------------- the picture ---
-const stir = () => (awake = performance.now());
-let last = 0, asleep = true;
+const stir = () => ((awake = performance.now()), model && wake());
+let last = 0, asleep = true, looked = 0;
+/** Whether the next picture would be the same as this one: held still, and arrived where it was going. */
+const rests = (t) => want.frozen && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs((picked ? 1 : 0) - now.dim) < 0.004
+  && ['apart', 'zoom', 'pitch', 'light', 'plan'].every((k) => Math.abs(now[k] - want[k]) < 0.002) && t - awake > 2500 && t - born > 4000;
 function frame(t) {
   if (asleep) return;
+  if (model && rests(t)) return void (asleep = true); // whatever happens next wakes it
   requestAnimationFrame(frame);
   // Half as often when nobody touches it: it only turns slowly then.
   const busy = held || t - awake < 1500 || t - born < 3000;
@@ -248,7 +252,9 @@ function frame(t) {
   last = t;
   step(dt, t);
   renderer.render(scene, camera);
-  for (let i = 0; i < 2; i++) lookAt();
+  // Where the lines end is looked for at once when it has just moved, and now and then after that: each look costs as much as the picture.
+  const soon = t - born < 5000 || t - awake < 2000;
+  if (soon || t - looked > 120) (looked = t), lookAt(), soon && lookAt();
   letter();
 }
 
@@ -290,6 +296,7 @@ function step(dt, t) {
   camera.position.set(0, Math.sin(now.pitch), Math.cos(now.pitch)).multiplyScalar(4.75 / now.zoom).add(v.set(0, -0.03, 0));
   camera.up.set(0, 1, 0);
   camera.lookAt(0, -0.03, 0);
+  body.face(camera);
   key.position.set(1.9, 3.1, 2.6).applyAxisAngle(new T.Vector3(1, 0, 0), 0);
   if (body.model.sunlight) turner.localToWorld(key.position.set(4.4, 0.25, 0));
   shared.uTime.value = t / 1000;
@@ -544,14 +551,16 @@ async function shoot({ job }) {
 bobApi.on('settings', (s) => {
   const t = applyTheme(s.accent, s.look);
   shared.uTint.value.set(t.a).lerp(new T.Color('#ffffff'), 0.12);
+  stir();
 });
 bobApi.on('holo:show', show);
 bobApi.on('holo:more', more);
 bobApi.on('holo:do', act);
 bobApi.on('holo:close', gone);
 bobApi.on('holo:shoot', shoot);
-bobApi.on('holo:room', ({ top }) => ((bar = Math.max(92, top || 0)), model && lay()));
-addEventListener('resize', () => model && lay());
-setInterval(tell, 400);
+bobApi.on('holo:room', ({ top }) => ((bar = Math.max(92, top || 0)), model && (lay(), stir())));
+addEventListener('resize', () => model && (lay(), stir()));
+document.fonts?.addEventListener('loadingdone', () => signOf.forEach((s) => (s.high = 0)));
+setInterval(() => asleep || tell(), 400);
 canvas.addEventListener('webglcontextlost', () => bobApi.send('holo:lost'));
 bobApi.send('holo:ready');
