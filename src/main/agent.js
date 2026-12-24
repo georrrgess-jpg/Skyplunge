@@ -324,6 +324,10 @@ class Batch {
         if (raw !== undefined) this.agent.trail.add(cmd, raw); // the later rounds of a repetition go without saying
         return true;
       } catch (e) {
+        if (e.landed) {
+          this.ran++;
+          return true; // the stop came just after it; what follows sees the signal
+        }
         // A box that came up, or a page that was still on its way: worth another try before the model is asked.
         if (!again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e))) continue;
         this.fail(e, cmd, line, app);

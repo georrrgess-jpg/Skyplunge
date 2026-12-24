@@ -192,14 +192,16 @@ async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
   const { uia, input } = bob, windows = () => JSON.stringify(input.listWindows().map((w) => [String(w.id), w.title]));
   const doubt = HARMLESS.has(hit.type) && !once, was = doubt ? [windows(), await glimpse(bob)] : null;
   const r = await uia.pressIn(hwnd, hit);
-  if (signal?.aborted) throw new Aborted();
+  // Stopped in this very moment: it has been pressed, and "carry on" must not press it once more.
+  const stopped = () => Object.assign(new Aborted(), { landed: r.quiet });
+  if (signal?.aborted) throw stopped();
   if (!r.quiet) return false;
   if (r.sure === false && was?.[1]) {
     // The program says that it did it. Where nothing at all moves after that, it only said so.
     let same = true;
     for (const end = Date.now() + 600; same && Date.now() < end; ) {
       await sleep(80);
-      if (signal?.aborted) throw new Aborted();
+      if (signal?.aborted) throw stopped();
       const now = await glimpse(bob);
       same = windows() === was[0] && !!now && Buffer.compare(Buffer.from(now), Buffer.from(was[1])) === 0;
     }

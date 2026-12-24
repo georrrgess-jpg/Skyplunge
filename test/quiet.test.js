@@ -147,6 +147,29 @@ test('in Google Docs the cursor gets from the box for the name back into the tex
   assert.ok(!r.log.includes('key ctrl+v'));
 });
 
+test('stopped in the moment of a press, "carry on" presses each button exactly once', async (t) => {
+  for (const after of [true, false]) {
+    const times = [0, 0, 0, 0, 0, 0], r = await quiet(t, times.map((_, i) => el(BUTTON, `Key ${i + 1}`, 50 + i * 90, 50, { onClick: () => times[i]++ })));
+    const { pressIn } = r.uia;
+    let n = 0;
+    r.uia.pressIn = async function (...a) {
+      if (++n !== 3) return pressIn.apply(this, a);
+      if (after) {
+        const done = await pressIn.apply(this, a);
+        r.talk.stopEverything();
+        return done;
+      }
+      r.talk.stopEverything();
+      return { needsMouse: true };
+    };
+    await r.run('repeat 6', 'press Key {n}', 'end');
+    assert.equal(times.reduce((a, b) => a + b), after ? 3 : 2);
+    await r.talk.submit('Carry on.');
+    await r.idle();
+    assert.deepEqual(times, [1, 1, 1, 1, 1, 1], after ? 'just after' : 'just before');
+  }
+});
+
 test('Windows is told not to bring a window to the front for a press from the inside', () => {
   assert.equal(pretend.takesFocus, false);
 });
