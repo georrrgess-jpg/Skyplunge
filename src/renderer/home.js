@@ -75,6 +75,8 @@ async function go(name, part) {
     heard = ears;
     document.body.dataset.page = name;
     $('settings').hidden = !own;
+    // Coming back to the settings one finds all of them, not what was searched for the last time.
+    if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
     $('view').hidden = own;
     $('view').replaceChildren(...(own ? [] : [el]));
     room.scrollTop = 0;

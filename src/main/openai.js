@@ -365,14 +365,32 @@ class Transcriber extends EventEmitter {
   }
 }
 
-async function checkKey(key) {
+const CREDIT = 'https://platform.openai.com/settings/organization/billing/overview';
+const KEY_TROUBLE = {
+  auth: 'OpenAI does not know this key. Copy it again from start to end, or make a new one.',
+  quota: 'The key is right, but the OpenAI account has no credit. Add some, then check again.',
+  network: 'I can’t reach OpenAI. Check your internet connection, then try again.',
+};
+/**
+ * Is it a key one can work with? The line opens for an account without credit too, and only a request shows it,
+ * so one of a few words is made with the small model, for less than a hundredth of a cent.
+ */
+async function checkKey(key, { patience = 8000 } = {}) {
+  const line = new ResponsesSocket(() => key);
+  let timer;
   try {
-    const ws = await connect('wss://api.openai.com/v1/responses', key);
-    ws.close();
+    await line.ready();
+    const late = new Promise((resolve) => (timer = setTimeout(resolve, patience)));
+    const ask = line.create({ model: 'gpt-6-luna', store: false, max_output_tokens: 16, input: [{ role: 'user', content: 'Say ok.' }] });
+    // Any other trouble with this little request says nothing about the key.
+    await Promise.race([late, ask.catch((e) => { if (['auth', 'quota'].includes(e.code)) throw e; })]);
     return { ok: true };
   } catch (e) {
-    return { ok: false, message: e.message };
+    return { ok: false, code: e.code, message: KEY_TROUBLE[e.code] || e.message };
+  } finally {
+    clearTimeout(timer);
+    line.close();
   }
 }
 
-module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };
+module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };

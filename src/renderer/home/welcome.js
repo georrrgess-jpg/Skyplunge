@@ -43,28 +43,36 @@ export async function mount(el, { call, on, ui }) {
 
   const key = () => {
     const box = h('input', { class: 'input', type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'OpenAI API key', placeholder: s.hasKey ? `Saved, ending ${s.keyHint}` : 'sk-…' });
-    const save = h('button', { class: 'btn' }, s.hasKey ? 'Replace' : 'Check it'), note = h('p', { class: 'note', role: 'status' }, 'Kept encrypted on this PC and sent only to OpenAI.');
+    const label = () => (box.value || !s.hasKey ? 'Check it' : 'Check again');
+    const save = h('button', { class: 'btn' }, label()), note = h('p', { class: 'note', role: 'status' }, 'Kept encrypted on this PC and sent only to OpenAI.');
+    const out = (words, name) => h('button', { type: 'button', class: 'btn', onclick: () => set(name) }, words);
+    box.oninput = () => (save.textContent = label());
     const check = async (e) => {
       e?.preventDefault();
-      if (!box.value.trim()) return box.focus();
+      if (!box.value.trim() && !s.hasKey) return box.focus();
       save.disabled = true;
       save.textContent = 'Checking…';
       bob.setState('thinking');
       const r = await set('key', box.value);
       save.disabled = false;
-      save.textContent = r.ok ? 'Replace' : 'Check it';
+      s = await set('get');
+      if (r.ok || r.saved) box.value = '';
+      box.placeholder = s.hasKey ? `Saved, ending ${s.keyHint}` : 'sk-…';
+      save.textContent = label();
       note.className = `note ${r.ok ? 'good' : 'bad'}`;
       note.textContent = r.ok ? 'That works. I can think now.' : r.message;
-      if (!r.ok) return bob.setState('error');
-      box.value = '';
-      s = await set('get');
-      cheer();
       onward();
+      if (!r.ok) return bob.setState('error');
+      cheer();
+      next.focus();
     };
     return {
-      title: 'First I need a key to think with',
-      text: 'I use OpenAI, on an account of your own. You pay them for what you use, often only a few cents a day, and I show what each job costs.',
-      body: [h('form', { class: 'bar', onsubmit: check }, box, save), note, h('p', { class: 'note' }, h('button', { class: 'link', onclick: () => set('keysPage') }, 'Get a key'), '  It takes about two minutes and needs an OpenAI account with some credit.')],
+      title: 'I need a key to think with',
+      text: 'A key is a long password that lets me use OpenAI on your account. You pay them for what I do, often only a few cents a day, and I show what each job costs.',
+      body: [tinted('files', h('div', { class: 'card' }, h('ol', { class: 'steps-in' },
+        h('li', {}, h('span', {}, 'Put a little credit on an OpenAI account', h('small', {}, 'The smallest amount goes a long way. ChatGPT Plus does not count here.')), out('Add credit', 'creditPage')),
+        h('li', {}, h('span', {}, 'Make a key there and copy it', h('small', {}, 'OpenAI shows it only once.')), out('Get a key', 'keysPage')),
+        h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note],
       next: 'Next', ready: () => s.hasKey, first: box,
     };
   };
@@ -106,9 +114,9 @@ export async function mount(el, { call, on, ui }) {
 
   const tryOut = () => ({
     title: 'Now try me',
-    text: 'Pick one, or call me and say what you need.',
+    text: 'Click one of these and watch me do it.',
     body: [h('div', { class: 'says' }, ...FIRST.map(([mark, text, area]) => tinted(area, say(icon(...ICONS[mark]), text, () => call('run', text))))),
-      h('p', { class: 'note after' }, 'I am never perfect. Look over what I do when it matters.')],
+      h('p', { class: 'note after' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am never perfect. Look over what I do when it matters.')],
     next: 'Show me around', last: true,
   });
 
@@ -137,7 +145,7 @@ export async function mount(el, { call, on, ui }) {
   }
   el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line rim' }, h('i', { class: 'rays' }), canvas, h('i', { class: 'pool' })), h('div', { class: 'steps' }, h('div', {}, way, inner, h('div', { class: 'next' }, back, next)))));
   s.canWake = await call('canWake').catch(() => false);
-  go(0);
+  go(s.onboarded && !s.hasKey ? 1 : 0); // they know him already, only the key is gone
   const look = (e) => bob.lookAt((e.clientX - innerWidth * 0.21) / 420, (e.clientY - innerHeight / 2) / 320);
   addEventListener('mousemove', look);
   bob.setState('wave');

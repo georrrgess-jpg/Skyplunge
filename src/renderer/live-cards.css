@@ -12,25 +12,27 @@
 .fresh .when { font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Each side has a little of the light of its team */
-.score { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; min-height: 106px; padding: 14px 16px;
+.score { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; align-content: center; gap: 10px; min-height: 106px; padding: 14px 16px;
   background: radial-gradient(190px 130px at 0 50%, color-mix(in srgb, var(--away, transparent) 34%, transparent), transparent), radial-gradient(190px 130px at 100% 50%, color-mix(in srgb, var(--home, transparent) 34%, transparent), transparent); }
 :root[data-look='light'] .score { background: radial-gradient(190px 130px at 0 50%, color-mix(in srgb, var(--away, transparent) 15%, transparent), transparent), radial-gradient(190px 130px at 100% 50%, color-mix(in srgb, var(--home, transparent) 15%, transparent), transparent); }
-.score .side { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 11px; min-width: 0; }
+/* The name has the whole side below the crest and the points, as beside them a long one broke in the middle of a word */
+.score .side { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 7px 12px; min-width: 0; }
+.score .who { grid-row: 2; grid-column: 1 / -1; }
 .score .home { direction: rtl; }
 .score .home > * { direction: ltr; }
 .score .who { display: grid; gap: 1px; min-width: 0; }
 .score .home .who { text-align: right; }
-.score .who b { font-size: 13px; font-weight: 620; line-height: 16px; overflow-wrap: anywhere; }
+.score .who b { font-size: 13px; font-weight: 620; line-height: 16px; overflow-wrap: break-word; }
 .score .lost .crest { opacity: 0.72; }
-.score .points { font-size: 38px; font-weight: 600; line-height: 1; letter-spacing: -0.045em; font-variant-numeric: proportional-nums; }
-.score .middle { display: grid; justify-items: center; gap: 3px; min-width: 64px; text-align: center; }
+.score .points { justify-self: end; font-size: 38px; font-weight: 600; line-height: 1; letter-spacing: -0.045em; font-variant-numeric: proportional-nums; }
+.score .middle { display: grid; align-content: center; justify-items: center; min-height: 44px; gap: 3px; min-width: 64px; text-align: center; }
 .score.live .when { padding: 3px 9px 3px 8px; border-radius: 99px; background: color-mix(in srgb, var(--bob) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 26%, transparent); font-size: 12px; color: var(--tint); }
 .score .at { font-size: 12px; color: var(--dust); }
 
 .games { padding: 12px 8px 8px; }
 .games header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 8px 6px; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; line-height: 20px; }
 .games ul { display: grid; margin: 0; padding: 0; list-style: none; }
-.games li { position: relative; display: grid; grid-template-columns: 1fr 1fr 108px; align-items: center; gap: 12px; height: 36px; padding: 0 8px; border-radius: 11px; }
+.games li { position: relative; display: grid; grid-template-columns: 1fr 1fr 114px; align-items: center; gap: 12px; height: 36px; padding: 0 8px; border-radius: 11px; }
 .games li + li:not(.live)::before { content: ''; position: absolute; inset: 0 8px auto; border-top: 1px solid var(--line); }
 .games li.live { background: linear-gradient(90deg, color-mix(in srgb, var(--bob) 14%, transparent), color-mix(in srgb, var(--bob-2) 4%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 18%, transparent); }
 .games li.live + li::before { display: none; }
@@ -38,7 +40,7 @@
 .games .team b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .games .points { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
 .games .crest { width: 12px; height: 12px; font-size: 0; box-shadow: 0 0 0 1px var(--line-2); }
-.games .when { text-align: right; font-weight: 500; font-size: 12px; color: var(--dust); }
+.games .when { text-align: right; font-weight: 500; font-size: 12px; letter-spacing: -0.01em; color: var(--dust); }
 .games li.live .when { color: var(--tint); font-weight: 600; }
 
 .money { position: relative; display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 16px; min-height: 106px; padding: 14px 18px 22px; background: radial-gradient(260px 130px at 100% 0, color-mix(in srgb, var(--bob-2) 14%, transparent), transparent); }

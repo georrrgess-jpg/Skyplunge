@@ -30,7 +30,7 @@ function show(s) {
   $('s-key').classList.toggle('ok', !!current.hasKey);
   $('s-wake').hidden = !current.hasKey; // nothing to offer before he can do anything
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
-  $('saveKey').textContent = current.hasKey ? 'Replace key' : 'Save key';
+  keyLabel();
   $('dropKey').hidden = !current.hasKey;
   if (current.version) $('version').textContent = `Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
@@ -59,6 +59,11 @@ function show(s) {
   $('sample').style.fontSize = `${current.inkSize}px`;
 }
 
+/** After credit was added the saved key is looked at once more, with nothing to type. */
+function keyLabel() {
+  $('saveKey').textContent = !current.hasKey ? 'Save key' : $('addCredit').hidden || $('key').value ? 'Replace key' : 'Check again';
+}
+$('key').oninput = keyLabel;
 const pretty = (s = '') => s.replace('Control', 'Ctrl').split('+').join(' + ');
 const cheer = () => {
   bob.setState('done');
@@ -67,7 +72,7 @@ const cheer = () => {
 
 async function set(patch) {
   const r = await call('set', patch);
-  if (r.error) return r.error;
+  if (r.error) return show({}), r.error; // as it still is
   show(patch);
   return null;
 }
@@ -118,11 +123,13 @@ $('micId').onchange = (e) => set({ micId: e.target.value });
 $('keyForm').onsubmit = async (e) => {
   e.preventDefault();
   const note = $('keyNote');
-  if (!$('key').value.trim()) return $('key').focus();
+  const again = !$('addCredit').hidden && current.hasKey; // they have been away to add credit
+  if (!$('key').value.trim() && !again) return $('key').focus();
   $('saveKey').disabled = true;
   $('saveKey').textContent = 'Checking…';
   bob.setState('thinking');
   const r = await call('key', $('key').value);
+  $('addCredit').hidden = r.code !== 'quota';
   $('saveKey').disabled = false;
   note.className = `note ${r.ok ? 'good' : 'bad'}`;
   $('keySaid').textContent = r.ok ? 'Key works and is saved.' : r.message;
@@ -131,17 +138,23 @@ $('keyForm').onsubmit = async (e) => {
     show(await call('get'));
     cheer();
   } else {
-    show({});
+    if (r.saved) $('key').value = '';
+    show(await call('get'));
     bob.setState('error');
   }
 };
 $('getKey').onclick = () => call('keysPage');
+$('addCredit').onclick = () => call('creditPage');
 // Without a key he can do nothing, so it takes a second press.
 $('dropKey').onclick = async (e) => {
   const b = e.currentTarget;
   if (b.dataset.sure) {
     await call('clearKey');
-    return show(await call('get'));
+    $('keyNote').className = 'note';
+    $('keySaid').textContent = 'Your key is gone from this PC.';
+    $('addCredit').hidden = true;
+    show(await call('get'));
+    return $('key').focus();
   }
   b.dataset.sure = '1';
   b.textContent = 'Remove it? I can’t work without one';
