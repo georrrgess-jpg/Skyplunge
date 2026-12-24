@@ -23,7 +23,6 @@ const { Browsers } = require('./browsers');
 const { Weather, townFromZone } = require('./weather');
 const { Chat } = require('./chat');
 const { Sources } = require('./live/sources');
-const { getVolume } = require('./system');
 const { Clip } = require('./clip');
 const { busyMap, wordsAt } = require('./busy');
 const { Files } = require('./files');
@@ -514,15 +513,17 @@ app.whenReady().then(async () => {
   const openLink = async (u) => (/^https?:/i.test(u) && (await browsers.launch(null, u).catch(() => null))) || shell.openExternal(u);
   agent = new Agent({ clip, files, downloads: () => folder('downloads'), openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: openLink });
   agent.setMaxListeners(40); // every part listens for the end of a job
-  // With the sound of the PC off nobody hears him, so nothing is said, or paid for. Asked at most once a second.
-  let sound = { at: 0, off: false };
-  const unheard = () => {
-    if (Date.now() - sound.at > 1000) {
-      const v = getVolume();
-      sound = { at: Date.now(), off: !!v && (v.muted || v.level === 0) };
-    }
-    return sound.off;
+  // With the sound of the PC off nobody hears him, so nothing is said, or paid for. It is asked in the background
+  // when they begin to speak and when he does something; an answer that is a minute old counts for nothing.
+  const sound = { asked: 0, at: 0, off: false };
+  const hark = async () => {
+    if (Date.now() - sound.asked < 1000) return;
+    sound.asked = Date.now();
+    const v = await uia.sound();
+    Object.assign(sound, { at: Date.now(), off: !!v && (v.muted || v.level === 0) });
   };
+  const unheard = () => (hark(), sound.off && Date.now() - sound.at < 60e3);
+  agent.on('state', hark);
   speaker = new Voice({
     getKey: () => settings.key(),
     mode: () => ((voice || alone || !talk.active) && !unheard() ? settings.get('voice') : 'off'), // quiet when you type instead of talk
@@ -532,6 +533,7 @@ app.whenReady().then(async () => {
   const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home: near, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
   const chat = new Chat({ sources: new Sources({ fetch: (url, options) => net.fetch(url, options) }), socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
+  for (const now of ['hearing', 'state']) talk.on(now, hark);
 
   talk.setMaxListeners(40);
 

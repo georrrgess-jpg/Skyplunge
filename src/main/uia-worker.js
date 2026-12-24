@@ -8,6 +8,7 @@
 const { parentPort } = require('worker_threads');
 const koffi = require('koffi');
 const { holds, tidyName } = require('./outline');
+const { getVolume } = require('./system');
 
 const ole32 = koffi.load('ole32.dll');
 const oleaut32 = koffi.load('oleaut32.dll');
@@ -703,6 +704,7 @@ else hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1
 const uia = hr === 0 ? slot[0] : null;
 
 const JOBS = {
+  sound: () => getVolume(), // here, as it can take Windows long, and a stalled main process misses keys of the user
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
   focus: (m) => focus(m.value),

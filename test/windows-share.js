@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { monitorEventLoopDelay } = require('perf_hooks');
 const raw = require('../src/main/input/win32');
 
 const OUT = path.join(__dirname, '..', 'test-output');
@@ -32,7 +33,8 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     console.log('FAIL  timed out');
     app.exit(1);
   }, 150000);
-  const script = [];
+  const script = [], stalls = monitorEventLoopDelay({ resolution: 5 });
+  stalls.enable();
   socket.ready = async () => {};
   const said = [];
   socket.create = async (body, { onDelta, signal }) => {
@@ -137,8 +139,12 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     talk.submit('add a last line to this document for me please');
     await until(() => agent.running, 3000);
     await sleep(300);
+    stalls.reset();
     await hand.click(boxAt.x, boxAt.y);
     for (const k of ['h', 'e', 'l', 'l', 'o']) await hand.key(k);
+    const t0 = performance.now();
+    require('../src/main/system').getVolume();
+    console.log(`note  the main process stalled for at most ${Math.round(stalls.max / 1e6)} ms meanwhile; asking for the volume in it takes ${Math.round(performance.now() - t0)} ms here`);
     check('what they type goes into theirs', /has hello$/i.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
     check('and he comes after them', await until(() => finished, 15000) && (await until(() => read().includes('The last line.'), 2000)), JSON.stringify(read().slice(-60)));
     for (const l of said.splice(0)) console.log('note ', l.replace(/\n/g, ' / '));

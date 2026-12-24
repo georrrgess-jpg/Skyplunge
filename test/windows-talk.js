@@ -64,7 +64,7 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
     for (const end = Date.now() + ms; Date.now() < end && !(await what()); ) await sleep(10);
     return !!(await what());
   };
-  const was = Object.fromEntries(['conversation', 'voice', 'onboarded', 'wakeWord'].map((k) => [k, settings.get(k)]));
+  const was = Object.fromEntries(['conversation', 'voice', 'onboarded', 'wakeWord', 'easyAfter', 'listening'].map((k) => [k, settings.get(k)]));
   const fake = await start(), { phone } = fake;
   try {
     process.env.BOB_API_BASE = fake.base;
@@ -77,7 +77,7 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
     };
     await sleep(2500);
     windows().settingsWindow?.close();
-    talk.emit('prefer', { wakeWord: false, voice: 'natural', conversation: 'quick' });
+    talk.emit('prefer', { wakeWord: false, voice: 'natural', conversation: 'quick', easyAfter: 0, listening: 'live' }); // both ways with the same transcriber, or the two could not be compared
     parts.talk.allowance.mark({ offered: true, usd: 0, warned: false });
     await sleep(300);
     await page(`(${PRETEND})(); 0`);
@@ -119,8 +119,7 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
     console.log(`note  end of the voice to the answer of an instant command: quick ${before} ms, natural ${after} ms`);
     const mid = (a) => [...a].sort((x, y) => x - y)[1];
     check('an instant command is as quick as before', mid(after) - mid(before) < 150, `${mid(after) - mid(before)} ms more`);
-    check('one line for all of it, with his voice on it', phone.calls.length >= 1 && phone.calls[0].spoken.length > 0, `${phone.calls.length} lines`);
-    check('nothing that the other end objects to', !phone.calls.some((c) => c.events.includes('error')));
+    check('and opens no line either, as it is done without', phone.calls.length === 0, `${phone.calls.length} lines`);
 
     const tell = async () => {
       fake.heard.push('I wonder about this plant.');
@@ -133,6 +132,8 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
       await sleep(900);
     };
     await tell();
+    check('one line for that, with his voice on it', phone.calls.length === 1 && phone.calls[0].spoken.length > 0, `${phone.calls.length} lines`);
+    check('nothing that the other end objects to', !phone.calls.some((c) => c.events.includes('error')));
     check('the bar shows the line, and that he speaks', await bar("!document.getElementById('call').classList.contains('gone') && document.getElementById('island').classList.contains('talking')"));
     fs.mkdirSync(OUT, { recursive: true });
     fs.writeFileSync(path.join(OUT, 'talk-bar.png'), (await windows().island.webContents.capturePage()).toPNG());
@@ -171,15 +172,16 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
 
     await sleep(500);
     const lines = phone.calls.length;
-    fake.heard.push('What time is it?', 'What time is it?');
-    let m = done.length;
+    fake.heard.push('I wonder about the light in this room.', 'What time is it?');
+    phone.replies.length = 0;
+    phone.replies.push({ say: 'It is a little dark.' });
     await play('call');
-    await until(() => done.length > m);
+    await until(() => phone.calls.length > lines);
     check('a new line for the next words, with what was said before', phone.calls.length === lines + 1 && phone.calls.at(-1).start.input.length > 1);
     await quiet();
     phone.calls.at(-1).drop();
     await sleep(300);
-    m = done.length;
+    const m = done.length;
     await play('call');
     check('after the line has dropped he goes on the quick way', (await until(() => done.length > m)) && phone.calls.length === lines + 1);
     check('what it cost is counted', parts.talk.allowance.day().usd > 0 && talk.cost > 0, `$${parts.talk.allowance.day().usd.toFixed(3)}`);

@@ -308,6 +308,11 @@ class Uia {
     return typeof r === 'string' ? r.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
   }
 
+  /** How loud the PC is: { level, muted }, or false when it can't be said. */
+  async sound() {
+    return (await this.scout.ask({ kind: 'sound' }, 3000)) || false;
+  }
+
   /** What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say. @param value also what is written in it */
   focused({ value = false } = {}) {
     return this.ask({ kind: 'focus', value });

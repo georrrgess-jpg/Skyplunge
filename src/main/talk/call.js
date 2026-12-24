@@ -29,7 +29,7 @@ const { orders } = require('../sense/talk');
 const VOICES = ['cedar', 'marin']; // the first is the one that reads his lines at other times
 const PUMP_MS = 60;
 const IDLE_MS = 6000, IDLE_ASKED_MS = 10000, IDLE_BUSY_MS = 3000; // of quiet, and the line is closed. The last is for while he works: what comes of it is told without it
-const SURE = 3; // words, before it is plain that they want to talk
+const SURE = 4; // words, before it is plain that they want to talk. "What time is" may still become something that is done here
 const ORDER_MS = 600; // the breath in the middle of an order: "Write to Tom … no wait, to Anna"
 const TALK_MS = 2500; // for the voice to begin with an answer
 const SETTLED_MS = 900; // this long after his last word he is done
