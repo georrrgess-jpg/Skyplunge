@@ -62,8 +62,11 @@ module.exports = (ctx) => {
   // "Stop it" with nothing going on but the timer they have just set.
   talk.letGo = (text) => (agent.running || talk.busy > 0 || agent.studio?.job || talk.voice?.talking?.() ? null : skill.letGo(text));
   // The first sentence of the day should not wait for the patterns to be made ready.
-  const warm = setTimeout(() => ['make a timer for my trip', 'count down to my birthday', 'make a table with names and scores', 'no, I meant a timer'].forEach((t) => skill.find(t) || sense(t)), process.env.BOB_TEST ? 0 : 4500);
-  warm.unref?.();
+  // One after the other: all at once they hold everything up for a quarter of a second.
+  const first = ['make a timer for my trip', 'count down to my birthday', 'make a table with names and scores', 'no, I meant a timer'];
+  let warm = 0;
+  const practise = (ms) => (warm = setTimeout(() => (skill.find(first[0]) || sense(first[0]), first.shift(), first.length && practise(60)), ms)).unref?.();
+  practise(process.env.BOB_TEST ? 0 : 4500);
   ctx.onQuit(() => clearTimeout(warm));
 
   /** Forgets what one wording means, or all of them. */

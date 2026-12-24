@@ -497,12 +497,15 @@ function planEarly(partial, env) {
 // The first sentences take a hundred times as long as those that follow, because every phrase has
 // to be made ready once. Bob does that as he wakes up, a few at a time so that nothing on screen stutters.
 const REHEARSAL = ['Um', 'Open Chrome', 'Switch to Slack', 'Turn it up', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about', 'Set the volume to forty', 'What is a hundred and twenty divided by four', 'What time is it in Tokyo', 'How many ounces in a pound'];
+// What goes to the parts of Bob: to draw, to show, to remind, to look something up. Only asked who takes it.
+const WISHES = ['Draw a cat', 'Make a flowchart of making tea', 'Make a bar chart: rent 900, food 400', 'Show me a hologram of the heart', 'Explain how a heat pump works', 'Set a timer for five minutes', 'Remind me to call Sam at 3 tomorrow', 'Make this friendlier', 'What is on my calendar on Friday', 'Do my homework'];
 let rehearsed = false;
-/** @param others functions of a text that will be asked as well */
-function rehearse(env, others = []) {
+/** @param others functions of a text that will be asked as well  @param takers those of the parts */
+function rehearse(env, others = [], takers = []) {
   if (rehearsed) return;
   rehearsed = true;
   const jobs = [...P.warmUp(), ...R.warmUp(), ...REHEARSAL.flatMap((say) => [planEarly, plan, ...others].map((fn) => () => fn(say, env)))];
+  jobs.push(...[...WISHES, ...REHEARSAL.slice(1, 4)].flatMap((say) => takers.map((fn) => () => fn(say))));
   const next = () => {
     for (const end = Date.now() + 4; jobs.length && Date.now() < end; ) {
       try {

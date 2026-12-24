@@ -10,6 +10,7 @@ const { sleep, Aborted } = require('../input');
 const BYTES_PER_MS = 48;
 const LETTER_MS = 58, SHORTEST = 2600; // for reading what is not spoken
 const SPOKEN_MS = 66; // a letter, spoken, until the voice says how long it takes
+const GROW_MS = 220; // between two looks at the scene that is being written
 const GAP_MS = 320; // between two scenes
 const LATE_MS = 7000; // a voice that has not begun by then will not
 const COUGH_MS = 2600; // they said something, but asked for nothing
@@ -64,7 +65,8 @@ module.exports = (ctx) => {
   /** More has been written: begins, or goes on where it had to wait. */
   function proceed() {
     const { story, writing } = tour;
-    if (tour.i < 0) return void (story.ready(0, !writing) && enter(0));
+    if (tour.away) return;
+    if (tour.i < 0) return void (story.ready(0, !writing) ? enter(0) : grow());
     const next = writing ? tour.wanted || tour.i + 1 : Math.min(tour.wanted || tour.i + 1, Math.max(tour.i + 1, story.scenes.length - 1));
     if (!story.ready(next, !writing)) {
       if (!writing && tour.starved) end();
@@ -72,6 +74,21 @@ module.exports = (ctx) => {
     }
     if (tour.starved && tour.playing) enter(next);
     else ahead();
+  }
+
+  /** The first scene is seen while it is being written. The words begin when it is whole. */
+  function grow() {
+    const mine = tour, lines = tour.story.scenes[0]?.lines?.length;
+    if (!lines || lines === tour.grown || tour.growing) return;
+    tour.growing = later(() => {
+      mine.growing = null;
+      if (tour !== mine || mine.i >= 0 || mine.away) return; // begun by now, or put away
+      mine.grown = mine.story.scenes[0].lines.length;
+      try {
+        const f = mine.story.frame(0, { dark: board.isDark(), accent: board.accent(), picture: mine.picture });
+        board.show({ id: mine.id, kind: 'diagram', title: mine.story.title || 'Explanation', source: mine.story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, growing: true });
+      } catch {} // half a scene may make no sense yet
+    }, tour.grown ? GROW_MS : 0);
   }
 
   // ------------------------------------------------------------------- the clock ---
@@ -319,7 +336,8 @@ module.exports = (ctx) => {
     } catch {}
   });
   board.onChange((now) => {
-    if (!tour || now?.id === tour.id || tour.i < 0) return;
+    if (!tour || now?.id === tour.id) return;
+    if (tour.i < 0) return void (tour.away = !!tour.grown); // put away before it had begun: it stays away
     if (tour.playing) pause();
   });
   board.onLook(() => there() && !tour.writing && draw());

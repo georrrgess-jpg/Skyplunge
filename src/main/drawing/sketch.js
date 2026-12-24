@@ -60,7 +60,7 @@ class Sketch {
     draft.timer = setTimeout(() => {
       draft.timer = null;
       if (this.draft === draft) this.peek();
-    }, PACE + Math.min(400, this.took * 3));
+    }, draft.id || draft.lines.length > 1 ? PACE + Math.min(400, this.took * 3) : 0); // the first thing that can be seen is shown at once
   }
 
   drop() {

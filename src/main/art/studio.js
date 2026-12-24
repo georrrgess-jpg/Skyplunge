@@ -175,11 +175,11 @@ class Studio {
    * Paints a picture on the board stroke by stroke. @param src the picture, or its pixels
    * @returns false when it is unfinished and still too much of a blur to draw from
    */
-  async watch(id, src, signal, { ms, unfinished = false } = {}) {
+  async watch(id, src, signal, { ms, unfinished = false, lines } = {}) {
     const image = src.data ? src : await this.easel.read({ src, most: 900 });
     if (unfinished && sharpness(image) < CLEAR) return false;
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
-    const traced = await this.trace(image, {});
+    const traced = await this.trace(image, { lines });
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     const painting = this.board.strokes(id, { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), base: base(image, traced.kind), ms: ms || timeFor(traced) });
     // The board finishes by itself when it is closed; a stop need not wait for it.
@@ -285,7 +285,7 @@ class Studio {
     // Drawn once, then handled as a picture: its filters are too slow to be worked out again at every size.
     const full = this.easel.picture({ src: svg }).then((p) => (faults.includes('pale') ? this.easel.effect({ src: p, name: 'contrast', amount: 1.6 }) : p));
     full.catch(() => {});
-    if (watching && !c.loose) await this.watch(job.id, sound ? small : await full, stop).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
+    if (watching && !c.loose) await this.watch(job.id, sound ? small : await full, stop, given || LINES.has(this.medium(c)) ? {} : { lines: false }).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
     const image = await full;
     const v = { c, script: known?.script || null, image };
     if (c.loose) return this.onScreen(v, stop, why);
@@ -647,7 +647,7 @@ class Studio {
   /** For session.use: takes plain wishes at once, without asking the model. */
   skill() {
     return {
-      match: (text, { running, wasAsked } = {}) => {
+      match: (text, { running, wasAsked, practice } = {}) => {
         if (running || (wasAsked && !this.version?.picks)) return null;
         const after = fromReference(text), draw = after && { care: 'certain', run: () => this.told(text, (o) => this.after(after, o), after.way === 'keep' ? '' : 'Looking for the picture…') };
         if (after?.clear) return draw; // it cannot mean the picture on the board
@@ -657,6 +657,7 @@ class Studio {
         const mine = wishes.fromCopied(text);
         if (mine) return { care: 'certain', run: () => this.told(text, (o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…') };
         const n = wishes.newPicture(text);
+        if (n && !practice) this.easel.warm?.();
         return n ? { care: 'certain', run: () => this.told(text, (o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen, place: n.place })) } : null;
       },
     };

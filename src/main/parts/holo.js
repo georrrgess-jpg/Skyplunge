@@ -349,7 +349,7 @@ module.exports = (ctx) => {
   // ------------------------------------------------------------------- what they say ---
   talk.use?.({
     order: 8, // before the widgets and the board: with a hologram up, "take it apart" is about nothing else
-    match(text, { wasAsked } = {}) {
+    match(text, { wasAsked, practice } = {}) {
       const on = item && !item.writing ? { title: item.title, parts: item.parts, ...attention() } : null;
       const found = understand(text, on);
       if (!found) return null;
@@ -357,7 +357,7 @@ module.exports = (ctx) => {
       if (found.act === 'which') return { care: 'soon', run: async () => ({ answer: `I know ${LIST} by heart. Anything else I build for you, it only takes a little longer.` }) };
       if (found.act === 'show') {
         const m = known(found.what);
-        if (!m) return void open(); // the model builds it, and the window is there by then
+        if (!m) return practice ? null : void open(); // the model builds it, and the window is there by then
         return { care: 'soon', run: async () => (await show(m), agent.remember('bob', `(Showed a hologram: ${m.title})`), { answer: m.about || `Here is ${m.title}.` }) };
       }
       return {
