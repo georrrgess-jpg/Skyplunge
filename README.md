@@ -55,13 +55,13 @@ He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chr
 
 If the Wi-Fi drops or the PC has slept, what you just said is kept in memory for a few seconds and sent once he is back. When something is in the way, such as no internet or no credit, he says so in plain words, with the button that helps.
 
-General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. He searches the web when the answer may have changed.
+General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. When the answer may have changed he looks at Wikipedia or the BBC's headlines first, which is free, and searches the web when they don't have it. Ask the same thing again within a while and the answer comes from memory. Of a long answer he reads the first sentences and shows the rest: say "go on" and he reads on, or switch on "Read long answers to the end" in Settings.
 
 ### Talk like on the phone
 
 Say "switch to natural conversation", or choose it under Voice in Settings. Then you can cut in, think out loud and change your mind halfway ("write to Tom, no wait, to Anna"), and he goes on through a cough or an "uh-huh". What you ask for is still done from your own words, and his questions before risky steps are answered by you alone.
 
-It costs 5¢ a minute while the line is open, pauses included, on top of the rest. The line closes by itself after a short quiet. A daily limit, $1 unless you change it, is about 20 minutes: he tells you when it runs low, and then goes back to the usual way. It is off until you choose it, and your OpenAI account must have access to the live voice.
+It costs 5¢ a minute while the line is open, pauses included, on top of the rest. The line opens when you begin to talk with him, not for orders like "open Chrome", and closes by itself after six quiet seconds, or three while he works. A daily limit, $1 unless you change it, is about 20 minutes: he tells you when it runs low, and then goes back to the usual way. It is off until you choose it, and your OpenAI account must have access to the live voice.
 
 ### Monitors, windows and tabs
 
@@ -210,10 +210,10 @@ You pay OpenAI directly. At the prices listed in December 2026:
 
 - **Working:** at the **Smart** pace, the default, usually $0.003 to $0.005 for a one-step request, up to $0.01 when you come back to him after a break, and $0.01 to $0.02 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart answers fast, then works at OpenAI's standard speed, which costs half. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
 - Ask "how much did that cost?" or "how much have I spent?", also while he works. The answer is worked out on your PC and is free. Only when it is unclear what you mean, as while shopping, does the question go to the model, together with what Bob cost.
-- **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time. His voice is AI-generated.
+- **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time, and nothing that he has said since he was started is paid for twice. With the sound of the PC off he says nothing. His voice is AI-generated.
 - **Natural conversation:** $0.05 per minute while the line is open, up to your daily limit. Off by default.
 - **Listening:** $0.017 per minute of actual speech. Silence is detected on your PC and never sent.
-- **Web searches:** about $0.01 each.
+- **Web searches:** about $0.01 each, and nearly as much again for the pages they bring. One for a question, five at most for a piece of research; at the **Careful** pace three and twelve.
 - The instant commands above skip the model.
 
 Bob pauses and asks when a session reaches your limit ($1 by default).
@@ -227,7 +227,7 @@ Bob pauses and asks when a session reaches your limit ($1 by default).
 - What he remembers, what he learned from your corrections, your connections, the list of your files, his history and what you taught him stay on your PC. With a question, only the few lines that fit it go to OpenAI. Passwords and sign-ins are encrypted with your Windows account.
 - The text of pages he reads in his own browser goes to OpenAI, and now and then a small picture of one. His browser has its own sign-ins, which you can clear.
 - Tasks, and the ways through a program that he has learned, are kept only on your PC. When a task is something for Bob to do, its text goes to OpenAI when he does it, like any request.
-- For scores, ESPN learns which league or team you ask about; for headlines, the BBC which kind. Exchange rates come as one whole list. None of them learns who you are, beyond the address of your internet connection.
+- For scores, ESPN learns which league or team you ask about; for headlines, the BBC which kind. A question that an encyclopedia may answer, such as who holds a post, goes to Wikipedia without the small words, and never one with "my" or "I" in it. Exchange rates come as one whole list. None of them learns who you are, beyond the address of your internet connection.
 - What is on your widgets is kept on your PC. When you ask the model something about them, what they say goes along.
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - Your key is encrypted with your Windows account and is never shown to the interface.
