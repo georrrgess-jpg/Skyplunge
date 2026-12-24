@@ -45,7 +45,9 @@ class Clip {
       for (const type of KEPT.filter((t) => item?.types.includes(t))) {
         const blob = await item.getType(type);
         const data = typeof blob === 'string' ? blob : await blob.arrayBuffer();
-        if ((data.byteLength ?? data.length) <= LARGEST) parts[type] = new Blob([data], { type });
+        // Held by another program, it still tells what is there, and gives nothing for it.
+        const size = data.byteLength ?? data.length;
+        if (size && size <= LARGEST) parts[type] = new Blob([data], { type });
       }
       // After another program has held it, the list of what is there can be empty while the words are there.
       const words = Object.keys(parts).length ? '' : String((await this.clipboard.readText().catch(() => '')) || '');

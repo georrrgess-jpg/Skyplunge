@@ -187,18 +187,20 @@ test('a clipboard that was taken for a while still goes back to what the user ha
 });
 
 test('nor is it lost where the clipboard looks empty while it is held, and takes nothing without a word', async () => {
-  let held = true, words = 'theirs';
-  const clipboard = {
-    readText: async () => (held ? '' : words), writeText: async (s) => void (held || (words = s)),
-    read: async () => (held ? [] : [{ types: ['text/plain'], getType: async () => new Blob([words]) }]), write: async ([i]) => void (words = await i.parts['text/plain'].text()),
-  };
-  const clip = new Clip({ clipboard, ClipboardItem: class { constructor(parts) { this.parts = parts; } } });
-  await assert.rejects(clip.put({ text: 'his' }), /holding the clipboard/);
-  held = false;
-  await clip.put({ text: 'his' });
-  clip.pasted();
-  await clip.giveBack();
-  assert.equal(words, 'theirs');
+  for (const tells of [true, false]) {
+    let held = true, words = 'theirs';
+    const clipboard = {
+      readText: async () => (held ? '' : words), writeText: async (s) => void (held || (words = s)),
+      read: async () => (held ? (tells ? [{ types: ['text/plain'], getType: async () => new Blob([]) }] : []) : [{ types: ['text/plain'], getType: async () => new Blob([words]) }]), write: async ([i]) => void (words = await i.parts['text/plain'].text()),
+    };
+    const clip = new Clip({ clipboard, ClipboardItem: class { constructor(parts) { this.parts = parts; } } });
+    await assert.rejects(clip.put({ text: 'his' }), /holding the clipboard/);
+    held = false;
+    await clip.put({ text: 'his' });
+    clip.pasted();
+    await clip.giveBack();
+    assert.equal(words, 'theirs');
+  }
 });
 
 test('the “Save as” of an editor is no document: enter there may bring up a question', async (t) => {
