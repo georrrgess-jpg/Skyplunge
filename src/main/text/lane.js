@@ -117,7 +117,7 @@ class Lane {
     if (w.local) return letters(o.text, w.local);
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
     if (!(await this.agent.withinBudget()) || signal.aborted) return undefined;
-    return writer.change(o.text, w.wish, { ...o, signal, onCost: (usd) => talk.addCost(usd, true, talk.by || null) });
+    return writer.change(o.text, w.wish, { ...o, signal, onCost: (usd, kind) => talk.addCost(usd, true, talk.by || null, kind) });
   }
 
   async change(s, w, signal) {
@@ -257,7 +257,7 @@ class Lane {
     talk.on('hearing', hush);
     try {
       const out = await writer.tell(words, w.wish, {
-        about: w.about, to: w.to, before: w.before, signal, onCost: (usd) => talk.addCost(usd, true, by),
+        about: w.about, to: w.to, before: w.before, signal, onCost: (usd, kind) => talk.addCost(usd, true, by, kind),
         onText: (t) => {
           if (!on()) return;
           if (!open && (translating || t.length > SPOKEN)) open = true;
@@ -389,9 +389,9 @@ class Lane {
     if (!s.editable) throw new Error('nobody can tell whether that text can be changed; copy it and write the new one instead');
     const { words } = core(s.text), rich = !!s.marks;
     if (words.length > MOST_CHANGED) throw new Error('that is too long for one go');
-    const { agent } = this, onCost = (usd) => {
+    const { agent } = this, onCost = (usd, kind) => {
       agent.spent += usd;
-      agent.emit('cost', usd);
+      agent.emit('cost', usd, kind);
     };
     const out = await this.writer.change(rich ? core(s.marks).words : words, wish, { rich, signal, onCost });
     const put = out && fit(s, out, { rich });

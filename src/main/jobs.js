@@ -472,7 +472,8 @@ class Jobs {
     job.spent.usd += usd;
     job.spent.searches += searches;
     if (job.own && thrift.busy) thrift.ledger.usd += usd;
-    this.talk.addCost(usd, true, job.by);
+    this.talk.addCost(usd - SEARCH_USD * searches, true, job.by, 'think');
+    if (searches) this.talk.addCost(SEARCH_USD * searches, true, job.by, 'search');
   }
 
   /** How the running job hears of a result. It comes from the web, so it is never an order. */
@@ -537,7 +538,7 @@ class Jobs {
     const job = { id: `side-${this.next++}`, title: titleOf(text), text, state: 'background', ctl: new AbortController(), by: talk.by || null };
     this.asides.push(job);
     this.show();
-    const reply = await talk.chat.ask(text, { signal: job.ctl.signal, onCost: (usd) => talk.addCost(usd, true, job.by) }).catch(() => ({ outcome: 'screen' }));
+    const reply = await talk.chat.ask(text, { signal: job.ctl.signal, onCost: (usd, kind) => talk.addCost(usd, true, job.by, kind) }).catch(() => ({ outcome: 'screen' }));
     if (!this.asides.includes(job)) return;
     this.asides = this.asides.filter((j) => j !== job);
     this.show();

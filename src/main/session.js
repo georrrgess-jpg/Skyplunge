@@ -68,7 +68,7 @@ class Session extends EventEmitter {
       this.emit('caption', { kind: 'clear' }); // it is no longer true
       this.setState('ready');
     });
-    this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true));
+    this.stt.on('seconds', (s) => this.addCost((s / 60) * LISTEN_PER_MINUTE, true, null, 'listen'));
 
     this.ahead = new Ahead(this);
     this.stt.patience = (t) => {
@@ -89,7 +89,7 @@ class Session extends EventEmitter {
       if (c.text && c.kind !== 'ask' && (agent.approval || (agent.running && !this.relays))) this.cameUp();
     });
     agent.whose = () => this.by || null;
-    agent.on('cost', (usd) => this.addCost(usd, false, agent.by));
+    agent.on('cost', (usd, kind) => this.addCost(usd, false, agent.by, kind));
     agent.on('state', (state, detail) => this.setState(state, detail));
     agent.on('caption', (c) => {
       this.asked = c.kind === 'ask';
@@ -279,9 +279,13 @@ class Session extends EventEmitter {
     return true;
   }
 
-  /** @param by the task that it was spent for, if any */
-  addCost(usd, onlyHere, by) {
+  /**
+   * @param by the task that it was spent for, if any
+   * @param kind what it went on: 'think' | 'listen' | 'speak' | 'search' | 'picture' | 'call'
+   */
+  addCost(usd, onlyHere, by, kind = 'think') {
     this.cost += usd;
+    this.emit('paid', { usd, kind });
     if (by) this.emit('spent', { usd, by });
     if (onlyHere) this.agent.spent += usd;
     this.emit('cost', this.cost);
@@ -814,7 +818,7 @@ class Session extends EventEmitter {
           this.emit('caption', { kind: 'stream', text: t });
         },
         onSentence: (t, first) => !signal.aborted && !ctl.hushed && this.emit('speak', { text: t, more: !first }),
-        onCost: (usd) => this.addCost(usd, true, by),
+        onCost: (usd, kind) => this.addCost(usd, true, by, kind),
         given,
       });
       if (signal.aborted) return;

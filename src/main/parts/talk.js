@@ -22,7 +22,7 @@ module.exports = (ctx) => {
   const allowance = new Allowance(path.join(app.getPath('userData'), 'talk.json'), () => Math.max(0.05, Number(settings.get('talkLimit')) || 1));
   const call = (talk.live = new Call({ talk, agent, speaker, settings, allowance }));
 
-  call.on('cost', (usd) => talk.addCost(usd, true));
+  call.on('cost', (usd) => talk.addCost(usd, true, null, 'call'));
   call.on('show', (s) => send(windows().island, 'call', s));
   call.on('notice', ({ text, aloud }) => talk.active && talk.emit('caption', { kind: 'say', text, ...(aloud ? {} : { voice: '' }) }));
   talk.stt.on('lost', () => call.missed());

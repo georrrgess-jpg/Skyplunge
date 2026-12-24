@@ -127,7 +127,8 @@ class Chat {
       const searches = (r.output || []).filter((o) => o.type === 'web_search_call').length;
       const usd = this.thrift.cost(model, r, tier) + SEARCH_USD * searches;
       if (this.last) Object.assign(this.last, { usd: this.last.usd + usd, searches: this.last.searches + searches });
-      onCost?.(usd);
+      onCost?.(usd - SEARCH_USD * searches, 'think');
+      if (searches) onCost?.(SEARCH_USD * searches, 'search');
     };
     const instructions = `${BRIEF}\n${given ? FROM_FILES : { offered: MAY_SEARCH, 'on request': ASK_TO_SEARCH, off: NO_SEARCH }[search]}${custom ? `\n\nWhat this user prefers: ${custom}` : ''}`;
     const known = this.lore?.(text); // what they once told Bob that bears on it

@@ -120,7 +120,8 @@ class Writer extends Chat {
     const custom = this.settings.get('instructions').trim();
     const charge = (r) => {
       const searches = (r.output || []).filter((o) => o.type === 'web_search_call').length;
-      onCost?.(this.thrift.cost(model, r, tier) + SEARCH_USD * searches);
+      onCost?.(this.thrift.cost(model, r, tier), 'think');
+      if (searches) onCost?.(SEARCH_USD * searches, 'search');
     };
     const instructions = `${brief}${custom ? `\n\nWhat this user prefers, where it fits: ${custom}` : ''}`;
     const long = textTokens(instructions + said) > 900 && !this.thrift.refused.has('marks'); // it is never read again, so it must not go into the cache

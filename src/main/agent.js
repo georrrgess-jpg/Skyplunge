@@ -411,9 +411,9 @@ class Agent extends EventEmitter {
     this.spent = 0;
     this.limit = this.settings.get('budget');
     this.thrift = new Thrift(this.settings);
-    this.thrift.onCost = (usd) => {
+    this.thrift.onCost = (usd, kind) => {
       this.spent += usd;
-      this.emit('cost', usd);
+      this.emit('cost', usd, kind);
     };
     this.freshStart();
     this.forget();
