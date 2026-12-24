@@ -59,19 +59,67 @@ test('private lines and wrong readings are never kept', async (t) => {
   r.fake.transcriptOf = () => 'Sure! Which browser?';
   r.voice.say('Opening Edge.', { stock: true });
   await r.until(() => r.seen('end').length === 2);
-  assert.equal(r.voice.recall('Sent it to Dana.'), null);
   assert.equal(r.voice.recall('Opening Edge.'), null);
+  assert.equal(r.make().recall('Sent it to Dana.'), null, 'not on disk');
 });
 
-test('waking again after a rest learns the same everyday lines, and nothing else', async (t) => {
+test('the same line is not paid for twice while he is running, whatever it says', async (t) => {
   const r = await rig(t);
-  r.voice.lines = ['Hi there!'];
-  r.voice.warm(null);
-  await r.until(() => r.fake.said.length >= 2);
-  r.voice.rest();
-  r.voice.warm(null);
-  await r.until(() => r.fake.said.length >= 4);
-  assert.ok(r.fake.said.every((l) => ['Hi there!', 'Taking a screenshot.', 'Taking a screenshot and pasting it.', 'Skipping the sign-in screen.'].includes(l)), r.fake.said.join(' / '));
+  r.voice.say('Sent it to Dana.');
+  await r.until(() => r.seen('end').length === 1);
+  r.voice.say('Sent it to Dana.');
+  assert.equal(r.seen('end').length, 2, 'at once');
+  assert.equal(r.fake.said.length, 1);
+});
+
+test('the time, the volume and timers are kept, what is about somebody is not', async (t) => {
+  const r = await rig(t);
+  r.voice.pump = () => {};
+  const kept = (line) => (r.voice.say(line), r.voice.queue[0].stock);
+  for (const line of ['It’s 3:47 PM.', 'It’s 15:07.', '10 minutes, starting now.', 'One hour and 5 minutes, starting now.', 'Volume at 40%.', '87%, and charging.', '40%, about 3 hours left.']) assert.ok(kept(line), line);
+  for (const line of ['It’s 3:47 PM in Dana’s town.', 'You have 300 dollars.', '10 minutes until the dentist.', '40% of your savings.']) assert.ok(!kept(line), line);
+});
+
+test('of a long text only the next part is made, so cutting him off saves the rest', async (t) => {
+  const r = await rig(t);
+  const parts = Array.from({ length: 6 }, (_, i) => `This is sentence number ${i + 1}, and it is about as long as such a sentence of his usually is, or a little longer.`);
+  r.voice.say(parts.join(' '));
+  await r.until(() => r.seen('end').length >= 1);
+  await sleep(150);
+  assert.ok(r.fake.said.length <= 2, `${r.fake.said.length} parts`);
+  assert.deepEqual(r.fake.said, parts.slice(0, r.fake.said.length));
+  assert.equal(r.voice.left(), Infinity, 'there is more to come');
+  // Nothing is missing when he is left to it, and there is no gap.
+  const early = [];
+  r.voice.on('audio', () => early.push(r.voice.playedBy - Date.now()));
+  r.voice.playedBy = Date.now() + 3100;
+  r.voice.pump();
+  const { length } = r.fake.said;
+  await r.until(() => r.fake.said.length > length, 1000);
+  await r.until(() => early.length > 0);
+  assert.ok(early[0] > 2000, `${early[0]} ms before it was needed`);
+  r.voice.stop();
+  const made = r.fake.said.length;
+  await sleep(200);
+  assert.equal(r.fake.said.length, made);
+});
+
+test('what is used stays when the store is full', async (t) => {
+  const r = await rig(t);
+  r.voice.keep('Old but used.', Buffer.alloc(9.6e4), true);
+  const past = new Date(Date.now() - 864e5);
+  fs.utimesSync(r.voice.file('Old but used.'), past, past);
+  r.make().recall('Old but used.');
+  await sleep(50);
+  assert.ok(fs.statSync(r.voice.file('Old but used.')).mtimeMs > Date.now() - 60e3);
+});
+
+test('waking connects, and pays for no line that nobody has asked for', async (t) => {
+  const r = await rig(t);
+  r.voice.warm();
+  await r.until(() => r.fake.sessions.length === 1);
+  await sleep(150);
+  assert.deepEqual(r.fake.said, []);
 });
 
 test('stops mid-sentence, and a newer line skips the queue', async (t) => {
@@ -114,16 +162,6 @@ test('the Windows voice says a long answer in order, without cutting itself off'
   r.voice.say('Three.', { more: true });
   await r.until(() => said.length === 3);
   assert.deepEqual(said, [['One.', false], ['Two.', true], ['Three.', true]]);
-});
-
-test('learns everyday lines in the background, but yields to real speech', async (t) => {
-  const r = await rig(t);
-  r.voice.warm({ find: (n) => n === 'Chrome' });
-  await r.until(() => r.fake.said.length === 1);
-  r.voice.say('On my way.');
-  await r.until(() => r.seen('end').length === 1);
-  await r.until(() => r.voice.recall('Opening Chrome.') && r.voice.recall('Taking a screenshot.'));
-  assert.equal(r.seen('end').length, 1, 'practice is silent');
 });
 
 test('knows his own voice', async (t) => {

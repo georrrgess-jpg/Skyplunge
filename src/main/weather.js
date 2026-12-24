@@ -66,7 +66,10 @@ class Weather {
     this.find(q.place).then((p) => this.report(p)).catch(() => {});
   }
 
-  /** @returns { answer, card } in words a person would use */
+  /**
+   * @returns { answer, card, voice } in words a person would use. What is spoken leaves out the town, which they know, and what the
+   * card shows as well. There are only so many such sentences, so most of them have been made before.
+   */
   async answer({ place: asked, when, about }) {
     const place = await this.find(asked);
     const { current: c, daily: d } = await this.report(place);
@@ -85,6 +88,8 @@ class Weather {
       const worst = span.find((x) => x.wet >= 50) || span[0];
       return {
         answer: `${when === 'week' ? 'This week' : 'This weekend'} ${where}, expect ${lo} to ${hi} degrees. ${wet.length ? `It’ll likely be wet on ${wet.length > 3 ? 'most days' : list(wet)}.` : 'It should stay mostly dry.'}`,
+        voice: `Expect ${lo} to ${hi} degrees. ${wet.length ? `It’ll likely be wet on ${wet.length > 3 ? 'most days' : list(wet)}.` : 'It should stay mostly dry.'}`,
+        common: true,
         card: card(place, worst.code, `${hi}°`, hi, lo, worst.wet),
       };
     }
@@ -95,11 +100,12 @@ class Weather {
       const t = Math.round(c.temperature_2m), feels = Math.round(c.apparent_temperature);
       const lead = { rain: day.wet >= 60 ? 'Yes, probably. ' : day.wet >= 25 ? 'Maybe. ' : 'Doesn’t look like it. ', snow: snowy(day) && day.wet >= 40 ? 'Yes, probably. ' : 'Doesn’t look like it. ' }[about] || '';
       const feel = Math.abs(feels - t) >= 3 ? `, and feels like ${feels}` : '';
-      return { answer: `${lead}It’s ${t} degrees and ${kind(c.weather_code)[1]} ${where}${feel}. ${wetness(day)}, with a high of ${day.hi}.`, card: card(place, c.weather_code, `${t}°`, day.hi, day.lo, day.wet, c.is_day === 0) };
+      const voice = about === 'rain' || about === 'snow' ? `${lead}${wetness(day)}.` : `It’s ${t} degrees and ${kind(c.weather_code)[1]}. ${wetness(day)}.`;
+      return { answer: `${lead}It’s ${t} degrees and ${kind(c.weather_code)[1]} ${where}${feel}. ${wetness(day)}, with a high of ${day.hi}.`, voice, common: true, card: card(place, c.weather_code, `${t}°`, day.hi, day.lo, day.wet, c.is_day === 0) };
     }
     const name = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day.name;
     const lead = { rain: day.wet >= 60 && !snowy(day) ? 'Yes, probably. ' : day.wet >= 25 ? 'Maybe. ' : 'Doesn’t look like it. ', snow: snowy(day) && day.wet >= 40 ? 'Yes, probably. ' : 'Doesn’t look like it. ' }[about] || '';
-    return { answer: `${lead}${name} ${where} looks ${kind(day.code)[1]}, with a high of ${day.hi} and a low of ${day.lo}. ${wetness(day)}.`, card: card(place, day.code, `${day.hi}°`, day.hi, day.lo, day.wet) };
+    return { answer: `${lead}${name} ${where} looks ${kind(day.code)[1]}, with a high of ${day.hi} and a low of ${day.lo}. ${wetness(day)}.`, voice: about === 'rain' || about === 'snow' ? `${lead}${wetness(day)}.` : `${name} looks ${kind(day.code)[1]}, with a high of ${day.hi}. ${wetness(day)}.`, common: true, card: card(place, day.code, `${day.hi}°`, day.hi, day.lo, day.wet) };
   }
 }
 
