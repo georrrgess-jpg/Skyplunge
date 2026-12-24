@@ -17,6 +17,17 @@ const LONGEST = 14; // lines
 const OLD_MS = 90 * 24 * 3600e3;
 const PROOFS = 2; // the same route has to have worked this often before it runs by itself
 const GOING = new Set(['open', 'focus', 'file']); // one that only goes somewhere can do no harm, so for that once is enough
+// Buttons that only lead to a place, and keys that only move or show one. "Turn off" and "Next" are none of them.
+const PLACES = /^(?:settings|preferences|options|properties|general|display|advanced|privacy|notifications|accounts?|profile|appearance|layout|details|info|about|help|home|inbox|sent(?: items)?|drafts?|starred|calendar|today|week|month|history|recent|favou?rites|bookmarks|downloads|library|playlists|subscriptions|watch later|explore|trending|orders|reports|files|documents|pictures|music|videos|my drive|view all|see all|show all|show details|all apps|menu|more|more options|file|edit|view|insert|tools|window)$/i;
+const MOVES = /^(?:(?:win\+[ie]|ctrl\+(?:,|comma|home|end)|alt\+(?:left|right)|home|end|page ?up|page ?down)(?:\s+|$))+$/i;
+/** Whether a step only goes somewhere. */
+const goes = ({ op, line }) => {
+  const rest = line.slice(op.length).trim();
+  if (op === 'press') return rest.split('|').every((n) => PLACES.test(n.trim()));
+  if (op === 'key') return MOVES.test(rest);
+  if (op === 'tab') return !/^(?:close|new)\b/i.test(rest);
+  return GOING.has(op);
+};
 const OBJECT_MS = 120e3; // "no, the other one" is about what he did just before
 const OBJECTS = /^(?:no|nope|nah|wrong|not (?:that|this|the)|(?:that|this|it)(?:['’]s| is| was) (?:not|wrong|the wrong)|that isn['’]t|i (?:meant|said|wanted)|undo|go back|the other)\b/i;
 
@@ -143,8 +154,11 @@ const HOSTS = new Set(
 const PATHS = names(`actions|calendar|code|create|day|dir|direct|directions|document|drafts|drive|en|en us|explore|feed|forms|home|inbox|index php|issues|library|mail|maps|messages|month|my drive|new|notifications|orders|playlists|presentation|pulls|query|releases|results|search|search query|sent|settings|spreadsheets|starred|subscriptions|today|trending|type|udm|week|wiki`);
 
 const wordsOf = (s) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
+// Other ways to say "open".
+const OPENS = /^(?:launch|open up|pull up|bring up|go (?:on |over )?to|navigate to|take me to|get me to)(?= \S)/i;
+const plainly = (text) => clean(text).replace(OPENS, 'open');
 /** What makes two requests the same one, however politely they are put. */
-const keyOf = (text) => wordsOf(clean(text)).filter((w) => !SMALL.has(w)).join(' ');
+const keyOf = (text) => wordsOf(plainly(text)).filter((w) => !SMALL.has(w)).join(' ');
 const gist = (key) => new Set(key.split(' ').filter((w) => !FILLER.has(w)));
 
 /** Whether a request is about the job before it, so that by itself it says nothing: "one more time", "keep going", "the next one too". */
@@ -156,7 +170,7 @@ function pointsBack(text) {
 
 /** Whether a request says by itself what to do. */
 function saysWhat(text) {
-  const t = clean(text).replace(ALSO, '');
+  const t = plainly(clean(text).replace(ALSO, ''));
   return ORDER.test(t) || MAYBE_ORDER.test(t);
 }
 
@@ -299,6 +313,7 @@ class Routines {
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
       this.list = (saved.version === 1 && Array.isArray(saved.list) ? saved.list : []).filter((r) => r && typeof r.key === 'string' && Array.isArray(r.lines) && r.lines.every((l) => typeof l === 'string') && Date.now() - r.at < OLD_MS).slice(-MOST);
+      for (const r of this.list) r.key = r.key.replace(OPENS, 'open'); // kept by an earlier version
     } catch {}
   }
 
@@ -321,7 +336,7 @@ class Routines {
     const key = keyOf(text);
     const said = saidIn(text);
     const deedsDone = trail.entries.filter((e) => !CHECKS.has(e.op));
-    const going = deedsDone.length > 0 && deedsDone.every((e) => GOING.has(e.op));
+    const going = deedsDone.length > 0 && deedsDone.every(goes);
     if (trail.mixed || trail.acts < (going ? 1 : 2) || trail.entries.length > LONGEST || text.length > 240) return null;
     if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
     // The way into something is never kept: the request itself may hold the password, however it was typed.
@@ -343,7 +358,8 @@ class Routines {
     // One more look on the way does not make it another route, and is worth keeping.
     const deeds = (a) => a.filter((l) => !CHECK.test(l)).join('\n');
     const same = old && old.sure && sure && old.end === end && old.place === place && deeds(old.lines) === deeds(lines);
-    const routine = { key, ask: text.trim().slice(0, 160), lines: same && old.lines.length > lines.length ? old.lines : lines, end: sure ? end : '', place, sure, wins: same ? old.wins + 1 : 1, ...(going && sure && end ? { going } : {}), at: Date.now() };
+    // Where the way was another the last time, it has to prove itself like any other.
+    const routine = { key, ask: text.trim().slice(0, 160), lines: same && old.lines.length > lines.length ? old.lines : lines, end: sure ? end : '', place, sure, wins: same ? old.wins + 1 : 1, ...(going && sure && end && (!old || same) ? { going } : {}), at: Date.now() };
     this.list = [...this.list.filter((r) => r !== old), routine].slice(-MOST);
     this.recent = { key, at: Date.now() };
     this.save();

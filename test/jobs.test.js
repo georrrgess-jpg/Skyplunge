@@ -455,17 +455,17 @@ const trailOf = (...lines) => {
 test('what worked twice runs by itself the third time, and is checked', async (t) => {
   const r = rig(t);
   await r.talk.start();
-  const w = world(r, { desk: { title: 'Notes', exe: 'notepad' }, home: { title: 'Shop - Google Chrome', url: 'shop.com', buttons: { Orders: 'orders' } }, orders: { title: 'Orders (3) - Shop - Google Chrome', words: 'Your orders' } }, { start: 'desk' });
+  const w = world(r, { desk: { title: 'Notes', exe: 'notepad' }, home: { title: 'Shop - Google Chrome', url: 'shop.com', buttons: { 'Show orders': 'orders' } }, orders: { title: 'Orders (3) - Shop - Google Chrome', words: 'Your orders' } }, { start: 'desk' });
   const ask = 'open the shop and show my orders';
   for (let i = 1; i <= 2; i++) {
-    r.script.push({ text: 'open shop.com\npress Orders\nexpect Your orders\ndone Here are your orders.\n' });
+    r.script.push({ text: 'open shop.com\npress Show orders\nexpect Your orders\ndone Here are your orders.\n' });
     w.show('desk');
     r.talk.submit(ask);
     await sleep(5);
     await r.idle();
     assert.equal(r.requests.length, i);
   }
-  assert.match(JSON.stringify(r.requests[1].input), /This route worked before for “open the shop and show my orders”: open shop.com → press Orders → expect Your orders/);
+  assert.match(JSON.stringify(r.requests[1].input), /This route worked before for “open the shop and show my orders”: open shop.com → press Show orders → expect Your orders/);
   w.show('desk');
   await r.talk.submit('Bob, open the shop and show my orders please');
   await r.idle();
