@@ -62,6 +62,18 @@ test('nothing is drawn from a picture that is still a blur, or that is all lines
   assert.ok(!s.b.shows.some((x) => x.waiting?.preview));
 });
 
+test('a look at the unfinished picture is only paid for where something is made of it', async (t) => {
+  const s = await bench(t), looks = () => s.fake.asked.splice(0).map((a) => a.partial_images);
+  await s.ask('make a picture of a fox in the snow at sunset');
+  assert.deepEqual(looks(), [0], 'nobody watches it being drawn');
+  await s.ask('draw me a castle');
+  assert.deepEqual(looks(), [1], 'the strokes begin from it');
+  await s.ask('draw a griffin as a line drawing');
+  assert.deepEqual(looks(), [0], 'of a line drawing it would not even be shown');
+  await s.ask('make a photorealistic picture of a harbour in the best quality');
+  assert.deepEqual(looks(), [1], 'the best quality takes long');
+});
+
 test('without a key, without access or “for free” he draws it himself, and says why', async (t) => {
   const none = await bench(t, { key: false });
   await none.ask('draw a lighthouse at night');
@@ -194,7 +206,7 @@ test('stopping a change leaves the picture as it was', async (t) => {
   const s = await bench(t);
   await s.ask('make a picture of a whale');
   const before = s.b.item.image;
-  s.fake.delay = 400;
+  s.fake.delay = 800;
   await s.talk.submit('make the sky darker');
   await sleep(60);
   assert.ok(s.b.item.waiting);
@@ -274,7 +286,7 @@ test('“make it darker” is about something else when his picture is gone', as
 test('a picture of theirs is sent only after they have seen which one and said yes', async (t) => {
   const s = await bench(t);
   s.b.clipboard = PNG;
-  s.fake.delay = 300;
+  s.fake.delay = 600;
   // What was copied may be hours old, and something else than they think.
   const no = s.talk.submit('turn this photo into a watercolour');
   await s.asked(1);
