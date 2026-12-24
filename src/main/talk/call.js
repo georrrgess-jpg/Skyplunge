@@ -12,6 +12,7 @@
 //
 // The line costs money for as long as it is open, silence included. So it opens when they begin to
 // speak, with the first words kept until it is there, and closes when it has been quiet for a while.
+// For what this PC or the brain does by itself it does not open at all: that is done and told as ever.
 // Whatever goes wrong with it, session.js and voice.js are there as they were before.
 const EventEmitter = require('events');
 const { Line, PER_MINUTE, BYTES_PER_MS } = require('./line');
@@ -27,7 +28,8 @@ const { orders } = require('../sense/talk');
 
 const VOICES = ['cedar', 'marin']; // the first is the one that reads his lines at other times
 const PUMP_MS = 60;
-const IDLE_MS = 12000, IDLE_ASKED_MS = 25000; // of quiet, and the line is closed
+const IDLE_MS = 6000, IDLE_ASKED_MS = 10000, IDLE_BUSY_MS = 3000; // of quiet, and the line is closed. The last is for while he works: what comes of it is told without it
+const SURE = 3; // words, before it is plain that they want to talk
 const ORDER_MS = 600; // the breath in the middle of an order: "Write to Tom … no wait, to Anna"
 const TALK_MS = 2500; // for the voice to begin with an answer
 const SETTLED_MS = 900; // this long after his last word he is done
@@ -76,6 +78,7 @@ class Call extends EventEmitter {
     this.voice = 0;
     this.failures = 0;
     this.restUntil = 0;
+    this.least = 0; // ms that are paid for even when a line is closed before, should there be such a thing
     this.fresh();
 
     talk.on('asked', (text) => this.handled(text));
@@ -84,7 +87,7 @@ class Call extends EventEmitter {
       this.held = null;
       if (this.line) this.handled('stop', 'They told you to stop, and everything has stopped. Be quiet now.');
     });
-    talk.on('transcript', () => this.talk.speaking && this.ring({ named: true })); // was he called by name, these words only come when it was really his
+    talk.on('transcript', ({ text, final }) => !final && this.hearsOf(text)); // was he called by name, these words only come when it was really his
     talk.on('caption', (c) => c !== this.mine && this.shown(c));
     talk.on('approval', (a) => this.question(a));
     talk.on('state', (s) => this.doing(s));
@@ -96,6 +99,8 @@ class Call extends EventEmitter {
   fresh() {
     Object.assign(this, {
       held: null, // { text, during, turn, idle, at }: said, and not given to anyone yet
+      waits: false, // they are speaking, and it is not clear yet whether that takes the line
+      met: false, // something was said on this line
       pending: '', // a task that the voice gave before the words for it were there
       last: null, // { text, at, task, answered }: what was given to the brain, or answered by the voice
       kept: [], // sound from before the line was open
@@ -121,6 +126,20 @@ class Call extends EventEmitter {
   /** May a line be opened right now? */
   may() {
     return this.wanted() && Date.now() >= this.restUntil && this.allowance.left() > LAST_USD;
+  }
+
+  /** The first words of a sentence. The line takes half a second to open, so it does as soon as they are more than an order. */
+  hearsOf(text) {
+    if (this.line || this.ringing || !this.waits || count(text) < SURE || this.speaker.isEcho(text)) return;
+    if (this.worth(text, false)) this.ring({ named: true });
+  }
+
+  /** Is it for the voice? What is done here, or by the brain, costs nothing extra without it. */
+  worth(text, whole = true) {
+    const { talk, agent } = this;
+    if (agent.approval || talk.asked || openOffer(agent) || listens(text) || ordering(text) || this.instant(text, whole)) return false;
+    if (agent.running && CHANGES.test(straight(text))) return false;
+    return !(this.last && !this.last.answered && Date.now() - this.last.at < CORRECT_MS && CORRECTS.test(straight(text)));
   }
 
   /**
@@ -199,6 +218,7 @@ class Call extends EventEmitter {
 
   ended(phone, { reason, seconds }) {
     this.book(phone, seconds);
+    if (reason === 'close_requested' && phone.clock) this.least = seconds - phone.clock() > 4 ? Math.min(15e3, seconds * 1000) : 0;
     if (this.line !== phone) return;
     console.error('Natural conversation ended:', reason);
     this.line = null;
@@ -282,8 +302,9 @@ class Call extends EventEmitter {
     }
     // What is waited for may never come, and waiting costs as much as talking.
     if (this.pending && quiet > STALE_MS && !talk.held && !talk.spoken.length) this.pending = '';
+    if (now - line.startedAt < this.least) return this.show(); // paid for already
     const busy = quiet < FOREVER_MS && (this.held || this.owed.length || this.pending || talk.held || talk.spoken.length);
-    if (!busy && quiet > (talk.asked ? IDLE_ASKED_MS : IDLE_MS)) return this.hangUp();
+    if (!busy && quiet > (talk.asked ? IDLE_ASKED_MS : this.agent.running ? IDLE_BUSY_MS : IDLE_MS)) return this.hangUp();
     this.show();
   }
 
@@ -308,7 +329,8 @@ class Call extends EventEmitter {
     this.burst = 0;
     this.heardNow = '';
     this.over = null;
-    this.ring();
+    this.waits = this.may();
+    if (!this.line && !this.ringing) this.kept = [];
     this.wait(null);
     if (this.utterance && !this.playing()) this.settle();
     if (!this.line || !this.playing()) return false;
@@ -322,11 +344,10 @@ class Call extends EventEmitter {
     if (this.line) {
       if (!this.over && Date.now() - this.beganAt < BURST_MS && this.burst++ < PRE) return;
       this.line.hear(block);
-    } else if (this.ringing || (this.talk.gate && this.may())) this.kept.push(block);
+    } else if (this.ringing || this.waits) this.kept.push(block);
   }
 
   ends() {
-    if (!this.line && !this.ringing) this.kept = [];
     this.arm();
   }
 
@@ -373,9 +394,9 @@ class Call extends EventEmitter {
   }
 
   /** Can it be done here and now, without asking any model? */
-  instant(text) {
+  instant(text, whole = true) {
     const { talk, agent } = this;
-    if (talk.early.length || talk.jobs.carriesOn(text) || talk.skillsFor(text, { spoken: true }).next().value) return true;
+    if (talk.early.length || talk.jobs.carriesOn(text) || talk.skillsFor(text, whole ? { spoken: true } : {}).next().value) return true;
     if (sums(text) || facts(text, { spoken: true }) || (talk.weather && weatherQuestion(text))) return true;
     if (agent.running) return sort(text)?.kind === 'later';
     return talk.understand(text).steps.length > 0 || clicksOf(text).length > 0;
@@ -386,12 +407,28 @@ class Call extends EventEmitter {
    * @returns true when it is kept here for now
    */
   takes(text, { during = null, turn = null } = {}) {
-    if (!this.line && !this.ringing) return false;
-    const { talk, agent } = this, idle = listens(text);
+    const { talk, agent } = this, idle = listens(text), open = this.waits;
+    if (!talk.speaking) this.waits = false; // or they are at the next one already
+    if (!this.line && !this.ringing) {
+      if (open && !this.held && this.worth(text)) this.ring({ named: true });
+      if (!this.ringing) {
+        this.kept = [];
+        // An order takes no line, but the breath in the middle of it is given all the same.
+        if (!open || agent.running || agent.approval || talk.asked || openOffer(agent) || !(this.held || (ordering(text) && !this.instant(text)))) return false;
+        return this.holds(text, { during, turn, idle });
+      }
+    }
+    // It was opened for the beginning of this, and is not needed after all.
+    if (!this.met && !this.held && !idle && !agent.approval && !this.worth(text)) return this.hangUp(), false;
+    this.met = true;
     if (this.over && !this.over.cut && !idle) this.cut();
     if (agent.approval || talk.asked || openOffer(agent)) return false;
     if (!idle && this.instant(text)) return false;
     if (agent.running && !idle && (CHANGES.test(straight(text)) || ordering(text))) return false;
+    return this.holds(text, { during, turn, idle });
+  }
+
+  holds(text, { during, turn, idle }) {
     const was = this.held;
     this.held = { text: was ? `${was.text.replace(/[\s,.…]+$/, '')}${idle ? '.' : ','} ${text}` : text, during, turn, idle: idle && (!was || was.idle), at: Date.now() };
     if (turn) turn.outcome = 'kept';
@@ -445,7 +482,7 @@ class Call extends EventEmitter {
 
   /** The brain, or this PC, has what they said. */
   handled(text, note) {
-    if (!this.line && !this.ringing) return;
+    if (!this.wanted()) return;
     this.last = { text, at: Date.now(), task: this.pending };
     this.pending = this.lost = '';
     this.tell('thinking', note || `The app has heard “${text.slice(0, 300)}” and is on it. Do not delegate it again.`, this.last.task || null);

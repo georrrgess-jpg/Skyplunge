@@ -23,6 +23,13 @@ test('context is cut to what fits, letters outside English counting for more', (
   assert.ok(fitting('漢'.repeat(5000)).length <= 452);
 });
 
+/** Something to talk about, so that the line is open. */
+async function chat(r) {
+  r.line.replies.unshift('It sure is.');
+  await r.speak('What a lovely day it is today');
+  await r.until(() => r.seen.some((c) => c.kind === 'done' && /sure is/.test(c.text)), 'a word about the day');
+}
+
 test('the quick way opens no line at all', async (t) => {
   const r = await bench(t, { set: { conversation: 'quick' } });
   await r.speak('Open Chrome.');
@@ -30,8 +37,33 @@ test('the quick way opens no line at all', async (t) => {
   assert.equal(r.line.calls.length, 0);
 });
 
+test('an order opens no line: it is done, and told in the usual voice', async (t) => {
+  const r = await bench(t);
+  r.script.push({ text: 'done The letter is on your screen.\n' });
+  await r.speak('Open Chrome.');
+  await r.until(() => r.fake.said.some((s) => /Opening Chrome/i.test(s)));
+  await r.speak('Write a letter to Tom', 450, 'no wait to Anna about the heating');
+  await r.until(() => r.fake.said.includes('The letter is on your screen.'));
+  assert.equal(r.requests.length, 1);
+  assert.match(r.lastText(), /Write a letter to Tom, no wait to Anna about the heating/);
+  assert.equal(r.line.calls.length, 0);
+  assert.equal(r.allowance.day().usd, 0);
+});
+
+test('while he works and nobody speaks the line is closed soon', async (t) => {
+  const r = await bench(t);
+  await chat(r);
+  r.script.push({ text: 'say Booking them now.\n', ms: 9000 }, { text: 'done It is all booked.\n' });
+  await r.speak('Write to the theatre and book the three seats');
+  await r.until(() => r.now().closed === 'close_requested', 'goodbye', 8000);
+  assert.ok(r.agent.running);
+  await r.until(() => r.fake.said.includes('It is all booked.'), 'what came of it', 5000);
+  assert.equal(r.line.calls.length, 1);
+});
+
 test('an instant command is done here, once, and the voice only tells of it', async (t) => {
   const r = await bench(t);
+  await chat(r);
   r.line.replies.push({ delegate: true });
   await r.speak('Open Chrome.');
   await r.until(() => r.phoneSaid().some((s) => /Opening Chrome/i.test(s)));
@@ -62,6 +94,7 @@ test('talk is answered by the voice alone, and the brain knows of it', async (t)
 
 test('what the voice asks for goes to the brain in their own words, pauses and all', async (t) => {
   const r = await bench(t);
+  await chat(r);
   r.script.push({ text: 'done The letter is on your screen.\n' });
   r.line.replies.push(null, { delegate: true, after: 100 });
   await r.speak('Write a letter to Tom', 450, 'no wait to Anna about the heating');
@@ -120,6 +153,7 @@ test('his own voice from the loudspeaker does not stop him', async (t) => {
 
 test('a yes counts only from their own mouth, and the voice cannot give it', async (t) => {
   const r = await bench(t);
+  await chat(r);
   r.uia.name = 'Send';
   r.script.push({ text: 'click 500 200 | Send\n' }, { text: 'done It’s sent.\n' });
   r.line.replies.push({ delegate: true });
@@ -224,12 +258,12 @@ test('a result that comes when the line is closed is said all the same', async (
 
 test('without access it says so once, and all goes on the quick way', async (t) => {
   const r = await bench(t, { phone: { refuse: { code: 'model_not_found', message: 'The model does not exist or you do not have access to it.' } } });
-  r.script.push({ text: 'done Written.\n' }, { text: 'done Written.\n' });
-  await r.speak('Write a poem about the sea');
-  await r.until(() => r.requests.length === 1);
-  await r.until(() => r.fake.said.includes('Written.'), 'the usual voice');
-  await r.speak('Write another one about the moon');
-  await r.until(() => r.requests.length === 2);
+  r.chats.push('I like it a lot.', 'That too.');
+  await r.speak('What do you think of the sea');
+  await r.until(() => r.asides.length === 1);
+  await r.until(() => r.fake.said.includes('I like it a lot.'), 'the usual voice');
+  await r.speak('What do you think of mountains then');
+  await r.until(() => r.asides.length === 2);
   assert.equal(r.line.calls.length, 1, 'it is not tried over and over');
   assert.equal(r.seen.filter((c) => /can’t do natural conversation/.test(c.text)).length, 1);
 });
