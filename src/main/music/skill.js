@@ -99,7 +99,33 @@ function musicSkill({ music, playlists, talk, agent, readClip, widget = () => fa
     return null;
   }
 
+  /** Only a name: a singer, an album. In Spotify, unless a video page is before them, where it may mean what is on it. */
+  async function anyone(w) {
+    const going = still();
+    if (!music.hasSpotify) return null;
+    await agent.vet(`Playing ${w.name}`);
+    if (!going()) return true;
+    talk.setState('acting', `Looking for ${w.name}`);
+    const s = await music.named(w.name, { going });
+    if (!going()) return true;
+    if (s) return says(`Playing ${song(s)}.`);
+    agent.note(`Bob has opened Spotify’s search results for “${w.name}”. Press the play button of the right one`);
+    return null;
+  }
+
+  /** "Put some music on": what is paused goes on, else the songs they have liked. */
+  async function some() {
+    const s = await music.now().catch(() => undefined);
+    if (s?.playing) return says(`It’s already playing: ${song(s)}.`);
+    if (s && /spotify|music|itunes|deezer|tidal/i.test(s.app || '')) {
+      await agent.vet('Playing music');
+      if (await music.act('play')) return says(`Playing ${song(s)}.`);
+    }
+    return music.hasSpotify ? playlist({ name: 'liked songs', liked: true, shuffle: true, service: '' }) : null;
+  }
+
   const DOES = {
+    anyone, some,
     title: () => tell('title'), artist: () => tell('artist'), album: () => tell('album'), show: () => tell('show'),
     playlist, learn, song: find,
     list: async () => (playlists.items.length ? says(`${playlists.items.length === 1 ? 'One' : `${playlists.items.length}`}: ${list(playlists.items.slice(-12).map((x) => x.name))}. They’re on the Memory page, where you can remove them.`) : says('None yet. Copy a playlist’s link and say “this is my gym playlist”, or just ask me to play one.')),
@@ -135,10 +161,12 @@ function musicSkill({ music, playlists, talk, agent, readClip, widget = () => fa
       if (!w) return null;
       if (w.act === 'song' && w.service && w.service !== 'Spotify') return null; // their pages are searched as before
       const reads = READS.has(w.act);
+      // "Play Minecraft" is a program, "play next" a button, and with a page of videos before them it may be one of those.
+      if (w.act === 'anyone' && (!music.hasSpotify || music.apps?.find?.(w.name) || music.onVideos() || talk.understand?.(text).steps.length)) return null;
       if (running && !reads && !['learn', 'forget'].includes(w.act)) return null; // his hands are busy, and it may be about the job
       if (wasAsked && !reads) return null;
       if (reads && w.act !== 'list') lookAhead();
-      else if (w.act === 'playlist' || w.act === 'song') music.player.warm?.();
+      else if (w.act === 'playlist' || ['song', 'anyone', 'some'].includes(w.act)) music.player.warm?.();
       return { care: reads ? 'now' : 'soon', reads, run: () => DOES[w.act]({ ...w, said }).catch(refused) };
     },
   };

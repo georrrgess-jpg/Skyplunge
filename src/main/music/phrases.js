@@ -100,9 +100,24 @@ function wish(t, knows = () => false) {
   if (/\bplay ?list\b|\bmix\b/i.test(t)) for (const re of LEARN) if ((m = re.exec(t)) && !NO_NAME.test(m[1])) return { act: 'learn', name: m[1] };
   m = BY.exec(t);
   if (m && !NO_SONG.test(m[1]) && !NO_SINGER.test(m[2])) return { act: 'song', title: m[1], artist: m[2], service: service(m[3]) };
+  if (SOME.test(t)) return { act: 'some' };
   m = KNOWN.exec(t);
   if (m && knows(m[2].replace(/ (?:music|mix|songs)$/i, ''), m[2])) return { act: 'playlist', name: m[2].replace(/ (?:music|mix|songs)$/i, ''), said: m[2], shuffle: mixed(m[1], m[3], m[5]), service: service(m[4]) };
+  m = ANYONE.exec(t);
+  if (m) {
+    const name = (m[2] || m[3] || m[4]).trim();
+    if (SINGERS.has(plainName(name)) || ((m[1] || m[5]) && name.split(' ').length < 6 && !NO_SONG.test(name) && !NOT_ON.test(name))) return { act: 'anyone', name };
+  }
   return null;
 }
+const SOME = /^(?:(?:play|put on|have|stick on)(?: me)? (?:some |a bit of |a little )?(?:music|tunes|songs)|(?:put|stick|have|get) (?:some |a bit of )?(?:music|tunes)(?: back)? on|(?:i want to |i(?:'d| would) like to )?listen to (?:some |a bit of )?music)(?: (?:in the background|for me|please|now))*$/i;
+// "Play Taylor Swift", "put on some Ed Sheeran". Games, shows and much else are played too, so a bare name
+// counts only when it is a well-known singer's, or when they say "play some" or "on Spotify". The rest is for the model.
+const ANYONE = /^(?:play(?: me)?( some)? (.{2,40}?)|put on (?:some )?(.{2,40}?)|(?:put|stick) (?:some |on )?(.{2,40}?)(?: on)?)( (?:on|in) spotify)?$/i;
+const SINGERS = new Set(('taylor swift|ed sheeran|the weeknd|billie eilish|adele|drake|beyonce|rihanna|dua lipa|harry styles|ariana grande|olivia rodrigo|sabrina carpenter|justin bieber|bruno mars|coldplay|the beatles|queen|abba|eminem|kendrick lamar|kanye west|travis scott|post malone|bad bunny|sza|lana del rey|lady gaga|katy perry|' +
+  'shakira|miley cyrus|selena gomez|chappell roan|noah kahan|hozier|lewis capaldi|sam smith|stormzy|central cee|arctic monkeys|oasis|radiohead|the killers|imagine dragons|twenty one pilots|one direction|little mix|bts|blackpink|fleetwood mac|elton john|david bowie|michael jackson|whitney houston|madonna|' +
+  'stevie wonder|bob marley|the rolling stones|pink floyd|led zeppelin|ac/dc|metallica|nirvana|linkin park|green day|foo fighters|red hot chili peppers|u2|george michael|robbie williams|take that|kylie minogue|mozart|beethoven|chopin|ludovico einaudi|hans zimmer').split('|'));
+const plainName = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+const NOT_ON = /^(?:(?:the|this|that|my|a|an|your|our|his|her|with|around|along|again|back|on|more|other|of|them|and|as|at|from|to|for|in|out|up|down|about|against|together|something|anything|sound|sounds|audio|games?|number|track|part)\b)|\b(?:this|that|it|here|page|screen|slide|videos?|games?|chess|cards|catch|tag|chart|border|document|chapter|episodes?|trailer|clips?|film|movie|podcasts?|radio|recordings?|playlists?|recipe|tricks?|youtube|netflix|\w+ball|tennis|golf|sudoku|solitaire|poker|minecraft|roblox|fortnite|wordle|kahoot|and|then)\b/i;
 
 module.exports = { add, wish };

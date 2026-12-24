@@ -116,16 +116,46 @@ function battery() {
   try {
     const raw = Buffer.alloc(12);
     if (!require('koffi').load('kernel32.dll').func('bool __stdcall GetSystemPowerStatus(void *status)')(raw)) return null;
-    return power(raw);
+    return charge(raw);
   } catch {
     return null;
   }
 }
 /** SYSTEM_POWER_STATUS: on mains, flags, percent, and the seconds left in four bytes; 255 and -1 mean unknown. */
-function power(raw) {
+function charge(raw) {
   const [mains, flag, level] = raw, left = raw.readInt32LE(4);
   if (flag !== 255 && flag & 128) return { none: true };
   return level > 100 ? null : { level, charging: mains === 1 && level < 100, minutes: left > 0 ? Math.round(left / 60) : 0 };
 }
 
-module.exports = { setVolume, setMuted, getVolume, setBrightness, lock, battery, power };
+/**
+ * Without /f, and with /t 0, as any other time makes Windows close programs by force: like this one with unsaved work can still ask.
+ * @param kind 'off', 'restart' or 'sleep' @returns whether Windows took it
+ */
+function setPower(kind) {
+  if (!isWin) return Promise.resolve(false);
+  if (kind !== 'sleep') return new Promise((resolve) => execFile('shutdown.exe', [kind === 'restart' ? '/r' : '/s', '/t', '0'], { windowsHide: true, timeout: 10000 }, (err) => resolve(!err)));
+  return new Promise((resolve) => {
+    try {
+      // Sleep and not hibernate; it only comes back when the PC wakes up.
+      require('koffi').load('powrprof.dll').func('bool __stdcall SetSuspendState(bool hibernate, bool force, bool noWake)').async(false, false, false, (err, ok) => resolve(!err && !!ok));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/** The colours of Windows and of the programs that go by them. @returns whether it was done */
+async function setDark(on) {
+  if (!isWin) return false;
+  const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+  const set = (name) => new Promise((resolve) => execFile('reg.exe', ['add', key, '/v', name, '/t', 'REG_DWORD', '/d', on ? '0' : '1', '/f'], { windowsHide: true, timeout: 5000 }, (err) => resolve(!err)));
+  if (!(await set('AppsUseLightTheme')) || !(await set('SystemUsesLightTheme'))) return false;
+  try {
+    // What is open looks again when it is told to.
+    require('koffi').load('user32.dll').func('intptr __stdcall SendMessageTimeoutW(intptr hwnd, uint32 msg, uintptr w, str16 l, uint32 flags, uint32 ms, void *result)').async(0xffff, 0x1a, 0, 'ImmersiveColorSet', 2, 1000, null, () => {});
+  } catch {}
+  return true;
+}
+
+module.exports = { power: setPower, setDark, setVolume, setMuted, getVolume, setBrightness, lock, battery, charge };

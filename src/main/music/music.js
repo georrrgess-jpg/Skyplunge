@@ -133,6 +133,12 @@ class Music {
     return all.filter((w) => isBrowser(w) && TITLES[service].test(w.title)).sort((a, b) => (b.front ? 1 : 0) - (a.front ? 1 : 0));
   }
 
+  /** Whether a page of videos or of another player is what they look at. */
+  onVideos() {
+    const w = this.input.listWindows().find((x) => x.front);
+    return !!w && isBrowser(w) && /\b(?:youtube|netflix|twitch|disney|iplayer|prime video|soundcloud|apple music|tiktok|vimeo)\b/i.test(w.title);
+  }
+
   get hasSpotify() {
     return this.windows('Spotify').some((w) => w.exe === 'spotify') || !!this.apps.find('spotify');
   }
@@ -264,6 +270,26 @@ class Music {
   }
 
   // --- a song by its singer ----------------------------------------------------------------
+  /**
+   * "Play Taylor Swift": Spotify's page of results has a button that is called just that for a singer, an album or
+   * a playlist. Songs are called "Play X by Y" there: which one is meant, the model can see.
+   * @returns what is on, or null with the results open
+   */
+  async named(name, { going = () => true } = {}) {
+    const running = this.windows('Spotify').length > 0, before = await this.now('Spotify');
+    await this.open(`spotify:search:${encodeURIComponent(name)}`);
+    const mark = JSON.stringify([before?.title, before?.artist]), wanted = `play ${tidy(name)}`;
+    const anew = (s) => !!s?.playing && (!before?.playing || JSON.stringify([s.title, s.artist]) !== mark);
+    for (const end = Date.now() + (running ? this.times.begins : this.times.launch); going() && Date.now() < end; await sleep(200)) {
+      const [win] = this.windows('Spotify');
+      const hit = win && this.uia?.called ? (await this.uia.called(win.id, [`Play ${name}`])).filter((b) => b.type === 50000 && !b.away && tidy(b.name) === wanted).sort((a, b) => a.y - b.y)[0] : null;
+      if (!hit || !going()) continue;
+      if (!(await this.uia.act(win.id, hit, 'press'))) return null;
+      return this.until(anew, { app: 'Spotify', most: 2500, going });
+    }
+    return null;
+  }
+
   /** Has Spotify look for it, and plays the one that has just this name. @returns what is on, or null with the results open */
   async song({ title, artist }, { going = () => true } = {}) {
     const running = this.windows('Spotify').length > 0, before = await this.now('Spotify');

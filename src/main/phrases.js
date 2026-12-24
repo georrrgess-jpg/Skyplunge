@@ -305,7 +305,7 @@ P.add(['(reset|undo) the zoom', 'reset zoom', 'zoom [back] to (normal|default|ac
 P.add(['find (on|in) [(this|the)] page', '(open|show|bring up) [the] find (box|bar)', 'search (on|in) (this|the) page'], () => key('ctrl+f', 'Opened the search box'));
 P.add(['(open|show) [me] [the] (developer|dev) (tools|console)', '(developer|dev) tools'], () => key('f12', 'Opened the developer tools', { tab: true }));
 P.add('(go to|click [(on|in)]|focus [on]|select|jump to) the (address|url|search and address) bar', () => key('ctrl+l', 'Went to the address bar', { tab: true, solo: true }));
-P.add(['[(go|enter|exit|leave|toggle)] full screen [mode]', 'make (it|this|this window|the window) [go] full screen', '(go|switch) [to] full screen'], (_, c) => key('f11', 'Toggled full screen'));
+P.add(['[(go|enter|exit|leave|toggle)] full screen [mode]', 'make (it|this|this window|the window) [go] full screen', '(go|switch) [to] full screen'], (_, c, t) => key('f11', /exit|leave/i.test(t) ? 'Left full screen' : /^make/i.test(t) ? 'Made it full screen' : 'Switched full screen'));
 
 // Moving about.
 const AMOUNT = { small: 3, normal: 8, large: 20 };
@@ -377,10 +377,13 @@ function spokenCombo(text) {
   const main = Object.hasOwn(SPOKEN_KEYS, last) ? SPOKEN_KEYS[last] : /^f([1-9]|1[0-2])$/.test(last) || (mods.length && /^[a-z0-9]$/.test(last)) ? last : null;
   return main && [...mods, main].join('+');
 }
+/** "ctrl+z" is Ctrl+Z on a keyboard, and "pagedown" is Page Down. */
+const KEY_NAMES = { pageup: 'Page Up', pagedown: 'Page Down', esc: 'Escape', win: 'Windows' };
+const keyNames = (combo) => combo.split('+').map((k) => KEY_NAMES[k] || (/^(?:up|down|left|right)$/.test(k) ? `the ${k} arrow` : k.charAt(0).toUpperCase() + k.slice(1))).join('+');
 P.add('(press|hit|tap|push) (play|pause|play pause)', () => key('playpause', 'Play / pause'));
 P.add(['(press|hit|tap|push) [the] {name} [(key|button)] {times}', '(press|hit|tap|push) [the] {name} [(key|button)]', '(control|ctrl|alt|shift|windows) {name}', 'page (up|down)'], ({ name, times }, c, t) => {
   const combo = spokenCombo(/^(?:press|hit|tap|push)/i.test(t) ? name : t), k = times ? count(times) : 1;
-  return combo && combo.length < 24 && k && !/^(ctrl\+alt\+delete|win\+l)$/.test(combo) ? key(combo, `Pressed ${combo.replace(/\+/g, ' + ')}`, { late: true, ...(k > 1 && { repeat: k }) }) : null;
+  return combo && combo.length < 24 && k && !/^(ctrl\+alt\+delete|win\+l)$/.test(combo) ? key(combo, `Pressed ${keyNames(combo)}`, { late: true, ...(k > 1 && { repeat: k }) }) : null;
 });
 
 // Windows.
