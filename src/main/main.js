@@ -184,6 +184,7 @@ function setTyping(on, { refocus = true } = {}) {
   alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
     previousFocus = input.foreground();
+    eyes.ensure().catch(() => {}); // what they type may be about the screen
     offerIdeas();
     island.setFocusable(true);
     input.focusOwn(island);
@@ -484,7 +485,7 @@ app.whenReady().then(async () => {
   apps = new Apps();
   uia = new Uia();
   socket = new ResponsesSocket(() => settings.key());
-  eyes.busy = () => agent.running || talk.speaking || talk.busy > 0 || !!agent.approval;
+  eyes.busy = () => typing || agent.running || talk.speaking || talk.busy > 0 || !!agent.approval;
   input.sameScreen = (a, b) => screen.getDisplayNearestPoint(toDip(a)).id === screen.getDisplayNearestPoint(toDip(b)).id;
   const composer = { focused: () => typing && island.isFocused(), close: () => setTyping(false) };
   const browsers = new Browsers();

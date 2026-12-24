@@ -26,14 +26,14 @@ function recording(name, quiet = 1.2) {
 let page;
 async function capture() {
   if (page) return page;
-  const sent = [], on = {}, tracks = { open: 0 };
+  const sent = [], on = {}, tracks = { open: 0, asked: [], there: [] };
   let node;
   const canvas = class { getContext() { return {}; } };
   const stream = () => { tracks.open++; const t = { stop: () => tracks.open-- }; return { getTracks: () => [t], getAudioTracks: () => [t] }; };
   const define = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   define('document', { getElementById: () => ({}) });
   define('OffscreenCanvas', canvas);
-  define('navigator', { mediaDevices: { getUserMedia: async () => stream(), addEventListener() {} } });
+  define('navigator', { mediaDevices: { getUserMedia: async (how) => (tracks.asked.push(how.audio.deviceId?.exact || ''), stream()), enumerateDevices: async () => tracks.there, addEventListener() {} } });
   define('AudioContext', class { constructor() { this.audioWorklet = { addModule: async () => {} }; } createMediaStreamSource() { return { connect() {} }; } close() {} });
   define('AudioWorkletNode', class { constructor() { node = this; this.port = {}; } });
   define('bobApi', { on: (ch, fn) => (on[ch] = fn), send: (ch, data) => sent.push([ch, data]) });
@@ -101,6 +101,29 @@ test('the microphone is let go when nobody wants it', async () => {
   assert.equal(p.tracks.open, 1);
   p.on.mic({ on: false, deviceId: '' });
   assert.equal(p.tracks.open, 0);
+});
+
+test('a headset that is plugged in is listened to from then on, and so is the chosen microphone once it is back', async () => {
+  const p = await capture(), { tracks } = p, md = navigator.mediaDevices, usual = (label) => ({ kind: 'audioinput', deviceId: 'default', label });
+  tracks.there = [usual('Default - Laptop')];
+  p.on.mic({ on: true, deviceId: '' });
+  await p.until(() => tracks.open === 1);
+  await sleep(30);
+  tracks.asked.length = 0;
+  await md.ondevicechange();
+  assert.equal(tracks.asked.length, 0, 'something else was plugged in');
+  tracks.there = [usual('Default - Headset')];
+  await md.ondevicechange();
+  await p.until(() => tracks.asked.length === 1 && tracks.open === 1);
+  p.on.mic({ on: true, deviceId: 'mine' });
+  await p.until(() => tracks.asked.length === 2);
+  await sleep(30);
+  tracks.there.push({ kind: 'audioinput', deviceId: 'mine', label: 'Mine' });
+  await md.ondevicechange();
+  await p.until(() => tracks.asked.length === 3);
+  assert.equal(tracks.asked.at(-1), 'mine');
+  p.on.mic({ on: false, deviceId: '' });
+  assert.equal(tracks.open, 0);
 });
 
 test('in a quiet room or an even hum nothing is worked out, and a likeness has to hold when it is heard again', async () => {

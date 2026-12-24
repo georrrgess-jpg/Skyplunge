@@ -296,7 +296,8 @@ async function startMic() {
   const next = (block) => (mode === 'talk' ? onBlock(block, detector) : mode === 'name' && listener && onResting(block));
   node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
   ctx.createMediaStreamSource(s).connect(node);
-  mic = { stream: s, ctx, deviceId };
+  const mike = (mic = { stream: s, ctx, deviceId });
+  usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
 }
 
@@ -326,6 +327,23 @@ const micError = (e) =>
 
 const restart = () => startMic().catch(micError);
 
+/** Which microphones there are: the one that Windows prefers, and whether theirs is among them. */
+const usual = async () => {
+  const all = (await navigator.mediaDevices.enumerateDevices?.().catch(() => [])) || [], ears = all.filter((d) => d.kind === 'audioinput');
+  return want.deviceId ? (ears.some((d) => d.deviceId === want.deviceId) ? want.deviceId : '') : ears.find((d) => d.deviceId === 'default')?.label || '';
+};
+
+/** A headset is plugged in, or the one they chose is back. He goes over to it, but not in the middle of a sentence. */
+let moving = null;
+async function devices() {
+  clearTimeout(moving);
+  if (!mode) return;
+  if (!mic) return restart();
+  if (turns.on) return void (moving = setTimeout(devices, 1000));
+  const now = await usual();
+  if (now && mic?.usual !== undefined && now !== mic.usual) restart();
+}
+
 /** The microphone goes on, stays on for the other of the two, or goes off for good. */
 async function serve(patch) {
   Object.assign(want, patch);
@@ -336,7 +354,7 @@ async function serve(patch) {
     return stopMic();
   }
   // Plugged in after all. Listening for that keeps a process of Chromium's going, so not before the microphone is wanted.
-  navigator.mediaDevices.ondevicechange ||= () => mode && !mic && restart();
+  navigator.mediaDevices.ondevicechange ||= devices;
   if (!mic || mic.deviceId !== want.deviceId) return restart();
   if (was === mode) return;
   turns.end();
