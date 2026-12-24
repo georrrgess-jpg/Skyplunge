@@ -3,6 +3,11 @@ const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const modules = require('module');
+
+if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
+// His 200 files are compiled once and kept, not at every start.
+modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
 const { Settings } = require('./settings');
 const { Input } = require('./input');
@@ -28,7 +33,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
 const isWin = process.platform === 'win32';
 
-if (process.env.BOB_USER_DATA) app.setPath('userData', process.env.BOB_USER_DATA);
 if (app.isPackaged) delete process.env.BOB_API_BASE; // only tests may talk to anything but OpenAI
 if (!app.requestSingleInstanceLock()) app.quit();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -206,6 +210,17 @@ async function wake({ keyboard = false, quiet = false } = {}) {
   updateMic();
   if (keyboard) setTyping(true);
   await started;
+  if (!quiet) room();
+}
+
+/** With a full disk he goes on, but forgets it all when he is closed. Better they know before they count on a reminder. */
+const ROOM_BYTES = 20e6, REMIND_MS = 60 * 60e3;
+let warnedAt = 0;
+async function room() {
+  const { bavail, bsize } = await fs.promises.statfs(app.getPath('userData')).catch(() => ({}));
+  if (!(bavail * bsize < ROOM_BYTES) || Date.now() - warnedAt < REMIND_MS || !talk.active) return;
+  warnedAt = Date.now();
+  talk.emit('caption', { kind: 'say', text: 'Your disk is full. Until there’s room again, I can’t keep new tasks, reminders or settings.' });
 }
 
 function rest() {
@@ -244,7 +259,7 @@ function toOverlay(p) {
   return { x: d.x - b.x, y: d.y - b.y };
 }
 
-const TROUBLE = new Set(['network', 'auth', 'quota', 'rate']);
+const TROUBLE = new Set(['network', 'auth', 'quota', 'rate', 'busy', 'model_not_found']);
 
 function wire() {
   const aloud = (text, how) => talk.live?.says(text, how) || speaker.say(text, how); // see parts/talk.js
@@ -557,6 +572,7 @@ app.whenReady().then(async () => {
 
   registerShortcut(settings.get('shortcut'));
   apps.load();
+  setTimeout(() => modules.flushCompileCache?.(), 15e3).unref?.(); // Windows may end him without a goodbye
   if (!settings.key() || !settings.get('onboarded')) openSettings();
   if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }) });
 });

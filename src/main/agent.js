@@ -725,8 +725,8 @@ class Agent extends EventEmitter {
     for (let waited = false; ; waited = true) {
       const problem = await this.socket.ready().then(() => null, (e) => e);
       if (!problem || signal.aborted) return waited; // when they interrupt, the turn gives up by itself
-      if (!['network', 'rate'].includes(problem.code) || Date.now() >= end) throw problem;
-      await this.pause(NET.every, problem.code === 'rate' ? 'OpenAI is busy, one moment' : 'Waiting for the internet', signal);
+      if (!['network', 'rate', 'busy'].includes(problem.code) || Date.now() >= end) throw problem;
+      await this.pause(NET.every, problem.code !== 'network' ? 'OpenAI is busy, one moment' : 'Waiting for the internet', signal);
     }
   }
 
@@ -1058,7 +1058,7 @@ class Agent extends EventEmitter {
           continue;
         }
         // A connection that comes and goes, a pause that OpenAI asks for and a fault of theirs all pass.
-        const passes = ['network', 'rate'].includes(e.code) || e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|internal\w*error)$/.test(e.code);
+        const passes = ['network', 'rate', 'busy'].includes(e.code) || e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|internal\w*error)$/.test(e.code);
         const retry = passes || e.code === 'previous_response_not_found' || e.code === 'incomplete';
         if (this.halted || attempt >= (passes ? 3 : 1) || !retry) throw e;
         if (batch.ran) this.sideNotes.push(`The connection dropped after ${batch.ran} commands had already run. Check the screen before repeating anything`);

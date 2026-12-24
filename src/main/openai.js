@@ -52,8 +52,10 @@ class ApiError extends Error {
 
 function friendly(status, code, message, param) {
   if (status === 401 || code === 'invalid_api_key') return new ApiError('OpenAI rejected the API key. Check it in Settings.', 'auth');
-  if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit.', 'quota');
+  if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit. You can add some at platform.openai.com.', 'quota');
   if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate');
+  if (status >= 500 || /^(?:server_error|overloaded\w*|internal\w*error)$/.test(code)) return new ApiError('OpenAI has trouble of its own right now. Try again in a minute.', 'busy', { status: status || 500 });
+  if (code === 'model_not_found') return new ApiError('Your OpenAI account can’t use a model that I need. It may need some credit first, at platform.openai.com.', code, { status, param });
   return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'), { status, param });
 }
 

@@ -51,18 +51,28 @@ const PACES = {
   saver: { effort: 'none', tier: 'default', model: LUNA }, // and the small model for plain requests
 };
 
+/** @returns what is in such a file, or null if it is missing or broken */
+function read(file) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+const fits = (k, v) => k in DEFAULTS && typeof v === typeof DEFAULTS[k] && v !== null;
+
 class Settings {
   constructor() {
     this.file = path.join(app.getPath('userData'), 'settings.json');
-    let saved = {};
-    try {
-      saved = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {};
-    } catch {}
-    this.secret = saved.secret || '';
-    delete saved.secret;
+    // A disk that fails must not cost them their key. The copy is from the last start that went well.
+    const copy = `${this.file}.bak`, own = read(this.file), saved = own || read(copy) || {};
+    if (own?.onboarded) fs.promises.copyFile(this.file, copy).catch(() => {});
+    this.secret = typeof saved.secret === 'string' ? saved.secret : '';
+    for (const k of Object.keys(saved)) if (!fits(k, saved[k])) delete saved[k];
     if (saved.pace === 'fast' && !(saved.format >= 2)) saved.pace = 'smart'; // just once: whoever picks "fast" from now on keeps it
     this.values = { ...DEFAULTS, ...saved, format: DEFAULTS.format };
-    delete this.values.speakReplies; // replaced by `voice`
   }
 
   get(k) {
@@ -71,13 +81,21 @@ class Settings {
 
   set(patch) {
     for (const [k, v] of Object.entries(patch)) {
-      if (k in DEFAULTS && typeof v === typeof DEFAULTS[k]) this.values[k] = v;
+      if (fits(k, v)) this.values[k] = v;
     }
-    this.save();
+    try {
+      this.save();
+    } catch (e) {
+      console.error('Could not save the settings:', e.message); // a full disk. They count until he is closed
+    }
   }
 
+  /** Written only when there is something new in it: it goes all the way to the disk. */
   save() {
-    writeSync(this.file, JSON.stringify({ ...this.values, secret: this.secret }, null, 2));
+    const text = JSON.stringify({ ...this.values, secret: this.secret }, null, 2);
+    if (text === this.written) return;
+    writeSync(this.file, text);
+    this.written = text;
   }
 
   pace() {
@@ -104,6 +122,7 @@ class Settings {
   clearKey() {
     this.secret = '';
     this.save();
+    fs.rmSync(`${this.file}.bak`, { force: true }); // the key is in there as well
   }
 
   // What renderers may see. Never the key itself.
