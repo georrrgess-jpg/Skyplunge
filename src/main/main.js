@@ -588,7 +588,14 @@ app.whenReady().then(async () => {
 
   registerShortcut(settings.get('shortcut'));
   apps.load();
-  setTimeout(() => modules.flushCompileCache?.(), 15e3).unref?.(); // Windows may end him without a goodbye
+  // What makes the next start quick is written down early, as Windows may end him without a goodbye. That stops everything
+  // for up to a second, in which no key of theirs would be noticed, so it waits until nobody is at the PC and he has nothing to do.
+  const calm = setInterval(() => {
+    if (powerMonitor.getSystemIdleTime() < 60 || agent.running || talk.speaking || speaker.talking?.()) return;
+    clearInterval(calm);
+    modules.flushCompileCache?.();
+  }, 20e3);
+  calm.unref?.();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
   if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }) });
 });
