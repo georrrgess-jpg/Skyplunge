@@ -21,7 +21,7 @@ const ENOUGH = 10; // blocks with a voice, ~320 ms, for a piece of its own. A sh
 const VALID = 2; // blocks after the first three, see turns.js: fewer were a cough, and that is never sent off
 const TRAILS = 8; // blocks for which the speech detector may still hear a voice that has ended
 const PIECE_MS = 2500; // a piece that takes longer than this goes the other way
-const SLOW_MS = 700, SAMPLES = 4; // when half of the pieces take longer than this, the dear way is worth it
+const SLOW_MS = 600, SAMPLES = 4; // when half of the pieces take longer than this, the dear way is worth it
 const REST_MS = 10 * 60e3; // until the thrifty way is tried again
 const BREATH_MS = 380; // a shorter pause is none between two sentences
 

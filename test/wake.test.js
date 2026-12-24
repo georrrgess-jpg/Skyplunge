@@ -94,6 +94,35 @@ test('what sounds like his name while he talks himself is not a call', async () 
   assert.equal(p.of('mic:called').length, 1, 'and right after it he hears again');
 });
 
+test('a doze: the same microphone listens for his name, and what it hears then is whole', async () => {
+  const p = await capture();
+  p.on.mic({ on: true, deviceId: '' });
+  p.on.wake({ on: false, deviceId: '' });
+  await p.until(() => p.tracks.open === 1);
+  await sleep(50);
+  const asked = p.tracks.asked.length;
+  p.sent.length = 0;
+  await p.say(recording('talk'));
+  const order = p.sent.map(([c]) => c);
+  assert.ok(order.includes('mic:audio'));
+  assert.equal(p.of('mic:voice')[0], true, 'whether there is a voice in it goes along');
+  assert.equal(p.of('mic:voice').at(-1), false);
+  p.on.wake({ on: true, deviceId: '', bare: true });
+  p.on.mic({ on: false, deviceId: '' });
+  await sleep(400);
+  p.sent.length = 0;
+  await p.say(recording('talk'));
+  assert.deepEqual([p.of('mic:audio').length, p.of('mic:start').length], [0, 0], 'nothing leaves the page');
+  await p.say(recording('call'));
+  assert.equal(p.of('mic:called').length, 1);
+  assert.equal(p.of('mic:end').at(-1), true);
+  p.on.mic({ on: true, deviceId: '' });
+  p.on.wake({ on: false, deviceId: '' });
+  assert.equal(p.tracks.asked.length, asked, 'it was never closed');
+  p.on.wake({ on: true, deviceId: '' }); // as it was
+  p.on.mic({ on: false, deviceId: '' });
+});
+
 test('the microphone is let go when nobody wants it', async () => {
   const p = await capture();
   p.on.mic({ on: true, deviceId: '' });
