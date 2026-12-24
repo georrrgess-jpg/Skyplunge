@@ -335,7 +335,7 @@ function wire() {
     send(capture, 'duck', kind);
   });
   onIsland('mic', (keep) => {
-    if (talk.dozing) return talk.emit('stir', keep);
+    if (talk.dozing || keep === true) return talk.emit('stir', keep); // “Keep listening” may be pressed when he is up again already
     if (!voice) voice = true;
     else talk.muted = !talk.muted;
     if (!talk.muted) talk.setVoice(true);

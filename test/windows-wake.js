@@ -42,8 +42,8 @@ const PRETEND = () => {
   };
 };
 
-module.exports = async ({ app, talk, settings, windows, speaker, parts }) => {
-  setTimeout(() => (console.log('FAIL  took too long'), app.exit(1)), 150000);
+module.exports = async ({ app, talk, settings, windows, speaker, parts, wake, rest }) => {
+  setTimeout(() => (console.log('FAIL  took too long'), app.exit(1)), 180000);
   let bad = 0;
   const check = (name, ok, more = '') => {
     if (!ok) bad++;
@@ -120,6 +120,23 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts }) => {
 
     talk.emit('prefer', { wakeWord: false });
     check('switched off, the microphone is off', await until(() => page('pretend.open() === 0')));
+
+    // Awake by the shortcut, and nobody needs him: he dozes, although he is not to listen for his name at rest.
+    await wake();
+    check('woken by a key he hears everything', await until(() => page('pretend.open() === 1')));
+    await sleep(600);
+    parts.wake.doze();
+    await sleep(1200);
+    const quiet = sent, asleep = called;
+    await play('talk');
+    await sleep(600);
+    check('dozing, talk in the room does not leave the page', sent === quiet && talk.active && talk.dozing, `${sent - quiet} blocks`);
+    fake.heard.push('Hey Bob, what time is it?');
+    const known = seen.length;
+    await play('call');
+    check('called while he dozes, he is back and does it', await until(() => called === asleep + 1 && !talk.dozing && seen.length > known + 1), seen.slice(known).join(' / '));
+    rest();
+    check('and at rest the microphone is off', await until(() => page('pretend.open() === 0')));
   } catch (e) {
     check('the script ran to its end', false, e.stack);
   }
