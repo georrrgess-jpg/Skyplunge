@@ -65,11 +65,12 @@ module.exports = (ctx) => {
   function proceed() {
     const { story, writing } = tour;
     if (tour.i < 0) return void (story.ready(0, !writing) && enter(0));
-    if (!story.ready(tour.i + 1, !writing)) {
+    const next = writing ? tour.wanted || tour.i + 1 : Math.min(tour.wanted || tour.i + 1, Math.max(tour.i + 1, story.scenes.length - 1));
+    if (!story.ready(next, !writing)) {
       if (!writing && tour.starved) end();
       return;
     }
-    if (tour.starved && tour.playing) enter(tour.i + 1);
+    if (tour.starved && tour.playing) enter(next);
     else ahead();
   }
 
@@ -79,7 +80,7 @@ module.exports = (ctx) => {
     if (!tour?.story.scenes[i]) return;
     quietDown();
     if (!line) tour.lines.clear();
-    Object.assign(tour, { i, over: false, starved: false, text: tour.story.spoken(i) });
+    Object.assign(tour, { i, over: false, starved: false, wanted: 0, text: tour.story.spoken(i) });
     tour.started = tour.ended = 0;
     draw();
     if (line) clock(line.start, line.end ? line.ms : guess(), line);
@@ -241,9 +242,16 @@ module.exports = (ctx) => {
   function go(i) {
     if (!tour) return false;
     const n = tour.story.scenes.length;
-    if (i < 0 || i >= n) return i >= n && tour.writing ? true : false;
+    if (i < 0 || (i >= n && !tour.writing)) return false;
     quietDown();
     hush();
+    // Not written to its end yet: it falls silent and goes there as soon as it can.
+    if (tour.writing && !tour.story.ready(i, false)) {
+      tour.lines.clear();
+      Object.assign(tour, { playing: true, over: false, starved: true, wanted: i, started: 0, at: 0 });
+      tell();
+      return true;
+    }
     tour.playing = true;
     tour.asked = i;
     enter(i);
