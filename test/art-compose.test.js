@@ -6,9 +6,10 @@ const { compose, alter, high } = require('../src/main/art/compose');
 const { paint, readItem, PLACED, ALIASES } = require('../src/main/art/scene');
 const { look } = require('../src/main/art/check');
 const { commission } = require('../src/main/art/direct');
+const { card } = require('../src/main/art/cards');
 const { MOODS, SURPRISE } = require('../src/main/art/wish');
 
-const of = (wish, o) => { const c = commission(`draw ${wish}`); return compose(c.subject || c.wish, { seed: wish, ...o }); };
+const of = (wish, o) => { const c = commission(`draw ${wish}`); return compose(c.use === 'card' ? c.wish : c.subject || c.wish, { seed: wish, ...o }); };
 /** The lines of a script that put one thing somewhere: [{ name, x, y, size, words }] */
 const things = (script) => script.split(' | ').map((l) => ({ ...readItem(l), line: l })).filter((i) => PLACED.has(i.name)).map((i) => ({ name: i.name, x: i.n[0], y: i.n[1], size: i.n[2], words: i.words, line: i.line }));
 const one = (script, name) => things(script).find((i) => i.name === name);
@@ -29,11 +30,41 @@ test('a pose, an age or a look is drawn, not dropped', () => {
 });
 
 test('what cannot be shown is missed, so that the model draws it', () => {
-  for (const wish of ['a woman sleeping', 'a girl sitting on a bench', 'a bear standing', 'a horse lying down', 'an old car', 'a baby in the snow', 'a sad cat', 'a lonely man', 'a proud lion', 'a running horse', 'a cat in a box', 'a dog in a car', 'a fish in a bowl', 'a cat under an umbrella', 'a girl with a balloon', 'a birthday cake with balloons', 'a castle in the clouds',
-    'a man on a horse', 'a cat in a boat', 'a cat holding a flower', 'a dog wearing a hat', 'a man with a red hat', 'a woman with blue eyes', 'a red and blue parrot', 'a lion in a cage', 'an elephant in a tree', 'a cat inside a pumpkin']) {
+  for (const wish of ['a woman sleeping', 'a girl sitting on a crocodile', 'a bear standing', 'a horse lying down', 'an old car', 'a baby in the snow', 'a sad cat', 'a lonely man', 'a proud lion', 'a running horse', 'a cat in a box', 'a dog in a car', 'a fish in a bowl', 'a cat under an umbrella', 'a castle in the clouds',
+    'a man on an elephant', 'a cat in a boat', 'a cat holding a flower', 'a dog wearing a hat', 'a man with a red hat', 'a woman with blue eyes', 'a red and blue parrot', 'a lion in a cage', 'an elephant in a tree', 'a cat inside a pumpkin']) {
     const r = of(wish);
     assert.ok(!r?.sure, `${wish} -> ${r?.script}`);
   }
+});
+
+test('people do what the wish says, and are one with what they do it with', () => {
+  for (const [wish, says, without] of [
+    ['a girl sitting on a bench', /^girl .* sitting:bench/m, 'bench'], ['a man on a horse', /^man .* riding:horse/m, 'horse'], ['a boy riding a blue bicycle', /^boy .* riding:bicycle/m, 'bicycle'], ['a girl with a red balloon', /^girl .* #\w+ #e5484d .*holding:balloon/m, 'balloon'],
+    ['a woman under an umbrella in the rain', /^woman .* holding:umbrella/m, 'umbrella'], ['a man playing the guitar', /^man .* playing:guitar/m, 'guitar'], ['a boy playing football', /^boy .* kicking/m, 'ball'], ['a girl holding a cat', /^girl .* holding:cat/m, 'cat'],
+    ['a knight on a horse', /^knight .* riding:horse/m, 'horse'], ['a man walking his dog', /^man .* walking[^]*^dog .* walking|^dog .* walking[^]*^man .* walking/m, ''], ['a couple sitting on a bench', /^bench .*\nman .* sitting:air.*\nwoman .* sitting:air/m, ''], ['a woman with a bouquet of tulips', /^woman .* holding:posy/m, 'tulip'],
+    ['a football player', /^footballer /m, 'ball'], ['two children playing', /^child .* running.*\nchild .* running/m, ''], ['a person', /^person .* wave/m, ''],
+  ]) for (const ratio of [1.5, 0.67]) {
+    const r = of(wish, { ratio }), lines = r.script.replace(/ \| /g, '\n');
+    assert.ok(r.sure, `${wish} misses ${r.missed}`);
+    assert.match(lines, says, wish);
+    if (without) assert.doesNotMatch(lines, new RegExp(`^${without} `, 'm'), `${wish}: drawn once, not twice`);
+    // The thing really is in the picture: without it the drawing is smaller.
+    const how = / (?:riding|sitting|holding|playing):\w+/.exec(lines);
+    if (how && !/air/.test(how[0])) assert.ok(paint(r.script).svg.length > paint(r.script.replace(how[0], '')).svg.length, wish);
+  }
+  assert.equal(of('a girl with a cat').script.includes('holding'), false, 'with a cat is beside a cat');
+});
+
+test('a card is there at once, with its words and the name on it', () => {
+  for (const [wish, words] of [['draw a birthday card', ['Happy', 'Birthday']], ['make a birthday card for Anna', ['Happy', 'Birthday', 'Anna']], ['a birthday card for my mum', ['Mum']], ['a birthday card for my friend', ['Birthday']], ['a christmas card', ['Merry', 'Christmas']], ['a thank you card', ['Thank', 'You']]]) {
+    const r = of(wish, { ratio: 0.67 });
+    assert.ok(r?.sure, wish);
+    for (const w of words) assert.ok(r.script.includes(`"${w}"`), `${wish}: ${w}`);
+  }
+  assert.doesNotMatch(of('a birthday card for my friend', { ratio: 0.67 }).script, /friend/i);
+  assert.match(of('a birthday card', { ratio: 0.67, say: 'Happy 50th, Tom' }).script, /"Happy 50th," .*"Tom"|"Happy" .*"50th, Tom"/);
+  assert.ok(!of('a birthday card with a robot playing chess', { ratio: 0.67 }).sure, 'more than a card made in advance has');
+  assert.equal(card('a card game'), null);
 });
 
 test('who sits on something touches it', () => {

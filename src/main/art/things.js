@@ -547,61 +547,7 @@ const THINGS = {
 };
 
 // ---------------------------------------------------------------- people ---
-const HAIR = { black: '#2c2530', brown: '#5b3a29', blond: '#e8bd62', blonde: '#e8bd62', red: '#b5502a', ginger: '#cf6a2c', grey: '#aeb0ba', gray: '#aeb0ba', white: '#eeeef2', pink: '#ee86ae', blue: '#4c7fd0', auburn: '#7c3b28', purple: '#8655c7', green: '#4fa35b' };
-const mouth = (s, x, y, w, c = '#a03a48') => s.curve(c, w * 0.3, `M${x - w} ${y}Q${x} ${y + w * 0.9} ${x + w} ${y}`, { raw: !s.pic.m.line });
-
-/**
- * A person, whole. @param o skin, hair ('long' | 'short' | 'bun' | 'curly' | 'bald'), hairColour, top, bottom, dress, hat, wave, child, glasses
- */
-function person(s, top = '#3f7fdc', o = {}) {
-  const skin = o.skin || C.SKIN[1], hair = o.hairColour || HAIR.brown, style = o.hair || 'short', deep = C.shade(skin, 0.18, '#8a3b3b'), child = o.child;
-  const hy = child ? -76 : -85, hr = child ? 12.5 : 10, shoes = '#3b3340', bottom = o.bottom || '#3f4a6b';
-  s.ground(0, 0, 24, 4.4);
-  if (style === 'long') s.path(hair, smooth([0, hy - hr * 1.2, hr * 1.1, hy - hr * 0.5, hr * 1.25, hy + hr * 0.9, hr * 1.15, hy + hr * 2.1, 0, hy + hr * 2.3, -hr * 1.15, hy + hr * 2.1, -hr * 1.25, hy + hr * 0.9, -hr * 1.1, hy - hr * 0.5], true));
-  const sh = hy + hr + 4.4, waist = child ? -38 : -43;
-  s.both(() => {
-    if (o.dress) s.path(skin, `M-7.4 -24C-7.8 -14 -7 -8 -6.6 -3H-2.6C-2.4 -9 -2 -16 -2.2 -24Z`);
-    else s.path(bottom, `M-9.4 ${waist}C-10 -26 -9.4 -12 -8.4 -2.6H-2.4C-1.8 -14 -1 -24 0.4 ${waist + 6}Z`);
-    s.path(shoes, 'M-10.8 0.6C-11.4 -3.6 -8 -4.6 -4.6 -4.2C-2 -4 -1.6 -1 -2 0.8Q-6 1.6 -10.8 0.6Z');
-  });
-  const arm = (side, up) => s.pic.group(side > 0 ? 'class="r"' : 'transform="scale(-1 1)"', () => {
-    const d = up ? `M8.6 ${sh + 2}Q18 ${sh + 6} 21 ${sh - 14}` : `M9 ${sh + 2.4}Q15.6 ${sh + 12} 13.4 ${waist + 1}`;
-    s.curve(top, 6.2, d);
-    s.oval(skin, up ? 21.4 : 13, up ? sh - 18 : waist + 4, 3.5, 3.9);
-  });
-  arm(-1, false);
-  s.path(C.shade(skin, 0.12, '#8a3b3b'), `M-3 ${hy + hr - 2}H3V${sh + 2}Q0 ${sh + 5} -3 ${sh + 2}Z`);
-  if (o.dress) s.path(top, `M-6 ${sh}Q0 ${sh + 4} 6 ${sh}C11 ${sh + 2} 10 ${waist - 6} 8 ${waist}C12 -34 17 -26 18 -21Q0 -14 -18 -21C-17 -26 -12 -34 -8 ${waist}C-10 ${waist - 6} -11 ${sh + 2} -6 ${sh}Z`);
-  else s.path(top, `M-5.6 ${sh}Q0 ${sh + 4.4} 5.6 ${sh}C12.4 ${sh + 1.4} 11.6 ${sh + 12} 10.2 ${waist + 3}Q0 ${waist + 6.6} -10.2 ${waist + 3}C-11.6 ${sh + 12} -12.4 ${sh + 1.4} -5.6 ${sh}Z`);
-  if (o.old && !o.wave) s.curve('#7a4f33', 2.6, `M13.4 0V${waist + 2}C13.4 ${waist - 5} 21 ${waist - 5} 21 ${waist + 1}`);
-  arm(1, o.wave);
-  head(s, 0, hy, hr, { skin, hair, style, deep, hat: o.hat, glasses: o.glasses, old: o.old, beard: o.beard });
-}
-
-function head(s, x, y, r, { skin, hair, style, deep, hat, glasses, old, beard }) {
-  const at = (n) => n.map((v, i) => (i % 2 ? y + v * r : x + v * r));
-  if (style === 'bun') s.oval(hair, x, y - r * 1.35, r * 0.52);
-  if (style === 'curly') s.blob(hair, Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * 6.283, q = i % 2 ? 1.42 : 1.2; return [x + Math.cos(a) * r * q, y - r * 0.18 + Math.sin(a) * r * q * 0.98]; }).flat());
-  for (const k of [-1, 1]) s.oval(skin, x + k * r * 0.98, y + r * 0.12, r * 0.2, r * 0.26, { fine: true });
-  s.blob(skin, at([0, -1.04, 0.72, -0.76, 0.98, -0.05, 0.78, 0.62, 0.3, 1, 0, 1.06, -0.3, 1, -0.78, 0.62, -0.98, -0.05, -0.72, -0.76]));
-  if (!s.pic.m.line && C.luma(skin) > 0.6) for (const k of [-1, 1]) s.pic.write(`<ellipse cx="${f(x + k * r * 0.56)}" cy="${f(y + r * 0.44)}" rx="${f(r * 0.27)}" ry="${f(r * 0.18)}" fill="${s.pic.radial([[0, '#ff6f7d', 0.5], [1, '#ff6f7d', 0]])}"/>`);
-  if (style !== 'bald' && style !== 'curly') s.blob(hair, at(style === 'short' ? [-1.04, 0.04, -1.12, -0.62, -0.66, -1.2, 0.1, -1.32, 0.86, -1.04, 1.1, -0.4, 1.02, 0.06, 0.86, -0.4, 0.44, -0.62, -0.16, -0.5, -0.6, -0.62, -0.86, -0.36] : [-1.02, 0.5, -1.14, -0.3, -0.76, -1.08, 0, -1.3, 0.76, -1.08, 1.14, -0.3, 1.02, 0.5, 0.88, -0.1, 0.4, -0.58, 0.02, -0.82, -0.3, -0.52, -0.84, -0.12]));
-  if (style === 'curly') s.blob(hair, at([-1.1, -0.1, -1.1, -0.8, -0.5, -1.2, 0.2, -1.25, 0.9, -0.95, 1.14, -0.2, 0.86, -0.44, 0.55, -0.42, 0.28, -0.62, -0.05, -0.46, -0.35, -0.62, -0.66, -0.4, -0.88, -0.42]));
-  for (const k of [-1, 1]) {
-    s.oval('#2a2233', x + k * r * 0.38, y + r * 0.1, r * 0.125, r * 0.17, { raw: true });
-    s.oval('#ffffff', x + k * r * 0.38 - r * 0.04, y + r * 0.03, r * 0.045, undefined, { raw: true, bare: true });
-    s.curve(C.shade(hair, 0.2), r * 0.08, `M${f(x + k * r * 0.22)} ${f(y - r * 0.2)}Q${f(x + k * r * 0.4)} ${f(y - r * 0.32)} ${f(x + k * r * 0.58)} ${f(y - r * 0.18)}`);
-  }
-  s.curve(deep, r * 0.075, `M${f(x - r * 0.02)} ${f(y + r * 0.26)}Q${f(x + r * 0.12)} ${f(y + r * 0.42)} ${f(x - r * 0.04)} ${f(y + r * 0.42)}`);
-  if (beard) s.blob(hair, at([-0.98, 0.16, -0.7, 0.5, -0.3, 0.42, 0, 0.5, 0.3, 0.42, 0.7, 0.5, 0.98, 0.16, 0.92, 0.9, 0.5, 1.5, 0, 1.75, -0.5, 1.5, -0.92, 0.9]));
-  if (old && !s.pic.m.line) for (const k of [-1, 1]) s.curve(deep, r * 0.05, `M${f(x + k * r * 0.62)} ${f(y + r * 0.02)}L${f(x + k * r * 0.76)} ${f(y - r * 0.06)}M${f(x + k * r * 0.62)} ${f(y + r * 0.16)}L${f(x + k * r * 0.77)} ${f(y + r * 0.18)}`, { op: 0.7 });
-  mouth(s, x, y + r * 0.62, r * 0.27);
-  if (glasses) for (const k of [-1, 1]) s.pic.write(`<circle cx="${f(x + k * r * 0.4)}" cy="${f(y + r * 0.1)}" r="${f(r * 0.31)}" fill="#ffffff" fill-opacity=".18" stroke="#3b3340" stroke-width="${f(r * 0.075)}"/>`);
-  if (hat) {
-    s.path(hat, `M${f(x - r * 0.95)} ${f(y - r * 0.6)}C${f(x - r)} ${f(y - r * 1.7)} ${f(x + r)} ${f(y - r * 1.7)} ${f(x + r * 0.95)} ${f(y - r * 0.6)}Z`);
-    s.path(C.shade(hat, 0.15), `M${f(x - r * 1.5)} ${f(y - r * 0.52)}Q${f(x)} ${f(y - r * 0.98)} ${f(x + r * 1.5)} ${f(y - r * 0.52)}Q${f(x)} ${f(y - r * 0.44)} ${f(x - r * 1.5)} ${f(y - r * 0.52)}Z`);
-  }
-}
+const { person, HAIR, mouth, partyBalloon } = require('./people');
 
 /** Head and shoulders, close up. */
 function portrait(s, top = '#3f7fdc', o = {}) {
@@ -650,6 +596,6 @@ function portrait(s, top = '#3f7fdc', o = {}) {
 }
 
 const { RIDE, BUILT, FOOD, HOME, costumes } = require('./objects');
-const ALL = { ...RIDE, ...BUILT, ...FOOD, ...HOME, ...costumes(person), ...TREES, ...FLOWERS, ...THINGS, person, portrait };
+const ALL = { ...RIDE, ...BUILT, ...FOOD, ...HOME, ...costumes(person), ...TREES, ...FLOWERS, ...THINGS, partyballoon: (s, c = '#e5484d') => { s.curve(C.mix(s.pic.light.dark, '#ffffff', 0.4), 0.7, 'M0 -47C-7 -34 7 -22 0 0'); s.pic.group('transform="translate(0 -72) scale(1.6)"', () => partyBalloon(s, 0, 0, c)); }, person, portrait };
 
 module.exports = { THINGS: ALL, HAIR, star, leaves, TREES, FLOWERS };

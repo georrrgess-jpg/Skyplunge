@@ -2,7 +2,7 @@
 // Animals, each built the way a book illustrator would: a few clean volumes,
 // a clear outline and a face with life in it. 100 units high, feet at 0,0.
 const C = require('./colour');
-const { fourLegs, FEET, walking, locks } = require('./animals');
+const { fourLegs, FEET, walking, locks, limb } = require('./animals');
 const { WILD } = require('./wildlife');
 const { smooth, oval, f } = require('./pic');
 
@@ -129,6 +129,31 @@ function curled(s, colour, o = {}) {
   }
 }
 
+/** On its four feet, seen from the side, with its face turned to you: a pet that has just heard its name. */
+function standing(s, colour, o = {}) {
+  const pale = o.pale || C.mix(colour, '#fff6ea', 0.72), inner = o.inner || C.mix('#f3a3a5', colour, 0.25), far = C.shade(colour, 0.26);
+  s.ground(0, 0, 46, 7);
+  const leg = (x, to, hind, dim) => {
+    s.path(dim ? far : colour, limb(hind ? [[x, -34, 9.4], [x + 3, -22, 6.6], [to - 3, -13, 4.1], [to, -3.4, 4]] : [[x, -34, 7], [x + 0.6, -20, 5], [to, -10, 4.2], [to, -3.4, 4.1]]), { bare: s.pic.m.line && !dim });
+    s.path(dim ? C.shade(o.feet || pale, 0.24) : o.feet || pale, `M${to - 5} 0C${to - 5.6} -6.6 ${to - 1} -8 ${to + 3} -7C${to + 7.6} -6 ${to + 8} 0.4 ${to + 5} 0.8Q${to} 1.4 ${to - 5} 0Z`, { fine: true });
+    if (!dim) for (const k of [1.6, 4.6]) s.curve(C.shade(colour, 0.3), 0.7, `M${to + k} 0.2v-2.6`, { op: 0.7 });
+  };
+  if (o.tail === 'dog') s.path(colour, limb([[-26, -42, 4.6], [-37, -50, 4.6], [-43, -62, 3.9], [-39, -73, 2.6]]));
+  else s.path(colour, limb([[-26, -42, 3.8], [-39, -46, 3.6], [-47, -58, 3.5], [-43, -71, 3.4], [-36, -76, 3]]));
+  leg(-15, -14, true, true);
+  leg(13, 11, false, true);
+  const body = smooth([-31, -40, -22, -51, -4, -50, 12, -52, 26, -50, 31, -36, 25, -22, 10, -17, -8, -19, -24, -20, -33, -28], true);
+  s.path(colour, body);
+  leg(-22, -26, true, false);
+  leg(20, 21, false, false);
+  s.within(body, () => {
+    s.path(pale, smooth([12, -40, 24, -46, 34, -38, 31, -18, 20, -14, 6, -15, -10, -17, 8, -23], true), { flat: true, bare: true });
+    if (o.marks) s.pic.group('transform="translate(-34 8) rotate(82 0 -30) scale(1.05 .9)"', () => o.marks(s));
+    under(s, 22, -44, 24, 14, 0.5);
+  });
+  s.pic.group('transform="translate(22 -4) scale(.94) rotate(4 0 -69)"', () => head(s, colour, o, pale, inner));
+}
+
 function head(s, colour, o, pale, inner) {
   o.behind?.(s); // a mane
   EARS[o.ears || 'round'](s, o.earColour || colour, inner);
@@ -251,7 +276,7 @@ const drawn = {
     s.path('#f6a83a', 'M36 -76L52 -70L36 -66Q33 -71 36 -76Z');
     s.oval('#2a2233', 25, -74, 4, 4.6, { raw: true });
     s.oval('#ffffff', 23.6, -76, 1.4, 1.4, { raw: true, bare: true });
-    s.pic.write(`<ellipse cx="27" cy="-63" rx="5" ry="3.4" fill="${s.pic.radial([[0, '#ff7d8a', 0.6], [1, '#ff7d8a', 0]])}"/>`);
+    s.pic.m.line || s.pic.write(`<ellipse cx="27" cy="-63" rx="5" ry="3.4" fill="${s.pic.radial([[0, '#ff7d8a', 0.6], [1, '#ff7d8a', 0]])}"/>`);
   },
   duck(s, c = '#fbd13f', { swimming } = {}) {
     if (swimming) {
@@ -349,7 +374,7 @@ const drawn = {
     if (!o.horn) s.path('#fbf4ea', 'M45 -92C48 -89 51 -85 53 -81C50 -82 46 -86 44 -90Z', { flat: true, bare: true });
     s.oval('#221a24', 42.6, -86.6, 2.7, 3.1, { raw: true }); s.oval('#ffffff', 43.4, -87.8, 1, 1, { raw: true, bare: true });
     s.oval(C.shade(c, 0.55), 56, -75.4, 1.1, 1.5, { flat: true, bare: true }); s.curve(C.shade(c, 0.5), 1.1, 'M57 -71Q53 -70.6 50.4 -72.6');
-    s.pic.write(`<ellipse cx="45" cy="-78" rx="5" ry="3.6" fill="${s.pic.radial([[0, '#ff7d8a', 0.5], [1, '#ff7d8a', 0]])}"/>`);
+    s.pic.m.line || s.pic.write(`<ellipse cx="45" cy="-78" rx="5" ry="3.6" fill="${s.pic.radial([[0, '#ff7d8a', 0.5], [1, '#ff7d8a', 0]])}"/>`);
   },
   unicorn(s, c = '#fbf6ff') { CREATURES.horse(s, c, { horn: true, mane: '#d98be0' }); },
   elephant(s, c = '#9aa3b8') {
@@ -403,23 +428,40 @@ const drawn = {
     s.curve('#2a2233', 1.5, 'M-5 -50Q0 -45 5 -50', { raw: true });
   },
   dinosaur(s, c = '#67b26b') {
-    const belly = '#f6eccb', spike = '#f2a154';
-    s.ground(2, 0, 44, 8);
-    s.path(c, 'M-10 -34C-30 -34 -46 -22 -66 -22C-56 -8 -34 0 -8 -4Z');
-    const back = [[-52, -21], [-40, -26], [-28, -31], [-20, -44], [-17, -58], [-14, -72], [-6, -85]];
-    back.forEach(([x, y], i) => s.path(spike, `M${x - 5} ${y + 4}L${x - (i < 3 ? 3 : 10)} ${y - (i < 3 ? 9 : 5)}L${x + 5} ${y - 1}Z`));
-    const body = 'M-16 -62C-26 -42 -28 -14 -12 -4C2 2 22 0 26 -14C30 -30 22 -46 18 -60Z';
+    const belly = '#f6eccb', spike = '#f2a154', far = C.shade(c, 0.24), claw = '#fdf6e3';
+    s.ground(0, 0, 50, 8);
+    const spine = [[-84, -47, 0.8], [-66, -33, 6], [-42, -31, 13], [-14, -44, 23], [4, -62, 19], [12, -80, 14]], body = limb(spine);
+    // The plates stand along the back, small at both ends.
+    [[-70, -40, 4, -58], [-58, -42, 6, -50], [-45, -48, 8, -44], [-33, -58, 9.4, -46], [-23, -69, 9.4, -58], [-15, -81, 8, -70], [-8, -92, 6.4, -72]].forEach(([x, y, r, a]) => s.turn(a + 58, x, y, () => s.path(spike, `M${f(x - r * 1.1)} ${f(y + r * 0.9)}Q${f(x - r)} ${f(y - r)} ${f(x - r * 0.1)} ${f(y - r * 1.5)}Q${f(x + r * 0.7)} ${f(y - r * 0.3)} ${f(x + r)} ${f(y + r * 0.9)}Z`, { fine: true })));
+    const leg = (x, col) => {
+      s.path(col, limb([[x - 6, -36, 15.4], [x + 3, -20, 9.4], [x - 2, -10, 6.2], [x, -4, 6]]));
+      s.path(col, `M${x - 8} 0C${x - 9} -8 ${x} -11 ${x + 8} -8C${x + 15} -6 ${x + 17} 0.6 ${x + 13} 1Q${x} 1.8 ${x - 8} 0Z`);
+      for (const k of [3, 8, 12.6]) s.path(claw, `M${x + k - 1.8} 1Q${x + k - 1} -3.4 ${x + k + 0.8} -3Q${x + k + 2.6} -1 ${x + k + 2.2} 1Z`, { flat: true, fine: true });
+    };
+    leg(12, far);
+    s.path(far, limb([[18, -58, 4.6], [29, -52, 3.4], [33, -58, 2.6]]), { fine: true });
     s.path(c, body);
-    s.within(body, () => { s.path(belly, 'M10 -60C22 -44 26 -20 14 -2C2 -4 -4 -20 0 -40Z', { bare: true }); for (const y of [-44, -34, -24, -14]) s.curve('#dcc994', 1.2, `M-2 ${y}Q12 ${y + 4} 28 ${y - 2}`); });
-    s.path(c, 'M-18 -14C-26 -10 -24 1 -14 1.6C-6 2 0 1 0 -4C-2 -12 -10 -18 -18 -14Z');
-    s.path(c, 'M12 -12C6 -8 8 1 16 1.6C24 2 30 1 29 -4C27 -11 18 -16 12 -12Z');
-    s.path(c, smooth([-2, -100, 14, -100, 26, -92, 42, -86, 48, -74, 40, -62, 20, -57, -2, -58, -16, -68, -17, -86], true));
-    s.path(C.shade(c, 0.12), 'M14 -46C22 -44 30 -44 34 -40C34 -35 24 -36 14 -38Z');
-    s.curve(C.shade(c, 0.6), 1.5, 'M46 -70Q32 -62 18 -68');
-    s.oval(C.shade(c, 0.6), 43, -80, 1.3, 1.6, { flat: true, bare: true });
-    s.oval('#2a2233', 14, -83, 4.6, 5.4, { raw: true });
-    s.oval('#ffffff', 12.4, -85.2, 1.7, 1.7, { raw: true, bare: true });
-    s.pic.m.line || s.pic.write(`<ellipse cx="16" cy="-70" rx="6" ry="4" fill="${s.pic.radial([[0, '#ff7d8a', 0.5], [1, '#ff7d8a', 0]])}"/>`);
+    s.within(body, () => {
+      s.path(belly, limb([[-30, -14, 4], [-2, -26, 11], [18, -52, 9], [24, -76, 7]]), { bare: true });
+      for (const [x, y] of [[4, -20], [10, -29], [15, -38], [18, -47], [21, -56], [23, -65]]) s.curve('#dcc994', 1.1, `M${x - 9} ${y - 4}Q${x} ${y + 2} ${x + 9} ${y + 1}`);
+      for (const [x, y, r] of [[-48, -36, 3.4], [-34, -44, 4.4], [-22, -52, 3.4], [-26, -34, 3], [-8, -66, 3.6], [-3, -78, 2.6]]) s.oval(C.shade(c, 0.16), x, y, r, r * 0.8, { flat: true, bare: true });
+    });
+    leg(-6, c);
+    // Head: a heavy jaw that smiles, with a few teeth.
+    const skull = smooth([-4, -92, 2, -108, 16, -113, 30, -107, 42, -101, 53, -95, 55, -84, 46, -78, 30, -76, 12, -73, 0, -78], true);
+    s.path(C.shade(c, 0.07), smooth([4, -82, 20, -80, 38, -80, 48, -80, 46, -71, 32, -66, 14, -65, 4, -72], true));
+    s.path(c, skull);
+    s.path('#5d2b3a', 'M17 -80Q36 -76 52 -83Q48 -73 33 -72Q22 -72 17 -80Z', { flat: true, fine: true });
+    s.path('#f0788c', 'M26 -74.6Q34 -78 42 -75.2Q36 -72 30 -72.4Z', { flat: true, bare: true });
+    for (const [x, y] of [[24, -78.8], [30, -78.2], [36, -78.4], [42, -79.4], [47, -81]]) s.path('#ffffff', `M${x - 2.2} ${y - 0.2}L${x} ${y + 3.6}L${x + 2.2} ${y - 0.4}Z`, { flat: true, fine: true });
+    s.curve(C.shade(c, 0.5), 1.2, 'M52 -83Q56 -85 55 -88');
+    s.oval(C.shade(c, 0.55), 49.4, -93, 1.4, 1.1, { flat: true, bare: true });
+    s.path(C.shade(c, 0.14), 'M12 -101Q20 -109 29 -102Q21 -105 12 -101Z', { flat: true, bare: true });
+    if (s.asleep) s.curve('#2a2233', 1.6, 'M16 -94Q21 -90 26 -94', { raw: true });
+    else { s.oval('#2a2233', 21, -95, 4.4, 5.2, { raw: true }); s.oval('#ffffff', 19.6, -97.2, 1.6, 1.7, { raw: true, bare: true }); s.oval('#ffffff', 22.6, -92.6, 0.7, 0.7, { raw: true, bare: true, op: 0.8 }); }
+    s.pic.m.line || s.pic.write(`<ellipse cx="15" cy="-85" rx="5.4" ry="3.8" fill="${s.pic.radial([[0, '#ff7d8a', 0.5], [1, '#ff7d8a', 0]])}"/>`);
+    s.path(c, limb([[10, -56, 5.4], [21, -46, 4], [27, -52, 3]]));
+    for (const [x, y] of [[26, -55.6], [29.4, -53.4]]) s.path(claw, `M${x - 1} ${y + 1}L${x + 1.6} ${y - 3}L${x + 1.4} ${y + 1.4}Z`, { flat: true, fine: true });
   },
   frog(s, c = '#6cb84a') {
     const pale = C.mix(c, '#fffbd8', 0.72), deep = C.shade(c, 0.2);
@@ -502,6 +544,7 @@ drawn.crab = crab;
 
 const CREATURES = { ...Object.fromEntries(Object.entries(PETS).map(([k, [base, make]]) => [k, (s, c = base, o = {}) => {
   // On its feet, seen from the side: the same animal, another picture.
+  if (o.walking && (k === 'dog' || k === 'cat')) return standing(s, c, make(c));
   if (o.walking && FEET.has(k)) return walking(k, c)(s, c);
   (o.lying || s.asleep ? curled : sitting)(s, c, make(c));
 }])), ...drawn, ...fourLegs, ...WILD };

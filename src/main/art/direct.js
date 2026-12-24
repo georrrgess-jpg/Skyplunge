@@ -234,7 +234,7 @@ function commission(wish, options = {}) {
   const say = long ? '' : words.say;
   const c = { wish: raw, subject, style: style?.id || null, format: shape, quality, background: back, n: many ? Math.min(4, COUNTS[many[1].toLowerCase()]) : 1, say, tooLong: long, look: named.look, use: forUse?.[0] || null, free: FREE.test(t), ...(self && { self }) };
   c.size = sizeOf(shape, c.use === 'wallpaper' ? options.screen : null);
-  c.title = (/^for /i.test(subject) && titleOf(`${style ? style.name : use ? /card/.test(t) && use[0] === 'card' ? 'card' : use[0] : 'picture'} ${subject}`, '')) || titleOf(subject, style ? style.name[0].toUpperCase() + style.name.slice(1) : 'Picture');
+  c.title = (/^for /i.test(subject) && titleOf(`${style ? style.name : use ? /card/.test(t) && use[0] === 'card' ? 'card' : use[0] : 'picture'} ${subject}`, '')) || titleOf(subject === named.text ? subject.replace(LEAD, '') : subject, style ? style.name[0].toUpperCase() + style.name.slice(1) : 'Picture');
   c.prompt = promptOf(c);
   return c;
 }

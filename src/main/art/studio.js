@@ -6,6 +6,8 @@ const crypto = require('crypto');
 const { commission, changePrompt, ideas, FORMATS, titleOf } = require('./direct');
 const { STYLES, findStyle } = require('./styles');
 const { compose, alter } = require('./compose');
+// A card says what it is for in the words around the subject.
+const wishFor = (c) => (c.use === 'card' ? c.wish : c.subject || c.wish);
 const { paint, count, GUIDE } = require('./scene');
 const { cleanSvg } = require('./clean-svg');
 const { look, sharpness, calmPlace, namedPlace } = require('./check');
@@ -212,7 +214,7 @@ class Studio {
   async generate(c, { stop, job, watching, onBegin }) {
     const title = c.n > 1 ? `Making ${c.n} versions` : watching ? 'Bob is drawing' : 'Painting it';
     // While the picture is on its way, his own first idea of it lies underneath.
-    const idea = c.loose ? null : compose(c.subject, { ratio: c.size[0] / c.size[1] });
+    const idea = c.loose ? null : compose(wishFor(c), { ratio: c.size[0] / c.size[1] });
     let last = null;
     if (!c.loose) this.wait(job, c, title);
     onBegin(c);
@@ -263,7 +265,7 @@ class Studio {
 
   /** His own drawing, from words he knows; anything else the model has to put into a scene. */
   async byHand(c, { stop, job, watching = true, onBegin, why = '', script = null, given = null }) {
-    const known = script ? { script, sure: true } : compose(c.subject || c.wish, { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish, ratio: c.size[0] / c.size[1] });
+    const known = script ? { script, sure: true } : compose(wishFor(c), { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish, ratio: c.size[0] / c.size[1] });
     if (!given && !known?.sure) {
       this.leave(job);
       return { ok: false, ask: true, text: '', note: `${why.includes(',') ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${GUIDE}` };
@@ -389,7 +391,7 @@ class Studio {
       box = this.within(box, where);
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
       const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
-      const known = ref ? null : compose(c.subject || c.wish, { alone: true, ratio });
+      const known = ref ? null : compose(wishFor(c), { alone: true, ratio });
       let src, ink = null;
       const own = c.free || !this.maker.model;
       if (ref) src = ref.image;
@@ -476,7 +478,7 @@ class Studio {
       const again = { ...c, n: Math.max(1, a.n || 1) };
       // Another one of his own drawings: the same words, other chance.
       if (v.script) {
-        const seed = `${c.wish}#${now.versions.length + 1}`, other = compose(c.subject || c.wish, { seed, alone: c.background === 'transparent', say: c.say, ratio: c.size[0] / c.size[1] });
+        const seed = `${c.wish}#${now.versions.length + 1}`, other = compose(wishFor(c), { seed, alone: c.background === 'transparent', say: c.say, ratio: c.size[0] / c.size[1] });
         return this.remake(other?.sure ? { ...v, script: other.script } : v, { ...again, n: 1, seed }, onBegin, signal, true);
       }
       return this.regenerate(again, { signal, bill, onBegin });
