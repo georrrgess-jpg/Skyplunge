@@ -324,6 +324,7 @@ class Batch {
     const what = `“${short(line.trim(), 80)}”`;
     if (e instanceof Aborted) {
       this.cut = INPUT_OPS.has(cmd.op) || OPS.get(cmd.op)?.hands ? ` at ${what}, which may be half done` : '';
+      this.cutAt = this.cut ? cmd : null;
       if (e.message === 'user') this.agent.emit('cut', { line, app });
       if (e.message === 'user') this.halt(`The user took the mouse, so I stopped${this.cut || ' here'}. The screen may have changed.`);
       else this.stopped = true;

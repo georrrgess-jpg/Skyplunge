@@ -250,10 +250,10 @@ class Rounds {
 
   /** Pauses in the middle of a round, of which so many lines are done. */
   stand(batch, at, did) {
-    const { cut } = batch;
+    const { cut, cutAt } = batch;
     if (!cut && !batch.signal.aborted) return this.park(batch, at, { within: true }); // a line did not work, so the round does not count
     // Somebody stopped it. It goes on from that very line, or the round would be done one and a half times.
-    const part = !!cut && !WHOLE.has(cut.op) && !(cut.op === 'key' && cut.combos.length === 1);
+    const part = !!cutAt && !WHOLE.has(cutAt.op) && !(cutAt.op === 'key' && cutAt.combos.length === 1);
     return did < this.lines.length ? this.park(batch, at, { line: did, part }) : this.park(batch, at + 1);
   }
 
