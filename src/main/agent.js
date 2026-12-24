@@ -1028,7 +1028,8 @@ class Agent extends EventEmitter {
 
   /** The window in front, never one of Bob's own; '' when there is none. */
   inFrontNow() {
-    return String(this.front()?.id || '');
+    const w = this.front();
+    return String(w?.bubble || w?.id || '');
   }
 
   /** A box that came up by itself, or a window that closed, takes the keys. Then they are held back, as they would go to the wrong place. */

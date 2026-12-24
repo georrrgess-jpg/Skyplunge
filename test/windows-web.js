@@ -117,7 +117,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       const ask = 'Get-CimInstance Win32_Process | Where-Object { $_.Name -match "chrome|setup|updater" } | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToString("HH:mm:ss")) $($_.CommandLine)" }; Get-ChildItem "C:\\Program Files\\Google\\Chrome\\Application" -Name';
       const programs = execFileSync('powershell', ['-NoProfile', '-Command', ask]).toString().split(/\r?\n/).filter((l) => l && !/--type=/.test(l)).map((l) => l.slice(0, 260));
       const id = input.foreground();
-      console.log(`note  in front: ${JSON.stringify({ id, title: id && input.windowInfo(id), exe: id && input.exeOfWindow?.(id) })}`);
+      console.log(`note  in front: ${JSON.stringify({ id, title: id && input.windowInfo(id), exe: id && input.exeOfWindow?.(id), called: input.titleOf?.(id), styles: input.styles?.(id), as: input.front?.()?.title })}`);
       const seen = require('electron').nativeImage.createFromBuffer(await eyes.full()).resize({ width: 640 });
       console.log(`PIC ${seen.toJPEG(45).toString('base64')}`);
       console.log(`note  ${JSON.stringify({ now: new Date().toISOString(), report: agent.lastReport, captions: captions.slice?.(-4), windows: input.listWindows(), programs })}`);

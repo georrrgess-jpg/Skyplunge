@@ -186,6 +186,21 @@ test('a clipboard that was taken for a while still goes back to what the user ha
   assert.equal(words, 'theirs');
 });
 
+test('nor is it lost where the clipboard looks empty while it is held, and takes nothing without a word', async () => {
+  let held = true, words = 'theirs';
+  const clipboard = {
+    readText: async () => (held ? '' : words), writeText: async (s) => void (held || (words = s)),
+    read: async () => (held ? [] : [{ types: ['text/plain'], getType: async () => new Blob([words]) }]), write: async ([i]) => void (words = await i.parts['text/plain'].text()),
+  };
+  const clip = new Clip({ clipboard, ClipboardItem: class { constructor(parts) { this.parts = parts; } } });
+  await assert.rejects(clip.put({ text: 'his' }), /holding the clipboard/);
+  held = false;
+  await clip.put({ text: 'his' });
+  clip.pasted();
+  await clip.giveBack();
+  assert.equal(words, 'theirs');
+});
+
 test('the “Save as” of an editor is no document: enter there may bring up a question', async (t) => {
   const screens = { as: { title: 'Save As', exe: 'notepad', keys: { enter: 'sure' } }, sure: { title: 'Confirm Save As', exe: 'notepad', id: 5, buttons: { Yes: null, No: null } } };
   const r = at(t, screens, 'as');

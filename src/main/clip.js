@@ -76,8 +76,9 @@ class Clip {
     this.heldUntil = Date.now() + HOLD_MS;
     const write = () => (!html ? this.clipboard.writeText(text) : this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]));
     // Where nothing was put there, what the user had copied is there still, and the next try keeps it anew.
+    // Held by another program, the clipboard also looks empty, and writing to it fails without a word.
     await this.sure(text, write).catch((e) => {
-      if (!e.wrote) Object.assign(this, { saved, mine });
+      if (!e.wrote || !Object.keys(this.saved || {}).length) Object.assign(this, { saved, mine });
       throw e;
     });
     this.heldUntil = Date.now() + HOLD_MS;

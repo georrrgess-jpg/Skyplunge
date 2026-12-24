@@ -221,7 +221,7 @@ function inFront() {
 function listWindows() {
   const self = GetCurrentProcessId();
   const out = [], pids = new Set();
-  const front = Number(inFront());
+  const front = Number(frontOwner());
   for (let h = GetTopWindow(0), i = 0; h && Number(h) !== 0 && i < 2000; h = GetWindow(h, 2), i++) {
     if (!IsWindowVisible(h)) continue;
     if (GetWindowLongW(h, -20) & 0x80) continue; // tool windows
@@ -236,11 +236,26 @@ function listWindows() {
   return out;
 }
 
-/** The window in front as listWindows() gives it, without going through all the others. */
+const countsAsWindow = (id, title = titleOf(id)) => !!title && title !== 'Program Manager' && pidOf(id) !== GetCurrentProcessId() && !(GetWindowLongW(id, -20) & 0x80);
+
+/**
+ * What is in front, or the window that it belongs to where it is only a bubble of one: "Restore pages?" in Chrome
+ * has the keys, and yet Chrome is what they look at.
+ */
+function frontOwner() {
+  let id = inFront();
+  for (let k = 0; Number(id) && k < 5; id = GetWindow(id, 4), k++) if (countsAsWindow(id)) return id;
+  return 0;
+}
+
+/**
+ * The window in front as listWindows() gives it, without going through all the others.
+ * With `bubble`, what of it has the keys, when that is not the window itself.
+ */
 function frontWindow() {
-  const id = inFront(), title = titleOf(id), pid = pidOf(id);
-  if (!title || title === 'Program Manager' || pid === GetCurrentProcessId() || GetWindowLongW(id, -20) & 0x80) return undefined;
-  return { id, title, exe: exeOf(pid), minimized: false, front: true };
+  const id = frontOwner(), top = inFront();
+  if (!Number(id)) return undefined;
+  return { id, title: titleOf(id), exe: exeOf(pidOf(id)), minimized: false, front: true, ...(Number(top) !== Number(id) && { bubble: top }) };
 }
 
 // Tool tips, and the taskbar and desktop, which belong to the same program as File Explorer.

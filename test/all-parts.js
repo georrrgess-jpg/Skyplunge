@@ -52,6 +52,7 @@ async function everyone(t, options) {
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
     home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
   });
+  ctx.pc = { power: async () => true, setDark: async () => true }; // never this very PC
   Object.assign(ctx.clipboard, { readText: async () => '' });
   const add = (n, more) => ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;

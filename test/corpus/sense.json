@@ -434,7 +434,7 @@
     ["I got the job","question",""],
     ["my cat is sick","question",""],
     ["gimme a sec","quick",""],
-    ["could you turn on dark mode","agent",""],
+    ["could you turn on dark mode","pc",""],
     ["will you send Dana the file","agent",""],
     ["can you text my mom that I'm late","agent",""],
     ["eleven minutes on the timer for the brownies","sense","timer:Brownies timer","660"],
