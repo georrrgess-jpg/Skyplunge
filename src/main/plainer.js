@@ -1,0 +1,183 @@
+'use strict';
+// The same request in fewer words. Everything on this PC has its own way of reading a sentence, and each
+// gives up at another "do us a favour", "love" or "I'm in a hurry". So when none of them understands what was
+// said, it is said again without what was only wrapped around it, or in the usual words, and they are asked
+// once more. Nothing here decides anything: a reading only counts when one of them understands all of it.
+// See Session.reading().
+const { straight, figures } = require('./language');
+
+const NAME = '(?:bob|bobby|mate|buddy|bruv?h?|bro|fam|pal|my friend|love|darling|dear|dude|my dear(?: bob)?)';
+const FRONT = new RegExp(`^(?:${[
+  `(?:hey|hi|hello|hiya|oi|a?yo|ok(?:ay)?|alright|all right|right|cool|great|perfect|lovely|brilliant|nice|anyway|well|so|now|um+|uh+|erm?|oh|oops|ah|sorry|excuse me|pardon me|and|thanks|thank you|cheers|good (?:morning|afternoon|evening))(?: (?:then|there|now|so much|very much|cool|${NAME}))*(?=[\\s,.!-])`,
+  `${NAME}(?=[\\s,.!-])`,
+  '(?:next|another|quick|one more|one) (?:question|thing)(?: for you)?(?=[\\s,.:!-])', '(?:go|come) on(?: then)?', 'then',
+  "(?:do|would you do) (?:me|us) a (?:quick |big |massive )?(?:favou?r|solid)(?: and| then)?", 'be (?:a|an) (?:love|dear|darling|sweetheart|star|legend|angel|good (?:lad|girl|boy|man|sport))(?: and| then)?',
+  "if (?:it's|it is|its|that's) (?:not (?:too much|a|any)(?: (?:trouble|bother|problem|hassle))?|(?:ok|okay|alright|possible)(?: with you)?)(?: for you)?", "if you (?:don't|wouldn't|do not) mind(?: me asking)?", 'if you (?:could|can|would)(?: please)?(?: just)?',
+  "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)", 'sorry to (?:bother|trouble|interrupt|disturb) you(?: again)?(?: but)?',
+  "(?:i(?:'m| am| was)? (?:just )?(?:hoping|wondering|thinking)(?: that| if| whether)*(?: maybe)? you (?:could|can|would|might)(?: be able to)?)", 'is there any (?:way|chance)(?: that)? you (?:could|can)',
+  "(?:please )?(?:could|can|would|will) (?:you|u|ya)(?: (?:please|kindly|maybe|possibly|just|like|perhaps|quickly))*(?: (?:be able to|be so kind(?: as)? to|be so kind and|to))?", 'you (?:please|could|can)', '(?:please )?be so kind(?: as)?(?: to| and)', 'please (?:to|you)', 'please', 'kindly', 'quickly', 'real quick', 'just', 'maybe', 'like',
+  "(?:what )?i(?:'d| would)? (?:want|need|like|wish)(?: is)?(?: for)?(?: that)? you(?: to)?(?: do is(?: to)?)?", "i(?:'d| would)? (?:want|wish|like)(?: is)? to(?= (?:open|close|see|hear|go|have|know|play|set|start|stop|turn|watch|check|listen|use)\\b)", 'time to',
+].join('|')})[\\s,.:!-]+`, 'i');
+const BACK = new RegExp(`[\\s,.!-]+(?:${[
+  `(?:and |ok )?(?:please|pls|plz|thanks|thank you|thankyou|cheers|ta)(?: (?:very much|so much|a lot|a bunch|a million))?`, NAME, 'sir', "ma'?am", 'madam', 'innit', 'yeah', 'will you', 'would you', 'could you', 'can you', "won't you", "if you (?:would|could|can|please|don't mind|wouldn't mind|like)",
+  '(?:for|to) (?:me|us)', '(?:real |really )?quick(?:ly)?', 'asap', 'straight away', 'right away', 'right now', 'or (?:whatever|something|somewhere|anything)(?: like that)?', "(?:and )?that(?:'s| is|’s) (?:all|it)(?: for now)?", "(?:because |cos |cause )?i(?:'m| am) in (?:a|a bit of a) (?:hurry|rush)", "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)",
+  "there's a (?:good (?:lad|girl|boy)|dear|love)", "if (?:that's|it's|that is|it is) (?:ok|okay|alright|possible|not too much trouble)", 'if possible', 'at all', 'before i forget',
+  "(?:because |cos |cause |as )?(?:it's|its|it is|that's|this is) (?:(?:way|far|much|a bit|really|so|too|very|absolutely|bloody|fucking|just) )*(?:loud|quiet|deafening|blinding|bright|dark|dim|annoying|noisy|boring|rubbish|distracting|late|freezing)",
+  "(?:that |which )?i(?:'ve| have)? (?:just |last )?(?:typed|wrote|written|did|done|opened|made|said|added|changed)",
+].join('|')})[\\s.!?]*$`, 'i');
+
+/** Takes off what is wrapped around a request, layer by layer. */
+function unwrapped(text) {
+  let t = text.replace(/[.!?…\s]+$/, ''), was;
+  do {
+    was = t;
+    const front = t.replace(FRONT, ''), rest = front.trim();
+    if (/\w/.test(rest)) t = rest;
+    const back = t.replace(BACK, '').trim();
+    if (/\w/.test(back)) t = back;
+  } while (t !== was);
+  return t;
+}
+
+// "I need word" and "I want signal" could be about anything. With "open" there is no doubt.
+const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|maps?|code|terminal|store|documents?|downloads?|help|words?|slack|teams?|notion|copilot|narrator|magnifier|clock|calendar|files?|music|videos?|signal|settings?|access|discord|steam|zoom|edge|brave|opera|arc|publisher|project|outlook|excel|excess|mail|e-?mails?|google|games?|messages?|phone|weather|sleep|focus|notes?)$/i;
+const THING = '((?!(?:it|this|that|them|these|those|me|you|us|him|her|some|any|something|a|an)\\b)[\\p{L}\\d][\\p{L}\\d .\'&+-]{1,34}?)';
+const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
+// [as it is said, as it is usually said]: the first that anybody understands counts.
+const USUAL = [
+  [new RegExp(`^${PUT}(?: me)? (?:the |my )?${THING} (?:open|up|running|going)$`, 'iu'), (m) => `open ${m[1]}`],
+  [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) (?:the |my )?${THING} on$`, 'iu'), (m) => `open ${m[1]}`],
+  [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) on (?:the |my )?${THING}$`, 'iu'), (m) => `open ${m[1]}`],
+  [new RegExp(`^(?:i(?:'d| would)? (?:need|want|like|could do with|could use|fancy)|(?:can|could|may) (?:i|we) (?:have|get)|give me|get me|let me have)(?: up)? (the |my |a |to (?:use|get on|go on|be on|get to|get into|watch|check|see|look at) (?:the |my )?)?${THING}(?: (app|program|programme|website))?$`, 'iu'), (m) => (!m[1] && !m[3] && EVERYDAY.test(m[2]) ? null : `open ${m[2]}`)],
+  [new RegExp(`^(?:let me|let's|can i|i want to) (?:have a look|take a look|look|get|go) (?:at|on(?:to)?|to) (?:the |my )?${THING}$`, 'iu'), (m) => `go to ${m[1]}`],
+  [new RegExp(`^where(?:'s| is| has) (?:my |the )?${THING}(?: window| gone| window gone)$`, 'iu'), (m) => `switch to ${m[1]}`],
+  [/^(?:i )?(?:want|need|would like|like)(?: to)? (?:see|know|check) (the weather|the time|my (?:tasks|list|calendar|e-?mails?|mail))\b(.*)$/i, (m) => `show me ${m[1]}${m[2]}`],
+  [/^(?:show|tell|give|read) me (the weather|the forecast)\b(.*)$/i, (m) => `what's ${m[1]}${m[2]}`],
+  // In a browser that is the page, not all of their tabs.
+  [/^(?:close|shut|get rid of) this$/i, (_, { browser }) => (browser ? 'close this tab' : 'close this window')],
+  [/^(?:get|move) this out of (?:my|the) way$/i, () => 'minimise this window'],
+  [new RegExp(`^${THING} on (?:the )?(left|right)(?: (?:half|side|hand side))?$`, 'iu'), (m) => `put ${m[1]} on the ${m[2]}`],
+  [/^(?:(?:check|see|look at|go through|show me) )(?:my |the )?(gmail|e-?mails?|inbox|mail)( in .+)?$/i, (m) => `open my ${/gmail/i.test(m[1]) ? 'gmail' : 'email'}${m[2] || ''}`],
+  [/^(.*\b)((?:[a-z] ){2,}[a-z]?)(dot \w+(?: dot \w+)?)$/i, (m) => `${m[1]}${m[2].replace(/ /g, '')}${m[3].replace(/ ?dot /gi, '.')}`],
+  [/^(?:find|show|get)(?: me)? (?:a |some )?(?:youtube )?videos? (?:on|about|of|for|showing(?: me)?) (.{4,80})$/i, (m) => `search youtube for ${m[1]}`],
+  [/^youtube (?!is\b|has\b|was\b|keeps\b|won't\b|isn't\b|and\b|on\b|in\b|video\b|please\b|music\b|kids\b|tv\b|studio\b)(\w+(?: \w+){1,6})$/i, (m) => `search youtube for ${m[1]}`],
+  [/^(?:go to |switch to )?(?:the )?(next|previous) tab (?:along|over|across)$/i, (m) => `${m[1]} tab`],
+  [/^(?:where (?:did|has|is) )?(?:my |the )?downloads?(?: (?:go|gone|gone to))?$/i, () => 'open the downloads folder'],
+  [/^make the (?:text|writing|letters|words|font) (?:on (?:this|the) (?:page|website|site) )?(bigger|larger|smaller)(?: on (?:this|the) (?:page|website|site))$/i, (m) => `zoom ${/small/i.test(m[1]) ? 'out' : 'in'}`],
+  [/^(?:keep|carry on|continue|go on) scrolling$/i, () => 'scroll down'],
+  [/^(?:carry on|keep|continue|go on|resume) playing(?: (?:it|the music|that))?$/i, () => 'resume the music'],
+  [/^mute it$/i, () => 'mute'],
+  // Google Maps knows which one is near them.
+  [/^(?:(?:get|give|show|find) me )?directions to the ((?:nearest |closest )?(?:airport|(?:train |bus |railway |petrol |gas |police )?station|beach|hospital|supermarket|pharmacy|chemist|post office|bank|cinema|city cent(?:er|re)|town cent(?:er|re))\b.*)$/i, (m) => `directions to ${m[1]}`],
+  [/^take a (?:picture|photo|snap|shot) of (?:my|the|this) (?:screen|desktop)$/i, () => 'take a screenshot'],
+  [/^paste (?:that|it|this) (?:in|in here|here|down)$/i, () => 'paste'],
+  // time and tasks
+  [/^(?:put |stick |give me |set )?(.{2,30}? (?:seconds?|minutes?|mins?|hours?)) on the (?:clock|timer)$/i, (m) => `set a timer for ${m[1]}`],
+  [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
+  [/^(?:i(?:'ve| have)? (?:need|got|have) to|i must|i should) remember to (.+)$/i, (m) => `remind me to ${m[1]}`],
+  [/^(?:put|write|note|jot) down that i (?:need|have|should|must|ought)(?: to)? (.+)$/i, (m) => `add ${m[1]} to my to-do list`],
+  [/^(?:write|make|take|leave|jot|put)(?: me)? (?:down )?a (?:quick |little )?note (?:saying|that says|to say|reading) (.+)$/i, (m) => `make a sticky note that says ${m[1]}`],
+  [/^(put|stick|chuck|pop|add|get) (.+) on (?:the |my )?(?:shopping |grocery )?list$/i, (m) => `add ${m[2]} to the list`],
+  [/^(?:put|stick|chuck|pop|add) (?!(?:it|this|that|these|those|them|the)\b)(.+) on the list$/i, (m) => `add ${m[1]} to my list`],
+  [/^(?:and|also|oh and|plus) (?:some )?(?!(?:then|now|the|in|on|at|for|what|how|if|so)\b)([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
+  [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:tomorrow|today|tonight|next|on|at|in|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*)$/i, (m) => `make it ${m[1]}`],
+  [/^(?:cross|scratch|strike|tick) (?:the )?(.+?) off(?: (?:the|my) list)?$/i, (m) => `tick off ${m[1]}`],
+  [/^i(?:'ve| have)? (?:just |already )?(?:(?:bought|picked up) (?:the |my |some )?(.+)|(?:done|finished) (?:the |my )?(.+) one)$/i, (m) => `tick off ${m[1] || m[2]}`],
+  [/^what(?:'ve| have| do)? i (?:got|have|need) to do( today| tomorrow| this week)?$|^what(?:'s| is) on (?:for )?(?:my list )?( today)$/i, (m) => `what's on my list${m[1] || m[2] || ''}`],
+  [/^what have i got (?:on|to do)( today| tomorrow)$/i, (m) => `what's on my list${m[1]}`],
+  [/^(remind me) (.+?) that ((?:it's|it is|its|there's|there is) .+)$/i, (m) => `${m[1]} ${m[2]} about ${m[3].replace(/^(?:it's|it is|its|there's|there is) /i, '')}`],
+  // a second thought about a number or a direction
+  [/^(.* )(\S+)( (?:seconds?|minutes?|mins?|hours?))[\s,.]+(?:(?:actually|no|wait|sorry|oh|i mean|i meant|or rather)[\s,.]+)+(?:make (?:it|that) )?(\d+|[a-z-]+)(?: (seconds?|minutes?|mins?|hours?))?$/i, (m) => `${m[1]}${m[4]} ${m[5] || m[3].trim()}`],
+  [/^(turn .+ )(up|down)[\s,.]+(?:(?:actually|no|wait|sorry|oh|i mean|i meant)[\s,.]+)+(?:turn it )?(up|down)$/i, (m) => `${m[1]}${m[3]}`],
+  // English as a second language: "make the sound more loud", "put lower the volume".
+  [/^(?:make|turn|put|set|have)? ?(?:please )?(?:the |a )?(?:volume|sound|music|audio) (?:a (?:bit|little) |more |much |be )*(low|lower|down|quiet|quieter|small|smaller|high|higher|up|loud|louder|big|bigger)$/i, (m) => `turn the volume ${/^(?:low|down|quiet|small)/i.test(m[1]) ? 'down' : 'up'}`],
+  [/^(?:make|turn|put) (?:please )?(low|lower|quieter|high|higher|louder) (?:the )?(?:volume|sound|music)$/i, (m) => `turn the volume ${/^(?:low|quiet)/i.test(m[1]) ? 'down' : 'up'}`],
+  [/^(?:make|put|turn) (?:it|this|that) (?:more )?(low|loud)$/i, (m) => (/low/i.test(m[1]) ? 'quieter' : 'louder')],
+  [/^(?:stick|whack|knock|nudge|drop) (the (?:volume|sound|brightness)) (up|down)( .+)?$/i, (m) => `turn ${m[1]} ${m[2]}${m[3] || ''}`],
+  // "I don't like this song, skip it", "oops, I closed that by mistake, bring it back"
+  [/^i (?:don't|do not|really don't) (?:like|want) (?:this|that)(?: one| song| track)?[\s,.]+(?:so |and )?((?:skip|next|change)\b.*)$/i, () => 'next song'],
+  [/^(?:i )?(?:just )?closed (?:that|it|the tab|a tab)(?: (?:by|on) (?:accident|mistake|purpose))?[\s,.]+(?:so |and )?(?:bring|get|open|put) (?:it|that) (?:back|again)(?: up)?$|^(?:bring|get|put) (?:that|the|my) tab back(?: up)?[\s,.]+i (?:just )?closed it.*$/i, () => 'reopen the closed tab'],
+  [/^(?:the )?(volume|brightness|sound) (?:please )?(?:to|at) (.+)$/i, (m) => `set the ${m[1]} to ${m[2]}`],
+];
+
+const LONGEST = 160;
+/** Other readings of a sentence, nearest first. */
+function readings(text, about = {}) {
+  const t = straight(text).replace(/[.!?…\s]+$/, '');
+  if (!t || t.length > LONGEST) return [];
+  const out = [], add = (s) => s && s !== t && !out.includes(s) && out.push(s);
+  const plain = unwrapped(t);
+  add(plain);
+  for (const s of new Set([t, plain])) for (const [re, to] of USUAL) {
+    const m = re.exec(s);
+    if (m) add(to(m, about));
+  }
+  return out;
+}
+
+// --- one sentence, several requests ---------------------------------------------------
+const JOINT = /[\s,.;]+(?:and then|and also|and after that|then|and|also|plus)[\s,]+|\s*[.;!?]\s+/gi;
+/** The ways to cut a sentence into requests of their own, the fewest cuts first. */
+function pieces(text) {
+  const t = straight(text).replace(/[.!?…\s]+$/, '');
+  if (t.length > 240 || /^(?:if|when|whenever|once|unless|after|before|as soon as)\b/i.test(unwrapped(t)) || /\b(?:if|unless|until|when|while|once|before|after) (?:i|you|it|the|that|he|she|they|we)\b/i.test(t)) return []; // what hangs on something else is one request
+  const at = [...t.matchAll(JOINT)].map((m) => [m.index, m.index + m[0].length]).filter(([a, b]) => a > 2 && b < t.length);
+  if (!at.length || at.length > 4) return [];
+  const ways = [];
+  for (let bits = 1; bits < 1 << at.length; bits++) {
+    const cuts = at.filter((_, i) => bits & (1 << i));
+    if (cuts.length > 3) continue;
+    const parts = [];
+    let from = 0;
+    for (const [a, b] of cuts) parts.push(t.slice(from, a)), (from = b);
+    parts.push(t.slice(from));
+    ways.push(parts.map((p) => p.trim()));
+  }
+  return ways.filter((w) => w.every((p) => /\w{3}/.test(p))).sort((a, b) => a.length - b.length);
+}
+
+// --- what goes on from the last answer ---------------------------------------------------
+const AND = /^(?:(?:and|also|ok(?:ay)?|so|then|now)[\s,]+)*(?:(?:what|how) about|what if it's|same for|and)?\s*(.+)$/i;
+/**
+ * "And tomorrow?" after the weather, "times three" after a sum, "and in London?" after a time: the whole question.
+ * @param last { text, answer, kind: 'sum' | 'sky' | 'fact', place, when }
+ */
+function onward(text, last) {
+  const t = straight(text).replace(/[.!?…\s]+$/, '');
+  if (!last || !t || t.length > 60) return [];
+  if (last.kind === 'sum') {
+    const n = /^(?:about )?(-?[\d,]+(?:\.\d+)?)\.(?: |$)/.exec(last.answer)?.[1].replace(/,/g, '');
+    const s = figures(t.toLowerCase()).replace(/^(?:(?:and|then|now|ok(?:ay)?|so|what's|what is|that|it)[\s,]+)+/, '');
+    if (!n) return [];
+    let m = /^(times|multiplied by|divided by|over|plus|minus|less|add|take away|subtract|multiply (?:it |that )?by|divide (?:it |that )?by) (\d[\d.]*)$/.exec(s);
+    if (m) return [`${n} ${{ times: 'times', multiply: 'times', multiplied: 'times', divided: 'divided by', divide: 'divided by', over: 'divided by', plus: 'plus', add: 'plus' }[m[1].split(' ')[0]] || 'minus'} ${m[2]}`];
+    m = /^(half|double|twice|squared|a third|a quarter)(?: (?:of )?(?:that|it))?$/.exec(s) || /^(half|double|halve) (?:of )?(?:that|it)$/.exec(s);
+    if (m) return [{ half: `${n} divided by 2`, halve: `${n} divided by 2`, double: `${n} times 2`, twice: `${n} times 2`, squared: `${n} squared`, 'a third': `${n} divided by 3`, 'a quarter': `${n} divided by 4` }[m[1]]];
+    return [];
+  }
+  if (!/^(?:and|what about|how about|same for|ok(?:ay)? and|so what about)\b/i.test(t) && !/^(?:in|on|at) /i.test(t)) return [];
+  const rest = AND.exec(t)[1];
+  if (last.kind === 'sky') {
+    const day = /^(?:(?:for|on|at|over) )?(?:the )?(today|tonight|tomorrow|this week|(?:this |next )?weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.exec(rest);
+    if (day) return [`what's the weather ${/weekend/i.test(day[1]) ? 'this weekend' : day[1]}${last.place ? ` in ${last.place}` : ''}`];
+    return /^in [\p{L}]/iu.test(rest) ? [`what's the weather ${rest}${last.when && last.when !== 'now' ? ` ${last.when === 'weekend' ? 'this weekend' : last.when === 'week' ? 'this week' : last.when}` : ''}`] : [];
+  }
+  // The end of the question before it gives way: "how many days until Christmas", "and until Easter".
+  const m = /^(.* )(in|until|till|til|to|for) .+$/i.exec(straight(last.text).replace(/[.!?\s]+$/, '').replace(/ (?:right now|now|please)$/i, ''));
+  return m ? [`${m[1]}${/^(?:in|until|till|til|to|for|on) /i.test(rest) ? rest : `${m[2]} ${rest}`}`] : [];
+}
+
+// --- "don't" ----------------------------------------------------------------------------
+const DONT = /^(?:(?:no|wait|please|bob|hey|oh|sorry|okay|ok|actually)[\s,.!]+)*(?:please )?(?:don'?t(?: you)?|do not|(?:there'?s )?no need to|i (?:don'?t|do not|didn'?t) (?:want|need|ask|tell)(?: for)? you to|you (?:don'?t|do not) (?:need|have) to)(?: (?:bother to|dare|please|go and))? (?!forget|let me|worry|remind|know|think|mind|stop)(.{2,60})$/i;
+/** What they do not want done, for "don't open Chrome", or ''. A rule for later ("never", "any more", "in the letter") is not for here. */
+function refused(text) {
+  const m = DONT.exec(straight(text).replace(/[.!?\s]+$/, ''));
+  if (!m || /\b(?:any ?more|again|ever|always|every|unless|until|when|if|but|and|just|only|instead|so|because|with|in (?:the|my)|yet|too)\b/i.test(m[1]) || m[1].split(' ').length > 6) return '';
+  return m[1];
+}
+
+// --- "pardon?" ------------------------------------------------------------------------------
+const PARDON = new RegExp(`^(?:(?:sorry|bob|hey|oh|um|wait)[\\s,.!]+)*(?:(?:can|could|would) you )?(?:(?:what|pardon|come again|huh|eh|excuse me|say (?:that|it|what)(?: again| once more| one more time)|(?:repeat|say) (?:that|it|yourself)(?: again| once more| one more time| back)?|repeat (?:that|it|yourself)|what (?:did you (?:just )?say|were you saying|was that you said|was that again)|(?:i )?(?:didn'?t|did not|couldn'?t) (?:quite )?(?:catch|hear|get|understand) (?:that|you|it|what you said)|(?:i )?missed that)(?:[\\s,]+(?:sorry|pardon|again|please|bob|me|for me))*)[.!?\\s]*$`, 'i');
+const pardon = (text) => PARDON.test(straight(text)) && !/^say it$|^say that$/i.test(straight(text));
+
+module.exports = { readings, unwrapped, pieces, onward, refused, pardon };

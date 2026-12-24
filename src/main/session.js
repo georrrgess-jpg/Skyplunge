@@ -18,6 +18,7 @@ const { clampSize } = require('./ink');
 const { Jobs, sort } = require('./jobs');
 const { placeOf } = require('./routines');
 const { Ahead, rest } = require('./ahead');
+const { readings, pieces, onward, refused, pardon } = require('./plainer');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -25,6 +26,7 @@ const THANKS = /^(?:(?:ok(?:ay)?|alright|all right|got it|thanks|thank you|bob)\
 const OFFHAND_MS = 10000; // this soon after Bob spoke up by himself, "okay" may be for that
 const REMEMBER_MS = 120000; // for this long, "the same in Edge" is about what he did last
 const ABOUT = 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.';
+const ONWARD_MS = 90000; // for this long "and tomorrow?" goes on from the last answer
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
 const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
@@ -61,13 +63,11 @@ class Session extends EventEmitter {
     this.ahead = new Ahead(this);
     this.stt.patience = (t) => {
       if (this.agent.approval) return null; // a yes must be the whole answer
-      const skill = this.skillFor(t);
-      if (skill) return PATIENCE[skill.care || 'soon'];
-      if (this.agent.running || this.held) return 110;
-      if (smallTalk(t)) return PATIENCE.now;
-      const p = this.understand(t);
-      const wait = PATIENCE[careFor(p)];
-      return p.complete || wait === null ? wait : 110;
+      if (this.held) return this.patienceFor(t);
+      const read = this.reading(t);
+      if (!read.parts) return this.patienceFor(read.text);
+      const waits = read.parts.map((part) => this.patienceFor(part));
+      return waits.includes(null) ? null : Math.max(110, ...waits);
     };
 
     // Whatever is said gets the name of the task it is for. And what is said during a job by anybody but the job
@@ -75,6 +75,7 @@ class Session extends EventEmitter {
     // at all that comes while a question is open: whoever asks says nothing more until it is answered.
     this.on('caption', (c) => {
       if (!('by' in c)) c.by = (c.spent ? c.spent.by : this.relays ? agent.by : this.by) || null;
+      if (c.text && /^(?:done|say|ask)$/.test(c.kind)) this.lastLine = c.text;
       if (c.text && c.kind !== 'ask' && (agent.approval || (agent.running && !this.relays))) this.cameUp();
     });
     agent.whose = () => this.by || null;
@@ -162,18 +163,79 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
-      const found = s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
+      const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
       if (found) yield found;
     }
   }
 
-  skillFor(text) {
-    return this.skillsFor(text).next().value || null;
+  skillFor(text, about) {
+    return this.skillsFor(text, about).next().value || null;
   }
 
   /** What of it can be done here. "Keep going" with a repetition paused may be about that, whatever has happened since. */
   understand(text) {
     return this.jobs.carriesOn(text) || this.corrected?.(text) ? { steps: [], complete: false } : plan(text, this.env);
+  }
+
+  patienceFor(t) {
+    const skill = this.skillFor(t);
+    if (skill) return PATIENCE[skill.care || 'soon'];
+    if (this.agent.running || this.held) return 110;
+    if (smallTalk(t)) return PATIENCE.now;
+    const p = this.understand(t);
+    const wait = PATIENCE[careFor(p)];
+    return p.complete || wait === null ? wait : 110;
+  }
+
+  /**
+   * Whether all of it is understood on this PC, without the model.
+   * @param brief and is over at once: a job of theirs, a letter or a search is not, and what follows it may be about it
+   */
+  knows(text, brief = false) {
+    const skill = this.skillFor(text, brief ? { brief } : {});
+    if (brief && !skill && this.skillFor(text)) return false;
+    return !!((skill && !skill.weak) || smallTalk(text) || sums(text) || facts(text) || (this.weather && weatherQuestion(text)) || (!this.agent.running && this.understand(text).complete));
+  }
+
+  /**
+   * The sentence as somebody here understands it: as it is, without what is wrapped around it, as what
+   * goes on from the last answer, or cut into requests that each are understood. See plainer.js.
+   * @returns { text, parts }: the sentence itself when nobody does, so that the model hears every word
+   */
+  reading(text) {
+    const as = { text };
+    if (this.agent.approval || this.asked || isStop(text) || this.corrected?.(text) || this.jobs.carriesOn(text) || this.knows(text)) return as;
+    const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
+    // YouTube is open because they have just asked for it: a search now is a search there.
+    const opened = this.last && Date.now() - this.last.at < ONWARD_MS && this.last.steps.at(-1), hunt = opened?.kind === 'open' && opened.title && /^(?:(?:and|now|then|ok(?:ay)?)[\s,]+)*search(?: up)?(?: for)? (?!it\b|this\b|that\b|on\b|in\b)(.{2,80}?)[.!?\s]*$/i.exec(text);
+    const front = this.windows().find((w) => w.front);
+    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front) })].find((t) => isStop(t) || this.knows(t));
+    if (other) return { text: other };
+    // While a job runs, a second half may be meant for that.
+    if (!this.agent.running) for (const way of pieces(text)) {
+      const parts = way.map((p) => (this.knows(p, true) ? p : readings(p).find((t) => this.knows(t, true))));
+      if (parts.every(Boolean)) return { text, parts };
+    }
+    return as;
+  }
+
+  /** Several requests in one breath, one after the other, and one line about all of it. */
+  async together(parts, options) {
+    const told = [], { emit } = this, { epoch } = this;
+    this.emit = (name, c, ...more) => (name === 'caption' && c.kind === 'done' && c.text ? told.push(c) > 0 : emit.call(this, name, c, ...more));
+    try {
+      for (const [i, part] of parts.entries()) {
+        await this.submit(part, { ...options, whole: true });
+        if (epoch !== this.epoch || !this.active) return;
+        // Should one of them take the model after all, the others wait for it.
+        if (this.agent.running && i < parts.length - 1) return void this.enqueue(parts.slice(i + 1).join(' and '));
+      }
+    } finally {
+      delete this.emit;
+      if (this.emit !== emit) this.emit = emit;
+      const line = (key) => told.map((c) => c[key] ?? c.text).filter(Boolean).map((s) => (/[.!?…]$/.test(s) ? s : `${s}.`)).join(' ');
+      if (told.length && epoch === this.epoch) this.emit('caption', { ...Object.assign({}, ...told), text: line('text'), voice: line('voice'), stock: false });
+    }
   }
 
   wipe() {
@@ -496,7 +558,7 @@ class Session extends EventEmitter {
    *                                          6. the agent, with what was done of it already
    * test/together.test.js has a table of sentences and who gets them.
    */
-  async submit(text, { spoken = false, during = null, turn = null, by = null } = {}) {
+  async submit(text, { spoken = false, during = null, turn = null, by = null, whole = false } = {}) {
     if (!this.active) await this.start({ voice: false });
     if (this.agent.approval) {
       const a = classifyAnswer(text);
@@ -524,13 +586,19 @@ class Session extends EventEmitter {
       if (a === 'yes') (text = offer.request), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
+    this.seen = null; // look again
+    if (!whole && !this.early.length) {
+      const read = this.reading(text);
+      if (read.parts) return this.together(read.parts, { spoken, during, turn, by });
+      if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
+      text = read.text;
+    }
     this.emit('asked', text);
     // They have corrected just this before, see parts/learned.js. The quick ways would do it wrong again.
     let taught = this.asked ? null : this.corrected?.(text);
     if (taught?.redo) [text, taught] = [taught.redo, null];
     this.agent.routines.hear(text);
     this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked) });
-    this.seen = null; // look again
     const wasAsked = this.asked, wasChat = this.chatted;
     this.asked = this.chatted = false;
     this.request = (this.request || 0) + 1;
@@ -643,17 +711,34 @@ class Session extends EventEmitter {
    */
   quick(text, { spoken, aside = false, wasAsked = false, wasChat = false }) {
     const now = Date.now();
+    if (pardon(text) && !wasAsked) {
+      if (this.lastLine) this.say(text, { answer: this.lastLine }, { aside });
+      else if (aside) return false;
+      else this.say(text, { answer: 'I hadn’t said anything yet.' });
+      return true;
+    }
     // A greeting nobody addressed to Bob may be for someone in the room, so the model decides.
     const forBob = !spoken || /\b(?:bob|skydive)\b/i.test(text) || now - this.lastTalk < TALKING_MS;
-    const chat = smallTalk(text, { recent: now - this.lastTalk < TALKING_MS });
-    const ready = !wasAsked && ((chat && forBob && chat) || sums(text) || facts(text, { spoken }));
+    const chat = smallTalk(text, { recent: now - this.lastTalk < TALKING_MS, busy: aside });
+    const sum = !wasAsked && sums(text);
+    const ready = !wasAsked && ((chat && forBob && chat) || sum || facts(text, { spoken }));
     if (ready) {
+      if (ready !== chat) this.answered = { text, answer: ready.answer, kind: sum && ready === sum ? 'sum' : 'fact', at: now, request: this.request };
       this.say(text, ready, { stock: !!chat, aside });
       return true;
     }
     const sky = this.weather && weatherQuestion(text, { forBob });
-    if (sky) return this.sky(text, sky, aside);
+    if (sky) {
+      this.answered = { text, kind: 'sky', place: sky.place, when: sky.when, at: now, request: this.request };
+      return this.sky(text, sky, aside);
+    }
     if (aside || wasAsked || !this.chat) return false;
+    // "Don't open Chrome", with nothing going on: there is nothing to do, and that takes no model.
+    const not = refused(text);
+    if (not && !this.last && this.knows(not, true)) {
+      this.say(text, { answer: 'Okay, I won’t.' });
+      return true;
+    }
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     this.answer(text);
     return true;
@@ -895,7 +980,7 @@ class Session extends EventEmitter {
       still();
       return this.desk.perform(step); // see parts/desk.js
     }
-    if (['tab', 'close', 'dismiss', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom', 'media'].includes(step.kind)) {
+    if (['tab', 'close', 'dismiss', 'window', 'scroll', 'volume', 'brightness', 'keys', 'zoom', 'media', 'lock'].includes(step.kind)) {
       await this.agent.vet(step.doing || step.note);
       still();
     }
@@ -920,6 +1005,12 @@ class Session extends EventEmitter {
           await input.combo([i < 50 ? 'volumedown' : 'volumeup']);
         }
       }
+    } else if (step.kind === 'lock') {
+      if (!this.system.lock?.()) throw new Error('Windows would not lock itself');
+    } else if (step.kind === 'battery') {
+      const b = this.system.battery?.();
+      if (!b) throw new Error('Windows does not say how full the battery is');
+      step.note = step.answer = b.none ? 'This PC has no battery, it runs on mains power.' : `${b.level}%${b.charging ? ', and charging' : b.minutes ? `, about ${b.minutes >= 90 ? `${Math.round(b.minutes / 60)} hours` : `${b.minutes} minutes`} left` : ''}.`;
     } else if (step.kind === 'brightness') {
       const level = await this.system.setBrightness(step);
       if (level === false) throw new Error('this screen does not let Windows change its brightness; the display settings or the buttons on the monitor might');
