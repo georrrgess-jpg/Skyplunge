@@ -161,9 +161,10 @@
 .w-ring circle { fill: none; stroke-width: 7; }
 .w-ring .ticks { stroke: var(--line-2); stroke-width: 3; stroke-linecap: butt; }
 .w-ring .dim { stroke: var(--fill-2); }
-.w-ring .lit, .w-ring .halo { transition: stroke-dashoffset 0.28s linear; }
+.w-ring.glide :is(.lit, .halo) { transition: stroke-dashoffset 0.28s linear; }
 .w-ring .halo { stroke-width: 17; opacity: 0.15; }
-.w-ring .tip { transform-origin: 92px 92px; transition: transform 0.28s linear; }
+.w-ring .tip { transform-origin: 92px 92px; }
+.w-ring.glide .tip { transition: transform 0.28s linear; }
 .w-ring .tip circle { fill: #fff; stroke: none; }
 .w-ring.none :is(.lit, .halo, .tip) { opacity: 0; }
 .w-ring .c1 { stop-color: var(--lit); }
