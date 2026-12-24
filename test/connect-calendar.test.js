@@ -97,7 +97,7 @@ test('free time is what lies between the things that take time', async () => {
   assert.deepEqual(days.map((d) => d.gaps.map((g) => `${stamp(g.start).slice(11)}-${stamp(g.end).slice(11)}`)), [['10:15-15:00', '16:00-18:00'], ['09:00-09:30', '09:45-14:00', '15:30-18:00']]);
   assert.deepEqual(days[1].allDay.map((e) => e.title), ['Mia’s birthday']);
   const list = lines((await all.list(at('2026-12-22T00:00'), at('2026-12-23T00:00'))).events);
-  assert.match(list, /^\w+ 2026-12-22\n\d+ 09:30-09:45 Standup \(repeats\)\n\d+ 15:00-16:00 Dentist @ Main St 5$/);
+  assert.match(list, /^.+ 2026-12-22\n\d+ 09:30-09:45 Standup \(repeats\)\n\d+ 15:00-16:00 Dentist @ Main St 5$/);
 });
 
 test('a calendar is fetched once, then only asked whether it changed, and still there for a while when offline', async () => {

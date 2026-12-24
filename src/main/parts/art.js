@@ -61,10 +61,13 @@ module.exports = (ctx) => {
   };
   const easel = Object.fromEntries(['read', 'mark', 'picture', 'crop', 'grid', 'effect', 'compare', 'region'].map((n) => [n, call(n)]));
 
+  /** Both are there by the time that the picture is composed. */
+  easel.warm = () => (open(), tracer(), rest());
+
   // -------------------------------------------------------------- the tracer ---
   let worker = null;
   const traces = new Map();
-  function trace(image, options) {
+  function tracer() {
     if (!worker) {
       const { Worker } = require('worker_threads');
       const mine = (worker = new Worker(path.join(__dirname, '..', 'art', 'trace-worker.js')));
@@ -83,6 +86,10 @@ module.exports = (ctx) => {
       worker.on('exit', lost);
       worker.unref();
     }
+    return worker;
+  }
+  function trace(image, options) {
+    tracer();
     rest();
     return new Promise((resolve, reject) => {
       const job = ++count;

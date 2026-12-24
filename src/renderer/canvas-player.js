@@ -33,12 +33,13 @@ export class Player {
     this.said.setAttribute('aria-live', 'off'); // it is spoken already
     this.beads = make('div', { className: 'beads' });
     this.toggle = key('pause', 'Pause', () => this.press());
+    this.next = key('next', 'Next', () => act('next'));
     this.deeper = make('button', { type: 'button', className: 'deeper', textContent: 'Go deeper' });
     this.deeper.addEventListener('click', () => act('deeper', this.now?.i));
     this.home = make('button', { type: 'button', className: 'crumb', hidden: true });
     this.home.addEventListener('click', () => act('home'));
     this.count = make('span', { className: 'count' });
-    root.replaceChildren(this.said, make('div', { className: 'reel' }, key('back', 'Back', () => act('back')), this.toggle, key('next', 'Next', () => act('next')), this.beads, this.count, this.home, this.deeper));
+    root.replaceChildren(this.said, make('div', { className: 'reel' }, key('back', 'Back', () => act('back')), this.toggle, this.next, this.beads, this.count, this.home, this.deeper));
   }
 
   press() {
@@ -82,6 +83,7 @@ export class Player {
     this.toggle.className = `key ${name} main`;
     this.toggle.title = label;
     this.toggle.setAttribute('aria-label', label);
+    this.next.disabled = s.i >= s.n - 1 && !s.more; // nothing comes after the last one
     this.home.hidden = !s.home;
     if (s.home) this.home.textContent = `Back to ${s.home}`;
     this.deeper.hidden = s.live === false;

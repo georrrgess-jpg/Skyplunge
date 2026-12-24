@@ -18,7 +18,7 @@ const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
 const EXPORT_MS = 8000;
 // Words after which the board will most likely be wanted.
-const DRAWN = /\b(?:draw|sketch|paint|diagram|flow ?chart|chart|graph|plot|mind ?map|timeline|infographic|visuali[sz]e|roadmap|gantt|venn)\b/i;
+const DRAWN = /\b(?:draw|sketch|paint|diagram|flow ?chart|chart|graph|plot|mind ?map|timeline|infographic|visuali[sz]e|roadmap|gantt|venn|explain|walk me through|how (?:do|does|did) .{2,60} works?)\b/i;
 const FRESH_MS = 45000, NEAR_MS = 300000; // how long "it" and "the chart" are surely about the board
 const POINTED_MS = 15000; // how long a pointer moved onto the board says that they look at it
 const NUDGE = 4, LEAP = 500; // pixels between two looks at the pointer: less is a shaky table, more is no hand
@@ -400,8 +400,8 @@ module.exports = (ctx) => {
   };
   const skill = boardSkill({ board: api, sketch, talk, agent, input });
   talk.use?.({
-    match(text) {
-      if (DRAWN.test(text)) open(); // so that it is there when the first line is
+    match(text, { practice } = {}) {
+      if (DRAWN.test(text) && !practice) open(); // so that it is there when the first line is
       return skill.match(text);
     },
   });

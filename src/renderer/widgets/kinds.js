@@ -154,8 +154,12 @@ function ring(size = 176) {
   const el = svg('svg', { viewBox: '0 0 184 184', width: size, height: size, class: 'w-ring', 'aria-hidden': 'true' },
     svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, svg('stop', { offset: 0, class: 'c1' }), svg('stop', { offset: 0.55, class: 'c2' }), svg('stop', { offset: 1, class: 'c3' }))),
     svg('circle', { cx: 92, cy: 92, r: 89.5, class: 'ticks', 'stroke-dasharray': `1 ${sixth - 1}`, 'stroke-dashoffset': 0.5 }), svg('circle', { cx: 92, cy: 92, r, class: 'dim' }), halo, lit, tip);
+  let was = -1;
   return { el, set(part) {
     const p = Math.max(0, Math.min(1, part)) || 0;
+    // A second of a long timer moves it by a hair: nobody sees that glide, and each glide is 17 pictures.
+    el.classList.toggle('glide', was >= 0 && Math.abs(p - was) * round > 2.5);
+    was = p;
     for (const c of [lit, halo]) c.setAttribute('stroke-dashoffset', String(round * (1 - p)));
     tip.style.transform = `rotate(${p * 360}deg)`;
     el.classList.toggle('none', !p);

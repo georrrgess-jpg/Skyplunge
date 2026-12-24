@@ -14,12 +14,40 @@ const check = (name, ok, info = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
 };
 
+/**
+ * Where a line that the mouse has drawn has holes. @param lines [[{ x, y }]] in dots of the picture, @param px its pixels
+ * @returns { length, bare, broken }: dots along the lines, those with paper all around them, and the lines with a hole that can be seen
+ */
+function holes(lines, px, near = 3, most = 6) {
+  const inked = (x, y) => {
+    for (let v = Math.max(0, y - near); v <= Math.min(px.height - 1, y + near); v++) for (let u = Math.max(0, x - near); u <= Math.min(px.width - 1, x + near); u++) {
+      const i = (v * px.width + u) * 4;
+      if (Math.min(px.data[i], px.data[i + 1], px.data[i + 2]) < 215) return true;
+    }
+    return false;
+  };
+  const out = { length: 0, bare: 0, broken: 0 };
+  for (const p of lines) {
+    let run = 0, longest = 0;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y)));
+      for (let k = 0; k < n; k++) {
+        out.length++;
+        if (inked(Math.round(a.x + ((b.x - a.x) * k) / n), Math.round(a.y + ((b.y - a.y) * k) / n))) run = 0;
+        else (out.bare++, (longest = Math.max(longest, ++run)));
+      }
+    }
+    if (longest > most) out.broken++;
+  }
+  return out;
+}
+
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 420000);
+  }, 520000);
   const fake = await require('./fake-images').start({ delay: 150 });
   process.env.BOB_API_BASE = fake.base;
   const script = [], captions = [];
@@ -151,6 +179,28 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         const ink = async () => { const p = await easel.read({ src: (await eyes.grab()).dataUrl, most: 4096 }); let n = 0; for (let v = box[1]; v < box[3]; v += 2) for (let u = box[0]; u < box[2]; u += 2) { const i = (v * p.width + u) * 4; if (p.data[i] + p.data[i + 1] + p.data[i + 2] < 690) n++; } return (n * 4) / ((box[2] - box[0]) * (box[3] - box[1])); };
         const empty = await ink();
         check('the canvas is empty again', empty < 0.01, `${(empty * 100).toFixed(1)}%`);
+        // Lines that end where the next one begins are drawn in one go: do they come out whole, and as fast as planned?
+        const hand = require('../src/main/art/hand'), { plan: planned } = hand, strokeOf = input.stroke, plans = [], drawnLines = [];
+        hand.plan = (...a) => (plans.push(planned(...a)), plans.at(-1));
+        input.stroke = function (points) { drawnLines.push(points); return strokeOf.apply(this, arguments); };
+        t = Date.now();
+        script.push(`canvas ${box.join(' ')} draw a house with a tree +free\ndone There it is.\n`);
+        talk.submit('scripted test request for a house');
+        await sleep(100);
+        await settled();
+        Object.assign(hand, { plan: planned });
+        input.stroke = strokeOf;
+        const whole = await studio.wide(), dots = await easel.read({ src: whole.src, most: 8192 }), fx = dots.width / whole.bounds.width, fy = dots.height / whole.bounds.height;
+        const { steps: sheets = [], ms: hoped = 0 } = plans[0] || {}, outlines = new Set(sheets.filter((s) => s.outline).flatMap((s) => s.lines));
+        const edges = drawnLines.filter((l) => outlines.has(l)), found = holes(edges.map((l) => l.map((p) => ({ x: (p.x - whole.bounds.x) * fx, y: (p.y - whole.bounds.y) * fy }))), dots);
+        const real = Number(/in (\d+) s/.exec(agent.lastReport || '')?.[1]) || (Date.now() - t) / 1000;
+        console.log(`NOTE  Paint, a house: planned ${(hoped / 1000).toFixed(1)} s, really ${real.toFixed(1)} s with ${drawnLines.length} lines, ${((Date.now() - t) / 1000).toFixed(1)} s from the request to the end`);
+        check('joined lines come out unbroken', edges.length > 5 && !found.broken && found.bare < found.length * 0.01, `${edges.length} outlines, ${found.length} dots long, ${found.bare} bare, ${found.broken} broken`);
+        await photo('art-paint-lines');
+        await input.combo(['escape']);
+        await input.combo(['ctrl', 'a']);
+        await input.combo(['delete']);
+        await sleep(700);
         // Selecting everything has put the brush out of Paint's hand: he has to take it up again himself.
         const reports = [], hear = agent.outside.hear;
         agent.outside.hear = function (r) { reports.push(r); return hear.apply(this, arguments); };
@@ -183,3 +233,4 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   if (process.platform === 'win32') try { execFileSync('taskkill', ['/F', '/IM', 'mspaint.exe'], { stdio: 'ignore' }); } catch {}
   app.exit(results.every(Boolean) && results.length ? 0 : 1);
 };
+module.exports.holes = holes;

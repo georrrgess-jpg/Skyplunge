@@ -80,9 +80,11 @@ test('a scene keeps what was there: the same part has the same name in the next 
 test('it begins while the model still writes, and waits for a scene that is not there yet', async (t) => {
   const b = bench(t);
   write(b, LINES.slice(0, 3), false);
-  assert.equal(b.shown.length, 0, 'the first scene may still be growing');
+  assert.equal(b.told.length, 0, 'the first scene may still be growing');
+  await sleep(5);
+  assert.ok(b.shown.length === 1 && b.shown[0].growing, 'but it can be seen already, without its words');
   b.api.add(LINES[3]);
-  assert.equal(b.shown.length, 1);
+  assert.ok(b.shown.length === 2 && !b.shown[1].growing && b.shown[1].id === b.shown[0].id);
   assert.ok(b.last().more && b.last().playing);
   LINES.slice(4).forEach((l) => b.api.add(l));
   b.api.finish();
@@ -236,4 +238,31 @@ test('several steps of showing how need one turn of the model', async (t) => {
   for (let i = 0; i < 100 && (r.agent.running || !seen.length); i++) await sleep(30);
   assert.deepEqual(seen.slice(0, 2), ['Insert: Open Insert', 'Chart: Now choose Chart']);
   assert.equal(r.requests.length, 1);
+});
+
+test('Next while the next scene is still being written goes there as soon as it can be seen', (t) => {
+  const b = bench(t);
+  write(b, LINES.slice(0, 5), false); // the second one has no words yet
+  assert.equal(b.last().i, 0);
+  b.heard.play({ id: b.shown[0].id, name: 'next' });
+  assert.deepEqual([b.last().i, b.last().playing, b.last().hold], [0, true, true], 'it waits, and does not show half a scene');
+  LINES.slice(5).forEach((l) => b.api.add(l));
+  assert.equal(b.last().i, 1, 'and goes on by itself');
+  b.heard.play({ id: b.shown[0].id, name: 'go', i: 2 });
+  b.api.finish();
+  assert.equal(b.last().i, 2);
+  b.heard.play({ id: b.shown[0].id, name: 'next' });
+  assert.equal(b.last().i, 2, 'after the last one there is none');
+});
+
+test('put away while its first scene is being written, an explanation does not come back by itself', async (t) => {
+  const b = bench(t);
+  write(b, LINES.slice(0, 2), false);
+  await sleep(5);
+  assert.equal(b.shown.length, 1);
+  b.other();
+  LINES.slice(2).forEach((l) => b.api.add(l));
+  b.api.finish();
+  await sleep(5);
+  assert.equal(b.shown.length, 1);
 });
