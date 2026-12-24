@@ -230,6 +230,7 @@ async function bob(version, { pace, everything = false, apart = false, display =
     due = null;
     return { w: size.w, h: size.h, bounds: size.bounds, screens: 1, index: 1, displayId: 1, frame: 1, look: dots.slice(), dataUrl: `img:${size.w}:${size.h}:${Math.random()}` };
   };
+  r.screen.look = async () => (await r.screen.grab()).look;
   r.screen.toPhysical = (_s, x, y) => ({ x, y });
   if (version.sight) r.screen.part = async (_s, p) => `img:${p.w + version.sight.RULER.left}:${p.h + version.sight.RULER.top}:${Math.random()}`;
   r.input.windows = [

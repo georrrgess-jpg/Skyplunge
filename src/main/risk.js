@@ -5,6 +5,19 @@
 const RISKY_LABEL =
   /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|buy|purchase|pay|place (your |my )?order|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|submit)\b/i;
 
+// The same buttons in the languages that programs and sites here are most often in. They stand at the beginning, or are all there is.
+const RISKY_ABROAD = new RegExp(`^(?:${[
+  '(?:ab|ver)?senden|jetzt (?:kaufen|bestellen|bezahlen|buchen)|(?:zahlungspflichtig |kostenpflichtig )?(?:bestellen|kaufen|bezahlen)|(?:endgültig )?löschen|entfernen|veröffentlichen|weiterleiten|antworten|deinstallieren|überweisen',
+  'envoyer|supprimer|acheter|payer|commander|publier|transférer|répondre|désinstaller|effacer',
+  'enviar|eliminar|borrar|comprar|pagar|publicar|reenviar|responder|desinstalar|realizar (?:el )?pedido',
+  'invia|elimina|acquista|compra|paga|pubblica|inoltra|rispondi|disinstalla|ordina',
+  'verzenden|versturen|verwijderen|kopen|(?:nu )?betalen|bestellen|plaatsen|doorsturen|beantwoorden',
+  'excluir|apagar|remover|encaminhar|finalizar (?:a )?compra',
+  'wyślij|usuń|kup(?: teraz)?|zapłać|opublikuj', 'отправить|удалить|купить|оплатить|опубликовать',
+].join('|')})(?![\\p{L}])`, 'iu');
+const RISKY_FAR = /送信|削除|購入|支払|注文|发送|發送|删除|刪除|购买|購買|付款|삭제|보내기|구매|결제/; // what is done stands at the end there
+const HARMLESS_ABROAD = /filter|sortier|\btri(?:er)?\b|ordenar|ordina per|cookies?/i;
+
 // Words that make a match above harmless.
 const HARMLESS_LABEL =
   /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel|don'?t|do not)\b/i;
@@ -25,6 +38,8 @@ const GOES_AHEAD = /^&?(?:yes|ok|replace)\b/i;
 
 function labelRisk(label) {
   if (!label) return null;
+  const abroad = RISKY_ABROAD.exec(label.trim()) || (label.length < 16 && RISKY_FAR.exec(label));
+  if (abroad && !HARMLESS_ABROAD.test(label)) return abroad[0];
   const m = RISKY_LABEL.exec(label);
   if (!m) return null;
   if (HARMLESS_LABEL.test(label)) return null;
