@@ -265,6 +265,13 @@ test('what people say while a guide waits for them', () => {
   for (const t of ['do it again tomorrow', 'open notepad', 'what does this button do', 'where is my document', 'start over', 'it says there is an error']) assert.equal(guidePhrase(t), '', t);
 });
 
+test('a guide waiting for a step takes the plain ways to say done, lost and skip', () => {
+  // As they come from the microphone: without the apostrophe, and in whole words.
+  const says = { next: ['I’m done', 'I am done', 'it is done', 'finished', 'all done', 'I have done it', 'I clicked it', 'I pressed it', 'I typed it', 'whats next', 'what next', 'move on', 'just skip it', 'skip that one', 'the next one please'], again: ['I cant see it', 'I can not find it', 'I do not see it', 'I dont see that'] };
+  for (const [what, list] of Object.entries(says)) for (const t of list) assert.equal(guidePhrase(t), what, t);
+  for (const t of ['I am done with this app', 'I clicked the wrong thing', 'it is not there', 'finish the letter', 'skip the song', 'I can not find my keys', 'next week']) assert.equal(guidePhrase(t), '', t);
+});
+
 test('a guide counts its steps, shows the end, and goes back, on and over to him when told', async (t) => {
   const b = bench(t), signal = new AbortController().signal, hit = { x: 100, y: 100, w: 60, h: 20, name: 'Insert' }, ops = () => b.overlay.sent.map((d) => Object.keys(d)[1]);
   let many = 0, how = b.api.clicked;
