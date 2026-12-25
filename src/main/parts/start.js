@@ -13,8 +13,10 @@ const fs = require('fs');
 const path = require('path');
 const { writeSync } = require('../safe-file');
 const { CREDIT } = require('../openai');
+const { needs, agenda, headline, ideas } = require('../day');
 
 const KEEP_DAYS = 62;
+const FRESH_CALENDAR_MS = 5 * 60e3;
 const FRESH_MS = 6000; // a file and the sentence about it belong together for this long
 const dayKey = (at = Date.now()) => new Date(at).toLocaleDateString('sv'); // 2026-12-22, by the user's own clock
 const dollars = (usd) => (usd < 0.995 ? `${Math.round(usd * 100)} cents` : `$${usd.toFixed(2)}`);
@@ -194,6 +196,29 @@ module.exports = (ctx) => {
     return out.filter((k) => !purse.saved.hidden.includes(k));
   }
 
+  // The calendar is read in the background: the page is there at once with what was read before, and hears when there is more.
+  const planned = { at: 0, events: [], asking: null };
+  function lookAhead(now = Date.now()) {
+    const { calendars } = ctx.parts.connections || {}, from = new Date(now).setHours(0, 0, 0, 0);
+    if (!calendars?.accounts?.().length) return (planned.events = []);
+    if (!planned.asking && (now - planned.at > FRESH_CALENDAR_MS || planned.at < from)) {
+      planned.at = now;
+      planned.asking = Promise.resolve(calendars.list(from, new Date(from).setHours(24, 0, 0, 0))).then(({ events }) => {
+        const said = JSON.stringify(agenda(planned.events));
+        planned.events = events;
+        if (JSON.stringify(agenda(events)) !== said) changed();
+      }, () => {}).finally(() => (planned.asking = null)); // why it did not work stands on its page, and above as something that needs them
+    }
+    return agenda(planned.events, now);
+  }
+
+  /** What waits for them, from all the pages that are there. */
+  async function waiting() {
+    const [rules, study, connections, skills] = await Promise.all([ask('rules', 'view'), ask('study', 'view'), ask('connections', 'state'), ask('skills', 'list')]);
+    const known = ctx.parts.tasks?.inside?.list, tasks = (ctx.parts.tasks?.list?.() || []).map((x) => ({ ...x, rang: known?.get?.(x.id)?.rang || 0 }));
+    return { hasKey: !!settings.key(), crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
+  }
+
   /** Does what the user clicked on. The window steps aside, so that they see him do it. */
   async function run(text) {
     const words = String(text || '').trim().slice(0, 4000);
@@ -212,12 +237,14 @@ module.exports = (ctx) => {
     state: () => state,
     now: present,
     async view() {
-      const kept = (await ask('history', 'list')) || {};
+      const [list, waits, spaces, hinted] = await Promise.all([ask('history', 'list'), waiting(), ask('spaces', 'list'), hints()]), kept = list || {};
+      const events = lookAhead(), tasks = today(ctx.parts.tasks?.list?.() || []);
       return {
         ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
-        spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: await hints(), now: present(),
+        spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
-        tasks: today(ctx.parts.tasks?.list?.() || []),
+        tasks, events, headline: headline(events, tasks), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
+        ideas: ideas({ pages: home.pages(), jobs: kept.jobs, events, skills: waits.skills, setups: spaces?.setups, mail: waits.connections?.mail?.length > 0 }),
       };
     },
     run, wake,

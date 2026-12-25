@@ -29,7 +29,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     const room = screen.getPrimaryDisplay().workAreaSize;
     first = page;
     win = makeWindow('home', {
-      width: Math.min(1120, room.width), height: Math.min(780, room.height), minWidth: 460, minHeight: 360, title: 'Bob', backgroundColor: PAPER[look()],
+      width: Math.min(1160, room.width), height: Math.min(824, room.height), minWidth: 460, minHeight: 360, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
       ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: buttons() } : {}),
     });

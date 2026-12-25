@@ -4,6 +4,7 @@
 //   on(fn)            hears what the part tells it; stops by itself when the page is left
 //   ui                the helpers of home/kit.js
 //   go(page, part)    opens another page, at the element with that id
+//   ask(page, name, data)  as call, but of another page's part
 // It may return a function that is called when the page is left.
 import * as ui from './home/kit.js';
 import { applyTheme } from './themes.js';
@@ -16,8 +17,8 @@ const PAGES = [
   { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
   { name: 'crew', title: 'Workshop', icon: 'flow', part: 'Everyday', words: 'jobs tasks multitask background at once side by side workshop watch working' },
   { name: 'widgets', title: 'Widgets', icon: 'tasks', part: 'Everyday', words: 'timer checklist note clock focus stopwatch' },
-  { name: 'rules', title: 'When this, do that', icon: 'link', part: 'Everyday', words: 'rules automation automatic trigger whenever if then invoice sort' },
-  { name: 'study', title: 'Study coach', icon: 'page', part: 'Everyday', words: 'quiz learn flashcards exam revise notes test memorize' },
+  { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Everyday', words: 'rules automation automatic trigger whenever if then invoice sort' },
+  { name: 'study', title: 'Study coach', icon: 'cards', part: 'Everyday', words: 'quiz learn flashcards exam revise notes test memorize' },
   { name: 'tutorials', title: 'Tutorials', icon: 'camera', part: 'Everyday', words: 'tutorial record video guide how to steps screenshots' },
   { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Everyday', words: 'windows workspace layout programs' },
   { name: 'web', title: 'Background browser', icon: 'globe', part: 'Everyday', words: 'web internet research look up results signed in' },
@@ -26,9 +27,12 @@ const PAGES = [
   { name: 'memory', title: 'Memory', icon: 'memory', part: 'What I know', words: 'remember about you facts forget playlists' },
   { name: 'learned', title: 'What I’ve learned', icon: 'spark', part: 'What I know', words: 'lessons corrections mistakes tricks' },
   { name: 'files', title: 'Your files', icon: 'folder', part: 'What I know', words: 'documents folders search pdf' },
-  { name: 'connections', title: 'Connections', icon: 'link', part: 'Set up', words: 'mail calendar apps gmail outlook notion' },
+  { name: 'connections', title: 'Connections', icon: 'plug', part: 'Set up', words: 'mail calendar apps gmail outlook notion' },
   { name: 'skills', title: 'Skills', icon: 'teach', part: 'Set up', words: 'teach learn record routine' },
-  { name: 'settings', title: 'Settings', icon: 'settings', part: 'Set up', words: 'options preferences' },
+  // These stand below the list, always in sight.
+  { name: 'settings', title: 'Settings', icon: 'settings', foot: true, words: 'options preferences key voice look' },
+  { name: 'news', title: 'What’s new', icon: 'gift', foot: true, words: 'update version release changes newest check for updates' },
+  { name: 'privacy', title: 'Privacy', icon: 'shield', foot: true, words: 'data openai what is sent stays on this pc safety security microphone' },
   { name: 'welcome', title: 'Welcome', alone: true }, // without the list beside it
 ];
 const MOOD = { off: 'Resting', ready: 'Ready', thinking: 'Thinking', acting: 'Working', drawing: 'Drawing', watching: 'Watching you', yielding: 'Waiting for you', asking: 'I have a question', soon: 'About to start', error: 'Something went wrong' };
@@ -36,8 +40,9 @@ const MORE = { ready: 'What would you like done?', thinking: 'One moment', watch
 const LAMP = { off: 'hollow', asking: 'ask', yielding: 'ask', error: 'bad', ready: 'ready' };
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
-const nav = $('nav'), room = $('page'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const nav = $('nav'), pins = $('pins'), room = $('page'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 let current = '', heard = [], leave = null, asked = 0;
+const trail = []; // the pages one has been on, to go back to
 let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the keys that call him
 
 const ask = async (page, name, data) => {
@@ -66,7 +71,7 @@ async function go(name, part) {
     else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text) => ui.head(title, text, ICONS[page.icon]) }, go });
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text) => ui.head(title, text, ICONS[page.icon]) }, go, ask });
     }
   } catch (e) {
     console.error(e);
@@ -76,6 +81,7 @@ async function go(name, part) {
   const swap = () => {
     if (typeof leave === 'function') leave();
     leave = left;
+    if (trail.at(-1) !== name && name !== 'welcome') trail.push(name), trail.splice(0, trail.length - 30);
     current = name;
     heard = ears;
     document.body.dataset.page = name;
@@ -107,7 +113,7 @@ function light(id) {
   row.classList.add('found');
   setTimeout(() => row.classList.remove('found'), 1800);
 }
-const links = () => [...nav.querySelectorAll('button')];
+const links = () => [...nav.querySelectorAll('button'), ...pins.children];
 function mark(name) {
   for (const b of links()) {
     if (b.dataset.page === name) b.setAttribute('aria-current', 'page');
@@ -145,8 +151,21 @@ api.on('home:event', ({ page, data }) => {
     document.dispatchEvent(new CustomEvent('doing', { detail: data.doing }));
   } else if (page === 'home' && 'now' in data) (now = data.now), foot();
   else if (page === 'home') mood(data);
+  if (page === 'news') versions(data);
   if (page === current) heard.forEach((fn) => fn(data));
+  else if (current === 'start' && FEEDS.has(page)) hint();
 });
+/** What the start page tells of other pages. News of them come many times a second while he works, so it looks now and then. */
+const FEEDS = new Set(['crew', 'rules', 'study', 'connections', 'skills', 'history', 'spaces', 'news']);
+let hinting = null;
+const hint = () => (hinting ||= setTimeout(() => ((hinting = null), current === 'start' && heard.forEach((fn) => fn({}))), 1200));
+/** A newer Bob shows as a dot at “What’s new”, and in the settings. */
+function versions(v) {
+  const b = links().find((x) => x.dataset.page === 'news'), some = !!v?.newer || !!v?.fresh;
+  b?.classList.toggle('some', some);
+  if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is there` : 'What’s new';
+  document.dispatchEvent(new CustomEvent('versions', { detail: v }));
+}
 api.on('home:go', (name) => go(name));
 const wear = (s) => {
   bob.accent = applyTheme(s.accent, s.look).a;
@@ -158,28 +177,42 @@ api.invoke('settings:get').then(wear, () => {});
 
 const { page, pages, now: job, state: mind } = await api.invoke('home:call', { page: 'home', name: 'start' });
 const there = PAGES.filter((p) => pages.includes(p.name) && !p.alone);
-nav.append(...there.flatMap((p, i) => {
+const entry = (p) => {
   const b = ui.h('button', { title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
   b.dataset.page = p.name;
-  return [p.part && p.part !== there[i - 1]?.part && ui.h('h2', {}, p.part), b].filter(Boolean);
-}));
-// Up and down go through the list, as in any other.
-nav.addEventListener('keydown', (e) => {
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = links();
-  if (!step) return;
+  return b;
+};
+const listed = there.filter((p) => !p.foot);
+nav.append(...listed.flatMap((p, i) => [p.part && p.part !== listed[i - 1]?.part && ui.h('h2', {}, p.part), entry(p)].filter(Boolean)));
+pins.append(...there.filter((p) => p.foot).map(entry));
+// Up and down go through the list, as in any other, and Home and End to its ends.
+$('side').addEventListener('keydown', (e) => {
+  const all = links(), at = all.indexOf(document.activeElement);
+  const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1, ...(pins.contains(document.activeElement) && { ArrowRight: at + 1, ArrowLeft: at - 1 }) }[e.key];
+  if (to === undefined) return;
   e.preventDefault();
-  all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  all.at(to % all.length).focus();
 });
 const seek = finder({ pages: there, openSettings, go, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)) });
 $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
 $('seek').onclick = () => seek();
+/** Keys for the whole window: Ctrl+K finds, Ctrl+, opens the settings, Ctrl+1 to 9 the pages in their order, Alt+Left goes back. */
 addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || current === 'welcome') return;
+  if (current === 'welcome' || document.querySelector('dialog[open]') && e.key.toLowerCase() !== 'k') return;
+  const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  const what = ctrl && e.key.toLowerCase() === 'k' ? seek
+    : ctrl && e.key === ',' ? () => go('settings')
+    : ctrl && /^[1-9]$/.test(e.key) && listed[e.key - 1] ? () => go(listed[e.key - 1].name)
+    : ctrl && e.key.toLowerCase() === 'f' && (current === 'settings' || document.querySelector('#view input[type=search]:not([hidden])')) ? () => (current === 'settings' ? $('find') : document.querySelector('#view input[type=search]')).focus()
+    : e.altKey && e.key === 'ArrowLeft' && !/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && trail.length > 1 ? () => (trail.pop(), go(trail.pop()))
+    : null;
+  if (!what) return;
   e.preventDefault();
-  seek();
+  what();
 });
 now = job;
 mood(mind);
+if (pages.includes('news')) ask('news', 'view').then(versions, () => {});
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
 await go(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n))));
 api.invoke('home:call', { page: 'home', name: 'there' }); // now there is something to see

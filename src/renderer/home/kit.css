@@ -19,11 +19,15 @@
 [data-page='rules'], [data-area='rules'] { --area: #7ddfb0; --s1: #ffe08a; --s2: #35b98a; --s3: #1b6f8c; }
 [data-page='study'], [data-area='study'] { --area: #ffcf6e; --s1: #ffe28a; --s2: #f29a3f; --s3: #b8456e; }
 [data-page='tutorials'], [data-area='tutorials'] { --area: #ff9f8f; --s1: #ffc08a; --s2: #f0586e; --s3: #7a3fc0; }
+[data-page='news'], [data-area='news'] { --area: #ffb95e; --s1: #ffc65c; --s2: #ff7a59; --s3: #e0529a; }
+[data-page='privacy'], [data-area='privacy'] { --area: #7fd6c2; --s1: #a5ecc4; --s2: #2f9c94; --s3: #27568f; }
 :root[data-look='light'] { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='rewind'], [data-area='rewind']) { --area: #3a4bb8; }
 :root[data-look='light'] :is([data-page='rules'], [data-area='rules']) { --area: #0c6e4c; }
 :root[data-look='light'] :is([data-page='study'], [data-area='study']) { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='tutorials'], [data-area='tutorials']) { --area: #b03a3a; }
+:root[data-look='light'] :is([data-page='news'], [data-area='news']) { --area: #96490a; }
+:root[data-look='light'] :is([data-page='privacy'], [data-area='privacy']) { --area: #0b6e62; }
 :root[data-look='light'] :is([data-page='crew'], [data-area='crew']) { --area: #b03a2e; }
 :root[data-look='light'] :is([data-page='memory'], [data-area='memory']) { --area: #b52b50; }
 :root[data-look='light'] :is([data-page='learned'], [data-area='learned']) { --area: #9c2f7d; }
@@ -137,6 +141,12 @@ option { background: var(--ink-2); color: var(--cream); }
 .note.good { color: var(--mint); }
 kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line-2); font: inherit; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; color: var(--cream); }
 
+/* Asked a second time, in the place of the button */
+.sure { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.sure small { max-width: 40ch; font-size: 13px; line-height: 18px; color: var(--dust); }
+.fill { height: 6px; border-radius: 3px; background: var(--fill-3); overflow: hidden; }
+.fill i { display: block; height: 100%; border-radius: 3px; background: var(--flow); transform-origin: 0 50%; transition: scale 0.3s var(--glide); }
+
 /* Ways to choose one of a few */
 .seg { display: inline-flex; flex: none; padding: 3px; border-radius: 13px; background: var(--trough); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 3px rgba(0, 0, 0, 0.14); }
 .seg button { height: 30px; padding: 0 13px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--dust); white-space: nowrap; transition: background 0.12s, color 0.12s, box-shadow 0.12s; }
@@ -148,6 +158,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px
 /* A sentence that he does when it is clicked, and an offer to get more out of him */
 .says { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
 .say { display: grid; grid-template-columns: 34px 1fr 16px; align-items: center; gap: 12px; min-height: 60px; padding: 12px 14px 12px 13px; border-radius: 17px; background: var(--tile); box-shadow: var(--tile-light); text-align: left; font-size: 14px; font-weight: 550; line-height: 19px; transition: box-shadow 0.15s, scale 0.2s var(--spring); }
+.say small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 450; line-height: 17px; color: var(--dust); text-wrap: pretty; }
 .say:hover { background: var(--wash), var(--tile); box-shadow: var(--tile-light), inset 0 0 0 1px var(--ring); }
 .say:active { scale: 0.985; }
 .say svg { width: 34px; height: 34px; padding: 8px; border-radius: 11px; background: color-mix(in srgb, var(--area) 15%, transparent); fill: none; stroke: var(--area); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
