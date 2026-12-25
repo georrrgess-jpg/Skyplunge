@@ -1,0 +1,115 @@
+'use strict';
+// Watches the user do something once, as when Bob is taught (../teach/recorder.js), and takes a picture of each step.
+const { Recorder } = require('../teach/recorder');
+const { isSecret } = require('../memory/secrets');
+
+const AFTER_MS = 300; // the last letter is on the screen by then
+const AWAKE_MS = 10e3; // the live picture closes by itself when nobody looks
+
+/** Around a middle, as Windows tells it, to a rectangle on the screen. */
+const boxOf = (r) => (r && r.w > 0 && r.h > 0 ? { x: r.x - r.w / 2, y: r.y - r.h / 2, w: r.w, h: r.h } : null);
+
+class Filmer extends Recorder {
+  reset() {
+    super.reset();
+    this.camera?.reset();
+    this.now = this.fresh = null;
+    this.left = 0; // things done where nobody may look
+    this.secrets = []; // { box, front, title, origin }
+  }
+
+  start() {
+    super.start();
+    this.camera.ready();
+    this.awake = setInterval(() => this.camera.ready(), AWAKE_MS);
+    this.awake.unref?.();
+  }
+
+  /** @returns what was done, each with its picture, and the picture of how it looks at the end */
+  async stop() {
+    if (!this.on_) return { acts: [], last: null };
+    clearInterval(this.awake);
+    clearTimeout(this.soon);
+    const last = this.shoot();
+    await super.stop();
+    await this.camera.known();
+    const acts = this.acts.filter((a) => !this.camera.hidden.has(a.win));
+    this.left += this.acts.length - acts.length;
+    return { acts, last };
+  }
+
+  look() {
+    const w = this.input.front();
+    if (this.paused() || this.camera.isShut(w)) return;
+    this.camera.meet(w);
+    super.look();
+  }
+
+  arrived(e) {
+    if (!this.on_ || this.paused()) return;
+    if (!e.own && this.camera.isShut(this.input.front())) return void (e.kind === 'button' && e.down && this.left++);
+    super.arrived(e);
+    if (e.own) return;
+    if (e.kind === 'rest') return this.camera.ready(e.x, e.y);
+    clearTimeout(this.soon);
+    if (e.kind === 'key' && this.typing) {
+      this.fresh = null;
+      this.soon = setTimeout(() => (this.fresh = this.shoot()), AFTER_MS);
+      this.soon.unref?.();
+    } else if (e.kind === 'button' ? e.down : !e.waiting && e.kind === 'key') e.pic = this.shoot(e.x, e.y);
+  }
+
+  /** A picture, and where the private boxes that are known by now stand in it: the page may have been moved since. */
+  shoot(x, y) {
+    const pic = this.camera.take(x, y), names = pic ? [...new Set(this.secrets.filter((s) => s.front === pic.front && s.name).map((s) => s.name))] : [];
+    if (names.length) pic.found = Promise.all(names.map((n) => Promise.resolve(this.uia.find(pic.front, [n])).then(boxOf, () => null)));
+    return pic;
+  }
+
+  async happened(e) {
+    this.now = e;
+    await super.happened(e);
+    // The box that something private was pasted into is only known by now.
+    const act = this.acts.at(-1);
+    if (act?.k !== 'paste') return;
+    if (isSecret(act.text)) Object.assign(act, { secret: true, text: '' });
+    if (act.secret) this.hide(await e.look, act.pic);
+  }
+
+  hide(field, pic) {
+    const box = boxOf(field);
+    if (box && pic) this.secrets.push({ box, name: field.name || '', front: pic.front, title: pic.title, origin: pic.origin });
+  }
+
+  async endRun() {
+    const { run } = this;
+    if (!run) return;
+    const at = this.acts.length, pic = this.fresh || this.now?.pic || null;
+    this.fresh = null;
+    await super.endRun();
+    const act = this.acts[at];
+    if (act?.k !== 'text') return;
+    if (isSecret(act.text)) Object.assign(act, { secret: true, text: '', whole: false }); // a key or a card number in a box like any other
+    // Where it was typed is not known, so it cannot be covered either.
+    Object.assign(act, { pic: act.secret && !run.field ? null : pic, box: boxOf(run.field) });
+    if (act.secret) this.hide(run.field, pic);
+  }
+
+  add(act) {
+    act.win = act.id ?? this.now?.pic?.front ?? this.shown?.id;
+    if (['click', 'key', 'copy', 'paste'].includes(act.k)) {
+      const { now } = this;
+      act.pic = now?.pic || null;
+      if (act.k === 'click') Object.assign(act, { point: { x: now.x, y: now.y } }), now.look?.then((r) => ((act.box = boxOf(r)), r?.password && this.hide(r, act.pic)));
+    }
+    super.add(act);
+  }
+
+  /** Where in this picture something private stands: the box may have moved along with its window. */
+  async secretsIn(pic) {
+    const found = (await pic.found) || [];
+    return [...found.filter(Boolean), ...this.secrets.filter((s) => s.front === pic.front && s.title === pic.title).map(({ box, origin }) => ({ ...box, x: box.x + pic.origin.x - origin.x, y: box.y + pic.origin.y - origin.y }))];
+  }
+}
+
+module.exports = { Filmer, boxOf };

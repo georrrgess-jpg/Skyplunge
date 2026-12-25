@@ -118,6 +118,7 @@ module.exports = (ctx) => {
   home?.page('skills', {
     list: view,
     async teach(name) {
+      if (ctx.parts.tutorials?.filming()) throw new Error('I’m filming a tutorial. Finish that first, then teach me.');
       if (agent.running) throw new Error('Bob is busy. Try again when he is done.');
       if (!view().canWatch) throw new Error('Bob can only watch on Windows.');
       teacher.start({ name: words(name, 60).trim() });

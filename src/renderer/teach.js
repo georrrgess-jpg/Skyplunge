@@ -45,7 +45,9 @@ function draw(steps) {
   scroll.classList.toggle('above', scroll.scrollTop > 4);
 }
 
-api.on('teach:show', ({ steps }) => {
+const HEAD = document.querySelector('#head h1'), OWN = [HEAD.textContent, $('start').textContent]; // what it says while he is taught
+api.on('teach:show', ({ steps, words }) => {
+  [HEAD.textContent, $('start').textContent] = words ? [words.heading, words.start] : OWN;
   draw(steps);
   document.body.classList.add('shown');
   tell();

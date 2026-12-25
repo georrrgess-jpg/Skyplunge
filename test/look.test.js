@@ -8,7 +8,7 @@ const path = require('path');
 
 const dir = path.join(__dirname, '../src/renderer');
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
-const PAGES = ['start', 'memory', 'files', 'connections', 'skills', 'web', 'history'];
+const PAGES = ['start', 'memory', 'files', 'connections', 'skills', 'web', 'history', 'tutorials'];
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const bright = (c) => { const [r, g, b] = c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => ((x, y) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05))(bright(a), bright(b));

@@ -75,6 +75,7 @@ async function everyone(t, options) {
   add('spaces');
   add('study');
   add('text');
+  add('tutorials');
   add('undo');
   add('wake');
   add('web');
