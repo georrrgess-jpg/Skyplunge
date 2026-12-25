@@ -192,3 +192,13 @@ test('a plain yes to a risky step is taken in the words people use, and more tha
   for (const a of ['fine but change the date', 'continue with the next one', 'proceed to checkout', 'okay then change it', 'click it', 'right', 'then']) assert.equal(classifyAnswer(a), 'other', a);
   assert.equal(classifyAnswer('not fine'), 'no');
 });
+
+test('a sign-in token or a token of a code site is never kept and is blotted out of what he quotes', () => {
+  const { isSecret, blot } = require('../src/main/memory/secrets');
+  const token = ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'].join('.');
+  for (const [text, gone] of [[`Authorization: Bearer ${token}`, token], ['the token glpat-AbCdEfGhIjKlMnOpQrSt goes here', 'glpat-AbCdEfGhIjKlMnOpQrSt'], ['use github_pat_11ABCDEFG0abcdefghijkl_mnop here', 'github_pat_11ABCDEFG0abcdefghijkl_mnop']]) {
+    assert.ok(isSecret(text), text);
+    assert.ok(!blot(text).includes(gone) && blot(text).includes('[key left out]'), blot(text));
+  }
+  for (const text of ['the eyJ thing', 'the keyboard shortcut is ctrl+k', 'see example.com/a.b.c for it', 'the file is called notes.final.docx']) assert.ok(!isSecret(text) && blot(text) === text, text);
+});
