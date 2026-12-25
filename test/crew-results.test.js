@@ -193,6 +193,19 @@ test('when the line is down for a moment, the job waits and goes on', async (t) 
   assert.equal(r.crew.past[0].state, 'done');
 });
 
+test('a job that was under way when Bob was closed is still there, and can be begun again', async (t) => {
+  const r = await bob(t);
+  fs.writeFileSync(path.join(r.dir, 'crew.json'), JSON.stringify({ past: [], under: [{ id: 4, title: 'Heat pumps', ask: 'research heat pumps', kind: 'think', at: Date.now() - 60e3 }] }));
+  const next = await bob(t, { dir: r.dir }), [p] = (await next.page.state()).past;
+  assert.deepEqual([p.title, p.state, p.kind], ['Heat pumps', 'failed', 'think']);
+  assert.match(p.line, /closed while I was at it/);
+  // And what is under way now is noted as soon as it begins, and forgotten once it is over.
+  const kept = () => JSON.parse(fs.readFileSync(path.join(next.dir, 'crew.json'), 'utf8')).under.map((j) => j.title);
+  next.crew.start({ kind: 'think', title: 'Rome', text: 'think about rome' });
+  await next.crew.saving();
+  assert.deepEqual(kept(), ['Rome']);
+});
+
 test('from a result only what it holds can be opened, and it can be saved', async (t) => {
   const r = await bob(t), file = path.join(r.dir, 'Beach 01.jpg'), opened = [];
   fs.writeFileSync(file, 'x');

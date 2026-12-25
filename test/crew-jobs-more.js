@@ -2,7 +2,6 @@
 // The jobs of ./crew-jobs.js that need no browser: research, several jobs at once, work in Office programs. Each is
 // [name, async () => whether what came of it is what somebody who paid for it would expect].
 const fs = require('node:fs');
-const path = require('node:path');
 const { bob, until } = require('./crew-rig');
 const { sleep } = require('./rig');
 const { PretendCom, word, excel, powerpoint, outlook } = require('./pretend-office');
@@ -61,7 +60,7 @@ module.exports = [
     await over(b);
     b.ctx.app.getPath = () => b.dir;
     const name = await b.page.save({ id: b.page.state().past[0].id, as: 'docx' });
-    return /\.docx$/.test(name) && fs.readFileSync(path.join(b.dir, path.basename(name))).readUInt32LE(0) === 0x04034b50;
+    return /\.docx$/.test(name) && fs.readFileSync(name).readUInt32LE(0) === 0x04034b50;
   })],
   ['a long answer that breaks off is not lost', making(async (t) => {
     const b = await bob(t), half = { text: `Gas is cheaper.\n\n${REPORT}\n\nAnd then`, breaks: 'server' };
@@ -121,7 +120,7 @@ module.exports = [
   ['an error that a change makes elsewhere is told', async () => {
     const x = excel(), b = x.open([['A', 2], ['B', 4], ['Each', '=B2/B1']]), com = new PretendCom({ excel: x });
     const got = run(com, 'excel', 'write', cells('write B1 0'));
-    return b && /B3/.test(JSON.stringify(got.errors) + JSON.stringify(got.broken || ''));
+    return b && /B3/.test(JSON.stringify(got.errors) + JSON.stringify(got.broke || ''));
   }],
   ['figures in a Word table stand on the right', async () => {
     const w = word(), d = w.open('Intro'), com = new PretendCom({ word: w });

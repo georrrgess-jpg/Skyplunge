@@ -52,7 +52,7 @@ async function made(p, as) {
   // A letter is only itself, without what Bob said about it.
   if (as === 'docx') return p.type === 'letter' ? docx({ text: body, bare: true, title }) : docx({ title, lead: line, text: body, sources, note });
   if (as === 'pdf') return (p.print || print)(page(p.type === 'letter' ? { title, text: body } : { title, line, text: body, sources }));
-  return `${plain(body || line)}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`;
+  return `${[line && line !== body && line, plain(body)].filter(Boolean).join('\n\n')}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`;
 }
 
 /** @param dir where to  @param as one of KINDS  @returns the path of the new file */

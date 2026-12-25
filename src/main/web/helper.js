@@ -127,7 +127,15 @@ class Helper {
         this.wrapping = true;
         news += '\n[This has taken long enough. Finish now with `done` and what you have, and say what is missing.]';
       }
-      const cmds = this.parse(await this.think(news));
+      let text;
+      try {
+        text = await this.think(news);
+      } catch (e) {
+        // What has been gathered is worth having, also when nobody answers any more.
+        if (this.signal?.aborted || !(this.rows.rows.length || this.notes.length)) throw e;
+        return this.enough('I was cut off before the end, so this is only what I had by then.');
+      }
+      const cmds = this.parse(text);
       this.steps++;
       const out = await this.follow(cmds);
       if (out.end) return out.end;
@@ -253,9 +261,9 @@ class Helper {
   }
 
   /** The limits are reached and it still has not finished. */
-  enough() {
+  enough(why = 'That took too long, so this is only what I had by then.') {
     const some = this.rows.rows.length || this.notes.length;
-    return this.end({ op: 'done', spoken: some ? 'That took too long, so this is only what I had by then.' : 'That was taking too long, so I stopped.', result: this.notes.map((n) => `- ${n}`).join('\n') });
+    return this.end({ op: 'done', spoken: some ? why : 'That was taking too long, so I stopped.', result: this.notes.map((n) => `- ${n}`).join('\n') });
   }
 
   step(text) {

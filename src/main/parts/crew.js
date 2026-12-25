@@ -11,7 +11,6 @@ const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { outcome, gist } = require('../crew/outcome');
-const { save: keepAs, fitting, NAMES } = require('../crew/save');
 const { Uia } = require('../uia');
 const { write } = require('../safe-file');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
@@ -294,9 +293,18 @@ module.exports = (ctx) => {
   /** Results stay from one day to the next, on this PC only. */
   let writing = Promise.resolve();
   const recent = (p) => Date.now() - p.over < (settings.get('keepUndo') ?? 7) * 86400e3; // as long as the history, and with 0 days not at all
-  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent) }))).catch((e) => console.error('Workshop:', e.message)));
+  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent), under }))).catch((e) => console.error('Workshop:', e.message)));
+  // What is under way is noted too, so that nothing is lost without a word when Bob is closed or the PC goes off.
+  let under = [], closing = false;
+  agent.on('jobs', () => {
+    if (closing) return;
+    const now = [...jobs.asides, ...jobs.queue].filter((j) => j.kind && !j.ended).map((j) => ({ id: j.id, title: j.title, ask: j.text, kind: j.kind, at: j.at || Date.now() }));
+    if (now.map((j) => j.id).join() !== under.map((j) => j.id).join()) (under = now), save();
+  });
+  ctx.onQuit?.(() => (closing = true));
   try {
-    const kept = JSON.parse(fs.readFileSync(file, 'utf8')).past;
+    const { past: kept, under: left } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Array.isArray(left)) past.push(...left.filter((j) => j?.title && j.ask && j.kind).slice(0, 8).map((j) => ({ id: `cut-${j.id}-${j.at}`.slice(0, 80), title: String(j.title), ask: String(j.ask), kind: j.kind, state: 'failed', line: 'I was closed while I was at it, so it is not finished.', result: '', usd: 0, ms: 0, over: j.at, steps: [], after: [], group: 0, web: '', ready: false, show: null, book: '', undone: '', wish: '', wishAt: 0 })));
     // The numbers of jobs begin anew each time, so those from before get names of their own.
     if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind && recent(p)).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));
   } catch {}
@@ -407,7 +415,7 @@ module.exports = (ctx) => {
     return job;
   }
   const openFile = (where) => (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
-  const paperOf = (p, as) => keepAs({ title: p.title, line: p.line, result: p.result, ...(p.show || {}), print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as });
+  const paperOf = (p, as) => require('../crew/save').save({ title: p.title, line: p.line, result: p.result, ...(p.show || {}), print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as });
   const handlers = {
     state: () => ((looking = Date.now()), film(), { ...view(), shots: Object.fromEntries(frames) }),
     /** The page is there, and this is the job that it shows large. */
@@ -547,7 +555,7 @@ module.exports = (ctx) => {
       if (said.act === 'save') {
         const p = toSave(said.name);
         return p ? { care: 'soon', run: async () => {
-          const as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
+          const { fitting, NAMES } = require('../crew/save'), as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
           await openFile(where);
           return done(`${said.as && as !== said.as ? `There is no table in that, so I made ${NAMES[as]} of it` : `Here is “${short(p.title, 40)}” as ${NAMES[as]}`}. It’s in Documents, in the folder Bob.`);
         } } : null;

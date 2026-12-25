@@ -1,14 +1,15 @@
 // What the jobs of the Workshop have brought, laid out by what it is: things to choose from side by side, files with
-// their old names, a form with what stands in it, a letter on paper. Jobs of one wish lie together under its words.
+// their old names, a form with what stands in it, a letter on paper, a report with its pages. Jobs of one wish lie together under its words.
 // What each holds is worked out in main/crew/outcome.js.
 import { ICONS } from '../icons.js';
+import { keep } from './keep.js';
 import { host, words } from './words.js';
 
 const FEW = 4; // so many rows still stand side by side
 const ROWS = 6, FILES = 6; // before "Show all"
-const LONG = 900; // letters of a text before it is folded
+const LONG = 900, REPORT = 1700; // letters of a text before it is folded
 const KINDS = { web: ['globe', 'Web', '--c-web'], pc: ['window', 'Behind', '--c-pc'], think: ['keys', 'Writing', '--c-think'], hands: ['spark', 'Mouse', '--c-hands'] };
-const SIGN = { files: 'folder', form: 'tasks', letter: 'mail', table: 'chart' };
+const SIGN = { files: 'folder', form: 'tasks', letter: 'mail', table: 'chart', report: 'page' };
 
 export const cents = (usd) => (usd < 0.0005 ? 'under 0.1¢' : usd < 1 ? `${(usd * 100).toFixed(1)}¢` : `$${usd.toFixed(2)}`);
 export const time = (ms) => (ms < 60e3 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60e3)} min${ms % 60e3 < 1000 ? '' : ` ${Math.floor((ms % 60e3) / 1000)} s`}`);
@@ -63,21 +64,28 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
 
   const form = (p, show) => h('dl', { class: 'rs-form' }, ...show.fields.flatMap((f) => [h('dt', {}, f.name), h('dd', {}, /^(?:Yes|No)$/.test(f.value) && f.value === 'Yes' ? icon(...ICONS.check) : null, f.value || '–')]));
 
-  function long(p, text, box) {
-    const fold = text.length > LONG && !whole.has(p.id);
+  function long(p, text, box, most = LONG) {
+    const fold = text.length > most && !whole.has(p.id);
     box.classList.toggle('folded', fold);
-    return [box, text.length > LONG && more(p, 'Read it all', 'Fold it up')];
+    return [box, text.length > most && more(p, 'Read it all', 'Fold it up')];
+  }
+
+  /** The pages that it came from. A report has them all, with their names and dates; elsewhere the sites are enough. */
+  function from(p, show, w) {
+    const sites = [...new Map(show.sources.map((s) => [host(s.url), s])).values()];
+    if (!sites.length) return null;
+    if (show.type !== 'report') return h('div', { class: 'rs-from' }, 'From', ...sites.slice(0, 8).map((s) => w.link(s.url, host(s.url))));
+    return h('section', { class: 'rs-pages' }, h('h4', {}, `${show.sources.length} ${show.sources.length === 1 ? 'source' : 'sources'}`), h('ol', {}, ...show.sources.map((s) => h('li', {}, w.link(s.url, s.title || host(s.url)), h('small', {}, [host(s.url), s.date].filter(Boolean).join('  ·  '))))));
   }
 
   function body(p) {
     const { show } = p, w = words(h, tried((url) => call('open', { id: p.id, url })));
     if (!show) return p.state === 'done' && p.result && p.result !== p.line ? long(p, p.result, h('div', { class: 'words' }, ...w.text(p.result))) : [];
     const text = show.text && show.text !== p.line ? show.text : '';
-    const rest = text ? long(p, text, h('div', { class: show.type === 'letter' ? 'rs-paper' : 'words' }, ...w.text(text))) : [];
+    const rest = text ? long(p, text, h('div', { class: show.type === 'letter' ? 'rs-paper' : show.type === 'report' ? 'words rs-report' : 'words' }, ...w.text(text)), show.type === 'report' ? REPORT : LONG) : [];
     const docs = show.documents.length > 0 && h('div', { class: 'rs-docs' }, ...show.documents.map((d, n) => h('button', { class: `rs-doc ${d.app || ''}`, disabled: !d.file, onclick: tried(() => call('open', { id: p.id, doc: n })) }, h('span', {}, icon(...ICONS[{ excel: 'chart', slides: 'layout', powerpoint: 'layout', outlook: 'mail' }[d.app] || 'page'])), h('b', {}, d.name), h('small', {}, d.file ? 'Open it' : 'In its program'))));
     const main = show.type === 'table' ? (show.table.rows.length <= FEW && show.table.head.length > 1 && show.table.head.some(Boolean) ? [picks(p, show, w)] : rows(p, show, w)) : show.type === 'files' ? files(p, show) : show.type === 'form' ? [form(p, show)] : [];
-    const from = [...new Map(show.sources.map((s) => [host(s.url), s])).values()];
-    return [...main, docs, ...rest, from.length > 0 && h('div', { class: 'rs-from' }, 'From', ...from.map((s) => w.link(s.url, host(s.url))))];
+    return [...main, docs, ...rest, from(p, show, w)];
   }
 
   // --- a card -----------------------------------------------------------------------------
@@ -85,12 +93,13 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
     const face = JSON.stringify([p.state, p.undone, p.undo, p.line, p.title]), old = made.get(p.id);
     if (old?.dataset.face === face) return old;
     const [sign, tag, colour] = KINDS[p.kind] || KINDS.pc, failed = p.state !== 'done', { show } = p;
-    const wide = show && (show.type === 'table' || show.type === 'letter' || (show.text || '').length > 500);
+    const wide = show && (['table', 'letter', 'report'].includes(show.type) || (show.text || '').length > 500);
+    const rich = ['report', 'letter'].includes(show?.type), kept = !failed && (show?.table || show?.text) ? keep(ui, { table: show.table, report: rich }, (as, open) => call('save', { id: p.id, as, show: open })) : null;
     const acts = [
       p.ready && key('eye', 'Have a look', tried(() => call('show', p.id)), 'main'),
       failed && key('undo', 'Try again', tried(async () => redraw(await call('again', p.id))), 'main'),
-      !failed && (p.result || show) && key('copy', 'Copy', tried(async () => (await call('copy', p.id), toast(show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
-      !failed && (show?.table || show?.text) && key('page', 'Save', tried(async () => toast(`Saved to ${await call('save', p.id)}`))),
+      !failed && (p.result || show) && key('copy', 'Copy', tried(async () => (await call('copy', p.id), toast(rich ? 'Copied with its headings and links.' : show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
+      kept?.open, kept?.more,
       p.undo && key('undo', 'Undo', tried(async () => {
         const state = await call('undo', p.id);
         toast(state.past.find((x) => x.id === p.id)?.undone || 'Taken back.');
@@ -102,7 +111,8 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
       p.line && h('p', { class: 'rs-line' }, failed ? /work out|couldn’t|could not/i.test(p.line) ? p.line : `That did not work out. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
       ...body(p),
-      acts.length > 0 && h('div', { class: 'rs-acts' }, ...acts));
+      acts.length > 0 && h('div', { class: 'rs-acts' }, ...acts),
+      kept?.kinds);
     c.style.setProperty('--lane', `var(${colour})`);
     c.dataset.face = face;
     c.dataset.id = p.id;

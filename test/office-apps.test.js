@@ -196,6 +196,15 @@ test('PowerPoint: slides with points, notes and a picture', async (t) => {
   assert.equal(show.slides.length, 0);
 });
 
+test('the path of a file keeps its backslashes, written once or twice', () => {
+  const { unescapeText } = require('../src/main/unescape'), at = (app, line) => pack.ops[app].parse(line, unescapeText).args;
+  for (const file of ['C:\\Users\\Dana\\new\\table.png', 'C:\\\\Users\\\\Dana\\\\new\\\\table.png']) {
+    assert.equal(at('slides', `add: X\\npicture: ${file}\\nnotes: Hi`).file, 'C:\\Users\\Dana\\new\\table.png');
+    assert.equal(at('slides', `picture 2 ${file}`).file, 'C:\\Users\\Dana\\new\\table.png');
+    assert.deepEqual(at('outlook', `draft a@b.example | S | Hi\\nattach: ${file}`).files, ['C:\\Users\\Dana\\new\\table.png']);
+  }
+});
+
 test('Outlook: finds mail, writes drafts, and sends only with a yes', async (t) => {
   const o = outlook(), b = office(t, { word: word(), outlook: o });
   o.receive('Anna', 'The budget', 'It’s “fine”');
@@ -214,6 +223,93 @@ test('Outlook: finds mail, writes drafts, and sends only with a yes', async (t) 
   assert.equal(o.sent.length, 1);
   await b.go('outlook delete 1');
   assert.equal(o.mails.length, 0);
+});
+
+test('a row goes in above the total, which counts it, and all of it comes back', () => {
+  const x = excel(), s = x.open([['Item', 'Price', 'Sold', 'Sum'], ['Tea', 4, 2, '=B2*C2'], ['Soap', 3, 5, '=B3*C3'], ['Total', '', '=SUM(C2:C3)', '=SUM(D2:D3)'], ['', '', '', ''], ['Note', 'keep me']]).front, com = new PretendCom({ excel: x });
+  const go = (what, args) => perform(com, { app: 'excel', do: what, args }), before = JSON.stringify(s.UsedRange.Formula);
+  s.Range('B2:B3').NumberFormat = '0.00';
+  s.Range('A4:D4').Font.Bold = true;
+  const r = go('row', { values: ['Jam', '6', '10'] });
+  assert.deepEqual(s.Range('A4:D5').Formula, [['Jam', 6, 10, '=B4*C4'], ['Total', '', '=SUM(C2:C4)', '=SUM(D2:D4)']]);
+  assert.deepEqual([s.look('B4').NumberFormat, s.look('A4').ink.Bold, s.look('A5').ink.Bold], ['0.00', false, true]);
+  assert.equal(s.Range('B7').Formula, 'keep me', 'what stands below goes down with it');
+  assert.match(pack.told('excel', { do: 'row' }, r), /above the total, which is now C5 = 17; D5 = 83/);
+  go('undo', { step: r.undo });
+  assert.equal(JSON.stringify(s.UsedRange.Formula), before);
+  // Without a total it takes over the look and the formulas of the row above.
+  const y = excel(), l = y.open([['Item', 'Price', 'Twice'], ['Tea', 4, '=B2*2'], ['Soap', 3, '=B3*2']]).front, c = new PretendCom({ excel: y });
+  perform(c, { app: 'excel', do: 'row', args: { values: ['Jam', '6'] } });
+  assert.deepEqual(l.Range('A4:C4').Formula, [['Jam', 6, '=B4*2']]);
+});
+
+test('a table on an empty sheet looks finished, and undo leaves the sheet empty and plain', () => {
+  const x = excel(), s = x.open([]).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
+  const r = go('write', { at: 'A1', rows: [['Item', 'Price', 'Year', 'Growth'], ['Tea', '1400.5', '2026', '0.125'], ['Soap', '20', '2025', '-0.04'], ['Total', '=SUM(B2:B3)', '', '']] });
+  assert.deepEqual(['B2', 'C2', 'D2', 'A2'].map((a) => s.look(a).NumberFormat), ['#,##0.00', 'General', '0.0%', 'General']);
+  assert.deepEqual([s.look('A1').ink.Bold, s.look('A2').ink.Bold, s.look('B4').ink.Bold, s.look('B1').HorizontalAlignment, s.look('A1').fill !== null], [true, false, true, -4152, true]);
+  assert.match(pack.told('excel', { do: 'write' }, r), /Its head, number formats and widths are set/);
+  go('undo', { step: r.undo });
+  assert.deepEqual([s.Range('A1').Formula, s.look('A1').ink.Bold, s.look('A1').fill, s.look('B2').NumberFormat], ['', false, null, 'General']);
+  go('undo', { step: r.undo, redo: true });
+  assert.deepEqual([s.Range('B4').Formula, s.look('A1').ink.Bold], ['=SUM(B2:B3)', true]);
+});
+
+test('writing into a sheet that has its own look leaves the look alone, and "neat" keeps what somebody chose', () => {
+  const x = excel(), s = x.open(SHOP).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
+  s.Range('B2').NumberFormat = '0.000';
+  s.Range('A1').Interior.Color = 0x00ff00;
+  go('write', { at: 'B2', rows: [['5']] });
+  assert.deepEqual([s.look('B2').NumberFormat, s.look('A1').ink.Bold], ['0.000', false]);
+  s.Range('B2:B4').NumberFormat = '0.000';
+  const r = go('neat', {});
+  assert.deepEqual([s.look('B3').NumberFormat, s.look('A1').ink.Bold], ['0.000', true]);
+  assert.equal(s.look('A1').fill, 0x00ff00);
+  go('undo', { step: r.undo });
+  assert.deepEqual([s.look('A1').ink.Bold, s.look('B1').fill, s.look('A1').fill], [false, null, 0x00ff00]);
+  assert.throws(() => perform(new PretendCom({ excel: (() => { const e = excel(); e.open([[1, 2], [3, 4]]); return e; })() }), { app: 'excel', do: 'neat', args: {} }), /no row of headings/);
+});
+
+test('a chart leaves the total out, and a change tells what it breaks elsewhere', () => {
+  const x = excel(), s = x.open([['Item', 'Price'], ['Tea', 4], ['Soap', 2], ['Total', '=SUM(B2:B3)'], ['', ''], ['Each', '=B4/B3']]).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
+  const r = go('chart', { at: 'A1:B4', type: 'pie' });
+  assert.deepEqual([s.charts[0].source, s.charts[0].Chart.ChartTitle.Text, s.charts[0].labels.DataLabels.ShowPercentage], ['A1:B3', 'Price by Item', true]);
+  assert.match(pack.told('excel', { do: 'chart' }, r), /without the row of totals/);
+  const w = go('write', { at: 'B3', rows: [['0']] });
+  assert.match(pack.told('excel', { do: 'write' }, w), /broken cells elsewhere: .*B6 \(#DIV\/0!\)/);
+  assert.equal(go('write', { at: 'B3', rows: [['0']] }).broke, undefined, 'what was broken before is not told as new');
+});
+
+test('links and bold words land where they belong, also when a link comes before them', () => {
+  const w = word(), d = w.open('Intro', 'Doc.docx', 'C:\\Docs'), com = new PretendCom({ word: w });
+  const r = perform(com, { app: 'word', do: 'write', args: { blocks: toBlocks('See [the page](https://a.example) and **this**, then [more](https://b.example)\n\n| City | Price |\n|---|---|\n| [Oslo](https://oslo.example) **now** | $90 |\n| Rome | $1,200 |') } });
+  assert.deepEqual(d.links.map((l) => l[0]).sort(), ['Oslo', 'more', 'the page']);
+  assert.deepEqual([d.lookAt('this', 'Bold'), d.lookAt('and', 'Bold'), d.lookAt('now', 'Bold')], [-1, 0, -1]);
+  assert.deepEqual(d.grids[0].fits, [1, 2], 'as wide as its words need, and then as the page');
+  perform(com, { app: 'word', do: 'undo', args: { step: r.undo } });
+  assert.equal(d.plain, 'Intro\n');
+});
+
+test('PowerPoint: a front page first, and a word when a slide is too full', async (t) => {
+  const p = powerpoint(), show = p.open(), b = office(t, { powerpoint: p });
+  await b.go('slides add: Sales in 2026\\n- For the board');
+  assert.deepEqual([show.slides[0].layout, show.slides[0].shapes.map((s) => s.TextFrame.TextRange.Text)], [1, ['Sales in 2026', 'For the board']]);
+  assert.match(await b.go(`slides add: Much\\n${Array.from({ length: 11 }, (_, i) => `- Point ${i}`).join('\\n')}`), /too much to read on one slide/);
+  assert.equal(show.slides[1].layout, 2);
+});
+
+test('a draft: files go with it, a better version takes its place, and what is missing is asked before sending', async (t) => {
+  const o = outlook(), b = office(t, { outlook: o }), file = path.join(b.dir, 'offer.pdf');
+  fs.writeFileSync(file, 'x');
+  o.signature = '<p>Dana Fox, Sales</p>';
+  b.talk.on('approval', (a) => a && setTimeout(() => b.agent.answer(true), 5));
+  assert.match(await b.go(`outlook draft dana@example.com | Offer | Dear Dana, the offer is attached.\\nattach: ${file}`), /with offer\.pdf, and has their signature\.(?! Look)/);
+  assert.deepEqual([o.drafts[0].attached, /attach:/.test(o.drafts[0].HTMLBody)], [[file], false]);
+  assert.match(await b.go(`outlook draft dana@example.com | Offer | Hi\\nattach: ${path.join(b.dir, 'none.pdf')}`), /there is no file .*none\.pdf/);
+  assert.equal(o.drafts.length, 1);
+  await b.go('outlook draft anna@example.com | Report | Dear Anna, please find the report attached. [Your name]', 'outlook draft anna@example.com | Report for May | Dear Anna, please find the report attached.', 'outlook send');
+  assert.deepEqual([o.drafts.length, o.sent.map((m) => m.Subject)], [1, ['Report for May']]);
+  assert.match(JSON.stringify(b.questions), /The text speaks of an attachment, but nothing is attached\. Send “Report for May” to anna@example\.com anyway\?/);
 });
 
 test('the right document: one that is named, the one of the window, and the same all through a job', async (t) => {

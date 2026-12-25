@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { read } = require('../web/phrases');
 const { write } = require('../safe-file');
-const { plain, csv, tsv, html } = require('../web/result');
+const { plain, tsv, html } = require('../web/result');
 
 const KEPT = 20; // results
 const LINGER_MS = 5 * 60e3; // so long the last page stays, for "show me the browser"
@@ -21,7 +21,6 @@ const HINTS = 3; // times that he says how to see a result
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const fileName = (title) => title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Result from Bob';
 const bar = (s) => String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' ');
 
 /** The result as Markdown, for the model and for `insert`. */
@@ -341,18 +340,12 @@ module.exports = (ctx) => {
       else await clipboard.writeText(text);
       ctx.clip?.keep?.();
     },
-    save: async (id) => {
-      const r = find(id), dir = path.join(app.getPath('documents'), 'Bob'), ext = r.table ? 'csv' : 'txt', name = fileName(r.title);
-      await fs.promises.mkdir(dir, { recursive: true });
-      for (let n = 1; ; n++) {
-        const where = path.join(dir, `${name}${n > 1 ? ` (${n})` : ''}.${ext}`);
-        try {
-          await fs.promises.writeFile(where, r.table ? csv(r.table) : `${words(r)}\n\n${r.sources.map((s) => s.url).join('\n')}\n`, { flag: 'wx' }); // never over an older one
-          return where;
-        } catch (e) {
-          if (e.code !== 'EEXIST' || n > 200) throw new Error('That could not be saved.');
-        }
-      }
+    /** Into Documents\\Bob. @param as the kind of file, or the plain one that everything opens  @param show opens it in its program */
+    save: async (what) => {
+      const { id, as = '', show = false } = typeof what === 'object' && what ? what : { id: what }, r = find(id);
+      const where = await require('../crew/save').save({ title: r.title, line: r.spoken, text: r.result, table: r.table, sources: r.sources, print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as: String(as) || (r.table ? 'csv' : 'txt') });
+      if (show) await (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+      return where;
     },
     remove: (id) => {
       saved.results = saved.results.filter((r) => r.id !== String(id));
