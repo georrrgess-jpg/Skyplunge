@@ -176,3 +176,19 @@ test('the notes on the richer kinds are short, and what they show can be drawn',
   assert.match('what if I repay the loan in ten years', when);
   assert.doesNotMatch('open the window', when);
 });
+
+test('a sheet becomes a waterfall in its own order, with what was spent taken off, and a sentence that is true', () => {
+  const { chartPhrase } = require('../src/main/drawing/wishes'), { boardPhrase } = require('../src/main/drawing/phrases');
+  assert.equal(chartPhrase('make a waterfall chart of what I copied').kind, 'waterfall');
+  assert.deepEqual(boardPhrase('make it a waterfall chart', { fresh: true }), { act: 'kind', arg: 'waterfall' });
+  // Costs written without a minus: the total at the foot says that they go off.
+  const spent = chartOf('Item\tAmount\nIncome\t3,000 €\nRent\t1,200 €\nFood\t450 €\nTotal\t1,350 €', { kind: 'waterfall' });
+  assert.deepEqual([spent.kind, spent.lines], ['waterfall', ['Income: 3000 €', 'Rent: -1200 €', 'Food: -450 €', 'Total: 1350 €']]);
+  assert.equal(spent.says, 'Income is 3,000 € and ends at 1,350 €. Rent takes the most, 1,200 €.');
+  // Nobody writes a plus into a sheet, and there may be no total.
+  const bridge = chartOf('Step\tProfit\n2023\t$420\nPrice\t$110\nWages\t-$90\nVolume\t$60', { kind: 'waterfall' });
+  assert.deepEqual(bridge.lines, ['2023: $420', 'Price: +$110', 'Wages: -$90', 'Volume: +$60']);
+  for (const made of [spent, bridge]) assert.deepEqual(render(made.head, made.lines).problems, []);
+  // In every other chart a total is still no bar beside its own parts.
+  assert.ok(!chartOf('Item\tAmount\nRent\t1200\nFood\t450\nTotal\t1650', { kind: 'bar' }).lines.join().includes('Total'));
+});

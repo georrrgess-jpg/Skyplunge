@@ -69,7 +69,7 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   if (!pairs) {
     if (many > 1 && series.length < many) problems.push(`name the series, such as "| series: 2024, 2025"${unsure ? ', or put a colon where the name ends, such as "| iPhone 15: 40"' : ''}`);
     while (series.length < many) series.push({ label: many > 1 ? `Series ${series.length + 1}` : '' });
-    if (series.length > most) problems.push(most === 8 ? 'only eight series can be told apart' : `only the first ${most} columns fit`), series.splice(most);
+    if (series.length > most) problems.push(most === 8 ? 'only eight series can be told apart' : most === 1 ? 'a waterfall shows one set of numbers, so only the first is drawn' : `only the first ${most} columns fit`), series.splice(most);
     rows.forEach((r) => (r.v = series.map((_, i) => r.v[i] ?? null)));
   }
   const unit = about.unit || about.units || '', goal = goalOf(about)?.from, named = (s) => s && (s.before || s.after);

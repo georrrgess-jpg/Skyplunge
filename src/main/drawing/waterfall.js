@@ -28,6 +28,13 @@ function stepsOf(rows) {
   return { steps: out, at, wrong };
 }
 
+/** The steps of a column of a sheet, where nobody writes a plus. @returns [{ label, v, whole }] */
+function pathOf(names, values) {
+  const rows = (plus) => names.map((label, i) => ({ label, v: [values[i]], from: [{ signed: plus && i > 0 && values[i] >= 0 && !TOTAL.test(label) }] }));
+  const plain = stepsOf(rows(false));
+  return plain.steps.at(-1).whole && !plain.wrong ? plain : stepsOf(rows(true));
+}
+
 function waterfall(scene, lines, head, problems, { width = 0 } = {}) {
   const t = scene.theme, d = readData(lines, problems, { most: 1 }), rows = d.rows.filter((r) => r.v[0] !== null);
   const given = d.about.total && readNumber(d.about.total); // "Total: 1,800" is a line like the others here
@@ -56,4 +63,4 @@ function waterfall(scene, lines, head, problems, { width = 0 } = {}) {
   return { ...d.about, title: head.title, total: undefined, w, h: 26 + H + 12 + tall + (d.about.x ? 28 : 0) };
 }
 
-module.exports = { waterfall, stepsOf };
+module.exports = { waterfall, stepsOf, pathOf };
