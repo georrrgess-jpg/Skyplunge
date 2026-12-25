@@ -15,6 +15,12 @@
   #room > .w.going { opacity: 0; transform: scale(0.96); pointer-events: none; }
   #room > .w.moving { transition: none; cursor: grabbing; }
   #room > .w.moving .w-head { cursor: grabbing; }
+  /* The last bit onto the grid */
+  #room > .w.gliding { transition: opacity 0.16s ease-out, transform 0.28s var(--glide), left 0.22s var(--glide), top 0.22s var(--glide); }
+  #room > .w.pulling { transition: none; }
+  .w-guide { position: absolute; z-index: 9999; background: var(--bob); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25); opacity: 0; pointer-events: none; }
+  .w-guide.on { opacity: 0.9; }
+  @media (prefers-reduced-motion: reduce) { #room > .w.gliding { transition: none; } }
   #room { position: absolute; inset: 0; z-index: 0; }
   #back { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 14px; padding: 7px 7px 7px 18px; border: 0; border-radius: 99px; font-size: 13px; font-weight: 550; opacity: 0; translate: 0 12px; pointer-events: none; transition: opacity 0.16s, translate 0.28s var(--glide); }
   #back.up { opacity: 1; translate: 0; pointer-events: auto; }

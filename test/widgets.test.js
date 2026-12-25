@@ -326,3 +326,131 @@ test('the model can fill lists, and hears which names there are when it is wrong
     pack.widgets = was;
   }
 });
+
+test('the shelf, the converter, the PC and a calendar come at a word', async () => {
+  const { pair } = require('../src/main/widgets/units');
+  const d = desk();
+  d.skill.pair = pair;
+  assert.match(await d.say('Open my clipboard shelf'), /shelf/i);
+  assert.match(await d.say('What did I copy before?'), /copied/i);
+  assert.equal(d.store.of('clips').length, 1, 'there is only one');
+  await d.say('Open a currency converter');
+  assert.deepEqual(['group', 'from', 'to'].map((k) => d.find('convert').data[k]), ['money', 'EUR', 'USD']);
+  await d.say('Give me a miles to kilometers converter');
+  assert.deepEqual(['group', 'from', 'to'].map((k) => d.find('convert').data[k]), ['length', 'mi', 'km']);
+  await d.say('Show me a pounds to euros converter');
+  assert.deepEqual(['from', 'to'].map((k) => d.find('convert').data[k]), ['GBP', 'EUR'], 'pounds beside euros are money');
+  assert.ok(await d.say('Put my PC status on my screen'));
+  assert.ok(await d.say('Put a calendar on my screen') && d.find('month'));
+  await d.say('Show me the calendar for March');
+  assert.equal(d.find('month').data.at, '2027-03');
+  for (const other of ['Open my calendar', 'Convert this to a PDF', 'How is my PC doing', 'Copy that', 'Open the file converter', 'What’s on my calendar for March', 'Clear my clipboard']) assert.equal(await d.say(other), null, other);
+});
+
+test('"line up my widgets" and "put them on the other monitor"', async () => {
+  const { monitorIn } = require('../src/main/desk/places');
+  const d = desk(), asked = [];
+  Object.assign(d.skill, { monitorIn: (s) => monitorIn(s), arrange: (side) => asked.push(['arrange', side]), toMonitor: (ids, to) => (asked.push([ids.length, to.by]), { name: 'the monitor on the left' }) });
+  assert.equal(await d.say('Line up my widgets'), null, 'there are none');
+  await d.say('Make a shopping list with milk');
+  await d.say('Start a stopwatch');
+  assert.match(await d.say('Tidy up my widgets'), /lined up/i);
+  await d.say('Arrange my widgets on the left');
+  assert.match(await d.say('Put my widgets on the other monitor'), /left/);
+  await d.say('Move the stopwatch to my left screen');
+  assert.deepEqual(asked, [['arrange', 'right'], ['arrange', 'left'], [2, 'other'], [1, 'left']]);
+  assert.equal(await d.say('Move Chrome to the other monitor'), null, 'a window is not a widget');
+});
+
+test('a card keeps the size it was pulled to, and its place on every monitor', () => {
+  const { store } = desk(), w = store.add({ kind: 'timer', title: 'Tea', data: { ms: 6e4, left: 6e4 } });
+  store.edit(w.id, { fit: { scale: 1.6 }, away: { '1920x1080@0,0': { h: 'r', v: 't', x: 20, y: 30, screen: { id: 1 } }, bad: { x: 'a' } } });
+  assert.deepEqual([w.fit, Object.keys(w.away)], [{ scale: 1.6 }, ['1920x1080@0,0']]);
+  store.edit(w.id, { look: { colour: '#3fd3f2' } });
+  assert.deepEqual(w.fit, { scale: 1.6 }, 'a new colour leaves its size alone');
+  store.edit(w.id, { look: { size: 'l' } });
+  assert.equal(w.fit, null, '"make it large" is a size of its own');
+  store.edit(w.id, { fit: { scale: 90 } });
+  assert.equal(w.fit.scale, 2.6);
+});
+
+test('a countdown knows when it began, so that its bar can fill', async () => {
+  const d = desk();
+  await d.say('Countdown to January 5');
+  assert.equal(d.find('countdown').data.from, NOON);
+});
+
+test('the longest row of days', () => {
+  const { longest } = require('../src/main/widgets/skill');
+  assert.equal(longest([]), 0);
+  assert.equal(longest(['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-09']), 3);
+  assert.equal(longest(['2026-03-28', '2026-03-29', '2026-03-30', '2026-03-30']), 3, 'also over the night the clocks change');
+});
+
+test('the shelf of copied things: each once, never what is private or Bob’s own', async () => {
+  const { Copied, sortOf } = require('../src/main/widgets/copied');
+  const now = { text: 'one', n: 1, secret: false }, clip = { saved: null, mine: null, isSecret: async () => now.secret };
+  const shelf = new Copied({ clip, clipboard: { readText: async () => now.text, read: async () => [] }, number: () => now.n });
+  const copy = async (text, more = {}) => (Object.assign(now, { text, n: now.n + 1, secret: false }, more), await shelf.look());
+  await shelf.look();
+  await copy('two');
+  await copy('one');
+  assert.deepEqual(shelf.items.map((i) => i.text), ['one', 'two']);
+  await copy('hunter2', { secret: true });
+  clip.mine = 'pasted by Bob';
+  await copy('pasted by Bob');
+  clip.saved = {};
+  await copy('while Bob has it');
+  clip.saved = null;
+  assert.deepEqual(shelf.items.map((i) => i.text), ['one', 'two']);
+  for (let i = 0; i < 40; i++) await copy(`text ${i}`);
+  assert.equal(shelf.items.length, 20);
+  assert.deepEqual(['https://a.org/x', '#3fd3f2', 'ana@example.org', 'see https://a.org'].map(sortOf), ['link', 'colour', 'mail', 'text']);
+});
+
+test('the converter counts right, and reads the rates of the day', async () => {
+  const { converted, tidy, typed, monthOf, weekOf } = await import('../src/renderer/widgets/shelf.js');
+  const { table, readRates, Rates, pair } = require('../src/main/widgets/units');
+  const t = table(), go = (n, group, a, b, rates) => converted(n, group, a, b, t[group].units, rates);
+  assert.equal(tidy(go(26.2, 'length', 'mi', 'km')), '42.16');
+  assert.equal(tidy(go(1, 'weight', 'kg', 'lb')), '2.2');
+  assert.equal(go(100, 'heat', '°C', '°F'), 212);
+  assert.equal(Math.round(go(0, 'heat', '°F', 'K')), 255);
+  assert.equal(tidy(go(1, 'length', 'mm', 'mi')), '0.000000621'.slice(0, 10), 'small things keep digits that mean something');
+  const xml = `<Cube time='2026-12-24'>${[['USD', 1.17], ['GBP', 0.87], ['JPY', 182.5], ['CHF', 0.93], ['CAD', 1.6], ['AUD', 1.77]].map(([c, r]) => `<Cube currency='${c}' rate='${r}'/>`).join('')}</Cube>`;
+  const { day, rates } = readRates(xml);
+  assert.equal(day, '2026-12-24');
+  assert.equal(tidy(go(100, 'money', 'USD', 'GBP', rates), true), '74.36');
+  assert.equal(go(100, 'money', 'USD', 'GBP', null), null);
+  assert.equal(readRates('<html>Please log in</html>'), null);
+  assert.deepEqual([typed('1,234.5'), typed('12,5'), typed('3*4'), typed('-40'), typed('abc'), typed('')], [1234.5, 12.5, 12, -40, null, null]);
+  assert.deepEqual(pair('pounds', 'kilos'), { group: 'weight', from: 'lb', to: 'kg' });
+  // Without internet he keeps those he has.
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-r-')), 'rates.json');
+  await new Rates({ file, now: () => NOON, fetch: async () => ({ ok: true, text: async () => xml }) }).fresh();
+  const later = new Rates({ file, now: () => NOON + 5 * 864e5, fetch: async () => { throw new Error('offline'); } });
+  assert.equal((await later.fresh()).rates.USD, 1.17);
+  assert.equal(monthOf(2026, 11).length, 35);
+  assert.equal(monthOf(2026, 11, true)[0].getDate(), 30, 'from Monday');
+  assert.equal(weekOf(new Date(2026, 11, 31)), 53);
+  assert.equal(weekOf(new Date(2027, 0, 4)), 1);
+});
+
+test('how the PC is doing is measured only while it can be seen', async (t) => {
+  const { makeLive, spare } = require('../src/main/widgets/live');
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const d = desk(), counted = { busy: 0, heavy: 0 }, w = d.store.add({ kind: 'pc', title: 'This PC', data: {} });
+  const hardware = { busy: () => (counted.busy++, 23), memory: () => ({ used: 10e9, size: 16e9 }), uptime: () => 3 * 86400, drives: async () => [{ drive: 'D', free: 9e9, size: 1e12 }, { drive: 'C', free: 38e9, size: 512e9 }], network: async () => ({ name: 'Home' }), heavy: async () => (counted.heavy++, [{ exe: 'chrome', name: 'Google Chrome', cpu: 12, bytes: 1 }]) };
+  const live = makeLive({ store: d.store, clip: { isSecret: async () => false }, clipboard: { readText: async () => '' }, file: '/nowhere/rates.json', fetch: async () => ({}), hardware, battery: () => ({ level: 76, charging: false, minutes: 130 }), changed: () => {} });
+  live.follow([w]);
+  t.mock.timers.tick(400 + 3000 * 6);
+  await new Promise((r) => setImmediate(r));
+  const seen = live.data.pc();
+  assert.deepEqual([seen.busy, seen.disk.free, seen.top, seen.net, seen.up, seen.battery.left], [0.23, 38, 'Google Chrome', 'Home', 'On for 3 days', '2 h 10 min left']);
+  assert.ok(counted.heavy <= 2, 'the programs are weighed only now and then');
+  const { busy } = counted;
+  live.follow([]);
+  t.mock.timers.tick(60000);
+  assert.equal(counted.busy, busy, 'hidden, it costs nothing');
+  assert.equal(spare(0), '');
+});

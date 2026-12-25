@@ -21,7 +21,7 @@ function timeSaid(ms) {
 }
 
 // What can be taken back with "undo that", and for how long. Not the five setups: they start things.
-const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
+const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
 const UNDO_MS = 45e3;
 
 class WidgetSkill {
@@ -30,7 +30,7 @@ class WidgetSkill {
    *   write: (id) => puts the keyboard into it, roll: (n) => 1..n, plans: (text) => whether it is something to do on this PC, h24, monthFirst }
    */
   constructor(deps) {
-    Object.assign(this, { now: Date.now, front: () => '', note: () => {}, gallery: () => {}, write: () => {}, roll: (n) => 1 + Math.floor(Math.random() * n), own: () => true, turn: () => 0, plans: () => false }, deps);
+    Object.assign(this, { now: Date.now, front: () => '', note: () => {}, gallery: () => {}, write: () => {}, roll: (n) => 1 + Math.floor(Math.random() * n), own: () => true, turn: () => 0, plans: () => false, pair: () => null, monitorIn: () => null, toMonitor: () => ({ problem: 'I see only one monitor here.' }), arrange: () => {} }, deps);
     this.order = 9; this.brief = true; // before the tasks: what stands on the screen by that name is what they mean
     this.recent = null;
   }
@@ -41,7 +41,7 @@ class WidgetSkill {
 
   context({ running = false } = {}) {
     const { store } = this;
-    return { items: store.items, shown: store.shown(), recent: this.recent, now: this.now(), h24: this.h24, monthFirst: this.monthFirst, running, front: this.front(), zoneOf: this.zoneOf, undoable: !running && this.undoable(), gone: store.gone.length > 0 && this.now() - store.gone.at(-1).at < FRESH_MS };
+    return { items: store.items, shown: store.shown(), recent: this.recent, now: this.now(), h24: this.h24, monthFirst: this.monthFirst, running, front: this.front(), zoneOf: this.zoneOf, undoable: !running && this.undoable(), pair: this.pair, monitorIn: this.monitorIn, gone: store.gone.length > 0 && this.now() - store.gone.at(-1).at < FRESH_MS };
   }
 
   /** He asks what should go on it, and what comes next may be just that. */
@@ -244,7 +244,7 @@ class WidgetSkill {
     return 'It’s on your screen.';
   }
   do_countdown({ at, whole, title, look }) {
-    const w = this.store.add({ kind: 'countdown', title, look, data: { at, whole } });
+    const w = this.store.add({ kind: 'countdown', title, look, data: { at, whole, from: this.now() } });
     this.touch(w.id);
     const midnight = new Date(this.now()).setHours(0, 0, 0, 0), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - midnight) / 86400e3);
     return days > 1 ? `${days} days to go.` : days === 1 ? 'One more day.' : `${cap(spanText(Math.max(60e3, Math.round((at - this.now()) / 60e3) * 60e3)))} to go.`;
@@ -287,6 +287,38 @@ class WidgetSkill {
     ids.forEach((id) => this.store.edit(id, { place: { corner } }));
     this.touch(ids[0]);
     return { answer: 'Moved.', voice: '' };
+  }
+  do_monitor({ ids, to }) {
+    const got = this.toMonitor(ids, to);
+    if (got.problem) return got.problem;
+    this.touch(ids[0]);
+    return { answer: `Moved to ${got.name}.`, voice: 'Okay.' };
+  }
+  /** "Line up my widgets": they fall into columns. */
+  do_arrange({ side }) {
+    this.arrange(side || 'right');
+    return { answer: 'Lined up.', voice: 'Okay.' };
+  }
+  /** One of the kinds there is only one of. */
+  one(kind, title, data = {}) {
+    const w = this.store.items.find((x) => x.kind === kind), made = w ? this.store.edit(w.id, { open: true, folded: false, data }) : this.store.add({ kind, title, data });
+    this.touch(made.id);
+    return { made, fresh: !w };
+  }
+  do_clips() {
+    return this.one('clips', 'Copied').fresh ? 'Here’s your shelf. Whatever you copy from now on stays on it until I’m closed, and what you pin stays for good.' : 'Here’s what you copied.';
+  }
+  do_convert({ units, value }) {
+    this.one('convert', 'Converter', { ...(units ? units : {}), ...(value ? { value } : {}) });
+    return 'Here’s the converter.';
+  }
+  do_pc() {
+    this.one('pc', 'This PC');
+    return 'Here’s how your PC is doing.';
+  }
+  do_month({ at = '' }) {
+    this.one('month', 'Calendar', { at });
+    return at ? `Here’s ${new Date(`${at}-01T12:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}.` : 'Here’s the month.';
   }
   do_name({ id, title }) {
     this.store.edit(id, { title });
@@ -364,4 +396,11 @@ function streak(days, now = Date.now()) {
   return n;
 }
 
-module.exports = { WidgetSkill, timeSaid, streak, say, small };
+/** The longest row of days there has been. */
+function longest(days) {
+  let best = 0, run = 0, last = 0;
+  for (const at of [...new Set(days)].sort().map((d) => new Date(`${d}T12:00Z`).getTime())) (run = at - last === 864e5 ? run + 1 : 1), (last = at), (best = Math.max(best, run));
+  return best;
+}
+
+module.exports = { WidgetSkill, timeSaid, streak, longest, say, small };
