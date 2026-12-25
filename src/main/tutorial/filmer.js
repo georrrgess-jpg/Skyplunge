@@ -2,6 +2,7 @@
 // Watches the user do something once, as when Bob is taught (../teach/recorder.js), and takes a picture of each step.
 const { Recorder } = require('../teach/recorder');
 const { isSecret } = require('../memory/secrets');
+const { isBrowser } = require('../apps');
 
 const AFTER_MS = 300; // the last letter is on the screen by then
 const AWAKE_MS = 10e3; // the live picture closes by itself when nobody looks
@@ -61,8 +62,9 @@ class Filmer extends Recorder {
 
   /** A picture, and where the private boxes that are known by now stand in it: the page may have been moved since. */
   shoot(x, y) {
-    const pic = this.camera.take(x, y), names = pic ? [...new Set(this.secrets.filter((s) => s.front === pic.front && s.name).map((s) => s.name))] : [];
-    if (names.length) pic.found = Promise.all(names.map((n) => Promise.resolve(this.uia.find(pic.front, [n])).then(boxOf, () => null)));
+    const pic = this.camera.take(x, y), boxes = pic ? new Map(this.secrets.filter((s) => s.front === pic.front && s.name).map((s) => [s.name, s.type])) : new Map();
+    // By its kind too: the word beside a box often has the same name.
+    if (boxes.size) pic.found = Promise.all([...boxes].map(([n, type]) => Promise.resolve(this.uia.find(pic.front, [n], type && { types: new Set([type]) })).then(boxOf, () => null)));
     return pic;
   }
 
@@ -78,7 +80,7 @@ class Filmer extends Recorder {
 
   hide(field, pic) {
     const box = boxOf(field);
-    if (box && pic) this.secrets.push({ box, name: field.name || '', front: pic.front, title: pic.title, origin: pic.origin });
+    if (box && pic) this.secrets.push({ box, name: field.name || '', type: field.type, front: pic.front, title: pic.title, origin: pic.origin });
   }
 
   async endRun() {
@@ -107,8 +109,9 @@ class Filmer extends Recorder {
 
   /** Where in this picture something private stands: the box may have moved along with its window. */
   async secretsIn(pic) {
-    const found = (await pic.found) || [];
-    return [...found.filter(Boolean), ...this.secrets.filter((s) => s.front === pic.front && s.title === pic.title).map(({ box, origin }) => ({ ...box, x: box.x + pic.origin.x - origin.x, y: box.y + pic.origin.y - origin.y }))];
+    const found = (await pic.found) || [], page = isBrowser({ exe: pic.windows?.find((w) => w.id === pic.front)?.exe || '' });
+    // Another title is another page in a browser. Everywhere else the box is still there under it, and is covered.
+    return [...found.filter(Boolean), ...this.secrets.filter((s) => s.front === pic.front && (!page || s.title === pic.title)).map(({ box, origin }) => ({ ...box, x: box.x + pic.origin.x - origin.x, y: box.y + pic.origin.y - origin.y }))];
   }
 }
 

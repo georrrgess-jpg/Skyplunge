@@ -166,7 +166,7 @@ function studio(t) {
   r.input.windows = [{ id: 1, title: 'Report - Writer', exe: 'writer', front: true, area: { x: 0, y: 0, w: 1000, h: 500 } }];
   Object.assign(r.uia, {
     lookAt: async (x, y) => Object.values(things).find((d) => Math.abs(d.x - x) <= d.w / 2 && Math.abs(d.y - y) <= d.h / 2) || null, focused: async () => focus && { ...focus },
-    find: async (_id, [n]) => Object.values(things).find((d) => d.name === n) || null, address: async () => ({ hidden: false, address: 'example.com' }),
+    find: async (_id, [n], o) => Object.values(things).find((d) => d.name === n && (!o?.types || o.types.has(d.type))) || null, address: async () => ({ hidden: false, address: 'example.com' }),
   });
   const display = { id: 1 };
   const eyes = {
@@ -211,6 +211,26 @@ function studio(t) {
   return { ...r, dir, tutorials, pages, told, hands, things, ctx, count: () => pictures, shine: (b) => (bright = b) };
 }
 const seenSecret = (file) => fs.readFileSync(file).subarray(8).includes(SECRET);
+
+test('a window that calls itself something else afterwards still shows nothing private', async (t) => {
+  const s = studio(t), { things, hands, tutorials, input } = s;
+  things.label = { name: 'Key', type: 50020, x: 350, y: 300, w: 60, h: 30 }; // the word beside the box has its name too
+  for (const found of [true, false]) {
+    if (!found) s.ctx.uia.find = async () => null;
+    Object.assign(things.note, { private: true, value: '' });
+    input.windows[0].title = 'Report - Writer';
+    await s.talk.start({ voice: false });
+    await s.talk.submit('record a tutorial on how to sign a report');
+    await hands.click(things.note);
+    await hands.type(PRETEND_KEY);
+    await hands.click(things.save);
+    input.windows[0].title = 'The report is signed';
+    await s.talk.submit('that’s it');
+    const made = tutorials.store.list().sort((a, b) => (b.at || 0) - (a.at || 0))[0], pics = made.steps.filter((x) => x.pic).map((x) => tutorials.store.picture(made.id, x.pic));
+    assert.ok(pics.length > 2);
+    for (const p of pics) assert.ok(!seenSecret(p), p);
+  }
+});
 
 test('filmed once: steps, pictures, passwords and keys covered before anything is saved', async (t) => {
   const s = studio(t), { things, hands, tutorials, pages } = s;
