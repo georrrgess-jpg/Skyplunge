@@ -9,6 +9,7 @@ const { natural, inside } = require('../undo/pick');
 const { DOCUMENT } = require('../files');
 
 const MOST = 500;
+const EARLY_MS = 2000;
 const MAKES = /^(?:winword|excel|powerpnt|outlook|olk|onenote|mspub|mspaint|photoshop|illustrator|figma|soffice(?:\.bin)?)$/i;
 const FOLDER = '(?:desktop|documents|downloads?|pictures|photos|music|videos|onedrive)';
 const no = (message) => Object.assign(new Error(message), { said: true });
@@ -67,6 +68,17 @@ class Found {
     Object.defineProperties(this, Object.getOwnPropertyDescriptors(deps)); // some are only there once all parts are
   }
 
+  /** Explorer takes half a second to say what is selected, so it is asked while they are still speaking. */
+  ahead() {
+    if (!this.early || Date.now() - this.early.at > EARLY_MS) this.early = { at: Date.now(), rows: Promise.resolve(this.explorer()).catch(() => []) };
+  }
+
+  selected() {
+    const { early } = this;
+    this.early = null; // it is good for one wish, as they select something else for the next
+    return early && Date.now() - early.at < EARLY_MS ? early.rows : this.explorer();
+  }
+
   front() {
     const all = this.windows();
     return all.find((w) => w.front) || all.find((w) => !w.minimized) || null;
@@ -109,7 +121,7 @@ class Found {
       const file = await doc();
       if (file) return file;
     }
-    const all = await this.explorer(), mine = all.filter((r) => ex && r.id === String(w.id));
+    const all = await this.selected(), mine = all.filter((r) => ex && r.id === String(w.id));
     // One window can hold several tabs, and only its title tells which one is showing.
     const tab = mine.length > 1 ? mine.filter((r) => r.name && w.title.toLowerCase().startsWith(r.name.toLowerCase())) : mine, order = this.windows().map((x) => String(x.id));
     const rest = all.filter((r) => !mine.includes(r)).sort((a, b) => ((order.indexOf(a.id) + 1) || 1e9) - ((order.indexOf(b.id) + 1) || 1e9));
@@ -138,7 +150,7 @@ class Found {
   /** "This folder" is the one that is selected, or else the one that is open. */
   async dirs({ name, many }) {
     if (name) return { files: [await this.folderFor(name)], how: 'named' };
-    const w = this.front(), all = await this.explorer(), mine = all.filter((r) => /^explorer$/i.test(w?.exe || '') && r.id === String(w.id));
+    const w = this.front(), all = await this.selected(), mine = all.filter((r) => /^explorer$/i.test(w?.exe || '') && r.id === String(w.id));
     for (const r of [...mine, ...all.filter((x) => !mine.includes(x))]) {
       const files = [];
       for (const f of r.files) if ((await fs.promises.stat(f).catch(() => null))?.isDirectory()) files.push(f);
@@ -160,7 +172,7 @@ class Found {
 
   async folderFor(name) {
     if (name === 'here') {
-      const w = this.front(), row = (await this.explorer()).find((r) => r.id === String(w?.id)) || null;
+      const w = this.front(), row = (await this.selected()).find((r) => r.id === String(w?.id)) || null;
       if (!row?.folder || !path.isAbsolute(row.folder)) throw no('No folder is in front. Open it, or tell me its name.');
       return row.folder;
     }

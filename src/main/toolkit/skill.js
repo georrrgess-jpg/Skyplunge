@@ -21,6 +21,7 @@ const THING = '(?:it|that|them|(?:the|that|this)(?: new| finished)? (?:file|file
 const OPEN = new RegExp(`^(?:open|show(?: me)?|view|pull up|bring up|let me see|let’?'?s see)(?: up)? ${THING}(?: up)?(?: now| for me)?$`, 'i');
 const WHERE = new RegExp(`^(?:(?:show|open|reveal)(?: me)? (?:${THING} in (?:the |its |a |their )?(?:folder|file explorer|explorer)|(?:the|that|its) (?:new )?folder|where (?:it|that|they)(?:’s|'s| is| are| went)?)|where(?:’s|'s| is| are| did you (?:save|put)| did) ${THING}(?: go| saved| now)*)$`, 'i');
 const RUNS = /\.(?:exe|msi|msix|bat|cmd|com|ps1|vbs|js|jar|reg|scr|lnk|url)$/i; // is shown and never started like this
+const DRAWN = /^(?:topics|smaller|convert|resize|tables|text)$/; // needs the hidden page
 const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', stamp: 'Writing on the pages', gather: 'Putting them together', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming', tidy: 'Tidying', about: 'Looking at it' };
 
 class ToolSkill {
@@ -41,6 +42,10 @@ class ToolSkill {
     if (opened || !HINT.test(text)) return opened || null;
     if (this.extras && Date.now() - this.extras.at < FRESH_MS && EXTRAS.test(bare)) return { care: 'certain', run: () => this.clear(text) };
     const last = this.fresh(), wish = understand(text, { made: last ? kindOfFile(last.files[0]) : '', folder: !practice && /^explorer$/i.test(this.found.front()?.exe || '') });
+    if (wish && !practice) {
+      if (wish.what?.pointed || wish.what?.dir || wish.what?.both) this.found.ahead();
+      if (DRAWN.test(wish.do)) this.toolkit.darkroom.warm?.();
+    }
     return wish && { care: 'soon', run: () => this.run(text, wish) };
   }
 

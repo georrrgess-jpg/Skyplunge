@@ -32,6 +32,19 @@ class Darkroom {
     }));
   }
 
+  /** Starts it before it is needed, while they are still speaking. */
+  warm() {
+    if (this.win) return;
+    Promise.resolve().then(() => this.open()).catch(() => {});
+    this.rest();
+  }
+
+  rest() {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.end('over'), IDLE_MS);
+    this.idle.unref?.();
+  }
+
   /** One after the other: two large pictures at once would only take the memory twice. */
   ask(name, args) {
     const mine = this.last.then(() => this.now(name, args));
@@ -50,8 +63,7 @@ class Darkroom {
         this.send(this.win, 'canvas:darkroom', { job, name, args });
       });
     } finally {
-      this.idle = setTimeout(() => this.end('over'), IDLE_MS);
-      this.idle.unref?.();
+      this.rest();
     }
   }
 

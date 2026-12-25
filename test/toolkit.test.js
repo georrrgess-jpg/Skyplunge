@@ -192,6 +192,16 @@ test('which files are meant', async (t) => {
   assert.deepEqual(await names('this pdf'), ['old.pdf']);
   assert.deepEqual(await names('my latest download'), ['new.pdf'], 'what is still coming in does not count');
   assert.deepEqual(await names('terms and conditions.pdf', 'pdf'), ['Terms and conditions.pdf'], 'a name with an "and" in it is one file');
+  b.select('Downloads/old.pdf');
+  let times = 0;
+  const { explorer: ask } = found;
+  found.explorer = () => (times++, ask());
+  b.api.skill.match('Compress this PDF');
+  b.api.skill.match('Compress this PDF');
+  assert.deepEqual([await names('this pdf'), times], [['old.pdf'], 1], 'Explorer has been asked while they were still speaking');
+  b.select('Downloads/new.pdf');
+  assert.deepEqual([await names('this pdf'), times], [['new.pdf'], 2], 'which is good for one wish');
+  found.explorer = ask;
   b.select();
   assert.deepEqual(await names('these pdfs'), ['new.pdf', 'old.pdf'], 'nothing selected: those in the folder that is open');
   await assert.rejects(names('these files'), (e) => e.said && /Select them in File Explorer/.test(e.message));
@@ -519,6 +529,26 @@ test('the model has one line for it, which asks the same questions and can be un
   assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Both.pdf'))), [1, 2, 1]);
   assert.deepEqual(b.full.at(-1).card?.rows.map((r) => r.name), ['Both.pdf'], 'its last sentence comes with the card');
   assert.ok(b.job().steps.some((s) => s.op === 'made' && s.to === b.at('Downloads/Both.pdf')));
+});
+
+test('the hidden page is started while they are still speaking, once, and works then', async (t) => {
+  const { Darkroom } = require('../src/main/toolkit/darkroom'), on = {}, made = [];
+  const room = new Darkroom({
+    listen: (_, name, fn) => (on[name] = fn), makeWindow: (name) => (made.push(name), { webContents: { on() {} }, isDestroyed: () => false, destroy() {} }),
+    send: (_, name, { job, args }) => on['canvas:darkdone']({ job, value: args.n * 2 }),
+  });
+  t.after(() => room.end());
+  room.warm();
+  room.warm();
+  setTimeout(() => on['canvas:darkready'](), 20);
+  assert.deepEqual(await Promise.all([room.picture({ n: 2 }), room.shrink({ n: 4 })]), [4, 8]);
+  room.warm();
+  assert.deepEqual(made, ['darkroom']);
+  const warm = [], b = await tools(t, { 'Downloads/a.pdf': await paper(1) }, { darkroom: { ...pretend(), warm: () => warm.push(1) } });
+  b.api.skill.match('Convert this PDF to pictures');
+  b.api.skill.match('Combine these PDFs');
+  b.api.skill.match('Convert this PDF to pictures', { practice: true });
+  assert.equal(warm.length, 1, 'only for what needs it');
 });
 
 test('the card shows each file with its kind, its size and what was saved, and names only as text', async () => {
