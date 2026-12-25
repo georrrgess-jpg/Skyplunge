@@ -6,7 +6,7 @@ const fs = require('fs');
 const LEAST = 150, MOST = 2600; // ms. Shorter is between two words, longer was something else
 const USUAL = 420; // until he knows better
 const OFTEN = 0.12; // whoever stops in fewer sentences than that is not made to wait for it
-const HIGH = 0.8; // of ten stops, eight are to fit in
+const HIGH = 0.75; // of four stops, three are to fit in
 const SAVE_MS = 5000;
 
 class Stops {

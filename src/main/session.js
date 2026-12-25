@@ -30,6 +30,7 @@ const { readings, pieces, onward, refused, pardon } = require('./plainer');
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
 const THINK_MS = 4500; // and how long when they have said that they are thinking
 const SEEMS_MS = 700; // until the words of what they said are usually there
+const TRAILS_MS = 60; // and so much longer than they do it still hears them
 const LAG_MS = 96; // so much later than they do the microphone notices that they speak
 const STIRS_MS = 130; // somebody may just be about to go on
 const WENT_ON_MS = 2500; // what they add this soon after the last word belongs to it
@@ -467,7 +468,8 @@ class Session extends EventEmitter {
     this.how = null;
     this.ahead.start();
     this.heard = { approval: this.agent.approval, overBob: !!this.voice?.talking(), began: Date.now() - LAG_MS };
-    if (this.held?.ended) this.stops.stopped(this.heard.began - this.held.ended);
+    // "Open the…" and a stop says nothing: he waits for the rest of that anyway. What sounded whole does.
+    if (this.held?.ended && !this.held.must) this.stops.stopped(this.heard.began - this.held.ended);
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
     // Never talk over the user. In a live conversation it takes more than a cough, see talk/call.js.
@@ -496,8 +498,7 @@ class Session extends EventEmitter {
     // Whether they are done is known once the words are there. Until then it looks as if he still listened, and he does.
     this.listens(false, valid && how ? SEEMS_MS : 0);
     if (valid) {
-      Object.assign(this.heard, { how, ended: Date.now() - (how?.quiet || 0) });
-      if (how?.paused) this.stops.stopped(how.paused);
+      Object.assign(this.heard, { how, ended: Date.now() - (how ? how.quiet + TRAILS_MS : 0) });
       this.spoken.push(this.heard);
       this.stt.commit(this.ahead.ear.voiced);
     } else {
@@ -584,7 +585,6 @@ class Session extends EventEmitter {
       text = held.how || heard.how ? meant(join(held.text, text, gap)) : `${held.text.replace(/[\s,.…]+$/, '')} ${text}`;
       this.held = null;
       heard.approval = held.during && heard.approval;
-      if (heard.how && held.ended) heard.how.paused = Math.max(heard.how.paused || 0, Math.min(gap, held.paused || gap) || 0, held.paused || 0);
     } else if (text) text = this.answersOpen(text);
     this.emit('transcript', { text, final: true });
     if (!text || !(clean(text) || smallTalk(text))) return;
@@ -593,7 +593,7 @@ class Session extends EventEmitter {
       this.emit('overheard');
       return;
     }
-    const what = { text, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, paused: heard.how?.paused };
+    const what = { text, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held };
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
       const says = this.done(what), left = heard.ended + says.wait - Date.now();
@@ -624,9 +624,9 @@ class Session extends EventEmitter {
   }
 
   /** Whether they are done, from all that is known: over.js. */
-  done({ text, how, paused }) {
+  done({ text, how, resumed }) {
     const { agent } = this;
-    return judge({ text, sound: how, stops: this.stops.usual, about: { asked: this.asked, approval: !!agent.approval, running: agent.running, known: agent.approval ? null : this.knownAs(text), paused } });
+    return judge({ text, sound: how, stops: this.stops.usual, about: { asked: this.asked, approval: !!agent.approval, resumed, known: agent.approval ? null : this.knownAs(text) } });
   }
 
   /** Is all of it understood on this PC, and what would it take to undo it? @returns 'now' | 'soon' | 'certain', or null */

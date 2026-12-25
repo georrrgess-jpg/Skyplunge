@@ -23,9 +23,9 @@ const SMOOTH = 0.35, SINKS = 0.992;
 
 export class Turns {
   /**
-   * @param out what is to happen: start(), audio(block, voice), end(valid, { quiet, paused }) with how long it has been
-   *   quiet by then and the longest stop before that, in ms; if they are there, firm() once they talk for longer than
-   *   one does by the way, and stirs() when somebody may be about to begin
+   * @param out what is to happen: start(), audio(block, voice), end(valid, quiet) with for how many ms it has been quiet
+   *   by then; if they are there, firm() once they talk for longer than one does by the way, and stirs() when somebody
+   *   may be about to begin
    */
   constructor(out) {
     this.out = out;
@@ -90,11 +90,10 @@ export class Turns {
   end() {
     if (!this.on) return;
     this.on = false;
-    const valid = this.voiced >= (this.least || MIN_BLOCKS), ms = (blocks) => Math.round(blocks * BLOCK_S * 1000);
+    const valid = this.voiced >= (this.least || MIN_BLOCKS), quiet = Math.round(this.quiet * BLOCK_S * 1000);
     this.since = valid ? 0 : Infinity;
-    const how = { quiet: ms(this.quiet), paused: this.paused >= PAUSE ? ms(this.paused) : 0 };
     this.fresh();
-    this.out.end(valid, how);
+    this.out.end(valid, quiet);
   }
 }
 

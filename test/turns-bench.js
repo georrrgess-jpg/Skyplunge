@@ -45,6 +45,11 @@ async function person(list, { live, Turns, rig }) {
     const { signal } = (agent.ctl = new AbortController()), timer = setTimeout(() => done(true), 1200);
     signal.addEventListener('abort', () => (clearTimeout(timer), done(false)));
   });
+  const { create } = agent.socket;
+  agent.socket.create = async (body, o) => {
+    if (o.aside) await new Promise((r) => setTimeout(r, 900));
+    return create.call(agent.socket, body, o);
+  };
   await talk.start();
   for (const k of ['commit', 'discard']) delete stt[k];
   let now = null, n = 0;
@@ -55,7 +60,7 @@ async function person(list, { live, Turns, rig }) {
     let t = words.map((w) => w.word).join(' ');
     t = t[0].toUpperCase() + t.slice(1);
     const r = rand();
-    return last || /[?]$/.test(t) ? (/[.?!]$/.test(t) ? t : `${t}.`) : r < 0.5 ? `${t}.` : r < 0.6 ? `${t}...` : r < 0.7 ? `${t},` : t;
+    return last || /[?]$/.test(t) ? (/[.?!]$/.test(t) || r > 0.93 ? t : `${t}.`) : r < 0.5 ? `${t}.` : r < 0.6 ? `${t}...` : r < 0.7 ? `${t},` : t;
   };
   const take = (until) => {
     const got = now.left.filter((w) => w.to <= until);
@@ -82,7 +87,13 @@ async function person(list, { live, Turns, rig }) {
     if (how.spoken && !how.whole) deeds.push({ at: Date.now(), text });
     return submit.call(this, text, how);
   };
-  const asks = [];
+  const asks = [], { done } = talk;
+  let why = [];
+  if (done) talk.done = function (what) {
+    const r = done.call(this, what);
+    why.push(`${r.why} ${r.wait}`);
+    return r;
+  };
   talk.on('caption', (c) => c.kind === 'ask' && c.text && asks.push({ at: Date.now(), text: c.text }));
 
   let how = null, voice;
@@ -96,8 +107,8 @@ async function person(list, { live, Turns, rig }) {
       if (heard !== undefined && heard !== voice) talk.voiced((voice = heard));
       talk.audio(block === LOUD || block === QUIET ? block : QUIET);
     },
-    end: (valid, times) => {
-      if (times) talk.sounded?.({ ...times, ...how() });
+    end: (valid, quiet) => {
+      if (quiet !== undefined) talk.sounded?.({ quiet, ...how() });
       talk.speechEnd(valid);
       turn = null;
     },
@@ -115,6 +126,7 @@ async function person(list, { live, Turns, rig }) {
       return { sinks, bends, fades, held };
     };
     if (has('--trace')) console.error(u.whole);
+    why = [];
     const first = deeds.length, asked = asks.length;
     let spoken = 0; // words handed out as they are said
     for (let at = 0, quiet = 0; at < end + (u.open ? 6000 : 4500); at += BLOCK) {
@@ -123,7 +135,7 @@ async function person(list, { live, Turns, rig }) {
       for (; spoken < words.length && words[spoken].to <= at + BLOCK; spoken++) if (live && turn) {
         const mine = turn, w = words[spoken];
         mine.words.push(w);
-        setTimeout(() => stt.onEvent({ type: `${say}delta`, item_id: mine.id, delta: mine.any ? ` ${w.word}` : ((mine.any = true), w.word) }), LAG);
+        setTimeout(() => stt.onEvent({ type: `${say}delta`, item_id: mine.id, delta: (mine.any ? ' ' : ((mine.any = true), '')) + w.word + (w === words.at(-1) && !/\?$/.test(w.word) ? '.' : '') }), LAG);
       }
       mock.timers.tick(BLOCK / 2);
       await turnOf();
@@ -134,7 +146,7 @@ async function person(list, { live, Turns, rig }) {
     }
     const mine = deeds.slice(first), over = begin + end, early = mine.filter((d) => d.at < over - BLOCK), late = mine.filter((d) => d.at >= over - BLOCK);
     const whole = (t) => [words[0], words.at(-1)].every((w) => t.toLowerCase().includes(w.word.toLowerCase().replace(/[.?!]$/, '')));
-    out.push({ ...u, cut: early.length, taken: early.length > 0 && whole(talk.sent?.text || late.at(-1)?.text || ''), wait: late.length ? late[0].at - over : null, asks: asks.slice(asked).map((a) => a.text), deeds: mine.map((d) => `${d.at - over}: ${d.text}`) });
+    out.push({ ...u, why, cut: early.length, taken: early.length > 0 && whole(talk.sent?.text || late.at(-1)?.text || ''), wait: late.length ? late[0].at - over : null, asks: asks.slice(asked).map((a) => a.text), deeds: mine.map((d) => `${d.at - over}: ${d.text}`) });
     if (agent.running) agent.halt();
     talk.answering?.abort();
     // A while until the next.
@@ -179,7 +191,7 @@ function table(out) {
 
 if (require.main === module) run({ live: has('--live'), unseen: has('--all') ? null : has('--unseen') }).then((out) => {
   console.log(`${ROOT}\n${has('--live') ? 'live words' : 'the thrifty way'}, ${has('--unseen') ? 'what was kept away' : 'what it was tuned on'}`);
-  if (has('--each')) for (const u of out) console.log(`${u.kind.slice(0, 12).padEnd(13)}${u.cut ? 'CUT ' : '    '}${u.parts.map((p) => (typeof p === 'number' ? `<${p}>` : p)).join(' ')}\n                 ${u.deeds.join('\n                 ')}${u.asks.length ? `  ASKS ${u.asks.join(' / ')}` : ''}`);
+  if (has('--each')) for (const u of out) console.log(`${u.kind.slice(0, 12).padEnd(13)}${u.cut ? 'CUT ' : '    '}${u.parts.map((p) => (typeof p === 'number' ? `<${p}>` : p)).join(' ')}\n                 ${u.deeds.join('\n                 ')}  (${u.why.join(', ')})${u.asks.length ? `  ASKS ${u.asks.join(' / ')}` : ''}`);
   table(out);
   process.exit(0);
 }, (e) => (console.error(e), process.exit(1)));

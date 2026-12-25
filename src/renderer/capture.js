@@ -241,8 +241,8 @@ const turns = new Turns({
     if (now !== undefined && now !== voice) bobApi.send('mic:voice', (voice = now));
     bobApi.send('mic:audio', toPcm(block));
   },
-  end: (valid, how) => {
-    if (valid) bobApi.send('mic:how', { ...how, ...melody.end() }); // a few numbers, for main/over.js
+  end: (valid, quiet) => {
+    if (valid) bobApi.send('mic:how', { quiet, ...melody.end() }); // a few numbers, for main/over.js
     bobApi.send('mic:end', valid);
   },
   stirs: () => bobApi.send('mic:stirs'),

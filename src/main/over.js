@@ -6,16 +6,19 @@
 const { SURE_MS } = require('./breath');
 const { waitsFor } = require('./local');
 const { classifyAnswer } = require('./risk');
+const { VERBS } = require('./asked');
 
-const AT_ONCE = 0, KNOWN = 260, WHOLE = 420, OPEN = 900; // ms of quiet
-const YES_MS = 450; // before something is allowed: "yes, but to Anna instead"
-const BEGUN_MS = 1700; // the first half of something that has two
-const LISTS_MS = 1250, SPELLS_MS = 1500;
-const COSTLY_MS = 850;
+const AT_ONCE = 0, KNOWN = 300, WHOLE = 520, OPEN = 800; // ms of quiet
+const ANSWER_MS = 380, YES_MS = 480; // the second is before something is allowed: "yes, but to Anna instead"
+const LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of something that has two
+const LISTS_MS = 900, SPELLS_MS = 1050;
+const COSTLY_MS = 780, WRITES_MS = 680;
+const STAMMERS_MS = 1300;
 const HOLDS = 180; // ms of one sound at the same height: a word drawn out, or an "um"
 const MOST_MS = 2600; // for the slowest, when nothing in the words says that more must come
 
 const straight = (t) => String(t).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+const STAMMER = /(^|\s)([b-hj-np-z]|[b-df-hj-np-tv-z]{2})(?:[-–\s]+\2)*[-–\s]+(?=\2)/giu; // "c can you"
 const bare = (t) => t.replace(/^(?:(?:hey|hi|ok|okay)[\s,]+)?bob\b[\s,.!]*/i, '').replace(/[\s,.…:;–-]+$/, '');
 const count = (t) => (t.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu) || []).length;
 
@@ -27,25 +30,30 @@ const THEN = /[,;.] ?\S|\bthen\b|\b(?:please|remind|tell|show|open|close|send|sa
 const FIRST = /\b(?:first(?:ly| of all)?|step one|number one|to start with)[\s,]+\p{L}/iu, SECOND = /\b(?:then|second(?:ly)?|next|after (?:that|this)|finally|and|step two|number two|last)\b/i;
 // "The first one", "open the first email" is no beginning of a row.
 const WHICH = /\b(?:the|my|your|a|that|this|his|her|our|their) first\b|\bfirst (?:one|page|tab|email|mail|result|link|file|name|item|picture|photo|video|row|column|line|slide|thing|time|of|two|three)\b/i;
+const VERB = new RegExp(`^(?:${VERBS}|play|remind|pause)\\b`, 'i');
+// What still needs to be said how, or of what: "make the first column", "turn it", "how big is", "is there a way".
+const LACKS = /^(?:(?:please|can you|could you|and|then|now)[\s,]+)*(?:make (?:(?:the|my|these) (?:\p{L}+ )?\p{L}{2,}(?<!er|bold|red|blue|green|black|white|big|small|short|long|list|coffee|tea|bed)|it|this|that|him|her|them)|(?:turn|switch|put|move|set|send|give|take|bring|change) (?:it|this|that|them|him|her)|(?:show|give|get|bring|play) me|(?:how \p{L}+|what|where|who|when|why|which(?: \p{L}+)?|(?:how|what) (?:much|many|long|kind of) \p{L}+) (?:is|are|was|were|do|does|did|can|could|should|would|will)(?: (?:i|you|we|they|he|she|the|this|it))?|(?:is|are) there (?:a |any |another )(?:way|chance|reason|place|one)s?|(?:is|are|do you have|have you got) (?:there )?(?:any|some|another|a)|what(?:'s| is) the (?:best|easiest|fastest|quickest) (?:way|place|time)|(?:i|we) (?:want|need|would like|'d like)(?: you)?(?: to)?|please read|let me see|let's|the)$/iu;
 const LISTS = /\b(?:add|put|buy|get|pack|invite|include|list|need|take|bring|order|write down|note down|remember|compare|open|close|translate|ingredients|names?|columns?|check|with|for|are)\b/i;
 const NUMBER = '(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|\\d+)';
 const READS = /\b(?:call|dial|phone|number|code|pin|ends in|account|extension|password|card|iban|zip|postcode|serial|digits)\b/i;
 const DIGITS = new RegExp(`(?:${NUMBER}[\\s,.-]+){1,}${NUMBER}$`, 'i');
 const UNITS = /\b(?:hundred|thousand|million|and|point|plus|minus|times|half past|quarter past|quarter to|quarter|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/i;
 const SPELLS = /(?:^|\s)(?:\p{L}[\s,.-]+){2,}\p{L}$|\b(?:spelled|spelt|spell it|letters?|hint is|code is|plate is)\b(?:[\s,.:-]+\p{L}\b)+$/iu;
-const LETTER = /(?:^|\s)(?:dot|underscore|dash|hyphen|slash|at|www|double u|capital)(?:\s+\p{L}+)?$/iu;
+const LETTER = /(?:^|\s)(?:dot|underscore|hyphen|slash|www|double u|capital)(?:\s+\p{L}+)?$/iu;
+const AT = /\b(?:e-?mail|address|send|forward|write|reply)\b.* \S+ at(?: (?!home|work|once|least|noon|night|the\b|my\b|school)\p{L}{3,}){1,2}$/iu, HOUR = /\bat (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|midnight|half|quarter)\b/i;
 const MAILS = /\b(?:e-?mail|mail|address|contact|send|forward|write|reply|go|visit)\b/i, ADDRESS = /\b(?:\p{L}|\d)+(?:@| at )[\p{L}\d-]+(?: (?:dot|\.) ?|\.)[\p{L}]{2,}(?:\.\p{L}{2,})?$/iu;
+const DOMAIN = /(?:\.| dot )(?:com|org|net|edu|gov|info|io|co|ai|app|dev|me|tv|uk|us|ca|au|de|fr|es|it|nl|ch|at|se|eu|shop|blog)$/i;
 const PART = /\b\p{L}+ (?:dot|underscore|dash|hyphen) \p{L}+$|\b\p{L}+[._]\p{L}+$/iu;
-const TEXT = /\b(?:write|type|note|dictate|text|message|tell|reply|answer|say|saying|says|email|letter|story|poem)\b/i; // what follows may be sentences of its own
-const STUTTERS = /(?:^|\s)(\p{L}{1,3})[-\s]+\1\p{L}*$|(?:^|\s)(\p{L}+(?: \p{L}+)?),? \2$|\b[b-hj-np-z]$/iu;
+const TEXT = /\b(?:write|type|note|dictate|text|message|tell (?!me\b)|reply|say|saying|says)\b/i; // what follows may be sentences of its own
+const STUTTERS = /(?:^|\s)((?:the|a|an|my|your|to|i|and|in|on|of|for|is|it|he|she|we|with|what|why|how|can you|make (?:it|him|her|them)|i want)),? \1$|(?:^|\s)[b-hj-np-z]$/iu; // "the the", "for the p"
 const CORRECTS = /(?:^|[\s,.…])(?:no|wait|no wait|sorry|actually|or rather|rather|i mean|or no|scratch that|make that|hold on)$/i;
 
 // The little words that nothing ends with, for the other languages. Only when the rest is in that language as well.
 const OTHERS = {
-  de: [/[äöüß]|\b(?:ich|der|die|das|und|nicht|ist|mir|mich|mach|öffne|schreib|bitte|wie|ein|eine|zu|auf|den|such|stell|kannst|spiel)\b/gi, /\b(?:und|oder|aber|der|die|das|den|dem|ein|eine|einen|einem|einer|mit|für|zu|zum|zur|nach|von|vom|im|ins|in|auf|an|am|bei|aus|über|dass|daran|weil|wenn|ob|mein|meine|meinen|meiner|dein|sein|ihr|ist|sind|noch|sehr|kannst du|ich möchte|ich will|sagen|daran dass)$/i],
-  es: [/[ñ¿¡]|\b(?:el|los|las|una|por|para|que|qué|cuánto|cuanto|abre|busca|pon|escribe|quiero|mi|está|dime|manda)\b/gi, /\b(?:y|o|pero|el|la|los|las|un|una|unos|con|para|por|de|del|a|al|en|que|porque|si|mi|mis|tu|su|es|son|muy|quiero|quiero que|puedes|cuesta el|más)$/i],
-  fr: [/[çœêèàù]|\b(?:le|les|une|des|est|je|tu|vous|pour|avec|quelle|quel|ouvre|mets|cherche|envoie|cette|voudrais|peux|dans)\b/gi, /\b(?:et|ou|mais|le|la|les|un|une|des|du|de|avec|pour|à|au|aux|dans|sur|chez|que|parce que|si|mon|ma|mes|ton|ta|son|sa|est|sont|très|je voudrais|tu peux|est-ce que|un peu de)$/i],
-  it: [/[ìòù]|\b(?:il|gli|una|che|per|con|apri|cerca|metti|scrivi|sono|voglio|più|della|mia|mio|non)\b/gi, /\b(?:e|o|ma|il|lo|la|i|gli|le|un|uno|una|con|per|di|del|della|a|al|alla|da|in|nel|nella|su|che|perché|se|mio|mia|è|sono|molto|voglio|puoi|ricetta per)$/i],
+  de: [/[äöüß]|\b(?:ich|der|die|das|und|nicht|ist|mir|mich|mach|öffne|schreib|bitte|wie|ein|eine|zu|auf|den|such|stell|kannst|spiel|erinnere|dass|daran|du|es|im)\b/gi, /\b(?:und|oder|aber|der|die|das|den|dem|ein|eine|einen|einem|einer|mit|für|zu|zum|zur|nach|von|vom|im|ins|in|auf|an|am|bei|aus|über|dass|daran|weil|wenn|ob|mein|meine|meinen|meiner|dein|sein|ihr|ist|sind|noch|sehr|kannst du|ich möchte|ich will|sagen|daran dass)$/i],
+  es: [/[ñ¿¡]|\b(?:el|los|las|una|por|para|que|qué|cuánto|cuanto|abre|busca|pon|escribe|quiero|mi|está|dime|manda|recuérdame|puedes|del|con)\b/gi, /\b(?:y|o|pero|el|la|los|las|un|una|unos|con|para|por|de|del|a|al|en|que|porque|si|mi|mis|tu|su|es|son|muy|quiero|quiero que|puedes|cuesta el|más)$/i],
+  fr: [/[çœêèàù]|\b(?:le|les|une|des|est|je|tu|vous|pour|avec|quelle|quel|ouvre|mets|cherche|envoie|cette|voudrais|peux|dans|que|moi|du)\b/gi, /\b(?:et|ou|mais|le|la|les|un|une|des|du|de|avec|pour|à|au|aux|dans|sur|chez|que|parce que|si|mon|ma|mes|ton|ta|son|sa|est|sont|très|je voudrais|tu peux|est-ce que|un peu de)$/i],
+  it: [/[ìòù]|\b(?:il|gli|una|che|per|con|apri|cerca|metti|scrivi|sono|voglio|più|della|mia|mio|non|ricordami|puoi|nel)\b/gi, /\b(?:e|o|ma|il|lo|la|i|gli|le|un|uno|una|con|per|di|del|della|a|al|alla|da|in|nel|nella|su|che|perché|se|mio|mia|è|sono|molto|voglio|puoi|ricetta per)$/i],
   pt: [/[ãõç]|\b(?:uma|os|para|com|não|abre|abra|procura|escreve|quero|você|meu|minha|está)\b/gi, /\b(?:e|ou|mas|o|a|os|as|um|uma|com|para|por|de|do|da|em|no|na|que|porque|se|meu|minha|é|são|muito|quero|pode)$/i],
   nl: [/\b(?:het|een|niet|ik|je|mijn|maak|zoek|stuur|naar|voor|van|wat|hoe|graag|zet)\b/gi, /\b(?:en|of|maar|de|het|een|met|voor|naar|van|in|op|aan|bij|uit|dat|omdat|als|mijn|jouw|zijn|is|heel|ik wil|kun je)$/i],
 };
@@ -59,8 +67,9 @@ function foreign(s) {
  * @returns { wait, why, must }: ms of quiet, a word for the reason, and whether something has to follow
  */
 function wording(text, { asked = false } = {}) {
-  const t = straight(text), s = bare(t);
+  const t = straight(text).replace(STAMMER, '$1'), s = bare(t);
   if (!s) return { wait: KNOWN, why: 'nothing' };
+  if (!/\?$/.test(t) && LACKS.test(s) && !(asked && count(s) < 4)) return { wait: LACKS_MS, why: 'lacks', must: /^(?:how|what|where|who|when|why|which|is|are)\b/i.test(s) };
   if (FILLED.test(s)) return { wait: SURE_MS, why: 'thinks', must: true };
   const rest = waitsFor(t);
   // Whoever answers says "to Anna" or "the blue": only what can't end anything is no answer.
@@ -70,49 +79,63 @@ function wording(text, { asked = false } = {}) {
   if (((t.match(/["“”]/g) || []).length % 2) || /[:(]$/.test(t)) return { wait: SURE_MS, why: 'opened', must: true };
   const ends = /[?!]["”']?$/.test(t);
   if (!ends && !asked && WHEN.test(s) && !THEN.test(s.replace(WHEN, ''))) return { wait: BEGUN_MS, why: 'half', must: true };
-  if (ADDRESS.test(s)) return { wait: WHOLE, why: 'address' };
-  if ((MAILS.test(s) || / at /.test(s)) && (LETTER.test(s) || (PART.test(s) && !ADDRESS.test(s)))) return { wait: SPELLS_MS, why: 'spells', must: LETTER.test(s) };
+  if (ADDRESS.test(s) || DOMAIN.test(s)) return { wait: WHOLE, why: 'whole' };
+  if ((MAILS.test(s) && (LETTER.test(s) || PART.test(s))) || (AT.test(s) && !HOUR.test(s))) return { wait: SPELLS_MS, why: 'spells', must: LETTER.test(s) };
+  if (asked && count(s) < 4 && !READS.test(s) && !SPELLS.test(s)) return { wait: ANSWER_MS, why: 'whole' };
   if (SPELLS.test(s)) return { wait: SPELLS_MS, why: 'spells' };
   if (UNITS.test(s) && count(s) > 1) return { wait: SPELLS_MS, why: 'number' };
-  if (DIGITS.test(s) && READS.test(s)) return { wait: SPELLS_MS, why: 'number' };
-  if (ends) return { wait: WHOLE, why: 'asks' };
+  const read = READS.test(s) && ((/(?:\d[\s.,-]*)+$/.exec(s)?.[0].match(/\d/g) || DIGITS.exec(s)?.[0].match(/[a-z]+/gi))?.length || 0);
+  // Ten or eleven are a telephone number, and that is all of it.
+  if (read) return { wait: read === 10 || read === 11 ? WHOLE : SPELLS_MS, why: 'number' };
+  if (ends) return { wait: ANSWER_MS, why: 'asks' };
   if (FIRST.test(s) && !WHICH.test(s) && !SECOND.test(s.slice(s.search(FIRST) + 6))) return { wait: BEGUN_MS, why: 'half' };
   // "Milk, eggs": the last one of a row comes with an "and".
   const row = s.split(/\s*[,.…]\s+|\s*,\s*/);
-  if (row.length > 1 && LISTS.test(row[0]) && row.slice(1).every((x) => count(x) <= 3) && !/\b(?:and|or) \S+(?: \S+){0,3}$/i.test(s)) return { wait: LISTS_MS, why: 'lists' };
+  if (row.length > 1 && LISTS.test(row[0]) && row.slice(1).every((x) => count(x) <= 3 && !VERB.test(x)) && !/\b(?:and|or) \S+(?: \S+){0,3}$/i.test(s)) return { wait: LISTS_MS, why: 'lists' };
   if (STUTTERS.test(s)) return { wait: SURE_MS, why: 'stutters' };
-  if (/(?:\.\.\.|…|,|[-–])\s*$/.test(t)) return { wait: OPEN + 250, why: 'open' };
-  if (count(s) > 3 && TEXT.test(s)) return { wait: OPEN, why: 'writes' };
-  return { wait: count(s) > 2 || /\.$/.test(t) ? WHOLE : WHOLE + 80, why: 'whole' };
+  if (/(?:\.\.\.|…|,|[-–])\s*$/.test(t)) return { wait: OPEN + 200, why: 'open' };
+  if (!/\.$/.test(t)) return { wait: OPEN, why: 'open' };
+  return count(s) > 3 && TEXT.test(s) ? { wait: WRITES_MS, why: 'writes' } : { wait: WHOLE, why: 'whole' };
 }
 
 // --- what is at stake ------------------------------------------------------------------------------
 const COSTLY = /\b(?:send|delete|remove|erase|wipe|buy|order|purchase|pay|transfer|post|publish|submit|reply|forward|cancel|unsubscribe|empty|format|uninstall|shut (?:down|it down)|restart|reboot|sign out|log out|overwrite)\b/i;
 
+const ENDING = /\b(?:please|thanks|thank you|now|tomorrow|today|tonight|again|for me|as well|too|instead|right away|a (?:bit|little)(?: \p{L}+er| more)?|(?:at|by|before|after) (?:\d{1,2}|\p{L}+)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)$/iu;
+const HALVES = new RegExp(`\\b(?:and|but|then) (?:then |also )?(?:${VERBS}|tell|ask|remind|play|keep|leave)\\b.+\\s\\S+`, 'i');
+
 /**
  * @param text all that they have said, as it is written down so far
  * @param sound how the voice ended, see melody.js, or null
  * @param stops how long this person stops inside a sentence, in ms, see stops.js; 0 when they don't
- * @param about { stop, known: 'now' | 'soon' | 'certain' when it is understood here and complete, asked, approval, running, paused: the longest stop in this very sentence }
+ * @param about { stop, known: 'now' | 'soon' | 'certain' when it is understood here and complete, asked, approval, resumed: they have already stopped in it once, and went on }
  * @returns { wait: ms of quiet after which they are done, why, must: something has to follow }
  */
 function judge({ text, sound = null, stops: usual = 0, about = {} }) {
   if (about.stop) return { wait: AT_ONCE, why: 'stop' };
-  const t = straight(text), says = wording(t, about);
+  const t = straight(text), says = wording(t, about), stammers = STAMMER.test(t);
+  STAMMER.lastIndex = 0;
   if (about.approval && !says.must) return { wait: classifyAnswer(t) === 'no' ? KNOWN : YES_MS, why: 'answers' };
   let { wait, why } = says;
   const { must = false } = says, closed = !!about.known && !['lacks', 'thinks', 'corrects', 'opened', 'half', 'spells', 'stutters'].includes(why);
-  if (about.asked && why === 'whole' && count(t) <= 6) [wait, why] = [KNOWN, 'answers'];
-  else if (closed) [wait, why] = [about.known === 'certain' ? WHOLE : KNOWN, 'known'];
+  if (about.asked && why === 'whole' && count(t) <= 6) [wait, why] = [ANSWER_MS, 'answers'];
+  else if (closed) [wait, why] = [about.known === 'certain' ? ANSWER_MS : KNOWN, 'known'];
   // It can't be taken back, and it is short: "send it", "delete it all".
   if (COSTLY.test(t) && why !== 'answers' && !must) wait = Math.max(wait, about.known === 'now' ? KNOWN : COSTLY_MS);
-  if (sound && !must) {
-    if (sound.held >= HOLDS) wait = Math.max(wait * 1.6, closed ? 700 : 1300);
-    else if (sound.sinks > 3 && sound.bends < -1 && !['spells', 'number', 'lists'].includes(why)) wait *= 0.85; // it fell, the way an end does
+  const drawn = !must && sound?.held >= HOLDS, grows = ['spells', 'number', 'lists', 'lacks'].includes(why);
+  // What an end is likely to have: the voice fell, a "please" or a "tomorrow", a second half, the rest of what was begun.
+  let ripe = 1;
+  if (!drawn && !grows && !must) {
+    if (sound && sound.sinks > 3 && sound.bends < -1) ripe *= 0.87;
+    if (ENDING.test(bare(t))) ripe *= 0.85;
+    if (HALVES.test(t)) ripe *= 0.9;
+    if (about.resumed) ripe *= 0.88;
   }
+  wait *= ripe;
+  if (drawn) wait = Math.max(wait * 1.5, closed ? 600 : 1100);
+  if (stammers) wait = Math.max(wait, closed ? 700 : STAMMERS_MS); // never cut off somebody who has a hard time with it
   // Whoever stops long is given as long, and a little more. With something plain it is less likely that they do.
-  const stops = Math.max(about.paused || 0, usual);
-  if (stops && why !== 'answers') wait = Math.max(wait, Math.min(MOST_MS, stops * (closed ? 0.75 : must ? 1.6 : 1.15) + 60));
+  if (usual && !['answers', 'asks'].includes(why)) wait = Math.max(wait, Math.min(MOST_MS, usual * (closed ? 0.7 : must ? 1.6 : 1.1 * ripe)));
   return { wait: Math.round(wait), why, must };
 }
 
