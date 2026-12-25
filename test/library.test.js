@@ -10,7 +10,7 @@ const { rig, sleep } = require('./rig');
 const { put, docx, xlsx, pptx, pdf, PAPERS } = require('./pretend-docs');
 const { extract } = require('../src/main/library/extract');
 const { Index } = require('../src/main/library/index');
-const { scan } = require('../src/main/library/scan');
+const { scan, news } = require('../src/main/library/scan');
 const { Library } = require('../src/main/library/library');
 const { aboutFiles, wrap, filesSkill } = require('../src/main/library/ask');
 const { textTokens } = require('../src/main/sight');
@@ -128,6 +128,26 @@ test('only documents of people are looked at: no hidden, made or secret ones', a
   fs.symlinkSync(path.join(dir, 'Documents'), path.join(dir, 'Documents', 'round'));
   const { files } = await scan([...roots, path.join(dir, 'Documents', 'deep')], { skip: [path.join(dir, 'Documents', 'leave')] });
   assert.deepEqual(files.map((f) => path.basename(f.file)).sort(), ['a.txt', 'd.txt']);
+});
+
+test('a document that is only in the cloud is found by its name, never fetched, and read once it is here', async (t) => {
+  const dir = folder(t), index = new Index(':memory:'), roots = put(dir, { 'Documents/Notes.txt': 'The boiler is loud.' }), lease = path.join(dir, 'Documents', 'Lease Birch.pdf');
+  t.after(() => index.close());
+  fs.closeSync(fs.openSync(lease, 'w'));
+  fs.truncateSync(lease, 50000); // no block of it is on the disk, as Windows shows such a file
+  const { files, cloud } = await scan(roots, { isWin: true });
+  assert.equal(cloud, 1);
+  assert.deepEqual(files.map((f) => [path.basename(f.file), !!f.away]), [['Notes.txt', false], ['Lease Birch.pdf', true]], 'what is here comes first');
+  for (const f of files) index.put(f, f.away ? { state: 'cloud' } : await extract(f.file));
+  assert.equal(index.numbers().files, 1, 'it counts as read only when it was');
+  const [found] = index.search('where is the Birch lease');
+  assert.deepEqual([found.name, found.away], ['Lease Birch.pdf', true]);
+  assert.match(wrap('the Birch lease', [found]), /only in the cloud, so what it says is not known/);
+  const skill = filesSkill({ library: { search: async (q, o) => index.search(q, o) }, on: () => true, open: async () => {}, reveal() {}, page() {}, ready: () => true, fresh: async () => {} });
+  assert.match((await skill.match('where is the Birch lease', {}).run()).answer, /It’s only in the cloud, so I know its name and not what it says/);
+  // Nothing about it is news until it is here; and what was read stays known when it goes there.
+  const known = index.known(), here = files.map(({ away, ...f }) => f), gone = files.map((f) => ({ ...f, away: true }));
+  assert.deepEqual([files, here, gone].map((l) => news(l, known).map((f) => path.basename(f.file))), [[], ['Lease Birch.pdf'], []]);
 });
 
 test('only what is new is read again, and what is gone is taken out', async (t) => {
@@ -340,6 +360,25 @@ test('a document is found, opened or told apart without the model', async (t) =>
   assert.equal(await hear('open the report on whales'), undefined);
   requests += 3;
   for (const text of ['open Chrome', 'open this document', 'find a good restaurant', 'open the budget and add a row for food', 'find the contract in my mail', 'open the settings', 'show me the last photo', 'open a new document']) assert.equal(skill.match(text, {}), null, text);
+});
+
+test('the last thing they worked on, all of one kind, and which one says so', async (t) => {
+  const { index } = await shelf(t), opened = [];
+  let requests = 0;
+  const skill = filesSkill({ library: { search: async (q, o) => index.search(q, o) }, on: () => true, open: async (f) => opened.push(path.basename(f)), reveal: () => {}, page: () => {}, request: () => requests });
+  const hear = async (text) => (requests++, await skill.match(text, {})?.run())?.answer;
+  await hear('open the last thing I worked on');
+  await hear('open the file I was just working on');
+  assert.deepEqual(opened, ['Kickoff notes.docx', 'Kickoff notes.docx'], 'what came from the web is nothing they worked on');
+  assert.match(await hear('how many invoices do I have?'), /^(?:Two|Three) invoices: “Invoice 1003” .* Say “open the first” for the newest\.$/);
+  await hear('open the first');
+  assert.equal(opened.at(-1), 'Invoice 1003.pdf');
+  assert.match(await hear('list all my contracts'), /^Two contracts: “Contract Halden” \(Wednesday\) and “Contract Birch”/);
+  assert.match(await hear('find that thing I wrote about the boiler'), /^It’s “Minutes November”/);
+  assert.match(await hear('find the document that talks about the boiler'), /^It’s “Minutes November”/);
+  assert.equal(await hear('list all my recipes'), undefined, 'none there, so the model may look elsewhere');
+  requests += 3;
+  for (const text of ['open the last website', 'open the thing', 'list all my reminders', 'how many reminders do I have']) assert.equal(skill.match(text, {}), null, text);
 });
 
 test('“the file I just downloaded” is no old document when something newer lies there', async (t) => {

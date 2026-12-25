@@ -58,7 +58,7 @@ function wrap(question, found) {
   for (const p of found.slice(0, 5)) {
     // What is in a document goes to OpenAI here, but its passwords and card numbers do not.
     const text = blot(p.text).replace(/<{3,}|>{3,}/g, ' ').replace(/\n+/g, '\n');
-    const top = `${parts.length + 1}. ${place(p)}${p.head && !p.text.startsWith(p.head) ? ` (${blot(p.head).slice(0, 100)})` : ''}, in ${path.basename(path.dirname(p.path))}, ${date(p.mtime)}`.replace(/[\r\n<>]+/g, ' ');
+    const top = `${parts.length + 1}. ${place(p)}${p.head && !p.text.startsWith(p.head) ? ` (${blot(p.head).slice(0, 100)})` : ''}, in ${path.basename(path.dirname(p.path))}, ${date(p.mtime)}${p.away ? ', only in the cloud, so what it says is not known until it is opened' : ''}`.replace(/[\r\n<>]+/g, ' ');
     const room = left - top.length - 2;
     if (room < 120) break;
     parts.push(`${top}\n${text.length > room ? `${text.slice(0, room).trimEnd()}…` : text}`);

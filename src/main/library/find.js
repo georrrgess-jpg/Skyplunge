@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { blot } = require('../memory/secrets');
 const { split, stem } = require('../memory/words');
-const { clues, family, KINDS, THINGS } = require('./clues');
+const { clues, family, KINDS, THINGS, PAPERS } = require('./clues');
 
 const SURE = 0.75; // of what they said a document must have before it is opened without a word
 const NOUN = new RegExp(`\\b${THINGS}\\b`, 'iu');
@@ -19,18 +19,30 @@ const HOLDS = new RegExp(`^(?:in )?(?:which|what) (?:one )?(?:of (?:my|our|the) 
 const HAVE = new RegExp(`^(?:do (?:i|we) have|have (?:i|we) got|is there|are there) (?:an?|any|some) ((?:[\\p{L}-]+ ){0,2}?${THINGS}\\b.*)$`, 'iu');
 const DONE = '(?:work(?:ed|ing)? on|change[d]?|edit(?:ed)?|sa(?:ve|ved)|writ(?:e|ten)|wrote|ma(?:ke|de)|create[d]?|update[d]?|download(?:ed)?|scan(?:ned)?)';
 const LATELY = new RegExp(`^(?:what|which) ((?:files? |documents? |docs? |papers? |pdfs? |spreadsheets? |presentations? |sheets? )?)(?:did|have|had|was|were) (?:i|we) (?:been )?(${DONE})\\b(.*)$|^(?:show(?: me)?|list|what are|what were|open)? ?(?:my|the) (?:most )?(?:recent|latest|last|newest) (?:few |two |three |five |\\d )?(?:files|documents|docs|pdfs|spreadsheets|presentations|downloads)$`, 'iu');
+// "Open the last thing I worked on", "the file I was just working on"
+const LAST_ONE = new RegExp(`^(open|show(?: me)?|pull up|bring up|find(?: me)?|what(?:'s| is| was)) the (?:(last|latest|most recent) )?(thing|one|${THINGS}) (?:that )?i (?:was |had |have been |'ve been )?(?:just |last )*(?:work(?:ed|ing) on|open|saved|edit(?:ed|ing)|wr(?:ote|iting)|changed)(?: last| just now| before)?$`, 'iu');
+// "Which contract ends in May" names the paper and what is in it.
+const THAT_DOES = new RegExp(`^which (?:of my |of the )?((?:${PAPERS}) (?:ends?|expires?|starts?|begins?|runs? (?:out|until)|is due|is (?:from|for|with)|was signed|costs?|names?|needs?) .+)$`, 'iu');
+const ALL = new RegExp(`^(?:list|show(?: me)?|find|what are|open a list of)(?: (?:all|every one))?(?: of)? (?:my|the|our) (${PAPERS})$|^how many (${PAPERS}) (?:do (?:i|we) have|have (?:i|we) got|are there)$`, 'iu');
+const SAYS = /\b(?:that|which) (?:(?:talks?|speaks?|mentions?|says?|said|contains?|covers?|deals?|has|had|is|was)(?: (?:something )?(?:about|with|on|of))?)(?= )/i;
 const WHICH = /^(?:open |show (?:me )?|take |i (?:mean|want) |yes,? )?(?:the |number |no\.? )?(first|second|third|fourth|last|new(?:er|est)|old(?:er|est)|latest|one|two|three|1|2|3|4)(?: one| file| document)?$/i;
 const PLACE = { first: 0, one: 0, 1: 0, second: 1, two: 1, 2: 1, third: 2, three: 2, 3: 2, fourth: 3, 4: 3 };
 
 /** @returns { act: 'open' | 'find' | 'holds' | 'list', what } or null */
-function wanted(t) {
+function wanted(said) {
+  const t = said.replace(/\b(?:that|the) thing (?=i (?:wrote|saved|made|typed)\b)/i, 'the document ').replace(/^did i (?:save|keep|download) (?=(?:the|my|an?|our)\b)/i, 'where is ');
   if (t.length > 140 || NOT.test(t)) return null;
-  let m = LATELY.exec(t);
+  let m = ALL.exec(t);
+  if (m && /s$/i.test(m[1] || m[2]) && !/^(?:notes|slides|plans)$/i.test(m[1] || m[2])) return { act: 'all', what: (m[1] || m[2]).toLowerCase() };
+  m = LAST_ONE.exec(t);
+  if (m && (m[2] || !/^(?:thing|one)$/i.test(m[3]))) return { act: /^(?:find|what)/i.test(m[1]) ? 'find' : 'open', what: `the latest ${/^(?:thing|one)$/i.test(m[3]) ? 'file' : m[3]}`, own: true };
+  if ((m = THAT_DOES.exec(t))) return { act: 'holds', what: m[1] };
+  m = LATELY.exec(t);
   if (m) return { act: 'list', what: m[2] ? `${m[1] || 'files '}i ${/^download/i.test(m[2]) ? 'downloaded' : 'changed'} ${m[3]}` : t };
   if ((m = HOLDS.exec(t))) return { act: 'holds', what: m[1] };
   if ((m = HAVE.exec(t))) return clues(m[1]).text.replace(NOUN, '').trim() || clues(m[1]).when ? { act: 'holds', what: m[1] } : null;
-  if ((m = OPEN.exec(t)) && NOUN.test(m[1]) && !MORE.test(m[1])) return { act: 'open', what: m[1] };
-  if ((m = FIND.exec(t)) && NOUN.test(m[1]) && !MORE.test(m[1])) return { act: 'find', what: m[1] };
+  if ((m = OPEN.exec(t)) && NOUN.test(m[1]) && !MORE.test(m[1])) return { act: 'open', what: m[1].replace(SAYS, 'about') };
+  if ((m = FIND.exec(t)) && NOUN.test(m[1]) && !MORE.test(m[1])) return { act: 'find', what: m[1].replace(SAYS, 'about') };
   return null;
 }
 
@@ -81,7 +93,15 @@ async function newer(p) {
  */
 async function look(want, search, { now = Date.now(), fresh = async () => {} } = {}) {
   const about = clues(want.what, now);
-  if (want.act === 'list' || about.downloads || (about.when && about.when.to > now)) await fresh().catch(() => {});
+  if (want.act === 'all') {
+    const paper = stem(split(want.what).at(-1)), by = new Map();
+    for (const p of await search(want.what, { most: 60, each: 1, itself: true })) if (!by.has(p.path) && split(`${title(p)} ${p.title || ''}`.replace(/[_.-]+/g, ' ')).some((w) => stem(w) === paper)) by.set(p.path, p);
+    const all = [...by.values()].sort((a, b) => b.mtime - a.mtime), n = all.length, some = all.slice(0, 5), many = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][n] || String(n);
+    if (!n) return null;
+    if (n === 1) return { answer: `One: “${title(all[0])}”, ${an(kindOf(all[0].name))} in ${path.basename(path.dirname(all[0].path))}. Say “open it” to see it.`, voice: `One: ${title(all[0])}.`, found: all };
+    return { answer: `${many} ${want.what}${n > 5 ? ', the newest' : ''}: ${list(some.map((p) => `“${title(p)}” (${since(p.mtime, now).replace(/^on /, '')})`))}. Say “open the first” for the newest.`, voice: `${many} ${want.what}${n > 5 ? '. The newest are' : ':'} ${list(some.slice(0, 3).map(title))}${n > 3 && n <= 5 ? ', and more' : ''}.`, found: some };
+  }
+  if (want.act === 'list' || want.own || about.downloads || (about.when && about.when.to > now)) await fresh().catch(() => {});
   if (want.act === 'list') {
     const found = fitting(await search(about.when || about.order ? want.what : `recent ${want.what}`, { most: 6, itself: true })).filter((p) => p.listed);
     if (!found.length) return about.when ? { answer: `I see no document of yours that was saved then.`, found: [] } : null;
@@ -89,7 +109,10 @@ async function look(want, search, { now = Date.now(), fresh = async () => {} } =
     const spread = new Set(found.map((p) => since(p.mtime, now))).size > 1, some = found.slice(0, 5);
     return { answer: `${found.length > 5 ? 'The latest are' : `${['', '', 'Two', 'Three', 'Four', 'Five'][found.length]} files:`} ${list(some.map((p) => `“${title(p)}”${spread ? ` (${since(p.mtime, now).replace(/^on /, '')})` : ''}`))}. Say “open the first” for the newest.`, voice: `${found.length > 5 ? 'The latest are' : 'You saved'} ${list(some.slice(0, 3).map(title))}${some.length > 3 ? ', and more' : ''}.`, found: some };
   }
-  const found = await search(want.what, { most: 8, each: 1, itself: true }), all = fitting(found, { within: about.order || about.when?.firm ? 0.85 : 0.75 }), best = all[0];
+  let found = await search(want.what, { most: 8, each: 1, itself: true });
+  // What came from the web is nothing they have worked on.
+  if (want.own) found = found.filter((p) => !/[\\/]downloads[\\/]/i.test(p.path) && (/pdf/i.test(want.what) || !/\.pdf$/i.test(p.name)));
+  const all = fitting(found, { within: about.order || about.when?.firm ? 0.85 : 0.75 }), best = all[0];
   if (!best || (!best.listed && best.covers < (want.act === 'open' ? SURE : 0.6))) return null;
   if (best.listed && !about.when && !about.order) return null; // "the PDF" is the one before their eyes
   if (best.listed && about.downloads && (await newer(best))) return null;
@@ -101,7 +124,7 @@ async function look(want, search, { now = Date.now(), fresh = async () => {} } =
     return { answer: `${['', '', 'Two', 'Three', 'Four'][some.length]} files fit: ${names}. ${want.act === 'open' ? 'Which one?' : 'Say “open the first”, or name one.'}`, voice: `${['', '', 'Two', 'Three', 'Four'][some.length]} files fit: ${list(some.map(title))}. ${want.act === 'open' ? 'Which one?' : ''}`.trim(), found: some, asks: want.act === 'open' };
   }
   const said = want.act === 'holds' || !split(title(best)).map(stem).some((w) => (best.hits || []).includes(w)) ? quote(best) : '';
-  const place = `${an(kindOf(best.name))} in ${path.basename(path.dirname(best.path))}, last changed ${since(best.mtime, now)}`, no = about.kind && !about.kind.is.test(best.name) ? `I found no ${about.kind.name} like that, but there is ` : '';
+  const place = `${an(kindOf(best.name))} in ${path.basename(path.dirname(best.path))}, last changed ${since(best.mtime, now)}${best.away ? '. It’s only in the cloud, so I know its name and not what it says' : ''}`, no = about.kind && !about.kind.is.test(best.name) ? `I found no ${about.kind.name} like that, but there is ` : '';
   return { answer: `${no || (want.act === 'holds' ? '' : 'It’s ')}“${title(best)}”, ${place}.${said ? ` It says: “${said}”` : ''} Say “open it” to see it.`, voice: `${no || (want.act === 'holds' ? '' : 'It’s ')}“${title(best)}”, in ${path.basename(path.dirname(best.path))}.${said ? ` It says: ${said}` : ''}`, found: [best] };
 }
 

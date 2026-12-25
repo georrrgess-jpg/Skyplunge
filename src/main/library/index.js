@@ -74,7 +74,7 @@ class Index {
       wipe: db.prepare('DELETE FROM passages WHERE rowid BETWEEN ? AND ?'),
       gone: db.prepare('DELETE FROM files WHERE id = ?'),
       count: db.prepare('SELECT count(*) AS n FROM (SELECT 1 FROM passages WHERE passages MATCH ? LIMIT 20000)'),
-      find: db.prepare(`SELECT p.rowid AS n, p.head, p.body, p.place, p.folder, f.id, f.path, f.name, f.title, f.mtime FROM (SELECT rowid AS r FROM passages WHERE passages MATCH ? ORDER BY bm25(passages, 4, 1.5, 2, 1) LIMIT ?) JOIN passages p ON p.rowid = r JOIN files f ON f.id = p.file`),
+      find: db.prepare(`SELECT p.rowid AS n, p.head, p.body, p.place, p.folder, f.id, f.path, f.name, f.title, f.mtime, f.state FROM (SELECT rowid AS r FROM passages WHERE passages MATCH ? ORDER BY bm25(passages, 4, 1.5, 2, 1) LIMIT ?) JOIN passages p ON p.rowid = r JOIN files f ON f.id = p.file`),
       around: db.prepare('SELECT rowid AS n, head, body AS text, place FROM passages WHERE rowid BETWEEN ?2 AND ?3 AND file = ?1'),
       near: db.prepare('SELECT term FROM vocab WHERE term >= ? AND term < ?'),
       last: db.prepare('SELECT max(last) AS n FROM files'),
@@ -106,7 +106,7 @@ class Index {
 
   /**
    * @param doc { title, passages, state, scans }. State is 'wait' and 'blank' for a picture that nobody has read yet and for one
-   *   without words. `scans` are the pages that the reader of pictures has still to look at
+   *   without words, 'cloud' for a document of which only the name is here. `scans` are the pages that the reader of pictures has still to look at
    */
   put({ file, root, mtime, size }, { title = '', passages = [], state = 'ok', scans = [] }) {
     const { sql } = this, name = path.basename(file);
@@ -141,8 +141,8 @@ class Index {
   }
 
   numbers() {
-    const t = this.db.prepare(`SELECT coalesce(sum(state NOT IN ('wait', 'blank')), 0) AS files, coalesce(sum(letters), 0) AS letters, coalesce(sum(state = 'empty' AND scans = ''), 0) AS empty, coalesce(sum(scans <> ''), 0) AS scans, coalesce(sum(state = 'empty' AND scans <> ''), 0) AS unread, coalesce(sum(state = 'locked'), 0) AS locked, coalesce(sum(state IN ('failed', 'large')), 0) AS failed FROM files`).get();
-    return { ...t, roots: Object.fromEntries(this.all(`SELECT root, count(*) AS n FROM files WHERE state NOT IN ('wait', 'blank') GROUP BY root`).map((r) => [r.root, r.n])) };
+    const t = this.db.prepare(`SELECT coalesce(sum(state NOT IN ('wait', 'blank', 'cloud')), 0) AS files, coalesce(sum(letters), 0) AS letters, coalesce(sum(state = 'empty' AND scans = ''), 0) AS empty, coalesce(sum(scans <> ''), 0) AS scans, coalesce(sum(state = 'empty' AND scans <> ''), 0) AS unread, coalesce(sum(state = 'locked'), 0) AS locked, coalesce(sum(state IN ('failed', 'large')), 0) AS failed FROM files`).get();
+    return { ...t, roots: Object.fromEntries(this.all(`SELECT root, count(*) AS n FROM files WHERE state NOT IN ('wait', 'blank', 'cloud') GROUP BY root`).map((r) => [r.root, r.n])) };
   }
 
   /** What the reader of pictures should look at next: the scanned papers first, then the pictures, the newest ones of each. */
@@ -265,7 +265,7 @@ class Index {
       if (r.mtime > year) score *= 1.04;
       if (about.when) score *= about.when.firm ? 0.2 + 0.8 * dated : 0.75 + 0.25 * dated;
       if (about.kind && !about.kind.is.test(r.name)) score *= about.kind.firm ? 0.3 : 0.85;
-      return { id: r.id, path: r.path, name: r.name, title: r.title, mtime: r.mtime, place: r.place, head: r.head, text: r.body, score: score * (0.35 + 0.65 * covers), covers, hits: [...hits], n: r.n };
+      return { id: r.id, path: r.path, name: r.name, title: r.title, mtime: r.mtime, place: r.place, head: r.head, text: r.body, score: score * (0.35 + 0.65 * covers), covers, hits: [...hits], n: r.n, ...(r.state === 'cloud' ? { away: true } : {}) };
     }).sort((a, b) => b.score - a.score);
     this.order(found, about.order);
     const out = [], per = new Map(), texts = new Set();
