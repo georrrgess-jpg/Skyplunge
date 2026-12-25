@@ -3,7 +3,7 @@
 //   call(name, data)  asks its part in the main process; throws an Error with words fit for the user
 //   on(fn)            hears what the part tells it; stops by itself when the page is left
 //   ui                the helpers of home/kit.js
-//   go(page, part)    opens another page, at the element with that id
+//   go(page, part)    opens another page, at the element with that id, or with { find: words } in its search
 //   ask(page, name, data)  as call, but of another page's part
 // It may return a function that is called when the page is left.
 import * as ui from './home/kit.js';
@@ -94,7 +94,10 @@ async function go(name, part) {
     const fresh = own ? $('settings') : el;
     fresh.classList.add('arriving');
     setTimeout(() => fresh.classList.remove('arriving'), 600);
-    if (own && part) light(part);
+    if (own && typeof part === 'string') light(part);
+    // Come from Ctrl K, the page has what was looked for in its own search.
+    const search = part?.find && el.querySelector('input[type=search]');
+    if (search) (search.value = part.find), search.dispatchEvent(new Event('input')), search.focus();
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
   };
   // Only between the introduction and the start does Bob go over from one page to the other. A picture of the whole
@@ -193,7 +196,7 @@ $('side').addEventListener('keydown', (e) => {
   e.preventDefault();
   all.at(to % all.length).focus();
 });
-const seek = finder({ pages: there, openSettings, go, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)) });
+const seek = finder({ pages: there, openSettings, go, ask, state: () => how.state, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)) });
 $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
 $('seek').onclick = () => seek();
 /** Keys for the whole window: Ctrl+K finds, Ctrl+, opens the settings, Ctrl+1 to 9 the pages in their order, Alt+Left goes back. */

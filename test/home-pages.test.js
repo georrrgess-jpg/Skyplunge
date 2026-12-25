@@ -147,3 +147,35 @@ test('what cannot be taken back is asked about first, in place, with the harmles
   assert.match(kit, /export (?:const|function) sure\b/);
   assert.match(kit, /Escape/);
 });
+
+// ----------------------------------------------------------------- Ctrl K ---
+const { seek } = require('../src/main/seek');
+const OWN = {
+  history: { list: () => ({ jobs: [{ id: 2, at: now, text: 'Compare dishwashers', said: 'Found three', did: [] }, { id: 1, at: now - D, text: 'Compare dishwashers', did: [] }, { id: 3, at: now, text: 'x', running: true, did: [] }] }) },
+  memory: { list: () => ({ items: [{ id: 1, text: 'The dishwasher is from 2019' }] }) },
+  learned: { list: () => ({ corrections: [{ id: 1, ask: 'Buy dishwasher tabs', said: 'The big pack' }] }) },
+  skills: { list: () => ({ skills: [{ name: 'weekly invoice' }] }) },
+  files: { search: (q) => [{ id: 7, name: `Manual ${q}.pdf`, place: 'Documents' }] },
+  rewind: { search: () => { throw new Error('switched off'); } },
+  spaces: { list: () => new Promise(() => {}) }, // never answers
+};
+const everything = { ask: async (p, n, d) => OWN[p][n](d), pages: Object.keys(OWN), tasks: [{ id: 't', title: 'Empty the dishwasher', when: 'at 5 PM', prompt: '' }, { id: 'u', title: 'Dishwasher salt', done: 5 }], slow: 40 };
+
+test('Ctrl K finds what is theirs as well: tasks, files, what he did and what he knows', async () => {
+  const got = await seek('dishw', everything), names = got.map((g) => g.name);
+  assert.deepStrictEqual(names, ['Tasks', 'Your files', 'What I did', 'What I know']);
+  const [tasks, files, did, know] = got.map((g) => g.items);
+  assert.deepStrictEqual(tasks.map((x) => x.text), ['Empty the dishwasher'], 'and what is done is over');
+  assert.deepStrictEqual(files[0].call, ['files', 'open', 7]);
+  assert.deepStrictEqual([did.length, did[0].go, did[0].find], [1, 'history', 'Compare dishwashers'], 'the same wish only once');
+  assert.deepStrictEqual(know.map((x) => x.go), ['memory', 'learned']);
+});
+
+test('a page that is broken, switched off or slow does not hold up the rest, and a single letter asks nobody', async () => {
+  const t0 = Date.now(), got = await seek('invoice', everything);
+  assert.ok(Date.now() - t0 < 1000 && got.some((g) => g.name === 'Skills, setups and rules'));
+  assert.deepStrictEqual(await seek('a', { ask: () => assert.fail('asked'), pages: ['history'] }), []);
+  const asked = [];
+  await seek('ab', { ask: async (p, n) => void asked.push(`${p}.${n}`), pages: ['files', 'rewind', 'history'], slow: 5 });
+  assert.deepStrictEqual(asked, ['history.list'], 'the big ones begin with three letters');
+});

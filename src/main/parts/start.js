@@ -14,6 +14,7 @@ const path = require('path');
 const { writeSync } = require('../safe-file');
 const { CREDIT } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
+const { seek } = require('../seek');
 
 const KEEP_DAYS = 62;
 const FRESH_CALENDAR_MS = 5 * 60e3;
@@ -255,6 +256,8 @@ module.exports = (ctx) => {
     tick: (id) => void ctx.parts.tasks?.inside.list.tick(String(id)),
     tasks: () => void ctx.parts.tasks?.open?.({ keyboard: true }),
     undo: (id) => ask('history', 'turn', { id }),
+    /** Ctrl K, over everything that is theirs. */
+    find: (words) => seek(words, { ask: (...a) => home.ask(...a), pages: home.pages(), tasks: ctx.parts.tasks?.list?.() }),
   });
   home.page('settings', {});
   home.page('welcome', {
