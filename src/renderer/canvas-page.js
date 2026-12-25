@@ -69,5 +69,5 @@ addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') act('next');
   if (e.key === 'ArrowLeft') act('back');
 });
-if (document.fonts) document.fonts.load('700 16px Nunito').finally(() => go(0));
+if (document.fonts) document.fonts.load('600 16px Onest').finally(() => go(0));
 else go(0);

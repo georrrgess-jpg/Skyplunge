@@ -86,7 +86,7 @@ const PAD = 15;
  */
 function measure(t, n, { size = 84, lying = false, max = 150, hero = false } = {}) {
   const disc = look(t).node === 'disc', big = hero ? 20 : 17.5;
-  const label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 820, lines: 3 }), sub = n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 13.5, weight: 600, lines: 3 }) : null;
+  const label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 13.5, weight: 520, lines: 3 }) : null;
   const inner = label.h + (sub ? sub.h + 3 : 0), wide = Math.max(label.w, sub?.w || 0), r = size * 0.66;
   const strata = look(t).plate === 'strata' ? 12 : 0;
   const m = { label, sub, inner, wide, size, lying, disc, r, hero, up: 0 };
@@ -155,7 +155,7 @@ function numeral(scene, i, hue) {
     hexagon: () => [path(hexagon(22), { fill })],
     disc: () => [circle(0, 0, 19, { fill })],
   };
-  return [...(shape[kind] || shape.disc)(), text(i, 0, kind === 'peak' ? 5 : 0, 19, { b: 850, fill: '#ffffff' })];
+  return [...(shape[kind] || shape.disc)(), text(i, 0, kind === 'peak' ? 5 : 0, 19, { b: 720, fill: '#ffffff' })];
 }
 
 module.exports = { small, well, plate, measure, face, badge, connector, numeral, field, at, look, pictureOf };

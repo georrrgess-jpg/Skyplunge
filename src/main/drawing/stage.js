@@ -119,7 +119,7 @@ function fold(nodes, edges) {
 
 /** Words for the lines, and how long a line must be to carry them. */
 function label(edges, max, air) {
-  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, size: 14.5, weight: 750, lines: 3 })), (e.room = e.block.w + air);
+  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, size: 14.5, weight: 640, lines: 3 })), (e.room = e.block.w + air);
 }
 
 /** Across or down, whichever fills the board better. Where it would be small, its lines are shorter. */
@@ -256,7 +256,7 @@ function arrange(t, nodes, edges, seed) {
 }
 
 function question(n) {
-  const label = wrap(n.label, { max: 130, size: 17, weight: 820, lines: 4 });
+  const label = wrap(n.label, { max: 130, size: 17, weight: 700, lines: 4 });
   return { label, w: Math.max(160, label.w * 1.7), h: Math.max(100, label.h * 2.1), up: 0, r: 0 };
 }
 

@@ -235,7 +235,7 @@ export class SceneView {
       if (/^data:image\/(?:png|webp|jpeg);/.test(e.href)) node.setAttribute('href', e.href);
     } else if (e.t === 'text') {
       for (const [k, v] of Object.entries({ x: e.x, y: e.y, 'text-anchor': e.a })) node.setAttribute(k, v);
-      Object.assign(s, { fontSize: px(e.s), fontWeight: e.b, ...(e.mono ? { fontFamily: MONO, whiteSpace: 'pre' } : {}) });
+      Object.assign(s, { fontSize: px(e.s), fontWeight: e.b, letterSpacing: !e.mono && e.s >= 20 ? '-0.02em' : '', ...(e.mono ? { fontFamily: MONO, whiteSpace: 'pre' } : {}) });
       if (node.textContent !== e.v) node.textContent = e.v;
     }
   }

@@ -94,7 +94,7 @@ function info(scene, lines, head, problems) {
     const kind = s.kind === 'bar' && s.lines.some((l) => pair(l)[0].length > 12) ? 'hbar' : s.given;
     try {
       const got = draw(sub, s.lines, { title: '', given: kind }, problems, { width: w - PAD * 2, small: true, donut: s.kind !== 'pie' });
-      const headline = wrap(s.title, { max: w - PAD * 2, size: 16, weight: 850, lines: 2 });
+      const headline = wrap(s.title, { max: w - PAD * 2, size: 16, weight: 720, lines: 2 });
       return { ...s, scene: sub, w: got.w, h: got.h, head: headline, tall: got.h + (s.title ? 18 + headline.h + 16 : PAD) + PAD };
     } catch (e) {
       problems.push(`"${s.title || s.kind}": ${e.message}`);
@@ -104,12 +104,12 @@ function info(scene, lines, head, problems) {
   for (const p of parts) {
     if (p.kind === 'heading') {
       y += y ? 12 : 0;
-      scene.item(`h${n++}`, { x: 0, y }, [text(p.all[0].label, 0, 13, 20, { a: 'start', b: 850, fill: t.ink })]);
+      scene.item(`h${n++}`, { x: 0, y }, [text(p.all[0].label, 0, 13, 20, { a: 'start', b: 720, fill: t.ink })]);
       y += 26 + 12;
     } else if (p.kind === 'figure' && p.all.length === 1 && !p.all[0].delta && p.all[0].trend.length < 2) {
       // One figure alone is a line across the page: a large card with a lone number in its corner looks unfinished.
-      const f = p.all[0], hue = f.color ?? 0, sign = f.icon || guessIcon(f.label), x = sign ? 84 : 26, vw = widthOf(f.value, 38, 850), words1 = wrap(f.label, { max: W - x - vw - 50, size: 17.5, weight: 750, lines: 2 }), h = Math.max(84, words1.h + 36);
-      scene.item(`f${n++}`, { x: 0, y, enter: 'up' }, [rect(0, 0, W, h, 18, { fill: t.tint(hue, 0.85) }), ...(sign ? [...badge(scene, sign, 44, h / 2, 52, hue)] : []), text(f.value, x, h / 2, 38, { a: 'start', b: 850, fill: t.ink }), ...words(words1, x + vw + 20, h / 2, { a: 'start', fill: t.soft })]);
+      const f = p.all[0], hue = f.color ?? 0, sign = f.icon || guessIcon(f.label), x = sign ? 84 : 26, vw = widthOf(f.value, 38, 720), words1 = wrap(f.label, { max: W - x - vw - 50, size: 17.5, weight: 640, lines: 2 }), h = Math.max(84, words1.h + 36);
+      scene.item(`f${n++}`, { x: 0, y, enter: 'up' }, [rect(0, 0, W, h, 18, { fill: t.tint(hue, 0.85) }), ...(sign ? [...badge(scene, sign, 44, h / 2, 52, hue)] : []), text(f.value, x, h / 2, 38, { a: 'start', b: 720, fill: t.ink }), ...words(words1, x + vw + 20, h / 2, { a: 'start', fill: t.soft })]);
       y += h + GAP;
     } else if (p.kind === 'figure') {
       const c = p.all.length, cols = c <= 4 ? c : c === 5 || c === 6 || c === 9 ? 3 : 4;
@@ -138,7 +138,7 @@ function info(scene, lines, head, problems) {
       const signs = p.all.map((f) => f.icon || guessIcon(f.label) || guessIcon(f.sub) || 'idea');
       for (let i = 0; i < p.all.length; i += cols) {
         const some = p.all.slice(i, i + cols), w = (W - GAP * (some.length - 1)) / some.length;
-        const row = some.map((f) => ({ f, a: f.label ? wrap(f.label, { max: w - 92, size: 15.5, weight: 850, lines: 2 }) : null, b: wrap(f.sub, { max: w - 92, size: 14, weight: 650, lines: 6, lead: 1.32 }) }));
+        const row = some.map((f) => ({ f, a: f.label ? wrap(f.label, { max: w - 92, size: 15.5, weight: 720, lines: 2 }) : null, b: wrap(f.sub, { max: w - 92, size: 14, weight: 560, lines: 6, lead: 1.32 }) }));
         const h = Math.max(66, ...row.map((q) => (q.a ? q.a.h + 3 : 0) + q.b.h + 30));
         row.forEach((q, k) => {
           const hue = q.f.color ?? i + k, own = (q.a ? q.a.h + 3 : 0) + q.b.h, top = (h - own) / 2;

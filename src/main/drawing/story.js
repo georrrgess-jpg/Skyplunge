@@ -118,9 +118,9 @@ class Story {
     const body = scene.items.splice(0), hue = i % 8;
     scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
-    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 28, weight: 850, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
+    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 28, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
     if (n) scene.item('number', { x: EDGE + 19, y: 52, enter: 'pop' }, numeral(scene, n, hue));
-    if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 13.5, weight: 700, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
+    if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 13.5, weight: 600, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
     scene.item(`title:${i}`, { x: EDGE + left, y: two ? 60 : 52 }, words(big, 0, 0, { a: 'start', fill: t.ink }));
     scene.items.push(...body);
     const page = { w: W, h: H, paper: t.paper, title: s.title || this.title, items: scene.items, fills: scene.fills, ...(scene.motion.length ? { motion: scene.motion, loop: true } : {}) };
@@ -219,7 +219,7 @@ class Story {
   /** Nothing to draw: the thing itself, large, beside its title. */
   words(scene, i, seed) {
     const t = scene.theme, s = this.scenes[i], big = nameOf(s.title) || nameOf(this.title), sign = guessPic(s.title, t.world) || guessPic(this.title, t.world), side = seed % 2 ? 1 : -1, some = big || sign;
-    const m = wrap(s.title || this.title, { max: some ? 440 : 760, size: 46, weight: 850, lines: 4, lead: 1.18 }), x = some ? W / 2 - side * 225 : W / 2, y = TOP + (H - TOP - LOW) / 2;
+    const m = wrap(s.title || this.title, { max: some ? 440 : 760, size: 46, weight: 720, lines: 4, lead: 1.18 }), x = some ? W / 2 - side * 225 : W / 2, y = TOP + (H - TOP - LOW) / 2;
     const art = big && figure(scene, big);
     if (art) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [{ t: 'g', x: 0, y: 0, k: Math.min(1.7, 420 / art.w, 392 / art.h), els: art.els }]);
     else if (sign) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [...moved(well(scene, i % 8, 165), 0, 0), drawPic(scene, sign, 0, 0, 250)]);
@@ -242,7 +242,7 @@ class Story {
       else for (let i = 0; i < said.length; ) {
         const from = i, like = (e) => e.s === said[from].s && e.b === said[from].b && (e.x === said[from].x || it.id[0] === 'l');
         while (i < said.length && like(said[i])) i++;
-        if ((said[from].b || 0) >= 700) put(tidy(said.slice(from, i)), it.id);
+        if ((said[from].b || 0) >= 600) put(tidy(said.slice(from, i)), it.id);
       }
     }
     // The bar of "Gas" is as much Gas as the word under it, and the mark over "Bake" as much Bake.

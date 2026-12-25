@@ -23,7 +23,7 @@ function letter(c, weight) {
 }
 
 const known = new Map();
-function widthOf(text, size, weight = 700) {
+function widthOf(text, size, weight = 600) {
   const key = `${weight}\u0000${text}`;
   let sum = known.get(key);
   if (sum === undefined) {
@@ -81,7 +81,7 @@ function breakWord(word, max, size, weight) {
  * @param grow how wide it may become so that a long word stays in one piece
  * @returns { lines, w, h, size, cut } h counts the lines at their full height; cut: not all of it fits
  */
-function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 700, lines: most = 4, lead = 1.24 } = {}) {
+function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 600, lines: most = 4, lead = 1.24 } = {}) {
   const paragraphs = String(text ?? '').split('\n').map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
   const longest = grow > usual ? Math.max(0, ...paragraphs.flatMap((p) => p.split(' ')).map((w) => widthOf(w, size, weight))) : 0;
   const max = longest > usual ? Math.min(grow, Math.ceil(longest)) : usual;

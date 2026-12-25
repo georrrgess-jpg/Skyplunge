@@ -110,12 +110,12 @@ function calc(scene, lines, headline, problems, { values = {}, still = false } =
   // ---------------------------------------------------------- what is dragged ---
   let y = 0;
   inputs.forEach((v, i) => {
-    const hue = v.color ?? i, m = wrap(v.label, { max: LEFT - 150, size: 15.5, weight: 800, lines: 2 }), said = v.show(v.value), top = Math.max(m.h, 24);
-    scene.item(`i:${v.key}`, { x: 0, y }, [...words(m, 0, top / 2, { a: 'start', fill: t.ink }), text(said, LEFT, top / 2, 18, { a: 'end', b: 850, fill: t.word(hue) })]);
+    const hue = v.color ?? i, m = wrap(v.label, { max: LEFT - 150, size: 15.5, weight: 680, lines: 2 }), said = v.show(v.value), top = Math.max(m.h, 24);
+    scene.item(`i:${v.key}`, { x: 0, y }, [...words(m, 0, top / 2, { a: 'start', fill: t.ink }), text(said, LEFT, top / 2, 18, { a: 'end', b: 720, fill: t.word(hue) })]);
     y += top + 20;
     handle(scene, { name: v.key, value: v.value, min: v.min, max: v.max, step: v.step, x: 0, y, w: LEFT, hue });
     y += 24;
-    scene.item(`r:${v.key}`, { x: 0, y }, [text(v.show(v.min), 0, 0, 12, { a: 'start', b: 600, fill: t.soft }), text(v.show(v.max), LEFT, 0, 12, { a: 'end', b: 600, fill: t.soft })]);
+    scene.item(`r:${v.key}`, { x: 0, y }, [text(v.show(v.min), 0, 0, 12, { a: 'start', b: 520, fill: t.soft }), text(v.show(v.max), LEFT, 0, 12, { a: 'end', b: 520, fill: t.soft })]);
     y += 34;
   });
   const under = y - 26;
@@ -124,14 +124,14 @@ function calc(scene, lines, headline, problems, { values = {}, still = false } =
   y = 0;
   const [first, ...rest] = results;
   if (first) {
-    const v = told(first.v, first.unit, first.after), size = Math.min(44, (44 * (RIGHT - 48)) / Math.max(1, widthOf(v, 44, 850))), m = wrap(first.label, { max: RIGHT - 48, size: 15, weight: 750, lines: 2 }), h = m.h + 94;
-    scene.item('o:first', { x: X, y, enter: 'pop' }, [...lift(t, 0, 0, RIGHT, h, 20), rect(0, 0, RIGHT, h, 20, { fill: scene.gradient('answer', [t.deep(first.color ?? 0), t.mix(t.deep(first.color ?? 0), t.deep(t.hues[4]), 0.55)]) }), ...words(m, 24, 20 + m.h / 2, { a: 'start', fill: '#ffffff', o: 0.88 }), text(v, 24, 20 + m.h + 35, size, { a: 'start', b: 850, fill: '#ffffff' })]);
+    const v = told(first.v, first.unit, first.after), size = Math.min(44, (44 * (RIGHT - 48)) / Math.max(1, widthOf(v, 44, 720))), m = wrap(first.label, { max: RIGHT - 48, size: 15, weight: 640, lines: 2 }), h = m.h + 94;
+    scene.item('o:first', { x: X, y, enter: 'pop' }, [...lift(t, 0, 0, RIGHT, h, 20), rect(0, 0, RIGHT, h, 20, { fill: scene.gradient('answer', [t.deep(first.color ?? 0), t.mix(t.deep(first.color ?? 0), t.deep(t.hues[4]), 0.55)]) }), ...words(m, 24, 20 + m.h / 2, { a: 'start', fill: '#ffffff', o: 0.88 }), text(v, 24, 20 + m.h + 35, size, { a: 'start', b: 720, fill: '#ffffff' })]);
     y += h + 14;
   }
   const cols = rest.length === 1 ? 1 : 2, w = (RIGHT - 12 * (cols - 1)) / cols;
   for (let i = 0; i < rest.length; i += cols) {
-    const row = rest.slice(i, i + cols).map((r) => ({ r, v: told(r.v, r.unit, r.after), m: wrap(r.label, { max: w - 36, size: 13.5, weight: 700, lines: 2 }) })), h = Math.max(...row.map((q) => q.m.h)) + 58;
-    row.forEach((q, k) => scene.item(`o:${q.r.key}`, { x: X + k * (w + 12), y, enter: 'pop' }, [rect(0, 0, w, h, 16, { fill: t.card }), ...words(q.m, 18, 15 + q.m.h / 2, { a: 'start', fill: t.soft }), text(q.v, 18, h - 25, Math.min(24, (24 * (w - 36)) / Math.max(1, widthOf(q.v, 24, 850))), { a: 'start', b: 850, fill: t.ink })]));
+    const row = rest.slice(i, i + cols).map((r) => ({ r, v: told(r.v, r.unit, r.after), m: wrap(r.label, { max: w - 36, size: 13.5, weight: 600, lines: 2 }) })), h = Math.max(...row.map((q) => q.m.h)) + 58;
+    row.forEach((q, k) => scene.item(`o:${q.r.key}`, { x: X + k * (w + 12), y, enter: 'pop' }, [rect(0, 0, w, h, 16, { fill: t.card }), ...words(q.m, 18, 15 + q.m.h / 2, { a: 'start', fill: t.soft }), text(q.v, 18, h - 25, Math.min(24, (24 * (w - 36)) / Math.max(1, widthOf(q.v, 24, 720))), { a: 'start', b: 720, fill: t.ink })]));
     y += h + 12;
   }
   const parts = list(about.parts || about.split || '').map((s) => ({ ...item(s), key: nameOf(item(s).label) })).filter((p) => p.key in env && env[p.key] > 0);
@@ -141,7 +141,7 @@ function calc(scene, lines, headline, problems, { values = {}, still = false } =
     y += 6;
     parts.forEach((p, i) => {
       const len = (env[p.key] / all) * RIGHT, share = `${Math.round((env[p.key] / all) * 100)}%`;
-      scene.item(`p:${p.key}`, { x: X + x, y, enter: 'right', tip: `${p.label}: ${told(env[p.key], units[p.key] || '')}, ${share}` }, [rect(0, 0, Math.max(3, len - 3), 26, 8, { fill: t.colour(p.color ?? i) }), text(widthOf(share, 13, 800) < len - 14 ? share : '', len / 2 - 1.5, 13, 13, { b: 800, fill: t.on(p.color ?? i) })]);
+      scene.item(`p:${p.key}`, { x: X + x, y, enter: 'right', tip: `${p.label}: ${told(env[p.key], units[p.key] || '')}, ${share}` }, [rect(0, 0, Math.max(3, len - 3), 26, 8, { fill: t.colour(p.color ?? i) }), text(widthOf(share, 13, 680) < len - 14 ? share : '', len / 2 - 1.5, 13, 13, { b: 680, fill: t.on(p.color ?? i) })]);
       x += len;
     });
     const mark = scene.items.length, tall = legend(scene, parts.map((p) => p.label), parts.map((p, i) => t.colour(p.color ?? i)), { max: RIGHT });
@@ -167,11 +167,11 @@ function calc(scene, lines, headline, problems, { values = {}, still = false } =
     const pts = Array.from({ length: 41 }, (_, i) => swept.min + ((swept.max - swept.min) * i) / 40).map((x) => [x, at(x)]).filter((p) => p[1] !== null);
     if (pts.length < 2) continue;
     const unit = SIGN.exec(c.formula)?.[1] || moneyOf(f.tree, units), lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1])) || 1, marks = ticks(lo, hi, 3), a = marks[0], b = marks.at(-1), compact = (v) => `${v < 0 ? '−' : ''}${unit && unit !== '%' ? unit : ''}${tidy(Math.abs(unit === '%' ? v * 100 : v), { compact: true })}${unit === '%' ? '%' : ''}`;
-    const gut = Math.max(...marks.map((v) => widthOf(compact(v), 12, 600))) + 10, CH = 128, CW = RIGHT - gut - 6, Px = (x) => gut + ((x - swept.min) / (swept.max - swept.min || 1)) * CW, Py = (v) => CH - ((v - a) / (b - a || 1)) * CH, m = wrap(`${c.label} over ${swept.label}`, { max: RIGHT, size: 13.5, weight: 800, lines: 1 });
+    const gut = Math.max(...marks.map((v) => widthOf(compact(v), 12, 520))) + 10, CH = 128, CW = RIGHT - gut - 6, Px = (x) => gut + ((x - swept.min) / (swept.max - swept.min || 1)) * CW, Py = (v) => CH - ((v - a) / (b - a || 1)) * CH, m = wrap(`${c.label} over ${swept.label}`, { max: RIGHT, size: 13.5, weight: 680, lines: 1 });
     y += 10;
     scene.item('ctitle', { x: X, y }, words(m, 0, m.h / 2, { a: 'start', fill: t.soft }));
     y += m.h + 14;
-    scene.item('grid', { x: X, y }, marks.flatMap((v) => [path(`M${n1(gut)} ${n1(Py(v))}H${RIGHT}`, { stroke: v === 0 ? t.axis : t.line, sw: 1.2 }), text(compact(v), gut - 8, Py(v), 12, { a: 'end', b: 600, fill: t.soft })]));
+    scene.item('grid', { x: X, y }, marks.flatMap((v) => [path(`M${n1(gut)} ${n1(Py(v))}H${RIGHT}`, { stroke: v === 0 ? t.axis : t.line, sw: 1.2 }), text(compact(v), gut - 8, Py(v), 12, { a: 'end', b: 520, fill: t.soft })]));
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${n1(Px(p[0]))} ${n1(Py(p[1]))}`).join(''), hue = c.color ?? 2;
     scene.item('under', { x: X, y }, [path(`${d}L${n1(Px(pts.at(-1)[0]))} ${n1(Py(Math.max(a, 0)))}L${n1(Px(pts[0][0]))} ${n1(Py(Math.max(a, 0)))}Z`, { fill: scene.gradient('swept', [t.mix(t.paper, t.colour(hue), 0.32), t.mix(t.paper, t.colour(hue), 0.03)], { x2: 0, y2: 1 }) })]);
     scene.item('curve', { x: X, y, enter: 'draw' }, [path(d, { stroke: t.colour(hue), sw: 3 })]);
@@ -179,11 +179,11 @@ function calc(scene, lines, headline, problems, { values = {}, still = false } =
       const px = Px(over.value), py = Py(at(over.value));
       scene.item('here', { x: X, y }, [path(`M${n1(px)} ${n1(py)}V${CH}`, { stroke: t.edge, sw: 1.4, dash: '2 5' }), circle(px, py, 6, { fill: t.colour(hue), stroke: t.paper, sw: 2.5 })]);
     }
-    scene.item('cx', { x: X, y: y + CH + 16 }, [text(over ? over.show(over.min) : String(swept.min), gut, 0, 12, { a: 'start', b: 600, fill: t.soft }), text(over ? over.show(over.max) : String(swept.max), RIGHT, 0, 12, { a: 'end', b: 600, fill: t.soft })]);
+    scene.item('cx', { x: X, y: y + CH + 16 }, [text(over ? over.show(over.min) : String(swept.min), gut, 0, 12, { a: 'start', b: 520, fill: t.soft }), text(over ? over.show(over.max) : String(swept.max), RIGHT, 0, 12, { a: 'end', b: 520, fill: t.soft })]);
     y += CH + 28;
   }
   const h = Math.max(under, y - 8);
-  if (!still) scene.item('hint', { x: 0, y: h + 24 }, [text('Drag a handle, or say a value.', 0, 0, 13, { a: 'start', b: 650, fill: t.soft })]);
+  if (!still) scene.item('hint', { x: 0, y: h + 24 }, [text('Drag a handle, or say a value.', 0, 0, 13, { a: 'start', b: 560, fill: t.soft })]);
   return { ...about, title: headline.title, w: X + RIGHT, h: h + (still ? 0 : 32) };
 }
 

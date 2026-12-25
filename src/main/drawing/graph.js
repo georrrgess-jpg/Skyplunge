@@ -16,8 +16,8 @@ function measure(n, { net, tight }) {
   }
   // A box becomes wider than usual before a long word is cut in two.
   const max = tight ? 128 : net ? 140 : 168, grow = tight ? 190 : net ? 220 : 250;
-  const label = wrap(n.label, { max, grow, size: 15, weight: n.shape === 'end' ? 800 : 750, lines: 6 });
-  const sub = n.sub ? wrap(n.sub, { max: Math.max(max, label.w), grow, size: 12.5, weight: 600, lines: 4 }) : null;
+  const label = wrap(n.label, { max, grow, size: 15, weight: n.shape === 'end' ? 680 : 640, lines: 6 });
+  const sub = n.sub ? wrap(n.sub, { max: Math.max(max, label.w), grow, size: 12.5, weight: 520, lines: 4 }) : null;
   const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
   const lead = n.icon ? 50 : 0;
   return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(n.icon ? 58 : net ? 52 : 44, h + 24), textH: h };
@@ -111,7 +111,7 @@ function place(nodes, edges, groups, theme, right) {
   }
   const parts = pieces(V, linked).map((set) => {
     const ids = new Set(set.map((v) => v.id));
-    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: e.room || Math.min(widthOf(e.label, 13, 750), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 800) + 8, h: 24 })), right, gap: right ? 24 : 34 });
+    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: e.room || Math.min(widthOf(e.label, 13, 640), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 680) + 8, h: 24 })), right, gap: right ? 24 : 34 });
   });
   if (parts.length === 1) return parts[0];
   // Rows of pieces, about as wide as the whole should be.
@@ -153,7 +153,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   if (net && nodes.some((n) => n.icon)) nodes.forEach((n) => (n.icon ||= 'box'));
   const tight = nodes.length > 18;
   nodes.forEach((n) => (n.m = measure(n, { net, tight })));
-  edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 750, lines: 2 })));
+  edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 640, lines: 2 })));
 
   // Both directions are tried, and the one that suits the board better wins. While it is being written it keeps its first one.
   const chain = groups.length || growing ? null : chainOf(nodes, edges);
@@ -170,7 +170,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
     const b = best.groups.get(g.id);
     if (!b) continue;
     const hue = hueOf.get(g.id);
-    scene.item(`g:${g.id}`, { x: b.x, y: b.y }, [rect(0, 0, b.w, b.h, 18, { fill: t.tint(hue, t.dark ? 0.38 : 0.42), stroke: t.tint(hue, t.dark ? 1.5 : 2), sw: 1.3 }), text(g.label, spotFor(g, b, best, widthOf(g.label, 13.5, 800)), 21, 13.5, { a: 'start', b: 800, fill: t.word(hue) })]);
+    scene.item(`g:${g.id}`, { x: b.x, y: b.y }, [rect(0, 0, b.w, b.h, 18, { fill: t.tint(hue, t.dark ? 0.38 : 0.42), stroke: t.tint(hue, t.dark ? 1.5 : 2), sw: 1.3 }), text(g.label, spotFor(g, b, best, widthOf(g.label, 13.5, 680)), 21, 13.5, { a: 'start', b: 680, fill: t.word(hue) })]);
   }
   const depth = byDepth(nodes, edges), late = [];
   const things = [...nodes.map((n) => ({ at: depth.get(n.id), n })), ...edges.map((e) => ({ at: Math.min(depth.get(e.a), depth.get(e.b)) + 0.5, e }))].sort((a, b) => a.at - b.at);

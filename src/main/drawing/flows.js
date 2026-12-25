@@ -18,7 +18,7 @@ function marks(list, world) {
   const all = list.some((e) => e.icon) || (some.length * 2 >= list.length && new Set(some).size * 2 > list.length);
   return list.map((e, i) => (all ? { icon: found[i] || pictureOf(e.label, null, world) } : { number: String(i + 1) }));
 }
-const mark = (m, x, y, size, colour) => (m.icon ? icon(m.icon, x, y, size, colour, { sw: 2 }) : text(m.number, x, y, size * 0.86, { b: 850, fill: colour }));
+const mark = (m, x, y, size, colour) => (m.icon ? icon(m.icon, x, y, size, colour, { sw: 2 }) : text(m.number, x, y, size * 0.86, { b: 720, fill: colour }));
 
 /** A picture on a light ground, as it would be lost on a strong colour, or a number. */
 const held = (scene, m, x, y, hue) => (m.icon ? [circle(x, y, 21, { fill: scene.theme.raised }), small(scene, m.icon, x, y, 32, hue)] : [mark(m, x, y, 25, white)]);
@@ -30,7 +30,7 @@ function steps(scene, lines, headline, problems, { width = 0 } = {}) {
   const n = all.length, cols = n <= 5 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 3) < 4 ? 4 : Math.ceil(n / 3);
   const pitch = width ? width / cols : cols <= 3 ? 216 : cols === 4 ? 200 : 182;
   const sign = marks(all, t.world), R = sign[0].icon ? 40 : 28;
-  const cells = all.map((e) => ({ e, title: wrap(e.label, { max: pitch - 22, size: 16, weight: 800, lines: 3 }), sub: e.sub ? wrap(e.sub, { max: pitch - 26, size: 13.5, weight: 600, lines: 5 }) : null }));
+  const cells = all.map((e) => ({ e, title: wrap(e.label, { max: pitch - 22, size: 16, weight: 680, lines: 3 }), sub: e.sub ? wrap(e.sub, { max: pitch - 26, size: 13.5, weight: 520, lines: 5 }) : null }));
   let y = 0;
   for (let from = 0; from < n; from += cols) {
     const row = cells.slice(from, from + cols);
@@ -56,7 +56,7 @@ function cycle(scene, lines, headline, problems) {
   const parts = all.map((e, i) => {
     const mid = -Math.PI / 2 + (full * i) / n, c = Math.cos(mid), s = Math.sin(mid);
     const side = n === 2 ? 0 : Math.abs(c) < 0.25 ? 0 : Math.sign(c);
-    return { e, i, mid, c, s, side, title: wrap(e.label, { max: side ? 170 : 230, size: 16.5, weight: 800, lines: 3 }), sub: e.sub ? wrap(e.sub, { max: side ? 190 : 260, size: 13.5, weight: 600, lines: 4 }) : null };
+    return { e, i, mid, c, s, side, title: wrap(e.label, { max: side ? 170 : 230, size: 16.5, weight: 680, lines: 3 }), sub: e.sub ? wrap(e.sub, { max: side ? 190 : 260, size: 13.5, weight: 520, lines: 4 }) : null };
   });
   for (const p of parts) {
     p.w = Math.max(p.title.w, p.sub?.w || 0);
@@ -84,7 +84,7 @@ function cycle(scene, lines, headline, problems) {
     const a = p.mid, b = p.mid + full / n;
     scene.moves(`s:${p.i}`, `M${at(a, R)}A${R} ${R} 0 ${n === 2 ? 1 : 0} 1 ${at(b, R)}`, { from: `s:${p.i}`, to: `s:${(p.i + 1) % n}`, at: p.i });
   });
-  const inner = (R - T / 2) * 1.42, middle = headline.title && wrap(headline.title, { max: inner, size: 21, weight: 850, lines: 4, lead: 1.18 });
+  const inner = (R - T / 2) * 1.42, middle = headline.title && wrap(headline.title, { max: inner, size: 21, weight: 720, lines: 4, lead: 1.18 });
   const fits = middle && middle.lines.length <= 3 && !/…$/.test(middle.lines.at(-1)) && middle.h < inner;
   if (fits) scene.item('middle', { x: half, y: -top }, words(middle, 0, 0, { fill: t.ink }));
   return { ...about, title: fits ? '' : headline.title, w: half * 2, h: bottom - top };
@@ -116,12 +116,12 @@ function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
   const n = all.length, longest = Math.max(...all.map((e) => (e.sub || '').length + e.label.length));
   if (n > 8 || (longest > 110 && n > 4)) {
     // Many dates run down the page.
-    const wide = width || 620, left = Math.min(150, Math.max(...all.map((e) => widthOf(e.when, 16, 850)))) + 4;
+    const wide = width || 620, left = Math.min(150, Math.max(...all.map((e) => widthOf(e.when, 16, 720)))) + 4;
     let y = 0;
     const spots = [];
     all.forEach((e, i) => {
-      const hue = e.color ?? ramp(t, i, n), title = wrap(e.label, { max: wide - left - 56, size: 16, weight: 800, lines: 2 }), sub = e.sub ? wrap(e.sub, { max: wide - left - 56, size: 13.5, weight: 600, lines: 3 }) : null;
-      const when = wrap(e.when, { max: 150, size: 16, weight: 850, lines: 2 }), h = Math.max(title.h + (sub ? sub.h + 3 : 0), when.h), cy = y + title.h / 2;
+      const hue = e.color ?? ramp(t, i, n), title = wrap(e.label, { max: wide - left - 56, size: 16, weight: 680, lines: 2 }), sub = e.sub ? wrap(e.sub, { max: wide - left - 56, size: 13.5, weight: 520, lines: 3 }) : null;
+      const when = wrap(e.when, { max: 150, size: 16, weight: 720, lines: 2 }), h = Math.max(title.h + (sub ? sub.h + 3 : 0), when.h), cy = y + title.h / 2;
       spots.push(cy);
       scene.item(`d:${i}`, { x: left + 26, y: cy, enter: 'pop' }, [circle(0, 0, 9, { fill: t.chip(hue), stroke: t.paper, sw: 3 }), circle(0, 0, 3, { fill: white })]);
       scene.item(`t:${i}`, { x: 0, y }, [...words(when, left, when.h / 2 + (title.lines.length > 1 ? 0 : (title.h - Math.min(when.h, title.h)) / 2), { a: 'end', fill: t.word(hue) }), ...words(title, left + 52, title.h / 2, { a: 'start', fill: t.ink }), ...(sub ? words(sub, left + 52, title.h + 3 + sub.h / 2, { a: 'start', fill: t.soft }) : [])]);
@@ -135,7 +135,7 @@ function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
   const turns = n > 4, pitch = width ? (width - (turns ? 60 : 0)) / n : turns ? Math.max(118, 146 - n * 3) : 208, max = turns ? Math.min(216, pitch * 1.72) : pitch - 22, pad = turns ? Math.max(0, max / 2 - pitch / 2) : 0;
   const cells = all.map((e, i) => {
     const up = turns && i % 2 === 1;
-    const when = wrap(e.when, { max, size: 19, weight: 850, lines: 1 }), title = wrap(e.label, { max, size: 15.5, weight: 800, lines: 3 }), sub = e.sub ? wrap(e.sub, { max, size: 13, weight: 600, lines: 4 }) : null;
+    const when = wrap(e.when, { max, size: 19, weight: 720, lines: 1 }), title = wrap(e.label, { max, size: 15.5, weight: 680, lines: 3 }), sub = e.sub ? wrap(e.sub, { max, size: 13, weight: 520, lines: 4 }) : null;
     return { e, i, up, when, title, sub, h: when.h * (e.when ? 1 : 0) + 3 + title.h + (sub ? sub.h + 3 : 0) };
   });
   const signs = marks(all, t.world), iconic = signs[0].icon || all.some((e) => e.icon);
@@ -164,13 +164,13 @@ function pyramid(scene, lines, headline, problems) {
   // Words go inside where they fit on every level, else beside them all.
   const inside = all.map((e, i) => {
     const room = ((i + 0.5) / n) * W - 26;
-    const w = wrap(e.label, { max: Math.max(room, 40), size: 15.5, weight: 800, lines: 2 });
+    const w = wrap(e.label, { max: Math.max(room, 40), size: 15.5, weight: 680, lines: 2 });
     return i === 0 || (w.lines.length <= 2 && !/[…-]$/.test(w.lines.join(''))) ? w : null;
   });
   const fits = inside.slice(1).every(Boolean), firstOut = !(inside[0] && inside[0].lines.length === 1 && inside[0].w < (0.55 / n) * W);
   const beside = all.map((e, i) => {
     const own = !fits || (i === 0 && firstOut);
-    return { title: own ? wrap(e.label, { max: 270, size: 16, weight: 800, lines: 2 }) : null, sub: e.sub ? wrap(e.sub, { max: 270, size: 13.5, weight: 600, lines: Math.max(1, Math.floor((step - (own ? 28 : 8)) / 17)) }) : null };
+    return { title: own ? wrap(e.label, { max: 270, size: 16, weight: 680, lines: 2 }) : null, sub: e.sub ? wrap(e.sub, { max: 270, size: 13.5, weight: 520, lines: Math.max(1, Math.floor((step - (own ? 28 : 8)) / 17)) }) : null };
   });
   const some = beside.some((b) => b.title || b.sub), tx = W + 34;
   let right = W;
@@ -198,18 +198,18 @@ function funnel(scene, lines, headline, problems) {
   const values = all.map((e) => readNumber(e.sub) || null), counted = values.every(Boolean) && values.every((v) => v.value >= 0) && !!unitOf(values); // visitors and dollars make no share
   const show = counted ? style(values) : null, n = all.length, W = 360, step = 62, gap = 5, max = counted ? Math.max(...values.map((v) => v.value)) || 1 : 1;
   const wide = all.map((e, i) => (counted ? Math.max(46, (values[i].value / max) * W) : W * (1 - (i / n) * 0.72)));
-  const labels = all.map((e) => wrap(e.label, { max: 190, size: 15.5, weight: 800, lines: 2 }));
-  const subs = all.map((e) => (!counted && e.sub ? wrap(e.sub, { max: 250, size: 13.5, weight: 600, lines: 2 }) : null));
+  const labels = all.map((e) => wrap(e.label, { max: 190, size: 15.5, weight: 680, lines: 2 }));
+  const subs = all.map((e) => (!counted && e.sub ? wrap(e.sub, { max: 250, size: 13.5, weight: 520, lines: 2 }) : null));
   const left = Math.max(...labels.map((l) => l.w)) + 24, cx = left + W / 2;
   let right = left + W;
   all.forEach((e, i) => {
     const y = i * step, a = wide[i] / 2, b = (i + 1 < n ? (wide[i] + wide[i + 1]) / 2 : wide[i] * 0.86) / 2, c = i ? (wide[i - 1] + wide[i]) / 4 : a, hue = e.color ?? ramp(t, i, n), h = step - gap;
     scene.item(`t:${i}`, { x: left - 24, y: y + h / 2 }, words(labels[i], 0, 0, { a: 'end', fill: t.ink }));
-    const shown = counted ? show(values[i].value) : '', fits = widthOf(shown, 17, 850) < Math.min(a, b, c) * 2 - 14;
-    scene.item(`s:${i}`, { x: cx, y, enter: 'pop' }, [path(`M${-c} 0L${c} 0L${b} ${h}L${-b} ${h}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 4 }), ...(shown ? [text(shown, fits ? 0 : Math.max(b, c) + 12, h / 2, 17, { b: 850, a: fits ? 'middle' : 'start', fill: fits ? white : t.ink })] : e.icon ? [small(scene, e.icon, 0, h / 2, 32, hue)] : [])]);
+    const shown = counted ? show(values[i].value) : '', fits = widthOf(shown, 17, 720) < Math.min(a, b, c) * 2 - 14;
+    scene.item(`s:${i}`, { x: cx, y, enter: 'pop' }, [path(`M${-c} 0L${c} 0L${b} ${h}L${-b} ${h}Z`, { fill: sheen(scene, hue, { deep: true }), stroke: t.deep(hue), sw: 4 }), ...(shown ? [text(shown, fits ? 0 : Math.max(b, c) + 12, h / 2, 17, { b: 720, a: fits ? 'middle' : 'start', fill: fits ? white : t.ink })] : e.icon ? [small(scene, e.icon, 0, h / 2, 32, hue)] : [])]);
     if (counted && i) {
       const kept = values[i - 1].value ? Math.round((values[i].value / values[i - 1].value) * 100) : 0, x = left + W + 22;
-      scene.item(`k:${i}`, { x, y: y - gap / 2 }, [rect(0, -13, 58, 26, 13, { fill: t.card }), text(`${kept}%`, 29, 0, 14, { b: 800, fill: t.soft })]);
+      scene.item(`k:${i}`, { x, y: y - gap / 2 }, [rect(0, -13, 58, 26, 13, { fill: t.card }), text(`${kept}%`, 29, 0, 14, { b: 680, fill: t.soft })]);
       right = Math.max(right, x + 58);
     }
     if (subs[i]) {
@@ -267,7 +267,7 @@ function sequence(scene, lines, headline, problems) {
   const iconic = cast.some((p) => p.icon) || cast.every((p) => guessIcon(p.label));
   for (const p of cast) {
     if (iconic) p.icon ||= guessIcon(p.label) || 'box';
-    p.m = wrap(p.label, { max: 140, size: 15, weight: 800, lines: 2 });
+    p.m = wrap(p.label, { max: 140, size: 15, weight: 680, lines: 2 });
     p.w = Math.max(104, p.m.w + (iconic ? 62 : 36));
   }
   const top = Math.max(...cast.map((p) => p.m.h)) + 26;
@@ -276,13 +276,13 @@ function sequence(scene, lines, headline, problems) {
   for (const a of acts) {
     if (a.kind === 'part') continue;
     if (a.kind !== 'say') {
-      a.m = wrap(a.label, { max: 180, size: 13.5, weight: 650, lines: 4 });
+      a.m = wrap(a.label, { max: 180, size: 13.5, weight: 560, lines: 4 });
       const room = a.kind === 'note' ? a.m.w / 2 + 40 : a.m.w + 68;
       if (a.from.i < cast.length - 1) need2[a.from.i] = Math.max(need2[a.from.i], room + 14);
       continue;
     }
     const span = Math.abs(a.from.i - a.to.i), lo = Math.min(a.from.i, a.to.i);
-    a.m = wrap(a.label, { max: Math.max(190, span * 180), size: 14, weight: 700, lines: 3 });
+    a.m = wrap(a.label, { max: Math.max(190, span * 180), size: 14, weight: 600, lines: 3 });
     for (let i = lo; i < lo + span; i++) need2[i] = Math.max(need2[i], (a.m.w + 40) / span);
   }
   cast[0].x = cast[0].w / 2;
@@ -293,7 +293,7 @@ function sequence(scene, lines, headline, problems) {
     if (a.kind === 'part') {
       y += 6;
       const at = y + 11, label = a.label;
-      later.push(() => scene.item(`p:${i}`, { x: 0, y: at }, [path(`M0 0H${w.toFixed(1)}`, { stroke: t.axis, sw: 1.4, dash: '1 5' }), ...(label ? [rect(w / 2 - widthOf(label, 13, 800) / 2 - 12, -12, widthOf(label, 13, 800) + 24, 24, 12, { fill: t.card, stroke: t.line, sw: 1.2 }), text(label, w / 2, 0, 13, { b: 800, fill: t.soft })] : [])]));
+      later.push(() => scene.item(`p:${i}`, { x: 0, y: at }, [path(`M0 0H${w.toFixed(1)}`, { stroke: t.axis, sw: 1.4, dash: '1 5' }), ...(label ? [rect(w / 2 - widthOf(label, 13, 680) / 2 - 12, -12, widthOf(label, 13, 680) + 24, 24, 12, { fill: t.card, stroke: t.line, sw: 1.2 }), text(label, w / 2, 0, 13, { b: 680, fill: t.soft })] : [])]));
       y += 34;
       return;
     }

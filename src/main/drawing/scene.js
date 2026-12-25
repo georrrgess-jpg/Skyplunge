@@ -12,7 +12,7 @@
 const { wrap, widthOf } = require('./text');
 
 const f = (n) => (Number.isFinite(n) ? Number(n.toFixed(2)) : 0);
-const FONT = "Nunito, 'Segoe UI', sans-serif", MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
+const FONT = "Onest, 'Segoe UI', sans-serif", MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 
 class Scene {
   constructor(theme, prefix = '') {
@@ -81,7 +81,7 @@ const rect = (x, y, w, h, r, set) => ({ t: 'rect', x: f(x), y: f(y), w: f(Math.m
 const path = (d, set) => ({ t: 'path', d, fill: 'none', ...set });
 const circle = (x, y, r, set) => ({ t: 'circle', x: f(x), y: f(y), r: f(r), ...set });
 /** One line of words; y is its middle. */
-const text = (v, x, y, s, set = {}) => ({ t: 'text', v: String(v), x: f(x), y: f(y + s * 0.352), s, b: 700, a: 'middle', ...set });
+const text = (v, x, y, s, set = {}) => ({ t: 'text', v: String(v), x: f(x), y: f(y + s * 0.352), s, b: 600, a: 'middle', ...set });
 /** Several lines around a middle, from wrap(). */
 const words = (block, x, y, set = {}) => {
   const { lines, size, weight, lead } = block, step = size * lead;
@@ -99,7 +99,7 @@ function shape(e) {
   if (e.t === 'circle') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}"${paint}/>`;
   if (e.t === 'path') return `<path d="${e.d}"${paint}${e.stroke ? ' stroke-linecap="round" stroke-linejoin="round"' : ''}${e.k ? ` transform="translate(${e.k[0]} ${e.k[1]}) scale(${e.k[2]})"` : ''}/>`;
   if (e.t === 'image') return `<image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" href="${esc(e.href)}" preserveAspectRatio="xMidYMid meet"/>`;
-  return `<text x="${e.x}" y="${e.y}" font-size="${e.s}" font-weight="${e.b}" text-anchor="${e.a}"${e.mono ? ` font-family="${MONO}"` : ''}${paint}>${esc(e.v)}</text>`;
+  return `<text x="${e.x}" y="${e.y}" font-size="${e.s}" font-weight="${e.b}" text-anchor="${e.a}"${e.mono ? ` font-family="${MONO}"` : e.s >= 20 ? ' letter-spacing="-0.02em"' : ''}${paint}>${esc(e.v)}</text>`;
 }
 
 function toSvg({ w, h, paper, items, fills = {}, title = '' }) {
