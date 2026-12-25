@@ -23,7 +23,7 @@ const re = (s) => new RegExp(`^${s}$`, 'iu');
 
 const ON = [
   re('what(?:\'s| is) on(?: for)?(?: (.+))?'),
-  re(`(?:what(?:'s| is)|tell me what(?:'s| is)|check|read me|tell me) (?:on |in )?(?:my|the) ${AGENDA}(?: (?:looking )?like)?(?: (?:for|on))?(?: (.+))?`),
+  re(`(?:what(?:'s| is)|tell me what(?:'s| is)|check|read me|tell me|show me) (?:on |in )?(?:my|the) ${AGENDA}(?: (?:looking )?like)?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:what|which|what ${MEETING}|which ${MEETING}|how many ${MEETING}) (?:do i have|have i got)(?: (?:on|planned|scheduled|coming up))?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)|anything(?= (?:on|in) my ${AGENDA}))(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? ((?!my ).+)`),
   re(`(?:how|what)(?: does| will|'s| is) (today|tomorrow|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?`),

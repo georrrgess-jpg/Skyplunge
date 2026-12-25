@@ -110,7 +110,7 @@ function wish(t, knows = () => false) {
   }
   return null;
 }
-const SOME = /^(?:(?:play|put on|have|stick on)(?: me)? (?:some |a bit of |a little )?(?:music|tunes|songs)|(?:put|stick|have|get) (?:some |a bit of )?(?:music|tunes)(?: back)? on|(?:i want to |i(?:'d| would) like to )?listen to (?:some |a bit of )?music)(?: (?:in the background|for me|please|now))*$/i;
+const SOME = /^(?:(?:play|put on|have|stick on)(?: me)? (?:some |a bit of |a little )?(?:music|tunes|songs)|(?:put|stick|have|get|turn|switch) (?:the |some |a bit of )?(?:music|tunes)(?: back)? on|(?:turn|switch) on (?:the |some )?(?:music|tunes)|(?:i want to |i(?:'d| would) like to )?listen to (?:some |a bit of )?music)(?: (?:in the background|for me|please|now))*$/i;
 // "Play Taylor Swift", "put on some Ed Sheeran". Games, shows and much else are played too, so a bare name
 // counts only when it is a well-known singer's, or when they say "play some" or "on Spotify". The rest is for the model.
 const ANYONE = /^(?:play(?: me)?( some)? (.{2,40}?)|put on (?:some )?(.{2,40}?)|(?:put|stick) (?:some |on )?(.{2,40}?)(?: on)?)( (?:on|in) spotify)?$/i;
