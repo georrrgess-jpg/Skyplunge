@@ -19,7 +19,7 @@ function flat(text) {
 const PURE = /^[\d\s.+\-*/^()%]+$/;
 /** The value of a sum without letters, or null. "sqrt" is known, and a mixed number "1 1/2" is read as one. */
 function value(text) {
-  const s = flat(text).replace(/^\+/, '').replace(/(?<![\d./*^])(\d+) (\d+)\/(\d+)(?![\d.])/g, '($1+$2/$3)');
+  const s = flat(text).replace(/^\+/, '').replace(/(?<![\d./*^])(\d+) (\d+)\/(\d+)(?![\d.])/g, '($1+$2/$3)').replace(/π/g, 'pi').replace(/([\d)])\s*(?=pi|sqrt)/g, '$1*');
   if (!s || !/\d/.test(s) || !PURE.test(s.replace(/sqrt|pi|π/g, ''))) return null;
   try {
     return compile(s, []).run({});
@@ -88,19 +88,32 @@ function unitOf(text) {
   return { kind: [...parts].filter(([, n]) => n).sort().map(([u, n]) => `${u}${n}`).join('*').replace(/^l1$/, 'l'), times };
 }
 
+/**
+ * The number that a text begins with, the way it is written in other countries: "12,5", "-3,14159", "1.234,50" and "60 000".
+ * "12,345" may be either; it is read as thousands. @param comma it is the other reading that is wanted
+ */
+function western(text, comma = false) {
+  return text.replace(/^([-−]?\s*)(\d[\d.,\u00a0\u202f ]*\d)(?![\d/^])/, (all, sign, n) => {
+    if (/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(n)) n = n.replace(/[ \u00a0\u202f]/g, '');
+    if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(n)) n = n.replace(/\./g, '').replace(',', '.');
+    else if (/^\d+,\d+$/.test(n) && (comma || !/^[1-9]\d{0,2},\d{3}$/.test(n))) n = n.replace(',', '.');
+    return sign + n;
+  });
+}
+const TWOFOLD = /^\D{0,3}[1-9]\d{0,2},\d{3}(?!\d|[.,]\d)/;
+
 /** "about 12.5 m/s", "-3", "3/4", "1.2 × 10^3 kg", "five kilometres" as { n, unit: words }, or null when it is no number. */
-function numberIn(text) {
+function numberIn(text, { comma = false } = {}) {
   let s = String(text ?? '').replace(/[’‘]/g, "'").trim().replace(/^(?:(?:um+|so|well|i think|i got|i get|i'd say|maybe|it'?s|it is|is it|that'?s|the answer(?: is)?|answer|about|around|roughly|approximately|equals?|=|≈|~|\w{1,2}\s*=)[\s:,]*)+/i, '').replace(/[.?!\s]+$/, '');
   const money = /^(-?)\s*([$€£])\s*(?=\d)/.exec(s);
   if (money && !/\$$/.test(s)) s = `${money[1]}${s.slice(money[0].length)} ${money[2]}`;
-  s = flat(s.replace(/^(?:minus|negative) /i, '-'));
-  if (!/\d/.test(s)) s = inDigits(split(s.toLowerCase().replace(/ point /g, ' . '))).join(' ').replace(/(\d) \. ([\d ]+)/, (_, a, b) => `${a}.${b.replace(/ /g, '')}`);
+  s = flat(western(s.replace(/^(?:minus|negative) /i, '-'), comma).replace(/(\d)\s*[x×]\s*(?=10\b)/gi, '$1*').replace(/(\d)e([+-]?\d{1,3})(?![\w.])/gi, '$1*10^($2)'));
+  if (!/\d/.test(s)) s = (/^[-−]/.test(s) ? '-' : '') + inDigits(split(s.toLowerCase().replace(/ point /g, ' . '))).join(' ').replace(/(\d) \. ([\d ]+)/, (_, a, b) => `${a}.${b.replace(/ /g, '')}`);
   const m = /^(-?\s*(?:\d+ \d+\/\d+|\d[\d\s.,]*|\.\d+|\(|sqrt)[\d\s.+\-*/^()]*|-?\(.*?\)[\d\s.+\-*/^()]*)([^\d]*.*)$/.exec(s);
   if (!m) return null;
   let sum = m[1].trim(), unit = m[2].trim();
   if (sum.startsWith('sqrt') || sum === '(') (sum = s), (unit = '');
   if (/[*/^]$/.test(sum)) (unit = sum.slice(-1) + unit), (sum = sum.slice(0, -1));
-  if (/^\d+,\d{1,2}$/.test(sum)) sum = sum.replace(',', '.'); // 12,5
   const n = value(sum.replace(/,/g, ''));
   return n === null ? null : { n, unit };
 }
@@ -114,9 +127,13 @@ const written = (n, want, text) => shown(flat(text)) > 1 && !Number.isInteger(wa
  * @returns { state: 'right' | 'almost' | 'wrong' | null: cannot be told, say: what is off, in words }
  */
 function compare(q, text) {
-  const got = numberIn(text);
+  const one = compared(q, text, numberIn(text));
+  // "12,345" is twelve and a bit to some.
+  return one.state !== 'right' && TWOFOLD.test(String(text).trim()) && compared(q, text, numberIn(text, { comma: true })).state === 'right' ? { state: 'right', say: '' } : one;
+}
+function compared(q, text, got) {
   if (!got) return { state: null, say: '' };
-  const want = q.unit ? unitOf(q.unit) : { kind: '', times: 1 }, mine = unitOf(got.unit), wide = q.tolerance ?? (Number.isInteger(q.value) && Math.abs(q.value) < 1000 ? 0.0005 : 0.01);
+  const want = q.unit ? unitOf(q.unit) : { kind: '', times: 1 }, mine = got.unit && unitOf(got.unit)?.kind === 'deg1' && /^[cf]°1$/.test(want?.kind) ? want : unitOf(got.unit), wide = q.tolerance ?? (Number.isInteger(q.value) && Math.abs(q.value) < 1000 ? 0.0005 : 0.01);
   if (got.unit && (!mine || !want)) {
     const same = String(got.unit).toLowerCase().replace(/s$/, '') === String(q.unit).toLowerCase().replace(/s$/, '');
     if (q.unit ? !same : !near(got.n, q.value, wide)) return { state: null, say: '' };
@@ -160,20 +177,30 @@ function sameFormula(a, b) {
 }
 /** "x = 2 or x = 3" and "3, 2" as numbers, or null. */
 function several(text) {
-  const parts = String(text ?? '').replace(/[{}$]/g, ' ').split(/,(?!\d{3}(?!\d))|;|\bor\b|\band\b|∨/i).map((p) => p.trim()).filter(Boolean);
+  let s = String(text ?? '').replace(/[{}$]/g, ' ').replace(/\\pm|\+\s*\/?\s*[-−]/g, '±');
+  if (/;|\bor\b|\band\b|∨/i.test(s)) s = s.replace(/(\d),(?=\d)(?!\d{3}(?!\d))/g, '$1.'); // "1,5 or 2": what parts them is something else
+  const parts = s.split(/,(?!\d{3}(?!\d))|;|\bor\b|\band\b|∨/i).flatMap((p) => (/^[^±]*±[^±]*$/.test(p) ? [p.replace('±', '+'), p.replace('±', '-')] : [p])).map((p) => p.trim().replace(/^((?:[a-z]\w?\s*=)?\s*)\+/i, '$1')).filter(Boolean);
   const all = parts.map((p) => value(p.replace(/^\s*[a-z](?:_?\d|[₀-₉])?\s*=\s*/i, '')));
   return parts.length > 1 && all.every((n) => n !== null) ? all.sort((a, b) => a - b) : null;
 }
+/** "Four" and "minus two" in digits. */
+function inWords(text) {
+  const m = /^\s*(?:[a-z]\s*=\s*)?(minus |negative )?([a-z][a-z -]+)$/i.exec(text), n = m ? inDigits(split(m[2].toLowerCase())) : [];
+  return n.length === 1 && /^\d+$/.test(n[0]) ? `${m[1] ? '-' : ''}${n[0]}` : text;
+}
 /** Whether an answer such as "x = 4", "3x² + 2" or "2 and 3" is the one of the key. @returns true, false, or null when it cannot be told */
 function sameAnswer(said, key) {
-  const b = several(key);
-  if (!b && /^\s*(?:[a-z]\s*=\s*)?-?\d+,\d{1,2}\s*$/i.test(said)) said = said.replace(',', '.'); // 0,5
+  const decimal = (t) => (/^\s*\$?\s*(?:[a-z]\s*=\s*)?[-−]?\d+,(?!\d{3}\s*\$?\s*$)\d+\s*\$?\s*$/i.test(t) ? t.replace(',', '.') : t); // 0,5
+  const only = decimal(String(key ?? '')), b = only === String(key ?? '') ? several(key) : null;
+  key = only;
+  if (!b) said = decimal(String(said ?? ''));
+  if (!/\d/.test(said)) said = inWords(said);
   const a = several(said);
   if (a || b) return a && b ? a.length === b.length && a.every((n, i) => near(n, b[i], 0.005)) : null;
   const own = (t) => /^\s*\$?\s*([a-z])\s*=/i.exec(t)?.[1]?.toLowerCase(), [m, k] = [own(said), own(key)];
   if (m && k && m !== k) return null;
   const n = value(bare(said)), w = value(bare(key));
-  if (n !== null && w !== null) return near(n, w, Number.isInteger(w) ? 1e-6 : 0.006) || written(n, w, said);
+  if (n !== null && w !== null) return near(n, w, Number.isInteger(w) ? 1e-6 : 0.006) || written(n, w, said) || (/^\D*\d{1,3}\.\d{3}\D*$/.test(said) && near(n * 1000, w, 1e-9) ? null : false); // "1.000" is a thousand to some
   const formula = (t) => isFormula(t) || /^\$?[a-z]{1,4}\$?$/i.test(String(t).trim());
   if (!formula(said) || !formula(key) || !(isFormula(said) || isFormula(key))) return null;
   return sameFormula(said, key);

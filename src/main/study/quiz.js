@@ -266,7 +266,7 @@ class Quiz extends EventEmitter {
   explain() {
     const { last } = this.now;
     if (!last) return `Answer first, then I’ll tell you. ${this.line}`;
-    return last.from ? `Your notes say: ${end(last.from)}\n${this.line}` : `This card has no notes with it.\n${this.line}`;
+    return last.from ? `${last.general ? 'In short' : 'Your notes say'}: ${end(last.from)}\n${this.line}` : `This card has no notes with it.\n${this.line}`;
   }
   /** "Ask me the hard ones", "only the history ones": what is left becomes that. */
   only(pick) {
@@ -331,7 +331,7 @@ class Quiz extends EventEmitter {
     now?.ends.abort();
     this.now = null;
     this.ended = now;
-    this.result = now && { name: now.name, whole, text: '', way: now.way, decks: now.list.map((d) => d.id), ...this.counts(now) };
+    this.result = now && { at: Date.now(), name: now.name, whole, text: '', way: now.way, decks: now.list.map((d) => d.id), ...this.counts(now) };
     return this.result;
   }
   stop() {

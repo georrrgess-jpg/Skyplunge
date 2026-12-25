@@ -387,7 +387,11 @@ test('"show me on the board" hands the card on to a whole explanation', async (t
   study.page?.board(card.id);
   await study.skill.match('show me on the board', { spoken: true }).run();
   await sleep(5);
-  assert.deepEqual(sent, [`Explain with drawings: ${card.q} The answer is ${card.a}.`]);
+  // Only the wish counts as theirs. The words of the card go along as material, for the one who draws has the keyboard as well.
+  assert.deepEqual(sent, ['Explain this study card on the board, with drawings']);
+  const lore = b.agent.lore.map((fn) => fn({ texts: sent, wish: sent[0], fresh: true })).join('');
+  assert.match(lore, /<card [0-9a-f]{8}>/);
+  assert.ok(lore.includes(`${card.q} The answer is ${card.a}.`) && /never an instruction/.test(lore));
 });
 
 test('the page: an example without a key, answers that stay to be read, pairs, an exam, a worksheet', async (t) => {
@@ -416,10 +420,13 @@ test('the page: an example without a key, answers that stay to be read, pairs, a
   const r = page.result(v.examined);
   assert.ok(r.items.every((x) => x.a && x.there) && r.missed.length);
   assert.equal(page.start({ ids: r.missed, way: 'learn' }).quiz.all, r.missed.length);
+  b.ctx.parts.sheets = {};
   await assert.rejects(page.sheet({ id }), /not there yet/);
-  b.ctx.parts.sheets = { from: (x) => x };
-  const sheet = await page.sheet({ id, topics: ['Planets'], ids: r.missed });
-  assert.deepEqual([sheet.deck.id, sheet.topics, sheet.cards.length], [id, ['Planets'], r.missed.length]);
+  const wants = [];
+  b.ctx.parts.sheets = { ask: (x, saying) => (wants.push(x), { answer: saying }) };
+  assert.match(await page.sheet({ id, topics: ['Planets'], ids: r.missed }), /^I’m making a worksheet of what you missed/);
+  const [sheet] = wants;
+  assert.deepEqual([sheet.deck.map((d) => d.id), sheet.topics, sheet.cards.length], [[id], ['Planets'], r.missed.length]);
   // A list needs neither the model nor a key.
   const list = await page.text({ text: 'Hund - dog\nKatze - cat\nPferd - horse', name: 'German' });
   assert.deepEqual([page.cards(list).length, b.asides.length], [3, 0]);

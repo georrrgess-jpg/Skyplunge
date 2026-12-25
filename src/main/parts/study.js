@@ -7,7 +7,7 @@ const path = require('path');
 const { Decks } = require('../study/store');
 const { Quiz, many, near } = require('../study/quiz');
 const { make, fromTopic } = require('../study/maker');
-const { understand, during, examining, wayIn, topicIn } = require('../study/phrases');
+const { understand, during, examining, wayIn, topicIn, aside, missed } = require('../study/phrases');
 const { startOf, mastery, stages, strength } = require('../study/schedule');
 const { Exam, score, told: toldExam } = require('../study/exam');
 const { Pairs, pairIn } = require('../study/pairs');
@@ -18,8 +18,10 @@ const { explain, told: toldWhy, forBoard } = require('../study/explain');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 const { plan } = require('../local');
 const turnOf = require('../learn/turn');
+const onBoard = require('../learn/board');
 
 const IDLE_MS = 10 * 60e3; // without an answer for so long, what is said is for others again
+const LATELY_MS = 30 * 60e3; // so long "what did I get wrong?" is about the last round
 const LOOK_MS = 5 * 60e3; // how often he looks whether a reminder is due
 const HEAT = 84; // days of the calendar on the page
 const PAGE_FIRST = 'Open “Study” in my window to add notes, copy a text and say “quiz me on what I copied”, or name a topic: “make cards about the French Revolution”.';
@@ -220,7 +222,7 @@ module.exports = (ctx) => {
       case 'drop': return async () => (exam.drop(), told('Okay, the exam is off. Nothing of it counts.'));
       case 'help': return async () => told('No help in an exam. We go through all of it at the end.');
     }
-    if (!exam.chooses(text, spoken) && (/choice|truefalse/.test(exam.item.way) || forOthers(text))) return null;
+    if (!exam.chooses(text, spoken) && (/choice|truefalse/.test(exam.item.way) || aside(text) || forOthers(text))) return null;
     return async () => {
       exam.reply(text, { spoken });
       return i + 1 < items.length ? step(i + 1) : told(lastOne());
@@ -268,18 +270,19 @@ module.exports = (ctx) => {
   }
   /** The card they speak of: the one before, or the one whose back they see. */
   const spokenOf = () => (quiz.now?.flipped || !quiz.now?.last ? (quiz.now?.flipped ? quiz.card : null) : decks.card(quiz.now.last.id)?.card);
+  const AGAIN = /\b(?:again|simpler|simply|differently|better|another|other|once more)\b/i;
   async function explained(text) {
     const card = spokenOf();
     if (!card || /\bnotes?\b|\bfrom\b|\bsay\b/i.test(text) || (!card.why && !settings.key())) return quiz.explain();
     const { now } = quiz;
     now.at = Date.now();
-    const why = await whyOf(card.id).then(toldWhy, () => '');
+    const why = await whyOf(card.id, { again: !!card.why && AGAIN.test(text) }).then(toldWhy, () => '');
     if (quiz.now !== now) return why;
     now.at = Date.now();
     return why ? `${why}\n${now.flipped ? 'Did you know it?' : quiz.line}` : quiz.explain();
   }
   /** All of it with drawings, on the board. */
-  const toBoard = (card) => void setTimeout(() => talk.submit(forBoard(card)));
+  const toBoard = (card) => void setTimeout(() => onBoard(ctx, 'Explain this study card on the board, with drawings', 'card', forBoard(card)));
 
   /** On with the cards of a deck that something came in between of. */
   function theRest(name) {
@@ -319,6 +322,8 @@ module.exports = (ctx) => {
   }
 
   async function follow(act, text = '') {
+    // On a card they have not answered yet, not understanding it calls for a nudge.
+    if (act === 'lost') return spokenOf() && quiz.now.last?.mark !== 'right' ? explained('again') : quiz.hint();
     if (act === 'explain') return explained(text);
     if (act === 'board') {
       const card = spokenOf();
@@ -329,31 +334,48 @@ module.exports = (ctx) => {
     if (act === 'blank' && !quiz.now.flipped && quiz.posed?.way === 'flip' && !/know|idea|clue|remember|forg/i.test(text)) return quiz.flip(); // "show me the answer"
     return act === 'hard' || act === 'easy' ? quiz.only(act) : quiz[act]();
   }
+  /** What it means for the quiz. A few of these words may be the very answer: "deeper", "slower", "go on". */
+  function steers(text, spoken) {
+    const act = during(text) || (/^\W*slower\W*$/i.test(text) ? 'repeat' : '');
+    return ['repeat', 'explain', 'skip'].includes(act) && !quiz.now.unsure && !quiz.now.flipped && quiz.reads(text, spoken) === 'right' ? '' : act;
+  }
   const SETTLES = /^(?:yes|yeah|yep|yup|no|nope|not yet|almost|nearly|i did|i didn['’]?t|right|wrong|not really|kind of|half|(?:i )?(?:knew|know|had|got) (?:it|that|this)|(?:i )?(?:forgot|missed))\b/i;
   const does = (run, care = 'soon') => ({ care, run: () => run().catch((e) => told(e.message)) });
+  /** What they did not know in the round or the exam that is just over. */
+  function missedLately(now = Date.now()) {
+    const last = Math.max(quiz.going ? 0 : quiz.result?.at || 0, exam.going ? 0 : exam.result()?.at || 0);
+    if (!last || now - last > LATELY_MS) return null;
+    const r = exam.result(), of = r?.at === last ? r.missed : quiz.result.missed, list = of.map((id) => decks.card(id)?.card).filter(Boolean);
+    return { at: last, text: list.length ? `You missed ${list.length}. ${list.slice(0, 3).map((c) => `${end(c.q)} ${end(cap(c.a))}`).join('\n')}${list.length > 3 ? '\nThe others are on the page.' : ''}` : 'Nothing. You had all of them.' };
+  }
   const skill = {
     order: 9, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
-    match(text, { wasAsked = false, spoken = false } = {}) {
+    match(text, about = {}) {
+      const { wasAsked = false, spoken = false } = about;
       if (wasAsked) return null;
-      const said = understand(text, local);
-      if (exam.going && !quiz.going && Date.now() - exam.now.at < IDLE_MS) {
+      const said = understand(text, local), others = (exam.going || quiz.going || pairs.going) && turn.later('study', text, about);
+      if (missed(text) && !quiz.going && !exam.going) {
+        const over = missedLately();
+        return over && !turn.later('studied', text, about) ? does(async () => told(over.text)) : null;
+      }
+      if (exam.going && !quiz.going && !others && Date.now() - exam.now.at < IDLE_MS) {
         const run = inExam(text, spoken);
         if (run) return does(run, 'certain');
       }
-      const pair = pairs.going && pairIn(text);
+      const pair = pairs.going && !others && pairIn(text);
       if (pair) return does(async () => {
         const { ok, over } = pairs.match(pair.q, pair.a);
         return told(over ? pairsOver() : ok ? 'Right.' : 'Not those two.');
       });
       const another = said && (said.act !== 'quiz' || said.sure) && !during(text) && !(said.way && (!said.name || quiz.now?.list.some((d) => d === decks.named(said.name)))); // "quiz me on history", in the middle of biology
-      if (quiz.going && !another && Date.now() - quiz.now.at < IDLE_MS) {
+      if (quiz.going && !another && !others && Date.now() - quiz.now.at < IDLE_MS) {
         if (quiz.now.held) return forOthers(text) && !during(text) ? null : does(async () => { // the page still shows the one before
           quiz.now.held = false;
           const act = during(text);
           return told(act && act !== 'skip' ? act === 'stop' ? quiz.finish() : await follow(act, text) : quiz.line);
         });
         if (quiz.chooses(text, spoken) && !quiz.now.asking) return does(async () => told(await quiz.answer(text, { spoken })), 'certain'); // "the last one" is one of the answers here
-        const act = during(text), way = !act && wayIn(text);
+        const act = steers(text, spoken), way = !act && wayIn(text);
         if (way) return does(async () => way.way === 'pairs' ? startQuiz({ way: 'pairs' }) : told(quiz.switch(way.way)));
         const topic = !act && !quiz.now.asking && !quiz.now.unsure && quiz.reads(text, spoken) !== 'right' && topicIn(text);
         if (topic && quiz.now.list.some((d) => d.cards.some((c) => near(c.topic, topic)))) return does(async () => told(quiz.only(topic)));
@@ -363,7 +385,7 @@ module.exports = (ctx) => {
         const open = quiz.now.unsure || quiz.now.flipped;
         if (act && !(open && act === 'mine')) return does(async () => told(await follow(act, text)));
         if (open && SETTLES.test(text.trim())) return does(async () => told(quiz.settle(text.replace(/’/g, "'"))));
-        if (!text.trim() || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
+        if (!text.trim() || aside(text) || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
         return does(async () => {
           const reply = await quiz.answer(text, { spoken });
           return reply === null ? null : reply ? told(reply) : true; // null: it was no answer at all, so somebody else has it
@@ -390,6 +412,9 @@ module.exports = (ctx) => {
     },
   };
   talk.use(skill);
+  const turn = turnOf(agent), touched = () => (quiz.going ? quiz.now.at : exam.going ? exam.now.at : 0);
+  turn.add('study', { at: () => (Date.now() - touched() < IDLE_MS ? touched() : 0), takes: (text, about) => !(understand(text, local)?.act === 'make') && !!skill.match(text, about) });
+  turn.add('studied', { at: () => missedLately()?.at || 0, takes: missed });
   talk.on('stopped', () => {
     making?.stop.abort();
     if (quiz.going && talk.active) talk.emit('caption', { kind: 'done', text: quiz.finish(), voice: '', by: null }); // read, not heard: they want quiet

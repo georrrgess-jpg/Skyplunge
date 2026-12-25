@@ -13,13 +13,14 @@ const { understand, within, teaching: heard, ending } = require('../study-guides
 const paper = require('../study-guides/paper');
 const { plan } = require('../local');
 const turnOf = require('../learn/turn');
+const onBoard = require('../learn/board');
 
 const LATELY_MS = 5 * 60e3; // so long after reading aloud, "next" is still about the guide
 const IDLE_MS = 10 * 60e3; // so long he waits while they explain
 const WAIT_MS = 25e3; // after so long a silence he asks whether that was all
 const TYPED = 14; // words: an explanation that is typed in one go is a whole one
 const NOTED = new Set(['notes', 'deck']);
-const FOR_OTHERS = /^(?:(?:hey|ok|okay|please|bob|can you|could you|would you|will you)[ ,]+)*(?:open|close|play|pause|turn|set|write|send|type|click|press|search|google|find|show|tell me|give|translate|summari[sz]e|remind|call|text|e-?mail|message|start|launch|switch|mute|delete|rename|draw|make|create|read|scroll|copy|paste|cancel|order|buy|book|schedule|what|who|when|where|how|which|is|are|do|does|did|can|will)\b/i;
+const FOR_OTHERS = /^(?:(?:hey|ok|okay|please|bob|can you|could you|would you|will you)[ ,]+)*(?:open|close|play|pause|turn|stop|next|previous|skip|take|put|add|print|check|volume|louder|quieter|save|snooze|set|write|send|type|click|press|search|google|find|show|tell me|give|translate|summari[sz]e|remind|call|text|e-?mail|message|start|launch|switch|mute|delete|rename|draw|make|create|read|scroll|copy|paste|cancel|order|buy|book|schedule|what|who|when|where|how|which|is|are|do|does|did|can|will)\b/i;
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -268,7 +269,7 @@ module.exports = (ctx) => {
   function board(guide, part) {
     if (agent.running) throw new Error('I’m busy just now. Try again when I’m done.');
     const points = part.points.slice(0, 4).join('; ');
-    talk.submit(`Explain “${part.title}” from ${guide.title} on the board, with drawings, step by step${points ? `, so that these become clear: ${points}` : ''}`);
+    onBoard(ctx, 'Explain this part of my study guide on the board, with drawings, step by step', 'part', `“${part.title}” from ${guide.title}${points ? `, so that these become clear: ${points}` : ''}`);
   }
 
   // --- on paper --------------------------------------------------------------------------------------

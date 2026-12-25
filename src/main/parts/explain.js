@@ -591,7 +591,8 @@ module.exports = (ctx) => {
       if (!about() || !itsTurn()) return null;
       const word = wordOf(text);
       if (word) return says(`${word.of.charAt(0).toUpperCase()}${word.of.slice(1)}: ${word.text.replace(/([^.!?…])$/, '$1.')}`);
-      const got = tour.over && tour.check?.got[tour.check.k], open = waits();
+      const lately = Date.now() - (tour.heardAt || 0) < 10 * 60e3; // later on a "B" is about something else
+      const got = tour.over && lately && tour.check?.got[tour.check.k], open = lately ? waits() : null;
       if (['unsure', 'almost'].includes(got?.state)) {
         const mine = /^(?:(?:i (?:had|got) (?:it|that)|that's what i (?:said|meant)|(?:count (?:it|that) (?:as )?)?(?:right|correct)|yes i had it)|(no|not (?:yet|really|quite)|i didn't|wrong|count (?:it|that) (?:as )?wrong))$/.exec(plain(text) || String(text).toLowerCase().trim());
         if (mine) return says(() => judged(!mine[1]));
@@ -642,6 +643,8 @@ module.exports = (ctx) => {
     begin, add, finish, act,
     writing: () => !!tour?.writing,
     now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
+    /** Something else for the board: the wish as they see it, and what it is about for the one who draws. */
+    about: (text, brief) => more.send(text, brief),
     /** From the shelf: plays it again. */
     reopen(source) {
       const [head, ...lines] = String(source).split('\n');

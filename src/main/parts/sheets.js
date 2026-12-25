@@ -14,6 +14,8 @@ const { keyOf, TYPES } = require('../sheets/check');
 const { example } = require('../sheets/example');
 const paper = require('../sheets/paper');
 const turnOf = require('../learn/turn');
+const onBoard = require('../learn/board');
+const { missed } = require('../study/phrases');
 const { docx } = require('../sheets/word');
 
 const LONG = 20 * 60e3, SHORT = 4 * 60e3; // so long after the last work on a sheet "next question" and a mere "why?" are still about it
@@ -223,7 +225,7 @@ module.exports = (ctx) => {
     const w = coach.work(q);
     if (coach.quiet()) return coach.hush(q);
     w.seen = true;
-    talk.submit(`Explain on the board, step by step, how to solve this question from my worksheet, so that I understand it: ${plain(q.q).replace(/_{3,}/g, '…').slice(0, 700)}${q.choices ? ` (${q.choices.map(plain).join('; ')})` : ''}`);
+    onBoard(ctx, 'Explain on the board, step by step, how to solve this question from my worksheet, so that I understand it', 'question', `${plain(q.q).replace(/_{3,}/g, '…').slice(0, 700)}${q.choices ? ` (${q.choices.map(plain).join('; ')})` : ''}`);
     return null;
   }
   /** @returns { text } or null */
@@ -250,7 +252,8 @@ module.exports = (ctx) => {
       }
       case 'paper': return home.open('sheets'), home.tell('sheets', { show: 'paper' }), { text: 'Here is the whole sheet.' };
       case 'stop': return coach.leave(), { text: 'Okay. Your answers are saved, and we can go on whenever you like.' };
-      case 'mine': return coach.claim('', 'yes');
+      case 'mine': return blank(coach.q, coach.work().a) ? { text: 'There is no answer yet that could count. Say it or write it first.' } : coach.claim('', 'yes');
+      case 'asks': return coach.ask(cap(words));
       case 'helpon': return coach.help(true), { text: 'Okay, I help from now on.' };
       case 'harder': return coach.similar('', { harder: true });
       case 'similar': return coach.similar();
@@ -282,11 +285,18 @@ module.exports = (ctx) => {
     if (d && (near || !LOOSE.has(d.act))) {
       if (d.act === 'try' && !answers(d.words)) return null;
       if (d.act === 'hint' && coach.now.asking) return run(() => ({ text: 'One moment.' }));
-      return run(() => does(d.act, d), d.act === 'stop' ? 'now' : 'soon');
+      return run(() => does(d.act, { words: text, ...d }), d.act === 'stop' ? 'now' : 'soon');
     }
     // A bare answer, right after the question was read or while they look at it: only one that is right, or a letter.
     if (!d && (sheets.now() - asked < READ_MS || seen()) && text.trim().split(/\s+/).length < 8 && answers(text.trim().replace(/[.!?]+$/, ''), { bare: true })) return run(() => coach.tried(text), 'certain');
     return null;
+  }
+  /** What is wrong on the sheet so far. An empty question is not wrong. */
+  function wrongOnes() {
+    const s = coach.sheet, list = s.questions.flatMap((q, i) => (['wrong', 'almost'].includes(s.work[q.id]?.mark?.state) ? [{ q, no: q.number || i + 1 }] : [])), looked = s.questions.some((q) => s.work[q.id]?.mark);
+    if (!looked) return 'I haven’t looked at your answers yet. Say “hand it in”, and I mark all of it.';
+    if (!list.length) return 'Nothing so far. Everything I have looked at is right.';
+    return `${list.length === 1 ? `Question ${list[0].no}` : `${many(list.length, 'question')}: ${list.map((x) => x.no).join(', ')}`}. ${s.done ? 'What is right stands beside each of them.' : `Say “go to question ${list[0].no}” to try again.`}`;
   }
   const nearest = () => (coach.sheet && (seen() || sheets.now() - coach.now.at < LONG) ? coach.sheet : made && sheets.now() - made.at < FRESH_MS && sheets.get(made.sheet.id) ? made.sheet : null);
 
@@ -326,6 +336,7 @@ module.exports = (ctx) => {
       if (about.wasAsked) return null;
       const said = understand(text);
       if ((!said || said.bare) && turn.later('sheet', text, about)) return null;
+      if (coach.sheet && missed(text) && (seen() || sheets.now() - coach.now.at < LONG)) return run(() => ({ text: wrongOnes() }));
       if (!said || (said.bare && !nearest())) return follow(text);
       if (said.bare && said.act === 'more') { // "a similar one" is a question while one works on a sheet
         const one = follow(text);
@@ -364,7 +375,7 @@ module.exports = (ctx) => {
   };
   talk.use(skill);
   const turn = turnOf(agent);
-  turn.add('sheet', { at: () => (coach.sheet ? coach.now.at : 0), takes: (text) => !!follow(text) || (understand(text)?.bare && !!nearest()) });
+  turn.add('sheet', { at: () => (coach.sheet ? coach.now.at : 0), takes: (text) => missed(text) || !!follow(text) || (understand(text)?.bare && !!nearest()) });
   talk.on('stopped', () => {
     making?.stop.abort();
     coach.stop();
