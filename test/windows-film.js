@@ -2,6 +2,7 @@
 // How long he waits on a real screen: with a film playing beside the work, for what came up before he waited, and for
 // a page that takes its time. The first half watches a window of the app itself, the second works in Chrome.
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const { BrowserWindow, screen } = require('electron');
@@ -16,11 +17,16 @@ const check = (name, ok, info = '') => {
 };
 const FILM = '#f{position:fixed;left:55%;top:5%;width:40%;height:42%;background:conic-gradient(red,blue,lime,red)}@keyframes t{to{filter:hue-rotate(360deg)}}#f.on{animation:t .6s linear infinite}';
 const PAGE = `<style>body{margin:0;background:#eee}${FILM}#b{position:fixed;left:5%;top:55%;width:30%;height:35%;background:#235;opacity:0;transition:opacity .2s}#b.on{opacity:1}</style><div id=f></div><div id=b></div>`;
-// "Next" brings the next page after 0.7 s, and until then nothing tells that it is coming. "Dead" does nothing.
-const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}</style><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
+// "Continue" brings the next page after 0.7 s, and until then nothing tells that it is coming. "Dead" does nothing. "Checkout" is a link, and the server takes 0.9 s.
+const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}a{position:fixed;left:40%;top:20%}a:hover{color:red}</style><a href="/slow">Checkout</a><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
   const watchdog = setTimeout(() => app.exit(1), 58000), procs = [];
+  const server = http.createServer((q, a) => {
+    a.setHeader('content-type', 'text/html');
+    if (q.url === '/slow') setTimeout(() => a.end('<title>Shop 50</title><body style="background:#246;color:#fff"><h1>Checkout page</h1>'), 900);
+    else a.end(SHOP);
+  }).listen(0, '127.0.0.1');
   try {
     fs.mkdirSync(OUT, { recursive: true });
     settings.set({ onboarded: true });
@@ -84,9 +90,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     await wake({ keyboard: true });
     setTyping(false);
     await browsers.load?.();
-    const file = path.join(OUT, 'shop.html');
-    fs.writeFileSync(file, SHOP);
-    const chrome = spawn(browsers.find('chrome').file, ['--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(OUT, 'film-profile')}`, '--start-maximized', `file:///${file.replace(/\\/g, '/')}`], { stdio: 'ignore' });
+    const chrome = spawn(browsers.find('chrome').file, ['--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(OUT, 'film-profile')}`, '--start-maximized', `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
     procs.push(chrome);
     for (let i = 0; i < 160 && number() < 0; i++) await sleep(50);
     await sleep(1500);
@@ -97,10 +101,13 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('and is not waited for longer than it takes', calls.length > 2 && calls[2].at - calls[1].at < 3000, calls.slice(1).map((c, i) => c.at - calls[i].at).join());
     await run('press Dead\n');
     check('of a dead button he is told that nothing has changed', calls.length === 2 && /exactly the same/.test(calls[1].said), calls[1]?.said.slice(-300));
+    await run('press Checkout\n');
+    check('a link to a slow page is waited for while the wheel in the tab turns', calls.length === 2 && calls[1].page === 50 && calls[1].at - calls[0].at < 3500, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
   } catch (e) {
     check('no exceptions', false, e.stack);
   }
   for (const p of procs) try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {}
+  server.close();
   clearTimeout(watchdog);
   const failed = results.filter((r) => !r).length;
   console.log(failed ? `${failed} of ${results.length} failed` : `All ${results.length} passed`);
