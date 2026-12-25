@@ -19,7 +19,7 @@ const L = EDGE, R = W - EDGE, wide = R - L, B = H - LOW, high = B - TOP, n1 = (v
 const small = (scene, i, hue, x, y, k = 0.72) => ({ t: 'g', x: n1(x), y: n1(y), k, els: numeral(scene, i, hue) });
 /** The words of a thing: its name, and what is said about it. */
 const said = (e, max, big = 18) => {
-  const title = wrap(e.label, { max, grow: max + 12, size: big, weight: 700, lines: 3 }), sub = e.sub ? wrap(e.sub, { max, size: 14.5, weight: 520, lines: 5 }) : null;
+  const title = wrap(e.label, { max, grow: max + 12, size: big, weight: 700, lines: 3 }), sub = e.sub ? wrap(e.sub, { max, size: 16.4, weight: 520, lines: 5 }) : null;
   return { title, sub, h: title.h + (sub ? sub.h + 5 : 0), w: Math.max(title.w, sub?.w || 0) };
 };
 const write = (t, m, x, y, set = {}) => [...words(m.title, x, y + m.title.h / 2, { fill: t.ink, ...set }), ...(m.sub ? words(m.sub, x, y + m.title.h + 5 + m.sub.h / 2, { fill: t.soft, ...set }) : [])];

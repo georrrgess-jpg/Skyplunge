@@ -50,7 +50,7 @@ function fit({ still = false } = {}) {
   const beside = !owned && (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
   const TOP = Math.max(BAR, room.top || 0);
   const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
-  const k = scaleFor(size, { w: all, h: H, free: W, top: TOP }, { w: sides, h: chrome }, { diagram: shown?.kind === 'diagram', stage: !!shown?.talks, grown, most: clamp(W / 1500, 1, 1.7) * grown });
+  const k = scaleFor(size, { w: all, h: H, free: W, top: TOP }, { w: sides, h: shown?.talks ? chrome + more : chrome }, { diagram: shown?.kind === 'diagram', stage: !!shown?.talks, grown, most: clamp(W / 1500, 1, 1.7) * grown });
   let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
   // While it is being drawn, only ever larger.
   if (shown?.growing && !owned) (floor = { w: Math.max(w, floor.w), h: Math.max(h, floor.h) }), ({ w, h } = floor);

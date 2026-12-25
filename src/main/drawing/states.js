@@ -23,7 +23,7 @@ function stateOf(s) {
   return { kind: heat === null ? 'much' : 'heat', level, word: String(s).trim(), grow: SIZE[core] || 1 };
 }
 
-const SMALL = 14.5, BAR = 6, STEP = 8.5;
+const SMALL = 16.4, BAR = 6, STEP = 8.5;
 /** How large the gauge is with its word. */
 const gauge = (s) => ({ w: 5 * STEP + 24 + widthOf(s.word, SMALL, 620), h: 25 });
 

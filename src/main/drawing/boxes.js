@@ -336,7 +336,7 @@ function parts(scene, lines, headline, problems, { picture, of, stage = false } 
 function roomy(all, box) {
   const few = all.length < 9;
   return [215, 185, 160, 140].map((max) => {
-    const set = { max, big: few ? 18.5 : 17, small: 15.5 }, list = all.map((p) => ({ ...p }));
+    const set = { max, big: few ? 18.5 : 17, small: 16.4 }, list = all.map((p) => ({ ...p }));
     list.forEach((p) => sizeOf(p, max, set));
     const side = Math.max(...list.map((p) => p.w)), long = list.some((p) => p.d && /…$/.test(p.d.lines.at(-1)));
     return { ...set, k: Math.min(410 / box.h, (872 - side * 2 - 84) / box.w), long };

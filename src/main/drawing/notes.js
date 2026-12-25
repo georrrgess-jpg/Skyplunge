@@ -139,7 +139,7 @@ function callouts(scene, notes, parts, items, room) {
       const to = thing(it);
       let best = null;
       for (const [s, max] of shapes.entries()) {
-        const m = wrap(n.text, { max, size: 15.5, weight: 580, lines: 4, lead: 1.28 }), w = m.w + 30, h = m.h + 20;
+        const m = wrap(n.text, { max, size: 16.4, weight: 580, lines: 4, lead: 1.28 }), w = m.w + 30, h = m.h + 20;
         if (/…$/.test(m.lines.at(-1)) || w > room.x1 - room.x0) continue;
         for (let y = room.y0; y <= room.y1 - h; y += 14) for (let x = room.x0; x <= room.x1 - w; x += 18) {
           const box = { x, y, w, h }, far = Math.hypot(Math.max(to.x - x - w, x - to.x - to.w, 0), Math.max(to.y - y - h, y - to.y - to.h, 0));

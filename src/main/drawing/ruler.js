@@ -35,7 +35,7 @@ function amount(s) {
   const raw = strip(String(s)), ten = /^(?:(\d+(?:[.,]\d+)?)\s*[x×*·]\s*)?10\s*\^\s*([-−]?\d+)\s*(.*)$/.exec(raw), q = ten ? { value: Number((ten[1] || '1').replace(',', '.')) * 10 ** Number(ten[2].replace('−', '-')), after: ten[3], before: '' } : readNumber(raw.replace(/^(?:about|around|roughly|some|circa|ca\.|up to|over|nearly|almost)\s+/i, ''));
   if (!q || !(q.value > 0)) return null;
   const name = q.after.replace(/\s*(?:long|tall|high|wide|across|deep|old|heavy|ago|away|thick|in diameter)\.?$/i, '').trim(), found = name && units().find(([re]) => re.test(name));
-  const shown = raw.replace(/(?<![\d.,])\d{5,}(?![\d.,])/g, (d) => Number(d).toLocaleString('en-US')).replace(/\^\s*([-−]?\d+)/, (_, p) => [...p.replace('−', '-')].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻').join('')).replace(/(\d)\s*[x*]\s*(?=10)/, '$1 × ');
+  const shown = raw.replace(/(?<![\d.,])\d{4,}(?![\d.,])/g, (d) => Number(d).toLocaleString('en-US')).replace(/\^\s*([-−]?\d+)/, (_, p) => [...p.replace('−', '-')].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻').join('')).replace(/(\d)\s*[x*]\s*(?=10)/, '$1 × ');
   return found ? { v: q.value * found[2], kind: found[1], shown } : { v: q.value, kind: `${q.before}|${name.toLowerCase().replace(/s$/, '')}`, shown };
 }
 
@@ -61,7 +61,7 @@ function scale(scene, lines) {
 /** One large thing, and as many of the small one as make it. */
 function howMany(scene, all, ratio) {
   const t = scene.theme, [big, small] = all[0].a.v > all[1].a.v ? all : [all[1], all[0]], each = ratio <= 130 ? 1 : ratio <= 1300 ? 10 : 100, n = Math.round(ratio / each), left = 300, w = wide - left - 70, x0 = L + left + 70;
-  const name = block(big.label, left - 36, 22, { weight: 720, lines: 2, lead: 1.2 }), about = big.about ? block(big.about, left - 36, 15, { lines: 2 }) : null, said = block(`${each > 1 ? `Each stands for ${each}. ` : ''}${tidy(Number(ratio.toPrecision(ratio < 20 ? 2 : 3)))} × ${small.label}, ${small.a.shown} each`, w, 17.5, { weight: 660, lines: 2 }), sub = small.about ? block(small.about, w, 15, { lines: 2 }) : null;
+  const name = block(big.label, left - 36, 22, { weight: 720, lines: 2, lead: 1.2 }), about = big.about ? block(big.about, left - 36, 16.4, { lines: 2 }) : null, said = block(`${each > 1 ? `Each stands for ${each}. ` : ''}${tidy(Number(ratio.toPrecision(ratio < 20 ? 2 : 3)))} × ${small.label}, ${small.a.shown} each`, w, 17.5, { weight: 660, lines: 2 }), sub = small.about ? block(small.about, w, 16.4, { lines: 2 }) : null;
   if (cut(name, about, said, sub)) return false;
   const h = Math.min(high, 372), y0 = TOP + (high - h) / 2, low = name.h + 34 + (about ? about.h + 4 : 0) + 34, room = h - said.h - (sub ? sub.h + 2 : 0) - 26;
   let cols = 1, cell = 0;
@@ -79,7 +79,7 @@ function howMany(scene, all, ratio) {
 
 /** Side by side in their true proportions. */
 function beside(scene, all) {
-  const t = scene.theme, n = all.length, gap = 22, w = Math.min(230, (wide - gap * (n - 1)) / n), m = all.map((e) => ({ name: block(e.label, w - 6, n > 4 ? 16.5 : 18.5, { weight: 700, lines: 2, lead: 1.2 }), about: e.about ? block(e.about, w - 4, 15, { lines: 2 }) : null })), low = Math.max(...m.map((q) => q.name.h + (q.about ? q.about.h + 2 : 0))) + 12;
+  const t = scene.theme, n = all.length, gap = 22, w = Math.min(230, (wide - gap * (n - 1)) / n), m = all.map((e) => ({ name: block(e.label, w - 6, n > 4 ? 16.5 : 18.5, { weight: 700, lines: 2, lead: 1.2 }), about: e.about ? block(e.about, w - 4, 16.4, { lines: 2 }) : null })), low = Math.max(...m.map((q) => q.name.h + (q.about ? q.about.h + 2 : 0))) + 12;
   if (cut(...m.flatMap((q) => [q.name, q.about]))) return false;
   const base = B - low, tall = base - TOP - 34, top = Math.max(...all.map((e) => e.a.v)), x0 = W / 2 - (n * w + (n - 1) * gap) / 2;
   scene.item('axis', { enter: 'draw' }, [path(`M${n1(Math.max(12, x0 - 22))} ${base}H${n1(Math.min(W - 12, W - x0 + 22))}`, { stroke: t.axis, sw: 2.4 })]);
@@ -91,7 +91,7 @@ function beside(scene, all) {
     const py = within ? -h + pic / 2 + 8 : -h - size / 2 - 2;
     scene.item(`d:${i}`, { x: x + w / 2, y: base + py, enter: 'pop' }, [drawPic(scene, e.pic, 0, 0, size, { hue: c })]);
     scene.item(`v:${i}`, { x: x + w / 2, y: base - h - (within ? 0 : size + 4) - 17 }, [text(e.a.shown, 0, 0, Math.min(21, (21 * w) / widthOf(e.a.shown, 21, 720)), { b: 720, fill: t.word(e.hue) })]);
-    if (e !== least && k >= 1.5 && h > 34 + (within ? pic + 10 : 0)) scene.item(`k:${i}`, { x: x + w / 2, y: base - 20 }, [text(widthOf(`${times(k).replace(/ times$/, '')} × ${least.label}`, 15, 640) < w * 0.84 ? `${times(k).replace(/ times$/, '')} × ${least.label}` : times(k), 0, 0, 15, { b: 640, fill: t.ink })]);
+    if (e !== least && k >= 1.5 && h > 34 + (within ? pic + 10 : 0)) scene.item(`k:${i}`, { x: x + w / 2, y: base - 20 }, [text(widthOf(`${times(k).replace(/ times$/, '')} × ${least.label}`, 16.4, 640) < w * 0.84 ? `${times(k).replace(/ times$/, '')} × ${least.label}` : times(k), 0, 0, 16.4, { b: 640, fill: t.ink })]);
     scene.item(`t:${i}`, { x: x + w / 2, y: base + 11 }, [...words(m[i].name, 0, m[i].name.h / 2, { fill: t.ink }), ...(m[i].about ? words(m[i].about, 0, m[i].name.h + 2 + m[i].about.h / 2, { fill: t.soft }) : [])]);
   });
   scene.pace = all.map((_, i) => [`b:${i}`, `d:${i}`, `v:${i}`, `k:${i}`, `t:${i}`]);
@@ -106,7 +106,7 @@ function stand(scene, all, y0, { said = () => '', band = 11 } = {}) {
   const tall = (e, i) => e.high > (i % 2 ? B - y0 - band - 40 : y0 - TOP - band - 14);
   for (const e of order) {
     e.name = block(e.label, max, n > 5 ? 17 : 18.5, { weight: 700, lines: 2, lead: 1.2 });
-    e.sub = e.about ? block(e.about, max, 15, { lines: 2 }) : null;
+    e.sub = e.about ? block(e.about, max, 16.4, { lines: 2 }) : null;
   }
   for (; P >= 34; P -= 4) if ((order.forEach(size), !order.some(tall))) break;
   function size(e) {
@@ -152,7 +152,7 @@ function along(scene, all) {
   if (!ok) return void scene.items.splice(mark), false;
   // The numbers of the ruler, where no stem goes through them.
   const nums = [], free = [];
-  for (let p = lo; p <= hi; p += every) { const s = label(p), w = widthOf(s, 14.5, 560); if (order.some((e, i) => i % 2 && Math.abs(e.x - X(p)) < w / 2 + 8) || free.some((x) => Math.abs(x - X(p)) < w + 14)) continue; free.push(X(p)); nums.push(text(s, Math.max(L + w / 2 - 14, Math.min(R + 14 - w / 2, X(p))), y0 + 24, 14.5, { b: 560, fill: t.soft })); }
+  for (let p = lo; p <= hi; p += every) { const s = label(p), w = widthOf(s, 16.4, 560); if (order.some((e, i) => i % 2 && Math.abs(e.x - X(p)) < w / 2 + 8) || free.some((x) => Math.abs(x - X(p)) < w + 14)) continue; free.push(X(p)); nums.push(text(s, Math.max(L + w / 2 - 14, Math.min(R + 14 - w / 2, X(p))), y0 + 24, 16.4, { b: 560, fill: t.soft })); }
   scene.item('scale', {}, nums);
   return true;
 }

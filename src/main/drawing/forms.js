@@ -18,7 +18,7 @@ const block = (s, max, size, set = {}) => wrap(s, { max, size, weight: 560, line
 const g = (els, x, y, k = 1) => ({ t: 'g', x: n1(x), y: n1(y), k, els });
 const count = (scene, i, hue, x, y, k = 0.72) => g(numeral(scene, i, hue), x, y, k);
 /** A sign in a disc: right or wrong. */
-const mark = (t, good, x, y, r = 15) => [circle(x, y, r, { fill: good ? t.good : t.bad }), path(good ? `M${n1(x - r * 0.42)} ${n1(y + r * 0.04)}l${n1(r * 0.3)} ${n1(r * 0.32)}l${n1(r * 0.56)} ${n1(-r * 0.66)}` : `M${n1(x - r * 0.33)} ${n1(y - r * 0.33)}l${n1(r * 0.66)} ${n1(r * 0.66)}m0 ${n1(-r * 0.66)}l${n1(-r * 0.66)} ${n1(r * 0.66)}`, { stroke: t.dark ? t.paper : white, sw: r * 0.17 })];
+const mark = (t, good, x, y, r = 15, no = t.bad) => [circle(x, y, r, { fill: good ? t.good : no }), path(good ? `M${n1(x - r * 0.42)} ${n1(y + r * 0.04)}l${n1(r * 0.3)} ${n1(r * 0.32)}l${n1(r * 0.56)} ${n1(-r * 0.66)}` : `M${n1(x - r * 0.33)} ${n1(y - r * 0.33)}l${n1(r * 0.66)} ${n1(r * 0.66)}m0 ${n1(-r * 0.66)}l${n1(-r * 0.66)} ${n1(r * 0.66)}`, { stroke: t.dark ? t.paper : white, sw: r * 0.17 })];
 const sheet = (t, w, h, r = 16, hue) => [...lift(t, 0, 0, w, h, r), rect(0, 0, w, h, r, { fill: t.raised, stroke: hue === undefined ? t.line : t.mix(t.line, t.colour(hue), 0.5), sw: 1.4 })];
 
 /** A sum as in a book, or plain words where it is none. @returns { w, h, els(x, y): around the middle line, from x on } */
@@ -70,12 +70,12 @@ function sequence(scene, lines) {
   const inner = two ? [L + w + 8, R - w - 8] : null, step = Math.min(112, (B - top - (two ? 8 : 14)) / rows), y0 = two ? TOP + (high - step * rows) / 2 : top + 10 + Math.max(0, (B - top - 14 - step * rows) / 2), at = new Map(who.map((p, i) => [p.id, i]));
   const made = m.all.map((q) => {
     const a = at.get(q.a), b = at.get(q.b), s = Math.sign(b - a), x0 = two ? inner[a] : X[a] + s * 9, x1 = two ? inner[b] : X[b] - s * 9, max = Math.abs(x1 - x0) - 60, m2 = /^([^,.;:?!]{2,30})(?:,|:|;| -)\s+(\S.*)$/.exec(q.said), large = step > 78, head = powers(m2 ? m2[1] : q.said), rest = m2 ? powers(m2[2]) : '';
-    const big = head ? block(head, max, large ? 21 : 17.5, { weight: 700, lines: rest ? 1 : 2 }) : null, small = rest ? block(rest, max, large ? 17 : 15, { lines: 2 }) : null;
+    const big = head ? block(head, max, large ? 21 : 17.5, { weight: 700, lines: rest ? 1 : 2 }) : null, small = rest ? block(rest, max, large ? 17.5 : 16.4, { lines: 2 }) : null;
     return { ...q, x0, x1, s, a, b, big, small, up: (big?.h || 0) + 7, down: (small?.h || 0) + (small ? 6 : 0) };
   });
   if (made.some((q) => cut(q.big, q.small) || q.up + q.down + 12 > step)) return false;
   who.forEach((p, i) => {
-    const name = block(p.label, w - 24, 19, { weight: 720, lines: 2, lead: 1.2 }), sub = p.sub ? block(p.sub, w - 24, 15, { lines: 2 }) : null;
+    const name = block(p.label, w - 24, 19, { weight: 720, lines: 2, lead: 1.2 }), sub = p.sub ? block(p.sub, w - 24, 16.4, { lines: 2 }) : null;
     if (two) {
       const split = high - name.h - (sub ? sub.h + 4 : 0) - 34;
       scene.item(`s:${p.id}`, { x: X[i] - w / 2, y: TOP, enter: 'pop' }, [...plate(scene, 0, 0, w, high, p.hue, { split }), drawPic(scene, p.pic, w / 2, split / 2, 158, { hue: t.colour(p.hue) }), ...words(name, w / 2, split + 16 + name.h / 2, { fill: t.ink }), ...(sub ? words(sub, w / 2, split + 20 + name.h + sub.h / 2, { fill: t.soft }) : [])]);
@@ -112,8 +112,8 @@ function worked(scene, lines, { topic = '' } = {}) {
   if (!answer && steps.length > 1 && !steps.at(-1).why && steps.at(-1).f.length < 34) answer = steps.pop().f;
   if (!steps.length || steps.length > 6 || given.length > 5) return false;
   const pic = (guessPic(task, t.world) || guessPic(topic, t.world)), art = task && pic ? 92 : 0;
-  for (const [size, small] of [[27, 16.5], [24, 16], [21, 15.5], [19, 15]]) {
-    const ask = task ? block(powers(strip(task)), wide - art - 50, size > 22 ? 21 : 18.5, { weight: 700, lines: 3 }) : null, facts = given.map((s) => { const l = powers(strip(s)); return { l, w: widthOf(l, 15.5, 640) + 26 }; });
+  for (const [size, small] of [[27, 17.5], [24, 17], [21, 16.4], [19, 16.4], [18, 15]]) {
+    const ask = task ? block(powers(strip(task)), wide - art - 50, size > 22 ? 21 : 18.5, { weight: 700, lines: 3 }) : null, facts = given.map((s) => { const l = powers(strip(s)); return { l, w: widthOf(l, 16.4, 640) + 26 }; });
     const factRow = facts.reduce((a, q) => a + q.w + 10, 0) > wide - art - 40 ? null : 34;
     if (facts.length && !factRow) return false;
     const head = ask || facts.length ? Math.max(art ? 104 : 0, (ask?.h || 0) + (facts.length ? 42 : 0) + 28) : 0, foot = answer ? 58 : 0;
@@ -125,7 +125,7 @@ function worked(scene, lines, { topic = '' } = {}) {
     if (head) {
       scene.item('s:task', { x: L, y, enter: 'pop' }, [...plate(scene, 0, 0, wide, head, 0, { across: art ? art + 16 : 0 }), ...(art ? [drawPic(scene, pic, (art + 16) / 2, head / 2, art * 0.9, { hue: t.colour(0) })] : []),
         ...(ask ? words(ask, (art ? art + 36 : 24), (facts.length ? 16 + ask.h / 2 : head / 2), { a: 'start', fill: t.ink }) : []),
-        ...facts.map((q, i) => { const x = (art ? art + 36 : 24) + facts.slice(0, i).reduce((a, p) => a + p.w + 10, 0); return [rect(x, head - 44, q.w, 30, 15, { fill: t.tint(2, 1.3), stroke: t.rim(2), sw: 1.2 }), text(q.l, x + q.w / 2, head - 29, 15.5, { b: 640, fill: t.ink })]; }).flat()]);
+        ...facts.map((q, i) => { const x = (art ? art + 36 : 24) + facts.slice(0, i).reduce((a, p) => a + p.w + 10, 0); return [rect(x, head - 44, q.w, 30, 16.4, { fill: t.tint(2, 1.3), stroke: t.rim(2), sw: 1.2 }), text(q.l, x + q.w / 2, head - 29, 16.4, { b: 640, fill: t.ink })]; }).flat()]);
       y += head + gap;
     }
     scene.item('axis', { x: L + 27, y, enter: 'draw' }, [path(`M0 12V${n1(tall - head - foot - gap * 2 - 14)}`, { stroke: t.mix(t.paper, t.colour(0), 0.4), sw: 3, dash: '1 8' })]);
@@ -139,7 +139,7 @@ function worked(scene, lines, { topic = '' } = {}) {
     if (foot) {
       const s = powers(strip(answer)), big = Math.min(26, (26 * (wide - 210)) / widthOf(s, 26, 720));
       if (big < 15) continue;
-      scene.item('s:answer', { x: L, y, enter: 'pop' }, [rect(0, 0, wide, foot, 16, { fill: sheen(scene, 'green', { deep: true }) }), circle(30, foot / 2, 15, { fill: white, o: 0.22 }), path(`M23.5 ${foot / 2 + 0.6}l4.6 4.8l8.6 -10`, { stroke: white, sw: 3 }), text('Answer', 58, foot / 2, 17, { a: 'start', b: 620, fill: white }), text(s, 140, foot / 2, big, { a: 'start', b: 720, fill: white })]);
+      scene.item('s:answer', { x: L, y, enter: 'pop' }, [rect(0, 0, wide, foot, 16, { fill: sheen(scene, 'green', { deep: true }) }), circle(30, foot / 2, 16.4, { fill: white, o: 0.22 }), path(`M23.5 ${foot / 2 + 0.6}l4.6 4.8l8.6 -10`, { stroke: white, sw: 3 }), text('Answer', 58, foot / 2, 17, { a: 'start', b: 620, fill: white }), text(s, 140, foot / 2, big, { a: 'start', b: 720, fill: white })]);
       scene.pace.push(['s:answer']);
     }
     return true;
@@ -165,7 +165,7 @@ function myth(scene, lines, { of = '', topic = '' } = {}) {
   const pics = [a, b].map((q, i) => pictureOf(q.label, q.icon, t.world)), sign = (i) => (/^solid/.test(pics[i]) ? guessPic(of, t.world) || guessPic(topic, t.world) || 'question' : pics[i]);
   const wA = 356, wB = wide - wA - 24, under = whys.length ? 98 : 0, h = Math.min(high - under - (under ? 18 : 0), under ? 290 : 340), y0 = TOP + (high - h - under - (under ? 18 : 0)) / 2;
   for (const size of [22, 19.5, 17.5]) {
-    const A = block(say(think), wA - 48, size - 1, { weight: 640, lines: 5 }), F = block(say(fact), wB - 48, size + 2.5, { weight: 720, lines: 5 }), wh = whys.map((s) => block(say(s), (wide - 16 * (whys.length - 1)) / whys.length - 66, 15.5, { lines: 5 }));
+    const A = block(say(think), wA - 48, size - 1, { weight: 640, lines: 5 }), F = block(say(fact), wB - 48, size + 2.5, { weight: 720, lines: 5 }), wh = whys.map((s) => block(say(s), (wide - 16 * (whys.length - 1)) / whys.length - 66, 16.4, { lines: 5 }));
     const pic = Math.min(150, h - 28 - 62 - A.h - 34, (h - 60 - F.h - 38) / 1.12);
     if (cut(A, F, ...wh) || pic < 74 || wh.some((q) => q.h > under - 22)) continue;
     scene.item('s:myth', { x: L, y: y0 + 14, enter: 'pop' }, [...sheet(t, wA, h - 28, 20), rect(0, 0, wA, h - 28, 20, { fill: t.tint('red', 0.55), stroke: t.mix(t.paper, t.bad, 0.4), sw: 1.4 }), ...mark(t, false, 38, 36), text('What people think', 62, 36, 17, { a: 'start', b: 680, fill: t.bad }), drawPic(scene, sign(0), wA / 2, 62 + pic / 2, pic * 0.92, { hue: t.colour('red'), o: 0.72 }), ...words(A, 24, h - 28 - 22 - A.h / 2, { a: 'start', fill: t.ink })]);
@@ -228,7 +228,7 @@ function cause(scene, lines) {
   // A long chain stands in two rows, both read from left to right.
   const per = chain && depth > 4 ? Math.ceil(depth / 2) : depth, bands = chain && depth > 4 ? 2 : 1, rows = Math.max(...single.map((c) => c.length));
   if (per > 5 || rows > 4) return false;
-  for (const [gap, size, small, art] of [[62, 19.5, 16, 1.55], [58, 18.5, 15.5, 1.3], [58, 18.5, 15.5, 1], [50, 17.5, 15, 1], [38, 16, 14.5, 1]]) {
+  for (const [gap, size, small, art] of [[62, 19.5, 17, 1.55], [58, 18.5, 16.4, 1.3], [58, 18.5, 16.4, 1], [50, 17.5, 16.4, 1], [38, 16.4, 15, 1]]) {
     const w = Math.min(270, (wide - gap * (per - 1)) / per), low = w - 28;
     let fits = true;
     for (const n of nodes) {
@@ -305,7 +305,7 @@ function zoom(scene, lines, { of = '', topic = '' } = {}) {
   const names = first.map((q) => block(q.label, r * 2 + 40, 17.5, { weight: 700, lines: m0 > 1 ? 1 : 2 }));
   if (cut(...names)) return false;
   const lensOf = (i) => (i < first.length ? { x: spots[i][0], y: spots[i][1], r } : { x: cx, y: cy, r: Rb });
-  const labels = inside.map((q) => ({ name: block(q.label, room, 18, { weight: 720, lines: 2, lead: 1.2 }), sub: q.sub ? block(q.sub, room, 15, { lines: 3 }) : null })), sums = labels.map((q) => q.name.h + (q.sub ? q.sub.h + 1 : 0)), free = high - sums.reduce((a, b) => a + b, 0);
+  const labels = inside.map((q) => ({ name: block(q.label, room, 18, { weight: 720, lines: 2, lead: 1.2 }), sub: q.sub ? block(q.sub, room, 16.4, { lines: 3 }) : null })), sums = labels.map((q) => q.name.h + (q.sub ? q.sub.h + 1 : 0)), free = high - sums.reduce((a, b) => a + b, 0);
   if (free < 12 * inside.length || cut(...labels.flatMap((q) => [q.name, q.sub]))) return false;
   // Where on the thing before one looks: a small ring there, from which the next lens opens.
   first.forEach((q, i) => {
@@ -359,7 +359,7 @@ function listed(scene, lines, { topic = '' } = {}) {
     const pic = pictureOf(e.label, e.icon, t.world), sign = /^solid/.test(pic) ? (e.sub && guessPic(e.sub, t.world)) || guessPic(topic, t.world) || pic : pic, x = x0 + (two && i >= per ? w + 24 : 0), y = TOP + (high - per * step) / 2 + (i % per) * step, max = w - P - 46;
     let title, sub;
     for (const k of [1, 0.88, 0.78]) {
-      title = block(e.label, max, 19 * k, { weight: 700, lines: e.sub ? 1 : 2, lead: 1.2 }), sub = e.sub ? block(e.sub, max, 15.5 * Math.max(k, 0.94), { lines: 2 }) : null;
+      title = block(e.label, max, 19 * k, { weight: 700, lines: e.sub ? 1 : 2, lead: 1.2 }), sub = e.sub ? block(e.sub, max, 16.4 * Math.max(k, 0.94), { lines: 2 }) : null;
       if (!cut(title, sub) && title.h + (sub?.h || 0) < step - 14) break;
     }
     if (title.h + (sub?.h || 0) > step - 12) sub = null;

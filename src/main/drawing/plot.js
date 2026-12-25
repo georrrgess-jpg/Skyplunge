@@ -120,11 +120,11 @@ function plot(scene, lines, { values = {}, still = false } = {}) {
   const marksY = ticks(y0, y1, 5), marksX = ticks(lo, hi, 8).filter((v) => v >= lo - span * 1e-6 && v <= hi + span * 1e-6), a = marksY[0], b = marksY.at(-1), stepY = marksY[1] - marksY[0], stepX = (marksX[1] ?? 1) - (marksX[0] ?? 0);
   const chips = p.curves.map((c) => ({ c, f: sum(scene, c.shown, 21, 360, t.word(c.hue)), name: c.label ? block(c.label, 200, 17, { weight: 700, lines: 1 }) : null })), chipH = Math.max(...chips.map((q) => q.f.h)) + 14, knobs = still ? [] : p.knobs, foot = (knobs.length ? 52 : 0) + (p.x?.name ? 24 : 0) + 37;
   if (chips.some((q) => q.f.cut)) return false;
-  const nameY = p.y?.name ? block(p.y.name, 340, 15.5, { weight: 640, lines: 1 }) : null, gut = Math.max(26, ...marksY.map((v) => widthOf(tidy(v, { compact: true, step: stepY }), 14.5, 560))) + 14, x0 = L + gut, x1 = R - 8 - (ends ? 14 + Math.max(...p.curves.map((c) => widthOf(say(c.at(hi) ?? 0), 16, 700))) : 0), top = TOP + Math.max(chipH, nameY ? 26 : 0) + 6, base = B - foot, X = (v) => x0 + ((v - lo) / span) * (x1 - x0), Y = (v) => base - ((v - a) / (b - a)) * (base - top), kept = (v) => Math.max(top - 2, Math.min(base + 2, Y(v)));
+  const nameY = p.y?.name ? block(p.y.name, 340, 16.4, { weight: 640, lines: 1 }) : null, gut = Math.max(26, ...marksY.map((v) => widthOf(tidy(v, { compact: true, step: stepY }), 16.4, 560))) + 14, x0 = L + gut, x1 = R - 8 - (ends ? 14 + Math.max(...p.curves.map((c) => widthOf(say(c.at(hi) ?? 0), 16, 700))) : 0), top = TOP + Math.max(chipH, nameY ? 26 : 0) + 6, base = B - foot, X = (v) => x0 + ((v - lo) / span) * (x1 - x0), Y = (v) => base - ((v - a) / (b - a)) * (base - top), kept = (v) => Math.max(top - 2, Math.min(base + 2, Y(v)));
   if (base - top < 150) return false;
   const zero = a < 0 && b > 0 ? Y(0) : base, side = lo < 0 && hi > 0 ? X(0) : x0, paper = t.world === 'maths' || t.world === 'neutral' ? t.raised : t.mix(t.paper, t.raised, 0.9);
   scene.item('sheet', {}, [rect(L - 12, top - 10, wide + 24, base - top + 44 + (p.x?.name ? 22 : 0), 16, { fill: paper, stroke: t.line, sw: 1.3 })]);
-  scene.item('grid', {}, [...marksY.map((v) => path(`M${n1(x0)} ${n1(Y(v))}H${n1(x1)}`, { stroke: t.line, sw: 1.1 })), ...marksX.map((v) => path(`M${n1(X(v))} ${n1(top)}V${n1(base)}`, { stroke: t.line, sw: 1.1 })), ...marksY.map((v) => text(tidy(v, { compact: true, step: stepY }), x0 - 10, Y(v), 14.5, { a: 'end', b: 560, fill: t.soft })), ...marksX.filter((v) => Math.abs(X(v) - x0) > 4 || lo === v).map((v) => text(tidy(v, { compact: true, step: stepX }), X(v), base + 22, 14.5, { b: 560, fill: t.soft })), ...(p.x?.name ? [text(p.x.name, x1, base + 45, 15.5, { a: 'end', b: 640, fill: t.ink })] : [])]);
+  scene.item('grid', {}, [...marksY.map((v) => path(`M${n1(x0)} ${n1(Y(v))}H${n1(x1)}`, { stroke: t.line, sw: 1.1 })), ...marksX.map((v) => path(`M${n1(X(v))} ${n1(top)}V${n1(base)}`, { stroke: t.line, sw: 1.1 })), ...marksY.map((v) => text(tidy(v, { compact: true, step: stepY }), x0 - 10, Y(v), 16.4, { a: 'end', b: 560, fill: t.soft })), ...marksX.filter((v) => Math.abs(X(v) - x0) > 4 || lo === v).map((v) => text(tidy(v, { compact: true, step: stepX }), X(v), base + 22, 16.4, { b: 560, fill: t.soft })), ...(p.x?.name ? [text(p.x.name, x1, base + 45, 16.4, { a: 'end', b: 640, fill: t.ink })] : [])]);
   scene.item('axis', { enter: 'draw' }, [path(`M${n1(x0)} ${n1(zero)}H${n1(x1)}M${n1(side)} ${n1(base)}V${n1(top)}`, { stroke: t.edge, sw: 2.2 })]);
   if (nameY) scene.item('axis:y', { x: L, y: TOP + 11 }, words(nameY, 0, 0, { a: 'start', fill: t.ink }));
   // The curve keeps the same number of points, so that it glides when it is bent.
@@ -152,7 +152,7 @@ function plot(scene, lines, { values = {}, still = false } = {}) {
     // One step along, and how far that leads up. A step that would be too small to see is a larger one.
     let dx = [1, 0.5, 2, 0.1, 5, 10, 20, 50, 100, 0.01].find((s) => s * sx > 44 && s * sx < 150 && Math.abs(m * s * sy) < (base - top) * 0.7) || 90 / sx;
     if (X(q.x + dx) > x1 - 30) dx = -dx;
-    const ex = X(q.x + dx), ey = py - m * dx * sy, r = (s) => text(s, 0, 0, 15.5, { b: 700, fill: c });
+    const ex = X(q.x + dx), ey = py - m * dx * sy, r = (s) => text(s, 0, 0, 16.4, { b: 700, fill: c });
     scene.item(`tangent:${i}`, { enter: 'draw' }, [path(`M${at(-long).map(n1).join(' ')}L${at(long).map(n1).join(' ')}`, { stroke: c, sw: 3 })]);
     if (Math.abs(ey - py) > 16) scene.item(`rise:${i}`, {}, [path(`M${n1(px)} ${n1(py)}H${n1(ex)}V${n1(ey)}Z`, { fill: c, o: 0.14 }), path(`M${n1(px)} ${n1(py)}H${n1(ex)}V${n1(ey)}`, { stroke: c, sw: 2.2, dash: '5 6' }), { ...r(say(Math.abs(dx))), x: n1((px + ex) / 2), y: n1(py + (ey < py ? 20 : -8)) }, { ...r(say(Math.abs(m * dx))), x: n1(ex + (dx > 0 ? 9 : -9)), y: n1((py + ey) / 2 + 5), a: dx > 0 ? 'start' : 'end' }]);
     scene.item(`p:s${i}`, { enter: 'pop' }, [circle(px, py, 7.5, { fill: c, stroke: paper, sw: 3 })]);
@@ -186,7 +186,7 @@ function plot(scene, lines, { values = {}, still = false } = {}) {
     }
   }
   // The words beside their points, off the curves and off each other.
-  cap.forEach((q) => { q.a1 = q.big ? block(q.big, 260, 17, { weight: 720, lines: 1 }) : null; q.b1 = q.said ? block(q.said, 210, 15.5, { weight: 580, lines: 4 }) : null; q.w = Math.max(q.a1?.w || 0, q.b1?.w || 0) + 24; q.h = (q.a1?.h || 0) + (q.b1?.h || 0) + 14; });
+  cap.forEach((q) => { q.a1 = q.big ? block(q.big, 260, 17, { weight: 720, lines: 1 }) : null; q.b1 = q.said ? block(q.said, 210, 16.4, { weight: 580, lines: 4 }) : null; q.w = Math.max(q.a1?.w || 0, q.b1?.w || 0) + 24; q.h = (q.a1?.h || 0) + (q.b1?.h || 0) + 14; });
   if (cap.some((q) => cut(q.a1, q.b1))) return false;
   const inner = cap.filter((q) => q.in && q.w < q.room - 14 && q.h < zero - q.y + 60), rest = cap.filter((q) => !inner.includes(q));
   const solid = p.curves.flatMap((c) => xs.filter((_, i) => i % 3 === 0).map((x) => [x, c.at(x)]).filter(([, v]) => v !== null && v >= a && v <= b).map(([x, v]) => ({ x: X(x) - 5, y: Y(v) - 5, w: 10, h: 10 })));

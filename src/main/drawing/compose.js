@@ -14,7 +14,7 @@ const drop = (a, b) => bend([a[1], a[0]], [b[1], b[0]]).map(([y, x]) => [x, y]);
 
 /** Words for the lines, and how long a line must be to carry them. */
 function label(edges, max, air) {
-  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, grow: /^\S+$/.test(e.label) ? 150 : max, size: 15.5, weight: 640, lines: 4 })), (e.room = e.block.w + air);
+  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, grow: /^\S+$/.test(e.label) ? 150 : max, size: 16.6, weight: 640, lines: 4 })), (e.room = e.block.w + air);
 }
 
 function question(n) {

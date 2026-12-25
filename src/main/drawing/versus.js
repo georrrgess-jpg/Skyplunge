@@ -48,9 +48,9 @@ function versus(scene, lines) {
 }
 
 function two(scene, sides, all) {
-  const t = scene.theme, half = (wide - 20) / 2, n = all.length, top = n > 5 ? 100 : 124, art = n > 5 ? 88 : 110, mid = Math.min(166, Math.max(...all.map((r) => widthOf(r.name, 16, 680))) + 34);
-  for (const size of n > 4 ? [17, 15.5] : [19, 17, 15.5]) {
-    const m = all.map((r) => ({ ...r, name: block(r.name, mid - 24, 16, { weight: 680, lines: 2, lead: 1.2 }), m: r.of.map((c) => block(c.said, half - mid / 2 - (c.sign < 0 ? 44 : 78), size, { weight: 620, lines: 3 })) }));
+  const t = scene.theme, half = (wide - 20) / 2, n = all.length, top = n > 5 ? 100 : 124, art = n > 5 ? 88 : 110, mid = Math.min(166, Math.max(...all.map((r) => widthOf(r.name, 16.5, 680))) + 34);
+  for (const size of n > 4 ? [17, 16.4, 15] : [19, 17.5, 16.4, 15]) {
+    const m = all.map((r) => ({ ...r, name: block(r.name, mid - 24, 16.5, { weight: 680, lines: 2, lead: 1.2 }), m: r.of.map((c) => block(c.said, half - mid / 2 - (c.sign < 0 ? 44 : 78), size, { weight: 620, lines: 3 })) }));
     const need = m.map((q) => Math.max(q.name.h + 16, ...q.m.map((b) => b.h), 30) + (q.bars ? 34 : 18)), sum = need.reduce((a, b) => a + b, 0), spare = (high - top - 10 - sum) / n;
     if (spare < 0 || cut(...m.flatMap((q) => [q.name, ...q.m]))) continue;
     const more = Math.min(26, spare), h = top + 10 + sum + more * n, y0 = TOP + (high - h) / 2;
@@ -67,7 +67,7 @@ function two(scene, sides, all) {
       if (q.same) { const w = Math.max(...q.m.map((b) => b.w)) + (q.of[0].sign < 0 ? 0 : 38), tall = Math.max(q.m[0].h, q.name.h) + 18; els.push(rect(-from - w - 16, cy - tall / 2, (from + w + 16) * 2, tall, Math.min(18, tall / 2), { fill: t.tint(q.of[0].sign === 0 ? 'red' : 'green', 0.9) })); }
       q.m.forEach((b, k) => {
         const s = k ? 1 : -1, c = q.of[k], up = q.bars ? -8 : 0, a = k ? 'start' : 'end', x = s * (from + (c.sign < 0 ? 0 : 38));
-        if (c.sign >= 0) els.push(...mark(t, c.sign === 1, s * (from + 14), cy, 14));
+        if (c.sign >= 0) els.push(...mark(t, c.sign === 1, s * (from + 14), cy, 14, t.soft));
         els.push(...words(b, x, cy + up, { a, fill: t.ink }));
         if (q.bars) {
           const room = half - mid / 2 - 40, w = Math.max(5, room * q.bars[k]), by = cy + up + b.h / 2 + 5;
@@ -86,7 +86,7 @@ function two(scene, sides, all) {
 
 function several(scene, sides, all) {
   const t = scene.theme, n = sides.length, gap = 14;
-  for (const size of [17.5, 16, 15]) {
+  for (const size of [17.5, 16.4, 15]) {
     const side = Math.min(190, Math.max(...all.map((r) => widthOf(r.name, 16.5, 700))) + 22), w = (wide - side - gap * n) / n, top = all.length > 4 ? 112 : 136, names = sides.map((s) => block(s.label, w - 22, 20, { weight: 720, lines: 2, lead: 1.18 }));
     const m = all.map((r) => ({ ...r, name: block(r.name, side - 12, 16.5, { weight: 700, lines: 2, lead: 1.2 }), m: r.of.map((c) => block(c.said, w - (c.sign < 0 ? 28 : 62), size, { weight: 600, lines: 3 })) }));
     const need = m.map((q) => Math.max(q.name.h, ...q.m.map((b) => b.h), 30) + (q.bars ? 32 : 18)), sum = need.reduce((a, b) => a + b, 0), spare = (high - top - 8 - sum) / m.length;
@@ -98,7 +98,7 @@ function several(scene, sides, all) {
       const rh = need[i] + more, cy = rh / 2, els = [path(`M0 0H${n1(side)}${sides.map((_, k) => `M${n1(X(k) - L + 12)} 0h${n1(w - 24)}`).join('')}`, { stroke: t.line, sw: 1.4 }), ...words(q.name, 0, cy, { a: 'start', fill: t.ink })];
       q.m.forEach((b, k) => {
         const c = q.of[k], up = q.bars ? -7 : 0, mx = X(k) - L + w / 2, shift = c.sign < 0 ? 0 : 17;
-        if (c.sign >= 0) els.push(...mark(t, c.sign === 1, mx - b.w / 2 - 6, cy, 13));
+        if (c.sign >= 0) els.push(...mark(t, c.sign === 1, mx - b.w / 2 - 6, cy, 13, t.soft));
         els.push(...words(b, mx + shift, cy + up, { fill: t.ink }));
         if (q.bars) els.push(rect(mx - w / 2 + 16, cy + up + b.h / 2 + 4, w - 32, 8, 4, { fill: t.line, o: 0.6 }), rect(mx - w / 2 + 16, cy + up + b.h / 2 + 4, Math.max(5, (w - 32) * q.bars[k]), 8, Math.min(4, ((w - 32) * q.bars[k]) / 2), { fill: t.colour(sides[k].hue) }));
       });

@@ -86,7 +86,7 @@ const settled = new Map();
 function written(n, max, hero, big) {
   const key = `${n.label}\n${n.sub}\n${max}\n${hero}\n${big}`;
   if (settled.has(key)) return settled.get(key);
-  const state = stateOf(n.sub), label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = state ? gauge(state) : n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 15, weight: 520, lines: 3 }) : null;
+  const state = stateOf(n.sub), label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = state ? gauge(state) : n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 16.4, weight: 520, lines: 3 }) : null;
   if (settled.size > 600) settled.clear();
   settled.set(key, { state, label, sub });
   return settled.get(key);

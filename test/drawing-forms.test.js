@@ -30,7 +30,7 @@ function texts(f) {
 }
 const over = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1.5;
 /** What is wrong with the words of a frame. */
-function faults(f, { small = 14 } = {}) {
+function faults(f, { small = 14.5 } = {}) {
   const all = texts(f), bad = [];
   for (const q of all) {
     if (q.s < small && !/^(?:number|e:|t:\d|q:|s:\d|decor|c:.*\^)/.test(q.id) && !/^\S{1,3}$/.test(q.v)) bad.push(`"${q.v}" is ${q.s.toFixed(1)} high`);
@@ -41,6 +41,7 @@ function faults(f, { small = 14 } = {}) {
   return bad;
 }
 const LONG = 'a rather long remark that goes on about it for some time';
+/** The board of an explanation is 0.8 as large as the stage on a screen of 1280 by 720: 16.3 is 13 px there. */
 const FORMS = {
   zoom: ['Leaf -> Leaf cell -> Chloroplast\nThylakoid: catches the light\nStroma: builds the sugar', 'Body -> Cell\nNucleus: keeps the DNA\nMitochondria: make energy\nMembrane: decides what comes in\nRibosomes: build proteins\nGolgi apparatus: packs and ships', 'Chip -> Transistor', 'Engine\nPiston: moves', `Town -> Street -> House -> Kitchen\nOven: ${LONG}\nFridge: ${LONG}`],
   compare: [': Virus, Bacterium\nSize: 100 nm, 1000 nm\nAlive: no, yes\nVaccine: yes, yes', ': Petrol car, Electric car, Bicycle\nEnergy: 60 kWh, 16 kWh, 1 kWh\nExhaust: yes, no, no\nBest for: long trips, daily drives, the city', ': A, B\nPrice: $20, $1,300', `: The first of the two, The second one\nWhat it does: ${LONG}, ${LONG}\nCost: a little, a lot`, ': A, B, C, D\nOne: 1, 2, 3, 4\nTwo: yes, no, yes, no'],
@@ -117,7 +118,7 @@ test('arrows between things of any shape and number fill the stage: nothing meet
     if (shape === 'cycle') lines.push(`${all[m - 1]} -> ${all[0]}`);
     if (m % 2) lines.push(`note ${all[1]}: Here is where most of it happens`);
     const f = told(`The way @${world}`, `# How it goes\n${lines.join('\n')}`).frame(0, {});
-    assert.deepEqual(faults(f, { small: 10.8 }), [], `${shape} of ${m} @${world}: ${lines.join(' ; ')}`); // 13 px on a board of 1280
+    assert.deepEqual(faults(f, { small: 12 }), [], `${shape} of ${m} @${world}: ${lines.join(' ; ')}`);
     const boxes = f.scene.items.filter((i) => i.id.startsWith('n:'));
     widest = Math.max(widest, Math.max(...boxes.map((i) => i.x)) - Math.min(...boxes.map((i) => i.x)));
   }

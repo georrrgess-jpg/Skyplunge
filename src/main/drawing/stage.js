@@ -24,7 +24,7 @@ function ring(nodes, edges) {
   if (next.get(order.at(-1).id).b !== nodes[0].id) return null;
   const w = Math.max(...nodes.map((q) => q.m.w)), h = Math.max(...nodes.map((q) => q.m.h)), lw = Math.max(0, ...edges.map((e) => e.block?.w || 0));
   // An even number stands with two at the top, so that the middle stays free for what it is about.
-  const turn = n % 2 ? 0 : -Math.PI / n, up = Math.cos(Math.PI / n), RX = Math.max(n === 4 ? 330 : 270, (n * (w + 50 + lw * 0.5)) / (n % 2 ? 6.2 : 5.4)), RY = Math.max(n % 2 ? 148 : 100 / up + 40, (n * (h + 40)) / 7), at = new Map(), lines = new Map();
+  const turn = n % 2 ? 0 : -Math.PI / n, up = Math.cos(Math.PI / n), RX = Math.max(n === 4 ? 330 : 270, (n * (w + 50 + lw * 0.5)) / (n % 2 ? 6.2 : 5.4)), RY = Math.max(n % 2 ? 148 : 100 / up + 24, (n * (h + 34)) / 7), at = new Map(), lines = new Map();
   order.forEach((q, i) => at.set(q.id, { x: RX * Math.sin(turn + (i / n) * 2 * Math.PI), y: -RY * Math.cos(turn + (i / n) * 2 * Math.PI) }));
   for (const [i, q] of order.entries()) {
     const e = next.get(q.id), pts = Array.from({ length: 41 }, (_, k) => turn + ((i + k / 40) / n) * 2 * Math.PI).map((a) => [RX * Math.sin(a), -RY * Math.cos(a)]);
@@ -137,7 +137,7 @@ function arranged(nodes, edges, theme) {
   return { at, k: k(at) };
 }
 
-const AIR = 9;
+const AIR = 9, touch = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
 
 /** Where a line meets a thing: at its picture, not at the middle of picture and words together. */
 function meet(points, A, B) {
@@ -170,7 +170,7 @@ function hub(t, nodes, edges, k = 1) {
   if (most > 4) return null;
   mid.m = measure(t, mid, { size: (most > 1 ? 150 : 124) * k, hero: true });
   others.forEach((n) => n.shape !== 'choice' && (n.m = measure(t, n, { size: (most > 3 ? 62 : most > 2 ? 76 : 88) * Math.max(0.7, k), lying: true, max: 140 })));
-  const wide = (c) => Math.max(0, ...c.map((n) => n.m.w)), words = (c) => Math.max(0, ...edges.filter((e) => e.block && c.some((n) => n.id === e.a || n.id === e.b)).map((e) => e.block.w + 16)), at = new Map([[mid.id, { x: 0, y: 0 }]]), lines = new Map();
+  const wide = (c) => Math.max(0, ...c.map((n) => n.m.w)), words = (c) => Math.max(0, ...edges.filter((e) => e.block && c.some((n) => n.id === e.a || n.id === e.b)).map((e) => e.block.w + 16)), at = new Map([[mid.id, { x: 0, y: 0 }]]), lines = new Map(), said = [];
   cols.forEach((c, k) => {
     const s = k ? 1 : -1, x = s * (mid.m.w / 2 + Math.max(110, words(c) + 74) + wide(c) / 2), high = c.reduce((sum, n) => sum + n.m.h, 0), gap = c.length > 1 ? Math.min(40, Math.max(18, (330 - high) / (c.length - 1))) : 0;
     let y = -(high + gap * (c.length - 1)) / 2;
@@ -181,7 +181,10 @@ function hub(t, nodes, edges, k = 1) {
       y += n.m.h + gap;
       const e = edges.find((q) => q.a === n.id || q.b === n.id), aim = mid.m.up ? mid.m.r + 4 : mid.m.w / 2, spread = c.length > 1 ? (i / (c.length - 1) - 0.5) * Math.min(110, mid.m.h * 0.5) : 0;
       const near = Math.sqrt(Math.max(0, 1 - (mid.m.up ? (spread / aim) ** 2 : 0))) * aim, from = [own.x - s * (n.m.w / 2 + (k ? 6 : 12)), own.y], to = [s * near, spread - mid.m.up], line = bend(e.a === n.id ? from : to, e.a === n.id ? to : from);
-      const f = line[e.a === n.id ? 11 : 13];
+      // Where two long ones would touch, the words slide along their line.
+      const box = (q) => ({ x: q[0] - e.block.w / 2 - 6, y: q[1] - e.block.h / 2 - 3, w: e.block.w + 12, h: e.block.h + 6 }), places = (e.a === n.id ? [11, 8, 14, 6, 16, 5, 17] : [13, 16, 10, 18, 8, 19, 7]).map((j) => line[j]);
+      const f = (e.block && places.find((q) => !said.some((o) => touch(box(q), o)))) || places[0];
+      if (e.block) said.push(box(f));
       lines.set(e.id, { points: line, label: e.block ? { x: f[0], y: f[1] } : null, free: true });
     }
   });
@@ -259,25 +262,27 @@ function fits(at, nodes, edges, low) {
 
 /** Everything of an explanation in its place. @param low how much is kept free below for notes  @returns { nodes, edges, name } */
 function arrange(t, nodes, edges, seed, low = 0) {
-  const size = nodes.length <= 4 ? 108 : nodes.length <= 6 ? 96 : 84, own = { w: room.w, h: room.h - low, low }, whole = { ...room, low: 0 }, more = [1.12, 1.25].map((k) => ({ w: room.w * k, h: room.h * k, low: 0 }));
+  const size = nodes.length <= 4 ? 108 : nodes.length <= 6 ? 96 : 84, own = { w: room.w, h: room.h - low, low }, whole = { ...room, low: 0 }, more = [1.12, 1.25].flatMap((k) => [...(low ? [{ w: room.w * k, h: room.h * k - low, low }] : []), { w: room.w * k, h: room.h * k, low: 0 }]);
+  const full = (at) => at && Object.assign(at, { full: low > 0 }); // a callout would have no room of its own
   const set = (k, max, words, air) => (nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size: size * k, max }))), label(edges, words, air));
   // Pictures and ways get smaller before any word does.
   const ways = [
     () => (set(1, 150, 130, 56), hub(t, nodes, edges) || loops(t, nodes, edges) || (nodes.length < 5 && journey(t, nodes, edges, seed)) || winding(t, nodes, edges, own) || columns(t, nodes, edges, own) || ring(nodes, edges) || loop(nodes, edges)),
-    () => low > 0 && winding(t, nodes, edges, whole),
-    () => low > 0 && columns(t, nodes, edges, whole),
+    () => (top?.at.name === 'ring' ? (set(0.84, 140, 116, 44), ring(nodes, edges)) : top?.at.name === 'hub' && (set(0.84, 140, 112, 44), hub(t, nodes, edges, 0.84))),
+    () => low > 0 && full(winding(t, nodes, edges, whole)),
+    () => low > 0 && full(columns(t, nodes, edges, whole)),
     () => (set(1, 150, 130, 56), best(nodes, edges, t)),
     // A little smaller as a whole is still better than a long row or a tall tree.
-    ...more.flatMap((o) => [() => winding(t, nodes, edges, o), () => columns(t, nodes, edges, o)]),
+    ...more.flatMap((o) => [winding, columns].map((fn) => () => (o.low ? fn(t, nodes, edges, o) : full(fn(t, nodes, edges, o))))),
     ...[[0.8, 130, 104, 34], [0.62, 116, 88, 26], [0.5, 100, 76, 22]].flatMap(([k, ...rest]) => [() => (set(k, ...rest), hub(t, nodes, edges, k) || (nodes.length < 7 && ring(nodes, edges)) || loop(nodes, edges)), () => (set(k, ...rest), best(nodes, edges, t, rest))]),
   ];
   let top = null;
-  for (const way of ways) {
+  for (const [i, way] of ways.entries()) {
+    if (top?.k >= (i > 1 ? 0.88 : 0.98) && !(top.at.full && i < 8)) break;
     const at = way();
     if (!at) continue;
-    const k = fits(at, nodes, edges, 0), good = k * (at.middle ? 1.25 : 1); // what goes round is drawn round
+    const k = fits(at, nodes, edges, 0), good = k * (at.middle ? 1.25 : at.full ? 0.84 : 1); // what goes round is drawn round
     if (!top || good > top.good * 1.04) top = { at, k, good, m: nodes.map((n) => n.m), b: edges.map((e) => e.block) };
-    if (top.k >= 0.88) break;
   }
   nodes.forEach((n, i) => (n.m = top.m[i]));
   edges.forEach((e, i) => (e.block = top.b[i]));
