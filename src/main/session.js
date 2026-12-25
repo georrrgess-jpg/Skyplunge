@@ -342,7 +342,7 @@ class Session extends EventEmitter {
 
   async listen() {
     this.listeningFor = null;
-    this.stt.configure({ context: ABOUT, keywords: vocabulary({ apps: this.apps.list }) });
+    this.stt.configure({ context: ABOUT, keywords: vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list }) });
     await this.stt.start();
   }
 
@@ -353,7 +353,7 @@ class Session extends EventEmitter {
   attune() {
     if (this.muted || this.spoken.length || this.stt.writing) return; // an earlier sentence is still being written down
     const { strip } = this.agent;
-    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
+    const keywords = vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
     if (keywords.join('\n') === this.listeningFor) return;
     this.listeningFor = keywords.join('\n');
     this.stt.configure({ context: ABOUT, keywords });

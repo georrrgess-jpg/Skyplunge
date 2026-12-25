@@ -65,6 +65,7 @@ async function everyone(t, options) {
   add('library');
   add('live', { fetch: options?.fetch });
   add('memory');
+  add('names');
   add('ocr');
   add('pc');
   add('rewind');

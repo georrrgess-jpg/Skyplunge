@@ -108,7 +108,7 @@ class Scribe extends EventEmitter {
     if (h.maybe && !this.moved && this.tail.toLowerCase().includes(h.maybe.from.toLowerCase())) return this.change(h.maybe.from, h.maybe.to);
     const why = await this.where();
     if (why) return void this.waits(h, why);
-    if (this.moved) this.fresh();
+    if (this.moved) await this.whereabouts();
     const { stop, t } = this.joined(h);
     await this.put(stop, { glue: true });
     await this.put(t);
@@ -122,9 +122,17 @@ class Scribe extends EventEmitter {
     return this.place();
   }
 
+  /** They have pressed something. Is the cursor still behind what he wrote? If not, what stands before it now? */
+  async whereabouts() {
+    const { uia, tail } = this;
+    this.moved = false;
+    if (tail && (await uia.before?.(tail.slice(-60)).catch(() => null))) return;
+    this.fresh();
+    this.tail = (await uia.behind?.(3).catch(() => null)) || ''; // tells whether a space or a capital is wanted
+  }
+
   /** They have been somewhere else, so nothing is known of what stands before the cursor. */
   fresh() {
-    // Unless Windows says that it is still the end of what he wrote.
     Object.assign(this, { moved: false, pieces: [], tail: '', owes: false });
   }
 

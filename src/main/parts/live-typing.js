@@ -10,9 +10,10 @@ const pack = require('../packs/live-typing');
 const SAID = { faster: 'Faster.', slower: 'Slower.', wait: 'I’ll wait. Say go on.', on: '', rest: '' };
 
 module.exports = (ctx) => {
-  const { agent, input, settings, talk } = ctx;
+  const { agent, input, settings, talk, uia } = ctx;
   const pen = new Pen({
     input, settings,
+    before: (text) => uia?.before?.(text) ?? null,
     // The shortcuts of Word are others where Windows speaks another language.
     english: () => /^en\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale),
     agent: {

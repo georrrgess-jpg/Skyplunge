@@ -45,6 +45,7 @@ function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
     if (there && select) doc.from = doc.to - words.length;
     return there;
   };
+  b.uia.behind = async (n) => doc.text.slice(Math.max(0, doc.from - n), doc.from);
   doc.click = (at = doc.text.length) => ((doc.from = doc.to = at), b.input.emit('user', { x: 1, y: 1, pressed: true }));
   const buttons = {};
   const part = dictation({ talk: b.talk, agent: b.agent, input: b.input, uia: b.uia, settings: b.agent.settings, windows: () => ({}), listen: (_, ch, fn) => (buttons[ch] = fn), dictationTimes: { stopMs: 60, handsMs: 30 } });
@@ -118,6 +119,23 @@ test('once they have clicked somewhere else he takes back only what he can be su
   await b.said('Scratch that.');
   assert.equal(b.doc.text, 'One sentence for the end of it', 'the cursor stands elsewhere, so nothing is erased');
   assert.match(b.captions.at(-1), /cursor has moved/);
+});
+
+test('at another place he sees what stands before the cursor, and a key pressed by the way changes nothing', async (t) => {
+  const b = desk(t);
+  b.doc.text = 'They said yes.';
+  b.doc.click();
+  await b.talk.start();
+  await b.said('Take dictation');
+  b.doc.click();
+  await b.said('We were glad about it.');
+  assert.equal(b.doc.text, 'They said yes. We were glad about it');
+  b.doc.click(); // the cursor is where it was
+  await b.said('Scratch that.', 'and went home');
+  assert.equal(b.doc.text, 'They said yes. And went home');
+  b.doc.click(9);
+  await b.said('at once');
+  assert.equal(b.doc.text, 'They said at once yes. And went home');
 });
 
 test('“stop” ends it at once, and Bob can be asked for something in between', async (t) => {

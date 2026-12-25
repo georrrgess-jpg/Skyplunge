@@ -28,6 +28,7 @@ module.exports = (ctx) => {
   call.on('notice', ({ text, aloud }) => talk.active && talk.emit('caption', { kind: 'say', text, ...(aloud ? {} : { voice: '' }) }));
   talk.stt.on('lost', () => call.missed());
   listen(() => windows().capture, 'mic:firm', () => call.firm());
+  listen(() => windows().capture, 'mic:hint', (on) => talk.active && !talk.muted && send(windows().island, 'soften', !!on));
 
   let key = settings.key();
   ctx.onSettings(() => {

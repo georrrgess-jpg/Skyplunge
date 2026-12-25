@@ -10,6 +10,7 @@ export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
 const MAX_BLOCKS = 940; // 30 s
 // While Bob talks through the speakers, only a clear, sustained voice counts.
 const BARGE_AT = 0.85, BARGE_HITS = 7, DOUBT = 0.5;
+const HINT_HITS = 3; // the first ~100 ms of what may be a voice: enough for him to speak more softly, not to stop
 const FIRM = 16; // that many blocks with a voice in them (~510 ms) are no cough and no “uh-huh”
 
 // Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
@@ -23,11 +24,12 @@ const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks
 const SMOOTH = 0.35, SINKS = 0.992;
 
 export class Turns {
-  /** @param out { start(), audio(block, voice), end(valid), firm() } what is to happen; firm, if it is there, once they talk for longer than one does by the way */
+  /** @param out { start(), audio(block, voice), end(valid), firm(), hint(on) } what is to happen; firm, if it is there, once they talk for longer than one does by the way; hint when they may have begun while Bob talks, and false when that was nothing */
   constructor(out) {
     this.out = out;
     this.on = false;
     this.extra = 0; // blocks that he waits longer for this person
+    this.hinted = false;
     this.since = Infinity; // blocks since the last turn ended
     this.fresh();
   }
@@ -58,7 +60,9 @@ export class Turns {
       if (this.pre.length > PREROLL) this.pre.shift();
       if (p > (over ? BARGE_AT : START_AT)) this.hits++;
       else if (!over || p < DOUBT) this.hits = 0; // from across the room a voice has weak moments
+      this.hint(over && (this.hits >= HINT_HITS || (this.hinted && this.hits > 0)));
       if (this.hits < (over ? BARGE_HITS : STARTS)) return;
+      this.hinted = false; // from here on it is no guess
       this.extra = this.since < GOES_ON && !over ? Math.min(MOST, this.extra + CUT_OFF) : Math.max(0, this.extra - CALMS);
       this.on = true;
       this.voiced = this.hits;
@@ -82,7 +86,12 @@ export class Turns {
     if (this.quiet >= enough || this.faint >= enough + FAINT_FOR || this.blocks >= MAX_BLOCKS) this.end();
   }
 
+  hint(on) {
+    if (on !== this.hinted) this.out.hint?.((this.hinted = on));
+  }
+
   end() {
+    this.hint(false);
     if (!this.on) return;
     this.on = false;
     this.since = 0;
