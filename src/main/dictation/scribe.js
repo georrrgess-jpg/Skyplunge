@@ -141,10 +141,10 @@ class Scribe extends EventEmitter {
     return this.place();
   }
 
-  /** They have pressed something. Is the cursor still behind what he wrote? If not, what stands before it now? */
+  /** Is the cursor still behind what he wrote? If not, or if he has written nothing yet, what stands before it now? */
   async whereabouts() {
     const { uia, tail } = this;
-    if (await this.unmoved()) return;
+    if (this.tail && (await this.unmoved())) return;
     this.fresh();
     // Tells whether a space or a capital is wanted. Where nobody knows, it is most likely the end of the same text.
     this.tail = (await uia.behind?.(3).catch(() => null))?.text ?? tail;

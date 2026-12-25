@@ -119,7 +119,7 @@ class Mover {
   async frames(jobs) {
     this.begin(jobs.map((j) => j.id));
     const done = await Promise.allSettled(jobs.map((j) => this.set(j.id, j.goal, j.name)));
-    return { moved: done.filter((d) => d.status === 'fulfilled').length, stayed: done.filter((d) => d.status === 'rejected').length, odd: jobs.filter((_, i) => done[i].value?.larger || done[i].value?.fixed).map((j, i) => ({ ...j, ...done[i].value })) };
+    return { moved: done.filter((d) => d.status === 'fulfilled').length, stayed: done.filter((d) => d.status === 'rejected').length, odd: jobs.map((j, i) => ({ ...j, ...done[i].value })).filter((j) => j.larger || j.fixed) };
   }
 
   /** Makes a window larger or smaller, or changes its state. */

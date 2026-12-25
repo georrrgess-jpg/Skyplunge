@@ -113,6 +113,9 @@ test('the full stop also comes after a word was put right, and a cursor that has
   await b.part.scribe.busy;
   assert.equal(b.doc.text, 'Dear Anna,\nPeter took two pieces.');
   assert.match(b.captions.at(-1), /cursor has moved/);
+  b.doc.from = b.doc.to = b.doc.text.length; // and End, just as quickly
+  await b.said('We went home.');
+  assert.equal(b.doc.text, 'Dear Anna,\nPeter took two pieces. We went home');
 });
 
 test('a short breath in the middle of a sentence is no full stop, a longer one is', async (t) => {

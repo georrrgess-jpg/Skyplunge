@@ -119,7 +119,9 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
       return moves.push(`after: ${seen()}`), done;
     };
     r = await say('Tile all my windows', inGrid);
-    if (!r.ok) console.log(`INFO  ${moves.join(' | ')} | now: ${seen()}`);
+    await sleep(r.ok ? 1500 : 0); // it has to stay there as well
+    r.ok &&= inGrid();
+    console.log(`INFO  ${moves.join(' | ')} | now: ${seen()}`);
     check('all windows in a grid that fills the screen', r.ok, `${many} windows, ${r.ms} ms, ${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
     r = await say('Only show Notepad', () => input.placement(web.id)?.state === 'min' && input.placement(pad.id)?.state === 'normal');
     check('only one of them is left on the screen', r.ok, heard);
