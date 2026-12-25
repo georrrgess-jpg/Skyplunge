@@ -7,11 +7,12 @@
 //   total                              how many there are, once that is known
 //   move: true, x, y, w, h             the thing has moved
 //   done / miss / again: true          they did it, they clicked beside it, show it once more
+//   ways / late                        how to go on without doing it, and the same once nothing has happened for a while
 //   end: true, count                   all of it is done
 //   off: true                          away with it
 // Everything moves for a moment and then stands still: a light that never rests would have the
 // whole screen put together again for every frame.
-import { calm } from './ease.js';
+import { calm, ease } from './ease.js';
 import { bow, cardBeside, lightOn } from './overlay-place.js';
 
 const style = document.createElement('style');
@@ -84,9 +85,9 @@ style.textContent = `
 #note .road i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--bob), var(--bob-2)); transform: translateX(-102%); transition: transform 0.55s var(--glide); }
 #note .road i.now::after { transform: translateX(-55%); }
 #note .road i.past::after { transform: none; }
-/* What one can say, or press on the bar. It speaks up when nothing has happened for a while. */
+/* What one can say, or press on the bar. It speaks up when nothing has happened for a while (late). */
 #note .ways { margin: 10px 0 0 3px; color: var(--dust); font-size: var(--t-2); line-height: 1.35; }
-#note.stuck .ways { color: var(--cream); font-weight: var(--w-2); }
+#note.late .ways { color: var(--cream); font-weight: var(--w-2); }
 #note:is(.done, .end) .ways { visibility: hidden; }
 #note.end .ways { display: none; }
 /* High contrast: plain ground, two edges, and a ring in light and dark that shows on any program */
@@ -190,14 +191,15 @@ function glide(fn) {
   old.removeAttribute('id');
   old.className = 'guide veil';
   veil.before(old);
-  veil.animate([{ opacity: 0 }, { opacity: 1 }], { ...GLIDE, id: 'way' });
-  old.animate([{ opacity: 1 }, { opacity: 0 }], GLIDE).onfinish = () => old.remove();
+  const turn = { duration: GLIDE.duration, easing: 'linear' }; // the light goes on where the ring is going once it is nearly there
+  veil.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.9 }, { opacity: 1 }], { ...turn, id: 'way' });
+  old.animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0, offset: 0.9 }, { opacity: 0 }], turn).onfinish = () => old.remove();
 }
 
 const box = (e, r, by = 0) => Object.assign(e.style, { left: `${r.x - by}px`, top: `${r.y - by}px`, width: `${r.w + by * 2}px`, height: `${r.h + by * 2}px`, borderRadius: `${r.r + by}px` });
 
 function place() {
-  const { veil, spot, note, beak } = ui, c = { w: note.offsetWidth, h: note.offsetHeight }, room = { w: innerWidth, h: innerHeight };
+  const { veil, spot, note, beak } = ui, c = { w: note.offsetWidth, h: note.offsetHeight }, room = { w: innerWidth, h: innerHeight, bar: 44 + 80 * ease().text, half: 280 * ease().text }; // the bar holds the buttons of the guide
   if (!step.light) {
     note.dataset.side = 'alone';
     Object.assign(note.style, { left: `${(room.w - c.w) / 2}px`, top: `${Math.round(room.h * 0.74 - c.h / 2)}px` });
@@ -215,19 +217,6 @@ function place() {
   const away = { below: [0, 14], above: [0, -14], right: [14, 0], left: [-14, 0], in: [0, 14] }[at.side];
   note.style.setProperty('--fx', `${away[0]}px`);
   note.style.setProperty('--fy', `${away[1]}px`);
-}
-
-const WAYS = { say: 'Say next, back or stop', press: 'Next, back and stop are on my bar', lost: 'Not there? Say skip', none: 'Not there? Press Skip on my bar' };
-/** The way on and out. After a while without a move it says what to do when the thing cannot be found. */
-function ways(words) {
-  ui.note.classList.remove('stuck');
-  ui.ways.textContent = words;
-  const now = step;
-  setTimeout(() => {
-    if (step !== now || !now || now.over) return;
-    ui.ways.textContent = now.mute ? WAYS.none : WAYS.lost;
-    ui.note.classList.add('stuck');
-  }, 12000);
 }
 
 /** "Step 2 of 5", and its road. How many there are may turn out only while the first ones are shown. */
@@ -312,7 +301,8 @@ function show(s, size) {
   sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS[act]}</svg>`;
   words.textContent = s.label || { type: 'Type here', press: 'Press this', look: 'Here it is', double: 'Double-click here', right: 'Right-click here' }[act] || 'Click here';
   words.style.fontSize = `calc(${Math.max(15, Math.min(26, size * 0.82))}px * var(--text))`;
-  ways(s.mute ? WAYS.press : WAYS.say);
+  ui.ways.textContent = s.ways || 'Say next, back or stop'; // the way on and out, for whoever does not know the words
+  note.classList.remove('late');
   what.replaceChildren(...(s.text ? [el('q', '', s.text)] : (s.keys || []).flatMap((k, i) => [...(i ? [el('i', 'plus', '+')] : []), el('kbd', '', keyName(k))])));
   if (first) ui.road.replaceChildren();
   count();
@@ -368,6 +358,7 @@ export function showSpot(s, size = 21) {
   if (s.n) return show(s, size);
   if (!step || step.over) return;
   if (s.done) done();
+  else if (s.late) (ui.ways.textContent = s.late), ui.note.classList.add('late'), place();
   else if (s.miss) {
     ui.note.classList.add('miss');
     ui.small.textContent = 'Not quite. It’s this one';

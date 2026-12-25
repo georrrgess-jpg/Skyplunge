@@ -442,15 +442,15 @@ test('while a step is shown on the screen, the bar has the ways on and back for 
   ready(p);
   p.wait(400);
   assert.ok(!p.shown('guide'));
-  p.tell('guide', { on: true, back: false });
+  p.tell('guide', { back: false });
   assert.deepEqual([p.shown('guide'), p.shown('guideBack')], [true, false]);
-  p.tell('guide', { on: true, back: true });
+  p.tell('guide', { back: true });
   assert.ok(p.shown('guideBack'));
   for (const [id, what] of [['guideNext', 'next'], ['guideAgain', 'again'], ['guideBack', 'back']]) {
     p.press(p.byId[id]);
     assert.deepEqual(p.sent.at(-1), ['island:guide', what]);
   }
-  p.tell('guide', { on: false });
+  p.tell('guide', null);
   p.wait(400);
   assert.ok(!p.shown('guide'));
 });

@@ -6,7 +6,6 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 const EDGE = 16; // from the edge of the screen
 const RIM = 4; // the ring itself, at the edge of the screen
 const GAP = 24; // between the light and the card, with room for the beak
-const BAR = 100; // his own bar hangs from the middle of the top
 const BEAK = 26; // the beak stays this far from the corners of the card
 
 /** The light around a thing: round for something small and about as wide as high, such as an icon, else with corners that follow it. It stays on the screen. */
@@ -23,14 +22,15 @@ export function lightOn({ x, y, w, h }, room = { w: Infinity, h: Infinity }) {
 
 /**
  * The card beside the light, on the side where there is room, and its beak on the middle of the light.
- * @param r the light  @param c the card, { w, h }  @param room the screen, { w, h }
+ * @param r the light  @param c the card, { w, h }  @param room the screen, { w, h }, and how much of it his bar takes that hangs from the middle of the top, { bar, half }
  * @returns { x, y, side, beak } with side 'below', 'above', 'right', 'left' or 'in' where the light fills the screen,
  *   and beak: how far along that edge of the card
  */
 export function cardBeside(r, c, room) {
+  const { bar: BAR = 124, half = 280 } = room;
   const midX = r.x + r.w / 2, midY = r.y + r.h / 2;
   const x = clamp(midX - c.w / 2, EDGE, room.w - c.w - EDGE), y = clamp(midY - c.h / 2, EDGE, room.h - c.h - EDGE);
-  const underBar = (top, left) => top < BAR && left < room.w / 2 + 240 && left + c.w > room.w / 2 - 240;
+  const underBar = (top, left) => top < BAR && left < room.w / 2 + half && left + c.w > room.w / 2 - half;
   const flat = (side, top) => ({ x, y: top, side, beak: clamp(midX - x, BEAK, c.w - BEAK) }), tall = (side, left) => {
     const top = clear(y, left);
     return { x: left, y: top, side, beak: clamp(midY - top, BEAK, c.h - BEAK) };

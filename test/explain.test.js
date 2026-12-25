@@ -446,3 +446,16 @@ test('words on the lines of a chain of four or five can be read from afar', () =
     for (const w of words) assert.ok(14.5 * (w.k || 1) >= 12, `${title}: ${(14.5 * (w.k || 1)).toFixed(1)} px`); // 10.4 when all stood in one long row
   }
 });
+
+test('while a step waits, back and skip on the bar do what the words do', async (t) => {
+  const b = bench(t), signal = new AbortController().signal, hit = { x: 100, y: 100, w: 60, h: 20, name: 'Insert' }, bar = { sent: [] };
+  let press;
+  const made = require('../src/main/showme/show')({ agent: Object.assign(new EventEmitter(), { running: false }), talk: Object.assign(new EventEmitter(), { use() {} }), input: b.input, windows: () => ({ overlay: b.overlay, island: bar }), send: (w, c, d) => w.sent.push(d), toDip: (p) => p, screen: { getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }) }, listen: (_from, ch, fn) => (press = ch === 'island:guide' ? fn : press) });
+  made.spot(hit, 'Open Insert', { n: 2 });
+  const how = made.clicked(hit, signal);
+  assert.deepEqual(bar.sent.at(-1), { back: true });
+  press('something else');
+  press('back');
+  assert.equal(await how, 'back');
+  assert.equal(bar.sent.at(-1), null, 'and then they go');
+});

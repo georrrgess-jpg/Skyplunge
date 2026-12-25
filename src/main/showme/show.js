@@ -10,6 +10,7 @@ const WAIT_MS = 90000;
 const PAUSE_MS = 900, LONG_PAUSE_MS = 2300; // without a key: they may have finished typing
 const AWAY_MS = 900; // after a click beside it, for what it does to be seen
 const AFTER_DOUBLE_MS = 420;
+const LATE_MS = 12000; // without a step done, the way past it is said more clearly
 
 const plain = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const size = (hit) => ({ w: Math.max(24, hit.w || 40), h: Math.max(20, hit.h || 28) });
@@ -17,15 +18,9 @@ const size = (hit) => ({ w: Math.max(24, hit.w || 40), h: Math.max(20, hit.h || 
 module.exports = (ctx) => {
   const { agent, talk } = ctx;
   let steps = 0, did = 0, wish = '', waits = false, asked = 0;
+  const mute = () => talk.muted === true;
   const overlay = () => ctx.windows?.().overlay;
   const tell = (d) => ctx.send(overlay(), 'draw', { op: 'spot', ...d });
-
-  /** Back, Again and Skip stand on his bar as long as he waits for them: for a hand, for the keyboard, and with the microphone off. */
-  function onBar(on) {
-    const bar = ctx.windows?.().island;
-    if (bar) ctx.send(bar, 'guide', { on, back: steps > 1 });
-  }
-  ctx.listen?.(() => ctx.windows?.().island, 'island:guide', (what) => waits && ['back', 'again', 'next'].includes(what) && (wish = what));
 
   /** Where that is for the overlay, which moves to the monitor it is on. */
   function place(hit) {
@@ -44,7 +39,7 @@ module.exports = (ctx) => {
   function spot(hit, words, { n = steps + 1, total = 0, act = 'click', text, keys } = {}) {
     steps = n;
     talk.inked = Date.now(); // so that it goes when marks on the screen go
-    tell({ n, ...(total && { total }), ...(talk.muted && { mute: true }), act, label: String(words || '').slice(0, 160), ...(text && { text: String(text).slice(0, 120) }), ...(keys && { keys }), ...(hit && place(hit)) });
+    tell({ n, ...(mute() && { ways: 'Back and Skip are on my bar' }), ...(total && { total }), act, label: String(words || '').slice(0, 160), ...(text && { text: String(text).slice(0, 120) }), ...(keys && { keys }), ...(hit && place(hit)) });
   }
 
   function dark(on) {
@@ -105,7 +100,9 @@ module.exports = (ctx) => {
     };
     input.on('user', heard);
     [wish, waits, asked] = ['', true, 0];
-    onBar(true);
+    bar(true);
+    const since = Date.now();
+    let late = false;
     try {
       const reading = act === 'look' && Date.now() + Math.max(3200, 1400 + words.length * 62);
       for (let end = Date.now() + WAIT_MS; !done && Date.now() < end; ) {
@@ -120,6 +117,7 @@ module.exports = (ctx) => {
             if (words) agent.emit('caption', { kind: 'say', text: words });
           } else if (what !== 'wait') return what === 'next' ? well('') : what;
         }
+        if (!late && Date.now() - since > LATE_MS) (late = true), tell({ late: mute() ? 'Not there? Press Skip on my bar' : 'Not there? Say “skip”' });
         const all = total?.() || 0;
         if (all > 0 && all !== told) tell({ total: (told = all) });
         if (reading && Date.now() > reading) done = 'there';
@@ -158,7 +156,7 @@ module.exports = (ctx) => {
     } finally {
       input.off('user', heard);
       waits = false;
-      onBar(false);
+      bar(false);
     }
     if (done === 'there' && act === 'double') await sleep(AFTER_DOUBLE_MS); // the second click must not land on the next thing
     return done === 'there' ? well(done) : done || 'nothing';
@@ -183,6 +181,10 @@ module.exports = (ctx) => {
       } };
     },
   });
+
+  // The same by hand: while he waits for a step, his bar has a key for each.
+  const island = () => ctx.windows?.().island, bar = (on) => island() && ctx.send(island(), 'guide', on ? { back: steps > 1 } : null);
+  ctx.listen?.(island, 'island:guide', (what) => waits && ['next', 'back', 'again'].includes(what) && (wish = what));
 
   const api = { spot, dark, pause, clicked, trail: [] };
   return api;

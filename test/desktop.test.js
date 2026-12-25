@@ -84,8 +84,8 @@ test('the guide grows with the words, is plain in high contrast, and says the wa
   const at = await large.evaluate(() => { const b_ = document.querySelector('#note').getBoundingClientRect(); return [b_.left >= 0, b_.right <= innerWidth, b_.bottom <= innerHeight]; });
   assert.deepEqual(at, [true, true, true]);
   assert.equal(await usual.locator('#note .ways').textContent(), 'Say next, back or stop');
-  const mute = await open(t, 'overlay', { tells: [['draw', { ...STEP, mute: true }]] });
-  assert.match(await mute.locator('#note .ways').textContent(), /my bar/);
+  const mute = await open(t, 'overlay', { tells: [['draw', { ...STEP, ways: 'Back and Skip are on my bar' }], ['draw', { op: 'spot', late: 'Not there? Press Skip on my bar' }]] });
+  assert.equal(await mute.locator('#note.late .ways').textContent(), 'Not there? Press Skip on my bar');
   const high = await open(t, 'overlay', { ease: { contrast: 'high' }, tells: [['settings', { accent: '#FFB020', look: 'dark' }], ['draw', STEP]] });
   assert.equal(await high.evaluate(() => getComputedStyle(document.querySelector('#note')).backgroundColor), 'rgb(0, 0, 0)');
 });
@@ -115,7 +115,7 @@ test('with larger keys everything on the bar that can be pressed is 44 high', { 
     ready: [mode, ['state', { state: 'ready', detail: '' }], ['hover', true]],
     work: [mode, ['state', { state: 'acting', detail: 'Clicking' }], ['jobs', { items: [{ id: 2, title: 'Compare laptops', state: 'background', kind: 'web', detail: 'Reading' }] }], ['hover', true]],
     asks: [mode, ['state', { state: 'asking', detail: '' }], ['approval', { id: 1, question: 'Permanently delete the 14 files in “Old versions”?' }]],
-    guide: [mode, ['state', { state: 'acting', detail: '' }], ['guide', { on: true, back: true }]],
+    guide: [mode, ['state', { state: 'acting', detail: '' }], ['guide', { back: true }]],
   })) {
     const p = await open(t, 'island', { w: 640, h: 620, ease: { roomy: true }, tells });
     small[name] = await p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.id !== 'face' && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })).filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => `${b.id || b.textContent} ${Math.round(b.getBoundingClientRect().height)}`));

@@ -933,7 +933,7 @@ bobApi.on('call', (c) => {
 });
 for (const [id, what] of [['guideBack', 'back'], ['guideAgain', 'again'], ['guideNext', 'next']]) $(id).onclick = () => bobApi.send('island:guide', what);
 bobApi.on('guide', (g) => {
-  guide = g?.on ? g : null;
+  guide = g || null;
   render();
 });
 bobApi.on('pages', (names) => (pages = names || []));
