@@ -156,6 +156,19 @@ test('nothing comes: he asks for what is missing, and the answer completes it', 
   assert.match(b.lastText(), /Send the report to Anna/);
 });
 
+test('“nothing” is no answer to what is missing', async (t) => {
+  const { waves } = require('../src/main/talk/missing');
+  assert.deepEqual(['Nothing.', 'No.', 'Not now.', 'Anna.', 'No one.'].map(waves), [true, true, true, false, false]);
+  const b = await room(t);
+  b.say('Search for', { quiet: 2350 });
+  await sleep(250);
+  assert.equal(b.captions.at(-1), 'Search for what?');
+  b.say('Nothing.', { quiet: 900 });
+  await b.idle();
+  assert.equal(b.captions.at(-1), 'Okay, I’ll leave it.');
+  assert.equal(b.requests.length, 0);
+});
+
 test('something new instead of the answer is something new', async (t) => {
   const b = await room(t);
   b.say('Search for', { quiet: 2350 });

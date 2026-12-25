@@ -33,7 +33,7 @@ const { halves, alarms } = require('./talk/halves');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
-const { Missing } = require('./talk/missing');
+const { Missing, waves } = require('./talk/missing');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
 const THINK_MS = 4500; // and how long when they have said that they are thinking
@@ -808,10 +808,11 @@ class Session extends EventEmitter {
     return false;
   }
 
-  /** "Send it to whom?" "Anna." @returns the whole of it, or what they said when that is something new */
+  /** "Send it to whom?" "Anna." @returns the whole of it, what they said when that is something new, or '' when it is off */
   answersOpen(text) {
     const { open } = this;
     this.open = null;
+    if (open && Date.now() - open.at <= REST_MS && waves(text)) return this.wrong.say(text, 'Okay, I’ll leave it.', 'done') && '';
     if (!open || Date.now() - open.at > REST_MS || ORDER.test(text) || isQuestion(text) || chatter(text) || this.knownAs(text)) return text;
     const last = /(\S+)$/.exec(open.text)?.[1].toLowerCase(), more = text.split(' ')[0].toLowerCase() === last ? text.split(' ').slice(1).join(' ') : text;
     return meant(join(open.text, more || text), this.stt.spelling);

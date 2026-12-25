@@ -34,7 +34,7 @@ class Missing {
     if (talk.agent.running) return null;
     if (open && talk.asked && now - open.at < REPLY_MS) {
       talk.asked = false;
-      if (NOTHING.test(flat(text))) return talk.wrong.say(text, 'Okay, I’ll leave it.', 'done');
+      if (waves(text)) return talk.wrong.say(text, 'Okay, I’ll leave it.', 'done');
       return !t || t.length > 300 || (NEW.test(t) && talk.knows(t)) ? null : { text: open.whole(t, open.asked) };
     }
     if (talk.asked || talk.jobs.paused || (spoken && now - (talk.lastTalk || 0) > TALKING_MS)) return null;
@@ -45,4 +45,7 @@ class Missing {
   }
 }
 
-module.exports = { Missing };
+/** "Nothing", "no", "not now" to a question of his */
+const waves = (text) => [flat(text), straight(text).replace(/[.!?…\s]+$/, '').trim()].some((t) => NOTHING.test(t));
+
+module.exports = { Missing, waves };
