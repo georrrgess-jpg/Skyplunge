@@ -28,7 +28,8 @@ function switched(s, before = false) {
   const now = before ? s.before : s.after;
   switch (s.what) {
     case 'program': return `${s.name} ${now.muted ? 'muted' : `at ${now.level}%`}`;
-    case 'mutes': return before ? 'the other programs can be heard again' : `muted ${s.name}`;
+    case 'mutes': if (s.off) return before ? 'what was muted is muted again' : 'every program can be heard again';
+      return before ? 'the other programs can be heard again' : `muted ${s.name}`;
     case 'output': return `the sound ${before ? 'back ' : ''}on ${now.name}`;
     case 'mic': return `your microphone ${now.muted ? 'muted' : 'on'}`;
     case 'dark': return now ? 'dark mode on' : 'light mode on';

@@ -166,6 +166,7 @@ test('too loud, a bit quieter, how loud, and all that was muted at once', async 
   assert.match(await b.tell('unmute everything'), /^(?:Chrome and Spotify|Spotify and Chrome) can be heard again\.$/);
   assert.ok(!of('chrome').muted && !of('spotify').muted);
   // Taken back, they are as silent as before, and only they.
+  assert.deepEqual(require('../src/main/undo/tell').gist([b.undone.at(-1)]), ['Every program can be heard again']);
   assert.equal(await b.inside.back(b.undone.at(-1)), '');
   assert.ok(of('chrome').muted && of('spotify').muted && !of('witcher3').muted);
   assert.equal(await b.inside.back(b.undone.at(-1), true), '');
