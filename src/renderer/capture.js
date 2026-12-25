@@ -118,10 +118,11 @@ function getReady() {
   const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
   drawn.catch(() => {});
   const seen = look(), frame = hold(w, h);
-  early = { look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
+  early = { at: performance.now(), look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
 }
 
 const READY_MS = 60; // about what a picture takes
+const FRESH_MS = 1500; // after that a digit may have changed that is too small to tell in the grey copy
 /** @param ready whether a picture is wanted next; the rest is in still.js */
 async function settle({ ready = false, ...how }) {
   need();
@@ -139,7 +140,7 @@ const calls = {
     wanted = { w, h };
     const was = early;
     early = null;
-    if (was && was.w === w && was.h === h && was.frame === frames && still.alike(was.plain, look(video), 384)) return (given = was.plain), { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
+    if (was && was.w === w && was.h === h && was.frame === frames && performance.now() - was.at < FRESH_MS && still.alike(was.plain, look(video), 384)) return (given = was.plain), { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
     const seen = look(), frame = hold(w, h), plain = look(video); // before the canvas is reused
     given = plain;
