@@ -62,15 +62,27 @@ test('a request much like it hears of the correction, once', async (t) => {
 
 test('what was done on the spot and was wrong is not done on the spot again', async (t) => {
   const b = await bob(t);
-  await b.ask('open spotify');
+  const { find } = b.apps;
+  b.apps.find = (n) => (/^(?:my )?tunes$/i.test(n) ? { name: 'spotify' } : find(n)); // a name of their own, which he took for the wrong program
+  await b.ask('open my tunes');
   assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, 1);
   b.script.push({ text: 'open Chrome\ndone Here is Chrome.\n' });
   await b.ask('no, open Chrome');
   assert.match(b.captions.at(-1), /remember that/);
   const before = b.log.filter((l) => /spotify/i.test(l)).length, asked = b.requests.length;
-  await b.ask('open spotify');
+  await b.ask('open my tunes');
   assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, before);
   assert.equal(b.requests.length, asked);
+});
+
+test('a slip of the tongue is no lesson: what they had called by its name goes on meaning that', async (t) => {
+  const b = await bob(t);
+  await b.ask('open spotify');
+  await b.ask('no, open Chrome');
+  assert.doesNotMatch(b.captions.at(-1), /remember that/);
+  const before = b.log.filter((l) => /spotify/i.test(l)).length;
+  await b.ask('open spotify');
+  assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, before + 1);
 });
 
 test('“next time, …” is kept for that request, secrets and other people’s words are not', async (t) => {

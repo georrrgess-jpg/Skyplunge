@@ -30,6 +30,8 @@ const COUNT = { a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, fiftee
 const UNIT = { minute: 60e3, hour: 3600e3, day: 86400e3 };
 const FRESH_MS = 4 * 60e3;
 
+const TAB_BACK = /\b(?:the|that|this|my|a) (?:last )?(?:tab|window) (?:that )?i(?:'ve)?(?: have)? (?:just |only just |accidentally )?closed(?: just now| by (?:accident|mistake))?$/i; // the browser opens that one again by itself
+
 const tidy = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|and|bob|please|can you|could you|help me)[ ,]+)+/i, '').replace(/[ ,]+(?:please|bob|thanks|again)$/i, '');
 
 /** What a sentence asks of it: { act, ... } or null. @param strong is said when only this can be meant, also with rewind switched off */
@@ -51,6 +53,7 @@ function understand(text, now = Date.now()) {
     return { act: 'forget', from: p.from, to: p.to, sure: false };
   }
   if ((m = LAST.exec(t))) return { act: 'last', words: wordsOf(m[1]), kind: kindIn(m[1]) };
+  if (TAB_BACK.test(t)) return null;
   const asks = WHAT.test(t) || DOING.test(t) || FIND.test(t) || (REWIND.test(t) && past(t, now));
   if (!asks) return null;
   const time = past(t, now), rest = (time?.rest || t).replace(/\brewind\b/gi, ' '), words = wordsOf(rest.replace(/\b(?:doing|up to|using|browsing|looking up|came across|closed|on)\b/gi, ' '));

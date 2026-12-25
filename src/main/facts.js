@@ -188,6 +188,12 @@ function dayOf(said, now) {
     const k = (DAYS.indexOf(m[1]) - today.getDay() + 7) % 7;
     return k ? { date: plus(today, k), name: upper(m[1]) } : null; // today, or in a week?
   }
+  // "Next Tuesday" is the one of next week, on which people do not agree when it is less than a week off: the answer names both.
+  m = /^next (\w+day)$/.exec(t);
+  if (m && DAYS.includes(m[1])) {
+    const k = (DAYS.indexOf(m[1]) - today.getDay() + 7) % 7 || 7, date = plus(today, k);
+    return { date, name: upper(m[1]), after: k < 7 ? plus(date, 7) : null };
+  }
   for (const [re, name, on] of HOLIDAYS) if (re.test(about[1])) return { date: coming(on), name };
   for (const [k, re] of DATED.entries()) {
     m = re.exec(about[1]);
@@ -203,16 +209,35 @@ function dayOf(said, now) {
 const long = (d, now) => `${upper(DAYS[d.getDay()])}, ${upper(MONTHS[d.getMonth()])} ${d.getDate()}${d.getFullYear() === now.getFullYear() ? '' : `, ${d.getFullYear()}`}`;
 const verb = (d, now) => (day(d) < day(now) ? 'was' : 'is');
 
+/** "How long until 5": to the next time the clock shows that. */
+function until([, at, min = '0', half = ''], now) {
+  const named = { noon: 12, midday: 12, midnight: 0 }[at.toLowerCase()], h = named ?? Number(at), part = /^[ap]/i.exec(half)?.[0].toLowerCase();
+  if (h > 23 || Number(min) > 59 || (part && (h < 1 || h > 12))) return null;
+  const open = named === undefined && !part && h >= 1 && h <= 12, hour = part ? (h % 12) + (part === 'p' ? 12 : 0) : h;
+  const next = (x) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), x, Number(min));
+  const then = (open ? [h % 12, (h % 12) + 12, (h % 12) + 24] : [hour, hour + 24]).map(next).find((d) => d > now);
+  const left = Math.ceil((then - now) / 60000), hours = Math.floor(left / 60), minutes = left % 60;
+  const say = [hours && `${hours} ${hours === 1 ? 'hour' : 'hours'}`, minutes && `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`].filter(Boolean).join(' and ');
+  return { answer: `${say} until ${named !== undefined ? at.toLowerCase() : then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` };
+}
+
 function dates(t, now) {
   let m;
   t = t.replace(/^what(?:'s| is| was) (yesterday|tomorrow)'s (?:date|day)$/i, "what's the date $1");
   if (/^(?:what|which) year is (?:it|this)(?: now)?$/i.test(t)) return { answer: `It’s ${now.getFullYear()}.` };
   if (/^(?:what|which) month is (?:it|this)(?: now)?$/i.test(t)) return { answer: `It’s ${upper(MONTHS[now.getMonth()])}.` };
+  // Weeks are counted from Monday, and the first has the first Thursday of the year in it.
+  if (/^(?:what|which) (?:calendar )?week(?: number)?(?: (?:of the year )?(?:is (?:it|this)|are we in))?(?: now)?$|^what(?:'s| is) the week number$/i.test(t)) {
+    const monday = plus(day(now), -((now.getDay() + 6) % 7)), thursday = plus(monday, 3), date = (d) => `${upper(MONTHS[d.getMonth()])} ${d.getDate()}`;
+    return { answer: `It’s week ${Math.floor(apart(new Date(thursday.getFullYear(), 0, 1), thursday) / 7) + 1}, Monday, ${date(monday)}, to Sunday, ${date(plus(monday, 6))}.` };
+  }
+  m = /^how (?:long|many (?:hours|minutes))(?:'s| is)?(?: (?:are there|is it|is there|is left|do i have|have i got))?(?: left)? (?:until|till|til|to|before) (?:it's )?(\d{1,2}|noon|midday|midnight)(?:[:. ](\d{2}))?(?: ?(o'clock|[ap]\.?m\.?))?$/i.exec(t);
+  if (m) return until(m, now);
   m = /^how many (days|weeks|sleeps) (?:are there |is it |are left |left |do i have |have i got )*(?:until|till|til|to|before) (.+)$/i.exec(t) || /^how (long|far)(?:'s| is)?(?: it)? (?:until|till|til|to|before|away is|off is) (.+)$/i.exec(t);
   if (m) {
     const to = dayOf(m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
-    if (!to || !to.name || n < 0) return null;
-    if (n === 0) return { answer: `${to.name} is today!`, mood: 'happy' };
+    if (!to || !to.name || to.after || n < 0) return null;
+    if (n === 0) return { answer: `${to.name} is today.`, mood: 'happy' };
     const weeks = /week/i.test(m[1]) ? Math.floor(n / 7) : 0, left = n % 7;
     const days = `${n} ${n === 1 ? 'day' : 'days'}`;
     return { answer: weeks ? `${weeks} ${weeks === 1 ? 'week' : 'weeks'}${left ? ` and ${left} ${left === 1 ? 'day' : 'days'}` : ''} until ${to.name}.` : `${days} until ${to.name}.` };
@@ -225,14 +250,15 @@ function dates(t, now) {
   m = /^how many days (?:are )?(?:there )?between (.+) and (.+)$/i.exec(t);
   if (m) {
     const a = dayOf(m[1], now), b = dayOf(m[2], now);
-    if (!a?.name || !b?.name) return null;
+    if (!a?.name || !b?.name || a.after || b.after) return null;
     return { answer: `${Math.abs(apart(a.date, b.date))} days.` };
   }
-  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is)|what(?:'s| is| was| will) the (?:date|day)(?: be)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
+  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is)|what(?:'s| is| was| will) the (?:date|day)(?: be)?(?: for)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
   if (!m) return null;
   const said = m[1].replace(/^(?:be )?(?:on )?/i, '');
   const to = dayOf(said, now);
   if (!to || /^today$/i.test(said)) return null; // the clock on this machine says that
+  if (to.after) return { answer: `This ${to.name} is ${long(to.date, now).replace(/^\w+, /, '')}, and the one after is ${long(to.after, now).replace(/^\w+, /, '')}.` };
   if (to.plain) return { answer: `${to.name}${to.date.getFullYear() === now.getFullYear() ? '' : `, ${to.date.getFullYear()}`} ${verb(to.date, now)} a ${upper(DAYS[to.date.getDay()])}.` };
   return { answer: `${to.name && !DAYS.includes(to.name.toLowerCase()) ? `${to.name} ${verb(to.date, now)}${/^(?:the day|tomorrow|yesterday)/i.test(to.name) ? '' : ' on'} ` : `${verb(to.date, now) === 'was' ? 'That was' : 'That’s'} `}${long(to.date, now)}.` };
 }
@@ -287,7 +313,7 @@ function spelling(t) {
 
 const roll = (n) => 1 + Math.floor(Math.random() * n);
 function chance(t) {
-  if (/^(?:flip|toss) (?:me )?a coin$|^heads or tails$/i.test(t)) return { answer: roll(2) === 1 ? 'Heads!' : 'Tails!', about: 'coin', mood: 'happy' };
+  if (/^(?:flip|toss) (?:me )?a coin$|^heads or tails$/i.test(t)) return { answer: roll(2) === 1 ? 'Heads.' : 'Tails.', about: 'coin', mood: 'happy' };
   const dice = /^(?:roll|throw) (?:me )?(?:(a|one|two|the) )?(die|dice)$/i.exec(t);
   if (dice) {
     if (!/two/i.test(dice[1] || '')) return { answer: `${roll(6)}!`, about: 'dice', mood: 'happy' };

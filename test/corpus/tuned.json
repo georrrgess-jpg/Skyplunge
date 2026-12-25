@@ -459,7 +459,7 @@
     ["How many days until Christmas?","= 3 days"],
     ["How long until New Year's Eve?","= 9 days"],
     ["What's the date tomorrow?","= Wednesday, December 23"],
-    ["What date is next Friday?","model"],
+    ["What date is next Friday?","= This Friday is December 25"],
     ["What was the date two weeks ago?","= December 8"],
     ["What day is January 14th?","= Thursday"],
     ["What's the date in 30 days?","= January 21"],

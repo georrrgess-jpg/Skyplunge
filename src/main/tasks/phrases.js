@@ -27,6 +27,8 @@ const ENOUGH = /^(?:mute|unmute|pause|screenshot|restart|back-?up|sync|hibernate
 const MORE = /\bfrom now on\b|\bdo (?:it|this|that|the same)\b|\bremind me\b/i; // two requests in one, which the model can take apart
 const ONLY_RUNS = '(?:runs?|repeats?|happens?|recurs?|occurs?|starts?|fires?|works?|goes? off)';
 
+const SHOWN = /^remind me (?:about|of) (?:this|that|it) (?:today|tonight|tomorrow|next|on|at|in|later)\b/i; // what "this" is can only be seen on the screen
+
 const care = { now: 'now', certain: 'certain' };
 
 /**
@@ -44,7 +46,7 @@ const care = { now: 'now', certain: 'certain' };
  */
 function understand(raw, c) {
   const text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
-  if (!text || text.length > 400) return null;
+  if (!text || text.length > 400 || SHOWN.test(text)) return null;
   // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
@@ -331,7 +333,9 @@ function refer(said, c, sure = 'strict') {
   }
   const place = /^(?:the |my )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|top|bottom)(?: (?:one|task|reminder|to-?do|thing))$/.exec(r);
   if (place && (noun || c.looking)) {
-    const t = pool.at(ORDER[place[1]]);
+    // "The first one" is the one he named first, which goes by the time, and not the one at the top of the list.
+    const told = (c.toldOf || []).map((id) => pool.find((x) => x.id === id)).filter(Boolean);
+    const t = (told.length && !(kinds && told.some((x) => !fits(x))) ? told : pool).at(ORDER[place[1]]);
     return t ? { ids: [t.id] } : null;
   }
   const wanted = tokens(r);
@@ -492,7 +496,7 @@ const WHICH = '(today|tomorrow|now|right now|this week|at the moment)';
 function panel(text, c) {
   const t = text.toLowerCase().replace(/[?.!]+$/, '');
   const any = c.list.open().length > 0;
-  const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : '';
+  const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : /\balarms\b/.test(t) ? 'alarm' : '';
   const day = /\b(?:today|tomorrow)\b/.exec(t)?.[0] || '';
   const show = { act: 'list', kind, day, care: care.now };
   if (/^(?:open|show(?: me)?|bring up|pull up|display|toggle|go to) (?:(?:all )?(?:my|your|bob's|the) )?(?:tasks?|to-?do|to do|reminders?) ?(?:panel|window|pop-?up|menu)$/.test(t)) return { act: 'open', care: care.now };

@@ -47,7 +47,7 @@ class TaskSkill {
     const last = did && now - did.at < FRESH_MS && this.other <= did.request ? did.how : '';
     return {
       now, h24: this.h24, monthFirst: this.monthFirst, list, busy: running,
-      recent: (t?.ids || []).filter((id) => list.get(id)),
+      recent: (t?.ids || []).filter((id) => list.get(id)), toldOf: this.fresh(this.toldOf, FRESH_MS)?.ids,
       pending: this.fresh(this.asked, ASK_MS), asked, askedAt: runner?.askedAt,
       ringing: runner?.ringing() || [], heard: runner?.heard?.() || [], soon: runner?.soon() || null,
       // A panel that is pinned, or came up by itself, does not make "the report" or "the first one" a task.
@@ -429,15 +429,24 @@ class TaskSkill {
       const next = this.list.next(t);
       return next && dayKey(new Date(next)) === dayKey(new Date(day === 'tomorrow' ? new Date(now).setDate(new Date(now).getDate() + 1) : now));
     };
-    const all = this.list.open().filter((t) => t.on && (!kind || kindOf(t) === kind) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo')));
+    const all = this.list.open().filter((t) => t.on && (!kind || (kind === 'alarm' ? isAlarm(t) : kindOf(t) === kind)) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo')));
     if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${day}` : kind ? ' set' : ' on your list'}.` };
     // What comes first in time is said first; things without a time keep the user's order.
     const soon = [...all].sort((a, b) => (this.list.next(a) ?? Infinity) - (this.list.next(b) ?? Infinity));
-    const say = (t) => (kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    const say = (t) => (kind === 'alarm' ? this.at(t.when).replace(/^on /, '') : kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    this.toldOf = { at: now, ids: soon.map((t) => t.id) };
+    if (kind === 'alarm' && all.length === 1) return { answer: `Your alarm is set for ${this.at(all[0].when).replace(/^on /, '')}.` };
     if (all.length === 1) return { answer: `One thing: ${say(all[0])}.` };
     const first = soon.slice(0, 3).map(say);
     const more = all.length - first.length;
-    return { answer: `${cap(count(all.length))} things: ${more ? `${first.join(', ')}, and ${count(more)} more` : listed(first)}.` };
+    return { answer: `${cap(count(all.length))} ${kind === 'alarm' ? kind : 'thing'}s: ${more ? `${first.join(', ')}, and ${count(more)} more` : listed(first)}.` };
+  }
+
+  /** What he will remind them of in this time, in words, for whoever is asked about a day: ["call mum at 6 PM"]. */
+  during(from, to) {
+    const due = (t) => this.list.next(t);
+    return this.list.open().filter((t) => t.on && kindOf(t) === 'reminder' && due(t) >= from && due(t) < to).sort((a, b) => due(a) - due(b))
+      .map((t) => `${aloud(yours(lower(t.title)), 44)} at ${new Date(due(t)).toLocaleTimeString([], { hour: 'numeric', ...(new Date(due(t)).getMinutes() && { minute: '2-digit' }) }).replace(/\u202f/g, ' ')}`);
   }
 
   // --- typed into the panel -----------------------------------------------------

@@ -17,8 +17,9 @@ const { ofSite, fits, isBrowser } = require('./apps');
 /** What is left when nobody is being polite; '' when nothing was asked at all ("um, Bob?"). */
 const clean = (text) => tidy(text) || straight(text).replace(/\b(?:um+|uh+|erm?|hmm+|hey|hi|hello|bob|please)\b|[^\p{L}\p{N}' ]/giu, ' ').trim();
 
-const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|forget it|be quiet|quiet|shut up|hush|shush|sh+|zip it|that's enough|enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything|please|(?:doing|with) (?:that|this|it)))";
-const STOP = new RegExp(`^(?:(?:no|wait|whoa|hey|okay|ok|please|just|bob)[\\s,.!]+)*${STOP_WORDS}(?:[\\s,.!]+(?:no|wait|please|now|bob|${STOP_WORDS}))*$`, 'i');
+// However it is said: nothing may go on for another two seconds while the model works out what "can you stop" means.
+const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|forget it|be quiet|quiet|shut up|hush|shush|sh+|zip it|that's enough|enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything|please|(?:doing|with) (?:that|this|it)|immediately|at once|already|right there|what you(?:'re| are) doing|clicking|moving (?:the|my) mouse)|knock it off|pack it in)";
+const STOP = new RegExp(`^(?:(?:no|wait|whoa|hey|okay|ok|please|just|bob|oh|ah|ugh|oh (?:my )?(?:god|gosh)|for (?:god|goodness|heaven)'?s? sake|i (?:just )?(?:said|told you to)|(?:can|could|will|would) you|you (?:can|should|need to))[\\s,.!]+)*${STOP_WORDS}(?:[\\s,.!]+(?:no|wait|please|now|right now|immediately|at once|bob|${STOP_WORDS}))*$`, 'i');
 
 
 // --- the last of the phrases: whatever goes by a name ---------------------------------
@@ -67,7 +68,7 @@ P.add('<goto> {name}', ({ name: raw }, c, t) => {
   if (!inside) {
     const near = !/^(?:visit|navigate|head)/i.test(t) && !NOT_A_NAME.test(name) && c.findWindow(name);
     if (near) return focusOn({ w: near, name });
-    if (/^(?:switch|jump|flip)/i.test(t) && c.browsing?.() && !NOT_A_NAME.test(name) && !INSIDE.test(name) && !/^(?:here|there|all|out|over|are|can|now|off|up|down|back)$/.test(name) && tabCould(name, c)) return { kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` };
+    if (/^(?:switch|jump|flip)/i.test(t) && c.browsing?.() && !NOT_A_NAME.test(name) && !INSIDE.test(name) && !/^(?:here|there|all|out|over|are|can|now|off|up|down|back)$|\b(?:speakers?|headphones?|headset|ear ?(?:phones|buds)|airpods|microphone|mic|camera|screen|monitor|account|language|keyboard)$/.test(name) && tabCould(name, c)) return { kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` };
     if (INSIDE.test(name)) return null;
     const found = opener(raw, c);
     return found?.target?.startsWith('http') && c.browsing?.() && siteName(found.target) && !found.browser ? { kind: 'tab', act: 'switch', name: siteName(found.target), orOpen: found.target, title: titled(siteName(found.target)), doing: found.doing, note: found.note } : found;
@@ -190,21 +191,22 @@ const onPage = (site, env) => {
 const R = new Phrases({
   ...P.groups,
   again: "(again|once more|one more time|one more|another|another one|do (it|that) [once] (again|once more)|do the same [thing] again|same again|repeat [(that|it)]|encore)",
-  more: '(more|further|keep going|carry on|go on|continue|some more|a bit more|a little more|a bit further|a little further|even more|go further|keep scrolling|a little bit more|not enough)',
-  less: "([a bit] less|a little less|not (that|so) much|[that's] too much|[a bit] too much|[(go)] back a bit|back a little|the other way|[go] the other way)",
+  more: '(more|further|higher|a bit higher|keep going|carry on|go on|continue|some more|a bit more|a little more|a bit further|a little further|even more|go further|keep scrolling|a little bit more|not enough)',
+  less: "([a bit] less|a little less|(a bit|a little) (lower|quieter|softer)|not (that|so) much|[that's] too much|[a bit] too much|[(go)] back a bit|back a little|the other way|[go] the other way)",
   same: '((do|try) (the same [thing]|that|it)|the same [thing]|same [thing]|open (it|that)|now|try|search [for] (it|that)|show (it|that)|(it|that))',
 });
 const VOLUME = /^volume(?:up|down)$/, ZOOM = /^ctrl\+[=-]$/;
 const NO_REPEAT = /^(?:alt\+f4|playpause|volumemute|f11|ctrl\+[caxd0f]|win.*)$/;
 /** The other way round, for "too much" and "back a bit". */
-const opposite = (s, how) => (s.kind === 'scroll' ? { ...scroll(s.amount > 0, how) } : s.kind === 'brightness' && s.by ? shine(s.by < 0, how) : VOLUME.test(s.combo) ? turn(s.combo === 'volumedown', how) : ZOOM.test(s.combo) ? key(s.combo === 'ctrl+=' ? 'ctrl+-' : 'ctrl+=', s.combo === 'ctrl+=' ? 'Zoomed out' : 'Zoomed in', { page: true }) : null);
+const opposite = (s, how) => (s.kind === 'volume' ? turn(false, how) : s.kind === 'brightness' && !s.by ? shine(false, how) : s.kind === 'scroll' ? { ...scroll(s.amount > 0, how) } : s.kind === 'brightness' && s.by ? shine(s.by < 0, how) : VOLUME.test(s.combo) ? turn(s.combo === 'volumedown', how) : ZOOM.test(s.combo) ? key(s.combo === 'ctrl+=' ? 'ctrl+-' : 'ctrl+=', s.combo === 'ctrl+=' ? 'Zoomed out' : 'Zoomed in', { page: true }) : null);
 // "More", "on Amazon" and "bring it back" are said to other people as well, so they count
 // only right after Bob did something, unless they come with his name.
 const SOON = 30000, CLOSE_SOON = 10000;
 const age = (c) => Date.now() - c.last().at;
 const recent = (c) => c.forBob || age(c) < SOON;
 const soon = (act) => (gaps, c, t) => (c.forBob || (recent(c) && !c.wondering) ? act(gaps, c, t) : null);
-const levelled = (s) => s.kind === 'scroll' || (s.kind === 'brightness' && s.by) || VOLUME.test(s.combo) || ZOOM.test(s.combo);
+const set = (s) => (s.kind === 'volume' && s.level !== undefined) || (s.kind === 'brightness' && !s.by); // to a figure: "a bit more" is up from there
+const levelled = (s) => set(s) || s.kind === 'scroll' || (s.kind === 'brightness' && s.by) || VOLUME.test(s.combo) || ZOOM.test(s.combo);
 
 const again = (n, c) => {
   const { steps } = c.last();
@@ -217,6 +219,7 @@ R.add('[and] <more>', soon((_, c, t) => {
   const s = c.last().steps.at(-1);
   if (!levelled(s) && !/^ctrl\+[zy]$/.test(s.combo)) return null;
   const small = /\bbit\b|little/i.test(t);
+  if (set(s)) return (s.kind === 'volume' ? turn : shine)(true, small ? 'a bit' : '');
   return small && s.kind === 'scroll' ? scroll(s.amount < 0, 'a bit') : small && VOLUME.test(s.combo) ? turn(s.combo === 'volumeup', 'a bit') : (({ id, done, ...rest }) => rest)(s);
 }));
 R.add('<less>', soon((_, c, t) => opposite(c.last().steps.at(-1), /too much|other way/i.test(t) && !/bit|little/i.test(t) ? '' : c.last().steps.at(-1).kind === 'scroll' ? 'a bit' : /^less$/i.test(t) ? '' : 'a bit')));
@@ -270,6 +273,13 @@ R.add(['<put> (it|that) [over] (to|on|onto) the {side} [(half|side|hand side)] [
   const x = lastThing(c);
   return x && (x.w.id === front(c)?.id ? snap(side) : [focusOn(x), snap(side)]);
 }));
+// The picture he has just taken. It is on the clipboard as well.
+const shot = (act) => soon((_, c) => {
+  const { file } = c.last().steps.at(-1);
+  return file ? act(file) : null;
+});
+R.add(['(open|show [me]|see) (it|that|the (screenshot|picture))', 'let me see [(it|that|the (screenshot|picture))]'], shot((file) => ({ kind: 'file', file, doing: 'Opening the screenshot', note: 'Opened the screenshot' })));
+R.add(['where (is|are) (it|that|the (screenshot|picture))', "where's (it|that|the (screenshot|picture))", 'where did (it|that|the (screenshot|picture)) go', 'where did you (save|put) (it|that)'], shot((file) => ({ kind: 'say', file, note: 'It’s in your Pictures, in the folder “Bob”, and it is copied, so you can paste it as well', answer: 'It’s in your Pictures, in the folder “Bob”, and it is copied, so you can paste it as well.' })));
 // Gone by mistake.
 const back = (_, c) => {
   const s = c.last().steps.at(-1);

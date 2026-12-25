@@ -1,0 +1,144 @@
+'use strict';
+// Exact answers to what is no request yet: what he can do with what is in front of them, how it stands, why
+// there is no sound, and one good question when they only say "help". What counts is in ../talk/around.js.
+const { around, flat, quoted, TOURS } = require('../talk/around');
+const { smallTalk } = require('../quick');
+const { himself } = require('../talk/himself');
+const { lately, tale } = require('../talk/lately');
+const { IDEAS, appOf, mentioned } = require('../guides');
+const windows = require('../system');
+
+const TALKING_MS = 45e3, GOING_ON_MS = 3 * 60e3, LATELY_MS = 10 * 60e3;
+const CAN_IN = /^what (?:else )?can you do (?:in|with|for|on) (?:my |the |google )?[a-z]+(?: \w+)?$/i; // "what can you do in Excel"
+const NAMES = {
+  gdocs: 'this document', word: 'this document', lowriter: 'this document', notion: 'this page', obsidian: 'this note', gsheets: 'this sheet', excel: 'this sheet', excelweb: 'this sheet', localc: 'this sheet',
+  gslides: 'these slides', powerpoint: 'these slides', gmail: 'your mail', outlook: 'your mail', outlookweb: 'your mail', gcalendar: 'your calendar', youtube: 'this video', vlc: 'this video', pdf: 'this PDF', web: 'this page',
+  explorer: 'your files', photos: 'this picture', paint: 'this picture', notepad: 'this text', terminal: 'this output', vscode: 'this code', visualstudio: 'this code', jetbrains: 'this code',
+};
+
+module.exports = (ctx) => {
+  const { agent, talk, settings, pc = windows } = ctx;
+  let tour = { at: 0, n: 0 }; // how far he has got in telling what he can do
+
+  /** What is in front, as far as he has something to offer for it: { what: 'this sheet', ideas } or null. */
+  function before() {
+    const key = appOf(talk.input.listWindows().find((w) => w.front)), ideas = IDEAS[key];
+    return ideas ? { key, what: NAMES[key] || '', ideas } : null;
+  }
+
+  function can(text) {
+    const now = Date.now(), more = /\belse\b|\bother\b/i.test(text) || now - tour.at < GOING_ON_MS, here = before();
+    const n = more ? tour.n : 0;
+    tour = { at: now, n: n + 1 };
+    const acts = [{ label: 'More ideas', send: 'island:home', data: 'start' }];
+    const named = mentioned(text).find((key) => IDEAS[key] && key !== 'web' && key !== 'browser');
+    if (named) return { answer: `There you can say ${quoted(IDEAS[named].slice(0, 3))}, among many other things.`, acts, common: true };
+    if (here && (!more || /\b(?:with|on|in) (?:this|here|it|that)\b/i.test(text)) && here.what) {
+      tour.n = 0;
+      return { answer: `With ${here.what}, try ${quoted(here.ideas.slice(0, 3))}. Or tell me anything else you want done on this PC.`, acts, common: true };
+    }
+    const [what, say] = TOURS[n % TOURS.length];
+    return { answer: `${what} Try ${quoted(say)}.`, acts, common: true };
+  }
+
+  /** "Help": what with? The examples fit what is in front of them. */
+  function help(text) {
+    const here = before(), line = here?.what ? `Of course. What should I do with ${here.what}? For example ${quoted(here.ideas.slice(0, 2))}.` : 'Of course. What do you want to get done? Say it in your own words, and I’ll do it or show you how.';
+    talk.told(text, line);
+    talk.asked = true;
+    talk.lastTalk = Date.now();
+    talk.emit('caption', { kind: 'ask', text: line });
+    talk.setState('ready');
+    return true;
+  }
+
+  /** What he did on the spot, as long as no job has come after it: what a whole job did, the history and the model know better. */
+  function lastDone(within) {
+    const did = talk.wrong?.did;
+    return did?.how === 'instant' && Date.now() - did.at < within && !(agent.repliedAt > did.at) ? did : null;
+  }
+
+  const idle = () => !agent.running && !talk.jobs.asides.length && !talk.jobs.queue.length && !(talk.busy > 0) && !agent.studio?.job;
+  /** Nothing is running, and what he did last, so that they need not wonder whether it was done. */
+  function still(kind) {
+    if (!idle()) return { answer: talk.jobs.status() || 'I’m on it.' };
+    const did = lastDone(LATELY_MS), lately = did ? ` The last thing I did: ${talk.phrase(did.notes).replace(/[.\s]+$/, '').replace(/^./, (c) => c.toLowerCase())}.` : '';
+    return { answer: kind === 'faster' ? 'Nothing is running right now. What should I do?' : `Nothing is running right now.${lately}` };
+  }
+
+  /** Why nothing can be heard, as far as Windows tells it, put right at once. */
+  function silent() {
+    const is = pc.getVolume?.();
+    if (!is) return null; // the model can look
+    if (is.muted) {
+      pc.setMuted(false);
+      if (is.level < 15) pc.setVolume(40);
+      return { answer: `The sound was off. It’s on again${is.level < 15 ? ', at 40%' : ''}.` };
+    }
+    if (is.level < 15) {
+      pc.setVolume(40);
+      return { answer: `The volume was down at ${is.level}%. I’ve turned it up to 40%.` };
+    }
+    agent.offered = { question: 'Should I open the sound settings?', request: 'open the sound settings', at: Date.now() };
+    return { answer: `The sound is on, at ${is.level}%, so it is probably going to another speaker or headset. Should I open the sound settings?` };
+  }
+
+  function volume() {
+    const is = pc.getVolume?.();
+    return is ? { answer: is.muted ? `The sound is off. When it’s on, the volume is ${is.level}%.` : `The volume is at ${is.level}%.` } : null;
+  }
+
+  function slip() {
+    agent.offered = { question: 'Should I press undo?', request: 'undo that', at: Date.now() };
+    return { answer: 'That can usually be taken back. Should I press undo in the program you were in?' };
+  }
+
+  function privacy() {
+    const muted = talk.muted ? ' Right now the microphone is off.' : '';
+    return { answer: `I listen from the moment you wake me until you rest or mute me, or until I doze off${Number(settings.get('doze')) === 0 ? '' : ' because nobody needed me'}. While I doze${settings.get('wakeWord') ? ' or wait for “Hey Bob”' : ''}, this PC listens for my name by itself and sends nothing.${muted}` };
+  }
+
+  /** The last thing he said was a question, so a yes, a no or an okay is for that. */
+  const asking = () => /\?["”’)]*\s*$/.test(talk.lastLine || '') && Date.now() - (talk.lastTalk || 0) < GOING_ON_MS;
+
+  talk.use({
+    order: 90, // whoever knows better what it is about has been asked before
+    match(text, { running = false, wasAsked = false, spoken, brief } = {}) {
+      if (wasAsked || agent.approval || brief) return null;
+      const him = running ? null : himself(text, (k) => settings.get(k));
+      if (him) return { care: 'soon', weak: true, run: async () => ({ ...him, common: true }) };
+      if (smallTalk(text) && !/^(?:can|help)$/.test(around(text))) return null; // that has its own words for it
+      const kind = around(text) || (CAN_IN.test(flat(text)) && mentioned(text).length ? 'can' : '');
+      if (!kind) return null;
+      const does = (fn) => ({ care: 'soon', weak: true, run: async () => fn() });
+      if (running) return kind === 'still' || kind === 'faster' ? does(() => still(kind)) : null;
+      // Said in the room, with nothing going on between them: Session asks whether that was for him.
+      const quiet = spoken && Date.now() - (talk.lastTalk || 0) > TALKING_MS;
+      if (quiet && ['okay', 'yes', 'no', 'faster', 'still', 'slip'].includes(kind)) return null;
+      if (kind === 'can') return does(() => can(text));
+      if (kind === 'help') return does(() => help(text));
+      if (kind === 'still' || kind === 'faster') return does(() => still(kind));
+      if (kind === 'did') return null;
+      if (kind === 'hears') return does(() => ({ answer: 'Yes, I hear you. What can I do for you?' }));
+      if (kind === 'privacy') return does(privacy);
+      if (kind === 'silent') return does(silent);
+      if (kind === 'volume') return does(volume);
+      if (kind === 'window') return does(() => (ctx.home.open(/window$/i.test(flat(text)) ? 'start' : 'settings'), { answer: 'Here it is.', voice: '' }));
+      if (kind === 'slip') return does(slip);
+      if (kind === 'noalarm') return ctx.parts.tasks?.inside?.list.open().some((t) => /alarm|wake/i.test(t.title)) ? null : does(() => ({ answer: 'No alarm is set.' }));
+      if (asking()) return null;
+      if (kind === 'okay') return does(() => (spoken ? (talk.setState('ready'), true) : { answer: 'Okay.' }));
+      return does(() => ({ answer: 'I have no question open right now. What should I do?' }));
+    },
+  });
+  talk.use({
+    order: 2, // before the history, which only has whole jobs
+    match(text, { running = false, wasAsked = false } = {}) {
+      const when = wasAsked ? null : lately(text), { journal } = (when && ctx.parts.undo?.inside) || {};
+      if (journal) return { care: 'soon', weak: true, run: async () => (journal.load(), { answer: tale(when, journal.jobs.filter((j) => j.how === 'job' || j.steps.length)), acts: [{ label: 'History', send: 'island:home', data: 'history' }], common: true }) };
+      const did = running || wasAsked || around(text) !== 'did' ? null : lastDone(GOING_ON_MS);
+      return did && { care: 'soon', weak: true, run: async () => ({ answer: talk.wrong.tale(did) }) };
+    },
+  });
+  return { can, still, silent };
+};

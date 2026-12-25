@@ -52,11 +52,12 @@ async function everyone(t, options) {
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
     home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
   });
-  ctx.pc = { power: async () => true, setDark: async () => true }; // never this very PC
+  ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
   Object.assign(ctx.clipboard, { readText: async () => '' });
   // without: parts that a test puts in itself
   const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
+  add('around');
   add('browsers');
   add('connections');
   add('desk');

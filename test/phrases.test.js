@@ -11,6 +11,8 @@ const { begun } = require('../src/main/language');
 // Who it goes to: [what is said]. "|" where either is fine. In brackets what came before.
 const SAID = {
   memory: [
+    // second thoughts: what they ended up with counts, see src/main/mended.js
+    'remember that Sam is my brother, no, my cousin', 'remember that my boss is Karen no wait her name is Carol', 'Remember my locker is 14, sorry, 41', 'remember that Sam likes tea, I mean coffee', 'remember that my sister lives in Rome, actually in Milan',
     'Remember that Dana is my manager.', 'remember my son\'s name is Leo', 'My dentist is Dr. Patel, remember that.', 'okay so remember, my car is a blue Honda',
     'um remember that uh my license plate is B K R T 4 1 2', 'dont forget that i prefer aisle seats', 'remember im allergic to nuts', 'well actually remember my new address is 12 Elm Street',
     'remember that I don\'t like tea, coffee is fine though', 'whos my manager', 'whats my sisters name', 'What do you know about Dana?', 'show me what you know about Dana',
@@ -30,7 +32,7 @@ const SAID = {
   ],
   connections: [
     'Any new mail?', 'um any new mail', 'bob please check my mail', 'any mail from Dana', 'whats on today', 'so um whats on tomorrow', 'hey bob um am i free friday at 2', 'whens my next meeting', 'Do I have anything tonight?', 'Am I free this weekend?',
-    'What\'s on Friday morning?', 'what does my week look like', 'show my connections', '[after: what\'s on today] what about tomorrow', '[after: what\'s on today] and on Friday', '[after: any new mail] read it to me', '[busy] any new mail',
+    'What\'s on Friday morning?', 'What\'s on tomorrow, I mean Friday?', 'what does my week look like', 'show my connections', '[after: what\'s on today] what about tomorrow', '[after: what\'s on today] and on Friday', '[after: any new mail] read it to me', '[busy] any new mail',
   ],
   library: ['What does my lease say about pets?', 'what did the landlord say about the deposit', 'Did the landlord say anything about the deposit?', 'Search my documents for the insurance policy', 'find invoice 114 in my files', '[busy] find invoice 114 in my files', '[after: what does my lease say about pets] open it'],
   web: [
@@ -56,7 +58,6 @@ const SAID = {
     // a skill, and something else besides
     'do my weekly invoice for Miller, no, for Baker', 'do my weekly invoice for Miller and then print it', 'do my weekly invoice for Miller then open Spotify', 'do my weekly invoice for Miller and email it to him', 'don\'t do my weekly invoice',
     // second thoughts, and what is in front of them
-    'remember that Sam is my brother, no, my cousin', 'remember that my boss is Karen no wait her name is Carol', 'Remember my locker is 14, sorry, 41', 'remember that Sam likes tea, I mean coffee', 'remember that my sister lives in Rome, actually in Milan',
     'Remember that the second paragraph is too long', 'remember to always use British spelling', 'don\'t forget to add the total at the bottom', 'don\'t forget to pay attention', 'remember to bring the window to the front', '[busy] don\'t forget to thank Sam', 'Forget the shed', 'forget about Dana\'s email', 'forget yesterday\'s meeting',
     // in the background of a picture, or of the PC
     'find the person in the background', 'find the photo with the red car in the background', 'search for a picture with a beach in the background', 'check if anything is downloading in the background', 'Look at the woman in the background', 'see what\'s eating the battery in the background',
@@ -66,7 +67,7 @@ const SAID = {
     // not their files, not their history, not their mail
     'when does my contract end', 'Undo what you did to the table.', 'What happened?', 'what was that', 'New email.', 'put my phone back', 'Check my email address on this form', '[after: any new mail] delete it', '[moved] put the title back',
     // what only eyes can tell
-    'Did Dana write back?', 'Has Dana answered yet?', 'Did anyone write to me?', 'who emailed me', 'What time is the meeting?', 'what\'s on the second monitor', '[after: any new mail] what does she want', 'What\'s on tomorrow, I mean Friday?', 'what\'s on today and what\'s the weather', '[bare] any new mail',
+    'Did Dana write back?', 'Has Dana answered yet?', 'Did anyone write to me?', 'who emailed me', 'What time is the meeting?', 'what\'s on the second monitor', '[after: any new mail] what does she want', 'what\'s on today and what\'s the weather', '[bare] any new mail',
     '[bare] do my weekly invoice',
     // no setup of windows
     'Set up the printer', 'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',
