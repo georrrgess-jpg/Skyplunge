@@ -151,7 +151,7 @@ class Coach extends EventEmitter {
       if (last) w.seen = true;
       return this.say(q, 'step', [s.do, s.why].filter(Boolean).join('\n\n'), { title: `Step ${w.steps} of ${q.steps.length}` });
     }
-    if (w.steps > q.steps.length) return this.say(q, 'note', 'That was all of it. Try one like it to see whether it sits.', { keep: false });
+    if (w.steps > q.steps.length) return this.say(q, 'note', 'That was all of it. Try one like it to see whether it stayed.', { keep: false });
     w.steps = q.steps.length + 1;
     w.seen = true;
     return this.say(q, 'why', this.solution(q), { title: 'The answer' });

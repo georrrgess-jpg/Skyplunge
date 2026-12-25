@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { figure } = require('../learn/look');
+const { figure, subject } = require('../learn/look');
 const { keyOf } = require('./check');
 const { KINDS } = require('./make');
 
@@ -56,7 +56,7 @@ function forPaper(s, { key = false } = {}) {
     questions: s.questions.map((q) => ({
       id: q.id, type: q.type, q: q.q, number: q.number || '', points: q.points, note: q.note || '', text: q.text || 0, room: room(q), unit: q.unit || '',
       ...(q.choices && { choices: q.choices }), ...(q.pairs && { left: q.left, pairs: q.pairs, mix: q.mix }), ...(q.items && { items: q.items, mix: q.mix }), ...(q.rows && { head: q.head, rows: q.rows }), ...(q.gaps && { sizes: q.gaps.map((g) => g.a.length), bank: q.bank || [] }), ...(q.rubric && { rubric: q.rubric }),
-      figure: q.figure ? figure(q.figure) : null,
+      figure: q.figure ? figure({ ...q.figure, hue: subject(s.subject || s.title, s.title).hue }) : null,
       ...(key && { fill: (q.gaps || []).map((g) => g.a), key: q.type === 'choice' || q.type === 'many' ? q.right.map((r) => `${'ABCDEFGH'[r]}  ${q.choices[r]}`).join(', ') : keyOf(q), because: q.because || '', steps: q.steps, mistake: q.mistake, unsure: !!q.unsure }),
     })),
   };

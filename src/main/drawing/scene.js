@@ -9,7 +9,7 @@
 //         says how it moves by itself on the board: 'spin', 'sway', 'beat', 'rise', 'flow', 'glow', 'bob' or 'push'
 //   k (size, 1), dim (how clear, 1) and knob ({ name, ... }, a handle that can be dragged) belong to an item as a whole
 //   enter: how it appears: 'pop', 'fade', 'draw', 'up' or 'right' (grows from its base)
-const { wrap, widthOf } = require('./text');
+const { wrap, widthOf, small } = require('./text');
 
 const f = (n) => (Number.isFinite(n) ? Number(n.toFixed(2)) : 0);
 const FONT = "Onest, 'Segoe UI', sans-serif", MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
@@ -81,7 +81,7 @@ const rect = (x, y, w, h, r, set) => ({ t: 'rect', x: f(x), y: f(y), w: f(Math.m
 const path = (d, set) => ({ t: 'path', d, fill: 'none', ...set });
 const circle = (x, y, r, set) => ({ t: 'circle', x: f(x), y: f(y), r: f(r), ...set });
 /** One line of words; y is its middle. */
-const text = (v, x, y, s, set = {}) => ({ t: 'text', v: String(v), x: f(x), y: f(y + s * 0.352), s, b: 600, a: 'middle', ...set });
+const text = (v, x, y, s, set = {}) => ({ t: 'text', v: set.mono ? String(v) : small(v), x: f(x), y: f(y + s * 0.352), s, b: 600, a: 'middle', ...set });
 /** Several lines around a middle, from wrap(). */
 const words = (block, x, y, set = {}) => {
   const { lines, size, weight, lead } = block, step = size * lead;

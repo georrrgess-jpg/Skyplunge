@@ -257,3 +257,24 @@ test('a scene in a new form is ready in a few milliseconds', () => {
     assert.ok(best < 25, `${q.kind} took ${best.toFixed(1)} ms`);
   });
 });
+
+test('used blood is blue and fresh blood red, on every line that says so', () => {
+  const { toneOf } = require('../src/main/drawing/states');
+  for (const w of ['used blood', 'blue blood', 'deoxygenated blood']) assert.equal(toneOf(w).hue, 'blue', w);
+  for (const w of ['fresh blood', 'red blood', 'oxygenated blood']) assert.equal(toneOf(w).hue, 'red', w);
+});
+
+test('the letters of DNA stand in the pairs they have, A with T and G with C', () => {
+  const src = (f) => require('fs').readFileSync(require('path').join(__dirname, '../src/main/drawing', f), 'utf8');
+  assert.match(src('figures-nature.js'), /K\[c \^ 1\]/, 'A only with T, G only with C');
+  assert.match(src('figures-body.js'), /\[\['red', 'amber'\], \['green', 'blue'\], \['amber', 'red'\], \['blue', 'green'\]\]/);
+});
+
+test('a yes in a comparison is no praise: it has the same colour whatever is asked, and none of good or bad', () => {
+  for (const dark of [false, true]) {
+    const { svg } = render('versus Two cars', ['| | Petrol car | Electric car', '| Exhaust | Yes | No', '| Needs a plug | No | Yes'], { dark }), t = makeTheme({ dark });
+    assert.ok(!svg.includes(`fill="${t.good}"`) && !svg.includes(`fill="${t.bad}"`));
+  }
+  assert.equal(guessPic('Electric car'), 'ecar');
+  assert.equal(guessPic('Petrol car') === 'ecar', false);
+});

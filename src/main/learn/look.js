@@ -15,6 +15,7 @@ const LANGUAGE = /\b(?:french|spanish|german|italian|latin|english|japanese|chin
 // What a drawing among words may be; the rest needs a board of its own.
 const FIGURES = new Set(['flow', 'net', 'tree', 'mind', 'steps', 'cycle', 'timeline', 'pyramid', 'funnel', 'sequence', 'venn', 'matrix', 'table', 'parts', 'bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'formula', 'layers', 'before', 'cards', 'heat', 'sankey', 'info', 'kpi', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'recap']);
 const themes = { light: () => makeTheme({ dark: false }), dark: () => makeTheme({ dark: true }) };
+const LEAD = { amber: 'gold', orange: 'coral', slate: 'blue' };
 const kept = new Map();
 let count = 0;
 
@@ -50,17 +51,17 @@ function subject(name, more = '') {
 
 /**
  * A drawing to stand among words, in the lines of a diagram, see drawing/parse.js.
- * @param f { kind, title, lines: a list, or a text }
+ * @param f { kind, title, lines: a list, or a text, hue: that of the subject it belongs to, see subject() }
  * @returns { light, dark, w, h, title, kind }, or null when nothing can be drawn of it
  */
-function figure({ kind, title = '', lines } = {}) {
+function figure({ kind, title = '', lines, hue = 'amber' } = {}) {
   const k = KIND.get(String(kind || '').trim().toLowerCase());
   const own = (Array.isArray(lines) ? lines : String(lines || '').split('\n')).slice(0, 40).map((l) => String(l).replace(/^\s*\|\s?/, '').slice(0, 300)).filter((l) => l.trim());
   if (!FIGURES.has(k) || !own.length) return null;
   try {
     const out = { title: String(title).slice(0, 120), kind: k };
     for (const look of ['light', 'dark']) {
-      const { scene, w, h } = bare(k, themes[look](), own, { still: true });
+      const { scene, w, h } = bare(k, makeTheme({ dark: look === 'dark', quiet: LEAD[hue] || hue }), own, { still: true });
       if (!(w > 0 && h > 0 && w < 6000 && h < 6000)) return null;
       const pad = 10;
       for (const it of scene.items) (it.x = (it.x || 0) + pad), (it.y = (it.y || 0) + pad);

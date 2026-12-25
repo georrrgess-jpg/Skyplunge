@@ -121,7 +121,7 @@ module.exports = (ctx) => {
   };
   const weak = () => {
     const list = decks.decks.flatMap((d) => decks.topics(d).filter((t) => t.weak).map((t) => ({ ...t, deck: d.name }))).sort((a, b) => a.strength - b.strength).slice(0, 3);
-    return list.length ? `You could use some practice in ${list.map((t) => (t.topic === 'General' ? t.deck : t.topic)).join(', ')}. They come up more often until they sit.` : decks.decks.length ? 'No weak spots that I can see so far.' : `You have no study cards yet. ${PAGE_FIRST}`;
+    return list.length ? `You could use some practice in ${list.map((t) => (t.topic === 'General' ? t.deck : t.topic)).join(', ')}. They come up more often until you know them.` : decks.decks.length ? 'No weak spots that I can see so far.' : `You have no study cards yet. ${PAGE_FIRST}`;
   };
 
   /** What is to be seen as well is shown in his window. */
@@ -210,7 +210,7 @@ module.exports = (ctx) => {
   function howIn(deck) {
     const { today } = decks, n = stages(deck.cards), pct = Math.round(mastery(deck.cards, today) * 100), weakest = decks.topics(deck).filter((t) => t.weak).slice(0, 2).map((t) => t.topic), due = decks.due(deck).all, last = decks.tests.find((t) => t.decks?.includes(deck.id)), at = decks.examOf(deck);
     if (n[0] === deck.cards.length) return `You haven’t begun with ${deck.name} yet. ${cap(many(deck.cards.length, 'card'))} wait for you.`;
-    return [`${deck.name} sits at ${pct} percent: ${n[3]} of ${many(deck.cards.length, 'card')} ${n[3] === 1 ? 'sits' : 'sit'}, ${n[2]} nearly, ${n[1]} you’re still learning${n[0] ? `, and ${n[0]} are new` : ''}.`, weakest.length && `The weakest ${weakest.length > 1 ? 'topics are' : 'topic is'} ${weakest.join(' and ')}.`, last && `In your last exam you had ${Math.round(score(last.items).part * 100)} percent.`, at !== null && `The exam is ${dayText(at, today)}.`, due ? `${cap(many(due, 'card'))} for today.` : 'Nothing more today.'].filter(Boolean).join(' ');
+    return [`You know ${deck.name} at ${pct} percent: ${n[3]} of ${many(deck.cards.length, 'card')} ${n[3] === 1 ? 'is' : 'are'} known, ${n[2]} nearly, ${n[1]} you’re still learning${n[0] ? `, and ${n[0]} are new` : ''}.`, weakest.length && `The weakest ${weakest.length > 1 ? 'topics are' : 'topic is'} ${weakest.join(' and ')}.`, last && `In your last exam you had ${Math.round(score(last.items).part * 100)} percent.`, at !== null && `The exam is ${dayText(at, today)}.`, due ? `${cap(many(due, 'card'))} for today.` : 'Nothing more today.'].filter(Boolean).join(' ');
   }
   const planFor = (deck) => planOf(deck.cards, decks.today, { exam: decks.examOf(deck), pace: deck.pace });
   function planWords(deck) {

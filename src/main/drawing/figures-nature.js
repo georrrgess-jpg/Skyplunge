@@ -38,7 +38,7 @@ module.exports = {
     [[-34, -106, 30], [-84, -58, 62], [-98, 6, 92], [-80, 66, 122], [-26, 112, 156]].forEach(([x, y, a]) => p.g(x, y, 1, a - 90, () => p.f('M0 34L-26 -18C-12 -30 12 -30 26 -18Z', '#b8424f').l('M-14 -14L-3 24M0 -20V28M14 -14L3 24', '#f0a39a', 2, 0.7)));
     p.f('M40 -4C10 -10 -6 -40 -16 -72L-34 -66C-34 -40 -50 -30 -62 -28L-60 -12C-50 -6 -66 4 -70 8L-66 22C-50 22 -52 40 -62 48L-52 62C-36 56 -26 72 -18 86L-2 80C0 52 14 34 44 30C70 34 66 80 66 176H86C88 70 86 -2 40 -4Z', 'yellow');
     p.l('M150 -44C110 -44 90 -34 60 -14C30 -20 20 -60 -10 -120M60 -14C20 -4 -20 -10 -110 -30M60 -10C30 20 0 40 -100 50', 'blood', 11).l('M150 -44C110 -44 90 -34 60 -14', '#f59a93', 3, 0.7).l('M150 -14C110 -14 90 -2 62 12C40 44 10 70 -40 96', 'blue', 11);
-  }, { cortex: [-130, 40], medulla: [-84, -56], pyramid: [-96, 6], 'pelvis|calyx|calyc': [18, 14], ureter: [77, 140], 'renal artery|artery': [128, -44], 'renal vein|vein': [128, -14], 'nephron|filter|glomerul': [-60, 112], capsule: [-100, -118], urine: [76, 100], blood: [100, -36] }],
+  }, { cortex: [-130, 40], medulla: [-84, -56], pyramid: [-96, 6], 'pelvis|calyx|calyc': [18, 14], ureter: [77, 140], 'renal artery|artery': [128, -44], 'renal vein|vein': [128, -14], 'nephron|filter|glomerul': [-60, 112], capsule: [-112, -106], urine: [76, 100], blood: [100, -36] }],
   tooth: [360, 370, (p) => {
     p.n('M-176 6C-130 -14 -104 -10 -84 4L-60 176H-176ZM176 6C130 -14 104 -10 84 4L60 176H176Z', ['#f08d95', '#c9606c']).n('M-176 66H-70L-56 176H-176ZM176 66H70L56 176H176ZM-22 176L-8 90C0 70 0 70 8 90L22 176Z', ['#f3e3c0', '#dcc391']);
     many(10, (i) => p.c(i < 5 ? -160 + i * 22 : 74 + (i - 5) * 23, 96 + ((i * 37) % 60), 4 + (i % 3), '#c9a972', 0.6));
@@ -80,17 +80,17 @@ module.exports = {
     many(30, (i) => { const x = -140 + ((i * 67) % 262), y = -56 + ((i * 41) % 116); p.c(x, y, 3.4, 'orange', 0.85); });
   }, { 'flagell|tail': [186, 10], 'pili|fimbri|hair': [-32, -112], capsule: [-182, -30], 'wall': [-60, -73], membrane: [40, 72], 'plasmid': [-122, 26], 'dna|nucleoid|chromosom': [-30, -20], ribosom: [104, 30], cytoplasm: [-120, -26] }],
   dna: [300, 390, (p) => {
-    const y = (i) => -180 + i * 12, x = (i, s) => Math.cos((i / 30) * TAU * 1.5) * 84 * s, K = ['red', 'amber', 'green', 'blue'];
-    many(31, (i) => { if (i % 2) return; const c = i % 8 / 2; p.l(`M${f(x(i, -1))} ${y(i)}H0`, K[c], 8).l(`M0 ${y(i)}H${f(x(i, 1))}`, K[c ^ 1 ? (c + 1) % 4 : (c + 1) % 4], 8); });
+    const y = (i) => -180 + i * 12, x = (i, s) => Math.cos((i / 30) * TAU * 1.5) * 84 * s, K = ['red', 'amber', 'green', 'blue']; // red and amber are one pair, green and blue the other
+    many(31, (i) => { if (i % 2) return; const c = i % 8 / 2; p.l(`M${f(x(i, -1))} ${y(i)}H0`, K[c], 8).l(`M0 ${y(i)}H${f(x(i, 1))}`, K[c ^ 1], 8); });
     const strand = (s) => `M${many(61, (i) => `${f(x(i / 2, s))} ${f(-180 + i * 6)}`).join('L')}`;
     p.l(strand(-1), '#6a48c4', 17).l(strand(-1), 'violet', 12).l(strand(-1), '#c9b6f6', 3, 0.8).l(strand(1), '#1d8579', 17).l(strand(1), 'teal', 12).l(strand(1), '#a5e6dc', 3, 0.8);
     many(16, (i) => p.b(x(i * 2, 1), y(i * 2), 7, 'cream').b(x(i * 2, -1), y(i * 2), 7, 'cream'));
   }, { 'adenine|\\ba\\b': [-42, -180], 'thymine|\\bt\\b': [42, -180], 'guanine|\\bg\\b': [-30, -132], 'cytosine|\\bc\\b': [30, -132], 'base|pair|rung': [40, 60], 'hydrogen|bond': [0, 60], 'phosph|backbone|strand': [-84, 60], 'sugar|deoxy': [84, 60], helix: [84, -60], gene: [0, 150] }],
   atom: [390, 380, (p) => {
     p.glow(0, 0, 120, 'violet', 0.35); [0, 60, 120].forEach((a, i) => p.g(0, 0, 1, a, () => p.l('M-184 0C-184 -86 184 -86 184 0C184 86 -184 86 -184 0Z', ['blue', 'teal', 'violet'][i], 4, 0.75)));
-    [[-16, -18, 0], [16, -20, 1], [0, 6, 0], [-28, 8, 1], [28, 8, 0], [-12, 30, 1], [16, 30, 0], [0, -34, 1], [0, -8, 1], [34, -12, 1]].forEach(([x, y, k]) => p.b(x, y, 19, k ? '#7f8aa8' : 'red')); p.l('M-22 -18H-10M-16 -24V-12M-6 6H6M0 0V12M22 8H34M28 2V14', 'white', 3.4);
+    [[-16, -18, 0], [16, -20, 1], [-28, 8, 1], [28, 8, 0], [-12, 30, 1], [16, 30, 1], [0, 6, 0]].forEach(([x, y, k]) => p.b(x, y, 19, k ? '#7f8aa8' : 'red')); p.l('M-22 -18H-10M-16 -24V-12M-6 6H6M0 0V12M22 8H34M28 2V14', 'white', 3.4);
     [[184, 0], [-92, -159], [-92, 159], [-184, 0]].slice(0, 3).forEach(([x, y]) => p.glow(x, y, 26, 'sky', 0.7).b(x, y, 13, 'blue').l(`M${x - 5} ${y}H${x + 5}`, 'white', 3));
-  }, { electron: [184, 0], 'orbit|shell|cloud|energy level': [70, 120], proton: [0, 6], neutron: [34, -12], nucle: [-28, 8], 'empty|space': [-100, 50] }],
+  }, { electron: [184, 0], 'orbit|shell|cloud|energy level': [70, 120], proton: [0, 6], neutron: [16, -24], nucle: [-28, 8], 'empty|space': [-100, 50] }],
   // --- plants
   leaf: [360, 380, (p) => {
     p.f('M0 170C-150 96 -164 -66 0 -186C164 -66 150 96 0 170Z', 'leaf').q('M0 170C150 96 164 -66 0 -186Z', 'moss', 0.3);

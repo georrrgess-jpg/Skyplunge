@@ -45,22 +45,22 @@ module.exports = (ctx) => {
 
   // --- how it looks on the page ----------------------------------------------------------------------
   /** Drawing takes a moment, and the same ones are asked for again and again. */
-  function draw(f) {
+  function draw(f, hue = f?.hue) {
     if (!f) return null;
-    const key = JSON.stringify([f.kind, f.title, f.lines]);
+    const key = JSON.stringify([f.kind, f.title, f.lines, hue]);
     if (!drawn.has(key)) {
       if (drawn.size > 150) drawn.delete(drawn.keys().next().value);
-      drawn.set(key, figure(f));
+      drawn.set(key, figure({ ...f, hue }));
     }
     const d = drawn.get(key);
     return d && { ...d, ...(f.own && { own: true }) };
   }
-  const shownPart = (p) => ({ ...p, figure: draw(p.figure), level: level(p), ways: Object.fromEntries(Object.entries(p.ways).map(([k, w]) => [k, { ...w, figure: draw(w.figure) }])) });
+  const shownPart = (p, hue) => ({ ...p, figure: draw(p.figure, hue), level: level(p), ways: Object.fromEntries(Object.entries(p.ways).map(([k, w]) => [k, { ...w, figure: draw(w.figure, hue) }])) });
   const card = (g) => ({
     id: g.id, title: g.title, idea: g.idea, kind: g.kind, source: g.source, left: g.left, made: g.made, at: g.at, here: g.here, todo: g.todo !== null && making?.guide !== g.id,
     count: g.parts.length, seen: g.parts.filter((p) => p.seen).length, known: g.parts.filter((p) => p.know === 'yes' || level(p) >= 0.8).length, grasp: grasp(g), minutes: minutes(g), rev: revs.get(g.id) || 0,
   });
-  const whole = (g) => ({ ...card(g), look: subject(g.title, g.idea), noted: NOTED.has(g.kind), parts: g.parts.map(shownPart) });
+  const whole = (g, look = subject(g.title, g.idea)) => ({ ...card(g), look, noted: NOTED.has(g.kind), parts: g.parts.map((p) => shownPart(p, look.hue)) });
   const teachView = () => teach && {
     guide: teach.guide?.id || '', part: teach.part?.id || '', name: teach.name, stage: teach.stage, told: teach.told.join(' '), ask: teach.before?.ask || '', result: teach.result, was: teach.was,
     history: teach.part ? teach.part.taught.map((t) => t.score) : [],

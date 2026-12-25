@@ -82,8 +82,8 @@ function columns(t, nodes, edges, room) {
       });
       const said = [];
       for (const e of edges) {
-        const A = byId.get(e.a), B = byId.get(e.b), a = places.get(e.a), b = places.get(e.b), p = bend([a.x + side(A), a.y - A.m.up], [b.x - side(B) - 2, b.y - B.m.up]);
-        const f = Math.round(24 * (many(e.a, 'a') > 1 ? 0.6 : many(e.b, 'b') > 1 ? 0.4 : 0.5)), l = e.block ? { x: p[f][0], y: p[f][1] } : null;
+        const A = byId.get(e.a), B = byId.get(e.b), a = places.get(e.a), b = places.get(e.b), p = bend([a.x + side(A), a.y - A.m.up], [b.x - side(B) - 2, b.y - B.m.up]), short = e.block && Math.abs(p[0][1] - p.at(-1)[1]) < 14 && e.block.w + 60 > p.at(-1)[0] - p[0][0];
+        const f = Math.round(24 * (many(e.a, 'a') > 1 ? 0.6 : many(e.b, 'b') > 1 ? 0.4 : 0.5)), l = e.block ? { x: p[f][0], y: p[f][1] - (short ? e.block.h / 2 + 10 : 0) } : null; // on a short line words would hide it
         if (l) said.push(boxOf(l, e.block));
         lines.set(e.id, { points: p, label: l, free: true });
       }

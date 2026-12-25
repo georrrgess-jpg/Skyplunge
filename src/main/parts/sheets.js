@@ -403,7 +403,7 @@ module.exports = (ctx) => {
     view,
     here: (on) => ((sight = on === true), sight && coach.touch(), null),
     look: (id) => looks(one(id)),
-    figure: (id) => { const q = working().questions.find((x) => x.id === id); return q?.figure ? figure(q.figure) : null; },
+    figure: (id) => { const q = working().questions.find((x) => x.id === id); return q?.figure ? figure({ ...q.figure, hue: looks(working()).hue }) : null; },
     save: () => sheets.save(),
     room: () => void shell.openExternal('ms-settings:storagesense'),
 

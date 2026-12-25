@@ -36,3 +36,28 @@ test('a subject has a colour and a picture, and a drawing never breaks a page', 
   const ids = (s) => [...s.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), [a, b] = [figure({ kind: 'pie', lines: ['A: 1', 'B: 2'] }), figure({ kind: 'pie', lines: ['A: 1', 'B: 2'] })];
   assert.ok(!ids(a.light).some((x) => ids(b.light).includes(x)), 'two drawings do not share the names of their colours');
 });
+
+test('formulas of chemistry have small numbers, the same ones on the pages and in drawings', async () => {
+  const { rich } = await import('../src/renderer/home/maths.js'), { small } = require('../src/main/drawing/text');
+  const doc = { createElement: (tag) => ({ tag, kids: [], append(...k) { this.kids.push(...k); } }) };
+  const LOW = '₀₁₂₃₄₅₆₇₈₉', HIGH = { 2: '²', 3: '³', '+': '⁺' };
+  const flat = (t) => rich(t, { doc }).map((x) => (typeof x === 'string' ? x : [...x.kids.join('')].map((c) => (x.tag === 'sub' ? LOW[c] : HIGH[c])).join(''))).join('');
+  for (const [from, to] of [['CO2 and 6H2O', 'CO₂ and 6H₂O'], ['C6H12O6 + 6O2', 'C₆H₁₂O₆ + 6O₂'], ['Ca2+ flows in', 'Ca²⁺ flows in'], ['H2SO4, NaHCO3', 'H₂SO₄, NaHCO₃'], ['H1N1, B2B, PS5, C4 and A4', 'H1N1, B2B, PS5, C4 and A4'], ['in 2024', 'in 2024']]) {
+    assert.equal(flat(from), to);
+    assert.equal(small(from), to);
+  }
+});
+
+test('a drawing among words wears the colour of its subject and has nothing darker or lighter than its page', () => {
+  const lines = ['Light -> Leaf', 'Water -> Leaf', 'Leaf -> Sugar'], [green, blue] = ['green', 'blue'].map((hue) => figure({ kind: 'flow', lines, hue }));
+  assert.notEqual(green.light, blue.light);
+  for (const f of [green, blue]) assert.ok(!f.light.includes('#33275a') && !f.dark.includes('#efedf8'), 'no dark pills on white and no white ones on the dark');
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/home/learn.css'), 'utf8'), { makeTheme } = require('../src/main/drawing/theme');
+  const ground = [...css.matchAll(/--figure: (#[0-9a-f]+)/g)].map((m) => m[1]);
+  assert.deepEqual(ground.map((c) => (c.length === 4 ? `#${[...c.slice(1)].map((x) => x + x).join('')}` : c)), [makeTheme({ dark: true, quiet: 'green' }).paper, makeTheme({ quiet: 'green' }).paper], 'the plate below it is the paper it was drawn for');
+});
+
+test('a place to fill in is a box and no question', () => {
+  const [open, asked] = ['2 ?', 'Is it hot?'].map((label) => figure({ kind: 'flow', lines: [`Read -> ${label}`, `${label} -> Check`] }).light);
+  assert.ok(open.length !== asked.length && !/<path d="M0 -[\d.]+L[\d.]+ 0L0/.test(open));
+});
