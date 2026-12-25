@@ -126,7 +126,7 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   uia.outline(input.foreground());
   await sleep(30);
   [, ms] = await timed(() => run('press Go 7\n'));
-  check('pressing by name does not wait for the list of a huge page', found && (await becomes(/^Big went 7\b/)) && ms < alone + 1500, `${ms} ms, the search alone ${alone} ms, ${title()}, ${agent.lastReport}`);
+  check('pressing by name does not wait for the list of a huge page', found && (await becomes(/^Big went 7\b/)) && ms < alone + 1900 /* the slower one of the two kinds of machine that test here takes 1500 */, `${ms} ms, the search alone ${alone} ms, ${title()}, ${agent.lastReport}`);
   uia.heavy = null;
   uia.outline(input.foreground());
   [, ms] = await timed(() => run('read\n'));

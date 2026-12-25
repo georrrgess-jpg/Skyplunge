@@ -186,6 +186,7 @@ class Input extends EventEmitter {
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
       for (let i = 0; i < count; i++) {
+        this.mark(); // the look before the press may have taken a while, and his own button is not the user's
         backend.button(button, true);
         await sleep(12);
         backend.button(button, false);

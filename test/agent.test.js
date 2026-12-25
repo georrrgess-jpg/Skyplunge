@@ -197,6 +197,25 @@ test('on a busy PC an Escape that was over before he looked still counts, his ow
   }
 });
 
+test('his own press after a long look is not taken for the user', async () => {
+  const real = { ...backend }, input = new Input(), at = { x: 10, y: 10 };
+  let down = false, users = 0;
+  const button = (name, on) => ((down = on), input.poll()); // the look at the keys that falls into the press
+  Object.assign(backend, { escapeDown: () => false, anyKeyDown: () => down, cursor: () => ({ ...at }), moveTo: (x, y) => Object.assign(at, { x, y }), button, windowAt: () => 1, outOfReach: () => false });
+  const { escape } = backend;
+  delete backend.escape;
+  input.on('user', () => users++);
+  try {
+    await input.clickNow(12, 12, { sure: () => new Promise((r) => setTimeout(r, 220)) });
+    assert.equal(users, 0);
+    input.injectedAt = 0; // a button that nobody but the user can have pressed
+    button('left', true);
+    assert.equal(users, 1);
+  } finally {
+    Object.assign(backend, real, escape && { escape });
+  }
+});
+
 test('a chain of shortcuts runs in order without the model', async (t) => {
   const r = rig(t);
   await r.talk.start();
