@@ -256,4 +256,17 @@ function refused(text) {
 const PARDON = new RegExp(`^(?:(?:sorry|bob|hey|oh|um|wait)[\\s,.!]+)*(?:(?:can|could|would) you )?(?:(?:what|pardon|come again|huh|eh|excuse me|say (?:that|it|what)(?: again| once more| one more time)|(?:repeat|say) (?:that|it|yourself)(?: again| once more| one more time| back)?|repeat (?:that|it|yourself)|what (?:did you (?:just )?say|were you saying|was that you said|was that again)|(?:i )?(?:didn'?t|did not|couldn'?t) (?:quite )?(?:catch|hear|get|understand) (?:that|you|it|what you said)|(?:i )?missed that)(?:[\\s,]+(?:i|we) (?:missed (?:it|that)|(?:didn't|couldn't) (?:hear|catch)(?: (?:it|that|you))?))?(?:[\\s,]+(?:sorry|pardon|again|please|bob|me|for me))*)[.!?\\s]*$`, 'i');
 const pardon = (text) => PARDON.test(straight(text)) && !/^say it$|^say that$/i.test(straight(text));
 
-module.exports = { readings, unwrapped, pieces, onward, refused, pardon };
+// --- "it" straight after a switch ---------------------------------------------------------------
+const SWITCH = /^(?:turn|switch) (?:on|off) (?:the |my )?(.+)$|^(?:turn|switch) (?:the |my )?(.+?) (?:back )?(?:on|off)$|^((?:un)?mute|enable|disable) (?:the |my )?(.+)$|^(?:the |my )?(.+) (?:on|off)$/i;
+const SWITCH_IT = /^(?:(?:and|now|ok(?:ay)?|so|then)[\s,]+)*(?:(?:turn|switch) (?:it|that) (?:back )?(on|off)(?: again)?|(mute|unmute) (?:it|that)(?: again)?)$/i;
+const NO_THING = /^(?:it|this|that|them|these|those|everything|all|again)\b|\b(?:in|at|for|after|and|until|when)\b/i;
+/** "Unmute it" after "mute the microphone", "turn it back on" after "turn off the Bluetooth": with its name. @param was what they said just before */
+function switched(text, was) {
+  const now = SWITCH_IT.exec(unwrapped(straight(text)).replace(/[.!?\s]+$/, '')), m = now && SWITCH.exec(unwrapped(straight(was || '')).replace(/[.!?\s]+$/, ''));
+  const thing = m && (m[1] || m[2] || m[4] || m[5]);
+  if (!thing || NO_THING.test(thing) || (now[2] && !/mute$/i.test(m[3] || ''))) return '';
+  const does = now[2] || (/mute$/i.test(m[3] || '') ? (/on/i.test(now[1]) ? 'unmute' : 'mute') : `turn ${now[1]}`);
+  return `${does.toLowerCase()} ${thing}`;
+}
+
+module.exports = { readings, unwrapped, pieces, onward, switched, refused, pardon };

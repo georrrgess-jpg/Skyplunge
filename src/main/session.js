@@ -27,7 +27,7 @@ const { placeOf } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
-const { readings, pieces, onward, refused, pardon } = require('./plainer');
+const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
 const { Opener } = require('./talk/opener');
@@ -304,6 +304,9 @@ class Session extends EventEmitter {
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
     const quiet = noNoise(text).replace(/\b((?:can|could|would) you|and|to) like,? (?=\w)/gi, '$1 ');
     if (quiet !== text && !this.knows(text) && this.knows(quiet)) return { text: quiet };
+    // "Unmute it", right after the microphone was muted, is not about the sound.
+    const it = this.said && Date.now() - this.said.at < ONWARD_MS && switched(text, this.said.text);
+    if (it && this.knows(it)) return { text: it };
     if (!this.agent.running) {
       const two = this.halves(text);
       if (two) return two;
@@ -998,6 +1001,7 @@ class Session extends EventEmitter {
       text = read.text;
     }
     this.emit('asked', theirs || text, { spoken });
+    this.said = { text, at: Date.now() };
     // They have corrected just this before, see parts/learned.js. The quick ways would do it wrong again.
     let taught = this.asked ? null : this.corrected?.(text);
     if (taught?.redo) [text, taught] = [taught.redo, null];
