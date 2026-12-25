@@ -6,6 +6,8 @@ const { guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
 const { arrow, lift, route, rect, path, text, words, wrap, widthOf } = require('./page');
 
+// "2 ?" is a place somebody is to fill in, no decision.
+const ASKED = /^\d+\s*\?$/;
 const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
 
 const CODE = /[<>!=]=|\+\+|\+=|\w\(\)|\b[a-z]\w*\s?=\s?\S|\b[a-z]\s?[<>]\s?\d/;
@@ -36,7 +38,7 @@ function drawNode(scene, n, x, y) {
   const t = scene.theme, m = n.m, hue = n.hue, solid = n.shape === 'end';
   const back = n.color !== undefined ? t.deep(hue) : t.solid, ink = solid ? (n.color !== undefined ? '#ffffff' : t.onSolid) : t.ink, els = [];
   if (n.shape === 'choice') els.push(path(diamond(m.w, m.h), { fill: t.tint(hue, 1.35), stroke: t.rim(hue), sw: 1.6 }));
-  else els.push(...lift(t, -m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13), rect(-m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13, solid ? { fill: back } : { fill: t.mix(t.raised, t.colour(hue), t.dark ? 0.08 : 0.035), stroke: t.mix(t.line, t.colour(hue), 0.42), sw: 1.4 }));
+  else els.push(...lift(t, -m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13), rect(-m.w / 2, -m.h / 2, m.w, m.h, solid ? m.h / 2 : 13, solid ? { fill: back, ...(t.quiet && n.color === undefined && { stroke: t.rim(hue), sw: 1.4 }) } : { fill: t.mix(t.raised, t.colour(hue), t.dark ? 0.08 : 0.035), stroke: t.mix(t.line, t.colour(hue), 0.42), sw: 1.4 }));
   const cx = m.lead ? m.lead / 2 - 1 : 0;
   if (m.lead) {
     if (solid) els.push(small(scene, n.icon, -m.w / 2 + 31, 0, 30, hue));
@@ -151,7 +153,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   // In the steps of a program "Print" is no printer, and a picture beside "i = i + 1" says nothing.
   const coded = nodes.filter((n) => CODE.test(n.label)).length >= 2;
   for (const n of nodes) {
-    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && !spread && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
+    n.shape ||= !net && ((/\?$/.test(n.label) && !ASKED.test(n.label)) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && !spread && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
     // Up to a dozen things are easier to tell apart by a picture; more of them need the room for words.
     if (!n.icon && !coded && n.shape !== 'choice' && (net || nodes.length <= 12)) (n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null), (n.guessed = true);
     n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);

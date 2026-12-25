@@ -39,6 +39,9 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   const above = dashes || (!below && inRow(raw[0]?.text.match(/\d+/g)));
   const heads = !series.length && !pairs && raw.length > 1 && new RegExp(`^\\|?\\s*${above ? '(?:[^\\d|:,][^|:,\\d]*)?' : ''}(?:\\|\\s*)?${years}`).exec(raw[0].text);
   if (heads) [series, raw] = [heads[1].match(/\d{4}/g).map((s) => item(s)), raw.slice(1)];
+  // "| | Boys | Girls" has nothing over the names of the rows, as most tables have it.
+  const cellsIn = (line = '') => line.split('|').map((c) => c.trim()).filter(Boolean), heads2 = !series.length && !pairs ? cellsIn(raw[0]?.text) : [];
+  if (heads2.length > 1 && !heads2.some((c) => readNumber(c)) && cellsIn(raw.find(({ text }, i) => i && /\d/.test(text))?.text).length === heads2.length + 1) (series = heads2.map((c) => item(c))), (raw = raw.slice(1));
   const read = raw.filter(({ text: line }) => !/^\|?[\s|:-]*-{2,}[\s|:-]*$/.test(line)).map(({ text: line }) => ({ line, ...valueRow(line) }));
   const unsure = fasten(read.filter((r) => r.cells.some((c) => readNumber(c))), pairs ? 2 : series.length || (across.length > 1 ? across.length : one ? 1 : 0)).some((r) => r.loose && r.cells.length > 1);
   for (const { line, name, cells } of read) {
@@ -169,7 +172,7 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
   const t = scene.theme, hue = (r, i) => (s > 1 ? series[i].color ?? i : r.color ?? 0), goal = goalOf(about);
   const total = (r) => r.v.reduce((a, v) => a + (v || 0), 0);
   const hi = Math.max(stacked ? Math.max(...rows.map(total)) : most(rows), goal?.value ?? 0) || 1, lo = stacked ? 0 : least(rows);
-  const H = small ? 180 : 300, columns = stacked ? 1 : s;
+  const H = small ? 180 : width < 560 ? 230 : 300, columns = stacked ? 1 : s;
   const size = small || columns > 1 ? 13 : 14, told = (v) => widthOf(show(v), size, 680);
   // Every bar carries its number where there is room; the grid is then not needed.
   const longest = Math.max(...rows.flatMap((r) => (stacked ? [told(total(r))] : r.v.map((v) => (v === null ? 0 : told(v))))));
@@ -258,13 +261,16 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
   return { ...about, title: head.title, w: width, h: top + h };
 }
 
-/** A smooth line through points which never goes beyond them (monotone in x). */
+/** A smooth line through points which never goes beyond them (monotone in x), and is a true parabola where they lie on one. */
 function curve(pts) {
   const n = pts.length;
   if (n < 3) return pts.map((p, i) => `${i ? 'L' : 'M'}${n1(p[0])} ${n1(p[1])}`).join('');
   const dx = [], m = [];
   for (let i = 0; i < n - 1; i++) (dx[i] = pts[i + 1][0] - pts[i][0] || 1), (m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]);
-  const s = pts.map((_, i) => (i === 0 ? m[0] : i === n - 1 ? m[n - 2] : m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i])));
+  const within = (v, ...by) => Math.sign(by[0]) * Math.max(0, Math.min(v * Math.sign(by[0]), ...by.map((q) => 3 * Math.abs(q))));
+  const s = pts.map((_, i) => (i === 0 || i === n - 1 || m[i - 1] * m[i] <= 0 ? 0 : within((m[i - 1] * dx[i] + m[i] * dx[i - 1]) / (dx[i - 1] + dx[i]), m[i - 1], m[i])));
+  s[0] = within(2 * m[0] - s[1], m[0]);
+  s[n - 1] = within(2 * m[n - 2] - s[n - 2], m[n - 2]);
   let d = `M${n1(pts[0][0])} ${n1(pts[0][1])}`;
   for (let i = 0; i < n - 1; i++) d += `C${n1(pts[i][0] + dx[i] / 3)} ${n1(pts[i][1] + (s[i] * dx[i]) / 3)} ${n1(pts[i + 1][0] - dx[i] / 3)} ${n1(pts[i + 1][1] - (s[i + 1] * dx[i]) / 3)} ${n1(pts[i + 1][0])} ${n1(pts[i + 1][1])}`;
   return d;
@@ -274,7 +280,7 @@ function curve(pts) {
 function line(scene, lines, head, problems, { width = 0, area = false, small = false } = {}) {
   const t = scene.theme, d = readData(lines, problems);
   if (!d.rows.length) throw nothing('a line chart');
-  const { rows, series, about, show } = d, n = rows.length, s = series.length, W = width || 720, H = small ? 170 : 300;
+  const { rows, series, about, show } = d, n = rows.length, s = series.length, W = width || 720, H = small ? 170 : W < 560 ? 230 : 300;
   if (n < 2) return bars(scene, lines, head, [], { width, small });
   const stack = area && s > 1, sum = (r, k) => r.v.slice(0, k + 1).reduce((a, v) => a + (v || 0), 0), goal = goalOf(about);
   const all = rows.flatMap((r) => (stack ? [sum(r, s - 1)] : r.v.filter((v) => v !== null))).concat(goal ? [goal.value] : []);

@@ -14,6 +14,9 @@ const ORDERS = {
   gold: ['gold', 'blue', 'red', 'teal', 'coral', 'violet', 'green', 'pink'],
 };
 
+// The two that lead only where a subject has their colour.
+const QUIET = { green: ['green', 'violet', 'coral', 'blue', 'gold', 'pink', 'teal', 'red'], red: ['red', 'blue', 'gold', 'teal', 'violet', 'coral', 'green', 'pink'] };
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hex = (v) => `#${v.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('')}`;
 const mix = (a, b, t) => {
@@ -52,8 +55,10 @@ function nearest(colour) {
 /**
  * @param world the name of one of worlds.js, which brings its own paper and order of colours
  * @param accent Bob's own colour, which leads  @param lead a colour asked for in the diagram itself
+ * @param quiet it stands among the words of a page: the hue that leads, and nothing in it is darker or lighter than the page
  */
-function makeTheme({ dark = false, accent = '#FFB020', lead = null, world = 'neutral' } = {}) {
+function makeTheme({ dark = false, accent = '#FFB020', lead = null, world = 'neutral', quiet = '' } = {}) {
+  if (quiet) return among(colours({ dark, accent, world: 'neutral', set: dark ? DARK : LIGHT, paper: dark ? '#17181f' : '#ffffff', ink: dark ? '#f4f3f8' : '#231a3b', order: QUIET[quiet] || ORDERS[quiet] || ORDERS.gold }));
   const own = require('./worlds').LOOK[world], [tone, share] = own?.tone || ['#000000', 0], plain = !own?.tone;
   if (!plain) return dress({ dark, lead, world, own, tone, share });
   return colours({ dark, accent, lead, world: 'neutral', set: dark ? DARK : LIGHT, paper: dark ? '#14151e' : '#ffffff', ink: dark ? '#f4f3f8' : '#231a3b' });
@@ -65,6 +70,9 @@ function dress({ dark, lead, world, own, tone, share }) {
   const paper = own.paper[+dark], ink = own.ink[+dark], first = lead && nearest(lead);
   return colours({ dark, world, set, paper, ink, tone, order: first ? [first, ...own.order.filter((n) => n !== first)] : own.order });
 }
+
+/** Beginnings, ends and headings in a breath of colour instead of the darkest thing on the page. */
+const among = (t) => Object.assign(t, { quiet: true, solid: t.mix(t.raised, t.colour(0), t.dark ? 0.3 : 0.15), onSolid: t.ink });
 
 function colours({ dark, accent, lead, world, set, paper, ink, tone, order: given }) {
   // Sunrise starts at amber, which is weak on white; its middle, coral, leads instead.

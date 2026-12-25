@@ -35,9 +35,9 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .me b { display: block; font-size: var(--t-4); font-weight: var(--w-3); letter-spacing: -0.03em; line-height: var(--lh-1); }
 .me small { display: block; font-size: var(--t-1); font-weight: var(--w); line-height: 1.35; color: var(--dust); }
 .me:hover small { color: var(--cream); }
-#seek { display: flex; align-items: center; gap: 10px; flex: none; height: 38px; margin-bottom: 6px; padding: 0 9px 0 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: color var(--d-quick), box-shadow var(--d-quick); -webkit-app-region: no-drag; }
+#seek { display: flex; align-items: center; gap: 10px; flex: none; min-height: 38px; margin-bottom: 6px; padding: 0 9px 0 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: color var(--d-quick), box-shadow var(--d-quick); -webkit-app-region: no-drag; }
 #seek:hover { color: var(--cream); box-shadow: var(--tile-light), inset 0 0 0 1px var(--line-2); }
-#seek span { flex: 1; text-align: left; }
+#seek span { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #seek kbd { font-size: var(--t-1); line-height: 18px; color: color-mix(in srgb, var(--dust) 84%, var(--cream)); }
 :is(#seek, #nav, #pins) svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 /* Rows stand close and groups apart, so that the room says what belongs together. */
@@ -88,8 +88,8 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 /* The line at the foot: how he is, and what he is on */
 #live { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; flex: none; gap: 0 8px; min-height: 56px; padding: 9px 12px 9px 10px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); text-align: left; }
 #live .lamp { justify-self: center; }
-#live b { display: block; font-size: var(--t-2); font-weight: var(--w-2); line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#live small { display: block; font-size: var(--t-1); line-height: 17px; color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#live b { display: block; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#live small { display: block; font-size: var(--t-1); line-height: 1.45; color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 #live .path { grid-column: 1 / -1; margin: 8px 2px 2px; }
 #live .path i { height: 3px; }
 
@@ -418,7 +418,7 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
   .me canvas { zoom: 0.86; margin: 0 2px 0 -1px; } /* room above his nightcap */
   #nav { gap: 0; padding-bottom: 6px; }
   .me { min-height: 52px; margin-bottom: 4px; }
-  #seek { height: 34px; margin-bottom: 4px; }
+  #seek { min-height: 34px; margin-bottom: 4px; }
   #live { min-height: 48px; padding-block: 6px; }
   #page { padding-top: 22px; }
 }

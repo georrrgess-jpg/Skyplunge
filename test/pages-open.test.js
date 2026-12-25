@@ -214,6 +214,27 @@ test('study guides: a shelf with hostile names, one being written, one that is e
   assert.match((await open(t, 'guides', { view: { ...view, trouble: 'Your disk is full.' } })).words(), /disk is full/i);
 });
 
+test('the list of the parts of a guide follows what is being read, and tells apart what is read, known and not yet known', async (t) => {
+  const part = (id, more) => ({ id, title: `Part ${id}`, say: [{ t: 'Words.' }], way: '', ways: {}, figure: null, formulas: [], example: null, terms: [], mistakes: [], hook: null, check: [], seen: false, know: '', level: 0, ...more });
+  const guide = { ...GUIDE_CARD, title: 'Leaves', idea: 'CO2 comes in', count: 4, grasp: 0.3, here: '', noted: false, parts: [part('a', { know: 'yes', seen: true }), part('b', { know: 'not', seen: true }), part('c', { seen: true }), part('d')] };
+  let tell = null;
+  const had = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class { constructor(fn, set) { if (set.rootMargin) tell = fn; } observe() {} disconnect() {} };
+  t.after(() => (globalThis.IntersectionObserver = had));
+  const p = await open(t, 'guides', { view: { guides: [guide], making: null, teaching: null, field: '', hasKey: true, trouble: '', decks: [] }, guide });
+  await p.el.querySelector('.onward').querySelector('button').click();
+  await new Promise((r) => setTimeout(r, 90));
+  const list = () => p.el.all().filter((e) => e.tag === 'button' && /^Part \d/.test(e.attrs['aria-label'] || '')), here = () => list().filter((b) => /\bhere\b/.test(b.className)).map((b) => b.attrs['aria-label']);
+  assert.deepEqual(list().map((b) => b.className.replace(/ ?here/, '')), ['known', 'not', 'seen', '']);
+  assert.deepEqual(here(), ['Part 1, Part a, known']);
+  p.el.all().filter((e) => e.classList.contains('sg-part')).forEach((e, i) => (e.getBoundingClientRect = () => ({ top: (i - 2) * 500, height: 500 })));
+  const find = doc.getElementById;
+  doc.getElementById = (id) => (id === 'page' ? p.el : find(id));
+  t.after(() => (doc.getElementById = find));
+  tell([]);
+  assert.deepEqual(here(), ['Part 3, Part c, read'], 'the third is at the top of the page now');
+});
+
 test('every way to practise is on the page, and an exam with its result', async (t) => {
   const quiz = { name: 'Biology', id: 'c1', q: 'What makes energy?', topic: 'Cells', hint: '', done: 4, left: 8, right: 3, almost: 1, wrong: 0, part: 0.3, held: false, back: null, unsure: null, last: null, options: null, given: '', gap: '' };
   const last = { id: 'c1', mark: 'wrong', said: 'Mars', q: 'Which one?', a: EVIL, from: `${EVIL} it is.`, say: '', topic: 'Cells', way: 'choice', options: ['Mars', EVIL], right: 1, picked: 0 };
@@ -230,7 +251,7 @@ test('every way to practise is on the page, and an exam with its result', async 
     assert.match(p.words(), words);
     assert.ok(!/\[object|undefined|NaN/.test(p.words()) && !p.tags().has('img'), 'elements and words in their place');
   }
-  const result = { id: 'e1', name: 'Biology', decks: ['d1'], at: now, ms: 60000, minutes: 2, right: 0, almost: 0, wrong: 1, none: 0, unsure: 0, part: 0, all: 1, missed: ['c1'], topics: [{ topic: 'Cells', part: 0, right: 0, all: 1 }], items: [{ ...item, ...last, there: true }] };
+  const result = { id: 'e1', name: 'Biology', decks: ['d1'], at: now, ms: 60000, minutes: 2, right: 0, almost: 0, wrong: 1, none: 1, unsure: 0, part: 0, all: 2, missed: ['c1'], topics: [{ topic: 'Cells', part: 0, right: 0, all: 1 }], items: [{ ...item, ...last, there: true }, { ...item, ...last, said: '', picked: null, mark: 'none', there: true }] };
   assert.match((await open(t, 'study', { view: { ...STUDY, examined: 'e1' }, result })).words(), /Cells[^]*0 of 1[^]*Which one\?/);
 });
 

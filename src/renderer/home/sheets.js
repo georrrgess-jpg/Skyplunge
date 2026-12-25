@@ -44,7 +44,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   let feed = ''; // where it comes from: '' a topic, 'notes', 'theirs'
   const line = h('input', { class: 'input', type: 'text', maxlength: '400', 'aria-label': 'What do you want to practise?', placeholder: `${IDEAS[new Date().getDate() % IDEAS.length]} …`, autocomplete: 'off', oninput: () => ready(), onkeydown: (e) => e.key === 'Enter' && !make.disabled && create() });
   const notes = h('textarea', { class: 'input', rows: '5', 'aria-label': 'Your text', oninput: () => ready() });
-  const make = signed('spark', button('Make it', () => create(), 'flow'));
+  const make = signed('spark', button('Make it', () => create(), 'main'));
   const choose = (label, list, key) => {
     const box = h('select', { class: 'input', 'aria-label': label, onchange: () => (wish[key] = Number.isNaN(Number(box.value)) || box.value === '' ? box.value : Number(box.value)) }, ...list.map(([v, t]) => h('option', { value: String(v) }, t)));
     return box;
@@ -128,6 +128,13 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     box.value = s.title;
     ui.dialog({ title: 'Rename this worksheet', body: [box], first: box, acts: (close) => { const ok = button('Rename', async () => (await attempt(() => call('rename', { id: s.id, title: box.value }))) && close(), 'main'); box.addEventListener('keydown', (e) => e.key === 'Enter' && ok.click()); return ui.acts({ quiet: button('Cancel', () => close(), 'quiet'), main: ok }); } });
   }
+  /** The one they are in the middle of, so that going on is one press. */
+  function onward(s) {
+    const art = h('span', { class: `cover hue-${s.hue} large`, 'aria-hidden': 'true' });
+    dress(art, s.id);
+    return h('section', { class: `onward hue-${s.hue}` }, art, h('div', { class: 'grow' }, h('h2', {}, ...rich(s.title)), h('p', {}, [s.subject, s.kind].filter(Boolean).join(' · ')), h('div', { class: 'far' }, ui.meter('How much you have answered', s.answered / Math.max(1, s.count)), h('span', {}, `${s.answered} of ${s.count} answered`))),
+      button('Go on', () => openSheet(s.id), 'flow big'));
+  }
   let hidden = ''; // the one whose place is taken by the line with the way back
   async function remove(s) {
     const box = [...shelfBox.children].find((c) => c.dataset?.id === s.id);
@@ -143,7 +150,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const ideas = IDEAS.slice(0, 4).map((t) => h('button', { class: 'chip', onclick: () => ((line.value = t), ready(), line.focus()) }, t));
     return h('section', { class: 'sh-first' }, h('div', { class: 'sh-sample', 'aria-hidden': 'true' }, h('div', {}, h('b', {}), h('i', {}), h('i', {}), h('span', {}, 'A'), h('span', {}, 'B'), h('span', {}, 'C'))),
       h('div', {}, h('h2', {}, 'Practice with me beside you'), h('p', {}, 'I make the questions, help in small steps when you are stuck, look at your own working, and mark it all at the end. You can also print it.'),
-        ui.acts({ main: signed('play', button('Try one now', () => show(() => call('example')), 'main')) }), state.hasKey ? h('div', { class: 'sh-ideas' }, h('span', {}, 'Or begin with'), ...ideas) : null));
+        ui.acts({ main: signed('play', button('Try one now', () => show(() => call('example')), 'flow')) }), state.hasKey ? h('div', { class: 'sh-ideas' }, h('span', {}, 'Or begin with'), ...ideas) : null));
   }
   function shelf() {
     const q = find.value.trim().toLowerCase(), list = state.sheets.filter((s) => s.id !== hidden && s.id !== state.making?.id && `${s.title} ${s.subject} ${s.kind}`.toLowerCase().includes(q));
@@ -165,11 +172,13 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const none = !state.sheets.filter((s) => s.id !== hidden).length && !state.making;
     if (!page.contains(maker)) {
       page.className = 'sh';
-      page.replaceChildren(ui.head('Worksheets', 'Practice made for you, with me beside you. Print it, or work on it here.'), h('div', {}), maker, going, h('div', {}), shelfHead, shelfBox);
+      page.replaceChildren(ui.head('Worksheets', 'Practice made for you, with me beside you. Print it, or work on it here.'), h('div', {}), h('div', {}), maker, going, h('div', {}), shelfHead, shelfBox);
       drawFeeds();
     }
     page.children[1].replaceChildren(...[state.trouble && ui.notice({ what: 'I couldn’t save your worksheets', means: state.trouble, acts: [button('Try again', () => call('save'))] }), !state.hasKey && ui.notice({ what: 'New worksheets need your OpenAI key', means: 'The one to try works without it, and so does all you have already.', acts: [button('Add the key', () => go('settings', 's-key'))] })].filter(Boolean));
-    page.children[4].replaceChildren(...(none ? [first()] : []));
+    const begun = state.sheets.filter((s) => !s.done && s.answered && s.id !== hidden && s.id !== state.making?.id).sort((a, b) => b.used - a.used)[0];
+    page.children[2].replaceChildren(...(begun ? [onward(begun)] : []));
+    page.children[5].replaceChildren(...(none ? [first()] : []));
     drawMaking();
     shelf();
     usual();
@@ -335,7 +344,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     if (drawing) draw_(q, drawing);
     const head = h('div', { class: 'sh-tags' }, h('b', {}, `Question ${q.number || i + 1}`), h('span', {}, [q.topic !== 'General' && q.topic, many(q.points, 'point').replace(/^(\S+)/, half(q.points))].filter(Boolean).join(' · ')), h('span', { class: 'sh-level', role: 'img', 'aria-label': ['Easy', 'Middle', 'Hard'][q.level - 1] }, ...[1, 2, 3].map((n) => h('i', { class: n <= q.level ? 'on' : '' }))),
       q.extra && h('span', { class: 'tag' }, 'Extra'), q.beyond && h('span', { class: 'tag' }, 'Beyond your notes'), h('button', { class: 'icon-btn', title: 'Read it to me', 'aria-label': 'Read it to me', onclick: () => act('read') }, sign('speak')));
-    const mark = m && h('div', { class: `sh-mark ${m.state}`, role: 'status' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, sign({ right: 'check', almost: 'forward', open: 'eye' }[m.state] || 'close')), h('div', {}, h('b', {}, { right: 'Right', almost: 'Almost', wrong: 'Not yet', blank: 'Left empty', open: 'Your call' }[m.state], h('small', {}, `${half(m.got)} of ${half(m.of)}`)), m.remark && (s.done || m.state === 'open') && h('p', {}, ...rich(m.remark)), m.where && s.done && h('p', {}, 'Here: ', h('q', {}, m.where))),
+    const mark = m && h('div', { class: `sh-mark ${m.state}`, role: 'status' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, sign({ right: 'check', almost: 'forward', open: 'eye', blank: 'more' }[m.state] || 'close')), h('div', {}, h('b', {}, { right: 'Right', almost: 'Almost', wrong: 'Not yet', blank: 'Left empty', open: 'Your call' }[m.state], h('small', {}, `${half(m.got)} of ${half(m.of)}`)), m.remark && (s.done || m.state === 'open') && h('p', {}, ...rich(m.remark)), m.where && s.done && h('p', {}, 'Here: ', h('q', {}, m.where))),
       m.state === 'open' ? ui.acts({ other: [button('No', () => claim(q, 'no')), button('Half', () => claim(q, 'half')), button('Yes', () => claim(q, 'yes'))] }) : m.state !== 'right' && m.state !== 'blank' && button('I was right', () => claim(q, 'yes'), 'quiet'));
     const solved = q.key && (s.done || q.work.seen || m?.state === 'right') && m?.state !== 'open' && !['choice', 'many', 'order'].includes(q.type) && h('div', { class: 'sh-key' }, h('b', {}, q.unsure ? 'What I worked out' : 'The answer'), ...(q.type === 'match' ? [h('ul', {}, ...q.left.map((l, n) => h('li', {}, ...rich(`${l}: **${q.pairs[n]}**`))))] : prose(q.key)), q.because && h('p', {}, ...rich(q.because)), q.unsure && h('small', {}, 'I could not check this one, so compare it with your class.'));
     const last = i === s.questions.length - 1, nav = h('div', { class: 'sh-nav' }, signed('back', button('Back', () => step(-1), 'quiet')), h('span', {}), s.help && !s.done && !off && m?.state !== 'right' ? button('Check', () => act('check'), m ? '' : 'main') : null,
@@ -393,7 +402,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
       tool('brush', 'Explain it on the board', 'board', !state.hasKey), tool('copy', 'A similar one', 'similar', !state.hasKey || !s.more),
     ].filter(Boolean);
     const words = w.said.slice(-6).map((x, i, all) => {
-      const c = coach(x.title === 'Almost' ? 'step' : x.kind, x.text, { ...(x.title && { title: x.title }), more: [x.where && h('p', { class: 'sh-where' }, h('q', {}, x.where))] });
+      const c = coach(x.title === 'Almost' || (x.kind === 'bad' && w.mark?.state === 'almost') ? 'almost' : x.kind, x.text, { ...(x.title && { title: x.title }), more: [x.where && h('p', { class: 'sh-where' }, h('q', {}, x.where))] });
       if (x.you) c.querySelector?.('b')?.replaceChildren(x.you);
       if (newer && i === all.length - 1) c.classList.add('fresh');
       return c;
@@ -488,9 +497,9 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
           stats(stat(`${half(sum.got)} / ${half(sum.of)}`, 'points'), stat(minutes(s.spent), minutes(s.spent) === 1 ? 'minute' : 'minutes'), before !== null && stat(`${sum.part >= before ? '+' : ''}${Math.round((sum.part - before) * 100)}`, 'since last time', sum.part >= before ? 'good' : '')))),
       h('div', { class: 'sh-next' }, wrong ? could(signed('spark', button('A new sheet of what I missed', () => attempt(() => call('more', { id: s.id, how: 'missed' })), 'main')), off) : could(signed('spark', button('A harder one', () => attempt(() => call('more', { id: s.id, how: 'harder' })), 'main')), off),
         s.cards ? signed('cards', button(`Make ${many(s.cards, 'card')} of it`, () => attempt(async () => { const { n, name } = await call('cards'); ui.toast(n ? `${many(n, 'card')} in “${name}”.` : 'They are in your cards already.', ['Open', () => go('study')]); }))) : null, signed('undo', button('Try it again', () => ((mode = 'one'), typed.clear(), show(() => call('again', s.id)))))),
-      sum.topics.length > 1 ? h('section', { class: 'sh-topics' }, h('h2', { class: 'h2' }, 'By topic'), ...sum.topics.map((t) => { const bar = ui.meter(t.topic, t.part); return h('div', { class: t.part < 0.5 ? 'weak' : t.part >= 0.8 ? 'good' : '' }, h('span', {}, t.topic), bar, h('b', {}, `${half(t.got)} of ${half(t.of)}`)); })) : null,
+      sum.topics.length > 1 ? h('section', { class: 'sh-topics' }, h('h2', { class: 'h2' }, 'By topic'), h('div', { class: 'card sh-bars' }, ...sum.topics.map((t) => { const bar = ui.meter(t.topic, t.part); return h('div', { class: t.part < 0.5 ? 'weak' : t.part >= 0.8 ? 'good' : '' }, h('span', {}, t.topic), bar, h('b', {}, `${half(t.got)} of ${half(t.of)}`)); }))) : null,
       h('section', {}, h('h2', { class: 'h2' }, 'Question by question'), h('div', { class: 'sh-list' }, ...s.questions.map((q, i) => {
-        const m = q.work.mark, said = h('button', { class: `sh-line-of ${m?.state || ''}`, onclick: async () => { mode = 'one'; await show(() => call('go', i)); } }, h('span', { class: 'mark', 'aria-hidden': 'true' }, sign({ right: 'check', almost: 'forward', open: 'eye' }[m?.state] || 'close')),
+        const m = q.work.mark, said = h('button', { class: `sh-line-of ${m?.state || ''}`, onclick: async () => { mode = 'one'; await show(() => call('go', i)); } }, h('span', { class: 'mark', 'aria-hidden': 'true' }, sign({ right: 'check', almost: 'forward', open: 'eye', blank: 'more' }[m?.state] || 'close')),
           h('div', {}, h('b', {}, ...rich(short(q.q))), m?.state !== 'right' && h('p', {}, ...rich(m?.state === 'blank' ? 'Left empty.' : m?.remark || (q.key && String(q.key).length < 90 ? `The answer: ${q.key}` : 'Have a look at the solution.')))), h('small', {}, `${half(m?.got || 0)} of ${half(q.points)}`), sign('next'));
         return h('div', { class: 'sh-item' }, said, m?.state === 'open' ? ui.acts({ other: [button('No', () => claim(q, 'no')), button('Half', () => claim(q, 'half')), button('Yes', () => claim(q, 'yes'))] }) : null);
       }))));

@@ -76,6 +76,17 @@ test('the one thing a page is there for has the warm button, on every page alike
   for (const [page, word] of Object.entries(lead)) assert.match(read(`home/${page}.js`), new RegExp(`button\\([^\\n]*'${word}'[^\\n]*'flow'\\)`), page);
 });
 
+test('the three pages for learning are one family: one card on their shelves, one way to go on, and a button that waits is no dimmed colour', () => {
+  const learn = read('home/learn.css'), own = { study: 'st-deck', sheets: 'sh-card', guides: 'sg-book' };
+  for (const [page, card] of Object.entries(own)) {
+    assert.match(learn, new RegExp(`:is\\([^)]*\\.${card}[^)]*\\) \\{ [^}]*background: var\\(--tile\\)`), page);
+    assert.doesNotMatch(read(`home/${page}.css`), new RegExp(`^\\.${card} \\{[^}]*(?:background|padding|border-radius)`, 'm'), `${page} has no card of its own`);
+  }
+  for (const page of ['sheets', 'guides']) assert.match(read(`home/${page}.js`), /class: `onward [^\n]*[^]{0,900}'flow big'/, page);
+  assert.match(read('home/kit.css'), /\.btn:is\(\.main, \.flow\):disabled \{ opacity: 1; background: var\(--fill-2\)/);
+  assert.match(read('home/sheets.js'), /button\('Make it', [^\n]*'main'\)/, 'the warm one is for going on, or for the first try');
+});
+
 test('a row of Rewind keeps its words beside the sign in a narrow window', () => {
   const css = read('home/rewind.css'), narrow = css.slice(css.indexOf('max-width: 680px'));
   // Three columns and four things: without a place of its own the title falls under the sign, 38 pixels wide.

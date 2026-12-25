@@ -171,7 +171,7 @@ module.exports = {
   }, { 'granum|grana|stack': [-136, 2], 'thylakoid|chlorophyll|disc': [48, -58], 'stroma|calvin|fluid|sugar': [0, 104], 'lamella|bridge': [104, -34], 'starch': [-4, -4], 'dna': [-102, -70], 'inner': [-60, 107], 'outer|membrane|envelope': [130, -118], 'light|sun': [54, -118], 'ribosome': [-79, -6] }],
 
   dnacopy: [440, 430, (p) => {
-    const letters = [['red', 'blue'], ['green', 'amber'], ['blue', 'red'], ['amber', 'green']], old = ['#8a63e0', '#2bb3a3'], fresh = '#f0803c';
+    const letters = [['red', 'amber'], ['green', 'blue'], ['amber', 'red'], ['blue', 'green']], old = ['#8a63e0', '#2bb3a3'], fresh = '#f0803c';
     // Still wound up above.
     const at = (y, s) => Math.cos((y + 210) / 34) * 46 * s, ys = many(17, (i) => -208 + i * 8.6);
     ys.slice(0, -1).forEach((y, i) => { if (i % 2) return; const a = at(y, 1), c = letters[(i / 2) % 4]; p.l(`M${f(a)} ${f(y)}H0`, c[0], 6).l(`M0 ${f(y)}H${f(-a)}`, c[1], 6); });
@@ -180,7 +180,7 @@ module.exports = {
     const arm = (s) => many(26, (i) => { const u = i / 25; return [s * (12 + 128 * (1 - (1 - u) ** 2.1)), -56 + u * 262]; }), inner = (s, [x, y]) => [x - s * 62, y + 12];
     [1, -1].forEach((s) => {
       const way = arm(s), start = s > 0 ? 9 : 7, c0 = s > 0 ? 1 : 0;
-      way.forEach(([x, y], i) => { if (i < 2 || i % 2) return; const c = letters[(i / 2 + (s > 0 ? 1 : 0)) % 4], q = inner(s, [x, y]), m = [(x + q[0]) / 2, (y + q[1]) / 2]; p.l(`M${f(x)} ${f(y)}L${f(m[0])} ${f(m[1])}`, c[0], 6); if (i >= start && !(s > 0 && (i === 16 || i === 17))) p.l(`M${f(m[0])} ${f(m[1])}L${f(q[0])} ${f(q[1])}`, c[1], 6); });
+      way.forEach(([x, y], i) => { if (i < 2 || i % 2) return; const c = letters[(i / 2 + (s > 0 ? 2 : 0)) % 4], q = inner(s, [x, y]), m = [(x + q[0]) / 2, (y + q[1]) / 2]; p.l(`M${f(x)} ${f(y)}L${f(m[0])} ${f(m[1])}`, c[0], 6); if (i >= start && !(s > 0 && (i === 16 || i === 17))) p.l(`M${f(m[0])} ${f(m[1])}L${f(q[0])} ${f(q[1])}`, c[1], 6); });
       p.l(line(way), old[c0], 12).l(line(way.map(([x, y]) => [x - 2, y])), '#ffffff', 2.6, 0.5);
       const made = way.map((q) => inner(s, q));
       (s > 0 ? [made.slice(start, 16), made.slice(18)] : [made.slice(start)]).forEach((part) => p.l(line(part), fresh, 11).l(line(part.map(([x, y]) => [x - 2, y])), '#ffe0c4', 2.6, 0.7));

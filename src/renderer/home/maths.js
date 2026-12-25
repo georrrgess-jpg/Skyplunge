@@ -160,6 +160,26 @@ export function maths(text, { large = false, doc = document } = {}) {
 // $…$ holds a formula when it could be one: "from $5 to $10" are prices.
 const PART = /\$\$([^$]{1,400}?)\$\$|\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)|\*\*(\S(?:[^*]*\S)?)\*\*|(?<![\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])|`([^`\n]{1,200})`|(_{3,})/g;
 const PRICE = /^\d[\d.,]*\s+(?:[a-z]+\s+)+/i;
+// "CO2" and "Ca2+" in plain words. The same list has drawing/text.js, for the words in drawings; a test holds the two together.
+const KNOWN = /^(?:H2O2?|C?O2|O3|N2|H2|N2O[345]?|N[HO][234]|N2H4|CO3|[SP]O[2-4]|H2S|H[23][SPC]O[34]|HC?NO3|HCO3|(?:Ca|Mg|Ba)CO3|Na2?H?CO3|Na2SO4|(?:Cu|Mg|Ca|Ba|Zn|Fe)SO4|(?:Al|Fe|Cr)2O3|Fe3O4|(?:Si|Ti|Mn|Zr)O2|[CK][lM]?nO4|(?:Mg|Ca|Cu|Zn|Fe|Ba)Cl[23]|AlCl3|CCl4|Cl2|(?:Ca|Mg|Ba)\(OH\)2|C\d{0,2}H\d{1,2}(?:[A-Z][a-z]?\d{0,2}){0,8})$/;
+const TYPED = /(?<![\p{L}\p{N}._-])(\d{0,2})((?:[A-Z][a-z]?\d{0,2}|\((?:[A-Z][a-z]?\d{0,2})+\)\d){1,10})(?![\p{L}\p{N}_])/gu, ION = /(?<![\p{L}\p{N}])(Ca|Mg|Fe|Cu|Zn|Ba|Mn)([23])\+(?!\d)/gu;
+/** The words with the numbers of formulas made small. What is read from the page stays "CO2". */
+export function small(text, make) {
+  const out = [], s = String(text);
+  if (!/\d/.test(s)) return [s];
+  let at = 0;
+  const put = (t) => t && (typeof out.at(-1) === 'string' ? out.push(out.pop() + t) : out.push(t));
+  const found = [...[...s.matchAll(TYPED)].filter((m) => KNOWN.test(m[2])), ...s.matchAll(ION)].sort((a, b) => a.index - b.index);
+  for (const m of found) {
+    if (m.index < at) continue;
+    put(s.slice(at, m.index));
+    at = m.index + m[0].length;
+    if (m[2] && /^[23]$/.test(m[2])) put(m[1]), out.push(make('sup', `${m[2]}+`));
+    else for (const bit of (put(m[1]), m[2].match(/\d+|\D+/g))) /\d/.test(bit) ? out.push(make('sub', bit)) : put(bit);
+  }
+  put(s.slice(at));
+  return out;
+}
 /**
  * Words with **weight**, *slant*, `code` and $formulas$ in them; "___" is a gap.
  * @returns nodes  @param gap makes what stands in a gap, by its number
@@ -167,6 +187,7 @@ const PRICE = /^\d[\d.,]*\s+(?:[a-z]+\s+)+/i;
 export function rich(text, { gap = null, doc = document } = {}) {
   const s = String(text ?? ''), out = [];
   let at = 0, gaps = 0;
+  const plain = (t) => out.push(...small(t, (tag, n) => make(tag, [n], 'small')));
   const make = (tag, kids, cls) => {
     const el = doc.createElement(tag);
     if (cls) el.className = cls;
@@ -175,7 +196,7 @@ export function rich(text, { gap = null, doc = document } = {}) {
   };
   for (const m of s.matchAll(PART)) {
     if (m.index < at || (m[2] && PRICE.test(m[2]))) continue;
-    if (m.index > at) out.push(s.slice(at, m.index));
+    if (m.index > at) plain(s.slice(at, m.index));
     at = m.index + m[0].length;
     if (m[1] || m[2]) out.push(maths(m[1] || m[2], { large: !!m[1], doc }));
     else if (m[3]) out.push(make('strong', rich(m[3], { doc })));
@@ -183,7 +204,7 @@ export function rich(text, { gap = null, doc = document } = {}) {
     else if (m[5]) out.push(make('code', [m[5]]));
     else out.push(gap ? gap(gaps++) : make('span', ['\u2003\u2003\u2003'], 'gap'));
   }
-  if (at < s.length) out.push(s.slice(at));
+  if (at < s.length) plain(s.slice(at));
   return out;
 }
 /** Paragraphs and "- item" lists of it. */

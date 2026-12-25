@@ -35,6 +35,18 @@ function widthOf(text, size, weight = 600) {
   return (sum * size) / 1000;
 }
 
+// Formulas of chemistry as people type them. A list, and what holds carbon and hydrogen, so that "H1N1" and "B2B" stay as they are.
+const KNOWN = /^(?:H2O2?|C?O2|O3|N2|H2|N2O[345]?|N[HO][234]|N2H4|CO3|[SP]O[2-4]|H2S|H[23][SPC]O[34]|HC?NO3|HCO3|(?:Ca|Mg|Ba)CO3|Na2?H?CO3|Na2SO4|(?:Cu|Mg|Ca|Ba|Zn|Fe)SO4|(?:Al|Fe|Cr)2O3|Fe3O4|(?:Si|Ti|Mn|Zr)O2|[CK][lM]?nO4|(?:Mg|Ca|Cu|Zn|Fe|Ba)Cl[23]|AlCl3|CCl4|Cl2|(?:Ca|Mg|Ba)\(OH\)2|C\d{0,2}H\d{1,2}(?:[A-Z][a-z]?\d{0,2}){0,8})$/;
+const TYPED = /(?<![\p{L}\p{N}._-])(\d{0,2})((?:[A-Z][a-z]?\d{0,2}|\((?:[A-Z][a-z]?\d{0,2})+\)\d){1,10})(?![\p{L}\p{N}_])/gu, ION = /(?<![\p{L}\p{N}])(Ca|Mg|Fe|Cu|Zn|Ba|Mn)([23])\+(?!\d)/gu;
+const MIXED = /(?<![\d./])(\d{1,3}) (\d{1,2})\/(\d{1,2})(?![\d/])/g, HIGH = '⁰¹²³⁴⁵⁶⁷⁸⁹', LOW = '₀₁₂₃₄₅₆₇₈₉';
+const raised = (s, set) => [...String(s)].map((d) => set[d] ?? d).join('');
+/** What is written small is small: "CO2" as CO₂, "Ca2+" as Ca²⁺, and "1 7/8" so that nobody reads seventeen eighths. */
+const small = (v) => {
+  const s = String(v);
+  if (!/\d/.test(s)) return s;
+  return s.replace(TYPED, (all, many, f) => (KNOWN.test(f) ? many + raised(f, LOW) : all)).replace(ION, (_, a, n) => `${a}${HIGH[n]}⁺`).replace(MIXED, (all, n, a, b) => (Number(a) < Number(b) ? `${n}\u2009${raised(a, HIGH)}⁄${raised(b, LOW)}` : all));
+};
+
 const ellipsis = (s, max, size, weight) => {
   if (widthOf(s, size, weight) <= max) return s;
   let t = [...s];
@@ -221,4 +233,4 @@ function ticks(lo, hi, want = 5) {
   return out;
 }
 
-module.exports = { widthOf, breakWord, wrap, ellipsis, readNumber, tidy, unitOf, style, ticks };
+module.exports = { small, widthOf, breakWord, wrap, ellipsis, readNumber, tidy, unitOf, style, ticks };

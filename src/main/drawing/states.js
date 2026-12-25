@@ -34,10 +34,11 @@ function drawGauge(t, s, hue, x, y, a = 'middle') {
   return [rect(left, y - h / 2, w, h, h / 2, { fill: t.mix(t.raised, tone, t.dark ? 0.22 : 0.12), stroke: t.mix(t.paper, tone, 0.5), sw: 1.2 }), ...bars, text(s.word, left + 10 + 5 * STEP + 6, y, SMALL, { a: 'start', b: 620, fill: t.mix(t.ink, tone, t.dark ? 0.12 : 0.1) })];
 }
 
-/** What the words on a line say of it: hot and cold have a colour, much and little a width. @returns { hue, k } */
+/** What the words on a line say of it: hot and cold have a colour, used and fresh blood as in every book, much and little a width. @returns { hue, k } */
 function toneOf(words) {
   const s = ` ${String(words || '').toLowerCase()} `;
-  const hue = / (?:hot|very hot|boiling|heated|heat|steam|burning) /.test(s) ? 'red' : / (?:warm|warmed) /.test(s) ? 'coral' : / (?:cold|cool|cooled|chilled|icy|freezing|frozen) /.test(s) ? 'blue' : null;
+  const used = / (?:(?:used|blue|stale|dark|venous) blood|deoxygenated|(?:low in|poor in|without|little|no) oxygen|oxygen.poor) /.test(s), fresh = / (?:(?:fresh|red|bright|arterial) blood|oxygenated|(?:rich in|full of|with) oxygen|oxygen.rich) /.test(s);
+  const hue = used ? 'blue' : fresh ? 'red' : / (?:hot|very hot|boiling|heated|heat|steam|burning) /.test(s) ? 'red' : / (?:warm|warmed) /.test(s) ? 'coral' : / (?:cold|cool|cooled|chilled|icy|freezing|frozen) /.test(s) ? 'blue' : / blood /.test(s) ? 'red' : null; // blood of which nothing is said is red, never the colour of the thing it comes from
   const k = / (?:strong|strongest|stronger|most|much|lots|a lot|huge|high|heavy|big|very hot|high pressure|all) /.test(s) ? 1.6 : / (?:weak|weaker|weakest|little|few|less|thin|low|slow|tiny|small|only some) /.test(s) ? 0.6 : 1;
   return { hue, k };
 }

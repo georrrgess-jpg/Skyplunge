@@ -44,7 +44,7 @@ module.exports = {
     p.tube(156, -36, 68, 72, 16, '#e8d3a4', { lying: true }); p.R(156, -22, 68, 9, 0, 'red').R(156, -5, 68, 9, 0, 'violet').R(156, 12, 68, 9, 0, 'amber');
     p.R(-34, 104, 68, 16, 0, '#eef2f9').c(-34, 112, 9, 'iron').c(34, 112, 9, 'iron').g(-34, 112, 1, 0, () => p.l('M0 0L66 -4', 'iron', 8).l('M4 -2L62 -5', 'white', 2, 0.6), { how: 'sway', ms: 2600, by: 1.4, at: [0, 0] });
     arrow(p, 78, -132, 128, -132, 'blue', 5, 9); arrow(p, -78, 132, -128, 132, 'blue', 5, 9);
-  }, { 'battery|cell|source|voltage|power': [-190, 14], 'bulb|lamp|light': [0, -112], 'resist': [190, 0], 'switch': [2, 110], 'wire|cable|conductor': [96, 112], 'current|electron|charge|flow': [104, -132], 'plus|positive': [-190, -36], 'minus|negative': [-190, 38] }],
+  }, { 'battery|cell|source|voltage|power': [-190, 14], 'bulb|lamp|light': [0, -112], 'resist': [190, 0], 'switch': [2, 110], 'wire|cable|conductor': [96, 112], 'electron|charge': [-120, -112], 'current|flow': [104, -132], 'plus|positive': [-190, -36], 'minus|negative': [-190, 38] }],
 
   motor: [500, 360, (p) => {
     // Two poles, a coil between them, and the ring that turns the current over.
@@ -53,12 +53,13 @@ module.exports = {
     p.g(0, 0, 1, 0, () => [-56, -20, 16].forEach((y) => p.l(`M-86 ${y}H86`, 'sky', 3.6, 0.9, '12 12')), { how: 'flow', ms: 1800 });
     p.tube(-8, -168, 16, 270, 5, 'steel');
     p.g(0, -20, 1, 0, () => { p.l('M-14 96V62H-62V-62H62V62H14V96', '#7a3a10', 20, 0.3).l('M-14 96V62H-62V-62H62V62H14V96', 'orange', 16).l('M-14 96V62H-62V-62H62V62H14V96', '#ffd9b3', 4, 0.8); });
-    arrow(p, -62, 14, -62, -56, 'white', 5, 10); arrow(p, 62, -56, 62, 14, 'white', 5, 10);
+    arrow(p, -62, 12, -62, -52, 'white', 5, 10); arrow(p, 62, -52, 62, 12, 'white', 5, 10);
     p.f('M-30 74H-4V112H-30ZM30 74H4V112H30Z', 'gold').r(-56, 84, 24, 18, 4, 'ink').r(32, 84, 24, 18, 4, 'ink');
-    p.l('M-56 93H-110V150H-46M56 93H110V150H46', 'iron', 6).tube(-46, 130, 92, 40, 8, '#4fae5a', { lying: true }).r(46, 142, 9, 16, 3, 'steel').l('M20 150H34M27 143V157M-34 150H-20', 'white', 4);
+    p.l('M-56 93H-110V150H-46M56 93H110V150H46', 'iron', 6).tube(-46, 130, 92, 40, 8, '#4fae5a', { lying: true }).r(-55, 142, 9, 16, 3, 'steel').l('M-34 150H-20M-27 143V157M20 150H34', 'white', 4);
     p.g(0, -150, 1, 0, () => { p.l('M-46 4C-40 -20 34 -24 46 -4', 'teal', 7); tip(p, 47, 2, 66, 'teal', 11); }, { how: 'sway', ms: 1500, by: 6 });
-    p.g(0, 0, 1, 0, () => { arrow(p, -84, -92, -84, -140, 'green', 7, 11); arrow(p, 84, -140, 84, -92, 'green', 7, 11); }, { how: 'glow', ms: 1100 });
-  }, { 'north': [-206, -62], 'south': [206, -62], 'field': [-40, -20], 'magnet|stator': [-206, 40], 'coil|winding|rotor|armature|loop': [62, 30], 'commutator|ring': [17, 100], 'brush': [44, 93], 'shaft|axle': [0, -120], 'battery|source|current': [-24, 160], 'force|push|turn': [84, -110], wire: [-110, 124] }],
+    // Up on the left and down on the right the current is pushed apart: one side away from us (a cross), the other towards us (a point).
+    p.g(0, 0, 1, 0, () => { p.b(-62, 40, 17, 'green').l('M-69 33L-55 47M-55 33L-69 47', 'white', 4).b(62, 40, 17, 'green').c(62, 40, 5.4, 'white'); }, { how: 'glow', ms: 1100 });
+  }, { 'north': [-206, -62], 'south': [206, -62], 'field': [-40, -20], 'magnet|stator': [-206, 40], 'coil|winding|rotor|armature|loop': [40, -62], 'commutator|ring': [17, 100], 'brush': [44, 93], 'shaft|axle': [0, -120], 'battery|source|current': [-24, 160], 'force|push': [62, 40], 'turn|rotat|spin': [46, -152], wire: [-110, 124] }],
 
   prism: [520, 330, (p) => {
     const c = ['#e5484d', '#f0803c', '#f5c33f', '#4fae5a', '#3f86e0', '#4b4fc4', '#8a4fd0'], g = [-6, 8];

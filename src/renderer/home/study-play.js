@@ -5,7 +5,7 @@ import { lasts } from '../ease.js';
 import { coach, dial, dots, figure, options, pick, rich, stat, stats } from './learn.js';
 
 const sign = (name) => icon(...ICONS[name]);
-const MARK = { right: 'Right', almost: 'Almost', wrong: 'Not yet', none: 'Left open', unsure: 'You decide' }, TONE = { right: 'good', almost: 'step', wrong: 'bad', none: 'bad', unsure: 'note' };
+const MARK = { right: 'Right', almost: 'Almost', wrong: 'Not yet', none: 'Left open', unsure: 'You decide' }, TONE = { right: 'good', almost: 'almost', wrong: 'bad', none: 'open', unsure: 'note' };
 const WAY = { choice: 'Multiple choice', truefalse: 'True or false', gap: 'Fill the gap', flip: 'Flashcard', type: '' };
 const LETTERS = 'ABCDEF', ONWARD = 1300; // how long "Right" stays before the next one comes
 const clock = (ms) => { const all = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')}`; };
@@ -44,7 +44,7 @@ export function player({ call, show, attempt, can }) {
   /** The answer as it was given, with what would have been right. */
   function given(l) {
     if (l.way === 'choice' && l.options) return options(l.options, { chosen: Number.isInteger(l.picked) ? [l.picked] : [], right: [l.right] });
-    const said = l.said && l.mark !== 'right' && l.way !== 'truefalse' ? h('p', { class: 'st-said' }, 'You said: ', h('span', {}, l.said)) : null;
+    const said = l.said && l.mark !== 'right' && l.way !== 'truefalse' ? h('p', { class: `st-said ${l.mark}` }, 'You said: ', h('span', {}, l.said)) : null;
     if (l.way === 'truefalse') return [h('p', { class: 'st-claim' }, ...rich(l.given)), h('p', { class: 'st-truth' }, l.truth ? 'That is true.' : ['That is false. It’s ', h('strong', {}, ...rich(l.a)), '.'], l.said && l.mark !== 'right' ? ` You said ${l.said.toLowerCase()}.` : '')];
     if (l.gap) return [h('p', { class: 'st-gap' }, ...rich(l.gap, { gap: () => h('strong', { class: 'filled' }, ...rich(l.a)) })), said];
     return [h('p', { class: 'st-a' }, ...rich(l.a)), said];
@@ -105,7 +105,7 @@ export function player({ call, show, attempt, can }) {
       h('div', { class: 'st-foot' }, ...whyOf(l), mayBeRight(l) && button('I was right', () => (quiet(), show(() => call('act', 'mine'))), 'quiet'), next));
   }
   function last(l) {
-    return h('div', { class: `st-last ${l.mark}` }, h('span', { class: 'mark' }, sign({ right: 'check', almost: 'forward' }[l.mark] || 'close')),
+    return h('div', { class: `st-last ${l.mark}` }, h('span', { class: 'mark' }, sign({ right: 'check', almost: 'forward', none: 'more' }[l.mark] || 'close')),
       h('div', { class: 'grow' }, h('b', {}, MARK[l.mark]), h('p', {}, h('span', {}, ...rich(l.q)), ' ', h('strong', {}, ...rich(l.a))), l.from && h('details', {}, h('summary', {}, l.general ? 'Where that is from' : 'What your notes say'), h('q', {}, ...rich(l.from)))),
       mayBeRight(l) && button('I was right', () => show(() => call('act', 'mine')), 'quiet'));
   }
@@ -235,7 +235,7 @@ export function player({ call, show, attempt, can }) {
     fill(h('section', { class: 'st-over st-exam', 'aria-label': 'How the exam went' }, dial(r.part, [h('b', {}, percent(r.part)), h('span', {}, 'of all')], `${percent(r.part)} of all points`),
       h('div', { class: 'grow' }, h('h1', { tabindex: '-1' }, r.late ? 'Time is up' : r.part >= 0.9 ? 'That went very well' : r.part >= 0.7 ? 'That went well' : 'There is some way to go'), h('p', {}, `${r.name}, ${r.items.length} questions in ${clock(r.ms)}${r.minutes ? ` of ${r.minutes}:00` : ''}.`),
         stats(stat(r.right, 'right', 'good'), r.almost > 0 && stat(r.almost, 'almost'), r.wrong > 0 && stat(r.wrong, 'not yet', 'bad'), r.none > 0 && stat(r.none, 'left open'), r.unsure > 0 && stat(r.unsure, 'for you to judge')))),
-    h('section', { class: 'group' }, h('h2', {}, 'By topic'), h('div', { class: 'card st-topics' }, ...r.topics.map((t) => h('div', { class: t.part < 0.6 ? 'weak' : '' }, h('span', {}, t.topic), meter(t.topic, t.part), h('b', {}, `${t.right} of ${t.all}`))))),
+    h('section', { class: 'group' }, h('h2', {}, 'By topic'), h('div', { class: 'card st-topics' }, ...r.topics.map((t) => h('div', { class: t.part < 0.5 ? 'low' : t.part >= 0.8 ? 'good' : '' }, h('span', {}, t.topic), meter(t.topic, t.part), h('b', {}, `${t.right} of ${t.all}`))))),
     h('div', { class: 'st-foot st-next' }, button('Done', () => ((result = null), show(() => call('shut'))), 'quiet'), h('span', { class: 'grow' }), make, r.missed.length > 0 && button('Practise what I missed', () => ((result = null), show(async () => (await call('shut'), call('start', { ids: r.missed, way: 'learn' })))), 'flow')),
     h('section', { class: 'group' }, h('h2', {}, 'Every question', r.missed.length > 0 && r.missed.length < r.items.length && seg('Which questions', [[true, 'What I missed'], [false, 'All']], only, (v) => ((only = v), review()))),
       h('div', { class: 'st-review' }, ...items.map((x) => h('article', { class: `st-card done ${x.mark}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, `Question ${x.i + 1}`), h('span', { class: 'tag' }, x.topic)), h('h3', {}, ...rich(x.q)), h('div', { class: 'st-given' }, given(x)), verdict(x),

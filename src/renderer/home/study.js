@@ -77,7 +77,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   }
   text.addEventListener('keydown', (e) => e.key === 'Enter' && (e.ctrlKey || kind === 'topic') && !makeIt.disabled && (e.preventDefault(), add()));
   const topics = h('div', { class: 'st-chips' }, ...TOPICS.map((t) => h('button', { class: 'st-chip', onclick: () => ((text.value = t), text.focus(), look()) }, t)));
-  const intake = h('section', { class: 'st-in' }, text, topics, name, h('div', { class: 'st-in-foot' }, what, paste, pick, makeIt));
+  const intake = h('section', { class: 'st-in' }, text, topics, name, h('div', { class: 'st-in-foot' }, paste, pick, makeIt), what);
   const over = (e) => {
     if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
     e.preventDefault();
@@ -120,10 +120,10 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     const on = state.days.filter(Boolean).length;
     return h('div', { class: 'st-two-up' },
       h('section', { class: 'st-panel' }, h('h2', {}, 'Your days'), h('p', {}, streak(state.streak)), heat(state.days, state.today, `You studied on ${on} of the last ${state.days.length} days. ${streak(state.streak)}.`)),
-      h('section', { class: 'st-panel' }, h('h2', {}, 'How well it sits'), curve(state.history, state.today)));
+      h('section', { class: 'st-panel' }, h('h2', {}, 'How well you know it'), curve(state.history, state.today)));
   }
   const weak = () => state.weak.length > 0 && h('section', { class: 'group' }, h('h2', {}, 'Worth another look'), h('div', { class: 'st-weak' }, ...state.weak.map((t) => {
-    const b = h('button', { onclick: () => begin({ id: t.deck, topic: t.topic }), 'aria-label': `Practise ${t.topic === 'General' ? t.name : t.topic}, ${Math.round(t.strength * 100)} percent, ${cards(t.cards)}` }, ui.ring(t.strength, 'How well it sits'), h('span', {}, h('b', {}, t.topic === 'General' ? t.name : t.topic), h('small', {}, `${t.topic === 'General' ? '' : `${t.name} · `}${cards(t.cards).replace(' ', '\u00a0')}`)), sign('forward'));
+    const b = h('button', { onclick: () => begin({ id: t.deck, topic: t.topic }), 'aria-label': `Practise ${t.topic === 'General' ? t.name : t.topic}, ${Math.round(t.strength * 100)} percent, ${cards(t.cards)}` }, ui.ring(t.strength, 'How well you know it'), h('span', {}, h('b', {}, t.topic === 'General' ? t.name : t.topic), h('small', {}, `${t.topic === 'General' ? '' : `${t.name}, `}${cards(t.cards).replace(' ', '\u00a0')}`)), sign('forward'));
     return b;
   })));
   const exams = () => state.exams.map((x) => h('section', { class: 'group' }, h('h2', {}, `${x.name} exam ${x.text}`, button('The whole plan', () => enter(x.deck, 'plan'), 'quiet')), planned(x.plan, state.today)));
@@ -141,9 +141,9 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   /** Nothing there yet. What there could be can be tried at once. */
   function welcome() {
     return [
-      h('section', { class: 'st-first' }, h('h2', {}, 'What do you want to learn?'), h('p', {}, 'Give me your notes, a file or only a topic. I make cards of it, ask you about them, and bring back what you miss until it sits.'), intake),
+      h('section', { class: 'st-first' }, h('h2', {}, 'What do you want to learn?'), h('p', {}, 'Give me your notes, a file or only a topic. I make cards of it, ask you about them, and bring back what you miss until you know it.'), intake),
       h('section', { class: 'st-try' }, cover(covers.example, 'large'), h('div', { class: 'grow' }, h('h2', {}, 'Or try it with an example'), h('p', {}, 'The solar system, 12 cards. It takes four minutes, and you need no key for it.')), button('Try the example', tryIt, 'flow')),
-      ui.notes('What comes of it', [
+      ui.notes('What you get', [
         [sign('spark'), 'Seven ways to practise', 'Turn cards, pick, type, fill gaps, match pairs. “Learn” mixes them and gets harder as you get better.'],
         [sign('calendar'), 'On the right day', 'Each card comes back just before you would forget it. With an exam in sight I plan the days for you.'],
         [sign('mic'), 'With your voice', 'Say “quiz me on biology” and answer aloud, while you cook or walk around.'],
@@ -245,7 +245,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   function cardRow(c) {
     if (c.edit) return editor(c);
     const [why, place] = play.whyOf(c), r = row({
-      mark: h('span', { class: `st-dot s${c.stage ?? 0}`, role: 'img', 'aria-label': ['New', 'Learning', 'Nearly there', 'Sits'][c.stage ?? 0] }), title: h('span', {}, ...rich(c.q)), sub: [h('span', { class: 'st-ans' }, ...rich(c.a)), h('span', {}, [c.topic, c.due].filter(Boolean).join(' · ')), place],
+      mark: h('span', { class: `st-dot s${c.stage ?? 0}`, role: 'img', 'aria-label': ['New', 'Learning', 'Nearly there', 'Known'][c.stage ?? 0] }), title: h('span', {}, ...rich(c.q)), sub: [h('span', { class: 'st-ans' }, ...rich(c.a)), h('span', {}, [c.topic, c.due].filter(Boolean).join(' · ')), place],
       acts: [why, keyed('Enter F2', button('Edit', () => ((editing = c.id), (adding = false), draw()), 'quiet')), keyed('Delete', button('Delete', async () => {
         const way = ui.undone(r, `Deleted: ${c.q}`, back);
         if (!(await attempt(() => call('remove', c.id)))) return way.replaceWith(r);
@@ -274,7 +274,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
       ui.group('This deck',
         row({ mark: sign('text'), title: 'Name', sub: d.source && `From: ${d.source}`, acts: [title] }),
         d.left && row({ mark: sign('page'), title: 'Not everything is in here', sub: `${d.left}.`, acts: [d.rest && button('Go on', () => attempt(() => call('goOn', d.id)))].filter(Boolean) }),
-        row({ mark: sign('bin'), title: 'Delete this deck', sub: 'Your own notes stay where they are.', acts: [ui.sure('Delete', 'The cards go, and what I know about how they sit.', 'Delete the deck', async () => (await attempt(() => call('remove', d.id))) && (detail?.(null), (open = null), draw(), ui.toast(`${d.name} is deleted.`, ['Undo', back])))] })),
+        row({ mark: sign('bin'), title: 'Delete this deck', sub: 'Your own notes stay where they are.', acts: [ui.sure('Delete', 'The cards go, and what I know about how well you know them.', 'Delete the deck', async () => (await attempt(() => call('remove', d.id))) && (detail?.(null), (open = null), draw(), ui.toast(`${d.name} is deleted.`, ['Undo', back])))] })),
     ];
   }
 
@@ -290,6 +290,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     const words = deck ? [deck.name, [facts(deck), deck.general && 'from general knowledge'].filter(Boolean).join(' · ')] : ['Study', 'I ask, you answer, and each card comes back just before you’d forget it.'];
     if (headed === (headed = [...words, state.decks.length > 0, !!covers[deck?.id]].join('\n'))) return;
     const next = ui.head(...words), act = deck ? signed('back', button('All decks', () => (detail?.(null), enter(null)))) : state.decks.length > 0 && anew();
+    if (deck) next.querySelector?.('.leaves')?.remove(); // inside one, the way is back and not to the side
     if (act) next.append(h('div', { class: 'acts' }, act));
     if (deck && covers[deck.id]) next.classList.add('st-headed'), next.prepend(cover(covers[deck.id], 'large'));
     top?.replaceWith(next);

@@ -41,7 +41,7 @@ const FROM = { topic: 'Written from general knowledge, not from notes', example:
 function dress(guide, { subject, figure }, a4) {
   const { hue, art } = subject(guide.title, guide.idea), noted = guide.kind === 'notes' || guide.kind === 'deck';
   const parts = guide.parts.map((p) => {
-    const f = p.figure && figure(p.figure);
+    const f = p.figure && figure({ ...p.figure, hue });
     const strip = (x) => (noted || !x ? x : (({ own, ...rest }) => rest)(x)); // without notes there is nothing it could be missing in
     return { title: p.title, say: p.say.map(strip), short: p.short.map(strip), formulas: p.formulas, example: strip(p.example), terms: p.terms.map(strip), mistakes: p.mistakes.map(strip), hook: p.hook, check: p.check.map(strip), figure: f ? { svg: f.light, w: f.w, h: f.h, title: f.title, ...(noted && p.figure.own && { own: true }) } : null };
   });

@@ -76,6 +76,10 @@
 
 /* The end: what to keep, a question, and what next */
 .finale { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 7px 5px 3px; animation: finale 0.3s var(--glide); }
+#board.worded :is(#stage, #percent, [data-do='in'], [data-do='out'], [data-do='in'] + .gap) { display: none; } /* too little room for both */
+#board.worded #talk { flex: 1; min-height: 0; max-height: none; }
+#board.worded .finale { flex: 1; padding-bottom: 24px; mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+.finale { scrollbar-gutter: stable; }
 @keyframes finale { from { opacity: 0; translate: 0 10px; } }
 .halves { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: 12px 26px; }
 .alone .halves { grid-template-columns: 1fr; }

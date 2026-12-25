@@ -53,9 +53,9 @@ async function docx(sheet, { what = 'sheet', pictures = async () => [], a4 = fal
   const media = [];
   // maths() asks the document for elements; here the formula is read once more from its own words, so only those are kept.
   const doc = { createElement: (t) => new Piece(t), createElementNS: (_, t) => new Piece(t) };
-  const props = (m) => [m.b && '<w:b/>', m.i && '<w:i/>', m.color && `<w:color w:val="${m.color}"/>`, m.size && `<w:sz w:val="${m.size}"/><w:szCs w:val="${m.size}"/>`, m.line && '<w:u w:val="single"/>'].filter(Boolean).join('');
+  const props = (m) => [m.b && '<w:b/>', m.i && '<w:i/>', m.color && `<w:color w:val="${m.color}"/>`, m.size && `<w:sz w:val="${m.size}"/><w:szCs w:val="${m.size}"/>`, m.line && '<w:u w:val="single"/>', m.sub && '<w:vertAlign w:val="subscript"/>', m.sup && '<w:vertAlign w:val="superscript"/>'].filter(Boolean).join('');
   const run = (t, m = {}) => (t === '' || t === undefined ? '' : `<w:r>${props(m) ? `<w:rPr>${props(m)}</w:rPr>` : ''}<w:t xml:space="preserve">${xml(t)}</w:t></w:r>`);
-  const runs = (kids, m) => kids.map((x) => (typeof x === 'string' ? run(x.replace(/\n/g, ' '), m) : x.omml ? x.omml : runs(x.kids, { ...m, ...(x.tagName === 'strong' && { b: 1 }), ...(x.tagName === 'em' && { i: 1 }) }))).join('');
+  const runs = (kids, m) => kids.map((x) => (typeof x === 'string' ? run(x.replace(/\n/g, ' '), m) : x.omml ? x.omml : runs(x.kids, { ...m, ...(x.tagName === 'strong' && { b: 1 }), ...(x.tagName === 'em' && { i: 1 }), ...(x.tagName === 'sub' && { sub: 1 }), ...(x.tagName === 'sup' && { sup: 1 }) }))).join('');
   /** One line of words with formulas. The formulas are cut out first, since rich() would only hand back their looks. */
   function line(text, m = {}, gap = null) {
     let n = 0;

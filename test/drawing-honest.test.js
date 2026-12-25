@@ -316,3 +316,26 @@ test('a very long number on a tile keeps every digit it was given', () => {
   assert.ok(said(draw('kpi Count', 'Atoms: 123456789012345678')).includes('123,456,789,012,345,678'));
   assert.ok(said(draw('kpi Count', 'Visits: 1234567 (+12%)')).includes('1,234,567'));
 });
+
+test('the way of a ball is a parabola without corners, and no curve goes beyond its points', () => {
+  const lineOf = (rows) => [...render('line Height', rows, {}).svg.matchAll(/ d="(M[^"LZ]*C[^"LZ]*)"/g)].map((m) => m[1])[0];
+  const parts = (d) => d.split('C').slice(1).map((c) => c.trim().split(/[ ,]+/).map(Number)), start = (d) => d.slice(1).split('C')[0].trim().split(/[ ,]+/).map(Number);
+  const d = lineOf(['0 s: 0', '1 s: 15', '2 s: 20', '3 s: 15', '4 s: 0']), [x0, y0] = start(d), all = parts(d), [xe] = all.at(-1).slice(4), top = all[1][5];
+  let from = [x0, y0];
+  for (const [a, b, c, e, x, y] of all) {
+    const mx = (from[0] + 3 * a + 3 * c + x) / 8, my = (from[1] + 3 * b + 3 * e + y) / 8, u = (mx - x0) / (xe - x0);
+    assert.ok(Math.abs(my - (y0 - (y0 - top) * 4 * u * (1 - u))) < 0.4, `${mx} ${my}`);
+    from = [x, y];
+  }
+  const q = lineOf(['a: 1', 'b: 1', 'c: 9', 'd: 9', 'e: 2']), ys = [start(q)[1], ...parts(q).map((p) => p[5])];
+  for (const p of parts(q)) for (const v of [p[1], p[3]]) assert.ok(v >= Math.min(...ys) - 0.1 && v <= Math.max(...ys) + 0.1);
+});
+
+test('the names over a table are the names of its lines, also where nothing stands over the first column', () => {
+  for (const rows of [['| | Boys | Girls', '| 2021 | 40 | 45', '| 2022 | 38 | 52'], ['| Boys | Girls', '2021 | 40 | 45', '2022 | 38 | 52'], ['|  | Boys | Girls |', '|---|---|---|', '| 2021 | 40 | 45 |', '| 2022 | 38 | 52 |'], ['| Year | Boys | Girls |', '| 2021 | 40 | 45 |', '| 2022 | 38 | 52 |']]) {
+    for (const kind of ['line', 'bar', 'stacked']) {
+      const { svg } = render(`${kind} Pupils`, rows, {});
+      assert.ok(svg.includes('Boys') && svg.includes('Girls') && !/Series 1|>Year</.test(svg), `${kind} ${rows[0]}`);
+    }
+  }
+});

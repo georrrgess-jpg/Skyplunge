@@ -18,7 +18,7 @@ const block = (s, max, size, set = {}) => wrap(s, { max, size, weight: 560, line
 const g = (els, x, y, k = 1) => ({ t: 'g', x: n1(x), y: n1(y), k, els });
 const count = (scene, i, hue, x, y, k = 0.72) => g(numeral(scene, i, hue), x, y, k);
 /** A sign in a disc: right or wrong. */
-const mark = (t, good, x, y, r = 15, no = t.bad) => [circle(x, y, r, { fill: good ? t.good : no }), path(good ? `M${n1(x - r * 0.42)} ${n1(y + r * 0.04)}l${n1(r * 0.3)} ${n1(r * 0.32)}l${n1(r * 0.56)} ${n1(-r * 0.66)}` : `M${n1(x - r * 0.33)} ${n1(y - r * 0.33)}l${n1(r * 0.66)} ${n1(r * 0.66)}m0 ${n1(-r * 0.66)}l${n1(-r * 0.66)} ${n1(r * 0.66)}`, { stroke: t.dark ? t.paper : white, sw: r * 0.17 })];
+const mark = (t, good, x, y, r = 15, no = t.bad, yes = t.good) => [circle(x, y, r, { fill: good ? yes : no }), path(good ? `M${n1(x - r * 0.42)} ${n1(y + r * 0.04)}l${n1(r * 0.3)} ${n1(r * 0.32)}l${n1(r * 0.56)} ${n1(-r * 0.66)}` : `M${n1(x - r * 0.33)} ${n1(y - r * 0.33)}l${n1(r * 0.66)} ${n1(r * 0.66)}m0 ${n1(-r * 0.66)}l${n1(-r * 0.66)} ${n1(r * 0.66)}`, { stroke: t.dark ? t.paper : white, sw: r * 0.17 })];
 const sheet = (t, w, h, r = 16, hue) => [...lift(t, 0, 0, w, h, r), rect(0, 0, w, h, r, { fill: t.raised, stroke: hue === undefined ? t.line : t.mix(t.line, t.colour(hue), 0.5), sw: 1.4 })];
 
 /** A sum as in a book, or plain words where it is none. @returns { w, h, els(x, y): around the middle line, from x on } */
@@ -88,7 +88,7 @@ function sequence(scene, lines) {
     const y = y0 + step * i + q.up + (step - q.up - q.down) / 2, hue = toneOf(q.said).hue || who[q.a].hue, mid = (q.x0 + q.x1) / 2;
     scene.item(`e:${i}`, { x: 0, y, enter: 'draw' }, connector(scene, [[q.x0, 0], [q.x1, 0]], hue, { from: q.both }));
     scene.moves(`e:${i}`, `M${n1(q.x0)} 0L${n1(q.x1)} 0`, { from: `s:${q.a === undefined ? '' : who[q.a].id}`, to: `s:${who[q.b].id}`, at: i });
-    scene.item(`t:${i}`, { x: mid, y }, [count(scene, i + 1, hue, q.x0 + q.s * 19 - mid, -19, 0.6), ...(q.big ? words(q.big, 0, -8 - q.big.h / 2, { fill: t.word(hue) }) : []), ...(q.small ? words(q.small, 0, 9 + q.small.h / 2, { fill: t.ink }) : [])]);
+    scene.item(`t:${i}`, { x: mid, y }, [count(scene, i + 1, hue, q.x0 + q.s * 22 - mid, -21, 0.84), ...(q.big ? words(q.big, 0, -8 - q.big.h / 2, { fill: t.word(hue) }) : []), ...(q.small ? words(q.small, 0, 9 + q.small.h / 2, { fill: t.ink }) : [])]);
   });
   scene.pace = made.map((_, i) => [`e:${i}`, `t:${i}`]);
   return true;
@@ -132,7 +132,7 @@ function worked(scene, lines, { topic = '' } = {}) {
     scene.pace = [];
     steps.forEach((q, i) => {
       const h = need[i] + more, last = i === steps.length - 1 && !answer, up = h / 2 + (F[i].up - F[i].down) / 2;
-      scene.item(`q:${i}`, { x: L, y, enter: 'up' }, [rect(0, 0, wide, h, 14, { fill: last ? t.tint('green', 1.4) : t.raised, stroke: last ? t.rim('green') : t.line, sw: 1.4 }), count(scene, i + 1, i % 8, 27, h / 2, 0.74), ...F[i].els(58, up), ...(why[i] ? [path(`M${n1(X - 20)} 12V${n1(h - 12)}`, { stroke: t.mix(t.paper, t.colour(i), 0.55), sw: 2.4 }), ...words(why[i], X, h / 2, { a: 'start', fill: t.soft })] : [])]);
+      scene.item(`q:${i}`, { x: L, y, enter: 'up' }, [rect(0, 0, wide, h, 14, { fill: last ? t.tint('green', 1.4) : t.raised, stroke: last ? t.rim('green') : t.line, sw: 1.4 }), count(scene, i + 1, i % 8, 28, h / 2, 0.86), ...F[i].els(58, up), ...(why[i] ? [path(`M${n1(X - 20)} 12V${n1(h - 12)}`, { stroke: t.mix(t.paper, t.colour(i), 0.55), sw: 2.4 }), ...words(why[i], X, h / 2, { a: 'start', fill: t.soft })] : [])]);
       scene.pace.push([`q:${i}`]);
       y += h + gap;
     });
