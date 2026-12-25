@@ -11,6 +11,7 @@ const { heard, small, large } = require('./words');
 
 const STOP_MS = 2200; // the full stop of a sentence comes when they have been quiet for so long, or go on with a new one
 const HANDS_MS = 350; // while they type themselves
+const BREATH_MS = 380; // a shorter pause is none between two sentences
 const LONG = 4; // words that make a sentence. A name or a title gets no full stop
 const MOST_BACK = 600; // letters he takes back one by one
 const KEPT = 40; // pieces
@@ -84,9 +85,9 @@ class Scribe extends EventEmitter {
     for (let i = 0; i < 100 && Date.now() - (this.touched || 0) < this.handsMs; i++) await sleep(40);
   }
 
-  /** @param said a sentence as it was written down  @returns { aside } for what was said to Bob himself, { stop }, or { done } */
-  take(said) {
-    const h = heard(said);
+  /** @param said a sentence as it was written down  @param breath how long it was quiet before it, in ms  @returns { aside } for what was said to Bob himself, { stop }, or { done } */
+  take(said, breath = Infinity) {
+    const h = { ...heard(said), runs: breath < BREATH_MS };
     if (h.aside || h.order === 'stop') return { aside: h.aside, stop: h.order === 'stop' };
     if (!h.order && !h.text) return { done: Promise.resolve() }; // "um"
     clearTimeout(this.timer);
@@ -94,10 +95,10 @@ class Scribe extends EventEmitter {
   }
 
   /** What it takes to go on from what stands there: a space, a capital, the full stop that was left open. */
-  joined({ text, ends }) {
+  joined({ text, ends, runs }) {
     const { tail } = this;
     let t = this.caps ? text.toUpperCase() : text;
-    const goesOn = tail && (GOES_ON.test(t) || isUnfinished(tail)), sign = /^[,.;:?!)…\]%]/.test(t);
+    const goesOn = tail && (runs || GOES_ON.test(t) || isUnfinished(tail)), sign = /^[,.;:?!)…\]%]/.test(t);
     let stop = '';
     if (this.owes && !sign && !goesOn) stop = '.';
     this.owes = false;

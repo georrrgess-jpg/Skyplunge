@@ -8,9 +8,9 @@ const block = new Float32Array(768), MS = 32;
 
 /** @returns say(ms, p, { over, loud }) and what became of it: the ends in ms, and whether they counted */
 async function mouth() {
-  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [], hints: [], firm: 0 };
+  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [], hints: [], firm: 0, stirs: 0 };
   let at = 0;
-  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid) => out.ends.push({ at, valid }), firm: () => out.firm++, hint: (on) => out.hints.push({ at, on }) });
+  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid, quiet) => out.ends.push({ at, valid, quiet }), firm: () => out.firm++, stirs: () => out.stirs++, hint: (on) => out.hints.push({ at, on }) });
   const say = (ms, p, { over = false, loud = p > 0.5 ? 0.1 : 0.001 } = {}) => {
     for (const end = at + ms; at < end; ) turns.hear(block, p, over, ((at += MS), loud));
   };
@@ -45,37 +45,52 @@ test('only a voice that goes on is more than an “uh-huh”', async () => {
   assert.deepEqual([out.starts, out.firm], [2, 1], 'and it is said once');
 });
 
-test('whoever was cut off is given longer, and he forgets it again once that no longer happens', async () => {
+// Whether they are done is decided with the words (main/over.js, test/over.test.js). Here a stop only hands over what
+// was said so far, the same for everybody, with how long it has been quiet.
+test('every stop hands over what was said, soon and with how long it has been quiet, however often they stop', async () => {
   const { out, say, now } = await mouth();
-  const waits = () => {
-    const done = now(), n = out.ends.length;
-    say(400, 0.02);
-    return out.ends.length > n ? out.ends.at(-1).at - done : Infinity;
-  };
-  say(700, 0.9);
-  const first = waits();
-  say(700, 0.9); // on they go, after a breath
-  const second = waits();
-  assert.ok(second > first + 100, `${first} then ${second} ms`);
-  say(3000, 0.02);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     say(700, 0.9);
-    say(3000, 0.02);
+    const done = now();
+    say(400, 0.02);
+    assert.equal(out.ends.length, i + 1);
+    assert.ok(out.ends[i].valid && out.ends[i].at - done < 300, `${out.ends[i].at - done} ms`);
+    assert.ok(Math.abs(out.ends[i].quiet - (out.ends[i].at - done)) <= MS, `${out.ends[i].quiet}`);
   }
-  say(700, 0.9);
-  assert.equal(waits(), first);
 });
 
-test('somebody who pauses for thought may pause as long again', async () => {
-  const { out, say } = await mouth();
-  say(2000, 0.9);
-  say(350, 0.02);
+test('a last bit of a word or two is not torn off from what it belongs to', async () => {
+  const { out, say, now } = await mouth();
   say(1500, 0.9);
-  say(400, 0.02); // longer than he gives anybody else
+  say(200, 0.02);
+  say(230, 0.9); // “to”
+  const done = now();
+  say(320, 0.02);
+  assert.equal(out.ends.length, 0);
+  say(100, 0.02);
+  assert.ok(out.ends[0].at - done < 420);
+});
+
+test('a short word right after a stop belongs to them, the same sound out of nowhere is a knock', async () => {
+  const { out, say } = await mouth();
   say(900, 0.9);
-  say(1500, 0.02);
-  assert.equal(out.starts, 1);
-  assert.equal(out.ends.length, 1);
+  say(600, 0.02);
+  say(120, 0.9); // “no”
+  say(600, 0.02);
+  assert.deepEqual(out.ends.map((e) => e.valid), [true, true]);
+  say(4000, 0.02);
+  say(120, 0.9);
+  say(600, 0.02);
+  assert.equal(out.ends.at(-1).valid, false);
+});
+
+test('when somebody may be about to go on, that is said at the first sound of it', async () => {
+  const { out, say } = await mouth();
+  say(900, 0.9);
+  say(500, 0.02);
+  const before = out.stirs;
+  say(32, 0.9);
+  assert.deepEqual([out.stirs - before, out.starts], [1, 1]);
 });
 
 test('a television that goes on does not keep him waiting, as they were much louder', async () => {

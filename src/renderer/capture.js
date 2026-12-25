@@ -5,6 +5,7 @@ import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
 import { CALLS } from './wake-calls.js';
 import { Turns } from './turns.js';
+import { Melody } from './melody.js';
 
 const video = document.getElementById('video');
 
@@ -232,13 +233,19 @@ function toPcm(block) {
 }
 
 let voice; // whether the detector hears one, told when it changes. Of what came before the turn nobody knows
+const melody = new Melody();
 const turns = new Turns({
-  start: () => ((voice = undefined), bobApi.send('mic:start')),
+  start: () => ((voice = undefined), melody.fresh(), bobApi.send('mic:start')),
   audio: (block, now) => {
+    melody.hear(block);
     if (now !== undefined && now !== voice) bobApi.send('mic:voice', (voice = now));
     bobApi.send('mic:audio', toPcm(block));
   },
-  end: (valid) => bobApi.send('mic:end', valid),
+  end: (valid, quiet) => {
+    if (valid) bobApi.send('mic:how', { quiet, ...melody.end() }); // a few numbers, for main/over.js
+    bobApi.send('mic:end', valid);
+  },
+  stirs: () => bobApi.send('mic:stirs'),
   firm: () => bobApi.send('mic:firm'),
   hint: (on) => bobApi.send('mic:hint', on),
 });

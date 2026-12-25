@@ -100,6 +100,26 @@ test('takes dictation until told to stop: sentences run on, and what is wrong is
   assert.equal(b.requests.length + b.asides.length, 0, 'no model was asked');
 });
 
+test('a short breath in the middle of a sentence is no full stop, a longer one is', async (t) => {
+  const b = desk(t), { talk } = b;
+  await talk.start();
+  await b.said('Take dictation.');
+  const speaks = async (text, pause) => {
+    await sleep(pause);
+    talk.speechStart();
+    talk.sounded({ quiet: 256, sinks: 2, bends: 0, fades: 3, held: 0 });
+    talk.speechEnd(true);
+    talk.onFinal(text);
+    await b.part.scribe.busy;
+  };
+  await speaks('The first column of this table.', 0);
+  await speaks('Is much too narrow.', 20);
+  assert.equal(b.doc.text, 'The first column of this table is much too narrow');
+  talk.lastWord -= 700;
+  await speaks('Nobody can read it.', 0);
+  assert.equal(b.doc.text, 'The first column of this table is much too narrow. Nobody can read it');
+});
+
 test('never a word into a password box or into nothing: they wait until a place is clicked', async (t) => {
   const b = desk(t, { app: { exe: 'chrome', title: 'Sign in - Google Chrome' } });
   await b.talk.start();

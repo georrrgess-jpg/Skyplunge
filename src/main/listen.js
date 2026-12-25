@@ -396,4 +396,4 @@ class Listener extends Transcriber {
   }
 }
 
-module.exports = { Listener, Pieces, join, THRIFTY_PER_MINUTE, LISTEN_PER_MINUTE, SLOW_MS, meant };
+module.exports = { Listener, Pieces, join, meant, GOES_ON, THRIFTY_PER_MINUTE, LISTEN_PER_MINUTE, SLOW_MS };
