@@ -2,7 +2,7 @@
 // What Bob does in Excel, through its object model. Runs in ./worker.js. Excel forgets its own list of things
 // to undo whenever a program changes something, so every change tells here what was there before.
 const { ComError } = require('./com-error');
-const { neat, hasHead, isTotal, titleOf } = require('./neat');
+const { neat, adds, hasHead, isTotal, titleOf } = require('./neat');
 
 const MOST_KEPT = 5000; // cells whose old content is kept; for more he asks first
 const MOST_ONE_BY_ONE = 400; // cells looked at one after the other when they differ in their look
@@ -464,8 +464,44 @@ const JOBS = {
     if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `sort ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
     const keys = by.slice(0, 3).map((k) => [range.get('Columns').get('Item', columnOf(range, k.column)), k.down ? DOWN : UP]);
     const [a, b = [undefined, undefined], c = [undefined, undefined]] = keys;
-    const undo = changing(ctx, sheet, range, () => range.get('Sort', a[0], a[1], b[0], undefined, b[1], c[0], c[1], GUESS));
+    const undo = changing(ctx, sheet, range, () => range.get('Sort', a[0], a[1], b[0], undefined, b[1], c[0], c[1], h * w <= MOST_KEPT * 4 && hasHead(grid(range.get('Value'))) ? YES : GUESS));
     return { at: full(sheet, range), ...undo };
+  },
+
+  /** A row with the sums below the data, for the columns where a sum says something. */
+  totals(ctx) {
+    const sheet = ctx.doc.get('ActiveSheet'), { list, range } = region(ctx, sheet), [h, w] = size(range), top = range.get('Row'), left = range.get('Column');
+    if (h < 3 || h * w > MOST_KEPT * 20) throw new ComError('nothing', h < 3 ? 'there is no list of figures here to add up' : 'that is too much to go through at once');
+    const values = grid(range.get('Value')), was = formulas(range.get('Rows').get('Item', h))[0], head = hasHead(values), body = values.slice(head ? 1 : 0), names = values[0].map((v, j) => (head ? show(v) : `Column ${letters(left + j)}`));
+    if (list?.get('ShowTotals') || isTotal(values[h - 1], was)) throw new ComError('nothing', `there is a total already, in row ${top + h - 1}`);
+    const cols = names.map((n, j) => j).filter((j) => (j || w === 1) && adds(names[j], body.map((r) => r[j])));
+    if (!cols.length) throw new ComError('nothing', 'there are no figures here to add up');
+    const row = sheet.get('Range', `${letters(left)}${top + h}`).get('Resize', 1, w), column = (j) => letters(left + j);
+    if (list) {
+      list.set('ShowTotals', true);
+      names.forEach((_, j) => quietly(() => list.get('ListColumns').get('Item', j + 1).set('TotalsCalculation', cols.includes(j) ? 1 : 0))); // xlTotalsCalculationSum
+    } else if (filled(row).length) throw new ComError('nothing', `there is something in row ${top + h} already, where the total would go`);
+    const steps = [];
+    if (!list) {
+      const cells = names.map((_, j) => (cols.includes(j) ? `=SUM(${column(j)}${top + (head ? 1 : 0)}:${column(j)}${top + h - 1})` : j === 0 ? 'Total' : ''));
+      steps.push(changing(ctx, sheet, row, () => setFormulas(row, [cells])).undo);
+      for (const j of cols) {
+        const format = range.get('Cells').get('Item', h, j + 1).get('NumberFormat');
+        if (format && format !== 'General') steps.push(JOBS.format(ctx, { at: full(sheet, row.get('Cells').get('Item', 1, j + 1)), looks: { NumberFormat: format } }).undo);
+      }
+      steps.push(JOBS.format(ctx, { at: full(sheet, row), looks: { 'Font.Bold': true } }).undo);
+    }
+    const now = grid(row.get('Value'))[0];
+    return { at: full(sheet, row), row: top + h, sums: cols.map((j) => [names[j], now[j]]), undo: list ? { kind: 'totals', at: `${quoted(sheet.get('Name'))}!`, name: list.get('Name') } : { kind: 'several', steps: steps.filter(Boolean) } };
+  },
+
+  /** The first row stays in view when the sheet is scrolled. */
+  hold({ app, win, doc }) {
+    const w = win || app.get('ActiveWindow');
+    if (w.get('FreezePanes')) throw new ComError('nothing', 'a part of the sheet stays in view already');
+    w.set('ScrollRow', 1);
+    held({ app, win }, 1);
+    return { undo: { kind: 'hold', at: `${quoted(doc.get('ActiveSheet.Name'))}!` } };
   },
 
   /**
@@ -579,6 +615,8 @@ const JOBS = {
       return { done: true };
     }
     const { sheet } = place(ctx, step.at);
+    if (step.kind === 'hold') (win || app.get('ActiveWindow')).set('FreezePanes', false);
+    if (step.kind === 'totals') sheet.get('ListObjects').get('Item', step.name).set('ShowTotals', false);
     if (step.kind === 'table') {
       const list = sheet.get('ListObjects').get('Item', step.name);
       list.set('TableStyle', '');

@@ -6,6 +6,7 @@ const TOTAL = /^(?:grand |sub ?|net |gross |overall |sum )?(?:totals?|sum|averag
 const ADDS_UP = /^=(?:SUM|SUBTOTAL|AVERAGE)\((?:\d+,)?\$?([A-Z]{1,3})\$?\d+:\$?\1\$?\d+\)$/i; // down a column, not along a row
 const MONEY = /\b(?:prices?|costs?|totals?|amount|revenue|sales|paid|spent|spend(?:ing)?|budget|fees?|salary|wages?|rent|income|expenses?|profit|balance|turnover|margin|due|per (?:night|month|year|person)|usd|eur|gbp)\b|[$€£]/i;
 const CODE = /\b(?:id|no|nr|number|code|zip|postcode|phone|tel|mobile|sku|year|week|room|account|ref(?:erence)?)\b\.?$/i;
+const SINGLE = /\b(?:ratings?|scores?|stars|age|temp(?:erature)?|average|avg|mean|rank|position|unit|each|per|grade|height|size|latitude|longitude)\b/i;
 const SHARE = /%|\b(?:percent(?:age)?|share|rate|growth|change)\b/i;
 
 const HEADS = /^(?:(?:first|last|full|due|start|end|unit) )?(?:names?|dates?|days?|times?|items?|tasks?|status|e-?mails?|phone|price|cost|city|country|notes?|comments?|titles?|types?|kind|category|who|what|when|where|owner|due|address|company|description|sources?|links?|total|amount|quantity|qty|hotel|product|rating|score|subject|project|priority|client|customer|month|week|year|name of .+)$/i;
@@ -18,6 +19,12 @@ function hasHead(values) {
 }
 
 const isTotal = (cells, formulas) => TOTAL.test(String(cells.find((c) => c !== null && c !== '') ?? '').trim()) || (formulas.some((f) => ADDS_UP.test(String(f))) && formulas.every((f) => typeof f !== 'number'));
+
+/** Whether a sum of this column says something: prices do, years, codes, percentages and marks do not. */
+function adds(name, all) {
+  const n = all.filter((v) => typeof v === 'number');
+  return n.length > 0 && all.every((v) => v === null || v === '' || typeof v === 'number') && !CODE.test(name.trim()) && !SHARE.test(name) && !SINGLE.test(name) && !(n.every((v) => Number.isInteger(v) && v >= 1900 && v <= 2100) && !MONEY.test(name));
+}
 
 /** How the numbers of a column are shown best, or '' to leave them. @param all its values without the head */
 function formatOf(name, all) {
@@ -54,4 +61,4 @@ function titleOf(head) {
   return `${named.length > 3 ? `${named.slice(0, 2).join(', ')} and ${named.length - 2} more` : named.join(', ').replace(/, ([^,]*)$/, ' and $1')}${by ? ` by ${by}` : ''}`;
 }
 
-module.exports = { neat, hasHead, isTotal, titleOf };
+module.exports = { neat, adds, hasHead, isTotal, titleOf };

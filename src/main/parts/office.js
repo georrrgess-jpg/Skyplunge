@@ -47,9 +47,31 @@ module.exports = (ctx, more = {}) => {
     }
     if (what === 'clean') {
       await agent.vet(args.twice ? 'Taking out what is there twice' : 'Cleaning up the list');
+      office.now.said = args.twice ? 'What was there twice is gone.' : 'The list is clean now.';
       const r = await office.ask(key, what, args);
       if (r.ask) return (await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`)) ? done(cleaned(await office.ask(key, what, { ...args, sure: true }), args)) : done('I left it as it is.');
-      office.now.said = cleaned(r, args);
+      return done(cleaned(r, args));
+    }
+    if (what === 'totals') {
+      await agent.vet('Adding a total');
+      office.now.said = 'The total is below your data.';
+      const r = await office.ask(key, what, args), some = r.sums.slice(0, 3).map(([name, v]) => `${short(name, 30)} ${typeof v === 'number' ? amount(v) : 'does not add up'}`);
+      return done(`The total is in row ${r.row}: ${list(some)}.`);
+    }
+    if (what === 'sort') {
+      const by = args.by.map((b) => `${b.column}${b.down ? ', descending' : ''}`).join(', then ');
+      await agent.vet(`Sorting by ${by}`);
+      office.now.said = `Sorted by ${by}.`;
+      const r = await office.ask(key, what, args);
+      if (!r.ask) return done(office.now.said);
+      if (!(await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`))) return done('I left it as it is.');
+      await office.ask(key, what, { ...args, sure: true });
+      return done(office.now.said);
+    }
+    if (what === 'hold' || what === 'filter') {
+      await agent.vet(what === 'hold' ? 'Keeping the top row in view' : 'Showing all rows');
+      office.now.said = what === 'hold' ? 'The top row stays in view now.' : 'All rows are showing.';
+      await office.ask(key, what, args);
       return done(office.now.said);
     }
     await agent.vet(what === 'row' ? 'Adding a row' : 'Changing how it looks');

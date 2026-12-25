@@ -11,6 +11,12 @@ const SHEET = '(?:this|the|my) (?:spreadsheet|sheet|table)';
 const NEAT = new RegExp(`^(?:(?:make|get) ${SHEET} (?:to )?(?:look )?(?:nicer?|neat(?:er)?|clean(?:er)?|tidy|tidier|professional|good|better|presentable|pretty|prettier|readable)|(?:tidy|neaten)(?: up)? ${SHEET}(?: up)?|format ${SHEET}(?: (?:nicely|neatly|properly|professionally|well))?|(?:clean|tidy) up the (?:formatting|look)(?: of ${SHEET})?)$`, 'i');
 const TWICE = new RegExp(`^(?:remove|delete|get rid of|take out) (?:all |any )?(?:the )?(?:duplicates?|duplicate(?:d)? (?:rows|entries|lines)|double (?:rows|entries))(?: (?:from|in|of) (?:this|the|my|these) (?:spreadsheet|sheet|table|list|data))?$`, 'i');
 const CLEAN = /^(?:clean(?: up)? (?:this|the|my|these) (?:data|list)(?: up)?|tidy(?: up)? (?:this|the|my) (?:data|list)(?: up)?|(?:remove|delete|get rid of) (?:all )?(?:the )?(?:empty|blank) (?:rows|lines)(?: (?:from|in|of) (?:this|the|my) (?:sheet|table|list|data|spreadsheet))?)$/i;
+const TOTALS = new RegExp(`^(?:(?:add|put|insert|make|give me)(?: me)? (?:a |the )?(?:totals?|sums?)(?: row)?(?: (?:at the bottom|below|underneath|at the end|to (?:this|the) (?:sheet|table|list|data)|(?:of|for) (?:this|the) (?:sheet|table|list|data)))*|total (?:this|it|these|everything|the table|the sheet)(?: up)?)$`, 'i');
+const HOLD = /^(?:freeze|pin|lock) (?:the )?(?:top|first|head(?:er|ing)?s?|title)(?: row| line)?$|^keep the (?:top|first|head(?:er|ing)?)(?: row| line)? (?:in view|visible|on (?:the )?screen)$/i;
+const FIT = /^(?:(?:auto ?)?fit|resize|widen|adjust) (?:all )?(?:the |my )?columns?(?: widths?)?(?: to (?:fit|the (?:text|content)s?|their contents?))?$|^make (?:all )?the columns? (?:fit|wide enough|as wide as needed)$/i;
+const UNFILTERED = /^(?:show (?:me )?(?:all|everything|every row)(?: (?:the )?rows)?(?: again)?|(?:clear|remove|take off|turn off|switch off) (?:the |all |all the )?filters?)$/i;
+const DOWNWARDS = 'descending|desc|z to a|high(?:est)? to low(?:est)?|(?:newest|highest|largest|biggest|latest|most expensive|most|best) first|(?:newest|latest) to oldest|largest to smallest|biggest to smallest', UPWARDS = 'ascending|asc|a to z|alphabetically|low(?:est)? to high(?:est)?|(?:oldest|lowest|smallest|earliest|cheapest|least) first|(?:oldest|earliest) to (?:newest|latest)|smallest to (?:largest|biggest)';
+const SORT = new RegExp(`^(?:sort|order|arrange)(?: (?:it|this|that|these|everything|the (?:rows|list|data|lines)|(?:this|my) (?:list|data)|${SHEET}))? by (?:the )?(?:column )?["“]?(?:(highest|biggest|largest|newest|latest) |(?:lowest|smallest|cheapest|oldest|earliest) )?(.{1,40}?)["”]?(?:,? (?:in |from )?(?:(${DOWNWARDS})|(?:${UPWARDS}))(?: order)?)?$`, 'i');
 const CHART = /^(?:make|create|add|draw|insert|build|show)(?: me)? (?:a |an )?(?:(bar|line|pie|column|area|scatter|doughnut|donut) )?(?:chart|graph) (?:of|from|for|with|out of) (?:this|these|it|(?:this|the|my|these) (?:data|table|sheet|spreadsheet|numbers|figures|values|cells|selection)|(?:the )?selected (?:data|cells|numbers|figures|table)|what i(?:’ve|'ve| have)? selected)$/i;
 
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
@@ -37,6 +43,12 @@ function wishOf(said, app) {
   if (NEAT.test(text)) return { do: 'neat', args: {} };
   if (TWICE.test(text)) return { do: 'clean', args: { twice: true } };
   if (CLEAN.test(text)) return { do: 'clean', args: {} };
+  if (TOTALS.test(text)) return { do: 'totals', args: {} };
+  if (HOLD.test(text)) return { do: 'hold', args: {} };
+  if (FIT.test(text)) return { do: 'format', args: { at: '', looks: { fit: true } } };
+  if (UNFILTERED.test(text)) return { do: 'filter', args: {} };
+  const sort = SORT.exec(text);
+  if (sort && !/\b(?:colou?r|relevance|importance|priority of|how|whether|which|me|hand)\b/i.test(sort[2])) return { do: 'sort', args: { at: '', by: sort[2].split(/\s+and\s+|,\s*/).slice(0, 3).map((column) => ({ column, down: !!(sort[1] || sort[3]) })) } };
   const chart = CHART.exec(text);
   if (chart) return { do: 'chart', args: { at: '', type: (chart[1] || 'column').toLowerCase().replace('donut', 'doughnut') } };
   const column = 'column ([a-z]{1,3}|[“"][^“”"]+[”"])';
@@ -57,7 +69,7 @@ function cleaned(r, { twice = false } = {}) {
   const n = (k, one, more) => `${k} ${k === 1 ? one : more}`, left = `${n(r.left, 'is', 'are')} left`;
   if (twice) return r.rows ? `I took out ${n(r.rows, 'row that was', 'rows that were')} there twice; ${left}.` : 'Nothing is there twice.';
   const did = [r.rows && `${n(r.rows, 'empty row is', 'empty rows are')} gone`, r.cells && `${n(r.cells, 'cell', 'cells')} had spaces too many`].filter(Boolean).join(', and ');
-  return `${did ? `${did}.` : 'It was clean already.'}${r.twice ? ` ${n(r.twice, 'row is', 'rows are')} there twice. Say “remove the duplicates” and they go.` : ''}`;
+  return `${did ? `${did}.` : 'It was clean already.'}${r.twice ? ` ${n(r.twice, 'row is', 'rows are')} there twice. Say “remove the duplicates” to take ${r.twice === 1 ? 'it' : 'them'} out.` : ''}`;
 }
 
 module.exports = { wishOf, cleaned, cellsOf };

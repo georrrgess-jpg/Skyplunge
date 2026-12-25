@@ -313,6 +313,7 @@ function excel() {
   const counted = (how) => (r) => { const v = [r.Value].flat(2).filter((x) => typeof x === 'number'); return { Sum: v.reduce((a, b) => a + b, 0), Count: v.length, Average: v.reduce((a, b) => a + b, 0) / v.length, Max: Math.max(...v), Min: Math.min(...v) }[how]; };
   return attach(app, {
     get ActiveWorkbook() { return app.books[0] || null; },
+    ActiveWindow: { FreezePanes: false, ScrollRow: 1, SplitRow: 0, SplitColumn: 0 },
     get ActiveCell() { return app.books[0].front.Range(app.books[0].sel.split(':')[0]); }, get Selection() { return app.books[0].front.Range(app.books[0].sel); },
     Workbooks: list(() => app.books, { Add() { const b = workbook(`Book${app.books.length + 1}`); app.books.unshift(b); return b; } }),
     ProtectedViewWindows: list(() => app.shielded || []), Intersect: over,

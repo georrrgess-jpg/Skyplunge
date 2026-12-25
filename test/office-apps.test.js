@@ -292,6 +292,32 @@ test('another list below the gap is not touched, and a total stays below when it
   assert.deepEqual([r.at, r.rows, t.Range('A1:A4').Formula.flat()], ['Sheet1!A1:B7', 3, ['Item', 'Tea', 'Milk', 'Rice']], 'its own rows below a gap belong to the list');
 });
 
+test('a total row sums what can be summed, and the top row stays in view', () => {
+  const x = excel(), s = x.open([['Item', 'Price', 'Year', 'Rating'], ['Tea', 4, 2024, 4.5], ['Milk', 2.5, 2025, 4]]).front, com = new PretendCom({ excel: x });
+  s.Range('B2:B3').NumberFormat = '#,##0.00';
+  const r = perform(com, { app: 'excel', do: 'totals' });
+  assert.deepEqual([r.row, r.sums, s.Range('A4:D4').Formula[0]], [4, [['Price', 6.5]], ['Total', '=SUM(B2:B3)', '', '']]);
+  assert.deepEqual([s.look('A4').ink.Bold, s.look('B4').NumberFormat], [true, '#,##0.00']);
+  assert.throws(() => perform(com, { app: 'excel', do: 'totals' }), /a total already, in row 4/);
+  perform(com, { app: 'excel', do: 'undo', args: { step: r.undo } });
+  assert.deepEqual([s.Range('A4:D4').Formula[0], s.look('B4').NumberFormat], [['', '', '', ''], 'General']);
+  const h = perform(com, { app: 'excel', do: 'hold' });
+  assert.deepEqual([x.ActiveWindow.FreezePanes, x.ActiveWindow.SplitRow], [true, 1]);
+  perform(com, { app: 'excel', do: 'undo', args: { step: h.undo } });
+  assert.equal(x.ActiveWindow.FreezePanes, false);
+});
+
+test('sorting, totals and the like are understood at once, and other things that sound like it are not', () => {
+  const by = (s) => { const w = wishOf(s, 'excel'); return w?.do === 'sort' ? w.args.by.map((b) => `${b.column}${b.down ? ' down' : ''}`).join() : w?.do || null; };
+  for (const [s, is] of Object.entries({
+    'sort by price': 'price', 'Sort this table by price descending.': 'price down', 'can you sort it by date, newest first': 'date down', 'sort the list by highest price': 'price down', 'order by name a to z': 'name',
+    'sort by country and city': 'country,city', 'sort this by price from low to high': 'price', 'add a total row': 'totals', 'add totals': 'totals', 'total this up': 'totals', 'put a total at the bottom': 'totals', 'freeze the top row': 'hold', 'freeze the header': 'hold',
+    'autofit the columns': 'format', 'make the columns fit': 'format', 'clear the filter': 'filter', 'show all rows': 'filter',
+    'sort my photos by date': null, 'sort by colour': null, 'add a total of 12 rows': null, 'order me a pizza': null, 'show me everything about cats': null, 'freeze': null,
+  })) assert.equal(by(s), is, s);
+  assert.equal(wishOf('sort by price', 'word'), null);
+});
+
 test('what is a total and what is a row like the others', () => {
   const { isTotal } = require('../src/main/office/neat'), is = (...row) => isTotal(row, row);
   for (const row of [['Total', '=SUM(B2:B9)'], ['Grand total:', 40], ['', '=SUM(B2:B9)'], ['Total costs', 12], ['Average', '=AVERAGE(B2:B9)']]) assert.ok(is(...row), row.join());
@@ -423,6 +449,16 @@ test('sentences that are certain are done at once, without the model', async (t)
   assert.deepEqual([s.charts[0].source, s.charts[0].kind], ['A1:A4,B1:B4', 57], 'a column of words is not drawn');
   await b.back.run(b.journal.jobs[0]);
   assert.equal(s.charts.length, 0);
+  assert.equal(await say('sort this by price, cheapest first'), 'Sorted by price.');
+  assert.deepEqual(s.Range('B2:B4').Formula.flat(), [1, 2.5, 4]);
+  assert.match(await say('sort by weight'), /There is no column “weight”; there is item, price, kind/i);
+  assert.equal(await say('add a total row'), 'The total is in row 5: Price 7.5.');
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(s.Range('A5').Formula, '');
+  s.Range('A5:C5').Formula = s.Range('A4:C4').Formula;
+  assert.equal(await say('clean up this data'), 'It was clean already. 1 row is there twice. Say “remove the duplicates” to take it out.');
+  assert.equal(await say('remove the duplicates'), 'I took out 1 row that was there twice; 3 are left.');
+  assert.equal(await say('freeze the top row'), 'The top row stays in view now.');
   b.input.windows.forEach((v) => (v.front = v.exe === 'winword'));
   d.sel = [5, 10];
   await say('make the selected text bold');
@@ -441,7 +477,7 @@ test('what those sentences are, and what they are not', () => {
   for (const s of ['remove the duplicates', 'delete duplicate rows', 'get rid of all the duplicates in this list']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: { twice: true } }, s);
   for (const s of ['clean up this data', 'remove the empty rows', 'delete all blank rows from this sheet']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: {} }, s);
   assert.equal(wishOf('remove the duplicate photos', 'excel'), null);
-  assert.equal(cleaned({ rows: 2, cells: 1, twice: 3, left: 9 }), '2 empty rows are gone, and 1 cell had spaces too many. 3 rows are there twice. Say “remove the duplicates” and they go.');
+  assert.equal(cleaned({ rows: 2, cells: 1, twice: 3, left: 9 }), '2 empty rows are gone, and 1 cell had spaces too many. 3 rows are there twice. Say “remove the duplicates” to take them out.');
   assert.equal(cleaned({ rows: 3, left: 41 }, { twice: true }), 'I took out 3 rows that were there twice; 41 are left.');
   for (const s of ['make the selected text shorter', 'sum column B and put it below', 'add a row with the total', 'add a row for each day', 'what’s in this email?', 'save this', 'make it nice', 'sum up this document']) assert.equal(wishOf(s, 'excel'), null, s);
   assert.equal(wishOf('sum column B', 'word'), null);
