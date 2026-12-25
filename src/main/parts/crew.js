@@ -13,6 +13,7 @@ const planner = require('../crew/plan');
 const { outcome, gist } = require('../crew/outcome');
 const { Uia } = require('../uia');
 const { write } = require('../safe-file');
+const { appOf } = require('../guides');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
@@ -23,6 +24,7 @@ const GLANCE_MS = 3600; // and of the others
 const FOLDER = /\b(?:my|the|in|from|to) (downloads|desktop|documents|pictures|music|videos)\b(?! (?:pc|computer|background|wallpaper|app))/gi;
 const AMISS = /could not be done|The rest was stopped|did not approve|did not want|\bErrors:|Changed in 0 places|does not know everybody/;
 const TRAIL = 40; // steps kept for each job
+const PAPERS = new Set(['word', 'gdocs', 'lowriter']); // where "write a report" means the page that is open
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -595,7 +597,9 @@ module.exports = (ctx) => {
     order: 21,
     match(text, { practice } = {}) {
       const said = read(text);
-      if (!practice && said?.act === 'study' && jobs.room && talk.chat) return { care: 'certain', run: async () => ({ spent: start({ kind: 'think', text: said.text }).spent, ...done('I’ll look into it and put a report together. Carry on.') }) };
+      // "Write a report on whales" with a document before them means that document.
+      const here = said?.act === 'study' && !/^\W*(?:(?:can|could|would) you |please )*(?:research|find out|look into)\b/i.test(said.text) && PAPERS.has(appOf(agent.front()));
+      if (!practice && said?.act === 'study' && !here && jobs.room && talk.chat) return { care: 'certain', run: async () => ({ spent: start({ kind: 'think', text: said.text }).spent, ...done('I’ll look into it and put a report together. Carry on.') }) };
       if (practice || said?.act !== 'behind' || !jobs.room || (!able() && planner.kindOf(said.text) === 'pc')) return null;
       return { care: 'certain', run: async () => done(told([start({ kind: planner.kindOf(said.text), text: said.text })])) };
     },

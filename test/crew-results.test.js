@@ -248,6 +248,17 @@ test('plain research goes on beside their work at once; what is about their own 
   assert.equal(r.requests.length, 0, 'the one with the mouse was never asked');
 });
 
+test('“write a report” with a document in front is written there, and “research” goes on beside it all the same', async (t) => {
+  const r = await bob(t), takes = (say) => r.talk.skills.filter((s) => s.order === 21).map((s) => s.match(say, {})).find(Boolean) || null;
+  r.input.windows = [{ id: 1, title: 'Document1 - Word', exe: 'WINWORD', front: true }];
+  assert.equal(takes('Write me a short report about whales'), null);
+  assert.ok(takes('Research whales'));
+  r.input.windows = [{ id: 1, title: 'Untitled document - Google Docs - Google Chrome', exe: 'chrome', front: true }];
+  assert.equal(takes('Write a report about whales'), null);
+  r.input.windows = [{ id: 1, title: 'Inbox - Gmail - Google Chrome', exe: 'chrome', front: true }];
+  assert.ok(takes('Write a report about whales'));
+});
+
 test('a job that was under way when Bob was closed is still there, and can be begun again', async (t) => {
   const r = await bob(t);
   fs.writeFileSync(path.join(r.dir, 'crew.json'), JSON.stringify({ past: [], under: [{ id: 4, title: 'Heat pumps', ask: 'research heat pumps', kind: 'think', at: Date.now() - 60e3 }] }));
