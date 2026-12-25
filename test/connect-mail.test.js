@@ -164,4 +164,6 @@ test('quotes in several languages are left out, but a mail is never empty for it
   assert.deepEqual(mime.withoutQuotes('> nur Zitat'), { text: '> nur Zitat', cut: false });
   assert.deepEqual(mime.withoutQuotes('Von: here\nI wrote: hello'), { text: 'Von: here\nI wrote: hello', cut: false });
   assert.equal(mime.withoutQuotes('Yes\n\nFrom: Ann\nSent: Monday\nTo: Me\nSubject: x\n\nold').text, 'Yes');
+  assert.equal(mime.withoutQuotes('Passt!\n\nVon: Me\nGesendet: Montag\nAn: Dana\nBetreff: Datum\n\nKönnen Sie das bestätigen?').text, 'Passt!');
+  assert.equal(mime.withoutQuotes('Oui\n\nDe : Me\nEnvoyé : lundi\nÀ : Dana\nObjet : Date\n\nPouvez-vous ?').text, 'Oui');
 });
