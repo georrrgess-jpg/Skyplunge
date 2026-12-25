@@ -109,6 +109,7 @@ Say it, and it stands over your programs until you put it away. None of this nee
 - **From your PC:** a shelf of what you copied last (passwords are left out), a converter with the day's rates, a card for your PC, and a calendar.
 - **Where you want them:** "move the flashcards in the top right of monitor 1 to the middle and make them bigger", "put the timer in the bottom left", "make it a lot bigger". The same goes for an explanation, a hologram, his task list and his own window. If two could be meant he asks which one.
 - **His own pages by name:** "open your study guide feature", "bring up the worksheet maker", "go to study mode", "open your rules page".
+- **What stands on his bar:** "get rid of that finished task in your HUD", or point at it and say "what is this?" He knows what is there, and every job has an ✕.
 - **In order by themselves:** widgets snap to a grid, do not overlap, and keep a place of their own on each monitor.
 - **The wrong thing?** "No, I meant a timer" or "not a drawing, a widget" puts the right one in its place.
 - **Your look:** "make it blue", "change the font to handwriting", "bigger", "light background". Any of nine fonts or those on your PC, any colour, for one or for all.

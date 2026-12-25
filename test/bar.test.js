@@ -255,6 +255,27 @@ test('the list of jobs: what goes on first, what each one does under it, and a l
   assert.deepEqual(p.byId.more.kids.slice(0, 3).map((d) => d.hidden), [false, true, true], 'a light for each that is under way');
 });
 
+test('a job that is over leaves the bar, and the cross takes off any of them at once', async (t) => {
+  const p = await open(t), rows = () => p.byId.jobList.kids.map((r) => r.kids[1].textContent), cross = (i) => p.byId.jobList.kids[i].kids.find((k) => /^(?:Remove|Drop)/.test(k['aria-label'] || ''));
+  ready(p);
+  p.tell('jobs', { items: [{ id: 1, title: 'Worksheet', state: 'running' }, { id: 2, title: 'Laptops', state: 'background' }] });
+  near(p);
+  assert.deepEqual(rows(), ['Worksheet', 'Laptops']);
+  p.tell('jobs', { items: [] }); // the last one is over: it used to stand there for good, with a cross that did nothing
+  assert.deepEqual([rows(), p.shown('jobs')], [[], false]);
+  const items = [{ id: 3, title: 'Mail', state: 'done' }, { id: 4, title: 'Paper', state: 'background' }];
+  p.tell('jobs', { items });
+  assert.deepEqual(rows(), ['Paper', 'Mail']);
+  p.press(cross(1));
+  assert.deepEqual(rows(), ['Paper']);
+  assert.deepEqual(p.sent.filter(([c]) => c === 'island:dropjob').at(-1), ['island:dropjob', 3]);
+  p.tell('jobs', { items });
+  assert.deepEqual(rows(), ['Paper'], 'and does not come back');
+  p.press(cross(0));
+  assert.deepEqual([rows(), p.shown('jobs')], [[], false]);
+  assert.deepEqual(p.own.last.jobs, [], 'Bob knows what stands there');
+});
+
 test('under a plan the job that ended last comes first, for there is little room below it', async (t) => {
   const p = await open(t), names = () => p.byId.jobList.kids.map((r) => r.kids[1].textContent);
   ready(p);

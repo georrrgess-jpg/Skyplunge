@@ -101,23 +101,6 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     check('it is moved by its head', await until(() => JSON.stringify(list.place) !== was), JSON.stringify(list.place));
     await go(300, 500);
 
-    // By voice, however it is described: to a place, in another size, and by where it stands now.
-    const lies = () => page(`(() => { const r = [...document.querySelectorAll('.w')].find((e) => e.getAttribute('aria-label') === 'Shopping list').getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight, r.width]; })()`);
-    const near = async (x, y) => ((at) => Math.abs(at[0] - x) < 0.2 && Math.abs(at[1] - y) < 0.24)(await lies()), wide = (await lies())[2];
-    await say('Move the shopping list to the bottom left');
-    check('it goes to the corner it is told', await until(() => near(0.12, 0.8)), JSON.stringify(await lies()));
-    await sleep(400);
-    await say('Move the list that is in the bottom left of monitor 1 to the middle of the screen and make it bigger');
-    check('...from where it stands to the middle, and larger', await until(async () => (await near(0.5, 0.5)) && (await lies())[2] > wide * 1.15), JSON.stringify(await lies()));
-    await sleep(400);
-    await say('Move it to the top left and make it smaller');
-    check('..."it" is the same one', await until(async () => (await near(0.12, 0.2)) && (await lies())[2] < wide * 1.1), JSON.stringify(await lies()));
-    check('...all without the model', asked === 0, asked);
-    await say('Open your study guide feature');
-    check('his own features open by their names', await until(() => windows().home?.isVisible() && !windows().home.isMinimized()) && asked === 0, asked);
-    windows().home?.minimize();
-    await sleep(400);
-
     // Bob's own picture, with it and without its protection.
     const b = eyes.current().bounds, card = await page(`(() => { const r = [...document.querySelectorAll('.w')].find((e) => e.getAttribute('aria-label') === 'Shopping list').getBoundingClientRect(); return [r.x + 80, r.y + r.height - 20]; })()`), at = win.getBounds();
     const spot = async () => {
@@ -131,6 +114,46 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     const seen = await spot();
     win.setContentProtection(true);
     check('Bob does not see them on his pictures', hidden.reduce((s, v, i) => s + Math.abs(v - seen[i]), 0) > 30, `${hidden} vs ${seen}`);
+
+    // By voice, however it is described: to a place, in another size, and by where it stands now.
+    const lies = () => page(`(() => { const r = [...document.querySelectorAll('.w')].find((e) => e.getAttribute('aria-label') === 'Shopping list').getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight, r.width]; })()`);
+    const near = async (x, y) => ((at) => Math.abs(at[0] - x) < 0.2 && Math.abs(at[1] - y) < 0.24)(await lies()), wide = (await lies())[2];
+    await say('Move the shopping list to the bottom left');
+    check('it goes to the corner it is told', await until(() => near(0.12, 0.8)), JSON.stringify(await lies()));
+    await sleep(400);
+    await say('Move the list that is in the bottom left of monitor 1 to the middle of the screen and make it bigger');
+    check('...from where it stands to the middle, and larger', await until(async () => (await near(0.5, 0.5)) && (await lies())[2] > wide * 1.15), JSON.stringify(await lies()));
+    await sleep(400);
+    const once = (await lies())[2];
+    await say('Make the shopping list even bigger');
+    check('...where it grows round its middle', await until(async () => (await near(0.5, 0.5)) && Math.abs((await lies())[0] - 0.5) < 0.03 && (await lies())[2] > once * 1.1), JSON.stringify(await lies()));
+    await sleep(400);
+    await say('Move it to the top left and make it a lot smaller');
+    check('..."it" is the same one', await until(async () => (await near(0.12, 0.2)) && (await lies())[2] < wide * 1.1), JSON.stringify(await lies()));
+    check('...all without the model', asked === 0, asked);
+    await say('Open your study guide feature');
+    check('his own features open by their names', await until(() => windows().home?.isVisible() && !windows().home.isMinimized()) && asked === 0, asked);
+    windows().home?.minimize();
+    await sleep(400);
+
+    // The jobs on his bar: he knows which one the mouse is on, its cross takes it off, and what is over leaves by itself.
+    const isle = windows().island, onBar = (code) => isle.webContents.executeJavaScript(code), rowsOf = () => onBar(`[...document.querySelectorAll('#jobList li .title')].map((x) => x.textContent)`);
+    const goBar = async (sel) => {
+      const [x, y] = await onBar(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), w = isle.getBounds();
+      const p = screen.dipToScreenPoint({ x: Math.round(w.x + x), y: Math.round(w.y + y) });
+      backend.moveTo(p.x, p.y);
+      await sleep(500);
+    };
+    talk.emit('jobs', { items: [{ id: 'pretend-1', title: 'Worksheet', state: 'done', kind: 'hands' }, { id: 'pretend-2', title: 'Laptops', state: 'background', kind: 'web' }] });
+    await goBar('#bar');
+    await goBar('#jobList li:last-child .title');
+    check('he knows which job the mouse is on', await until(() => /Worksheet/.test(parts.own.pointed())), parts.own.pointed());
+    await goBar('#jobList li:last-child .icon-btn');
+    await click();
+    check('its cross takes a finished job off the bar', await until(async () => (await rowsOf()).join() === 'Laptops'), (await rowsOf()).join());
+    talk.emit('jobs', { items: [] });
+    check('...and the last one leaves when it is over', await until(async () => !(await rowsOf()).length), (await rowsOf()).join());
+    await go(300, 500);
 
     // A timer has its own widget, and the task list stays where it is.
     parts.tasks.close?.();

@@ -418,14 +418,24 @@ class Jobs {
       this.asides = this.asides.filter((j) => j !== aside);
       this.side();
     }
-    this.recent = this.recent.filter((j) => j.id !== id);
     if (this.current?.id === id) {
       this.current.failed = true;
       this.agent.halt();
       this.talk.emit('caption', { kind: 'done', text: 'Stopped that one.', voice: '' });
+      if (!this.agent.running) this.over(); // nobody was at it any more, so nobody would ever say that it ended
     }
+    this.recent = this.recent.filter((j) => j.id !== id);
     left.forEach((j) => this.drop(j.id)); // they had nothing to go on from
     this.show();
+  }
+
+  /** Takes what is over off the list. @returns their titles */
+  sweep() {
+    if (this.current && !this.agent.running) this.over(), (this.current = null); // it ended, and nobody said so
+    const over = this.recent.map((j) => j.title);
+    this.recent = [];
+    this.show();
+    return over;
   }
 
   leave(aside) {

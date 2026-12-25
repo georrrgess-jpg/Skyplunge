@@ -206,12 +206,19 @@ function loosen() {
 }
 
 /** To a free spot. It hangs from the edge it was put along, so that it grows away from that. */
-function settle(card, corner = card.corner) {
-  const { x, y } = roomFor(card, corner);
+/** @param yields it is in the way of one that was asked into the middle */
+function settle(card, corner = card.corner, yields = false) {
+  const { width, height } = size(card.el), middle = corner === 'middle middle' && !yields && width < innerWidth - 8 && height < innerHeight - 8;
+  const { x, y } = middle ? { x: (innerWidth - width) / 2, y: (innerHeight - height) / 2 } : roomFor(card, corner);
   stand(card, x, y);
   card.corner = corner;
   card.auto = true;
   hangs(card, { x, y });
+  if (!middle) return;
+  // The middle is the middle, however full the screen is: what stood there makes way, and what they put there by hand lies under it.
+  card.placed = true;
+  card.el.style.zIndex = ++top;
+  for (const c of [...cards.values()].filter((o) => o !== card && o.placed && !o.gone && o.auto && meet(box(o), box(card)))) settle(c, c.corner, true);
 }
 
 /** Puts a card where it belongs. */
@@ -224,13 +231,12 @@ function place(card) {
     const x = p.h === 'r' ? innerWidth - p.x - width : p.x, y = p.v === 'b' ? innerHeight - p.y - height : p.y;
     stand(card, Math.max(4, Math.min(innerWidth - Math.min(width, innerWidth) - 4, x)), Math.max(4, Math.min(innerHeight - Math.min(height, innerHeight) - 4, y)));
     card.auto = !!p.auto;
-    if (!p.auto) card.corner = ''; // put there by hand: the same corner once more is a move again
     // Something else has taken its place while it was away, or it grew: the closest free one will do.
     if (!card.placed && !card.w.folded && !p.loose) {
       const open = clear(box(card), others(card), space());
       if (open) stand(card, open.x, open.y);
     }
-  } else if (!card.placed || p?.corner !== card.corner) settle(card, p?.corner);
+  } else if (!card.placed || p?.corner) settle(card, p?.corner); // only until it has said where it stands now: the same place once more, in another size, is a new spot
   card.placed = true;
 }
 
@@ -420,8 +426,9 @@ on('list', ({ items }) => {
       fresh.push(c);
     }
     c.set(w);
-    place(c);
+    if (!c.placed || !w.place?.corner) place(c);
   }
+  for (const w of items) if (w.place?.corner) place(cards.get(w.id)); // one that is sent somewhere comes last: others make way for it
   if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach((c) => (c.el.classList.remove('coming'), sizes.observe(c.el)))));
   report();
   if (wantsKeys) write(wantsKeys);

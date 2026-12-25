@@ -148,6 +148,7 @@ function tick() {
 const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work' };
 const KIND = { web: 'globe', think: 'page', hands: 'hand' }; // anything else goes on in windows behind the others
 const RANK = { running: 0, background: 1, waiting: 2, failed: 3, done: 4 };
+const dropped = new Set(); // taken off by hand, until it is no longer told of
 const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last
 function noteEnds() {
   const now = new Set(jobs.filter((j) => j.state === 'done' || j.state === 'failed').map((j) => j.id)), news = [...now].filter((id) => !ends.ids.has(id));
@@ -178,12 +179,18 @@ function renderJobs() {
     title.onclick = () => bobApi.send('island:home', 'crew');
     li.append(kind, title, when);
     if (j.detail && known !== 'done') li.append(doing);
-    if (known !== 'done' && known !== 'failed') {
-      const x = Object.assign(document.createElement('button'), { className: 'icon-btn', innerHTML: svg('close'), title: 'Drop this job' });
-      x.setAttribute('aria-label', `Drop “${j.title}”`);
-      x.onclick = () => bobApi.send('island:dropjob', j.id);
-      li.append(x);
-    }
+    const over = known === 'done' || known === 'failed', x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: over ? 'Take it off the list' : 'Drop this job' });
+    x.setAttribute('aria-label', `${over ? 'Remove' : 'Drop'} “${j.title}”`);
+    x.onclick = () => {
+      // It is gone at once, whatever becomes of it elsewhere.
+      dropped.add(j.id);
+      jobs = jobs.filter((i) => i.id !== j.id);
+      bobApi.send('island:dropjob', j.id);
+      renderJobs();
+      render();
+    };
+    li.append(x);
+    li.about = `the job “${j.title}”, ${SAYS[known].toLowerCase()}`;
     return li;
   }));
 }
@@ -575,6 +582,7 @@ function render() {
   bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state === 'soon' ? 'ready' : state);
   thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
   report();
+  tellOwn();
 }
 
 // The window is bigger than the bar; tell the main process which part is real.
@@ -847,6 +855,7 @@ bobApi.on('state', (s) => {
     transcript = '';
     approval = plan = spent = null;
     jobs = [];
+    renderJobs();
     notes = [];
     asked = '';
     hideCaption();
@@ -923,20 +932,38 @@ bobApi.on('plan', (p) => {
   const next = p && (!plan || p.at !== plan.at);
   plan = p;
   if (next) tellStep();
-  if (jobs.length) renderJobs();
+  renderJobs();
   render();
 });
 bobApi.on('jobs', ({ items = [] } = {}) => {
   const was = jobs.map((j) => j.id);
-  jobs = items;
+  jobs = items.filter((j) => !dropped.has(j.id));
+  for (const id of dropped) if (!items.some((j) => j.id === id)) dropped.delete(id);
   noteEnds();
-  if (jobs.length) renderJobs();
+  renderJobs(); // also when there is none left, or the last one would stay on the bar for good
   // A job that joins the queue is shown for a moment, so that you know he heard you.
   if (jobs.length > 1 && jobs.some((j) => !was.includes(j.id))) {
     jobsUntil = performance.now() + 2800;
     setTimeout(render, 2850);
   }
   render();
+});
+// Bob's pictures of the screen show nothing of himself, so what stands here, and what of it the pointer is on, is told in words. See main/parts/own.js.
+let toldOf = '', under = '';
+function tellOwn() {
+  const cut = (s, n = 160) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), says = (id) => (!$(id).hidden && $(id).textContent) || '';
+  const now = {
+    line: cut(line.textContent), jobs: jobs.slice(0, 8).map((j) => ({ id: j.id, title: cut(j.title, 80), state: j.state })), answer: shown ? cut(caption.textContent, 300) : '',
+    plan: plan ? plan.steps.slice(0, 12).map((s) => cut(s, 80)) : [], at: plan?.at || 0, question: approval ? cut(says('question'), 200) : '', notes: notes.map((n) => cut(n.words)), under: hovering ? under : '',
+  }, all = JSON.stringify(now);
+  if (all !== toldOf) bobApi.send('island:shows', ((toldOf = all), now));
+}
+addEventListener('pointermove', (e) => {
+  const t = e.target, el = t?.closest?.('button, li, #caption, #plan, #approval, #bar');
+  const is = t?.closest?.('#jobList li')?.about || (t?.closest?.('#caption') ? 'your last answer' : t?.closest?.('#plan') ? 'the steps of your plan' : t?.closest?.('#approval') ? 'your question' : t?.closest?.('#notes li') ? 'a notice of yours' : '');
+  const button = t?.closest?.('button'), name = button && (button.getAttribute?.('aria-label') || button.textContent || '').trim().slice(0, 60);
+  const next = [is, name && `the button “${name}”`].filter(Boolean).join(', ') || (el ? 'your bar itself' : '');
+  if (next !== under) (under = next), tellOwn();
 });
 bobApi.on('call', (c) => {
   call = c?.on ? c : null;

@@ -9,6 +9,7 @@ export const NEWS = [
   { icon: 'layout', title: 'Deeper means deeper', text: 'Say “elaborate”, “simpler” or “give me an example”. I know what I have told you already and go one level further.', say: 'Explain why the sky is blue' },
   { icon: 'ear', page: 'guides', title: 'Explain it back', text: 'Tell me a topic in your own words. I say what was right, what was missing and what was wrong, and ask one question.' },
   { icon: 'layout', title: 'Move what I put up', text: '“Move the flashcards in the top right to the middle and make them bigger.” The same for timers, explanations, holograms and my window.', small: true },
+  { icon: 'check', title: 'Finished means gone', text: 'A finished job leaves my bar, every job has an ✕ that works, and I know what stands there: “get rid of that task in your HUD”.', small: true },
   { icon: 'ear', title: 'I know my own features', text: 'Ask for “your study guide feature” or “the worksheet maker” and it opens, whatever you call it.', small: true },
   { icon: 'shield', title: 'I ask before “Don’t save”', text: 'Unsaved work is only given up when you say so.', small: true },
   { icon: 'bolt', title: 'Rules keep to your limit', text: 'What “When this, do that” reads by itself now counts towards what my tasks may use in a day.', small: true },

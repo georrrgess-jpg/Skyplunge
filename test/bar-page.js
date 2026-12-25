@@ -52,7 +52,7 @@ class El {
 let pages = 0;
 async function open(t) {
   let now = 1000, timers = [], ids = 0;
-  const root = new El('html'), byId = {}, heard = {}, onKey = [], sent = [];
+  const root = new El('html'), byId = {}, heard = {}, onKey = [], sent = [], own = {};
   let into = root;
   for (const [, close, tag, rest] of fs.readFileSync(at('island.html'), 'utf8').matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
     if (close) { into = into.parent; continue; }
@@ -76,7 +76,7 @@ async function open(t) {
     document: doc, window: { devicePixelRatio: 1 }, innerWidth: 620, innerHeight: 560, matchMedia: () => ({ matches: true }), speechSynthesis: { cancel() {} },
     OffscreenCanvas: class extends El { constructor() { super('canvas'); } }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     addEventListener: (type, f) => type === 'keydown' && onKey.push(f),
-    bobApi: { on: (ch, f) => (heard[ch] = f), send: (ch, data) => sent.push(data === undefined ? [ch] : [ch, data]) },
+    bobApi: { on: (ch, f) => (heard[ch] = f), send: (ch, data) => (ch === 'island:shows' ? (own.last = data) : sent.push(data === undefined ? [ch] : [ch, data])) },
     setTimeout: (f, ms = 0) => (timers.push({ f, at: now + ms, id: ++ids }), ids), clearTimeout: (id) => (timers = timers.filter((x) => x.id !== id)),
   });
   Object.defineProperty(globalThis, 'performance', { value: { now: () => now }, configurable: true, writable: true });
@@ -149,7 +149,7 @@ async function open(t) {
     byId, wait, down, up, type, tell, mouse, text: byId.text,
     get answers() { return sent.filter(([ch]) => ch === 'island:answer').map(([, a]) => a); },
     get messages() { return sent.filter(([ch]) => ch === 'island:submit').map(([, a]) => a); },
-    sent, shown: (id) => byId[id].shown, words: (id) => byId[id].textContent, press: (el) => click(el, 1),
+    sent, own, shown: (id) => byId[id].shown, words: (id) => byId[id].textContent, press: (el) => click(el, 1),
     get focus() { return doc.activeElement.id || doc.activeElement.tag; },
     keyboard: (on = true) => (tell('mode', { typing: on, voice: true, muted: false }), wait(80)),
     ask: (id = 7, question = 'Delete old-report.docx?') => (tell('state', { state: 'asking', detail: '' }), tell('approval', { id, question })),

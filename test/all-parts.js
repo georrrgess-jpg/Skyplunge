@@ -98,6 +98,7 @@ async function everyone(t, options) {
   add('sheets');
   add('shelf');
   add('features');
+  add('own');
   add('placing');
   add('signals');
   add('skills');
