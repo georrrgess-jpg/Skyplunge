@@ -355,7 +355,7 @@ test('every setting has its place, a heading above it and something to find it b
   const frame = read('home.html'); // the settings are a page of Bob's window
   for (const [, id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`) || frame.includes(`id="${id}"`), `settings.js wants #${id}`);
   for (const [, id] of html.matchAll(/id="([\w-]+)"/g)) assert.ok(!frame.includes(`id="${id}"`), `#${id} is there twice`);
-  for (const section of html.split('<section').slice(1)) assert.match(section, /<h2>[^<]+<\/h2>/);
+  for (const section of html.split('<section').slice(1)) assert.match(section.includes('settings-easier.js') ? read('settings-easier.js').replace(/h\('h2', \{\}, '(.+?)'\)/, '<h2>$1</h2>') : section, /<h2>[^<]+<\/h2>/); // one is made by a script of its own
   const island = read('island.html');
   for (const [, id] of read('island.js').matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(island.includes(`id="${id}"`), `island.js wants #${id}`);
 });

@@ -304,7 +304,7 @@ function versions(v) {
   if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is ready to install` : 'What’s new';
   document.dispatchEvent(new CustomEvent('versions', { detail: v }));
 }
-api.on('home:go', (name) => go(name));
+api.on('home:go', (name) => go(...name.split('#'))); // 'settings#s-look': that part of it
 document.addEventListener('go', ({ detail: d }) => go(d.name, d.part)); // from the settings, which have no other way to say it
 document.addEventListener('seek', ({ detail: words }) => seek(words));
 document.addEventListener('keys', () => showKeys());
@@ -422,7 +422,7 @@ now = job;
 mood(mind);
 if (pages.includes('news')) ask('news', 'view').then(versions, () => {});
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
-await go(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n))));
+await go(...(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n)))).split('#'));
 api.invoke('home:call', { page: 'home', name: 'there' }); // now there is something to see
 // The other pages are fetched while nobody waits, so that the first visit is as quick as the next.
 requestIdleCallback(async () => {

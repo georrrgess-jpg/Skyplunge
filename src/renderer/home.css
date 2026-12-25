@@ -280,8 +280,14 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .stepIn .bar { margin-bottom: 12px; }
 .stepIn .bar .input, .stepIn .bar .btn { height: 48px; border-radius: var(--r-2); }
 .stepIn h1:focus { outline: none; }
-.stepIn .note + .note { margin-top: 6px; }
+.stepIn .note + .note { margin-top: 10px; }
 .stepIn .after { margin-top: 16px; }
+.stepIn .after:empty { display: none; }
+.stepIn .answer { display: block; margin-bottom: 4px; font-size: var(--t-3); line-height: var(--lh); color: var(--cream); }
+.stepIn .says > * { position: relative; }
+.stepIn .says .done::after { content: ''; position: absolute; right: 20px; top: calc(50% - 10px); width: 7px; height: 13px; border: solid var(--mint); border-width: 0 2.2px 2.2px 0; rotate: 42deg; animation: tick var(--d-move) var(--spring); }
+.stepIn .says .done > svg:last-child { opacity: 0; }
+@keyframes tick { from { scale: 0.3; opacity: 0; } }
 .stepIn .steps-in { padding: 8px 0 14px; }
 .stepIn .steps-in li { flex-wrap: nowrap; min-height: 46px; padding: 7px 0 7px 38px; }
 .stepIn .steps-in li::before { top: 11px; }
@@ -290,7 +296,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .stepIn .steps-in small { display: block; font-size: var(--t-2); line-height: 18px; color: var(--dust); }
 .stepIn .steps-in .bar { flex: 1; margin: 0; }
 .stepIn .steps-in .bar :is(.input, .btn) { height: 42px; border-radius: var(--r-2); }
-.stepIn .note .link { margin-left: 6px; }
+.stepIn .note .link:not(.easier) { margin-left: 6px; }
 .lights { display: flex; gap: 11px; padding: 8px 2px 4px; }
 .lights button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.18); transition: scale 0.2s var(--spring); }
 .lights button:hover { scale: 1.1; }

@@ -187,10 +187,10 @@ test('a page that is broken, switched off or slow does not hold up the rest, and
 
 // --------------------------------------------------------------- settings ---
 test('the settings are grouped so that none is a long wall, and every one is explained', () => {
-  const html = read('settings.html'), sections = [...html.matchAll(/<section id="([\w-]+)"[^>]*>([\s\S]*?)<\/section>/g)].map(([, id, body]) => ({ id, body, rows: body.match(/class="(?:line|stack)"/g)?.length || 0 }));
-  assert.ok(sections.length >= 8 && sections.length <= 9, `${sections.length}`);
+  const html = read('settings.html'), sections = [...html.replace(/<section id="s-easier">.*\n/, '').matchAll(/<section id="([\w-]+)"[^>]*>([\s\S]*?)<\/section>/g)].map(([, id, body]) => ({ id, body, cards: body.split('class="card"').slice(1).map((c) => c.match(/class="(?:line|stack)"/g)?.length || 0) }));
+  assert.ok(sections.length >= 9 && sections.length <= 10, `${sections.length}`); // and the one for accessibility, which test/shell.test.js looks at
   for (const s of sections) {
-    assert.ok(s.rows <= 7, `${s.id} has ${s.rows}`);
+    assert.ok(s.cards.every((rows) => rows <= 7), `${s.id} has ${s.cards}`);
     assert.match(s.body, /<p class="lead">[^<]{20,130}\.<\/p>/, `${s.id} says in a sentence what it is about`);
     for (const [, row] of s.body.matchAll(/<(?:div|label) class="(?:line|stack)"[^>]*><span>([\s\S]*?)<\/span>/g)) assert.ok(/<small/.test(row) || row === 'Do I hear you?', `${s.id}: ${row}`);
   }

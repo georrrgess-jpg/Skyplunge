@@ -2,9 +2,12 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { ago, arrows, icon, scene, toast } from './home/kit.js';
+import { ago, arrows, h, icon, keys, marker, scene, toast } from './home/kit.js';
+import { keyList, keyRows } from './home/keys.js';
+import { calm, onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
+import { easier } from './settings-easier.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
@@ -22,13 +25,14 @@ const HELP = {
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };
 const BROWSERS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', firefox: 'Firefox', brave: 'Brave', vivaldi: 'Vivaldi' };
-let current = {}, newest = null; // what is known about newer versions, see main/parts/updates.js
+let current = {}, ez = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 
 function show(s) {
   current = { ...current, ...s };
   applyTheme(current.accent, current.look);
   bob.accent = current.accent;
-  $('shortcut').textContent = pretty(current.shortcut);
+  $('shortcut').replaceChildren(keys(current.shortcut || ''));
+  $('shortcut').setAttribute('aria-label', `Change the shortcut, now ${pretty(current.shortcut)}`);
   $('s-key').classList.toggle('ok', !!current.hasKey);
   $('s-wake').hidden = !current.hasKey; // nothing to offer before he can do anything
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
@@ -62,6 +66,25 @@ function show(s) {
   $('sample').classList.toggle('glass', !current.inkColour);
   $('sample').style.setProperty('--on', red * 0.299 + green * 0.587 + blue * 0.114 > 128 ? '#241138' : '#fff');
   $('sample').style.fontSize = `${current.inkSize}px`;
+  ez?.show();
+  usual();
+}
+
+/** What was changed can be seen, and goes back with one press. main.js sends what is usual along with the settings. */
+const PLAIN = [...CHOICES, ...SWITCHES, 'doze', 'easyAfter', 'budget', 'talkLimit', 'inkSize', 'textSize', 'contrast', 'typeface', 'motion', 'glass', 'stay', 'roomy', 'readerSays'].filter((id) => id !== 'launchAtLogin');
+function usual() {
+  for (const id of PLAIN) {
+    const row = $(id)?.closest('.line');
+    if (!row) continue;
+    const other = !!current.usual && id in current.usual && current[id] !== current.usual[id];
+    if (other === row.classList.contains('changed')) continue;
+    row.classList.toggle('changed', other);
+    if (!other) row.querySelector('.usual')?.remove();
+    else {
+      if (row.tagName === 'LABEL') row.htmlFor = id; // or its first button would count as what it names
+      row.querySelector('small').after(h('button', { type: 'button', class: 'link usual', onclick: (e) => (e.preventDefault(), save({ [id]: current.usual[id] }), $(id).focus?.()) }, 'Back to usual'));
+    }
+  }
 }
 
 /** After credit was added the saved key is looked at once more, with nothing to type. */
@@ -125,6 +148,7 @@ sum('easyAfter', 0, 50, 0);
 sum('talkLimit', 0.25, 50, 1);
 $('inkSize').oninput = (e) => show({ inkSize: Number(e.target.value) });
 $('inkSize').onchange = (e) => save({ inkSize: Number(e.target.value) });
+onEase(() => current.usual && show({}));
 $('town').onchange = (e) => save({ town: e.target.value.trim() }, 'Saved.');
 $('openMeteo').onclick = (e) => (e.preventDefault(), call('weatherPage'));
 $('instructions').onchange = (e) => save({ instructions: e.target.value }, 'Saved. I keep to it from now on.');
@@ -174,22 +198,34 @@ $('dropKey').onclick = async (e) => {
   setTimeout(() => (delete b.dataset.sure, (b.textContent = 'Remove my key')), 4000);
 };
 
+// The new keys are pressed on the button itself. Escape, or going elsewhere, leaves things as they were.
+const KEYS_HELP = $('shortcutHelp').textContent;
+let takes = null;
 $('shortcut').onclick = () => {
-  const btn = $('shortcut');
-  btn.textContent = 'Press the new keys';
-  const onKey = async (e) => {
+  if (takes) return;
+  const btn = $('shortcut'), help = $('shortcutHelp'), hear = (words, bad) => ((help.textContent = words), help.classList.toggle('bad', !!bad));
+  const over = (words) => (removeEventListener('keydown', takes, true), btn.removeEventListener('blur', left), (takes = null), btn.classList.remove('takes'), show({}), hear(words || KEYS_HELP, !!words));
+  const left = () => over();
+  takes = async (e) => {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) return;
     e.preventDefault();
-    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
-    removeEventListener('keydown', onKey, true);
-    if (e.key === 'Escape') return show({});
+    e.stopPropagation();
+    if (e.key === 'Escape') return over();
     const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
-    if (!mods.length) return (btn.textContent = 'Needs Ctrl, Alt or Shift');
-    const key = e.code === 'Space' ? 'Space' : /^Key|^Digit/.test(e.code) ? e.code.replace(/^Key|^Digit/, '') : e.key;
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return void (mods.length && btn.replaceChildren(keys(`${mods.join('+')}+…`)));
+    if (!mods.length || (mods.length === 1 && mods[0] === 'Shift' && e.key.length === 1)) return hear('Hold Ctrl or Alt as well, so that it does not get in the way when you type.', true);
+    const key = e.code === 'Space' ? 'Space' : /^Key|^Digit/.test(e.code) ? e.code.replace(/^Key|^Digit/, '') : e.key.replace(/^Arrow/, '');
     const error = await set({ shortcut: [...mods, key].join('+') });
-    if (error) btn.textContent = error;
+    over(error);
+    if (!error) toast(`${pretty(current.shortcut)} wakes me from now on.`);
   };
-  addEventListener('keydown', onKey, true);
+  btn.classList.add('takes');
+  btn.replaceChildren('Press the new keys');
+  hear('Hold Ctrl or Alt and press another key. Esc leaves it as it is.');
+  btn.addEventListener('blur', left);
+  addEventListener('keydown', takes, true);
 };
+$('allKeys').append(h('div', { class: 'key-sheet' }, ...keyList({ pages: [...document.querySelectorAll('#nav button[data-page] > span')].slice(0, 9).map((x) => x.textContent) }).map(([name, list]) => h('section', {}, h('h3', {}, name), ...keyRows({ h, keys }, list.filter((x) => x.id !== 'shortcut'))))));
 
 // --------------------------------------------------------------- the version ---
 const page = (name, data) => bobApi.invoke('home:call', { page: 'news', name, data }).then((r) => { if (!r?.ok) throw new Error(r?.message || 'I couldn’t look just now.'); return r.value; });
@@ -198,9 +234,9 @@ function versions(v) {
   if (!v?.version) return;
   newest = v;
   const there = v.newer && !v.doing, b = $('versionAct');
-  $('versionSaid').textContent = v.doing === 'loading' ? `Fetching Bob ${v.newer?.version || ''}` : v.doing ? 'Starting the update' : there ? `Bob ${v.newer.version} is there` : `You have Bob ${v.version}`;
+  $('versionSaid').textContent = v.doing === 'loading' ? `Fetching Bob ${v.newer?.version || ''}` : v.doing ? 'Starting the update' : there ? `Bob ${v.newer.version} is ready to install` : `You have Bob ${v.version}`;
   $('versionHelp').textContent = v.doing === 'loading' ? `${Math.round(v.part * 100)} %. You can go on working.` : v.doing ? 'I’ll be back in a moment.' : there ? v.trouble || `You have ${v.version}. Updating takes about a minute, and I keep everything I know.` : v.looking ? 'Looking for a newer one.' : v.looked ? `The newest there is. Looked ${ago(v.looked).replace(/^(?:Just|Yesterday)/, (w) => w.toLowerCase())}.` : 'I haven’t looked for a newer one yet.';
-  b.textContent = there ? (v.trouble ? 'Try again' : 'Update now') : 'Look now';
+  b.textContent = there ? (v.trouble ? 'Try again' : 'Update now') : 'Check for updates';
   b.classList.toggle('main', there);
   b.disabled = !!v.doing || v.looking;
 }
@@ -211,9 +247,11 @@ document.addEventListener('versions', (e) => versions(e.detail));
 page('view').then(versions, () => {});
 
 // ---------------------------------------------------------- finding things ---
-const main = $('page'), sections = [...$('settings').querySelectorAll('section')];
+ez = easier({ get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
+$('s-easier').replaceWith(ez.el);
+const main = $('page'), sections = [...$('settings').querySelectorAll(':scope > section')];
 // A sign and a light for each, so that the eye finds them before the words do
-const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['keys', 'web'] };
+const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-easier': ['ease', 'connections'], 's-keys': ['keyboard', 'web'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['bolt', 'history'] };
 for (const s of sections) {
   const [sign, area] = SIGNS[s.id];
   s.dataset.area = area;
@@ -226,50 +264,62 @@ $('wakeTry').append(trial.el);
 new IntersectionObserver(([e]) => e.isIntersecting || trial.stop()).observe($('wakeTry'));
 document.addEventListener('visibilitychange', () => document.hidden && trial.stop());
 $('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));
-$('jump').append(...sections.map((s) => {
+const links = sections.map((s) => {
   const a = document.createElement('a');
-  a.textContent = s.dataset.short || s.querySelector('h2').textContent;
+  a.append(icon(...ICONS[SIGNS[s.id][0]]), s.dataset.short || s.querySelector('h2').textContent);
   a.href = `#${s.id}`;
   a.onclick = (e) => {
     e.preventDefault();
     if ($('find').value) search('');
-    s.scrollIntoView();
+    s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
+    const head = s.querySelector('h2'); // the keyboard goes along
+    head.tabIndex = -1;
+    if (e.detail === 0) head.focus({ preventScroll: true });
   };
   return a;
-}));
+});
+$('jump').append(...links);
 
+const glide = marker($('jump'), () => $('jump').querySelector('[aria-current]'));
 /** Marks the section being read. At the very end that is the last one, however short it is. */
 function mark() {
   if ($('settings').hidden) return;
   const end = main.scrollTop + main.clientHeight > main.scrollHeight - 4;
-  const seen = main.scrollTop < 8 ? sections[0] : end ? sections.at(-1) : sections.findLast((s) => !s.hidden && s.offsetTop - main.scrollTop < main.clientHeight * 0.45) || sections[0];
-  [...$('jump').children].forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-  const here = $('jump').children[sections.indexOf(seen)];
+  const seen = main.scrollTop < 8 ? sections.find((s) => !s.hidden) : end ? sections.at(-1) : sections.findLast((s) => !s.hidden && s.offsetTop - main.scrollTop < main.clientHeight * 0.4) || sections[0];
+  links.forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const here = links[sections.indexOf(seen)];
+  glide();
   $('jump').scrollLeft = here.offsetLeft + here.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
 }
 main.addEventListener('scroll', mark, { passive: true });
 
+let telling = null;
 function search(words) {
   $('find').value = words;
   const want = words.toLowerCase().split(/\s+/).filter(Boolean);
   document.body.classList.toggle('finding', want.length > 0);
   let hits = 0;
-  for (const s of sections) {
-    const title = s.querySelector('h2').textContent;
+  sections.forEach((s, i) => {
+    const title = `${s.querySelector('h2').textContent} ${s.dataset.find || ''}`, before = hits;
     for (const row of s.querySelectorAll('.line, .stack, #keyForm, .themes, .stage')) {
       const said = `${title} ${row.textContent} ${row.dataset.find || ''} ${row.getAttribute('aria-label') || ''}`.toLowerCase();
       const hit = !row.matches('.stage') && want.every((w) => said.includes(w));
       row.classList.toggle('hit', hit && want.length > 0);
       row.classList.toggle('miss', !hit && want.length > 0);
-      hits += hit;
+      hits += hit && !s.hidden;
     }
-  }
+    links[i].hidden = s.hidden || (want.length > 0 && hits === before);
+  });
+  clearTimeout(telling);
+  telling = setTimeout(() => ($('found').textContent = want.length && hits ? `${hits} found` : ''), 400);
+  glide();
   $('none').hidden = !want.length || hits > 0;
 }
 $('find').oninput = (e) => search(e.target.value);
 $('find').onkeydown = (e) => { // without a value: false would swallow every letter
   if (e.key === 'Escape') search('');
 };
+new ResizeObserver(() => mark()).observe($('jump')); // it is there, or as wide as it is now
 $('findAll').onclick = () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value }));
 
 async function listMics() {
