@@ -382,7 +382,9 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   const least = Math.max(0, ...(d.percent ? d.digits : [])), honest = (n) => rows.every((r) => Number(share(r.value).toFixed(n)) > 0 && (rows.length === 1 || Number(share(r.value).toFixed(n)) < 100));
   const colour = (r, i) => (r.color === 'grey' ? t.grey : t.colour(r.color ?? i));
   const already = (d.percent && Math.abs(total - 100) < 1.5) || (d.bare && total === 100), at = (a, r) => `${n1(Math.sin(a) * r)} ${n1(-Math.cos(a) * r)}`;
-  const digits = Math.max(Math.min(2, least), [0, 1, 2].find(honest) ?? 2), pct = (v) => (already && d.percent && d.samples.includes(v) ? d.show(v) : `${share(v).toFixed(digits)}%`);
+  // A digit more where that makes the shares add up to the whole: 12.5, 12.5 and 75 are not "13%, 13%, 75%".
+  const even = [0, 1, 2].find((n) => honest(n) && Math.abs(rows.reduce((a, r) => a + Number(share(r.value).toFixed(n)), 0) - 100) < 1e-6);
+  const digits = Math.max(Math.min(2, least), even ?? [0, 1, 2].find(honest) ?? 2), pct = (v) => (already && d.percent && d.samples.includes(v) ? d.show(v) : `${share(v).toFixed(digits)}%`);
   let angle = 0;
   rows.forEach((r, i) => {
     const sweep = (r.value / total) * Math.PI * 2, a0 = angle, a1 = angle + sweep, big = sweep > Math.PI ? 1 : 0, mid = (a0 + a1) / 2;
