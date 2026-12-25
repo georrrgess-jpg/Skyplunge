@@ -203,9 +203,14 @@ module.exports = (ctx) => {
       if ((q.only || (q.about === 'slow' && running)) && !causes(q.about, known()).length) return null; // about something else, or the job in hand
       // "I can't hear anything" is a complaint about the PC: parts/around.js puts that right at once instead of offering it.
       const plain = q.about === 'sound' && !/^why\b|\byou(?:r|rself|'re|'ve)?\b/i.test(text.replace(/[‘’]/g, "'")) && settings.get('voice') !== 'off';
-      return { care: 'soon', run: async () => (plain && ctx.parts.around?.silent?.()) || why(q.about) };
+      return { care: 'soon', run: async () => (plain && (await ctx.parts.around?.silent?.())) || why(q.about) };
     },
   });
+  /** Why the PC itself makes no sound, when it is known to be so; null otherwise. */
+  async function mute() {
+    const why = causes('sound', await facts('sound')).find((c) => ['nospeaker', 'pcmuted', 'pcquiet'].includes(c.id));
+    return why ? { answer: why.text, ...(why.act ? { acts: [why.act] } : {}) } : null;
+  }
   async function why(about) {
     const f = await facts(about), [worst, next] = causes(about, f);
     const { text, act } = worst || fine(about, f);
@@ -240,5 +245,5 @@ module.exports = (ctx) => {
   }
   home.page('trouble', { report, mend: (id) => mend(String(id)) });
 
-  return { hopeless, report, mend, why, look, known, state, deaf: () => DEAF[state.mic] || '' };
+  return { hopeless, report, mend, why, mute, look, known, state, deaf: () => DEAF[state.mic] || '' };
 };

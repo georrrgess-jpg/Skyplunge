@@ -125,6 +125,8 @@ test('“I can’t hear anything”: he looks why, puts it right, and says what 
   assert.deepEqual([off.set, off.said], [['on'], 'The sound was off. It’s on again.']);
   const low = await with_({ level: 4, muted: false }, "there's no sound");
   assert.deepEqual([low.set, low.said], [[40], 'The volume was down at 4%. I’ve turned it up to 40%.']);
+  const none = await with_(false, "I can't hear anything");
+  assert.equal(none.said, 'Windows finds no speakers or headphones on this PC.');
   const fine = await with_({ level: 60, muted: false }, "the sound isn't working");
   assert.deepEqual(fine.set, []);
   assert.match(fine.said, /Should I open the sound settings\?$/);

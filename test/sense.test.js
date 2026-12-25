@@ -41,7 +41,7 @@ test('every sentence goes to the right one, and the right thing comes of it', as
   for (const kind of ['tuned', 'held']) for (const [text, who, made = '', seconds = ''] of corpus[kind]) {
     b.fresh();
     const r = await b.say(text), got = b.store.items.map((w) => `${w.kind}:${w.title}`).join(' + '), ran = b.timers().map((x) => Math.round(x.when.ms / 1000)).sort((x, y) => x - y).join(',');
-    if (r.who.replace('order 9', 'widgets') !== who || (made && got !== made) || (seconds && ran !== seconds)) wrong.push(`${text} => ${r.who} ${got} ${ran}, not ${who} ${made} ${seconds}`);
+    if (!who.split('|').includes(r.who.replace('order 9', 'widgets')) || (made && got !== made) || (seconds && ran !== seconds)) wrong.push(`${text} => ${r.who} ${got} ${ran}, not ${who} ${made} ${seconds}`);
   }
   assert.deepEqual(wrong, []);
 });

@@ -327,11 +327,10 @@ exports.SAID = {
   ],
   trouble: [
     'Why can\'t you hear me?', 'why is there no sound?', 'why are you so slow?', 'why don\'t you answer', 'whats wrong with you', 'something is wrong with your voice',
-    'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'the sound isn\'t working', 'why are you not listening',
+    'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'why are you not listening',
     'is my microphone working',
-   
-    'I can\'t hear anything',
   ],
+  'around|trouble': ['the sound isn\'t working', 'I can\'t hear anything'],
   'trouble|agent|question': [
     'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',
   ],

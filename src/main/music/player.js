@@ -22,9 +22,9 @@ function nameOf(id = '') {
 }
 
 class Player {
-  /** @param make the thread that talks to Windows; tests bring their own */
-  constructor({ make = null } = {}) {
-    this.make = make || (process.platform === 'win32' ? () => new Worker(path.join(__dirname, 'media-worker.js')) : null);
+  /** @param make the thread that talks to Windows; tests bring their own, or null for a PC that knows of no player */
+  constructor({ make } = {}) {
+    this.make = make !== undefined ? make : (process.platform === 'win32' ? () => new Worker(path.join(__dirname, 'media-worker.js')) : null);
     this.pending = new Map();
     this.next = 1;
   }

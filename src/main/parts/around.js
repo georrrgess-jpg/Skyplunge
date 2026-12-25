@@ -69,7 +69,7 @@ module.exports = (ctx) => {
   /** Why nothing can be heard, as far as Windows tells it, put right at once. */
   function silent() {
     const is = pc.getVolume?.();
-    if (!is) return null; // the model can look
+    if (!is) return ctx.parts.trouble?.mute?.() ?? null; // there may be no speakers at all. Otherwise the model can look
     if (is.muted) {
       pc.setMuted(false);
       if (is.level < 15) pc.setVolume(40);

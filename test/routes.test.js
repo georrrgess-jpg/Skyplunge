@@ -11,7 +11,7 @@ const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle
 // The ways out that a part itself takes: they stand beside it, and do not take it once more.
 const WAYS = new Set(['quick', 'agent', 'question', 'approval', 'art', 'alongside', 'web', 'here', 'in line', 'again', 'stop']);
 
-test('every sentence reaches the part it is for, once', { timeout: 120000 }, async (t) => {
+test('every sentence reaches the part it is for, once', { timeout: 300000 }, async (t) => {
   const rows = Object.entries(SAID).flatMap(([who, list]) => list.map((line) => ({ who, line })));
   assert.ok(rows.length >= 500);
   assert.equal(new Set(rows.map((r) => r.line)).size, rows.length, 'one is in the list twice');

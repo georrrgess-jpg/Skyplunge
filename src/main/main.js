@@ -111,7 +111,7 @@ function createIsland() {
     e.preventDefault();
     setTyping(false);
   });
-  onLeft(island, () => typing && !agent.running && setTyping(false, { refocus: false }));
+  onLeft(input, island, () => typing && !agent.running && setTyping(false, { refocus: false }));
 }
 
 function createOverlay() {

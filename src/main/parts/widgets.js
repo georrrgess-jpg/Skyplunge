@@ -87,7 +87,7 @@ module.exports = (ctx) => {
     o.win.setContentProtection(true); // Bob must not see them on his pictures of the screen
     o.win.setIgnoreMouseEvents(true);
     o.win.on('close', (e) => !quitting && e.preventDefault()); // Alt+F4
-    onLeft(o.win, () => type(o, false, { back: false }));
+    onLeft(input, o.win, () => type(o, false, { back: false }));
     wins.set(d.id, o);
     return o;
   }
