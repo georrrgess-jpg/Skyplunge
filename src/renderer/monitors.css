@@ -5,9 +5,9 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 .sign {
   position: absolute; inset: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   border-radius: var(--r-4); background: var(--ground); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 34px -6px rgba(0, 0, 0, 0.5); text-align: center;
-  opacity: 0; transform: scale(0.94); transition: opacity 0.2s ease-in, transform 0.2s ease-in;
+  opacity: 0; transform: scale(0.94); transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in;
 }
-.shown .sign { opacity: 1; transform: none; transition: opacity 0.14s ease-out, transform 0.3s var(--out); }
+.shown .sign { opacity: 1; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-scene) var(--out); }
 #n { padding: 0 14px; font-size: calc(164px * var(--text)); line-height: 0.91; font-weight: var(--w-3); letter-spacing: -0.05em; font-variant-numeric: lining-nums; background: var(--face); background-clip: text; color: transparent; }
 /* The main one is where Bob is at home, so it has his colour. */
 .main #n { background: var(--bob); background-clip: text; }

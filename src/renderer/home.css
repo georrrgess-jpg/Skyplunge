@@ -4,7 +4,8 @@ html, body { height: 100%; overflow: hidden; }
 [hidden] { display: none !important; }
 :root { --sheet: #15161c; --sheet-face: linear-gradient(180deg, #1b1c24, #15161c 200px, #111217); --ground-light: radial-gradient(420px 300px at 40px 0, color-mix(in srgb, var(--bob-2) 13%, transparent), transparent); --sheet-light: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-2), 0 24px 60px -30px rgba(0, 0, 0, 0.5); }
 :root[data-look='light'] { --sheet: #faf9f7; --sheet-face: linear-gradient(180deg, #ffffff, #faf9f7 200px); --ground-light: radial-gradient(420px 300px at 40px 0, color-mix(in srgb, var(--bob) 16%, transparent), transparent); --sheet-light: 0 0 0 1px rgba(20, 21, 26, 0.07), 0 1px 3px rgba(30, 32, 44, 0.07), 0 12px 32px -20px rgba(30, 32, 44, 0.25); }
-body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr); font-size: var(--t-3); background: var(--ground-light), var(--ink); }
+/* Its columns never glide: with less movement they would otherwise come a picture later than the signs in them. */
+body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr); transition-property: none; font-size: var(--t-3); background: var(--ground-light), var(--ink); }
 .drag { grid-area: 1 / 1 / 2 / -1; -webkit-app-region: drag; }
 /* For whoever comes with the keyboard: past the list at once. It can be seen only while it has the focus. */
 .skip { position: fixed; z-index: 12; left: 12px; top: 8px; min-height: 36px; padding: 0 16px; border-radius: var(--r-2); background: var(--key-face); box-shadow: var(--key-light), var(--lift); color: var(--on-key); font-size: var(--t-2); font-weight: var(--w-2); -webkit-app-region: no-drag; }
@@ -27,33 +28,34 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 /* ------------------------------------------------------ the list of pages --- */
 #side { grid-area: 1 / 1 / 3; z-index: 5; display: flex; flex-direction: column; min-height: 0; padding: 16px 12px 12px; }
 #names { display: none; }
-.me { display: flex; align-items: center; gap: 6px; flex: none; min-height: 60px; margin: 0 0 12px; -webkit-app-region: no-drag; padding: 0 12px 0 0; border-radius: var(--r-3); text-align: left; transition: background var(--d-quick); }
+.me { display: flex; align-items: center; gap: 6px; flex: none; min-height: 60px; margin: 0 0 8px; -webkit-app-region: no-drag; padding: 0 12px 0 0; border-radius: var(--r-3); text-align: left; transition: background var(--d-quick); }
 .me:hover { background: var(--fill); }
 .me canvas { flex: none; margin: 0 -2px 0 -4px; }
 .me span { min-width: 0; }
 .me b { display: block; font-size: var(--t-4); font-weight: var(--w-3); letter-spacing: -0.03em; line-height: var(--lh-1); }
 .me small { display: block; font-size: var(--t-1); font-weight: var(--w); line-height: 1.35; color: var(--dust); }
 .me:hover small { color: var(--cream); }
-#seek { display: flex; align-items: center; gap: 10px; flex: none; height: 38px; margin-bottom: 8px; padding: 0 9px 0 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: color 0.12s, box-shadow 0.12s; -webkit-app-region: no-drag; }
+#seek { display: flex; align-items: center; gap: 10px; flex: none; height: 38px; margin-bottom: 6px; padding: 0 9px 0 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: color var(--d-quick), box-shadow var(--d-quick); -webkit-app-region: no-drag; }
 #seek:hover { color: var(--cream); box-shadow: var(--tile-light), inset 0 0 0 1px var(--line-2); }
 #seek span { flex: 1; text-align: left; }
 #seek kbd { font-size: var(--t-1); line-height: 18px; color: color-mix(in srgb, var(--dust) 84%, var(--cream)); }
 :is(#seek, #nav, #pins) svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-/* The rows give way a little before the list has to scroll: 32 pixels where there is room, 28 in a low window. */
-#nav { flex: 1; min-height: 0; scroll-padding: 36px 0 44px; display: flex; flex-direction: column; gap: 1px; margin: 0 -12px; padding: 4px 12px 8px; overflow: hidden auto; scrollbar-width: none; --up: 0px; --down: 0px; mask: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
+/* Rows stand close and groups apart, so that the room says what belongs together. */
+#nav { flex: 1; min-height: 0; scroll-padding: 36px 0 44px; display: flex; flex-direction: column; margin: 0 -12px; padding: 2px 12px; overflow: hidden auto; scrollbar-width: none; --up: 0px; --down: 0px; mask: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
 #nav.above { --up: 28px; }
 #nav.below { --down: 36px; }
 .marked#nav > .marker { left: 0; }
-.fold { flex: 0 1 28px; display: flex; align-items: center; gap: 4px; min-height: 24px; margin-top: 4px; padding: 0 12px; border-radius: var(--r-1); font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--dust); text-align: left; transition: color var(--d-quick); }
+.fold { flex: none; display: flex; align-items: center; gap: 4px; min-height: 24px; margin: 9px 0 1px; padding: 0 12px; border-radius: var(--r-1); font-size: var(--t-1); font-weight: var(--w); line-height: var(--lh-1); color: var(--dust); text-align: left; transition: color var(--d-quick); }
 .fold:hover { color: var(--cream); }
 #nav .fold svg { width: 14px; height: 14px; opacity: 0; transition: rotate var(--d-move) var(--out), opacity var(--d-quick); }
 #nav .fold:is(:hover, :focus-visible, [aria-expanded='false']) svg { opacity: 1; }
 #nav .fold[aria-expanded='true'] svg { rotate: 90deg; }
 :is(#nav, #pins) button[data-page] { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: var(--r-2); text-align: left; font-size: var(--t-2); font-weight: var(--w); line-height: var(--lh-1); letter-spacing: -0.004em; color: color-mix(in srgb, var(--cream) 74%, var(--dust)); transition: background var(--d-quick), color var(--d-quick); }
-#nav button[data-page] { flex: 0 1 max(32px, var(--hit)); min-height: 28px; }
+:root { --row: 28px; }
+:root[data-roomy] { --row: var(--hit); }
+#nav button[data-page] { flex: none; min-height: var(--row); }
 #nav button[data-page] > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#pins button { flex: none; height: max(32px, var(--hit)); }
-:root[data-roomy] #nav button[data-page] { min-height: var(--hit); }
+#pins button { flex: none; min-height: max(32px, var(--hit)); }
 :is(#nav, #pins) svg { color: var(--dust); transition: color var(--d-quick); }
 :is(#nav, #pins) button[data-page]:not([aria-current]):hover { background: var(--fill); color: var(--cream); }
 :is(#nav, #pins) button:hover svg { color: var(--cream); }
@@ -65,13 +67,22 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 /* Held Ctrl shows which number leads where. */
 .nth { position: absolute; right: 8px; line-height: 18px; background: color-mix(in srgb, var(--ink) 70%, var(--fill-3)); opacity: 0; scale: 0.8; pointer-events: none; transition: opacity var(--d-quick), scale var(--d-quick) var(--out); }
 .numbers .nth { opacity: 1; scale: 1; }
-.numbers .due { opacity: 0; }
+.numbers :is(.due, .beside) { opacity: 0; }
+/* Tasks open beside the window: a small arrow says so, and the entry stays pressed while they are there. */
+.beside { display: grid; opacity: 0.55; transition: opacity var(--d-quick); }
+#nav .beside svg { width: 13px; height: 13px; }
+#nav button:is(:hover, :focus-visible, [aria-pressed='true']) .beside { opacity: 1; }
+#nav button[aria-pressed='true'] { background: var(--fill-2); color: var(--cream); }
 
 /* What one looks for without looking: always in the same place, however long the list is */
-#pins { display: flex; gap: 4px; flex: none; margin: 0 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+#pins { display: flex; flex-wrap: wrap; gap: 0 4px; flex: none; margin: 0 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 #pins > button:first-of-type { flex: 1; }
-#pins > button:not(:first-of-type) { width: 36px; justify-content: center; padding: 0; }
-#pins > button:not(:first-of-type) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#pins > .more { display: none; position: relative; align-items: center; border-radius: var(--r-2); transition: background var(--d-quick); }
+#pins > .more:is(:hover, [aria-expanded='true']) { background: var(--fill); }
+#pins .more svg { stroke-width: 2.6; }
+#pins > [data-page='news'] { width: 36px; justify-content: center; padding: 0; }
+#pins > [data-page='news'] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#pins > [data-page='privacy'] { flex: 1 0 100%; }
 #pins .some::after { content: ''; position: absolute; top: 6px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--bob); box-shadow: 0 0 0 2px var(--ink); }
 
 /* The line at the foot: how he is, and what he is on */
@@ -119,7 +130,8 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .hit-line small { font-size: var(--t-1); font-weight: var(--w); color: var(--dust); white-space: nowrap; }
 .hit-line[aria-selected='true'] { background: var(--pick); }
 .hit-line[aria-selected='true'] svg { stroke: var(--tint); }
-.hit-line mark { background: none; color: inherit; font-weight: var(--w-3); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tint) 70%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* Marked by tone and a line alone: not a letter moves */
+.hit-line mark { margin: 0; padding: 0; border-radius: 0; background: none; color: var(--tint); font-weight: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tint) 70%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .hit-line small { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .hit-line kbd { color: var(--dust); }
 .seekfoot .does { flex: 1; min-width: 0; color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -230,7 +242,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .went > div:first-child i { background: linear-gradient(90deg, color-mix(in oklab, var(--bob) 55%, var(--bob-2)), var(--bob)); }
 .went b { font-weight: var(--w-2); color: var(--cream); text-align: right; font-variant-numeric: tabular-nums; }
 .went p { margin: 4px 0 0; }
-.tick { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.7px var(--line-2); color: transparent; transition: background 0.12s, color 0.12s, box-shadow 0.12s; }
+.tick { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.7px var(--line-2); color: transparent; transition: background var(--d-quick), color var(--d-quick), box-shadow var(--d-quick); }
 .tick svg, .kind svg { display: block; width: 22px; height: 22px; padding: 3px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .tick:hover { box-shadow: inset 0 0 0 1.7px var(--mint); color: var(--mint); }
 .tick[aria-checked='true'] { background: var(--mint); box-shadow: none; color: var(--ink-2); }
@@ -293,50 +305,58 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .stepIn .steps-in small { display: block; font-size: var(--t-2); line-height: 18px; color: var(--dust); }
 .stepIn .steps-in .bar { flex: 1; margin: 0; }
 .stepIn .steps-in .bar :is(.input, .btn) { height: 42px; border-radius: var(--r-2); }
-.stepIn .note .link:not(.easier) { margin-left: 6px; }
+.stepIn .note .link { margin-left: 6px; }
 .lights { display: flex; gap: 11px; padding: 8px 2px 4px; }
-.lights button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.18); transition: scale 0.2s var(--spring); }
+.lights button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.18); transition: scale var(--d-move) var(--spring); }
 .lights button:hover { scale: 1.1; }
 .lights button[aria-checked='true'] { outline: 2px solid var(--cream); outline-offset: 3px; }
 .next { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 20px 0; background: linear-gradient(transparent, var(--ink) 18px); } /* in sight also where a step is longer than the window */
 .next .btn.quiet { margin-left: -14px; }
 .next .btn:last-child { margin-left: auto; min-width: 132px; }
 .meter { display: flex; align-items: center; gap: 4px; height: 36px; }
-.meter i { flex: 1; height: 36px; border-radius: 3px; background: var(--fill-3); scale: 1 0.12; transition: scale 0.07s linear, background 0.12s; }
+.meter i { flex: 1; height: 36px; border-radius: 3px; background: var(--fill-3); scale: 1 0.12; transition: scale 0.07s linear, background var(--d-quick); }
 .meter .on { background: linear-gradient(180deg, var(--bob), var(--bob-2)); }
 .trial-line { display: flex; align-items: center; gap: 20px; }
 .trial-line .grow { flex: 1; min-width: 0; }
 .trial .note { min-height: 20px; margin: 8px 0 0; }
 
 /* -------------------------------------------------------- small and narrow --- */
+/* The narrow list: a row of signs, in a small window and beside the settings, which bring a list of their own. */
+body.rail { grid-template-columns: 72px minmax(0, 1fr); }
+body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
+.rail #side { padding: 6px 12px 10px; }
+.rail #names { display: grid; flex: none; align-self: center; width: 44px; height: 34px; margin-bottom: 2px; -webkit-app-region: no-drag; }
+.rail .me { margin-bottom: 6px; }
+/* The list over the page, with all its names */
+.rail[data-list='open'] #side { position: fixed; inset: 0 auto 0 0; width: 264px; background: var(--sheet-face); box-shadow: var(--lift), inset -1px 0 0 var(--line-2); animation: from-left var(--d-move) var(--out); }
+.rail[data-list='open'] #names { align-self: flex-start; }
+.rail[data-list='open'] #page { opacity: 0.4; transition: opacity var(--d-quick); }
+.rail:not([data-list='open']) {
+  .me { justify-content: center; padding: 0; }
+  .me canvas { margin: 0 -8px; }
+  .me span, #nav button > span, #pins span, #live div:not(.path) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #seek { justify-content: center; padding: 0; margin-bottom: 4px; }
+  #seek :is(span, kbd), #live .path { display: none; } /* its name is in the tip */
+  .fold { flex: none; min-height: 1px; height: 1px; margin: 6px 10px; padding: 0; visibility: hidden; } /* only a line between the groups, and nothing to press */
+  .fold::after { content: ''; flex: 1; height: 1px; background: var(--line-2); visibility: visible; }
+  .fold { font-size: 0; }
+  #nav .fold svg { display: none; }
+  #nav button[data-page] { justify-content: center; padding: 0; flex: 0 1 max(36px, var(--row)); }
+  .due { position: absolute; right: 2px; top: 1px; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--ink-3); color: var(--cream); font-size: var(--t-1); line-height: 16px; text-align: center; }
+  .due:empty { display: none; }
+  .nth { right: 0; }
+  #nav { padding-bottom: 6px; }
+  #pins { flex-direction: column; margin-bottom: 6px; padding-top: 6px; }
+  #pins > button { flex: none; width: auto; height: max(36px, var(--hit)); justify-content: center; padding: 0; }
+  #pins > button:not(:first-of-type, .more) { display: none; } /* they stand behind “More”, in words */
+  #pins > .more { display: flex; }
+  .beside { display: none; }
+  #live { display: grid; grid-template-columns: 1fr; min-height: 44px; padding: 0; }
+}
+
 @media (max-width: 860px) {
   body { grid-template-columns: 72px minmax(0, 1fr); }
   [data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
-  #side { padding: 6px 12px 10px; }
-  #names { display: grid; flex: none; align-self: center; width: 44px; height: 34px; margin-bottom: 2px; -webkit-app-region: no-drag; }
-  .me { margin-bottom: 6px; }
-  /* The list over the page, with all its names */
-  [data-list='open'] #side { position: fixed; inset: 0 auto 0 0; width: 264px; background: var(--sheet-face); box-shadow: var(--lift), inset -1px 0 0 var(--line-2); animation: from-left var(--d-move) var(--out); }
-  [data-list='open'] #names { align-self: flex-start; }
-  [data-list='open'] #page { opacity: 0.4; transition: opacity var(--d-quick); }
-  body:not([data-list='open']) {
-    .me { justify-content: center; padding: 0; }
-    .me canvas { margin: 0 -8px; }
-    .me span, #nav button > span, #pins span, #seek span, #live div:not(.path) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    #seek { justify-content: center; padding: 0; margin-bottom: 4px; }
-    #seek kbd, #live .path { display: none; }
-    .fold { flex: none; min-height: 1px; height: 1px; margin: 7px 10px; padding: 0; background: var(--line-2); color: transparent; overflow: hidden; pointer-events: none; }
-    #nav .fold svg { display: none; }
-    #nav button[data-page] { justify-content: center; padding: 0; flex-basis: 36px; }
-    .due { position: absolute; right: 2px; top: 1px; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--ink-3); color: var(--cream); font-size: var(--t-1); line-height: 16px; text-align: center; }
-    .due:empty { display: none; }
-    .nth { right: 0; }
-    #nav { padding-bottom: 6px; }
-    #pins { flex-direction: column; margin-bottom: 6px; padding-top: 6px; }
-    #pins > button { flex: none; width: auto; height: 36px; justify-content: center; padding: 0; }
-    #pins > button:not(:first-of-type, .some, [aria-current]) { display: none; }
-    #live { display: grid; grid-template-columns: 1fr; min-height: 44px; padding: 0; }
-  }
   .toast { left: calc(50% + 34px); }
   #page { padding: 22px 22px 20px; border-radius: var(--r-3); }
   .hero { grid-template-columns: 148px minmax(0, 1fr); gap: 16px; padding: 24px 24px 20px 14px; }
@@ -385,8 +405,11 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 @keyframes from-left { from { transform: translateX(-24px); opacity: 0; } }
 @media (max-height: 740px) {
   #side { padding-top: 8px; }
-  #nav { gap: 0; padding-bottom: 4px; }
-  .fold { margin-top: 0; }
+  :root:not([data-roomy]) { --row: 26px; }
+  .fold { margin: 7px 0 0; }
+  /* The two short ones share the line with the settings; the word is in the tip */
+  body:not(.rail) #pins > [data-page='privacy'] { flex: none; width: 36px; justify-content: center; padding: 0; }
+  body:not(.rail) #pins > [data-page='privacy'] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .me { margin-bottom: 6px; }
 }
 /* A laptop with everything enlarged: the whole list still fits, and he makes room for what is below him. */

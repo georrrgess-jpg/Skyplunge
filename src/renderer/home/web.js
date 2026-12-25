@@ -50,11 +50,14 @@ export async function mount(el, { call, on, ui, go }) {
     const shown = table && w.grid(table.head, rows.map((x) => x.cells.map((c, n) => ({ text: c, href: n === 0 ? x.href : '' }))));
     const body = w.text(r.result), kept = keep(ui, { table }, (as, show) => call('save', { id: r.id, as, show }));
     const sources = r.sources.length > 0 && h('div', { class: 'from' }, 'From', ...r.sources.map((s) => w.link(s.url, host(s.url) + (r.sources.filter((x) => host(x.url) === host(s.url)).length > 1 ? `: ${s.title.slice(0, 32)}` : ''))));
-    return h('div', { class: 'card' },
+    const el = h('div', { class: 'card' },
       row({ mark: icon(...(r.kind === 'ready' ? EYE : DONE)), title: r.title, sub: `${ago(r.at)}  ·  ${steps(r.steps)}, ${cents(r.usd)}`, acts: [
         button('Copy', tried(async () => (await call('copy', r.id), toast(table ? 'Table copied. Paste it anywhere.' : 'Copied.'))), 'quiet'),
         r.ready || r.open ? button(r.ready ? 'View' : 'Show the browser', tried(() => call('show', r.id))) : null,
-        h('button', { class: 'icon-btn', 'aria-label': `Remove ${r.title}`, title: 'Remove', onclick: tried(async () => draw(await call('remove', r.id))) }, icon('M7 7l10 10', 'M17 7L7 17')),
+        h('button', { class: 'icon-btn', 'aria-label': `Remove ${r.title}`, title: 'Remove', 'aria-keyshortcuts': 'Delete', onclick: tried(async () => {
+          ui.undone(el, `Removed: ${r.title}`, tried(async () => draw(await call('restore'))));
+          draw(await call('remove', r.id));
+        }) }, icon('M7 7l10 10', 'M17 7L7 17')),
       ].filter(Boolean) }),
       h('div', { class: 'words' }, h('p', { class: 'said' }, r.spoken), ...body), shown,
       table && table.rows.length > FEW && button(all ? 'Show fewer' : `Show all ${table.rows.length}`, () => {
@@ -63,6 +66,7 @@ export async function mount(el, { call, on, ui, go }) {
         draw(now);
       }),
       sources, h('div', { class: 'rs-keep' }, kept.open, kept.more, kept.kinds));
+    return el;
   }
 
   // --- putting it together -------------------------------------------------------------------
@@ -74,7 +78,7 @@ export async function mount(el, { call, on, ui, go }) {
     draw(state);
   });
   asked.addEventListener('keydown', (e) => e.key === 'Enter' && begin());
-  const live = h('div', {}), results = h('div', {}), below = h('div', {});
+  const live = h('div', {}), title = h('h2', {}, 'Results'), cards = h('div', { class: 'ones' }), results = h('section', { class: 'group' }, title, cards), below = h('div', {});
   let now = null, drawn = '';
 
   function draw(state) {
@@ -85,9 +89,8 @@ export async function mount(el, { call, on, ui, go }) {
     const { live: _, ...rest } = state, key = JSON.stringify(rest);
     if (key === drawn) return;
     drawn = key;
-    results.replaceChildren(...(state.results.length
-      ? [h('section', { class: 'group' }, h('h2', {}, 'Results'), ...state.results.map(result))]
-      : state.live.length ? [] : [h('section', { class: 'group' }, h('div', { class: 'card' }, empty('Nothing looked up yet', 'Ask for something above and carry on with your work.', { ghost: [[icon(...GLOBE), 'A quiet dishwasher under 600 dollars'], [icon(...GLOBE), 'Opening hours of the town hall']] })))]));
+    title.hidden = !state.results.length;
+    ui.list(cards, state.results.map((r) => ({ ...r, all: whole.has(r.id) })), (r) => r.id, result, () => (now.live.length ? '' : h('div', { class: 'card' }, empty('Nothing looked up yet', 'Ask for something above and carry on with your work.', { ghost: [[icon(...GLOBE), 'A quiet dishwasher under 600 dollars'], [icon(...GLOBE), 'Opening hours of the town hall']] }))));
     below.replaceChildren(
       group('Signed in',
         ...state.accounts.map((a) => row({ mark: icon(...PERSON), title: a, sub: 'Only in my browser, not in yours', acts: [button('Sign out', tried(async () => (draw(await call('signOut', a)), toast(`Signed out of ${a}.`))))] })),

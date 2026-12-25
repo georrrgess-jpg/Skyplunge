@@ -3,6 +3,12 @@
 export const GAP = 12, EDGE = 16, CELL = 12, NEAR = 9;
 export const COLUMN = 276; // the width of a card, so that a column and its gap are a whole number of cells
 
+/** As wide as a whole number of columns with the gaps between them, so that a table ends where the cards above and below it end. */
+export const whole = (width, most = 3) => {
+  const n = Math.max(1, Math.min(most, Math.ceil((width + GAP - 2) / (COLUMN + GAP))));
+  return n * COLUMN + (n - 1) * GAP;
+};
+
 export const meet = (a, b, gap = 0) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
 const inside = (b, room) => b.x >= 4 && b.y >= 4 && b.x + b.width <= room.width - 4 && b.y + b.height <= room.height - 4;
 const kept = (v, size, long) => Math.max(4, Math.min(long - Math.min(size, long) - 4, v));

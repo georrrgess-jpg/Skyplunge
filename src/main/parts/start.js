@@ -301,7 +301,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
       purse.save();
     },
     tick: (id) => void ctx.parts.tasks?.inside.list.tick(String(id)),
-    tasks: () => void ctx.parts.tasks?.open?.({ keyboard: true }),
+    /** The panel beside the window. From the list of pages a second press shuts it; from anywhere else it is only opened. */
+    tasks: (how) => void (how === 'toggle' && ctx.parts.tasks?.isOpen?.() ? ctx.parts.tasks.toggle() : ctx.parts.tasks?.open?.({ keyboard: true })),
     /** How many of them are for today, for the list of pages. */
     due: () => today(ctx.parts.tasks?.list?.() || []).filter((t) => t.next || t.kind === 'todo').length,
     undo: (id) => ask('history', 'turn', { id }),

@@ -100,7 +100,8 @@ test('what explains a setting is a sentence, and never a wall of them', () => {
 });
 
 test('signs without words have a name, also in a narrow window', () => {
-  assert.match(read('home.js'), /title: p\.title, onclick: \(\) => go\(p\.name\)/);
+  assert.match(read('home.js'), /title: p\.title, onclick: \(\) => go\(p\.name/);
+  assert.match(read('home.js'), /class: 'more', title: 'More'/, 'and what the narrow list has no room for stands behind a sign with a name');
 });
 
 test('the sign that he is watching follows dark and light', () => {

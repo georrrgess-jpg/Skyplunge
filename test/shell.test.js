@@ -61,11 +61,19 @@ test('what stands first may be replaced only while nobody can have read it', () 
   assert.match(js, /if \(!x\.theirs && x\.kind !== ''\) keep\(x\.text\)/, 'nothing of theirs and no sentence of theirs is kept');
 });
 
+test('the big Bob on the start page has his face from the first picture on', () => {
+  assert.match(read('home/start.js'), /\n  show\(\);[^;]*?\n  Object\.assign\(bob\.now, bob\.target\(\)\);\n  bob\.draw\(/, 'he does not come later than the page, nor change his face at once');
+});
+
 test('every key that is listed is listened to, and the other way round', async () => {
   const { keyList } = await load('home/keys.js'), frame = read('home.js'), bar = read('island.js');
   const pages = ['Start', 'Tasks'], all = keyList({ wake: 'Control+Shift+Space', pages }).flatMap(([, list]) => list);
   assert.deepStrictEqual(all.filter((x) => x.id).map((x) => [x.id, x.keys[0]]), [['shortcut', 'Control+Shift+Space']]);
   assert.deepStrictEqual(all.slice(-2).map((x) => [x.keys[0], x.text]), [['Ctrl+1', 'Start'], ['Ctrl+2', 'Tasks']]);
+  assert.ok(!all.some((x) => x.keys.includes('?')), 'a single key is pressed by accident by who dictates or has shaking hands');
+  assert.match(frame, /e\.ctrlKey && !e\.altKey && \(key === '\/' \|\| e\.key === '\?'\)/, 'so it takes Ctrl');
+  assert.doesNotMatch(read('settings.html'), /<kbd>\?<\/kbd>/, 'and the settings do not send anybody to it');
+  assert.match(read('home.css'), /^body \{[^}]*transition-property: none/m, 'with less movement the columns do not lag behind what is in them');
   for (const need of ["'k'", "'f'", "','", "'F6'", "'/'", "'?'", 'ArrowLeft', 'ArrowRight']) assert.ok(frame.includes(need), `${need} does something in the window`);
   assert.match(bar, /'d'/);
   for (const x of all) assert.ok(x.text.length < 44 && !/[.]$/.test(x.text), x.text);
@@ -117,7 +125,7 @@ test('what was changed goes back with one press, and the usual comes from where 
 });
 
 // ------------------------------------------------------------- start and welcome ---
-function part(t, { key = 'sk-x', tasks = [] } = {}) {
+function part(t, { key = 'sk-x', tasks = [], panel = {} } = {}) {
   const at = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-shell-')), log = [], conf = { shortcut: 'Control+Shift+Space' }, own = new Map(), quit = [];
   const talk = Object.assign(new EventEmitter(), { active: false, said: [], submit: (x) => talk.said.push(x), pending: () => null, use: () => {} });
   const agent = Object.assign(new EventEmitter(), { running: false });
@@ -125,7 +133,7 @@ function part(t, { key = 'sk-x', tasks = [] } = {}) {
   const win = { minimize: () => ((small = true), log.push('minimize')), restore: () => ((small = false), log.push('restore')), isMinimized: () => small, close: () => log.push('close') };
   const home = { page: (n, x) => own.set(n, { ...own.get(n), ...x }), open: (n) => log.push(`open ${n}`), tell: (n, d) => log.push([n, d]), window: () => win, has: (n) => own.has(n), pages: () => [...own.keys()], ask: async () => null };
   const ctx = {
-    app: { getPath: () => at }, agent, talk, home, parts: { tasks: { list: () => tasks } },
+    app: { getPath: () => at }, agent, talk, home, parts: { tasks: { list: () => tasks, ...panel } },
     settings: { get: (k) => conf[k], set: (p) => Object.assign(conf, p), key: () => key },
     shell: {}, clipboard: {}, windows: () => ({ island: {} }), send: () => {}, listen: () => {}, onSettings: () => {}, onQuit: (fn) => quit.push(fn), wake: async () => (talk.active = true), rest: () => {},
   };
@@ -133,6 +141,24 @@ function part(t, { key = 'sk-x', tasks = [] } = {}) {
   t.after(() => quit.forEach((fn) => fn()));
   return { talk, log, conf, setKey: (k) => (key = k), page: (n, name, d) => own.get(n)[name](d) };
 }
+
+test('Tasks in the list opens the panel beside the window and shuts it again; from anywhere else it is only opened', async (t) => {
+  let open = false;
+  const did = [], panel = { isOpen: () => open, open: () => ((open = true), did.push('open')), toggle: () => ((open = !open), did.push('toggle')) }, p = part(t, { panel });
+  for (const how of ['toggle', 'toggle', undefined, undefined]) await p.page('start', 'tasks', how);
+  assert.deepStrictEqual(did, ['open', 'toggle', 'open', 'open']);
+  const js = read('home.js');
+  assert.match(js, /'panel' in data\) return beside\(data\.panel\)/, 'its entry shows whether it is there');
+  assert.match(js, /setAttribute\('aria-pressed', String\(!!on\)\)/);
+});
+
+test('beside the settings the list is a row of signs, and nothing that stands below it is ever hidden for good', () => {
+  const js = read('home.js'), css = read('home.css');
+  assert.match(js, /small\.matches \|\| \(tight\.matches && current === 'settings'\)/);
+  assert.match(js, /low\.map\(\(p\) => \(\{ icon: [^\n]*text: p\.title, run: \(\) => go\(p\.name\)/, 'More holds all of them, in words');
+  assert.match(css, /#pins > \[data-page='privacy'\] \{ flex: 1 0 100%; \}/, 'Privacy has its word');
+  assert.match(js, /const inSight = \(\) => links\(\)\.filter\(\(b\) => b\.checkVisibility\(/, 'the arrow keys go only to what can be seen');
+});
 
 test('a question is answered in the window, and for work on the screen the window steps aside', async (t) => {
   const p = part(t);
@@ -169,7 +195,9 @@ test('the introduction stays open for a first try, says how it went, and comes b
   assert.deepStrictEqual(p.log.slice(1), [['welcome', { tried: 'What’s on my screen?', text: 'Your mail.', failed: false }], 'restore']);
   assert.ok(!p.log.includes('close'));
   assert.match(read('home/welcome.js'), /First I need a key/, 'the button says what it waits for');
-  assert.match(read('home/welcome.js'), /visit\('settings', 's-easier'\)/);
+  const intro = read('home/welcome.js');
+  assert.strictEqual(intro.match(/easierHere\(ui, s\)/g).length, 1, 'one way to make him easier to use, above all three steps');
+  assert.doesNotMatch(intro, /s-easier|Make me easier/, 'and none that leads out of the introduction');
 });
 
 test('the list says how many tasks are left for today', (t) => {

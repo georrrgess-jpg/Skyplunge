@@ -17,7 +17,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   position: absolute; left: 24px; top: 24px; width: calc(100vw - 48px); max-height: var(--max, 600px);
   display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--shade);
   opacity: 0; visibility: hidden; transform: translateX(-18px) scale(0.965); transform-origin: 0 28px;
-  transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in, visibility 0s 0.16s;
+  transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in, visibility 0s var(--d-quick);
   will-change: transform, opacity;
 }
 .panel.rim::after { z-index: 6; }
@@ -44,10 +44,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .today.full .tick { color: var(--tint); stroke-width: 2.4; }
 .today.none .tick { opacity: 0.6; }
 .today.full::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--bob) 24%, transparent), transparent 72%); }
-.handle { position: absolute; left: 50%; top: 6px; width: 34px; height: 4px; margin-left: -17px; padding: 0; border-radius: 4px; background: var(--fill-3); cursor: inherit; opacity: 0; transition: opacity 0.2s, width 0.3s var(--glide), margin 0.3s var(--glide); }
+.handle { position: absolute; left: 50%; top: 6px; width: 34px; height: 4px; margin-left: -17px; padding: 0; border-radius: 4px; background: var(--fill-3); cursor: inherit; opacity: 0; transition: opacity var(--d-quick), scale var(--d-move) var(--out); }
 .near .handle, .handle:focus-visible { opacity: 1; }
-.near .panel-head:hover .handle, .dragging .handle { width: 48px; margin-left: -24px; }
-#pin svg { transition: transform 0.35s var(--spring); transform: rotate(32deg); }
+.near .panel-head:hover .handle, .dragging .handle { scale: 1.4 1; }
+#pin svg { transition: transform var(--d-scene) var(--spring); transform: rotate(32deg); }
 #pin[aria-pressed='true'] { color: var(--tint); background: color-mix(in srgb, var(--bob) 14%, transparent); }
 #pin[aria-pressed='true'] svg { transform: none; fill: color-mix(in srgb, var(--bob) 34%, transparent); }
 
@@ -76,7 +76,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .group > ul { display: grid; gap: 1px; padding: 4px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
 .group > ul > li { min-width: 0; }
 
-.card { position: relative; border-radius: var(--r-2); transition: background var(--d-quick), box-shadow 0.3s, opacity 0.25s; }
+.card { position: relative; border-radius: var(--r-2); transition: background var(--d-quick), box-shadow var(--d-scene), opacity var(--d-move); }
 .near .card:hover, .card:focus-within { background: var(--sheet); }
 .row { --pad: 7px; position: relative; display: flex; align-items: center; min-height: 46px; padding: var(--pad) 10px var(--pad) 8px; }
 /* In a tall row the signs stay beside its title. */
@@ -93,8 +93,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 /* The circle fills from its middle, the tick is drawn, and a ring runs off. */
 .mark.round::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--dust) 62%, transparent); transition: box-shadow var(--d-quick); }
-.mark.round::after { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; background: var(--mint); scale: 0; transition: scale 0.3s var(--spring); }
-.mark.round svg:first-child { grid-area: 1 / 1; z-index: 1; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); color: var(--ink-2); stroke-width: 2.8; stroke-dasharray: 18; stroke-dashoffset: 18; transition: stroke-dashoffset 0.22s 0.08s ease-out; }
+.mark.round::after { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; background: var(--mint); scale: 0; transition: scale var(--d-scene) var(--spring); }
+.mark.round svg:first-child { grid-area: 1 / 1; z-index: 1; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); color: var(--ink-2); stroke-width: 2.8; stroke-dasharray: 18; stroke-dashoffset: 18; transition: stroke-dashoffset var(--d-move) 0.08s ease-out; }
 .near .mark.round:hover::before { box-shadow: inset 0 0 0 1.6px var(--mint), 0 0 0 4px color-mix(in srgb, var(--mint) 16%, transparent); }
 .near .card:not(.done, .ticked) .mark.round:hover svg:first-child { color: var(--mint); stroke-dashoffset: 0; transition-delay: 0s; }
 .mark.round:active { scale: 0.92; }
@@ -108,9 +108,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .done .mark.round::after { scale: 1; opacity: 0.2; }
 .done .mark.round svg:first-child { color: var(--mint); }
 
-.words { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-1); cursor: text; transition: opacity 0.2s; }
+.words { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-1); cursor: text; transition: opacity var(--d-quick); }
 .words:focus-visible { outline: none; }
-.card:has(.words:focus-visible) { box-shadow: 0 0 0 1.5px var(--tint); }
+.card:has(.words:focus-visible) { outline: 2px solid var(--tint); outline-offset: 0; }
 .title { font-size: var(--t-3); font-weight: var(--w); line-height: 1.27; letter-spacing: -0.006em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .line { display: flex; gap: 4px; font-size: var(--t-1); font-weight: var(--w); line-height: 1.42; color: var(--dust); font-variant-numeric: tabular-nums; }
 .line svg { flex: none; width: calc(13px * var(--sign)); height: calc(13px * var(--sign)); margin-top: 2px; stroke-width: 1.9; }
@@ -128,7 +128,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .next .when { background: color-mix(in srgb, var(--bob) 15%, transparent); color: var(--tint); }
 
 /* What only shows under the pointer lies over the end of the row, so the words keep their width. */
-.extras { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: flex-start; padding: calc(var(--pad) + 2px) 8px 0 30px; border-radius: 0 14px 14px 0; opacity: 0; pointer-events: none; background: linear-gradient(90deg, transparent, var(--sheet) 26px); transition: opacity 0.13s; }
+.extras { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: flex-start; padding: calc(var(--pad) + 2px) 8px 0 30px; border-radius: 0 14px 14px 0; opacity: 0; pointer-events: none; background: linear-gradient(90deg, transparent, var(--sheet) 26px); transition: opacity var(--d-quick); }
 .near .card:hover .extras, .card:focus-within .extras, .card.lifted .extras { opacity: 1; pointer-events: auto; }
 .extras .icon-btn { width: 28px; height: 28px; border-radius: var(--r-1); }
 .extras .icon-btn svg { width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); }
@@ -139,7 +139,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .extras .grip svg { stroke-width: 2.7; }
 .has-switch .extras { padding-right: 52px; }
 /* The switch of what is on keeps out of sight until it is wanted. */
-.switch { width: 34px; height: 20px; margin-left: 10px; transition: background var(--d-quick), opacity 0.13s; }
+.switch { width: 34px; height: 20px; margin-left: 10px; transition: background var(--d-quick), opacity var(--d-quick); }
 .switch::after { width: 14px; height: 14px; }
 .switch:active::after { width: 16px; }
 .switch[aria-checked='true']::after { transform: translateX(14px); }
@@ -194,8 +194,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .track { display: flex; gap: 5px; padding: 0 16px 16px; }
 .track i { flex: 1; height: 4px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
 .track .past, .track .now::before { background: color-mix(in oklab, var(--bob), var(--bob-2) var(--k)); }
-.track .now::before { content: ''; display: block; width: 55%; height: 100%; border-radius: 4px; animation: grow 0.6s var(--glide); }
-@keyframes grow { from { width: 0; } }
+.track .now::before { content: ''; display: block; width: 55%; height: 100%; border-radius: 4px; transform-origin: 0 50%; animation: grow var(--d-scene) var(--out); }
+@keyframes grow { from { transform: scaleX(0); } }
 .bar { display: none; height: 4px; margin: 0 16px 16px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
 .card:is(.soon, .running) .bar { display: block; }
 .bar i { display: block; height: 100%; border-radius: 4px; background: var(--spectrum); transform-origin: 0 50%; }
@@ -230,7 +230,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .mark .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); stroke-width: 2.6; }
 .ring circle:first-child { stroke: var(--fill-3); }
 .ring circle:last-child { stroke: var(--bob); stroke-dasharray: 81.7; }
-.timer .when { padding: 0; background: none; font-size: var(--t-5); line-height: 1.08; font-weight: var(--w-2); letter-spacing: -0.03em; color: var(--cream); transition: translate 0.2s var(--glide); }
+.timer .when { padding: 0; background: none; font-size: var(--t-5); line-height: 1.08; font-weight: var(--w-2); letter-spacing: -0.03em; color: var(--cream); transition: translate var(--d-quick) var(--glide); }
 .timer.off .when { color: var(--dust); }
 .timer:not(.hero) .extras { align-items: center; padding: 0 8px 0 0; background: none; }
 .near .timer:hover .when, .timer:focus-within .when { translate: -50px 0; }
@@ -306,13 +306,13 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
 .hint .link { font-size: var(--t-1); }
 #add { position: relative; }
 .field { display: flex; align-items: center; min-height: 48px; border-radius: var(--r-3); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); cursor: text; transition: box-shadow var(--d-quick); }
-.field:focus-within { box-shadow: inset 0 0 0 2px var(--tint); }
+.field:focus-within { outline: 2px solid var(--tint); outline-offset: -2px; }
 .field svg { flex: none; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); margin: 0 2px 0 14px; color: var(--dust); transition: color var(--d-quick); }
 .field:focus-within svg { color: var(--tint); }
 .field input { flex: 1; min-width: 0; height: 100%; padding: 0 50px 0 8px; border: 0; background: none; font-size: var(--t-3); user-select: text; cursor: text; }
 .field input:focus { outline: none; }
 .field input::placeholder { color: var(--dust); }
-.go { position: absolute; right: 7px; top: 7px; width: 34px; height: 34px; padding: 0; border-radius: var(--r-2); display: grid; place-items: center; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); color: var(--on-bob); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.14s, scale 0.3s var(--spring); }
+.go { position: absolute; right: 7px; top: 7px; width: 34px; height: 34px; padding: 0; border-radius: var(--r-2); display: grid; place-items: center; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); color: var(--on-bob); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity var(--d-quick), scale var(--d-scene) var(--spring); }
 .go svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); stroke-width: 2.1; }
 .typed .go { opacity: 1; scale: 1; pointer-events: auto; }
 .typed .go:active { scale: 0.92; }
@@ -325,7 +325,7 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
 .told.bad { color: var(--amber); }
 
 /* Less motion, by Windows or by the setting (ease.js puts data-motion on for both) */
-:root[data-motion='less'] :is(.panel, .shown .panel) { transform: none; transition: opacity 0.12s !important; }
+:root[data-motion='less'] :is(.panel, .shown .panel) { transform: none; transition: opacity var(--d-quick) !important; }
 /* These tell the time, so they go on, in steps rather than gliding. */
 :root[data-motion='less'] .card.soon .bar i { animation-duration: var(--left) !important; animation-timing-function: steps(10) !important; }
 :root[data-motion='less'] .gone i { animation-duration: 5s !important; animation-timing-function: steps(5) !important; }

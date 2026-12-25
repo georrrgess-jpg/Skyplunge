@@ -9,6 +9,7 @@ const { EASE } = require('../ease');
 
 const DONE = /(?:^|[\s,.;!?])(?:that(?:'s| is) (?:all|it)(?: bob)?|(?:okay |ok )?bob,? go|go(?: ahead)?,? bob|i(?:'m| am) (?:done|finished))[\s.!]*$/i, SCRAP = /^(?:never ?mind|forget it|scrap that|start over|cancel)[\s.!]*$/i;
 const ACCESSIBLE = 'HKCU\\Software\\Microsoft\\Accessibility';
+const LENS = 'HKCU\\Software\\Microsoft\\ScreenMagnifier', LENS_EVERY_MS = 60e3;
 const SETTING_CHANGED = 0x001a; // what Windows tells every window when one of its settings has changed
 const FILM = /\bthe subtitles\b/i; // those of what they are watching, and not his captions
 const DEEDS = { bar: 'Go to my bar', stop: 'Stop everything', mute: 'Mute or unmute the microphone', again: 'Say it again', where: 'Where am I?', numbers: 'Numbers on everything', captions: 'Captions on or off' };
@@ -197,6 +198,26 @@ module.exports = (ctx) => {
   talk.use({ order: 6, match: (text) => { const how = SHARES.find(([re]) => re.test(flat(text)))?.[1]; return how ? { care: 'soon', run: async () => share(how) } : null; } });
   app?.on?.('accessibility-support-changed', (_e, yes) => met(yes));
 
+  // --- Magnifier ---------------------------------------------------------------------------------
+  // As a lens or docked it shows a picture of the screen, and he is left out of those. Who uses it can't find the switch for
+  // that either, so he asks aloud, once. He does not switch it by himself: shared screens show him then as well.
+  let lensAt = 0;
+  const SHOWN = 'You can see me in Magnifier now, and in recordings and shared screens too.';
+  function lens(runs) {
+    if (!runs || settings.get('seen') || settings.get('lensMet') || !talk.active) return;
+    settings.set({ lensMet: true });
+    const text = 'Magnifier is on, and my windows are hidden from it. Say “show yourself in Magnifier” to see me there.';
+    talk.emit('caption', { kind: 'say', text, acts: [{ label: 'Show yourself', send: 'island:lens' }] });
+    if (!reads()) speaker?.say?.(text);
+  }
+  function askLens() {
+    if (!isWin || settings.get('lensMet') || settings.get('seen') || Date.now() - lensAt < LENS_EVERY_MS) return;
+    lensAt = Date.now();
+    execFile('reg', ['query', LENS, '/v', 'RunningState'], { windowsHide: true, timeout: 4000 }, (_e, out = '') => lens(/RunningState\s+REG_DWORD\s+0x1\b/i.test(out)));
+  }
+  talk.on('state', () => talk.active && askLens());
+  listen(() => island(), 'island:lens', () => (talk.emit('prefer', { seen: true }), talk.emit('caption', { kind: 'done', text: SHOWN })));
+
   // --- the page in the settings ---------------------------------------------------------------------
   const view = () => ({ keys: keys(), deeds: DEEDS, refused: { ...refused }, wake: settings.get('shortcut'), windows: system.textScale || 100, reader: reads() });
   home?.page?.('easier', {
@@ -212,5 +233,5 @@ module.exports = (ctx) => {
   setTimeout(() => (bind(), loud(), askWindows(), met(reads())), process.env.BOB_TEST ? 0 : 1200).unref?.();
   onQuit?.(() => { for (const k of held.values()) globalShortcut?.unregister(k); });
 
-  return { view, setKey, reach, leave, share, wish: (t) => wish(t, now()), gathered: () => gathered, inside: { finish, keys, askWindows } };
+  return { view, setKey, reach, leave, share, wish: (t) => wish(t, now()), gathered: () => gathered, inside: { finish, keys, askWindows, lens } };
 };

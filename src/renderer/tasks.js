@@ -418,7 +418,7 @@ function remove(t) {
   send('remove', { id: t.id });
   render();
   if (keys) undo.focus();
-  say(`Deleted ${t.title}. You can undo that for five seconds.`);
+  say(`Deleted ${t.title}. You can undo that.`);
 }
 
 // ---------------------------------------------------------- another order ---
@@ -802,7 +802,7 @@ on('gone', ({ ids, text }) => {
   gone.set(key, { el, ...whereIs(key) });
   items = items.filter((t) => !ids.includes(t.id));
   render();
-  say(`${text}. You can undo that for five seconds.`);
+  say(`${text}. You can undo that.`);
 });
 on('chime', chime);
 on('settings', (s) => applyTheme(s.accent, s.look));

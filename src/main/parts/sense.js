@@ -75,5 +75,10 @@ module.exports = (ctx) => {
     if (n) writeSync(file, JSON.stringify({ learnt: skill.learnt }));
     return n;
   };
-  return { unlearn, length: (id, text) => skill.length(id, text), forget: () => (skill.learnt = {}), reset: () => (skill.reset(), (skill.learnt = {})), inside: { skill } };
+  /** One wording means this again. */
+  const relearn = (wording, thing) => {
+    skill.learnt = { ...skill.learnt, [wording]: thing };
+    writeSync(file, JSON.stringify({ learnt: skill.learnt }));
+  };
+  return { unlearn, relearn, length: (id, text) => skill.length(id, text), forget: () => (skill.learnt = {}), reset: () => (skill.reset(), (skill.learnt = {})), inside: { skill } };
 };

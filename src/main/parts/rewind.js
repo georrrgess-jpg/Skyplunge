@@ -82,6 +82,8 @@ module.exports = (ctx) => {
   };
   home.page('rewind', {
     view: state,
+    save: () => store.save(),
+    room: () => void ctx.shell.openExternal('ms-settings:storagesense'),
     async day(day) {
       await watcher.prove({ now: true }).catch(() => {});
       const d = /^\d{4}-\d\d-\d\d$/.test(day || '') ? day : dayOf(Date.now()), from = startOf(d), to = nextDay(from) - 1;
