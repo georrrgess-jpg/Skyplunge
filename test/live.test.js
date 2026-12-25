@@ -287,7 +287,7 @@ test('is it over, how much is left, by how much: more ways to ask', async () => 
   for (const t of ['How much time is left in the Suns game?', 'Suns versus Bucks', 'Give me an update on the Suns game', 'Any score in the Suns game?', 'What’s the score of tonight’s Suns game?']) assert.equal(await on.say(t), live, t);
   for (const t of ['By how much did the Suns win?', 'How many points did the Suns score?']) assert.equal(await over.say(t), won, t);
   assert.match(await on.say('Show me today’s NBA scores'), /^One NBA game is on now/);
-  for (const t of ['Paris versus London', 'Is the game over?', 'Is Boston done?', 'Any update on the report?', 'How long is left in the video?']) assert.equal(understand(t, { now: on.now })?.teams?.length ? 'team' : (await on.ask(t))?.answer ?? null, null, t);
+  for (const t of ['Paris versus London', 'Is the game over?', 'Is Boston done?', 'Any update on the report?', 'How long is left in the video?']) assert.equal((await bob({ [NBA]: scoreboard([GAME()]) }).ask(t))?.answer ?? null, null, t);
 });
 
 test('with the scoreboard out of reach, a score from before is given with its time', async () => {

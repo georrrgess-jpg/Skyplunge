@@ -5,6 +5,7 @@
 // program, `more` and `jobs` are lines for certain requests: [when, text, where].
 const MECHANICS = require('./know/mechanics');
 const { BROWSER, inBrowser, onDesktop } = require('./know/where');
+const { known: asKnown, ofPC } = require('./know/said');
 
 const PROGRAMS = ['google', 'code', 'web', 'make', 'work', 'office', 'windows'].flatMap((f) => require(`./know/${f}`).programs);
 const BY_EXE = new Map(PROGRAMS.flatMap((p) => (p.exe || []).map((exe) => [exe, p.key])));
@@ -78,7 +79,10 @@ const HERE = /\b(?:this|these|that(?! (?:i|we|you|he|she|it|they|the|my|our|a)\b
  */
 function advice({ front, texts = '', wish = texts, trouble = '', items = [], has = new Set() }) {
   // "Find out" is about the web only when nothing else is spoken of.
+  const pc = onDesktop(front) || ['windows', 'explorer'].includes(appOf(front)); // then it may be about the computer itself
+  const asked = asKnown(wish, pc);
   const named = mentioned(texts).filter((k, _, all) => k !== 'web' || all.length < 2);
+  if (pc && wish && !named.includes('windows') && (ofPC(texts) || (!named.length && recipes('windows', asked, 1).length))) named.unshift('windows');
   // The desktop and any page are only what happens to be in front when the request is about something else.
   const idle = !trouble && wish && ((onDesktop(front) && !FILES.test(wish)) || (named.length && !named.includes('web') && !HERE.test(texts) && appOf(front) === 'web'));
   const app = idle ? '' : appOf(front);
@@ -87,8 +91,10 @@ function advice({ front, texts = '', wish = texts, trouble = '', items = [], has
   const keys = [...new Set([app, ...named])].filter((k) => GUIDES[k]);
   const guides = keys.filter((k) => !has.has(k)).slice(0, 3).map((k) => ({ key: k, text: `[Guide. ${BY_KEY.get(k).guide}]` }));
   const known = keys.filter((k) => has.has(k) || guides.some((g) => g.key === k));
-  const more = known.flatMap((k) => extras(k, wish, seen(k), k === app && !!trouble));
-  const how = (named.length ? [...new Set([...named, app])] : [app]).flatMap((k) => recipes(k, wish, 2, seen(k))).slice(0, 3);
+  // When none of its lines fits, the words were not the expected ones: then all of the guide goes along.
+  const lost = wish && known.length === 1 && !recipes(app, asked, 1, front).length && !extras(app, asked, front).length;
+  const more = known.flatMap((k) => extras(k, asked, seen(k), k === app && (!!trouble || lost)));
+  const how = (named.length ? [...new Set([...named, app])] : [app]).flatMap((k) => recipes(k, asked, 2, seen(k))).slice(0, 3);
   const parts = mechanics({ wish, trouble, items }).map((m) => ({ key: `part ${m.key}`, text: m.text }));
   const lines = [...how, ...more, ...parts].filter((l) => !has.has(l.key));
   return [...guides, ...lines.map(({ key, text }) => ({ key, text: `[How to. ${text}]` }))];

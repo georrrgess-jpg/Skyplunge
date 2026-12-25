@@ -5,7 +5,7 @@ const { settings, FOLDERS, COMMANDS } = require('./ways');
 const programs = [
   {
     key: 'windows', exe: ['systemsettings', 'taskmgr', 'startmenuexperiencehost', 'searchhost', 'control'], title: /^(?:Settings|Task Manager|Control Panel)$/i,
-    said: /\b(?:windows|pc|computer|system) settings?\b|\bsearch (?:my |the |this )?(?:pc|computer|laptop|windows)\b|\btask manager\b|\b(?:my|the|this) (?:pc|computer|laptop) (?:is|runs|gets|feels|keeps|has|uses|won|does|goes|freezes)|\bon (?:my|this) (?:pc|computer|laptop)\b|\b(?:night light|dark mode|wi-?fi|bluetooth|default (?:browser|app)|start-?up apps?|windows update|screen (?:resolution|brightness)|(?:main|left|right|second|other|external) (?:screen|monitor|display)|make windows|windows (?:to )?(?:use|start|open|show)|with windows|(?:whole|entire) (?:pc|computer|laptop)|notifications?|clipboard history|virtual desktop|taskbar|wallpaper|uninstall|storage space|disk space|printer|microphone|sound output)\b/i,
+    said: /\b(?:windows|pc|computer|system) settings?\b|\bsearch (?:my |the |this )?(?:pc|computer|laptop|windows)\b|\btask manager\b|\b(?:my|the|this) (?:pc|computer|laptop) (?:is|runs|gets|feels|keeps|has|uses|won|does|goes|freezes)|\bon (?:my|this) (?:pc|computer|laptop)\b|\b(?:night light|dark mode|wi-?fi|bluetooth|default (?:browser|app)|start-?up apps?|windows update|screen (?:resolution|brightness)|(?:main|left|right|second|other|external) (?:screen|monitor|display)|make windows|windows (?:to )?(?:use|start|open|show)|with windows|(?:whole|entire) (?:pc|computer|laptop)|notifications?|clipboard history|virtual desktop|taskbar|wallpaper|uninstall|storage space|disk space|printer|microphone|sound output|going to sleep)\b/i,
     ideas: ['Turn on night light', 'What’s slowing my PC?', 'Free up space'],
     guide: 'Windows. Settings pages open by address: `open ms-settings:NAME` (display, sound, bluetooth, appsfeatures, notifications, windowsupdate, about ...); never click through Settings. win+s finds any program or setting. Keys: win+a quick settings, win+v clipboard history, win+tab all windows.',
     jobs: [
@@ -29,7 +29,7 @@ const programs = [
       [/\bstart-?up folder|\bshortcuts?\b|\bsend to\b/i, `ctrl+l also takes ${FOLDERS.startup}, ${FOLDERS.apps}, ${FOLDERS.sendTo}.`],
     ],
     jobs: [
-      [/\bfind|\bsearch|\bwhere (?:is|are)|\blatest|\bbiggest|\blargest|\bbig files/i, 'Searching: ctrl+f, then words such as *.pdf, kind:picture, date:this week, size:>100MB, enter. Newest or biggest first: ctrl+shift+6 and click the Date modified or Size header.'],
+      [/\bfind|\bsearch|\bwhere (?:is|are)|\blatest|\bbiggest|\blargest|\bbig files|\bwhich\b|\b(?:this|last) (?:week|month)\b|\byesterday\b/i, 'Searching: ctrl+f, then words such as *.pdf, kind:picture, date:this week, size:>100MB, enter. Newest or biggest first: ctrl+shift+6 and click the Date modified or Size header.'],
       [/\bmove\b|\bcopy\b|\bput .* (?:in|into)|\borgani[sz]e|\bsort (?:out )?my|\btidy/i, 'Moving: select, ctrl+x (or ctrl+c), ctrl+l, the target folder, enter, ctrl+v. Surer than dragging. Say what you will move before a big tidy-up.'],
       [/\brename/i, 'Renaming: f2, the name without its ending, enter; tab goes on to the next file. Many at once: select them, f2, one name: Windows numbers them.'],
       [/\bzip|\bcompress/i, 'Zip: select, right-click, press Compress to, press ZIP file (older: Compress to ZIP file; Windows 10: Send to, Compressed folder), name, enter.'],

@@ -23,7 +23,7 @@ const programs = [
     key: 'github', page: /^GitHub(?:$| [-–|·])|· GitHub$| · (?:Pull Request|Issue|Discussion) #\d+|^[\w.-]+\/[\w.-]+(?::|$| at )/i, said: /\bgit ?hub\b/i, ideas: ['Summarize this page', 'Show open issues', 'Explain this code'],
     guide: 'GitHub. Go by address: github.com/OWNER/REPO/issues, /pulls, /actions, /releases, /blob/BRANCH/PATH. `read` gives issues, diffs, logs and code as text. Commenting, merging, closing and releasing need a confirm.',
     more: [
-      [/\bissue|\bbug\b|\breport/i, 'New issue filled in: github.com/OWNER/REPO/issues/new?title=TITLE&body=TEXT, URL-encoded (confirm before Create).'],
+      [/\bissue|\bbug\b|\breport|\bbroken\b|\bdoes(?: not|n[’\']t) work/i, 'New issue filled in: github.com/OWNER/REPO/issues/new?title=TITLE&body=TEXT, URL-encoded (confirm before Create).'],
       [/\bpull request|\bpr\b|\bcompare|\bmerge/i, 'New pull request: github.com/OWNER/REPO/compare/BASE...BRANCH?expand=1.'],
       [/\bfind|\bsearch|\bwhere\b/i, 'Code everywhere: github.com/search?q=WORDS&type=code. t finds a file, l jumps to a line, when no box is focused.'],
     ],

@@ -25,7 +25,7 @@ const programs = [
       [/\b(?:search|find|play|watch|show me|look for|put on|open|video (?:about|on|of)|channel|song)\b/i, `Search: open ${WEB.youtube}, then click the title of the best fit (not a Sponsored one).`],
       [/\b(?:summar|what (?:does|do|did|is) (?:he|she|they|it|this)|says?\b|said|transcript|explain|quote|key points|about\?)/i, 'What is said: press ...more, press Show transcript, then `read`.'],
       [/\bfast|\bslow|\bspeed/i, 'shift+. faster, shift+, slower.'],
-      [/\bhistory|\bsubscri|\bwatch later|\bliked/i, 'Library: youtube.com/feed/history, /feed/subscriptions, /playlist?list=WL (Watch later), /playlist?list=LL (liked).'],
+      [/\bhistory|\bwatched\b|\bsubscri|\bwatch later|\bliked/i, 'Library: youtube.com/feed/history, /feed/subscriptions, /playlist?list=WL (Watch later), /playlist?list=LL (liked).'],
     ],
   },
   {
@@ -33,7 +33,7 @@ const programs = [
     guide: 'Spotify. Playing: key ctrl+k, type the song and artist, wait, then press the result’s Play button; or click the green Play on its page. space pauses when no box is focused; keys playpause, nexttrack and prevtrack work from anywhere. Free accounts shuffle and have adverts; say so instead of fighting it.',
     more: [
       [null, `Search by address: open ${WEB.spotify}.`, inBrowser],
-      [/\bplaylist|\bcollect/i, 'New playlist: press Create at the top of Your Library, press Playlist; songs go in with a right click, Add to playlist.'],
+      [/\bplaylist|\bcollect|\b(?:my|the) .*\blist\b/i, 'New playlist: press Create at the top of Your Library, press Playlist; songs go in with a right click, Add to playlist.'],
       [/\b(?:like|love|save|heart|favou?rite|dislike)\b/i, 'alt+shift+b likes the song that plays, and the same again takes it back.'],
     ],
   },
@@ -110,7 +110,7 @@ const programs = [
     more: [
       [/\bmute|\bdeafen|\bmic|\bvoice|\bcall\b|\bhear/i, 'ctrl+shift+m mute, ctrl+shift+d deafen (you hear nobody and nobody hears you).'],
       [/\bfind\b|\bsearch|\bwho (?:said|wrote)|\bmessages? (?:from|about)/i, 'ctrl+f searches here: from:NAME, in:CHANNEL, has:link, before:2026-01-31.'],
-      [/\bfiles?\b|\bphoto|\bpicture|\bimage|\battach|\bupload/i, 'Files: the + left of the box, Upload a File, the full path. Over 10 MB it takes Nitro.'],
+      [/\bfiles?\b|\bphoto|\bpicture|\bimage|\battach|\bupload|\bscreenshot|\bvideo|\bclip\b/i, 'Files: the + left of the box, Upload a File, the full path. Over 10 MB it takes Nitro.'],
       [/\bsettings?|\bnotif|\bstatus/i, 'Settings: the gear at the bottom left; status: your picture beside it.'],
     ],
   },

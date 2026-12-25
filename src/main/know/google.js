@@ -64,6 +64,7 @@ const programs = [
       [/\bpdf\b|\bcsv\b|\bexport|\bdownload/i, 'Other format: press File, press Download, press PDF, Excel or CSV. It lands in Downloads.'],
       [/\bshare\b|\baccess\b|\bpermission/i, 'Sharing: press Share, the address, enter, the role. Confirm before Send, and before "Anyone with the link".'],
       [/\bother (?:sheet|file)|\bimport/i, 'From another file: =IMPORTRANGE("address","Sheet1!A:C"), then press Allow access in the cell. A CSV: File, Import, Upload.'],
+      [/\bversions?\b|\bhistory\b|\brestore\b/i, 'Who changed a cell: right-click it, press Show edit history. The whole file: ctrl+alt+shift+h; restoring replaces what is there: confirm.'],
       [/\bprotect|\block\b/i, 'Protect: select, alt+/, type "protect", Set permissions, choose who may edit.'],
       [/\breplace\b|\bfind all\b/i, 'Replace: ctrl+h, `set Find: ...`, `set Replace with: ...`, press Replace all.'],
       [/\bwrap|\bmerge|\bborders?\b|\bcolumn width|\bfit\b/i, 'Wrap, merge and borders: alt+/ and the name. Fit a column: right-click its letter, Resize column, Fit to data.'],
@@ -118,7 +119,7 @@ const programs = [
       [/\bundo|\bunsend|\brecall/i, 'Unsend: only Undo at the bottom left in the first seconds.'],
       [/\battach/i, 'Attachment: press Attach files, type the full path, enter. Over 25 MB it becomes a Drive link.'],
       [/\bunsubscribe|\bnewsletters?|\bspam/i, 'Newsletters: press More on the left, press Manage subscriptions: all of them with Unsubscribe next to each. That one is Gmail’s own and safe; links inside spam are not. Confirm first.'],
-      [/\bmark\b|\bas (?:un)?read\b|\barchive\b|\bdelete\b|\ball (?:the |my )?(?:e-?mails?|messages)/i, 'Many at once: search, tick the box on top, "Select all conversations that match". Archiving is safe; deleting needs a confirm.'],
+      [/\bmark\b|\bas (?:un)?read\b|\barchive\b|\bdelete\b|\ball (?:the |my )?(?:e-?mails?|messages)/i, 'Many at once: search (older_than:1y, from:NAME), tick the box on top, "Select all conversations that match". Archiving is safe; deleting needs a confirm.'],
     ],
   },
   {

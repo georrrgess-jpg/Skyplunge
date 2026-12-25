@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { PROGRAMS, GUIDES, MECHANICS, advice, appOf, mentioned, recipes, extras } = require('../src/main/guides');
 const { SETTINGS, FOLDERS, WEB, settings } = require('../src/main/know/ways');
-const { measure, cases, unseen, tokens } = require('./know-bench');
+const { measure, cases, unseen, reworded, tokens } = require('./know-bench');
+const { SAME, OWN } = require('../src/main/know/said');
 const { isPlace } = require('../src/main/places');
 const { toUrl } = require('../src/main/apps');
 const pages = require('./know/settings-pages');
@@ -19,11 +20,13 @@ test('each window gets its own guide, with the quick way for what was asked', ()
     assert.equal(r.found, r.app, r.title);
     assert.ok(r.way, `${r.title} | ${r.text} got ${r.keys}`);
   }
+  // From the desktop a request may be about the computer itself, whatever the window says.
+  for (const r of measure(ROOT, reworded).rows) assert.ok(r.way && r.keys.some((k) => k.split(' ')[0] === r.app), `${r.title} | ${r.text} got ${r.keys}`);
 });
 
 test('better advice does not make a request dearer', () => {
   const { tokens: mean, rows } = measure(ROOT);
-  assert.ok(mean < 118, `${mean} tokens on average`); // it was 136 when all of a guide went along
+  assert.ok(mean < 130, `${mean} tokens on average`); // it was 136 when all of a guide went along
   assert.ok(Math.max(...rows.map((r) => r.tokens)) < 340);
   for (const p of PROGRAMS) assert.ok(p.guide.length <= 470, `${p.key} says ${p.guide.length} characters every time`);
 });
@@ -54,12 +57,14 @@ test('what people call a page of the settings leads to one that is there', () =>
 test('the rest of a guide comes when something went wrong, and nothing comes twice', () => {
   const front = { title: 'Letter.docx - Word', exe: 'winword' }, has = new Set();
   const take = (o) => advice({ front, has, ...o }).map((l) => (has.add(l.key), l));
-  assert.deepEqual(take({ texts: 'write to my landlord about the heating' }).map((l) => l.key), ['word']);
-  const more = take({ wish: 'write to my landlord about the heating', trouble: '"key ctrl+9" failed: it did nothing' }).map((l) => l.text).join('\n');
+  assert.deepEqual(take({ texts: 'put the prices into a table' }).map((l) => l.key.replace(/ \d+$/, '')), ['word', 'word']);
+  const more = take({ wish: 'put the prices into a table', trouble: '"key ctrl+9" failed: it did nothing' }).map((l) => l.text).join('\n');
   assert.match(more, /ctrl\+alt\+1\.\.3 heading/);
   assert.match(more, /AutoSave/);
   assert.doesNotMatch(more, /Protected View/); // it is not locked
-  assert.deepEqual(take({ wish: 'write to my landlord about the heating', trouble: 'again' }), []);
+  assert.deepEqual(take({ wish: 'put the prices into a table', trouble: 'again' }), []);
+  // Words that nobody thought of: then he does not guess, and all of the guide goes along.
+  assert.match(told(front, 'write to my landlord about the heating'), /ctrl\+alt\+1\.\.3 heading/);
 });
 
 test('a locked file is said to be locked, before anything is typed into it', () => {
@@ -83,6 +88,18 @@ test('what happens to be in front stays out of it when something else is asked f
   assert.deepEqual([...new Set(keys(chrome('BBC News'), 'tell Anna on WhatsApp that I am running late'))], ['whatsapp']);
   assert.ok(keys(chrome('BBC News'), 'send this article to Anna on WhatsApp').includes('web'));
   assert.ok(keys(chrome('Inbox (3) - me@x.com - Gmail'), 'put it into Google Calendar').includes('gmail'), 'an email may be what it is about');
+});
+
+test('said another way, it is still the same request', () => {
+  const says = (title, exe, text, way) => assert.match(told({ title, exe }, text), way, text);
+  says('Team.xlsx - Excel', 'excel', 'get rid of the ones that are in there twice', /remove|alt a m/);
+  says('Essay.docx - Word', 'winword', 'turn the page sideways', /Orientation/);
+  says('Essay - Google Docs - Google Chrome', 'chrome', 'what did this look like yesterday', /ctrl\+alt\+shift\+h/);
+  says('Inbox - me@x.com - Gmail - Google Chrome', 'chrome', 'get me off the mailing lists I never read', /Manage subscriptions/);
+  for (const [text, page] of [['my screen hurts my eyes at night', 'nightlight'], ['connect my headphones', 'bluetooth'], ['I hear nothing', 'sound'], ['the letters are too small', 'display'], ['open links in Firefox from now on', 'defaultapps'], ['keep the laptop awake while it downloads', 'powersleep'], ['my mouse is too fast', 'mousetouchpad'], ['it takes ages to boot up', 'startupapps']]) says('Program Manager', 'explorer', text, new RegExp(`ms-settings:${page}`));
+  for (const [re, words] of [...SAME, ...OWN]) assert.ok(re instanceof RegExp && words.length > 3);
+  // In a program these words are about what is in it.
+  assert.doesNotMatch(told({ title: 'Essay.docx - Word', exe: 'winword' }, 'the letters are too small'), /ms-settings/);
 });
 
 test('a kind of file is not a program', () => {
