@@ -65,8 +65,8 @@
       <p class="lead">How I hear you, how I answer, and when I stop listening.</p>
       <div class="card">
         <label class="line"><span>Microphone<small>The one you speak into. A headset hears you best.</small></span><select class="input" id="micId"></select></label>
-        <div class="line"><span>How I answer<small id="voiceHelp"></small></span>
-          <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
+        <div class="line" data-find="voice off mute silent quiet speak aloud text"><span>How I answer<small id="voiceHelp"></small></span>
+          <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Text</button></div></div>
         <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Otherwise I say the first sentences and show the rest, which costs less. Say “go on” and I read on.</small></span><input type="checkbox" class="switch" id="readAll"></label>
         <div class="line" data-find="listen words transcribe cost cheap money microphone"><span>How I write down what you say<small id="listeningHelp"></small></span>
           <div class="seg" id="listening" role="radiogroup" aria-label="How I write down what you say"><button data-v="thrifty">Thrifty</button><button data-v="live">Live words</button></div></div>

@@ -228,6 +228,9 @@ test('the search of the settings takes what is typed: no handler for keys gives 
 });
 
 test('the welcome is three steps: the key, how to talk to him, a first try', () => {
+  // The three ways he answers are called the same in the welcome and in the settings.
+  const ways = [.../id="voice".*?<\/div>/.exec(fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8'))[0].matchAll(/data-v="(\w+)">([^<]+)/g)].map((m) => [m[1], m[2]]);
+  for (const [v, word] of ways) assert.ok(fs.readFileSync(path.join(__dirname, '../src/renderer/home/welcome.js'), 'utf8').includes(`['${v}', '${word}']`), word);
   const js = read('home/welcome.js');
   assert.match(js, /const STEPS = \[key, talking, tryOut\];/);
   for (const need of ['Hi, I’m Bob.', 'I ask before I send, buy or delete anything', 'creditPage', 'keysPage', '“Hey Bob”', 'Esc+Esc', 'How I answer']) assert.ok(js.includes(need), `${need} is still told`);
