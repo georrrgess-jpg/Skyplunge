@@ -188,8 +188,13 @@ module.exports = (ctx) => {
       // "From now on use metric units" is about everything, so it belongs to the memory. "Next time" is about this.
       if (/^(?:from now on|in (?:the )?future|for the future)\b|(?:from now on|in (?:the )?future)$/i.test(text) && !LEANS.test(told.text)) return null;
       const { ask } = was.fixed || was;
-      if (pointsBack(ask) || (!told.text && !told.learn)) return null;
+      if (pointsBack(ask) || (!told.text && !told.learn && !told.right)) return null;
       return does(() => {
+        // "Do it like this every time": what he has just done is the way.
+        if (told.right) {
+          const entries = was.entries || [], right = steps(was, '');
+          return learn({ ask, said: 'do it this way every time', did: [], route: right, sure: whole(entries, ask) }) ? 'Got it. I’ll do it the same way every time.' : 'That is something I don’t keep, but I’ll mind it for now.';
+        }
         if (told.learn) {
           const known = book.list.find((l) => same(l.ask, ask));
           return known ? 'I have. Next time I’ll do it that way from the start.' : learn({ ask, said: '', did: steps(was, '') }) ? 'Okay, I’ll do that differently next time. Tell me how you want it, and I’ll remember that too.' : 'Tell me how you want it, and I’ll remember it.';
