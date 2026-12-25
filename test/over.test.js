@@ -160,8 +160,8 @@ test('“show me” is all of it when somebody here has something to show', asyn
   const b = await room(t);
   let shown = 0;
   b.talk.use({ order: 1, match: (text) => (/^show me\W*$/i.test(text) ? { care: 'soon', run: async () => (shown++, { answer: 'There it is.' }) } : null) });
-  b.say('Show me', { quiet: 2300 });
-  await sleep(400);
+  b.say('Show me'); // a short breath: he waits for more, and none comes
+  await sleep(1900);
   b.say('Show me.', { quiet: 700 });
   await b.idle();
   assert.equal(shown, 2);
