@@ -62,6 +62,7 @@ const SUM_UP = re(`(?:summari[sz]e|sum up|go over|what's in|tell me what's in|gi
 const HOW_MANY = re(`how many (?:new |unread )?${MAIL} (?:do i have|have i got|are there)(?: (?:unread|in my inbox))*|(?:what's my )?unread count`);
 const HOW_MANY_CAME = re(`how many (?:new )?${MAIL} (?:did i (?:get|receive)|have i (?:got|gotten|received)|came in|do i have|are there)(?: (today|yesterday|this morning))`);
 const ABOUT_IT = re(`(?:(?:find|show|look for|search for|read|open)(?: me)? (?:the |that |my )?|(?:do i have |have i got |is there |are there )?any )(?:last |latest )?${MAIL}(?: from ${NAME})? (?:about|on|regarding|with|mentioning) (?:the |my |our )?(.{2,50})`);
+const SEARCH = re(`(?:search|look (?:in|through)|check|go through) my (?:inbox|${MAIL}) for (?!.*\\b(?:from|to|by)\\b)(?:the |my |an? |any(?:thing)? (?:about |on )?)?(.{3,40})`);
 const FIND_FROM = re(`(?:find|show|look for)(?: me)? (?:the |that |my )?(?:last |latest )?${MAIL} from ${NAME}`);
 const CAME = re(`(?:what|which|any) ${MAIL} (?:(?:have )?(?:come|came|arrived|gotten|got)(?: in)?|(?:did|have) i (?:get|got|gotten|receive|received))(?: (?:in|since))?(?: (today|this morning|yesterday))?`);
 const SAID = re(`what (?:did|does) ${NAME} (?:say|write|want|need|ask|ask for)(?: from me)?(?: (?:in|by) (?:her|his|their|the|that) (?:last |latest )?${MAIL}| by ${MAIL})?(?: (?:about|on) (?:the |my )?(.{2,40}))?`);
@@ -201,6 +202,8 @@ class Skill {
     if (m && (/mail|write|by /.test(t) || !m[2])) return () => this.saidBy(m[1], m[2], !/mail|write|by /.test(t));
     m = CAME.exec(t);
     if (m) return () => this.newMail('', { since: span(m[1] === 'yesterday' ? 'yesterday' : 'today', this.now()).from });
+    m = SEARCH.exec(t);
+    if (m) return () => this.found({ words: m[1] });
     m = FIND_FROM.exec(t);
     if (m) return () => this.found({ from: m[1] }, /^read/.test(t));
     m = WAS_IT.exec(t);

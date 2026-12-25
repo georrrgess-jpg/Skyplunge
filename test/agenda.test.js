@@ -109,6 +109,7 @@ const ASKED = {
   'is there a gap between my meetings today': 'Today, between 9 AM and 6 PM, you’re free from 9:15 AM to 10 AM, from 11 AM to 3 PM and from 5 PM.', 'am I free for dinner tomorrow': 'Not the whole time. Tomorrow you have Gym from 6 PM to 7 PM.', 'am I free for lunch on Friday': 'Yes, you’re free Friday from 12 PM to 1 PM.',
   'is tomorrow busy': 'Fairly busy: three things tomorrow, an hour and 45 minutes in all.', 'do I have back to back meetings today': 'No, there is a break after each one today.', "what's coming up this afternoon": 'This afternoon: 3 PM Dentist, at 12 King Street and 4 PM Client visit, at Acme.',
   "what's the address of the dentist": 'Dentist is at 12 King Street, today at 3 PM.', "what's the address of the White House": null,
+  'what do I have at 3': 'Dentist, 3 PM to 3:45 PM, at 12 King Street.', 'who am I meeting at 10:30': 'Budget review, 10 AM to 11 AM, in Room 4. Call with Dana, 10:30 AM to 11 AM, with Dana Fox.', 'do I have anything at 1 tomorrow': 'Nothing tomorrow at 1 PM.', "what's at the top": null, "what's at 100 Main Street": null,
   'what is on the 31st': 'Thursday, December 31: 12 PM Lunch with Sam.', 'is the dentist on my calendar': 'Yes, today at 3 PM, at 12 King Street.', 'is dinner on my calendar': 'No, I see nothing like that on your calendar in the next two months.', 'do I have the gym today': 'No, not today: Gym is tomorrow at 6 PM.', "when is Priya's one on one": 'Tomorrow at 2 PM: One on one with Priya.',
   'anything on my calendar tomorrow morning': 'Tomorrow morning: 9 AM Standup.', "what's the best time to plant tomatoes": null, 'do I have a dog today': null,
   'am I free tomorrow after 2': 'Not the whole time. Tomorrow you have One on one with Priya from 2 PM to 2:30 PM and Gym from 6 PM to 7 PM.', 'am I free before 9 tomorrow': 'Yes, you’re free tomorrow from 8 AM to 9 AM.', 'is there a conflict on Friday': 'No, nothing overlaps on Friday.', 'is there a conflict in this file': null,
@@ -240,6 +241,7 @@ test('a meeting is made shorter or longer, put in the first free hour, or into a
   assert.match(await w.say('schedule a meeting for Friday at 3 with Sam'), /^Meeting with Sam is on your calendar for Friday, 3 PM to 4 PM/);
   assert.match(await w.say('book coffee for next Tuesday at 10'), /^Coffee is on your calendar for Tuesday, December 29, 10 AM to 11 AM/);
   assert.equal(await w.say('book a flight to Rome for Friday at 9'), null);
+  assert.equal(await w.say('schedule a call with Olga tomorrow after 3'), null, 'when exactly is not for a rule to say');
   assert.match(await w.say("add dinner at Luigi's on Friday at 7"), /^Dinner is on your calendar for Friday, 7 PM to 8 PM/);
 });
 
@@ -249,6 +251,7 @@ test('who wrote: the people by name, and the rest in a word', async (t) => {
   assert.match(await w.say('read the first one'), /^Dana Fox/);
   assert.equal(await w.say('who wrote to me yesterday'), 'Priya Rao, “Contract draft”. 1 more is no personal mail. Say “read the first one” to hear it.');
   assert.match(await w.say('did Sam answer about lunch'), /^Sam Ortiz, today .* about “Lunch”\. See you at noon!/);
+  assert.match(await w.say('search my inbox for the contract'), /^One mail about “contract”/);
   assert.match(await w.say('how many mails did I get today'), /^Three today, two from people: Dana Fox and Sam Ortiz\.$/);
   assert.match(await w.say('summarize my inbox'), /^3 unread, 1 of them from a person: Dana Fox\. 2 mails wait for your answer\./);
   assert.match(await w.say('does anyone need something from me'), /^2 mails wait for your answer/);
