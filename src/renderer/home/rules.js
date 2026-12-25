@@ -1,5 +1,5 @@
-// "When this, do that": each rule as a sentence and as a picture of what starts it and what follows, what it would
-// do with files that are there, its switch, and below them all that the rules have done, with a way back.
+// "When this, do that": each rule read from top to bottom, what starts it and then what follows, what it would do
+// with files that are there, its switch, and below them all that the rules have done, with a way back.
 // Names of files and what stands in them are somebody else's words, so they only ever go in as text.
 import { ICONS } from '../icons.js';
 
@@ -15,8 +15,8 @@ const IDEAS = [
   ['camera', 'When a screenshot lands on my Desktop, move it to a folder for this month in Pictures'],
   ['bell', 'When I open Zoom, pause the music'],
 ];
-const SIGN = { file: 'folder', app: 'window', mail: 'mail', rename: 'text', move: 'folder', copy: 'copy', row: 'layout', open: 'open', tell: 'bell', do: 'spark' };
-const STATE = { going: 'Under way', done: 'Done', waiting: 'Waits until it is free', asking: 'Waits for your yes', held: 'Held back', failed: 'Did not work', undone: 'Taken back', partly: 'Partly taken back', skipped: 'Left alone' };
+const SIGN = { file: 'page', app: 'window', mail: 'mail', rename: 'text', move: 'folder', copy: 'copy', row: 'layout', open: 'open', tell: 'bell', do: 'spark' };
+const STATE = { going: 'Under way', done: 'Done', waiting: 'Waits until it is free', asking: 'Waits for your yes', held: 'Held back', failed: 'Didn’t work', undone: 'Taken back', partly: 'Partly taken back', skipped: 'Left alone' };
 const FEW = 12; // runs, until more are asked for
 const PLACES = { dir: 'Folder to watch', named: 'Only when the name contains', about: 'Only when it is about', from: 'From', app: 'Program' };
 const HINT = { rename: 'New name', move: 'Move to', copy: 'Copy to', row: 'Row in a sheet', open: 'Open', tell: 'Tell me', do: 'Then do' };
@@ -25,7 +25,7 @@ const HINT = { rename: 'New name', move: 'Move to', copy: 'Copy to', row: 'Row i
 const written = (s) => (s.act === 'row' ? `${s.file}: ${s.cells.map((c) => (c.head ? `${c.head}=${c.value}` : c.value)).join(' | ')}` : s.act === 'open' ? s.what : s.to ?? s.text);
 
 export async function mount(el, { call, on, ui }) {
-  const { h, head, group, row, button, toggle, labelled, say } = ui, sign = (name) => ui.icon(...(ICONS[name] || ICONS.link));
+  const { h, head, group, row, button, toggle, labelled, say, keyed } = ui, sign = (name) => ui.icon(...(ICONS[name] || ICONS.link));
   let state = await call('view'), editing = null, all = false;
   const attempt = async (fn, done) => {
     try {
@@ -48,9 +48,8 @@ export async function mount(el, { call, on, ui }) {
   const ask = h('div', { class: 'ru-ask' }, h('div', { class: 'bar' }, wish, button('Make a rule', () => tell(wish.value), 'flow')), h('p', { class: 'note' }, 'I show you a test run first. Nothing happens until you switch it on.'));
 
   // --- one rule -------------------------------------------------------------------------------------
-  const flow = (r) => h('div', { class: 'ru-flow' }, h('small', {}, 'When this'), h('div', { class: 'ru-when' }, sign(SIGN[r.type]), h('span', {}, r.when)),
-    h('div', { class: 'ru-tie', 'aria-hidden': 'true' }), h('small', {}, 'Do that'),
-    h('ol', { class: 'ru-steps' }, ...r.steps.map((s) => h('li', { class: 'ru-step' }, sign(SIGN[s.act]), h('span', {}, s.text)))));
+  const part = (name, text, first) => h('li', {}, h('span', { class: 'ru-sign', 'aria-hidden': 'true' }, sign(name)), h('span', {}, first && h('small', {}, first), text));
+  const flow = (r) => h('ol', { class: 'ru-flow' }, part(SIGN[r.type], r.when, 'When this'), ...r.steps.map((s, i) => part(SIGN[s.act], s.text, i === 0 && 'Do that')));
 
   function shown(x) {
     if (x.problem) return h('div', { class: 'ru-case' }, h('p', {}, x.name), h('p', { class: 'note bad' }, `${x.problem.charAt(0).toUpperCase()}${x.problem.slice(1)}.`));
@@ -59,14 +58,14 @@ export async function mount(el, { call, on, ui }) {
       h('p', { class: 'ru-names' }, h(renamed ? 's' : 'b', {}, x.name), renamed && sign('next'), renamed && h('b', {}, x.to)),
       x.folder && h('p', { class: 'ru-into' }, 'Moves to ', h('b', {}, x.folder)),
       ...x.copies.map((c) => h('p', { class: 'ru-into' }, 'Copy in ', h('b', {}, c))),
-      ...x.rows.map((r) => h('div', { class: 'ru-sheet' }, h('p', { class: 'ru-into' }, 'Row in ', h('b', {}, r.sheet), r.there ? '' : ', a new sheet'), h('table', {},
+      ...x.rows.map((r) => h('div', { class: 'ru-sheet' }, h('p', { class: 'ru-into' }, 'Row in ', h('b', {}, r.sheet), r.there ? '' : ', a new sheet'), h('table', { class: 'table' },
         r.cells.some((c) => c.head) && h('tr', {}, ...r.cells.map((c) => h('th', {}, c.head))), h('tr', {}, ...r.cells.map((c) => h('td', {}, c.value)))))),
       ...x.others.map((o) => h('p', { class: 'ru-into' }, o)));
   }
   function tried(r) {
     const t = r.test;
     if (!t) return null;
-    if (t.busy) return h('section', { class: 'ru-test', 'aria-busy': 'true' }, h('header', {}, h('b', {}, 'Test run'), 'Looking at what is there already'));
+    if (t.busy) return h('section', { class: 'ru-test', 'aria-busy': 'true' }, h('header', {}, h('b', {}, 'Test run'), 'Trying it on what is there already'), ui.bones(1));
     const n = t.examples.length;
     return h('section', { class: 'ru-test' }, h('header', {}, h('b', {}, 'Test run'), n ? 'What would happen. Nothing was touched.' : `${t.why.replace(/\.$/, '')}. I’ll show you the first one and wait for your yes.`), ...t.examples.map(shown));
   }
@@ -82,42 +81,48 @@ export async function mount(el, { call, on, ui }) {
     const does = r.steps.map((s, i) => labelled(HINT[s.act], (steps[i] = h('input', { class: 'input', maxlength: '300', value: written(s) }))));
     const save = async () => {
       const data = { id: r.id, name: name.value, trigger: Object.fromEntries(Object.entries(trigger).map(([k, x]) => [k, x.value])), steps: steps.map((x) => x.value) };
-      if (await attempt(() => call('edit', data), 'Saved. Have a look at the test run, then switch it on.')) (editing = null), draw();
+      if (await attempt(() => call('edit', data), 'Saved. Check the test run, then switch it on.')) (editing = null), draw();
     };
     return h('div', { class: 'ru-edit' }, labelled('Name', name), ...fields, ...does,
       h('p', { class: 'note' }, 'Words in braces are filled in each time: {name}, {date}, {year}, {month}, {vendor}, {amount}, {number}.'),
-      h('div', { class: 'ru-foot' }, button('Save and test', save, 'main'), button('Cancel', () => ((editing = null), draw()), 'quiet')));
+      ui.acts({ quiet: button('Cancel', () => ((editing = null), draw()), 'quiet'), main: button('Save and test', save, 'main') }));
   }
 
   function card(r) {
     const flip = toggle(r.on, `Switch ${r.name} ${r.on ? 'off' : 'on'}`, async (v) => {
       if (!(await attempt(() => call('switch', { id: r.id, on: v })))) throw new Error(''); // the switch goes back
     });
-    const foot = h('div', { class: 'ru-foot' }, !r.on && (r.test?.examples?.length || r.why) && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'), button('Test run', () => attempt(() => call('test', r.id))), button('Edit', () => ((editing = r.id), draw())),
-      ui.sure('Delete', 'What it has done stays as it is.', 'Delete the rule', () => attempt(() => call('remove', r.id), 'Deleted.'), { kind: 'quiet' }));
+    const foot = ui.acts({
+      away: ui.sure('Delete', 'What it has done stays as it is.', 'Delete the rule', () => attempt(() => call('remove', r.id), 'Deleted.'), { kind: 'quiet' }),
+      quiet: keyed('F2', button('Edit', () => ((editing = r.id), draw()), 'quiet')), other: button('Test run', () => attempt(() => call('test', r.id))),
+      main: !r.on && (r.test?.examples?.length || r.why) && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'),
+    });
     return h('article', { class: `ru${r.on ? '' : ' off'}`, 'aria-label': r.sentence },
-      h('div', { class: 'ru-top' }, h('h2', {}, r.name), h('span', { class: `tag${r.on ? ' good' : r.why ? ' bad' : ''}` }, r.on ? 'On' : r.why ? 'Paused' : 'Off'), flip),
+      h('div', { class: 'ru-top' }, h('h2', {}, r.name), r.why && h('span', { class: 'tag bad' }, 'Paused'), flip),
       r.why && h('p', { class: 'note bad' }, `${r.why}.`), flow(r),
-      r.reads.length > 0 && h('p', { class: 'note', style: 'margin-top: 10px' }, `To find the ${r.reads.join(', ').replace(/, ([^,]+)$/, ' and $1')}, the text of a file that fits goes to OpenAI unless I can read it off here for certain.`),
+      r.reads.length > 0 && h('p', { class: 'note' }, `To find the ${r.reads.join(', ').replace(/, ([^,]+)$/, ' and $1')}, the text of a file that fits goes to OpenAI unless I can read it off here for certain.`),
       editing === r.id ? editor(r) : tried(r), editing !== r.id && foot);
   }
 
   // --- what they have done --------------------------------------------------------------------------
   function done(r) {
     const s = r.shown, renamed = s.to && s.to !== s.name, what = [r.name, ui.ago(r.at), s.folder && `in ${s.folder}`, ...s.rows.map((x) => `row in ${x.sheet}`), ...s.others].filter(Boolean).join(' · ');
-    const acts = r.state === 'asking' ? [button('Do it', () => attempt(() => call('answer', { id: r.id, yes: true })), 'main'), button('No', () => attempt(() => call('answer', { id: r.id, yes: false })), 'quiet')]
+    const acts = r.state === 'asking' ? [button('No', () => attempt(() => call('answer', { id: r.id, yes: false })), 'quiet'), keyed('Enter', button('Do it', () => attempt(() => call('answer', { id: r.id, yes: true }))))]
       : [r.state === 'failed' && button('Try again', () => attempt(() => call('retry', r.id))), r.undo && button('Undo', () => attempt(() => call('undo', r.id), 'Done.'))];
     const quiet = r.state === 'failed' || r.state === 'partly' ? ' bad' : '';
-    return row({ mark: sign(r.state === 'done' ? 'check' : r.state === 'undone' ? 'undo' : r.state === 'failed' ? 'bell' : 'clock'), title: renamed ? h('span', { class: 'ru-names' }, h('s', {}, s.name), sign('next'), h('b', {}, s.to)) : s.name, sub: [h('div', {}, what), r.why && h('div', { class: r.state === 'failed' ? 'ru-why' : '' }, `${r.why}.`)].filter(Boolean), acts: [r.state !== 'done' && h('span', { class: `tag${quiet}` }, STATE[r.state] || r.state), ...acts].filter(Boolean) });
+    return row({ mark: sign(r.state === 'done' ? 'check' : r.state === 'undone' ? 'undo' : r.state === 'failed' ? 'warn' : 'clock'), title: renamed ? h('span', { class: 'ru-names' }, h('s', {}, s.name), sign('next'), h('b', {}, s.to)) : s.name, sub: [h('div', {}, what), r.why && h('div', { class: r.state === 'failed' ? 'ru-why' : '' }, `${r.why}.`)].filter(Boolean), acts: [r.state !== 'done' && h('span', { class: `tag${quiet}` }, STATE[r.state] || r.state), ...acts].filter(Boolean) });
   }
 
   function draw() {
     const { rules, runs } = state, waits = runs.filter((r) => r.state === 'asking'), past = runs.filter((r) => r.state !== 'asking');
+    const waiting = group('Needs you', ...waits.map(done)), did = group('What they have done', ...(all ? past : past.slice(0, FEW)).map(done));
+    ui.rows(waiting.lastChild, ':scope > .row');
+    ui.rows(did.lastChild, ':scope > .row');
     list.replaceChildren(...[
-      waits.length > 0 && group('Waiting for you', ...waits.map(done)),
+      waits.length > 0 && waiting,
       ...rules.map(card),
       !rules.length && h('section', { class: 'group' }, h('h2', {}, 'Three to start with'), h('div', { class: 'says ru-ideas' }, ...IDEAS.map(([mark, text]) => say(sign(mark), text, () => tell(text))))),
-      past.length > 0 && group('What they have done', ...(all ? past : past.slice(0, FEW)).map(done), !all && past.length > FEW && h('div', { class: 'ru-more' }, button(`${past.length - FEW} more`, () => ((all = true), draw()), 'quiet'))),
+      past.length > 0 && did, !all && past.length > FEW && h('div', { class: 'ru-more' }, button(`Show ${past.length - FEW} more`, () => ((all = true), draw()), 'quiet')),
       ui.notes('Good to know', [
         [sign('mic'), 'Change it by talking', '“Make it only for PDFs”, “take the last step out”, “pause all my rules”, “what did the invoice rule do today?”'],
         [sign('undo'), 'Always a way back', 'I never write over a file, and every run can be undone here. A new rule stays off until you switch it on.'],

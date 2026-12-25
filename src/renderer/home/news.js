@@ -17,20 +17,20 @@ export async function mount(el, { call, on, ui, go }) {
   };
 
   const state = h('div', {}), far = ui.meter('How much has arrived');
-  const daily = toggle(v.on, 'Look for a newer version once a day', async (on_) => {
+  const daily = toggle(v.on, 'Check for updates once a day', async (on_) => {
     const r = await window.bobApi.invoke('settings:set', { updates: on_ });
     if (r?.error) throw new Error(r.error);
   });
   function words() {
     if (v.doing === 'loading') return ['Fetching the new version', `${Math.round(v.part * 100)} %. You can go on working.`];
     if (v.doing === 'starting') return ['Starting the update', 'I close for a moment and come back as the new one.'];
-    if (v.newer) return [`Bob ${v.newer.version} is there`, v.trouble || 'I fetch it, check that it is the real one, and start it. It takes about a minute, and I keep everything I know.'];
-    if (v.looking) return [`You have Bob ${v.version}`, 'Looking for a newer one.'];
-    return [`You have Bob ${v.version}`, v.looked ? `The newest there is. Looked ${ago(v.looked).replace(/^(\w)/, (c) => c.toLowerCase())}.` : 'I haven’t looked for a newer one yet.'];
+    if (v.newer) return [`Bob ${v.newer.version} is ready to install`, v.trouble || 'It takes about a minute, and I keep everything I know.'];
+    if (v.looking) return [`You have Bob ${v.version}`, 'Checking for a newer one.'];
+    return [`You have Bob ${v.version}`, v.looked ? `This is the newest version. Checked ${ago(v.looked).replace(/^(\w)/, (c) => c.toLowerCase())}.` : 'I haven’t checked for a newer one yet.'];
   }
   function draw() {
     const [title, sub] = words(), busy = v.looking || !!v.doing;
-    const look = button(v.looking ? 'Looking' : 'Look now', () => attempt('check')), get = button(v.trouble ? 'Try again' : 'Update now', () => attempt('install'), 'main');
+    const look = button(v.looking ? 'Checking' : 'Check for updates', () => attempt('check')), get = button(v.trouble ? 'Try again' : 'Update now', () => attempt('install'), 'main');
     look.disabled = get.disabled = busy;
     far.set(v.part);
     state.replaceChildren(row({ mark: sign(v.newer ? 'gift' : 'check'), title, sub, acts: v.newer ? [!v.doing && button('Release page', () => call('page'), 'quiet'), get].filter(Boolean) : [look] }));
@@ -48,9 +48,9 @@ export async function mount(el, { call, on, ui, go }) {
   const shown = NEWS.filter((x) => !x.page || pages.includes(x.page));
   el.append(
     ui.head('What’s new', `What came with Bob ${v.version.replace(/\.0$/, '')}, and whether there is a newer version.`),
-    group('', state, row({ mark: sign('clock'), title: 'Look by myself once a day', sub: 'I ask GitHub which version is the newest, and send nothing about you.', acts: [daily] })),
+    group('', state, row({ mark: sign('calendar'), title: 'Check for updates once a day', sub: 'I ask GitHub which version is the newest, and send nothing about you.', acts: [daily] })),
     h('section', { class: 'group' }, h('h2', {}, 'New in this version'), h('div', { class: 'tiles news' }, ...shown.filter((x) => !x.small).map(card))),
-    ui.notes('And better than before', shown.filter((x) => x.small).map((x) => [sign(x.icon), x.title, x.text])));
+    ui.notes('Also better', shown.filter((x) => x.small).map((x) => [sign(x.icon), x.title, x.text])));
   draw();
   on((next) => next?.version && ((v = next), draw()));
   if (v.fresh) call('away'); // it has been read now

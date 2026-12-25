@@ -4,24 +4,30 @@
 .rw + .rw { border-top: 1px solid var(--line); }
 .rw > time { font-size: var(--t-2); font-variant-numeric: tabular-nums; color: var(--dust); white-space: nowrap; }
 .rw .grow { min-width: 0; }
-.rw-title { display: block; max-width: 100%; padding: 0; background: none; text-align: left; font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.006em; line-height: 20px; overflow-wrap: anywhere; user-select: text; }
+.rw-title { display: block; max-width: 100%; padding: 0; background: none; text-align: left; font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.006em; line-height: var(--lh); overflow-wrap: anywhere; user-select: text; }
 button.rw-title { cursor: pointer; }
 button.rw-title::after { content: ''; position: absolute; inset: 0 -12px; border-radius: var(--r-2); transition: background 0.12s; }
 button.rw-title:hover::after { background: var(--fill); }
 button.rw-title:focus-visible { outline: none; }
-button.rw-title:focus-visible::after { box-shadow: 0 0 0 2px var(--area); }
-.rw-title mark, .rw-sub mark { margin: 0; padding: 0; background: none; color: var(--area); }
-.rw-sub { margin-top: 2px; font-size: var(--t-2); line-height: 19px; color: var(--dust); overflow-wrap: anywhere; }
+button.rw-title:focus-visible::after { outline: 2px solid var(--area); outline-offset: -2px; }
+.rw:focus-visible { outline: 2px solid var(--area); outline-offset: 2px; border-radius: var(--r-1); }
+.rw-title mark, .rw-sub mark { margin: 0; padding: 0; background: none; color: var(--cream); font-weight: var(--w-3); text-decoration: underline; text-decoration-color: var(--area); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.rw-sub { margin-top: 2px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); overflow-wrap: anywhere; }
 .rw > .acts { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; font-size: var(--t-2); color: var(--dust); white-space: nowrap; }
 .rw .icon-btn { opacity: 0; transition: opacity 0.12s; }
 .rw:hover .icon-btn, .rw:focus-within .icon-btn { opacity: 1; }
 /* The one that is most likely meant */
 .rw.first { grid-template-columns: 38px minmax(0, 1fr) auto; min-height: 76px; }
-.rw.first .rw-title { font-size: var(--t-4); font-weight: var(--w-2); line-height: 24px; letter-spacing: -0.016em; }
+.rw.first .rw-title { font-size: var(--t-4); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.016em; }
 .rw.first .icon-btn { opacity: 1; }
 .rw-skip .input { margin-top: 8px; }
+.rw-hours { margin: 0 0 var(--gap-5); padding: 4px 12px 0; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.rw-hours .track { height: 64px; margin-bottom: 4px; }
+.rw-hours .col.now .track i { background: color-mix(in srgb, var(--dust) 46%, transparent); }
+.rw-hours .col.now:hover .track i { background: var(--dust); }
+.rw-hours .col.now { color: var(--dust); font-weight: var(--w); }
 .rw-more { display: flex; justify-content: center; padding: 8px 0; border-top: 1px solid var(--line); }
-.rw-list { animation: rw-in 0.18s ease-out; }
+.rw-list { animation: rw-in var(--d-quick) var(--out); }
 @keyframes rw-in { from { opacity: 0; translate: 0 4px; } }
 @media (hover: none) { .rw .icon-btn { opacity: 1; } }
 @media (max-width: 680px) {
@@ -33,4 +39,4 @@ button.rw-title:focus-visible::after { box-shadow: 0 0 0 2px var(--area); }
   .rw .icon-btn { opacity: 1; }
   .rw-long { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .rw-list { animation: none; } }
+:root.calm .rw-list { animation: none; }

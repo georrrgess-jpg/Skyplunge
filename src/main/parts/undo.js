@@ -6,7 +6,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { Journal } = require('../undo/journal');
 const { Where } = require('../undo/where');
 const { Disk } = require('../undo/disk');
-const { Back, some } = require('../undo/back');
+const { Back, some, whole } = require('../undo/back');
 const { Watch, faces, sleep } = require('../undo/watch');
 const { understand } = require('../undo/phrases');
 const { gist, restored, redone, reasons, short, list: listed, title, upper, money } = require('../undo/tell');
@@ -445,7 +445,7 @@ module.exports = (ctx) => {
         days: settings.get('keepUndo'), bytes: journal.size(),
         jobs: journal.jobs.filter(real).map((j) => ({
           id: j.id, at: j.at, text: j.text, scheduled: !!j.by, instant: j.how === 'instant', running: j === job, said: j.said || '', did: gist(j.steps, where.name.bind(where)).slice(0, 6),
-          cost: j.usd > 0 ? money(j.usd) : j.how === 'instant' || !j.turns ? 'free' : '', outcome: j.cut ? 'cut' : j.outcome || '', undone: j.undone || 0, undo: some(j), redo: !!j.undone && some(j, true),
+          cost: j.usd > 0 ? money(j.usd) : j.how === 'instant' || !j.turns ? 'free' : '', outcome: j.cut ? 'cut' : j.outcome || '', undone: j.undone || 0, undo: some(j), whole: whole(j), redo: !!j.undone && some(j, true),
         })),
       };
     },

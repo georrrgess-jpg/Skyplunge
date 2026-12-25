@@ -38,7 +38,7 @@ const GALLERY = [
 ];
 
 export async function mount(el, { call, on, ui }) {
-  const { h, icon, head, group, row, button, empty, toast } = ui;
+  const { h, icon, head, group, row, button, empty, toast, keyed } = ui;
   let v = await call('list'), stop = [];
   const act = async (name, data) => {
     try {
@@ -72,25 +72,21 @@ export async function mount(el, { call, on, ui }) {
       h('div', { class: 'under' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), h('div', { class: 'sub' }, said)), what && button('Add', () => act('add', { what }))));
   }));
 
-  const kept = h('section', { class: 'group' });
+  const yours = h('h2', {}), box = h('div', { class: 'card' }), kept = h('section', { class: 'group' }, yours, box);
+  function line(w) {
+    const r = row({ mark: sign(SIGN[w.kind]), title: w.title, sub: w.sub, acts: [
+      keyed('Delete', h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': `Delete ${w.title}`, onclick: () => {
+        ui.undone(r, `${w.title} is deleted`, () => act('restore', { id: w.id })); // gone at once, and back at a word
+        act('remove', { id: w.id });
+      } }, icon(...ICONS.bin))),
+      keyed('Enter', button(w.open ? 'Hide' : 'Show', () => act(w.open ? 'close' : 'show', { id: w.id }))),
+    ] });
+    return r;
+  }
   function keep() {
     const open = v.items.some((w) => w.open);
-    kept.replaceChildren(h('h2', {}, 'Yours', v.items.length > 0 && (open || v.hidden) && button(v.hidden ? 'Show them again' : 'Hide all', () => act('hide', { on: !v.hidden }), 'quiet')),
-      h('div', { class: 'card' }, ...(v.items.length ? v.items.map((w) => {
-        const r = row({ mark: sign(SIGN[w.kind]), title: w.title, sub: w.sub, acts: [
-          button(w.open ? 'Put away' : 'Show', () => act(w.open ? 'close' : 'show', { id: w.id })),
-          h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': `Delete ${w.title}`, onclick: async () => (await act('remove', { id: w.id }), undo(w)) }, icon(...ICONS.bin)),
-        ] });
-        if (w.look.colour) r.querySelector('.mark').style.color = w.look.colour;
-        return r;
-      }) : [empty('Nothing here yet', 'Say “make a shopping list with milk and eggs”, or add one above.')])));
-  }
-  /** Gone at once, and back at a word. */
-  function undo(w) {
-    toast(`${w.title} is deleted`);
-    const back = button('Undo', () => (act('restore', { id: w.id }), back.remove()), 'quiet');
-    kept.querySelector('h2').append(back);
-    setTimeout(() => back.remove(), 8000);
+    yours.replaceChildren('Yours', v.items.length > 0 && (open || v.hidden) ? button(v.hidden ? 'Show them again' : 'Hide all', () => act('hide', { on: !v.hidden }), 'quiet') : '');
+    ui.list(box, v.items, (w) => w.id, line, () => empty('Nothing here yet', 'Say “make a shopping list with milk and eggs”, or add one above.', { ghost: [[sign('list'), 'Shopping'], [sign('timer'), 'Pasta, 8 minutes']] }));
   }
 
   // --- the look of new ones ---
@@ -106,7 +102,7 @@ export async function mount(el, { call, on, ui }) {
   const looks = h('section', { class: 'group' }, h('h2', {}, 'How new ones look'), h('div', { class: 'card dress' }, h('div', { class: 'likeness' }, sample.card), h('div', { class: 'w sheet' }, sheet)));
 
   el.append(head('Widgets', 'Lists, clocks and notes that stay on your screen, over any program. Say it, or start one here.'),
-    group('Five good ways to use them', five), group('Put one on your screen', gallery), kept, looks);
+    group('Five to start with', five), group('All kinds', gallery), kept, looks);
   el.querySelectorAll('.group > .card:has(> .five, > .gallery)').forEach((c) => c.replaceWith(...c.children)); // these are cards themselves
   keep();
   on(async () => {

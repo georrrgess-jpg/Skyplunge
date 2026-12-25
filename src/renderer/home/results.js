@@ -7,7 +7,7 @@ import { host, words } from './words.js';
 const FEW = 4; // so many rows still stand side by side
 const ROWS = 6, FILES = 6; // before "Show all"
 const LONG = 900; // letters of a text before it is folded
-const KINDS = { web: ['globe', 'Web', '--c-web'], pc: ['window', 'Behind', '--c-pc'], think: ['keys', 'Writing', '--c-think'], hands: ['spark', 'Mouse', '--c-hands'] };
+const KINDS = { web: ['globe', 'Web'], pc: ['window', 'Behind'], think: ['text', 'Writing'], hands: ['hand', 'Mouse'] };
 const SIGN = { files: 'folder', form: 'tasks', letter: 'mail', table: 'chart' };
 
 export const cents = (usd) => (usd < 0.0005 ? 'under 0.1¢' : usd < 1 ? `${(usd * 100).toFixed(1)}¢` : `$${usd.toFixed(2)}`);
@@ -19,20 +19,19 @@ const ago = (at) => {
   return new Date().toDateString() === d.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 
-/** @param act { call, draw, tried, calm } from crew.js  @returns { el, draw(past, hidden) } */
-export function results(ui, { call, draw: redraw, tried, calm }) {
-  const { h, icon, toast } = ui, el = h('div', { class: 'rs' });
+/** @param act { call, draw, tried } from crew.js  @returns { el, draw(past, hidden) } */
+export function results(ui, { call, draw: redraw, tried }) {
+  const { h, icon, toast, button } = ui, el = h('div', { class: 'rs' });
   const whole = new Set(), made = new Map(); // shown to the end; job id -> its card
   let laid = '', first = true, last = [];
 
   const small = (sign, title, fn) => h('button', { class: 'icon-btn', title, 'aria-label': title, onclick: fn }, icon(...ICONS[sign]));
-  const key = (sign, text, fn, kind = '') => h('button', { class: `rs-key ${kind}`.trim(), onclick: fn }, sign && icon(...ICONS[sign]), text);
-  const more = (p, text, less) => key('', whole.has(p.id) ? less : text, () => {
+  const more = (p, text, less) => button(whole.has(p.id) ? less : text, () => {
     whole.has(p.id) ? whole.delete(p.id) : whole.add(p.id);
     made.delete(p.id);
     laid = '';
     draw(last);
-  }, 'more');
+  }, 'quiet rs-more');
 
   // --- by kind --------------------------------------------------------------------------
   /** Up to four things to choose from: each on a tile, the figure that matters large. */
@@ -66,7 +65,7 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
   function long(p, text, box) {
     const fold = text.length > LONG && !whole.has(p.id);
     box.classList.toggle('folded', fold);
-    return [box, text.length > LONG && more(p, 'Read it all', 'Fold it up')];
+    return [box, text.length > LONG && more(p, 'Show all of it', 'Show less')];
   }
 
   function body(p) {
@@ -84,26 +83,23 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
   function card(p) {
     const face = JSON.stringify([p.state, p.undone, p.undo, p.line, p.title]), old = made.get(p.id);
     if (old?.dataset.face === face) return old;
-    const [sign, tag, colour] = KINDS[p.kind] || KINDS.pc, failed = p.state !== 'done', { show } = p;
+    const [sign, tag] = KINDS[p.kind] || KINDS.pc, failed = p.state !== 'done', { show } = p;
     const wide = show && (show.type === 'table' || show.type === 'letter' || (show.text || '').length > 500);
-    const acts = [
-      p.ready && key('eye', 'Have a look', tried(() => call('show', p.id)), 'main'),
-      failed && key('undo', 'Try again', tried(async () => redraw(await call('again', p.id))), 'main'),
-      !failed && (p.result || show) && key('copy', 'Copy', tried(async () => (await call('copy', p.id), toast(show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
-      !failed && (show?.table || show?.text) && key('page', 'Save', tried(async () => toast(`Saved to ${await call('save', p.id)}`))),
-      p.undo && key('undo', 'Undo', tried(async () => {
+    const quiet = [
+      !failed && (p.result || show) && button('Copy', tried(async () => (await call('copy', p.id), toast(show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.'))), 'quiet'),
+      !failed && (show?.table || show?.text) && button('Save', tried(async () => toast(`Saved to ${await call('save', p.id)}`)), 'quiet'),
+      p.undo && button('Undo', tried(async () => {
         const state = await call('undo', p.id);
         toast(state.past.find((x) => x.id === p.id)?.undone || 'Taken back.');
         redraw(state);
-      })),
-    ].filter(Boolean);
+      }), 'quiet'),
+    ].filter(Boolean), other = [p.ready && button('View', tried(() => call('show', p.id))), failed && button('Try again', tried(async () => redraw(await call('again', p.id))))].filter(Boolean);
     const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
-      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'close' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, `${tag}  ·  ${time(p.ms)}${p.usd ? `  ·  ${cents(p.usd)}` : ''}`)), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
-      p.line && h('p', { class: 'rs-line' }, failed ? /work out|couldn’t|could not/i.test(p.line) ? p.line : `That did not work out. ${p.line}` : p.line),
+      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, `${tag}  ·  ${time(p.ms)}${p.usd ? `  ·  ${cents(p.usd)}` : ''}`)), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
+      p.line && h('p', { class: 'rs-line' }, failed ? /work out|couldn’t|could not/i.test(p.line) ? p.line : `That didn’t work. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
       ...body(p),
-      acts.length > 0 && h('div', { class: 'rs-acts' }, ...acts));
-    c.style.setProperty('--lane', `var(${colour})`);
+      quiet.length + other.length > 0 && ui.acts({ quiet, other }));
     c.dataset.face = face;
     c.dataset.id = p.id;
     made.set(p.id, c);
@@ -120,12 +116,10 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
       h('div', { class: 'rs-stats' }, stat(time(took), sum > took * 1.25 ? `instead of ${time(sum)} one by one` : 'in all'), usd > 0 && stat(cents(usd), 'spent')));
   }
 
-  /** A fresh result comes in with a sweep of light. */
+  /** A fresh result comes in from below, one after the other, and is said aloud where a screen reader listens. */
   function come(c, i) {
-    if (calm.matches) return;
-    c.animate([{ opacity: 0, translate: '0 22px', scale: 0.96 }, { opacity: 1, translate: '0 0', scale: 1 }], { duration: 460, delay: i * 90, easing: 'cubic-bezier(0.2, 1.1, 0.3, 1)', fill: 'backwards' });
-    c.classList.add('fresh');
-    setTimeout(() => c.classList.remove('fresh'), 2200 + i * 90);
+    ui.arrive(c, { y: 14, delay: i * 40 });
+    if (!i) ui.tell(`Ready: ${c.querySelector('h3').textContent}`);
   }
 
   /** @param past the latest first  @param busy groups of which something still goes on: those are told when all is done */

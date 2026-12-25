@@ -7,13 +7,15 @@ import { Bob } from '../bob.js';
 import { cents, results, time } from './results.js';
 
 const KIND = {
-  web: { name: 'On the web', tag: 'Web', icon: 'globe', act: 'search', colour: '--c-web' },
-  pc: { name: 'Behind your windows', tag: 'Behind', icon: 'window', act: 'windows', colour: '--c-pc' },
-  think: { name: 'Writing and thinking', tag: 'Writing', icon: 'keys', act: 'write', colour: '--c-think' },
-  hands: { name: 'With the mouse', tag: 'Mouse', icon: 'spark', act: '', colour: '--c-hands' },
+  web: { name: 'On the web', tag: 'Web', icon: 'globe', act: 'search' },
+  pc: { name: 'Behind your windows', tag: 'Behind', icon: 'window', act: 'windows' },
+  think: { name: 'Writing and thinking', tag: 'Writing', icon: 'text', act: 'write' },
+  hands: { name: 'With the mouse', tag: 'Mouse', icon: 'hand', act: '' },
 };
 const PROGRAM = { files: 'files', word: 'write', excel: 'maths', slides: 'chart', outlook: 'mail' };
-const SAYS = { working: 'Working', waiting: 'Next in line', after: 'Waits for another', polite: 'Waits until the mouse is free', paused: 'Paused', asking: 'Has a question', yours: 'Your turn', done: 'Done', failed: 'Did not work out' };
+const SAYS = { working: 'Working', waiting: 'Next in line', after: 'Waits for another', polite: 'Waits until the mouse is free', paused: 'Paused', asking: 'Has a question', yours: 'Your turn', done: 'Done', failed: 'Didn’t work' };
+const LAMP = { working: 'lit', asking: 'ask', yours: 'ask', done: 'ready', failed: 'bad' };
+export const TABS = [['crew', 'Jobs'], ['web', 'Browser']]; // this page and web.js are one place with two sides
 const BUSY = new Set(['working', 'asking', 'yours']);
 const FIRST = 'Find three hotels in Rome under 150, put them in a sheet, and tidy my downloads';
 const FRESH_MS = 1600; // so long a press still shows
@@ -21,9 +23,8 @@ const FRESH_MS = 1600; // so long a press still shows
 const CLOSER = 1.35; // how much nearer the small views are than the whole window
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
 
-export async function mount(el, { call, on, ui }) {
-  const { h, icon, head, button, toast, empty } = ui;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+export async function mount(el, { call, on, ui, go: leadTo }) {
+  const { h, icon, head, button, toast, empty, calm } = ui;
   const tried = (fn) => async (...a) => {
     try {
       return await fn(...a);
@@ -33,7 +34,7 @@ export async function mount(el, { call, on, ui }) {
   };
   const ask = (name, data) => tried(async () => draw(await call(name, data)))();
   const small = (sign, title, onclick, kind = '') => h('button', { class: `icon-btn ${kind}`.trim(), title, 'aria-label': title, onclick }, icon(...sign));
-  const PAUSE = ['M9 6.5v11', 'M15 6.5v11'], PLAY = ['M8.500 6l9 6-9 6z'], TELL = ['M5 7.500A2.500 2.500 0 0 1 7.500 5h9A2.500 2.500 0 0 1 19 7.500v5a2.500 2.500 0 0 1-2.500 2.500H11l-4 4v-4.200a2.500 2.500 0 0 1-2-2.300z'];
+  const PAUSE = ['M9 6.5v11', 'M15 6.5v11'], PLAY = ['M8.500 6l9 6-9 6z'];
 
   let now = null, chosen = '', followed = ''; // the job on the stage: picked by hand, or else the liveliest
   const shots = new Map(), minis = new Map(); // pictures, and the small Bobs on the cards
@@ -43,25 +44,19 @@ export async function mount(el, { call, on, ui }) {
   const begin = tried(async () => {
     const text = wish.value.trim();
     if (!text) return wish.focus();
-    go.disabled = true;
-    go.classList.add('busy');
-    try {
-      const state = await call('start', { text });
-      wish.value = '';
-      draw(state);
-    } finally {
-      go.disabled = false;
-      go.classList.remove('busy');
-    }
+    if (go.getAttribute('aria-busy')) return;
+    const state = await ui.busy(go, () => call('start', { text }));
+    wish.value = '';
+    draw(state);
   });
   const go = button('Get it done', begin, 'flow');
   wish.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), begin()));
-  const desk = h('div', { class: 'cw-ask' }, wish, h('div', { class: 'cw-ask-foot' }, h('span', {}, icon(...ICONS.flow), 'Several things in one go: I split them up and do them side by side.'), go));
+  const desk = h('div', { class: 'cw-ask' }, wish, h('div', { class: 'cw-ask-foot' }, h('span', {}, icon(...ICONS.flow), 'Ask for several things in one go. I do them side by side.'), go));
 
   // --- the stage ---------------------------------------------------------------------------
-  const picture = h('img', { alt: '', class: 'cw-shot' }), paper = h('div', { class: 'cw-paper' }), sheet = h('div', { class: 'cw-sheet' }), trail = h('i', { class: 'cw-ring' });
+  const picture = h('img', { alt: '', class: 'cw-shot' }), paper = h('div', { class: 'cw-paper' }), sheet = h('div', { class: 'cw-sheet', 'aria-hidden': 'true' }), trail = h('i', { class: 'cw-ring' });
   const bubble = h('span', { class: 'cw-bubble' }), face = h('canvas', {}), him = h('div', { class: 'cw-him' }, face, bubble);
-  const glass = h('div', { class: 'cw-glass' }, h('div', { class: 'cw-sky', 'aria-hidden': 'true' }), picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
+  const glass = h('div', { class: 'cw-glass' }, picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
   const stage = h('section', { class: 'cw-stage', 'aria-label': 'What Bob is doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
   const bob = new Bob(face, { size: 92, body: 0.62 });
   let spotAt = 0, resting = null;
@@ -84,7 +79,7 @@ export async function mount(el, { call, on, ui }) {
       if (writing) {
         const r = [...writing.getClientRects()].at(-1), g = glass.getBoundingClientRect();
         move(Math.min(glass.clientWidth - 70, r.right - g.left + 40), Math.min(glass.clientHeight - 60, r.bottom - g.top + 26));
-      } else move(glass.clientWidth * (sheet.hidden ? 0.5 : 0.84), glass.clientHeight * (sheet.hidden ? 0.5 : 0.76));
+      } else move(glass.clientWidth * 0.84, glass.clientHeight * 0.76);
       bubble.hidden = true;
       return;
     }
@@ -95,7 +90,7 @@ export async function mount(el, { call, on, ui }) {
     if (spot.at === spotAt) return;
     spotAt = spot.at;
     trail.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-    if (spot.act && Date.now() - spot.at < FRESH_MS + 1500 && !calm.matches) {
+    if (spot.act && Date.now() - spot.at < FRESH_MS + 1500 && !calm()) {
       trail.getAnimations().forEach((a) => a.cancel());
       trail.animate([{ opacity: 0, scale: 0.3 }, { opacity: 1, scale: 0.7, offset: 0.35 }, { opacity: 0, scale: 1.9 }], { duration: 900, delay: 320, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
     }
@@ -112,13 +107,13 @@ export async function mount(el, { call, on, ui }) {
   function acts(job, large = false) {
     const { can, id } = job, out = [];
     const put = (text, sign, fn, kind) => out.push(large ? button(text, fn, kind) : small(sign, text, fn, kind === 'danger' ? 'danger' : ''));
-    if (can.on) put('Carry on', ICONS.next, () => ask('on', id), 'main');
-    if (can.move) put('Finish it behind my windows', ICONS.window, () => ask('move'), 'main');
+    if (can.on) put('Carry on', ICONS.next, () => ask('on', id));
+    if (can.move) put('Finish it behind my windows', ICONS.window, () => ask('move'));
     if (can.now) put('Do it now', PLAY, () => ask('now', id));
     if (can.pause) job.state === 'paused' ? put('Go on', PLAY, () => ask('resume', id)) : put('Pause', PAUSE, () => ask('pause', id));
     if (can.first && !can.now) put('Do this first', ICONS.up, () => ask('first', id));
-    if (large && can.show) put('Show me the window', ICONS.open, () => tried(() => call('show', id))());
-    if (job.kind !== 'hands' || job.can.pause || large) put('Stop', ICONS.close, () => ask('drop', id), 'danger');
+    if (large && can.show) put('Show the window', ICONS.open, () => tried(() => call('show', id))());
+    if (job.kind !== 'hands' || job.can.pause || large) large ? out.unshift(button('Stop', () => ask('drop', id), 'quiet danger')) : put('Stop', ICONS.close, () => ask('drop', id));
     return out;
   }
 
@@ -131,7 +126,7 @@ export async function mount(el, { call, on, ui }) {
     toast('Passed on. It hears of it before its next step.');
   });
   told.addEventListener('keydown', (e) => e.key === 'Enter' && pass());
-  const tell = h('div', { class: 'cw-tell' }, told, small(TELL, 'Tell it', pass));
+  const tell = h('div', { class: 'cw-tell' }, told, button('Tell it', pass));
   const timeline = h('ol', { class: 'cw-steps', 'aria-label': 'Steps so far' }), about = h('div', { class: 'cw-about' }), keys = h('div', { class: 'cw-keys' }), question = h('div', { class: 'cw-question', hidden: true });
   side.append(about, question, timeline, tell, keys);
 
@@ -156,40 +151,38 @@ export async function mount(el, { call, on, ui }) {
       paper.replaceChildren(...lines.map((l, i) => h('p', {}, i === lines.length - 1 ? h('span', {}, l.slice(-260)) : l.slice(-260))));
     }
     sheet.hidden = pictured || !!text;
-    if (!sheet.hidden) {
-      const kind = KIND[job.kind], sign = { files: ICONS.folder, word: ICONS.page, excel: ICONS.chart, slides: ICONS.layout, outlook: ICONS.mail }[job.program] || ICONS[kind.icon];
-      sheet.replaceChildren(...(sheet.dataset.of === `${job.id}${job.program}` ? [...sheet.children] : [h('span', { class: 'cw-sign' }, icon(...sign)), ...Array.from({ length: 5 }, (_, i) => h('i', { style: `--n: ${i}` }))]));
-      sheet.dataset.of = `${job.id}${job.program}`;
-      sheet.classList.toggle('still', job.state !== 'working');
-    }
+    if (!sheet.hidden && sheet.dataset.of !== shapeOf(job)) sheet.replaceChildren(...shape((sheet.dataset.of = shapeOf(job)), 7));
   }
+  /** What a window of this kind looks like from afar, for as long as there is no picture of it: a page, or a list of files. */
+  const shapeOf = (job) => (job.kind === 'pc' && (!job.program || job.program === 'files') ? 'files' : 'page');
+  const shape = (what, n) => Array.from({ length: n }, () => (what === 'files' ? h('p', {}, icon(...ICONS.page), h('i', {})) : h('i', {})));
 
   function drawStage() {
     const job = onStage();
     stage.hidden = !job;
     if (!job) return;
     const kind = KIND[job.kind];
-    stage.style.setProperty('--lane', `var(${kind.colour})`);
-    plate.replaceChildren(h('i', { class: `lamp ${job.state === 'working' ? 'lit' : BUSY.has(job.state) ? 'ask' : 'hollow'}` }), h('b', {}, job.place || kind.name), h('span', {}, job.kind === 'hands' ? 'In front, with the mouse' : 'You keep the mouse'));
+    plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, job.place || kind.name));
     scenery(job);
     bob.setState(moodOf(job.state));
     bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
-    about.replaceChildren(h('div', { class: 'cw-tag' }, icon(...ICONS[kind.icon]), kind.name), h('h2', {}, job.title), h('p', {}, job.step || SAYS[job.state]));
-    const steps = job.steps.slice(-7);
-    if (timeline.dataset.of !== `${job.id}|${steps.join('|')}`) {
-      timeline.dataset.of = `${job.id}|${steps.join('|')}`;
-      timeline.replaceChildren(...steps.map((s, i) => h('li', { class: i === steps.length - 1 && job.state === 'working' ? 'now' : '' }, s)));
+    about.replaceChildren(h('p', {}, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}` }), SAYS[job.state]), h('h2', {}, job.title));
+    // The step he is at closes the list of those before it, and is said nowhere else.
+    const steps = (job.step && job.steps.at(-1) !== job.step ? [...job.steps, job.step] : job.steps).slice(-6), of = `${job.id}|${job.state}|${steps.join('|')}`;
+    if (timeline.dataset.of !== of) {
+      const further = timeline.dataset.of?.startsWith(`${job.id}|`) && timeline.lastElementChild?.textContent !== steps.at(-1);
+      timeline.dataset.of = of;
+      timeline.replaceChildren(...steps.map((s, i) => h('li', { class: i === steps.length - 1 && BUSY.has(job.state) ? 'now' : '' }, s)));
+      if (further) ui.arrive(timeline.lastElementChild, { y: 6 });
     }
     tell.hidden = !job.can.tell;
     const { ask: q } = now;
     question.hidden = !q;
-    if (q) question.replaceChildren(h('b', {}, q.question), h('div', {}, button('Yes', tried(() => call('answer', { id: q.id, yes: true })), 'main'), button('No', tried(() => call('answer', { id: q.id, yes: false })))));
+    if (q) question.replaceChildren(h('b', {}, q.question), ui.acts({ other: button('No', tried(() => call('answer', { id: q.id, yes: false }))), main: button('Yes', tried(() => call('answer', { id: q.id, yes: true })), 'main') }));
     if (keys.dataset.of !== JSON.stringify([job.id, job.can, job.state])) {
       keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
       keys.replaceChildren(...acts(job, true));
     }
-    if (about.dataset.step !== `${job.id}|${job.step}` && !calm.matches) about.lastElementChild.animate([{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'ease-out' });
-    about.dataset.step = `${job.id}|${job.step}`;
     requestAnimationFrame(() => at(job));
   }
   picture.addEventListener('load', () => onStage() && at(onStage()));
@@ -229,11 +222,11 @@ export async function mount(el, { call, on, ui }) {
     m.img.hidden = !seen;
     m.scene.hidden = seen;
     if (!seen) {
-      const text = (job.written || '').replace(/[*_`#]+/g, '').split('\n').filter((l) => l.trim()).slice(-4), of = text.join('|') || `${job.kind}${job.program}`;
-      m.scene.className = `cw-scene ${text.length ? 'text' : job.kind === 'pc' ? 'files' : 'idle'}`;
-      if (m.scene.dataset.of !== of) m.scene.replaceChildren(...(text.length ? text.map((l) => h('p', {}, l.slice(-120))) : Array.from({ length: job.kind === 'pc' ? 6 : 4 }, (_, i) => h('i', { style: `--n: ${i}` }))));
+      const text = (job.written || '').replace(/[*_`#]+/g, '').split('\n').filter((l) => l.trim()).slice(-4), of = text.join('|') || shapeOf(job);
+      m.scene.className = `cw-scene ${text.length ? 'cw-paper' : 'cw-sheet'}`;
+      if (m.scene.dataset.of !== of) m.scene.replaceChildren(...(text.length ? text.map((l) => h('p', {}, l.slice(-120))) : shape(of, 4)));
       m.scene.dataset.of = of;
-      return void (m.him.style.translate = `${Math.round(W * (text.length ? 0.86 : 0.5))}px ${Math.round(H * (text.length ? 0.62 : 0.5))}px`);
+      return void (m.him.style.translate = `${Math.round(W * 0.86)}px ${Math.round(H * 0.62)}px`);
     }
     if (m.img.src !== src) m.img.src = src;
     const w = m.img.naturalWidth, hh = m.img.naturalHeight;
@@ -246,8 +239,8 @@ export async function mount(el, { call, on, ui }) {
   }
 
   function card(job) {
-    const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed', m = mini(job), watch = BUSY.has(job.state) || (job.state === 'paused' && shots.has(job.id));
-    const face = JSON.stringify([job.state, job.title, job.step, job.can, watch, Math.round(job.usd * 1000), job.after, waits(job), job.line, onStage()?.id === job.id]);
+    const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed', above = onStage()?.id === job.id, m = mini(job), watch = !above && (BUSY.has(job.state) || (job.state === 'paused' && shots.has(job.id)));
+    const face = JSON.stringify([job.state, job.title, job.step, job.can, watch, Math.round(job.usd * 1000), job.after, waits(job), job.line, above]);
     let c = cards.get(job.id);
     if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card' })));
     if (c.dataset.face === face) return requestAnimationFrame(() => look(job.id)), c;
@@ -255,8 +248,7 @@ export async function mount(el, { call, on, ui }) {
     c.dataset.state = job.state;
     c.dataset.face = face;
     c.dataset.id = job.id;
-    c.className = `cw-card ${job.state}${onStage()?.id === job.id ? ' on' : ''}`;
-    c.style.setProperty('--lane', `var(${kind.colour})`);
+    c.className = `cw-card ${job.state}${above ? ' on' : ''}`;
     const pick = over ? null : () => {
       chosen = job.id;
       draw(now);
@@ -264,13 +256,12 @@ export async function mount(el, { call, on, ui }) {
     };
     c.replaceChildren(...[
       watch && h('div', { class: 'cw-frame', onclick: pick }, m.view),
-      job.state === 'done' && h('span', { class: 'cw-seal', 'aria-hidden': 'true' }, icon(...ICONS.check)),
-      h('button', { class: `cw-pick${watch ? ' with' : ''}`, onclick: pick || (() => {}), disabled: over, 'aria-label': over ? job.title : `Watch “${job.title}”` },
-        !watch && m.canvas, h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job)))),
-      h('div', { class: 'cw-foot' }, h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))),
+      h('button', { class: `cw-pick${watch ? ' with' : ''}`, onclick: pick || (() => {}), disabled: over, 'aria-pressed': over ? null : String(above), 'aria-label': over ? job.title : `Watch “${job.title}”` },
+        !watch && !above && m.canvas, h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : above ? 'You see it above' : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job)))),
+      h('div', { class: 'cw-foot' }, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}`, title: SAYS[job.state] }), h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))),
     ].filter(Boolean));
     if (watch && m.canvas.parentNode !== m.him) m.him.append(m.canvas);
-    if (job.state === 'done' && was && was !== 'done' && !calm.matches) c.classList.add('fresh');
+    if (job.state === 'done' && was && was !== 'done') ui.play(c.querySelector('.lamp'), [{ scale: 0.3 }, { scale: 1 }], { time: 300 });
     requestAnimationFrame(() => look(job.id));
     return c;
   }
@@ -289,10 +280,10 @@ export async function mount(el, { call, on, ui }) {
       columns.dataset.of = JSON.stringify(next.map((c) => c.map((x) => x.dataset.id)));
       columns.replaceChildren(...next.map((c) => h('div', { class: 'cw-column' }, ...c)));
       for (const c of next.flat()) {
-        if (calm.matches) break;
+        if (calm()) break;
         const was = old.get(c), is = c.getBoundingClientRect();
-        if (!was) c.animate([{ opacity: 0, translate: '0 14px', scale: 0.96 }, { opacity: 1, translate: '0 0', scale: 1 }], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-        else if (was.x !== is.x || was.y !== is.y) c.animate([{ translate: `${was.x - is.x}px ${was.y - is.y}px` }, { translate: '0 0' }], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        if (!was) ui.arrive(c, { y: 12 });
+        else if (was.x !== is.x || was.y !== is.y) ui.play(c, [{ translate: `${was.x - is.x}px ${was.y - is.y}px` }, { translate: '0 0' }], { time: 220 });
       }
     }
     for (const [id, c] of cards) if (!by.has(id)) c.remove(), cards.delete(id);
@@ -315,16 +306,16 @@ export async function mount(el, { call, on, ui }) {
     if (wires.dataset.of === face) return;
     wires.dataset.of = face;
     wires.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
-    wires.replaceChildren(...lines.flatMap(({ d, live, done }) => ['', ...(live ? ['pulse'] : [])].map((c) => {
+    wires.replaceChildren(...lines.map(({ d, live, done }) => {
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', d);
-      p.setAttribute('class', c || (done ? 'done' : ''));
+      p.setAttribute('class', live ? 'live' : done ? 'done' : '');
       return p;
-    })));
+    }));
   }
 
   // --- putting it together --------------------------------------------------------------------------
-  const calmLine = h('div', { class: 'cw-line' }), brought = results(ui, { call, draw: (s) => draw(s), tried, calm }), clear = h('div', { class: 'cw-clear' }, button('Clear all results', () => ask('clear'), 'quiet')), none = h('div', {}), title = h('h2', { class: 'h2' });
+  const calmLine = h('div', { class: 'cw-line' }), brought = results(ui, { call, draw: (s) => draw(s), tried }), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear all results', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
   const boardBox = h('section', { class: 'cw-all' }, title, board);
 
   function top() {
@@ -333,7 +324,6 @@ export async function mount(el, { call, on, ui }) {
     if (calmLine.dataset.of === face) return;
     calmLine.dataset.of = face;
     const paused = jobs.some((j) => j.state === 'paused'), others = jobs.filter((j) => j.can.pause);
-    calmLine.className = `cw-line${free ? ' free' : ''}`;
     calmLine.replaceChildren(
       h('i', { class: `lamp ${free ? 'ready' : 'ask'}` }),
       h('span', { class: 'grow' }, h('b', {}, free ? 'The mouse and keyboard are yours' : `I have the mouse for “${withMouse.title}”`), h('small', {}, free ? (busy.length ? `${busy.length === 1 ? 'One of me is' : `${busy.length} of me are`} at work, and none of us touches your screen.` : saved > 0 ? `Nothing is going on. I’ve spent ${time(saved)} on these for you, behind your windows.` : 'Nothing is going on.') : goOn ? 'Just take it: I then finish the job behind your windows, or wait where I can’t.' : 'I wait whenever you use it.')),
@@ -357,11 +347,11 @@ export async function mount(el, { call, on, ui }) {
     const ids = new Set([...state.jobs, ...state.past].map((j) => j.id));
     for (const id of shots.keys()) if (!ids.has(id)) shots.delete(id);
     top();
-    boardBox.hidden = !state.jobs.length;
+    boardBox.hidden = state.jobs.length < 2; // one alone is all on the stage
     desk.classList.toggle('slim', !!state.jobs.length);
     wish.rows = state.jobs.length ? 1 : 2;
     wish.placeholder = state.jobs.length ? 'Something else, while these go on' : FIRST;
-    title.textContent = state.jobs.length === 1 ? 'One job' : `${state.jobs.length} jobs`;
+    title.textContent = `${state.jobs.length} jobs`;
     drawBoard();
     drawStage();
     none.replaceChildren(...(state.jobs.length || state.past.length ? [] : [h('div', { class: 'cw-none' }, ...examples())]));
@@ -370,17 +360,17 @@ export async function mount(el, { call, on, ui }) {
   }
 
   const examples = () => [
-    empty('Give me a few things at once', 'I do them in my own browser, in files and Office documents, and in windows behind yours. Your mouse and keyboard stay with you.', { mark: icon(...ICONS.flow) }),
+    empty('Give me a few things at once', 'I do them in my own browser, in files and Office documents, and in windows behind yours. Your mouse and keyboard stay with you.', { ghost: [[icon(...ICONS.globe), 'Reading about headphones'], [icon(...ICONS.folder), 'Sorting your downloads'], [icon(...ICONS.text), 'Writing to Sam']] }),
     ...[
       ['globe', 'Compare the price of three noise-cancelling headphones, write a short note to Sam about the best one, and sort my Downloads by kind'],
       ['page', 'Rename my screenshots by date and make a list of them in a new Excel sheet'],
-      ['keys', 'Draft a thank-you letter to my landlord while you find three moving companies near me'],
+      ['text', 'Draft a thank-you letter to my landlord while you find three moving companies near me'],
     ].map(([sign, text]) => ui.say(icon(...ICONS[sign]), text, () => {
       wish.value = text;
       wish.focus();
     }))];
 
-  el.append(head('Workshop', 'Every job I am on, side by side. Watch me at it, change your mind, or just get on with your own work.'), desk, calmLine, stage, boardBox, none, brought.el, clear);
+  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), ui.tabs('Workshop', TABS, 'crew', leadTo), desk, calmLine, stage, boardBox, none, brought.el, clear);
   on(draw);
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);
