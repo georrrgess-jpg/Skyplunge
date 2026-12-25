@@ -7,6 +7,7 @@ const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 const { split, stem, formsOf, EMPTY, plain } = require('../memory/words');
 const { kinOf, asWritten } = require('./synonyms');
+const { clues, near, family } = require('./clues');
 
 const VERSION = 2; // of what is in the database; another one is built anew
 const MOST_LETTERS = 250e6; // of all documents together
@@ -207,21 +208,31 @@ class Index {
   }
 
   /**
+   * @param itself the document is wanted, more than what is in it: its name counts for more
    * @param typing they are still writing the last word, and want what has these very words
    * @returns [{ id, path, name, place, head, text, score, covers, hits }], best first. `covers` is the share
    *          of the question that the passage has words for; `hits` are the stems that did it
    */
-  search(question, { most = 5, each = 3, typing = false } = {}) {
-    const groups = this.groups(question, { typing });
+  search(question, { most = 5, each = 3, typing = false, itself = false, now = Date.now() } = {}) {
+    const about = clues(question, now);
+    let groups = this.groups(about.text, { typing });
+    if (!groups.length) groups = this.groups(question, { typing }); // "the presentation": perhaps one speaks of it
+    // "What I worked on yesterday", "the PDF from last week": nothing to look for but the time and the kind.
+    if (!groups.some((g) => g.n || g.kin.size) || !this.groups(about.text, { typing }).length) {
+      const list = about.when || about.kind || about.order ? this.recent({ ...about, most }) : [];
+      if (list.length) return list;
+    }
     if (!groups.length) return [];
     const match = groups.flatMap((g) => [g.match, ...[...g.kin.values()].map((k) => k.match)]).join(' OR ');
     const wants = WANTS.filter(([asks]) => asks.test(question)).map(([, has]) => has);
-    const worth = groups.reduce((n, g) => n + g.worth, 0), year = Date.now() - 365 * 86400e3;
+    const worth = groups.reduce((n, g) => n + g.worth, 0), year = now - 365 * 86400e3;
+    const names = new Set((about.when?.names || []).map(stem));
     // A rare word would drown among passages that are full of the common ones, so each is looked for by itself as well.
     const rows = new Map(this.sql.find.all(match, LOOK_AT).map((r) => [r.n, r]));
     if (groups.length > 1) for (const g of groups.filter((g) => g.n).sort((a, b) => b.worth - a.worth).slice(0, 5)) for (const r of this.sql.find.all(g.match, EACH)) rows.set(r.n, r);
     const found = [...rows.values()].map((r) => {
-      const body = split(r.body).map(stem), folder = new Set(split(r.folder).map(stem)), top = new Set(split(`${r.head} ${r.name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ')} ${r.title}`).map(stem));
+      const body = split(r.body).map(stem), folder = new Set(split(r.folder).map(stem)), titled = new Set(split(`${r.name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ')} ${r.title}`).map(stem)), top = new Set([...split(r.head).map(stem), ...titled]);
+      const dated = about.when && (names.size && [...names].some((w) => titled.has(w)) ? 1 : near(r.mtime, about.when));
       const words = split(r.body), hits = new Set();
       let score = 0, covers = 0;
       const places = [];
@@ -235,8 +246,9 @@ class Index {
         const above = [...top].some((s) => own(s, s)) ? 1 : [...top].some((s) => g.kin.has(s)) ? KIN : [...folder].some((s) => own(s, s)) ? 0.5 : 0;
         const n = direct + kin * KIN, much = (n * 2.2) / (n + 1.2 * (0.4 + (0.6 * body.length) / 90));
         const tells = direct ? 1 : Math.min(1, best / g.worth);
-        const quality = direct ? g.sure : Math.max(kin ? KIN * Math.sqrt(tells) : 0, above * 0.85);
-        score += g.worth * (much * (direct ? 1 : KIN * tells) + above * 0.9);
+        const known = about.when?.kept && names.has(stem(g.word)) && dated === 1; // it is from that month, whether it says so or not
+        const quality = known || direct ? g.sure : Math.max(kin ? KIN * Math.sqrt(tells) : 0, above * 0.85);
+        score += g.worth * (much * (itself ? 0.5 : 1) * (direct ? 1 : KIN * tells) + (known ? 1 : above) * (above === 1 && [...titled].some((s) => own(s, s)) ? (itself ? 4 : 1.5) : 0.9)); // what a paper is called says what it is about
         covers += g.worth * quality;
         if (at >= 0) places.push(at);
       }
@@ -244,10 +256,18 @@ class Index {
       // Words that stand together belong together.
       const span = places.length > 1 ? Math.max(...places) - Math.min(...places) : 0;
       if (places.length > 1) score *= 1 + 0.25 * Math.max(0, 1 - span / 40);
-      if (wants.length) score *= wants.some((re) => re.test(r.body)) ? 1.2 : 1;
+      if (wants.length) score *= wants.some((re) => re.test(r.body)) ? 1.2 : /\d/.test(r.body) ? 1 : 0.75; // without any number it is no answer to "how much"
+      if (itself) { // "the budget" is "Budget 2026" rather than "Budget notes"
+        const name = split(family(r.name)).map(stem), told = name.filter((s) => groups.some((g) => g.has.has(s) || g.kin.has(s)));
+        score *= 1 + (0.6 * told.length) / Math.max(1, name.length);
+      }
+      if (/\.(?:xlsx?|csv)$/i.test(r.name) && wants.length && /\d{2}/.test(r.body)) score *= 1.15; // a sheet names no currency
       if (r.mtime > year) score *= 1.04;
+      if (about.when) score *= about.when.firm ? 0.2 + 0.8 * dated : 0.75 + 0.25 * dated;
+      if (about.kind && !about.kind.is.test(r.name)) score *= about.kind.firm ? 0.3 : 0.85;
       return { id: r.id, path: r.path, name: r.name, title: r.title, mtime: r.mtime, place: r.place, head: r.head, text: r.body, score: score * (0.35 + 0.65 * covers), covers, hits: [...hits], n: r.n };
     }).sort((a, b) => b.score - a.score);
+    this.order(found, about.order);
     const out = [], per = new Map(), texts = new Set();
     for (const r of found) {
       if (out.length >= most || r.score < found[0].score * (typing ? 0.12 : 0.2)) break;
@@ -258,6 +278,25 @@ class Index {
       out.push(r);
     }
     return typing ? out : this.fill(out, most);
+  }
+
+  /** Of several that fit alike, the one that they mean: the newest or the oldest when they say so, and the newest version of one paper in any case. */
+  order(found, order) {
+    const best = found[0];
+    if (!best) return;
+    const tops = new Map();
+    for (const r of found) if (!tops.has(r.path)) tops.set(r.path, r);
+    const like = [...tops.values()].filter((r) => r.score >= best.score * (order ? 0.45 : 0.7) && r.covers >= best.covers * (order ? 0.8 : 0.95) && (order || family(r.name) === family(best.name)));
+    const first = like.reduce((a, b) => ((order === 'old' ? b.mtime < a.mtime : b.mtime > a.mtime) ? b : a));
+    if (first === best) return;
+    first.score = best.score * 1.05;
+    found.sort((a, b) => b.score - a.score);
+  }
+
+  /** The documents of a time or a kind, the newest first. */
+  recent({ kind = null, when = null, order = '', downloads = false, most = 5 }) {
+    const rows = this.all(`SELECT f.id, f.path, f.name, f.title, f.mtime, p.head, p.body AS text, p.place, p.rowid AS n FROM files f JOIN passages p ON p.rowid = f.id WHERE f.state NOT IN ('wait', 'blank') ${when ? 'AND f.mtime >= ? AND f.mtime < ?' : ''} ORDER BY f.mtime ${order === 'old' ? 'ASC' : 'DESC'} LIMIT 400`, ...(when ? [when.from, when.to] : []));
+    return rows.filter((r) => (!kind || kind.is.test(r.name)) && (!downloads || /[\\/]downloads[\\/]/i.test(r.path))).slice(0, most).map((r, i) => ({ ...r, score: 1 - i / 100, covers: 1, hits: [], listed: true }));
   }
 
   /** The right document is found more easily than the right place in it, so what stands around the best passage goes along while there is room. */

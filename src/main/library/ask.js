@@ -4,6 +4,8 @@
 const path = require('path');
 const { blot } = require('../memory/secrets');
 const { DOCUMENT } = require('../files');
+const { clues } = require('./clues');
+const { wanted, look, pick, title } = require('./find');
 
 const LETTERS = 3000; // of passages at most: with their sources under 900 tokens
 const FITS = 0.6; // of the question a passage must have words for, before it goes along unasked by the model
@@ -21,6 +23,8 @@ const IN_FILES = new RegExp(`\\b(?:in|from|through|among|according to|based on) 
 const IN_PAPER = new RegExp(`^${ASKS}.*\\b(?:my|our) (?:[\\p{L}-]+ ){0,2}?${PAPER}\\b|^(?:what|where|when|how|does|do|did|is|are|which).*\\b(?:according to|in|does|did|do) the (?:[\\p{L}-]+ ){0,2}?${PAPER}\\b.*\\b(?:say|mention|about|state|allow|include|cover|end|expire|start|cost|require)`, 'iu');
 const WHO_SAID = new RegExp(`^(?:what|when|why|how much|how many|where|which)${ASKED} ${PERSON} ${SAID}\\b|^(?:did|has) ${PERSON} (?:ever |already )?${SAID}\\b`, 'iu');
 const NAME_SAID = new RegExp(`^(?:[Ww]hat|[Ww]hen|[Ww]hy|[Hh]ow|[Ww]here|[Ww]hich)${ASKED} \\p{Lu}[\\p{L}'’-]+(?: \\p{Lu}[\\p{L}'’-]+)? ${SAID}\\b`, 'u');
+// "What is the price in the latest proposal": which one it is, they say themselves.
+const OF_PAPER = new RegExp(`^${ASKS}.*\\b(?:in|on|of|per|under|by|to) (?:the|that) (?:[\\p{L}-]+ ){0,2}?${PAPER}s?\\b`, 'iu');
 // It asks about something that only they can have.
 const THEIRS = /^(?:what|when|how (?:much|many|long)|where|who|which|do|does|is|am|are)\b.*\b(?:my|our) (?!screen|computer|pc|laptop|mouse|keyboard|clipboard|desktop|taskbar|browser|tabs?|windows?|inbox|e-?mails?|calendar|day|tasks?|list|battery|volume|speakers?|wi-?fi|internet|ip|location|opinion|cursor|settings?|screenshots?|downloads?|name|age|friends?|job|life|cart|order|reminders?|timers?|memory)[\p{L}-]+/iu;
 // What is before their eyes, what is on the web and what they want done are for others.
@@ -29,17 +33,19 @@ const DO = /^(?:please |can you |could you |would you )*(?:open|close|write|send
 
 const FIND = new RegExp(`^(?:please )?(?:search|look|go) (?:in |through )?(?:all )?(?:of )?(?:my ${DOCS}|the (?:files|documents|papers|folders)) for (.+)$|^(?:please )?(?:search|look) for (.+) in (?:all )?(?:of )?(?:my) ${DOCS}$|^(?:please )?(?:find|search) (.+) in (?:all )?(?:of )?my ${DOCS}$`, 'iu');
 const SHOW = /^(?:please )?(?:open|show(?: me)?|pull up|bring up|let me see) (?:it|that|this|(?:the|that|this) (?:one|file|document|doc|letter|paper|pdf|email|mail|contract|lease|sheet|spreadsheet|presentation|source|original))$/i;
+const GENERAL = / (?:it|that|this|one|file|document|doc|source|original|paper)$/i;
 const WHERE = /^(?:where is (?:it|that|that (?:file|document))(?: (?:saved|stored|kept))?|(?:open|show)(?: me)? (?:its|the|that) folder|show (?:it |that |me )?(?:it )?in (?:its|the) folder)$/i;
 
 const tidy = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|and|bob|please)[ ,]+)+/i, '').replace(/[ ,]+(?:please|bob|thanks)$/i, '');
 
+const isNamed = (t) => ((c) => !!c.when || !!c.order)(clues(t));
 /** @returns 'plain' when they say that it is in their files, 'likely' when it may be, or '' */
 function aboutFiles(text) {
   const t = tidy(text);
   if (t.length > 300 || DO.test(t)) return '';
   if (IN_FILES.test(t)) return 'plain';
   if (NOT.test(t)) return '';
-  return IN_PAPER.test(t) || WHO_SAID.test(t) || NAME_SAID.test(t) || THEIRS.test(t) ? 'likely' : '';
+  return IN_PAPER.test(t) || WHO_SAID.test(t) || NAME_SAID.test(t) || THEIRS.test(t) || (OF_PAPER.test(t) && isNamed(t)) ? 'likely' : '';
 }
 
 const place = (p) => [p.name, p.place].filter(Boolean).join(', ');
@@ -70,13 +76,22 @@ const mayOpen = (file) => DOCUMENT.test(file) || /\.(?:markdown|eml)$/i.test(fil
  */
 function filesSkill({ library, on, own = () => true, open, reveal, page, request = () => 0 }) {
   let source = null, others = []; // { file, name, at } of the latest answer, and what else went with it
-  const from = (p) => ({ file: p.path, name: p.name, at: request() });
+  let choice = false; // he has just asked which one
+  const from = (p) => ({ file: p.path, name: p.name, mtime: p.mtime, at: request() });
   const does = (run, care = 'soon') => ({ care, run });
   const fresh = () => source && request() - source.at <= 2;
+  const bring = async ({ file, name }, called = name) => {
+    try {
+      mayOpen(file) ? await open(file) : reveal(file);
+    } catch {
+      return { answer: `I couldn’t open ${name}. It may have been moved.` };
+    }
+    return { answer: `Here is ${called === name ? name : `“${called}”`}.`, voice: 'Here you go.' };
+  };
   return {
     order: 62,
     /** The document that "open it" is about. */
-    about: (found) => void ([source, others] = [found[0] ? from(found[0]) : null, found.map(from)]),
+    about: (found) => void ([source, others, choice] = [found[0] ? from(found[0]) : null, found.map(from), false]),
     /** Bob has answered: the document that he names is the one that he means. */
     heard(text) {
       const named = others.find((o) => text.toLowerCase().includes(o.name.replace(/\.\w+$/, '').toLowerCase()));
@@ -90,18 +105,25 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
         return does(async () => (page(query), { answer: 'Here is what I found in your files.', voice: 'Here you go.' }));
       }
       if (running || wasAsked) return null; // the job in hand comes first; the model can look things up with `docs`
-      if (fresh() && SHOW.test(t)) {
-        return does(async () => {
-          const { file, name } = source;
-          try {
-            mayOpen(file) ? await open(file) : reveal(file);
-          } catch {
-            return { answer: `I couldn’t open ${name}. It may have been moved.` };
-          }
-          return { answer: `Here is ${name}.`, voice: 'Here you go.' };
-        });
+      const want = wanted(t), said = fresh() && SHOW.exec(t);
+      if (said && (!want || GENERAL.test(t))) return does(() => bring(source));
+      if (fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
+        const one = pick(t, [...new Map(others.map((o) => [o.file, o])).values()]);
+        if (one) return does(() => ((source = { ...one, at: request() }), (choice = false), bring(one)));
       }
       if (fresh() && WHERE.test(t)) return does(async () => (reveal(source.file), { answer: `It’s in ${path.basename(path.dirname(source.file))}.` }));
+      if (want) {
+        return does(async () => {
+          const got = await look(want, (q, o) => library.search(q, o), { fresh: () => library.fresh?.() ?? Promise.resolve() }).catch(() => null);
+          // "Open the lease" is the one that he has just quoted from, if it can be that one at all.
+          if (said && (!got || got.found.some((p) => p.path === source.file))) return bring(source);
+          if (!got) return null; // the model may still find it by its name, or on the screen
+          if (got.found.length) this.about(got.found);
+          if (got.open) return bring(source, title(got.open));
+          choice = !!got.asks;
+          return { answer: got.answer, voice: got.voice };
+        });
+      }
       const about = aboutFiles(text);
       if (!about) return null;
       return does(async () => {

@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 const { rig, sleep } = require('./rig');
-const { put, docx, PAPERS } = require('./pretend-docs');
+const { put, docx, xlsx, pptx, pdf, PAPERS } = require('./pretend-docs');
 const { extract } = require('../src/main/library/extract');
 const { Index } = require('../src/main/library/index');
 const { scan } = require('../src/main/library/scan');
@@ -271,4 +271,94 @@ test('the instructions carry it only when it may be needed', () => {
   assert.match(JSON.stringify(notesFor({ text: 'What does my lease say about pets?' })), /docs QUESTION/);
   assert.doesNotMatch(JSON.stringify(notesFor({ text: 'open Chrome and go to youtube' })), /docs QUESTION/);
   assert.ok(pack.section.split(/\s+/).length < 70);
+});
+
+// --- the document itself: which one, from when, of what kind ---------------------------------
+const NOW = new Date(2026, 11, 22, 10, 0).getTime(), D = 86400e3; // a Tuesday
+const SHELF = [
+  ['Documents/Work/Contract Halden.docx', docx('#Service contract', 'This contract is between Halden Ltd and us.', 'The notice period is 30 days.'), 6],
+  ['Documents/Work/Contract Birch.docx', docx('#Service contract', 'This contract is between Birch Inc and us.', 'The notice period is 60 days. The contract ends on 1 May.'), 400],
+  ['Documents/Work/Proposal v1.docx', docx('#Proposal for the harbour site', 'The price is $12,000.'), 40],
+  ['Documents/Work/Proposal v2.docx', docx('#Proposal for the harbour site', 'The price is $14,200.'), 3],
+  ['Documents/Work/Kickoff.pptx', pptx(['Kickoff', 'Launch in April']), 9],
+  ['Documents/Work/Kickoff notes.docx', docx('#Kickoff notes', 'Launch moved to May.'), 1],
+  ['Documents/Money/Budget 2025.xlsx', xlsx('Year', [['Item', 'Amount'], ['Travel', 900]]), 380],
+  ['Documents/Money/Budget 2026.xlsx', xlsx('Year', [['Item', 'Amount'], ['Travel', 1200]]), 15],
+  ['Documents/Money/budget notes.txt', 'Budget notes: ask for more travel money, the budget is too small. Budget, budget.', 200],
+  ['Documents/Money/Invoice 1002.pdf', pdf(['Invoice 1002', 'Amount due $510.']), 33],
+  ['Documents/Money/Invoice 1003.pdf', pdf(['Invoice 1003', 'Amount due $380.']), 2],
+  ['Documents/Home/Minutes November.docx', docx('#Minutes', 'We agreed to paint the hall. The boiler will be replaced in spring.'), 35],
+  ['Downloads/boarding pass.pdf', pdf(['Boarding pass', 'Flight to Lisbon, seat 14A']), 0],
+];
+/** The shelf on the disk and in the index, every document as old as it says. */
+async function shelf(t) {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  const dir = folder(t), index = new Index(':memory:'), roots = put(dir, Object.fromEntries(SHELF));
+  for (const [name, , days] of SHELF) fs.utimesSync(path.join(dir, name), new Date(NOW - days * D - 3600e3), new Date(NOW - days * D - 3600e3));
+  for (const f of (await scan(roots)).files) index.put(f, await extract(f.file));
+  t.after(() => index.close());
+  return { dir, index };
+}
+
+test('what they say about the document itself decides which one it is: when, what kind, which version', async (t) => {
+  const { index } = await shelf(t);
+  const wants = {
+    'the contract from last week': 'Contract Halden.docx', 'the contract from last year': 'Contract Birch.docx', 'the latest proposal': 'Proposal v2.docx', 'the first version of the proposal': 'Proposal v1.docx',
+    'the budget spreadsheet': 'Budget 2026.xlsx', 'last year’s budget': 'Budget 2025.xlsx', 'the invoice from last month': 'Invoice 1002.pdf', 'the last invoice': 'Invoice 1003.pdf',
+    'the kickoff presentation': 'Kickoff.pptx', 'the kickoff word document': 'Kickoff notes.docx', 'what I worked on yesterday': 'Kickoff notes.docx', 'the pdf I downloaded today': 'boarding pass.pdf',
+    'the minutes from November': 'Minutes November.docx', 'how much is the harbour proposal': 'Proposal v2.docx', 'what is the notice period in the contract with Birch': 'Contract Birch.docx',
+  };
+  const got = Object.fromEntries(Object.keys(wants).map((q) => [q, index.search(q)[0]?.name]));
+  assert.deepEqual(got, wants);
+});
+
+test('a document is found, opened or told apart without the model', async (t) => {
+  const { index } = await shelf(t), opened = [], pages = [];
+  let requests = 0;
+  const skill = filesSkill({ library: { search: async (q, o) => index.search(q, o) }, on: () => true, open: async (f) => opened.push(path.basename(f)), reveal: () => {}, page: (q) => pages.push(q), request: () => requests });
+  const hear = async (text) => (requests++, await skill.match(text, {})?.run())?.answer;
+  assert.equal(await hear('open that contract from last week'), 'Here is “Contract Halden”.');
+  await hear('show me the latest proposal');
+  await hear('open my budget');
+  await hear('open the document I had open yesterday');
+  assert.deepEqual(opened, ['Contract Halden.docx', 'Proposal v2.docx', 'Budget 2026.xlsx', 'Kickoff notes.docx']);
+  assert.equal(await hear('which file mentions the boiler?'), '“Minutes November”, a Word document in Home, last changed on November 17. It says: “The boiler will be replaced in spring.” Say “open it” to see it.');
+  await hear('open it');
+  assert.equal(opened.at(-1), 'Minutes November.docx');
+  assert.match(await hear('find the PDF about the boiler'), /^I found no PDF like that, but there is “Minutes November”/);
+  assert.equal(await hear('open the contract'), 'Two files fit: “Contract Halden” (Wednesday) and “Contract Birch” (in November 2025). Which one?');
+  await hear('the older one');
+  assert.equal(opened.at(-1), 'Contract Birch.docx');
+  requests += 3;
+  await hear('open the contract');
+  await hear('Halden');
+  assert.equal(opened.at(-1), 'Contract Halden.docx');
+  assert.match(await hear('what files did I change this week?'), /^Two files: “boarding pass” \(today\) and “Kickoff notes” \(yesterday\)\./);
+  await hear('open the second');
+  assert.equal(opened.at(-1), 'Kickoff notes.docx');
+  // What fits nothing of theirs, or is before their eyes, goes on to the model.
+  assert.equal(await hear('open the report on whales'), undefined);
+  requests += 3;
+  for (const text of ['open Chrome', 'open this document', 'find a good restaurant', 'open the budget and add a row for food', 'find the contract in my mail', 'open the settings', 'show me the last photo', 'open a new document']) assert.equal(skill.match(text, {}), null, text);
+});
+
+test('“the file I just downloaded” is no old document when something newer lies there', async (t) => {
+  const { index, dir } = await shelf(t), opened = [];
+  let looked = 0;
+  const skill = filesSkill({ library: { search: async (q, o) => index.search(q, o), fresh: async () => void looked++ }, on: () => true, open: async (f) => opened.push(path.basename(f)), reveal: () => {}, page: () => {} });
+  const hear = async (text) => skill.match(text, {})?.run();
+  await hear('open the file I just downloaded');
+  assert.deepEqual([opened, looked], [['boarding pass.pdf'], 1]);
+  fs.writeFileSync(path.join(dir, 'Downloads', 'setup.exe'), 'x');
+  fs.utimesSync(path.join(dir, 'Downloads', 'setup.exe'), new Date(NOW), new Date(NOW));
+  assert.equal(await hear('open the file I just downloaded'), null);
+  assert.equal(opened.length, 1);
+});
+
+test('what was saved a moment ago is found when they ask for it', async (t) => {
+  const dir = folder(t), { l, update } = library(t, { roots: put(dir, { 'Documents/old.txt': 'An old note about the garden.' }) });
+  await update();
+  fs.writeFileSync(path.join(dir, 'Documents', 'Offer Birch.txt'), 'The price is 900.');
+  await l.fresh({ old: 0 });
+  assert.equal((await l.search('the offer from today'))[0].name, 'Offer Birch.txt');
 });
