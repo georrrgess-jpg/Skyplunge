@@ -17,6 +17,7 @@ const KEYS_MS = 60e3; // how often the wake shortcut is tried again while anothe
 const DEAF = { blocked: 'Microphone blocked', none: 'No microphone', held: 'Microphone in use', stalled: 'Microphone hangs', failed: 'Microphone hangs', silent: 'Microphone silent', dead: 'I can’t hear you' };
 /** What a file of his holds, for those who have never seen its name. */
 const HOLDS = { settings: 'my settings', tasks: 'your tasks and reminders', rules: 'your automatic rules', setups: 'your setups', connections: 'your connections', skills: 'the skills you taught me', playlists: 'your playlists', memory: 'what I remember about you', study: 'your study cards', widgets: 'your widgets', web: 'what I found on the web', crew: 'the results of earlier jobs', corrections: 'what you corrected', spent: 'what I have spent' };
+const LATER = ['silent', 'stalled', 'dead']; // found out after it was open
 const PARTS = { tasks: 'my reminders and tasks', connections: 'your mail and calendar', memory: 'my memory', wake: '“Hey Bob”', undo: 'undoing', widgets: 'my widgets', skills: 'your skills', library: 'my file search', web: 'my own browser', crew: 'jobs side by side', canvas: 'my board', music: 'music', rules: 'your automatic rules', study: 'the study coach', tutorials: 'tutorials', rewind: 'Rewind' };
 const PAGES = { settings: 'settings', voice: 'settings', keys: 'settings' };
 const WINDOWS = { micprivacy: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound', network: 'ms-settings:network-status', storage: 'ms-settings:storagesense', credit: CREDIT };
@@ -86,12 +87,12 @@ module.exports = (ctx) => {
     Object.assign(state, { mic, name: name || state.name, chosen });
     show();
     if (DEAF[mic]) {
-      if (!talk.active) ctx.parts.wake?.broken?.(DEAF[mic]);
+      if (!talk.active && LATER.includes(mic)) ctx.parts.wake?.broken?.(causes('hear', { ...known(), key: true, online: true, error: '' })[0].text); // the others come with mic:error
       return look();
     }
     if (!was) return;
-    if (told.delete(was) || ['blocked', 'none', 'held', 'stalled', 'silent', 'dead'].some((id) => told.delete(id))) {
-      if (talk.active) talk.emit('caption', { kind: 'say', text: 'I can hear you again.', ...(busy() ? { voice: '' } : {}), stock: true });
+    if (['blocked', 'none', 'held', 'stalled', 'silent', 'dead'].filter((id) => told.delete(id)).length && talk.active) {
+      talk.emit('caption', { kind: 'say', text: 'I can hear you again.', ...(busy() ? { voice: '' } : {}), stock: true });
     }
     if (!talk.active) ctx.parts.wake?.mended?.();
   }
@@ -108,7 +109,17 @@ module.exports = (ctx) => {
   listen(capture, 'capture:ready', () => ((there = true), state.mic === 'dead' && ears('')));
   expect(1);
   listen(island, 'island:ready', show);
-  const hopeless = (page) => page === 'capture' && ((there = false), ears('dead'));
+  const hopeless = (page) => {
+    if (page === 'capture') return (there = false), ears('dead');
+    if (page === 'island') announce('My bar doesn’t open', 'I keep trying. If it stays away, quit me from the icon by the clock and start me again.');
+  };
+  /** Where the bar cannot say it. */
+  function announce(title, body) {
+    if (!Notification?.isSupported?.()) return;
+    const n = new Notification({ title, body, icon: path.join(ctx.ROOT, 'assets', 'icon.png'), silent: true });
+    n.on('click', () => home.open('settings'));
+    n.show();
+  }
 
   // --- his voice, his line, his files --------------------------------------------------------------------
   listen(island, 'island:voiceless', (why) => {
@@ -123,13 +134,13 @@ module.exports = (ctx) => {
   talk.stt?.on?.('back', () => state.error === 'network' && (state.error = ''));
   ctx.onSettings(() => (state.error = ''));
 
+  const own = app.getPath('userData');
   const broken = ({ file, from }) => {
     const name = path.basename(file, '.json'), what = HOLDS[name];
-    if (!what) return; // his own notes, which he makes again by himself
+    if (!what || !file.startsWith(own)) return; // his own notes, which he makes again by himself
     soon({ id: `file ${name}`, text: `I couldn’t read the file with ${what}. That happens when the power goes at the wrong moment. ${from ? 'I went back to the copy from an earlier start, so the latest changes may be missing.' : 'It starts empty again, and I put the damaged file aside.'}`, act: from ? null : { label: 'Show the file', send: 'island:mend', data: `file:${name}` } });
   };
-  const own = app.getPath('userData');
-  news.hurt.filter((h) => h.file.startsWith(own)).forEach(broken);
+  news.hurt.forEach(broken);
   const unsaved = ({ code }) => {
     if (code !== 'ENOSPC') return;
     state.disk = Date.now();
@@ -155,11 +166,7 @@ module.exports = (ctx) => {
     if (!state.keys) {
       state.keys = true;
       const text = causes('work', { key: 'k', keysTaken: pretty(settings.get('shortcut')) }).find((c) => c.id === 'keys').text;
-      if (Notification?.isSupported?.()) {
-        const n = new Notification({ title: 'My wake shortcut is taken', body: text, icon: path.join(ctx.ROOT, 'assets', 'icon.png'), silent: true });
-        n.on('click', () => home.open('settings'));
-        n.show();
-      }
+      announce('My wake shortcut is taken', text);
     }
     later(() => shortcut(false), KEYS_MS);
   }

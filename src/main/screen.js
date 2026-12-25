@@ -143,7 +143,7 @@ class Screen {
     const p = this.physicalBounds(display);
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w || p.width, height: h || p.height } });
     const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
-    if (!source || source.thumbnail.isEmpty()) throw new Error("Bob can't see your screen.");
+    if (!source || source.thumbnail.isEmpty()) throw new Error('I get no picture of your screen right now. It may be locked, or another account is in front. Try again in a moment.');
     return source.thumbnail;
   }
 

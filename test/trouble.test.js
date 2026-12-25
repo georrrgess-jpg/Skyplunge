@@ -166,6 +166,11 @@ test('a microphone that sends nothing, hangs or will not open is noticed, tried 
   assert.deepEqual(told, ['ok', 'silent', 'ok']);
   pass(9000, zeros);
   assert.equal(told.length, 3, 'one that is quiet between two words is given more time after that');
+  pass(12000, zeros);
+  pass(200, room);
+  assert.deepEqual(told.splice(3), ['silent', 'ok']);
+  pass(300000, zeros);
+  assert.equal(told.length, 3, 'and after the second time it is left in peace');
   pass(4200);
   assert.equal(opened, 1, 'no blocks at all: opened again at once, and nobody is bothered');
   assert.equal(told.length, 3);

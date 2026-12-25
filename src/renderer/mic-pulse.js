@@ -3,7 +3,9 @@
 // What can be mended by starting it again is; for the rest somebody has to be told.
 const EVERY = 1000; // ms between two looks
 const STALLED = 3000; // no block for so long, where one comes every 32 ms
-const SILENT = 5000, PATIENT = 60e3; // nothing but zeros for so long. A quiet room is never that quiet, but some programs cut out all that is not speech
+// Nothing but zeros for so long. A quiet room is never that quiet, but some programs cut out all that is not speech:
+// one that comes back by itself twice is such a one, and is left in peace.
+const SILENT = [5000, 20e3, Infinity];
 const NOTHING = 1e-6; // -120 dB
 const RETRY = [2000, 4000, 8000, 15000, 30000]; // until it is opened again, and from then on every so often
 
@@ -13,7 +15,7 @@ export class Pulse {
    * @param again() opens the microphone anew
    */
   constructor({ tell, again, now = () => performance.now() }) {
-    Object.assign(this, { tell, again, now, state: '', tries: 0, silent: SILENT });
+    Object.assign(this, { tell, again, now, state: '', tries: 0, gated: 0 });
   }
 
   say(state) {
@@ -40,7 +42,7 @@ export class Pulse {
   beat(block) {
     this.at = this.now();
     if (block.some((v) => v > NOTHING || v < -NOTHING)) {
-      if (this.state === 'silent') this.silent = Math.min(PATIENT, this.silent * 4);
+      if (this.state === 'silent') this.gated = Math.min(this.gated + 1, SILENT.length - 1);
       this.since = this.tries = 0;
       this.say('ok');
     } else this.since ||= this.at;
@@ -52,7 +54,7 @@ export class Pulse {
       if (this.tries > 1) this.say('stalled');
       this.stop();
       this.later(this.tries ? undefined : 0);
-    } else if (this.since && now - this.since > this.silent) this.say('silent');
+    } else if (this.since && now - this.since > SILENT[this.gated]) this.say('silent');
   }
 
   /** It would not open. Whatever it was may be over soon: a program that held it is closed, Windows allows it after all. */
