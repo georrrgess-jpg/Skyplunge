@@ -117,7 +117,7 @@ export function kind(name, drawing) {
 }
 /** How much of something is there, from 0 to 1, as a ring with the number in it; null when nobody knows yet. */
 export function ring(part, label) {
-  const n = part === null ? 0 : Math.round(part * 100), el = h('span', { class: `ring${part === null ? ' none' : ''}`, role: 'img', 'aria-label': `${label}: ${part === null ? 'not known yet' : `${n} percent`}` }, h('span', {}, part === null ? '–' : String(n)));
+  const n = part === null ? 0 : Math.round(part * 100), el = h('span', { class: `ring${part === null ? ' none' : ''}`, role: 'img', 'aria-label': `${label}: ${part === null ? 'not known yet' : `${n} percent`}` }, h('span', {}, part === null ? 'New' : String(n)));
   el.style?.setProperty?.('--part', String(n));
   return el;
 }

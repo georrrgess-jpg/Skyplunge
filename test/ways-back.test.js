@@ -5,12 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { whole } = require('./whole');
+const { everyone } = require('./all-parts');
 const { Rules } = require('../src/main/rules/engine');
 const { Store } = require('../src/main/rules/store');
 
 test('a way, a trick and a word that were forgotten come back in their place, and only once', async (t) => {
-  const pages = new Map(), b = await whole(t, { pages }), learned = pages.get('learned'), keys = (list) => learned.list()[list].map((x) => x.key);
+  const pages = new Map(), b = await everyone(t, { pages }), learned = pages.get('learned'), keys = (list) => learned.list()[list].map((x) => x.key);
   b.agent.routines.list = ['a', 'b', 'c'].map((key) => ({ key, ask: key, lines: ['open x'], at: 1 }));
   learned.dropWay('b');
   assert.deepEqual(keys('ways'), ['c', 'a']);
@@ -44,8 +44,8 @@ test('a rule that was deleted is there again, switched as it was', async () => {
 
 test('the sign of a kind of file goes by its ending, and nothing else is asked for', async (t) => {
   const pages = new Map();
-  await whole(t, { pages });
+  await everyone(t, { pages });
   const files = pages.get('files');
-  if (!files) return t.skip('this Bob has no library here');
+  assert.ok(files);
   for (const end of ['../x', 'exe', '', 'PDF ']) assert.equal(await files.kind(end), '');
 });

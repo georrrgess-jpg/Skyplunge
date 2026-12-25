@@ -1,7 +1,8 @@
 /* "Accessibility" in the settings; see settings-easier.js */
 .ez + .ez { margin-top: var(--gap-3); }
+#settings .ez h3 { margin: 0; }
 .ez h3 { display: flex; align-items: center; gap: var(--gap-2); margin: 0; padding: var(--gap-3) 0 var(--gap-1); font-size: var(--t-3); font-weight: var(--w-3); }
-.ez h3 svg { width: 20px; height: 20px; fill: none; stroke: var(--area, currentColor); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ez h3 svg { width: 20px; height: 20px; fill: none; stroke: var(--dust); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .ez .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .ez .does { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--gap-2); min-width: 0; }
 .ez .line.wide { flex-wrap: wrap; }
@@ -41,4 +42,11 @@
 .ez-few label { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-4); min-height: 40px; font-size: var(--t-2); font-weight: var(--w-2); cursor: pointer; }
 /* A row of choices too long for a small window goes on in the next line */
 .ez .does { max-width: 100%; }
-.ez .seg { flex-wrap: wrap; max-width: 100%; height: auto; }
+/* A row of three or more choices has the line below its words to itself, in equal parts, so that it is always seen as one thing */
+.ez .seg { max-width: 100%; height: auto; }
+.ez .line:has(.seg > :nth-child(3)) { flex-wrap: wrap; }
+.ez .line:has(.seg > :nth-child(3)) > span:first-child { flex: 1 1 100%; }
+.ez .line:has(.seg > :nth-child(3)) .does { flex: 1 1 100%; justify-content: stretch; }
+.ez .seg:has(> :nth-child(3)) { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.ez .seg button { padding-inline: 8px; white-space: normal; text-wrap: balance; }
+:root[data-text='large'] .ez .seg { flex: 1 1 100%; display: grid; grid-auto-flow: row; }
