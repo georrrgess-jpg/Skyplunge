@@ -16,6 +16,7 @@
 //   { type: 'back' }                                            when the user is at the PC again
 // A rule that repeats may have an end, `until`: the last moment that still counts, in ms.
 
+const { rx, rxi } = require('../patterns');
 const SECOND = 1000, MINUTE = 60e3, HOUR = 3600e3, DAY = 86400e3;
 const MORNING = 9 * 60;
 const PARTS = { morning: MORNING, afternoon: 14 * 60, evening: 18 * 60, night: 21 * 60, tonight: 20 * 60 };
@@ -204,9 +205,9 @@ function readClock(said, { h24 = false } = {}) {
     if (h > 24 || min > 59) return null;
     return { h: h % 24, m: min, half, sure: !half && (h > 12 || h === 0 || (/^0/.test(m[1]) && !half) || (h24 && !/ /.test(t))) };
   }
-  m = new RegExp(`^(${HOUR12})[- ](${MINUTES})$`).exec(t);
+  m = rx`^(${HOUR12})[- ](${MINUTES})$`.exec(t);
   if (m) return { h: toNumber(m[1]), m: toNumber(m[2].replace(/^(?:oh|o|zero) /, '')), half };
-  if (!new RegExp(`^${HOUR12}$`).test(t)) return null;
+  if (!rx`^${HOUR12}$`.test(t)) return null;
   const h = toNumber(t);
   if (h > 24 || (half && (h > 12 || h === 0))) return null;
   return { h: h % 24, m: 0, half, sure: h > 12 || h === 0 };
@@ -248,9 +249,9 @@ function readSpan(said) {
   if (/^(?:three )?quarters of an hour$/.test(s)) return { ms: 45 * MINUTE };
   let m = /^(.+?) and a half (hours|minutes)$/.exec(s) || (/^an hour and a half$/.test(s) && [0, 'an', 'hours']);
   if (m) return { ms: (toNumber(m[1]) + 0.5) * size(m[2]) };
-  m = new RegExp(`^(${COUNT}) (hours?|minutes?|mins?),?(?: and)? (${NUMBER}) (${SHORTUNIT})$`).exec(s);
+  m = rx`^(${COUNT}) (hours?|minutes?|mins?),?(?: and)? (${NUMBER}) (${SHORTUNIT})$`.exec(s);
   if (m) return { ms: toNumber(m[1]) * size(m[2]) + toNumber(m[3]) * size(m[4]) };
-  m = new RegExp(`^(${COUNT}) (${UNIT})$`).exec(s);
+  m = rx`^(${COUNT}) (${UNIT})$`.exec(s);
   if (!m) return null;
   const n = toNumber(m[1]);
   if (/^mo/.test(m[2])) return { months: n };
@@ -302,14 +303,14 @@ const PIECES = [
     if (!spec.found) return false;
     Object.assign(o, spec, { dayBefore: true });
   }],
-  [`(?:on |by |for )?${DAYNAME},? the ${ORDINAL}`, (s, o) => Object.assign(o, { dom: toOrdinal(new RegExp(`${ORDINAL}$`).exec(s)[0]), domDay: dayIndex(new RegExp(DAYNAME).exec(s)[0]) })],
+  [`(?:on |by |for )?${DAYNAME},? the ${ORDINAL}`, (s, o) => Object.assign(o, { dom: toOrdinal(rx`${ORDINAL}$`.exec(s)[0]), domDay: dayIndex(new RegExp(DAYNAME).exec(s)[0]) })],
   [`(?:on |by |for )the (?:${ORDINAL})`, (s, o) => (o.dom = toOrdinal(new RegExp(ORDINAL).exec(s)[0]))],
   [`(?:on |by |for |starting )?\\d{4}-\\d{2}-\\d{2}`, (s, o) => (o.date = /\d{4}.*/.exec(s)[0])],
   [`(?:on |by |for |starting )?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`, slashed],
   [`(?:a|one|${NUMBER}) (?:days?|weeks?) before (?:(?:next )?${DAYNAME}|${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => {
     const [, many, unit, day] = /^(\S+) (day|week)s? before (.+)$/.exec(s);
     o.md = HOLIDAYS[day];
-    if (!o.md && (new RegExp(`${DAYNAME}$`).test(day) ? weekday : calendarDay)(day, o) === false) return false;
+    if (!o.md && (rx`${DAYNAME}$`.test(day) ? weekday : calendarDay)(day, o) === false) return false;
     o.daysBefore = (/^(?:a|one)$/.test(many) ? 1 : toNumber(many)) * (unit === 'week' ? 7 : 1);
   }],
   [`(?:on )?(?:the )?day (?:after|before) (?:${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => Object.assign(o, { md: HOLIDAYS[s.replace(/^.*day (?:after|before) /, '')], [/day after /.test(s) ? 'dayAfter' : 'dayBefore']: true })],
@@ -346,11 +347,11 @@ const PIECES = [
   [`for the (?:${ORDINAL}|last day) of the month`, (s, o) => (o.dom = /last day/.test(s) ? -1 : toOrdinal(new RegExp(ORDINAL).exec(s)[0]))],
   [`(?:on |every |for )?(?:the )?(?:${ORDINAL}|last day)(?: day)? of (?:every|each|the) month|every (?:${ORDINAL})`, (s, o) => (o.rec = { unit: 'month', n: 1, dom: /last day/.test(s) ? -1 : toOrdinal(new RegExp(ORDINAL).exec(s)[0]) })],
   [`(?:on )?the last day(?! of)`, (s, o) => (o.dom = -1)],
-  [`(?:on |every )?(?:the )?(?:first|second|third|fourth|last|1st|2nd|3rd|4th) ${DAYNAME} (?:of|in) (?:every|each|the) month`, (s, o) => { const [, n, d] = new RegExp(`(first|second|third|fourth|last|1st|2nd|3rd|4th) (${DAYNAME})`).exec(s); o.rec = { unit: 'month', n: 1, nth: n === 'last' ? -1 : toOrdinal(n), wd: dayIndex(d) }; }],
+  [`(?:on |every )?(?:the )?(?:first|second|third|fourth|last|1st|2nd|3rd|4th) ${DAYNAME} (?:of|in) (?:every|each|the) month`, (s, o) => { const [, n, d] = rx`(first|second|third|fourth|last|1st|2nd|3rd|4th) (${DAYNAME})`.exec(s); o.rec = { unit: 'month', n: 1, nth: n === 'last' ? -1 : toOrdinal(n), wd: dayIndex(d) }; }],
   [`(?:every|each) year|yearly|annually|once a year`, (s, o) => (o.rec = { unit: 'year' })],
   [`every (?:${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|(?:${ORDINAL}|\\d{1,2})(?: of)? ${MONTHNAME})`, (s, o) => { calendarDay(s, o); o.rec = { unit: 'year' }; }],
   [`every hour on the hour|every ${COUNT} and a half hours|every (?:${COUNT} )?(?:minutes?|mins?|hours?|hrs?)|every half (?:an )?hour|every quarter of an hour|half[- ]hourly|hourly|every other hour|every couple(?: of)? (?:minutes|hours)`, interval],
-  [`(?:between|from) ${LOOSE} (?:and|to|until|till) ${LOOSE}|(?:during|in) (?:work(?:ing)?|office|business) hours|during the (?:work ?)?day`, (s, o) => { const m = new RegExp(`(?:between|from) (${LOOSE}) (?:and|to|until|till) (${LOOSE})$`).exec(s); o.between = m ? [readClock(m[1]), readClock(m[2])] : [{ h: 9, m: 0, sure: true }, { h: 17, m: 0, sure: true }]; }],
+  [`(?:between|from) ${LOOSE} (?:and|to|until|till) ${LOOSE}|(?:during|in) (?:work(?:ing)?|office|business) hours|during the (?:work ?)?day`, (s, o) => { const m = rx`(?:between|from) (${LOOSE}) (?:and|to|until|till) (${LOOSE})$`.exec(s); o.between = m ? [readClock(m[1]), readClock(m[2])] : [{ h: 9, m: 0, sure: true }, { h: 17, m: 0, sure: true }]; }],
   // --- with the PC
   ["(?:when(?:ever)?|every time|each time|as soon as|once) (?:(?:bob|you|windows|(?:the|my) (?:pc|computer|laptop)) (?:starts?(?: up)?|wakes?(?: up)?|boots?(?: up)?|turns? on|opens?|comes? on)|i (?:start|turn on|boot|boot up|open|log in to|log into|start up|log on to|switch on) (?:my |the )?(?:pc|computer|laptop)|i log (?:in|on))|(?:at|on) (?:start-?up|boot|log-?in|log ?on)", (s, o) => (o.start = true)],
   ["(?:(?:as soon as|once|when(?:ever)?|next time|the next time|the moment) )(?:i(?:'m| am| get| come| return| sit down| go)(?: (?:back|again))*(?: (?:at|to|in|on|from|behind) (?:(?:my|the|this) )?(?:pc|computer|laptop|desk|office|home|lunch|(?:my |the )?(?:break|meeting|walk|gym|shop|store|work)))?|i(?:'m| am) home|i unlock(?: (?:my |the |this )?(?:pc|computer|laptop|screen))?(?= to |$))", (s, o) => (/\b(?:back|again|return|computer|pc|laptop|screen|desk|home|unlock)\b/.test(s) ? void (o.back = true) : false)],
@@ -375,12 +376,12 @@ function ending(s, o, c) {
   if (o.end) return false;
   const t = s.replace(/^(?:up )?(?:until|till|through) /, '');
   if (t !== s) {
-    const at = pull(t.replace(/^(?:the )?end of (?:the )?year$/, 'december 31').replace(new RegExp(`^(${MONTHNAME})$`), '$1 1'), { ...c, ends: 'front', terse: true });
+    const at = pull(t.replace(/^(?:the )?end of (?:the )?year$/, 'december 31').replace(rx`^(${MONTHNAME})$`, '$1 1'), { ...c, ends: 'front', terse: true });
     if (!at.found || at.rest) return false;
     o.end = { spec: at.spec };
     return;
   }
-  const n = new RegExp(`(${COUNT}) (day|week|month)s?$`).exec(s), whole = /(?:rest of (?:the|this) |this )(day|week|month)$/.exec(s.replace(/today$/, 'the day'));
+  const n = rx`(${COUNT}) (day|week|month)s?$`.exec(s), whole = /(?:rest of (?:the|this) |this )(day|week|month)$/.exec(s.replace(/today$/, 'the day'));
   if (n) o.end = { days: toNumber(n[1]) * { day: 1, week: 7, month: 30 }[n[2]] };
   else if (whole) o.end = { whole: whole[1] };
   else return false;
@@ -388,38 +389,38 @@ function ending(s, o, c) {
 function dated(o, s, day) {
   o.date = day;
   if (/^(?:starting|beginning|from) /.test(s)) o.starting = true;
-  const part = new RegExp(`${PART}$`).exec(s);
+  const part = rx`${PART}$`.exec(s);
   if (part) o.part = part[0];
 }
 function weekday(s, o) {
   if (o.wd !== undefined) return false;
-  o.wd = dayIndex(new RegExp(`\\b(?:${DAYNAME}|${DAYSHORT})\\b`).exec(s.replace(/^(?:next|this|on|by|for|from|coming) /, ''))?.[0] || '');
+  o.wd = dayIndex(rx`\\b(?:${DAYNAME}|${DAYSHORT})\\b`.exec(s.replace(/^(?:next|this|on|by|for|from|coming) /, ''))?.[0] || '');
   if (o.wd < 0) return delete o.wd, /tomorrow/.test(s) ? undefined : false;
   o.nextWeek = /\bnext\b/.test(s);
   if (/^(?:starting|beginning|from) /.test(s)) o.starting = true;
-  const part = new RegExp(`${PART}(?= next week$|$)`).exec(s);
+  const part = rx`${PART}(?= next week$|$)`.exec(s);
   if (part) o.part = part[0];
 }
 function calendarDay(s, o) {
-  const m = monthIndex(new RegExp(`\\b${MONTHNAME}(?= |,|$)`).exec(s)[0]);
-  const rest = s.replace(new RegExp(`\\b${MONTHNAME}(?= |,|$)`), ' ');
+  const m = monthIndex(rx`\\b${MONTHNAME}(?= |,|$)`.exec(s)[0]);
+  const rest = s.replace(rx`\\b${MONTHNAME}(?= |,|$)`, ' ');
   const y = /\b(\d{4})\b/.exec(rest);
-  const d = new RegExp(`\\b(?:${ORDINAL}|\\d{1,2})\\b`).exec(rest.replace(/\b\d{4}\b/, ''));
+  const d = rx`\\b(?:${ORDINAL}|\\d{1,2})\\b`.exec(rest.replace(/\b\d{4}\b/, ''));
   o.md = [m, toOrdinal(d[0]) || Number(d[0]), y ? Number(y[1]) : undefined];
   if (o.md[1] < 1 || o.md[1] > 31) return false;
   if (/^(?:starting|beginning|from) /.test(s)) o.starting = true;
-  const part = new RegExp(`${PART}$`).exec(s);
+  const part = rx`${PART}$`.exec(s);
   if (part) o.part = part[0];
 }
 function inMonth(s, o, { now }) {
   const d = new Date(now), first = new Date(d.getFullYear(), d.getMonth() + (/ this month/.test(` ${s}`) ? 0 : 1), 1), m = first.getMonth(), y = first.getFullYear();
-  const last = /\blast\b/.test(s), n = last ? 0 : toOrdinal(new RegExp(ORDINAL).exec(s)[0]), wd = new RegExp(`\\b${DAYNAME}\\b`).exec(s)?.[0], end = lastOf(y, m);
+  const last = /\blast\b/.test(s), n = last ? 0 : toOrdinal(new RegExp(ORDINAL).exec(s)[0]), wd = rx`\\b${DAYNAME}\\b`.exec(s)?.[0], end = lastOf(y, m);
   if (last && !wd && !/ day /.test(s)) return false;
   let day = last ? end : n;
   if (wd) day = last ? end - ((new Date(y, m, end).getDay() - dayIndex(wd) + 7) % 7) : 1 + ((dayIndex(wd) - first.getDay() + 7) % 7) + (n - 1) * 7;
   if (day < 1 || day > end) return false;
   o.md = [m, day, y];
-  const part = new RegExp(`${PART}$`).exec(s);
+  const part = rx`${PART}$`.exec(s);
   if (part) o.part = part[0];
 }
 function slashed(s, o, { monthFirst }) {
@@ -430,11 +431,11 @@ function slashed(s, o, { monthFirst }) {
 }
 function named(o, s, rec) {
   o.rec = { ...rec, n: o.rec?.unit === 'week' ? Math.max(o.rec.n, rec.n) : rec.n };
-  const part = new RegExp(`(${PART})s?(?: only)?$`).exec(s);
+  const part = rx`(${PART})s?(?: only)?$`.exec(s);
   if (part) o.part = part[1];
 }
 function dayRange(s, o) {
-  const m = new RegExp(`(${DAYSHORT})(?: to | through | thru | till | until | ?- ?)(${DAYSHORT})$`).exec(s);
+  const m = rx`(${DAYSHORT})(?: to | through | thru | till | until | ?- ?)(${DAYSHORT})$`.exec(s);
   let days = [1, 2, 3, 4, 5];
   if (m) for (days = [dayIndex(m[1])]; days.at(-1) !== dayIndex(m[2]) && days.length < 7; ) days.push((days.at(-1) + 1) % 7);
   // "Every hour on weekdays" keeps the hour.
@@ -448,32 +449,32 @@ function interval(s, o) {
   o.every = { ms: span.ms, sharp: /on the hour/.test(t), days: o.rec?.unit === 'week' ? o.rec.days : undefined };
 }
 
-const FRONT = PIECES.map(([p, add, how]) => [new RegExp(`^(?:${p})(?=[\\s,.;:!?]|$)`), add, how]);
+const FRONT = PIECES.map(([p, add, how]) => [new RegExp(`^(?:${p})(?=[\\s,.;:!?]|$)`), add, how, startsOf(p)]);
 const BACK = PIECES.map(([p, add, how]) => [new RegExp(`(?:^|[\\s,(])(?:${p})$`), add, how, startsOf(p)]);
 
-/** What the words of a pattern begin with. No piece holds a wildcard for letters, so its last word is one of them. */
+/** What the words of a pattern begin with. No piece holds a wildcard for letters, so its first and its last word are among them. */
 function startsOf(p) {
   const bare = p.replace(/\\[a-z]/g, '\n').replace(/\[([^\]]*)\]/g, (m, c) => `\n${[...c].join('\n')}\n`).replace(/\)s\?/g, ')');
   // With a space behind it, that is the whole word.
   const words = [...bare.matchAll(/([a-z]+)( (?![?*])|\??)/g)].flatMap(([, w, next]) => (next === ' ' ? [`${w}$`] : next && w[1] ? [w, w.slice(0, -1)] : [w]));
   return new RegExp(`^(?:${[...new Set(words)].join('|')})`);
 }
-const byLast = new Map(); // a last word -> the pieces that may end with it, as this is asked for every word they say
-function backFor(text) {
-  const last = /[a-z]+$/.exec(text)?.[0];
-  if (!last) return BACK;
-  if (!byLast.has(last)) {
-    if (byLast.size > 3000) byLast.clear();
-    byLast.set(last, BACK.filter(([, , , starts]) => starts.test(last)));
+const byWord = { front: new Map(), back: new Map() }; // a word at that end -> the pieces it may belong to, as this is asked with every word they say
+function piecesFor(text, end) {
+  const all = end === 'front' ? FRONT : BACK, word = (end === 'front' ? /^[a-z]+/ : /[a-z]+$/).exec(text)?.[0], known = byWord[end];
+  if (!word) return all;
+  if (!known.has(word)) {
+    if (known.size > 3000) known.clear();
+    known.set(word, all.filter(([, , , starts]) => starts.test(word)));
   }
-  return byLast.get(last);
+  return known.get(word);
 }
 
 const DAYS_OF = ['date', 'wd', 'md', 'dom', 'domDay', 'rel']; // what of a spec names a day
 /** Takes one piece off that end of the text. @returns what is left, or null when there is no time there */
 function bite(text, spec, end, options) {
   let best = null;
-  for (const [re, add, how] of end === 'front' ? FRONT : backFor(text)) {
+  for (const [re, add, how] of piecesFor(text, end)) {
     if (how === 'terse' && !options.terse) continue;
     const m = re.exec(text);
     if (!m) continue;
@@ -716,7 +717,7 @@ function readWhen(text, options = {}) {
 
 /** "A timer for 10 minutes" */
 const spanIn = (text) => {
-  const m = new RegExp(`(?:^|\\s)(${SPAN})(?=[\\s,.]|$)`, 'i').exec(tidy(text));
+  const m = rxi`(?:^|\\s)(${SPAN})(?=[\\s,.]|$)`.exec(tidy(text));
   const span = m && readSpan(m[1]);
   return span?.ms ? { ms: span.ms, at: m.index + m[0].length - m[1].length, said: m[1] } : null;
 };

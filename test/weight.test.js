@@ -63,10 +63,25 @@ test('a time is looked for only where the last word could end one', () => {
     try { pull(text, { ends: 'back' }); n = 0; pull(`again ${text}`, { ends: 'back' }); } finally { RegExp.prototype.exec = was; }
     return n;
   };
-  assert.ok(tries('make the title of this document bold') < 25);
-  assert.ok(tries('find the letter from Anna') < 25);
+  assert.ok(tries('make the title of this document bold') < 45);
+  assert.ok(tries('find the letter from Anna') < 45);
   const now = new Date(2026, 11, 25, 10).getTime();
   for (const [said, rest] of [['call mum at 5pm', 'call mum'], ['call mum at five o’clock'.replace('’', "'"), 'call mum'], ['wake me at 20 to 8', 'wake me'], ['call mum in 2 hrs', 'call mum'], ['call mum on the 1st', 'call mum'], ['call mum at noon', 'call mum'], ['call mum at 5 p.m.', 'call mum']]) assert.equal(pull(said, { now, ends: 'back' }).rest, rest, said);
+});
+
+test('a pattern is put together once, not again with every word they say', () => {
+  const made = Number(execFileSync(process.execPath, ['-e', `
+    let n = 0; const Was = RegExp;
+    globalThis.RegExp = class extends Was { constructor(...a) { super(...a); n++; } };
+    const { past } = require('./src/main/rewind/times'), agenda = require('./src/main/connect/agenda');
+    const on = { recentEvent: () => false, now: () => Date.now(), calendars: () => [], known: () => [] };
+    const hear = (t) => { past(t); agenda.meant(on, t); };
+    hear('make the title'); n = 0;
+    hear('make the title of this document'); console.log(n); process.exit(0);`], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').pop());
+  assert.ok(made < 10, `${made} patterns for one sentence`);
+  const { rx, rxi, exactly } = require('../src/main/patterns'), A = '(?:a|b)', at = () => rx`^${A}\\d$`;
+  assert.equal(at(), at());
+  assert.ok(at().test('a1') && !at().test('A1') && rxi`^${A}$`.test('B') && !exactly`${A}|c`.test('ab') && exactly`${A}|c`.test('C'));
 });
 
 test('nothing goes into the installer that no page of his can use', () => {

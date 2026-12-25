@@ -507,7 +507,8 @@ Xavier*;Musketeers;
 Yale*;Bulldogs;`;
 
 /** As names are compared: no accents, no "FC", no signs. */
-const flat = (s) => String(s ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[.’'‘]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const FLAT = /^[a-z\d]+(?: [a-z\d]+)*$/; // most of what is said is already
+const flat = (s) => (typeof s === 'string' && FLAT.test(s) ? s : String(s ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[.’'‘]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
 const club = (s) => flat(s).replace(/\b(?:fc|cf|sc|afc|ac|as|sl|cp)\b/g, ' ').replace(/\s+/g, ' ').trim() || flat(s);
 
 /** Words that are a place or a nickname with other meanings: on their own they need more of a sentence around them. */

@@ -3,6 +3,7 @@
 // about setups, understood without the model. A sentence is only taken when it says setup,
 // workspace or layout, or names one that is there.
 const { tidyName, keyOf } = require('./store');
+const { rxi } = require('../patterns');
 
 const NOUN = "(?:set[- ]?ups?|work ?spaces?|work spaces?|(?:window |screen |desktop )?(?:layouts?|arrangements?))";
 const ONE = '(?:set[- ]?up|work ?space|(?:window |screen |desktop )?(?:layout|arrangement))';
@@ -45,7 +46,7 @@ const UNDO = /^(?:undo(?: (?:that|this|it))?|put (?:everything|it|that|them|(?:m
 
 /** "My school" is "school"; nothing for what can be no name. */
 function nameIn(said) {
-  const name = tidyName((said || '').replace(/^(?:my|the|our|a|an|new) /i, '').replace(new RegExp(` ${ONE}$`, 'i'), ''));
+  const name = tidyName((said || '').replace(/^(?:my|the|our|a|an|new) /i, '').replace(rxi` ${ONE}$`, ''));
   return !name || PRONOUN.test(name) || name.split(' ').length > 5 || /^(?:set-?up|workspace|layout|as|called|named|for|my|this|pdf|picture|image|png|jpe?g|file|document|template|screenshot|theme|draft|default|on|off|open|awake|still|here|there|up|down)$/i.test(name) ? '' : name;
 }
 const shown = (name) => name.charAt(0).toLocaleUpperCase() + name.slice(1);
@@ -103,7 +104,7 @@ function understand(text, c) {
     return m[1] && !name ? null : { act: 'save', name: name ? shown(name) : '' }; // "as a PDF" is no name
   }
   // "Make this window full screen", "make the screen brighter": with "make" it takes the word itself.
-  if ((m = !(/^make\b/i.test(t) && !new RegExp(`\\b${ONE}\\b`, 'i').test(t)) && R.saveAs.exec(t))) {
+  if ((m = !(/^make\b/i.test(t) && !rxi`\\b${ONE}\\b`.test(t)) && R.saveAs.exec(t))) {
     const name = nameIn(m[1]);
     if (!has && AS_FILE.test(m[1])) return null;
     // "Save this as budget" is about a document, unless a setup goes by that name.
@@ -113,7 +114,7 @@ function understand(text, c) {
   if ((m = R.update.exec(t)) && !/^(?:keep|store) /i.test(t)) {
     const setup = which(m[1], !m[1] && 'it');
     if (setup) return { act: 'update', setup };
-    if (new RegExp(`^${SAVE} `, 'i').test(t) && nameIn(m[1]) && !OTHER.test(nameIn(m[1]))) return { act: 'save', name: shown(nameIn(m[1])) };
+    if (rxi`^${SAVE} `.test(t) && nameIn(m[1]) && !OTHER.test(nameIn(m[1]))) return { act: 'save', name: shown(nameIn(m[1])) };
     return known({}, m[1]);
   }
   // --- opening ---
@@ -129,7 +130,7 @@ function understand(text, c) {
     const r = known({ act: 'open', setup: which(m[1]), rest: !!m[2] }, m[1]);
     if (r) return r;
   }
-  if ((m = R.open.exec(t.replace(new RegExp(`^(${OPEN}) (?:it|(?:my|the|that) ${ONE})\\b`, 'i'), '$1 it setup'))) && PRONOUN.test(m[1]) && has && c.recent) return { act: 'open', setup: c.recent, rest: !!m[2] };
+  if ((m = R.open.exec(t.replace(rxi`^(${OPEN}) (?:it|(?:my|the|that) ${ONE})\\b`, '$1 it setup'))) && PRONOUN.test(m[1]) && has && c.recent) return { act: 'open', setup: c.recent, rest: !!m[2] };
   for (const [form, m1] of [['forName', R.forName.exec(t)], ['mode', R.mode.exec(t)], ['modeOnly', R.modeOnly.exec(t)]]) {
     if (!m1) continue;
     const setup = nameIn(m1[1]) && c.find(nameIn(m1[1]), form !== 'mode' && form !== 'modeOnly');

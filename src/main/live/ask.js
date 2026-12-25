@@ -4,6 +4,7 @@
 // left has to be one of the forms below from its first word to its last. Whatever says more
 // than that, or something else, is for the model.
 const { called, LONGEST } = require('./teams');
+const { rx } = require('../patterns');
 
 const DAYS = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
 const POLITE = /^(?:(?:hey|hi|ok|okay|so|and|um|uh|well|oh|please|bob|also|yo|quickly|just)[ ,]+)+|^(?:(?:can|could|would|will) you )(?:please )?(?:quickly )?|^(?:do you know|any idea|i(?: would|'d) like to know|i want to know|i wonder) /;
@@ -163,7 +164,7 @@ function understand(text, { now = Date.now() } = {}) {
   const women = sports.includes('women'), about = { teams, leagues, sports: sports.filter((s) => s !== 'women'), women };
   // A town alone, "how is Boston doing", may be about the weather there. It takes a word of sports besides.
   const town = teams.length > 0 && teams.every((x) => x.list.every((o) => o.weak));
-  const who = teams.length ? 'team' : new RegExp(`\\b${MY}\\b`).test(form) ? 'mine' : /\b(?:they|their|we)\b/.test(form) ? 'they' : '';
+  const who = teams.length ? 'team' : rx`\\b${MY}\\b`.test(form) ? 'mine' : /\b(?:they|their|we)\b/.test(form) ? 'they' : '';
   const hit = (list) => list.some((r) => r.test(form));
 
   if (hit(FAN) && !(town && /^i /.test(form) && !/ fan/.test(form))) return { act: 'fan', ...about };
