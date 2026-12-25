@@ -30,7 +30,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .panel-head p { font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); letter-spacing: 0; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-head .icon-btn { cursor: pointer; border-radius: 50%; }
 /* How far the day has come */
-.today { flex: none; position: relative; width: 44px; height: 44px; margin-right: 12px; display: grid; place-items: center; }
+.today { flex: none; position: relative; width: calc(44px * var(--sign)); height: calc(44px * var(--sign)); margin-right: 12px; display: grid; place-items: center; }
 .today > svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); stroke-width: 3.5; }
 .today circle { stroke: var(--fill-2); }
 .today .arc { stroke: url(#day-flow); stroke-dasharray: 119.4; stroke-dashoffset: calc(119.4 * (1 - var(--part, 0))); transition: stroke-dashoffset 0.6s var(--glide); }

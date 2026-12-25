@@ -51,3 +51,7 @@ footer p { margin: 0 6px 12px; font-size: var(--t-1); line-height: 1.33; color: 
 .stop:hover { filter: brightness(1.06); }
 .stop i { width: 10px; height: 10px; border-radius: 3px; background: currentColor; }
 :root[data-motion='less'] :is(.panel, li.fresh) { transition: none !important; animation: none; }
+
+@media (forced-colors: active) {
+  .eye { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+}

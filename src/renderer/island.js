@@ -113,8 +113,14 @@ function renderPlan() {
     if (i + 1 === plan.at) li.setAttribute('aria-current', 'step');
     else li.removeAttribute('aria-current');
     li.children[2].textContent = i + 1 < plan.at && took[i] ? clockText(took[i]) : '';
-    if (li.how === 'now' && box.at !== (box.at = `${laid} ${i}`)) requestAnimationFrame(() => box.scrollHeight > box.clientHeight + 4 && (box.scrollTop = li.offsetTop - box.clientHeight / 3)); // a long plan shows where he is
   });
+}
+/** A plan that is longer than its room shows the step he is at: when it opens, and when he goes on. */
+let planAt = '';
+function showStep(open) {
+  const box = $('plan'), on = open && !box.hidden ? [...box.children].find((li) => li.how === 'now') : null, at = on ? `${laid} ${plan.at}` : '';
+  if (planAt === (planAt = at) || !on || box.scrollHeight <= box.clientHeight + 4) return;
+  box.scrollTop = Math.max(0, on.offsetTop - box.clientHeight / 3);
 }
 
 /** How long and how much, told once a second and only while he works. */
@@ -431,7 +437,7 @@ const moreWidth = () => 26 + measure($('moreSum').textContent, 1) + 11 * Math.mi
 
 /** A list that goes on below fades out there, so that a line cut in half does not look like a mistake. */
 const fade = (box) => box.classList.toggle('more-below', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
-for (const box of [caption, $('palette'), $('about')]) box.onscroll = () => fade(box);
+for (const box of [caption, $('palette'), $('about'), $('plan')]) box.onscroll = () => fade(box);
 
 let shutTimer, stood = '';
 function render() {
@@ -544,7 +550,8 @@ function render() {
   island.style.setProperty('--h', `${size.h}px`);
   if (open) island.style.setProperty('--dh', `${size.h}px`);
   if (stood !== (stood = `${w} ${bar} ${size.h}`)) growGlass(was, PARTS, { time: open && !opened ? 300 : !open && opened ? 180 : 220, leaves: opened && !open });
-  if (open) for (const id of ['caption', 'palette', 'about', 'jobList']) if (!$(id).hidden) fade($(id));
+  showStep(open);
+  if (open) for (const id of ['caption', 'palette', 'about', 'jobList', 'plan']) if (!$(id).hidden) fade($(id));
 
   bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state === 'soon' ? 'ready' : state);
   thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
@@ -909,7 +916,7 @@ bobApi.on('spent', (s) => {
 
 // Brushing past the bar on the way to something else should not open it, nor a slip off its edge close it.
 let beyond = ''; // what F6 goes on to, see main/reach.js
-let hoverTimer, onNo = false; // the keyboard is to start on “Don’t”
+let hoverTimer, onNo = false, openedAt = -1e4; // the keyboard is to start on “Don’t”, and when it was opened
 addEventListener('contextmenu', (e) => {
   e.preventDefault();
   bobApi.send('island:menu', { writing: e.target === text, x: e.clientX, y: e.clientY });
@@ -942,6 +949,7 @@ bobApi.on('mode', (m) => {
     // Opened for a question about something that is lost or paid, the keyboard starts on the harmless answer. Words still go into the box.
     const start = onNo && approval ? $('no') : text;
     onNo = false;
+    if (opened) openedAt = performance.now();
     start.focus();
     if (opened && m.next && !approval) say(`F6 goes on to ${m.next}`);
     setTimeout(() => (document.activeElement === document.body || !within($('approval'))) && start.focus(), 60);
@@ -1049,6 +1057,9 @@ text.oninput = () => {
 addEventListener('keydown', (e) => {
   // A key that is held down says nothing new. It may have been down since before the question.
   if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && document.activeElement !== text))) return e.preventDefault();
+  // Nor does one that was on its way to another program when the box opened, unless they have moved about since.
+  if (['Tab', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) openedAt = -1e4;
+  if ([' ', 'Enter'].includes(e.key) && document.activeElement !== text && performance.now() - openedAt < 400) return e.preventDefault();
   // Words always go into the box: Enter after a typed yes must not press “Don’t”.
   if (approval && typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
   const inBox = document.activeElement === text, down = e.key === 'ArrowDown', many = text.value.includes('\n');

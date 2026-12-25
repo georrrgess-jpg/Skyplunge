@@ -424,3 +424,37 @@ test('while he works his tools are in the foot with their names, and the line ab
   p.press(p.byId.tools.kids[2]);
   assert.deepEqual(p.sent.at(-1), ['island:keys']);
 });
+
+test('a plan that is longer than the room for it gives way before the foot does, and shows the step he is at', async (t) => {
+  const p = await open(t);
+  ready(p);
+  Object.assign(p.byId.plan, { scrollHeight: 400, clientHeight: 120 });
+  const steps = Array.from({ length: 8 }, (_, i) => `Step number ${i + 1}`);
+  p.tell('plan', { steps, at: 1 });
+  near(p);
+  p.byId.plan.kids.forEach((li, i) => (li.offsetTop = 40 * i));
+  p.tell('plan', { steps, at: 6 });
+  p.wait(1200);
+  assert.equal(p.byId.plan.scrollTop, 40 * 5 - 40, 'the sixth step, with one above it');
+  const css = read('island.css') + read('answers.css');
+  assert.match(css, /\.drawer-in > \.plan \{ flex: 0 1 auto;[^}]*overflow-y: auto/);
+  assert.match(css, /\.drawer-in > \.jobs \{ flex: 0 100 auto;/, 'the list of jobs is the first to be shorter');
+  assert.match(css, /@keyframes turn \{ from \{[^}]*opacity: 0\.4/, 'the title is never empty while its words change');
+  assert.match(css, /\[data-roomy\] \.jobs \.icon-btn \{[^}]*grid-area: 1 \/ 4/, 'closing stands in the line of the job');
+});
+
+test('a key on its way to another program does not answer a question that has just taken the keyboard', async (t) => {
+  for (const key of [' ', 'Enter']) {
+    const p = await open(t);
+    ready(p);
+    p.ask(3, 'Permanently delete the files in “C:\\Old”?');
+    p.wait(3000);
+    p.keyboard();
+    assert.equal(p.focus, 'no');
+    p.type([key]);
+    assert.deepEqual(p.answers, [], `“${key}” right after it`);
+    p.wait(400);
+    p.type([key]);
+    assert.deepEqual(p.answers, [{ id: 3, yes: false }], `“${key}” a moment later`);
+  }
+});

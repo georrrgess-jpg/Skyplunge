@@ -67,3 +67,7 @@ footer .icon-btn { width: max(36px, var(--hit)); height: max(36px, var(--hit)); 
 /* Large words: the buttons go below one another before any of them is cut */
 :root[data-text='large'] footer { flex-wrap: wrap; }
 :root[data-text='large'] .main { flex: 1 0 100%; }
+
+@media (forced-colors: active) {
+  #body ul > li::before { forced-color-adjust: none; background: CanvasText; }
+}

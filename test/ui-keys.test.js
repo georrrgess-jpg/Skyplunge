@@ -138,6 +138,7 @@ test('the buttons can be reached with Tab and pressed, but letters always go int
     p.wait(1500);
     p.keyboard();
     for (let i = 0; i < 40 && p.focus !== id; i++) p.type(['Tab']);
+    p.wait(400); // it may begin there, and a key that comes with the opening of the box does not count
     p.type([key]);
     assert.deepEqual(p.answers, [{ id: 7, yes: id === 'yes' }]);
   }

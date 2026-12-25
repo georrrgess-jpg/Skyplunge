@@ -137,3 +137,10 @@ test('signs grow with the words beside them, and nothing asks Windows alone whet
   for (const f of ['island.css', 'answers.css', 'tasks.css', 'panel.css']) assert.match(read(f), /svg \{[^}]*width: calc\(\d+px \* var\(--sign\)\)/, f);
   for (const f of ['island.js', 'thread.js', 'tasks.js', 'overlay.js', 'overlay-spot.js', 'canvas.js', 'canvas-strokes.js', 'holo.js', 'widgets.js']) assert.doesNotMatch(read(f), /prefers-reduced-motion/, f);
 });
+
+test('what is only a spot of colour is still to be seen in the contrast themes of Windows', () => {
+  for (const [f, what] of [['text.css', 'li::before'], ['teach.css', '.eye'], ['tasks.css', '.row'], ['answers.css', '.glass'], ['widgets.css', '.w']]) {
+    const block = read(f).split('@media (forced-colors: active)')[1];
+    assert.ok(block?.includes(what), `${f}: ${what}`);
+  }
+});

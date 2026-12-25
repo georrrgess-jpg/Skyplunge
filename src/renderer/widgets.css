@@ -214,7 +214,7 @@
 .w-tally { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 2px 2px 4px; }
 .w-tally .w-in { flex: 1; min-width: 0; padding: 0 6px; }
 /* As large as the place beside the buttons allows, however long the number is */
-.w-tally .w-in, .w-point { container-type: inline-size; }
+.w-tally .w-in, .w-point, .w-clock { container-type: inline-size; }
 .w-tally .w-huge, .w-side .w-huge { max-width: 100%; white-space: nowrap; font-size: min(var(--full, 66px), calc(100cqw / (var(--long, 1) * 0.6))); }
 :is(.w-tally, .w-side) .w-huge.word { --full: 42px; }
 .w-progress .w-tally .w-huge { --full: 56px; }
@@ -239,7 +239,7 @@
 
 /* The small ones, two columns wide */
 .w:is([data-kind='clock'], [data-kind='countdown']) .w-body { padding: 0 12px; }
-.w[data-kind='clock'] .w-digits.wide { font-size: 37px; }
+.w[data-kind='clock'] .w-round.one .w-huge { font-size: min(66px, 30cqw); } /* with AM beside it, at any hour */
 .w[data-kind='countdown'] .w-huge:not(.word) { font-size: 72px; }
 .w[data-kind='countdown'] .w-huge.word { font-size: 32px; }
 .w:is([data-kind='clock'], [data-kind='countdown']):not(.folded):not(:has(.w-zone)) .w-mark { display: none; } /* its name needs the room */

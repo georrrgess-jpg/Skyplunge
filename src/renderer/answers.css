@@ -59,7 +59,7 @@
 .jobs li:has(.icon-btn):is(:hover, :focus-within) em { opacity: 0; }
 /* With larger keys that one has a place of its own, always in sight, and the state keeps its words. */
 :root[data-roomy] .jobs li:has(.icon-btn) { grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto auto; }
-:root[data-roomy] .jobs .icon-btn { position: static; opacity: 1; margin: -6px -6px -6px 0; }
+:root[data-roomy] .jobs .icon-btn { position: static; grid-area: 1 / 4; opacity: 1; margin: -6px -6px -6px 0; }
 :root[data-roomy] .jobs li:has(.icon-btn) em { opacity: 1 !important; }
 
 /* ----------------------------------------------------------- the question --- */
