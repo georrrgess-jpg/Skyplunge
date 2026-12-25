@@ -402,6 +402,7 @@ const ABOUT_ONE = /\b(?:joke|story|poem|song|haiku|limerick|riddle|essay|paragra
 function read(t, raw, c) {
   let m;
   if (NOT_WANTED.test(t) || NOT_ONE.test(t) || ABOUT_ONE.test(t)) return null;
+  if (/^(?:set|lay|book) (?:the|a) table\b(?! (?:of|with|for) \w+ (?:and|by|x)\b)/i.test(t)) return null; // that is dinner
   // "How many days until Christmas, on my screen": a question by its words, and a wish by where it goes.
   m = /^how (?:many days|long|much time)(?: (?:is it|is left|left|are left|do i have))? (?:until|till|til|to) (.+?),? (?:(?:and )?(?:put|show|keep|pin|have) (?:it|that|this) )?(?:up )?on (?:my|the) screen$/i.exec(t) || /^(?:show|put|display|keep)(?: me)?(?: up)? how (?:many days|long|much time)(?: (?:is|it is|there are|is left|are left|left))* (?:until|till|til|to) (.+?)(?:,? (?:up )?on (?:my|the) screen)?$/i.exec(t);
   if (m) {

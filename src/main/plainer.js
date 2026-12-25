@@ -12,6 +12,7 @@ const FRONT = new RegExp(`^(?:${[
   `${NAME}(?=[\\s,.!-])`,
   '(?:next|another|quick|one more|one) (?:question|thing)(?: for you)?(?=[\\s,.:!-])', '(?:go|come) on(?: then)?', 'then',
   "(?:do|would you do) (?:me|us) a (?:quick |big |massive )?(?:favou?r|solid)(?: and| then)?", 'be (?:a|an) (?:love|dear|darling|sweetheart|star|legend|angel|good (?:lad|girl|boy|man|sport))(?: and| then)?',
+  '(?:oh )?(?:wait|hold on|hang on)(?: a (?:second|sec|minute|moment))?(?=[,.!-])',
   "(?:scratch|forget|ignore) that|never ?mind(?: that)?|(?:no )?actually(?: no)?",
   "if (?:it's|it is|its|that's) (?:not (?:too much|a|any)(?: (?:trouble|bother|problem|hassle))?|(?:ok|okay|alright|possible)(?: with you)?)(?: for you)?", "if you (?:don't|wouldn't|do not) mind(?: me asking)?", 'if you (?:could|can|would)(?: please)?(?: just)?',
   "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)", 'sorry to (?:bother|trouble|interrupt|disturb) you(?: again)?(?: but)?',
