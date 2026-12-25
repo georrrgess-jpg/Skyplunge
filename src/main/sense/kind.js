@@ -353,6 +353,7 @@ const LONG = `(?:${NUM}(?: (?:and )?${NUM})?) (?:minutes?|hours?|seconds?)(?: (?
 const SHORTER = [
   [/^(?:throw|stick|chuck|slap|pop) (an? .+?) (?:up there|on there|up|there)$/i, 'put up $1'],
   [new RegExp(`^time (${LONG})(?: for (?:me|us))?$`, 'i'), 'set a timer for $1'],
+  [new RegExp(`^(?:put|give me|set|i want|i need) (${LONG}) on the clock$`, 'i'), 'set a timer for $1'],
   [/^time (?:my|our|his|her) (?:\w+ ?){1,3}$/i, 'time this'],
   [/\b(timer),? go$/i, '$1'],
   [/^(?:the )?days (?:left |to go )?(?:until|till|til|to) (?=.+ on (?:my|the) screen$)/i, 'show how many days until '],
@@ -397,11 +398,13 @@ function sense(raw, c = {}) {
 const NOT_WANTED = /^(?:(?:no|please|bob|oh|wait)[ ,]+)*(?:i )?(?:do(?:n'?t| not)|didn'?t|did not) (?:want|need|ask for|set|start|make|create|add|put|give|show|open|draw|build|run|begin)\b(?!.*\b(?:but|instead|just|want (?:a|an|the) .+ want)\b)/i;
 // "Don't cancel the timer", "I never said set a timer", "no more timers", "not a timer"; and a joke about one.
 const NOT_ONE = /^(?:(?:please|bob|oh|wait)[ ,]+)*(?:(?:i |you )?(?:do(?:n'?t| not)|never) (?:cancel|stop|touch|delete|remove|pause|reset|close|hide|said?|asked|wanted|told)\b|(?:kill|end|cancel|stop|delete|remove|get rid of) (?:the|my|that) timers?$|no (?:more|new) |not an? [\w -]+$)/i;
+// "He said set a timer for ten minutes": somebody else's words, and no wish of theirs.
+const REPORTED = /^(?:(?:and|so|but|then|well)[ ,]+)*(?:he|she|they|somebody|someone|people|everybody|everyone)(?:'d|'s| had| has| have| just| always| only| even)* (?:said|says|say|told|tells|asked|asks|wrote|writes|goes|went|was like)\b/i;
 const ABOUT_ONE = /\b(?:joke|story|poem|song|haiku|limerick|riddle|essay|paragraph|sentence|fact|rap|quote|e-?mail|message|text)s? (?:about|on|with|for|describing) /i;
 
 function read(t, raw, c) {
   let m;
-  if (NOT_WANTED.test(t) || NOT_ONE.test(t) || ABOUT_ONE.test(t)) return null;
+  if (NOT_WANTED.test(t) || NOT_ONE.test(t) || REPORTED.test(t) || ABOUT_ONE.test(t)) return null;
   if (/^(?:set|lay|book) (?:the|a) table\b(?! (?:of|with|for) \w+ (?:and|by|x)\b)/i.test(t)) return null; // that is dinner
   // "How many days until Christmas, on my screen": a question by its words, and a wish by where it goes.
   m = /^how (?:many days|long|much time)(?: (?:is it|is left|left|are left|do i have))? (?:until|till|til|to) (.+?),? (?:(?:and )?(?:put|show|keep|pin|have) (?:it|that|this) )?(?:up )?on (?:my|the) screen$/i.exec(t) || /^(?:show|put|display|keep)(?: me)?(?: up)? how (?:many days|long|much time)(?: (?:is|it is|there are|is left|are left|left))* (?:until|till|til|to) (.+?)(?:,? (?:up )?on (?:my|the) screen)?$/i.exec(t);
