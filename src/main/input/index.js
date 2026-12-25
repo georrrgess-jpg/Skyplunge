@@ -421,22 +421,25 @@ class Input extends EventEmitter {
     const near = (a) => a && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - want[k]) <= 3);
     const now = this.placement(id);
     if (!now) return false;
-    delete this.moved[id];
+    // Told again meanwhile, it goes where it was sent last, and this one leaves it alone.
+    const turn = (this.moved[id] = {}), mine = () => this.moved[id] === turn;
     if (now.state === state && near(now)) return true;
     // Out of full size first. One that was at full size before it was put away needs that twice.
-    for (let i = 0; i < 2 && now.state !== 'normal' && backend.unfold(id); i++) await sleep(60);
+    for (let i = 0; i < 2 && now.state !== 'normal' && mine() && backend.unfold(id); i++) await sleep(60);
+    if (!mine()) return true;
     if (!near(backend.frame(id))) {
       const size = backend.frame(id), fixed = !backend.sizable(id) && size; // a box of a fixed size only moves
       if (fixed) Object.assign(want, { w: size.w, h: size.h });
       // On a screen with another scale Windows changes the size once more, so it is told twice.
-      for (let i = 0; i < 3 && !near(backend.frame(id)); i++) {
+      for (let i = 0; i < 3 && mine() && !near(backend.frame(id)); i++) {
         if (!backend.setFrame(id, want)) return false;
-        for (const end = Date.now() + 160; Date.now() < end && !near(backend.frame(id)); ) await sleep(15);
+        for (const end = Date.now() + 160; Date.now() < end && mine() && !near(backend.frame(id)); ) await sleep(15);
       }
-      if (!near(backend.frame(id))) await this.stirs(id, size);
+      if (mine() && !near(backend.frame(id))) await this.stirs(id, size);
     }
+    if (!mine()) return true;
     if (state !== 'normal') backend.setState(id, state);
-    else this.stays(id, want);
+    else this.stays(id, want, turn);
     return true;
   }
   /** One that is still busy opening hears only later that it was moved. @returns where it then is */
@@ -446,9 +449,9 @@ class Input extends EventEmitter {
     return at;
   }
   /** A window that has only just opened may put itself back where it wanted to be. Once that is seen, it is told again. */
-  stays(id, want) {
+  stays(id, want, turn = {}) {
     const same = (a, b) => a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 3);
-    const at = this.frame(id), turn = {}, user = this.lastUserAt;
+    const at = this.frame(id), user = this.lastUserAt;
     this.moved[id] = turn;
     if (!at) return;
     for (const ms of [250, 600, 1100]) {
