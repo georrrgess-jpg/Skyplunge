@@ -34,7 +34,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .me b { display: block; font-size: var(--t-4); font-weight: var(--w-3); letter-spacing: -0.03em; line-height: var(--lh-1); }
 .me small { display: block; font-size: var(--t-1); font-weight: var(--w); line-height: 1.35; color: var(--dust); }
 .me:hover small { color: var(--cream); }
-#seek { display: flex; align-items: center; gap: 10px; flex: none; height: 38px; margin-bottom: 6px; padding: 0 9px 0 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: color 0.12s, box-shadow 0.12s; -webkit-app-region: no-drag; }
+#seek { display: flex; align-items: center; gap: 10px; flex: none; height: 38px; margin-bottom: 6px; padding: 0 9px 0 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: color var(--d-quick), box-shadow var(--d-quick); -webkit-app-region: no-drag; }
 #seek:hover { color: var(--cream); box-shadow: var(--tile-light), inset 0 0 0 1px var(--line-2); }
 #seek span { flex: 1; text-align: left; }
 #seek kbd { font-size: var(--t-1); line-height: 18px; color: color-mix(in srgb, var(--dust) 84%, var(--cream)); }
@@ -241,7 +241,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .went > div:first-child i { background: linear-gradient(90deg, color-mix(in oklab, var(--bob) 55%, var(--bob-2)), var(--bob)); }
 .went b { font-weight: var(--w-2); color: var(--cream); text-align: right; font-variant-numeric: tabular-nums; }
 .went p { margin: 4px 0 0; }
-.tick { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.7px var(--line-2); color: transparent; transition: background 0.12s, color 0.12s, box-shadow 0.12s; }
+.tick { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.7px var(--line-2); color: transparent; transition: background var(--d-quick), color var(--d-quick), box-shadow var(--d-quick); }
 .tick svg, .kind svg { display: block; width: 22px; height: 22px; padding: 3px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .tick:hover { box-shadow: inset 0 0 0 1.7px var(--mint); color: var(--mint); }
 .tick[aria-checked='true'] { background: var(--mint); box-shadow: none; color: var(--ink-2); }
@@ -306,14 +306,14 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .stepIn .steps-in .bar :is(.input, .btn) { height: 42px; border-radius: var(--r-2); }
 .stepIn .note .link { margin-left: 6px; }
 .lights { display: flex; gap: 11px; padding: 8px 2px 4px; }
-.lights button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.18); transition: scale 0.2s var(--spring); }
+.lights button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.18); transition: scale var(--d-move) var(--spring); }
 .lights button:hover { scale: 1.1; }
 .lights button[aria-checked='true'] { outline: 2px solid var(--cream); outline-offset: 3px; }
 .next { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 20px 0; background: linear-gradient(transparent, var(--ink) 18px); } /* in sight also where a step is longer than the window */
 .next .btn.quiet { margin-left: -14px; }
 .next .btn:last-child { margin-left: auto; min-width: 132px; }
 .meter { display: flex; align-items: center; gap: 4px; height: 36px; }
-.meter i { flex: 1; height: 36px; border-radius: 3px; background: var(--fill-3); scale: 1 0.12; transition: scale 0.07s linear, background 0.12s; }
+.meter i { flex: 1; height: 36px; border-radius: 3px; background: var(--fill-3); scale: 1 0.12; transition: scale 0.07s linear, background var(--d-quick); }
 .meter .on { background: linear-gradient(180deg, var(--bob), var(--bob-2)); }
 .trial-line { display: flex; align-items: center; gap: 20px; }
 .trial-line .grow { flex: 1; min-width: 0; }

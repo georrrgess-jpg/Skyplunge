@@ -117,7 +117,7 @@ test('what was changed goes back with one press, and the usual comes from where 
 });
 
 // ------------------------------------------------------------- start and welcome ---
-function part(t, { key = 'sk-x', tasks = [] } = {}) {
+function part(t, { key = 'sk-x', tasks = [], panel = {} } = {}) {
   const at = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-shell-')), log = [], conf = { shortcut: 'Control+Shift+Space' }, own = new Map(), quit = [];
   const talk = Object.assign(new EventEmitter(), { active: false, said: [], submit: (x) => talk.said.push(x), pending: () => null, use: () => {} });
   const agent = Object.assign(new EventEmitter(), { running: false });
@@ -125,7 +125,7 @@ function part(t, { key = 'sk-x', tasks = [] } = {}) {
   const win = { minimize: () => ((small = true), log.push('minimize')), restore: () => ((small = false), log.push('restore')), isMinimized: () => small, close: () => log.push('close') };
   const home = { page: (n, x) => own.set(n, { ...own.get(n), ...x }), open: (n) => log.push(`open ${n}`), tell: (n, d) => log.push([n, d]), window: () => win, has: (n) => own.has(n), pages: () => [...own.keys()], ask: async () => null };
   const ctx = {
-    app: { getPath: () => at }, agent, talk, home, parts: { tasks: { list: () => tasks } },
+    app: { getPath: () => at }, agent, talk, home, parts: { tasks: { list: () => tasks, ...panel } },
     settings: { get: (k) => conf[k], set: (p) => Object.assign(conf, p), key: () => key },
     shell: {}, clipboard: {}, windows: () => ({ island: {} }), send: () => {}, listen: () => {}, onSettings: () => {}, onQuit: (fn) => quit.push(fn), wake: async () => (talk.active = true), rest: () => {},
   };
@@ -133,6 +133,24 @@ function part(t, { key = 'sk-x', tasks = [] } = {}) {
   t.after(() => quit.forEach((fn) => fn()));
   return { talk, log, conf, setKey: (k) => (key = k), page: (n, name, d) => own.get(n)[name](d) };
 }
+
+test('Tasks in the list opens the panel beside the window and shuts it again; from anywhere else it is only opened', async (t) => {
+  let open = false;
+  const did = [], panel = { isOpen: () => open, open: () => ((open = true), did.push('open')), toggle: () => ((open = !open), did.push('toggle')) }, p = part(t, { panel });
+  for (const how of ['toggle', 'toggle', undefined, undefined]) await p.page('start', 'tasks', how);
+  assert.deepStrictEqual(did, ['open', 'toggle', 'open', 'open']);
+  const js = read('home.js');
+  assert.match(js, /'panel' in data\) return beside\(data\.panel\)/, 'its entry shows whether it is there');
+  assert.match(js, /setAttribute\('aria-pressed', String\(!!on\)\)/);
+});
+
+test('beside the settings the list is a row of signs, and nothing that stands below it is ever hidden for good', () => {
+  const js = read('home.js'), css = read('home.css');
+  assert.match(js, /small\.matches \|\| \(tight\.matches && current === 'settings'\)/);
+  assert.match(js, /low\.map\(\(p\) => \(\{ icon: [^\n]*text: p\.title, run: \(\) => go\(p\.name\)/, 'More holds all of them, in words');
+  assert.match(css, /#pins > \[data-page='privacy'\] \{ flex: 1 0 100%; \}/, 'Privacy has its word');
+  assert.match(js, /const inSight = \(\) => links\(\)\.filter\(\(b\) => b\.checkVisibility\(/, 'the arrow keys go only to what can be seen');
+});
 
 test('a question is answered in the window, and for work on the screen the window steps aside', async (t) => {
   const p = part(t);
