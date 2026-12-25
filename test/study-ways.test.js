@@ -435,3 +435,17 @@ test('the page: an example without a key, answers that stay to be read, pairs, a
   page.put({ id: study.decks.get(id).cards[0].id, a: 'Venus' });
   assert.equal(study.decks.get(id).cards[0].why, null, 'what was written about another answer goes');
 });
+
+test('numbers and formulas count however they are written, and a sign counts too', () => {
+  const { judge } = require('../src/main/study/grading'), is = (a, said) => judge({ q: 'What is it?', a, also: [] }, said, {});
+  for (const [a, said] of [['3.14', '3,14'], ['3,14', '3.14'], ['0.5', '1/2'], ['1/2', '0,5'], ['0.05', '.05'], ['1.5', '1 1/2'], ['9.8 m/s^2', '9.8'], ['x = 2 or x = 3', '3 and 2'], ['±2', '2 and -2'], ['x = ±2', 'x = 2 or x = -2'], ['-3', '−3'], ['-3', 'minus three'], ['$\\frac{1}{2}$', '1/2'], ['3/4', 'three quarters'], ['3.5 million', '3500000'], ['50%', '50 percent'], ['Café', 'CAFE'], ['北京', '北京'], ['Москва', 'москва']]) assert.equal(is(a, said), 'right', `${said} for ${a}`);
+  for (const [a, said] of [['±2', '2'], ['x = 2 or x = 3', '2'], ['$F = ma$', 'F = m/a'], ['$x^2$', '2x'], ['-5 °C', '5 °C'], ['-1/2', '1/2'], ['3.14', '3.15'], ['v = s/t', 't/s'], ['mitochondria', 'I don’t know'], ['北京', '上海'], ['50%', '0.5']]) assert.notEqual(is(a, said), 'right', `${said} for ${a}`);
+  assert.notEqual(is('50%', '0.5'), 'wrong');
+});
+test('notes in scripts without spaces give cards, and still nothing made up', () => {
+  const { checked } = require('../src/main/study/maker');
+  for (const [notes, q, a, from, wrong] of [['光合作用是植物利用阳光把二氧化碳和水变成糖的过程。它发生在叶绿体里。', '光合作用发生在哪里？', '叶绿体', '它发生在叶绿体里。', '线粒体'], ['光合成は植物が光を使って糖を作る過程です。葉緑体で起こります。', '光合成はどこで起こりますか？', '葉緑体', '葉緑体で起こります。', 'ミトコンドリア'], ['광합성은 식물이 빛으로 당을 만드는 과정이다. 광합성은 엽록체에서 일어난다.', '광합성은 어디에서 일어나는가?', '엽록체', '광합성은 엽록체에서 일어난다.', '미토콘드리아'], ['การสังเคราะห์ด้วยแสงเกิดขึ้นในคลอโรพลาสต์', 'การสังเคราะห์ด้วยแสงเกิดที่ไหน', 'คลอโรพลาสต์', 'การสังเคราะห์ด้วยแสงเกิดขึ้นในคลอโรพลาสต์', 'ไมโทคอนเดรีย']]) {
+    assert.equal(checked([{ q, a, from, also: [], wrong: [] }], notes).length, 1, q);
+    assert.equal(checked([{ q, a: wrong, from, also: [], wrong: [] }], notes).length, 0, wrong);
+  }
+});
