@@ -38,28 +38,54 @@ try {
   [Console]::Out.Write('ERR {0:X8} {1}' -f $x.HResult, $x.Message)
 }
 `;
+// The same by an older part of Windows, for where the first says that it is done and there is no whole picture.
+const PLAIN = `
+$ErrorActionPreference = 'Stop'
+try {
+  Add-Type -AssemblyName PresentationCore, WindowsBase
+  $in = [IO.File]::OpenRead($env:BOB_FROM)
+  $dec = [System.Windows.Media.Imaging.BitmapDecoder]::Create($in, [System.Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat, [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+  $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+  $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($dec.Frames[0]))
+  $out = [IO.File]::Create($env:BOB_TO)
+  $enc.Save($out)
+  $out.Close()
+  $in.Close()
+  [Console]::Out.Write('OK')
+} catch {
+  $x = $_.Exception
+  while ($x.InnerException) { $x = $x.InnerException }
+  [Console]::Out.Write('ERR {0:X8} {1}' -f $x.HResult, $x.Message)
+}
+`;
 const END = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]); // how every PNG ends
 const MISSING = /88982F50|88982F07|88982F8B|C00D5212|80070490/i; // no part for this kind of picture
 
 /** @returns the picture as a PNG */
 async function throughWindows(file, { run = execFile } = {}) {
-  const name = path.extname(file).slice(1).toUpperCase();
+  const name = path.extname(file).slice(1).toUpperCase(), made = [];
   if (process.platform !== 'win32' && run === execFile) throw Object.assign(new Error(`${name} pictures can’t be opened here`), { said: true });
-  const to = path.join(await fs.promises.realpath(os.tmpdir()).catch(() => os.tmpdir()), `bob-${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.png`);
+  const tmp = await fs.promises.realpath(os.tmpdir()).catch(() => os.tmpdir());
+  let why = '';
   try {
-    const out = await new Promise((resolve) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SCRIPT], { windowsHide: true, timeout: 40e3, encoding: 'utf8', env: { ...process.env, BOB_FROM: file, BOB_TO: to } }, (e, said) => resolve(String(said || e?.message || ''))));
-    if (!out.startsWith('OK')) {
+    for (const script of [SCRIPT, PLAIN]) {
+      const to = path.join(tmp, `bob-${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.png`);
+      made.push(to);
+      const out = await new Promise((resolve) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 40e3, encoding: 'utf8', env: { ...process.env, BOB_FROM: file, BOB_TO: to } }, (e, said) => resolve(String(said || e?.message || ''))));
       if (MISSING.test(out)) throw Object.assign(new Error(/^hei/i.test(name) ? 'Windows can’t open HEIC pictures yet. Install “HEIF Image Extensions”, free in the Microsoft Store, and ask me again' : `Windows can’t open this ${name} picture`), { said: true });
-      throw Object.assign(new Error(`I couldn’t open “${path.basename(file)}”`), { said: true, detail: out.slice(0, 300) });
+      // Windows may say that it is written a moment before all of it is there.
+      for (let i = 0; out.startsWith('OK') && i < 6; i++) {
+        const bytes = await fs.promises.readFile(to).catch(() => Buffer.alloc(0));
+        if (run !== execFile || bytes.subarray(-8).equals(END)) return new Uint8Array(bytes);
+        why = `${bytes.length} bytes that do not end`;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      why = out.startsWith('OK') ? why : out.slice(0, 300);
+      console.error('A picture through Windows:', why);
     }
-    // Windows says that it is written a moment before all of it is there.
-    for (let i = 0; ; i++) {
-      const bytes = await fs.promises.readFile(to);
-      if (i > 9 || run !== execFile || bytes.subarray(-8).equals(END)) return new Uint8Array(bytes);
-      await new Promise((r) => setTimeout(r, 60));
-    }
+    throw Object.assign(new Error(`I couldn’t open “${path.basename(file)}”`), { said: true, detail: why });
   } finally {
-    await fs.promises.unlink(to).catch(() => {});
+    for (const to of made) await fs.promises.unlink(to).catch(() => {});
   }
 }
 

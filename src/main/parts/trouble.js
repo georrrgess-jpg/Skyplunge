@@ -61,7 +61,8 @@ module.exports = (ctx) => {
   const pretty = (keys = '') => keys.replace('Control', 'Ctrl').split('+').join(' ');
 
   // --- said by himself, once ------------------------------------------------------------------
-  const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked;
+  const OPEN_MS = 30e3; // so long a question of his stays in sight before something else may take its place
+  const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked || (agent.offered && Date.now() - agent.offered.at < OPEN_MS);
   /** @returns whether it was told, and not left out as known */
   function tell({ id, text, act }) {
     // A microphone that comes and goes, as with a loose plug, is told of once. The bar shows how it is at every moment.
@@ -85,6 +86,7 @@ module.exports = (ctx) => {
       if (why) return void tell(why);
     }
     while (!busy() && waiting.length && !tell(waiting.shift())); // one at a time
+    if (waiting.length && agent.offered) later(look, OPEN_MS);
   }
 
   // --- his ears ------------------------------------------------------------------------------------
@@ -135,7 +137,7 @@ module.exports = (ctx) => {
     if (state.wordless) return;
     state.wordless = true;
     const [what] = causes('sound', { ...known(), sound: null }).filter((c) => c.id === 'novoice');
-    if (what && talk.active) tell({ ...what, act: what.act });
+    if (what) soon({ ...what, act: what.act });
   });
   talk.on('caption', (c) => c.kind === 'error' && c.code && (state.error = c.code));
   talk.on('paid', ({ kind }) => ['think', 'speak'].includes(kind) && (state.error = '')); // it has answered
@@ -203,9 +205,14 @@ module.exports = (ctx) => {
       if ((q.only || (q.about === 'slow' && running)) && !causes(q.about, known()).length) return null; // about something else, or the job in hand
       // "I can't hear anything" is a complaint about the PC: parts/around.js puts that right at once instead of offering it.
       const plain = q.about === 'sound' && !/^why\b|\byou(?:r|rself|'re|'ve)?\b/i.test(text.replace(/[‘’]/g, "'")) && settings.get('voice') !== 'off';
-      return { care: 'soon', run: async () => (plain && ctx.parts.around?.silent?.()) || why(q.about) };
+      return { care: 'soon', run: async () => (plain && (await ctx.parts.around?.silent?.())) || why(q.about) };
     },
   });
+  /** Why the PC itself makes no sound, when it is known to be so; null otherwise. */
+  async function mute() {
+    const why = causes('sound', await facts('sound')).find((c) => ['nospeaker', 'pcmuted', 'pcquiet'].includes(c.id));
+    return why ? { answer: why.text, ...(why.act ? { acts: [why.act] } : {}) } : null;
+  }
   async function why(about) {
     const f = await facts(about), [worst, next] = causes(about, f);
     const { text, act } = worst || fine(about, f);
@@ -240,5 +247,5 @@ module.exports = (ctx) => {
   }
   home.page('trouble', { report, mend: (id) => mend(String(id)) });
 
-  return { hopeless, report, mend, why, look, known, state, deaf: () => DEAF[state.mic] || '' };
+  return { hopeless, report, mend, why, mute, look, known, state, deaf: () => DEAF[state.mic] || '' };
 };

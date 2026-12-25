@@ -23,6 +23,7 @@ const canvas = require('../src/main/parts/canvas');
 const art = require('../src/main/parts/art');
 const music = require('../src/main/parts/music');
 
+const { Player } = require('../src/main/music/player');
 const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 
 /** @returns the rig with the parts of the task list, `api`, `books`, page(channel, data) as if the panel had sent it, and what was `sent` to the windows */
@@ -63,6 +64,7 @@ async function whole(t, options) {
   const widgets = (ctx.parts.widgets = widgetsPart(ctx));
   // A pretend player, see pretend-player.js; without one it is a PC where nothing can be asked about the music.
   const spotify = options?.spotify;
+  if (!spotify) ctx.player = new Player({ make: null }); // on a real Windows as well
   if (spotify) Object.assign(ctx, { player: spotify.player, openLink: spotify.openLink, musicTimes: { look: 5, page: 60, begins: 500, launch: 800, find: 60, opens: 400, took: 100 } });
   if (spotify) Object.assign(r.uia, { links: spotify.uia.links, called: spotify.uia.called, act: spotify.uia.act });
   Object.assign(ctx, { uia: r.uia, apps: r.apps, shell: { openExternal: async (u) => void r.log.push(`url ${u}`) } });

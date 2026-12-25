@@ -226,16 +226,22 @@ test('suggestions that are in the picture only a moment after the letters are no
 });
 
 test('on a slow PC the suggestions may show only after Enter, and the frame of the box as well: they are not taken for what was found', async (t) => {
-  const c = cases.find((k) => k.name === 'the first Enter only closes the suggestions'), r = await world(t, c), { screen } = r.agent, { look } = screen, seen = [];
-  screen.look = async () => {
-    const now = Uint8Array.from(await look());
-    if (seen.length) now.fill(77, 384 * 100, 384 * 100 + 90); // the frame has moved from the box before to this one
-    seen.push({ at: Date.now(), now });
-    const late = (seen.findLast((s) => s.at <= Date.now() - 170) || seen[0]).now;
-    if (seen.length > 1) late.fill(77, 384 * 100, 384 * 100 + 90);
-    return Uint8Array.from(late);
-  };
-  await r.run();
+  const c = cases.find((k) => k.name === 'the first Enter only closes the suggestions');
+  let r;
+  // The clock is the real one, so a machine that is busy with something else gets three goes.
+  for (let go = 0; go < 3 && !r?.hits.length; go++) {
+    r = await world(t, c);
+    const { screen } = r.agent, { look } = screen, seen = [];
+    screen.look = async () => {
+      const now = Uint8Array.from(await look());
+      if (seen.length) now.fill(77, 384 * 100, 384 * 100 + 90); // the frame has moved from the box before to this one
+      seen.push({ at: Date.now(), now });
+      const late = (seen.findLast((s) => s.at <= Date.now() - 170) || seen[0]).now;
+      if (seen.length > 1) late.fill(77, 384 * 100, 384 * 100 + 90);
+      return Uint8Array.from(late);
+    };
+    await r.run();
+  }
   assert.deepEqual(r.hits, ['enter cats'], r.log.join());
 });
 

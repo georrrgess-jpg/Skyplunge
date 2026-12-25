@@ -41,9 +41,11 @@ test('and a text box that Bob closes gives it back to where it came from', () =>
 
 test('a window is left once Windows knows for what, and not when the keyboard is back at once', async () => {
   const at = pc(0), left = [];
-  onLeft(at.win, () => left.push(at.front));
+  onLeft(at.input, at.win, () => left.push(at.front));
   at.win.focused = false;
   at.win.emit('blur');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(left, [], 'on a busy PC Windows cannot say yet who has it');
   at.front = 'their letter';
   await new Promise((r) => setTimeout(r, 60));
   assert.deepEqual(left, ['their letter']);

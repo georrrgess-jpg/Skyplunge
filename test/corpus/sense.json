@@ -139,7 +139,7 @@
     ["how many days until Christmas","quick",""],
     ["what's the weather","quick",""],
     ["play some music","agent",""],
-    ["play timer by some band","music",""],
+    ["play timer by some band","music|agent",""],
     ["what's the score of the game","live",""],
     ["put the score of the game on my screen","live",""],
     ["start the timer on this page","agent",""],

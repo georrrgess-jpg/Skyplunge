@@ -35,10 +35,11 @@ async function everyone(t, options) {
       if (!found || found.by) return found; // somebody else's, whom this one only asked
       return { ...found, by: part, run: async () => {
         seen.begun = part;
-        const was = b.captions.length, told = await (async () => found.run())().catch((e) => {
-          seen.tried.push(part); // what is only pretended here is too little for it
+        const turn = seen.turn, was = b.captions.length, told = await (async () => found.run())().catch((e) => {
+          if (turn === seen.turn) seen.tried.push(part); // what is only pretended here is too little for it
           throw e;
         });
+        if (turn !== seen.turn) return told; // it took so long that the next sentence has been said
         if (told === null || told === undefined) seen.tried.push(part);
         if (told !== null) seen.push(part);
         if (told === true && b.captions.length > was) seen.said = b.captions.at(-1);
@@ -174,6 +175,7 @@ async function everyone(t, options) {
   async function route(text, { spoken = true, wait = 0 } = {}) {
     seen.length = 0;
     seen.said = seen.begun = undefined;
+    seen.turn = {};
     seen.tried = [];
     let over = false;
     const was = agent.approval, done = talk.submit(text, { spoken, during: was }).finally(() => (over = true));

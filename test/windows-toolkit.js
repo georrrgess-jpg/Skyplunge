@@ -191,7 +191,11 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
     clearTimeout(watchdog);
     if (shown) input.closeWindow(shown.id);
     await sleep(500);
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    } catch (e) {
+      console.log(`INFO  File Explorer still holds the folder: ${e.message}`);
+    }
     const failed = results.filter((r) => !r).length;
     console.log(`${results.length - failed} of ${results.length} passed`);
     app.exit(failed ? 1 : 0);

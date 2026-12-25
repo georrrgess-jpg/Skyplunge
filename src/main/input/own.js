@@ -14,7 +14,16 @@ function letGo(input, win, back = null) {
 }
 
 const LEFT_MS = 30; // in the very moment in which a window loses the keyboard, Windows cannot say yet who has it now
+const LEFT_AT_MOST_MS = 300; // and on a busy PC it takes longer
 /** Calls `gone` when the user has left a window of Bob's for something else. */
-const onLeft = (win, gone) => win.on('blur', () => setTimeout(() => !win.isDestroyed() && !win.isFocused() && gone(), LEFT_MS));
+const onLeft = (input, win, gone) => win.on('blur', () => {
+  const from = Date.now(), look = () => {
+    if (win.isDestroyed() || win.isFocused()) return;
+    // Whatever has the keyboard then keeps it, see letGo(). So that has to be known first.
+    if (Number(input.foreground()) === 0 && Date.now() - from < LEFT_AT_MOST_MS) return void setTimeout(look, 15);
+    gone();
+  };
+  setTimeout(look, LEFT_MS);
+});
 
 module.exports = { letGo, onLeft };

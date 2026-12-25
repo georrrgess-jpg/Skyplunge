@@ -88,6 +88,8 @@ module.exports = async ({ app, agent, talk, home, wake, input, socket, windows }
     await sleep(300);
     await shot('web-below.png');
     await page(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Clear').click()`);
+    await sleep(200);
+    await page(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Clear everything').click()`); // it asks first
     check('clear leaves nothing', await until(() => !agent.web.results().length && !agent.web.view().accounts.length));
     await sleep(400);
     await shot('web-empty.png');

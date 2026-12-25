@@ -138,3 +138,7 @@ test('Chromium fetches no word lists, and listens for microphones only once one 
   assert.match(capture.slice(capture.indexOf('async function serve'), capture.indexOf("bobApi.on('mic'")), /ondevicechange \|\|=/);
   assert.doesNotMatch(capture, /addEventListener\('devicechange'/);
 });
+
+test('the parts get all of Electron: a piece of it would hide the rest from the ones that take pictures or keep the PC awake', () => {
+  assert.match(source('main/main.js'), /electron: require\('electron'\),/);
+});

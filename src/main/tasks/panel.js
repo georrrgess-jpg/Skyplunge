@@ -73,7 +73,7 @@ class Panel extends EventEmitter {
       e.preventDefault(); // Alt+F4
       this.close();
     });
-    onLeft(this.win, () => this.type(false, { back: false }));
+    onLeft(this.ctx.input, this.win, () => this.type(false, { back: false }));
   }
 
   /** It grows with the words in it, see ease.js. */
