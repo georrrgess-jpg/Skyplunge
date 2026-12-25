@@ -27,6 +27,9 @@ const CONTENTS = new RegExp(`^(?:add|put|insert|make|create|update|refresh)(?: i
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
 function cellsOf(s) {
   const parts = /,\s|;/.test(s) ? s.split(/\s*(?:,\s+(?:and\s+)?|;\s*)/) : s.split(/\s+and\s+/i);
+  // The "and" that closes a list parts too when a number stands beside it; "Salt and Pepper, 3" stays whole.
+  const last = /,\s|;/.test(s) && /^(.+?)\s+and\s+(.+)$/i.exec(parts[parts.length - 1]), figure = /^[$€£]?\d[\d.,:/-]*\s?[%$€£]?$/;
+  if (last && (figure.test(last[1]) || figure.test(last[2]))) parts.splice(-1, 1, last[1], last[2]);
   return parts.map((c) => c.trim().replace(/^["“]|["”]$/g, '')).filter(Boolean);
 }
 
@@ -35,7 +38,8 @@ function wishOf(said, app) {
   const text = said.trim().replace(POLITE, '').trim();
   if (!THINGS[app] || text.length > 160 || /\b(?:and then|then|after that)\b/i.test(text)) return null;
   const things = `(?:it|this|that|(?:this|the|my) (?:${THINGS[app]}))`;
-  if (new RegExp(`^(?:save|export|turn|make|convert) ${things} (?:as |to |into )?(?:an? )?pdf(?: file)?$`, 'i').test(text) || new RegExp(`^(?:make|create) (?:a )?pdf (?:of|from|out of) ${things}$`, 'i').test(text)) return { do: 'pdf' };
+  // With the document in front, "save as PDF" can only mean that one.
+  if (new RegExp(`^(?:save|export|turn|make|convert) ${things} (?:as |to |into )?(?:an? )?pdf(?: file)?$`, 'i').test(text) || new RegExp(`^(?:make|create) (?:a )?pdf (?:of|from|out of) ${things}$`, 'i').test(text) || /^(?:save|export) (?:as|to) (?:an? )?pdf(?: file)?$/i.test(text)) return { do: 'pdf' };
 
   if (app === 'word' || app === 'excel') {
     const m = new RegExp(`^(?:make|turn|set|colou?r|format) ${PIECE} (?:to |in |into |as )?(.+)$`, 'i').exec(text) || new RegExp(`^(bold|italicize|underline|highlight) ${PIECE}$`, 'i').exec(text);
