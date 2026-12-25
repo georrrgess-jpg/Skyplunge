@@ -11,24 +11,25 @@ import { applyTheme } from './themes.js';
 import { ICONS } from './icons.js';
 import { bob } from './home/him.js';
 import { finder } from './home/find.js';
+import { startTips } from './tooltips.js';
 
 // The list in the order it is shown; `words` are others by which a page can be found.
 const PAGES = [
   { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
   { name: 'crew', title: 'Workshop', icon: 'flow', part: 'Everyday', words: 'jobs tasks multitask background at once side by side workshop watch working' },
-  { name: 'widgets', title: 'Widgets', icon: 'tasks', part: 'Everyday', words: 'timer checklist note clock focus stopwatch' },
+  { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Everyday', words: 'timer checklist note clock focus stopwatch' },
   { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Everyday', words: 'rules automation automatic trigger whenever if then invoice sort' },
-  { name: 'study', title: 'Study coach', icon: 'cards', part: 'Everyday', words: 'quiz learn flashcards exam revise notes test memorize' },
-  { name: 'tutorials', title: 'Tutorials', icon: 'camera', part: 'Everyday', words: 'tutorial record video guide how to steps screenshots' },
+  { name: 'study', title: 'Study coach', icon: 'quiz', part: 'Everyday', words: 'quiz learn flashcards exam revise notes test memorize' },
+  { name: 'tutorials', title: 'Tutorials', icon: 'clapper', part: 'Everyday', words: 'tutorial record video guide how to steps screenshots' },
   { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Everyday', words: 'windows workspace layout programs' },
   { name: 'web', title: 'Background browser', icon: 'globe', part: 'Everyday', words: 'web internet research look up results signed in' },
-  { name: 'history', title: 'History and undo', icon: 'clock', part: 'Everyday', words: 'lately jobs take back did' },
-  { name: 'rewind', title: 'Rewind', icon: 'undo', part: 'What I know', words: 'history yesterday seen site page open before find again timeline' },
+  { name: 'history', title: 'History and undo', icon: 'history', part: 'Everyday', words: 'lately jobs take back did' },
+  { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'What I know', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'memory', title: 'Memory', icon: 'memory', part: 'What I know', words: 'remember about you facts forget playlists' },
-  { name: 'learned', title: 'What I’ve learned', icon: 'spark', part: 'What I know', words: 'lessons corrections mistakes tricks' },
+  { name: 'learned', title: 'What I’ve learned', icon: 'bulb', part: 'What I know', words: 'lessons corrections mistakes tricks' },
   { name: 'files', title: 'Your files', icon: 'folder', part: 'What I know', words: 'documents folders search pdf' },
   { name: 'connections', title: 'Connections', icon: 'plug', part: 'Set up', words: 'mail calendar apps gmail outlook notion' },
-  { name: 'skills', title: 'Skills', icon: 'teach', part: 'Set up', words: 'teach learn record routine' },
+  { name: 'skills', title: 'Skills', icon: 'skill', part: 'Set up', words: 'teach learn record routine' },
   // These stand below the list, always in sight.
   { name: 'settings', title: 'Settings', icon: 'settings', foot: true, words: 'options preferences key voice look' },
   { name: 'news', title: 'What’s new', icon: 'gift', foot: true, words: 'update version release changes newest check for updates' },
@@ -71,11 +72,11 @@ async function go(name, part) {
     else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text) => ui.head(title, text, ICONS[page.icon]) }, go, ask });
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text, act) => ui.head(title, text, ICONS[page.icon], act) }, go, ask });
     }
   } catch (e) {
     console.error(e);
-    el.replaceChildren(ui.head(page.title, '', ICONS[page.icon]), ui.group('', ui.empty('This page did not open', 'It may have been a hiccup.', { act: ui.button('Try again', () => go(name, part)) })));
+    el.replaceChildren(ui.head(page.title, '', ICONS[page.icon]), ui.group('', ui.trouble({ what: `I couldn’t open ${page.title}`, means: 'Nothing is lost. Something I needed for it was busy or could not be read. If it stays like this, close me and start me again.', again: () => go(name, part), details: e?.message })));
   }
   if (mine !== asked) return void (typeof left === 'function' && left()); // they have gone on meanwhile
   const swap = () => {
@@ -215,6 +216,7 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   what();
 });
+startTips();
 now = job;
 mood(mind);
 if (pages.includes('news')) ask('news', 'view').then(versions, () => {});

@@ -313,7 +313,7 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
 .field input { flex: 1; min-width: 0; height: 100%; padding: 0 50px 0 8px; border: 0; background: none; font-size: 15px; user-select: text; cursor: text; }
 .field input:focus { outline: none; }
 .field input::placeholder { color: var(--dust); }
-.go { position: absolute; right: 7px; top: 7px; width: 34px; height: 34px; padding: 0; border-radius: 11px; display: grid; place-items: center; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), var(--glow); color: var(--on-bob); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.14s, scale 0.3s var(--spring); }
+.go { position: absolute; right: 7px; top: 7px; width: 34px; height: 34px; padding: 0; border-radius: 11px; display: grid; place-items: center; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); color: var(--on-bob); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.14s, scale 0.3s var(--spring); }
 .go svg { width: 18px; height: 18px; stroke-width: 2.1; }
 .typed .go { opacity: 1; scale: 1; pointer-events: auto; }
 .typed .go:active { scale: 0.92; }

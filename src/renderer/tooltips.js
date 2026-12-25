@@ -45,16 +45,20 @@ export function startTips(doc = document) {
     tip.classList.toggle('over', over);
     tip.classList.add('shown');
   };
-  doc.addEventListener('pointerover', (e) => {
-    const el = e.target.closest?.('[title], [data-tip]');
+  const at = (el) => {
     if (el === on) return;
     away();
     if (!el?.title) return;
+    if (!el.textContent?.trim() && !el.getAttribute?.('aria-label')) el.setAttribute?.('aria-label', tipParts(el.title).words); // its name must not go with the title
     on = el;
     el.dataset.tip = el.title;
     el.removeAttribute('title'); // or Windows shows its own as well
     timer = setTimeout(show, performance.now() - lastAt < 500 ? NEXT_MS : WAIT_MS);
-  });
+  };
+  doc.addEventListener('pointerover', (e) => at(e.target.closest?.('[title], [data-tip]')));
+  // Whoever comes with the keyboard sees them as well.
+  doc.addEventListener('focusin', (e) => e.target.matches?.(':focus-visible') && at(e.target.closest('[title], [data-tip]')));
+  doc.addEventListener('focusout', away);
   doc.addEventListener('pointerdown', away, true);
   doc.documentElement.addEventListener('pointerleave', away);
   doc.addEventListener('keydown', away, true);

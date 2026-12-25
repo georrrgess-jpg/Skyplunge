@@ -14,6 +14,10 @@
 <link rel="modulepreload" href="home.js">
 <link rel="modulepreload" href="home/kit.js">
 <link rel="modulepreload" href="themes.js">
+<link rel="modulepreload" href="ease.js">
+<link rel="modulepreload" href="motion.js">
+<link rel="modulepreload" href="live.js">
+<link rel="modulepreload" href="tooltips.js">
 <link rel="modulepreload" href="icons.js">
 <link rel="modulepreload" href="home/him.js">
 <link rel="modulepreload" href="bob.js">
@@ -35,13 +39,14 @@
     <button id="seek" title="Find a page or a setting, or tell me something (Ctrl+K)"></button>
     <nav id="nav" aria-label="Pages"></nav>
     <div id="pins" role="navigation" aria-label="Settings and more"></div>
-    <div id="live"><i class="lamp hollow"></i><div><b id="mood" role="status">Resting</b><small id="more"></small></div><div class="path" id="stages" hidden></div></div>
+    <div id="live"><i class="lamp hollow"></i><div><b id="mood">Resting</b><small id="more"></small></div><div class="path" id="stages" hidden></div></div>
   </aside>
   <main id="page" tabindex="-1">
+    <i class="wash" aria-hidden="true"></i>
     <div id="view"></div>
     <div id="settings" data-area="settings" hidden></div>
   </main>
-  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="toast" class="toast" hidden></div>
   <script type="module" src="home.js"></script>
 </body>
 </html>

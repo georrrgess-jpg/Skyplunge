@@ -114,7 +114,7 @@
 
 /* ----------------------------------------------------------------- a checklist --- */
 .w-bar { height: 4px; margin: 0 2px 8px; border-radius: 9px; background: var(--fill-2); }
-.w-bar i { display: block; height: 100%; border-radius: inherit; background: var(--spectrum); box-shadow: var(--glow); transform-origin: 0 0; transition: scale 0.3s var(--glide); }
+.w-bar i { display: block; height: 100%; border-radius: inherit; background: var(--spectrum); transform-origin: 0 0; transition: scale 0.3s var(--glide); }
 .w-items { max-height: min(52vh, 460px); overflow: hidden auto; margin: 0 -9px; }
 .w-items:empty { display: none; }
 .w-item { position: relative; display: flex; align-items: flex-start; gap: 11px; padding: 7px 9px; border-radius: 12px; }
@@ -123,7 +123,7 @@
 .w[data-font='hand'] .w-item .w-tick { margin-top: 1px; }
 .w-tick svg { width: 14px; height: 14px; stroke-width: 2.8; opacity: 0; scale: 0.4; transition: opacity 0.1s, scale 0.28s var(--spring); }
 .w-tick:hover { border-color: var(--lit); background: color-mix(in srgb, var(--lit) 14%, transparent); }
-.w-item.done .w-tick, .w-tick[aria-checked='true'] { border: 0; background: var(--face); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), var(--glow); }
+.w-item.done .w-tick, .w-tick[aria-checked='true'] { border: 0; background: var(--face); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 .w[data-paper='colour'] :is(.w-item.done .w-tick, .w-tick[aria-checked='true']) { box-shadow: none; }
 .w-item.done .w-tick svg, .w-tick[aria-checked='true'] svg { opacity: 1; scale: 1; }
 .w-item.just .w-tick { animation: w-pop 0.3s var(--spring); }
@@ -277,7 +277,7 @@
 /* ------------------------------------------------------- how far, tables, learning --- */
 .w-track { position: relative; height: 10px; margin: 12px 4px 8px; border-radius: 99px; background: var(--fill-2); cursor: pointer; touch-action: none; }
 .w-track::after { content: ''; position: absolute; inset: -9px 0; } /* easier to catch than it looks */
-.w-track i { display: block; min-width: 10px; height: 100%; border-radius: inherit; background: var(--spectrum); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), var(--glow); transition: width 0.25s var(--glide); }
+.w-track i { display: block; min-width: 10px; height: 100%; border-radius: inherit; background: var(--spectrum); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); transition: width 0.25s var(--glide); }
 .w-track:active i { transition: none; }
 .w-knob { position: absolute; top: 50%; width: 20px; height: 20px; border-radius: 50%; translate: -50% -50%; background: linear-gradient(180deg, #fff, #e9e7e3); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 1px 1px rgba(0, 0, 0, 0.25), 0 3px 7px rgba(0, 0, 0, 0.4); opacity: 0; scale: 0.6; transition: opacity 0.15s, scale 0.25s var(--spring); }
 .w.near .w-knob { opacity: 1; scale: 1; }
@@ -400,7 +400,7 @@
 .w-events .past { color: var(--dust); }
 .w-events .past::before { background: var(--fill-3) !important; }
 .w-events .now { margin: 3px -8px; padding: 9px 10px 9px 21px; border-radius: 14px; background: var(--wash); box-shadow: var(--wash-light); font-weight: 600; }
-.w-events .now::before { left: 8px; top: 11px; bottom: 11px; box-shadow: var(--glow); }
+.w-events .now::before { left: 8px; top: 11px; bottom: 11px; }
 .w-events .now .w-sub { font-weight: 450; }
 .w-at { flex: none; min-width: 46px; font: 500 13px/1.55 var(--own); color: var(--dust); font-variant-numeric: tabular-nums; }
 .w-item .w-at { min-width: 0; }

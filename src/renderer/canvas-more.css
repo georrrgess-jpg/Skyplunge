@@ -14,7 +14,7 @@
 .reel .key:active { scale: 0.92; }
 .reel .key:disabled { opacity: 0.3; pointer-events: none; }
 .reel .key svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-.reel .main { width: 36px; height: 36px; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), var(--glow); color: var(--on-bob); }
+.reel .main { width: 36px; height: 36px; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36); color: var(--on-bob); }
 .reel .main:hover { background: var(--flow); filter: brightness(1.08); }
 .reel .play svg { fill: currentColor; }
 .beads { flex: 1; display: flex; align-items: center; gap: 5px; height: 34px; margin: 0 12px; min-width: 60px; }

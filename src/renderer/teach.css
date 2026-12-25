@@ -47,7 +47,7 @@ footer p { margin: 0 6px 12px; font-size: 12px; line-height: 16px; color: var(--
 .acts button:active { scale: 0.97; }
 .quiet { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); }
 .quiet:hover { background: var(--fill-3); }
-.stop { flex: 1; display: flex; align-items: center; justify-content: center; gap: 9px; background: var(--flow); box-shadow: var(--glow); color: var(--on-bob); }
+.stop { flex: 1; display: flex; align-items: center; justify-content: center; gap: 9px; background: var(--flow); color: var(--on-bob); }
 .stop:hover { filter: brightness(1.06); }
 .stop i { width: 10px; height: 10px; border-radius: 3px; background: currentColor; }
 @media (prefers-reduced-motion: reduce) { .panel, li.fresh { transition: none !important; animation: none; } }

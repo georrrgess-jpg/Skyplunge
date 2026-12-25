@@ -43,9 +43,31 @@ test('the light of each page can be read on its cards, dark and light', () => {
   }
 });
 
-test('the glow behind a page head stays clear of its words in a narrow window', () => {
-  const narrow = read('home/kit.css').split('@media (max-width: 720px)').pop();
-  assert.ok(Number(/\.page-head\.sky-line::before \{ width: (\d+)px/.exec(narrow)?.[1]) <= 300);
+test('the head of a page is plain words on the sheet: no frame, no tile, and its light fades before it reaches them', () => {
+  const css = read('home/kit.css'), rule = (s) => new RegExp(`^${s.replace(/\./g, '\\.')} \\{([^}]*)`, 'm').exec(css)?.[1] || '';
+  for (const s of ['.page-head', '.emblem']) assert.doesNotMatch(rule(s), /background|box-shadow|border-radius/, s);
+  assert.match(rule('.wash'), /mask: [^;]*transparent/);
+  assert.match(rule('.wash'), /pointer-events: none/);
+  assert.doesNotMatch(read('home/kit.js') + read('settings.js'), /sky-line|'rays'/);
+});
+
+test('words, weights and corners in Bob’s window come in steps, and in no others', () => {
+  for (const f of ['home.css', 'settings.css', 'home/kit.css', 'home/crew.css', 'home/rewind.css', 'home/rules.css', 'home/study.css', 'home/tutorials.css']) {
+    for (const line of read(f).split('\n').filter((l) => !/\.su-|\.likeness|\.combo|\.cw-/.test(l))) {
+      for (const [, px] of line.matchAll(/font-size: ([\d.]+)px/g)) assert.ok(Number(px) > 36, `${f}: ${line.trim().slice(0, 120)}`); // only a figure of its own may stand outside
+      assert.doesNotMatch(line, /font-weight: \d/, `${f}: ${line.trim().slice(0, 120)}`);
+      for (const [, px] of line.matchAll(/border-radius: ([\d.]+)px[;} ]/g)) assert.ok(Number(px) < 7 || Number(px) === 99, `${f}: ${line.trim().slice(0, 120)}`);
+    }
+  }
+});
+
+test('no two pages wear the same sign, and no page the sign of something one does', async () => {
+  const signs = [...read('home.js').matchAll(/name: '(\w+)', title: '[^']*', icon: '(\w+)'/g)].map((m) => m[2]);
+  assert.ok(signs.length > 15);
+  assert.equal(new Set(signs).size, signs.length, signs.join(' '));
+  for (const act of ['undo', 'copy', 'bin', 'search', 'plus']) assert.ok(!signs.includes(act), act);
+  const { ICONS } = await import(require('url').pathToFileURL(path.join(dir, 'icons.js')));
+  for (const s of signs) assert.ok(ICONS[s], s);
 });
 
 test('the one thing a page is there for has the warm button, on every page alike', () => {

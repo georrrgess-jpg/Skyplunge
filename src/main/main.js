@@ -31,6 +31,7 @@ const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
 const { trayTip, trayMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
+const { easeOf, textFactor } = require('./ease');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -81,17 +82,29 @@ function revive(win, page) {
   });
 }
 
+/** What makes him easier to see and use goes to every window that there is, see ease.js. His own window is enlarged as a whole. */
+const easy = new Map(), system = {}; // system: { textScale } once Windows has been asked
+const easeFor = (page) => easeOf(settings.view(), system, { zoomed: page === 'home' });
+function putEase(win, page) {
+  if (win.isDestroyed()) return;
+  if (page === 'home') win.webContents.setZoomFactor(textFactor(settings.view(), system));
+  send(win, 'ease', easeFor(page));
+}
+
 function makeWindow(page, options) {
   const win = new BrowserWindow({
     show: false,
     ...options,
-    webPreferences: { preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { additionalArguments: [`--bob-ease=${JSON.stringify(easeFor(page))}`], preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
   if (options.focusable === false) input.takeClicks(win);
   revive(win, page);
+  win.webContents.on('did-finish-load', () => putEase(win, page)); // also after it was loaded again
+  easy.set(win, page);
+  win.once('closed', () => easy.delete(win));
   win.loadURL(`bob://app/${page}.html`);
   return win;
 }
@@ -393,6 +406,7 @@ function registerShortcut(accel) {
 
 function broadcastSettings() {
   applyLook();
+  easy.forEach((page, win) => putEase(win, page));
   for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
