@@ -141,7 +141,7 @@
   --ink: #000000; --ink-2: #000000; --ink-3: #000000; --cream: #ffffff; --dust: #dcdee4; --tint: color-mix(in srgb, var(--bob) 70%, white);
   --line: rgba(255, 255, 255, 0.62); --line-2: #ffffff; --edge: #ffffff; --well: #000000;
   --fill: rgba(255, 255, 255, 0.1); --fill-2: rgba(255, 255, 255, 0.17); --fill-3: rgba(255, 255, 255, 0.3); --pick: rgba(255, 255, 255, 0.24);
-  --coral: #ffa3ab; --mint: #7df0be; --amber: #ffd58c; --danger: #ffa3ab;
+  --coral: #ffa3ab; --mint: #7df0be; --amber: #ffd58c;
   --rim: linear-gradient(#ffffff, #ffffff); --tile: #000000; --tile-light: inset 0 0 0 2px rgba(255, 255, 255, 0.62); --glow: none; --lift: none;
   --key: #ffffff; --key-face: #ffffff; --key-light: none; --flow: var(--bob);
   --sheet: #000000; --sheet-face: #000000; --ground-light: none; --sheet-light: inset 0 0 0 2px rgba(255, 255, 255, 0.62); --glass: #000000; --glass-line: #ffffff; --glass-shadow: none;
@@ -150,7 +150,7 @@
   --ink: #ffffff; --ink-2: #ffffff; --ink-3: #ffffff; --cream: #000000; --dust: #33353c; --tint: color-mix(in srgb, var(--bob) 24%, #000000);
   --line: rgba(0, 0, 0, 0.7); --line-2: #000000; --edge: #000000; --well: #ffffff;
   --fill: rgba(0, 0, 0, 0.07); --fill-2: rgba(0, 0, 0, 0.12); --fill-3: rgba(0, 0, 0, 0.2); --pick: rgba(0, 0, 0, 0.16);
-  --coral: #8f0f22; --mint: #00492c; --amber: #5a3800; --danger: #8f0f22;
+  --coral: #8f0f22; --mint: #00492c; --amber: #5a3800;
   --rim: linear-gradient(#000000, #000000); --tile: #ffffff; --tile-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7);
   --key: #000000; --key-face: #000000; --on-key: #ffffff;
   --sheet: #ffffff; --sheet-face: #ffffff; --sheet-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7); --glass: #ffffff; --glass-line: #000000;

@@ -43,7 +43,7 @@ class El {
   addEventListener(name, fn) { (this.heard[name] ||= []).push(fn); }
   removeEventListener() {}
   all() { return [this, ...this.children.flatMap((k) => k.all())]; }
-  matches(q) { return q.split(',').some((one) => { const [, tag, cls, attr] = /^\s*([\w-]*)((?:\.[\w-]+)*)(?:\[([\w-]+).*\])?/.exec(one.trim()); return (!tag || tag === this.tag) && cls.split('.').filter(Boolean).every((c) => this.classList.contains(c)) && (!attr || attr in this.attrs); }); }
+  matches(q) { return q[0] !== ':' && q.split(',').some((one) => { const [, tag, cls, attr] = /^\s*([\w-]*)((?:\.[\w-]+)*)(?:\[([\w-]+).*\])?/.exec(one.trim()); return (!tag || tag === this.tag) && cls.split('.').filter(Boolean).every((c) => this.classList.contains(c)) && (!attr || attr in this.attrs); }); }
   querySelectorAll(q) { const last = q.trim().split(/\s+/).at(-1); return this.all().slice(1).filter((e) => e.matches(last)); }
   querySelector(q) { return this.querySelectorAll(q)[0] ?? null; }
   closest(q) { return this.matches(q) ? this : this.parent?.closest(q) ?? null; }
@@ -54,7 +54,7 @@ class El {
   click() { return Promise.all((this.heard.click || []).map((fn) => fn({ currentTarget: this, target: this, preventDefault() {} }))); }
   scrollIntoView() {} scrollTo() {} setSelectionRange() {} blur() {}
 }
-const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
+const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, hasFocus: () => false, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
 doc.append(doc.body);
 Object.assign(globalThis, {
   document: doc, window: { devicePixelRatio: 1, bobApi: { invoke: async () => ({}), on() {}, send() {} } }, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {}, removeEventListener() {}, innerWidth: 1100, innerHeight: 800,
