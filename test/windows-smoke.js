@@ -187,16 +187,42 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     ps.kill();
     await sleep(400);
 
-    // Double Escape, pressed the way a person would
-    let stoppedAt = 0;
-    script.push('wait 9000\nmove 200 200\n');
-    talk.submit('something slow');
-    await sleep(500);
-    talk.once('caption', () => (stoppedAt = Date.now()));
-    await doubleEscape();
-    const pressed = Date.now() - 135;
-    await sleep(250);
-    check('Esc Esc stops everything', stoppedAt && !agent.running, `${stoppedAt - pressed} ms after the second press`);
+    // Double Escape, pressed the way a person would. It is the emergency stop, so once is not enough of a test.
+    const { escape } = backend, slowest = [], misses = [];
+    for (let i = 0; i < 12; i++) {
+      const seen = [], began = Date.now(), at = () => Date.now() - began;
+      let stoppedAt = 0, looked = 0, gap = 0, was = '';
+      backend.escape = () => {
+        const r = escape(), now = `${+r.down}${+r.tapped}`;
+        if (looked) gap = Math.max(gap, at() - looked);
+        looked = at();
+        if (now !== was) seen.push(`${looked}:${(was = now)}`);
+        return r;
+      };
+      const user = (e) => seen.push(`${at()}:user${e.pressed ? ' pressed' : ` ${e.x},${e.y}`}`), panic = () => seen.push(`${at()}:panic`), caption = (c) => {
+        seen.push(`${at()}:“${c.text}”`);
+        if (c.text === 'Stopped.') stoppedAt = Date.now();
+      };
+      input.on('user', user).on('panic', panic);
+      talk.on('caption', caption);
+      script.length = 0;
+      script.push('wait 9000\nmove 200 200\n');
+      talk.submit('something slow');
+      await sleep(500);
+      const running = agent.running, from = at();
+      await doubleEscape();
+      const pressed = Date.now() - 135;
+      await sleep(250);
+      if (stoppedAt && running && !agent.running) slowest.push(stoppedAt - pressed);
+      else misses.push(`${i}: running before ${running}, after ${agent.running}, pressed from ${from}, longest look ${gap}, ${seen.join(' ')}`);
+      input.off('user', user).off('panic', panic);
+      talk.off('caption', caption);
+      if (agent.running) talk.stopEverything();
+      await sleep(300);
+    }
+    backend.escape = escape;
+    script.length = 0;
+    check('Esc Esc stops everything', !misses.length, misses.join(' | ') || `12 times, at most ${Math.max(...slowest)} ms after the second press`);
 
     // Instant commands: no model, so nothing may be left in the script
     const powershell = (code) => execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', code], { encoding: 'utf8' }).trim();
