@@ -1013,3 +1013,12 @@ test('a reminder that is not on a full list, and a snooze when nothing rang, are
   rung.live.ringing = rung.live.heard = [rung.id('Call Sam')];
   assert.match(await rung.say('snooze that for 10 minutes'), /^Okay/);
 });
+
+test('with two timers running, cancelling one says which one went', async () => {
+  const b = bob();
+  await b.say('set a timer for 10 minutes');
+  await b.say('set a timer for 10 minutes');
+  assert.equal(await b.say('cancel the timer'), 'Timer for 10 minutes cancelled. Another timer is still running.');
+  assert.equal(b.list.open().length, 1);
+  assert.equal(await b.say('cancel the timer'), 'Timer cancelled.');
+});

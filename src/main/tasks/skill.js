@@ -351,8 +351,11 @@ class TaskSkill {
       return this.ask(`Delete all ${ids.length}?`, { ask: 'sure', intent: { act: 'remove', ids } });
     }
     const names = this.names(ids), bare = ids.length === 1 && this.list.get(ids[0]).when?.type === 'timer' && this.list.get(ids[0]).title === 'Timer';
+    // With a second timer still going, say which one went.
+    const ms = bare && this.list.get(ids[0]).when.ms;
     this.runner?.quiet(ids);
     this.gone(this.list.remove(...ids));
+    if (ms && this.list.open().some((t) => t.when?.type === 'timer')) return { answer: `Timer for ${spanText(ms)} cancelled. Another timer is still running.` };
     return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : bare ? 'Timer cancelled.' : `Deleted ${names}.` };
   }
 
