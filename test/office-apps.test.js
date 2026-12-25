@@ -526,6 +526,11 @@ test('what those sentences are, and what they are not', () => {
   assert.equal(cleaned({ rows: 3, left: 41 }, { twice: true }), 'I took out 3 rows that were there twice; 41 are left.');
   for (const s of ['make the selected text shorter', 'sum column B and put it below', 'add a row with the total', 'add a row for each day', 'what’s in this email?', 'save this', 'make it nice', 'sum up this document']) assert.equal(wishOf(s, 'excel'), null, s);
   assert.equal(wishOf('sum column B', 'word'), null);
+  // Counting and the mean are asked in plain words too, and so are number formats.
+  for (const [s, how] of [['count column B', 'Count'], ['how many numbers are in column B', 'Count'], ['average of column B', 'Average'], ['what’s the sum of column B', 'Sum']]) assert.deepEqual(wishOf(s, 'excel'), { do: 'total', args: { how, column: 'B' } }, s);
+  for (const [s, f] of [['make the selected cells a percentage', '0%'], ['format the selected cells as a date', 'yyyy-mm-dd'], ['make the selected numbers two decimals', '0.00']]) assert.equal(wishOf(s, 'excel')?.args.looks.NumberFormat, f, s);
+  for (const s of ['count column B', 'average of column B']) assert.equal(wishOf(s, 'word'), null, s);
+  assert.equal(wishOf('how many numbers are in column B and C', 'excel'), null);
   assert.equal(wishOf('make the selected text bold', 'outlook'), null);
 });
 

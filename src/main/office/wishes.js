@@ -4,7 +4,7 @@ const { looksOf } = require('./looks');
 
 const POLITE = /^(?:(?:hey|ok|okay)[, ]+)?(?:bob[, ]+)?(?:(?:please|now|and|just)[, ]+)*(?:(?:can|could|would|will) you (?:please )?)?|(?:[, ]+(?:please|for me|thanks|thank you|bob))*[\s.!?]*$/gi;
 const PIECE = '(?:(?:the |this |my )?(?:selected|highlighted|marked) (?:text|words?|cells?|part|bit|paragraphs?|line|title|heading|numbers?)|(?:the |this |my )?selection|what(?: i|’s|\'s| is|i\'ve|i’ve| i have)* (?:selected|highlighted|marked))';
-const HOW = { sum: 'Sum', total: 'Sum', 'add up': 'Sum', average: 'Average', mean: 'Average', highest: 'Max', maximum: 'Max', biggest: 'Max', largest: 'Max', lowest: 'Min', minimum: 'Min', smallest: 'Min' };
+const HOW = { count: 'Count', sum: 'Sum', total: 'Sum', 'add up': 'Sum', average: 'Average', mean: 'Average', highest: 'Max', maximum: 'Max', biggest: 'Max', largest: 'Max', lowest: 'Min', minimum: 'Min', smallest: 'Min' };
 const THINGS = { word: 'document|doc|file|letter|page', excel: 'spreadsheet|sheet|workbook|file|table|excel(?: file)?', powerpoint: 'presentation|deck|slides?|slideshow|powerpoint|file' };
 
 const SHEET = '(?:this|the|my) (?:spreadsheet|sheet|table)';
@@ -62,8 +62,10 @@ function wishOf(said, app) {
   const chart = CHART.exec(text);
   if (chart) return { do: 'chart', args: { at: '', type: (chart[1] || 'column').toLowerCase().replace('donut', 'doughnut') } };
   const column = 'column ([a-z]{1,3}|[“"][^“”"]+[”"])';
-  const sum = new RegExp(`^(sum|total|average|add up)(?: up)? (?:all (?:of )?)?(?:the (?:numbers|values) in )?(?:the )?${column}$`, 'i').exec(text)
-    || new RegExp(`^what(?:’s|'s| is) the (sum|total|average|mean|highest|maximum|biggest|largest|lowest|minimum|smallest)(?: number| value)? (?:of|in|for) (?:the )?${column}$`, 'i').exec(text);
+  // "how many numbers are in column B" asks for a count and names no verb.
+  const many = new RegExp(`^how many (?:numbers|values|figures) (?:are (?:there )?)?in (?:the )?${column}$`, 'i').exec(text);
+  const sum = (many && [0, 'count', many[1]]) || new RegExp(`^(sum|total|average|add up|count)(?: up)? (?:all (?:of )?)?(?:the (?:numbers|values) in )?(?:the )?${column}$`, 'i').exec(text)
+    || new RegExp(`^(?:what(?:’s|'s| is) the |the )?(sum|total|average|mean|highest|maximum|biggest|largest|lowest|minimum|smallest)(?: number| value)? (?:of|in|for) (?:the )?${column}$`, 'i').exec(text);
   if (sum) return { do: 'total', args: { how: HOW[sum[1].toLowerCase()], column: sum[2].replace(/[“”"]/g, '') } };
   const row = /^(?:add|append) (?:a|another|one) (?:new |more )?row(?: (?:with|for|saying|that says)|:) (.+)$/i.exec(text);
   if (row && !/\b(?:total|sum|average|formula|today|date|same|for each|every|all)\b/i.test(row[1])) {

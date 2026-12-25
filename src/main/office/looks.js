@@ -23,7 +23,9 @@ function looksOf(words, app) {
     if (!w) continue;
     // "underlined" begins with "un" and is no denial of "derlined".
     const off = /^(?:not?|un(?!derlin)|remove|without) ?-?/.exec(w), plain = off ? w.slice(off[0].length) : w;
-    const size = /^(?:size )?(\d{1,3}(?:\.5)?) ?(?:pt|points?)?$/.exec(w), font = /^font (.+)$/.exec(raw), fill = /^(?:fill|background|highlight(?:ed)?)(?: (.+))?$/.exec(w), format = excel && (/^format "(.*)"$/i.exec(raw)?.[1] || FORMATS[w.replace(/^as /, '')]);
+    const size = /^(?:size )?(\d{1,3}(?:\.5)?) ?(?:pt|points?)?$/.exec(w), font = /^font (.+)$/.exec(raw), fill = /^(?:fill|background|highlight(?:ed)?)(?: (.+))?$/.exec(w), places = /^(?:(?:with|to) )?(one|two|three|four|[1-6]) decimals?(?: places?)?$/.exec(w);
+    // People say "a percentage" and "two decimals"; both are number formats.
+    const format = excel && (/^format "(.*)"$/i.exec(raw)?.[1] || FORMATS[w.replace(/^as /, '').replace(/^an? /, '')] || (places && `0.${'0'.repeat({ one: 1, two: 2, three: 3, four: 4 }[places[1]] || Number(places[1]))}`));
     const align = ALIGN[w.replace(/^align(?:ed)? |ed$|d$/g, '')] || ALIGN[w.replace(/ aligned$/, '')], spacing = /^(single|1\.5|double) spac(?:ing|ed)$/.exec(w);
     if (plain === 'bold') looks['Font.Bold'] = !off;
     else if (plain === 'italic') looks['Font.Italic'] = !off;
