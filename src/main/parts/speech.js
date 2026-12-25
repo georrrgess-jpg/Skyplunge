@@ -1,10 +1,12 @@
 'use strict';
 // How fast he speaks, at a word: "speak slower", "a bit faster", "talk at your normal speed".
 // And "no, I mean Tuesday" right after something he has done: whoever did it is asked to make it Tuesday.
+const path = require('path');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 const { PACES } = require('../voice');
 const { mended, corrects } = require('../mended');
+const { Stops } = require('../stops');
 
 const STEPS = Object.keys(PACES);
 const HOW = '(?: (?:just )?(?:a (?:bit|little)(?: bit)?|much|way|even|slightly))?';
@@ -16,7 +18,12 @@ const THAT = /^(?:say|repeat|read) (?:that|it)(?: (?:again|once more))?(?: (?:bu
 const CORRECT_MS = 90e3; // for this long it is about what they said last
 
 module.exports = (ctx) => {
-  const { settings, talk, speaker } = ctx;
+  const { app, settings, talk, speaker } = ctx;
+  // How they pause when they talk, as three numbers, see stops.js.
+  if (app) {
+    talk.stops = new Stops(path.join(app.getPath('userData'), 'pauses.json'));
+    ctx.onQuit?.(() => talk.stops.write());
+  }
   const now = () => (STEPS.includes(settings.get('voicePace')) ? settings.get('voicePace') : 'normal');
   if (speaker) speaker.pace = now;
 

@@ -579,7 +579,8 @@ class Session extends EventEmitter {
     // What they said was whole, and somebody else talks: the one has nothing to do with the other.
     if (held && held.how && !held.must && !named && chatter(text)) {
       this.noMore(held);
-      heard.how = null;
+      this.emit('overheard');
+      return;
     } else if (held) {
       const gap = heard.began ? heard.began - held.ended : 0;
       text = held.how || heard.how ? meant(join(held.text, text, gap)) : `${held.text.replace(/[\s,.…]+$/, '')} ${text}`;
@@ -603,6 +604,7 @@ class Session extends EventEmitter {
         this.listens(true);
         return this.waitForMore({ ...what, must: says.must }, Math.max(left, 15));
       }
+      if (says.must) return this.noMore({ ...what, must: true });
     } else if (!this.agent.approval && !this.agent.running && !this.early.length && isUnfinished(text)) {
       // "Open the..." and a breath: wait for the rest instead of guessing.
       turn.outcome = 'held';
@@ -675,7 +677,7 @@ class Session extends EventEmitter {
     }
     // It was done here, at once. The steps that are done are left out of the whole.
     if (this.last?.steps && this.last.at >= sent.ended && this.understand(whole).complete) {
-      this.early = this.last.steps.map((s) => ({ ...s, ahead: true, done: Promise.resolve(true) }));
+      this.early = this.last.steps.map((s) => ({ ...s, ahead: ['key', 'scroll'].includes(s.kind), done: Promise.resolve(true) }));
       this.submit(whole, { spoken: true, during: what.during, turn: what.turn });
       return again();
     }

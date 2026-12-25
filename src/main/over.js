@@ -80,7 +80,7 @@ function wording(text, { asked = false } = {}) {
   const ends = /[?!]["”']?$/.test(t);
   if (!ends && !asked && WHEN.test(s) && !THEN.test(s.replace(WHEN, ''))) return { wait: BEGUN_MS, why: 'half', must: true };
   if (ADDRESS.test(s) || DOMAIN.test(s)) return { wait: WHOLE, why: 'whole' };
-  if ((MAILS.test(s) && (LETTER.test(s) || PART.test(s))) || (AT.test(s) && !HOUR.test(s))) return { wait: SPELLS_MS, why: 'spells', must: LETTER.test(s) };
+  if ((MAILS.test(s) && (LETTER.test(s) || PART.test(s))) || (AT.test(s) && !HOUR.test(s))) return { wait: /(?:dot|underscore|hyphen|slash|at)$/i.test(s) ? SURE_MS : SPELLS_MS, why: 'spells', must: LETTER.test(s) };
   if (asked && count(s) < 4 && !READS.test(s) && !SPELLS.test(s)) return { wait: ANSWER_MS, why: 'whole' };
   if (SPELLS.test(s)) return { wait: SPELLS_MS, why: 'spells' };
   if (UNITS.test(s) && count(s) > 1) return { wait: SPELLS_MS, why: 'number' };
