@@ -38,6 +38,9 @@ const R = {
   some: re(`(${PUTAWAY}|${CLOSE}) (?:both )?(.{2,80})`),
 };
 const PART = { 'two thirds': '23', '2/3': '23', third: '13', 'three quarters': '34', quarter: '14', half: '' };
+// "Chrome on the left and Notepad small on the right": the small one gets a third, a big one two thirds.
+const SIZED = '(?:small|smaller|little|narrow|narrower|slim|big|bigger|large|larger|wide|wider)', BIG = /^(?:big|large|wid)/i;
+const UNEVEN = re(`(?:(?:put|have|place|show|snap|move|keep|set|i want|give me) )?(.{2,40}?)(?: (${SIZED}))? (?:on|to|at) the (left|right)(?: side)?,? (?:and|with|then) (?:(?:put|have|place|show|snap|move|keep) )?(.{2,40}?)(?: (${SIZED}))? (?:on|to|at) the (left|right|other)(?: side)?`);
 const first = (list, t) => list.map((r) => r.exec(t)).find(Boolean) || null;
 const pad = (s) => s.replace(/\s+/g, ' ').trim();
 
@@ -67,6 +70,14 @@ function several(t, c) {
     const what = one(m[1]), w = Number(m[2]), h = Number(m[3]);
     if (!what || w < 200 || h < 150) return null;
     return what.here && !/\b(?:window|program|app)\b/i.test(m[1]) ? null : { act: 'exact', what, w, h }; // "make it 800 by 600" is most likely a picture
+  }
+  if ((m = UNEVEN.exec(t)) && !m[2] !== !m[5] && m[3].toLowerCase() !== m[6].toLowerCase()) {
+    const a = c.thing(pad(m[1])), b = c.thing(pad(m[4])), left = m[3].toLowerCase() === 'left';
+    // Only two windows that are open and are not the same one: all else goes on as before.
+    if (a && b && !a.other && !b.other && (a.id || a.name) !== (b.id || b.name)) {
+      const [what, rest, side] = m[2] ? [a, b, left ? 'left' : 'right'] : [b, a, left ? 'right' : 'left'];
+      return { act: 'share', what, rest, much: BIG.test(m[2] || m[5]) ? '23' : '13', side };
+    }
   }
   if ((m = R.share.exec(t))) {
     const what = one(m[1]), rest = m[4] ? c.thing(pad(m[4])) : null;

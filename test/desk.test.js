@@ -298,6 +298,9 @@ test('several windows at once, and what only sounds like it', () => {
     ['Only show Word', 'only Word'], ['Minimize everything except Word and Excel', 'only Word Excel'], ['Hide all the other windows', 'only this'], ['Minimize Chrome and Word', 'putaway Chrome Word'],
     ['Close Word and Chrome', 'closethese Word Chrome'], ['Close all other windows', 'closerest this'], ['Close everything except Excel', 'closerest Excel'],
     ['Let Chrome take two thirds of the screen', 'share Chrome 23'], ['Give Chrome two thirds and Word the rest', 'share Chrome 23 Word'],
+    // One of two is said to be small or big: that one gets a third or two thirds on its side.
+    ['Put Chrome on the left and Word small on the right', 'share Word 13 Chrome'], ['Chrome big on the left and Word on the right', 'share Chrome 23 Word'], ['Put Word small on the left and Chrome on the other side', 'share Word 13 Chrome'],
+    ['Put Chrome small on the left and Word small on the right', ''], ['Put Chrome on the left and Chrome small on the right', ''],
     // Not about windows, or not sure enough.
     ['Make it 800 by 600', ''], ['Hide the taskbar', ''], ['Put the title at the top', ''], ['Keep the milk on top of the list', ''], ['Close the document and save it', ''], ['Only show me unread mail', ''], ['Unpin Spotify', ''], ['Kill the lights and music', ''], ['Close all other tabs', 'tabs'],
     ['Quit Spotify', ''], ['Close my report and send it', ''],
@@ -473,6 +476,9 @@ test('all windows in a grid, one alone, one on top, two away: and back again', a
   assert.match(await b.say('unpin Excel'), /like any other/);
   assert.equal(on.size, 0);
   assert.match(await b.say('give Word two thirds and Excel the rest'), /two thirds/);
+  assert.equal(b.at(2).w + b.at(3).w, 2560);
+  assert.match(await b.say('put Word on the left and Excel small on the right'), /third/);
+  assert.ok(b.at(3).w < b.at(2).w && b.at(3).x > b.at(2).x, 'the small one is the narrow one, on the right');
   assert.equal(b.at(2).w + b.at(3).w, 2560);
   assert.equal(b.requests.length, 0);
 });
