@@ -304,7 +304,7 @@ function renderWays(box) {
   if (box.dataset.ways !== String(guide.back)) {
     box.dataset.ways = String(guide.back);
     box.setAttribute('aria-label', 'The guide');
-    box.replaceChildren(...[guide.back && ['back', 'back', 'Back'], ['again', 'again', 'Show it again'], ['next', 'next', 'Skip']].filter(Boolean).map(([what, icon, words]) => {
+    box.replaceChildren(...[guide.back && ['back', 'back', 'Back'], ['again', 'eye', 'Show it again'], ['next', 'next', 'Skip']].filter(Boolean).map(([what, icon, words]) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg(icon) });
       b.append(Object.assign(document.createElement('span'), { textContent: words }));
       b.onclick = () => bobApi.send('island:guide', what);

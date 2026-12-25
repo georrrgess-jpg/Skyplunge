@@ -71,7 +71,7 @@ style.textContent = `
 /* What to type, as it will stand there, and the keys to press */
 #note .what { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 9px 0 1px; }
 #note .what:empty { display: none; }
-#note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 0.88em; font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
+#note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-3); font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
 #note .what q::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin: 0 0 -0.17em 3px; border-radius: 2px; background: var(--bob); }
 #note kbd { display: grid; place-items: center; min-width: 38px; min-height: calc(36px * var(--text)); padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 var(--t-3) 'Onest', 'Segoe UI', sans-serif; }
 #note.tap kbd { animation: key 0.36s ease-out; }

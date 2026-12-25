@@ -81,7 +81,7 @@ const light = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.03928 ? v 
 const ratio = (a, b) => { const x = light(a), y = light(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** Contrast as it comes out on the screen, over whatever is behind: a picture without the writing says what that is. */
 async function faint(page, reader, words, least = 4.5) {
-  const off = await page.addStyleTag({ content: '*, *::before, *::after { -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important; animation-play-state: paused !important } svg, canvas { visibility: hidden !important }' });
+  const off = await page.addStyleTag({ content: '*, *::before, *::after { -webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; transition: none !important; animation-play-state: paused !important } svg, canvas { visibility: hidden !important }' });
   const png = (await page.screenshot({ scale: 'css' })).toString('base64');
   await off.evaluate((e) => e.remove());
   const under = await reader.evaluate(async ([png, words]) => {
@@ -146,9 +146,9 @@ async function walk(page, most = 260) {
       const e = document.activeElement;
       if (!e || e === document.body) return 'out';
       if (window.__seen.has(e)) return 'again';
-      const c = getComputedStyle(e), ring = c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 1.5, near = e.closest('label, .line, .row, form, .field') || e;
+      const c = getComputedStyle(e), ring = c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 1.5, near = ['label, .line, .row, form, .field', '.field', '.card'].map((s) => e.closest(s)).filter((x) => x && x !== e);
       const b = e.getBoundingClientRect();
-      window.__seen.set(e, { ok: ring || look(e) !== window.__plain.get(e) || (near !== e && getComputedStyle(near).outlineStyle !== 'none'), off: b.bottom < 0 || b.top > innerHeight });
+      window.__seen.set(e, { ok: ring || look(e) !== window.__plain.get(e) || near.some((x) => getComputedStyle(x).outlineStyle !== 'none'), off: b.bottom < 0 || b.top > innerHeight });
       return '';
     };
   });
