@@ -107,7 +107,7 @@ export function results(ui, { call, draw: redraw, tried, calm }) {
       })),
     ].filter(Boolean);
     const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
-      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'close' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, `${tag}  ·  ${time(p.ms)}${p.usd ? `  ·  ${cents(p.usd)}` : ''}`)), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
+      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'close' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, `${show?.type === 'report' ? 'Research' : tag}  ·  ${time(p.ms)}${p.usd ? `  ·  ${cents(p.usd)}` : ''}`)), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
       p.line && h('p', { class: 'rs-line' }, failed ? /work out|couldn’t|could not/i.test(p.line) ? p.line : `That did not work out. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
       ...body(p),
