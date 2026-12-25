@@ -97,10 +97,10 @@ module.exports = (ctx) => {
     const stop = new AbortController(), got = await source.readFile(file, stop.signal);
     return create({ ...v, notes: got.text, name: source.nameOf(file), source: path.basename(file) });
   };
-  /** From study cards, or their weak topics, or some of the cards. @param v { deck, topics, cards, count, kind, level } */
-  function from({ deck, topics = [], cards: some, ...v }) {
-    const list = deck ? [deck].flat() : parts.study?.decks.decks || [], weak = topics.length ? topics : [];
-    const cards = (some?.length ? some : list.flatMap((d) => d.cards.filter((c) => !weak.length || weak.includes(c.topic)))).slice(0, 120);
+  /** From study cards, or their weak topics, or first of all some of the cards, those that were missed. @param v { deck, topics, cards, count, kind, level } */
+  function from({ deck, topics = [], cards: some = [], ...v }) {
+    const list = deck ? [deck].flat() : parts.study?.decks.decks || [], weak = topics.length ? topics : [...new Set(some.map((c) => c.topic))];
+    const cards = [...new Set([...some, ...list.flatMap((d) => d.cards.filter((c) => !weak.length || weak.includes(c.topic)))])].slice(0, 120);
     if (!cards.length) throw new Error('There are no cards to make a worksheet from.');
     const name = weak.length ? weak.slice(0, 3).join(', ') : list[0].name;
     return create({ ...v, notes: cards.map((c) => [`${c.topic}. ${c.q} ${c.a}.`, c.from].filter(Boolean).join(' ')).join('\n'), weak, name, source: `Your cards: ${list[0].name}`, deck: list.length === 1 ? list[0].id : '' }, 'deck');

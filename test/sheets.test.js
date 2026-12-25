@@ -369,9 +369,9 @@ test('from cards and their weak topics, through what other parts can call', asyn
   assert.match(p.once.asked[0].all, /nucleus/);
   assert.throws(() => p.api.from({ deck: { name: 'Empty', cards: [] } }), /no cards/);
   await p.api.from({ deck: p.decks.decks[0], cards: [{ topic: 'Cells', q: 'What was missed?', a: 'The nucleus holds the DNA.', from: '' }] });
-  assert.match(p.once.asked.at(-1).all, /What was missed/);
+  assert.match(p.once.asked.at(-1).all, /What was missed[^]*nucleus/);
   // A part of a study guide or an explanation: its own words, and never the cards that happen to be there.
-  const s = await p.api.from({ topic: 'The cell: the middle', text: 'The nucleus holds the DNA. It is like a library.' });
+  const s = await p.api.from({ topic: 'The cell: the middle', text: 'The nucleus holds the DNA. It is like a library.'.repeat(4) });
   assert.match(p.once.asked.at(-1).all, /like a library/);
   assert.ok(!/What was missed/.test(p.once.asked.at(-1).all));
   assert.equal(s.source, 'The cell: the middle');
