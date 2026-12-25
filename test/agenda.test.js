@@ -273,6 +273,14 @@ test('“has Dana answered” is about the chat when one is in front, and “she
   assert.match(await w.say('did Dana email me back'), /Budget for Q1/);
 });
 
+test('a second wish in the sentence is no part of what is searched for', async (t) => {
+  const w = world(t);
+  for (const text of ['find the email about the contract and save the attachment', 'search my inbox for the contract and forward it to Sam', 'show me the mail from Dana and reply that it is fine']) assert.equal(await w.say(text), null, text);
+  assert.match(await w.say('find the email about the contract'), /Contract draft/);
+  assert.equal(await w.say("what's the plan for tomorrow"), await w.say("what's on tomorrow"));
+  assert.equal(await w.say("what's the plan for the new kitchen"), null);
+});
+
 test('a meeting without an hour is no whole day: he names free hours, and the one that is said is booked', async (t) => {
   const w = world(t);
   assert.match(await w.say('schedule a meeting with Olga next week'), /^Monday at 9 AM, Tuesday, December 29 at 9 AM or Wednesday, December 30 at 9 AM, for an hour\. .*Say “book the first” and it’s in\.$/);

@@ -30,6 +30,7 @@ const ON = [
   re('(?:how|what) (?:does|will) my (today|tomorrow|weekend|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?'),
   re("what(?:'s| is) (?:happening|going on|planned|coming up|up) (?:on |for )?(tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)"),
   re("(?:who|what)(?: am i|'m i| will i be| do i) (?:meet(?:ing)?|see(?:ing)?|doing|up to)(?: with)?(?: on)? (today|tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: \\w+)?"),
+  re("what(?:'s| is| are) (?:the|my) plans? (?:for|on) (today|tonight|tomorrow|(?:the |this |next )?weekend|(?:this |next )?(?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day))"),
   re("(?:what|how)(?:'s| is) my week(?: looking)?(?: like)?()"),
   re(`(?:how does|what does|how(?:'s| is)) my (?:day|week|${AGENDA}) look(?:ing)?(?: like)?(?: (?:for|on))?(?: (.+))?`),
 ];
@@ -63,6 +64,7 @@ const HOW_MANY = re(`how many (?:new |unread )?${MAIL} (?:do i have|have i got|a
 const HOW_MANY_CAME = re(`how many (?:new )?${MAIL} (?:did i (?:get|receive)|have i (?:got|gotten|received)|came in|do i have|are there)(?: (today|yesterday|this morning))`);
 const ABOUT_IT = re(`(?:(?:find|show|look for|search for|read|open)(?: me)? (?:the |that |my )?|(?:do i have |have i got |is there |are there )?any )(?:last |latest )?${MAIL}(?: from ${NAME})? (?:about|on|regarding|with|mentioning) (?:the |my |our )?(.{2,50})`);
 const SEARCH = re(`(?:search|look (?:in|through)|check|go through) my (?:inbox|${MAIL}) for (?!.*\\b(?:from|to|by)\\b)(?:the |my |an? |any(?:thing)? (?:about |on )?)?(.{3,40})`);
+const AND_MORE = /,? (?:and|then)(?: then)? (?:save|open|reply|answer|forward|send|delete|archive|print|tell|put|add|make|write|summari[sz]e|download|copy|translate|remind)\b/; // a second wish, which is not for a rule
 const FIND_FROM = re(`(?:find|show|look for)(?: me)? (?:the |that |my )?(?:last |latest )?${MAIL} from ${NAME}`);
 const CAME = re(`(?:what|which|any) ${MAIL} (?:(?:have )?(?:come|came|arrived|gotten|got)(?: in)?|(?:did|have) i (?:get|got|gotten|receive|received))(?: (?:in|since))?(?: (today|this morning|yesterday))?`);
 const SAID = re(`what (?:did|does) ${NAME} (?:say|write|want|need|ask|ask for)(?: from me)?(?: (?:in|by) (?:her|his|their|the|that) (?:last |latest )?${MAIL}| by ${MAIL})?(?: (?:about|on) (?:the |my )?(.{2,40}))?`);
@@ -186,6 +188,7 @@ class Skill {
   }
 
   meantMail(t) {
+    if (AND_MORE.test(t)) return null;
     if (OWED.some((r) => r.test(t))) return () => this.owed();
     if (SILENT.test(t)) return () => this.silent();
     if (HOW_MANY.test(t)) return () => this.howMany();
