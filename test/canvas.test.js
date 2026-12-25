@@ -357,6 +357,15 @@ test('a long or tall diagram takes the room it needs to be read, a small one lea
   assert.ok(1489 * fit(1489, 381, { diagram: false }) + 28 <= 1280 * 0.62 + 1, 'a picture stays as it was');
 });
 
+test('an explanation gets nearly all of a small screen, and its player stays on it', async () => {
+  const { scaleFor } = await import('../src/renderer/canvas-scene.js');
+  const screen = { w: 1280, h: 720, free: 1280, top: 92 }, around = { w: 16, h: 48 + 8 + 116 }, k = scaleFor({ w: 960, h: 540 }, screen, around, { diagram: true, stage: true });
+  assert.ok(k >= 0.8, `${k}`); // its smallest words, 16.4 high, are 13 pixels there
+  assert.ok(540 * k + around.h + 92 <= 720);
+  // What the player takes below is counted for an explanation; it had hung out of the screen.
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/renderer/canvas.js'), 'utf8'), /shown\?\.talks \? chrome \+ more : chrome/);
+});
+
 test('a title stands once: in the drawing, or in the head of the board where the drawing has none', async () => {
   const { headOf } = await import('../src/renderer/canvas-scene.js'), { render } = require('../src/main/drawing');
   const { scene } = render('bar Sales by region', ['North: 10', 'South: 20'], {});

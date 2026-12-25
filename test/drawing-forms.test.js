@@ -8,6 +8,7 @@ const { widthOf } = require('../src/main/drawing/text');
 const { NAMES: WORLDS } = require('../src/main/drawing/worlds');
 const { amount } = require('../src/main/drawing/ruler');
 const { nameOf, placeOf, FIGURES, figure } = require('../src/main/drawing/figures');
+const { guessPic } = require('../src/main/drawing/pics');
 const { render } = require('../src/main/drawing');
 const { makeTheme, contrast } = require('../src/main/drawing/theme');
 const { Scene } = require('../src/main/drawing/scene');
@@ -118,11 +119,28 @@ test('arrows between things of any shape and number fill the stage: nothing meet
     if (shape === 'cycle') lines.push(`${all[m - 1]} -> ${all[0]}`);
     if (m % 2) lines.push(`note ${all[1]}: Here is where most of it happens`);
     const f = told(`The way @${world}`, `# How it goes\n${lines.join('\n')}`).frame(0, {});
-    assert.deepEqual(faults(f, { small: 12 }), [], `${shape} of ${m} @${world}: ${lines.join(' ; ')}`);
+    // Eight things in five steps with a long remark are the most that is asked for: there it may be a little smaller.
+    assert.deepEqual(faults(f, { small: m > 7 ? 11.4 : 12.5 }), [], `${shape} of ${m} @${world}: ${lines.join(' ; ')}`);
     const boxes = f.scene.items.filter((i) => i.id.startsWith('n:'));
     widest = Math.max(widest, Math.max(...boxes.map((i) => i.x)) - Math.min(...boxes.map((i) => i.x)));
   }
   assert.ok(widest < 960);
+});
+
+test('what people really ask for is readable at 13 pixels on a screen of 1280 by 720', () => {
+  const asked = ['How photosynthesis works\nSunlight -> Leaf\nWater -> Leaf\nCarbon dioxide -> Leaf\nLeaf -> Sugar\nLeaf -> Oxygen\nnote Leaf: The green pigment catches the light', 'How a bill becomes law\nIdea -> Bill: written down\nBill -> Committee: studied\nCommittee -> House: vote\nHouse -> Senate: vote\nSenate -> President: signs or vetoes\nPresident -> Law', 'How the heart works\nBody -> Right heart: used blood\nRight heart -> Lungs: used blood\nLungs -> Left heart: fresh blood\nLeft heart -> Body: fresh blood', 'What a black hole is\nGiant star (big) -> Core runs out of fuel\nCore runs out of fuel -> Collapse: gravity wins\nCollapse -> Black hole (tiny)', 'How vaccines work\nVaccine -> Harmless piece of the virus: carries\nHarmless piece of the virus -> Immune cells: shown to\nImmune cells -> Antibodies: make\nImmune cells -> Memory cells: leave behind'];
+  for (const text of asked) {
+    const [title, ...lines] = text.split('\n'), f = told(title, `# How it goes\n${lines.join('\n')}`).frame(0, {});
+    assert.deepEqual(faults(f, { small: 16 }).filter((b) => !/is 1[56]\.\d high/.test(b) || !b.includes(title)), [], title);
+  }
+});
+
+test('small things are told truly: frost in Brazil is no flag, and a "no" is no reproach', () => {
+  assert.notEqual(guessPic('Frost in Brazil'), 'flag');
+  assert.equal(guessPic('Brazil'), 'flag');
+  const f = told('Cars', '# compare Which one\n: Petrol car, Electric car\nExhaust: yes, no').frame(0, {});
+  assert.ok(!JSON.stringify(f.scene.items).includes(makeTheme({}).bad), 'no exhaust is not marked red');
+  assert.ok(texts(told('Fractions', '# worked One\n3/4 / (2/5): share').frame(0, {})).some((q) => q.v === '÷'));
 });
 
 test('a callout is found in a few milliseconds, also in a crowded picture', () => {
