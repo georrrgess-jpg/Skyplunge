@@ -310,3 +310,9 @@ test('shares written as parts of one are a whole: 0.4 and 0.6 are 40% and 60%, n
   assert.ok(said(draw('donut Split', 'A: 0.3\nB: 0.3')).includes('Total'));
   assert.ok(said(draw('donut Split', 'A: 1\nB: 0')).includes('Total'));
 });
+
+test('a very long number on a tile keeps every digit it was given', () => {
+  // Past sixteen digits it used to end in digits nobody wrote: ...345,680 for ...345678.
+  assert.ok(said(draw('kpi Count', 'Atoms: 123456789012345678')).includes('123,456,789,012,345,678'));
+  assert.ok(said(draw('kpi Count', 'Visits: 1234567 (+12%)')).includes('1,234,567'));
+});

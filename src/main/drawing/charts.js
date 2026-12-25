@@ -534,7 +534,7 @@ function readFigure(line) {
   // "Revenue: 1234567 (+12%)": what stands in brackets is the change as well.
   const change = /^([+−–↑↓▲▼-]\s?\D{0,3}\d(?:.{0,10}$|[^\s,]*))(?:[\s,]+(.*))?$/.exec(out.sub || '');
   if (change) bits.push(change[1]), (out.sub = change[2]);
-  if (/^[^\d.,]{0,3}\d{5,}(?:\.\d+)?\D{0,12}$/.test(out.value)) out.value = out.value.replace(/\d+/, (n) => Number(n).toLocaleString('en-US'));
+  if (/^[^\d.,]{0,3}\d{5,}(?:\.\d+)?\D{0,12}$/.test(out.value)) out.value = out.value.replace(/\d+/, (n) => BigInt(n).toLocaleString('en-US')); // whole digits: a long number keeps its last ones
   for (const b of bits) {
     const numbers = b.split(/[\s;/]+/).map((v) => readNumber(v)?.value);
     if (/^[+−–↑↓▲▼-]/.test(b) && !out.delta) out.delta = b.replace(/^[↑▲]\s*/, '+').replace(/^[↓▼–−-]\s*/, '−');
