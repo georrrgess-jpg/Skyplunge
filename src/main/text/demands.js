@@ -26,7 +26,7 @@ function scopeIn(text) {
   return { part: { unit, from: 0, count: 1 }, words: m[0], at };
 }
 
-const SHORT_END = /(?:^|[\s(])(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|No|Nr|e\.g|i\.e|z\.B|approx|Inc|Ltd|Jr|Sr|a\.m|p\.m|\p{Lu})\.\s*$/u;
+const SHORT_END = /(?:^|[\s(])(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|No|Nr|[Vv]ol|[Ff]ig|pp|[Cc]h|[Ee]xt|e\.g|i\.e|z\.B|approx|Inc|Ltd|Jr|Sr|a\.m|p\.m|\p{Lu})\.\s*$/u;
 let segmenter; // takes a while to come up, so not before there is a text
 /** Where each sentence stands: [[from, to]], without the space around it. */
 function sentences(text) {

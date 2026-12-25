@@ -249,6 +249,8 @@ test('a text is read as a person would', () => {
     ['See https://www.example.org/a/b?c=1.', 'See a link to example dot org.'], ['Write to jo.lee@example.org', 'Write to jo dot lee at example dot org'],
     ['Pick 10-12 of them, e.g. No. 7', 'Pick 10 to 12 of them, for example number 7'], ['Call 555-123-4567', 'Call 555-123-4567'], ['On 2026-03-04, 5 km away', 'On March 4, 2026, 5 kilometres away'],
     ['Milk, eggs etc.', 'Milk, eggs et cetera.'], ['Great 🎉 & **bold** → next!!', 'Great and bold, then next!'], ['$3M and 1 km', '3 million dollars and 1 kilometre'], ['3/4 cup and/or 1 1/2 cups', 'three quarters cup and or 1 and a half cups'],
+    ['Call +1 (415) 555-2671 @ noon', 'Call +1 (415) 555-2671 at noon'], ['Bake 25-30 min.', 'Bake 25 to 30 minutes.'], ['Mix 250g flour, 1/2 tsp salt', 'Mix 250 grams flour, half a teaspoon salt'], ['Chapter IV: -5°C', 'Chapter 4: minus 5 degrees Celsius'],
+    ['*** IMPORTANT ***', 'IMPORTANT'], ['5 × 3 = 15, a 3 x 4 grid', '5 times 3 equals 15, a 3 by 4 grid'], ['12 Baker St., $45/month', '12 Baker Street, 45 dollars a month'], ['See vol. 2 of St. Mary', 'See volume 2 of Saint Mary'],
   ]) assert.equal(spoken(text), want);
   assert.deepEqual(lines('# Q3 report\n\n1. Open it\n2. Close it\n\n| Name | Age |\n|---|---|\n| Ann | 31 |').map((l) => l.say), ['quarter 3 report.', '1. Open it.', '2. Close it.', 'Name, Age.', 'Ann, Age: 31.']);
   assert.deepEqual(lines('This line was broken by hand in the middle of the\nsentence. And so on.').map((l) => l.say), ['This line was broken by hand in the middle of the sentence.', 'And so on.']);
