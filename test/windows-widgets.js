@@ -76,7 +76,15 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     };
     await go(300, 500);
     check('beside them the window lets the mouse through', !o().over);
-    await go(...(await middle('.w-item:first-child .w-tick')));
+    // On this small screen his answer reaches over the edge of the card. What is in front takes the click, so the answer has to be gone first.
+    const front = () => ((c) => backend.titleOf(backend.windowAt(c.x, c.y)))(backend.cursor());
+    for (let i = 0; i < 20; i++) {
+      await go(...(await middle('.w-item:first-child .w-tick')));
+      if (front() !== 'Bob') break;
+      console.log('INFO  his bar is in front', JSON.stringify({ at: await middle('.w-item:first-child .w-tick'), isle: windows().island.getBounds(), shows: await windows().island.webContents.executeJavaScript(`['caption', 'jobs', 'chips', 'palette', 'approval', 'controls'].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden && e.getBoundingClientRect().height).map((e) => [e.id, e.textContent.slice(0, 40), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)].join())`) }));
+      await go(300, 600);
+      await sleep(1000);
+    }
     check('on one of them it feels the mouse', o().over);
     await click();
     check('a click ticks it off', await until(() => list.data.items[0].done), list.data.items[0].text);
