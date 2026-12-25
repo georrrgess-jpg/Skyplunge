@@ -23,7 +23,7 @@ const RECENT_MS = 5 * 60e3; // after a mail was read out, "reply that I'll come"
 /**
  * @param more for tests: { fetch, safe, extra, wait }
  */
-function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
+function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}) {
   const fetch = more.fetch || ((url, options) => net.fetch(url, options)); // Electron's own goes through the proxy of the PC
   const vault = new Vault({ file: path.join(app.getPath('userData'), 'connections.json'), safe: more.safe || safeStorage });
   const live = new Map(); // what is opened for an account, made when it is first needed
@@ -296,6 +296,7 @@ function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
   // --- the ways in ----------------------------------------------------------------
   const skill = new Skill({
     mail, calendars, hasMail: () => has('mail'), hasCalendar: () => has('calendar'), openPage: () => home.open('connections'),
+    reminders: (from, to) => parts?.tasks?.inside?.skill?.during?.(from, to),
     busy: (what) => agent.running || talk.setState('thinking', what),
   });
   talk.use(skill);

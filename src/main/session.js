@@ -22,6 +22,7 @@ const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
+const { mended } = require('./mended');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -225,7 +226,11 @@ class Session extends EventEmitter {
    */
   reading(text) {
     const as = { text };
-    if (this.agent.approval || this.asked || isStop(text) || this.corrected?.(text) || this.jobs.carriesOn(text) || this.knows(text)) return as;
+    if (this.agent.approval || this.asked || isStop(text) || this.corrected?.(text) || this.jobs.carriesOn(text)) return as;
+    // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
+    const meant = mended(text).find((t) => this.knows(t));
+    if (meant) return { text: meant };
+    if (this.knows(text)) return as;
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
     // YouTube is open because they have just asked for it: a search now is a search there.
     const opened = this.last && Date.now() - this.last.at < ONWARD_MS && this.last.steps.at(-1), hunt = opened?.kind === 'open' && opened.title && /^(?:(?:and|now|then|ok(?:ay)?)[\s,]+)*search(?: up)?(?: for)? (?!it\b|this\b|that\b|on\b|in\b)(.{2,80}?)[.!?\s]*$/i.exec(text);
