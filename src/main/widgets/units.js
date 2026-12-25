@@ -54,7 +54,10 @@ class Rates {
     } catch {}
   }
   /** Those of today, or the last there were when there is no internet. */
-  async fresh() {
+  fresh() {
+    return (this.asking ||= this.ask().finally(() => (this.asking = null)));
+  }
+  async ask() {
     if (this.now() - this.at < 8 * 36e5 || this.now() - this.tried < 60e3) return this.got;
     this.tried = this.now();
     try {

@@ -4,14 +4,14 @@
 const { Copied, sortOf } = require('./copied');
 const { Rates, FIRST, table, signed } = require('./units');
 
-const LOOK_MS = 3000, HEAVY_EACH = 6; // the programs are weighed only every sixth time, for that takes Windows a second
+const LOOK_MS = 3000, HEAVY_EACH = 10; // the programs are weighed only every half minute, for that takes Windows a second
 const GB = 1e9;
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const since = (s) => (s < 3600 ? `On for ${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `On for ${Math.round(s / 3600)} h` : `On for ${Math.round(s / 86400)} day${Math.round(s / 86400) === 1 ? '' : 's'}`);
 const spare = (min) => (!(min > 0) ? '' : min < 60 ? `${min} min left` : `${Math.floor(min / 60)} h ${min % 60} min left`);
 
 /**
- * @param deps { store, clip, clipboard, file, fetch, hardware, battery, thumb, open: (address) => opens a page of Windows,
+ * @param deps { store, clip, clipboard, file, fetch, hardware, battery, thumb, open: (name, cmd) => opens a program or a page of Windows,
  *   busy: async (from, to) => the times on the calendar, monday: whether weeks begin with it, changed: () => draws them anew }
  */
 function makeLive({ store, clip, clipboard, file, fetch, hardware, battery = () => null, thumb, open = () => {}, busy = async () => [], monday = false, changed, now = Date.now }) {
@@ -102,7 +102,7 @@ function makeLive({ store, clip, clipboard, file, fetch, hardware, battery = () 
       if (signed(d.to)?.group === n.group) n.to = d.to;
       store.edit(w.id, { data: { ...sane(n), value: n.value } });
     },
-    pc: (w, d) => open({ busy: 'taskmgr', disk: 'ms-settings:storagesense', battery: 'ms-settings:batterysaver' }[d.how]),
+    pc: (w, d) => open(...({ busy: ['Task Manager'], disk: ['Storage settings', ['explorer.exe', 'ms-settings:storagesense']], battery: ['Battery settings', ['explorer.exe', 'ms-settings:batterysaver']] }[d.how] || [])),
     month: (w, d) => store.edit(w.id, { data: { at: String(d.at || '') } }),
   };
   return { follow, data, acts, copied, rates, stop: () => (clearInterval(timer), (timer = null), copied.watch(false)) };

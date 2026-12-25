@@ -16,6 +16,7 @@ const { COLOURS, FONTS, WINDOWS, SIZES, PAPERS } = require('../widgets/look');
 const { zoneOf } = require('../facts');
 const { plan } = require('../local');
 const { pair } = require('../widgets/units');
+const { moneySkill } = require('../widgets/money');
 const { monitorIn } = require('../desk/places');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 
@@ -264,7 +265,7 @@ module.exports = (ctx) => {
       const pic = require('electron').nativeImage.createFromBuffer(png), { height } = pic.getSize();
       return (height > 120 ? pic.resize({ height: 120 }) : pic).toDataURL();
     },
-    open: (cmd) => cmd && agent.open(cmd, { name: 'Settings', cmd }).catch(() => {}),
+    open: (name, cmd) => name && agent.open(name, cmd ? { name, cmd } : null).catch((e) => console.error('Widgets:', e.message)),
     busy: async (from, to) => (hasCalendar() ? (await calendar().list(from, to)).events : []), monday: MONDAY(),
   });
   const skill = new WidgetSkill({
@@ -294,6 +295,7 @@ module.exports = (ctx) => {
     tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),
   }));
   talk.use(skill);
+  talk.use(moneySkill({ rates: live.rates }));
   talk.on('transcript', ({ text }) => {
     // The window is there by the end of the sentence.
     if (/\b(?:lists?|checklist|timer|stop ?watch|sticky|note|counter|tracker|focus|pomodoro|meeting|countdown|my day|coin|dice|clock|widgets?|score|progress|timetable|flash ?cards?|interval|table|converter|clipboard|copied|calendar)\b/i.test(text)) warm();

@@ -414,6 +414,13 @@ test('the shelf of copied things: each once, never what is private or Bob’s ow
   assert.deepEqual(['https://a.org/x', '#3fd3f2', 'ana@example.org', 'see https://a.org'].map(sortOf), ['link', 'colour', 'mail', 'text']);
 });
 
+test('a line of the PC card opens what belongs to it, by a command that can be started', () => {
+  const { makeLive } = require('../src/main/widgets/live'), opened = [];
+  const live = makeLive({ store: desk().store, clip: {}, clipboard: {}, file: '/nowhere/rates.json', open: (name, cmd) => opened.push([name, cmd]), changed() {} });
+  for (const how of ['busy', 'disk', 'battery', 'else']) live.acts.pc({}, { how });
+  assert.deepEqual(opened, [['Task Manager', undefined], ['Storage settings', ['explorer.exe', 'ms-settings:storagesense']], ['Battery settings', ['explorer.exe', 'ms-settings:batterysaver']], [undefined, undefined]]);
+});
+
 test('the converter counts right, and reads the rates of the day', async () => {
   const { converted, tidy, typed, monthOf, weekOf } = await import('../src/renderer/widgets/shelf.js');
   const { table, readRates, Rates, pair } = require('../src/main/widgets/units');
@@ -459,4 +466,25 @@ test('how the PC is doing is measured only while it can be seen', async (t) => {
   t.mock.timers.tick(60000);
   assert.equal(counted.busy, busy, 'hidden, it costs nothing');
   assert.equal(spare(0), '');
+});
+
+test('money is answered with the rates of the day, and what only sounds like money is left to the others', async () => {
+  const { read, moneySkill } = require('../src/main/widgets/money');
+  for (const [text, want] of [
+    ['How much is 100 dollars in euros?', [100, 'USD', 'EUR']], ['what is $1,250.50 in pounds', [1250.5, 'USD', 'GBP']], ['convert 20 pounds to euros', [20, 'GBP', 'EUR']], ['how many yen is 250 dollars', [250, 'USD', 'JPY']], ['how much is a dollar in euros', [1, 'USD', 'EUR']], ['how many dollars in a pound', [1, 'GBP', 'USD']],
+    ['two hundred and fifty euros in Swiss francs', [250, 'EUR', 'CHF']], ['how much is 1.5 million yen in dollars', [1.5e6, 'JPY', 'USD']], ['what’s the exchange rate from dollars to euros', [1, 'USD', 'EUR']],
+  ]) assert.deepEqual(Object.values(read(text) || {}), want, text);
+  for (const text of ['convert 20 pounds to kilos', 'how much is a coffee in euros', 'euros in dollars', 'change the title to dollars', 'how much is 100 dollars', 'what is 5 miles in km', 'turn 5 pages into euros', 'ten dollars in dollars']) assert.equal(read(text), null, text);
+  const { Rates } = require('../src/main/widgets/units');
+  let asked = 0;
+  const xml = `<Cube time='2026-12-24'>${Object.entries({ USD: 1.17, JPY: 183, GBP: 0.87, CHF: 0.93, CAD: 1.6, AUD: 1.7 }).map(([k, v]) => `<Cube currency='${k}' rate='${v}'/>`).join('')}</Cube>`;
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-money-')), 'rates.json');
+  const skill = moneySkill({ rates: new Rates({ file, fetch: async () => (asked++, await new Promise((r) => setTimeout(r, 20)), { ok: true, text: async () => xml }) }) });
+  const say = (text) => skill.match(text).run();
+  assert.deepEqual(await say('how much is 100 dollars in euros'), { answer: '100 US dollars is about 85.47 euros, at the European Central Bank’s rate of December 24.', voice: '100 US dollars is about 85.47 euros.' });
+  assert.equal((await say('a dollar in yen')).voice, '1 US dollar is about 156 Japanese yen.');
+  assert.equal(await say('100 dollars in Norwegian kroner'), null, 'no rate, so the others are asked');
+  assert.equal(asked, 1);
+  const offline = moneySkill({ rates: new Rates({ file: `${file}.none`, fetch: async () => { throw new Error('offline'); } }) });
+  assert.equal(await offline.match('100 dollars in euros').run(), null);
 });

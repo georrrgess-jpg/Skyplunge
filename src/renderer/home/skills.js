@@ -124,7 +124,7 @@ export async function mount(el, { call, on, ui }) {
       draw();
     });
     const kind = h('select', { class: 'input', 'aria-label': `Kind of the new step for ${s.name}`, onchange: (e) => (keep({ kind: e.target.value }), (box.placeholder = hint()), box.focus()) }, ...state.kinds.map((k) => h('option', { value: k.id, selected: k.id === now.kind }, k.name)));
-    return h('div', { class: 'row' }, ui.labelled('Add a step', kind), h('div', { class: 'grow' }, box), h('div', { class: 'acts low' }, s.changed && button('Undo', () => attempt(() => call('step_back', s.id), 'As it was before the last change.')), button('Add', add)));
+    return h('div', { class: 'row' }, ui.labelled('Add a step', kind), ui.labelled('What exactly', box), h('div', { class: 'acts low' }, button('Add', add)));
   }
 
   function skillCard(s) {
@@ -138,6 +138,7 @@ export async function mount(el, { call, on, ui }) {
       isOpen && !edit && [s.about && h('p', { class: 'note about' }, s.about), ...s.params.map((p) => paramRow(s, p, false)), stepList(s.steps)].filter(Boolean),
       isOpen && edit && editRows(s),
       isOpen && h('div', { class: 'row' }, h('div', { class: 'grow' }), h('div', { class: 'acts' },
+        edit && s.changed && button('Undo the last change', () => attempt(() => call('step_back', s.id), 'As it was before the last change.'), 'quiet'),
         button('Delete', async () => {
           if (!(await attempt(() => call('remove', s.id)))) return;
           undone = s.name;
