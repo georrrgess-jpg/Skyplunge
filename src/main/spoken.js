@@ -151,7 +151,7 @@ function numbers(t) {
     .replace(/(?<![\d.,])(\d{8,16})(?!\d|[.,]\d|%)/g, (n) => spaced(n)) // a number that names something, such as an order
     .replace(/(\d)\s*\+\s*(?=\d)/g, '$1 plus ').replace(/(\d)\+(?![\p{L}\p{N}])/gu, '$1 or more').replace(/(\d)\s*÷\s*(?=\d)/g, '$1 divided by ')
     .replace(/\s*=\s*(?=[\p{L}\p{N}$€£(-])/gu, ' is ')
-    .replace(/#(?=\d)/g, 'number ').replace(/\bNo\. (?=\d)/g, 'number ')
+    .replace(/\b([CF])#(?![\p{L}\p{N}])/gu, '$1 sharp').replace(/#(?=\d)/g, 'number ').replace(/\bNo\. (?=\d)/g, 'number ')
     .replace(/[~≈]\s?(?=[\d$€£])/g, 'about ').replace(/≥\s?/g, 'at least ').replace(/≤\s?/g, 'at most ');
 }
 
@@ -170,15 +170,18 @@ const DAY_FIRST = (() => {
   }
 })();
 
+/** "17 × 23 = 391": in a sum a dash is a minus, and a cross no measure. */
+const summed = (t) => t.replace(/\d[\d.,]*(?:\s*[-−–+×x*÷/]\s*\d[\d.,]*)+(?=\s*=)/g, (sum) => sum.replace(/\s*[-−–]\s*/g, ' minus ').replace(/\s*[×x*]\s*/g, ' times ').replace(/\s*[÷/]\s*/g, ' divided by '));
+
 /** @returns what a voice is to say for this text */
 function aloud(text, { dayFirst = DAY_FIRST } = {}) {
   let t = String(text);
   // Short code is part of a sentence. A whole command is not.
-  t = forTheEyes(t).replace(/`([^`\n]+)`/g, (_, code) => (code.length > 28 || /[;{}()[\]|<>$=]|--?\w.*\s-/.test(code) ? 'the command on your screen' : code.replace(/(^|\s)--?(?=\w)/g, '$1')));
+  t = forTheEyes(t).replace(/`([^`\n]+)`/g, (_, code) => (code.length > 28 || /[;{}()[\]|<>$=]|--?\w.*\s-/.test(code) ? 'the command on your screen' : code.replace(/(^|\s)--?(?=\w)/g, '$1'))).replace(/<\/?[a-z][a-z0-9]*(?: [^<>]*)?>/gi, ' ');
   t = lists(t);
   const en = english(t);
   t = addresses(t, en);
-  if (en) t = words(numbers(phones(dates(times(money(t)), dayFirst))));
+  if (en) t = words(numbers(phones(dates(times(money(summed(t))), dayFirst))));
   t = t
     .replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u20e3*`#<>]/gu, '').replace(/_+/g, ' ')
     .replace(/[“”"]/g, '')

@@ -79,3 +79,7 @@ test('“speak slower” is done here, one step at a time, and goes back', async
   assert.ok(b.voice.speed > 1.1);
   assert.equal(b.requests.length, 0, 'without the model');
 });
+
+test('a dash in a sum is a minus, C# has a name, and tags are not read out', () => {
+  for (const [text, said] of [['5 - 3 = 2', '5 minus 3 is 2'], ['17 × 23 = 391.', '17 times 23 is 391.'], ['pages 3 - 5', 'pages 3 to 5'], ['a 3 × 4 table', 'a 3 by 4 table'], ['C++ and C#', 'C++ and C sharp'], ['<b>Done</b>, issue #12', 'Done, issue number 12'], ['Use `<div>` here', 'Use the command on your screen here']]) assert.equal(aloud(text), said);
+});
