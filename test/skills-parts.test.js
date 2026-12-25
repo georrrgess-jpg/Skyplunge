@@ -214,12 +214,42 @@ test('answers to what changes', () => {
 });
 
 test('steps in plain words, with what can be changed about them', () => {
-  assert.deepEqual(explain('set Customer: {c}', [{ key: 'c', label: 'Customer' }]), { text: 'Fill in “Customer” with [Customer]', kind: 'do', risky: false, value: null });
+  assert.deepEqual(explain('set Customer: {c}', [{ key: 'c', label: 'Customer' }]), { text: 'Fill in “Customer” with [Customer]', kind: 'do', risky: false, value: '[Customer]' });
   assert.equal(explain('press Send').risky, true);
   assert.equal(explain('key ctrl+s').text, 'Save it');
   assert.equal(withValue('set "Time: from": 9:00\\n', '10:30'), 'set "Time: from": 10:30\\n');
   assert.equal(withValue('yours Type your password | Accounts', 'Sign in'), 'yours Sign in | Accounts');
   for (const r of READY) for (const l of r.lines) assert.ok(explain(l, r.params).text.length > 3, l);
+});
+
+test('steps are added, moved and reworded by hand, and [Customer] stands for what is different each time', () => {
+  const { reworded, moved, added } = require('../src/main/teach/edit');
+  const skill = { name: 'bill', params: [], lines: ['open https://billing.example.com', 'until Customers', 'press New invoice', 'set Subject: Invoice for Miller', 'press Send'] };
+  const one = reworded(skill, 3, 'Invoice for [Customer]');
+  assert.equal(one.lines[3], 'set Subject: Invoice for {customer}');
+  assert.deepEqual(one.params, [{ key: 'customer', label: 'Customer', kind: 'text', value: 'Miller', ask: true }], 'what stood there is what it was last time');
+  const two = added({ ...skill, ...one }, 'set', 'Customer: [customer]', 2);
+  assert.deepEqual([two.lines[3], two.params.length], ['set Customer: {customer}', 1], 'the same gap');
+  assert.equal(added({ ...skill, ...one }, 'type', 'Due [Due date]').params[1].key, 'due_date');
+  assert.equal(added(skill, 'key', 'Control + Shift + S').lines.at(-1), 'key ctrl+shift+s');
+  assert.throws(() => added(skill, 'set', 'Miller'), /colon/);
+  assert.throws(() => proper({ ...skill, ...added(skill, 'open', 'tool.exe') }), /may not start a program file/);
+  assert.deepEqual(moved(skill, 2, -1).lines.slice(0, 3), ['press New invoice', 'open https://billing.example.com', 'until Customers'], 'the waiting stays with its step');
+  assert.equal(moved(skill, 0, -1), null);
+  // Brackets that were there before are only brackets, and a gap can be written in full again.
+  assert.equal(reworded({ params: [], lines: ['type [Draft] Hello'] }, 0, '[Draft] Hello there').lines[0], 'type [Draft] Hello there');
+  const s = proper({ name: 'bill', ...reworded({ ...skill, ...one }, 3, 'Invoice for Baker') });
+  assert.deepEqual([s.params, s.lines[3]], [[], 'set Subject: Invoice for Baker']);
+});
+
+test('a button is found by what stays of its name, and by its old name after it was called something else', () => {
+  const { repaired } = require('../src/main/teach/run');
+  const shown = distil([{ k: 'screen', title: 'Mail', exe: 'mail' }, { k: 'click', name: 'Inbox (3)', type: 50000 }, { k: 'click', name: 'Save as… (Ctrl+Shift+S)', type: 50000 }], { appName: () => 'Mail', now: NOW });
+  assert.ok(shown.lines.includes('press Inbox (3) | Inbox') && shown.lines.includes('press Save as… (Ctrl+Shift+S) | Save as'), shown.lines.join('\n'));
+  const skill = { lines: ['open Mail', 'press Send', 'press Close'], params: [], from: 'taught' };
+  const went = (names) => names.map((line) => ({ op: line.split(' ')[0], line, sure: true }));
+  assert.deepEqual(repaired(skill, {}, went(['open Mail', 'press Send now', 'press Close'])), ['open Mail', 'press Send now | Send', 'press Close']);
+  assert.deepEqual(repaired(skill, {}, went(['open Mail', 'press More', 'press Send', 'press Close'])), ['open Mail', 'press More', 'press Send', 'press Close'], 'a step more is no other name');
 });
 
 test('addresses lose what belongs to one visit only', () => {

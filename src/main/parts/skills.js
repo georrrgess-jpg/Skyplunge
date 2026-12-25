@@ -11,7 +11,8 @@ const { SkillTalk } = require('../teach/talk');
 const { WatchPanel } = require('../teach/panel');
 const { Skills, pack, unpack } = require('../teach/store');
 const { linesOf, ready } = require('../teach/run');
-const { explain, withValue, valueOf } = require('../teach/lines');
+const { explain, valueOf } = require('../teach/lines');
+const { STEPS, reworded, moved, added } = require('../teach/edit');
 const { MONTH_FIRST } = require('../tasks/skill');
 const skillPack = require('../packs/skills');
 
@@ -88,11 +89,12 @@ module.exports = (ctx) => {
   let incoming = null, gone = null; // a skill from a file that waits for a yes; the one deleted last
   const today = (p) => (p.kind === 'date' && p.value ? valueOf(p, undefined, about()) : null);
   const steps = (s) => s.lines.map((l) => explain(l, s.params));
-  const shown = (s) => ({ id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.map((p) => ({ ...p, today: today(p) })), steps: steps(s), better: s.better ? steps({ ...s, ...s.better }) : null });
+  const shown = (s) => ({ id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
   const view = () => {
     const { draft } = teacher, made = draft && teacher.made();
     return {
       skills: store.items.map(shown),
+      kinds: STEPS,
       ready: store.ready().map((r) => ({ name: r.name, about: r.about, steps: steps(r) })),
       watching: teacher.watching, missed: !!teacher.missed,
       draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })) },
@@ -106,6 +108,7 @@ module.exports = (ctx) => {
     telling ||= setTimeout(() => ((telling = null), home?.tell('skills', view())), 30);
   }
   store.on('changed', changed);
+  store.on('removed', (gone) => ctx.parts?.undo?.inside?.done?.({ op: 'own', what: 'routine', name: gone.skill.name, gone }, { text: `Delete the routine ${gone.skill.name}`, said: `Deleted the routine “${gone.skill.name}”.` }));
   teacher.on('draft', changed);
 
   const words = (v, most = 600) => (typeof v === 'string' ? v.slice(0, most) : '');
@@ -114,6 +117,13 @@ module.exports = (ctx) => {
     if (!s) throw new Error('This skill is no longer there.');
     return s;
   };
+  const changes = []; // how the steps were before they were changed on the page: { id, lines, params }
+  function change(s, next) {
+    const was = { id: s.id, lines: [...s.lines], params: structuredClone(s.params) };
+    store.update(s.id, next); // throws when it may not be
+    changes.push(was);
+    if (changes.length > 40) changes.shift();
+  }
   const window = () => home?.window?.() || undefined;
   home?.page('skills', {
     list: view,
@@ -155,11 +165,24 @@ module.exports = (ctx) => {
       if (!next.value && !next.ask) throw new Error('Without a value, Bob has to ask each time.');
       store.update(s.id, { params: s.params.map((x) => (x === p ? next : x)) });
     },
-    step({ id, at, value, remove } = {}) {
+    /** One step: another text in it, one place up or down, or gone. */
+    step({ id, at, value, remove, by } = {}) {
       const s = one(id);
       if (!Number.isInteger(at) || !s.lines[at]) throw new Error('That step is no longer there.');
-      const lines = remove ? s.lines.filter((_, i) => i !== at) : s.lines.map((l, i) => (i === at ? withValue(l, words(value, 2000)) : l));
-      store.update(s.id, { lines });
+      const next = remove ? { lines: s.lines.filter((_, i) => i !== at) } : by ? moved(s, at, Number(by)) : reworded(s, at, words(value, 2000));
+      if (next) change(s, next);
+    },
+    add_step({ id, kind, text, after } = {}) {
+      const s = one(id);
+      change(s, added(s, words(kind, 12), words(text, 2000), after));
+    },
+    /** Takes the last change to the steps back. */
+    step_back(id) {
+      const s = one(id), was = changes.findLast((c) => c.id === s.id);
+      if (!was) throw new Error('There is nothing to take back.');
+      store.update(s.id, { lines: was.lines, params: was.params });
+      changes.splice(changes.indexOf(was), 1);
+      changed();
     },
     remove(id) {
       gone = store.remove(one(id).id);
