@@ -287,21 +287,15 @@
   ],
   "question": [
     "how do I freeze the top row in excel",
-    "is the wifi working",
     "give me a harder question",
     "explain photosynthesis like I'm five",
     "what's the capital of mongolia",
     "who won the game last night",
     "what's the derivative of x squared",
-    "how long is left",
     "what's the difference between mitosis and meiosis",
     "who made you",
-    "when I say done, write dear sir or madam",
     "when is the next bus",
-    "I've lost the letter I was writing",
-    "how do I get back to where I was",
     "how do I send a photo to someone",
-    "what do I press now",
     "tell me a joke",
     "I'm a bit lonely today",
     "how old is the queen of Denmark",
@@ -322,14 +316,17 @@
     "what's the capital of France",
     "how far is the moon",
     "when a customer writes, how should I answer",
-    "when is the invoice due",
     "what are the rules of chess",
     "what did we talk about yesterday",
     "what's the exchange rate for euros",
     "how long to drive to Leeds",
     "spell necessary",
     "define ubiquitous",
-    "what is bluetooth"
+    "what is bluetooth",
+    "how long is the Nile",
+    "what is the internet",
+    "who was the first person on the moon",
+    "when is the longest day"
   ],
   "model": [
     "open the budget spreadsheet, the one from last week",
@@ -688,6 +685,13 @@
     "switch accounts",
     "go to my account",
     "go to downloads",
-    "how much space do I have left"
+    "how much space do I have left",
+    "is the wifi working",
+    "how long is left",
+    "when I say done, write dear sir or madam",
+    "I've lost the letter I was writing",
+    "how do I get back to where I was",
+    "what do I press now",
+    "when is the invoice due"
   ]
 }
