@@ -123,7 +123,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
       h('section', { class: 'st-panel' }, h('h2', {}, 'How well it sits'), curve(state.history, state.today)));
   }
   const weak = () => state.weak.length > 0 && h('section', { class: 'group' }, h('h2', {}, 'Worth another look'), h('div', { class: 'st-weak' }, ...state.weak.map((t) => {
-    const b = h('button', { onclick: () => begin({ id: t.deck, topic: t.topic }), 'aria-label': `Practise ${t.topic === 'General' ? t.name : t.topic}, ${Math.round(t.strength * 100)} percent, ${cards(t.cards)}` }, ui.ring(t.strength, 'How well it sits'), h('span', {}, h('b', {}, t.topic === 'General' ? t.name : t.topic), h('small', {}, `${t.topic === 'General' ? '' : `${t.name} · `}${cards(t.cards)}`)), sign('forward'));
+    const b = h('button', { onclick: () => begin({ id: t.deck, topic: t.topic }), 'aria-label': `Practise ${t.topic === 'General' ? t.name : t.topic}, ${Math.round(t.strength * 100)} percent, ${cards(t.cards)}` }, ui.ring(t.strength, 'How well it sits'), h('span', {}, h('b', {}, t.topic === 'General' ? t.name : t.topic), h('small', {}, `${t.topic === 'General' ? '' : `${t.name} · `}${cards(t.cards).replace(' ', '\u00a0')}`)), sign('forward'));
     return b;
   })));
   const exams = () => state.exams.map((x) => h('section', { class: 'group' }, h('h2', {}, `${x.name} exam ${x.text}`, button('The whole plan', () => enter(x.deck, 'plan'), 'quiet')), planned(x.plan, state.today)));
