@@ -3,13 +3,15 @@
 // Word's own list of things to undo, and tells enough for ../parts/office to take it back later.
 const { createHash } = require('crypto');
 const { ComError } = require('./com-error');
+const { figures } = require('./paper');
 
 const NORMAL = -1, QUOTE = -181, TITLE = -63, BULLETS = [-49, -55, -56], NUMBERS = [-50, -59, -60]; // Word's own numbers for its styles, the same in every language
 const heading = (level) => -1 - Math.min(9, level);
 const BODY = 10; // the outline level of what is no heading
 const BY_TABS = 1, HEADINGS = 1, TO_HEADING = 11, NEXT = 2, REPLACE_ALL = 2, NUMBER_GALLERY = 2, PDF = 17, DOCX = 16, WORDS = 0, PAGES = 2, BOTTOM = -3;
 const LONGEST = 255; // letters that Find takes
-const MOST_PLACES = 200;
+const MOST_PLACES = 200, MOST_CELLS = 240; // cells that are looked at one by one
+const SHADE = 0xf7f4f2, LINE = 0xd9d3cf, RIGHT = 2, BY_CONTENT = 1, BY_PAGE = 2; // colours as blue, green and red in one number
 
 const sha = (s) => createHash('sha1').update(s).digest('hex');
 /** Word's text as others write it: cells with a bar between them, one paragraph a line. */
@@ -119,20 +121,46 @@ function insert(doc, at, blocks, { lead = '', tail = '\r', plain = true }) {
     if (b.kind === 'hr') r.get('ParagraphFormat.Borders').get('Item', BOTTOM).set('LineStyle', 1);
     if (b.kind === 'li') r.set('Style', (b.tag === 'ul' ? BULLETS : NUMBERS)[Math.min(b.level, 3) - 1]);
     if (b.kind === 'li' && b.tag === 'ol' && b.first) renumber(doc, blocks, spots, i);
-    if (b.kind === 'table') grid(between(doc, a, z), b);
-    else for (const m of b.marks) dress(doc, a, m);
+    if (b.kind === 'table') grid(doc, between(doc, a, z), b);
+    else dress(doc, a, b.marks);
   }
   return { from: at + lead.length, to: at + all.length };
 }
 const pad = (row, { rows }) => Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, i) => row[i] ?? '');
 
-function grid(r, b) {
-  const t = r.get('ConvertToTable', BY_TABS, b.rows.length, Math.max(...b.rows.map((x) => x.length)));
+/** What only makes a table nicer must not keep it from being there. */
+function nicely(fn) {
+  try {
+    fn();
+  } catch (e) {
+    if (e.code !== 'unknown' && e.code !== 'failed') throw e;
+  }
+}
+
+/** A table with a quiet head, room around its words, figures on the right, and as wide as the page. */
+function grid(doc, r, b) {
+  const h = b.rows.length, w = Math.max(...b.rows.map((x) => x.length)), t = r.get('ConvertToTable', BY_TABS, h, w);
   t.set('Borders.Enable', true);
-  if (!b.head) return;
-  const first = t.get('Rows').get('Item', 1);
-  first.set('Range.Bold', true);
-  first.set('HeadingFormat', true); // it comes again on every page
+  nicely(() => {
+    t.set('Borders.InsideColor', LINE);
+    t.set('Borders.OutsideColor', LINE);
+  });
+  nicely(() => {
+    for (const side of ['TopPadding', 'BottomPadding']) t.set(side, 3);
+    t.get('Rows').set('AllowBreakAcrossPages', false);
+    t.set('Range.ParagraphFormat.SpaceAfter', 0);
+  });
+  if (h * w <= MOST_CELLS) for (let j = 1; j < w; j++) if (figures(b.rows.slice(b.head ? 1 : 0).map((x) => x[j] || ''))) for (let i = 1; i <= h; i++) nicely(() => t.get('Cell', i, j + 1).set('Range.ParagraphFormat.Alignment', RIGHT));
+  if (b.head) {
+    const first = t.get('Rows').get('Item', 1);
+    first.set('Range.Bold', true);
+    first.set('HeadingFormat', true); // it comes again on every page
+    nicely(() => first.set('Shading.BackgroundPatternColor', SHADE));
+  }
+  // From the last to the first, as a link takes more room than its words.
+  for (let i = h; i >= 1; i--) for (let j = w; j >= 1; j--) if (b.marks?.[i - 1]?.[j - 1]?.length) dress(doc, t.get('Cell', i, j).get('Range.Start'), b.marks[i - 1][j - 1]);
+  // First as wide as the words need, then all of it as wide as the page.
+  nicely(() => [BY_CONTENT, BY_PAGE].forEach((how) => t.get('AutoFitBehavior', how)));
 }
 
 /** A new list starts at one, whatever list came before it. */
@@ -143,16 +171,61 @@ function renumber(doc, blocks, spots, i) {
   if (template) format.get('ApplyListTemplate', template, false);
 }
 
-function dress(doc, at, m) {
-  const r = between(doc, at + m.from, at + m.to);
-  if (m.b) r.set('Bold', true);
-  if (m.i) r.set('Italic', true);
-  if (m.code) r.set('Font.Name', 'Consolas');
-  if (m.href) doc.get('Hyperlinks').get('Add', r, m.href);
+/** Looks first and then the links, from the last to the first: Word puts the address of a link into the text, which moves all that comes after. */
+function dress(doc, at, marks) {
+  const place = (m) => between(doc, at + m.from, at + m.to);
+  for (const m of marks) {
+    if (m.b) place(m).set('Bold', true);
+    if (m.i) place(m).set('Italic', true);
+    if (m.code) place(m).set('Font.Name', 'Consolas');
+  }
+  for (const m of marks.filter((x) => x.href).sort((a, b) => b.from - a.from)) doc.get('Hyperlinks').get('Add', place(m), m.href);
 }
+
+const PAGE_FIELD = 33, MAIN = 1, IN_THE_MIDDLE = 1;
+/** Whether a part of the document has page numbers, however they got there. */
+function numbered(part) {
+  return ['Headers', 'Footers'].some((where) => {
+    const fields = part.get(where).get('Item', MAIN).get('Range.Fields');
+    for (let i = Math.min(fields.get('Count'), 20); i > 0; i--) if (fields.get('Item', i).get('Type') === PAGE_FIELD) return true;
+    return false;
+  });
+}
+const CONTENTS = { 9: 'Contents', 7: 'Inhalt', 12: 'Sommaire', 10: 'Contenido', 16: 'Sommario', 22: 'Sumário', 19: 'Inhoud' }; // by Word's number of the language
 
 const JOBS = {
   state,
+
+  /** A table of contents from the headings, above the first of them; one that is there is brought up to date. */
+  contents(ctx) {
+    const { doc } = ctx, all = doc.get('TablesOfContents'), heads = headings(doc);
+    if (all.get('Count')) return { ...change(ctx, 'table of contents', [], () => void all.get('Item', 1).get('Update')), updated: true, headings: heads.length };
+    if (heads.length < 2) throw new ComError('nothing', heads.length ? 'there is only one heading, so there is nothing to list yet' : 'there are no headings to list yet; they need one of Word’s heading styles');
+    const first = section(doc, heads[0].text), top = Math.min(...heads.map((h) => h.level)), titled = first.from === 0 && heads.filter((h) => h.level === top).length === 1; // then that one is the title
+    const at = titled ? first.to : first.from, label = CONTENTS[between(doc, first.from, first.to).get('LanguageID') & 0x3ff] || '';
+    return { headings: heads.length - (titled ? 1 : 0), ...change(ctx, 'table of contents', [], () => {
+      const { from } = insert(doc, at, [...(label ? [{ kind: 'p', text: label, marks: [] }] : []), { kind: 'p', text: '', marks: [] }], {});
+      if (label) {
+        const r = between(doc, from, from + label.length);
+        r.set('Bold', true);
+        r.set('Font.Size', 14);
+      }
+      all.get('Add', between(doc, from + (label ? label.length + 1 : 0)), true, top + (titled ? 1 : 0), Math.min(9, top + (titled ? 3 : 2)));
+    }) };
+  },
+
+  /** Page numbers at the bottom, in the middle. */
+  numbers({ doc }) {
+    const all = doc.get('Sections'), parts = Array.from({ length: Math.min(all.get('Count'), 60) }, (_, i) => all.get('Item', i + 1)), made = [];
+    if (parts.some(numbered)) throw new ComError('nothing', 'there are page numbers already');
+    parts.forEach((p, i) => {
+      const foot = p.get('Footers').get('Item', MAIN);
+      if (i && foot.get('LinkToPrevious')) return; // it shows what the one before has
+      foot.get('PageNumbers').get('Add', IN_THE_MIDDLE, true);
+      made.push(i + 1);
+    });
+    return { undo: { numbers: made } };
+  },
 
   /** @param part 'all', 'selection', 'outline' or 'comments' */
   read(ctx, { part = 'all' }) {
@@ -256,6 +329,14 @@ const JOBS = {
 
   /** Only as long as everything is as Bob left it: Word's undo takes back whatever came last. @param step what `change` told */
   undo({ com, doc }, { step, redo }) {
+    if (step.numbers) {
+      if (redo) return JOBS.numbers({ doc }), { done: true };
+      for (const i of step.numbers) {
+        const all = doc.get('Sections').get('Item', i).get('Footers').get('Item', MAIN).get('PageNumbers'), n = all.get('Count');
+        if (n) all.get('Item', n).get('Delete');
+      }
+      return { done: true };
+    }
     if (step.comment) {
       if (redo) throw new ComError('nothing', 'that comment is gone');
       const all = doc.get('Comments');

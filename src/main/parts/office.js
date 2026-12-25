@@ -3,7 +3,7 @@
 // without the model: "make the selected text bold", "sum column B", "add a row with Tea, 4", "save this as PDF".
 const path = require('path');
 const { Office } = require('../office');
-const { wishOf } = require('../office/wishes');
+const { wishOf, cleaned } = require('../office/wishes');
 const { list, short } = require('../undo/tell');
 const pack = require('../packs/office');
 
@@ -38,6 +38,51 @@ module.exports = (ctx, more = {}) => {
       if (r.empty) return done(`${name} is empty.`);
       const head = r.head.filter(Boolean).slice(0, 6), sheets = r.sheets.length > 1 ? ` There are ${r.sheets.length} sheets: ${list(r.sheets.slice(0, 5))}.` : '';
       return done(`${name} has ${count(Math.max(0, r.rows - 1), 'row')} and ${count(r.columns, 'column')}: ${list(head)}.${sheets}`);
+    }
+    if (what === 'count') {
+      const r = await office.ask(key, 'read', { part: 'outline' });
+      return done(`${short(r.name)} has ${amount(r.words)} ${r.words === 1 ? 'word' : 'words'} on ${count(r.pages, 'page')}.`);
+    }
+    if (what === 'numbers' || what === 'contents') {
+      await agent.vet(what === 'numbers' ? 'Adding page numbers' : 'Adding a table of contents');
+      office.now.said = what === 'numbers' ? 'Every page has its number at the bottom now.' : 'The table of contents is in.';
+      const r = await office.ask(key, what, args);
+      return done(r.updated ? 'The table of contents is up to date.' : what === 'contents' ? `The table of contents is in, with ${count(r.headings, 'heading')}.` : office.now.said);
+    }
+    if (what === 'neat' || what === 'chart') {
+      await agent.vet(what === 'chart' ? 'Adding a chart' : 'Tidying up the look');
+      office.now.said = what === 'chart' ? 'The chart is beside your data.' : 'It has a clear head, number formats and fitting columns now.';
+      const r = await office.ask(key, what, args);
+      return done(what === 'chart' && r.title ? `Here’s ${short(r.title, 60)}, beside your data.${r.less ? ' I left the total out.' : ''}` : office.now.said);
+    }
+    if (what === 'clean') {
+      await agent.vet(args.twice ? 'Taking out what is there twice' : 'Cleaning up the list');
+      office.now.said = args.twice ? 'What was there twice is gone.' : 'The list is clean now.';
+      const r = await office.ask(key, what, args);
+      if (r.ask) return (await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`)) ? done(cleaned(await office.ask(key, what, { ...args, sure: true }), args)) : done('I left it as it is.');
+      return done(cleaned(r, args));
+    }
+    if (what === 'totals') {
+      await agent.vet('Adding a total');
+      office.now.said = 'The total is below your data.';
+      const r = await office.ask(key, what, args), some = r.sums.slice(0, 3).map(([name, v]) => `${short(name, 30)} ${typeof v === 'number' ? amount(v) : 'does not add up'}`);
+      return done(`The total is in row ${r.row}: ${list(some)}.`);
+    }
+    if (what === 'sort') {
+      const by = args.by.map((b) => `${b.column}${b.down ? ', descending' : ''}`).join(', then ');
+      await agent.vet(`Sorting by ${by}`);
+      office.now.said = `Sorted by ${by}.`;
+      const r = await office.ask(key, what, args);
+      if (!r.ask) return done(office.now.said);
+      if (!(await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`))) return done('I left it as it is.');
+      await office.ask(key, what, { ...args, sure: true });
+      return done(office.now.said);
+    }
+    if (what === 'hold' || what === 'filter') {
+      await agent.vet(what === 'hold' ? 'Keeping the top row in view' : 'Showing all rows');
+      office.now.said = what === 'hold' ? 'The top row stays in view now.' : 'All rows are showing.';
+      await office.ask(key, what, args);
+      return done(office.now.said);
     }
     await agent.vet(what === 'row' ? 'Adding a row' : 'Changing how it looks');
     office.now.said = what === 'row' ? `Added ${list(args.values)}.` : 'Done.';

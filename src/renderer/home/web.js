@@ -2,6 +2,7 @@
 // he has brought back, and where he is signed in. Everything from the web goes
 // in as text.
 import { ICONS } from '../icons.js';
+import { keep } from './keep.js';
 import { host, words } from './words.js';
 
 const GLOBE = ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', 'M4 12h16', 'M12 4c2.200 2.300 3.200 5 3.200 8s-1 5.700-3.200 8c-2.200-2.300-3.200-5-3.200-8s1-5.700 3.200-8z'];
@@ -47,13 +48,12 @@ export async function mount(el, { call, on, ui }) {
   function result(r) {
     const { table } = r, w = of(r.id), all = whole.has(r.id), rows = table ? (all ? table.rows : table.rows.slice(0, FEW)) : [];
     const shown = table && w.grid(table.head, rows.map((x) => x.cells.map((c, n) => ({ text: c, href: n === 0 ? x.href : '' }))));
-    const body = w.text(r.result);
+    const body = w.text(r.result), kept = keep(ui, { table }, (as, show) => call('save', { id: r.id, as, show }));
     const sources = r.sources.length > 0 && h('div', { class: 'from' }, 'From', ...r.sources.map((s) => w.link(s.url, host(s.url) + (r.sources.filter((x) => host(x.url) === host(s.url)).length > 1 ? `: ${s.title.slice(0, 32)}` : ''))));
     return h('div', { class: 'card' },
       row({ mark: icon(...(r.kind === 'ready' ? EYE : DONE)), title: r.title, sub: `${ago(r.at)}  ·  ${steps(r.steps)}, ${cents(r.usd)}`, acts: [
         r.ready ? button('Have a look', tried(() => call('show', r.id)), 'main') : r.open ? button('Show me the browser', tried(() => call('show', r.id))) : null,
         button('Copy', tried(async () => (await call('copy', r.id), toast(table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
-        button('Save', tried(async () => toast(`Saved to ${await call('save', r.id)}`))),
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${r.title}`, title: 'Remove', onclick: tried(async () => draw(await call('remove', r.id))) }, icon('M7 7l10 10', 'M17 7L7 17')),
       ].filter(Boolean) }),
       h('div', { class: 'words' }, h('p', { class: 'said' }, r.spoken), ...body), shown,
@@ -62,7 +62,7 @@ export async function mount(el, { call, on, ui }) {
         drawn = '';
         draw(now);
       }),
-      sources);
+      sources, h('div', { class: 'rs-keep' }, kept.open, kept.more, kept.kinds));
   }
 
   // --- putting it together -------------------------------------------------------------------

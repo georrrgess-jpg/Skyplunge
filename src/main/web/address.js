@@ -75,4 +75,13 @@ function siteOf(url) {
   return parts.slice(parts.length > 2 && parts.at(-1).length === 2 && parts.at(-2).length <= 3 ? -3 : -2).join('.');
 }
 
-module.exports = { problem, isNear, Gate, siteOf };
+/** Where a link of a search engine really leads, which packs the address into one of its own to count the press. */
+function unwrap(url) {
+  if (!/^https?:\/\/(?:www\.)?(?:bing\.com\/ck\/|(?:html\.)?duckduckgo\.com\/l\/|google\.[a-z.]{2,6}\/url\?)/i.test(url || '')) return url;
+  const q = new URL(url).searchParams, packed = q.get('u') || '';
+  let to = q.get('uddg') || q.get('q') || q.get('url') || '';
+  if (/^a1/.test(packed)) to = Buffer.from(packed.slice(2), 'base64url').toString('utf8');
+  return /^https?:\/\/[^\s"<>]+$/.test(to) && URL.canParse(to) ? to : url;
+}
+
+module.exports = { problem, isNear, Gate, siteOf, unwrap };

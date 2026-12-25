@@ -3,7 +3,8 @@
 // can't mark it off in PowerPoint's own list of things to undo, so every change tells here how to take it back.
 const { ComError } = require('./com-error');
 
-const TITLE_AND_TEXT = 2, YES = -1, NO = 0, PDF = 32, PPTX = 24;
+const TITLE_ONLY = 1, TITLE_AND_TEXT = 2, YES = -1, NO = 0, PDF = 32, PPTX = 24;
+const MOST_LINES = 8, MOST_LETTERS = 480; // what can still be read from the back of a room
 const TITLES = [1, 3], TEXTS = [2, 4, 7]; // the kinds of box that a layout has for it
 const tidy = (t) => (t || '').replace(/[\r\x0b]/g, '\n').trim();
 
@@ -63,20 +64,22 @@ const JOBS = {
 
   /** @param lines [{ text, level }] */
   add({ com, doc }, { title = '', lines = [], notes = '', file, n }) {
-    const count = doc.get('Slides.Count'), at = Math.max(1, Math.min(n || count + 1, count + 1)), s = doc.get('Slides').get('Add', at, TITLE_AND_TEXT);
+    // The first slide with a title and a line or two under it is the front page.
+    const count = doc.get('Slides.Count'), front = !count && title && !file && lines.length < 3 && lines.every((l) => l.level < 2 && l.text.length < 90);
+    const at = Math.max(1, Math.min(n || count + 1, count + 1)), s = doc.get('Slides').get('Add', at, front ? TITLE_ONLY : TITLE_AND_TEXT);
     try {
       if (title) box(s, 'title')?.set('TextFrame.TextRange.Text', title);
       const body = box(s, 'text');
       if (lines.length && !body) throw new ComError('nothing', 'this layout has no room for text');
       if (lines.length) fill(body, lines);
-      else if (body && file) body.get('Delete'); // or it would say "Click to add text" behind the picture
+      else if (body) body.get('Delete'); // or it would say "Click to add text" there
       if (notes) box(s, 'notes')?.set('TextFrame.TextRange.Text', notes);
       if (file) picture(doc, s, file, lines.length > 0);
     } catch (e) {
       com.tidy(() => s.get('Delete'));
       throw e;
     }
-    return { n: at, undo: { kind: 'slide', id: s.get('SlideID'), after: words(s) } };
+    return { n: at, crowded: lines.length > MOST_LINES || lines.reduce((sum, l) => sum + l.text.length, 0) > MOST_LETTERS, undo: { kind: 'slide', id: s.get('SlideID'), after: words(s) } };
   },
 
   /** @param part 'title', 'text' or 'notes' */

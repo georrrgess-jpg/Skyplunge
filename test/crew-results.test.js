@@ -193,6 +193,74 @@ test('when the line is down for a moment, the job waits and goes on', async (t) 
   assert.equal(r.crew.past[0].state, 'done');
 });
 
+test('"save that as a Word document" is about the result that was just told, and about nothing else', async (t) => {
+  const { read } = require('../src/main/crew/phrases');
+  for (const [say, as, name] of [['Save that as a Word document', 'docx', ''], ['open it in Excel please', 'xlsx', ''], ['put the results into a spreadsheet', 'xlsx', 'results'], ['turn this into a PDF', 'pdf', ''], ['hey bob, save the report as a text file', 'txt', 'report'], ['make a spreadsheet of that', 'xlsx', ''], ['create a Word document from the results', 'docx', 'results']]) assert.deepEqual([read(say)?.act, read(say)?.as, read(say)?.name], ['save', as, name], say);
+  for (const say of ['open Excel', 'save the file', 'open the budget', 'put the kettle on', 'write a letter in Word', 'open my report', 'look that word up', 'save this document', 'export the photos to my desktop']) assert.notEqual(read(say)?.act, 'save', say);
+  const r = await bob(t), opened = [];
+  r.ctx.files = { open: async (f) => opened.push(path.basename(f)) };
+  const does = (say) => r.talk.skills.filter((s) => s.order === 17).map((s) => s.match(say, {})).find(Boolean) || null;
+  assert.equal(does('save that as a Word document'), null, 'there is nothing yet');
+  r.ctx.listen = () => {};
+  r.crew.past.unshift({ id: 'x', title: 'Heat pumps', kind: 'think', state: 'done', line: 'They pay off after nine years.', steps: [], over: Date.now(), show: { type: 'report', files: [], documents: [], sources: [], text: '## At a glance\nYes.', table: null } });
+  r.agent.history.push({ role: 'bob', text: 'They pay off after nine years. It is all in the Workshop.' });
+  assert.match((await does('save that as a Word document').run()).answer, /as a Word document. It’s in Documents, in the folder Bob\./);
+  assert.match((await does('open the report in Excel').run()).answer, /There is no table in that, so I made a Word document/);
+  r.ctx.files.open = async () => { throw new Error('nothing opens that'); };
+  assert.match((await does('save that as a PDF', (r.ctx.print = async () => Buffer.from('%PDF'))).run()).answer, /“Heat pumps\.pdf” is in Documents, in the folder Bob, but no program here opened it/);
+  r.agent.history.push({ role: 'user', text: 'what time is it' }, { role: 'bob', text: 'Ten past four.' });
+  assert.equal(does('save that as a Word document'), null, 'something else was talked about since');
+  assert.deepEqual(opened, ['Heat pumps.docx', 'Heat pumps (2).docx']);
+  assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Word', 'See it all']);
+  Object.assign(r.crew.past[0].show, { type: 'table', table: { head: ['A', 'B'], rows: [{ cells: ['x', '1'], href: '' }, { cells: ['y', '2'], href: '' }] } });
+  assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Excel', 'See it all']);
+});
+
+test('what he brought before is told, shown or copied again and not looked up a second time', async (t) => {
+  const { read } = require('../src/main/crew/phrases');
+  for (const [say, how, name] of [['Show me the report on heat pumps', 'show', 'heat pumps'], ['open the heat pump report', 'show', 'heat pump'], ['what did you find out about heat pumps?', 'tell', 'heat pumps'], ['copy that report', 'copy', ''], ['is the research done yet', 'tell', ''], ['what did you find', 'tell', '']]) assert.deepEqual([read(say)?.act, read(say)?.how, read(say)?.name], ['recall', how, name], say);
+  for (const say of ['what did you find in my downloads', 'email me that report', 'stop the research', 'Research heat pumps', 'copy the file', 'show me the photos']) assert.notEqual(read(say)?.act, 'recall', say);
+  const r = await bob(t), does = (say) => r.talk.skills.filter((s) => s.order === 17).map((s) => s.match(say, {})).find(Boolean) || null;
+  assert.equal(does('what did you find out about heat pumps'), null, 'without a result it is a question like any other');
+  const one = (id, title, line, days) => ({ id, title, text: title, kind: 'think', state: 'done', line, result: 'x', steps: [], over: Date.now() - days * 86400e3, show: { type: 'report', files: [], documents: [], sources: [], fields: [], text: '## At a glance\n- A grant takes a third off\n- Old houses need more', table: null } });
+  r.crew.past.unshift(one('a', 'Heat pumps against gas', 'They pay off after nine years.', 0), one('b', 'Heat pumps in old houses', 'They work there too.', 2), one('c', 'Electric cars', 'The small one is best.', 2));
+  assert.equal((await does('what did you find out about heat pumps').run()).answer, 'They pay off after nine years. A grant takes a third off. Old houses need more.');
+  assert.match((await does('what did you find out about electric cars').run()).answer, /^2 days ago I found: The small one is best\./);
+  assert.equal(does('show me the football results'), null);
+  assert.equal(does('show me the results'), null, 'nothing was told just now');
+  const copied = [];
+  Object.assign(r.ctx.clipboard, { writeText: (s) => copied.push(s), write: async (s) => copied.push(s) });
+  assert.equal((await does('copy the report').run()).answer, 'Copied. Paste it anywhere.');
+  assert.equal(copied.length, 1);
+  assert.equal((await does('open the heat pump report').run()).answer, 'Here you go.');
+});
+
+test('plain research goes on beside their work at once; what is about their own things does not', async (t) => {
+  const { read } = require('../src/main/crew/phrases');
+  for (const say of ['Research heat pumps against gas boilers', 'Can you research the best electric cars under 40000 dollars and tell me which is best?', 'write me a short report about solar panels in Texas', 'Find out everything about the James Webb telescope', 'make a report comparing Slack and Teams']) assert.equal(read(say)?.act, 'study', say);
+  for (const say of ['research this', 'research my notes', 'research',  'research hotels in Rome and put them in a sheet', 'research a good laptop and email it to Sam', 'write a report on this document', 'write a report on my expenses', 'write a report in Word about tea', 'open the report on tea', 'find out everything about him', 'research more about the second one', 'write a story about tea', 'look into the printer problem']) assert.notEqual(read(say)?.act, 'study', say);
+  const r = await bob(t);
+  r.answers.push({ re: /heat pumps against gas/, replies: ['done They pay off after nine years.'] });
+  await r.talk.submit('Research heat pumps against gas boilers');
+  await until(() => r.captions.some((c) => /put a report together/.test(c)));
+  await until(() => r.crew.past.length === 1);
+  assert.deepEqual([r.crew.past[0].kind, r.crew.past[0].title.length > 3], ['think', true]);
+  assert.equal(r.requests.length, 0, 'the one with the mouse was never asked');
+});
+
+test('a job that was under way when Bob was closed is still there, and can be begun again', async (t) => {
+  const r = await bob(t);
+  fs.writeFileSync(path.join(r.dir, 'crew.json'), JSON.stringify({ past: [], under: [{ id: 4, title: 'Heat pumps', ask: 'research heat pumps', kind: 'think', at: Date.now() - 60e3 }] }));
+  const next = await bob(t, { dir: r.dir }), [p] = (await next.page.state()).past;
+  assert.deepEqual([p.title, p.state, p.kind], ['Heat pumps', 'failed', 'think']);
+  assert.match(p.line, /closed while I was at it/);
+  // And what is under way now is noted as soon as it begins, and forgotten once it is over.
+  const kept = () => JSON.parse(fs.readFileSync(path.join(next.dir, 'crew.json'), 'utf8')).under.map((j) => j.title);
+  next.crew.start({ kind: 'think', title: 'Rome', text: 'think about rome' });
+  await next.crew.saving();
+  assert.deepEqual(kept(), ['Rome']);
+});
+
 test('from a result only what it holds can be opened, and it can be saved', async (t) => {
   const r = await bob(t), file = path.join(r.dir, 'Beach 01.jpg'), opened = [];
   fs.writeFileSync(file, 'x');

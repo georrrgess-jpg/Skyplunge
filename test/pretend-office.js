@@ -11,7 +11,7 @@ const list = (all, more = {}) => ({ get Count() { return all().length; }, Item: 
 const attach = (o, more) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(more));
 
 // --- Word ----------------------------------------------------------------------------------------------------------
-const MIXED = 9999999, MARK = '\x07';
+const MIXED = 9999999, MARK = '\x07', HIDDEN = '\x13';
 const FRESH = { Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Name: 'Calibri', Size: 11, Color: -16777216, HighlightColorIndex: 0, Alignment: 0, LineSpacing: 12, style: -1, list: 0, table: 0, border: 0 };
 const truth = (v) => (v === true ? -1 : v === false ? 0 : v);
 
@@ -52,8 +52,8 @@ function word() {
         d.chars.splice(at, 0, ...[...t].map((c) => ({ ...near, c })));
       };
       return attach(looks(['Bold', 'Italic', 'Underline', 'HighlightColorIndex'], false, r), {
-        get Start() { return r.a; }, get End() { return r.z; },
-        get Text() { return part().slice(0, r.z - r.a).map((c) => (c.c === MARK ? '\r\x07' : c.c)).join('') || null; },
+        get Start() { return r.a; }, get End() { return r.z; }, LanguageID: 1033,
+        get Text() { return part().slice(0, r.z - r.a).filter((c) => c.c !== HIDDEN).map((c) => (c.c === MARK ? '\r\x07' : c.c)).join('') || null; },
         set Text(t) { touch(); d.chars.splice(r.a, r.z - r.a, ...[...t].map((c) => ({ ...d.chars[r.a], c }))); r.z = r.a + t.length; },
         InsertAfter(t) { put(r.z, t); r.z += t.length; },
         InsertParagraphAfter() { put(r.z, '\r'); r.z++; },
@@ -91,7 +91,19 @@ function word() {
           d.chars.splice(r.a, r.z - r.a + 1, ...cells); // the last row takes the paragraph's end along
           if (!d.chars.length || d.chars.at(-1).c !== '\r') d.chars.push({ ...FRESH, c: '\r' });
           const mine = (i) => d.chars.filter((c) => c.table === t && c.row === i);
-          return { Borders: { Enable: 0 }, Rows: list(() => rows.map((_, i) => attach({ HeadingFormat: 0 }, { Range: { set Bold(v) { touch(); mine(i).forEach((c) => (c.Bold = truth(v))); } } }))) };
+          const cell = (i, j) => {
+            let n = 0, from = -1;
+            for (let k = 0; k < d.chars.length; k++) {
+              const c = d.chars[k];
+              if (c.table !== t || c.row !== i - 1) continue;
+              if (n === j - 1 && from < 0) from = k;
+              if (c.c === MARK && ++n === j) return range(from, k);
+            }
+            return fail('The requested member of the collection does not exist.');
+          };
+          const table = { Borders: { Enable: 0, InsideColor: 0, OutsideColor: 0 }, TopPadding: 0, BottomPadding: 0, fits: [], AutoFitBehavior(how) { table.fits.push(how); }, Range: { ParagraphFormat: { SpaceAfter: 8 } }, Cell: (i, j) => attach({}, { get Range() { return cell(i, j); } }) };
+          table.Rows = list(() => rows.map((_, i) => attach({ HeadingFormat: 0 }, { Range: { set Bold(v) { touch(); mine(i).forEach((c) => (c.Bold = truth(v))); } }, Shading: { set BackgroundPatternColor(v) { touch(); mine(i).forEach((c) => (c.shade = v)); } } })), { AllowBreakAcrossPages: -1 });
+          return (d.grids ||= []).push(table), table;
         },
         get Find() {
           return { ClearFormatting() {}, Execute(find, _case, _w, wild, _s, _f, _forward, _wrap, _format, by, how) {
@@ -124,14 +136,25 @@ function word() {
       ComputeStatistics: (k) => (k === 0 ? d.chars.map((c) => c.c).join('').split(/[\s\x07]+/).filter(Boolean).length : 1),
       GetCrossReferenceItems() { const p = heads(); return Array.from({ length: p.Count }, (_, i) => p.Item(i + 1)).filter((x) => x.OutlineLevel < 10).map((x) => '  '.repeat(x.OutlineLevel - 1) + x.Range.Text.trim()); },
       Undo: step(() => d.past, () => d.future), Redo: step(() => d.future, () => d.past),
+      TablesOfContents: list(() => (d.contents ||= []), { Add(r, _own, from, to) {
+        const lines = () => d.chars.map((c, i) => [c, i]).filter(([c, i]) => level(c) >= from && level(c) <= to && (!i || /[\r\x07]/.test(d.chars[i - 1].c))).map(([, i]) => d.chars.slice(i, d.chars.findIndex((c, j) => j >= i && c.c === '\r')).map((c) => c.c).join(''));
+        const t = lines().map((l) => `${l}\t1`).join('\r');
+        r.InsertAfter(t);
+        d.contents.push({ Update() { touch(); d.updated = (d.updated || 0) + 1; } });
+      } }),
+      Sections: list(() => (d.sections ||= [0, 1].map((i) => {
+        const fields = [], side = (own) => ({ LinkToPrevious: false, Range: { Fields: list(() => own) }, PageNumbers: list(() => own, { Add(how) { const f = { Type: 33, how, Delete: () => own.splice(own.indexOf(f), 1) }; own.push(f); } }) });
+        return { Headers: list(() => [side([])]), Footers: list(() => [side(fields)]), linked: i > 0, fields };
+      }).slice(0, 1))),
       Comments: list(() => d.notes, { Add(r, t) { const c = { Author: 'Dana', Scope: range(r.a, r.z), Range: { Text: t }, Delete() { d.notes = d.notes.filter((x) => x !== c); } }; d.notes.push(c); return c; } }),
-      Hyperlinks: { Add(r, href) { touch(); d.links.push([r.Text, href]); } },
+      // As in Word, the address stands in the text itself, where nobody sees it, and takes room there.
+      Hyperlinks: { Add(r, href) { touch(); d.links.push([r.Text, href]); d.chars.splice(r.a, 0, ...Array.from({ length: href.length + 13 }, () => ({ ...d.chars[r.a], c: HIDDEN }))); } },
       Save() { if (!d.Path) fail('a window asks for a name'); d.Saved = true; app.files.push(d.FullName); },
       SaveAs2(file, format) { const i = file.lastIndexOf('\\'); [d.Path, d.Name, d.Saved] = [file.slice(0, i), file.slice(i + 1), true]; app.files.push([file, format]); },
       ExportAsFixedFormat(file, kind) { app.files.push([file, kind]); },
       /** For tests: how the paragraphs look. */
       get seen() { const p = heads(); return Array.from({ length: p.Count }, (_, i) => p.Item(i + 1).Range).map((r) => [d.chars[r.a].style, r.Text.replace(/\r?\x07|\r$/g, '|').replace(/\|$/, '')]); },
-      get plain() { return d.chars.map((c) => c.c).join('').replace(/\r/g, '\n'); },
+      get plain() { return d.chars.map((c) => c.c).join('').replace(/\x13/g, '').replace(/\r/g, '\n'); },
       lookAt: (t, k) => { const at = d.chars.map((c) => c.c).join('').indexOf(t); return range(at, at + t.length).Font[k]; },
     });
   }
@@ -182,11 +205,12 @@ function excel() {
       const same = (fn) => { const all = new Set(); each((i, j) => all.add(fn(cell(i, j)))); return all.size === 1 ? [...all][0] : null; };
       const name = (abs) => { const d = abs === false ? '' : '$', one = (y, x) => `${d}${letters(x)}${d}${y}`; return h * w === 1 ? one(r1, c1) : `${one(r1, c1)}:${one(r2, c2)}`; };
       const part = (n, fn) => list(() => Array.from({ length: n }, (_, i) => fn(i)), { AutoFit() { s.widths++; } });
-      const formula = { get: () => table((c) => c.f), set(v) {
+      // The mark for text is not shown, and text that reads as a number becomes one, as Excel does it.
+      const formula = { get: () => table((c) => (typeof c.f === 'string' && c.f.startsWith("'") ? c.f.slice(1) : c.f)), set(v) {
         if (Array.isArray(v) && (v.length !== h || v.some((x) => x.length !== w))) fail('the table has another size');
         each((i, j) => {
           const x = Array.isArray(v) ? v[i - r1][j - c1] : v;
-          change(i, j, { f: x ?? '', ...(typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) ? { NumberFormat: 'yyyy-mm-dd' } : {}) });
+          change(i, j, { f: typeof x === 'string' && /^\s*-?\d+(?:\.\d+)?\s*$/.test(x) ? Number(x) : x ?? '', ...(typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) ? { NumberFormat: 'yyyy-mm-dd' } : {}) });
         });
       } };
       Object.defineProperties(r, { Formula: formula, Formula2: formula, ...Object.fromEntries(Object.keys(LOOKS).map((k) => [k, { get: () => same((c) => c[k]), set: (v) => each((i, j) => change(i, j, { [k]: v })) }])) });
@@ -214,22 +238,60 @@ function excel() {
           rows.sort((a, b) => { const [x, y] = [a, b].map((l) => value(l[c - c1].f)); return (x < y ? -1 : x > y ? 1 : 0) * (order === 2 ? -1 : 1); });
           rows.forEach((l, i) => l.forEach((v, j) => cells.set(`${from + i},${c1 + j}`, v)));
         },
+        get FormulaR1C1() {
+          return h * w === 1 ? r1c1(cell(r1, c1).f, r1, c1) : Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_x, j) => r1c1(cell(r1 + i, c1 + j).f, r1 + i, c1 + j)));
+        },
+        set FormulaR1C1(v) { change(r1, c1, { f: String(v).replace(/R(?:\[(-?\d+)\]|(\d+))?C(?:\[(-?\d+)\]|(\d+))?/g, (_, dr, ar, dc, ac) => `${letters(ac ? +ac : c1 + (+dc || 0))}${ar ? +ar : r1 + (+dr || 0)}`) }); },
+        AutoFill(to, how) {
+          if (how !== 3 || to.r1 !== r1 || to.c1 !== c1) fail('AutoFill method of Range class failed');
+          for (let i = r2 + 1; i <= to.r2; i++) for (let j = c1; j <= c2; j++) { const { f, ...look } = cell(r1, j); change(i, j, look); }
+        },
+        ClearFormats() { each((i, j) => change(i, j, { ...LOOKS, ink: INK, fill: null })); },
+        SpecialCells(kind, what) {
+          if (kind !== -4123 || what !== 16) fail('Bad parameter');
+          const bad = [];
+          each((i, j) => { const { f } = cell(i, j); if (String(f).startsWith('=') && value(f)?.error) bad.push([i, j]); });
+          if (!bad.length) fail('No cells were found.');
+          return bad.length === 1 ? range(...bad[0], ...bad[0]) : { Address: () => bad.map(([i, j]) => `${letters(j)}${i}`).join(','), Cells: { Count: bad.length } };
+        },
+        /** Cells move down or up in these columns, and the references of all formulas go with them. */
+        Insert(way) {
+          if (way !== -4121) fail('Bad parameter');
+          shift(r1, c1, c2, h);
+          each((i, j) => { const { f, ...look } = cell(i - h, j); cells.set(`${i},${j}`, { f: '', ...look }); });
+        },
+        Delete(way) {
+          if (way !== -4162) fail('Bad parameter');
+          each((i, j) => cells.delete(`${i},${j}`));
+          shift(r2 + 1, c1, c2, -h);
+        },
         AutoFilter(n, is) { s.filters = s.filters.filter((f) => f[0] !== n); if (is !== undefined) s.filters.push([n, is]); s.AutoFilterMode = true; s.FilterMode = s.filters.length > 0; },
       });
     };
+    const r1c1 = (f, r, c) => (String(f).startsWith('=') ? String(f).replace(/\b([A-Z]{1,3})(\d+)\b/g, (_, l, n) => `R${+n === r ? '' : `[${+n - r}]`}C${number(l) === c ? '' : `[${number(l) - c}]`}`) : f);
+    /** What stands from this row on, in these columns, goes down by so many rows. */
+    function shift(from, c1, c2, by) {
+      const moved = [...cells].map(([k, v]) => [...k.split(',').map(Number), v]);
+      cells.clear();
+      for (const [r, c, v] of moved) {
+        const f = String(v.f).startsWith('=') ? String(v.f).replace(/\b([A-Z]{1,3})(\d+)\b/g, (all, l, n) => (number(l) >= c1 && number(l) <= c2 && (+n >= from || (by < 0 && +n > from - 1 + by && +n < from)) ? `${l}${Math.max(1, +n + by)}` : all)) : v.f;
+        cells.set(`${c >= c1 && c <= c2 && r >= from ? r + by : r},${c}`, { ...v, f });
+      }
+    }
     const a1 = (t) => {
+      if (t.includes(',')) return { Address: () => t, areas: t.split(',').map(a1) };
       const two = t.split(':').map((x) => /^([A-Z]{1,3})?(\d+)?$/i.exec(x));
       if (two.some((m) => !m || !(m[1] || m[2]))) fail('Application-defined or object-defined error');
       const [a, b = a] = two;
       return range(+(a[2] || 1), a[1] ? number(a[1]) : 1, +(b[2] || 1048576), b[1] ? number(b[1]) : 16384);
     };
     const inUse = () => { const at = [...cells].filter(([, c]) => c.f !== '').map(([k]) => k.split(',').map(Number)); return at.length ? range(Math.min(...at.map((x) => x[0])), Math.min(...at.map((x) => x[1])), Math.max(...at.map((x) => x[0])), Math.max(...at.map((x) => x[1]))) : range(1, 1, 1, 1); };
-    const chart = (kind) => { const c = { Name: `Chart ${s.charts.length + 1}`, kind, Chart: { HasTitle: false, ChartTitle: { Text: '' }, SetSourceData(r) { c.source = r.Address(false); } }, Delete() { s.charts = s.charts.filter((x) => x !== c); } }; s.charts.push(c); return c; };
+    const chart = (kind, ...spot) => { const c = { Name: `Chart ${s.charts.length + 1}`, kind, spot, Left: spot[0], Top: spot[1], Width: spot[2], Height: spot[3], Chart: { HasTitle: false, HasLegend: true, SeriesCollection: () => (c.labels ||= { XValues: null, HasDataLabels: false, DataLabels: { ShowPercentage: false, ShowValue: true } }), ChartTitle: { Text: '' }, SetSourceData(r) { c.source = r.Address(false); } }, Delete() { s.charts = s.charts.filter((x) => x !== c); } }; s.charts.push(c); return c; };
     return attach(s, {
       Range: a1, get UsedRange() { return inUse(); }, Activate() { book.front = s; }, ShowAllData() { s.filters = []; s.FilterMode = false; },
       Delete() { if (app.DisplayAlerts) fail('a window asks whether to delete it'); book.sheets = book.sheets.filter((x) => x !== s); book.front = book.sheets[0]; },
       ExportAsFixedFormat(kind, file) { app.files.push([file, kind]); },
-      Shapes: list(() => s.charts, { AddChart2: (_style, kind) => chart(kind) }),
+      Shapes: list(() => s.charts, { AddChart2: (_style, kind, ...spot) => chart(kind, ...spot) }),
       ListObjects: list(() => s.tables, { Add(_kind, r) {
         const t = attach({ Name: `Table${++made}`, TableStyle: 'TableStyleMedium2', ShowAutoFilter: true, Range: r, Unlist() { s.tables = s.tables.filter((x) => x !== t); } }, {
           ListRows: { Add() {
@@ -261,6 +323,7 @@ function excel() {
   const counted = (how) => (r) => { const v = [r.Value].flat(2).filter((x) => typeof x === 'number'); return { Sum: v.reduce((a, b) => a + b, 0), Count: v.length, Average: v.reduce((a, b) => a + b, 0) / v.length, Max: Math.max(...v), Min: Math.min(...v) }[how]; };
   return attach(app, {
     get ActiveWorkbook() { return app.books[0] || null; },
+    ActiveWindow: { FreezePanes: false, ScrollRow: 1, SplitRow: 0, SplitColumn: 0 },
     get ActiveCell() { return app.books[0].front.Range(app.books[0].sel.split(':')[0]); }, get Selection() { return app.books[0].front.Range(app.books[0].sel); },
     Workbooks: list(() => app.books, { Add() { const b = workbook(`Book${app.books.length + 1}`); app.books.unshift(b); return b; } }),
     ProtectedViewWindows: list(() => app.shielded || []), Intersect: over,
@@ -288,15 +351,15 @@ function powerpoint() {
   } });
   function show(name, folder = '') {
     const p = { slides: [] };
-    const slide = () => {
-      const s = { shapes: [], SlideID: ++ids }, notes = { shapes: [] };
-      s.shapes.push(holder(s, 1, 'Title 1'), holder(s, 2, 'Content 2'));
+    const slide = (layout) => {
+      const s = { shapes: [], SlideID: ++ids, layout }, notes = { shapes: [] };
+      s.shapes.push(...(layout === 1 ? [holder(s, 3, 'Title 1'), holder(s, 4, 'Subtitle 2')] : [holder(s, 1, 'Title 1'), holder(s, 2, 'Content 2')]));
       notes.shapes.push(holder(notes, 2, 'Notes 1'));
       return attach(s, { Shapes: shapes(s), NotesPage: { Shapes: shapes(notes) }, get SlideIndex() { return p.slides.indexOf(s) + 1; }, Delete() { p.slides = p.slides.filter((x) => x !== s); } });
     };
     return attach(p, {
       Name: name, Path: folder, get FullName() { return p.Path ? `${p.Path}\\${p.Name}` : p.Name; }, ReadOnly: 0, Saved: -1, PageSetup: { SlideWidth: 960, SlideHeight: 540 },
-      Slides: list(() => p.slides, { Add(at, layout) { if (layout !== 2) fail('Bad argument'); const s = slide(); p.slides.splice(at - 1, 0, s); return s; }, FindBySlideID: (id) => p.slides.find((s) => s.SlideID === id) || fail('Slides.FindBySlideID : Invalid request.') }),
+      Slides: list(() => p.slides, { Add(at, layout) { if (layout !== 2 && layout !== 1) fail('Bad argument'); const s = slide(layout); p.slides.splice(at - 1, 0, s); return s; }, FindBySlideID: (id) => p.slides.find((s) => s.SlideID === id) || fail('Slides.FindBySlideID : Invalid request.') }),
       Save() { app.files.push(p.FullName); }, SaveAs(file, format) { const i = file.lastIndexOf('\\'); [p.Path, p.Name] = [file.slice(0, i), file.slice(i + 1)]; app.files.push([file, format]); }, SaveCopyAs(file, format) { app.files.push([file, format]); },
     });
   }
@@ -317,7 +380,10 @@ function outlook() {
     const m = { Class: 43, EntryID: '', SenderName: from, To: '', Subject: subject, Body: body, HTMLBody: '<html><body></body></html>', ReceivedTime: { date: '2026-01-12 09:30' }, UnRead: true, Sent: true, LastModificationTime: { date: '2026-01-12 09:30:00' }, ...more };
     const answer = () => mail('', `RE: ${m.Subject}`, '', { To: m.SenderName, Sent: false, HTMLBody: `<html><body><p>${m.Body}</p></body></html>` });
     return attach(m, {
-      Attachments: { Count: more.files || 0 }, Recipients: { get Count() { return m.To.split(';').filter(Boolean).length; }, ResolveAll: () => known(m.To) },
+      attached: [],
+      get Attachments() { return { Count: (more.files || 0) + m.attached.length, Add(f) { m.attached.push(f); } }; },
+      // With its window comes the signature, once, above what is answered.
+      get GetInspector() { if (!m.Sent && app.signature && !m.HTMLBody.includes(app.signature)) m.HTMLBody = m.HTMLBody.replace(/<body[^>]*>/, (b) => `${b}${app.signature}`); return {}; }, Recipients: { get Count() { return m.To.split(';').filter(Boolean).length; }, ResolveAll: () => known(m.To) },
       Save() { m.EntryID ||= `ID${++ids}`; m.LastModificationTime = { date: `2026-01-12 10:00:${String(++clock).padStart(2, '0')}` }; if (!m.Sent && !app.drafts.includes(m)) app.drafts.push(m); },
       Send() { m.Sent = true; app.drafts = app.drafts.filter((x) => x !== m); app.sent.push(m); },
       Delete() { for (const k of ['mails', 'drafts', 'meetings']) app[k] = app[k].filter((x) => x !== m); app.gone.push(m); },
