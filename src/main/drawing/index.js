@@ -93,8 +93,8 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
 }
 
 /** A drawing without its title and margins, for a page that has its own. @returns { scene, w, h } */
-function bare(kind, theme, lines, { picture, values, still, of, problems = [] } = {}) {
-  const scene = new Scene(theme), { w, h } = DRAW[kind](scene, lines, header(''), problems, { picture, values, still, of });
+function bare(kind, theme, lines, { picture, values, still, of, stage, problems = [] } = {}) {
+  const scene = new Scene(theme), { w, h } = DRAW[kind](scene, lines, header(''), problems, { picture, values, still, of, stage });
   return { scene, w, h };
 }
 

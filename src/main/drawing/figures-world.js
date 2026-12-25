@@ -119,7 +119,7 @@ module.exports = {
     const heat = (x0, y0, long, deg) => { p.l(wave(x0, x0 + long, y0, 6, 26, deg), 'red', 5.6); const a = (deg * Math.PI) / 180; tip(p, x0 + Math.cos(a) * (long + 8), y0 + Math.sin(a) * (long + 8), deg, 'red', 12); };
     p.g(0, 0, 1, 0, () => heat(44, 70, 236, -76), { how: 'rise', ms: 2600, by: -10 }); p.g(0, 0, 1, 0, () => { heat(136, 66, 118, -80); heat(178, -44, 104, 80); }, { how: 'glow', ms: 1500 }); p.g(0, 0, 1, 0, () => heat(232, -36, 98, 84), { how: 'rise', ms: 2300, by: 12, wait: 500 });
     pine(p, -214, 104, 1.2); pine(p, -186, 110, 0.9); p.r(-150, 118, 66, 44, 3, 'brick').r(-138, 82, 12, 38, 2, 'brick').r(-112, 90, 12, 30, 2, 'brick'); p.g(-130, 66, 0.5, 0, () => cloud(p, 0, 0, 1, ['#d5d9e2', '#a4acbb']), { how: 'bob', ms: 2600, by: 6 });
-  }, { 'sun|short.?wave|incoming': [-160, -36], 'escape|space|leave|out': [96, -140], 'greenhouse gas|gases|co2|co₂|carbon|methane|blanket|atmosphere': [-52, -84], 'trapped|return|back|re.?radiat|held|reflect': [186, 0], 'infrared|heat|radiat|warm': [146, 10], 'surface|ground|earth|land|absorb': [-60, 130], 'factor|emission|burn|fossil': [-116, 140], 'ocean|sea': [200, 130] }],
+  }, { 'sun|short.?wave|incoming': [-160, -36], 'escap|space|leave|out': [96, -140], 'greenhouse gas|gases|co2|co₂|carbon|methane|blanket|atmosphere': [-52, -84], 'trapped|return|back|re.?radiat|held|reflect': [186, 0], 'infrared|heat|radiat|warm': [146, 10], 'surface|ground|earth|land|absorb': [-60, 130], 'factor|emission|burn|fossil': [-116, 140], 'ocean|sea': [200, 130] }],
 
   atmosphere: [420, 460, (p) => {
     const band = [[-226, -150, '#141b3c', '#1d2a5a'], [-150, -62, '#1d2a5a', '#2c4a8c'], [-62, 18, '#2c4a8c', '#4a7cc4'], [18, 108, '#4a7cc4', '#79b4e6'], [108, 226, '#79b4e6', '#d3edfb']];

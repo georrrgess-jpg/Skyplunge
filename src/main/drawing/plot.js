@@ -77,6 +77,20 @@ function reachOf(p) {
   return [0, 10];
 }
 
+/** Where the first two curves meet, but for the edges: that they begin together is plain to see. */
+function meets(p, xs, span) {
+  const out = [], lo = xs[0], hi = xs.at(-1), gap = (x) => { const u = p.curves[0].at(x), v = p.curves[1].at(x); return u === null || v === null ? null : u - v; };
+  if (p.curves.length !== 2) return out;
+  for (let i = 0; i < xs.length - 1 && out.length < 3; i++) {
+    let u = xs[i], w = xs[i + 1], gu = gap(u);
+    const gw = gap(w);
+    if (gu === null || gw === null || gu * gw > 0 || (gu === 0 && i)) continue;
+    for (let k = 0; k < 50; k++) { const m = (u + w) / 2, gm = gap(m); if (gm === null) break; if (gu * gm <= 0) w = m; else (u = m), (gu = gm); }
+    if (Math.min(u - lo, hi - u) >= span * 0.03 && !p.points.some((q) => Math.abs(q.x - u) < span / 60)) out.push(u);
+  }
+  return out;
+}
+
 function plot(scene, lines, { values = {}, still = false } = {}) {
   const t = scene.theme, p = readPlot(lines);
   if (!p) return false;
@@ -102,10 +116,11 @@ function plot(scene, lines, { values = {}, still = false } = {}) {
   let y0 = p.y?.lo ?? (all[0] < q1 - far * 4 ? q1 - far : all[0]), y1 = p.y?.hi ?? (all.at(-1) > q9 + far * 4 ? q9 + far : all.at(-1));
   if (p.y?.lo === undefined && y0 > 0 && y0 < y1 * 0.6) y0 = 0;
   if (p.y?.hi === undefined && y1 < 0 && y1 > y0 * 0.6) y1 = 0;
+  const met = meets(p, xs, span), ends = p.curves.length > 1 && !met.length && !p.points.length && !p.areas.length && !p.slopes.length;
   const marksY = ticks(y0, y1, 5), marksX = ticks(lo, hi, 8).filter((v) => v >= lo - span * 1e-6 && v <= hi + span * 1e-6), a = marksY[0], b = marksY.at(-1), stepY = marksY[1] - marksY[0], stepX = (marksX[1] ?? 1) - (marksX[0] ?? 0);
   const chips = p.curves.map((c) => ({ c, f: sum(scene, c.shown, 21, 360, t.word(c.hue)), name: c.label ? block(c.label, 200, 17, { weight: 700, lines: 1 }) : null })), chipH = Math.max(...chips.map((q) => q.f.h)) + 14, knobs = still ? [] : p.knobs, foot = (knobs.length ? 52 : 0) + (p.x?.name ? 24 : 0) + 37;
   if (chips.some((q) => q.f.cut)) return false;
-  const nameY = p.y?.name ? block(p.y.name, 340, 15.5, { weight: 640, lines: 1 }) : null, gut = Math.max(26, ...marksY.map((v) => widthOf(tidy(v, { compact: true, step: stepY }), 14.5, 560))) + 14, x0 = L + gut, x1 = R - 8, top = TOP + Math.max(chipH, nameY ? 26 : 0) + 6, base = B - foot, X = (v) => x0 + ((v - lo) / span) * (x1 - x0), Y = (v) => base - ((v - a) / (b - a)) * (base - top), kept = (v) => Math.max(top - 2, Math.min(base + 2, Y(v)));
+  const nameY = p.y?.name ? block(p.y.name, 340, 15.5, { weight: 640, lines: 1 }) : null, gut = Math.max(26, ...marksY.map((v) => widthOf(tidy(v, { compact: true, step: stepY }), 14.5, 560))) + 14, x0 = L + gut, x1 = R - 8 - (ends ? 14 + Math.max(...p.curves.map((c) => widthOf(say(c.at(hi) ?? 0), 16, 700))) : 0), top = TOP + Math.max(chipH, nameY ? 26 : 0) + 6, base = B - foot, X = (v) => x0 + ((v - lo) / span) * (x1 - x0), Y = (v) => base - ((v - a) / (b - a)) * (base - top), kept = (v) => Math.max(top - 2, Math.min(base + 2, Y(v)));
   if (base - top < 150) return false;
   const zero = a < 0 && b > 0 ? Y(0) : base, side = lo < 0 && hi > 0 ? X(0) : x0, paper = t.world === 'maths' || t.world === 'neutral' ? t.raised : t.mix(t.paper, t.raised, 0.9);
   scene.item('sheet', {}, [rect(L - 12, top - 10, wide + 24, base - top + 44 + (p.x?.name ? 22 : 0), 16, { fill: paper, stroke: t.line, sw: 1.3 })]);
@@ -154,18 +169,20 @@ function plot(scene, lines, { values = {}, still = false } = {}) {
     scene.item(`p:${i}`, { enter: 'pop' }, [circle(X(q.x), kept(v), 7.5, { fill: t.colour(c.hue), stroke: paper, sw: 3 })]);
     cap.push({ x: X(q.x), y: kept(v), hue: c.hue, big: q.said ? '' : `(${say(q.x)}, ${say(v)})`, said: q.said });
   }
-  // Where two curves meet.
-  if (p.curves.length === 2) {
-    let met = 0;
-    const gap = (x) => { const u = p.curves[0].at(x), v = p.curves[1].at(x); return u === null || v === null ? null : u - v; };
-    for (let i = 0; i < N && met < 3; i++) {
-      let [u, w] = [xs[i], xs[i + 1]], gu = gap(u), gw = gap(w);
-      if (gu === null || gw === null || gu * gw > 0 || (gu === 0 && i)) continue;
-      for (let k = 0; k < 50; k++) { const m = (u + w) / 2, gm = gap(m); if (gm === null) break; if (gu * gm <= 0) (w = m); else (u = m), (gu = gm); }
-      const v = p.curves[0].at(u);
-      if (v === null || v < a || v > b || p.points.some((q) => Math.abs(q.x - u) < span / 60)) continue;
-      scene.item(`p:x${met++}`, { enter: 'pop' }, [path(`M${n1(X(u))} ${n1(base)}V${n1(kept(v))}H${n1(x0)}`, { stroke: t.edge, sw: 1.6, dash: '2 6' }), circle(X(u), kept(v), 8.5, { fill: t.solid, stroke: paper, sw: 3 })]);
-      cap.push({ x: X(u), y: kept(v), hue: 0, big: `they meet at (${say(u)}, ${say(v)})`, said: '', ink: t.ink });
+  met.forEach((u, i) => {
+    const v = p.curves[0].at(u);
+    if (v === null || v < a || v > b) return;
+    scene.item(`p:x${i}`, { enter: 'pop' }, [path(`M${n1(X(u))} ${n1(base)}V${n1(kept(v))}H${n1(x0)}`, { stroke: t.edge, sw: 1.6, dash: '2 6' }), circle(X(u), kept(v), 8.5, { fill: t.solid, stroke: paper, sw: 3 })]);
+    cap.push({ x: X(u), y: kept(v), hue: 0, big: `they meet at (${say(u)}, ${say(v)})`, said: '', ink: t.ink });
+  });
+  // Curves that never meet are told apart by where they end up.
+  if (ends) {
+    const all = p.curves.map((c, i) => ({ c, i, v: c.at(hi) })).filter((q) => q.v !== null && q.v >= a && q.v <= b).sort((q, r) => r.v - q.v);
+    let low = -Infinity;
+    for (const { c, i, v } of all) {
+      const y = Math.max(low + 23, kept(v));
+      low = y;
+      scene.item(`p:e${i}`, { enter: 'pop' }, [circle(X(hi), kept(v), 7, { fill: t.colour(c.hue), stroke: paper, sw: 3 }), text(say(v), x1 + 14, y, 16, { a: 'start', b: 700, fill: t.word(c.hue) })]);
     }
   }
   // The words beside their points, off the curves and off each other.

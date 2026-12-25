@@ -170,6 +170,9 @@ function guessPic(label, world = 'neutral') {
       }
     }
   }
+  // "Frost in Brazil" is about frost.
+  const place = best === 'flag' && /^(.{3,}?) (?:in|from|of|over|across) /i.exec(label);
+  if (place) best = guessPic(place[1], world) || best;
   if (seen.size > 2000) seen.clear();
   seen.set(id, best);
   return best;

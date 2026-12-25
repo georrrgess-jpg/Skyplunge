@@ -160,7 +160,7 @@ class Story {
       if (s.lines.length) return;
       throw new Error('');
     }
-    const made = bare(s.kind, scene.theme, s.lines, options), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
+    const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
     const dx = (W - made.w * k) / 2, dy = TOP + pad + (room.h - made.h * k) / 2;
     if (sheeted) {
       const t = scene.theme, w = Math.min(W - EDGE * 2, made.w * k + pad * 2 + 16), h = made.h * k + pad * 2;
