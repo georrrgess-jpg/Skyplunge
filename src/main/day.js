@@ -5,6 +5,7 @@
 // Something that waits: { id, icon, title, sub, acts: [{ label, main?, go: page | call: [page, handler, data] | say: words, done: what to say then }] }
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const MOST_NEEDS = 4;
+const PASSES = /try again (?:later|in a)|internet connection|(?:is|are) closed|ended the connection|stopped by itself|did not answer/i; // a hiccup is nothing for them to do
 const short = (s, n = 70) => ((s = String(s || '').replace(/\s+/g, ' ').trim()), s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const list = (v) => (Array.isArray(v) ? v : []);
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -35,7 +36,7 @@ function needs(s, now = Date.now()) {
   const failed = list(past).filter((p) => p.state === 'failed' && now - p.over < DAY);
   if (failed.length) put({ id: `failed-${failed[0].id}`, icon: 'flow', title: failed.length === 1 ? short(failed[0].title) : `${failed.length} jobs did not work out`, sub: failed.length === 1 ? sentence(failed[0].line || 'It did not work out') : 'They are in the Workshop, each with what was in the way.', acts: [failed.length === 1 && { label: 'Try again', main: true, call: ['crew', 'again', failed[0].id], done: 'I’m on it again.' }, { label: 'Have a look', go: 'crew' }].filter(Boolean) });
 
-  const c = s.connections, away = [...list(c?.mail), ...list(c?.calendar), ...list(c?.apps)].filter((a) => a.trouble);
+  const c = s.connections, away = [...list(c?.mail), ...list(c?.calendar), ...list(c?.apps)].filter((a) => a.trouble && !PASSES.test(a.trouble));
   if (away.length) put({ id: `link-${away[0].id}`, icon: 'plug', title: `I can’t get into ${away.length === 1 ? short(away[0].name, 40) : `${away.length} of your accounts`}`, sub: sentence(away[0].trouble), acts: [{ label: 'Set it right', main: true, go: 'connections' }] });
 
   const due = list(s.study?.decks).reduce((n, d) => n + (d.all || 0), 0);

@@ -52,6 +52,7 @@ test('an account that shut him out, cards that are due and a task that was misse
   assert.deepStrictEqual(got.map((x) => x.id), ['task-t', 'link-m', 'study']);
   assert.match(got[2].title, /^12 cards are due/);
   assert.match(got[2].sub, /Biology, exam on Saturday/);
+  for (const trouble of ['Gmail did not answer in time. Try again in a moment.', 'I could not reach Gmail. Check your internet connection and try again.']) assert.deepStrictEqual(needs({ ...all, connections: { mail: [{ id: 'm', name: 'Work mail', trouble }] } }, now), [], 'a hiccup is nothing for them to do');
   const many = needs({ ...s, hasKey: false, crew: { ask: { id: 1, question: 'Go on?' }, past: [{ id: 'p', state: 'failed', title: 'x', over: now }] } }, now);
   assert.deepStrictEqual([many.length, many.at(-1).more], [4, 2], 'and the last one says how many more there are');
 });
