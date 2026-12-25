@@ -502,8 +502,8 @@ test('what those sentences are, and what they are not', () => {
   assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
   // The "and" that closes a list parts the last two cells when one of them is a figure.
   const { cellsOf } = require('../src/main/office/wishes'), { looksOf } = require('../src/main/office/looks');
-  assert.deepEqual(['Tea, 4 and 2.50', 'Tea, €3.50 and 12/05/2026', 'Salt and Pepper, 3', 'Bread, Salt and Pepper', 'Tea, 3,50', '1,200.50, Rent', 'Tea; 4; 2.50'].map(cellsOf),
-    [['Tea', '4', '2.50'], ['Tea', '€3.50', '12/05/2026'], ['Salt and Pepper', '3'], ['Bread', 'Salt and Pepper'], ['Tea', '3,50'], ['1,200.50', 'Rent'], ['Tea', '4', '2.50']]);
+  assert.deepEqual(['Tea, 4 and 2.50', 'Tea, €3.50 and 12/05/2026', 'Salt and Pepper, 3', 'Bread, Salt and Pepper', 'Tea, 3,50', '1,200.50, Rent', 'Tea; 4; 2.50', 'Ann, ages 4 and 5', 'Anna, 3 and a half'].map(cellsOf),
+    [['Tea', '4', '2.50'], ['Tea', '€3.50', '12/05/2026'], ['Salt and Pepper', '3'], ['Bread', 'Salt and Pepper'], ['Tea', '3,50'], ['1,200.50', 'Rent'], ['Tea', '4', '2.50'], ['Ann', 'ages 4 and 5'], ['Anna', '3 and a half']]);
   assert.deepEqual(wishOf('add a row with Tea, 4 and 2.50', 'excel').args.values, ['Tea', '4', '2.50']);
   // "underlined" is a look of its own, and "not underlined" and "unbold" take one away.
   assert.deepEqual(looksOf('italic, underlined', 'word'), { looks: { 'Font.Italic': true, 'Font.Underline': 1 }, unknown: [] });
