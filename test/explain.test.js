@@ -432,3 +432,17 @@ test('a line that leaves below a picture keeps clear of the name that stands the
   }
   assert.ok(seen > 0, 'a line goes down from a name');
 });
+
+test('words on the lines of a chain of four or five can be read from afar', () => {
+  const wishes = [
+    ['How banks lend money', '# Where it goes', 'You @person -> Bank: deposit', 'Bank -> Business: loan', 'Business -> Workers: wages', 'Workers -> Shops: spending'],
+    ['How a crash is found', '# The way', 'Crash sensor -> Control unit: a strong signal', 'Control unit -> Gas generator: current for the igniter', 'Gas generator -> Airbag: hot nitrogen', 'Airbag -> Driver: a soft landing'],
+  ];
+  for (const [title, ...lines] of wishes) {
+    const s = new Story(title);
+    [...lines, 'say So it goes.'].forEach((l) => s.add(l));
+    const words = s.frame(0, {}).scene.items.filter((i) => /^l:/.test(i.id));
+    assert.ok(words.length >= 4, title);
+    for (const w of words) assert.ok(14.5 * (w.k || 1) >= 12, `${title}: ${(14.5 * (w.k || 1)).toFixed(1)} px`); // 10.4 when all stood in one long row
+  }
+});
