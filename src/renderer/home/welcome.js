@@ -8,8 +8,8 @@ const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush',
 const BARS = 28;
 const tinted = (area, el) => ((el.dataset.area = area), el);
 
-export async function mount(el, { call, on, ui }) {
-  const { h, icon, row, say, toggle, seg, keys } = ui;
+export async function mount(el, { call, on, ui, go: visit }) {
+  const { h, icon, row, say, toggle, seg, keys } = ui, tried = new Set();
   const set = (name, data) => window.bobApi.invoke(`settings:${name}`, data);
   let s = await set('get'), at = 0, quiet = () => {};
   const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { accent: s.accent, size: 300, body: 0.7 });
@@ -49,8 +49,9 @@ export async function mount(el, { call, on, ui }) {
       body: [tinted('files', h('div', { class: 'card' }, h('ol', { class: 'steps-in' },
         h('li', {}, h('span', {}, 'Put a little credit on an OpenAI account', h('small', {}, 'The smallest amount goes a long way. A ChatGPT plan does not count here.')), out('Add credit', 'creditPage')),
         h('li', {}, h('span', {}, 'Make a key there and copy it', h('small', {}, 'OpenAI shows it only once.')), out('Get a key', 'keysPage')),
-        h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note],
-      next: 'Next', ready: () => s.hasKey, first: known ? box : null,
+        h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note,
+        h('p', { class: 'note after' }, h('button', { type: 'button', class: 'link easier', onclick: () => visit('settings', 's-easier') }, 'Make me easier to see, read or use'))],
+      next: 'Next', ready: () => s.hasKey, waits: 'First I need a key', first: known ? box : null, wants: () => box.focus(),
     };
   };
 
@@ -69,30 +70,51 @@ export async function mount(el, { call, on, ui }) {
           s.wakeWord = v;
           if (v) cheer();
         })] })),
-        tinted('web', row({ mark: icon(...ICONS.keys), title: 'Or with the keyboard', sub: 'From any program. Once more, and I rest.', acts: [keys(s.shortcut)] })),
-        tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })),
+        tinted('web', row({ mark: icon(...ICONS.keys), title: 'Or with the keyboard', sub: h('span', {}, 'From any program. Press ', keys('Esc+Esc'), ' to stop me at once.'), acts: [keys(s.shortcut)] })),
         tinted('connections', row({ mark: icon(...ICONS.sound), title: 'How I answer', sub: 'My natural voice is an AI voice, about 2¢ a minute.', acts: [seg('How Bob answers', [['natural', 'Natural'], ['windows', 'Windows'], ['off', 'Text']], s.voice, (v) => ((s.voice = v), set('set', { voice: v })))] })))],
       next: 'Next',
     };
   };
 
-  const tryOut = () => ({
-    title: 'Now try me',
-    text: 'Click one of these and watch me do it.',
-    body: [h('div', { class: 'says' }, ...FIRST.map(([mark, text, area]) => tinted(area, say(icon(...ICONS[mark]), text, () => call('run', text))))),
-      h('p', { class: 'note after' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am not perfect, so look over what I do when it matters.')],
-    next: 'Show me around', last: true,
-  });
+  const tryOut = () => {
+    const said = h('p', { class: 'note after', role: 'status' }), way = [...FIRST].map(([mark, text, area]) => {
+      const b = tinted(area, say(icon(...ICONS[mark]), text, () => ((said.className = 'note after'), said.replaceChildren('One moment'), call('run', text).then((r) => r?.taken || said.replaceChildren(), () => said.replaceChildren('That did not reach me. Try it once more.')))));
+      b.classList.toggle('done', tried.has(text));
+      b.dataset.says = text;
+      return b;
+    });
+    told = (t) => {
+      if (!t.failed) tried.add(t.tried);
+      way.find((b) => b.dataset.says === t.tried)?.classList.toggle('done', !t.failed);
+      said.className = `note after ${t.failed ? 'bad' : 'good'}`;
+      said.replaceChildren(...(t.failed ? [t.text || 'That did not work. Try another one.'] : [t.text && h('span', { class: 'answer' }, t.text), 'That worked. Try another, or have a look around.'].filter(Boolean)));
+      if (!t.failed) cheer();
+    };
+    return {
+      title: 'Now try me',
+      text: 'Press one of these, or say it.',
+      body: [h('div', { class: 'says' }, ...way), said,
+        h('p', { class: 'note' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am not perfect, so look over what I do when it matters.')],
+      next: 'Open my window', last: true,
+    };
+  };
 
   // --- the frame around them ---
   const STEPS = [key, talking, tryOut];
   const way = h('div', { class: 'way', role: 'img' }, ...STEPS.map(() => h('i'))), inner = h('div', { class: 'stepIn' });
-  const back = h('button', { class: 'btn quiet big', onclick: () => (at ? go(at - 1) : call('done')) }, 'Back'), next = h('button', { class: 'btn main big', onclick: () => (at === STEPS.length - 1 ? call('done') : go(at + 1)) });
-  let step;
-  const onward = () => ((next.disabled = !(step.ready?.() ?? true)), (back.hidden = !at && s.hasKey));
+  const back = h('button', { class: 'btn quiet big', onclick: () => (at ? go(at - 1) : call('done')) }, 'Back'), next = h('button', { class: 'btn main big', onclick: () => (!(step.ready?.() ?? true) ? step.wants() : at === STEPS.length - 1 ? call('done') : go(at + 1)) });
+  let step, told = () => {};
+  on((t) => t.tried && told(t));
+  /** The button that leads on is always in the same place. While something is missing it says what, and a press leads there. */
+  const onward = () => {
+    const free = step.ready?.() ?? true;
+    next.textContent = free ? step.next : step.waits;
+    next.classList.toggle('main', free);
+    back.hidden = !at && s.hasKey;
+  };
   function go(i) {
     quiet();
-    quiet = () => {};
+    quiet = told = () => {};
     bob.level = 0;
     at = i;
     step = STEPS[i]();
@@ -102,9 +124,6 @@ export async function mount(el, { call, on, ui }) {
     [...way.children].forEach((x, n) => x.classList.toggle('on', n <= i));
     way.setAttribute('aria-label', `Step ${i + 1} of ${STEPS.length}`);
     back.textContent = i ? 'Back' : 'Look around first'; // what he can do without a key stands on the start page, and that he needs one
-    back.hidden = !i && s.hasKey;
-    next.textContent = step.next;
-    next.classList.toggle('main', !step.last);
     onward();
     (step.first || fresh.firstChild).focus({ preventScroll: true });
   }

@@ -174,7 +174,7 @@ test('with every part of him listening, the wishes come here', async (t) => {
   assert.ok(b.opened?.includes?.('settings#s-easier') ?? true);
 });
 
-test('“Easier to use” in the settings is in groups, each short enough to take in, and every row is explained', () => {
+test('“Accessibility” in the settings is in groups, each short enough to take in, and every row is explained', () => {
   const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/settings-easier.js'), 'utf8');
   const groups = js.slice(js.indexOf('const PARTS'), js.indexOf('const KEYED')).split(/\n  \['/).slice(1).map((g) => [/^[^']+/.exec(g)[0], g.split('\n').filter((l) => /^    \{ (?:k|act): /.test(l))]);
   assert.ok(groups.length >= 5);

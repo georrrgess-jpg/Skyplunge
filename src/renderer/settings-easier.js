@@ -1,4 +1,4 @@
-// "Easier to use" in the settings: everything that makes him easier to see, hear, speak to and handle, each with a sample
+// "Accessibility" in the settings: everything that makes him easier to see, hear, speak to and handle, each with a sample
 // that shows at once what it does. settings.js puts it behind "Look". What each of them is stands in main/ease.js.
 import { arrows, icon, toast } from './home/kit.js';
 import { ICONS } from './icons.js';
@@ -49,8 +49,8 @@ const el = (tag, set = {}, ...kids) => {
   return e;
 };
 
-/** @param section where it goes  @param how { get(): the settings, set(patch), ask(name, data): the main process } @returns { show } */
-export function easier(section, { get, set, ask }) {
+/** @param section where it goes  @param how { get(): the settings, set(patch), ask(name, data): the main process, keysAt: where the keys that can be chosen go } @returns { show } */
+export function easier(section, { get, set, ask, keysAt = null }) {
   const shows = [];
   let about = { windows: 100, keys: {}, deeds: {}, refused: {}, reader: false };
 
@@ -137,8 +137,8 @@ export function easier(section, { get, set, ask }) {
     ...PARTS.map(([title, sign, id, rows]) => {
       const h = el('h3', { id: `easier-${id}` }, icon(...ICONS[sign]), title);
       return el('div', { className: 'card ez', role: 'group', 'aria-labelledby': h.id }, h, id === 'reader' ? reader : null, SAMPLES[id]?.() || null, ...rows.map(row));
-    }),
-    el('div', { className: 'card ez', role: 'group', 'aria-labelledby': 'easier-keys', 'data-find': 'shortcuts keyboard hotkey keys' }, el('h3', { id: 'easier-keys' }, icon(...ICONS.keyboard), 'Keys that work everywhere'), keyList));
+    }));
+  (keysAt || section).append(el('div', { className: 'card ez', role: 'group', 'aria-labelledby': 'easier-keys', 'data-find': 'shortcuts keyboard hotkey keys' }, el('h3', { id: 'easier-keys' }, icon(...ICONS.keyboard), 'Keys that work everywhere'), keyList));
 
   function show(s = get()) {
     for (const fn of shows) fn(s);

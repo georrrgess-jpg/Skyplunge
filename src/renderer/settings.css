@@ -7,22 +7,27 @@
 #find { height: 44px; border-radius: var(--r-2); }
 #settings ::-webkit-search-cancel-button { filter: grayscale(1); }
 #jump { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px 0 0; }
-#jump a { padding: 5px 11px; border-radius: var(--r-2); font-size: var(--t-2); font-weight: var(--w-2); line-height: 20px; color: var(--dust); text-decoration: none; cursor: pointer; transition: background 0.12s, color 0.12s; }
+#jump a { padding: 5px 11px; border-radius: var(--r-2); font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh); color: var(--dust); text-decoration: none; cursor: pointer; transition: background 0.12s, color 0.12s; }
 #jump a:hover { background: var(--fill); color: var(--cream); }
-#jump a[aria-current] { color: var(--cream); background: var(--fill-3); }
+#jump a { position: relative; display: flex; align-items: center; gap: 10px; min-height: max(30px, var(--hit)); }
+#jump a[hidden] { display: none; }
+#jump a svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#jump a[aria-current] { color: var(--cream); }
+#jump a[aria-current] svg { color: var(--tint); }
 #jump a:active { background: var(--fill-3); }
-#none { margin: 14px 8px 6px; }
+#none, #found { margin: 10px 8px 6px; }
+#found:empty { display: none; }
 #settings section { margin-bottom: 40px; scroll-margin-top: 116px; }
-#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: 22px; margin: 0 2px 14px; display: grid; grid-template-columns: 38px 1fr; align-items: center; column-gap: 12px; }
+#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); margin: 0 2px 14px; display: grid; grid-template-columns: 38px 1fr; align-items: center; column-gap: 12px; }
 #settings section > h2:has(+ .lead) { margin-bottom: -4px; align-items: start; }
 #settings section > h2 svg { width: 38px; height: 38px; padding: 9px; border-radius: var(--r-2); background: linear-gradient(180deg, color-mix(in srgb, var(--area) 20%, transparent), color-mix(in srgb, var(--area) 11%, transparent)); color: var(--area); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.lead { position: relative; margin: -14px 2px 14px 52px; font-size: var(--t-2); line-height: 19px; color: var(--dust); text-wrap: pretty; }
+.lead { position: relative; margin: -14px 2px 14px 52px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
 .line b { font-weight: inherit; }
 .pair { display: flex; gap: 8px; flex: none; }
 
 .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; padding: 13px 0; font-weight: var(--w-2); letter-spacing: -0.006em; }
 .line + .line, .line + .stack, #wakeTry + .line, .stage + .line, .themes + .later { border-top: 1px solid var(--line); }
-.line small, .stack small { display: block; max-width: 56ch; margin-top: 2px; font-size: var(--t-2); line-height: 19px; font-weight: var(--w); letter-spacing: 0; color: var(--dust); text-wrap: pretty; }
+.line small, .stack small { display: block; max-width: 56ch; margin-top: 2px; font-size: var(--t-2); line-height: var(--lh); font-weight: var(--w); letter-spacing: 0; color: var(--dust); text-wrap: pretty; }
 .line > .input { width: 220px; flex: none; }
 .line > .btn { min-width: 120px; }
 .stack { display: block; padding: 17px 0 18px; font-weight: var(--w-2); }
@@ -33,7 +38,7 @@
 .field .btn { height: 40px; }
 #keyNote { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 12px 0 16px; }
 .aside { display: flex; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
-.aside:has(kbd) { display: block; line-height: 26px; }
+.aside:has(kbd) { display: block; line-height: var(--lh); }
 .aside svg { width: 18px; height: 18px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 .money { display: flex; align-items: center; gap: 8px; flex: none; color: var(--dust); }
@@ -65,8 +70,34 @@ input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring)
 .inks button:hover { scale: 1.1; }
 .inks button[aria-pressed='true'] { outline: 2px solid var(--cream); outline-offset: 2px; }
 
+/* What is not as usual wears a dot, and goes back with one press */
+.changed > span:first-child { position: relative; }
+.changed > span:first-child::before { content: ''; position: absolute; left: -13px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--tint); }
+.usual { display: inline-block; margin-top: 4px; font-size: var(--t-2); font-weight: var(--w-2); }
+#settings h3 { margin: 24px 2px 10px; font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh); color: var(--cream); }
+#settings h2 + .lead + h3 { margin-top: 0; }
+#settings .key-sheet h3 { margin: 0 0 2px; font-size: var(--t-2); color: var(--dust); }
+#settings .key-sheet { font-weight: var(--w); letter-spacing: 0; }
+#settings .key-sheet section { margin-bottom: 16px; scroll-margin: 0; }
+#shortcut { min-width: 150px; }
+#shortcut.takes { box-shadow: inset 0 0 0 2px var(--tint); }
+small.bad { color: var(--coral); }
+
+/* From here on there is room for the sections beside what is in them, and they stay in sight. */
+@media (min-width: 1080px) {
+  [data-page='settings'] #page > div { max-width: 960px; }
+  #settings { display: grid; grid-template-columns: 184px minmax(0, 1fr); column-gap: 32px; }
+  #settings:has(> .page-head) { align-content: start; }
+  #settings > .page-head { grid-column: 1 / -1; margin-bottom: 28px; }
+  #settings > .tools { grid-area: 2 / 1 / span 30; align-self: start; top: 0; margin: 0 0 0 -10px; padding: 0; background: none; box-shadow: none; }
+  #settings > section { grid-column: 2; min-width: 0; scroll-margin-top: 24px; }
+  #jump { flex-direction: column; margin-top: 12px; }
+}
+
 /* Only what was looked for */
-.finding #settings section:not(:has(.hit)), .finding .miss, .finding #jump { display: none !important; }
+.finding #settings h3 ~ .card { margin-top: 12px; }
+.finding #settings > section:not(:has(.hit)), .finding .miss, .finding #settings h3:not(.key-sheet h3) { display: none !important; }
+@media (max-width: 1079px) { .finding #jump { display: none; } }
 .finding .line, .finding .stack, .finding .later { border-top-color: transparent !important; }
 
 @media (max-width: 860px) {
@@ -76,6 +107,7 @@ input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring)
   #jump { flex-wrap: nowrap; overflow-x: auto; }
   #jump::-webkit-scrollbar { display: none; }
   #jump a { flex: none; }
+  #jump a svg { display: none; }
   .line { flex-wrap: wrap; gap: 8px 24px; }
   .line > span:first-child { flex: 1 1 260px; }
   .line > .seg { max-width: 100%; }
@@ -83,4 +115,8 @@ input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring)
 @media (max-width: 620px) {
   .themes { grid-template-columns: repeat(3, 1fr); }
   .inks { flex-wrap: wrap; }
+}
+@media (max-height: 520px) and (max-width: 1079px) {
+  .tools { position: static; }
+  #settings section { scroll-margin-top: 24px; }
 }

@@ -1,4 +1,4 @@
-// Two ways to "Easier to use" that nobody has to look for: a few choices on the welcome, before anything else has to be read
+// Two ways to "Accessibility" that nobody has to look for: a few choices on the welcome, before anything else has to be read
 // or pressed, and the same words in Ctrl K. All of them stand in the settings, see ../settings-easier.js.
 import { calm } from '../ease.js';
 
@@ -13,12 +13,12 @@ const FEW = [
 ];
 /** A line that opens into five switches. @param s the settings, kept up to date here */
 export function easierHere(h, s) {
-  const list = h('div', { class: 'ez-few', id: 'ezFew', role: 'group', 'aria-label': 'Easier to use', hidden: true }, ...FEW.map(([text, on, off, is]) => {
+  const list = h('div', { class: 'ez-few', id: 'ezFew', role: 'group', 'aria-label': 'Accessibility', hidden: true }, ...FEW.map(([text, on, off, is]) => {
     const box = h('input', { type: 'checkbox', class: 'switch' });
     box.checked = !!is(s);
     box.onchange = () => { const patch = box.checked ? on : off; Object.assign(s, patch); set(patch).catch(() => (box.checked = !box.checked)); };
     return h('label', {}, h('span', {}, text), box);
-  }), h('p', { class: 'note' }, 'There is more under “Easier to use” in the settings.'));
+  }), h('p', { class: 'note' }, 'There is more in the settings, under Accessibility.'));
   const open = h('button', { type: 'button', class: 'btn quiet ez-open', 'aria-expanded': 'false', 'aria-controls': 'ezFew', onclick: () => {
     list.hidden = !list.hidden;
     open.setAttribute('aria-expanded', String(!list.hidden));
@@ -29,10 +29,8 @@ export function easierHere(h, s) {
 
 /** What Ctrl K finds. @param go opens a page at a place in it */
 export const easierActs = (go, attempt) => [
-  { icon: 'ease', text: 'Easier to use', words: 'accessibility ease of access disability', note: 'In the settings', pick: () => go('settings', 's-easier') },
-  { icon: 'ease', text: 'Bigger text', words: 'larger font size zoom low vision see', pick: () => attempt(() => set({ textSize: 150 })) },
-  { icon: 'ease', text: 'High contrast', words: 'low vision see colours', pick: () => attempt(() => set({ contrast: 'high' })) },
+  { icon: 'ease', text: 'Accessibility', words: 'easier to use ease of access disability', kind: 'In the settings', does: 'Open it', goes: true, pick: () => go('settings', 's-easier') },
   { icon: 'ease', text: 'Captions on', words: 'subtitles deaf hearing', pick: () => attempt(() => set({ captions: 'his' })) },
   { icon: 'ease', text: 'Captions off', words: 'subtitles', pick: () => attempt(() => set({ captions: 'off' })) },
-  { icon: 'keyboard', text: 'Keys that work everywhere', words: 'shortcuts hotkeys keyboard', note: 'In the settings', pick: () => go('settings', 'easier-keys') },
+  { icon: 'keyboard', text: 'Keys that work everywhere', words: 'shortcuts hotkeys keyboard', kind: 'In the settings', does: 'Open it', goes: true, pick: () => go('settings', 'easier-keys') },
 ];

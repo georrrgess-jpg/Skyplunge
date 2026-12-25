@@ -1,4 +1,4 @@
-/* "Easier to use" in the settings; see settings-easier.js */
+/* "Accessibility" in the settings; see settings-easier.js */
 .ez + .ez { margin-top: var(--gap-3); }
 .ez h3 { display: flex; align-items: center; gap: var(--gap-2); margin: 0; padding: var(--gap-3) 0 var(--gap-1); font-size: var(--t-3); font-weight: var(--w-3); }
 .ez h3 svg { width: 20px; height: 20px; fill: none; stroke: var(--area, currentColor); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
