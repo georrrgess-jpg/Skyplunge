@@ -80,7 +80,7 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
   const ask = /^(?:just |only )?(?:ask|give) me (?:only |just )?(.+)$/i.exec(t), asked = ask && (PICK.exec(ask[1]) || COUNT.exec(ask[1]));
   // Without a word about cards it is theirs only when they have some.
   if (asked) return asked.length > 3 ? { act: 'quiz', ...what(asked[3]), pick: asked[2] ? 'easy' : 'hard', sure: true, held: true } : { act: 'quiz', ...what(asked[2]), most: Number(asked[1]) || NUMBERS[asked[1].toLowerCase()] || 10, sure: true, held: true };
-  const quiz = QUIZ.exec(t);
+  const quiz = QUIZ.exec(t.replace(/(.) (?:together )?with me$/i, '$1')); // "go over my notes with me"
   if (quiz) {
     const said = quiz.slice(1).filter(Boolean).join(' ');
     const pick = PICK.exec(said), n = COUNT.exec(said);

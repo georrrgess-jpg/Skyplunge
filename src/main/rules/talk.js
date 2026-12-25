@@ -23,6 +23,7 @@ const EITHER = new RegExp(`^(?:make|change|set|let|have) ${RULE}(?: so (?:that )
 // "When an invoice lands in Downloads, rename it": a wish for a rule, which only the model can put into a line. Without a
 // word here the quick lane would take "my sheet" and "invoice" for a question about their papers.
 const LANDS = '\\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded|added)|(?:is|are) (?:saved|downloaded|added)|(?:is|are) (?:a )?new|appears?|shows? up|turns? up|i (?:download|save|get|receive|open|close|start|quit)|(?:opens?|closes?|starts?)(?=,))\\b';
+const THEIRS = /\brules? (?:in|for|of) (?:my |the )?(?:outlook|gmail|thunderbird|excel|e-?mails?|mails?|inbox)\b/i; // those have rules of their own
 const MAKES = new RegExp(`^(?:from now on,? )?(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once|if) (?!(?:did|do|does|is|are|was|were|will|would|can|could|should|i (?:say|ask|tell))\\b)[^?]{0,120}?${LANDS}[^?]{0,120}?, (?:then )?(?:please )?(?!(?:did|do|does|what|who|where|how|why|is|are|will|can) )\\p{L}[^?]*$`
   + '|^(?:from now on,? )?(?:when(?:ever)?|every ?time|any ?time) there(?:\'s| is) (?:a |any )?new [^?]{3,100}?,? (?:then )?(?:move|put|file|copy|rename|sort|open|tell|add|save|send) [^?]{2,}$'
   + '|^(?:from now on,? )?(?:automatically |always )?(?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any) (?:new )?[^?]{3,80}?(?: from now on| automatically| by yourself| as (?:it|they) (?:comes?|arrives?|lands?)(?: in)?)$|^(?:from now on,? )automatically (?:move|put|file|copy|rename|sort|save|add) [^?]{4,120}$|^from now on,? (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new) [^?]{4,120}$|^automatically (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new|my) [^?]{4,120}$'
@@ -114,7 +115,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
       const it = !running && !wasAsked && !practice && recent();
       const patch = it && !understand(text) && amend(t, it);
       if (patch) return does(() => change(it, patch));
-      if (work && !running && !wasAsked && !practice && MAKES.test(t)) return { care: 'soon', run: async () => (work(text), true) };
+      if (work && !running && !wasAsked && !practice && MAKES.test(t) && !THEIRS.test(t)) return { care: 'soon', run: async () => (work(text), true) };
       const got = understand(text);
       if (!got) return null;
       const { act, name, all } = got;
