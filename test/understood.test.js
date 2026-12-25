@@ -235,6 +235,16 @@ test('what he is asked about himself is answered from how he is set, not made up
   assert.equal(b.requests.length, 0);
 });
 
+test('how loud it is, whether the alarm is set, and his own window', async (t) => {
+  const pc = { getVolume: () => ({ level: 35, muted: false }) };
+  const { lines, b } = await said(t, ['what’s the volume', 'set an alarm for 7', 'is my alarm set', 'when is my alarm', 'what time is it', 'and the date', 'open your settings', 'show me your window'], { pc });
+  assert.equal(lines[0], 'The volume is at 35%.');
+  for (const n of [2, 3]) assert.match(lines[n], /^Your alarm is set for \w+ at 7.AM\.$/);
+  assert.match(lines[5], /^It’s \w+, \w+ \d+\.$/);
+  assert.deepEqual(b.opened.slice(-2), ['settings', 'start']);
+  assert.equal(b.requests.length, 0);
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;

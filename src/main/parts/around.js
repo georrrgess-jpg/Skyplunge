@@ -81,6 +81,11 @@ module.exports = (ctx) => {
     return { answer: `The sound is on, at ${is.level}%, so it is probably going to another speaker or headset. Should I open the sound settings?` };
   }
 
+  function volume() {
+    const is = pc.getVolume?.();
+    return is ? { answer: is.muted ? `The sound is off. When it’s on, the volume is ${is.level}%.` : `The volume is at ${is.level}%.` } : null;
+  }
+
   function slip() {
     agent.offered = { question: 'Should I press undo?', request: 'undo that', at: Date.now() };
     return { answer: 'That can usually be taken back. Should I press undo in the program you were in?' };
@@ -114,6 +119,8 @@ module.exports = (ctx) => {
       if (kind === 'hears') return does(() => ({ answer: 'Yes, I hear you. What can I do for you?' }));
       if (kind === 'privacy') return does(privacy);
       if (kind === 'silent') return does(silent);
+      if (kind === 'volume') return does(volume);
+      if (kind === 'window') return does(() => (ctx.home.open(/window$/i.test(flat(text)) ? 'start' : 'settings'), { answer: 'Here it is.', voice: '' }));
       if (kind === 'slip') return does(slip);
       if (kind === 'noalarm') return ctx.parts.tasks?.inside?.list.open().some((t) => /alarm|wake/i.test(t.title)) ? null : does(() => ({ answer: 'No alarm is set.' }));
       if (asking()) return null;

@@ -116,6 +116,8 @@ const USUAL = [
   // time and tasks
   [/^(?:put |stick |give me |set )?(.{2,30}? (?:seconds?|minutes?|mins?|hours?)) on the (?:clock|timer)$/i, (m) => `set a timer for ${m[1]}`],
   [/^(?:(?:set|start|put on) )?(?:an? )?timer for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+) (minutes?|mins?|hours?),? and (?:one|another|another one|a timer) for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+?)(?: (?:minutes?|mins?|hours?))?$/i, (m) => `set a ${m[2]} minute timer for the ${m[1]} and a ${m[5]} minute timer for the ${m[4]}`.replace(/minute/g, /hour/i.test(m[3]) ? 'hour' : 'minute')],
+  [/^and (?:what(?:'s| is) )?the (date|time)$/i, (m) => `what's the ${m[1]}`],
+  [/^(?:is (?:my|the|an|any) alarm|do i have (?:an|any) alarms?|have i got (?:an|any) alarms?|(?:when|what time)(?:'s| is) (?:my|the) (?:next )?alarm)(?: (?:set|on))?(?: (?:for|to go off))?$/i, () => 'what are my alarms'],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
   [/^(?:i(?:'ve| have)? (?:need|got|have) to|i must|i should) remember to (.+)$/i, (m) => `remind me to ${m[1]}`],
   [/^(?:put|write|note|jot) down that i (?:need|have|should|must|ought)(?: to)? (.+)$/i, (m) => `add ${m[1]} to my to-do list`],
