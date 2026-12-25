@@ -122,6 +122,19 @@ Five things they are good for, each started with a sentence:
 | "Let's cook" | Ingredients, steps to tick by voice, and a timer for each pot |
 | "Wrap up my day" | What you got done. What is left over is tomorrow's list |
 
+### Easier to see, hear and use
+
+Everything here stands in Settings, Accessibility, and on the first page of the introduction. Most of it can be said as well.
+
+- **See:** text up to twice as large, high contrast, letters that are easier to read, less movement, windows that nothing shines through. He follows what Windows is set to until you choose something else.
+- **Hear:** captions of what he says, or of what you say as well, in a strip of their own: size, place and colours are up to you. F6 goes into them from his bar, and they can be copied. A light round the screen can stand for each sound.
+- **Speak:** "speak slower", "say that again", "spell that", "wait longer for me", or all the time you want until you say "that's all".
+- **Press things by voice:** "show numbers" puts a number on everything that can be pressed, "show the grid" reaches any place on the screen. During a guide, "next", "back" and "stop" do, too.
+- **Keys:** Ctrl+Alt+B goes to his bar from anywhere, Ctrl+/ in his window lists all shortcuts, and the ones that work everywhere can be changed.
+- **With a screen reader or Magnifier:** he asks once how he and the reader share the talking. "Show yourself in Magnifier" lets you see his windows there.
+
+This was tested by measuring and with simulated settings, not yet by people who rely on a screen reader.
+
 ### Scores and music
 
 - **Scores:** "What's the score?", "did we win?", "when do they play next?" He asks once which team is yours and keeps it on the Memory page, where you can remove it. "Keep the score on screen" and "tell me when the game ends" work too. Exchange rates, headlines and sunset are as quick.
