@@ -18,9 +18,9 @@ const RISKY_ABROAD = new RegExp(`^(?:${[
 const RISKY_FAR = /送信|削除|購入|支払|注文|发送|發送|删除|刪除|购买|購買|付款|삭제|보내기|구매|결제/; // what is done stands at the end there
 const HARMLESS_ABROAD = /filter|sortier|\btri(?:er)?\b|ordenar|ordina per|cookies?/i;
 
-// Words that make a match above harmless.
+// Words that make a match above harmless. "New post" only opens an empty one, but "Publish new post" sends it out, so a word before it keeps the question.
 const HARMLESS_LABEL =
-  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|send (?:to back|backward)|new post|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel|don'?t|do not)\b/i;
+  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|send (?:to back|backward)(?! [a-z])|(?:(?:create|write|add|start|compose|make) (?:a )?|(?<![a-z] ))new post|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel|don'?t|do not)\b/i;
 
 const CHAT_WINDOW =
   /\b(whatsapp|discord|slack|teams|messenger|telegram|signal|instagram|messages|imessage|google chat|snapchat|wechat|linkedin messaging|x \/ messages|direct messages)\b/i;
