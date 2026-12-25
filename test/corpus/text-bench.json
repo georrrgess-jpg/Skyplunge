@@ -41,7 +41,14 @@
     ["Give this sentence a bit of rhythm", "change"], ["Rephrase this without sounding rude", "change"], ["Make this sentence less passive", "change"], ["Make this work as a voicemail", "change"], ["Edit this for clarity", "change"],
     ["Fix the punctuation in this quote", "change"], ["Get this into proper German", "change"], ["Make this read like a news article", "change"], ["Take the emotion out of this", "change"], ["Tidy this paragraph up", "change"],
     ["What is this paragraph about?", "ask"], ["Is anything in this wrong?", "ask"], ["How would you describe the tone of this?", "ask"], ["Is this sentence correct?", "ask"], ["What does the writer want from me here?", "ask"],
-    ["Are these claims true?", "ask"], ["Break this down for me", "ask"], ["Which part of this is the most important?", "ask"], ["Is this written by a person or a machine?", "ask"], ["What is a simpler word for this?", "ask"]
+    ["Are these claims true?", "ask"], ["Break this down for me", "ask"], ["Which part of this is the most important?", "ask"], ["Is this written by a person or a machine?", "ask"], ["What is a simpler word for this?", "ask"],
+    ["Make this less aggressive", "change"], ["Can you make this sound smarter", "change"], ["Fix up this paragraph for me", "change"], ["Turn this into plain language", "change"], ["Take this down to three sentences", "change"],
+    ["Rewrite this in a more upbeat way", "change"], ["Put a question at the end of this", "change"], ["Make this formal enough for a judge", "change"], ["I want this in Spanish and half the length", "change"], ["Reword this, it sounds weird", "change"],
+    ["Make this into a haiku", "change"], ["Remove the second paragraph from this", "change"], ["Correct the tenses in this", "change"], ["Get rid of all the passive voice here", "change"], ["Say this in a nicer way", "change"],
+    ["Expand on the last sentence", "change"], ["Make it clear that the deadline is Friday in this", "change"], ["Turn this into an apology", "change"], ["Shorten every sentence in this", "change"], ["Make this more like a story", "change"],
+    ["Translate this for my German colleague", "change"], ["Clean this text up", "change"], ["What does this sentence even mean?", "ask"], ["Is this polite enough?", "ask"], ["Sum this up in one line", "ask"],
+    ["Explain the last part of this", "ask"], ["Who is meant by they in this?", "ask"], ["Is this good English?", "ask"], ["What is missing in this text?", "ask"], ["Does this need a comma?", "ask"],
+    ["Could this be misunderstood?", "ask"], ["How do you pronounce this word?", "ask"], ["Is this a quote from someone?", "ask"]
   ],
   "not for a text": [
     "Make this window bigger", "Close this", "Translate the sign in the picture", "Read my mails", "What is on this page?",
@@ -58,7 +65,11 @@
     "Add this event to my calendar", "Turn this page into a PDF", "What is this file?", "Read this page to me", "Make this the default printer",
     "Set this as my wallpaper", "Give this window more space", "Take this off my list", "Is this the latest version?", "When does this shop open?",
     "Work on this in the background", "Say hello to the people in this call", "Put these files in one folder", "Which of these laptops is best?", "Change this password",
-    "How do I say this in the game chat?", "Put this video in full screen"
+    "How do I say this in the game chat?", "Put this video in full screen",
+    "Make this chair disappear", "Turn this up", "What is this noise?", "Put this under my desk drawer picture", "Is this seat taken?",
+    "Can you hear this?", "Do this every morning", "Remember this for later", "Stop doing this", "Try this again tomorrow",
+    "What are these icons?", "Hide this", "Show this to me on the map", "Buy this", "Where was this photo taken?",
+    "Change this wallpaper", "Make these files smaller", "Rename this folder to Taxes", "Is this email safe to open?", "Let me know when this is done"
   ],
   "more follow": [
     ["Can you make it a tad shorter", "tweak"], ["Not so formal", "tweak"], ["Even shorter", "tweak"], ["And now in Italian", "tweak"], ["Do another one", "again"],

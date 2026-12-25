@@ -1,6 +1,8 @@
 'use strict';
 // How well "highlight and ask" does: node test/text-bench.js [understand] [keep] [speed]
 // `understand`: the sentences of corpus/text-bench.json, written down before the rules that take them.
+// Those under "more" came later, four times, to see how far the rules carry: when first tried, 75 of the last 105 wishes were
+// understood (28 by the rules of before) and 68 of 70 sentences for others were left alone. Then the rules were widened by them.
 // `keep`: 60 texts and wishes with the slips that models make, see corpus/text-slips.js: which end up in the document.
 //         It tells whether a slip is caught, not how often the real model makes one.
 // `speed`: a model that begins after 450 ms and writes 25 letters in 50 ms, about 125 tokens a second. Windows is quicker here than it is.
@@ -64,6 +66,8 @@ const parts = {
     say('First wishes', bench.wishes, (s) => kind(understand(s)));
     say('Follow-ups', bench.follow.map(([s, w]) => [s, w]), (s) => kind(followUp(s)) ?? 'none');
     say('While he reads', bench.reading, (s) => onReading(s));
+    say('More wishes', [...bench['more wishes'], ...bench['not for a text'].map((s) => [s, null])], (s) => kind(understand(s)));
+    say('More follow-ups', bench['more follow'], (s) => kind(followUp(s)) ?? 'none');
   },
 
   async keep() {
