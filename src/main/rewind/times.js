@@ -21,6 +21,11 @@ const saidAt = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric
 /** @returns { from, to, label, rest: the text without it, at: the very moment, when one was named }, or null when no time is named */
 function past(text, now = Date.now()) {
   let rest = ` ${text.replace(/\b(\w+)'s (?=\w)/g, (m, w) => (/^(?:yesterday|today)$/i.test(w) || DAYS.includes(w.toLowerCase()) ? `${w} ` : m))} `, label = '', back = null, at = null;
+  // "Half past nine", "a quarter to 3": said as the clock shows it, so that the hour is found below.
+  rest = rest.replace(/\b(?:(at|around|about|near|by) )?(half|(?:a )?quarter) (past|to) (\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi, (all, lead, share, way, h) => {
+    const n = Number(h) || 'one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(h.toLowerCase()) + 1, to = /to/i.test(way);
+    return `${lead || 'at'} ${to ? (n + 10) % 12 + 1 : n}:${/half/i.test(share) ? 30 : to ? 45 : 15}`;
+  });
   const take = (re) => {
     const m = re.exec(rest);
     if (m) rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`;

@@ -120,6 +120,15 @@ test('the last days counted, and the night and the week before last', () => {
   assert.equal(past('the last 3 episodes', NOW), null);
 });
 
+test('half past and quarter to are times too', () => {
+  const at = (text) => { const p = past(text, NOW); return p && [p.from, p.to].map((d) => new Date(d)).map((d) => `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`).join(' to '); };
+  assert.equal(at('what did I look at this morning at half past nine'), '12/23 8:50 to 12/23 10:10');
+  assert.equal(at('what was I doing at quarter to 3'), '12/23 14:05 to 12/23 15:00');
+  assert.equal(at('yesterday around a quarter past 4'), '12/22 15:35 to 12/22 16:55');
+  assert.equal(past('what did I look at this morning at half past nine', NOW).rest, 'what did I look at');
+  assert.equal(past('the half past dead book', NOW), null);
+});
+
 test('three full months are searched without holding anybody up', async (t) => {
   const { s } = world(t, 0), text = 'energy guide with tables on prices, houses, travel and markets, and a long report about gardens and music by the river '.repeat(9);
   for (let d = 0; d < 90; d++) {
