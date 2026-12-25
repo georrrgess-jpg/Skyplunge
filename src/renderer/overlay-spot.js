@@ -71,7 +71,7 @@ style.textContent = `
 /* What to type, as it will stand there, and the keys to press */
 #note .what { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 9px 0 1px; }
 #note .what:empty { display: none; }
-#note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 0.88em; font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
+#note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-3); font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
 #note .what q::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin: 0 0 -0.17em 3px; border-radius: 2px; background: var(--bob); }
 #note kbd { display: grid; place-items: center; min-width: calc(38px * var(--text)); min-height: calc(36px * var(--text)); padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 var(--t-3) 'Onest', 'Segoe UI', sans-serif; }
 #note.tap kbd { animation: key 0.36s ease-out; }
@@ -109,7 +109,7 @@ style.textContent = `
 #hand svg { width: 44px; height: 44px; margin: -5px 0 0 -5px; }
 #tap { left: 0; top: 0; z-index: 5; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--bob-2), inset 0 0 14px color-mix(in srgb, var(--bob) 70%, transparent); }
 .still .guide, .still .guide * { animation: none !important; transition: none !important; }
-:root[data-motion='less'] :is(.guide, .guide *) { animation: none !important; transition: opacity 0.2s !important; }`;
+:root[data-motion='less'] :is(.guide, .guide *) { animation: none !important; transition: opacity var(--d-quick) !important; }`;
 document.head.append(style);
 
 // The signs, on a field of 48: a mouse with the button lit that is meant, a keyboard, an eye for "look here", a tick.

@@ -1,7 +1,7 @@
 html, body { height: 100%; overflow: hidden; background: transparent; }
 :root { --say: 'Onest', 'Segoe UI', sans-serif; } /* what he says under a drawing: in the hand of the window, not of the paper */
 
-#board { --glass: linear-gradient(180deg, #20222b, #14151b 72px, #0f1015); position: absolute; border-color: transparent; display: flex; flex-direction: column; transition: left var(--d-move) var(--glide), top var(--d-move) var(--glide), width var(--d-move) var(--glide), height var(--d-move) var(--glide), opacity var(--d-quick), scale var(--d-move) var(--glide); }
+#board { --glass: linear-gradient(180deg, #20222b, #14151b 72px, #0f1015); position: absolute; border-color: transparent; display: flex; flex-direction: column; transition: opacity var(--d-quick), scale var(--d-move) var(--glide); }
 :root[data-look='light'] #board { --glass: linear-gradient(180deg, #ffffff, #f6f5f2 72px); }
 #board.rim::after { inset: -1px; z-index: 7; }
 #board.held { transition: none; }
