@@ -11,7 +11,8 @@
 .ez input[type='range'] { width: min(220px, 40vw); }
 .ez-sample { display: grid; gap: var(--gap-1); justify-items: start; margin: var(--gap-2) 0; padding: var(--gap-4); border-radius: var(--r-2); background: var(--fill, color-mix(in srgb, var(--on) 5%, transparent)); box-shadow: inset 0 0 0 1px var(--edge-soft, color-mix(in srgb, var(--on) 14%, transparent)); font-size: var(--t-3); }
 .ez-sample b { font-size: var(--t-4); font-weight: var(--w-3); }
-.ez-sample i { display: inline-grid; place-items: center; min-height: var(--hit); margin-top: var(--gap-1); padding: 0 var(--gap-4); border-radius: 99px; background: var(--bob); color: var(--on-bob, #fff); font-style: normal; font-weight: var(--w-2); font-size: var(--t-2); }
+.ez-sample .btn { margin-top: var(--gap-1); pointer-events: none; }
+.ez-sample small { font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
 /* A line round it, for grounds that are as black as it is */
 .ez-caption { box-shadow: inset 0 0 0 1px var(--line); margin: var(--gap-2) 0; padding: 0.5em 0.8em 0.6em; border-radius: var(--r-2); background: #000; color: #fff; line-height: 1.35; font-weight: 550; overflow-wrap: anywhere; transition: opacity var(--d-quick); }
 .ez-caption b { margin-right: 0.45em; color: #ffd36b; font-weight: var(--w-3); }

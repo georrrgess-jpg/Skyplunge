@@ -3,7 +3,7 @@ import { ICONS } from '../icons.js';
 
 const day = (at) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 const many = (n, one, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
-const SHEET = 'M5 4h14v16H5zM5 9h14M5 14.5h14M11 9v11', PAGE = 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6', SLIDE = 'M4 5h16v11H4zM12 16v4M9 20h6', MAIL = 'M4 6h16v12H4zM4 7l8 6 8-6', FOLDER = 'M4 6.5h6l2 2h8v9.5H4z';
+const SHEET = 'M5 4h14v16H5zM5 9h14M5 14.5h14M11 9v11', PAGE = 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6', SLIDE = 'M4 5h16v11H4zM12 16v4M9 20h6', MAIL = 'M4 6h16v12H4zM4 7l8 6 8-6';
 const drawing = (name) => (/\.(?:xls\w|csv|tsv)$/i.test(name) ? SHEET : /\.ppt\w$/i.test(name) ? SLIDE : /\.eml$/i.test(name) ? MAIL : PAGE);
 
 /** "C:\\Users\\ana\\Documents\\Flat" as one would say it: Documents › Flat. Nothing for a folder that says it all with its name. */
@@ -80,10 +80,10 @@ export async function mount(el, { call, on, ui }) {
     controls.replaceChildren(
       ui.group('Where I look',
         ...folders.map((f) => row({
-          mark: icon(FOLDER), title: f.name, sub: [f.on && state.on ? many(f.count, 'document') : '', whereabouts(f.dir, f.name)].filter(Boolean).join(' · '),
+          title: f.name, sub: [f.on && state.on ? many(f.count, 'document') : '', whereabouts(f.dir, f.name)].filter(Boolean).join(' · '),
           acts: [f.own && button('Remove', () => attempt(() => call('drop', f.dir)), 'quiet'), ui.toggle(f.on, `Look in ${f.name}`, (next) => call('include', { dir: f.dir, on: next }))].filter(Boolean),
         })),
-        row({ mark: sign('plus'), title: 'Another folder', sub: 'With everything in it.', acts: [button('Add a folder', () => attempt(() => call('add')))] }),
+        row({ title: 'Another folder', sub: 'With everything in it.', acts: [button('Add a folder', () => attempt(() => call('add')))] }),
       ),
       ui.group('Options',
         row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” ${s.files ? `I have read ${many(s.files, 'document')} so far.` : 'I haven’t read any yet.'}` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),

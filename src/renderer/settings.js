@@ -4,7 +4,7 @@ import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
 import { ago, arrows, button, empty, h, icon, keys, marker, say, scene, toast } from './home/kit.js';
 import { keyList, keyRows } from './home/keys.js';
-import { calm, onEase } from './ease.js';
+import { calm, lasts, onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
 import { easier } from './settings-easier.js';
@@ -196,7 +196,13 @@ $('dropKey').onclick = async (e) => {
   }
   b.dataset.sure = '1';
   b.textContent = 'Remove it? I can’t work without one';
-  setTimeout(() => (delete b.dataset.sure, (b.textContent = 'Remove my key')), 4000);
+  // It asks for as long as somebody is at it, and then as long as every message of his stays.
+  const rest = () => (delete b.dataset.sure, (b.textContent = 'Remove my key'), clearTimeout(due), (b.onblur = b.onkeydown = null)), ms = lasts(8000), wait = () => (b.matches(':hover') || b === document.activeElement ? (due = setTimeout(wait, 1500)) : rest());
+  let due = ms === Infinity ? null : setTimeout(wait, ms);
+  b.onblur = rest;
+  b.onkeydown = (x) => {
+    if (x.key === 'Escape') x.stopPropagation(), rest();
+  };
 };
 
 // The new keys are pressed on the button itself. Escape, or going elsewhere, leaves things as they were.

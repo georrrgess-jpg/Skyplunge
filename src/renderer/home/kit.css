@@ -346,7 +346,7 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
 .mark:has(> .ring) { background: none; }
 .ring { position: relative; display: grid; place-items: center; width: 40px; height: 40px; font-size: var(--t-1); font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--cream); }
 .ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--area) calc(var(--part) * 1%), var(--fill-3) 0); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
-.ring.none { color: var(--dust); }
+.ring.unknown { color: var(--dust); }
 @media (forced-colors: active) {
   .notice { border: 1px solid CanvasText; border-left: 4px solid CanvasText; }
   .letter { border: 1px solid CanvasText; }

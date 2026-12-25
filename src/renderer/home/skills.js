@@ -133,15 +133,15 @@ export async function mount(el, { call, on, ui }) {
     const must = s.params.filter((p) => p.ask);
     const sub = [`Say “do my ${lower(s.name)}${must.length ? ' for …' : ''}”`, n === 1 ? '1 step' : `${n} steps`, s.runs ? `${times(s.runs)}, last on ${when(s.last)}` : s.from === 'file' ? 'from a file' : 'not used yet'].join(' · ');
     const card = h('section', { class: 'group' }, h('div', { class: 'card' },
-      row({ mark: icon(...ICONS.skill), title: upper(s.name), sub, acts: [Object.assign(keyed('Enter', button(isOpen ? 'Close' : 'View', flip(open), 'quiet')), { ariaExpanded: String(isOpen) }), button('Run', () => (must.length && !isOpen && must.some((p) => !valueOf(s, p)) ? (open.add(s.id), draw(), toast(`Fill in “${must[0].label}” first.`)) : run(s)))] }),
+      row({ title: upper(s.name), sub, acts: [Object.assign(keyed('Enter', button(isOpen ? 'Close' : 'View', flip(open), 'quiet')), { ariaExpanded: String(isOpen) }), button('Run', () => (must.length && !isOpen && must.some((p) => !valueOf(s, p)) ? (open.add(s.id), draw(), toast(`Fill in “${must[0].label}” first.`)) : run(s)))] }),
       s.better && h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Part of it went another way last time. Do it like that from now on?'), h('div', { class: 'sub' }, change(s.steps, s.better))), h('div', { class: 'acts' }, button('Leave it', () => attempt(() => call('better', { id: s.id, yes: false })), 'quiet'), button('Yes, like that', () => attempt(() => call('better', { id: s.id, yes: true }), 'It will go like that from now on.'), 'main'))),
       isOpen && !edit && [s.about && h('p', { class: 'note about' }, s.about), ...s.params.map((p) => paramRow(s, p, false)), stepList(s.steps)].filter(Boolean),
       isOpen && edit && editRows(s),
       isOpen && h('div', { class: 'row' }, ui.acts({
-        away: button('Delete', () => attempt(async () => {
-          await call('remove', s.id);
-          toast(`Deleted “${s.name}”.`, ['Undo', () => attempt(() => call('undo'))]);
-        }), 'quiet danger'),
+        away: keyed('Delete', button('Delete', async () => {
+          const way = ui.undone(card, `Deleted: ${upper(s.name)}`, () => attempt(() => call('undo')));
+          if (!(await attempt(() => call('remove', s.id), true))) way.replaceWith(card);
+        }, 'quiet')),
         quiet: [
           edit && s.changed && button('Undo the last change', () => attempt(() => call('step_back', s.id), 'As it was before the last change.'), 'quiet'),
           button('Save as a file', () => attempt(() => call('export', s.id), 'Saved. What you filled in last time is not in it.'), 'quiet'),
@@ -151,6 +151,7 @@ export async function mount(el, { call, on, ui }) {
     return card;
   }
 
+  const mine = h('div', { class: 'ones' }); // stays, and with it the way back after one went
   function draw() {
     const at = document.activeElement?.getAttribute?.('aria-label'); // typing goes on where it was
     const parts = [head('Skills', 'Show me something once and I can do it from then on, by myself and without the AI.')];
@@ -161,7 +162,8 @@ export async function mount(el, { call, on, ui }) {
     if (state.missed) parts.push(group('', row({ mark: icon(...PATHS.eye), title: 'I didn’t see anything there that I could do again', sub: 'Press Teach me something and do it once more. I need to see clicks or typing.' })));
     if (state.incoming) parts.push(incomingCard(state.incoming));
     if (state.draft) parts.push(draftCard(state.draft));
-    if (state.skills.length) parts.push(h('h2', { class: 'h2' }, 'What I can do for you'), ...state.skills.map(skillCard));
+    ui.list(mine, state.skills.map((s) => ({ ...s, isOpen: open.has(s.id), edit: editing.has(s.id) })), (s) => s.id, skillCard);
+    if (mine.children.length) parts.push(h('h2', { class: 'h2' }, 'What I can do for you'), mine);
     else if (!state.draft && !state.watching) parts.push(group('', empty('You haven’t taught me anything yet', 'Show me something once, and I do it by myself from then on.', { ghost: [[icon(...ICONS.skill), 'Weekly invoice'], [icon(...ICONS.skill), 'Monday report']] })));
     if (state.ready.length) parts.push(group('Ready to use', state.ready.map((r) => row({ mark: icon(...ICONS[SIGNS[r.name.toLowerCase()] || 'spark']), title: r.name, sub: r.about, acts: [button('Add', () => attempt(() => call('add', r.name), `Added. Say “${lower(r.name)}”.`))] }))));
     parts.push(notes('Good to know', [

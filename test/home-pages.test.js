@@ -210,6 +210,15 @@ test('a setting that could not be saved says so, a sum outside its limits too, a
   assert.match(read('home.js'), /addEventListener\('seek'/);
 });
 
+test('in the settings one list has words, choices stay in one piece, and what is not found leads to what is near', () => {
+  const css = read('settings.css'), ez = read('settings-easier.css'), js = read('settings.js');
+  assert.match(css, /@media \(min-width: 861px\) and \(max-width: 1239px\) \{\s*\[data-page='settings'\] \{ grid-template-columns: 72px/, 'the pages step back to their signs');
+  assert.doesNotMatch(ez, /\.seg \{[^}]*flex-wrap: wrap/, 'a row of choices is never torn');
+  assert.match(js, /if \(!\$\('none'\)\.hidden\) nothing\(/);
+  assert.match(js, /slice\(0, 3\);\s*\$\('none'\)\.replaceChildren/, 'three near ones');
+  assert.doesNotMatch(js, /Remove my key'\)\), \d+\)/, 'nobody is hurried while his key is at stake');
+});
+
 test('whether there is a newer Bob stands in the settings, with the switch for looking', () => {
   const html = read('settings.html'), { DEFAULTS } = (() => {
     const M = require('module'), load = M._load;

@@ -1,12 +1,12 @@
 /* The Workshop (home/crew.js). The kind of work is told by its sign, never by a colour: colour says how a job stands. */
 
-.cw-ask { margin-bottom: 14px; padding: 14px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.cw-ask { margin-bottom: 20px; }
 .cw-ask .input { min-height: 58px; border-radius: var(--r-2); resize: none; field-sizing: content; max-height: 180px; }
 .cw-ask-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; }
 .cw-ask-foot > span { display: flex; align-items: center; gap: 8px; padding-left: 4px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .cw-ask-foot > span svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* While there is something to watch, it takes no more room than a line */
-.cw-ask.slim { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px; }
+.cw-ask.slim { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .cw-ask.slim .input { min-height: 40px; padding-block: 9px; }
 .cw-ask.slim .cw-ask-foot { margin: 0; }
 .cw-ask.slim .cw-ask-foot > span { display: none; }

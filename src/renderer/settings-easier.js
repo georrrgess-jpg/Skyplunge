@@ -68,6 +68,7 @@ export function easier(section, { get, set, ask, keysAt = null }) {
       control = el('div', { className: 'seg', role: 'radiogroup', onkeydown: arrows }, ...(r.order || Object.keys(r.of3)).map((v) => [String(v), r.of3[v]]).map(([v, words]) => el('button', { type: 'button', role: 'radio', textContent: words, 'data-v': v, onclick: () => set({ [r.k]: r.number ? Number(v) : v }) })));
     }
     if (control) control.id = r.k;
+    const ends = r.k === 'textSize' && el('span', { className: 'range' }, el('i', { className: 's', 'aria-hidden': 'true' }, 'A'), control, el('i', { className: 'l', 'aria-hidden': 'true' }, 'A'));
     control?.setAttribute('aria-labelledby', title.id);
     if (r.as === 'switch' && r.help) control.setAttribute('aria-describedby', help.id);
     said(r.k ? get()[r.k] : '');
@@ -79,12 +80,12 @@ export function easier(section, { get, set, ask, keysAt = null }) {
       if (r.as === 'one') for (const b of control.children) b.setAttribute('aria-checked', b.dataset.v === String(v));
       said(s[r.k]);
     });
-    return el('div', { className: `line${r.as === 'one' && Object.keys(r.of3).length > 3 ? ' wide' : ''}`, 'data-find': r.find }, words, el('span', { className: 'does' }, extra, control));
+    return el('div', { className: `line${r.as === 'one' && Object.keys(r.of3).length > 3 ? ' wide' : ''}`, 'data-find': r.find }, words, el('span', { className: 'does' }, extra, ends || control));
   }
 
   // Each part shows what it does: writing, a caption, a button in the size it has.
   const SAMPLES = {
-    see: () => el('div', { className: 'ez-sample', 'aria-hidden': 'true' }, el('b', {}, 'Your meeting is at three.'), el('span', {}, 'I put it in your calendar. Shall I remind you ten minutes before?'), el('i', {}, 'Remind me')),
+    see: () => el('div', { className: 'ez-sample', 'aria-hidden': 'true' }, el('small', {}, 'This is how I look now'), el('b', {}, 'Your meeting is at three.'), el('span', {}, 'I put it in your calendar. Shall I remind you ten minutes before?'), el('span', { className: 'btn' }, 'Remind me')),
     captions: () => {
       const text = el('p', { className: 'ez-caption', 'aria-hidden': 'true' });
       shows.push((s) => {

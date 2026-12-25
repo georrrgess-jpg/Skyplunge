@@ -95,6 +95,18 @@ test('rules with everything that can have become of a run, and with none at all'
   assert.match((await open(t, 'rules', { view: { kinds: {}, rules: [], runs: [] } })).words(), /Three to start with/);
 });
 
+test('signs in lists say something: a letter that is always the same, a ring with its number, none where it simply worked', async (t) => {
+  const { letter, ring, notice } = await import(at('home/kit.js'));
+  assert.deepEqual([letter('https://www.energy.example').textContent, letter('  “notion”').textContent, letter('').textContent], ['E', 'N', '?']);
+  assert.deepEqual([ring(0.574, 'How well it sits').attrs['aria-label'], ring(null, 'How well it sits').textContent], ['How well it sits: 57 percent', 'New']);
+  const box = notice({ what: 'I couldn’t save your cards', means: 'Your disk is full.' });
+  assert.ok(box.className.includes('notice') && /I couldn’t save your cards.*Your disk is full/.test(box.textContent));
+  const job = (id, more) => ({ id, at: now - 60e3, text: `Job ${id}`, said: '', did: ['Moved a file'], cost: '', undo: true, undone: 0, outcome: 'done', ...more });
+  const p = await open(t, 'history', { list: { days: 30, bytes: 0, jobs: [job('a'), job('b', { outcome: 'failed', undo: false }), job('c', { running: true })] } });
+  const rows = p.el.all().filter((e) => e.classList.contains('entry')), signs = rows.map((r) => r.all().filter((e) => e.classList.contains('signed')).length);
+  assert.deepEqual(signs.sort(), [0, 1, 1], 'only what failed or is still going on has a sign');
+  assert.ok(!rows.some((r) => r.all().some((e) => e.classList.contains('mark'))));
+});
 /** One of a kind goes at once, and a line with the way back stands where it was, also once the page was drawn without it. */
 async function goesAndComes(p, press, { remove, without, back, still }) {
   const was = p.asked.length;
