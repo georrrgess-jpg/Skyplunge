@@ -225,6 +225,20 @@ test('suggestions that are in the picture only a moment after the letters are no
   assert.deepEqual(r.hits, ['enter cats'], r.log.join());
 });
 
+test('on a slow PC the suggestions may show only after Enter, and the frame of the box as well: they are not taken for what was found', async (t) => {
+  const c = cases.find((k) => k.name === 'the first Enter only closes the suggestions'), r = await world(t, c), { screen } = r.agent, { look } = screen, seen = [];
+  screen.look = async () => {
+    const now = Uint8Array.from(await look());
+    if (seen.length) now.fill(77, 384 * 100, 384 * 100 + 90); // the frame has moved from the box before to this one
+    seen.push({ at: Date.now(), now });
+    const late = (seen.findLast((s) => s.at <= Date.now() - 170) || seen[0]).now;
+    if (seen.length > 1) late.fill(77, 384 * 100, 384 * 100 + 90);
+    return Uint8Array.from(late);
+  };
+  await r.run();
+  assert.deepEqual(r.hits, ['enter cats'], r.log.join());
+});
+
 test('the pointer coming to the page is no sign that the wheel did something', async (t) => {
   const page = el(KINDS.PAGE, 'Shop', 500, 500, { w: 1000, h: 1000, scrolls: 100 }), r = await desk(t, [page]);
   let there = false;

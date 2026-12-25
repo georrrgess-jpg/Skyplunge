@@ -38,6 +38,7 @@ try {
   [Console]::Out.Write('ERR {0:X8} {1}' -f $x.HResult, $x.Message)
 }
 `;
+const END = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]); // how every PNG ends
 const MISSING = /88982F50|88982F07|88982F8B|C00D5212|80070490/i; // no part for this kind of picture
 
 /** @returns the picture as a PNG */
@@ -51,7 +52,12 @@ async function throughWindows(file, { run = execFile } = {}) {
       if (MISSING.test(out)) throw Object.assign(new Error(/^hei/i.test(name) ? 'Windows can’t open HEIC pictures yet. Install “HEIF Image Extensions”, free in the Microsoft Store, and ask me again' : `Windows can’t open this ${name} picture`), { said: true });
       throw Object.assign(new Error(`I couldn’t open “${path.basename(file)}”`), { said: true, detail: out.slice(0, 300) });
     }
-    return new Uint8Array(await fs.promises.readFile(to));
+    // Windows says that it is written a moment before all of it is there.
+    for (let i = 0; ; i++) {
+      const bytes = await fs.promises.readFile(to);
+      if (i > 9 || run !== execFile || bytes.subarray(-8).equals(END)) return new Uint8Array(bytes);
+      await new Promise((r) => setTimeout(r, 60));
+    }
   } finally {
     await fs.promises.unlink(to).catch(() => {});
   }

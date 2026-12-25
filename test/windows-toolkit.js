@@ -62,7 +62,8 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
       await sleep(1200);
     }
     input.focusWindow?.(shown.id);
-    const said = await powershell(`$w = (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -like 'Bob file tools*' } | Select-Object -First 1; $i = 0; foreach ($n in $env:NAMES.Split('|')) { $f = $w.Document.Folder.ParseName($n); $w.Document.SelectItem($f, $(if ($i++) { 1 } else { 5 })) }; Write-Output $i`, { NAMES: names.join('|') });
+    // File Explorer shows a new file only a moment later, and marks nothing that it does not show yet.
+    const said = await powershell(`$w = (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -like 'Bob file tools*' } | Select-Object -First 1; $want = $env:NAMES.Split('|'); for ($n = 0; $n -lt 12; $n++) { $i = 0; foreach ($f in $want) { $w.Document.SelectItem($w.Document.Folder.ParseName($f), $(if ($i++) { 1 } else { 5 })) }; Start-Sleep -Milliseconds 120; $now = @($w.Document.SelectedItems() | ForEach-Object { [IO.Path]::GetFileName($_.Path) }); if ($now.Count -eq $want.Count -and -not ($want | Where-Object { $now -notcontains $_ })) { break } }; Write-Output ($now -join ', ')`, { NAMES: names.join('|') });
     console.log(`      selected ${String(said).trim()} in File Explorer`);
     await sleep(300);
   };
