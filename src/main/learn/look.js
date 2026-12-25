@@ -13,7 +13,7 @@ const HUE = { space: 'violet', sea: 'blue', body: 'red', earth: 'orange', nature
 const SIGN = { space: 'planet', sea: 'wave', body: 'heart', earth: 'globe', nature: 'leaf', food: 'apple', music: 'music', sport: 'ball', law: 'scales', history: 'castle', money: 'coin', tech: 'laptop', machines: 'gear', science: 'flask', maths: 'calculator', neutral: 'book' };
 const LANGUAGE = /\b(?:french|spanish|german|italian|latin|english|japanese|chinese|mandarin|korean|portuguese|russian|arabic|vocabulary|grammar|verbs?|vocab)\b/i;
 // What a drawing among words may be; the rest needs a board of its own.
-const FIGURES = new Set(['flow', 'net', 'tree', 'mind', 'steps', 'cycle', 'timeline', 'pyramid', 'funnel', 'sequence', 'venn', 'matrix', 'table', 'parts', 'bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'formula', 'layers', 'before', 'cards', 'heat', 'sankey', 'info', 'kpi']);
+const FIGURES = new Set(['flow', 'net', 'tree', 'mind', 'steps', 'cycle', 'timeline', 'pyramid', 'funnel', 'sequence', 'venn', 'matrix', 'table', 'parts', 'bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'formula', 'layers', 'before', 'cards', 'heat', 'sankey', 'info', 'kpi', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'recap']);
 const themes = { light: () => makeTheme({ dark: false }), dark: () => makeTheme({ dark: true }) };
 const kept = new Map();
 let count = 0;

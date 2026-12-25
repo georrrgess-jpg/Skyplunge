@@ -20,7 +20,20 @@ const { finish } = require('./page');
 const { worldOf, scenery } = require('./worlds');
 const { hash } = require('./pics');
 
-const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall']);
+const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall', 'plot', 'worked']);
+
+/** The forms made for the stage of an explanation, cut out of it to stand alone. Lines that such a form can not read become a list. */
+const staged = (kind) => (scene, lines, head, problems, o) => {
+  const { SCENES } = require('./scenes'), { listed } = require('./forms'), { W, H, TOP, EDGE, LOW } = require('./stage'), about = { ...o, problems, of: head.title, topic: head.title };
+  if (!SCENES[kind](scene, lines, about)) {
+    scene.items.length = 0;
+    scene.ids.clear();
+    if (!listed(scene, lines, about)) throw new Error(`"${kind}" needs a few lines of its own, such as "| ${LIKE[kind]}"`);
+  }
+  scene.shift(-EDGE, -TOP);
+  return { title: head.title, w: W - EDGE * 2, h: H - TOP - LOW + 6 };
+};
+const LIKE = { zoom: 'Leaf -> Leaf cell -> Chloroplast', worked: '3x = 15: take 5 away on both sides', plot: 'y = x^2', cause: 'Frost -> Less coffee: the beans freeze', scale: 'Virus: 100 nm', spectrum: 'Acid -> Basic: 0 to 14', myth: 'think: The Sun is yellow', recap: 'Leaf: turns light into sugar' };
 
 const DRAW = {
   tree,
@@ -60,6 +73,7 @@ const DRAW = {
   code,
   shot,
   flow: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, {}, problems) }, o),
+  ...Object.fromEntries(Object.keys(LIKE).map((kind) => [kind, staged(kind)])),
   net: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, { net: true }, problems) }, { ...o, net: true }),
 };
 
