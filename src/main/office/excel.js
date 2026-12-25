@@ -508,7 +508,11 @@ const JOBS = {
    * Makes a list clean: words without spaces around them, no empty rows. Rows that are there twice only go when that is asked for.
    * @param twice whether they go  @param by the columns that make two rows the same; all of them when left out
    */
-  clean(ctx, { at = '', twice = false, by = [], sure = false }) {
+  clean(ctx, args) {
+    return watching(ctx, () => JOBS.weed(ctx, args)); // a formula elsewhere may have pointed at a row that goes
+  },
+
+  weed(ctx, { at = '', twice = false, by = [], sure = false }) {
     const { sheet } = place(ctx, at), range = at && /[:\d]/.test(at.split('!').pop()) ? place(ctx, at).range : listed(ctx, sheet), [h, w] = size(range);
     if (sheet.get('FilterMode')) throw new ComError('nothing', 'some rows are hidden by a filter, so I left it; show them all first');
     if (h * w > MOST_KEPT * 20) throw new ComError('nothing', 'that is too much to go through at once; name a part of it');
@@ -593,7 +597,7 @@ const JOBS = {
       return { done: true };
     }
     if (step.kind === 'rows') {
-      if (redo) return JOBS.clean(ctx, { ...step.args, sure: true }), { done: true };
+      if (redo) return JOBS.weed(ctx, { ...step.args, sure: true }), { done: true };
       const { sheet, range } = place(ctx, step.at), w = range.get('Columns.Count'), first = range.get('Row'), left = letters(range.get('Column')), row = (i, n = 1) => sheet.get('Range', `${left}${first + i}`).get('Resize', n, w);
       if (JSON.stringify(formulas(range)) !== JSON.stringify(step.after)) throw new ComError('nothing', `${step.at} has been changed since, so I left it`);
       for (const i of step.gone) row(i).get('Insert', DATA, i > 1 ? LIKE_ABOVE : LIKE_BELOW);

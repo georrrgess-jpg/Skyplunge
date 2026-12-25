@@ -73,9 +73,10 @@ function wishOf(said, app) {
 /** What became of a list that was cleaned, in a sentence or two. @param r see clean in ./excel.js */
 function cleaned(r, { twice = false } = {}) {
   const n = (k, one, more) => `${k} ${k === 1 ? one : more}`, left = `${n(r.left, 'is', 'are')} left`;
-  if (twice) return r.rows ? `I took out ${n(r.rows, 'row that was', 'rows that were')} there twice; ${left}.` : 'Nothing is there twice.';
+  const lost = r.broke?.length ? ` ${n(r.brokeAll, 'formula', 'formulas')} elsewhere used what is gone and ${r.brokeAll === 1 ? 'shows' : 'show'} an error now: ${r.broke.slice(0, 3).map((b) => b.split(' ')[0]).join(', ')}${r.brokeAll > 3 ? ' and more' : ''}.` : '';
+  if (twice) return r.rows ? `I took out ${n(r.rows, 'row that was', 'rows that were')} there twice; ${left}.${lost}` : 'Nothing is there twice.';
   const did = [r.rows && `${n(r.rows, 'empty row is', 'empty rows are')} gone`, r.cells && `${n(r.cells, 'cell', 'cells')} had spaces too many`].filter(Boolean).join(', and ');
-  return `${did ? `${did}.` : 'It was clean already.'}${r.twice ? ` ${n(r.twice, 'row is', 'rows are')} there twice. Say “remove the duplicates” to take ${r.twice === 1 ? 'it' : 'them'} out.` : ''}`;
+  return `${did ? `${did}.` : 'It was clean already.'}${lost}${r.twice ? ` ${n(r.twice, 'row is', 'rows are')} there twice. Say “remove the duplicates” to take ${r.twice === 1 ? 'it' : 'them'} out.` : ''}`;
 }
 
 module.exports = { wishOf, cleaned, cellsOf };

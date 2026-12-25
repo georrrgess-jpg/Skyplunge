@@ -263,6 +263,14 @@ test('a first row that is a row like the others does not become a head, and figu
   assert.deepEqual([format('Price', 4, 2.5), format('Revenue', 12000, 800), format('Year', 2024, 2025), format('Order no', 10001, 10002), format('Growth', 0.12, -0.03), format('Visitors', 1200, 80), format('Rating', 4.5, 4.1), format('Rooms', 3, 2)], ['#,##0.00', '#,##0', '', '', '0.0%', '#,##0', '', '']);
 });
 
+test('a formula that used a row which is taken out is told, and not left to be found some day', () => {
+  const x = excel(), s = x.open([['Item', 'Price'], ['Tea', 4], ['Milk', 2], ['Tea', 4], ['Rice', 7]]).front, com = new PretendCom({ excel: x });
+  s.Range('E1').Formula = '=B4*2';
+  const r = perform(com, { app: 'excel', do: 'clean', args: { twice: true } });
+  assert.equal(r.rows, 1);
+  assert.match(cleaned(r, { twice: true }), /^I took out 1 row that was there twice; 3 are left\. 1 formula elsewhere used what is gone and shows an error now: Sheet1!E1\.$/);
+});
+
 test('a list is made clean, rows that are there twice only go when asked, and all of it can be taken back', () => {
   const x = excel(), rows = [['Name', 'Code', 'Paid'], ['Ada ', 'x', 4], ['', '', ''], ['Bo  Lee', 'y', 2], ['ada', 'x', 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C6)']], s = x.open(rows).front, com = new PretendCom({ excel: x });
   s.Range('B2').Formula = "'007 ";

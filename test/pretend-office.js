@@ -274,7 +274,8 @@ function excel() {
       const moved = [...cells].map(([k, v]) => [...k.split(',').map(Number), v]);
       cells.clear();
       for (const [r, c, v] of moved) {
-        const f = String(v.f).startsWith('=') ? String(v.f).replace(/\b([A-Z]{1,3})(\d+)\b/g, (all, l, n) => (number(l) >= c1 && number(l) <= c2 && (+n >= from || (by < 0 && +n > from - 1 + by && +n < from)) ? `${l}${Math.max(1, +n + by)}` : all)) : v.f;
+        const lone = !/:/.test(v.f); // a range gets shorter, one cell that is gone is an error
+        const f = String(v.f).startsWith('=') ? String(v.f).replace(/\b([A-Z]{1,3})(\d+)\b/g, (all, l, n) => (number(l) >= c1 && number(l) <= c2 && (+n >= from || (by < 0 && +n > from - 1 + by && +n < from)) ? (lone && +n < from ? '#REF!' : `${l}${Math.max(1, +n + by)}`) : all)) : v.f;
         cells.set(`${c >= c1 && c <= c2 && r >= from ? r + by : r},${c}`, { ...v, f });
       }
     }
