@@ -53,10 +53,10 @@ module.exports = (ctx) => {
     get on() {
       return scribe.active && !agent.running && !agent.approval;
     },
-    takes(text) {
+    takes(text, breath) {
       if (!this.on) return false;
       talk.lastTalk = Date.now();
-      const { aside, stop, done } = scribe.take(text);
+      const { aside, stop, done } = scribe.take(text, breath);
       if (aside) {
         talk.submit(aside, { spoken: true });
         return true;

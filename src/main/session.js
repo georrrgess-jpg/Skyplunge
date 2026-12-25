@@ -566,7 +566,9 @@ class Session extends EventEmitter {
       if (!stopped) this.stopEverything();
       return;
     }
-    if (text && this.scribe?.takes(text)) return;
+    const breath = this.lastWord && heard.how ? heard.began - this.lastWord : Infinity; // since the last thing they said
+    if (text) this.lastWord = heard.ended;
+    if (text && this.scribe?.takes(text, breath)) return;
     // "Um, let me think" is for nobody. What they had begun waits, and he says nothing.
     if (text && !this.agent.approval && !this.live?.line && hums(text, this.agent.running)) {
       this.lastTalk = Date.now();

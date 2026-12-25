@@ -12,7 +12,7 @@ const AT_ONCE = 0, KNOWN = 300, WHOLE = 520, OPEN = 800; // ms of quiet
 const ANSWER_MS = 380, YES_MS = 480; // the second is before something is allowed: "yes, but to Anna instead"
 const LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of something that has two
 const LISTS_MS = 900, SPELLS_MS = 1050;
-const COSTLY_MS = 780, WRITES_MS = 680;
+const COSTLY_MS = 850, WRITES_MS = 680;
 const STAMMERS_MS = 1300;
 const HOLDS = 180; // ms of one sound at the same height: a word drawn out, or an "um"
 const MOST_MS = 2600; // for the slowest, when nothing in the words says that more must come
@@ -121,7 +121,7 @@ function judge({ text, sound = null, stops: usual = 0, about = {} }) {
   if (about.asked && why === 'whole' && count(t) <= 6) [wait, why] = [ANSWER_MS, 'answers'];
   else if (closed) [wait, why] = [about.known === 'certain' ? ANSWER_MS : KNOWN, 'known'];
   // It can't be taken back, and it is short: "send it", "delete it all".
-  if (COSTLY.test(t) && why !== 'answers' && !must) wait = Math.max(wait, about.known === 'now' ? KNOWN : COSTLY_MS);
+  const costly = COSTLY.test(t) && why !== 'answers' && !must && about.known !== 'now';
   const drawn = !must && sound?.held >= HOLDS, grows = ['spells', 'number', 'lists', 'lacks'].includes(why);
   // What an end is likely to have: the voice fell, a "please" or a "tomorrow", a second half, the rest of what was begun.
   let ripe = 1;
@@ -131,11 +131,11 @@ function judge({ text, sound = null, stops: usual = 0, about = {} }) {
     if (HALVES.test(t)) ripe *= 0.9;
     if (about.resumed) ripe *= 0.88;
   }
-  wait *= ripe;
+  wait = costly ? Math.max(wait, COSTLY_MS) : wait * ripe;
   if (drawn) wait = Math.max(wait * 1.5, closed ? 600 : 1100);
   if (stammers) wait = Math.max(wait, closed ? 700 : STAMMERS_MS); // never cut off somebody who has a hard time with it
   // Whoever stops long is given as long, and a little more. With something plain it is less likely that they do.
-  if (usual && !['answers', 'asks'].includes(why)) wait = Math.max(wait, Math.min(MOST_MS, usual * (closed ? 0.7 : must ? 1.6 : 1.1 * ripe)));
+  if (usual && !['answers', 'asks'].includes(why)) wait = Math.max(wait, Math.min(MOST_MS, usual * (closed ? 0.7 : must ? 1.6 : 1.1)));
   return { wait: Math.round(wait), why, must };
 }
 

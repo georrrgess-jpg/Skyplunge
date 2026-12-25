@@ -3,7 +3,7 @@
 // (turns-said.js), with their pauses, go through the real turns.js, listen.js and session.js in made-up time; what
 // writes them down and the model are stand-ins, and no network is used. How a voice sounds where it stops is drawn
 // from what was measured on recordings (turns-ends.js). Whoever says things of one kind is one person, one after the other.
-//   node test/turns-bench.js [folder of another version of Bob] [--unseen] [--live] [--each]
+//   node test/turns-bench.js [folder of another version of Bob] [--unseen | --all] [--live] [--each] [--kind=lists]
 const path = require('node:path');
 const { mock } = require('node:test');
 const args = process.argv.slice(2), has = (f) => args.includes(f);
@@ -12,6 +12,7 @@ const { said } = require('./turns-said');
 const ENDS = require('./turns-ends');
 
 const BLOCK = 32, SYLLABLE = 170;
+const MOST_MS = 55e3; // of real time
 const TAKES = 300; // ms until a piece is written down
 const LAG = 200, OFFICIAL = 450; // the other way: words trail the voice, and the finished ones come after the turn
 const real = setImmediate, turnOf = () => new Promise((r) => real(r));
@@ -116,6 +117,7 @@ async function person(list, { live, Turns, rig }) {
   });
   const out = [];
   for (const u of list) {
+    if (performance.now() > MOST_MS) throw new Error('This takes too long. Something does not come to an end.');
     // Whoever is asked something says yes to that, and not to whatever he did before.
     const { words, stops, end } = lay(u), pool = ENDS[u.unseen ? 'unseen' : 'tuned'], begin = Date.now();
     now = { words, left: [...words], begin };
@@ -132,9 +134,10 @@ async function person(list, { live, Turns, rig }) {
     for (let at = 0, quiet = 0; at < end + (u.open ? 6000 : 4500); at += BLOCK) {
       const mid = at + BLOCK / 2, on = words.some((w) => w.from <= mid && w.to > mid) && !stops.some(([a, z]) => a <= mid && z > mid);
       quiet = on ? 0 : quiet + 1;
-      for (; spoken < words.length && words[spoken].to <= at + BLOCK; spoken++) if (live && turn) {
+      for (; spoken < words.length && words[spoken].to <= at + BLOCK; spoken++) if (turn && stt.now && !stt.now.thrifty) {
         const mine = turn, w = words[spoken];
         mine.words.push(w);
+        now.left = now.left.filter((x) => x !== w);
         setTimeout(() => stt.onEvent({ type: `${say}delta`, item_id: mine.id, delta: (mine.any ? ' ' : ((mine.any = true), '')) + w.word + (w === words.at(-1) && !/\?$/.test(w.word) ? '.' : '') }), LAG);
       }
       mock.timers.tick(BLOCK / 2);
@@ -193,6 +196,7 @@ if (require.main === module) run({ live: has('--live'), unseen: has('--all') ? n
   console.log(`${ROOT}\n${has('--live') ? 'live words' : 'the thrifty way'}, ${has('--unseen') ? 'what was kept away' : 'what it was tuned on'}`);
   if (has('--each')) for (const u of out) console.log(`${u.kind.slice(0, 12).padEnd(13)}${u.cut ? 'CUT ' : '    '}${u.parts.map((p) => (typeof p === 'number' ? `<${p}>` : p)).join(' ')}\n                 ${u.deeds.join('\n                 ')}  (${u.why.join(', ')})${u.asks.length ? `  ASKS ${u.asks.join(' / ')}` : ''}`);
   table(out);
+  if (has('--trace')) console.error(`${Math.round(process.memoryUsage().rss / 1e6)} MB, ${Math.round(performance.now() / 1000)} s`);
   process.exit(0);
 }, (e) => (console.error(e), process.exit(1)));
 module.exports = { run, said };
