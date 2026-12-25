@@ -8,7 +8,8 @@ const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { clicksOf } = require('./pace');
 const { open: openOffer } = require('./packs/offer');
-const { Listener, LISTEN_PER_MINUTE } = require('./listen');
+const { Listener, LISTEN_PER_MINUTE, meant } = require('./listen');
+const { aloud } = require('./spoken');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
 const { vocabulary, isPrivate } = require('./hearing');
@@ -335,7 +336,7 @@ class Session extends EventEmitter {
     const warm = [this.socket.ready(), this.screen.ensure()];
     if (voice) warm.push(this.listen());
     this.voice?.warm();
-    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
   }
