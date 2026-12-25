@@ -192,7 +192,7 @@ async function mend({ input }, it, before, line, signal) {
 async function submit(bob, box, want, it, { signal, notes, shot, empty, searches }) {
   const { input } = bob, value = it?.value, press = () => input.combo(['enter'], signal);
   // The box has completed the word by itself. What it added is selected, and Enter would take it.
-  if (typeof value === 'string' && value.length > want.length && value.toLowerCase().startsWith(want.toLowerCase())) {
+  if (typeof value === 'string' && value.length > want.length && /\p{L}/u.test(want) && value.toLowerCase().startsWith(want.toLowerCase())) {
     await input.combo(['delete'], signal);
     notes.push(`The box had added “${short(value.slice(want.length), 40)}” by itself, which was taken out before Enter.`);
   }
