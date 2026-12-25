@@ -18,6 +18,7 @@ const { plan } = require('../local');
 const { pair } = require('../widgets/units');
 const { moneySkill } = require('../widgets/money');
 const { monitorIn } = require('../desk/places');
+const { letGo, onLeft } = require('../input/own');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 
 /** Whether a week begins with Monday here. */
@@ -86,7 +87,7 @@ module.exports = (ctx) => {
     o.win.setContentProtection(true); // Bob must not see them on his pictures of the screen
     o.win.setIgnoreMouseEvents(true);
     o.win.on('close', (e) => !quitting && e.preventDefault()); // Alt+F4
-    o.win.on('blur', () => type(o, false, { back: false }));
+    onLeft(o.win, () => type(o, false, { back: false }));
     wins.set(d.id, o);
     return o;
   }
@@ -171,8 +172,7 @@ module.exports = (ctx) => {
       o.win.setFocusable(true);
       input.focusOwn(o.win);
     } else {
-      o.win.setFocusable(false);
-      if (back && o.before) input.focusWindow(o.before);
+      letGo(input, o.win, back ? o.before : null);
       o.before = null;
       tell(o, 'typed');
     }

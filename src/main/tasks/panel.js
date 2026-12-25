@@ -2,6 +2,7 @@
 // The little window beside Bob's bar: where it stands, when it goes away again,
 // and that it never takes the mouse or the keyboard unless the user reaches for it.
 const EventEmitter = require('events');
+const { letGo, onLeft } = require('../input/own');
 
 const WIDTH = 372, PAD = 24; // the window is a little larger than the panel, for its shadow
 const BAR_WINDOW = 620, BAR_HALF = 270, GAP = 16, EDGE = 12, TOP = 10;
@@ -69,7 +70,7 @@ class Panel extends EventEmitter {
       e.preventDefault(); // Alt+F4
       this.close();
     });
-    this.win.on('blur', () => this.type(false, { back: false }));
+    onLeft(this.win, () => this.type(false, { back: false }));
   }
 
   top() {
@@ -206,8 +207,7 @@ class Panel extends EventEmitter {
       this.win.setFocusable(true);
       input.focusOwn(this.win);
     } else {
-      this.win.setFocusable(false);
-      if (back && this.before) input.focusWindow(this.before);
+      letGo(input, this.win, back ? this.before : null);
       this.before = null;
       this.send('typed');
     }

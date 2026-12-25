@@ -12,6 +12,7 @@ modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
 const { Settings } = require('./settings');
 const { Input } = require('./input');
+const { letGo, onLeft } = require('./input/own');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
 const { Uia } = require('./uia');
@@ -110,7 +111,7 @@ function createIsland() {
     e.preventDefault();
     setTyping(false);
   });
-  island.on('blur', () => typing && !agent.running && setTyping(false, { refocus: false }));
+  onLeft(island, () => typing && !agent.running && setTyping(false, { refocus: false }));
 }
 
 function createOverlay() {
@@ -208,8 +209,7 @@ function setTyping(on, { refocus = true } = {}) {
     island.setFocusable(true);
     input.focusOwn(island);
   } else {
-    island.setFocusable(false);
-    if (refocus && previousFocus) input.focusWindow(previousFocus);
+    letGo(input, island, refocus ? previousFocus : null);
     previousFocus = null;
   }
   island.setAlwaysOnTop(true, 'screen-saver', 2); // changing focusability can drop this
