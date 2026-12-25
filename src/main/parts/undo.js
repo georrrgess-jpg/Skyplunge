@@ -471,7 +471,7 @@ module.exports = (ctx) => {
         // Without "you did" it may be ctrl+z a few times, in what they are writing.
         if (more.act === 'last' && !more.sure && !(more.loose && all.length === more.n && Date.now() - (all[0].end || all[0].at) < JUST_MS)) return null;
         return { care: 'certain', run: async () => {
-          if (!all.length) return { answer: more.act === 'since' ? `There’s nothing from ${more.words.replace(/^(?:in|within|over|during) /, '')} that I could take back.` : 'There’s nothing yet that I could take back.' };
+          if (!all.length) return { answer: more.act === 'since' ? `There’s nothing ${/^since/.test(more.words) ? '' : 'from '}${more.words.replace(/^(?:in|within|over|during) /, '')} that I could take back.` : 'There’s nothing yet that I could take back.' };
           talk.setState('acting', 'Taking it back');
           return { answer: await takeSeveral(all).catch((e) => e.message) };
         } };

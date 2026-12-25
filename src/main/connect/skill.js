@@ -24,7 +24,7 @@ const re = (s) => new RegExp(`^${s}$`, 'iu');
 
 const ON = [
   re('what(?:\'s| is) on(?: for)?(?: (.+))?'),
-  re(`(?:what(?:'s| is)|tell me what(?:'s| is)|check|read me|tell me) (?:on |in )?(?:my|the) ${AGENDA}(?: (?:looking )?like)?(?: (?:for|on))?(?: (.+))?`),
+  re(`(?:what(?:'s| is)|tell me what(?:'s| is)|check|read me|tell me|show me) (?:on |in )?(?:my|the) ${AGENDA}(?: (?:looking )?like)?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:what|which|what ${MEETING}|which ${MEETING}|how many ${MEETING}) (?:do i have|have i got)(?: (?:on|planned|scheduled|coming up))?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)|anything(?= (?:on|in) my ${AGENDA}))(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? ((?!my ).+)`),
   re(`(?:how|what)(?: does| will|'s| is) (today|tomorrow|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?`),
@@ -38,10 +38,11 @@ const ON = [
 const OTHER_DAY = re('(?:(?:what|how) about |on )?(.+)'); // "And on Friday?"
 const NEXT = [re(`(?:what|when|where)(?:'s| is) my next ${MEETING}`), re(`what(?:'s| is) (?:next|up next|coming up)(?: (?:on|in) my ${AGENDA})`)];
 const WHEN_FREE = re('(?:when|what time|what times) am i (?:free|available)(?: on)?(?: (.+))?');
-const IS_FREE = re('(?:am i|do i have time|do i have (?:a )?free time) ?(free|available|busy)?(?: (.+))?');
+const IS_FREE = re('(?:am i|do i have time(?: (?:for|to have|to get) (?:an? |some )?(?:quick |short )?(?:lunch|coffee|breakfast|dinner|drinks?|a call|call|walk|break|chat|run|meeting)(?= .))?|do i have (?:a )?free time) ?(free|available|busy)?(?: (.+))?');
 const NEW_MAIL = [
   re(`(?:(?:do i have|have i got|is there|are there|did i get|have i gotten) )?(?:any |some )?(?:new|unread) ${MAIL}(?: from ${NAME})?(?: today)?`),
   re(`(?:check|have a look at|look at) (?:my )?(?:${MAIL}|inbox)()`),
+  re(`(?:show|list|tell)(?: me)?(?: about)? (?:all )?(?:my |the |any )?(?:new|unread) ${MAIL}(?: from ${NAME})?(?: today)?`),
 ];
 const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get) )?any (?:new )?${MAIL} from (?:the (?=\\p{L}+$))?${NAME}`);
 const READ = re(`read (?:me |out )?(?:the|my) (?:last|latest|newest|most recent|new) ${MAIL}(?: from ${NAME})?(?: (?:out loud|aloud|to me|out))*`);

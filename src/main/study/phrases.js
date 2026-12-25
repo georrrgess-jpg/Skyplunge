@@ -51,7 +51,7 @@ const NO_STUDY = /^(?:how to|the (?:screen|page|email|code|document i)|this (?:p
 function what(said) {
   const s = (said || '').trim().replace(/^(?:all )?(?:of )?/, '');
   if (!s) return { name: '', notes: true };
-  if (THIS.test(s)) return { name: '', here: true, notes: true };
+  if (THIS.test(s)) return { name: '', here: true, notes: true, ...(/copied|clipboard/i.test(s) && { copied: true }) };
   // "Flashcards on Spanish verbs" are cards he should come up with; the notes for them are nowhere.
   const own = new RegExp(`^(?:my|our)\\b|\\b${NOTES}\\b|\\.\\w{2,4}$`, 'i').test(s) && !/^(?:some )?(?:flash ?|study )?cards? (?:on|about|for) /i.test(s);
   const name = s.replace(/^(?:my|our|the)\s+/i, '').replace(new RegExp(`^${NOTES} (?:on|about|for|from|called|named)\\s+(?:the\\s+)?`, 'i'), '').replace(/\s+(?:cards?|flash ?cards?|deck)$/i, '');
@@ -80,7 +80,7 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
   const ask = /^(?:just |only )?(?:ask|give) me (?:only |just )?(.+)$/i.exec(t), asked = ask && (PICK.exec(ask[1]) || COUNT.exec(ask[1]));
   // Without a word about cards it is theirs only when they have some.
   if (asked) return asked.length > 3 ? { act: 'quiz', ...what(asked[3]), pick: asked[2] ? 'easy' : 'hard', sure: true, held: true } : { act: 'quiz', ...what(asked[2]), most: Number(asked[1]) || NUMBERS[asked[1].toLowerCase()] || 10, sure: true, held: true };
-  const quiz = QUIZ.exec(t);
+  const quiz = QUIZ.exec(t.replace(/(.) (?:together )?with me$/i, '$1')); // "go over my notes with me"
   if (quiz) {
     const said = quiz.slice(1).filter(Boolean).join(' ');
     const pick = PICK.exec(said), n = COUNT.exec(said);

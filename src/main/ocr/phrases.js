@@ -13,7 +13,7 @@ const COPY = new RegExp(`^(?:copy|grab|get|extract|pull|take|lift|scan|ocr|recog
 const AROUND = new RegExp(`^(copy|grab|get|read)(?: out)?(?: me)? ${TEXT} ((?:around|under|near|at|by|next to) (?:the |my )?(?:mouse|cursor|pointer))$`, 'iu');
 const READ = new RegExp(`^(?:read|speak|say)(?: out)?(?: (?:to )?me)? ${TEXT}(?: out)? ${FROM} (.+?)(?: (?:out )?(?:aloud|loud|to me))?$`, 'iu');
 const READ_IT = new RegExp(`^read(?: out)?(?: me)? ((?:this|that|the|my) (?:[\\p{L}'-]+ ){0,3}?${PICTURE})(?: (?:out )?(?:aloud|loud|to me))?$`, 'iu');
-const SAYS = new RegExp(`^(?:what (?:does|do|did) (.+?) say|what(?:'s| is) (?:written|printed) (?:in|on) (.+)|what(?:'s| is) ${TEXT} ${FROM} (.+)|tell me what (.+?) says)$`, 'iu');
+const SAYS = new RegExp(`^(?:what (?:does|do|did) (.+?) say|what(?:'s| is) (?:written|printed) (?:in|on) (.+)|what(?:'s| is) ${TEXT} ${FROM} (.+)|(?:tell|read)(?: me)? what (.+?) says)$`, 'iu');
 const SUM = new RegExp(`^(?:summari[sz]e|sum up|give me (?:a|the) (?:short )?summary of)(?: ${TEXT} ${FROM})? (.+)$`, 'iu');
 
 const FILE = /\b[^\s\\/:*?"<>|][^\\/:*?"<>|]*\.(?:pdf|png|jpe?g|webp|bmp|tiff?|heic)$/i;

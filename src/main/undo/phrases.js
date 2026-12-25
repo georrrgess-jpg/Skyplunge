@@ -22,7 +22,7 @@ const REDO = [
   /^(?:undo|reverse|take back) (?:the|that|your) undo(?:ing)?$/i,
   /^(?:no, )?(?:bring|put) (?:your|the) changes back$/i,
 ];
-const WHAT = /^(?:what (?:did|have) you (?:just |actually |really )?(?:do|done|change|changed)(?: just now| there| here| now| so far| to (?:it|that|my (?:files|folders?|documents?|computer|pc)))?|what was that(?: you (?:just )?did)?|what (?:just )?happened(?: there| just now)?|tell me what you(?:'ve| have)?(?: just)? (?:did|done|changed))$/i;
+const WHAT = /^(?:what (?:did|have) you (?:just |actually |really )?(?:do|done|change|changed|move|moved|rename|renamed|delete|deleted)(?: just now| there| here| now| so far| to (?:it|that|my (?:files|folders?|documents?|computer|pc)))?|what was that(?: you (?:just )?did)?|what (?:just )?happened(?: there| just now)?|tell me what you(?:'ve| have)?(?: just)? (?:did|done|changed))$/i;
 const SHOW = /^(?:(?:show|open|bring up|let me see|see)(?: me)? )(?:(?:your|the|bob's) )?(?:history(?: (?:of (?:what you did|your jobs)|and undo))?|undo history|job history|list of (?:jobs|what you(?:'ve| have)? d(?:id|one))|what you(?:'ve| have)?(?: just)? (?:did|done)(?: today| lately| so far| just now)?)$/i;
 const CLEAR = /^(?:clear|delete|erase|wipe|empty) (?:(?:all )?(?:of )?your (?:undo |job )?|(?:the |my )?(?:undo|job) )history$/i;
 

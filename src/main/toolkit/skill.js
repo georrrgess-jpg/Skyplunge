@@ -22,6 +22,7 @@ const OPEN = new RegExp(`^(?:open|show(?: me)?|view|pull up|bring up|let me see|
 const WHERE = new RegExp(`^(?:(?:show|open|reveal)(?: me)? (?:${THING} in (?:the |its |a |their )?(?:folder|file explorer|explorer)|(?:the|that|its) (?:new )?folder|where (?:it|that|they)(?:’s|'s| is| are| went)?)|where(?:’s|'s| is| are| did you (?:save|put)| did) ${THING}(?: go| saved| now)*)$`, 'i');
 const RUNS = /\.(?:exe|msi|msix|bat|cmd|com|ps1|vbs|js|jar|reg|scr|lnk|url)$/i; // is shown and never started like this
 const DRAWN = /^(?:topics|smaller|convert|resize|tables|text)$/; // needs the hidden page
+const LATER = /^(?:(?:ok(?:ay)?|so|oh)[, ]+)*(?:and )?(?:then|next|after that|afterwards)\b/i;
 const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', stamp: 'Writing on the pages', gather: 'Putting them together', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming', tidy: 'Tidying', about: 'Looking at it' };
 
 class ToolSkill {
@@ -34,8 +35,8 @@ class ToolSkill {
   /** What was made a moment ago, for "it" and "them". */
   fresh = () => (this.last && Date.now() - this.last.at < (this.last.given ? GIVEN_MS : FRESH_MS) ? this.last : null);
 
-  match(text, { wasAsked, practice } = {}) {
-    if (wasAsked) return null;
+  match(text, { wasAsked, practice, running } = {}) {
+    if (wasAsked || (running && LATER.test(text))) return null; // that is for when the job is done
     const bare = tidy(text), where = WHERE.test(bare);
     if (BACK.test(bare)) return this.back();
     const opened = (where || OPEN.test(bare)) && this.open(where);
@@ -46,7 +47,7 @@ class ToolSkill {
       if (wish.what?.pointed || (wish.what?.dir && !wish.what.name) || wish.what?.both) this.found.ahead();
       if (DRAWN.test(wish.do)) this.toolkit.darkroom.warm?.();
     }
-    return wish && { care: 'soon', run: () => this.run(text, wish) };
+    return wish && { care: 'soon', files: true, run: () => this.run(text, wish) };
   }
 
   /**

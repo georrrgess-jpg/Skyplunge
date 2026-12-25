@@ -19,7 +19,7 @@ const { mend, plainly, madeUp, bare, script, alike } = require('./heard');
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
-const { begun: rightAtTheStart } = require('./language');
+const { begun: rightAtTheStart, noNoise } = require('./language');
 const system = require('./system');
 const { later } = require('./later');
 const { clampSize } = require('./ink');
@@ -28,7 +28,7 @@ const { placeOf } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
-const { readings, pieces, onward, refused, pardon } = require('./plainer');
+const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
 const { Opener } = require('./talk/opener');
@@ -342,6 +342,12 @@ class Session extends EventEmitter {
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     const meant = mended(text).find((t) => this.knows(t));
     if (meant) return { text: meant };
+    // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
+    const quiet = noNoise(text).replace(/\b((?:can|could|would) you|and|to) like,? (?=\w)/gi, '$1 ');
+    if (quiet !== text && !this.knows(text) && this.knows(quiet)) return { text: quiet };
+    // "Unmute it", right after the microphone was muted, is not about the sound.
+    const it = this.said && Date.now() - this.said.at < ONWARD_MS && switched(text, this.said.text);
+    if (it && this.knows(it)) return { text: it };
     if (!this.agent.running) {
       const two = this.halves(text);
       if (two) return two;
@@ -351,7 +357,9 @@ class Session extends EventEmitter {
     // YouTube is open because they have just asked for it: a search now is a search there.
     const opened = this.last && Date.now() - this.last.at < ONWARD_MS && this.last.steps.at(-1), hunt = opened?.kind === 'open' && opened.title && /^(?:(?:and|now|then|ok(?:ay)?)[\s,]+)*search(?: up)?(?: for)? (?!it\b|this\b|that\b|on\b|in\b)(.{2,80}?)[.!?\s]*$/i.exec(text);
     const front = this.windows().find((w) => w.front);
-    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || this.knows(t));
+    // "And then zip the folder": work on files waits for the job, which may still be at them.
+    const later = this.agent.running && sort(text)?.kind === 'later';
+    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of pieces(text)) {
@@ -1040,6 +1048,7 @@ class Session extends EventEmitter {
       text = read.text;
     }
     this.emit('asked', theirs || text, { spoken });
+    this.said = { text, at: Date.now() };
     // They have corrected just this before, see parts/learned.js. The quick ways would do it wrong again.
     let taught = this.asked ? null : this.corrected?.(text);
     if (taught?.redo) [text, taught] = [taught.redo, null];

@@ -6,7 +6,7 @@ const { heard } = require('../dictation/words');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 
-const WHAT = '(?:what i (?:say|am saying|\'m saying|tell you|dictate)|everything i say|my words|as i (?:talk|speak)|while i (?:talk|speak))';
+const WHAT = '(?:what i(?:\'?m| am)? (?:say|saying|tell you|telling you|dictate|dictating)|everything i say|my words|as i (?:talk|speak)|while i (?:talk|speak))';
 const START = new RegExp(`^(?:(?:start|begin|take|turn on|switch on|open|do|use|enable|go (?:in)?to|switch to|i (?:want|need) (?:some )?)(?: the| a| some)? ?dictation(?: mode)?|(?:start|begin) dictating|dictat(?:e|ion)(?: mode)?(?: on)?|(?:let me|i(?:'d like| want| would like) to|can i) dictate(?: (?:something|this|to you|an? (?:e-?mail|letter|text|note|message|paragraph)))?|(?:start )?(?:write|writing|type|typing|take|taking|note|noting)(?: down)? ${WHAT}(?: down)?|write this down for me)(?: (?:now|here|please|word for word))*$`, 'i');
 const TYPE = /^(?:type|write|enter|put)(?: down| in)?(?: (?:the words|this|the following|exactly))?[\s:,]+(.+)$/is;
 // What is to be made up, looked up or put somewhere else is no text to be written down as it is.

@@ -109,7 +109,7 @@ module.exports = (ctx) => {
       if (him) return { care: 'soon', weak: true, run: async () => ({ ...him, common: true }) };
       if (smallTalk(text) && !/^(?:can|help)$/.test(around(text))) return null; // that has its own words for it
       const kind = around(text) || (CAN_IN.test(flat(text)) && mentioned(text).length ? 'can' : '');
-      if (!kind) return null;
+      if (!kind || (!running && /^why\b/i.test(flat(text)))) return null; // "why is this so slow" is about their PC then
       const does = (fn) => ({ care: 'soon', weak: true, run: async () => fn() });
       if (running) return kind === 'still' || kind === 'faster' ? does(() => still(kind)) : null;
       // Said in the room, with nothing going on between them: Session asks whether that was for him.

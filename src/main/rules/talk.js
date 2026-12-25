@@ -25,7 +25,7 @@ const EITHER = new RegExp(`^(?:make|change|set|let|have) ${RULE}(?: so (?:that )
 // word here the quick lane would take "my sheet" and "invoice" for a question about their papers.
 const LANDS = '\\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded|added)|(?:is|are) (?:saved|downloaded|added)|(?:is|are) (?:a )?new|appears?|shows? up|turns? up|i (?:download|save|get|receive|open|close|start|quit)|(?:opens?|closes?|starts?)(?=,))\\b';
 // Outlook and Gmail have rules of their own, and those are made there.
-const THEIRS = /\brules? (?:in|on|for|inside) (?:my )?(?:outlook|gmail|thunderbird|excel|the (?:router|firewall))\b/i;
+const THEIRS = /\brules? (?:in|on|for|of|inside) (?:my |the )?(?:outlook|gmail|thunderbird|excel|router|firewall|e-?mails?|mails?|inbox)\b/i;
 const MAKES = new RegExp(`^(?:from now on,? )?(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once|if) (?!(?:did|do|does|is|are|was|were|will|would|can|could|should|i (?:say|ask|tell))\\b)[^?]{0,120}?${LANDS}[^?]{0,120}?, (?:then )?(?:please )?(?!(?:did|do|does|what|who|where|how|why|is|are|will|can) )\\p{L}[^?]*$`
   + '|^(?:from now on,? )?(?:when(?:ever)?|every ?time|any ?time) there(?:\'s| is) (?:a |any )?new [^?]{3,100}?,? (?:then )?(?:move|put|file|copy|rename|sort|open|tell|add|save|send) [^?]{2,}$'
   + '|^(?:from now on,? )?(?:automatically |always )?(?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any) (?:new )?[^?]{3,80}?(?: from now on| automatically| by yourself| as (?:it|they) (?:comes?|arrives?|lands?)(?: in)?)$|^(?:from now on,? )automatically (?:move|put|file|copy|rename|sort|save|add) [^?]{4,120}$|^from now on,? (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new) [^?]{4,120}$|^automatically (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new|my) [^?]{4,120}$'
@@ -126,6 +126,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
         if (!store.rules.length || (name && !only && !rule)) return null;
         return does(async () => ({ answer: did(rule, t) }));
       }
+      if (all && !store.rules.length && act !== 'list') return does(async () => ({ answer: 'You have no rules yet.' }));
       if (all && store.rules.length) return does(async () => {
         const want = act === 'on', some = store.rules.filter((r) => r.on !== want);
         let failed = 0;

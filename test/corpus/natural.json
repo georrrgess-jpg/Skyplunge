@@ -307,7 +307,14 @@
     "switch to bbc",
     "set two alarms, 7 and 7:15",
     "timer for the eggs, 6 minutes, and one for the pasta, 9",
-    "go to downloads"
+    "go to downloads",
+    "show me a 3d model of a heart",
+    "dictate for me",
+    "type what I say",
+    "turn off all rules",
+    "go over my notes with me",
+    "sunrise tomorrow",
+    "what's the exchange rate for euros"
   ],
   "question": [
     "how do I freeze the top row in excel",
@@ -355,7 +362,12 @@
     "when I get home remind me to call mum",
     "write an email to Dana about Friday",
     "what files did you move yesterday",
-    "make cards for my wedding tables", "make a quiz for my friends", "make business cards", "make a table for my essay", "make a timer in python", "make a counter offer",
+    "make cards for my wedding tables",
+    "make a quiz for my friends",
+    "make business cards",
+    "make a table for my essay",
+    "make a timer in python",
+    "make a counter offer",
     "show me what's open tomorrow",
     "open the window",
     "open the door",
@@ -731,6 +743,10 @@
     "quiz me on the french revolution",
     "quiz me on the solar system",
     "next card",
-    "test the microphone"
+    "test the microphone",
+    "find me a pdf of the great gatsby",
+    "sort it alphabetically",
+    "in english please",
+    "when is the dentist"
   ]
 }
