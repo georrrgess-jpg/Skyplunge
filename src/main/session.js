@@ -2,7 +2,8 @@
 // One "press the button and talk" session: speech in, decisions about who
 // handles it (this machine or the model), and state out to the interface.
 const EventEmitter = require('events');
-const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, clean } = require('./local');
+const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
+const { hums } = require('./breath');
 const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { clicksOf } = require('./pace');
@@ -23,7 +24,8 @@ const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 
-const HOLD_MS = 1500; // how long half a sentence waits for its other half
+const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
+const THINK_MS = 4500; // and how long when they have said that they are thinking
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
 const THANKS = /^(?:(?:ok(?:ay)?|alright|all right|got it|thanks|thank you|bob)\b\W*)+$/i; // no yes, and nothing new either
 const OFFHAND_MS = 10000; // this soon after Bob spoke up by himself, "okay" may be for that
@@ -528,6 +530,13 @@ class Session extends EventEmitter {
       return;
     }
     if (text && this.scribe?.takes(text)) return;
+    // "Um, let me think" is for nobody. What they had begun waits, and he says nothing.
+    if (text && !this.agent.approval && !this.live?.line && hums(text, this.agent.running)) {
+      this.lastTalk = Date.now();
+      this.emit('transcript', { text: this.held?.text || '', final: !this.held });
+      if (this.held) this.waitForMore(this.held, THINK_MS);
+      return;
+    }
     if (this.held) {
       if (text) text = `${this.held.text.replace(/[\s,.…]+$/, '')} ${text}`;
       else return this.waitForMore(this.held);
@@ -578,7 +587,7 @@ class Session extends EventEmitter {
     return '';
   }
 
-  waitForMore(held) {
+  waitForMore(held, ms = waitsFor(held.text) || HOLD_MS) {
     this.held = held;
     clearTimeout(this.holdTimer);
     if (this.speaking || this.spoken.length) return; // the rest is on its way
@@ -586,7 +595,7 @@ class Session extends EventEmitter {
       this.held = null;
       if (this.live?.takes(held.text, held)) return;
       this.submit(held.text, { spoken: true, during: held.during });
-    }, HOLD_MS);
+    }, ms);
   }
 
   /** The finished transcript differs from what Bob already acted on. Rare. */

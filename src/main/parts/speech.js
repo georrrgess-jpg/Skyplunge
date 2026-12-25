@@ -56,11 +56,12 @@ module.exports = (ctx) => {
     match(text, about = {}) {
       const { running, wasAsked } = about, fix = !running && !wasAsked && last && Date.now() - last.at < CORRECT_MS && !talk.agent.approval && corrects(text);
       if (!fix || fix.split(' ').length > 8) return null;
-      // A reminder, a timer or an alarm is changed in its place.
-      const way = `make it ${fix}`;
-      for (const s of talk.skills) {
-        const found = s !== mine && s.match(way, about);
-        if (found) return found;
+      // Whoever knows such words himself comes first. A reminder, a timer or an alarm is changed in its place.
+      for (const way of [text, `make it ${fix}`]) {
+        for (const s of talk.skills) {
+          const found = s !== mine && s.match(way, about);
+          if (found) return found;
+        }
       }
       // Something opened or looked up is done once more, the right way.
       const whole = mended(`${last.text.replace(/[.!?\s]+$/, '')}, no, I mean ${fix}`);
