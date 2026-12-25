@@ -287,7 +287,7 @@ function wire() {
   speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
   speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
   speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));
-  speaker.on('windows', (text, more) => send(island, 'voice', { op: 'windows', text, more }));
+  speaker.on('windows', (text, more, tempo) => send(island, 'voice', { op: 'windows', text, more, tempo }));
   speaker.on('cost', (usd) => talk.addCost(usd, true, null, 'speak'));
   talk.on('clear', () => send(overlay, 'clear'));
   talk.on('style', (s) => send(overlay, 'style', s));

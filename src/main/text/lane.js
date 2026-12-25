@@ -3,12 +3,15 @@
 // the new words in its place. Each step looks whether it may still go on: a stop, another
 // window or a key pressed meanwhile, and the text stays as it is.
 const { understand, followUp, onCard, onReading } = require('./wishes');
-const { fit, core, letters } = require('./fit');
+const { fit, core } = require('./fit');
+const { Craft, spliced, without } = require('./craft');
+const { together, locate, countOf } = require('./demands');
+const { differences } = require('./mistakes');
 const { unmarked, squash } = require('./marks');
 const { title } = require('../undo/tell');
 
 const FRESH_MS = 5 * 60e3; // so long "shorter" is about what he has just changed
-const MOST_CHANGED = 16000, MOST_ASKED = 60000; // letters
+const MOST_CHANGED = 60000, MOST_ASKED = 60000; // letters
 const SPOKEN = 270; // an answer longer than this goes on in the card
 
 const NO = {
@@ -16,16 +19,23 @@ const NO = {
   private: 'That’s private, so I don’t read it.',
   vault: 'That’s your password manager, so I don’t read anything there.',
 };
-const CARD = { explain: 'Explained', 'sum up': 'In short', mean: 'What it means', define: 'Definition', true: 'Is it true?', tone: 'What I think', tongue: 'The language', translate: 'Translation' };
+const CARD = { explain: 'Explained', 'sum up': 'In short', mean: 'What it means', define: 'Definition', true: 'Is it true?', word: 'Other words', tone: 'What I think', tongue: 'The language', translate: 'Translation' };
 const same = (a, b) => squash(a) === squash(b);
 
 /** What it was like before has to be known before it is changed, which some changes are quick enough to overtake. */
 const soon = (before) => Promise.race([before, new Promise((r) => setTimeout(r, 400))]);
 
+/** What the model wants of a text is a wish like any other. */
+const asWish = (wish) => {
+  const w = understand(wish) || understand(`make this ${wish}`);
+  return w?.do === 'change' ? { ...w, wish } : { do: 'change', wish };
+};
+
 class Lane {
   /** @param deps { talk, agent, selected, writer, reader, card, copy(text, html), undo: () => the journal and watch of ../parts/undo or null, newer: (time) => whether something was drawn since, which they mean then } */
   constructor(deps) {
     Object.assign(this, deps);
+    this.craft = new Craft({ writer: this.writer });
     this.last = null; // the text he has just changed
     this.told = null; // the one he has just said something about
     this.agent.on('begin', () => (this.last = this.told = null)); // from then on "shorter" is about that job
@@ -46,7 +56,7 @@ class Lane {
     const { reader, card } = this;
     if (wasAsked) return null;
     const go = reader.active || reader.kept ? onReading(text) : null;
-    if (go && (reader.active ? reader.fresh || ['on', 'stop', 'start'].includes(go) : go === 'on' && this.recent(this.reading, 2))) return { care: 'now', run: () => this.steer(go) };
+    if (go && (reader.active ? reader.fresh || ['on', 'stop', 'start'].includes(go) || /\b(?:sentence|paragraph|read(?:ing)?)\b/i.test(text) : go === 'on' && this.recent(this.reading, 2))) return { care: 'now', run: () => this.steer(go) };
     const what = card.shown && !card.now.busy && this.recent(this.shown, 2) ? onCard(text) : null;
     if (what === 'replace' && !card.now.replace) return null;
     return what ? { care: 'soon', run: () => this[what === 'copy' ? 'copyCard' : what === 'close' ? 'closeCard' : 'replaceCard']() } : null;
@@ -67,7 +77,7 @@ class Lane {
       if (!/^\W*(?:\w+\W+)?undo\b/i.test(done.text) || done.steps?.length !== 1) return null;
       last.undone = true;
     } else if (f.do === 'again' && !this.recent(last, 1)) return null; // something else came in between
-    return { care: 'certain', run: () => this.goOn(last, f, text) };
+    return { care: 'certain', run: () => (f.do === 'changes' ? this.changed(last) : this.goOn(last, f, text)) };
   }
 
   begin(text, { running, wasAsked }) {
@@ -105,37 +115,58 @@ class Lane {
       if (!s) return w.do === 'read' ? this.readLast() : null; // nothing is selected, so it means something else
       if (s.no) return w.do === 'ask' ? null : { answer: NO[s.no] };
       s.since = since;
-      if (w.do === 'read') return this.read(s.text);
+      if (w.do === 'read') return this.read(w.from === 'here' ? await this.onward(s) : s.marks || s.text, w.pace);
       if (w.do === 'ask') return this.tell(s, w, signal);
       return this.change(s, w, signal);
     });
   }
 
-  /** The new words from the model, or from here when it is only about capitals. */
-  async words(w, o, signal) {
-    const { talk, writer } = this;
-    if (w.local) return letters(o.text, w.local);
-    if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
-    if (!(await this.agent.withinBudget()) || signal.aborted) return undefined;
-    return writer.change(o.text, w.wish, { ...o, signal, onCost: (usd, kind) => talk.addCost(usd, true, talk.by || null, kind) });
+  /** The new words, see craft.js, seen as they are written. @returns undefined when it was stopped */
+  async words(w, text, how, signal, look) {
+    const { talk } = this, { epoch } = talk;
+    if (!w.local) {
+      if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
+      if (!(await this.agent.withinBudget()) || signal.aborted) return undefined;
+    }
+    let open = false;
+    const onText = (t) => {
+      if (signal.aborted || epoch !== talk.epoch || !t.trim()) return;
+      if (!look) return void talk.emit('caption', { kind: 'stream', text: unmarked(t) });
+      open = true;
+      this.openCard({ ...look, text: t, busy: true });
+    };
+    try {
+      const made = await this.craft.make(text, w, { ...how, signal, onText, onCost: (usd, kind) => talk.addCost(usd, true, talk.by || null, kind) });
+      return signal.aborted ? undefined : made;
+    } catch (e) {
+      if (open) this.card.hide(); // half a text is none
+      throw e;
+    } finally {
+      if (signal.aborted && open && this.card.now?.busy) this.card.hide();
+    }
   }
 
   async change(s, w, signal) {
     const { talk } = this, { words } = core(s.text);
-    if (words.length > MOST_CHANGED) return { answer: 'That’s too much for one go. Select a few pages at a time.' };
-    const rich = !!s.rich && !w.local && !!(s.marks || w.shape);
+    if (words.length > MOST_CHANGED) return { answer: 'That’s too much for one go. Select a part of it, up to about twenty pages.' };
+    const rich = !!s.rich && !['upper', 'lower', 'title'].includes(w.local) && !!(s.marks || w.shape);
     if (s.editable) await this.allowed(s);
     if (signal.aborted) return true;
     talk.emit('caption', { kind: 'clear' });
     talk.setState('thinking', w.doing);
     const before = this.mark(s.win);
     const source = rich && s.marks ? core(s.marks).words : words;
-    const out = await this.words(w, { text: source, rich }, signal);
-    if (out === undefined || signal.aborted) return true;
-    if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
-    if (out.trim() === source) return { answer: 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
+    const made = await this.words(w, source, { rich }, signal, s.editable === false ? { title: nameOf(w), replace: false } : null);
+    if (made === undefined || signal.aborted) return true;
+    if (made?.missing) return null; // they mean a part of something else
+    if (!made) return { answer: 'I can’t do that with this text, so I left it as it is.' };
+    const { out } = made;
+    if (out.trim() === source) {
+      this.card.now?.busy && this.card.hide();
+      return { answer: w.fix ? 'I found no mistakes, so I left it.' : 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
+    }
     await soon(before);
-    const last = { s, old: s.text, source, rich, out, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
+    const last = { s, old: s.text, source, rich, out, w, versions: [out], demands: w.demands, changes: made.changes, bad: made.bad, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
     return this.land(last, signal);
   }
 
@@ -155,11 +186,12 @@ class Lane {
     if (!landed) {
       if (signal?.aborted) return true;
       this.openCard({ title: nameOf(last), text: last.out, replace: s.editable !== false && !!put });
-      return { answer: s.editable !== true && !last.wrote ? 'Here it is.' : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
+      return { answer: s.editable !== true && !last.wrote ? `Here it is.${short(last)}` : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
     }
     this.landed(last);
     this.card.hide();
-    return { answer: last.done, known: `Changed the text they had selected in ${title(s.win.title)}, as they asked: ${last.wishes.at(-1)}`, mood: 'happy' };
+    const fixed = last.w?.fix && last.wishes.length === 1 && last.changes?.length ? last.changes : null;
+    return { answer: fixed ? tellFixed(fixed) : `${last.done}${short(last)}`, ...(fixed ? { voice: `Fixed ${counted(fixed.length, 'thing')}.` } : {}), known: `Changed the text they had selected in ${title(s.win.title)}, as they asked: ${last.wishes.at(-1)}`, mood: 'happy' };
   }
 
   /** Whether Bob himself has done something else since, which where nothing can be told may have moved the selection. */
@@ -190,15 +222,19 @@ class Lane {
         if (signal.aborted) return true;
         if (still) last.at = Math.max(last.at, last.s.since); // pressing "yes" was no change
       }
-      if (f.do === 'original') return this.original(last, signal);
+      const versions = last.versions || [last.out], here = versions.lastIndexOf(last.out);
+      const which = f.do === 'version' ? (f.which < 0 ? (here < 0 ? versions.length : here) - 1 : f.which - 1) : null;
+      if (f.do === 'original' || (which !== null && (which < 0 || (which === 0 && versions.length === 1)))) return this.original(last, signal);
       talk.emit('caption', { kind: 'clear' });
-      talk.setState('thinking', f.doing);
-      const again = f.do === 'again', wish = again ? last.wishes.at(-1) : f.wish;
-      const out = await this.words({ wish }, { text: last.out, original: last.source, before: again ? [] : last.wishes, again, rich: last.rich }, signal);
-      if (out === undefined || signal.aborted) return true;
-      if (!out) return { answer: 'I can’t do that with this text, so I left it as it is.' };
+      if (f.do !== 'version') talk.setState('thinking', f.doing);
+      const again = f.do === 'again', back = f.do === 'version', wish = again || back ? last.wishes.at(-1) : f.wish;
+      const made = back ? { out: versions[which], bad: [] } : await this.next(last, f, signal);
+      if (made === undefined || signal.aborted) return true;
+      if (made?.missing) return { answer: 'I don’t find such a part in it, so I left it.' };
+      if (!made?.out) return { answer: back ? `There ${versions.length === 1 ? 'is only one version' : `are only ${versions.length} versions`} so far.` : 'I can’t do that with this text, so I left it as it is.' };
+      const { out } = made;
       if (out.trim() === last.out.trim()) return { answer: 'It’s that already, so I left it.' };
-      const next = { ...last, out, wishes: again ? last.wishes : [...last.wishes, wish].slice(-6), done: f.done, to: f.to || last.to };
+      const next = { ...last, out, w: again || back ? last.w : f, versions: back ? versions : [...versions, out].slice(-9), demands: again || back ? last.demands : together(last.demands, f.demands), changes: null, bad: made.bad, wishes: again || back ? last.wishes : [...last.wishes, wish].slice(-6), done: back ? `That’s ${f.which < 0 ? 'the version before' : `version ${which + 1}`} again.` : f.done, to: f.to || last.to };
       if (last.inPlace && !last.undone) {
         if (!(await selected.undo(last, signal))) {
           if (signal.aborted) return true;
@@ -220,6 +256,32 @@ class Lane {
       }
       return this.land(next, signal);
     });
+  }
+
+  /** The next version: put together from those there are, where that is enough, or written anew. */
+  async next(last, f, signal) {
+    const { source, out, rich } = last, w = last.w || { wish: last.wishes[0] };
+    const again = f.do === 'again', part = f.only || f.spare;
+    if (f.drop) {
+      const at = locate(out, f.drop);
+      return at ? { out: without(out, at), bad: [] } : { missing: true };
+    }
+    if (part) {
+      const ready = f.only ? spliced(source, out, part) : spliced(out, source, part);
+      if (ready) return { out: ready, bad: [] };
+      const { part: _, spare: __, ...plain } = w;
+      return this.words({ ...plain, fix: false, [f.only ? 'part' : 'spare']: part }, source, { rich }, signal);
+    }
+    return this.words(again ? { ...w, local: undefined, swap: undefined, part: undefined, spare: undefined } : f, out, { original: source, before: again ? [] : last.wishes, demands: again ? undefined : last.demands, again, rich }, signal);
+  }
+
+  /** "What did you change?" */
+  changed(last) {
+    const all = last.changes || differences(unmarked(last.source), unmarked(last.out));
+    if (!all.length) return { answer: 'Nothing is different.' };
+    const text = all.slice(0, 40).map(([a, b]) => `- ${a || '(nothing)'} → **${b || '(nothing)'}**`).join('\n');
+    this.openCard({ title: 'What I changed', text: all.length > 40 ? `${text}\n\nAnd ${all.length - 40} more.` : text });
+    return { answer: `${counted(all.length, 'change')}. ${all.length === 1 ? 'It’s' : 'They’re'} on the card.`, known: 'What was changed in the text is on a card on the screen.' };
   }
 
   async original(last, signal) {
@@ -244,6 +306,7 @@ class Lane {
   async tell(s, w, signal) {
     const { talk, agent, writer } = this, words = core(s.text).words, by = talk.by || null;
     if (words.length > MOST_ASKED) return { answer: 'That’s too long for me in one go. Select a part of it.' };
+    if (w.about === 'count') return { answer: counts(words, w.unit), known: 'Counted the words of the selected text.' };
     if (!agent.running) agent.halted = false;
     if (!(await agent.withinBudget()) || signal.aborted) return true;
     talk.emit('caption', { kind: 'clear' });
@@ -276,7 +339,7 @@ class Lane {
       this.told = { s, about: w.about, to: w.to, wish: w.wish, answer: out, at: Date.now(), request };
       const short = out.length <= SPOKEN;
       if (open) this.openCard({ title: name, text: out, replace });
-      if (replace) this.last = { s, old: s.text, source: words, rich: false, out, wishes: [w.wish], done: 'It’s in its place now.', to: w.to, at: Date.now(), request, win: s.win, told: s.told, now: out, inPlace: false };
+      if (replace) this.last = { s, old: s.text, source: words, rich: false, out, w: { ...w, demands: { to: w.to } }, versions: [out], wishes: [w.wish], done: 'It’s in its place now.', to: w.to, at: Date.now(), request, win: s.win, told: s.told, now: out, inPlace: false };
       if (replace) this.told.at = this.last.at + 1; // "in German" is about what he said last
       talk.told(w.wish, `Answered that about a text they had selected in ${title(s.win.title)}${open ? '; the answer is in a card on the screen' : ''}`);
       talk.lastTalk = Date.now();
@@ -292,12 +355,20 @@ class Lane {
   }
 
   // ------------------------------------------------------------------- reading aloud ---
-  read(text) {
+  read(text, pace) {
     const { talk, reader } = this;
-    if (!reader.begin(unmarked(text))) return { answer: 'There are no words in that.' };
+    if (pace) reader.hurry(pace, true);
+    if (!reader.begin(text)) return { answer: 'There are no words in that.' };
     this.reading = { request: talk.request, at: Date.now() };
     talk.told('Read the selected text aloud', 'Reading it out, word for word');
     return true;
+  }
+
+  /** From what is selected to the end of the text, where the program tells of it. */
+  async onward(s) {
+    const all = String((await Promise.resolve(this.selected.uia.text?.(s.win.id)).catch(() => '')) || ''), flat = (t) => t.replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const here = flat(s.text), at = all.indexOf(here);
+    return at < 0 || all.indexOf(here, at + 1) >= 0 ? s.text : all.slice(at);
   }
 
   /** "Read it out loud" with nothing selected: what he has just written. */
@@ -310,7 +381,8 @@ class Lane {
     const { talk, reader } = this;
     reader.act(what);
     this.reading = { request: talk.request, at: Date.now() };
-    if (what === 'pause' || what === 'stop') talk.emit('caption', { kind: 'done', text: what === 'pause' ? 'Paused. Say “go on”.' : 'Stopped.', voice: '' });
+    const said = { pause: 'Paused. Say “go on”.', stop: 'Stopped.' }[what];
+    if (said) talk.emit('caption', { kind: 'done', text: said, voice: '' });
     talk.setState('ready');
     return true;
   }
@@ -393,12 +465,31 @@ class Lane {
       agent.spent += usd;
       agent.emit('cost', usd, kind);
     };
-    const out = await this.writer.change(rich ? core(s.marks).words : words, wish, { rich, signal, onCost });
+    const made = await this.craft.make(rich ? core(s.marks).words : words, asWish(wish), { rich, signal, onCost }), out = made?.out;
     const put = out && fit(s, out, { rich });
     if (!put) throw new Error('that cannot be done with this text');
     if (!(await this.selected.replace(s, put, { since, signal }))) throw new Error('the text was no longer selected, so nothing was changed');
-    return 'The selected text has been replaced.';
+    return `The selected text has been replaced.${made.bad.length ? ` Not met yet: ${made.bad.map((x) => x.say).join(' ')}` : ''}`;
   }
+}
+
+const counted = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+/** What of a wish is still not met, said as it is. */
+function short({ bad = [], out, demands: d }) {
+  const what = new Set(bad.map((x) => x.what));
+  if (what.has('length')) return d?.size ? ` It’s ${counted(countOf(out, d.size.unit), { letter: 'character', item: 'point' }[d.size.unit] || d.size.unit)}, though.` : ' The length is not quite what you asked for, though.';
+  if (what.has('links') || what.has('numbers')) return ' Please check the numbers and links in it, some look different.';
+  if (what.has('names') || what.has('missing')) return ' Please read it over, something may be missing.';
+  return what.size ? ' Please read it over, it’s not quite what you asked for.' : '';
+}
+const SHOWN = 3;
+function tellFixed(all) {
+  const some = all.slice(0, SHOWN).map(([, b]) => `“${b}”`).join(', ');
+  return `Fixed ${counted(all.length, 'thing')}: ${some}${all.length > SHOWN ? ` and ${all.length - SHOWN} more` : ''}.`;
+}
+function counts(text, unit) {
+  const name = unit.replace(/s$/, '').replace(/^character$/, 'letter'), n = countOf(text, name), said = unit.replace(/s$/, '');
+  return name === 'word' ? `It’s ${counted(n, 'word')}, in ${counted(countOf(text, 'sentence'), 'sentence')}.` : `It’s ${counted(n, said)}, and ${counted(countOf(text, 'word'), 'word')}.`;
 }
 
 const nameOf = ({ to }) => (to ? `In ${to}` : 'New version');
