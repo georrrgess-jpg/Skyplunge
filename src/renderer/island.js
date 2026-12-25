@@ -115,10 +115,10 @@ function renderPlan() {
     li.children[2].textContent = i + 1 < plan.at && took[i] ? clockText(took[i]) : '';
   });
 }
-/** A plan that is longer than its room shows the step he is at: when it opens, and when he goes on. */
+/** A plan that is longer than its room shows the step he is at: when it opens, when he goes on, and when the room becomes another. */
 let planAt = '';
 function showStep(open) {
-  const box = $('plan'), on = open && !box.hidden ? [...box.children].find((li) => li.how === 'now') : null, at = on ? `${laid} ${plan.at}` : '';
+  const box = $('plan'), on = open && !box.hidden ? [...box.children].find((li) => li.how === 'now') : null, at = on ? `${laid} ${plan.at} ${box.clientHeight}` : '';
   if (planAt === (planAt = at) || !on || box.scrollHeight <= box.clientHeight + 4) return;
   box.scrollTop = Math.max(0, on.offsetTop - box.clientHeight / 3);
 }

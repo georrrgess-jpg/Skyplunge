@@ -436,6 +436,14 @@ test('a plan that is longer than the room for it gives way before the foot does,
   p.tell('plan', { steps, at: 6 });
   p.wait(1200);
   assert.equal(p.byId.plan.scrollTop, 40 * 5 - 40, 'the sixth step, with one above it');
+  p.byId.plan.scrollTop = 0;
+  p.tell('plan', { steps, at: 6 });
+  p.wait(1200);
+  assert.equal(p.byId.plan.scrollTop, 0, 'whoever scrolls it is left alone');
+  p.byId.plan.clientHeight = 60;
+  p.tell('plan', { steps, at: 6 });
+  p.wait(1200);
+  assert.equal(p.byId.plan.scrollTop, 40 * 5 - 20, 'less room: the step again');
   const css = read('island.css') + read('answers.css');
   assert.match(css, /\.drawer-in > \.plan \{ flex: 0 1 auto;[^}]*overflow-y: auto/);
   assert.match(css, /\.drawer-in > \.jobs \{ flex: 0 100 auto;/, 'the list of jobs is the first to be shorter');
