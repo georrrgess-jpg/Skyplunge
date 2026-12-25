@@ -61,8 +61,8 @@ function alike(said, meant, others) {
   if (isNumber(said) || isNumber(meant) || others.has(said) || meant.length < 5 || sound(said[0]) !== sound(meant[0]) || opposed(said, meant)) return '';
   let same = 0;
   while (same < said.length && sound(said[same]) === sound(meant[same])) same++;
-  if (same >= 6 && same / Math.max(said.length, meant.length) >= 0.65) return 'same'; // "judicial" and "judiciary"
-  return (same > 1 || meant.length > 6) && apart(said, meant) <= (meant.length > 9 ? 2 : 1) ? 'spelled' : '';
+  if ((same > 1 || meant.length > 6) && apart(said, meant) <= (meant.length > 9 ? 2 : 1)) return 'spelled';
+  return same >= 6 && same / Math.max(said.length, meant.length) >= 0.65 ? 'same' : ''; // "judicial" and "judiciary"
 }
 
 const OF = /^(?:da|de|di|del|van|von|der|den|la|le|al|ibn|bin)$/i; // da Vinci, van Gogh
