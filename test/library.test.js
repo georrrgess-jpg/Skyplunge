@@ -404,3 +404,21 @@ test('what was saved a moment ago is found when they ask for it', async (t) => {
   await l.fresh({ old: 0 });
   assert.equal((await l.search('the offer from today'))[0].name, 'Offer Birch.txt');
 });
+
+test('the page of the files gets the sign that Windows has for a kind of file', async (t) => {
+  const Module = require('node:module'), load = Module._load, pages = new Map(), asked = [], quit = [], was = Object.getOwnPropertyDescriptor(process, 'platform');
+  Module._load = function (name, ...rest) {
+    return name === 'electron' ? { utilityProcess: {}, powerMonitor: {}, dialog: {} } : load.call(this, name, ...rest);
+  };
+  t.after(() => {
+    Module._load = load;
+    Object.defineProperty(process, 'platform', was);
+    quit.forEach((f) => f());
+  });
+  const app = { getPath: () => fs.mkdtempSync(path.join(os.tmpdir(), 'bob-sign-')), getFileIcon: async (f) => (asked.push(f), { isEmpty: () => false, toDataURL: () => 'data:image/png;base64,AA' }) };
+  require('../src/main/parts/library')({ app, agent: { on() {} }, talk: { use() {}, on() {}, emit() {} }, settings: { get: () => false }, home: { page: (n, h) => pages.set(n, h), tell() {}, open() {} }, files: { roots: () => [] }, shell: {}, parts: {}, onQuit: (f) => quit.push(f) });
+  Object.defineProperty(process, 'platform', { ...was, value: 'win32' });
+  assert.equal(await pages.get('files').kind('pdf'), 'data:image/png;base64,AA');
+  assert.deepEqual(asked, ['x.pdf']);
+  assert.equal(await pages.get('files').kind('exe'), '', 'what can run has no sign of its own');
+});
