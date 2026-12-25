@@ -85,7 +85,7 @@ class Camera {
     this.eyes.ensure().catch(() => {});
   }
 
-  /** Looks now, and is developed later. @returns { front, origin, bounds, windows, png: a promise }, or null when it is nobody's business */
+  /** Looks now, and is developed later. @returns { front, bounds, windows, png: a promise }, or null when it is nobody's business */
   take(x, y) {
     const windows = this.input.listWindows().filter((w) => !w.minimized), front = windows.find((w) => w.front) || this.input.front();
     if (this.isShut(front)) return null;
@@ -93,7 +93,7 @@ class Camera {
     const png = this.eyes.full().catch(() => null); // first of all: it must be the screen of this moment
     const area = (w) => this.input.frame?.(w.id) || this.input.area(w.id);
     return {
-      png, front: front?.id, title: front?.title || '', origin: (front && this.input.area(front.id)) || { x: 0, y: 0 },
+      png, front: front?.id, title: front?.title || '',
       bounds: this.eyes.physicalBounds(this.eyes.current()), windows: windows.map((w) => ({ id: w.id, title: w.title, exe: w.exe, area: area(w) })),
     };
   }

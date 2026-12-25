@@ -3,6 +3,7 @@
 const { Recorder } = require('../teach/recorder');
 const { isSecret } = require('../memory/secrets');
 const { isBrowser } = require('../apps');
+const { without } = require('./camera');
 
 const AFTER_MS = 300; // the last letter is on the screen by then
 const AWAKE_MS = 10e3; // the live picture closes by itself when nobody looks
@@ -16,7 +17,7 @@ class Filmer extends Recorder {
     this.camera?.reset();
     this.now = this.fresh = null;
     this.left = 0; // things done where nobody may look
-    this.secrets = []; // { box, front, title, origin }
+    this.secrets = []; // { box, name, type, win, title, area }: a private box, and the window it stood in
   }
 
   start() {
@@ -31,7 +32,7 @@ class Filmer extends Recorder {
     if (!this.on_) return { acts: [], last: null };
     clearInterval(this.awake);
     clearTimeout(this.soon);
-    const last = this.shoot();
+    const last = (this.last = this.shoot());
     await super.stop();
     await this.camera.known();
     const acts = this.acts.filter((a) => !this.camera.hidden.has(a.win));
@@ -60,11 +61,11 @@ class Filmer extends Recorder {
     } else if (e.kind === 'button' ? e.down : !e.waiting && e.kind === 'key') e.pic = this.shoot(e.x, e.y);
   }
 
-  /** A picture, and where the private boxes that are known by now stand in it: the page may have been moved since. */
+  /** A picture, and where the private boxes that are known by now stand in it, whichever window is in front: they may have been moved since. */
   shoot(x, y) {
-    const pic = this.camera.take(x, y), boxes = pic ? new Map(this.secrets.filter((s) => s.front === pic.front && s.name).map((s) => [s.name, s.type])) : new Map();
+    const pic = this.camera.take(x, y), boxes = new Map(pic ? this.secrets.filter((s) => s.name && pic.windows.some((w) => w.id === s.win)).map((s) => [`${s.win} ${s.name}`, s]) : []);
     // By its kind too: the word beside a box often has the same name.
-    if (boxes.size) pic.found = Promise.all([...boxes].map(([n, type]) => Promise.resolve(this.uia.find(pic.front, [n], type && { types: new Set([type]) })).then(boxOf, () => null)));
+    if (boxes.size) pic.found = Promise.all([...boxes.values()].map(({ win, name, type }) => Promise.resolve(this.uia.find(win, [name], type && { types: new Set([type]) })).then(boxOf, () => null).then((box) => box && { win, box })));
     return pic;
   }
 
@@ -80,7 +81,7 @@ class Filmer extends Recorder {
 
   hide(field, pic) {
     const box = boxOf(field);
-    if (box && pic) this.secrets.push({ box, name: field.name || '', type: field.type, front: pic.front, title: pic.title, origin: pic.origin });
+    if (box && pic) this.secrets.push({ box, name: field.name || '', type: field.type, win: pic.front, title: pic.title, area: pic.windows.find((w) => w.id === pic.front)?.area || null });
   }
 
   async endRun() {
@@ -107,11 +108,18 @@ class Filmer extends Recorder {
     super.add(act);
   }
 
-  /** Where in this picture something private stands: the box may have moved along with its window. */
+  /** Where in this picture something private stands: the box may have moved along with its window, or be seen beside the one in front. */
   async secretsIn(pic) {
-    const found = (await pic.found) || [], page = isBrowser({ exe: pic.windows?.find((w) => w.id === pic.front)?.exe || '' });
-    // Another title is another page in a browser. Everywhere else the box is still there under it, and is covered.
-    return [...found.filter(Boolean), ...this.secrets.filter((s) => s.front === pic.front && (!page || s.title === pic.title)).map(({ box, origin }) => ({ ...box, x: box.x + pic.origin.x - origin.x, y: box.y + pic.origin.y - origin.y }))];
+    const found = ((await pic.found) || []).filter(Boolean), front = pic.windows.find((w) => w.id === pic.front)?.area;
+    const kept = this.secrets.flatMap((s) => {
+      const w = pic.windows.find((v) => v.id === s.win);
+      // Another title is another page in a browser. Everywhere else the box is still there under it, and is covered.
+      if (w ? isBrowser(w) && w.title !== s.title : s.win !== pic.front) return [];
+      const [dx, dy] = w?.area && s.area ? [w.area.x - s.area.x, w.area.y - s.area.y] : [0, 0];
+      return [{ win: s.win, box: { ...s.box, x: s.box.x + dx, y: s.box.y + dy } }];
+    });
+    // What the window in front hides needs no cover.
+    return [...found, ...kept].flatMap(({ win, box }) => (win === pic.front || !front ? [box] : without(box, front)));
   }
 }
 

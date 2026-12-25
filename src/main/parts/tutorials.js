@@ -99,9 +99,12 @@ module.exports = (ctx) => {
     over();
     busy = 'Putting the steps together';
     changed();
+    const stopped = filmer.stop();
+    stopped.catch(() => {});
+    await Promise.race([filmer.last?.png, new Promise((r) => setTimeout(r, 700))]); // his window opens only once the last picture is taken
     home.open('tutorials');
     try {
-      const { acts, last } = await filmer.stop(), steps = stepsOf(acts), { left } = filmer;
+      const { acts, last } = await stopped, steps = stepsOf(acts), { left } = filmer;
       if (!steps.length) return say(left ? 'That was all in private windows, where I don’t look.' : 'I didn’t see any steps there.'), null;
       if (last) steps.push({ title: 'That’s it', say: 'And this is how it looks at the end.', end: true, pic: last, spot: null, box: null, typed: '', place: '' });
       const pictures = [];

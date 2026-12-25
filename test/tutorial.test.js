@@ -232,6 +232,26 @@ test('a window that calls itself something else afterwards still shows nothing p
   }
 });
 
+test('a private box beside the window in front is covered as well, and what lies over it stays as it is', async (t) => {
+  const s = studio(t), { things, hands, tutorials, input } = s, [form] = input.windows;
+  Object.assign(things.note, { private: true });
+  await s.talk.start({ voice: false });
+  await s.talk.submit('record a tutorial on how to sign a report');
+  await hands.click(things.note);
+  await hands.type(PRETEND_KEY);
+  form.front = false;
+  input.windows.unshift({ id: 2, title: 'minutes - Notepad', exe: 'notepad', front: true, area: { x: 0, y: 0, w: 380, h: 500 } });
+  await hands.click(things.save);
+  let opened = 0;
+  const { open } = s.ctx.home;
+  s.ctx.home.open = (...a) => ((opened = s.count()), open(...a));
+  await s.talk.submit('that’s it');
+  assert.equal(opened, s.count(), 'his own window is not in the last picture');
+  const [made] = tutorials.store.list(), pics = made.steps.filter((x) => x.pic).map((x) => tutorials.store.picture(made.id, x.pic));
+  assert.ok(pics.length > 2);
+  for (const p of pics) assert.ok(!seenSecret(p), p);
+});
+
 test('filmed once: steps, pictures, passwords and keys covered before anything is saved', async (t) => {
   const s = studio(t), { things, hands, tutorials, pages } = s;
   things.password.private = things.note.private = true;
