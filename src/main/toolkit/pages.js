@@ -30,6 +30,7 @@ function read(said) {
   return out.length ? out.join(',') : null;
 }
 
+const said = (message) => Object.assign(new Error(message), { said: true }); // in words for the user
 /**
  * @param spec from `read`, or as it is written for the model: "3,1,2", "2-4,last", "odd", "5-3" goes backwards
  * @returns numbers from 1, in the order in which they are named
@@ -52,8 +53,8 @@ function numbers(spec, count) {
     } else if (/^\d+$/.test(part)) add(Number(part));
     else throw new Error(`"${part}" is no page; write them like 2-4,7,last`);
   }
-  if (beyond.length) throw new Error(`there is no page ${beyond[0]}, as it has ${count === 1 ? 'only one' : `only ${count}`}`);
-  if (!out.length) throw new Error('no page is left');
+  if (beyond.length) throw said(`there is no page ${beyond[0]}, as it has ${count === 1 ? 'only one' : `only ${count}`}`);
+  if (!out.length) throw said('no page is left');
   return out;
 }
 

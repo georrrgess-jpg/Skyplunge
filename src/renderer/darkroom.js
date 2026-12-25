@@ -44,6 +44,17 @@ function sized(img, w, h, back = '') {
   return c;
 }
 
+/** By a quarter, a half or three, clockwise. */
+function turned(img, by) {
+  if (!(by % 360)) return img;
+  const lying = by % 180 !== 0, [c, x] = canvas(lying ? img.height : img.width, lying ? img.width : img.height);
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate((by * Math.PI) / 180);
+  x.drawImage(img, -img.width / 2, -img.height / 2, img.width, img.height);
+  img.close?.();
+  return c;
+}
+
 const bytesOf = async (c, to, quality) => {
   const blob = await c.convertToBlob({ type: TYPES[to], quality });
   if (blob.type !== TYPES[to]) throw new Error('large');
@@ -93,11 +104,11 @@ async function pdf() {
 
 const DO = {
   /**
-   * @param most on its longer side, or `width`/`height`, or `scale`; `to` jpg, png, webp or 'small' for the one that fits it best
+   * @param most on its longer side, or `width`/`height`, or `scale`; `turn` in degrees, clockwise; `to` jpg, png, webp or 'small' for the one that fits it best
    * @returns { bytes, w, h, from: { w, h }, to }
    */
-  async picture({ bytes, to, most = 0, width = 0, height = 0, scale = 0, quality = 0.9, under = 0 }) {
-    const img = await decode(bytes), W = img.width, H = img.height;
+  async picture({ bytes, to, most = 0, width = 0, height = 0, scale = 0, quality = 0.9, under = 0, turn = 0 }) {
+    const img = turned(await decode(bytes), turn), W = img.width, H = img.height;
     let k = scale || 1;
     if (most) k = Math.min(1, most / Math.max(W, H));
     let w = W * k, h = H * k;

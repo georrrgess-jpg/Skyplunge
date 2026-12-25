@@ -61,7 +61,7 @@ const DO = {
   async drop({ file, name, spec }) {
     const from = await doc(file, name), count = from.getPageCount(), gone = new Set(pages.numbers(spec, count)), list = pages.numbers('all', count).filter((n) => !gone.has(n));
     if (!list.length) throw Object.assign(new Error('that would leave no page at all'), { said: true });
-    return { count, gone: [...gone].sort((a, b) => a - b), bytes: await pdf.pick(from, list) };
+    return { count, left: list.length, gone: [...gone].sort((a, b) => a - b), bytes: await pdf.pick(from, list) };
   },
   /** The pages in this order; those that are not named follow behind. @param move [page, to] puts one somewhere else */
   async order({ file, name, spec, move, swap }) {
@@ -101,7 +101,7 @@ const DO = {
   },
   unzip: ({ file, dir }) => require('./unzip').unzip(file, dir, { report }),
   twins: ({ dirs, only }) => require('./folders').twins(dirs, { report, only }),
-  room: ({ dirs }) => require('./folders').room(dirs, { report }),
+  room: ({ dirs, own }) => require('./folders').room(dirs, { report, own }),
 };
 
 const buffers = (v, out = []) => {

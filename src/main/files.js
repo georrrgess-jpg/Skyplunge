@@ -21,7 +21,8 @@ class Files {
     this.roots = roots;
   }
 
-  async list({ depth = 4, most = 6000, within = 1800 } = {}) {
+  /** @param also other endings than those of documents, such as those of zip files */
+  async list({ depth = 4, most = 6000, within = 1800, also = null } = {}) {
     const end = Date.now() + within;
     const out = [], seen = new Set();
     let level = [...new Set(this.roots())].map((dir) => ({ dir, left: depth }));
@@ -34,7 +35,7 @@ class Files {
           const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
           for (const e of entries) {
             if (e.isDirectory()) left > 1 && !SKIP.test(e.name) && next.push({ dir: path.join(dir, e.name), left: left - 1 });
-            else if (DOCUMENT.test(e.name) && !e.name.startsWith('~$')) out.push(path.join(dir, e.name));
+            else if ((DOCUMENT.test(e.name) || also?.test(e.name)) && !e.name.startsWith('~$')) out.push(path.join(dir, e.name));
           }
         }),
       );
@@ -44,9 +45,9 @@ class Files {
   }
 
   /** @returns the matching files, best first and then newest: [{ file, score, time }] */
-  async find(name) {
+  async find(name, { also = null } = {}) {
     const q = name.trim().replace(/^["']|["']$/g, '');
-    const all = await this.list();
+    const all = await this.list({ also });
     let bare = q, kind = null;
     for (const [re, ext] of KINDS) if (re.test(q)) [bare, kind] = [bare.replace(re, ' '), kind || ext];
     const wanted = words(bare.replace(/\b(?:the|my|a|an|file|called|named|latest|newest|last|most recent|from|for|of|in)\b/gi, ' '));

@@ -1,0 +1,162 @@
+'use strict';
+// "Combine these PDFs", "make this photo smaller than 2 MB", "find duplicate files": understood here and done on
+// this PC, without the model and without opening a program. ./wishes.js reads the words, ./toolkit.js does the work.
+const path = require('path');
+const hands = require('../undo/hands');
+const bin = require('../undo/bin');
+const { understand, tidy } = require('./wishes');
+const { size, count } = require('./toolkit');
+const { kindOfFile } = require('./kinds');
+
+const FRESH_MS = 20 * 60e3; // "it" is what was made for this long
+const THAT_MS = 5 * 60e3; // and "undo that" is about it for this long
+const HINT = /\b(?:pdfs?|files?|documents?|photos?|pictures?|images?|pics?|scans?|screen ?shots?|jpe?gs?|pngs?|webps?|hei[cf]s?|tiffs?|csvs?|xlsx|excel|spread ?sheets?|zip|unzip|unpack|archive|compress|shrink|merge|combine|rotate|resize|rename|convert|split|smaller|duplicates?|disk|drive|space|storage|biggest|largest|large|big|pages?|these|them|it|full)\b|\.\w{3,4}\b/i;
+const EXTRAS = /^(?:yes,? )?(?:delete|remove|bin|trash|throw (?:away|out)|get rid of|clean up)(?: all)?(?: of)? (?:the |those |these |my )?(?:them|extras?|extra (?:copies|files|ones)|duplicates?|duplicate files|copies|doubles)$/i;
+const BACK = /^(?:undo|revert|reverse|take back)(?: (?:that|it|this|the last (?:one|thing|step)))?$|^take (?:that|it) back$/i;
+const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming' };
+
+class ToolSkill {
+  /** @param deps toolkit, found, talk, agent, journal, takeBack() of ../parts/undo.js, changed() the history has something new */
+  constructor(deps) {
+    Object.assign(this, deps, { order: 14, last: null, extras: null });
+  }
+
+  /** What was made a moment ago, for "it" and "them". */
+  fresh = () => (this.last && Date.now() - this.last.at < FRESH_MS ? this.last : null);
+
+  match(text, { wasAsked, practice } = {}) {
+    if (wasAsked || !HINT.test(text)) return BACK.test(tidy(text)) && !wasAsked ? this.back() : null;
+    const bare = tidy(text);
+    if (BACK.test(bare)) return this.back();
+    if (this.extras && Date.now() - this.extras.at < FRESH_MS && EXTRAS.test(bare)) return { care: 'certain', run: () => this.clear(text) };
+    const last = this.fresh(), wish = understand(text, { made: last ? kindOfFile(last.files[0]) : '', folder: !practice && /^explorer$/i.test(this.found.front()?.exe || '') });
+    return wish && { care: 'soon', run: () => this.run(text, wish) };
+  }
+
+  /** A journal of its own, which only begins with the first change. */
+  log(text) {
+    let job = null;
+    const open = () => (job ||= this.journal.begin({ text: text.slice(0, 300), how: 'instant' }));
+    return {
+      note: (step) => this.journal.step(open(), step), mark: (step, more) => this.journal.mark(open(), step, more),
+      over: (said) => {
+        if (!job) return null;
+        this.journal.patch(job, { end: Date.now(), said, outcome: 'done' });
+        this.journal.close(job);
+        this.changed();
+        return job.steps.some((s) => !s.failed) ? job.id : null;
+      },
+    };
+  }
+
+  async ask(question) {
+    if (this.agent.settings.get('approval') === 'never') return true;
+    if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
+    return (await this.agent.askApproval(question)).yes;
+  }
+
+  /** Does something that may take a while: it can be stopped, says how far it is, and tells what came of it even when they have gone on talking. */
+  async work(text, doing, fn) {
+    const { talk, agent } = this, { epoch, request } = talk, ctl = new AbortController(), mine = () => talk.request === request && !agent.running;
+    const watch = setInterval(() => talk.epoch !== epoch && ctl.abort(), 100), log = this.log(text);
+    let shown = '';
+    const say = (more = '') => {
+      const now = [doing, more].filter(Boolean).join(': ');
+      if (now !== shown && mine() && !ctl.signal.aborted) talk.setState('acting', (shown = now));
+    };
+    say();
+    let got;
+    try {
+      got = await fn({ signal: ctl.signal, say, log, ask: async (q) => {
+        const yes = await this.ask(q);
+        if (yes) (shown = ''), say();
+        return yes;
+      } });
+      if (!got) got = { answer: 'Okay, I left it.' };
+    } catch (e) {
+      if (e.code === 'aborted' || talk.epoch !== epoch) got = true;
+      else if (e.pass) got = null;
+      else {
+        if (!e.said) console.error('File tools:', e);
+        const why = e.message.replace(/[.]?$/, '.');
+        got = { answer: e.said ? `${why[0].toUpperCase()}${why.slice(1)}` : 'Something went wrong with that file, and nothing was changed.', mood: 'sad' };
+      }
+    } finally {
+      clearInterval(watch);
+      const id = log.over(got?.answer || '');
+      if (id && got?.answer) got.acts = [...(got.acts || []), { label: 'Undo', send: 'island:undo', data: id }].slice(0, 4);
+    }
+    if (talk.epoch !== epoch) return true;
+    if (got?.answer && talk.request !== request) {
+      talk.say(text, got, { aside: agent.running }); // they have asked for something else meanwhile, and still want to know
+      return true;
+    }
+    return got;
+  }
+
+  run(text, wish) {
+    return this.work(text, DOING[wish.do], async (job) => {
+      const got = await this.toolkit.do(wish, job).catch((e) => {
+        // What was only guessed to be about files, or has a name that is no file's, is for the model after all.
+        if (e.said && ((wish.what?.loose && (e.unfit || /select|can’t tell which/i.test(e.message))) || e.missing)) e.pass = true;
+        throw e;
+      });
+      return got && this.told(got);
+    });
+  }
+
+  told({ said, voice, files, card, known, show, twins }) {
+    if (files.length) this.last = { files, at: Date.now() };
+    this.extras = twins?.length ? { files: twins, at: Date.now() } : null;
+    const one = files[0], dir = show || one;
+    const acts = [
+      ...(one && files.length === 1 ? [{ label: 'Open', send: 'island:open', data: one }] : files.length && show ? [{ label: 'Open folder', send: 'island:open', data: show }] : []),
+      ...(twins?.length ? [{ label: 'Delete the extras', send: 'island:submit', data: 'Delete the extra copies' }] : []),
+      ...(dir ? [{ label: 'Show in folder', send: 'island:show', data: show && files.length ? one : dir }] : []),
+    ];
+    return { answer: said, voice, ...(card?.rows.length ? { card } : {}), known, acts };
+  }
+
+  /** "Undo that", right after something of this kind: ../parts/undo.js takes it for the program in front. */
+  back() {
+    const [job] = this.journal.jobs;
+    if (!this.last || this.agent.running || Date.now() - this.last.at > THAT_MS || !job || job.undone || job.how !== 'instant' || !job.steps.some((s) => ['made', 'folder', 'move'].includes(s.op) && this.last.files.some((f) => s.to === f || f.startsWith(s.to + path.sep)))) return null;
+    return { care: 'certain', run: async () => {
+      this.talk.setState('acting', 'Taking it back');
+      const answer = await this.takeBack();
+      this.last = null;
+      return { answer };
+    } };
+  }
+
+  /** The copies go to the Recycle Bin, after a yes, and one of each stays. */
+  clear(text) {
+    const { files } = this.extras;
+    return this.work(text, 'To the Recycle Bin', async ({ signal, say, log }) => {
+      const all = `${count(files.length, 'extra copy', 'extra copies')}`;
+      // Always asked: it is about many files that nobody has looked at one by one.
+      if (!this.agent.running) this.agent.halted = false;
+      if (!(await this.agent.askApproval(`Put the ${all} in the Recycle Bin? One of each stays.`)).yes) return { answer: 'Okay, they all stay.' };
+      let done = 0, room = 0;
+      for (const { file, keep, size: was } of files) {
+        if (signal.aborted) break;
+        // Only what is still the same, with the other one still there.
+        const [a, b] = await Promise.all([hands.stamp(file), hands.stamp(keep)]);
+        if (!a || !b || a.size !== was || b.size !== was) continue;
+        const step = log.note({ op: 'bin', from: file, time: Date.now() });
+        try {
+          log.mark(step, { at: await bin.put(file) });
+          done++;
+          room += was;
+          say(`${done} of ${files.length}`);
+        } catch {
+          log.mark(step, { failed: true });
+        }
+      }
+      this.extras = null;
+      return { answer: `${count(done, 'copy', 'copies')} ${done === 1 ? 'is' : 'are'} in the Recycle Bin, ${size(room)} in all.${done < files.length ? ` ${files.length - done} stayed, as they have changed or could not be moved.` : ''} Emptying the bin frees the room.`, voice: `Done, ${count(done, 'copy', 'copies')} ${done === 1 ? 'is' : 'are'} in the Recycle Bin.` };
+    });
+  }
+}
+
+module.exports = { ToolSkill };

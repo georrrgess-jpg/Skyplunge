@@ -6,7 +6,7 @@ const crypto = require('crypto');
 
 const SKIP = /^(?:\$.*|system volume information|windows|windows\.old|program files(?: \(x86\))?|programdata|appdata|recovery|node_modules|\.git|\.svn|\.cache|\.npm|\.nuget|\.gradle|\.cargo|\.rustup|\.vscode.*|venv|__pycache__)$/i;
 const JUNK = /^(?:desktop\.ini|thumbs\.db|\.ds_store|~\$.*|ntuser.*)$/i;
-const MOST = 400000; // files
+const MOST = 1500000; // files
 const TOGETHER = 32;
 
 /** Everything in these folders. @param each (file, stat) @returns whether all of it was seen */
@@ -101,15 +101,18 @@ const KINDS = [
   ['Zips and installers', /\.(?:zip|rar|7z|iso|exe|msi|msix|cab|tar|gz|dmg|img)$/i], ['Documents', /\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|rtf|odt|epub|md)$/i], ['Backups and disks', /\.(?:vhdx?|vmdk|vdi|bak|pst|ost|dmp|gho|qcow2)$/i],
 ];
 
-/** What takes up the room: { total, files, biggest: [{ file, size, time }], folders: [{ dir, size, files }], kinds: [{ name, size }], disk } */
-async function room(roots, { stopped = () => false, report = () => {}, most = 40 } = {}) {
+/**
+ * What takes up the room: { total, files, biggest: [{ file, size, time }], folders: [{ dir, size, files }], kinds: [{ name, size }], disk }
+ * @param own of these folders, those whose files the user may want to throw away; the others only count as folders. Without it, it is about `roots` alone
+ */
+async function room(roots, { stopped = () => false, report = () => {}, most = 40, own = null } = {}) {
   const folders = new Map(), kinds = new Map();
   let biggest = [], least = 0, total = 0, files = 0;
   const whole = await walk(roots, (file, s, root) => {
     const size = away(s) ? 0 : s.size;
     files++;
     total += size;
-    if (size > least) {
+    if (size > least && (!own || (own.includes(root) && !/[\\/]appdata[\\/]/i.test(file)))) {
       biggest.push({ file, size, time: s.mtimeMs });
       if (biggest.length > most * 4) (biggest.sort((a, b) => b.size - a.size), (biggest.length = most), (least = biggest.at(-1).size));
     }
@@ -123,7 +126,7 @@ async function room(roots, { stopped = () => false, report = () => {}, most = 40
       folders.set(dir, f);
       if (dir === root || dir === path.dirname(dir)) break;
     }
-  }, { stopped, report: (n) => report('looking', n) });
+  }, { stopped, all: !!own, report: (n) => report('looking', n) });
   const tops = new Set(roots.map((r) => path.resolve(r)));
   const large = [...folders.values()].filter((f) => !tops.has(f.dir) && f.size > total * 0.02).sort((a, b) => b.size - a.size);
   // A folder that only holds the next one says nothing.
