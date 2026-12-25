@@ -2,8 +2,7 @@
 // Playlists by the names they go by. A program opens one at once when it gets the
 // link, so Bob keeps which link belongs to which name: from one that was copied, or
 // from the player's own window, the first time. All of it stays in a file on this PC.
-const fs = require('fs');
-const { write } = require('../safe-file');
+const { read, write } = require('../safe-file');
 
 const MOST = 200;
 const SPOTIFY = /(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:user\/[^/\s]+\/)?|xpui\.app\.spotify\.com\/|spotify:(?:user:[^:\s]+:)?|(?<![\w/])\/)(playlist|album|artist)[/:]([A-Za-z0-9]{22})(?![A-Za-z0-9])/;
@@ -66,10 +65,8 @@ class Playlists {
     this.items = [];
     this.file = file;
     if (!file) return;
-    try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.items = (Array.isArray(saved.items) ? saved.items : []).filter((x) => x && typeof x.name === 'string' && readLink(x.link)).slice(-MOST);
-    } catch {}
+    const saved = read(file, { copy: true });
+    this.items = (Array.isArray(saved?.items) ? saved.items : []).filter((x) => x && typeof x.name === 'string' && readLink(x.link)).slice(-MOST);
   }
 
   save() {

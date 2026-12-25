@@ -171,7 +171,12 @@ class Screen {
   /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
   async settle(options) {
     await this.ensure().catch(() => {});
-    await this.call('settle', options, (options.max || 1000) + 1500).catch(() => {});
+    const moved = await this.call('settle', options, (options.max || 1000) + 1500).catch(() => undefined);
+    // Things were done and nothing at all has changed, twice in a row: it may be the picture that stands still.
+    if (!options.expectChange || moved !== false) return void (moved && (this.frozen = 0));
+    if ((this.frozen = (this.frozen || 0) + 1) < 2) return;
+    this.frozen = 0;
+    this.live = null;
   }
 
   toPhysical(shot, x, y) {

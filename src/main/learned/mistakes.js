@@ -3,10 +3,9 @@
 // asked for again, and gone by at once where that is certain. A lesson is made of what the user
 // said themselves and of the steps in the form that routines.js would keep them in. Nothing
 // else that was on the screen gets in, as that may be private and must never tell Bob what to do.
-const fs = require('fs');
 const { keyOf, likeness, keepable, saidIn, pointsBack, endWords } = require('../routines');
 const { isSecret, isDelicate } = require('../memory/secrets');
-const { writeSync } = require('../safe-file');
+const { read, writeSync } = require('../safe-file');
 
 const MOST = 200;
 const LONGEST = 240; // letters of one text
@@ -41,7 +40,7 @@ class Mistakes {
   load(file) {
     this.file = file;
     try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const saved = read(file) || {};
       for (const l of Array.isArray(saved.list) ? saved.list : []) {
         const m = l && this.shape(l);
         if (m) this.list.push({ ...m, id: this.next++ });

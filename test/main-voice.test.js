@@ -40,6 +40,23 @@ for (const name of ['setInterval', 'setTimeout']) {
 }
 require('../src/main/main');
 
+test('a slip that nobody waited for does not stop the job in hand, and is not told over and over', async (t) => {
+  const { talk, agent, wake, rest } = await bob, stopped = [];
+  const { stopEverything } = talk;
+  t.after(() => ((talk.stopEverything = stopEverything), (agent.running = false), rest()));
+  talk.stopEverything = () => stopped.push(1);
+  wake({ quiet: true }).catch(() => {});
+  agent.running = true;
+  process.emit('unhandledRejection', new Error('a picture did not come'));
+  assert.equal(stopped.length, 0);
+  process.emit('uncaughtException', new Error('something really fell over'));
+  assert.equal(stopped.length, 1, 'that is another matter');
+  agent.running = false;
+  talk.setState('thinking', 'Thinking');
+  process.emit('unhandledRejection', new Error('the answer did not come'));
+  assert.equal(talk.state, 'ready', 'or he would seem to be thinking for ever');
+});
+
 test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {
   const { speaker, wake, rest, setTyping, talk } = await bob;
   t.after(() => {

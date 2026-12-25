@@ -51,11 +51,17 @@ class Uia {
       }
       this.pending.get(m.id)?.(m.result);
     });
-    worker.on('error', (e) => {
-      console.error('UI Automation is unavailable:', e.message);
-      if (this.worker === worker) this.ready = false;
-    });
+    worker.on('error', (e) => console.error('UI Automation is unavailable:', e.message));
+    worker.on('exit', () => this.worker === worker && this.fell(worker));
     worker.unref();
+  }
+
+  /** Without it he would not know a button by its name until the next start. */
+  fell(worker) {
+    this.ready = false;
+    for (const answer of [...this.pending.values()]) answer(null);
+    this.falls = [...(this.falls || []).filter((at) => Date.now() - at < 60e3), Date.now()];
+    setTimeout(() => this.worker === worker && this.spawn(), this.falls.length > 3 ? 30e3 : 100).unref();
   }
 
   ask(msg, timeout = 180) {
@@ -331,9 +337,9 @@ class Uia {
     this.worker = null;
   }
 
-  /** How loud the PC is: { level, muted }, or false when it can't be said. */
-  async sound() {
-    return (await this.scout.ask({ kind: 'sound' }, 3000)) || false;
+  /** How loud the PC is: { level, muted }, or false when it can't be said. @param mic the same of the microphone */
+  async sound(mic = false) {
+    return (await this.scout.ask({ kind: 'sound', ...(mic ? { mic } : {}) }, 3000)) || false;
   }
 
   /** What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say. @param value also what is written in it */

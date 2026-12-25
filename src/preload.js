@@ -5,7 +5,7 @@ const RECEIVE = new Set([
   'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'spent', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'ideas', 'call', 'capture:call', 'mic', 'duck', 'voice',
   'home:event', 'home:go',
-  'wake', 'ears',
+  'wake', 'ears', 'deaf',
 ]);
 const PANEL = /^(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+$/;
 const SEND = /^(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+$/;

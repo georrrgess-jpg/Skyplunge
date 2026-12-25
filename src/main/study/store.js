@@ -1,9 +1,8 @@
 'use strict';
 // The decks, in a file on this PC: cards with the passage of the notes they rest on, and when each comes back.
-const fs = require('fs');
 const crypto = require('crypto');
 const EventEmitter = require('events');
-const { writeSync } = require('../safe-file');
+const { read, writeSync } = require('../safe-file');
 const { fresh, dayOf, dueOn, topics } = require('./schedule');
 
 const SAVE_MS = 400, DAYS = 400, BIN = 20, MOST_CARDS = 400, MOST_DECKS = 100;
@@ -35,13 +34,12 @@ class Decks extends EventEmitter {
     super();
     Object.assign(this, { file, now, decks: [], days: {}, reminded: null, bin: [] });
     try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const saved = read(file, { copy: true }) || {};
       this.decks = (Array.isArray(saved.decks) ? saved.decks : []).map(soundDeck);
       this.days = Object.fromEntries(Object.entries(saved.days || {}).filter(([d, n]) => /^\d+$/.test(d) && n > 0).slice(-DAYS));
       this.reminded = whole(saved.reminded);
     } catch (e) {
-      // One that cannot be read is put aside, never written over.
-      if (e.code !== 'ENOENT') try { fs.renameSync(file, `${file}.broken`); } catch {}
+      console.error('Study cards:', e.message);
     }
   }
 

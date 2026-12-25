@@ -16,6 +16,14 @@ class Aborted extends Error {
   }
 }
 
+/** Said to the model, and through it to the user. */
+class OutOfReach extends Error {
+  constructor(title) {
+    super(`“${title || 'That window'}” runs as administrator, so Windows keeps Bob’s mouse and keyboard out of it, and nothing has happened. Don’t try again: ask the user to do this step themselves`);
+    this.name = 'OutOfReach';
+  }
+}
+
 class Input extends EventEmitter {
   constructor() {
     super();
@@ -88,6 +96,19 @@ class Input extends EventEmitter {
     this.injectedAt = Date.now();
   }
 
+  /** Windows drops what goes to a window that runs as administrator, and says nothing. So he does. @returns its name, or '' */
+  blocked(id = this.foreground()) {
+    try {
+      return backend.outOfReach?.(id) ? backend.titleOf(id) || 'That window' : '';
+    } catch {
+      return '';
+    }
+  }
+  reach(id) {
+    const title = this.blocked(id);
+    if (title) throw new OutOfReach(title);
+  }
+
   // --- actions ------------------------------------------------------------
   async glide(x, y, signal) {
     return this.share ? this.share.during(() => this.glideNow(x, y, signal), signal, { stay: true }) : this.glideNow(x, y, signal);
@@ -150,6 +171,7 @@ class Input extends EventEmitter {
     await this.glide(x, y, signal);
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
+    this.reach(this.windowAt(x, y));
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
       for (let i = 0; i < count; i++) {
@@ -258,6 +280,7 @@ class Input extends EventEmitter {
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
     if (this.share) await this.share.sure(signal);
+    this.reach();
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
     await this.withMods(mods, async () => {
@@ -308,6 +331,7 @@ class Input extends EventEmitter {
   }
   async typeNow(text, signal) {
     const chars = Array.from(text);
+    this.reach();
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
       if (this.share) await this.share.sure(signal);

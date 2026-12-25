@@ -208,6 +208,28 @@ function exeOf(pid) {
 
 const foreground = () => GetForegroundWindow();
 const exeOfWindow = (hwnd) => exeOf(pidOf(hwnd));
+
+/**
+ * Does the program of a window run as administrator, and Bob does not? Windows then drops what he clicks and types
+ * there without telling him. Its token shows it: only an equal may open that.
+ */
+const OpenProcessToken = koffi.load('advapi32.dll').func('bool __stdcall OpenProcessToken(intptr process, uint32 access, _Out_ intptr *token)');
+const above = new Map(); // process id -> true or false
+function outOfReach(hwnd) {
+  const pid = hwnd && pidOf(hwnd);
+  if (!pid) return false;
+  if (above.has(pid)) return above.get(pid);
+  const h = OpenProcess(0x1000, false, pid), token = [0];
+  let is = false; // one that says nothing about itself may be a guarded process of Windows, which mostly takes input
+  if (h) {
+    is = !OpenProcessToken(h, 8, token);
+    if (!is) CloseHandle(token[0]);
+    CloseHandle(h);
+  }
+  if (above.size > 200) above.clear();
+  above.set(pid, is);
+  return is;
+}
 const foregroundTitle = () => titleOf(GetForegroundWindow());
 
 /** The window that the user would say is in front. A bubble of Chrome's, such as “Restore pages?”, is a window without a name. */
@@ -440,4 +462,4 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

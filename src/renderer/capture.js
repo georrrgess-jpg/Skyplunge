@@ -5,6 +5,7 @@ import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
 import { CALLS } from './wake-calls.js';
 import { Turns } from './turns.js';
+import { Pulse } from './mic-pulse.js';
 
 const video = document.getElementById('video');
 
@@ -276,7 +277,11 @@ async function onBlock(block, detector) {
   turns.hear(block, await detector.score(block), !!bobTalking);
 }
 
+/** Is there a microphone, and does any sound come from it? The main process hears of every change. */
+const pulse = new Pulse({ tell: (state) => bobApi.send('mic:health', { state, name: mic?.name || '', chosen: !mic?.other }), again: () => mode && restart() });
+
 function stopMic() {
+  pulse.stop();
   turns.end();
   mic?.stream.getTracks().forEach((t) => t.stop());
   mic?.ctx.close();
@@ -301,12 +306,13 @@ async function startMic() {
   if (mode === 'name') await loadSpotter(detector);
   if (mine !== gen) return;
   const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-  let s;
+  let s, other = false;
   try {
     s = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base });
   } catch (e) {
     if (!deviceId || e.name === 'NotAllowedError') throw e;
     s = await navigator.mediaDevices.getUserMedia({ audio: base }); // that mic was unplugged
+    other = true;
   }
   // Waiting for his name goes on all day, so that is opened the cheap way: it plays nothing, and need not hurry more than a block takes.
   const ctx = new AudioContext(mode === 'name' ? { sampleRate: 24000, latencyHint: 0.032, sinkId: { type: 'none' } } : { sampleRate: 24000, latencyHint: 'interactive' });
@@ -322,9 +328,10 @@ async function startMic() {
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
   let chain = Promise.resolve();
   const next = (block) => (mode === 'talk' ? onBlock(block, detector) : mode === 'name' && listener && onResting(block));
-  node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
+  node.port.onmessage = (e) => (pulse.beat(e.data), chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
   ctx.createMediaStreamSource(s).connect(node);
-  const mike = (mic = { stream: s, ctx, deviceId });
+  const mike = (mic = { stream: s, ctx, deviceId, other, name: s.getAudioTracks()[0].label });
+  pulse.start();
   usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
 }
@@ -350,8 +357,16 @@ async function tune() {
   following = !!bare;
 }
 
-const micError = (e) =>
-  bobApi.send('mic:error', e.name === 'NotAllowedError' ? 'Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone.' : e.name === 'NotFoundError' ? 'No microphone found. You can still type to me.' : `The microphone didn’t start: ${e.message}`);
+const WHY = {
+  NotAllowedError: ['blocked', 'Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone.'],
+  NotFoundError: ['none', 'No microphone found. You can still type to me.'],
+  NotReadableError: ['held', 'The microphone doesn’t start. Another program may be holding it.'],
+};
+function micError(e) {
+  const [state, words] = WHY[e.name] || ['failed', `The microphone didn’t start: ${e.message}`];
+  bobApi.send('mic:error', words);
+  pulse.failed(state);
+}
 
 const restart = () => startMic().catch(micError);
 
