@@ -22,7 +22,7 @@ const STAMP = [
   [re(`give (.+?) page numbers`), (m) => ({ what: m[1] })],
   [re(`(?:add|put|place|insert) (?:an? |the )?(?:big )?(?:watermark|stamp) (?:to|on|onto|in|over|across) (.+?) (?:that says|saying|that reads|reading|with(?: the words?)?) "?(.+?)"?`), (m) => ({ what: m[1], across: m[2] })],
   [re(`(?:add|put|place|insert) (?:an? |the )?(?:big )?(?:watermark|stamp) (?:that says|saying|that reads|reading|with(?: the words?)?) "?(.+?)"? (?:to|on|onto|in|over|across) (.+)`), (m) => ({ what: m[2], across: m[1] })],
-  [re(`(?:add|put|place|stamp|write|print) (?:an? |the words? )?"?(.+?)"? (?:(?:as a )?(?:watermark|stamp) )?(?:to|on|onto|over|across) (?:(?:every|each|all|all the) pages? of )?(.+)`), (m) => ({ what: m[2], across: m[1].replace(/ (?:watermark|stamp)$/i, ''), bare: !/watermark|stamp|across/i.test(m[0]) })],
+  [re(`(?:add|put|place|stamp|write|print) (?:an? |the words? )?"?(.+?)"? (?:(?:as a )?(?:watermark|stamp) )?(?:to|on|onto|over|across) (?:(?:every|each|all|all the) pages? of )?(.+?)(?: as (?:an? )?(?:big )?(?:watermark|stamp))?`), (m) => ({ what: m[2], across: m[1].replace(/ (?:watermark|stamp)$/i, ''), bare: !/watermark|stamp|across/i.test(m[0]) })],
   [re(`(?:watermark|stamp) (.+?) (?:with|as)(?: the words?)? "?(.+?)"?`), (m) => ({ what: m[1], across: m[2] })],
 ];
 const GATHER = [
@@ -36,7 +36,7 @@ const MERGE = [
   re(`(?:make|create|build) ${ONE}${PDF} (?:out of|from|of|with) (.+?)${NAME}`),
 ];
 const APART = '(?:into |in |to )?';
-const SPLIT = re(`(?:split|break|cut|separate|divide)(?: up| apart)? (.+?)(?: (?:up|apart))?(?: (${APART}(?:(?:single|separate|individual|its|one|different) )+(?:pages?|files?|pdfs?|documents?)|(?:after |at )?every (?:(?:\\w+) )?pages?|into pages|${APART}(?:\\w+) (?:equal )?(?:parts|pieces|files|pdfs|halves)|in (?:half|two)|(?:at|before|after|from) pages? [\\w ,&-]+|page by page))?`);
+const SPLIT = re(`(?:split|break|cut|separate|divide)(?: up| apart)? (.+?)(?: (?:up|apart))?(?: (${APART}(?:(?:single|separate|individual|its|one|different) )+(?:pages?|files?|pdfs?|documents?)|(?:after |at )?every (?:(?:\\w+) )?pages?|into pages|${APART}(?:\\w+) (?:equal )?(?:parts|pieces|files|pdfs|halves)|in(?:to)? (?:half|halves|two|three|four|five|six|seven|eight|nine|ten|\\d{1,3})|(?:at|before|after|from) pages? [\\w ,&-]+|page by page))?`);
 const SAVE_AS = `(?: (?:in|into|to|as)(?: to)? (?:an? |its |their )?(?:new |own |separate |single |one )*(?:pdf|file|document)(?: file| document)?)?`;
 const KEEP = [
   re(`(?:extract|pull|get|grab|save|export|copy|take|give me|make a pdf (?:of|from|with))(?: out)? (?:just |only )?(${PAGES})(?: out)? (?:of|from|in) (.+?)${SAVE_AS}`),
@@ -137,6 +137,7 @@ const RENAME = [
 /** "Holiday 1, 2, 3" to a pattern for many files. */
 function pattern(said) {
   const s = said.replace(/^["']|["']$/g, '').trim();
+  if (/^(?:(?:all|only) )?(?:(?:lower|upper|title|sentence|camel|snake)[ -]?case(?: letters)?|capitals|(?:capital|small|big) letters|something .+|what they (?:are|show)|their (?:date|content|title)s?)$/i.test(s)) return null; // no name, but how the names shall be
   if (/\{\w/.test(s)) return s;
   const counted = /^(.*?)[ _-]*(?:0*1(?:, ?| )0*2(?:(?:, ?| )0*3)?(?:,? (?:and so on|etc\.?|and so forth))?|(?:and|with) (?:a |the )?(?:number|numbers|counter)|\d*(?: ?(?:to|through|-) ?\d+))$/i.exec(s);
   const bare = (counted ? counted[1] : s).replace(/[,\s]+$/, '').trim();
@@ -237,7 +238,7 @@ function understand(text, { made = '', folder = false } = {}) {
     const how = pages.figures(m[2] || ''), at = /^(at|before|after|from) pages? (.+)$/.exec(how), n = Number(/\b(\d+)\b/.exec(how)?.[1] || 0), spec = at && pages.read(at[2]);
     if (w && (w.kind === 'pdf') && (!w.names || w.named) && (!at || spec)) {
       if (at) return { do: 'split', at: at[1] === 'after' ? spec.split(',').map((x) => (/^\d+$/.test(x) ? String(Number(x) + 1) : x)).join(',') : spec, what: w };
-      return { do: 'split', ...(/every/.test(how) ? { every: n || 1 } : /half|halves/.test(how) || (/part|piece|files|pdfs/.test(how) && n) ? { into: /half|halves/.test(how) ? 2 : n } : /^in 2$/.test(how) ? { into: 2 } : { every: 1 }), what: w };
+      return { do: 'split', ...(/every/.test(how) ? { every: n || 1 } : /half|halves/.test(how) || (/part|piece|files|pdfs/.test(how) && n) ? { into: /half|halves/.test(how) ? 2 : n } : /^in(?:to)? \d+$/.test(how) && n > 1 ? { into: n } : { every: 1 }), what: w };
     }
   }
 
@@ -270,6 +271,7 @@ function understand(text, { made = '', folder = false } = {}) {
   for (const [r, get] of RENAME) {
     if (!(m = r.exec(s))) continue;
     const g = get(m);
+    if (!g.to) return null;
     w = sure(which(g.what));
     if (w && w.pointed && !w.many && w.kind && /^rename (?:this|that)/i.test(s)) return /^[^\\/:*?"<>|]{1,80}$/.test(m[2] || '') ? { do: 'rename', to: m[2].trim(), what: { ...w, loose: true } } : null;
     if (w && (w.pointed ? w.many && (w.kind || made) : w.all || (w.latest && w.n > 1))) return { do: 'rename', to: g.to, what: w };
@@ -315,7 +317,7 @@ function understand(text, { made = '', folder = false } = {}) {
   if ((m = run(TURN)) && (m[3] || /^rotate/i.test(s))) {
     w = which(m[2]);
     const spec = m[1] ? pages.read(m[1]) : '', kind = w && kindIn(w);
-    if (w && files(w) && (['pdf', 'picture'].includes(kind) || w.loose) && (!m[1] || spec)) return { do: 'turn', by: angle(m[3]), ...(spec ? { spec } : {}), what: w };
+    if (w && files(w) && (['pdf', 'picture'].includes(kind) || w.loose || (w.pointed && kind === '' && /^rotate/i.test(s))) && (!m[1] || spec)) return { do: 'turn', by: angle(m[3]), ...(spec ? { spec } : {}), what: w };
   }
   if ((m = run(MERGE))) {
     const [, said, ...more] = m;

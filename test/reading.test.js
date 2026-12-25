@@ -256,3 +256,14 @@ test('the measure itself: letters, words and order', () => {
   const s = score('three one two', 'one two three');
   assert.ok(s.words === 0 && s.order < 0.7 && s.chars > 0.5);
 });
+
+test('a picture that the other thread gets stuck on is let go, and the next one gets a new thread', async (t) => {
+  const { Desk } = require('../src/main/ocr/careful'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-desk-')), file = path.join(dir, 'worker.js');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(file, "const { parentPort } = require('worker_threads'); parentPort.on('message', ({ id, what }) => { if (what === 'stuck') for (;;); parentPort.postMessage({ id, value: what }); });");
+  const desk = new Desk({ file, ms: 400 });
+  t.after(() => desk.end());
+  assert.deepEqual(await Promise.all([desk.ask({ what: 'stuck' }), desk.ask({ what: 'behind it' })]), [null, null]);
+  desk.ms = 10e3;
+  assert.equal(await desk.ask({ what: 'fine' }), 'fine');
+});

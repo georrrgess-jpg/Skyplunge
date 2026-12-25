@@ -145,10 +145,13 @@ function setPower(kind) {
   });
 }
 
+const THEME = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+/** @returns whether dark mode is on, or null when Windows does not say */
+const isDark = () => new Promise((resolve) => (isWin ? execFile('reg.exe', ['query', THEME, '/v', 'AppsUseLightTheme'], { windowsHide: true, timeout: 3000 }, (err, out) => resolve(/0x([01])\b/.exec(err ? '' : out)?.[1] ? /0x0\b/.test(out) : null)) : resolve(null)));
 /** The colours of Windows and of the programs that go by them. @returns whether it was done */
 async function setDark(on) {
   if (!isWin) return false;
-  const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+  const key = THEME;
   const set = (name) => new Promise((resolve) => execFile('reg.exe', ['add', key, '/v', name, '/t', 'REG_DWORD', '/d', on ? '0' : '1', '/f'], { windowsHide: true, timeout: 5000 }, (err) => resolve(!err)));
   if (!(await set('AppsUseLightTheme')) || !(await set('SystemUsesLightTheme'))) return false;
   try {
@@ -158,4 +161,4 @@ async function setDark(on) {
   return true;
 }
 
-module.exports = { power: setPower, setDark, setVolume, setMuted, getVolume, setBrightness, lock, battery, charge };
+module.exports = { power: setPower, isDark, setDark, setVolume, setMuted, getVolume, setBrightness, lock, battery, charge };

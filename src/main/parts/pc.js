@@ -101,6 +101,7 @@ module.exports = (ctx) => {
   }
 
   async function dark(on, text) {
+    if ((await pc.isDark?.()) === on) return { answer: on ? 'Dark mode is on already.' : 'Light mode is on already.' }; // and there is nothing to undo
     if (!(await pc.setDark(on))) return null; // the model can use the settings
     ctx.parts?.undo?.inside?.done?.({ op: 'pc', what: 'dark', name: 'the look of Windows', before: !on, after: on }, { text, said: on ? 'Dark mode is on.' : 'Light mode is on.' });
     return { answer: on ? 'Dark mode is on.' : 'Light mode is on.' };

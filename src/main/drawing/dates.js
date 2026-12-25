@@ -48,7 +48,7 @@ function spanOf(text, before = []) {
     const m = length.exec(s.replace(after[0], ' '));
     return m ? done(last.unit, last.to, last.to + long(last.unit, m)) : null;
   }
-  const cut = s.split(/\s*(?:–|—|->|→|\.\.+|\bto\b|\buntil\b|\bthrough\b)\s*|\s+-\s+|(?<=\d)-(?=\d{1,2}$)|(?<=[a-z]\s\d{1,2})-(?=[a-z])|(?<=\d\s?[a-z]{3})-(?=\d)|(?<=[a-z]{3})-(?=[a-z]{3})/i).filter(Boolean);
+  const cut = s.split(/\s*(?:–|—|->|→|\.\.+|\bto\b|\buntil\b|\bthrough\b)\s*|\s+-\s+|(?<!\d{4}-\d{1,2})(?<=\d)-(?=\d{1,2}$)|(?<=[a-z]\s\d{1,2})-(?=[a-z])|(?<=\d\s?[a-z]{3})-(?=\d)|(?<=[a-z]{3})-(?=[a-z]{3})/i).filter(Boolean);
   if (cut.length >= 2) {
     const b0 = readDate(cut[1]);
     let a = readDate(cut[0], b0?.year), b = b0;

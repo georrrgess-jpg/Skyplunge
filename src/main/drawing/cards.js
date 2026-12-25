@@ -257,7 +257,7 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
     }
     const a = item(cut.parts[0]), b = item(cut.parts.at(-1)), p = readSpan(a.label) || readNumber(a.label), q = readSpan(b.label) || readNumber(b.label);
     if (p && q) alike([p, q]); // "2 h -> 45 min"
-    const same = p && q && unitOf([p, q]);
+    const same = p && q && p.value * q.value >= 0 && unitOf([p, q]); // from a loss to a gain, two bars from the same side would say it wrongly
     const it = item(rest === null ? '' : name);
     all.push({ ...it, a: a.label, b: b.label, ...(same ? { p: p.value, q: q.value, show: style([p, q]), points: p.after === '%' && q.after === '%', digits: Math.max(p.digits, q.digits) } : {}) });
   }
@@ -275,12 +275,12 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
       scene.item(`w:${id}`, { x: left, y: y + cy }, [...words(word, 0, -9, { a: 'start', fill: k < 0.5 ? t.soft : t.word(hue) }), ...words(low, 0, word.h / 2 + 4, { a: 'start', fill: t.soft })]);
     } else {
       // The whole of a percentage is 100, not the larger of the two.
-      const most = Math.max(Math.abs(r.p), Math.abs(r.q)), far = (r.points && most <= 100 ? 100 : most) || 1, at = r.p + (r.q - r.p) * k, len = (v) => Math.max(5, (Math.abs(v) / far) * bar), move = r.p && r.p * r.q >= 0 ? ((at - r.p) / Math.abs(r.p)) * 100 : null; // from a loss to a gain is no percentage
+      const most = Math.max(Math.abs(r.p), Math.abs(r.q)), far = (r.points && most <= 100 ? 100 : most) || 1, at = r.p + (r.q - r.p) * k, len = (v) => Math.max(5, (Math.abs(v) / far) * bar), move = r.p ? ((at - r.p) / Math.abs(r.p)) * 100 : null;
       const said = r.show(k === 0 ? r.p : k === 1 ? r.q : Number(at.toFixed(Math.max(r.digits, Math.abs(r.q - r.p) < 5 ? 1 : 0))));
       scene.item(`g:${id}`, { x: left, y: y + cy, enter: 'right', tip: `${r.label}: ${r.a} before, ${r.b} after` }, [rect(0, -11, bar, 22, 8, { fill: t.card }), rect(0, -11, len(r.p), 22, 8, { fill: t.mix(t.paper, t.grey, 0.55) })]);
       scene.item(`b:${id}`, { x: left, y: y + cy, enter: 'right' }, [rect(0, -11, len(at), 22, 8, { fill: t.colour(hue) })]);
       // From 71% to 96% are 25 points, not 35%.
-      const step = r.points ? at - r.p : move, chip = step === null || Math.abs(step) < 0.5 ? null : `${step > 0 ? '+' : '−'}${Math.round(Math.abs(step))}${r.points ? ' pts' : '%'}`, good = better(r.label, step), c = good === null ? t.soft : good ? t.good : t.bad, vw = widthOf(said, 20, 720);
+      const step = r.points ? at - r.p : move, chip = step === null || Math.abs(step) < 0.5 ? null : `${step > 0 ? '+' : '−'}${!r.points && step > -100 && step < -99.5 ? '99.9' : Math.round(Math.abs(step))}${r.points ? ' pts' : '%'}`, good = better(r.label, step), c = good === null ? t.soft : good ? t.good : t.bad, vw = widthOf(said, 20, 720);
       const room = side - vw - 12 > (chip ? widthOf(chip, 13, 680) + 18 : 0);
       scene.item(`v:${id}`, { x: right, y: y + cy }, [text(said, 0, -8, vw > side ? 15 : 20, { a: 'start', b: 720, fill: t.ink }), text(ellipsis(k < 0.5 ? `then ${r.b}` : `was ${r.a}`, side - (chip ? widthOf(chip, 13, 680) + 30 : 0), 13, 520), 0, 13, 13, { a: 'start', b: 520, fill: t.soft }), ...(chip && room ? [rect(side - widthOf(chip, 13, 680) - 18, -12, widthOf(chip, 13, 680) + 18, 24, 12, { fill: t.mix(t.paper, c, t.dark ? 0.24 : 0.12) }), text(chip, side - widthOf(chip, 13, 680) / 2 - 9, 0, 13, { b: 680, fill: c })] : [])]);
     }

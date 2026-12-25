@@ -47,8 +47,9 @@ const DO = {
       const cuts = [...new Set(pages.numbers(at, count))].sort((a, b) => a - b).filter((n) => n > 1);
       [1, ...cuts].forEach((n, i, all) => parts.push([n, (all[i + 1] || count + 1) - 1]));
     } else {
-      const each = into ? Math.ceil(count / Math.min(into, count)) : every || 1;
-      for (let n = 1; n <= count; n += each) parts.push([n, Math.min(count, n + each - 1)]);
+      const many = Math.min(into, count), upTo = (i) => Math.ceil((i * count) / many);
+      if (into) for (let i = 0; i < many; i++) parts.push([upTo(i) + 1, upTo(i + 1)]);
+      else for (let n = 1; n <= count; n += every || 1) parts.push([n, Math.min(count, n + (every || 1) - 1)]);
     }
     const out = [];
     for (const [i, [a, b]] of parts.entries()) {

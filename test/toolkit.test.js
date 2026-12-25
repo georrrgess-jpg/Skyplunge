@@ -580,3 +580,43 @@ test('the card shows each file with its kind, its size and what was saved, and n
     global.document = was;
   }
 });
+
+test('into so many parts is as many, and several files are spoken of as what they are', async (t) => {
+  const word = await paper(1, 'Letter'), b = await tools(t, { 'Downloads/nine.pdf': await paper(9), 'Downloads/a.pdf': await paper(2), 'Downloads/b.pdf': await paper(2), 'Downloads/one.docx': 'x', 'Downloads/two.docx': 'x' }, { letters: async (files) => files.map(() => new Uint8Array(word)) });
+  b.select('Downloads/nine.pdf');
+  assert.match((await b.tell('split this pdf into 6 parts')).text, /into 6 PDFs/);
+  assert.match((await b.tell('split this pdf into 4 parts')).text, /into 4 PDFs/);
+  b.select('Downloads/one.docx', 'Downloads/two.docx');
+  assert.match((await b.tell('combine these documents into one pdf')).text, /^I put the 2 (?:files|documents) into/);
+  b.select('Downloads/a.pdf', 'Downloads/b.pdf');
+  assert.match((await b.tell('put DRAFT across these pdfs as a watermark')).text, /^“DRAFT” is across every page of 2 PDFs\. The originals/);
+});
+
+test('turning a scan and a photo together turns both, and nothing is left out without a word', async (t) => {
+  const one = await paper(1), many = Object.fromEntries(Array.from({ length: 53 }, (_, i) => [`Documents/p${String(i + 1).padStart(2, '0')}.pdf`, one]));
+  const b = await tools(t, { 'Downloads/scan.pdf': await paper(2), 'Downloads/photo.jpg': JPG, ...many });
+  b.select('Downloads/scan.pdf', 'Downloads/photo.jpg');
+  const both = await b.tell('rotate these files to the right');
+  assert.ok(['Downloads/scan turned.pdf', 'Downloads/photo turned.jpg'].every((f) => fs.existsSync(b.at(f))), both.text);
+  assert.match(both.text, /scan/), assert.match(both.text, /photo/);
+  b.select(...Object.keys(many));
+  assert.match((await b.tell('add page numbers to these pdfs')).text, /the first 50, and 3 are left/);
+});
+
+test('one zip that is damaged does not hide what came out of the others', async (t) => {
+  const b = await tools(t, { 'Downloads/x.txt': 'hello', 'Downloads/bad.zip': 'no zip at all' });
+  b.select('Downloads/x.txt');
+  await b.tell('zip this file');
+  b.select('Downloads/bad.zip', 'Downloads/x.zip');
+  const got = await b.tell('unzip these files');
+  assert.match(got.text, /1 file is in the folder “x”/);
+  assert.match(got.text, /“bad\.zip”.*not a zip/);
+  assert.ok(!fs.existsSync(b.at('Downloads/bad')));
+});
+
+test('how the names shall be is no name, and "in three" is three parts', () => {
+  for (const text of ['rename all files in my downloads to lower case', 'rename these files to something shorter', 'rename these files to their dates', 'rename this to upper case']) assert.equal(understand(text, { folder: true }), null, text);
+  assert.equal(understand('rename these files to Baby names').to, 'Baby names {n}');
+  for (const [text, n] of [['split this pdf in three', 3], ['split this pdf into 4', 4], ['split this pdf in half', 2]]) assert.equal(understand(text)?.into, n, text);
+  assert.equal(understand('split this pdf into single pages').every, 1);
+});

@@ -306,3 +306,12 @@ test('what Windows prints about the network and the programs is read', () => {
   assert.deepEqual(joined('Office LAN|Ethernet\r\n'), { name: 'Office LAN', signal: 0, wireless: false });
   assert.deepEqual(weigh('chrome|1000|450|Google Chrome\r\nchrome|3000|450|\r\nMemory Compression|9|0|\r\n', 2, 900), [{ exe: 'chrome', name: 'Google Chrome', bytes: 4000, cpu: 50 }]);
 });
+
+test('dark mode that is on already is said to be, and leaves nothing to undo that would switch it off', async (t) => {
+  let dark = true;
+  const did = [], b = await withPc(t, { pc: { power: async () => true, isDark: async () => dark, setDark: async (on) => (did.push(on), (dark = on), true) } });
+  assert.match(await b.tell('turn on dark mode'), /on already/);
+  assert.deepEqual([did, b.undone], [[], []]);
+  await b.tell('switch to light mode');
+  assert.deepEqual([did, b.undone.map((s) => [s.before, s.after])], [[false], [[true, false]]]);
+});

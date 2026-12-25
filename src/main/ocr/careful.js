@@ -8,10 +8,12 @@ const { back } = require('./improve');
 const { sense, good, likely } = require('./sense');
 
 const REST_MS = 30e3; // the thread goes when nothing is read
+const LOOK_MS = 20e3; // and when it takes this long over one picture, which is then read as it is
 
 /** The other thread. Whatever happens there, the picture is still read as it is. */
 class Desk {
-  constructor() {
+  constructor({ file = path.join(__dirname, 'worker.js'), ms = LOOK_MS } = {}) {
+    Object.assign(this, { file, ms });
     this.jobs = new Map();
     this.id = 0;
   }
@@ -19,7 +21,7 @@ class Desk {
   ask(job, give = []) {
     clearTimeout(this.leave);
     if (!this.worker) {
-      const mine = (this.worker = new Worker(path.join(__dirname, 'worker.js')));
+      const mine = (this.worker = new Worker(this.file));
       const over = () => {
         if (this.worker === mine) this.worker = null;
         for (const [id, j] of this.jobs) if (j.worker === mine) this.jobs.delete(id), j.done(null);
@@ -36,10 +38,12 @@ class Desk {
     }
     const { worker } = this, id = ++this.id;
     worker.ref();
+    let late;
     return new Promise((done) => {
       this.jobs.set(id, { worker, done });
       worker.postMessage({ id, ...job }, give);
-    }).finally(() => this.jobs.size || worker.unref());
+      late = setTimeout(() => (console.error('Looking at a picture: it took too long'), worker.terminate()), this.ms);
+    }).finally(() => (clearTimeout(late), this.jobs.size || worker.unref()));
   }
 
   end() {
@@ -128,4 +132,4 @@ async function read(bytes, ask, { first = ask(bytes), raw = null, rect = null, v
   }
 }
 
-module.exports = { read, wrap: (bytes, w, h) => desk.ask({ what: 'wrap', bytes, raw: { w, h, per: 4 } }), together, why, end: () => desk.end() };
+module.exports = { Desk, read, wrap: (bytes, w, h) => desk.ask({ what: 'wrap', bytes, raw: { w, h, per: 4 } }), together, why, end: () => desk.end() };

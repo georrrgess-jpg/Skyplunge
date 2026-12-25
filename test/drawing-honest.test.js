@@ -238,3 +238,23 @@ test('before and after compares a time in hours with one in minutes, and gives n
   for (const [line, ...said] of [['Report: 3h 20m -> 20 min', '20 min', 'was 3h 20m', '−90%'], ['File: 2 GB -> 500 MB', '0.5 GB', '−75%'], ['Lap: 1:30 -> 1:12', '1:12', '−20%']]) for (const s of said) assert.ok(texts(line).includes(s), `${s} in ${texts(line).join(' | ')}`);
   assert.ok(!texts('Profit: (1,200) -> 900').join().includes('%'));
 });
+
+test('amounts far apart are written as people say them, and what is not listed has a name of its own', () => {
+  const texts = (head, lines) => [...render(head, lines).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1].replace(/\u00a0/g, ' '));
+  const disk = texts('bar Storage', ['Photos: 512 MB', 'Videos: 1.4 TB', 'Music: 23 GB']);
+  for (const s of ['512 MB', '1.4 TB', '23 GB']) assert.ok(disk.includes(s), `${s} in ${disk.join(' | ')}`);
+  const pie = texts('pie Where it goes', ['Rent: 48%', 'Food: 22%', 'Other: 5%']);
+  assert.deepEqual([pie.filter((x) => x === 'Other').length, pie.includes('Not listed')], [1, true]);
+  assert.ok(!texts('pie Where it goes', ['Rent: 48%', 'Food: 22%']).includes('Not listed'));
+});
+
+test('before and after draws no bar from a loss to a gain, and a plan takes dates as computers write them', () => {
+  const bars = (line) => (render('before Money', [line]).svg.match(/<(?:rect|path)\b/g) || []).length, words = (line) => render('before Money', [line]).svg.replace(/\u00a0/g, ' ');
+  assert.ok(words('Profit: (1,200) -> 900').includes('was (1,200)'));
+  assert.equal(bars('Profit: (1,200) -> 900'), bars('Profit: red -> black'));
+  assert.ok(bars('Profit: 1,200 -> 900') > bars('Profit: red -> black'));
+  assert.match(words('Disk: 2 TB -> 500 MB'), /−99\.9%/); // it is not gone
+  const plan = render('gantt Launch', ['Design: 2026-12-01 - 2027-01-15', 'Build: 2027-01-10 to 2027-02-20', 'Launch: 2027-03-01']);
+  assert.equal(plan.problems.join(), '');
+  assert.match(plan.svg, /Design/);
+});

@@ -31,6 +31,7 @@ const less = (was, now) => `${Math.max(1, Math.round((1 - now / was) * 100))}% s
 const THROUGH = /\.(?:hei[cf]|tiff?)$/i; // which no browser opens
 const FEW = 8; // as many new files are fine beside the others; more get a folder
 const MANY = 300;
+const AT_ONCE = { keep: 50, drop: 50, order: 50, stamp: 50, sheet: 50, text: 30, unzip: 30, turn: MANY, convert: MANY, resize: MANY, smaller: MANY }; // and he says how many are left
 const ROWS = 5; // on the card
 const TYPE = { '.jpg': 'jpg', '.jpeg': 'jpg', '.jfif': 'jpg', '.png': 'png', '.webp': 'webp' };
 const LARGEST = 1 << 30;
@@ -62,12 +63,14 @@ class Toolkit {
     if (wish.files || wish.what) {
       const { files, left = 0, how } = wish.files ? wish : await this.found.find(wish.what, { part: ['turn', 'resize', 'smaller'].includes(wish.do) && !wish.under }), right = files.filter((f) => fits.test(f));
       if (!right.length) throw Object.assign(no(`“${cut(base(files[0]))}” is no ${fits === PAPER ? 'PDF or picture' : fits === PAGED ? 'PDF, picture or document' : KINDS[Object.keys(KINDS).find((k) => KINDS[k].ext === fits)].one}.`), { unfit: true });
-      Object.assign(job, { files: right, how, left: left + files.length - right.length });
+      const most = AT_ONCE[wish.do] || right.length;
+      Object.assign(job, { files: right.slice(0, most), how, left: left + files.length - right.length, over: Math.max(0, right.length - most) });
     }
     this.stopped(job);
     if (check && job.files && !['rename', 'about'].includes(wish.do) && !(await check(list(job.files.length > 4 ? [...job.files.slice(0, 3).map((f) => cut(base(f), 40)), `${job.files.length - 3} more`] : job.files.map((f) => cut(base(f), 40)))))) return null;
     const got = await this[wish.do](job, wish);
     if (job.left && got?.files.length) got.said += ` I left out ${count(job.left, 'other file')}.`;
+    if (job.over && got) Object.assign(got, { said: `${got.said} Those were the first ${job.files.length}, and ${job.over} are left.`, voice: `The first ${job.files.length} are done, ${job.over} are left.` });
     return got;
   }
 
@@ -163,7 +166,7 @@ class Toolkit {
     const { bytes, pages: n } = await job.run('merge', { list: parts });
     const to = await hands.free(path.join(await this.dir(files[0]), `${(name || (files.length > 1 ? `${stem(files[0])} combined` : stem(files[0]))).replace(/[<>:"/\\|?*]/g, ' ').trim().slice(0, 150)}.pdf`));
     const made = await this.save(job, bytes, to, files[0]);
-    const what = files.length === 1 ? `“${cut(base(files[0]))}”` : only ? `the ${files.length} PDFs` : files.every((f) => ext(f) !== '.pdf') ? `the ${files.length} pictures` : `the ${files.length} files`;
+    const what = files.length === 1 ? `“${cut(base(files[0]))}”` : only ? `the ${files.length} PDFs` : files.every((f) => KINDS.picture.ext.test(f)) ? `the ${files.length} pictures` : `the ${files.length} files`;
     return this.told(`I put ${what} into “${base(to)}”, ${count(n, 'page')}${files.length > 1 ? `, in this order: ${list(files.length > 6 ? [...files.slice(0, 5).map((f) => cut(stem(f), 30)), `${files.length - 5} more`] : files.map((f) => cut(stem(f), 30)))}` : ''}.`, files.length === 1 ? 'Done, it is a PDF now.' : `Done. They are one PDF with ${count(n, 'page')} now.`, [to], [this.row(to, `${count(n, 'page')}, ${size(made.size)}`)]);
   }
 
@@ -187,7 +190,7 @@ class Toolkit {
   /** What comes of changing pages, for one PDF or several. @param fn (file) => { bytes, name, about } */
   async each(job, fn) {
     const made = [], bad = [];
-    for (const file of job.files.slice(0, 50)) {
+    for (const file of job.files) {
       this.stopped(job);
       try {
         const { bytes, name, about, said } = await fn(file, base(file));
@@ -202,12 +205,15 @@ class Toolkit {
     return { made, bad: bad.length ? ` This did not work: ${bad.slice(0, 3).join('; ')}.` : '' };
   }
 
+  /** @param said (what came of the first, what to call it or them, whether there are several) */
   async change(job, act, args, name, said) {
+    let first;
     const { made, bad } = await this.each(job, async (file, called) => {
       const got = await job.run(act, { file, name: called, ...args });
-      return { bytes: got.bytes, name: name(got), about: count(got.left ?? got.count, 'page'), said: said(got, called) };
+      first ||= { got, called };
+      return { bytes: got.bytes, name: name(got), about: count(got.left ?? got.count, 'page') };
     });
-    return this.told(`${made.length === 1 ? made[0].said : `${made[0].said.replace(/“.+?”/, `${made.length} PDFs`)}`} ${made.length === 1 ? `It is “${base(made[0].file)}”, and the original is as it was.` : 'The originals are as they were.'}${bad}`, 'Done. The original is as it was.', made.map((m) => m.file), made.map((m) => this.row(m.file, m.about)));
+    return this.told(`${made.length === 1 ? said(first.got, `“${cut(first.called)}”`, false) : said(first.got, `${made.length} PDFs`, true)} ${made.length === 1 ? `It is “${base(made[0].file)}”, and the original is as it was.` : 'The originals are as they were.'}${bad}`, 'Done. The original is as it was.', made.map((m) => m.file), made.map((m) => this.row(m.file, m.about)));
   }
 
   async keep(job, { spec }) {
@@ -218,15 +224,19 @@ class Toolkit {
     return this.told(made.length === 1 ? `${made[0].said}, “${base(made[0].file)}”.${bad}` : `I took those pages out of ${made.length} PDFs, each into a new one.${bad}`, 'Done, it is a PDF of its own.', made.map((m) => m.file), made.map((m) => this.row(m.file, m.about)));
   }
   async drop(job, { spec }) {
-    return this.change(job, 'drop', { spec }, (g) => `without ${pages.told(g.gone)}`, (g, n) => `I took ${pages.told(g.gone)} out of “${cut(n)}”.`);
+    return this.change(job, 'drop', { spec }, (g) => `without ${pages.told(g.gone)}`, (g, n) => `I took ${pages.told(g.gone)} out of ${n}.`);
   }
   async order(job, { spec, move, swap }) {
-    return this.change(job, 'order', { spec, move, swap }, () => 'reordered', (g, n) => `The pages of “${cut(n)}” are in a new order${g.list.length <= 12 ? `: ${g.list.join(', ')}` : ''}.`);
+    return this.change(job, 'order', { spec, move, swap }, () => 'reordered', (g, n) => `The pages of ${n} are in a new order${g.list.length <= 12 ? `: ${g.list.join(', ')}` : ''}.`);
   }
 
   async turn(job, { by = 90, spec }) {
     const pics = job.files.filter((f) => ext(f) !== '.pdf'), way = by === 180 ? 'upside down' : by === 270 ? 'to the left' : 'to the right';
-    if (!pics.length) return this.change(job, 'turn', { spec, by }, () => 'turned', (g, n) => `I turned ${g.list.length === g.count ? (g.count === 1 ? 'the page' : 'all the pages') : pages.told(g.list)} of “${cut(n)}” ${way}.`);
+    if (!pics.length) return this.change(job, 'turn', { spec, by }, () => 'turned', (g, n, many) => `I turned ${g.list.length === g.count ? (g.count === 1 && !many ? 'the page' : 'all the pages') : pages.told(g.list)} of ${n} ${way}.`);
+    if (pics.length < job.files.length) {
+      const a = await this.turn({ ...job, files: job.files.filter((f) => ext(f) === '.pdf') }, { by, spec }), b = await this.turn({ ...job, files: pics }, { by });
+      return this.told(`${a.said} ${b.said}`, b.voice, [...a.files, ...b.files], [...a.card.rows, ...b.card.rows], { show: b.show });
+    }
     return this.pictures({ ...job, files: pics }, { name: 'turned', make: async (f) => ({ to: TYPE[ext(f)] || 'jpg', turn: by, quality: 0.93 }), said: (n, one) => `I turned ${one || `${n} pictures`} ${way}.` });
   }
 
@@ -234,10 +244,10 @@ class Toolkit {
   async about(job) {
     const { files } = job, rows = [];
     let all = 0, sheets = 0;
-    for (const file of files.slice(0, 200)) {
+    for (const file of files) {
       this.stopped(job);
       const s = await fs.promises.stat(file).catch((e) => { throw no(hands.plain(e, base(file))); });
-      const n = ext(file) === '.pdf' ? (await job.run('count', { file, name: base(file) }).catch((e) => { if (files.length === 1 && !/password/.test(e.message)) throw e; return { pages: 0 }; })).pages : 0;
+      const n = ext(file) === '.pdf' && files.length <= 200 ? (await job.run('count', { file, name: base(file) }).catch((e) => { if (files.length === 1 && !/password/.test(e.message)) throw e; return { pages: 0 }; })).pages : 0;
       all += s.size;
       sheets += n;
       rows.push({ ...this.row(file, [n ? count(n, 'page') : '', size(s.size)].filter(Boolean).join(', ')) });
@@ -247,7 +257,7 @@ class Toolkit {
   }
 
   async stamp(job, { spec, across = '' }) {
-    return this.change(job, 'stamp', { spec, across }, () => (across ? across.toLowerCase().slice(0, 40) : 'numbered'), (g, n) => (across ? `“${cut(across)}” is across ${g.list.length === g.count ? (g.count === 1 ? 'the page' : 'every page') : pages.told(g.list)} of “${cut(n)}”.` : `The pages of “${cut(n)}” have numbers now.`));
+    return this.change(job, 'stamp', { spec, across }, () => (across ? across.toLowerCase().slice(0, 40) : 'numbered'), (g, n, many) => (across ? `“${cut(across)}” is across ${g.list.length === g.count ? (g.count === 1 && !many ? 'the page' : 'every page') : pages.told(g.list)} of ${n}.` : `The pages of ${n} have numbers now.`));
   }
 
   /** Several tables in one Excel file. */
@@ -307,7 +317,7 @@ class Toolkit {
   async text(job) {
     const made = [], bad = [];
     let more = 0;
-    for (const file of job.files.slice(0, 30)) {
+    for (const file of job.files) {
       this.stopped(job);
       job.say(`Reading “${cut(base(file), 40)}”`);
       const got = await this.words(file, job).catch((e) => ({ why: e.message }));
@@ -342,7 +352,7 @@ class Toolkit {
   async sheet(job, { to }) {
     const made = [], fits = to === 'xlsx' ? /\.(?:csv|tsv)$/i : /\.xls[xm]$/i, files = job.files.filter((f) => fits.test(f));
     if (!files.length) throw no(to === 'xlsx' ? 'That is no CSV file.' : 'That is no Excel file. Old ones that end in .xls have to be saved as .xlsx first.');
-    for (const file of files.slice(0, 50)) {
+    for (const file of files) {
       this.stopped(job);
       const { rows, files: out } = await job.run('sheet', { file, to });
       if (!out.length) throw no(`“${cut(base(file))}” is empty.`);
@@ -370,7 +380,7 @@ class Toolkit {
   async pictures(job, { name = '', make, said, about, worth = () => true, folder = '', none }) {
     const { files } = job, made = [], bad = [];
     let dir = null, spared = 0;
-    for (const [i, file] of files.slice(0, MANY).entries()) {
+    for (const [i, file] of files.entries()) {
       this.stopped(job);
       if (files.length > 1) job.say(`${i + 1} of ${files.length}`);
       try {
@@ -458,8 +468,8 @@ class Toolkit {
   }
 
   async unzip(job) {
-    const made = [], left = [];
-    for (const file of job.files.slice(0, 30)) {
+    const made = [], left = [], bad = [];
+    for (const file of job.files) {
       this.stopped(job);
       const dir = await hands.free(path.join(await this.dir(file), stem(file).replace(/\.tar$/i, '')));
       await fs.promises.mkdir(dir);
@@ -472,11 +482,13 @@ class Toolkit {
       } catch (e) {
         job.log.mark(step, { failed: true });
         await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); // what is in it came out of the zip just now
-        throw e.code === 'aborted' ? e : no(`I couldn’t unpack “${cut(base(file))}”: ${e.said ? e.message : hands.plain(e, base(file))}.`);
+        if (e.code === 'aborted') throw e;
+        bad.push(`I couldn’t unpack “${cut(base(file))}”: ${e.said ? e.message : hands.plain(e, base(file))}.`);
       }
     }
+    if (!made.length) throw no(bad[0]);
     const [m] = made, files = made.reduce((n, x) => n + x.files, 0);
-    return this.told(`${count(files, 'file')} ${files === 1 ? 'is' : 'are'} in the folder${made.length === 1 ? ` “${base(m.dir)}”` : `s ${list(made.map((x) => `“${base(x.dir)}”`))}`}.${left.length ? ` ${count(left.length, 'file')} could not be unpacked safely: ${list(left.slice(0, 3).map((n) => cut(base(n), 40)))}.` : ''}`, 'Done, it is unpacked.', made.map((x) => x.dir), made.map((x) => ({ kind: 'folder', ext: '', name: base(x.dir), about: `${count(x.files, 'file')}, ${size(x.bytes)}` })));
+    return this.told(`${count(files, 'file')} ${files === 1 ? 'is' : 'are'} in the folder${made.length === 1 ? ` “${base(m.dir)}”` : `s ${list(made.map((x) => `“${base(x.dir)}”`))}`}.${left.length ? ` ${count(left.length, 'file')} could not be unpacked safely: ${list(left.slice(0, 3).map((n) => cut(base(n), 40)))}.` : ''}${bad.length ? ` ${bad.slice(0, 3).join(' ')}` : ''}`, bad.length ? `Done, but ${bad.length === 1 ? 'one' : bad.length} could not be unpacked.` : 'Done, it is unpacked.', made.map((x) => x.dir), made.map((x) => ({ kind: 'folder', ext: '', name: base(x.dir), about: `${count(x.files, 'file')}, ${size(x.bytes)}` })));
   }
 
   /** Other archives than zip: the tar of Windows opens them all since Windows 11, and leaves out what would land elsewhere. */

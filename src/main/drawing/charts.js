@@ -371,7 +371,7 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   if (d.rows.length > rows.length) problems.push('a pie cannot show zero or negative numbers');
   let total = rows.reduce((a, r) => a + r.value, 0);
   // Percentages keep the size they were given: what is missing to the whole is shown as that.
-  if (d.percent && total < 98.5 && !d.about.total) rows.push({ label: 'Other', value: 100 - total, color: 'grey' }), (total = 100);
+  if (d.percent && total < 98.5 && !d.about.total) rows.push({ label: rows.some((r) => /^(?:the )?(?:others?|rest)$/i.test(r.label)) ? 'Not listed' : 'Other', value: 100 - total, color: 'grey' }), (total = 100);
   if (d.percent && total > 101.5) problems.push(`these percentages add up to ${Number(total.toFixed(1))}%, so they are not shares of one whole; bars would show them truly`);
   if (rows.length > 7) {
     const sorted = rows.slice().sort((a, b) => b.value - a.value), keep = new Set(sorted.slice(0, 6)), rest = rows.filter((r) => !keep.has(r));
