@@ -177,11 +177,14 @@ function place(card) {
   card.placed = true;
 }
 
+let lined = ''; // 'right' or 'left' as long as they stand the way they were lined up
 /** One has grown over its neighbours: those that nobody has put where they are line up again, in the order they are in. */
 function makeRoom(card) {
   if (!card.placed || card.gone || moving) return;
-  const all = [...cards.values()].filter((c) => c.placed && !c.gone);
-  if (!all.some((c) => c !== card && (c.auto || card.auto) && meet(box(c), box(card)))) return;
+  const all = [...cards.values()].filter((c) => c.placed && !c.gone), under = all.filter((c) => c !== card && meet(box(c), box(card)));
+  if (!under.length) return;
+  if (lined) return arrange(lined);
+  if (!card.auto && !under.some((c) => c.auto)) return pulling !== card && !card.w.place?.loose && makeWay(under.filter((c) => !c.w.place?.loose));
   const right = (c) => c.x + size(c.el).width;
   const loose = all.filter((c) => c.auto).sort((a, b) => (Math.abs(right(a) - right(b)) < 40 ? a.y - b.y : right(b) - right(a)));
   loose.forEach((c) => (c.placed = false));
@@ -240,6 +243,7 @@ function grab(card, e) {
     guide();
     const { moved } = moving;
     moving = null;
+    if (moved) lined = '';
     if (moved && !loose && inRoom(card)) {
       // What lines up with nothing lines up with the grid, and what lies on another makes way.
       const even = onGrid(box(card), space()), at = clear({ ...even, x: held.onx ? card.x : even.x, y: held.ony ? card.y : even.y }, beside, space());
@@ -263,6 +267,14 @@ function glide(card, x, y) {
   setTimeout(() => card.el.classList.remove('gliding'), 240);
 }
 
+/** Those that something has grown over move, each by as little as possible. */
+function makeWay(under) {
+  for (const c of under) {
+    const at = clear(box(c), others(c), space());
+    if (at) glide(c, at.x, at.y), send('drop', { id: c.w.id, ...box(c), here: true });
+  }
+}
+
 let pulling = null;
 /** By a lower corner to another size. The other side stays where it is. */
 function pull(card, side, e) {
@@ -272,6 +284,7 @@ function pull(card, side, e) {
   const widths = [COLUMN * z, (COLUMN * 2 + GAP) * z, ...others(card).map((o) => o.width)];
   let to = card.w.fit || null, any = false;
   pulling = card;
+  lined = '';
   send('grab');
   const handle = e.currentTarget;
   handle.setPointerCapture(e.pointerId);
@@ -293,11 +306,7 @@ function pull(card, side, e) {
     if (!any) return void send('let');
     send('act', { id: card.w.id, act: 'fit', ...to });
     send('drop', { id: card.w.id, ...box(card), here: true });
-    // Those it has grown over make way, each by as little as possible.
-    for (const c of [...cards.values()].filter((o) => o !== card && o.placed && !o.gone && meet(box(o), box(card)))) {
-      const at = clear(box(c), others(c), space());
-      if (at) glide(c, at.x, at.y), send('drop', { id: c.w.id, ...box(c), here: true });
-    }
+    makeWay([...cards.values()].filter((o) => o !== card && o.placed && !o.gone && meet(box(o), box(card))));
     report();
   }, { once: true });
 }
@@ -311,6 +320,7 @@ function arrange(side = 'right') {
     glide(c, spots[i].x, spots[i].y);
     send('drop', { id: c.w.id, ...box(c), here: true });
   });
+  lined = side;
   report();
 }
 document.addEventListener('pointermove', (e) => {

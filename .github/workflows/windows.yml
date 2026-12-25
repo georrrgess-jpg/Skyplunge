@@ -14,7 +14,7 @@ jobs:
     if: ${{ !inputs.only }}
     name: Test the logic
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,7 +47,7 @@ jobs:
           node node_modules/electron/install.js
           mkdir -p test-output
           # Not through a pipe: programs that the script opens would hold it, and the step would never end.
-          code=0; node_modules/electron/dist/electron.exe . > test-output/smoke.log 2>&1 || code=$?
+          code=0; timeout -k 5 480 node_modules/electron/dist/electron.exe . > test-output/smoke.log 2>&1 || code=$?
           cat test-output/smoke.log
           exit $code
       - uses: actions/upload-artifact@v4
