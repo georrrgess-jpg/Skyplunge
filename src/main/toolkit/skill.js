@@ -1,14 +1,16 @@
 'use strict';
 // "Combine these PDFs", "make this photo smaller than 2 MB", "find duplicate files": understood here and done on
 // this PC, without the model and without opening a program. ./wishes.js reads the words, ./toolkit.js does the work.
+const fs = require('fs');
 const path = require('path');
 const hands = require('../undo/hands');
 const bin = require('../undo/bin');
 const { understand, tidy } = require('./wishes');
 const { size, count } = require('./toolkit');
-const { kindOfFile } = require('./kinds');
+const { KINDS, kindOfFile } = require('./kinds');
 
 const FRESH_MS = 20 * 60e3; // "it" is what was made for this long
+const GIVEN_MS = 4 * 60e3; // what was dropped on him is "these" for this long, or until something was done with it
 const THAT_MS = 5 * 60e3; // and "undo that" is about it for this long
 const HINT = /\b(?:pdfs?|files?|documents?|photos?|pictures?|images?|pics?|scans?|screen ?shots?|jpe?gs?|pngs?|webps?|hei[cf]s?|tiffs?|csvs?|xlsx|excel|spread ?sheets?|zip|unzip|unpack|archive|compress|shrink|merge|combine|rotate|resize|rename|convert|split|smaller|duplicates?|disk|drive|space|storage|biggest|largest|large|big|pages?|these|them|it|full)\b|\.\w{3,4}\b/i;
 const EXTRAS = /^(?:yes,? )?(?:delete|remove|bin|trash|throw (?:away|out)|get rid of|clean up)(?: all)?(?: of)? (?:the |those |these |my )?(?:them|extras?|extra (?:copies|files|ones)|duplicates?|duplicate files|copies|doubles)$/i;
@@ -18,11 +20,12 @@ const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'S
 class ToolSkill {
   /** @param deps toolkit, found, talk, agent, journal, takeBack() of ../parts/undo.js, changed() the history has something new */
   constructor(deps) {
-    Object.assign(this, deps, { order: 14, last: null, extras: null });
+    Object.defineProperties(this, Object.getOwnPropertyDescriptors(deps)); // the journal is only there once all parts are
+    Object.assign(this, { order: 14, last: null, extras: null });
   }
 
   /** What was made a moment ago, for "it" and "them". */
-  fresh = () => (this.last && Date.now() - this.last.at < FRESH_MS ? this.last : null);
+  fresh = () => (this.last && Date.now() - this.last.at < (this.last.given ? GIVEN_MS : FRESH_MS) ? this.last : null);
 
   match(text, { wasAsked, practice } = {}) {
     if (wasAsked || !HINT.test(text)) return BACK.test(tidy(text)) && !wasAsked ? this.back() : null;
@@ -31,6 +34,27 @@ class ToolSkill {
     if (this.extras && Date.now() - this.extras.at < FRESH_MS && EXTRAS.test(bare)) return { care: 'certain', run: () => this.clear(text) };
     const last = this.fresh(), wish = understand(text, { made: last ? kindOfFile(last.files[0]) : '', folder: !practice && /^explorer$/i.test(this.found.front()?.exe || '') });
     return wish && { care: 'soon', run: () => this.run(text, wish) };
+  }
+
+  /**
+   * Files that were dropped on the bar: they are "these" now, and he asks what to do with them.
+   * @param alone a single picture, which is also what "draw this" is about
+   */
+  async given(paths, alone = false) {
+    const all = (await Promise.all(paths.filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, 200).map(async (file) => ({ file, s: await fs.promises.stat(file).catch(() => null) })))).filter((f) => f.s);
+    if (!all.length) return;
+    const files = all.map((f) => f.file), kinds = new Set(files.map((f, i) => (all[i].s.isDirectory() ? 'folder' : kindOfFile(f)))), kind = kinds.size === 1 ? [...kinds][0] : '', n = files.length, some = kind && kind !== 'folder' ? KINDS[kind] : null;
+    this.last = { files, at: Date.now(), given: true };
+    if (alone) return;
+    const these = n === 1 ? `this ${some && kind !== 'file' ? some.one : 'file'}` : `these ${some && kind !== 'file' ? some.many : 'files'}`, does = (label, data) => ({ label, send: 'island:submit', data });
+    const acts = [
+      ...(n > 1 && [...kinds].every((k) => k === 'pdf' || k === 'picture') ? [does('Make one PDF', `Combine ${these} into one PDF`)] : []),
+      ...(kind === 'pdf' || kind === 'picture' ? [does('Make smaller', `Compress ${these}`)] : []),
+      ...(kind === 'pdf' && n === 1 ? [does('Split', 'Split this PDF into single pages')] : kind === 'csv' ? [does('To Excel', `Convert ${these} to Excel`)] : kind === 'zip' ? [does('Unzip', `Unzip ${these}`)] : []),
+      ...(kind === 'zip' ? [] : [does('Zip', `Zip ${these}`)]),
+    ].slice(0, 3);
+    const rows = all.map(({ file, s }) => (s.isDirectory() ? { kind: 'folder', ext: '', name: path.basename(file), about: 'a folder' } : { kind: kindOfFile(file) || 'file', ext: path.extname(file).slice(1, 5).toLowerCase(), name: path.basename(file), about: size(s.size) }));
+    this.talk.emit('caption', { kind: 'done', text: `Got ${n === 1 ? 'it' : 'them'}. What shall I do with ${n === 1 ? 'it' : some && kind !== 'file' ? `these ${n} ${some.many}` : `these ${n} files`}?`, voice: '', card: { type: 'files', rows: rows.slice(0, 5), ...(n > 5 ? { more: n - 5 } : {}) }, acts });
   }
 
   /** A journal of its own, which only begins with the first change. */
@@ -120,7 +144,7 @@ class ToolSkill {
   /** "Undo that", right after something of this kind: ../parts/undo.js takes it for the program in front. */
   back() {
     const [job] = this.journal.jobs;
-    if (!this.last || this.agent.running || Date.now() - this.last.at > THAT_MS || !job || job.undone || job.how !== 'instant' || !job.steps.some((s) => ['made', 'folder', 'move'].includes(s.op) && this.last.files.some((f) => s.to === f || f.startsWith(s.to + path.sep)))) return null;
+    if (!this.last || this.last.given || this.agent.running || Date.now() - this.last.at > THAT_MS || !job || job.undone || job.how !== 'instant' || !job.steps.some((s) => ['made', 'folder', 'move'].includes(s.op) && this.last.files.some((f) => s.to === f || f.startsWith(s.to + path.sep)))) return null;
     return { care: 'certain', run: async () => {
       this.talk.setState('acting', 'Taking it back');
       const answer = await this.takeBack();

@@ -11,7 +11,7 @@ const { throughWindows } = require('../toolkit/wic');
 const { pick } = require('../undo/pick');
 
 module.exports = (ctx) => {
-  const { talk, agent, files, home, listen, makeWindow, send, onQuit } = ctx, { undo } = ctx.parts;
+  const { talk, agent, files, home, listen, makeWindow, send, onQuit } = ctx;
   // Reached when they are needed, as undo and the windows are known by parts that start after or before this one.
   const inside = () => ctx.parts.undo.inside, look = () => ctx.parts.spaces?.look;
   const darkroom = ctx.toolkit?.darkroom || new Darkroom({ makeWindow, send, listen });
@@ -32,6 +32,7 @@ module.exports = (ctx) => {
   });
   skill = new ToolSkill({ toolkit, found, talk, agent, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
   talk.use(skill);
+  listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && skill.given(paths, !!alone));
 
   // --- for the model ------------------------------------------------------------------------------------
   require('../packs/toolkit').tools = async (wish, said, { signal, ask }) => {
@@ -53,5 +54,5 @@ module.exports = (ctx) => {
   };
 
   onQuit?.(() => darkroom.end());
-  return { inside: { skill, toolkit, found, darkroom, undo } };
+  return { inside: { skill, toolkit, found, darkroom } };
 };

@@ -3,6 +3,7 @@
 // original under a name of its own. Nothing is ever written over. ./wishes.js and ../packs/toolkit.js say what is wished.
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 const hands = require('../undo/hands');
 const pages = require('./pages');
 const { orientation, carry } = require('./exif');
@@ -11,6 +12,7 @@ const { KINDS, kindOfFile } = require('./kinds');
 const no = (message) => Object.assign(new Error(message), { said: true });
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const cut = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const base = (f) => path.basename(f);
 const stem = (f) => path.parse(f).name;
@@ -22,10 +24,12 @@ function size(n) {
   do (n /= 1024), u++; while (n >= 1000 && u < 3);
   return `${n < 10 ? Math.round(n * 10) / 10 : Math.round(n)} ${['KB', 'MB', 'GB', 'TB'][u]}`;
 }
+const part = (was, now) => `−${Math.max(1, Math.round((1 - now / was) * 100))}%`;
 const less = (was, now) => `${Math.max(1, Math.round((1 - now / was) * 100))}% smaller`;
 const THROUGH = /\.(?:hei[cf]|tiff?)$/i; // which no browser opens
 const FEW = 8; // as many new files are fine beside the others; more get a folder
 const MANY = 300;
+const ROWS = 5; // on the card
 const TYPE = { '.jpg': 'jpg', '.jpeg': 'jpg', '.jfif': 'jpg', '.png': 'png', '.webp': 'webp' };
 const LARGEST = 1 << 30;
 const PAPER = new RegExp(`${KINDS.pdf.ext.source}|${KINDS.picture.ext.source}`, 'i');
@@ -38,7 +42,7 @@ class Toolkit {
    *   text of any document, throughWindows see ./wic.js, roots() the user's own folders
    */
   constructor(deps) {
-    Object.assign(this, deps);
+    Object.defineProperties(this, Object.getOwnPropertyDescriptors(deps)); // some are only there once all parts are
   }
 
   /**
@@ -105,7 +109,7 @@ class Toolkit {
 
   /** @param rows what the card shows */
   told(said, voice, files, rows, more = {}) {
-    return { said, voice, files, card: { type: 'files', rows: rows.slice(0, 6), ...(rows.length > 6 ? { more: rows.length - 6 } : {}), ...(more.foot ? { foot: more.foot } : {}) }, known: more.known || (files.length ? `${said} (${files.slice(0, 8).join(' | ')})` : said), ...(more.acts ? { acts: more.acts } : {}), ...(more.show ? { show: more.show } : {}) };
+    return { said, voice, files, card: { type: 'files', rows: rows.slice(0, ROWS), ...(rows.length > ROWS ? { more: rows.length - ROWS } : {}), ...(more.way ? { way: more.way } : {}) }, known: more.known || (files.length ? `${said} (${files.slice(0, 8).join(' | ')})` : said), ...(more.acts ? { acts: more.acts } : {}), ...(more.show ? { show: more.show } : {}) };
   }
   row = (file, about, more = {}) => ({ kind: kindOfFile(file) || 'file', ext: ext(file).slice(1, 5), name: base(file), about, ...more });
 
@@ -178,7 +182,7 @@ class Toolkit {
   async keep(job, { spec }) {
     const { made, bad } = await this.each(job, async (file, called) => {
       const { out: [{ list: l, bytes }] } = await job.run('pick', { file, name: called, parts: [spec] }), said = pages.told(l);
-      return { bytes, name: said.replace(/ to /g, '-'), about: count(l.length, 'page'), said: `${said[0].toUpperCase()}${said.slice(1)} of “${cut(called)}” ${l.length === 1 ? 'is a PDF of its own' : 'are a PDF of their own'} now` };
+      return { bytes, name: said.replace(/ to /g, '-'), about: count(l.length, 'page'), said: `${upper(said)} of “${cut(called)}” ${l.length === 1 ? 'is a PDF of its own' : 'are a PDF of their own'} now` };
     });
     return this.told(made.length === 1 ? `${made[0].said}, “${base(made[0].file)}”.${bad}` : `I took those pages out of ${made.length} PDFs, each into a new one.${bad}`, 'Done, it is a PDF of its own.', made.map((m) => m.file), made.map((m) => this.row(m.file, m.about)));
   }
@@ -326,7 +330,7 @@ class Toolkit {
     const wrong = bad.length ? ` ${bad.length === 1 ? 'One' : bad.length} did not work. ${[...new Set(bad)].slice(0, 2).join('; ')}.` : '';
     if (!made.length) throw no(bad.length ? `${bad[0]}.` : none || 'There was nothing to do.');
     const was = made.reduce((n, m) => n + m.was, 0), now = made.reduce((n, m) => n + m.size, 0);
-    return this.told(`${said(made.length, made.length === 1 ? `“${cut(base(files.length === 1 ? files[0] : made[0].file))}”` : '', { was, now, made })}${dir ? ` They are in the folder “${base(dir)}”.` : ''}${spared ? ` ${spared === 1 ? 'One was' : `${spared} were`} fine already.` : ''}${wrong}`, 'Done.', made.map((m) => m.file), made.map((m) => this.row(m.file, about ? about(m) : `${m.w} × ${m.h}, ${size(m.size)}`, about ? { share: m.size / m.was } : {})), { show: dir });
+    return this.told(`${said(made.length, made.length === 1 ? `“${cut(base(files.length === 1 ? files[0] : made[0].file))}”` : '', { was, now, made })}${dir ? ` They are in the folder “${base(dir)}”.` : ''}${spared ? ` ${spared === 1 ? 'One was' : `${spared} were`} fine already.` : ''}${wrong}`, 'Done.', made.map((m) => m.file), made.map((m) => this.row(m.file, about ? about(m) : `${m.w} × ${m.h}, ${size(m.size)}`, about ? { share: m.size / m.was, value: part(m.was, m.size) } : {})), { show: dir });
   }
 
   convert(job, { to }) {
@@ -335,7 +339,7 @@ class Toolkit {
 
   resize(job, { most, width, height, scale }) {
     const how = scale ? `${Math.round(scale * 100)}%` : width && height ? `${width}x${height}` : `${most || width || height}px`;
-    return this.pictures(job, { name: how, folder: `Pictures ${how}`, make: async (f) => ({ to: TYPE[ext(f)] || 'jpg', most, width, height, scale, quality: 0.9 }), said: (n, one, { made: [m] }) => (n === 1 ? `${one} is ${m.w} × ${m.h} dots now, in “${base(m.file)}”.` : `${n} pictures are ${how.replace(/px$/, ' dots').replace('x', ' × ')} now.`), none: 'There was nothing to do.' });
+    return this.pictures(job, { name: how, folder: `Pictures ${how}`, make: async (f) => ({ to: TYPE[ext(f)] || 'jpg', most, width, height, scale, quality: 0.9 }), said: (n, one, { made: [m] }) => (n === 1 ? `${one} is ${m.w} × ${m.h} pixels now, in “${base(m.file)}”.` : `${n} pictures are ${how.replace(/px$/, ' pixels').replace('x', ' × ')} now.`), none: 'There was nothing to do.' });
   }
 
   async smaller(job, { under = 0 }) {
@@ -371,18 +375,18 @@ class Toolkit {
     });
     const b = await some(pics, (files) => this.pictures({ ...job, files }, {
       name: 'smaller', folder: 'Smaller pictures', make: async (f) => ({ to: /\.(?:jpe?g|jfif)$/i.test(f) ? 'jpg' : ext(f) === '.webp' ? 'webp' : 'small', quality: 0.8, most: under ? 0 : 2560, under }), worth: (g) => g.bytes.length < g.was * (under ? 1 : 0.9),
-      about: (m) => saved(m.was, m.size), said: (n, one, { was, now, made: [m] }) => `${n === 1 ? `“${cut(base(m.file))}” has` : `${n} pictures have`} ${saved(was, now)}, ${less(was, now)}.`, none: '-',
+      about: (m) => saved(m.was, m.size), said: (n, one, { was, now, made: [m] }) => `${n === 1 ? `“${cut(base(m.file))}” is` : `${n} pictures are`} ${size(now)}, down from ${size(was)}.`, none: '-',
     }).catch((e) => { if (e.message !== '-') throw e; fine.push(...files); return null; }));
     const made = a?.made || [], files = [...made.map((m) => m.file), ...(b?.files || [])];
     if (!files.length) throw Object.assign(no(fine.length === 1 ? `“${cut(base(fine[0]))}” ${all}, so I left it.` : `They ${all.replace(/^is/, 'are').replace(' it ', ' they ')}, so I left them.`), { fine: true });
     const was = made.reduce((n, m) => n + m.was, 0), now = made.reduce((n, m) => n + m.size, 0);
-    const said = [made.length ? `${made.length === 1 ? `“${cut(base(made[0].file))}” has` : `${made.length} PDFs have`} ${saved(was, now)}, ${less(was, now)}.` : '', a?.short ? `Under ${size(under)} would make it unreadable, so I stopped there.` : '', b?.said || '', fine.length ? `${fine.length === 1 ? `“${cut(base(fine[0]))}” ${all}` : `${fine.length} were small enough already`}.` : '', rest ? `I left ${count(rest, 'other file')} alone.` : ''].filter(Boolean).join(' ');
-    return this.told(said, `Done, ${less(was || 1, now || 0) && made.length ? less(was, now) : 'smaller now'}.`, files, [...made.map((m) => this.row(m.file, saved(m.was, m.size), { share: m.size / m.was })), ...(b?.card.rows || [])], { show: b?.show });
+    const said = [made.length ? `${made.length === 1 ? `“${cut(base(made[0].file))}” is` : `${made.length} PDFs are`} ${size(now)}, down from ${size(was)}.` : '', a?.short ? `Under ${size(under)} would make it unreadable, so I stopped there.` : '', b?.said || '', fine.length ? `${fine.length === 1 ? `“${cut(base(fine[0]))}” ${all}` : `${fine.length} were small enough already`}.` : '', rest ? `I left ${count(rest, 'other file')} alone.` : ''].filter(Boolean).join(' ');
+    return this.told(said, `Done, ${less(was || 1, now || 0) && made.length ? less(was, now) : 'smaller now'}.`, files, [...made.map((m) => this.row(m.file, saved(m.was, m.size), { share: m.size / m.was, value: part(m.was, m.size) })), ...(b?.card.rows || [])], { show: b?.show, way: 'less' });
   }
 
   // --- zips, names, the disk ------------------------------------------------------------------------
   async zip(job, { name = '' }) {
-    const { files } = job, kinds = new Set(files.map(kindOfFile)), as = name || (files.length === 1 ? stem(files[0]) : kinds.size === 1 && !kinds.has('file') ? `${KINDS[[...kinds][0]].many[0].toUpperCase()}${KINDS[[...kinds][0]].many.slice(1)}` : 'Files');
+    const { files } = job, kinds = new Set(files.map(kindOfFile)), as = name || (files.length === 1 ? stem(files[0]) : kinds.size === 1 && !kinds.has('file') ? `${upper(KINDS[[...kinds][0]].many)}` : 'Files');
     let to = '';
     const disk = this.disk({ note: (s) => ((to = s.op === 'made' ? s.to : to), job.log.note(s)), mark: job.log.mark });
     const plan = await disk.plan({ act: 'zip', files: files.join(' | '), to: path.join(await this.dir(files[0]), `${as.replace(/[<>:"/\\|?*]/g, ' ')}.zip`) });
@@ -414,9 +418,25 @@ class Toolkit {
     return this.told(`${count(files, 'file')} ${files === 1 ? 'is' : 'are'} in the folder${made.length === 1 ? ` “${base(m.dir)}”` : `s ${list(made.map((x) => `“${base(x.dir)}”`))}`}.${left.length ? ` ${count(left.length, 'file')} could not be unpacked safely: ${list(left.slice(0, 3).map((n) => cut(base(n), 40)))}.` : ''}`, 'Done, it is unpacked.', made.map((x) => x.dir), made.map((x) => ({ kind: 'folder', ext: '', name: base(x.dir), about: `${count(x.files, 'file')}, ${size(x.bytes)}` })));
   }
 
+  /** Other archives than zip: the tar of Windows opens them all since Windows 11, and leaves out what would land elsewhere. */
+  async tar(file, dir, { signal }) {
+    const mark = await fs.promises.readFile(`${file}:Zone.Identifier`).catch(() => null), out = { files: 0, bytes: 0 };
+    await new Promise((resolve, reject) => execFile(process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-xf', file, '-C', dir], { signal, windowsHide: true, maxBuffer: 1 << 22 }, (e, _, err) => {
+      if (!e) return resolve();
+      reject(signal.aborted ? Object.assign(new Error('stopped'), { code: 'aborted' }) : /passphrase|encrypted|password/i.test(err) ? no('it has a password, so it takes a program such as 7-Zip') : no(`Windows can’t open ${ext(file).slice(1).toUpperCase()} files like this one here. 7-Zip, which is free, can`));
+    }));
+    await require('./folders').walk([dir], (f, s) => {
+      out.files++;
+      out.bytes += s.size;
+      if (mark && process.platform === 'win32') fs.promises.writeFile(`${f}:Zone.Identifier`, mark).catch(() => {});
+    }, { all: true });
+    if (!out.files) throw no('there is nothing in it');
+    return out;
+  }
+
   async rename(job, { to }) {
     const moved = [], disk = this.disk({ note: (s) => (s.op === 'move' && moved.push(s), job.log.note(s)), mark: job.log.mark });
-    const plan = await disk.plan({ act: 'rename', files: job.files.join(' | '), to }).catch((e) => { throw no(`${e.message[0].toUpperCase()}${e.message.slice(1)}.`); });
+    const plan = await disk.plan({ act: 'rename', files: job.files.join(' | '), to }).catch((e) => { throw no(`${upper(e.message)}.`); });
     if (!plan.count) throw no(plan.say);
     const like = plan.say.replace(/^It would rename /, '').replace(/\.$/, '').replace(/^(\d+ files?): /, '$1 like this: ');
     if (!(await job.ask(`Rename ${like}?`))) return null;
@@ -442,8 +462,8 @@ class Toolkit {
     if (!files) return this.told('That folder is empty.', 'It is empty.', [], []);
     const top = [...folders.map((f) => ({ file: f.dir, size: f.size, files: f.files })), ...biggest.map((b) => ({ ...b, one: true }))].sort((a, b) => b.size - a.size);
     // A file in a folder that is there already would be counted twice for the eye.
-    const rows = top.filter((t, i) => !t.one || !top.slice(0, i).some((f) => !f.one && t.file.startsWith(f.file + path.sep) && t.size < f.size * 0.5)).slice(0, 6), most = rows[0].size;
-    const said = at ? `${this.where.name(own[0])} has ${count(files, 'file')} and takes up ${size(total)}.` : disk ? `${size(disk.all - disk.free)} of ${size(disk.all)} are used, and ${size(disk.free)} ${disk.free / disk.all < 0.1 ? 'is all that is left' : 'are free'}.` : `I counted ${size(total)}.`;
+    const rows = top.filter((t, i) => !t.one || !top.slice(0, i).some((f) => !f.one && t.file.startsWith(f.file + path.sep) && t.size < f.size * 0.5)).slice(0, ROWS), most = rows[0].size;
+    const said = at ? `${upper(this.where.name(own[0]))} has ${count(files, 'file')} and takes up ${size(total)}.` : disk ? `${size(disk.all - disk.free)} of ${size(disk.all)} are used, and ${size(disk.free)} ${disk.free / disk.all < 0.1 ? 'is all that is left' : 'are free'}.` : `I counted ${size(total)}.`;
     const big = biggest[0], lead = folders[0] && folders[0].size > (big?.size || 0) ? `The most is in “${cut(base(folders[0].dir))}”, ${size(folders[0].size)}.` : big ? `The largest file is “${cut(base(big.file))}”, ${size(big.size)}.` : '';
     return { ...this.told(`${said} ${lead}${whole ? '' : ' I did not get through all of it in the time I take for this.'}`, `${said.replace(/ and takes/, ', and takes')} ${lead}`, [], rows.map((r) => ({ ...(r.one ? this.row(r.file, `in ${this.where.name(path.dirname(r.file))}`) : { kind: 'folder', ext: '', name: base(r.file), about: `${count(r.files, 'file')}, in ${this.where.name(path.dirname(r.file))}` }), value: size(r.size), share: r.size / most })), { known: `Largest files: ${biggest.slice(0, 15).map((b) => `${b.file} ${size(b.size)}`).join(' | ')}. Largest folders: ${folders.slice(0, 8).map((f) => `${f.dir} ${size(f.size)}`).join(' | ')}` }), show: rows[0].file };
   }

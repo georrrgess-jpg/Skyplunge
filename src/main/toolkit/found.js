@@ -59,7 +59,7 @@ class Found {
    *   file that a program shows, or '', last() { files } what was made just now, or null
    */
   constructor(deps) {
-    Object.assign(this, deps);
+    Object.defineProperties(this, Object.getOwnPropertyDescriptors(deps)); // some are only there once all parts are
   }
 
   front() {
@@ -87,7 +87,7 @@ class Found {
   /** "These": what was made a moment ago, what is selected, or what is open in front. */
   async pointed(want) {
     const last = this.last(), fit = this.fits(want), w = this.front(), ex = /^explorer$/i.test(w?.exe || '');
-    if (want.it && last?.files.some(fit)) return { files: last.files.filter(fit), how: 'last' };
+    if ((want.it || last?.given) && last?.files.some(fit)) return { files: last.files.filter(fit), how: 'last' };
     const doc = async () => {
       const file = w && !ex ? await Promise.resolve(this.shown(w)).catch(() => '') : '';
       return file && path.isAbsolute(file) && fit(file) ? { files: [file], how: 'open' } : null;
