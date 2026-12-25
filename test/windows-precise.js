@@ -56,8 +56,10 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     app.exit(1);
   }, 150000);
   const script = [], questions = [];
+  let told = ''; // what he was told after the last commands
   socket.ready = async () => {};
-  socket.create = async (_body, { onDelta, signal }) => {
+  socket.create = async (body, { onDelta, signal }) => {
+    told = JSON.stringify(body.input || '');
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[\s\S]{1,9}/g)) {
       if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
@@ -99,14 +101,14 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     if (check('the ledger is open', ledger)) {
       input.focusWindow(ledger.id);
       await until(async () => (await uia.outline(ledger.id, { patience: 1500 }))?.items.length > 7, 5000);
-      let told = await run('press Delete in Invoice 5');
-      check('of eight buttons with one name the one in the row that was named is pressed', await until(() => find(/^Ledger 1 deleted 5$/), 1500), `${find(/^Ledger/)?.title}; ${told}`);
+      let took = await run('press Delete in Invoice 5');
+      check('of eight buttons with one name the one in the row that was named is pressed', await until(() => find(/^Ledger 1 deleted 5$/), 1500), `${find(/^Ledger/)?.title}; ${took}`);
       check('the question says which one it is', /Invoice 5/.test(questions.at(-1) || ''), questions.at(-1));
-      told = await run('set Title: first', 'press Title');
+      await run('set Title: first', 'press Title');
       await run('key ctrl+a', 'key delete');
-      told = await run('press Title', 'type the sea is green today');
+      took = await run('press Title', 'type the sea is green today');
       const box = await uia.focused({ value: true });
-      check('a letter that got lost is put right', box?.value === 'the sea is green today', `${JSON.stringify(box?.value)}; ${told}`);
+      check('a letter that got lost is put right', box?.value === 'the sea is green today', `${JSON.stringify(box?.value)}; ${took}`);
       await photo('ledger');
     }
 
@@ -123,8 +125,8 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       const all = await uia.surroundings(one.id);
       check('the texts of a page stand beside its buttons', all?.notes.some((r) => r.name === 'Order 103') && all.items.filter((r) => r.name === 'Edit').length === 8, `${all?.items.length} things, ${all?.notes.length} texts`);
       const comes = async (name, lines, re) => {
-        const told = await run(...lines);
-        check(name, await until(() => re.test(title()), 1500), `${title()}; ${told}`);
+        const took = await run(...lines);
+        check(name, await until(() => re.test(title()), 1500), `${title()}; ${took}`);
       };
       const go = all.items.find((r) => r.name === 'Continue'), shot = await eyes.grab(), at = (v, from, size, n) => Math.round(((v - from) / size) * n);
       if (go) await comes('a button that moves away as the pointer comes', [`click ${at(go.x, shot.bounds.x, shot.bounds.width, shot.w)} ${at(go.y, shot.bounds.y, shot.bounds.height, shot.h)} Continue`], /continue/);
@@ -133,12 +135,18 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       await comes('a button that lies half under a bar', ['press Accept terms'], /accept/);
       await comes('a button that hears nothing the first time', ['press Filters', 'expect Pick a colour'], /filters/);
       await comes('something far down the page', ['press Read more'], /more/);
+      await run('key ctrl+end');
+      await sleep(500);
+      await run('scroll down 5');
+      check('at the end of a page he is told that there is nothing more', /at the end already/.test(told), told.slice(-400));
+      await run('scroll to Order 103');
+      check('and he scrolls to words that are written further up', /Order 103.{0,3} is in view now/.test(told), told.slice(-400));
       await run('key ctrl+home');
       await sleep(300);
-      let told = await run('press Full name', 'type Ada of the long name');
+      const took = await run('press Full name', 'type Ada of the long name');
       await sleep(200);
       const boxes = (await uia.outline(one.id, { patience: 2000 }))?.items || [], value = (n) => boxes.find((r) => r.name === n)?.value;
-      check('a text goes on where it belongs after the cursor was taken away', value('Full name') === 'Ada of the long name' && !value('Notes'), `${value('Full name')} | ${value('Notes')}; ${told}`);
+      check('a text goes on where it belongs after the cursor was taken away', value('Full name') === 'Ada of the long name' && !value('Notes'), `${value('Full name')} | ${value('Notes')}; ${took}`);
       await comes('an old search makes way, and Enter searches though it only closed the suggestions at first', ['press Search', 'type cats\\n'], /search cats /);
       await photo('hard');
     }

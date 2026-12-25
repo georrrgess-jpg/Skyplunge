@@ -30,6 +30,7 @@ const aftermath = require('./aftermath');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
+const { turn } = require('./wheel');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
 
@@ -1439,7 +1440,7 @@ class Agent extends EventEmitter {
         }
         // Without a place it is the middle of the window in front.
         const w = cmd.x === null && input.area?.(input.foreground()), p = w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
-        await input.scroll(p.x, p.y, cmd.amount, cmd.horizontal, signal);
+        await turn(this, p, cmd, { signal, notes: batch.notes, shot });
         break;
       }
       case 'type':

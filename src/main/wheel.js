@@ -1,0 +1,32 @@
+'use strict';
+// The mouse wheel, with a look at what came of it: over a bar or a picture it does nothing though the page beside it
+// could go on, and at the end of a page there is nothing left. Both look the same to whoever only sees the next picture.
+const { Aborted, sleep } = require('./input');
+const { workIn } = require('./aim');
+const { stirred } = require('./again');
+
+const NOTICED_MS = 400; // a page that hears the wheel has moved by then
+const DOTS = 12, NOTCH = 100; // pixels at 100 percent
+
+/** @param p where the pointer goes, in physical pixels  @param cmd { amount, horizontal } */
+async function turn(bob, p, cmd, { signal, notes, shot }) {
+  const { input, uia, screen } = bob, look = () => Promise.resolve(screen.look()).catch(() => null);
+  const was = uia.quiet && screen?.look && shot?.bounds && !cmd.horizontal ? await look() : null;
+  await input.scroll(p.x, p.y, cmd.amount, cmd.horizontal, signal);
+  if (!was || !cmd.amount) return;
+  for (const end = Date.now() + NOTICED_MS; Date.now() < end; ) {
+    await sleep(35);
+    const now = await look();
+    if (signal?.aborted) throw new Aborted();
+    if (!now || stirred(was, now, shot.bounds) > DOTS) return;
+  }
+  const hwnd = workIn(bob), down = cmd.amount > 0, r = await uia.scrollIn(hwnd, p, cmd.amount * NOTCH * (input.windowInfo?.(hwnd)?.scale || 1));
+  if (signal?.aborted) throw new Aborted();
+  if (!r?.quiet) return;
+  input.mark?.();
+  uia.seen = null;
+  if (Math.abs(r.to - r.from) > 0.01) notes.push('The wheel did nothing there, so the page was scrolled from the inside.');
+  else if (down ? r.to > 99 : r.to < 1) notes.push(`It is at the ${down ? 'end' : 'top'} already, there is nothing more that way.`);
+}
+
+module.exports = { turn };

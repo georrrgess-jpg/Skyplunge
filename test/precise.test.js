@@ -176,3 +176,17 @@ test('a window that lies behind is worked by rows as well, and what is there sev
   assert.match(told, /Pressed ..Details.. beside “Invoice 4”/);
   assert.equal(r.did.length, 1);
 });
+
+test('a wheel that did nothing is noticed: the page goes on from the inside, or is said to be at its end', async (t) => {
+  const page = el(KINDS.PAGE, 'Shop', 500, 500, { w: 1000, h: 1000, scrolls: 0 }), r = await desk(t, [page]);
+  r.uia.quiet = true;
+  Object.assign(r.agent.screen, { look: async () => Buffer.alloc(384 * 216, page.scrolls) });
+  assert.match(await r.run('scroll 500 250 5'), /The wheel did nothing there/);
+  assert.ok(page.scrolls > 0);
+  page.scrolls = 100;
+  assert.match(await r.run('scroll 500 250 5'), /at the end already/);
+  r.input.scroll = async () => (page.scrolls -= 40);
+  r.did.length = 0;
+  assert.doesNotMatch(await r.run('scroll 500 250 up 5'), /already|did nothing there/);
+  assert.deepEqual(r.did, [], 'it moved, so nothing else is needed');
+});
