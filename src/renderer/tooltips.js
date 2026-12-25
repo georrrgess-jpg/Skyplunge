@@ -38,6 +38,7 @@ export function startTips(doc = document) {
   const show = () => {
     if (!on?.isConnected || !on.checkVisibility()) return away();
     const { words, keys } = tipParts(on.dataset.tip || '');
+    if (!keys.length && [...(on.querySelectorAll?.('span') || [])].some((x) => x.textContent === words && x.offsetWidth > 2 && x.scrollWidth <= x.offsetWidth)) return; // it stands there already
     tip.replaceChildren(words, ...keys.map((k) => Object.assign(doc.createElement('kbd'), { textContent: k })));
     if (!tip.isConnected) doc.body.append(tip);
     const r = on.getBoundingClientRect(), { x, y, over } = placeTip({ x: r.x, y: r.y, w: r.width, h: r.height }, { w: tip.offsetWidth, h: tip.offsetHeight }, { w: innerWidth, h: innerHeight });

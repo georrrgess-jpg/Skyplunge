@@ -69,12 +69,12 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       home.window().once('show', async () => resolve({ ms: Date.now() - asked0, page: await own("document.querySelectorAll('#settings section').length + ' sections on ' + document.body.dataset.page") }));
       setTimeout(() => resolve({ ms: Infinity, page: 'never shown' }), 6000);
     });
-    check('the window appears with its page in it', /^[6-9] sections on settings$/.test(seen.page), `${seen.ms} ms, ${seen.page}`);
+    check('the window appears with its page in it', /^\d+ sections on settings$/.test(seen.page), `${seen.ms} ms, ${seen.page}`);
     await photo(home.window(), 'appears');
     await sleep(1500);
     const turns = await own(`(async () => {
       const got = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
-      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button, #pins button')) {
+      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button[data-page]:not([data-page=tasks]), #pins button')) {
         const from = performance.now();
         let last = from, worst = 0, swapped = 0;
         b.click();

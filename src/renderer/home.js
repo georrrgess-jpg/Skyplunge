@@ -1,35 +1,44 @@
-// The frame of Bob's own window: the list of pages, and the one that is open.
+// The frame of Bob's own window: the list of pages, the strip over the sheet, and the page that is open.
 // A page is a module in ./home that exports mount(el, { call, on, ui, go }):
 //   call(name, data)  asks its part in the main process; throws an Error with words fit for the user
 //   on(fn)            hears what the part tells it; stops by itself when the page is left
 //   ui                the helpers of home/kit.js
-//   go(page, part)    opens another page, at the element with that id, or with { find: words } in its search
+//   go(page, part)    opens another page, at the element with that id, or with { find: words } in its search, or { open: key }
 //   ask(page, name, data)  as call, but of another page's part
+//   open              the key of what is to be open on it at once, when one comes back to that
+//   detail({ title, key, close, open })  something is open on the page now, such as one of many: it gets a step of its own
+//                     on the way back and its name in the strip. detail(null) once it is closed again
 // It may return a function that is called when the page is left.
 import * as ui from './home/kit.js';
 import { applyTheme } from './themes.js';
 import { ICONS } from './icons.js';
 import { bob } from './home/him.js';
 import { finder } from './home/find.js';
+import { Trail, spotIn, spotOf, strip } from './home/trail.js';
+import { keySheet } from './home/keys.js';
 import { startTips } from './tooltips.js';
+import { calm } from './ease.js';
+import { TIME, play } from './motion.js';
 
-// The list in the order it is shown; `words` are others by which a page can be found.
+// The list in the order it is shown; `words` are others by which a page can be found. A page `of` another is a second leaf
+// of it: it is not in the list, and stands beside the first one below the head of both.
 const PAGES = [
   { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
-  { name: 'crew', title: 'Workshop', icon: 'flow', part: 'Everyday', words: 'jobs tasks multitask background at once side by side workshop watch working' },
-  { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Everyday', words: 'timer checklist note clock focus stopwatch' },
-  { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Everyday', words: 'rules automation automatic trigger whenever if then invoice sort' },
-  { name: 'study', title: 'Study coach', icon: 'quiz', part: 'Everyday', words: 'quiz learn flashcards exam revise notes test memorize' },
-  { name: 'tutorials', title: 'Tutorials', icon: 'clapper', part: 'Everyday', words: 'tutorial record video guide how to steps screenshots' },
-  { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Everyday', words: 'windows workspace layout programs' },
-  { name: 'web', title: 'Background browser', icon: 'globe', part: 'Everyday', words: 'web internet research look up results signed in' },
-  { name: 'history', title: 'History and undo', icon: 'history', part: 'Everyday', words: 'lately jobs take back did' },
-  { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'What I know', words: 'history yesterday seen site page open before find again timeline' },
-  { name: 'memory', title: 'Memory', icon: 'memory', part: 'What I know', words: 'remember about you facts forget playlists' },
-  { name: 'learned', title: 'What I’ve learned', icon: 'bulb', part: 'What I know', words: 'lessons corrections mistakes tricks' },
-  { name: 'files', title: 'Your files', icon: 'folder', part: 'What I know', words: 'documents folders search pdf' },
-  { name: 'connections', title: 'Connections', icon: 'plug', part: 'Set up', words: 'mail calendar apps gmail outlook notion' },
-  { name: 'skills', title: 'Skills', icon: 'skill', part: 'Set up', words: 'teach learn record routine' },
+  { name: 'tasks', title: 'Tasks', icon: 'tasks', panel: true, words: 'list todo reminders timers due today open my tasks' },
+  { name: 'crew', title: 'Workshop', icon: 'flow', leaf: 'Jobs', words: 'jobs tasks multitask background at once side by side workshop watch working' },
+  { name: 'history', title: 'History', icon: 'history', words: 'undo lately jobs take back did revert' },
+  { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Automate', words: 'rules automation automatic trigger whenever if then invoice sort' },
+  { name: 'skills', title: 'Skills', icon: 'skill', part: 'Automate', words: 'teach learn record routine' },
+  { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Automate', words: 'windows workspace layout programs' },
+  { name: 'tutorials', title: 'Tutorials', icon: 'clapper', part: 'Automate', words: 'tutorial record video guide how to steps screenshots' },
+  { name: 'memory', title: 'Memory', icon: 'memory', part: 'Know', leaf: 'About you', words: 'remember about you facts forget playlists' },
+  { name: 'files', title: 'Your files', icon: 'folder', part: 'Know', words: 'documents folders search pdf' },
+  { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'Know', words: 'history yesterday seen site page open before find again timeline' },
+  { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
+  { name: 'study', title: 'Study coach', icon: 'quiz', part: 'Tools', words: 'quiz learn flashcards exam revise notes test memorize' },
+  { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Tools', words: 'timer checklist note clock focus stopwatch' },
+  { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Results and sign-ins', words: 'web internet research look up results signed in' },
+  { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
   // These stand below the list, always in sight.
   { name: 'settings', title: 'Settings', icon: 'settings', foot: true, words: 'options preferences key voice look' },
   { name: 'news', title: 'What’s new', icon: 'gift', foot: true, words: 'update version release changes newest check for updates' },
@@ -37,14 +46,17 @@ const PAGES = [
   { name: 'welcome', title: 'Welcome', alone: true }, // without the list beside it
 ];
 const MOOD = { off: 'Resting', ready: 'Ready', thinking: 'Thinking', acting: 'Working', drawing: 'Drawing', watching: 'Watching you', yielding: 'Waiting for you', asking: 'I have a question', soon: 'About to start', error: 'Something went wrong' };
-const MORE = { ready: 'What would you like done?', thinking: 'One moment', watching: 'Do it as you always do', yielding: 'Go ahead', asking: 'It is up on my bar', error: 'Try me again' };
+const MORE = { ready: 'What would you like done?', thinking: 'One moment', watching: 'Do it as you always do', yielding: 'Go ahead', asking: 'The question is on my bar', error: 'Try again' };
 const LAMP = { off: 'hollow', asking: 'ask', yielding: 'ask', error: 'bad', ready: 'ready' };
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
-const nav = $('nav'), pins = $('pins'), room = $('page'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-let current = '', heard = [], leave = null, asked = 0;
-const trail = []; // the pages one has been on, to go back to
+const nav = $('nav'), pins = $('pins'), room = $('page'), trail = new Trail();
+let current = '', heard = [], leave = null, asked = 0, keyed = false;
 let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the keys that call him
+const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
+// Whether the last thing done was done with the keyboard: then it goes along to the new page.
+addEventListener('keydown', () => (keyed = true), true);
+addEventListener('pointerdown', () => (keyed = false), true);
 
 const ask = async (page, name, data) => {
   const r = await api.invoke('home:call', { page, name, data });
@@ -60,53 +72,166 @@ const openSettings = () => (settings ||= (async () => {
   return import('./settings.js');
 })());
 
-/** The next page is made ready first and then takes the place of the one before, so that nothing flickers. */
-async function go(name, part) {
-  const page = PAGES.find((p) => p.name === name);
+/** The leaves of a page that has two, below its name. */
+function leaves(name) {
+  const all = PAGES.filter((p) => root(p.name) === root(name) && there.includes(p));
+  if (all.length < 2) return null;
+  const row = ui.h('nav', { class: 'leaves', 'aria-label': pageOf(root(name)).title }, ...all.map((p) => ui.h('button', { 'aria-current': p.name === name && 'page', onclick: () => go(p.name) }, p.leaf)));
+  return row;
+}
+const headOf = (page) => (title, text, act) => {
+  const head = ui.head(title, text, ICONS[page.icon], act), row = leaves(page.name);
+  if (row) head.append(row);
+  return head;
+};
+/** Where a page comes from: further down the list from below, further up from above, something inside it from the right. */
+function side(from, to, by) {
+  if (by) return { x: by * 10 };
+  const at = (n) => PAGES.findIndex((p) => p.name === root(n));
+  if (root(from) === root(to)) return { x: pageOf(to).of ? 10 : -10 };
+  return { y: at(to) < at(from) ? -6 : 6 };
+}
+/** One content takes the place of the other as one piece. It can be seen from its first moment, so the sheet is never empty. */
+const fadeIn = (el, { x = 0, y = 0 } = {}) => play(el, [{ opacity: 0.4, transform: `translate(${x}px, ${y}px)` }, { opacity: 1, transform: 'none' }], { time: TIME.quick });
+/** How a page is left, so that one finds it like that again. */
+function remember() {
+  const { here } = trail;
+  if (here) here.keep = { top: room.scrollTop, find: $('view').querySelector('input[type=search]')?.value || '', spot: spotOf(room, document.activeElement) };
+}
+/** Its lists may still be on their way, so the place is looked for a few times, until it is there or the user moves. */
+function restore({ top = 0, spot }) {
+  const until = performance.now() + 900, name = current;
+  let moved = false;
+  const stop = () => (moved = true);
+  for (const e of ['wheel', 'keydown', 'pointerdown']) addEventListener(e, stop, { once: true, passive: true });
+  const el = keyed && spotIn(room, spot);
+  el?.focus({ preventScroll: true });
+  (function again() {
+    if (moved || current !== name) return;
+    room.scrollTop = top;
+    if (room.scrollTop < top - 2 && performance.now() < until) setTimeout(again, 80);
+  })();
+}
+
+/**
+ * The next page is made ready first and then takes the place of the one before, so that nothing flickers.
+ * What takes longer than a moment shows its head and rows that are still to come.
+ * @param to where on the way it stands, when one goes back or forward
+ */
+async function go(name, part, { to = null } = {}) {
+  const page = pageOf(name);
   if (!page) return;
+  names(false);
+  if (page.panel) return void ask('start', 'tasks').catch((e) => ui.toast(e.message));
   const mine = ++asked, ears = [], own = name === 'settings', el = ui.h('div', {});
   mark(name);
-  let left = null;
+  let left = null, boned = 0;
+  const bones = !own && page.icon && current && setTimeout(() => {
+    if (mine !== asked) return;
+    boned = performance.now();
+    const wait = ui.h('div', {}, headOf(page)(page.title), ui.group('', ui.bones(4)));
+    wait.dataset.area = name;
+    put(wait, null, []);
+    setTimeout(() => mine === asked && boned && wait.append(ui.h('p', { class: 'note' }, 'This takes longer than usual. '), ui.button('Try again', () => go(name, part, { to }))), 4000);
+  }, 120);
+  const keep = to === null ? null : trail.all[to]?.keep;
   try {
     if (own) await openSettings();
     else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text, act) => ui.head(title, text, ICONS[page.icon], act) }, go, ask });
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && detail(name, d) });
     }
   } catch (e) {
     console.error(e);
-    el.replaceChildren(ui.head(page.title, '', ICONS[page.icon]), ui.group('', ui.trouble({ what: `I couldn’t open ${page.title}`, means: 'Nothing is lost. Something I needed for it was busy or could not be read. If it stays like this, close me and start me again.', again: () => go(name, part), details: e?.message })));
+    el.replaceChildren(headOf(page)(page.title), ui.group('', ui.trouble({ what: `I couldn’t open ${page.title}`, means: 'Nothing is lost. Something I needed for it was busy or could not be read. If it stays like this, close me and start me again.', again: () => go(name, part, { to }), details: e?.message })));
   }
+  clearTimeout(bones);
+  if (boned && mine === asked) await new Promise((r) => setTimeout(r, 200 - (performance.now() - boned))); // rows that are gone again at once would only flicker
+  boned = 0;
   if (mine !== asked) return void (typeof left === 'function' && left()); // they have gone on meanwhile
-  const swap = () => {
+  /** Puts what is made in place of what is there. */
+  function put(fresh, away, hears) {
+    const from = current, was = document.activeElement, lost = !was || was === document.body || room.contains(was), inLeaves = !!was?.closest?.('.leaves');
+    if (from !== name) remember();
     if (typeof leave === 'function') leave();
-    leave = left;
-    if (trail.at(-1) !== name && name !== 'welcome') trail.push(name), trail.splice(0, trail.length - 30);
+    leave = away;
     current = name;
-    heard = ears;
+    heard = hears;
     document.body.dataset.page = name;
     $('settings').hidden = !own;
     // Coming back to the settings one finds all of them, not what was searched for the last time.
     if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
     $('view').hidden = own;
-    $('view').replaceChildren(...(own ? [] : [el]));
-    room.scrollTop = 0;
-    const fresh = own ? $('settings') : el;
-    fresh.classList.add('arriving');
-    setTimeout(() => fresh.classList.remove('arriving'), 600);
-    if (own && typeof part === 'string') light(part);
-    // Come from Ctrl K, the page has what was looked for in its own search.
-    const search = part?.find && el.querySelector('input[type=search]');
-    if (search) (search.value = part.find), search.dispatchEvent(new Event('input')), search.focus();
+    $('view').replaceChildren(...(own ? [] : [fresh]));
+    if (from !== name) room.scrollTop = 0;
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
+    if (from && from !== name) fadeIn(own ? $('settings') : fresh, side(from, name, to !== null ? Math.sign(to - trail.at) : 0));
+    // Whoever came with the keyboard, or whose button is gone, goes on at the head of the new page.
+    if (name !== 'welcome' && !from) return;
+    const head = (own ? $('settings') : fresh).querySelector('h1');
+    if (inLeaves) fresh.querySelector('.leaves [aria-current]')?.focus({ preventScroll: true });
+    else if (name === 'welcome' || (keyed && !document.querySelector('dialog[open]')) || (lost && was !== room)) head?.setAttribute('tabindex', '-1'), head?.focus({ preventScroll: true });
+  }
+  const swap = () => {
+    put(el, left, ears);
+    if (to !== null) trail.at = to;
+    else if (name !== 'welcome') trail.add({ name, key: part?.open });
+    where();
+    if (own && typeof part === 'string') light(part);
+    // Come from Ctrl K, the page has what was looked for in its own search; and coming back, what was in it.
+    const words = part?.find || keep?.find, search = words && el.querySelector('input[type=search]');
+    if (search) (search.value = words), search.dispatchEvent(new Event('input')), part?.find && search.focus();
+    if (keep) restore(keep);
   };
   // Only between the introduction and the start does Bob go over from one page to the other. A picture of the whole
-  // window for every other page cost several frames each time, and the page comes in by itself (.arriving).
+  // window for every other page cost several frames each time, and the page comes in by itself.
   const glides = [current, name].includes('welcome') && [current, name].includes('start');
-  if (glides && !calm.matches && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
+  if (glides && !calm() && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
   else swap();
 }
+/** Along the way one has come. What is open on a page is a step of its own. */
+function step(by) {
+  const { here } = trail, next = trail.peek(by);
+  if (!next || current === 'welcome') return;
+  if (next.name === current && next.name === here.name) { // only something on this page opens or closes
+    remember();
+    trail.step(by);
+    here.close && by < 0 ? here.close() : next.open?.();
+    where();
+    fadeIn($('view').firstChild, { x: by * 10 });
+    return next.keep && by < 0 && restore(next.keep);
+  }
+  go(next.name, undefined, { to: trail.at + by });
+}
+/** A page tells what is open on it. */
+function detail(name, d) {
+  const { here } = trail;
+  if (d) {
+    if (here?.name === name && here.key === d.key) return void (Object.assign(here, d, { detail: d.title }), where());
+    remember();
+    trail.add({ name, ...d, detail: d.title });
+    room.scrollTop = 0;
+  } else if (here?.name === name && here.detail) {
+    if (trail.peek(-1)?.name === name) trail.step(-1);
+    else trail.all[trail.at] = { name };
+    if (trail.here.keep) restore(trail.here.keep);
+  }
+  where();
+}
+const nameFor = (entry) => entry.detail || pageOf(entry.name).title;
+const draw = strip($('strip'), { trail, step, title: nameFor, up: () => (trail.here.detail ? (trail.here.close(), detail(current, null)) : go(root(current))) });
+function where() {
+  const { here } = trail, page = pageOf(current);
+  if (!page) return;
+  const parts = [page.of && pageOf(page.of).title, page.title, here?.name === current && here.detail].filter(Boolean);
+  draw(parts, parts.length > 1);
+  far();
+}
+/** The name of the page moves up into the strip once the large one is out of sight. */
+const far = () => $('strip').classList.toggle('far', room.scrollTop > (current === 'start' ? 120 : 52));
+room.addEventListener('scroll', far, { passive: true });
+
 /** Goes to a setting, and lets it light up for a moment. A whole section is only gone to. */
 function light(id) {
   const find = $('find'), at = $(id);
@@ -117,12 +242,20 @@ function light(id) {
   row.classList.add('found');
   setTimeout(() => row.classList.remove('found'), 1800);
 }
-const links = () => [...nav.querySelectorAll('button'), ...pins.children];
+const links = () => [...nav.querySelectorAll('button'), ...pins.querySelectorAll('button')];
+/** The list is one stop for Tab: the page that is open, or else the first. */
+function stops() {
+  const all = links(), on = all.find((b) => b.getAttribute('aria-current')) || all[0];
+  for (const b of all) b.tabIndex = b === on ? 0 : -1;
+}
 function mark(name) {
   for (const b of links()) {
-    if (b.dataset.page === name) b.setAttribute('aria-current', 'page');
+    if (b.dataset.page === root(name)) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
+  if (!nav.querySelector('[aria-current]')) list(); // it may stand in a group that is folded
+  stops();
+  glideTo.forEach((move) => move());
   nav.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -144,7 +277,7 @@ function foot() {
   $('live').querySelector('.lamp').className = `lamp ${LAMP[state] || 'lit'}`;
   $('mood').textContent = on && !['asking', 'yielding', 'error'].includes(state) ? now.title : MOOD[state] || MOOD.ready;
   const doing = [plan && `Step ${plan.at} of ${plan.steps.length}`, detail || (on && MOOD[state])].filter(Boolean).join(' · ');
-  $('more').textContent = state === 'off' ? shortcut && `${shortcut} calls me` : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '';
+  $('more').textContent = state === 'off' ? shortcut && `${shortcut} wakes me` : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '';
   $('stages').hidden = !plan;
   if (plan) $('stages').replaceChildren(...ui.path(plan).children);
 }
@@ -156,6 +289,7 @@ api.on('home:event', ({ page, data }) => {
   } else if (page === 'home' && 'now' in data) (now = data.now), foot();
   else if (page === 'home') mood(data);
   if (page === 'news') versions(data);
+  if (page === 'start' && !data.answer) due();
   if (page === current) heard.forEach((fn) => fn(data));
   else if (current === 'start' && FEEDS.has(page)) hint();
 });
@@ -167,12 +301,13 @@ const hint = () => (hinting ||= setTimeout(() => ((hinting = null), current === 
 function versions(v) {
   const b = links().find((x) => x.dataset.page === 'news'), some = !!v?.newer || !!v?.fresh;
   b?.classList.toggle('some', some);
-  if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is there` : 'What’s new';
+  if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is ready to install` : 'What’s new';
   document.dispatchEvent(new CustomEvent('versions', { detail: v }));
 }
 api.on('home:go', (name) => go(name));
-document.addEventListener('go', ({ detail }) => go(detail.name, detail.part)); // from the settings, which have no other way to say it
-document.addEventListener('seek', ({ detail }) => seek(detail));
+document.addEventListener('go', ({ detail: d }) => go(d.name, d.part)); // from the settings, which have no other way to say it
+document.addEventListener('seek', ({ detail: words }) => seek(words));
+document.addEventListener('keys', () => showKeys());
 const wear = (s) => {
   bob.accent = applyTheme(s.accent, s.look).a;
   shortcut = String(s.shortcut || shortcut).replace('Control', 'Ctrl').replaceAll('+', ' ');
@@ -182,40 +317,106 @@ api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('sett
 api.invoke('settings:get').then(wear, () => {});
 
 const { page, pages, now: job, state: mind } = await api.invoke('home:call', { page: 'home', name: 'start' });
-const there = PAGES.filter((p) => pages.includes(p.name) && !p.alone);
+const there = PAGES.filter((p) => pages.includes(p.panel ? 'start' : p.name) && !p.alone);
 const entry = (p) => {
   const b = ui.h('button', { title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
   b.dataset.page = p.name;
   return b;
 };
-const listed = there.filter((p) => !p.foot);
-nav.append(...listed.flatMap((p, i) => [p.part && p.part !== listed[i - 1]?.part && ui.h('h2', {}, p.part), entry(p)].filter(Boolean)));
+const listed = there.filter((p) => !p.foot && !p.of), entries = new Map(listed.map((p) => [p.name, entry(p)]));
+listed.slice(0, 9).forEach((p, i) => entries.get(p.name).append(ui.h('kbd', { class: 'nth', 'aria-hidden': 'true' }, String(i + 1))));
+// Groups that are not needed can be folded, and stay so. The page that is open stands there in any case.
+const FOLDED = 'bob.folded';
+const folded = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLDED)) || []; } catch { return []; } })());
+const parts = new Map([...new Set(listed.map((p) => p.part).filter(Boolean))].map((name) => [name, ui.h('button', { class: 'fold', onclick: () => fold(name) }, name, ui.icon(...ICONS.chevron))]));
+function fold(name) {
+  folded.has(name) ? folded.delete(name) : folded.add(name);
+  try { localStorage.setItem(FOLDED, JSON.stringify([...folded])); } catch { /* then only until the window is closed */ }
+  ui.glide(nav, list);
+  glideTo.forEach((move) => move());
+  parts.get(name).focus();
+}
+function list() {
+  const marks = [...nav.querySelectorAll(':scope > .marker')];
+  nav.replaceChildren(...marks, ...listed.flatMap((p, i) => {
+    const b = entries.get(p.name), first = p.part && p.part !== listed[i - 1]?.part;
+    if (first) parts.get(p.part).setAttribute('aria-expanded', String(!folded.has(p.part)));
+    return [first && parts.get(p.part), (!folded.has(p.part) || b.dataset.page === root(current)) && b].filter(Boolean);
+  }));
+  stops();
+}
+const glideTo = []; // the marks of what is chosen
+list();
 pins.append(...there.filter((p) => p.foot).map(entry));
+glideTo.push(ui.marker(nav, () => nav.querySelector('[aria-current]')), ui.marker(pins, () => pins.querySelector('[aria-current]')));
+stops();
+new ResizeObserver(() => glideTo.forEach((move) => move({ time: 1 }))).observe(nav);
 // Up and down go through the list, as in any other, and Home and End to its ends.
 $('side').addEventListener('keydown', (e) => {
-  const all = links(), at = all.indexOf(document.activeElement);
-  const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1, ...(pins.contains(document.activeElement) && { ArrowRight: at + 1, ArrowLeft: at - 1 }) }[e.key];
+  const all = links(), at = all.indexOf(document.activeElement), low = pins.contains(document.activeElement), head = document.activeElement?.classList.contains('fold') && document.activeElement;
+  if (head && ['ArrowLeft', 'ArrowRight'].includes(e.key)) return e.preventDefault(), (head.getAttribute('aria-expanded') === 'true') === (e.key === 'ArrowLeft') && fold(head.textContent);
+  const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1, ...(low && { ArrowRight: at + 1, ArrowLeft: at - 1 }) }[e.key];
   if (to === undefined) return;
   e.preventDefault();
   all.at(to % all.length).focus();
 });
-const seek = finder({ pages: there, openSettings, go, ask, state: () => how.state, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)) });
+/** How many tasks are due today, at their entry. */
+const due = async () => {
+  const b = entries.get('tasks');
+  if (!b) return;
+  const n = await ask('start', 'due').catch(() => 0), small = b.querySelector('.due') || ui.h('small', { class: 'due' });
+  if (!small.isConnected) b.append(small);
+  small.textContent = n ? String(n) : '';
+  b.setAttribute('aria-label', n ? `Tasks, ${n} for today, opens beside this window` : 'Tasks, opens beside this window');
+};
+due();
+setInterval(() => document.hidden || due(), 60e3);
+// In a narrow window the list is a row of signs, and opens with its names over the page.
+$('names').append(ui.icon(...ICONS.menu));
+function names(on) {
+  if (on === (document.body.dataset.list === 'open')) return;
+  on ? (document.body.dataset.list = 'open') : delete document.body.dataset.list;
+  $('names').setAttribute('aria-expanded', String(on));
+  $('names').title = on ? 'Only the signs' : 'Show the names';
+  glideTo.forEach((move) => move({ time: 1 }));
+}
+$('names').onclick = () => names(document.body.dataset.list !== 'open');
+addEventListener('pointerdown', (e) => document.body.dataset.list === 'open' && !$('side').contains(e.target) && names(false));
+$('skip').onclick = () => (room.querySelector(':scope > div:not([hidden]) h1') || room).focus();
+
+const nth = (p) => (listed.indexOf(p) >= 0 && listed.indexOf(p) < 9 ? `Ctrl+${listed.indexOf(p) + 1}` : p.name === 'settings' ? 'Ctrl+,' : '');
+const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSettings, go, ask, state: () => how.state, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)), showKeys: () => showKeys() });
 $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
 $('seek').onclick = () => seek();
-/** Keys for the whole window: Ctrl+K finds, Ctrl+, opens the settings, Ctrl+1 to 9 the pages in their order, Alt+Left goes back. */
+const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: listed.slice(0, 9).map((p) => p.title), change: () => go('settings', 's-keys') });
+/** From the list to the page and back, with one key. */
+const around = () => (room.contains(document.activeElement) ? (links().find((b) => b.tabIndex === 0) || $('seek')).focus() : $('skip').onclick());
+const writing = () => /^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && !/^(?:checkbox|range|radio)$/.test(document.activeElement.type);
+/** Keys for the whole window. home/keys.js tells them to the user. */
 addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.dataset.list === 'open') return names(false), $('names').focus();
   if (current === 'welcome' || document.querySelector('dialog[open]') && e.key.toLowerCase() !== 'k') return;
-  const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
-  const what = ctrl && e.key.toLowerCase() === 'k' ? seek
+  const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, key = e.key.toLowerCase();
+  const what = ctrl && key === 'k' ? seek
     : ctrl && e.key === ',' ? () => go('settings')
     : ctrl && /^[1-9]$/.test(e.key) && listed[e.key - 1] ? () => go(listed[e.key - 1].name)
-    : ctrl && e.key.toLowerCase() === 'f' && (current === 'settings' || document.querySelector('#view input[type=search]:not([hidden])')) ? () => (current === 'settings' ? $('find') : document.querySelector('#view input[type=search]')).focus()
-    : e.altKey && e.key === 'ArrowLeft' && !/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && trail.length > 1 ? () => (trail.pop(), go(trail.pop()))
+    : (ctrl && key === '/') || ((e.ctrlKey || !writing()) && e.key === '?') ? showKeys
+    : ctrl && key === 'f' && (current === 'settings' || document.querySelector('#view input[type=search]:not([hidden])')) ? () => (current === 'settings' ? $('find') : document.querySelector('#view input[type=search]')).focus()
+    : e.key === 'F6' ? around
+    : e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key) && !writing() ? () => step(e.key === 'ArrowLeft' ? -1 : 1)
     : null;
   if (!what) return;
   e.preventDefault();
   what();
 });
+// The two side buttons of a mouse go back and forward, as everywhere else.
+addEventListener('mouseup', (e) => (e.button === 3 || e.button === 4) && (e.preventDefault(), document.querySelector('dialog[open]') || step(e.button === 3 ? -1 : 1)));
+// Whoever holds Ctrl and thinks sees which number leads where.
+let holding = null;
+const numbers = (on) => (clearTimeout(holding), (holding = null), document.body.classList.toggle('numbers', on));
+addEventListener('keydown', (e) => (e.key === 'Control' ? e.repeat || (holding = setTimeout(() => numbers(true), 400)) : numbers(false)));
+addEventListener('keyup', (e) => e.key === 'Control' && numbers(false));
+addEventListener('blur', () => numbers(false));
 startTips();
 now = job;
 mood(mind);

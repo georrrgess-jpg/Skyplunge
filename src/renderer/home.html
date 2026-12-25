@@ -25,13 +25,17 @@
 <link rel="modulepreload" href="bob-acts.js">
 <link rel="modulepreload" href="bob-things.js">
 <link rel="modulepreload" href="home/find.js">
+<link rel="modulepreload" href="home/trail.js">
+<link rel="modulepreload" href="home/keys.js">
 <link rel="modulepreload" href="palette.js">
 <link rel="modulepreload" href="home/start.js">
 <link rel="modulepreload" href="bar.js">
 </head>
 <body>
+  <button class="skip" id="skip">Go to the page</button>
   <div class="drag"></div>
   <aside id="side">
+    <button class="icon-btn" id="names" aria-expanded="false" aria-controls="nav" title="Show the names"></button>
     <button class="me" id="me">
       <canvas id="him"></canvas>
       <span><b>Bob</b><small id="rouse">Wake me</small></span>
@@ -41,6 +45,7 @@
     <div id="pins" role="navigation" aria-label="Settings and more"></div>
     <div id="live"><i class="lamp hollow"></i><div><b id="mood">Resting</b><small id="more"></small></div><div class="path" id="stages" hidden></div></div>
   </aside>
+  <header id="strip" aria-label="Where you are"></header>
   <main id="page" tabindex="-1">
     <i class="wash" aria-hidden="true"></i>
     <div id="view"></div>
