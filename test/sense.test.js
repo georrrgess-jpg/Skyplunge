@@ -15,7 +15,7 @@ const widgets = require('../src/main/packs/widgets');
 const corpus = require('./corpus/sense.json');
 
 async function ready(t) {
-  const b = await everyone(t, {}), cards = b.ctx.parts.widgets.inside, part = b.ctx.parts.sense;
+  const b = await everyone(t, { without: ['holo'] }), cards = b.ctx.parts.widgets.inside, part = b.ctx.parts.sense;
   const fresh = () => {
     cards.store.items = [];
     Object.assign(cards.skill, { recent: null, asked: null, before: null });
