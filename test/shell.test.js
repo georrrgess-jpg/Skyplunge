@@ -68,6 +68,8 @@ test('every key that is listed is listened to, and the other way round', async (
   assert.deepStrictEqual(all.slice(-2).map((x) => [x.keys[0], x.text]), [['Ctrl+1', 'Start'], ['Ctrl+2', 'Tasks']]);
   assert.ok(!all.some((x) => x.keys.includes('?')), 'a single key is pressed by accident by who dictates or has shaking hands');
   assert.match(frame, /e\.ctrlKey && !e\.altKey && \(key === '\/' \|\| e\.key === '\?'\)/, 'so it takes Ctrl');
+  assert.doesNotMatch(read('settings.html'), /<kbd>\?<\/kbd>/, 'and the settings do not send anybody to it');
+  assert.match(read('home.css'), /^body \{[^}]*transition-property: none/m, 'with less movement the columns do not lag behind what is in them');
   for (const need of ["'k'", "'f'", "','", "'F6'", "'/'", "'?'", 'ArrowLeft', 'ArrowRight']) assert.ok(frame.includes(need), `${need} does something in the window`);
   assert.match(bar, /'d'/);
   for (const x of all) assert.ok(x.text.length < 44 && !/[.]$/.test(x.text), x.text);

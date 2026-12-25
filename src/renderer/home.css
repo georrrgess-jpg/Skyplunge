@@ -4,7 +4,8 @@ html, body { height: 100%; overflow: hidden; }
 [hidden] { display: none !important; }
 :root { --sheet: #15161c; --sheet-face: linear-gradient(180deg, #1b1c24, #15161c 200px, #111217); --ground-light: radial-gradient(420px 300px at 40px 0, color-mix(in srgb, var(--bob-2) 13%, transparent), transparent); --sheet-light: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-2), 0 24px 60px -30px rgba(0, 0, 0, 0.5); }
 :root[data-look='light'] { --sheet: #faf9f7; --sheet-face: linear-gradient(180deg, #ffffff, #faf9f7 200px); --ground-light: radial-gradient(420px 300px at 40px 0, color-mix(in srgb, var(--bob) 16%, transparent), transparent); --sheet-light: 0 0 0 1px rgba(20, 21, 26, 0.07), 0 1px 3px rgba(30, 32, 44, 0.07), 0 12px 32px -20px rgba(30, 32, 44, 0.25); }
-body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr); font-size: var(--t-3); background: var(--ground-light), var(--ink); }
+/* Its columns never glide: with less movement they would otherwise come a picture later than the signs in them. */
+body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr); transition-property: none; font-size: var(--t-3); background: var(--ground-light), var(--ink); }
 .drag { grid-area: 1 / 1 / 2 / -1; -webkit-app-region: drag; }
 /* For whoever comes with the keyboard: past the list at once. It can be seen only while it has the focus. */
 .skip { position: fixed; z-index: 12; left: 12px; top: 8px; min-height: 36px; padding: 0 16px; border-radius: var(--r-2); background: var(--key-face); box-shadow: var(--key-light), var(--lift); color: var(--on-key); font-size: var(--t-2); font-weight: var(--w-2); -webkit-app-region: no-drag; }

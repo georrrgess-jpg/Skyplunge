@@ -98,6 +98,14 @@ test('the guide grows with the words, takes the letters that were chosen, and sa
   await q.close();
 });
 
+test('a job that did not work is still in sight on his bar, under a whole plan and with others before it', { skip: WITHOUT }, async () => {
+  const jobs = [['Finish the biology worksheet', 'running'], ['Compare three laptops', 'background', 'Reading a page, step 4'], ['Tidy the Downloads folder', 'background'], ['Email Ana the notes', 'waiting'], ['Order printer paper', 'failed', 'The shop wants a sign-in'], ['Write a summary', 'done']];
+  const p = await open({ file: 'island', tells: [MODE, ['asked', 'Fill in my worksheet'], ['state', { state: 'acting', detail: '' }], ['plan', { steps: ['Open it', 'Work out the answers', 'Fill in the table', 'Save it'], at: 2 }], ['jobs', { items: jobs.map(([title, state, detail = ''], i) => ({ id: i + 1, title, state, kind: 'web', detail })) }], ['hover', true]] });
+  const seen = await p.evaluate(() => { const list = document.querySelector('.jobs ul'), row = [...list.children].find((x) => /printer/.test(x.textContent)); return list.getBoundingClientRect().bottom - row.getBoundingClientRect().top; });
+  assert.ok(seen >= 24, `${Math.round(seen)} px of it`);
+  await p.close();
+});
+
 test('while a guide waits his bar has a key for back, once more and skip', { skip: WITHOUT }, async () => {
   const p = await open({ file: 'island', tells: [...PLAN, ['guide', { back: true }]] });
   assert.deepStrictEqual(await p.locator('#guide button:visible').allTextContents(), ['Back', 'Show me again', 'Skip']);
