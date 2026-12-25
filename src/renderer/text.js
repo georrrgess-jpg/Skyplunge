@@ -1,5 +1,6 @@
 // The card with a text of Bob's. Everything in it is built from words alone, never from HTML.
 import { applyTheme } from './themes.js';
+import { startTips } from './tooltips.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const send = (channel, data) => api.send(`text:${channel}`, data);
@@ -63,6 +64,10 @@ api.on('text:show', ({ title, text, busy, replace, plain, up }) => {
   body.replaceChildren(...(plain ? text.split(/\n{2,}/).map((p) => make('p', ...p.split('\n').flatMap((l, i) => (i ? [make('br'), l] : [l])))) : blocks(text)));
   $('title').textContent = title;
   $('replace').hidden = !replace;
+  $('copy').classList.toggle('main', !replace); // the one that is most likely wanted
+  $('bones').hidden = !busy || text.length > 240;
+  const n = body.textContent.trim() ? text.trim().split(/\s+/).length : 0;
+  $('count').textContent = busy ? 'Writing…' : n > 1 ? `${n} words` : '';
   list.toggle('busy', !!busy);
   list.toggle('up', !!up);
   if (!list.contains('shown')) scroll.scrollTop = 0;
@@ -90,4 +95,5 @@ $('head').addEventListener('pointerdown', (e) => {
   send('grab');
 });
 for (const over of ['pointerup', 'pointercancel']) $('head').addEventListener(over, () => send('drop'));
+startTips();
 send('ready');

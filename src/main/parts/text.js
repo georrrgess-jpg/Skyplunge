@@ -29,6 +29,33 @@ module.exports = (ctx) => {
     replace: press(() => lane.replaceCard()),
     read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(card.now.text))),
   });
+  // An answer that is kept on the screen, from the bar: a card of its own, in the corner, until it is closed. A few at once.
+  const KEPT = 3, kept = [];
+  function keep({ title = '', text = '' } = {}) {
+    if (!String(text).trim()) return;
+    let one = kept.find((c) => !c.shown);
+    if (!one && kept.length < KEPT) {
+      one = new TextCard(ctx, {
+        copy: () => copy(one.now.text).then(() => one.send('copied')).catch((e) => console.error('Card:', e.message)),
+        replace() {},
+        read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(one.now.text))),
+      }, { kept: kept.length });
+      kept.push(one);
+    }
+    if (!one) [...kept].sort((a, b) => a.since - b.since)[0].hide(); // the oldest gives up its place
+    one ||= kept.find((c) => !c.shown);
+    one.since = Date.now();
+    one.show({ title: String(title).slice(0, 200) || 'From Bob', text: String(text).slice(0, 20000) });
+  }
+  ctx.listen(() => ctx.windows?.().island, 'island:keep', keep);
+  // "Keep that on the screen": the bar knows what it has shown last, and sends it back like that button.
+  let answered = false;
+  talk.on('caption', (c) => c.kind === 'done' && c.text && (answered = !/^(?:score|games)$/.test(c.card?.type))); // a game has a sign of its own for that, which goes on counting
+  const KEEP = /^(?:please )?(?:(?:keep|pin|leave) (?:that|this|it|(?:that|the|your)(?: last)? answer)(?: up| open)? (?:on|to) (?:the|my) screen|(?:keep|pin) (?:that|the|your)(?: last)? answer(?: up| open)?)(?: please| for me)?[.!]?$/i;
+  talk.use({
+    order: 7, // before the setups of windows, which hear "keep this on the screen" too
+    match: (text, { wasAsked }) => !wasAsked && answered && KEEP.test(text.trim()) ? { care: 'now', run: async () => (ctx.send(ctx.windows?.().island, 'caption', { kind: 'keep' }), { answer: 'It stays there until you close it.' }) } : null,
+  });
   /** On purpose, so it stays on the clipboard. */
   async function copy(text, plain) {
     clip.keep();
@@ -48,6 +75,7 @@ module.exports = (ctx) => {
   onQuit(() => {
     reader.close();
     card.close();
+    kept.forEach((c) => c.close());
   });
-  return { inside: { lane, card, reader, selected, writer } };
+  return { keep, inside: { lane, card, reader, selected, writer, kept } };
 };

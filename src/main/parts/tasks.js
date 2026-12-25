@@ -375,6 +375,7 @@ module.exports = (ctx) => {
       skill.look();
       panel.toggle();
     },
+    beside: () => panel.place(), // the bar has moved
     add: (task) => {
       const t = list.add(typeof task === 'string' ? { title: task } : { ...task, when: typeof task.when === 'string' ? readWhen(task.when, { now: Date.now() }).when : task.when });
       panel.show([t.id]);

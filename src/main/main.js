@@ -29,6 +29,8 @@ const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
+const { trayTip, trayMenu } = require('./tray');
+const { barBounds } = require('./bar-place');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -123,10 +125,7 @@ function createOverlay() {
 const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height - 1 });
 
 function placeIsland() {
-  const { bounds } = eyes.current();
-  // Never wider or taller than the screen, however small it is or however large its scale.
-  const width = Math.min(ISLAND.width, bounds.width), height = Math.min(ISLAND.height, bounds.height);
-  island.setBounds({ x: Math.round(bounds.x + (bounds.width - width) / 2), y: bounds.y, width, height });
+  if (!parts.bar?.moving()) island.setBounds(barBounds(eyes.current().bounds, ISLAND, settings.get('barAt')));
 }
 
 function placeAll() {
@@ -152,7 +151,7 @@ function trackPointer() {
   const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + islandRect.height;
   // If Bob put the pointer there, it isn't you reaching for his bar.
   const mine = input.bobMovedLast && !agent.approval;
-  const next = on && !mine;
+  const next = (on && !mine) || !!parts.bar?.moving();
   if (next !== hovering) {
     hovering = next;
     island.setIgnoreMouseEvents(!next);
@@ -161,7 +160,7 @@ function trackPointer() {
   }
   if (talk.active) {
     const d = eyes.current().bounds;
-    send(island, 'look', { x: ((p.x - (d.x + d.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
+    send(island, 'look', { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
   }
 }
 
@@ -172,8 +171,28 @@ function nearBar() {
 }
 
 // ---------------------------------------------------------------- session ---
-const sendMode = () => send(island, 'mode', { typing, voice, muted: talk.muted });
+const sendMode = () => {
+  send(island, 'mode', { typing, voice, muted: talk.muted });
+  tellTray();
+};
+const doing = { state: 'off', detail: '', plan: null, jobs: null };
+const trayNow = () => ({ ...doing, question: agent.approval?.question, muted: talk.muted || !voice, dozing: talk.dozing, shortcut: settings.get('shortcut') });
+let told = '';
+function tellTray() {
+  const words = trayTip(trayNow());
+  if (!tray || words === told) return;
+  tray.setToolTip((told = words));
+}
 const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted && !talk.dozing, deviceId: settings.get('micId') });
+
+function switchMic(keep) {
+  if (talk.dozing || keep === true) return talk.emit('stir', keep); // “Keep listening” may be pressed when he is up again already
+  if (!voice) voice = true;
+  else talk.muted = !talk.muted;
+  if (!talk.muted) talk.setVoice(true);
+  updateMic();
+  sendMode();
+}
 
 /** Suggestions on the bar that suit the program in front. */
 const offerIdeas = () => send(island, 'ideas', IDEAS[appOf(input.listWindows().find((w) => w.front))] || null);
@@ -232,7 +251,8 @@ function rest() {
   sendMode();
 }
 
-const toggle = () => (talk.dozing ? talk.emit('stir') : talk.active ? rest() : wake()); // dozing he comes back first
+// Dozing he comes back first, and while he waits for a yes or a no the keys open the question: it could not be answered from the keyboard otherwise.
+const toggle = () => (talk.dozing ? talk.emit('stir') : agent.approval && !typing ? setTyping(true) : talk.active ? rest() : wake());
 
 async function saveScreenshot() {
   const png = await eyes.full();
@@ -267,9 +287,11 @@ function wire() {
   talk.on('state', (s) => {
     send(island, 'state', s);
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
-    tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
+    Object.assign(doing, { state: s.state, detail: s.detail }, s.state === 'off' && { plan: null });
+    tellTray();
   });
-  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs']) talk.on(ch, (v) => send(island, ch, v));
+  for (const ch of ['plan', 'jobs', 'approval']) talk.on(ch, (v) => (ch in doing && (doing[ch] = v), tellTray()));
+  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs', 'asked']) talk.on(ch, (v) => send(island, ch, v));
   agent.on('spent', (s) => send(island, 'spent', s));
   talk.on('caption', (c) => {
     send(island, 'caption', c);
@@ -334,14 +356,7 @@ function wire() {
     speaker.heardPlaying(!!kind);
     send(capture, 'duck', kind);
   });
-  onIsland('mic', (keep) => {
-    if (talk.dozing || keep === true) return talk.emit('stir', keep); // “Keep listening” may be pressed when he is up again already
-    if (!voice) voice = true;
-    else talk.muted = !talk.muted;
-    if (!talk.muted) talk.setVoice(true);
-    updateMic();
-    sendMode();
-  });
+  onIsland('mic', switchMic);
   onIsland('keys', () => setTyping(!typing));
   onIsland('submit', (text) => {
     // Give the keyboard back to the user's app before Bob starts using it.
@@ -551,7 +566,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic,
+    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
@@ -575,15 +590,16 @@ app.whenReady().then(async () => {
 
   const icon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png')).resize({ width: 32, height: 32 });
   tray = new Tray(icon);
-  tray.setToolTip('Bob is resting');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Wake / rest', click: toggle },
-    { label: 'Type to Bob', click: () => (talk.active ? setTyping(true) : wake({ keyboard: true })) },
-    { label: 'Open Bob’s window', click: () => (settings.key() ? home.open('start') : openSettings()) },
-    { label: 'Settings', click: openSettings },
-    { type: 'separator' },
-    { label: 'Quit Bob', click: () => app.quit() },
-  ]));
+  tellTray();
+  const does = {
+    toggle, settings: openSettings, mic: () => switchMic(), stop: () => talk.stopEverything(), quit: () => app.quit(),
+    type: () => (talk.active ? setTyping(true) : wake({ keyboard: true })),
+    tasks: () => parts.tasks?.toggle?.(),
+    home: () => (settings.key() ? home.open('start') : openSettings()),
+  };
+  const menu = () => Menu.buildFromTemplate(trayMenu(trayNow(), does));
+  if (isWin) tray.on('right-click', () => tray.popUpContextMenu(menu())); // made when it is opened, so it is never behind
+  else tray.setContextMenu(menu());
   tray.on('click', toggle);
 
   registerShortcut(settings.get('shortcut'));

@@ -24,6 +24,7 @@ const DEFAULTS = {
   talkLimit: 1, // dollars a day for that
   readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown
   accent: '#FFB020',
+  barAt: 0.5, // where the bar stands along the top edge: 0 left, 1 right; see bar-place.js
   look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
   monitors: { main: null, names: [] }, // which one is theirs to work on, and what they call them; see desk/monitors.js
   inkSize: 21, // text that Bob writes on the screen, in pixels

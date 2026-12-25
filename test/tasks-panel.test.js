@@ -20,9 +20,14 @@ const inside = (p) => {
 
 test('it opens right beside the bar, or under it where there is no room', () => {
   const p = placeFor(null, [big], big);
-  assert.deepEqual([p.x, p.y], [1221, 10]);
+  assert.deepEqual([p.x, p.y], [1246, 10]);
   const q = placeFor(null, [small], small);
   assert.ok(q.y >= 90, 'clear of the bar');
+  // The bar was moved: beside it all the same, on the side that has room.
+  assert.equal(placeFor(null, [big], big, 0).x, 596);
+  const far = placeFor(null, [big], big, 1);
+  assert.equal(far.x + WIDTH + 16, 1920 - 620 / 2 - 270);
+  inside(far);
   [p, q].forEach(inside);
 });
 
@@ -35,7 +40,7 @@ test('it comes back where it was left, on the right monitor', () => {
 
 test('it is never lost off the screen', () => {
   const lost = placeFor({ id: 2, bounds: second.bounds, x: 300, y: 200 }, [big], big);
-  assert.equal(lost.x, 1221, 'the monitor is gone, so back beside the bar');
+  assert.equal(lost.x, 1246, 'the monitor is gone, so back beside the bar');
   for (const [x, y] of [[-5000, -5000], [5000, 5000], [1900, 1060], [0, 0]]) {
     inside(placeFor({ id: 1, bounds: big.bounds, x, y }, [big], big));
     inside(placeFor({ id: 3, bounds: small.bounds, x, y }, [small], small));

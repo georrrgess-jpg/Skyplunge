@@ -12,7 +12,8 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 .up .panel { top: auto; bottom: 24px; transform: translateY(8px) scale(0.97); transform-origin: 0 100%; }
 .shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity 0.14s ease-out, transform 0.28s var(--glide); }
 .panel-head { position: relative; touch-action: none; padding: 14px 12px 14px 20px; }
-.panel-head h1 { font-size: 17px; line-height: 24px; font-weight: 650; letter-spacing: -0.018em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head { align-items: flex-start; }
+.panel-head h1 { padding: 4px 0; font-size: 17px; line-height: 24px; font-weight: 650; letter-spacing: -0.018em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .panel-head .icon-btn, footer .icon-btn { border-radius: 50%; }
 .grow { flex: 1; min-width: 0; }
 /* His light runs out along a thread under the title, and to and fro on it while he writes. */
@@ -42,7 +43,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 #body th { font-size: 12px; font-weight: 600; color: var(--dust); }
 
 footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px; }
-footer .icon-btn { width: 36px; height: 36px; }
+footer .icon-btn { width: 36px; height: 36px; margin-left: -4px; }
 .act { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 600; transition: background 0.12s, filter 0.12s, opacity 0.14s, scale 0.2s var(--spring); }
 .act:hover { background: var(--fill-3); }
 .act:active { scale: 0.96; }
@@ -52,5 +53,14 @@ footer .icon-btn { width: 36px; height: 36px; }
 .copied svg { stroke-width: 2.4; }
 .tick, .copied .sheets { display: none; }
 .copied .tick { display: inline; }
-.busy .act, .busy #read { opacity: 0.4; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .panel { transition: none !important; } .busy .thread::after { transform: translateX(70%); } }
+.busy :is(.act, #read) { display: none; }
+#count { padding-left: 2px; font-size: 12px; line-height: 16px; color: var(--dust); }
+.busy footer { min-height: 60px; padding-left: 20px; }
+/* Where the words will be */
+.bones { display: grid; gap: 12px; padding: 5px 0 6px; }
+#body:not(:empty) + .bones { padding-top: 16px; }
+.bones i { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill-2) 30%, var(--fill-3) 50%, var(--fill-2) 70%) 0 0 / 300% 100%; animation: bones 1.4s linear infinite; }
+.bones i:nth-child(2) { width: 88%; }
+.bones i:last-child { width: 56%; }
+@keyframes bones { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .panel { transition: none !important; } .busy .thread::after { transform: translateX(70%); } .bones i { animation: none; } }

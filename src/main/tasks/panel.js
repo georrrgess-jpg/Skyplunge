@@ -4,7 +4,7 @@
 const EventEmitter = require('events');
 
 const WIDTH = 372, PAD = 24; // the window is a little larger than the panel, for its shadow
-const BAR_HALF = 245, GAP = 16, EDGE = 12, TOP = 10;
+const BAR_WINDOW = 620, BAR_HALF = 270, GAP = 16, EDGE = 12, TOP = 10;
 const LEAST = 230; // this much height it always has
 const MOST = 640;
 const GLANCE_MS = 7000; // after a change it shows itself for this long
@@ -18,9 +18,10 @@ const close = (a, b) => a && b && ['x', 'y', 'width', 'height'].every((k) => a[k
 /**
  * Where the panel goes. All of it stays on one screen, whatever has become of the monitors since.
  * @param spot { id, bounds, x, y } where the user left it, from the corner of the free area, or null
+ * @param at where the bar stands along the top edge, see bar-place.js
  * @returns { x, y, max, display } the corner of the panel and how tall it may grow
  */
-function placeFor(spot, displays, bar) {
+function placeFor(spot, displays, bar, at = 0.5) {
   const kept = spot && (displays.find((d) => d.id === spot.id) || displays.find((d) => close(d.bounds, spot.bounds)));
   const display = kept || bar;
   const { workArea: w, bounds: b } = display;
@@ -28,9 +29,11 @@ function placeFor(spot, displays, bar) {
   let x, y;
   if (kept) [x, y] = [w.x + spot.x, w.y + spot.y];
   else {
-    x = Math.round(b.x + b.width / 2 + BAR_HALF + GAP);
+    const middle = b.x + (b.width - Math.min(b.width, BAR_WINDOW)) * at + Math.min(b.width, BAR_WINDOW) / 2;
+    x = Math.round(middle + BAR_HALF + GAP);
     y = Math.max(b.y + TOP, w.y);
-    if (x > right) y = Math.max(y, b.y + 92); // no room beside the bar, so below it
+    if (x > right && at > 0.5) x = Math.round(middle - BAR_HALF - GAP - WIDTH); // it stands far right, so to the left of it
+    if (x > right || x < w.x + EDGE) y = Math.max(y, b.y + 92); // no room beside the bar, so below it
   }
   x = clamp(x, w.x + EDGE, Math.max(w.x + EDGE, right));
   y = clamp(y, w.y, Math.max(w.y, w.y + w.height - LEAST - EDGE));
@@ -98,7 +101,7 @@ class Panel extends EventEmitter {
   place() {
     if (!this.win || this.drag) return;
     const { screen, eyes } = this.ctx;
-    const at = placeFor(this.list.panel.spot, screen.getAllDisplays(), eyes.current());
+    const at = placeFor(this.list.panel.spot, screen.getAllDisplays(), eyes.current(), this.ctx.settings?.get('barAt'));
     this.max = at.max;
     this.moveTo(at.x, at.y);
     this.send('place', { max: at.max });

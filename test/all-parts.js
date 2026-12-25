@@ -57,6 +57,7 @@ async function everyone(t, options) {
   // without: parts that a test puts in itself
   const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
+  add('bar');
   add('browsers');
   add('connections');
   add('desk');
