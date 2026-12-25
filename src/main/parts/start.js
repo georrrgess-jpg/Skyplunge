@@ -249,8 +249,14 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   // What can be answered without a look at the screen is answered in the window as well, right below the box.
   let telling = null, typed = ''; // the question that is being answered there, and what was written before there was a key
   const plainly = (words) => !!(isQuestion(words) || weatherQuestion(words) || smallTalk(words));
+  let trying = ''; // a first try in the introduction, which waits until he has done it
   const aside = () => ((telling = null), home.window()?.minimize());
   talk.on('caption', (c) => {
+    if (trying && ['done', 'error'].includes(c.kind) && (c.text || c.kind === 'error')) {
+      home.tell('welcome', { tried: trying, text: c.text || '', failed: c.kind === 'error' });
+      trying = '';
+      if (home.window()?.isMinimized?.()) home.window().restore();
+    }
     if (!telling || !c.text || !['done', 'error'].includes(c.kind)) return;
     home.tell('start', { answer: { asked: telling, text: c.text, failed: c.kind === 'error' } });
     if (c.kind === 'done') telling = null;
@@ -320,8 +326,10 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     },
     async run(text) {
       settings.set({ onboarded: true });
-      await run(text);
-      home.window()?.close();
+      trying = String(text || '');
+      const got = await run(text);
+      if (!got.taken) trying = '';
+      return got;
     },
   });
 
