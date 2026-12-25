@@ -39,13 +39,18 @@ module.exports = (ctx) => {
     const sure = HEARD.test(text.trim()) || (not && norm(last.text).includes(norm(not)));
     // The whole sentence once more: "no, I said close the tab".
     if (to.includes(' ') && BEGINS.has(norm(to.split(' ')[0]))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
+    // "Not Monday, Tuesday": they have said themselves what it was.
+    if (not) {
+      const at = last.text.toLowerCase().indexOf(not.toLowerCase());
+      return at < 0 ? null : { redo: last.text.slice(0, at) + to + last.text.slice(at + not.length), from: alike(not, to) > 0.6 ? not : '', to };
+    }
     const right = putRight(last.text, to, sure ? 0.45 : 0.72);
+    if (right && COUNTS.test(norm(to)) !== COUNTS.test(norm(right.from))) return null; // "eight" is for "seven", whatever else sounds like it
     return right && { redo: right.text, from: sure ? right.from : '', to };
   }
 
   /** A reminder, an alarm or a timer that is there is changed in its place by whoever made it, and not made twice. */
   function theirs(text, to, about) {
-    if (talk.wrong?.did?.how !== 'said') return null;
     for (const way of [text, `make it ${to}`]) for (const s of talk.skills) {
       const found = s !== mine && !s.amends && s.match(way, about);
       if (found) return found;
@@ -77,8 +82,9 @@ module.exports = (ctx) => {
     match(text, about = {}) {
       const { running, wasAsked, practice } = about;
       if (wasAsked || practice || talk.agent?.approval) return null;
-      const t = told(text), changed = t && !running && theirs(text, t.to, about);
-      if (changed) return changed;
+      const t = told(text);
+      // What is there already is not made once more: when nobody can change it, it takes somebody who sees all of it.
+      if (t && !running && talk.wrong?.did?.how === 'said') return theirs(text, t.to, about);
       return t && {
         care: 'soon',
         run: async () => {

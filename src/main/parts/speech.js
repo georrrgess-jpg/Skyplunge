@@ -13,6 +13,7 @@ const HOW = '(?: (?:just )?(?:a (?:bit|little)(?: bit)?|much|way|even|slightly))
 const DOWN = new RegExp(`^(?:(?:speak|talk|read|go)${HOW} (?:more )?(?:slower|slowly)|(?:you (?:talk|speak|read)|you're (?:talking|speaking|reading)|you're|that's|your voice is)(?: way| much| a (?:bit|little))? too (?:fast|quick|quickly)(?: for me)?|slow down(?:${HOW})? when you (?:talk|speak)|slow(?: down)? your (?:voice|speech)(?: down)?)$`, 'i');
 const UP = new RegExp(`^(?:(?:speak|talk|read|go)${HOW} (?:more )?(?:faster|quicker|quickly)|(?:you (?:talk|speak|read)|you're (?:talking|speaking|reading)|your voice is)(?: way| much| a (?:bit|little))? too (?:slow|slowly)(?: for me)?|speed up your (?:voice|speech)|speed your (?:voice|speech) up)$`, 'i');
 const USUAL = /^(?:(?:speak|talk|read)(?: again)? (?:normally|at (?:your|the|a) (?:normal|usual|regular) (?:speed|pace)|(?:in|with) your (?:normal|usual) (?:speed|pace))(?: again)?|(?:go )?back to your (?:normal|usual) (?:speed|pace)|reset your (?:speaking )?(?:speed|pace))$/i;
+const MORE = /^(?:no[\s,]+)?(?:(?:still|even|a (?:bit|little)|much|way|way too|too|not)[\s]+)*(slower|slowly|slow|faster|quicker|fast)(?: (?:please|again|enough))*$/i; // only right after it was changed
 const THAT = /^(?:say|repeat|read) (?:that|it)(?: (?:again|once more))?(?: (?:but|and))?(?: (?:just )?(?:a (?:bit|little)|much))? (?:more )?(?:slower|slowly)$/i;
 
 const CORRECT_MS = 90e3; // for this long it is about what they said last
@@ -33,14 +34,16 @@ module.exports = (ctx) => {
     talk.emit('prefer', { voicePace: pace });
     return { answer: said };
   }
+  let changed = 0;
   function by(n) {
+    changed = Date.now();
     const at = STEPS.indexOf(now()), next = STEPS[at + n];
     if (!next) return to(now(), n < 0 ? 'This is as slow as I can speak.' : 'This is as fast as I can speak.');
     return to(next, n < 0 ? 'Okay, I’ll speak slower from now on.' : 'Okay, I’ll speak faster from now on.');
   }
   talk.use?.({
     order: 6, // before the volume and the voice itself, see pc.js
-    match(text, { wasAsked } = {}) {
+    match(text, { running, wasAsked } = {}) {
       const t = unwrapped(straight(text));
       if (wasAsked || !t || t.length > 60) return null;
       if (THAT.test(t) && talk.lastLine) return { care: 'soon', run: async () => {
@@ -48,6 +51,11 @@ module.exports = (ctx) => {
         if (now() !== STEPS[0]) talk.emit('prefer', { voicePace: STEPS[STEPS.indexOf(now()) - 1] });
         return { answer: talk.lastLine, voice: line };
       } };
+      const more = !running && Date.now() - changed < CORRECT_MS && MORE.exec(t);
+      if (more) {
+        const slower = /^slow/i.test(more[1]), over = /\btoo\b/i.test(t); // "too slow" is a wish for faster
+        return { care: 'soon', run: async () => by(slower !== over ? -1 : 1) };
+      }
       if (DOWN.test(t)) return { care: 'soon', run: async () => by(-1) };
       if (UP.test(t)) return { care: 'soon', run: async () => by(1) };
       if (USUAL.test(t)) return { care: 'soon', run: async () => to('normal', 'Okay, back to my usual pace.') };

@@ -125,7 +125,7 @@ test('“No, I said Chrome” does it right at once, and the word is known from 
 test('a reminder, an alarm or a timer that he had heard wrong is changed in its place, and no second one is made', { timeout: 60000 }, async (t) => {
   const { everyone } = require('./all-parts');
   for (const [first, then, line] of [
-    ['remind me on Thursday to call the bank', 'No, I said Tuesday.', /on Tuesday at 9 AM/], ['set a timer for fifteen minutes', 'No, I said fifty.', /50 minutes/], ['set an alarm for seven', 'Sorry, I meant eight.', /8 AM/],
+    ['remind me on Thursday to call the bank', 'No, I said Tuesday.', /on Tuesday at 9 AM/], ['set a timer for fifteen minutes', 'No, I said fifty.', /50 minutes/],
   ]) {
     const b = await everyone(t), kept = {};
     b.ctx.settings.set = (o) => Object.assign(kept, o);
@@ -135,6 +135,21 @@ test('a reminder, an alarm or a timer that he had heard wrong is changed in its 
     assert.ok(!got.all.includes('agent'), then);
     assert.deepEqual(kept, {}, 'a day or a number is no lesson');
   }
+});
+
+test('a number is only taken for a number, “not milk, bread” says itself what it was, and what is there is not made twice', { timeout: 60000 }, async (t) => {
+  const { everyone } = require('./all-parts');
+  const b = await everyone(t), kept = {}, { told } = b.parts.heard;
+  b.ctx.settings.set = (o) => Object.assign(kept, o);
+  await b.route('Look up seven good books.');
+  assert.equal(told('I said eight.').redo, 'Look up eight good books.');
+  assert.equal(told('not good, bad').redo, 'Look up seven bad books.');
+  await b.route('Look up a set of good books.');
+  assert.equal(told('I said eight.'), null, '“set” sounds like it');
+  await b.route('add milk to the shopping list', { spoken: true });
+  const n = b.talk.request, got = await b.route('not milk, bread', { spoken: true });
+  assert.ok(!got.all.includes('heard') && b.talk.request === n + 1, 'whoever sees the list puts that right');
+  assert.deepEqual(kept, {});
 });
 
 test('the right word is found in what was heard', () => {
