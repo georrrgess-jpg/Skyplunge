@@ -1,6 +1,6 @@
 // "Easier to use" in the settings: everything that makes him easier to see, hear, speak to and handle, each with a sample
 // that shows at once what it does. settings.js puts it behind "Look". What each of them is stands in main/ease.js.
-import { icon, toast } from './home/kit.js';
+import { arrows, icon, toast } from './home/kit.js';
 import { ICONS } from './icons.js';
 
 const PARTS = [
@@ -65,7 +65,7 @@ export function easier(section, { get, set, ask }) {
       control.setAttribute('aria-describedby', help.id);
     }
     if (r.as === 'one') {
-      control = el('div', { className: 'seg', role: 'radiogroup' }, ...(r.order || Object.keys(r.of3)).map((v) => [String(v), r.of3[v]]).map(([v, words]) => el('button', { type: 'button', role: 'radio', textContent: words, 'data-v': v, onclick: () => set({ [r.k]: r.number ? Number(v) : v }) })));
+      control = el('div', { className: 'seg', role: 'radiogroup', onkeydown: arrows }, ...(r.order || Object.keys(r.of3)).map((v) => [String(v), r.of3[v]]).map(([v, words]) => el('button', { type: 'button', role: 'radio', textContent: words, 'data-v': v, onclick: () => set({ [r.k]: r.number ? Number(v) : v }) })));
     }
     control?.setAttribute('aria-labelledby', title.id);
     if (r.as === 'switch' && r.help) control.setAttribute('aria-describedby', help.id);

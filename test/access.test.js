@@ -125,6 +125,21 @@ for (const [name, how] of Object.entries(SMALL)) {
   });
 }
 
+test('in every row of choices in the settings the arrow keys lead from one to the next', { skip: WITHOUT }, async () => {
+  const p = await open({ page: 'settings' });
+  const n = await p.locator('#settings [role=radiogroup]').count(), stuck = [];
+  assert.ok(n > 10);
+  for (let i = 0; i < n; i++) {
+    const box = p.locator('#settings [role=radiogroup]').nth(i);
+    if (!(await box.isVisible())) continue;
+    await box.locator('[role=radio]').first().focus();
+    await p.keyboard.press('ArrowRight');
+    if (!(await box.evaluate((e) => e.children[1] === document.activeElement))) stuck.push(await box.evaluate((e) => e.id || e.getAttribute('aria-label') || e.textContent.slice(0, 40)));
+  }
+  none(stuck, 'the arrows do nothing');
+  await p.close();
+});
+
 test('his question is told to a screen reader at once, and an answer when there is a pause', { skip: WITHOUT }, async () => {
   const p = await open({ file: 'island', w: 620, h: 560, tells: [MODE, state('ready')] });
   await p.evaluate(() => {
