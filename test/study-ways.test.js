@@ -416,6 +416,7 @@ test('the page: an example without a key, answers that stay to be read, pairs, a
   const r = page.result(v.examined);
   assert.ok(r.items.every((x) => x.a && x.there) && r.missed.length);
   assert.equal(page.start({ ids: r.missed, way: 'learn' }).quiz.all, r.missed.length);
+  b.ctx.parts.sheets = null; // in a Bob without that part
   await assert.rejects(page.sheet({ id }), /not there yet/);
   b.ctx.parts.sheets = { from: (x) => x };
   const sheet = await page.sheet({ id, topics: ['Planets'], ids: r.missed });
