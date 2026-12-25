@@ -389,3 +389,11 @@ test('numbers as they are said aloud: halves, points, "oh" for a nought and the 
   assert.deepEqual([is('3.5', 'four and a half'), is('1905', 'nineteen oh six')], ['wrong', 'wrong']);
   assert.deepEqual([inDigits(['nineteen', 'oh', 'five']), inDigits(['oh', 'five']), inDigits(['the', 'eighteenth', 'century'])], [['1905'], ['oh', '5'], ['the', '18', 'century']]);
 });
+
+test('"I think so" and "that is true" are a yes, "I don\'t think so" and "that is false" a no', () => {
+  const is = (a, said) => judge({ q: 'Is the sun a star?', a, also: [] }, said, { spoken: true });
+  for (const said of ['I think so', 'I guess so.', "that's true", 'That is correct', "it's true"]) assert.deepEqual([is('Yes', said), is('True', said), is('No', said)], ['right', 'right', 'wrong'], said);
+  for (const said of ["I don't think so", 'I do not think so', "that's false", 'that is not true', 'That is wrong.']) assert.deepEqual([is('Yes', said), is('False', said), is('No', said)], ['wrong', 'right', 'right'], said);
+  // More than a yes or a no is still not judged here.
+  assert.deepEqual([is('Yes', 'so it is a planet'), is('Yes', 'I think so but not always')], ['unsure', 'unsure']);
+});

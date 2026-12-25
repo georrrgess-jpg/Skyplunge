@@ -71,9 +71,12 @@ function alike(said, meant, others) {
 const OF = /^(?:da|de|di|del|van|von|der|den|la|le|al|ibn|bin)$/i; // da Vinci, van Gogh
 const YES = /^(?:yes|yeah|yep|yup|ya|sure|of course|certainly|definitely|absolutely|true|correct|indeed)$/i, NO = /^(?:no|nope|nah|not (?:really|at all)|never|false|certainly not|of course not)$/i;
 const IS = '(?:(?:it|they|he|she|that|this|we|you) )?(?:is|are|was|were|does|do|did|can|has|have|will)';
+// Whole answers that are a yes or a no without the word: "I think so" is left as "so" below.
+const SO = /^(?:so|(?:that|it)(?:'s| is) (?:true|right|correct))$/, NOT_SO = /^(?:i (?:don't|do not) think so|(?:that|it)(?:'s| is) (?:false|wrong|incorrect|not true|not right|not correct))$/;
 /** 1 for a yes, -1 for a no, 0 for neither. "It isn't" is a no as well. */
 function yesNo(text) {
   const t = String(text).toLowerCase().replace(/[’‘]/g, "'").replace(/[.,!?]+/g, ' ').replace(/\b(?:um+|uh+|i think|i guess|i believe|i'd say)\b/g, ' ').replace(/\s+/g, ' ').trim(), [first] = t.split(' ');
+  if (SO.test(t) || NOT_SO.test(t)) return SO.test(t) ? 1 : -1;
   if (YES.test(t) || (YES.test(first) && !NOT.test(t) && !/\bbut\b/.test(t)) || new RegExp(`^${IS}$`).test(t)) return 1;
   return NO.test(t) || (/^(?:no|nope|nah)$/.test(first) && !/\bbut\b/.test(t)) || new RegExp(`^${IS}(?:n't| not)$|^(?:it|they|he|she)(?:'s|'re) not$`).test(t) ? -1 : 0;
 }
@@ -194,7 +197,7 @@ function judge(card, said, { spoken = false, others = new Set() } = {}) {
   if (best) return best;
   // "Canberra, not Sydney": what they rule out themselves is no answer.
   const but = /^(.{2,}?),? (?:and |but )?(?:not|rather than|instead of) (.{2,40})$/i.exec(String(said).replace(/[’‘]/g, "'").trim());
-  if (but && !NOT.test(card.a) && !NOT.test(but[1]) && !wordsOf(but[2]).some((w) => own.has(w)) && split(but[1]).length > 0 && !/\b(?:is|are|was|were|does|do|did|can|has|have|it's|will)$/i.test(but[1])) {
+  if (but && !NOT.test(card.a) && !NOT.test(but[1]) && !wordsOf(but[2]).some((w) => own.has(w)) && split(but[1]).length > 0 && !/\b(?:is|are|was|were|does|do|did|can|has|have|it's|will|so)$/i.test(but[1])) {
     const [again] = ['right', 'spelled'].filter((f) => all.some((a) => against(but[1], a, how) === f));
     if (again) return again;
   }
