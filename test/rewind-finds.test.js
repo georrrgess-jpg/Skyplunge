@@ -129,6 +129,22 @@ test('half past and quarter to are times too', () => {
   assert.equal(past('the half past dead book', NOW), null);
 });
 
+test('a Monday of last week, the weekend before last, a fortnight, late yesterday and last year', () => {
+  const at = (text) => { const p = past(text, NOW); return p && [p.from, p.to].map((d) => new Date(d)).map((d) => `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`).join(' to '); };
+  assert.equal(at('what was I reading a week ago on monday'), '12/14 0:00 to 12/15 0:00');
+  assert.equal(at('what did I do monday morning last week'), '12/14 5:00 to 12/14 12:00');
+  assert.equal(at('that film from the weekend before last'), '12/12 0:00 to 12/14 0:00');
+  assert.equal(at('what was open a fortnight ago'), '12/6 0:00 to 12/13 0:00');
+  assert.equal(at('what was I watching late yesterday'), '12/22 18:00 to 12/23 0:00');
+  assert.equal(at('late yesterday evening'), '12/22 17:00 to 12/23 0:00', 'a part that is named still counts');
+  const year = past('the recipe from last year', NOW);
+  assert.deepEqual([year.from, year.to].map((d) => new Date(d).toDateString()), ['Wed Jan 01 2025', 'Thu Jan 01 2026']);
+  assert.deepEqual(['what was I reading a week ago on monday', 'what did I do monday morning last week', 'that film from the weekend before last', 'what was open a fortnight ago', 'what was I watching late yesterday', 'the recipe from last year'].map((s) => past(s, NOW)).map((p) => [p.label, p.rest]),
+    [['on Monday last week', 'what was I reading'], ['on Monday last week in the morning', 'what did I do'], ['the weekend before last', 'that film from'], ['a fortnight ago', 'what was open'], ['late yesterday', 'what was I watching'], ['last year', 'the recipe from']]);
+  assert.equal(at('last weekend'), '12/19 0:00 to 12/21 0:00', 'the last weekend is as before');
+  assert.equal(at('a week ago'), '12/13 0:00 to 12/20 0:00', 'a week ago alone is as before');
+});
+
 test('three full months are searched without holding anybody up', async (t) => {
   const { s } = world(t, 0), text = 'energy guide with tables on prices, houses, travel and markets, and a long report about gardens and music by the river '.repeat(9);
   for (let d = 0; d < 90; d++) {
