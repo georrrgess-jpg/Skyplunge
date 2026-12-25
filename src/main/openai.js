@@ -97,6 +97,7 @@ function heartbeat(ws) {
 }
 
 function connect(url, key) {
+  if (!key) return Promise.reject(new ApiError('I need your OpenAI key for that. You can add it in Settings.', 'auth')); // nothing to knock with, so nobody is asked
   return new Promise((resolve, reject) => {
     // Tests point this at a stand-in server on this machine.
     const base = process.env.BOB_API_BASE;

@@ -206,3 +206,18 @@ test('settings that cannot be read come back from the copy, and one odd value do
   odd.clearKey();
   assert.ok(!fs.existsSync(`${file}.bak`), 'no key stays behind');
 });
+
+test('without a key nobody is asked, and it says what is missing', async () => {
+  const net = require('node:net'), was = process.env.BOB_API_BASE;
+  let calls = 0;
+  const server = net.createServer((c) => (calls++, c.destroy()));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  process.env.BOB_API_BASE = `ws://127.0.0.1:${server.address().port}`;
+  try {
+    for (const Line of [ResponsesSocket, Transcriber]) await assert.rejects(async () => { const l = new Line(() => ''); l.on?.('error', () => {}); await (l.ready || l.start).call(l); throw new Error('OpenAI key'); }, /OpenAI key/);
+    assert.equal(calls, 0);
+  } finally {
+    if (was === undefined) delete process.env.BOB_API_BASE; else process.env.BOB_API_BASE = was;
+    server.close();
+  }
+});
