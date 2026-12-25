@@ -193,6 +193,36 @@ test('when the line is down for a moment, the job waits and goes on', async (t) 
   assert.equal(r.crew.past[0].state, 'done');
 });
 
+test('"save that as a Word document" is about the result that was just told, and about nothing else', async (t) => {
+  const { read } = require('../src/main/crew/phrases');
+  for (const [say, as, name] of [['Save that as a Word document', 'docx', ''], ['open it in Excel please', 'xlsx', ''], ['put the results into a spreadsheet', 'xlsx', 'results'], ['turn this into a PDF', 'pdf', ''], ['hey bob, save the report as a text file', 'txt', 'report'], ['make a spreadsheet of that', 'xlsx', ''], ['create a Word document from the results', 'docx', 'results']]) assert.deepEqual([read(say)?.act, read(say)?.as, read(say)?.name], ['save', as, name], say);
+  for (const say of ['open Excel', 'save the file', 'open the budget', 'put the kettle on', 'write a letter in Word', 'open my report', 'look that word up', 'save this document', 'export the photos to my desktop']) assert.notEqual(read(say)?.act, 'save', say);
+  const r = await bob(t), opened = [];
+  r.ctx.files = { open: async (f) => opened.push(path.basename(f)) };
+  const does = (say) => r.talk.skills.filter((s) => s.order === 17).map((s) => s.match(say, {})).find(Boolean) || null;
+  assert.equal(does('save that as a Word document'), null, 'there is nothing yet');
+  r.crew.past.unshift({ id: 'x', title: 'Heat pumps', kind: 'think', state: 'done', line: 'They pay off after nine years.', steps: [], over: Date.now(), show: { type: 'report', files: [], documents: [], sources: [], text: '## At a glance\nYes.', table: null } });
+  r.agent.history.push({ role: 'bob', text: 'They pay off after nine years. It is all in the Workshop.' });
+  assert.match((await does('save that as a Word document').run()).answer, /as a Word document. It’s in Documents, in the folder Bob\./);
+  assert.match((await does('open the report in Excel').run()).answer, /There is no table in that, so I made a Word document/);
+  r.agent.history.push({ role: 'user', text: 'what time is it' }, { role: 'bob', text: 'Ten past four.' });
+  assert.equal(does('save that as a Word document'), null, 'something else was talked about since');
+  assert.deepEqual(opened, ['Heat pumps.docx', 'Heat pumps (2).docx']);
+});
+
+test('plain research goes on beside their work at once; what is about their own things does not', async (t) => {
+  const { read } = require('../src/main/crew/phrases');
+  for (const say of ['Research heat pumps against gas boilers', 'Can you research the best electric cars under 40000 dollars and tell me which is best?', 'write me a short report about solar panels in Texas', 'Find out everything about the James Webb telescope', 'make a report comparing Slack and Teams']) assert.equal(read(say)?.act, 'study', say);
+  for (const say of ['research this', 'research my notes', 'research hotels in Rome and put them in a sheet', 'research a good laptop and email it to Sam', 'write a report on this document', 'write a report on my expenses', 'write a report in Word about tea', 'open the report on tea', 'find out everything about him', 'research more about the second one', 'write a story about tea', 'look into the printer problem']) assert.notEqual(read(say)?.act, 'study', say);
+  const r = await bob(t);
+  r.answers.push({ re: /heat pumps against gas/, replies: ['done They pay off after nine years.'] });
+  await r.talk.submit('Research heat pumps against gas boilers');
+  await until(() => r.captions.some((c) => /put a report together/.test(c)));
+  await until(() => r.crew.past.length === 1);
+  assert.deepEqual([r.crew.past[0].kind, r.crew.past[0].title.length > 3], ['think', true]);
+  assert.equal(r.requests.length, 0, 'the one with the mouse was never asked');
+});
+
 test('a job that was under way when Bob was closed is still there, and can be begun again', async (t) => {
   const r = await bob(t);
   fs.writeFileSync(path.join(r.dir, 'crew.json'), JSON.stringify({ past: [], under: [{ id: 4, title: 'Heat pumps', ask: 'research heat pumps', kind: 'think', at: Date.now() - 60e3 }] }));

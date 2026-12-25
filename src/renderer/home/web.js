@@ -56,14 +56,13 @@ export async function mount(el, { call, on, ui }) {
         button('Copy', tried(async () => (await call('copy', r.id), toast(table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${r.title}`, title: 'Remove', onclick: tried(async () => draw(await call('remove', r.id))) }, icon('M7 7l10 10', 'M17 7L7 17')),
       ].filter(Boolean) }),
-      h('div', { class: 'rs-keep' }, kept.open, kept.more, kept.kinds),
       h('div', { class: 'words' }, h('p', { class: 'said' }, r.spoken), ...body), shown,
       table && table.rows.length > FEW && button(all ? 'Show fewer' : `Show all ${table.rows.length}`, () => {
         all ? whole.delete(r.id) : whole.add(r.id);
         drawn = '';
         draw(now);
       }),
-      sources);
+      sources, h('div', { class: 'rs-keep' }, kept.open, kept.more, kept.kinds));
   }
 
   // --- putting it together -------------------------------------------------------------------

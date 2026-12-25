@@ -117,6 +117,37 @@ async function office() {
       assert.deepEqual(await mail.eval('[app.drafts.length, app.sent.length, app.shown.length]'), [1, 0, 0]);
       assert.equal(d.subject, 'Hi');
     });
+    await check('Excel: a row goes in above the total, which counts it, and comes back', async () => {
+      await excel.eval("(app.open([['Item', 'Price'], ['Tea', 4], ['Milk', 2.5], ['Total', '=SUM(B2:B3)']], 'Sum.xlsx'), 1)");
+      const r = await helper.ask({ app: 'excel', do: 'row', args: { values: ['Jam', '3'] } });
+      assert.deepEqual(await excel.eval("app.books[0].front.Range('A4:B5').Formula"), [['Jam', 3], ['Total', '=SUM(B2:B4)']]);
+      assert.deepEqual(r.sums, ['B5 = 9.5']);
+      await helper.ask({ app: 'excel', do: 'undo', args: { step: r.undo } });
+      assert.equal(await excel.eval('app.books[0].front.UsedRange.Address(false)'), 'A1:B4');
+    });
+    await check('Excel: a table on an empty sheet looks finished, a chart has its place and its title, and a broken cell elsewhere is told', async () => {
+      await excel.eval("(app.open([], 'New.xlsx'), 1)");
+      const r = await helper.ask({ app: 'excel', do: 'write', args: { at: 'A1', rows: [['City', 'Sales'], ['Oslo', '1200'], ['Rome', '800'], ['Total', '=SUM(B2:B3)'], ['Share', '=B2/B3']] } });
+      assert.equal(r.neat, true);
+      assert.deepEqual(await excel.eval("[app.books[0].front.look('A1').ink.Bold, app.books[0].front.look('B2').NumberFormat]"), [true, '#,##0']);
+      for (let i = 0; i < 2; i++) await helper.ask({ app: 'excel', do: 'chart', args: { at: 'A1:B3' } });
+      const spots = await excel.eval('app.books[0].front.charts.map((c) => [c.Top, c.Height, c.Chart.ChartTitle.Text])');
+      assert.ok(spots[1][0] >= spots[0][0] + spots[0][1], JSON.stringify(spots));
+      assert.equal(spots[0][2], 'Sales by City');
+      const w = await helper.ask({ app: 'excel', do: 'write', args: { at: 'B3', rows: [['0']] } });
+      assert.match(String(w.broke), /B5 \(#DIV\/0!\)/);
+      await excel.eval('(app.books.splice(0, 2), 1)');
+    });
+    await check('PowerPoint and Outlook: a front page, and a draft with the signature that says what is missing', async () => {
+      await slides.eval("(app.open('Deck.pptx'), 1)");
+      await helper.ask({ app: 'powerpoint', do: 'add', args: { title: 'Sales', lines: [{ text: 'For the board', level: 1 }] } });
+      assert.equal(await slides.eval('app.shows[0].slides[0].layout'), 1);
+      await mail.eval("((app.signature = '<p>Dana Fox, Sales</p>'), 1)");
+      const d = await helper.ask({ app: 'outlook', do: 'draft', args: { to: 'dana@example.com', subject: 'Offer', html: '<p>The offer is attached.</p>' }, windows: [1] });
+      assert.equal(d.signed, true);
+      assert.match(d.missing.join(), /nothing is attached/);
+      assert.match(await mail.eval('app.drafts.at(-1).HTMLBody'), /attached\.<\/p><p>Dana Fox/);
+    });
     await check('a call costs little', async () => {
       const at = Date.now();
       for (let i = 0; i < 20; i++) await helper.ask({ app: 'excel', do: 'read' });

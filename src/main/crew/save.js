@@ -30,10 +30,10 @@ function page({ title, line = '', sources = [], ...rest }, at = Date.now()) {
 
 /** Printed by Electron itself, in a window that nobody sees. */
 async function print(html) {
-  const { BrowserWindow } = require('electron'), win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, partition: 'paper' } });
+  const { app, BrowserWindow } = require('electron'), win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, partition: 'paper' } });
   try {
     await win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html).toString('base64')}`);
-    return await win.webContents.printToPDF({ pageSize: 'Letter', printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.9, right: 0.9 } });
+    return await win.webContents.printToPDF({ pageSize: /^(?:US|CA|MX|PH)$/.test(app.getLocaleCountryCode?.() || 'US') ? 'Letter' : 'A4', printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.9, right: 0.9 } });
   } finally {
     win.destroy();
   }

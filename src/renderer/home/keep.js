@@ -30,6 +30,6 @@ export function keep({ h, icon, toast }, { table = null, report = false }, save)
     kinds.hidden = !kinds.hidden;
     more.setAttribute('aria-expanded', String(!kinds.hidden));
   } }, icon(...ICONS.folder), 'Save');
-  const open = h('button', { class: 'rs-key', title: `Makes a file of it in Documents and opens it`, onclick: busy(() => save(fits, true)) }, icon(...ICONS[fits === 'xlsx' ? 'chart' : 'page']), `Open in ${KINDS[fits]}`);
+  const open = h('button', { class: 'rs-key main', title: 'Makes a file of it in Documents and opens it', onclick: busy(() => save(fits, true)) }, icon(...ICONS[fits === 'xlsx' ? 'chart' : 'page']), `Open in ${KINDS[fits]}`);
   return { open, more, kinds };
 }

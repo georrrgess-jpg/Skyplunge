@@ -536,7 +536,7 @@ module.exports = (ctx) => {
   /** The result that "save that as a Word document" is about: the one that was told last, or the one that is named. */
   function toSave(name) {
     const some = past.filter((p) => p.state === 'done' && (p.show?.text || p.show?.table || (p.result && p.result !== p.line)));
-    if (name) return /^(?:report|results?|research|comparison|findings|table|list|summary|answer)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 12 * 3600e3 ? some[0] : null) : meant(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
+    if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : meant(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
     const last = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
     return some[0] && some[0] === past[0] && !agent.running && some[0].line && last.includes(some[0].line.slice(0, 80)) ? some[0] : null;
   }
@@ -553,7 +553,8 @@ module.exports = (ctx) => {
       if (said.act === 'move') return canMove() ? { care: 'soon', run: async () => done(moveBehind() ? 'Sure, it’s yours. I’ll finish that behind your windows.' : 'That one needs the mouse.') } : null;
       if (said.act === 'take') return jobs.queue.some((j) => j.polite) ? { care: 'soon', run: async () => (jobs.queue.filter((j) => j.polite).reverse().forEach((j) => jobs.hurry(j.id)), done('Thanks, I’ll take over.')) } : null;
       if (said.act === 'save') {
-        const p = toSave(said.name);
+        // With a document in front, "save this as a PDF" means that one.
+        const p = said.this && packs.office.office?.front() ? null : toSave(said.told ? '' : said.name);
         return p ? { care: 'soon', run: async () => {
           const { fitting, NAMES } = require('../crew/save'), as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
           await openFile(where);
@@ -572,6 +573,7 @@ module.exports = (ctx) => {
     order: 21,
     match(text, { practice } = {}) {
       const said = read(text);
+      if (!practice && said?.act === 'study' && jobs.room && talk.chat) return { care: 'certain', run: async () => ({ spent: start({ kind: 'think', text: said.text }).spent, ...done('I’ll look into it and put a report together. Carry on.') }) };
       if (practice || said?.act !== 'behind' || !jobs.room || (!able() && planner.kindOf(said.text) === 'pc')) return null;
       return { care: 'certain', run: async () => done(told([start({ kind: planner.kindOf(said.text), text: said.text })])) };
     },
