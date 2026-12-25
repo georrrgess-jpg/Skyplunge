@@ -725,7 +725,7 @@ class Session extends EventEmitter {
           if (epoch !== this.epoch || !this.active) return true;
           // His own quick way failed. There is a longer one, so they need not ask twice.
           if (!this.agent.running && !wasAsked) {
-            this.emit('caption', { kind: 'say', text: 'My quick way of doing that failed, so I’m doing it step by step.' });
+            this.emit('caption', { kind: 'say', text: 'My quick way of doing that failed, so I’m doing it step by step.', stock: true });
             this.agent.note(`Bob's own quick way of doing this failed (${String(e.message).slice(0, 120)}). It may have done a part of it: look at what is there before you do anything twice`);
             return null;
           }

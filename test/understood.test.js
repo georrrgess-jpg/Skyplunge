@@ -205,3 +205,16 @@ test('two wishes in one sentence are two, also when somebody here only hears one
   // What belongs together stays together.
   for (const [text, line] of [['set a timer for 5 minutes and 30 seconds', /^5 minutes and 30 seconds/], ['remind me at 5 to open the window and close the door', /to open the window and close the door/]]) assert.match((await said(t, [text])).lines[0], line, text);
 });
+
+test('six hundred sentences of a day go where they belong', { timeout: 90000 }, async (t) => {
+  const day = require('./corpus/natural.json'), { b } = await said(t, []), { talk } = b;
+  const { isQuestion } = require('../src/main/quick');
+  const lane = (s) => {
+    const { text, parts } = talk.reading(s);
+    return parts || talk.knows(text) || talk.skillFor(text) ? 'here' : isQuestion(text) ? 'question' : 'model';
+  };
+  const astray = ['here', 'question', 'model'].flatMap((where) => day[where].filter((s) => lane(s) !== where).map((s) => `${s} => ${lane(s)}, not ${where}`));
+  assert.deepEqual(astray, []);
+  // What sounds like one of his own parts and is not: a wrong grab does something nobody asked for.
+  for (const s of ['is my vpn on', 'is my printer connected', 'switch to my speakers', 'make a rule in outlook that moves newsletters to a folder', 'rewind the video', 'quiz night is on friday', 'when I press print it says offline']) assert.equal(lane(s), 'model', s);
+});

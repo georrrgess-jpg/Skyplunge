@@ -66,7 +66,7 @@ P.add('<goto> {name}', ({ name: raw }, c, t) => {
   if (!inside) {
     const near = !/^(?:visit|navigate|head)/i.test(t) && !NOT_A_NAME.test(name) && c.findWindow(name);
     if (near) return focusOn({ w: near, name });
-    if (/^(?:switch|jump|flip)/i.test(t) && c.browsing?.() && !NOT_A_NAME.test(name) && !INSIDE.test(name) && !/^(?:here|there|all|out|over|are|can|now|off|up|down|back)$/.test(name) && tabCould(name, c)) return { kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` };
+    if (/^(?:switch|jump|flip)/i.test(t) && c.browsing?.() && !NOT_A_NAME.test(name) && !INSIDE.test(name) && !/^(?:here|there|all|out|over|are|can|now|off|up|down|back)$|\b(?:speakers?|headphones?|headset|ear ?(?:phones|buds)|airpods|microphone|mic|camera|screen|monitor|account|language|keyboard)$/.test(name) && tabCould(name, c)) return { kind: 'tab', act: 'switch', name, guess: true, doing: `Looking for ${name}`, note: `Went to the ${name} tab` };
     if (INSIDE.test(name)) return null;
     const found = opener(raw, c);
     return found?.target?.startsWith('http') && c.browsing?.() && siteName(found.target) && !found.browser ? { kind: 'tab', act: 'switch', name: siteName(found.target), orOpen: found.target, title: titled(siteName(found.target)), doing: found.doing, note: found.note } : found;
