@@ -694,6 +694,15 @@ function before(text, letters, select) {
   return at?.found ? at.found.same : null;
 }
 
+/** The letters right before the cursor, or null when nobody can say or something is selected. */
+function behind(letters) {
+  const at = chosen(([range]) => using(get(range, RANGE_OF.Clone, GetObject), (r) => {
+    if (wordsOf(r, 2)) return null;
+    return method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, [0]) === 0 ? { words: wordsOf(r, letters * 2 + 8) || '' } : null;
+  }));
+  return at?.found ? at.found.words : null;
+}
+
 // --- what a window looks like, also when others lie over it -------------------------------
 /** Loaded with the first picture; most workers never take one. */
 const paint = () => once('paint', () => {
@@ -779,6 +788,7 @@ const JOBS = {
   focus: (m) => focus(m.value),
   selection: (m) => selection(m.hwnd, m.max),
   before: (m) => before(m.text, m.letters, m.select),
+  behind: (m) => behind(m.letters),
   tabs: (m) => tabs(m.hwnd, m.bottom),
   address: (m) => address(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail, m.page),

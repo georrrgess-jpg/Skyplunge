@@ -26,7 +26,7 @@ let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the
 
 const REST = {
   off: restLine,
-  ready: () => (muted ? 'Mic off' : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (muted ? 'Mic off' : detail && voice ? detail : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
@@ -422,7 +422,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code }
 // with the first one. Chromium cancels it from the microphone, so you can
 // talk over him. The Windows voice can't be cancelled, so he stops listening
 // for as long as that one speaks.
-let sound = null, playhead = 0, sources = new Set(), talking = '', loud = null, waitingText = '', ear = null, wave = null;
+let sound = null, playhead = 0, sources = new Set(), talking = '', loud = null, waitingText = '', softer = false, softened = 0, ear = null, wave = null;
 
 function setTalking(kind) {
   if (talking === kind) return;
@@ -450,6 +450,11 @@ function lips(t) {
   requestAnimationFrame(lips);
 }
 
+/** Softer while you talk, or may have begun to. It glides, as a step would click. */
+function loudness() {
+  loud?.gain.setTargetAtTime(softer ? 0.28 : hearing ? 0.55 : 1, sound.currentTime, softer || hearing ? 0.02 : 0.08);
+}
+
 function play(pcm) {
   if (!sound) {
     sound = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
@@ -466,7 +471,7 @@ function play(pcm) {
   const buffer = sound.createBuffer(1, samples.length, 24000);
   const out = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
-  loud.gain.value = hearing ? 0.55 : 1; // softer while you are still talking
+  loudness();
   const source = sound.createBufferSource();
   source.buffer = buffer;
   source.connect(loud);
@@ -548,8 +553,15 @@ bobApi.on('hearing', (on) => {
     thread.hear(0);
     if (waitingText) speakWindows(waitingText);
   }
-  if (loud) loud.gain.value = on ? 0.55 : 1;
+  loudness();
   render();
+});
+// The first sound of your voice while he talks. It takes him a little longer to be sure and stop.
+bobApi.on('soften', (on) => {
+  softer = on;
+  clearTimeout(softened);
+  if (on) softened = setTimeout(() => ((softer = false), loudness()), 900);
+  loudness();
 });
 bobApi.on('transcript', (t) => {
   transcript = t.text;

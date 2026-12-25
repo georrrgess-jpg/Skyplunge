@@ -46,6 +46,7 @@ const SUFFIX = / [-–—] (?:[^-–—]{1,30} [-–—] )?(?:google chrome|micr
 const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip'];
 const BRANDS = { youtube: 'YouTube', github: 'GitHub', gitlab: 'GitLab', linkedin: 'LinkedIn', ebay: 'eBay', chatgpt: 'ChatGPT', tiktok: 'TikTok', whatsapp: 'WhatsApp', imdb: 'IMDb', bbc: 'BBC', 'bbc news': 'BBC News', cnn: 'CNN', espn: 'ESPN', npm: 'npm', onedrive: 'OneDrive', soundcloud: 'SoundCloud', duckduckgo: 'DuckDuckGo', tripadvisor: 'TripAdvisor' };
 const SITE_NAMES = Object.keys(SITES).map((n) => BRANDS[n] || n.replace(/(?:^| )\w/g, (c) => c.toUpperCase()));
+const LANGUAGES = new Intl.DisplayNames(['en'], { type: 'language' });
 const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target || s.window || s.combo || s.name || ''].join(' ')).join();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -388,8 +389,21 @@ class Session extends EventEmitter {
 
   async listen() {
     this.listeningFor = null;
-    this.tellHint({ context: ABOUT, keywords: vocabulary({ apps: this.apps.list }) });
+    this.tellHint(this.hintNow({ start: true }));
     await this.stt.start();
+  }
+
+  /**
+   * What helps to write down the next sentence right: who speaks, what he has just asked them, in what languages, and the names
+   * that are likely now. What he asked comes first, as the answer is nearly always in it; not where it takes a yes, which nothing
+   * may put in their mouth.
+   */
+  hintNow({ start = false } = {}) {
+    const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
+    const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
+    const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => LANGUAGES.of(l)).join(' or ')}, and names may be in another language.` : '';
+    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
+    return { context: `${ABOUT}${speak}${asked ? ` Bob has just asked them: “${asked}”` : ''}`, keywords, asked };
   }
 
   tellHint(hint) {
@@ -403,11 +417,10 @@ class Session extends EventEmitter {
    */
   attune() {
     if (this.muted || this.spoken.length || this.stt.writing) return; // an earlier sentence is still being written down
-    const { strip } = this.agent;
-    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
-    if (keywords.join('\n') === this.listeningFor) return;
-    this.listeningFor = keywords.join('\n');
-    this.tellHint({ context: ABOUT, keywords });
+    const hint = this.hintNow(), id = [hint.context, ...hint.keywords].join('\n');
+    if (id === this.listeningFor) return;
+    this.listeningFor = id;
+    this.tellHint(hint);
   }
 
   async setVoice(on) {

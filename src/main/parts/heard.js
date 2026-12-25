@@ -2,7 +2,7 @@
 // "No, I said Chrome": what was heard is put right and done at once, and the next time those words come where they
 // make no sense, he knows what is meant. The same when they type what he had heard wrongly. Kept in the settings,
 // on this PC; "forget what you learned" clears it.
-const { putRight, alike } = require('../heard');
+const { putRight, alike, EVERYDAY, BEGINS } = require('../heard');
 const { norm } = require('../names');
 
 const MOST = 80; // that are kept
@@ -18,6 +18,11 @@ module.exports = (ctx) => {
   function keep(from, to) {
     const heard = norm(from), right = to.trim();
     if (settings.get('learning') === false || heard === norm(right) || heard.length < 2 || right.length > 40) return;
+    // A name of somebody is written like that wherever it comes, see parts/names.js. Any other word only where it makes no sense.
+    if (/^\p{Lu}\p{L}+$/u.test(from) && /^\p{Lu}\p{L}+$/u.test(right) && !EVERYDAY.has(heard) && !talk.namesHere?.().some((n) => norm(n.name) === norm(right))) {
+      const { [heard]: gone, ...others } = settings.get('spellings') || {};
+      return settings.set({ spellings: { ...others, [heard]: right } });
+    }
     const { [heard]: _, ...rest } = all();
     settings.set({ misheard: Object.fromEntries([...Object.entries(rest), [heard, right]].slice(-MOST)) });
   }
@@ -31,9 +36,9 @@ module.exports = (ctx) => {
     if (/^(?:it|that|this|so|yes|no|ok(?:ay)?|not|fine|the (?:other|wrong|right)\b)/i.test(to)) return null;
     // "I mean" and "it's" are said about what he did as well, so then it has to sound a lot like it.
     const sure = HEARD.test(text.trim()) || (not && norm(last.text).includes(norm(not)));
-    const right = putRight(last.text, to, sure ? 0.45 : 0.72);
     // The whole sentence once more: "no, I said close the tab".
-    if (!right && sure && to.split(' ').length > 2 && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text)) return { redo: to, from: '', to };
+    if (to.includes(' ') && BEGINS.has(norm(to.split(' ')[0]))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
+    const right = putRight(last.text, to, sure ? 0.45 : 0.72);
     return right && { redo: right.text, from: right.from, to };
   }
 

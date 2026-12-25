@@ -18,6 +18,9 @@ test('signs are written, words that sound like signs stay words', () => {
   writes('My email is anna dot smith at gmail dot com.', 'My email is anna.smith@gmail.com', true);
   writes('The meeting is on Monday, no, I mean Tuesday, at 3.', 'The meeting is on Tuesday at 3', true);
   writes('cap hello all caps urgent', 'Hello URGENT');
+  writes('I would like, um, two of them.', 'I would like two of them', true);
+  writes('Um, we are late.', 'We are late', true);
+  writes('Um.', '');
   for (const t of ['The Victorian period was long', 'Add a dash of salt', 'A new line of products', 'The capital city of France', 'The word comma is long']) writes(t, t);
   assert.equal(heard('Hi Bob, thanks for your letter.').text, 'Hi Bob, thanks for your letter', 'a letter to somebody of his name');
   assert.equal(heard('Bob, open Chrome.').aside, 'open Chrome.');
@@ -45,6 +48,7 @@ function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
     if (there && select) doc.from = doc.to - words.length;
     return there;
   };
+  b.uia.behind = async (n) => doc.text.slice(Math.max(0, doc.from - n), doc.from);
   doc.click = (at = doc.text.length) => ((doc.from = doc.to = at), b.input.emit('user', { x: 1, y: 1, pressed: true }));
   const buttons = {};
   const part = dictation({ talk: b.talk, agent: b.agent, input: b.input, uia: b.uia, settings: b.agent.settings, windows: () => ({}), listen: (_, ch, fn) => (buttons[ch] = fn), dictationTimes: { stopMs: 60, handsMs: 30 } });
@@ -61,8 +65,11 @@ function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
 test('takes dictation until told to stop: sentences run on, and what is wrong is taken back by voice', async (t) => {
   const b = desk(t);
   await b.talk.start();
+  const bar = [];
+  b.talk.on('state', (s) => s.state === 'ready' && bar.push(s.detail));
   await b.said('Take dictation.');
   assert.match(b.captions.at(-1), /stop dictation/);
+  assert.equal(bar.at(-1), 'Writing down what you say');
   await b.said('Dear Anna, comma, new line.', 'Thank you for the flowers.', 'And for the cake.');
   assert.equal(b.doc.text, 'Dear Anna,\nThank you for the flowers and for the cake', 'a pause in a sentence does not end it');
   await b.said('We loved both of them.');
@@ -84,6 +91,7 @@ test('takes dictation until told to stop: sentences run on, and what is wrong is
   await b.said('Stop dictation.');
   await sleep(10);
   assert.match(b.captions.at(-1), /Dictation is off\. \d+ words written/);
+  assert.equal(bar.at(-1), '');
   const was = b.doc.text;
   await b.said('Open Chrome.');
   await sleep(20);
@@ -120,6 +128,22 @@ test('once they have clicked somewhere else he takes back only what he can be su
   assert.match(b.captions.at(-1), /cursor has moved/);
 });
 
+test('at another place he sees what stands before the cursor, and a key pressed by the way changes nothing', async (t) => {
+  const b = desk(t);
+  b.doc.text = 'They said yes.';
+  b.doc.click();
+  await b.talk.start();
+  await b.said('Take dictation');
+  await b.said('We were glad about it.');
+  assert.equal(b.doc.text, 'They said yes. We were glad about it');
+  b.doc.click(); // the cursor is where it was
+  await b.said('Scratch that.', 'and went home');
+  assert.equal(b.doc.text, 'They said yes. And went home');
+  b.doc.click(9);
+  await b.said('at once');
+  assert.equal(b.doc.text, 'They said at once yes. And went home');
+});
+
 test('“stop” ends it at once, and Bob can be asked for something in between', async (t) => {
   const b = desk(t);
   await b.talk.start();
@@ -143,7 +167,7 @@ test('“type hello comma world” writes that, on this PC; what has to be made 
   await sleep(60);
   assert.equal(b.doc.text, 'Bob is here');
   assert.equal(b.requests.length, 0);
-  for (const wish of ['Type an email to Anna about lunch.', 'Type my address.', 'Type hello into the search box.', 'Type three sentences about cats.', 'Write a poem.']) {
+  for (const wish of ['Type an email to Anna about lunch.', 'Type my address.', 'Type hello into the search box.', 'Type three sentences about cats.', 'Write a poem.', 'Write a comma separated list of countries.', 'Type a new paragraph about dogs.', 'Type hello in French.']) {
     b.script.push({ text: 'done ok\n' });
     const n = b.requests.length;
     await b.said(wish);

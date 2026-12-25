@@ -74,6 +74,7 @@ const ORDERS = [
   ['enter', /^(?:press|hit) (?:enter|return)$/], ['tab', /^(?:press|hit) tab$|^next (?:field|box)$/],
 ];
 const CHANGE = /^(?:change|replace|correct|swap|switch) (.{1,60}?) (?:to|with|by|for|into) (.{1,60}?)$/i, SPELLS = /^(?:(?:that's|that is|it's|it is|i|spell(?:ed)?(?: that| it)?|spelled|spelt)\s+)*(?:spelled|spelt|spell(?: that| it)?)\s+(.+)$/i;
+const FILLERS = /(?:^|(?<=[.!?]\s)|(,)\s)(?:u+[hm]+|e+r+m+|h+m+)(?:,|\.{1,3}|…)(?:\s+|$)/gi; // "I like, um, cake". Without the commas it may be a word of another language
 const NAMED = /^\W*(?:hey |okay |ok )?bob\b[\s,.!:-]+(?=\S)/i; // "Hi Bob, thanks for your letter" is how a letter begins
 
 /**
@@ -82,7 +83,7 @@ const NAMED = /^\W*(?:hey |okay |ok )?bob\b[\s,.!:-]+(?=\S)/i; // "Hi Bob, thank
  * @param whole all of it is to be written, whatever it sounds like
  */
 function heard(said, { whole = false } = {}) {
-  const raw = String(said).trim(), name = NAMED.exec(raw), named = name && afterName(`Bob, ${raw.slice(name[0].length)}`, { bare: true }) !== null && name;
+  const raw = String(said).trim().replace(FILLERS, (_, comma) => (comma ? ' ' : '')).replace(/^\p{Ll}/u, (c) => (/^\p{Lu}/u.test(String(said).trim()) ? c.toUpperCase() : c)), name = NAMED.exec(raw), named = name && afterName(`Bob, ${raw.slice(name[0].length)}`, { bare: true }) !== null && name;
   const t = flat(name ? raw.slice(name[0].length) : raw);
   if (!whole) for (const [order, re] of ORDERS) {
     const m = re.exec(t);

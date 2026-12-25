@@ -354,6 +354,12 @@ class Uia {
     return typeof r === 'boolean' ? r : null;
   }
 
+  /** The last letters before the cursor as they stand there, with spaces, or null when the program does not say or something is selected. */
+  async behind(letters = 3) {
+    const r = await this.scout.ask({ kind: 'behind', letters }, 500);
+    return typeof r === 'string' ? r.replace(/\r\n?/g, '\n').slice(-letters) : null;
+  }
+
   /** true, false, or null when Windows can't say. */
   async focusedIsEditable() {
     const r = await this.ask({ kind: 'focus' });

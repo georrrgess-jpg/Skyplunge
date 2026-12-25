@@ -241,6 +241,7 @@ const turns = new Turns({
   },
   end: (valid) => bobApi.send('mic:end', valid),
   firm: () => bobApi.send('mic:firm'),
+  hint: (on) => bobApi.send('mic:hint', on),
 });
 
 /** He rests, and only his name wakes him. What came with it is the beginning of the first request. */
