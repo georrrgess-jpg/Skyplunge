@@ -49,4 +49,4 @@ function tongueOf(text) {
   return most >= 2 && most / words.length >= 0.16 && most >= second * 1.35 + 0.5 ? code : '';
 }
 
-module.exports = { tongueOf, codeOf, nameOf: (code) => NAMES[code] || 'the same language' };
+module.exports = { CODES, tongueOf, codeOf, nameOf: (code) => NAMES[code] || 'the same language' };

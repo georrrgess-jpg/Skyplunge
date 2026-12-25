@@ -30,7 +30,7 @@ const EDIT = 50004;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => squash(a) === squash(b);
-const plain = (t) => String(t || '').replace(/\r\n?/g, '\n');
+const plain = (t) => String(t || '').replace(/\r\n?|\v/g, '\n');
 
 /** Whether a window is none of his business: a password manager or a private one. */
 const offLimits = (w) => VAULT_EXE.test(w.exe || '') || (isBrowser(w) && VAULT.test(pageTitle(w.title))) || isPrivate(w.title);
@@ -110,9 +110,9 @@ class Selected {
     s.raw = copied.text;
     if (copied.html && !at.code) {
       const m = toMarks(copied.html);
-      Object.assign(s, { rich: true, font: m.font });
+      Object.assign(s, { rich: true, font: m.font, pictures: m.pictures });
       // Where the text has such marks of its own, nobody could tell them apart any more.
-      if (m.marked && !/[*`]|\]\(/.test(text) && squash(unmarked(m.text)).replace(/^(?:-|\d+\.)/, '').length >= squash(text).length * 0.9) s.marks = m.text;
+      if (m.marked && !/[*`]|\]\(|<\/?u>|~~/.test(text) && squash(unmarked(m.text)).replace(/^(?:-|\d+\.)/, '').length >= squash(text).length * 0.9) s.marks = m.text;
     }
     return s;
   }

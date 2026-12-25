@@ -22,6 +22,8 @@ wrong words => the same words put right
 - If nothing is wrong, reply with exactly NOTHING.
 - ${CONTENT}`;
 const MARKED = '- Formatting is written **bold**, *slanted*, [words](link), "- item" and "1. item". Keep it on the words it belongs to, use no other marks, and add none that is not asked for.';
+const TABLED = '- A table is written as rows of | cell | cell |. Keep its rows and columns.';
+const LINED = '- <u>underlined</u> and ~~struck out~~ words stay so too.';
 const PLAIN = '- Plain text without any markup such as ** or #. Lists begin with "• ", or "1. ".';
 const ASK = `You are Bob, a warm and quick assistant. The user has selected a text on their screen and asks something about it. Your answer is read aloud.
 - Answer at once, the answer itself first, in 1 to 3 short sentences. Only when they ask for detail or steps, or the text is long and needs it, go up to 8 sentences.
@@ -78,7 +80,7 @@ class Writer extends Chat {
       again ? `That is the version they have now, made of the original for “${wish}”. Make another one of the original for the same wish that is clearly worded differently, and is better.` : `What they want now: “${wish}”.${titled ? ' Put the title on a line of its own above the text, and leave the text as it is.' : ''}`,
       mend ? `Your last try:\n${between('try', mend.out)}\nThat is not right yet. ${mend.bad.join(' ')} Give it again with that put right.` : '',
     ].filter(Boolean).join('\n');
-    const { outcome, text: out } = await this.sure(said, { ...how, search: 'off', brief: `${CHANGE}\n${rich ? MARKED : PLAIN}`, asked: wish, raw: true });
+    const { outcome, text: out } = await this.sure(said, { ...how, search: 'off', brief: [CHANGE, rich ? MARKED : PLAIN, rich && /^\|.*\|$/m.test(text) && TABLED, rich && /<u>|~~/.test(text) && LINED].filter(Boolean).join('\n'), asked: wish, raw: true });
     if (outcome !== 'answered' || /^\s*CANNOT\b/.test(out)) return null;
     return undressed(out, text) || null;
   }

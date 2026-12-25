@@ -8,11 +8,28 @@ const { NUMBER, SCOPE, scopeIn, demands } = require('./demands');
 
 const PART = '(?:text|part|bit|passage|paragraphs?|sentences?|words?|lines?|section|piece|selection|phrase|quote|wording|copy|draft)';
 const NOTE = '(?:e-?mail|mail|message|letter|reply|note|post|comment|description|bio|intro(?:duction)?|title|headline|caption|essay|answer|text message)';
-const CHOSEN = `(?:(?:(?:all )?(?:the|my|this|that) )?(?:selected|highlighted|marked) (?:${PART}|${NOTE}|one)|(?:the ${PART} |what |the thing |everything )(?:that )?(?:i|i've|i have)(?: just)? (?:selected|highlighted|marked)|(?:my|the|this) selection|(?:the|this) highlighted)`;
-const THIS = `(?:${CHOSEN}|(?:all (?:of )?)?(?:this|these|that|those) (?:(?:one|two|three|four|few|whole|entire|last|little|long|short) )?${PART}|(?:this|that) (?:whole |entire |little |long |short )?${NOTE}|this one|all (?:of )?(?:this|that|it)|this|these|that|those)`;
-const IT = `(?:${THIS}|it|them)`;
+// What "this" is said in so many ways that all of them in every rule below would take seconds to get ready.
+// So they are found first, and each stands there as one sign: see `signed`.
+const CHOSEN = '\u0001', THIS_PART = '\u0002', THIS_NOTE = '\u0003', THIS_TERM = '\u0004', THAT_PART = '\u0005';
+const WAYS = [
+  [CHOSEN, new RegExp(`\\b(?:(?:(?:all )?(?:the|my|this|that) )?(?:selected|highlighted|marked) (?:${PART}|${NOTE}|one)|(?:the ${PART} |what |the thing |everything )(?:that )?(?:i|i've|i have)(?: just)? (?:selected|highlighted|marked)|(?:my|the|this) selection|(?:the|this) highlighted)\\b`, 'gi')],
+  [THIS_NOTE, new RegExp(`\\b(?:this|that) (?:whole |entire |little |long |short )?${NOTE}\\b`, 'gi')],
+  [THIS_PART, new RegExp(`\\b(?:all (?:of )?)?(?:this|these) (?:(?:one|two|three|four|few|whole|entire|last|little|long|short) )?${PART}\\b`, 'gi')],
+  [THAT_PART, new RegExp(`\\b(?:all (?:of )?)?(?:that|those) (?:(?:one|two|three|four|few|whole|entire|last|little|long|short) )?(?:${PART}|claim|statement|quote|argument)\\b`, 'gi')],
+  [THIS_TERM, /\b(?:this|these) (?:(?:whole|entire|little|long|short|two|three|last) )?(?:clause|term|expression|idiom|acronym|abbreviation|function|snippet|formula|equation|claim|statement|fact|argument|piece of (?:code|text)|code)\b/gi],
+];
+/** @returns { t: with the signs, back: puts the words there again } */
+function signed(text) {
+  if (!/\b(?:this|that|these|those|select\w*|highlighted|marked)\b/i.test(text)) return { t: text, back: (x) => x };
+  const was = {};
+  let t = text;
+  for (const [sign, rule] of WAYS) t = t.replace(rule, (words) => ((was[sign] ||= words), sign));
+  return { t, back: (x) => x?.replace(/[\u0001-\u0005]/g, (sign) => was[sign] || 'this') };
+}
+const THIS = '(?:[\u0001-\u0003\u0005]|this one|all (?:of )?(?:this|that|it)|this|these|that|those)';
+const IT = '(?:[\u0001-\u0003\u0005]|this one|all (?:of )?(?:this|that|it)|this|these|that|those|it|them)';
 /** What a question may be about: never a bare "it", which is what he has just said, nor a whole page. */
-const ASKED = `(?:${CHOSEN}|(?:this|these) (?:(?:whole|entire|little|long|short|two|three|last) )?(?:${PART}|clause|term|expression|idiom|acronym|abbreviation|function|snippet|formula|equation|claim|statement|fact|argument|piece of (?:code|text)|code)|that (?:claim|statement|sentence|paragraph|passage|quote|argument)|all (?:of )?this|this|these)`;
+const ASKED = '(?:[\u0001\u0002\u0004\u0005]|all (?:of )?this|this|these)';
 
 const BIT = "(?:(?:just |only |maybe |perhaps )?(?:a (?:little|bit|lot|touch|tad|whole lot)(?: bit)?|slightly|somewhat|much|way|far|even|still|really|very|super|so|as|too|not (?:so|too|as|that|quite so)|less|more|most|nice and|completely|totally|fully) )*";
 const ADJ = "(?:friendl(?:y|ier)|warm(?:er)?(?! up)|nicer?|kinder|kind|polite(?:r)?|gentler?|softer(?! colou?rs?)|tactful|diplomatic|courteous|respectful|formal|informal|casual|relaxed|chatty|conversational|professional|business-?like|corporate|confident|assertive|persuasive|convincing|compelling|concise|succinct|brief(?:er)?|short(?:er)?|long(?:er)?|tight(?:er)?|snappy|snappier|punch(?:y|ier)|crisp(?:er)?|clear(?:er)?|simpler?|plain(?:er)?|easy to (?:read|understand|follow)|easier to (?:read|understand|follow)|easier|readable|understandable|wordy|verbose|detailed|specific|vague|descriptive|vivid|funn(?:y|ier)|humou?rous|witt(?:y|ier)|playful|serious|sarcastic|enthusiastic|excited|exciting|energetic|engaging|interesting|catch(?:y|ier)|natural|human|robotic|stiff|direct|blunt|honest|harsh|cold|rude|dry|dull|boring|repetitive|complicated|complex|long-?winded|rambling|clunky|awkward|fancy|flowery|dramatic|cheesy|soft|hard|heavy|like (?:ai|a robot|an? ai)|respectable|welcoming|encouraging|motivating|inspiring|reassuring|calm(?:er)?|harsh|aggressive|angry|angrier|firm(?:er)?|strict(?:er)?|strong(?:er)?|neutral|objective|academic|scholarly|technical|scientific|legal|poetic|romantic|dramatic|emotional|heartfelt|sincere|apologetic|grateful|thankful|empathetic|sympathetic|understanding|caring|positive|optimistic|negative|urgent|elegant|eloquent|sophisticated|fluent|grammatical|grammatically correct|correct|coherent|flowing|smooth(?:er)?|better|salesy|pushy|modest|humble|inclusive|gender[- ]neutral|personal|impersonal|creative|original|british|american|rhyme|flow(?: better)?|less wordy)";
@@ -32,56 +49,67 @@ const NO_TEXT = /\b(?:to-?do|check ?list|shopping|sticky|chart|graph|diagram|pic
 const TAIL = `((?:,|;| -)? ?(?:(?:and|but|max(?:imum)?|at most|at least|no|not|${NUMBER}|one per|each|so(?: that)?|without|with|while|for|to|by|using|in|as|like|keep(?:ing)?|at|under|because|if|please|don't|do not|make sure|that|than|where|suitable)\\b.{1,200}))?`;
 const ELSEWHERE = /\b(?:send|sends|sending|post it|post this|publish|submit|save|open|paste|print|upload|attach|search|google|look up|remind|schedule|share it|share this|close|delete the|new (?:tab|window|doc|document|file|page)|clipboard|copy (?:it|this|that|them)|put (?:it|this|that|them) (?:in|into|on|under|at)|write (?:it|this|that|them) (?:in|into|on|under|below)|add (?:it|this|that) to|reply (?:to|with)|forward|insert|draw|show me|read (?:it|this|that))\b|\b(?:and|then) (?:then |also )?(?:e-?mail|mail|text|message|call|tell|ask|go|click|press|do|move|select|remind)\b|\b(?:in|on|to|into|of|from) (?:the|my|our|his|her|their|another|each|every) (?:other )?(?:document|doc|file|page|slide|sheet|spreadsheet|cells?|table|chat|e-?mail|inbox|browser|tab|window|board|screen|desktop|word|excel|slack|teams|whatsapp|notes?)\b|\bin (?:word|excel|outlook|gmail|notepad|chrome|google docs|slack|teams|notion|a new)\b/i;
 
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
-const MAKE = re(`(?:make|get|have) ${IT}(?: to)?(?: (?:sound|read|feel|look|seem|be|come across|come off))?(?: as)? (${ADJS}|${SIZE})(?: (?:as possible|enough|again|overall|please|though|now))?${TAIL}`);
+/**
+ * A rule for a whole sentence. The long ones take a tenth of a second to get ready, so each is made only once
+ * a sentence begins with one of its words. @param starts those words  @param about what has to be spoken of besides
+ */
+function re(source, starts, about = '') {
+  const gate = new RegExp(`^(?:${starts})(?![a-z])${about && `(?=.* (?:${about}))`}`, 'i');
+  let rule = null;
+  const exec = (t) => (!gate.test(t) ? null : (rule ||= new RegExp(`^(?:${source})$`, 'i')).exec(t));
+  return { exec, test: (t) => !!exec(t) };
+}
+const SOME = '[\\u0001-\\u0005]|this|that|these|those|all|it|them', ASKABLE = '[\\u0001-\\u0005]|this|these';
+const OBJECT = '[\\u0001-\\u0005]|this|that|these|those|all';
+const MAKE = re(`(?:make|get|have) ${IT}(?: to)?(?: (?:sound|read|feel|look|seem|be|come across|come off))?(?: as)? (${ADJS}|${SIZE})(?: (?:as possible|enough|again|overall|please|though|now))?${TAIL}`, 'make|get|have', SOME);
 /** Without a "make it", only what can hardly be said about anything else. */
-const MORE = re(`((?:(?:a (?:bit|little|lot) |much |even )?(?:more|less) ${ADJ}|(?:a (?:bit|little|lot) |much |even )?(?:friendlier|shorter|simpler|clearer|politer))(?:,? and (?:more |less )?${ADJ})*)`);
-const LIKE = re(`(?:make|get|have) ${IT}(?: to)? (?:sound|read) ((?:${BIT})?(?:like|as if|as though) .{2,120})`);
+const MORE = re(`((?:(?:a (?:bit|little|lot) |much |even )?(?:more|less) ${ADJ}|(?:a (?:bit|little|lot) |much |even )?(?:friendlier|shorter|simpler|clearer|politer))(?:,? and (?:more |less )?${ADJ})*)`, `a|much|even|more|less|friendlier|shorter|simpler|clearer|politer`);
+const LIKE = re(`(?:make|get|have) ${IT}(?: to)? (?:sound|read) ((?:${BIT})?(?:like|as if|as though) .{2,120})`, 'make|get|have', SOME);
 const FIX_WHAT = '(?:(?:any |all |all of |all the |the |my |its )*(?:grammar|grammatical|spelling|punctuation|typos?|typing|language|wording|phrasing|tone|english|sentence structure|capitali[sz]ation|commas|apostrophes|accents|(?:verb )?tenses?|word order)(?: (?:errors?|mistakes?|issues?|problems?))?|(?:any |all |all of |all the |the |my )*(?:grammar|spelling|writing|language) (?:errors?|mistakes?)|(?:any |all |the |my )+(?:mistakes|errors))';
-const FIX = re(`(?:fix|correct|check(?: and (?:fix|correct))?|clean up|sort out|improve|repair) (${FIX_WHAT}(?:(?:,| and|, and) ${FIX_WHAT})*)(?: (?:in|of|on|for|from) ${IT}| here| up)?${TAIL}`);
-const PROOF = re(`(?:proof-?read|spell-?check|grammar-?check|copy-?edit) ${IT}${TAIL}|(?:(?:do|run|make) (?:a |the )?(?:quick )?)?(?:spell(?:ing)?|grammar)(?: and (?:spelling|grammar))?[- ]?check(?: on| of| for)? ${IT}${TAIL}|(?:check|go over|look over|go through|scan) ${IT} for (?:any |all )?(?:(?:spelling|grammar|typing|punctuation)(?: and (?:spelling|grammar|punctuation))? )?(?:mistakes?|errors?|typos?|spelling|grammar|issues)${TAIL}`);
-const CORRECT = re(`correct (?:${THIS})${TAIL}|(?:fix|repair|mend) (?:up )?(?:${CHOSEN}|(?:this|these|that|those) (?:whole |entire )?(?:text|part|bit|passage|paragraphs?|sentences?|phrase|wording|draft|${NOTE}))${TAIL}`);
+const FIX = re(`(?:fix|correct|check(?: and (?:fix|correct))?|clean up|sort out|improve|repair) (${FIX_WHAT}(?:(?:,| and|, and) ${FIX_WHAT})*)(?: (?:in|of|on|for|from) ${IT}| here| up)?${TAIL}`, 'fix|correct|check|clean|sort|improve|repair');
+const PROOF = re(`(?:proof-?read|spell-?check|grammar-?check|copy-?edit) ${IT}${TAIL}|(?:(?:do|run|make) (?:a |the )?(?:quick )?)?(?:spell(?:ing)?|grammar)(?: and (?:spelling|grammar))?[- ]?check(?: on| of| for)? ${IT}${TAIL}|(?:check|go over|look over|go through|scan) ${IT} for (?:any |all )?(?:(?:spelling|grammar|typing|punctuation)(?: and (?:spelling|grammar|punctuation))? )?(?:mistakes?|errors?|typos?|spelling|grammar|issues)${TAIL}`, 'proof-?read|spell|spelling|spellcheck|grammar|grammarcheck|copy-?edit|do|run|make|check|go|look|scan');
+const CORRECT = re(`correct (?:${THIS})${TAIL}|(?:fix|repair|mend) (?:up )?[\u0001-\u0003\u0005]${TAIL}`, 'correct|fix|repair|mend', SOME);
 /** "I want this to sound warmer", "this is too stiff", "this should be shorter". */
-const WANTED = re(`(?:i(?:'d| would)? (?:want|need|like|prefer|love) ${THIS}(?: to)? (?:be|sound|read|feel|look|come across|seem)|${THIS} (?:needs? to|should|has to|have to|must|could|ought to) (?:be|sound|read|feel|look|come across|seem)|${THIS} (?:is|are|sounds?|reads?|feels?|looks?|seems?|comes across)(?: as)?(?: just| still| a bit| a little| way| much| far)*(?= (?:too|not .{1,20}enough)))(?: as)? (${ADJS}(?: enough)?|${SIZE}|too ${ADJ})(?:,? (?:so |please |can you |could you )*(?:${'(?:shorten|soften|simplify|fix|change|improve|reword|rewrite|rephrase|make|tone|cut|trim|tighten|condense|warm|loosen)'}) .{2,60})?${TAIL}`);
+const WANTED = re(`(?:i(?:'d| would)? (?:want|need|like|prefer|love) ${THIS}(?: to)? (?:be|sound|read|feel|look|come across|seem)|${THIS} (?:needs? to|should|has to|have to|must|could|ought to) (?:be|sound|read|feel|look|come across|seem)|${THIS} (?:is|are|sounds?|reads?|feels?|looks?|seems?|comes across)(?: as)?(?: just| still| a bit| a little| way| much| far)*(?= (?:too|not .{1,20}enough)))(?: as)? (${ADJS}(?: enough)?|${SIZE}|too ${ADJ})(?:,? (?:so |please |can you |could you )*(?:${'(?:shorten|soften|simplify|fix|change|improve|reword|rewrite|rephrase|make|tone|cut|trim|tighten|condense|warm|loosen)'}) .{2,60})?${TAIL}`, `i|i'd|${OBJECT}`);
 /** "Give me a shorter version of this." */
-const VERSION = re(`(?:give me|write|make(?: me)?|create|i(?:'d)? (?:want|need|like)|come up with|suggest|do|show me|get me) (?:an?|another|some|\\d+|two|three) (?:(${ADJS}) )?(?:version|rewrite|rewording|rephrasing|variant|draft|wording)s? (?:of|for) ${IT}${TAIL}`);
+const VERSION = re(`(?:give me|write|make(?: me)?|create|i(?:'d)? (?:want|need|like)|come up with|suggest|do|show me|get me) (?:an?|another|some|\\d+|two|three) (?:(${ADJS}) )?(?:version|rewrite|rewording|rephrasing|variant|draft|wording)s? (?:of|for) ${IT}${TAIL}`, "give|write|make|create|i|i'd|come|suggest|do|show|get", SOME);
 const WAY = '(?:politely|nicely|kindly|gently|softly|tactfully|diplomatically|professionally|formally|informally|casually|clearly|simply|plainly|briefly|concisely|succinctly|directly|firmly|confidently|persuasively|elegantly|eloquently|naturally|carefully|respectfully|positively|differently|better|smoother|clearer|simpler|shorter|nicer|friendlier|softer|warmer)';
 const TERMS = "(?:(?:much |far |a bit )?(?:simpler?|plain(?:er)?|easy|easier|fewer|less|other|different|better|nicer|kinder|everyday|normal|clear(?:er)?|proper|good|correct|layman'?s|my own|your own|short(?:er)?|modern|natural|formal|fancier|strong(?:er)?|short and simple)(?:,? (?:and )?(?:simpler?|shorter|clearer|plain))? (?:terms|words|english|language|sentences|wording|phrases))";
-const WORDED = re(`(?:write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame) ${IT} (?:(${BIT}${WAY}(?:(?:,? and|,) ${BIT}${WAY})*)|(?:in|using|with) (?:${TERMS}))(?: please)?${TAIL}|use ${TERMS}(?: (?:in|here|for|throughout)(?: ${IT})?)?${TAIL}|(?:dumb|water|tone|cut|slim|trim|boil) ${IT} down (?:a (?:bit|little|lot|touch)|slightly|some)${TAIL}`);
-const SIZED = re(`(?:say|put|get|cut|keep|shorten|trim|write|make|rewrite|express|condense|bring|squeeze|fit|reduce|compress|limit|expand|extend|summari[sz]e|sum up) ${IT} (?:up |down )?(?:(?:in|into|to|at|by|under) )?(${SIZE})${TAIL}`);
-const FROM_IT = re(`(?:make|create|write|get|build|give me|do) (${FORM}) (?:out of|from|of|for|with|based on) ${THIS}${TAIL}`);
-const TITLED = re(`(?:give|add|write|put|find|suggest|make|come up with) (?:(?:${THIS}) an? (?:(?:short|good|better|new|catchy|fitting|nice) )*(title|headline|heading|subject line)|an? (?:(?:short|good|better|new|catchy|fitting|nice) )*(title|headline|heading|subject line) (?:to|for|on top of|above|over) ${THIS})${TAIL}`);
-const SUITED = re(`(?:make|get|adapt|adjust|rewrite|tailor|change) ${IT} (?:(?:more )?(?:suitable|appropriate|fit|ready|right|okay|ok|acceptable|good|interesting|understandable|clear|safe) )?(?:for|to) (?:an? |the |my |our )?(?:(?:[\\w-]+ ){0,4})(?:audience|readers?|customers?|clients?|kids?|child(?:ren)?|beginners?|students?|teachers?|boss|manager|colleagues?|team|recruiters?|linkedin|instagram|facebook|twitter|x|social media|web(?:site)?|newsletter|work|school|business|academia|old|public|professionals?|experts?|parents?|friends?)${TAIL}`);
-const SPOKEN_IN = re(`(?:i(?:'d)? (?:want|need|like) |have |get |give me |let me have |show me )?${THIS} in ${TONGUE}(?: (?:please|instead|now))*${TAIL}|in(?:to)? ${TONGUE}(?: (?:please|instead|now))*`);
-const SWAP = re(`(?:replace|swap|change|substitute|switch|exchange) (?:(?:every|each|all(?: the)?|the word|the name) )?(.{1,60}?) (?:with|by|for|to|into) (.{1,60}?)(?: (?:in|throughout|within) (?:${IT}|the (?:whole )?text)| everywhere| throughout)`);
-const SORTED = re(`(?:sort|order|arrange|alphabeti[sz]e|put) (?:${IT}|(?:the|my|these|those) (?:lines|list|items|names|words|entries)(?: in ${THIS})?)(?: (?:in(?:to)? )?(?:alphabetical(?:ly)?(?: order)?|by name|(?:from )?a to z|by alphabet))|alphabeti[sz]e ${IT}`);
-const NUMBERED = re(`number (?:${THIS}|the (?:lines|items|points|sentences|rows|paragraphs)(?: in ${THIS})?)|put numbers (?:before|in front of) (?:${THIS}|(?:the|each|every) (?:lines?|items?))`);
-const TIDIED = re(`(?:remove|delete|take out|strip|drop|lose|get rid of|clear|kill) (?:out )?(?:all )?(?:of )?(?:the |any |those |these )?(emojis?|smileys?|(?:hard )?line ?breaks?|(?:double|extra|extra white|white|unnecessary|trailing) ?spaces?|(?:blank|empty|extra) lines?|bullet[- ]?points?|bullets|numbering|hashtags)(?: (?:from|in|out of|at the ends? of) (?:${IT}|the lines|each line))?`);
+const WORDED = re(`(?:write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame) ${IT} (?:(${BIT}${WAY}(?:(?:,? and|,) ${BIT}${WAY})*)|(?:in|using|with) (?:${TERMS}))(?: please)?${TAIL}|use ${TERMS}(?: (?:in|here|for|throughout)(?: ${IT})?)?${TAIL}|(?:dumb|water|tone|cut|slim|trim|boil) ${IT} down (?:a (?:bit|little|lot|touch)|slightly|some)${TAIL}`, 'write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame|use|dumb|water|tone|cut|slim|trim|boil');
+const SIZED = re(`(?:say|put|get|cut|keep|shorten|trim|write|make|rewrite|express|condense|bring|squeeze|fit|reduce|compress|limit|expand|extend|summari[sz]e|sum up) ${IT} (?:up |down )?(?:(?:in|into|to|at|by|under) )?(${SIZE})${TAIL}`, 'say|put|get|cut|keep|shorten|trim|write|make|rewrite|express|condense|bring|squeeze|fit|reduce|compress|limit|expand|extend|summari[sz]e|sum', SOME);
+const FROM_IT = re(`(?:make|create|write|get|build|give me|do) (${FORM}) (?:out of|from|of|for|with|based on) ${THIS}${TAIL}`, 'make|create|write|get|build|give|do', SOME);
+const TITLED = re(`(?:give|add|write|put|find|suggest|make|come up with) (?:(?:${THIS}) an? (?:(?:short|good|better|new|catchy|fitting|nice) )*(title|headline|heading|subject line)|an? (?:(?:short|good|better|new|catchy|fitting|nice) )*(title|headline|heading|subject line) (?:to|for|on top of|above|over) ${THIS})${TAIL}`, 'give|add|write|put|find|suggest|make|come', SOME);
+const SUITED = re(`(?:make|get|adapt|adjust|rewrite|tailor|change) ${IT} (?:(?:more )?(?:suitable|appropriate|fit|ready|right|okay|ok|acceptable|good|interesting|understandable|clear|safe) )?(?:for|to) (?:an? |the |my |our )?(?:(?:[\\w-]+ ){0,4})(?:audience|readers?|customers?|clients?|kids?|child(?:ren)?|beginners?|students?|teachers?|boss|manager|colleagues?|team|recruiters?|linkedin|instagram|facebook|twitter|x|social media|web(?:site)?|newsletter|work|school|business|academia|old|public|professionals?|experts?|parents?|friends?)${TAIL}`, 'make|get|adapt|adjust|rewrite|tailor|change', SOME);
+const SPOKEN_IN = re(`(?:i(?:'d)? (?:want|need|like) |have |get |give me |let me have |show me )?${THIS} in ${TONGUE}(?: (?:please|instead|now))*${TAIL}|in(?:to)? ${TONGUE}(?: (?:please|instead|now))*`, `i|i'd|have|get|give|let|show|in|into|${OBJECT}`);
+const SWAP = re(`(?:replace|swap|change|substitute|switch|exchange) (?:(?:every|each|all(?: the)?|the word|the name) )?(.{1,60}?) (?:with|by|for|to|into) (.{1,60}?)(?: (?:in|throughout|within) (?:${IT}|the (?:whole )?text)| everywhere| throughout)`, 'replace|swap|change|substitute|switch|exchange');
+const SORTED = re(`(?:sort|order|arrange|alphabeti[sz]e|put) (?:${IT}|(?:the|my|these|those) (?:lines|list|items|names|words|entries)(?: in ${THIS})?)(?: (?:in(?:to)? )?(?:alphabetical(?:ly)?(?: order)?|by name|(?:from )?a to z|by alphabet))|alphabeti[sz]e ${IT}`, 'sort|order|arrange|alphabeti[sz]e|put');
+const NUMBERED = re(`number (?:${THIS}|the (?:lines|items|points|sentences|rows|paragraphs)(?: in ${THIS})?)|put numbers (?:before|in front of) (?:${THIS}|(?:the|each|every) (?:lines?|items?))`, 'number|put');
+const TIDIED = re(`(?:remove|delete|take out|strip|drop|lose|get rid of|clear|kill) (?:out )?(?:all )?(?:of )?(?:the |any |those |these )?(emojis?|smileys?|(?:hard )?line ?breaks?|(?:double|extra|extra white|white|unnecessary|trailing) ?spaces?|(?:blank|empty|extra) lines?|bullet[- ]?points?|bullets|numbering|hashtags)(?: (?:from|in|out of|at the ends? of) (?:${IT}|the lines|each line))?`, 'remove|delete|take|strip|drop|lose|get|clear|kill');
 const LOCAL = [['emoji', /emoji|smiley/, 'the emojis'], ['joined', /line ?break/, 'the line breaks'], ['spaces', /spaces?$/, 'the extra spaces'], ['blank', /lines?$/, 'the blank lines'], ['bullets', /bullet|numbering/, 'the list signs'], ['hashtags', /hashtag/, 'the hashtags']];
-const REWRITE = re(`(re-?write|re-?word|re-?phrase|paraphrase|polish(?: up)?|improve|formali[sz]e|simplify|shorten|condense|tighten(?: up)?|trim(?: down)?|lengthen|expand(?: on)?|elaborate on|flesh out|soften|neutrali[sz]e|humani[sz]e|punctuate|translate|bullet[- ]?point) ${IT}(?: (?:up|down|out|a (?:bit|little)|slightly|some more))?${TAIL}`);
-const CUT = re(`(?:(?:cut|trim|slim|pare|boil|tone|dumb|water|bring) ${IT} down|(?:cut|trim|slim|pare|boil|tone|dumb|water) down ${IT}|jazz ${IT} up|jazz up ${IT}|spice ${IT} up|(?:smooth|clean|tidy|touch|polish|tighten|spruce) (?:up |out )?(?:${CHOSEN}|(?:this|these|that) (?:whole )?${PART}|(?:this|that) ${NOTE})(?: up| out)?)${TAIL}`);
-const INTO = re(`(?:split|divide|separate|chop|turn|convert|change|transform|rewrite|re-?write|format|reformat|re-?phrase|make|put|rework|recast|restructure|write|express|say|break) ${IT}(?: up| out| down)? (?:in ?to|to|as|in|using|like|with) (${FORM})${TAIL}|(?:make|write) ${IT} (${FORM})${TAIL}`);
-const TRANSLATE = re(`(?:translate|convert|turn|change|put|rewrite|write|make|say|switch) ${IT}(?: back)?(?: over)? ?(?:in ?to|to|in|as)? ${TONGUE}${TAIL}`);
-const EMOJI = re(`(?:add|put) (?:some |a few |an? |more )?(?:emojis?|smileys?|emoticons?) (?:to|in|into) ${IT}|(?:remove|delete|take out|strip|drop|lose|get rid of) (?:all )?(?:the |any )?(?:emojis?|smileys?|hashtags?|filler words?|jargon|repetitions?|swear words|exclamation (?:marks|points)|adverbs|passive voice|line breaks?|extra (?:spaces|lines)|blank lines) (?:from|in|out of) ${IT}`);
-const EDITED = re(`(?:edit|change|adjust|adapt|revise|rework|update) (?:${CHOSEN}|(?:this|that) (?:whole )?(?:${PART}|${NOTE})) ((?:so (?:that )?|to |for |by |with ).{3,200})`);
-const CASES = re(`(?:make|turn|change|convert|put|write|set) ${IT}(?: all)?(?: (?:in ?to|to|in|as))?(?: all)? (upper ?case|capitals|capital letters|caps|all caps|lower ?case|small letters|title case|sentence case)(?: letters)?|(upper ?case|lower ?case|title case) ${IT}|(capitali[sz]e) (?:every|each) word(?: (?:in|of) ${IT})?`);
+const REWRITE = re(`(re-?write|re-?word|re-?phrase|paraphrase|polish(?: up)?|improve|formali[sz]e|simplify|shorten|condense|tighten(?: up)?|trim(?: down)?|lengthen|expand(?: on)?|elaborate on|flesh out|soften|neutrali[sz]e|humani[sz]e|punctuate|translate|bullet[- ]?point) ${IT}(?: (?:up|down|out|a (?:bit|little)|slightly|some more))?${TAIL}`, 're-?write|re-?word|re-?phrase|paraphrase|polish|improve|formali[sz]e|simplify|shorten|condense|tighten|trim|lengthen|expand|elaborate|flesh|soften|neutrali[sz]e|humani[sz]e|punctuate|translate|bullet|bullet-?point', SOME);
+const CUT = re(`(?:(?:cut|trim|slim|pare|boil|tone|dumb|water|bring) ${IT} down|(?:cut|trim|slim|pare|boil|tone|dumb|water) down ${IT}|jazz ${IT} up|jazz up ${IT}|spice ${IT} up|(?:smooth|clean|tidy|touch|polish|tighten|spruce) (?:up |out )?[\u0001-\u0003\u0005](?: up| out)?)${TAIL}`, 'cut|trim|slim|pare|boil|tone|dumb|water|bring|jazz|spice|smooth|clean|tidy|touch|polish|tighten|spruce', SOME);
+const INTO = re(`(?:split|divide|separate|chop|turn|convert|change|transform|rewrite|re-?write|format|reformat|re-?phrase|make|put|rework|recast|restructure|write|express|say|break) ${IT}(?: up| out| down)? (?:in ?to|to|as|in|using|like|with) (${FORM})${TAIL}|(?:make|write) ${IT} (${FORM})${TAIL}`, 'split|divide|separate|chop|turn|convert|change|transform|rewrite|re-?write|format|reformat|re-?phrase|make|put|rework|recast|restructure|write|express|say|break', SOME);
+const TRANSLATE = re(`(?:translate|convert|turn|change|put|rewrite|write|make|say|switch) ${IT}(?: back)?(?: over)? ?(?:in ?to|to|in|as)? ${TONGUE}${TAIL}`, 'translate|convert|turn|change|put|rewrite|write|make|say|switch', SOME);
+const EMOJI = re(`(?:add|put) (?:some |a few |an? |more )?(?:emojis?|smileys?|emoticons?) (?:to|in|into) ${IT}|(?:remove|delete|take out|strip|drop|lose|get rid of) (?:all )?(?:the |any )?(?:emojis?|smileys?|hashtags?|filler words?|jargon|repetitions?|swear words|exclamation (?:marks|points)|adverbs|passive voice|line breaks?|extra (?:spaces|lines)|blank lines) (?:from|in|out of) ${IT}`, 'add|put|remove|delete|take|strip|drop|lose|get');
+const EDITED = re(`(?:edit|change|adjust|adapt|revise|rework|update) [\u0001-\u0003\u0005] ((?:so (?:that )?|to |for |by |with ).{3,200})`, 'edit|change|adjust|adapt|revise|rework|update', SOME);
+const CASES = re(`(?:make|turn|change|convert|put|write|set) ${IT}(?: all)?(?: (?:in ?to|to|in|as))?(?: all)? (upper ?case|capitals|capital letters|caps|all caps|lower ?case|small letters|title case|sentence case)(?: letters)?|(upper ?case|lower ?case|title case) ${IT}|(capitali[sz]e) (?:every|each) word(?: (?:in|of) ${IT})?`, 'make|turn|change|convert|put|write|set|upper|uppercase|lower|lowercase|title|capitali[sz]e');
 
 const HOWEVER = "((?:,? ?(?:to me|for me|briefly|quickly|simply|shortly|please|again|(?:in|with) .{2,60}|like .{2,60}|as if .{2,60}|as .{2,60}|so (?:that )?.{2,60}|step by step|for (?:a|an|my|kids|children|beginners|dummies|someone|people)\\b.{0,50})){0,3})?";
 const QUESTIONS = [
-  ['explain', re(`(?:explain|clarify|break down|unpack|interpret) ${ASKED}(?: down)?${HOWEVER}|break ${ASKED} down${HOWEVER}|explain (?:to me )?what ${ASKED} (?:means?|says?|is(?: all)? about|stands? for)${HOWEVER}|help me (?:understand|make sense of) ${ASKED}|i (?:don't|do not|can't) (?:understand|get) ${ASKED}`)],
-  ['sum up', re(`(?:summari[sz]e|sum up|recap) ${ASKED}(?: up)?${HOWEVER}|sum ${ASKED} up${HOWEVER}|(?:give me|i (?:want|need)|write) (?:a |the )?(?:quick |short |brief )?(?:summary|gist|tl;?dr|recap|main points|key points|bottom line|highlights)(?: of| for| from) ${ASKED}${HOWEVER}|what(?:'s| is| are) (?:the )?(?:gist|main points?|key points?|point|bottom line|takeaways?|key takeaways?|summary) (?:of|in|from|here in) ${ASKED}|tl;?dr ${ASKED}|(?:give me |tell me |what(?:'s| is) )(?:the )(?:short version|short of it|essence|essentials|main idea|key message|takeaway|important (?:bits|parts|points)|main message)(?: of| in| from)? ${ASKED}${HOWEVER}`)],
-  ['mean', re(`what (?:does|do|did|is|are) ${ASKED} (?:mean|means|meaning|say|saying|supposed to mean|stand for|about|trying to say|getting at)(?: exactly| really)?${HOWEVER}|what(?:'s| is) (?:the )?meaning of ${ASKED}${HOWEVER}|what(?:'s| is) ${ASKED} (?:saying|trying to say|supposed to mean|getting at|on about)${HOWEVER}|what is meant (?:by|with) ${ASKED}|tell me what ${ASKED} (?:means?|says?|is about|stands? for)${HOWEVER}`)],
-  ['define', re(`define ${ASKED}${HOWEVER}|(?:what(?:'s| is)|give me) (?:the |a )?definition (?:of|for) ${ASKED}`)],
-  ['true', re(`(?:is|are) ${ASKED} (?:really |actually |even |still )?(?:true|right|correct|accurate|legit|factual|factually correct|a fact|a myth|a scam|fake|nonsense)(?: or not)?|fact[- ]?check ${ASKED}|(?:verify|double[- ]?check|confirm) (?:if |whether |that )?${ASKED}(?: is (?:true|right|correct))?|(?:does|do|will|would) ${ASKED} (?:really |actually |still )?(?:hold(?: up| true| water)?|check out|add up)|check (?:if|whether) ${ASKED} (?:is|are) (?:really |actually )?(?:true|right|correct|accurate)`)],
-  ['count', re(`how (?:many (words|characters|letters|sentences|lines|paragraphs)|long) (?:is|are|does|do) (?:there )?(?:in )?${ASKED}(?: have| in total)?|count (?:the )?(words|characters|letters|sentences|lines|paragraphs)(?: (?:in|of) ${ASKED})?|(?:word|character) count(?: (?:of|for) ${ASKED})?`)],
-  ['word', re(`(?:what(?:'s| is| are)|give me|find(?: me)?|suggest|tell me|i need|is there) (?:an?other|a better|a different|a nicer|a simpler|some other|other|better|an?|some|\\w+) (?:words?|synonyms?|terms?|phrases?|expressions?|way (?:to say|of saying))(?: (?:for|to|of))? ${ASKED}|(?:synonyms?|alternatives?) (?:for|to|of) ${ASKED}|how else (?:can|could|would) (?:i|you) say ${ASKED}`)],
-  ['tone', re(`(?:is there |do you see |see |spot )?anything (?:wrong|off|odd|missing|rude)(?: with| in| about)? ${ASKED}|how does ${ASKED} (?:sound|read|look|come across|feel)(?: to you)?|(?:would|could|will|might) ${ASKED} (?:offend|upset|annoy|hurt|insult|confuse|bore|convince|sound) .{2,40}|(?:does|do|is|are) ${ASKED} (?:sound |come across (?:as )?|read )?(?:(?:too|a bit|a little|okay|very) )*(?:okay|ok|good|fine|rude|harsh|friendly|polite|professional|formal|clear|weird|natural|aggressive|passive aggressive|grammatically correct|well written|make sense)(?: to you)?|what(?:'s| is) (?:wrong with|the tone of) ${ASKED}|(?:are there |any |do you see )(?:any )?(?:mistakes|typos|errors) in ${ASKED}`)],
-  ['tongue', re(`what language is ${ASKED}(?: in| written in)?|(?:which|what) language (?:is|are) ${ASKED}(?: in)?`)],
-  ['translate', re(`translate ${ASKED}(?: for me)?|what(?:'s| is| does| would) ${ASKED} (?:say |mean |be )?in ${TONGUE}|how (?:do|would|can) (?:you|i) say ${ASKED} in ${TONGUE}|(?:how|what) (?:would|does|will) ${ASKED} (?:sound|be|read|look|say|mean) (?:like )?in ${TONGUE}`)],
+  ['explain', re(`(?:explain|clarify|break down|unpack|interpret) ${ASKED}(?: down)?${HOWEVER}|break ${ASKED} down${HOWEVER}|explain (?:to me )?what ${ASKED} (?:means?|says?|is(?: all)? about|stands? for)${HOWEVER}|help me (?:understand|make sense of) ${ASKED}|i (?:don't|do not|can't) (?:understand|get) ${ASKED}`, 'explain|clarify|break|unpack|interpret|help|i', ASKABLE)],
+  ['sum up', re(`(?:summari[sz]e|sum up|recap) ${ASKED}(?: up)?${HOWEVER}|sum ${ASKED} up${HOWEVER}|(?:give me|i (?:want|need)|write) (?:a |the )?(?:quick |short |brief )?(?:summary|gist|tl;?dr|recap|main points|key points|bottom line|highlights)(?: of| for| from) ${ASKED}${HOWEVER}|what(?:'s| is| are) (?:the )?(?:gist|main points?|key points?|point|bottom line|takeaways?|key takeaways?|summary) (?:of|in|from|here in) ${ASKED}|tl;?dr ${ASKED}|(?:give me |tell me |what(?:'s| is) )(?:the )(?:short version|short of it|essence|essentials|main idea|key message|takeaway|important (?:bits|parts|points)|main message)(?: of| in| from)? ${ASKED}${HOWEVER}`, "summari[sz]e|sum|recap|give|i|write|what|what's|tl;?dr|tell", ASKABLE)],
+  ['mean', re(`what (?:does|do|did|is|are) ${ASKED} (?:mean|means|meaning|say|saying|supposed to mean|stand for|about|trying to say|getting at)(?: exactly| really)?${HOWEVER}|what(?:'s| is) (?:the )?meaning of ${ASKED}${HOWEVER}|what(?:'s| is) ${ASKED} (?:saying|trying to say|supposed to mean|getting at|on about)${HOWEVER}|what is meant (?:by|with) ${ASKED}|tell me what ${ASKED} (?:means?|says?|is about|stands? for)${HOWEVER}`, "what|what's|tell", ASKABLE)],
+  ['define', re(`define ${ASKED}${HOWEVER}|(?:what(?:'s| is)|give me) (?:the |a )?definition (?:of|for) ${ASKED}`, "define|what|what's|give", ASKABLE)],
+  ['true', re(`(?:is|are) ${ASKED} (?:really |actually |even |still )?(?:true|right|correct|accurate|legit|factual|factually correct|a fact|a myth|a scam|fake|nonsense)(?: or not)?|fact[- ]?check ${ASKED}|(?:verify|double[- ]?check|confirm) (?:if |whether |that )?${ASKED}(?: is (?:true|right|correct))?|(?:does|do|will|would) ${ASKED} (?:really |actually |still )?(?:hold(?: up| true| water)?|check out|add up)|check (?:if|whether) ${ASKED} (?:is|are) (?:really |actually )?(?:true|right|correct|accurate)`, 'is|are|fact|factcheck|verify|double|doublecheck|confirm|does|do|will|would|check', ASKABLE)],
+  ['count', re(`how (?:many (words|characters|letters|sentences|lines|paragraphs)|long) (?:is|are|does|do) (?:there )?(?:in )?${ASKED}(?: have| in total)?|count (?:the )?(words|characters|letters|sentences|lines|paragraphs)(?: (?:in|of) ${ASKED})?|(?:word|character) count(?: (?:of|for) ${ASKED})?`, 'how|count|word|character')],
+  ['word', re(`(?:what(?:'s| is| are)|give me|find(?: me)?|suggest|tell me|i need|is there) (?:an?other|a better|a different|a nicer|a simpler|some other|other|better|an?|some|\\w+) (?:words?|synonyms?|terms?|phrases?|expressions?|way (?:to say|of saying))(?: (?:for|to|of))? ${ASKED}|(?:synonyms?|alternatives?) (?:for|to|of) ${ASKED}|how else (?:can|could|would) (?:i|you) say ${ASKED}`, "what|what's|give|find|suggest|tell|i|is|synonyms?|alternatives?|how", ASKABLE)],
+  ['tone', re(`(?:is there |do you see |see |spot )?anything (?:wrong|off|odd|missing|rude)(?: with| in| about)? ${ASKED}|how does ${ASKED} (?:sound|read|look|come across|feel)(?: to you)?|(?:would|could|will|might) ${ASKED} (?:offend|upset|annoy|hurt|insult|confuse|bore|convince|sound) .{2,40}|(?:does|do|is|are) ${ASKED} (?:sound |come across (?:as )?|read )?(?:(?:too|a bit|a little|okay|very) )*(?:okay|ok|good|fine|rude|harsh|friendly|polite|professional|formal|clear|weird|natural|aggressive|passive aggressive|grammatically correct|well written|make sense)(?: to you)?|what(?:'s| is) (?:wrong with|the tone of) ${ASKED}|(?:are there |any |do you see )(?:any )?(?:mistakes|typos|errors) in ${ASKED}`, "is|do|see|spot|anything|how|would|could|will|might|does|are|what|what's|any", ASKABLE)],
+  ['tongue', re(`what language is ${ASKED}(?: in| written in)?|(?:which|what) language (?:is|are) ${ASKED}(?: in)?`, 'what|which', ASKABLE)],
+  ['translate', re(`translate ${ASKED}(?: for me)?|what(?:'s| is| does| would) ${ASKED} (?:say |mean |be )?in ${TONGUE}|how (?:do|would|can) (?:you|i) say ${ASKED} in ${TONGUE}|(?:how|what) (?:would|does|will) ${ASKED} (?:sound|be|read|look|say|mean) (?:like )?in ${TONGUE}`, "translate|what|what's|how", ASKABLE)],
 ];
 
 const ALOUD = '(?:out loud|aloud|out|to me|for me|back to me|out loud to me|aloud to me|out to me|to me out loud|to me aloud)';
-const READ = re(`(?:read|say|speak) ${IT} ${ALOUD}|read (?:out|aloud|out loud) ${IT}|read me ${THIS}|read (?:${CHOSEN}|(?:this|these) ${PART})|(?:can you )?read (?:to me|out loud|aloud) (?:what i(?:'ve| have)? (?:selected|highlighted)|${THIS})|(?:read|say) ${IT} with your voice|(?:read|say) ${IT} (?:${ALOUD} )?(?:aloud |out loud )?(?:slowly|quickly|fast|slow|at (?:normal|double) speed)`);
+const READ = re(`(?:read|say|speak) ${IT} ${ALOUD}|read (?:out|aloud|out loud) ${IT}|read me ${THIS}|read [\u0001\u0002]|(?:can you )?read (?:to me|out loud|aloud) (?:what i(?:'ve| have)? (?:selected|highlighted)|${THIS})|(?:read|say) ${IT} with your voice|(?:read|say) ${IT} (?:${ALOUD} )?(?:aloud |out loud )?(?:slowly|quickly|fast|slow|at (?:normal|double) speed)`, 'read|say|speak|can');
 const ONWARD = /^(?:(?:please )?(?:start |keep |go on |carry on |continue )?read(?:ing)?(?: (?:on|out|aloud|out loud|to me|it|this|everything|the rest))*|start|continue|go on) (?:from here|from this (?:point|line|sentence|paragraph|part|bit)|from (?:the selected|the highlighted) .{2,20}|everything (?:from here|after this))(?: (?:on|onwards?|out loud|aloud|to me|down))*$/i;
 
 const LISTS = /\b(?:bullets?|bullet[- ]?points?|lists?|tables?)\b/;
@@ -131,28 +159,32 @@ function partly(t, text) {
   if (w?.do !== 'change' || w.local === 'sort') return null;
   return finished({ ...w, wish: whole, part: some.part, said: some.words.toLowerCase().replace(/ (?:of|in) (?:this|it|the text|that|this text)$/, '') }, whole);
 }
-const finished = (w, t) => ({ ...w, demands: demands(t, { to: w.to }) });
+const finished = (w, t) => {
+  const d = demands(t, { to: w.to });
+  return { ...w, ...(d.to ? { to: d.to } : {}), demands: d };
+};
 const SPARED = new RegExp(`(?:,|;| -)? ?(?:(?:and|but|just|only) )*(?:keep|leave|don't (?:touch|change|alter)|do not (?:touch|change)|except(?: for)?|apart from|not|without (?:touching|changing)) (?:${SCOPE})(?: (?:alone|as (?:it is|it was|is)|the way it (?:is|was)|unchanged|untouched|the same|out of it))?`, 'i');
 
-function plainly(t, text) {
+function plainly(said, text) {
+  const { t, back } = signed(said);
   let m;
-  const b = bare(text);
-  if (ONWARD.test(b)) return { do: 'read', from: 'here' };
-  if (READ.test(t) || READ.test(b)) return { do: 'read', ...(/\bslow(?:ly)?$/i.test(b) ? { pace: 'slower' } : /\b(?:fast|quickly|double speed)$/i.test(b) ? { pace: 'faster' } : {}) };
+  const b = signed(bare(text));
+  if (ONWARD.test(b.t)) return { do: 'read', from: 'here' };
+  if (READ.test(t) || READ.test(b.t)) return { do: 'read', ...(/\bslow(?:ly)?$/i.test(b.t) ? { pace: 'slower' } : /\b(?:fast|quickly|double speed)$/i.test(b.t) ? { pace: 'faster' } : {}) };
   if ((m = CASES.exec(t))) {
     const to = `${m[1] || m[2] || m[3]}`.toLowerCase().replace(/ /g, ''), local = /^(?:upper|cap(?!italiz|italis)|allcaps)/.test(to) ? 'upper' : /^(?:lower|small)/.test(to) ? 'lower' : /^(?:title|capitali)/.test(to) ? 'title' : null;
     const name = { upper: 'capitals', lower: 'small letters', title: 'title case' }[local] || 'sentence case';
-    return { do: 'change', wish: t, ...(local ? { local } : {}), ...saying(`Putting it in ${name}`, `It’s in ${name} now`) };
+    return { do: 'change', wish: said, ...(local ? { local } : {}), ...saying(`Putting it in ${name}`, `It’s in ${name} now`) };
   }
-  if (SORTED.test(t)) return { do: 'change', wish: t, local: 'sort', ...saying('Sorting the lines', 'Sorted from A to Z') };
-  if (NUMBERED.test(t)) return { do: 'change', wish: t, local: 'number', ...saying('Numbering the lines', 'Numbered the lines') };
+  if (SORTED.test(t)) return { do: 'change', wish: said, local: 'sort', ...saying('Sorting the lines', 'Sorted from A to Z') };
+  if (NUMBERED.test(t)) return { do: 'change', wish: said, local: 'number', ...saying('Numbering the lines', 'Numbered the lines') };
   if ((m = TIDIED.exec(t))) {
     const what = m[1].toLowerCase(), [local, , name] = LOCAL.find(([, r]) => r.test(what));
-    return { do: 'change', wish: t, local, ...saying(`Taking out ${name}`, `Took out ${name}`) };
+    return { do: 'change', wish: said, local, ...saying(`Taking out ${name}`, `Took out ${name}`) };
   }
-  if ((m = SWAP.exec(t)) && !new RegExp(`^${IT}$`, 'i').test(m[1])) return { do: 'change', wish: t, swap: [unquoted(m[1]), unquoted(m[2])], ...saying(`Changing it to ${unquoted(m[2])}`, `It says ${unquoted(m[2])} now`) };
-  if (ELSEWHERE.test(t.replace(/^\S+ \S+ /, '')) || MEASURED.test(t)) return null; // "put this in French" begins like "put this in my notes"
-  const change = (about) => ({ do: 'change', wish: t, ...about });
+  if ((m = SWAP.exec(t)) && !new RegExp(`^${IT}$`, 'i').test(m[1])) return { do: 'change', wish: said, swap: [back(unquoted(m[1])), back(unquoted(m[2]))], ...saying(`Changing it to ${back(unquoted(m[2]))}`, `It says ${back(unquoted(m[2]))} now`) };
+  if (ELSEWHERE.test(said.replace(/^\S+ \S+ /, '')) || MEASURED.test(t)) return null; // "put this in French" begins like "put this in my notes"
+  const change = (about) => ({ do: 'change', wish: said, ...about });
   if ((m = TRANSLATE.exec(t) || SPOKEN_IN.exec(t))) {
     const to = language(m[1] || m[3]);
     return change({ to, ...saying(`Translating it to ${to}`, `It’s in ${to} now`) });
@@ -160,21 +192,21 @@ function plainly(t, text) {
   for (const [about, rule] of QUESTIONS) {
     const q = rule.exec(t);
     if (!q) continue;
-    if (about === 'count') return { do: 'ask', about, wish: t, unit: (q[1] || q[2] || 'words').toLowerCase() };
+    if (about === 'count') return { do: 'ask', about, wish: said, unit: (q[1] || q[2] || 'words').toLowerCase() };
     const to = about === 'translate' && q.slice(1).find((x) => x && new RegExp(`^${TONGUE}$`, 'i').test(x));
-    return { do: 'ask', about, wish: t, ...(to ? { to: language(to) } : {}) };
+    return { do: 'ask', about, wish: said, ...(to ? { to: language(to) } : {}) };
   }
-  if ((m = MAKE.exec(t) || MORE.exec(t))) return change(make(m[1])); // "but keep the names" need not be said back
-  if ((m = LIKE.exec(t))) return change(m[1].length > 40 ? saying('Rewriting it', 'Rewrote it') : saying(`Making it sound ${low(m[1])}`, `Made it sound ${low(m[1])}`));
+  if ((m = MAKE.exec(t) || MORE.exec(t))) return change(make(back(m[1]))); // "but keep the names" need not be said back
+  if ((m = LIKE.exec(t))) return change(m[1].length > 40 ? saying('Rewriting it', 'Rewrote it') : saying(`Making it sound ${low(back(m[1]))}`, `Made it sound ${low(back(m[1]))}`));
   if ((m = FIX.exec(t))) {
     const what = m[1].replace(/^(?:any|all(?: of)?(?: the)?|my|its|the) /i, '').replace(/^(?:the|my) /i, '');
     return change({ ...(CORRECTS.test(m[1]) && !/\b(?:and|but) (?!(?:the |any |all )*(?:spelling|grammar|punctuation|typos?|commas))/i.test(t.slice(t.indexOf(m[1]) + m[1].length)) ? { fix: true } : {}), ...(what.length > 40 ? saying('Correcting it', 'Corrected it') : saying(`Fixing the ${low(what)}`, `Fixed the ${low(what)}`)) });
   }
   if (PROOF.test(t)) return change({ fix: true, ...saying('Checking the spelling and grammar', 'Checked it and fixed the mistakes') });
   if (CORRECT.test(t)) return change({ fix: true, ...saying('Correcting it', 'Corrected it') });
-  if ((m = WANTED.exec(t))) return change(/^too\b|\btoo\b/i.test(m[1]) ? saying('Changing it', 'Changed it') : make(m[1]));
-  if ((m = VERSION.exec(t))) return change(m[1] ? make(m[1]) : saying('Rewriting it', 'Rewrote it'));
-  if ((m = SIZED.exec(t))) return change(make(m[1]));
+  if ((m = WANTED.exec(t))) return change(/^too\b|\btoo\b/i.test(m[1]) ? saying('Changing it', 'Changed it') : make(back(m[1])));
+  if ((m = VERSION.exec(t))) return change(m[1] ? make(back(m[1])) : saying('Rewriting it', 'Rewrote it'));
+  if ((m = SIZED.exec(t))) return change(make(back(m[1])));
   if ((m = WORDED.exec(t))) return change(saying('Rewording it', 'Reworded it'));
   if (TITLED.test(t)) return change({ titled: true, ...saying('Finding a title', 'Gave it a title') });
   if (SUITED.test(t)) return change(saying('Rewriting it', 'Rewrote it'));

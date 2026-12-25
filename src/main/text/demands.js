@@ -1,7 +1,7 @@
 'use strict';
 // What can be checked of a wish about a text: how long, how many, in which language, without which word,
 // only which part, and that numbers, links, dates and names are all still there. Nothing here asks a model.
-const { tongueOf, codeOf, nameOf } = require('./tongue');
+const { CODES, tongueOf, codeOf, nameOf } = require('./tongue');
 
 const NUMBERS = { a: 1, an: 1, one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, fifty: 50, 'a hundred': 100, 'one hundred': 100 };
 const NUMBER = '(?:a hundred|one hundred|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|fifty|\\d{1,4})';
@@ -73,10 +73,12 @@ const UNIT_OF = (u) => (/^word/.test(u) ? 'word' : /^sent/.test(u) ? 'sentence' 
 const LOSES = /\b(?:short(?:er|en)?|brief(?:er|ly)?|concise|condense|summar\w+|sum up|gist|key points|cut|trim|tight\w*|slim|pare|boil|tweet|title|headline|subject|slogan|tagline|haiku|poem|rap|limerick|song|one-?liner|caption|half|third|quarter|outline|bullet\w*|points|too long|long-?winded|wordy|remove|delete|drop|without|leave out|take out|get rid|strip|replace|swap|instead of|anonymi\w+|generic|vague|template|too much)\b/i;
 const FREE = /\b(?:add|mention|say|include|change .+ to|replace|swap|call (?:him|her|them|it)|number|poem|story|song|rap|haiku|limerick|pirate|expand|(?<!no )longer|elaborate|detail\w*|flesh|example)\b/i;
 
+const TONGUE_IN = new RegExp(`\\b(?:in|into|to) ((?:(?:brazilian|european|mexican|canadian|swiss|simplified|traditional|british|american) )?(?:${Object.keys(CODES).join('|')}))\\b(?! (?:class|lesson|restaurant|food|style))`, 'i');
 /** @returns { to, size: { unit, min, max, said }, than: 'shorter' | 'longer' | 'half' | 'double', without: [words], flat, bullets, loses, free }, only with what was asked for */
 function demands(wish, { to = '' } = {}) {
   const d = {}, w = String(wish || '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
-  if (to) d.to = to;
+  const into = to || TONGUE_IN.exec(w)?.[1];
+  if (into) d.to = into.replace(/(^| )\p{Ll}/gu, (x) => x.toUpperCase());
   for (const m of w.matchAll(SIZE_IN)) {
     const after = w.slice(m.index + m[0].length);
     if (/^(?:a|an)$/i.test(m[2]) && !m[1] && !/^(?:sentence|paragraph|line)/i.test(m[4])) continue; // "a word"
@@ -127,7 +129,7 @@ const EMOJI = /\p{Extended_Pictographic}/gu;
 const LOW_NUMBER = 12; // up to here a number may well be written as a word
 /** The numbers that say something, by their figures alone: 1,250.00 is 1.250,00 in another language. */
 function numbersIn(text) {
-  return (text.replace(LINK, ' ').replace(/^\s*\d{1,3}[.)]\s/gm, ' ').match(/\d+(?:[.,:\u00a0' ]\d{2,3}(?!\d))*(?:[.,:]\d+)?/g) || []).map((n) => n.replace(/[.,]0+$/, '').replace(/\D/g, '')).filter((n) => Number(n) > LOW_NUMBER || n.length > 2);
+  return (text.replace(LINK, ' ').replace(/^\s*\d{1,3}[.)]\s/gm, ' ').match(/\d+(?:[.,:\u00a0' ]\d{2,3}(?!\d))*(?:[.,:]\d+)?/g) || []).map((n) => n.replace(/[.,]0{1,2}$/, '').replace(/\D/g, '')).filter((n) => Number(n) > LOW_NUMBER || n.length > 2);
 }
 const DAYS = /^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
 const COMMON = /^(?:i|i'\w+|the|a|an|mr|mrs|ms|dr|prof|ok|okay|re|fw|fwd|ps|asap|fyi|btw|english|hi|hello|dear|best|regards|thanks|thank|kind|cheers|sincerely|yours|please|you|we|and|but|so)$/i;

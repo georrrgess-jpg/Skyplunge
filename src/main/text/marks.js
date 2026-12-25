@@ -1,6 +1,6 @@
 'use strict';
-// The formatting of a copied text in a few marks the model can keep: **bold**, *slanted*, links and
-// lists. ../markup.js turns them back. Everything else about how it looks is left to the program.
+// The formatting of a copied text in a few marks the model can keep: **bold**, *slanted*, underlined, struck
+// out, links, lists and tables. ../markup.js turns them back. Everything else about how it looks is left to the program.
 
 const ENTITY = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const decode = (s) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, d, x, name) => {
@@ -12,7 +12,7 @@ const BLOCKS = /^(?:p|div|h[1-6]|blockquote|pre|tr|section|article|table)$/;
 
 /**
  * @param html as a program puts it on the clipboard
- * @returns { text, marked, font } with the marks in `text`; `marked` when there are any, `font` the style it begins in; or null
+ * @returns { text, marked, font, pictures: how many are in it } with the marks in `text`; `marked` when there are any, `font` the style it begins in; or null
  */
 function toMarks(html) {
   let s = String(html || '');
@@ -20,7 +20,7 @@ function toMarks(html) {
   s = cut ? cut[1] : /<body[^>]*>([^]*)<\/body>/i.exec(s)?.[1] ?? s;
   s = s.replace(/<!\[if !supportLists\]>[^]*?<!\[endif\]>/gi, '<x-item>').replace(/<!--[^]*?-->/g, '').replace(/<(style|script|head|title)\b[^]*?<\/\1>/gi, '').replace(/<!\[[^>]*>/g, '').replace(/<\/?o:p>/gi, '');
   const open = []; // tags that are open, each with what it adds
-  let out = '', marked = false, font = '', at = 0, inPre = 0;
+  let out = '', marked = false, font = '', at = 0, inPre = 0, pictures = 0, row = null;
   const line = () => out && !/\n$/.test(out) && (out = `${out.replace(/ +$/, '')}\n`);
   /** The marks go right around the words, never around a space. */
   const wrap = (from, before, after) => {
@@ -41,7 +41,11 @@ function toMarks(html) {
     words(s.slice(at, m.index));
     at = tag.lastIndex;
     const name = m[2].toLowerCase(), closing = !!m[1];
-    if (name === 'br') out += '\n';
+    if (name === 'img') {
+      const alt = decode(/\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[3])?.slice(1).find(Boolean) || '');
+      if (/^\p{Extended_Pictographic}/u.test(alt) && alt.length < 12) out += alt; // chats show their smileys as pictures
+      else if (!/\b(?:width|height)\s*=\s*["']?[01]["'\s>]/i.test(m[3])) pictures++;
+    } else if (name === 'br') out += '\n';
     else if (name === 'x-item') (line(), (out += '- '), (marked = true));
     else if (/^(?:img|hr|meta|link|input|col|wbr)$/.test(name) || /\/\s*$/.test(m[3])) continue;
     else if (!closing) {
@@ -50,6 +54,11 @@ function toMarks(html) {
       const weight = /font-weight\s*:\s*(\w+)/i.exec(style)?.[1];
       o.bold = weight ? /^(?:bold|bolder|[6-9]00)$/i.test(weight) : /^(?:b|strong)$/.test(name);
       o.slanted = /font-style\s*:\s*normal/i.test(style) ? false : /^(?:i|em)$/.test(name) || /font-style\s*:\s*italic/i.test(style);
+      const line2 = /text-decoration(?:-line)?\s*:\s*([^;]+)/i.exec(style)?.[1] || '';
+      o.under = name === 'u' || (/underline/i.test(line2) && name !== 'a' && !open.some((x) => x.name === 'a'));
+      o.struck = /^(?:s|strike|del)$/.test(name) || /line-through/i.test(line2);
+      if (open.some((x) => x.under)) o.under = false;
+      if (open.some((x) => x.struck)) o.struck = false;
       if (open.some((x) => x.bold)) o.bold = false;
       if (open.some((x) => x.slanted)) o.slanted = false;
       if (name === 'a') o.href = decode(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[3])?.slice(1).find(Boolean) || '');
@@ -62,7 +71,8 @@ function toMarks(html) {
         marked = true;
       } else if (BLOCKS.test(name) && !open.some((x) => x.name === 'li' && x.from === out.length)) !/(?:^|\n)\s*(?:-|\d+\.) $/.test(out) && line();
       if (/^h[1-6]$/.test(name)) ((out += `${'#'.repeat(Number(name[1]))} `), (marked = true));
-      if (name === 'td' || name === 'th') /\n$|^$/.test(out) || (out += '\t');
+      if (name === 'tr') row = { cells: [], from: out.length, head: true };
+      if (name === 'td' && row) row.head = false;
       o.from = out.length;
       open.push(o);
     } else {
@@ -70,16 +80,27 @@ function toMarks(html) {
       if (i < 0) continue;
       for (const o of open.splice(i).reverse()) {
         if (o.name === 'pre') inPre--;
+        if (o.under) wrap(o.from, '<u>', '</u>');
+        if (o.struck) wrap(o.from, '~~', '~~');
         if (o.slanted) wrap(o.from, '*', '*');
         if (o.bold) wrap(o.from, '**', '**');
         if (o.href && /^(?:https?:|mailto:)[^\s)]+$/i.test(o.href)) wrap(o.from, '[', `](${o.href})`);
+        if ((o.name === 'td' || o.name === 'th') && row) {
+          row.cells.push(out.slice(o.from).trim().replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/'));
+          out = out.slice(0, row.from);
+        }
+        if (o.name === 'tr' && row) {
+          out = `${out.slice(0, row.from)}| ${row.cells.join(' | ')} |\n${row.head && row.cells.length > 1 ? `|${' --- |'.repeat(row.cells.length)}\n` : ''}`;
+          marked = true;
+          row = null;
+        }
         if (BLOCKS.test(o.name) || o.name === 'li' || /^(?:ul|ol)$/.test(o.name)) line();
       }
     }
   }
   words(s.slice(at));
   if (!font) font = pickFont(/p\.MsoNormal[^{]*\{([^}]*)\}/i.exec(whole)?.[1] || '');
-  return { text: out.replace(/[ \t]+\n/g, '\n').replace(/^\n+|\n+$/g, ''), marked, font };
+  return { text: out.replace(/[ \t]+\n/g, '\n').replace(/^\n+|\n+$/g, ''), marked, font, pictures };
 }
 
 /** Font, size and colour alone, and nothing that could be more than that. */
@@ -95,6 +116,6 @@ function pickFont(style) {
 /** The letters alone, to see whether two texts say the same. */
 const squash = (s) => String(s || '').replace(/[\s\u200b\ufeff\ufffc]+/g, '');
 /** A text without its marks. */
-const unmarked = (s) => s.replace(/\[([^\]]+)\]\((?:https?:|mailto:)[^)]+\)/g, '$1').replace(/\*\*(?=\S)(.+?)\*\*/g, '$1').replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1$2').replace(/^#{1,6} /gm, '');
+const unmarked = (s) => s.replace(/<\/?u>|~~/g, '').replace(/^\|(?: ?-{3,} ?\|)+\n?/gm, '').replace(/^\| (.*) \|$/gm, (_, c) => c.replace(/ \| /g, '\t')).replace(/\[([^\]]+)\]\((?:https?:|mailto:)[^)]+\)/g, '$1').replace(/\*\*(?=\S)(.+?)\*\*/g, '$1').replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1$2').replace(/^#{1,6} /gm, '');
 
 module.exports = { toMarks, squash, unmarked };

@@ -150,6 +150,8 @@ class Lane {
     const { talk } = this, { words } = core(s.text);
     if (words.length > MOST_CHANGED) return { answer: 'That’s too much for one go. Select a part of it, up to about twenty pages.' };
     const rich = !!s.rich && !['upper', 'lower', 'title'].includes(w.local) && !!(s.marks || w.shape);
+    const pictures = s.pictures > 0 && s.editable !== false; // they would be gone, so that is for them to decide
+    if (pictures) s.editable = null;
     if (s.editable) await this.allowed(s);
     if (signal.aborted) return true;
     talk.emit('caption', { kind: 'clear' });
@@ -166,7 +168,7 @@ class Lane {
       return { answer: w.fix ? 'I found no mistakes, so I left it.' : 'It’s fine the way it is, so I left it.', known: 'The selected text needed no change.' };
     }
     await soon(before);
-    const last = { s, old: s.text, source, rich, out, w, versions: [out], demands: w.demands, changes: made.changes, bad: made.bad, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
+    const last = { s, old: s.text, source, rich, out, w, versions: [out], demands: w.demands, changes: made.changes, bad: made.bad, pictures, wishes: [w.wish], done: w.done, to: w.to, before, request: talk.request };
     return this.land(last, signal);
   }
 
@@ -186,6 +188,7 @@ class Lane {
     if (!landed) {
       if (signal?.aborted) return true;
       this.openCard({ title: nameOf(last), text: last.out, replace: s.editable !== false && !!put });
+      if (last.pictures && !last.wrote) return { answer: 'There’s a picture in that part, which I would take away. Here’s the new text to copy.', known: 'The new version of the text is in a card on the screen, not in the document.' };
       return { answer: s.editable !== true && !last.wrote ? `Here it is.${short(last)}` : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
     }
     this.landed(last);
@@ -388,7 +391,8 @@ class Lane {
   }
 
   // ------------------------------------------------------------------------ the card ---
-  openCard(about) {
+  openCard({ ...about }) {
+    about.text = about.text.replace(/<\/?u>|~~/g, '');
     this.shown = { request: this.talk.request, at: Date.now() };
     this.card.show(about);
   }
