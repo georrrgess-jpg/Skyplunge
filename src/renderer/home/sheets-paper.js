@@ -41,7 +41,7 @@ export function paper(sheet, { doc = document, draw = () => null, key = false, w
       case 'gaps': return bank(q.bank);
       case 'match': return el('div', 'match', el('ul', '', ...q.left.map((l, i) => el('li', '', el('span', '', ...line(l)), Number.isInteger(a?.[i]) ? el('b', 'ink', LETTERS[q.mix.indexOf(a[i])]) : el('b', 'box', '')))), el('ul', '', ...q.mix.map((n, i) => el('li', '', el('b', '', LETTERS[i]), el('span', '', ...line(q.pairs[n]))))));
       case 'order': return el('ul', 'sort', ...q.mix.map((n) => el('li', '', el('b', 'box', ink(a ? a.indexOf(n) + 1 : '')), el('span', '', ...line(q.items[n])))));
-      case 'number': return [el('div', `room r${q.room || 2}`), el('p', 'answer', 'Answer ', el('span', 'blank w4', ink(a)), q.unit ? [' ', ...line(q.unit)] : '')];
+      case 'number': return [a ? null : el('div', `room r${q.room || 2}`), el('p', 'answer', 'Answer ', el('span', 'blank w4', ink(a)), q.unit && !/[a-z°%]/i.test(a || '') ? [' ', ...line(q.unit)] : '')];
       case 'solve': return [a?.work ? el('div', 'written', a.work) : el('div', `room squared r${q.room || 4}`), el('p', 'answer', 'Answer ', el('span', 'blank w5', ink(a?.final)))];
       case 'table': {
         let n = 0;

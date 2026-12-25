@@ -125,6 +125,7 @@ async function go(name, part, { to = null } = {}) {
   if (!page) return;
   names(false);
   if (page.panel) return void ask('start', 'tasks', part).catch((e) => ui.toast(e.message));
+  let early = null, placed = false; // what a page has open at once, until the page itself has its place on the way
   const mine = ++asked, ears = [], own = name === 'settings', el = ui.h('div', {});
   mark(name);
   let left = null, boned = 0;
@@ -142,7 +143,7 @@ async function go(name, part, { to = null } = {}) {
     else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && detail(name, d) });
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && (placed ? detail(name, d) : (early = d)) });
     }
   } catch (e) {
     console.error(e);
@@ -180,6 +181,8 @@ async function go(name, part, { to = null } = {}) {
     put(el, left, ears);
     if (to !== null) trail.at = to;
     else if (name !== 'welcome') trail.add({ name, key: part?.open });
+    placed = true;
+    if (early) detail(name, early);
     where();
     if (own && typeof part === 'string') light(part);
     // Come from Ctrl K, the page has what was looked for in its own search; and coming back, what was in it.

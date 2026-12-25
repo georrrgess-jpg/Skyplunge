@@ -16,7 +16,7 @@
 .sh-line.plain { justify-content: flex-end; }
 .sh-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sh-set select.input { height: max(34px, var(--hit)); padding-left: 12px; background-color: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
-.sh-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.sh-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sh-from > span { margin-right: 4px; font-size: var(--t-2); color: var(--dust); }
 .sh-notes:empty { display: none; }
 .sh-notes { display: grid; gap: 10px; }
@@ -87,7 +87,9 @@
 .sh-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(252px, 34%, 330px); align-items: start; gap: 20px; margin-top: 20px; }
 .sh-left { position: relative; min-width: 0; }
 .sh-reading { margin-bottom: 16px; padding: 14px 20px; border-radius: var(--r-3); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); }
-.sh-reading summary { font-size: var(--t-3); font-weight: var(--w-2); cursor: pointer; }
+.sh-reading summary { display: flex; align-items: center; gap: 8px; list-style: none; font-size: var(--t-3); font-weight: var(--w-2); cursor: pointer; }
+.sh-reading summary svg { width: 16px; height: 16px; fill: none; stroke: var(--dust); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--d-quick); }
+.sh-reading[open] summary svg { rotate: 90deg; }
 .sh-reading > div { max-height: 300px; margin-top: 10px; overflow: auto; font-size: var(--t-3); line-height: 1.6; }
 .sh-reading p + p { margin-top: 10px; }
 .sh-q { padding: 20px 28px 28px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); }
@@ -112,21 +114,24 @@
 .sh-field textarea.input { height: auto; font-size: var(--t-3); line-height: 1.6; field-sizing: content; }
 .sh-field .input:read-only { background: var(--fill); }
 .sh-two .options { grid-template-columns: 1fr 1fr; }
+.sh-two .option:not(.right, .wrong) > i { display: none; }
+.sh-two .option { padding-left: 18px; }
 .sh-mirror:empty { display: none; }
 .sh-mirror { padding: 0 4px; font-size: var(--t-4); color: var(--dust); }
 .sh-signs { display: flex; flex-wrap: wrap; gap: 4px; }
 .sh-signs button { min-width: max(32px, var(--hit)); height: max(30px, var(--hit)); border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-3); }
 .sh-signs button:hover { background: var(--fill-3); }
 .sh-pad { display: grid; gap: 8px; }
-.sh-work { min-height: 132px; }
-.sh-write { min-height: 230px; }
+.sh-field .sh-work { min-height: 132px; }
+.sh-field .sh-write { min-height: 230px; }
+.sh-two + textarea.input { min-height: 88px; }
 .sh-write + small { justify-self: end; font-size: var(--t-2); color: var(--dust); }
 .sh-final { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; font-weight: var(--w-2); }
 .sh-number { display: flex; align-items: center; gap: 12px; font-size: var(--t-4); }
 .sh-number .input { width: 220px; }
 .sh-gapped { font-size: var(--t-4); line-height: 2.5; }
 .sh-gap { display: inline-block; height: max(36px, var(--hit)); padding: 0 10px; font-size: inherit; text-align: center; vertical-align: middle; }
-.sh-gapped .sh-gap { margin: 0 4px; }
+.sh-gapped .sh-gap { margin: 0 1px 0 2px; }
 .sh-gap.right { box-shadow: inset 0 0 0 1.5px var(--mint); color: var(--mint); }
 .sh-gap.wrong { box-shadow: inset 0 0 0 1.5px var(--coral); color: var(--coral); }
 .sh-bank { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -160,6 +165,7 @@
 .sh-sort b { min-width: 14px; font-variant-numeric: tabular-nums; color: var(--area); }
 .sh-sort span { flex: 1; min-width: 0; }
 .sh-sort div { display: flex; }
+.sh-sort .icon-btn:last-child svg { rotate: 180deg; }
 .sh-sort li:first-child .icon-btn:first-child, .sh-sort li:last-child .icon-btn:last-child { visibility: hidden; }
 .sh-sort .right { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--mint) 60%, transparent); }
 .sh-sort .wrong { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--coral) 60%, transparent); }
@@ -258,7 +264,6 @@
   .sh-tool { background: var(--ink-2); }
   .sh-tool + .sh-tool { border-top: 0; }
   .sh-tool:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .sh-from { margin-left: 0; }
 }
 @container (max-width: 560px) {
   .sh-q { padding: 16px 18px 20px; }

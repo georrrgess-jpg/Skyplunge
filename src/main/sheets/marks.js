@@ -152,11 +152,12 @@ async function read(once, list, { signal, texts = [] } = {}) {
   return out;
 }
 
-/** The score of a sheet, by its topics. @param list [{ q, mark }] */
+/** The score of a sheet, by its topics. What is not judged yet does not count either way. @param list [{ q, mark }] */
 function sum(list) {
   const topics = new Map();
   let got = 0, of = 0;
   for (const { q, mark } of list) {
+    if (mark?.state === 'open') continue;
     const t = topics.get(q.topic) || { topic: q.topic, got: 0, of: 0 }, n = mark?.got || 0;
     (t.got += n), (t.of += q.points), (got += n), (of += q.points);
     topics.set(q.topic, t);

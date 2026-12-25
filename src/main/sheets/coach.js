@@ -307,7 +307,7 @@ class Coach extends EventEmitter {
     sheet.scores.push({ at: sheet.done, part: s.part });
     sheet.scores = sheet.scores.slice(-20);
     this.changed();
-    return { text: [`You have ${s.got} of ${many(s.of, 'point')}.`, left && `${many(left, 'answer')} I could not judge${trouble ? `: ${end(trouble)}` : '.'} Say yourself how ${left === 1 ? 'it was' : 'they were'}.`, !left && s.topics[0]?.part < 0.7 && `Practise ${s.topics[0].topic} next.`].filter(Boolean).join(' '), kind: 'over' };
+    return { text: [s.of && `You have ${s.got} of ${many(s.of, 'point')}${left ? ' so far' : ''}.`, left && `${many(left, 'answer')} I could not judge${trouble ? `: ${end(trouble)}` : '.'} Say yourself how ${left === 1 ? 'it was' : 'they were'}.`, !left && s.topics[0]?.part < 0.7 && `Practise ${s.topics[0].topic} next.`].filter(Boolean).join(' '), kind: 'over' };
   }
   left(sheet = this.sheet) {
     return sheet.questions.filter((q) => sheet.work[q.id]?.mark?.state === 'open').length;

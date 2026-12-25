@@ -281,7 +281,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
       case 'order': {
         const list = Array.isArray(a) && a.length === q.items.length ? [...a] : [...q.mix], move = (i, by) => { const to = i + by; if (to < 0 || to >= list.length) return; [list[i], list[to]] = [list[to], list[i]]; again(list); setTimeout(() => page.querySelectorAll('.sh-sort li')[to]?.querySelectorAll('button')[by < 0 ? 0 : 1]?.focus()); };
         const box = h('ol', { class: 'sh-sort' }, ...list.map((n, i) => {
-          const li = h('li', { class: off ? verdict(parts?.[i]).trim() : '', draggable: off ? null : 'true' }, h('b', {}, String(i + 1)), h('span', {}, ...rich(q.items[n])), off ? null : h('div', {}, icon('up', `Move up: ${q.items[n]}`, () => move(i, -1)), icon('chevron', `Move down: ${q.items[n]}`, () => move(i, 1))));
+          const li = h('li', { class: off ? verdict(parts?.[i]).trim() : '', draggable: off ? null : 'true' }, h('b', {}, String(i + 1)), h('span', {}, ...rich(q.items[n])), off ? null : h('div', {}, icon('up', `Move up: ${q.items[n]}`, () => move(i, -1)), icon('up', `Move down: ${q.items[n]}`, () => move(i, 1))));
           li.addEventListener('dragstart', (e) => (e.dataTransfer.setData('text/plain', String(i)), (e.dataTransfer.effectAllowed = 'move'), li.classList.add('held')));
           li.addEventListener('dragend', () => li.classList.remove('held'));
           li.addEventListener('dragover', (e) => (e.preventDefault(), li.classList.add('into')));
@@ -335,11 +335,11 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const mark = m && h('div', { class: `sh-mark ${m.state}`, role: 'status' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, sign({ right: 'check', almost: 'forward', open: 'eye' }[m.state] || 'close')), h('div', {}, h('b', {}, { right: 'Right', almost: 'Almost', wrong: 'Not yet', blank: 'Left empty', open: 'Your call' }[m.state], h('small', {}, `${half(m.got)} of ${half(m.of)}`)), m.remark && (s.done || m.state === 'open') && h('p', {}, ...rich(m.remark)), m.where && s.done && h('p', {}, 'Here: ', h('q', {}, m.where))),
       m.state === 'open' ? ui.acts({ other: [button('No', () => claim(q, 'no')), button('Half', () => claim(q, 'half')), button('Yes', () => claim(q, 'yes'))] }) : m.state !== 'right' && m.state !== 'blank' && button('I was right', () => claim(q, 'yes'), 'quiet'));
     const solved = q.key && (s.done || q.work.seen || m?.state === 'right') && m?.state !== 'open' && !['choice', 'many', 'order'].includes(q.type) && h('div', { class: 'sh-key' }, h('b', {}, q.unsure ? 'What I worked out' : 'The answer'), ...(q.type === 'match' ? [h('ul', {}, ...q.left.map((l, n) => h('li', {}, ...rich(`${l}: **${q.pairs[n]}**`))))] : prose(q.key)), q.because && h('p', {}, ...rich(q.because)), q.unsure && h('small', {}, 'I could not check this one, so compare it with your class.'));
-    const last = i === s.questions.length - 1, nav = h('div', { class: 'sh-nav' }, signed('back', button('Back', () => step(-1), 'quiet')), h('span', {}), s.help && !s.done && !off ? button('Check', () => act('check'), m ? '' : 'main') : null,
-      s.done ? (last ? button('Results', () => ((mode = 'result'), draw()), 'main') : button('Next', () => step(1), 'main')) : last ? button(state.making?.id === s.id ? 'More is coming' : 'Hand it in', () => finish(), 'main') : button('Next', () => step(1), off || !s.help || m ? 'main' : ''));
+    const last = i === s.questions.length - 1, nav = h('div', { class: 'sh-nav' }, signed('back', button('Back', () => step(-1), 'quiet')), h('span', {}), s.help && !s.done && !off && m?.state !== 'right' ? button('Check', () => act('check'), m ? '' : 'main') : null,
+      s.done ? (last ? button('Results', () => ((mode = 'result'), draw()), 'main') : button('Next', () => step(1), 'main')) : last ? button(state.making?.id === s.id ? 'More is coming' : 'Hand it in', () => finish(), off || !s.help || m ? 'main' : '') : button('Next', () => step(1), off || !s.help || m ? 'main' : ''));
     nav.children[0].disabled = i === 0;
     if (last && state.making?.id === s.id) [...nav.children].at(-1).disabled = true;
-    left.replaceChildren(...[reading && h('details', { class: 'sh-reading', open: 'open' }, h('summary', {}, reading.title || 'Read this first'), h('div', {}, ...prose(reading.text))),
+    left.replaceChildren(...[reading && h('details', { class: 'sh-reading', open: 'open' }, h('summary', {}, sign('chevron'), reading.title || 'Read this first'), h('div', {}, ...prose(reading.text))),
       h('section', { class: `sh-q${fresh ? ' fresh' : ''}`, 'aria-label': `Question ${i + 1} of ${s.questions.length}` }, head, q.type === 'gaps' ? h('h2', {}, 'Fill the gaps') : h('h2', { class: String(q.q).length > 220 ? 'long' : '' }, ...prose(q.q)), q.note && h('p', { class: 'note' }, q.note), q.unseen && h('p', { class: 'note' }, 'There was a drawing with it that I could not see. Keep your sheet beside you.'), drawing, h('div', { class: 'sh-field' }, ...(q.type === 'gaps' ? gapped(q, off) : field(q, off))), mark, solved, s.done && q.mistake && h('p', { class: 'sh-mistake' }, h('b', {}, 'Common mistake: '), ...rich(q.mistake))), nav].filter(Boolean));
     if (active && !fresh) [...left.querySelectorAll('input, textarea')].find((x) => x.getAttribute('aria-label') === active)?.focus({ preventScroll: true });
     if (fresh) ui.tell(`Question ${i + 1} of ${s.questions.length}`);
@@ -384,13 +384,13 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const quiet = !s.help && !s.done, newer = w.said.length && shownFor !== `${q.id}${w.said.length}`;
     shownFor = `${q.id}${w.said.length}`;
     const tool = (name, text, what, off = false, why = '') => { const b = signed(name, h('button', { class: 'sh-tool', onclick: () => act(what), title: why || null }, h('span', {}, text))); b.disabled = off || !!asking; return b; };
-    const left = q.hints - w.hints, seen = w.steps > q.steps, typedIn = !empty(q);
+    const solved = w.mark?.state === 'right', left = q.hints - w.hints, seen = w.steps > q.steps, typedIn = !empty(q);
     const tools = quiet ? [] : [
-      !s.done && left > 0 && tool('bulb', w.hints ? 'Another hint' : 'Give me a hint', 'hint'), !seen && tool('next', w.steps ? 'Show me the next step' : 'Show me the first step', 'step'), !s.done && tool('hand', 'I’m stuck', 'stuck', false, typedIn ? 'I look at what you have so far' : ''),
+      !s.done && !solved && left > 0 && tool('bulb', w.hints ? 'Another hint' : 'Give me a hint', 'hint'), !seen && tool('next', w.steps ? 'Show me the next step' : 'Show me the first step', 'step'), !s.done && !solved && tool('hand', 'I’m stuck', 'stuck', false, typedIn ? 'I look at what you have so far' : ''),
       tool('brush', 'Explain it on the board', 'board', !state.hasKey), tool('copy', 'A similar one', 'similar', !state.hasKey || !s.more),
     ].filter(Boolean);
     const words = w.said.slice(-6).map((x, i, all) => {
-      const c = coach(x.kind, x.text, { ...(x.title && { title: x.title }), more: [x.where && h('p', { class: 'sh-where' }, h('q', {}, x.where))] });
+      const c = coach(x.title === 'Almost' ? 'step' : x.kind, x.text, { ...(x.title && { title: x.title }), more: [x.where && h('p', { class: 'sh-where' }, h('q', {}, x.where))] });
       if (x.you) c.querySelector?.('b')?.replaceChildren(x.you);
       if (newer && i === all.length - 1) c.classList.add('fresh');
       return c;
@@ -403,7 +403,8 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
       ...(quiet ? [] : [h('div', { class: 'sh-tools' }, ...tools), state.hasKey ? h('div', { class: 'sh-ask' }, asks, icon('send', 'Ask', ask)) : null]).filter(Boolean));
     if (newer) {
       ui.tell(w.said.at(-1).text);
-      right.querySelector?.('.sh-said')?.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+      const last = right.querySelector('.sh-said')?.lastElementChild, seen = () => last?.scrollIntoView?.({ block: 'nearest' });
+      setTimeout(seen, last?.isConnected ? 0 : 300); // the page may not have its place yet
     }
   }
 
@@ -460,8 +461,8 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const next = weak[0]?.topic, off = !state.hasKey || !!state.making;
     const could = (b, no) => ((b.disabled = no), b);
     return h('div', { class: 'sh-result' },
-      h('section', { class: `sh-over hue-${s.hue}` }, dial(sum.part, h('b', {}, `${Math.round(sum.part * 100)}%`), `${Math.round(sum.part * 100)} percent`),
-        h('div', { class: 'grow' }, h('h2', {}, praise(sum.part)), h('p', {}, s.open ? `${many(s.open, 'answer')} I could not judge. Look at ${s.open === 1 ? 'it' : 'them'} below and say how it was.` : next && next !== 'General' ? `Practise ${next} next. ${wrong > 1 ? `${wrong} questions are worth another look.` : ''}` : wrong ? `${many(wrong, 'question')} ${wrong === 1 ? 'is' : 'are'} worth another look.` : 'Every answer is right. A harder one would be the next step.'),
+      h('section', { class: `sh-over hue-${s.hue}` }, dial(sum.part, h('b', {}, sum.of ? `${Math.round(sum.part * 100)}%` : '?'), `${Math.round(sum.part * 100)} percent`),
+        h('div', { class: 'grow' }, h('h2', {}, sum.of ? praise(sum.part) : 'Say how it was.'), h('p', {}, s.open ? `${many(s.open, 'answer')} I could not judge. Look at ${s.open === 1 ? 'it' : 'them'} below and say how it was.` : next && next !== 'General' ? `Practise “${next}” next. ${wrong > 1 ? `${wrong} questions are worth another look.` : ''}` : wrong ? `${many(wrong, 'question')} ${wrong === 1 ? 'is' : 'are'} worth another look.` : 'Every answer is right. A harder one would be the next step.'),
           stats(stat(`${half(sum.got)} / ${half(sum.of)}`, 'points'), stat(minutes(s.spent), minutes(s.spent) === 1 ? 'minute' : 'minutes'), before !== null && stat(`${sum.part >= before ? '+' : ''}${Math.round((sum.part - before) * 100)}`, 'since last time', sum.part >= before ? 'good' : '')))),
       h('div', { class: 'sh-next' }, wrong ? could(signed('spark', button('A new sheet of what I missed', () => attempt(() => call('more', { id: s.id, how: 'missed' })), 'main')), off) : could(signed('spark', button('A harder one', () => attempt(() => call('more', { id: s.id, how: 'harder' })), 'main')), off),
         s.cards ? signed('cards', button(`Make ${many(s.cards, 'card')} of it`, () => attempt(async () => { const { n, name } = await call('cards'); ui.toast(n ? `${many(n, 'card')} in “${name}”.` : 'They are in your cards already.', ['Open', () => go('study')]); }))) : null, signed('undo', button('Try it again', () => ((mode = 'one'), typed.clear(), show(() => call('again', s.id)))))),
@@ -472,7 +473,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
         return h('div', { class: 'sh-item' }, said, m?.state === 'open' ? ui.acts({ other: [button('No', () => claim(q, 'no')), button('Half', () => claim(q, 'half')), button('Yes', () => claim(q, 'yes'))] }) : null);
       }))));
   }
-  const short = (t) => { const s = String(t).split(/\n\s*\n/)[0]; return s.length > 110 && !/\$/.test(s) ? `${s.slice(0, 105)} …` : s; };
+  const short = (t) => { const s = String(t).split(/\n\s*\n/)[0]; return s.length > 110 && !/\$/.test(s) ? `${s.slice(0, 105).replace(/\s+\S*$/, '')} …` : s; };
 
   function drawOpen() {
     const s = state.open;
