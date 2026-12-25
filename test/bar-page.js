@@ -75,7 +75,7 @@ async function open(t) {
   Object.assign(globalThis, {
     document: doc, window: { devicePixelRatio: 1 }, innerWidth: 620, innerHeight: 560, matchMedia: () => ({ matches: true }), speechSynthesis: { cancel() {} },
     OffscreenCanvas: class extends El { constructor() { super('canvas'); } }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
-    addEventListener: (type, f) => type === 'keydown' && onKey.push(f),
+    addEventListener: (type, f) => (type === 'keydown' ? onKey.push(f) : (own.on ||= {}, (own.on[type] ||= []).push(f))),
     bobApi: { on: (ch, f) => (heard[ch] = f), send: (ch, data) => (ch === 'island:shows' ? (own.last = data) : sent.push(data === undefined ? [ch] : [ch, data])) },
     setTimeout: (f, ms = 0) => (timers.push({ f, at: now + ms, id: ++ids }), ids), clearTimeout: (id) => (timers = timers.filter((x) => x.id !== id)),
   });
@@ -84,6 +84,7 @@ async function open(t) {
     Object.assign(globalThis, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout });
     Object.defineProperty(globalThis, 'performance', { value: real.performance, configurable: true, writable: true });
   });
+  own.on = {};
   await import(`${pathToFileURL(at('island.js'))}?page=${++pages}`);
   await Promise.resolve();
 
@@ -147,6 +148,7 @@ async function open(t) {
   };
   return {
     byId, wait, down, up, type, tell, mouse, text: byId.text,
+    fire: (type, target) => (own.on[type] || []).forEach((f) => f({ target, type })),
     get answers() { return sent.filter(([ch]) => ch === 'island:answer').map(([, a]) => a); },
     get messages() { return sent.filter(([ch]) => ch === 'island:submit').map(([, a]) => a); },
     sent, own, shown: (id) => byId[id].shown, words: (id) => byId[id].textContent, press: (el) => click(el, 1),

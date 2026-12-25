@@ -159,7 +159,7 @@ function noteEnds() {
 }
 // A row that is redrawn between press and release loses the click, and a job under way is told of again and again. So the list waits for the release.
 let pressed = false, owed = false;
-$('jobList').addEventListener('pointerdown', () => (pressed = true));
+addEventListener('pointerdown', (e) => (pressed = !!e.target?.closest?.('#jobList')));
 for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => pressed && setTimeout(() => {
   pressed = false;
   if (owed) renderJobs(), render();

@@ -123,6 +123,7 @@ module.exports = (ctx) => {
           if (!o.up || o.win.isDestroyed()) return;
           o.win.showInactive();
           o.win.setAlwaysOnTop(true, 'screen-saver', 0);
+          ctx.windows?.().island?.moveTop?.();
         };
         o.ready ? show() : o.wait.push(show);
       } else if (!items.length && o.up) {
@@ -178,6 +179,7 @@ module.exports = (ctx) => {
       tell(o, 'typed');
     }
     o.win.setAlwaysOnTop(true, 'screen-saver', 0); // changing focusability can drop this
+    ctx.windows?.().island?.moveTop?.(); // his bar stays in front
   }
   input.on('glide', () => each((o) => !o.held && reach(o, false)));
 

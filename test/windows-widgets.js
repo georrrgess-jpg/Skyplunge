@@ -148,13 +148,12 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     await goBar('#bar');
     await goBar('#jobList li:last-child .title');
     check('he knows which job the mouse is on', await until(() => /Worksheet/.test(parts.own.pointed())), parts.own.pointed());
-    await onBar(`window.seen = []; for (const e of ['pointerdown', 'pointerup', 'click', 'blur']) addEventListener(e, (v) => seen.push(e + ' ' + (v.target.className?.baseVal ?? v.target.className ?? '') + ' ' + v.target.tagName), true)`);
     await goBar('#jobList li:last-child .icon-btn');
     await goBar('#jobList li:last-child .icon-btn'); // aimed once more, for the list may have grown meanwhile
-    const c = backend.cursor(), above = backend.windowAt(c.x, c.y), hwnd = (w) => { const b = w.getNativeWindowHandle(); return b.length === 8 ? Number(b.readBigUInt64LE()) : b.readUInt32LE(); };
-    console.log('INFO  under the mouse', JSON.stringify({ over: String(above), title: backend.titleOf(above), island: hwnd(isle), widgets: hwnd(win), styles: backend.styles?.(above), all: require('electron').BrowserWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => [hwnd(w), w.getTitle(), Object.values(w.getBounds()).join()]), cards: await page(`[...document.querySelectorAll('.w')].map((e) => { const r = e.getBoundingClientRect(); return [e.getAttribute('aria-label'), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(); })`), hovering: await onBar('document.body.className') }));
+    const c = backend.cursor(), above = backend.titleOf(backend.windowAt(c.x, c.y));
+    check('no card of his lies over his bar', above === 'Bob', above);
     await click();
-    check('its cross takes a finished job off the bar', await until(async () => !(await rowsOf()).includes('Worksheet')), JSON.stringify([await rowsOf(), await onBar('seen'), await onBar(`(() => { const r = document.querySelector('#jobList li:last-child .icon-btn')?.getBoundingClientRect(); return r && [r.x, r.y, r.width]; })()`), isle.getBounds(), backend.cursor?.(), input.bobMovedLast]));
+    check('its cross takes a finished job off the bar', await until(async () => !(await rowsOf()).includes('Worksheet')), (await rowsOf()).join());
     talk.emit('jobs', { items: [{ id: 'pretend-3', title: 'Laptops', state: 'background', kind: 'web' }] });
     await sleep(300);
     check('...one that goes on stands there', (await rowsOf()).join() === 'Laptops', (await rowsOf()).join());

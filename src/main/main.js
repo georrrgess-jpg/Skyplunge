@@ -184,6 +184,7 @@ function trackPointer() {
     hovering = next;
     island.setIgnoreMouseEvents(!next);
     if (next) offerIdeas();
+    if (next) island.moveTop(); // a card that was typed in, or came later, may lie over it and would take the click
     send(island, 'hover', next);
   }
   if (talk.active) {

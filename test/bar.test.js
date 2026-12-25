@@ -271,6 +271,14 @@ test('a job that is over leaves the bar, and the cross takes off any of them at 
   assert.deepEqual(p.sent.filter(([c]) => c === 'island:dropjob').at(-1), ['island:dropjob', 3]);
   p.tell('jobs', { items });
   assert.deepEqual(rows(), ['Paper'], 'and does not come back');
+  // Told of again between press and release: the row under the mouse stays the same one, or the click is lost.
+  const row = p.byId.jobList.kids[0], within = { closest: (sel) => (sel === '#jobList' ? p.byId.jobList : null) };
+  p.fire('pointerdown', within);
+  p.tell('jobs', { items: [{ ...items[1], detail: 'Reading' }] });
+  assert.equal(p.byId.jobList.kids[0], row);
+  p.fire('pointerup', within);
+  p.wait(10);
+  assert.notEqual(p.byId.jobList.kids[0], row, 'and then it is up to date');
   p.press(cross(0));
   assert.deepEqual([rows(), p.shown('jobs')], [[], false]);
   assert.deepEqual(p.own.last.jobs, [], 'Bob knows what stands there');
