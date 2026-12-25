@@ -37,6 +37,12 @@ test('in the grid a number goes closer, and a click is said by itself', () => {
   assert.strictEqual(acts('back', GRID), 'out');
   assert.strictEqual(acts('mark', GRID), 'mark');
   assert.strictEqual(acts('drop', GRID), 'drop');
+  // The words Voice Access takes: "mark 5" picks up in that square, and "cancel" may name what it puts away.
+  assert.deepStrictEqual(parse('mark 5', GRID), { act: 'mark', n: 5 });
+  assert.strictEqual(parse('mark 12', GRID), null);
+  for (const s of ['cancel grid', 'cancel the grid', 'dismiss the grid']) assert.strictEqual(acts(s, GRID), 'hide', s);
+  for (const s of ['cancel numbers', 'cancel the numbers', 'dismiss numbers']) assert.strictEqual(acts(s, SOME), 'hide', s);
+  assert.strictEqual(parse('cancel numbers', NONE), null);
   const box = { x: 0, y: 0, w: 900, h: 900 };
   assert.deepStrictEqual(part(box, 5), { x: 300, y: 300, w: 300, h: 300 });
   assert.deepStrictEqual(middle(part(part(box, 9), 1)), { x: 650, y: 650 });
@@ -119,6 +125,15 @@ test('a window that says nothing about itself gets the grid', async (t) => {
   await b.route('5');
   await b.route('click');
   assert.deepStrictEqual(b.done.at(-1).slice(0, 3), ['click', 320, 180]); // the middle of the middle of the first part
+});
+
+test('"mark 1" picks it up in that square, and "drop" lets it go where the grid stands then', async (t) => {
+  const b = await bench(t, []);
+  await b.route('show numbers');
+  assert.match((await b.route('mark 1')).said, /Marked/);
+  await b.route('9');
+  await b.route('drop');
+  assert.deepStrictEqual(b.done.at(-1), ['drag', 320, 180, 1600, 900]);
 });
 
 test('a number that is not there presses nothing and says how many there are', async (t) => {
