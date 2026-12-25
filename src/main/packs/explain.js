@@ -109,6 +109,8 @@ const explain = {
 module.exports = {
   order: 42,
   when: /\b(?:explain|walk me through|visuali[sz]e|how (?:do|does|did|is|are) (?!you\b|i\b|we\b).{2,60} (?:works?|made|done|run|happen|function)|what happens (?:when|if|in)|step by step|go deeper|show me how|teach me|how (?:do|can|would) (?:i|we)|how to|(?:in|of|for|with|about|after) the explanation)\b/i,
+  // What is plainly about the world, and not about something of theirs or in front of them.
+  noScreen: /^(?:(?:can|could|would) you (?:please )?|please )?explain(?: to me)? (?:how|why) (?!.*\b(?:i|we|my|our|error|warning|message|file|chart|formula|code|script|function|button|setting|menu|cell|column|page|tab)\b).{3,70}\b(?:works?|happens?|forms?|fly|flies|floats?|moves?|grows?)\b(?: step by step| in detail| simply| please)?[.?!]?$/i,
   section: `# Explaining, animated and spoken
 explain TITLE @WORLD
 | # Scene title
