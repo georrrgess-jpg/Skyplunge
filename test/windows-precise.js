@@ -3,6 +3,7 @@
 // show, a button half under a bar, one that moves as the pointer comes, one that hears nothing at first, boxes
 // that lose letters or the cursor, and an Enter that only closes the suggestions.
 const fs = require('fs');
+const { nativeImage } = require('electron');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const raw = require('../src/main/input/win32');
@@ -128,8 +129,18 @@ module.exports = async ({ app, socket, agent, talk, wake, setTyping, input, eyes
       // His text box is open, and the user goes on in another window instead: that one has the keyboard, and keeps it when the box closes.
       setTyping(true);
       await sleep(300);
+      const { island } = windows(), t0 = Date.now(), trace = [], note = (what) => what !== trace.last && trace.push(`${Date.now() - t0}: ${(trace.last = what)}`), was = { focus: input.focusWindow, set: island.setFocusable };
+      input.focusWindow = function (id) {
+        const done = was.focus.call(this, id);
+        return note(`focusWindow ${Number(id) === Number(ledger.id) ? 'the ledger' : id} ${done}, then ${front()}`), done;
+      };
+      island.setFocusable = (on) => (note(`box ${on}, focused ${island.isFocused()}, ${front()}`), was.set.call(island, on), note(`after it ${front()}`));
+      const watching = setInterval(() => note(front()), 4);
       input.focusWindow(ledger.id);
       await sleep(500);
+      clearInterval(watching);
+      Object.assign(input, { focusWindow: was.focus }), (island.setFocusable = was.set);
+      if (Number(raw.foreground()) !== Number(ledger.id)) console.log(`INFO  ${trace.join(' | ')}`);
       check('a window that the user goes to keeps the keyboard while his text box closes', Number(raw.foreground()) === Number(ledger.id), front());
       await bringUp(ledger.id);
       const listed = await until(async () => ((o) => o?.items.filter((r) => r.name === 'Delete').length === 8 && o)(await uia.outline(ledger.id, { patience: 1500 })), 8000);
@@ -194,6 +205,7 @@ module.exports = async ({ app, socket, agent, talk, wake, setTyping, input, eyes
       eyes.look = async function (...a) {
         const now = await look.apply(this, a), b = shot.bounds;
         looks.first ||= now;
+        if (now && Date.now() - t0 > 330 && !looks.seen) looks.seen = eyes.grab().catch(() => null);
         if (now) looks.push(`${Date.now() - t0}: ${dots(looks.first, now, b, { x: 0, y: 0, w: b.width, h: b.height }, 9)} of them ${dots(looks.first, now, b, { x: 750, y: 420, w: 260, h: 160 }, 9)}`);
         return now;
       };
@@ -203,6 +215,7 @@ module.exports = async ({ app, socket, agent, talk, wake, setTyping, input, eyes
       };
       await comes('an old search makes way, and Enter searches though it only closed the suggestions at first', ['press Search', 'type cats\\n'], /search cats /);
       Object.assign(eyes, { look }), Object.assign(input, { combo });
+      if (!/search cats /.test(title())) for (const [name, seen] of [['before', shot], ['meanwhile', await looks.seen], ['after', await eyes.grab()]]) if (seen) console.log(`PICTURE  ${name} ${nativeImage.createFromDataURL(seen.dataUrl).crop({ x: 700, y: 60, width: 324, height: 540 }).toJPEG(55).toString('base64')}`);
       if (!/search cats /.test(title())) console.log(`INFO  ${looks.join(' | ')}; the box says ${JSON.stringify((await uia.focused({ value: true }))?.value)}`);
       await photo('hard');
     }

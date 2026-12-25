@@ -723,11 +723,12 @@ class Agent extends EventEmitter {
    */
   async arrives(batch) {
     const { signal, moves } = batch, over = () => signal.aborted || batch.moves !== moves || !!batch.outcome;
+    const was = batch.since && { title: batch.since.title, look: await batch.since.look };
     let late = false;
     if (batch.awaits && !batch.proof && !batch.opened && this.screen.look && !over()) {
-      late = !(await this.stirs(batch, over, 0, { calm: true })); // a film beside it is no answer
-      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }))) return;
-      if (!over() && (await this.fetches(batch, over))) late = true;
+      late = !(await this.stirs(batch, over, 0, { calm: true }, was)); // a film beside it is no answer
+      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }, was))) return;
+      if (!over() && (await this.fetches(batch, over, false, was?.look || undefined))) late = true;
     }
     // One that stood there before, such as "report.pdf", is really called that.
     const coming = () => {
@@ -762,12 +763,12 @@ class Agent extends EventEmitter {
     return !!before && this.fetches(batch, () => batch.signal.aborted, false, before.seen);
   }
 
-  /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click */
-  async stirs(batch, over, within, how) {
-    const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
+  /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click  @param from how it was just before that, when it is known */
+  async stirs(batch, over, within, how, from = null) {
+    const { shot } = batch, was = from?.look || shot.plain || shot.look, { title } = from || batch; // made the same way as what it is compared with
     if (!was) return true;
     for (;;) {
-      if (this.input.foregroundTitle() !== batch.title) return true;
+      if (this.input.foregroundTitle() !== title) return true;
       const now = await this.glimpse(how).catch(() => null);
       if (over() || !now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return true;
       if (Date.now() - this.actedAt >= within) return false;
@@ -1445,6 +1446,8 @@ class Agent extends EventEmitter {
         batch.awaits = (brings(cmd) || (cmd.op === 'type' && /\n$/.test(cmd.text))) && !writing; // an address or a search, with Enter
         if (!shows(cmd) || typing || (writing && /^save\b/i.test(cmd.label || cmd.names?.[0] || ''))) batch.unseen = true;
         if (cmd.op !== 'scroll') batch.committed = !typing && aftermath.commits(cmd); // a new line in a letter is no order
+        // Much may have happened since the picture that the model saw, so this is what a new page is told from.
+        batch.since = batch.awaits && this.screen.look ? { title: input.foregroundTitle(), look: this.glimpse({ calm: true }).catch(() => null) } : null;
         if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
         this.tried++;
       }

@@ -212,8 +212,29 @@ test('two wishes in one sentence are two, also when somebody here only hears one
   assert.ok(mail.b.captions.includes('25 minutes, starting now.') && mail.out[0].all.includes('agent'));
   // The second half needs the first: one mind does both.
   assert.deepEqual((await said(t, ["what's on my calendar tomorrow and email it to Dana"])).out[0].all, ['agent']);
+  // Nobody is to be reminded of a question.
+  const both = (await said(t, ["remind me at 5 to call Mum and what's 15 percent of 80"])).b.captions.join(' ');
+  assert.match(both, /call Mum/i);
+  assert.match(both, /\b12\b/);
+  assert.doesNotMatch(both, /call Mum and what/i);
+  assert.match((await said(t, ['remind me at 5 to ask Mum how she is and what is for dinner'])).lines[0], /ask Mum how she is and what is for dinner/i);
   // What belongs together stays together.
   for (const [text, line] of [['set a timer for 5 minutes and 30 seconds', /^5 minutes and 30 seconds/], ['remind me at 5 to open the window and close the door', /to open the window and close the door/]]) assert.match((await said(t, [text])).lines[0], line, text);
+});
+
+test('“undo that” right after a drawing takes the drawing away, and leaves the program behind it alone', async (t) => {
+  const { b, lines } = await said(t, []);
+  let wiped = 0;
+  b.talk.on('clear', () => wiped++);
+  b.talk.agent.emit('draw', { op: 'circle', x: 1, y: 1, r: 1, shot: { w: 1, h: 1 } });
+  await b.talk.submit('Undo that.');
+  assert.equal(wiped, 1);
+  assert.ok(!b.log.some((l) => /ctrl.?\+?z/i.test(l)), b.log.join());
+  // Later it is about the program in front again.
+  await b.talk.submit('Undo that.');
+  assert.equal(wiped, 1);
+  assert.ok(b.log.some((l) => /ctrl.?\+?z/i.test(l)), b.log.join());
+  assert.ok(lines);
 });
 
 test('what he is asked about himself is answered from how he is set, not made up', async (t) => {

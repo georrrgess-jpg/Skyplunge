@@ -15,6 +15,7 @@ const ARRIVED_MS = 60, LATE_MS = 800; // how long a box holds still before it is
 const SILENT_MS = 300, AWAY_MS = 200, MOST_MS = 4000; // it shows nothing at all; the cursor is elsewhere; the longest that is waited
 const UNKNOWN_MS = 350; // a page that moves the cursor has none for a moment, which is no reason to look away
 const LISTED_MS = 150; // the letters and the suggestions for them are in the picture by then
+const A_PAGE = 600; // dots of the small copy: that is more than a list
 const SWALLOW_MS = 420; // after so long without any answer an Enter has only closed the suggestions
 
 const bare = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -202,19 +203,26 @@ async function submit(bob, box, want, it, { signal, notes, shot, empty, searches
   }
   const was = await empty, look = async () => Promise.resolve(bob.screen.look()).catch(() => null), title = input.foregroundTitle?.();
   const changed = (a, b) => stirred(a, b, shot.bounds, { except: box });
+  const known = [was]; // all that was there before Enter. A picture may come late, so each of them counts
   let open = was && (await look());
-  if (was && searches) for (const end = Date.now() + LISTED_MS; changed(was, open) < 30 && Date.now() < end; open = await look()) await sleep(30);
+  if (was && searches) for (const end = Date.now() + LISTED_MS; changed(was, open) < 30 && Date.now() < end; open = await look()) known.push(open), await sleep(30);
   await press();
   if (!was || !searches || changed(was, open) < 30) return; // no list of suggestions was there
+  known.push(open);
+  /** So much of it was not there before. A list that has closed leaves nothing new, and neither does a frame that has moved to this box. */
+  const fresh = (now) => {
+    const all = known.filter((k) => k?.length === now.length);
+    return changed(now.map((v, i) => all.reduce((best, k) => (Math.abs(k[i] - v) < Math.abs(best - v) ? k[i] : best), all[0][i])), now);
+  };
   for (const end = Date.now() + SWALLOW_MS; ; await sleep(45)) {
     if (signal.aborted) throw new Aborted();
     if (input.foregroundTitle?.() !== title) return;
     const [seen, has] = await Promise.all([look(), now(bob, signal)]);
-    if (!has || has.type !== EDIT || !covers(box, has) || (typeof has.value === 'string' && bare(has.value) !== bare(want))) return;
-    const to = changed(was, seen);
-    if (to > 6 && changed(open, seen) > 6) return; // something else has come
+    if (!seen || !has || has.type !== EDIT || !covers(box, has) || (typeof has.value === 'string' && bare(has.value) !== bare(want))) return;
+    const more = fresh(seen);
+    if (more > A_PAGE) return; // something else has come
     if (Date.now() < end) continue;
-    if (to > 6) return;
+    if (more > 6) return;
     await press();
     notes.push('The first Enter only closed the suggestions, so it was pressed once more.');
     return;

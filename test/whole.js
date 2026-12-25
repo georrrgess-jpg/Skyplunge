@@ -35,7 +35,7 @@ async function whole(t, options) {
   const ctx = {
     app: { getPath: () => dir, getVersion: () => '4.0.0', isPackaged: false }, ROOT: dir, FLOATING: {},
     screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
-    eyes: { current: () => big }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
+    eyes: { current: () => big, displays: () => [big], physicalBounds: (d) => d.bounds, turnTo: () => false, ensure: async () => {}, full: async () => Buffer.alloc(0) }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
     windows: () => ({ island: 'island' }),
     makeWindow: (name) => {
       made.push(name);

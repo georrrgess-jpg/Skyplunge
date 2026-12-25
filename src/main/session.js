@@ -54,6 +54,7 @@ const ABOUT = 'A person giving short spoken commands to Bob, an assistant that c
 const ALOUD = 260, LITTLE = 90; // letters of an answer that are read out, about 18 seconds, and a rest too short to be left out
 const ALL_OF_IT = /\b(?:story|tale|poem|joke|song|sing|rhyme|prayer|recite|read|aloud|out loud|in detail|everything|full|whole)\b/i; // that is for listening to
 const READ_ON_MS = 180000; // for this long he can go on with it
+const INKED_MS = 90e3, UNDRAW = /^(?:(?:please|no|ok(?:ay)?|bob)[\s,]+)*(?:undo|erase|remove|delete|clear|take back|take away) (?:that|it|this|those|them)(?:[\s,]+(?:please|bob|again))*[.!]*$/i;
 const ONWARD_MS = 90000; // for this long "and tomorrow?" goes on from the last answer
 const UNHEARD_MS = 700; // a voice for that long, and no words: he says so
 const AGAIN_MS = 60e3; // what is said twice within that was meant for him after all
@@ -146,7 +147,7 @@ class Session extends EventEmitter {
     agent.on('approval', (a) => this.emit('approval', a));
     agent.on('approval-end', () => this.emit('approval', null));
     agent.on('draw', (d) => {
-      this.inked = true;
+      this.inked = Date.now(); // since when something of his is on the screen
       this.emit('draw', d);
     });
     agent.on('clear', () => this.wipe());
@@ -340,6 +341,8 @@ class Session extends EventEmitter {
   readAs(text) {
     const as = { text };
     if (this.agent.approval || this.asked || isStop(text) || this.corrected?.(text) || this.jobs.carriesOn(text)) return as;
+    // He has just drawn on the screen: that is meant, and not the last letters in the program behind it.
+    if (this.inked > (this.agent.actedAt || 0) && Date.now() - this.inked < INKED_MS && !this.agent.running && UNDRAW.test(text.trim())) return { text: 'clear the drawings' };
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     const meant = mended(text).find((t) => this.knows(t));
     if (meant) return { text: meant };
@@ -1601,7 +1604,7 @@ class Session extends EventEmitter {
         this.emit('prefer', patch);
       }
     } else if (step.kind === 'ink') {
-      this.inked = true;
+      this.inked = Date.now(); // since when something of his is on the screen
       this.emit('draw', { op: 'text', x: 0.5, y: 0.42, size: 64, ...step.style, label: step.label, shot: { w: 1, h: 1 } });
     } else if (step.kind === 'town') {
       const place = await this.weather.find(step.name);
