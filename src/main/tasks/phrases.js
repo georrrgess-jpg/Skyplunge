@@ -72,7 +72,7 @@ function understand(raw, c) {
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
   text = asked(text);
   return (
-    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || null
+    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || null
   );
 }
 
@@ -258,6 +258,26 @@ function atEach(rest, what, c) {
   return { ...each[0], guessed: false, tasks: each.flatMap((x) => x.tasks) };
 }
 
+const HOW_LONG = '(?:an hour and a half|half an hour|an? (?:hour|half hour|quarter of an hour|minute)|[\\w-]+(?: and a half)? (?:minutes?|mins?|hours?))';
+const BY_EVENT = [
+  new RegExp(`(?:^| )(?:(${HOW_LONG}|right|just|shortly) )?(before|after) (?:my|the|our) (?:next )?(.+?)(?: (?:starts?|begins?|ends?|is over|finishes))?(?=,? (?:to|that|about) |$)`, 'i'),
+  /(?:^| )(?:when|once|as soon as)() (?:my|the|our) (?:next )?(.+?) (starts?|begins?|ends?|is over|is done|finishes)(?=,? (?:to|that|about) |$)/i,
+];
+/** "Ten minutes before my dentist appointment": the calendar knows when that is. What it does not know is taken as before. */
+function byEvent(text, c) {
+  const m = c.calendar && (REMIND.exec(text) || NUDGE.exec(text));
+  if (!m) return null;
+  const rest = ` ${m.length > 2 ? m[2] : m[1]}`, i = BY_EVENT.findIndex((r) => r.test(rest)), at = i >= 0 && BY_EVENT[i].exec(rest);
+  if (!at || / (?:every|each|all) /i.test(rest)) return null;
+  const words = i ? at[2] : at[3], after = i ? /end|over|done|finish/i.test(at[3]) : /after/i.test(at[2]), long = !i && at[1] && readSpan(at[1].toLowerCase());
+  if (words.split(' ').length > 6 || (!i && at[1] && !long?.ms && !/^(?:right|just|shortly)$/i.test(at[1]))) return null;
+  const otherwise = remind(text, c);
+  if (otherwise?.act === 'add' && !otherwise.ask) return null; // "before lunch" is a time by itself
+  const what = `${rest.slice(0, at.index)} ${rest.slice(at.index + at[0].length)}`.replace(/\s+/g, ' ').trim().replace(/^(?:,? ?(?:to|that|about|of) )/i, '').trim();
+  if (what && !made(what, {}, c)) return null;
+  return { act: 'byEvent', words: words.toLowerCase(), after, ms: long?.ms || (after || i ? 0 : /right|just|shortly/i.test(at[1] || '') ? 5 * MINUTE : 10 * MINUTE), title: what && titleOf(what), otherwise, care: care.certain };
+}
+
 /** "Call Sam at 3 and to email Dana at 4", "call Sam at 3, and at 5 to leave": two of them, each with its own time. */
 function several(text, c, first = {}) {
   for (const m of text.matchAll(/,? and (?:then )?(?:also )?(?:remind me )?/gi)) {
@@ -404,6 +424,16 @@ function refer(said, c, sure = 'strict') {
   const kinds = noun && KINDS[noun];
   const fits = (t) => !kinds || kinds.includes(kindOf(t));
   const may = (t) => fits(t) || (kinds && kinds !== KINDS.timer && EITHER.includes(kindOf(t)));
+  const late = /^(?:everything|all|anything)(?: (?:that(?:'s| is)|which is))? (?:over ?due|late|past due)$|^(?:all )?(?:(?:the|my|those) )?(?:over ?due|late) (?:ones|tasks|reminders|things|stuff)$/.test(r);
+  if (late || new RegExp(`^(?:everything|all(?: of it)?) (?:(?:that's|that is) )?(?:on|in) ${MYLIST}$`).test(r)) {
+    const ids = late ? list.overdue().map((x) => x.t.id) : pool.filter((t) => kindOf(t) !== 'timer').map((t) => t.id);
+    return ids.length ? { ids, all: true } : null;
+  }
+  const few = /^(?:the |my )?(first|last|top|bottom) (two|three|four|2|3|4)(?: (?:ones|tasks|reminders|to-?dos|things))?$/.exec(r);
+  if (few && (noun || c.looking)) {
+    const n = { two: 2, three: 3, four: 4 }[few[2]] || Number(few[2]);
+    return pool.length >= n ? { ids: (/first|top/.test(few[1]) ? pool.slice(0, n) : pool.slice(-n)).map((t) => t.id), all: true } : null;
+  }
   if (/^(?:all|every|everything|each)\b/.test(r)) {
     if (!noun && !(/^(?:everything|all of them|all)$/.test(r) && recent.length)) return null;
     const rest = tokens(r.replace(/^(?:all|everything|every|each)(?: of)?/, ''));
@@ -476,6 +506,9 @@ function about(text, c) {
   // --- what is late
   if (/^(?:what(?:'s| is| are| have i)?|which|anything|is anything|do i have anything|show me what(?:'s| is)|is there anything|which (?:tasks|reminders) are|what (?:tasks|reminders) are) ?(?:(?:is |still )?(?:over ?due|late|past due|still open|waiting(?: for me)?|outstanding)|missed|(?:did|have) i miss(?:ed)?)(?: (?:tasks|reminders|things|on my list|today))*$|^(?:did i miss|have i missed) (?:any(?:thing)?|a)(?: (?:reminders?|tasks?|things?))?$|^(?:is there |was there )?(?:anything|something) (?:that )?i(?:'ve| have)? (?:forgot(?:ten)?|missed)(?: to do| about)?$|^(?:did|have) i forg[eo]t(?:ten)? (?:anything|something)$|^what (?:did|have) i forg[eo]t(?:ten)?(?: to do)?$|^what (?:reminders?|tasks?) (?:did|have) i miss(?:ed)?$/i.test(t)) return { act: 'overdue', care: care.now };
   if (/^what(?:'s| is) (?:the )?next(?: (?:task|reminder|thing|one|up))?(?: on my (?:list|to-?do list))?$|^what(?:'s| is) my next (?:task|reminder|to-?do)$|^when(?:'s| is) my next (?:task|reminder)$/i.test(t) && (/task|reminder|to-?do|list/i.test(t) || c.looking)) return { act: 'next', care: care.now };
+  // --- what is done
+  m = /^(?:what|which (?:tasks|things)|how (?:many|much)(?: (?:tasks|things|to-?dos))?)(?: all)? (?:did|have) i (?:finish(?:ed)?|complete[d]?|get done|got done|gotten done|tick(?:ed)? off|check(?:ed)? off|cross(?:ed)? off)(?: (?:so far|on my (?:to-?do )?list))*(?: (today|yesterday|this week|so far))?$/i.exec(t);
+  if (m && (c.list.items.some((x) => x.done) || /\b(?:tasks?|list|to-?dos?)\b/i.test(t))) return { act: 'finished', since: (m[1] || 'today').toLowerCase(), care: care.now };
   // --- "when do I need to call Sam?", "did I set a reminder for the dentist?"
   m = /^(?:when|what time)(?:'s| is| are)? (?:my|the) (?:next )?((?:.+ )?(?:reminders?|alarms?|to-?dos?|tasks?)(?: (?:to|for|about) .+)?)(?: (?:set|due|going off)(?: for)?)?$/i.exec(t) || /^(?:when|what time) (?:do i (?:have|need) to|am i supposed to|should i|will you remind me (?:to|about)|are you (?:going to )?remind(?:ing)? me (?:to|about)) (.+)$/i.exec(t);
   if (m) {
@@ -536,7 +569,9 @@ function manage(text, c) {
   }
 
   // --- not this time: something that repeats stays quiet for a while
-  m = /^(?:skip|leave out|(?:don'?t|do not|stop) remind(?:ing)? me (?:to|about|of)|(?:pause|mute|silence|no)) (.+?),? (?:for )?(today|tonight|tomorrow|this week|this time|(?:the |just the )?next (?:one|time)|once|until .+|till .+|for (?:the next )?.+ (?:days?|weeks?))$/i.exec(t);
+  // "Skip tomorrow's standup reminder", "turn off my alarm for tomorrow"
+  const once = /^(?:skip|cancel|drop|leave out|turn off|switch off) (?:my )?(today|tomorrow|tonight)'s (.+)$/i.exec(t) || (/^(?:turn|switch) off (.+?) (?:for |just for |only for )(today|tomorrow|tonight|this week)$/i.exec(t) || []).flatMap((x, i, a) => (i ? [a[3 - i]] : [x]));
+  m = /^(?:skip|leave out|(?:don'?t|do not|stop) remind(?:ing)? me (?:to|about|of)|(?:pause|mute|silence|no)) (.+?),? (?:for )?(today|tonight|tomorrow|this week|this time|(?:the |just the )?next (?:one|time)|once|until .+|till .+|for (?:the next )?.+ (?:days?|weeks?))$/i.exec(once.length ? `skip ${once[2]} ${once[1]}` : t);
   if (m) {
     const found = refer(m[1], c, 'named'), one = found?.ids?.length === 1 && c.list.get(found.ids[0]);
     if (one && repeats(one.when)) {
@@ -579,6 +614,7 @@ function manage(text, c) {
 
   // --- gone
   m = new RegExp(`^(?:delete|remove|cancel|erase|get rid of|drop|scrap|trash|take|cross|clear|kill|strike) (.+?)(${FROM_LIST})?$`, 'i').exec(t);
+  if (m && /^(?:everything|all|anything).* (?:over ?due|late|past due)$/i.test(m[1]) && !c.list.overdue().length) return { act: 'overdue', care: care.now };
   if (m && (m[2] || !/^(?:take|cross|strike)/i.test(t))) return act('remove', m[1], {}, m[2] ? 'named' : 'strict');
 
   // --- longer, sooner, another time

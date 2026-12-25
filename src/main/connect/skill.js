@@ -30,6 +30,7 @@ const ON = [
   re('(?:how|what) (?:does|will) my (today|tomorrow|weekend|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?'),
   re("what(?:'s| is) (?:happening|going on|planned|coming up|up) (?:on |for )?(tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)"),
   re("(?:who|what)(?: am i|'m i| will i be| do i) (?:meet(?:ing)?|see(?:ing)?|doing|up to)(?: with)?(?: on)? (today|tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: \\w+)?"),
+  re("(?:what|how)(?:'s| is) my week(?: looking)?(?: like)?()"),
   re(`(?:how does|what does|how(?:'s| is)) my (?:day|week|${AGENDA}) look(?:ing)?(?: like)?(?: (?:for|on))?(?: (.+))?`),
 ];
 const OTHER_DAY = re('(?:(?:what|how) about |on )?(.+)'); // "And on Friday?"
@@ -64,6 +65,7 @@ const BRIEF = [
   re('(?:catch me up|fill me in|brief me)(?: (?:on|about|for) (?:my day|things|everything|(.+)))?'),
   re('(?:run|walk|take) me through (?:my day|(.+))'),
   re("what(?:'s| is) (?:on my plate|important|most important|coming up)(?: (?:for )?(.+))?"),
+  re("(?:what|how)(?:'s| is| does) my day(?: look(?:ing)?)?(?: like)?()"),
   re('what matters(?: most)?(?: (?:for )?(.+))?'),
   re('what (?:should i|do i (?:need|have) to) (?:focus on|know(?: about)?|look out for|do first|start with|get done)(?: (?:for )?(.+))?'),
 ];

@@ -103,6 +103,9 @@ const ASKED = {
   'how many meetings do I have this week': 'Nine things this week: five today, three tomorrow and one on Thursday.', 'do I have anything after 5 tomorrow': 'Gym at 6 PM, tomorrow after 5 PM.', 'what do I have before noon': 'Standup at 9 AM, Budget review at 10 AM and Call with Dana at 10:30 AM, today before 12 PM.',
   'how many meetings do I have tomorrow': 'Three things tomorrow, first Standup at 9 AM.', 'do I have anything after 8 tonight': 'No, nothing today after 8 PM.', 'what does my Friday look like': 'Nothing on your calendar on Friday.',
   'who am I meeting tomorrow': 'Tomorrow: 9 AM Standup, 2 PM One on one with Priya and 6 PM Gym.',
+  'is my calendar clear on Friday': 'Friday you’re free all the time between 9 AM and 6 PM.', 'what time does the client visit end': 'Client visit ends at 5 PM.', 'when will the standup be over': 'Standup ends at 9:15 AM.',
+  'do I have time for a coffee before my next meeting': 'Yes: there is an hour and a half until Standup at 9 AM.', 'do I have time for a workout before the dentist': 'Yes: there are six hours and 15 minutes free until Dentist at 3 PM.',
+  'is there time for a two hour lunch before my next meeting': 'Not really: only an hour and a half until Standup at 9 AM.',
   'when is the Super Bowl': null, 'when is the next bus': null, 'where is my phone': null, 'when is my flight': null, 'how long is the Nile': null, 'who is in the band': null,
 };
 test(`${Object.keys(ASKED).length} questions about the calendar, answered or left alone`, async (t) => {
@@ -192,4 +195,22 @@ test('an exchange is put together from both sides, and the user’s own way of w
   const all = await needs.thread(w.s.mail, m.n);
   assert.deepEqual(all.map((x) => x.text), ['Could you lend me the car?', 'Sure, take it.']);
   assert.deepEqual(await needs.tone(w.s.mail, 'olga@example.com'), ['Do you still have my keys?', 'Are you free for lunch this week?']);
+});
+
+test('a meeting is made shorter or longer, put in the first free hour, or into a part of a day, and asks before it gets in the way', async (t) => {
+  const w = world(t);
+  assert.equal(await w.say('make the budget review 30 minutes shorter'), 'Budget review is now 10 AM to 10:30 AM, 30 minutes. Say “undo” to put it back.');
+  assert.equal(await w.say('undo'), 'Budget review is back to 10 AM to 11 AM.');
+  assert.equal(await w.say('make the client visit two hours'), 'Client visit is now 4 PM to 6 PM, two hours. Say “undo” to put it back.');
+  assert.equal(await w.say('extend the dentist appointment by half an hour'), 'Make Dentist 3 PM to 4:15 PM today? That runs into Client visit at 4 PM.');
+  assert.equal(await w.say('no'), 'Okay, I’ll leave it.');
+  assert.equal(await w.say('extend the video by 30 seconds'), null);
+  assert.equal(await w.say('schedule a call with Ben for the first free slot tomorrow'), 'Tomorrow at 9:30 AM is free, for 30 minutes. Shall I put Call with Ben there?');
+  assert.equal(w.done.filter((d) => d[0] === 'add').length, 0, 'nothing before the yes');
+  assert.match(await w.say('yes'), /^Call with Ben is on your calendar for tomorrow, 9:30 AM to 10 AM/);
+  assert.equal(await w.say('move the gym to Thursday morning'), 'Thursday at 9 AM is free. Move Gym there?');
+  assert.match(await w.say('yes'), /^Gym is now on Thursday at 9 AM/);
+  assert.match(await w.say("add lunch with Priya on Friday at 12:30 at Nando's"), /^Lunch with Priya is on your calendar for Friday, 12:30 PM to 1:30 PM/);
+  assert.equal(w.done.at(-1)[1].place, "Nando's");
+  assert.match(await w.say("add dinner at Luigi's on Friday at 7"), /^Dinner is on your calendar for Friday, 7 PM to 8 PM/);
 });

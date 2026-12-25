@@ -325,7 +325,9 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   });
   /** The day in a few words, for the morning. */
   const brief = ({ list = [], more = '' } = {}) => (has('calendar') || has('mail') ? skill.briefing(span('today'), { greet: true, list, more }) : null);
-  return { ...link, vault, view, skill, brief };
+  /** What is meant by "the dentist", for a reminder. Without words: whether there is a calendar to ask. */
+  const event = (words) => (!has('calendar') ? null : words ? skill.event(words) : true);
+  return { ...link, vault, view, skill, brief, event };
 }
 
 module.exports = connections;

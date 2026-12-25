@@ -44,7 +44,7 @@ function commanding(text) {
 
 const FLIP = { my: 'your', mine: 'yours', me: 'you', i: 'you', "i'm": 'you’re', "i've": 'you’ve', "i'll": 'you’ll', "i'd": 'you’d', myself: 'yourself', am: 'are', your: 'my', yours: 'mine', our: 'your', we: 'you', us: 'you' };
 /** From the user's side to Bob's: "check my email" to "check your email". */
-const yours = (text) => text.replace(/[‘’]/g, "'").replace(/\b(?:i'm|i've|i'll|i'd|my|mine|me|i|myself|am|yours?|our|we|us)\b/gi, (w) => FLIP[w.toLowerCase()] || w).replace(/'/g, '’');
+const yours = (text) => text.replace(/[‘’]/g, "'").replace(/(?<!\d )\b(?:i'm|i've|i'll|i'd|my|mine|me|i|myself|am|yours?|our|we|us)\b/gi, (w) => FLIP[w.toLowerCase()] || w).replace(/'/g, '’');
 
 /** As short as `short`, for a sentence that is read out: it ends with a word that can stand at the end. */
 const aloud = (s, n = s.length) => {

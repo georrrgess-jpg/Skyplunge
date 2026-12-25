@@ -114,6 +114,7 @@ module.exports = (ctx) => {
     request: () => talk.request || 0,
     note: (text) => agent.note(text),
     costs, budget: () => settings.get('budget'),
+    event: (words) => ctx.parts?.connections?.event?.(words),
     // What was said while Bob was busy comes with its utterance; what he put in line himself does not.
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     panel: {

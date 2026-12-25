@@ -894,3 +894,33 @@ test('a sentence is judged well within the time of one frame', () => {
   const each = (performance.now() - start) / all.length;
   assert.ok(each < 4, `${each.toFixed(2)} ms each`);
 });
+
+test('ten minutes before the dentist: the calendar says when that is', async () => {
+  const b = bob(), H = 3600e3, asked = [];
+  const day = new Date(NOW).setHours(15, 0, 0, 0);
+  b.skill.event = (words) => (words === undefined ? true : (asked.push(words), Promise.resolve(/dentist/.test(words) ? { title: 'Dentist', start: day, end: day + H } : null)));
+  assert.equal(await b.say('remind me 10 minutes before my dentist appointment to leave'), 'I’ll remind you today at 2:50 PM to leave. Dentist is today at 3 PM.');
+  assert.equal(await b.say('remind me an hour before my dentist appointment'), 'I’ll remind you today at 2 PM about Dentist at 3 PM.');
+  assert.equal(await b.say('remind me when the dentist appointment ends to call Sam'), 'I’ll remind you today at 4 PM to call Sam. Dentist ends today at 4 PM.');
+  assert.deepEqual(asked, ['dentist appointment', 'dentist appointment', 'dentist appointment']);
+  assert.equal(await b.say('remind me 10 minutes before my flight'), null, 'not in the calendar, so the model hears it');
+  b.pass(8 * H);
+  assert.match(await b.say('remind me 10 minutes before my dentist appointment to leave'), /^It’s too late for that: Dentist started today at 3 PM\.$/);
+  const none = bob();
+  assert.equal(await none.say('remind me 10 minutes before my dentist appointment to leave'), null, 'no calendar');
+});
+
+test('what is done today, several at once, and one day off for what repeats', async () => {
+  const b = bob();
+  for (const t of ['add buy milk to my list', 'add call Sam to my list', 'add feed the cat to my list']) await b.say(t);
+  assert.equal(await b.say('what did I get done today'), null, 'nothing is ticked off, so it is a question about their work');
+  assert.equal(await b.say('which tasks did I finish today'), 'Nothing is ticked off on your list today.');
+  await b.say('mark buy milk as done');
+  assert.equal(await b.say('what did I finish today?'), 'One thing today: buy milk.');
+  await b.say('set an alarm for 6:30 on weekdays');
+  assert.match(await b.say('turn off my alarm for tomorrow'), /^Okay, next (?!tomorrow)/);
+  assert.match(await b.say('push everything on my list to tomorrow'), /^Moved 2 of them to tomorrow/);
+  assert.equal(b.list.items.find((x) => /alarm/i.test(x.title)).when.type, 'week', 'the alarm stays as it was');
+  assert.equal(await b.say('clear everything that is overdue'), 'Nothing. You’re up to date.');
+  assert.match(await b.say('remind me when I unlock my computer to send the report'), /when you’re back/);
+});

@@ -19,12 +19,13 @@ class TaskSkill {
    *   note(text)       something for the model
    *   panel            { show(ids), gone(tasks), open(), close(), isOpen(), pin(on) }
    *   request()        the number of the request being handled
+   *   event(words)     { title, start, end } the next thing in the calendar with that name, or null; none without a calendar
    *   costs(prompt)    whether doing this takes the model; budget() what may be spent
    *   own()            false when the words may be Bob's: a request out of his line of jobs, which he may have put there after reading a page
    * }
    */
-  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
-    Object.assign(this, { list, runner, panel, note, now, request, costs, budget, own, h24, monthFirst });
+  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
+    Object.assign(this, { list, runner, panel, note, now, request, event, costs, budget, own, h24, monthFirst });
     this.order = 10; this.brief = true; // for session.use(): what is ringing comes before anything else
     this.touched = null; // { ids, at, request } the tasks "it" stands for
     this.looked = null; // { at, request } when they asked to see the list
@@ -46,7 +47,7 @@ class TaskSkill {
     const open = this.panel?.isOpen() || false;
     const last = did && now - did.at < FRESH_MS && this.other <= did.request ? did.how : '';
     return {
-      now, h24: this.h24, monthFirst: this.monthFirst, list, busy: running,
+      now, h24: this.h24, monthFirst: this.monthFirst, list, busy: running, calendar: !!this.event?.(),
       recent: (t?.ids || []).filter((id) => list.get(id)),
       pending: this.fresh(this.asked, ASK_MS), asked, askedAt: runner?.askedAt,
       ringing: runner?.ringing() || [], heard: runner?.heard?.() || [], soon: runner?.soon() || null,
@@ -201,6 +202,24 @@ class TaskSkill {
     return { answer: saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }) };
   }
 
+  /** "Ten minutes before the dentist" */
+  async do_byEvent({ words, after, ms, title, otherwise }) {
+    const e = await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
+    if (!e) return otherwise ? this.act(otherwise) : null;
+    const at = after ? e.end + ms : e.start - ms, now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50);
+    if (at <= now) return { answer: `It’s too late for that: ${name} ${after ? 'was over' : e.start > now ? 'is' : 'started'} ${say(after ? e.end : e.start)}.` };
+    const told = this.act({ act: 'add', tasks: [{ title: title || (after ? `${name} is over` : `${name} at ${say(e.start).replace(/^.* at /, '')}`), prompt: '', when: { type: 'at', at } }], ask: '', guessed: false });
+    return title && told.answer ? { ...told, answer: `${told.answer} ${cap(name)} ${after ? `ends ${say(e.end)}` : `is ${say(e.start)}`}.` } : told;
+  }
+
+  /** "Three things today: ..." */
+  do_finished({ since }) {
+    const d = new Date(this.now()), from = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (since === 'yesterday' ? 1 : since === 'this week' ? (d.getDay() + 6) % 7 : 0)).getTime(), to = since === 'yesterday' ? from + 864e5 : Infinity, when = since === 'so far' ? 'today' : since;
+    const done = this.list.items.filter((t) => t.done >= from && t.done < to).sort((a, b) => a.done - b.done);
+    if (!done.length) return { answer: `Nothing is ticked off on your list ${when}.` };
+    return { answer: `${cap(count(done.length))} thing${done.length > 1 ? 's' : ''} ${when}: ${listed([...done.slice(0, 5).map((t) => aloud(yours(lower(t.title)), 44)), ...(done.length > 5 ? [`${count(done.length - 5)} more`] : [])])}.` };
+  }
+
   do_askTitle(r) {
     return this.ask(r.noun === 'reminder' ? 'What should I remind you about?' : 'What should it be?', { ask: 'title', when: r.when, noun: r.noun });
   }
@@ -231,6 +250,7 @@ class TaskSkill {
     const done = [];
     for (const id of ids) {
       const t = this.list.get(id);
+      if (ids.length > 1 && (repeats(t.when) || t.when?.type === 'timer')) continue; // "everything to tomorrow" is not about what comes every day
       const wake = /^(?:alarm|wake up)$/i.test(t.title);
       const got = ready ? { when: ready } : settle(spec, { now: this.now(), old: t.when, wake });
       if (got.unsure === 'past') return { answer: 'That time has already passed, so I left it as it was.' };
@@ -243,7 +263,7 @@ class TaskSkill {
     this.touch(done);
     this.panel?.show(done);
     const t = this.list.get(done[0]);
-    return { answer: done.length > 1 ? `Moved ${done.length} of them to ${this.at(t.when)}.` : `Okay, ${this.at(t.when)}.` };
+    return { answer: done.length > 1 ? `Moved ${done.length} of them to ${new Set(done.map((id) => this.at(this.list.get(id).when))).size > 1 ? this.at(t.when).replace(/ at .*$/, '').replace(/^on /, '') : this.at(t.when)}.` : `Okay, ${this.at(t.when)}.` };
   }
 
   /** Not today: it stays quiet for a while, and then goes on as ever. */
@@ -485,9 +505,9 @@ class TaskSkill {
   // --- typed into the panel -----------------------------------------------------
   /** What the add field would make of this text. @returns { act, tasks } or null; it knows the same phrases and takes anything else as a new task */
   read(text) {
-    const c = { ...this.context(), pending: null };
+    const c = { ...this.context(), pending: null, calendar: false };
     const r = understand(text, c);
-    if (r && (r.tasks || r.act === 'askTitle' || r.act === 'askSpan' || !/^(?:open|close|list|run|dismiss|snooze|skip|now|next|overdue|whenIs)$/.test(r.act))) return r;
+    if (r && (r.tasks || r.act === 'askTitle' || r.act === 'askSpan' || !/^(?:open|close|list|run|dismiss|snooze|skip|now|next|overdue|finished|whenIs)$/.test(r.act))) return r;
     const front = pull(text, { now: c.now, h24: c.h24, monthFirst: c.monthFirst, ends: 'front' });
     const got = cut(front.found ? front.rest.replace(/^(?:to|,) /, '') : text, c, front.spec, { terse: false });
     const title = titleOf(got.rest);
@@ -515,7 +535,7 @@ class TaskSkill {
 }
 
 /** It only shows something or writes down something to remember; Bob does nothing by himself because of it, and nothing goes. */
-const harmless = (r) => /^(?:askTitle|askSpan|open|close|list|left|next|overdue|whenIs)$/.test(r.act) || (r.act === 'add' && !r.tasks.some((t) => t.prompt));
+const harmless = (r) => /^(?:askTitle|askSpan|open|close|list|left|next|overdue|finished|whenIs)$/.test(r.act) || (r.act === 'add' && !r.tasks.some((t) => t.prompt));
 const foreign = (r) => (r.tasks ? { ...r, tasks: r.tasks.map((t) => ({ ...t, foreign: true })) } : r);
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
