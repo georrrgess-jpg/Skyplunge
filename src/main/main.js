@@ -578,11 +578,12 @@ app.whenReady().then(async () => {
     eyes.live = null;
   });
   powerMonitor.on('unlock-screen', () => (eyes.live = null)); // behind the lock the live picture stands still, and may stay so
-  screen.on('display-metrics-changed', () => {
-    eyes.live = null;
-    placeAll();
-  });
-  screen.on('display-removed', placeAll);
+  for (const change of ['display-metrics-changed', 'display-removed', 'display-added']) {
+    screen.on(change, () => {
+      eyes.live = null; // a monitor that comes back may have the same number, and its old picture is dead
+      placeAll();
+    });
+  }
 
   const icon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png')).resize({ width: 32, height: 32 });
   tray = new Tray(icon);
