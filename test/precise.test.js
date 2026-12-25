@@ -2,7 +2,7 @@
 // Finding, clicking, typing and checking on awkward screens. The screens are in precise-world.js, which the bench counts as well.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cases, play } = require('./precise-world');
+const { cases, play, world } = require('./precise-world');
 const { desk, el, KINDS } = require('./aim-rig');
 const { split, choose, texted, mark } = require('../src/main/which');
 const { meaning } = require('../src/main/looks');
@@ -68,10 +68,14 @@ test('the names of icons are known by what they show, and other names are not be
 test('only what does no harm twice is pressed twice', () => {
   const p = (name, type = BUTTON, more = {}) => harmless({ hit: { name, type, ...more }, how: 'click', asked: false });
   for (const name of ['Filters', 'Details', 'Open menu']) assert.ok(p(name), name);
-  for (const name of ['Place order', 'Pay now', 'Add to basket', 'New', 'Insert row', 'Send', 'Delete', 'Submit', 'Post', 'Next', 'Play', 'Mute', 'Like', 'Zoom in', 'Download', '']) assert.ok(!p(name), name);
+  for (const name of ['Close', 'Merge', 'Deploy', 'Tip', 'Raise', '7', '+', 'Backspace', 'End turn', 'Hinzufügen', 'Place order', 'Pay now', 'Add to basket', 'New', 'Insert row', 'Send', 'Delete', 'Submit', 'Post', 'Next', 'Play', 'Mute', 'Like', 'Zoom in', 'Download', '']) assert.ok(!p(name), name);
   assert.ok(!p('Bold', BUTTON, { on: true }), 'it would be switched back');
   assert.ok(p('Pricing', LINK));
   assert.ok(!p('Add to cart', LINK));
+  assert.ok(!p('Close', LINK) && !p('Retweet', LINK));
+  const file = (name, opens) => harmless({ hit: { name, type: KINDS.ITEM }, how: 'click', asked: false }, opens);
+  assert.ok(file('Report.docx', true) && !file('Report.docx', false), 'a file that was only to be marked is not opened');
+  assert.ok(!file('setup.exe', true), 'and a program is not started');
   assert.ok(!harmless({ hit: { name: 'Filters', type: BUTTON }, how: 'click', asked: true }), 'the user was asked about one press');
 });
 
@@ -86,6 +90,30 @@ test('a press is not done again when nobody knows how it looked before, or when 
   assert.deepEqual(slow.log, ['left Filters']);
   const away = await play(t, { wish: 'the filters', lines: ['press Filters', 'expect Price'], scene: () => panel(2500), right: () => true });
   assert.deepEqual(away.log, ['left Filters']);
+});
+
+test('a file that was marked is not opened because the next step finds nothing', async (t) => {
+  const files = () => ({ things: [el(KINDS.ITEM, 'Report.docx', 300, 300, { w: 300, selected: false })] });
+  const r = await play(t, { wish: 'delete the report', lines: ['press Report.docx', 'press Bin'], scene: files, right: () => true });
+  assert.deepEqual(r.log, ['left Report.docx']);
+});
+
+test('as long as the wheel in the tab turns, nothing is pressed a second time, and what is on the new page is found', async (t) => {
+  for (const last of ['expect Overview', 'press Read on', 'done Here they are.']) {
+    let at = Infinity;
+    const c = { wish: 'show the details', lines: ['press Details', last], scene: () => ({ things: [el(LINK, 'Details', 300, 300, { key: 'details', does: (r) => ((at = Date.now()), setTimeout(() => r.add(el(WORDS, 'Overview', 700, 600, { w: 900, h: 500 }), el(LINK, 'Read on', 700, 950, { key: 'on' })), 2300)) })] }) };
+    const r = await world(t, c), { screen } = r.agent, { look } = screen;
+    r.input.windows[0].exe = 'chrome';
+    screen.look = async (how) => {
+      const seen = await look(how);
+      if (Date.now() < at + 2300) seen[3 * 384 + 20 + (Math.floor(Date.now() / 60) % 3)] = seen[4 * 384 + 20 + (Math.floor(Date.now() / 60) % 3)] = 90;
+      return seen;
+    };
+    await r.run();
+    assert.deepEqual(r.hits, last === 'press Read on' ? ['details', 'on'] : ['details'], last);
+    if (/^done/.test(last)) assert.equal(r.requests.length, 1, 'and the model is not asked whether it did anything');
+    else assert.doesNotMatch(r.told, /has not appeared|did not come up|was found by name/, last);
+  }
 });
 
 test('a change under the pointer is no sign that something came of a press', () => {

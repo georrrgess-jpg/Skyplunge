@@ -19,7 +19,7 @@ class Aborted extends Error {
 /** Said to the model, and through it to the user. */
 class OutOfReach extends Error {
   constructor(title) {
-    super(`“${title || 'That window'}” runs as administrator, so Windows keeps Bob’s mouse and keyboard out of it, and nothing has happened. Don’t try again: ask the user to do this step themselves`);
+    super(`“${String(title || 'That window').replace(/\s+/g, ' ').slice(0, 60)}” runs as administrator, so Windows keeps Bob’s mouse and keyboard out of it, and nothing has happened. Don’t try again: ask the user to do this step themselves`);
     this.name = 'OutOfReach';
   }
 }

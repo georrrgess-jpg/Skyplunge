@@ -48,13 +48,14 @@ const load = Module._load;
 Module._load = function (name, ...rest) {
   return name === 'electron' ? electron : load.call(this, name, ...rest);
 };
+const { setTimeout: lasting } = global, pause = (ms) => new Promise((r) => lasting(r, ms));
 for (const name of ['setInterval', 'setTimeout']) {
   const timer = global[name];
   global[name] = (...args) => timer(...args).unref(); // what Bob watches and waits for must not keep the test alive
 }
-const own = (event) => process.listeners(event).filter((f) => !before[event].includes(f)); // Node's own test runner listens to them as well
-const before = Object.fromEntries(['uncaughtException', 'unhandledRejection'].map((e) => [e, process.listeners(e)]));
+const EVENTS = ['uncaughtException', 'unhandledRejection'], heard = () => Object.fromEntries(EVENTS.map((e) => [e, process.listeners(e)])), before = heard();
 require('../src/main/main');
+const after = heard(), own = (event) => after[event].filter((f) => !before[event].includes(f)); // Node's own test runner listens to them as well, from the first test on
 
 test('a slip that nobody waited for does not stop the job in hand, and is not told over and over', async (t) => {
   const { talk, agent, wake, rest } = await bob, stopped = [], fall = (event, words) => own(event).forEach((f) => f(new Error(words)));
@@ -82,7 +83,7 @@ test('a page that goes down in the middle of something leaves nothing hanging', 
   const was = ears.loads;
   ears.events.emit('render-process-gone', {}, { reason: 'crashed' });
   assert.equal(talk.speaking, false, 'or he would wait for the end of the sentence for ever');
-  for (let i = 0; i < 100 && ears.loads === was; i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 100 && ears.loads === was; i++) await pause(10);
   assert.equal(ears.loads, was + 1);
 
   agent.approval = { id: 7, question: 'Send it?' };

@@ -15,7 +15,10 @@ const DOTS = 6; // so few of the small picture may be a blinking cursor
 const OLD_MS = 12e3, MOST = 2;
 const FRAME_MS = 30; // it takes at least that long until a picture shows what a press has done; a later one is no picture of before
 // What goes back to how it was when it is pressed twice, or does its work without showing it.
-const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subscribe|(?:un)?star|favou?rite|(?:un)?pin|bookmark|next|previous|prev|skip|forward|back|undo|redo|plus|minus|increase|decrease|up|down|zoom|rotate|(?:down|up)loads?|install|file|print|copy|cut|paste|record|start|stop|call|join|like|vote|roll|spin|refresh|reload|volume|toggle|switch|turn (?:on|off)|power|shut ?down|restart|log ?out|sign ?out|new|insert|run|execute|launch|generate|convert|invite|approve|accept|agree|sync|reset|clear|duplicate|donate|withdraw|bid|sell|trade|swap|rent|claim|redeem|check|mark|tick|complete|resend|dial|ring|unlock|lock|shuffle|repeat)\b/;
+const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subscribe|(?:un)?star|favou?rite|(?:un)?pin|bookmark|next|previous|prev|skip|forward|back|undo|redo|plus|minus|increase|decrease|up|down|zoom|rotate|(?:down|up)loads?|install|file|print|copy|cut|paste|record|start|stop|call|join|like|vote|roll|spin|refresh|reload|volume|toggle|switch|turn (?:on|off)|power|shut ?down|restart|log ?out|sign ?out|new|insert|append|run|execute|launch|generate|convert|invite|approve|accept|agree|sync|reset|clear|duplicate|donate|withdraw|bid|sell|trade|swap|rent|claim|redeem|check|mark|tick|complete|resend|dial|ring|unlock|lock|shuffle|repeat|close|dismiss|hide|snooze|archive|allow|merge|push|deploy|connect|pair|eject|schedule|extend|renew|assign|raise|tip|bet|boost|react|re(?:post|tweet|name|place)|(?:up|down)vote)\b/;
+// A button is only pressed again when its name says that it brings something to look at. A link leads to the same place both times.
+const BRINGS = /\b(?:open|show|view|see|details?|filters?|sort(?:ed)?|settings|preferences|options|properties|menu|search|find|edit|browse|choose|select|help|info(?:rmation)?|about|preview|profile|account|notifications|history|home|overview|dashboard|library|more|load more|advanced|customi[sz]e|configure|manage|explore|tools|calendar|inbox|contacts|einstellungen|optionen|mehr|suchen?|offnen|anzeigen|parametres|plus de|rechercher|ouvrir|afficher|ajustes|opciones|buscar|abrir|mostrar|impostazioni|cerca|apri|mostra|instellingen|zoeken|openen)\b/;
+const PROGRAM = /\.(?:exe|msi|bat|cmd|com|ps1|vbs|js|jar|scr|reg|lnk|appx|msix|py)$/i;
 
 /** How many dots of the small picture differ, leaving out the place where the pointer is. @param except the thing under it  @param area only in here */
 function stirred(was, now, { x: left, y: top, width, height }, { except = null, area = null, room = 12 } = {}) {
@@ -32,12 +35,12 @@ function stirred(was, now, { x: left, y: top, width, height }, { except = null, 
   return n;
 }
 
-/** Whether a thing may be pressed once more without harm. */
-function harmless({ hit, asked, how }) {
+/** Whether a thing may be pressed once more without harm. @param opens whether it was meant to open; a file that was only to be marked must not */
+function harmless({ hit, asked, how }, opens = true) {
   const name = plain(hit.name || '');
   if (asked || how === 'right' || how === 'middle' || !name || labelRisk(hit.name)) return false;
-  if (LISTED.has(hit.type)) return how === 'click';
-  return hit.type === TAB || (PRESSED.has(hit.type) && hit.on === undefined && !TWICE.test(name) && !commits({ op: 'press', label: hit.name }));
+  if (LISTED.has(hit.type)) return how === 'click' && opens && !PROGRAM.test(hit.name.trim());
+  return hit.type === TAB || ((hit.type === LINK || BRINGS.test(name)) && (PRESSED.has(hit.type) && hit.on === undefined && !TWICE.test(name) && !commits({ op: 'press', label: hit.name })));
 }
 
 /** Whether everything is as it was before the last press. */
@@ -51,13 +54,15 @@ async function nothingCame(bob, p) {
 
 /**
  * Does the last press another way when nothing came of it.
- * @param since how many steps have been begun after it that did nothing themselves
+ * @param since how many steps have been begun after it that did nothing themselves  @param opens see harmless()
+ * @param here whether it is certain that no page is on its way
  * @returns true when it was done again
  */
-async function again(bob, batch, { since = 0 } = {}) {
+async function again(bob, batch, { since = 0, opens = true, here = false } = {}) {
   const { pressed: p, uia, input } = bob, { signal } = batch;
-  if (!p?.look || p.tries >= MOST || Date.now() - p.at > OLD_MS || p.moves === undefined || batch.moves - p.moves !== since || !harmless(p) || signal.aborted) return false;
+  if (!p?.look || p.tries >= MOST || Date.now() - p.at > OLD_MS || p.moves === undefined || batch.moves - p.moves !== since || !harmless(p, opens) || signal.aborted) return false;
   if ((input.lastUserAt || 0) > p.at || !(await nothingCame(bob, p))) return false;
+  if (!here && (await bob.coming?.(batch))) return false;
   const { hit, spot } = p, there = await uia.lookAt?.(spot.x, spot.y, hit);
   if (!there?.mine || signal.aborted) return false; // it has gone, so something did come of it
   if (LISTED.has(hit.type) && p.tries) return false;

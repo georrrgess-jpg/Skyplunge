@@ -357,7 +357,7 @@ class Batch {
           return true; // the stop came just after it; what follows sees the signal
         }
         // A box that came up, or a page that was still on its way: worth another try before the model is asked.
-        if (!again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e))) continue;
+        if (!again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e, cmd))) continue;
         this.fail(e, cmd, line, app);
         return false;
       }
@@ -636,11 +636,15 @@ class Agent extends EventEmitter {
   }
 
   /** Before a step that found nothing is given up: something may be in the way, or still be on its way. @returns true when it is worth another try */
-  async secondChance(batch, e) {
+  async secondChance(batch, e, cmd) {
     const { signal } = batch;
     if (await clearTheWay(this, batch)) return true;
+    if (await this.coming(batch)) {
+      await this.settle({ quiet: 110, max: 1100 }, signal);
+      return !signal.aborted;
+    }
     // What is not there may be missing because the press before it did nothing.
-    if (await again(this, batch, { since: 1 })) {
+    if (await again(this, batch, { since: 1, here: true, opens: ['expect', 'until'].includes(cmd?.op) })) {
       await this.settle({ quiet: 150, max: 1200, expectChange: true }, signal);
       return !signal.aborted;
     }
@@ -743,11 +747,19 @@ class Agent extends EventEmitter {
     if (late && !over()) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
   }
 
-  /** Waits as long as a browser fetches the page that he went to. @param anew it is in a tab of its own, empty at first @returns whether it did */
-  async fetches({ shot }, over, anew = false) {
-    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), was = anew ? null : shot.plain;
+  /** Waits as long as a browser fetches the page that he went to. @param anew it is in a tab of its own, empty at first  @param was how it looked before that  @returns whether it did */
+  async fetches({ shot }, over, anew = false, was = shot.plain) {
+    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), box = this.filled && Date.now() - this.filled.at < 5000 ? this.filled : null;
     if (!area || !shot.plain || !shot.bounds?.width || over()) return false;
-    return loading({ was, area, over, bounds: shot.bounds, scale: this.input.windowInfo?.(w.id)?.scale || 1, spots: this.spots, look: () => this.glimpse({ calm: true }).catch(() => null) });
+    // What he has typed is no page either.
+    const spots = [...this.spots, ...(box ? Array.from({ length: Math.ceil(box.w / 200) }, (_, i) => ({ x: box.x - box.w / 2 + 100 + i * 200, y: box.y })) : [])];
+    return loading({ was: anew ? null : was, area, over, bounds: shot.bounds, scale: this.input.windowInfo?.(w.id)?.scale || 1, spots, look: () => this.glimpse({ calm: true }).catch(() => null) });
+  }
+
+  /** Whether the page that his last press asked for is still on its way: whoever presses again then asks for it twice. It is waited for. */
+  async coming(batch) {
+    const { pressed: p } = this, before = p?.look && Date.now() - p.at < 12e3 ? await p.look : null;
+    return !!before && this.fetches(batch, () => batch.signal.aborted, false, before.seen);
   }
 
   /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click */
@@ -1430,7 +1442,7 @@ class Agent extends EventEmitter {
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
         const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
         const writing = cmd.op !== 'scroll' && !box && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
-        batch.awaits = brings(cmd) && !writing;
+        batch.awaits = (brings(cmd) || (cmd.op === 'type' && /\n$/.test(cmd.text))) && !writing; // an address or a search, with Enter
         if (!shows(cmd) || typing || (writing && /^save\b/i.test(cmd.label || cmd.names?.[0] || ''))) batch.unseen = true;
         if (cmd.op !== 'scroll') batch.committed = !typing && aftermath.commits(cmd); // a new line in a letter is no order
         if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
@@ -1747,11 +1759,20 @@ class Agent extends EventEmitter {
    */
   async tookEffect(batch, signal) {
     if (this.doubted || this.refused || !this.screen.look || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
-    do {
-      const there = await this.stirs(batch, () => signal.aborted, EFFECT_MS);
+    const there = async (ms) => {
+      const yes = await this.stirs(batch, () => signal.aborted, ms);
       if (signal.aborted) throw new Aborted();
-      if (there) return;
-    } while ((await again(this, batch)) && (this.actedAt = Date.now()));
+      return yes;
+    };
+    for (;;) {
+      if (await there(EFFECT_MS)) return;
+      if (await this.coming(batch)) {
+        if (await there(0)) return;
+        break; // it is still on its way
+      }
+      if (!(await again(this, batch, { here: true }))) break;
+      this.actedAt = Date.now();
+    }
     this.doubted = true;
     throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
   }

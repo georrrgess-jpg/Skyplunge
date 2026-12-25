@@ -28,6 +28,7 @@ module.exports = (ctx) => {
   const state = { mic: '', name: '', chosen: true, error: '', wordless: false, disk: 0 }; // what the pages and lines have told
   const waiting = []; // to be told once he is up and nothing else goes on: { id, text, act }
   const told = new Map(); // id -> when
+  const open = new Set(), mended = new Set(); // of those that he has told of: what is still so, and what was over since
   const spoken = () => talk.stt?.wanted === true; // is he to listen at all?
   const later = (fn, wait) => {
     const timer = setTimeout(fn, wait * ms);
@@ -60,8 +61,11 @@ module.exports = (ctx) => {
   // --- said by himself, once ------------------------------------------------------------------
   const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked;
   function tell({ id, text, act }) {
-    if (told.has(id) && (id === 'none' || Date.now() - told.get(id) < AGAIN_MS)) return; // who has no microphone knows it after the first time, and the bar says it
+    // A microphone that comes and goes, as with a loose plug, is told of once. The bar shows how it is at every moment.
+    if (told.has(id) && ((id === 'none' && !mended.has(id)) || Date.now() - told.get(id) < AGAIN_MS)) return;
     told.set(id, Date.now());
+    open.add(id);
+    mended.delete(id);
     talk.emit('caption', { kind: 'say', text, ...(busy() ? { voice: '' } : {}), ...(act ? { acts: [act] } : {}) });
   }
   function soon(what) {
@@ -91,7 +95,7 @@ module.exports = (ctx) => {
       return look();
     }
     if (!was) return;
-    if (['blocked', 'none', 'held', 'stalled', 'silent', 'dead'].filter((id) => told.delete(id)).length && talk.active) {
+    if (['blocked', 'none', 'held', 'stalled', 'silent', 'dead'].filter((id) => open.delete(id) && mended.add(id)).length && talk.active) {
       talk.emit('caption', { kind: 'say', text: 'I can hear you again.', ...(busy() ? { voice: '' } : {}), stock: true });
     }
     if (!talk.active) ctx.parts.wake?.mended?.();

@@ -143,3 +143,26 @@ test('a page that has its name and is still empty is waited for as long as the w
     if (page) assert.equal(b.seen.full, true, 'the model gets the page with something on it');
   }
 });
+
+test('an address or a search that is sent off with Enter is waited for like a link, and a word that is only typed is not', async (t) => {
+  for (const [line, most, there] of [['type cats and dogs\\n', 3000, 30], ['type cats and dogs', 900, 100]]) {
+    const b = browser(t), dot = (x, y) => Math.floor((y / 500) * 216) * 384 + Math.floor((x / 1000) * 384), { look } = b.screen, { type } = b.input;
+    let at = Infinity, turn = 0;
+    // What he types is there at once, in a box on the page, and the page that comes of it only after a while.
+    b.screen.look = async () => {
+      const a = await look();
+      if (at < Infinity && a[dot(500, 400)] !== 30) for (const y of [248, 251, 254]) a.fill(30, dot(420, y), dot(500, y));
+      if (Date.now() < at + 800) a.fill(60 + 40 * (turn++ % 4), dot(20, 10), dot(30, 10));
+      return a;
+    };
+    b.agent.clicked = { at: Date.now(), x: 500, y: 250 };
+    b.uia.focused = async () => ({ name: 'Search', type: 50004, x: 500, y: 250, w: 200, h: 24, value: '' });
+    b.input.type = async (...a) => {
+      if (at === Infinity) (at = Date.now()), /n$/.test(line) && setTimeout(() => b.show(30), 800);
+      return type(...a);
+    };
+    const ms = await b.took(`${line}\n`);
+    assert.equal(b.seen.at(-1), there, line);
+    assert.ok(ms < most, `${line}: ${ms}`);
+  }
+});

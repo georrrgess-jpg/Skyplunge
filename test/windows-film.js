@@ -21,14 +21,17 @@ const PAGE = `<style>body{margin:0;background:#eee}${FILM}#b{position:fixed;left
 const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}a{position:fixed;left:40%;top:20%}a:hover{color:red}</style><a href="/slow">Checkout</a><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
-  const watchdog = setTimeout(() => app.exit(1), 58000), procs = [];
-  let late = 0;
+  const watchdog = setTimeout(() => app.exit(1), 75000), procs = [];
+  let late = 0, asked = 0;
   const server = http.createServer((q, a) => {
     a.setHeader('content-type', 'text/html');
     if (q.url === '/slow') setTimeout(() => a.end('<title>Shop 50</title><body style="background:#246;color:#fff"><h1>Checkout page</h1>'), 900);
     else if (q.url === '/late') {
       a.write(`<!doctype html><title>Shop 70</title><body>${' '.repeat(2048)}`); // it has its name at once, and is empty for a while
-      setTimeout(() => ((late = Date.now()), a.end('<h1 style="font-size:90px">Here it is</h1><p style="font-size:60px">With words</p>')), 1500);
+      setTimeout(() => ((late = Date.now()), a.end('<h1 style="font-size:90px">Here it is</h1><p style="font-size:60px"><a href="/details">Details</a></p>')), 1500);
+    } else if (q.url === '/details') {
+      asked++;
+      setTimeout(() => a.end('<title>Shop 80</title><body style="background:#642;color:#fff"><h1 style="font-size:90px">Paid in full</h1>'), 2300);
     } else a.end(SHOP);
   }).listen(0, '127.0.0.1');
   try {
@@ -109,6 +112,10 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('a link to a slow page is waited for while the wheel in the tab turns', calls.length === 2 && calls[1].page === 50 && calls[1].at - calls[0].at < 3500, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
     await run(`open http://127.0.0.1:${server.address().port}/late\n`);
     check('a page that is still empty is not shown to the model', calls.length === 2 && late > 0 && calls[1].at > late && calls[1].at - late < 1500, `asked ${calls[1]?.at - late} ms after the words were sent`);
+    await run('press Details\nexpect Paid in full\ndone It is paid.\n');
+    check('a link to a page that takes 2.3 s is pressed once and no more', asked === 1 && calls.length === 1 && number() === 80, `asked for ${asked} times, ${calls.length} calls, page ${number()}`);
+    await run(`key ctrl+l\ntype http://127.0.0.1:${server.address().port}/slow\\n\n`);
+    check('an address that is typed and sent off with Enter is waited for as well', calls.length === 2 && calls[1].page === 50, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
   } catch (e) {
     check('no exceptions', false, e.stack);
   }

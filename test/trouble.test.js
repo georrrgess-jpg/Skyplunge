@@ -98,6 +98,23 @@ test('a microphone that goes is told once, in plain words, and so is that it is 
   assert.equal(b.ctx.parts.trouble.known().micName, 'Headset');
 });
 
+test('a microphone with a loose plug, which comes and goes, is told of once and not each time', async (t) => {
+  const b = await everyone(t), captions = told(b), now = Date.now();
+  let later = 0;
+  t.mock.method(Date, 'now', () => now + later);
+  b.talk.stt.wanted = true;
+  captions.length = 0;
+  for (let i = 0; i < 6; i++, later += 5000) {
+    b.page('mic:health', { state: 'none' });
+    assert.equal(b.sent.filter((s) => s.channel === 'deaf').at(-1).data, 'No microphone', 'the bar shows it each time');
+    b.page('mic:health', { state: 'ok', name: 'Headset' });
+  }
+  assert.deepEqual(captions.map((c) => c.text.slice(0, 20)), ['I find no microphone', 'I can hear you again']);
+  later += 15 * 60e3;
+  b.page('mic:health', { state: 'none' });
+  assert.equal(captions.length, 3, 'a quarter of an hour later it is news again');
+});
+
 test('a full disk and a file that could not be read are told when he is up and nobody waits, not in the middle of a job', async (t) => {
   const b = await everyone(t), captions = told(b), own = b.ctx.app.getPath('userData');
   captions.length = 0;
