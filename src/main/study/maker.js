@@ -1,19 +1,32 @@
 'use strict';
 // Notes to cards. The model writes them, piece by piece, and gives with each the words of the notes that
-// it rests on; what does not stand there is thrown away here, so that nobody learns something made up.
+// it rests on; what does not stand there is thrown away here, so that nobody learns something made up. From a topic alone
+// the cards are general knowledge, and say so.
 const { stem, split, EMPTY } = require('../memory/words');
 const { blot } = require('../memory/secrets');
 const { wordsOf } = require('./grading');
+const { isWrong } = require('./ways');
+const { compile } = require('../drawing/formula');
 
 const PIECE = 9000, PIECES = 5, A_PIECE = 14, SHORTEST = 120; // letters, pieces, cards, letters
 const BRIEF = `You make study cards from somebody's notes, for a quiz that is spoken aloud.
-Reply with {"cards":[{"q":"","a":"","also":[],"hint":"","topic":"","from":""}]}.
+Reply with {"cards":[{"q":"","a":"","also":[],"wrong":[],"hint":"","topic":"","from":""}]}.
 - q: one clear question that can be understood without seeing the notes and has one right answer. Never "what do the notes say". The answer must not stand in it.
 - a: the answer as one would say it, 1 to 12 words. also: up to 4 other ways to say the very same, such as a short form or the full name; [] if there are none.
+- wrong: 3 wrong answers that somebody could take for it, alike in kind and length and plainly wrong; [] when the answer is a number or a year.
 - hint: a nudge that does not give it away. topic: 1 to 3 words, and the same words for cards that belong together, 2 to 6 topics in all.
 - from: the sentence of the notes it rests on, copied letter by letter.
 - Only what stands in the notes. Leave out what is unclear, and add nothing you know from elsewhere. Write in the language of the notes.
-- Take what matters for an exam: terms, causes, dates, steps, differences, formulas. No two cards about the same fact.`;
+- Take what matters for an exam: terms, causes, dates, steps, differences, formulas. No two cards about the same fact. Formulas stand between two $, such as $E = mc^2$.`;
+const TOPIC = `You make study cards on a topic from general knowledge, for somebody who learns it.
+Reply with {"name":"","cards":[{"q":"","a":"","also":[],"wrong":["","",""],"hint":"","topic":"","from":""}]}.
+- name: the topic in 1 to 5 words. Keep to the level they name; without one, what a high school student learns.
+- q: one clear question with one right answer. a: the answer as one would say it, 1 to 12 words; it must not stand in the question. also: up to 4 other ways to say the very same.
+- wrong: 3 wrong answers that somebody could take for it, alike in kind and length and plainly wrong.
+- from: one full sentence that states the fact and holds the answer word for word.
+- hint: a nudge that does not give it away. topic: 1 to 3 words, 2 to 5 topics in all, the same words for cards that belong together.
+- Only what is well established. Leave out what is disputed, what changes from year to year, and whatever you are not sure of, exact numbers above all.
+- Take what matters most, from the basics to the finer points. No two cards about the same fact. Formulas stand between two $, such as $E = mc^2$. Write in the language of the topic.`;
 
 const flat = (s) => split(s).join(' ');
 const stems = (s) => split(s).filter((w) => !EMPTY.has(w)).map(stem);
@@ -64,6 +77,32 @@ function clear(q) {
   return split(q).some((w) => !EMPTY.has(w) && !EMPTY_Q.has(w)) && split(q).length >= 3;
 }
 
+/** The wrong answers that may be kept: none that could count as right, and no two alike. */
+const wrongOnes = (c) => (Array.isArray(c.wrong) ? c.wrong : []).filter((x, i, all) => typeof x === 'string' && x.trim() && x.length < 200 && all.findIndex((y) => flat(String(y)) === flat(x)) === i && isWrong({ q: c.q, a: c.a, also: [] }, x)).slice(0, 4);
+/** A sum that a computer can check: false when the answer on the card is not what comes out. */
+function sumsUp(c) {
+  const sum = /^(?:what is|how much is|calculate|work out)\s+\$?([\d\s.+\-*/^()×÷·−]+)\$?\s*[?.]?$/i.exec(c.q.trim()), said = Number(c.a.replace(/[$,\s]/g, '').replace('−', '-'));
+  if (!sum || !Number.isFinite(said)) return true;
+  try {
+    const is = compile(sum[1], []).run({});
+    return is === null || Math.abs(is - said) <= Math.abs(is) * 0.006 + 1e-9;
+  } catch {
+    return true;
+  }
+}
+
+/** What may stay of cards from general knowledge. */
+function checkedTopic(cards, had = []) {
+  const out = [];
+  for (const c of Array.isArray(cards) ? cards.slice(0, 60) : []) {
+    if (typeof c?.q !== 'string' || typeof c?.a !== 'string' || !c.q.trim() || !c.a.trim() || c.a.length > 200 || !clear(c.q) || !sumsUp(c)) continue;
+    if ((` ${flat(c.q)} `.includes(` ${flat(c.a)} `) && split(c.a).length < 5) || [...had, ...out].some((o) => twins(o, c))) continue;
+    const hint = typeof c.hint === 'string' && !` ${flat(c.hint)} `.includes(` ${flat(c.a)} `) ? c.hint : '';
+    out.push({ ...c, hint, from: typeof c.from === 'string' ? c.from : '', general: true, wrong: wrongOnes(c), also: (Array.isArray(c.also) ? c.also : []).filter((x) => typeof x === 'string') });
+  }
+  return out;
+}
+
 /** What may stay of what the model gave. */
 function checked(cards, notes, had = []) {
   const out = [];
@@ -74,7 +113,7 @@ function checked(cards, notes, had = []) {
     const gives = ` ${flat(c.q)} `.includes(` ${flat(c.a)} `) && split(c.a).length < 5;
     if (gives || [...had, ...out].some((o) => twins(o, c))) continue;
     const hint = typeof c.hint === 'string' && !` ${flat(c.hint)} `.includes(` ${flat(c.a)} `) ? c.hint : '';
-    out.push({ ...c, from, hint, also: (Array.isArray(c.also) ? c.also : []).filter((x) => typeof x === 'string') });
+    out.push({ ...c, from, hint, general: false, wrong: wrongOnes(c), also: (Array.isArray(c.also) ? c.also : []).filter((x) => typeof x === 'string') });
   }
   return out;
 }
@@ -113,4 +152,15 @@ async function make(once, notes, { signal, had = [], onPiece = () => {} } = {}) 
   return { cards, left, thrown };
 }
 
-module.exports = { make, cut, checked, rests, twins, PIECE, PIECES };
+/**
+ * Cards on a topic alone, from what is generally known.
+ * @param topic as they said it, "The French Revolution, high school"  @returns { cards, name }
+ */
+async function fromTopic(once, topic, { signal, had = [], most = 14 } = {}) {
+  const topics = [...new Set(had.map((c) => c.topic))].slice(0, 12).join(', '), asked = had.slice(-60).map((c) => c.q).join('\n');
+  const got = await once.data(TOPIC, { topic: blot(String(topic).slice(0, 300)), ...(asked && { 'questions they have already': asked }) }, `Make ${most} cards on it.${topics ? ` Topics so far: ${topics}.` : ''}`, { signal });
+  const name = typeof got?.name === 'string' ? got.name.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return { cards: checkedTopic(got?.cards, had), name };
+}
+
+module.exports = { make, fromTopic, checkedTopic, cut, checked, rests, twins, PIECE, PIECES };

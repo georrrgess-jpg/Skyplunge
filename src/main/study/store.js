@@ -3,12 +3,22 @@
 const crypto = require('crypto');
 const EventEmitter = require('events');
 const { read, writeSync } = require('../safe-file');
-const { fresh, dayOf, dueOn, topics } = require('./schedule');
+const { fresh, dayOf, dueOn, topics, stages, NEW_A_DAY } = require('./schedule');
 
 const SAVE_MS = 400, AGAIN_MS = 60e3, DAYS = 400, BIN = 20, MOST_CARDS = 400, MOST_DECKS = 100;
 const text = (v, most) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const whole = (v) => (Number.isInteger(v) ? v : null);
 const id = () => crypto.randomBytes(6).toString('hex');
+
+/** What was written to explain a card, see explain.js. */
+function soundWhy(w) {
+  const why = String(w?.why ?? '').trim().slice(0, 900);
+  if (!why) return null;
+  const f = w.figure, lines = (Array.isArray(f?.lines) ? f.lines : []).map((l) => text(l, 300)).filter(Boolean).slice(0, 24);
+  return { why, example: text(w.example, 500), hook: text(w.hook, 300), doubt: text(w.doubt, 300), figure: lines.length ? { kind: text(f.kind, 20), title: text(f.title, 120), lines } : null };
+}
+/** How a card stood before it was recognised today, see schedule.js. */
+const soundWas = (w) => (w && Number.isFinite(w.ease) && Number.isFinite(w.gap) ? { ease: Math.min(2.8, Math.max(1.3, w.ease)), gap: Math.min(365, Math.max(0, w.gap)), due: whole(w.due), first: whole(w.first), last: whole(w.last) } : null);
 
 /** A card as it may stand in the file, whoever wrote it. null when it is none. */
 function sound(c) {
@@ -20,24 +30,28 @@ function sound(c) {
     also: (Array.isArray(c.also) ? c.also : []).map((x) => text(x, 200)).filter((x) => x && x !== a).slice(0, 6),
     hint: text(c.hint, 200), topic: text(c.topic, 60) || 'General', from: text(c.from, 700),
     ease: within(c.ease, 1.3, 2.8, f.ease), gap: within(c.gap, 0, 365, 0), due: whole(c.due), first: whole(c.first), last: whole(c.last),
-    marks: (Array.isArray(c.marks) ? c.marks : []).filter((m) => [0, 0.5, 1].includes(m)).slice(-8),
+    marks: (Array.isArray(c.marks) ? c.marks : []).filter((m) => [0, 0.5, 0.75, 1].includes(m)).slice(-8), was: soundWas(c.was),
+    wrong: (Array.isArray(c.wrong) ? c.wrong : []).map((x) => text(x, 200)).filter((x) => x && x.toLowerCase() !== a.toLowerCase()).slice(0, 5), general: c.general === true, why: soundWhy(c.why),
   };
 }
 const soundDeck = (d) => ({
   id: /^[0-9a-f]{12}$/.test(d?.id) ? d.id : id(), name: text(d?.name, 80) || 'My notes', source: text(d?.source, 200), left: text(d?.left, 200),
-  exam: whole(d?.exam), made: Number(d?.made) || Date.now(), cards: (Array.isArray(d?.cards) ? d.cards : []).map(sound).filter(Boolean).slice(0, MOST_CARDS),
+  exam: whole(d?.exam), pace: Number.isInteger(d?.pace) && d.pace >= 3 && d.pace <= 50 ? d.pace : NEW_A_DAY, example: d?.example === true, best: Number(d?.best) > 0 ? Number(d.best) : 0, made: Number(d?.made) || Date.now(), cards: (Array.isArray(d?.cards) ? d.cards : []).map(sound).filter(Boolean).slice(0, MOST_CARDS),
 });
 
 /** Events: 'change' */
 class Decks extends EventEmitter {
   constructor(file, { now = Date.now } = {}) {
     super();
-    Object.assign(this, { file, now, decks: [], days: {}, reminded: null, bin: [], trouble: '' });
+    Object.assign(this, { file, now, decks: [], days: {}, reminded: null, bin: [], trouble: '', sat: {}, test: null, tests: [] });
     try {
       const saved = read(file, { copy: true }) || {};
       this.decks = (Array.isArray(saved.decks) ? saved.decks : []).map(soundDeck);
       this.days = Object.fromEntries(Object.entries(saved.days || {}).filter(([d, n]) => /^\d+$/.test(d) && n > 0).slice(-DAYS));
       this.reminded = whole(saved.reminded);
+      this.sat = Object.fromEntries(Object.entries(saved.sat || {}).filter(([d, n]) => /^\d+$/.test(d) && Array.isArray(n) && n.length === 4 && n.every(Number.isInteger)).slice(-DAYS));
+      this.test = saved.test && typeof saved.test === 'object' ? saved.test : null;
+      this.tests = (Array.isArray(saved.tests) ? saved.tests : []).filter((x) => typeof x?.id === 'string' && Array.isArray(x.items) && x.items.every((i) => typeof i?.q === 'string'));
     } catch (e) {
       console.error('Study cards:', e.message);
     }
@@ -54,8 +68,9 @@ class Decks extends EventEmitter {
   save() {
     clearTimeout(this.timer);
     this.timer = null;
+    if (this.days[this.today]) this.sat[this.today] = stages(this.decks.flatMap((d) => d.cards));
     try {
-      writeSync(this.file, JSON.stringify({ decks: this.decks, days: this.days, reminded: this.reminded }));
+      writeSync(this.file, JSON.stringify({ decks: this.decks, days: this.days, reminded: this.reminded, sat: this.sat, test: this.test, tests: this.tests }));
       if (this.trouble) (this.trouble = ''), this.emit('change');
     } catch (e) {
       console.error('Study cards could not be saved:', e.message);
@@ -81,9 +96,9 @@ class Decks extends EventEmitter {
     return (all.find(([, n]) => n === want) || all.find(([, n]) => words.every((w) => n.split(' ').includes(w))) || all.find(([, n]) => n && n.split(' ').every((w) => words.includes(w))))?.[0] || null;
   }
 
-  add({ name, source = '', left = '', cards, exam = null }) {
+  add({ name, source = '', left = '', cards, exam = null, example = false }) {
     if (this.decks.length >= MOST_DECKS) throw new Error('That is as many decks as I can keep. Delete one first.');
-    const deck = soundDeck({ name, source, left, exam, cards });
+    const deck = soundDeck({ name, source, left, exam, cards, example });
     this.decks.unshift(deck);
     this.changed();
     return deck;
@@ -98,6 +113,7 @@ class Decks extends EventEmitter {
   edit(deck, patch) {
     if ('name' in patch) deck.name = text(patch.name, 80) || deck.name;
     if ('exam' in patch) deck.exam = whole(patch.exam);
+    if ('pace' in patch) deck.pace = soundDeck({ pace: Number(patch.pace) }).pace;
     this.changed();
   }
   card(cardId) {
@@ -149,10 +165,18 @@ class Decks extends EventEmitter {
     return deck.exam !== null && deck.exam >= this.today ? deck.exam : null;
   }
   due(deck) {
-    return dueOn(deck.cards, this.today, this.examOf(deck));
+    return dueOn(deck.cards, this.today, this.examOf(deck), deck.pace);
   }
   allDue() {
     return this.decks.map((deck) => ({ deck, ...this.due(deck) })).filter((x) => x.all);
+  }
+  /** How many cards were new, being learned, nearly there and sitting, at the end of each of the last days. */
+  history(days = 56) {
+    const { today } = this, out = [], known = Object.keys(this.sat).map(Number).sort((a, b) => a - b);
+    let last = null;
+    for (const d of known) if (d <= today - days) last = this.sat[d];
+    for (let d = today - days + 1; d <= today; d++) (last = d === today ? stages(this.decks.flatMap((x) => x.cards)) : this.sat[d] || last), last && out.push({ day: d, n: last });
+    return out;
   }
   topics(deck) {
     return topics(deck.cards, this.today);

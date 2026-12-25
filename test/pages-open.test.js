@@ -212,6 +212,26 @@ test('study guides: a shelf with hostile names, one being written, one that is e
   assert.match((await open(t, 'guides', { view: { ...view, trouble: 'Your disk is full.' } })).words(), /disk is full/i);
 });
 
+test('every way to practise is on the page, and an exam with its result', async (t) => {
+  const quiz = { name: 'Biology', id: 'c1', q: 'What makes energy?', topic: 'Cells', hint: '', done: 4, left: 8, right: 3, almost: 1, wrong: 0, part: 0.3, held: false, back: null, unsure: null, last: null, options: null, given: '', gap: '' };
+  const last = { id: 'c1', mark: 'wrong', said: 'Mars', q: 'Which one?', a: EVIL, from: `${EVIL} it is.`, say: '', topic: 'Cells', way: 'choice', options: ['Mars', EVIL], right: 1, picked: 0 };
+  const item = { id: 'c1', q: 'What makes energy?', topic: 'Cells', way: 'choice', options: ['ATP', EVIL], given: '', gap: '', said: 'ATP', picked: 0 };
+  const states = [
+    [{ quiz: { ...quiz, way: 'flip' } }, /What makes energy\?[^]*Turn it/], [{ quiz: { ...quiz, way: 'flip', back: { a: EVIL, from: '' } } }, /onerror[^]*Not yet[^]*Almost[^]*I knew it/],
+    [{ quiz: { ...quiz, way: 'choice', options: ['ATP', EVIL] } }, /ATP[^]*onerror/], [{ quiz: { ...quiz, way: 'truefalse', given: EVIL } }, /onerror[^]*True[^]*False/],
+    [{ quiz: { ...quiz, way: 'gap', gap: 'It is ___ here.' } }, /It is[^]*here\./], [{ quiz: { ...quiz, way: 'choice', held: true, last } }, /Which one\?[^]*Not yet[^]*Your notes[^]*Continue/],
+    [{ pairs: { name: 'Biology', board: 0, boards: 1, done: 1, all: 2, slips: 0, ms: 900, best: 0, left: [{ text: 'One' }, { text: EVIL, done: true }], right: [{ text: EVIL, done: true }, { text: 'Two' }] } }, /One[^]*onerror[^]*Two/],
+    [{ exam: { id: 'e1', name: 'Biology', i: 0, n: 2, answered: 1, left: 60000, minutes: 2, marking: false, list: [{ done: true }, { done: false }], item } }, /1 of 2 answered[^]*Question 1[^]*onerror[^]*Next/],
+  ];
+  for (const [more, words] of states) {
+    const p = await open(t, 'study', { view: { ...STUDY, ...more } });
+    assert.match(p.words(), words);
+    assert.ok(!/\[object|undefined|NaN/.test(p.words()) && !p.tags().has('img'), 'elements and words in their place');
+  }
+  const result = { id: 'e1', name: 'Biology', decks: ['d1'], at: now, ms: 60000, minutes: 2, right: 0, almost: 0, wrong: 1, none: 0, unsure: 0, part: 0, all: 1, missed: ['c1'], topics: [{ topic: 'Cells', part: 0, right: 0, all: 1 }], items: [{ ...item, ...last, there: true }] };
+  assert.match((await open(t, 'study', { view: { ...STUDY, examined: 'e1' }, result })).words(), /Cells[^]*0 of 1[^]*Which one\?/);
+});
+
 const step = (i, more = {}) => ({ id: `s${i}`, title: `Click “File ${i}”`, say: `Click “File ${i}”.`, end: false, pic: `a${i}.jpg`, w: 1280, h: 800, spot: { x: 0.2, y: 0.2 }, box: { x: 0.1, y: 0.1, w: 0.1, h: 0.05 }, seen: 0, ...more });
 const TUTORIAL = { id: 't1', title: 'How to export', intro: '', made: now - D, left: 1, voice: true, page: true, film: true, pageOld: false, filmOld: true, steps: [step(1), step(2, { pic: '' }), step(3, { end: true, spot: null, box: null })] };
 const TUTORIALS = { list: [TUTORIAL], filming: false, busy: '', able: true, canWatch: true, making: null, gone: '', show: '' };
