@@ -18,6 +18,7 @@ async function list(dir) {
   return out;
 }
 
+const STEP = 16; // ms: the clock for files goes in steps, so a new file may look a little older than it is
 const plain = (n) => n.toLowerCase().replace(/ \(\d+\)(?=\.[a-z\d]+$)/, ''); // "plan (1).pdf" is plan.pdf, once more
 
 /**
@@ -28,7 +29,7 @@ const plain = (n) => n.toLowerCase().replace(/ \(\d+\)(?=\.[a-z\d]+$)/, ''); // 
 function follow(dir, words, since) {
   const files = words.filter((w) => FILE.test(w)).map(plain);
   if (!dir || (!files.length && !words.some((w) => ABOUT.test(w)))) return null;
-  const now = async () => Object.entries(await list(dir)).filter(([, f]) => f.time >= since);
+  const now = async () => Object.entries(await list(dir)).filter(([, f]) => f.time >= since - STEP);
   return {
     arrived: async () => {
       const all = await now();
