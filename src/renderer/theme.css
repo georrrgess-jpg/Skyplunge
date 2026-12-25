@@ -51,6 +51,7 @@
   --gap-1: 4px; --gap-2: 8px; --gap-3: 12px; --gap-4: 16px; --gap-5: 24px; --gap-6: 32px;
   --r-1: 8px; --r-2: 12px; --r-3: 16px; --r-4: 24px; /* keys and tags, buttons and fields, cards, sheets */
   --hit: 32px; /* the least height of what can be pressed */
+  --sign: clamp(1, var(--text), 1.5); /* signs grow with the words, up to what a key holds */
   --d-press: 90ms; --d-quick: 140ms; --d-move: 220ms; --d-scene: 300ms; /* motion.js has the same */
 
   /* the three colours of the chosen theme, set by themes.js */
