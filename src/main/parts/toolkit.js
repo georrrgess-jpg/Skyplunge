@@ -36,8 +36,14 @@ module.exports = (ctx) => {
   listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && skill.given(paths, !!alone));
 
   // --- for the model ------------------------------------------------------------------------------------
-  require('../packs/toolkit').tools = async (wish, said, { signal, ask, check }) => {
-    const now = inside(), { where } = now;
+  /**
+   * A line of the model's.
+   * @param wish what settle() of ../packs/toolkit.js makes of it  @param said the files, as it wrote them
+   * @param journal { note(step), mark(step, more) } of the job it belongs to
+   * @returns what came of it: { known, files, card, show }, or null after a no
+   */
+  const work = async (wish, said, { signal, ask, check, journal, say }) => {
+    const { where } = inside();
     if (said === 'selected' || said === 'made' || !said) wish.what = said === 'made' ? { ...meant('them'), it: true } : said ? { ...meant('these'), kind: 'file', ext: /./ } : null;
     else if (wish.do === 'twins' || wish.do === 'room') wish.in = said;
     else {
@@ -45,15 +51,24 @@ module.exports = (ctx) => {
       if (!list.length) throw new Error(`no files fit "${said.slice(0, 80)}"`);
       wish.files = list.map((f) => f.file);
     }
-    const got = await toolkit.do(wish, { signal, ask, check, log: { note: (s) => now.journal.step(now.current(), s), mark: (s, m) => now.journal.mark(now.current(), s, m) }, say: (more) => agent.running && agent.emit('state', 'acting', more) });
-    if (got) {
-      const { answer, card } = skill.told(got);
-      if (got.files.length) talk.emit('made', { file: got.show || got.files[0], card });
-      return got.known || answer;
-    }
-    return null;
+    const got = await toolkit.do(wish, { signal, ask, check, log: journal, say });
+    return got && { known: got.known || got.said, files: got.files, card: skill.told(got).card, show: got.show };
   };
+  require('../packs/toolkit').tools = async (wish, said, { signal, ask, check }) => {
+    const now = inside(), journal = { note: (s) => now.journal.step(now.current(), s), mark: (s, m) => now.journal.mark(now.current(), s, m) };
+    const got = await work(wish, said, { signal, ask, check, journal, say: (more) => agent.running && agent.emit('state', 'acting', more) });
+    if (got?.files.length) {
+      talk.emit('made', { file: got.show || got.files[0], card: got.card });
+      const rows = [...(card?.rows || []), ...(got.card?.rows || [])];
+      card = { type: 'files', rows: rows.slice(0, 5), more: (card?.more || 0) + (got.card?.more || 0) + Math.max(0, rows.length - 5) };
+    }
+    return got && got.known;
+  };
+  // Its last sentence comes with the card of all that it has made.
+  let card = null;
+  agent.prependListener('caption', (c) => c.kind === 'done' && c.text && card && !c.card && (c.card = card));
+  agent.on('finished', () => (card = null));
 
   onQuit?.(() => darkroom.end());
-  return { inside: { skill, toolkit, found, darkroom } };
+  return { inside: { skill, toolkit, found, darkroom, work } };
 };

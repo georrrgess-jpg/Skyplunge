@@ -451,6 +451,7 @@ test('the model has one line for it, which asks the same questions and can be un
   b.script.push({ text: 'kit merge Downloads\\a.pdf | Downloads\\b.pdf => Both\ndone Both are one now.\n' });
   await b.tell('Take the two pdfs a and b that I got from the landlord, put them together and tell me about it');
   assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Both.pdf'))), [1, 2, 1]);
+  assert.deepEqual(b.full.at(-1).card?.rows.map((r) => r.name), ['Both.pdf'], 'its last sentence comes with the card');
   assert.ok(b.job().steps.some((s) => s.op === 'made' && s.to === b.at('Downloads/Both.pdf')));
 });
 
