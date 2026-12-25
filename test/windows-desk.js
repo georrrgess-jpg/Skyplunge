@@ -98,10 +98,11 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     check('the last two that were used, out of full size as well', r.ok, `${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
 
     // --- several at once, an exact size, and one on top of all ---
-    const { grid, topmost } = require('../src/main/desk/many'), both = grid(2, work), inGrid = () => both.every((c) => near(frame(pad), c) || near(frame(web), c));
+    const { grid, topmost } = require('../src/main/desk/many'), all = mover.windows().length, cells = grid(all, work); // the runner may have a window of its own
+    const cellOf = (w) => cells.findIndex((c) => near(frame(w), c)), inGrid = () => cellOf(pad) >= 0 && cellOf(web) >= 0 && cellOf(pad) !== cellOf(web);
     await say('Move Notepad to the top right corner', () => fills(pad, 'topright'));
     r = await say('Tile all my windows', inGrid);
-    check('all windows in a grid that fills the screen', r.ok, `${r.ms} ms, ${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
+    check('all windows in a grid that fills the screen', r.ok, `${all} windows, ${r.ms} ms, ${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
     r = await say('Only show Notepad', () => input.placement(web.id)?.state === 'min' && input.placement(pad.id)?.state === 'normal');
     check('only one of them is left on the screen', r.ok, heard);
     r = await say('Put it back', inGrid);
