@@ -20,6 +20,13 @@ module.exports = (ctx) => {
   const overlay = () => ctx.windows?.().overlay;
   const tell = (d) => ctx.send(overlay(), 'draw', { op: 'spot', ...d });
 
+  /** Back, Again and Skip stand on his bar as long as he waits for them: for a hand, for the keyboard, and with the microphone off. */
+  function onBar(on) {
+    const bar = ctx.windows?.().island;
+    if (bar) ctx.send(bar, 'guide', { on, back: steps > 1 });
+  }
+  ctx.listen?.(() => ctx.windows?.().island, 'island:guide', (what) => waits && ['back', 'again', 'next'].includes(what) && (wish = what));
+
   /** Where that is for the overlay, which moves to the monitor it is on. */
   function place(hit) {
     const win = overlay(), { w, h } = size(hit);
@@ -37,7 +44,7 @@ module.exports = (ctx) => {
   function spot(hit, words, { n = steps + 1, total = 0, act = 'click', text, keys } = {}) {
     steps = n;
     talk.inked = Date.now(); // so that it goes when marks on the screen go
-    tell({ n, ...(total && { total }), act, label: String(words || '').slice(0, 160), ...(text && { text: String(text).slice(0, 120) }), ...(keys && { keys }), ...(hit && place(hit)) });
+    tell({ n, ...(total && { total }), ...(talk.muted && { mute: true }), act, label: String(words || '').slice(0, 160), ...(text && { text: String(text).slice(0, 120) }), ...(keys && { keys }), ...(hit && place(hit)) });
   }
 
   function dark(on) {
@@ -98,6 +105,7 @@ module.exports = (ctx) => {
     };
     input.on('user', heard);
     [wish, waits, asked] = ['', true, 0];
+    onBar(true);
     try {
       const reading = act === 'look' && Date.now() + Math.max(3200, 1400 + words.length * 62);
       for (let end = Date.now() + WAIT_MS; !done && Date.now() < end; ) {
@@ -150,6 +158,7 @@ module.exports = (ctx) => {
     } finally {
       input.off('user', heard);
       waits = false;
+      onBar(false);
     }
     if (done === 'there' && act === 'double') await sleep(AFTER_DOUBLE_MS); // the second click must not land on the next thing
     return done === 'there' ? well(done) : done || 'nothing';

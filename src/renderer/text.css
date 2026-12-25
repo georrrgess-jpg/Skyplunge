@@ -7,7 +7,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 .panel {
   position: absolute; left: 24px; top: 24px; width: calc(100vw - 48px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 var(--top), var(--shade);
   opacity: 0; visibility: hidden; transform: translateY(-8px) scale(0.97); transform-origin: 0 0;
-  transition: opacity 0.14s ease-in, transform 0.15s ease-in, visibility 0s 0.16s;
+  transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in, visibility 0s var(--d-quick);
 }
 .up .panel { top: auto; bottom: 24px; transform: translateY(8px) scale(0.97); transform-origin: 0 100%; }
 .shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-move) var(--out); }

@@ -74,7 +74,7 @@ test('while he thinks, the last thing he did stays for a moment, and then it say
   assert.equal(p.words('line'), 'Working out the next step');
   p.tell('plan', { steps: ['Open it', 'Fill it in', 'Save it'], at: 2 });
   assert.equal(p.words('line'), 'Fill it in');
-  assert.equal(p.words('over'), 'Step 2 of 3', 'while the list lies open below, that is enough');
+  assert.equal(p.words('over'), '2 of 3  ·  Working out the next step', 'the same with the list open below');
   p.wait(3300);
   assert.match(p.words('over'), /^2 of 3 {2}· {2}Working out/);
 });
@@ -324,13 +324,14 @@ test('there is one cross at a time, and it closes what is in front of you', asyn
   const p = await open(t);
   ready(p);
   near(p);
-  const cross = () => !p.byId.close.classList.contains('gone');
-  assert.ok(cross(), 'nothing is open: it lets him rest');
+  const rest = () => p.shown('foot') && p.byId.tools.kids.some((b) => b.textContent === 'Rest' && !b.hidden);
+  assert.ok(rest() && !p.shown('close'), 'nothing is open: he can be let to rest, with its word, in the foot');
   p.tell('caption', { kind: 'done', text: 'In room 204.' });
-  assert.ok(!cross() && signs(p).includes('Close'));
-  assert.ok(!p.shown('foot'));
+  assert.ok(!p.shown('close') && signs(p).filter((s) => s === 'Close').length === 1);
   p.press(sign(p, 'Close'));
-  assert.ok(cross() && p.shown('foot'));
+  assert.ok(rest());
+  p.press(p.byId.tools.kids[4]);
+  assert.deepEqual(p.sent.at(-1), ['island:end']);
 });
 
 // ------------------------------------------------------- what is read out, and size ---
@@ -418,11 +419,46 @@ test('while he works his tools are in the foot with their names, and the line ab
   p.wait(4000);
   assert.deepEqual([p.words('over'), p.words('line')], ['2 of 2  ·  Clicking question 3', 'Answer questions 1 to 12']);
   near(p);
-  assert.deepEqual([p.words('over'), p.words('line')], ['Step 2 of 2', 'Fill in my biology worksheet']);
+  assert.deepEqual([p.words('over'), p.words('line')], ['2 of 2  ·  Clicking question 3', 'Answer questions 1 to 12'], 'coming near only adds: what is being read stays');
+  assert.deepEqual([p.shown('wish'), p.words('wish')], [true, 'Fill in my biology worksheet']);
   assert.ok(!['home', 'tasks', 'keys', 'mic', 'close'].some((id) => p.shown(id)) && p.shown('stop'));
-  assert.deepEqual(p.byId.tools.kids.map((b) => b.textContent), ['Window', 'Tasks', 'Type', 'Mute']);
+  assert.deepEqual(p.byId.tools.kids.map((b) => b.textContent), ['Window', 'Tasks', 'Type', 'Mute', 'Rest']);
+  assert.ok(p.byId.tools.kids[4].hidden, 'while he works there is Stop');
   p.press(p.byId.tools.kids[2]);
   assert.deepEqual(p.sent.at(-1), ['island:keys']);
+});
+
+test('the tools have one home, with their names, whether he is ready, works or has answered', async (t) => {
+  const p = await open(t), header = () => ['home', 'tasks', 'keys', 'mic', 'close'].filter((id) => p.shown(id));
+  ready(p);
+  near(p);
+  assert.deepEqual([header(), p.shown('foot'), p.shown('tools')], [[], true, true]);
+  p.tell('caption', { kind: 'done', text: 'In room 204.' });
+  assert.deepEqual([header(), p.shown('foot'), p.shown('all')], [[], true, false]);
+});
+
+test('while a step is shown on the screen, the bar has the ways on and back for a hand and the keyboard', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.wait(400);
+  assert.ok(!p.shown('guide'));
+  p.tell('guide', { on: true, back: false });
+  assert.deepEqual([p.shown('guide'), p.shown('guideBack')], [true, false]);
+  p.tell('guide', { on: true, back: true });
+  assert.ok(p.shown('guideBack'));
+  for (const [id, what] of [['guideNext', 'next'], ['guideAgain', 'again'], ['guideBack', 'back']]) {
+    p.press(p.byId[id]);
+    assert.deepEqual(p.sent.at(-1), ['island:guide', what]);
+  }
+  p.tell('guide', { on: false });
+  p.wait(400);
+  assert.ok(!p.shown('guide'));
+});
+
+test('a question keeps one order for the eye and the keys, also with large words', () => {
+  const css = read('answers.css'), html = read('island.html');
+  assert.doesNotMatch(css, /column-reverse|row-reverse|\border: -?\d/);
+  assert.ok(html.indexOf('id="hint"') < html.indexOf('id="no"') && html.indexOf('id="no"') < html.indexOf('id="yes"'));
 });
 
 test('a plan that is longer than the room for it gives way before the foot does, and shows the step he is at', async (t) => {

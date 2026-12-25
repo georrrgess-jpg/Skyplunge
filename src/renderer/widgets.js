@@ -7,7 +7,7 @@ import { ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
 import { KINDS, SIGN, dress, icon } from './widgets/kinds.js';
 import { lookSheet } from './widgets/look.js';
-import { GAP, EDGE, COLUMN, meet, snapped, onGrid, clear, columns, pulled } from './widgets/places.js';
+import { GAP, EDGE, COLUMN, meet, snapped, onGrid, clear, columns, pulled, whole } from './widgets/places.js';
 
 const room = document.getElementById('room'), back = document.getElementById('back');
 const send = (channel, data) => bobApi.send(`widgets:${channel}`, data);
@@ -135,6 +135,9 @@ function fit({ el }, to) {
   el.style.setProperty('--wide', to?.width ? `${to.width}px` : '');
   el.style.setProperty('--high', to?.height ? `${to.height}px` : '');
   el.classList.toggle('tall', !!to?.height);
+  if (el.dataset.kind !== 'table' || to?.width) return;
+  el.style.width = ''; // as wide as its words, and then up to the next whole column
+  if (el.offsetWidth) el.style.width = `min(${whole(el.offsetWidth)}px, calc(92vw / var(--text)))`;
 }
 
 function stand(card, x, y) {
@@ -162,17 +165,52 @@ function free(card, corner = 'top right') {
     const y = tries.find((t) => !all.some((o) => meet({ x, y: t, width, height }, o, GAP - 1)));
     if (y !== undefined) return { x, y };
   }
-  return { x: Math.max(4, innerWidth - width - EDGE - cards.size * 14), y: EDGE + cards.size * 14 }; // no room left, so on top of the others
+  return null;
+}
+
+const hangs = (card, { x, y }, corner = card.corner) => {
+  const { width, height } = size(card.el), right = x + width / 2 > innerWidth / 2, low = /^bottom/.test(corner || '');
+  send('settled', { id: card.w.id, h: right ? 'r' : 'l', v: low ? 'b' : 't', x: right ? innerWidth - x - width : x, y: low ? innerHeight - y - height : y });
+};
+/** No room as they stand. Those that nobody has put where they are line up again, and as few as will do are folded to their title,
+    the oldest first. Never does one lie on another's figures. */
+function roomFor(card, corner) {
+  const at = free(card, corner);
+  if (at) return at;
+  const all = [...cards.values()].filter((c) => !c.gone && (c === card || (c.placed && c.auto))), walls = [...cards.values()].filter((c) => !c.gone && c.placed && !all.includes(c)).map(box).concat(bar());
+  const side = / left$/.test(corner || '') ? 'left' : 'right', may = all.filter((c) => c !== card && !c.w.folded);
+  all.forEach((c) => c.el.classList.remove('tight'));
+  let spots = [];
+  for (let n = 0; n <= may.length + 1; n++) {
+    if (n) (may[n - 1] || card).el.classList.add('tight');
+    spots = columns(all.map((c) => size(c.el)), walls, space(), side);
+    if (spots.every(Boolean)) break;
+  }
+  all.forEach((c, i) => {
+    if (!spots[i] || c === card) return;
+    glide(c, spots[i].x, spots[i].y);
+    hangs(c, spots[i]);
+  });
+  const own = spots[all.indexOf(card)];
+  return own || { x: EDGE, y: innerHeight - EDGE - size(card.el).height }; // a screen full of cards that were put there by hand
+}
+
+/** One has gone: whoever was folded for want of room and has it now unfolds again. */
+function loosen() {
+  for (const c of cards.values()) {
+    if (!c.el.classList.contains('tight')) continue;
+    c.el.classList.remove('tight');
+    if (others(c).concat(bar()).some((o) => meet(box(c), o))) c.el.classList.add('tight');
+  }
 }
 
 /** To a free spot. It hangs from the edge it was put along, so that it grows away from that. */
 function settle(card, corner = card.corner) {
-  const { x, y } = free(card, corner), { width, height } = size(card.el);
+  const { x, y } = roomFor(card, corner);
   stand(card, x, y);
   card.corner = corner;
   card.auto = true;
-  const right = x + width / 2 > innerWidth / 2, low = /^bottom/.test(corner || '');
-  send('settled', { id: card.w.id, h: right ? 'r' : 'l', v: low ? 'b' : 't', x: right ? innerWidth - x - width : x, y: low ? innerHeight - y - height : y });
+  hangs(card, { x, y });
 }
 
 /** Puts a card where it belongs. */
@@ -197,7 +235,7 @@ function place(card) {
 let lined = ''; // 'right' or 'left' as long as they stand the way they were lined up
 /** One has grown over its neighbours: those that nobody has put where they are line up again, in the order they are in. */
 function makeRoom(card) {
-  if (!card.placed || card.gone || moving) return;
+  if (!card.placed || card.gone || moving || card.el.classList.contains('tight')) return;
   const all = [...cards.values()].filter((c) => c.placed && !c.gone), under = all.filter((c) => c !== card && meet(box(c), box(card)));
   if (!under.length) return;
   if (lined) return arrange(lined);
@@ -368,7 +406,7 @@ on('list', ({ items }) => {
     clearTimeout(c.timer);
     clearTimeout(c.leave);
     c.el.classList.add('going');
-    setTimeout(() => (sizes.unobserve(c.el), c.el.remove(), cards.get(id) === c && cards.delete(id)), 180);
+    setTimeout(() => (sizes.unobserve(c.el), c.el.remove(), cards.get(id) === c && cards.delete(id), loosen()), 180);
   }
   const fresh = [];
   for (const w of items) {

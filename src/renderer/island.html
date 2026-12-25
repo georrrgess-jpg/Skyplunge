@@ -58,6 +58,12 @@
 
     <div class="drawer" id="drawer">
       <div class="drawer-in" id="drawerIn">
+        <p class="wish" id="wish" hidden></p>
+        <div class="acts" id="guide" role="group" aria-label="This step" hidden>
+          <button id="guideBack">Back</button>
+          <button id="guideAgain">Show me again</button>
+          <button id="guideNext" class="main">Skip</button>
+        </div>
         <ol class="plan" id="plan" aria-label="Bob’s plan" hidden></ol>
         <section class="jobs" id="jobs" aria-label="What Bob is doing" hidden>
           <header><span id="jobsSum"></span><button class="link" id="watch">Watch</button></header>
@@ -94,10 +100,10 @@
         <button class="last" id="last" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.500a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15zM12 8v4.200l2.800 1.700"/></svg><span><small id="lastWhen">Last answer</small><b id="lastWords"></b></span></button>
         <div class="chips" id="chips" role="group" aria-label="Suggestions" hidden></div>
         <div class="foot" id="foot" hidden>
-          <button class="link" id="all">See all I can do</button>
           <span class="tools" id="tools" role="group" aria-label="Bob" hidden></span>
           <span class="tips" id="tips"></span>
           <span id="cost"></span>
+          <button class="link" id="all">All I can do</button>
         </div>
       </div>
     </div>

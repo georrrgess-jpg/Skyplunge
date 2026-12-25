@@ -19,12 +19,12 @@ style.textContent = `
 @property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .guide { position: fixed; opacity: 0; pointer-events: none; }
 .guide.on { opacity: 1; }
-#veil { z-index: 3; box-shadow: 0 0 1px 200vmax rgba(8, 8, 15, 0.56); transition: left 0.62s var(--glide), top 0.62s var(--glide), width 0.62s var(--glide), height 0.62s var(--glide), border-radius 0.62s var(--glide), opacity 0.3s; }
-:root[data-look='light'] #veil { box-shadow: 0 0 1px 200vmax rgba(22, 20, 30, 0.44); }
-#veil.gone { opacity: 0; transition-duration: 0.62s, 0.62s, 0.62s, 0.62s, 0.62s, 0.4s; }
+:is(#veil, .veil) { z-index: 3; box-shadow: 0 0 1px 200vmax rgba(8, 8, 15, 0.56); transition: opacity var(--d-scene) var(--out); }
+:root[data-look='light'] :is(#veil, .veil) { box-shadow: 0 0 1px 200vmax rgba(22, 20, 30, 0.44); }
+#veil.gone { opacity: 0; }
 
 /* The ring: his three colours all the way round, between two hairs of white, with their light falling outwards */
-#spot { z-index: 4; transition: left 0.62s var(--glide), top 0.62s var(--glide), width 0.62s var(--glide), height 0.62s var(--glide), border-radius 0.62s var(--glide), opacity 0.25s; }
+#spot { z-index: 4; transition: opacity var(--d-move) var(--out); }
 #spot i { position: absolute; inset: 0; border-radius: inherit; }
 #spot .halo { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 14px 1px color-mix(in srgb, var(--bob) 60%, transparent), 0 0 46px 9px color-mix(in srgb, var(--bob-2) 50%, transparent), 0 0 120px 26px color-mix(in srgb, var(--bob-3) 16%, transparent); }
 #spot .ring { padding: 3.5px; background: conic-gradient(from -50deg, var(--bob), var(--bob-2) 26%, var(--bob-3) 50%, var(--bob-2) 74%, var(--bob)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
@@ -32,7 +32,7 @@ style.textContent = `
 #spot .glint { padding: 3.5px; background: conic-gradient(from var(--turn), transparent 0 58%, rgba(255, 255, 255, 0.95) 88%, transparent 89%); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; }
 #spot .wave { border: 2px solid var(--bob); opacity: 0; }
 /* It closes in on the thing like the ring of a lens */
-#spot.fresh i { animation: closein 0.62s var(--glide) backwards; }
+#spot.fresh i { animation: closein var(--d-scene) var(--out) backwards; }
 @keyframes closein { from { transform: scale(calc(1 + 90 / var(--w)), calc(1 + 90 / var(--h))); opacity: 0; } }
 #spot.show .glint { animation: turn 1.5s cubic-bezier(0.4, 0, 0.3, 1) 0.35s 2; }
 @keyframes turn { from { --turn: 0deg; opacity: 1; } 85% { opacity: 1; } to { --turn: 400deg; opacity: 0; } }
@@ -45,11 +45,11 @@ style.textContent = `
 .guide { --yes: #4fd39c; }
 
 /* The card: dark, polished glass with a trace of his colour at the sign */
-#note { --ground: #1d1f28; --ground-2: #13141a; z-index: 5; width: max-content; max-width: min(420px, calc(100vw - 32px)); min-width: 212px; padding: 13px 20px 14px 13px; border-radius: 22px; background: radial-gradient(190px 120px at 30px 22px, color-mix(in srgb, var(--tone) 20%, transparent), transparent), linear-gradient(180deg, var(--ground), var(--ground-2) 78%); color: var(--cream); font-family: 'Onest', 'Segoe UI', sans-serif; letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 0.5px rgba(0, 0, 0, 0.5); transition: left 0.62s var(--glide), top 0.62s var(--glide), opacity 0.25s; --tone: var(--bob-2); }
+#note { --ground: #1d1f28; --ground-2: #13141a; z-index: 5; width: max-content; max-width: min(calc(420px * var(--text)), calc(100vw - 32px)); min-width: 212px; padding: 13px 20px 14px 13px; border-radius: 22px; background: radial-gradient(190px 120px at 30px 22px, color-mix(in srgb, var(--tone) 20%, transparent), transparent), linear-gradient(180deg, var(--ground), var(--ground-2) 78%); color: var(--cream); letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 0.5px rgba(0, 0, 0, 0.5); transition: opacity var(--d-move) var(--out); --tone: var(--bob-2); }
 :root[data-look='light'] #note { --ground: #ffffff; --ground-2: #f7f6f3; box-shadow: var(--lift), 0 0 0 0.5px rgba(20, 21, 26, 0.16); }
-#note.fresh { animation: rise 0.5s var(--spring) 0.16s backwards; }
+#note.fresh { animation: rise var(--d-scene) var(--out) 0.09s backwards; }
 @keyframes rise { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 12px)) scale(0.96); } }
-#note .beak { position: absolute; width: 17px; height: 17px; margin: -8.5px; background: var(--ground); transform: rotate(45deg); transition: left 0.62s var(--glide), top 0.62s var(--glide); }
+#note .beak { position: absolute; width: 17px; height: 17px; margin: -8.5px; background: var(--ground); transform: rotate(45deg); }
 #note[data-side='below'] .beak { clip-path: polygon(0 0, 112% 0, 0 112%); top: 1px; border-top-left-radius: 5px; box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--cream) 22%, transparent); }
 #note[data-side='above'] .beak { clip-path: polygon(100% 100%, -12% 100%, 100% -12%); top: calc(100% - 1px); background: var(--ground-2); border-bottom-right-radius: 5px; box-shadow: inset -1px -1px 0 color-mix(in srgb, var(--cream) 12%, transparent); }
 #note[data-side='right'] .beak { clip-path: polygon(0 100%, 0 -12%, 112% 100%); left: 1px; border-bottom-left-radius: 5px; box-shadow: inset 1px -1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
@@ -64,7 +64,7 @@ style.textContent = `
 #note.tap.twice .lit { animation: lit 0.24s ease-out 2; }
 @keyframes lit { 0% { opacity: 1; } 35% { opacity: 0.15; } 100% { opacity: 1; } }
 #note .say { min-width: 0; }
-#note small { display: block; min-height: 1.3em; margin-bottom: 2px; color: var(--dust); font-size: 12.5px; font-weight: 550; line-height: 1.3; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#note small { display: block; min-height: 1.3em; margin-bottom: 2px; color: var(--dust); font-size: var(--t-2); font-weight: 550; line-height: 1.3; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 #note small em { font-style: normal; color: var(--tint); }
 #note.miss small { color: var(--amber); }
 #note span { display: block; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
@@ -73,10 +73,10 @@ style.textContent = `
 #note .what:empty { display: none; }
 #note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 0.88em; font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
 #note .what q::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin: 0 0 -0.17em 3px; border-radius: 2px; background: var(--bob); }
-#note kbd { display: grid; place-items: center; min-width: 38px; height: 36px; padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 15px 'Onest', 'Segoe UI', sans-serif; }
+#note kbd { display: grid; place-items: center; min-width: calc(38px * var(--text)); min-height: calc(36px * var(--text)); padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 var(--t-3) 'Onest', 'Segoe UI', sans-serif; }
 #note.tap kbd { animation: key 0.36s ease-out; }
 @keyframes key { 40% { transform: translateY(2px) scale(0.97); } }
-#note .plus { font-style: normal; color: var(--dust); font-size: 15px; font-weight: 600; }
+#note .plus { font-style: normal; color: var(--dust); font-size: var(--t-3); font-weight: 600; }
 /* How far along: one piece of road for each step */
 #note .road { display: flex; gap: 4px; margin: 13px -4px 0 3px; }
 #note .road:empty { display: none; }
@@ -84,6 +84,19 @@ style.textContent = `
 #note .road i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--bob), var(--bob-2)); transform: translateX(-102%); transition: transform 0.55s var(--glide); }
 #note .road i.now::after { transform: translateX(-55%); }
 #note .road i.past::after { transform: none; }
+/* What one can say, or press on the bar. It speaks up when nothing has happened for a while. */
+#note .ways { margin: 10px 0 0 3px; color: var(--dust); font-size: var(--t-2); line-height: 1.35; }
+#note.stuck .ways { color: var(--cream); font-weight: var(--w-2); }
+#note:is(.done, .end) .ways { visibility: hidden; }
+#note.end .ways { display: none; }
+/* High contrast: plain ground, two edges, and a ring in light and dark that shows on any program */
+:root[data-contrast='high'] #note { --ground: #000; --ground-2: #000; background: var(--ground); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #000; }
+:root[data-contrast='high'][data-look='light'] #note { --ground: #fff; --ground-2: #fff; box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; }
+:root[data-contrast='high'] #note :is(small, small em, .ways, .plus) { color: var(--cream); }
+:root[data-contrast='high'] #note .what q { box-shadow: inset 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] #spot .halo { box-shadow: 0 0 0 3px #000; }
+:root[data-contrast='high'] #spot .ring { padding: 4px; background: #fff; }
+:root[data-contrast='high'] #spot .edge2 { inset: 4px; border-radius: calc(var(--r) - 4px); box-shadow: inset 0 0 0 3px #000; }
 #note.done { --tone: var(--yes); }
 #note.done .sign { background: linear-gradient(145deg, #7ce8b9, #2fb98a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 18px -5px color-mix(in srgb, var(--yes) 80%, transparent); animation: yes 0.45s var(--spring); }
 #note.done .sign svg { stroke: #04241a; stroke-width: 3.4; }
@@ -142,8 +155,8 @@ const replay = (e, ...names) => {
 function build() {
   const part = (cls) => el('i', cls);
   const veil = el('div', 'guide'), spot = el('div', 'guide', part('halo'), part('ring'), part('edge2'), part('glint'), part('wave'));
-  const beak = part('beak'), sign = el('div', 'sign'), small = el('small'), words = el('span'), what = el('div', 'what'), road = el('div', 'road');
-  const note = el('div', 'guide rim', beak, el('div', 'row', sign, el('div', 'say', small, words, what)), road);
+  const beak = part('beak'), sign = el('div', 'sign'), small = el('small'), words = el('span'), what = el('div', 'what'), road = el('div', 'road'), ways = el('div', 'ways');
+  const note = el('div', 'guide rim', beak, el('div', 'row', sign, el('div', 'say', small, words, what)), road, ways);
   const hand = el('div', 'guide', document.querySelector('#cursor svg').cloneNode(true)), tap = el('div', 'guide');
   Object.assign(veil, { id: 'veil' });
   Object.assign(spot, { id: 'spot' });
@@ -151,15 +164,34 @@ function build() {
   Object.assign(hand, { id: 'hand' });
   Object.assign(tap, { id: 'tap' });
   document.body.append(veil, spot, note, tap, hand);
-  ui = { veil, spot, note, beak, sign, small, words, what, road, hand, tap };
+  ui = { veil, spot, note, beak, sign, small, words, what, road, ways, hand, tap };
 }
 
-/** Puts it there at once, instead of having it glide. */
-function atOnce(list, fn) {
-  list.forEach((e) => (e.style.transition = 'none'));
+const GLIDE = { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+const middle = (e) => {
+  const b = e.getBoundingClientRect();
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height };
+};
+/** Only the picture of a thing moves, never its place: it stands at the end of its way at once and is drawn from where it was.
+    The dark around the light is as large as the screen, so it does not move at all. It fades from one place to the next. */
+function glide(fn) {
+  if (quiet()) return fn();
+  const { veil, spot, note, beak } = ui, was = [spot, note, beak].map(middle), old = veil.cloneNode();
+  [spot, note, veil].forEach((e) => e.getAnimations().forEach((a) => a.id === 'way' && a.cancel()));
   fn();
-  void list[0].offsetWidth;
-  list.forEach((e) => (e.style.transition = ''));
+  const clip = (k) => Math.max(0.6, Math.min(1.6, k)); // a ring that is pulled any longer has thick sides
+  [spot, note, beak].forEach((e, i) => {
+    const now = middle(e), dx = was[i].x - now.x, dy = was[i].y - now.y;
+    if (!now.w || !was[i].w || (Math.abs(dx) < 1 && Math.abs(dy) < 1)) return;
+    if (e === beak) return void e.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], GLIDE);
+    e.animate([{ transform: `translate(${dx}px, ${dy}px)${e === spot ? ` scale(${clip(was[i].w / now.w)}, ${clip(was[i].h / now.h)})` : ''}` }, { transform: 'none' }], { ...GLIDE, id: 'way' });
+  });
+  if (!veil.classList.contains('on') || (old.style.left === veil.style.left && old.style.top === veil.style.top && old.style.width === veil.style.width)) return;
+  old.removeAttribute('id');
+  old.className = 'guide veil';
+  veil.before(old);
+  veil.animate([{ opacity: 0 }, { opacity: 1 }], { ...GLIDE, id: 'way' });
+  old.animate([{ opacity: 1 }, { opacity: 0 }], GLIDE).onfinish = () => old.remove();
 }
 
 const box = (e, r, by = 0) => Object.assign(e.style, { left: `${r.x - by}px`, top: `${r.y - by}px`, width: `${r.w + by * 2}px`, height: `${r.h + by * 2}px`, borderRadius: `${r.r + by}px` });
@@ -183,6 +215,19 @@ function place() {
   const away = { below: [0, 14], above: [0, -14], right: [14, 0], left: [-14, 0], in: [0, 14] }[at.side];
   note.style.setProperty('--fx', `${away[0]}px`);
   note.style.setProperty('--fy', `${away[1]}px`);
+}
+
+const WAYS = { say: 'Say next, back or stop', press: 'Next, back and stop are on my bar', lost: 'Not there? Say skip', none: 'Not there? Press Skip on my bar' };
+/** The way on and out. After a while without a move it says what to do when the thing cannot be found. */
+function ways(words) {
+  ui.note.classList.remove('stuck');
+  ui.ways.textContent = words;
+  const now = step;
+  setTimeout(() => {
+    if (step !== now || !now || now.over) return;
+    ui.ways.textContent = now.mute ? WAYS.none : WAYS.lost;
+    ui.note.classList.add('stuck');
+  }, 12000);
 }
 
 /** "Step 2 of 5", and its road. How many there are may turn out only while the first ones are shown. */
@@ -266,13 +311,13 @@ function show(s, size) {
   veil.classList.remove('gone');
   sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS[act]}</svg>`;
   words.textContent = s.label || { type: 'Type here', press: 'Press this', look: 'Here it is', double: 'Double-click here', right: 'Right-click here' }[act] || 'Click here';
-  words.style.fontSize = `${Math.max(15, Math.min(26, size * 0.82))}px`;
+  words.style.fontSize = `calc(${Math.max(15, Math.min(26, size * 0.82))}px * var(--text))`;
+  ways(s.mute ? WAYS.press : WAYS.say);
   what.replaceChildren(...(s.text ? [el('q', '', s.text)] : (s.keys || []).flatMap((k, i) => [...(i ? [el('i', 'plus', '+')] : []), el('kbd', '', keyName(k))])));
   if (first) ui.road.replaceChildren();
   count();
-  if (first) atOnce([veil, spot, note], place);
-  else if (unlit && has) atOnce([veil, spot], place);
-  else place();
+  if (first || (unlit && has)) place();
+  else glide(place);
   veil.classList.toggle('on', has);
   spot.classList.toggle('on', has);
   note.classList.add('on');
@@ -332,7 +377,7 @@ export function showSpot(s, size = 21) {
     Object.assign(step, { x: s.x, y: s.y, w: s.w, h: s.h, light: lightOn(s, { w: innerWidth, h: innerHeight }) });
     settle();
     tip = null;
-    place();
+    glide(place);
     hints();
   } else if (s.total) {
     step.total = s.total;
@@ -341,4 +386,4 @@ export function showSpot(s, size = 21) {
   }
 }
 
-addEventListener('resize', () => step && atOnce([ui.veil, ui.spot, ui.note], place)); // it has gone to another monitor
+addEventListener('resize', () => step && place()); // it has gone to another monitor

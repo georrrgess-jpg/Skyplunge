@@ -45,14 +45,12 @@
 .jobs :is(.done, .failed, .waiting) .title { font-weight: var(--w); }
 .jobs small { grid-column: 2 / -1; font-size: var(--t-2); line-height: 1.35; color: var(--dust); overflow-wrap: anywhere; }
 .jobs small.bad { color: var(--coral); }
-.jobs em { display: flex; align-items: center; gap: 5px; font-size: var(--t-1); font-style: normal; font-weight: var(--w); color: var(--dust); white-space: nowrap; transition: opacity var(--d-quick); }
-.jobs em svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
+.jobs em { display: flex; align-items: center; gap: 6px; min-height: calc(16px * var(--sign)); font-size: var(--t-1); line-height: 1; font-style: normal; font-weight: var(--w); color: var(--dust); white-space: nowrap; transition: opacity var(--d-quick); }
+/* The lamp stands on the middle of its word. It is the one sign that a job is at work: the line in the header speaks for all. */
+.jobs em .sign { flex: none; display: grid; place-items: center; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); margin: 0; padding: 0; line-height: 0; }
+.jobs em svg { display: block; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
 .jobs .running em { color: var(--tint); font-weight: var(--w-2); }
 .jobs .failed em { color: var(--coral); }
-/* One line of his colour runs along below each that is at work */
-.jobs :is(.running, .background)::after { content: ''; position: absolute; left: calc(18px + 20px * var(--sign)); right: 10px; bottom: 1px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--bob), transparent) left / 34% 100% no-repeat; opacity: 0.75; mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); animation: along 1.9s ease-in-out infinite; }
-@keyframes along { from { background-position: -60% 0; } to { background-position: 160% 0; } }
-:root[data-motion='less'] .jobs :is(.running, .background)::after { display: none; }
 .jobs .icon-btn { position: absolute; right: 4px; top: 4px; opacity: 0; }
 .jobs .icon-btn svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
 .jobs li:hover .icon-btn, .jobs .icon-btn:focus-visible { opacity: 1; }
@@ -76,8 +74,9 @@
 .fact { display: grid; grid-template-columns: calc(58px * var(--text)) minmax(0, 1fr); gap: 12px; }
 .fact small { font-size: inherit; color: var(--dust); }
 .fact span { white-space: pre-line; overflow-wrap: anywhere; }
-.row { display: flex; align-items: center; gap: 8px; }
-.row button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 12px; border-radius: var(--r-2); font-weight: var(--w-2); font-size: var(--t-3); line-height: var(--lh-1); transition: background var(--d-quick), box-shadow var(--d-quick), scale var(--d-press); }
+/* Side by side while there is room; else each on a line of its own, in the order the keys take: how to say it, no, yes */
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 8px; }
+.row button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: max(40px, var(--hit)); max-width: 100%; padding: 6px 16px 6px 12px; border-radius: var(--r-2); font-weight: var(--w-2); font-size: var(--t-3); line-height: var(--lh-1); transition: background var(--d-quick), box-shadow var(--d-quick), scale var(--d-press); }
 .row svg { flex: none; width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .row button:active { scale: 0.97; }
 .row button:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
@@ -86,10 +85,12 @@
 .approval[data-risk='lost'] .yes { background: linear-gradient(180deg, #cf2f45, #b9273c); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
 .no { background: var(--fill-2); box-shadow: inset 0 0 0 1.5px var(--edge); }
 .no:hover { background: var(--fill-3); }
-.mid { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.mid { flex: 1 1 auto; display: grid; gap: 3px; min-width: 0; }
 .hint { font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
-/* With large words, one under the other: the yes, the no, and how to say it */
-:root[data-text='large'] .row { flex-direction: column-reverse; align-items: stretch; }
+/* With large words, how to say it stands above the two, and they share a line as long as there is room */
+:root[data-text='large'] .mid { flex-basis: 100%; }
+:root[data-text='large'] .row button { flex: 1 1 auto; }
+:root[data-roomy] .row { gap: 12px; }
 :root[data-text='large'] .fact { grid-template-columns: 1fr; gap: 0; }
 .approval:not([hidden]) ~ .composer { margin: 12px 0 0; }
 .approval:has(~ .composer:not([hidden])) p { max-height: min(calc(225px * var(--text)), calc(100vh - 310px)); }
@@ -99,7 +100,7 @@
 .composer textarea { display: block; width: 100%; min-height: 48px; padding: 13px 54px 13px 16px; border: 0; border-radius: var(--r-2); resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); line-height: 1.47; font-weight: var(--w); user-select: text; overflow-y: auto; transition: box-shadow var(--d-quick); }
 .composer textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--tint); }
 .composer textarea::placeholder { color: var(--dust); }
-#go { position: absolute; right: 7px; bottom: 7px; width: 34px; height: 34px; padding: 0; border-radius: var(--r-1); background: var(--flow); color: var(--on-bob); display: grid; place-items: center; transition: scale var(--d-press), background var(--d-quick), color var(--d-quick); }
+#go { position: absolute; right: 7px; bottom: 7px; width: max(34px, var(--hit)); height: max(34px, var(--hit)); padding: 0; border-radius: var(--r-1); background: var(--flow); color: var(--on-bob); display: grid; place-items: center; transition: scale var(--d-press), background var(--d-quick), color var(--d-quick); }
 #go svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 #go:active { scale: 0.92; }
 .composer:has(textarea:placeholder-shown) #go { background: var(--fill-2); color: var(--dust); }
@@ -123,6 +124,7 @@
   .plan .now i { background: none; }
   .sign.now circle + circle { fill: CanvasText; }
   .plan li:not(:last-child)::after { background: CanvasText; }
+  .jobs li:is(:hover, :focus-within) :is(em, .title, small) { color: inherit; }
   .glass, .plan, .jobs, .approval, .notes li, .last { border: 1px solid CanvasText; }
   .slab { border: 0 !important; }
   .spill { display: none; }

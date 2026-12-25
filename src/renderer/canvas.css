@@ -1,12 +1,12 @@
 html, body { height: 100%; overflow: hidden; background: transparent; }
 :root { --say: 'Onest', 'Segoe UI', sans-serif; } /* what he says under a drawing: in the hand of the window, not of the paper */
 
-#board { --glass: linear-gradient(180deg, #20222b, #14151b 72px, #0f1015); position: absolute; border-color: transparent; display: flex; flex-direction: column; transition: left 0.28s var(--glide), top 0.28s var(--glide), width 0.28s var(--glide), height 0.28s var(--glide), opacity 0.2s, scale 0.28s var(--glide); }
+#board { --glass: linear-gradient(180deg, #20222b, #14151b 72px, #0f1015); position: absolute; border-color: transparent; display: flex; flex-direction: column; transition: left var(--d-move) var(--glide), top var(--d-move) var(--glide), width var(--d-move) var(--glide), height var(--d-move) var(--glide), opacity var(--d-quick), scale var(--d-move) var(--glide); }
 :root[data-look='light'] #board { --glass: linear-gradient(180deg, #ffffff, #f6f5f2 72px); }
 #board.rim::after { inset: -1px; z-index: 7; }
 #board.held { transition: none; }
 #board.away { opacity: 0; scale: 0.96; }
-#board.first { transition: opacity 0.2s, scale 0.28s var(--glide); }
+#board.first { transition: opacity var(--d-quick), scale var(--d-move) var(--glide); }
 
 #head { flex: none; min-height: 48px; padding: 0 9px 0 16px; gap: 11px; font-size: var(--t-3); touch-action: none; }
 .grip { flex: none; width: 10px; height: 16px; opacity: 0.4; transition: opacity var(--d-quick); background: radial-gradient(circle, var(--dust) 1.4px, transparent 1.7px) 0 0 / 5px 5.4px; }
@@ -32,7 +32,7 @@ html, body { height: 100%; overflow: hidden; background: transparent; }
 .narrow #percent, .narrow [data-do], .narrow .gap, .narrow #copy span { display: none; }
 .narrow #copy { padding: 0 9px; }
 
-#stage { position: relative; flex: 1; min-height: 0; margin: 0 7px 7px; border-radius: var(--r-3); overflow: hidden; background: var(--paper, #fff); transition: background 0.35s; --ink-on: #241a3d; }
+#stage { position: relative; flex: 1; min-height: 0; margin: 0 7px 7px; border-radius: var(--r-3); overflow: hidden; background: var(--paper, #fff); transition: background var(--d-scene); --ink-on: #241a3d; }
 .dark #stage { background: var(--paper, #15161a); --ink-on: #f4effc; }
 #stage::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(20, 21, 26, 0.09); pointer-events: none; }
 .dark #stage::after, #stage.waits::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
