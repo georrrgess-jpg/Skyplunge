@@ -38,22 +38,24 @@ for (const name of ['setInterval', 'setTimeout']) {
   const timer = global[name];
   global[name] = (...args) => timer(...args).unref(); // what Bob watches and waits for must not keep the test alive
 }
+const own = (event) => process.listeners(event).filter((f) => !before[event].includes(f)); // Node's own test runner listens to them as well
+const before = Object.fromEntries(['uncaughtException', 'unhandledRejection'].map((e) => [e, process.listeners(e)]));
 require('../src/main/main');
 
 test('a slip that nobody waited for does not stop the job in hand, and is not told over and over', async (t) => {
-  const { talk, agent, wake, rest } = await bob, stopped = [];
+  const { talk, agent, wake, rest } = await bob, stopped = [], fall = (event, words) => own(event).forEach((f) => f(new Error(words)));
   const { stopEverything } = talk;
   t.after(() => ((talk.stopEverything = stopEverything), (agent.running = false), rest()));
   talk.stopEverything = () => stopped.push(1);
   wake({ quiet: true }).catch(() => {});
   agent.running = true;
-  process.emit('unhandledRejection', new Error('a picture did not come'));
+  fall('unhandledRejection', 'a picture did not come');
   assert.equal(stopped.length, 0);
-  process.emit('uncaughtException', new Error('something really fell over'));
+  fall('uncaughtException', 'something really fell over');
   assert.equal(stopped.length, 1, 'that is another matter');
   agent.running = false;
   talk.setState('thinking', 'Thinking');
-  process.emit('unhandledRejection', new Error('the answer did not come'));
+  fall('unhandledRejection', 'the answer did not come');
   assert.equal(talk.state, 'ready', 'or he would seem to be thinking for ever');
 });
 
