@@ -103,7 +103,7 @@ function plain(text) {
 function strip(t) {
   const leagues = [], sports = [], whens = [], teams = [];
   for (const [r, key] of LEAGUE) t = t.replace(r, () => (leagues.push(key), ' L '));
-  t = t.replace(WHEN, (w) => (whens.push(w), ' W '));
+  t = t.replace(WHEN, (w) => (whens.push(w), /'s$/.test(w) ? ` ${/^(?:for|from|on|of|in) /.exec(w)?.[0] || ''}W ` : ' W ')); // "of tonight's Suns game" is of the game
   const words = t.split(/\s+/).filter(Boolean), out = [];
   for (let i = 0; i < words.length; ) {
     let took = 0;

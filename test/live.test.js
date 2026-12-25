@@ -130,7 +130,7 @@ test('the other address is asked when the first is slow', async () => {
 });
 
 test('it is asked for once, while they are still talking', async () => {
-  const b = bob({ [NBA]: scoreboard([GAME()]) });
+  const b = bob({ [NBA]: scoreboard([GAME()]), [SUNS]: SEASON() });
   b.begin('How did the Suns');
   await sleep(20);
   assert.deepEqual(b.net.calls, [NBA, SUNS]); // what goes on today, and what they played before

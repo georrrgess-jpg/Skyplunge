@@ -47,7 +47,7 @@ const WEB = {
   teamsChat: 'https://teams.microsoft.com/l/chat/0/0?users=EMAIL',
   teamsMeeting: 'https://teams.microsoft.com/l/meeting/new?subject=TITLE&startTime=2026-01-31T14:00:00%2B01:00&endTime=2026-01-31T15:00:00%2B01:00&attendees=EMAIL,EMAIL',
   driveSearch: 'https://drive.google.com/drive/search?q=WORDS',
-  whatsapp: 'https://wa.me/4915112345678?text=TEXT',
+  whatsapp: 'https://wa.me/NUMBER?text=TEXT',
   route: 'https://www.google.com/maps/dir/?api=1&origin=A&destination=B&travelmode=driving',
   place: 'https://www.google.com/maps/search/?api=1&query=WORDS',
   flights: 'https://www.google.com/travel/flights?q=flights from A to B on 2026-05-03 returning 2026-05-10',
