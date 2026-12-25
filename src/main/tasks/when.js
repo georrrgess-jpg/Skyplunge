@@ -506,9 +506,10 @@ function dateOf(spec, now) {
     if (!y && day < today) day = new Date(today.getFullYear() + 1, m, Math.min(d, lastOf(today.getFullYear() + 1, m)));
   } else if (spec.dom && !spec.rec) {
     const inMonth = (k) => new Date(today.getFullYear(), today.getMonth() + k, spec.dom < 0 ? lastOf(today.getFullYear(), today.getMonth() + k) : spec.dom);
-    day = inMonth(0) < today ? inMonth(1) : inMonth(0);
-    // "Friday the 1st": the month in which they go together.
-    if (spec.domDay !== undefined) for (let k = 0; day.getDay() !== spec.domDay || day < today; k++) if ((day = inMonth(k)), k > 14) return null;
+    // "The 31st", said in February, is one of March, and "Friday the 31st" never the third of another month.
+    const isOne = (d) => spec.dom < 0 || d.getDate() === spec.dom;
+    let k = 0;
+    while ((day = inMonth(k)) < today || !isOne(day) || (spec.domDay !== undefined && day.getDay() !== spec.domDay)) if (++k > (spec.domDay === undefined ? 3 : 48)) return null;
   } else if (spec.wd !== undefined) {
     // "Next Friday" is the one in next week; plain "Friday" the first to come.
     // On a Tuesday, "Tuesday" is a week from now; today would be "today".
