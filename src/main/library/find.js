@@ -12,6 +12,7 @@ const NOUN = new RegExp(`\\b${THINGS}\\b`, 'iu');
 // What is before their eyes, in a mail, on the web or an app is for others.
 const NOT = /\b(?:this(?! (?:week|month|year|morning|afternoon|evening)\b)|these|here|on (?:the |my )?screen|on (?:the )?(?:page|web|internet)|online|website|google|gmail|e-?mails?|mails?|inbox|attachments?|youtube|tabs?|windows?|settings?|options?|folders?|downloads folder|start menu|calendar|reminders?|to-?do|tasks?|widgets?|sticky|board|app|application|program|new|blank|empty|another|template)\b/i;
 const MORE = /\b(?:and|then|so that|to (?:page|the (?:end|last|first|next)|slide|sheet)|at page|in (?:word|excel|chrome|edge|notepad|powerpoint|preview)|with (?:word|excel|chrome|edge|notepad|adobe)\b)/i;
+const THERE = / (?:in|from|on) (?:my |the )?(?:outlook|gmail|teams|slack|discord|whats ?app|messenger|one ?note|notion|sharepoint|drop ?box|google (?:drive|docs|sheets))(?: app)?$/i; // it is in a program or on a page, not among the files
 
 const OPEN = /^(?:open|show(?: me)?|pull up|bring up|bring me|get me|give me|let me see|let's see|i (?:need|want)(?: to see)?|can i see|can i have)(?: up)? ((?:the|that|my|our|those|a|an)\b .+|\S+ .+)$/i;
 const FIND = /^(?:find(?: me)?|locate|look for|search for|dig up|hunt down|where(?:'s| is| are)|where did (?:i|we) (?:save|put|leave|store|keep)) ((?:the|that|my|our|a|an)\b .+|\S+ .+)$/i;
@@ -31,7 +32,7 @@ const PLACE = { first: 0, one: 0, 1: 0, second: 1, two: 1, 2: 1, third: 2, three
 /** @returns { act: 'open' | 'find' | 'holds' | 'list', what } or null */
 function wanted(said) {
   const t = said.replace(/\b(?:that|the) thing (?=i (?:wrote|saved|made|typed)\b)/i, 'the document ').replace(/^did i (?:save|keep|download) (?=(?:the|my|an?|our)\b)/i, 'where is ');
-  if (t.length > 140 || NOT.test(t)) return null;
+  if (t.length > 140 || NOT.test(t) || THERE.test(t)) return null;
   let m = ALL.exec(t);
   if (m && /s$/i.test(m[1] || m[2]) && !/^(?:notes|slides|plans)$/i.test(m[1] || m[2])) return { act: 'all', what: (m[1] || m[2]).toLowerCase() };
   m = LAST_ONE.exec(t);
