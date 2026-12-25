@@ -120,6 +120,8 @@ export async function mount(el, { call, on, ui }) {
     return button(due ? 'Quiz me' : 'Practise', () => show(() => call('start', { id: d.id, all: !due })), kind);
   }
   const facts = (d) => [d.all ? `${d.all} today` : 'Nothing due today', cards(d.count), d.exam && `exam ${d.exam.text}`].filter(Boolean).join(' · ');
+  /** How well a deck sits: the middle of its topics that have been asked, or null */
+  const sits = (d, asked = d.topics.filter((t) => t.strength !== null)) => (asked.length ? asked.reduce((n, t) => n + t.strength, 0) / asked.length : null);
   const topicBars = (d) => h('div', { class: 'st-topics' }, ...d.topics.map((t) => {
     const how = t.strength === null ? 'Not asked yet' : `${Math.round(t.strength * 100)}%`, bar = ui.meter(t.topic, t.strength || 0);
     bar.setAttribute('aria-valuetext', how);
@@ -192,7 +194,7 @@ export async function mount(el, { call, on, ui }) {
   function shelf(decks) {
     const g = ui.group('Decks', ...decks.map((d) => {
       const weak = d.topics.filter((t) => t.weak).slice(0, 3).map((t) => t.topic);
-      return row({ mark: sign('quiz'), title: d.name, sub: [h('div', {}, facts(d)), weak.length > 0 && h('div', {}, `Comes up more: ${weak.join(', ')}`)].filter(Boolean), acts: [keyed('Enter', button('Open', () => enter(d.id), 'quiet')), start(d)] });
+      return row({ mark: ui.ring(sits(d), 'How well it sits'), title: d.name, sub: [h('div', {}, facts(d)), weak.length > 0 && h('div', {}, `Comes up more: ${weak.join(', ')}`)].filter(Boolean), acts: [keyed('Enter', button('Open', () => enter(d.id), 'quiet')), start(d)] });
     }));
     ui.rows(g.lastChild);
     return g;
@@ -248,7 +250,7 @@ export async function mount(el, { call, on, ui }) {
     pick.disabled = !!state.making || !state.hasKey;
     const at = document.activeElement, r = state.result;
     body.replaceChildren(...[
-      state.trouble && ui.group('', row({ mark: sign('warn'), title: 'Couldn’t save just now', sub: state.trouble })),
+      state.trouble && ui.notice({ what: 'I couldn’t save your cards', means: state.trouble, acts: [/disk is full/.test(state.trouble) && button('Free up space', () => attempt(() => call('room'))), button('Try again', () => attempt(() => call('save')), 'main')].filter(Boolean) }),
       r && r.done > 0 && result(r),
       state.making && making(state.making),
       !state.hasKey && ui.group('', row({ mark: sign('key'), title: 'I need your OpenAI key to make cards', sub: 'Add it in the settings. Cards you write yourself work without it.' })),

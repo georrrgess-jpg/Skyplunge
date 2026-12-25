@@ -2,6 +2,9 @@
 #settings .page-head { margin-bottom: 0; }
 /* Finding one stays at hand all the way down, on a slip of glass of its own. */
 .tools { position: sticky; top: -32px; z-index: 2; margin: 14px 0 32px; padding: 10px; border-radius: var(--r-3); background: var(--slip); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-2), var(--slip-fall); }
+/* A piece of somebody's program to write on: as bright as a page by day, half as bright in a dark window */
+:root { --desk: #8b909d; --desk-2: #767b88; }
+:root[data-look='light'] { --desk: #fbfbfd; --desk-2: #e6e8ee; }
 :root { --slip-fall: 0 18px 34px -22px rgba(0, 0, 0, 0.7); --slip: linear-gradient(180deg, #282a33, #202229); }
 :root[data-look='light'] { --slip-fall: 0 14px 28px -20px rgba(30, 32, 44, 0.32); --slip: #ffffff; }
 #find { height: 44px; border-radius: var(--r-2); }
@@ -16,13 +19,16 @@
 #jump a[aria-current] svg { color: var(--tint); }
 #jump a:active { background: var(--fill-3); }
 #jump:not(:has(a:not([hidden]))) { display: none; } /* nothing fits: its light has nothing to lie on */
-#none, #found { margin: 10px 8px 6px; }
+#found { margin: 10px 8px 6px; }
+#none .card { padding-bottom: 28px; }
+#none .says { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#none .acts { justify-content: center; margin: 0; }
 #found:empty { display: none; }
 #settings section { margin-bottom: 40px; scroll-margin-top: 116px; }
-#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); margin: 0 2px 14px; display: grid; grid-template-columns: 38px 1fr; align-items: center; column-gap: 12px; }
-#settings section > h2:has(+ .lead) { margin-bottom: -4px; align-items: start; }
-#settings section > h2 svg { width: 38px; height: 38px; padding: 9px; border-radius: var(--r-2); background: linear-gradient(180deg, color-mix(in srgb, var(--area) 20%, transparent), color-mix(in srgb, var(--area) 11%, transparent)); color: var(--area); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.lead { position: relative; margin: -14px 2px 14px 52px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
+#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); margin: 0 2px 14px; display: grid; grid-template-columns: 20px 1fr; align-items: center; column-gap: 12px; }
+#settings section > h2:has(+ .lead) { margin-bottom: 0; }
+#settings section > h2 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--dust); }
+.lead { position: relative; margin: 6px 2px 14px 34px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
 .line b { font-weight: inherit; }
 .pair { display: flex; gap: 8px; flex: none; }
 
@@ -44,7 +50,10 @@
 .field { display: flex; gap: 8px; padding-top: 16px; }
 .field .input { flex: 1; min-width: 0; }
 .field .btn { height: 40px; }
-#keyNote { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 12px 0 16px; }
+#keyNote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 12px 0 16px; }
+#keyNote .link { padding: 0; font-size: inherit; line-height: inherit; }
+#keyNote .drop { margin-left: auto; }
+#keyNote .drop:is(:hover, [data-sure]) { color: var(--coral); background: color-mix(in srgb, var(--coral) 12%, transparent); }
 .aside { display: flex; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
 .aside:has(kbd) { display: block; line-height: var(--lh); }
 .aside svg { width: 18px; height: 18px; flex: none; color: var(--area); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -60,7 +69,7 @@
 .themes button:hover canvas { scale: 1.06; }
 .themes button[aria-checked='true'] { background: linear-gradient(180deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--a) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 44%, transparent); color: var(--cream); font-weight: var(--w-2); }
 
-#stage { height: 124px; margin: 4px 0 10px; border-radius: var(--r-2); display: grid; place-items: center; overflow: hidden; background: linear-gradient(#e6e8ee, #e6e8ee) 0 0 / 100% 22px no-repeat, #fbfbfd; box-shadow: inset 0 0 0 1px var(--line); }
+#stage { height: 124px; margin: 4px 0 10px; border-radius: var(--r-2); display: grid; place-items: center; overflow: hidden; background: linear-gradient(var(--desk-2), var(--desk-2)) 0 0 / 100% 22px no-repeat, var(--desk); box-shadow: inset 0 0 0 1px var(--line); }
 .sample { position: relative; margin-top: 18px; padding: 0.56em 0.9em 0.6em; border-radius: 0.86em; font-weight: var(--w-2); line-height: 1.28; letter-spacing: -0.014em; white-space: nowrap; color: var(--on); background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 80%, white), var(--fill) 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.3px rgba(255, 255, 255, 0.62), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
 .sample.glass { color: #f6f5f2; background: radial-gradient(6em 3.4em at 0 0, color-mix(in srgb, var(--bob-2) 26%, transparent), transparent), linear-gradient(180deg, #1d1f28, #13141a 80%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1.3px rgba(255, 255, 255, 0.2), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
 .range { display: flex; align-items: center; gap: 12px; flex: none; }
@@ -92,7 +101,7 @@ input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring)
 small.bad { color: var(--coral); }
 
 /* From here on there is room for the sections beside what is in them, and they stay in sight. */
-@media (min-width: 1080px) {
+@media (min-width: 940px) {
   [data-page='settings'] #page > div { max-width: 960px; }
   #settings { display: grid; grid-template-columns: 184px minmax(0, 1fr); column-gap: 32px; }
   #settings:has(> .page-head) { align-content: start; }
@@ -100,12 +109,32 @@ small.bad { color: var(--coral); }
   #settings > .tools { grid-area: 2 / 1 / span 30; align-self: start; top: 0; margin: 0 0 0 -10px; padding: 0; background: none; box-shadow: none; }
   #settings > section { grid-column: 2; min-width: 0; scroll-margin-top: 24px; }
   #jump { flex-direction: column; margin-top: 12px; }
+  #none { grid-column: 2; }
+}
+/* Two lists with words beside each other are one too many. Where there is no room for both, the pages step back to their signs. */
+@media (min-width: 861px) and (max-width: 1239px) {
+  [data-page='settings'] { grid-template-columns: 72px minmax(0, 1fr); }
+  [data-page='settings'] {
+    #side { padding: 16px 12px 10px; }
+    .me { justify-content: center; margin-bottom: 6px; padding: 0; }
+    .me canvas { margin: 0 -8px; }
+    .me span, #nav button > span, #pins span, #seek span, #live div:not(.path) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #seek { justify-content: center; padding: 0; margin-bottom: 4px; }
+    #seek kbd, #live .path, #nav .fold svg { display: none; }
+    .fold { flex: none; min-height: 1px; height: 1px; margin: 7px 10px; padding: 0; background: var(--line-2); color: transparent; overflow: hidden; pointer-events: none; }
+    #nav button[data-page] { justify-content: center; padding: 0; flex-basis: 36px; }
+    .due { position: absolute; right: 2px; top: 1px; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--ink-3); color: var(--cream); font-size: var(--t-1); line-height: 16px; text-align: center; }
+    .due:empty { display: none; }
+    #pins { flex-direction: column; margin-bottom: 6px; padding-top: 6px; }
+    #pins > button { flex: none; width: auto; height: 36px; justify-content: center; padding: 0; }
+    #live { display: grid; grid-template-columns: 1fr; min-height: 44px; padding: 0; }
+  }
 }
 
 /* Only what was looked for */
 .finding #settings h3 ~ .card { margin-top: 12px; }
 .finding #settings > section:not(:has(.hit)), .finding .miss, .finding #settings h3:not(.key-sheet h3) { display: none !important; }
-@media (max-width: 1079px) { .finding #jump { display: none; } }
+@media (max-width: 939px) { .finding #jump { display: none; } }
 .finding .line, .finding .stack, .finding .later { border-top-color: transparent !important; }
 
 @media (max-width: 860px) {
@@ -124,7 +153,7 @@ small.bad { color: var(--coral); }
   .themes { grid-template-columns: repeat(3, 1fr); }
   .inks { flex-wrap: wrap; }
 }
-@media (max-height: 520px) and (max-width: 1079px) {
+@media (max-height: 520px) and (max-width: 939px) {
   .tools { position: static; }
   #settings section { scroll-margin-top: 24px; }
 }

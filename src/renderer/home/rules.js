@@ -93,15 +93,19 @@ export async function mount(el, { call, on, ui }) {
       if (!(await attempt(() => call('switch', { id: r.id, on: v })))) throw new Error(''); // the switch goes back
     });
     const foot = ui.acts({
-      away: ui.sure('Delete', 'What it has done stays as it is.', 'Delete the rule', () => attempt(() => call('remove', r.id), 'Deleted.'), { kind: 'quiet' }),
+      away: keyed('Delete', button('Delete', async () => {
+        const way = ui.undone(el, `Deleted: ${r.name}. What it has done stays as it is.`, () => attempt(() => call('restore')));
+        if (!(await attempt(() => call('remove', r.id)))) way.replaceWith(el);
+      }, 'quiet')),
       quiet: keyed('F2', button('Edit', () => ((editing = r.id), draw()), 'quiet')), other: button('Test run', () => attempt(() => call('test', r.id))),
       main: !r.on && (r.test?.examples?.length || r.why) && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'),
     });
-    return h('article', { class: `ru${r.on ? '' : ' off'}`, 'aria-label': r.sentence },
+    const el = h('article', { class: `ru${r.on ? '' : ' off'}`, 'aria-label': r.sentence },
       h('div', { class: 'ru-top' }, h('h2', {}, r.name), r.why && h('span', { class: 'tag bad' }, 'Paused'), flip),
       r.why && h('p', { class: 'note bad' }, `${r.why}.`), flow(r),
       r.reads.length > 0 && h('p', { class: 'note' }, `To find the ${r.reads.join(', ').replace(/, ([^,]+)$/, ' and $1')}, the text of a file that fits goes to OpenAI unless I can read it off here for certain.`),
       editing === r.id ? editor(r) : tried(r), editing !== r.id && foot);
+    return el;
   }
 
   // --- what they have done --------------------------------------------------------------------------
@@ -118,9 +122,9 @@ export async function mount(el, { call, on, ui }) {
     const waiting = group('Needs you', ...waits.map(done)), did = group('What they have done', ...(all ? past : past.slice(0, FEW)).map(done));
     ui.rows(waiting.lastChild, ':scope > .row');
     ui.rows(did.lastChild, ':scope > .row');
+    first.replaceChildren(...(waits.length ? [waiting] : []));
+    ui.list(cards, rules.map((r) => ({ ...r, edit: editing === r.id })), (r) => r.id, card);
     list.replaceChildren(...[
-      waits.length > 0 && waiting,
-      ...rules.map(card),
       !rules.length && h('section', { class: 'group' }, h('h2', {}, 'Three to start with'), h('div', { class: 'says ru-ideas' }, ...IDEAS.map(([mark, text]) => say(sign(mark), text, () => tell(text))))),
       past.length > 0 && did, !all && past.length > FEW && h('div', { class: 'ru-more' }, button(`Show ${past.length - FEW} more`, () => ((all = true), draw()), 'quiet')),
       ui.notes('Good to know', [
@@ -130,8 +134,8 @@ export async function mount(el, { call, on, ui }) {
       ]),
     ].filter(Boolean));
   }
-  const list = h('div', {});
-  el.append(head('When this, do that', 'When a file lands, a program opens or a mail comes in, I do the rest.'), ask, list);
+  const first = h('div', {}), cards = h('div', { class: 'ones' }), list = h('div', {}); // the rules stay the same elements, so that the way back stands where one went
+  el.append(head('When this, do that', 'When a file lands, a program opens or a mail comes in, I do the rest.'), ask, first, cards, list);
   draw();
   on((next) => {
     state = next;

@@ -63,6 +63,13 @@ class Store extends EventEmitter {
     return gone;
   }
 
+  /** One that was removed, in its old place. */
+  back(rule, at) {
+    if (this.get(rule.id)) return;
+    this.rules.splice(Math.max(0, at), 0, rule);
+    this.changed();
+  }
+
   begin(run) {
     const r = { id: `u${this.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: this.now(), state: 'going', back: [], ...run };
     this.runs.push(r);

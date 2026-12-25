@@ -2,9 +2,9 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { ago, arrows, h, icon, keys, marker, scene, toast } from './home/kit.js';
+import { ago, arrows, button, empty, h, icon, keys, marker, say, scene, toast } from './home/kit.js';
 import { keyList, keyRows } from './home/keys.js';
-import { calm, onEase } from './ease.js';
+import { calm, lasts, onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
 import { easier } from './settings-easier.js';
@@ -196,7 +196,13 @@ $('dropKey').onclick = async (e) => {
   }
   b.dataset.sure = '1';
   b.textContent = 'Remove it? I can’t work without one';
-  setTimeout(() => (delete b.dataset.sure, (b.textContent = 'Remove my key')), 4000);
+  // It asks for as long as somebody is at it, and then as long as every message of his stays.
+  const rest = () => (delete b.dataset.sure, (b.textContent = 'Remove my key'), clearTimeout(due), (b.onblur = b.onkeydown = null)), ms = lasts(8000), wait = () => (b.matches(':hover') || b === document.activeElement ? (due = setTimeout(wait, 1500)) : rest());
+  let due = ms === Infinity ? null : setTimeout(wait, ms);
+  b.onblur = rest;
+  b.onkeydown = (x) => {
+    if (x.key === 'Escape') x.stopPropagation(), rest();
+  };
 };
 
 // The new keys are pressed on the button itself. Escape, or going elsewhere, leaves things as they were.
@@ -293,6 +299,16 @@ function mark() {
 }
 main.addEventListener('scroll', mark, { passive: true });
 
+const findAll = () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value }));
+/** What stands in the middle when no setting fits: the word, the sections that come nearest, and the search through everything. */
+function nothing(words, want) {
+  const like = (s) => want.reduce((n, w) => n + `${s.textContent} ${s.dataset.find || ''}`.toLowerCase().split(w.slice(0, 3)).length - 1, 0);
+  const usual = ['s-easier', 's-look', 's-voice'], near = sections.filter((s) => !s.hidden).map((s) => [like(s) + (usual.includes(s.id) ? 0.5 : 0), s]).sort((a, b) => b[0] - a[0]).slice(0, 3);
+  $('none').replaceChildren(h('div', { class: 'card' }, empty(`No setting for “${words.slice(0, 40)}”`, 'Try another word for it. These come nearest:', {
+    says: near.map(([, s]) => say(icon(...ICONS[SIGNS[s.id][0]]), s.querySelector('h2').textContent, () => links[sections.indexOf(s)].click())),
+  }), h('div', { class: 'acts' }, button('Search everywhere', findAll))));
+}
+
 let telling = null;
 function search(words) {
   $('find').value = words;
@@ -314,13 +330,13 @@ function search(words) {
   telling = setTimeout(() => ($('found').textContent = want.length && hits ? `${hits} found` : ''), 400);
   glide();
   $('none').hidden = !want.length || hits > 0;
+  if (!$('none').hidden) nothing(words.trim(), want);
 }
 $('find').oninput = (e) => search(e.target.value);
 $('find').onkeydown = (e) => { // without a value: false would swallow every letter
   if (e.key === 'Escape') search('');
 };
 new ResizeObserver(() => mark()).observe($('jump')); // it is there, or as wide as it is now
-$('findAll').onclick = () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value }));
 
 async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();

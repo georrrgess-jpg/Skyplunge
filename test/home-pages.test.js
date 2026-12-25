@@ -147,7 +147,7 @@ test('what cannot be taken back is asked about first, in place, with the harmles
   const kit = read('home/kit.js');
   assert.match(kit, /export (?:const|function) sure\b/);
   assert.match(kit, /Escape/);
-  for (const [f, what] of [['history', "call('clear')"], ['memory', "call('clear')"], ['learned', "call('clear')"], ['rewind', "call('clear')"], ['files', "call('rebuild')"], ['study', "call('remove', d.id)"], ['rules', "call('remove', r.id)"], ['connections', "call('disconnect'"]]) {
+  for (const [f, what] of [['history', "call('clear')"], ['memory', "call('clear')"], ['learned', "call('clear')"], ['rewind', "call('clear')"], ['files', "call('rebuild')"], ['study', "call('remove', d.id)"], ['connections', "call('disconnect'"]]) {
     const js = read(`home/${f}.js`), at = js.indexOf(what), from = js.lastIndexOf('ui.sure(', at);
     assert.ok(from > 0 && at - from < 420, `${f}: ${what} is asked about like everywhere else`);
   }
@@ -210,6 +210,15 @@ test('a setting that could not be saved says so, a sum outside its limits too, a
   assert.match(read('home.js'), /addEventListener\('seek'/);
 });
 
+test('in the settings one list has words, choices stay in one piece, and what is not found leads to what is near', () => {
+  const css = read('settings.css'), ez = read('settings-easier.css'), js = read('settings.js');
+  assert.match(css, /@media \(min-width: 861px\) and \(max-width: 1239px\) \{\s*\[data-page='settings'\] \{ grid-template-columns: 72px/, 'the pages step back to their signs');
+  assert.doesNotMatch(ez, /\.seg \{[^}]*flex-wrap: wrap/, 'a row of choices is never torn');
+  assert.match(js, /if \(!\$\('none'\)\.hidden\) nothing\(/);
+  assert.match(js, /slice\(0, 3\);\s*\$\('none'\)\.replaceChildren/, 'three near ones');
+  assert.doesNotMatch(js, /Remove my key'\)\), \d+\)/, 'nobody is hurried while his key is at stake');
+});
+
 test('whether there is a newer Bob stands in the settings, with the switch for looking', () => {
   const html = read('settings.html'), { DEFAULTS } = (() => {
     const M = require('module'), load = M._load;
@@ -238,4 +247,17 @@ test('the welcome is three steps: the key, how to talk to him, a first try', () 
   assert.doesNotMatch(steps, /justify-content: center/, 'the heading and the buttons do not wander from step to step');
   assert.doesNotMatch(css, /\.welcome:has\(\.steps-in\)/, 'nor does the picture above change its size');
   assert.match(css, /^\.stepIn \{ min-height: min\(/m);
+});
+
+test('the welcome offers more ease once, above every step, and switching a choice off takes back all it switched on', async () => {
+  const js = read('home/welcome.js');
+  assert.strictEqual(js.match(/easierHere\(/g).length, 1);
+  assert.doesNotMatch(js, /Make me easier|s-easier/, 'no second way, and none that leads out of the introduction');
+  assert.match(js, /way, easierHere\(ui, s\), inner/, 'it stands outside of what changes from step to step');
+  const { FEW } = await load('home/easier.js');
+  assert.strictEqual(FEW.length, 5);
+  for (const [text, on, off, is] of FEW) {
+    assert.deepStrictEqual(Object.keys(off).sort(), Object.keys(on).sort(), text);
+    assert.ok(is(on) && !is(off), text);
+  }
 });

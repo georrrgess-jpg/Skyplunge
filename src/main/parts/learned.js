@@ -224,6 +224,16 @@ module.exports = (ctx) => {
       return r;
     };
   }
+  /** What went last from the ways or the tricks, for as long as nothing else goes. What was learned meanwhile stays. */
+  let lately = null;
+  const keepBack = (o) => {
+    const was = [...o.list];
+    lately = () => {
+      const gone = was.filter((x) => !o.list.includes(x)), at = was.indexOf(gone[0]);
+      o.list = [...o.list.slice(0, at), ...gone.slice(0, 1), ...o.list.slice(at)];
+      o.save();
+    };
+  };
   home?.page('learned', {
     list: view,
     add: ({ ask, said } = {}) => {
@@ -235,16 +245,27 @@ module.exports = (ctx) => {
     remove: (id) => book.remove(Number(id)),
     undo: () => book.undo(),
     dropTrick: (key) => {
+      keepBack(lessons);
       lessons.list = lessons.list.filter((l) => [l.app, l.not, l.but].join('\n') !== key);
       lessons.save();
     },
     dropWay: (key) => {
+      keepBack(routines);
       routines.list = routines.list.filter((r) => r.key !== key);
       routines.save();
     },
     dropWord: (key) => {
+      const thing = taught()?.learnt?.[key];
       ctx.parts?.sense?.unlearn?.(key);
+      if (thing) lately = () => (ctx.parts?.sense?.relearn?.(key, thing), tell());
       tell();
+    },
+    /** Brings back the last of these three that went. */
+    undrop: () => {
+      const back = lately;
+      lately = null;
+      if (!back) throw new Error('That can’t be brought back any more.');
+      back();
     },
     clear: () => forgetAll(),
     switch: (next) => {

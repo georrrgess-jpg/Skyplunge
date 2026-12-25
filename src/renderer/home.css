@@ -293,7 +293,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .stepIn .steps-in small { display: block; font-size: var(--t-2); line-height: 18px; color: var(--dust); }
 .stepIn .steps-in .bar { flex: 1; margin: 0; }
 .stepIn .steps-in .bar :is(.input, .btn) { height: 42px; border-radius: var(--r-2); }
-.stepIn .note .link:not(.easier) { margin-left: 6px; }
+.stepIn .note .link { margin-left: 6px; }
 .lights { display: flex; gap: 11px; padding: 8px 2px 4px; }
 .lights button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.18); transition: scale 0.2s var(--spring); }
 .lights button:hover { scale: 1.1; }
