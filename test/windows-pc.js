@@ -95,7 +95,8 @@ module.exports = async ({ app, talk, parts, wake, settings }) => {
       for (let i = 0; i < 100 && !answer.test(said.at(-1) || ''); i++) await sleep(50);
       check(text, answer.test(said.at(-1) || ''), said.at(-1));
     }
-    const wants = execFileSync('powercfg.exe', ['/requests'], { windowsHide: true }).toString();
+    let wants = ''; // Electron tells Windows a moment later
+    for (let i = 0; i < 12 && !/DISPLAY:\s*\r?\n\[/.test(wants); i++) i && (await sleep(250)), (wants = execFileSync('powercfg.exe', ['/requests'], { windowsHide: true }).toString());
     check('Windows is told to stay awake', /DISPLAY:\s*\r?\n\[/.test(wants), wants.replace(/\s+/g, ' ').slice(0, 300));
     parts.pc.inside.do_awakeOff();
   } catch (e) {

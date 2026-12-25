@@ -198,8 +198,8 @@ module.exports = (ctx) => {
     match(text, { running, wasAsked, spoken: aloud, practice } = {}) {
       const q = wasAsked ? null : asked(text);
       if (!q || (q.typed && aloud !== false)) return null;
-      // "There's no sound" is about the whole PC, not about his voice: around.js turns it on again there and then.
-      if (q.about === 'sound' && !running && !/\byou/i.test(text) && around(text) === 'silent') return null;
+      // "There's no sound" is about the whole PC and not about his voice: around.js turns it on again there and then. "Why" gets the reason.
+      if (q.about === 'sound' && !running && !/\byou|\bwhy\b/i.test(text) && around(text) === 'silent') return null;
       if ((q.only || (q.about === 'slow' && running)) && !causes(q.about, known()).length) return null; // about something else, or the job in hand
       return { care: 'soon', run: () => why(q.about) };
     },
