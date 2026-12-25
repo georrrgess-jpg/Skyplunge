@@ -31,6 +31,8 @@ const THEIRS = /^(?:what|when|how (?:much|many|long)|where|who|which|do|does|is|
 const NOT = /^(?:did|do|have|has|will|are) you\b|^do (?:my|our|the|it|this|that|some)\b|\b(?:this|these|here|on (?:the |my )?screen|on (?:the )?(?:page|web|internet)|online|website|google|youtube|weather|news|open (?:tab|window)|settings|right now|tab|button|click)\b/i;
 const DO = /^(?:please |can you |could you |would you )*(?:open|close|write|send|draw|make|create|move|delete|rename|print|play|type|copy|paste|put|add|go to|switch|start|stop|turn|show me how|click|press)\b/i;
 
+// "Find the lease in my documents and email it to Dana" is more than a look at them.
+const DO_TOO = /\b(?:and|then)(?: then)? (?:e-?mail|open|send|print|save|copy|move|put|add|make|write|translate|forward|delete|rename|attach|remind) (?:it|them|that|this|those|one|the|an?|me|my)\b/i;
 const FIND = new RegExp(`^(?:please )?(?:search|look|go) (?:in |through )?(?:all )?(?:of )?(?:my ${DOCS}|the (?:files|documents|papers|folders)) for (.+)$|^(?:please )?(?:search|look) for (.+) in (?:all )?(?:of )?(?:my) ${DOCS}$|^(?:please )?(?:find|search) (.+) in (?:all )?(?:of )?my ${DOCS}$`, 'iu');
 const SHOW = /^(?:please )?(?:open|show(?: me)?|pull up|bring up|let me see) (?:it|that|this|(?:the|that|this) (?:one|file|document|doc|letter|paper|pdf|email|mail|contract|lease|sheet|spreadsheet|presentation|source|original))$/i;
 const GENERAL = / (?:it|that|this|one|file|document|doc|source|original|paper)$/i;
@@ -42,7 +44,7 @@ const isNamed = (t) => ((c) => !!c.when || !!c.order)(clues(t));
 /** @returns 'plain' when they say that it is in their files, 'likely' when it may be, or '' */
 function aboutFiles(text) {
   const t = tidy(text);
-  if (t.length > 300 || DO.test(t)) return '';
+  if (t.length > 300 || DO.test(t) || DO_TOO.test(t)) return '';
   if (IN_FILES.test(t)) return 'plain';
   if (NOT.test(t)) return '';
   return IN_PAPER.test(t) || WHO_SAID.test(t) || NAME_SAID.test(t) || THEIRS.test(t) || (OF_PAPER.test(t) && isNamed(t)) ? 'likely' : '';
@@ -99,7 +101,7 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
     },
     match(text, { running = false, wasAsked = false } = {}) {
       if (!on() || !own()) return null;
-      const t = tidy(text), find = FIND.exec(t);
+      const t = tidy(text), find = !DO_TOO.test(t) && FIND.exec(t);
       if (find) {
         const query = (find[1] || find[2] || find[3]).replace(/^(?:the word |anything (?:about|on) )/i, '').replace(/^["“](.*)["”]$/, '$1');
         return does(async () => (page(query), { answer: 'Here is what I found in your files.', voice: 'Here you go.' }));

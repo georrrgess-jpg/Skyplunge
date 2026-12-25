@@ -18,7 +18,7 @@ const MAIL = '(?:e-?mails?|mails?)';
 const AGENDA = '(?:calendar|schedule|agenda|diary)';
 const MEETING = '(?:meetings?|appointments?|events?|calls?)';
 // Who a mail is from: a name, never "my boss" or "him", which take knowing who that is.
-const NAME = "(?!(?:my|the|him|her|them|it|that|this|a|an|me|you|us|today|yesterday|last|work|someone|anyone|everyone)\\b)([\\p{L}][\\p{L}'’.-]*(?: [\\p{L}][\\p{L}'’.-]*){0,2}|[^\\s@]+@[^\\s@]+)";
+const NAME = "(?!(?:my|the|him|her|them|it|that|this|a|an|me|you|us|today|yesterday|last|work|someone|anyone|everyone)\\b)([\\p{L}][\\p{L}'’.-]*(?: (?!(?:or|and)\\b)[\\p{L}][\\p{L}'’.-]*){0,2}|[^\\s@]+@[^\\s@]+)";
 const re = (s) => new RegExp(`^${s}$`, 'iu');
 
 const ON = [

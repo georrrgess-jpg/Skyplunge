@@ -66,6 +66,8 @@ const SAID = {
     'look at me', 'look at this', 'start watching', 'start recording', 'watch the clock', 'let me teach you a lesson',
     // not their files, not their history, not their mail
     'when does my contract end', 'Undo what you did to the table.', 'What happened?', 'what was that', 'New email.', 'put my phone back', 'Check my email address on this form', '[after: any new mail] delete it', '[moved] put the title back',
+    // and something else besides
+    'find the lease in my documents and email it to Dana', 'search my documents for the insurance policy and open it', 'find the email about the invoice and save the attachment',
     // what only eyes can tell
     'Did anyone write to me?', 'what does she want', 'did she answer', 'What time is the meeting?', 'what\'s on the second monitor', 'What\'s on tomorrow, I mean Friday?', 'what\'s on today and what\'s the weather', '[bare] any new mail',
     '[bare] do my weekly invoice',

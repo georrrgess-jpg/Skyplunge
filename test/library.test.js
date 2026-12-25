@@ -226,6 +226,8 @@ test('what goes to the model is marked as content, short, and without secrets', 
 
 test('only questions about their own papers are answered from them', () => {
   for (const q of ['What did the landlord say about the deposit?', 'When does my lease end?', 'How much is our rent?', 'What does my contract say about notice?', 'What did Dana write about the budget?', 'Does our insurance cover water damage?', 'according to my notes, when was the boiler serviced']) assert.ok(aboutFiles(q), q);
+  for (const q of ['find the lease in my documents and email it to Dana', 'search my documents for the insurance policy and open it', 'find invoice 114 in my files then print it']) assert.equal(aboutFiles(q), '', q);
+  assert.equal(aboutFiles('what does my lease say about pets and noise'), 'likely');
   for (const q of ['What is the capital of Portugal?', 'open my lease', 'write a letter to my landlord', 'what does this say', 'What is on my calendar?', 'what’s in my inbox', 'what did they say on the news', 'is my battery full', 'how do I make my text bold']) assert.equal(aboutFiles(q), '', q);
 });
 

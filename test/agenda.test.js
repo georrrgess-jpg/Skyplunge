@@ -277,6 +277,7 @@ test('a second wish in the sentence is no part of what is searched for', async (
   const w = world(t);
   for (const text of ['find the email about the contract and save the attachment', 'search my inbox for the contract and forward it to Sam', 'show me the mail from Dana and reply that it is fine']) assert.equal(await w.say(text), null, text);
   assert.match(await w.say('find the email about the contract'), /Contract draft/);
+  assert.equal(await w.say('any mail from Dana or Sam'), null, 'nobody is called “Dana or Sam”');
   assert.equal(await w.say("what's the plan for tomorrow"), await w.say("what's on tomorrow"));
   assert.equal(await w.say("what's the plan for the new kitchen"), null);
 });
