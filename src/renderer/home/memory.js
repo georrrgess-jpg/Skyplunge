@@ -4,7 +4,6 @@ import { playlists } from './playlists.js';
 
 const PLACE = 'Dana is my manager';
 /** This page and the one beside it (learned.js) are one place with two sides. */
-export const TABS = [['memory', 'About you'], ['learned', 'What I’ve learned']];
 
 const day = (at) => {
   if (!at) return '';
@@ -105,7 +104,6 @@ export async function mount(el, { call, on, ui, go }) {
   const songs = playlists({ call, ui, attempt, day });
   el.replaceChildren(
     ui.head('Memory', 'What I know about you, so that you never have to say it twice.'),
-    ui.tabs('Memory', TABS, 'memory', go),
     h('div', { class: 'bar' }, input, addButton), facts, songs.el, controls,
   );
   on((next) => {

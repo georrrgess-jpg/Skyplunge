@@ -37,7 +37,7 @@ const PAGES = [
   { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
   { name: 'study', title: 'Study coach', icon: 'quiz', part: 'Tools', words: 'quiz learn flashcards exam revise notes test memorize' },
   { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Tools', words: 'timer checklist note clock focus stopwatch' },
-  { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Results and sign-ins', words: 'web internet research look up results signed in' },
+  { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
   // These stand below the list, always in sight.
   { name: 'settings', title: 'Settings', icon: 'settings', foot: true, words: 'options preferences key voice look' },
@@ -76,7 +76,7 @@ const openSettings = () => (settings ||= (async () => {
 function leaves(name) {
   const all = PAGES.filter((p) => root(p.name) === root(name) && there.includes(p));
   if (all.length < 2) return null;
-  const row = ui.h('nav', { class: 'leaves', 'aria-label': pageOf(root(name)).title }, ...all.map((p) => ui.h('button', { 'aria-current': p.name === name && 'page', onclick: () => go(p.name) }, p.leaf)));
+  const row = ui.h('nav', { class: 'seg tabs leaves', 'aria-label': pageOf(root(name)).title }, ...all.map((p) => ui.h('button', { 'aria-current': p.name === name && 'page', onclick: () => go(p.name) }, p.leaf)));
   return row;
 }
 const headOf = (page) => (title, text, act) => {

@@ -35,7 +35,7 @@ const PARTS = [
   ]],
   ['Without looking', 'speak', 'reader', [
     { k: 'describe', as: 'switch', t: 'Tell me what is on the screen', find: 'blind describe low vision narrator', help: 'For “where am I”, “what’s on my screen” and “what is this”: in words, from top to bottom, with the names of the buttons.' },
-    { k: 'readerSays', as: 'one', of3: { all: 'Everything', answers: 'Answers', questions: 'My questions' }, t: 'What your screen reader hears from me', find: 'narrator nvda jaws announcements', help: { all: 'All I do, step by step.', answers: 'My answers and questions, not each step.', questions: 'Only what needs an answer. Best when I speak myself.' } },
+    { k: 'readerSays', as: 'one', of3: { all: 'Everything', answers: 'Answers', questions: 'Questions' }, t: 'What your screen reader hears from me', find: 'narrator nvda jaws announcements', help: { all: 'All I do, step by step.', answers: 'My answers and questions, not each step.', questions: 'Only what needs an answer. Best when I speak myself.' } },
   ]],
 ];
 const KEYED = { Control: 'Ctrl', Super: 'Win', ' ': 'Space' };
@@ -101,6 +101,7 @@ export function easier(section, { get, set, ask, keysAt = null }) {
   const keyList = el('ul', { className: 'ez-keys' });
   let waits = '';
   function drawKeys() {
+    if (keyList.parentElement) keyList.parentElement.style.display = Object.keys(about.deeds).length ? '' : 'none';
     keyList.replaceChildren(...Object.entries(about.deeds).map(([deed, words]) => {
       const k = about.keys[deed], on = waits === deed;
       const b = el('button', { type: 'button', className: `keycap${k ? '' : ' none'}`, 'aria-label': `${words}: ${k ? pretty(k) : 'no keys'}. Change`, textContent: on ? 'Press the keys…' : k ? pretty(k) : 'Set keys', onclick: () => ((waits = on ? '' : deed), drawKeys(), keyList.querySelector(`[data-deed="${deed}"]`)?.focus()), onblur: () => waits === deed && b.isConnected && setTimeout(() => waits === deed && document.activeElement?.dataset.deed !== deed && ((waits = ''), drawKeys())) });
@@ -144,6 +145,7 @@ export function easier(section, { get, set, ask, keysAt = null }) {
     for (const fn of shows) fn(s);
     reader.hidden = !about.reader;
   }
+  drawKeys();
   const load = () => ask('view').then((v) => { if (v) (about = { ...about, ...v }), drawKeys(), show(); }).catch(() => {});
   load();
   return { show };

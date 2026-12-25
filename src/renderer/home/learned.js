@@ -1,6 +1,5 @@
 // What Bob has learned from being put right: every lesson is here, to change or to wipe.
 import { ICONS } from '../icons.js';
-import { TABS } from './memory.js';
 
 const day = (at) => {
   if (!at) return '';
@@ -86,7 +85,6 @@ export async function mount(el, { call, on, ui, go }) {
 
   el.replaceChildren(
     ui.head('What I’ve learned', 'Every time you put me right, I note what to do instead.'),
-    ui.tabs('Memory', TABS, 'learned', go),
     h('div', { class: 'bar' }, ask, said, addButton), lessons, rest, controls,
   );
   on((next) => {

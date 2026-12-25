@@ -15,7 +15,6 @@ const KIND = {
 const PROGRAM = { files: 'files', word: 'write', excel: 'maths', slides: 'chart', outlook: 'mail' };
 const SAYS = { working: 'Working', waiting: 'Next in line', after: 'Waits for another', polite: 'Waits until the mouse is free', paused: 'Paused', asking: 'Has a question', yours: 'Your turn', done: 'Done', failed: 'Didn’t work' };
 const LAMP = { working: 'lit', asking: 'ask', yours: 'ask', done: 'ready', failed: 'bad' };
-export const TABS = [['crew', 'Jobs'], ['web', 'Browser']]; // this page and web.js are one place with two sides
 const BUSY = new Set(['working', 'asking', 'yours']);
 const FIRST = 'Find three hotels in Rome under 150, put them in a sheet, and tidy my downloads';
 const FRESH_MS = 1600; // so long a press still shows
@@ -370,7 +369,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
       wish.focus();
     }))];
 
-  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), ui.tabs('Workshop', TABS, 'crew', leadTo), desk, calmLine, stage, boardBox, none, brought.el, clear);
+  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, stage, boardBox, none, brought.el, clear);
   on(draw);
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);

@@ -80,6 +80,12 @@ test('the list of pages can be gone through with the arrow keys, its groups fold
   assert.match(js, /This takes longer than usual/);
 });
 
+test('the two sides of a page are offered once, by the frame, and a day on which nothing was done has no bar', () => {
+  for (const f of ['crew', 'web', 'memory', 'learned']) assert.doesNotMatch(read(`home/${f}.js`), /ui\.tabs\(/, `${f} has a row of its own beside that of home.js`);
+  assert.match(read('home.js'), /class: 'seg tabs leaves'/);
+  assert.doesNotMatch(read('home/kit.js'), /h\('i', \{ class: [^}]*'none'/, 'that word has a look of its own in home.css');
+});
+
 // --------------------------------------------------------------- settings ---
 test('the settings begin with how he looks, and accessibility comes right after', () => {
   const ids = [...read('settings.html').matchAll(/<section id="([\w-]+)"/g)].map((m) => m[1]);

@@ -88,10 +88,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 [data-page='start'] #page > div { max-width: 960px; }
 #page::-webkit-scrollbar-track { margin-block: 16px; }
 /* The second leaf of a page stands beside the first, below the name of both. */
-.leaves { grid-column: 1 / -1; display: flex; gap: 4px; margin: 14px 0 0 -12px; border-radius: var(--r-2); }
-.leaves button { min-height: var(--hit); padding: 0 12px; border-radius: var(--r-2); font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
-.leaves button:hover { color: var(--cream); background: var(--fill); }
-.leaves button[aria-current] { color: var(--cream); background: var(--pick); }
+.leaves { grid-column: 1 / -1; justify-self: start; margin: 14px 0 0; }
 .toast { position: fixed; left: calc(50% + 120px); bottom: 28px; translate: -50% 0; z-index: 9; max-width: min(520px, calc(100vw - 48px)); padding: 12px 20px; border-radius: var(--r-3); background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light), var(--lift); font-size: var(--t-3); font-weight: var(--w-2); line-height: 20px; }
 .toast:has(button) { display: flex; align-items: center; gap: 16px; padding-right: 10px; }
 .toast button { flex: none; height: 30px; padding: 0 12px; border-radius: var(--r-2); background: color-mix(in srgb, currentColor 14%, transparent); font-weight: var(--w-2); }

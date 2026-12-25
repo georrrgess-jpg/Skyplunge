@@ -304,7 +304,7 @@ export const path = ({ steps: all, at }) => h('div', { class: 'path', role: 'img
 export function columns(label, list) {
   const most = Math.max(...list.map((x) => x.value)), top = list.findLastIndex((x) => x.value === most), press = list.some((x) => x.run);
   return h('div', { class: `cols${list.length > 12 ? ' many' : ''}`, role: press ? 'group' : 'img', 'aria-label': press ? label : `${label}: ${list.map((x) => `${x.long} ${x.text}`).join(', ')}` }, ...list.map((x, i) => {
-    const bar = h('i', { class: x.value > 0 ? '' : 'none' });
+    const bar = h('i', {});
     bar.style.height = `${x.value > 0 ? Math.max(6, (x.value / most) * 100) : 0}%`;
     const inside = [h('div', { class: 'track' }, bar, h('b', {}, x.text)), h('span', {}, x.name)], name = `col${i === list.length - 1 ? ' now' : ''}${i === top && x.value > 0 ? ' top' : ''}`;
     return press ? h('button', { class: name, disabled: !x.value, 'aria-label': `${x.long}: ${x.text}`, onclick: x.run }, ...inside) : h('div', { class: name }, ...inside);

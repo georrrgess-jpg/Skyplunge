@@ -4,7 +4,6 @@
 import { ICONS } from '../icons.js';
 import { keep } from './keep.js';
 import { host, words } from './words.js';
-import { TABS } from './crew.js';
 
 const GLOBE = ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', 'M4 12h16', 'M12 4c2.200 2.300 3.200 5 3.200 8s-1 5.700-3.200 8c-2.200-2.300-3.200-5-3.200-8s1-5.700 3.200-8z'];
 const PERSON = ['M12 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z', 'M5 19.500c.600-3.300 3.300-5 7-5s6.400 1.700 7 5'];
@@ -103,7 +102,6 @@ export async function mount(el, { call, on, ui, go }) {
 
   el.append(
     head('Background browser', 'I look things up, compare and fill in forms in a browser of my own, while you keep your mouse and your windows.'),
-    ui.tabs('Workshop', TABS, 'web', go),
     h('div', { class: 'bar' }, asked, button('Look it up', begin, 'flow')),
     live, results, below);
   on(draw);
