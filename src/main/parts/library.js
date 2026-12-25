@@ -86,8 +86,8 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, parts, onSet
   home.page('files', {
     /** The sign Windows has for files that end like this. It goes by the ending alone, so no file is touched. */
     kind: async (end) => {
-      if (process.platform !== 'win32' || !/^[a-z\d]{1,8}$/.test(end) || /^(?:exe|lnk|ico|url|scr)$/.test(end) || !ctx.app.getFileIcon) return '';
-      const sign = await ctx.app.getFileIcon(`x.${end}`, { size: 'normal' }).catch(() => null);
+      if (process.platform !== 'win32' || !/^[a-z\d]{1,8}$/.test(end) || /^(?:exe|lnk|ico|url|scr)$/.test(end) || !app.getFileIcon) return '';
+      const sign = await app.getFileIcon(`x.${end}`, { size: 'normal' }).catch(() => null);
       return !sign || sign.isEmpty() ? '' : sign.toDataURL();
     },
     view: () => {
