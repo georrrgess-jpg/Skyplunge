@@ -85,20 +85,24 @@ class Store {
   save() {
     clearTimeout(this.saving);
     this.saving = null;
-    for (const day of [...this.changed]) {
+    for (const day of [...this.changed].sort().reverse()) {
       const list = this.held.get(day) || [];
       try {
         if (list.length) writeSync(this.file(day), this.safe.encryptString(JSON.stringify(list)));
         else fs.rmSync(this.file(day), { force: true });
         this.changed.delete(day);
+        this.trouble = '';
       } catch (e) {
+        this.trouble = e.code === 'ENOSPC' ? 'Your disk is full, so what I note now can’t be kept. Make some room, and I go on by myself.' : 'What I note now can’t be written to the disk just now. I keep trying.';
         console.error('Rewind could not be saved:', e.message);
       }
     }
+    if (this.trouble && this.changed.size) (this.saving = setTimeout(() => this.save(), SAVE_MS)).unref?.();
   }
 
   /** Something was in front from one time to another. What goes past midnight belongs to both days. @returns the entry */
   add(what, from, to) {
+    if (to < from) return null; // the clock was set back meanwhile
     if (to >= nextDay(from)) {
       this.add(what, from, nextDay(from) - 1);
       return this.add(what, nextDay(from), to);
@@ -120,6 +124,10 @@ class Store {
   }
 
   get(id) {
+    for (const list of this.held.values()) {
+      const e = list.find((x) => x.id === id); // it was shown a moment ago, so its day is still there
+      if (e) return e;
+    }
     for (const day of this.list()) {
       const e = this.day(day).find((x) => x.id === id);
       if (e) return e;
@@ -127,14 +135,15 @@ class Store {
     return null;
   }
 
-  /** All that was there in a span of time. */
-  within(from = 0, to = Infinity) {
-    const out = [];
+  /** All that was there in a span of time, one day after the other, newest first. */
+  *eachDay(from = 0, to = Infinity) {
     for (const day of this.list()) {
       if (startOf(day) > to || nextDay(startOf(day)) <= from) continue;
-      for (const e of this.day(day)) if (e.spans.some(([a, b]) => a <= to && b >= from)) out.push(e);
+      yield this.day(day).filter((e) => e.spans.some(([a, b]) => a <= to && b >= from));
     }
-    return out;
+  }
+  within(from = 0, to = Infinity) {
+    return [...this.eachDay(from, to)].flat();
   }
 
   /** Lets go of what fits, or of a span of time. @returns how many entries were touched */
@@ -180,6 +189,7 @@ class Store {
 
   close() {
     this.save();
+    clearTimeout(this.saving);
     clearTimeout(this.letting);
   }
 }

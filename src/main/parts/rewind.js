@@ -5,7 +5,7 @@ const path = require('path');
 const { Store, dayOf, startOf, nextDay, lasted, hostOf } = require('../rewind/store');
 const { Watcher } = require('../rewind/watcher');
 const { rewindSkill } = require('../rewind/skill');
-const { find, kindIn, wordsOf } = require('../rewind/find');
+const { seek, asking } = require('../rewind/find');
 const { past } = require('../rewind/times');
 const { lookUp, filesOf } = require('../spaces/history');
 const { DOCUMENT } = require('../files');
@@ -65,7 +65,7 @@ module.exports = (ctx) => {
   });
 
   // --- the page -----------------------------------------------------------------------------------------
-  const state = () => ({ on: on(), able: store.able, days: store.list(), keep: settings.get('rewindDays'), skip: settings.get('rewindSkip'), paused: watcher.paused ? watcher.pausedUntil : 0, unproven: [...watcher.unproven], waiting: watcher.pending.length });
+  const state = () => ({ on: on(), able: store.able, days: store.list(), keep: settings.get('rewindDays'), skip: settings.get('rewindSkip'), paused: watcher.paused ? watcher.pausedUntil : 0, unproven: [...watcher.unproven], waiting: watcher.pending.length, trouble: store.trouble || '' });
   const shown = (e, from = 0, to = Infinity) => {
     const spans = e.spans.filter(([a, b]) => a <= to && b >= from);
     return { id: e.id, kind: e.kind, app: e.app, title: e.title, host: hostOf(e.url), url: e.url || '', file: e.file ? path.basename(e.file) : '', text: (e.text || '').slice(0, 180), at: spans.at(-1)?.[0] || 0, times: spans.length, ms: lasted({ spans }) };
@@ -90,7 +90,7 @@ module.exports = (ctx) => {
     async search(text) {
       await watcher.prove({ now: true }).catch(() => {});
       const said = String(text || '').slice(0, 200), t = past(said);
-      return find(store, { words: wordsOf(t?.rest ?? said), kind: kindIn(said), ...(t && { from: t.from, to: t.to }) }, 30).map((x) => shown(x.e));
+      return (await seek(store, asking(said, t), 30)).map((x) => shown(x.e, t?.from, t?.to));
     },
     open: async (id) => open(one(id)),
     forget: ({ id, host, day, minutes } = {}) => {

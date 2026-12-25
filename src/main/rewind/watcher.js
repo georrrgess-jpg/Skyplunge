@@ -82,7 +82,7 @@ class Watcher extends EventEmitter {
     const w = this.input.listWindows().find((x) => x.front);
     if (!w?.title || forbidden(w) || NOBODY.test(w.exe || '') || OWN.test(w.exe || '') || !openTitle(w.title) || this.left(w)) return void (this.current = null);
     const key = `${w.id}|${bare(w.title)}`;
-    if (this.current?.key !== key) return void (this.current = { key, from: at, last: at, what: null, tries: 0 });
+    if (this.current?.key !== key || at < this.current.last) return void (this.current = { key, from: at, last: at, what: null, tries: 0 });
     const c = this.current, before = c.last;
     c.last = at;
     if (c.no) return;
