@@ -1,4 +1,4 @@
-// The drawings of the Study page: the days of the last weeks, how well things sit over time, and the way to an exam.
+// The drawings of the Study page: the days of the last weeks, how well things are known over time, and the way to an exam.
 import { h, tell } from './kit.js';
 
 const DAY = 864e5, NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -25,9 +25,9 @@ export function heat(days, today, label) {
   return h('div', { class: 'st-heat-in' }, months, box);
 }
 
-/** How far the cards of a deck have come, as one bar. @param n [new, being learned, nearly there, sitting] */
-export const STAGE = [['sits', 'Sits', 3], ['near', 'Nearly', 2], ['learn', 'Learning', 1], ['fresh', 'New', 0]];
-export const stageWords = (n) => STAGE.filter(([, , i]) => n[i]).map(([, name, i]) => `${n[i]} ${i === 3 && n[i] > 1 ? 'sit' : name.toLowerCase()}`).join(', ');
+/** How far the cards of a deck have come, as one bar. @param n [new, being learned, nearly there, known] */
+export const STAGE = [['sits', 'Known', 3], ['near', 'Nearly there', 2], ['learn', 'Learning', 1], ['fresh', 'New', 0]];
+export const stageWords = (n) => STAGE.filter(([, , i]) => n[i]).map(([, name, i]) => `${n[i]} ${name.toLowerCase()}`).join(', ');
 export const stageBar = (n) => h('div', { class: 'st-stages', role: 'img', 'aria-label': stageWords(n) || 'No cards' }, ...STAGE.filter(([, , i]) => n[i]).map(([name, , i]) => {
   const el = h('i', { class: name });
   el.style.flexGrow = String(n[i]);
@@ -40,7 +40,7 @@ const s = (tag, attrs) => {
   return el;
 };
 
-/** What sits, what nearly does and what is being learned, day by day, one upon the other. Under the mouse or the arrow keys the legend tells the numbers of that day. */
+/** What is known, what nearly is and what is being learned, day by day, one upon the other. Under the mouse or the arrow keys the legend tells the numbers of that day. */
 export function curve(history, today) {
   const legend = h('div', { class: 'st-legend' }), when = h('p', {}), now = history.at(-1)?.n || [0, 0, 0, 0], days = [...history];
   const read = (x) => ((when.textContent = x.day === today ? `Today, of ${cards(x.n.reduce((a, b) => a + b, 0))}` : long(x.day)), legend.replaceChildren(...STAGE.map(([cls, name, i]) => h('span', {}, h('i', { class: cls, 'aria-hidden': 'true' }), name, h('b', {}, String(x.n[i]))))));
@@ -53,7 +53,7 @@ export function curve(history, today) {
     days.forEach(({ n }, d) => (under[d] += n[i]));
     svg.append(s('path', { class: cls, d: `M${under.map((v, d) => `${x(d).toFixed(1)} ${y(v).toFixed(1)}`).join('L')}L${low.map((v, d) => `${x(d).toFixed(1)} ${y(v).toFixed(1)}`).reverse().join('L')}Z` }));
   }
-  const line = h('i', { class: 'st-at', hidden: true }), plot = h('div', { class: 'st-plot', tabindex: '0', role: 'img', 'aria-label': `How well your cards sit over ${days.length} days. Today: ${stageWords(now)}. The arrow keys go from day to day.` }, svg, line);
+  const line = h('i', { class: 'st-at', hidden: true }), plot = h('div', { class: 'st-plot', tabindex: '0', role: 'img', 'aria-label': `How well you know your cards over ${days.length} days. Today: ${stageWords(now)}. The arrow keys go from day to day.` }, svg, line);
   let at = days.length - 1;
   const show = (i, aloud) => {
     at = Math.max(0, Math.min(days.length - 1, i));

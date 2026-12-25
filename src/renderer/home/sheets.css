@@ -6,7 +6,7 @@
 .chip svg, .sh-note svg, .sh-notes-foot svg, .sh-rubric svg, .sh-tool svg, .sh-quiet svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* A new one: one line is enough */
-.sh-make { position: relative; display: grid; gap: 14px; margin-bottom: 32px; padding: 20px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); }
+.sh-make { position: relative; display: grid; gap: 14px; margin-bottom: 32px; padding: 18px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); }
 .sh-make.over { box-shadow: 0 0 0 2px var(--area); }
 .sh-make > .seg { justify-self: start; }
 .sh-line { display: flex; gap: 10px; }
@@ -58,25 +58,19 @@
 /* The shelf */
 .sh .h2 { min-height: 34px; }
 .sh .h2 .input { width: 240px; height: 34px; font-size: var(--t-3); font-weight: var(--w); letter-spacing: 0; background-position-x: 11px; padding-left: 34px; }
-.sh-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(218px, 1fr)); gap: 16px; }
 .sh-shelf > :is(.undone, .note) { grid-column: 1 / -1; }
-.sh-card { position: relative; display: flex; flex-direction: column; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); overflow: hidden; transition: translate var(--d-move) var(--out); }
-.sh-card:hover { translate: 0 -2px; }
-:root.calm .sh-card:hover { translate: none; }
 .sh-open { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .sh-open:focus-visible { outline-offset: -3px; }
-.sh-art { position: relative; display: grid; place-items: center; height: 112px; background: radial-gradient(120% 130% at 20% 0, var(--plate), var(--plate-2)); }
-.sh-art .cover { width: 92px; height: 92px; background: none; box-shadow: none; }
+.sh-art { position: relative; display: grid; place-items: center; }
 .sh-score { position: absolute; right: 12px; bottom: 10px; padding: 3px 9px; border-radius: 99px; background: var(--ink-2); font-size: var(--t-2); font-weight: var(--w-3); font-variant-numeric: tabular-nums; color: var(--hue); }
-.sh-about { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 16px; }
-.sh-about h3 { padding-right: 20px; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; overflow-wrap: anywhere; }
+.sh-about { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 14px 8px 8px; }
+.sh-about h3 {  font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.32; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .sh-about p { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .sh-far { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; font-size: var(--t-2); font-variant-numeric: tabular-nums; color: var(--dust); }
 .sh-far .fill { flex: 1; }
-.sh-far .fill i, .sh-topics .fill i { background: var(--full); }
-.sh-card > .icon-btn { position: absolute; z-index: 2; right: 8px; top: 120px; opacity: 0; }
-.sh-card:is(:hover, :focus-within) > .icon-btn { opacity: 1; }
-@media (hover: none) { .sh-card > .icon-btn { opacity: 1; } }
+.sh-far .fill { height: 4px; }
+.sh-far .fill i { background: var(--hue, var(--full)); }
+.sh-topics .fill i { background: var(--full); }
 
 /* The open sheet */
 .sh-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
@@ -146,7 +140,7 @@
 .sh-table tr:last-child td { border-bottom: 0; }
 .sh-table th { font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); background: var(--fill); }
 .sh-table td.open { padding: 5px 6px; }
-.sh-table .input { width: 100%; min-width: 72px; text-align: left; }
+.sh-table .input { width: 100%; min-width: 72px; padding-left: 8px; text-align: left; } /* so that it begins where the head of the column does */
 .sh-match { display: grid; gap: 18px; }
 .sh-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 14px; min-height: 52px; }
 .sh-pair + .sh-pair { border-top: 1px solid var(--line); }
@@ -199,10 +193,10 @@
 .sh-coach .coach { padding: 14px; font-size: var(--t-3); gap: 12px; }
 .coach.fresh { animation: sh-in var(--d-move) var(--out); }
 .sh-said { display: grid; gap: 10px; max-height: min(52vh, 520px); overflow-y: auto; scrollbar-gutter: stable; }
-.sh-said:has(> :nth-child(2)) { margin-right: -10px; }
+.sh-said { margin-right: -10px; } /* the place kept for the bar lies outside, so that all cards here are of one width */
 .sh-said .coach:not(:last-of-type) { background: none; box-shadow: inset 0 0 0 1px var(--line); }
 .sh-where { margin-top: 8px; }
-.sh-where q, .sh-mark q { padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--coral) 16%, transparent); quotes: none; }
+.sh-where q, .sh-mark q { padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--tone) 16%, transparent); quotes: none; }
 .sh-wait { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 14px; font-size: var(--t-2); color: var(--dust); }
 .sh-wait span { flex: 1; }
 .sh-intro, .sh-quiet { padding: 4px 4px 2px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
@@ -236,7 +230,8 @@
 .sh-over .stat b { font-size: var(--t-4); }
 .sh-next { display: flex; flex-wrap: wrap; gap: 10px; margin-top: -12px; }
 .sh-next .btn { min-height: max(42px, var(--hit)); padding: 0 18px; }
-.sh-topics > div { display: grid; grid-template-columns: minmax(110px, 210px) minmax(0, 1fr) 76px; align-items: center; gap: 16px; min-height: 36px; font-size: var(--t-3); }
+.sh-bars { padding: 12px 20px; }
+.sh-bars > div { display: grid; grid-template-columns: minmax(110px, 210px) minmax(0, 1fr) 76px; align-items: center; gap: 16px; min-height: 36px; font-size: var(--t-3); }
 .sh-topics .fill { height: 8px; border-radius: 4px; }
 .sh-topics .weak .fill i { background: var(--coral); }
 .sh-topics .good .fill i { background: var(--mint); }

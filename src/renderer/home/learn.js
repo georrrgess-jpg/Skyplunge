@@ -101,7 +101,7 @@ export function pick(e, n) {
 }
 
 /** What Bob says beside the work. @param kind hint | step | good | bad | note | why */
-const COACH = { hint: ['bulb', 'Hint'], step: ['next', 'Next step'], good: ['check', 'Right'], bad: ['close', 'Not yet'], note: ['bulb', 'Good to know'], why: ['bulb', 'Why'] };
+const COACH = { hint: ['bulb', 'Hint'], step: ['next', 'Next step'], good: ['check', 'Right'], bad: ['close', 'Not yet'], almost: ['forward', 'Almost'], open: ['more', 'Left open'], note: ['bulb', 'Good to know'], why: ['bulb', 'Why'] };
 export function coach(kind, words, { title = COACH[kind]?.[1], more = [] } = {}) {
   return h('div', { class: `coach ${kind}` }, h('span', { class: 'mark', 'aria-hidden': 'true' }, sign(COACH[kind]?.[0] || 'bulb')), h('div', {}, title && h('b', {}, title), ...prose(words), ...more.filter(Boolean)));
 }

@@ -116,7 +116,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   /** The one they are in the middle of, with the one thing to press. */
   function onward(g) {
     const n = Math.min(g.count, g.seen + 1);
-    return h('section', { class: `sg-on ${hueOf(g)}` }, art(g, 'large'), h('div', { class: 'grow' }, h('h2', {}, ...say(g.title)), h('p', {}, ...say(g.idea)), h('div', { class: 'sg-far' }, g.seen > 0 && ui.meter('How much you have read', g.seen / g.count), h('span', {}, g.seen ? `${g.seen} of ${g.count} read, ${g.minutes} min left` : facts(g)))),
+    return h('section', { class: `onward ${hueOf(g)}` }, art(g, 'large'), h('div', { class: 'grow' }, h('h2', {}, ...say(g.title)), h('p', {}, ...say(g.idea)), h('div', { class: 'far' }, g.seen > 0 && ui.meter('How much you have read', g.seen / g.count), h('span', {}, g.seen ? `${g.seen} of ${g.count} read, ${g.minutes} min left` : facts(g)))),
       button(g.seen ? `Go on with part ${n}` : 'Start reading', () => enter({ id: g.id }), 'flow big'));
   }
   const find = h('input', { class: 'input', type: 'search', placeholder: 'Find a guide', 'aria-label': 'Find a guide', oninput: () => ((sought = find.value.trim().toLowerCase()), shelve()) });
@@ -278,6 +278,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
         b.className = `${state1}${p.id === here ? ' here' : ''}`.trim();
         if (p.id === here) b.setAttribute('aria-current', 'true');
         else b.removeAttribute('aria-current');
+        b.title = { known: 'You know this', not: 'Not known yet', seen: 'Read' }[state1] || 'Not read yet';
         b.setAttribute('aria-label', `Part ${i + 1}, ${p.title}${{ known: ', known', not: ', not yet known', seen: ', read' }[state1] || ''}`);
         b.firstChild.replaceChildren(...(state1 === 'known' ? [sign('check')] : []));
       });
@@ -320,8 +321,8 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       if (Date.now() < hush) return void (clearTimeout(late), (late = setTimeout(look, hush - Date.now() + 20, true)));
       const box = page()?.getBoundingClientRect(), at2 = (p) => p.el.getBoundingClientRect().top - box.top;
       if (!box?.height || !guide) return;
-      const was = after && parts.get(here), top2 = was ? at2(was) : -1;
-      if (top2 >= -60 && top2 < box.height) return; // what was chosen is in sight: a short last part never reaches the top
+      const was = after && parts.get(here), top2 = was && at2(was);
+      if (was && top2 >= -60 && top2 < box.height) return; // what was chosen is in sight: a short last part never reaches the top
       const id = [...parts].filter(([, p]) => at2(p) <= box.height * 0.33).at(-1)?.[0] || guide.parts[0]?.id;
       if (!id || id === here) return;
       here = id;

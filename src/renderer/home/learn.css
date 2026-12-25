@@ -13,21 +13,45 @@
 .cover.small { width: 40px; height: 40px; border-radius: var(--r-2); }
 .cover.large { width: 112px; height: 112px; border-radius: var(--r-4); }
 
+/* What is kept stands on one shelf and looks alike, a deck, a worksheet or a guide: its picture, its name, what it is, how far one is */
+:is(.st-shelf, .sh-shelf, .sg-shelf) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(218px * min(var(--text), 1.25))), 1fr)); gap: 16px; }
+:is(.st-deck, .sh-card, .sg-book) { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 10px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); transition: translate var(--d-quick) var(--out); }
+:is(.st-deck, .sh-card, .sg-book):hover { translate: 0 -2px; }
+:root.calm :is(.st-deck, .sh-card, .sg-book) { transition: none; translate: none; }
+:is(.st-deck, .sh-card, .sg-book) .cover { width: 100%; height: 112px; border-radius: var(--r-3); }
+:is(.st-deck, .sh-card, .sg-book) .cover svg { width: 88px; height: 88px; }
+:is(.sh-card, .sg-book) > .icon-btn { position: absolute; z-index: 2; top: 16px; right: 16px; background: color-mix(in srgb, var(--ink-2) 78%, transparent); }
+
+/* The one they are in the middle of, with the one thing to press */
+.onward { display: flex; align-items: center; gap: 24px; margin-bottom: var(--gap-6); padding: 24px; border-radius: var(--r-4); background: radial-gradient(90% 150% at 0 0, var(--plate, var(--fill-2)), transparent 72%), var(--tile); box-shadow: var(--tile-light); }
+.group > .onward { margin-bottom: 0; }
+.onward > .grow { flex: 1; min-width: 0; }
+.onward h2 { font-size: var(--t-5); font-weight: var(--w-3); letter-spacing: -0.026em; line-height: var(--lh-1); text-wrap: balance; }
+.onward p { margin-top: 6px; font-size: var(--t-3); line-height: 1.5; color: var(--dust); max-width: 52ch; text-wrap: pretty; }
+.far { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: var(--t-2); color: var(--dust); }
+.far .fill { flex: 0 1 180px; }
+@media (max-width: 940px) {
+  .onward { flex-wrap: wrap; }
+  .onward > .grow { flex: 1 1 300px; }
+}
+
 /* Words with maths in them */
 math { font-size: 1.08em; }
+:is(sub, sup).small { font-size: 0.72em; line-height: 0; }
 math[display='block'] { margin: 12px 0; font-size: 1.3em; }
 .gap { display: inline-block; min-width: 72px; margin: 0 4px; border-bottom: 2px solid var(--edge); }
 
-/* A drawing among the words */
+/* A drawing among the words. It lies on the ground it was drawn for (drawing/theme.js), or the plates of its labels would show. */
+:root { --figure: #17181f; } :root[data-look='light'] { --figure: #fff; }
 .figure { display: grid; justify-items: center; gap: 8px; margin: 16px 0; }
-.figure-open { display: block; width: min(100%, var(--most, 640px)); padding: 12px; border-radius: var(--r-3); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); cursor: zoom-in; }
-.figure-open:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+.figure-open { display: block; width: min(100%, var(--most, 640px)); padding: 12px; border-radius: var(--r-3); background: var(--figure); box-shadow: 0 0 0 1px var(--line); cursor: zoom-in; }
+.figure-open:hover { box-shadow: 0 0 0 1px var(--line-2); }
 .figure-open svg { display: block; width: 100%; height: auto; max-height: 380px; }
 .figure-open .on-light, .figure-large .on-light { display: block; }
 :root:not([data-look='light']) :is(.figure-open, .figure-large) .on-light, :root[data-look='light'] :is(.figure-open, .figure-large) .on-dark { display: none; }
 .figure figcaption { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-align: center; text-wrap: balance; }
 .figure-large { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 32px; background: color-mix(in srgb, var(--ink) 88%, transparent); backdrop-filter: blur(12px); cursor: zoom-out; outline: none; }
-.figure-large > div { width: min(1100px, 100%); padding: 24px; border-radius: var(--r-4); background: var(--ink-2); box-shadow: var(--lift); }
+.figure-large > div { width: min(1100px, 100%); padding: 24px; border-radius: var(--r-4); background: var(--figure); box-shadow: var(--lift); }
 .figure-large svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 150px); }
 .figure-large > .icon-btn { position: absolute; top: 16px; right: 16px; }
 
@@ -51,7 +75,8 @@ math[display='block'] { margin: 12px 0; font-size: 1.3em; }
 .option > i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-1); background: var(--fill-2); font-style: normal; font-size: var(--t-2); font-weight: var(--w-3); color: var(--dust); }
 .option > i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .option small { font-size: var(--t-1); font-weight: var(--w-2); }
-.option:hover:enabled { background: var(--fill-2); }
+:root[data-look='light'] .option:not(.on, .right, .wrong) { background: #fff; }
+:root[data-look] .option:hover:enabled:not(.on) { background: var(--fill-2); }
 .option.on { background: color-mix(in srgb, var(--area) 14%, transparent); box-shadow: inset 0 0 0 2px var(--area); }
 .option.on > i { background: var(--area); color: var(--ink-2); }
 .option:disabled { cursor: default; }
@@ -63,7 +88,7 @@ math[display='block'] { margin: 12px 0; font-size: 1.3em; }
 
 /* What Bob says beside the work */
 .coach { --tone: var(--area); display: flex; gap: 14px; padding: 16px 18px; border-radius: var(--r-3); background: color-mix(in srgb, var(--tone) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 20%, transparent); font-size: var(--t-3); line-height: var(--lh); }
-.coach.good { --tone: var(--mint); } .coach.bad { --tone: var(--coral); }
+.coach.good { --tone: var(--mint); } .coach.bad { --tone: var(--coral); } .coach.almost { --tone: var(--amber); } .coach.open { --tone: var(--dust); }
 .coach > .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone); }
 .coach > .mark svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .coach > div { flex: 1; min-width: 0; padding-top: 3px; }
@@ -74,7 +99,7 @@ math[display='block'] { margin: 12px 0; font-size: 1.3em; }
 
 /* Where one is in a row of questions */
 .dots { display: flex; flex-wrap: wrap; gap: 6px; }
-.dots button { display: grid; place-items: center; min-width: max(32px, var(--hit)); height: max(32px, var(--hit)); border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-2); font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--dust); }
+.dots button { display: grid; place-items: center; min-width: max(32px, var(--hit)); height: max(32px, var(--hit)); border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); }
 .dots button:hover:enabled { background: var(--fill-3); color: var(--cream); }
 .dots .done { background: var(--fill-3); color: var(--cream); }
 .dots .right { background: color-mix(in srgb, var(--mint) 20%, transparent); color: var(--mint); }
