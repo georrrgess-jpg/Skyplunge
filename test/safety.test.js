@@ -183,6 +183,8 @@ test('a button that pays, bids or throws away asks first, however the shop words
   for (const l of ['Complete order', 'Confirm order', 'Confirm payment', 'Complete booking', 'Confirm your purchase', 'Place bid', 'Bid now', 'Move to trash', 'Move to Recycle Bin', 'Clear browsing data', 'Clear history']) assert.ok(labelRisk(l), l);
   for (const l of ['Send to back', 'Send backward', 'New post', 'Order confirmation', 'Confirm', 'Confirm email address', 'Complete profile', 'Clear search', 'Clear formatting', 'Move to folder', 'Bid history']) assert.equal(labelRisk(l), null, l);
   assert.equal(assess({ op: 'click', label: 'Confirm order' }, { windowTitle: 'Checkout - Shop', elementName: 'Confirm order' }), 'Click “Confirm order”?');
+  for (const l of ['Publish new post', 'Delete new post', 'Send new post', 'Send to back office']) assert.ok(labelRisk(l), l); // only the bare button is harmless
+  for (const l of ['+ New post', 'Write a new post', 'Send to back (Ctrl+Shift+[)']) assert.equal(labelRisk(l), null, l);
   assert.equal(assess({ op: 'click', label: 'Send to back' }, { windowTitle: 'Drawing', elementName: 'Send to back' }), null);
 });
 
