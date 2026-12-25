@@ -694,7 +694,7 @@ function panel(text, c) {
   const show = { act: 'list', kind, day, care: care.now };
   if (/^(?:open|show(?: me)?|bring up|pull up|display|toggle|go to) (?:(?:all )?(?:my|your|bob's|the) )?(?:tasks?|to-?do|to do|reminders?) ?(?:panel|window|pop-?up|menu)$/.test(t)) return { act: 'open', care: care.now };
   if (/^(?:open|show(?: me)?|bring up|pull up|display) (?:(?:all )?(?:my|your|bob's|all my) )?(?:tasks|to-?dos|to-?do list|task list|reminders|scheduled tasks|timers|alarms)$/.test(t)) return any ? show : { act: 'open', care: care.now };
-  if (new RegExp(`^(?:what(?:'s| is| are)|read(?: me| out)?|tell me|list|check|go (?:over|through)|show(?: me)?|open|see|view|let me see)(?: me| out)?(?: what(?:'s| is))?(?: all)?(?: on| in| of)? (?:all )?(?:my|your|bob's) (?:open |current |active |remaining |upcoming |scheduled )?(?:to-?dos?(?: list)?|to do list|tasks?(?: list)?|reminders?(?: list)?|list|timers|alarms)(?: (?:look like))?(?: for)?(?: ${WHICH})?$`).test(t)) return show;
+  if (new RegExp(`^(?:what(?:'s| is| are)(?: (?:still |all )?left)?|read(?: me| out)?|tell me|list|check|go (?:over|through)|show(?: me)?|open|see|view|let me see)(?: me| out)?(?: what(?:'s| is))?(?: all)?(?: on| in| of)? (?:all )?(?:my|your|bob's) (?:open |current |active |remaining |upcoming |scheduled )?(?:to-?dos?(?: list)?|to do list|tasks?(?: list)?|reminders?(?: list)?|list|timers|alarms)(?: (?:look like))?(?: for)?(?: ${WHICH})?$`).test(t)) return show;
   if (new RegExp(`^(?:what|which|how many) (?:open |other )?(?:tasks|to-?dos|reminders|timers|alarms|things(?= .*list))(?: do i (?:still )?have| have i got| are there| are left| are on| did i set)?(?: (?:set|scheduled|left|open|coming up|running|on|on my list|to do))?(?: for)?(?: ${WHICH})?$`).test(t) || new RegExp(`^(?:do i have|have i got|are there|is there)(?: any| an?)? (?:open |other )?(?:tasks?|to-?dos?|reminders?|timers?|alarms?)(?: (?:set|scheduled|left|open|coming up|running|on my list|to do))?(?: for)?(?: ${WHICH})?$`).test(t)) return show;
   if (new RegExp(`^(?:is there |do i have )?(?:anything|something)(?: left)? (?:on|in) (?:${MYLIST})(?: (?:for )?${WHICH})?$`).test(t)) return show;
   if (any && new RegExp(`^(?:what (?:do|did) i (?:still )?(?:have|need) to (?:do|get done)|what do i still have to do|what(?:'s| is) (?:still )?left (?:to do|for me)|what(?:'s| is) still to do|what am i supposed to do|what tasks are due|what(?:'s| is) next to do)(?: ${WHICH})?$`).test(t)) return show;
@@ -712,7 +712,7 @@ const AGAIN = /^(?:snooze|remind me (?:again|later)|later|not now|ask me (?:agai
 
 /** Something is ringing, or about to start. */
 function goingOff(text, c) {
-  const t = text.toLowerCase().replace(/[?.!]+$/, '').replace(/\b(\w+) (?:more|extra) (?=(?:minutes?|mins?|hours?)$)/, '$1 ');
+  const t = text.toLowerCase().replace(/[?.!]+$/, '').replace(/\b(\w+) (?:more|extra) (minutes?|mins?|hours?)$/, '$1 $2 more');
   if (c.ringing?.length) {
     // "Okay" and "later" only count straight after it rang, and never when Bob has asked something: then they are the answer to that.
     const heard = c.asked ? [] : c.heard || [];
