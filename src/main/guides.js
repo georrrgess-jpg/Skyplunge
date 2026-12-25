@@ -1,23 +1,28 @@
 'use strict';
 // What Bob knows about the programs people work in. Only what suits the program
 // at hand and the request is sent to the model, once, so expertise costs next
-// to nothing. The knowledge itself is in ./know.
+// to nothing. The knowledge itself is in ./know: `guide` is what always holds in a
+// program, `more` and `jobs` are lines for certain requests: [when, text, where].
 const MECHANICS = require('./know/mechanics');
+const { BROWSER, inBrowser, onDesktop } = require('./know/where');
 
 const PROGRAMS = ['google', 'code', 'web', 'make', 'work', 'office', 'windows'].flatMap((f) => require(`./know/${f}`).programs);
 const BY_EXE = new Map(PROGRAMS.flatMap((p) => (p.exe || []).map((exe) => [exe, p.key])));
-const PAGES = PROGRAMS.filter((p) => p.page);
+const PAGES = PROGRAMS.filter((p) => p.page).sort((a, b) => !!b.first - !!a.first); // "How to use Google Calendar - YouTube" is a video
 const TITLES = PROGRAMS.filter((p) => p.title);
 const SAID = PROGRAMS.filter((p) => p.said);
 const BY_KEY = new Map(PROGRAMS.map((p) => [p.key, p]));
 
-const GUIDES = Object.fromEntries(PROGRAMS.map((p) => [p.key, p.guide]));
+/** All there is to say about each, whatever the request. */
+const GUIDES = Object.fromEntries(PROGRAMS.map((p) => [p.key, [p.guide, ...(p.more || []).map((m) => m[1])].join(' ')]));
 /** Things worth asking for, shown on the bar while that program is in front. */
 const IDEAS = Object.fromEntries(PROGRAMS.filter((p) => p.ideas).map((p) => [p.key, p.ideas]));
 
-const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const SUFFIX = /\s[-–—]\s(?:Google Chrome(?: for Testing)?|Chromium|Microsoft\W*Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Arc)$/i;
 const PROFILE = /\s[-–—]\s[^-–—]{1,40}$/; // Edge and Chrome may add the profile's name
+
+// Pages about something: what they are about is not what they are.
+const ABOUT = /(?: [-–|] (?:Google (?:Search|News|Images)|Search|Search Videos|Search Images|Bing|Yahoo Search(?: Results)?|Brave Search|Startpage(?: Search Results)?|Ecosia(?: - Web)?|Perplexity|Wikipedia)| at DuckDuckGo)$/i;
 
 /** The title of the page alone, without the browser's name. */
 const pageTitle = (title) => title.trim().replace(SUFFIX, '').replace(/ and \d+ more pages?(?= [-–—] |$)/i, '').trim(); // Edge counts its tabs there
@@ -28,7 +33,9 @@ function appOf(w) {
   const exe = (w.exe || '').toLowerCase();
   if (BROWSER.test(exe) || (!exe && SUFFIX.test(w.title))) {
     const title = pageTitle(w.title);
-    for (const t of [title, title.replace(PROFILE, '')]) {
+    const both = [title, title.replace(PROFILE, '')];
+    if (both.some((t) => ABOUT.test(t))) return 'web';
+    for (const t of both) {
       const page = PAGES.find((p) => p.page.test(t));
       if (page) return page.key;
     }
@@ -41,11 +48,16 @@ function appOf(w) {
   return '';
 }
 
-/** The programs a request talks about, in the order they are named, at most three. */
-const mentioned = (text) => SAID.map((p) => ({ key: p.key, at: text.search(p.said) })).filter((m) => m.at >= 0).sort((a, b) => a.at - b.at).slice(0, 3).map((m) => m.key);
+/** The programs a request talks about, in the order they are named, at most three. "As an Excel file" names none. */
+const KIND_OF_FILE = /\bas (?:an? |the )?(?:google |microsoft |ms )?(?:excel|word|power ?point)(?: (?:file|format|document|version|copy))?\b|\b(?:in|to|into) (?:excel|word|power ?point) format\b/gi;
+const mentioned = (said) => mentionedIn(said.replace(KIND_OF_FILE, ' '));
+const mentionedIn = (text) => SAID.map((p) => ({ key: p.key, at: text.search(p.said) })).filter((m) => m.at >= 0).sort((a, b) => a.at - b.at).slice(0, 3).map((m) => m.key);
 
-/** How to do what is asked in that program: up to `most` short lines, as { key, text }. */
-const recipes = (key, wish, most = 2) => (BY_KEY.get(key)?.jobs || []).map(([re, text], i) => ({ key: `${key} ${i}`, text, fits: re.test(wish) })).filter((j) => j.fits).slice(0, most);
+const here = (where, w) => !where || where(w);
+/** How to do what is asked in that program: up to `most` short lines, as { key, text }. @param w its window, when it is open */
+const recipes = (key, wish, most = 2, w = null) => (BY_KEY.get(key)?.jobs || []).map(([re, text, where], i) => ({ key: `${key} ${i}`, text, fits: re.test(wish) && here(where, w) })).filter((j) => j.fits).slice(0, most);
+/** The rest of its guide: what the request needs of it, or all of it when nobody knows what is asked or something went wrong. */
+const extras = (key, wish, w = null, all = false) => (BY_KEY.get(key)?.more || []).map(([re, text, where], i) => ({ key: `${key} +${i}`, text, fits: here(where, w) && (all || !wish || !re || re.test(wish)) })).filter((m) => m.fits);
 
 /** How parts such as sliders are worked, for a request that needs one of those on the screen, or after something went wrong. */
 function mechanics({ wish, trouble = '', items = [] }) {
@@ -56,6 +68,8 @@ function mechanics({ wish, trouble = '', items = [] }) {
   return MECHANICS.filter((m) => m.wish?.test(wish) && (!m.kinds || m.kinds.some((k) => kinds.has(k)))).slice(0, 1);
 }
 
+const FILES = /\b(?:files?|folders?|desktop|downloads?|pictures?|photos?|images?|documents?|pdfs?|zip|unzip|rename|delete|move|copy|recycle|bin|usb|stick|shortcut)\b/i;
+const HERE = /\b(?:this|these|that(?! (?:i|we|you|he|she|it|they|the|my|our|a)\b)|those|it|its|here|them|page|site|article|text|selected|first|link|above|below)\b/i;
 /**
  * What to tell the model now.
  * @param front the window in front  @param texts what the user just said  @param wish what this job is about
@@ -63,13 +77,20 @@ function mechanics({ wish, trouble = '', items = [] }) {
  * @returns [{ key, text }]
  */
 function advice({ front, texts = '', wish = texts, trouble = '', items = [], has = new Set() }) {
-  const here = appOf(front);
-  const named = mentioned(texts);
-  const keys = [...new Set([here, ...named])].filter((k) => GUIDES[k]);
-  const guides = keys.filter((k) => !has.has(k)).slice(0, 3).map((k) => ({ key: k, text: `[Guide. ${GUIDES[k]}]` }));
-  const how = (named.length ? [...new Set([...named, here])] : [here]).flatMap((k) => recipes(k, wish)).slice(0, 3);
+  // "Find out" is about the web only when nothing else is spoken of.
+  const named = mentioned(texts).filter((k, _, all) => k !== 'web' || all.length < 2);
+  // The desktop and any page are only what happens to be in front when the request is about something else.
+  const idle = !trouble && wish && ((onDesktop(front) && !FILES.test(wish)) || (named.length && !named.includes('web') && !HERE.test(texts) && appOf(front) === 'web'));
+  const app = idle ? '' : appOf(front);
+  /** Which window a line is about: whether it is Chrome or Firefox matters for the settings as well. */
+  const seen = (k) => (k === app || (k === 'browser' && inBrowser(front)) ? front : null);
+  const keys = [...new Set([app, ...named])].filter((k) => GUIDES[k]);
+  const guides = keys.filter((k) => !has.has(k)).slice(0, 3).map((k) => ({ key: k, text: `[Guide. ${BY_KEY.get(k).guide}]` }));
+  const known = keys.filter((k) => has.has(k) || guides.some((g) => g.key === k));
+  const more = known.flatMap((k) => extras(k, wish, seen(k), k === app && !!trouble));
+  const how = (named.length ? [...new Set([...named, app])] : [app]).flatMap((k) => recipes(k, wish, 2, seen(k))).slice(0, 3);
   const parts = mechanics({ wish, trouble, items }).map((m) => ({ key: `part ${m.key}`, text: m.text }));
-  const lines = [...how, ...parts].filter((l) => !has.has(l.key));
+  const lines = [...how, ...more, ...parts].filter((l) => !has.has(l.key));
   return [...guides, ...lines.map(({ key, text }) => ({ key, text: `[How to. ${text}]` }))];
 }
 
@@ -81,4 +102,4 @@ function demanding(text) {
   return n >= 40 || (n >= 8 && HARD.test(text)) || (n >= 18 && joints >= 3);
 }
 
-module.exports = { IDEAS, pageTitle, appOf, mentioned, demanding, GUIDES, recipes, mechanics, advice, PROGRAMS, MECHANICS };
+module.exports = { IDEAS, pageTitle, appOf, mentioned, demanding, GUIDES, recipes, extras, mechanics, advice, PROGRAMS, MECHANICS };
