@@ -192,6 +192,7 @@ const LOADS = /\b(?:down ?loads?|export|install(?:er)?|file|attachment|invoice|r
 async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
   const { uia, input } = bob, windows = () => JSON.stringify(input.listWindows().map((w) => [String(w.id), w.title]));
   const doubt = HARMLESS.has(hit.type) && !once && !(hit.type === LINK && LOADS.test(hit.name || name)), was = doubt ? [windows(), await glimpse(bob)] : null;
+  bob.screen?.mark?.();
   const r = await uia.pressIn(hwnd, hit);
   // Stopped in this very moment: it has been pressed, and "carry on" must not press it once more.
   const stopped = () => Object.assign(new Aborted(), { landed: r.quiet });

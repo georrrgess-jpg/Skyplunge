@@ -422,6 +422,7 @@ class Agent extends EventEmitter {
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
     });
+    this.input.on('click', () => this.screen.mark?.()); // the pointer took a while to get there
   }
 
   /** Drops server-side context. `history` still carries the gist forward. */
@@ -1151,6 +1152,7 @@ class Agent extends EventEmitter {
         request = this.body({ texts, shot, view, choice, effort });
         const sent = Date.now();
         let first = 0;
+        this.screen.watch?.(); // while he thinks nobody does anything
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
             first ||= Date.now();
@@ -1343,6 +1345,7 @@ class Agent extends EventEmitter {
       if (!later) await this.guard(cmd, at, signal);
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       this.actedAt = Date.now();
+      if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
         batch.touched = true;
         batch.settled = false;
@@ -1446,7 +1449,7 @@ class Agent extends EventEmitter {
         break;
       case 'open':
         if (!toUrl(cmd.target.split(/\s/)[0]) && !isPlace(cmd.target)) batch.starting = { title: input.foregroundTitle(), at: Date.now() };
-        await this.open(cmd.target, null, signal);
+        await this.openedAnew(cmd.target, () => this.open(cmd.target, null, signal));
         batch.opened = true;
         batch.settled = true; // the wait below is enough
         // Anything after this in the same reply needs the new window, unless it waits for that itself.
@@ -1903,6 +1906,14 @@ class Agent extends EventEmitter {
     const by = keyFor(app.name) && (await this.browsers?.launch(this.browsers.meant?.(app.name) ?? app.name).catch(() => null));
     if (by) return this.raise(by, signal);
     await this.apps.launch(app);
+  }
+
+  /** A browser that has come to the front still shows the page from before for a moment, and that is not the one to wait for. */
+  async openedAnew(target, open) {
+    const was = toUrl(target.split(/\s/)[0]) ? new Map(this.input.listWindows().map((w) => [String(w.id), w.title])) : null;
+    await open();
+    const now = was && this.front();
+    if (now && was.get(String(now.id)) === now.title) this.screen.mark?.();
   }
 
   /** Windows may open a browser behind what is in front. Wait for its window and bring it forward. */

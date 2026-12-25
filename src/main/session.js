@@ -996,6 +996,7 @@ class Session extends EventEmitter {
         for (const [i, step] of steps.entries()) {
           if (epoch !== this.epoch || !this.active) return { done, error: 'stopped' };
           this.setState('acting', step.doing || step.note || 'On it');
+          if (steps[i + 1]) this.screen.mark?.();
           await this.perform(step);
           done.push(step);
           const next = steps[i + 1];

@@ -168,6 +168,27 @@ class Screen {
     return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
   }
 
+  /** For what nobody waits for an answer to. */
+  tell(method, args = {}) {
+    if (this.live && this.window && !this.window.isDestroyed?.()) this.window.webContents.send('capture:call', { id: 0, method, args });
+  }
+
+  /** Something is about to be done: what it changes counts, also when that comes before anybody waits for it. */
+  mark() {
+    this.tell('mark');
+  }
+
+  /** Nobody does anything for the next moment, so whatever moves does so by itself: a film, an advertisement. */
+  watch() {
+    this.tell('watch');
+  }
+
+  /** A picture is wanted in a moment. If the screen still looks the same by then, it is there at once. */
+  prepare() {
+    const { w, h } = this.target(this.current());
+    this.tell('ready', { w, h });
+  }
+
   /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
   async settle(options) {
     await this.ensure().catch(() => {});
