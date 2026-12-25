@@ -41,7 +41,7 @@ for (const name of ['setInterval', 'setTimeout']) {
 require('../src/main/main');
 
 test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {
-  const { speaker, wake, rest, setTyping, talk } = await bob;
+  const { speaker, wake, rest, setTyping, talk, agent, input } = await bob;
   t.after(() => {
     rest();
     speaker.rest();
@@ -57,6 +57,12 @@ test('Bob speaks when a task got him up, and is quiet again as soon as somebody 
   assert.equal(speaker.mode(), 'off', 'the answer to what was typed');
   rest();
   wake().catch(() => {});
+  let front = null, ready = null;
+  const { prepare } = agent, { focusOwn } = input;
+  input.focusOwn = () => (front = 'his own bar');
+  agent.prepare = () => (ready = front || 'their window');
   setTyping(true);
+  Object.assign(agent, { prepare }), Object.assign(input, { focusOwn });
   assert.equal(speaker.mode(), 'natural', 'they talk to him, and only type this once');
+  assert.equal(ready, 'their window', 'he gets ready for a request, by the window they were in');
 });

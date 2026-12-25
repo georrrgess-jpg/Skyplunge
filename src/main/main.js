@@ -184,7 +184,7 @@ function setTyping(on, { refocus = true } = {}) {
   alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
     previousFocus = input.foreground();
-    eyes.ensure().catch(() => {}); // what they type may be about the screen
+    talk.comes();
     offerIdeas();
     island.setFocusable(true);
     input.focusOwn(island);

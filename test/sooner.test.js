@@ -135,3 +135,25 @@ test('what was understood is on the bar before the turn is over, and leaves agai
   await sleep(1600);
   assert.equal(b.talk.state, 'ready');
 });
+
+test('the picture for the model is got ready while their words are still being written down', async (t) => {
+  const b = await ready(t), did = [];
+  b.screen.prepare = () => did.push('picture');
+  b.agent.lookAtTabs = () => did.push('tabs');
+  b.talk.speechStart();
+  did.length = 0; // what he did when they began
+  b.talk.speechEnd(false);
+  assert.deepEqual(did, [], 'a cough');
+  b.talk.speechStart();
+  did.length = 0;
+  b.talk.speechEnd(true);
+  assert.deepEqual(did, ['picture', 'tabs']);
+  b.script.push({ text: 'say On it.\n', ms: 60000 });
+  b.talk.onFinal('format the letter nicely');
+  await sleep(20);
+  b.talk.speechStart();
+  did.length = 0;
+  b.talk.speechEnd(true);
+  assert.deepEqual(did, [], 'at work he looks for himself');
+  b.talk.stopEverything();
+});

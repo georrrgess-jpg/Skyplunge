@@ -753,6 +753,12 @@ class Agent extends EventEmitter {
     Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
   }
 
+  /** Their words are over and will be there in a moment: the picture and the tabs that go with them, in case the model is asked. */
+  nearly() {
+    this.screen.prepare?.();
+    this.lookAtTabs();
+  }
+
   lookAtTabs() {
     const w = this.front();
     if (!w || !isBrowser(w)) return void (this.strip = null);
