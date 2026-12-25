@@ -2,7 +2,7 @@
 // "Remember that Dana is my manager", "forget that", "what do you know about me?":
 // understood and done on this PC, without the model. What is not plainly one of
 // these goes on to it.
-const { toYou, slotOf, against, endOf, swap, valueOf, cap, CANON, lower, isOver } = require('./facts');
+const { toYou, slotOf, against, endOf, swap, valueOf, cap, CANON, ROLE, lower, isOver } = require('./facts');
 const { isSecret } = require('./secrets');
 const { terms } = require('./words');
 const { apostrophes, noNoise, secondThought, takenBack } = require('../language');
@@ -96,6 +96,17 @@ const NOT_SO = /^(?:(?:no|well|actually|sorry|wait|hm+)[, ]+)+(?:it|that)(?:'s| 
 const sort = (v = '') => (/\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(v) ? 'date' : /\d/.test(v) ? 'number' : /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*$/u.test(v) ? 'name' : '');
 const PARK_ASKED = /^(?:do you (?:know|remember) )?where (?:(?:did i|i|have i) (?:park(?:ed)?(?: (?:my|the) car)?|(?:leave|left|put) (?:my|the) car)|(?:is|'s) (?:my|the) car(?: parked)?)$/i;
 
+const shape = (v) => (/\S@\S| at \S+ dot \S/i.test(v) ? 'mail' : /\d/.test(v) ? 'number' : /^\p{Lu}/u.test(v) ? 'name' : '');
+/** Whether this can stand in the place of what he knew: "my email is down" is no address, and "my name is missing here" no name. */
+function answers(text, old) {
+  const { slot = '' } = slotOf(text) || {}, now = shape(valueOf(text)), was = old && slotOf(old.text)?.slot === slot ? shape(valueOf(old.text)) : '';
+  if (!/^(?:my|our|\p{L}[\p{L} -]*'s) /u.test(slot)) return true;
+  if (/e-?mail$/.test(slot) || was === 'mail') return now === 'mail';
+  if (/(?:phone|number|mobile)$/.test(slot)) return now === 'number';
+  if (/ job$/.test(slot)) return !!now || /^(?:an?|at|as|in|with|the) /i.test(valueOf(text));
+  return !!now || (was ? false : !(ROLE.has(slot.replace(/^\S+ /, '')) || / (?:name|address)$/.test(slot)));
+}
+
 /**
  * "Dana's birthday is actually March 13", "Dana isn't my manager anymore", "that's not right, it's Priya":
  * only when it puts something right that he has kept, or is plainly new about them.
@@ -103,6 +114,10 @@ const PARK_ASKED = /^(?:do you (?:know|remember) )?where (?:(?:did i|i|have i) (
  * @returns { text, old } to keep instead, { gone } to forget, or null
  */
 function correction(raw, items, last) {
+  const c = meant(raw.replace(/\b(name(?:'s|’s| is)(?: actually| really)?) spelled (?=\p{Lu})/u, '$1 '), items, last);
+  return c?.text && !answers(c.text, c.old) ? null : c;
+}
+function meant(raw, items, last) {
   if (/\?\s*$/.test(raw) || raw.length > 160) return null;
   const all = noNoise(raw.trim().replace(/[‘’]/g, "'")).replace(/[.!\s]+$/, ''), t = all.replace(LEAD, ''), wrong = t !== all && !/^(?:actually|well|hey|bob)[, ]+$/i.test(all.slice(0, all.length - t.length));
   if (!t || ORDER.test(t) || IN_FRONT.test(t) || DUE.test(t)) return null;
@@ -136,11 +151,16 @@ function correction(raw, items, last) {
     const fits = items.filter((f) => /^(?:i|my)\b/i.test(f.text) && ((has) => about.slice(-1).every((w) => has.includes(w)))(terms(f.text)));
     if (fits.length === 1) old = fits[0];
   }
+  // "My dog is called Max now": the same one under another name.
+  if (!old && slot && / now$/i.test(t) && shape(valueOf(plain)) === 'name') {
+    const alike = items.filter((f) => slotOf(f.text)?.slot === slot.slot);
+    if (alike.length === 1 && shape(valueOf(alike[0].text)) === 'name') old = alike[0];
+  }
   if (old) return { text: plain, old };
   if (wrong && items.some((f) => against(plain, f.text) === 'same')) return { text: plain };
   if (wrong && slot?.single && slotOf(plain)) return { text: plain };
   if (/^i (?:don't|do not) (?:eat|drink|smoke) .+ any ?more$/i.test(t)) return { text: t.replace(/ any ?more$/i, '') };
-  return MOVED.test(t) || NEW.test(t) || DIET.test(plain) || PARKED.test(t) || (m && slot) ? { text: plain } : null;
+  return MOVED.test(t) || (slot && NEW.test(t)) || DIET.test(plain) || PARKED.test(t) || (m && slot) ? { text: plain } : null;
 }
 
 // --- questions about what they have told him ---

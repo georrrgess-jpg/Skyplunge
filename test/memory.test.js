@@ -350,6 +350,18 @@ test('what is plainly told to be known is kept without a “remember”, and not
   assert.equal(b.skill.match('call me Alex', { wasAsked: true }), null, 'an answer to a question is for the job that asked');
 });
 
+test('what is said about a name or an address in passing takes nothing from what he knows', (t) => {
+  const { items } = fresh(t, ['My name is Dana', 'My manager is Priya', 'My email is dana@example.com', 'My dentist is Dr. Hall', 'My dog is called Rex']);
+  for (const text of ['my name is spelled wrong in the document', 'my name is missing in the signature', 'my email is down', 'my email is full', 'my email is in the signature', 'my dentist is closed today', 'change my name to bold', 'change my email to plain text',
+    'my name is wrong, it should be on the left', 'my new boss is terrible', 'my new email is not working', 'my new address is confidential', 'no, my email is down']) assert.equal(correction(text, items, null), null, text);
+  const now = (text, last) => ((c) => c && [c.text, c.old?.text])(correction(text, items, last || null));
+  assert.deepEqual(now('my email is dana@new.example'), ['my email is dana@new.example', 'My email is dana@example.com']);
+  assert.deepEqual(now('that’s wrong, my name is spelled Dayna'), ['my name is Dayna', 'My name is Dana']);
+  assert.deepEqual(now('my new boss is Lena'), ['my boss is Lena', 'My manager is Priya']);
+  assert.deepEqual(now('my dog is called Max now'), ['my dog is called Max', 'My dog is called Rex']);
+  assert.equal(correction('that’s wrong, it’s on the second page', items, items[1]), null);
+});
+
 test('what only sounds like a correction is left alone', () => {
   const items = ['My manager is Dana', 'I drink my coffee black', 'My sister is Anna'].map((text, id) => ({ id, text }));
   for (const text of ['no, make it red', 'actually the title should be blue', 'my manager is annoying', 'change my wallpaper to blue', 'is Dana my manager?', 'my manager is Dana', 'it’s Priya', 'my report is due on Friday', 'actually, open Chrome', 'no, the second one', 'wrong, it’s the blue one', 'I don’t know anymore', 'that’s wrong']) assert.equal(correction(text, items, null), null, text);

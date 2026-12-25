@@ -182,4 +182,4 @@ const DAY = 86400e3;
 const isOver = ({ text, at }, now) => (SOON.test(text) && now - at > 10 * DAY) || (LATER.test(text) && now - at > 62 * DAY);
 const isPassing = (text) => SOON.test(text) || LATER.test(text);
 
-module.exports = { tidy, toYou, slotOf, slotName, against, endOf, swap, valueOf, isOver, isPassing, lower, cap, CANON, LONGEST };
+module.exports = { tidy, toYou, slotOf, slotName, against, endOf, swap, valueOf, isOver, isPassing, lower, cap, CANON, ROLE: IS_ROLE, LONGEST };
