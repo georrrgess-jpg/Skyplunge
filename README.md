@@ -22,7 +22,10 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 | Type instead | The keyboard button, or Ctrl+D while his bar has focus |
 | See what he can do | Type "/" in his text box |
 | Open his window | The window button on his bar, or right-click his icon beside the clock |
-| Find a page or setting in it | Ctrl+K, then type a word. Anything else you type there is sent to him |
+| Find anything in it | Ctrl+K, then type a word: pages, settings, tasks, files, what he did and what he knows. Anything else you type there is sent to him |
+| Open the settings, or a page | Ctrl+, for the settings, Ctrl+1 to Ctrl+9 for the pages, Alt+Left to go back |
+| Move his bar | Drag it, or say "move your bar to the left" and "put your bar back in the middle" |
+| Find out what is wrong | "Why can't you hear me?", "why is there no sound?", "why are you so slow?" |
 | Take a whole job back | Say "undo everything you just did" |
 | Stop immediately | Esc twice, the red button, or say "stop" |
 | Change direction | Say the new instruction while he works |
@@ -72,6 +75,7 @@ You need only one monitor for this. Bob splits a wish into jobs and does up to f
 - **Take your mouse whenever you like.** If he has it for a job and you go on using it, he finishes that job behind your windows. "Let me use my computer" does it at once. You can switch this off with "Make room for you" in Settings.
 - **The Workshop** in Bob's window shows every job as it goes on: a live picture of the window he is in, with Bob at the place where he presses and types, the letter as he writes it, and which job waits for which. There you can pause, stop, reorder, answer a question, or tell a job something: "only four stars, please".
 - **Results you can look at:** what a job brings is laid out by what it is. Up to four things to choose from stand side by side with the lowest price marked, longer lists have a bar for each row, renamed files show their old names, a form shows what now stands in it, and a letter lies on paper. Copy it, save it, open the file or its folder, or take it back with Undo. The jobs of one wish are told in one go and stay together, with the time they took and what they cost. Results stay on this PC as long as the history does, seven days unless you choose otherwise, or until you clear them.
+- **Research:** "research heat pumps against gas and write a report" goes on in the background and ends in a report with its sources. "Open it in Word", "save it as a PDF" and "what did you find about heat pumps?" work afterwards too.
 - **Checked before he says "done":** three hotels asked for and two found, a price that is missing, a field that did not take what was typed, or a file that is not where it should be sends him back to work. If OpenAI or the internet does not answer, he waits and tries again. A job that did not work out has "Try again" (or say "try that again"), and then he goes another way.
 - **By voice:** "pause the hotel job", "tell the hotel job to only look at four stars", "do the sheet first", "try the hotel job again", "show me what you're doing", "you can have the mouse".
 
@@ -97,6 +101,8 @@ Say it, and it stands over your programs until you put it away. None of this nee
 - **Time:** "set a timer for ten minutes", "timers for 5 and 8 minutes", "pomodoro with 50 minutes work and 10 minutes break", "interval timer 30 seconds on 10 seconds off"; then "make it 15", "pause", "add 5 minutes". "Make me a timer" asks how long. Also "start a stopwatch", "lap", "countdown to June 5", "show me the time in Tokyo".
 - **Notes and counts:** sticky notes, a scorekeeper, glasses of water, habits, a coin, dice, "pick one: pizza, sushi or tacos".
 - **For school and plans:** a weekly timetable ("math on Monday at 9"), a progress bar, a table, the weather, and flashcards, which the model fills when you name a topic.
+- **From your PC:** a shelf of what you copied last (passwords are left out), a converter with the day's rates, a card for your PC, and a calendar.
+- **In order by themselves:** widgets snap to a grid, do not overlap, and keep a place of their own on each monitor.
 - **The wrong thing?** "No, I meant a timer" or "not a drawing, a widget" puts the right one in its place.
 - **Your look:** "make it blue", "change the font to handwriting", "bigger", "light background". Any of nine fonts or those on your PC, any colour, for one or for all.
 - "Undo that" takes back the last change. "Hide my widgets" clears the view.
@@ -115,6 +121,7 @@ Five things they are good for, each started with a sentence:
 
 - **Scores:** "What's the score?", "did we win?", "when do they play next?" He asks once which team is yours and keeps it on the Memory page, where you can remove it. "Keep the score on screen" and "tell me when the game ends" work too. Exchange rates, headlines and sunset are as quick.
 - **Music:** play, pause, next, shuffle and repeat go straight to the program that plays. Copy a link to a playlist, say "this is my gym playlist", and from then on "shuffle my gym playlist" starts it.
+- "Stop the music in half an hour", "stop after this song", "how much is left?"
 
 ### Highlight and ask
 
@@ -123,6 +130,7 @@ Select text in any program and say what should happen to it. Bob changes it in p
 - **Change it:** "make this friendlier", "shorten it", "fix the grammar", "turn this into bullet points", "translate this to Spanish". Then "shorter", "try again" or "go back to the original".
 - **Ask about it:** "explain this", "what does this mean?", "is this true?"
 - **Listen to it:** "read this to me", then "pause", "go on", "say that again".
+- **Look it over first:** mistakes can be taken one by one, long texts go in parts, and tables, links and pictures stay as they are.
 
 He never reads selected passwords or private windows.
 
@@ -130,9 +138,21 @@ He never reads selected passwords or private windows.
 
 "Save this as my school setup" remembers which programs, files, folders and pages are open and where each window stands. "Open my school setup" brings it all back. "Add Spotify to it", "what's in my school setup" and "open my school setup and close everything else" work too. Private windows, password managers and banks are left out.
 
+### Your files and your PC
+
+None of this needs the model, and it happens on your PC. The original stays, or undo brings it back, and a card shows what came of it. You can also drop files on Bob's bar.
+
+- **PDFs:** "merge these PDFs", "split this into 3", "turn the pages".
+- **Pictures:** "make these photos small enough to email", "convert them to PNG".
+- **Folders:** "zip this folder", "tidy my downloads", "what is filling up my disk?"
+- **The PC itself:** "set Spotify to 30", "play the sound through my headphones", "mute the microphone", "turn Bluetooth off", "night light on", "shut down in an hour", "eject the USB stick", "what's in my PC?"
+- **Windows:** "put all my windows in a grid", "show only Word", "keep this on top".
+
 ### Scans and photos
 
 "Copy the text from this window", "what does this letter say?", "summarise this scan". Windows reads the text on your PC. While you are away, Bob also reads the scans and photos among your documents, so "what does my lease say about pets?" finds the answer on a photographed page.
+
+Crooked, faint or shadowed pictures are read a second time, and the text keeps the shape of the page. "Copy the table from this picture", "what's the total?" When he isn't sure of a number, he says so.
 
 ### Holograms
 
@@ -153,6 +173,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Spreadsheets:** Google Sheets, Excel and LibreOffice Calc. He jumps to cells by address, enters whole tables and formulas at once, and reads the sheet as text before he works on it.
 - **Email, calendar and chat:** Gmail, Outlook, Google Calendar, Teams, Slack. He drafts; you confirm before anything is sent.
 - **From the inside:** in the desktop versions of Word, Excel, PowerPoint and classic Outlook he changes the document directly, without your mouse or keyboard and also when the window is not in front. "Make the selected text bold", "sum column B", "add a row with Tea, 4" and "save this as PDF" need no model at all. "Undo that" takes back what he changed. In Excel this empties the list behind Ctrl+Z. The new Outlook and the versions in the browser don't offer this, so there he works on the screen.
+- **Without the model:** sort, total row, clean up a list, fixed heading row, column widths, table of contents, page numbers, word count.
 - **Without your mouse:** he presses buttons and links and fills in web pages from the inside where a program allows it, so the pointer stays yours and a window behind yours can stay behind. Lists, drop-downs and drawing still need the real mouse.
 - **Code:** VS Code, Visual Studio, JetBrains editors, terminals, GitHub.
 - **The web:** he reads a page's full text instead of scrolling through it, and notes facts as he goes.
@@ -161,14 +182,15 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 ### What he knows about you
 
-- **Memory:** "remember that Dana is my manager", and he uses it when it fits. It is kept at once, without opening a window. See, change or wipe it all on the Memory page.
-- **Your own files:** "What does my lease say about pets?" He finds the passage in your Word, PDF, Excel, PowerPoint, text and mail files, names the file and page, and opens it if you like. The list of what is in them is made and kept on your PC. Scanned pages without text can't be read.
+- **Memory:** "remember that Dana is my manager", and he uses it when it fits. It is kept at once, without opening a window. See, change or wipe it all on the Memory page. "My manager is Tom now" replaces what he knew.
+- **Your own files:** "What does my lease say about pets?" He finds the passage in your Word, PDF, Excel, PowerPoint, text and mail files, names the file and page, and opens it if you like. The list of what is in them is made and kept on your PC. Ask by when, kind and version too: "the latest budget", "the PDF I downloaded yesterday".
 - **Mail and calendar:** connect Gmail, iCloud, Yahoo, Fastmail or another IMAP mailbox with an app password, and a calendar by its private address. Then "any new mail?", "what's on today?" and "when am I free tomorrow?" are answered without your screen, and mostly without the model. He asks before he sends, invites or deletes.
+- **What needs you:** "what needs an answer?", "has Dana replied?", "when am I free for an hour this week?", "move the dentist to Friday". Clashes are named before anything is booked.
 - **Other apps:** Notion, Linear and others that offer an MCP server, on the Connections page. Signing in with a Google or Microsoft account is built in but not switched on yet, so changing a calendar opens the provider's own page, and Outlook.com mail has to wait for it.
 
-- **When this, do that:** say it once: "when an invoice lands in Downloads, rename it, file it and add it to my sheet." Bob shows a test run with files you already have and touches nothing. The rule starts only when you say yes. A file, a program or a mail can start one. Every run is written down, and changes to files and sheets can be undone. "What rules do I have", "pause the invoice rule", "undo that rule run".
-- **Study coach:** "quiz me on my biology notes", or put notes on its page. Bob makes cards of them, asks them aloud and takes spoken or typed answers. What you missed comes back tomorrow, what you knew comes back later, and weak topics come up more often. "I have a biology exam on Friday" spreads the cards until then. Notes and cards stay on your PC; the text of the notes goes to OpenAI when cards are made of it, and an answer he can't judge himself goes with its card.
-- **Tutorial maker:** "make a tutorial of this", do it once, and say "that's it". Bob makes a page with a picture for every step, or a video that he narrates. You look it over first and can change the words, the order and what is covered. Boxes for passwords are painted over before a picture is saved, and private windows and password managers are not filmed. The page is free; what the voice of a video costs is shown before it is made.
+- **When this, do that:** say it once: "when an invoice lands in Downloads, rename it, file it and add it to my sheet." Bob shows a test run with files you already have and touches nothing. The rule starts only when you say yes. A file, a program or a mail can start one. Every run is written down, and changes to files and sheets can be undone. "What rules do I have", "pause the invoice rule", "undo that rule run". Change a rule by talking: "make it only for PDFs", "take the last step out", "pause all my rules". Date, sender and total of most invoices are read on your PC.
+- **Study coach:** "quiz me on my biology notes", or put notes on its page. Bob makes cards of them, asks them aloud and takes spoken or typed answers. What you missed comes back tomorrow, what you knew comes back later, and weak topics come up more often. "I have a biology exam on Friday" spreads the cards until then. Notes and cards stay on your PC; the text of the notes goes to OpenAI when cards are made of it, and an answer he can't judge himself goes with its card. During a quiz say "hint", "skip", "I was right", "explain that" or "only the hard ones".
+- **Tutorial maker:** "make a tutorial of this", do it once, and say "that's it". Bob makes a page with a picture for every step, or a video that he narrates. You look it over first and can change the words, the order and what is covered. Boxes for passwords are painted over before a picture is saved, and private windows and password managers are not filmed. The page is free; what the voice of a video costs is shown before it is made. Afterwards say "take the last step out", "call it ..." or "make a video of it".
 - **Rewind:** "what was that site I had open yesterday?", "find that article about heat pumps I was reading last week", "when did I last open the budget?" Off until you say "turn on Rewind". He notes the title, the address and the first words of what is in front, never a picture and never what you type, encrypted on your PC and for as long as you choose. Private windows, password managers and banks are left out, and so is any page that your browser's own history doesn't have. "Pause Rewind", "forget the last hour", or wipe it all on its page.
 
 ### Tasks
@@ -178,6 +200,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 "Create a task to check my email every weekday at 9", "remind me to call Sam at 3", "add buy milk to my tasks", "set a timer for ten minutes". A small panel opens next to Bob with the new card in it. There you can switch a task on or off, run it now, delete it (with a few seconds to undo), rename it, change its time, and drag the cards into another order. Drag the panel itself anywhere, pin it, or close it. The list button on the bar or "show my tasks" brings it back.
 
 - A reminder rings and is read out, also while Bob rests.
+- **Say when as you like:** "two days before Christmas", "when I'm back", "tomorrow at 9 to call Sam and at noon to pay the rent". What you missed is gathered in one message.
 - When Bob has something to do himself, he says so first and gives you ten seconds to say no. He never cuts into a job that is running, asks before risky steps as always, and stops when nobody answers.
 - What such tasks may spend in a day is limited to your session limit.
 - Tasks only run while Bob is open. What was missed is offered once when he is back.
@@ -186,6 +209,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 ### Longer jobs
 
 - **Undo a whole job:** "undo everything you just did" puts back files, documents, text, tasks and settings, and leaves alone what you have changed since. The page "History and undo" shows what he did, what it cost, and what can't be taken back, such as a sent mail.
+- **Undo several:** "undo the last three things", "undo everything since two o'clock", "what can you undo?"
 - **Teach him by showing:** say "let me teach you my weekly invoice", do it once and say "that's it". From then on "do my weekly invoice for Miller" runs by itself, without the model unless a screen has changed. Passwords are never kept: that step stays yours.
 - **He learns when you put him right.** Say "no, the other one", tell him what you meant or take the mouse, and he keeps the lesson for the next time you ask. "Next time use the one in the Clients folder" works too. Everything is on the page "What I've learned", where you can change it, add to it or remove it.
 - **He looks over long jobs** before he says they are done: right file, right person, nothing left out. If something is off he mends it first, at most twice. It is a second question to the model, so it costs a little. In Settings you can have it for every job, or not at all.
@@ -199,7 +223,9 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - **Several things at once.** Say "and when you're done, write to Ana" and it waits in line. Looking things up runs in the background while his hands stay on the main job. Your list of jobs is in the bar, where you can drop any of them; click one to watch it in the Workshop.
 - **He remembers what worked.** A job that went well twice can run again without the model, if nothing in it is risky. Only your own words, program names and keys are kept, on your PC. "Forget what you learned" deletes them.
 - **Hits what he aims at:** a position that is a little beside a small button is put right by what Windows says is there, and the pointer is checked once more before it goes down. "Press close" takes the dialog, message or banner on top, or else the window, and never the X of one of your tabs. A window is asked to close rather than clicked on its tiny X, and he looks whether it is gone before he says so. If it asks about unsaved work, he leaves that to you.
-- When a click changes nothing, he is told so, thinks harder and tries another route. When a button is missing he takes the other way he had in mind, and with twenty orders he leaves out the one that is locked and tells you so. He closes cookie boxes, sign-in offers and pop-ups by the button that says no. He never signs in for you.
+- **The right one of several:** "press Delete in the row of Invoice 3", "open the second result", "scroll to Reviews".
+- **He waits just as long as it takes.** He sees whether a page is still loading and goes on the moment it is there, even while a film plays beside it.
+- When a click changes nothing, he is told so, thinks harder and tries another route. When a button is missing he takes the other way he had in mind, and with twenty orders he leaves out the one that is locked and tells you so. He closes cookie boxes, sign-in offers and pop-ups by the button that says no. He never signs in for you. A link or a tab he presses once more another way, but never anything that must not happen twice, such as Send, Buy or Delete.
 - He says that something is saved or sent only when the screen bears it out. An error under the button or a second question is dealt with first, or told. If another window comes up while he works, he types nothing into it.
 - He waits for downloads and slow programs without asking the model again.
 - He renames, sorts, copies, zips and throws away many files in one go, without the mouse, and asks before more than 25 files or the Recycle Bin.
@@ -211,7 +237,8 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 ![Eight explanations: a heart, a volcano, a black hole, the water cycle, the fall of Rome and more](assets/explanations.jpg)
 
 - **Explanations that move:** "How does a heat pump work?" He draws it scene by scene while he talks and lights up the part he means. Every topic gets a look of its own: parchment for Rome, a blueprint for an engine, a starry sky for black holes, with detailed cutaways and small pictures. Pause him, go back, click a part to ask about it, or say "go deeper".
-- **Charts from your own table:** copy a table or open a sheet and say "chart this". He picks the right kind and tells you what stands out. The numbers stay on your PC.
+- **Charts from your own table:** copy a table or open a sheet and say "chart this". He picks the right kind and tells you what stands out. The numbers stay on your PC. They read times, losses in brackets, decimal commas and mixed units.
+- **How one amount became another:** "show how last year's profit became this year's".
 - **What if:** "What does a loan of 20,000 cost me?" gives a board with handles to drag.
 - **Live typing:** "type it out live" and he types a document the way a person does, at 40 to 95 words a minute, with a slip here and there that he puts right as he goes. Headings, lists and bold words are typed with the keys of Word and Google Docs. Say "faster", "slower", "pause", "put the rest in" or "stop"; a key or click of yours in the document stops him at once. He may offer it for a letter or a story. It is made to be watched, for demos and recordings, and not to pass a text off as typed by you.
 - **Sounds like you:** paste something you wrote under Settings, How I work, and what he writes for you takes after it.
@@ -294,6 +321,7 @@ npm run dist     # builds the installer, on Windows
 | `src/main/markup.js`, `clip.js`, `files.js` | Formatting, the clipboard, finding documents |
 | `src/main/quick.js`, `chat.js`, `weather.js` | Answers that need no hands |
 | `src/main/browsers.js` | Which browser is yours, and opening pages past its welcome screens |
+| `src/main/toolkit`, `src/main/trouble.js` | PDFs, pictures and folders on the PC; what is wrong with microphone, sound or line |
 | `src/main/desk` | Monitors, windows, split view and tabs |
 | `src/main/sense` | What sort of thing is wanted: a timer, a drawing, an answer |
 | `src/main/pace.js`, `doing.js` | Keeps him from dawdling; what his face shows meanwhile |
