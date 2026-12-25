@@ -144,13 +144,16 @@ async function aim(bob, cmd, p, anew = false) {
   return asIs;
 }
 
-const SLIDER = 50015;
-/** Where something is taken hold of to be dragged: small things in their middle, and a slider on its line. */
+const SLIDER = 50015, LINK = 50005;
+/** Where something is taken hold of to be dragged: a small thing in its middle and a slider on its line. Anywhere else to the dot, as it may be text that is marked. */
 async function hold(bob, p) {
-  const to = await aim(bob, { op: 'drag', label: '' }, p), { hit } = to;
-  if (hit) return hit.type === SLIDER && hit.w > hit.h ? { x: p.x, y: hit.y } : hit.type === SLIDER ? { x: hit.x, y: p.y } : to;
-  const scale = bob.input.windowInfo?.(windowFor(bob, p))?.scale || 1, near = (bob.uia.seen?.spots || []).filter((r) => r.type === SLIDER && beside(r, p) <= ALONE * scale);
-  return near.length === 1 ? (near[0].w > near[0].h ? { x: Math.max(near[0].x - near[0].w / 2 + 2, Math.min(near[0].x + near[0].w / 2 - 2, p.x)), y: near[0].y } : { x: near[0].x, y: p.y }) : to;
+  const { uia, input } = bob, hwnd = windowFor(bob, p), scale = input.windowInfo?.(hwnd)?.scale || 1, under = await uia.at?.(p.x, p.y);
+  if (isThing(under) && under.type !== SLIDER) return under.type !== LINK && under.w <= SMALL * scale && under.h <= SMALL * scale ? { x: under.x, y: under.y } : p;
+  const list = under?.type === SLIDER ? null : fresh(bob) || (lasting(bob, hwnd) ? uia.seen : null) || (await uia.outline?.(hwnd, { patience: 260 }));
+  const near = under?.type === SLIDER ? [under] : (list?.spots || []).filter((r) => r.type === SLIDER && beside(r, p) <= ALONE * scale), [it] = near;
+  if (near.length !== 1) return p;
+  const into = (v, c, size) => Math.max(c - size / 2 + 2, Math.min(c + size / 2 - 2, v));
+  return it.w > it.h ? { x: into(p.x, it.x, it.w), y: it.y } : { x: it.x, y: into(p.y, it.y, it.h) };
 }
 
 /** The window that a click there goes to: the one he works in or something on top of it, unless another one lies there. */

@@ -75,6 +75,19 @@ test('only what does no harm twice is pressed twice', () => {
   assert.ok(!harmless({ hit: { name: 'Filters', type: BUTTON }, how: 'click', asked: true }), 'the user was asked about one press');
 });
 
+test('a press is not done again when nobody knows how it looked before, or when the picture shows another monitor', async (t) => {
+  const panel = (x) => ({ things: [el(BUTTON, 'Filters', x, 300, { key: 'filters', does: (r) => (r.things.length > 1 ? r.things.pop() : r.add(el(WORDS, 'Colour', x, 600, { w: 300 }))) })] });
+  const late = (r) => {
+    const { screen } = r.agent, { look } = screen;
+    screen.look = async () => (await new Promise((go) => setTimeout(go, 60)), look()); // by then it shows what came of it
+    return ['press Filters', 'expect Price'];
+  };
+  const slow = await play(t, { wish: 'the filters', lines: late, scene: () => panel(300), right: () => true });
+  assert.deepEqual(slow.log, ['left Filters']);
+  const away = await play(t, { wish: 'the filters', lines: ['press Filters', 'expect Price'], scene: () => panel(2500), right: () => true });
+  assert.deepEqual(away.log, ['left Filters']);
+});
+
 test('a change under the pointer is no sign that something came of a press', () => {
   const was = Buffer.alloc(384 * 216, 100), now = Buffer.from(was), bounds = { x: 0, y: 0, width: 1920, height: 1080 };
   for (let y = 58; y < 62; y++) for (let x = 78; x < 82; x++) now[y * 384 + x] = 180; // 400, 300

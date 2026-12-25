@@ -7,11 +7,13 @@ const { plain, short } = require('./outline');
 const { labelRisk } = require('./risk');
 const { commits } = require('./aftermath');
 const { Aborted } = require('./input');
+const { dated } = require('./aim');
 
 const BUTTON = 50000, LINK = 50005, MENU = 50011, TAB = 50019, SPLIT = 50031;
 const LISTED = new Set([50007, 50024, 50029]), PRESSED = new Set([BUTTON, LINK, MENU, TAB, SPLIT]);
 const DOTS = 6; // so few of the small picture may be a blinking cursor
 const OLD_MS = 12e3, MOST = 2;
+const FRAME_MS = 30; // it takes at least that long until a picture shows what a press has done; a later one is no picture of before
 // What goes back to how it was when it is pressed twice, or does its work without showing it.
 const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subscribe|(?:un)?star|favou?rite|(?:un)?pin|bookmark|next|previous|prev|skip|forward|back|undo|redo|plus|minus|increase|decrease|up|down|zoom|rotate|(?:down|up)loads?|install|file|print|copy|cut|paste|record|start|stop|call|join|like|vote|roll|spin|refresh|reload|volume|toggle|switch|turn (?:on|off)|power|shut ?down|restart|log ?out|sign ?out|new|insert|run|execute|launch|generate|convert|invite|approve|accept|agree|sync|reset|clear|duplicate|donate|withdraw|bid|sell|trade|swap|rent|claim|redeem|check|mark|tick|complete|resend|dial|ring|unlock|lock|shuffle|repeat)\b/;
 
@@ -35,13 +37,14 @@ function harmless({ hit, asked, how }) {
   const name = plain(hit.name || '');
   if (asked || how === 'right' || how === 'middle' || !name || labelRisk(hit.name)) return false;
   if (LISTED.has(hit.type)) return how === 'click';
-  return hit.type === TAB || (PRESSED.has(hit.type) && hit.on === undefined && !TWICE.test(name) && !commits({ op: 'press', label: name }));
+  return hit.type === TAB || (PRESSED.has(hit.type) && hit.on === undefined && !TWICE.test(name) && !commits({ op: 'press', label: hit.name }));
 }
 
 /** Whether everything is as it was before the last press. */
 async function nothingCame(bob, p) {
-  const { input } = bob, bounds = bob.batch?.shot?.bounds, was = bounds && (await p.look);
-  if (!was || input.foregroundTitle() !== p.title || input.listWindows().length !== p.windows || String(input.foreground()) !== String(p.hwnd) || input.popupsOver?.(p.hwnd).length) return false;
+  const { input } = bob, bounds = bob.batch?.shot?.bounds, before = bounds && (await p.look), was = before && before.at <= p.at + FRAME_MS ? before.seen : null;
+  const onIt = was && p.spot.x >= bounds.x && p.spot.y >= bounds.y && p.spot.x < bounds.x + bounds.width && p.spot.y < bounds.y + bounds.height; // not on another monitor than the picture
+  if (!onIt || input.foregroundTitle() !== p.title || input.listWindows().length !== p.windows || String(input.foreground()) !== String(p.hwnd) || input.popupsOver?.(p.hwnd).length) return false;
   const now = await Promise.resolve(bob.screen.look()).catch(() => null), room = 12 * (input.windowInfo?.(p.hwnd)?.scale || 1);
   return stirred(was, now, bounds, { except: p.hit, area: input.area?.(input.foreground()), room }) <= DOTS;
 }
@@ -59,7 +62,7 @@ async function again(bob, batch, { since = 0 } = {}) {
   if (!there?.mine || signal.aborted) return false; // it has gone, so something did come of it
   if (LISTED.has(hit.type) && p.tries) return false;
   if (await bob.yieldToUser(signal).catch(() => true)) return false;
-  const name = short(hit.name, 40), look = Promise.resolve(bob.screen.look()).catch(() => null);
+  const name = short(hit.name, 40), look = dated(bob.screen.look());
   Object.assign(p, { tries: p.tries + 1, at: Date.now(), look });
   let how = 'clicked it again';
   if (LISTED.has(hit.type)) {

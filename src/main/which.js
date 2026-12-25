@@ -117,6 +117,8 @@ function news({ pressed }, many) {
 /** The nearest one below the box that he has just filled in. */
 function ofForm({ filled }, hwnd, many) {
   if (!filled || String(filled.hwnd) !== String(hwnd) || Date.now() - filled.at > 60e3) return null;
+  // That very box once more, or its label: then the other one may be meant just as well.
+  if (many.some((r) => Math.abs(r.y - filled.y) <= filled.h / 2 + 4 && (r.type === WORDS || Math.abs(r.x - filled.x) <= 8))) return null;
   const [a, b] = many.filter((r) => r.y > filled.y - Math.max(12, filled.h / 2)).map((r) => ({ r, far: Math.hypot(r.y - filled.y, (r.x - filled.x) / 3) })).sort((x, y) => x.far - y.far);
   return a && (!b || b.far > a.far * 1.5 + 30) ? a.r : null;
 }

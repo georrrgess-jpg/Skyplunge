@@ -253,18 +253,23 @@ async function press(bob, cmd, batch) {
   return hitIt(bob, find, cmd.how || 'click', batch);
 }
 
+/** The small picture of the screen, and when it was there. */
+const dated = (look) => Promise.resolve(look).then((seen) => seen && { seen, at: Date.now() }, () => null);
+
 /**
  * Remembers a press: what was there before it, so that it can be told later what came up, and whether anything did.
  * @param way 'mouse' or 'inside'
  */
 function noted(bob, hit, way, { spot = hit, how = 'click', asked = false } = {}) {
   const { uia, input } = bob, hwnd = workIn(bob), was = uia.seen && String(uia.seen.hwnd) === String(hwnd) ? uia.seen.spots : null;
+  const look = bob.screen?.look && bob.batch ? dated(bob.screen.look()) : null;
   bob.pressed = {
     at: Date.now(), hwnd, hit, way, how, spot, asked, was, tries: 0, opens: hit.type === MENU && how === 'click', moves: bob.batch?.moves, title: input.foregroundTitle?.(),
-    windows: input.listWindows().length, look: bob.screen?.look && bob.batch ? Promise.resolve(bob.screen.look()).catch(() => null) : null,
+    windows: input.listWindows().length, look,
   };
 }
 
+const SURE_MS = 200;
 /**
  * Asked when the pointer is there and the button about to go down: whether the thing still is. Pages move while they load.
  * @param by what tells it from others of that name, such as the label of its row: the next row may have moved up
@@ -273,8 +278,9 @@ async function stillThere(bob, hit, spot, by = null) {
   const { uia } = bob, moved = () => Object.assign(new Error('moved'), { moved: true });
   const row = by && (await uia.lookAt?.(by.x, by.y, by));
   if (row && !row.mine && tidyName(row.name) !== by.name && !(await uia.around?.(by.x, by.y, by))) throw moved();
-  const now = await uia.at?.(spot.x, spot.y, hit);
+  const now = await Promise.race([uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)]); // a program that hangs is not waited for
   if (now && !now.mine && (await onTop(bob, hit, spot))) throw moved();
+  if (bob.pressed) bob.pressed.at = Date.now();
 }
 
 /**
@@ -411,4 +417,4 @@ async function barePart(bob, hit) {
   return best?.p || null;
 }
 
-module.exports = { missing, barePart, noted, stillThere, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
+module.exports = { dated, missing, barePart, noted, stillThere, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
