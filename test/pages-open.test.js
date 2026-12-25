@@ -210,6 +210,18 @@ test('worksheets: the shelf, every kind of question, the whole sheet, its result
     assert.ok(p.button('Check') && p.button('Give me a hint'), s.questions[i].type);
     if (i < s.questions.length - 1) await p.button('Next').click(), await wait(), p.tell(b.api.view());
   }
+  // What was typed stays, also when the main process has answered between two places to write in.
+  const solve = s.questions.findIndex((q) => q.type === 'solve'), type = (label, v) => { const e = p.el.all().find((x) => x.attrs['aria-label'] === label); e.value = v; e.heard.input.forEach((fn) => fn()); };
+  await p.el.all().find((e) => e.attrs['aria-label'] === `Question ${solve + 1}` && e.tag === 'button').click();
+  await wait();
+  type('Your working', '2x = 8');
+  await new Promise((r) => setTimeout(r, 400));
+  p.tell(JSON.parse(JSON.stringify(b.api.view())));
+  type('Your answer', '4');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.deepEqual(s.work[s.questions[solve].id].a, { work: '2x = 8', final: '4' });
+  await p.el.all().find((e) => e.attrs['aria-label'] === `Question ${s.questions.length}` && e.tag === 'button').click();
+  await wait();
   await p.button('Give me a hint').click();
   await wait();
   assert.match(p.words(), /Hint[^]*Think\./);
