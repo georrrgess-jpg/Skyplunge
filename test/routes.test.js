@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const { ask, askAll } = require('./routes');
 const { SAID } = require('./corpus/parts');
 
-const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'wifi off']; // without a network he hears nothing
+// What ends their work, or cuts off a mouse, a headset or the internet that he hears with.
+const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'close everything but Word'];
 // The ways out that a part itself takes: they stand beside it, and do not take it once more.
 const WAYS = new Set(['quick', 'agent', 'question', 'approval', 'art', 'alongside', 'web', 'here', 'in line', 'again', 'stop']);
 
@@ -21,7 +22,7 @@ test('every sentence reaches the part it is for, once', { timeout: 120000 }, asy
     if (!who.split('|').some((w) => w === g.who || g.tried.includes(w))) wrong.push(`${line}: ${g.who} instead of ${who}`);
     if (takers.size > 1) twice.push(`${line}: ${[...takers].join(' and ')}`);
     if (takers.size && g.all.includes('quick') && /^(?:agent|question)$/.test(g.all.at(-1))) twice.push(`${line}: answered, and the model asked as well`);
-    if (g.asks && !RISKY.includes(g.text)) asked.push(`${line}: ${g.asks}`);
+    if (g.asks && !RISKY.includes(g.text.replace(/^um /, ''))) asked.push(`${line}: ${g.asks}`);
   });
   assert.deepEqual(wrong, []);
   assert.deepEqual(twice, []);

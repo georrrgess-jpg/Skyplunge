@@ -60,6 +60,7 @@ async function everyone(t, options) {
     home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
   });
   ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
+  if (options?.pc?.getVolume) b.uia.sound = async (mic) => (mic ? null : options.pc.getVolume()); // the way trouble.js asks
   const { mixer, hardware } = require('./pretend-pc')();
   Object.assign(ctx, { mixer, hardware, electron: { powerSaveBlocker: { start: () => 1, stop() {} } } });
   Object.assign(ctx.clipboard, { readText: async () => '' });

@@ -17,6 +17,8 @@ exports.SAID = {
     '[busy] remind me to call Sam at 3', '[busy] what\'s on my to-do list', '[busy] set an alarm for 7', '[quiz] remind me to call Sam at 3', '[rings] snooze', '[rings] okay thanks',
     '[rings] five more minutes', 'wake me up tomorrow at 6 and remind me to pack', 'tonight at 8 remind me to put the bins out', 'don\'t let me forget to call the vet',
     'set a reminder for 5 pm to leave', 'I need to remember to buy stamps',
+    '[after: remind me to call Sam at 3] delete the last reminder', '[after: set an alarm for 7] move the alarm to 8', '[after: remind me to call Sam at 3] undo that reminder',
+    '[after: remind me to call Sam at 3] make it 4', 'put the meeting on my task list', 'show me my timers',
   ],
   'tasks|agent': [
     '[selected] remind me to read this tonight', '[files] remind me to send these tomorrow', 'delete the reminder about the bins',
@@ -49,6 +51,7 @@ exports.SAID = {
     'whats twelve times nine', 'what\'s the weather', 'will it rain tomorrow', 'what is 15 percent of 80', 'how are you', '[busy] thanks', 'um how is the weather in Paris', 'nice work',
     '[quiz] thanks', 'how much is 20 percent of 60',
     '[quiz] ok thanks',
+    '[busy] whats 15 percent of 80', '[after: what\'s 12 times 12] and times 3', '[after: whats the weather like] and tomorrow', '[asked] whats the weather like',
   ],
   'widgets|agent': [
     'um make a list with milk, eggs and uh bread',
@@ -62,6 +65,7 @@ exports.SAID = {
     'so what does my day look like', 'do I have time for lunch at 1', '[busy] what\'s on today', '[quiz] any new mail', '[selected] what\'s on today', 'show me my unread emails',
     'what did Dana want', 'how many meetings do I have today', 'is there anything on my calendar tonight',
     'am I free tomorrow at 3', 'do I have time for a walk',
+    'show me my calendar for tomorrow', 'show me my calendar', '[after: what\'s on my calendar today] and tomorrow',
   ],
   'connections|agent': [
     'move the dentist to Friday', 'put lunch with Dana on my calendar for Friday at 12', 'cancel my standup', 'add a dentist appointment on Tuesday at 10',
@@ -71,6 +75,7 @@ exports.SAID = {
     'this is my gym playlist', 'shuffle my gym playlist', 'Stop the music in half an hour', 'play my chill playlist on Spotify', 'what song is this', 'um who sings this',
     'play Yellow by Coldplay', 'put on some jazz', 'play some music', '[busy] what\'s playing', 'turn off the music in 20 minutes', '[quiz] what\'s playing',
     'put on some rock music', 'play some smooth jazz',
+    'turn on the music', 'turn off the music in ten minutes',
   ],
   'music|agent': [
     'stop after this song', 'play the new Taylor Swift album',
@@ -85,6 +90,7 @@ exports.SAID = {
     '[busy] what time is it', '[selected] open Chrome', '[files] open Chrome', '[after: scroll down] again', '[after: open Spotify] no, open Chrome', 'scroll to the bottom',
     'maximize this window', 'pause the video', 'close the ad',
     'show me the time',
+    '[after: mute] unmute it', '[after: play some jazz] louder', '[quiz] open notepad', '[quiz] turn the volume up', 'turn off the music',
   ],
   dictation: [
     'type hello world', 'type what I say', 'take dictation', 'start dictation', 'write down what I say', 'um type what I\'m saying',
@@ -97,6 +103,7 @@ exports.SAID = {
     'use my speakers', 'switch the sound to the TV', 'empty the recycle bin', 'whats my ip address', 'Discord a bit quieter please', 'turn off dark mode', 'what is slowing down my PC',
     'what\'s using all my memory',
     'wifi off',
+    '[after: mute the microphone] unmute it', '[after: turn on dark mode] turn it off again', '[after: night light on] turn it off',
   ],
   'here|agent': [
     'turn on airplane mode', 'how much battery do I have left', 'open Chrome and find me a flight',
@@ -117,6 +124,8 @@ exports.SAID = {
     'why is this so slow', 'he said the timer is broken', 'everyone says set an alarm for 6', 'put on some coffee', 'why does it take so long to boil eggs',
     'undo everything since the merge', 'find me the invoice in Teams', 'the night mode on my phone', 'she is a bit quieter now', 'would you like to play a game',
     'is there a new version of that song', 'they said shut down in an hour', 'the wifi password', 'microphone on the table', '[quiz] is the nucleus round',
+    '[after: turn on the lights] turn it off', 'undo that reminder', '[after: find the invoice from March] send it to Ana', 'why did you delete my file', 'why is the volume so low',
+    '[approval] whats in the letter', '[approval] yes but change the date',
   ],
   desk: [
     'open YouTube on my main monitor', 'open Spotify where my cursor is', 'put Chrome on the left screen', 'identify my monitors', 'Call this monitor the gaming one',
@@ -165,6 +174,7 @@ exports.SAID = {
     'What does my lease say about pets?', 'when does my warranty run out', 'whats in my insurance policy', 'find my lease', 'open the lease', 'open the invoice I got last week',
     'what does the lease say about the deposit', 'where is my insurance policy', '[quiz] what does my lease say about pets', 'search my files for the warranty',
     'how much is the rent in my lease', 'which of my documents mention the deposit', 'show me my lease',
+    '[after: find the invoice from March] open it', 'show me the last invoice',
   ],
   'library|agent': [
     'the PDF I downloaded yesterday', 'the latest budget',
@@ -204,11 +214,13 @@ exports.SAID = {
   rules: [
     'What rules do I have', 'pause all my rules', 'show my rules', '[busy] what rules do I have',
    
+    'undo what the rule did', '[busy] show me my rules',
   ],
   rewind: [
     'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'turn on Rewind', 'Pause Rewind',
     'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning', 'turn off rewind',
     'what did I read about heat pumps yesterday', 'which tabs did I have open yesterday', 'show me what I was working on yesterday', 'open the tabs I closed yesterday',
+    '[after: turn on Rewind] turn it off',
   ],
   'rewind|agent': [
     'forget the last hour',
@@ -223,6 +235,7 @@ exports.SAID = {
     'undo everything you just did', 'undo everything since two o\'clock', 'what can you undo?', 'what did you just do', 'show me what you did', 'um undo all of that please',
     'show me your history', '[moved] put it back', '[moved] undo that', '[moved] what did you just move', '[moved] move them back', '[busy] what have you done so far',
     '[moved] [quiz] undo what you just did', 'undo what you did to my files',
+    '[after: mute the microphone] undo that', '[after: turn on dark mode] undo that', 'undo it all',
   ],
   'here|undo': [
     'undo the last three things',
@@ -238,6 +251,7 @@ exports.SAID = {
     'whats my sisters name', 'um remember that I park on level 3', '[busy] remember that my flight is at 9', '[quiz] remember that my teacher is Mr Bell',
     'forget that I drink my coffee black', 'whats my managers name again', 'remember I\'m allergic to nuts', 'my wifi password is on the fridge, remember that',
     'show me what you know about me', 'do you remember who Dana is', 'call me George',
+    '[after: remember that my locker is 42] undo that', '[after: remember that my locker is 42] forget that', '[busy] remember that my locker is 42',
   ],
   'memory|agent': [
     'forget the spare key',
@@ -263,6 +277,7 @@ exports.SAID = {
     '[quiz] no idea', '[quiz] stop the quiz', '[quiz] that\'s enough for today', '[quiz] can you repeat that', '[quiz] give me a hint', '[quiz] what was the answer', '[quiz] mitochondria',
     '[quiz] is it the nucleus', '[quiz] harder ones please', '[quiz] give me a clue',
     '[quiz] was that the right one',
+   
   ],
   'study|agent': [
     'I have a biology exam on Friday', 'ask me some questions about my notes', 'let\'s practice my French words', 'I have a chemistry test tomorrow, help me study',
@@ -340,6 +355,7 @@ exports.SAID = {
     'What\'s the score?', 'what was the score of the Lakers game', 'who won the Suns game', 'NBA scores', 'um whats the score of the Suns game', 'did the Lakers win last night',
     'when do the Suns play next', '[quiz] what\'s the score of the Suns game', 'tell me when the Suns game ends', 'Keep the score of the Suns game on screen', 'what\'s the news',
     'when does the sun set today', 'how much is 50 euros in dollars', 'what is 100 pounds in euros',
+    '[after: whats the score of the Suns game] when do they play next',
   ],
   'live|question': [
     'did we win?', 'when do they play next?', 'whats the Apple stock at', 'how is bitcoin doing',
@@ -398,5 +414,10 @@ exports.SAID = {
   ],
   approval: [
     '[approval] yes', '[approval] no', '[approval] yeah go ahead', '[approval] nope', '[approval] stop', '[approval] do it', '[approval] sure', '[approval] no wait',
+   
+  ],
+  'widgets|sense|tasks': [
+    '[after: set a timer for ten minutes] rename the timer to pasta', '[after: set a timer for ten minutes] turn off the timer', '[busy] put a clock on my screen',
+    '[after: put a clock on my screen] remove it',
   ],
 };
