@@ -113,6 +113,8 @@ test('"another two minutes" is for the timer that runs', { timeout: 60000 }, asy
   assert.equal(out[2].said, 'Timer cancelled.');
   const { out: [none] } = await all(t, ['kill the timer']);
   assert.match(none.said, /no timer running/);
+  const { out: more } = await all(t, ['cancel all my timers', 'clear the timers']);
+  for (const x of more) assert.match(x.said, /no timer running/);
 });
 
 test('the battery, as Windows tells it', () => {
