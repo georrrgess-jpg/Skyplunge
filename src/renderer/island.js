@@ -158,8 +158,8 @@ function noteEnds() {
 }
 function renderJobs() {
   // The one he is doing is the plan above, if there is one. What is over stands below what goes on.
-  // Under a plan there is room for two or three, so the one that ended last comes first: that is what one looks for.
-  const rank = (j) => (plan && j.id === ends.last ? -1 : RANK[j.state] ?? 2);
+  // Under a plan there is room for two or three, so the one that ended last comes first, and then what did not work.
+  const rank = (j) => (!plan ? RANK[j.state] ?? 2 : j.id === ends.last ? -2 : j.state === 'failed' ? -1 : RANK[j.state] ?? 2);
   const list = jobs.filter((j) => !(plan && j.state === 'running')).sort((a, b) => rank(a) - rank(b));
   const next = list.find((j) => j.state === 'waiting');
   $('jobsSum').textContent = jobsText(list);

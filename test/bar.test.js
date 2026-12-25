@@ -269,6 +269,9 @@ test('under a plan the job that ended last comes first, for there is little room
   now(5, 'failed');
   assert.deepEqual(names(), ['Paper', 'Laptops', 'Mail', 'Summary'], 'what went wrong is seen without scrolling');
   assert.equal(p.byId.jobList.scrollTop, 0);
+  now(3, 'done');
+  assert.deepEqual(names(), ['Mail', 'Paper', 'Laptops', 'Summary'], 'one that ends after it does not push it out of sight');
+  now(3, 'waiting');
   p.byId.jobList.scrollTop = 60;
   now(3, 'waiting');
   assert.equal(p.byId.jobList.scrollTop, 60, 'nothing new has ended: whoever scrolls is left alone');
