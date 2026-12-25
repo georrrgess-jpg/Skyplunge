@@ -267,7 +267,7 @@ function compile(template, groups = {}) {
     const names = [], re = new RegExp(`^(?:${source(tree, names)})$`, 'i');
     return { re, names };
   });
-  return { read, first: first(tree).out };
+  return { read, first: first(tree).out, get re() { return read().re; } };
 }
 
 /** A list of phrases that finds the one a sentence fits, looking only at those that begin the same way. */
