@@ -19,6 +19,9 @@ const HAND = Object.fromEntries([...'qwertasdfgzxcvb'].map((c) => [c, 'l']).conc
 const EASY = new Set('th he in er an re on at en nd ti es or te of ed is it al ar st to nt ng se ha as ou io le ve co me de hi ri ro ic ne ea ra ce'.split(' '));
 const TAKEN_FOR = { from: 'form', form: 'from', than: 'then', then: 'than', their: 'there', there: 'their', quite: 'quiet', quiet: 'quite', of: 'if', on: 'in', in: 'on', is: 'it', or: 'of', now: 'not' };
 
+// The hands know these as a whole. A long word is spelled out.
+const KNOWN = new Set('the and that with this have from they will would there their what about which when your were been said you for are was not but his her had has can all one our out get she him who how now it is to of in'.split(' '));
+
 /** Numbers around 1, some of them a good deal larger, as the times between keys are. */
 function wobble(random, spread) {
   const n = Math.sqrt(-2 * Math.log(1 - random() * 0.9999)) * Math.cos(2 * Math.PI * random());
@@ -55,7 +58,7 @@ const letters = new Intl.Segmenter('en', { granularity: 'grapheme' });
  */
 function plan(text, { slips = 'natural', speed = SPEEDS.natural, random = Math.random } = {}) {
   const steps = [], every = EVERY[slips] ?? EVERY.natural;
-  let before = '', mood = 1, due = every * (0.4 + random());
+  let before = '', mood = 1, ease = 1, due = every * (0.4 + random());
   const put = (c, extra = 0) => {
     const a = before.toLowerCase(), b = c.toLowerCase();
     let wait = 1;
@@ -67,7 +70,7 @@ function plan(text, { slips = 'natural', speed = SPEEDS.natural, random = Math.r
     if (/[^\p{L}\s]/u.test(c)) wait += /[.,]/.test(c) ? 0.15 : 0.8;
     if (/[.!?…]/.test(before) && c === ' ') wait += 0.5;
     if (a === ' ') wait += 0.35;
-    steps.push({ put: c, wait: wait * mood * wobble(random, 0.3) + extra });
+    steps.push({ put: c, wait: wait * mood * ease * wobble(random, 0.3) + extra });
     before = c;
   };
   const back = (n, first) => {
@@ -75,16 +78,19 @@ function plan(text, { slips = 'natural', speed = SPEEDS.natural, random = Math.r
     before = '';
   };
   const words = text.match(/\s+|\S+/g) || [];
-  let ended = false, clause = false;
+  let ended = false, clause = false, paragraph = false;
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     if (/^\s/.test(w)) {
-      for (const c of w) put(c);
+      for (const c of w) put(c, c === '\n' && !w.startsWith('\n\n', w.indexOf('\n')) ? 1.5 : 0);
+      if (w.includes('\n')) paragraph = true;
       continue;
     }
     mood = Math.max(0.78, Math.min(1.3, mood + (random() - 0.5) * 0.16 + (1 - mood) * 0.12)); // faster and slower for a while
+    const bare = w.toLowerCase().replace(/[^a-z']/g, '');
+    ease = KNOWN.has(bare) ? 0.78 : bare.length > 9 ? 1.14 : 1;
     // A breath: after a sentence, after a comma, and now and then before a long word.
-    let breath = i === 0 ? 0 : ended ? 2.5 + random() * 5 : clause ? 0.6 + random() * 1.6 : w.length > 7 && random() < 0.16 ? 1.5 + random() * 3 : random() < 0.02 ? 3 + random() * 4 : 0;
+    let breath = i === 0 ? 0 : paragraph ? 5 + random() * 7 : ended ? 2.5 + random() * 5 : clause ? 0.6 + random() * 1.6 : w.length > 7 && random() < 0.16 ? 1.5 + random() * 3 : random() < 0.02 ? 3 + random() * 4 : 0;
     const start = (s) => [...letters.segment(s)].forEach(({ segment }) => {
       put(segment, breath);
       breath = 0;
@@ -112,6 +118,7 @@ function plan(text, { slips = 'natural', speed = SPEEDS.natural, random = Math.r
         due = every * (0.5 + random());
       } else start(w);
     }
+    paragraph = false;
     ended = /[.!?…]["”’')]*$/.test(w);
     clause = /[,;:–—]["”’')]*$/.test(w);
   }

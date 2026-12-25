@@ -28,10 +28,10 @@ function namesIn(title) {
 }
 
 /**
- * @param windows, tabs titles, front to back  @param recent names used in this session, newest first
+ * @param theirs names of people and places in their life, see parts/names.js  @param windows, tabs titles, front to back  @param recent names used in this session, newest first
  * @returns at most 80 names, likeliest first
  */
-function vocabulary({ apps = [], windows = [], tabs = [], recent = [] } = {}) {
+function vocabulary({ theirs = [], apps = [], windows = [], tabs = [], recent = [] } = {}) {
   const out = new Map();
   const add = (names, most = MOST) => {
     let n = 0;
@@ -50,6 +50,7 @@ function vocabulary({ apps = [], windows = [], tabs = [], recent = [] } = {}) {
   windows = windows.filter((w) => !isPrivate(w));
   add(['Bob']);
   add(recent, 10);
+  add(theirs, 24);
   add(windows.map((w) => w.split(/\s[-–—|]\s/).at(-1)).filter((n) => !plain(n)), 12);
   add(windows.flatMap((w) => namesIn(w.replace(/\s[-–—|]\s[^-–—|]*$/, ''))), 12);
   add(tabs.flatMap(namesIn), 20);

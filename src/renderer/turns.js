@@ -10,6 +10,7 @@ export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
 const MAX_BLOCKS = 940; // 30 s
 // While Bob talks through the speakers, only a clear, sustained voice counts.
 const BARGE_AT = 0.85, BARGE_HITS = 7, DOUBT = 0.5;
+const HINT_HITS = 3; // the first ~100 ms of what may be a voice: enough for him to speak more softly, not to stop
 const FIRM = 16; // that many blocks with a voice in them (~510 ms) are no cough and no “uh-huh”
 
 // Quiet that ends a turn, ~260 ms. That only means that what was said can be written down: whether they are done is
@@ -24,12 +25,13 @@ const SMOOTH = 0.35, SINKS = 0.992;
 export class Turns {
   /**
    * @param out what is to happen: start(), audio(block, voice), end(valid, quiet) with for how many ms it has been quiet
-   *   by then; if they are there, firm() once they talk for longer than one does by the way, and stirs() when somebody
-   *   may be about to begin
+   *   by then; if they are there, firm() once they talk for longer than one does by the way, stirs() when somebody may
+   *   be about to begin, and hint(on) when they may have begun while Bob talks, and false when that was nothing
    */
   constructor(out) {
     this.out = out;
     this.on = false;
+    this.hinted = false;
     this.since = Infinity; // blocks since the last turn ended
     this.fresh();
   }
@@ -61,7 +63,9 @@ export class Turns {
       if (p > (over ? BARGE_AT : START_AT)) this.hits++;
       else if (!over || p < DOUBT) this.hits = 0; // from across the room a voice has weak moments
       if (this.hits === 1 && !over) this.out.stirs?.();
+      this.hint(over && (this.hits >= HINT_HITS || (this.hinted && this.hits > 0)));
       if (this.hits < (over ? BARGE_HITS : STARTS)) return;
+      this.hinted = false; // from here on it is no guess
       this.on = true;
       this.least = this.since < GOES_ON && !over ? MIN_BLOCKS - 1 : MIN_BLOCKS;
       this.voiced = this.hits;
@@ -87,7 +91,12 @@ export class Turns {
     if (this.quiet >= enough || this.faint >= enough + FAINT_FOR || this.blocks >= MAX_BLOCKS) this.end();
   }
 
+  hint(on) {
+    if (on !== this.hinted) this.out.hint?.((this.hinted = on));
+  }
+
   end() {
+    this.hint(false);
     if (!this.on) return;
     this.on = false;
     const valid = this.voiced >= (this.least || MIN_BLOCKS), quiet = Math.round(this.quiet * BLOCK_S * 1000);

@@ -33,7 +33,7 @@ const ASKS = new RegExp(`^(?:${VERBS})\\b`, 'i');
 const small = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** The sentence as they meant it: addresses written as such, and "Monday, no, I mean Tuesday" is Tuesday. */
-const meant = (text) => (text ? mended(spelled(text)) : text);
+const meant = (text, spelling = (t) => t) => (text ? spelling(mended(spelled(text))) : text);
 
 /** Two pieces of what was said. @param gap how long it was quiet between them, in ms */
 function join(a, b, gap = 0) {
@@ -341,17 +341,17 @@ class Listener extends Transcriber {
   }
 
   revised(text, u) {
-    super.revised(meant(this.full(text, u)), u);
+    super.revised(meant(this.full(text, u), this.spelling), u);
   }
 
   /** In the order in which it was said, whichever way it took. */
   final(text, u) {
     const mine = this.order.find((x) => x.mark === u.mark);
-    if (!mine) return super.final(meant(this.full(text, u)), u);
+    if (!mine) return super.final(meant(this.full(text, u), this.spelling), u);
     Object.assign(mine, { text: this.full(text, u), turn: u });
     while (this.order[0]?.turn) {
       const next = this.order.shift();
-      super.final(meant(next.text), next.turn);
+      super.final(meant(next.text, this.spelling), next.turn);
     }
   }
 

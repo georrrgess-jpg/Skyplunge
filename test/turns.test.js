@@ -8,9 +8,9 @@ const block = new Float32Array(768), MS = 32;
 
 /** @returns say(ms, p, { over, loud }) and what became of it: the ends in ms, and whether they counted */
 async function mouth() {
-  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [], firm: 0, stirs: 0 };
+  const { Turns } = await import('../src/renderer/turns.js'), out = { starts: 0, blocks: 0, ends: [], hints: [], firm: 0, stirs: 0 };
   let at = 0;
-  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid, quiet) => out.ends.push({ at, valid, quiet }), firm: () => out.firm++, stirs: () => out.stirs++ });
+  const turns = new Turns({ start: () => out.starts++, audio: () => out.blocks++, end: (valid, quiet) => out.ends.push({ at, valid, quiet }), firm: () => out.firm++, stirs: () => out.stirs++, hint: (on) => out.hints.push({ at, on }) });
   const say = (ms, p, { over = false, loud = p > 0.5 ? 0.1 : 0.001 } = {}) => {
     for (const end = at + ms; at < end; ) turns.hear(block, p, over, ((at += MS), loud));
   };
@@ -112,6 +112,23 @@ test('while Bob talks it takes more than a sound to interrupt him', async () => 
   say(96, 0.65, { over: true }); // a weak moment, from across the room
   say(160, 0.95, { over: true });
   assert.equal(out.starts, 1);
+});
+
+test('at the first sound of their voice he speaks more softly, and it takes him longer to be sure', async () => {
+  const { out, say, now } = await mouth();
+  say(1000, 0.1, { over: true });
+  const began = now();
+  say(400, 0.95, { over: true });
+  assert.deepEqual(out.hints.map((h) => h.on), [true]);
+  assert.ok(out.hints[0].at - began <= 100, `${out.hints[0].at - began} ms`);
+  assert.equal(out.starts, 1);
+  const other = await mouth();
+  other.say(130, 0.95, { over: true });
+  other.say(300, 0.05, { over: true });
+  assert.deepEqual(other.out.hints.map((h) => h.on), [true, false], 'a cough, and he goes on as before');
+  assert.equal(other.out.starts, 0);
+  other.say(400, 0.95);
+  assert.equal(other.out.hints.length, 2, 'only while he talks');
 });
 
 test('called by his name, he waits for the request that follows it', async () => {

@@ -150,6 +150,63 @@ test('a key or a click of theirs stops it at once, a move of the mouse does not'
   assert.equal(d.shown, LONG);
 });
 
+test('they put something right meanwhile: he waits, and goes on by himself once his place is free again', async () => {
+  const d = desk();
+  let asked = 0;
+  d.pen.before = async (words) => (asked++, d.shown.endsWith(words));
+  d.pen.times = { still: 120, givesUp: 900, atMost: 5000 };
+  const told = [];
+  d.pen.on('state', (s) => told.push(s));
+  const done = d.pen.write(LONG, { signal: d.signal, speed: 900 });
+  await sleep(300);
+  d.input.emit('user', { x: 1, y: 1, pressed: true });
+  d.shown += 'xy'; // two letters by accident
+  await sleep(300);
+  assert.ok(d.shown.endsWith('xy'), 'nothing is typed behind them');
+  assert.ok(told.some((s) => /until you are done/.test(s)));
+  d.input.emit('user', { x: 1, y: 1, pressed: true });
+  d.shown = d.shown.slice(0, -2);
+  d.input.window = 9; // a look at something else
+  await sleep(250);
+  d.input.window = 7;
+  d.pen.steer('faster');
+  await sleep(400);
+  d.pen.steer('rest');
+  await done;
+  assert.equal(d.shown, LONG);
+  assert.ok(asked < 12);
+});
+
+test('when the cursor stays somewhere else, or nobody can tell, he stops and keeps the rest', async () => {
+  for (const answer of [false, null]) {
+    const d = desk();
+    d.pen.before = async () => answer;
+    d.pen.times = { still: 60, givesUp: 300, atMost: 5000 };
+    const done = d.pen.write(LONG, { signal: d.signal, speed: 900 });
+    await sleep(250);
+    d.input.emit('user', { x: 1, y: 1, pressed: true });
+    const { shown } = d;
+    await assert.rejects(done, (e) => e.name === 'Aborted' && e.message === 'user');
+    assert.equal(d.shown, shown);
+    assert.match(d.pen.about(), /words are left/);
+  }
+});
+
+test('words the hands know go by quicker than long ones, and a new paragraph takes a breath', () => {
+  const text = 'the understanding of that arrangement was not extraordinary for them.\nThen the conversation about the neighbourhood began with this one. '.repeat(12).trim();
+  const steps = plan(text, { slips: 'none', random: dice(5) }), mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+  const known = [], long = [], lines = [];
+  let at = 0;
+  for (const w of text.match(/\s+|\S+/g)) {
+    const own = steps.slice(at, (at += [...w].length)).map((s) => s.wait);
+    if (/^(?:the|that|with|this)$/.test(w)) known.push(...own.slice(1));
+    if (w.length > 9) long.push(...own.slice(1));
+    if (w === 'Then') lines.push(own[0]);
+  }
+  assert.ok(mean(known) < mean(long) * 0.85, `${mean(known)} ${mean(long)}`);
+  assert.ok(mean(lines) > mean(long) * 4, 'before a new paragraph');
+});
+
 test('what people say to somebody who types', () => {
   const says = { faster: ['faster', 'Type faster please', 'speed it up', 'can you go a bit faster?'], slower: ['slow down', 'slower'], wait: ['pause', 'hold on', 'Wait a bit', 'pause the typing'], on: ['go on', 'continue', 'okay, keep going', 'resume typing'], rest: ['put the rest in', 'just paste the rest', 'finish it', 'skip to the end', 'put it all in at once'] };
   for (const [how, list] of Object.entries(says)) for (const t of list) assert.equal(steering(t), how, t);

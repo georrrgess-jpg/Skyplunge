@@ -354,7 +354,7 @@ class Session extends EventEmitter {
 
   async listen() {
     this.listeningFor = null;
-    this.stt.configure({ context: ABOUT, keywords: vocabulary({ apps: this.apps.list }) });
+    this.stt.configure({ context: ABOUT, keywords: vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list }) });
     await this.stt.start();
   }
 
@@ -365,7 +365,7 @@ class Session extends EventEmitter {
   attune() {
     if (this.muted || this.spoken.length || this.stt.writing) return; // an earlier sentence is still being written down
     const { strip } = this.agent;
-    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
+    const keywords = vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
     if (keywords.join('\n') === this.listeningFor) return;
     this.listeningFor = keywords.join('\n');
     this.stt.configure({ context: ABOUT, keywords });
@@ -583,7 +583,7 @@ class Session extends EventEmitter {
       return;
     } else if (held) {
       const gap = heard.began ? heard.began - held.ended : 0;
-      text = held.how || heard.how ? meant(join(held.text, text, gap)) : `${held.text.replace(/[\s,.…]+$/, '')} ${text}`;
+      text = held.how || heard.how ? meant(join(held.text, text, gap), this.stt.spelling) : `${held.text.replace(/[\s,.…]+$/, '')} ${text}`;
       this.held = null;
       heard.approval = held.during && heard.approval;
     } else if (text) text = this.answersOpen(text);
@@ -654,7 +654,7 @@ class Session extends EventEmitter {
     if (!sent || sent.epoch !== this.epoch || sent.request !== this.request || agent.approval || this.asked || what.began - sent.ended > WENT_ON_MS || chatter(text)) return false;
     // "Next song." is a request of its own, "to Anna" and "and the blue one" are not.
     if (!(GOES_ON.test(text) || /^\p{Ll}/u.test(text)) && (ORDER.test(text) || isQuestion(text) || this.knownAs(text))) return false;
-    const gap = what.began - sent.ended, whole = meant(join(sent.text, text, gap));
+    const gap = what.began - sent.ended, whole = meant(join(sent.text, text, gap), this.stt.spelling);
     const again = () => {
       Object.assign(sent, { text: whole, ended: what.ended, request: this.request });
       this.sent = sent;
@@ -691,7 +691,7 @@ class Session extends EventEmitter {
     this.open = null;
     if (!open || Date.now() - open.at > REST_MS || ORDER.test(text) || isQuestion(text) || chatter(text) || this.knownAs(text)) return text;
     const last = /(\S+)$/.exec(open.text)?.[1].toLowerCase(), more = text.split(' ')[0].toLowerCase() === last ? text.split(' ').slice(1).join(' ') : text;
-    return meant(join(open.text, more || text));
+    return meant(join(open.text, more || text), this.stt.spelling);
   }
 
   /** Nothing came, and something is missing. One short question is better than half a sentence for the model. */

@@ -26,7 +26,7 @@ const words = (t) => (t.match(/[\p{L}\p{N}'’@.-]+/gu) || []).length;
 
 /** Events: wrote(all), note(text) something to be shown */
 class Scribe extends EventEmitter {
-  /** @param deps { input, uia, agent, own: () => whether his own text box has the keyboard, stopMs, handsMs } */
+  /** @param deps { input, uia, agent, own: () => whether his own text box has the keyboard, onBob: (point) => whether that is a click on his bar, stopMs, handsMs } */
   constructor(deps) {
     super();
     Object.assign(this, { stopMs: STOP_MS, handsMs: HANDS_MS }, deps);
@@ -38,9 +38,9 @@ class Scribe extends EventEmitter {
   }
 
   begin() {
-    Object.assign(this, { on_: true, pieces: [], tail: '', owes: false, caps: false, waiting: [], window: null, moved: false, total: 0, busy: Promise.resolve(), all: '' });
+    Object.assign(this, { on_: true, pieces: [], tail: '', sureOf: 0, owes: false, caps: false, waiting: [], window: null, moved: false, total: 0, busy: Promise.resolve(), all: '' });
     this.user = (p) => {
-      if (!p?.pressed) return;
+      if (!p?.pressed || this.onBob?.(p)) return;
       this.touched = Date.now();
       this.moved = true; // the cursor may be anywhere now
       if (this.waiting.length) this.later(this.handsMs + 50);
@@ -85,6 +85,7 @@ class Scribe extends EventEmitter {
   take(said) {
     const h = heard(said);
     if (h.aside || h.order === 'stop') return { aside: h.aside, stop: h.order === 'stop' };
+    if (!h.order && !h.text) return { done: Promise.resolve() }; // "um"
     clearTimeout(this.timer);
     return { done: this.turn(() => this.on_ && (h.order ? this.order(h) : this.write(h))) };
   }
@@ -108,7 +109,7 @@ class Scribe extends EventEmitter {
     if (h.maybe && !this.moved && this.tail.toLowerCase().includes(h.maybe.from.toLowerCase())) return this.change(h.maybe.from, h.maybe.to);
     const why = await this.where();
     if (why) return void this.waits(h, why);
-    if (this.moved) this.fresh();
+    if (this.moved) await this.whereabouts();
     const { stop, t } = this.joined(h);
     await this.put(stop, { glue: true });
     await this.put(t);
@@ -122,10 +123,24 @@ class Scribe extends EventEmitter {
     return this.place();
   }
 
+  /** They have pressed something. Is the cursor still behind what he wrote? If not, what stands before it now? */
+  async whereabouts() {
+    const { uia, tail } = this;
+    if (await this.unmoved()) return;
+    this.fresh();
+    // Tells whether a space or a capital is wanted. Where nobody knows, it is most likely the end of the same text.
+    this.tail = (await uia.behind?.(3).catch(() => null)) ?? tail;
+  }
+
+  /** Whether the cursor still stands right behind what he wrote, for certain. */
+  async unmoved() {
+    if (this.moved && this.tail && (await this.uia.before?.(this.tail.slice(-60)).catch(() => null)) === true) this.moved = false;
+    return !this.moved;
+  }
+
   /** They have been somewhere else, so nothing is known of what stands before the cursor. */
   fresh() {
-    // Unless Windows says that it is still the end of what he wrote.
-    Object.assign(this, { moved: false, pieces: [], tail: '', owes: false });
+    Object.assign(this, { moved: false, pieces: [], tail: '', sureOf: 0, owes: false });
   }
 
   waits(h, why) {
@@ -149,8 +164,9 @@ class Scribe extends EventEmitter {
 
   /** The full stop at last. */
   async stop() {
-    if (!this.owes || this.moved) return;
+    if (!this.owes) return;
     this.owes = false;
+    if (!(await this.unmoved())) return;
     const sentence = this.tail.split(/[.!?…]\s|\n/).at(-1);
     if (words(sentence) < LONG || (await this.place())) return;
     const box = await this.uia.focused?.().catch?.(() => null);
@@ -176,23 +192,23 @@ class Scribe extends EventEmitter {
     else this.pieces.push({ text });
     if (this.pieces.length > KEPT) this.pieces.shift();
     this.tail = (this.tail + text).slice(-2000);
+    this.sureOf = Math.min(2000, this.sureOf + text.length);
     this.all += text;
   }
 
-  /** Whether the cursor still stands right behind what he wrote. */
+  /** Whether this is his, and the cursor still stands right behind it. */
   async sure(text) {
-    if (await this.where()) return false;
-    return !this.moved || (await this.uia.before?.(text.slice(-60)).catch(() => null)) === true;
+    return text.length <= this.sureOf && !(await this.where()) && this.unmoved();
   }
 
   async back(text) {
     const n = letters(text);
     if (!n) return true;
     if (n > MOST_BACK || !(await this.sure(text))) return false;
-    this.moved = false;
     if (n > 24 && (await this.uia.before?.(text, { select: true }).catch(() => null)) === true) await this.input.combo(['backspace']);
     else for (let i = 0; i < n; i++) await this.input.combo(['backspace']);
     this.tail = this.tail.slice(0, -text.length);
+    this.sureOf -= text.length;
     this.all = this.all.endsWith(text) ? this.all.slice(0, -text.length) : this.all;
     return true;
   }
