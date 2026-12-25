@@ -325,6 +325,13 @@ test('“anything from the school today?” is a question about mail, and is ans
   assert.equal(await w.say('anything from Priya today'), 'No mail from Priya today.', 'hers came yesterday');
   assert.equal(await w.say('any mail from the nursery today'), 'No mail from the nursery today.');
   assert.equal(await w.say('anything from the nursery'), 'I found no mail from the nursery.');
+  // Another day is no part of the name either, and the answer keeps to that day.
+  const days = {
+    'any mail from Dana yesterday': 'No mail from Dana yesterday.', 'any mail from Priya yesterday': '1 mail: Priya Rao about “Contract draft”.', 'any new mail from Priya yesterday': '1 mail: Priya Rao about “Contract draft”.',
+    'any mail from Dana this morning': '1 mail: Dana Fox about “Budget for Q1”.', 'any mail from Priya this morning': 'No mail from Priya this morning.', 'any mail from Dana this week': '1 mail: Dana Fox about “Budget for Q1”.',
+    'anything from the school this week': '1 mail: Hill School about “Trip on Friday”.', 'anything from the school yesterday': 'No mail from the school yesterday.', 'any new mail yesterday': null,
+  };
+  for (const [text, answer] of Object.entries(days)) assert.equal(await w.say(text), answer, text);
   for (const text of ['anything from my boss today', 'anything from the top of the list', 'anything from it', 'take anything from the school today']) assert.equal(await w.say(text), null, text);
   t.mock.timers.reset();
   assert.equal(await world(t, { box: false }).say('anything from the school today'), null, 'without mail it is not his to answer');
