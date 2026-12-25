@@ -45,7 +45,7 @@ module.exports = (ctx) => {
   const work = async (wish, said, { signal, ask, check, journal, say }) => {
     const { where } = inside();
     if (said === 'selected' || said === 'made' || !said) wish.what = said === 'made' ? { ...meant('them'), it: true } : said ? { ...meant('these'), kind: 'file', ext: /./ } : null;
-    else if (wish.do === 'twins' || wish.do === 'room') wish.in = said;
+    else if (['twins', 'room', 'tidy'].includes(wish.do)) wish.in = said.replace(/[\\/]+$/, '').toLowerCase() in where.known() ? said.replace(/[\\/]+$/, '').toLowerCase() : said;
     else {
       const list = await pick(said, where, null);
       if (!list.length) throw new Error(`no files fit "${said.slice(0, 80)}"`);

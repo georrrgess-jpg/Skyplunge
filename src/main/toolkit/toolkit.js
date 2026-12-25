@@ -9,6 +9,7 @@ const pages = require('./pages');
 const { orientation, carry } = require('./exif');
 const { KINDS, kindOfFile } = require('./kinds');
 const { LETTER, inUse } = require('./letters');
+const { inside } = require('../undo/pick');
 
 const no = (message) => Object.assign(new Error(message), { said: true });
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -486,6 +487,27 @@ class Toolkit {
     if (!(await job.ask(`Rename ${like}?`))) return null;
     const said = await plan.run(job.signal), done = moved.filter((s) => !s.failed);
     return this.told(done.length === plan.count ? `Renamed ${count(done.length, 'file')}. The first is “${base(done[0].to)}”${done.length > 1 ? `, the last “${base(done.at(-1).to)}”` : ''}.` : said, `Done, ${count(done.length, 'file')} renamed.`, done.map((s) => s.to), done.map((s) => this.row(s.to, '', { from: base(s.from) })));
+  }
+
+  /** A messy folder into folders, by kind or by month, after a yes. Those that are there already are used. */
+  async tidy(job, { in: at, by = '' }) {
+    const dir = await this.found.folderFor(at), { groups, left, by: how } = require('./tidy').sort(await inside(dir), by), all = groups.reduce((n, g) => n + g.files.length, 0), here = this.where.name(dir);
+    if (!all) throw no(`There is nothing to tidy in ${here}${left ? `, as I don’t know the kind of the ${count(left, 'file')} there` : ''}.`);
+    const some = groups.slice(0, 5).map((g) => `${g.name} (${g.files.length})`);
+    if (!(await job.ask(`Move ${count(all, 'file')} in ${here} into ${count(groups.length, 'folder')}: ${list(groups.length > 5 ? [...some.slice(0, 4), `${groups.length - 4} more`] : some)}?`))) return null;
+    const moved = [], disk = this.disk({ note: (s) => (s.op === 'move' && moved.push(s), job.log.note(s)), mark: job.log.mark }), rows = [], bad = [];
+    for (const g of groups) {
+      if (job.signal.aborted) break;
+      job.say(g.name);
+      const to = path.join(dir, g.name), before = moved.length;
+      await disk.plan({ act: 'move', files: g.files.join(' | '), to }).then((plan) => plan.run(job.signal)).catch((e) => bad.push(e.message));
+      const n = moved.slice(before).filter((s) => !s.failed).length;
+      if (n) rows.push({ kind: 'folder', ext: '', name: g.name, about: count(n, 'file'), file: to, n });
+    }
+    const done = rows.reduce((n, r) => n + r.n, 0);
+    if (!done) throw no(`${upper(bad[0] || 'nothing was moved')}.`);
+    const stay = all - done;
+    return { ...this.told(`${count(done, 'file')} in ${here} ${done === 1 ? 'is' : 'are'} in ${count(rows.length, 'folder')} now${how === 'month' ? ', one for each month' : ''}.${stay ? ` ${count(stay, 'file')} stayed, as ${stay === 1 ? 'it is' : 'they are'} open or could not be moved.` : ''}${left ? ` I left ${count(left, 'other file')} where ${left === 1 ? 'it was' : 'they were'}.` : ''}`, `Done, ${here} is tidy.`, [], rows.map(({ file, n, ...r }) => ({ ...r, share: n / done }))), files: rows.map((r) => r.file), show: dir };
   }
 
   async in(said) {

@@ -159,6 +159,7 @@ const WISHES = {
   'combine these csvs into one excel file': ['gather', 'these'], 'merge jan.csv and feb.csv into one spreadsheet called Year': ['gather', 'jan.csv+feb.csv', { name: 'Year' }], 'convert letter.docx to pdf': ['topdf', 'letter.docx'], 'convert these documents to pdf': ['topdf', 'these', { together: true }], 'combine these word documents into one pdf': ['merge', 'these'],
   'put these files into a zip called Backup': ['zip', 'these', { name: 'Backup' }], 'unzip my latest download': ['unzip', 'newest 1'], 'unzip photos.zip': ['unzip', 'photos.zip'], 'find duplicate photos in my pictures': ['twins', undefined, { in: 'pictures', only: 'photo' }],
   "what's filling up my disk": ['room', undefined, { in: '' }], 'show me the biggest files in my downloads': ['room', undefined, { in: 'downloads' }], 'rename these photos to Holiday 1, 2, 3': ['rename', 'these', { to: 'Holiday {n}' }], 'rename these photos by date': ['rename', 'these', { to: '{date} {nn}' }],
+  'Tidy my Downloads folder by kind': ['tidy', undefined, { in: 'downloads', by: 'kind' }], 'organize the files on my desktop into folders': ['tidy', undefined, { in: 'desktop' }], 'organize my photos by month': ['tidy', undefined, { in: 'pictures', by: 'month' }],
   'replace IMG with Holiday in the names of these files': ['rename', 'these', { to: '{name/IMG/Holiday}' }],
 };
 const about = (w) => w && (w.pointed ? (w.many ? 'these' : 'this') : w.latest ? `newest ${w.n}` : w.all ? `all in ${w.folder}` : w.names.join('+'));
@@ -174,7 +175,7 @@ test('what people say about files is understood without the model', () => {
 test('what is about something else is left alone', () => {
   for (const said of ['combine these two paragraphs', 'merge these cells', 'split this cell', 'compress this text', 'make it smaller', 'make the text smaller', 'delete the last page', 'turn this into a list', 'convert 5 miles to km', "what's on my disk", 'summarize this pdf', 'what does this pdf say',
     'copy the text from this pdf', 'find duplicate rows in this sheet', 'rename this file to budget', 'turn off the lights', 'turn left', 'make this window half the size', 'find my largest expense', 'combine these pdfs and email them to Dana', 'split the bill', 'split screen with chrome',
-    'delete page 3 of my essay', 'make a pdf', 'save this as a pdf', 'flip a coin', 'zip it', 'how big is the moon', 'add page numbers to this document', 'add milk to this pdf', 'put this pdf on my desktop', 'add a watermark to this pdf', 'convert the quarterly report to pdf', 'merge these word documents', 'make a presentation about whales', 'extract the main points from this pdf', 'rotate it', 'merge these branches']) assert.equal(understand(said), null, said);
+    'delete page 3 of my essay', 'make a pdf', 'save this as a pdf', 'flip a coin', 'zip it', 'sort my downloads by date', 'organize my desktop icons', 'tidy up my windows', 'organize my day', 'sort my email folder', 'how big is the moon', 'add page numbers to this document', 'add milk to this pdf', 'put this pdf on my desktop', 'add a watermark to this pdf', 'convert the quarterly report to pdf', 'merge these word documents', 'make a presentation about whales', 'extract the main points from this pdf', 'rotate it', 'merge these branches']) assert.equal(understand(said), null, said);
   assert.equal(understand('rotate it', { made: 'pdf' }).do, 'turn', 'unless it was made just now');
   assert.equal(understand('zip these', { folder: true }).do, 'zip', 'or File Explorer is in front');
 });
@@ -356,6 +357,23 @@ test('sheets, zips and names, with a preview before many files are renamed', asy
   b.agent.askApproval = ask;
 });
 
+test('a messy folder is tidied into folders after a yes, without the model, and one undo brings all of it back', async (t) => {
+  const b = await tools(t, { 'Downloads/a.pdf': 'a', 'Downloads/b.docx': 'b', 'Downloads/c.jpg': 'c', 'Downloads/setup.exe': 'd', 'Downloads/odd.xyz': 'e', 'Downloads/film.mp4.crdownload': 'f', 'Downloads/Pictures/c.jpg': 'other', 'Downloads/My stuff/x.pdf': 'g', 'Pictures/1.jpg': ['1', '2026-01-04T12:00'], 'Pictures/2.jpg': ['2', '2026-02-04T12:00'] }), questions = [], was = b.ls('Downloads');
+  b.agent.askApproval = async (q) => (questions.push(q), { yes: questions.length > 1 });
+  assert.match((await b.tell('Tidy my Downloads folder by kind')).text, /I left it/);
+  assert.deepEqual([questions[0], b.ls('Downloads')], ['Move 4 files in Downloads into 3 folders: Documents (2), Pictures (1) and Installers (1)?', was]);
+  const said = await b.tell('Tidy my Downloads folder by kind');
+  assert.match(said.text, /^4 files in Downloads are in 3 folders now\. I left 1 other file where it was\./);
+  assert.deepEqual(said.card.rows.map((r) => `${r.name}, ${r.about}`), ['Documents, 2 files', 'Pictures, 1 file', 'Installers, 1 file']);
+  assert.deepEqual(b.ls('Downloads'), ['Documents', 'Installers', 'My stuff', 'Pictures', 'film.mp4.crdownload', 'odd.xyz']);
+  assert.deepEqual([b.read('Downloads/Pictures/c.jpg'), b.read('Downloads/Pictures/c (2).jpg')], ['other', 'c'], 'nothing is written over');
+  assert.equal(b.requests.length, 0);
+  await b.tell('Undo that');
+  assert.deepEqual(b.ls('Downloads'), was);
+  await b.tell('Organize my photos by month');
+  assert.deepEqual(b.ls('Pictures'), ['2026-01', '2026-02']);
+});
+
 test('duplicates are deleted only after a yes, one of each stays, and what has changed since stays too', async (t) => {
   const big = 'x'.repeat(4000), b = await tools(t, { 'Documents/Lease.pdf': [big, 1000], 'Downloads/Lease (1).pdf': [big, 5000], 'Downloads/Lease (2).pdf': [big, 6000], 'Pictures/a.jpg': 'q' });
   const said = await b.tell('Find duplicate files');
@@ -443,6 +461,7 @@ test('the model has one line for it, which asks the same questions and can be un
   assert.deepEqual(pack.settle(parse('convert *.heic => jpg')), { do: 'convert', to: 'jpg' });
   assert.deepEqual(parse('stamp a.pdf => DRAFT').wish, { do: 'stamp', across: 'DRAFT' });
   assert.deepEqual(parse('stamp a.pdf => page numbers').wish, { do: 'stamp' });
+  assert.deepEqual(parse('tidy Downloads => month').wish, { do: 'tidy', by: 'month' });
   assert.equal(pack.settle(parse('merge a.csv | b.xlsx => Year')).do, 'gather');
   for (const bad of ['fold a.pdf', 'merge', 'keep a.pdf', 'convert a.pdf => mp3']) assert.throws(() => parse(bad), bad);
   for (const s of ['merge my pdfs and mail them', 'compress the photos for the website', 'which files are taking up space', 'unzip it and open the letter']) assert.match(s, pack.when);

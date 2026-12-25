@@ -95,6 +95,11 @@ const TWINS = [
   re(`(?:which|what) ${THINGS} (?:do i have|are|have i got)(?: (?:in there|there))? (?:twice|double|duplicates?|more than once|several times)(?: ${HERE})?`),
   re(`(?:do i have|are there) ${THINGS} (?:twice|more than once)(?: ${HERE})?`),
 ];
+const MESS = '(?<at>desktop|documents|downloads?|pictures|photos|music|videos|onedrive|[\\w &-]{2,40}? folder|folder)(?: folder| files)?', BY = '(?: (?:by|for each|according to) (?:their |the |file )*(?<by>kinds?|types?|extensions?|dates?|months?))';
+const TIDY = [
+  re(`(?:tidy(?: up)?|organi[sz]e|sort(?: out)?|clean up|declutter)(?: up)? (?:(?:all )?(?:of )?(?:the )?(?:files|things|stuff|everything|mess|clutter) (?:in|on|from) )?(?:my |the |this )?(?:messy )?${MESS}(?: (?<into>into|in)(?: different| separate)? (?:sub ?)?folders)?${BY}?`),
+  re(`(?:put|move|sort) (?:all )?(?:the |my )?(?:files|things|stuff|everything) (?:in|on|from) (?:my |the |this )?${MESS} (?<into>into|in)(?: different| separate)? (?:sub ?)?folders${BY}?`),
+];
 const ROOM = [
   re("(?:what(?:'s| is)|tell me what(?:'s| is)|show me what(?:'s| is)|find out what(?:'s| is)|find what(?:'s| is)) (?:filling(?: up)?|taking(?: up)?|using(?: up)?|eating(?: up)?|hogging|clogging(?: up)?|on|in|taking all the)(?: (?:all|most|so much)(?: of)?)? ?(?:the |my |of )*(?:space |room |storage )?(?:on |in |of )?(?:my |the )?(?:c drive|c:|hard ?(?:drive|disk)|disk|drive|storage|space|ssd|disk space|storage space|pc|computer|laptop)?(?: up| space)?(?: on (?:my |the )?(?:disk|drive|pc|computer|c drive|laptop|hard drive))?"),
   re("why is (?:my |the )?(?:c drive|disk|hard ?(?:drive|disk)|drive|storage|pc|computer|laptop) (?:so |almost |nearly )?full"),
@@ -156,6 +161,10 @@ function understand(text, { made = '', folder = false } = {}) {
   if ((m = run(TWINS)) && !/\b(?:rows?|lines?|words?|cells?|contacts?|emails?|entries|numbers|values)\b/i.test(s)) {
     const { thing = 'files', at = '' } = m.groups || {};
     if (/^(?:are there|do i have|find|show|check|look|list|search|which|what|have|scan)/i.test(s) && (/\bfiles?\b/i.test(s) || at || /photo|picture|image|document|pdf|song|music|video|download/i.test(s) || /^(?:find|look for|check for|search for|scan for|show)(?: me)?(?: all| any| the| my)* (?:duplicate|double)s?$/i.test(s))) return { do: 'twins', in: spot(at || (/^downloads?$/i.test(thing) ? 'downloads' : '')), only: /^(?:files?|downloads?)$/i.test(thing) ? '' : thing.toLowerCase().replace(/s$/, '') };
+  }
+  if ((m = run(TIDY))) {
+    const { at, by = '', into } = m.groups, date = /date|month/i.test(by);
+    if (!/mail|inbox|spam|bookmark|favou?rites/i.test(at) && !(date && !into && /^sort/i.test(s))) return { do: 'tidy', in: spot(at), by: date ? 'month' : by ? 'kind' : '' }; // "sort it by date" is said of the list in the window
   }
   if ((m = ROOM[4].exec(s))) return { do: 'room', in: spot(m.groups.at) };
   if ((m = run(ROOM.slice(0, 4))) && /disk|drive|space|storage|room|full|ssd|biggest|largest|\bbig\b|large|huge|heaviest/i.test(s) && !/^what(?:'s| is) (?:on|in) /i.test(s)) return { do: 'room', in: spot(m.groups?.at) };

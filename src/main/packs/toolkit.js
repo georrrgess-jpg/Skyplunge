@@ -3,7 +3,7 @@
 // The work is in ../toolkit, and ../parts/toolkit.js connects it. What is said in a whole sentence never gets here.
 const pages = require('../toolkit/pages');
 
-const ACTS = 'merge|split|keep|drop|turn|order|stamp|convert|resize|smaller|unzip|same|biggest';
+const ACTS = 'merge|split|keep|drop|turn|order|stamp|convert|resize|smaller|unzip|same|biggest|tidy';
 const TYPES = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', pdf: 'pdf', txt: 'txt', text: 'txt', xlsx: 'xlsx', excel: 'xlsx', csv: 'csv' };
 const need = (v, how) => {
   if (!v) throw new Error(how);
@@ -36,7 +36,7 @@ function parse(rest) {
       const s = /^(?:under )?(\d+(?:\.\d+)?) ?(k|m)b?/i.exec(how);
       return { do: 'smaller', under: s ? Math.round(s[1] * (/k/i.test(s[2]) ? 1024 : 1 << 20)) : 0 };
     },
-    unzip: () => ({ do: 'unzip' }), same: () => ({ do: 'twins' }), biggest: () => ({ do: 'room' }),
+    unzip: () => ({ do: 'unzip' }), same: () => ({ do: 'twins' }), biggest: () => ({ do: 'room' }), tidy: () => ({ do: 'tidy', by: /month|date/i.test(how) ? 'month' : /kind|type/i.test(how) ? 'kind' : '' }),
   };
   return { act, files: said.replace(/^selected$/i, 'selected').replace(/^made$/i, 'made'), wish: make[act]() };
 }
@@ -55,7 +55,7 @@ function settle({ files, wish }) {
 const pack = (module.exports = {
   tools: null, // (wish, files, { signal, ask }) => what came of it, from ../parts/toolkit
   order: 64.5,
-  when: /\bpdfs?\b|\b(?:un-?zip|duplicate (?:files?|photos|pictures|documents)|(?:fill|tak)ing up|disk space|heic|webp)\b|\b(?:compress|resize|convert|rotate|merge|combine|shrink|smaller|crop) (?:\S+ ){0,5}(?:files?|photos?|pictures?|images?|scans?|jpe?gs?|pngs?|csv|xlsx)\b|\.(?:heic|webp|csv|zip)\b/i,
+  when: /\bpdfs?\b|\b(?:un-?zip|duplicate (?:files?|photos|pictures|documents)|(?:fill|tak)ing up|disk space|heic|webp)\b|\b(?:compress|resize|convert|rotate|merge|combine|shrink|smaller|crop) (?:\S+ ){0,5}(?:files?|photos?|pictures?|images?|scans?|jpe?gs?|pngs?|csv|xlsx)\b|\b(?:tidy|organi[sz]e|sort)(?: \S+){1,4} (?:folders?|downloads|desktop|kind)\b|\.(?:heic|webp|csv|zip)\b/i,
   section: `# File tools
 \`kit\` changes files on this PC, no program or website needed. The result goes beside the original, which stays.
 kit merge FILES => NAME   into one PDF, or tables into one Excel file
@@ -63,7 +63,7 @@ kit split FILE => 3   pages each; or => at 5,9
 kit keep FILE => 2-4,last   also drop; order => 3,1,2; turn => 2-4 left; stamp => page numbers or DRAFT
 kit convert FILES => jpg   png webp pdf txt xlsx csv; Office files to pdf; from a PDF: its pages, text or tables
 kit resize FILES => 1200px or 50%. kit smaller FILES => 2mb
-kit unzip FILES. kit same FOLDER: duplicates. kit biggest FOLDER
+kit unzip FILES. kit same FOLDER: duplicates. kit biggest FOLDER. kit tidy FOLDER: into folders by kind, or => month
 FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\` by the last one.`,
   ops: {
     kit: {
@@ -71,7 +71,7 @@ FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\
       words: true,
       lasting: ({ act }) => !/^(?:same|biggest)$/.test(act),
       parse,
-      describe: ({ act }) => ({ merge: 'Putting files together', split: 'Splitting a PDF', convert: 'Converting', resize: 'Changing the size', smaller: 'Making it smaller', unzip: 'Unpacking', same: 'Comparing files', biggest: 'Measuring your files' })[act] || 'Changing a PDF',
+      describe: ({ act }) => ({ merge: 'Putting files together', split: 'Splitting a PDF', convert: 'Converting', resize: 'Changing the size', smaller: 'Making it smaller', unzip: 'Unpacking', same: 'Comparing files', tidy: 'Tidying', biggest: 'Measuring your files' })[act] || 'Changing a PDF',
       run: async (agent, cmd, { batch, signal }) => {
         if (!pack.tools) throw new Error('that is not possible here');
         agent.tried++;

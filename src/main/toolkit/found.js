@@ -152,7 +152,7 @@ class Found {
       if (hit) return hit;
       level = next;
     }
-    throw no(`I can’t find a folder called “${name}”.`);
+    throw Object.assign(no(`I can’t find a folder called “${name}”.`), { missing: true });
   }
 
   async all(want) {

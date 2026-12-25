@@ -13,6 +13,7 @@ export const COMMANDS = [
   { group: 'Do', icon: 'copy', text: 'Combine the PDFs I selected', say: 'Combine these PDFs', words: 'merge join split pages files pictures' },
   { group: 'Do', icon: 'page', text: 'Make a file smaller', say: 'Compress this file', words: 'compress shrink reduce size pdf photo mail' },
   { group: 'Do', icon: 'flow', text: 'Convert the files I selected', fill: 'Convert these files to ', words: 'jpg png pdf excel csv text heic picture' },
+  { group: 'Do', icon: 'folder', text: 'Tidy my Downloads', say: 'Tidy my Downloads folder by kind', words: 'organize sort clean up folders desktop files' },
   { group: 'Do', icon: 'search', text: 'Find duplicate files', say: 'Find duplicate files', words: 'double copies same clean up photos' },
   { group: 'Do', icon: 'chart', text: 'What fills up my disk?', say: 'What’s filling up my disk?', words: 'storage space full large files folders' },
   { group: 'Do', icon: 'undo', text: 'Undo the last job', say: 'Undo everything you just did', words: 'take back revert', page: 'history' },
