@@ -29,7 +29,7 @@ const stands = new WeakMap(); // a screen has thousands of words, and each is as
 
 /**
  * A page that was put in crooked is set straight: only where the words are, not the picture.
- * How crooked is measured here. The reader tells an angle as well, but its places are mostly straight already.
+ * How crooked is measured here. The angle that the reader tells is one that it has set straight already.
  */
 function straighten({ lines, w, h }) {
   const slopes = lines.filter((l) => l.length > 2).map((l) => {

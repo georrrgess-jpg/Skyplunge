@@ -30,7 +30,11 @@ const TROUBLE = {
 };
 const trouble = (code, detail = '') => Object.assign(new Error(TROUBLE[code] || TROUBLE.failed), { code: TROUBLE[code] ? code : 'failed', detail });
 
-/** The lines of an answer. @returns { w, h, angle, lang, pages, turned, lines: [[{ x, y, w, h, text }]] }, or { points, w, h, per, scale } of a picture */
+/**
+ * The lines of an answer. Their places are those on the picture turned straight by `angle` degrees about its middle, which is what
+ * the reader of Windows does with a crooked one.
+ * @returns { w, h, angle, lang, pages, turned, lines: [[{ x, y, w, h, text }]] }, or { points, w, h, per, scale } of a picture
+ */
 function parse(rows) {
   const [kind, ...head] = (rows[0] || '').split('\t');
   if (kind === 'ERR') throw trouble(head[0], head[1]);
