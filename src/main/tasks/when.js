@@ -280,6 +280,7 @@ const PIECES = [
   [LOOSE, clocks, 'terse'],
   [`(?:in the|this|at|during the) (?:mornings?|afternoons?|evenings?|night)|tonight|this ${PART}`, (s, o) => { o.part = /tonight/.test(s) ? 'tonight' : new RegExp(PART).exec(s)[0]; if (/this|tonight/.test(s)) o.date ||= 'today'; }],
   ['first thing(?: in the morning)?', (s, o) => (o.part = 'morning')],
+  ['early tomorrow(?: morning)?|tomorrow,? early', (s, o) => Object.assign(o, { date: 'tomorrow', clock: [{ h: 8, m: 0, sure: true }], soft: true })],
   ['first thing tomorrow(?: morning)?', (s, o) => Object.assign(o, { part: 'morning', date: 'tomorrow' })],
   ["(?:at |by )?(?:the )?end of (?:the )?(?:work ?)?day|eod|end of day", (s, o) => (o.clock = [{ h: 17, m: 0, sure: true }])],
   // --- days
@@ -304,10 +305,18 @@ const PIECES = [
   [`(?:on |by |for )the (?:${ORDINAL})`, (s, o) => (o.dom = toOrdinal(new RegExp(ORDINAL).exec(s)[0]))],
   [`(?:on |by |for |starting )?\\d{4}-\\d{2}-\\d{2}`, (s, o) => (o.date = /\d{4}.*/.exec(s)[0])],
   [`(?:on |by |for |starting )?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`, slashed],
+  [`(?:a|one|${NUMBER}) (?:days?|weeks?) before (?:${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => {
+    const [, many, unit, day] = /^(\S+) (day|week)s? before (.+)$/.exec(s);
+    o.md = HOLIDAYS[day];
+    if (!o.md && calendarDay(day, o) === false) return false;
+    o.daysBefore = (/^(?:a|one)$/.test(many) ? 1 : toNumber(many)) * (unit === 'week' ? 7 : 1);
+  }],
+  [`(?:on )?(?:the )?day (?:after|before) (?:${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => Object.assign(o, { md: HOLIDAYS[s.replace(/^.*day (?:after|before) /, '')], [/day after /.test(s) ? 'dayAfter' : 'dayBefore']: true })],
   [`(?:on |at |by )?(?:${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => (o.md = HOLIDAYS[s.replace(/^(?:on|at|by) /, '')])],
   // --- from now
   [`(?:in|after) (?:about |around )?${SPAN}(?: from now)?|${SPAN} from (?:now|today)`, (s, o) => (o.rel = readSpan(s.replace(/^(?:in|after) (?:about |around )?/, '').replace(/ from (?:now|today)$/, '')))],
   [`(?:in|after|within) ${COUNT} (?:business|work(?:ing)?|week) ?days?|${COUNT} (?:business|work(?:ing)?) ?days? from (?:now|today)`, (s, o) => (o.rel = { work: toNumber(new RegExp(COUNT).exec(s.replace(/^(?:in|after|within) /, ''))[0]) })],
+  [`after ${LOOSE}(?! ?(?:s|sec|min|h|hour|day|week|month|year|time|more|people)\\w*)`, (s, o, c) => (clocks(s.replace(/^after /, 'at '), o, c) === false ? false : void (o.sooner = -15))], // "after 5": a quarter past
   [`in ${NUMBER}(?= to |$)`, (s, o) => { const n = toNumber(s.slice(3)); if (!(n >= 1 && n <= 90)) return false; o.rel = { ms: n * MINUTE }; }], // "in ten" is minutes
   [`(?:a|one|${NUMBER}) weeks? from (?:tomorrow|${DAYNAME})|${DAYNAME} week`, (s, o) => { weekday(s, o); o.addWeeks = /week$/.test(s) ? 1 : toNumber(s.split(' ')[0]); if (/tomorrow/.test(s)) o.date = 'tomorrow'; }],
   ['in a (?:little )?(?:bit|while)', (s, o) => { o.rel = { ms: 30 * MINUTE }; o.soft = true; }],
@@ -326,7 +335,7 @@ const PIECES = [
   [`(?:only )?(?:(?:every|each|on) )?(?:week ?days?|work(?:ing)? ?days?|business days?)(?: ${PART}s?)?(?: only)?|${DAYSHORT}(?: to | through | thru | till | until | ?- ?)${DAYSHORT}|from ${DAYSHORT} (?:to|through|thru|till|until) ${DAYSHORT}|every ${DAYSHORT} (?:to|through) ${DAYSHORT}`, dayRange],
   [`(?:only )?(?:(?:every|each) weekend|(?:on |at )?(?:the )?weekends)(?: ${PART}s?)?(?: only)?`, (s, o) => named(o, s, { unit: 'week', n: 1, days: [0, 6] })],
   [`(?:only )?(?:every|each)(?: single)? ${DAYLIST(`${DAYSHORT}s?`)}(?: ${PART}s?)?(?: only)?`, (s, o) => named(o, s, { unit: 'week', n: 1, days: daysIn(s) })],
-  [`(?:only )?(?:on )?${DAYLIST(`${DAYNAME}s`)}(?: ${PART}s?)?(?: only)?`, (s, o) => named(o, s, { unit: 'week', n: 1, days: daysIn(s) })],
+  [`(?:only )?(?:on )?(?:${DAYLIST(`${DAYNAME}s`)}(?: ${PART}s?)?|${DAYNAME} (?:morning|afternoon|evening|night)s)(?: only)?`, (s, o) => named(o, s, { unit: 'week', n: 1, days: daysIn(s) })],
   [`(?:only )?on ${DAYNAME}(?:(?:,|,? and| &) (?:on )?${DAYNAME})+(?: only)?`, (s, o) => named(o, s, { unit: 'week', n: 1, days: daysIn(s) })],
   [`every (?:other|second|2nd) day|every ${NUMBER} days`, (s, o) => (o.rec = { unit: 'day', n: /other|second|2nd/.test(s) ? 2 : toNumber(s.split(' ')[1]) })],
   [`every (?:other|second|2nd) ${DAYNAME}(?: ${PART})?`, (s, o) => named(o, s, { unit: 'week', n: 2, days: [dayIndex(new RegExp(DAYNAME).exec(s)[0])] })],
@@ -525,6 +534,8 @@ function dateOf(spec, now) {
     day = new Date(m.getFullYear(), m.getMonth(), Math.min(today.getDate(), lastOf(m.getFullYear(), m.getMonth())));
   }
   if (day && spec.dayBefore) day = addDays(day, -1);
+  if (day && spec.dayAfter) day = addDays(day, 1);
+  if (day && spec.daysBefore) day = addDays(day, -spec.daysBefore);
   return day && spec.addWeeks ? addDays(day, 7 * spec.addWeeks) : day;
 }
 

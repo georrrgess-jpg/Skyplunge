@@ -72,6 +72,12 @@ function understand(raw, c) {
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
   text = asked(text);
+  // "In an hour, and again an hour later"
+  const again = /\b(in|after) (.+?),? and (?:then )?again (.+?) (?:later|after(?: that)?)( to .+)?$/i.exec(text), first = again && readSpan(again[2].toLowerCase()), next = first?.ms && readSpan(again[3].toLowerCase().replace(/^another /, 'one '));
+  if (next?.ms && REMIND.test(text)) {
+    const c1 = new Date(c.now + first.ms), c2 = new Date(c.now + first.ms + next.ms), at = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
+    if (c1.getDate() === c2.getDate()) text = `${text.slice(0, again.index)}at ${at(c1)} and again at ${at(c2)}${again[4] || ''}`;
+  }
   // "Set an alarm for 20 minutes" is in 20 minutes, not at 8 PM.
   const wait = /^((?:(?:set|put|make|give|start|create|add)(?: me)? )?(?:an?|another|my|the) (?:new |quick )?(?:alarm|wake-?up(?: call)?|reminder)) for (.+?)(?: from now)?$/i.exec(text.replace(/[.!]+$/, '')), span = wait && spanIn(wait[2]);
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;
@@ -113,6 +119,9 @@ function made(content, spec, c, { job = false, ask = false, wake = false, title 
     const each = spec.clock.map((x) => made(content, { ...spec, clock: [x] }, c, { job, ask, wake, title }));
     return each.every((x) => x?.act === 'add' && !x.ask) ? { ...each[0], tasks: each.flatMap((x) => x.tasks) } : null;
   }
+  // "At 7 to have breakfast" is in the morning, and dinner never is.
+  const meal = spec.clock?.length === 1 && !spec.part && !spec.clock[0].sure && !spec.clock[0].half && (/\bbreakfast\b/i.test(words) ? 'morning' : /\b(?:dinner|supper)\b/i.test(words) ? 'evening' : '');
+  if (meal && spec.clock[0].h > 3 && spec.clock[0].h < (meal === 'evening' ? 10 : 12)) spec = { ...spec, part: meal };
   const t = spec.found ? settle(spec, { now: c.now, wake }) : { unsure: 'time' };
   if (['clash', 'repeats', 'words'].includes(t.unsure)) return null;
   const task = { title: titleOf(title || words), prompt: job ? words : '', when: t.when || null };
