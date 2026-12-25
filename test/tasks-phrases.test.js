@@ -993,10 +993,10 @@ test('a named timer or a reminder that is not there is answered at once, not by 
   assert.doesNotMatch(String(await full.say('delete the dentist reminder')), /No reminder is set/);
 });
 
-test('a reminder that is not on a full list, and a snooze when nothing rang, are answered at once', async () => {
+test('a reminder that a full list has not by that name is left to the model, and a snooze when nothing rang is answered at once', async () => {
   const full = bob({ some: true });
-  for (const text of ['cancel my reminder to call mom', 'delete the dentist reminder']) assert.equal(await full.say(text), 'I can’t find that reminder on your list.', text);
-  assert.equal(await full.say('cancel my 7 am alarm'), 'I can’t find that alarm on your list.');
+  for (const text of ['cancel my reminder to call mom', 'delete the dentist reminder']) assert.equal(await full.say(text), null, text); // it may be there by another name
+  assert.equal(await full.say('cancel my 7 am alarm'), null);
   assert.equal(await full.say('snooze that for 10 minutes'), 'Nothing has rung, so there’s nothing to snooze.');
   assert.equal(await bob().say('Snooze it.'), 'Nothing has rung, so there’s nothing to snooze.');
   assert.equal(await bob().say('snooze'), null);

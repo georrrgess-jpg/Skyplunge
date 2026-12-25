@@ -29,7 +29,7 @@ const CHAT_WINDOW =
 const TERMINAL_WINDOW = /\b(terminal|powershell|command prompt|cmd\.exe|windows powershell|bash|wsl|ubuntu)\b/i;
 
 const DANGEROUS_COMMAND =
-  /(\brm\s+-|\brmdir\b|\bdel\s|\berase\s|remove-item|\brd\s+\/s|\bformat(\.com)?\s+[a-z]:|\bdiskpart\b|\breg\s+delete|\bshutdown\b|stop-computer|restart-computer|\bmkfs|\bdd\s+if=|git\s+push\s+.*(--force|-f\b|--delete|--mirror)|git\s+reset\s+--hard|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+checkout\s+(--\s+)?\.|\b(npm|yarn|pnpm|cargo)\s+(un)?publish|twine\s+upload|docker\s+(system|volume|image)\s+prune|kubectl\s+delete|terraform\s+(apply|destroy)|drop\s+(table|database|schema)|truncate\s+table|delete\s+from|format-volume|clear-disk|set-executionpolicy|invoke-expression|\biex\b|(curl|wget|iwr|irm)[^|]*\|\s*(sh|bash|iex|powershell))/i;
+  /(\brm\s+\S|\brmdir\b|\bdel\s|\berase\s|remove-item|\bri\s+\S|clear-content|\brd\s+\S|\btaskkill\b|stop-process|\bformat(\.com)?\s+[a-z]:|\bdiskpart\b|\breg\s+delete|\bshutdown\b|stop-computer|restart-computer|\bmkfs|\bdd\s+if=|git\s+push\s+.*(--force|-f\b|--delete|--mirror)|git\s+reset\s+--hard|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+checkout\s+(--\s+)?\.|\b(npm|yarn|pnpm|cargo)\s+(un)?publish|twine\s+upload|docker\s+(system|volume|image)\s+prune|kubectl\s+delete|terraform\s+(apply|destroy)|drop\s+(table|database|schema)|truncate\s+table|delete\s+from|format-volume|clear-disk|set-executionpolicy|invoke-expression|\biex\b|(curl|wget|iwr|irm)[^|]*\|\s*(sh|bash|iex|powershell))/i;
 
 const FILE_WINDOW = /\b(file explorer|explorer|pcmanfm|thunar|desktop|downloads|documents|pictures|recycle bin)\b/i;
 
@@ -95,7 +95,8 @@ function assess(cmd, ctx = {}) {
   // "Press delete three times" goes on to the files after it.
   const times = presses.filter((p) => /^(?:shift\+)?del(?:ete)?$/.test(p)).length;
   if (presses.some((p) => p === 'shift+delete')) return times > 1 ? `Permanently delete ${times} items, one after the other?` : 'Permanently delete the selected item?';
-  if (times && FILE_WINDOW.test(title)) return times > 1 ? `Delete ${times} files, one after the other?` : 'Delete the selected file?';
+  // On Windows 10 a folder's window is called what the folder is called, so the name says nothing there.
+  if (times && (FILE_WINDOW.test(title) || ctx.app === 'explorer')) return times > 1 ? `Delete ${times} files, one after the other?` : 'Delete the selected file?';
   return null;
 }
 

@@ -102,8 +102,8 @@ function absent(text, c) {
   // A to-do that is called a reminder is still found by its name.
   if (!m || refer(m[1], c, 'named') || (m[4] && refer(m[4], c, 'named'))) return null;
   const other = c.list.open().some((x) => KINDS[m[3]].includes(kindOf(x)));
-  // "All my reminders" while some are set is not for this.
-  return other && m[2] ? null : { act: 'noTimer', what: m[3], other, care: care.now };
+  // With others on the list it may be one of them by another name, which the model can tell.
+  return other ? null : { act: 'noTimer', what: m[3], care: care.now };
 }
 
 // ------------------------------------------------------------------ creating ---

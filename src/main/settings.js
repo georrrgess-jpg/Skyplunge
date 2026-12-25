@@ -75,7 +75,7 @@ const PACES = {
   saver: { effort: 'none', tier: 'default', model: LUNA }, // and the small model for plain requests
 };
 
-const fits = (k, v) => k in DEFAULTS && typeof v === typeof DEFAULTS[k] && v !== null;
+const fits = (k, v) => k in DEFAULTS && typeof v === typeof DEFAULTS[k] && v !== null && (typeof v !== 'number' || Number.isFinite(v));
 
 class Settings {
   constructor() {

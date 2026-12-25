@@ -89,6 +89,7 @@ class Camera {
   take(x, y) {
     const windows = this.input.listWindows().filter((w) => !w.minimized), front = windows.find((w) => w.front) || this.input.front();
     if (this.isShut(front)) return null;
+    for (const w of windows) this.meet(w); // a private window beside it says so only when asked, and is painted over then
     this.ready(x, y);
     const png = this.eyes.full().catch(() => null); // first of all: it must be the screen of this moment
     const area = (w) => this.input.frame?.(w.id) || this.input.area(w.id);

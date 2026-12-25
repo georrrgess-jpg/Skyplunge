@@ -206,3 +206,12 @@ test('a sign-in token or a token of a code site is never kept and is blotted out
   }
   for (const text of ['the eyJ thing', 'the keyboard shortcut is ctrl+k', 'see example.com/a.b.c for it', 'the file is called notes.final.docx']) assert.ok(!isSecret(text) && blot(text) === text, text);
 });
+
+test('plain ways to delete for good ask too, in a terminal and in a folder of any name', () => {
+  const { assess } = require('../src/main/risk'), run = (text) => assess({ op: 'type', text: `${text}\n` }, { windowTitle: 'Windows PowerShell', app: 'terminal' });
+  for (const s of ['rm thesis.docx', 'rm *', 'ri -Recurse -Force .', 'rd /q /s docs', 'Clear-Content notes.txt', 'taskkill /f /im winword.exe', 'Stop-Process -Name winword']) assert.match(run(s) || '', /^Run “/, s);
+  for (const s of ['npm run format', 'dir', 'git status', 'cd farm', 'node perform.js']) assert.equal(run(s), null, s);
+  const del = { op: 'key', combos: [['delete']] };
+  assert.equal(assess(del, { windowTitle: 'Thesis', app: 'explorer' }), 'Delete the selected file?');
+  assert.equal(assess(del, { windowTitle: 'Thesis - Word', app: 'word' }), null);
+});
