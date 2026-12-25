@@ -171,8 +171,11 @@ class Hand extends Helper {
     }
   }
 
-  /** After something was done: looks until it shows, but not for long. */
-  async after(settle = SETTLE_MS) {
+  /**
+   * After something was done: looks until it shows, but not for long.
+   * @param here only windows of the same program are news: writing in a field opens nothing elsewhere
+   */
+  async after(settle = SETTLE_MS, here = false) {
     const page = this.page, old = this.lines(), known = new Set(this.known || []);
     await sleep(settle);
     for (const end = Date.now() + LATE_MS; ; await sleep(150)) {
@@ -184,7 +187,7 @@ class Hand extends Helper {
       if (this.lines() !== old || Date.now() > end) break;
     }
     const { opened } = this.taken; // those of other jobs are no news here
-    const fresh = this.desk.windows().filter((w) => !known.has(String(w.id)) && !w.front && same(opened.get(String(w.id)) ?? this.id, this.id));
+    const fresh = this.desk.windows().filter((w) => !known.has(String(w.id)) && !w.front && same(opened.get(String(w.id)) ?? this.id, this.id) && (!here || w.exe === page.win.exe));
     this.known = this.desk.windows().map((w) => String(w.id));
     return fresh.length ? `New windows: ${fresh.map((w) => `“${cut(tame(w.title), 60)}”`).join(', ')}` : '';
   }
@@ -336,10 +339,10 @@ class Hand extends Helper {
     this.typed = words;
     this.changed++;
     const name = label || cut(win.title, 40);
-    this.filled = [...this.filled.filter((f) => f.name !== name || f.win !== win.title), { name, value: cut(add ? r.value || words : words, 300), win: win.title }].slice(-24);
+    this.filled = [...this.filled.filter((f) => f.name !== name || f.win !== win.title), { name, value: cut(add ? r.value || words : words, 6000), win: win.title }].slice(-24);
     // With more to fill in, one look at the end does for all of them.
     if (this.ahead === 'fill') return void (this.sure = true);
-    const told = await this.after(FILL_MS);
+    const told = await this.after(FILL_MS, true);
     this.sure = !told && this.holds(n, add ? r.value : words);
     return told;
   }

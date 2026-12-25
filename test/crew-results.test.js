@@ -28,7 +28,6 @@ test('a wish whose parts are plainly apart is split without the model, any other
   assert.deepEqual(planner.simple('rename my screenshots by date, find the cheapest flight to Oslo and write a poem about rain').map((j) => j.kind), ['pc', 'web', 'think']);
   assert.equal(planner.simple('find milk, bread and pears online and sort my documents')[0].text, 'Find milk, bread and pears online');
   for (const text of ['find a hotel and write to Sam which one it is', 'look up the news and write a summary', 'open the budget sheet and add a row', 'find a hotel in Rome and book the hotel online', 'find three hotels in Rome, put them in a sheet, and tidy my downloads', 'sort my downloads']) assert.deepEqual(planner.simple(text), [], text);
-  assert.equal(planner.simple('fill in the first order for Ada, fill in the second order for Alan and rename the photos').length, 3);
   const [web] = planner.parse('1 web | Hotels | Find three hotels in Rome | search hotels rome under 150\n2 pc after 1 | Sheet | Make a sheet');
   assert.equal(web.opening, 'search hotels rome under 150');
   assert.equal(web.text, 'Find three hotels in Rome');
@@ -66,6 +65,14 @@ test('but nothing is told that has not been seen to work', async () => {
   ({ hand, bodies } = handOn(desk, ['find Name\nwait Name\ndone It says Ada.', 'done It says Ada.']));
   await hand.run('What does the first order say', signal);
   assert.equal(bodies.length, 2);
+});
+
+test('a window that another program opens meanwhile is no news to who is only writing', async () => {
+  const desk = orders(), { set } = desk;
+  desk.set = async (...a) => { const r = await set.apply(desk, a); desk.list.push({ id: 77, title: 'Thank you', exe: 'other', items: [], notes: [], text: '' }); return r; };
+  const { hand, bodies } = handOn(desk, ['fill 1 Ada\ndone Filled in.', 'done Filled in.']);
+  await hand.run('Put Ada into the first order', signal);
+  assert.equal(bodies.length, 1);
 });
 
 test('files: the folder is looked at first, the count is right, and what is missing is noticed', async () => {
@@ -127,6 +134,7 @@ test('what a job brought, by its kind', () => {
   const letter = outcome({ job: { text: 'Write a letter to Sam', kind: 'think', line: 'It is ready.', result: 'Dear Sam,\n\nhello.' } });
   assert.equal(letter.type, 'letter');
   assert.equal(gist(letter)[0].text, 'hello.');
+  assert.deepEqual((({ type, text, fields }) => ({ type, text, fields }))(outcome({ job: { text: 'Write a list into Notepad', kind: 'pc' }, filled: [{ name: 'Text Editor', value: 'Milk\nBread' }] })), { type: 'letter', text: 'Milk\nBread', fields: [] });
   const many = outcome({ job: { text: 'Rename my photos', kind: 'pc' }, steps: steps.map((s) => ({ ...s, failed: false })), there: () => true });
   assert.deepEqual(gist(many, false), [{ text: '2 files renamed', more: 'x' }]);
   const table = outcome({ job: { text: 'Hotels', kind: 'web' }, web: { result: '', table: { head: ['Hotel', 'Price'], rows: [{ cells: ['Lina', '$118'], href: '' }, { cells: ['Nova', '$90'], href: '' }] }, sources: [] } });
@@ -155,6 +163,10 @@ test('several jobs of one wish are told in one go, with a card, and kept for the
   assert.match(letter.wish, /fill in the first order/i);
   await r.crew.saving();
   assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, 'crew.json'), 'utf8')).past.length, 2);
+  r.crew.past.forEach((p) => (p.over -= 8 * 86400e3));
+  r.page.remove(r.crew.past[0].id);
+  await r.crew.saving();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, 'crew.json'), 'utf8')).past.length, 0, 'older than the history');
 });
 
 test('a job that failed can be tried again, and knows what went wrong', async (t) => {

@@ -213,6 +213,7 @@
 .rs-wish p { overflow: hidden; color: var(--dust); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .rs-seal { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--fill-3); color: var(--cream); }
 .rs-wish.all .rs-seal { background: linear-gradient(150deg, color-mix(in oklab, var(--mint) 70%, white), var(--mint)); box-shadow: 0 10px 26px -8px var(--mint); color: #0b1a14; }
+:root[data-look='light'] .rs-wish.all .rs-seal { color: #ffffff; }
 .rs-seal svg { width: 26px; height: 26px; stroke-width: 2.4; }
 .rs-stats { display: flex; gap: 22px; }
 .rs-stat { display: grid; color: var(--dust); font-size: 12px; line-height: 16px; white-space: nowrap; }

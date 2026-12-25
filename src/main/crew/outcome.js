@@ -90,7 +90,9 @@ function outcome({ job, web = null, steps = [], filled = [], there }) {
     out.folders = [...new Set(files.filter((f) => f.folder).map((f) => f.folder))].slice(0, 6);
     out.files = files.slice(0, FILES);
     if (!table) out.type = 'files';
-  } else if (filled.length && !table) out.type = 'form';
+  } else if (filled.length === 1 && !table && !out.text && /\n/.test(filled[0].value)) {
+    Object.assign(out, { type: 'letter', text: filled[0].value, fields: [] }); // a page of writing is no form
+  } else if (filled.length && !table) Object.assign(out, { type: 'form', fields: filled.map((f) => ({ ...f, value: cut(String(f.value), 300) })) });
   else if (job.kind === 'think' && !table && WRITES.test(job.text)) out.type = 'letter';
   return out;
 }

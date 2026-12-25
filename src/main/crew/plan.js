@@ -75,7 +75,7 @@ function simple(text) {
   // "The hotel" in a later part is the one of an earlier part.
   for (const [i, p] of parts.entries()) {
     const known = new Set(parts.slice(0, i).flatMap(nouns).map((n) => n.replace(/s$/, '')));
-    for (const [, a, b = ''] of p.toLowerCase().matchAll(/\bthe ([\p{L}]+)(?: ([\p{L}]+))?/gu)) if (!/^(?:second|third|fourth|fifth|other|next)$/.test(a) && (known.has(a.replace(/s$/, '')) || known.has(b.replace(/s$/, '')))) return []; // "the second order" is another one
+    for (const [, a, b = ''] of p.toLowerCase().matchAll(/\bthe ([\p{L}]+)(?: ([\p{L}]+))?/gu)) if (known.has(a.replace(/s$/, '')) || known.has(b.replace(/s$/, ''))) return [];
   }
   return parts.map((p, i) => ({ n: i + 1, kind: kindOf(p), title: '', text: p.charAt(0).toUpperCase() + p.slice(1), after: [] }));
 }

@@ -205,7 +205,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     check('it took no more replies than needed', calls <= 6, calls);
     const show = Object.fromEntries(parts.crew.past.map((p) => [p.title, p.show]));
     check('what they brought is there to be looked at: the boxes of the forms and the files with their old names', Object.values(show).filter((x) => x?.type === 'form').length >= 2 && Object.values(show).some((x) => x?.type === 'files' && x.count === 12 && /^IMG_/.test(x.files[0].was)), Object.entries(show).map(([t, x]) => `${t}: ${x?.type} ${x?.fields.map((f) => `${f.name}=${f.value}`)} ${x?.count}`).join(' | '));
-    check('and they were told in one go', captions.filter((c) => /is kept|are renamed|in Notepad/.test(c)).length === 1, captions.slice(-4).join(' | '));
+    check('and they were told in one go', captions.filter((c) => /^All 4 are done|is kept|are renamed|in Notepad/.test(c)).length === 1, captions.slice(-4).join(' | '));
     check('several of them went on at once', most >= 3, most);
     const sum = parts.crew.past.reduce((n, p) => n + p.ms, 0);
     check('together they took much less time than one after the other', took < sum * 0.75, `${took} ms instead of ${sum} ms`);

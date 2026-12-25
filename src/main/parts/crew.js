@@ -292,11 +292,12 @@ module.exports = (ctx) => {
 
   /** Results stay from one day to the next, on this PC only. */
   let writing = Promise.resolve();
-  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past }))).catch((e) => console.error('Workshop:', e.message)));
+  const recent = (p) => Date.now() - p.over < (settings.get('keepUndo') ?? 7) * 86400e3; // as long as the history, and with 0 days not at all
+  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent) }))).catch((e) => console.error('Workshop:', e.message)));
   try {
     const kept = JSON.parse(fs.readFileSync(file, 'utf8')).past;
     // The numbers of jobs begin anew each time, so those from before get names of their own.
-    if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));
+    if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind && recent(p)).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));
   } catch {}
 
   /** What the bar shows when jobs are done: the heart of each. */
