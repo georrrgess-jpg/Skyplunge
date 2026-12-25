@@ -138,13 +138,19 @@ const HERE = {
   science: { compound: 'atom', solution: 'flask', bond: 'atom', base: 'flask', culture: 'bacteria', pump: 'pump', power: 'plug', hour: 'clock', gas: 'gas' },
   sea: { bed: 'waves', current: 'waves', school: 'fish', pull: 'magnet', bulge: 'water', tide: 'waves' },
 };
+// Verbs that share their letters with a thing: nobody presses a newspaper.
+const DOING = [
+  [/\b(?:press(?:es|ed|ing)?|hit) (?:the )?(?:enter|return|space|start|ok|send|play|stop|esc\w*|ctrl|alt|shift|a |any |button|key|\w+ (?:key|button))/i, 'thumb'],
+  [/\b(?:it|they|both|all|sides?|numbers?|totals?|answers?|results?|passwords?|codes?|details|fingerprints?) (?:do |does )?match(?:es)?\b/i, 'check'],
+  [/\b(?:pages?|sites?|images?|apps?|files?|games?|screens?|content|styles?) (?:\w+ (?:to )?)?(?:loads?|loading|appears?)\b/i, 'browser'],
+];
 const seen = new Map();
 /** The picture that suits a label, or null: the longest phrase it holds, and of equals the last, "customer database". */
 function guessPic(label, world = 'neutral') {
   const id = `${world}|${label}`;
   if (seen.has(id)) return seen.get(id);
-  const all = plain(label).split(' ').filter(Boolean), here = HERE[world];
-  let best = null;
+  const all = plain(label).split(' ').filter(Boolean), here = HERE[world], doing = DOING.find(([re]) => re.test(label));
+  let best = doing ? doing[1] : null;
   const strong = all.filter((w) => !SMALL.has(w)).length;
   for (let n = Math.min(longest, all.length); n >= 1 && !best; n--) {
     if (n === 1 && strong > 5) break; // one word of a whole sentence proves little

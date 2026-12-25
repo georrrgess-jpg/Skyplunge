@@ -5,12 +5,12 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const FONT = path.join(__dirname, '..', 'assets', 'nunito.woff2');
+const FONT = path.join(__dirname, '..', 'assets', 'onest.woff2');
 const OUT = path.join(__dirname, '..', 'src', 'main', 'drawing', 'metrics.js');
-const WEIGHTS = [500, 700, 900];
+const WEIGHTS = [450, 600, 800];
 
 const measure = async (data, weights) => {
-  const face = new FontFace('Measured', `url(data:font/woff2;base64,${data})`, { weight: '200 1000' });
+  const face = new FontFace('Measured', `url(data:font/woff2;base64,${data})`, { weight: '100 900' });
   document.fonts.add(await face.load());
   const ctx = document.createElement('canvas').getContext('2d');
   const width = (c, weight, other) => {
@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   await win.loadURL('about:blank');
   const { chars, widths } = await win.webContents.executeJavaScript(`(${measure})(${JSON.stringify(fs.readFileSync(FONT).toString('base64'))}, ${JSON.stringify(WEIGHTS)})`);
   const rows = Object.entries(widths).map(([w, list]) => `  ${w}: '${list.join(' ')}',`).join('\n');
-  fs.writeFileSync(OUT, `'use strict';\n// Made by scripts/make-metrics.js: how wide each letter of Nunito is, in thousandths of its size.\nmodule.exports = {\n  chars: ${JSON.stringify(chars)},\n${rows}\n};\n`);
+  fs.writeFileSync(OUT, `'use strict';\n// Made by scripts/make-metrics.js: how wide each letter of Onest is, in thousandths of its size.\nmodule.exports = {\n  chars: ${JSON.stringify(chars)},\n${rows}\n};\n`);
   console.log(`${[...chars].length} letters`);
   app.exit(0);
 });

@@ -85,3 +85,13 @@ test('all of it can still be looked at, and quickly', () => {
     assert.ok(svg.length < 4e6, `${wish}: ${svg.length}`);
   }
 });
+
+test('what stands before mountains or a town stands on ground, not in the sky', () => {
+  const svg = (script) => paint(script, { seed: 'a' }).svg;
+  assert.equal(svg('sky sunset | mountains 60 | castle 30 82 50'), svg('sky sunset | mountains 60 | ground 59.4 | castle 30 82 50'));
+  assert.equal(svg('sky dusk | mountains 55 | snow 60 | fox 50 86 34'), svg('sky dusk | mountains 55 | ground 54.4 #f4f8fd | snow 60 | fox 50 86 34'), 'where it snows the ground is white');
+  assert.equal(svg('sky night | city 74 | car 40 90 14'), svg('sky night | city 74 | ground 73.4 #8b91a1 | car 40 90 14'));
+  // A bird in the air needs none, and who names the land gets that land.
+  assert.notEqual(svg('sky day | mountains 60 | bird 30 30 10'), svg('sky day | mountains 60 | ground 59.4 | bird 30 30 10'));
+  assert.notEqual(svg('sky day | mountains 60 | sea 62 | boat 40 80 14'), svg('sky day | mountains 60 | ground 59.4 | sea 62 | boat 40 80 14'));
+});

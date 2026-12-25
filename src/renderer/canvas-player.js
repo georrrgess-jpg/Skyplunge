@@ -4,6 +4,7 @@
 const SIGNS = {
   back: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', play: 'M8.5 5.8v12.4l10-6.2z', pause: 'M9 6v12M15 6v12', again: 'M5 12a7 7 0 1 0 2.4-5.3M5 4.5v4h4',
 };
+const LEAD = 8; // letters, about half a second: so long an entrance takes
 const NS = 'http://www.w3.org/2000/svg';
 function sign(name) {
   const svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
@@ -25,9 +26,9 @@ function key(name, label, fn, set = {}) {
 }
 
 export class Player {
-  /** @param root an empty element  @param act(name, i) a button was pressed  @param light(ids) shows what is spoken of  @param calm() no motion wanted */
-  constructor({ root, act, light, calm = () => false }) {
-    Object.assign(this, { act, light, calm });
+  /** @param root an empty element  @param act(name, i) a button was pressed  @param light(ids) shows what is spoken of  @param reach(letter) the words have come so far  @param calm() no motion wanted */
+  constructor({ root, act, light, reach = () => {}, calm = () => false }) {
+    Object.assign(this, { act, light, reach, calm });
     this.now = null;
     this.said = make('p', { className: 'said' });
     this.said.setAttribute('aria-live', 'off'); // it is spoken already
@@ -109,6 +110,8 @@ export class Player {
     if (next && here && this.said.scrollHeight > this.said.clientHeight + 4) this.said.scrollTop = Math.max(0, here.offsetTop - this.said.clientHeight / 2);
     const bead = this.beads.children[s.i]?.firstChild;
     if (bead) bead.style.scale = `${s.over ? 1 : k} 1`;
+    // What is still to come has its entrance as its name is spoken. Who stops or goes on by hand sees all of it.
+    this.reach(s.playing && k < 1 ? (s.hold ? 0 : letter + LEAD) : Infinity);
     // A part lights up a little before its name is heard, and stays so until the next one. While it
     // is stopped they look for themselves, or pull a handle: then nothing is faint.
     const about = !s.playing || k <= 0 || k >= 1 ? null : s.marks?.findLast((m) => letter + 5 >= m.from);

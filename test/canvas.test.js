@@ -346,3 +346,21 @@ test('from the first moment to the last a picture keeps its place, and no white 
     heard['canvas:close']();
   }
 });
+
+test('a long or tall diagram takes the room it needs to be read, a small one leaves room beside it', async () => {
+  const { scaleFor } = await import('../src/renderer/canvas-scene.js');
+  const laptop = { w: 1280, h: 720, free: 1280, top: 60 }, around = { w: 28, h: 64 }, fit = (w, h, o) => scaleFor({ w, h }, laptop, around, { diagram: true, ...o });
+  assert.ok(fit(1489, 381) > 0.75, 'a wide flowchart had half its size here');
+  assert.ok(fit(757, 802) > 0.7);
+  for (const [w, h] of [[1489, 381], [757, 802], [513, 1200]]) assert.ok(w * fit(w, h) + 28 <= 1240 && h * fit(w, h) + 64 <= 640, `${w}x${h} stays on the screen`);
+  assert.ok(600 * fit(600, 400) + 28 <= 1280 * 0.62);
+  assert.ok(1489 * fit(1489, 381, { diagram: false }) + 28 <= 1280 * 0.62 + 1, 'a picture stays as it was');
+});
+
+test('a title stands once: in the drawing, or in the head of the board where the drawing has none', async () => {
+  const { headOf } = await import('../src/renderer/canvas-scene.js'), { render } = require('../src/main/drawing');
+  const { scene } = render('bar Sales by region', ['North: 10', 'South: 20'], {});
+  assert.deepEqual(headOf({ kind: 'diagram', title: 'Sales by region', scene }), { kind: true, words: 'Diagram' });
+  assert.deepEqual(headOf({ kind: 'picture', title: 'A red fox', image: 'x' }), { kind: false, words: 'A red fox' });
+  assert.deepEqual(headOf({ kind: 'diagram', title: 'Plan', svg: '<svg/>' }), { kind: false, words: 'Plan' });
+});

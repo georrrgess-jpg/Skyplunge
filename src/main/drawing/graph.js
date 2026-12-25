@@ -8,6 +8,8 @@ const { arrow, lift, route, rect, path, text, words, wrap, widthOf } = require('
 
 const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
 
+const CODE = /[<>!=]=|\+\+|\+=|\w\(\)|\b[a-z]\w*\s?=\s?\S|\b[a-z]\s?[<>]\s?\d/;
+
 /** How large a box must be for its words, and where they go in it. */
 function measure(n, { net, tight }) {
   if (n.shape === 'choice') {
@@ -16,8 +18,8 @@ function measure(n, { net, tight }) {
   }
   // A box becomes wider than usual before a long word is cut in two.
   const max = tight ? 128 : net ? 140 : 168, grow = tight ? 190 : net ? 220 : 250;
-  const label = wrap(n.label, { max, grow, size: 15, weight: n.shape === 'end' ? 800 : 750, lines: 6 });
-  const sub = n.sub ? wrap(n.sub, { max: Math.max(max, label.w), grow, size: 12.5, weight: 600, lines: 4 }) : null;
+  const label = wrap(n.label, { max, grow, size: 15, weight: n.shape === 'end' ? 680 : 640, lines: 6 });
+  const sub = n.sub ? wrap(n.sub, { max: Math.max(max, label.w), grow, size: 12.5, weight: 520, lines: 4 }) : null;
   const w = Math.max(label.w, sub?.w || 0), h = label.h + (sub ? sub.h + 3 : 0);
   const lead = n.icon ? 50 : 0;
   return { label, sub, lead, w: Math.max(net ? 104 : 92, w + lead + (n.shape === 'end' ? 44 : 34)), h: Math.max(n.icon ? 58 : net ? 52 : 44, h + 24), textH: h };
@@ -99,7 +101,7 @@ function spotFor(g, b, best, w) {
 const RATIO = 1.45; // a pleasant shape for the whole
 const oddity = (w, h) => Math.abs(Math.log(Math.max(w, 60) / Math.max(h, 60) / RATIO));
 /** How much smaller than it is drawn it must become to fit on the board of an ordinary screen: 0 for not at all. */
-const lost = (w, h) => Math.max(0, Math.log(Math.max((w + 68) / 1050, (h + 120) / 600)));
+const lost = (w, h) => Math.max(0, Math.log(Math.max((w + 68) / 1250, (h + 120) / 680)));
 
 function place(nodes, edges, groups, theme, right) {
   // Pieces without a line between them are laid out one by one and then set side by side.
@@ -111,7 +113,7 @@ function place(nodes, edges, groups, theme, right) {
   }
   const parts = pieces(V, linked).map((set) => {
     const ids = new Set(set.map((v) => v.id));
-    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: e.room || Math.min(widthOf(e.label, 13, 750), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 800) + 8, h: 24 })), right, gap: right ? 24 : 34 });
+    return layered({ nodes: set, edges: edges.filter((e) => ids.has(e.a)).map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.label ? { label: { w: e.room || Math.min(widthOf(e.label, 13, 640), 150) + 12, h: e.block.h + 8 } } : {}) })), groups: groups.filter((g) => set.some((v) => v.group === g.id)).map((g) => ({ id: g.id, w: widthOf(g.label, 13.5, 680) + 8, h: 24 })), right, gap: right ? 24 : 34 });
   });
   if (parts.length === 1) return parts[0];
   // Rows of pieces, about as wide as the whole should be.
@@ -142,18 +144,24 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   const hueOf = new Map(groups.map((g, i) => [g.id, g.color ?? i]));
   // While lines still arrive nobody knows which boxes will be the ends.
   const flows = !net && !growing && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
+  // What runs out in many places is no process with an end, but a thing with parts: none of them is more than the others.
+  const spread = nodes.filter((n) => !count(n.id, 'a')).length > 3;
   // Where everything has an arrow leading to it, it starts with the first box.
   const first = nodes.every((n) => count(n.id, 'b')) ? nodes[0] : null;
+  // In the steps of a program "Print" is no printer, and a picture beside "i = i + 1" says nothing.
+  const coded = nodes.filter((n) => CODE.test(n.label)).length >= 2;
   for (const n of nodes) {
-    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
+    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && !spread && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
     // Up to a dozen things are easier to tell apart by a picture; more of them need the room for words.
-    if (!n.icon && n.shape !== 'choice' && (net || nodes.length <= 12)) n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null;
+    if (!n.icon && !coded && n.shape !== 'choice' && (net || nodes.length <= 12)) (n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null), (n.guessed = true);
     n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);
   }
-  if (net && nodes.some((n) => n.icon)) nodes.forEach((n) => (n.icon ||= 'box'));
+  // Pictures for a few of them only, as with the names of people, would leave parcels beside the others.
+  if (net && nodes.filter((n) => n.icon).length * 2 >= nodes.length) nodes.forEach((n) => (n.icon ||= 'box'));
+  else if (net) nodes.forEach((n) => n.guessed && (n.icon = null));
   const tight = nodes.length > 18;
   nodes.forEach((n) => (n.m = measure(n, { net, tight })));
-  edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 750, lines: 2 })));
+  edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 640, lines: 2 })));
 
   // Both directions are tried, and the one that suits the board better wins. While it is being written it keeps its first one.
   const chain = groups.length || growing ? null : chainOf(nodes, edges);
@@ -170,7 +178,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
     const b = best.groups.get(g.id);
     if (!b) continue;
     const hue = hueOf.get(g.id);
-    scene.item(`g:${g.id}`, { x: b.x, y: b.y }, [rect(0, 0, b.w, b.h, 18, { fill: t.tint(hue, t.dark ? 0.38 : 0.42), stroke: t.tint(hue, t.dark ? 1.5 : 2), sw: 1.3 }), text(g.label, spotFor(g, b, best, widthOf(g.label, 13.5, 800)), 21, 13.5, { a: 'start', b: 800, fill: t.word(hue) })]);
+    scene.item(`g:${g.id}`, { x: b.x, y: b.y }, [rect(0, 0, b.w, b.h, 18, { fill: t.tint(hue, t.dark ? 0.38 : 0.42), stroke: t.tint(hue, t.dark ? 1.5 : 2), sw: 1.3 }), text(g.label, spotFor(g, b, best, widthOf(g.label, 13.5, 680)), 21, 13.5, { a: 'start', b: 680, fill: t.word(hue) })]);
   }
   const depth = byDepth(nodes, edges), late = [];
   const things = [...nodes.map((n) => ({ at: depth.get(n.id), n })), ...edges.map((e) => ({ at: Math.min(depth.get(e.a), depth.get(e.b)) + 0.5, e }))].sort((a, b) => a.at - b.at);
@@ -183,7 +191,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
     const line = best.edges.get(e.id);
     if (!line) continue;
     late.push(() => {
-      scene.item(`e:${e.id}`, { enter: 'draw' }, arrow(line.points, t.edge, { dash: e.dash ? '2 6' : undefined, from: e.both }));
+      scene.item(`e:${e.id}`, { enter: 'draw' }, arrow(line.points, t.edge, { dash: e.dash ? '2 6' : undefined, from: e.both, to: !e.plain }));
       if (!e.plain) scene.moves(`e:${e.id}`, route(line.points), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
       if (!line.label) return;
       const w = e.block.w + 14, h = e.block.h + 5;

@@ -15,7 +15,7 @@ function shelfPhrase(text) {
   return title && !/^(?:white|black|bulletin|message|notice|dash|key|clip|jira|trello|kanban|bob'?s?|score|leader|current|job)$/.test(title) ? { title } : null;
 }
 
-const KINDS = '(bar|line|pie|donut|area|column|scatter)';
+const KINDS = '(bar|line|pie|donut|area|column|scatter|waterfall)';
 /** "Make a chart of what I copied" @returns { kind, sure } or null; the sheet in front is the model's to copy */
 function chartPhrase(text) {
   const t = plain(text), copied = "(?:what(?:'s| is) (?:on|in) (?:the|my) clipboard|(?:the |my )?clipboard|what i(?:'ve| have)?(?: just)? copied|the (?:cells|table|data|numbers|rows) i(?:'ve| have)?(?: just)? copied|(?:the |my )?copied (?:cells|table|data|numbers|rows))";

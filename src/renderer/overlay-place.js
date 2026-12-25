@@ -47,7 +47,12 @@ export function cardBeside(r, c, room) {
   const order = r.h > r.w * 1.6 && r.h > c.h ? ['right', 'left', 'below', 'above'] : ['below', 'above', 'right', 'left'];
   const side = order.find((s) => ways[s]);
   if (side) return ways[side];
-  return { x, y: clamp(r.y + r.h - c.h - EDGE, EDGE, room.h - c.h - EDGE), side: 'in', beak: 0 };
+  // No side has room for all of it: where it hides the least of what is lit, and that at its rim rather than in its middle.
+  const spots = [room.w - c.w - EDGE, EDGE, x].flatMap((l) => [room.h - c.h - EDGE, BAR, y].map((t) => ({ x: l, y: clear(t, l) }))).filter((s) => s.y + c.h <= room.h - EDGE || s.y === BAR);
+  const hides = (s) => Math.max(0, Math.min(s.x + c.w, r.x + r.w) - Math.max(s.x, r.x)) * Math.max(0, Math.min(s.y + c.h, r.y + r.h) - Math.max(s.y, r.y));
+  const near = (s) => Math.hypot(s.x + c.w / 2 - midX, s.y + c.h / 2 - midY);
+  const best = spots.map((s) => ({ s, bad: hides(s) - near(s) })).sort((p, q) => p.bad - q.bad)[0].s;
+  return { ...best, side: 'in', beak: 0 };
 }
 
 /** The pointer goes like a hand: in a soft bow, not along a ruler. @returns points from the start to the end */

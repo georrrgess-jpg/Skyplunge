@@ -23,7 +23,7 @@ export function when(at, now = Date.now()) {
 
 /** @param font the typeface in base64, as a picture cannot use that of the page  @param list [{ id, title, at, svg }]  @param act(name, id) 'open', 'forget' or 'clear' */
 export function openShelf(root, { list, font }, act) {
-  const face = `<style>@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:200 1000}</style>`;
+  const face = `<style>@font-face{font-family:Onest;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:100 900}</style>`;
   const urls = [];
   const clear = make('button', { type: 'button', textContent: 'Forget all', hidden: !list.length });
   let sure = null;
@@ -33,7 +33,7 @@ export function openShelf(root, { list, font }, act) {
     sure = setTimeout(() => ((sure = null), (clear.textContent = 'Forget all')), 4000);
   });
   const items = list.map((b) => {
-    const img = new Image(), url = URL.createObjectURL(new Blob([b.svg.replace(/(<svg\b[^>]*>)/, `$1${face}`)], { type: 'image/svg+xml' }));
+    const img = new Image(), url = URL.createObjectURL(new Blob([b.svg.replaceAll('Nunito', 'Onest').replace(/(<svg\b[^>]*>)/, `$1${face}`)], { type: 'image/svg+xml' }));
     urls.push(url);
     img.src = url;
     img.alt = '';
