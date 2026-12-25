@@ -409,6 +409,14 @@ test('the shelf of copied things: each once, never what is private or Bob’s ow
   await copy('while Bob has it');
   clip.saved = null;
   assert.deepEqual(shelf.items.map((i) => i.text), ['one', 'two']);
+  // A password that is copied just while the shelf looks at what was there before.
+  now.text = 'before', now.n++;
+  clip.isSecret = async () => (now.text = 'hunter3', now.n++, false);
+  await shelf.look();
+  clip.isSecret = async () => now.text === 'hunter3';
+  await shelf.look();
+  assert.deepEqual(shelf.items.map((i) => i.text), ['one', 'two']);
+  clip.isSecret = async () => now.secret;
   for (let i = 0; i < 40; i++) await copy(`text ${i}`);
   assert.equal(shelf.items.length, 20);
   assert.deepEqual(['https://a.org/x', '#3fd3f2', 'ana@example.org', 'see https://a.org'].map(sortOf), ['link', 'colour', 'mail', 'text']);

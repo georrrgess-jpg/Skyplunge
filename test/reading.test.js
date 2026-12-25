@@ -4,7 +4,10 @@
 // with it is measured by reading-bench.js here and by windows-reading.js on Windows.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
 const { PICTURES, perfect, flat, score } = require('./reading-pictures');
 const { page, reader } = require('./pretend-scan');
 const { layout } = require('../src/main/ocr/layout');

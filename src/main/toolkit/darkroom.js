@@ -27,7 +27,7 @@ class Darkroom {
       this.end('it is too large for the memory of this PC');
     });
     return (this.loaded = new Promise((resolve, reject) => {
-      const late = setTimeout(() => (this.end('failed'), reject(new Error('the page for pictures did not start'))), 20e3);
+      const late = setTimeout(() => (this.win === win && this.end('failed'), reject(new Error('the page for pictures did not start'))), 20e3);
       this.ready = () => (clearTimeout(late), resolve());
     }));
   }

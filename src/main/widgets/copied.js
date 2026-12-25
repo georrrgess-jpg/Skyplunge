@@ -44,7 +44,7 @@ class Copied {
     try {
       if (await this.clip?.isSecret?.()) return void (this.last = n);
       const text = String((await this.clipboard.readText()) || '');
-      if (this.clip?.saved) return;
+      if (this.clip?.saved || (n !== null && this.number() !== n)) return; // copied anew in the meantime, and that may be a password
       this.last = n;
       if (text.trim()) {
         if (text === this.words || text === this.clip?.mine) return;

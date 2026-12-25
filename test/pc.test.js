@@ -171,6 +171,7 @@ test('too loud, a bit quieter, how loud, and all that was muted at once', async 
 test('what is in this PC, in plain names', async (t) => {
   const b = await withPc(t), { tidySpecs } = require('../src/main/pc/hardware');
   assert.equal(await b.tell("what are my PC's specs?"), 'This is a Zephyrus G14: Windows 11 Home 24H2, Intel Core i7-13620H, NVIDIA GeForce RTX 4060, 16 GB of memory and 2.5 TB of disk space.');
+  assert.equal(await b.tell("what's inside my PC?"), await b.tell('what are my specs'));
   assert.equal(await b.tell('which graphics card do I have?'), 'It’s an NVIDIA GeForce RTX 4060.');
   assert.equal(await b.tell('what version of Windows do I have'), 'This is Windows 11 Home 24H2.');
   const s = tidySpecs({ graphics: ['Microsoft Basic Display Adapter', 'Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 4060'], maker: ['To Be Filled By O.E.M.'], model: ['System Product Name'], windows: 'Windows 10 Pro', processor: 'AMD Ryzen 7 5800X 8-Core Processor            ' });

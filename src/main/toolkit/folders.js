@@ -70,7 +70,8 @@ async function twins(roots, { stopped = () => false, report = () => {}, least = 
     const id = s.ino ? `${s.dev}:${s.ino}` : file;
     if (same.has(id)) return; // two names of one file take the room once
     same.add(id);
-    sizes.set(s.size, [...(sizes.get(s.size) || []), { file, size: s.size, time: s.birthtimeMs || s.mtimeMs }]);
+    if (!sizes.has(s.size)) sizes.set(s.size, []);
+    sizes.get(s.size).push({ file, size: s.size, time: s.birthtimeMs || s.mtimeMs }); // thousands can be of one size
   }, { stopped, report: (n) => report('looking', n) });
   let maybe = [...sizes.values()].filter((g) => g.length > 1);
   const split = async (list, bytes, what) => {
@@ -81,7 +82,8 @@ async function twins(roots, { stopped = () => false, report = () => {}, least = 
       const by = new Map();
       for (const f of g) {
         const h = f.size <= 65536 && !bytes && f.h ? f.h : await hash(f.file, bytes).catch(() => null);
-        if (h) by.set(h, [...(by.get(h) || []), { ...f, h }]);
+        if (h && !by.has(h)) by.set(h, []);
+        if (h) by.get(h).push({ ...f, h });
       }
       out.push(...[...by.values()].filter((x) => x.length > 1));
       report(what, ++n / list.length);
