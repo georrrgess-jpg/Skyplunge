@@ -14,6 +14,13 @@ const FILE = 'Bob-Setup.exe', TEMP = 'bob-update-';
 const DAY = 864e5, HOUR = 3600e3, SOON = 90e3, AGAIN = 60e3;
 const MOST = 600 << 20; // no installer of his is ever that large
 
+// What one may ask him about himself. "Check for updates" alone may as well mean Windows, and goes on to the model.
+const YOU = '(?:you|yourself|bob)';
+const VERSION = new RegExp(`^(?:(?:what|which) version (?:of ${YOU} )?(?:are you|do i have|is this|am i on)(?: of ${YOU})?|what's your version)$`);
+const NEWER = new RegExp(`^(?:(?:are|is) ${YOU} up to date|(?:is|are) there (?:an?|any)(?: newer?)? (?:updates?|versions?) (?:of|for) ${YOU}|(?:check|look)(?: if there(?:'s| is| are))? (?:for )?(?:(?:an?|any) )?(?:newer? )?(?:updates?|versions?) (?:of|for) ${YOU}|update (?:yourself|bob))$`);
+const WHATS_NEW = /^(?:what's|what is|show me what's) new (?:with you|in bob|in (?:this|the new|the latest|your(?: new| latest| last)?) (?:version|update))$/;
+const PRIVACY = /^(?:what (?:do you send|are you sending|gets sent|goes) to openai|what stays on (?:this|my) (?:pc|computer)|(?:open|show me) (?:your|the) privacy(?: page)?)$/;
+
 const trouble = (text) => Object.assign(new Error(text), { plain: true });
 const numbers = (v) => (/^v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/.exec(String(v || '').trim()) || []).slice(1).map(Number);
 /** Is version a later than b? Anything that is not three numbers is later than nothing. */
@@ -215,6 +222,26 @@ module.exports = (ctx, more = {}) => {
     const v = updates.view();
     return v.newer && !v.told ? { kind: 'newer', version: v.newer.version, doing: v.doing, part: v.part, trouble: v.trouble } : v.fresh ? { kind: 'fresh', version: v.version } : null;
   };
+
+  const tell = (run) => ({ care: 'soon', run });
+  const look = (page) => tell(async () => (home.open(page), { answer: page === 'news' ? 'Here is what is new.' : 'Here is what stays on this PC, and what goes out.' }));
+  talk?.use?.({
+    order: 31,
+    match(text, { wasAsked } = {}) {
+      if (wasAsked) return null;
+      const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so|please)[ ,]+)*(?:bob[ ,]+)?(?:(?:can|could) you )?/, '').replace(/,? (?:bob|please)$/, '').trim();
+      if (WHATS_NEW.test(t)) return look('news');
+      if (PRIVACY.test(t)) return look('privacy');
+      if (VERSION.test(t)) return tell(async () => ({ answer: `I’m Bob ${updates.version}.${updates.newer ? ` There is a newer one, ${updates.newer.version}. You find it under What’s new.` : ''}` }));
+      if (!NEWER.test(t)) return null;
+      return tell(async () => {
+        await updates.look().catch(() => {});
+        const { newer, saved } = updates;
+        if (newer) return home.open('news'), { answer: `Yes, Bob ${newer.version} is there. Press “Update now” when it suits you. It takes about a minute.` };
+        return { answer: updates.now() - saved.at < HOUR ? `I’m Bob ${updates.version}, and that is the newest there is.` : `I’m Bob ${updates.version}. I couldn’t reach GitHub just now to see whether there is a newer one.` };
+      });
+    },
+  });
   return { updates, view, news, quietly };
 };
 

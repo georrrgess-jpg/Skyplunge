@@ -29,7 +29,7 @@ function bob(t, { api = () => answer(release()), file = () => ({ ok: true, statu
   o.agent = agent;
   o.part = part({
     app: { getPath: (n) => (n === 'temp' ? temp : base), getVersion: () => version, isPackaged: false, quit: () => o.left++ },
-    settings: { get: (k) => o.settings[k] }, home: { page: (n, h) => (o.pages[n] = h), tell: (n) => o.told.push(n) }, shell: { openExternal: (u) => o.opened.push(u) }, agent, talk: { jobs: { asides: [] } },
+    settings: { get: (k) => o.settings[k] }, home: { page: (n, h) => (o.pages[n] = h), tell: (n) => o.told.push(n), open: (n) => o.opened.push(n) }, shell: { openExternal: (u) => o.opened.push(u) }, agent, talk: { jobs: { asides: [] }, use: (x) => (o.skill = x) },
   }, {
     fetch: async (url, options) => (o.asked.push({ url, options }), url === ASK ? api(o) : file(o, options)),
     launch: async (exe) => void o.started.push({ exe, bytes: fs.readFileSync(exe) }),
@@ -174,4 +174,25 @@ test('in the middle of a job he finishes that first', async (t) => {
   o.agent.running = false;
   await o.news.install();
   assert.strictEqual(o.started.length, 1);
+});
+
+test('the answer GitHub really gives for this project is understood', () => {
+  // As it came for version 3.7.0, but for what is not looked at
+  const r = reading({ tag_name: 'v3.7.0', draft: false, prerelease: false, published_at: '2026-12-25T06:26:51Z', html_url: 'https://github.com/georrrgess-jpg/Skyplunge/releases/tag/v3.7.0', assets: [{ name: 'Bob-Setup.exe', size: 133166091, digest: 'sha256:ce7a3f9afc35d34e9276051f18b2fed80e7db9ad876c611d6ca18e132561a638', browser_download_url: 'https://github.com/georrrgess-jpg/Skyplunge/releases/download/v3.7.0/Bob-Setup.exe' }] });
+  assert.deepStrictEqual([r.version, r.file.size, r.file.sha.length], ['3.7.0', 133166091, 64]);
+});
+
+test('asked about himself he answers without the model, and Windows’ own updates are not his', async (t) => {
+  const o = bob(t), say = async (x) => (await o.skill.match(x, {})?.run())?.answer;
+  assert.match(await say('Hey Bob, what version are you?'), /^I’m Bob 3\.9\.0\.$/);
+  assert.match(await say('Is there an update for you?'), /^Yes, Bob 9\.1\.0 is there/);
+  assert.deepStrictEqual([o.opened, o.started], [['news'], []], 'it is shown, and starts only on a press');
+  assert.match(await say('Are you up to date?'), /9\.1\.0/);
+  await say('What’s new in this version?');
+  await say('What do you send to OpenAI?');
+  assert.deepStrictEqual(o.opened.slice(-2), ['news', 'privacy']);
+  for (const x of ['Check for updates', 'Update my report', 'Is there an update on the flight?', 'What’s new?', 'Update Windows']) assert.strictEqual(o.skill.match(x, {}), null, x);
+  assert.strictEqual(o.skill.match('Are you up to date?', { wasAsked: true }), null);
+  const off = bob(t, { api: () => { throw new Error('offline'); } });
+  assert.match((await off.skill.match('are you up to date', {}).run()).answer, /couldn’t reach GitHub/);
 });
