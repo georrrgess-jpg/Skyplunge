@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { PROGRAMS, GUIDES, MECHANICS, advice, appOf, mentioned, recipes, extras } = require('../src/main/guides');
 const { SETTINGS, FOLDERS, WEB, settings } = require('../src/main/know/ways');
 const { measure, cases, unseen, reworded, tokens } = require('./know-bench');
-const { SAME, OWN } = require('../src/main/know/said');
+const { SAME, OWN, known } = require('../src/main/know/said');
 const { isPlace } = require('../src/main/places');
 const { toUrl } = require('../src/main/apps');
 const pages = require('./know/settings-pages');
@@ -97,6 +97,8 @@ test('said another way, it is still the same request', () => {
   says('Essay - Google Docs - Google Chrome', 'chrome', 'what did this look like yesterday', /ctrl\+alt\+shift\+h/);
   says('Inbox - me@x.com - Gmail - Google Chrome', 'chrome', 'get me off the mailing lists I never read', /Manage subscriptions/);
   for (const [text, page] of [['my screen hurts my eyes at night', 'nightlight'], ['connect my headphones', 'bluetooth'], ['I hear nothing', 'sound'], ['the letters are too small', 'display'], ['open links in Firefox from now on', 'defaultapps'], ['keep the laptop awake while it downloads', 'powersleep'], ['my mouse is too fast', 'mousetouchpad'], ['it takes ages to boot up', 'startupapps']]) says('Program Manager', 'explorer', text, new RegExp(`ms-settings:${page}`));
+  says('general - Slack', 'slack', 'let the team know on Monday morning', /Sending later/);
+  assert.doesNotMatch(known('tell Anna that the meeting is at five'), /later/);
   for (const [re, words] of [...SAME, ...OWN]) assert.ok(re instanceof RegExp && words.length > 3);
   // In a program these words are about what is in it.
   assert.doesNotMatch(told({ title: 'Essay.docx - Word', exe: 'winword' }, 'the letters are too small'), /ms-settings/);

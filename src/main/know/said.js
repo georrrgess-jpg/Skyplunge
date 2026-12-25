@@ -39,7 +39,7 @@ const SAME = [
   // mail and chats
   [/\btake (?:it |that |this )?back (?:the |that |my )?(?:e?-?mail|message)?|\b(?:sent|send) (?:it|that|this) (?:too early|to the wrong)|\bdidn[’']?t mean to send\b/i, 'recall unsend undo'],
   [/\b(?:stop|end|no more) .*\b(?:ads|adverts|offers|promotions|mails|emails|newsletters)\b|\bmailing lists?\b|\bget me off\b|\bnever read\b|\bsign(?:ed)? (?:me )?off\b/i, 'unsubscribe newsletters'],
-  [new RegExp(`\\b(?:send|tell|let|write|message|mail|post)\\b.*\\b${TIME}`, 'i'), 'later'],
+  [new RegExp(`^(?!.*\\b(?:is|are|will|we|i[’']?m|i am|he[’']s|she[’']s|it[’']s|that (?:i|you|he|she|it|they|the|my|our|this))\\b).*\\b(?:send|tell|let|write|message|mail|post)\\b.*\\b${TIME}`, 'i'), 'later'], // not "tell Anna that it is at five"
   [/\bset up a (?:call|video call)|\barrange (?:a|to)|\bget together\b|\bi need a (?:call|meeting)\b|\bput .* in (?:my|the) (?:diary|calendar)\b/i, 'meeting'],
   [/\bthrow (?:away|out)\b|\bget rid of (?:all|every|the old)|\btrash\b|\bempty (?:my|the)\b/i, 'delete all emails'],
   [/\bi[’'](?:m| am) (?:off|on leave|travelling|traveling|not there|not in)\b|\bi am (?:off|on leave|travelling|traveling|not there|not in)\b/i, 'out of office'],
