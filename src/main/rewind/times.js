@@ -34,15 +34,18 @@ function past(text, now = Date.now()) {
     const n = (Number(m[1]) || NUMBERS[m[1].toLowerCase()]) + (m[3] ? 0.5 : 0), unit = (m[2] || m[4] || /hour|week/.exec(m[1])[0]).toLowerCase(), said = m[0].trim(), loose = /couple|few|several| or /i.test(m[1]);
     if (unit === 'day' || unit === 'week' || unit === 'month') {
       const b = Math.round(n * { day: 1, week: 7, month: 30.4 }[unit]), wide = { day: loose ? 1 : 0, week: loose ? 8 : 3, month: 12 }[unit];
-      return done(day(now, b + wide), day(now, Math.max(0, b - wide) - 1), said);
+      // "Two days ago in the evening": that one day, and its part or hour is still to be heard.
+      if (unit !== 'day' || wide || !b) return done(day(now, b + wide), day(now, Math.max(0, b - wide) - 1), said);
+      [back, label] = [b, said];
+    } else {
+      const ms = n * (unit === 'hour' ? HOUR : MINUTE), slack = Math.max(10 * MINUTE, ms * 0.35);
+      at = now - ms;
+      return done(at - slack, Math.min(now, at + slack), said);
     }
-    const ms = n * (unit === 'hour' ? HOUR : MINUTE), slack = Math.max(10 * MINUTE, ms * 0.35);
-    at = now - ms;
-    return done(at - slack, Math.min(now, at + slack), said);
   }
   if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (?:(${NUMBER}) )?(minute|hour)s?\\b`))) return done(now - (Number(m[1]) || NUMBERS[m[1]?.toLowerCase()] || 1) * (m[2].toLowerCase() === 'hour' ? HOUR : MINUTE), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
   // "Tuesday last week" is not the last Tuesday.
-  if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
+  if (back !== null) { /* the day is counted already */ } else if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
     const name = m[1] || m[2];
     back = weekday + 7 - ((DAYS.indexOf(name.toLowerCase()) + 6) % 7);
     label = `on ${big(name)} last week`;

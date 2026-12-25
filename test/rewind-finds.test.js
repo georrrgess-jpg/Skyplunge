@@ -94,6 +94,19 @@ test('more times that people say', () => {
   for (const s of ['about 3 ways to save', 'the 3 best phones', 'iphone 15 review', 'may flowers']) assert.equal(past(s, NOW), null, s);
 });
 
+test('a day counted back keeps its part and its hour', () => {
+  const at = (text) => { const p = past(text, NOW); return p && [p.from, p.to].map((d) => new Date(d)).map((d) => `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`).join(' to '); };
+  assert.equal(at('what was open two days ago in the evening'), '12/21 17:00 to 12/22 0:00');
+  assert.equal(at('what was I looking at 2 days ago at 9pm'), '12/21 20:20 to 12/21 21:40');
+  assert.equal(at('three days ago before lunch'), '12/20 8:00 to 12/20 12:30');
+  assert.equal(at('two days ago'), '12/21 0:00 to 12/22 0:00', 'the whole day, as before');
+  assert.equal(at('a couple of days ago'), '12/20 0:00 to 12/23 0:00', 'a loose count stays loose');
+  const p = past('what was open two days ago in the evening', NOW);
+  assert.equal(p.label, 'two days ago in the evening');
+  assert.equal(p.rest, 'what was open', 'the evening is no word to look for');
+  assert.deepEqual(asking('what was open two days ago in the evening', p).words, []);
+});
+
 test('three full months are searched without holding anybody up', async (t) => {
   const { s } = world(t, 0), text = 'energy guide with tables on prices, houses, travel and markets, and a long report about gardens and music by the river '.repeat(9);
   for (let d = 0; d < 90; d++) {
