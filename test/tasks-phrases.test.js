@@ -992,3 +992,20 @@ test('a named timer or a reminder that is not there is answered at once, not by 
   assert.doesNotMatch(String(await full.say('cancel my reminder to call sam')), /No reminder is set/);
   assert.doesNotMatch(String(await full.say('delete the dentist reminder')), /No reminder is set/);
 });
+
+test('a reminder that is not on a full list, and a snooze when nothing rang, are answered at once', async () => {
+  const full = bob({ some: true });
+  for (const text of ['cancel my reminder to call mom', 'delete the dentist reminder']) assert.equal(await full.say(text), 'I can’t find that reminder on your list.', text);
+  assert.equal(await full.say('cancel my 7 am alarm'), 'I can’t find that alarm on your list.');
+  assert.equal(await full.say('snooze that for 10 minutes'), 'Nothing has rung, so there’s nothing to snooze.');
+  assert.equal(await bob().say('Snooze it.'), 'Nothing has rung, so there’s nothing to snooze.');
+  assert.equal(await bob().say('snooze'), null);
+  // What is on the list is still found and goes, and all of them are still asked about.
+  assert.doesNotMatch(String(await full.say('cancel my reminder to call sam')), /find that|is set/);
+  assert.ok(!full.list.open().some((t) => t.title === 'Call Sam'));
+  assert.doesNotMatch(String(await full.say('delete all my reminders')), /find that|is set/);
+  // What rang a moment ago is still snoozed.
+  const rung = bob({ some: true });
+  rung.live.ringing = rung.live.heard = [rung.id('Call Sam')];
+  assert.match(await rung.say('snooze that for 10 minutes'), /^Okay/);
+});

@@ -238,7 +238,10 @@ class TaskSkill {
     return { answer: 'Okay, it stays on your list.' };
   }
 
-  do_noTimer({ what } = {}) {
+  do_noTimer({ what, other } = {}) {
+    if (what === 'snooze') return { answer: 'Nothing has rung, so there’s nothing to snooze.' };
+    // Others of its kind are set, so "none is set" would be wrong.
+    if (other) return { answer: `I can’t find that ${what} on your list.` };
     return { answer: what ? `No ${what} is set.` : 'There’s no timer running.' };
   }
 
