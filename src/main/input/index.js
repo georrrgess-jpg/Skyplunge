@@ -143,11 +143,13 @@ class Input extends EventEmitter {
     this.mark();
   }
 
-  async click(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
-    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal }), signal) : this.clickNow(x, y, { button, count, mods, signal });
+  /** @param sure asked when the pointer is there and nothing is pressed yet; it throws when that is no longer the place */
+  async click(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
+    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal, sure }), signal) : this.clickNow(x, y, { button, count, mods, signal, sure });
   }
-  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
+  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
     await this.glide(x, y, signal);
+    await sure?.();
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
     this.emit('click', { x, y, button, count });
@@ -265,6 +267,21 @@ class Input extends EventEmitter {
       await sleep(14);
       this.press(main, false);
     });
+    await sleep(10);
+  }
+
+  /** The same key many times in a row, as when it is held down. */
+  async taps(key, times, signal) {
+    return this.share ? this.share.during(() => this.tapsNow(key, times, signal), signal) : this.tapsNow(key, times, signal);
+  }
+  async tapsNow(key, times, signal) {
+    for (let i = 0; i < times; i++) {
+      if (signal?.aborted) throw new Aborted();
+      if (this.share && i % 12 === 0) await this.share.sure(signal);
+      this.press(key, true);
+      this.press(key, false);
+      if (i % 4 === 3) await sleep(6);
+    }
     await sleep(10);
   }
 

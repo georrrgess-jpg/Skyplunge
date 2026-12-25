@@ -2,6 +2,7 @@
 // Working with what a window says is in it: things by number, and filling in forms by the names of their boxes.
 const { byNumber, hitIt, locate, workIn } = require('../aim');
 const { FIELDS, plain, short } = require('../outline');
+const { labelOf } = require('../which');
 const { Aborted, sleep } = require('../input');
 
 const CHECK = 50002, LIST = 50003, EDIT = 50004, ITEM = 50007, RADIO = 50013, SLIDER = 50015;
@@ -44,9 +45,13 @@ async function field(bob, cmd, signal, again) {
   } catch (e) {
     if (e instanceof Aborted || !bob.uia.seen) throw e;
     const label = await bob.uia.find(workIn(bob), cmd.names.flatMap((n) => [n, `${n}:`, `${n} *`, `${n}*`]), { exact: true });
-    const box = label && !label.many && !label.away && boxBy(label, bob.uia.seen.items);
+    let box = label && !label.many && !label.away && boxBy(label, bob.uia.seen.items);
+    if (box) return { ...box, wanted: label.name };
+    // Two forms with the same words in them: "City in Billing address".
+    const one = label && !label.many ? null : await labelOf(bob, workIn(bob), cmd.names);
+    box = one && boxBy(one.label, one.items);
     if (!box) throw e;
-    return { ...box, wanted: label.name };
+    return { ...box, id: undefined, wanted: one.label.name };
   }
 }
 
@@ -128,6 +133,7 @@ async function setBox(bob, cmd, batch, at) {
   try {
     if (box.type === CHECK || box.type === RADIO) return await tick(bob, box, cmd, name, batch, hit);
     await fill();
+    bob.filled = { x: box.x, y: box.y, w: box.w, h: box.h, hwnd: workIn(bob), at: Date.now() }; // the button for it is near, see which.js
   } finally {
     if (always) bob.granted = false;
   }

@@ -3,6 +3,7 @@
 // make sure that each part of it only runs on the screen it was meant for.
 
 const { clearTheWay } = require('../way');
+const { again } = require('../again');
 
 const times = { expect: 6000, look: 1500, start: 18000 }; // after `look` he checks whether a box is in the way; `start` is for a program that has just been opened
 
@@ -53,7 +54,10 @@ const ops = {
       const soon = Math.min(times.look, times.expect / 2);
       if (await agent.awaited(names, signal, { max: soon, fresh: true })) return;
       await clearTheWay(agent, batch);
-      if (await agent.awaited(names, signal, { max: times.expect - soon })) return;
+      // Where nothing at all has moved since the last press, it is done once more another way.
+      let left = times.expect - soon;
+      for (let i = 0; i < 2 && (await again(agent, batch)); i++, left = Math.max(soon, left - soon)) if (await agent.awaited(names, signal, { max: soon })) return;
+      if (await agent.awaited(names, signal, { max: left })) return;
       // A large program may take that long to show anything at all. As long as nothing new is in front, it is still on its way.
       const { starting } = batch, waiting = () => !!starting && agent.input.foregroundTitle() === starting.title;
       while (waiting() && Date.now() - starting.at < times.start) if (await agent.awaited(names, signal, { max: 400 })) return;

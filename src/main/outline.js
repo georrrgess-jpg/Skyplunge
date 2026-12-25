@@ -4,6 +4,8 @@
 // than that, so most of the work here is leaving things out. Also decides which
 // of them someone means by a name.
 
+const { meaning, alike } = require('./looks');
+
 const BUTTON = 50000, EDIT = 50004, LINK = 50005, WORDS = 50020, PAGE = 50030, WINDOW = 50032;
 const KINDS = {
   50002: 'checkbox', 50003: 'dropdown', [EDIT]: 'field', [LINK]: 'link', 50007: 'item', 50011: 'menu', 50013: 'radio', 50015: 'slider',
@@ -149,6 +151,7 @@ function sort(raw, { box = null, browser = false, max = 120, docs = false } = {}
   const items = chosen.map((r, i) => {
     const item = { id: i + 1, name: r.name, type: r.type, x: r.x, y: r.y, w: r.w, h: r.h, ...stateOf(r) };
     for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
+    if (r.url) item.url = r.url;
     return item;
   });
   return { items, headings, notes, worth, cut, spots, shutter, scale, grey };
@@ -307,6 +310,29 @@ function pick(items, names, { exact = false, types = null } = {}) {
       const hits = likeliest(named.filter((r) => way(w, r)).map((r) => r.item), w.kinds);
       if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 1 };
     }
+  }
+  return exact ? null : inOtherWords(named, wanted) || bySign(named, wanted);
+}
+
+/** "Sign in" for what is called Log in here. */
+function inOtherWords(named, wanted) {
+  for (const w of wanted) {
+    for (const [said, kinds] of [[w.name], [w.bare, w.kinds]]) {
+      const others = said ? alike(said) : [], hits = others.length ? likeliest(named.filter((r) => others.includes(r.name) && (!kinds || kinds.includes(r.item.type))).map((r) => r.item), w.kinds) : [];
+      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: true };
+    }
+  }
+  return null;
+}
+
+/** "the gear" for what is called Settings: only a thing that can be pressed, and of several the one with the shortest name. */
+function bySign(named, wanted) {
+  for (const w of wanted) {
+    const like = meaning(w.name);
+    if (!like) continue;
+    const some = named.filter((r) => like.test(r.name) && r.name.length < 40 && (PRESSABLE.has(r.item.type) || r.item.type === 50002 || r.item.type === 50019));
+    const hits = likeliest(some.map((r) => r.item)), small = hits.filter((r) => r.w <= 80 && r.h <= 80), best = small.length ? small : hits;
+    if (best.length) return { ...(best.length === 1 ? { item: best[0] } : { many: best }), wanted: w.n, near: true };
   }
   return null;
 }

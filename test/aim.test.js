@@ -198,7 +198,7 @@ test('a whole name further down is better than a part of one in view, unless it 
   const s = await desk(t, things());
   s.things[1].fixed = true;
   await s.run('press Print');
-  assert.deepEqual(s.log, ['left Print preview']);
+  assert.deepEqual(s.log, ['scroll', 'left Print preview'], 'the wheel did not bring it either');
 });
 
 test('a window that is slow to list what is in it does not hold up a press', async (t) => {
