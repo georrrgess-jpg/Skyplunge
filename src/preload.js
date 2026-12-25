@@ -9,6 +9,7 @@ const RECEIVE = new Set([
 ]);
 const PANEL = /^(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+$/;
 const SEND = /^(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+$/;
+const EASIER = /^(signs|captions|easier):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 
 /** What makes him easier to see and use, as it was when this window was made: known before the first frame, see main/ease.js */
@@ -23,10 +24,10 @@ const ease = (() => {
 contextBridge.exposeInMainWorld('bobApi', {
   ease,
   on(channel, fn) {
-    if (RECEIVE.has(channel) || PANEL.test(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
+    if (RECEIVE.has(channel) || PANEL.test(channel) || EASIER.test(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   },
   send(channel, data) {
-    if (SEND.test(channel)) ipcRenderer.send(channel, data);
+    if (SEND.test(channel) || EASIER.test(channel)) ipcRenderer.send(channel, data);
   },
   invoke(channel, data) {
     return INVOKE.test(channel) ? ipcRenderer.invoke(channel, data) : Promise.reject(new Error('not allowed'));

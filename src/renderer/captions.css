@@ -1,0 +1,37 @@
+/* The strip with captions; see captions.js. Its three looks are fixed pairs of colours, whatever the program looks like:
+   captions are read over anything, and people know which pair they can read. */
+html, body { height: 100%; overflow: hidden; background: transparent; }
+body { display: flex; }
+#strip { --on: #ffffff; --under: #000000; --quiet: #c9ccd4; --his: #ffd36b; --yours: #9fd0ff; }
+#strip[data-wears='light'] { --on: #000000; --under: #ffffff; --quiet: #44464e; --his: #7a4300; --yours: #0b4a8f; }
+#strip[data-wears='yellow'] { --on: #ffee32; --under: #000000; --quiet: #d9cf6a; --his: #ffffff; --yours: #ffffff; }
+#strip { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; padding: 4px 22px 16px; border-radius: var(--r-3); background: var(--under); color: var(--on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 26%, transparent); font-size: var(--size, 26px); line-height: 1.4; font-weight: 550; overflow: hidden; }
+#strip[hidden] { display: none; }
+
+.tools { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0 -14px; font-size: var(--t-2); font-weight: var(--w-2); color: var(--quiet); -webkit-app-region: drag; }
+.tools button { display: inline-flex; align-items: center; gap: 4px; min-width: var(--hit); min-height: 28px; padding: 0 10px 0 6px; border-radius: var(--r-1); color: inherit; opacity: 0.88; -webkit-app-region: no-drag; transition: opacity var(--d-quick), background var(--d-quick); }
+#strip:hover .tools button, .tools button:focus-visible { opacity: 1; }
+.tools button:hover { background: color-mix(in srgb, var(--on) 16%, transparent); color: var(--on); }
+.tools button:active { scale: 0.97; }
+.tools :focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
+.tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--d-move) var(--out); }
+.tools [aria-expanded='true'] svg { rotate: 180deg; }
+#close { justify-content: center; padding: 0; }
+.grip { width: 44px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.4; cursor: grab; }
+
+#now { display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--lines) * 1.4em); overflow: hidden; }
+.say { display: block; }
+.who { margin-right: 0.45em; color: var(--his); font-weight: var(--w-3); }
+.you .who { color: var(--yours); }
+/* What is still to come keeps its room from the start, so that no line jumps while one reads */
+.say w { opacity: 0; transition: opacity 90ms linear; }
+.say w.there { opacity: 1; }
+.say.cut::after { content: ' …'; }
+
+#list { flex: 1; min-height: 0; margin: 4px -8px 12px; padding: 4px 8px; list-style: none; overflow-y: auto; border-radius: var(--r-1); font-size: 0.72em; user-select: text; }
+#list li { display: grid; grid-template-columns: 5.4em 1fr; gap: 0.6em; padding: 0.35em 0; border-top: 1px solid color-mix(in srgb, var(--on) 16%, transparent); }
+#list li:first-child { border-top: 0; }
+#list time { white-space: nowrap; color: var(--quiet); font-weight: var(--w); font-variant-numeric: tabular-nums; }
+#list:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
+.none { display: block !important; color: var(--quiet); font-weight: var(--w); }
+@media (forced-colors: active) { #strip { border: 1px solid CanvasText; forced-color-adjust: none; } }

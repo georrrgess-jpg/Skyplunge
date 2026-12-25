@@ -1,5 +1,6 @@
 // Ctrl+K: finds a page, a setting, something to do or something of theirs (tasks, files, what he did and knows, see
 // main/seek.js), or sends him the words as they stand. What is slower to find comes in below, so that nothing moves.
+import { easierActs } from './easier.js';
 import { h, icon, toast } from './kit.js';
 import { ICONS } from '../icons.js';
 import { COMMANDS } from '../palette.js';
@@ -43,6 +44,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off' 
     { icon: 'sun', text: 'Light look', words: 'theme bright day mode white', pick: () => attempt(() => set({ look: 'light' })) },
     { icon: 'sun', text: 'Dark look', words: 'theme night mode black', pick: () => attempt(() => set({ look: 'dark' })) },
     { icon: 'sun', text: 'The look Windows has', words: 'theme auto system light dark', pick: () => attempt(() => set({ look: 'auto' })) },
+    ...easierActs(go, attempt),
     names.has('news') && { icon: 'gift', text: 'Look for a newer version', words: 'update check upgrade', pick: () => (go('news'), attempt(() => ask('news', 'check'))) },
     names.has('rewind') && { icon: 'undo', text: 'Forget the last hour', words: 'rewind', note: 'In Rewind', pick: () => attempt(() => ask('rewind', 'forget', { minutes: 60 }), 'The last hour is forgotten in Rewind.') },
     names.has('files') && { icon: 'folder', text: 'Look through my files again', words: 'rebuild index search refresh', pick: () => attempt(() => ask('files', 'rebuild'), 'I’m going through your files again. That takes a while, on the side.') },

@@ -23,6 +23,10 @@ const EASE = {
   voiceVolume: 1, // 0.3 to 1.5
   patience: 'quick', // quick | relaxed | patient | endless: how long a pause may be before a sentence is over
   readerSays: 'all', // all | answers | questions: what a screen reader is told
+  describe: false, // "what's on my screen" is told in words, from top to bottom, for somebody who can't see it; see easier/tell.js
+  seen: false, // Windows Magnifier, remote help and recordings may see his windows. Then he sees them in his own pictures too
+  readerMet: false, // a screen reader was running once, and he has asked how the two of them share the talking
+  keys: { bar: 'Control+Alt+B', stop: '', mute: '', again: '', where: '', numbers: '', captions: '' }, // more keys that work everywhere; see parts/easier.js
 };
 const between = (v, low, high) => Math.min(high, Math.max(low, Number(v) || low));
 
@@ -31,10 +35,11 @@ const textFactor = (values, system = {}) => between(values.textSize || system.te
 
 /** @param own a window that is enlarged as a whole (his own): there the words need not grow a second time */
 function easeOf(values, system = {}, { zoomed = false } = {}) {
+  const PAUSE = { quick: 0, relaxed: 1500, patient: 3000, endless: 1800 }; // ms of quiet before a sentence is over, for the microphone
   const v = { ...EASE, ...Object.fromEntries(Object.keys(EASE).filter((k) => values[k] !== undefined).map((k) => [k, values[k]])) }, factor = textFactor(v, system);
   return {
     text: zoomed ? 1 : factor, factor, contrast: v.contrast, motion: v.motion, glass: v.glass, typeface: v.typeface, roomy: v.roomy || factor >= 1.5,
-    stay: v.stay, flash: v.flash, readerSays: v.readerSays,
+    stay: v.stay, flash: v.flash, readerSays: v.readerSays, pause: PAUSE[v.patience] || 0, loud: between(v.voiceVolume, 0.3, 1.5),
     captions: { who: v.captions, size: v.captionSize, place: v.captionPlace, look: v.captionLook, lines: v.captionLines },
   };
 }

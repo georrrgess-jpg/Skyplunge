@@ -201,3 +201,7 @@ kbd { font: inherit; }
 @keyframes fall { from { translate: 0 -8px; opacity: 0; } 30% { opacity: 1; } to { translate: -4px 18px; opacity: 0; } }
 .bolt { position: absolute; left: 36px; top: 50px; width: 15px; height: 30px; background: #ffe169; clip-path: polygon(55% 0, 10% 55%, 45% 55%, 30% 100%, 95% 38%, 55% 38%, 80% 0); animation: flash 1.9s steps(1) infinite; }
 @keyframes flash { 0%, 100% { opacity: 1; } 12% { opacity: 0.25; } 20% { opacity: 1; } }
+
+/* The bar from the keyboard, and the quiet that is left; see reach.js */
+.bar .patience { position: absolute; left: 18px; right: 18px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--bob); transform-origin: 0 50%; pointer-events: none; }
+#island.reached .bar { box-shadow: 0 0 0 2px var(--pick, var(--bob)); border-radius: inherit; }

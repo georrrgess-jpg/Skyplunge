@@ -1,0 +1,40 @@
+/* Numbers on what can be pressed, the grid, and light for what has a sound; see onscreen.js.
+   The numbers are black on yellow with a white and a dark edge: they lie on anything, and must be seen on all of it. */
+html, body { height: 100%; overflow: hidden; background: transparent; }
+:root { --label: #ffdf3d; --label-ink: #0b0b0b; }
+
+#labels { position: fixed; inset: 0; font-size: var(--size, 14px); }
+#labels b {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center; border-radius: 0.36em; background: var(--label); color: var(--label-ink);
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px rgba(0, 0, 0, 0.82), 0 2px 5px rgba(0, 0, 0, 0.35); font-weight: var(--w-3); line-height: 1; font-variant-numeric: tabular-nums;
+}
+
+#grid { position: fixed; left: 0; top: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); transform-origin: 0 0; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 0, 0, 0.8), 0 0 0 200vmax rgba(6, 7, 12, 0.34); }
+#grid.whole { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px rgba(0, 0, 0, 0.8); }
+#grid span { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; }
+/* Each line is white with a dark one on either side, so that it shows on any ground */
+#grid span:not(:nth-child(3n))::before { content: ''; position: absolute; right: -1px; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); }
+#grid span:nth-child(-n + 6)::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); }
+#grid b { z-index: 1; display: grid; place-items: center; min-width: 1.7em; height: 1.7em; border-radius: 0.5em; background: var(--label); color: var(--label-ink); box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 1.5px rgba(0, 0, 0, 0.82); font-size: var(--size); font-weight: var(--w-3); line-height: 1; }
+/* In small boxes the numbers would hide what one aims at: they get lighter and leave, and the middle shows as a dot */
+#grid.fine b { background: transparent; box-shadow: none; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000; opacity: 0.9; }
+#grid.tiny b { font-size: 0; min-width: 5px; height: 5px; border-radius: 50%; background: var(--label); box-shadow: 0 0 0 1px #000; }
+#grid.tiny span:nth-child(5) b { min-width: 9px; height: 9px; }
+#mark { position: fixed; left: 0; top: 0; width: 22px; height: 22px; margin: -11px; border-radius: 50%; border: 3px solid var(--label); box-shadow: 0 0 0 1.5px #000, inset 0 0 0 1.5px #000; }
+
+/* Light for what has a sound: a soft frame round the whole screen, twice, and never more than that */
+#flash { --light: var(--bob); position: fixed; inset: 0; }
+#flash[data-kind='error'] { --light: #ff5d6c; }
+#flash[data-kind='done'] { --light: #3fd293; }
+#flash .edge { position: absolute; background: var(--light); }
+#flash .t, #flash .b { left: 0; right: 0; height: 6px; }
+#flash .l, #flash .r { top: 0; bottom: 0; width: 6px; }
+#flash .t { top: 0; } #flash .b { bottom: 0; } #flash .l { left: 0; } #flash .r { right: 0; }
+#flash::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 44px 2px color-mix(in srgb, var(--light) 62%, transparent), inset 0 0 0 7px rgba(0, 0, 0, 0.28); }
+#word { position: fixed; left: 50%; bottom: calc(64px + 2vh); translate: -50%; display: flex; align-items: center; gap: 0.7em; max-width: min(80vw, 46em); padding: 0.75em 1.3em 0.75em 1.1em; border-radius: var(--r-4); background: #14151b; color: #fff; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.34), var(--lift); font-size: calc(var(--t-4) * 1.1); font-weight: var(--w-2); line-height: var(--lh-1); }
+#word i { flex: none; width: 0.72em; height: 0.72em; border-radius: 50%; background: var(--light, var(--bob)); }
+#word[data-kind='error'] { --light: #ff7f8a; }
+#word[data-kind='done'] { --light: #5fd8a6; }
+#word[data-kind='question'] i, #word[data-kind='timer'] i { background: var(--bob); }
+:root[data-contrast='high'] #word { background: #000; box-shadow: 0 0 0 3px #fff; }
+[hidden] { display: none !important; }

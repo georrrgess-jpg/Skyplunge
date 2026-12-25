@@ -54,9 +54,10 @@
 .range i { font-style: normal; font-weight: var(--w-2); }
 .range .s { font-size: var(--t-2); }
 .range .l { font-size: var(--t-5); }
-input[type='range'] { appearance: none; width: 190px; height: 6px; border-radius: 3px; background: var(--fill-3); cursor: pointer; }
-input[type='range']:focus-visible { outline-offset: 8px; }
-input[type='range']:hover { background: var(--ink-3); }
+/* The line is 6 px high, what can be taken hold of 24 */
+input[type='range'] { appearance: none; width: 190px; height: 24px; border-radius: 3px; background: linear-gradient(var(--fill-3), var(--fill-3)) center / 100% 6px no-repeat; cursor: pointer; }
+input[type='range']:focus-visible { outline-offset: 2px; }
+input[type='range']:hover { background-image: linear-gradient(var(--ink-3), var(--ink-3)); }
 input[type='range']:active::-webkit-slider-thumb { scale: 1.12; }
 input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring); appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.35); }
 .inks { display: flex; gap: 9px; flex: none; }

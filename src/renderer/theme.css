@@ -156,9 +156,11 @@
   --key: #000000; --key-face: #000000; --on-key: #ffffff;
   --ground-light: none; --sheet: #ffffff; --sheet-face: #ffffff; --sheet-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7); --glass: #ffffff; --glass-line: #000000;
 }
-:root[data-contrast='high'] :is(.wash, .rays), :root[data-contrast='high'] .sky-line::before { display: none !important; }
+:root[data-contrast='high'] :is(.wash, .rays, .spill), :root[data-contrast='high'] .sky-line::before { display: none !important; }
 :root[data-contrast='high'] .sky-line { background: var(--ink) !important; box-shadow: var(--tile-light) !important; }
 :root[data-contrast='high'] :is([data-page], [data-area]) { --area: var(--tint); }
+:root[data-contrast='high'] #island .stop { background: var(--ink); box-shadow: inset 0 0 0 2px var(--coral); }
+:root[data-contrast='high'] .approval[data-risk='lost'] .yes { background: #a30018; box-shadow: inset 0 0 0 2px var(--cream); }
 :root[data-contrast='high'] :focus-visible { outline: 3px solid var(--cream) !important; outline-offset: 3px !important; }
 :root[data-contrast='high'] :is([aria-current], [aria-checked='true'], [aria-selected='true']):not(.switch, .tick) { box-shadow: inset 0 0 0 2px var(--cream) !important; }
 /* Easier to read: letters that cannot be taken for one another, set wider, and none under 14 pixels */

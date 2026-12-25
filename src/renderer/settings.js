@@ -5,6 +5,7 @@ import { bob } from './home/him.js';
 import { ago, arrows, icon, scene, toast } from './home/kit.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
+import { easier } from './settings-easier.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
@@ -22,7 +23,7 @@ const HELP = {
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };
 const BROWSERS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', firefox: 'Firefox', brave: 'Brave', vivaldi: 'Vivaldi' };
-let current = {}, newest = null; // what is known about newer versions, see main/parts/updates.js
+let current = {}, ez = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 
 function show(s) {
   current = { ...current, ...s };
@@ -62,6 +63,7 @@ function show(s) {
   $('sample').classList.toggle('glass', !current.inkColour);
   $('sample').style.setProperty('--on', red * 0.299 + green * 0.587 + blue * 0.114 > 128 ? '#241138' : '#fff');
   $('sample').style.fontSize = `${current.inkSize}px`;
+  ez?.show();
 }
 
 /** After credit was added the saved key is looked at once more, with nothing to type. */
@@ -211,9 +213,10 @@ document.addEventListener('versions', (e) => versions(e.detail));
 page('view').then(versions, () => {});
 
 // ---------------------------------------------------------- finding things ---
+ez = easier($('s-easier'), { get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
 const main = $('page'), sections = [...$('settings').querySelectorAll('section')];
 // A sign and a light for each, so that the eye finds them before the words do
-const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['keys', 'web'] };
+const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-easier': ['ease', 'connections'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['keys', 'web'] };
 for (const s of sections) {
   const [sign, area] = SIGNS[s.id];
   s.dataset.area = area;

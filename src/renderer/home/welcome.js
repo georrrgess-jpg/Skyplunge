@@ -2,6 +2,7 @@
 // Each fits on one screen and can be passed over, but for the key.
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
+import { easierHere } from './easier.js';
 
 const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush', 'Draw me a lighthouse at sunset', 'memory'], ['eye', 'What’s on my screen?', 'web']];
 const BARS = 28;
@@ -96,7 +97,7 @@ export async function mount(el, { call, on, ui }) {
     at = i;
     step = STEPS[i]();
     // A new element each time, so that it comes in from the side it belongs to
-    const fresh = h('div', { class: 'stepIn' }, h('h1', { tabindex: '-1' }, step.title), h('p', {}, step.text), ...step.body);
+    const fresh = h('div', { class: 'stepIn' }, h('h1', { tabindex: '-1' }, step.title), h('p', {}, step.text), ...step.body, i ? null : easierHere(h, s));
     el.querySelector('.stepIn').replaceWith(fresh);
     [...way.children].forEach((x, n) => x.classList.toggle('on', n <= i));
     way.setAttribute('aria-label', `Step ${i + 1} of ${STEPS.length}`);
