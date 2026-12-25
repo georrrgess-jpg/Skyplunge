@@ -27,6 +27,7 @@
 .trouble .btn { flex: none; height: 32px; padding: 0 13px; border-radius: 10px; font-size: 13px; }
 .trouble + .line { border-top: 1px solid var(--line); }
 .field + .trouble { margin: 12px 0 0; }
+.finding .trouble { display: none; }
 .line > .input { width: 220px; flex: none; }
 .line > .btn { min-width: 120px; }
 .stack { display: block; padding: 17px 0 18px; font-weight: 550; }
