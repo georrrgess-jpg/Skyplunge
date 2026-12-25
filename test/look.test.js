@@ -121,14 +121,11 @@ test('on the desktop only live.js speaks to a screen reader', () => {
   }
 });
 
-test('widgets stand on one grid of 168, and nothing on a task that is open looks struck out', () => {
-  const css = read('widgets.css');
-  assert.match(css, /--col: 80px; --gap: 8px;/); // two of them and the gap are 168
-  for (const line of css.split('\n').filter((l) => /^\.w(?:\[data-kind|:is\(\[data-kind)[^{]*\{ width:/.test(l) && !/\.w-/.test(l.split('{')[0].replace(':has(.w-zone)', '')))) {
-    const [, n, m] = /width: calc\((\d) \* var\(--col\) \+ (?:(\d) \* )?var\(--gap\)\)/.exec(line) || [];
-    if (!/'table'/.test(line)) assert.equal(Number(m || 1), n - 1, line.slice(0, 140));
-  }
-  assert.match(read('widgets.js'), /const GAP = 8,/);
+test('widgets have one width and one gap between them, and nothing on a task that is open looks struck out', () => {
+  const css = read('widgets.css'), [, gap, column] = /GAP = (\d+)[\s\S]*COLUMN = (\d+)/.exec(read('widgets/places.js'));
+  assert.match(css, new RegExp(`width: var\\(--wide, ${column}px\\)`)); // as wide as a column of the grid they snap to, see widgets/places.js
+  assert.equal((Number(column) + Number(gap)) % 12, 0);
+  for (const line of css.split('\n').filter((l) => /^\.w(?:\[data-kind|:is\(\[data-kind)[^{ ]*\{ width:/.test(l.replace(') {', '){').replace('] {', ']{')))) assert.match(line, /'table'/, line.slice(0, 140));
   // The contrast themes of Windows draw a line through words in their own colour, also one that was meant to be clear.
   for (const line of read('tasks.css').split('\n').filter((l) => /line-through/.test(l))) assert.match(line.split('{')[0], /\.ticked|\.done/, line.slice(0, 120));
 });

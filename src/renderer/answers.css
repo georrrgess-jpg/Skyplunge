@@ -41,7 +41,7 @@
 .jobs li { position: relative; display: grid; grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 40px; padding: 7px 10px 7px 8px; border-radius: var(--r-1); transition: background var(--d-quick); }
 .jobs li:is(:hover, :focus-within) { background: var(--fill-2); }
 .jobs .kind { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); margin: 0 1px; fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.jobs .title { min-width: 0; padding: 0; text-align: left; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobs .title { min-width: 0; padding: 0; text-align: left; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jobs :is(.done, .failed, .waiting) .title { font-weight: var(--w); }
 .jobs small { grid-column: 2 / -1; font-size: var(--t-2); line-height: 1.35; color: var(--dust); overflow-wrap: anywhere; }
 .jobs small.bad { color: var(--coral); }

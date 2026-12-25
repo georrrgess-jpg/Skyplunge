@@ -105,6 +105,36 @@ const settle = (page) => page.evaluate(async () => {
   }
 });
 
+/** A list is one stop for Tab: from there the down arrow has to lead to every row, and Tab on to what the row holds. */
+async function lists(page) {
+  for (let i = 0; i < 12; i++) {
+    const there = await page.evaluate(() => {
+      const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]') && !e.disabled;
+      const lost = [...document.querySelectorAll('button, a[href], input, select, textarea')].find((e) => e.tabIndex < 0 && shown(e) && !window.__seen.has(e) && !(window.__tried ||= new Set()).has(e));
+      if (!lost) return false;
+      window.__tried.add(lost);
+      for (let box = lost.parentElement; box && box !== document.body; box = box.parentElement) {
+        const from = [...box.querySelectorAll('[tabindex="0"]')].find((e) => window.__seen.has(e));
+        if (from) return from.focus(), true;
+      }
+      return true;
+    });
+    if (!there) return;
+    for (let n = 0, last = ''; n < 60 && last !== 'stays'; n++) {
+      await page.keyboard.press('ArrowDown');
+      last = await page.evaluate(() => {
+        const e = document.activeElement, was = window.__at;
+        window.__at = e;
+        if (!e || e === document.body || e === was) return 'stays';
+        const c = getComputedStyle(e), b = e.getBoundingClientRect(), ring = c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 1.5;
+        if (!window.__seen.has(e)) window.__seen.set(e, { ok: ring, off: b.bottom < 0 || b.top > innerHeight });
+        for (const x of e.querySelectorAll('button, a[href], input, select, textarea')) if (x.tabIndex === 0 && !window.__seen.has(x)) window.__seen.set(x, { ok: true, off: false });
+        return '';
+      });
+    }
+  }
+}
+
 /** Tab from the beginning to the end: what is never reached, and where one can't see that one is there. */
 async function walk(page, most = 260) {
   await page.evaluate(() => {
@@ -126,6 +156,7 @@ async function walk(page, most = 260) {
     await page.keyboard.press('Tab');
     if (await page.evaluate(() => window.__step())) over++;
   }
+  await lists(page);
   return page.evaluate(() => {
     const called = (e) => (e.getAttribute('aria-label') || e.textContent.trim() || e.title || e.id || e.outerHTML).slice(0, 50);
     const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]') && !e.disabled;
