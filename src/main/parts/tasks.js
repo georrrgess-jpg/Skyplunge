@@ -195,6 +195,8 @@ module.exports = (ctx) => {
     panel.show(ids, { stay: 45000 });
     if (jobs.length) skill.ask('', { ask: 'missed', ids: jobs });
   });
+  runner.on('back', (ids) => panel.show(ids, { stay: 30000 }));
+  list.on('change', () => runner.heed()); // "remind me when I'm back"
   clock.on('day', changed); // "tomorrow" has become "today"
   const look = () => {
     clock.look();
@@ -358,6 +360,7 @@ module.exports = (ctx) => {
     // What rang before Bob was closed still waits for its answer.
     for (const t of list.items) if (t.rang && !t.done) runner.set(t.id, { state: 'ringing', text: `Since ${clockText(new Date(t.rang).getHours() * 60 + new Date(t.rang).getMinutes(), !h24)}`, at: t.rang });
     clock.start({ boot: true });
+    runner.heed(true);
     skill.warm();
   }, process.env.BOB_TEST ? 300 : START_MS);
   ctx.onQuit(() => {

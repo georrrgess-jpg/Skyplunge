@@ -1,8 +1,8 @@
 'use strict';
 // Does what was understood, and says so in one short sentence.
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
-const { pull, settle, shift, whenText, inline, spanText, list: listed, cap, dayKey, MINUTE } = require('./when');
-const { saved, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
+const { pull, settle, shift, whenText, inline, spanText, repeats, list: listed, cap, dayKey, MINUTE } = require('./when');
+const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
@@ -193,7 +193,7 @@ class TaskSkill {
     this.panel?.show(ids);
     const t = all[0];
     if (!added.length) return { answer: `${t.title} is already on your list${t.when ? `, ${this.at(t.when)}` : ''}.` };
-    if (added.length > 1) return { answer: `Added ${added.length} things to your list.` };
+    if (added.length > 1) return { answer: savedAll(added, { now: this.now(), h12: !this.h24 }) };
     if (t.when?.type === 'timer') return { answer: `${spanText(t.when.ms).replace(/^\w/, (c) => c.toUpperCase())}, starting now.` };
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.asked = { ask: 'time', soft: true, ids, at: this.now(), request: this.request() }; // "at 8" is enough to change it
@@ -244,6 +244,16 @@ class TaskSkill {
     this.panel?.show(done);
     const t = this.list.get(done[0]);
     return { answer: done.length > 1 ? `Moved ${done.length} of them to ${this.at(t.when)}.` : `Okay, ${this.at(t.when)}.` };
+  }
+
+  /** Not today: it stays quiet for a while, and then goes on as ever. */
+  do_notNow({ ids, at }) {
+    ids.forEach((id) => this.list.mark(id, { skip: at, from: this.now(), again: 0, rang: 0 }));
+    this.runner?.quiet(ids);
+    this.touch(ids);
+    this.panel?.show(ids);
+    const t = this.list.get(ids[0]), next = this.list.next(t);
+    return { answer: `Okay, ${next ? `next ${this.at({ type: 'at', at: next })}` : 'not any more'}.` };
   }
 
   do_shift({ ids, ms }) {
@@ -420,6 +430,38 @@ class TaskSkill {
     return { answer: `${timers.slice(0, 3).map((t) => `${t.title}: ${left(t)}`).join('. ')}.` };
   }
 
+  /** "Call Sam, today at 3 PM" */
+  do_whenIs({ ids, yes }) {
+    const found = ids.map((id) => this.list.get(id)).filter(Boolean);
+    if (!found.length) return { answer: `No, I have no reminder like that. Say “remind me” with a time and I’ll set one.`.replace(/^No, /, yes ? 'No, ' : '').replace(/^\w/, (c) => c.toUpperCase()) };
+    this.touch(ids.slice(0, 1));
+    this.panel?.show(ids);
+    const say = (t) => {
+      const next = this.list.next(t);
+      if (!t.when) return `${aloud(yours(lower(t.title)), 50)} is on your list without a time`;
+      return `${aloud(yours(lower(t.title)), 50)}${t.on ? '' : ', switched off'}, ${this.at(t.when)}${next && repeats(t.when) && t.when.type !== 'every' ? `, next ${this.at({ type: 'at', at: next }).replace(/ at .*$/, '')}` : ''}`;
+    };
+    return { answer: `${yes ? 'Yes: ' : ''}${cap(listed(found.slice(0, 3).map(say)))}.`.replace(/^Yes: (\w)/, (_, x) => `Yes: ${x.toLowerCase()}`) };
+  }
+
+  do_next() {
+    const [t] = this.list.open().filter((x) => this.list.next(x)).sort((a, b) => this.list.next(a) - this.list.next(b));
+    if (!t) return this.do_list({});
+    this.touch([t.id]);
+    this.panel?.show([t.id]);
+    return { answer: `${kindOf(t) === 'timer' ? 'Your ' : ''}${kindOf(t) === 'timer' ? t.title.toLowerCase() : cap(aloud(yours(lower(t.title)), 60))}, ${this.at({ type: 'at', at: this.list.next(t) })}.` };
+  }
+
+  /** What has been left lying, in one breath, with the oldest first and no reproach. */
+  do_overdue() {
+    const late = this.list.overdue();
+    if (!late.length) return { answer: 'Nothing. You’re up to date.' };
+    this.touch(late.map((x) => x.t.id));
+    this.panel?.show(late.map((x) => x.t.id));
+    const say = ({ t, at }) => `${aloud(yours(lower(t.title)), 44)}, from ${this.at({ type: 'at', at }).replace(/^on /, '').replace(/^today at /, '')}`;
+    return { answer: `${late.length === 1 ? 'One thing is' : `${cap(count(late.length))} things are`} still open: ${late.slice(0, 3).map(say).join('; ')}${late.length > 3 ? `; and ${count(late.length - 3)} more` : ''}.${late.length > 1 ? ' Say “move them to tomorrow”, or tell me what is done.' : ''}` };
+  }
+
   /** "Three things: buy milk, call Sam today at 3 PM, and your email check every weekday." */
   do_list({ kind, day }) {
     this.look();
@@ -445,7 +487,7 @@ class TaskSkill {
   read(text) {
     const c = { ...this.context(), pending: null };
     const r = understand(text, c);
-    if (r && (r.tasks || r.act === 'askTitle' || r.act === 'askSpan' || !/^(?:open|close|list|run|dismiss|snooze|skip|now)$/.test(r.act))) return r;
+    if (r && (r.tasks || r.act === 'askTitle' || r.act === 'askSpan' || !/^(?:open|close|list|run|dismiss|snooze|skip|now|next|overdue|whenIs)$/.test(r.act))) return r;
     const front = pull(text, { now: c.now, h24: c.h24, monthFirst: c.monthFirst, ends: 'front' });
     const got = cut(front.found ? front.rest.replace(/^(?:to|,) /, '') : text, c, front.spec, { terse: false });
     const title = titleOf(got.rest);
@@ -473,7 +515,7 @@ class TaskSkill {
 }
 
 /** It only shows something or writes down something to remember; Bob does nothing by himself because of it, and nothing goes. */
-const harmless = (r) => /^(?:askTitle|askSpan|open|close|list|left)$/.test(r.act) || (r.act === 'add' && !r.tasks.some((t) => t.prompt));
+const harmless = (r) => /^(?:askTitle|askSpan|open|close|list|left|next|overdue|whenIs)$/.test(r.act) || (r.act === 'add' && !r.tasks.some((t) => t.prompt));
 const foreign = (r) => (r.tasks ? { ...r, tasks: r.tasks.map((t) => ({ ...t, foreign: true })) } : r);
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];

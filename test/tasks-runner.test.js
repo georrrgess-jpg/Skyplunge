@@ -801,3 +801,94 @@ test('a time the model gets wrong is explained to it', async (t) => {
   assert.match(b.lastText(), /not a time I know.*every weekday at 9/);
   assert.equal(b.list.items[0].title, 'Picnic');
 });
+
+// --- when somebody is back ----------------------------------------------------------
+/** The same, with an eye on the chair that looks every few milliseconds. */
+function chair(t) {
+  const b = set(t);
+  Object.assign(b.runner, { BACK_MS: 60, WATCH_MS: 5 });
+  b.list.on('change', () => b.runner.heed());
+  return b;
+}
+
+test('“when I’m back” rings once they have been away, not before', async (t) => {
+  const b = chair(t);
+  await b.talk.start();
+  await b.talk.submit("remind me when I'm back to call Sam");
+  await sleep(90);
+  assert.deepEqual(b.said, [], 'they have not even left');
+  b.presence = 'away';
+  await sleep(20);
+  b.presence = 'here';
+  await sleep(40);
+  assert.deepEqual(b.said, [], 'a short look away is not leaving');
+  b.presence = 'away';
+  await sleep(110);
+  assert.deepEqual(b.said, [], 'nobody is there to hear it');
+  b.presence = 'here';
+  await b.until(() => b.said.length);
+  assert.deepEqual(b.said, ['Welcome back. Time to call Sam.']);
+  const [task] = b.list.items;
+  assert.equal(b.runner.live.get(task.id).state, 'ringing');
+  await b.talk.submit('okay');
+  assert.ok(task.done);
+  assert.equal(b.runner.eye, null, 'nothing waits, so nothing looks');
+});
+
+test('locking the PC and unlocking it counts as coming back at once', async (t) => {
+  const b = chair(t);
+  b.runner.BACK_MS = 60000;
+  b.list.add({ title: 'Send the file', when: rule('when I am back') });
+  b.presence = 'locked';
+  await sleep(30);
+  b.presence = 'here';
+  await b.until(() => b.said.length);
+  assert.deepEqual(b.said, ['Welcome back. Time to send the file.']);
+});
+
+test('what rang in an empty room is told once more, all of it in one line', async (t) => {
+  const b = chair(t);
+  const at = new Date(2026, 5, 1, 15, 0).getTime();
+  const [bins, sam] = ['Take out the bins', 'Call Sam'].map((title, i) => b.list.add({ title, when: { type: 'at', at: at + i * 3600e3 } }));
+  b.presence = 'away';
+  b.runner.due(bins, at);
+  b.runner.due(sam, at + 3600e3);
+  assert.equal(b.notes.length, 2);
+  await sleep(110);
+  assert.equal(b.said.length, 2, 'each was said when it was time');
+  b.list.add({ title: 'Water the plants', when: rule('when I am back') });
+  b.presence = 'here';
+  await b.until(() => b.said.length > 2);
+  assert.deepEqual(b.said.slice(2), ['Welcome back. 3 things are waiting: water the plants, take out the bins and call Sam.']);
+  await sleep(60);
+  assert.equal(b.said.length, 3, 'only once');
+});
+
+test('what they answered or heard is not told again', async (t) => {
+  const b = chair(t);
+  const task = b.list.add({ title: 'Call Sam', when: { type: 'at', at: Date.now() + 1000 } });
+  b.presence = 'away';
+  b.runner.due(task, Date.now());
+  b.runner.dismiss(task.id);
+  await sleep(110);
+  b.presence = 'here';
+  await sleep(40);
+  assert.equal(b.said.length, 1);
+});
+
+test('one that repeats has an end, and one that is skipped today is quiet', (t) => {
+  const { list } = set(t);
+  const now = new Date(2026, 11, 22, 10, 0).getTime();
+  list.now = () => now;
+  const pills = list.add({ title: 'Take the antibiotics', when: readWhen('every day at 9 until Thursday', { now }).when });
+  assert.equal(new Date(list.next(pills)).getDate(), 23);
+  list.now = () => new Date(2026, 11, 24, 9, 1).getTime();
+  list.mark(pills.id, { from: list.now(), rang: list.now() });
+  list.tick(pills.id);
+  assert.ok(pills.done, 'the last one finishes it');
+  const vitamins = list.add({ title: 'Take vitamins', when: readWhen('every day at 9', { now }).when });
+  list.mark(vitamins.id, { skip: new Date(2026, 11, 25, 23, 59).getTime() });
+  assert.equal(new Date(list.next(vitamins)).getDate(), 26);
+  list.edit(vitamins.id, { when: readWhen('every day at 10', { now }).when });
+  assert.equal(new Date(list.next(vitamins)).getDate(), 24, 'a new time starts afresh');
+});

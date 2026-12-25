@@ -7,6 +7,7 @@
 //   on      whether its rule counts; `done` is the moment it was finished, or 0
 //   from    everything up to this moment has been dealt with, so nothing runs twice
 //   rang    when a reminder went off that nobody has answered yet, or 0
+//   skip    until this moment something that repeats stays quiet, for "not today", or 0
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
 //   foreign true when its words are not the user's own: Bob wrote them down, maybe from a page
 //   seen    for one that waits for something, what the last look found: { url, print, at } or { mails, at }, see ./news
@@ -14,7 +15,7 @@
 const EventEmitter = require('events');
 const fs = require('fs');
 const path = require('path');
-const { valid, nextAfter, repeats, whenText, dayKey } = require('./when');
+const { valid, nextAfter, repeats, isOver, whenText, dayKey } = require('./when');
 
 const MOST = 300;
 const KEEP_DONE_MS = 30 * 86400e3; // finished ones clear themselves away after a month
@@ -47,6 +48,7 @@ function sound(t, now) {
     from: moment(t.from) || now,
     rang: moment(t.rang),
     again: moment(t.again),
+    ...(moment(t.skip) > now ? { skip: moment(t.skip) } : {}),
     last: t.last && HOWS.includes(t.last.how) ? { at: moment(t.last.at) || now, how: t.last.how, text: line(t.last.text, 400), usd: Math.max(0, Number(t.last.usd) || 0) } : null,
     fails: Math.max(0, Math.min(99, Number(t.fails) || 0)),
     made: moment(t.made) || now,
@@ -192,7 +194,7 @@ class TaskList extends EventEmitter {
   /** The next moment of a task, or null. */
   next(t) {
     if (!t.on || t.done) return null;
-    const at = nextAfter(t.when, t.from);
+    const at = nextAfter(t.when, Math.max(t.from, t.skip || 0));
     return t.again && (at === null || t.again < at) ? t.again : at;
   }
 
@@ -228,6 +230,7 @@ class TaskList extends EventEmitter {
     if ('prompt' in patch) (t.prompt = String(patch.prompt).trim().slice(0, 2000)), delete t.seen;
     if ('when' in patch) {
       if (!valid(patch.when)) return null;
+      delete t.skip;
       Object.assign(t, { when: patch.when, from: now, on: true, done: 0, rang: 0, again: 0, fails: 0, last: t.last?.how === 'missed' ? null : t.last });
     }
     this.changed();
@@ -238,7 +241,9 @@ class TaskList extends EventEmitter {
   mark(id, patch) {
     const t = this.get(id);
     if (!t) return null;
-    Object.assign(t, sound({ ...t, ...patch }, this.now()), { id });
+    const was = { ...t };
+    delete t.skip; // it is put back while it still counts
+    Object.assign(t, sound({ ...was, ...patch }, this.now()), { id });
     this.changed();
     return t;
   }
@@ -251,7 +256,8 @@ class TaskList extends EventEmitter {
       // Off is a pause: it goes on from where it stood.
       if (!on && t.when.ends) t.when = { ...t.when, ends: null, left: Math.max(1000, t.when.ends - now) };
       else if (on && !t.when.ends) t.when = { ...t.when, ends: now + t.when.left, left: null };
-    } else if (on && t.when && !repeats(t.when) && !nextAfter(t.when, now)) {
+    } else if (on && isOver(t.when, now)) delete (t.when = { ...t.when }).until; // its days are over, and it is to go on
+    else if (on && t.when && t.when.type !== 'back' && !repeats(t.when) && !nextAfter(t.when, now)) {
       // Its moment has passed, so it means the next time the clock says that.
       const at = new Date(t.when.type === 'at' ? t.when.at : now);
       const times = t.when.times || [at.getHours() * 60 + at.getMinutes()];
@@ -260,6 +266,7 @@ class TaskList extends EventEmitter {
       const d = new Date(now);
       t.when = nextAfter(today, now) ? today : { ...today, day: dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) };
     }
+    delete t.skip;
     Object.assign(t, { on: !!on, from: now, rang: 0, again: 0, fails: 0, done: on ? 0 : t.done });
     this.changed();
     return t;
@@ -271,7 +278,7 @@ class TaskList extends EventEmitter {
     if (!t) return null;
     const now = this.now();
     // Something that repeats is never finished, only done for now.
-    if (repeats(t.when)) Object.assign(t, { rang: 0, again: 0, from: now });
+    if (repeats(t.when) && !isOver(t.when, now)) Object.assign(t, { rang: 0, again: 0, from: now });
     else Object.assign(t, { done: done ? now : 0, rang: 0, again: 0, from: now });
     this.changed();
     return t;
@@ -317,6 +324,12 @@ class TaskList extends EventEmitter {
       if (t) Object.assign(t, { title, prompt, when, on, done, from: this.now(), rang: 0, again: 0 });
     }
     this.changed();
+  }
+
+  /** What was due and still waits for them: it rang and nobody answered, it was missed, or it did not work out. The oldest first. */
+  overdue() {
+    const since = (t) => t.rang || (t.last && ['missed', 'unanswered', 'failed', 'limit'].includes(t.last.how) ? t.last.at : 0);
+    return this.open().filter((t) => t.on && since(t)).map((t) => ({ t, at: since(t) })).sort((a, b) => a.at - b.at);
   }
 
   clearDone() {

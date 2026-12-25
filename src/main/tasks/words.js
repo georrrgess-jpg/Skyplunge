@@ -4,7 +4,7 @@ const { whenText, inline, repeats, cap, list, spanText } = require('./when');
 
 // Things Bob can do on a PC, and things only a person can.
 const DOES = 'open|launch|start|close|quit|check|read|summari[sz]e|play|pause|mute|unmute|search|google|look up|look for|look at|find|show|list|draft|write|update|refresh|reload|download|upload|copy|paste|move|rename|sort|sort out|organi[sz]e|clean up|tidy(?: up)?|back up|backup|export|import|convert|run|post|send|reply|answer|forward|email|message|text|take a screenshot|screenshot|add|put|enter|fill(?: in| out)?|log|record|track|compare|create|make|generate|print|translate|turn|switch|lock|shut down|restart|go to|visit|browse|book|order|tell me|give me|collect|gather|get me|get the|scan|monitor|watch|archive|unsubscribe|delete|clear|empty|remove|save|scrape|calculate|work out|review|proofread|prepare|set up|type|go through|see if|see whether|join|submit|publish|share|sync';
-const HUMAN = 'buy|call|ring|phone|pick up|collect|drop off|pay|go|walk|take|clean|wash|water|feed|visit|meet|ask|tell|finish|study|exercise|stretch|drink|eat|cook|bake|sleep|wake up|get|bring|return|fix|repair|book|renew|cancel|schedule|plan|think|learn|practi[sc]e|call back|mail|sign|charge|stand|sit|breathe|rest|leave|turn|do|prepare|pack|order|find|check|talk|speak|thank|wish|congratulate|remind|move|change|replace|empty|vacuum|mow|iron|fold|hang|make|give|put|use|try|look|work|write|read|send|email|text|message|submit|start|stop|start on|review|register|apply|vote|invite|celebrate|look into|follow up|reply|respond|hand in|train|run|jog|swim|shower|brush|floss|shave|meditate|pray|play|watch|listen|open|close|lock|print|download|install|update|back up|sell|donate|deposit|withdraw|transfer|save|join|attend|confirm|reschedule|catch|set|say|order|smile|relax|be|have|keep|let|see|grab|clear|sort|organi[sz]e|tidy|dust|sweep|mop|polish|paint|build|draw|sew|knit|plant|weed|rake|shovel|defrost|marinate|preheat|mix|stir|chop|slice|teach|undo|explain|measure|weigh|mention|discuss|chase';
+const HUMAN = 'buy|call|ring|phone|pick up|collect|drop off|pay|go|walk|take|clean|wash|water|feed|visit|meet|ask|tell|finish|study|exercise|stretch|drink|eat|cook|bake|sleep|wake up|get|bring|return|fix|repair|book|renew|cancel|schedule|plan|think|learn|practi[sc]e|call back|mail|sign|charge|stand|sit|breathe|rest|leave|turn|do|prepare|pack|order|find|check|talk|speak|thank|wish|congratulate|remind|move|change|replace|empty|vacuum|mow|iron|fold|hang|make|give|put|use|try|look|work|write|read|send|email|text|message|submit|start|stop|start on|review|register|apply|vote|invite|celebrate|look into|follow up|reply|respond|hand in|train|run|jog|swim|shower|brush|floss|shave|meditate|pray|play|watch|listen|open|close|lock|print|download|install|update|back up|sell|donate|deposit|withdraw|transfer|save|join|attend|confirm|reschedule|catch|set|say|order|smile|relax|be|have|keep|let|see|grab|clear|sort|organi[sz]e|tidy|dust|sweep|mop|polish|paint|build|draw|sew|knit|plant|weed|rake|shovel|defrost|marinate|preheat|mix|stir|chop|slice|teach|undo|explain|measure|weigh|mention|discuss|chase|wrap|unwrap|flip|file|refill|recharge|unplug|plug in|top up|warm up|heat|boil|thaw|freeze|serve|vote|swap|rotate|tighten|oil|register|apologi[sz]e|compliment|hug|choose|pick|verify|double[- ]check|approve|assign|delegate|rehearse|negotiate|deliver|drop|fetch|unload|carry|hydrate|unpack|check in|check out|check on|log|jot|settle|reimburse|return|redeem|catch up|touch base|circle back|reach out|get back|get ready|get up|go over|bring back|take out|put out|put away|set out|throw out|throw away|hand over|turn in|sign up|sign off|invite|babysit|help|volunteer|unlock|reset|switch|decide|swim|recycle|declutter';
 const canDo = (text) => new RegExp(`^(?:${DOES})\\b`, 'i').test(text);
 const isVerb = (text) => new RegExp(`^(?:${DOES}|${HUMAN})\\b`, 'i').test(text);
 // Things around the house and in a person's day. Bob has no hands for these.
@@ -72,16 +72,33 @@ function short(s, n = 60) {
 }
 const isAlarm = (t) => /^(?:alarm|wake up)$/i.test(t.title);
 
-/** "to call Sam", "about the dentist" */
-const about = (title) => (isVerb(title) ? `to ${yours(lower(title))}` : `about ${yours(lower(title)).replace(/^(?=[a-z])/, '')}`);
+// "The car needs gas", "it's Anna's birthday": a whole sentence, and not the name of a thing.
+const CLAUSE = /^(?:(?:[Ii]t|[Hh]e|[Ss]he|[Tt]here|[Tt]hat|[Tt]he\b.{1,40}?|[Mm]y\b.{1,40}?|[Oo]ur\b.{1,40}?|[Ww]e|[Tt]hey|I|[A-Z]\w+)(?:['’](?:s|re|m|ve|ll)|\s+(?:is|are|was|will|has|have|needs?|must|should|starts?|ends?|expires?|closes?|opens?|leaves?|arrives?|comes?|goes|runs? out)))\b(?! (?:birthday|party|appointment)\b)/;
+const clause = (title) => (/^(?:It|He|She|There|That|The|My|Our|We|They)\b/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);
+
+/** "to call Sam", "about the dentist", "that the car needs gas" */
+const about = (title) => (CLAUSE.test(title) ? `that ${yours(clause(title))}` : isVerb(title) ? `to ${yours(lower(title))}` : `about ${yours(lower(title)).replace(/^(?=[a-z])/, '')}`);
+
+/** Nothing but the time itself: "let me know when it's 5". */
+const JUST_TIME = /^(?:It’s \S+(?: [AP]M)?|Time’s up|.{1,30} (?:are|is) up)$/;
+
+/** Several that were saved at once: "at 3 PM to call Sam, and at 4 PM to email Dana". */
+function savedAll(tasks, { now, h12 }) {
+  if (tasks.length > 3 || !tasks.every((t) => t.when && !t.prompt && t.when.type !== 'timer')) return `Added ${tasks.length} things to your list.`;
+  const at = (t, i) => inline(whenText(t.when, { now, h12, long: true })).replace(/^(today|tomorrow) (?=at)/, (w, d) => (i && inline(whenText(tasks[0].when, { now, h12, long: true })).startsWith(d) ? '' : w));
+  if (tasks.every(isAlarm)) return `Alarms set for ${tasks.map(at).join(' and ').replace(/ and at /g, ' and ')}.`;
+  if (tasks.every((t) => t.title === tasks[0].title)) return `I’ll remind you ${tasks.map(at).join(' and ')} ${about(aloud(tasks[0].title, 70))}.`;
+  return `I’ll remind you ${tasks.map((t, i) => `${at(t, i)} ${about(aloud(t.title, 60))}`).join(', and ')}.`;
+}
 
 /** When it is time. */
 function timeFor(t) {
   if (t.when?.type === 'timer') return `Time’s up. ${/^timer$/i.test(t.title) ? `Your ${spanText(t.when.ms).replace(/(\d+) (\w+?)s?\b(?=$| and|,)/g, '$1-$2')} timer is done` : / timer$/i.test(t.title) ? `Your ${lower(t.title).replace(/^(?:the|my|your) /i, '').toLowerCase()} is done` : cap(isVerb(t.title) ? yours(lower(t.title)) : yours(t.title))}.`;
   if (/^alarm$/i.test(t.title)) return 'This is your alarm.';
+  if (JUST_TIME.test(t.title)) return `${t.title}.`;
   if (/^wake up$/i.test(t.title)) return 'Time to wake up!';
   if (t.prompt || isVerb(t.title)) return isVerb(t.title) ? `Time to ${yours(lower(t.title))}.` : `Time for your ${yours(lower(t.title)).replace(/^(?:the|your|a|an) /i, '')}.`;
-  return `Here’s your reminder: ${yours(lower(t.title))}.`;
+  return `Here’s your reminder: ${yours(CLAUSE.test(t.title) ? clause(t.title) : lower(t.title))}.`;
 }
 
 /** "$1", "$2.50" */
@@ -93,10 +110,11 @@ function saved(t, { now, h12, guessed = false, ask = false }) {
   if (ask) return `Added. When should I remind you?`;
   if (!t.when) return t.prompt ? `Saved. Say “run it” or press play and I’ll ${aloud(yours(lower(t.title)), 70)}.` : `Added “${aloud(t.title, 50)}” to your list.`;
   const other = guessed ? ' Tell me if you’d like another time.' : '';
+  if (JUST_TIME.test(t.title)) return `I’ll let you know ${when.replace(/^today /, '')}.`;
   if (isAlarm(t)) return `Alarm set for ${when.replace(/^on /, '')}.${other}`;
   if (!t.prompt) return `I’ll remind you ${when} ${about(aloud(t.title, 70))}.${other}`;
   const todo = isVerb(t.title) ? `I’ll ${aloud(yours(lower(t.title)), 70)}` : `I’ll run “${aloud(t.title, 50)}”`;
   return repeats(t.when) ? `${cap(when)}, ${todo}.${other}` : `${todo} ${when}.${other}`;
 }
 
-module.exports = { forBob, canDo, atHome, isVerb, commanding, yours, lower, titleOf, timeFor, saved, short, aloud, isAlarm, money, list };
+module.exports = { forBob, canDo, atHome, isVerb, commanding, yours, lower, titleOf, timeFor, saved, savedAll, short, aloud, isAlarm, money, list };

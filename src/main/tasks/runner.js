@@ -3,7 +3,7 @@
 // announced, waits its turn and is then handed to Bob like any other request.
 const EventEmitter = require('events');
 const { kindOf } = require('./list');
-const { repeats, nextAfter, clockText, list: listed, MINUTE } = require('./when');
+const { repeats, isOver, nextAfter, clockText, list: listed, MINUTE } = require('./when');
 const { toUrl } = require('../apps');
 const { timeFor, yours, lower, isAlarm, isVerb, short, aloud, money } = require('./words');
 
@@ -17,6 +17,8 @@ const OFTEN_MS = 30 * MINUTE; // what comes more often than this is announced ou
 const LEAST_USD = 0.01; // with less than this left for the day there is no point in starting
 const GIVE_UP = 3; // a repeating job that fails this often in a row is switched off
 const LOOK_MS = 150;
+const BACK_MS = 4 * MINUTE; // nobody there for this long, and then somebody: they are back
+const WATCH_MS = 4000;
 const ASIDE_MOST = 15 * 60e3; // for a picture or research, after everything else is done
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,10 +39,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class Runner extends EventEmitter {
   constructor(deps) {
     super();
-    Object.assign(this, { now: Date.now, costs: () => true, ANNOUNCE_MS, ANSWER_MS, LINGER_MS, QUESTION_MS, LOOK_MS }, deps);
+    Object.assign(this, { now: Date.now, costs: () => true, ANNOUNCE_MS, ANSWER_MS, LINGER_MS, QUESTION_MS, LOOK_MS, BACK_MS, WATCH_MS }, deps);
     this.live = new Map(); // id -> { state: 'ringing' | 'soon' | 'locked' | 'waiting' | 'running' | 'asking', text, until, at, of }
     this.queue = [];
     this.current = null; // { id, wish } the job in hand; `wish` is what the user wants with it: skip, now, later
+    this.unheard = new Set(); // what rang with nobody there
+    this.gone = null; // { at, locked } since when nobody has been there
     this.submitting = false;
     this.askedAt = 0; // when Bob last asked the user something
     this.jobs = []; // Bob's own line of jobs, as he tells it
@@ -136,7 +140,62 @@ class Runner extends EventEmitter {
     const heard = (said) => said && rings() && this.set(task.id, { heard: this.now(), request: this.talk.request || 0 });
     const said = this.say(line, undefined, rings);
     said === true ? heard(true) : said.then(heard);
-    if (this.presence() !== 'here') this.notify(kindOf(task) === 'timer' ? 'Time’s up' : task.title, kindOf(task) === 'timer' ? task.title : line, task.id);
+    if (this.presence() === 'here') return;
+    this.notify(kindOf(task) === 'timer' ? 'Time’s up' : task.title, kindOf(task) === 'timer' ? task.title : line, task.id);
+    this.unheard.add(task.id);
+    this.heed();
+  }
+
+  // --- when they are back ---------------------------------------------------------
+  /** "Remind me when I'm back": the ones that wait for somebody to sit down. */
+  forBack() {
+    return this.list.items.filter((t) => t.on && !t.done && !t.rang && t.when?.type === 'back');
+  }
+
+  /**
+   * Keeps an eye on the chair, only while something waits for it.
+   * @param boot the PC has just been switched on, so whoever sits there has come back
+   */
+  heed(boot = false) {
+    if (boot) this.gone = { at: 0, locked: true };
+    if (this.forBack().length || this.unheard.size) {
+      this.eye ||= setInterval(() => this.glance(), this.WATCH_MS);
+      this.eye.unref?.();
+    } else {
+      clearInterval(this.eye);
+      this.eye = this.gone = null;
+    }
+  }
+
+  glance() {
+    const there = this.presence(), was = this.gone;
+    if (there !== 'here') return void (this.gone = { at: was ? was.at : this.now(), locked: !!was?.locked || there === 'locked' });
+    this.gone = null;
+    if (was && (was.locked || this.now() - was.at >= this.BACK_MS)) this.back();
+    else if (!was) this.unheard.clear(); // they were only reading, and heard it
+    this.heed();
+  }
+
+  /** One friendly line about all of it: what they wanted to hear now, and what rang in an empty room. */
+  back() {
+    const mine = this.forBack(), left = [...this.unheard].map((id) => this.list.get(id)).filter((t) => t && this.live.get(t.id)?.state === 'ringing');
+    this.unheard.clear();
+    for (const t of mine.filter((x) => kindOf(x) === 'job')) this.run(t.id);
+    const now = this.now(), fresh = mine.filter((t) => kindOf(t) !== 'job'), all = [...fresh, ...left];
+    for (const t of fresh) {
+      this.list.mark(t.id, { rang: now });
+      this.set(t.id, { state: 'ringing', text: '', at: now, heard: 0 });
+    }
+    if (!all.length) return;
+    this.emit('back', all.map((t) => t.id));
+    this.chime('reminder');
+    const clock = (t) => clockText(new Date(this.live.get(t.id).at).getHours() * 60 + new Date(this.live.get(t.id).at).getMinutes(), this.h12?.() ?? true);
+    const name = (t) => (kindOf(t) === 'timer' ? `your ${lower(t.title).toLowerCase()}` : yours(lower(aloud(t.title, 50))));
+    const [one] = all, rings = () => all.some((t) => this.live.get(t.id)?.state === 'ringing');
+    const line = all.length > 1 ? `${all.length} things are waiting: ${listed(all.slice(0, 3).map(name))}${all.length > 3 ? ' and more' : ''}.` : !left.length ? timeFor(one) : kindOf(one) === 'timer' ? `Your ${lower(one.title).toLowerCase()} ended at ${clock(one)}.` : `At ${clock(one)} you wanted to be reminded: ${name(one)}.`;
+    const heard = (said) => said && all.filter((t) => this.live.get(t.id)?.state === 'ringing').forEach((t) => this.set(t.id, { heard: this.now(), request: this.talk.request || 0 }));
+    const said = this.say(`Welcome back. ${line}`, undefined, rings);
+    said === true ? heard(true) : said.then(heard);
   }
 
   /** Seen it: a reminder for one day is finished, one that repeats waits for the next time. */
@@ -164,7 +223,7 @@ class Runner extends EventEmitter {
     if (t.when?.type === 'timer') {
       const ms = when.at - this.now();
       this.list.edit(id, { when: { type: 'timer', ms, ends: when.at, left: null } });
-    } else if (repeats(t.when)) {
+    } else if (repeats(t.when) || t.when?.type === 'back') {
       this.list.mark(id, { rang: 0, again: nextAfter(when, this.now()) || 0, from: this.now() });
     } else this.list.edit(id, { when });
   }
@@ -512,7 +571,7 @@ class Runner extends EventEmitter {
     const now = this.now();
     const failed = ['failed', 'unanswered'].includes(how) && !job.asked;
     const fails = failed ? t.fails + 1 : how === 'done' ? 0 : t.fails;
-    const again = repeats(t.when);
+    const again = repeats(t.when) && !isOver(t.when, now);
     const patch = { fails, last: { at: now, how, text, usd } };
     if (again && fails >= GIVE_UP) Object.assign(patch, { on: false, fails: 0, last: { at: now, how: 'failed', usd, text: `Switched off after ${fails} tries that did not work. ${text}` } });
     // Something for one moment is over once it went well or was called off.
