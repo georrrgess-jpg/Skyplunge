@@ -260,8 +260,8 @@ const dated = (look) => Promise.resolve(look).then((seen) => seen && { seen, at:
  * Remembers a press: what was there before it, so that it can be told later what came up, and whether anything did.
  * @param way 'mouse' or 'inside'
  */
-function noted(bob, hit, way, { spot = hit, how = 'click', asked = false } = {}) {
-  const { uia, input } = bob, hwnd = workIn(bob), was = uia.seen && String(uia.seen.hwnd) === String(hwnd) ? uia.seen.spots : null;
+function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', asked = false } = {}) {
+  const { uia, input } = bob, was = uia.seen && String(uia.seen.hwnd) === String(hwnd) ? uia.seen.spots : null;
   const look = bob.screen?.look && bob.batch ? dated(bob.screen.look()) : null;
   bob.pressed = {
     at: Date.now(), hwnd, hit, way, how, spot, asked, was, tries: 0, opens: hit.type === MENU && how === 'click', moves: bob.batch?.moves, title: input.foregroundTitle?.(),
@@ -367,7 +367,7 @@ const LOADS = /\b(?:down ?loads?|export|install(?:er)?|file|attachment|invoice|r
 async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
   const { uia, input } = bob, windows = () => JSON.stringify(input.listWindows().map((w) => [String(w.id), w.title]));
   const doubt = HARMLESS.has(hit.type) && !once && !(hit.type === LINK && LOADS.test(hit.name || name)), was = doubt ? [windows(), await glimpse(bob)] : null;
-  noted(bob, hit, 'inside', { asked: once });
+  noted(bob, hit, 'inside', { hwnd, asked: once });
   const r = await uia.pressIn(hwnd, hit);
   // Stopped in this very moment: it has been pressed, and "carry on" must not press it once more.
   const stopped = () => Object.assign(new Aborted(), { landed: r.quiet });
