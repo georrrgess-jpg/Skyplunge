@@ -59,11 +59,11 @@ async function bob(t, tree, options) {
   const values = { approval: options?.approval || 'risky', keepUndo: 7, ...options?.settings }, get = b.agent.settings.get;
   b.agent.settings.get = (k) => (k in values ? values[k] : get(k));
   b.talk.on('prefer', (patch) => Object.assign(values, patch));
-  const own = path.join(h.dir, 'bob'), pages = {}, told = [], quit = [], opened = [];
+  const own = path.join(h.dir, 'bob'), pages = {}, told = [], quit = [], opened = [], parts = { tasks: b.api };
   fs.mkdirSync(own, { recursive: true });
   const make = () => require('../src/main/parts/undo')({
     app: { getPath: (n) => ({ home: h.user, userData: own })[n] || h.at(n.charAt(0).toUpperCase() + n.slice(1)) },
-    shell: { trashItem: h.throwAway }, settings: b.agent.settings, input: b.input, uia: b.uia, agent: b.agent, talk: b.talk, files: b.files, parts: { tasks: b.api }, onQuit: (fn) => quit.push(fn),
+    shell: { trashItem: h.throwAway }, settings: b.agent.settings, input: b.input, uia: b.uia, agent: b.agent, talk: b.talk, files: b.files, parts, onQuit: (fn) => quit.push(fn),
     home: { page: (n, handlers) => (pages[n] = handlers), tell: (n) => told.push(n), open: (n) => opened.push(n) },
   });
   const undo = make().inside;
@@ -77,7 +77,7 @@ async function bob(t, tree, options) {
     await undo.settled();
     return b.captions.slice(n).at(-1);
   };
-  return Object.assign(b, { ...h, own, values, page: pages.history, told, opened, undo, tell: say, job: () => undo.journal.jobs[0] });
+  return Object.assign(b, { ...h, own, values, parts, page: pages.history, told, opened, undo, tell: say, job: () => undo.journal.jobs[0] });
 }
 
 module.exports = { home, bob };

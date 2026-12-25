@@ -16,6 +16,8 @@
 //   office  { app, doc, title, step }   what was done inside a program, as ../office tells it
 //   field   { win, title, exe, target, before, after }   a box in a window that was not in front
 //   pc      { what, name, before, after }                       a switch of the PC, as ../pc/skill.js tells it
+//   windows { was, after }              windows that were moved: [{ id, exe, name, state, x, y, w, h }]
+//   own     { what: 'setup' | 'routine', name, gone }       something of the user's that Bob keeps and that was deleted
 //   acts    { title }   page { name }   out { what }            these cannot be taken back
 // `failed` it did not happen after all, `undone` it has been taken back.
 const fs = require('fs');
