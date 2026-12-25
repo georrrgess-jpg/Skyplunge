@@ -122,6 +122,21 @@ test('“No, I said Chrome” does it right at once, and the word is known from 
   assert.deepEqual(talk.misheard(), {});
 });
 
+test('a reminder, an alarm or a timer that he had heard wrong is changed in its place, and no second one is made', { timeout: 60000 }, async (t) => {
+  const { everyone } = require('./all-parts');
+  for (const [first, then, line] of [
+    ['remind me on Thursday to call the bank', 'No, I said Tuesday.', /^Okay, on Tuesday at 9 AM\.$/], ['set a timer for fifteen minutes', 'No, I said fifty.', /^50 minutes it is\.$/], ['set an alarm for seven', 'Sorry, I meant eight.', /8 AM/],
+  ]) {
+    const b = await everyone(t), kept = {};
+    b.ctx.settings.set = (o) => Object.assign(kept, o);
+    await b.route(first, { wait: 25, spoken: true });
+    const got = await b.route(then, { wait: 25, spoken: true });
+    assert.match(b.captions.filter(Boolean).at(-1), line);
+    assert.ok(!got.all.includes('agent'), then);
+    assert.deepEqual(kept, {}, 'a day or a number is no lesson');
+  }
+});
+
 test('the right word is found in what was heard', () => {
   assert.equal(putRight('Open the crumb browser', 'Chrome').text, 'Open the Chrome browser');
   assert.equal(putRight('Put it in pay int', 'Paint').text, 'Put it in Paint');

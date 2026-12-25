@@ -60,6 +60,7 @@ module.exports = (ctx) => {
   talk.on('asked', (text) => corrects(text) || (last = { text, at: Date.now() }));
   const mine = {
     order: 5,
+    amends: true, // parts/heard.js asks everybody but this one
     match(text, about = {}) {
       const { running, wasAsked } = about, fix = !running && !wasAsked && last && Date.now() - last.at < CORRECT_MS && !talk.agent.approval && corrects(text);
       if (!fix || fix.split(' ').length > 8) return null;

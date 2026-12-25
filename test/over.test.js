@@ -20,6 +20,12 @@ test('what is certainly over is over at once, and what must go on gets seconds',
   for (const t of ['Find three hotels in Lisbon.', 'Make this shorter.', 'Open the first page.', 'When is Easter?', 'Send it to Tom at home.', 'Add milk, eggs and bread.', 'Write to anna.smith@gmail.com.', 'Remind me at four.']) assert.ok(waits(t) <= 800, `${t} ${waits(t)}`);
 });
 
+test('what may be all of it is no half sentence', () => {
+  for (const t of ['Send it.', 'Show me.', 'Change that.', 'Let me see.']) assert.ok(waits(t) >= 800 && waits(t) <= 1000, `${t} ${waits(t)}`);
+  for (const t of ['Send it', 'Turn it.', 'Set it.', 'Make the title.', 'Make the first column.']) assert.ok(waits(t) >= 1500, `${t} ${waits(t)}`);
+  for (const t of ['Make the text purple.', 'Make the font Arial.', 'What is this', 'Where is it', 'How much is that.']) assert.ok(waits(t) <= 800, `${t} ${waits(t)}`);
+});
+
 test('numbers, letters and lists are waited for between their parts', () => {
   for (const t of ['My number is 079.', 'The code is four eight.', 'My name is spelled S I O.', 'Add milk, eggs.', 'Email maria dot lopez.', 'Set the width to one thousand.']) assert.ok(waits(t) >= 850, `${t} ${waits(t)}`);
   assert.ok(waits('My number is 555 123 4567.') < waits('My number is 555 123.'), 'ten digits are all of it');

@@ -8,6 +8,7 @@ const { norm } = require('../names');
 const MOST = 80; // that are kept
 const SOON_MS = 90e3; // for this long it is about what was heard last
 const SAID = /^(?:(?:no+|nope|nah|wait|sorry|hey|oh|bob|um+)[\s,.!]+)*(?:i (?:said|was saying|meant to say|mean|meant)|it(?:'s| is)|that(?:'s| is| was)|not ["“]?(.{2,30}?)["”]?[\s,.;:-]+(?:but |it'?s |i (?:said|meant) )?)\s*["“]?(.{2,40}?)["”]?(?:[\s,]+not ["“]?(.{2,30}?)["”]?)?$/i;
+const COUNTS = /^(?:\d[\d:.,]*|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|today|tonight|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|\w+teen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$/i; // one time it was the one, the next time it may be the other
 const HEARD = /^(?:(?:no+|nope|wait|sorry|oh|bob)[\s,.!]+)*i (?:said|was saying)\b/i;
 
 module.exports = (ctx) => {
@@ -17,7 +18,7 @@ module.exports = (ctx) => {
   talk.misheard = all;
   function keep(from, to) {
     const heard = norm(from), right = to.trim();
-    if (settings.get('learning') === false || heard === norm(right) || heard.length < 2 || right.length > 40) return;
+    if (settings.get('learning') === false || heard === norm(right) || heard.length < 2 || right.length > 40 || COUNTS.test(heard)) return;
     // A name of somebody is written like that wherever it comes, see parts/names.js. Any other word only where it makes no sense.
     if (/^\p{Lu}\p{L}+$/u.test(from) && /^\p{Lu}\p{L}+$/u.test(right) && !EVERYDAY.has(heard) && !talk.namesHere?.().some((n) => norm(n.name) === norm(right))) {
       const { [heard]: gone, ...others } = settings.get('spellings') || {};
@@ -39,7 +40,17 @@ module.exports = (ctx) => {
     // The whole sentence once more: "no, I said close the tab".
     if (to.includes(' ') && BEGINS.has(norm(to.split(' ')[0]))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
     const right = putRight(last.text, to, sure ? 0.45 : 0.72);
-    return right && { redo: right.text, from: right.from, to };
+    return right && { redo: right.text, from: sure ? right.from : '', to };
+  }
+
+  /** A reminder, an alarm or a timer that is there is changed in its place by whoever made it, and not made twice. */
+  function theirs(text, to, about) {
+    if (talk.wrong?.did?.how !== 'said') return null;
+    for (const way of [text, `make it ${to}`]) for (const s of talk.skills) {
+      const found = s !== mine && !s.amends && s.match(way, about);
+      if (found) return found;
+    }
+    return null;
   }
 
   /** One stretch of words that differs, and sounds alike. @returns { from, to } or null */
@@ -61,11 +72,13 @@ module.exports = (ctx) => {
     if (!told(text)) last = spoken ? { text, at: now } : null;
   });
 
-  talk.use?.({
+  const mine = {
     order: 5,
-    match(text, { running, wasAsked, practice } = {}) {
+    match(text, about = {}) {
+      const { running, wasAsked, practice } = about;
       if (wasAsked || practice || talk.agent?.approval) return null;
-      const t = told(text);
+      const t = told(text), changed = t && !running && theirs(text, t.to, about);
+      if (changed) return changed;
       return t && {
         care: 'soon',
         run: async () => {
@@ -80,6 +93,7 @@ module.exports = (ctx) => {
         },
       };
     },
-  });
+  };
+  talk.use?.(mine);
   return { told, differs, keep, forget: () => { const n = Object.keys(all()).length; settings.set({ misheard: {} }); return n; } };
 };

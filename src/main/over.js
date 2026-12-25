@@ -10,7 +10,7 @@ const { VERBS } = require('./asked');
 
 const AT_ONCE = 0, KNOWN = 300, WHOLE = 520, OPEN = 800; // ms of quiet
 const ANSWER_MS = 380, YES_MS = 480; // the second is before something is allowed: "yes, but to Anna instead"
-const LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of something that has two
+const MAYBE_MS = 1000, LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of something that has two
 const LISTS_MS = 900, SPELLS_MS = 1050;
 const COSTLY_MS = 800, WRITES_MS = 680;
 const STAMMERS_MS = 1300;
@@ -32,7 +32,10 @@ const FIRST = /\b(?:first(?:ly| of all)?|step one|number one|to start with)[\s,]
 const WHICH = /\b(?:the|my|your|a|that|this|his|her|our|their) first\b|\bfirst (?:one|page|tab|email|mail|result|link|file|name|item|picture|photo|video|row|column|line|slide|thing|time|of|two|three)\b/i;
 const VERB = new RegExp(`^(?:${VERBS}|play|remind|pause)\\b`, 'i');
 // What still needs to be said how, or of what: "make the first column", "turn it", "how big is", "is there a way".
-const LACKS = /^(?:(?:please|can you|could you|and|then|now)[\s,]+)*(?:make (?:(?:the|my|these) (?:\p{L}+ )?\p{L}{2,}(?<!er|bold|red|blue|green|black|white|big|small|short|long|list|coffee|tea|bed)|it|this|that|him|her|them)|(?:turn|switch|put|move|set|send|give|take|bring|change) (?:it|this|that|them|him|her)|(?:show|give|get|bring|play) me|(?:how \p{L}+|what|where|who|when|why|which(?: \p{L}+)?|(?:how|what) (?:much|many|long|kind of) \p{L}+) (?:is|are|was|were|do|does|did|can|could|should|would|will)(?: (?:i|you|we|they|he|she|the|this|it))?|(?:is|are) there (?:a |any |another )(?:way|chance|reason|place|one)s?|(?:is|are|do you have|have you got) (?:there )?(?:any|some|another|a)|what(?:'s| is) the (?:best|easiest|fastest|quickest) (?:way|place|time)|(?:i|we) (?:want|need|would like|'d like)(?: you)?(?: to)?|please read|let me see|let's|the)$/iu;
+const LACKS = /^(?:(?:please|can you|could you|and|then|now)[\s,]+)*(?:make (?:(?:the|my|these) (?:(?:first|second|third|last|next|top|bottom|left|right|whole|main|other|selected|new|old) )?\p{L}{2,}(?<!er|bold|red|blue|green|black|white|big|small|short|long|list|coffee|tea|bed)|it|this|that|him|her|them)|(?:turn|switch|put|move|set|send|give|take|bring|change) (?:it|this|that|them|him|her)|(?:show|give|get|bring|play) me|(?:how \p{L}+|what|where|who|when|why|which(?: \p{L}+)?|(?:how|what) (?:much|many|long|kind of) \p{L}+) (?:is|are|was|were|do|does|did|can|could|should|would|will)(?: (?:i|you|we|they|he|she|the|this|it))?|(?:is|are) there (?:a |any |another )(?:way|chance|reason|place|one)s?|(?:is|are|do you have|have you got) (?:there )?(?:any|some|another|a)|what(?:'s| is) the (?:best|easiest|fastest|quickest) (?:way|place|time)|(?:i|we) (?:want|need|would like|'d like)(?: you)?(?: to)?|please read|let me see|let's|the)$/iu;
+// Often all of it, and often not: "Send it." is one, "Send it" and a breath and "to Anna" is the other.
+const MAYBE = /^(?:(?:please|can you|could you|and|then|now|just)[\s,]+)*(?:(?:send|change|take|give|bring) (?:it|this|that|them)|show me|let me see)$/i;
+const POINTS = /^(?:what|who|where|how \p{L}+)(?:['’]s| is| are| was| were) (?:it|this|that|he|she|they|we)$/iu; // "What is this" lacks nothing
 const LISTS = /\b(?:add|put|buy|get|pack|invite|include|list|need|take|bring|order|write down|note down|remember|compare|open|close|translate|ingredients|names?|columns?|check|with|for|are)\b/i;
 const ONE = /^(?:(?:please|can you)\s+)?(?:add|buy|order|pack|invite) (?:some |the |a )?\p{L}+$/iu; // the first of a row, or the only one
 const NUMBER = '(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|\\d+)';
@@ -70,7 +73,8 @@ function foreign(s) {
 function wording(text, { asked = false } = {}) {
   const t = straight(text).replace(STAMMER, '$1'), s = bare(t);
   if (!s) return { wait: KNOWN, why: 'nothing' };
-  if (!/\?$/.test(t) && LACKS.test(s) && !(asked && count(s) < 4)) return { wait: LACKS_MS, why: 'lacks', must: /^(?:how|what|where|who|when|why|which|is|are)\b/i.test(s) };
+  if (/\.$/.test(t) && MAYBE.test(s) && !asked) return { wait: MAYBE_MS, why: 'whole' };
+  if (!/\?$/.test(t) && LACKS.test(s) && !POINTS.test(s) && !(asked && count(s) < 4)) return { wait: LACKS_MS, why: 'lacks', must: /^(?:how|what|where|who|when|why|which|is|are)\b/i.test(s) };
   if (FILLED.test(s)) return { wait: SURE_MS, why: 'thinks', must: true };
   const rest = waitsFor(t);
   // Whoever answers says "to Anna" or "the blue": only what can't end anything is no answer.
