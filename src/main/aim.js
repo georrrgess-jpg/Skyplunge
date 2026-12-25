@@ -270,7 +270,7 @@ function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', a
 }
 
 const SLIPS_MS = 50;
-const SLOW_MS = 1100;
+const SLOW_MS = 700; // together with SURE_MS as long as a page that is still loading is worth
 const BROWSERS = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const SURE_MS = 400; // a browser on a busy PC takes its time to say that something has just moved
 /**
