@@ -11,7 +11,7 @@ const { rig } = require('./rig');
 const { PretendCom, word, excel, powerpoint, outlook } = require('./pretend-office');
 const { perform } = require('../src/main/office/jobs');
 const { Helper } = require('../src/main/office/helper');
-const { wishOf } = require('../src/main/office/wishes');
+const { wishOf, cleaned } = require('../src/main/office/wishes');
 const { typed } = require('../src/main/office/excel');
 const { ComError } = require('../src/main/office/com-error');
 const { Journal } = require('../src/main/undo/journal');
@@ -263,6 +263,35 @@ test('a first row that is a row like the others does not become a head, and figu
   assert.deepEqual([format('Price', 4, 2.5), format('Revenue', 12000, 800), format('Year', 2024, 2025), format('Order no', 10001, 10002), format('Growth', 0.12, -0.03), format('Visitors', 1200, 80), format('Rating', 4.5, 4.1), format('Rooms', 3, 2)], ['#,##0.00', '#,##0', '', '', '0.0%', '#,##0', '', '']);
 });
 
+test('a list is made clean, rows that are there twice only go when asked, and all of it can be taken back', () => {
+  const x = excel(), rows = [['Name', 'Code', 'Paid'], ['Ada ', 'x', 4], ['', '', ''], ['Bo  Lee', 'y', 2], ['ada', 'x', 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C6)']], s = x.open(rows).front, com = new PretendCom({ excel: x });
+  s.Range('B2').Formula = "'007 ";
+  const all = (at) => s.Range(at).Formula, was = JSON.stringify(all('A1:C7')), first = perform(com, { app: 'excel', do: 'clean', args: {} });
+  assert.deepEqual([first.rows, first.cells, first.twice], [1, 3, 0], 'Ada has another code than ada');
+  assert.deepEqual(all('A1:C6'), [['Name', 'Code', 'Paid'], ['Ada', '007', 4], ['Bo Lee', 'y', 2], ['ada', 'x', 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C5)']]);
+  assert.equal(s.Range('B2').Value, '007', 'a code keeps its noughts');
+  const second = perform(com, { app: 'excel', do: 'clean', args: { twice: true, by: ['Name'] } });
+  assert.deepEqual([second.rows, second.left, s.Range('A5').Formula, s.Range('C5').Formula], [1, 3, 'Total', '=SUM(C2:C4)']);
+  assert.equal(perform(com, { app: 'excel', do: 'clean', args: { twice: true } }).rows, 0);
+  perform(com, { app: 'excel', do: 'undo', args: { step: second.undo } });
+  perform(com, { app: 'excel', do: 'undo', args: { step: first.undo } });
+  assert.equal(JSON.stringify(all('A1:C7')), was);
+  assert.equal(s.Range('B2').Value, '007 ');
+  perform(com, { app: 'excel', do: 'undo', args: { step: first.undo, redo: true } });
+  assert.deepEqual(all('A6:C6'), [['Total', '', '=SUM(C2:C5)']]);
+  s.Range('A2').Formula = 'Eve';
+  assert.throws(() => perform(com, { app: 'excel', do: 'undo', args: { step: first.undo } }), /changed since/);
+});
+
+test('another list below the gap is not touched, and a total stays below when its list is sorted', () => {
+  const x = excel(), s = x.open([['Item', 'Price'], ['Tea', 4], ['Milk', 2], ['Rice', 7], ['Total', '=SUM(B2:B4)'], ['', ''], ['Name', 'Town'], ['Ada', 'Rome'], ['Ada', 'Rome']]).front, com = new PretendCom({ excel: x });
+  assert.deepEqual(perform(com, { app: 'excel', do: 'clean', args: { twice: true } }).rows, 0);
+  perform(com, { app: 'excel', do: 'sort', args: { at: '', by: [{ column: 'Price', down: true }] } });
+  assert.deepEqual(s.Range('A1:A5').Formula.flat(), ['Item', 'Rice', 'Tea', 'Milk', 'Total']);
+  const y = excel(), t = y.open([['Item', 'Price'], ['Tea', 4], ['', ''], ['Milk', 2], ['', ''], ['', ''], ['Rice', 7]]).front, r = perform(new PretendCom({ excel: y }), { app: 'excel', do: 'clean', args: {} });
+  assert.deepEqual([r.at, r.rows, t.Range('A1:A4').Formula.flat()], ['Sheet1!A1:B7', 3, ['Item', 'Tea', 'Milk', 'Rice']], 'its own rows below a gap belong to the list');
+});
+
 test('what is a total and what is a row like the others', () => {
   const { isTotal } = require('../src/main/office/neat'), is = (...row) => isTotal(row, row);
   for (const row of [['Total', '=SUM(B2:B9)'], ['Grand total:', 40], ['', '=SUM(B2:B9)'], ['Total costs', 12], ['Average', '=AVERAGE(B2:B9)']]) assert.ok(is(...row), row.join());
@@ -409,6 +438,11 @@ test('what those sentences are, and what they are not', () => {
   assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
   for (const s of ['make this sheet look nice', 'tidy up this table', 'format the spreadsheet properly']) assert.equal(wishOf(s, 'excel')?.do, 'neat', s);
   assert.deepEqual(['make a pie chart of this data', 'create a graph from the selected cells', 'draw a chart of our sales in May', 'tidy up my data'].map((s) => wishOf(s, 'excel')?.args.type), ['pie', 'column', undefined, undefined]);
+  for (const s of ['remove the duplicates', 'delete duplicate rows', 'get rid of all the duplicates in this list']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: { twice: true } }, s);
+  for (const s of ['clean up this data', 'remove the empty rows', 'delete all blank rows from this sheet']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: {} }, s);
+  assert.equal(wishOf('remove the duplicate photos', 'excel'), null);
+  assert.equal(cleaned({ rows: 2, cells: 1, twice: 3, left: 9 }), '2 empty rows are gone, and 1 cell had spaces too many. 3 rows are there twice. Say “remove the duplicates” and they go.');
+  assert.equal(cleaned({ rows: 3, left: 41 }, { twice: true }), 'I took out 3 rows that were there twice; 41 are left.');
   for (const s of ['make the selected text shorter', 'sum column B and put it below', 'add a row with the total', 'add a row for each day', 'what’s in this email?', 'save this', 'make it nice', 'sum up this document']) assert.equal(wishOf(s, 'excel'), null, s);
   assert.equal(wishOf('sum column B', 'word'), null);
   assert.equal(wishOf('make the selected text bold', 'outlook'), null);

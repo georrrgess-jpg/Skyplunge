@@ -125,6 +125,16 @@ async function office() {
       await helper.ask({ app: 'excel', do: 'undo', args: { step: r.undo } });
       assert.equal(await excel.eval('app.books[0].front.UsedRange.Address(false)'), 'A1:B4');
     });
+    await check('Excel: a list is made clean, rows that are there twice go, codes keep their noughts, and all of it comes back', async () => {
+      await excel.eval("(app.open([['Name', 'Code', 'Paid'], ['Ada ', \"'007\", 4], ['', '', ''], ['ada', \"'007\", 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C5)']], 'List.xlsx'), 1)");
+      const all = () => excel.eval("app.books[0].front.Range('A1:C6').Formula"), was = await all(), first = await helper.ask({ app: 'excel', do: 'clean', args: {} }), second = await helper.ask({ app: 'excel', do: 'clean', args: { twice: true } });
+      assert.deepEqual([first.rows, first.cells, first.twice, second.rows, second.left], [1, 1, 1, 1, 2]);
+      assert.deepEqual((await all()).slice(0, 4), [['Name', 'Code', 'Paid'], ['Ada', '007', 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C3)']]);
+      for (const r of [second, first]) await helper.ask({ app: 'excel', do: 'undo', args: { step: r.undo } });
+      assert.deepEqual(await all(), was);
+      assert.equal(await excel.eval("app.books[0].front.Range('B2').Value"), '007');
+      await excel.eval('(app.books.splice(0, 1), 1)');
+    });
     await check('Excel: a table on an empty sheet looks finished, a chart has its place and its title, and a broken cell elsewhere is told', async () => {
       await excel.eval("(app.open([], 'New.xlsx'), 1)");
       const r = await helper.ask({ app: 'excel', do: 'write', args: { at: 'A1', rows: [['City', 'Sales'], ['Oslo', '1200'], ['Rome', '800'], ['Total', '=SUM(B2:B3)'], ['Share', '=B2/B3']] } });

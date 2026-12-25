@@ -5,6 +5,7 @@ const fs = require('fs');
 const { agreed, until } = require('./connections');
 const { toBlocks, toRich, toCells } = require('../markup');
 const { looksOf } = require('../office/looks');
+const { cleaned } = require('../office/wishes');
 const { Aborted } = require('../input');
 
 const NAMES = { word: 'Word', excel: 'Excel', slides: 'PowerPoint', outlook: 'Outlook' }, KEY = { slides: 'powerpoint' };
@@ -32,6 +33,7 @@ const FORMS = {
     [/^row:?\s+(.+)$/i, (m) => ({ do: 'row', changes: true, args: { values: bar(m[1]) } })],
     [/^format\s+(\S+|'[^']+'!\S+):\s*(.+)$/i, (m) => ({ do: 'format', changes: true, args: { at: m[1], looks: looks(m[2], 'excel') } })],
     [/^neat(?:\s+(.+))?$/i, (m) => ({ do: 'neat', changes: true, args: { at: m[1] || '' } })],
+    [/^clean(?:\s+([^\s:]+:[^\s:]+|\S+!\S*))?(\s+(?:duplicates|twice)(?:\s+by\s+(.+))?)?$/i, (m) => ({ do: 'clean', changes: true, args: { at: m[1] || '', twice: !!m[2], by: m[3] ? m[3].split(/\s*,\s*/).map(quotes) : [] } })],
     [/^sheet\s+(.+)$/i, (m) => ({ do: 'sheet', changes: true, args: { name: quotes(m[1]) } })],
     [/^table\s+(.+)$/i, (m) => ({ do: 'table', changes: true, args: { at: m[1] } })],
     [/^chart\s+(.+)$/i, (m) => { const [at, type, title] = bar(m[1]); return { do: 'chart', changes: true, args: { at, type: type?.toLowerCase(), title } }; }],
@@ -113,6 +115,7 @@ function report(name, cmd, r) {
     case 'list': return r.mails.length ? `${r.mails.map((m, i) => `${i + 1} ${m.date} ${m.from || m.to}: ${m.subject}${m.unread ? ' (unread)' : ''}`).join('\n')}\n${CONTENT}` : 'No mail fits.';
     case 'write': return name === 'excel' ? `Written to ${r.at} in ${where}.${undone}${r.results.length ? ` ${r.results.join('; ')}.` : ''}${r.wrong ? ` Errors: ${r.errors.join('; ')}.` : ''}${broke(r)}${r.neat ? ' Its head, number formats and widths are set.' : ''}` : `Written in ${where}.`;
     case 'row': return `Added in ${r.at} of ${where}${r.total ? `, above the total${r.sums.length ? `, which is now ${r.sums.join('; ')}` : ''}` : ''}.${r.results.length ? ` ${r.results.join('; ')}.` : ''}${r.wrong ? ` Errors: ${r.errors.join('; ')}.` : ''}`;
+    case 'clean': return `${cleaned(r, cmd.args)} (${r.at})`;
     case 'chart': return `The chart${r.title ? ` “${r.title}”` : ''} of ${r.at} is in ${where}${r.less ? ', without the row of totals' : ''}.`;
     case 'replace': return `Changed in ${r.count} place${r.count === 1 ? '' : 's'} of ${where}.`;
     case 'add': return `Slide ${r.n} is in ${where}.${r.crowded ? ' That is too much to read on one slide: set it shorter, or go on on the next one.' : ''}`;
@@ -127,7 +130,7 @@ function report(name, cmd, r) {
   }
 }
 
-const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writing', row: 'Adding a row', replace: 'Changing words', format: 'Formatting', neat: 'Tidying up the look', comment: 'Commenting', sheet: 'Adding a sheet', table: 'Making a table', chart: 'Drawing a chart', sort: 'Sorting', filter: 'Filtering', add: 'Adding a slide', set: 'Changing a slide', picture: 'Adding a picture', save: 'Saving', pdf: 'Making a PDF', draft: 'Writing a draft', reply: 'Writing an answer', send: 'Sending', remove: 'Deleting a mail', meeting: 'Making an appointment' };
+const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writing', row: 'Adding a row', replace: 'Changing words', format: 'Formatting', neat: 'Tidying up the look', comment: 'Commenting', sheet: 'Adding a sheet', table: 'Making a table', chart: 'Drawing a chart', sort: 'Sorting', clean: 'Cleaning up the list', filter: 'Filtering', add: 'Adding a slide', set: 'Changing a slide', picture: 'Adding a picture', save: 'Saving', pdf: 'Making a PDF', draft: 'Writing a draft', reply: 'Writing an answer', send: 'Sending', remove: 'Deleting a mail', meeting: 'Making an appointment' };
 /** With these another way may still be tried: nothing has happened, and the screen may do. */
 const ELSEWHERE = new Set(['missing', 'closed', 'nothing', 'protected', 'busy', 'unknown']);
 
@@ -213,6 +216,7 @@ excel write B2 TEXT   cells split by \\t, rows by \\n, formulas with =. It tells
 excel row Tea | 4     a row at the end of the data, above a total
 excel format B2:B9: bold, currency, fill yellow, format "0.0", fit
 excel neat            head, number formats, total and widths in one go. A table on an empty sheet gets that by itself
+excel clean           no spaces too many, no empty rows. excel clean duplicates, excel clean duplicates by E-mail
 excel sheet NAME, excel table A1:D9, excel chart A1:B9 | column | TITLE (bar, line, pie, area, scatter)
 excel sort A1:D9 by Price desc, excel filter Kind = Food, excel filter off
 excel save, excel save as NAME, excel pdf, excel new, excel use NAME`,

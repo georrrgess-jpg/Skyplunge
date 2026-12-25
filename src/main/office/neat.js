@@ -54,4 +54,4 @@ function titleOf(head) {
   return `${named.length > 3 ? `${named.slice(0, 2).join(', ')} and ${named.length - 2} more` : named.join(', ').replace(/, ([^,]*)$/, ' and $1')}${by ? ` by ${by}` : ''}`;
 }
 
-module.exports = { neat, isTotal, titleOf };
+module.exports = { neat, hasHead, isTotal, titleOf };

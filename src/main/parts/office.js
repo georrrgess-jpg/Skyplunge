@@ -3,7 +3,7 @@
 // without the model: "make the selected text bold", "sum column B", "add a row with Tea, 4", "save this as PDF".
 const path = require('path');
 const { Office } = require('../office');
-const { wishOf } = require('../office/wishes');
+const { wishOf, cleaned } = require('../office/wishes');
 const { list, short } = require('../undo/tell');
 const pack = require('../packs/office');
 
@@ -44,6 +44,13 @@ module.exports = (ctx, more = {}) => {
       office.now.said = what === 'chart' ? 'The chart is beside your data.' : 'It has a clear head, number formats and fitting columns now.';
       const r = await office.ask(key, what, args);
       return done(what === 'chart' && r.title ? `Here’s ${short(r.title, 60)}, beside your data.${r.less ? ' I left the total out.' : ''}` : office.now.said);
+    }
+    if (what === 'clean') {
+      await agent.vet(args.twice ? 'Taking out what is there twice' : 'Cleaning up the list');
+      const r = await office.ask(key, what, args);
+      if (r.ask) return (await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`)) ? done(cleaned(await office.ask(key, what, { ...args, sure: true }), args)) : done('I left it as it is.');
+      office.now.said = cleaned(r, args);
+      return done(office.now.said);
     }
     await agent.vet(what === 'row' ? 'Adding a row' : 'Changing how it looks');
     office.now.said = what === 'row' ? `Added ${list(args.values)}.` : 'Done.';

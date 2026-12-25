@@ -9,6 +9,8 @@ const THINGS = { word: 'document|doc|file|letter|page', excel: 'spreadsheet|shee
 
 const SHEET = '(?:this|the|my) (?:spreadsheet|sheet|table)';
 const NEAT = new RegExp(`^(?:(?:make|get) ${SHEET} (?:to )?(?:look )?(?:nicer?|neat(?:er)?|clean(?:er)?|tidy|tidier|professional|good|better|presentable|pretty|prettier|readable)|(?:tidy|neaten)(?: up)? ${SHEET}(?: up)?|format ${SHEET}(?: (?:nicely|neatly|properly|professionally|well))?|(?:clean|tidy) up the (?:formatting|look)(?: of ${SHEET})?)$`, 'i');
+const TWICE = new RegExp(`^(?:remove|delete|get rid of|take out) (?:all |any )?(?:the )?(?:duplicates?|duplicate(?:d)? (?:rows|entries|lines)|double (?:rows|entries))(?: (?:from|in|of) (?:this|the|my|these) (?:spreadsheet|sheet|table|list|data))?$`, 'i');
+const CLEAN = /^(?:clean(?: up)? (?:this|the|my|these) (?:data|list)(?: up)?|tidy(?: up)? (?:this|the|my) (?:data|list)(?: up)?|(?:remove|delete|get rid of) (?:all )?(?:the )?(?:empty|blank) (?:rows|lines)(?: (?:from|in|of) (?:this|the|my) (?:sheet|table|list|data|spreadsheet))?)$/i;
 const CHART = /^(?:make|create|add|draw|insert|build|show)(?: me)? (?:a |an )?(?:(bar|line|pie|column|area|scatter|doughnut|donut) )?(?:chart|graph) (?:of|from|for|with|out of) (?:this|these|it|(?:this|the|my|these) (?:data|table|sheet|spreadsheet|numbers|figures|values|cells|selection)|(?:the )?selected (?:data|cells|numbers|figures|table)|what i(?:’ve|'ve| have)? selected)$/i;
 
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
@@ -33,6 +35,8 @@ function wishOf(said, app) {
   }
   if (app !== 'excel') return null;
   if (NEAT.test(text)) return { do: 'neat', args: {} };
+  if (TWICE.test(text)) return { do: 'clean', args: { twice: true } };
+  if (CLEAN.test(text)) return { do: 'clean', args: {} };
   const chart = CHART.exec(text);
   if (chart) return { do: 'chart', args: { at: '', type: (chart[1] || 'column').toLowerCase().replace('donut', 'doughnut') } };
   const column = 'column ([a-z]{1,3}|[“"][^“”"]+[”"])';
@@ -48,4 +52,12 @@ function wishOf(said, app) {
   return null;
 }
 
-module.exports = { wishOf, cellsOf };
+/** What became of a list that was cleaned, in a sentence or two. @param r see clean in ./excel.js */
+function cleaned(r, { twice = false } = {}) {
+  const n = (k, one, more) => `${k} ${k === 1 ? one : more}`, left = `${n(r.left, 'is', 'are')} left`;
+  if (twice) return r.rows ? `I took out ${n(r.rows, 'row that was', 'rows that were')} there twice; ${left}.` : 'Nothing is there twice.';
+  const did = [r.rows && `${n(r.rows, 'empty row is', 'empty rows are')} gone`, r.cells && `${n(r.cells, 'cell', 'cells')} had spaces too many`].filter(Boolean).join(', and ');
+  return `${did ? `${did}.` : 'It was clean already.'}${r.twice ? ` ${n(r.twice, 'row is', 'rows are')} there twice. Say “remove the duplicates” and they go.` : ''}`;
+}
+
+module.exports = { wishOf, cleaned, cellsOf };

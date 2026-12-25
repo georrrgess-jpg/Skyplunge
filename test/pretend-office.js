@@ -195,11 +195,12 @@ function excel() {
       const same = (fn) => { const all = new Set(); each((i, j) => all.add(fn(cell(i, j)))); return all.size === 1 ? [...all][0] : null; };
       const name = (abs) => { const d = abs === false ? '' : '$', one = (y, x) => `${d}${letters(x)}${d}${y}`; return h * w === 1 ? one(r1, c1) : `${one(r1, c1)}:${one(r2, c2)}`; };
       const part = (n, fn) => list(() => Array.from({ length: n }, (_, i) => fn(i)), { AutoFit() { s.widths++; } });
-      const formula = { get: () => table((c) => c.f), set(v) {
+      // The mark for text is not shown, and text that reads as a number becomes one, as Excel does it.
+      const formula = { get: () => table((c) => (typeof c.f === 'string' && c.f.startsWith("'") ? c.f.slice(1) : c.f)), set(v) {
         if (Array.isArray(v) && (v.length !== h || v.some((x) => x.length !== w))) fail('the table has another size');
         each((i, j) => {
           const x = Array.isArray(v) ? v[i - r1][j - c1] : v;
-          change(i, j, { f: x ?? '', ...(typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) ? { NumberFormat: 'yyyy-mm-dd' } : {}) });
+          change(i, j, { f: typeof x === 'string' && /^\s*-?\d+(?:\.\d+)?\s*$/.test(x) ? Number(x) : x ?? '', ...(typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) ? { NumberFormat: 'yyyy-mm-dd' } : {}) });
         });
       } };
       Object.defineProperties(r, { Formula: formula, Formula2: formula, ...Object.fromEntries(Object.keys(LOOKS).map((k) => [k, { get: () => same((c) => c[k]), set: (v) => each((i, j) => change(i, j, { [k]: v })) }])) });

@@ -2,7 +2,7 @@
 // What Bob does in Excel, through its object model. Runs in ./worker.js. Excel forgets its own list of things
 // to undo whenever a program changes something, so every change tells here what was there before.
 const { ComError } = require('./com-error');
-const { neat, isTotal, titleOf } = require('./neat');
+const { neat, hasHead, isTotal, titleOf } = require('./neat');
 
 const MOST_KEPT = 5000; // cells whose old content is kept; for more he asks first
 const MOST_ONE_BY_ONE = 400; // cells looked at one after the other when they differ in their look
@@ -10,7 +10,7 @@ const FILLED = 20; // that many cells with something in them are not written ove
 const SHOWN = { rows: 80, columns: 26, letters: 7000, formulas: 25 };
 const NAMES = { 2000: '#NULL!', 2007: '#DIV/0!', 2015: '#VALUE!', 2023: '#REF!', 2029: '#NAME?', 2036: '#NUM!', 2042: '#N/A', 2043: '#GETTING_DATA', 2045: '#SPILL!', 2046: '#CONNECT!', 2047: '#BLOCKED!', 2048: '#UNKNOWN!', 2049: '#FIELD!', 2050: '#CALC!' };
 const CHARTS = { column: 51, bar: 57, line: 4, pie: 5, area: 1, scatter: -4169, doughnut: -4120 };
-const DATA = -4121, UPWARDS = -4162, LOOKS_ONLY = 3, BY_FORMULA = -4123, WRONG = 16, LIKE_ABOVE = 0; // xlShiftDown, xlFillFormats, xlCellTypeFormulas, xlErrors
+const DATA = -4121, UPWARDS = -4162, LOOKS_ONLY = 3, BY_FORMULA = -4123, WRONG = 16, LIKE_ABOVE = 0, LIKE_BELOW = 1; // xlShiftDown, xlFillFormats, xlCellTypeFormulas, xlErrors
 const NO_FILL = -4142, UP = 1, DOWN = 2, YES = 1, GUESS = 0, RANGE = 1, PDF = 0, XLSX = 51;
 
 const letters = (n) => (n > 26 ? letters(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + ((n - 1) % 26));
@@ -90,6 +90,16 @@ function typed(v) {
   return /^\+?0\d+$|^\+\d[\d ]{6,}$|^\d{16,}$/.test(s) ? `'${s}` : v; // phone numbers, article numbers and cards keep their zeros
 }
 
+/** The cells whose text Excel would take for a number, a date or a yes when it is put back, as a post code with a nought. */
+function wordy(range) {
+  const values = grid(range.get('Value')), out = [];
+  values.forEach((r, i) => r.forEach((v, j) => typeof v === 'string' && AS_FIGURE.test(v) && out.push(`${i},${j}`)));
+  return out;
+}
+const AS_FIGURE = /\d|^\s*(?:true|false)\s*$/i;
+/** Rows of formulas, with those cells marked as text. */
+const asText = (rows, texts = []) => (texts.length ? rows.map((r, i) => r.map((f, j) => (texts.includes(`${i},${j}`) && !String(f).startsWith('=') ? `'${f}` : f))) : rows);
+
 /** Whether all of it can be put back cell by cell. */
 function plainCells(r) {
   for (const p of ['HasArray', 'HasSpill']) {
@@ -121,14 +131,14 @@ function putBack(r, name, kept) {
 /** Changes what is in cells, and tells how to take it back. */
 function changing(ctx, sheet, range, work) {
   const [h, w] = size(range), at = full(sheet, range), can = h * w <= MOST_KEPT && plainCells(range);
-  const before = can ? formulas(range) : null, format = can ? keep(range, 'NumberFormat') : null;
+  const before = can ? formulas(range) : null, format = can ? keep(range, 'NumberFormat') : null, text = can ? wordy(range) : [];
   try {
     work();
   } catch (e) {
-    if (can) ctx.com.tidy(() => (setFormulas(range, before), putBack(range, 'NumberFormat', format)));
+    if (can) ctx.com.tidy(() => (setFormulas(range, asText(before, text)), putBack(range, 'NumberFormat', format)));
     throw /protected|read-only/i.test(e.message) ? new ComError('protected', 'the sheet is protected') : e;
   }
-  return can ? { undo: { kind: 'cells', at, before, after: formulas(range), format } } : {};
+  return can ? { undo: { kind: 'cells', at, before, after: formulas(range), format, text: [text, wordy(range)] } } : {};
 }
 
 /** Cells with something in them, as text: "B2 4". */
@@ -209,6 +219,20 @@ function region({ app, win, doc }, sheet) {
   if (list) return { list, range: list.get('Range') };
   const around = here?.get('CurrentRegion');
   return { list: null, range: around && around.get('Cells.Count') > 1 ? around : used(sheet) };
+}
+
+/** The same, with the rows that empty ones cut off from it, as long as they are of its kind. */
+function listed(ctx, sheet) {
+  const { list, range } = region(ctx, sheet), all = used(sheet), [h, w] = size(range), rows = all.get('Rows.Count');
+  if (list || all.get('Column') !== range.get('Column') || all.get('Columns.Count') !== w || rows > 20000) return range;
+  const values = grid(all.get('Value')), at = range.get('Row') - all.get('Row'), empty = (r) => r.every((v) => v === null || v === ''), sort = (v) => (v?.date ? 'date' : typeof v);
+  // What two rows have in the same column is of one kind; a head or another list is not.
+  const alike = (a, b) => { const both = a.map((v, i) => [v, b[i]]).filter(([x, y]) => x !== null && x !== '' && y !== null && y !== ''); return both.length >= Math.ceil(w / 2) && both.every(([x, y]) => sort(x) === sort(y)); };
+  let from = at, to = at + h;
+  const sample = values[at + (h > 1 ? 1 : 0)];
+  for (let i = to; i < rows; i++) if (!empty(values[i])) { if (i - to > 5 || !alike(sample, values[i]) || hasHead(values.slice(i, i + 3))) break; to = i + 1; }
+  for (let i = at - 1; i >= 0; i--) if (!empty(values[i])) { if (from - i > 6 || (!alike(sample, values[i]) && !hasHead([values[i], sample]))) break; from = i; }
+  return all.get('Rows').get('Item', from + 1).get('Resize', to - from, w);
 }
 
 /** A column by its letter or by what stands at its top: its number in the range, counted from one. */
@@ -433,13 +457,48 @@ const JOBS = {
 
   /** @param by [{ column, down }], at most three */
   sort(ctx, { at, by, sure = false }) {
-    const spot = place(ctx, at), { sheet } = spot, range = at && /[:\d]/.test(at.split('!').pop()) ? spot.range : region(ctx, sheet).range;
-    const [h, w] = size(range);
+    const spot = place(ctx, at), { sheet } = spot;
+    let range = at && /[:\d]/.test(at.split('!').pop()) ? spot.range : region(ctx, sheet).range;
+    const [all, w] = size(range), last = all > 3 ? range.get('Rows').get('Item', all) : null, h = last && isTotal(grid(last.get('Value'))[0], formulas(last)[0]) ? all - 1 : all;
+    if (h < all) range = range.get('Resize', h, w); // the total stays where it is
     if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `sort ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
     const keys = by.slice(0, 3).map((k) => [range.get('Columns').get('Item', columnOf(range, k.column)), k.down ? DOWN : UP]);
     const [a, b = [undefined, undefined], c = [undefined, undefined]] = keys;
     const undo = changing(ctx, sheet, range, () => range.get('Sort', a[0], a[1], b[0], undefined, b[1], c[0], c[1], GUESS));
     return { at: full(sheet, range), ...undo };
+  },
+
+  /**
+   * Makes a list clean: words without spaces around them, no empty rows. Rows that are there twice only go when that is asked for.
+   * @param twice whether they go  @param by the columns that make two rows the same; all of them when left out
+   */
+  clean(ctx, { at = '', twice = false, by = [], sure = false }) {
+    const { sheet } = place(ctx, at), range = at && /[:\d]/.test(at.split('!').pop()) ? place(ctx, at).range : listed(ctx, sheet), [h, w] = size(range);
+    if (sheet.get('FilterMode')) throw new ComError('nothing', 'some rows are hidden by a filter, so I left it; show them all first');
+    if (h * w > MOST_KEPT * 20) throw new ComError('nothing', 'that is too much to go through at once; name a part of it');
+    if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `clean up ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
+    const values = grid(range.get('Value')), was = formulas(range), total = h > 2 && isTotal(values[h - 1], was[h - 1]), keys = by.map((c) => columnOf(range, c) - 1), seen = new Set(), gone = [], same = [];
+    values.forEach((r, i) => {
+      if (!r.some((v) => v !== null && v !== '')) return void (twice || gone.push(i));
+      if (total && i === h - 1) return;
+      const key = JSON.stringify((keys.length ? keys.map((k) => r[k]) : r).map((v) => show(v).replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase()));
+      if (seen.has(key)) same.push(i);
+      seen.add(key);
+    });
+    if (twice) gone.push(...same);
+    const clean = was.map((r, i) => r.map((f, j) => (typeof values[i][j] === 'string' && typeof f === 'string' && !f.startsWith('=') ? f.replace(/[ \u00a0]+/g, ' ').trim() : f)));
+    const cells = twice ? 0 : clean.flat().filter((f, n) => f !== was[Math.floor(n / w)][n % w]).length, text = wordy(range), format = h * w <= MOST_KEPT ? keep(range, 'NumberFormat') : null;
+    const told = { at: full(sheet, range), rows: gone.length, cells, twice: same.length, left: h - gone.length - (hasHead(values) ? 1 : 0) - (total ? 1 : 0) };
+    if (!gone.length && !cells) return told;
+    const top = range.get('Row'), left = letters(range.get('Column')), row = (i, n = 1) => sheet.get('Range', `${left}${top + i}`).get('Resize', n, w);
+    clean.forEach((r, i) => !twice && !gone.includes(i) && r.forEach((f, j) => f !== was[i][j] && setFormulas(range.get('Cells').get('Item', i + 1, j + 1), [[text.includes(`${i},${j}`) ? `'${f}` : f]])));
+    for (let n = gone.length - 1; n >= 0; n--) {
+      const to = gone[n];
+      while (n > 0 && gone[n - 1] === gone[n] - 1) n--;
+      row(gone[n], to - gone[n] + 1).get('Delete', UPWARDS);
+    }
+    const kept = row(0, h - gone.length);
+    return { ...told, ...(h * w <= MOST_KEPT ? { undo: { kind: 'rows', at: full(sheet, kept), h, gone, before: was, after: formulas(kept), text, format, args: { at: full(sheet, range), twice, by } } } : {}) };
   },
 
   /** @param is what to show, as "Food", ">100" or "*tea*"; nothing shows everything again */
@@ -476,8 +535,9 @@ const JOBS = {
       const { range } = place(ctx, step.at), now = formulas(range), [from, to] = redo ? [step.before, step.after] : [step.after, step.before], same = (i, j) => String(now[i]?.[j]) === String(from[i][j]);
       const moved = from.flatMap((r, i) => r.map((v, j) => (String(v) !== String(to[i][j]) ? same(i, j) : null))).filter((v) => v !== null), left = moved.filter((v) => !v).length;
       if (left && left === moved.length) throw new ComError('nothing', `${step.at} has been changed since, so I left it`);
-      if (!left) setFormulas(range, to);
-      else to.forEach((r, i) => r.forEach((v, j) => String(v) !== String(from[i][j]) && same(i, j) && setFormulas(range.get('Cells').get('Item', i + 1, j + 1), [[v]])));
+      const back = asText(to, step.text?.[redo ? 1 : 0]);
+      if (!left) setFormulas(range, back);
+      else to.forEach((r, i) => r.forEach((v, j) => String(v) !== String(from[i][j]) && same(i, j) && setFormulas(range.get('Cells').get('Item', i + 1, j + 1), [[back[i][j]]])));
       if (step.bare && redo && !left) quietly(() => dress(ctx, place(ctx, step.at).sheet, range));
       else if (!redo && step.bare && !left) range.get('ClearFormats'), quietly(() => (win || app.get('ActiveWindow')).set('FreezePanes', false)); // the sheet was empty before, also of any look
       else if (!redo) putBack(range, 'NumberFormat', step.format);
@@ -494,6 +554,16 @@ const JOBS = {
         for (const [n, v] of Object.entries(step.after)) if (JSON.stringify(range.get(n)) !== JSON.stringify(v)) throw new ComError('nothing', `${step.at} looks different by now, so I left it`);
         for (const [n, v] of Object.entries(step.before)) putBack(range, v.as || n, v);
       }
+      return { done: true };
+    }
+    if (step.kind === 'rows') {
+      if (redo) return JOBS.clean(ctx, { ...step.args, sure: true }), { done: true };
+      const { sheet, range } = place(ctx, step.at), w = range.get('Columns.Count'), first = range.get('Row'), left = letters(range.get('Column')), row = (i, n = 1) => sheet.get('Range', `${left}${first + i}`).get('Resize', n, w);
+      if (JSON.stringify(formulas(range)) !== JSON.stringify(step.after)) throw new ComError('nothing', `${step.at} has been changed since, so I left it`);
+      for (const i of step.gone) row(i).get('Insert', DATA, i > 1 ? LIKE_ABOVE : LIKE_BELOW);
+      const whole = row(0, step.h);
+      setFormulas(whole, asText(step.before, step.text));
+      putBack(whole, 'NumberFormat', step.format);
       return { done: true };
     }
     if (redo) throw new ComError('nothing', 'that can’t be brought back');
