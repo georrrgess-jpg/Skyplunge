@@ -179,8 +179,8 @@ async function everyone(t, options) {
     seen.tried = [];
     let over = false;
     const was = agent.approval, done = talk.submit(text, { spoken, during: was }).finally(() => (over = true));
-    // What asks for a yes first is not over before there is one.
-    for (const from = Date.now(); !over && !(agent.approval && agent.approval !== was) && Date.now() - from < 4000;) await Promise.race([done, sleep(4)]);
+    // What asks for a yes first is not over before there is one. What he does himself, as to open a program, is always over some time, on a slow PC later.
+    for (const from = Date.now(); !over && !(agent.approval && agent.approval !== was) && Date.now() - from < (seen[0] === 'here' ? 30000 : 4000);) await Promise.race([done, sleep(4)]);
     if (wait) await sleep(wait);
     return { who: seen[0] || (over ? '' : seen.begun) || 'nobody', all: [...seen], said: seen.said, tried: seen.tried, asks: agent.approval && agent.approval !== was ? agent.approval.question || agent.approval.text || true : '' };
   }
