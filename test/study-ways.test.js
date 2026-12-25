@@ -271,6 +271,13 @@ test('a file from before still works, and nonsense in it does no harm', (t) => {
   assert.deepEqual(decks.history(3).length, 3);
 });
 
+test('before the first day of learning, how well it sits counts the new cards', (t) => {
+  const decks = new Decks(path.join(folder(t), 'study.json'));
+  t.after(() => decks.close());
+  decks.add(require('../src/main/study/example'));
+  assert.deepEqual(decks.history(56).map((x) => x.n), [[12, 0, 0, 0]]);
+});
+
 test('how well a deck sits, from new to sitting', () => {
   const c = (gap, ...marks) => ({ ...fresh(), topic: 'A', gap, last: 10, due: 10 + gap, marks });
   const cards = [fresh(), c(1, 1), c(5, 1, 1), c(20, 1, 1), c(20, 1, 0)];

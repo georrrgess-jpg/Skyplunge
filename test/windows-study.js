@@ -66,15 +66,25 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, home, files 
     await page(`(() => { const i = document.querySelector('.st-answer input'); i.value = 'dna'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
     check('answered on the page', await until(() => study.quiz.now?.done === 2), study.quiz.now?.done);
     check('nobody was asked about it', sent.length === 1, sent.length);
+    check('and how it was stays there', await until(() => page(`!!document.querySelector('.st-card.done .st-foot')`)));
     await say('I don’t know', /It’s 1665\./);
     await say('sixteen sixty-five', /That’s it: 1 of 3 right/);
     check('what was missed is for tomorrow', study.decks.decks[0].cards.every((c) => c.due === study.decks.today + 1));
     await say('I have a biology exam in 5 days', /Biology notes is/);
-    study.decks.save();
-    const { Decks } = require('../src/main/study/store'), again = new Decks(study.decks.file);
-    check('all of it is in the file', again.decks[0]?.cards.length === 3 && again.decks[0].exam === study.decks.today + 5);
     await sleep(700);
     fs.writeFileSync(path.join(OUT, 'study-page.png'), (await home.window().webContents.capturePage()).toPNG());
+    await page(`window.bobApi.invoke('home:call', { page: 'study', name: 'example' }).then(() => true)`);
+    await say('multiple choice quiz on the solar system', /\bA[,.:)]? /);
+    check('with its options on the page', await until(() => page(`document.querySelectorAll('.st-card .option').length >= 3`)));
+    fs.writeFileSync(path.join(OUT, 'study-choice.png'), (await home.window().webContents.capturePage()).toPNG());
+    talk.submit('stop the quiz');
+    check('it stops', await until(() => !study.quiz.going));
+    await say('test me like an exam on the solar system, 10 questions, 10 minutes', /10 questions/);
+    check('the exam is on the page', await until(() => page(`document.querySelectorAll('.st-play .dots > *').length === 10`)));
+    fs.writeFileSync(path.join(OUT, 'study-exam.png'), (await home.window().webContents.capturePage()).toPNG());
+    study.decks.save();
+    const { Decks } = require('../src/main/study/store'), again = new Decks(study.decks.file);
+    check('all of it is in the file', again.named('Biology notes')?.cards.length === 3 && again.named('Biology notes').exam === study.decks.today + 5);
   } catch (e) {
     check('no trouble on the way', false, e.stack);
   }

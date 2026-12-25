@@ -28,7 +28,7 @@ export function player({ call, show, attempt, can }) {
       const w = await busy(again ? place.querySelector('.btn') || ask : ask, () => attempt(() => call('why', { id: card.id, again })));
       if (!w?.why) return;
       const drawing = figure(w.figure), more = [w.doubt && h('p', { class: 'st-doubt' }, sign('warn'), h('span', {}, ...rich(w.doubt))), w.example && h('p', {}, h('strong', {}, 'For example: '), ...rich(w.example)), w.hook && h('p', {}, h('strong', {}, 'To remember it: '), ...rich(w.hook)), drawing];
-      place.replaceChildren(coach('why', w.why, { more: [...more, h('small', { class: 'st-src' }, 'This goes beyond your notes: it is general knowledge. Check what has to be exact.'), h('div', { class: 'acts' }, button('Explain it differently', () => tellWhy(true), 'quiet'), board(card))] }));
+      place.replaceChildren(coach('why', w.why, { more: [...more, h('small', { class: 'st-src' }, `${card.general ? 'This is' : 'This goes beyond your notes: it is'} general knowledge. Check what has to be exact.`), h('div', { class: 'acts' }, button('Explain it differently', () => tellWhy(true), 'quiet'), board(card))] }));
       ask.hidden = true;
     }
     if (open) tellWhy();
@@ -52,7 +52,7 @@ export function player({ call, show, attempt, can }) {
   /** What is said about it, and where it stands. */
   function verdict(l) {
     const say = String(l.say || '').replace(/^(?:Right|Correct|Exactly|Not quite|Almost|Not this time|That’s right|Yes, that’s it|No, but it comes back)[.,]?\s*(?:It’s .*)?$/i, ''), source = l.from && !(l.gap && l.gap.replace(/_{3,}/g, l.a) === l.from);
-    return coach(TONE[l.mark] || 'note', l.mark === 'wrong' && say.includes(l.a) ? '' : say, { title: MARK[l.mark], more: [source && h('p', { class: 'st-from' }, h('small', {}, l.general ? 'General knowledge' : 'Your notes'), ...rich(l.from)), l.general && !source && h('p', { class: 'st-from' }, h('small', {}, 'General knowledge'))] });
+    return coach(TONE[l.mark] || 'note', l.way === 'truefalse' || (l.mark === 'wrong' && say.includes(l.a)) ? '' : say, { title: MARK[l.mark], more: [source && h('p', { class: 'st-from' }, h('small', {}, l.general ? 'General knowledge' : 'Your notes'), ...rich(l.from)), l.general && !source && h('p', { class: 'st-from' }, h('small', {}, 'General knowledge'))] });
   }
   const mayBeRight = (l) => l.mark !== 'right' && l.said && !/^(?:choice|truefalse)$/.test(l.way);
 
@@ -118,10 +118,10 @@ export function player({ call, show, attempt, can }) {
     if (fresh) tell(held ? `${MARK[l.mark]}. ${l.mark === 'right' ? '' : `It’s ${l.a}.`}` : q.back ? q.back.a : [!q.kind && l && `${MARK[l.mark]}. ${l.a}.`, q.q].filter(Boolean).join(' '));
     const card = held ? after(q, l) : q.way === 'flip' && !q.unsure ? flip(q)
       : h('div', { class: `st-card${fresh ? ' fresh' : ''}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, q.topic), WAY[q.way] && h('span', { class: 'tag' }, WAY[q.way]), q.again && h('span', { class: 'tag' }, 'Once more')), h('h2', {}, ...rich(q.q)), h('div', { class: 'st-ask' }, asking(q)));
-    fill(h('div', { class: 'st-top' }, h('b', {}, q.name), far, h('span', {}, `${q.left} to go`), button('End', () => show(() => call('stop')), 'quiet')), card, !held && !q.back && l ? last(l) : null);
+    fill(h('div', { class: 'st-top' }, h('b', {}, q.name), far, h('span', {}, `${q.left} to go`), button('End', () => show(() => call('stop')), 'quiet')), ...[card].flat(), !held && !q.back && l ? last(l) : null);
     for (const b of box.querySelectorAll('.st-card .btn')) if (q.checking) b.disabled = true;
     answer.value = fresh ? '' : had;
-    if (!held) stay(() => (box.querySelector('.st-answer') ? answer : box.querySelector('.option, .st-truthy, .st-judge .yes, .st-flip')));
+    if (!held) stay(() => (box.querySelector('.st-answer') ? answer : box.querySelector(q.back ? '.st-judge .yes' : '.option, .st-truthy, .st-judge .yes, .st-flip')));
     onkey = (e) => {
       if (typing(e) || e.ctrlKey || e.altKey || e.metaKey) return;
       const on = e.target?.closest?.('button, summary, a');
@@ -163,7 +163,7 @@ export function player({ call, show, attempt, can }) {
       show(async () => got.view);
     };
     const tile = (side) => (x, i) => {
-      const b = h('button', { class: `st-tile${x.done ? ' found' : ''}${held?.side === side && held.i === i ? ' on' : ''}${slip?.[side] === i ? ' slip' : ''}`, 'aria-pressed': String(held?.side === side && held.i === i), onclick: () => press(side, i) }, h('i', { 'aria-hidden': 'true' }, x.done ? sign('check') : side === 'q' ? String(i + 1) : LETTERS[i]), h('span', {}, ...rich(x.text)));
+      const b = h('button', { class: `st-tile${x.done ? ' met' : ''}${held?.side === side && held.i === i ? ' on' : ''}${slip?.[side] === i ? ' slip' : ''}`, 'aria-pressed': String(held?.side === side && held.i === i), onclick: () => press(side, i) }, h('i', { 'aria-hidden': 'true' }, x.done ? sign('check') : side === 'q' ? String(i + 1) : LETTERS[i]), h('span', {}, ...rich(x.text)));
       b.disabled = x.done;
       b.dataset.spot = side + i;
       return b;
@@ -173,7 +173,7 @@ export function player({ call, show, attempt, can }) {
       h('div', { class: `st-card st-pairs${found ? '' : ' fresh'}` }, h('div', {}, ...p.left.map(tile('q'))), h('div', {}, ...p.right.map(tile('a')))),
       h('p', { class: 'st-note' }, p.boards > 1 ? `Round ${p.board + 1} of ${p.boards}. ` : '', p.best ? `Your best so far: ${clock(p.best)}. ` : '', 'Press a question, then its answer.'));
     if (was) [...box.querySelectorAll('.st-tile')].find((b) => b.dataset.spot === was)?.focus({ preventScroll: true });
-    if (!was || box.querySelector(`[data-spot="${was}"]`)?.disabled) box.querySelector('.st-tile:not(:disabled)')?.focus({ preventScroll: true });
+    if (!was || box.querySelector(`[data-spot="${was}"]`)?.disabled) stay(() => box.querySelector('.st-tile:not(:disabled)'));
     tick(() => (time.textContent = clock(Date.now() - at)));
     onkey = (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -224,6 +224,7 @@ export function player({ call, show, attempt, can }) {
     if (result?.id !== id) (result = await attempt(() => call('result', id))), (only = !!result?.missed?.length);
     if (!result) return void show(() => call('shut'));
     review();
+    stay(() => box.querySelector('h1'));
   }
   function review() {
     const r = result, deck = r.decks?.length === 1 ? r.decks[0] : undefined, weak = r.topics.filter((t) => t.part < 0.8).map((t) => t.topic);
@@ -245,8 +246,12 @@ export function player({ call, show, attempt, can }) {
   function fill(...kids) {
     box.replaceChildren(...kids.filter(Boolean));
   }
-  /** The keyboard goes to where one answers, unless it is somewhere already. */
-  const stay = (where) => setTimeout(() => box.contains(document.activeElement) || where()?.focus?.({ preventScroll: true }));
+  /** The keyboard goes to where one answers, unless it is somewhere already. A dialog that closes takes it along: then once more. */
+  const stay = (where) => {
+    const go = () => box.contains(document.activeElement) || where()?.focus?.({ preventScroll: true });
+    setTimeout(go);
+    setTimeout(() => (document.activeElement === document.body ? go() : 0), 260);
+  };
   function tick(fn) {
     clearInterval(ticking);
     ticking = setInterval(fn, 500);

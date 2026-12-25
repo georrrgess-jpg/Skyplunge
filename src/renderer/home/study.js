@@ -51,8 +51,8 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     cards: (n) => ['cards', `${cards(n)} are in there ready made. I take them word for word, and nothing leaves this PC.`],
   };
   function ready(n = 0) {
-    const [mark, words] = SAY[kind](n), lacks = !state.hasKey && kind && kind !== 'cards';
-    what.replaceChildren(sign(lacks ? 'key' : mark), h('span', {}, lacks ? 'For that I need your OpenAI key. A list of “word - meaning” works without it.' : words));
+    const [mark, words] = SAY[kind](n), lacks = !state.hasKey && kind !== 'cards';
+    what.replaceChildren(sign(lacks ? 'key' : mark), h('span', {}, lacks ? 'Notes and topics need your OpenAI key. A list of “word - meaning” works without it.' : words));
     makeIt.disabled = !text.value.trim() || !!state.making || lacks;
     pick.disabled = !!state.making;
     makeIt.textContent = open ? 'Add cards' : kind === 'cards' ? 'Take them' : 'Make cards';
@@ -99,7 +99,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   const start = (d) => button(d.all ? `Learn ${d.all}` : 'Practise', () => begin({ id: d.id, all: !d.all }), d.all ? 'main' : '');
   const facts = (d) => [d.all ? `${d.all} for today` : 'Nothing for today', cards(d.count), d.exam && `exam ${d.exam.text}`].filter(Boolean).join(' · ');
   const stages = (d) => d.stages || [d.count - (d.seen || 0), d.seen || 0, 0, 0];
-  const tryIt = () => attempt(async () => enter(await call('example')));
+  const tryIt = () => attempt(async () => begin({ id: await call('example'), way: 'learn' }));
 
   function today() {
     const { decks } = state, due = decks.reduce((n, d) => n + d.all, 0), back = decks.reduce((n, d) => n + d.back, 0), many = decks.filter((d) => d.all).length, did = state.days.at(-1) || 0;
@@ -116,7 +116,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   }
   const streak = (n) => (n ? `${n} ${n === 1 ? 'day' : 'days'} in a row` : 'No streak yet');
   function numbers() {
-    if (state.days.length < 28) return null;
+    if (state.days.length < 28 || !state.days.some(Boolean)) return null; // a new one has nothing to show yet
     const on = state.days.filter(Boolean).length;
     return h('div', { class: 'st-two-up' },
       h('section', { class: 'st-panel' }, h('h2', {}, 'Your days'), h('p', {}, streak(state.streak)), heat(state.days, state.today, `You studied on ${on} of the last ${state.days.length} days. ${streak(state.streak)}.`)),
@@ -219,7 +219,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     day.value = d.exam?.day || '';
     const pace = ui.seg('New cards a day', [...new Set([5, 10, 20, 30, d.pace || 10])].sort((a, b) => a - b).map((n) => [n, String(n)]), d.pace || 10, (v) => attempt(() => call('edit', { id: d.id, pace: v })).then(refresh));
     return h('section', { class: 'group', id: 'st-plan' }, h('h2', {}, d.exam ? 'Your way to the exam' : 'The next days'), h('div', { class: 'card st-way' },
-      h('div', { class: 'st-set' }, h('span', {}, 'Exam'), day, d.exam && button('Clear', () => attempt(() => call('edit', { id: d.id, exam: null })).then(refresh), 'quiet'), h('span', { class: 'end' }, 'New cards a day'), pace),
+      h('div', { class: 'st-set' }, h('span', {}, 'Exam'), day, d.exam && button('Clear', () => attempt(() => call('edit', { id: d.id, exam: null })).then(refresh), 'quiet'), h('div', { class: 'st-set end' }, h('span', {}, 'New cards a day'), pace)),
       days.length > 0 && planned(days, state.today, { weeks: true }),
       h('p', { class: 'st-note' }, d.exam ? `${all && all.day > state.today ? `You’ll have seen every card by ${new Date(all.day * 864e5).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })}. ` : ''}If you miss a day, I spread the rest anew.` : 'Set the day of your exam, and I plan the way there: every card in time, trial exams, and a last look at the end.')));
   }

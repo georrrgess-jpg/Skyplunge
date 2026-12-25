@@ -175,7 +175,7 @@ class Decks extends EventEmitter {
     const { today } = this, out = [], known = Object.keys(this.sat).map(Number).sort((a, b) => a - b);
     let last = null;
     for (const d of known) if (d <= today - days) last = this.sat[d];
-    for (let d = today - days + 1; d <= today; d++) (last = this.sat[d] || last), last && out.push({ day: d, n: d === today ? stages(this.decks.flatMap((x) => x.cards)) : last });
+    for (let d = today - days + 1; d <= today; d++) (last = d === today ? stages(this.decks.flatMap((x) => x.cards)) : this.sat[d] || last), last && out.push({ day: d, n: last });
     return out;
   }
   topics(deck) {

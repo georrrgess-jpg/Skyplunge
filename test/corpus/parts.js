@@ -300,6 +300,8 @@ exports.SAID = {
     '[quiz] is it the nucleus', '[quiz] harder ones please', '[quiz] give me a clue',
     '[quiz] was that the right one',
    
+    'make flashcards about photosynthesis', 'make me some flashcards on the French Revolution, high school',
+    '[quiz] B', '[quiz] the second one', '[quiz] true', '[quiz] why', '[quiz] multiple choice please', '[quiz] show me on the board',
     '[selected] quiz me on this', '[selected] make flashcards from this', 'go over my notes with me', 'quiz me on what I copied',
   ],
   'study|agent': [
