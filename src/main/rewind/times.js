@@ -61,8 +61,14 @@ function past(text, now = Date.now()) {
     return done(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth(), 1).getTime(), 'last month');
   } else if ((m = take(new RegExp(`\\b(?:on )?(?:the )?(${MONTH})\\.? (\\d{1,2})(?:st|nd|rd|th)?\\b(?! ?[:%])|\\b(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})\\b|\\bon the (\\d{1,2})(?:st|nd|rd|th)\\b`, 'i')))) {
     const d = new Date(now), name = (m[1] || m[4] || '').slice(0, 3).toLowerCase(), date = Number(m[2] || m[3] || m[5]);
-    let that = new Date(d.getFullYear(), name ? MONTHS.findIndex((x) => x.startsWith(name)) : d.getMonth(), date);
-    if (that > d) that = name ? new Date(that.getFullYear() - 1, that.getMonth(), date) : new Date(d.getFullYear(), d.getMonth() - 1, date);
+    const month = name ? MONTHS.findIndex((x) => x.startsWith(name)) : d.getMonth();
+    // The last one that there has been: not every month has a 31st, nor every year a 29th of February.
+    let that = null;
+    for (let i = 0; i < 9 && !that; i++) {
+      const one = name ? new Date(d.getFullYear() - i, month, date) : new Date(d.getFullYear(), month - i, date);
+      if (one <= d && one.getDate() === date) that = one;
+    }
+    if (!that) return null;
     back = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12) - new Date(that.getFullYear(), that.getMonth(), that.getDate(), 12)) / 864e5);
     label = `on ${that.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`;
   } else if ((m = take(new RegExp(`\\b(?:back )?in (${MONTHS.join('|')})\\b`, 'i')))) {
@@ -79,8 +85,9 @@ function past(text, now = Date.now()) {
 
   if ((m = take(/\b(?:between|from) (\d{1,2})(?::(\d\d))?\s*([ap]m)? (?:and|to|until|till) (\d{1,2})(?::(\d\d))?\s*([ap]m)?\b/i))) {
     const hour = (h, half) => Number(h) % 12 + (/p/i.test(half || m[6] || m[3] || (Number(h) >= 8 && Number(h) < 12 ? 'a' : 'p')) ? 12 : 0);
-    const a = day(now, back ?? 0, hour(m[1], m[3])) + Number(m[2] || 0) * MINUTE, b = day(now, back ?? 0, hour(m[4], m[6])) + Number(m[5] || 0) * MINUTE;
-    if (b > a) return done(a, Math.min(now, b), `${label || 'today'} between ${saidAt(a)} and ${saidAt(b)}`);
+    const on = (n) => [day(now, n, hour(m[1], m[3])) + Number(m[2] || 0) * MINUTE, day(now, n, hour(m[4], m[6])) + Number(m[5] || 0) * MINUTE];
+    const off = back === null && on(0)[0] > now ? 1 : 0, [a, b] = on(off || back || 0); // "between 2 and 4", said in the morning
+    if (b > a && a < now) return done(a, Math.min(now, b), `${label || (off ? 'yesterday' : 'today')} between ${saidAt(a)} and ${saidAt(b)}`);
   }
   const meal = take(new RegExp(`\\b(?:just |right |shortly )?(${Object.keys(MEALS).join('|')})\\b`, 'i'))?.[1].toLowerCase();
   if (meal) {
@@ -89,7 +96,7 @@ function past(text, now = Date.now()) {
     return done(day(now, (back ?? 0) + off, a), Math.min(now, day(now, (back ?? 0) + off, b)), `${label || (off ? 'yesterday' : 'today')} ${meal}`);
   }
   const first = take(/\bfirst thing\b/i), part = take(/\b(?:in the |this |at |late |early )?(morning|afternoon|evening|night|lunchtime|lunch|tonight)\b/i)?.[1].toLowerCase().replace('tonight', 'evening') || (first ? 'morning' : undefined);
-  const clock = take(/\b(?:at|around|about|near|by) (?:about |around |like )?(noon|midnight|\d{1,2})(?:[:.](\d\d))?\s*(?:o'?clock|ish)?\s*([ap])?\.?m?\.?(?=\W)(?!\s+\p{L}+s\b)|\b(\d{1,2})(?::(\d\d))?\s*([ap])\.?m\b\.?/iu);
+  const clock = take(/\b(?:at|around|about|near|by) (?:about |around |like )?(noon|midnight|\d{1,2})(?:[:.]([0-5]\d))?\s*(?:o'?clock|ish)?\s*([ap])?\.?m?\.?(?=\W)(?!\s+\p{L}+s\b)|\b(\d{1,2})(?::(\d\d))?\s*([ap])\.?m\b\.?/iu);
   if (back === null && !part && !clock) return null;
   back ??= 0;
   if (clock) {

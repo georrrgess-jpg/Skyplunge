@@ -48,6 +48,10 @@ test('the times that people say', () => {
   assert.equal(at('two days ago'), '21 0:00 to 22 0:00');
   assert.equal(at('this morning'), '23 5:00 to 23 12:00');
   assert.equal(at('at 5 pm'), '22 16:20 to 22 17:40', 'five has not been yet today');
+  assert.equal(at('between 4 and 6'), '22 16:00 to 22 18:00', 'nobody means what is still to come');
+  assert.equal(at('on the 31st'), '31 0:00 to 1 0:00', 'the last month that had one');
+  assert.equal(past('the page from february 29', NOW).from, new Date(2024, 1, 29).getTime());
+  assert.equal(past('on november 31', NOW), null);
   assert.equal(at('about cats'), null);
   const p = past('an hour ago', NOW);
   assert.ok(p.from < NOW - H && p.to > NOW - H && p.to < NOW);
