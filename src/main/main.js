@@ -29,6 +29,7 @@ const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
+const { trayTip, trayMenu } = require('./tray');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -172,8 +173,28 @@ function nearBar() {
 }
 
 // ---------------------------------------------------------------- session ---
-const sendMode = () => send(island, 'mode', { typing, voice, muted: talk.muted });
+const sendMode = () => {
+  send(island, 'mode', { typing, voice, muted: talk.muted });
+  tellTray();
+};
+const doing = { state: 'off', detail: '', plan: null, jobs: null };
+const trayNow = () => ({ ...doing, question: agent.approval?.question, muted: talk.muted || !voice, dozing: talk.dozing, shortcut: settings.get('shortcut') });
+let told = '';
+function tellTray() {
+  const words = trayTip(trayNow());
+  if (!tray || words === told) return;
+  tray.setToolTip((told = words));
+}
 const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted && !talk.dozing, deviceId: settings.get('micId') });
+
+function switchMic(keep) {
+  if (talk.dozing || keep === true) return talk.emit('stir', keep); // “Keep listening” may be pressed when he is up again already
+  if (!voice) voice = true;
+  else talk.muted = !talk.muted;
+  if (!talk.muted) talk.setVoice(true);
+  updateMic();
+  sendMode();
+}
 
 /** Suggestions on the bar that suit the program in front. */
 const offerIdeas = () => send(island, 'ideas', IDEAS[appOf(input.listWindows().find((w) => w.front))] || null);
@@ -268,8 +289,10 @@ function wire() {
   talk.on('state', (s) => {
     send(island, 'state', s);
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
-    tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
+    Object.assign(doing, { state: s.state, detail: s.detail }, s.state === 'off' && { plan: null });
+    tellTray();
   });
+  for (const ch of ['plan', 'jobs', 'approval']) talk.on(ch, (v) => (ch in doing && (doing[ch] = v), tellTray()));
   for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs', 'asked']) talk.on(ch, (v) => send(island, ch, v));
   agent.on('spent', (s) => send(island, 'spent', s));
   talk.on('caption', (c) => {
@@ -335,14 +358,7 @@ function wire() {
     speaker.heardPlaying(!!kind);
     send(capture, 'duck', kind);
   });
-  onIsland('mic', (keep) => {
-    if (talk.dozing || keep === true) return talk.emit('stir', keep); // “Keep listening” may be pressed when he is up again already
-    if (!voice) voice = true;
-    else talk.muted = !talk.muted;
-    if (!talk.muted) talk.setVoice(true);
-    updateMic();
-    sendMode();
-  });
+  onIsland('mic', switchMic);
   onIsland('keys', () => setTyping(!typing));
   onIsland('submit', (text) => {
     // Give the keyboard back to the user's app before Bob starts using it.
@@ -576,15 +592,16 @@ app.whenReady().then(async () => {
 
   const icon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png')).resize({ width: 32, height: 32 });
   tray = new Tray(icon);
-  tray.setToolTip('Bob is resting');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Wake / rest', click: toggle },
-    { label: 'Type to Bob', click: () => (talk.active ? setTyping(true) : wake({ keyboard: true })) },
-    { label: 'Open Bob’s window', click: () => (settings.key() ? home.open('start') : openSettings()) },
-    { label: 'Settings', click: openSettings },
-    { type: 'separator' },
-    { label: 'Quit Bob', click: () => app.quit() },
-  ]));
+  tellTray();
+  const does = {
+    toggle, settings: openSettings, mic: () => switchMic(), stop: () => talk.stopEverything(), quit: () => app.quit(),
+    type: () => (talk.active ? setTyping(true) : wake({ keyboard: true })),
+    tasks: () => parts.tasks?.toggle?.(),
+    home: () => (settings.key() ? home.open('start') : openSettings()),
+  };
+  const menu = () => Menu.buildFromTemplate(trayMenu(trayNow(), does));
+  if (isWin) tray.on('right-click', () => tray.popUpContextMenu(menu())); // made when it is opened, so it is never behind
+  else tray.setContextMenu(menu());
   tray.on('click', toggle);
 
   registerShortcut(settings.get('shortcut'));
