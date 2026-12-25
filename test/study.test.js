@@ -51,6 +51,9 @@ test('all cards are seen before the exam, and come back before it', () => {
   assert.ok(cards.every((c) => c.last !== null));
   assert.equal(allowance(cards.map((c) => ({ ...c, ...fresh() })), today), 10, 'without one, ten a day');
   assert.equal(dueOn([{ ...fresh(), topic: 'A', due: 1050, gap: 60, last: 990, marks: [1] }], 1003, exam).back, 1, 'one that would come after it comes the day before');
+  // A card brought forward for the exam keeps its gap: known after two days, it is not gone for weeks afterwards.
+  const early = review({ ...fresh(), gap: 8, due: 1003, first: 990, last: 1001, marks: [1] }, 'right', 1003, exam), after = review(early, 'right', exam, exam);
+  assert.deepEqual([early.gap, early.due, after.gap, after.due], [8, exam, 8, exam + 8]);
 });
 
 test('weak topics come first, and more often', () => {
