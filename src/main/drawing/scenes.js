@@ -11,6 +11,10 @@ const { face, plate, well, numeral, connector, pictureOf, look } = require('./pl
 const { arrange, W, H, TOP, EDGE, LOW } = require('./stage');
 const { route, sheen, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
+const { FORMS } = require('./forms');
+const { RULERS } = require('./ruler');
+const { plot } = require('./plot');
+
 const L = EDGE, R = W - EDGE, wide = R - L, B = H - LOW, high = B - TOP, n1 = (v) => Number(v.toFixed(1));
 const small = (scene, i, hue, x, y, k = 0.72) => ({ t: 'g', x: n1(x), y: n1(y), k, els: numeral(scene, i, hue) });
 /** The words of a thing: its name, and what is said about it. */
@@ -22,14 +26,14 @@ const write = (t, m, x, y, set = {}) => [...words(m.title, x, y + m.title.h / 2,
 const cut = (m) => [m.title, m.sub].some((b) => b && /…$/.test(b.lines.at(-1)));
 
 /** Tall cards side by side, each with its picture. */
-function row(scene, all, { count = true, label } = {}) {
+function row(scene, all, { count = true, label, joined = true } = {}) {
   const t = scene.theme, n = all.length, gap = n > 4 ? 26 : 38, w = Math.min(270, (wide - gap * (n - 1)) / n), split = Math.min(210, w * 0.94), pic = Math.min(178, w * 0.8), m = all.map((e) => said(e, w - 28, n > 4 ? 16.5 : 19));
   const over = label ? 30 : 0, h = Math.max(split + 40 + over + Math.max(...m.map((q) => q.h)) + 8, Math.min(high * 0.86, w * 1.5));
   if (h > high || m.some(cut)) return false;
   const x0 = W / 2 - (n * w + (n - 1) * gap) / 2, y0 = TOP + (high - h) / 2;
   all.forEach((e, i) => {
     const x = x0 + i * (w + gap), cx = w / 2, room = h - split - over, top = split + over + Math.max(14, (room - m[i].h) / 2 - 4);
-    if (i + 1 < n) scene.item(`e:${i}`, { x: x + w, y: y0 + split / 2, enter: 'draw' }, connector(scene, [[3, 0], [gap - 3, 0]], e.hue)), scene.moves(`e:${i}`, `M0 0H${gap}`, { from: `s:${i}`, to: `s:${i + 1}`, at: i });
+    if (joined && i + 1 < n) scene.item(`e:${i}`, { x: x + w, y: y0 + split / 2, enter: 'draw' }, connector(scene, [[3, 0], [gap - 3, 0]], e.hue)), scene.moves(`e:${i}`, `M0 0H${gap}`, { from: `s:${i}`, to: `s:${i + 1}`, at: i });
     scene.item(`s:${i}`, { x, y: y0, enter: 'pop' }, [...plate(scene, 0, 0, w, h, e.hue, { split }), drawPic(scene, e.pic, cx, split / 2 + 2, pic, { hue: t.colour(e.hue) }), ...(count ? [small(scene, i + 1, e.hue, 10, 8)] : []), ...(label && e.when ? [text(e.when, cx, split + 22, Math.min(22, (22 * (w - 24)) / widthOf(e.when, 22, 720)), { b: 720, fill: t.mix(t.word(e.hue), t.ink, 0.25) })] : []), ...write(t, m[i], cx, top)]);
   });
   return true;
@@ -108,6 +112,14 @@ function steps(scene, lines, { seed }) {
   if (all.length < 2 || all.length > 7) return false;
   dress(scene, all);
   return first(all.length > 5 ? [road] : all.length < 3 ? [row] : [row, stairs, road], seed, scene, all) || road(scene, all) || row(scene, all);
+}
+
+/** Things that nothing joins, side by side. */
+function plain(scene, lines) {
+  const { list: all } = entries(lines);
+  if (all.length < 2 || all.length > 6) return false;
+  dress(scene, all);
+  return row(scene, all, { count: false, joined: false });
 }
 
 function timeline(scene, lines, { seed }) {
@@ -209,4 +221,4 @@ function cards(scene, lines) {
   return true;
 }
 
-module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus } };
+module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus, ...FORMS, ...RULERS, plot }, plain };

@@ -2,8 +2,8 @@
 // How the things of an explanation are set out on its stage, so that they fill it: around
 // something in the middle, along a way, as a round, or in rows.
 const { place, chainOf } = require('./graph');
+const { columns, winding, bend, label, question } = require('./compose');
 const { cover } = require('./spots');
-const { wrap } = require('./page');
 const { measure } = require('./plates');
 
 const W = 960, H = 540, TOP = 92, EDGE = 44, LOW = 34;
@@ -117,11 +117,6 @@ function fold(nodes, edges) {
   return { nodes: at, edges: lines, w: (cols - 1) * step + 190, h: (Math.ceil(nodes.length / cols) - 1) * down + tall };
 }
 
-/** Words for the lines, and how long a line must be to carry them. */
-function label(edges, max, air) {
-  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, grow: /^\S+$/.test(e.label) ? 150 : max, size: 14.5, weight: 640, lines: 3 })), (e.room = e.block.w + air);
-}
-
 /** Across or down, whichever fills the board better. Where it would be small, its lines are shorter. */
 function best(nodes, edges, theme) {
   const wide = arranged(nodes, edges, theme);
@@ -159,11 +154,6 @@ function meet(points, A, B) {
 }
 /** From the side of its box to the side of its picture. */
 const reach = (m, way) => (m.up ? -Math.sign(way) * Math.max(0, m.w / 2 - m.r - 6) : 0);
-
-const bend = (a, b, k = 0.5) => Array.from({ length: 25 }, (_, i) => {
-  const s = i / 24, u = 1 - s, x1 = a[0] + (b[0] - a[0]) * k, x2 = b[0] - (b[0] - a[0]) * k;
-  return [u * u * u * a[0] + 3 * u * u * s * x1 + 3 * u * s * s * x2 + s * s * s * b[0], u * u * u * a[1] + 3 * u * u * s * a[1] + 3 * u * s * s * b[1] + s * s * s * b[1]];
-});
 
 /**
  * One thing that all the others lead to, or that leads to all: it stands large in the
@@ -253,20 +243,16 @@ function journey(t, nodes, edges, seed) {
   return { nodes: at, edges: lines, name: 'journey' };
 }
 
-/** Everything of an explanation in its place. @returns { nodes, edges, name } */
-function arrange(t, nodes, edges, seed) {
+/** Everything of an explanation in its place. @param low how much is kept free below for notes  @returns { nodes, edges, name } */
+function arrange(t, nodes, edges, seed, low = 0) {
   const size = nodes.length <= 4 ? 108 : nodes.length <= 6 ? 96 : 84;
   nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size })));
   label(edges, 130, 56);
-  const got = hub(t, nodes, edges) || loops(t, nodes, edges) || journey(t, nodes, edges, seed) || ring(nodes, edges) || loop(nodes, edges);
+  const own = { w: room.w, h: room.h - low }, got = hub(t, nodes, edges) || loops(t, nodes, edges) || (nodes.length < 5 && journey(t, nodes, edges, seed)) || winding(t, nodes, edges, own) || columns(t, nodes, edges, own) || ring(nodes, edges) || loop(nodes, edges);
   if (got) return got;
+  label(edges, 130, 56);
   nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size })));
   return best(nodes, edges, t);
-}
-
-function question(n) {
-  const label = wrap(n.label, { max: 130, size: 17, weight: 700, lines: 4 });
-  return { label, w: Math.max(160, label.w * 1.7), h: Math.max(100, label.h * 2.1), up: 0, r: 0 };
 }
 
 module.exports = { arrange, meet, bend, room, W, H, TOP, EDGE, LOW };

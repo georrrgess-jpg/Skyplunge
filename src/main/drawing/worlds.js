@@ -257,4 +257,4 @@ function scenery(scene, { w, h, seed = 1, i = 0, over = [] }) {
   scene.item('back', {}, p.els);
 }
 
-module.exports = { worldOf, worldFor, scenery, chance, hush, LOOK, NAMES, LOUD };
+module.exports = { worldOf, worldFor, scenery, reach, chance, hush, LOOK, NAMES, LOUD };
