@@ -43,7 +43,7 @@ class ToolSkill {
     if (this.extras && Date.now() - this.extras.at < FRESH_MS && EXTRAS.test(bare)) return { care: 'certain', run: () => this.clear(text) };
     const last = this.fresh(), wish = understand(text, { made: last ? kindOfFile(last.files[0]) : '', folder: !practice && /^explorer$/i.test(this.found.front()?.exe || '') });
     if (wish && !practice) {
-      if (wish.what?.pointed || wish.what?.dir || wish.what?.both) this.found.ahead();
+      if (wish.what?.pointed || (wish.what?.dir && !wish.what.name) || wish.what?.both) this.found.ahead();
       if (DRAWN.test(wish.do)) this.toolkit.darkroom.warm?.();
     }
     return wish && { care: 'soon', run: () => this.run(text, wish) };
@@ -140,7 +140,7 @@ class ToolSkill {
         // What was only guessed to be about files, or has a name that is no file's, is for the model after all.
         if (e.said && ((wish.what?.loose && (e.unfit || /select|can’t tell which/i.test(e.message))) || e.missing)) e.pass = true;
         throw e;
-      });
+      }).finally(() => (this.found.early = null)); // the next wish may be about something else
       return got && this.told(got);
     });
   }
