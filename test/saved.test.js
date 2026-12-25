@@ -1,0 +1,150 @@
+'use strict';
+// "Delete that", about something Bob has just saved: gone at the first word, whatever it was and however it is said.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { everyone } = require('./all-parts');
+const { understand } = require('../src/main/saved');
+const bin = require('../src/main/undo/bin');
+const pack = require('../src/main/packs/saved');
+
+const WAYS = ['delete that', 'No, delete it.', 'get rid of that', 'Bob, I told you to delete it', 'delete what you just saved', 'please remove the thing you just saved', 'I didn’t want you to save that, delete it', 'you saved that by accident, please delete it', 'unsave that', 'don’t save that'];
+
+test('which sentences ask for it, and which are about something else', () => {
+  for (const t of WAYS) assert.ok(understand(t), t);
+  for (const [t, how] of [['delete that', 'bare'], ['delete everything you just saved', 'last'], ['Bob, you accidentally saved that. Delete it', 'last'], ['delete the file you just made', 'kind'], ['delete the setup you just saved', 'kind'], ['forget what you saved about my manager', 'about'], ['remove my manager from your memory', 'about']]) assert.equal(understand(t)?.how, how, t);
+  assert.equal(understand('delete the file you just saved').sure, true);
+  assert.deepEqual([understand('delete what you just wrote').kept, understand('delete what you saved').kept], [false, true]);
+  for (const t of ['delete the last paragraph', 'delete this sentence and write a better one', 'save that', 'save it as a pdf', 'remove the background from this picture', 'delete my browsing history', 'delete all my files', 'did you save that?', 'what did you just save?', 'delete the email from Dana', 'remove the second row', 'delete everything', 'you saved that', 'you saved it', 'undo everything you just did', 'undo what you did', 'don’t save the document when you close it', 'how do I delete a file I just saved?']) assert.equal(understand(t), null, t);
+});
+
+/** Bob with settings that are kept, and what he is told one after another. */
+async function set(t, options) {
+  const b = await everyone(t, options), { settings } = b.ctx, values = {}, { get } = settings;
+  settings.get = (k) => (k in values ? values[k] : get.call(settings, k));
+  settings.set = (patch) => Object.assign(values, patch);
+  const say = async (text) => (await b.route(text));
+  return { ...b, values, say, parts: b.ctx.parts };
+}
+
+test('a fact is gone in any wording, and what it took the place of is back', async (t) => {
+  const b = await set(t), { memory } = b.parts.memory, had = memory.items.map((f) => f.text);
+  for (const way of WAYS) {
+    await b.say('remember that my dentist is Omar Reyes');
+    assert.ok(memory.items.some((f) => /Omar Reyes/.test(f.text)));
+    assert.equal((await b.say(way)).who, 'saved', way);
+    assert.deepEqual(memory.items.map((f) => f.text).sort(), [...had].sort(), way);
+  }
+});
+
+test('setups, spellings, monitor names, rules and decks too', async (t) => {
+  const b = await set(t), p = b.parts;
+  const kinds = [
+    ['save this setup as school', () => p.spaces.store.find('school')],
+    ['my sister’s name is spelled S I O B H A N', () => Object.values(b.values.spellings || {}).includes('Siobhan')],
+  ];
+  for (const [text, there] of kinds) for (const way of WAYS.slice(0, 7)) {
+    await b.say(text);
+    assert.ok(there(), text);
+    assert.equal((await b.say(way)).who, 'saved', `${text}: ${way}`);
+    assert.ok(!there(), `${text}: ${way}`);
+  }
+  // Kept by the model or by a button, while nothing was said.
+  for (const [make, there] of [
+    [() => p.rules.store.add({ name: 'Invoices' }), () => p.rules.store.rules.some((r) => r.name === 'Invoices')],
+    [() => p.desk.monitors.keep({ names: [{ id: 1, print: 'x', name: 'lefty' }] }), () => p.desk.monitors.kept.names.length > 0],
+    [() => p.memory.memory.add('The spare key hangs in the shed'), () => p.memory.memory.items.some((f) => /hangs in the shed/.test(f.text))],
+  ]) {
+    await b.say('tell me a joke');
+    make();
+    assert.ok(there());
+    await b.say('delete that');
+    assert.ok(!there(), String(make));
+  }
+});
+
+test('“bring it back” and a second “delete it”', async (t) => {
+  const b = await set(t), { memory } = b.parts.memory, has = () => memory.items.some((f) => /Omar/.test(f.text));
+  await b.say('remember that my dentist is Omar Reyes');
+  await b.say('delete it');
+  assert.match((await b.say('delete it')).said, /already gone/);
+  await b.say('bring it back');
+  assert.ok(has());
+});
+
+test('what is older is asked about first, and a no keeps it', async (t) => {
+  const b = await set(t), { memory } = b.parts.memory, { agent } = b, asked = [];
+  let yes = false;
+  agent.askApproval = async (q) => (asked.push(q), { yes });
+  await b.say('remember that my dentist is Omar Reyes');
+  await b.say('tell me a joke');
+  const n = memory.items.length;
+  assert.notEqual((await b.say('delete that')).who, 'saved'); // that is about something else by now
+  assert.equal(memory.items.length, n);
+  await b.say('tell me a joke');
+  await b.say('delete what you saved');
+  assert.match(asked[0] || '', /last thing I saved/);
+  assert.equal(memory.items.length, n);
+  yes = true;
+  await b.say('tell me a joke');
+  await b.say('delete what you saved');
+  assert.equal(memory.items.length, n - 1);
+});
+
+test('cards and reminders still belong to their own parts', async (t) => {
+  const b = await set(t);
+  await b.say('add eggs to my to do list');
+  assert.equal((await b.say('delete what you just saved')).who, 'tasks');
+  await b.say('make a note that says buy paint');
+  assert.equal((await b.say('you saved that by accident, please delete it')).who, 'widgets');
+});
+
+test('a file: his own goes at a word, one that is held is explained, a stranger’s is asked about', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-saved-')), { trash } = bin, thrown = [], asked = [];
+  t.after(() => ((bin.trash = trash), fs.rmSync(dir, { recursive: true, force: true })));
+  const b = await set(t), { throwAway, filesOf } = b.parts.saved.inside, make = (n) => (fs.writeFileSync(path.join(dir, n), 'x'), path.join(dir, n));
+  bin.trash = async (f) => (thrown.push(path.basename(f)), fs.unlinkSync(f));
+  b.agent.askApproval = async (q) => (asked.push(q), { yes: false });
+  assert.match((await throwAway({ file: make('Letter.docx'), sure: true })).answer, /Recycle Bin/);
+  assert.deepEqual([thrown, asked], [['Letter.docx'], []]);
+  await throwAway({ file: make('Theirs.docx'), sure: false });
+  assert.equal(asked.length, 1);
+  assert.ok(fs.existsSync(path.join(dir, 'Theirs.docx')));
+  // A program holds it: he says which, and closes it only with a yes.
+  let open = [{ id: 7, exe: 'winword', title: 'Held.docx - Word' }];
+  const { input } = b.ctx, list = input.listWindows, close = input.closeWindow;
+  t.after(() => Object.assign(input, { listWindows: list, closeWindow: close }));
+  Object.assign(input, { listWindows: () => open, closeWindow: () => (open = []) });
+  bin.trash = async (f) => { if (open.length) throw new Error('EBUSY'); fs.unlinkSync(f); };
+  const held = make('Held.docx');
+  assert.match((await throwAway({ file: held, sure: true })).answer, /it stays/);
+  assert.match(asked.at(-1), /open in Word/);
+  b.agent.askApproval = async () => ({ yes: true });
+  assert.match((await throwAway({ file: held, sure: true })).answer, /Recycle Bin/);
+  assert.ok(!fs.existsSync(held));
+  bin.trash = async () => { throw new Error('EBUSY'); };
+  assert.match((await throwAway({ file: make('Stuck.txt'), sure: true })).answer, /still has it open/);
+  // What came up since they asked is found.
+  b.ctx.app.getPath = () => dir;
+  const from = Date.now();
+  await new Promise((r) => setTimeout(r, 20));
+  make('New.txt');
+  assert.ok((await filesOf(from)).some((f) => path.basename(f.file) === 'New.txt'));
+});
+
+test('the model can see and delete what he keeps, only when they asked', async (t) => {
+  const b = await set(t), op = pack.ops.unsave, run = async (wish, text) => {
+    const batch = { notes: [] };
+    await op.run({ wish, history: [] }, { text }, { batch });
+    return batch.notes.join(' ');
+  };
+  await b.say('remember that my dentist is Omar Reyes');
+  assert.match(await run('delete it', ''), /Omar Reyes/);
+  await assert.rejects(run('read this page', 'your dentist is Omar Reyes'), /has not asked/);
+  assert.match(await run('delete the dentist', 'dentist omar'), /^Gone/);
+  await assert.rejects(run('delete the dentist', 'dentist omar'), /nothing that you keep/);
+  assert.ok(pack.when.test('delete that thing'));
+  assert.ok(!pack.when.test('open Word'));
+});

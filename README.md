@@ -242,6 +242,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 - **Undo a whole job:** "undo everything you just did" puts back files, documents, text, tasks and settings, and leaves alone what you have changed since. The page "History and undo" shows what he did, what it cost, and what can't be taken back, such as a sent mail.
 - **Undo several:** "undo the last three things", "undo everything since two o'clock", "what can you undo?"
+- **Delete what he saved:** "delete that", "delete what you just saved", "I didn't want you to save that". It works for facts, setups, corrections, rules, guides, worksheets, cards, reminders and files he has just made. He names what went; files go to the Recycle Bin. If a program still has a file open, he says which one and offers to close it. Something older he asks about first.
 - **Teach him by showing:** say "let me teach you my weekly invoice", do it once and say "that's it". From then on "do my weekly invoice for Miller" runs by itself, without the model unless a screen has changed. Passwords are never kept: that step stays yours.
 - **He learns when you put him right.** Say "no, the other one", tell him what you meant or take the mouse, and he keeps the lesson for the next time you ask. "Next time use the one in the Clients folder" works too. Everything is on the page "What I've learned", where you can change it, add to it or remove it.
 - **He looks over long jobs** before he says they are done: right file, right person, nothing left out. If something is off he mends it first, at most twice. It is a second question to the model, so it costs a little. In Settings you can have it for every job, or not at all.
@@ -332,6 +333,8 @@ npm run smoke    # drives a real Windows desktop, no key needed
 npm run dist     # builds the installer, on Windows
 ```
 
+Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CLAUDE.md) first, then [HANDOFF.md](HANDOFF.md).
+
 | File | What it does |
 | --- | --- |
 | `src/main/agent.js` | Runs the model's commands as they stream in |
@@ -341,6 +344,7 @@ npm run dist     # builds the installer, on Windows
 | `src/main/safe-file.js` | Saves settings, routes and the like in full or not at all |
 | `src/main/memory`, `src/main/library` | What he remembers, and the search in your own files |
 | `src/main/connect`, `src/main/web` | Mail, calendars and other apps; the browser he works in by himself |
+| `src/main/saved.js`, `src/main/parts/saved.js` | "Delete what you just saved", whichever part keeps it |
 | `src/main/undo`, `src/main/teach`, `src/main/wake.js` | Taking a job back, jobs he was shown, "Hey Bob" |
 | `src/main/way.js`, `lessons.js` | Getting past surprises, and what he learned about a program |
 | `src/main/guides.js` | What he knows about each program |

@@ -90,7 +90,17 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
     script.push(`disk rename ${at('Held.txt')} => Free\n`, 'done It is held.\n');
     await say('Rename the held one');
     check('a file that a program holds is named, and stays', fs.existsSync(at('Held.txt')) && !fs.existsSync(at('Free.txt')));
+    // The same when he has made it himself and they want it gone.
+    const { throwAway } = parts.saved.inside, stuck = await throwAway({ file: at('Held.txt'), sure: true });
+    check('...and he says so when it is to be deleted, and it stays', /still has it open/.test(stuck.answer) && fs.existsSync(at('Held.txt')), stuck.answer);
     holder.kill();
+    await sleep(500);
+    const went = await throwAway({ file: at('Held.txt'), sure: true });
+    check('...and once it is closed it goes to the Recycle Bin', /Recycle Bin/.test(went.answer) && !fs.existsSync(at('Held.txt')), went.answer);
+    await say('remember that my dentist is Omar Reyes');
+    const knew = parts.memory.memory.items.some((f) => /Omar/.test(f.text));
+    await say('delete what you just saved');
+    check('a fact that he has just kept goes at the first word', knew && !parts.memory.memory.items.some((f) => /Omar/.test(f.text)), captions.at(-1));
 
     await say('Zip them', `disk zip ${dir}\\*.jpg => ${at('Photos.zip')}`);
     const opens = spawn('powershell.exe', ['-NoProfile', '-Command', `Add-Type -A System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::OpenRead('${at('Photos.zip')}').Entries.Count`], { windowsHide: true });
