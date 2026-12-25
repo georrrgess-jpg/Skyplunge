@@ -34,8 +34,15 @@ module.exports = (ctx) => {
   const store = new Store(path.join(own, 'rules.json'));
   const tell = (text) => (parts.tasks?.inside ? parts.tasks.inside.tell(text) : talk.emit('caption', { kind: 'say', text }));
 
-  const once = new Once({ socket: agent.socket || socket, settings, spend: (usd, kind) => talk.addCost(usd, true, null, kind) });
-  const reading = new Reading({ once, ocr: () => (parts.ocr?.reader?.able ? parts.ocr.reader : null) });
+  // Nobody asked for it just now, so it comes out of what the tasks may use in a day.
+  const purse = () => parts.tasks?.inside?.list;
+  const once = new Once({ socket: agent.socket || socket, settings, spend: (usd, kind) => (talk.addCost(usd, true, null, kind), purse()?.spend(usd)) });
+  const within = { data: async (...a) => {
+    const spent = purse()?.spentToday() || 0, most = settings.get('budget');
+    if (spent > 0 && most - spent < 0.01) throw new Error(`today’s limit of $${Number(most).toFixed(2)} for tasks and rules is used up. Raise it in the settings, or do this one tomorrow`);
+    return once.data(...a);
+  } };
+  const reading = new Reading({ once: within, ocr: () => (parts.ocr?.reader?.able ? parts.ocr.reader : null) });
   const work = new Work({
     where, tell, keep: path.join(own, 'rule-copies'),
     async open(target, isFile) {

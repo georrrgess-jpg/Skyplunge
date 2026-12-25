@@ -360,6 +360,16 @@ test('wired as in the app: the page, the words, the reading and a start with fil
   await say('undo that rule run');
   await until(() => store.runs[0].state === 'undone', 'the undo'); // a busy PC begins with it a little later
   assert.ok(fs.existsSync(w.at('Downloads', 'next.txt')));
+  // What a rule reads by itself comes out of the day's limit for the tasks, and beyond that nothing is read.
+  const money = ctx.parts.tasks.inside.list, spent = money.spentToday();
+  assert.ok(spent > 0, 'the reading was counted');
+  money.spend(ctx.settings.get('budget'));
+  w.put('late.txt');
+  const late = () => store.runs.find((r) => /late/.test(r.file));
+  await until(() => late()?.state === 'failed', 'the run beyond the limit', 9000);
+  assert.match(late().why, /limit of \$/);
+  assert.ok(fs.existsSync(w.at('Downloads', 'late.txt')), 'left where it was');
+  money.spent.usd = spent;
   b.chats.push('{"fits": true, "vendor": "Harbor Lamps"}', '{"fits": true, "vendor": "Harbor Lamps"}');
   await page.edit({ id: rule.id, name: 'Bills', trigger: { dir: 'Downloads', kind: 'any', named: '', about: 'invoice' }, steps: ['{vendor} {date}', 'Documents\\Bills', 'Documents\\Bills.csv: Date={date}'] });
   assert.deepEqual([rule.name, rule.on, rule.steps[1].to, rule.steps[2].cells.length], ['Bills', false, 'Documents\\Bills', 1]);

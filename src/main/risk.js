@@ -38,7 +38,13 @@ const OVERWRITES = /^(?:confirm save as|replace or skip files?|confirm (?:file|f
 // Programs that ask it in a box with another title say it in the box.
 const REPLACES = /\balready exists\b|\b(?:replace|overwrite) (?:it|this|them|the|existing)\b|bereits vorhanden|existiert bereits|existe déjà|ya existe|esiste già|bestaat al(?!\p{L})|já existe/iu;
 const GOES_AHEAD = /^&?(?:yes|ok|replace|overwrite|ja|oui|sí|sì|sim|ersetzen|remplacer|reemplazar|sostituisci|vervangen|substituir)(?!\p{L})/iu;
+// The box a program shows before it closes: with this button the work since the last saving is gone for good.
+const LOSES = /^&?(?:don['’]?t save|do not save|discard(?: (?:all )?(?:changes|draft|edits))?|(?:close|exit|quit|leave|continue) without saving|nicht speichern|änderungen verwerfen|verwerfen|ne pas enregistrer|no guardar|non salvare|niet opslaan|não (?:salvar|guardar)|nie zapisuj|не сохранять)(?!\p{L})/iu;
+// "Close Word without saving" has said so already. "Don't save it on the desktop" has not.
+const GIVES_UP = /\bwithout (?:saving|keeping)\b|\b(?:discard|throw away|throw out|get rid of|lose) (?:\w+ ){0,3}(?:changes?|edits?|draft|work|document|file|it|them|that|everything)\b|\b(?:don['’]?t|do not|no need to|never) (?:bother )?(?:to )?(?:sav(?:e|ing)|keep)(?: (?:it|them|that|anything|(?:the|my|any) (?:changes?|edits?|document|file|draft)))?(?=\s*(?:$|[,.;!?]|and\b|or\b|then\b|when\b|just\b))/i;
 const replaces = (name) => GOES_AHEAD.test((name || '').trim());
+
+const THROWS = 'Go on without saving? The changes would be lost.';
 
 function labelRisk(label) {
   if (!label) return null;
@@ -52,7 +58,7 @@ function labelRisk(label) {
 
 /**
  * @param cmd     parsed command
- * @param ctx     { windowTitle, elementName, typed, unseen, over, words } where `typed` is what
+ * @param ctx     { windowTitle, elementName, typed, unseen, over, words, wish } where `wish` is what the user asked for in their own words, `typed` is what
  *                Bob has typed since the last submit, and `unseen` means that nobody
  *                has looked at what is in the box; `over` are the titles of the boxes on top of that
  *                window, which may not be in front yet, and `words` is what the box says
@@ -61,9 +67,12 @@ function labelRisk(label) {
 function assess(cmd, ctx = {}) {
   const title = ctx.windowTitle || '', overwrites = [title, ...(ctx.over || [])].some((t) => OVERWRITES.test(t)) || REPLACES.test(ctx.words || '');
 
+  const loses = (name) => LOSES.test((name || '').trim()) && !GIVES_UP.test(ctx.wish || '');
+
   if (cmd.op === 'click' || cmd.op === 'double') {
     const hit = labelRisk(ctx.elementName) || labelRisk(cmd.label);
     if (overwrites && replaces(ctx.elementName || cmd.label)) return 'Replace the file that is already there?';
+    if (loses(ctx.elementName || cmd.label)) return THROWS;
     if (hit) return `Click “${(ctx.elementName || cmd.label).slice(0, 60)}”?`;
     return null;
   }
@@ -76,6 +85,7 @@ function assess(cmd, ctx = {}) {
         : [];
   if (!presses.length) return null;
   if (overwrites && (presses.some((p) => /^(?:alt\+)?[yjos]$/.test(p)) || replaces(ctx.elementName))) return 'Replace the file that is already there?';
+  if (loses(ctx.elementName)) return THROWS;
   // Enter or Space on a focused button presses it.
   if (ctx.elementName && labelRisk(ctx.elementName)) return `Press “${ctx.elementName.slice(0, 60)}”?`;
   const typed = (ctx.typed || '') + (cmd.op === 'type' ? cmd.text : '');

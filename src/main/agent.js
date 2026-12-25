@@ -1927,7 +1927,7 @@ class Agent extends EventEmitter {
         elementName = await uia.focusedName();
       }
       const box = await this.boxes(cmd, elementName, ['click', 'double'].includes(cmd.op) ? at(cmd.x, cmd.y) : null);
-      question = assess(cmd, { windowTitle: input.foregroundTitle(), elementName, typed: this.typed, app: appOf(this.front()), ...box });
+      question = assess(cmd, { windowTitle: input.foregroundTitle(), elementName, typed: this.typed, wish: this.wish || this.request, app: appOf(this.front()), ...box });
     }
     return question;
   }
@@ -2003,7 +2003,7 @@ class Agent extends EventEmitter {
     else if (typeof action !== 'string') {
       const enter = /^(enter|return|space)$/.test(action.combos[0].at(-1));
       const name = enter ? await this.uia.focusedName() : '';
-      question = assess(action, { windowTitle: this.input.foregroundTitle(), elementName: name, typed: this.typed, unseen: true, app: appOf(this.front()), ...(await this.boxes(action, name, null)) });
+      question = assess(action, { windowTitle: this.input.foregroundTitle(), elementName: name, typed: this.typed, wish: this.wish || this.request, unseen: true, app: appOf(this.front()), ...(await this.boxes(action, name, null)) });
     }
     if (!question) return;
     if (!this.running) this.halted = false;

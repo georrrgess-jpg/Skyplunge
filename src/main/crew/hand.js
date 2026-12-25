@@ -243,7 +243,7 @@ class Hand extends Helper {
     if (mode === 'always') return this.approve(`${act} “${cut(label, 60)}” in ${cut(win.title, 50)}?`);
     const notes = (outline?.notes || []), top = notes.filter((n) => n.front);
     const words = replaces(label) ? (top.length ? top : notes.length <= 12 ? notes : []).map((n) => n.name).join('\n') : '';
-    const question = assess({ op: 'click', label }, { windowTitle: win.title, elementName: label, typed: this.typed, app: appOf(win), over: this.desk.boxes(win.id), words });
+    const question = assess({ op: 'click', label }, { windowTitle: win.title, elementName: label, typed: this.typed, wish: this.job, app: appOf(win), over: this.desk.boxes(win.id), words });
     if (question) await this.approve(`${question.replace(/\?$/, '')} in ${cut(win.title, 50)}?`);
   }
 

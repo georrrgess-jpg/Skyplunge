@@ -190,6 +190,16 @@ test('a button that pays, bids or throws away asks first, however the shop words
   for (const l of ['Cancel', 'Cancel send', "Don't cancel order", 'Cancel ordering by date']) assert.equal(labelRisk(l), null, l);
 });
 
+test('going on without saving is asked first, unless that is what they said', () => {
+  const { assess } = require('../src/main/risk');
+  const ask = (name, wish = 'close Word') => assess({ op: 'click', label: name }, { windowTitle: 'Word', elementName: name, wish });
+  for (const l of ["Don't Save", 'Don’t Save', "&Don't Save", 'Do not save', 'Close without saving', 'Nicht speichern', 'Ne pas enregistrer', 'No guardar', 'Discard draft']) assert.match(ask(l), /without saving/, l);
+  for (const l of ['Save', 'Save as', 'Cancel', "Don't show this again", "Don't cancel order", 'Dont panic']) assert.equal(ask(l), null, l);
+  for (const w of ['close Word without saving', "close it, don't save", 'close everything and don’t save anything', 'just throw away the changes', 'close Notepad, no need to save it']) assert.equal(ask("Don't Save", w), null, w);
+  for (const w of ["close Word but don't save it on the desktop", 'save it and close Word', "don't forget to save it", 'write about people who don’t save money']) assert.ok(ask("Don't Save", w), w);
+  assert.match(assess({ op: 'key', combos: [['enter']] }, { windowTitle: 'Word', elementName: "Don't Save", wish: 'close Word' }), /without saving/);
+});
+
 test('a plain yes to a risky step is taken in the words people use, and more than a yes is still not one', () => {
   const { classifyAnswer } = require('../src/main/risk');
   for (const a of ['proceed', 'Yes, proceed.', 'continue', 'yea', 'Fine.', 'Okay then.', 'I confirm', 'Yes, I confirm.', 'yes click it', 'yes run it']) assert.equal(classifyAnswer(a), 'yes', a);
