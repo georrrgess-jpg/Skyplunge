@@ -153,6 +153,15 @@ test('a number is only taken for a number, “not milk, bread” says itself wha
   assert.deepEqual(kept, {});
 });
 
+test('a correction that nobody here can carry out goes on once and word for word', { timeout: 60000 }, async (t) => {
+  const { everyone } = require('./all-parts');
+  const b = await everyone(t), got = [], { submit } = b.talk;
+  b.talk.submit = function (text, ...more) { got.push(text); return submit.call(this, text, ...more); };
+  for (const s of ['search for red shoes', 'no, I meant blue shoes', 'open Word', 'I meant WordPad']) await b.route(s, { spoken: true });
+  assert.ok(!got.some((s) => /meant \S+ (?:blue|WordPad)/i.test(s)), got.join(' | '));
+  assert.ok(got.length <= 5, got.join(' | '));
+});
+
 test('the right word is found in what was heard', () => {
   assert.equal(putRight('Open the crumb browser', 'Chrome').text, 'Open the Chrome browser');
   assert.equal(putRight('Put it in pay int', 'Paint').text, 'Put it in Paint');

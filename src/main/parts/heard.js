@@ -10,6 +10,7 @@ const SOON_MS = 90e3; // for this long it is about what was heard last
 const SAID = /^(?:(?:no+|nope|nah|wait|sorry|hey|oh|bob|um+)[\s,.!]+)*(?:i (?:said|was saying|meant to say|mean|meant)|it(?:'s| is)|that(?:'s| is| was)|not ["“]?(.{2,30}?)["”]?[\s,.;:-]+(?:but |it'?s |i (?:said|meant) )?)\s*["“]?(.{2,40}?)["”]?(?:[\s,]+not ["“]?(.{2,30}?)["”]?)?$/i;
 const KINDS = [/^(?:mon|tues|wednes|thurs|fri|satur|sun)day$|^(?:tomorrow|today|tonight)$/i, /^(?:\d[\d:.,]*|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|\w+teen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:a )?hundred)$/i];
 const kindOf = (word) => KINDS.findIndex((re) => re.test(word)); // one time it was the one, the next time it may be the other
+const RIGHTS = /^(?:(?:no+|nope|nah|wait|sorry|hey|oh|bob|um+)[\s,.!]+)*(?:i (?:said|was saying|meant|mean)|not)\b/i;
 const HEARD = /^(?:(?:no+|nope|wait|sorry|oh|bob)[\s,.!]+)*i (?:said|was saying)\b/i;
 
 module.exports = (ctx) => {
@@ -81,7 +82,8 @@ module.exports = (ctx) => {
       const d = differs(was.text, text);
       if (d) keep(d.from, d.to);
     }
-    if (!told(text)) last = spoken ? { text, at: now } : null;
+    // What puts something right is nothing to be put right itself.
+    if (!told(text)) last = spoken && !RIGHTS.test(text.trim()) ? { text, at: now } : null;
   });
 
   const mine = {

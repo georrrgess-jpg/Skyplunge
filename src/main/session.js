@@ -906,9 +906,10 @@ class Session extends EventEmitter {
 
   onRevised(text, turn = {}) {
     if (!this.active || !text || this.madeUp(text, turn.voiced)) return;
-    text = this.heardAs(text).text;
+    const said = text, read = this.heardAs(text);
+    text = read.text;
     if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything();
-    if (turn.outcome === 'held' && this.held?.turn === turn) return void (this.held.text = text);
+    if (turn.outcome === 'held' && this.held?.turn === turn) return void Object.assign(this.held, { text, said, ask: read.ask });
     if (this.live?.revised(text, turn)) return;
     // What was ignored stays ignored, and a stop since then settled the matter.
     if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
