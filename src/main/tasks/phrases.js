@@ -85,8 +85,25 @@ function understand(raw, c) {
   const wait = /^((?:(?:set|put|make|give|start|create|add)(?: me)? )?(?:an?|another|my|the) (?:new |quick )?(?:alarm|wake-?up(?: call)?|reminder)) for (.+?)(?: from now)?$/i.exec(text.replace(/[.!]+$/, '')), span = wait && spanIn(wait[2]);
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;
   return (
-    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || null
+    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null
   );
+}
+
+/** Asked to cancel or snooze what is not there. All the others have looked first, so saying so takes no model. */
+function absent(text, c) {
+  const t = text.toLowerCase().replace(/[?.!]+$/, '');
+  if (c.busy || c.asked || c.ringing?.length || c.heard?.length || c.soon) return null;
+  // Nothing has rung, so there is nothing to snooze. The bare word is left to the others.
+  if (/^snooze(?= )(?: it| that| this(?: one)?| (?:the|my|that) (?:alarm|timer|reminder))?(?: (?:for|by) .+)?$/.test(t)) return { act: 'noTimer', what: 'snooze', care: care.now };
+  // A day that is over or an hour past 24 can never come, and saying so takes no model.
+  if (/^(?:please )?remind me (?:.+ )?(?:yesterday|last (?:night|week|month|year))\b/.test(t)) return { act: 'past', care: care.now };
+  if (/^(?:please )?remind me (?:.+ )?at (?:2[5-9]|[3-9]\d):\d\d\b/.test(t)) return { act: 'noTimer', what: 'time', care: care.now };
+  const m = /^(?:cancel|delete|remove|clear|erase|drop|stop|turn off|switch off|get rid of) ((all (?:of )?)?(?:(?:the|my|that|those|every) )?(?:[\w'-]+ ){0,3}(reminder|alarm)s?(?: (?:to|about|for|at) (.+))?)$/.exec(t);
+  // A to-do that is called a reminder is still found by its name.
+  if (!m || refer(m[1], c, 'named') || (m[4] && refer(m[4], c, 'named'))) return null;
+  const other = c.list.open().some((x) => KINDS[m[3]].includes(kindOf(x)));
+  // "All my reminders" while some are set is not for this.
+  return other && m[2] ? null : { act: 'noTimer', what: m[3], other, care: care.now };
 }
 
 // ------------------------------------------------------------------ creating ---

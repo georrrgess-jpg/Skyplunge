@@ -238,7 +238,11 @@ class TaskSkill {
     return { answer: 'Okay, it stays on your list.' };
   }
 
-  do_noTimer({ what } = {}) {
+  do_noTimer({ what, other } = {}) {
+    if (what === 'time') return { answer: 'That’s not a time on the clock. Please give me another one.' };
+    if (what === 'snooze') return { answer: 'Nothing has rung, so there’s nothing to snooze.' };
+    // Others of its kind are set, so "none is set" would be wrong.
+    if (other) return { answer: `I can’t find that ${what} on your list.` };
     return { answer: what ? `No ${what} is set.` : 'There’s no timer running.' };
   }
 
@@ -347,8 +351,11 @@ class TaskSkill {
       return this.ask(`Delete all ${ids.length}?`, { ask: 'sure', intent: { act: 'remove', ids } });
     }
     const names = this.names(ids), bare = ids.length === 1 && this.list.get(ids[0]).when?.type === 'timer' && this.list.get(ids[0]).title === 'Timer';
+    // With a second timer still going, say which one went.
+    const ms = bare && this.list.get(ids[0]).when.ms;
     this.runner?.quiet(ids);
     this.gone(this.list.remove(...ids));
+    if (ms && this.list.open().some((t) => t.when?.type === 'timer')) return { answer: `Timer for ${spanText(ms)} cancelled. Another timer is still running.` };
     return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : bare ? 'Timer cancelled.' : `Deleted ${names}.` };
   }
 
