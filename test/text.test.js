@@ -263,13 +263,14 @@ test('an order inside the text is only text', async (t) => {
 
 test('a spreadsheet: one cell of words, no ranges, numbers or formulas', async (t) => {
   const win = { id: 5, title: 'Plan.xlsx - Excel', exe: 'excel', front: true };
-  for (const [text, asks] of [['Please send the numbers\r\n', 1], ['one thing\tanother thing\r\n', 0], ['1250\r\n', 0], ['first row here\r\nsecond row here\r\n', 0]]) {
+  // A few words stay on one line; sentences may get a second one, which a cell only takes in quotes.
+  for (const [text, asks] of [['Please send the numbers\r\n', 'Send "them" now'], ['Please send the numbers. We are waiting.\r\n', '"Send ""them""\nnow"'], ['one thing\tanother thing\r\n', 0], ['1250\r\n', 0], ['first row here\r\nsecond row here\r\n', 0]]) {
     const b = await desk(t, { win, tells: false, text, selected: text, replies: ['Send "them"\nnow'] });
     b.script.push({ text: 'done ok\n' });
     await b.ask('shorten this');
     await b.idle();
-    assert.equal(b.asides.length, asks, text);
-    if (asks) assert.equal(b.pasted[0]['text/plain'], '"Send ""them""\nnow"');
+    assert.equal(b.asides.length, asks ? 1 : 0, text);
+    if (asks) assert.equal(b.pasted[0]['text/plain'], asks);
   }
   const b = await desk(t, { win, tells: false, text: 'x y', selected: 'x y' });
   b.script.push({ text: 'done ok\n' });
