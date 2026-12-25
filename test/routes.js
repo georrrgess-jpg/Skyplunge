@@ -16,7 +16,7 @@ const MOMENTS = {
     if (!b.parts.study.quiz.going) throw new Error('There is no quiz');
   },
   async selected(b) {
-    const text = 'Send me the numbers now.', hands = b.parts.text.inside.selected;
+    const text = 'Send me the numbers of the new office now.', hands = b.parts.text.inside.selected;
     b.uia.selection = async () => ({ text, readonly: false, known: true, password: false, name: '', type: 50030, window: '' });
     b.agent.clip.take = async () => text;
     b.chats.push('New words for it.');
