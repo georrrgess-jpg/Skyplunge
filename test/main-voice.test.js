@@ -1,6 +1,7 @@
 'use strict';
 // When Bob speaks and when he is quiet, in the real main.js with a stand-in for Electron.
 const Module = require('node:module');
+const EventEmitter = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -19,7 +20,20 @@ const nothing = (known = {}) => new Proxy(function () {}, {
 });
 const box = { x: 0, y: 0, width: 1920, height: 1080 };
 const display = { id: 1, bounds: box, workArea: box, workAreaSize: { width: 1920, height: 1080 }, scaleFactor: 1 };
+/** His windows: what they load, what is sent to them, and what they send. */
+const pages = [], ipc = new EventEmitter().setMaxListeners(0);
+const BrowserWindow = new Proxy(function () {}, {
+  get: () => () => [],
+  construct: () => {
+    const events = new EventEmitter(), page = { events, sent: [], loads: 0 };
+    page.contents = nothing({ on: (...a) => events.on(...a), listenerCount: (n) => events.listenerCount(n), send: (channel, data) => page.sent.push({ channel, data }), reload: () => page.loads++ });
+    pages.push(page);
+    return nothing({ isDestroyed: () => false, isFocused: () => true, webContents: page.contents, loadURL: async (u) => ((page.url = u), page.loads++) });
+  },
+});
+const pageOf = (name) => pages.find((p) => p.url === `bob://app/${name}.html`);
 const electron = nothing({
+  BrowserWindow, ipcMain: nothing({ on: (...a) => ipc.on(...a), handle() {} }),
   app: nothing({ isPackaged: false, getPath: () => dir, requestSingleInstanceLock: () => true, whenReady: async () => {}, getLocaleCountryCode: () => 'CA' }),
   screen: nothing({ getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
   Notification: nothing({ isSupported: () => false }),
@@ -57,6 +71,27 @@ test('a slip that nobody waited for does not stop the job in hand, and is not to
   talk.setState('thinking', 'Thinking');
   fall('unhandledRejection', 'the answer did not come');
   assert.equal(talk.state, 'ready', 'or he would seem to be thinking for ever');
+});
+
+test('a page that goes down in the middle of something leaves nothing hanging', async (t) => {
+  const { talk, agent, speaker, wake, rest } = await bob, ears = pageOf('capture'), bar = pageOf('island');
+  t.after(() => ((agent.approval = null), rest()));
+  wake().catch(() => {});
+  talk.speechStart();
+  assert.equal(talk.speaking, true);
+  const was = ears.loads;
+  ears.events.emit('render-process-gone', {}, { reason: 'crashed' });
+  assert.equal(talk.speaking, false, 'or he would wait for the end of the sentence for ever');
+  for (let i = 0; i < 100 && ears.loads === was; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(ears.loads, was + 1);
+
+  agent.approval = { id: 7, question: 'Send it?' };
+  speaker.playing = true;
+  bar.events.emit('render-process-gone', {}, { reason: 'oom' });
+  assert.equal(speaker.playing, false);
+  bar.sent.length = 0;
+  ipc.emit('island:ready', { sender: bar.contents });
+  assert.deepEqual(bar.sent.find((m) => m.channel === 'approval')?.data, { id: 7, question: 'Send it?' }, 'he still waits for the answer, so it has to be seen');
 });
 
 test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {

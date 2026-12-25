@@ -17,6 +17,8 @@ function told(b) {
   return all;
 }
 
+const WELL = { key: true, online: true, error: '', active: true, voice: true, muted: false, dozing: false, mic: 'ok', micName: 'Headset', micLevel: 80, voiceMode: 'natural', sound: { level: 50, muted: false }, pace: 'smart', mouse: 'fast', firstWords: 900 };
+
 // --- what is asked ------------------------------------------------------------------------
 test('he knows when they mean him, and leaves the rest alone', () => {
   const MEANT = {
@@ -26,11 +28,11 @@ test('he knows when they mean him, and leaves the rest alone', () => {
     work: ['You’re not working', 'why aren’t you working?', 'What’s wrong with you?', 'are you stuck', 'why don’t you do anything', 'Bob is not working'],
   };
   for (const [about, all] of Object.entries(MEANT)) for (const s of all) assert.deepEqual([asked(s)?.about, asked(s)?.only], [about, false], s);
-  for (const s of ['What’s wrong?', 'nothing works', 'it’s not working']) assert.deepEqual(asked(s), { about: 'work', only: true }, s);
+  for (const s of ['What’s wrong?', 'nothing works', 'it’s not working']) assert.deepEqual(asked(s), { about: 'job', only: true }, s);
+  assert.deepEqual(causes('job', { ...WELL, muted: true, mic: 'none', dozing: true }), [], 'that is asked about the screen');
   for (const s of ['Why is Excel so slow?', 'why is there no sound in this video', 'I can’t hear the video', 'What’s wrong with this formula?', 'why is my computer so slow', 'no', 'be quiet', 'stop listening', 'is it working', 'speak louder']) assert.equal(asked(s), null, s);
 });
 
-const WELL = { key: true, online: true, error: '', active: true, voice: true, muted: false, dozing: false, mic: 'ok', micName: 'Headset', micLevel: 80, voiceMode: 'natural', sound: { level: 50, muted: false }, pace: 'smart', mouse: 'fast', firstWords: 900 };
 test('each true reason is told with the one press that mends it, and none is made up', () => {
   const CASES = [
     ['hear', { mic: 'blocked' }, 'blocked', 'micprivacy'], ['hear', { mic: 'none' }, 'none', 'sound'], ['hear', { mic: 'held' }, 'held', 'sound'], ['hear', { mic: 'silent' }, 'silent', 'voice'],

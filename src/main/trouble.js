@@ -20,13 +20,13 @@ const ASKED = [
 const PERHAPS = re("what(?:'s| is) (?:wrong|the matter|the (?:problem|issue|trouble))|is (?:something|anything|there something) wrong|(?:why (?:isn't|is) (?:it|this|nothing|that)|it's|nothing's|it is|nothing is)(?: not)? (?:working|happening)|nothing (?:works|happens)");
 const THERE = re('(?:can|do|did) you (?:still )?hear me|are you (?:still )?(?:there|listening|awake|on|working|okay|ok)|(?:you )?there');
 
-/** @returns { about: 'hear' | 'sound' | 'slow' | 'work', only: when something is wrong } or null */
+/** @returns { about: 'hear' | 'sound' | 'slow' | 'work' | 'job', only: when something is wrong } or null */
 function asked(text) {
   const whole = straight(text).replace(/[.!?…\s]+$/, '').replace(/,/g, ''), bare = unwrapped(whole), is = (one) => one.test(whole) || one.test(bare);
   if (!bare || whole.length > 80) return null;
   const hit = ASKED.find(([, one]) => is(one));
   if (hit && !/^no(?: voice)?$/i.test(bare)) return { about: hit[0], only: false };
-  if (is(PERHAPS)) return { about: 'work', only: true };
+  if (is(PERHAPS)) return { about: 'job', only: true };
   return is(THERE) ? { about: 'hear', only: true, typed: true } : null;
 }
 
@@ -89,7 +89,8 @@ function list(names) {
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
-const LINES = { hear: [...CORE, ...EARS], sound: [...VOICE, ...CORE], slow: [...CORE.slice(4), ...HANDS, ...PACE], work: [...CORE, ...HANDS, ...EARS.filter(([id]) => !['typing', 'low', 'other'].includes(id)), ...REST] };
+// “What's wrong?”, typed with the microphone off, is not about the microphone: 'job' is only what keeps him from doing things.
+const LINES = { job: [...CORE, ...HANDS], hear: [...CORE, ...EARS], sound: [...VOICE, ...CORE], slow: [...CORE.slice(4), ...HANDS, ...PACE], work: [...CORE, ...HANDS, ...EARS.filter(([id]) => !['typing', 'low', 'other'].includes(id)), ...REST] };
 
 /** @returns what is wrong, the worst first: [{ id, text, act }] */
 const causes = (about, f) => LINES[about].map(([id, look]) => [id, look(f)]).filter(([, hit]) => hit).map(([id, [text, mend]]) => ({ id, text, act: mend || null }));
