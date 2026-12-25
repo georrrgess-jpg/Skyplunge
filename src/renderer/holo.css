@@ -16,12 +16,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #lines path { fill: none; stroke: var(--lamp); stroke-width: 1; opacity: 0.55; }
 #lines circle { fill: #fff; stroke: color-mix(in srgb, var(--bob) 60%, transparent); stroke-width: 4; }
-#lines g { transition: opacity 0.25s; }
+#lines g { transition: opacity var(--d-move); }
 #lines g.off { opacity: 0; }
 #lines g.on path { opacity: 1; stroke-width: 1.5; }
 
 :is(#dusk, #tools, #signs button)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--edge); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
-#signs button { position: absolute; left: 0; top: 0; max-width: 260px; padding: 7px 13px; border-radius: var(--r-2); background: rgba(20, 21, 28, 0.94); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); color: #f6f5f2; font: 600 14.5px/1.3 var(--say); letter-spacing: -0.01em; text-align: left; transition: opacity 0.25s, background 0.2s; cursor: pointer; }
+#signs button { position: absolute; left: 0; top: 0; max-width: 260px; padding: 7px 13px; border-radius: var(--r-2); background: rgba(20, 21, 28, 0.94); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); color: #f6f5f2; font: 600 14.5px/1.3 var(--say); letter-spacing: -0.01em; text-align: left; transition: opacity var(--d-move), background var(--d-quick); cursor: pointer; }
 #signs button.off { opacity: 0; pointer-events: none; }
 #signs button:hover::after { background: linear-gradient(100deg, var(--lamp), color-mix(in srgb, var(--bob) 40%, transparent)); }
 #signs button.on { z-index: 2; padding: 10px 15px 11px; border-radius: var(--r-3); background: linear-gradient(100deg, color-mix(in srgb, var(--bob) 15%, transparent), transparent 70%), #16171e; }
@@ -39,7 +39,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 /* One bar of glass under it. What is on has his light in it. */
 #tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: var(--r-3); background: var(--night); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.75); transform: translateX(-50%); }
 #tools i { width: 1px; height: 18px; margin: 0 5px; background: rgba(255, 255, 255, 0.14); }
-#tools button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 36px; height: 36px; padding: 0 9px; border: 0; border-radius: var(--r-2); background: none; color: #b4b8c3; font: 600 13px var(--say); letter-spacing: -0.005em; white-space: nowrap; cursor: pointer; transition: background 0.12s, color 0.12s, scale 0.2s var(--spring); }
+#tools button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 36px; height: 36px; padding: 0 9px; border: 0; border-radius: var(--r-2); background: none; color: #b4b8c3; font: 600 13px var(--say); letter-spacing: -0.005em; white-space: nowrap; cursor: pointer; transition: background var(--d-quick), color var(--d-quick), scale var(--d-quick) var(--spring); }
 #tools button:has(span) { padding: 0 13px 0 10px; color: #f6f5f2; }
 #tools button:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
 #tools button:active { scale: 0.95; }

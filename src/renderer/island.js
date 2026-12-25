@@ -25,6 +25,7 @@ let transcript = '', approval = null, plan = null, planUntil = 0, jobs = [], job
 let shown = false, captionTimer; // is there an answer to read?
 let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
 let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
+let guide = null; // while he waits for a step to be done that he shows on the screen: { back }, whether there is one before it
 let acts = []; // what can be done with the answer: [{ label, send, data, said }]
 let list = [], pick = -1, pages = []; // the lines of the palette, the one that is chosen, and the parts of Bob's window
 let combo = ''; // the keys that wake him
@@ -297,21 +298,22 @@ function renderTips() {
   }));
 }
 
-// What stands on the bar while he rests stands in the foot of the drawer while he works, with its name.
-const FOOT = [['home', 'Window'], ['tasks', 'Tasks'], ['keys', 'Type'], ['mic', 'Mute']];
+// His tools have one home: the foot of the drawer, always with their names and always in this order.
+const FOOT = [['home', 'Window'], ['tasks', 'Tasks'], ['keys', 'Type'], ['mic', 'Mute'], ['close', 'Rest']];
 function renderTools(on) {
   const box = $('tools');
   box.hidden = !on;
   if (!on) return;
   if (!box.children.length) box.append(...FOOT.map(([id, words]) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg(id === 'home' ? 'window' : id) });
+    const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg({ home: 'window', close: 'moon' }[id] || id) });
     b.append(Object.assign(document.createElement('span'), { textContent: words }));
-    b.onclick = () => bobApi.send(`island:${id}`);
+    b.onclick = () => bobApi.send(`island:${id === 'close' ? 'end' : id}`);
     return b;
   }));
   const silent = muted || !voice, mic = box.children[3].children, words = silent ? 'Unmute' : 'Mute';
   if (mic[mic.length - 1].textContent !== words) mic[mic.length - 1].textContent = words;
   box.children[2].setAttribute('aria-pressed', String(typing));
+  box.children[4].hidden = BUSY.has(state); // while he works there is Stop
 }
 
 /** The buttons under an answer, and with the pointer there its tools: the one before, copy, keep, close. @returns whether there are any */
@@ -415,9 +417,8 @@ const HOLD_MS = 2400; // so long the last thing he did stays in the line while h
 let thinkAt = 0;
 const bold = (words, className = '') => Object.assign(document.createElement('b'), { textContent: words, className });
 /** The small line over the large one: what it is all about, while the large one says what goes on right now. */
-function overLine({ step, read, live, now, listed }) {
+function overLine({ step, read, live, now }) {
   if (live) return [];
-  if (step && listed) return [bold(`Step ${plan.at} of ${plan.steps.length}`)]; // what it is about stands in the list below
   if (step) {
     const doing = state !== 'thinking' ? detail : detail || (act && now - thinkAt < HOLD_MS ? act : 'Working out the next step');
     return [bold(`${plan.at} of ${plan.steps.length}`), doing ? `  ·  ${doing}` : ''];
@@ -460,7 +461,7 @@ function render() {
   const listed = !!plan && !approval && (hovering || now < planUntil); // the plan lies open below
   const step = plan && ['acting', 'thinking', 'drawing'].includes(state), read = !live && shown && ['ready', 'asking', 'error'].includes(state);
   if (live) setLine(transcript, { live: true });
-  else if (step) setLine(listed && task ? task : plan.steps[plan.at - 1]);
+  else if (step) setLine(plan.steps[plan.at - 1]); // the same with the plan open below: what is being read stays where it is
   else if (approval) setLine(task || REST.asking());
   else if (['acting', 'watching', 'drawing', 'soon'].includes(state)) setLine(detail || 'Working');
   else if (state === 'thinking') setLine(!detail && act && now - thinkAt < HOLD_MS ? act : REST.thinking());
@@ -468,15 +469,15 @@ function render() {
   else if (read && reply?.kind !== 'ask' && (reply?.title || reply?.over)) setLine(reply.title || reply.over);
   else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
 
-  const over = overLine({ step, read, live, now, listed });
+  const over = overLine({ step, read, live, now });
   $('over').hidden = !over.length;
   $('over').replaceChildren(...over);
   $('combo').hidden = state !== 'off' || !combo;
   $('face').setAttribute('aria-label', faceLabel(state));
 
   // Only what matters now is on the bar itself; coming near brings out the rest.
-  const all = state !== 'off' && (hovering || typing), above = all && !busy; // while he works they are in the foot, see renderTools
-  const tools = { call: !!call && state !== 'off', more: !all && behind(jobs) > 0, home: above, tasks: above || (tasks > 0 && !(busy && all)), keys: above, mic: above || (quiet && !(busy && all)), close: above && !(shown && !approval), stop: busy };
+  const all = state !== 'off' && (hovering || typing), foot = all && !approval; // with it open the tools are in the foot, see renderTools
+  const tools = { call: !!call && state !== 'off', more: !all && behind(jobs) > 0, home: false, tasks: tasks > 0 && !foot, keys: false, mic: quiet && !foot && state !== 'off', close: false, stop: busy };
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   renderMore();
   if (call) {
@@ -490,12 +491,16 @@ function render() {
   if (plan) renderPlan();
   const hit = ease().roomy ? 44 : 32;
   const free = !approval, idle = state === 'ready' && !shown && !transcript;
-  const buttons = renderMeta() + Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { call: 41 + measure($('callSum').textContent, 1), more: moreWidth(), tasks: tasks ? hit + 6 : hit, stop: state === 'asking' ? 36 : 50 + measure('Stop', 2) }[id] || hit : 0), 0);
+  const buttons = renderMeta() + Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { call: 41 + measure($('callSum').textContent, 1), more: moreWidth(), tasks: tasks ? hit + 6 : hit, stop: 50 + measure('Stop', 2) }[id] || hit : 0), 0);
   const cut = busy && !approval && all && measure(line.textContent) > snapWidth(560 * large(), innerWidth) - LENS - buttons - 12;
   if (cut) $('whole').textContent = line.textContent;
   const before = past.at(-1);
   if (before) $('lastWords').textContent = before.words.split('\n')[0];
+  if (task) $('wish').textContent = task;
+  $('guideBack').hidden = !guide?.back;
   const blocks = {
+    wish: listed && !!task && task !== line.textContent,
+    guide: !!guide && free,
     plan: listed,
     whole: cut && !listed,
     jobs: $('jobList').children.length > 0 && free && (hovering || now < jobsUntil),
@@ -511,7 +516,7 @@ function render() {
     chips: all && !typing && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
-  blocks.foot = open && all && free && (typing || busy || !shown);
+  blocks.foot = open && foot;
   if (approval) {
     const { kind, text: words, yes } = riskOf(approval.question, approval.risk), { ask, about } = splitQuestion(approval.question);
     if ($('question').textContent !== ask) $('question').textContent = ask;
@@ -529,7 +534,8 @@ function render() {
     $('byKeys').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: combo }), ' to type it');
   }
   renderTips();
-  renderTools(blocks.foot && busy && !typing && !approval);
+  $('all').hidden = busy || shown || typing;
+  renderTools(blocks.foot);
   $('hint').textContent = typing ? 'or type yes or no, then Enter' : 'or say yes or no';
   $('hint').hidden = !canHear({ voice, muted }) && !typing;
   text.placeholder = approval ? 'Yes or no?' : 'Ask me, or tell me what to do';
@@ -923,6 +929,11 @@ bobApi.on('jobs', ({ items = [] } = {}) => {
 });
 bobApi.on('call', (c) => {
   call = c?.on ? c : null;
+  render();
+});
+for (const [id, what] of [['guideBack', 'back'], ['guideAgain', 'again'], ['guideNext', 'next']]) $(id).onclick = () => bobApi.send('island:guide', what);
+bobApi.on('guide', (g) => {
+  guide = g || null;
   render();
 });
 bobApi.on('pages', (names) => (pages = names || []));

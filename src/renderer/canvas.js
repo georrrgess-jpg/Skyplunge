@@ -21,10 +21,19 @@ let home = null; // where the user had put the panel, while it makes room for a 
 let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was being drawn
 
 // -------------------------------------------------------------- the panel ---
+let going = null;
+/** It has its new size at once, and only its picture grows there from where it was. */
 function put(next, { still = false } = {}) {
+  const held = still || calm(), was = geo && !held && board.getBoundingClientRect();
+  going?.cancel();
+  going = null;
   geo = next;
-  board.classList.toggle('held', still || calm());
+  board.classList.toggle('held', held);
   Object.assign(board.style, { left: `${geo.x}px`, top: `${geo.y}px`, width: `${geo.w}px`, height: `${geo.h}px` });
+  if (was?.width && Math.abs(was.x - geo.x) + Math.abs(was.y - geo.y) + Math.abs(was.width - geo.w) + Math.abs(was.height - geo.h) > 2) {
+    const at = { transformOrigin: '0 0', transform: `translate(${was.x - geo.x}px, ${was.y - geo.y}px) scale(${was.width / geo.w}, ${was.height / geo.h})` };
+    going = board.animate?.([at, { transformOrigin: '0 0', transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  }
   board.classList.toggle('narrow', geo.w < 520);
   bobApi.send('canvas:rect', geo);
   layers.querySelectorAll('img').forEach(sit);
