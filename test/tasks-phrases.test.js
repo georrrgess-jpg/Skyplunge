@@ -977,3 +977,18 @@ test('two numbers that are no time do not trip him up', () => {
   const { pull } = require('../src/main/tasks/when');
   for (const said of ['read pages 25 to 30', 'bake it for 25 to 30']) assert.equal(pull(said, { now: Date.now() }).rest, said);
 });
+
+test('a named timer or a reminder that is not there is answered at once, not by the model', async () => {
+  const b = bob();
+  for (const text of ['cancel the pizza timer', 'stop all my timers', 'Cancel the 10 minute timer.']) assert.equal(await b.say(text), 'There’s no timer running.', text);
+  for (const text of ['cancel my reminder to call mom', 'delete all my reminders', 'cancel the dentist reminder']) assert.equal(await b.say(text), 'No reminder is set.', text);
+  assert.equal(await b.say('cancel my 7 am alarm'), 'No alarm is set.');
+  // What is no timer and no reminder is left to the others, and a full list is looked through as before.
+  for (const text of ['delete the report', 'cancel the meeting', 'stop the music']) assert.equal(await b.say(text), null, text);
+  const full = bob({ some: true });
+  assert.doesNotMatch(String(await full.say('cancel the egg timer')), /no timer running/);
+  assert.doesNotMatch(String(await full.say('cancel the pasta timer')), /no timer running/);
+  assert.ok(!full.list.open().some((t) => t.title === 'Pasta timer'));
+  assert.doesNotMatch(String(await full.say('cancel my reminder to call sam')), /No reminder is set/);
+  assert.doesNotMatch(String(await full.say('delete the dentist reminder')), /No reminder is set/);
+});
