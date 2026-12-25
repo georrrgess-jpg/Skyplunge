@@ -62,5 +62,5 @@ test('what they asked to have there is there when he says so, a table as a table
     assert.equal(parts['text/plain'], 'Tea', 'it is theirs, and stays');
   }
   const never = new Clip({ clipboard: { readText: async () => '', writeText: async () => {}, write: async () => {} }, ClipboardItem: class {} });
-  await assert.rejects(never.leave('Tea', '<b>Tea</b>'), /holding the clipboard/);
+  await assert.rejects(never.leave('Tea', '<b>Tea</b>'), (e) => e.held && /couldn’t copy that\. Another program is holding on to the clipboard/.test(e.message), 'in words that can be said to them');
 });

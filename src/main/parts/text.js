@@ -13,7 +13,7 @@ const pack = require('../packs/text');
 const ownLanguage = () => new Intl.DisplayNames(['en'], { type: 'language' }).of(new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).language) || 'English';
 
 module.exports = (ctx) => {
-  const { agent, talk, input, uia, clipboard, ClipboardItem, settings, speaker, onQuit } = ctx;
+  const { agent, talk, input, uia, clipboard, settings, speaker, onQuit } = ctx;
   const clip = agent.clip || ctx.clip;
   const writer = new Writer({ socket: agent.socket, settings, language: ownLanguage });
   const selected = new Selected({ input, uia, clip, clipboard, agent, own: () => card.over });
@@ -24,8 +24,13 @@ module.exports = (ctx) => {
     const told = await work().catch((e) => ({ answer: e.message }));
     if (told?.answer) talk.emit('caption', { kind: 'done', text: told.answer, voice: '' });
   };
+  /** The button itself shows that it worked; only what went wrong is said. */
+  const take = async (from) => {
+    await copy(from.now.text, from.now.plain);
+    from.send('copied');
+  };
   const card = new TextCard(ctx, {
-    copy: () => lane.copyCard().catch((e) => console.error('Card:', e.message)),
+    copy: press(() => take(card)),
     replace: press(() => lane.replaceCard()),
     read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(card.now.text))),
   });
@@ -36,7 +41,7 @@ module.exports = (ctx) => {
     let one = kept.find((c) => !c.shown);
     if (!one && kept.length < KEPT) {
       one = new TextCard(ctx, {
-        copy: () => copy(one.now.text).then(() => one.send('copied')).catch((e) => console.error('Card:', e.message)),
+        copy: press(() => take(one)),
         replace() {},
         read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(one.now.text))),
       }, { kept: kept.length });
@@ -56,12 +61,10 @@ module.exports = (ctx) => {
     order: 7, // before the setups of windows, which hear "keep this on the screen" too
     match: (text, { wasAsked }) => !wasAsked && answered && KEEP.test(text.trim()) ? { care: 'now', run: async () => (ctx.send(ctx.windows?.().island, 'caption', { kind: 'keep' }), { answer: 'It stays there until you close it.' }) } : null,
   });
-  /** On purpose, so it stays on the clipboard. */
+  /** On purpose, so it stays on the clipboard. It fails with a word for them when another program holds it. */
   async function copy(text, plain) {
-    clip.keep();
     const { html, text: words } = plain ? { text } : toRich(text);
-    if (!html || !/<(?:b|i|a|ul|ol|table|h\d)\b/.test(html)) return clipboard.writeText(plain ? text : words);
-    await clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([words], { type: 'text/plain' }) })]);
+    await clip.leave(plain ? text : words, html && /<(?:b|i|a|ul|ol|table|h\d)\b/.test(html) ? html : '');
   }
   lane = new Lane({
     talk, agent, selected, writer, reader, card, copy, undo: () => ctx.parts.undo?.inside || null,

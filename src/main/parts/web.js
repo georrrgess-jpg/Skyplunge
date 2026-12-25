@@ -342,11 +342,8 @@ module.exports = (ctx) => {
       await (ctx.openLink || ((u) => ctx.shell.openExternal(u)))(url);
     },
     copy: async (id) => {
-      const r = find(id), { ClipboardItem, clipboard } = ctx;
-      const text = r.table ? tsv(r.table) : words(r);
-      if (r.table) await clipboard.write([new ClipboardItem({ 'text/html': new Blob([html(r.table)], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
-      else await clipboard.writeText(text);
-      ctx.clip?.keep?.();
+      const r = find(id);
+      await (r.table ? ctx.clip.leave(tsv(r.table), html(r.table)) : ctx.clip.leave(words(r)));
     },
     /** Into Documents\\Bob. @param as the kind of file, or the plain one that everything opens  @param show opens it in its program */
     save: async (what) => {

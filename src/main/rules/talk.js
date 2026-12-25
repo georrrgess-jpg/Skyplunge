@@ -8,6 +8,8 @@ const { rxi } = require('../patterns');
 
 const YES = /^(?:(?:yes|yeah|yep|yup|sure|of course|absolutely|definitely|ok(?:ay)?|alright|please|go ahead|go for it|do it|do that|sounds (?:good|great|right)|looks? (?:good|right|great|fine)|that(?:'s| is|s) (?:right|good|it|fine|perfect)|perfect|great|fine|good|exactly|correct)[,.! ]*)+(?:bob)?$/i;
 const NO = /^(?:no|nope|nah|not (?:now|yet|today)|don't|better not|rather not|leave it(?: off)?|later|maybe later|no,? thanks?|no,? thank you|never ?mind|forget it)$/i;
+// A yes that deletes has to be a clear one: "great" or "fine" may be about something else.
+const CLEAR_YES = /^(?:(?:yes|yeah|yep|yup|sure|please|ok(?:ay)?|go ahead|do it|do that|i'm sure|(?:delete|remove) (?:them|them all|all(?: of them)?|everything))[,.! ]*)+(?:bob)?$/i;
 const ON = /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|great|perfect|good|and|then|now)[,. ]+)*(?:please )?(?:switch|turn|put) (?:it|that|the rule|this)(?: rule)? (?:back )?on(?: please| now| then)?$|^(?:(?:yes|yeah|ok(?:ay)?|sure|great|perfect|good)[,. ]+)*(?:(?:switch|turn) on|activate|start|enable|use|keep) (?:it|that|the rule|this rule)$/i;
 const RULE = '(?:the |my |that |this |your )?(.{1,50}?)? ?(?:rule|automation)';
 const ALL = '(?:all(?: of)? )(?:(?:my|the|your) )?(?:rules|automations)|(?:my|the|your) (?:rules|automations)|every rule|everything automatic';
@@ -17,6 +19,7 @@ const SAYS = [
   ['undo', /^(?:undo|take back|revert|reverse) what (?:the |that |my )(?:(.{1,40}?) )?(?:rule|automation) (?:did|just did|has done)$|^(?:undo|take back|revert|reverse) (?:the |that |this |my )?(?:last )?(?:thing (?:the|that|my) )?(?:(.{1,40}?) )?(?:rule|automation)(?:'s)?(?: (?:run|thing|did|just did))?$|^the (?:(.{1,40}?) )?rule (?:got (?:that|it) wrong|did (?:that|it) wrong|was wrong|made a mistake)(?:[,.]? (?:undo|take back|revert) (?:it|that))?$/i],
   ['off', rxi`^(?:pause|stop|disable|switch off|turn off|deactivate|suspend|hold|halt) (?:(${ALL})|${RULE})(?: for (?:now|today))?$|^(?:switch|turn) (?:(${ALL})|${RULE}) off(?: for (?:now|today))?$|^put (?:(${ALL})|${RULE}) on (?:hold|pause)$|^no more (.{2,50}?) rule$`],
   ['on', rxi`^(?:resume|enable|switch on|turn on|start|activate|reactivate|restart|unpause|continue|go on with) (?:(${ALL})|${RULE})(?: again)?$|^(?:switch|turn|put) (?:(${ALL})|${RULE}) (?:back )?on(?: again)?$|^let ${RULE} run(?: again)?$`],
+  ['remove', rxi`^(?:delete|remove|get rid of|forget|scrap|bin|clear|wipe|erase|throw (?:away|out)|drop) (${ALL}|(?:all(?: of)? )?(?:the |my |your |those |these )rules i (?:have|made|set up))$|^i (?:don't|do not|no longer) (?:need|want) (any (?:rules|automations)|${ALL})(?: any ?more| any longer)?$`],
   ['remove', rxi`^(?:delete|remove|get rid of|forget|scrap|bin|throw (?:away|out)|drop) ${RULE}$|^i (?:don't|do not|no longer) need ${RULE}(?: any ?more| any longer)?$`],
   ['test', rxi`^(?:test|try|try out|check|do a (?:test|dry|trial) run (?:of|for|with)|dry run|show me what|run a test (?:of|for|with)) ${RULE}(?: would do| does| out| again)?$|^what would ${RULE} do(?: now| today| with what'?s there)?$|^(?:give|let) ${RULE} (?:a try|a test|a go)$`],
 ];
@@ -42,7 +45,10 @@ function understand(text) {
     const m = re.exec(t);
     if (!m) continue;
     const name = (m.slice(1).find(Boolean) || '').trim();
-    if (/ (?:from|of|out of|in) (?:the|my|that) /i.test(` ${name}`)) continue; // a part of it, not all of it
+    if (/ (?:from|of|out of|in) (?:the|my|that) /i.test(` ${name.replace(/^all of /i, '')}`)) continue; // a part of it, not all of it
+    if (act === 'remove' && (/^any /i.test(name) || / rules i /i.test(` ${name}`))) return { act, name: '', all: true };
+    // "All my rules except the invoice rule" is not the invoice rule, and not all of them either.
+    if (act === 'remove' && /\b(?:except|but|besides|apart|other than)\b/i.test(name)) return null;
     return rxi`^(?:${ALL})$`.test(name) || (!name && rxi`\\b(?:${ALL})\\b`.test(t) && act === 'did') ? { act, name: '', all: true } : { act, name };
   }
   const m = EITHER.exec(t);
@@ -60,7 +66,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
   const { store } = rules;
   let offered = null, last = null; // { rule } waits to be switched on, or { run } for a yes; and the rule that was spoken of
   const does = (run, care = 'soon') => ({ care, run: async () => run().catch((e) => ({ answer: `${e.message.replace(/^\p{Ll}/u, (x) => x.toUpperCase()).replace(/\.$/, '')}.` })) });
-  const fresh = () => offered && request() - offered.at <= FRESH && (offered.run ? store.runs.some((r) => r.id === offered.run && r.state === 'asking') : store.get(offered.rule) && !store.get(offered.rule).on);
+  const fresh = () => offered && request() - offered.at <= (offered.gone ? 1 : FRESH) && (offered.gone || (offered.run ? store.runs.some((r) => r.id === offered.run && r.state === 'asking') : store.get(offered.rule) && !store.get(offered.rule).on));
   const about = (id) => (last = { rule: id, at: request() });
   const recent = () => (last && request() - last.at <= FRESH ? store.get(last.rule) : null);
   /** Changes it as they said, tries it out again, and asks whether it may go on. */
@@ -104,7 +110,14 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
       if (!own() && !practice) return null;
       const t = tidy(text);
       if (!running && !wasAsked && fresh()) {
-        const { rule, run } = offered, yes = YES.test(t);
+        const { rule, run, gone } = offered, yes = (gone ? CLEAR_YES : YES).test(t);
+        // Only those that were there when he asked, so that none goes that was made meanwhile.
+        if (gone && (yes || NO.test(t))) return does(async () => {
+          offered = null;
+          if (!yes) return { answer: gone.length === 1 ? 'Okay, it stays.' : 'Okay, they all stay.' };
+          const n = gone.filter((id) => rules.remove(id)).length;
+          return { answer: `${n === 1 ? 'The rule is' : `All ${n} rules are`} deleted. What ${n === 1 ? 'it' : 'they'} did stays as it is.`, voice: 'Deleted.' };
+        });
         if (run && (yes || NO.test(t))) return does(async () => {
           offered = null;
           const r = await rules.answer(run, yes);
@@ -127,6 +140,11 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
         return does(async () => ({ answer: did(rule, t) }));
       }
       if (all && !store.rules.length && act !== 'list') return does(async () => ({ answer: 'You have no rules yet.' }));
+      if (all && act === 'remove') return practice ? null : does(async () => {
+        const ids = store.rules.map((r) => r.id), one = ids.length === 1;
+        offered = { gone: ids, at: request() };
+        return { answer: one ? `Shall I delete your only rule, “${store.rules[0].name}”?` : `Shall I delete all ${ids.length} rules? If you only want a break from them, say pause all my rules.` };
+      });
       if (all && store.rules.length) return does(async () => {
         const want = act === 'on', some = store.rules.filter((r) => r.on !== want);
         let failed = 0;

@@ -396,6 +396,35 @@ test('a rule is spoken of and changed in the words that people use', async (t) =
   assert.equal(w.store.get(rule.id).on, false);
 });
 
+test('all rules are deleted after one clear yes, and only those that he asked about', async (t) => {
+  const says = (s) => { const g = understand(s); return g && `${g.act}:${g.all ? 'all' : g.name}`; };
+  for (const s of ['delete all my rules', 'Delete all of my rules.', 'forget all of the rules', 'Remove every rule.', 'get rid of all my automations', 'clear my rules', 'delete all the rules I have', 'I don’t need any rules anymore', 'wipe all my rules please']) assert.equal(says(s), 'remove:all', s);
+  for (const s of ['turn off all my rules', 'turn off all of my rules', 'turn every rule off', 'stop every rule']) assert.equal(says(s), 'off:all', s);
+  for (const s of ['delete all my rules except the invoice rule', 'delete all my files', 'delete all of the lines in my rules', 'delete everything', 'remove all rules in outlook', 'delete the rules of the game']) assert.equal(says(s), null, s);
+
+  const w = world(t);
+  let n = 0;
+  const skill = rulesSkill({ rules: w.rules, page() {}, request: () => n }), ask = async (s) => (n++, (await skill.match(s)?.run())?.answer || '');
+  assert.match(await ask('delete all my rules'), /no rules yet/);
+  const add = (name) => w.store.add({ ...parse(LINE), name });
+  add('Bills');
+  assert.match(await ask('delete all my rules'), /only rule, “Bills”\?/);
+  assert.match(await ask('no'), /it stays/);
+  add('Papers');
+  assert.match(await ask('delete all my rules'), /all 2 rules\?/);
+  for (const s of ['great', 'fine', 'stop']) {
+    assert.doesNotMatch(await ask(s), /deleted/, s);
+    assert.doesNotMatch(await ask('yes'), /deleted/, `a yes after “${s}” is about something else`);
+    assert.equal(w.store.rules.length, 2);
+    await ask('delete all my rules');
+  }
+  assert.match(await ask('no thanks'), /they all stay/);
+  await ask('remove every rule');
+  add('Made meanwhile');
+  assert.match(await ask('yes, delete them'), /All 2 rules are deleted/);
+  assert.deepEqual(w.store.rules.map((r) => r.name), ['Made meanwhile']);
+});
+
 test('a file that is open elsewhere waits, a folder that was moved is told, and a clock that is set back stops nothing', async (t) => {
   const w = world(t), rule = (await w.rules.define(parse('All ; when file in Downloads ; move Documents\\{name}'))).rule, real = fs.promises.rename;
   await w.rules.switch(rule.id, true);
