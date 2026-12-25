@@ -2,7 +2,7 @@
 // What the start page has to say about this very day: what waits for the user, what is still to come, and what would
 // fit now. Only sorting: it is given what the pages answered and asks nobody itself.
 //
-// Something that waits: { id, icon, title, sub, acts: [{ label, main?, go: page | call: [page, handler, data] | say: words, done: what to say then }] }
+// Something that waits: { id, icon, title, sub, acts: [{ label, main?, go: page, part? | call: [page, handler, data] | say: words, done: what to say then }] }
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const MOST_NEEDS = 4;
 const PASSES = /try again (?:later|in a)|internet connection|(?:is|are) closed|ended the connection|stopped by itself|did not answer/i; // a hiccup is nothing for them to do
@@ -12,11 +12,15 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 /**
  * What waits for the user, the most pressing first. Nothing that solves itself, and nothing twice.
- * @param s { hasKey, crew, rules, study, skills, connections, tasks }: what those pages answered; any of them may be missing
+ * @param s { hasKey, stopped: 'quota' | 'auth' when OpenAI turned him away, crew, rules, study, skills, connections, tasks }: what those pages answered; any of them may be missing
  */
 function needs(s, now = Date.now()) {
   const out = [], put = (x) => out.push(x);
   if (!s.hasKey) put({ id: 'key', icon: 'key', title: 'I need a key to think with', sub: 'Until then I can’t do much. It takes about three minutes.', acts: [{ label: 'Set it up', main: true, go: 'welcome' }] });
+
+  const again = { label: 'Check again', call: ['start', 'check'], done: 'That works. I can think again.' };
+  if (s.hasKey && s.stopped === 'quota') put({ id: 'credit', icon: 'key', title: 'Your OpenAI account is out of credit', sub: 'I can’t think until there is some again. The smallest amount goes a long way.', acts: [{ label: 'Add credit', main: true, call: ['start', 'credit'] }, again] });
+  if (s.hasKey && s.stopped === 'auth') put({ id: 'refused', icon: 'key', title: 'OpenAI does not take your key any more', sub: 'It may have been deleted there. A new one takes a minute.', acts: [{ label: 'Change the key', main: true, go: 'settings', part: 's-key' }, again] });
 
   const { ask, jobs, past } = s.crew || {};
   if (ask) put({ id: `ask-${ask.id}`, icon: 'bell', title: short(ask.question, 140), sub: 'I wait for your word before I go on.', acts: [{ label: 'Yes', main: true, call: ['crew', 'answer', { id: ask.id, yes: true }] }, { label: 'No', call: ['crew', 'answer', { id: ask.id, yes: false }] }] });

@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { writeSync } = require('../safe-file');
-const { CREDIT } = require('../openai');
+const { CREDIT, checkKey } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
 const { seek } = require('../seek');
 
@@ -109,7 +109,7 @@ function today(tasks, at = Date.now()) {
 /** Is anything there yet? Pages answer in their own shapes: a list, or an object with lists in it. */
 const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === 'object' && Object.values(v).some((x) => Array.isArray(x) && x.length > 0));
 
-module.exports = (ctx) => {
+module.exports = (ctx, { check = checkKey } = {}) => {
   const { app, agent, talk, settings, home, shell, clipboard, windows, send, listen } = ctx;
   const purse = new Purse(path.join(app.getPath('userData'), 'spent.json'));
   const toBar = (channel, data) => send(windows().island, channel, data);
@@ -145,7 +145,18 @@ module.exports = (ctx) => {
     goEasy();
     changed();
   });
-  talk.on('paid', ({ kind, usd }) => purse.note(kind, usd));
+  talk.on('paid', ({ kind, usd }) => {
+    purse.note(kind, usd);
+    if (kind !== 'listen' && usd > 0) held('');
+  });
+  // No credit, or a key that OpenAI does not take any more: he can do nothing until they see to it, so it stands on the
+  // start page until something was answered again.
+  let stopped = null; // { code, key }
+  function held(code) {
+    if ((stopped?.code || '') === code) return;
+    stopped = code ? { code, key: settings.key() } : null;
+    changed();
+  }
 
   // Past the sum they have set for a day he goes on, the cheapest way that still does the job.
   // He says so once, when nothing else is going on, and one press gives him back his full strength.
@@ -231,7 +242,7 @@ module.exports = (ctx) => {
   async function waiting() {
     const [rules, study, connections, skills] = await Promise.all([quick('rules', 'view'), quick('study', 'view'), quick('connections', 'state'), quick('skills', 'list')]);
     const known = ctx.parts.tasks?.inside?.list, tasks = (ctx.parts.tasks?.list?.() || []).map((x) => ({ ...x, rang: known?.get?.(x.id)?.rang || 0 }));
-    return { hasKey: !!settings.key(), crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
+    return { hasKey: !!settings.key(), stopped: stopped?.key === settings.key() ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
   }
 
   /** Does what the user clicked on. The window steps aside, so that they see him do it. */
@@ -270,6 +281,13 @@ module.exports = (ctx) => {
     tick: (id) => void ctx.parts.tasks?.inside.list.tick(String(id)),
     tasks: () => void ctx.parts.tasks?.open?.({ keyboard: true }),
     undo: (id) => ask('history', 'turn', { id }),
+    credit: () => void shell.openExternal(CREDIT),
+    /** They have seen to the credit or the key: does it work again? */
+    async check() {
+      const got = await check(settings.key());
+      if (!got.ok) throw new Error(got.message);
+      held('');
+    },
     /** Ctrl K, over everything that is theirs. */
     find: (words) => seek(words, { ask: (...a) => home.ask(...a), pages: home.pages(), tasks: ctx.parts.tasks?.list?.() }),
   });
@@ -308,6 +326,7 @@ module.exports = (ctx) => {
   talk.on('caption', (c) => {
     c.acts?.forEach((a) => offered.add(a.data));
     if (c.kind === 'error') {
+      if (['quota', 'auth'].includes(c.code)) held(c.code);
       const acts = helps(c);
       if (acts.length) setImmediate(() => offer(acts));
     }

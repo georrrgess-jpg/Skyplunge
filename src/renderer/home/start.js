@@ -79,7 +79,7 @@ export async function mount(el, { call, on, ui, go, ask }) {
   /** One press on something that waits. */
   const press = (a) => button(a.label, async (e) => {
     const all = [...e.currentTarget.closest('.acts').children];
-    if (a.go) return go(a.go);
+    if (a.go) return go(a.go, a.part);
     all.forEach((b) => (b.disabled = true));
     try {
       const told = await ask(...a.call);
