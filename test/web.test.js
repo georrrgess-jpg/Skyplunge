@@ -74,6 +74,8 @@ test('rows: sums in both ways of writing, sorting, and files that cannot run any
   rows.arrange('a=Name, b=Price');
   assert.match(csv(rows.made()), /'=cmd\(\),\$5/);
   assert.match(csv(rows.made()), /B,"\$1,100",https:\/\/x\.com\/b/);
+  // A dash for "nothing" is no formula and stays as it is.
+  assert.match(csv({ head: ['Name', 'Change'], rows: [{ cells: ['A', '-'] }, { cells: ['B', '-5%'] }, { cells: ['C', '-cmd|x'] }] }), /A,-\r\nB,-5%\r\nC,'-cmd\|x/);
   assert.equal(linked('The Nova [5] and [9]', new Map([[5, { href: 'https://x.com/n' }], [9, { href: 'javascript:x' }]])), 'The Nova [link](https://x.com/n) and');
 });
 
