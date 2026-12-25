@@ -44,7 +44,8 @@ const NEW_MAIL = [
   re(`(?:check|have a look at|look at) (?:my )?(?:${MAIL}|inbox)()`),
   re(`(?:show|list|tell)(?: me)?(?: about)? (?:all )?(?:my |the |any )?(?:new|unread) ${MAIL}(?: from ${NAME})?(?: today)?`),
 ];
-const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get) )?any (?:new )?${MAIL} from (?:the (?=\\p{L}+$))?${NAME}`);
+// "Anything from the school?" is asked of the mail as well. The day is taken off before, so it is no part of the name.
+const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get|have i gotten) )?any(?:thing| (?:new )?${MAIL})(?: new)? from (?:the (?=\\p{L}+$))?${NAME}`);
 const READ = re(`read (?:me |out )?(?:the|my) (?:last|latest|newest|most recent|new) ${MAIL}(?: from ${NAME})?(?: (?:out loud|aloud|to me|out))*`);
 const READ_THAT = re(`read (?:me |out )?(?:(it|that|that one|them|that ${MAIL}|the ${MAIL})|(?:the )?(first|second|third|fourth|fifth|last)(?: (?:one|${MAIL}))?|(?:number|mail) (one|two|three|four|five|[1-9])|the (?:one|${MAIL}) from ${NAME})(?: (?:out loud|aloud|to me|out))*`);
 const READ_ON = re('(?:read on|keep reading|go on reading|continue reading|read (?:me )?the rest)(?: of it)?');
@@ -167,13 +168,14 @@ class Skill {
     if (this.hasMail()) {
       const mail = this.meantMail(t);
       if (mail) return mail;
+      const today = / today$/.test(t), bare = today ? t.slice(0, -6) : t; // "from Dana today" is from Dana
       for (const r of NEW_MAIL) {
-        const m = r.exec(t);
+        const m = r.exec(bare);
         if (m && /^new e?-?mail$/.test(t) && !/\?/.test(said)) continue; // "New email" may be an order for an empty one
         if (m) return () => this.newMail(m[1]);
       }
-      let m = FROM.exec(t);
-      if (m) return () => this.newMail(m[1], { any: true });
+      let m = FROM.exec(bare);
+      if (m) return () => this.newMail(m[1], { ...(today ? { since: span('today', this.now()).from, day: 'today' } : { any: true }), as: / from the /.test(t) ? `the ${m[1]}` : cap(m[1]) });
       m = READ.exec(t);
       if (m) return () => this.readLast(m[1]);
       const recent = this.told && this.now() - this.told.at < FOLLOW_MS && this.told.mails;
@@ -326,12 +328,12 @@ class Skill {
   }
 
   // --- the mail ---------------------------------------------------------------
-  async newMail(name, { any = false, since = 0 } = {}) {
+  async newMail(name, { any = false, since = 0, day = '', as = cap(name || '') } = {}) {
     this.busy?.('Looking at your mail');
     const { mails, failed } = await this.mail.list({ unread: !any && !since, ...(since ? { since } : {}), ...(name ? { from: name } : {}) }, { count: 10 });
     this.told = { at: this.now(), mails };
     const but = failed.length ? ` I could not look everywhere: ${failed[0]}` : '';
-    if (!mails.length) return { answer: `${any ? `I found no mail from ${cap(name)}` : `No ${since ? 'mail since then' : 'new mail'}${name ? ` from ${cap(name)}` : ''}`}.${but}` };
+    if (!mails.length) return { answer: `${any ? `I found no mail from ${as}` : day ? `No mail from ${as} ${day}` : `No ${since ? 'mail since then' : 'new mail'}${name ? ` from ${as}` : ''}`}.${but}` };
     const each = mails.slice(0, 5).map((m) => `${title(nameOf(m.from))} about “${title(m.subject)}”`);
     const count = mails.length === 10 ? 'At least 10' : String(mails.length);
     // People come before newsletters and notices, which are only counted.
