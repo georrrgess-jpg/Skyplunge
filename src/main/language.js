@@ -3,7 +3,7 @@
 // This file takes a sentence down to what was meant and matches it against
 // phrases with gaps in them. What the phrases do is in phrases.js.
 
-const { later } = require('./later');
+const { later, remembered } = require('./later');
 
 // --- what is said around a request ------------------------------------------------
 const NAME = "(?:bob|bobby|buddy|mate|man|bro|dude|pal|friend)";
@@ -35,7 +35,7 @@ for (const [a, b] of Object.entries({ went: 'go', took: 'take', wrote: 'write', 
 const ASKED_ABOUT = /\b(?:mind|appreciate it if you|try|how about(?: you)?|wondering if you)[\s,]+$/i;
 
 const SHORT = { wanna: 'want to', gimme: 'give me', lemme: 'let me', gotta: 'have to' };
-const straight = (text) => text.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/\s+/g, ' ').replace(/\b(?:wanna|gimme|lemme|gotta)\b/gi, (w) => SHORT[w.toLowerCase()]).trim();
+const straight = remembered((text) => text.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/\s+/g, ' ').replace(/\b(?:wanna|gimme|lemme|gotta)\b/gi, (w) => SHORT[w.toLowerCase()]).trim());
 
 // "It's too loud, turn it down": the second half says it all.
 const WHY = "(?:i can'?t (?:hear|see) (?:it|this|that|a thing|anything|you|much)|(?:it|this|that)(?:'s| is) (?:(?:way |much )?too|so|very|really) (?:loud|quiet|bright|dark|dim|small|big))";
@@ -61,7 +61,7 @@ function begun(text) {
 }
 
 /** Takes the "um", "Bob", "could you" and "please" off, and leaves what is asked. */
-function tidy(text) {
+const tidy = remembered((text) => {
   let t = straight(text).replace(NOISES, ' ').replace(/ {2,}/g, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ').trim();
   t = t.replace(/^[\s,.!?-]+/, '').replace(WHY_FIRST, '').replace(WHY_LAST, '');
   const lead = LEAD.exec(t);
@@ -73,7 +73,7 @@ function tidy(text) {
   t = t.replace(TAIL, '').replace(/[.!?\s,]+$/, '');
   // "open open Chrome", "the the": said twice while thinking.
   return t.replace(/^((?:\w+ )?\w+)(?:[ ,]+\1\b)+(?= )/i, (all, w) => (VERBS.includes(w.split(' ')[0].toLowerCase()) || PLAIN.has(w.toLowerCase()) ? w : all)).replace(/\b(the|a|to|my|this)(?: \1\b)+/gi, '$1').trim();
-}
+});
 
 /** The same without a trailing "now", "again" or "instead", for phrases where those say nothing. */
 const loose = (t) => t.replace(LOOSE_TAIL, '').trim();

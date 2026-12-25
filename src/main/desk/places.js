@@ -99,6 +99,9 @@ const SPOTS = [
 ];
 const FULL = /(?<![\w'])(?:(?:in|to|as|at|go|and|so it's|so it is) )*(?:full[ -]?screen(?:ed)?|maximi[sz]ed|full[ -]size[d]?|(?:as )?(?:big|large) as (?:possible|it (?:goes|gets|can)|you can)|to (?:the )?(?:max|maximum size))(?: (?:mode|size))?(?![\w'])/i;
 const SPOT_RE = SPOTS.map(([source, make]) => [new RegExp(`(?<![\\w'])${TO}${source}${OF}(?![\\w'])`, 'i'), make]);
+// Every one of those patterns holds one of these words. Most sentences hold none, and are not held against each of them.
+const SOME_MONITOR = /monit|scre|display|one|mouse|curs|courser|pointer|arrow|where|laptop|notebook|tv|television|telly|projector|main|mane|primary/i;
+const SOME_SPOT = /left|right|top|upper|bottom|lower|middle|cent|whole|entire|full/i;
 // "Snap left" has no "to".
 const SPOT_BARE = SPOTS.map(([source, make]) => [new RegExp(`(?<=^|[\\s,])${source}${OF}(?=$|\\s*[,{])`, 'i'), make]);
 
@@ -115,10 +118,10 @@ function takeOut(sentence, names = []) {
   const mon = (ref) => `{m${monitors.push(ref) - 1}}`, spot = (s) => `{s${spots.push(s) - 1}}`;
   for (const n of names) put(new RegExp(`(?<![\\w'])${PRE}(?:the |my )?${escaped(n)}(?: ${ONE})?(?![\\w'])`, 'i'), () => mon({ by: 'name', name: n }));
   // "The left side of the left screen": the side is no monitor, though it stands before one.
-  for (const [re, make] of THERE) put(re, (m) => mon(make(m)));
+  if (SOME_MONITOR.test(text)) for (const [re, make] of THERE) put(re, (m) => mon(make(m)));
   put(HERE, () => mon({ by: 'cursor' }));
   put(FULL, () => spot('max'));
-  for (const [re, make] of SPOT_RE) put(re, (m) => spot(make(m)));
+  if (SOME_SPOT.test(text)) for (const [re, make] of SPOT_RE) put(re, (m) => spot(make(m)));
   if (/^\s*(?:snap|dock|pin|tile)\b/i.test(text) || /\}/.test(text)) for (const [re, make] of SPOT_BARE) put(re, (m) => spot(make(m)));
   return { text: text.replace(/\s+/g, ' ').replace(/ ,/g, ',').trim(), monitors, spots };
 }

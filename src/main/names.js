@@ -3,7 +3,9 @@
 // misheard: "crow m" is Chrome and "calculate her" the calculator, while "the
 // times" is not Teams. Compared by spelling and by sound.
 
-const norm = (s) => s.toLowerCase().replace(/\.(exe|lnk)$/, '').replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
+const { remembered } = require('./later');
+
+const norm = remembered((s) => s.toLowerCase().replace(/\.(exe|lnk)$/, '').replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim(), 3000);
 const squash = (s) => norm(s).replace(/ /g, '');
 
 // Letters as they are written down when somebody spells: "vee ess code".
