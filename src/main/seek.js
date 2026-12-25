@@ -28,8 +28,8 @@ async function seek(words, { ask, pages, tasks = [], slow = SLOW_MS }) {
   if (words.length < 2) return [];
   const get = (page, name, data) => (!pages.includes(page) ? null : Promise.race([Promise.resolve().then(() => ask(page, name, data)).catch(() => null), new Promise((r) => setTimeout(r, slow, null))]));
   const long = words.length > 2;
-  const [history, memory, learned, skills, spaces, study, rules, files, seen] = await Promise.all([
-    get('history', 'list'), get('memory', 'list'), get('learned', 'list'), get('skills', 'list'), get('spaces', 'list'), get('study', 'view'), get('rules', 'view'), long && get('files', 'search', words), long && get('rewind', 'search', words),
+  const [history, memory, learned, skills, spaces, study, sheets, rules, files, seen] = await Promise.all([
+    get('history', 'list'), get('memory', 'list'), get('learned', 'list'), get('skills', 'list'), get('spaces', 'list'), get('study', 'view'), get('sheets', 'view'), get('rules', 'view'), long && get('files', 'search', words), long && get('rewind', 'search', words),
   ]);
   const jobs = [...new Map((history?.jobs || []).filter((j) => !j.running).map((j) => [plain(j.text), j]).reverse()).values()].reverse(); // each only once, the last time
   return [
@@ -39,6 +39,7 @@ async function seek(words, { ask, pages, tasks = [], slow = SLOW_MS }) {
       ...fitting(spaces?.setups, words, (x) => [x.name]).map((x) => ({ icon: 'layout', text: x.name, note: 'Open this setup', call: ['spaces', 'open', x.id] })),
       ...fitting(rules?.rules, words, (x) => [x.name, x.said]).map((x) => ({ icon: 'bolt', text: x.name, note: x.on === false ? 'Rule, off' : 'Rule', go: 'rules' })),
       ...fitting(study?.decks, words, (x) => [x.name]).map((x) => ({ icon: 'quiz', text: x.name, note: x.all ? `${x.all} due` : 'Cards', go: 'study' })),
+      ...fitting(sheets?.sheets, words, (x) => [x.title, x.subject]).map((x) => ({ icon: 'text', text: x.title, note: 'Worksheet', go: 'sheets', open: x.id })),
     ].slice(0, EACH + 1)],
     ['Your files', (files || []).slice(0, EACH).map((f) => ({ icon: 'page', text: f.name, note: [f.place, f.folder].find(Boolean), call: ['files', 'open', f.id] }))],
     ['What I did', fitting(jobs, words, (j) => [j.text, j.said, ...(j.did || [])]).map((j) => ({ icon: 'history', text: short(j.text, 90), note: day(j.at), go: 'history', find: short(j.text, 60).replace(/…$/, '') }))],

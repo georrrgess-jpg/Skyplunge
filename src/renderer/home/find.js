@@ -88,7 +88,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
   let settings = [], shown = [], at = 0, theirs = { words: '', groups: [], late: false }, moved = false, timer = null, telling = null, firstUp = null, typedAt = 0;
 
   /** One of theirs: it is opened itself, or the page it stands on with it in sight. */
-  const own = (x) => ({ ...x, theirs: true, kind: x.note, does: x.call && x.call[1] !== 'tasks' ? 'Open it' : 'Show it', goes: !x.call, pick: () => (x.call ? attempt(() => ask(...x.call)) : go(x.go, { find: x.find })) });
+  const own = (x) => ({ ...x, theirs: true, kind: x.note, does: x.call && x.call[1] !== 'tasks' ? 'Open it' : 'Show it', goes: !x.call, pick: () => (x.call ? attempt(() => ask(...x.call)) : go(x.go, { find: x.find, open: x.open })) });
   function look(words) {
     clearTimeout(timer);
     typedAt = performance.now();

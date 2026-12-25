@@ -81,7 +81,7 @@ const TIME = /\b(?:for |in |that takes |of )?(?:about )?(\d{1,3}) ?(?:-| )?(?:mi
 const NOTES = /\b(?:my|our|the|these|those) (?:[\w' -]{0,40} )?(?:notes?|deck|cards|flash ?cards|document|file|pdf|slides|chapter \d+|lecture|script|summary|essay|text ?book)\b|\.\w{3,4}$/i, HERE = /^(?:this|these|it|that|this (?:text|page|document|pdf|article)|(?:the |this )?(?:text )?(?:i(?:'ve)? (?:just )?(?:copied|selected))|what i(?:'ve| have)? (?:just )?(?:copied|selected)|my clipboard|the clipboard|the selected text|these notes|this text)$/i;
 const WEAK = /^(?:my )?(?:weak(?:est)? (?:topics?|spots?|points?|areas?)|what i(?:'m| am) (?:weak|bad) (?:at|in)|what i(?: keep)? (?:get(?:ting)? wrong|miss(?:ed|ing)?|got wrong)|my mistakes)(?: (?:in|from|of) (.+))?$/i;
 // "An assignment for Sam in my list", "a worksheet in Excel": those are other things.
-const OTHER = /\b(?:excel|spreadsheet|google sheets?|(?:to-?do|task) list|reminder|calendar|timer|widget|email|mail)\b/i;
+const OTHER = /\b(?:excel|spreadsheet|google sheets?|(?:to-?do|task) list|reminder|calendar|timer|widget|email|mail|surveys?|interviews?|meetings?|polls?|podcasts?|questionnaires?|faqs?|customers?|clients?)\b/i;
 
 const kindOf = (s) => (/\b(?:test|exam|quiz)/i.test(s) ? 'quiz' : /\bproblems?\b|\bsums\b|problem set/i.test(s) ? 'problems' : /\b(?:essay|writing)\b/i.test(s) ? 'essay' : /work ?sheet/i.test(s) ? 'worksheet' : 'practice');
 /** Takes level, time and so on out of what is left, and what remains is the topic. */

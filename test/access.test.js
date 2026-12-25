@@ -60,7 +60,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'crew', 'widgets', 'rules', 'study', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'crew', 'widgets', 'rules', 'study', 'sheets', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });
@@ -91,6 +91,41 @@ test('the window at 200 percent, and as narrow as it gets: nothing is cut off or
     none(cut, `cut off on ${page}`);
     await p.close();
   }
+});
+
+test('worksheets at work: every kind of question, the shelf and the result can be read, reached and pressed, also at 200 percent', { skip: WITHOUT }, async () => {
+  const { example } = require('../src/main/sheets/example'), { sheets, coach } = bench.all.parts.sheets, s = sheets.add(example());
+  const check = async (what, { full = true } = {}) => {
+    const p = await open({ page: 'sheets' }), seen = await p.evaluate(look);
+    none((await nameless(p)).bad, `${what}: without a name`);
+    none(seen.small, `${what}: smaller than 24 by 24`);
+    none(await faint(p, reader, seen.words), `${what}: too faint in dark`);
+    if (full) {
+      const { lost, blind } = await walk(p);
+      none(lost, `${what}: not to be reached with Tab`);
+      none(blind, `${what}: the focus is not to be seen`);
+    }
+    assert.deepStrictEqual(p.errors, []);
+    await p.close();
+    const q = await open({ page: 'sheets', look: 'light' });
+    none(await faint(q, reader, (await q.evaluate(look)).words, 4.5), `${what}: too faint in light`);
+    await q.close();
+    const big = await open({ page: 'sheets', w: 560, h: 700, ease: { textSize: 200 } }), { wide, cut } = await big.evaluate(look);
+    assert.ok(wide <= 1, `${what} is ${wide} pixels wider than the window`);
+    none(cut, `${what}: cut off`);
+    await big.close();
+  };
+  for (let i = 0; i < s.questions.length; i++) {
+    coach.open(s);
+    s.at = i;
+    if (i === 0) coach.hint();
+    await check(s.questions[i].type, { full: i < 2 });
+  }
+  await coach.finish();
+  await check('the result');
+  coach.leave();
+  await check('the shelf');
+  sheets.scrap(s);
 });
 
 const state = (s, detail = '') => ['state', { state: s, detail }], MODE = ['mode', { typing: false, voice: true, muted: false }], OVER = ['hover', true];

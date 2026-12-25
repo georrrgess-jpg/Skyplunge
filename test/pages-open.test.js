@@ -190,6 +190,44 @@ test('the study coach with a deck, in a quiz, with a result, and with none', asy
   assert.ok((await open(t, 'study', { view: { ...STUDY, decks: [] } })).words().length > 100);
 });
 
+test('worksheets: the shelf, every kind of question, the whole sheet, its result, a test, and with nothing', async (t) => {
+  const { part } = require('./pretend-sheets'), { example } = require('../src/main/sheets/example'), { sound } = require('../src/main/sheets/check');
+  const b = part(), { sheets, coach } = b.api, steps = [{ do: 'Look.', why: 'It helps.' }], hints = ['Think.'];
+  t.after(() => b.quit());
+  const say = new Proxy({}, { get: (_, what) => (what === 'here' ? null : (data) => b.call(what, data).then((r) => JSON.parse(JSON.stringify(r ?? null)))) });
+  const show = () => open(t, 'sheets', say), wait = () => new Promise((r) => setTimeout(r, 10));
+  assert.match((await show()).words(), /Practice with me beside you[^]*Try one now/);
+  const more = [{ type: 'true', q: 'Ice floats.', truth: true, because: 'It is lighter.' }, { type: 'order', q: 'Put in order.', items: ['one', 'two', 'three'] }, { type: 'table', q: 'Fill it.', head: ['x', 'y'], rows: [['1', '[[2]]']] }, { type: 'write', q: 'Explain why.', answer: 'Because it is so.', rubric: [{ what: 'A reason', points: 2 }], points: 2 }, { type: 'match', q: 'Match the letters.', pairs: [['a', 'ax'], ['b', 'bx'], ['c', 'cx']] }, { type: 'many', q: 'Which two?', choices: ['p', 'q', 'r'], right: [0, 2] }].map((q) => sound({ topic: 'More', hints, steps, ...q }).q).filter(Boolean);
+  assert.equal(more.length, 6);
+  const s = sheets.add({ ...example(), title: EVIL, questions: [...example().questions, ...more] });
+  coach.open(s);
+  let p = await show();
+  assert.ok(p.words().includes(EVIL) && !p.tags().has('img') && !p.tags().has('script'));
+  for (let i = 0; i < s.questions.length; i++) {
+    assert.match(p.words(), new RegExp(`Question ${i + 1}\n`), s.questions[i].type);
+    assert.ok(p.button('Check') && p.button('Give me a hint'), s.questions[i].type);
+    if (i < s.questions.length - 1) await p.button('Next').click(), await wait(), p.tell(b.api.view());
+  }
+  await p.button('Give me a hint').click();
+  await wait();
+  assert.match(p.words(), /Hint 1/);
+  await p.button('Whole sheet').click();
+  await wait();
+  assert.ok(p.el.all().some((e) => e.classList.contains('paper')));
+  await coach.finish();
+  p = await show();
+  assert.match(p.words(), /Question by question/);
+  assert.ok(p.button('A new sheet of what I missed'));
+  coach.leave();
+  p = await show();
+  assert.ok(p.words().includes(EVIL) && !p.tags().has('img'));
+  const quiz = sheets.add({ ...example(), title: 'Quiet', kind: 'quiz', help: false });
+  coach.open(quiz);
+  p = await show();
+  assert.match(p.words(), /This is a test/);
+  assert.ok(!p.button('Check') && !p.button('Give me a hint'));
+});
+
 const step = (i, more = {}) => ({ id: `s${i}`, title: `Click “File ${i}”`, say: `Click “File ${i}”.`, end: false, pic: `a${i}.jpg`, w: 1280, h: 800, spot: { x: 0.2, y: 0.2 }, box: { x: 0.1, y: 0.1, w: 0.1, h: 0.05 }, seen: 0, ...more });
 const TUTORIAL = { id: 't1', title: 'How to export', intro: '', made: now - D, left: 1, voice: true, page: true, film: true, pageOld: false, filmOld: true, steps: [step(1), step(2, { pic: '' }), step(3, { end: true, spot: null, box: null })] };
 const TUTORIALS = { list: [TUTORIAL], filming: false, busy: '', able: true, canWatch: true, making: null, gone: '', show: '' };

@@ -304,6 +304,10 @@ module.exports = (ctx) => {
       if (wasAsked) return null;
       const said = understand(text);
       if (!said || (said.bare && (!nearest() || parts.study?.quiz.going))) return follow(text);
+      if (said.bare && said.act === 'more') { // "a similar one" is a question while one works on a sheet
+        const one = follow(text);
+        if (one) return one;
+      }
       switch (said.act) {
         case 'page': return run(() => (coach.leave(), home.open('sheets'), told('Here are your worksheets.')));
         case 'make': return run(() => makeOne(said));

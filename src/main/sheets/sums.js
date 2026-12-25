@@ -166,7 +166,9 @@ function several(text) {
 }
 /** Whether an answer such as "x = 4", "3x² + 2" or "2 and 3" is the one of the key. @returns true, false, or null when it cannot be told */
 function sameAnswer(said, key) {
-  const a = several(said), b = several(key);
+  const b = several(key);
+  if (!b && /^\s*(?:[a-z]\s*=\s*)?-?\d+,\d{1,2}\s*$/i.test(said)) said = said.replace(',', '.'); // 0,5
+  const a = several(said);
   if (a || b) return a && b ? a.length === b.length && a.every((n, i) => near(n, b[i], 0.005)) : null;
   const own = (t) => /^\s*\$?\s*([a-z])\s*=/i.exec(t)?.[1]?.toLowerCase(), [m, k] = [own(said), own(key)];
   if (m && k && m !== k) return null;
