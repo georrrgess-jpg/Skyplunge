@@ -18,6 +18,9 @@ const { Skill } = require('../connect/skill');
 const { isAddress } = require('../connect/mime');
 const { span } = require('../connect/days');
 const CLIENTS = require('../connect/clients.json');
+const { appOf } = require('../guides');
+
+const CHATS = new Set(['slack', 'teams', 'whatsapp', 'discord']);
 
 const RECENT_MS = 5 * 60e3; // after a mail was read out, "reply that I'll come" is about mail
 
@@ -297,6 +300,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   // --- the ways in ----------------------------------------------------------------
   const skill = new Skill({
     mail, calendars, hasMail: () => has('mail'), hasCalendar: () => has('calendar'), openPage: () => home.open('connections'),
+    chatting: () => CHATS.has(appOf(agent.front?.())),
     busy: (what) => agent.running || talk.setState('thinking', what),
     about: async (d) => {
       const today = Date.now() >= d.from && Date.now() < d.to, list = parts?.tasks?.inside?.list;

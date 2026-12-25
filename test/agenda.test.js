@@ -259,6 +259,20 @@ test('who wrote: the people by name, and the rest in a word', async (t) => {
   assert.equal(await world(t, { mails: [] }).say('who emailed me today'), 'Nobody today.');
 });
 
+test('“has Dana answered” is about the chat when one is in front, and “she” is whose mail was just told', async (t) => {
+  const w = world(t);
+  assert.equal(await w.say('what does she want'), null, 'nobody was spoken of');
+  assert.equal(await w.say('did he write back'), null);
+  assert.match(await w.say('any mail from Dana'), /Budget for Q1/);
+  assert.match(await w.say('what does she want'), /^Dana Fox, .*Budget for Q1/);
+  assert.match(await w.say('did Dana write back'), /Budget for Q1/);
+  assert.equal(await w.say('did Oscar write back'), null, 'there is no mail to or from him, so it was not about mail');
+  assert.match(await w.say('did Oscar email me back'), /^No, I found no mail from Oscar\.$/);
+  w.s.chatting = () => true;
+  for (const text of ['has Dana answered yet', 'did Dana write back', 'what did Dana say', 'what does she want']) assert.equal(await w.say(text), null, text);
+  assert.match(await w.say('did Dana email me back'), /Budget for Q1/);
+});
+
 test('a meeting without an hour is no whole day: he names free hours, and the one that is said is booked', async (t) => {
   const w = world(t);
   assert.match(await w.say('schedule a meeting with Olga next week'), /^Monday at 9 AM, Tuesday, December 29 at 9 AM or Wednesday, December 30 at 9 AM, for an hour\. .*Say “book the first” and it’s in\.$/);

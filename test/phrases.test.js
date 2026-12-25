@@ -31,6 +31,7 @@ const SAID = {
   connections: [
     'Any new mail?', 'um any new mail', 'bob please check my mail', 'any mail from Dana', 'whats on today', 'so um whats on tomorrow', 'hey bob um am i free friday at 2', 'whens my next meeting', 'Do I have anything tonight?', 'Am I free this weekend?',
     'What\'s on Friday morning?', 'what does my week look like', 'show my connections', '[after: what\'s on today] what about tomorrow', '[after: what\'s on today] and on Friday', '[after: any new mail] read it to me', '[busy] any new mail',
+    'Did Dana write back?', 'Has Dana answered yet?', 'who emailed me', '[after: any new mail] what does she want',
   ],
   library: ['What does my lease say about pets?', 'what did the landlord say about the deposit', 'Did the landlord say anything about the deposit?', 'Search my documents for the insurance policy', 'find invoice 114 in my files', '[busy] find invoice 114 in my files', '[after: what does my lease say about pets] open it'],
   web: [
@@ -66,7 +67,7 @@ const SAID = {
     // not their files, not their history, not their mail
     'when does my contract end', 'Undo what you did to the table.', 'What happened?', 'what was that', 'New email.', 'put my phone back', 'Check my email address on this form', '[after: any new mail] delete it', '[moved] put the title back',
     // what only eyes can tell
-    'Did Dana write back?', 'Has Dana answered yet?', 'Did anyone write to me?', 'who emailed me', 'What time is the meeting?', 'what\'s on the second monitor', '[after: any new mail] what does she want', 'What\'s on tomorrow, I mean Friday?', 'what\'s on today and what\'s the weather', '[bare] any new mail',
+    'Did anyone write to me?', 'what does she want', 'did she answer', 'What time is the meeting?', 'what\'s on the second monitor', 'What\'s on tomorrow, I mean Friday?', 'what\'s on today and what\'s the weather', '[bare] any new mail',
     '[bare] do my weekly invoice',
     // no setup of windows
     'Set up the printer', 'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',

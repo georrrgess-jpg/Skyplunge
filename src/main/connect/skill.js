@@ -105,7 +105,7 @@ function readTime(text = '', now) {
 }
 
 class Skill {
-  /** @param deps { mail, calendars, hasMail(), hasCalendar(), openPage(), busy(text) } */
+  /** @param deps { mail, calendars, hasMail(), hasCalendar(), openPage(), busy(text), chatting(): whether a chat is in front } */
   constructor(deps) {
     Object.assign(this, { now: Date.now }, deps);
     this.order = 25;
@@ -193,13 +193,17 @@ class Skill {
     if (m) return () => this.cameIn(m[1] === 'yesterday' ? 'yesterday' : 'today');
     m = WROTE.exec(t);
     if (m) return () => this.wrote(m[1] || 'today');
+    // "Has Dana answered yet?" with a chat in front is about the chat, and "she" is whose mail he has just told of.
+    const plainly = /mail/.test(t), elsewhere = () => !plainly && !!this.chatting?.();
+    const told = this.told && this.now() - this.told.at < FOLLOW_MS ? [...new Set(this.told.mails.map((x) => x.from?.address))] : [];
+    const whom = (name) => (/^(?:he|she|they)$/.test(name) ? (told.length === 1 && told[0]) || null : name);
     m = HAS_REPLIED.exec(t);
-    if (m) return () => this.replied(m[1]);
+    if (m) return !whom(m[1]) || elsewhere() ? null : () => this.replied(whom(m[1]), !plainly);
     m = REPLIED_ON.exec(t);
-    if (m) return () => this.found({ from: m[1], words: m[2] }, true);
+    if (m) return !whom(m[1]) || elsewhere() ? null : () => this.found({ from: whom(m[1]), words: m[2] }, true);
     if (SUM_UP.test(t)) return () => this.inbox();
     m = SAID.exec(t);
-    if (m && (/mail|write|by /.test(t) || !m[2])) return () => this.saidBy(m[1], m[2], !/mail|write|by /.test(t));
+    if (m && (/mail|write|by /.test(t) || !m[2])) return !whom(m[1]) || elsewhere() ? null : () => this.saidBy(whom(m[1]), m[2], !/mail|write|by /.test(t));
     m = CAME.exec(t);
     if (m) return () => this.newMail('', { since: span(m[1] === 'yesterday' ? 'yesterday' : 'today', this.now()).from });
     m = SEARCH.exec(t);
@@ -369,13 +373,14 @@ class Skill {
   }
 
   /** "Has Sam replied?" */
-  async replied(name) {
+  async replied(name, unsure = false) {
     this.busy?.('Looking at your mail');
     const [got, sent] = await Promise.all([this.mail.list({ from: name }, { count: 1 }), this.mail.list({ to: name, folder: 'sent' }, { count: 1 }).catch(() => ({ mails: [] }))]);
     const [m] = got.mails, [mine] = sent.mails, who = m ? title(nameOf(m.from)) : cap(name);
     if (m) this.told = { at: this.now(), mails: [m] };
     if (m && (!mine || m.date > mine.date)) return { answer: `Yes, ${age(m.date, this.now())}: “${title(m.subject)}”. Say “read it” to hear it.`, known: known(`Bob told them of mail ${m.n} from ${cut(who, 30)}`) };
     if (mine) return { answer: `Not since you wrote ${age(mine.date, this.now())} about “${title(mine.subject)}”.${m ? ` The last mail from ${who} was ${age(m.date, this.now())}.` : ''}` };
+    if (unsure) return null; // no mail to or from them at all: it was not about mail
     return { answer: `No, I found no mail from ${cap(name)}.` };
   }
 
