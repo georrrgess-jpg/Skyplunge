@@ -21,6 +21,11 @@ const saidAt = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric
 /** @returns { from, to, label, rest: the text without it, at: the very moment, when one was named }, or null when no time is named */
 function past(text, now = Date.now()) {
   let rest = ` ${text.replace(/\b(\w+)'s (?=\w)/g, (m, w) => (/^(?:yesterday|today)$/i.test(w) || DAYS.includes(w.toLowerCase()) ? `${w} ` : m))} `, label = '', back = null, at = null;
+  // "Half past nine", "a quarter to 3": said as the clock shows it, so that the hour is found below.
+  rest = rest.replace(/\b(?:(at|around|about|near|by) )?(half|(?:a )?quarter) (past|to) (\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi, (all, lead, share, way, h) => {
+    const n = Number(h) || 'one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(h.toLowerCase()) + 1, to = /to/i.test(way);
+    return `${lead || 'at'} ${to ? (n + 10) % 12 + 1 : n}:${/half/i.test(share) ? 30 : to ? 45 : 15}`;
+  });
   const take = (re) => {
     const m = re.exec(rest);
     if (m) rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`;
@@ -34,19 +39,26 @@ function past(text, now = Date.now()) {
     const n = (Number(m[1]) || NUMBERS[m[1].toLowerCase()]) + (m[3] ? 0.5 : 0), unit = (m[2] || m[4] || /hour|week/.exec(m[1])[0]).toLowerCase(), said = m[0].trim(), loose = /couple|few|several| or /i.test(m[1]);
     if (unit === 'day' || unit === 'week' || unit === 'month') {
       const b = Math.round(n * { day: 1, week: 7, month: 30.4 }[unit]), wide = { day: loose ? 1 : 0, week: loose ? 8 : 3, month: 12 }[unit];
-      return done(day(now, b + wide), day(now, Math.max(0, b - wide) - 1), said);
+      // "Two days ago in the evening": that one day, and its part or hour is still to be heard.
+      if (unit !== 'day' || wide || !b) return done(day(now, b + wide), day(now, Math.max(0, b - wide) - 1), said);
+      [back, label] = [b, said];
+    } else {
+      const ms = n * (unit === 'hour' ? HOUR : MINUTE), slack = Math.max(10 * MINUTE, ms * 0.35);
+      at = now - ms;
+      return done(at - slack, Math.min(now, at + slack), said);
     }
-    const ms = n * (unit === 'hour' ? HOUR : MINUTE), slack = Math.max(10 * MINUTE, ms * 0.35);
-    at = now - ms;
-    return done(at - slack, Math.min(now, at + slack), said);
   }
   if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (?:(${NUMBER}) )?(minute|hour)s?\\b`))) return done(now - (Number(m[1]) || NUMBERS[m[1]?.toLowerCase()] || 1) * (m[2].toLowerCase() === 'hour' ? HOUR : MINUTE), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
+  // "In the last three days", "over the past two weeks": whole days back, up to now.
+  if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (${NUMBER}) (day|week)s\\b`))) return done(day(now, Math.round((Number(m[1]) || NUMBERS[m[1].toLowerCase()]) * (m[2].toLowerCase() === 'week' ? 7 : 1))), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
   // "Tuesday last week" is not the last Tuesday.
-  if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
+  if (back !== null) { /* the day is counted already */ } else if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
     const name = m[1] || m[2];
     back = weekday + 7 - ((DAYS.indexOf(name.toLowerCase()) + 6) % 7);
     label = `on ${big(name)} last week`;
   } else if (take(/\b(?:the )?day before yesterday\b/i)) [back, label] = [2, 'the day before yesterday'];
+  else if (take(/\b(?:the )?night before last\b/i)) return done(day(now, 2, 18), day(now, 1, 4), 'the night before last');
+  else if (take(/\b(?:the )?week before last\b/i)) return done(day(now, weekday + 14), day(now, weekday + 7), 'the week before last');
   else if (take(/\blate last night\b/i)) return done(day(now, 1, 21), day(now, 0, 4), 'late last night');
   else if (take(/\blast night\b/i)) return done(day(now, 1, 18), day(now, 0, 4), 'last night');
   else if (take(/\byesterday\b/i)) [back, label] = [1, 'yesterday'];
