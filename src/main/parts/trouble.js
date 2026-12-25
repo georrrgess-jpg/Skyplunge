@@ -198,7 +198,9 @@ module.exports = (ctx) => {
       const q = wasAsked ? null : asked(text);
       if (!q || (q.typed && aloud !== false)) return null;
       if ((q.only || (q.about === 'slow' && running)) && !causes(q.about, known()).length) return null; // about something else, or the job in hand
-      return { care: 'soon', run: () => why(q.about) };
+      // "I can't hear anything" is a complaint about the PC: parts/around.js puts that right at once instead of offering it.
+      const plain = q.about === 'sound' && !/^why\b|\byou(?:r|rself|'re|'ve)?\b/i.test(text.replace(/[‘’]/g, "'")) && settings.get('voice') !== 'off';
+      return { care: 'soon', run: async () => (plain && ctx.parts.around?.silent?.()) || why(q.about) };
     },
   });
   async function why(about) {
