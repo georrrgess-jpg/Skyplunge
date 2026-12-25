@@ -17,12 +17,12 @@ function sceneOf(i) {
 
 let at = 0, playing = !calm.matches, over = false, started = 0, was = 0, timer = null;
 const lengthOf = (t) => Math.max(2600, t.length * 58 + 700);
-const player = data.talks ? new window.Player({ root: document.getElementById('talk'), act, light: (ids) => view.light(ids, calm.matches), calm: () => calm.matches }) : null;
+const player = data.talks ? new window.Player({ root: document.getElementById('talk'), act, light: (ids) => view.light(ids, calm.matches), reach: (letter) => view.reach(letter), calm: () => calm.matches }) : null;
 
 function draw(live = false) {
   const scene = sceneOf(at);
   if (/^#[0-9a-f]{6}$/i.test(scene.paper || '')) stage.style.background = scene.paper;
-  view.show(scene, { calm: calm.matches, live });
+  view.show(scene, { calm: calm.matches, live, cues: playing && !live ? data.pages[at].cues : null });
   if (!live) scene.motion?.length && !calm.matches ? motion.play(view, scene.motion, { loop: !!scene.loop, after: 900 }) : motion.stop();
 }
 function tell() {

@@ -238,8 +238,8 @@ module.exports = (ctx) => {
     open().then(() => {
       if (item !== next) return; // something newer took its place
       appear();
-      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks } = next;
-      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks });
+      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks, cues } = next;
+      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues });
     });
     return id;
   }

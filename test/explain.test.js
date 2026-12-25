@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const { LineStream, parseLine } = require('../src/main/parser');
-const { Story, mentions } = require('../src/main/drawing/story');
+const { Story, mentions, cues } = require('../src/main/drawing/story');
 const { stepOf, toCome, guidePhrase } = require('../src/main/showme/steps');
 const { tourPhrase } = require('../src/main/drawing/tour');
 const { isQuestion } = require('../src/main/quick');
@@ -378,4 +378,44 @@ test('put away while its first scene is being written, an explanation does not c
   b.api.finish();
   await sleep(5);
   assert.equal(b.shown.length, 1);
+});
+
+test('a part makes its entrance as its name is spoken, with the line that leads to it', () => {
+  const s = new Story('Photosynthesis');
+  ['# What goes in and out', 'Sunlight -> Leaf', 'Water -> Leaf', 'Leaf -> Sugar', 'Leaf -> Oxygen', 'say Sunlight and water go in. Sugar and oxygen come out.', '# bar Yield', 'Sun: 4', 'Shade: 1', 'say In the sun it is four, in the shade one.', '# Again', 'Sugar -> Root', 'say Nothing here has a name in it.'].forEach((l) => s.add(l));
+  const at = (i) => {
+    const f = s.frame(i, {}), text = s.spoken(i);
+    return { text, cues: cues(text, f, mentions(text, f.parts)) };
+  };
+  const { text, cues: c } = at(0);
+  assert.equal(c['n:sunlight'], undefined, 'the first one is there from the beginning');
+  assert.equal(c['n:leaf'], undefined, 'and what it leads to with it');
+  assert.equal(c['n:water'], text.indexOf('water'));
+  assert.equal(c['e:water>leaf'], c['n:water'], 'a line comes when both of its ends are there');
+  assert.ok(c['n:sugar'] > c['n:water'] && c['n:oxygen'] >= c['n:sugar']);
+  assert.ok(Object.values(c).every((v) => v <= text.length * 0.67), 'nobody waits for the end of the sentence');
+  assert.equal(at(1).cues, null, 'a chart is one picture and comes as one');
+  assert.equal(at(2).cues, null, 'without a name in the words everything is there at once');
+});
+
+test('what waits for its name is hidden, comes when the voice is there, and all of it when they stop', async () => {
+  const { SceneView } = await import('../src/renderer/canvas-scene.js'), view = Object.create(SceneView.prototype), came = [];
+  const fake = (id) => ({ spec: { id, els: [], enter: 'fade' }, els: [], g: { style: { visibility: 'hidden' } }, inner: { animate: () => came.push(id) } });
+  const all = { a: fake('a'), b: fake('b') };
+  view.waiting = [[10, all.a], [30, all.b]];
+  view.reach(9);
+  assert.deepEqual(came, []);
+  view.reach(12);
+  view.reach(13);
+  assert.deepEqual([came, all.a.g.style.visibility, all.b.g.style.visibility], [['a'], '', 'hidden']);
+  view.reach(Infinity, true);
+  assert.deepEqual([came, all.b.g.style.visibility, view.waiting.length], [['a'], '', 0]);
+});
+
+test('the board is told when each part comes, and nothing waits once they go through it by hand', async (t) => {
+  const b = bench(t);
+  write(b, ['# In', 'Air -> Fan', 'Fan -> Coil', 'say The air meets the fan, and then the coil.', '# Out', 'Coil -> Room', 'say The coil and the room.']);
+  assert.ok(b.shown.at(-1).cues?.['n:coil'] > 0);
+  b.heard.play({ id: b.shown.at(-1).id, name: 'pause' });
+  assert.equal(b.last().playing, false);
 });

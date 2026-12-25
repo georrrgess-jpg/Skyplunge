@@ -286,4 +286,38 @@ function mentions(said, parts) {
   return found.sort((a, b) => a.from - b.from).map(({ from, to, ids }) => ({ from, to, ids }));
 }
 
-module.exports = { Story, mentions, W, H };
+const FRAME = /^(?:back|decor|title|number|about|sheet|axis|vs|figure)/; // what is there from the beginning
+/**
+ * When each thing of a scene has its entrance: as its name is spoken. What is never named comes with
+ * what leads to it, and nothing keeps anyone waiting for the end of the sentence.
+ * @param marks from mentions()  @returns { id: letter } of what comes later than the beginning, or null
+ */
+function cues(said, { scene, parts }, marks) {
+  const at = new Map(), all = scene.items.map((it) => it.id), here = new Set(all), lines = new Map((scene.motion || []).map((m) => [m.on, m]));
+  const named = new Set(parts.flatMap((p) => p.ids)), line = (id) => /^[el]:/.test(id) && here.has(`e:${id.slice(2)}`);
+  // Something here belongs to nobody, like the numbers of a chart: then it is one picture, and comes as one.
+  if (!marks.length || all.some((id) => !FRAME.test(id) && !named.has(id) && !line(id))) return null;
+  const least = (id, v) => v !== undefined && at.set(id, Math.min(at.get(id) ?? Infinity, v));
+  for (const m of marks) for (const id of m.ids) least(line(id) ? `e:${id.slice(2)}` : id, m.from);
+  const boxes = all.filter((id) => id.startsWith('n:'));
+  if (boxes.length) {
+    const ends = all.filter((id) => id.startsWith('e:')).map((id) => ({ id, from: lines.get(id)?.from, to: lines.get(id)?.to }));
+    const told = new Set(at.keys());
+    for (const e of ends) if (at.has(e.id)) for (const n of [e.from, e.to]) if (n && !told.has(n)) least(n, at.get(e.id));
+    for (let i = 0; i < boxes.length; i++) for (const e of ends) if (e.to && !at.has(e.to) && at.has(e.from)) at.set(e.to, at.get(e.from));
+    for (const n of boxes) if (!at.has(n)) at.set(n, 0);
+    for (const e of ends) at.set(e.id, Math.max(at.get(e.id) || 0, at.get(e.from) || 0, at.get(e.to) || 0));
+    for (const id of all) if (line(id)) at.set(id, at.get(`e:${id.slice(2)}`));
+  } else {
+    let last = 0;
+    for (const p of parts) {
+      last = Math.min(...p.ids.map((id) => at.get(id) ?? Infinity), Infinity) === Infinity ? last : Math.min(...p.ids.map((id) => at.get(id) ?? Infinity));
+      for (const id of p.ids) if (!at.has(id)) at.set(id, last);
+    }
+  }
+  // Something is there from the first word on.
+  const first = Math.min(...at.values()), late = [...at].filter(([id, v]) => v > first && here.has(id) && !FRAME.test(id)).map(([id, v]) => [id, Math.min(v, Math.round(said.length * 0.66))]);
+  return late.length ? Object.fromEntries(late) : null;
+}
+
+module.exports = { Story, mentions, cues, W, H };

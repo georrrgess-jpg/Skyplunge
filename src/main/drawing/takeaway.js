@@ -32,12 +32,12 @@ return { story: need('./story').exports, index: need('./index').exports }; })();
 }
 
 /**
- * @param board { title, talks, pages: [{ scene, svg, text, marks, title }], source, dark, accent }
+ * @param board { title, talks, pages: [{ scene, svg, text, marks, cues, title }], source, dark, accent }
  * @param font see face()  @returns the page as a string
  */
 function webPage({ title, talks, pages, source, dark, accent }, font) {
   const live = pages.some((p) => p.scene?.items?.some((it) => it.knob)); // only then is it worth the size
-  const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, title: t }) => ({ scene, text, marks, title: t })) };
+  const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, cues, title: t }) => ({ scene, text, marks, cues, title: t })) };
   const alone = (s) => s.replaceAll('Drag a handle, or say a value.', 'Drag a handle.'); // Bob is not there to hear it
   const code = `${live ? `${alone(drawer())}\n` : ''}${player()}`.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
   const style = `${face(font)}\n${read('renderer', 'canvas-more.css')}\n${read('renderer', 'canvas-page.css')}`;

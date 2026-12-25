@@ -40,11 +40,13 @@ export class SceneView {
     this.box = null;
     this.lit = []; // the items that are spoken of
     this.going = []; // what moves by itself
+    this.waiting = []; // [letter, item] that come when the words are there
   }
 
-  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param live a handle is being dragged, so everything follows at once  @param room { w, h } of the paper, when more is to come than what is there */
-  show(scene, { calm = false, live = false, room = scene } = {}) {
+  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param live a handle is being dragged, so everything follows at once  @param room { w, h } of the paper, when more is to come than what is there  @param cues { id: letter } what comes only when it is spoken of */
+  show(scene, { calm = false, live = false, room = scene, cues = null } = {}) {
     calm ||= live;
+    if (calm || !cues) this.reach(Infinity, true);
     this.links = new Map((scene.motion || []).map((m) => [m.on, [m.from, m.to]])); // what each line joins
     const first = !this.items.size, { items, fills } = scene;
     this.paintFills(fills || {});
@@ -75,6 +77,11 @@ export class SceneView {
     }
     this.stir(calm);
     if (calm) return;
+    for (let i = fresh.length; cues && i--; ) if (cues[fresh[i].spec.id] > 0) {
+      const [it] = fresh.splice(i, 1);
+      it.g.style.visibility = 'hidden';
+      this.waiting.unshift([cues[it.spec.id], it]);
+    }
     // One after another, but never so slowly that one has to wait for a large diagram.
     const step = Math.min(first ? 55 : 40, 1100 / Math.max(1, fresh.length));
     fresh.forEach((it, i) => enter(it, (gone ? 150 : 0) + i * step)); // what was there steps aside first
@@ -162,6 +169,18 @@ export class SceneView {
     if (calm) return was.remove();
     was.animate([{}, { opacity: 0 }], { duration: 160, fill: 'forwards' }).finished.then(() => was.remove(), () => was.remove());
     it.inner.animate([{ opacity: 0 }, {}], { duration: 320, delay: 60, fill: 'backwards' });
+  }
+
+  /** The words have come to this letter: what was waiting for it comes in. @param still without a motion */
+  reach(letter, still = false) {
+    if (!this.waiting.length) return;
+    const now = this.waiting.filter(([at]) => at <= letter);
+    if (!now.length) return;
+    this.waiting = this.waiting.filter(([at]) => at > letter);
+    now.forEach(([, it], i) => {
+      it.g.style.visibility = '';
+      if (!still) enter(it, Math.min(i * 70, 420));
+    });
   }
 
   /** Lights up what is spoken of, and lets the rest step back. @param ids of items, none for all alike */

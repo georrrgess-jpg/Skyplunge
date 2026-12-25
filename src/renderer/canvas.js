@@ -208,6 +208,7 @@ const player = new Player({
   root: $('talk'), calm: () => calm.matches,
   act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }),
   light: (ids) => part.hidden && drawn?.view.light(ids, calm.matches),
+  reach: (letter) => drawn?.view.reach(letter),
 });
 bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
@@ -293,7 +294,7 @@ async function draw(spec) {
     }
     if (!painting) $('dry').style.opacity = 0;
     if (!spec.live) fit();
-    drawn.view.show(spec.scene, { calm: calm.matches, live: spec.live, room: size });
+    drawn.view.show(spec.scene, { calm: calm.matches, live: spec.live, room: size, cues: spec.cues });
     nameParts(spec.parts);
     if (!spec.growing && !spec.live) run(spec.scene);
     return;
