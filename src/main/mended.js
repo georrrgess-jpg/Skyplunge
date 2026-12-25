@@ -62,6 +62,12 @@ function swapped(before, { kind, text }) {
   return kind.bare || unit ? '' : `${before} ${kind.clock && !/^(?:at|by|to|from) /i.test(text) ? `at ${text}` : text}`;
 }
 
+/** "At 6" in the place of the time in what they said first, or ''. */
+function inPlace(before, after) {
+  const made = parts(after);
+  return (made && made.reduce((s, part) => s && swapped(s, part), before)) || '';
+}
+
 const WISH = new RegExp(`^(?:please )?(?:${[...VERBS, 'email', 'mail', 'message', 'call', 'remind', 'add', 'start', 'stop', 'tell', 'send', 'reply', 'cancel', 'turn', 'tick', 'create', 'check', 'translate', 'read', 'show'].join('|')})\\b`, 'i');
 const DICTATED = /\b(?:type|write|say|saying|says|dictate|note|message|text|tell|reply)\b/i; // there, "sorry" and "no" may be words of theirs
 const LONGEST = 200;
@@ -93,11 +99,8 @@ function mended(text) {
   const { after } = turn, before = mended(turn.before)[0] || turn.before;
   const theirs = DICTATED.test(before);
   if (WISH.test(after)) return theirs ? [] : [after];
-  const made = parts(after);
-  if (made) {
-    const all = made.reduce((s, part) => s && swapped(s, part), before);
-    if (all) return add(all), out;
-  }
+  const all = inPlace(before, after);
+  if (all) return add(all), out;
   if (theirs) return [];
   const b = before.split(' '), a = after.split(' ');
   // "... the budget sheet, no, the invoice": from the same little word on, or from the same name.
@@ -108,4 +111,4 @@ function mended(text) {
   return out;
 }
 
-module.exports = { mended, smooth, turned };
+module.exports = { mended, smooth, inPlace };

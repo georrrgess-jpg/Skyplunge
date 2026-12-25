@@ -23,6 +23,7 @@ const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 const { mended } = require('./mended');
+const { Wrong } = require('./talk/wrong');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -122,6 +123,8 @@ class Session extends EventEmitter {
     agent.on('error', (e) => this.fail(e, agent.by));
     agent.on('finished', () => this.active && this.setState('ready'));
     this.jobs = new Jobs(this);
+    this.wrong = new Wrong(this);
+    this.phrase = phrase;
     input.on('panic', () => this.stopEverything());
 
     this.env = {
@@ -660,13 +663,19 @@ class Session extends EventEmitter {
     }
     text = rightAtTheStart(text);
     this.seen = null; // look again
+    // "Wrong one": about what he has just done, see talk/wrong.js.
+    const wrong = !whole && !by && !this.early.length && this.wrong.hear(text, { spoken });
+    if (wrong?.over) return;
+    if (wrong?.answer) return this.emit('asked', text), (this.request = (this.request || 0) + 1), this.answer(text);
+    const theirs = wrong?.teaches && text; // what parts/learned.js hears of it
+    if (wrong) text = wrong.text;
     if (!whole && !this.early.length) {
       const read = this.reading(text);
       if (read.parts) return this.together(read.parts, { spoken, during, turn, by });
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
     }
-    this.emit('asked', text);
+    this.emit('asked', theirs || text);
     // They have corrected just this before, see parts/learned.js. The quick ways would do it wrong again.
     let taught = this.asked ? null : this.corrected?.(text);
     if (taught?.redo) [text, taught] = [taught.redo, null];
@@ -693,6 +702,7 @@ class Session extends EventEmitter {
         });
         if (epoch !== this.epoch || request !== this.request || !this.active) return;
         if (told?.given) return this.answer(text, told);
+        if (told !== null && told !== undefined && !this.agent.running) this.wrong.after({ how: 'said', text, spoken });
         if (told) return told === true ? undefined : this.say(text, told, { aside: this.agent.running }); // true: it has said what there was to say
       }
     }
@@ -743,6 +753,7 @@ class Session extends EventEmitter {
       this.agent.remember('user', text);
       this.agent.remember('bob', done.map((s) => s.note).join('; '));
       this.jobs.instant();
+      this.wrong.after({ how: 'instant', text, spoken, notes: done.map((s) => s.note), step: done.at(-1) });
       this.emit('instant', { text, steps: done });
       this.emit('caption', { kind: 'done', text: [done.at(-1)?.answer || phrase(done.map((s) => s.note)), this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
@@ -809,6 +820,7 @@ class Session extends EventEmitter {
     if (ready) {
       if (ready !== chat) this.answered = { text, answer: ready.answer, kind: sum && ready === sum ? 'sum' : 'fact', at: now, request: this.request };
       this.say(text, ready, { stock: !!chat, aside });
+      if (ready !== chat && !aside) this.wrong.after({ how: 'chat', text });
       return true;
     }
     const sky = this.weather && weatherQuestion(text, { forBob });
@@ -895,6 +907,7 @@ class Session extends EventEmitter {
         this.told(text, reply);
         this.lastTalk = Date.now();
         this.chatted = true;
+        this.wrong.after({ how: 'chat', text });
         const rest = more.join(' '), left = rest.length > LITTLE && !ctl.hushed && this.voice?.mode?.() !== 'off';
         if (left) {
           this.emit('speak', { text: 'The rest is on your screen.', more: true, stock: true });

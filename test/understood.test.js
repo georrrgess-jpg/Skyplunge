@@ -63,3 +63,37 @@ test('a day is what is on the calendar and what he will remind them of, and "the
   assert.match(lines[3], /^Two things: the dentist/);
   assert.equal(lines[4], 'Deleted “The dentist”.');
 });
+
+test('“wrong one”: he says what he had heard and asks once, and the answer is done at once', { timeout: 60000 }, async (t) => {
+  const word = await said(t, ['open notepad', 'wrong one', 'word']);
+  assert.equal(word.lines[1], 'I heard “open notepad” and opened Notepad. What did you mean?');
+  assert.equal(word.lines[2], 'Opened Word');
+  assert.ok(!word.out.some(byModel));
+  // What it should have been comes in the same breath: no question.
+  for (const [first, then, line] of [['open notepad', 'I meant word', /^Opened Word$/], ['volume 30', 'no, 40', /^Volume at 40%$/], ['put word on the left', 'no, on the right', /moved it to the right$/], ['remind me to call mum at 5', 'no, at 6', /at 6 PM/], ['remember that I drink oat milk', "no that's wrong, it's almond milk", /You drink almond milk/]]) {
+    const { lines, out } = await said(t, [first, then]);
+    assert.match(lines[1], line, then);
+    assert.ok(!byModel(out[1]), then);
+  }
+  const later = await said(t, ['remind me to call mum at 5', "that's wrong", 'at 6']);
+  assert.match(later.lines[1], /What should be different\?$/);
+  assert.match(later.lines[2], /at 6 PM/);
+});
+
+test('what they did not ask for he offers to take back', { timeout: 60000 }, async (t) => {
+  const { lines } = await said(t, ['mute', "I didn't ask for that", 'yes please']);
+  assert.equal(lines[1], 'I heard “mute” and muted. Should I turn the sound back on?');
+  assert.equal(lines[2], 'Turned the sound back on');
+  const { b, lines: list } = await said(t, ['remind me to call mum at 5', "I didn't want that", 'yes']);
+  assert.match(list[1], /Should I take it back\?$/);
+  assert.ok(!b.list.items.some((x) => /mum/i.test(x.title) && !x.gone));
+});
+
+test('nobody is asked what they meant when nothing was done, or when a whole job was wrong', { timeout: 60000 }, async (t) => {
+  assert.equal((await said(t, ["that's wrong"])).out[0].who, 'agent');
+  assert.equal((await said(t, ['open notepad', 'no thanks'])).lines[1], 'Okay.');
+  // It did not work: the model looks at it, and hears what had been done.
+  const { b, out } = await said(t, ['open notepad', "it didn't work"]);
+  assert.equal(out[1].who, 'agent');
+  assert.match(JSON.stringify(b.agent.sideNotes), /did this on the spot: Opened Notepad/);
+});
