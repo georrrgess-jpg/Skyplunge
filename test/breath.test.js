@@ -22,6 +22,15 @@ test('half a sentence is known by its end, and a whole one is never kept waiting
   assert.equal(waitsFor('Search for the best?'), 0);
 });
 
+test('a number of two words, a correction and "my number is" are waited for as well', () => {
+  const halves = ['What is seventy times', 'What is twenty five times', 'Set a timer for twenty five', 'Set a timer for forty-five', 'Remind me in forty five', 'Remind me in', 'What is eighteen over',
+    'My zip code is', 'My phone number is', 'The code is', 'No, I meant', 'No I mean', 'How do you spell', 'Create a new', 'Open a different', 'What time is it in', 'Actually make it'];
+  assert.deepEqual(halves.filter((t) => !isUnfinished(t) || !isUnfinished(`${t}.`)), []);
+  const whole = ['How many times', 'Something new', 'Here it is', 'Tell me what my name is', 'Fill me in', 'Count me in', 'No thanks', 'That is what I meant', 'Set the volume to twenty five', 'Twenty five', 'What time is it', 'Do it three times',
+    'Set a timer for twenty five minutes', 'Try something different', 'The first one', 'How do you do', 'My bad'];
+  assert.deepEqual(whole.filter((t) => isUnfinished(t) || isUnfinished(`${t}.`)), []);
+});
+
 test('the other half may take its time: it is one request, not two', async (t) => {
   const b = rig(t, { replies: [{ text: 'done ok\n' }] });
   await b.talk.start();
