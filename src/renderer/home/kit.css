@@ -17,14 +17,14 @@
 [data-page='crew'], [data-area='crew'] { --area: #ffa98f; --s1: #ffc37a; --s2: #f0647c; --s3: #5b55d6; }
 [data-page='rewind'], [data-area='rewind'] { --area: #9fb8ff; --s1: #ffc9a3; --s2: #7b7ff0; --s3: #2f3f9c; }
 [data-page='rules'], [data-area='rules'] { --area: #7ddfb0; --s1: #ffe08a; --s2: #35b98a; --s3: #1b6f8c; }
-[data-page='study'], [data-area='study'] { --area: #ffcf6e; --s1: #ffe28a; --s2: #f29a3f; --s3: #b8456e; }
+[data-page='study'], [data-area='study'], [data-area='sheets'], [data-area='guides'] { --area: #ffcf6e; --s1: #ffe28a; --s2: #f29a3f; --s3: #b8456e; }
 [data-page='tutorials'], [data-area='tutorials'] { --area: #ff9f8f; --s1: #ffc08a; --s2: #f0586e; --s3: #7a3fc0; }
 [data-page='news'], [data-area='news'] { --area: #ffb95e; --s1: #ffc65c; --s2: #ff7a59; --s3: #e0529a; }
 [data-page='privacy'], [data-area='privacy'] { --area: #7fd6c2; --s1: #a5ecc4; --s2: #2f9c94; --s3: #27568f; }
 :root[data-look='light'] { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='rewind'], [data-area='rewind']) { --area: #3a4bb8; }
 :root[data-look='light'] :is([data-page='rules'], [data-area='rules']) { --area: #0c6e4c; }
-:root[data-look='light'] :is([data-page='study'], [data-area='study']) { --area: #8a5600; }
+:root[data-look='light'] :is([data-page='study'], [data-area='study'], [data-area='sheets'], [data-area='guides']) { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='tutorials'], [data-area='tutorials']) { --area: #b03a3a; }
 :root[data-look='light'] :is([data-page='news'], [data-area='news']) { --area: #96490a; }
 :root[data-look='light'] :is([data-page='privacy'], [data-area='privacy']) { --area: #0b6e62; }

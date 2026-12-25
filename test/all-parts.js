@@ -81,6 +81,7 @@ async function everyone(t, options) {
   add('explain');
   add('heard');
   add('holo');
+  add('learn');
   add('learned');
   add('library');
   add('live', { fetch: options?.fetch });

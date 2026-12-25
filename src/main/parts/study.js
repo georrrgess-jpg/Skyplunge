@@ -9,16 +9,11 @@ const { Quiz, many, near } = require('../study/quiz');
 const { make } = require('../study/maker');
 const { understand, during, topicIn } = require('../study/phrases');
 const { startOf } = require('../study/schedule');
-const { Once } = require('../text/once');
-const { extract, canRead, PICTURE } = require('../library/extract');
-const { layout } = require('../ocr/layout');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 const { plan } = require('../local');
 
 const IDLE_MS = 10 * 60e3; // without an answer for so long, what is said is for others again
 const LOOK_MS = 5 * 60e3; // how often he looks whether a reminder is due
-const SCANS = 12; // pages of pictures that are read for one deck
-const LONGEST = 400000; // letters that are taken from a page or the clipboard
 const PAGE_FIRST = 'Open “Study coach” in my window to add notes, or copy a text and say “quiz me on what I copied”.';
 // How an order or a question begins. An answer that is right comes first, so "open circuit" is still one.
 const POLITE = `(?:(?:hey|ok|okay|so|now|please|and|also|quickly|can you|could you|would you|will you|let[’']?s|how about you|i (?:want|need) you to|i(?:[’']d| would) like (?:you )?to|help me(?: to)?) )*`;
@@ -38,7 +33,7 @@ module.exports = (ctx) => {
   const local = { h24: CLOCK24(), monthFirst: MONTH_FIRST() }; // asking Windows for it takes longer than all the rest
   const { app, agent, talk, settings, home, files, clipboard, parts = {}, onQuit } = ctx;
   const decks = new Decks(path.join(app.getPath('userData'), 'study.json'), ctx.study);
-  const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => talk.addCost(usd, true, null, kind) });
+  const { once } = parts.learn;
   const quiz = new Quiz({ decks, once, may: () => !!settings.key() });
   let making = null; // { name, done, all, stop }
 
@@ -48,50 +43,8 @@ module.exports = (ctx) => {
   const told = (text) => ({ answer: text });
 
   // --- notes ------------------------------------------------------------------------------------
-  const nameOf = (file) => path.basename(file).replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim();
-
-  async function readFile(file, signal) {
-    const reader = parts.ocr?.reader, picture = PICTURE.test(file);
-    if (!picture && !canRead(file)) throw new Error(`I can’t read ${path.basename(file)}. Word, PDF, PowerPoint and text files work.`);
-    const seen = new Map();
-    const got = await extract(file).catch((e) => { throw new Error(e.code === 'ENOENT' ? 'That file is not there any more.' : `I couldn’t read ${path.basename(file)}. It may be damaged or need a password.`); });
-    if (got.large) throw new Error(`${path.basename(file)} is too large for me.`);
-    const scans = got.scans || [];
-    if (scans.length && reader?.able) {
-      for (const page of scans.slice(0, SCANS)) {
-        if (signal?.aborted) return { text: '', left: '' };
-        const read = await reader.read({ file, page, full: true, signal }).catch(() => null);
-        if (read) seen.set(page, layout(read).blocks);
-      }
-    }
-    const { passages } = seen.size ? await extract(file, { seen }) : got;
-    let head = '';
-    const text = passages.map((p) => (p.head && p.head !== head && !p.text.startsWith(p.head) ? `${(head = p.head)}\n${p.text}` : p.text)).join('\n\n');
-    const missed = scans.length - seen.size;
-    if (!text.trim()) throw new Error(`There is no text in ${path.basename(file)} that I can read.`);
-    return { text, left: missed > 0 ? `${many(missed, 'page is a scan', 'pages are scans')} that I did not read` : '' };
-  }
-
-  /** What is selected in front, else what they have copied. */
-  async function copied({ copied: only = false } = {}) {
-    const s = only ? null : await parts.text?.inside?.selected.take().catch(() => null);
-    if (s?.text?.trim().length > 40) return { text: s.text.slice(0, LONGEST), name: 'Selected notes', from: 'what you selected' };
-    if (await ctx.clip.isSecret()) throw new Error('What you copied is marked as private, so I leave it alone.');
-    const text = await clipboard.readText();
-    if (!text?.trim()) throw new Error('I see no text that is selected or copied. Select your notes and ask me again.');
-    return { text: text.slice(0, LONGEST), name: 'Copied notes', from: 'what you copied' };
-  }
+  const { readFile, copied, noteFile, nameOf, LONGEST } = parts.learn.source;
   const begun = ({ text, ...from }, more) => begin(fromText(text, 'My notes'), { ...from, ...more });
-
-  /** The document that "my biology notes" is, or null. */
-  async function noteFile(about) {
-    const usable = (list) => list.filter((h) => canRead(h.file) || (PICTURE.test(h.file) && parts.ocr?.reader?.able));
-    for (const name of [...new Set([about.file, about.name].filter(Boolean))]) {
-      const [hit] = usable((await files.find(name).catch(() => [])) || []);
-      if (hit) return hit.file;
-    }
-    return null;
-  }
 
   /** Makes a deck, or adds to one. One at a time. @param source gives { text, name, left, source } @returns the deck */
   async function build(source, { name = '', into = null, exam = null } = {}) {
