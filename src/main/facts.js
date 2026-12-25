@@ -183,7 +183,7 @@ function dayOf(said, now) {
   let m = /^(?:in )?(.+?) (days?|weeks?|months?)(?:'? time| from (?:now|today)| (ago))?$/.exec(t);
   const n = m && (t.startsWith('in ') || /(?:time|from (?:now|today)|ago)$/.test(t)) ? amount(m[1]) : null;
   if (n !== null && n % 1 === 0 && !/month/.test(m[2])) return { date: plus(today, (m[3] ? -1 : 1) * n * (/week/.test(m[2]) ? 7 : 1)), name: '' };
-  const about = /^(.+?)(?: (this year|next year|\d{4}))?$/.exec(t), year = !about[2] ? 0 : about[2] === 'this year' ? now.getFullYear() : about[2] === 'next year' ? now.getFullYear() + 1 : Number(about[2]);
+  const about = /^(.+?)(?: (this year|next year|last year|\d{4}))?$/.exec(t), year = !about[2] ? 0 : about[2] === 'this year' ? now.getFullYear() : about[2] === 'next year' ? now.getFullYear() + 1 : about[2] === 'last year' ? now.getFullYear() - 1 : Number(about[2]);
   const coming = (on) => {
     const y = year || now.getFullYear(), date = on(y);
     return year || date >= today ? date : on(y + 1);
