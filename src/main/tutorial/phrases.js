@@ -51,6 +51,7 @@ const AFTER = [
   ['delete', /^(?:delete|remove|throw away|scrap|get rid of|bin) (?:the|this|that) (?:tutorial|guide)$/i],
   ['undo', /^(?:undo(?: (?:that|it))?|(?:put|bring) (?:it|that|the step|the tutorial) back|take that back|no,? put it back|i want it back)$/i],
 ];
+const NO_NAME = /^(?:an? (?:day|night|evening|draw|wash)|off|quits|even)$/i; // "call it a day"
 /** What is said about the one that was just made. @returns { act, step: its number from 1, -1 the last, text } or null */
 function follow(text) {
   const t = String(text || '').replace(/[’‘]/g, "'").trim().replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|for me|again)$/i, '').replace(/^(?:(?:hey|bob|and|now|then|ok(?:ay)?|no|great|good|please|also|actually|can you|could you|wait|yes)\b[\s,]*)+/i, '');
@@ -58,7 +59,7 @@ function follow(text) {
     const m = re.exec(t);
     if (!m) continue;
     const { nth, n, text: said } = m.groups || {}, word = (nth || n || '').toLowerCase(), step = NTH[word] || (/^\d{1,2}$/.test(word) ? Number(word) : 0);
-    if (word && !step) continue;
+    if ((word && !step) || (act === 'call' && NO_NAME.test(said))) continue;
     return { act, step, text: said ? said.trim() : '' };
   }
   return null;

@@ -27,6 +27,7 @@ test('a tutorial is asked for in many ways, and nothing is filmed that nobody as
   for (const [s, name] of [['write down the steps while I do this', ''], ['record the steps', ''], ['film what I do', ''], ['document how I export a PDF', 'how to export a PDF'], ['film me saving a report', 'saving a report'], ['turn what I’m about to do into a guide', ''], ['record this as a tutorial', '']]) assert.deepEqual(understand(s), { name }, s);
   assert.deepEqual(understand('what tutorials do I have'), { show: true });
   for (const s of ['record a voice memo', 'record this', 'document this', 'make a study guide for biology', 'write step by step instructions on how to join a call', 'make a guide on how to back up my files', 'show me how to export a PDF', 'record me singing a song', 'capture the screen', 'write down my shopping list']) assert.equal(understand(s), null, s);
+  for (const no of ['call it a day', 'call it off', 'put it in the calendar', 'delete the last file']) assert.equal(follow(no), null, no);
   assert.deepEqual(['take the last step out', 'and drop the second step', 'step 2 should say Click Save', 'call it How to save', 'now make the video', 'without your voice', 'read me the steps', 'put it back'].map((s) => { const f = follow(s); return `${f?.act}${f?.step || ''}`; }), ['drop-1', 'drop2', 'word2', 'call', 'film', 'mute', 'read', 'undo']);
   for (const s of ['the last step was hard', 'take a step back', 'make a video call', 'one step at a time', 'next step']) assert.equal(follow(s), null, s);
 });

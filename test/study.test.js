@@ -89,6 +89,8 @@ test('what people say about studying', () => {
   for (const t of ['Quiz me', 'test me please', 'Let’s study', 'start my quiz', 'quiz me on what I copied', 'study my history cards', 'quiz me on chapter 3.pdf']) assert.ok(u(t)?.act === 'quiz' && u(t).sure, t);
   assert.equal(u('quiz me on what I copied').here, true);
   assert.equal(u('quiz me on the French Revolution').notes, false, 'for the model, unless there is such a deck');
+  for (const t of ['make a deck of slides about whales', 'make me a deck for my pitch', 'create a slide deck from my notes', 'build a deck for the board meeting']) assert.equal(u(t), null, `${t}: that is for PowerPoint`);
+  for (const t of ['make a deck from my biology notes', 'make a deck for my chemistry exam', 'make a study deck for my lecture on cells', 'make flashcards from my biology presentation']) assert.equal(u(t)?.act, 'make', t);
   for (const t of ['make flashcards from my biology notes', 'Turn this into study cards', 'make me some study cards from what I copied']) assert.equal(u(t)?.act, 'make', t);
   for (const t of ['make flashcards about Spain', 'review this email', 'test the microphone', 'study the screen', 'open Chrome', 'make a table', 'I have a meeting on Friday', 'test my code', 'practise']) assert.ok(!u(t) || (u(t).act === 'quiz' && !u(t).sure), t);
   assert.deepEqual(u('I have a biology exam on Friday'), { act: 'exam', name: 'biology', day: Date.UTC(2026, 11, 25) / DAY });

@@ -12,7 +12,7 @@ button.rw-title:focus-visible { outline: none; }
 button.rw-title:focus-visible::after { box-shadow: 0 0 0 2px var(--area); }
 .rw-title mark, .rw-sub mark { margin: 0; padding: 0; background: none; color: var(--area); }
 .rw-sub { margin-top: 2px; font-size: 13px; line-height: 19px; color: var(--dust); overflow-wrap: anywhere; }
-.rw > .acts { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rw > .acts { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dust); white-space: nowrap; }
 .rw .icon-btn { opacity: 0; transition: opacity 0.12s; }
 .rw:hover .icon-btn, .rw:focus-within .icon-btn { opacity: 1; }
 /* The one that is most likely meant */
