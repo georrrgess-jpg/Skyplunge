@@ -16,8 +16,8 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { press, locate, isNumber, noted, stillThere } = require('./aim');
-const { aim } = require('./marksman');
+const { press, locate, isNumber, noted, stillThere, bring } = require('./aim');
+const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Trail, Routines, placeOf } = require('./routines');
@@ -28,6 +28,7 @@ const check = require('./check');
 const worded = require('./worded');
 const aftermath = require('./aftermath');
 const { again } = require('./again');
+const { saying } = require('./which');
 const { typeInto } = require('./typing');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
@@ -1377,7 +1378,7 @@ class Agent extends EventEmitter {
       case 'middle': {
         const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
         for (let again = false; ; again = true) {
-          const { thing, to = p, window, asked } = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal, again) : {};
+          const { thing, to = p, window, asked } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
           if (window) {
             this.granted = false;
             batch.notes.push((await shutWindow(this, window, signal)).note);
@@ -1427,11 +1428,15 @@ class Agent extends EventEmitter {
         break;
       }
       case 'drag': {
-        const a = at(cmd.x, cmd.y), b = at(cmd.x2, cmd.y2);
+        const b = at(cmd.x2, cmd.y2), a = await hold(this, at(cmd.x, cmd.y));
         await input.drag(a.x, a.y, b.x, b.y, signal);
         break;
       }
       case 'scroll': {
+        if (cmd.to) {
+          batch.notes.push(await bring(this, cmd.to, signal));
+          break;
+        }
         // Without a place it is the middle of the window in front.
         const w = cmd.x === null && input.area?.(input.foreground()), p = w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
         await input.scroll(p.x, p.y, cmd.amount, cmd.horizontal, signal);
@@ -1781,7 +1786,7 @@ class Agent extends EventEmitter {
     }
     // It is about another thing after all, so that is the one to ask about.
     let question = await this.risk(cmd, () => to, window ? 'Close' : null);
-    if (question && to.mark && !this.batch?.going) question = question.replace(/”\?$/, `” ${to.mark}?`);
+    if (!this.batch?.going) question = saying(question, to.mark);
     await permit(question);
     if (window) cmd.name = ''; // "press Close" would not be the same thing another time
     return { thing: this.uia.at?.(to.x, to.y), to, window, asked: !!question };

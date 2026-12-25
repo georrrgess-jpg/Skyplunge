@@ -4,7 +4,7 @@
 // than that, so most of the work here is leaving things out. Also decides which
 // of them someone means by a name.
 
-const { meaning } = require('./looks');
+const { meaning, alike } = require('./looks');
 
 const BUTTON = 50000, EDIT = 50004, LINK = 50005, WORDS = 50020, PAGE = 50030, WINDOW = 50032;
 const KINDS = {
@@ -311,7 +311,18 @@ function pick(items, names, { exact = false, types = null } = {}) {
       if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 1 };
     }
   }
-  return exact ? null : bySign(named, wanted);
+  return exact ? null : inOtherWords(named, wanted) || bySign(named, wanted);
+}
+
+/** "Sign in" for what is called Log in here. */
+function inOtherWords(named, wanted) {
+  for (const w of wanted) {
+    for (const [said, kinds] of [[w.name], [w.bare, w.kinds]]) {
+      const others = said ? alike(said) : [], hits = others.length ? likeliest(named.filter((r) => others.includes(r.name) && (!kinds || kinds.includes(r.item.type))).map((r) => r.item), w.kinds) : [];
+      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: true };
+    }
+  }
+  return null;
 }
 
 /** "the gear" for what is called Settings: only a thing that can be pressed, and of several the one with the shortest name. */

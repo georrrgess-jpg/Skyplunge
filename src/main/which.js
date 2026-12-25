@@ -153,4 +153,37 @@ function called(all, what, options) {
   return hit ? { many: hit.many || [hit.item], near: hit.near, wanted: hit.wanted } : null;
 }
 
-module.exports = { split, choose, called, mark, anchor, texted, pointed, owned, distance, MOST };
+/** Of several with that name the user is told which one it is: Click “Delete” beside “Invoice 3”? */
+const saying = (question, by) => (question && by ? question.replace(/”\?$/, `” ${by}?`) : question);
+
+/** The ways to read a name: as it stands, and then with a place in it. */
+const readings = (name) => [{ what: name, whole: true }, ...split(name)];
+
+/**
+ * The thing of this name in a window that he only reaches from the inside.
+ * @returns the thing with its `mark`, { told } with what tells several of them apart, or null
+ */
+async function inWindow(bob, hwnd, name) {
+  const all = await bob.uia.surroundings?.(hwnd);
+  let told = null;
+  for (const way of all ? readings(name) : []) {
+    const some = called(all, way.what, { exact: way.whole });
+    if (!some || (way.nth && some.many.length < 2)) continue;
+    const one = choose(bob, hwnd, some.many, all, way);
+    if (one) return { ...one.item, ...(some.many.length > 1 ? { mark: one.mark } : {}) };
+    told ||= some.many.slice(0, 8).map((r) => mark(r, some.many, texted(all))).filter(Boolean).join(', ');
+  }
+  return told === null ? null : { told };
+}
+
+/** The words that stand before a box which has no name of its own, such as "City in Billing address". */
+async function labelOf(bob, hwnd, names) {
+  const all = await bob.uia.surroundings?.(hwnd), words = (s) => plain(s.replace(/[\s:*]+$/, ''));
+  for (const name of all ? names : []) for (const way of readings(name)) {
+    const many = all.notes.filter((r) => words(r.name) === words(way.what)), one = many.length && choose(bob, hwnd, many, all, way);
+    if (one) return { label: one.item, items: all.items };
+  }
+  return null;
+}
+
+module.exports = { saying, inWindow, labelOf, split, choose, called, mark, anchor, texted, pointed, owned, distance, MOST };

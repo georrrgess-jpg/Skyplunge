@@ -140,3 +140,26 @@ test('Enter is not pressed when the cursor has gone and does not come back', asy
   assert.ok(!r.log.includes('key enter'), r.log.join());
   assert.match(told, /the cursor left “Subject” while typing/);
 });
+
+/** Two forms with the same words, whose boxes have no names of their own, as in many older programs. */
+const forms = () => [...[['Shipping address', 100], ['Billing address', 300]].flatMap(([title, y]) => [el(WORDS, title, 200, y, { w: 200, h: 24, heading: 2 }), el(WORDS, 'City:', 140, y + 40, { w: 60 }), el(EDIT, '', 300, y + 40, { w: 200, value: '' })])];
+
+test('a box without a name is found by the words before it, also when they are there twice', async (t) => {
+  const r = await desk(t, forms());
+  const told = await r.run('set City in Billing address: Oslo');
+  assert.deepEqual(r.things.filter((e) => e.type === EDIT).map((e) => e.value), ['', 'Oslo'], told);
+  assert.doesNotMatch(await r.run('set City: Rome'), /Ran 1 command/);
+  assert.deepEqual(r.things.filter((e) => e.type === EDIT).map((e) => e.value), ['', 'Oslo'], 'nobody knows which of the two');
+});
+
+test('a window that lies behind is worked by rows as well, and what is there several times is told apart', async (t) => {
+  const r = await desk(t, [row('Invoice 3', 200), row('Invoice 4', 240)].flat().map((e) => (e.type === BUTTON ? { ...e, name: 'Details' } : e)));
+  r.uia.quiet = true;
+  r.input.windows.push({ id: 2, title: 'Ledger', exe: 'ledger' });
+  let told = await r.run('inside Ledger | press Details');
+  assert.match(told, /beside “Invoice 3”, beside “Invoice 4”/);
+  assert.deepEqual(r.did, []);
+  told = await r.run('inside Ledger | press Details in Invoice 4');
+  assert.match(told, /Pressed ..Details.. beside “Invoice 4”/);
+  assert.equal(r.did.length, 1);
+});

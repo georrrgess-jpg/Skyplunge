@@ -3,7 +3,7 @@
 // with the same checks as any other click.
 const { pick, plain, nearby, beside, follow, tidyName, short, FIELDS } = require('./outline');
 const { Aborted, sleep } = require('./input');
-const { split, choose, called, mark, anchor, texted } = require('./which');
+const { split, choose, called, mark, texted, saying } = require('./which');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
 const PATIENCE_MS = 1300; // a page may still be drawing the button
@@ -122,6 +122,22 @@ async function reach(bob, hwnd, hit, types, signal) {
   const there = await roll(bob, hwnd, hit, types, signal);
   if (!there) throw gone('there but out of view');
   return more(there);
+}
+
+/** Scrolls to words, a heading or anything else that is written further down or up. @returns what there is to say about it */
+async function bring(bob, names, signal) {
+  const { uia } = bob, hwnd = workIn(bob);
+  for (const end = Date.now() + PATIENCE_MS; ; await sleep(120)) {
+    const hit = (await uia.find(hwnd, names, { exact: true })) || (await uia.find(hwnd, names));
+    if (signal?.aborted) throw new Aborted();
+    if (hit?.many) throw missing(`${hit.many} things here say "${hit.wanted}"; use words that are there only once, or scroll by notches`, { waited: true });
+    if (hit) {
+      const name = short(hit.name, 60);
+      if (hit.away) await reach(bob, hwnd, hit, null, signal);
+      return `“${name}” is in view${hit.away ? ' now' : ' already'}.`;
+    }
+    if (Date.now() >= end) throw missing(`nothing here says ${quoted(names)}; it may be on another page, or only load further down`, { waited: true });
+  }
 }
 
 /**
@@ -288,7 +304,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       question = await bob.risk({ op: 'click', mods: [], label: name }, () => hit, name); // about the thing itself, not what covers it
     }
     // Of several with that name the user is told which one it is.
-    if (question && hit.mark && !bob.batch?.going) question = question.replace(/”\?$/, `” ${hit.mark}?`);
+    if (!bob.batch?.going) question = saying(question, hit.mark);
     const asks = question && question !== agreed && !bob.granted;
     if (question !== agreed) await bob.permit(question, signal);
     if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
@@ -395,4 +411,4 @@ async function barePart(bob, hit) {
   return best?.p || null;
 }
 
-module.exports = { missing, barePart, noted, stillThere, reach, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
+module.exports = { missing, barePart, noted, stillThere, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };

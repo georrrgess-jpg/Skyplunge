@@ -5,7 +5,7 @@
 const { fresh, workIn, missing, barePart } = require('./aim');
 const { choose, called } = require('./which');
 const { holds, isCloser, plain, PRESSABLE, tidyName, short } = require('./outline');
-const { meaning } = require('./looks');
+const { meaning, alike } = require('./looks');
 
 const SMALL = 60; // up to this size a thing is hit in its middle
 const NAMED = 48; // so far beside a thing with the very name of the label, it is that one which is meant
@@ -28,7 +28,7 @@ function named(label, name) {
   const a = bare(label), b = bare(name);
   if (!a || !b) return 0;
   if (a === b || (wantsOut(label) && isCloser(name))) return 2;
-  if (meaning(plain(label))?.test(b)) return 2;
+  if (meaning(plain(label))?.test(b) || alike(a).includes(b)) return 2;
   const inIt = (x, y) => x.length > 2 && ` ${y} `.includes(` ${x} `);
   return b.length < 60 && (inIt(a, b) || inIt(b, a)) ? 1 : 0;
 }
@@ -96,7 +96,7 @@ async function aim(bob, cmd, p, anew = false) {
     return middle(under, { name: under.name }) || { ...asIs, hit: under };
   }
   if (!on && fit) return asIs; // the words of a button
-  if (under?.type === FIELD) return asIs;
+  if (under?.type === FIELD) return { ...asIs, hit: under };
 
   const out = cmd.op === 'click' && wantsOut(label);
   // A window that has only just opened takes a moment to tell what is in it, and that is no reason to click blindly.
@@ -144,6 +144,15 @@ async function aim(bob, cmd, p, anew = false) {
   return asIs;
 }
 
+const SLIDER = 50015;
+/** Where something is taken hold of to be dragged: small things in their middle, and a slider on its line. */
+async function hold(bob, p) {
+  const to = await aim(bob, { op: 'drag', label: '' }, p), { hit } = to;
+  if (hit) return hit.type === SLIDER && hit.w > hit.h ? { x: p.x, y: hit.y } : hit.type === SLIDER ? { x: hit.x, y: p.y } : to;
+  const scale = bob.input.windowInfo?.(windowFor(bob, p))?.scale || 1, near = (bob.uia.seen?.spots || []).filter((r) => r.type === SLIDER && beside(r, p) <= ALONE * scale);
+  return near.length === 1 ? (near[0].w > near[0].h ? { x: Math.max(near[0].x - near[0].w / 2 + 2, Math.min(near[0].x + near[0].w / 2 - 2, p.x)), y: near[0].y } : { x: near[0].x, y: p.y }) : to;
+}
+
 /** The window that a click there goes to: the one he works in or something on top of it, unless another one lies there. */
 function windowFor(bob, p) {
   const { input } = bob, mine = workIn(bob), there = input.windowAt?.(p.x, p.y), same = (a, b) => String(a) === String(b);
@@ -163,4 +172,4 @@ async function there(bob, r, p, scale, far = beside(r, p) > 0) {
   return now && !now.mine ? null : { ...spot, moved: far, name: r.name, hit: r, ...(r.mark ? { mark: r.mark } : {}) };
 }
 
-module.exports = { aim, named, wantsOut, beside };
+module.exports = { aim, hold, named, wantsOut, beside };

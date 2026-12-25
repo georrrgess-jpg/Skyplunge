@@ -51,4 +51,17 @@ function meaning(label) {
   return SIGNS.find(([sign]) => sign.test(said))?.[1] || null;
 }
 
-module.exports = { meaning, SIGNS };
+// The same thing in other words. Only where one word may stand for the other on any page.
+const SAME = [
+  'sign in|log in|login|signin|log on', 'sign up|signup|register|create account|create an account|create your account', 'sign out|log out|logout|signout',
+  'settings|preferences|options', 'cart|basket|bag|shopping cart|shopping basket|shopping bag|view cart|view basket|view bag|your cart|your basket', 'add to cart|add to basket|add to bag|add to trolley',
+  'checkout|check out|go to checkout|proceed to checkout', 'full screen|fullscreen|enter full screen|enter fullscreen', 'email|e mail|email address|e mail address|your email|your email address|mail address',
+  'phone|phone number|telephone|telephone number|mobile|mobile number|mobile phone|tel|contact number', 'first name|given name|forename|firstname', 'last name|surname|family name|lastname', 'name|full name|your name|your full name',
+  'zip|zip code|postal code|postcode|post code|zip postal code|zip or postal code|postal zip code', 'street|street address|address line 1|address 1|address', 'username|user name|user id|login name', 'city|town|town city|city town|town or city',
+  'card number|credit card number|debit card number', 'expiry date|expiration date|expiry|expires|expiration|expires end|valid until', 'date of birth|birthday|birth date|birthdate|dob', 'country|country region|country or region', 'state|state province|province|state or province', 'company|company name|organisation|organization',
+].map((line) => line.split('|'));
+
+/** What else a thing of this (plain) name may be called. */
+const alike = (name) => SAME.find((some) => some.includes(name))?.filter((n) => n !== name) || [];
+
+module.exports = { meaning, alike, SIGNS };

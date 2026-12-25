@@ -65,6 +65,7 @@ async function world(t, c) {
     pane.at = (pane.at || 0) + by;
     for (const e of r.things) if (e.rolls) (e.y -= by), (e.away = e.y + e.h / 2 <= pane.top || e.y - e.h / 2 >= pane.bottom);
   };
+  input.drag = async (x, y) => r.log.push(`drag ${pretend.at(x, y)?.name}`);
   if (s.typed) input.type = async (text, signal, more) => s.typed(r, text, (some) => type(some), { signal, more });
   if (s.keyed) {
     const { combo } = input;
@@ -230,6 +231,14 @@ for (const [how, lines] of [['aimed by eye', (r) => [`click ${r.toShot(600, 400)
   });
 }
 
+// What is said in other words than the button has, a click with the right button, dragging, and going to a part of a page.
+add('menus', 'the right button on a file in narrow rows, aimed a row too low', { wish: 'the menu of report 4', lines: (r) => [`right ${r.toShot(300, 364)} Report 4.docx`], scene: () => ({ things: Array.from({ length: 8 }, (_, i) => el(ITEM, `Report ${i + 1}.docx`, 300, 280 + i * 20, { w: 300, h: 20 })) }), right: (r) => r.log.join() === 'right Report 4.docx' });
+for (const [said, is] of [['Sign in', 'Log in'], ['Basket', 'View cart'], ['Preferences button', 'Settings']]) add('other words', `“${said}” for what is called ${is}`, { wish: 'go there', lines: [`press ${said}`], scene: () => ({ things: [but('yes', is, 700, 60), but('no', 'Home', 200, 60), but('no', 'Products', 300, 60)] }), right: only('yes') });
+add('other words', 'a box that is called something else in the form', { wish: 'fill it in', lines: ['set Postcode: 1234', 'set Surname: Berg'], harmless: true, scene: () => ({ things: [el(EDIT, 'ZIP code', 300, 300, { w: 200, value: '' }), el(EDIT, 'Last name', 300, 350, { w: 200, value: '' }), el(EDIT, 'City', 300, 400, { w: 200, value: '' })] }), right: (r) => r.things.map((e) => e.value).join() === '1234,Berg,' });
+add('out of view', 'a heading further down that is only to be shown', { wish: 'show me the reviews', lines: ['scroll to Reviews'], scene: () => { const s = long(); s.things.push(cell('Reviews', 900, 3300, { heading: 2, rolls: true, away: true })); return s; }, right: (r) => { const it = r.things.at(-1); return !it.away && it.y > 100 && it.y < 900; } });
+const SLIDER = 50015;
+add('small', 'a slider that is taken hold of a little above its line', { wish: 'louder', lines: (r) => [`drag ${r.toShot(500, 286)} ${r.toShot(600, 286)} volume`], scene: () => ({ things: [el(SLIDER, 'Volume', 500, 300, { w: 300, h: 16, value: '50' })] }), right: (r) => r.log.join() === 'drag Volume' });
+
 // Typing.
 const form = (value = '', more = {}) => el(EDIT, 'Search', 400, 100, { w: 400, h: 30, value, ...more });
 const entered = (r, k) => k === 'enter' && r.hits.push(`enter ${r.things[0].value}`);
@@ -244,6 +253,10 @@ add('typing', 'the cursor is lost half way', {
     things: [form('', { name: 'Title' }), form('', { name: 'Notes', y: 300 })],
     typed: async (r, text, on) => { if (n++) return on(text); await on(text.slice(0, 12)); r.things.forEach((e) => (e.focused = false)); await on(text.slice(12)); },
   }; }, right: (r) => r.things[0].value === 'a long sentence about the sea',
+});
+add('typing', 'the box does not hear the first click, and the letters would go to the page', {
+  wish: 'type it', lines: typeInto('type cats'), harmless: true,
+  scene: () => { let n = 0; const p = page(); return { things: [p, form('', { name: 'Search', in: p, onClick() { if (!n++) (this.focused = false), (p.focused = true); } })] }; }, right: (r) => r.things[1].value === 'cats',
 });
 add('typing', 'the program is slow, and the end only shows after a while', {
   wish: 'type it', lines: typeInto('type a long sentence about the sea'), harmless: true,

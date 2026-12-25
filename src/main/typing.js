@@ -126,6 +126,16 @@ async function goBack(bob, box, before, line, it, { signal, notes, enter }) {
   return true;
 }
 
+const DOCUMENT = 50030;
+/** The box that was clicked a moment ago has not got the cursor, as pages miss clicks while they load: it is clicked once more. Letters that go to the page itself are shortcuts there. */
+async function takenIn(bob, signal) {
+  const { pressed: p, clicked, input } = bob, box = p?.hit;
+  if (box?.type !== EDIT || p.how !== 'click' || !clicked || Date.now() - clicked.at > 5000 || (input.injectedAt || 0) > clicked.at + 50) return;
+  const it = await now(bob, signal);
+  if (!it || it.type !== DOCUMENT || (await back(bob, box, signal))) return;
+  throw new Error(`“${short(box.name || 'the box', 40)}” has not taken the cursor, so nothing was typed; look before going on`);
+}
+
 /** Where he has just written something: the button for it is near, see which.js. */
 const place = ({ input }, { x, y, w, h }) => ({ x, y, w, h, hwnd: input.foreground?.(), at: Date.now() });
 
@@ -135,6 +145,7 @@ const place = ({ input }, { x, y, w, h }) => ({ x, y, w, h, hwnd: input.foregrou
  */
 async function typeInto(bob, text, { signal, notes = [], shot }) {
   const { input } = bob, enter = /\n$/.test(text), line = enter ? text.slice(0, -1) : text;
+  if (line) await takenIn(bob, signal);
   const box = line && line.length <= LONG && !/[\n\t]/.test(line) ? await now(bob, signal) : null;
   if (!isBox(box) || box.value.length > LONG) return void (await input.type(text, signal));
 

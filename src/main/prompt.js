@@ -42,7 +42,7 @@ Clear it and carry on.
 click X Y label        also double, right, middle. With a key held: click X Y +ctrl label
 move X Y               hover
 drag X1 Y1 X2 Y2
-scroll X Y N           N notches, positive is down. Add "h" for sideways
+scroll X Y N           N notches down, "h" sideways. Or scroll to WORDS
 type TEXT              into the focused field. \\n for a new line or Enter
 key ctrl+s             several in a row: key tab tab enter. Close a tab: key ctrl+w
 press NAME | NAME      the button or link with these words, anywhere in the front window; other wordings after a |, best first. Of several: press Delete in Invoice 3
