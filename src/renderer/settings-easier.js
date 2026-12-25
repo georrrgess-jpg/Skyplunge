@@ -12,12 +12,14 @@ const PARTS = [
     { k: 'glass', as: 'one', of3: { auto: 'As Windows', solid: 'Solid' }, t: 'See-through windows', find: 'transparency opaque blur solid', help: { auto: 'Your desktop shines through a little.', solid: 'Nothing shines through.' } },
     { k: 'seen', as: 'switch', t: 'Show my windows to other programs', find: 'magnifier zoom remote help screen share record', help: 'For Windows Magnifier in a window, remote help and recordings. I then see myself on my pictures of the screen, too.' },
   ]],
-  ['Hear', 'ear', 'hear', [
-    { k: 'captions', as: 'one', of3: { off: 'Off', his: 'What I say', both: 'Both of us' }, t: 'Captions', find: 'subtitles deaf hard of hearing live words', help: { off: 'Say “captions on” whenever you need them.', his: 'Word for word, as I say them.', both: 'What I say, and what I heard you say.' } },
-    { k: 'captionSize', as: 'range', min: 18, max: 48, step: 2, t: 'Size of the captions', find: 'subtitles bigger', help: (v) => `${v} pixels` },
-    { k: 'captionLook', as: 'one', of3: { dark: 'White on black', light: 'Black on white', yellow: 'Yellow on black' }, t: 'Look of the captions', find: 'subtitles colour yellow' },
-    { k: 'captionPlace', as: 'one', of3: { bottom: 'Bottom', top: 'Top' }, t: 'Where captions stand', find: 'subtitles place', help: () => 'Or drag them where you want them.' },
-    { k: 'captionLines', as: 'one', of3: { 2: 'Two', 3: 'Three' }, t: 'Lines of captions', find: 'subtitles', number: true },
+  ['Captions', 'text', 'captions', [
+    { k: 'captions', as: 'one', of3: { off: 'Off', his: 'What I say', both: 'Both of us' }, t: 'Whose words', find: 'subtitles deaf hard of hearing live words', help: { off: 'Say “captions on” whenever you need them.', his: 'Word for word, as I say them.', both: 'What I say, and what I heard you say.' } },
+    { k: 'captionSize', as: 'range', min: 18, max: 48, step: 2, t: 'Their size', find: 'subtitles bigger', help: (v) => `${v} pixels` },
+    { k: 'captionLook', as: 'one', of3: { dark: 'White on black', light: 'Black on white', yellow: 'Yellow on black' }, t: 'Their look', find: 'subtitles colour yellow', help: () => 'Whatever my own look is, these stay as they are.' },
+    { k: 'captionPlace', as: 'one', of3: { bottom: 'Bottom', top: 'Top' }, t: 'Where they stand', find: 'subtitles place', help: () => 'Or drag them where you want them.' },
+    { k: 'captionLines', as: 'one', of3: { 2: 'Two', 3: 'Three' }, t: 'How many lines', find: 'subtitles', number: true, help: () => 'More of them stay up longer.' },
+  ]],
+  ['Sounds and my voice', 'ear', 'hear', [
     { k: 'flash', as: 'switch', t: 'Light for what has a sound', find: 'flash visual alerts deaf timer', help: 'The edge of the screen lights up when a timer rings, when I ask something and when something goes wrong.', try: ['flash', 'Show me'] },
     { k: 'signalSounds', as: 'switch', t: 'Sounds for what you’d have to see', find: 'audio cues blind', help: 'Five short ones: I have heard you, I ask, I’m done, it went wrong, the microphone is off.', try: ['signal', 'Play one'] },
     { k: 'voiceSpeed', as: 'range', min: 0.7, max: 1.5, step: 0.05, t: 'How fast I speak', find: 'speed slower faster voice pace', help: (v) => (v < 0.9 ? 'Slowly' : v < 1.05 ? 'A little slower than usual' : v < 1.2 ? 'My usual pace' : v < 1.35 ? 'Quickly' : 'Very quickly'), try: ['hear', 'Hear me'] },
@@ -25,7 +27,7 @@ const PARTS = [
   ]],
   ['Speak and read', 'clock', 'speak', [
     { k: 'patience', as: 'one', of3: { quick: 'Quick', relaxed: 'Relaxed', patient: 'Patient', endless: 'As long as you like' }, t: 'How long I wait when you pause', find: 'stutter slow speech cut off interrupt time', help: { quick: 'I answer as soon as I think you’re done.', relaxed: 'A second and a half of quiet.', patient: 'Three seconds of quiet. A thin line on my bar shows how much is left.', endless: 'I don’t start until you say “that’s all”.' } },
-    { k: 'stay', as: 'one', of3: { 1: 'As usual', 2: 'Twice as long', 0: 'Until you close them' }, order: [1, 2, 0], t: 'How long my messages stay', find: 'time timeout disappear read slowly', number: true },
+    { k: 'stay', as: 'one', of3: { 1: 'As usual', 2: 'Twice as long', 0: 'Until you close them' }, order: [1, 2, 0], t: 'How long my messages stay', find: 'time timeout disappear read slowly', number: true, help: () => 'Answers, notices and captions, before they go by themselves.' },
   ]],
   ['Move and press', 'hand', 'press', [
     { k: 'roomy', as: 'switch', t: 'Bigger buttons', find: 'targets tremor touch large', help: 'More room for everything that can be pressed, and more space between.' },
@@ -47,8 +49,8 @@ const el = (tag, set = {}, ...kids) => {
   return e;
 };
 
-/** @param how { get(): the settings, set(patch), ask(name, data): the main process } @returns { el, show } */
-export function easier({ get, set, ask }) {
+/** @param section where it goes  @param how { get(): the settings, set(patch), ask(name, data): the main process } @returns { show } */
+export function easier(section, { get, set, ask }) {
   const shows = [];
   let about = { windows: 100, keys: {}, deeds: {}, refused: {}, reader: false };
 
@@ -82,7 +84,7 @@ export function easier({ get, set, ask }) {
   // Each part shows what it does: writing, a caption, a button in the size it has.
   const SAMPLES = {
     see: () => el('div', { className: 'ez-sample', 'aria-hidden': 'true' }, el('b', {}, 'Your meeting is at three.'), el('span', {}, 'I put it in your calendar. Shall I remind you ten minutes before?'), el('i', {}, 'Remind me')),
-    hear: () => {
+    captions: () => {
       const text = el('p', { className: 'ez-caption', 'aria-hidden': 'true' });
       shows.push((s) => {
         text.dataset.wears = s.captionLook;
@@ -102,7 +104,7 @@ export function easier({ get, set, ask }) {
       const k = about.keys[deed], on = waits === deed;
       const b = el('button', { type: 'button', className: `keycap${k ? '' : ' none'}`, 'aria-label': `${words}: ${k ? pretty(k) : 'no keys'}. Change`, textContent: on ? 'Press the keys…' : k ? pretty(k) : 'Set keys', onclick: () => ((waits = on ? '' : deed), drawKeys(), keyList.querySelector(`[data-deed="${deed}"]`)?.focus()), onblur: () => waits === deed && b.isConnected && setTimeout(() => waits === deed && document.activeElement?.dataset.deed !== deed && ((waits = ''), drawKeys())) });
       b.dataset.deed = deed;
-      b.onkeydown = (e) => on && take(e, deed);
+      b.onkeydown = (e) => { if (on) take(e, deed); };
       const drop = k && !on ? el('button', { type: 'button', className: 'icon-btn', 'aria-label': `Remove the keys for: ${words}`, title: 'Remove', onclick: () => setKey(deed, '') }, icon(...ICONS.close)) : null;
       return el('li', { className: 'line' }, el('span', {}, words, about.refused[deed] ? el('small', { className: 'bad' }, 'Another program uses these keys.') : null), el('span', { className: 'does' }, b, drop));
     }));
@@ -130,9 +132,7 @@ export function easier({ get, set, ask }) {
   }
 
   const reader = el('div', { className: 'ez-reader', hidden: true }, el('span', {}, 'A screen reader is running. Who does the talking?'), el('button', { type: 'button', className: 'btn', textContent: 'You speak', onclick: () => ask('share', 'speak').then(toast) }), el('button', { type: 'button', className: 'btn', textContent: 'Leave it to the reader', onclick: () => ask('share', 'leave').then(toast) }));
-  const section = el('section', { id: 's-easier', 'data-short': 'Easier to use' },
-    el('h2', {}, 'Easier to use'),
-    el('p', { className: 'lead' }, 'Easier to see, hear, speak to and handle. You can say all of it, too: “bigger text”, “captions on”, “wait longer for me”.'),
+  section.append(
     ...PARTS.map(([title, sign, id, rows]) => {
       const h = el('h3', { id: `easier-${id}` }, icon(...ICONS[sign]), title);
       return el('div', { className: 'card ez', role: 'group', 'aria-labelledby': h.id }, h, id === 'reader' ? reader : null, SAMPLES[id]?.() || null, ...rows.map(row));
@@ -145,5 +145,5 @@ export function easier({ get, set, ask }) {
   }
   const load = () => ask('view').then((v) => { if (v) (about = { ...about, ...v }), drawKeys(), show(); }).catch(() => {});
   load();
-  return { el: section, show, load };
+  return { show };
 }

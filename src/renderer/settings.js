@@ -213,8 +213,7 @@ document.addEventListener('versions', (e) => versions(e.detail));
 page('view').then(versions, () => {});
 
 // ---------------------------------------------------------- finding things ---
-ez = easier({ get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
-$('s-easier').replaceWith(ez.el);
+ez = easier($('s-easier'), { get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
 const main = $('page'), sections = [...$('settings').querySelectorAll('section')];
 // A sign and a light for each, so that the eye finds them before the words do
 const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-easier': ['ease', 'connections'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['keys', 'web'] };
