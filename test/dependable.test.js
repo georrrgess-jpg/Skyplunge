@@ -41,6 +41,7 @@ test('no list of his is emptied without a word when its file cannot be read', as
     'playlists.json': (f) => new (require('../src/main/music/links').Playlists)(f),
     'skills.json': (f) => new (require('../src/main/teach/store').Skills)(f),
     'study.json': (f) => new (require('../src/main/study/store').Decks)(f),
+    'study-guides.json': (f) => new (require('../src/main/study-guides/store').Guides)(f),
     'widgets.json': (f) => new (require('../src/main/widgets/store').Store)(f),
     'corrections.json': (f) => new (require('../src/main/learned/mistakes').Mistakes)(f),
     'tasks.json': (f) => new (require('../src/main/tasks/list').TaskList)(f),

@@ -1,8 +1,9 @@
 /* Study guides on paper (guides-paper.js): always dark ink on white, in the colour of the subject. Used on the page of the guides
    and, taken along as text, by main/study-guides/paper.js when it prints. Sizes are fixed, as a sheet of paper is. */
-.gp { --c: #a86a00; --ink-p: #1b1c20; --soft: #5c5f67; --hair: #dcdcd8; color: var(--ink-p); background: #fff; font-family: Onest, 'Segoe UI', system-ui, sans-serif; font-weight: 450; text-align: left; -webkit-user-select: text; user-select: text; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.gp { --c: #925c00; --ink-p: #1b1c20; --soft: #5c5f67; --hair: #dcdcd8; color: var(--ink-p); background: #fff; font-family: Onest, 'Segoe UI', system-ui, sans-serif; font-weight: 450; text-align: left; -webkit-user-select: text; user-select: text; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .gp[data-hue='orange'] { --c: #b85012; } .gp[data-hue='red'] { --c: #c02f3e; } .gp[data-hue='pink'] { --c: #b8327c; } .gp[data-hue='violet'] { --c: #6a45c9; }
 .gp[data-hue='blue'] { --c: #2563b8; } .gp[data-hue='teal'] { --c: #0c7468; } .gp[data-hue='green'] { --c: #3c7a1c; } .gp[data-hue='slate'] { --c: #4a5a7a; }
+:root[data-contrast='high'] .gp { --c: #1b1c20; --soft: #3b3d45; --hair: #8a8c92; } /* only in the window: paper is dark enough */
 .gp, .gp * { box-sizing: border-box; margin: 0; padding: 0; }
 .gp i { font-style: normal; }
 .gp em { font-style: italic; }
@@ -28,7 +29,7 @@
 .gp-cols > section { padding-bottom: calc(15px * var(--s) + var(--air) * 1px); }
 .gp-cols > section > * + * { margin-top: calc(6px * var(--s) + var(--air) * 0.16px); }
 .gp-cols h2 { display: flex; gap: 0.5em; align-items: baseline; font-size: 1.2em; font-weight: 680; letter-spacing: -0.014em; line-height: 1.22; color: var(--c); break-after: avoid; }
-.gp-cols h2 i { flex: none; font-variant-numeric: tabular-nums; opacity: 0.62; }
+.gp-cols h2 i { flex: none; font-variant-numeric: tabular-nums; font-weight: 500; }
 .gp-cols li { position: relative; padding-left: 0.95em; break-inside: avoid; }
 .gp-cols li + li { margin-top: 0.2em; }
 .gp-cols li::before { content: ''; position: absolute; left: 0.1em; top: 0.58em; width: 0.32em; height: 0.32em; border-radius: 50%; background: var(--c); }

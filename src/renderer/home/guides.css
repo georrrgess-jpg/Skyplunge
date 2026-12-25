@@ -68,7 +68,7 @@ h2:has(.input:not([hidden])) + .sg-shelf { margin-top: 20px; }
 .sg-part > header .icon-btn { flex: none; align-self: center; margin: -6px -8px -6px 0; color: var(--dust); }
 .sg-part p { text-wrap: pretty; overflow-wrap: break-word; user-select: text; }
 .sg-part p + p, .sg-told > p:not(:first-child) { margin-top: calc(var(--read) * 0.95); }
-.sg-part strong { font-weight: 640; color: var(--cream); }
+.sg-part strong { font-weight: var(--w-2); color: var(--cream); }
 .sg-part h3 { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.008em; line-height: var(--lh); }
 .sg-part ul { margin: calc(var(--read) * 0.6) 0; padding-left: 1.2em; }
 .sg-part > * + *, .sg-told > * + :not(p) { margin-top: calc(var(--read) * 1.9); }
@@ -116,7 +116,7 @@ h2:has(.input:not([hidden])) + .sg-shelf { margin-top: 20px; }
 .sg-mistakes > div > p:first-child { color: var(--dust); }
 .sg-mistakes b { font-weight: var(--w-2); }
 .sg-mistakes > div > p:last-child b { color: var(--hue); }
-.sg-hook { display: flex; gap: 14px; align-items: flex-start; font-size: calc(20px * var(--text)); font-weight: 520; line-height: 1.42; letter-spacing: -0.014em; }
+.sg-hook { display: flex; gap: 14px; align-items: flex-start; font-size: calc(20px * var(--text)); font-weight: var(--w-2); line-height: 1.42; letter-spacing: -0.014em; }
 .sg-hook > svg { flex: none; width: 26px; height: 26px; margin-top: 1.05em; color: var(--hue); }
 .sg-hook small { display: block; font-size: var(--t-2); font-weight: var(--w); letter-spacing: 0; line-height: 1.6; color: var(--dust); }
 
@@ -204,7 +204,7 @@ h2:has(.input:not([hidden])) + .sg-shelf { margin-top: 20px; }
 .sg-points .mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, var(--tone, var(--dust)) 17%, transparent); color: var(--tone, var(--dust)); }
 .sg-points .mark svg { width: 15px; height: 15px; stroke-width: 2.1; }
 .sg-points .right { --tone: var(--mint); } .sg-points .partly { --tone: var(--amber); }
-.sg-points b { font-weight: 520; }
+.sg-points b { font-weight: var(--w-2); }
 .sg-points small { display: block; font-size: var(--t-2); color: var(--dust); }
 .sg > .coach { margin-bottom: 24px; }
 

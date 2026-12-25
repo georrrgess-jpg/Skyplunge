@@ -306,6 +306,10 @@ exports.SAID = {
     'I have a biology exam on Friday', 'ask me some questions about my notes', 'let\'s practice my French words', 'I have a chemistry test tomorrow, help me study',
     'make flashcards from this page',
   ],
+  'study-guides': [
+    'make me a study guide on photosynthesis', 'make a cheat sheet for my chemistry exam', 'I need a study guide on the French Revolution for my exam on Friday', 'let me explain photosynthesis to you',
+    'give me a mnemonic for the planets', 'show my study guides', '[selected] turn this into a cheat sheet', '[selected] make a study guide of this', 'um can you make me a study guide on osmosis',
+  ],
   tutorials: [
     'make a tutorial of this', 'record a tutorial', 'write down the steps while I do this', 'make a how-to guide of what I do', 'film me saving a report', 'show my tutorials',
     'um record the steps I take', 'what tutorials do I have', 'I want to record a tutorial for my mum', 'make a guide while I do this',

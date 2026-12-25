@@ -60,7 +60,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'crew', 'widgets', 'rules', 'study', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'crew', 'widgets', 'rules', 'study', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });

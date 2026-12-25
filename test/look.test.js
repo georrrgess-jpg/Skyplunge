@@ -52,7 +52,7 @@ test('the head of a page is plain words on the sheet: no frame, no tile, and its
 });
 
 test('words, weights and corners in Bob’s window and on the desktop come in steps, and in no others', () => {
-  for (const f of ['home.css', 'settings.css', 'home/kit.css', 'home/crew.css', 'home/rewind.css', 'home/rules.css', 'home/study.css', 'home/tutorials.css',
+  for (const f of ['home.css', 'settings.css', 'home/kit.css', 'home/crew.css', 'home/rewind.css', 'home/rules.css', 'home/study.css', 'home/guides.css', 'home/tutorials.css',
     'island.css', 'answers.css', 'live-cards.css', 'tasks.css', 'text.css', 'teach.css', 'monitors.css', 'canvas.css']) {
     for (const line of read(f).split('\n').filter((l) => !/\.su-|\.likeness|\.combo|\.cw-|\.rs-leaf/.test(l))) {
       for (const [, px] of line.matchAll(/font-size: ([\d.]+)px/g)) assert.ok(Number(px) > 36, `${f}: ${line.trim().slice(0, 120)}`); // only a figure of its own may stand outside

@@ -190,6 +190,28 @@ test('the study coach with a deck, in a quiz, with a result, and with none', asy
   assert.ok((await open(t, 'study', { view: { ...STUDY, decks: [] } })).words().length > 100);
 });
 
+const GUIDE_CARD = { id: 'g1', title: EVIL, idea: EVIL, kind: 'notes', source: EVIL, count: 2, seen: 1, minutes: 3, at: now, made: now, look: { hue: 'leaf', art: { dark: '', light: '' } }, grasp: 0.2 };
+test('study guides: a shelf with hostile names, one being written, one that is explained, no key, and the first time', async (t) => {
+  const view = { guides: [GUIDE_CARD], making: null, teaching: null, field: '', hasKey: true, trouble: '', undo: false, show: null, practise: true, decks: [{ id: 'd1', name: EVIL, count: 3 }] };
+  const p = await open(t, 'guides', { view });
+  assert.match(p.words(), /onerror[^]*Your guides/);
+  assert.ok(!p.tags().has('img'), 'a name is only a name');
+  assert.ok(p.button('Go on with part 2'));
+  const none = (await open(t, 'guides', { view: { ...view, guides: [{ ...GUIDE_CARD, title: 'How to remember', kind: 'example', seen: 0, at: 0 }], decks: [], hasKey: false } }));
+  assert.match(none.words(), /I need your OpenAI key[^]*Here is one to begin with/);
+  assert.ok(none.button('Start reading') && none.button('Write it').disabled);
+  const busy = await open(t, 'guides', { view: { ...view, making: { name: EVIL, guide: 'g1', done: 1, all: 3, sheet: false } } });
+  assert.match(busy.words(), /piece 2 of 3/);
+  await busy.button('Cancel').click();
+  assert.ok(busy.asked.some(([what]) => what === 'cancel'));
+  const told = { guide: '', part: 'p1', name: EVIL, stage: 'ask', told: '', ask: EVIL, was: null, history: [0.1, 0.3],
+    result: { score: 0.3, good: EVIL, points: [{ point: EVIL, state: 'right', said: EVIL }, { point: 'Water', state: 'missing', said: '' }], wrong: [{ said: EVIL, true: EVIL }] } };
+  const teach = await open(t, 'guides', { view: { ...view, teaching: told } });
+  assert.match(teach.words(), /1 of 2 points were clear/);
+  assert.ok(!teach.tags().has('img'));
+  assert.match((await open(t, 'guides', { view: { ...view, trouble: 'Your disk is full.' } })).words(), /disk is full/i);
+});
+
 const step = (i, more = {}) => ({ id: `s${i}`, title: `Click “File ${i}”`, say: `Click “File ${i}”.`, end: false, pic: `a${i}.jpg`, w: 1280, h: 800, spot: { x: 0.2, y: 0.2 }, box: { x: 0.1, y: 0.1, w: 0.1, h: 0.05 }, seen: 0, ...more });
 const TUTORIAL = { id: 't1', title: 'How to export', intro: '', made: now - D, left: 1, voice: true, page: true, film: true, pageOld: false, filmOld: true, steps: [step(1), step(2, { pic: '' }), step(3, { end: true, spot: null, box: null })] };
 const TUTORIALS = { list: [TUTORIAL], filming: false, busy: '', able: true, canWatch: true, making: null, gone: '', show: '' };

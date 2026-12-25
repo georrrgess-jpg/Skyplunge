@@ -265,11 +265,22 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
 
   function contents() {
     const list = h('ol', {}), sum = h('div', { class: 'sg-sum' }), box = h('nav', { class: 'sg-toc', 'aria-label': 'Parts of this guide' }, list, sum);
+    const had = new Map(); // the buttons stay, since the keyboard may be on one of them
     box.update = () => {
-      list.replaceChildren(...guide.parts.map((p, i) => {
+      guide.parts.forEach((p, i) => {
         const state1 = p.know === 'yes' || p.level >= 0.8 ? 'known' : p.know === 'not' ? 'not' : p.seen ? 'seen' : '';
-        return h('li', {}, h('button', { class: `${state1}${p.id === here ? ' here' : ''}`.trim(), 'aria-current': p.id === here ? 'true' : null, 'aria-label': `Part ${i + 1}, ${p.title}${{ known: ', known', not: ', not yet known', seen: ', read' }[state1] || ''}`, onclick: () => jump(p.id) }, h('i', { 'aria-hidden': 'true' }, state1 === 'known' ? sign('check') : ''), h('span', {}, ...say(p.title))));
-      }));
+        let b = had.get(p.id);
+        if (!b) {
+          b = h('button', { onclick: () => jump(p.id) }, h('i', { 'aria-hidden': 'true' }), h('span', {}, ...say(p.title)));
+          had.set(p.id, b);
+          list.append(h('li', {}, b));
+        }
+        b.className = `${state1}${p.id === here ? ' here' : ''}`.trim();
+        if (p.id === here) b.setAttribute('aria-current', 'true');
+        else b.removeAttribute('aria-current');
+        b.setAttribute('aria-label', `Part ${i + 1}, ${p.title}${{ known: ', known', not: ', not yet known', seen: ', read' }[state1] || ''}`);
+        b.firstChild.replaceChildren(...(state1 === 'known' ? [sign('check')] : []));
+      });
       const g = percent(guide.grasp);
       sum.replaceChildren(ui.meter('How well you know it', guide.grasp), h('span', {}, g ? `${g}% understood` : 'Not begun'), guide.minutes ? h('span', {}, `${guide.minutes} min left`) : '');
     };
@@ -354,9 +365,12 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       }
       parts.get(p.id).update(p);
     });
-    const next = ending();
-    tail.replaceWith(next);
-    tail = next;
+    const sig = JSON.stringify([guide.id, state.making?.guide === guide.id, guide.todo, guide.left]);
+    if (sig !== tail.sig) {
+      const next = Object.assign(ending(), { sig });
+      tail.replaceWith(next);
+      tail = next;
+    }
     toc.update();
   }
   async function refresh(said) {
@@ -461,6 +475,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     call('shown');
   }
   const wrong = () => state.trouble && ui.notice({ what: 'I couldn’t save your guides', means: state.trouble, acts: [/disk is full/.test(state.trouble) && button('Free up space', () => attempt(() => call('room'))), button('Try again', () => attempt(() => call('save')))].filter(Boolean) });
+  const nameOf = (b) => b.getAttribute?.('aria-label') || b.textContent;
   async function draw() {
     if (!at?.id || at.sheet || at.teach) clearTimeout(late), eyes?.disconnect(), feet?.disconnect(), (toc = null);
     head.hidden = !!at;
@@ -469,10 +484,12 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     else if (at?.sheet) list = await cheat().catch((e) => [ui.trouble({ what: 'I couldn’t lay out the sheet', details: e.message })]);
     else if (at) list = [reader()];
     else list = shelf(), ready();
-    const was = document.activeElement;
+    const was = document.activeElement, named = body.contains(was) && nameOf(was);
     body.replaceChildren(...[wrong(), ...list].filter(Boolean));
     if (at && !at.sheet && !at.teach) paint(), toc.update();
-    if (was !== document.activeElement && body.contains(was)) was.focus({ preventScroll: true });
+    // What had the keyboard has it again, or what now stands in its place.
+    if (body.contains(was)) was !== document.activeElement && was.focus({ preventScroll: true });
+    else if (named) [...body.querySelectorAll('button')].find((b) => nameOf(b) === named)?.focus({ preventScroll: true });
   }
   const keys = (e) => {
     if (!guide || !at || at.sheet || at.teach || e.ctrlKey || e.altKey || e.metaKey || e.target?.matches?.('input, textarea, select') || document.querySelector('dialog[open], .menu, .figure-large')) return;

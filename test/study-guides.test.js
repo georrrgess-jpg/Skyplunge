@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { playwright } = require('./access-checks');
+const { playwright, serve, nameless, look: seenOn, faint, settle, walk } = require('./access-checks');
 const { NOTES, GUIDE, WAY, HEARD, TOLD } = require('./pretend-guide');
 const { shaped, grounded, Notes, sumsRight, initials, clean } = require('../src/main/study-guides/check');
 const { read, cut, write, retell, mnemonic, dataOf, PIECE } = require('../src/main/study-guides/maker');
@@ -399,4 +399,52 @@ test('the page: marks, cards for a quiz, the board, names, deleting and bringing
   b.ctx.settings.key = () => '';
   await assert.rejects(page.topic({ text: 'cells' }), /OpenAI key/);
   assert.ok(page.guide(ex.id).parts.length && page.paper({ guide: ex.id }).parts.length, 'reading works without a key');
+});
+
+test('the reader, the cheat sheet and the explaining: names, keys, size and contrast, and nothing cut off at 200 percent', { skip: playwright() ? false : 'Playwright is not installed: npm install -g playwright', timeout: 240000 }, async (t) => {
+  const pages = new Map(), b = await everyone(t, { pages }), P = pages.get('guides'), { guides } = b.parts['study-guides'], place = await serve(), browser = await playwright().chromium.launch();
+  t.after(() => (browser.close(), place.close()));
+  const { EASE, easeOf } = require('../src/main/ease'), notes = new Notes(NOTES), reader = await browser.newPage();
+  const g = guides.add({ ...structuredClone(GUIDE), kind: 'notes', source: 'Biology.docx', parts: GUIDE.parts.map((x) => grounded(shaped(structuredClone(x)), notes)) });
+  guides.tell(g, g.parts[1], 'another', { title: 'A kitchen', say: WAY.say });
+  const open = async (how, at, { w = 1120, h = 800, ease = {} } = {}) => {
+    const p = await browser.newPage({ viewport: { width: w, height: h } }), errors = [], set = { ...EASE, ...require('../src/main/settings').DEFAULTS, ...(how === 'high' && { contrast: 'high' }), ...ease, look: how === 'light' ? 'light' : 'dark', accent: '#FFB020', hasKey: true, onboarded: true, keyHint: '1', version: '4.1.0', browsers: [], shortcut: 'Control+Shift+Space' };
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.exposeFunction('__ask', async (channel, d) => {
+      if (channel === 'settings:get') return set;
+      if (channel !== 'home:call') return channel === 'settings:set' ? {} : null;
+      if (d.page === 'home') return d.name === 'start' ? { page: 'guides', pages: [...pages.keys()].filter((n) => !['wake', 'easier'].includes(n)), now: null, state: { state: 'off', detail: '' } } : {};
+      try { return { ok: true, value: JSON.parse(JSON.stringify((await pages.get(d.page)?.[d.name]?.(d.data)) ?? null)) }; } catch (e) { return { ok: false, message: e.message }; }
+    });
+    await p.addInitScript((e) => { const heard = {}; window.tell = (c, d) => (heard[c] || []).forEach((fn) => fn(d)); window.bobApi = { ease: e, on: (c, fn) => (heard[c] ||= []).push(fn), send() {}, invoke: (c, d) => window.__ask(c, d ?? null) }; }, easeOf(set, {}, { zoomed: true }));
+    if (at === 'teach') await P.teach({ guide: g.id, part: g.parts[0].id });
+    await p.goto(`${place.base}/home.html`);
+    await p.evaluate(() => document.fonts.ready.then(() => 0));
+    await p.evaluate((e) => window.tell('ease', e), easeOf(set, {}, { zoomed: true }));
+    if (at !== 'teach') await p.click(`.sg-open[aria-label^="Open ${g.title}"]`), await p.waitForSelector('.sg-part');
+    if (at === 'sheet') await p.click('.sg-meta .btn'), await p.waitForSelector('.gp-sheet');
+    if (at === 'teach') await p.waitForSelector('.sg-mouth textarea');
+    await p.waitForTimeout(700);
+    await settle(p);
+    return Object.assign(p, { errors });
+  };
+  for (const at of ['read', 'sheet', 'teach']) {
+    const p = await open('dark', at), { small, words } = await p.evaluate(seenOn);
+    assert.deepEqual((await nameless(p)).bad, [], at);
+    assert.deepEqual(small, [], at);
+    assert.deepEqual(await faint(p, reader, words), [], at);
+    const { lost, blind } = await walk(p);
+    assert.deepEqual([lost, blind, p.errors], [[], [], []], at);
+    await p.close();
+    for (const [how, least] of [['light', 4.5], ['high', 7]]) {
+      const q = await open(how, at);
+      assert.deepEqual(await faint(q, reader, (await q.evaluate(seenOn)).words, least), [], `${at}, ${how}`);
+      await q.close();
+    }
+    const big = await open('dark', at, { w: 560, h: 700, ease: { textSize: 200 } }), { wide, cut } = await big.evaluate(seenOn);
+    assert.ok(wide <= 1, `${at} is ${wide} wider than the window`);
+    assert.deepEqual(cut, [], at);
+    await big.close();
+    if (at === 'teach') P.leave();
+  }
 });
