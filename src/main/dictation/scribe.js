@@ -151,15 +151,15 @@ class Scribe extends EventEmitter {
   }
 
   /** Whether the cursor still stands right behind what he wrote, for certain. */
-  async unmoved() {
+  async unmoved(looks = LOOKS) {
     if (!this.tail) return !this.moved;
-    if (this.moved && (await this.uia.before?.(this.tail.slice(-60)).catch(() => null)) === true) this.moved = false;
+    if (this.moved && (await this.uia.before?.(this.tail.slice(-60)).catch(() => null)) === true) return !(this.moved = false);
     // A key that was only tapped is not always noticed, so the program is asked what stands before the cursor. It may
     // be a moment behind, and it may have put a word right by itself.
     for (let i = 0; !this.moved; i++) {
       const there = (await this.uia.behind?.(60)?.catch(() => null))?.text;
       if (typeof there !== 'string' || alike(there, this.tail)) break;
-      if (i === LOOKS) this.moved = true;
+      if (i === looks) this.moved = true;
       else await sleep(120);
     }
     return !this.moved;
@@ -193,7 +193,7 @@ class Scribe extends EventEmitter {
   async stop() {
     if (!this.owes) return;
     this.owes = false;
-    if (!(await this.unmoved())) return;
+    if (!(await this.unmoved(0))) return; // they have been quiet for a while, so nobody is behind any more
     const sentence = this.tail.split(/[.!?…]\s|\n/).at(-1);
     if (words(sentence) < LONG || (await this.place())) return;
     const box = await this.uia.focused?.().catch?.(() => null);
