@@ -12,7 +12,7 @@ const AT_ONCE = 0, KNOWN = 300, WHOLE = 520, OPEN = 800; // ms of quiet
 const ANSWER_MS = 380, YES_MS = 480; // the second is before something is allowed: "yes, but to Anna instead"
 const LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of something that has two
 const LISTS_MS = 900, SPELLS_MS = 1050;
-const COSTLY_MS = 850, WRITES_MS = 680;
+const COSTLY_MS = 800, WRITES_MS = 680;
 const STAMMERS_MS = 1300;
 const HOLDS = 180; // ms of one sound at the same height: a word drawn out, or an "um"
 const MOST_MS = 2600; // for the slowest, when nothing in the words says that more must come
@@ -34,11 +34,12 @@ const VERB = new RegExp(`^(?:${VERBS}|play|remind|pause)\\b`, 'i');
 // What still needs to be said how, or of what: "make the first column", "turn it", "how big is", "is there a way".
 const LACKS = /^(?:(?:please|can you|could you|and|then|now)[\s,]+)*(?:make (?:(?:the|my|these) (?:\p{L}+ )?\p{L}{2,}(?<!er|bold|red|blue|green|black|white|big|small|short|long|list|coffee|tea|bed)|it|this|that|him|her|them)|(?:turn|switch|put|move|set|send|give|take|bring|change) (?:it|this|that|them|him|her)|(?:show|give|get|bring|play) me|(?:how \p{L}+|what|where|who|when|why|which(?: \p{L}+)?|(?:how|what) (?:much|many|long|kind of) \p{L}+) (?:is|are|was|were|do|does|did|can|could|should|would|will)(?: (?:i|you|we|they|he|she|the|this|it))?|(?:is|are) there (?:a |any |another )(?:way|chance|reason|place|one)s?|(?:is|are|do you have|have you got) (?:there )?(?:any|some|another|a)|what(?:'s| is) the (?:best|easiest|fastest|quickest) (?:way|place|time)|(?:i|we) (?:want|need|would like|'d like)(?: you)?(?: to)?|please read|let me see|let's|the)$/iu;
 const LISTS = /\b(?:add|put|buy|get|pack|invite|include|list|need|take|bring|order|write down|note down|remember|compare|open|close|translate|ingredients|names?|columns?|check|with|for|are)\b/i;
+const ONE = /^(?:(?:please|can you)\s+)?(?:add|buy|order|pack|invite) (?:some |the |a )?\p{L}+$/iu; // the first of a row, or the only one
 const NUMBER = '(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|\\d+)';
 const READS = /\b(?:call|dial|phone|number|code|pin|ends in|account|extension|password|card|iban|zip|postcode|serial|digits)\b/i;
 const DIGITS = new RegExp(`(?:${NUMBER}[\\s,.-]+){1,}${NUMBER}$`, 'i');
 const UNITS = /\b(?:hundred|thousand|million|and|point|plus|minus|times|half past|quarter past|quarter to|quarter|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/i;
-const SPELLS = /(?:^|\s)(?:\p{L}[\s,.-]+){2,}\p{L}$|\b(?:spelled|spelt|spell it|letters?|hint is|code is|plate is)\b(?:[\s,.:-]+\p{L}\b)+$/iu;
+const SPELLS = /(?:^|\s)(?:\p{L}[\s,.-]+){2,}\p{L}$|\b(?:is|name|with) (?:\p{L}[\s,.-]+)+\p{L}$|\b(?:spelled|spelt|spell it|letters?|hint is|code is|plate is)\b(?:[\s,.:-]+\p{L}\b)+$/iu;
 const LETTER = /(?:^|\s)(?:dot|underscore|hyphen|slash|www|double u|capital)(?:\s+\p{L}+)?$/iu;
 const AT = /\b(?:e-?mail|address|send|forward|write|reply)\b.* \S+ at(?: (?!home|work|once|least|noon|night|the\b|my\b|school)\p{L}{3,}){1,2}$/iu, HOUR = /\bat (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|midnight|half|quarter)\b/i;
 const MAILS = /\b(?:e-?mail|mail|address|contact|send|forward|write|reply|go|visit)\b/i, ADDRESS = /\b(?:\p{L}|\d)+(?:@| at )[\p{L}\d-]+(?: (?:dot|\.) ?|\.)[\p{L}]{2,}(?:\.\p{L}{2,})?$/iu;
@@ -82,7 +83,7 @@ function wording(text, { asked = false } = {}) {
   if (ADDRESS.test(s) || DOMAIN.test(s)) return { wait: WHOLE, why: 'whole' };
   if ((MAILS.test(s) && (LETTER.test(s) || PART.test(s))) || (AT.test(s) && !HOUR.test(s))) return { wait: /(?:dot|underscore|hyphen|slash|at)$/i.test(s) ? SURE_MS : SPELLS_MS, why: 'spells', must: LETTER.test(s) };
   if (asked && count(s) < 4 && !READS.test(s) && !SPELLS.test(s)) return { wait: ANSWER_MS, why: 'whole' };
-  if (SPELLS.test(s)) return { wait: SPELLS_MS, why: 'spells' };
+  if (SPELLS.test(s) || (/\bwww\b/i.test(s) && !DOMAIN.test(s))) return { wait: SPELLS_MS, why: 'spells' };
   if (UNITS.test(s) && count(s) > 1) return { wait: SPELLS_MS, why: 'number' };
   const read = READS.test(s) && ((/(?:\d[\s.,-]*)+$/.exec(s)?.[0].match(/\d/g) || DIGITS.exec(s)?.[0].match(/[a-z]+/gi))?.length || 0);
   // Ten or eleven are a telephone number, and that is all of it.
@@ -92,6 +93,7 @@ function wording(text, { asked = false } = {}) {
   // "Milk, eggs": the last one of a row comes with an "and".
   const row = s.split(/\s*[,.…]\s+|\s*,\s*/);
   if (row.length > 1 && LISTS.test(row[0]) && row.slice(1).every((x) => count(x) <= 3 && !VERB.test(x)) && !/\b(?:and|or) \S+(?: \S+){0,3}$/i.test(s)) return { wait: LISTS_MS, why: 'lists' };
+  if (ONE.test(s)) return { wait: LISTS_MS - 200, why: 'lists' };
   if (STUTTERS.test(s)) return { wait: SURE_MS, why: 'stutters' };
   if (/(?:\.\.\.|…|,|[-–])\s*$/.test(t)) return { wait: OPEN + 200, why: 'open' };
   if (!/\.$/.test(t)) return { wait: OPEN, why: 'open' };

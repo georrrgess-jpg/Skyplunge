@@ -451,6 +451,7 @@ class Session extends EventEmitter {
 
   /** Somebody may be about to go on, which takes a moment to be sure of. */
   stirs() {
+    this.stirred = Date.now();
     if (this.held && !this.speaking && this.holdTill - Date.now() < STIRS_MS) this.waitForMore(this.held, STIRS_MS);
   }
 
@@ -599,9 +600,10 @@ class Session extends EventEmitter {
     const what = { text, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held };
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
-      const says = this.done(what), left = heard.ended + says.wait - Date.now();
-      // They may have gone on by now. What is harmless need not wait for that.
-      if (left > 15 || (says.wait && this.speaking && this.heard.began - heard.ended < Math.max(says.wait, 1500) && says.why !== 'known')) {
+      const says = this.done(what), now = Date.now(), about = this.stirred > heard.ended && !this.speaking ? this.stirred + STIRS_MS - now : 0;
+      const left = Math.max(heard.ended + says.wait - now, about);
+      // They may have gone on by now.
+      if (says.wait && (left > 15 || (this.speaking && this.heard.began - heard.ended < Math.max(says.wait, 1500)))) {
         turn.outcome = 'held';
         this.listens(true);
         return this.waitForMore({ ...what, must: says.must }, Math.max(left, 15));
