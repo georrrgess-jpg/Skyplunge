@@ -65,6 +65,7 @@ function alike(said, meant, others) {
   return (same > 1 || meant.length > 6) && apart(said, meant) <= (meant.length > 9 ? 2 : 1) ? 'spelled' : '';
 }
 
+const OF = /^(?:da|de|di|del|van|von|der|den|la|le|al|ibn|bin)$/i; // da Vinci, van Gogh
 const YES = /^(?:yes|yeah|yep|yup|ya|sure|of course|certainly|definitely|absolutely|true|correct|indeed)$/i, NO = /^(?:no|nope|nah|not (?:really|at all)|never|false|certainly not|of course not)$/i;
 const IS = '(?:(?:it|they|he|she|that|this|we|you) )?(?:is|are|was|were|does|do|did|can|has|have|will)';
 /** 1 for a yes, -1 for a no, 0 for neither. "It isn't" is a no as well. */
@@ -136,7 +137,8 @@ function against(said, answer, { spoken, others, asked, who }) {
   if (want && HOMONYMS[split(said).join(' ')] === String(want.n)) return 'right';
   if (!wants.length || !has.length) return 'unsure';
   // Whoever is asked for by name is known by the last part of it.
-  if (who && wants.length === 2 && wants.every((w) => !isNumber(w)) && has.some((h) => alike(h, wants[1], others)) && has.every((h) => alike(h, wants[1], others) || alike(h, wants[0], others) || /^(?:president|mr|mrs|ms|dr|doctor|king|queen|sir|lord|lady|general|saint|st|professor|prof|captain|composer|painter|writer|author)$/.test(h) || asked.has(h))) return has.some((h) => alike(h, wants[1], others) === 'same') ? 'right' : spoken ? 'right' : 'spelled';
+  const name = wants.filter((w) => !OF.test(w)), given = has.filter((w) => !OF.test(w));
+  if (who && name.length === 2 && name.every((w) => !isNumber(w)) && given.some((h) => alike(h, name[1], others)) && given.every((h) => alike(h, name[1], others) || alike(h, name[0], others) || /^(?:president|mr|mrs|ms|dr|doctor|king|queen|sir|lord|lady|general|saint|st|professor|prof|captain|composer|painter|writer|author)$/.test(h) || asked.has(h))) return given.some((h) => alike(h, name[1], others) === 'same') ? 'right' : spoken ? 'right' : 'spelled';
   const left = [...has];
   let spelled = false, missing = 0;
   for (const w of wants) {
