@@ -44,7 +44,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- one of them --------------------------------------------------------------------------------
   function title(s) {
-    if (naming !== s.id) return h('h3', {}, s.name);
+    if (naming !== s.id) return h('h2', {}, s.name);
     const box = h('input', { class: 'input', type: 'text', maxlength: '40', 'aria-label': 'New name' });
     box.value = s.name;
     const done = async (yes) => {

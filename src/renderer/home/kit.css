@@ -220,7 +220,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px
 .track b { position: absolute; left: 50%; top: 0; translate: -50% 0; font-size: var(--t-1); font-weight: var(--w-2); line-height: 16px; color: var(--cream); white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
 .col.top .track b, .col:hover .track b { opacity: 1; }
 .cols:hover .col.top:not(:hover) .track b { opacity: 0; }
-.col > span { display: flex; justify-content: center; white-space: nowrap; }
+.col > span { display: flex; justify-content: center; min-height: 1lh; white-space: nowrap; }
 .cols.many .col:first-child .track b { left: 0; translate: 0; }
 .cols.many .col:last-child .track b { left: auto; right: 0; translate: 0; }
 
@@ -415,7 +415,7 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
 img.su-prog { background: none; object-fit: contain; border-radius: 0; }
 .su-prog svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .su-about { display: flex; flex-direction: column; min-width: 0; padding: 20px 20px 18px 22px; }
-.su-about h3 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); overflow-wrap: anywhere; }
+.su-about h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); overflow-wrap: anywhere; }
 .su-about > .input { height: 34px; margin: -4px 0; max-width: 260px; font-size: var(--t-3); }
 .su-about > p { margin-top: 4px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .su-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0 16px; }
