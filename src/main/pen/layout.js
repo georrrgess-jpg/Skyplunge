@@ -98,7 +98,9 @@ function strokes(source, hand) {
     else if (b.kind === 'li') out.push({ text: `${'  '.repeat(b.level - 1)}${b.tag === 'ul' ? '-' : `${b.no || 1}.`} ` });
     out.push(...inked(b, hand));
   });
-  return out;
+  // An empty line at the beginning or the end sets it off from what is there.
+  const edge = (re) => Array(Math.min(2, (re.exec(source.replace(/\r/g, ''))?.[0].match(/\n/g) || []).length)).fill(enter);
+  return all.length ? [...edge(/^\s*\n/), ...out, ...edge(/\n\s*$/)] : out;
 }
 
 module.exports = { strokes, handOf, pieces };

@@ -19,6 +19,7 @@ export const COMMANDS = [
   { group: 'Show', icon: 'flow', text: 'Draw a flowchart', fill: 'Draw a flowchart of ', words: 'diagram process steps' },
   { group: 'Show', icon: 'chart', text: 'Make a chart', fill: 'Make a chart of ', words: 'graph bars pie numbers' },
   { group: 'Show', icon: 'brush', text: 'Draw a picture', fill: 'Draw ', words: 'image paint logo art' },
+  { group: 'Show', icon: 'text', text: 'Type something out live', fill: 'Type out live, like a person: ', words: 'human typing document letter story write realistic' },
   { group: 'Show', icon: 'eye', text: 'Show me how to do something here', fill: 'Show me how to ', words: 'help explain guide point' },
   { group: 'On screen', icon: 'tasks', text: 'Make a checklist', fill: 'Make a checklist with ', words: 'list shopping packing todo widget', page: 'widgets' },
   { group: 'On screen', icon: 'clock', text: 'Start a stopwatch', say: 'Start a stopwatch', words: 'time lap widget', page: 'widgets' },

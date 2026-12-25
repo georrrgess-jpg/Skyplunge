@@ -67,6 +67,7 @@ test('headings, bold words and lists are made with the keys of the program', () 
   assert.equal(short(strokes('# Plan\nWe **start**.\n\n- one\n  - two\n1. a\n2. b', handOf('notepad'))), 'Plan<enter>We start.<enter><enter>- one<enter>  - two<enter>1. a<enter>2. b');
   assert.equal(short(strokes('Hi\nthere', handOf('whatsapp'))), 'Hi<shift+enter>there', 'enter would send it');
   assert.equal(short(strokes('Hi\nthere', handOf('web', { browser: true }))), 'Hi<shift+enter>there');
+  assert.equal(short(strokes('\nHi\n', handOf('notepad'))), '<enter>Hi<enter>', 'set off from what is there');
   assert.equal(short(strokes('Ask @Ann today', handOf('gdocs'))), 'Ask @Ann<esc> today');
   assert.equal(short(strokes('See [the site](https://a.b/c).', handOf('gdocs'))), 'See the site (https://a.b/c).');
 });
