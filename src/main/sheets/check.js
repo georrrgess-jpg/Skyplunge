@@ -4,7 +4,7 @@
 // be put right is put right, and the rest is left out. A key that is known to be wrong is never shown.
 const { figure } = require('../learn/look');
 const { stem, split } = require('../memory/words');
-const { plain } = require('../learn/words');
+const { plain, parted } = require('../learn/words');
 const { value, slip, holds, worked, sameAnswer, near, numberIn } = require('./sums');
 
 const TYPES = { choice: 'Multiple choice', many: 'Several answers', true: 'True or false', short: 'Short answer', gaps: 'Fill the gaps', match: 'Match', order: 'Put in order', number: 'Number', solve: 'With working', table: 'Table', label: 'Label the drawing', write: 'Writing' };
@@ -16,8 +16,8 @@ const LETTERED = /\b(?:option|answer|choice) \(?[A-F]\b\)?/i;
 
 const text = (v, most = 600) => String(v ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, most);
 const list = (v) => (Array.isArray(v) ? v : []);
-const flat = (s) => split(plain(s)).join(' ');
-const words = (s) => split(plain(s)).map(stem);
+const flat = (s) => split(parted(plain(s))).join(' ');
+const words = (s) => split(parted(plain(s))).map(stem);
 const within = (v, lo, hi, or) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Number(v))) : or);
 /** The same words, whatever stands around them; in "7" and "-7", or "x^2" and "2x", every sign counts. */
 const alike = (x) => (/[\d$=+\-−]/.test(x) ? String(x).replace(/[\s$]+/g, '').toLowerCase() : flat(x) || String(x).trim());
@@ -105,7 +105,7 @@ const MAKE = {
     if (!found.length || found.length > 12 || found.some((g) => !g.a)) return 'it has no gaps';
     const rest = out.replace(/_{3,}/g, ' ');
     if (found.some((g) => g.a.length > 3 && !value(g.a) && stands(g.a, rest))) return 'the answer stands in the question';
-    if (split(rest).length < 3) return 'nothing is left around the gaps';
+    if (split(parted(rest)).length < 3) return 'nothing is left around the gaps';
     const extra = list(c.extra).map((x) => text(x, 60)).filter((x) => x && !found.some((g) => [g.a, ...g.also].some((a) => flat(a) === flat(x)))).slice(0, 4), all = [...new Set([...found.map((g) => g.a), ...extra])];
     return Object.assign(q, { q: text(out, 1500), gaps: found, bank: extra.length ? mixed(all.length, q.q).map((i) => all[i]) : [] }) && '';
   },
@@ -225,7 +225,7 @@ function sound(c, { had = [], texts = 0, notes = '', theirs = false } = {}) {
   const kind = String(c.type || '').toLowerCase().trim(), type = Object.hasOwn(MAKE, kind) ? kind : kind === 'many' ? 'many' : ALSO[kind] || '';
   if (!type) return no('it is of no known kind');
   const asked = text(type === 'gaps' ? holes(c.q).out : c.q, 1500);
-  if (split(asked).length < 2 && !/\d/.test(asked)) return no('there is no question');
+  if (split(parted(asked)).length < 2 && !/\d/.test(asked)) return no('there is no question');
   const steps = list(c.steps).map((s) => (typeof s === 'string' ? { do: text(s, 600), why: '' } : { do: text(s?.do, 600), why: text(s?.why, 400) })).filter((s) => s.do).slice(0, 10);
   const q = {
     type: type === 'many' ? 'many' : type, q: asked, topic: text(c.topic, 60) || 'General', points: Math.round(within(c.points, 0.5, 20, { solve: 3, many: 2, true: 2 }[type] || holes(c.q).found.length || 1) * 2) / 2, level: Math.round(within(c.level, 1, 3, 2)),

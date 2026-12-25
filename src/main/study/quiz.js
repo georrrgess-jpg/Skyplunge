@@ -54,6 +54,8 @@ class Quiz extends EventEmitter {
     super();
     Object.assign(this, { decks, once, may, random });
     this.now = null;
+    // Its cards were all put away: then it is over. A moment later, for an answer that is just being marked ends it itself.
+    decks.on('change', () => this.now && setImmediate(() => this.now && !this.card && this.stop()));
   }
 
   get going() {
@@ -235,6 +237,7 @@ class Quiz extends EventEmitter {
     return this.now.flipped ? this.flip() : this.line;
   }
   skip() {
+    if (!this.card) return this.finish();
     this.now.queue.push(this.now.queue.shift());
     return this.left === 1 ? `That’s the last one. ${this.line}` : this.next();
   }
@@ -266,7 +269,7 @@ class Quiz extends EventEmitter {
   explain() {
     const { last } = this.now;
     if (!last) return `Answer first, then I’ll tell you. ${this.line}`;
-    return last.from ? `Your notes say: ${end(last.from)}\n${this.line}` : `This card has no notes with it.\n${this.line}`;
+    return last.from ? `${last.general ? 'In short' : 'Your notes say'}: ${end(last.from)}\n${this.line}` : `This card has no notes with it.\n${this.line}`;
   }
   /** "Ask me the hard ones", "only the history ones": what is left becomes that. */
   only(pick) {
@@ -331,7 +334,7 @@ class Quiz extends EventEmitter {
     now?.ends.abort();
     this.now = null;
     this.ended = now;
-    this.result = now && { name: now.name, whole, text: '', way: now.way, decks: now.list.map((d) => d.id), ...this.counts(now) };
+    this.result = now && { at: Date.now(), name: now.name, whole, text: '', way: now.way, decks: now.list.map((d) => d.id), ...this.counts(now) };
     return this.result;
   }
   stop() {

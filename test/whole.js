@@ -74,11 +74,12 @@ async function whole(t, options) {
     r.input.listWindows = () => [...listWindows(), ...spotify.windows()];
     r.input.windowInfo = () => ({ x: 0, y: 0, width: 1600, height: 1040, scale: 1 });
   }
+  const off = () => quit.splice(0).forEach((fn) => fn());
   t.after(() => {
     api.close();
     board.close();
     page('canvas:gone'); // its clock stops
-    quit.forEach((fn) => fn());
+    off();
     try {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // the list may just be saving
     } catch {} // Windows sweeps its folder for temporary files itself
@@ -89,7 +90,7 @@ async function whole(t, options) {
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, ctx, music: ctx.parts.music, api, books, board, studio, widgets, ...api.inside, page, sent, last, made };
+  return { ...r, ctx, music: ctx.parts.music, api, books, board, studio, widgets, ...api.inside, page, sent, last, made, quit: off };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */

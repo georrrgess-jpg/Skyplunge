@@ -52,6 +52,9 @@ const SOUNDS = { a: 0, hey: 0, eh: 0, ay: 0, b: 1, be: 1, bee: 1, c: 2, see: 2, 
 const COUNTS = { 1: 0, one: 0, first: 0, top: 0, 2: 1, two: 1, second: 1, 3: 2, three: 2, third: 2, 4: 3, four: 3, fourth: 3 };
 const LEAD = /^(?:(?:(?:i (?:think|guess|believe|say|would say|'d say|choose|pick|go (?:for|with)|would go (?:for|with))|i'd (?:say|go (?:for|with)|pick)|i'll (?:take|go (?:for|with)|say)|it's|it is|that's|that would be|it must be|must be|is it|maybe|probably|perhaps|definitely|um+|uh+|hmm+|so|well|oh|the answer is|my answer is|let me say|let's say|answer|option|letter|number|choice)[\s,]+)+)/;
 
+const ORDER = /^(?:please )?(?:open|close|play|pause|stop|start|show|send|write|type|search|find|look|go|make|create|set|turn|call|remind|add|delete|move|copy|paste|click|press|scroll|put|take|save|read|tell|give|check|mute|remove|rename|print|book|buy|order|what|why|how|who|when|where|can|could|will|would|do|does|did|is|are)\b/;
+const NOT = /\b(?:not|no|never|none|isn't|aren't|don't|doesn't|neither)\b/i;
+
 /**
  * Which of the options they mean: "B", "bee", "the second one", "I think it's the outside air".
  * @returns its number, or -1 when it can't be told
@@ -65,7 +68,8 @@ function optionIn(said, options) {
   const same = own.indexOf(want);
   if (same >= 0) return same;
   if (nth !== undefined && nth < options.length) return nth;
-  if (want.length < 3) return -1;
+  // By a word or two of it only where it is plainly an answer: "close the window" and "not the outside air" are none.
+  if (want.length < 3 || ORDER.test(bare) || (NOT.test(bare) && !options.some((o) => NOT.test(o)))) return -1;
   const words = new Set(want.split(' ').filter((w) => w.length > 2)), hits = own.map((o) => {
     const has = o.split(' ').filter((w) => w.length > 2);
     return has.length ? has.filter((w) => words.has(w)).length / has.length : 0;

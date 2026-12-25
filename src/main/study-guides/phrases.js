@@ -25,7 +25,7 @@ function source(said) {
   const from = /(?:^|\s)(?:from|out of|based on|using|with) (.+)$/i.exec(s);
   if (from) s = from[1];
   s = s.replace(/^(?:on|about|for|of|covering|over|to|that covers|explaining)\s+(?:the (?:topic|subject) (?:of )?)?/i, '').trim();
-  if (THIS.test(s)) return { here: true, ...(/copied|clipboard/i.test(s) && { copied: true }) };
+  if (THIS.test(s)) return { here: true, ...(/\b(?:that|it)$/i.test(s) && { that: true }), ...(/copied|clipboard/i.test(s) && { copied: true }) };
   const exam = new RegExp(`^(?:my|the|our|tomorrow's|next week's|an?) (?:(?:next|upcoming|big|final|mid ?-?term) )*(.{2,40}?) ${EXAMS}(?: .{0,30})?$`, 'i').exec(s);
   if (exam && !new RegExp(`\\b(?:${PAPER}|for|before)\\b`, 'i').test(exam[1])) return { exam: exam[1] };
   if (new RegExp(`^(?:my|the|our) ${EXAMS}(?: .{0,30})?$`, 'i').test(s)) return { none: true };
@@ -94,9 +94,9 @@ const PART = "(?:(?:the |this |that )?(?<nth>first|second|third|fourth|fifth|six
 const WITHIN = [
   ['read', new RegExp(`^(?:read|say)(?: me| to me| out| aloud)*(?: (?:${PART}|it|this|that|this page|on))?(?: (?:to me|aloud|out loud|out))*$`, 'i')],
   ['go', new RegExp(`^(?:(?:go|skip|jump|move|take me|scroll)(?: on| back| ahead)? to )?${PART}$`, 'i')],
-  ['next', /^(?:next(?: one)?|go on|keep reading|read on|move on)$/i],
+  ['next', /^(?:next(?: (?:one|part))?|skip(?: (?:it|this|that|this part))?|go on|keep reading|read on|move on)$/i],
   ['back', /^(?:previous(?: one)?|go back(?: one)?|back|the one before)$/i],
-  ['simpler', /^(?:(?:say|explain|put|make|tell me|give me|can i have) ?(?:it|this|that|this part|me)? ?)?(?:(?:a (?:bit|little|lot)|much|even) )?(?:simpler|easier|more simply|simply|in simple(?:r)? (?:words|terms)|in plain (?:words|english)|like i'm (?:five|5|ten|10|a child))(?: (?:version|words|terms|explanation))?$|^(?:that's|this is|it's) too (?:hard|difficult|complicated)(?: for me)?$|^(?:i (?:don't|do not) (?:get|understand) (?:it|this|that|this part))$/i],
+  ['simpler', /^(?:(?:say|explain|put|make|tell me|give me|can i have) ?(?:it|this|that|this part|me)? ?(?:again ?)?(?:,? ?but )?)?(?:(?:a (?:bit|little|lot)|much|even) )?(?:simpler|easier|more simply|simply|in simple(?:r)? (?:words|terms)|in plain (?:words|english)|like i'm (?:five|5|ten|10|a child))(?: (?:version|words|terms|explanation))?$|^(?:that's|this is|it's) too (?:hard|difficult|complicated)(?: for me)?$|^(?:i (?:don't|do not) (?:get|understand) (?:it|this|that|this part))$/i],
   ['deeper', /^(?:(?:go|explain(?: it| this)?|take it|a bit|give me|tell me) ?)*(?:deeper|in more (?:detail|depth)|more (?:detail|details|depth|deeply|advanced)|further|the details)$/i],
   ['asis', /^(?:(?:back to )?(?:the )?(?:original|normal|first|usual)(?: (?:version|explanation|one|text))|as it was|normal again)$/i],
   ['another', /^(?:(?:can you |could you )?(?:put|say|explain) (?:it|this|that|this part) (?:another way|differently|in (?:another|a different) way|in other words|again differently)|another way(?: to put it)?|in other words|say it differently|(?:give me )?(?:a|another) (?:different )?(?:explanation|comparison|analogy))$/i],

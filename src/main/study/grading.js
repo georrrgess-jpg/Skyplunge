@@ -99,7 +99,7 @@ const otherEra = (a, b) => (ERA.test(a) && !ERA.test(b) && SINCE.test(b)) || (ER
 /** A number with what it is measured in: { n, unit }, or null when it is not only that. */
 function measured(text) {
   const own = bare(text), plain = own.replace(BELOW, '');
-  let t = ` ${inDigits(split(plain.toLowerCase().replace(/°/g, ' degrees ').replace(/%/g, ' percent ').replace(/\$/g, ' usd ').replace(/€/g, ' eur ').replace(/\//g, ' per ').replace(/\bper seconds?\b/g, 'per sec').replace(/\ban? (?=hundred|thousand|million)/g, 'one ').replace(/(\d)[ ,](?=\d{3}\b)/g, '$1').replace(/(\d)(?:st|nd|rd|th)\b/g, '$1').replace(/(\d)(?=\p{L})/gu, '$1 '))).join(' ')} `;
+  let t = ` ${inDigits(split(plain.toLowerCase().replace(/°/g, ' degrees ').replace(/%/g, ' percent ').replace(/\$/g, ' usd ').replace(/€/g, ' eur ').replace(/\//g, ' per ').replace(/\bper seconds?\b/g, 'per sec').replace(/\ban? (?=hundred|thousand|million)/g, 'one ').replace(/(\d),(?=(?:\d\d?|\d{4,})(?!\d))/g, '$1.').replace(/(\d)[ ,](?=\d{3}\b)/g, '$1').replace(/(\d)(?:st|nd|rd|th)\b/g, '$1').replace(/(\d)(?=\p{L})/gu, '$1 '))).join(' ')} `;
   // As numbers are said aloud: "three and a half" is 3.5, "three point one four" is 3.14.
   t = t.replace(/ (\d+) and a half(?: (hundred|thousand|million|billion))? /, (_, n, big) => ` ${(Number(n) + 0.5) * (TIMES[big] || 1)} `).replace(/ (?:(\d+) )?point((?: \d+)+) /, (_, n, d) => ` ${n || 0}.${d.replace(/ /g, '')} `);
   t = t.replace(/ (?:about|around|roughly|approximately|exactly|nearly|almost|circa|some|the|at|in|of|is|a|an|and) /g, ' ').replace(/ (?:about|around|roughly|approximately|exactly|a|an) /g, ' ');
@@ -108,9 +108,30 @@ function measured(text) {
   return m && { n: Number(m[2]) * (plain === own ? 1 : -1), unit: `${m[1] || ''}${(m[3] || '').trim()}`.replace(/\bdegree\b/g, '').replace(/\s+/g, ' ').trim(), loose: /\b(?:about|around|roughly|approximately|nearly|almost|circa)\b/i.test(text) };
 }
 
+// What makes a formula of letters and numbers. In "carbon dioxide" and "TCP" there is none of it.
+const MATH = /[=^*/+±√<>≤≥²³]|\\[a-z]|^\s*\$?\s*[-−–]\s?[\d.]|\d[.,]\d/i, SIGNS = /[=+\-*/^±√<>]/g;
+/**
+ * Numbers and formulas can be written in many ways: 1/2 and 0,5, "x = 3 or x = 2", c²m for mc².
+ * @returns 'right', 'unsure' where the words are the same and what stands between them is not, as in m/a and ma, or '' when it is for the words to tell
+ */
+function reckoned(said, answer) {
+  if (!MATH.test(answer) || /\p{L}{4,}/u.test(answer.replace(/\\[a-z]+|sqrt/gi, ''))) return '';
+  const { sameAnswer, compare, numberIn, flat } = require('../sheets/sums'), own = bare(said);
+  const want = /\b(?:or|and)\b|;|=.*=/i.test(answer) ? null : numberIn(answer), got = want && numberIn(own);
+  if (got) {
+    const { state } = compare({ value: want.n, unit: want.unit, tolerance: 0.0005 }, own);
+    if (state === 'right') return state;
+    // Fractions are read as numbers nowhere else, and a minus is easily passed over.
+    return state && !got.unit && (/\d\s*[/^]/.test(own + answer) || got.n === -want.n) ? 'wrong' : '';
+  }
+  if (sameAnswer(own, answer) === true) return 'right';
+  const signs = (t) => (flat(t).match(SIGNS) || []).sort().join('');
+  return /[\d=^*/+±√<>²³]/.test(own) && signs(own) !== signs(answer) ? 'unsure' : '';
+}
+
 const compact = (s) => split(bare(s)).join('');
 // Amounts that are said in words, in the forms a card may have them.
-const SAID = [[/^(?:(?:a|one) )?half$/, ['1/2', '0.5', '50 percent']], [/^(?:(?:a|one) )?quarter$/, ['1/4', '0.25', '25 percent']], [/^(?:a|one) dozen$/, ['12']], [/^(?:an|one) hour and a half$/, ['90 minutes', '1.5 hours']]];
+const SAID = [[/^(?:(?:a|one) )?half$/, ['1/2', '0.5', '50 percent']], [/^(?:(?:a|one) )?quarter$/, ['1/4', '0.25', '25 percent']], [/^three quarters$/, ['3/4', '0.75', '75 percent']], [/^(?:a|one) third$/, ['1/3']], [/^two thirds$/, ['2/3']], [/^(?:a|one) dozen$/, ['12']], [/^(?:an|one) hour and a half$/, ['90 minutes', '1.5 hours']]];
 /** Whether "a half", "a quarter", "a dozen" or "an hour and a half" is the amount of the answer. */
 function amount(said, answer) {
   const [, forms] = SAID.find(([re]) => re.test(split(bare(said)).join(' '))) || [], want = forms && measured(answer);
@@ -142,7 +163,9 @@ function some(said, answer, others) {
 function against(said, answer, { spoken, others, asked, who }) {
   const yes = yesNo(answer);
   if (yes && split(answer).length === 1) return yesNo(said) ? (yesNo(said) === yes ? 'right' : 'wrong') : /^(?:no|yes)$/i.test(answer.trim()) && yes < 0 && NOT.test(said) && wordsOf(said).every((w) => asked.has(w) || NOT.test(w)) ? 'right' : 'unsure';
-  if (/\p{L}/u.test(answer) && compact(said) === compact(answer)) return 'right'; // "a t p", "carbondioxide"
+  const sum = reckoned(said, answer);
+  if (sum) return sum;
+  if (/\p{L}/u.test(answer) && compact(said) === compact(answer) && !(/\d/.test(answer) && BELOW.test(bare(said)) !== BELOW.test(bare(answer)))) return 'right'; // "a t p", "carbondioxide"
   if (amount(said, answer)) return 'right';
   const up = way(answer);
   if (up && way(said)) return way(said) === up ? 'right' : 'wrong';
@@ -150,6 +173,7 @@ function against(said, answer, { spoken, others, asked, who }) {
   const want = measured(answer), got = want && measured(said);
   if (want && got) {
     if (/^[a-z]$/.test(want.unit) && !got.unit && !UNITS.some(([short]) => short === want.unit)) return 'unsure'; // "2" is not all of "2x"
+    if (got.unit !== want.unit && !(got.unit && want.unit) && [got, want].some((x) => x.unit === 'percent') && Math.abs((got.unit ? got.n : got.n * 100) - (want.unit ? want.n : want.n * 100)) < 1e-9) return 'unsure'; // 0.5 and 50 percent
     const fits = !got.unit || !want.unit || got.unit === want.unit;
     if (got.n === want.n) return fits ? 'right' : 'unsure';
     if (got.unit && !want.unit && !wordsOf(got.unit).every((w) => asked.has(w))) return 'unsure'; // "23 pairs" may be the "46" of the card

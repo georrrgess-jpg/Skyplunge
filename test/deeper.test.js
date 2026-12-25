@@ -276,7 +276,7 @@ test('with all his other parts there, such sentences come to the explanation and
     const got = await b.route(line, { wait: 5 });
     b.talk.stopEverything();
     b.talk.end();
-    return { who: got.who, planned: /Never say again what they have heard/.test(work[0]?.[1] || ''), said: got.said };
+    return { who: got.who, planned: /Never say again what they have heard|It is about the same thing/.test(work[0]?.[1] || ''), said: got.said };
   };
   for (const s of ['elaborate', 'simpler please', 'give me an example', 'I still don’t understand', 'how is that different from a fridge', 'what if there was no gas in it', 'what if the gas leaks', 'what would happen without the compressor']) assert.ok((await to(s)).planned, s);
   for (const s of ['go on', 'explain it in detail for my exam']) assert.ok((await to(s, { over: true })).planned, s);

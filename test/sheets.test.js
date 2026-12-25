@@ -416,3 +416,21 @@ test('what the page sends is not trusted', async () => {
   assert.ok(JSON.stringify(p.api.coach.sheet.work).length < 60000, type);
   p.quit();
 });
+
+test('a number or a solution counts however it is written in their country', () => {
+  const { compare, sameAnswer } = require('../src/main/sheets/sums');
+  for (const [value, unit, said] of [[-12.5, '', '-12,5'], [3.14159, '', '3,14159'], [12.345, '', '12,345'], [12345, '', '12,345'], [60, 'km', '60 000 m'], [1200, '', '1 200'], [-3, '°C', 'minus three degrees'], [6.02e23, '', '6.02 x 10^23'], [6.02e23, '', '6,02·10²³'], [6.02e23, '', '6.02e23'], [1234.5, '€', '1.234,50 €'], [1234.5, '€', '€1,234.50'], [0.5, '', '1/2']]) assert.equal(compare({ value, unit }, said).state, 'right', `${said} for ${value} ${unit}`);
+  for (const [value, unit, said] of [[12.5, '', '125'], [60, 'km', '60 m'], [-3, '°C', '3 °C'], [5, 'N', '5 kg']]) assert.notEqual(compare({ value, unit }, said).state, 'right', said);
+  for (const [key, said] of [['x = \\pm 2', 'x = 2 or x = -2'], ['x = 2 or x = -2', '±2'], ['x = 2,5', 'x = 2.5'], ['x = 1.5 or x = 2', '1,5 and 2'], ['2\\pi', '6.28'], ['x = 4', 'four'], ['x = 2 or x = 3', '3, 2']]) assert.equal(sameAnswer(said, key), true, `${said} for ${key}`);
+  assert.notEqual(sameAnswer('x = 2', 'x = 2 or x = 3'), true);
+});
+test('notes that are too long are asked about from all over them, and that is said', async () => {
+  const { make } = require('../src/main/sheets/make');
+  let sent = '';
+  const notes = Array.from({ length: 2000 }, (_, i) => `Fact number ${i} is about the river town.`).join('\n');
+  const got = await make({ data: async (brief, material) => ((sent = material.notes), { title: 'Town', questions: [] }) }, { notes });
+  assert.ok(got.part && sent.length <= 24000);
+  assert.match(sent, /^Fact number 0 /);
+  assert.match(sent, /Fact number 1999 /);
+  assert.match(sent, /\nFact number (?:[6-9]\d\d|1[0-3]\d\d) /);
+});

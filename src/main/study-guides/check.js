@@ -4,10 +4,10 @@
 const { stem, split, EMPTY } = require('../memory/words');
 const { wordsOf } = require('../study/grading');
 const { compile } = require('../drawing/formula');
-const { plain, line } = require('../learn/words');
+const { plain, line, parted } = require('../learn/words');
 
-const flat = (s) => split(String(s ?? '')).join(' ');
-const stems = (s) => split(plain(s)).filter((w) => !EMPTY.has(w) && !/^\d/.test(w)).map(stem);
+const flat = (s) => split(parted(s)).join(' ');
+const stems = (s) => split(parted(plain(s))).filter((w) => !EMPTY.has(w) && !/^\d/.test(w)).map(stem);
 const numbers = (s) => wordsOf(plain(s)).filter((w) => /^\d/.test(w));
 /** Those that say something: "two stages" only counts what is there, "2 grams" and "sixty" are figures. */
 const figures = (s) => numbers(s).filter((n) => !(Number(n) <= 12) || new RegExp(`(?<!\\d)${n.replace(/\W/g, '\\$&')}(?!\\d)`).test(plain(s)));

@@ -3,7 +3,7 @@
 // looked over (check.js) and handed on, so that the first can be begun before the last is there. What does not hold is left out.
 const { dataIn } = require('../text/once');
 const { blot } = require('../memory/secrets');
-const { plain } = require('../learn/words');
+const { plain, parted } = require('../learn/words');
 const { sound, flat, text, stands } = require('./check');
 
 const KINDS = { practice: 'Practice', worksheet: 'Worksheet', quiz: 'Test', problems: 'Problem set', essay: 'Essay practice', theirs: 'Your worksheet' };
@@ -41,7 +41,8 @@ Reply with {"title":"3 to 6 words","subject":"1 to 3 words","intro":"what to do,
 ${FORMS}
 ${RIGHT}
 - Fit the words, the numbers and the situations to the learner. Situations are real and varied, names and places from everywhere.`;
-const NOTED = '\n- Everything rests on their notes. Each question has "from": the words of the notes it rests on, copied letter by letter. Add nothing that is not in there; only new numbers and situations for practising what they explain are yours.';
+const NOTED = '\n- Everything rests on their notes. Each question has "from": the words of the notes it rests on, copied letter by letter. Add nothing that is not in there; only new numbers and situations for practising what they explain are yours. Write in the language of the notes.';
+const NOT_NOTED = '\n- Write in the language in which they name the topic, except for what is practised of another language.';
 const THEIRS = `Somebody has a worksheet or an assignment in front of them and wants to be walked through it. You turn THEIR questions into data, and work out the key.
 Reply with {"title":"","subject":"1 to 3 words","intro":"","texts":[],"questions":[]}.
 - Take every question that stands there, in its order, in its own words, letter by letter in "q", with its number in "number", such as "3b". Never add a question of your own, and leave none out. The text was read off a page: mend plain slips of reading, and leave out names, dates, page numbers and answers that somebody has written in already.
@@ -128,8 +129,8 @@ const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
  */
 async function make(once, spec, { signal, onHead = () => {}, onQuestion = () => {} } = {}) {
   const kind = WANTS[spec.kind] ? spec.kind : 'practice', most = Math.min(MOST, Math.max(1, Math.round(spec.count) || USUAL[kind])), level = LEVEL[spec.level] ? spec.level : 'mixed';
-  const notes = spec.notes ? blot(String(spec.notes)).slice(0, NOTES) : '';
-  if (spec.notes && notes.trim().length < LEAST_NOTES) throw new Error('That is too little to make a worksheet from. A paragraph or two will do.');
+  const notes = spec.notes ? spread(blot(String(spec.notes))) : '';
+  if (spec.notes && parted(notes.trim()).length < LEAST_NOTES) throw new Error('That is too little to make a worksheet from. A paragraph or two will do.');
   const material = { ...(spec.topic && { topic: text(spec.topic, 400) }), ...(notes && { notes }), ...(spec.like && { sheet: spec.like }) };
   const ask = [
     `Make ${count(most, 'question')}.${spec.topic ? ' It is about what stands under topic.' : ''}${notes ? ' It rests on the notes.' : ''}`, WANTS[kind], LEVEL[level],
@@ -138,7 +139,18 @@ async function make(once, spec, { signal, onHead = () => {}, onQuestion = () => 
     spec.weak?.length && `These need practice most, so most questions are about them: ${spec.weak.map((w) => text(w, 60)).join(', ')}.`,
     spec.only && `Use only these types: ${spec.only}.`,
   ].filter(Boolean).join('\n');
-  return write(once, `${BRIEF}${notes ? NOTED : ''}`, material, ask, { signal, onHead, onQuestion, most, spec, notes: notes && flat(notes) });
+  const got = await write(once, `${BRIEF}${notes ? NOTED : NOT_NOTED}`, material, ask, { signal, onHead: (h) => onHead(notes ? { ...h, notes } : h), onQuestion, most, spec, notes: notes && flat(notes) }); // the sheet keeps what it rests on, for another one like it
+  return { ...got, part: !!notes && String(spec.notes).length > NOTES };
+}
+
+/** Notes that are too long for one question: pieces from all over them, so that the end counts as much as the beginning. */
+function spread(notes, most = NOTES, n = 4) {
+  if (notes.length <= most) return notes;
+  const size = Math.floor(most / n) - 2, step = (notes.length - size) / (n - 1);
+  return Array.from({ length: n }, (_, i) => {
+    const at = Math.round(i * step), piece = notes.slice(at, at + size), from = i ? piece.slice(0, size / 4).search(/\n|[.!?]\s/) + 1 : 0, to = i < n - 1 ? Math.max(piece.lastIndexOf('\n'), piece.lastIndexOf('. ')) + 1 : 0;
+    return piece.slice(from, to > size / 2 ? to : undefined).trim();
+  }).join('\n\n');
 }
 
 async function write(once, brief, material, ask, { signal, onHead, onQuestion, most, spec, notes = '', theirs = null }) {

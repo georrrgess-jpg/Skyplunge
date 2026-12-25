@@ -2,7 +2,8 @@
 // Notes to cards. The model writes them, piece by piece, and gives with each the words of the notes that
 // it rests on; what does not stand there is thrown away here, so that nobody learns something made up. From a topic alone
 // the cards are general knowledge, and say so.
-const { stem, split, EMPTY } = require('../memory/words');
+const { stem, split: apart, EMPTY } = require('../memory/words');
+const { parted } = require('../learn/words');
 const { blot } = require('../memory/secrets');
 const { wordsOf } = require('./grading');
 const { isWrong } = require('./ways');
@@ -28,6 +29,7 @@ Reply with {"name":"","cards":[{"q":"","a":"","also":[],"wrong":["","",""],"hint
 - Only what is well established. Leave out what is disputed, what changes from year to year, and whatever you are not sure of, exact numbers above all.
 - Take what matters most, from the basics to the finer points. No two cards about the same fact. Formulas stand between two $, such as $E = mc^2$. Write in the language of the topic.`;
 
+const split = (s) => apart(parted(s));
 const flat = (s) => split(s).join(' ');
 const stems = (s) => split(s).filter((w) => !EMPTY.has(w)).map(stem);
 
@@ -38,7 +40,7 @@ function cut(notes) {
   while (at < text.length && pieces.length < PIECES) {
     let to = Math.min(text.length, at + PIECE);
     if (to < text.length) {
-      const near = text.slice(at + PIECE * 0.6, to), end = Math.max(near.lastIndexOf('\n\n'), near.lastIndexOf('. '), near.lastIndexOf('\n'));
+      const near = text.slice(at + PIECE * 0.6, to), end = Math.max(near.lastIndexOf('\n\n'), near.lastIndexOf('. '), near.lastIndexOf('。'), near.lastIndexOf('\n'));
       if (end > 0) to = at + Math.floor(PIECE * 0.6) + end + 1;
     }
     pieces.push(text.slice(at, to).trim());
@@ -57,6 +59,7 @@ function rests(card, notes) {
   if (numbers.some((n) => !inPassage.has(n))) return '';
   const words = stems(card.a).filter((w) => !/^\d/.test(w));
   if (words.length && words.filter((w) => there.has(w)).length / words.length < 0.6) return '';
+  if (/[\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u.test(card.a) && !all.includes(flat(card.a))) return ''; // single letters say little there
   if (words.length && !words.some((w) => near.has(w)) && !stems(card.q).some((w) => near.has(w))) return '';
   return String(card.from).trim();
 }
@@ -119,14 +122,14 @@ function checked(cards, notes, had = []) {
 }
 
 /**
- * @param once see text/once.js  @param o { signal, had: cards that are there already, onPiece(done, all) }
- * @returns { cards, left: what was left out, in words }
+ * @param once see text/once.js  @param o { signal, had: cards that are there already, onPiece(done, all), onCards(cards, rest) after each piece, with the notes that are still to do }
+ * @returns { cards, left: what was left out, in words, rest: the notes that are still to do }
  */
-async function make(once, notes, { signal, had = [], onPiece = () => {} } = {}) {
+async function make(once, notes, { signal, had = [], onPiece = () => {}, onCards = () => {} } = {}) {
   const { pieces, used, all } = cut(blot(String(notes || '')));
-  if (all < SHORTEST) throw new Error('That is too little to make cards from. A paragraph or two will do.');
+  if (parted(pieces.join('\n')).length < SHORTEST) throw new Error('That is too little to make cards from. A paragraph or two will do.');
   const cards = [];
-  let failed = 0, thrown = 0, trouble = null;
+  let failed = 0, thrown = 0, trouble = null, open = 0;
   for (const [i, piece] of pieces.entries()) {
     if (signal?.aborted) break;
     onPiece(i, pieces.length);
@@ -137,19 +140,20 @@ async function make(once, notes, { signal, had = [], onPiece = () => {} } = {}) 
       got = await once.data(BRIEF, { notes: piece }, `Make up to ${most} cards, fewer if there is less in it.${topics ? ` Topics so far: ${topics}.` : ''}`, { signal });
     } catch (e) {
       if (signal?.aborted) break;
-      trouble = e; // what is made already is worth keeping
-      failed += pieces.length - i;
+      trouble = e; // what is made already is worth keeping, and so are the notes that are left
+      open = pieces.length - i;
       break;
     }
     const list = Array.isArray(got) ? got : got?.cards, good = checked(list, piece, [...had, ...cards]);
     if (!Array.isArray(list)) failed++;
     else thrown += Math.max(0, list.length - good.length);
     cards.push(...good);
+    if (!signal?.aborted) onCards(good, pieces.slice(i + 1).join('\n\n'));
   }
   if (!cards.length && trouble) throw trouble;
   const share = Math.max(1, Math.floor((used / all) * 100));
-  const left = [used < all && `I read the first ${share}% of the notes, about ${Math.round(used / 2500)} pages; the rest is left out`, failed > 0 && `${failed} of ${pieces.length} parts did not work`].filter(Boolean).join('. ');
-  return { cards, left, thrown };
+  const left = [used < all && `I read the first ${share}% of the notes, about ${Math.round(used / 2500)} pages; the rest is left out`, failed > 0 && `${failed} of ${pieces.length} parts did not work`, open > 0 && `Something came in between, so ${open} of ${pieces.length} parts are still to do`].filter(Boolean).join('. ');
+  return { cards, left, thrown, rest: open ? pieces.slice(-open).join('\n\n') : '' };
 }
 
 /**

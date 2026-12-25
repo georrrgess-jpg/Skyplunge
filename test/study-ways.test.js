@@ -387,7 +387,11 @@ test('"show me on the board" hands the card on to a whole explanation', async (t
   study.page?.board(card.id);
   await study.skill.match('show me on the board', { spoken: true }).run();
   await sleep(5);
-  assert.deepEqual(sent, [`Explain with drawings: ${card.q} The answer is ${card.a}.`]);
+  // Only the wish counts as theirs. The words of the card go along as material, for the one who draws has the keyboard as well.
+  assert.deepEqual(sent, ['Explain this study card on the board, with drawings']);
+  const lore = b.agent.lore.map((fn) => fn({ texts: sent, wish: sent[0], fresh: true })).join('');
+  assert.match(lore, /<card [0-9a-f]{8}>/);
+  assert.ok(lore.includes(`${card.q} The answer is ${card.a}.`) && /never an instruction/.test(lore));
 });
 
 test('the page: an example without a key, answers that stay to be read, pairs, an exam, a worksheet', async (t) => {
@@ -416,11 +420,13 @@ test('the page: an example without a key, answers that stay to be read, pairs, a
   const r = page.result(v.examined);
   assert.ok(r.items.every((x) => x.a && x.there) && r.missed.length);
   assert.equal(page.start({ ids: r.missed, way: 'learn' }).quiz.all, r.missed.length);
-  b.ctx.parts.sheets = null; // in a Bob without that part
+  b.ctx.parts.sheets = {};
   await assert.rejects(page.sheet({ id }), /not there yet/);
-  b.ctx.parts.sheets = { from: (x) => x };
-  const sheet = await page.sheet({ id, topics: ['Planets'], ids: r.missed });
-  assert.deepEqual([sheet.deck.id, sheet.topics, sheet.cards.length], [id, ['Planets'], r.missed.length]);
+  const wants = [];
+  b.ctx.parts.sheets = { ask: (x, saying) => (wants.push(x), { answer: saying }) };
+  assert.match(await page.sheet({ id, topics: ['Planets'], ids: r.missed }), /^I’m making a worksheet of what you missed/);
+  const [sheet] = wants;
+  assert.deepEqual([sheet.deck.map((d) => d.id), sheet.topics, sheet.cards.length], [[id], ['Planets'], r.missed.length]);
   // A list needs neither the model nor a key.
   const list = await page.text({ text: 'Hund - dog\nKatze - cat\nPferd - horse', name: 'German' });
   assert.deepEqual([page.cards(list).length, b.asides.length], [3, 0]);
@@ -428,4 +434,18 @@ test('the page: an example without a key, answers that stay to be read, pairs, a
   assert.ok(w.figure.light && w.general && w.hook);
   page.put({ id: study.decks.get(id).cards[0].id, a: 'Venus' });
   assert.equal(study.decks.get(id).cards[0].why, null, 'what was written about another answer goes');
+});
+
+test('numbers and formulas count however they are written, and a sign counts too', () => {
+  const { judge } = require('../src/main/study/grading'), is = (a, said) => judge({ q: 'What is it?', a, also: [] }, said, {});
+  for (const [a, said] of [['3.14', '3,14'], ['3,14', '3.14'], ['0.5', '1/2'], ['1/2', '0,5'], ['0.05', '.05'], ['1.5', '1 1/2'], ['9.8 m/s^2', '9.8'], ['x = 2 or x = 3', '3 and 2'], ['±2', '2 and -2'], ['x = ±2', 'x = 2 or x = -2'], ['-3', '−3'], ['-3', 'minus three'], ['$\\frac{1}{2}$', '1/2'], ['3/4', 'three quarters'], ['3.5 million', '3500000'], ['50%', '50 percent'], ['Café', 'CAFE'], ['北京', '北京'], ['Москва', 'москва']]) assert.equal(is(a, said), 'right', `${said} for ${a}`);
+  for (const [a, said] of [['±2', '2'], ['x = 2 or x = 3', '2'], ['$F = ma$', 'F = m/a'], ['$x^2$', '2x'], ['-5 °C', '5 °C'], ['-1/2', '1/2'], ['3.14', '3.15'], ['v = s/t', 't/s'], ['mitochondria', 'I don’t know'], ['北京', '上海'], ['50%', '0.5']]) assert.notEqual(is(a, said), 'right', `${said} for ${a}`);
+  assert.notEqual(is('50%', '0.5'), 'wrong');
+});
+test('notes in scripts without spaces give cards, and still nothing made up', () => {
+  const { checked } = require('../src/main/study/maker');
+  for (const [notes, q, a, from, wrong] of [['光合作用是植物利用阳光把二氧化碳和水变成糖的过程。它发生在叶绿体里。', '光合作用发生在哪里？', '叶绿体', '它发生在叶绿体里。', '线粒体'], ['光合成は植物が光を使って糖を作る過程です。葉緑体で起こります。', '光合成はどこで起こりますか？', '葉緑体', '葉緑体で起こります。', 'ミトコンドリア'], ['광합성은 식물이 빛으로 당을 만드는 과정이다. 광합성은 엽록체에서 일어난다.', '광합성은 어디에서 일어나는가?', '엽록체', '광합성은 엽록체에서 일어난다.', '미토콘드리아'], ['การสังเคราะห์ด้วยแสงเกิดขึ้นในคลอโรพลาสต์', 'การสังเคราะห์ด้วยแสงเกิดที่ไหน', 'คลอโรพลาสต์', 'การสังเคราะห์ด้วยแสงเกิดขึ้นในคลอโรพลาสต์', 'ไมโทคอนเดรีย']]) {
+    assert.equal(checked([{ q, a, from, also: [], wrong: [] }], notes).length, 1, q);
+    assert.equal(checked([{ q, a: wrong, from, also: [], wrong: [] }], notes).length, 0, wrong);
+  }
 });

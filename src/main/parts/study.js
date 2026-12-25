@@ -7,7 +7,7 @@ const path = require('path');
 const { Decks } = require('../study/store');
 const { Quiz, many, near } = require('../study/quiz');
 const { make, fromTopic } = require('../study/maker');
-const { understand, during, examining, wayIn, topicIn } = require('../study/phrases');
+const { understand, during, examining, wayIn, topicIn, aside, missed } = require('../study/phrases');
 const { startOf, mastery, stages, strength } = require('../study/schedule');
 const { Exam, score, told: toldExam } = require('../study/exam');
 const { Pairs, pairIn } = require('../study/pairs');
@@ -17,8 +17,11 @@ const { parse, csv } = require('../study/exchange');
 const { explain, told: toldWhy, forBoard } = require('../study/explain');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 const { plan } = require('../local');
+const turnOf = require('../learn/turn');
+const onBoard = require('../learn/board');
 
 const IDLE_MS = 10 * 60e3; // without an answer for so long, what is said is for others again
+const LATELY_MS = 30 * 60e3; // so long "what did I get wrong?" is about the last round
 const LOOK_MS = 5 * 60e3; // how often he looks whether a reminder is due
 const HEAT = 84; // days of the calendar on the page
 const PAGE_FIRST = 'Open “Study” in my window to add notes, copy a text and say “quiz me on what I copied”, or name a topic: “make cards about the French Revolution”.';
@@ -28,6 +31,7 @@ const ORDER = new RegExp(`^${POLITE}(?:bob\\b|(?:open|close|play|pause|turn|set|
 const THANKS = /^(?:(?:ok(?:ay)?|great|cool|nice)[ ,]+)*(?:thanks|thank you|cheers)(?: (?:a lot|so much|very much|bob))*[.!\s]*$/i; // one that is right has been taken as the answer before
 const MAYBE = /^(?:um+[ ,]+|uh+[ ,]+|hmm+[ ,]+)*(?:is|was) (?:it|that)(?: maybe| perhaps)? (?:the|an?) [\p{L}\d' -]{2,40}[?\s]*$/iu; // "is it the nucleus?", with some doubt
 const ASKS = /\?\s*$|^(?:and |but |so )?(?:what|who|whose|when|where|how|which|why|is|are|do|does|did|can|could|will|would|should|any idea|i wonder)(?:[’']s|[’']re)?\b|^(?:good ?night|goodbye|bye|time for bed)\b/i;
+const LISTS = /\.(?:csv|tsv|txt)$/i; // it may hold cards that are ready made
 const HELD = /^(?:(?:my |study |class |all )*(?:notes?|cards?|flash ?cards?|decks?|documents?|files?|summary))$/i; // a name that names nothing
 
 const dayText = (day, today) => {
@@ -59,28 +63,38 @@ module.exports = (ctx) => {
   const { readFile, copied, noteFile, nameOf, LONGEST } = parts.learn.source;
   const begun = ({ text, ...from }, more) => begin(fromText(text, 'My notes'), { ...from, ready: parse(text).length, ...more });
 
+  const STILL = 'I’m still making the cards before these.', NO_KEY = 'For that I need your OpenAI key. A list of “term - answer” works without it.';
+  const HALF = 'So far the cards are from a part of your notes only. The rest is kept, press “Go on” to make them';
   /** Makes a deck, or adds to one. One at a time. @param source gives { text | topic | cards, name, left, source } @returns the deck */
-  async function build(source, { name = '', into = null, exam = null } = {}) {
-    if (making) throw new Error('I’m still making the cards before these.');
-    const stop = new AbortController(), mine = (making = { name: into?.name || name || 'your notes', done: 0, all: 0, stop });
+  async function build(source, { name = '', into = null, exam = null, goesOn = false } = {}) {
+    if (making) throw new Error(STILL);
+    if (!into) decks.spare();
+    const stop = new AbortController(), mine = (making = { name: into?.name || name || 'your notes', done: 0, all: 0, stop, deck: into });
+    const before = (into && !goesOn && into.rest) || '', still = (rest) => [before, rest].filter(Boolean).join('\n\n');
+    let n = 0;
     changed();
     try {
       const got = await source(stop.signal);
       mine.name = into?.name || name || got.name || 'My notes';
       changed();
       const ready = got.cards || (got.topic ? [] : parse(got.text)); // what is a list of cards already needs nobody to make them
-      if (!ready.length && !settings.key()) throw new Error('For that I need your OpenAI key. A list of “term - answer” works without it.');
-      const { cards, left, name: called } = ready.length ? { cards: ready, left: '' } : got.topic ? await fromTopic(once, got.topic, { signal: stop.signal, had: into?.cards, most: got.most || 14 }) : await make(once, got.text, { signal: stop.signal, had: into?.cards, onPiece: (done, all) => (Object.assign(mine, { done, all }), changed()) });
-      if (stop.signal.aborted) return null;
+      if (!ready.length && !settings.key()) throw new Error(NO_KEY);
+      const { cards, left, rest = '', name: called } = ready.length ? { cards: ready, left: '' } : got.topic ? await fromTopic(once, got.topic, { signal: stop.signal, had: into?.cards, most: got.most || 14 }) : await make(once, got.text, { signal: stop.signal, had: into?.cards, onPiece: (done, all) => (Object.assign(mine, { done, all }), changed()), onCards: (some, rest) => {
+        // They are there piece by piece: whatever comes in between, what is made and paid for stays, and the rest of the notes with it.
+        if (!mine.deck && some.length) mine.deck = decks.add({ name: cap(mine.name), source: got.source || '', exam, cards: some });
+        else if (mine.deck) n += decks.extend(mine.deck, some);
+        if (mine.deck) decks.edit(mine.deck, { rest: still(rest), left: still(rest) ? HALF : mine.deck.left });
+      } });
+      if (stop.signal.aborted) return mine.deck;
       if (!cards.length) throw new Error(got.topic ? `I couldn’t write good cards on “${got.topic}”. Try it in other words, or give me notes.` : 'I found nothing in it to ask about. Notes with facts, terms or dates work best.');
       if (got.topic && called && !name) mine.name = called;
       const out = [got.left, left].filter(Boolean).join('. ');
-      if (!into) return decks.add({ name: cap(mine.name), source: got.source || '', left: out, exam, cards });
-      if (!decks.extend(into, cards)) throw new Error('There was nothing new in it for this deck.');
-      if (out) into.left = out;
-      return into;
+      if (!mine.deck) return (mine.deck = decks.add({ name: cap(mine.name), source: got.source || '', left: out, exam, cards }));
+      if (into && !(decks.extend(into, cards) + n)) throw new Error('There was nothing new in it for this deck.');
+      decks.edit(mine.deck, { rest: still(rest), left: out || (still(rest) ? HALF : goesOn || !into ? '' : into.left) });
+      return mine.deck;
     } catch (e) {
-      if (stop.signal.aborted) return null;
+      if (stop.signal.aborted) return mine.deck;
       throw e;
     } finally {
       if (making === mine) making = null;
@@ -88,23 +102,34 @@ module.exports = (ctx) => {
     }
   }
   const fromFile = (file) => async (signal) => {
-    const raw = /\.(?:csv|tsv|txt)$/i.test(file) ? await fs.readFile(file, 'utf8').catch(() => '') : '', cards = raw.length < LONGEST ? parse(raw) : [];
+    const raw = LISTS.test(file) ? await fs.readFile(file, 'utf8').catch(() => '') : '', cards = raw.length < LONGEST ? parse(raw) : [];
     return { ...(cards.length ? { cards } : await readFile(file, signal)), name: nameOf(file), source: path.basename(file) };
   };
+  /** The notes of a deck that no cards have been made from yet, because something came in between. */
+  const restOf = (deck) => {
+    if (!deck.rest) throw new Error('There is nothing left to do for it.');
+    return async () => ({ text: deck.rest, name: deck.name });
+  };
+  const ofFile = (file) => ({ name: nameOf(file), from: path.basename(file), needs: !LISTS.test(file) });
   const fromText = (text, name) => async () => ({ text: String(text).slice(0, LONGEST), name, source: 'A text you gave me' });
   const onTopic = (topic, most = 0) => async () => ({ topic, most: most && Math.min(30, Math.max(5, most)), name: cap(topic).slice(0, 80), source: 'General knowledge' });
 
   /** Tells at once that it is being done, and what came of it when it is there. */
-  function begin(source, { name, from, ask, way, topic, ready = 0 }) {
+  function begin(source, { name, from, ask, way, topic, most = 0, ready = 0, needs = true, into = null }) {
     const { epoch } = talk;
-    build(source, { name }).then((deck) => {
-      if (!deck) return;
-      const made = `${many(deck.cards.length, 'card')} ${topic ? 'on' : 'from'} ${deck.name}.${deck.left ? ` ${deck.left}.` : ''}`;
+    if (making) return told(STILL);
+    if (needs && !ready && !settings.key()) return told(NO_KEY);
+    const had = into?.cards.length || 0;
+    let halted = false; // they want quiet
+    build(source, { name, into, goesOn: !!into }).then((deck) => {
+      if (!deck || halted) return;
+      const made = `${many(deck.cards.length - had, had ? 'more card' : 'card')} ${topic ? 'on' : had ? 'for' : 'from'} ${deck.name}.${deck.left ? ` ${deck.left}.` : ''}`;
       const first = ask && !quiz.going && !exam.going && !agent.running && epoch === talk.epoch ? quiz.start([deck], { way }) : '';
       tell(first ? `${made} Here’s the first.\n${first}` : `I made ${made} Say “quiz me” whenever you like.`);
     }, (e) => tell(e.message));
+    making?.stop.signal.addEventListener('abort', () => (halted = true));
     if (ready) return told(`${cap(many(ready, 'card'))} stand there ready made. I take them as they are.`);
-    if (topic) return told(`I’m writing cards about ${topic}, from general knowledge and not from your notes. Check what has to be exact.`);
+    if (topic) return told(`I’m writing ${most > 30 ? '30 cards, the most at once,' : 'cards'} about ${topic}, from general knowledge and not from your notes. Check what has to be exact.`);
     return told(`I’m making cards from ${from}. For that its text goes to OpenAI once; the cards stay on this PC.`);
   }
 
@@ -157,7 +182,7 @@ module.exports = (ctx) => {
     if (!about.notes && way === 'flip') return begin(onTopic(about.asked || about.name, most), { topic: about.asked || about.name, ask: true, way });
     if (!about.notes) return null; // a subject in general is for the model
     const file = await noteFile(about);
-    if (file) return begin(fromFile(file), { name: nameOf(file), from: path.basename(file), ask: true, way: about.way });
+    if (file) return begin(fromFile(file), { ...ofFile(file), ask: true, way: about.way });
     return told(`I found no notes called “${about.name}”. ${PAGE_FIRST}`);
   }
   const opening = () => `${quiz.now.name}, ${many(quiz.left, 'card')}.`;
@@ -197,7 +222,7 @@ module.exports = (ctx) => {
       case 'drop': return async () => (exam.drop(), told('Okay, the exam is off. Nothing of it counts.'));
       case 'help': return async () => told('No help in an exam. We go through all of it at the end.');
     }
-    if (!exam.chooses(text, spoken) && (/choice|truefalse/.test(exam.item.way) || forOthers(text))) return null;
+    if (!exam.chooses(text, spoken) && (/choice|truefalse/.test(exam.item.way) || aside(text) || forOthers(text))) return null;
     return async () => {
       exam.reply(text, { spoken });
       return i + 1 < items.length ? step(i + 1) : told(lastOne());
@@ -245,25 +270,31 @@ module.exports = (ctx) => {
   }
   /** The card they speak of: the one before, or the one whose back they see. */
   const spokenOf = () => (quiz.now?.flipped || !quiz.now?.last ? (quiz.now?.flipped ? quiz.card : null) : decks.card(quiz.now.last.id)?.card);
+  const AGAIN = /\b(?:again|simpler|simply|differently|better|another|other|once more)\b/i;
   async function explained(text) {
     const card = spokenOf();
     if (!card || /\bnotes?\b|\bfrom\b|\bsay\b/i.test(text) || (!card.why && !settings.key())) return quiz.explain();
     const { now } = quiz;
     now.at = Date.now();
-    const why = await whyOf(card.id).then(toldWhy, () => '');
+    const why = await whyOf(card.id, { again: !!card.why && AGAIN.test(text) }).then(toldWhy, () => '');
     if (quiz.now !== now) return why;
     now.at = Date.now();
     return why ? `${why}\n${now.flipped ? 'Did you know it?' : quiz.line}` : quiz.explain();
   }
   /** All of it with drawings, on the board. */
-  const toBoard = (card) => void setTimeout(() => talk.submit(forBoard(card)));
+  const toBoard = (card) => void setTimeout(() => onBoard(ctx, 'Explain this study card on the board, with drawings', 'card', forBoard(card)));
 
+  /** On with the cards of a deck that something came in between of. */
+  function theRest(name) {
+    const deck = name ? decks.named(name) : decks.decks.find((d) => d.rest);
+    return deck?.rest && making?.deck !== deck ? begin(restOf(deck), { name: deck.name, from: `the rest of your notes for ${deck.name}`, into: deck }) : null;
+  }
   async function makeCards(about) {
-    if (about.topic) return begin(onTopic(about.topic, about.most), { topic: about.topic });
+    if (about.topic) return begin(onTopic(about.topic, about.most), { topic: about.topic, most: about.most });
     if (about.here) return begun(await copied(about));
     if (HELD.test(about.name)) return told(`Which notes? Tell me the name of the document. Or: ${PAGE_FIRST.charAt(0).toLowerCase()}${PAGE_FIRST.slice(1)}`);
     const file = await noteFile(about);
-    return file ? begin(fromFile(file), { name: nameOf(file), from: path.basename(file) }) : told(`I found no notes called “${about.name}”. ${PAGE_FIRST}`);
+    return file ? begin(fromFile(file), ofFile(file)) : told(`I found no notes called “${about.name}”. ${PAGE_FIRST}`);
   }
 
   function setExam({ name, day }) {
@@ -291,6 +322,8 @@ module.exports = (ctx) => {
   }
 
   async function follow(act, text = '') {
+    // On a card they have not answered yet, not understanding it calls for a nudge.
+    if (act === 'lost') return spokenOf() && quiz.now.last?.mark !== 'right' ? explained('again') : quiz.hint();
     if (act === 'explain') return explained(text);
     if (act === 'board') {
       const card = spokenOf();
@@ -301,31 +334,50 @@ module.exports = (ctx) => {
     if (act === 'blank' && !quiz.now.flipped && quiz.posed?.way === 'flip' && !/know|idea|clue|remember|forg/i.test(text)) return quiz.flip(); // "show me the answer"
     return act === 'hard' || act === 'easy' ? quiz.only(act) : quiz[act]();
   }
+  /** What it means for the quiz. A few of these words may be the very answer: "deeper", "slower", "go on". */
+  function steers(text, spoken) {
+    const act = during(text) || (/^\W*slower\W*$/i.test(text) ? 'repeat' : '');
+    return ['repeat', 'explain', 'skip'].includes(act) && !quiz.now.unsure && !quiz.now.flipped && quiz.reads(text, spoken) === 'right' ? '' : act;
+  }
   const SETTLES = /^(?:yes|yeah|yep|yup|no|nope|not yet|almost|nearly|i did|i didn['’]?t|right|wrong|not really|kind of|half|(?:i )?(?:knew|know|had|got) (?:it|that|this)|(?:i )?(?:forgot|missed))\b/i;
   const does = (run, care = 'soon') => ({ care, run: () => run().catch((e) => told(e.message)) });
+  /** What they did not know in the round or the exam that is just over. */
+  function missedLately(now = Date.now()) {
+    const last = Math.max(quiz.going ? 0 : quiz.result?.at || 0, exam.going ? 0 : exam.result()?.at || 0);
+    if (!last || now - last > LATELY_MS) return null;
+    const r = exam.result(), ours = r?.at !== last, of = ours ? quiz.result.missed : r.missed, list = of.map((id) => decks.card(id)?.card).filter(Boolean);
+    if (ours && !quiz.result.done) return null; // nothing was answered in it
+    if (of.length && !list.length) return { at: last, text: `You missed ${of.length}, but ${of.length === 1 ? 'that card is' : 'those cards are'} no longer there.` };
+    return { at: last, text: list.length ? `You missed ${list.length}. ${list.slice(0, 3).map((c) => `${end(c.q)} ${end(cap(c.a))}`).join('\n')}${list.length > 3 ? '\nThe others are on the page.' : ''}` : 'Nothing. You had all of them.' };
+  }
   const skill = {
     order: 9, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
-    match(text, { wasAsked = false, spoken = false } = {}) {
+    match(text, about = {}) {
+      const { wasAsked = false, spoken = false } = about;
       if (wasAsked) return null;
-      const said = understand(text, local);
-      if (exam.going && !quiz.going && Date.now() - exam.now.at < IDLE_MS) {
+      const said = understand(text, local), others = (exam.going || quiz.going || pairs.going) && turn.later('study', text, about);
+      if (missed(text) && !quiz.going && !exam.going) {
+        const over = missedLately();
+        return over && !turn.later('studied', text, about) ? does(async () => told(over.text)) : null;
+      }
+      if (exam.going && !quiz.going && !others && Date.now() - exam.now.at < IDLE_MS) {
         const run = inExam(text, spoken);
         if (run) return does(run, 'certain');
       }
-      const pair = pairs.going && pairIn(text);
+      const pair = pairs.going && !others && pairIn(text);
       if (pair) return does(async () => {
         const { ok, over } = pairs.match(pair.q, pair.a);
         return told(over ? pairsOver() : ok ? 'Right.' : 'Not those two.');
       });
       const another = said && (said.act !== 'quiz' || said.sure) && !during(text) && !(said.way && (!said.name || quiz.now?.list.some((d) => d === decks.named(said.name)))); // "quiz me on history", in the middle of biology
-      if (quiz.going && !another && Date.now() - quiz.now.at < IDLE_MS) {
+      if (quiz.going && !another && !others && Date.now() - quiz.now.at < IDLE_MS) {
         if (quiz.now.held) return forOthers(text) && !during(text) ? null : does(async () => { // the page still shows the one before
           quiz.now.held = false;
           const act = during(text);
           return told(act && act !== 'skip' ? act === 'stop' ? quiz.finish() : await follow(act, text) : quiz.line);
         });
         if (quiz.chooses(text, spoken) && !quiz.now.asking) return does(async () => told(await quiz.answer(text, { spoken })), 'certain'); // "the last one" is one of the answers here
-        const act = during(text), way = !act && wayIn(text);
+        const act = steers(text, spoken), way = !act && wayIn(text);
         if (way) return does(async () => way.way === 'pairs' ? startQuiz({ way: 'pairs' }) : told(quiz.switch(way.way)));
         const topic = !act && !quiz.now.asking && !quiz.now.unsure && quiz.reads(text, spoken) !== 'right' && topicIn(text);
         if (topic && quiz.now.list.some((d) => d.cards.some((c) => near(c.topic, topic)))) return does(async () => told(quiz.only(topic)));
@@ -335,7 +387,7 @@ module.exports = (ctx) => {
         const open = quiz.now.unsure || quiz.now.flipped;
         if (act && !(open && act === 'mine')) return does(async () => told(await follow(act, text)));
         if (open && SETTLES.test(text.trim())) return does(async () => told(quiz.settle(text.replace(/’/g, "'"))));
-        if (!text.trim() || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
+        if (!text.trim() || aside(text) || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
         return does(async () => {
           const reply = await quiz.answer(text, { spoken });
           return reply === null ? null : reply ? told(reply) : true; // null: it was no answer at all, so somebody else has it
@@ -355,12 +407,16 @@ module.exports = (ctx) => {
         case 'plan': return decks.decks.length && (said.name ? decks.named(said.name) : said.sure) ? does(async () => plans(said)) : null;
         case 'exam': return decks.named(said.name) ? does(async () => setExam(said)) : null;
         case 'make': return does(async () => makeCards(said));
+        case 'rest': return decks.decks.some((d) => d.rest) ? does(async () => theRest(said.name)) : null;
         default: if (said.way === 'type' && !said.name && /^typ/i.test(text.trim())) return null; // "type it" is for the program in front
           return said.way && !said.held ? does(async () => startQuiz(said)) : !said.sure && !(said.name && decks.named(said.name)) ? null : said.name && !said.notes && !decks.named(said.name) ? null : does(async () => startQuiz(said));
       }
     },
   };
   talk.use(skill);
+  const turn = turnOf(agent), touched = () => (quiz.going ? quiz.now.at : exam.going ? exam.now.at : 0);
+  turn.add('study', { at: () => (Date.now() - touched() < IDLE_MS ? touched() : 0), takes: (text, about) => !(understand(text, local)?.act === 'make') && !!skill.match(text, about) });
+  turn.add('studied', { at: () => missedLately()?.at || 0, takes: missed });
   talk.on('stopped', () => {
     making?.stop.abort();
     if (quiz.going && talk.active) talk.emit('caption', { kind: 'done', text: quiz.finish(), voice: '', by: null }); // read, not heard: they want quiet
@@ -389,7 +445,7 @@ module.exports = (ctx) => {
 
   // --- the page ----------------------------------------------------------------------------------
   const shown = (d) => ({
-    id: d.id, name: d.name, source: d.source, left: d.left, exam: decks.examOf(d) === null ? null : { day: new Date(d.exam * 86400e3).toISOString().slice(0, 10), text: dayText(d.exam, decks.today), days: d.exam - decks.today },
+    id: d.id, name: d.name, source: d.source, left: making?.deck === d ? '' : d.left, rest: !!d.rest && making?.deck !== d, exam: decks.examOf(d) === null ? null : { day: new Date(d.exam * 86400e3).toISOString().slice(0, 10), text: dayText(d.exam, decks.today), days: d.exam - decks.today },
     ...decks.due(d), count: d.cards.length, seen: d.cards.filter((c) => c.due !== null).length, topics: decks.topics(d), stages: stages(d.cards), sits: mastery(d.cards, decks.today), pace: d.pace, example: d.example, general: d.cards.length > 0 && d.cards.every((c) => c.general),
   });
   /** The topics that sit worst, of all the decks, those of an exam that is near first. */
@@ -401,7 +457,7 @@ module.exports = (ctx) => {
     streak: decks.streak(), next: nextDue(), remind: settings.get('studyRemind') !== false, hasKey: !!settings.key(), trouble: decks.trouble, up: !!talk.active, minutes: minutesFor(decks.allDue().reduce((n, d) => n + d.all, 0)),
     today: decks.today, days: Array.from({ length: HEAT }, (_, i) => decks.days[decks.today - HEAT + 1 + i] || 0), history: decks.history(), weak: weakest(), tests: decks.tests.slice(0, 4).map(shownTest),
     exams: decks.decks.filter((d) => decks.examOf(d) !== null).sort((x, y) => x.exam - y.exam).slice(0, 2).map((d) => ({ deck: d.id, name: d.name, days: d.exam - decks.today, text: dayText(d.exam, decks.today), plan: shownPlan(d, 7) })),
-    making: making && { name: making.name, done: making.done, all: making.all }, undo: decks.bin.length > 0, can: { sheets: (home.pages?.() || []).includes('sheets'), guides: (home.pages?.() || []).includes('guides'), sheet: typeof parts.sheets?.from === 'function' },
+    making: making && { name: making.name, done: making.done, all: making.all }, undo: decks.bin.length > 0, can: { sheets: (home.pages?.() || []).includes('sheets'), guides: (home.pages?.() || []).includes('guides'), sheet: typeof parts.sheets?.ask === 'function' },
   });
   let telling = null;
   function changed() {
@@ -472,6 +528,8 @@ module.exports = (ctx) => {
       }
     },
     cancel: () => void making?.stop.abort(),
+    /** On with one that was interrupted. */
+    goOn: async (id) => { const deck = one(id); return (await build(restOf(deck), { into: deck, goesOn: true }))?.id || null; },
     copied: () => copied({ copied: true }).then((c) => c.text),
     start({ id, all, pick, way, topic, ids, most } = {}) {
       free();
@@ -540,9 +598,9 @@ module.exports = (ctx) => {
     shut: () => ((exam.shown = null), view()),
     /** What was missed as a worksheet, where there is somebody who makes them. */
     async sheet({ id, topics, ids } = {}) {
-      if (typeof parts.sheets?.from !== 'function') throw new Error('Worksheets are not there yet.');
-      const deck = id ? one(id) : decks.decks[0];
-      return (await parts.sheets.from({ deck, topics: Array.isArray(topics) ? topics.map(String) : [], cards: deck.cards.filter((c) => ids?.includes(c.id)) })) ?? null;
+      if (typeof parts.sheets?.ask !== 'function') throw new Error('Worksheets are not there yet.');
+      const list = id ? [one(id)] : decks.decks;
+      return parts.sheets.ask({ deck: list, topics: Array.isArray(topics) ? topics.map(String) : [], cards: list.flatMap((d) => d.cards.filter((c) => ids?.includes(c.id))) }, 'I’m making a worksheet of what you missed.').answer;
     },
 
     async why({ id, again } = {}) {
@@ -580,7 +638,7 @@ module.exports = (ctx) => {
       }
       decks.edit(deck, patch);
     },
-    remove: (id) => void decks.remove(String(id)),
+    remove: (id) => (making?.deck?.id === String(id) && making.stop.abort(), void decks.remove(String(id))),
     undo: () => void decks.undo(),
     remind: (on) => void talk.emit('prefer', { studyRemind: on === true }),
   });

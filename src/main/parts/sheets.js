@@ -13,6 +13,9 @@ const { understand, during } = require('../sheets/phrases');
 const { keyOf, TYPES } = require('../sheets/check');
 const { example } = require('../sheets/example');
 const paper = require('../sheets/paper');
+const turnOf = require('../learn/turn');
+const onBoard = require('../learn/board');
+const { missed } = require('../study/phrases');
 const { docx } = require('../sheets/word');
 
 const LONG = 20 * 60e3, SHORT = 4 * 60e3; // so long after the last work on a sheet "next question" and a mere "why?" are still about it
@@ -28,6 +31,8 @@ module.exports = (ctx) => {
   const sheets = new Sheets(path.join(app.getPath('userData'), 'sheets'), ctx.sheets), hasKey = () => !!settings.key();
   const coach = new Coach({ sheets, once, may: hasKey, now: sheets.now });
   const press = { ...paper, ...ctx.paper }; // a test gives its own, there is no printer there
+  const HALF = 'Something came in between, so it is shorter than you wanted';
+  let leaving = false;
   let making = null; // { name, kind, done, all, sheet, stop }
   let made = null; // { sheet, at }: the last one that was made
   let sight = false, asked = 0, sure = 0; // the page is open; when a question was read out; when they were told what is still empty
@@ -38,14 +43,17 @@ module.exports = (ctx) => {
   /** For what comes by itself or from the page: in the bar and aloud if he is up, else only on the page. */
   const tell = (text) => void (talk.active && text && talk.emit('caption', { kind: 'done', text: told(text).answer, voice: spoken(text), by: null }));
 
+  const NO_KEY = 'For that I need your OpenAI key. Add it in the settings.', STILL = 'I’m still making the worksheet before this one.';
+
   // --- making one -------------------------------------------------------------------------------
   /**
    * Makes a sheet. It is there with its first question, so that they can begin while the rest is written.
    * @param work ({ signal, onHead, onQuestion }) => what make() gives  @returns the sheet, or null when it was stopped
    */
   async function build(work, { name, kind = 'practice', all = 0, open = true, ...about }) {
-    if (making) throw new Error('I’m still making the worksheet before this one.');
-    if (!hasKey()) throw new Error('For that I need your OpenAI key. Add it in the settings.');
+    if (making) throw new Error(STILL);
+    if (!hasKey()) throw new Error(NO_KEY);
+    sheets.spare();
     const stop = new AbortController(), mine = (making = { name, kind, done: 0, all, sheet: null, stop });
     changed(true);
     let head = {};
@@ -56,7 +64,7 @@ module.exports = (ctx) => {
         onQuestion: (q) => {
           if (stop.signal.aborted) return;
           if (!mine.sheet) {
-            mine.sheet = sheets.add({ ...head, kind, ...about, questions: [] });
+            mine.sheet = sheets.add({ ...head, kind, ...about, questions: [], left: HALF }); // so it says what it is if it never gets any further
             if (open) coach.open(mine.sheet);
           }
           sheets.put(mine.sheet, q);
@@ -66,7 +74,7 @@ module.exports = (ctx) => {
       if (stop.signal.aborted) return leftOver(mine);
       if (!mine.sheet) throw new Error(got.why.some((w) => /notes/.test(w)) ? 'I found nothing in it that I could ask about for sure. Notes with facts, terms or examples work best.' : kind === 'theirs' ? 'I found no questions there that I could read. Open the worksheet in front, or select its questions, and ask me again.' : 'None of the questions was good enough, so I left them out. Try once more, or say it in other words.');
       const s = mine.sheet;
-      s.left = [got.cut && 'The answer broke off, so it is shorter than you wanted', got.left && kind !== 'theirs' && `I left out ${many(got.left, 'question')} whose answer I could not stand behind`, got.left && kind === 'theirs' && `${many(got.left, 'question')} I could not turn into something to work on`].filter(Boolean).join('. ');
+      s.left = [got.part && 'Your notes are too long for one worksheet, so it asks about parts from all over them', got.unread && `In the file ${got.unread}`, got.cut && 'The answer broke off, so it is shorter than you wanted', got.left && kind !== 'theirs' && `I left out ${many(got.left, 'question')} whose answer I could not stand behind`, got.left && kind === 'theirs' && `${many(got.left, 'question')} I could not turn into something to work on`].filter(Boolean).join('. ');
       made = { sheet: s, at: sheets.now() };
       sheets.changed(s);
       return s;
@@ -80,6 +88,7 @@ module.exports = (ctx) => {
   }
   /** Stopped in the middle: what they have begun with stays, a mere start goes. */
   function leftOver({ sheet }) {
+    if (leaving) return sheet; // Bob is being closed: it is there again after the start
     if (!sheet || Object.values(sheet.work).some((w) => w.tries || w.hints || w.mark) || sheet.questions.some((q) => sheet.work[q.id] && !blank(q, sheet.work[q.id].a))) return sheet && ((sheet.left = 'You stopped me here'), sheets.changed(sheet), sheet);
     if (coach.sheet === sheet) coach.leave();
     sheets.scrap(sheet);
@@ -89,21 +98,24 @@ module.exports = (ctx) => {
   /** @param v { topic, notes, name, source, kind, level, count, minutes, weak, like, avoid, age, only } */
   function create(v, from = v.notes ? 'notes' : 'topic') {
     const how = bounded(v), topic = String(v.topic || '').trim().slice(0, 400);
-    if (!topic && !v.notes) throw new Error('What should it be about?');
+    if (!topic && !v.notes && !v.file) throw new Error('What should it be about?');
     const all = how.count || USUAL[how.kind];
-    return build((o) => make(once, { ...v, ...how, topic, count: all, title: v.name || topic }, o), { name: v.name || topic, kind: how.kind, all, level: how.level, minutes: how.minutes || Math.max(5, Math.round(all * { essay: 20, problems: 5, quiz: 2.5 }[how.kind] || all * 2)), from, topic, notes: v.notes || '', source: v.source || '', help: how.kind !== 'quiz', deck: v.deck || '' });
+    const write = (o, notes) => make(once, { ...v, ...how, notes, topic, count: all, title: v.name || topic }, o);
+    // Reading a long file takes its time as well, and can be stopped like the rest.
+    const read = async (o) => {
+      const got = await source.readFile(v.file, o.signal);
+      return o.signal.aborted ? null : { ...(await write(o, got.text)), unread: got.left };
+    };
+    return build(v.file ? read : (o) => write(o, v.notes), { name: v.name || topic, kind: how.kind, all, level: how.level, minutes: how.minutes || Math.max(5, Math.round(all * { essay: 20, problems: 5, quiz: 2.5 }[how.kind] || all * 2)), from, topic, source: v.source || '', help: how.kind !== 'quiz', deck: v.deck || '' });
   }
-  const fromFile = async (file, v) => {
-    const stop = new AbortController(), got = await source.readFile(file, stop.signal);
-    return create({ ...v, notes: got.text, name: source.nameOf(file), source: path.basename(file) });
-  };
+  const fromFile = (file, v) => create({ ...v, file, name: source.nameOf(file), source: path.basename(file) }, 'notes');
   /** From study cards, or their weak topics, or first of all some of the cards, those that were missed. @param v { deck, topics, cards, count, kind, level } */
   function from({ deck, topics = [], cards: some = [], ...v }) {
     const list = deck ? [deck].flat() : parts.study?.decks.decks || [], weak = topics.length ? topics : [...new Set(some.map((c) => c.topic))];
     const cards = [...new Set([...some, ...list.flatMap((d) => d.cards.filter((c) => !weak.length || weak.includes(c.topic)))])].slice(0, 120);
     if (!cards.length) throw new Error('There are no cards to make a worksheet from.');
     const name = weak.length ? weak.slice(0, 3).join(', ') : list[0].name;
-    return create({ ...v, notes: cards.map((c) => [`${c.topic}. ${c.q} ${c.a}.`, c.from].filter(Boolean).join(' ')).join('\n'), weak, name, source: `Your cards: ${list[0].name}`, deck: list.length === 1 ? list[0].id : '' }, 'deck');
+    return create({ ...v, notes: cards.map((c) => [`${c.topic}. ${c.q} ${c.a}.`, c.from].filter(Boolean).join(' ')).join('\n'), weak, name, source: list.length === 1 ? `Your cards: ${list[0].name}` : 'Your cards', deck: list.length === 1 ? list[0].id : '' }, 'deck');
   }
   /** What the other parts of learning ask for: practice on their text ({ topic, text }), or on cards as above. The page shows it being made. */
   function practise({ topic = '', text = '', ...v }) {
@@ -111,6 +123,8 @@ module.exports = (ctx) => {
     if (hasKey()) home.open('sheets');
     return work;
   }
+  /** The same said at once, for one of the others that was asked for it. @returns what he says, also when it can't be made just now */
+  const askFor = (v, saying) => begin(() => practise(v), `${saying}${v.text || v.deck ? ` ${ONCE}` : ''}`);
   /** Another one after this. @param how 'like' | 'harder' | 'easier' | 'missed' */
   function more(sheet, how = 'like') {
     const missed = sheet.questions.filter((q) => sheet.work[q.id]?.mark && sheet.work[q.id].mark.state !== 'right');
@@ -125,7 +139,14 @@ module.exports = (ctx) => {
   /** Tells at once that it is being done, and what came of it when it is there. */
   function begin(work, saying, { key = false, theirs = false } = {}) {
     const { epoch } = talk;
-    const doing = Promise.resolve().then(work);
+    if (!theirs && !hasKey()) return told(NO_KEY);
+    if (!theirs && making) return told(STILL);
+    let doing = null;
+    try {
+      doing = Promise.resolve(work());
+    } catch (e) {
+      return told(e.message);
+    }
     if (hasKey()) home.open('sheets');
     doing.then((s) => {
       if (!s) return;
@@ -134,13 +155,13 @@ module.exports = (ctx) => {
     }, (e) => tell(e.message));
     return told(saying);
   }
-  const wanted = (v) => `${v.count ? many(v.count, v.kind === 'problems' ? 'problem' : 'question') : { quiz: 'a test', problems: 'a problem set', essay: 'essay questions', worksheet: 'a worksheet' }[v.kind] || 'practice'}`;
+  const wanted = (v) => `${v.count > MOST ? `${MOST} questions, the most I put on one sheet,` : v.count ? many(v.count, v.kind === 'problems' ? 'problem' : 'question') : { quiz: 'a test', problems: 'a problem set', essay: 'essay questions', worksheet: 'a worksheet' }[v.kind] || 'practice'}`;
   const ONCE = 'For that the text goes to OpenAI once.';
 
   async function makeOne(v) {
     if (!hasKey()) return home.open('sheets'), told('For new worksheets I need your OpenAI key. Until then there is one to try on the page.');
     if (making) return told('I’m still making the worksheet before this one.');
-    const { act, key, here: near, copied, notes, name, sure: named, weak, ...how } = v;
+    const { act, key, here: near, that, copied, notes, name, sure: named, weak, ...how } = v;
     if (weak) {
       const { decks } = parts.study || {}, deck = name && decks?.named(name), list = deck ? [deck] : decks?.decks || [];
       const topics = list.flatMap((d) => decks.topics(d).filter((t) => t.weak).map((t) => t.topic));
@@ -149,7 +170,7 @@ module.exports = (ctx) => {
       return begin(() => from({ deck: list, topics: [...new Set(topics)], ...how }), `I’m making ${wanted(how)} on ${[...new Set(topics)].slice(0, 3).join(', ')}. ${ONCE}`, { key });
     }
     if (near) {
-      const got = await source.copied({ copied });
+      const got = await source.copied({ copied, that });
       return begin(() => create({ ...how, notes: got.text, name: got.name, source: cap(got.from) }), `I’m making ${wanted(how)} from ${got.from}. ${ONCE}`, { key });
     }
     if (notes) {
@@ -159,7 +180,7 @@ module.exports = (ctx) => {
       return told(`I found no “${name}” among your documents. Open the text and say “make a worksheet from what I selected”, or tell me its topic.`);
     }
     if (!how.topic) return home.open('sheets'), told('What should it be about? Say for example “a worksheet on fractions, easy”, or choose it on the page.');
-    return begin(() => create(how), `I’m making ${wanted(how)} on ${how.topic.replace(/^\w+: /, '')}. The first questions are there in a moment.`, { key });
+    return begin(() => create(how), `I’m making ${wanted(how)} on ${how.topic.replace(/^\w+: /, '')}. The first questions are there in a moment.${how.word ? ' When it is ready, say “save it as Word”.' : ''}`, { key });
   }
 
   /** The worksheet they have in front of them: selected, in a document, or on the screen. */
@@ -207,7 +228,7 @@ module.exports = (ctx) => {
     const w = coach.work(q);
     if (coach.quiet()) return coach.hush(q);
     w.seen = true;
-    talk.submit(`Explain on the board, step by step, how to solve this question from my worksheet, so that I understand it: ${plain(q.q).replace(/_{3,}/g, '…').slice(0, 700)}${q.choices ? ` (${q.choices.map(plain).join('; ')})` : ''}`);
+    onBoard(ctx, 'Explain on the board, step by step, how to solve this question from my worksheet, so that I understand it', 'question', `${plain(q.q).replace(/_{3,}/g, '…').slice(0, 700)}${q.choices ? ` (${q.choices.map(plain).join('; ')})` : ''}`);
     return null;
   }
   /** @returns { text } or null */
@@ -234,7 +255,8 @@ module.exports = (ctx) => {
       }
       case 'paper': return home.open('sheets'), home.tell('sheets', { show: 'paper' }), { text: 'Here is the whole sheet.' };
       case 'stop': return coach.leave(), { text: 'Okay. Your answers are saved, and we can go on whenever you like.' };
-      case 'mine': return coach.claim('', 'yes');
+      case 'mine': return blank(coach.q, coach.work().a) ? { text: 'There is no answer yet that could count. Say it or write it first.' } : coach.claim('', 'yes');
+      case 'asks': return coach.ask(cap(words));
       case 'helpon': return coach.help(true), { text: 'Okay, I help from now on.' };
       case 'harder': return coach.similar('', { harder: true });
       case 'similar': return coach.similar();
@@ -261,16 +283,23 @@ module.exports = (ctx) => {
   const run = (fn, care = 'soon') => ({ care, run: () => Promise.resolve().then(fn).then((r) => (r?.answer !== undefined ? r : r?.text ? told(r.text) : true), (e) => told(e.message)) });
   function follow(text) {
     const s = coach.sheet, idle = s ? sheets.now() - coach.now.at : Infinity, near = seen() || idle < SHORT;
-    if (!s || !s.questions.length || parts.study?.quiz.going || (!near && idle > LONG)) return null;
+    if (!s || !s.questions.length || (!near && idle > LONG)) return null;
     const d = during(text, { sight: seen() });
     if (d && (near || !LOOSE.has(d.act))) {
       if (d.act === 'try' && !answers(d.words)) return null;
       if (d.act === 'hint' && coach.now.asking) return run(() => ({ text: 'One moment.' }));
-      return run(() => does(d.act, d), d.act === 'stop' ? 'now' : 'soon');
+      return run(() => does(d.act, { words: text, ...d }), d.act === 'stop' ? 'now' : 'soon');
     }
     // A bare answer, right after the question was read or while they look at it: only one that is right, or a letter.
     if (!d && (sheets.now() - asked < READ_MS || seen()) && text.trim().split(/\s+/).length < 8 && answers(text.trim().replace(/[.!?]+$/, ''), { bare: true })) return run(() => coach.tried(text), 'certain');
     return null;
+  }
+  /** What is wrong on the sheet so far. An empty question is not wrong. */
+  function wrongOnes() {
+    const s = coach.sheet, list = s.questions.flatMap((q, i) => (['wrong', 'almost'].includes(s.work[q.id]?.mark?.state) ? [{ q, no: q.number || i + 1 }] : [])), looked = s.questions.some((q) => s.work[q.id]?.mark);
+    if (!looked) return 'I haven’t looked at your answers yet. Say “hand it in”, and I mark all of it.';
+    if (!list.length) return 'Nothing so far. Everything I have looked at is right.';
+    return `${list.length === 1 ? `Question ${list[0].no}` : `${many(list.length, 'question')}: ${list.map((x) => x.no).join(', ')}`}. ${s.done ? 'What is right stands beside each of them.' : `Say “go to question ${list[0].no}” to try again.`}`;
   }
   const nearest = () => (coach.sheet && (seen() || sheets.now() - coach.now.at < LONG) ? coach.sheet : made && sheets.now() - made.at < FRESH_MS && sheets.get(made.sheet.id) ? made.sheet : null);
 
@@ -306,10 +335,12 @@ module.exports = (ctx) => {
   }
   const skill = {
     order: 8.9, // before the study coach, to whom "practice …" is a verb; but while he asks his cards, "next" and "hint" are his
-    match(text, { wasAsked = false } = {}) {
-      if (wasAsked) return null;
+    match(text, about = {}) {
+      if (about.wasAsked) return null;
       const said = understand(text);
-      if (!said || (said.bare && (!nearest() || parts.study?.quiz.going))) return follow(text);
+      if ((!said || said.bare) && turn.later('sheet', text, about)) return null;
+      if (coach.sheet && missed(text) && (seen() || sheets.now() - coach.now.at < LONG)) return run(() => ({ text: wrongOnes() }));
+      if (!said || (said.bare && !nearest())) return follow(text);
       if (said.bare && said.act === 'more') { // "a similar one" is a question while one works on a sheet
         const one = follow(text);
         if (one) return one;
@@ -346,6 +377,8 @@ module.exports = (ctx) => {
     },
   };
   talk.use(skill);
+  const turn = turnOf(agent);
+  turn.add('sheet', { at: () => (coach.sheet ? coach.now.at : 0), takes: (text) => missed(text) || !!follow(text) || (understand(text)?.bare && !!nearest()) });
   talk.on('stopped', () => {
     making?.stop.abort();
     coach.stop();
@@ -370,7 +403,7 @@ module.exports = (ctx) => {
   function opened() {
     const s = coach.sheet;
     if (!s) return null;
-    return { id: s.id, title: s.title, subject: s.subject, kind: s.kind, kindName: KINDS[s.kind], intro: s.intro, minutes: s.minutes, spent: s.spent, at: s.at, help: s.help, done: !!s.done, left: s.left, source: s.source, texts: s.texts, hue: looks(s).hue, scores: s.scores, sum: s.done ? sheets.sum(s) : null, open: s.done ? coach.left() : 0, more: s.questions.length < MOST_QUESTIONS, cards: s.done ? cardsOf(s).length : 0, asking: coach.now.asking && { what: coach.now.asking.what, id: coach.now.asking.id }, questions: s.questions.map((q) => forPage(q, s)) };
+    return { id: s.id, title: s.title, subject: s.subject, kind: s.kind, kindName: KINDS[s.kind], intro: s.intro, minutes: s.minutes, spent: s.spent, at: s.at, help: s.help, done: !!s.done, left: making?.sheet === s ? '' : s.left, source: s.source, texts: s.texts, hue: looks(s).hue, scores: s.scores, sum: s.done ? sheets.sum(s) : null, open: s.done ? coach.left() : 0, more: s.questions.length < MOST_QUESTIONS, cards: s.done ? cardsOf(s).length : 0, asking: coach.now.asking && { what: coach.now.asking.what, id: coach.now.asking.id }, questions: s.questions.map((q) => forPage(q, s)) };
   }
   const view = () => ({
     sheets: sheets.all.map(short), open: opened(), hasKey: hasKey(), trouble: sheets.trouble, undo: sheets.bin.length > 0, making: making && { name: making.name, kind: making.kind, done: making.done, all: making.all, id: making.sheet?.id || '' },
@@ -507,9 +540,10 @@ module.exports = (ctx) => {
 
   onQuit?.(() => {
     clearTimeout(telling);
+    leaving = true;
     making?.stop.abort();
     if (coach.sheet) coach.touch(), sheets.dirty.add(coach.sheet);
     sheets.close();
   });
-  return { sheets, coach, skill, view, from: practise, more, clipboard, get making() { return making; } };
+  return { sheets, coach, skill, view, from: practise, ask: askFor, more, clipboard, get making() { return making; } };
 };

@@ -52,7 +52,7 @@ function cardsOf(story) {
     const key = tidy(a).toLowerCase();
     if (!key || key.length > 260 || had.has(key) || had.has(q.toLowerCase())) return;
     had.add(key).add(q.toLowerCase());
-    out.push({ q, a: cap(tidy(a)), topic, from: topic, ...more });
+    out.push({ q, a: cap(tidy(a)), topic, from: topic, general: true, ...more });
   };
   for (const t of termsOf(story)) add(`What does “${t.of}” mean?`, t.text);
   for (const a of asksOf(story)) add(a.q, a.answer, a.why ? { from: a.why } : {});

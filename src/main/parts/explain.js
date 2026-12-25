@@ -12,6 +12,7 @@ const { briefOf, besideOf } = require('../explain/plans');
 const { pointsOf, asksOf, termsOf, cardsOf, textOf } = require('../explain/ending');
 const { optionIn, markOpen, LETTERS } = require('../explain/ask');
 const { isQuestion } = require('../quick');
+const turnOf = require('../learn/turn');
 
 const BYTES_PER_MS = 48;
 const LETTER_MS = 58, SHORTEST = 2600; // for reading what is not spoken
@@ -299,6 +300,7 @@ module.exports = (ctx) => {
 
   function act(name, i) {
     if (!tour) return false;
+    if (tour.over) tour.heardAt = Date.now();
     if (name === 'pause') return pause();
     if (name === 'play') return play();
     if (name === 'again') return go(tour.over ? 0 : tour.i);
@@ -402,7 +404,7 @@ module.exports = (ctx) => {
     return {
       points: pointsOf(story), n: check.list.length, k: check.k, right: check.got.filter((g) => g?.state === 'right').length,
       ask: a ? { q: a.q, options: a.options } : null, got: got && { ...got, right: a.right, answer: a.answer, why: a.why },
-      can: { quiz: canQuiz(), guide: !!ctx.parts['study-guides']?.from, practise: !!ctx.parts.sheets?.from },
+      can: { quiz: canQuiz(), guide: !!ctx.parts['study-guides']?.from, practise: !!ctx.parts.sheets?.ask },
     };
   }
   const canQuiz = () => !!ctx.parts.study?.decks && cardsOf(tour.story).length > 2;
@@ -420,6 +422,7 @@ module.exports = (ctx) => {
       state = chosen === a.right ? 'right' : 'wrong';
     } else if (typeof said !== 'string' || !said.trim()) return null;
     else state = markOpen(a, said);
+    tour.heardAt = Date.now();
     check.got[check.k] = { state, chosen, said: typeof said === 'string' ? said.trim().slice(0, 200) : '' };
     tell();
     return words(a, state);
@@ -465,13 +468,15 @@ module.exports = (ctx) => {
   }
   /** Something to keep of it, where the part for that is there. @returns what he says */
   async function keep(what) {
-    const { story } = tour, title = story.title || 'Explanation';
+    const { story } = tour, title = story.title || 'Explanation', { study, sheets, 'study-guides': guides } = ctx.parts;
     pause();
     const told = (text) => (talk.emit('caption', { kind: 'done', text }), text);
     try {
-      if (what === 'guide') return told((await ctx.parts['study-guides'].from({ title, text: textOf(story), source: story.source() }))?.answer || `“${title}” is among your study guides.`);
-      if (what === 'practise') return told((await ctx.parts.sheets.from({ topic: title, text: textOf(story) }))?.answer || `I made you something to practise on “${title}”.`);
-      const { decks, quiz } = ctx.parts.study, cards = cardsOf(story), name = title.slice(0, 80);
+      // Both take a while: they say so at once, and tell themselves when it is there.
+      if (what === 'guide') return told((await guides.from({ title, text: textOf(story) }))?.answer || `“${title}” is among your study guides.`);
+      if (what === 'practise') return told(sheets.ask({ topic: title, text: textOf(story) }, `I’m making a worksheet on “${title}”. The first questions are there in a moment.`).answer);
+      if (study.exam?.going) throw new Error('An exam is going on. Hand it in first, or leave it.');
+      const { decks, quiz } = study, cards = cardsOf(story), name = title.slice(0, 80);
       const had = decks.named?.(name), deck = had?.name === name ? had : null, known = new Set(deck?.cards.map((c) => c.q)), fresh = cards.filter((c) => !known.has(c.q));
       if (deck && fresh.length) decks.extend(deck, fresh);
       const q = quiz.start([deck || decks.add({ name, source: 'An explanation', left: '', cards })], { all: true });
@@ -479,7 +484,7 @@ module.exports = (ctx) => {
       return told(`${cards.length} cards on “${title}”, which come back when it’s time. The first one:\n${q}`);
     } catch (e) {
       console.error('After an explanation:', e.message);
-      return told(e.spoken ? e.message : 'That didn’t work just now. The explanation is still here.');
+      return told(e.spoken || (e.name === 'Error' && !e.code) ? e.message : 'That didn’t work just now. The explanation is still here.'); // what the others say is for them to read
     }
   }
 
@@ -529,6 +534,7 @@ module.exports = (ctx) => {
 
   // ------------------------------------------------------------------ what they say ---
   const about = () => there() && tour.i >= 0;
+  const latest = turnOf(agent);
   /** Is it still what they talk about, or has he told them something else meanwhile? */
   const itsTurn = () => {
     const told = more.lastTold();
@@ -553,13 +559,13 @@ module.exports = (ctx) => {
     [/^(?:save|keep|turn|make) (?:(?:this|that|it|the explanation) )?(?:as |into )?(?:me )?an? study guide(?: (?:of|from|out of|on|about) (?:this|that|it))?$/, 'guide'],
     [/^(?:practi[sc]e(?: (?:this|that|it))?|(?:let me|i want to) practi[sc]e(?: (?:this|that|it))?|(?:give|make) me (?:some |a few )?(?:practi[sc]e (?:problems|questions|tasks)|exercises|(?:a )?worksheet)(?: (?:on|about|for|of) (?:this|that|it))?|(?:make )?an? worksheet (?:on|about|of|from) (?:this|that|it))$/, 'practise'],
   ];
-  talk.use?.({
+  const keeps = {
     order: 8.4, // before the cards, for which "quiz me on this" is about what is marked or in front
     match(text, { running } = {}) {
-      if (running || !about() || !itsTurn() || ctx.parts.study?.quiz?.going) return null;
+      if ((running && tour?.writing) || !about() || !itsTurn()) return null;
       const what = KEEPS.find(([re]) => re.test(plain(text)))?.[1];
-      if (!what) return null;
-      if (what === 'quiz' ? canQuiz() : what === 'guide' ? ctx.parts['study-guides']?.from : ctx.parts.sheets?.from) return { care: 'soon', run: async () => (await keep(what), true) };
+      if (!what || latest.later('explain', text)) return null;
+      if (what === 'quiz' ? canQuiz() : what === 'guide' ? ctx.parts['study-guides']?.from : ctx.parts.sheets?.ask) return { care: 'soon', run: async () => (await keep(what), true) };
       if (what !== 'quiz') return null;
       // Too little for cards: its own questions then.
       return tour.writing || !asksOf(tour.story).length ? null : says(() => {
@@ -571,8 +577,19 @@ module.exports = (ctx) => {
         return tour.check.list[0].q;
       });
     },
-  });
-  talk.use?.({
+  };
+  talk.use?.(keeps);
+  let wondering = false; // whoever is asked whether he knows a sentence asks the explanation as well
+  const knownElsewhere = (text) => {
+    if (wondering) return true;
+    wondering = true;
+    try {
+      return !!talk.knows?.(text);
+    } finally {
+      wondering = false;
+    }
+  };
+  const steers = {
     order: 15, // before the jobs, for which "again" and "go on" mean something else
     match(text, { running } = {}) {
       if (!there()) return null;
@@ -584,7 +601,8 @@ module.exports = (ctx) => {
       if (!about() || !itsTurn()) return null;
       const word = wordOf(text);
       if (word) return says(`${word.of.charAt(0).toUpperCase()}${word.of.slice(1)}: ${word.text.replace(/([^.!?…])$/, '$1.')}`);
-      const got = tour.over && tour.check?.got[tour.check.k], open = waits();
+      const lately = Date.now() - (tour.heardAt || 0) < 10 * 60e3; // later on a "B" is about something else
+      const got = tour.over && lately && tour.check?.got[tour.check.k], open = lately ? waits() : null;
       if (['unsure', 'almost'].includes(got?.state)) {
         const mine = /^(?:(?:i (?:had|got) (?:it|that)|that's what i (?:said|meant)|(?:count (?:it|that) (?:as )?)?(?:right|correct)|yes i had it)|(no|not (?:yet|really|quite)|i didn't|wrong|count (?:it|that) (?:as )?wrong))$/.exec(plain(text) || String(text).toLowerCase().trim());
         if (mine) return says(() => judged(!mine[1]));
@@ -596,13 +614,17 @@ module.exports = (ctx) => {
       if (wish && (wish.i === undefined || tour.story.scenes[wish.i])) return { care: 'soon', run: async () => (deepen(wish.i === undefined ? recentPart() : '', wish.i ?? (tour.over && !recentPart() ? -1 : tour.i), { kind: wish.kind === 'on' && !tour.over ? 'deeper' : wish.kind, about: wish.about, said: text }), true) };
       if (if_ && !running && ofThis(if_)) return { care: 'soon', run: async () => (deepen('', tour.over ? -1 : tour.i, { kind: 'whatif', about: if_, said: text }), true) };
       // In their own words, when a question is open that asks for it, and nobody else knows what to do with it.
-      if (open && !open.options.length && !running && !/\?\s*$/.test(text) && text.length < 200 && !talk.knows?.(text) && !isQuestion(text)) {
+      if (open && !open.options.length && !running && !/\?\s*$/.test(text) && text.length < 200 && !HELP.test(plain(text)) && !knownElsewhere(text) && !isQuestion(text)) {
         const state = markOpen(open, text), theirs = Date.now() - (tour.heardAt || 0) < 90e3;
         if (state !== 'unsure' || (theirs && !COMMAND.test(plain(text)))) return says(() => answer(text));
       }
       return null;
     },
-  });
+  };
+  talk.use?.(steers);
+  // While it is being told, nothing is nearer to them.
+  latest.add('explain', { at: () => (!about() ? 0 : tour.playing ? Infinity : Math.max(tour.heardAt || 0, tour.pausedAt || 0)), takes: (text, o) => !!(keeps.match(text, o) || steers.match(text, o)) });
+  const HELP = /^(?:(?:give me |i need )?(?:an?(?:other)? |some |the )?(?:little )?(?:hint|clue|help)|help me)$/;
   const COMMAND = /^(?:open|close|play|stop|start|show|send|write|type|search|find|look|go|make|create|set|turn|call|remind|add|delete|move|copy|paste|click|press|scroll|put|take|save|read|tell|give|check|mute|remove|rename|print|book|buy|order)\b/;
   /** The part they have just asked about, which "tell me more" means then. */
   function recentPart() {
@@ -632,6 +654,9 @@ module.exports = (ctx) => {
     begin, add, finish, act,
     writing: () => !!tour?.writing,
     now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
+    /** Something else for the board: the wish as they see it, and what it is about for the one who draws. */
+    about: (text, brief) => more.send(text, brief),
+    lastTold: () => more.lastTold(),
     /** From the shelf: plays it again. */
     reopen(source) {
       const [head, ...lines] = String(source).split('\n');

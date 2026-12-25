@@ -4,6 +4,7 @@
 // of a reply is broken or cut off costs only itself. Every part goes through check.js. Also here: a part told in another way
 // (simpler, deeper, ...) and mnemonics.
 const { blot } = require('../memory/secrets');
+const { parted } = require('../learn/words');
 const { shaped, grounded, Notes, clean, paragraphs, drawing, formula, flat, list, initials } = require('./check');
 
 const PIECE = 14000, PIECES = 6, SHORTEST = 160; // letters, pieces, letters
@@ -45,7 +46,7 @@ function cut(text, { piece = PIECE, pieces: most = PIECES } = {}) {
   while (at < t.length && pieces.length < most) {
     let to = Math.min(t.length, at + size);
     if (to < t.length) {
-      const near = t.slice(at + size * 0.6, to), end = Math.max(near.lastIndexOf('\n\n'), near.lastIndexOf('. '), near.lastIndexOf('\n'));
+      const near = t.slice(at + size * 0.6, to), end = Math.max(near.lastIndexOf('\n\n'), near.lastIndexOf('. '), near.lastIndexOf('。'), near.lastIndexOf('\n'));
       if (end > 0) to = Math.floor(at + size * 0.6) + end + 1;
     }
     pieces.push(t.slice(at, to).trim());
@@ -109,7 +110,7 @@ function read(text) {
  */
 async function write(once, { kind, text, had = [], from = 0, draws, onHead = () => {}, onPart = () => {}, onPiece = () => {}, signal }) {
   const topic = kind === 'topic', { pieces, used, all } = topic ? { pieces: [clean(text, 400)], used: 1, all: 1 } : cut(blot(String(text || '')));
-  if (!topic && all < SHORTEST) throw new Error('That is too little for a study guide. A page or two of notes will do, or give me a topic.');
+  if (!topic && parted(pieces.join('\n')).length < SHORTEST) throw new Error('That is too little for a study guide. A page or two of notes will do, or give me a topic.');
   const titles = had.map((p) => p.title);
   for (let i = from; i < pieces.length; i++) {
     onPiece(i, pieces.length);
