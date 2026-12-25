@@ -381,7 +381,8 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   // All with as many decimals as it takes to tell none "0%", and "100%" only the whole.
   const least = Math.max(0, ...(d.percent ? d.digits : [])), honest = (n) => rows.every((r) => Number(share(r.value).toFixed(n)) > 0 && (rows.length === 1 || Number(share(r.value).toFixed(n)) < 100));
   const colour = (r, i) => (r.color === 'grey' ? t.grey : t.colour(r.color ?? i));
-  const already = (d.percent && Math.abs(total - 100) < 1.5) || (d.bare && total === 100), at = (a, r) => `${n1(Math.sin(a) * r)} ${n1(-Math.cos(a) * r)}`;
+  // Shares written as parts of one (0.4 and 0.6) are a whole as well: "1.0 Total" would tell nothing.
+  const already = (d.percent && Math.abs(total - 100) < 1.5) || (d.bare && (total === 100 || (rows.length > 1 && Math.abs(total - 1) < 1e-9))), at = (a, r) => `${n1(Math.sin(a) * r)} ${n1(-Math.cos(a) * r)}`;
   // A digit more where that makes the shares add up to the whole: 12.5, 12.5 and 75 are not "13%, 13%, 75%".
   const even = [0, 1, 2].find((n) => honest(n) && Math.abs(rows.reduce((a, r) => a + Number(share(r.value).toFixed(n)), 0) - 100) < 1e-6);
   const digits = Math.max(Math.min(2, least), even ?? [0, 1, 2].find(honest) ?? 2), pct = (v) => (already && d.percent && d.samples.includes(v) ? d.show(v) : `${share(v).toFixed(digits)}%`);
@@ -417,6 +418,9 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   if (h > R * 2) scene.items.filter((it) => /^(?:s:|total)/.test(it.id)).forEach((it) => (it.y += h / 2 - R));
   return { ...d.about, title: head.title, w: x + 22 + wide + 20 + numbers, h: Math.max(R * 2, h) };
 }
+
+// A written hyphen before a number is said with the real minus, as the bars do.
+const minus = (v) => String(v ?? '').replace(/(^|\s)[-–]\s?(?=\D{0,3}\d)/g, '$1−');
 
 /** The straight line that lies closest to all points, or null where they show none: too few of them, or no clear lean. */
 function trendOf(xs, ys) {
@@ -495,7 +499,8 @@ function progress(scene, lines, head, problems, { width = 0, small = false } = {
       continue;
     }
     const share = a.value / b.value, whole = (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    all.push({ ...it, share, say: m ? `${m[1].trim()} of ${m[2].trim()}` : aim ? `${a.before}${whole(a.value)} of ${a.before}${whole(b.value)}` : `${Math.round(share * 100)}%` });
+    // The minus of the bars, not a hyphen.
+    all.push({ ...it, share, say: minus(m ? `${m[1].trim()} of ${m[2].trim()}` : aim ? `${a.before}${whole(a.value)} of ${a.before}${whole(b.value)}` : `${Math.round(share * 100)}%`) });
   }
   if (!all.length) throw new Error('progress needs lines such as "| Swimming: 60%" or "| Books: 7 of 12"');
   if (all.length > 14) all.length = 14;
@@ -559,7 +564,7 @@ function tiles(scene, all, { width, cols, plain = false, gap = 14 }) {
       if (f.icon) els.push(...badge(scene, f.icon, 38, at + 20, 42, hue));
       at += icons;
     }
-    els.push(text(f.value, 18, at + size * 0.55, size, { a: 'start', b: 720, fill: t.ink }));
+    els.push(text(minus(f.value), 18, at + size * 0.55, size, { a: 'start', b: 720, fill: t.ink }));
     at += size * 1.15 + 6;
     els.push(...words(q.label, 18, at + q.label.h / 2, { a: 'start', fill: t.soft }));
     at += labels + 6;

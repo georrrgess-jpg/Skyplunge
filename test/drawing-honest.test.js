@@ -288,3 +288,25 @@ test('an axis over the months of a year counts in whole steps, not in "2.5" and 
   assert.ok(!texts.some((x) => /^\d+\.5$/.test(x)), texts.join(' | '));
   for (const x of ['0', '5', '10', '15']) assert.ok(texts.includes(x), `${x} in ${texts.join(' | ')}`);
 });
+
+test('a minus is the same sign everywhere: progress and the tiles write it as the bars do', () => {
+  assert.ok(said(draw('bar Result', 'A: -5\nB: 3')).includes('−5'));
+  const goals = said(draw('progress Goals', 'Savings: -20%\nDebt: -5 of 10\nProfit: -$200 of $1,000'));
+  assert.deepEqual(goals.filter((v) => /\d/.test(v)), ['−20%', '−5 of 10', '−$200 of $1,000']);
+  const cards = said(draw('kpi Numbers', 'Profit: -$1.2M, -12%\nMargin: -4%\nGrowth: - 3%'));
+  assert.ok(cards.includes('−$1.2M') && cards.includes('−4%') && cards.includes('−3%'), cards.join(' | '));
+  // A span keeps its dash: "7-9" is no minus nine.
+  assert.ok(said(draw('kpi Numbers', 'Hours: 7-9\nDays: 3 - 5')).every((v) => !v.includes('−')));
+});
+
+test('shares written as parts of one are a whole: 0.4 and 0.6 are 40% and 60%, not "1.0 Total"', () => {
+  const ring = said(draw('donut Split', 'A: 0.4\nB: 0.6'));
+  assert.ok(!ring.includes('Total') && !ring.includes('1.0'), ring.join(' | '));
+  assert.deepEqual(ring.filter((v) => v.endsWith('%')), ['40%', '60%', '60%', '40%', '60%']);
+  assert.deepEqual(said(draw('donut Split', 'A: 0.4\nB: 0.6')).slice(1), said(draw('donut Split', 'A: 40\nB: 60')).slice(1));
+  // Three tenths that float a hair past one are still the whole.
+  assert.ok(!said(draw('donut Split', 'A: 0.1\nB: 0.2\nC: 0.7')).includes('Total'));
+  // Amounts that do not add up to one keep their sum, and one counted thing is no share.
+  assert.ok(said(draw('donut Split', 'A: 0.3\nB: 0.3')).includes('Total'));
+  assert.ok(said(draw('donut Split', 'A: 1\nB: 0')).includes('Total'));
+});
