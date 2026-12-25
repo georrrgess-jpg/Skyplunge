@@ -140,7 +140,7 @@ test('Bob never types into his own text box', async (t) => {
 test('double Escape works while Bob is typing, but his own Escape does not count', () => {
   const real = { ...backend };
   let down = false, panics = 0;
-  Object.assign(backend, { escapeDown: () => down, anyKeyDown: () => false, cursor: () => ({ x: 0, y: 0 }), keyEvent() {} });
+  Object.assign(backend, { escape: null, escapeDown: () => down, anyKeyDown: () => false, cursor: () => ({ x: 0, y: 0 }), keyEvent() {} });
   try {
     const input = new Input();
     input.on('panic', () => panics++);

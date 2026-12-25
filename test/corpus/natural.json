@@ -609,7 +609,6 @@
     "close everything",
     "clear my history",
     "download this",
-    "save as pdf",
     "print two copies",
     "scan this page",
     "replace budget with cost",
@@ -652,6 +651,7 @@
     "when is the invoice due"
   ],
   "either": [
+    "save as pdf",
     "turn off all rules",
     "type what I say",
     "dictate for me",
