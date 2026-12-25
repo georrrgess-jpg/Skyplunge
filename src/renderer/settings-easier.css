@@ -27,7 +27,8 @@
 @media (max-width: 760px) {
   .ez .line { flex-wrap: wrap; gap: var(--gap-2) var(--gap-4); }
   .ez .line > span:first-child { flex: 1 1 12em; }
-  .ez input[type='range'] { width: 100%; min-width: 180px; margin: var(--gap-2) 0; }
+  .ez .does:has(input[type='range']) { flex: 1 1 100%; flex-wrap: nowrap; }
+  .ez input[type='range'] { flex: 1; width: auto; min-width: 0; }
 }
 /* The few of them on the welcome */
 .ez-here { margin-top: var(--gap-3); }
