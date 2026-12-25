@@ -422,3 +422,9 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
   #live { min-height: 40px; }
   .me { margin-bottom: 4px; }
 }
+/* Very low, as a small screen enlarged to 200 percent is: the list scrolls as one piece, or three pages of it would be in sight. */
+@media (max-height: 520px) {
+  #side { overflow: hidden auto; scrollbar-width: none; }
+  #nav { flex: none; overflow: visible; mask: none; }
+  #live { display: none; }
+}

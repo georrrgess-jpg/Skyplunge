@@ -241,6 +241,14 @@ function light(id) {
   row.scrollIntoView({ block: 'center' });
   row.classList.add('found');
   setTimeout(() => row.classList.remove('found'), 1800);
+  if (!document.querySelector('dialog[open]')) landed();
+}
+/** Come from Ctrl K, the keyboard goes on where one has been led to: at the setting, in the search of the page, or at its head. */
+function landed() {
+  const search = $('view').querySelector('input[type=search]'), head = room.querySelector(':scope > div:not([hidden]) h1');
+  const to = room.querySelector('.found :is([role=radio][tabindex="0"], input, select, textarea, button:not(.usual))') || (search?.value && search) || head;
+  if (to === head) head?.setAttribute('tabindex', '-1');
+  to?.focus({ preventScroll: true });
 }
 const links = () => [...nav.querySelectorAll('button'), ...pins.querySelectorAll('button')];
 /** The list is one stop for Tab: the page that is open, or else the first. */
@@ -382,10 +390,14 @@ function names(on) {
 }
 $('names').onclick = () => names(document.body.dataset.list !== 'open');
 addEventListener('pointerdown', (e) => document.body.dataset.list === 'open' && !$('side').contains(e.target) && names(false));
-$('skip').onclick = () => (room.querySelector(':scope > div:not([hidden]) h1') || room).focus();
+$('skip').onclick = () => {
+  const to = room.querySelector(':scope > div:not([hidden]) h1') || room;
+  to.tabIndex = -1;
+  to.focus();
+};
 
 const nth = (p) => (listed.indexOf(p) >= 0 && listed.indexOf(p) < 9 ? `Ctrl+${listed.indexOf(p) + 1}` : p.name === 'settings' ? 'Ctrl+,' : '');
-const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSettings, go, ask, state: () => how.state, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)), showKeys: () => showKeys() });
+const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSettings, go, ask, state: () => how.state, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)), showKeys: () => showKeys(), landed });
 $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
 $('seek').onclick = () => seek();
 const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: listed.slice(0, 9).map((p) => p.title), change: () => go('settings', 's-keys') });

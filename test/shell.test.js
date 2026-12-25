@@ -42,6 +42,18 @@ test('the search puts what is called that first, whatever kind it is, and says w
   assert.deepStrictEqual(lit('Voice', ''), ['Voice']);
 });
 
+test('the settings that can be found are its own sections, not the ones the table of keys is made of', () => {
+  assert.match(read('home/find.js'), /querySelectorAll\('#settings > section:not\(\[hidden\]\)'\)/);
+  assert.match(read('settings.js'), /querySelectorAll\(':scope > section'\)/);
+});
+
+test('come from the search, the keyboard is at what was looked for, and not back in the list', () => {
+  const js = read('home/find.js'), frame = read('home.js');
+  assert.match(js, /el\.close\(\), then\?\.\(\)/, 'only once it is closed: nothing behind an open dialog can have it');
+  assert.match(js, /close\(x\.goes && landed\)/);
+  assert.match(frame, /function landed\(\)/);
+});
+
 test('what stands first may be replaced only while nobody can have read it', () => {
   const js = read('home/find.js');
   assert.match(js, /performance\.now\(\) - typedAt > SETTLED_MS/);

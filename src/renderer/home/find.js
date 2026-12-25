@@ -47,10 +47,11 @@ const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT)) || []; 
 const keep = (text) => { try { localStorage.setItem(KEPT, JSON.stringify([text, ...kept().filter((x) => x !== text)].slice(0, MOST_KEPT))); } catch { /* then it is not kept */ } };
 
 /**
+ * @param landed puts the keyboard on what was opened, once this is out of the way
  * @param pages the pages that are there, each with the `key` that opens it  @param openSettings puts the settings in place, so that they can be searched
  * @returns a function that opens it
  */
-export function finder({ pages, openSettings, go, run, ask, state = () => 'off', showKeys = () => {} }) {
+export function finder({ pages, openSettings, go, run, ask, state = () => 'off', showKeys = () => {}, landed = () => {} }) {
   const box = h('input', { type: 'text', placeholder: 'Find something, or tell me what to do', 'aria-label': 'Find something, or tell me what to do', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'hits', autocomplete: 'off', spellcheck: 'false', maxlength: '4000' });
   const hits = h('div', { class: 'hits', id: 'hits', role: 'listbox', 'aria-label': 'What was found' }), enter = h('span', {});
   const el = h('dialog', { id: 'finder', class: 'rim', 'aria-label': 'Find anything' },
@@ -59,7 +60,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
   document.body.append(el);
 
   const names = new Set(pages.map((p) => p.name));
-  const places = pages.map((p) => ({ icon: p.icon, text: p.title, words: p.words, kind: p.panel ? 'Opens beside' : 'Page', key: p.key, does: `Open ${p.title}`, pick: () => go(p.name) }));
+  const places = pages.map((p) => ({ icon: p.icon, text: p.title, words: p.words, kind: p.panel ? 'Opens beside' : 'Page', key: p.key, does: `Open ${p.title}`, goes: !p.panel, pick: () => go(p.name) }));
   const tell = (words) => ({ icon: 'send', text: `“${words}”`, kind: '', does: 'Tell me', pick: () => run(words) });
   const able = COMMANDS.filter((c) => !c.send && (!c.page || names.has(c.page))).map((c) => ({ icon: c.icon, text: c.text, words: c.words, stay: !!c.fill, does: c.fill ? 'Go on typing' : 'Do it', pick: () => (c.fill ? write(c.fill) : run(c.say)) }));
   const attempt = (fn, said) => Promise.resolve().then(fn).then(() => said && toast(said), (e) => toast(e.message));
@@ -85,7 +86,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
   let settings = [], shown = [], at = 0, theirs = { words: '', groups: [], late: false }, moved = false, timer = null, telling = null, firstUp = null, typedAt = 0;
 
   /** One of theirs: it is opened itself, or the page it stands on with it in sight. */
-  const own = (x) => ({ ...x, theirs: true, kind: x.note, does: x.call && x.call[1] !== 'tasks' ? 'Open it' : 'Show it', pick: () => (x.call ? attempt(() => ask(...x.call)) : go(x.go, { find: x.find })) });
+  const own = (x) => ({ ...x, theirs: true, kind: x.note, does: x.call && x.call[1] !== 'tasks' ? 'Open it' : 'Show it', goes: !x.call, pick: () => (x.call ? attempt(() => ask(...x.call)) : go(x.go, { find: x.find })) });
   function look(words) {
     clearTimeout(timer);
     typedAt = performance.now();
@@ -101,11 +102,11 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
 
   /** The rows of the settings as they stand, with the names they have there. */
   function readSettings() {
-    settings = [...document.querySelectorAll('#settings section:not([hidden])')].flatMap((s) => {
+    settings = [...document.querySelectorAll('#settings > section:not([hidden])')].flatMap((s) => {
       const part = s.querySelector('h2').textContent.trim();
-      return [{ icon: 'settings', text: part, words: s.dataset.find, kind: 'Settings', does: 'Open the settings', pick: () => go('settings', s.id) }, ...[...s.querySelectorAll('.line:not([hidden]), .stack')].flatMap((row) => {
+      return [{ icon: 'settings', text: part, words: s.dataset.find, kind: 'Settings', does: 'Open the settings', goes: true, pick: () => go('settings', s.id) }, ...[...s.querySelectorAll('.line:not([hidden]), .stack')].flatMap((row) => {
         const text = row.querySelector('span')?.firstChild?.textContent.trim(), to = row.querySelector('input[id], select[id], textarea[id], button[id], [role=radiogroup][id], [id]:not(small)')?.id || row.id;
-        return text && to && text !== part ? [{ icon: 'settings', text, words: `${row.dataset.find || ''} ${part}`, kind: `Settings, ${part}`, does: 'Open the settings', pick: () => go('settings', to) }] : [];
+        return text && to && text !== part ? [{ icon: 'settings', text, words: `${row.dataset.find || ''} ${part}`, kind: `Settings, ${part}`, does: 'Open the settings', goes: true, pick: () => go('settings', to) }] : [];
       })];
     });
   }
@@ -123,10 +124,10 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
     enter.textContent = shown[at]?.does || '';
     all[at]?.scrollIntoView({ block: 'nearest' });
   }
-  const close = () => (el.classList.add('going'), leave(el, () => el.open && el.close(), { x: -12, y: -10, scale: 0.97 }));
+  const close = (then) => (el.classList.add('going'), leave(el, () => (el.open && el.close(), then?.()), { x: -12, y: -10, scale: 0.97 }));
   function pick(x) {
     if (!x) return;
-    if (!x.stay) close();
+    if (!x.stay) close(x.goes && landed); // while it is open nothing behind it can have the keyboard
     if (!x.theirs && x.kind !== '') keep(x.text);
     x.pick();
   }
