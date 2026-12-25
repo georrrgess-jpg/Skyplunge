@@ -1,0 +1,124 @@
+'use strict';
+// Typing like a person on a real Windows desktop: real keys into the real Notepad, told what to do meanwhile.
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const OUT = path.join(__dirname, '..', 'test-output');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, info = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
+};
+const until = async (ok, ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ok()) return true;
+  return false;
+};
+const FIRST = 'The bakery on our street opens at five, long before anybody else is up. From the window you can see them carry the trays, and the whole corner smells of bread and burnt sugar. My father went there every Sunday, and quite often he took one of us along.';
+const SECOND = 'It’s smaller than you’d think: one counter, two ovens, 3 chairs. “Same as always?” she asks.\\nThen she laughs, because it is.';
+
+module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, eyes }) => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 170000);
+  const script = [], captions = [], labels = [], errors = [], sent = [];
+  for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
+  socket.ready = async () => {};
+  socket.create = async (body, { onDelta }) => {
+    sent.push(JSON.stringify(body.input).replace(/data:image[^"]+/g, 'PICTURE'));
+    onDelta('tool', script.length ? script.shift() : 'done ok\n');
+    await sleep(20);
+    return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
+  };
+  talk.on('caption', (c) => captions.push(c));
+  agent.on('state', (s, label) => label && labels.push(label));
+  try {
+    settings.set({ onboarded: true, check: 'off', learning: false, budget: 50, approval: 'risky' });
+    await wake({ keyboard: true });
+    const file = path.join(OUT, 'story.txt');
+    fs.writeFileSync(file, '');
+    const pad = spawn('notepad.exe', [file], { stdio: 'ignore' });
+    const window = () => input.listWindows().find((w) => /story/i.test(w.title) && /notepad/i.test(`${w.title} ${w.exe}`));
+    check('Notepad is open', await until(window, 20000));
+    const id = window().id;
+    input.focusWindow(id);
+    await until(() => window()?.front);
+    await sleep(600);
+    const text = async () => String((await uia.text(id).catch(() => '')) || '').replace(/\r\n?/g, '\n').trim();
+    const begin = async (line) => {
+      const pen = require('../src/main/packs/live-typing').pen;
+      script.push(line);
+      talk.submit('type it out live in the document that is open');
+      return until(() => pen.now, 8000);
+    };
+    const idle = (ms) => until(() => !agent.running, ms);
+    const plain = (s) => s.replace(/\\n/g, '\n');
+
+    // --- the whole way, faster once told ---
+    const pen = require('../src/main/packs/live-typing').pen;
+    let backs = 0;
+    const combo = input.combo.bind(input);
+    input.combo = (k, s) => (k[0] === 'backspace' && backs++, combo(k, s));
+    let t = Date.now();
+    check('it begins', await begin(`live ${FIRST}\ndone All typed.\n`));
+    await sleep(6000);
+    const early = await text();
+    check('at the speed of a person', early.length > 8 && early.length < 70, `${early.length} letters in ${Date.now() - t} ms`);
+    check('the bar says how long it takes', labels.some((l) => /^Typing it live, .*left$/.test(l)), labels.at(-1));
+    fs.writeFileSync(path.join(OUT, 'typing.png'), await eyes.full().catch(() => Buffer.alloc(0)));
+    talk.submit('type faster');
+    check('told to go faster, it goes on and does', await until(() => pen.now?.pace > 1.4, 3000) && agent.running, pen.now?.pace);
+    pen.steer('faster');
+    pen.steer('faster');
+    check('it ends', await idle(60000));
+    const first = await text();
+    check('every letter is right', first === FIRST, first === FIRST ? `${backs} times backspace` : first);
+    check('with slips on the way', backs > 0);
+
+    // --- paused, and put in at once ---
+    await combo(['ctrl', 'end']);
+    check('a second text', await begin(`live +fast \\n${SECOND}\ndone There.\n`));
+    await sleep(1500);
+    talk.submit('pause');
+    check('it waits', await until(() => pen.now?.waits, 3000) && agent.running);
+    const held = await text();
+    await sleep(900);
+    check('...and nothing is typed', (await text()) === held);
+    talk.submit('put the rest in');
+    check('the rest goes in at once', await idle(8000));
+    check('...and is whole', (await text()) === `${FIRST}\n${plain(SECOND)}`, (await text()).slice(FIRST.length));
+
+    // --- stopped by a key of theirs ---
+    const before = await text();
+    await combo(['ctrl', 'end']);
+    await begin(`live +fast \\n${FIRST}\ndone There.\n`);
+    await sleep(1800);
+    input.raw.keyEvent('shift', true);
+    await sleep(320);
+    input.raw.keyEvent('shift', false);
+    check('a key of theirs stops it', await until(() => !pen.now, 1500));
+    check('the model hears how far it came', await until(() => sent.some((s) => /Typed up to/.test(s)), 8000));
+    await idle(8000);
+    const part = (await text()).slice(before.length);
+    check('...and nothing more came', part.length < 80, part.length);
+
+    // --- stopped by a word ---
+    pen.left = null;
+    await combo(['ctrl', 'end']);
+    const there = await text();
+    await begin(`live +fast \\n${FIRST}\ndone There.\n`);
+    await sleep(2500);
+    talk.submit('stop');
+    check('"stop" stops it', await until(() => !pen.now && !agent.running, 4000));
+    await sleep(500);
+    const rest = (await text()).slice(there.length).trim();
+    check('...without a wrong letter left', FIRST.startsWith(rest), rest);
+    pad.kill();
+  } catch (e) {
+    errors.push(e.stack);
+  }
+  check('no unexpected errors', !errors.length, errors.join('\n'));
+  clearTimeout(watchdog);
+  console.log(`${results.filter((x) => !x).length} of ${results.length} failed`);
+  app.exit(results.every(Boolean) ? 0 : 1);
+};

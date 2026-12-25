@@ -115,7 +115,8 @@ const NOTES = [
     key: 'documents',
     apps: ['gdocs', 'word', 'notion', 'gslides', 'powerpoint'],
     asked: /\b(?:document|essay|report|letter|proposal|article|summary|notes|slides?|presentation|write[- ]?up|cv|resume)\b/i,
-    text: `Good documents: a clear title, short sections with headings, plain confident sentences, no filler. Match the tone and layout of what is already there. Never leave placeholders such as [Name] without telling the user.`,
+    text: `Good documents: a clear title, short sections with headings, plain confident sentences, no filler. Match the tone and layout of what is already there. Never leave placeholders such as [Name] without telling the user.
+Sound like a thoughtful person and not like a brochure: say what is concrete and particular, take a view where one is due, let long and short sentences follow each other, and use the contractions people use. Begin with the point and stop when it is made. Leave out stock phrases ("in today's world", "delve", "moreover", "it is important to note", "not just X but Y"), threes for the sound of it, strings of dashes, a heading for every paragraph, and an ending that repeats the text. Never make up things they have lived, said or done; for a personal piece \`ask\` for one or two true details first.`,
   },
   {
     key: 'sheets',
@@ -127,7 +128,7 @@ const NOTES = [
     key: 'emails',
     apps: ['gmail', 'outlook', 'outlookweb'],
     asked: /\b(?:e-?mails?|reply|message to)\b/i,
-    text: `Good emails: a specific subject, the point in the first sentence, what you need and by when at the end.`,
+    text: `Good emails: a specific subject, the point in the first sentence, what you need and by when at the end. Plain words, as they would say it to that person; no "I hope this email finds you well".`,
   },
   {
     key: 'code',

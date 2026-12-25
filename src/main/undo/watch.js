@@ -18,7 +18,7 @@ const bin = require('./bin');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (promise, ms) => Promise.race([promise, sleep(ms).then(() => undefined)]);
 
-const LETTERS = new Set(['type', 'write', 'paste', 'fill', 'set', 'insert', 'cell']);
+const LETTERS = new Set(['type', 'write', 'live', 'paste', 'fill', 'set', 'insert', 'cell']);
 const EDITS = /^(?:backspace|delete|del|enter|return|space|tab|ctrl\+(?:shift\+)?[xvbiukzy]|ctrl\+(?:enter|backspace|delete|shift\+v|[1-9])|shift\+(?:insert|delete)|.)$/i;
 const SAVES = /^(?:ctrl\+(?:shift\+)?s|f12|alt\+f4|ctrl\+w|ctrl\+f4)$/i;
 const POINTS = new Set(['click', 'double', 'right', 'middle', 'drag', 'press', 'list', 'stroke']);

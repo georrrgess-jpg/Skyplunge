@@ -37,7 +37,7 @@ function pullModifiers(tail) {
 }
 
 const namesOf = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
-const unescapeText = (s) => s.replace(/\\(n|t|\\)/g, (_, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : '\\'));
+const { unescapeText } = require('./unescape');
 
 const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+(?:\S+\+)*\S+|enter|return|esc|escape|tab|f(?:[1-9]|1[0-2]))$/i; // "press Home" and "press Delete" mean a button
 
@@ -289,7 +289,7 @@ function parseLine(raw) {
 
 const COMMANDS = new Set('click double right middle move drag scroll type key tab cell fill write paste read until file wait open focus press plan step circle zoom box highlight line arrow pen stroke note bubble text style say done ask confirm screen clear look watch screenshot ignore'.split(' '));
 const isCommand = (line, op = /^\S*/.exec(line)[0].toLowerCase()) => COMMANDS.has(op) || OPS.has(op);
-const SPEAKING = /^(?:say|done|ask|confirm|type|write|fill|paste|note)$/; // what follows is free text, which may well hold an arrow
+const SPEAKING = /^(?:say|done|ask|confirm|type|write|live|fill|paste|note)$/; // what follows is free text, which may well hold an arrow
 const ARROW = /-+>|→|=>/;
 const COUNTING = /^(?:click|double|right|middle|move|drag|scroll|wait|step|circle|zoom|box|highlight|line|arrow|pen|stroke|bubble|text|screen)$/; // these begin with a number
 
@@ -319,7 +319,7 @@ function ofDiagram(line) {
   return ARROW.test(rest) && !SPEAKING.test(first);
 }
 
-const WRITES = /^\s*(?:else\s+)?(write|paste|fill)\s+\S/;
+const WRITES = /^\s*(?:else\s+)?(write|live|paste|fill)\s+\S/;
 const IN_CODE = /^(?:if|else|open|read|list|set|repeat|end|type|unless|text|line|box|note|step|wait|file|move|drag|tab|cell|key|style|clear|close|undo)$/; // as likely the first word of a line of code
 
 /**
@@ -370,7 +370,7 @@ class LineStream {
     // The first word of the next line tells whether the text is over.
     if (this.held && /^\S+\s/.test(this.buffer) && !(this.writing === 'paste' && IN_CODE.test(/^\S+/.exec(this.buffer)[0])) && !goesOn(this.buffer, this.writing)) this.release();
     if (this.onLong && this.buffer.length > 60) {
-      const m = /^(write|fill|paste) /.exec(this.buffer);
+      const m = /^(write|live|fill|paste) /.exec(this.buffer);
       if (m && this.told !== m[1]) this.onLong((this.told = m[1]));
     }
     this.flushTyping();

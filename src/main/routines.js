@@ -99,7 +99,7 @@ const WAY_IN = /\b(?:log|sign)(?:ging|ing)? ?(?:in|into|on)\b|\blogin\b|\bverif(
 const isCode = (line, asked = '') => /(?:\d[ -]?){6,}/.test(line) || /^\S+\s+(?!(?:19|20)\d\d\b)\d{4,5}(?:\\n)?$/.test(line.trim()) || (!LOOKS.test(asked) && /^\S+\s+(?=\S*\d)(?=\S*[a-z])[^\s.\\]{6,}(?:\\n)?$/i.test(line.trim()));
 /** Letters and digits in one word may be a password, unless it is something to look for: "search for rtx4090". */
 const LOOKS = /\b(?:search|look(?:ing)? (?:up|for)|find|google)\b/i;
-const TYPING = new Set(['type', 'fill', 'set', 'write', 'paste']);
+const TYPING = new Set(['type', 'fill', 'set', 'write', 'live', 'paste']);
 const TOKEN = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,}/i;
 // What these point at is something else next time.
 const CHANGING = /\b(?:latest|newest|last|first|next|previous|recent|unread|new|today|tonight|tomorrow|yesterday|now|current|this|that|these|those|it|them|here|there|same|again|another|random|different|selected|other|rest|all|any|some|every)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i;

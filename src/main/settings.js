@@ -35,6 +35,10 @@ const DEFAULTS = {
   budget: 1,
   easyAfter: 5, // dollars in a day, after which he goes the cheapest way until midnight; 0 for never
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
+  liveSpeed: 'natural', // steady | natural | quick: when he types a text out like a person, see pen/
+  liveSlips: 'natural', // natural | few | none
+  liveOffer: true, // he may offer that himself where it is nice to watch
+  ownWords: '', // something they wrote, for the tone of what he writes in their name
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC
   fileSearch: true, // the words in the user's documents are kept in an index, on this PC
