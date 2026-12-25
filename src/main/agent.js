@@ -9,6 +9,7 @@ const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace, partsOf } = require('./pace');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
+const { loading } = require('./loading');
 const { siteFor } = require('./local');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
 const { appOf, pageTitle, demanding, advice } = require('./guides');
@@ -69,12 +70,12 @@ const A_CLOCK = 60; // so few dots may be the clock beside the taskbar, or a bad
 /** Whether something has moved between two small pictures of the screen; so little that it may be a clock counts only inside `area`. */
 function moved(a, b, { bounds } = {}, area = null) {
   const share = difference(a, b);
-  if (share < SAME || !area || !bounds?.w || share * a.length >= A_CLOCK) return share >= SAME;
+  if (share < SAME || !area || !bounds?.width || share * a.length >= A_CLOCK) return share >= SAME;
   const cols = 384, rows = a.length / cols; // whatever the shape of the screen, see look() in capture.js
   let n = 0;
   for (let i = 0; i < a.length; i++) {
     if (Math.abs(a[i] - b[i]) <= 9) continue;
-    const x = bounds.x + (((i % cols) + 0.5) * bounds.w) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.h) / rows;
+    const x = bounds.x + (((i % cols) + 0.5) * bounds.width) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.height) / rows;
     if (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h) n++;
   }
   return n / a.length >= SAME;
@@ -88,8 +89,14 @@ const leavesNoTrace = (cmd) => ['type', 'read', 'cell'].includes(cmd.op) || (cmd
 const SILENT = /\b(?:copy|copied|mute|unmute|volume|refresh|reload|sync|play|pause|next|previous|skip|like|download|empty|blank|background|outside|canvas|desktop)\b/i;
 const SHOWS = /^(?:enter|space|delete|backspace|(?:ctrl\+)(?:enter|v|n|p|t|w|z|y)|f2)$/;
 const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.join('+'))) : ['click', 'double', 'press'].includes(cmd.op) && !SILENT.test(cmd.label || cmd.names?.join(' ') || ''));
+// The same for a page that is on its way: there "Next" is no song.
+const brings = (cmd) => shows(cmd) || (['click', 'double', 'press'].includes(cmd.op) && /^(?:next|previous|refresh|reload)\b/i.test(cmd.label || cmd.names?.[0] || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
 const SOON_MS = 200, ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
+const PAGE_MS = 2500, BARE_MS = 1000; // a page that has no title yet is waited for so long, and only so long while nothing at all moves
+// What a browser has for a title as long as the page has not come: nothing, or the address. And right after it was opened, that of an empty tab.
+const UNTITLED = /^(?:|untitled|about:blank|loading\W*)$|^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#:]\S*)?$/i;
+const NEW_TAB = /^(?:new (?:tab|inprivate tab|incognito tab|private tab)|neuer tab|nouvel onglet|nueva pestaña|nuova scheda|nieuw tabblad|nova guia)$/i;
 const picture = (url) => ({ type: 'input_image', image_url: url, detail: 'original' });
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
 const SUM_UP = 'You will not see the screens so far again. Begin with `note`: which items are done, which one is next, and what else you still need from them.';
@@ -246,9 +253,9 @@ class Batch {
   }
 
   /** Resolves when the next line turns out to wait for the screen itself, so that waiting here would only cost time. */
-  nextWaits() {
+  nextWaits(ways = /^\s*(?:expect|until)\s/i) {
     return new Promise((resolve) => {
-      this.arrived = () => /^\s*(?:expect|until)\s/i.test(this.upcoming() || '') && resolve();
+      this.arrived = () => ways.test(this.upcoming() || '') && resolve();
       this.arrived();
     });
   }
@@ -421,6 +428,11 @@ class Agent extends EventEmitter {
     this.uia.changed = () => this.input.injectedAt || 0; // what was read from the screen before that is out of date
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
+    });
+    this.spots = []; // where he clicked last, and before that
+    this.input.on('click', (at) => {
+      this.screen.mark?.(at); // the pointer took a while to get there
+      this.spots = [at, ...this.spots.slice(0, 1)];
     });
   }
 
@@ -630,8 +642,8 @@ class Agent extends EventEmitter {
   }
 
   /** The small grey copy of the screen as it is now, if there is one. */
-  async glimpse() {
-    return this.screen.look ? this.screen.look() : (await this.screen.grab()).look;
+  async glimpse(how) {
+    return this.screen.look ? this.screen.look(how) : (await this.screen.grab()).look;
   }
 
   /** Keeps in mind what did not work in a program, and what did after that. See lessons.js. */
@@ -688,7 +700,57 @@ class Agent extends EventEmitter {
   calm(batch) {
     if (!batch.touched || batch.settled || batch.signal.aborted || batch.outcome) return;
     const calming = (batch.calming = { moves: batch.moves });
-    calming.done = this.settle({ quiet: 110, max: 1100, ready: true }, batch.signal).then(() => (calming.at = Date.now()));
+    calming.done = this.settle({ quiet: 110, max: 1100, ready: true }, batch.signal).then(() => this.arrives(batch)).then(() => (calming.at = Date.now()));
+  }
+
+  /**
+   * It is quiet, but is what he did there to be seen? A page takes a while to answer, and until then the old one stands
+   * still. To ask the model with that costs a whole turn, and it takes the button for a dead one.
+   */
+  async arrives(batch) {
+    const { signal, moves } = batch, over = () => signal.aborted || batch.moves !== moves || !!batch.outcome;
+    let late = false;
+    if (batch.awaits && !batch.proof && !batch.opened && this.screen.look && !over()) {
+      late = !(await this.stirs(batch, over, 0, { calm: true })); // a film beside it is no answer
+      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }))) return;
+      if (!over() && (await this.fetches(batch, over))) late = true;
+    }
+    // One that stood there before, such as "report.pdf", is really called that.
+    const coming = () => {
+      const w = this.front(), title = w && isBrowser(w) && this.input.foregroundTitle() !== batch.title ? pageTitle(w.title) : null;
+      return title !== null && (UNTITLED.test(title) || (!!batch.opened && NEW_TAB.test(title)));
+    };
+    const go = /^\s*(?:expect|until|done|say|open)\b/i; // what does not need to see the page
+    if (!over() && coming()) {
+      late = true;
+      const titled = (async () => {
+        for (const end = Date.now() + PAGE_MS; coming() && Date.now() < end && !over(); ) await sleep(30);
+      })();
+      await Promise.race([titled, this.settle({ quiet: BARE_MS, idle: BARE_MS, max: PAGE_MS }, signal), batch.nextWaits(go)]);
+    }
+    // It has a name by now, and many a page is empty for a good while after that.
+    if (batch.opened && (await this.fetches(batch, () => over() || go.test(batch.upcoming() || ''), true))) late = true;
+    if (late && !over()) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
+  }
+
+  /** Waits as long as a browser fetches the page that he went to. @param anew it is in a tab of its own, empty at first @returns whether it did */
+  async fetches({ shot }, over, anew = false) {
+    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), was = anew ? null : shot.plain;
+    if (!area || !shot.plain || !shot.bounds?.width || over()) return false;
+    return loading({ was, area, over, bounds: shot.bounds, scale: this.input.windowInfo?.(w.id)?.scale || 1, spots: this.spots, look: () => this.glimpse({ calm: true }).catch(() => null) });
+  }
+
+  /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click */
+  async stirs(batch, over, within, how) {
+    const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
+    if (!was) return true;
+    for (;;) {
+      if (this.input.foregroundTitle() !== batch.title) return true;
+      const now = await this.glimpse(how).catch(() => null);
+      if (over() || !now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return true;
+      if (Date.now() - this.actedAt >= within) return false;
+      await sleep(40);
+    }
   }
 
   /** The window in front. */
@@ -705,6 +767,12 @@ class Agent extends EventEmitter {
     if (!w || (this.warmed?.id === w.id && Date.now() - this.warmed.at < 20000)) return;
     this.warmed = { id: w.id, at: Date.now() };
     Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
+  }
+
+  /** Their words are over and will be there in a moment: the picture and the tabs that go with them, in case the model is asked. */
+  nearly() {
+    this.screen.prepare?.();
+    this.lookAtTabs();
   }
 
   lookAtTabs() {
@@ -1151,6 +1219,7 @@ class Agent extends EventEmitter {
         request = this.body({ texts, shot, view, choice, effort });
         const sent = Date.now();
         let first = 0;
+        this.screen.watch?.(); // while he thinks nobody does anything
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
             first ||= Date.now();
@@ -1256,7 +1325,7 @@ class Agent extends EventEmitter {
       const early = calming?.moves === batch.moves;
       if (early) await calming.done;
       // It came to rest a while ago. The next picture tells whether anything has moved since, see still().
-      if (!early) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
+      if (!early) await this.settle({ quiet: 110, max: 1100, ready: true }, signal).then(() => this.arrives(batch));
       else if (Date.now() - calming.at > 60) this.rested = true;
     }
     return false;
@@ -1343,6 +1412,7 @@ class Agent extends EventEmitter {
       if (!later) await this.guard(cmd, at, signal);
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       this.actedAt = Date.now();
+      if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
         batch.touched = true;
         batch.settled = false;
@@ -1350,6 +1420,7 @@ class Agent extends EventEmitter {
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
         const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
         const writing = cmd.op !== 'scroll' && !box && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
+        batch.awaits = brings(cmd) && !writing;
         if (!shows(cmd) || typing || (writing && /^save\b/i.test(cmd.label || cmd.names?.[0] || ''))) batch.unseen = true;
         if (cmd.op !== 'scroll') batch.committed = !typing && aftermath.commits(cmd); // a new line in a letter is no order
         if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
@@ -1446,11 +1517,11 @@ class Agent extends EventEmitter {
         break;
       case 'open':
         if (!toUrl(cmd.target.split(/\s/)[0]) && !isPlace(cmd.target)) batch.starting = { title: input.foregroundTitle(), at: Date.now() };
-        await this.open(cmd.target, null, signal);
+        await this.openedAnew(cmd.target, () => this.open(cmd.target, null, signal));
         batch.opened = true;
         batch.settled = true; // the wait below is enough
         // Anything after this in the same reply needs the new window, unless it waits for that itself.
-        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true, ready: true }, signal), batch.nextWaits()]);
+        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true, ready: true }, signal).then(() => this.arrives(batch)), batch.nextWaits()]);
         break;
       case 'focus': {
         const q = cmd.target.toLowerCase(), list = input.listWindows();
@@ -1649,17 +1720,10 @@ class Agent extends EventEmitter {
    * success. It takes no time when something has changed already, and is said once in a job, as there are silent buttons.
    */
   async tookEffect(batch, signal) {
-    const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
-    if (this.doubted || this.refused || !this.screen.look || !was || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
-    const title = batch.title, front = () => this.input.foregroundTitle();
-    for (;;) {
-      if (front() !== title) return;
-      const now = await this.glimpse().catch(() => null);
-      if (signal.aborted) throw new Aborted();
-      if (!now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return;
-      if (Date.now() - this.actedAt >= EFFECT_MS) break;
-      await sleep(40);
-    }
+    if (this.doubted || this.refused || !this.screen.look || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
+    const there = await this.stirs(batch, () => signal.aborted, EFFECT_MS);
+    if (signal.aborted) throw new Aborted();
+    if (there) return;
     this.doubted = true;
     throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
   }
@@ -1903,6 +1967,14 @@ class Agent extends EventEmitter {
     const by = keyFor(app.name) && (await this.browsers?.launch(this.browsers.meant?.(app.name) ?? app.name).catch(() => null));
     if (by) return this.raise(by, signal);
     await this.apps.launch(app);
+  }
+
+  /** A browser that has come to the front still shows the page from before for a moment, and that is not the one to wait for. */
+  async openedAnew(target, open) {
+    const was = toUrl(target.split(/\s/)[0]) ? new Map(this.input.listWindows().map((w) => [String(w.id), w.title])) : null;
+    await open();
+    const now = was && this.front();
+    if (now && was.get(String(now.id)) === now.title) this.screen.mark?.();
   }
 
   /** Windows may open a browser behind what is in front. Wait for its window and bring it forward. */

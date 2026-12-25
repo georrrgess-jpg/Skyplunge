@@ -5,6 +5,7 @@ import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
 import { CALLS } from './wake-calls.js';
 import { Turns } from './turns.js';
+import { Still, COLS, ROWS } from './still.js';
 
 const video = document.getElementById('video');
 
@@ -12,13 +13,14 @@ const video = document.getElementById('video');
 let stream = null;
 const work = new OffscreenCanvas(1280, 720);
 const wctx = work.getContext('2d', { alpha: false });
-const tiny = new OffscreenCanvas(96, 54);
+const tiny = new OffscreenCanvas(COLS, ROWS);
 const tctx = tiny.getContext('2d', { willReadFrequently: true, alpha: false });
 
 function closeScreen() {
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
+  still.forget();
 }
 
 async function openScreen({ sourceId, width, height }) {
@@ -50,10 +52,12 @@ async function encode(sx, sy, sw, sh, w, h, type = 'image/jpeg', quality = 0.82)
   return new Uint8Array(await (await work.convertToBlob({ type, quality })).arrayBuffer());
 }
 
-function thumb() {
-  tctx.drawImage(video, 0, 0, 96, 54);
-  return tctx.getImageData(0, 0, 96, 54).data;
-}
+const still = new Still({
+  copy: () => {
+    tctx.drawImage(video, 0, 0, COLS, ROWS);
+    return tctx.getImageData(0, 0, COLS, ROWS).data;
+  },
+});
 
 // A small grey copy of each picture sent to the model, to tell whether anything changed since.
 const grey = new OffscreenCanvas(384, 216);
@@ -107,51 +111,23 @@ async function part({ frame, x, y, w, h, left, top }) {
 }
 
 // The picture for the next step, made while the screen comes to rest instead of after it. It only counts when the
-// screen still looks the same by the time it is asked for.
-let wanted = null, early = null; // the size last asked for; { look, drawn, w, h, frame, plain }
+// screen still looks the same by the time it is asked for, apart from what always moves.
+let wanted = null, early = null, given = null; // the size last asked for; { look, drawn, w, h, frame, plain }; the grey copy of the last picture that went out
 function getReady() {
   const { w, h } = wanted;
   const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
   drawn.catch(() => {});
   const seen = look(), frame = hold(w, h);
-  early = { look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
-}
-const alike = (a, b) => {
-  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 6) return false;
-  return true;
-};
-
-// Share of the picture that visibly differs.
-function changed(a, b) {
-  let n = 0;
-  for (let i = 0; i < a.length; i += 4) {
-    if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++;
-  }
-  return n / (a.length / 4);
+  early = { at: performance.now(), look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
 }
 
 const READY_MS = 60; // about what a picture takes
-/** @param idle how long to wait for a first change; without one, nothing is going to happen  @param ready whether a picture is wanted next */
-async function settle({ quiet = 110, max = 1100, expectChange = false, idle = Math.max(quiet, 140), ready = false }) {
+const FRESH_MS = 1500; // after that a digit may have changed that is too small to tell in the grey copy
+/** @param ready whether a picture is wanted next; the rest is in still.js */
+async function settle({ ready = false, ...how }) {
   need();
-  const start = performance.now();
-  let prev = thumb(), still = start, moved = false;
   early = null;
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 15));
-    const now = performance.now();
-    const next = thumb();
-    if (changed(prev, next) > 0.0015) {
-      moved = true;
-      still = now;
-      early = null;
-    }
-    prev = next;
-    // Nothing visible yet: give a new window longer to appear than a click.
-    const patience = moved ? quiet : expectChange ? max * 0.7 : idle;
-    if (now - still >= patience || now - start >= max) return moved;
-    if (ready && !early && wanted && patience - (now - still) <= READY_MS) getReady();
-  }
+  return still.settle({ ...how, soon: ready ? (left) => (left < 0 ? (early = null) : !early && wanted && left <= READY_MS && getReady()) : null });
 }
 
 const CLOSE_UP = 960 * 640; // the most pixels in a close-up, some 700 tokens
@@ -164,15 +140,17 @@ const calls = {
     wanted = { w, h };
     const was = early;
     early = null;
-    if (was && was.w === w && was.h === h && was.frame === frames && alike(was.plain, look(video))) return { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
+    if (was && was.w === w && was.h === h && was.frame === frames && performance.now() - was.at < FRESH_MS && still.alike(was.plain, look(video), 384)) return (given = was.plain), { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
     const seen = look(), frame = hold(w, h), plain = look(video); // before the canvas is reused
+    given = plain;
     return { bytes: await drawn, look: seen, frame, plain };
   },
   part,
-  look: async () => {
+  // @param calm for whoever wants to know whether anything but a film has changed since the last picture
+  look: async ({ calm }) => {
     need();
-    return look(video);
+    return calm ? still.calmed(look(video), given, 384) : look(video);
   },
   png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
   crop: ({ x, y, w, h }) => {
@@ -184,6 +162,16 @@ const calls = {
     return encode(sx, sy, sw, sh, Math.round(sw * k), Math.round(sh * k), 'image/jpeg', 0.9);
   },
   settle,
+  // They are done talking, so he is about to look.
+  ready: ({ w, h }) => {
+    need();
+    wanted = { w, h };
+    getReady();
+  },
+  // Something is about to be done, and what it changes is what he waits for.
+  mark: ({ at }) => stream && still.mark(at),
+  // He thinks, and does nothing.
+  watch: () => stream && void still.watch(),
 };
 
 bobApi.on('capture:call', async ({ id, method, args }) => {

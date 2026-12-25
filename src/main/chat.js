@@ -1,7 +1,7 @@
 'use strict';
 // The quick lane: questions that need knowledge, not hands. No screenshot and
 // a short brief, and the first sentence is spoken while the rest is written.
-const { SEARCH_USD } = require('./openai');
+const { SEARCH_USD, wordOf } = require('./openai');
 const { Thrift, leans } = require('./thrift');
 const { textTokens } = require('./sight');
 
@@ -47,7 +47,7 @@ const DOUBTS = /\b(?:wrong|incorrect|not (?:right|true|correct)|are you sure|che
 const MOST_KEPT = 100;
 const SEARCHES = { careful: 3, other: 1 }; // by pace, for one question. Without a limit the model may well look three times, at a cent and thousands of words each
 
-const CODES = ['SCREEN', 'IGNORE', 'SEARCH'];
+const CODES = ['SCREEN', 'IGNORE', 'SEARCH'], CODE = /^\s*(SCREEN|IGNORE|SEARCH)\b/;
 
 // Where one sentence ends and the next begins; "3.5" and "Dr. Who" are not ends.
 const SENTENCE = /[^]*?(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e|U\.S|No))[.!?…]["”’)]*(?=\s+\S)/;
@@ -160,7 +160,7 @@ class Chat {
         // Hold back until it can't be one of the code words any more.
         const start = clean.trimStart();
         if (!end && start.length < 7 && CODES.some((c) => c.startsWith(start) || start.startsWith(c))) return;
-        if (/^(?:SCREEN|IGNORE|SEARCH)\b/.test(start)) return;
+        if (CODE.test(start)) return;
         decided = true;
       }
       // A link that is still being written would be read out in halves.
@@ -206,26 +206,22 @@ class Chat {
       input: [{ role: 'user', content: [{ type: 'input_text', text: said }] }],
     };
     const sent = Date.now();
-    let response, first = 0;
+    let first = 0;
     try {
-      response = await this.socket.create(body, {
-        signal,
-        aside: true,
-        onLate: charge,
-        onDelta: (type, delta) => {
-          if (type !== 'text') return;
+      all = await wordOf(this.socket, body, {
+        signal, charge,
+        settled: (said) => CODE.test(said),
+        onText: (said) => {
           first ||= Date.now();
-          all += delta;
-          flush(false);
+          all = said;
+          if (!CODE.test(said)) flush(false);
         },
       });
     } catch (e) {
       throw Object.assign(e, { spoken: told > 0, body });
     }
-    charge(response);
     if (first && effort === 'none' && search !== 'offered') this.thrift.heard({ asked: text, tier, ms: first - sent });
-    if (!all) all = (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' ');
-    const word = /^\s*(SCREEN|IGNORE|SEARCH)\b/.exec(all)?.[1];
+    const word = CODE.exec(all)?.[1];
     if (word && !decided) return { outcome: word.toLowerCase(), text: '' };
     flush(true);
     const answer = speakableText(all).replace(/\s+/g, ' ').trim();

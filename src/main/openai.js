@@ -65,6 +65,29 @@ function friendly(status, code, message, param) {
   return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'), { status, param });
 }
 
+/**
+ * Asks something that a single word may settle. OpenAI closes a reply only a while after its last word, and with
+ * such a one nothing is worth waiting for: what it cost is written down once it is closed.
+ * @param settled (all so far) => true when the rest makes no difference
+ * @param charge  gets the whole reply, whenever that comes
+ * @returns what it says
+ */
+function wordOf(socket, body, { settled, charge, onText, signal }) {
+  return new Promise((resolve, reject) => {
+    let all = '', over = false;
+    const onDelta = (type, delta) => {
+      if (type !== 'text') return;
+      all += delta;
+      onText?.(all);
+      if (!over && settled(all)) (over = true), resolve(all);
+    };
+    socket.create(body, { signal, aside: true, onLate: charge, onDelta }).then((response) => {
+      charge(response);
+      resolve(all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' '));
+    }, reject);
+  });
+}
+
 const BEAT_MS = 20e3; // how often a quiet line is asked whether it is still there
 const PONG_MS = 2500; // and how long it has for the answer, or longer where every answer is slow
 
@@ -550,4 +573,4 @@ async function checkKey(key, { patience = 8000 } = {}) {
   }
 }
 
-module.exports = { connect, friendly, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, GIVE_UP_MS, LATE_MS, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };
+module.exports = { connect, friendly, wordOf, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, GIVE_UP_MS, LATE_MS, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };

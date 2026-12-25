@@ -134,9 +134,9 @@ class Screen {
   }
 
   /** Only the small grey copy, to see whether anything changed. It goes with the `plain` of a grab(): its `look` is made in two steps and is never quite the same. Undefined when there is no live view. */
-  async look() {
+  async look({ calm = false } = {}) {
     await this.ensure().catch(() => {});
-    return this.call('look').catch(() => undefined);
+    return this.call('look', { calm }).catch(() => undefined);
   }
 
   async still(display = this.current(), w, h) {
@@ -168,10 +168,32 @@ class Screen {
     return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
   }
 
+  /** For what nobody waits for an answer to. */
+  tell(method, args = {}) {
+    if (this.live && this.window && !this.window.isDestroyed?.()) this.window.webContents.send('capture:call', { id: 0, method, args });
+  }
+
+  /** Something is about to be done: what it changes counts, also when that comes before anybody waits for it. @param at the point that is clicked */
+  mark(at = null) {
+    const b = at && this.physicalBounds(this.current()), x = at && (at.x - b.x) / b.width, y = at && (at.y - b.y) / b.height;
+    this.tell('mark', { at: at && x >= 0 && y >= 0 && x < 1 && y < 1 ? { x, y } : null });
+  }
+
+  /** Nobody does anything for the next moment, so whatever moves does so by itself: a film, an advertisement. */
+  watch() {
+    this.tell('watch');
+  }
+
+  /** A picture is wanted in a moment. If the screen still looks the same by then, it is there at once. */
+  prepare() {
+    const { w, h } = this.target(this.current());
+    this.tell('ready', { w, h });
+  }
+
   /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
   async settle(options) {
     await this.ensure().catch(() => {});
-    await this.call('settle', options, (options.max || 1000) + 1500).catch(() => {});
+    return this.call('settle', options, (options.max || 1000) + 1500).catch(() => undefined);
   }
 
   toPhysical(shot, x, y) {
