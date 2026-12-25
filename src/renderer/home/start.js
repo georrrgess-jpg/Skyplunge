@@ -1,5 +1,6 @@
-// The start page: Bob and a box to tell him something, what needs you, the job he is on, your day, what he did lately,
-// what would fit now, and how the week went. What there is nothing of is left out. What fits is worked out in main/day.js.
+// The start page: Bob and a box to tell him something, what needs you, the job he is on, your day beside what he did lately,
+// what would fit now, how the week went, and last a line on a newer Bob. What there is nothing of is left out or takes one
+// line. What fits is worked out in main/day.js.
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
 import { clockText, priceText } from '../bar.js';
@@ -8,24 +9,25 @@ import { ago } from './kit.js';
 const LIGHT = { sun: 'files', eye: 'web', flow: 'skills', bell: 'memory', folder: 'files', globe: 'web', chart: 'connections', mail: 'connections', teach: 'skills', brush: 'memory', open: 'web', mic: 'memory', tasks: 'widgets', clock: 'widgets', check: 'history', text: 'learned', layout: 'spaces', key: 'files', spark: 'learned', bolt: 'rules', plug: 'connections', cards: 'study', gift: 'news' }; // whose colour a sign wears
 const HINTS = {
   connections: { icon: 'mail', title: 'Mail and calendar', text: 'Let me read what came in, draft answers and look after your day.', act: 'Connect' },
-  skills: { icon: 'teach', title: 'Teach me something', text: 'Do a job once while I watch. From then on I do it for you.', act: 'Show me how' },
-  widgets: { icon: 'tasks', title: 'Lists and clocks on your screen', text: 'Checklists, timers, a stopwatch, notes. In the colour and font you like.', act: 'Look at them' },
+  skills: { icon: 'teach', title: 'Teach me something', text: 'Do a job once while I watch. From then on I do it for you.', act: 'Teach a skill' },
+  widgets: { icon: 'tasks', title: 'Lists and clocks on your screen', text: 'Checklists, timers, a stopwatch, notes. In the colour and font you like.', act: 'View widgets' },
   wake: { icon: 'mic', title: 'Call me by name', text: 'Say “Hey Bob” from across the room, with your hands full.', act: 'Set up' },
 };
 const SAYS = {
   off: 'I’m resting until you call me.', ready: 'I’m awake. What would you like done?', thinking: 'One moment, I’m thinking.', acting: 'I’m on it right now.', drawing: 'I’m drawing for you.',
-  watching: 'I’m watching you do it.', yielding: 'Go ahead, I’ll wait.', asking: 'I have a question for you, up on my bar.', soon: 'I’m about to start on something.', error: 'Something went wrong. Try me again.',
+  watching: 'I’m watching you do it.', yielding: 'Go ahead, I’ll wait.', asking: 'I have a question for you, up on my bar.', soon: 'I’m about to start on something.', error: 'Something went wrong. Try again.',
 };
 const WENT = { think: 'Thinking and looking', listen: 'Hearing you', speak: 'Talking to you', search: 'Searching the web', picture: 'Pictures', call: 'Natural conversation' }; // what the money went on
 const LATER = { waiting: 'Next', background: 'On the side' };
 const FEW = 3; // ideas at a time
+const said = []; // what was written into the box, the last first: arrow up brings it back
 
 const hour = () => new Date().getHours();
 const greeting = () => (hour() < 5 ? 'Still up?' : hour() < 12 ? 'Good morning' : hour() < 18 ? 'Good afternoon' : 'Good evening');
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export async function mount(el, { call, on, ui, go, ask }) {
-  const { h, icon, say, button, tile, row, empty, keys, toast } = ui;
+  const { h, icon, say, button, tile, row, toast } = ui;
   const mark = (name) => icon(...(ICONS[name] || ICONS.spark));
   const lit = (el, name) => ((el.dataset.area = LIGHT[name] || 'start'), el);
   const act = (name, data) => call(name, data).catch((e) => toast(e.message));
@@ -33,15 +35,29 @@ export async function mount(el, { call, on, ui, go, ask }) {
 
   // --- Bob, and a box to tell him something ---
   const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { size: 212, body: 0.7 });
-  const lead = h('p', { class: 'lead-in', role: 'status' }), wake = button('', () => act('wake', v.state === 'off'));
+  const lead = h('p', { class: 'lead-in' });
   const box = h('input', { class: 'input', type: 'text', 'aria-label': 'Tell Bob what to do', placeholder: 'Ask me, or tell me what to do', autocomplete: 'off', maxlength: '4000' });
   const send = h('button', { class: 'btn flow', 'aria-label': 'Send' }, mark('up'));
-  const run = (text) => text.trim() && act('run', text.trim());
-  const how = h('span', {}), hello = h('h1', {}, greeting());
+  /** The words leave the box only once he has them. Without a key they are still there when one comes back. */
+  const run = async (text) => {
+    const words = text.trim(), got = words && (await act('run', words));
+    if (!got?.taken) return;
+    if (box.value.trim() === words) box.value = '', said.unshift(words), said.splice(20);
+    back = -1;
+    if (got.stays) showReply({ asked: words });
+  };
+  let back = -1; // which of the words from before stands in the box
+  box.addEventListener('keydown', (e) => {
+    const to = { ArrowUp: back + 1, ArrowDown: back - 1 }[e.key];
+    if (to === undefined || to >= said.length || to < -1 || (back < 0 && box.value)) return;
+    e.preventDefault();
+    box.value = said[(back = to)] || '';
+  });
+  const hello = h('h1', {}, greeting());
   const hero = h('section', { class: 'hero sky-line rim' }, h('i', { class: 'rays' }), canvas, h('div', {},
     hello, lead,
-    h('form', { class: 'ask', onsubmit: (e) => (e.preventDefault(), run(box.value), (box.value = '')) }, box, send),
-    h('div', { class: 'facts' }, how, wake)));
+    h('form', { class: 'ask', onsubmit: (e) => (e.preventDefault(), ui.busy(send, () => run(box.value))) }, box, send)));
+  if (v.typed) box.value = v.typed;
   canvas.onclick = () => bob.poke();
   const look = (e) => {
     const at = canvas.getBoundingClientRect();
@@ -54,12 +70,23 @@ export async function mount(el, { call, on, ui, go, ask }) {
 
   // --- everything below him ---
   const section = (cls, ...kids) => h('section', { class: cls, hidden: true }, ...kids);
-  const news = section('tell'), waits = section('group needs'), present = h('section', { class: 'present', 'aria-label': 'Right now' });
+  const news = section('tell'), reply = section('reply'), waits = section('group needs'), present = h('section', { class: 'present', 'aria-label': 'Right now' });
   const day = h('section', { class: 'group' }), done = h('section', { class: 'group' }), figures = h('div', { class: 'columns' });
-  const ideas = h('div', { class: 'says three' }), hints = h('div', { class: 'tiles' }), hinted = h('section', { class: 'group' }, h('h2', {}, 'Get more out of me'), hints);
-  const more = button('Other ideas', () => ((from += FEW), showIdeas()), 'quiet'), tries = h('section', { class: 'group' }, h('h2', {}, 'Suggestions', more), ideas), lists = h('div', { class: 'columns' }, day, done);
+  const ideas = h('div', { class: 'says three' }), hints = h('div', { class: 'tiles' }), hinted = h('section', { class: 'group' }, h('h2', {}, 'Worth setting up'), hints);
+  const more = button('More ideas', () => ((from += FEW), showIdeas()), 'quiet'), tries = h('section', { class: 'group' }, h('h2', {}, 'Suggestions', more), ideas), lists = h('div', { class: 'columns' }, day, done);
   // Whoever has nothing on the list yet is better off with things to try.
-  el.append(hero, news, waits, present, ...(v.tasks.length || v.jobs.length || v.events?.length ? [lists, tries, hinted, figures] : [tries, hinted, lists, figures]));
+  el.append(hero, reply, waits, present, ...(v.tasks.length || v.jobs.length || v.events?.length ? [lists, tries, hinted, figures] : [tries, hinted, lists, figures]), news);
+
+  /** The answer to what was asked here, right below the box. The bar has it too, but the eyes are here. */
+  function showReply(a) {
+    const shut = h('button', { class: 'icon-btn', 'aria-label': 'Close the answer', title: 'Close the answer', onclick: () => ui.leave(reply, () => (reply.hidden = true)) }, icon(...ICONS.close));
+    const fresh = reply.hidden;
+    reply.className = `reply${a.failed ? ' failed' : ''}${a.text ? '' : ' waiting'}`;
+    reply.replaceChildren(h('div', { class: 'grow' }, h('small', {}, a.asked), h('p', {}, a.text || 'One moment')), h('div', { class: 'acts' }, a.text && !a.failed && button('Copy', () => navigator.clipboard.writeText(a.text).then(() => toast('Copied.'), () => {}), 'quiet'), shut));
+    reply.leaving = null;
+    reply.hidden = false;
+    ui.arrive(reply, { y: fresh ? -6 : 3 });
+  }
 
   /** Draws a part only when it says something else, so that nothing moves under the hand and no focus is lost. */
   const drawn = new Map();
@@ -77,7 +104,7 @@ export async function mount(el, { call, on, ui, go, ask }) {
   }
 
   /** One press on something that waits. */
-  const press = (a) => button(a.label, async (e) => {
+  const press = (a, key) => button(a.label, async (e) => {
     const all = [...e.currentTarget.closest('.acts').children];
     if (a.go) return go(a.go, a.part);
     all.forEach((b) => (b.disabled = true));
@@ -89,11 +116,11 @@ export async function mount(el, { call, on, ui, go, ask }) {
     }
     all.forEach((b) => (b.disabled = false));
     refresh();
-  }, a.main ? 'main' : 'quiet');
+  }, !a.main ? 'quiet' : key ? 'main' : '');
   function showNeeds() {
     const all = v.needs || [], left = all.at(-1)?.more;
     waits.hidden = !all.length;
-    waits.replaceChildren(h('h2', {}, 'Needs you', left && h('small', {}, `and ${left} more`)), h('div', { class: 'card' }, ...all.map((x) => lit(row({ mark: mark(x.icon), title: x.title, sub: x.sub, acts: x.acts.map(press) }), x.icon))));
+    waits.replaceChildren(h('h2', {}, 'Needs you', left && h('small', {}, `and ${left} more`)), h('div', { class: 'card' }, ...all.map((x) => lit(row({ mark: mark(x.icon), title: x.title, sub: x.sub, acts: [...x.acts].sort((a, b) => !!a.main - !!b.main).map((a) => press(a, x === all[0])) }), x.icon))));
   }
 
   /** A newer Bob, or that he has just become one. Told once. */
@@ -102,17 +129,19 @@ export async function mount(el, { call, on, ui, go, ask }) {
     news.hidden = !n;
     if (!n) return;
     const away = async () => (await ask('news', 'away').catch(() => {}), (v.news = null), showNews());
-    const line = (title, text, ...acts) => [h('span', { class: 'mark' }, mark('gift')), h('div', { class: 'grow' }, h('b', {}, title), h('span', {}, text)), ...acts];
+    const line = (title, text, ...acts) => [h('span', { class: 'mark' }, mark('gift')), h('div', { class: 'grow' }, h('b', {}, title), ' ', h('span', {}, text)), ...acts];
     const update = button(n.trouble ? 'Try again' : 'Update now', async () => {
       update.disabled = true;
       await ask('news', 'install').catch((e) => (toast(e.message), (update.disabled = false)));
-    }, 'main');
-    news.replaceChildren(...(n.kind === 'fresh' ? line(`I’m Bob ${n.version} now`, 'There are a few new things I can do for you.', button('Later', away, 'quiet'), button('What’s new', () => go('news'), 'main'))
+    });
+    news.replaceChildren(...(n.kind === 'fresh' ? line(`I’m Bob ${n.version} now`, 'There are a few new things I can do for you.', button('Later', away, 'quiet'), button('View what’s new', () => go('news')))
       : n.doing ? line(n.doing === 'starting' ? 'Starting the update' : `Fetching Bob ${n.version}`, n.doing === 'starting' ? 'I’ll be back in a moment.' : `${Math.round(n.part * 100)} %. You can go on working.`)
-        : line(`Bob ${n.version} is there`, n.trouble || 'It takes about a minute, and I keep everything I know.', button('Later', away, 'quiet'), update)));
+        : line(`Bob ${n.version} is ready to install`, n.trouble || 'It takes about a minute, and I keep everything I know.', button('Later', away, 'quiet'), update)));
   }
 
   // --- the day ---
+  /** A list with nothing in it takes one line, not the room of a full one. */
+  const none = (title, text) => h('p', { class: 'none' }, h('b', {}, title), ' ', text);
   const kind = (name) => h('span', { class: 'kind' }, mark(name));
   const taskRow = (t) => {
     const tick = h('button', { class: 'tick', role: 'checkbox', 'aria-checked': 'false', 'aria-label': `Done: ${t.title}`, onclick: () => (tick.setAttribute('aria-checked', 'true'), act('tick', t.id)) }, icon('M5.5 12.5l4.3 4.3L18.5 8'));
@@ -122,15 +151,13 @@ export async function mount(el, { call, on, ui, go, ask }) {
   const eventRow = (e) => h('div', { class: `row event${e.now ? ' now' : ''}` }, kind('calendar'), h('div', { class: 'grow' }, h('div', { class: 'title' }, e.title), h('div', { class: 'sub' }, [e.allDay ? 'All day' : e.now ? `Now, until ${clock(e.end)}` : `${clock(e.start)} to ${clock(e.end)}`, e.place].filter(Boolean).join('  ·  '))));
   function showDay() {
     const whenOf = (x) => (x.allDay ? 0 : x.start || x.next || Infinity), all = [...(v.events || []), ...v.tasks].sort((a, b) => whenOf(a) - whenOf(b)), few = all.slice(0, 6), more = all.length - few.length;
-    day.replaceChildren(h('h2', {}, 'Today', button(more > 0 ? `${more} more` : 'My tasks', () => act('tasks'), 'quiet')), h('div', { class: 'card' }, ...(few.length ? few.map((x) => ('start' in x ? eventRow(x) : taskRow(x))) : [empty('Nothing planned', 'Say “remind me to call Ana at five” and it will be here.', { mark: mark('tasks') })])));
+    day.replaceChildren(h('h2', {}, 'Today', button(more > 0 ? `View ${more} more` : 'View tasks', () => act('tasks'), 'quiet')), h('div', { class: 'card' }, ...(few.length ? few.map((x) => ('start' in x ? eventRow(x) : taskRow(x))) : [none('Nothing planned', 'Say “remind me to call Ana at five”.')])));
   }
 
   const jobRow = (j) => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title', title: j.text }, j.text), h('div', { class: 'sub', title: j.said }, [j.running ? 'Going on now' : ago(j.at), j.said].filter(Boolean).join('  ·  '))),
     j.undo && h('div', { class: 'acts' }, button('Undo', async (e) => {
-      const b = e.currentTarget;
-      b.disabled = true;
-      toast((await act('undo', j.id)) || 'That could not be undone.');
-      b.disabled = false;
+      const got = await ui.busy(e.currentTarget, () => act('undo', j.id));
+      toast(got?.text || (typeof got === 'string' && got) || 'That could not be undone.');
     })));
 
   // --- the job that is going on ---
@@ -190,8 +217,6 @@ export async function mount(el, { call, on, ui, go, ask }) {
     const calm = ['off', 'ready'].includes(v.state) && !v.now?.title;
     lead.textContent = v.state === 'acting' && v.now?.title ? 'I’m on it. You can watch, or carry on with something else.' : (calm && v.headline) || SAYS[v.state] || SAYS.ready;
     hello.textContent = greeting();
-    wake.textContent = v.state === 'off' ? 'Wake me' : 'Let me rest';
-    how.replaceChildren(...(v.state === 'off' ? [...(v.wakeWord ? ['Say “Hey Bob” or press '] : ['Call me with ']), keys(v.shortcut)] : [h('kbd', {}, 'Esc'), ' ', h('kbd', {}, 'Esc'), ' stops me at once']));
     showNow();
   }
   function showRest() {
@@ -201,7 +226,7 @@ export async function mount(el, { call, on, ui, go, ask }) {
     once('hints', v.hints, showHints);
     once('day', [v.events, v.tasks], showDay);
     const jobs = v.jobs.filter((j) => !(j.running && v.now));
-    once('done', jobs.map((j) => ({ ...j, ago: ago(j.at) })), () => done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('History', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(jobs.length ? jobs.map(jobRow) : [empty('Nothing yet', 'What I do for you is listed here, so that you can look it up.', { mark: mark('clock') })]))));
+    once('done', jobs.map((j) => ({ ...j, ago: ago(j.at) })), () => done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('View history', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(jobs.length ? jobs.map(jobRow) : [none('Nothing yet', 'What I do for you is listed here.')]))));
     once('week', [v.week, v.where, v.spent, v.easy], showWeek);
   }
   async function refresh() {
@@ -210,10 +235,10 @@ export async function mount(el, { call, on, ui, go, ask }) {
   }
   show();
   showRest();
-  on((s) => s.state || refresh());
+  on((s) => (s.answer ? showReply(s.answer) : s.state || refresh()));
   // What comes next changes by itself, and with a window that was left open over night the whole day.
-  const minute = setInterval(() => document.hidden || refresh(), 60e3), back = () => document.hidden || refresh();
-  document.addEventListener('visibilitychange', back);
+  const minute = setInterval(() => document.hidden || refresh(), 60e3), seen = () => document.hidden || refresh();
+  document.addEventListener('visibilitychange', seen);
   const mood = (e) => ((v = { ...v, ...e.detail }), show());
   const busy = (e) => bob.setDoing(e.detail);
   const wear = (s) => (bob.accent = s.accent); // the colours chosen in the settings
@@ -228,7 +253,7 @@ export async function mount(el, { call, on, ui, go, ask }) {
     bob.stop();
     removeEventListener('mousemove', look);
     removeEventListener('keydown', typed);
-    document.removeEventListener('visibilitychange', back);
+    document.removeEventListener('visibilitychange', seen);
     document.removeEventListener('settings', dressed);
     document.removeEventListener('mood', mood);
     document.removeEventListener('doing', busy);
