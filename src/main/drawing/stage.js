@@ -227,9 +227,10 @@ function journey(t, nodes, edges, seed) {
   let wide = order.reduce((s, q) => s + q.m.w, 0), air = 66;
   const carried = (air) => Math.max(0, ...edges.map((e) => (e.block ? e.block.w + air : 0)));
   // Where it would be small it says its words on two lines, on shorter ways; where that does not do, it is no way that can be read from afar.
-  const small = () => room.w / (wide + 16 + carried(air) * (n - 1)) < 0.9;
+  const small = (least = 0.9) => room.w / (wide + 16 + carried(air) * (n - 1)) < least;
   if (small()) label(edges, 84, 26), (air = 46);
-  if (small()) order.forEach((q) => (q.m = measure(t, q, { size: size * 0.86, max: 116 }))), (wide = order.reduce((s, q) => s + q.m.w, 0));
+  // Then its pictures give way.
+  for (const k of [0.93, 0.86]) if (small(0.985)) order.forEach((q) => (q.m = measure(t, q, { size: size * k, max: 116 }))), (wide = order.reduce((s, q) => s + q.m.w, 0));
   if (small()) return void label(edges, 130, 56), null;
   const gap = Math.max(carried(air), Math.min(150, (room.w - wide) / Math.max(1, n - 1)));
   const tall = Math.max(...order.map((q) => q.m.h)), amp = n < 3 ? 0 : Math.min(74, Math.max(0, (room.h - tall) / 2 - 6));
