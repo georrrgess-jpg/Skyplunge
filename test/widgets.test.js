@@ -461,13 +461,14 @@ test('how the PC is doing is measured only while it can be seen', async (t) => {
   const { makeLive, spare } = require('../src/main/widgets/live');
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
   const d = desk(), counted = { busy: 0, heavy: 0 }, w = d.store.add({ kind: 'pc', title: 'This PC', data: {} });
-  const hardware = { busy: () => (counted.busy++, 23), memory: () => ({ used: 10e9, size: 16e9 }), uptime: () => 3 * 86400, drives: async () => [{ drive: 'D', free: 9e9, size: 1e12 }, { drive: 'C', free: 38e9, size: 512e9 }], network: async () => ({ name: 'Home' }), heavy: async () => (counted.heavy++, [{ exe: 'chrome', name: 'Google Chrome', cpu: 12, bytes: 1 }]) };
+  const { GB } = require('../src/main/pc/hardware'); // the card and the spoken answer have to say the same number
+  const hardware = { busy: () => (counted.busy++, 23), memory: () => ({ used: 10 * GB, size: 16 * GB }), uptime: () => 3 * 86400, drives: async () => [{ drive: 'D', free: 9e9, size: 1e12 }, { drive: 'C', free: 38 * GB, size: 476 * GB }], network: async () => ({ name: 'Home' }), heavy: async () => (counted.heavy++, [{ exe: 'chrome', name: 'Google Chrome', cpu: 12, bytes: 1 }]) };
   const live = makeLive({ store: d.store, clip: { isSecret: async () => false }, clipboard: { readText: async () => '' }, file: '/nowhere/rates.json', fetch: async () => ({}), hardware, battery: () => ({ level: 76, charging: false, minutes: 130 }), changed: () => {} });
   live.follow([w]);
   t.mock.timers.tick(400 + 3000 * 6);
   await new Promise((r) => setImmediate(r));
   const seen = live.data.pc();
-  assert.deepEqual([seen.busy, seen.disk.free, seen.top, seen.net, seen.up, seen.battery.left], [0.23, 38, 'Google Chrome', 'Home', 'On for 3 days', '2 h 10 min left']);
+  assert.deepEqual([seen.busy, seen.memory.all, seen.disk.free, seen.top, seen.net, seen.up, seen.battery.left], [0.23, 16, 38, 'Google Chrome', 'Home', 'On for 3 days', '2 h 10 min left']);
   assert.ok(counted.heavy <= 2, 'the programs are weighed only now and then');
   const { busy } = counted;
   live.follow([]);

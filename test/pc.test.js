@@ -165,6 +165,11 @@ test('too loud, a bit quieter, how loud, and all that was muted at once', async 
   await b.tell('mute Spotify');
   assert.match(await b.tell('unmute everything'), /^(?:Chrome and Spotify|Spotify and Chrome) can be heard again\.$/);
   assert.ok(!of('chrome').muted && !of('spotify').muted);
+  // Taken back, they are as silent as before, and only they.
+  assert.equal(await b.inside.back(b.undone.at(-1)), '');
+  assert.ok(of('chrome').muted && of('spotify').muted && !of('witcher3').muted);
+  assert.equal(await b.inside.back(b.undone.at(-1), true), '');
+  assert.ok(!of('chrome').muted && !of('spotify').muted);
   assert.equal(b.requests?.length || 0, 0);
 });
 

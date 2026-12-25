@@ -5,7 +5,7 @@ const { Copied, sortOf } = require('./copied');
 const { Rates, FIRST, table, signed } = require('./units');
 
 const LOOK_MS = 3000, HEAVY_EACH = 10; // the programs are weighed only every half minute, for that takes Windows a second
-const GB = 1e9;
+const GB = 2 ** 30; // as Windows counts them, and as the spoken answers do
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const since = (s) => (s < 3600 ? `On for ${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `On for ${Math.round(s / 3600)} h` : `On for ${Math.round(s / 86400)} day${Math.round(s / 86400) === 1 ? '' : 's'}`);
 const spare = (min) => (!(min > 0) ? '' : min < 60 ? `${min} min left` : `${Math.floor(min / 60)} h ${min % 60} min left`);

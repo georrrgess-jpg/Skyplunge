@@ -128,7 +128,7 @@ class PcSkill {
     if (!all || (!was.length && this.pc.getVolume?.()?.muted)) return null; // the PC as a whole is what is muted
     if (!was.length) return { answer: 'No program is muted.' };
     this.mixer.setProgram(was.map((p) => p.exe), this.exeOf, { mute: false });
-    return { answer: `${list(was.map((p) => titled(p.exe)))} can be heard again.` };
+    return { answer: `${list(was.map((p) => titled(p.exe)))} can be heard again.`, step: { op: 'pc', what: 'mutes', name: 'which programs are muted', off: true, before: was.map((p) => p.exe), after: [] } };
   }
 
   do_only({ who }) {
@@ -380,7 +380,7 @@ class PcSkill {
         return '';
       }
       case 'mutes':
-        this.mixer.setProgram(step.before, this.exeOf, { mute: !!redo });
+        this.mixer.setProgram(step.before, this.exeOf, { mute: !!redo !== !!step.off }); // `off` when they had been muted before
         return '';
       case 'output':
         if (this.mixer.outputs()?.find((d) => d.on)?.id !== from.id) return changed;

@@ -146,7 +146,7 @@ export function pc(ctx) {
   };
   const all = { busy: bar('Processor', 'busy', 'What is using it'), memory: bar('Memory', 'busy', 'What is using it'), disk: bar('Disk', 'disk', 'Open the storage settings'), battery: bar('Battery', 'battery', 'Open the battery settings') };
   const net = h('span', {}), up = h('span', {}), el = h('div', { class: 'w-pc' }, ...Object.values(all).map((b) => b.el), h('p', { class: 'w-note w-under-pc' }, net, up));
-  const gb = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} TB` : `${n >= 100 ? Math.round(n) : Math.round(n * 10) / 10} GB`);
+  const gb = (n) => (n >= 995 ? `${(n / 1024).toFixed(1)} TB` : `${n >= 100 ? Math.round(n) : Math.round(n * 10) / 10} GB`);
   return { el, set({ data: d }) {
     all.busy.set(d.busy ?? null, `${Math.round((d.busy || 0) * 100)}%`, d.top || '', d.busy > 0.9);
     all.memory.set(d.memory ? d.memory.used / d.memory.all : null, `${Math.round(((d.memory?.used || 0) / (d.memory?.all || 1)) * 100)}%`, d.memory ? `${gb(d.memory.all - d.memory.used)} free` : '', d.memory && d.memory.used / d.memory.all > 0.92);
