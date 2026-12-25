@@ -61,7 +61,8 @@ module.exports = (ctx) => {
   const pretty = (keys = '') => keys.replace('Control', 'Ctrl').split('+').join(' ');
 
   // --- said by himself, once ------------------------------------------------------------------
-  const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked;
+  const OPEN_MS = 30e3; // so long a question of his stays in sight before something else may take its place
+  const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked || (agent.offered && Date.now() - agent.offered.at < OPEN_MS);
   /** @returns whether it was told, and not left out as known */
   function tell({ id, text, act }) {
     // A microphone that comes and goes, as with a loose plug, is told of once. The bar shows how it is at every moment.
@@ -85,6 +86,7 @@ module.exports = (ctx) => {
       if (why) return void tell(why);
     }
     while (!busy() && waiting.length && !tell(waiting.shift())); // one at a time
+    if (waiting.length && agent.offered) later(look, OPEN_MS);
   }
 
   // --- his ears ------------------------------------------------------------------------------------
@@ -135,7 +137,7 @@ module.exports = (ctx) => {
     if (state.wordless) return;
     state.wordless = true;
     const [what] = causes('sound', { ...known(), sound: null }).filter((c) => c.id === 'novoice');
-    if (what && talk.active) tell({ ...what, act: what.act });
+    if (what) soon({ ...what, act: what.act });
   });
   talk.on('caption', (c) => c.kind === 'error' && c.code && (state.error = c.code));
   talk.on('paid', ({ kind }) => ['think', 'speak'].includes(kind) && (state.error = '')); // it has answered

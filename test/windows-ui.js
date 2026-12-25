@@ -48,7 +48,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       const all = async () => (await Promise.all([windows().island, windows().overlay, home.window()].map((w) => js(w, 'document.documentElement.dataset.look')))).join();
       check(`${look} reaches every window at once`, await until(async () => (await all()) === [look, look, look].join(), 2500), await all());
       await sleep(300);
-      for (const page of home.pages().filter((p) => !['welcome', 'wake', 'trouble'].includes(p)) /* the test of his name and what is broken are parts of the settings */) {
+      for (const page of home.pages().filter((p) => !['welcome', 'wake', 'trouble', 'easier'].includes(p)) /* the test of his name, what is broken and what makes him easier to use are parts of the settings */) {
         home.open(page);
         const there = await until(() => own(`document.body.dataset.page === '${page}'`));
         await sleep(500);
@@ -131,7 +131,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     const asked = [];
     agent.on('begin', ({ text }) => asked.push(text));
     script.push('done That is done\n');
-    await own("(() => { for (let i = 0; i < 8; i++) { const all = [...document.querySelectorAll('button')], b = all.find((x) => x.matches('.say') && /my screen/.test(x.textContent)); if (b) return b.click(); all.find((x) => x.textContent === 'Other ideas').click(); } })()"); // three at a time, others with a press
+    await own("(() => { for (let i = 0; i < 20; i++) { const all = [...document.querySelectorAll('button')], b = all.find((x) => x.matches('.say') && /my screen/.test(x.textContent)); if (b) return b.click(); all.find((x) => x.textContent === 'More ideas').click(); } })()"); // three at a time, others with a press
     check('an example starts when it is clicked', await until(() => asked.some((t) => /screen/i.test(t)), 9000), asked.join());
     check('and the window steps aside', await until(() => home.window().isMinimized()));
     await until(() => !agent.running);
