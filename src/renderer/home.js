@@ -252,8 +252,8 @@ function landed() {
   to?.focus({ preventScroll: true });
 }
 const links = () => [...nav.querySelectorAll('button'), ...pins.querySelectorAll('button')];
-/** Those that can be reached: in the narrow list some stand behind “More”. */
-const inSight = () => links().filter((b) => b.getClientRects().length);
+/** Those that can be reached: in the narrow list some stand behind “More”, and the names of the groups are only lines. */
+const inSight = () => links().filter((b) => b.checkVisibility({ visibilityProperty: true }));
 /** The list is one stop for Tab: the page that is open, or else the first. */
 function stops() {
   const all = inSight(), on = all.find((b) => b.getAttribute('aria-current')) || all[0];
