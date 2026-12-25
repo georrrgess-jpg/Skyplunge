@@ -56,7 +56,9 @@ test('nobody takes what is meant for somebody else', { timeout: 60000 }, async (
   assert.equal(pdf.who, 'agent');
   assert.match((await said(t, ['save this as my work setup'])).lines[0], /^Saved your work setup/);
   // Alarms are alarms, and not everything on the list.
-  assert.deepEqual((await said(t, ['what are my alarms', 'set an alarm for 7', 'what are my alarms'])).lines.filter((_, i) => i !== 1), ['No alarms set.', 'Your alarm is set for today at 7 AM.']);
+  const [none, , one] = (await said(t, ['what are my alarms', 'set an alarm for 7', 'what are my alarms'])).lines;
+  assert.equal(none, 'No alarms set.');
+  assert.match(one, /^Your alarm is set for (?:today|tomorrow) at 7 (?:AM|PM)\.$/); // whichever 7 comes next
 });
 
 test('a day is what is on the calendar and what he will remind them of, and "the first one" is the one he named first', { timeout: 60000 }, async (t) => {
