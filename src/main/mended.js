@@ -96,7 +96,8 @@ function mended(text) {
   const t = smooth(heard), out = [], add = (s) => s && s !== heard && !out.includes(s) && out.push(s.replace(/ {2,}/g, ' ').trim());
   const turn = turned(t);
   if (!turn) return t !== heard ? [t] : [];
-  const { after } = turn, before = mended(turn.before)[0] || turn.before;
+  // "My boss is Karen, no wait, her name is Carol": it is the name that gives way.
+  const after = turn.after.replace(/^(?:his|her|its|their|the) name(?:'s| is) (?=\S+(?: \S+)?$)/i, ''), before = mended(turn.before)[0] || turn.before;
   const theirs = DICTATED.test(before);
   if (WISH.test(after)) return theirs ? [] : [after];
   const all = inPlace(before, after);

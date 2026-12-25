@@ -2,6 +2,7 @@
 // Exact answers to what is no request yet: what he can do with what is in front of them, how it stands, why
 // there is no sound, and one good question when they only say "help". What counts is in ../talk/around.js.
 const { around, flat, quoted, TOURS } = require('../talk/around');
+const { smallTalk } = require('../quick');
 const { himself } = require('../talk/himself');
 const { IDEAS, appOf, mentioned } = require('../guides');
 const windows = require('../system');
@@ -105,6 +106,7 @@ module.exports = (ctx) => {
       if (wasAsked || agent.approval || brief) return null;
       const him = running ? null : himself(text, (k) => settings.get(k));
       if (him) return { care: 'soon', weak: true, run: async () => ({ ...him, common: true }) };
+      if (smallTalk(text) && !/^(?:can|help)$/.test(around(text))) return null; // that has its own words for it
       const kind = around(text) || (CAN_IN.test(flat(text)) && mentioned(text).length ? 'can' : '');
       if (!kind) return null;
       const does = (fn) => ({ care: 'soon', weak: true, run: async () => fn() });

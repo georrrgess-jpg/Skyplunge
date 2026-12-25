@@ -30,6 +30,8 @@ test('a change of mind in the middle: what they end up with is meant', () => {
     ['set an alarm for 7, wait, no, 7:30', 'set an alarm for 7:30'], ['go to bbc dot com, sorry, bbc dot co dot uk', 'go to bbc dot co dot uk'], ['start a timer, no, a stopwatch', 'start a stopwatch'],
     ['search for red shoes, um, no, blue shoes', 'search for blue shoes'], ['put it on the left, no, right', 'put it on the right'], ['play the beatles, actually no, play queen', 'play queen'],
     ['set a 25 minute timer, actually make it 30', 'set a 30 minute timer'], ['set a timer for 10 minutes, no, an hour', 'set a timer for an hour'], ['set an alarm for seven in the morning, no, eight', 'set an alarm for eight in the morning'],
+    ['remember that Sam is my brother, no, my cousin', 'remember that Sam is my cousin'], ['remember that my boss is Karen no wait her name is Carol', 'remember that my boss is Carol'],
+    ['remember my locker is 14, sorry, 41', 'remember my locker is 41'], ['remember that my sister lives in Rome, actually in Milan', 'remember that my sister lives in Milan'],
     ['remind me about the dentist tomorrow, actually make it the day after', 'remind me about the dentist the day after tomorrow'], ['remind me to call mum, actually tomorrow', 'remind me to call mum tomorrow'],
     ['remind me to call mum at 5 pm, no, 6', 'remind me to call mum at 6 pm'], ['set a timer for five minutes, no, wait, ten, actually make it 15', 'set a timer for 15 minutes'], ['what is the weather in Paris, sorry, London', 'what is the weather in London'],
     // thinking aloud

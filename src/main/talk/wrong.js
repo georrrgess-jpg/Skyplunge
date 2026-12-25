@@ -123,6 +123,8 @@ class Wrong {
       return null;
     }
     if (about?.undo || !(about || unasked || misheard)) return null;
+    // "No, I meant a timer": whoever made the stopwatch takes it away again as well.
+    if (did.how === 'said' && about && !about.bare && talk.knows(text)) return null;
     if (about && !about.bare && !unasked) {
       const way = this.way(did, about.to);
       if (way) return { text: way, teaches: did.how !== 'instant' || (['open', 'tab'].includes(did.step?.kind) && !named(did)) };
