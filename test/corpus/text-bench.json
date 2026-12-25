@@ -17,5 +17,58 @@
   ],
   "reading": [
     ["Pause", "pause"], ["Hold on", "pause"], ["Go on", "on"], ["Go back a sentence", "earlier"], ["Back one sentence", "earlier"], ["Read the last sentence again", "back"], ["Say that again", "back"], ["Sorry, what was that?", "back"], ["Faster", "faster"], ["A bit faster please", "faster"], ["Read faster", "faster"], ["Speed up", "faster"], ["Slower", "slower"], ["Slow down a bit", "slower"], ["Not so fast", "slower"], ["Normal speed", "normal"], ["Skip this paragraph", "next paragraph"], ["Next paragraph", "next paragraph"], ["Go back a paragraph", "last paragraph"], ["Skip ahead", "skip"], ["Next sentence", "skip"], ["Start over", "start"], ["From the top", "start"], ["Stop reading", "stop"], ["That's enough", "stop"], ["Pause the music", null], ["Next song", null], ["Louder", null], ["Go back to Chrome", null], ["What time is it", null]
+  ],
+  "more wishes": [
+    ["Could you tighten this up a little?", "change"], ["Make this sound less desperate", "change"], ["Turn this into something I can send to my boss", "change"], ["Please get rid of the typos in this", "change"], ["Take the jargon out of this", "change"],
+    ["Rephrase this so a child gets it", "change"], ["Can you make this paragraph flow better?", "change"], ["Write this as if you were a lawyer", "change"], ["Cut this in half", "change"], ["I need this in French", "change"],
+    ["Change the tone of this to something warmer", "change"], ["Make the ending of this stronger", "change"], ["Put this in the past tense", "change"], ["Switch this to British spelling", "change"], ["Rewrite this from the perspective of the customer", "change"],
+    ["Remove all the exclamation marks from this", "change"], ["Turn these notes into full sentences", "change"], ["Make this into a tweet", "change"], ["Bring this down to one paragraph", "change"], ["Add a friendly closing to this", "change"],
+    ["Add a sentence about the parking to this", "change"], ["Translate this into simple English", "change"], ["Break this into shorter sentences", "change"], ["Correct my French here", "change"], ["Make this gender neutral", "change"],
+    ["Capitalize the first letter of every word here", "change"], ["Tidy up the formatting of this", "change"], ["Give this more punch", "change"], ["Make this less wordy please", "change"], ["What is the main point of this?", "ask"],
+    ["Is this too harsh?", "ask"], ["Explain this like I am five", "ask"], ["Does this make sense?", "ask"], ["How long would it take to read this?", "ask"], ["Is there a mistake in this?", "ask"],
+    ["What does this word mean?", "ask"], ["Who wrote this?", "ask"], ["Summarize this in three bullets", "ask"], ["What would you reply to this?", "ask"], ["Is this grammatically correct?", "ask"],
+    ["Read this out to me", "read"], ["Read this paragraph aloud please", "read"], ["Can you read this out loud?", "read"], ["Read me the selected text", "read"], ["Could you jazz this up a bit?", "change"],
+    ["This is too stiff, loosen it up", "change"], ["Smooth out the transitions in this", "change"], ["Make this sound like it came from a human", "change"], ["Write a better version of this", "change"], ["Trim the fluff from this", "change"],
+    ["Give this a stronger opening", "change"], ["Swap out the big words in this", "change"], ["Use fewer commas in this", "change"], ["Turn this passage into dialogue", "change"], ["Add some humor to this", "change"],
+    ["Merge these sentences into one", "change"], ["Rework this so it is easier to follow", "change"], ["Make these bullet points parallel", "change"], ["Convert this from American to British English", "change"], ["Put this into my own words", "change"],
+    ["Reword the second sentence of this", "change"], ["Expand this with an example", "change"], ["Clean up the grammar in this please", "change"], ["Take out the bit about money in this text", "change"], ["Make this sound more like a native speaker", "change"],
+    ["Translate this but keep the product names in English", "change"], ["Shorten this so it fits in a text message", "change"], ["Change every \"we\" to \"I\" in this", "change"], ["Finish this sentence for me", "change"], ["Give me three alternatives for this sentence", "ask"],
+    ["Fix whatever is wrong with this sentence", "change"], ["Make this flow", "change"], ["Help me phrase this better", "change"], ["What tone does this have?", "ask"], ["Is this statement accurate?", "ask"],
+    ["What is the author trying to say here?", "ask"], ["Why does it say that in this paragraph?", "ask"], ["Does this sound rude to you?", "ask"], ["Which of these words are misspelled?", "ask"], ["What are the key numbers in this?", "ask"],
+    ["Is this sentence too long?", "ask"], ["When is the deadline in this?", "ask"], ["Give me the gist of this", "ask"], ["Tell me what this means", "ask"], ["What is this trying to say?", "ask"],
+    ["Make this email sound less needy", "change"], ["Tone this down before I regret it", "change"], ["Can you simplify the language in this?", "change"], ["Write this so my grandmother understands it", "change"], ["Remove anything that repeats in this", "change"],
+    ["Turn this paragraph into three short points", "change"], ["Put the most important thing first in this", "change"], ["This is way too long, cut it to the essentials", "change"], ["Add a thank you at the end of this", "change"], ["Use simpler vocabulary in this", "change"],
+    ["Give this sentence a bit of rhythm", "change"], ["Rephrase this without sounding rude", "change"], ["Make this sentence less passive", "change"], ["Make this work as a voicemail", "change"], ["Edit this for clarity", "change"],
+    ["Fix the punctuation in this quote", "change"], ["Get this into proper German", "change"], ["Make this read like a news article", "change"], ["Take the emotion out of this", "change"], ["Tidy this paragraph up", "change"],
+    ["What is this paragraph about?", "ask"], ["Is anything in this wrong?", "ask"], ["How would you describe the tone of this?", "ask"], ["Is this sentence correct?", "ask"], ["What does the writer want from me here?", "ask"],
+    ["Are these claims true?", "ask"], ["Break this down for me", "ask"], ["Which part of this is the most important?", "ask"], ["Is this written by a person or a machine?", "ask"], ["What is a simpler word for this?", "ask"]
+  ],
+  "not for a text": [
+    "Make this window bigger", "Close this", "Translate the sign in the picture", "Read my mails", "What is on this page?",
+    "Move this to the other screen", "Open this in Chrome", "Remind me of this tomorrow", "Make a list of the best laptops", "Turn this off",
+    "Shorten the video", "Save this as a PDF", "Send this to Anna", "Print this", "Delete this file",
+    "What is this app?", "Search for this on Google", "Play this song", "Is this website safe?", "Put this in my calendar",
+    "Make this louder", "Read the news to me", "What does this button do?", "Is this the right window?", "Who is this?",
+    "What song is this?", "How much is this?", "What is this called?", "Add this to my shopping list", "Move this to the next slide",
+    "Make this bold", "Turn this blue", "Put this on the left", "Take a picture of this", "Is this in stock?",
+    "When does this start?", "How do I turn this off?", "What can I do with this?", "Give this five stars", "Change this to dark mode",
+    "Write this down in my notes", "Send this message", "Where can I buy this?", "Reply to this", "Read this website and tell me the price",
+    "Compare this with last year", "Fill in this form", "Start this again", "Keep this window on top", "Let this run in the background",
+    "Finish this level for me", "What is wrong with this computer?", "Open this link", "Is this a good price?", "What does this icon mean?",
+    "Add this event to my calendar", "Turn this page into a PDF", "What is this file?", "Read this page to me", "Make this the default printer",
+    "Set this as my wallpaper", "Give this window more space", "Take this off my list", "Is this the latest version?", "When does this shop open?",
+    "Work on this in the background", "Say hello to the people in this call", "Put these files in one folder", "Which of these laptops is best?", "Change this password",
+    "How do I say this in the game chat?", "Put this video in full screen"
+  ],
+  "more follow": [
+    ["Can you make it a tad shorter", "tweak"], ["Not so formal", "tweak"], ["Even shorter", "tweak"], ["And now in Italian", "tweak"], ["Do another one", "again"],
+    ["Put it back the way it was", "original"], ["I liked mine better", "original"], ["Go with the previous one", "version"], ["What was wrong with it?", "changes"], ["Which words did you change?", "changes"],
+    ["Without the last sentence", "tweak"], ["Too long", "tweak"], ["Less salesy", "tweak"], ["Mention the date again", "tweak"], ["Make it end on a question", "tweak"],
+    ["Thanks, that is great", "none"], ["Open the calendar", "none"], ["What time is it?", "none"], ["Next song", "none"], ["Another coffee timer please", "none"],
+    ["Make it louder", "none"], ["Hmm, a little warmer", "tweak"], ["Can we lose the exclamation marks?", "tweak"], ["Still too long", "tweak"], ["Now translate it to Polish", "tweak"],
+    ["Add a line about the budget", "tweak"], ["Make the opening punchier", "tweak"], ["Say it more directly", "tweak"], ["Try something different", "again"], ["Nope, put my version back", "original"],
+    ["Revert that", "original"], ["Return to the first draft", "version"], ["What did you fix?", "changes"], ["Cool", "none"], ["Show me my emails", "none"],
+    ["Set a timer for ten minutes", "none"], ["Take a screenshot", "none"], ["Add milk to the list", "none"], ["Turn it off", "none"], ["Move it to the left", "none"],
+    ["Close it", "none"]
   ]
 }

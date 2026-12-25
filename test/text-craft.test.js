@@ -21,6 +21,9 @@ const { sleep } = require('./rig');
 test('many more ways to say it are understood, and what is meant for others is left alone', () => {
   const missed = ['What does that mean in plain English?']; // "that" may just as well be what Bob has said last
   for (const [s, want] of bench.wishes) if (!missed.includes(s)) assert.equal(understand(s)?.do ?? null, want, s);
+  for (const [s, want] of bench['more wishes']) assert.equal(understand(s)?.do ?? null, want, s);
+  for (const s of bench['not for a text']) assert.equal(understand(s), null, s);
+  for (const [s, want] of bench['more follow']) assert.equal(followUp(s)?.do ?? 'none', want, s);
   for (const [s, want] of bench.follow) assert.equal(followUp(s)?.do ?? 'none', want, s);
   for (const [s, want] of bench.reading) assert.equal(onReading(s), want, s);
   assert.equal(understand('Make this shorter and more formal, and in German').to, 'German');

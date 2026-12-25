@@ -116,6 +116,8 @@ const LISTS = /\b(?:bullets?|bullet[- ]?points?|lists?|tables?)\b/;
 const CORRECTS = /^(?:(?:any|all|of|the|my|its|and|or|,|grammar|grammatical|spelling|punctuation|typos?|typing|capitali[sz]ation|commas|apostrophes|accents|(?:verb )?tenses?|word order|errors?|mistakes?|issues?|problems?|english)[ ,]*)+$/i;
 /** These are never words in a text. */
 const AWAY = /\b(?:volume|brightness|music|song|channel|screen|window|tab|font|colou?r|size|wallpaper|theme|voice|settings?|alarm|timer|language)\b/i;
+const OTHER_THINGS = '(?:morning|afternoon|evening|night|day|week|weekend|month|year|time|summer|winter|spring|autumn|place|way|one|page|tab|window|screen|app|program|site|website|file|folder|song|track|album|video|movie|film|picture|image|photo|pdf|spreadsheet|slide|document|doc|chat|call|meeting|event|person|guy|man|woman|city|country|game|level|computer|pc|laptop|button|link|menu|setting|icon|symbol|sign|error|warning|popup|password|link|book|product|kind|sort|button)s?\\b';
+const SCREENS = /\b(?:screens?|windows?|tabs?|volume|louder|quieter|brightness|brighter|darker|bigger|larger|smaller|wider|colou?rs?|font|bold|italic|underlined?|zoom|speakers?|headphones|browser|monitors?|desktop|wi-?fi|bluetooth|timer|alarm|lights?|music|song|google|youtube|spotify|sheets?|workbook|cells?|rows?|columns?|formula|poster|flyer|logo|banner|headings? (?:\d|one|two|three)|headings?$|italics?|strike ?through|highlight\w*|align\w*|cent(?:er|re)d?|indent\w*|margins?|red|blue|green|yellow|orange|purple|pink|white|black|gr[ae]y)\b/i;
 const MEASURED = /\bby .{1,14}\b(?:minutes?|hours?|seconds?|days?|weeks?|pixels?|px|cm|mm|inch(?:es)?|percent|%)|\b(?:finished|done|ready|sent|open) (?:by|today|tomorrow|on|at)\b/i;
 const unquoted = (s) => s.trim().replace(/^["“'](.+)["”']$/, '$1');
 const low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -183,7 +185,7 @@ function plainly(said, text) {
     return { do: 'change', wish: said, local, ...saying(`Taking out ${name}`, `Took out ${name}`) };
   }
   if ((m = SWAP.exec(t)) && !new RegExp(`^${IT}$`, 'i').test(m[1])) return { do: 'change', wish: said, swap: [back(unquoted(m[1])), back(unquoted(m[2]))], ...saying(`Changing it to ${back(unquoted(m[2]))}`, `It says ${back(unquoted(m[2]))} now`) };
-  if (ELSEWHERE.test(said.replace(/^\S+ \S+ /, '')) || MEASURED.test(t)) return null; // "put this in French" begins like "put this in my notes"
+  if (ELSEWHERE.test(said.replace(/^\S+ \S+ /, '').replace(/\b(?:each|every) word\b/i, 'all').replace(FOR_LATER, '')) || MEASURED.test(t)) return /^(?:what|who|whom|why|how|when|is|are|does|did|was|were)\b/.test(t.toLowerCase()) && !/\b(?:and|then) \w/i.test(t) ? wondered(t, said) : null; // "put this in French" begins like "put this in my notes"
   const change = (about) => ({ do: 'change', wish: said, ...about });
   if ((m = TRANSLATE.exec(t) || SPOKEN_IN.exec(t))) {
     const to = language(m[1] || m[3]);
@@ -226,7 +228,39 @@ function plainly(said, text) {
   }
   if (CUT.test(t)) return change(/^(?:tone|dumb|water)|down/i.test(t) && !/\btone\b/i.test(t) ? saying('Cutting it down', 'Cut it down') : /\btone\b/i.test(t) ? saying('Toning it down', 'Toned it down') : saying('Polishing it', 'Polished it'));
   if (EMOJI.test(t) || EDITED.test(t)) return change(saying('Changing it', 'Changed it'));
-  return null;
+  return broadly(t, said);
+}
+
+// Nobody can list all that people say. So a sentence is about a text as well when it begins with what one does to
+// texts, speaks of "this", and has a word in it that only texts have.
+const CRAFTS = /^(?:re-?writ|re-?word|re-?phras|re-?format|paraphras|proof-?read|punctuat|capitali[sz]|condens|simplif|shorten|lengthen|translat|correct|polish|tighten|elaborat|edit|re-?work|smooth(?:en)?\b|loosen|phrase\b|word (?:this|these)|jazz|spice|spruce|liven|neaten)/i;
+const HANDS = /^(?:make|give|take|get|remove|delete|strip|add|put|cut|turn|change|switch|convert|clean|tidy|bring|leave out|use|write|start|begin|end|finish|complete|continue|mention|include|insert|replace|fix|keep|let|have|swap|fill|work|drop|lose|trim|break|merge|combine|join|restructure|reorder|adapt|adjust|tone|shift|move|highlight|expand|say|express)\b/i;
+// "Finish this sentence", "take out the bit about money in this text"
+const AT_WORDS = /^(?:finish|complete|continue|fix|merge|combine|join|restructure|work on|improve|repair|help|use|change|split|break|make|give(?! me)|turn|write|express|say|convert|get(?! rid)|trim|tone)\b.*[\u0001\u0002]|^(?:take out|remove|delete|drop|cut(?: out)?|leave out|lose|strip) (?!(?:of )?[\u0001-\u0005]).+ (?:in|from|of|out of) [\u0001\u0002\u0005]/i;
+const OF_TEXT = /\b(?:sounds?|reads?|tone|wording|worded|wordy|jargon|typos?|spelling|grammar|punctuation|sentences?|words?|phrases?|phrasing|paragraphs?|text|greeting|salutation|closing|sign-?off|ending|opening|opener|intro(?:duction)?|conclusion|headline|subject line|call to action|formatting|exclamation|commas?|quotes?|quotation|contractions|passive|active|(?:past|present|future) tense|(?:first|second|third) person|perspective|point of view|voice|punch(?:ier|y)?|flows?|slang|fluff|filler|clich[eé]s?|repetitions?|repetitive|repeats?|buzzwords?|emphasis|humou?r|jokes?|examples?|metaphors?|style|register|readable|readability|understand|(?:capital|small|first|block) letters?|british|american|legalese|redundan\w+|adjectives?|adverbs?|pronouns?|synonyms?|apolog\w+|compliments?|transitions?|bullets?|numbering|in half|send to|as if|as though|so (?:that )?(?:\w+ ){1,3}(?:understands?|gets?|knows?|follows?|likes?|sees?)|(?:short|key|main) points|thank[- ]you|vocabulary|language|rhythm|as an? (?:voicemail|speech|headline|caption|quote|reply)|proper|emotions?|feelings?|(?:at|to) the (?:end|start|beginning|top) of|(?:first|last) in|summary|one-?liner|argument)\b/i;
+const QUESTION = /^(?:what|who|whom|which|when|where|why|how|is|are|does|do|did|has|have|was|were|would|should|could|can|tell me|show me|give me|suggest|find|list|name|any)\b/i;
+const WORDS_THERE = /\b(?:this|these|selected|highlighted|marked) (?:sentences?|paragraphs?|words?|text|phrases?|passage|quote|wording|claims?|statements?|arguments?|facts?)\b|\b(?:part|bit|sentence|word|half|one) (?:of|in) this$|\b(?:part|bit|sentence|word) (?:of|in) this \w/i;
+const OF_READING = /\b(?:read(?:ing)?|written|wrote|writer|author|write|says?|saying|said|means?|meaning|meant|reply|answer|respond|mistakes?|errors?|typos?|wrong|grammar|grammatical(?:ly)?|spelling|spelled|sentences?|words?|text|arguments?|points?|tone|polite|rude|formal|clear|sources?|conclusion|names?|dates?|deadlines?|numbers|mentioned|asking|asked|asks|implies|implying|sarcastic|joking|ironic|offensive|serious|summary|gist|context|in (?:short|a nutshell|other words|plain \w+))\b/i;
+const MEANT = new RegExp(`(?:[\\u0001-\\u0005]|\\b(?:this|these)\\b(?! (?:${OTHER_THINGS})))`, 'i');
+const MY_WORDS = new RegExp(`\\bmy (?:${TONGUES}|writing|wording|spelling|grammar|punctuation|sentences?|text)\\b`, 'i');
+const FOR_LATER = /\b(?:that |which )?(?:i|we) (?:can|could|may|might) (?:just )?(?:send|post|publish|share|paste|print|copy|forward|submit)\b.*$/i; // "something I can send to my boss"
+const ANEW = /^(?:make|write|start|begin|put|do) (?:me )?(?:an?|some) /i; // "make a flyer from this text" is about something else than the text
+function broadly(whole, said) {
+  const t = whole.replace(/^help me (?:to )?|^let's |^can we |^could we /i, '');
+  const pointed = MEANT.test(t), mine = (CRAFTS.test(t) || HANDS.test(t)) && (MY_WORDS.test(t) || / here$/i.test(t));
+  if (t.split(' ').length > 40) return null;
+  if (!pointed && !mine) return wondered(t, said);
+  const from = t.replace(MEANT, ' ').replace(/^(\w+\s+)(?:to )?sound\b/i, '$1read').replace(FOR_LATER, 'to send to them');
+  if (NO_TEXT.test(from) || SCREENS.test(from)) return null;
+  if (CRAFTS.test(t) || (!ANEW.test(t) && ((HANDS.test(t) && OF_TEXT.test(from)) || AT_WORDS.test(t)))) return { do: 'change', wish: said, ...saying('Changing it', 'Changed it') };
+  return wondered(t, said);
+}
+/** Any question about what stands there. A whole mail is read by the one who sees the screen, unless they have marked it. */
+function wondered(t, said) {
+  const from = t.replace(MEANT, ' ');
+  if (!QUESTION.test(t) || /:|^do (?:this|these|it|that|them)\b/i.test(t) || /\b(?:in|on|to|into) (?:the|my|our) (?:\w+ )?(?:chat|channel|group|form|box|field|cart|basket|list)\b/i.test(t) || /\u0003/.test(t) || NO_TEXT.test(from) || SCREENS.test(from)) return null;
+  const words = WORDS_THERE.test(said) && !/^how (?:do|can|could|would|should) i\b/i.test(t), here = / here$/i.test(t) && !/^find/i.test(t) && /\b(?:author|writer|says?|saying|means?|word|sentence|text)\b/i.test(t);
+  return words || here || (MEANT.test(t) && OF_READING.test(from)) ? { do: 'ask', wish: said } : null;
 }
 
 /** Without the name and the greeting only: "to me" and "for me" say here that it is to be read aloud. */
@@ -234,17 +268,20 @@ const bare = (text) => text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim(
 
 // --- right after he has changed a text ------------------------------------------------------------
 const LEAD = /^(?:(?:no(?! (?:more )?(?:emoji|smiley|bullet|list|greeting|sign|jargon|buzz|slang|exclam|contract|adverb|heading|title|hashtag|abbrev|quotes|long|dash|semi|longer|more than))|nah|nope|hmm+|actually|well|sorry|wait|and|but|now|okay|ok|please|good|great|nice|perfect|maybe|or|then|i mean|i want it|i'd like it|can you make it|could you make it|make it|it should be|it's|that's|that is|it is|still|bob)[,. ]+)*/i;
-const AGAIN = /^(?:(?:please )?(?:try|do|write|rewrite|redo) (?:it |that |this )?(?:again|once more|one more time|differently|another way|over)|again|once more|one more(?: time)?|(?:give me |try |show me |write )?(?:another|a different|a new|one more) (?:version|one|try|way|attempt|variation|take|option)|(?:something|try something) (?:else|different)|i (?:don't|do not) like (?:it|that|this)(?: one)?|not (?:like )?that|(?:a )?different version)$/i;
+const AGAIN = /^(?:(?:please )?(?:try|do|write|rewrite|redo) (?:it |that |this )?(?:again|once more|one more time|differently|another way|over)|again|once more|one more(?: time)?|(?:give me |try |show me |write |do |make )?(?:another|a different|a new|one more) (?:version|one|try|way|attempt|variation|take|option)|(?:something|try something) (?:else|different)|i (?:don't|do not) like (?:it|that|this)(?: one)?|not (?:like )?that|(?:a )?different version)$/i;
 const ORIGINAL = /^(?:(?:go|change|switch|revert|get|take|put|bring|turn) ?(?:it |that |this |me )?back(?: (?:it|that))?(?: (?:to )?(?:how it was|the way it was|what it was|the (?:original|old|first|previous)(?: (?:text|version|one|wording))?|the original|my (?:text|version|original)|what i (?:had|wrote)))?|(?:restore|bring back|give me back|give me|put back|use|keep|i want|i prefer|i liked?)(?: back)? (?:the|my) (?:original|old|first|previous)(?: (?:text|version|one|wording))?(?: back| better| again)?|revert(?: (?:it|that|this))?|(?:the|my) (?:original|old one|old version) (?:was better|back|again|please))$/i;
 // The versions he has made so far. "The original" and "mine" are what stood there before.
 const ONES = '(?:one|version|draft|try|attempt|text|wording|suggestion)';
 const VERSIONS = [
-  [-2, new RegExp(`^(?:(?:go |switch |change |take me )?(?:back|to)(?: to)? (?:the )?(?:previous|last|one before|version before)(?: ${ONES})?|(?:go )?back (?:one|a) (?:version|step)|(?:use |take |i want |i prefer |back to )?the (?:one|version) before(?: that| this| it)?|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore) (?:the )?(?:previous|last|earlier) ${ONES}(?: (?:better|more|back|again|please))*|the (?:previous|last|earlier) ${ONES} (?:was|is) (?:better|nicer|good))$`, 'i')],
-  [0, new RegExp(`^(?:(?:go |switch |change )?(?:back )?to (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore|put back|bring back) (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}(?: (?:better|more|back|again|please|most|best))*|(?:your |the )(?:very )?(first|second|third|fourth) ${ONES} (?:was|is) (?:better|nicer|best|good|the best|perfect|fine))$`, 'i')],
+  [-2, new RegExp(`^(?:(?:go |switch |change |take me |return |revert )?(?:back|to|with)(?: to)? (?:the )?(?:previous|last|one before|version before)(?: ${ONES})?|(?:go )?back (?:one|a) (?:version|step)|(?:use |take |i want |i prefer |back to )?the (?:one|version) before(?: that| this| it)?|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore) (?:the )?(?:previous|last|earlier) ${ONES}(?: (?:better|more|back|again|please))*|the (?:previous|last|earlier) ${ONES} (?:was|is) (?:better|nicer|good))$`, 'i')],
+  [0, new RegExp(`^(?:(?:go |switch |change |return |revert )?(?:back )?to (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore|put back|bring back) (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}(?: (?:better|more|back|again|please|most|best))*|(?:your |the )(?:very )?(first|second|third|fourth) ${ONES} (?:was|is) (?:better|nicer|best|good|the best|perfect|fine))$`, 'i')],
 ];
-const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:mine|my (?:own )?(?:text|version|wording|one)) (?:was|is) (?:better|nicer|fine|good))$/i;
-const CHANGES = /^(?:what(?: all)? (?:did you|have you|has|was|got|is|'s)(?: been)? (?:just )?(?:changed?|fix(?:ed)?|correct(?:ed)?|do(?:ne)? to it|different)(?: (?:there|in it|about it|exactly))*|what's (?:changed|different|new)(?: (?:now|in it))?|what(?:'s| is| are| was| were) the (?:differences?|changes|mistakes|errors|typos)|(?:show|tell) me (?:what (?:you(?:'ve| have)? )?(?:changed|fixed|corrected|was wrong)|the (?:changes|differences?|mistakes|corrections))|what was (?:wrong|the mistake)(?: (?:with|in) (?:it|that|this))?|(?:what|which) (?:mistakes|errors|typos) (?:did you (?:find|fix|correct)|were there))$/i;
+const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|i prefer(?:red)? mine)$/i;
+const CHANGES = /^(?:(?:what|which) (?:words?|parts?|sentences?|bits?|things?) (?:did you|have you|has|have|was|were|is|are)(?: been)? (?:changed?|fix(?:ed)?|correct(?:ed)?|different|new)|what(?: all)? (?:did you|have you|has|was|got|is|'s)(?: been)? (?:just )?(?:changed?|fix(?:ed)?|correct(?:ed)?|do(?:ne)? to it|different)(?: (?:there|in it|about it|exactly))*|what's (?:changed|different|new)(?: (?:now|in it))?|what(?:'s| is| are| was| were) the (?:differences?|changes|mistakes|errors|typos)|(?:show|tell) me (?:what (?:you(?:'ve| have)? )?(?:changed|fixed|corrected|was wrong)|the (?:changes|differences?|mistakes|corrections))|what was (?:wrong|the mistake)(?: (?:with|in) (?:it|that|this))?|(?:what|which) (?:mistakes|errors|typos) (?:did you (?:find|fix|correct)|were there))$/i;
 const ENDS = '(?:greeting|salutation|sign-?off|closing(?: line)?|ending|signature|title|headline|heading|subject line|thank[- ]you|thanks|apology|call to action|question(?: mark)?|emojis?|smileys?|ps|deadline|date)';
+const SOME_ENDS = new RegExp(`\\b(?:it|this|that)\\b.*\\b${ENDS}\\b`, 'i');
+const SOME_LINE = /^(?:add|include|mention) (?:a |an |one |some )?(?:(?:short|quick|little|more|final|last) )*(?:line|sentence|word|bit|something) (?:about|on|saying|that says) .{2,}/i;
+const SOME_MARKS = /^(?:lose|drop|cut|remove|take out|use|add|include|avoid|skip) (?:(?:all|any|the|some|fewer|less|more|no|those) )*(?:exclamation (?:marks?|points?)|commas?|dashes|semicolons|adjectives?|adverbs?|contractions?|jargon|buzzwords|cliches|filler(?: words)?|repetitions?|slang|humou?r|jokes?|metaphors?|quotes|emotions?|details?|examples?)$/i;
 const BANNED = '(?:emojis?|smileys?|bullets?|bullet[- ]?points?|lists?|greeting|sign-?off|jargon|buzzwords|slang|exclamation (?:marks?|points?)|contractions|adverbs|headings?|titles?|hashtags|abbreviations|quotes|long words|dashes|semicolons)';
 const ONLY = new RegExp(`^(?:only|just)(?: (?:for|in|do|change))? (?:${SCOPE})(?: (?:please|then))?$`, 'i');
 const SPARE = new RegExp(`^(?:(?:but )?not(?: (?:for|in))?|(?:but )?(?:leave|keep)|(?:but )?(?:don't|do not) (?:touch|change|alter)|everything (?:but|except)|except(?: for)?) (?:${SCOPE})(?: (?:alone|as (?:it is|it was|is)|the way it (?:is|was)|unchanged|untouched|the same|out of it|back))?$`, 'i');
@@ -253,6 +290,12 @@ const MORE_TWEAKS = new RegExp(`^(?:(?:add|put|include|write|end with|start with
 const AFRESH = /^(?:(?:please )?(?:(?:try |do it |write it |once )?(?:again|more)|(?:give me |try )?(?:another|a new)(?: (?:one|version|try))?|redo it|same again),? (?:but|and|only|just|with it) )(?:(?:make|with) (?:it|this) )?(.+)$/i;
 const TWEAK = new RegExp(`^(?:${ADJS}|${SIZE}|(?:in|to|down to|into) ${SIZE}|(?:much |way |far |a (?:bit|little) )?too ${ADJ}(?: now)?|(?:in|to|into) ${TONGUE}|(?:as|into) ${FORM}|(?:sound|like) .{2,60}|(?:but )?(?:without|leave out|leave in|don't (?:mention|say|use|change)|do not (?:mention|say|use|change)|stop saying|but keep|keep (?:the|my|it (?:short|formal|casual|simple|friendly|polite))|also (?:mention|say)|mention(?! (?:it|this|that) to\\b)) .{2,120})(?: (?:please|then|instead|now|again|though|this time|as possible))*${TAIL}$`, 'i');
 
+/** As in `broadly`, but "it" is enough. What names a text by itself may also be a program ("switch to Word") or a new letter. */
+function freely(core) {
+  const t = core.replace(/^(?:can|could|shall) we |^let's /i, '');
+  if (AWAY.test(t) || SCREENS.test(t) || NO_TEXT.test(t)) return false;
+  return SOME_LINE.test(t) || SOME_MARKS.test(t) || (HANDS.test(t) && /^(?:\w+ )(?:\w+ )?(?:it|this|that|these|them|the (?:opening|opener|ending|closing|tone|wording|greeting|headline|title|conclusion|intro(?:duction)?))\b/i.test(t) && !/^(?:move|switch|start)\b/i.test(t) && (OF_TEXT.test(t.replace(/\b(?:to|in|into|from) word\b/i, '')) || SOME_ENDS.test(t)));
+}
 /** What is said about the text that he has just changed or explained. @returns { do: 'again' | 'original' } or { do: 'tweak', wish, doing, done } or null */
 function followUp(text) {
   const t = bare(text), core = t.replace(LEAD, '').trim();
@@ -281,7 +324,7 @@ function followUp(text) {
   if (whole) return whole.do === 'change' && !(whole.swap && AWAY.test(whole.swap[0])) ? { ...whole, do: 'tweak' } : null;
   const swap = /^(?:change|replace|swap|make) (?!(?:it|this|that)\b)(.{1,50}?) (?:to|with|for|by|into) (.{1,50})$/i.exec(core);
   if (swap && !AWAY.test(swap[1])) return { do: 'tweak', wish: t, swap: [unquoted(swap[1]), unquoted(swap[2])], demands: { free: true }, ...saying(`Changing it to ${unquoted(swap[2])}`, `It says ${unquoted(swap[2])} now`) };
-  const m = TWEAK.exec(core) || MORE_TWEAKS.exec(core);
+  const m = TWEAK.exec(core) || MORE_TWEAKS.exec(core) || freely(core) || freely(t);
   if (!m) return null;
   const same = /^(?:the )?same .*?(?:in|to) (.+)$/i.exec(core);
   if (same && new RegExp(`^${TONGUE}$`, 'i').test(same[1])) return followUp(`in ${same[1]}`);
