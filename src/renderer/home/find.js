@@ -44,7 +44,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off' 
     { icon: 'sun', text: 'Dark look', words: 'theme night mode black', pick: () => attempt(() => set({ look: 'dark' })) },
     { icon: 'sun', text: 'The look Windows has', words: 'theme auto system light dark', pick: () => attempt(() => set({ look: 'auto' })) },
     names.has('news') && { icon: 'gift', text: 'Look for a newer version', words: 'update check upgrade', pick: () => (go('news'), attempt(() => ask('news', 'check'))) },
-    names.has('rewind') && { icon: 'undo', text: 'Forget the last hour', words: 'rewind wipe delete private seen', note: 'In Rewind', pick: () => attempt(() => ask('rewind', 'forget', { minutes: 60 }), 'The last hour is forgotten in Rewind.') },
+    names.has('rewind') && { icon: 'undo', text: 'Forget the last hour', words: 'rewind', note: 'In Rewind', pick: () => attempt(() => ask('rewind', 'forget', { minutes: 60 }), 'The last hour is forgotten in Rewind.') },
     names.has('files') && { icon: 'folder', text: 'Look through my files again', words: 'rebuild index search refresh', pick: () => attempt(() => ask('files', 'rebuild'), 'I’m going through your files again. That takes a while, on the side.') },
   ].filter(Boolean).map((x) => ({ note: 'Do it', ...x }));
   const known = new Set(COMMANDS.map((c) => plain(c.text)));

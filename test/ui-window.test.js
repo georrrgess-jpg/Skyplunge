@@ -212,6 +212,9 @@ test('Ctrl+K finds by the beginning of a name first, then by what else it is cal
   assert.deepStrictEqual(rank(list, 'mouse').map((x) => x.text), ['Mouse speed', 'Share the mouse', 'Your files']);
   assert.deepStrictEqual(rank(list, "i've").map((x) => x.text), ['What I’ve learned'], 'whatever apostrophe is typed');
   assert.deepStrictEqual([rank(list, 'zebra'), rank(list, ' ')], [[], []]);
+  // Enter does the first thing in the list at once, so what cannot be taken back is found by its own name only.
+  const forget = /text: '(Forget the last hour)', words: '([^']*)'/.exec(fs.readFileSync(path.join(__dirname, '../src/renderer/home/find.js'), 'utf8'));
+  for (const word of ['delete', 'wipe', 'private', 'seen']) assert.deepStrictEqual(rank([{ text: forget[1], words: forget[2] }], word), [], word);
 });
 
 // --------------------------------------------------- buttons under an answer ---
