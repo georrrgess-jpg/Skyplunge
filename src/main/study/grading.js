@@ -218,4 +218,4 @@ function judge(card, said, { spoken = false, others = new Set() } = {}) {
 /** Words that are right somewhere else in the deck: "efferent" is no misspelled "afferent". */
 const vocabulary = (cards) => new Set(cards.flatMap((c) => [c.a, ...(c.also || []), c.q].flatMap(wordsOf)));
 
-module.exports = { judge, vocabulary, wordsOf, inDigits, apart, bare };
+module.exports = { judge, vocabulary, wordsOf, inDigits, apart, bare, measured, yesNo };

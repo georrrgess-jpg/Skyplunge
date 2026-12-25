@@ -4,8 +4,29 @@ const { readWhen } = require('../tasks/when');
 
 const tidy = (text) => text.trim().replace(/[’‘]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|uh|and|now|bob|please|can you|could you|would you|let's|i want (?:you )?to|i'd like (?:you )?to)\b[\s,]*)+/i, '').replace(/[\s,]+(?:please|bob|thanks|now)$/i, '').trim();
 
+// --- the ways to practise ---
+const WAY = {
+  choice: 'multiple[- ]?choice', truefalse: '(?:true(?:,? or |\\/| and )false|true false)', flip: 'flash ?cards?', gap: 'fill(?:ing)?(?:[- ]in)?(?:[- ]the)?[- ](?:gaps?|blanks?)|gap[- ]?fill|cloze',
+  type: 'typ(?:e|ing) (?:it|them|the answers?)(?: in)?|typed answers|written (?:answers|questions)|open questions', pairs: 'match(?:ing)?(?: the| my)? (?:pairs|cards)|pairs(?= game| round|$)|matching(?= game| round| quiz| cards|$)', learn: 'learn mode|mix(?:ed)?(?: (?:it|them)(?: up)?|(?= quiz| questions| round))|a (?:bit|mix) of everything',
+};
+const ASKS = "(?:(?:let'?s |we could |can we )?(?:do|play|try|have|start|begin|make it|switch(?: over)? to|change(?: it)? to|go(?: back)? to|give me|ask me|quiz me with|test me with|i want|i'd like|with|as|in)) (?:(?:some|a|the|my|a few|quick|more|only|just) )*";
+const FORM = 'questions?|quiz(?:zes)?|cards?|test|round|game|exercises?|mode|style|session', ABOUT = '(?:on|about|from|in|with|for|of|over)';
+const WAYS = Object.entries(WAY).map(([way, src]) => [way, new RegExp(`^(?:${ASKS})?(?:(\\d{1,2}) )?(?:${src})(?: (?:${FORM}))*(?: ${ABOUT} (.+?))?(?: (?:instead|only))?$`, 'i'), new RegExp(`^(?:quiz|test|ask|drill) me (?:(?:on|about|in|over) (.+?) )?(?:with|in|as|by|using) (?:a |some )?(?:${src})(?: (?:${FORM}))*$`, 'i')]);
+/** Which way they want, with what to ask about: { way, name, most } or null. "Flash cards from my notes" are to be made first. */
+function wayIn(text) {
+  const t = tidy(text);
+  for (const [way, one, two] of WAYS) {
+    const m = one.exec(t), n = m ? null : two.exec(t);
+    if (m) return { way, name: m[2] || '', most: Number(m[1]) || 0 };
+    if (n) return { way, name: n[1] || '', most: 0 };
+  }
+  return null;
+}
+
 // --- while a quiz is on ---
 const DURING = [
+  ['board', /^(?:(?:please )?(?:show|draw|explain|put) (?:me |it |that |this |the last one )*(?:up )?(?:on|at) (?:the|your) board|(?:draw|sketch) (?:it|that|this|me (?:a picture|that|this|it))(?: for me)?|explain (?:it|that|this) with (?:a )?(?:drawings?|pictures?))$/i],
+  ['flip', /^(?:(?:flip|turn)(?: (?:it|the card|that|this|this one))?(?: (?:over|round|around))?|(?:show|see|read) (?:me )?(?:the )?(?:back|other side)(?: of (?:it|the card))?)$/i],
   ['hint', /^(?:(?:give me |i need |i could use |can i (?:have|get) |how about |maybe )?(?:an?|another|the|some|a (?:little|small))? ?(?:hint|clue|tip)s?|(?:i need |give me )?(?:some |a (?:little|bit of) )?help(?: me)?(?: out)?(?: with (?:it|this|that)(?: one)?)?|(?:what does it|how does it|what letter does it) (?:start|begin)(?: with)?|(?:what(?:'s| is) )?the first letter|it's on the tip of my tongue)$/i],
   ['repeat', /^(?:repeat(?: (?:that|it|the question))?|say (?:that|it|the question) again|(?:what was )?the question(?: again)?|what was the question|(?:ask|read)(?: me)? (?:that|it|the question) again|(?:read|say) (?:it|that|the question)(?: to me)?|come again|again|one more time|once more|pardon(?: me)?|what|sorry|what did you (?:say|ask)|i (?:didn't|did not) (?:hear|get|catch|understand)(?: (?:that|you|it|the question))?|(?:say it |a (?:bit|little) )slower)$/i],
   ['skip', /^(?:skip(?: (?:it|this|that|this one|that one|this question|the question))?|next(?: (?:one|question|card))?|pass|move on|(?:ask me |come back to )(?:(?:it|this|that|this one|that one) )?later|(?:this|that) one later|leave (?:it|that|this|this one|that one)(?: for (?:now|later))?|(?:ask me )?(?:another|a different) (?:one|question|card)|(?:ask me )?something else)$/i],
@@ -30,6 +51,19 @@ function topicIn(text) {
   return m ? m.slice(1).find(Boolean) : '';
 }
 
+// --- in an exam ---
+const EXAMINING = [
+  ['next', /^(?:next(?: (?:one|question))?|skip(?: (?:it|this|this one|that))?|pass|move on|go on|later|come back to (?:it|this) later)$/i],
+  ['back', /^(?:back|go back|previous(?: (?:one|question))?|(?:the )?(?:last|previous) (?:one|question)|the one before)$/i],
+  ['hand', /^(?:(?:please )?(?:hand|turn) (?:it|the exam|the test|this|mine) in|hand in(?: (?:the|my) (?:exam|test))?|(?:mark|grade|correct) (?:it|my (?:exam|test|answers)|the exam|the test)|submit(?: (?:it|the exam|my answers))?|i'm (?:done|finished|through)(?: with (?:it|the exam|the test))?|(?:finish|end) (?:the |my )?(?:exam|test))$/i],
+  ['time', /^(?:how much time(?: (?:is|do i have))?(?: (?:left|remaining|still))*|how long (?:do i have|have i got)(?: left)?|(?:what's |the )?time left|how many(?: (?:questions|are))*(?: (?:left|to go|are left))?)$/i],
+  ['repeat', /^(?:repeat(?: (?:that|it|the question))?|say (?:that|it) again|(?:what was )?the question(?: again)?|read (?:it|the question)(?: again)?|again|once more|pardon)$/i],
+  ['drop', /^(?:stop|cancel|quit|leave|drop) (?:the |this |my )?(?:exam|test)$/i],
+  ['help', /^(?:(?:give me |i need )?(?:a |an? little )?(?:hint|clue|help)|help me|(?:what(?:'s| is) )?the answer|show me the answer|explain (?:it|that|this))$/i],
+  ['blank', /^(?:i (?:really )?(?:don't|do not) know|no idea|i have no idea|i can't remember)$/i],
+];
+const examining = (text, t = tidy(text)) => EXAMINING.find(([, re]) => re.test(t))?.[0] || '';
+
 // --- at any other time ---
 const NOTES = '(?:notes?|cards?|flash ?cards?|study cards?|deck|file|document|pdf|summary|chapter|lecture|slides|script|vocab(?:ulary)?(?: list)?|study guide)';
 const THIS = /^(?:(?:the |this )?(?:text )?(?:i(?:'ve| have)? (?:just )?copied|on (?:the |my )?clipboard|clipboard)|what i(?:'ve| have)? (?:just )?copied|this|these|it|that|these notes|this text|those notes|my clipboard)$/i;
@@ -40,6 +74,11 @@ const QUIZ = /^(?:quiz|test|examine|drill|question|ask) me(?: again)?(?: (?:on|a
 const MAKE = new RegExp(`^(?:make|create|write|prepare|turn|build)(?: me)? (?:(?:some |a (?:set|deck) of |\\w+ )?(?:study |flash ?|quiz )?(?:cards?|deck|quiz|questions) (?:from|out of|of|for) (.+)|(.+) into (?:a |some )?(?:study |flash ?|quiz )?(?:cards?|deck|quiz|questions))$`, 'i');
 // "A deck of slides about whales", "a deck for my pitch": those are for a presentation.
 const SLIDES = /\b(?:slide ?decks?|deck of slides|pitch deck|power ?points?|presentation)\b|^\w+(?: me)? (?:an? |the |my )?(?:(?!study|flash)\w+ )?deck (?:for|of|on|about) (?!.*\b(?:notes?|cards?|vocab\w*|chapter|exam|test|lecture)\b)/i;
+const LIKE = /^(?:(?:please )?(?:test|examine|quiz) me (?:(?:on|in|about) (.+?) )?(?:like|as) (?:an?|in an?|in the|the|if it (?:was|were) an?) (?:real |actual )?(?:exam|test)|(?:give me|do|start|run|take|let's (?:do|try)|try|begin|i want(?: to (?:do|take|try))?|(?:can|could) (?:we|i) (?:do|try|take)|open) (?:an? |the |another )?(?:(?:practice|mock|trial|sample|pretend|dry[- ]run) (?:exam|test)|exam simulation|simulated exam)|simulate (?:an?|the|my) (?:exam|test)|(?:practice|mock) exam|exam simulation)(?=$|[ ,])(.*)$/i;
+const HOW = /^(?:how (?:am i|well am i|is it) (?:doing|going|getting on|coming along) (?:in|with|at|on) (?:my |the )?(.+)|how well do i know (?:my |the )?(.+)|how(?:'s| is) my (.+?) (?:going|coming along|doing)|(?:show(?: me)? |what(?:'s| is) )?my progress (?:in|with|on) (?:my |the )?(.+))$/i;
+const PLAN = /^(?:(?:what(?:'s| is)|show(?: me)?|tell me|give me|make(?: me)?|read(?: me)?|open|how does) (?:(?:my|the|a) )?)?(?:(study|learning|revision|exam) )?(?:plan|schedule)(?: look)?(?: (?:for|to|until|till|up to|before) (?:(?:my|the) )?(.+?))?$/i;
+const LEVEL = "(?:,? (?:for|at) (?:the )?(?:level of )?(?:an? )?(?:(?:high|middle|primary|elementary|secondary|grammar) school|college|university|beginners?|kids|children|a-?levels?|gcse|(?:\\d+(?:st|nd|rd|th) |first |second |third |fourth |fifth |sixth )?graders?|(?:grade|year) \\d+)\\b.*)?";
+const FROM_TOPIC = new RegExp(`^(?:(?:make|create|write|prepare|generate|build|give|get|do|i (?:need|want)|i'd like)(?: me| us)? )?(?:(?:some|a (?:set|deck|stack|few|couple) of|a few|more|new) )?(?:(\\d{1,2}) )?(?:(?:study|revision|learning|quiz|vocab(?:ulary)?) ?(?:flash ?)?cards|flash ?cards|cards) (?:about|on|covering|for learning|to learn) (.+?${LEVEL})$`, 'i');
 const EXAM = /^(?:i(?:'ve| have)(?: got)?|i'm having|there(?:'s| is)|my|the|we have) (?:an? |my |the )?(?:(?:big |final |next |midterm |important )*)(.{2,50}?) (exam|test|quiz|finals?|midterm)(?: is| will be|'s)?(?: coming up)? ((?:on |in |next |this |tomorrow|today).*)$/i;
 const WHEN = /^(?:when(?:'s| is) (?:my|the) (.+?) (?:exam|test|midterm|final)|when do i have (?:my|the) (.+?) (?:exam|test|midterm|final)|how (?:long|many days)(?: is it| do i have)? (?:until|till|to) (?:my|the) (.+?) (?:exam|test|midterm|final))$/i;
 const DUE = /^(?:do i (?:have|need) (?:to study|anything to (?:study|review|learn))(?: today)?|(?:is|are) (?:there )?anything (?:due|to study|to review)(?: today)?|how much (?:is there|do i have) (?:to study|to review|left)(?: today)?|(?:what|which) (?:cards|decks)(?: are| do i have)? (?:due|today)|how (?:am i|well am i) doing (?:in|with|at) (?:my )?(?:studying|studies|cards)|what (?:do i|should i) (?:study|review|learn|revise) (?:next|now|first|today|tonight)|what (?:do i|topics do i) (?:keep )?(?:getting|get) wrong|where am i weak(?:est)?|what are my weak(?:est)? (?:spots|topics|points|areas|subjects)|what(?:'s| is) my (?:weakest|worst) (?:topic|subject|spot)|what(?:'s| is| do i have| have i got| should i| do i need)?(?: to)? (?:study|due|review|revise|learn)(?: (?:today|to study|to review|due))?|(?:how many|any|are there any|do i have any) (?:study )?cards?(?: (?:are|do i have))?(?: (?:due|to (?:study|review|do)))?(?: (?:today|left))?|what do i have to (?:study|review|learn|revise) today|how(?:'s| is) my studying(?: going)?|what am i (?:weak|bad) (?:at|in|on)|(?:what are )?my weak (?:spots|topics|points))$/i;
@@ -58,11 +97,36 @@ function what(said) {
   return { name, file: s.replace(/^(?:my|our|the)\s+/i, ''), notes: own };
 }
 
-/** @returns { act, ... } or null. `act`: quiz, make, exam, when, due, weak, page */
+/** @returns { act, ... } or null. `act`: quiz, make, exam (its day), examine (try one out), plan, how, when, due, weak, page */
 function understand(text, { now = Date.now(), h24 = false, monthFirst = true } = {}) {
   const t = tidy(text);
   if (!t || t.length > 200) return null;
   if (PAGE.test(t)) return { act: 'page' };
+  const like = LIKE.exec(t);
+  if (like) {
+    const rest = like[2] || '', half = /\bhalf an hour\b/i.test(rest) ? 30 : /\b(?:an|one) hour\b/i.test(rest) ? 60 : 0, name = like[1] || /(?:^|[ ,])(?:on|about|in|for|from) (?!\d|half|an? hour|one hour)(?:my |the )?(.+?)(?=,| with | \d|$)/i.exec(rest)?.[1] || '';
+    return { act: 'examine', name: name.trim(), n: Number(/(\d+) (?:questions?|cards?|tasks?)/i.exec(rest)?.[1]) || 0, minutes: /\bno (?:time )?limit\b|\bwithout (?:a )?(?:clock|time)/i.test(rest) ? 0 : Number(/(\d+)[- ]?min/i.exec(rest)?.[1]) || half || null };
+  }
+  const how = HOW.exec(t);
+  if (how) {
+    const name = how.slice(1).find(Boolean);
+    if (!/^(?:studying|studies|cards|flash ?cards|decks?)$/i.test(name)) return { act: 'how', name };
+  }
+  const way = wayIn(t);
+  if (way) {
+    const about = what(way.name);
+    if (!(way.way === 'flip' && about.notes && way.name) && !NO_STUDY.test(way.name) && !GREETING.test(way.name)) return { act: 'quiz', ...about, way: way.way, most: way.most, sure: true, held: way.way !== 'flip' || !way.name, asked: way.name };
+  }
+  const topic = FROM_TOPIC.exec(t);
+  if (topic) {
+    const about = what(topic[2]);
+    if (!about.here && !NO_STUDY.test(topic[2]) && !GREETING.test(topic[2])) return { act: 'make', ...about, most: Number(topic[1]) || 0, ...(!about.notes && { topic: topic[2].trim() }) };
+  }
+  const plan = PLAN.exec(t);
+  if (plan && (plan[1] || plan[2])) {
+    const name = (plan[2] || '').replace(/^(?:exam|test|final|midterm)s?$/i, '').replace(/ (?:exam|test|final|midterm)s?$/i, '');
+    return { act: 'plan', name, sure: !!plan[1] || /(?:exam|test|final|midterm)s?$/i.test(plan[2] || '') };
+  }
   if (DUE.test(t)) return { act: /weak|bad|worst|wrong/i.test(t) ? 'weak' : 'due' };
   const when = WHEN.exec(t);
   if (when) return { act: 'when', name: when.slice(1).find(Boolean) };
@@ -94,4 +158,4 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
   return null;
 }
 
-module.exports = { understand, during, topicIn, tidy };
+module.exports = { understand, during, examining, wayIn, topicIn, tidy };
