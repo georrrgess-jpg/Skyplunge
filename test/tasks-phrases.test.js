@@ -972,3 +972,8 @@ test('what is done today, several at once, and one day off for what repeats', as
   await b.say('remind me every weekday at 8:50 to join standup');
   assert.match(await b.say('cancel the standup reminder for tomorrow'), /^Okay, next on Thursday at 8:50 AM/);
 });
+
+test('two numbers that are no time do not trip him up', () => {
+  const { pull } = require('../src/main/tasks/when');
+  for (const said of ['read pages 25 to 30', 'bake it for 25 to 30']) assert.equal(pull(said, { now: Date.now() }).rest, said);
+});

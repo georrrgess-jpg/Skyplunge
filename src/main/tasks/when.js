@@ -192,6 +192,7 @@ function readClock(said, { h24 = false } = {}) {
   if (m) {
     const min = m[1] === 'quarter' ? 15 : m[1] === 'half' ? 30 : toNumber(m[1]);
     const base = readClock(m[3]);
+    if (!base) return null; // "25 to 30" are minutes or pages, no time
     const total = (base.h * 60 + (/past|after/.test(m[2]) ? min : -min) + 1440) % 1440;
     return { h: Math.floor(total / 60), m: total % 60, half, sure: base.sure };
   }
@@ -448,13 +449,31 @@ function interval(s, o) {
 }
 
 const FRONT = PIECES.map(([p, add, how]) => [new RegExp(`^(?:${p})(?=[\\s,.;:!?]|$)`), add, how]);
-const BACK = PIECES.map(([p, add, how]) => [new RegExp(`(?:^|[\\s,(])(?:${p})$`), add, how]);
+const BACK = PIECES.map(([p, add, how]) => [new RegExp(`(?:^|[\\s,(])(?:${p})$`), add, how, startsOf(p)]);
+
+/** What the words of a pattern begin with. No piece holds a wildcard for letters, so its last word is one of them. */
+function startsOf(p) {
+  const bare = p.replace(/\\[a-z]/g, '\n').replace(/\[([^\]]*)\]/g, (m, c) => `\n${[...c].join('\n')}\n`).replace(/\)s\?/g, ')');
+  // With a space behind it, that is the whole word.
+  const words = [...bare.matchAll(/([a-z]+)( (?![?*])|\??)/g)].flatMap(([, w, next]) => (next === ' ' ? [`${w}$`] : next && w[1] ? [w, w.slice(0, -1)] : [w]));
+  return new RegExp(`^(?:${[...new Set(words)].join('|')})`);
+}
+const byLast = new Map(); // a last word -> the pieces that may end with it, as this is asked for every word they say
+function backFor(text) {
+  const last = /[a-z]+$/.exec(text)?.[0];
+  if (!last) return BACK;
+  if (!byLast.has(last)) {
+    if (byLast.size > 3000) byLast.clear();
+    byLast.set(last, BACK.filter(([, , , starts]) => starts.test(last)));
+  }
+  return byLast.get(last);
+}
 
 const DAYS_OF = ['date', 'wd', 'md', 'dom', 'domDay', 'rel']; // what of a spec names a day
 /** Takes one piece off that end of the text. @returns what is left, or null when there is no time there */
 function bite(text, spec, end, options) {
   let best = null;
-  for (const [re, add, how] of end === 'front' ? FRONT : BACK) {
+  for (const [re, add, how] of end === 'front' ? FRONT : backFor(text)) {
     if (how === 'terse' && !options.terse) continue;
     const m = re.exec(text);
     if (!m) continue;

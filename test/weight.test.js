@@ -55,6 +55,20 @@ test('patterns, lists of words and languages are made when they are first needed
   assert.equal(count(`const words = require('./src/main/memory/words'); const { stem } = words; let asked = 0; words.stem = (w) => (asked++, stem(w)); const { kinOf } = require('./src/main/library/synonyms'); const early = asked; n = kinOf(stem('landlord')).length ? early : 1e6;`), 0);
 });
 
+test('a time is looked for only where the last word could end one', () => {
+  const { pull } = require('../src/main/tasks/when'), was = RegExp.prototype.exec;
+  const tries = (text) => {
+    let n = 0;
+    RegExp.prototype.exec = function (...a) { n++; return was.apply(this, a); };
+    try { pull(text, { ends: 'back' }); n = 0; pull(`again ${text}`, { ends: 'back' }); } finally { RegExp.prototype.exec = was; }
+    return n;
+  };
+  assert.ok(tries('make the title of this document bold') < 25);
+  assert.ok(tries('find the letter from Anna') < 25);
+  const now = new Date(2026, 11, 25, 10).getTime();
+  for (const [said, rest] of [['call mum at 5pm', 'call mum'], ['call mum at five o’clock'.replace('’', "'"), 'call mum'], ['wake me at 20 to 8', 'wake me'], ['call mum in 2 hrs', 'call mum'], ['call mum on the 1st', 'call mum'], ['call mum at noon', 'call mum'], ['call mum at 5 p.m.', 'call mum']]) assert.equal(pull(said, { now, ends: 'back' }).rest, rest, said);
+});
+
 test('nothing goes into the installer that no page of his can use', () => {
   const { files } = require('../package.json').build;
   assert.ok(files.includes('node_modules/pdfjs-dist/wasm/{jbig2,openjpeg,qcms_bg}.wasm'));
