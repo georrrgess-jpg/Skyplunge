@@ -1,4 +1,5 @@
-import { calm } from './ease.js';
+import { calm, lasts } from './ease.js';
+import { say } from './live.js';
 import { applyTheme } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,10 +48,6 @@ function ring() {
     svg.append(c);
   }
   return svg;
-}
-function say(text) {
-  $('say').textContent = '';
-  requestAnimationFrame(() => ($('say').textContent = text));
 }
 const put = (el, text) => el.textContent !== text && (el.textContent = text);
 
@@ -572,11 +569,13 @@ function edit(id) {
 
 // --------------------------------------------------------------- adding one ---
 const KIND = { todo: 'To-do', reminder: 'Reminder', job: 'Bob does it', timer: 'Timer' };
-let toldTimer;
+let toldTimer, readTimer;
 function tell(text, className = '', bold = '') {
   clearTimeout(toldTimer);
   $('told').className = `told ${className}`;
   $('told').replaceChildren(...(bold ? [make('b', { textContent: bold })] : []), text);
+  clearTimeout(readTimer);
+  if (text || bold) readTimer = setTimeout(() => say(`${bold} ${text}`), 700); // once they pause, and not at every letter
 }
 $('text').oninput = () => {
   const text = $('text').value;
@@ -785,7 +784,7 @@ on('told', ({ text, ids = [], bad }) => {
   point();
   if (!text) return;
   tell(text, bad ? 'bad' : '');
-  toldTimer = setTimeout(() => $('text').value.trim() || tell(''), 5000);
+  if (lasts(5000) < Infinity) toldTimer = setTimeout(() => $('text').value.trim() || tell(''), lasts(5000));
 });
 /** Cards that went without a click on them: all the finished ones, or what the user told Bob to delete. */
 on('gone', ({ ids, text }) => {

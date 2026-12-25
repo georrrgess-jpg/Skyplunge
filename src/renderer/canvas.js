@@ -1,3 +1,4 @@
+import { calm } from './ease.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { SceneView, paperFor } from './canvas-scene.js';
@@ -7,7 +8,6 @@ import { openShelf } from './canvas-shelf.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46, TALK = 116; // the panel's own parts, and the room for Bob's bar
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
@@ -23,13 +23,14 @@ let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was be
 // -------------------------------------------------------------- the panel ---
 function put(next, { still = false } = {}) {
   geo = next;
-  board.classList.toggle('held', still || calm.matches);
+  board.classList.toggle('held', still || calm());
   Object.assign(board.style, { left: `${geo.x}px`, top: `${geo.y}px`, width: `${geo.w}px`, height: `${geo.h}px` });
   board.classList.toggle('narrow', geo.w < 520);
   bobApi.send('canvas:rect', geo);
   layers.querySelectorAll('img').forEach(sit);
 }
 
+const headHeight = () => Math.max(HEAD, $('head').offsetHeight || 0); // with larger words it is higher
 const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT) + ($('talk').hidden ? 0 : TALK);
 const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
@@ -39,7 +40,7 @@ function fit({ still = false } = {}) {
   // Beside the task list when that leaves enough of the screen.
   const beside = !owned && (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
   const TOP = Math.max(BAR, room.top || 0);
-  const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = HEAD + EDGE + foot - more; // a second row of buttons takes nothing from the picture
+  const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
   const maxW = Math.min(W - 40, all * 0.62 * grown), maxH = Math.min(H - TOP - 20, H * (shown?.kind === 'diagram' && size.h > size.w * 1.4 ? 0.9 : 0.74) * grown); // a long, narrow diagram would be hard to read
   const roomy = clamp(W / 1500, 1, 1.7) * grown;
   const k = Math.min(roomy, (maxW - sides) / size.w, (maxH - chrome) / size.h);
@@ -112,7 +113,7 @@ function setZoom(k, at = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 }
   const { clientWidth: w, clientHeight: h } = stage;
   const x = at.x - ((at.x - zoom.x) / zoom.k) * k, y = at.y - ((at.y - zoom.y) / zoom.k) * k;
   zoom = { k, x: clamp(x, w - w * k, 0), y: clamp(y, h - h * k, 0) };
-  view.style.transition = smooth && !calm.matches ? 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+  view.style.transition = smooth && !calm() ? 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
   view.style.transform = k === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${k})`;
   stage.classList.toggle('zoomed', k > 1);
   $('percent').textContent = `${Math.round(k * 100)}%`;
@@ -193,7 +194,7 @@ stage.addEventListener('click', (e) => {
   part.hidden = false;
   part.style.left = `${clamp(e.clientX - r.left + 10, 6, r.width - part.offsetWidth - 6)}px`;
   part.style.top = `${clamp(e.clientY - r.top + 10, 6, r.height - part.offsetHeight - 6)}px`;
-  drawn?.view.light([id], calm.matches);
+  drawn?.view.light([id], calm());
 });
 part.addEventListener('click', (e) => {
   const how = e.target.closest('button')?.dataset.ask;
@@ -205,9 +206,9 @@ part.addEventListener('click', (e) => {
 // ------------------------------------------------------------ explanations ---
 const motion = new Motion();
 const player = new Player({
-  root: $('talk'), calm: () => calm.matches,
+  root: $('talk'), calm: () => calm(),
   act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }),
-  light: (ids) => part.hidden && drawn?.view.light(ids, calm.matches),
+  light: (ids) => part.hidden && drawn?.view.light(ids, calm()),
 });
 bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
@@ -217,7 +218,7 @@ bobApi.on('canvas:talk', (s) => {
 /** Lights travel along the lines once the drawing stands there. */
 function run(scene, { again = false } = {}) {
   motion.stop();
-  if (!scene?.motion?.length || calm.matches || !drawn) return;
+  if (!scene?.motion?.length || calm() || !drawn) return;
   motion.play(drawn.view, scene.motion, { loop: !!scene.loop, after: again ? 0 : scene.loop ? 900 : 1300 });
 }
 
@@ -261,7 +262,7 @@ const forget = (el) => {
 
 /** Whole and undistorted, but without a hairline of paper where the sizes differ by a pixel. */
 function sit(img) {
-  const ratio = ((geo.w - EDGE * 2 - 2) / (geo.h - HEAD - EDGE - 2 - footHeight()) || 1) / (size.w / size.h);
+  const ratio = ((geo.w - EDGE * 2 - 2) / (geo.h - headHeight() - EDGE - 2 - footHeight()) || 1) / (size.w / size.h);
   img.style.objectFit = Math.abs(ratio - 1) < 0.02 ? 'cover' : 'contain';
 }
 
@@ -293,7 +294,7 @@ async function draw(spec) {
     }
     if (!painting) $('dry').style.opacity = 0;
     if (!spec.live) fit();
-    drawn.view.show(spec.scene, { calm: calm.matches, live: spec.live, room: size });
+    drawn.view.show(spec.scene, { calm: calm(), live: spec.live, room: size });
     nameParts(spec.parts);
     if (!spec.growing && !spec.live) run(spec.scene);
     return;

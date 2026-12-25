@@ -1,18 +1,18 @@
 /* The number of a monitor, in its middle for a few seconds. To be read from across the room. */
-:root { --shine: 26%; --ground: linear-gradient(180deg, #20222b, #14151b 45%, #0f1015); --face: linear-gradient(180deg, #ffffff 30%, #a9adba); }
-:root[data-look='light'] { --shine: 13%; --ground: linear-gradient(180deg, #ffffff, #f4f3f0); --face: linear-gradient(180deg, #3a3c45 30%, #14151a); }
+:root { --ground: linear-gradient(180deg, #20222b, #14151b 45%, #0f1015); --face: linear-gradient(180deg, #ffffff 30%, #a9adba); }
+:root[data-look='light'] { --ground: linear-gradient(180deg, #ffffff, #f4f3f0); --face: linear-gradient(180deg, #3a3c45 30%, #14151a); }
 html, body { height: 100%; background: transparent; overflow: hidden; }
 .sign {
   position: absolute; inset: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   border-radius: var(--r-4); background: var(--ground); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 34px -6px rgba(0, 0, 0, 0.5); text-align: center;
   opacity: 0; transform: scale(0.94); transition: opacity 0.2s ease-in, transform 0.2s ease-in;
 }
-.shown .sign { opacity: 1; transform: none; transition: opacity 0.14s ease-out, transform 0.3s var(--spring); }
+.shown .sign { opacity: 1; transform: none; transition: opacity 0.14s ease-out, transform 0.3s var(--out); }
 #n { padding: 0 14px; font-size: calc(164px * var(--text)); line-height: 0.91; font-weight: var(--w-3); letter-spacing: -0.05em; font-variant-numeric: lining-nums; background: var(--face); background-clip: text; color: transparent; }
-/* The main one is where Bob is at home, so it has his colour and his light. */
-.main.sign { background: radial-gradient(300px 200px at 50% 34%, color-mix(in srgb, var(--bob-2) var(--shine), transparent), transparent), var(--ground); }
-.main #n { background: linear-gradient(135deg, var(--bob) 15%, var(--bob-2) 60%, var(--bob-3)); background-clip: text; }
-#name { margin-top: 18px; max-width: 320px; font-size: var(--t-6); line-height: 1.13; font-weight: var(--w-3); letter-spacing: -0.024em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The main one is where Bob is at home, so it has his colour. */
+.main #n { background: var(--bob); background-clip: text; }
+#name { margin-top: 18px; max-width: calc(320px * var(--text)); font-size: var(--t-6); line-height: 1.13; font-weight: var(--w-3); letter-spacing: -0.024em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #name:empty { display: none; }
-#about { margin-top: 6px; max-width: 320px; font-size: var(--t-3); line-height: 1.47; color: var(--dust); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .sign { transform: none; } }
+#about { margin-top: 6px; max-width: calc(320px * var(--text)); font-size: var(--t-3); line-height: 1.47; color: var(--dust); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-motion='less'] .sign { transform: none; }
+@media (forced-colors: active) { .sign { border: 2px solid CanvasText; } #n, .main #n { background: none; color: CanvasText; } }

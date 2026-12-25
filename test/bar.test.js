@@ -263,6 +263,10 @@ test('the small signs stay inside the window, and keys look like keys', async ()
   assert.equal(placeTip({ x: 2, y: 10, w: 32, h: 32 }, { w: 200, h: 28 }, room).x, 6);
   assert.equal(placeTip({ x: 600, y: 10, w: 32, h: 32 }, { w: 200, h: 28 }, room).x, 414);
   assert.ok(placeTip({ x: 300, y: 520, w: 32, h: 32 }, { w: 80, h: 28 }, room).over);
+  // What else can be pressed stays free where it can.
+  const chip = { x: 260, y: 46, w: 200, h: 34 };
+  assert.deepEqual(placeTip({ x: 300, y: 10, w: 32, h: 32 }, { w: 80, h: 28 }, room, [chip]), { x: 212, y: 12, over: false }, 'beside it, as a button lies below');
+  assert.equal(placeTip({ x: 300, y: 200, w: 32, h: 32 }, { w: 80, h: 28 }, room, [{ ...chip, y: 236 }]).over, true);
   assert.deepEqual(tipParts('Stop everything (Esc Esc)'), { words: 'Stop everything', keys: ['Esc', 'Esc'] });
   assert.deepEqual(tipParts('Costs (today)'), { words: 'Costs (today)', keys: [] });
 });

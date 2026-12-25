@@ -3,16 +3,19 @@
 import { applyTheme, isLight } from './themes.js';
 import { h } from './home/kit.js';
 import { chime } from './chime.js';
+import { ease, onEase } from './ease.js';
+import { say } from './live.js';
 import { KINDS, SIGN, dress, icon } from './widgets/kinds.js';
 import { lookSheet } from './widgets/look.js';
 
 const room = document.getElementById('room'), back = document.getElementById('back');
 const send = (channel, data) => bobApi.send(`widgets:${channel}`, data);
-const GAP = 12, EDGE = 16, SNAP = 9, BAR = { half: 270, height: 84 }; // Bob's bar has the middle of the top
+const GAP = 8, EDGE = 16, SNAP = 9, BAR = { half: 270, height: 84 }; // Bob's bar has the middle of the top
 
 const cards = new Map(); // id -> card
 let env = { h12: true, themes: { colours: {}, fonts: {}, windows: [] } }, over = false, moving = null;
 let top = 1; // the one used last lies on top
+let byKeys = false; // they came with the keyboard, so it stays here until Escape
 let wantsKeys = ''; // the widget the user is about to type into
 
 /** The window gets the keyboard only for a field. Until it has it, pages hear nothing of a focus, so this asks for it. */
@@ -21,7 +24,7 @@ function typeInto(field) {
   send('type', { on: true });
 }
 document.addEventListener('focusout', () => setTimeout(() => {
-  if (!document.activeElement?.matches('input:not([type=range]), textarea')) send('type', { on: false });
+  if (!byKeys && !document.activeElement?.matches('input:not([type=range]), textarea')) send('type', { on: false });
 }, 30));
 
 // ------------------------------------------------------------------------ a card ---
@@ -72,8 +75,18 @@ function make(w) {
     }, { once: true });
   });
   head.addEventListener('pointerdown', (e) => e.button === 0 && !e.target.closest('button, input') && grab(card, e));
-  // With the keyboard: arrows move it, Escape gives the keyboard back.
-  head.tabIndex = -1;
+  // With the keyboard (F6 comes here, see main/reach.js): arrows on its head move it, Escape gives the keyboard back.
+  head.tabIndex = 0;
+  head.setAttribute('role', 'group');
+  head.addEventListener('keydown', (e) => {
+    const [x, y] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] || [];
+    if (x === undefined || e.target !== head) return;
+    e.preventDefault();
+    const { width, height } = size(el), by = e.shiftKey ? 48 : 12;
+    stand(card, Math.max(4, Math.min(innerWidth - width - 4, card.x + x * by)), Math.max(4, Math.min(innerHeight - height - 4, card.y + y * by)));
+    send('drop', { id: card.w.id, keys: true, ...box(card) });
+    report();
+  });
 
   card.run = () => {
     clearTimeout(card.timer);
@@ -84,10 +97,13 @@ function make(w) {
     card.w = next;
     if (title.textContent !== next.title) title.textContent = next.title;
     el.setAttribute('aria-label', next.title);
+    head.setAttribute('aria-label', `${next.title}. The arrow keys move it.`);
     dress(el, next.look, !isLight());
+    enlarge(el);
     el.classList.toggle('folded', next.folded);
     fold.title = next.folded ? 'Unfold it' : 'Fold it up';
     fold.setAttribute('aria-label', fold.title);
+    if (next.data.ringing && !el.classList.contains('ringing')) say(`${next.title} is ringing`, true, 'answer');
     el.classList.toggle('ringing', !!next.data.ringing);
     kind.set(next);
     card.open?.set(next);
@@ -102,7 +118,9 @@ function make(w) {
 
 // ------------------------------------------------------------------------- places ---
 const size = (el) => ({ width: el.offsetWidth * zoomOf(el), height: el.offsetHeight * zoomOf(el) });
-const zoomOf = (el) => ({ s: 0.84, l: 1.24, xl: 1.55 }[el.dataset.size] || 1);
+const zoomOf = (el) => ({ s: 0.84, l: 1.24, xl: 1.55 }[el.dataset.size] || 1) * ease().text;
+/** With larger words the whole card is larger, so that it stays on its grid. */
+const enlarge = (el) => (el.style.zoom = ease().text > 1 ? String(zoomOf(el)) : '');
 const box = (card) => ({ x: card.x, y: card.y, ...size(card.el) });
 const meet = (a, b, gap = 0) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
 const bar = () => ({ x: innerWidth / 2 - BAR.half, y: 0, width: BAR.half * 2, height: BAR.height });
@@ -219,16 +237,17 @@ function grab(card, e) {
   card.el.addEventListener('pointermove', move);
   card.el.addEventListener('lostpointercapture', end, { once: true });
 }
-document.addEventListener('pointermove', (e) => {
-  const on = over && e.target.closest?.('.w');
+const near = (on) => {
   for (const c of cards.values()) c.el.classList.toggle('near', c.el === on || moving?.card === c || !!c.open || c.el.contains(document.activeElement));
-});
+};
+document.addEventListener('pointermove', (e) => near(over && e.target.closest?.('.w')));
 
 // -------------------------------------------------------------------------- the rest ---
 let offering = 0;
 function offer(text, id) {
   back.firstElementChild.textContent = text;
   back.classList.add('up');
+  say(`${text}. Undo is at the bottom right.`);
   back.lastElementChild.onclick = () => (send('undo', { id }), back.classList.remove('up'), report());
   clearTimeout(offering);
   offering = setTimeout(() => (back.classList.remove('up'), report()), 6000);
@@ -273,13 +292,25 @@ on('hover', (now) => {
   over = now;
   if (!now) cards.forEach((c) => c.el.classList.toggle('near', !!c.open));
 });
-on('typed', () => document.activeElement?.blur());
+on('typed', () => ((byKeys = false), document.activeElement?.blur(), near(null)));
+on('keys', () => {
+  byKeys = true;
+  const last = [...cards.values()].filter((c) => !c.gone).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
+  last?.el.querySelector('.w-head').focus();
+});
+document.addEventListener('focusin', (e) => byKeys && near(e.target.closest?.('.w')));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !byKeys || e.target.matches?.('input:not([type=range]), textarea')) return;
+  byKeys = false;
+  send('type', { on: false });
+});
 on('room', () => setTimeout(() => cards.forEach(place), 50));
 on('chime', (kind) => chime(kind));
 on('settings', (s) => {
   applyTheme(s.accent, s.look);
   cards.forEach((c) => dress(c.el, c.w.look, !isLight()));
 });
+onEase(() => cards.forEach((c) => (enlarge(c.el), place(c))));
 addEventListener('resize', () => cards.forEach(place));
 document.fonts.addEventListener?.('loadingdone', () => cards.forEach((c) => c.placed && place(c)));
 send('ready');

@@ -25,7 +25,7 @@ ol { list-style: none; padding: 4px; }
 ol:empty { display: none; }
 li { position: relative; display: flex; gap: 10px; padding: 7px 10px; border-radius: var(--r-2); font-size: var(--t-2); line-height: 1.54; font-weight: var(--w); }
 li .mark { position: relative; flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--tint); }
-li .mark svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+li .mark svg { width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* A thread from one step to the next. */
 li + li .mark::before { content: ''; position: absolute; left: 9.25px; top: -12px; width: 1.5px; height: 10px; border-radius: 1px; background: var(--line-2); }
 li span:last-child { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

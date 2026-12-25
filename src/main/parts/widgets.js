@@ -56,6 +56,7 @@ module.exports = (ctx) => {
     o.win.on('close', (e) => !quitting && e.preventDefault()); // Alt+F4
     o.win.on('blur', () => type(o, false, { back: false }));
     wins.set(d.id, o);
+    ctx.reach?.add({ name: 'the widgets', win: () => o.win, shown: () => !!o.up, take: (on, how) => (type(o, on, how), on && tell(o, 'keys', true)), before: (id) => (id ? (o.before = id) : o.before) });
     return o;
   }
   const each = (fn) => [...wins.values()].filter((o) => !o.win.isDestroyed()).forEach(fn);
@@ -273,7 +274,7 @@ module.exports = (ctx) => {
   on('grab', (_, o) => (o.held = true));
   on('drop', known((w, d, o) => {
     o.held = false;
-    const at = o.win.getBounds(), p = screen.getCursorScreenPoint(), there = screen.getDisplayNearestPoint(p);
+    const at = o.win.getBounds(), own = d.keys && displays().find((x) => x.id === o.id), there = own || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     let { x, y } = d;
     if (![x, y, d.width, d.height].every(Number.isFinite)) return;
     if (there.id !== o.id) [x, y] = [x + at.x - there.workArea.x, y + at.y - there.workArea.y];

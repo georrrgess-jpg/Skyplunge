@@ -221,6 +221,7 @@ module.exports = (ctx) => {
     board();
   });
   on('type', ({ on: wanted }) => panel.type(!!wanted));
+  ctx.reach?.add({ name: 'your tasks', win: () => panel.win, shown: () => panel.isOpen(), take: (on, how) => (on ? panel.open({ keyboard: true }) : panel.type(false, how)), before: (id) => (id ? (panel.before = id) : panel.before) });
   on('close', () => panel.close());
   on('pin', ({ on: wanted }) => panel.pin(!!wanted));
   on('grab', () => panel.grab());

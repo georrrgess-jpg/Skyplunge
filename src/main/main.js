@@ -12,6 +12,7 @@ modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
 const { Settings } = require('./settings');
 const { Input } = require('./input');
+const { Reach } = require('./reach');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
 const { Uia } = require('./uia');
@@ -47,7 +48,7 @@ app.on('session-created', (s) => s.setSpellCheckerLanguages([])); // switching t
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
+let settings, input, reach, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
 let previousFocus = null, quitting = false;
@@ -100,7 +101,11 @@ function makeWindow(page, options) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
-  if (options.focusable === false) input.takeClicks(win);
+  if (options.focusable === false) {
+    input.takeClicks(win);
+    win.webContents.on('before-input-event', (e, k) => reach.key(win, k) && e.preventDefault());
+    win.on('blur', () => reach.lost(win));
+  }
   revive(win, page);
   win.webContents.on('did-finish-load', () => putEase(win, page)); // also after it was loaded again
   easy.set(win, page);
@@ -189,7 +194,7 @@ function nearBar() {
 
 // ---------------------------------------------------------------- session ---
 const sendMode = () => {
-  send(island, 'mode', { typing, voice, muted: talk.muted });
+  send(island, 'mode', { typing, voice, muted: talk.muted, next: (typing && reach.next(island)?.name) || '' });
   tellTray();
 };
 const doing = { state: 'off', detail: '', plan: null, jobs: null };
@@ -519,6 +524,8 @@ app.whenReady().then(async () => {
   settings = new Settings();
   applyLook();
   input = new Input();
+  reach = new Reach(input);
+  reach.add({ name: 'the bar', win: () => island, shown: () => talk.active, take: (on, how = {}) => setTyping(on, { refocus: how.back !== false }), before: (id) => (id ? (previousFocus = id) : previousFocus) });
   eyes = new Screen();
   apps = new Apps();
   uia = new Uia();
@@ -585,7 +592,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, large, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
+    ROOT, isWin, FLOATING, large, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),

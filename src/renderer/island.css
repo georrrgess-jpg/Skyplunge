@@ -113,7 +113,7 @@ kbd { font: inherit; }
 .more b { margin-left: 1px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--cream); }
 .stop { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 32px; min-height: 32px; margin-left: 4px; padding: 0 13px 0 10px; border-radius: 99px; background: color-mix(in srgb, var(--coral) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 38%, transparent); color: var(--coral); font-size: var(--t-2); font-weight: var(--w-2); line-height: 1; white-space: nowrap; }
 :root[data-look='light'] .stop { color: #9c1a2d; }
-.stop svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+.stop svg { flex: none; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); fill: currentColor; }
 .stop:hover { background: var(--danger); color: #fff; }
 .stop:active { scale: 0.97; }
 #island[data-state='asking'] .stop:not(.gone) { padding: 0; }
@@ -131,11 +131,11 @@ kbd { font: inherit; }
 
 /* The plan: what is done, what goes on, what comes, each with a sign of its own, and the time each stage took. */
 .plan { list-style: none; padding: 6px; font-size: var(--t-3); line-height: 1.35; }
-.plan li { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 6px 10px 6px 8px; border-radius: var(--r-1); color: var(--dust); transition: color var(--d-move); }
+.plan li { position: relative; display: grid; grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 6px 10px 6px 8px; border-radius: var(--r-1); color: var(--dust); transition: color var(--d-move); }
 .plan span { min-width: 0; overflow-wrap: anywhere; }
 .plan time { font-size: var(--t-1); line-height: 1.7; font-variant-numeric: tabular-nums; }
-.plan svg { width: 18px; height: 18px; margin: 1px; }
-.plan li:not(:last-child)::after { content: ''; position: absolute; left: 17px; top: 28px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--line-2); }
+.plan svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); margin: 1px; }
+.plan li:not(:last-child)::after { content: ''; position: absolute; left: calc(7px + 10px * var(--sign)); top: calc(8px + 20px * var(--sign)); bottom: -4px; width: 2px; border-radius: 1px; background: var(--line-2); }
 .plan .now { color: var(--cream); font-weight: var(--w-2); }
 .plan .now time { color: var(--tint); }
 .plan .done:not(:last-child)::after { background: color-mix(in srgb, var(--mint) 55%, transparent); }
@@ -155,7 +155,7 @@ kbd { font: inherit; }
 .more-below { mask: linear-gradient(#000 calc(100% - 34px), transparent); }
 /* What went wrong: a sign and plain words */
 .caption.error { position: relative; padding: 2px 6px 2px 38px; line-height: 1.5; }
-.caption.error::before { content: '!'; position: absolute; left: 6px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--coral); color: var(--ink-2); font-size: 14px; font-weight: var(--w-3); line-height: 20px; text-align: center; }
+.caption.error::before { content: '!'; position: absolute; left: 6px; top: 3px; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; background: var(--coral); color: var(--ink-2); font-size: var(--t-2); font-weight: var(--w-3); line-height: calc(20px * var(--sign)); text-align: center; }
 
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chips button { max-width: 100%; min-height: var(--hit); padding: 4px 12px; border-radius: var(--r-2); background: var(--tile); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-2); font-weight: var(--w); line-height: var(--lh-1); text-align: left; transition: background var(--d-quick), scale var(--d-press); }
@@ -170,7 +170,7 @@ kbd { font: inherit; }
 .tools { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
 .tools button { display: flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 9px 4px 7px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
 .tools button:hover { background: var(--fill-2); color: var(--cream); }
-.tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tools svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tips { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .tips kbd, .hint kbd { margin-right: 3px; padding: 0 5px; }
 #cost { font-variant-numeric: tabular-nums; white-space: nowrap; }

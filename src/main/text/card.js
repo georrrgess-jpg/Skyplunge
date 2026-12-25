@@ -27,6 +27,7 @@ class TextCard {
     listen(win, 'text:close', () => this.shutIt());
     listen(win, 'text:grab', () => this.grab());
     listen(win, 'text:drop', () => this.drop());
+    ctx.reach?.add({ name: 'the card', win: () => this.win, shown: () => this.shown, away: () => this.shutIt(), move: (x, y) => this.nudge(x, y) });
     ctx.onSettings((s) => {
       this.send('settings', s || ctx.settings.view?.() || {});
       if (this.shown && this.spot && !this.drag) this.drag = { dx: 0, dy: 0 }, this.fit(ctx.eyes.current().workArea), this.drop();
@@ -149,6 +150,13 @@ class TextCard {
     const { workArea } = this.ctx.screen.getDisplayNearestPoint({ x: Math.round(this.spot.x + this.wide / 2), y: Math.round(this.spot.y + this.high / 2) });
     this.spot = this.inside(this.spot, workArea);
     this.move();
+  }
+
+  nudge(x, y) {
+    if (!this.shown || !this.spot) return;
+    this.drag = { dx: 0, dy: 0 };
+    this.spot = { x: this.spot.x + x, y: this.spot.y + y };
+    this.drop();
   }
 
   close() {

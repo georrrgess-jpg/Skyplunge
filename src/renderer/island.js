@@ -279,7 +279,7 @@ function renderTips() {
     : approval ? [['Enter', 'answer'], ['Tab', 'to the buttons'], ['Esc', 'close']]
     : pick >= 0 ? [['↑ ↓', 'choose'], ['Enter', 'pick'], ['Esc', 'clear']]
     : text.value ? [['Enter', 'send'], ['Shift Enter', 'new line'], ['Esc', 'clear']]
-    : [['/', 'all I can do'], ['↑', 'your last words'], ['Esc', 'close']];
+    : [['/', 'all I can do'], ['↑', 'your last words'], ...(beyond ? [['F6', beyond]] : []), ['Esc', 'close']];
   $('tips').replaceChildren(...now.map(([key, words]) => {
     const one = document.createElement('span');
     one.append(Object.assign(document.createElement('kbd'), { textContent: key }), ` ${words}`);
@@ -907,6 +907,7 @@ bobApi.on('spent', (s) => {
 });
 
 // Brushing past the bar on the way to something else should not open it, nor a slip off its edge close it.
+let beyond = ''; // what F6 goes on to, see main/reach.js
 let hoverTimer, onNo = false, given = false; // the keyboard is to start on “Don’t”, and it was put there and not taken there
 bobApi.on('hover', (on) => {
   clearTimeout(hoverTimer);
@@ -921,6 +922,7 @@ bobApi.on('mode', (m) => {
   const opened = m.typing && !typing;
   if (opened && !text.value && approval) onNo = ['lost', 'money'].includes(riskOf(approval.question, approval.risk).kind);
   ({ typing, voice, muted } = m);
+  beyond = m.next || '';
   $('keys').setAttribute('aria-pressed', typing);
   if (opened) {
     back = 0;
@@ -937,6 +939,7 @@ bobApi.on('mode', (m) => {
     given = start !== text;
     onNo = false;
     start.focus();
+    if (opened && m.next && !approval) say(`F6 goes on to ${m.next}`);
     setTimeout(() => (document.activeElement === document.body || !within($('approval'))) && start.focus(), 60);
   } else document.activeElement.blur(); // or the next key would press the button that was used last
 });

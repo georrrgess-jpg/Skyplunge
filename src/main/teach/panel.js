@@ -23,18 +23,27 @@ class WatchPanel {
     listen(win, 'teach:cancel', () => this.shown && on.cancel());
     listen(win, 'teach:grab', () => this.grab());
     listen(win, 'teach:drop', () => this.drop());
-    ctx.onSettings((s) => this.send('settings', s || ctx.settings.view?.() || {}));
+    ctx.reach?.add({ name: 'the list of steps', win, shown: () => this.shown, move: (x, y) => this.nudge(x, y) });
+    ctx.onSettings((s) => {
+      this.send('settings', s || ctx.settings.view?.() || {});
+      if (this.shown && this.at && !this.drag) this.fit(), this.nudge(0, 0);
+    });
   }
 
   send(channel, data) {
     if (this.win && !this.win.isDestroyed()) this.ctx.send(this.win, channel === 'settings' ? channel : `teach:${channel}`, data);
   }
 
+  /** It grows with its words, see ease.js. */
+  fit() {
+    ({ width: this.wide, height: this.high } = grown({ width: WIDTH, height: HEIGHT }, this.ctx.large?.(), this.ctx.eyes?.current?.().workArea));
+  }
+
   create() {
     if (this.win && !this.win.isDestroyed()) return;
     this.ready = false;
-    const { makeWindow, FLOATING, eyes } = this.ctx;
-    ({ width: this.wide, height: this.high } = grown({ width: WIDTH, height: HEIGHT }, this.ctx.large?.(), eyes?.current?.().workArea)); // it grows with its words
+    const { makeWindow, FLOATING } = this.ctx;
+    this.fit();
     this.win = makeWindow('teach', { ...FLOATING, width: this.wide + 2 * PAD, height: this.high + 2 * PAD, title: 'Bob is watching' });
     this.win.setAlwaysOnTop(true, 'screen-saver', 3);
     this.win.setContentProtection(true);
@@ -105,6 +114,13 @@ class WatchPanel {
     const { workArea: w } = this.ctx.screen.getDisplayNearestPoint({ x: this.at.x + this.wide / 2, y: this.at.y + this.high / 2 });
     this.at = { x: Math.max(w.x, Math.min(w.x + w.width - this.wide, this.at.x)), y: Math.max(w.y, Math.min(w.y + w.height - this.high, this.at.y)) };
     this.move();
+  }
+
+  nudge(x, y) {
+    if (!this.shown || !this.at) return;
+    this.drag = { dx: 0, dy: 0 };
+    this.at = { x: this.at.x + x, y: this.at.y + y };
+    this.drop();
   }
 
   close() {
