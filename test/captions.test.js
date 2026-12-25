@@ -17,9 +17,12 @@ function bench(settings = {}) {
     makeWindow: (page, o) => { made.push([page, o]); win.dead = false; win.at = o; setImmediate(() => heard.get('captions:ready')()); return win; },
     send: (_w, channel, data) => sent.push([channel, structuredClone(data)]), listen: (_w, channel, fn) => heard.set(channel, fn), onSettings: (fn) => changed.push(fn), onQuit() {},
   };
+  const copied = [];
+  let joined = null;
+  Object.assign(ctx, { clipboard: { writeText: (x) => copied.push(x) }, reach: { add: (one) => (joined = one) } });
   const api = captionsPart(ctx);
   const set = (p) => { Object.assign(store, p); changed.forEach((fn) => fn()); };
-  return { api, talk, speaker, sent, heard, made, win, set, lines: () => sent.filter(([c]) => c === 'captions:line').map(([, l]) => l) };
+  return { api, copied, get joined() { return joined; }, talk, speaker, sent, heard, made, win, set, lines: () => sent.filter(([c]) => c === 'captions:line').map(([, l]) => l) };
 }
 const soon = () => new Promise((r) => setTimeout(() => setImmediate(() => setImmediate(r)), 5)); // the window is there an instant later, however busy the PC is
 
@@ -50,6 +53,23 @@ test('what was heard is there as well, when both are wanted, and in the last hou
   b.talk.emit('hearing', true);
   b.talk.emit('asked', 'And tomorrow?');
   assert.strictEqual(b.lines().filter((l) => l.who === 'you').length, n);
+});
+
+test('F6 leads to them, Alt and the arrows move them, and one sentence or all can be copied', async () => {
+  const b = bench();
+  b.speaker.play({ id: 1, text: 'Nothing.' }, Buffer.alloc(4800));
+  await soon();
+  assert.ok(b.joined && b.joined.shown(), 'they are not among what F6 goes round');
+  const { x, y } = b.win.at;
+  b.joined.move(24, -24);
+  assert.deepStrictEqual([b.win.at.x, b.win.at.y], [x + 24, y - 24]);
+  b.talk.emit('hearing', true);
+  b.talk.emit('asked', 'And tomorrow?');
+  b.heard.get('captions:copy')(1);
+  b.heard.get('captions:copy')(null);
+  assert.deepStrictEqual(b.copied, ['And tomorrow?', 'Bob: Nothing.\nYou: And tomorrow?']);
+  b.set({ captions: 'off' });
+  assert.ok(!b.joined.shown());
 });
 
 test('while they are off there is no window at all, and on again it shows itself', async () => {

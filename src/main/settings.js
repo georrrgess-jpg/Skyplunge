@@ -61,6 +61,7 @@ const DEFAULTS = {
   launchAtLogin: false,
   updates: true, // he asks GitHub once a day whether there is a newer Bob, see parts/updates.js
   onboarded: false,
+  lensMet: false, // Windows Magnifier was running once, and he has asked whether to show himself in it
   habits: {}, // what he has found out about how he is used, to save money: numbers only, see habits.js
   format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen
 };

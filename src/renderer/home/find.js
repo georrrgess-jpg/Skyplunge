@@ -70,7 +70,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
   /** What the window itself can do at once. */
   const acts = () => [
     state() === 'off' ? { icon: 'mic', text: 'Wake me', words: 'start listen on', pick: () => attempt(() => ask('start', 'wake', true)) } : { icon: 'moon', text: 'Let me rest', words: 'stop listening off sleep quiet', pick: () => attempt(() => ask('start', 'wake', false)) },
-    { icon: 'keyboard', text: 'Show the keyboard shortcuts', words: 'keys hotkeys help', key: '?', pick: showKeys },
+    { icon: 'keyboard', text: 'Show the keyboard shortcuts', words: 'keys hotkeys help', key: 'Ctrl+/', pick: showKeys },
     { icon: 'ease', text: 'Larger text', words: 'accessibility big bigger font size zoom blind sight low vision', pick: () => attempt(() => set({ textSize: size(25) })) },
     { icon: 'ease', text: 'Smaller text', words: 'accessibility font size zoom', pick: () => attempt(() => set({ textSize: size(-25) })) },
     ease().contrast === 'high' ? { icon: 'eye', text: 'Usual contrast', words: 'accessibility high contrast off', pick: () => attempt(() => set({ contrast: 'auto' })) } : { icon: 'eye', text: 'High contrast', words: 'accessibility blind sight strong colours black white', pick: () => attempt(() => set({ contrast: 'high' })) },

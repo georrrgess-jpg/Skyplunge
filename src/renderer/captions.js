@@ -106,9 +106,11 @@ bobApi.on('captions:look', (s) => {
 });
 bobApi.on('captions:list', (all) => {
   const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
-  list.replaceChildren(...all.map((s) => {
+  list.replaceChildren(...all.map((s, i) => {
     const li = document.createElement('li'), time = document.createElement('time'), said = document.createElement('span'), who = document.createElement('b');
     li.className = s.who;
+    li.tabIndex = -1;
+    li.dataset.at = i;
     time.textContent = clock.format(s.at);
     who.className = 'who';
     who.textContent = s.who === 'you' ? 'You' : 'Bob';
@@ -117,6 +119,7 @@ bobApi.on('captions:list', (all) => {
     return li;
   }));
   if (!all.length) list.innerHTML = '<li class="none">Nothing was said in the last hour.</li>';
+  $('copyAll').hidden = !open || !all.length;
   list.scrollTop = list.scrollHeight;
 });
 
@@ -126,10 +129,30 @@ $('past').onclick = () => {
   $('pastSaid').textContent = open ? 'Only now' : 'Earlier';
   bobApi.send('captions:past', open);
   list.hidden = !open;
+  if (!open) $('copyAll').hidden = true;
   if (open) arrive(list, { y: 10, time: TIME.move }), clearTimeout(goes);
   else rest();
 };
+/** Copies one sentence, or all of the hour, and says so on the button. */
+function copy(at) {
+  bobApi.send('captions:copy', at);
+  $('copyAll').textContent = 'Copied';
+  setTimeout(() => ($('copyAll').textContent = 'Copy all'), 1600);
+}
+$('copyAll').onclick = () => copy(null);
+list.onkeydown = (e) => {
+  const all = [...list.children].filter((li) => li.dataset.at), at = all.indexOf(document.activeElement);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && at >= 0 && getSelection().isCollapsed) return e.preventDefault(), copy(Number(all[at].dataset.at));
+  const to = { ArrowUp: at < 0 ? all.length - 1 : at - 1, ArrowDown: at + 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to === undefined || e.altKey || !all.length) return;
+  e.preventDefault();
+  all[Math.max(0, Math.min(all.length - 1, to))].focus();
+};
 $('close').onclick = () => bobApi.send('captions:close');
+// While the keyboard is in it the strip stays, as it does under the mouse.
+strip.addEventListener('focusin', () => ((over = true), clearTimeout(goes)));
+strip.addEventListener('focusout', (e) => strip.contains(e.relatedTarget) || ((over = false), rest()));
+addEventListener('focus', () => document.activeElement === document.body && $('past').focus());
 strip.onmouseenter = () => ((over = true), clearTimeout(goes));
 strip.onmouseleave = () => ((over = false), cancelAnimationFrame(frame), step());
 let drag = 0;

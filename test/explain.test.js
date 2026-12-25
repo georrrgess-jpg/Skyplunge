@@ -459,3 +459,22 @@ test('while a step waits, back and skip on the bar do what the words do', async 
   assert.equal(await how, 'back');
   assert.equal(bar.sent.at(-1), null, 'and then they go');
 });
+
+test('while a guide waits, his bar has keys for it that do what the words do, and with the microphone off the card says so', async () => {
+  const overlay = { sent: [], getBounds: () => ({ x: 0, y: 0, width: 1920, height: 1079 }), setBounds() {} }, island = { sent: [] }, heard = new Map();
+  const talk = Object.assign(new (require('node:events'))(), { muted: true, use() {} }), input = Object.assign(new (require('node:events'))(), { foreground: () => 1, foregroundTitle: () => 'Word' });
+  const api = require('../src/main/showme/show')({ agent: Object.assign(new (require('node:events'))(), { findNamed: async () => null }), talk, input, windows: () => ({ overlay, island }), send: (w, c, d) => w.sent.push([c, d]), listen: (_w, c, fn) => heard.set(c, fn), toDip: (p) => p, screen: { getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }) } });
+  const hit = { x: 100, y: 100, w: 60, h: 20, name: 'Insert' }, signal = new AbortController().signal;
+  heard.get('island:guide')('back'); // nobody waits: nothing comes of it
+  api.spot(hit, 'Open Insert', { n: 2 });
+  assert.match(overlay.sent.at(-1)[1].ways, /on my bar/);
+  let how = api.clicked(hit, signal);
+  assert.deepEqual(island.sent.at(-1), ['guide', { back: true }]);
+  await sleep(90);
+  heard.get('island:guide')('back');
+  assert.equal(await how, 'back');
+  assert.deepEqual(island.sent.at(-1), ['guide', null], 'and then his tools again');
+  how = api.clicked(hit, signal);
+  heard.get('island:guide')('next');
+  assert.equal(await how, 'there');
+});

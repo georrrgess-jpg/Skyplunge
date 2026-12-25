@@ -106,6 +106,12 @@ style.textContent = `
 @keyframes draw { from { stroke-dashoffset: 1; } }
 #note.end .road i::after { background: linear-gradient(90deg, #7ce8b9, #2fb98a); }
 
+:root[data-contrast='high'] #note { --ground: #000; --ground-2: #000; --line-2: #fff; background: #000; box-shadow: 0 0 0 2px #fff; }
+:root[data-contrast='high'][data-look='light'] #note { --ground: #fff; --ground-2: #fff; --line-2: #000; background: #fff; box-shadow: 0 0 0 2px #000; }
+/* Seen on every program, dark or light: one ring in white and one in black */
+:root[data-contrast='high'] #spot .ring { padding: 4px; background: #fff; }
+:root[data-contrast='high'] #spot .halo { box-shadow: 0 0 0 4px #000, 0 0 0 6px #fff; }
+:root[data-contrast='high'] #spot :is(.glint, .edge2) { display: none; }
 #hand { left: 0; top: 0; z-index: 6; width: 44px; height: 44px; filter: drop-shadow(0 1px 1px rgba(6, 7, 12, 0.4)) drop-shadow(0 6px 10px rgba(6, 7, 12, 0.5)); }
 #hand svg { width: 44px; height: 44px; margin: -5px 0 0 -5px; }
 #tap { left: 0; top: 0; z-index: 5; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--bob-2), inset 0 0 14px color-mix(in srgb, var(--bob) 70%, transparent); }
@@ -301,9 +307,9 @@ function show(s, size) {
   sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS[act]}</svg>`;
   words.textContent = s.label || { type: 'Type here', press: 'Press this', look: 'Here it is', double: 'Double-click here', right: 'Right-click here' }[act] || 'Click here';
   words.style.fontSize = `calc(${Math.max(15, Math.min(26, size * 0.82))}px * var(--text))`;
-  ui.ways.textContent = s.ways || 'Say next, back or stop'; // the way on and out, for whoever does not know the words
-  note.classList.remove('late');
   what.replaceChildren(...(s.text ? [el('q', '', s.text)] : (s.keys || []).flatMap((k, i) => [...(i ? [el('i', 'plus', '+')] : []), el('kbd', '', keyName(k))])));
+  ui.ways.textContent = s.ways || 'Say next, back or stop';
+  note.classList.remove('late');
   if (first) ui.road.replaceChildren();
   count();
   if (first || (unlit && has)) place();
@@ -341,6 +347,7 @@ function end(s) {
   small.textContent = n > 1 ? `All ${n} steps` : 'Step by step';
   words.textContent = 'That’s it. Well done.';
   what.replaceChildren();
+  ui.ways.textContent = '';
   for (const i of road.children) i.className = 'past';
   note.classList.add('end');
   place();

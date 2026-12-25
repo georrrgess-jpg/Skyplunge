@@ -937,8 +937,11 @@ bobApi.on('guide', (g) => {
   render();
 });
 bobApi.on('pages', (names) => (pages = names || []));
+let asksAgain; // the bar never takes the keyboard, so for some the words are the only sign that he waits: they come once more
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
+  clearTimeout(asksAgain);
+  if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${a.question}`, true), 20000);
   if (a) hideCaption();
   if (a) say(`Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : canHear({ voice, muted }) ? ' Say yes or no.' : ''}`, true); // the bar never takes the focus by itself
   render();

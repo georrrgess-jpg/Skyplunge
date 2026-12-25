@@ -110,7 +110,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 .words { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-1); cursor: text; transition: opacity var(--d-quick); }
 .words:focus-visible { outline: none; }
-.card:has(.words:focus-visible) { box-shadow: 0 0 0 1.5px var(--tint); }
+.card:has(.words:focus-visible) { outline: 2px solid var(--tint); outline-offset: 0; }
 .title { font-size: var(--t-3); font-weight: var(--w); line-height: 1.27; letter-spacing: -0.006em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .line { display: flex; gap: 4px; font-size: var(--t-1); font-weight: var(--w); line-height: 1.42; color: var(--dust); font-variant-numeric: tabular-nums; }
 .line svg { flex: none; width: calc(13px * var(--sign)); height: calc(13px * var(--sign)); margin-top: 2px; stroke-width: 1.9; }
@@ -306,7 +306,7 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
 .hint .link { font-size: var(--t-1); }
 #add { position: relative; }
 .field { display: flex; align-items: center; min-height: 48px; border-radius: var(--r-3); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); cursor: text; transition: box-shadow var(--d-quick); }
-.field:focus-within { box-shadow: inset 0 0 0 2px var(--tint); }
+.field:focus-within { outline: 2px solid var(--tint); outline-offset: -2px; }
 .field svg { flex: none; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); margin: 0 2px 0 14px; color: var(--dust); transition: color var(--d-quick); }
 .field:focus-within svg { color: var(--tint); }
 .field input { flex: 1; min-width: 0; height: 100%; padding: 0 50px 0 8px; border: 0; background: none; font-size: var(--t-3); user-select: text; cursor: text; }

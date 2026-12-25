@@ -173,7 +173,7 @@ kbd { font: inherit; }
 .foot > :empty { display: none; }
 .foot #all { margin: 0 -10px 0 auto; }
 .link:hover { background: var(--fill-2); }
-:root[data-roomy] .link { min-height: var(--hit); }
+:root[data-roomy] :is(.link, .more) { min-height: var(--hit); }
 /* While he works his tools are down here, with their names: the line above keeps its whole width */
 .tools { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
 .tools button { display: flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 8px 4px 6px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }

@@ -26,7 +26,7 @@ export function keyList({ wake = '', pages = [] } = {}) {
       { keys: ['Alt+←', 'Alt+→'], text: 'Go back and forward' },
       { keys: ['F6'], text: 'Move between the list and the page' },
       { keys: ['Ctrl+,'], text: 'Open the settings' },
-      { keys: ['?', 'Ctrl+/'], text: 'Show these keys' },
+      { keys: ['Ctrl+/'], text: 'Show these keys' },
     ]],
     ['Pages', pages.map((text, i) => ({ keys: [`Ctrl+${i + 1}`], text }))],
   ].filter(([, list]) => list.length);

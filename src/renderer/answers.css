@@ -63,6 +63,10 @@
 :root[data-roomy] .jobs li { padding-block: 0; }
 :root[data-roomy] .jobs small { padding-bottom: 8px; }
 :root[data-roomy] .jobs .icon-btn { margin: 0 -6px 0 0; }
+:root[data-roomy] :is(.jobs .title, .jobs header .link) { min-height: var(--hit); }
+:root[data-roomy] #go { width: 44px; height: 44px; right: 2px; bottom: 2px; }
+:root[data-roomy] .composer textarea { padding-right: 60px; }
+:root[data-roomy] .palette li { min-height: var(--hit); }
 
 /* ----------------------------------------------------------- the question --- */
 /* What could go wrong stands above it, the facts below, and the two answers together at the right: the harmless one first. */

@@ -163,6 +163,24 @@ test('a screen reader is asked about once, and then one of the two does the talk
   assert.deepStrictEqual([b.store.voice, b.store.readerSays], ['natural', 'questions']);
 });
 
+test('with Magnifier on he asks once, aloud, whether to show himself in it, and does not decide that alone', async (t) => {
+  const b = bench(t);
+  await soon();
+  b.api.inside.lens(false);
+  assert.strictEqual(b.said.length, 0);
+  b.api.inside.lens(true);
+  b.api.inside.lens(true);
+  assert.strictEqual(b.said.filter((c) => /Magnifier/.test(c.text)).length, 1);
+  assert.ok(b.done.some(([x, text]) => x === 'say' && /Magnifier/.test(text)), 'who needs it cannot read it');
+  assert.ok(!b.store.seen);
+  await b.tell('show yourself in Magnifier');
+  assert.strictEqual(b.store.seen, true);
+  await b.tell('hide yourself from recordings');
+  assert.strictEqual(b.store.seen, false);
+  b.heard.get('island:lens')();
+  assert.strictEqual(b.store.seen, true);
+});
+
 test('with every part of him listening, the wishes come here', async (t) => {
   const b = await everyone(t);
   const got = {};
