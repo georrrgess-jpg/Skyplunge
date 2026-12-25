@@ -206,19 +206,28 @@ function loosen() {
 }
 
 /** To a free spot. It hangs from the edge it was put along, so that it grows away from that. */
-/** @param yields it is in the way of one that was asked into the middle */
+/** Right where they said, or null when that does not fit. The top middle is under Bob's bar. */
+function exact(card, corner) {
+  const { width, height } = size(card.el), [v, side] = (corner || '').split(' ');
+  if (!side || corner === 'top middle' || width > innerWidth - 8 || height > innerHeight - 8) return null;
+  return { x: { left: EDGE, right: innerWidth - EDGE - width }[side] ?? (innerWidth - width) / 2, y: { top: EDGE, bottom: innerHeight - EDGE - height }[v] ?? (innerHeight - height) / 2 };
+}
+/** @param yields it is in the way of one that was asked there */
 function settle(card, corner = card.corner, yields = false) {
-  const { width, height } = size(card.el), middle = corner === 'middle middle' && !yields && width < innerWidth - 8 && height < innerHeight - 8;
-  const { x, y } = middle ? { x: (innerWidth - width) / 2, y: (innerHeight - height) / 2 } : roomFor(card, corner);
+  const spot = yields ? null : exact(card, corner), under = spot ? [...cards.values()].filter((c) => c !== card && c.placed && !c.gone && meet({ ...spot, ...size(card.el) }, box(c), GAP - 1)) : [];
+  // However full the screen is, it goes where they said: what only happens to be there makes way. What they sent to the same
+  // corner before stays, and this one stands beside it. In the middle there is room for one.
+  const takes = !!spot && (corner === 'middle middle' || under.every((c) => c.auto && c.corner !== corner)), { x, y } = takes ? spot : roomFor(card, corner);
   stand(card, x, y);
   card.corner = corner;
-  card.auto = true;
   hangs(card, { x, y });
-  if (!middle) return;
-  // The middle is the middle, however full the screen is: what stood there makes way, and what they put there by hand lies under it.
-  card.placed = true;
-  card.el.style.zIndex = ++top;
-  for (const c of [...cards.values()].filter((o) => o !== card && o.placed && !o.gone && o.auto && meet(box(o), box(card)))) settle(c, c.corner, true);
+  if (takes && under.length) {
+    card.placed = true;
+    card.auto = false; // so that nobody moves it while they look for another place
+    card.el.style.zIndex = ++top;
+    for (const c of under) if (c.auto) settle(c, c.corner, true);
+  }
+  card.auto = true;
 }
 
 /** Puts a card where it belongs. */

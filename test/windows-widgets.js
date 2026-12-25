@@ -150,7 +150,10 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     check('he knows which job the mouse is on', await until(() => /Worksheet/.test(parts.own.pointed())), parts.own.pointed());
     await goBar('#jobList li:last-child .icon-btn');
     await click();
-    check('its cross takes a finished job off the bar', await until(async () => (await rowsOf()).join() === 'Laptops'), (await rowsOf()).join());
+    check('its cross takes a finished job off the bar', await until(async () => !(await rowsOf()).includes('Worksheet')), (await rowsOf()).join());
+    talk.emit('jobs', { items: [{ id: 'pretend-3', title: 'Laptops', state: 'background', kind: 'web' }] });
+    await sleep(300);
+    check('...one that goes on stands there', (await rowsOf()).join() === 'Laptops', (await rowsOf()).join());
     talk.emit('jobs', { items: [] });
     check('...and the last one leaves when it is over', await until(async () => !(await rowsOf()).length), (await rowsOf()).join());
     await go(300, 500);
