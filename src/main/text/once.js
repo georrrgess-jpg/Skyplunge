@@ -26,13 +26,14 @@ class Once {
 
   /**
    * @param brief what is wanted and in what shape  @param material { name: text }  @param ask what to do with it now
+   * @param o { signal, onText(all so far): hears the reply while it is written, read(text): takes the data out of it }
    * @returns the data, or null when nothing usable came, also after a second try
    */
-  async data(brief, material, ask, { signal = new AbortController().signal } = {}) {
+  async data(brief, material, ask, { signal = new AbortController().signal, onText, read = dataIn } = {}) {
     const said = `${Object.entries(material).map(([name, text]) => between(name, text)).join('\n')}\n${ask}`;
     for (let i = 0; i < 2; i++) {
-      const { text } = await this.writer.sure(said, { signal, search: 'off', brief: `${brief}\n${RULES}`, asked: ask, raw: true, onCost: this.spend });
-      const got = dataIn(text);
+      const { text } = await this.writer.sure(said, { signal, search: 'off', brief: `${brief}\n${RULES}`, asked: ask, raw: true, onText, onCost: this.spend });
+      const got = read(text);
       if (got) return got;
       if (signal.aborted) return null;
     }
