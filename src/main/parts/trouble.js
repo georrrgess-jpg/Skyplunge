@@ -60,7 +60,7 @@ module.exports = (ctx) => {
   // --- said by himself, once ------------------------------------------------------------------
   const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked;
   function tell({ id, text, act }) {
-    if (Date.now() - (told.get(id) || -AGAIN_MS) < AGAIN_MS) return;
+    if (told.has(id) && (id === 'none' || Date.now() - told.get(id) < AGAIN_MS)) return; // who has no microphone knows it after the first time, and the bar says it
     told.set(id, Date.now());
     talk.emit('caption', { kind: 'say', text, ...(busy() ? { voice: '' } : {}), ...(act ? { acts: [act] } : {}) });
   }

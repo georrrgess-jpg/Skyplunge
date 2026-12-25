@@ -226,7 +226,6 @@ function outOfReach(hwnd) {
     if (!is) CloseHandle(token[0]);
     CloseHandle(h);
   }
-  if (above.size > 200) above.clear();
   above.set(pid, is);
   return is;
 }
@@ -257,7 +256,7 @@ function listWindows() {
     out.push({ id: h, title, exe: exeOf(pid), minimized: IsIconic(h), front: Number(h) === front });
   }
   // Windows reuses the numbers of programs that have ended.
-  for (const pid of exeNames.keys()) if (!pids.has(pid)) exeNames.delete(pid);
+  for (const known of [exeNames, above]) for (const pid of known.keys()) if (!pids.has(pid)) known.delete(pid);
   return out;
 }
 

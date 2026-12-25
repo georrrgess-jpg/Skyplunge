@@ -185,6 +185,40 @@ test('a microphone that sends nothing, hangs or will not open is noticed, tried 
   assert.equal(told.filter((s) => s === 'blocked').length, 1);
 });
 
+test('in the welcome he says which of the reasons it is that he hears nothing, and goes on by himself once it is mended', async (t) => {
+  const { listen } = await import('../src/renderer/home/mic-check.js');
+  const had = ['navigator', 'AudioContext'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  t.after(() => had.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let error = 'NotAllowedError', loud = 0, open = 0, now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const track = { stop: () => open--, addEventListener() {} }, define = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  define('navigator', { mediaDevices: { getUserMedia: async () => { if (error) throw Object.assign(new Error(error), { name: error }); open++; return { getTracks: () => [track] }; } } });
+  define('AudioContext', class { createAnalyser() { return { getFloatTimeDomainData: (w) => w.fill(loud) }; } createMediaStreamSource() { return { connect() {} }; } close() {} });
+  const said = [], pass = async (ms) => { for (; ms > 0; ms -= 50) { now += 50; t.mock.timers.tick(50); await Promise.resolve(); await Promise.resolve(); } };
+  const stop = listen({ children: [] }, (words, press) => said.push([words, press?.help]), () => {});
+  await pass(5000);
+  assert.equal(said.length, 1, 'once');
+  assert.match(said[0][0], /Windows is blocking/);
+  assert.equal(said[0][1], 'micprivacy');
+  error = 'NotFoundError';
+  await pass(2500);
+  assert.match(said.at(-1)[0], /no microphone/);
+  error = '';
+  await pass(2500);
+  assert.match(said.at(-1)[0], /^Say something/);
+  await pass(7000);
+  assert.match(said.at(-1)[0], /sends nothing at all/);
+  loud = 0.002;
+  await pass(500);
+  assert.match(said.at(-1)[0], /hardly anything/);
+  loud = 0.3;
+  await pass(1000);
+  assert.deepEqual(said.at(-1), ['I hear you, loud and clear.', undefined]);
+  stop();
+  assert.equal(open, 0);
+});
+
 // --- his voice -----------------------------------------------------------------------------------------------------
 test('a Windows voice that never begins, or never says that it is done, does not leave him deaf', async (t) => {
   const { VoiceGuard, standsStill } = await import('../src/renderer/voice-guard.js');

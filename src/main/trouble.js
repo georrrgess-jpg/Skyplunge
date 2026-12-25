@@ -38,7 +38,7 @@ const quoted = (name) => (name ? `“${name}”` : 'the microphone');
 /** Nothing goes on without these. */
 const CORE = [
   ['key', (f) => f.keyLost && ['Windows can’t open the OpenAI key that I had saved. That happens after a password reset or on another PC. Paste it once more and I’m back.', act('Enter the key', 'settings')]],
-  ['key', (f) => !f.key && ['I have no OpenAI key yet, and I need one to think with.', act('Enter a key', 'settings')]],
+  ['key', (f) => !f.key && !f.keyLost && ['I have no OpenAI key yet, and I need one to think with.', act('Enter a key', 'settings')]],
   ['auth', (f) => f.error === 'auth' && ['OpenAI doesn’t accept your key. It may have been deleted or replaced there.', act('Check the key', 'settings')]],
   ['quota', (f) => f.error === 'quota' && ['Your OpenAI account is out of credit. Once you add some, I go on.', act('Add credit', 'credit')]],
   ['offline', (f) => f.online === false && ['This PC has no internet, and I think with OpenAI. I try again by myself as soon as it’s back.', act('Open network settings', 'network')]],
