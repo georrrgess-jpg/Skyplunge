@@ -53,6 +53,8 @@ test('each true reason is told with the one press that mends it, and none is mad
     assert.match(fine(about, WELL).text, /[.]$/);
   }
   assert.match(causes('hear', { ...WELL, key: false, keyLost: true })[0].text, /password reset/);
+  assert.match(fine('work', WELL).text, /I can hear you/);
+  assert.doesNotMatch(fine('work', { ...WELL, voice: false }).text, /hear you/, 'his microphone is off, as they typed');
   assert.equal(causes('hear', { ...WELL, mic: 'none', online: false })[0].id, 'offline', 'the worst first');
 });
 
@@ -113,6 +115,43 @@ test('a microphone with a loose plug, which comes and goes, is told of once and 
   later += 15 * 60e3;
   b.page('mic:health', { state: 'none' });
   assert.equal(captions.length, 3, 'a quarter of an hour later it is news again');
+});
+
+test('a part that did not start is told of once, and not each time he is woken', async (t) => {
+  const b = await everyone(t), captions = told(b), now = Date.now(), { trouble } = b.ctx.parts;
+  let later = 0;
+  t.mock.method(Date, 'now', () => now + later);
+  b.ctx.lame = ['tasks', 'music'];
+  captions.length = 0;
+  for (let i = 0; i < 3; i++, later += 3600e3) {
+    b.talk.emit('state', { state: 'off', detail: '' });
+    b.talk.emit('state', { state: 'ready', detail: '' });
+    trouble.look();
+  }
+  assert.deepEqual(captions.map((c) => c.text), ['My reminders and tasks and music did not start this time. Quit me from the icon by the clock and start me again.']);
+});
+
+test('that another program holds the wake shortcut is told once, and not at every start', async (t) => {
+  const b = await everyone(t, { without: ['trouble'] }), said = [], { ctx } = b;
+  let mine = false;
+  const kept = {}, plain = ctx.settings;
+  ctx.settings = Object.assign(Object.create(plain), { get: (k) => kept[k] ?? plain.get(k), set: (patch) => Object.assign(kept, patch) });
+  Object.assign(ctx, { troubleMs: 0.001, keys: () => mine, announce: (title, text) => said.push(text) });
+  const start = async () => (ctx.parts.trouble = require('../src/main/parts/trouble')(ctx), await sleep(60), ctx.parts.trouble);
+  ctx.settings.set({ shortcut: 'Control+Space' });
+  await start();
+  const trouble = await start();
+  assert.equal(said.length, 1);
+  assert.match(said[0], /Ctrl Space doesn’t wake me/);
+  assert.match(trouble.known().keysTaken, /Ctrl Space/, 'but it is still known, and shown');
+  ctx.settings.set({ shortcut: 'Control+Alt+B' });
+  await start();
+  assert.equal(said.length, 2, 'another one is news');
+  mine = true;
+  assert.equal((await start()).known().keysTaken, '');
+  mine = false;
+  await start();
+  assert.equal(said.length, 3, 'it was his, and is no more');
 });
 
 test('a full disk and a file that could not be read are told when he is up and nobody waits, not in the middle of a job', async (t) => {

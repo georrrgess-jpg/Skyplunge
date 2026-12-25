@@ -18,6 +18,7 @@ const DEAF = { blocked: 'Microphone blocked', none: 'No microphone', held: 'Micr
 /** What a file of his holds, for those who have never seen its name. */
 const HOLDS = { settings: 'my settings', tasks: 'your tasks and reminders', rules: 'your automatic rules', setups: 'your setups', connections: 'your connections', skills: 'the skills you taught me', playlists: 'your playlists', memory: 'what I remember about you', study: 'your study cards', widgets: 'your widgets', web: 'what I found on the web', crew: 'the results of earlier jobs', corrections: 'what you corrected', spent: 'what I have spent' };
 const LATER = ['silent', 'stalled', 'dead']; // found out after it was open
+const ONCE = new Set(['none', 'lame']); // whoever has no microphone knows it, and a part that did not start stays away until the next start
 const PARTS = { tasks: 'my reminders and tasks', connections: 'your mail and calendar', memory: 'my memory', wake: '“Hey Bob”', undo: 'undoing', widgets: 'my widgets', skills: 'your skills', library: 'my file search', web: 'my own browser', crew: 'jobs side by side', canvas: 'my board', music: 'music', rules: 'your automatic rules', study: 'the study coach', tutorials: 'tutorials', rewind: 'Rewind' };
 const PAGES = { settings: 'settings', voice: 'settings', keys: 'settings' };
 const WINDOWS = { micprivacy: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound', network: 'ms-settings:network-status', storage: 'ms-settings:storagesense', credit: CREDIT };
@@ -60,13 +61,15 @@ module.exports = (ctx) => {
 
   // --- said by himself, once ------------------------------------------------------------------
   const busy = () => agent.running || agent.approval || talk.speaking || talk.busy > 0 || talk.asked;
+  /** @returns whether it was told, and not left out as known */
   function tell({ id, text, act }) {
     // A microphone that comes and goes, as with a loose plug, is told of once. The bar shows how it is at every moment.
-    if (told.has(id) && ((id === 'none' && !mended.has(id)) || Date.now() - told.get(id) < AGAIN_MS)) return;
+    if (told.has(id) && ((ONCE.has(id) && !mended.has(id)) || Date.now() - told.get(id) < AGAIN_MS)) return false;
     told.set(id, Date.now());
     open.add(id);
     mended.delete(id);
     talk.emit('caption', { kind: 'say', text, ...(busy() ? { voice: '' } : {}), ...(act ? { acts: [act] } : {}) });
+    return true;
   }
   function soon(what) {
     if (waiting.some((w) => w.id === what.id)) return;
@@ -78,9 +81,9 @@ module.exports = (ctx) => {
     if (!talk.active || talk.state === 'error') return;
     if (spoken() && !talk.muted && DEAF[state.mic]) {
       const [why] = causes('hear', known()).filter((c) => ['blocked', 'none', 'held', 'stalled', 'dead', 'silent'].includes(c.id));
-      if (why) return tell(why);
+      if (why) return void tell(why);
     }
-    if (!busy() && waiting.length) tell(waiting.shift());
+    while (!busy() && waiting.length && !tell(waiting.shift())); // one at a time
   }
 
   // --- his ears ------------------------------------------------------------------------------------
@@ -165,13 +168,15 @@ module.exports = (ctx) => {
   // --- the keys that wake him ---------------------------------------------------------------------------------
   // Another program may have been there first. He tries again, and says it where it is seen while he rests.
   function shortcut(first) {
-    const mine = ctx.keys(!first);
+    const mine = ctx.keys(!first), keys = settings.get('shortcut');
+    if (mine && settings.get('shortcutTold')) settings.set({ shortcutTold: '' }); // should it be taken later on, that is news
     if (mine) return void (state.keys = false);
-    if (!state.keys) {
-      state.keys = true;
-      const text = causes('work', { key: 'k', keysTaken: pretty(settings.get('shortcut')) }).find((c) => c.id === 'keys').text;
-      announce('My wake shortcut is taken', text);
+    // Not at every start of the PC, if they leave it like that. The settings go on showing it.
+    if (!state.keys && settings.get('shortcutTold') !== keys) {
+      settings.set({ shortcutTold: keys });
+      (ctx.announce || announce)('My wake shortcut is taken', causes('work', { key: 'k', keysTaken: pretty(keys) }).find((c) => c.id === 'keys').text);
     }
+    state.keys = true;
     later(() => shortcut(false), KEYS_MS);
   }
   if (ctx.keys) later(() => shortcut(true), 3000);

@@ -16,6 +16,7 @@ const DEFAULTS = {
   check: 'long', // long | always | off: which jobs he has looked over before he calls them done
   learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
+  shortcutTold: '', // the one of which he has said that another program holds it
   micId: '',
   listening: 'thrifty', // thrifty | live: what a word costs to be written down, see listen.js
   doze: 10, // minutes without a word for him after which he only listens for his name, on this PC; 0 for never

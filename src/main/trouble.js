@@ -100,7 +100,7 @@ const FINE = {
   hear: (f) => ({ text: `As far as I can tell, I hear you: ${f.micName ? `${quoted(f.micName)} is on` : 'the microphone is on'} and the line to OpenAI is open. If I still miss you, speak a little closer to it, or pick another one.`, act: act('Pick another', 'voice') }),
   sound: (f) => ({ text: `My voice is on${f.sound ? `, and your PC is at ${f.sound.level}%` : ''}. If you hear nothing, the sound may be going to another device.`, act: SOUND }),
   slow: (f) => ({ text: `Nothing is holding me up right now${f.firstWords ? `: OpenAI begins its answers after about ${(f.firstWords / 1000).toFixed(1)} seconds` : ''}. Jobs with many windows take longer, as I look after every step.`, act: null }),
-  work: () => ({ text: 'On my side all is well: the key is good, the line to OpenAI is open, and I can hear you. Tell me what should have happened and I’ll try it again.', act: null }),
+  work: (f) => ({ text: `On my side all is well: the key is good${f.voice === false ? ' and the line to OpenAI is open' : ', the line to OpenAI is open, and I can hear you'}. Tell me what should have happened and I’ll try it again.`, act: null }),
 };
 const fine = (about, f) => ({ id: 'fine', ...FINE[about](f) });
 
