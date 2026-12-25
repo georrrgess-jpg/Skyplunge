@@ -192,7 +192,7 @@ class Screen {
   /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
   async settle(options) {
     await this.ensure().catch(() => {});
-    await this.call('settle', options, (options.max || 1000) + 1500).catch(() => {});
+    return this.call('settle', options, (options.max || 1000) + 1500).catch(() => undefined);
   }
 
   toPhysical(shot, x, y) {

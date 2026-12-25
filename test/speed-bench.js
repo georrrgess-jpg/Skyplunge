@@ -50,6 +50,7 @@ async function computer(b, { film }) {
   Object.assign(screen, {
     async grab() {
       await sleep(HOP);
+      spent.seen = things.filter((o) => o !== FILM && Date.now() - start >= o.from + 60).length; // how many of the pages are in the picture
       const was = early, now = look(), shot = { w: 1280, h: 720, screens: 1, index: 1, displayId: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, frame: 1, dataUrl: 'f'.repeat(FULL) };
       early = null;
       if (was && same(was.look, now)) return await was.done, { ...shot, look: was.look, plain: was.look, ready: true };
@@ -72,7 +73,7 @@ async function computer(b, { film }) {
 }
 
 /** @param job { asked, says: [replies], film, set(b, pc) prepares it } */
-async function one(job) {
+async function one({ ...job }) {
   const after = [], b = rig({ after: (f) => after.push(f) }, { budget: 100 });
   b.input.windows = [{ id: 1, title: 'Orders - Office', exe: 'office', front: true }];
   b.uia.focus = { name: 'box', type: 1, x: 10, y: 10, w: 20, h: 10 };
@@ -96,7 +97,7 @@ async function one(job) {
   b.apps.find = (name) => ({ name });
   b.apps.launch = act(120);
   agent.socket.create = async (body, { onDelta, aside }) => {
-    const text = aside ? 'fine' : job.says[sent.turns], from = Date.now(), size = JSON.stringify(body).length;
+    const text = aside ? 'fine' : typeof job.says === 'function' ? job.says(pc.spent.seen || 0, b.log) : job.says[sent.turns], from = Date.now(), size = JSON.stringify(body).length;
     aside ? sent.asides++ : sent.turns++;
     sent.bytes += size;
     await sleep(size / UPLOAD + THINKS);
@@ -109,6 +110,7 @@ async function one(job) {
     await sleep(CLOSES);
     return { id: `r${sent.turns}`, usage: { input_tokens: 1500, output_tokens: 20 }, output: [aside ? { type: 'message', content: [{ text }] } : { type: 'custom_tool_call', call_id: `c${sent.turns}` }] };
   };
+  if (job.exe) input.windows = [{ id: 1, title: 'Orders - Google Chrome', exe: job.exe, front: true }];
   does.push(...(job.does || []));
   job.set?.(b, pc);
   b.talk.on('caption', (c) => c.kind === 'done' && (t.done = Date.now()));
@@ -123,11 +125,14 @@ async function one(job) {
 
 const FORM = ['press Next', 'press Address', 'press Payment', 'press Delivery', 'press Review', 'done All five pages are filled in.'];
 const page = (pc) => pc.comes(60, 200);
+/** Goes by the picture: when the page that he asked for is not there yet, he waits for it. */
+const slowly = (n) => { let pressed = 0; return (seen) => (seen < pressed ? 'wait 2000' : pressed < n ? (pressed++, 'press Continue') : 'done That was the last one.'); };
 const JOBS = [
   { name: 'one step', asked: 'make the title of this document bold please', says: ['press Bold\ndone It is bold now.'], does: [page] },
   { name: 'five pages, a look at each', asked: 'fill in this form for the usual order', says: FORM, does: FORM.map(() => page) },
   { name: 'the same, a film beside it', asked: 'fill in this form for the usual order', says: FORM, does: FORM.map(() => page), film: true },
   { name: 'five pages in one reply', asked: 'fill in this form for the usual order', says: [`${['Address', 'Payment', 'Delivery', 'Review', 'Sent'].map((w) => `press Next\nexpect ${w}`).join('\n')}\ndone All five are filled in.`], does: Array(5).fill((pc, b) => (pc.comes(40, 60), setTimeout(() => (b.uia.words = 'Address Payment Delivery Review Sent'), 30))) },
+  { name: 'three pages, 0.7 s until each comes', asked: 'fill in this form for the usual order', exe: 'chrome', get says() { return slowly(3); }, does: Array(3).fill((pc) => pc.comes(700, 60)) },
   { name: 'a program that is quick to start', asked: 'write hello in a new note for me', says: ['open notepad\ntype Hello\ndone It says hello.'], does: [(pc, b) => (pc.comes(-200, 100), (b.input.windows = [{ id: 5, title: 'Untitled - Notepad', exe: 'notepad', front: true }]))] },
   { name: 'the same, a film beside it', asked: 'write hello in a new note for me', film: true, says: ['open notepad\ntype Hello\ndone It says hello.'], does: [(pc, b) => (pc.comes(300, 150), (b.input.windows = [{ id: 5, title: 'Untitled - Notepad', exe: 'notepad', front: true }]))] },
   { name: 'save, and say so', asked: 'save this under the usual name please', says: ['press Save\ndone It is saved.'], does: [(pc) => pc.comes(70, 120)] },
