@@ -187,8 +187,10 @@ function style(samples) {
   // Three decimals at most, unless the smallest of them would then be written as nothing.
   const small = Math.min(...list.map((s) => Math.abs(s.value)).filter(Boolean)), enough = small < 0.1 ? Math.min(10, Math.ceil(-Math.log10(small)) + 1) : 0;
   const most = compact ? 0 : Math.min(Math.max(3, enough), Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
+  // Where most were given as whole numbers, "3" stays "3" beside "1.5".
+  const whole = digits === 1 && list.filter((s) => !s.digits).length * 2 >= list.length;
   return (value, { free = false, plain = false, ...options } = {}) => {
-    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits > 3 ? 0 : digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
+    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits > 3 || whole ? 0 : digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
     const own = plain ? '' : list.find((q) => q.value === value && q.after && q.before === before)?.after || after; // "1 cup" but "3 cups"
     const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own, rough = (!free && given(value)?.rough) || ''; // "<5" is said of that one alone
     return n.startsWith('−') ? `${rough}−${before}${n.slice(1)}${unit}` : `${rough}${before}${n}${unit}`;

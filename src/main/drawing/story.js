@@ -97,7 +97,7 @@ class Story {
     if (!own) return null;
     const before = [];
     for (let k = i - 1; k >= 0 && !this.scenes[k].kind && (sums(this.scenes[k].lines) || !this.scenes[k].lines.length); k--) before.unshift(...(sums(this.scenes[k].lines) || []));
-    return { own, before: before.filter((l) => !own.includes(l)).slice(-Math.max(1, 5 - own.length)) };
+    return { own, before: [...new Set(before)].filter((l) => !own.includes(l)).slice(-Math.max(1, 5 - own.length)) };
   }
 
   /** @returns { scene, svg, problems, parts: [{ name, ids }] } what is on the board during scene i */

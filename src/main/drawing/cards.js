@@ -256,7 +256,7 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
     }
     const a = item(cut.parts[0]), b = item(cut.parts.at(-1)), p = readNumber(a.label), q = readNumber(b.label), same = p && q && unitOf([p, q]);
     const it = item(rest === null ? '' : name);
-    all.push({ ...it, a: a.label, b: b.label, ...(same ? { p: p.value, q: q.value, show: style([p, q]), digits: Math.max(p.digits, q.digits) } : {}) });
+    all.push({ ...it, a: a.label, b: b.label, ...(same ? { p: p.value, q: q.value, show: style([p, q]), points: p.after === '%' && q.after === '%', digits: Math.max(p.digits, q.digits) } : {}) });
   }
   if (!all.length) throw new Error('before and after needs lines such as "| Commute: 50 min -> 20 min"');
   if (all.length > 10) (all.length = 10), problems.push('only the first 10 lines fit');
@@ -275,7 +275,8 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
       const said = r.show(k === 0 ? r.p : k === 1 ? r.q : Number(at.toFixed(Math.max(r.digits, Math.abs(r.q - r.p) < 5 ? 1 : 0))));
       scene.item(`g:${id}`, { x: left, y: y + cy, enter: 'right', tip: `${r.label}: ${r.a} before, ${r.b} after` }, [rect(0, -11, bar, 22, 8, { fill: t.card }), rect(0, -11, len(r.p), 22, 8, { fill: t.mix(t.paper, t.grey, 0.55) })]);
       scene.item(`b:${id}`, { x: left, y: y + cy, enter: 'right' }, [rect(0, -11, len(at), 22, 8, { fill: t.colour(hue) })]);
-      const chip = move === null || Math.abs(move) < 0.5 ? null : `${move > 0 ? '+' : '−'}${Math.round(Math.abs(move))}%`, good = better(r.label, move), c = good === null ? t.soft : good ? t.good : t.bad, vw = widthOf(said, 20, 720);
+      // From 71% to 96% are 25 points, not 35%.
+      const step = r.points ? at - r.p : move, chip = step === null || Math.abs(step) < 0.5 ? null : `${step > 0 ? '+' : '−'}${Math.round(Math.abs(step))}${r.points ? ' pts' : '%'}`, good = better(r.label, step), c = good === null ? t.soft : good ? t.good : t.bad, vw = widthOf(said, 20, 720);
       const room = side - vw - 12 > (chip ? widthOf(chip, 13, 680) + 18 : 0);
       scene.item(`v:${id}`, { x: right, y: y + cy }, [text(said, 0, 0, vw > side ? 15 : 20, { a: 'start', b: 720, fill: t.ink }), ...(chip && room ? [rect(side - widthOf(chip, 13, 680) - 18, -12, widthOf(chip, 13, 680) + 18, 24, 12, { fill: t.mix(t.paper, c, t.dark ? 0.24 : 0.12) }), text(chip, side - widthOf(chip, 13, 680) / 2 - 9, 0, 13, { b: 680, fill: c })] : [])]);
     }

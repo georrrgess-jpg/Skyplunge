@@ -128,8 +128,11 @@ const ramp = (t, i, n) => {
 };
 
 const LESS = /\b(?:costs?|expenses?|rent|bills?|prices?|fees?|time|commute|debt|stress|errors?|bugs?|waste|wait(?:ing)?|delays?|steps|clicks|emissions?|co2|minutes|hours|noise|risks?|churn|losses|loss|complaints?|returns?|refunds?|accidents?|downtime|unemployment|absences?)\b/i;
-const MORE = /\b(?:revenue|sales|turnover|profits?|orders|customers|clients|savings?|scores?|speed|users|visitors|visits|income|subscribers|followers|ratings?|members|sign-?ups|margin|growth|reach|sleep|conversion|satisfaction|wages?|salary|grades?|output)\b/i;
+const MORE = /\b(?:revenue|sales|turnover|profits?|orders|customers|clients|savings?|scores?|speed|users|visitors|visits|income|subscribers|followers|ratings?|members|sign-?ups|margin|growth|reach|sleep|accuracy|quality|retention|attendance|productivity|completion|success|engagement|efficiency|conversion|satisfaction|wages?|salary|grades?|output)\b/i;
 /** Is it good news when this goes up or down? null where that is not known. */
-const better = (name, change) => (LESS.test(name) ? change < 0 : MORE.test(name) ? change > 0 : null);
+const better = (name, change) => {
+  const plain = name.replace(/\b(?:on|free|family|spare|quality|up)[ -]?time\b/gi, 'output'); // of these more is better
+  return LESS.test(plain) ? change < 0 : MORE.test(plain) ? change > 0 : null;
+};
 
 module.exports = { better, lift, sheen, ramp, MARGIN, EDGE, icon, route, head, arrow, legend, finish, rect, path, circle, text, words, wrap, widthOf };

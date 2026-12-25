@@ -8,6 +8,8 @@ const { arrow, lift, route, rect, path, text, words, wrap, widthOf } = require('
 
 const YES = /^(?:yes|y|true|ok|okay|pass(?:ed)?|approved|success|valid|accepted|ja|oui|si|sí)$/i, NO = /^(?:no|n|false|fail(?:ed|s)?|rejected|declined|error|invalid|denied|nein|non)$/i;
 
+const CODE = /[<>!=]=|\+\+|\+=|\w\(\)|\b[a-z]\w*\s?=\s?\S|\b[a-z]\s?[<>]\s?\d/;
+
 /** How large a box must be for its words, and where they go in it. */
 function measure(n, { net, tight }) {
   if (n.shape === 'choice') {
@@ -144,13 +146,17 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   const flows = !net && !growing && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
   // Where everything has an arrow leading to it, it starts with the first box.
   const first = nodes.every((n) => count(n.id, 'b')) ? nodes[0] : null;
+  // In the steps of a program "Print" is no printer, and a picture beside "i = i + 1" says nothing.
+  const coded = nodes.filter((n) => CODE.test(n.label)).length >= 2;
   for (const n of nodes) {
     n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
     // Up to a dozen things are easier to tell apart by a picture; more of them need the room for words.
-    if (!n.icon && n.shape !== 'choice' && (net || nodes.length <= 12)) n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null;
+    if (!n.icon && !coded && n.shape !== 'choice' && (net || nodes.length <= 12)) (n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null), (n.guessed = true);
     n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);
   }
-  if (net && nodes.some((n) => n.icon)) nodes.forEach((n) => (n.icon ||= 'box'));
+  // Pictures for a few of them only, as with the names of people, would leave parcels beside the others.
+  if (net && nodes.filter((n) => n.icon).length * 2 >= nodes.length) nodes.forEach((n) => (n.icon ||= 'box'));
+  else if (net) nodes.forEach((n) => n.guessed && (n.icon = null));
   const tight = nodes.length > 18;
   nodes.forEach((n) => (n.m = measure(n, { net, tight })));
   edges.forEach((e) => e.label && (e.block = wrap(e.label, { max: 150, size: 13, weight: 640, lines: 2 })));
@@ -183,7 +189,7 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
     const line = best.edges.get(e.id);
     if (!line) continue;
     late.push(() => {
-      scene.item(`e:${e.id}`, { enter: 'draw' }, arrow(line.points, t.edge, { dash: e.dash ? '2 6' : undefined, from: e.both }));
+      scene.item(`e:${e.id}`, { enter: 'draw' }, arrow(line.points, t.edge, { dash: e.dash ? '2 6' : undefined, from: e.both, to: !e.plain }));
       if (!e.plain) scene.moves(`e:${e.id}`, route(line.points), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
       if (!line.label) return;
       const w = e.block.w + 14, h = e.block.h + 5;

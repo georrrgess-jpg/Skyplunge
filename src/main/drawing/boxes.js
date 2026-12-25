@@ -88,7 +88,8 @@ function matrix(scene, lines, headline, problems) {
     if (!s) return { name: '', ends: ['', ''], other };
     let [name, rest] = pair(s);
     const cut = arrows(rest ?? name);
-    const ends = cut.arrows.length ? cut.parts : null;
+    const both = !cut.arrows.length && list(rest ?? name); // "Not urgent, Urgent" are its two ends
+    const ends = cut.arrows.length ? cut.parts : both && both.length === 2 ? both : null;
     if (ends && rest === null) name = '';
     return { name: rest === null && ends ? '' : name, ends: ends ? [ends[0], ends.at(-1)] : name ? ['Low', 'High'] : ['', ''] };
   };

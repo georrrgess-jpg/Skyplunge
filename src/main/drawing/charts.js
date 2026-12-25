@@ -330,13 +330,17 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
     }
     if (s === 1) {
       // The last value and the highest are what one asks for.
-      const vals = rows.map((r) => r.v[0]), peak = vals.indexOf(Math.max(...vals.filter((v) => v !== null))), last = ends[0].i;
-      for (const i of new Set([last, peak])) {
-        if (i !== last && Math.abs(X(i) - X(last)) < 60) continue;
-        if (i !== last) scene.item('p:peak', { x: X(i), y: Y(vals[i]), enter: 'pop' }, [circle(0, 0, 5.5, { fill: t.colour(series[0].color ?? 0), stroke: t.paper, sw: 2.5 })]);
+      const vals = rows.map((r) => r.v[0]), some = vals.filter((v) => v !== null), peak = vals.indexOf(Math.max(...some)), dip = vals.indexOf(Math.min(...some)), last = ends[0].i, said = [], half = (i) => widthOf(show(vals[i]), 14.5, 720) / 2;
+      // A dip has its number below it, where the line is not. So has a first value from which the line climbs, and a last one that stands close behind the peak.
+      const under = (i) => (i === last ? i !== peak && X(i) - X(peak) < half(i) + half(peak) + 14 : i === 0 ? vals[1] !== null && Y(vals[0]) - Y(vals[1]) > 8 : i === dip && vals[i - 1] !== null && vals[i + 1] != null);
+      for (const i of new Set([last, peak, ...(small ? [] : [dip])])) {
+        if (said.some((j) => Math.abs(X(i) - X(j)) < half(i) + half(j) + 14 && Math.abs(Y(vals[i]) + (under(i) ? 36 : 0) - Y(vals[j]) - (under(j) ? 36 : 0)) < 24)) continue;
+        if (under(i) && base - Y(vals[i]) < 30) continue;
+        said.push(i);
+        if (i !== last) scene.item(i === peak ? 'p:peak' : 'p:dip', { x: X(i), y: Y(vals[i]), enter: 'pop' }, [circle(0, 0, 5.5, { fill: t.colour(series[0].color ?? 0), stroke: t.paper, sw: 2.5 })]);
         // At the end of a falling line there is room only on its right, and at the start the axis has its own numbers on the left.
-        const falls = i === last && i > 0 && vals[i - 1] !== null && Y(vals[i]) - Y(vals[i - 1]) > 8;
-        scene.item(`v:${i}`, { x: X(i) + (falls ? Math.min(24, widthOf(show(vals[i]), 14.5, 720) / 2 + 4) : i === 0 && last > 0 ? widthOf(show(vals[i]), 14.5, 720) / 2 + 9 : 0), y: Y(vals[i]) - 17 }, [text(show(vals[i]), 0, 0, 14.5, { b: 720, fill: t.ink })]);
+        const falls = i === last && !under(i) && i > 0 && vals[i - 1] !== null && Y(vals[i]) - Y(vals[i - 1]) > 8;
+        scene.item(`v:${i}`, { x: X(i) + (falls ? Math.min(24, widthOf(show(vals[i]), 14.5, 720) / 2 + 4) : i === 0 && last > 0 ? widthOf(show(vals[i]), 14.5, 720) / 2 + 9 : 0), y: Y(vals[i]) + (under(i) ? 19 : -17) }, [text(show(vals[i]), 0, 0, 14.5, { b: 720, fill: t.ink })]);
       }
     }
   }
@@ -406,6 +410,14 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
   return { ...d.about, title: head.title, w: x + 22 + wide + 20 + numbers, h: Math.max(R * 2, h) };
 }
 
+/** The straight line that lies closest to all points, or null where they show none: too few of them, or no clear lean. */
+function trendOf(xs, ys) {
+  const n = xs.length, mean = (v) => v.reduce((a, b) => a + b, 0) / n, mx = mean(xs), my = mean(ys);
+  const xy = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0), xx = xs.reduce((a, x) => a + (x - mx) ** 2, 0), yy = ys.reduce((a, y) => a + (y - my) ** 2, 0);
+  if (n < 6 || !xx || !yy || xy ** 2 / (xx * yy) < 0.45) return null;
+  return { at: (x) => my + (xy / xx) * (x - mx) };
+}
+
 /** Points in a field between two scales. */
 function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   const t = scene.theme, d = readData(lines, problems, { pairs: true });
@@ -434,6 +446,12 @@ function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   const big = Math.max(...z, 0), r = (p) => (z.length ? 6 + 20 * Math.sqrt(Math.max(p.v[2] || 0, 0) / big) : rows.length > 60 ? 4.5 : 7);
   const pts = rows.map((p) => ({ x: X(p.v[0]), y: Y(p.v[1]), r: r(p), m: p.label && rows.length <= 26 ? wrap(p.label, { max: 130, size: 13, weight: 600, lines: 2 }) : null }));
   const spots = labelSpots(pts.map((p) => ({ ...p, w: p.m?.w || 0, h: p.m?.h || 0 })), { x: left + 4, y: -4, w: w + 10, h: H });
+  const lean = groups.length > 1 ? null : trendOf(xs, ys);
+  if (lean) {
+    // Only as far as there are points: beyond them nobody has measured.
+    const from = Math.min(...xs), to = Math.max(...xs), Yin = (v) => Y(Math.max(y0, Math.min(y1, v)));
+    scene.item('trend', { enter: 'draw' }, [path(`M${n1(X(from))} ${n1(Yin(lean.at(from)))}L${n1(X(to))} ${n1(Yin(lean.at(to)))}`, { stroke: t.mix(t.paper, t.colour(hue(rows[0])), 0.42), sw: 2.4 })]);
+  }
   rows.forEach((p, i) => scene.item(`p:${p.label || i}`, { x: pts[i].x, y: pts[i].y, enter: 'pop', tip: `${p.label ? `${p.label}\n` : ''}${d.about.x || 'x'}: ${showX(p.v[0])}\n${d.about.y || 'y'}: ${showY(p.v[1])}` }, [circle(0, 0, pts[i].r, { fill: t.colour(hue(p)), stroke: t.paper, sw: 2, ...(z.length ? { o: 0.82 } : {}) })]));
   rows.forEach((p, i) => {
     const s = spots[i];
@@ -442,6 +460,12 @@ function scatter(scene, lines, head, problems, { width = 0 } = {}) {
   scales(scene, d.about, { x: left, w, y: H + 42, top: -20 });
   scene.shift(0, top + 6, mark);
   return { ...d.about, title: head.title, w: W, h: top + 6 + H + (d.about.x ? 50 : 26), plain };
+}
+
+/** "Read 24 books: 18" is 18 of 24: the goal stands in the name. */
+function aimIn(name, a) {
+  const all = (name.match(/[$€£]?\d[\d.,]*(?:\s?[km]\b)?/gi) || []).map((s) => readNumber(s)).filter((q) => q && q.value > 0 && !(Number.isInteger(q.value) && q.value > 1900 && q.value < 2100));
+  return all.length === 1 && a.value <= all[0].value * 1.5 ? all[0] : null;
 }
 
 /** How far things are: "Swim: 60%", "Books: 7 of 12". */
@@ -457,13 +481,13 @@ function progress(scene, lines, head, problems, { width = 0, small = false } = {
     const end = item(rest || ''), it = item(name), m = /^(.*?\d.*?)\s*(?:\/|\bof\b|\bout of\b)\s*(.*\d.*)$/i.exec(end.label);
     it.icon ||= end.icon;
     it.color ??= end.color;
-    const a = readNumber(m ? m[1] : end.label), b = m ? readNumber(m[2]) : goalOf(about) || { value: a?.after === '%' || (a && a.value <= 100) ? 100 : a?.value };
+    const a = readNumber(m ? m[1] : end.label), aim = !m && a && a.after !== '%' ? goalOf(about) || aimIn(it.label, a) : null, b = m ? readNumber(m[2]) : aim || (a && (a.after === '%' || a.value <= 100) ? { value: 100 } : null);
     if (!a || !b?.value) {
-      problems.push(`"${line.slice(0, 50)}" needs a number, such as "60%" or "7 of 12"`);
+      problems.push(a ? `"${line.slice(0, 50)}" does not say of how much, such as "7 of 12"` : `"${line.slice(0, 50)}" needs a number, such as "60%" or "7 of 12"`);
       continue;
     }
-    const share = a.value / b.value;
-    all.push({ ...it, share, say: m ? `${m[1].trim()} of ${m[2].trim()}` : a.after === '%' || !m ? `${Math.round(share * 100)}%` : '' });
+    const share = a.value / b.value, whole = (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    all.push({ ...it, share, say: m ? `${m[1].trim()} of ${m[2].trim()}` : aim ? `${a.before}${whole(a.value)} of ${a.before}${whole(b.value)}` : `${Math.round(share * 100)}%` });
   }
   if (!all.length) throw new Error('progress needs lines such as "| Swimming: 60%" or "| Books: 7 of 12"');
   if (all.length > 14) all.length = 14;
