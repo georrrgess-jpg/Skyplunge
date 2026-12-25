@@ -2,7 +2,7 @@
 // The thread where pictures are looked at and made easier to read (./improve.js), so that a full screen holds up nobody.
 const { parentPort } = require('worker_threads');
 const { decode, encode, fromRaw } = require('./pixels');
-const { look, mend, missed, solid } = require('./improve');
+const { look, mend, missed, clipped, solid } = require('./improve');
 
 let last = null; // the picture that was looked at, until the next one or until it is let go
 
@@ -23,7 +23,7 @@ function run({ what, bytes, raw, rect, lines, most }) {
     const { letters, high, contrast, dark, specks, grain, tilt } = last.about;
     return { w: pic.w, h: pic.h, letters: letters.length, high, contrast, dark, specks, grain, tilt };
   }
-  if (what === 'missed') return last ? missed(last.about, lines) : 0;
+  if (what === 'missed') return last ? { gone: missed(last.about, lines), cut: clipped(last.about, lines) } : null;
   if (what === 'solid') return last && last.about.letters.length ? solid(last.about, lines) : lines;
   if (what === 'mend' && last) {
     const { gray, ...rest } = mend(last.pic, last.about, most);

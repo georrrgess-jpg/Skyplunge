@@ -10,7 +10,7 @@ const { page, reader } = require('./pretend-scan');
 const { layout } = require('../src/main/ocr/layout');
 const { mend: put } = require('../src/main/ocr/mend');
 const { decode, encode, fromRaw } = require('../src/main/ocr/pixels');
-const { look, mend, back, missed, solid } = require('../src/main/ocr/improve');
+const { look, mend, back, missed, clipped, solid } = require('../src/main/ocr/improve');
 const careful = require('../src/main/ocr/careful');
 const { find, table, nth, html } = require('../src/main/ocr/find');
 const { part } = require('../src/main/ocr/phrases');
@@ -39,7 +39,7 @@ test('a page of short pieces that lies crooked is a table all the same', () => {
 
 test('mix-ups are put right where the context proves it, and only there', () => {
   const is = {
-    'Total $l2.5O': 'Total $12.50', '€l,2O4.5O': '€1,204.50', 'Due O3/02/2O24 at 1O:30': 'Due 03/02/2024 at 10:30', 'since 2O19.': 'since 2019.', '(l5%)': '(15%)',
+    'Total $l2.5O': 'Total $12.50', 'Total\t16. 43': 'Total\t16.43', '€l,2O4.5O': '€1,204.50', 'Due O3/02/2O24 at 1O:30': 'Due 03/02/2024 at 10:30', 'since 2O19.': 'since 2019.', '(l5%)': '(15%)',
     'l have a question': 'I have a question', "l'm here": "I'm here", 'the rnost of the arnount': 'the most of the amount', 'the h0tel, a hotel': 'the hotel, a hotel', 'fr0m n0t': 'from not',
     'anna@example.corn': 'anna@example.com', 'bob@grnail.com': 'bob@gmail.com', 'Mail: anna@ example.com': 'Mail: anna@example.com', 'anna©example. com': 'anna@example.com',
     'IBAN: DE89 37O4 0044 0532 0l30 00': 'IBAN: DE89 3704 0044 0532 0130 00', 'GB82 WEST l234 5698 7654 32': 'GB82 WEST 1234 5698 7654 32', '4111 1111 1l11 1111': '4111 1111 1111 1111', '+49 3O 1234 5678': '+49 30 1234 5678',
@@ -104,6 +104,9 @@ test('places in the readable picture lead back to the picture itself, and letter
   assert.ok(Math.abs(missed(seen, [seen.letters.filter((p) => p.x < 450)]) - 0.5) < 0.1);
   const word = (x, y, text) => ({ x, y, w: 60, h: 16, text });
   assert.deepEqual(solid(seen, [[word(62, 40, 'real'), word(62, 5, 'grain')], [word(10, 280, 'speck')]]).flat().map((b) => b.text), ['real'], 'a word that lies on no letter is none');
+  // Two figures of a number, and a third beside them that nobody has read.
+  const box = (x, w) => ({ x, y: 40, w, h: 16, n: w * 8 }), three = { high: 16, letters: [box(100, 9), box(111, 9), box(122, 9), box(300, 9), box(311, 9)] };
+  assert.deepEqual(clipped(three, [[{ x: 111, y: 40, w: 20, h: 16, text: '.49' }, { x: 300, y: 40, w: 20, h: 16, text: '17' }]]), [[0, 0]]);
 });
 
 test('only a hard picture is read twice, the better reading counts, and what the two do not agree on is known', async () => {

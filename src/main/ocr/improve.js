@@ -253,6 +253,17 @@ function missed({ letters, high }, lines) {
   return usual.length ? rest.length / usual.length : 0;
 }
 
+/** Numbers with a letter right beside them that no word has: a figure of an amount was lost. @returns their places in `lines` */
+function clipped({ letters, high }, lines) {
+  const all = lines.flat(), inside = (p, b) => p.x + p.w / 2 > b.x - 1 && p.x + p.w / 2 < b.x + b.w + 1 && p.y + p.h / 2 > b.y - 2 && p.y + p.h / 2 < b.y + b.h + 2, out = [];
+  lines.forEach((line, i) => line.forEach((b, k) => {
+    if (!/\d/.test(b.text) || b.h > high * 3) return;
+    const near = letters.filter((p) => p.h > b.h * 0.6 && p.h < b.h * 1.5 && Math.min(p.y + p.h, b.y + b.h) - Math.max(p.y, b.y) > p.h * 0.6 && (Math.abs(b.x - p.x - p.w) < b.h * 0.55 || Math.abs(p.x - b.x - b.w) < b.h * 0.55) && !all.some((o) => inside(p, o)));
+    if (near.length) out.push([i, k]);
+  }));
+  return out;
+}
+
 /** The lines without the words that lie on no letter: grain and shadows are read as letters too. */
 function solid({ letters, high }, lines) {
   const cell = Math.max(8, high * 2), on = new Map(), key = (x, y) => Math.floor(y / cell) * 100003 + Math.floor(x / cell);
@@ -272,4 +283,4 @@ function solid({ letters, high }, lines) {
   return lines.map((l) => l.filter(real)).filter((l) => l.length);
 }
 
-module.exports = { look, mend, back, missed, solid, sizeFor, pieces };
+module.exports = { look, mend, back, missed, clipped, solid, sizeFor, pieces };

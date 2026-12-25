@@ -52,10 +52,10 @@ const desk = new Desk();
 let line = Promise.resolve(); // one picture at a time is on the desk
 
 /** Why a second look is worth it, or ''. */
-function why(seen, read, gone) {
+function why(seen, read, gone, cut = []) {
   if (!seen || !seen.letters) return '';
   const { high, contrast, tilt } = seen;
-  if (gone > 0.1 && seen.letters * gone > 8) return 'missing';
+  if ((gone > 0.1 && seen.letters * gone > 8) || cut.length) return 'missing';
   if (Math.abs(tilt) >= 1.5) return 'crooked';
   if (contrast < 70) return 'faint';
   if (high <= 7 && seen.w * seen.h < 1.2e6) return 'small';
@@ -71,9 +71,9 @@ function together(plain, again, reason) {
   const [best, other] = mended ? [again, plain] : [plain, again], rest = other.lines.flat();
   const lines = best.lines.map((l) => l.map((w) => {
     const there = rest.filter((o) => over(w, o) > 0.45 * Math.min(w.w * w.h, o.w * o.h));
-    if (there.length !== 1 || bare(there[0].text) === bare(w.text)) return there.length === 1 && good(w.text) < 0.8 && good(there[0].text) >= 0.8 ? { ...w, text: there[0].text } : w;
+    if (there.length !== 1 || bare(there[0].text) === bare(w.text)) return there.length === 1 && good(w.text) < 0.8 && good(there[0].text) >= 0.8 ? { ...w, text: there[0].text } : w.cut ? { ...w, unsure: true } : w;
     // They read it differently: the one that is a word, else the better reading, and it is remembered as not sure.
-    const [o] = there, a = likely(w.text), b = likely(o.text);
+    const [o] = there, whole = (x, y) => x.cut && !y.cut && bare(y.text).length > bare(x.text).length && bare(y.text).endsWith(bare(x.text)), a = whole(w, o) ? -1 : likely(w.text), b = whole(o, w) ? -1 : likely(o.text);
     return { ...w, text: b > a ? o.text : w.text, unsure: a === b };
   }));
   // What only the other one has seen: whole pieces of a line that make sense.
@@ -101,13 +101,27 @@ async function read(bytes, ask, { first = ask(bytes), raw = null, rect = null, v
     first.catch(() => {}); // it is waited for below
     const own = Uint8Array.from(bytes), seen = await before.then(() => desk.ask({ what: 'look', bytes: own, raw, rect }, [own.buffer])), was = await first;
     const { k } = view, plain = { ...was, lines: was.lines.map((l) => l.map((b) => ({ ...b, x: (b.x - view.x) * k, y: (b.y - view.y) * k, w: b.w * k, h: b.h * k }))) };
-    const gone = seen && !was.turned ? await desk.ask({ what: 'missed', lines: plain.lines }) : 0, reason = was.turned ? '' : why(seen, plain, gone);
+    // What is missing, as a share of all, and which numbers have lost a figure.
+    const lacks = async (lines) => {
+      const { gone = 0, cut = [] } = (seen && !was.turned && (await desk.ask({ what: 'missed', lines }))) || {};
+      for (const [i, j] of cut) lines[i][j].cut = true;
+      return { gone, cut };
+    };
+    const { gone, cut } = await lacks(plain.lines), reason = was.turned ? '' : why(seen, plain, gone, cut);
     if (!reason || (calm && plain.lines.flat().length < 5)) return { ...was, missed: gone || 0 };
     const better = await desk.ask({ what: 'mend', most }), again = better && (await Promise.resolve(ask(Buffer.from(better.png))).catch(() => null));
-    if (!again) return { ...was, missed: gone, reason };
+    if (!again) {
+      for (const [i, j] of cut) was.lines[i][j].unsure = true;
+      return { ...was, missed: gone, reason };
+    }
     const real = async (lines) => (await desk.ask({ what: 'solid', lines })) || lines;
-    const both = together({ lines: await real(plain.lines) }, { lines: await real(back(again.lines, seen, better)) }, reason);
-    return { ...was, reason, mended: both.mended, missed: await desk.ask({ what: 'missed', lines: both.lines }), lines: both.lines.map((l) => l.map((b) => ({ ...b, x: b.x / k + view.x, y: b.y / k + view.y, w: b.w / k, h: b.h / k }))) };
+    const fresh = async (lines) => {
+      const mine = await real(lines);
+      await lacks(mine);
+      return mine;
+    };
+    const both = together({ lines: await real(plain.lines) }, { lines: await fresh(back(again.lines, seen, better)) }, reason);
+    return { ...was, reason, mended: both.mended, missed: (await lacks(both.lines)).gone, lines: both.lines.map((l) => l.map(({ cut: lost, ...b }) => ({ ...b, ...(lost ? { unsure: true } : {}), x: b.x / k + view.x, y: b.y / k + view.y, w: b.w / k, h: b.h / k }))) };
   } finally {
     desk.ask({ what: 'done' }).catch(() => {});
     free();

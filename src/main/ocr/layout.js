@@ -201,6 +201,9 @@ function order(list, high, deep = 0) {
     const two = strangers(list, parts[0].cuts);
     if (two) return cutAt(list, two).flatMap((c) => order(c, high, deep + 1));
     const columns = cutAt(list, parts[0].cuts);
+    // A first or last row with a cell of its own kind is no part of the table: the date and the hour over a receipt.
+    const odd = rows.length > 4 && columns.length > 2 && [rows[0], rows.at(-1)].find((r) => columns.some((c) => c.length === 1 && r.list.includes(c[0])));
+    if (odd) return (odd === rows[0] ? [[odd], rows.slice(1)] : [rows.slice(0, -1), [odd]]).flatMap((g) => order(g.flatMap((r) => r.list), high, deep + 1));
     return columns.length < 2 || isTable(columns, rows) ? [{ list, table: parts[0].cuts }] : columns.flatMap((c) => order(c, high, deep + 1));
   }
   return parts.flatMap((p) => order(p.list, high, deep + 1));
@@ -248,7 +251,7 @@ function cells(list, cuts) {
     const last = out.at(-1), near = i && r.foot - rows[i - 1].foot;
     const more = last && !row[0] && near < usual * 0.75 && row.every((t, c) => !t || last.row[c].length > 8);
     if (more) row.forEach((t, c) => t && (last.row[c] = join(last.row[c], t))), last.words.push(...r.list.flatMap((b) => b.words));
-    else out.push({ row, words: r.list.flatMap((b) => b.words), gap: !!last && near > Math.max((usual || near) * 1.55, r.size * 2.2) });
+    else out.push({ row, words: r.list.flatMap((b) => b.words), gap: !!last && near > Math.max((usual || near) * 1.55, middle(rows.map((o) => o.size)) * 2.2) });
   });
   return out.map(({ row, words, gap }) => ({ text: row.join('\t').replace(gap ? /^\t+|\t+$/g : /\t+$/, ''), head: false, row: true, gap, words }));
 }

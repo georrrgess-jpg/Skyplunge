@@ -88,6 +88,7 @@ function mend(text, { english = true, code = false } = {}) {
     .replace(ADDRESS, (_, who, host, dot, top) => `${who}@${host.replace(/ /g, '').replace(/[\w]+/g, (h) => HOSTS[h.toLowerCase()] || h)}.${TOPS[top.toLowerCase()] || top}`)
     .replace(SPACED, '$1@$2')
     .replace(/(?<![\w@])(www)[., ] ?(?=[\w-]+\.[a-z]{2})/g, '$1.')
+    .replace(/(?<=^|\t)([$€£¥]? ?\d{1,3}(?:[.,]\d{3})*[.,]) (\d{2})(?=\t|$)/gm, '$1$2') // an amount that fills its cell
     .replace(IBAN, (s) => account(s))
     .replace(CARD, (s) => (isCard(digits(s)) ? digits(s) : s))
     .replace(PHONE, (s) => (count(s, /\d/g) >= 2 * count(s, /[OolI|SB]/g) ? digits(s) : s));
