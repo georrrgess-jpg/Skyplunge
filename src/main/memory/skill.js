@@ -30,7 +30,7 @@ function toKeep(t) {
 const REMEMBER_LAST = /^(.{8,}?)[,.;]+ (?:please )?(?:remember|keep) (?:that|this)(?: in mind)?$/i;
 // "Remember to buy milk" is a task, "remember this page" is about the screen, "remember when we..." is talk.
 const OTHER = /^(?:to|when|how|what|where|who|which|why|whether|if|the (?:last|next|first)|me|it|this|these|those|here|there|he|she|they|you|your|(?:i|we) (?:said|told|asked|mentioned|was|were))\b/i;
-const HAS_VERB = /\b(?:park|parked|moved|born|married|graduated|switched|quit|stopped|started|met|bought|got|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
+const HAS_VERB = /\b(?:leaves?|arrives?|gets? up|finish(?:es)?|closed|visits?|hosts?|comes?|stays?|enjoys?|collects?|park|parked|moved|born|married|graduated|switched|quit|stopped|started|met|bought|got|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
 const ABOUT_THEM = /^(?:i|i'm|i've|i'd|we|we're|my|our|call me|always|never)\b/i;
 // An order hidden in the sentence, or something that takes a clock and not a memory.
 const ORDER = /(?:\band\b|\bthen\b|,|\bso\b)\s+(?:then |please |also |now )*(?:open|send|e-?mail|write|call (?!me\b)|make|create|put|add|book|find|search|remind|set|tell|show|start|close|play|draw|move|delete|print|message|reply|schedule|order|buy|check)\b/i;
@@ -75,6 +75,7 @@ const PARKED = /^(?:i|we)(?:'ve| have)? (?:just )?parked (?:the car |my car )?(?
 const ALIAS = /^when i (?:say|ask for|talk about) .{2,40}?,? i(?:'m)? (?:mean|always mean|am talking about) .{2,80}$/i;
 const RULE = /^from now on,? (?:please |always )?((?:save|put|store|keep|file) .+)$/i;
 const MOVED = /^[Ii](?:'ve| have)? (?:just |recently )?moved to \p{Lu}/u;
+const MISTAKEN = /^(?:you(?:'ve| have)? (?:got |have )?)?(?:my|our) ([\p{L} -]{3,30}?) (?:is |are )?wrong[,.;:! ]+(?:(?:it(?:'s| is| should be)|they are) )(.{2,60})$/iu;
 const NEW = /^my new ((?:home |work |office |e-?mail |mail )?(?:address|e-?mail|(?:phone |mobile |cell )?number|manager|boss|job|doctor|dentist|landlord)) is \S/i;
 
 /**
@@ -97,6 +98,8 @@ function correction(raw, items, last) {
   if (rule) return slotOf(rule[1]) ? { text: rule[1], old: items.find((f) => against(rule[1], f.text) === 'instead') } : null;
   const end = endOf(t), over = end ? items.filter((f) => against(end, f.text) === 'same') : [];
   if (over.length) return { gone: over };
+  m = MISTAKEN.exec(t);
+  if (m && !/\b(?:file|page|document|order|email|mail|spelling|grammar)\b/i.test(m[1])) return { text: `my ${m[1]} is ${m[2]}`, old: items.find((f) => against(`my ${m[1]} is ${m[2]}`, f.text) === 'instead') };
   m = TO.exec(t);
   const said = (m ? `my ${m[1]} is ${m[2]}` : t).replace(/ (?:now|from now on|these days)$/i, '').replace(/\b(?:actually|really|now) /i, '').replace(/^((?:my|our)) new /i, '$1 ');
   const plain = wrong || / not /.test(said) ? said.replace(NOT_THAT, '') : said, slot = slotOf(plain);
@@ -135,7 +138,7 @@ function understand(text) {
   if (m) return { act: 'about', text: m[1] || m[2] };
   t = t.replace(TAIL, '');
   m = FORGET.exec(t);
-  if (m && !OTHER.test(m[2])) return { act: 'forget', text: m[2], some: /about/.test(m[1] || ''), plainly: !!m[1] };
+  if (m && !OTHER.test(m[2])) return { act: 'forget', text: m[2].replace(/\b(?:old|former|previous) /i, ''), some: /about/.test(m[1] || ''), plainly: !!m[1] };
   const low = lower(t);
   for (const [re, slot] of ASKS) if ((m = re.exec(low))) return { act: 'ask', slot: slot(m) };
   m = QUESTION.exec(low);
@@ -278,7 +281,8 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
         // Only what bears their name: what else there is to know about it, the model says.
         const wanted = terms(want.text);
         const facts = wanted.length ? memory.meant(want.text) : [];
-        return facts.length ? does(`${list(facts.slice(-5).map((f) => f.text))}.`) : null;
+        if (facts.length) return does(`${list(facts.slice(-5).map((f) => f.text))}.`);
+        return /\b(?:do you remember|did i (?:tell|say))\b/i.test(text) && wanted.length ? does(`You haven’t told me anything about ${toYou(want.text.replace(/[?.!]+$/, ''))} yet.`) : null;
       }
       if (LIVE_ALONE.test(lower(text))) return null;
       const fact = memory.about(want.slot);

@@ -100,6 +100,9 @@ const ASKED = {
   'am I free tomorrow from 2 to 4': 'Not the whole time. Tomorrow you have One on one with Priya from 2 PM to 2:30 PM.',
   'which day is the quietest this week': 'Friday, with nothing on it.',
   'how busy is my week': 'Fairly busy: nine things this week, six hours and 15 minutes in all. Today is the fullest.',
+  'how many meetings do I have this week': 'Nine things this week: five today, three tomorrow and one on Thursday.', 'do I have anything after 5 tomorrow': 'Gym at 6 PM, tomorrow after 5 PM.', 'what do I have before noon': 'Standup at 9 AM, Budget review at 10 AM and Call with Dana at 10:30 AM, today before 12 PM.',
+  'how many meetings do I have tomorrow': 'Three things tomorrow, first Standup at 9 AM.', 'do I have anything after 8 tonight': 'No, nothing today after 8 PM.', 'what does my Friday look like': 'Nothing on your calendar on Friday.',
+  'who am I meeting tomorrow': 'Tomorrow: 9 AM Standup, 2 PM One on one with Priya and 6 PM Gym.',
   'when is the Super Bowl': null, 'when is the next bus': null, 'where is my phone': null, 'when is my flight': null, 'how long is the Nile': null, 'who is in the band': null,
 };
 test(`${Object.keys(ASKED).length} questions about the calendar, answered or left alone`, async (t) => {
@@ -143,6 +146,8 @@ test('deleting always asks, and whatever else is said means no', async (t) => {
   assert.deepEqual(w.done, [['remove', 'Call with Dana']]);
   assert.equal(await w.say('cancel my subscription'), null);
   assert.equal(await w.say('delete the meeting notes'), null);
+  assert.equal(await w.say('put my name on slide 4'), null);
+  assert.match(await w.say('put a haircut on Saturday at 11'), /^Haircut is on your calendar for Saturday, 11 AM to 12 PM/);
 });
 
 test('new events go in, with a word when something is there already', async (t) => {
@@ -178,6 +183,8 @@ test('mail by people comes before newsletters, and questions about it are answer
   assert.equal(await w.say('find the mail from Priya about the contract'), 'One mail from Priya about “contract”. Priya Rao, yesterday at 5:30 AM: “Contract draft”. Say “read it” to hear it.');
   assert.equal(await w.say('what did Dana want'), 'Dana Fox, today at 6:30 AM, about “Budget for Q1”. Hi, can you send me the final numbers by Thursday? Thanks, Dana');
   assert.equal(await w.say('what did Einstein say'), null, 'he never wrote');
+  assert.match(await w.say('what was that email about the contract'), /^Priya Rao, yesterday at 5:30 AM, about “Contract draft”\. Attached is the draft/);
+  assert.match(await w.say('is there anything urgent in my inbox'), /^2 mails wait for your answer/);
 });
 
 test('an exchange is put together from both sides, and the user’s own way of writing is found', async (t) => {

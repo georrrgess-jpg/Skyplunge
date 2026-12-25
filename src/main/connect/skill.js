@@ -27,6 +27,9 @@ const ON = [
   re(`(?:what|which|what ${MEETING}|which ${MEETING}|how many ${MEETING}) (?:do i have|have i got)(?: (?:on|planned|scheduled|coming up))?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? ((?!my ).+)`),
   re(`(?:how|what)(?: does| will|'s| is) (today|tomorrow|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?`),
+  re('(?:how|what) (?:does|will) my (today|tomorrow|weekend|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?'),
+  re("what(?:'s| is) (?:happening|going on|planned|coming up|up) (?:on |for )?(tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)"),
+  re("(?:who|what)(?: am i|'m i| will i be| do i) (?:meet(?:ing)?|see(?:ing)?|doing|up to)(?: with)?(?: on)? (today|tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: \\w+)?"),
   re(`(?:how does|what does|how(?:'s| is)) my (?:day|week|${AGENDA}) look(?:ing)?(?: like)?(?: (?:for|on))?(?: (.+))?`),
 ];
 const OTHER_DAY = re('(?:(?:what|how) about |on )?(.+)'); // "And on Friday?"
@@ -43,10 +46,11 @@ const READ_THAT = re(`read (?:me |out )?(?:(it|that|that one|them|that ${MAIL}|t
 const READ_ON = re('(?:read on|keep reading|go on reading|continue reading|read (?:me )?the rest)(?: of it)?');
 // --- the mail, by what is in it ---
 const ANSWER = '(?:answer(?:ed|ing)?|repl(?:y|ies|ied|ying)|respon(?:se|d(?:ed|ing)?))';
+const WAS_IT = re(`what (?:was|did|does|is|said|does it say in) (?:the |that |this )?${MAIL}(?: from ${NAME})? (?:about|on|regarding) (?:the |my |our )?(.{2,50}?)(?: (?:say|about|again|say again))?`);
 const OWED = [
   re(`(?:what|which|who|any(?:one|body|thing)?|do i have any(?: ${MAIL})?|are there any(?: ${MAIL})?)(?: ${MAIL})?(?:(?: that| who)? (?:still )?(?:needs?|wants?|waits? for|(?:is|are) waiting for)|(?: do)? i(?: still)? (?:need|have) to|(?: that)? need) (?:an? |my |to be )?${ANSWER}(?: to)?(?: from me)?(?: today)?`),
   re(`who (?:have|did|haven't|didn't) i (?:not |still )?(?:not )?${ANSWER}(?: to| back)*(?: yet)?|who do i (?:still )?owe (?:an? )?(?:${ANSWER}|${MAIL})(?: to)?|who(?:'s| is) waiting (?:for|on) me|(?:what|which) ${MAIL} have i not ${ANSWER}(?: to)?(?: yet)?`),
-  re(`(?:do i have |are there |have i got )?any(?:thing)? (?:important|urgent|pressing)(?: ${MAIL}| in my (?:inbox|${MAIL}))+|(?:what|which)(?:'s| is| are|(?: of)? my)? ?${MAIL}? ?(?:is |are )?(?:important|urgent)(?: in my (?:inbox|${MAIL}))|(?:go through|triage|sort through|check) my (?:inbox|unread ${MAIL}) (?:for me|and tell me what matters)`),
+  re(`(?:do i have |are there |is there |have i got )?any(?:thing)? (?:important|urgent|pressing)(?: ${MAIL}| in my (?:inbox|${MAIL}))+|(?:what|which)(?:'s| is| are|(?: of)? my)? ?${MAIL}? ?(?:is |are )?(?:important|urgent)(?: in my (?:inbox|${MAIL}))|(?:go through|triage|sort through|check) my (?:inbox|unread ${MAIL}) (?:for me|and tell me what matters)`),
 ];
 const SILENT = re(`who (?:hasn't|has not|didn't|did not) (?:yet )?(?:${ANSWER}|written back|got(?:ten)? back|come back)(?: to me| back)*(?: yet)?|(?:who|what|which ${MAIL}) am i (?:still )?waiting (?:on|for)|(?:am i|is there anyone i'm) waiting (?:on|for) (?:any(?:one|body|thing)|an? ${ANSWER})(?: by ${MAIL})?`);
 const HAS_REPLIED = re(`(?:has|did|have) ${NAME} (?:${ANSWER}|written(?: back)?|write(?: back)?|e-?mail(?:ed)?|got(?:ten)? back|get back)(?: to)?(?: me)?(?: back)?(?: yet| today)*`);
@@ -184,6 +188,8 @@ class Skill {
     if (m) return () => this.newMail('', { since: span(m[1] === 'yesterday' ? 'yesterday' : 'today', this.now()).from });
     m = FIND_FROM.exec(t);
     if (m) return () => this.found({ from: m[1] }, /^read/.test(t));
+    m = WAS_IT.exec(t);
+    if (m) return () => this.found({ ...(m[1] ? { from: m[1] } : {}), words: m[2] }, true);
     m = ABOUT_IT.exec(t);
     if (m && !/^(?:it|that|this|them|me)$/.test(m[2])) return () => this.found({ ...(m[1] ? { from: m[1] } : {}), words: m[2].replace(/ (?:in it|please)$/, '') }, /^read/.test(t));
     return null;

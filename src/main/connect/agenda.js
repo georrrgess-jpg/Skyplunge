@@ -72,6 +72,12 @@ function meant(on, t) {
   if (m) return ((d) => d && (() => on.edge(m[1], d, / (?:end|finish|over)\b/.test(t))))(day(m[2], 'today'));
   m = new RegExp(`^(?:when|what time) (?:do i|does my day|does my work|am i|will i be) (start|begin|finish|end|done|get off|free to go)(?: work| working)?${WHEN}$`).exec(t);
   if (m) return ((d) => d && (() => on.edge(/start|begin/.test(m[1]) ? 'first' : 'last', d, !/start|begin/.test(m[1]))))(day(m[2], 'today'));
+  // --- how many, and what is on one side of an hour
+  m = new RegExp(`^how many (?:${MEET}|things) (?:do i have|have i got|are there|are on my calendar)${WHEN}(?: on my calendar)?$`).exec(t);
+  if (m) return ((d) => d && (() => on.count(d)))(day(m[1], 'today'));
+  m = /^(?:do i have|have i got|is there|what(?:'s| is| do i have)|am i doing) ?(?:anything|any (?:meetings?|appointments?|calls?|plans)|on)?(?: on| planned)?(?: (.+?))? (after|before|past) (\d{1,2}(?::\d\d)?(?: ?[ap]m)?|noon|lunch|work)(?: (?:on )?(.+))?$/.exec(t);
+  const hour = m && (m[3] === 'lunch' ? 780 : m[3] === 'work' ? 1020 : minutes(m[3]));
+  if (m && hour !== null && !(m[1] && m[4]) && /anything|any |on\b|what/.test(t)) return ((d) => d?.days === 1 && (() => on.side(m[2] === 'before', hour < (/tonight|evening/.test(m[1] || m[4] || '') ? 720 : 420) && !/[ap]m/.test(m[3]) ? hour + 720 : hour, d)))(day(m[1] || m[4], 'today')) || null;
   // --- how full
   m = new RegExp(`^how (?:busy|full|packed) (?:am i|is my (?:day|week|calendar|schedule)|does my (?:day|week|calendar) look)${WHEN}$`).exec(t);
   if (m) return ((d) => d && (() => on.full(d)))(day(m[1], /\bweek\b/.test(t) ? 'this week' : 'today'));
@@ -163,11 +169,14 @@ function change(on, t) {
     if (got) return () => on.move(to[1], { spec: got.spec });
     return null;
   }
-  m = /^(?:cancel|delete|remove|call off|drop|skip) (?:my |the |our )(.+)$/.exec(t);
+  m = /^(?:cancel|delete|remove|call off|drop|skip) (?:my |the |our )(.+)$/.exec(t) || /^(?:cancel|call off) ((?:lunch|dinner|breakfast|brunch|coffee|drinks|the call|call|gym|yoga)(?: (?:with|on|at|tomorrow|today|tonight)\b.*)?)$/.exec(t);
   if (m && KIND.test(m[1])) return () => on.cancel(m[1].replace(/ (?:from|on|in) my (?:calendar|schedule)$/, ''));
   // --- a new one
   m = /^(?:add|put|schedule|enter|write|note) (.+?) (?:in|on|to|into) (?:my |the )?(?:calendar|schedule|diary|agenda)(?: (.+))?$/.exec(t) || /^(?:schedule|add|create|make|set up|plan|book) (?:an? |my |the )?(?:new )?((?:(?!(?:that|says?|saying|sentence|line|paragraph|slide|text|words?|rows?|columns?|with|about|to|for|on|in) )[\w']+ ){0,4}(?:meeting|appointment|event|call|calendar event|calendar entry)\b.*)$/.exec(t);
   if (m) return enter(on, `${m[1]}${m[2] ? ` ${m[2]}` : ''}`, /\b(?:calendar|schedule|diary|agenda)\b/.test(t));
+  // "Put a haircut on Saturday at 11": nothing else has a day and an hour.
+  m = /^(?:put|add|enter|pencil in|stick) ((?:an? |my |the )?[\w' ]+? (?:on|for|at|tomorrow|today|next|this) .+)$/.exec(t);
+  if (m && KIND.test(m[1]) && !/\b(?:list|slide|page|document|column|row|sentence|line|says?|reminder|task|sticky|widget)\b/.test(t)) return enter(on, m[1], false);
   m = /^block (?:off |out )?(.+)$/.exec(t);
   return m && enter(on, m[1].replace(/ (?:in|on) my (?:calendar|schedule)$/, ''), true, true);
 }
@@ -257,6 +266,25 @@ const answers = {
     const hours = ms / 3600e3 / Math.max(1, d.days > 1 ? all.filter((x) => ![0, 6].includes(new Date(x.day).getDay())).length : 1);
     const how = hours < 1.5 ? 'Not very busy' : hours < 4 ? 'Fairly busy' : 'Very busy', top = d.days > 1 && [...all].sort((a, b) => b.ms - a.ms)[0];
     return { answer: `${how}: ${count(list.length)} thing${list.length > 1 ? 's' : ''} ${on(d.label)}, ${length(ms)} in all.${top && list.length > 2 ? ` ${cap(dayName(top.day, this.now()))} is the fullest.` : ''}${this.but(got)}` };
+  },
+
+  /** "9 things this week: 5 today, 3 tomorrow and one on Sunday" */
+  async count(d) {
+    const now = this.now(), got = await this.look(d.from, d.to), list = got.events.filter((e) => e.end > now), all = this.byDay(list, d).filter((x) => x.list.length);
+    if (!list.length) return { answer: `None${list.length === got.events.length ? '' : ' any more'}. Nothing${list.length === got.events.length ? '' : ' else'} is on your calendar ${on(d.label)}.${this.but(got)}` };
+    const n = `${cap(count(list.length))} thing${list.length > 1 ? 's' : ''}${list.length === got.events.length ? '' : ' still'} ${on(d.label)}`;
+    if (d.days === 1) return { answer: `${n}, ${list.length > 1 ? 'first' : ''} ${title(list[0].title)}${list[0].allDay ? ', all day' : ` at ${clock(list[0].start)}`}.${this.but(got)}`.replace(', all day', ' all day').replace(/,  /, ', '), known: this.known(`Bob told them how many things are on ${on(d.label)}`) };
+    return { answer: `${n}${all.length > 1 ? `: ${and(all.map((x) => `${count(x.list.length)} ${on(dayName(x.day, now))}`))}` : `, ${on(dayName(all[0]?.day ?? list[0].start, now))}`}.${this.but(got)}` };
+  },
+
+  /** What is on after five, or before noon. */
+  async side(before, hour, d) {
+    const now = this.now(), at = dayOf(d.from).getTime() + hour * MINUTE, got = await this.look(d.from, d.to);
+    const list = timed(got.events).filter((e) => e.end > now && (before ? e.start < at : e.end > at)), said = `${on(d.label)} ${before ? 'before' : 'after'} ${clock(at)}`;
+    this.days = null;
+    if (!list.length) return { answer: `No, nothing ${said}.${this.but(got)}` };
+    list.forEach((e) => this.of(e));
+    return { answer: `${cap(and(list.slice(0, 5).map((e) => `${title(e.title)} ${!before && e.start < at ? `until ${clock(e.end)}` : `at ${clock(e.start)}`}`)))}, ${said}.${this.but(got)}`, known: this.known(`Bob told them what is on ${said}`) };
   },
 
   async extreme(most, d) {

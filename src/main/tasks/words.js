@@ -87,7 +87,7 @@ function savedAll(tasks, { now, h12 }) {
   if (tasks.length > 3 || !tasks.every((t) => t.when && !t.prompt && t.when.type !== 'timer')) return `Added ${tasks.length} things to your list.`;
   const at = (t, i) => inline(whenText(t.when, { now, h12, long: true })).replace(/^(today|tomorrow) (?=at)/, (w, d) => (i && inline(whenText(tasks[0].when, { now, h12, long: true })).startsWith(d) ? '' : w));
   if (tasks.every(isAlarm)) return `Alarms set for ${tasks.map(at).join(' and ').replace(/ and at /g, ' and ')}.`;
-  if (tasks.every((t) => t.title === tasks[0].title)) return `I’ll remind you ${tasks.map(at).join(' and ')} ${about(aloud(tasks[0].title, 70))}.`;
+  if (tasks.every((t) => t.title === tasks[0].title)) return `I’ll remind you ${list(tasks.map(at)).replace(/, at /g, ', ').replace(/^((?:today|tomorrow) at [^,]+, .+) and at /, '$1 and ')} ${about(aloud(tasks[0].title, 70))}.`;
   return `I’ll remind you ${tasks.map((t, i) => `${at(t, i)} ${about(aloud(t.title, 60))}`).join(', and ')}.`;
 }
 

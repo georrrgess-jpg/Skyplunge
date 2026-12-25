@@ -309,6 +309,15 @@ test('what is new about them is kept when it is plainly lasting', async (t) => {
   assert.equal(await b.hear('where did I park'), 'You parked in spot 42.');
 });
 
+test('“you’ve got my birthday wrong”, and what he was never told', async (t) => {
+  const b = await bob(t, ['My birthday is May 3']);
+  assert.equal(await b.hear('you’ve got my birthday wrong, it’s May 4'), 'Thanks, I’ve changed that. Your birthday is May 4, not May 3.');
+  assert.equal(await b.hear('keep in mind that I leave at 4 on Fridays'), 'Got it. You leave at 4 on Fridays.');
+  assert.equal(await b.hear('what do you remember about Sam?'), 'You haven’t told me anything about Sam yet.');
+  assert.equal(b.skill.match('what do you know about black holes?', {}), null);
+  assert.equal(b.requests.length + b.asides.length, 0);
+});
+
 test('what only sounds like a correction is left alone', () => {
   const items = ['My manager is Dana', 'I drink my coffee black', 'My sister is Anna'].map((text, id) => ({ id, text }));
   for (const text of ['no, make it red', 'actually the title should be blue', 'my manager is annoying', 'change my wallpaper to blue', 'is Dana my manager?', 'my manager is Dana', 'it’s Priya', 'my report is due on Friday', 'actually, open Chrome', 'no, the second one', 'wrong, it’s the blue one', 'I don’t know anymore', 'that’s wrong']) assert.equal(correction(text, items, null), null, text);
