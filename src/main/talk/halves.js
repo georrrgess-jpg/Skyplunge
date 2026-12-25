@@ -6,7 +6,7 @@
 const FREE = /\b(?:remind|reminder|notes?|sa(?:y|ys|ying)|lists?|to-?do|remember|write|type|tell|when(?:ever)?|every|if|as)\b/i; // goes on in their own words
 const ASKING = /^(?:please |also )*(?:what|how|who|when|where|which|any|show me|read me)\b/i;
 const CLOCKS = /\b(?:timer|stopwatch|countdown|pomodoro|alarm)\b/i;
-const ANOTHER = /^(?:please |just |also )*(?:open|close|play|find|search|write|send|e-?mail|reply|go to|put|create|draw|check|read|look up|summari[sz]e|print|move|book|order|make) \S/i;
+const ANOTHER = /^(?:please |just |also )*(?:open|close|play|find|search|write|send|e-?mail|reply|go to|put|create|draw|check|read|look up|summari[sz]e|print|move|book|order|make|quiz|mute|unmute|translate|explain|merge|zip|compress|convert|rename|scan) \S/i;
 const HANGS_ON = /\b(?:it|that|this|them|these|those|one|both|at the end|when|after|timer|stopwatch|alarm|sound|on (?:the|my) screen)\b/i;
 const ALSO = /[\s,]and also\s/i;
 

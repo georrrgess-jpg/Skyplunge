@@ -398,8 +398,8 @@ function sense(raw, c = {}) {
 const NOT_WANTED = /^(?:(?:no|please|bob|oh|wait)[ ,]+)*(?:i )?(?:do(?:n'?t| not)|didn'?t|did not) (?:want|need|ask for|set|start|make|create|add|put|give|show|open|draw|build|run|begin)\b(?!.*\b(?:but|instead|just|want (?:a|an|the) .+ want)\b)/i;
 // "Don't cancel the timer", "I never said set a timer", "no more timers", "not a timer"; and a joke about one.
 const NOT_ONE = /^(?:(?:please|bob|oh|wait)[ ,]+)*(?:(?:i |you )?(?:do(?:n'?t| not)|never) (?:cancel|stop|touch|delete|remove|pause|reset|close|hide|said?|asked|wanted|told)\b|(?:kill|end|cancel|stop|delete|remove|get rid of) (?:the|my|that) timers?$|no (?:more|new) |not an? [\w -]+$)/i;
-// "He said set a timer for ten minutes": somebody else's words, and no wish of theirs.
-const REPORTED = /^(?:(?:and|so|but|then|well)[ ,]+)*(?:he|she|they|somebody|someone|people|everybody|everyone)(?:'d|'s| had| has| have| just| always| only| even)* (?:said|says|say|told|tells|asked|asks|wrote|writes|goes|went|was like)\b/i;
+// "He said set a timer for ten minutes": somebody else's words, or what is done already.
+const REPORTED = /^(?:(?:and|so|but|then|well)[ ,]+)*(?:he|she|they|somebody|someone|people|everybody|everyone)(?:'d|'s| had| has| have| just| always| only| even)* (?:said|says|say|told|tells|asked|asks|wrote|writes|goes|went|was like)\b|^(?:i(?:'ve| have)? (?:already|just) (?:set|made|started|got|used|had)|never ?mind)\b/i;
 const ABOUT_ONE = /\b(?:joke|story|poem|song|haiku|limerick|riddle|essay|paragraph|sentence|fact|rap|quote|e-?mail|message|text)s? (?:about|on|with|for|describing) /i;
 
 function read(t, raw, c) {
