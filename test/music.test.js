@@ -285,3 +285,49 @@ test('what is kept: only links to music, his own word before what was found, and
   again.remove(again.items[0].id);
   assert.deepEqual(again.items, []);
 });
+
+test('"stop the music in 30 minutes": what is said, how it fades, and that nothing is ever started by it', async (t) => {
+  const { read, laterSkill } = require('../src/main/music/later');
+  const now = new Date(2026, 5, 10, 22, 30).getTime(), at = (text) => (read(text, now)?.at - now) / 6e4;
+  for (const [text, min] of [['Stop the music in 30 minutes', 30], ['Bob, turn off Spotify in half an hour please', 30], ['in 45 minutes stop the music', 45], ['pause the music at 11 pm', 30], ['set a 20 minute music timer', 20], ['fade the music out after an hour', 60]]) assert.equal(at(text), min, text);
+  for (const [text, act] of [['Stop the music after this song', 'after'], ['when this song ends, stop the music', 'after'], ['keep the music on', 'stay'], ['when will the music stop?', 'when']]) assert.equal(read(text, now)?.act, act, text);
+  for (const text of ['stop the music', 'set a timer for 30 minutes', 'stop the recording in 5 minutes', 'play music at 7 am', 'stop the music at the party', 'pause the video in 5 minutes', 'stop the music in the hall']) assert.equal(read(text, now), null, text);
+
+  const song = { title: 'Yellow', playing: true }, log = [];
+  let track = null;
+  const music = { now: async () => ({ ...song }), act: async (deed) => (log.push(deed), (song.playing = deed === 'play')), onTrack: (fn) => ((track = fn), () => (track = null)) };
+  const skill = laterSkill({ music, fade: async () => (log.push('quieter'), () => log.push('as loud as before')) }), say = async (text) => (await skill.match(text)?.run())?.answer;
+  t.after(() => skill.close());
+  assert.equal(skill.match('keep the music on'), null, 'there is nothing to call off');
+  assert.match(await say('stop the music in 30 minutes'), /^The music fades out in 30 minutes, at /);
+  assert.match(await say('when will the music stop'), /in 30 minutes/);
+  assert.equal(await say('keep the music on'), 'Okay, the music stays on.');
+  assert.match(await say('stop the music after this song'), /after Yellow/);
+  track({ title: 'Yellow', playing: true });
+  assert.deepEqual(log, []);
+  track({ title: 'Clocks', playing: true });
+  assert.deepEqual([log, track], [['pause'], null]);
+  log.length = 0;
+  song.playing = true;
+  await say('stop the music in 0.05 seconds');
+  await sleep(700);
+  assert.deepEqual(log, ['quieter', 'pause', 'as loud as before']);
+  log.length = 0;
+  await say('stop the music in 0.05 seconds');
+  await sleep(120);
+  assert.deepEqual(log, [], 'it was paused already');
+});
+
+test('a timed end of the music: Spotify gets quieter by itself, is paused, and is as loud as before the next time', async (t) => {
+  const b = await ready(t, { on: 'Gym 💪' }), { mixer } = require('./pretend-pc')(), loud = [];
+  const { setProgram } = mixer, level = () => mixer.programs().find((p) => p.exe === 'spotify').level;
+  mixer.setProgram = (exes, exeOf, to) => (loud.push(to.level), setProgram(exes, exeOf, to));
+  b.ctx.parts.pc = { inside: { mixer, exeOf: () => '', who: () => ({ name: 'the music', exes: ['spotify'] }) } };
+  b.ctx.musicTimes.fade = 5;
+  assert.match(await b.ask('stop the music in 1 second'), /^The music fades out in 1 second, at /);
+  await sleep(1900);
+  assert.deepEqual([b.w.playing, b.w.log], [false, ['pause']]);
+  assert.equal(b.requests.length, 0);
+  assert.ok(loud.length > 10 && loud.slice(0, 11).every((x, i) => i === 0 || x < loud[i - 1]), loud.join(' '));
+  assert.equal(level(), 80);
+});
