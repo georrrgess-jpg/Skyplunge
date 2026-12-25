@@ -130,7 +130,7 @@ test('the page folds what was looked at again and again, and marks the words tha
   const e = (id, title, ms, more = {}) => ({ id, title, ms, at: id * 1000, app: 'Word', ...more });
   const rows = folded([e(3, 'Budget', 60), e(2, 'Lease', 10), e(1, 'Budget', 40), e(4, 'Pumps', 5, { url: 'https://a.example/x' }), e(5, 'Pumps (2)', 5, { url: 'https://a.example/x' })]);
   assert.deepEqual(rows.map((r) => [r.title, r.ms, r.times, r.ids]), [['Budget', 100, 2, [3, 1]], ['Lease', 10, 1, [2]], ['Pumps', 10, 2, [4, 5]]]);
-  assert.deepEqual(lit('Heat pumps explained', 'the heat pump yesterday'), [['Heat', true], [' ', false], ['pump', true], ['s explained', false]]);
+  assert.deepEqual(lit('Heat pumps explained', 'the heat pump yesterday'), [['Heat', true], [' ', false], ['pumps', true], [' explained', false]]);
   assert.deepEqual(lit('A pump', 'pumps yesterday'), [['A ', false], ['pump', true]]);
   assert.deepEqual(lit('a.b (c)', 'x+ (c'), [['a.b (c)', false]], 'signs are no patterns');
   const now = new Date(2026, 11, 9, 1);

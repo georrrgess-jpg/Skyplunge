@@ -36,7 +36,7 @@ export function folded(items) {
 export function lit(text, wanted) {
   const words = [...new Set(wanted.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter((w) => !/^(?:the|and|was|for|with|that|had|about|from|open|page|today|yesterday|week|last)$/.test(w)).map((w) => (w.length > 4 ? w.replace(/(?<!s)s$/, '') : w)).sort((a, b) => b.length - a.length);
   if (!words.length) return [[text, false]];
-  return text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${words.join('|')})`, 'giu')).map((piece, i) => [piece, i % 2 === 1]).filter(([piece]) => piece);
+  return text.split(new RegExp(`(?<![\\p{L}\\p{N}])((?:${words.join('|')})[\\p{L}\\p{N}]*)`, 'giu')).map((piece, i) => [piece, i % 2 === 1]).filter(([piece]) => piece);
 }
 
 export async function mount(el, { call, on, ui }) {
