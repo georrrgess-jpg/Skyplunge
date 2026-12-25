@@ -322,6 +322,12 @@ test('the model can fill lists, and hears which names there are when it is wrong
     await assert.rejects(run('tick Nope | x'), /Beach trip/);
     await assert.rejects(run('tick Beach trip | umbrella'), /Sunscreen/);
     assert.throws(() => op.parse('dance x'), /widget list/);
+    await run('convert | 5 miles | km');
+    assert.deepEqual([d.find('convert').data.from, d.find('convert').data.to, d.find('convert').data.value], ['mi', 'km', 5]);
+    await run('month | 2027-06');
+    assert.equal(d.find('month').data.at, '2027-06');
+    await assert.rejects(run('convert | 5 miles | kilos'), /5 miles \| km/);
+    for (const kind of ['pc', 'clips']) assert.match(await run(kind), /on their screen/);
   } finally {
     pack.widgets = was;
   }
