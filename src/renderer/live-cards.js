@@ -1,4 +1,4 @@
-// The cards of answers from the internet: a score, the games of a day, a sum of money, the news.
+// The cards of answers from the internet: a score, the games of a day, a sum of money, the news. And what jobs have brought.
 // Whatever stands on them comes from outside, so it goes in as text and never as markup.
 const make = (tag, className, ...inside) => {
   const el = document.createElement(tag);
@@ -45,7 +45,18 @@ const money = (card) => make('div', 'money', make('div', 'from', make('b', '', c
 
 const news = (card) => make('div', 'news', make('ol', '', ...card.items.map((t) => make('li', '', t))), make('span', 'source', card.source));
 
-const CARDS = { score, games, money, news };
+/** What jobs have brought: the heart of one, or a line for each of several */
+function jobs(card) {
+  const line = (l) => make('div', `brought${l.best ? ' best' : ''}`, make('span', '', l.text), l.best ? make('em', '', l.best) : null, l.more ? make('strong', '', l.more) : null);
+  return make('div', 'jobs-done', ...card.items.map((item, i) => {
+    const el = make('section', item.state === 'done' ? '' : 'bad', make('header', '', make('i', 'tick'), make('b', '', item.title)), ...item.lines.map(line));
+    el.dataset.kind = item.kind;
+    el.style.setProperty('--n', i);
+    return el;
+  }));
+}
+
+const CARDS = { score, games, money, news, jobs };
 /** Fills the place for it in the bar. @returns whether this is one of these cards */
 export function drawLive(host, card) {
   const fn = Object.hasOwn(CARDS, card?.type || '') ? CARDS[card.type] : null;

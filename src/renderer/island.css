@@ -155,6 +155,16 @@ body:has([data-state='off']) { cursor: pointer; }
 .done .lamp { width: 14px; height: 14px; background: var(--mint); mask: url('tick-out.svg') center / 14px; box-shadow: none; }
 .failed .lamp { box-shadow: inset 0 0 0 2px var(--coral); }
 .jobs small.bad { color: var(--coral); }
+/* Each kind of job has its light; a thread of it runs along below those that go on behind the windows */
+[data-kind] { --lane: var(--c-pc); }
+[data-kind='web'] { --lane: var(--c-web); }
+[data-kind='think'] { --lane: var(--c-think); }
+[data-kind='hands'] { --lane: var(--c-hands); }
+.jobs .background { overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--lane) 15%, transparent), transparent 70%); }
+.jobs .background .lamp { background: var(--lane); box-shadow: 0 0 9px var(--lane); }
+.jobs .background::after { content: ''; position: absolute; inset: auto 12px 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--lane), transparent) 0 0 / 40% 100% no-repeat; animation: along 1.9s ease-in-out infinite; }
+@keyframes along { from { background-position: -80% 0; } to { background-position: 180% 0; } }
+@media (prefers-reduced-motion: reduce) { .jobs .background::after { animation: none; opacity: 0; } }
 .jobs .icon-btn { position: absolute; right: 6px; width: 26px; height: 26px; opacity: 0; }
 .jobs .icon-btn svg { width: 15px; height: 15px; }
 .jobs li:hover .icon-btn, .jobs .icon-btn:focus-visible { opacity: 1; }

@@ -1,8 +1,10 @@
 // The page "Workshop": every job that is going on, as it goes on. On the stage is the window that one of them works in, with
-// Bob at the very place where he presses and types; below it all of them, tied together where one waits for another.
+// Bob at the very place where he presses and types; below it all of them, each with a small view of its own window, tied
+// together where one waits for another; and below those what they have brought (results.js).
 // Everything from windows and pages goes in as text or as a picture.
 import { ICONS } from '../icons.js';
 import { Bob } from '../bob.js';
+import { cents, results, time } from './results.js';
 
 const KIND = {
   web: { name: 'On the web', tag: 'Web', icon: 'globe', act: 'search', colour: '--c-web' },
@@ -16,8 +18,7 @@ const BUSY = new Set(['working', 'asking', 'yours']);
 const FIRST = 'Find three hotels in Rome under 150, put them in a sheet, and tidy my downloads';
 const FRESH_MS = 1600; // so long a press still shows
 
-const cents = (usd) => (usd < 0.0005 ? 'under 0.1¢' : usd < 1 ? `${(usd * 100).toFixed(1)}¢` : `$${usd.toFixed(2)}`);
-const time = (ms) => (ms < 60e3 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60e3)} min ${Math.round((ms % 60e3) / 1000)} s`);
+const CLOSER = 1.35; // how much nearer the small views are than the whole window
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
 
 export async function mount(el, { call, on, ui }) {
@@ -60,7 +61,7 @@ export async function mount(el, { call, on, ui }) {
   // --- the stage ---------------------------------------------------------------------------
   const picture = h('img', { alt: '', class: 'cw-shot' }), paper = h('div', { class: 'cw-paper' }), sheet = h('div', { class: 'cw-sheet' }), trail = h('i', { class: 'cw-ring' });
   const bubble = h('span', { class: 'cw-bubble' }), face = h('canvas', {}), him = h('div', { class: 'cw-him' }, face, bubble);
-  const glass = h('div', { class: 'cw-glass' }, picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
+  const glass = h('div', { class: 'cw-glass' }, h('div', { class: 'cw-sky', 'aria-hidden': 'true' }), picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
   const stage = h('section', { class: 'cw-stage', 'aria-label': 'What Bob is doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
   const bob = new Bob(face, { size: 92, body: 0.62 });
   let spotAt = 0, resting = null;
@@ -187,6 +188,8 @@ export async function mount(el, { call, on, ui }) {
       keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
       keys.replaceChildren(...acts(job, true));
     }
+    if (about.dataset.step !== `${job.id}|${job.step}` && !calm.matches) about.lastElementChild.animate([{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'ease-out' });
+    about.dataset.step = `${job.id}|${job.step}`;
     requestAnimationFrame(() => at(job));
   }
   picture.addEventListener('load', () => onStage() && at(onStage()));
@@ -208,19 +211,48 @@ export async function mount(el, { call, on, ui }) {
     let m = minis.get(job.id);
     if (!m) {
       const canvas = h('canvas', {});
-      minis.set(job.id, (m = { canvas, bob: new Bob(canvas, { size: 46, body: 0.66 }) }));
+      m = { canvas, bob: new Bob(canvas, { size: 46, body: 0.66 }), him: h('span', { class: 'cw-small' }, canvas), img: h('img', { alt: '' }), scene: h('div', { class: 'cw-scene', 'aria-hidden': 'true' }) };
+      m.view = h('div', { class: 'cw-view' }, m.scene, m.img, m.him);
+      m.img.addEventListener('load', () => look(job.id));
+      minis.set(job.id, m);
     }
     m.bob.setState(moodOf(job.state));
     m.bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
-    return m.canvas;
+    return m;
+  }
+
+  /** The small view of one job: a piece of its window, near enough to read, that goes along with him. */
+  function look(id) {
+    const m = minis.get(id), job = now?.jobs.find((j) => j.id === id);
+    if (!m || !job || !m.view.isConnected) return;
+    const src = shots.get(id), seen = isPicture(src) && job.program !== 'files', W = m.view.clientWidth, H = m.view.clientHeight;
+    m.img.hidden = !seen;
+    m.scene.hidden = seen;
+    if (!seen) {
+      const text = (job.written || '').replace(/[*_`#]+/g, '').split('\n').filter((l) => l.trim()).slice(-4), of = text.join('|') || `${job.kind}${job.program}`;
+      m.scene.className = `cw-scene ${text.length ? 'text' : job.kind === 'pc' ? 'files' : 'idle'}`;
+      if (m.scene.dataset.of !== of) m.scene.replaceChildren(...(text.length ? text.map((l) => h('p', {}, l.slice(-120))) : Array.from({ length: job.kind === 'pc' ? 6 : 4 }, (_, i) => h('i', { style: `--n: ${i}` }))));
+      m.scene.dataset.of = of;
+      return void (m.him.style.translate = `${Math.round(W * (text.length ? 0.86 : 0.5))}px ${Math.round(H * (text.length ? 0.62 : 0.5))}px`);
+    }
+    if (m.img.src !== src) m.img.src = src;
+    const w = m.img.naturalWidth, hh = m.img.naturalHeight;
+    if (!w) return;
+    const k = Math.max(W / w, H / hh) * CLOSER, x = Math.min(1, Math.max(0, job.spot?.x ?? 0.3)) * w * k, y = Math.min(1, Math.max(0, job.spot?.y ?? 0.2)) * hh * k;
+    const left = Math.min(0, Math.max(W - w * k, W * 0.42 - x)), over = Math.min(0, Math.max(H - hh * k, H * 0.5 - y));
+    Object.assign(m.img.style, { width: `${w * k}px`, height: `${hh * k}px`, translate: `${left}px ${over}px` });
+    m.him.style.translate = `${Math.round(Math.min(W - 24, Math.max(24, left + x + 26)))}px ${Math.round(Math.min(H - 22, Math.max(22, over + y + 8)))}px`;
+    m.bob.lookAt(-0.9, -0.3);
   }
 
   function card(job) {
-    const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed';
-    const face = JSON.stringify([job.state, job.title, job.step, job.can, Math.round(job.usd * 1000), job.after, waits(job), job.line, onStage()?.id === job.id]);
+    const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed', m = mini(job), watch = BUSY.has(job.state) || (job.state === 'paused' && shots.has(job.id));
+    const face = JSON.stringify([job.state, job.title, job.step, job.can, watch, Math.round(job.usd * 1000), job.after, waits(job), job.line, onStage()?.id === job.id]);
     let c = cards.get(job.id);
     if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card' })));
-    if (c.dataset.face === face) return c;
+    if (c.dataset.face === face) return requestAnimationFrame(() => look(job.id)), c;
+    const was = c.dataset.state;
+    c.dataset.state = job.state;
     c.dataset.face = face;
     c.dataset.id = job.id;
     c.className = `cw-card ${job.state}${onStage()?.id === job.id ? ' on' : ''}`;
@@ -230,10 +262,16 @@ export async function mount(el, { call, on, ui }) {
       draw(now);
       call('look', job.id).catch(() => {});
     };
-    c.replaceChildren(
-      h('button', { class: 'cw-pick', onclick: pick || (() => {}), disabled: over, 'aria-label': over ? job.title : `Watch “${job.title}”` },
-        mini(job), h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job)))),
-      h('div', { class: 'cw-foot' }, h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))));
+    c.replaceChildren(...[
+      watch && h('div', { class: 'cw-frame', onclick: pick }, m.view),
+      job.state === 'done' && h('span', { class: 'cw-seal', 'aria-hidden': 'true' }, icon(...ICONS.check)),
+      h('button', { class: `cw-pick${watch ? ' with' : ''}`, onclick: pick || (() => {}), disabled: over, 'aria-label': over ? job.title : `Watch “${job.title}”` },
+        !watch && m.canvas, h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job)))),
+      h('div', { class: 'cw-foot' }, h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))),
+    ].filter(Boolean));
+    if (watch && m.canvas.parentNode !== m.him) m.him.append(m.canvas);
+    if (job.state === 'done' && was && was !== 'done' && !calm.matches) c.classList.add('fresh');
+    requestAnimationFrame(() => look(job.id));
     return c;
   }
 
@@ -286,19 +324,19 @@ export async function mount(el, { call, on, ui }) {
   }
 
   // --- putting it together --------------------------------------------------------------------------
-  const calmLine = h('div', { class: 'cw-line' }), done = h('div', {}), none = h('div', {}), title = h('h2', { class: 'h2' });
+  const calmLine = h('div', { class: 'cw-line' }), brought = results(ui, { call, draw: (s) => draw(s), tried, calm }), clear = h('div', { class: 'cw-clear' }, button('Clear all results', () => ask('clear'), 'quiet')), none = h('div', {}), title = h('h2', { class: 'h2' });
   const boardBox = h('section', { class: 'cw-all' }, title, board);
 
   function top() {
-    const { jobs, going, lanes, goOn } = now, busy = jobs.filter((j) => BUSY.has(j.state)), withMouse = jobs.find((j) => j.kind === 'hands' && BUSY.has(j.state)), free = !withMouse;
-    const face = JSON.stringify([busy.length, going, lanes, goOn, withMouse?.title, jobs.length, jobs.every((j) => j.state === 'paused' || !j.can.pause)]);
+    const { jobs, going, lanes, goOn, saved = 0 } = now, busy = jobs.filter((j) => BUSY.has(j.state)), withMouse = jobs.find((j) => j.kind === 'hands' && BUSY.has(j.state)), free = !withMouse;
+    const face = JSON.stringify([busy.length, going, lanes, goOn, jobs.length ? 0 : saved, withMouse?.title, jobs.length, jobs.every((j) => j.state === 'paused' || !j.can.pause)]);
     if (calmLine.dataset.of === face) return;
     calmLine.dataset.of = face;
     const paused = jobs.some((j) => j.state === 'paused'), others = jobs.filter((j) => j.can.pause);
     calmLine.className = `cw-line${free ? ' free' : ''}`;
     calmLine.replaceChildren(
       h('i', { class: `lamp ${free ? 'ready' : 'ask'}` }),
-      h('span', { class: 'grow' }, h('b', {}, free ? 'The mouse and keyboard are yours' : `I have the mouse for “${withMouse.title}”`), h('small', {}, free ? (busy.length ? `${busy.length === 1 ? 'One of me is' : `${busy.length} of me are`} at work, and none of us touches your screen.` : 'Nothing is going on.') : goOn ? 'Just take it: I then finish the job behind your windows, or wait where I can’t.' : 'I wait whenever you use it.')),
+      h('span', { class: 'grow' }, h('b', {}, free ? 'The mouse and keyboard are yours' : `I have the mouse for “${withMouse.title}”`), h('small', {}, free ? (busy.length ? `${busy.length === 1 ? 'One of me is' : `${busy.length} of me are`} at work, and none of us touches your screen.` : saved > 0 ? `Nothing is going on. I’ve spent ${time(saved)} on these for you, behind your windows.` : 'Nothing is going on.') : goOn ? 'Just take it: I then finish the job behind your windows, or wait where I can’t.' : 'I wait whenever you use it.')),
       h('span', { class: 'cw-lanes' }, h('small', {}, 'At once'), small(['M6 12h12'], 'Fewer at once', () => lanes > 1 && ask('lanes', lanes - 1)), h('b', {}, String(lanes)), small(ICONS.plus, 'More at once', () => lanes < 6 && ask('lanes', lanes + 1))),
       ...(others.length > 1 ? [button(paused ? 'All go on' : 'Pause all', () => ask('pauseAll', !paused))] : []));
   }
@@ -309,6 +347,7 @@ export async function mount(el, { call, on, ui }) {
       if (isPicture(state.shot.src)) shots.set(state.shot.id, state.shot.src);
       const job = onStage();
       if (job?.id === state.shot.id) scenery(job), at(job);
+      look(state.shot.id);
       return;
     }
     for (const [id, src] of Object.entries(state.shots || {})) shots.set(id, src);
@@ -326,12 +365,8 @@ export async function mount(el, { call, on, ui }) {
     drawBoard();
     drawStage();
     none.replaceChildren(...(state.jobs.length || state.past.length ? [] : [h('div', { class: 'cw-none' }, ...examples())]));
-    const past = state.past.filter((p) => !cards.has(p.id)), face = JSON.stringify(past.map((p) => p.id));
-    if (done.dataset.of !== face) {
-      done.dataset.of = face;
-      done.replaceChildren(...(past.length ? [ui.group('Done', ...past.map((p) => ui.row({ mark: icon(...(p.state === 'done' ? ICONS.check : ICONS.close)), title: p.title, sub: `${p.line || SAYS[p.state]}  ·  ${time(p.ms)}${p.usd ? `, ${cents(p.usd)}` : ''}`, acts: [p.result && button('Copy', tried(async () => (await call('copy', p.id), toast('Copied.'))))].filter(Boolean) }))),
-        button('Clear this list', () => ask('clear'), 'quiet')] : []));
-    }
+    brought.draw(state.past, new Set(state.jobs.map((j) => j.group).filter(Boolean)));
+    clear.hidden = !state.past.length || state.jobs.length > 0;
   }
 
   const examples = () => [
@@ -345,7 +380,7 @@ export async function mount(el, { call, on, ui }) {
       wish.focus();
     }))];
 
-  el.append(head('Workshop', 'Every job I am on, side by side. Watch me at it, change your mind, or just get on with your own work.'), desk, calmLine, stage, boardBox, none, done);
+  el.append(head('Workshop', 'Every job I am on, side by side. Watch me at it, change your mind, or just get on with your own work.'), desk, calmLine, stage, boardBox, none, brought.el, clear);
   on(draw);
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);

@@ -69,6 +69,7 @@ module.exports = (ctx) => {
   function beside(text) {
     const mine = journal.begin({ text: String(text).slice(0, 300), how: 'job', beside: true });
     return {
+      job: mine, // its steps are what was changed
       run: (fn) => alongside.run(mine, fn),
       over({ said = '', ...rest }) {
         journal.patch(mine, { end: Date.now(), said: short(said, 200), ...rest });
@@ -429,6 +430,14 @@ module.exports = (ctx) => {
     if (found === job || agent.running) throw new Error('I’m in the middle of something. Try again when I’m done.');
     return found;
   };
+  /** Takes back a job that is known, for other pages. @returns what came of it, to say */
+  async function undoJob(id) {
+    const target = find(id);
+    if (!some(target)) throw new Error('There is nothing left to take back.');
+    const got = await turn(target);
+    agent.note(`Since then the user took back the job ${named(target)}: ${[...restored(got.does), ...got.notes].join('; ') || 'nothing could be changed'}`);
+    return tell(target, got, false);
+  }
   home?.page('history', {
     list() {
       journal.load();
@@ -475,5 +484,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, watch, disk, diskOf, beside, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, some, watch, disk, diskOf, beside, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

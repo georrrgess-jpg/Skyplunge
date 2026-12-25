@@ -1,0 +1,155 @@
+// What the jobs of the Workshop have brought, laid out by what it is: things to choose from side by side, files with
+// their old names, a form with what stands in it, a letter on paper. Jobs of one wish lie together under its words.
+// What each holds is worked out in main/crew/outcome.js.
+import { ICONS } from '../icons.js';
+import { host, words } from './words.js';
+
+const FEW = 4; // so many rows still stand side by side
+const ROWS = 6, FILES = 6; // before "Show all"
+const LONG = 900; // letters of a text before it is folded
+const KINDS = { web: ['globe', 'Web', '--c-web'], pc: ['window', 'Behind', '--c-pc'], think: ['keys', 'Writing', '--c-think'], hands: ['spark', 'Mouse', '--c-hands'] };
+const SIGN = { files: 'folder', form: 'tasks', letter: 'mail', table: 'chart' };
+
+export const cents = (usd) => (usd < 0.0005 ? 'under 0.1¢' : usd < 1 ? `${(usd * 100).toFixed(1)}¢` : `$${usd.toFixed(2)}`);
+export const time = (ms) => (ms < 60e3 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60e3)} min${ms % 60e3 < 1000 ? '' : ` ${Math.floor((ms % 60e3) / 1000)} s`}`);
+const ago = (at) => {
+  const min = Math.round((Date.now() - at) / 60e3), d = new Date(at);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  return new Date().toDateString() === d.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+
+/** @param act { call, draw, tried, calm } from crew.js  @returns { el, draw(past, hidden) } */
+export function results(ui, { call, draw: redraw, tried, calm }) {
+  const { h, icon, toast } = ui, el = h('div', { class: 'rs' });
+  const whole = new Set(), made = new Map(); // shown to the end; job id -> its card
+  let laid = '', first = true, last = [];
+
+  const small = (sign, title, fn) => h('button', { class: 'icon-btn', title, 'aria-label': title, onclick: fn }, icon(...ICONS[sign]));
+  const key = (sign, text, fn, kind = '') => h('button', { class: `rs-key ${kind}`.trim(), onclick: fn }, sign && icon(...ICONS[sign]), text);
+  const more = (p, text, less) => key('', whole.has(p.id) ? less : text, () => {
+    whole.has(p.id) ? whole.delete(p.id) : whole.add(p.id);
+    made.delete(p.id);
+    laid = '';
+    draw(last);
+  }, 'more');
+
+  // --- by kind --------------------------------------------------------------------------
+  /** Up to four things to choose from: each on a tile, the figure that matters large. */
+  function picks(p, { table: { head, rows }, best }, { link }) {
+    const main = best?.col ?? head.findIndex((c, n) => n && /\b(?:price|cost|total|rating|score|date|time)\b/i.test(c));
+    return h('div', { class: `rs-picks n${rows.length}` }, ...rows.map((r, i) => h('div', { class: `rs-pick${best?.row === i ? ' best' : ''}` },
+      best?.row === i && h('span', { class: 'badge' }, best.word),
+      h('b', {}, r.href ? link(r.href, r.cells[0] || host(r.href)) : r.cells[0]),
+      main > 0 && h('div', { class: 'rs-big' }, h('strong', {}, r.cells[main] || '–'), h('small', {}, head[main])),
+      best && h('i', { class: 'share', style: `--part: ${best.shares[i]}`, 'aria-hidden': 'true' }),
+      h('dl', {}, ...r.cells.flatMap((c, n) => (!n || n === main || !c ? [] : [h('dt', {}, head[n] || ''), h('dd', {}, c)]))))));
+  }
+
+  function rows(p, show, w) {
+    const { head, rows: list } = show.table, few = whole.has(p.id) ? list : list.slice(0, ROWS);
+    return [h('div', { class: 'rs-wide' }, w.grid(head, few.map((r) => r.cells.map((c, n) => ({ text: c, href: n ? '' : r.href }))), show.best && show.best.row < few.length ? show.best : null)), list.length > ROWS && more(p, `Show all ${show.rows > list.length ? `${list.length} of ${show.rows}` : list.length}`, 'Show fewer')];
+  }
+
+  function files(p, show) {
+    const list = show.files.filter((f) => f.how !== 'New folder'), few = whole.has(p.id) ? list : list.slice(0, FILES), open = (n, how) => tried(() => call('open', { id: p.id, n, how }));
+    return [
+      h('div', { class: 'rs-sum' }, h('strong', {}, String(show.count)), h('span', {}, `${show.count === 1 ? 'file' : 'files'} ${({ Renamed: 'renamed', Moved: 'moved', Copied: 'copied', Made: 'made', Zipped: 'zipped', 'In the Recycle Bin': 'in the Recycle Bin' })[list[0]?.how] && list.every((f) => f.how === list[0].how) ? list[0].how.replace(/^./, (c) => c.toLowerCase()) : 'changed'}`), ...show.folders.slice(0, 4).map((f) => h('span', { class: 'rs-chip' }, icon(...ICONS.folder), f))),
+      h('ul', { class: 'rs-files' }, ...few.map((f) => h('li', {}, h('span', { class: 'rs-leaf', 'aria-hidden': 'true' }, /\.(\w{1,4})$/.exec(f.name)?.[1] || ''),
+        h('span', { class: 'rs-names' }, f.was && h('s', {}, f.was), f.was && icon('M5 12h13', 'M13 7l5 5-5 5'), f.file && !p.undone ? h('button', { class: 'inline-link', title: 'Open it', onclick: open(show.files.indexOf(f), 'open') }, f.name) : h('b', {}, f.name)),
+        h('small', {}, f.was ? '' : f.folder || f.how), f.file && !p.undone && small('folder', `Show ${f.name} in its folder`, open(show.files.indexOf(f), 'folder'))))),
+      list.length > FILES && more(p, `Show all ${list.length}`, 'Show fewer')];
+  }
+
+  const form = (p, show) => h('dl', { class: 'rs-form' }, ...show.fields.flatMap((f) => [h('dt', {}, f.name), h('dd', {}, /^(?:Yes|No)$/.test(f.value) && f.value === 'Yes' ? icon(...ICONS.check) : null, f.value || '–')]));
+
+  function long(p, text, box) {
+    const fold = text.length > LONG && !whole.has(p.id);
+    box.classList.toggle('folded', fold);
+    return [box, text.length > LONG && more(p, 'Read it all', 'Fold it up')];
+  }
+
+  function body(p) {
+    const { show } = p, w = words(h, tried((url) => call('open', { id: p.id, url })));
+    if (!show) return p.state === 'done' && p.result && p.result !== p.line ? long(p, p.result, h('div', { class: 'words' }, ...w.text(p.result))) : [];
+    const text = show.text && show.text !== p.line ? show.text : '';
+    const rest = text ? long(p, text, h('div', { class: show.type === 'letter' ? 'rs-paper' : 'words' }, ...w.text(text))) : [];
+    const docs = show.documents.length > 0 && h('div', { class: 'rs-docs' }, ...show.documents.map((d, n) => h('button', { class: `rs-doc ${d.app || ''}`, disabled: !d.file, onclick: tried(() => call('open', { id: p.id, doc: n })) }, h('span', {}, icon(...ICONS[{ excel: 'chart', slides: 'layout', powerpoint: 'layout', outlook: 'mail' }[d.app] || 'page'])), h('b', {}, d.name), h('small', {}, d.file ? 'Open it' : 'In its program'))));
+    const main = show.type === 'table' ? (show.table.rows.length <= FEW && show.table.head.length > 1 && show.table.head.some(Boolean) ? [picks(p, show, w)] : rows(p, show, w)) : show.type === 'files' ? files(p, show) : show.type === 'form' ? [form(p, show)] : [];
+    const from = [...new Map(show.sources.map((s) => [host(s.url), s])).values()];
+    return [...main, docs, ...rest, from.length > 0 && h('div', { class: 'rs-from' }, 'From', ...from.map((s) => w.link(s.url, host(s.url))))];
+  }
+
+  // --- a card -----------------------------------------------------------------------------
+  function card(p) {
+    const face = JSON.stringify([p.state, p.undone, p.undo, p.line, p.title]), old = made.get(p.id);
+    if (old?.dataset.face === face) return old;
+    const [sign, tag, colour] = KINDS[p.kind] || KINDS.pc, failed = p.state !== 'done', { show } = p;
+    const wide = show && (show.type === 'table' || show.type === 'letter' || (show.text || '').length > 500);
+    const acts = [
+      p.ready && key('eye', 'Have a look', tried(() => call('show', p.id)), 'main'),
+      failed && key('undo', 'Try again', tried(async () => redraw(await call('again', p.id))), 'main'),
+      !failed && (p.result || show) && key('copy', 'Copy', tried(async () => (await call('copy', p.id), toast(show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
+      !failed && (show?.table || show?.text) && key('page', 'Save', tried(async () => toast(`Saved to ${await call('save', p.id)}`))),
+      p.undo && key('undo', 'Undo', tried(async () => {
+        const state = await call('undo', p.id);
+        toast(state.past.find((x) => x.id === p.id)?.undone || 'Taken back.');
+        redraw(state);
+      })),
+    ].filter(Boolean);
+    const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
+      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'close' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, `${tag}  ·  ${time(p.ms)}${p.usd ? `  ·  ${cents(p.usd)}` : ''}`)), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
+      p.line && h('p', { class: 'rs-line' }, failed ? /work out|couldn’t|could not/i.test(p.line) ? p.line : `That did not work out. ${p.line}` : p.line),
+      p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
+      ...body(p),
+      acts.length > 0 && h('div', { class: 'rs-acts' }, ...acts));
+    c.style.setProperty('--lane', `var(${colour})`);
+    c.dataset.face = face;
+    c.dataset.id = p.id;
+    made.set(p.id, c);
+    return c;
+  }
+
+  /** What one wish came to: how many jobs, how long they took together, and how long one after the other. */
+  function wishOf(list) {
+    const [p] = list, done = list.filter((x) => x.state === 'done').length, took = Math.max(...list.map((x) => x.over)) - (p.wishAt || Math.min(...list.map((x) => x.over - x.ms))), sum = list.reduce((n, x) => n + x.ms, 0), usd = list.reduce((n, x) => n + x.usd, 0);
+    const stat = (big, words_) => h('span', { class: 'rs-stat' }, h('strong', {}, big), words_);
+    return h('header', { class: `rs-wish${done === list.length ? ' all' : ''}` },
+      h('span', { class: 'rs-seal' }, icon(...ICONS.check)),
+      h('div', {}, h('h2', {}, done === list.length ? (list.length === 2 ? 'Both done' : `All ${list.length} done`) : `${done} of ${list.length} done`), h('p', {}, `“${p.wish}”`)),
+      h('div', { class: 'rs-stats' }, stat(time(took), sum > took * 1.25 ? `instead of ${time(sum)} one by one` : 'in all'), usd > 0 && stat(cents(usd), 'spent')));
+  }
+
+  /** A fresh result comes in with a sweep of light. */
+  function come(c, i) {
+    if (calm.matches) return;
+    c.animate([{ opacity: 0, translate: '0 22px', scale: 0.96 }, { opacity: 1, translate: '0 0', scale: 1 }], { duration: 460, delay: i * 90, easing: 'cubic-bezier(0.2, 1.1, 0.3, 1)', fill: 'backwards' });
+    c.classList.add('fresh');
+    setTimeout(() => c.classList.remove('fresh'), 2200 + i * 90);
+  }
+
+  /** @param past the latest first  @param busy groups of which something still goes on: those are told when all is done */
+  function draw(past, busy = new Set()) {
+    last = past;
+    const list = past.filter((p) => !busy.has(p.group)), face = JSON.stringify(list.map((p) => [p.id, p.state, p.undone, p.undo]));
+    if (laid === face) return;
+    laid = face;
+    const old = new Set(made.keys()), groups = [];
+    for (const p of list) {
+      const there = p.group && groups.find((g) => g[0].group === p.group);
+      there ? there.push(p) : groups.push([p]);
+    }
+    for (const id of made.keys()) if (!past.some((p) => p.id === id)) made.delete(id);
+    // Single ones that follow each other share a row.
+    const blocks = [];
+    for (const g of groups) {
+      if (g.length > 1) blocks.push(h('section', { class: 'rs-group' }, wishOf(g), h('div', { class: 'rs-cards' }, ...g.reverse().map(card))));
+      else if (blocks.at(-1)?.dataset.single) blocks.at(-1).lastElementChild.append(card(g[0]));
+      else blocks.push(h('section', { class: 'rs-group' }, h('h2', { class: 'h2' }, blocks.length ? 'Earlier' : 'Results', h('small', {}, ago(g[0].over))), h('div', { class: 'rs-cards' }, card(g[0])))), (blocks.at(-1).dataset.single = '1');
+    }
+    el.replaceChildren(...blocks);
+    if (!first) [...el.querySelectorAll('.rs-card')].filter((c) => !old.has(c.dataset.id)).slice(0, 6).forEach(come);
+    first = false;
+  }
+  return { el, draw };
+}

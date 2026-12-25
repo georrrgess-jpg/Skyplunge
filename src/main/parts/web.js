@@ -16,6 +16,7 @@ const KEPT = 20; // results
 const LINGER_MS = 5 * 60e3; // so long the last page stays, for "show me the browser"
 const QUESTION_MS = 5 * 60e3;
 const FRESH_MS = 3 * 60e3; // for so long "show me" is about the last result
+const WAITS = [800, 3000, 8000]; // before it is tried again, when OpenAI or the line does not answer
 const HINTS = 3; // times that he says how to see a result
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -113,8 +114,11 @@ module.exports = (ctx) => {
       } catch (e) {
         if (signal.aborted) throw e;
         if (thrift.concede(e, request, kind)) continue;
-        if (tries++ || !['network', 'incomplete', 'rate'].includes(e.code)) throw e;
-        await sleep(e.code === 'rate' ? 4000 : 800);
+        if (tries >= WAITS.length || !['network', 'incomplete', 'rate', 'busy'].includes(e.code)) throw e;
+        job.detail = e.code === 'network' ? 'Waiting for the internet' : 'OpenAI is busy, trying again';
+        jobs.show();
+        await Promise.race([sleep(Math.max(WAITS[tries++], Math.min(20000, e.after || 0))), new Promise((r) => signal.addEventListener('abort', r, { once: true }))]);
+        if (signal.aborted) throw e;
       }
     }
   }
@@ -179,7 +183,7 @@ module.exports = (ctx) => {
     changed();
     let kept = null;
     try {
-      const out = await helper.run(job.text, signal, jobs.givenTo(job));
+      const out = await helper.run(job.text, signal, jobs.givenTo(job), job.opening);
       if (signal.aborted) throw new Error('stopped');
       kept = out.tab;
       return finish(run, out);
@@ -215,7 +219,7 @@ module.exports = (ctx) => {
     told = { id: result.id, at: Date.now(), request: talk.request || 0 };
     job.card = { type: 'web', id: result.id, title: result.title, rows: out.table?.rows.length || 0, ready: out.kind === 'ready' };
     // Nobody can guess that there is more to it than the sentence.
-    const more = out.kind === 'done' && !job.own && (out.table || out.result.length > 60) && saved.hints < HINTS;
+    const more = !job.group && out.kind === 'done' && !job.own && (out.table || out.result.length > 60) && saved.hints < HINTS;
     if (more) saved.hints++;
     save();
     const spoken = out.kind === 'ready' ? `${out.spoken.replace(/[.\s]*$/, '.')} The last press is yours.` : out.spoken;

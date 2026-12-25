@@ -54,6 +54,8 @@
   --amber: #ffc76b;
   --danger: #cf2f45; /* a button that destroys something */
   /* The edge of a piece of glass: bright where the light falls on it, all but gone below. Worn by .rim. */
+  /* what kind of work a job is: on the web, behind the windows, writing, with the mouse */
+  --c-web: #85bdff; --c-pc: #7fe0c4; --c-think: #c9b1ff; --c-hands: #ffb35c;
   --rim: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0.05) 62%, rgba(255, 255, 255, 0.09));
   --lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 26px -8px rgba(0, 0, 0, 0.52), 0 30px 60px -22px rgba(0, 0, 0, 0.62);
   --tile: linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.03)); /* something that lies on the glass */
@@ -87,6 +89,7 @@
   --tile: linear-gradient(180deg, #ffffff, #fbfaf8);
   --tile-light: 0 0 0 1px rgba(20, 21, 26, 0.07), 0 1px 2px rgba(30, 32, 44, 0.05), 0 8px 18px -12px rgba(30, 32, 44, 0.18);
   --glow: 0 0 14px -3px color-mix(in srgb, var(--bob) 60%, transparent);
+  --c-web: #1d5fb8; --c-pc: #0b6e62; --c-think: #6b44c8; --c-hands: #96490a;
   --coral: #b92438;
   --mint: #0a7048;
   --amber: #825300;

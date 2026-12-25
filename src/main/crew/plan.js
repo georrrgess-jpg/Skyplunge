@@ -1,11 +1,16 @@
 'use strict';
 // Splits a wish with several things in it into jobs that can go on side by side, and says which has to wait for which.
 // One short request to the model; when it fails or makes no sense, the wish stays one job.
+const { ORDER } = require('../jobs');
+
 const KINDS = new Set(['web', 'pc', 'think', 'hands']);
 const MOST = 8;
+const HERE = /\b(?:files?|folders?|downloads|desktop|documents?|pictures folder|word|excel|power ?point|outlook|spreadsheet|sheet|workbook|slides?|notepad|window|program|app|pdfs?|rename|zip|unzip|inbox|(?:my|the|these|those) (?:photos|screenshots|invoices|receipts))\b/i;
+const ONLINE = /\b(?:website|online|price|cheapest|in stock|flights?|hotels?|trains?|restaurants?|shop|buy|book|reviews?|[\w-]+\.(?:com|org|net|io|co|ca|uk|de|fr))\b/i;
+const KNOWN = /^(?:write|draft|translate|summari[sz]e|explain|research|come up with|think of|brainstorm|compose|find out|look (?:up|into)|what|who|when|why|how)\b/i;
 
 const BRIEF = `You split a request to Bob, an assistant on the user's PC, into jobs that run side by side while the user keeps working. One line for each job, nothing else:
-NUMBER KIND [after NUMBERS] | TITLE | REQUEST
+NUMBER KIND [after NUMBERS] | TITLE | REQUEST [| START]
 
 KIND is one of
 web    on websites: search, compare, collect, look at pages, fill in forms
@@ -16,10 +21,11 @@ hands  only with the real mouse: drawing, games, dragging, a program that must b
 - after 1,2: only when it needs what those bring; its request then says what to do with it. Otherwise jobs do not wait.
 - Keep together what one can do in one go. Do not add anything that was not asked for. ${MOST} jobs at most.
 - TITLE: two to five words. REQUEST: complete by itself, with every detail that belongs to it, as the others do not see it.
+- START, for web only: its first step, search WORDS, or go ADDRESS of a site that you know, with the search in the address where you know how.
 - When a job writes a file or document, say so in its request, with its name where one was given.
 
 Example: find three hotels in Rome under 150, put them in an excel sheet, and tidy my downloads
-1 web | Hotels in Rome | Find three hotels in Rome under 150 a night, with price, rating and link
+1 web | Hotels in Rome | Find three hotels in Rome under 150 a night, with price, rating and link | search hotels in Rome under 150 per night
 2 pc after 1 | Hotel sheet | Make a new Excel sheet of the three hotels that were found, with name, price, rating and link
 3 pc | Tidy downloads | Tidy the Downloads folder: sort the files into folders by kind`;
 
@@ -29,7 +35,8 @@ function parse(reply) {
   for (const line of String(reply).split('\n')) {
     const m = /^\s*(\d{1,2})[.):]?\s+(\w+)(?:\s+after\s+([\d,\s&and]+?))?\s*\|\s*([^|]{2,80}?)\s*\|\s*(.{3,})$/i.exec(line);
     if (!m || !KINDS.has(m[2].toLowerCase()) || out.some((j) => j.n === Number(m[1]))) continue;
-    out.push({ n: Number(m[1]), kind: m[2].toLowerCase(), title: m[4], text: m[5].trim().slice(0, 2000), after: [...new Set((m[3]?.match(/\d+/g) || []).map(Number))] });
+    const opening = /^(.{3,}?)\s*\|\s*((?:search|go)\s+\S.*)$/i.exec(m[5]), kind = m[2].toLowerCase();
+    out.push({ n: Number(m[1]), kind, title: m[4], text: (opening ? opening[1] : m[5]).trim().slice(0, 2000), ...(opening && kind === 'web' ? { opening: opening[2].slice(0, 400) } : {}), after: [...new Set((m[3]?.match(/\d+/g) || []).map(Number))] });
   }
   const known = new Set(), sorted = [];
   let left = out.slice(0, MOST);
@@ -44,14 +51,45 @@ function parse(reply) {
   return sorted;
 }
 
+const APART = /(\s*[;\n]\s*|\s*,\s*(?:(?:and|also)\s+)*|\s+and (?:also )?)/i;
+/** Words that lean on another part of the wish, or that go on with what was begun there. */
+const LEANS = /\b(?:it|its|them|they|their|that|those|these|this|ones?|which|both|results?|same|there|then|after\w*|before|too|he|she|him|her|his|whichever|each|above|others?|again|based|accordingly|everything|all)\b/i;
+const GOES_ON = /^(?:please )?(?:add|save|put|send|print|close|type|insert|attach|e?mail|share|press|click|fill|upload|copy|paste|format|open|start|make sure|finish|submit|summari[sz]e|compare|tell|show|give|turn)\b|\b(?:summary|report|comparison|overview|list|table)\b/i;
+/**
+ * A wish whose parts have plainly nothing to do with each other needs no splitting by the model.
+ * @returns as parse(), or [] when it takes a closer look
+ */
+function simple(text) {
+  const parts = [];
+  const pieces = String(text).trim().replace(/[.!\s]+$/, '').split(APART);
+  for (let i = 0; i < pieces.length; i += 2) {
+    const p = pieces[i], part = p.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim();
+    if (!part) continue;
+    if (ORDER.test(part)) parts.push(part);
+    else if (parts.length) parts[parts.length - 1] += pieces[i - 1] + part; // "milk, bread and pears"
+    else return [];
+  }
+  if (parts.length < 2 || parts.length > 4 || /\bthen\b/i.test(text)) return [];
+  if (parts.some((p, i) => p.split(/\s+/).length < 3 || !evident(p) || (i && (LEANS.test(p) || GOES_ON.test(p))))) return [];
+  const nouns = (p) => p.toLowerCase().match(/[\p{L}]{4,}/gu) || [];
+  // "The hotel" in a later part is the one of an earlier part.
+  for (const [i, p] of parts.entries()) {
+    const known = new Set(parts.slice(0, i).flatMap(nouns).map((n) => n.replace(/s$/, '')));
+    for (const [, a, b = ''] of p.toLowerCase().matchAll(/\bthe ([\p{L}]+)(?: ([\p{L}]+))?/gu)) if (!/^(?:second|third|fourth|fifth|other|next)$/.test(a) && (known.has(a.replace(/s$/, '')) || known.has(b.replace(/s$/, '')))) return []; // "the second order" is another one
+  }
+  return parts.map((p, i) => ({ n: i + 1, kind: kindOf(p), title: '', text: p.charAt(0).toUpperCase() + p.slice(1), after: [] }));
+}
+/** Whether the words really say what it takes; kindOf() has an answer for everything. */
+const evident = (p) => HERE.test(p) || ONLINE.test(p) || KNOWN.test(p);
+
 /** What one single wish takes, by its words alone. */
 function kindOf(text) {
   if (/\b(?:draw|paint|sketch|play (?:a |the )?(?:game|level)|drag)\b/i.test(text)) return 'hands';
-  const here = /\b(?:files?|folders?|downloads|desktop|documents?|pictures folder|word|excel|power ?point|outlook|spreadsheet|sheet|workbook|slides?|notepad|window|program|app|pdfs?|rename|zip|unzip|inbox|(?:my|the|these|those) (?:photos|screenshots|invoices|receipts))\b/i.test(text);
+  const here = HERE.test(text);
   if (here) return 'pc';
-  if (/\b(?:website|online|price|cheapest|in stock|flights?|hotels?|trains?|restaurants?|shop|buy|book|reviews?|[\w-]+\.(?:com|org|net|io|co|ca|uk|de|fr))\b/i.test(text)) return 'web';
-  if (/^(?:write|draft|translate|summari[sz]e|explain|research|come up with|think of|brainstorm|compose|find out|look (?:up|into)|what|who|when|why|how)\b/i.test(text)) return 'think';
+  if (ONLINE.test(text)) return 'web';
+  if (KNOWN.test(text)) return 'think';
   return 'pc';
 }
 
-module.exports = { BRIEF, parse, kindOf, MOST };
+module.exports = { BRIEF, parse, simple, kindOf, MOST };

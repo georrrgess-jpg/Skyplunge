@@ -1,0 +1,117 @@
+'use strict';
+// What a job brought, made ready to be looked at: rows with the best of them marked, files with their old names, the boxes
+// of a form, a letter. Everything in it is known for certain, from what was done and not from what was said about it.
+const fs = require('fs');
+const path = require('path');
+const { amount } = require('../web/result');
+
+const ROWS = 60, FILES = 80;
+const WRITES = /^(?:please )?(?:write|draft|compose|translate|rewrite|reword|proofread|shorten)\b|\b(?:letter|e-?mail|note|poem|story|speech|message|essay|invitation|toast|article|post) (?:to|for|about|of|that|saying)\b/i;
+const CHEAP = /\b(?:price|cost|total|fare|rent|fee|per (?:night|month|year)|monthly|amount)\b/i;
+const GOOD = /\b(?:rating|score|stars|reviews? score)\b/i;
+
+/**
+ * The row that stands out, when a column makes that plain: the lowest price, or else the best rating.
+ * @returns { row, col, word, shares: how long a bar for each row is, up to 1 } or null, also when two are the same
+ */
+function best({ head = [], rows }) {
+  if (rows.length < 2) return null;
+  for (const [re, low, word] of [[CHEAP, true, 'Lowest'], [GOOD, false, 'Best rated']]) {
+    const col = head.findIndex((h) => re.test(h));
+    if (col < 0) continue;
+    const values = rows.map((r) => amount(r.cells[col]));
+    if (values.some(Number.isNaN)) continue;
+    // Two currencies can't be compared by their figures.
+    if (new Set(rows.map((r) => /[$€£¥₹]|\b(?:usd|eur|gbp|chf|sek|nok|dkk)\b/i.exec(r.cells[col])?.[0].toLowerCase() || '')).size > 1) continue;
+    const top = low ? Math.min(...values) : Math.max(...values), at = values.indexOf(top);
+    if (values.filter((v) => v === top).length === 1) return { row: at, col, word, shares: values.map((v) => Math.round((v / Math.max(...values, 1e-9)) * 100) / 100) };
+  }
+  return null;
+}
+
+const cellsOf = (line) => line.trim().replace(/^\||\|\s*$/g, '').split('|').map((c) => c.trim());
+/** The first table in a text and the text without it, so that it can be shown like one of the web hand's. */
+function lift(md) {
+  const lines = String(md || '').split('\n'), from = lines.findIndex((l, i) => /^\s*\|.*\|\s*$/.test(l) && /^\s*\|?[\s:|-]*-{2,}[\s:|-]*$/.test(lines[i + 1] || ''));
+  if (from < 0) return { table: null, rest: md };
+  let to = from + 2;
+  while (to < lines.length && /^\s*\|.*\|\s*$/.test(lines[to])) to++;
+  const head = cellsOf(lines[from]).map((c) => c.replace(/\*\*/g, ''));
+  const rows = lines.slice(from + 2, to).map((l) => {
+    let href = '';
+    const cells = cellsOf(l).slice(0, head.length).map((c) => c.replace(/\*\*/g, '').replace(/\[([^\]]*)\]\((https?:[^)\s]+)\)/g, (_, words, url) => ((href ||= url), words)));
+    while (cells.length < head.length) cells.push('');
+    return { cells, href };
+  });
+  // A column that held nothing but the link says it twice.
+  const link = head.findIndex((h, n) => /^(?:link|url|website|source)$/i.test(h) && rows.every((r) => r.href || !r.cells[n]));
+  if (link > 0) {
+    head.splice(link, 1);
+    rows.forEach((r) => r.cells.splice(link, 1));
+  }
+  return rows.length ? { table: { head, rows }, rest: [...lines.slice(0, from), ...lines.slice(to)].join('\n').trim() } : { table: null, rest: md };
+}
+
+const HOW = { rename: 'Renamed', move: 'Moved', copy: 'Copied', text: 'Made', zip: 'Zipped', bin: 'In the Recycle Bin', folder: 'New folder' };
+/** What was done to files, one line for each that has arrived where it should. @param steps of the journal, see ../undo/journal.js */
+function filesOf(steps, there = fs.existsSync) {
+  const all = [];
+  for (const s of steps) {
+    if (s.failed || s.undone || !['move', 'made', 'bin', 'folder'].includes(s.op)) continue;
+    const how = s.op === 'move' || s.op === 'made' ? s.how : s.op, file = s.op === 'bin' ? '' : s.to;
+    if (file && !there(file)) continue;
+    const name = path.basename(s.to || s.from);
+    all.push({ name, was: how === 'rename' ? path.basename(s.from) : '', folder: s.op === 'bin' ? '' : path.basename(path.dirname(s.to)), how: HOW[how] || 'Changed', file });
+  }
+  return all;
+}
+
+const documentsOf = (steps) => [...new Map(steps.filter((s) => s.op === 'office' && !s.failed && !s.undone).map((s) => [s.doc || s.title, { name: s.title, app: s.app, file: /^(?:[a-z]:\\|\\\\|\/)/i.test(s.doc || '') ? s.doc : '' }])).values()];
+
+/**
+ * @param job { title, text, kind, line, result }  @param web what the web hand kept of it, see ../parts/web.js
+ * @param steps of the journal  @param filled { name, value } of fields
+ * @returns { type: 'table' | 'files' | 'form' | 'letter' | 'words', table, best, rows, text, files, count, folders, documents, fields, sources }
+ */
+function outcome({ job, web = null, steps = [], filled = [], there }) {
+  const out = { type: 'words', text: '', table: null, best: null, rows: 0, files: [], count: 0, folders: [], documents: documentsOf(steps), fields: filled, sources: web?.sources?.slice(0, 6) || [] };
+  let text = web ? web.result : job.result && job.result !== job.line ? job.result : '', table = web?.table || null;
+  if (!table) ({ table, rest: text } = lift(text));
+  out.text = String(text || '').slice(0, 8000);
+  if (table?.rows.length) {
+    out.rows = table.rows.length;
+    out.table = { head: table.head, rows: table.rows.slice(0, ROWS) };
+    out.best = best(out.table);
+    out.type = 'table';
+  }
+  const files = filesOf(steps, there);
+  if (files.length) {
+    out.count = files.filter((f) => f.how !== HOW.folder).length;
+    out.folders = [...new Set(files.filter((f) => f.folder).map((f) => f.folder))].slice(0, 6);
+    out.files = files.slice(0, FILES);
+    if (!table) out.type = 'files';
+  } else if (filled.length && !table) out.type = 'form';
+  else if (job.kind === 'think' && !table && WRITES.test(job.text)) out.type = 'letter';
+  return out;
+}
+
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+/** The heart of it in a few lines, for the card on the bar. @returns [{ text, more, best }] */
+function gist({ type, table, best: top, files, count, folders, fields, text, documents }, one = true) {
+  if (type === 'table') {
+    const order = table.rows.map((r, i) => ({ r, i })).sort((a, b) => (b.i === top?.row) - (a.i === top?.row) || a.i - b.i);
+    const col = top?.col ?? table.head.findIndex((h, n) => n && (CHEAP.test(h) || GOOD.test(h)));
+    return order.slice(0, 3).map(({ r, i }) => ({ text: cut(r.cells[0] || '', 44), more: cut(r.cells[col > 0 ? col : 1] || '', 22), ...(i === top?.row ? { best: top.word } : {}) }));
+  }
+  if (type === 'files' && !one && count > 1) {
+    const how = new Set(files.map((f) => f.how).filter((x) => x !== HOW.folder));
+    return [{ text: `${count} files ${how.size === 1 && !how.has(HOW.bin) ? [...how][0].toLowerCase() : how.size === 1 ? 'in the Recycle Bin' : 'changed'}`, more: cut(folders[0] || '', 26) }];
+  }
+  if (type === 'files') return [...files.slice(0, count > 3 ? 2 : 3).map((f) => ({ text: cut(f.name, 40), more: cut(f.was || f.folder || f.how, 26) })), ...(count > 3 ? [{ text: `and ${files.length > 2 ? count - 2 : count} more`, more: '' }] : [])];
+  if (type === 'form') return fields.slice(0, 3).map((f) => ({ text: cut(f.name, 26), more: cut(f.value, 34) }));
+  if (documents.length) return documents.slice(0, 2).map((d) => ({ text: cut(d.name, 44), more: '' }));
+  const first = text.split('\n').map((l) => l.replace(/^[#>\s-]+|[*_`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()).filter((l, i) => l && !(!i && type === 'letter' && /^(?:dear|hi|hello|hey)\b.{0,40}[,:!]$/i.test(l)));
+  return first.slice(0, 2).map((l) => ({ text: cut(l, 90), more: '' }));
+}
+
+module.exports = { outcome, gist, best, lift };

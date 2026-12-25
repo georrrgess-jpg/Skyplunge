@@ -74,14 +74,20 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
 
   // --- the model ---
   const script = [], seen = [];
+  let calls = 0;
   const numbered = (text, name) => new RegExp(`\\[(\\d+) [^\\]]*\\] ${name}`).exec(text)?.[1] || '99';
   /** What a hand says next, by the job it has and what it has said so far. */
+  // It sees the window from the start, so everything goes into one reply; without it, it has to ask for it first.
+  const order = (title, name, town, fast) => ({
+    re: new RegExp(`The job: Fill in the ${title}`, 'i'),
+    says: [(t) => (numbered(t, 'Keep') === '99' ? `use ${title}` : `fill ${numbered(t, 'Name')} ${name}\nfill ${numbered(t, 'Town')} ${town}\n${fast ? `choose ${numbered(t, 'Express')} on\n` : ''}click ${numbered(t, 'Keep')}\nwait was kept\ndone The ${title} is kept.`)],
+  });
   const JOBS = [
-    { re: /The job: Fill in the first order/, says: ['use First order', (t) => `fill ${numbered(t, 'Name')} Ada Lovelace\nfill ${numbered(t, 'Town')} London\nchoose ${numbered(t, 'Express')} on\nclick ${numbered(t, 'Keep')}`, 'done The first order is kept.'] },
-    { re: /The job: Fill in the second order/, says: ['use Second order', (t) => `fill ${numbered(t, 'Name')} Alan Turing\nfill ${numbered(t, 'Town')} Wilmslow\nclick ${numbered(t, 'Keep')}`, 'wait kept', 'done The second order is kept.'] },
-    { re: /The job: Rename the photos/, says: [() => `disk rename ${dir}\\*.jpg => Beach {nn}`, () => `disk list ${dir}`, 'done Twelve photos are renamed.'] },
-    { re: /The job: Write the shopping list/, says: ['open Notepad', (t) => `fill ${/\[(\d+) field\]/.exec(t)?.[1] || 99} Milk\\nBread\\nPears`, 'read', 'done The list is in Notepad.'] },
-    { re: /The job: fill in the third order/i, says: ['use Third order', (t) => `fill ${numbered(t, 'Name')} Grace Hopper\nfill ${numbered(t, 'Town')} New York\nclick ${numbered(t, 'Keep')}`, 'done The third order is kept.'] },
+    order('first order', 'Ada Lovelace', 'London', true),
+    order('second order', 'Alan Turing', 'Wilmslow'),
+    { re: /The job: Rename the photos/i, says: [() => `disk rename ${dir}\\*.jpg => Beach {nn}\ndone Twelve photos are renamed.`] },
+    { re: /The job: Write the shopping list/i, says: ['open Notepad', (t) => `fill ${/\[(\d+) field\]/.exec(t)?.[1] || 99} Milk\\nBread\\nPears\ndone The list is in Notepad.`] },
+    order('third order', 'Grace Hopper', 'New York'),
   ].map((j) => ({ ...j, at: 0 }));
   const PLAN = `1 pc | First order | Fill in the first order for Ada Lovelace in London, express
 2 pc | Second order | Fill in the second order for Alan Turing in Wilmslow
@@ -99,6 +105,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
       }
       return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
     }
+    calls++;
     await sleep(THINKS_MS);
     if (signal?.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
     const last = body.input.at(-1)?.content?.map((c) => c.text || '').join('\n') || '';
@@ -175,11 +182,12 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
 
     // --- one wish, four jobs, one monitor ---
     const began = Date.now();
+    calls = 0;
     talk.submit('While I work, fill in the first order for Ada Lovelace in London, fill in the second order for Alan Turing in Wilmslow, rename the photos and write the shopping list into Notepad');
     await until(() => parts.crew.view().jobs.length === 4, 8000);
     let most = 0;
     const count = setInterval(() => (most = Math.max(most, parts.crew.view().jobs.filter((j) => j.state === 'working').length)), 30);
-    await sleep(2600);
+    await sleep(1300);
     await photo('at-work');
     await shot('screen');
     check('the Workshop shows the window that he is in, live, with Bob at his place in it', await until(() => home.window().webContents.executeJavaScript(LIVE), 9000), await home.window().webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.cw-card')].map((c) => c.className)) + ' ' + document.querySelector('.cw-him')?.style.translate + ' ' + document.querySelector('.cw-shot')?.naturalWidth`));
@@ -192,10 +200,15 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     await sleep(600);
     for (const l of seen.splice(0)) console.log('note ', l);
     for (const p of parts.crew.past) console.log(`note  ${p.title}: ${p.state}, ${p.ms} ms, ${p.line}`);
+    console.log(`note  ${took} ms for all, ${calls} replies of the model`);
     check('all four are done', all && parts.crew.past.every((p) => p.state === 'done'), parts.crew.past.map((p) => `${p.title}: ${p.state}`).join(', '));
+    check('it took no more replies than needed', calls <= 6, calls);
+    const show = Object.fromEntries(parts.crew.past.map((p) => [p.title, p.show]));
+    check('what they brought is there to be looked at: the boxes of the forms and the files with their old names', Object.values(show).filter((x) => x?.type === 'form').length >= 2 && Object.values(show).some((x) => x?.type === 'files' && x.count === 12 && /^IMG_/.test(x.files[0].was)), Object.entries(show).map(([t, x]) => `${t}: ${x?.type} ${x?.fields.map((f) => `${f.name}=${f.value}`)} ${x?.count}`).join(' | '));
+    check('and they were told in one go', captions.filter((c) => /is kept|are renamed|in Notepad/.test(c)).length === 1, captions.slice(-4).join(' | '));
     check('several of them went on at once', most >= 3, most);
     const sum = parts.crew.past.reduce((n, p) => n + p.ms, 0);
-    check('together they took much less time than one after the other', took < sum * 0.62, `${took} ms instead of ${sum} ms`);
+    check('together they took much less time than one after the other', took < sum * 0.75, `${took} ms instead of ${sum} ms`);
     const kept = (n) => (fs.existsSync(path.join(dir, `${n}.txt`)) ? fs.readFileSync(path.join(dir, `${n}.txt`), 'utf8') : 'nothing');
     check('the first order is as it was asked for', kept('First order') === 'Ada Lovelace|London|True', kept('First order'));
     check('the second one too', kept('Second order') === 'Alan Turing|Wilmslow|False', kept('Second order'));

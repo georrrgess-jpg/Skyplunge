@@ -6,9 +6,13 @@
 //   agent.crew.start({ kind, title, text }, options)   one job, wherever it belongs
 //   agent.crew.split(text)                              several, from one wish
 //   agent.crew.moveBehind()                             what he does with the mouse goes on without it
+const fs = require('fs');
+const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
+const { outcome, gist } = require('../crew/outcome');
 const { Uia } = require('../uia');
+const { write } = require('../safe-file');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
@@ -16,6 +20,8 @@ const MOVE_MS = 2600; // so long the user has to be at the mouse before the job 
 const SPLIT_MS = 15000;
 const CLOSE_LOOK_MS = 700; // between two pictures of the job that is watched
 const GLANCE_MS = 3600; // and of the others
+const FOLDER = /\b(?:my|the|in|from|to) (downloads|desktop|documents|pictures|music|videos)\b(?! (?:pc|computer|background|wallpaper|app))/gi;
+const AMISS = /could not be done|The rest was stopped|did not approve|did not want|\bErrors:|Changed in 0 places|does not know everybody/;
 const TRAIL = 40; // steps kept for each job
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +31,9 @@ const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 module.exports = (ctx) => {
   const { app, agent, talk, home, input, settings } = ctx, { jobs } = talk;
   const live = new Map(); // job id -> { hand, win, waiting, steps, act }
+  const file = path.join(app.getPath('userData'), 'crew.json');
   const past = []; // what is over, the latest first
+  const wishes = new Map(); // group -> { text, at }
   const taken = new Map(); // window -> job
   const asked = []; // questions of the helpers, one after the other
   let desk = null, eyes = null, watched = '', filming = null, mood = '';
@@ -75,24 +83,29 @@ module.exports = (ctx) => {
     const { Hand } = require('../crew/hand'), undo = ctx.parts.undo?.inside, book = undo?.beside(job.text);
     const run = { job, hand: null, win: null, waiting: null };
     live.set(job.id, run);
-    const mine = shadow(signal), files = undo?.diskOf();
+    const mine = shadow(signal), files = undo?.diskOf(), folders = [...new Set([...job.text.matchAll(FOLDER)].map((m) => m[1].toLowerCase()))];
+    Object.assign(job, { book: book?.job || null, filled: [] });
     const batch = () => ({ notes: [], going: null, deny: () => {} });
     const hand = (run.hand = new Hand({
-      desk: theDesk(), taken, id: job.id, mode: () => settings.get('approval'), spent: () => job.spent.usd,
+      desk: theDesk(), taken, id: job.id, folder: folders.length === 1 ? short(folders[0].charAt(0).toUpperCase() + folders[0].slice(1), 40) : '', mode: () => settings.get('approval'), spent: () => job.spent.usd,
       busy: (id) => agent.running && !jobs.current?.moved && String(input.foreground()) === String(id) && mood !== 'yielding',
       ask: (body, options) => ctx.parts.web.think(job, body, { ...options, kind: 'crew' }),
       lines: packs.office.office?.on ? Object.values(packs.office.lines).join('\n') : '',
       office: packs.office.office?.on ? async (name, cmd) => {
         const b = batch();
         await packs.office.ops[name].run(mine, cmd, { batch: b, signal });
-        return b.notes.join('\n') || 'The user did not want that.';
+        const said = b.notes.join('\n') || 'The user did not want that.', did = !!(cmd.changes || cmd.file || cmd.do === 'create');
+        return { said, sure: did && !AMISS.test(said), count: did && b.notes.length && !/Changed in 0 places/.test(said) ? 1 : 0 };
       } : null,
       disk: files ? async (cmd) => {
         const plan = await files.plan(cmd);
-        if (cmd.check || !plan.count) return plan.say;
+        if (cmd.check || !plan.count) return { said: plan.say };
         const mode = settings.get('approval'), question = mode === 'never' ? '' : plan.question || (mode === 'always' ? plan.short : '');
-        if (question && !(await approve(question, signal))) return 'The user did not approve it; do not try it again.';
-        return plan.run(signal);
+        if (question && !(await approve(question, signal))) return { said: 'The user did not approve it; do not try it again.' };
+        const before = book.job.steps.length, said = await plan.run(signal);
+        // What is not where it should be by now has not happened, whatever was said.
+        const done = book.job.steps.slice(before).filter((s) => !s.failed), lost = done.filter((s) => s.to && !fs.existsSync(s.to)), count = done.filter((s) => s.op !== 'folder' || cmd.act === 'folder').length - lost.length;
+        return { said: lost.length ? `${said} But ${lost.length} of them can’t be found there now, such as ${path.basename(lost[0].to)}. Look again.` : said, sure: !lost.length && !AMISS.test(said), count };
       } : null,
       on: {
         step: (text) => step(job, text),
@@ -118,6 +131,7 @@ module.exports = (ctx) => {
     let out = null;
     try {
       out = await (book ? book.run(go) : go());
+      job.filled = out.filled || [];
       if (signal.aborted) throw new Error('stopped');
       if (out.kind === 'hands') {
         job.needs = out.spoken;
@@ -151,22 +165,22 @@ module.exports = (ctx) => {
 
   // --- beginning ---------------------------------------------------------------------------------
   /** @param options { own, after: [jobs], carry, group } @returns the job */
-  function start({ kind, title = '', text }, options = {}) {
+  function start({ kind, title = '', text, opening = '' }, options = {}) {
     if (kind === 'hands' || (kind === 'pc' && !able())) {
       const { after, group } = options;
       return jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: kind === 'hands' && !options.now });
     }
-    if (kind === 'web' && ctx.parts.web) return ctx.parts.web.start(text, { title, ...options });
+    if (kind === 'web' && ctx.parts.web) return ctx.parts.web.start(text, { title, ...(opening ? { opening } : {}), ...options });
     return jobs.aside(text, { title, ...options, ...(kind === 'pc' ? { work, kind: 'pc' } : {}) });
   }
 
-  let groups = 0;
+  let groups = Date.now(); // none of an earlier day is the same
   /** One request for all: what is in it, and what waits for what. @returns the jobs */
   async function split(text) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SPLIT_MS), spent = { usd: 0, searches: 0 };
     const job = { by: talk.by || null, spent };
-    let list = [];
-    try {
+    let list = planner.simple(text); // what is plainly apart costs nothing to take apart
+    if (!list.length) try {
       const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.BRIEF }] }, { role: 'user', content: [{ type: 'input_text', text }] }];
       list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }));
     } catch (e) {
@@ -177,6 +191,7 @@ module.exports = (ctx) => {
     if (!list.length) list = [{ n: 1, kind: planner.kindOf(text), title: '', text, after: [] }];
     if (!talk.active) return [];
     const made = new Map(), group = list.length > 1 ? ++groups : 0;
+    if (group) wishes.set(group, { text: short(text, 200), at: Date.now() });
     for (const j of list) made.set(j.n, start(j, { after: j.after.map((n) => made.get(n)), group }));
     changed();
     return [...made.values()];
@@ -259,11 +274,43 @@ module.exports = (ctx) => {
   talk.on('caption', (c) => jobs.current && c.kind === 'done' && c.text && (line = c.text));
   jobs.whenOver.push((job, state) => {
     const usd = job.spent?.usd ?? 0;
-    past.unshift({ ...card(job), state, line: short(job.line || job.problem || (job.kind === 'hands' || !job.kind ? line : '') || '', 300), result: short(job.result || '', 4000), usd, ms: job.at ? Date.now() - job.at : 0, over: Date.now(), web: job.card?.id || '' });
-    if (past.length > KEPT) frames.delete(past.pop().id);
+    const said = short(job.line || job.problem || (job.kind === 'hands' || !job.kind ? line : '') || '', 300), web = job.card?.id ? ctx.parts.web.results().find((r) => r.id === job.card.id) : null;
+    const { shot, can, spot, written, carry, ...face } = card(job), wish = wishes.get(job.group);
+    let show = null;
+    try {
+      show = state === 'done' ? outcome({ job: { ...job, line: said }, web, steps: job.book?.steps, filled: job.filled }) : null;
+    } catch (e) {
+      console.error('Outcome:', e.message);
+    }
+    past.unshift({ ...face, state, line: said, result: short(job.result || '', 12000), usd, ms: job.at ? Date.now() - job.at : 0, over: Date.now(), web: job.card?.id || '', ready: !!job.card?.ready, show, book: job.book?.id || '', undone: '', wish: wish?.text || '', wishAt: wish?.at || 0 });
+    // A file or a page may have come from the web, but what is opened from here is only what is listed here.
+    while (past.length > KEPT) frames.delete(past.pop().id);
+    save();
     line = '';
     changed();
   });
+
+  /** Results stay from one day to the next, on this PC only. */
+  let writing = Promise.resolve();
+  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past }))).catch((e) => console.error('Workshop:', e.message)));
+  try {
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8')).past;
+    // The numbers of jobs begin anew each time, so those from before get names of their own.
+    if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));
+  } catch {}
+
+  /** What the bar shows when jobs are done: the heart of each. */
+  jobs.cardOf = (list) => {
+    const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
+    if (!items.length || (items.length === 1 && !items[0].lines.length)) return null;
+    const one = list.length === 1 && past.find((p) => p.id === list[0].id), doc = one && (one.show?.documents.find((d) => d.file) || (one.show?.files.length === 1 && one.show.files[0].file && one.show.files[0]));
+    const acts = [{ label: 'See it all', send: 'island:home', data: 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
+    return { type: 'jobs', items, acts };
+  };
+  const undoable = (p) => {
+    const undo = ctx.parts.undo?.inside, entry = p.book && !p.undone && undo?.journal.get(p.book);
+    return !!entry && !!undo.some(entry);
+  };
 
   function card(j) {
     const run = live.get(j.id), web = ctx.parts.web?.live?.get(j.id), now = j === jobs.current;
@@ -283,7 +330,7 @@ module.exports = (ctx) => {
     // Only one question can be up; it may be about any of them.
     const ask = agent.approval ? { id: agent.approval.id, question: agent.approval.question } : null;
     const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...jobs.asides, ...jobs.queue];
-    return { jobs: all.map(card), past: past.slice(0, KEPT), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
+    return { jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
   }
 
   let due = null;
@@ -345,6 +392,18 @@ module.exports = (ctx) => {
     if (!talk.active) throw new Error('Wake me first.');
     talk.by = null;
   }
+  const over = (id) => {
+    const p = past.find((x) => x.id === String(id));
+    if (!p) throw new Error('That is no longer there.');
+    return p;
+  };
+  function again(p) {
+    const failed = p.state === 'failed', kind = p.kind === 'hands' ? 'hands' : p.kind;
+    const job = start({ kind, title: p.title, text: p.ask }, { now: true, carry: failed && p.kind !== 'think' ? `[This was tried before and did not work out: ${short(p.line || 'no answer came', 200)}${p.steps.length ? ` Done then: ${p.steps.slice(-6).join('; ')}.` : ''} Look first at how things are, do nothing twice, and go another way than before.]` : '' });
+    if (failed) past.splice(past.indexOf(p), 1);
+    changed();
+    return job;
+  }
   const handlers = {
     state: () => ((looking = Date.now()), film(), { ...view(), shots: Object.fromEntries(frames) }),
     /** The page is there, and this is the job that it shows large. */
@@ -388,12 +447,60 @@ module.exports = (ctx) => {
     },
     goOn: (on) => (talk.emit('prefer', { goOn: on === true }), view()),
     copy: async (id) => {
-      const p = past.find((x) => x.id === String(id));
-      if (!p) throw new Error('That is no longer there.');
-      await ctx.clipboard.writeText(p.result || p.line);
+      const p = over(id), { table, text } = p.show || {}, { tsv, html, plain } = require('../web/result');
+      if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
+      else await ctx.clipboard.writeText(table ? tsv(table) : p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : plain(text || p.result || p.line));
       ctx.clip?.keep?.();
     },
-    clear: () => (past.splice(0).forEach((p) => frames.delete(p.id)), view()),
+    /** Only what this result holds: an address in the user's own browser, or a file in its program or its folder. */
+    open: async ({ id, url = '', n = -1, doc = -1, how = 'open' } = {}) => {
+      const { show } = over(id);
+      if (url) {
+        const mine = new Set([...(show?.sources || []).map((s) => s.url), ...(show?.table?.rows || []).map((r) => r.href), ...[...(show?.text || '').matchAll(/\]\((https?:[^)\s]+)\)/g)].map((m) => m[1])]);
+        if (!mine.has(url) || !/^https?:/.test(url)) throw new Error('That address is not in the result.');
+        return void (await (ctx.openLink || ((u) => ctx.shell.openExternal(u)))(url));
+      }
+      const where = (show?.files[n] || show?.documents[doc])?.file;
+      if (!where || !fs.existsSync(where)) throw new Error('That file is not there any more.');
+      if (how === 'folder') return void ctx.shell.showItemInFolder(where);
+      await (ctx.files.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+    },
+    undo: async (id) => {
+      const p = over(id);
+      if (!undoable(p)) throw new Error('There is nothing left to take back.');
+      p.undone = await ctx.parts.undo.inside.undoJob(p.book);
+      save();
+      return view();
+    },
+    save: async (id) => {
+      const p = over(id), { csv, plain } = require('../web/result'), { table, text, sources = [] } = p.show || {}, dir = path.join(app.getPath('documents'), 'Bob');
+      const name = p.title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Result from Bob';
+      await fs.promises.mkdir(dir, { recursive: true });
+      for (let n = 1; ; n++) {
+        const where = path.join(dir, `${name}${n > 1 ? ` (${n})` : ''}.${table ? 'csv' : 'txt'}`);
+        try {
+          await fs.promises.writeFile(where, table ? csv(table) : `${plain(text || p.result || p.line)}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`, { flag: 'wx' }); // never over an older one
+          return where;
+        } catch (e) {
+          if (e.code !== 'EEXIST' || n > 200) throw new Error('That could not be saved.');
+        }
+      }
+    },
+    /** The same job once more, with what is known of how it went wrong. */
+    again: async (id) => {
+      const p = over(id);
+      await awake();
+      again(p);
+      return view();
+    },
+    remove: (id) => {
+      const p = over(id);
+      past.splice(past.indexOf(p), 1);
+      frames.delete(p.id);
+      save();
+      return view();
+    },
+    clear: () => (past.splice(0).forEach((p) => frames.delete(p.id)), save(), view()),
   };
   home?.page('crew', handlers);
   const openPage = () => home?.open('crew');
@@ -430,6 +537,10 @@ module.exports = (ctx) => {
       if (said.act === 'show') return mine().length || jobs.current ? { care: 'soon', run: async () => (openPage(), done('Here you go.')) } : null;
       if (said.act === 'move') return canMove() ? { care: 'soon', run: async () => done(moveBehind() ? 'Sure, it’s yours. I’ll finish that behind your windows.' : 'That one needs the mouse.') } : null;
       if (said.act === 'take') return jobs.queue.some((j) => j.polite) ? { care: 'soon', run: async () => (jobs.queue.filter((j) => j.polite).reverse().forEach((j) => jobs.hurry(j.id)), done('Thanks, I’ll take over.')) } : null;
+      if (said.act === 'again') {
+        const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
+        return p && jobs.room ? { care: 'soon', run: async () => (again(p), done(`I’ll have another go at “${p.title}”.`)) } : null;
+      }
       return ['pause', 'resume', 'drop', 'first', 'tell'].includes(said.act) ? control(said) : null;
     },
   });
@@ -457,7 +568,7 @@ module.exports = (ctx) => {
     desk?.uia.close();
     eyes?.uia.close();
   });
-  const api = { desk: theDesk, start, split, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken };
+  const api = { desk: theDesk, start, split, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };

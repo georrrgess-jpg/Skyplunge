@@ -14,6 +14,7 @@ const { VERBS } = require('./asked');
 const { CHECKS, placeOf } = require('./routines');
 const { short, lower, aloud } = require('./tasks/words');
 const { tame } = require('./outside');
+const { lacking } = require('./crew/check');
 
 const LANES = 4; // so many run side by side, unless the settings say otherwise
 const MOST_ASIDE = 12;
@@ -27,6 +28,7 @@ const TIMES = {
   polite: 4000, // work that somebody else set going takes the mouse only when the user has left it alone for this long
 };
 const NOTE_CHARS = 1600;
+const TOGETHER_MS = 20000; // so long a result waits for those of the same wish, to be told in one go
 const GIVEN_CHARS = 3500; // of what a job hands on to the one that waits for it
 const AGAIN_MS = 15 * 60e3;
 const JUST_NOW_MS = 3 * 60e3;
@@ -132,6 +134,8 @@ class Jobs {
     this.freeAt = 0;
     this.detail = '';
     this.times = { ...TIMES };
+    this.held = []; // done, and told together with others of the same wish
+    this.cardOf = null; // (jobs) => what the bar shows of them, see parts/crew.js
     this.whenOver = []; // (job, state) => void, for those who keep more of a job than this list does
     const { agent } = this;
     agent.on('finished', () => this.over());
@@ -277,7 +281,7 @@ class Jobs {
   /** The bar already says what a job on its own is doing, so there is only a list when there is more than one thing. */
   show() {
     const others = this.others();
-    const item = ({ id, title, state, detail, paused }) => ({ id, title, state, ...(paused && ['waiting', 'background'].includes(state) ? { detail: 'Paused' } : detail ? { detail } : {}) });
+    const item = ({ id, title, state, detail, paused, kind = 'hands', spot, at }) => ({ id, title, state, kind, ...(at ? { at } : {}), ...(spot?.at ? { beat: spot.at } : {}), ...(paused && ['waiting', 'background'].includes(state) ? { detail: 'Paused' } : detail ? { detail } : {}) });
     const now = this.current && others.length ? [{ ...this.current, state: 'running', detail: this.detail }] : [];
     this.agent.emit('jobs', { items: [...now, ...others].map(item) });
   }
@@ -428,6 +432,8 @@ class Jobs {
   clear() {
     const had = this.busy;
     clearTimeout(this.timer);
+    clearTimeout(this.telling);
+    this.held = [];
     this.queue = [];
     this.asides.forEach((j) => this.leave(j));
     this.asides = [];
@@ -510,10 +516,10 @@ class Jobs {
    * @param kind 'think' | 'web' | 'pc', for those who show it  @param after jobs that have to be done first
    * @param carry what is known about it already  @returns { id, spent } and what else is known of it
    */
-  aside(text, { title = '', own = false, work = null, kind = work ? 'web' : 'think', after = [], carry = '', group = 0 } = {}) {
+  aside(text, { title = '', own = false, work = null, kind = work ? 'web' : 'think', after = [], carry = '', group = 0, opening = '' } = {}) {
     if (!this.room) throw new Error('so many things are going on alongside already that one more would have to wait too long');
     const by = (own ? this.agent.by : this.talk.by) || null; // the task that it belongs to
-    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, work, kind, after, carry, group, spent: { usd: 0, searches: 0, going: true, by } };
+    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, work, kind, after, carry, group, opening, spent: { usd: 0, searches: 0, going: true, by } };
     job.over = new Promise((resolve) => (job.settle = resolve));
     this.asides.push(job);
     this.side();
@@ -595,6 +601,7 @@ class Jobs {
     const custom = agent.settings.get('instructions').trim();
     const instructions = custom ? `${ASIDE_BRIEF}\n\nWhat this user prefers: ${custom}` : ASIDE_BRIEF;
     const said = `[${now}]${past ? `\n[Said earlier, for context]\n${past}\n` : ''}\nThe job: ${job.text}${job.after?.length || job.carry ? `\n${this.givenTo(job)}` : ''}`;
+    let once = null, good = '', tries = 0;
     for (;;) {
       if ((await this.hold(job, signal)) && signal.aborted) throw new Error('stopped');
       const { model } = thrift.pick({ asked: job.text, stuck: 0 });
@@ -613,6 +620,7 @@ class Jobs {
         input: [{ role: 'user', content: [{ type: 'input_text', text: said }] }],
       };
       let all = '';
+      if (once) body.input.push(...once);
       try {
         const response = await agent.socket.create(body, { signal, aside: true, onLate: charge, onDelta: (type, delta) => {
           if (type !== 'text') return;
@@ -621,13 +629,26 @@ class Jobs {
         } });
         charge(response);
         thrift.proven('alongside');
-        return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
+        const text = all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
+        const [spoken = '', ...rest] = text.trim().split(/\n\s*\n/), amiss = once || /^\s*SCREEN\b/.test(text) ? '' : lacking(job.text, { spoken, result: rest.join('\n\n') });
+        if (!amiss) return text;
+        // Once more with what is missing. Should that bring nothing, the first answer still stands.
+        good = text;
+        once = [{ role: 'assistant', content: [{ type: 'output_text', text }] }, { role: 'user', content: [{ type: 'input_text', text: `${amiss.replace(/^Not told to the user yet: /, 'One thing is missing: ').replace(/ Then give `done`.*$/, '')} Then give the whole answer again in the same form.` }] }];
       } catch (e) {
         if (!signal.aborted && !all && chat && body.max_tool_calls && !chat.unlimited && /max_tool_calls/.test(`${e.param} ${e.message}`)) {
           chat.unlimited = true;
           continue;
         }
-        if (signal.aborted || all || !thrift.concede(e, body, 'alongside')) throw e; // else once more without what the server minded
+        if (good && !signal.aborted) return good;
+        if (signal.aborted) throw e;
+        if (!all && thrift.concede(e, body, 'alongside')) continue; // once more without what the server minded
+        if (tries >= 2 || !['network', 'incomplete', 'busy', 'rate'].includes(e.code)) throw e;
+        await new Promise((r) => {
+          setTimeout(r, Math.max(1000 * 3 ** tries++, Math.min(20000, e.after || 0)));
+          signal.addEventListener('abort', r, { once: true });
+        });
+        if (signal.aborted) throw e;
       }
     }
   }
@@ -658,7 +679,27 @@ class Jobs {
     agent.note(this.noteOf(job));
     if (inner) return;
     if (job.own && agent.running) return; // that job says what is worth saying
-    const line = job.line || `I couldn’t finish “${job.title}”: ${job.problem || 'no answer came'}.`;
+    // Those of one wish are told in one go, unless one of them needs the user or the others take long.
+    clearTimeout(this.telling);
+    this.held.push(job);
+    const more = job.group && !job.card?.ready && [...this.asides, ...this.queue.filter((j) => !j.polite)].some((j) => j.group === job.group && !j.paused);
+    if (!more) return this.tellOf(this.held.splice(0));
+    this.telling = setTimeout(() => this.tellOf(this.held.splice(0)), this.times.together ?? TOGETHER_MS);
+    this.telling.unref?.();
+  }
+
+  /** What came of one job or of several, in one breath. */
+  tellOf(jobs) {
+    const { agent, talk } = this;
+    if (!jobs.length) return;
+    const whole = (s) => `${s.replace(/[.\s]+$/, '')}${/[!?…]$/.test(s) ? '' : '.'}`;
+    const said = (job) => job.line || `I couldn’t finish “${job.title}”: ${job.problem || 'no answer came'}.`;
+    const fine = jobs.filter((j) => j.result), bad = jobs.filter((j) => !j.result);
+    const line = jobs.length === 1 ? said(jobs[0])
+      : jobs.length <= 3 ? jobs.map((j) => whole(said(j))).join(' ')
+      : [fine.length ? `${bad.length ? `${fine.length} of ${jobs.length}` : `All ${jobs.length}`} are done: ${fine.map((j) => lower(aloud(j.title))).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : '', ...bad.map((j) => whole(said(j)))].filter(Boolean).join(' ');
+    const card = this.cardOf?.(jobs) || jobs.at(-1).card || null;
+    const spent = jobs.length === 1 ? jobs[0].spent : { usd: jobs.reduce((n, j) => n + (j.spent?.usd || 0), 0), searches: jobs.reduce((n, j) => n + (j.spent?.searches || 0), 0), going: false, by: jobs[0].spent?.by };
     const quiet = () => !talk.speaking && !talk.spoken.length && !talk.held && !agent.approval && !talk.voice?.talking?.();
     const say = (tries = 0) => {
       if (!talk.active) return;
@@ -666,7 +707,7 @@ class Jobs {
       agent.remember('bob', line);
       talk.lastTalk = Date.now();
       talk.cameUp?.();
-      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent: job.spent, ...(job.card ? { card: job.card } : {}) });
+      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent, ...(card ? { card } : {}), ...(card?.acts ? { acts: card.acts } : {}) });
     };
     say();
   }

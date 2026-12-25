@@ -25,6 +25,7 @@ const HOLD = new RegExp(`^${HEY}(?:pause|hold|put on hold|suspend|freeze) ${NAME
 const GO_ON = new RegExp(`^${HEY}(?:resume|unpause|continue|carry on with|go on with|pick up) ${NAMED}(?: again| now)?$`, 'i');
 const STOP = new RegExp(`^${HEY}(?:stop|cancel|drop|forget|abort|kill|scrap) ${NAMED}$`, 'i');
 const SOONER = new RegExp(`^${HEY}(?:do |start |finish )?${NAMED} (?:first|before the (?:others?|rest)|is (?:more|most) (?:important|urgent))$`, 'i');
+const RETRY = new RegExp(`^${HEY}(?:(?:re)?try|have another go at|give) (?:(?:it|that) (?:again|another (?:go|try))|${NAMED} (?:again|once more|another (?:go|try)))$`, 'i');
 const TELL = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please|can you|could you)[, ]+)*(?:tell|ask) (?:the |that )?(.+?) (?:job|task|one|search|research)(?: to)?[, ]+(.+)$/i;
 const FOR = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please)[, ]+)*(?:for|about|on|with|in) (?:the |that )(.+?) (?:job|task|one|search|research)[, ]+(.+)$/i;
 const EVERYTHING = /^(?:everything|all(?: of (?:it|them|that))?|(?:all )?(?:the |your )?(?:jobs|tasks|work|others?)|them(?: all)?)$/i;
@@ -60,6 +61,8 @@ function read(text) {
   const about = (act, m, extra = {}) => ({ act, name: EVERYTHING.test(m[1]) ? '' : m[1], ...extra });
   const told = TELL.exec(t) || FOR.exec(t);
   if (told) return about('tell', told, { text: told[2] });
+  const retry = RETRY.exec(t);
+  if (retry) return { act: 'again', name: !retry[1] || /^(?:it|that)$/i.test(retry[1]) ? '' : retry[1] };
   for (const [act, re] of [['first', SOONER], ['pause', HOLD], ['resume', GO_ON], ['drop', STOP]]) {
     const m = re.exec(t);
     if (m) return about(act, m);

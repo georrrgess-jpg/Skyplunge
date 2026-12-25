@@ -117,6 +117,7 @@ function renderJobs() {
     const li = document.createElement('li');
     const known = j.state in SAYS ? j.state : 'waiting';
     li.className = known;
+    li.dataset.kind = j.kind || 'hands';
     const lamp = Object.assign(document.createElement('i'), { className: 'lamp' });
     const title = Object.assign(document.createElement('b'), { textContent: j.title });
     const when = Object.assign(document.createElement('small'), { textContent: j.detail || (known === 'waiting' && next && j !== next ? 'Later' : SAYS[known]), className: known === 'failed' ? 'bad' : '' });

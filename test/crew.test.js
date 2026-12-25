@@ -3,21 +3,14 @@
 // with the mouse when they want their computer back. The real windows are in windows-crew.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { rig, sleep } = require('./rig');
+const { sleep } = require('./rig');
+const { bob, until } = require('./crew-rig');
 const { Desk } = require('./pretend-windows');
 const { read, orders, meant } = require('../src/main/crew/phrases');
 const planner = require('../src/main/crew/plan');
 const { parse } = require('../src/main/crew/commands');
 const { Hand } = require('../src/main/crew/hand');
-const web = require('../src/main/parts/web'), crew = require('../src/main/parts/crew');
 
-const until = async (ok, ms = 4000) => {
-  for (const end = Date.now() + ms; Date.now() < end && !ok(); ) await sleep(5);
-  assert.ok(ok(), String(ok));
-};
 const BUTTON = 50000, BOX = 50002, LIST = 50003, FIELD = 50004, ITEM = 50007;
 const talkOf = (body) => body.input.map((m) => m.content.map((c) => c.text || '').join('')).join('\n');
 
@@ -134,35 +127,8 @@ test('the instructions stay short', () => {
 });
 
 // --- the part, with the real session ----------------------------------------------------------
-async function bob(t, { desk = form() } = {}) {
-  const r = rig(t), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-crew-')), handlers = {}, told = [], quit = [];
-  const page = { alive: true, url: 'about:blank', begun: 0, async go(u) { this.url = u; }, async settle() {}, async refuseCookies() { return ''; }, async look() { return [{ url: this.url, title: 'A page', y: 0, high: 900, room: 900, lines: [{ h: 0, z: '', p: ['Hotel Nova 90'] }] }]; }, async picture() { return 'data:image/jpeg;base64,w'; }, async run() { return []; }, show() {}, hide() {}, close() {} };
-  const ctx = {
-    desk, Browser: class { open() { return { ...page }; } close() {} }, ROOT: dir, app: { getPath: () => dir, isPackaged: true }, agent: r.agent, talk: r.talk, input: r.input, files: r.files, apps: r.apps, settings: Object.assign(r.agent.settings, { key: () => 'k' }), eyes: { current: () => ({ workArea: {} }) },
-    home: { page: (n, h) => (handlers[n] = h), tell: (n, d) => told.push([n, d]), open: (n) => told.push(['open', n]), window: () => ({}) }, clipboard: {}, parts: {}, onQuit: (f) => quit.push(f),
-  };
-  ctx.parts.crew = crew(ctx);
-  ctx.parts.web = web(ctx);
-  t.after(async () => {
-    quit.forEach((f) => f());
-    await ctx.parts.web.saving();
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  });
-  await r.talk.start();
-  r.captions.length = 0;
-  // Replies by what is asked, as several ask at the same time.
-  const answers = [], { create } = r.agent.socket;
-  r.agent.socket.create = (body, how) => {
-    if (!how.aside) return create.call(r.agent.socket, body, how);
-    const text = JSON.stringify(body.input), hit = answers.find((a) => a.re.test(text) && a.replies.length);
-    r.chats.unshift(hit ? hit.replies.shift() : 'done Nothing.');
-    return create.call(r.agent.socket, body, how);
-  };
-  return { ...r, crew: ctx.parts.crew, page: handlers.crew, told, desk, answers };
-}
-
 test('one wish becomes three jobs that go on together, and one waits for what another brings', async (t) => {
-  const r = await bob(t);
+  const r = await bob(t, { desk: form() });
   r.answers.push(
     { re: /You split a request/, replies: ['1 web | Hotels in Rome | Find a hotel in Rome\n2 think after 1 | Letter to Sam | Write to Sam which hotel it is\n3 pc | Order form | Fill in the order for Ada'] },
     { re: /desk hand/, replies: ['use Orders', 'fill 1 Ada', 'done The order is filled in.'] },
@@ -184,7 +150,7 @@ test('one wish becomes three jobs that go on together, and one waits for what an
 });
 
 test('pause, tell, resume and drop, by voice and on the page', async (t) => {
-  const r = await bob(t);
+  const r = await bob(t, { desk: form() });
   r.answers.push({ re: /desk hand/, replies: ['use Orders', ...Array(30).fill('find Name')] });
   const job = r.crew.start({ kind: 'pc', title: 'Order form', text: 'Fill in the order' });
   await until(() => r.asides.length > 2);
@@ -203,7 +169,7 @@ test('pause, tell, resume and drop, by voice and on the page', async (t) => {
 });
 
 test('“let me use my computer”: the job with the mouse goes on behind their windows', async (t) => {
-  const r = await bob(t);
+  const r = await bob(t, { desk: form() });
   r.answers.push({ re: /desk hand/, replies: ['use Orders', 'click 4', 'done The form is saved.'] });
   r.agent.history.push({ role: 'user', text: 'The second customer is Grace' }, { role: 'assistant', text: 'Noted.' });
   r.script.push({ text: 'click 5 5 Name\n' }, { text: 'scroll 5 5 3\n', ms: 3000 });
@@ -220,7 +186,7 @@ test('“let me use my computer”: the job with the mouse goes on behind their 
 });
 
 test('he makes room by himself when they stay at the mouse, and does not come back at once with what needs it', async (t) => {
-  const r = await bob(t);
+  const r = await bob(t, { desk: form() });
   r.answers.push({ re: /desk hand/, replies: ['hands It has to be drawn.'] });
   r.script.push({ text: 'click 5 5 Canvas\n', ms: 60 }, { text: 'click 6 6 Canvas\n', ms: 60 }, { text: 'done Drawn.\n' });
   r.say('put a circle in the picture that is open');
