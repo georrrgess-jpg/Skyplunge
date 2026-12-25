@@ -510,7 +510,7 @@ class Toolkit {
   /** A messy folder into folders, by kind or by month, after a yes. Those that are there already are used. */
   async tidy(job, { in: at, by = '' }) {
     const dir = await this.found.folderFor(at), { groups, left, by: how } = require('./tidy').sort(await inside(dir), by), all = groups.reduce((n, g) => n + g.files.length, 0), here = this.where.name(dir);
-    if (!all) throw no(`There is nothing to tidy in ${here}${left ? `, as I don’t know the kind of the ${count(left, 'file')} there` : ''}.`);
+    if (!all) throw no(`There is nothing to tidy in ${here}${left ? `. ${left === 1 ? 'The file there is a shortcut' : `The ${left} files there are shortcuts`} or of a kind that I don’t sort` : ''}.`);
     const some = groups.slice(0, 5).map((g) => `${g.name} (${g.files.length})`);
     if (!(await job.ask(`Move ${count(all, 'file')} in ${here} into ${count(groups.length, 'folder')}: ${list(groups.length > 5 ? [...some.slice(0, 4), `${groups.length - 4} more`] : some)}?`))) return null;
     const moved = [], disk = this.disk({ note: (s) => (s.op === 'move' && moved.push(s), job.log.note(s)), mark: job.log.mark }), rows = [], bad = [];

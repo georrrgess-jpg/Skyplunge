@@ -174,7 +174,8 @@ class Found {
     if (name === 'here') {
       const w = this.front(), row = (await this.selected()).find((r) => r.id === String(w?.id)) || null;
       if (!row?.folder || !path.isAbsolute(row.folder)) throw no('No folder is in front. Open it, or tell me its name.');
-      return row.folder;
+      const one = row.files.length === 1 && row.files[0]; // a folder that is selected in it is nearer than the one that is open
+      return one && (await fs.promises.stat(one).catch(() => null))?.isDirectory() ? one : row.folder;
     }
     const known = this.where.known();
     if (/onedrive/i.test(name) && this.where.cloud[0]) return this.where.cloud[0];

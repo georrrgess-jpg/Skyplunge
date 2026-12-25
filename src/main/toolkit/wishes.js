@@ -121,7 +121,7 @@ const ROOM = [
   re("why is (?:my |the )?(?:c drive|disk|hard ?(?:drive|disk)|drive|storage|pc|computer|laptop) (?:so |almost |nearly )?full"),
   re("(?:where (?:did|has|does) (?:all )?my (?:disk |storage |free )?space (?:go|gone)|what can i (?:delete|remove|get rid of|clean up) to (?:free up|make|get|save) (?:some |more )?(?:disk |storage )?(?:space|room))"),
   re(`(?:find|show(?: me)?|list|what(?:'s| is| are)|which are|look for)(?: me)? (?:the |my |all |any )*(?:\\d+ )?(?:biggest|largest|big|large|huge|heaviest) (?:folders?|files and folders|things|${THINGS})(?: ${HERE})?(?: (?:and folders))?`),
-  re(`(?:how big is|how much (?:space|room) (?:does|do|is)) (?:my |the )?(?<at>desktop|documents|downloads?|pictures|photos|music|videos|onedrive|[\\w &-]{2,40}? folder)(?: folder)?(?: (?:take up|take|use|using|taking(?: up)?|need))?`),
+  re(`(?:how (?:big|large) is|how much (?:space|room) (?:does|do|is)) (?:my |the |this |that )?(?<at>desktop|documents|downloads?|pictures|photos|music|videos|onedrive|[\\w &-]{2,40}? folder|folder)(?: folder)?(?: (?:take up|take|use|using|taking(?: up)?|need))?`),
 ];
 
 const FILES = '(?:file ?names?|names? of(?: all)? (?:the |these |those |my )?(?:\\w+ )?files|names?)';

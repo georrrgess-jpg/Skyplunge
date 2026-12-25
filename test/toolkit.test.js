@@ -161,7 +161,7 @@ const WISHES = {
   "what's filling up my disk": ['room', undefined, { in: '' }], 'show me the biggest files in my downloads': ['room', undefined, { in: 'downloads' }], 'rename these photos to Holiday 1, 2, 3': ['rename', 'these', { to: 'Holiday {n}' }], 'rename these photos by date': ['rename', 'these', { to: '{date} {nn}' }],
   'Tidy my Downloads folder by kind': ['tidy', undefined, { in: 'downloads', by: 'kind' }], 'organize the files on my desktop into folders': ['tidy', undefined, { in: 'desktop' }], 'organize my photos by month': ['tidy', undefined, { in: 'pictures', by: 'month' }],
   'merge the pdfs': ['merge', 'these'], 'put these two pdfs together': ['merge', 'these'], 'combine the two pdfs I just downloaded': ['merge', 'newest 2'], 'split the pdf in two': ['split', 'this', { into: 2 }], 'export page 3 of this pdf as an image': ['topics', 'this', { spec: '3' }],
-  'rename this photo to beach': ['rename', 'this', { to: 'beach' }], 'how many pages does this pdf have': ['about', 'this'], 'how big is this file': ['about', 'this'], 'unzip everything in my downloads': ['unzip', 'all in downloads'], 'find and delete duplicate photos': ['twins', undefined, { only: 'photo' }],
+  'rename this photo to beach': ['rename', 'this', { to: 'beach' }], 'how many pages does this pdf have': ['about', 'this'], 'how big is this file': ['about', 'this'], 'unzip everything in my downloads': ['unzip', 'all in downloads'], 'how big is this folder': ['room', undefined, { in: 'here' }], 'find and delete duplicate photos': ['twins', undefined, { only: 'photo' }],
   'which files are taking up the most space': ['room', undefined, { in: '' }], 'free up some disk space': ['room', undefined, { in: '' }], 'convert my latest download to pdf': ['topdf', 'newest 1'],
   'make this PDF smaller so I can email it': ['smaller', 'this', { under: 20 << 20 }], 'shrink these photos so they fit in an email': ['smaller', 'these', { under: 20 << 20 }], 'make these photos 1920 by 1080': ['resize', 'these', { width: 1920, height: 1080 }],
   'rename these files to Trip 1 2 3': ['rename', 'these', { to: 'Trip {n}' }], 'rename these files to Trip 12': ['rename', 'these', { to: 'Trip 12 {n}' }], 'add Holiday to the front of these file names': ['rename', 'these', { to: 'Holiday {name}' }],
@@ -384,6 +384,7 @@ test('folders are zipped, one file goes behind another, one gets another name, a
   b.input.windows = [{ id: 7, title: 'Downloads', exe: 'explorer', front: true }];
   b.select('Documents/Taxes');
   assert.match((await b.tell('Zip this folder')).text, /in “Taxes \(2\)\.zip”/);
+  assert.match((await b.tell('How big is this folder?')).text, /^Taxes has 2 files/);
   b.select('Documents/Annex.pdf', 'Documents/Beach.jpg');
   await b.tell('Add this photo to the end of this PDF');
   assert.equal((await which(fs.readFileSync(b.at('Documents/Annex combined.pdf')))).length, 2);
