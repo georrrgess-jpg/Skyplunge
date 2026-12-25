@@ -102,11 +102,17 @@ const REFUSAL = /\b(no|nope|nah|not|don'?t|do not|wait|stop|cancel|hold on|hang 
 const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|go for it|confirm|confirmed|approve|approved|send it|please do|correct|sounds good|absolutely|definitely|of course)\b/i;
 const YES_WORDS = /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|do|it|that|go|ahead|for|confirm|confirmed|approve|approved|send|correct|sounds|good|great|absolutely|definitely|of|course|thanks|thank|you|now|right|fine|perfect)\b\W*)+$/i;
 
+// Said in more words than one, and meaning nothing else. What to do with "it" is only taken after a yes.
+const OPENING = '(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|great|perfect|please)[\\s,.!]+)';
+const YES_PLAINLY = new RegExp(`^(?:${OPENING}*(?:(?:go|carry) on(?: then)?|sure thing|just do it|al(?:l )?right(?: then)?|affirmative|by all means|fine by me|i(?:'m| am) sure|(?:all|(?:that|it)(?:'s| is|(?: looks| sounds))|looks|sounds) (?:fine|good|great|ok|okay|right|perfect|correct)(?: (?:by|with|to|for) me)?)|${OPENING}+(?:you (?:can|may)|(?:delete|remove|buy|send|post|book|order|submit|pay|install|close|replace) (?:it|them|that)|all of (?:it|them)|that one))[\\s.!]*$`, 'i');
+const NO_PLAINLY = /^(?:(?:just )?leave (?:it|that)(?: (?:for now|alone))?|(?:maybe )?later|negative)[\s.!]*$/i;
+
 /** Only an unmixed yes counts. Anything with a "no" or "wait" in it refuses. */
 function classifyAnswer(text) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(hey |ok |okay )?bob\b[,!. ]*/i, '').replace(/[,!. ]*\bbob[.!]*$/i, '');
   if (REFUSAL.test(t)) return t.split(/\s+/).length <= 5 ? 'no' : 'other'; // longer ones carry a new instruction
-  return YES.test(t) && YES_WORDS.test(t) ? 'yes' : 'other';
+  if (NO_PLAINLY.test(t)) return 'no';
+  return (YES.test(t) && YES_WORDS.test(t)) || YES_PLAINLY.test(t) ? 'yes' : 'other';
 }
 
 module.exports = { assess, replaces, classifyAnswer, labelRisk };

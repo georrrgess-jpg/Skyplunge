@@ -253,6 +253,13 @@ test('every plain way of saying stop stops him there and then', () => {
   for (const s of ['can you stop the music', 'will you stop the timer', 'I said no', 'I said open Chrome', 'can you cancel my subscription', 'you should cancel the meeting', 'stop the hotel job', 'you can']) assert.ok(!isStop(s), s);
 });
 
+test('a yes or a no before a risky step is heard however it is said, and nothing else is one', () => {
+  const { classifyAnswer } = require('../src/main/risk'), all = (a, list) => assert.deepEqual(list.filter((s) => classifyAnswer(s) !== a), []);
+  all('yes', ['Go on then.', 'Yeah, go on then', 'That’s fine', 'Looks good to me', 'all good', 'Just do it', 'Alright', 'sure thing', 'Yes, delete it', 'yes you can', 'By all means', 'I’m sure']);
+  all('no', ['Leave it', 'Later', 'maybe later', 'negative', 'That’s not right', 'not yet']);
+  all('other', ['delete it', 'right', 'what will you send', 'read it to me first', 'That looks good but change the date', 'yes send it to Dana', 'go on Amazon', 'maybe', 'that is good news', 'you can', 'all of it is wrong']);
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;
