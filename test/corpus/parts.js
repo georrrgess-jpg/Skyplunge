@@ -20,6 +20,8 @@ exports.SAID = {
     '[after: remind me to call Sam at 3] delete the last reminder', '[after: set an alarm for 7] move the alarm to 8', '[after: remind me to call Sam at 3] undo that reminder',
     '[after: remind me to call Sam at 3] make it 4', 'put the meeting on my task list', 'show me my timers',
     'when is my alarm',
+    '[after: set a timer for ten minutes] never mind the timer', '[after: remind me to call Sam at 3] never mind that reminder', 'never mind the timer', 'is the timer still running',
+    'I need you to remind me about the dentist at 3', 'add milk to my list and show me my tasks',
   ],
   'tasks|agent': [
     '[selected] remind me to read this tonight', '[files] remind me to send these tomorrow', 'delete the reminder about the bins',
@@ -30,6 +32,8 @@ exports.SAID = {
     '[after: set a timer for ten minutes] make it 15', '[after: set a timer for ten minutes] pause', '[after: set a timer for ten minutes] add 5 minutes',
     '[after: set a timer for ten minutes] how much is left', '[after: set a timer for ten minutes] how long have I got left',
     'put 5 minutes on the clock',
+    'um so I was wondering could you set a timer for like ten minutes', 'set a timer for ten no wait fifteen minutes', 'quiz me on biology and set a timer for 20 minutes',
+    'never mind, set a timer for 5 minutes', 'I just need a timer for 5 minutes',
   ],
   'tasks|sense|widgets|quick': [
     '[after: set a timer for ten minutes] cancel it',
@@ -42,6 +46,7 @@ exports.SAID = {
     '[after: make a packing list with socks and a charger] change the font to handwriting', '[after: make a packing list with socks and a charger] bigger',
     '[after: make a packing list with socks and a charger] make it blue', '[after: make a packing list with socks and a charger] undo that', '[after: start a stopwatch] lap',
     '[after: Start a meeting for 30 minutes] Wrap up the meeting', '[busy] flip a coin', '[busy] make a shopping list with milk and eggs', 'close all my widgets', 'show my widgets',
+    'yeah can you add eggs to my shopping list',
   ],
   'sense|widgets': [
     'pomodoro with 50 minutes work and 10 minutes break', 'interval timer 30 seconds on 10 seconds off', 'start a stopwatch', 'countdown to June 5', 'pick one: pizza, sushi or tacos',
@@ -53,6 +58,7 @@ exports.SAID = {
     '[quiz] thanks', 'how much is 20 percent of 60',
     '[quiz] ok thanks',
     '[busy] whats 15 percent of 80', '[after: what\'s 12 times 12] and times 3', '[after: whats the weather like] and tomorrow', '[asked] whats the weather like',
+    'don\'t set a timer', 'don\'t open Spotify',
   ],
   'widgets|agent': [
     'um make a list with milk, eggs and uh bread',
@@ -68,6 +74,7 @@ exports.SAID = {
     'am I free tomorrow at 3', 'do I have time for a walk',
     'show me my calendar for tomorrow', 'show me my calendar', '[after: what\'s on my calendar today] and tomorrow',
     'find the email from Dana about the budget',
+    'okay so what\'s on my calendar tomorrow',
   ],
   'connections|agent': [
     'move the dentist to Friday', 'put lunch with Dana on my calendar for Friday at 12', 'cancel my standup', 'add a dentist appointment on Tuesday at 10',
@@ -93,6 +100,7 @@ exports.SAID = {
     'maximize this window', 'pause the video', 'close the ad',
     'show me the time',
     '[after: mute] unmute it', '[after: play some jazz] louder', '[quiz] open notepad', '[quiz] turn the volume up', 'turn off the music',
+    'hey can you uh open my downloads folder real quick', 'could you maybe turn the volume down a little',
   ],
   dictation: [
     'type hello world', 'type what I say', 'take dictation', 'start dictation', 'write down what I say', 'um type what I\'m saying',
@@ -107,6 +115,7 @@ exports.SAID = {
     'what\'s using all my memory',
     'wifi off',
     '[after: mute the microphone] unmute it', '[after: turn on dark mode] turn it off again', '[after: night light on] turn it off',
+    'turn off the lights I mean the screen',
   ],
   'here|agent': [
     'turn on airplane mode', 'how much battery do I have left', 'open Chrome and find me a flight',
@@ -130,6 +139,7 @@ exports.SAID = {
     '[after: turn on the lights] turn it off', 'undo that reminder', '[after: find the invoice from March] send it to Ana', 'why did you delete my file', 'why is the volume so low',
     '[approval] whats in the letter', '[approval] yes but change the date',
     'find me a recipe for shepherd\'s pie', 'give me five minutes', 'teach me French', 'find my phone',
+    'I already set a timer', 'I\'ve already made a list', 'maybe I\'ll quiz myself later', 'she wants me to undo it',
   ],
   desk: [
     'open YouTube on my main monitor', 'open Spotify where my cursor is', 'put Chrome on the left screen', 'identify my monitors', 'Call this monitor the gaming one',
@@ -429,6 +439,7 @@ exports.SAID = {
     '[busy] and when you\'re done, write to Ana', '[busy] after that, open Spotify', '[busy] also open Chrome', '[busy] when you\'re done tidy my downloads',
     '[busy] once you\'re done, shut down the PC',
     '[busy] then compress the PDF', '[busy] after that quiz me on my notes', '[busy] when you\'re done zip the folder',
+    '[busy] and then zip the folder',
   ],
   approval: [
     '[approval] yes', '[approval] no', '[approval] yeah go ahead', '[approval] nope', '[approval] stop', '[approval] do it', '[approval] sure', '[approval] no wait',
