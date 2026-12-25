@@ -127,7 +127,8 @@ function readNumber(text) {
   if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 14 || /^(?:[-–—/:x×]|(?:to|of|in|out of)\b)\s*\d/i.test(m[6])) return null; // "7-9" and "2 of 5" are not one number
   let digits = m[4].replace(/['\u2009\u00a0]/g, '').replace(/[.,]$/, '');
   if (/,\d{3}(?:\D|$)/.test(digits) || /,.*,|,.*\./.test(digits)) digits = digits.replace(/,/g, '');
-  else if (/\..*\.|\..*,/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
+  // "9.200 €" is nine thousand: who writes the sign behind the number writes the dot between the thousands.
+  else if (/\..*\.|\..*,/.test(digits) || (/^[1-9]\d{0,2}\.\d{3}$/.test(digits) && !m[5] && /^(?:€|eur(?:os?)?\b|chf\b|kr\b|sek\b|nok\b|dkk\b|zł|pln\b|₺|r\$)/i.test(m[6]))) digits = digits.replace(/\./g, '').replace(',', '.');
   else digits = digits.replace(',', '.');
   const n = Number(digits);
   if (!Number.isFinite(n)) return null;

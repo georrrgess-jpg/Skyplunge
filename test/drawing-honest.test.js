@@ -177,3 +177,13 @@ test('long names over two circles, and names in a crowded field of points, keep 
   }
   assert.ok(met <= 4, `${met} of 400`);
 });
+
+test('the dot between the thousands is no decimal point, and series can be named as over a table', () => {
+  const { readNumber } = require('../src/main/drawing/text');
+  const value = (s) => readNumber(s)?.value;
+  assert.deepEqual(['9.200 €', '12.500 EUR', '3.250 kr', '1.299,50 €', '1.234.567 €'].map(value), [9200, 12500, 3250, 1299.5, 1234567]);
+  assert.deepEqual(['€1.289', '1.289', '0.125 €', '9.20 €', '1.5 €'].map(value), [1.289, 1.289, 0.125, 9.2, 1.5]); // fuel by the litre stays what it is
+  const { svg, problems } = render('stacked Sales by region', [': North, South', '2023: 5, 7', '2024: 6, 9']);
+  assert.deepEqual(problems, []); // it once sent Bob back to write it all again
+  assert.ok(/>North</.test(svg) && /<text[^>]*>South</.test(svg) && !/Series 1/.test(svg));
+});

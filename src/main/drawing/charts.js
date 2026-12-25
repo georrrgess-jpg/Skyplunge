@@ -24,6 +24,9 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   const samples = [], rows = [];
   let series = list(about.series || about.legend || '').map((s) => item(s)), group = null, odd = 0;
   let across = list(about.x || about.labels || about.categories || '');
+  // ": North, South" above the rows, as over a table, are the names of the series.
+  const over = !series.length && !pairs && raw.length > 1 && /^:\s*(\D+)$/.exec(raw[0].text);
+  if (over && list(over[1]).length > 1) (series = list(over[1]).map((s) => item(s))), (raw = raw.slice(1));
   // "Day: 0, 7, 14" over "Doses: 5, 40, 25" are the places along the axis.
   const axis = !series.length && !across.length && !pairs && !one && raw.length > 1 && /^(?:days?|years?|months?|weeks?|dates?|hours?|minutes?|seconds?|time|age|quarters?)\b[^:]{0,20}:\s*(\S.*)$/i.exec(raw[0].text);
   if (axis && list(axis[1]).length > 2 && raw.slice(1).every(({ text }) => list(pair(text)[1] || '').length === list(axis[1]).length)) (across = list(axis[1])), (raw = raw.slice(1));
