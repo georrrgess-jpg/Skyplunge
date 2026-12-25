@@ -103,6 +103,16 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     await say('Move Notepad to the top right corner', () => fills(pad, 'topright'));
     const moves = [], frames = mover.frames.bind(mover), seen = () => mover.windows().map((w) => `${w.exe}${w.minimized ? ' (away)' : ` ${at(input.frame(w.id))}`}`).join(', ');
     moves.push(`before: ${seen()}`);
+    const hands = require('../src/main/input/win32'), began = Date.now(), name = (id) => (String(id) === String(pad.id) ? 'notepad' : String(id) === String(web.id) ? 'chrome' : id);
+    for (const k of ['setFrame', 'setState', 'raise', 'focusWindow', 'unfold']) {
+      const was = hands[k];
+      hands[k] = (id, ...a) => {
+        if (Date.now() - began < 4000) moves.push(`${Date.now() - began} ms ${k} ${name(id)} ${k === 'setFrame' ? `${at(a[0])} by ${/at (?:async )?(\S+)/.exec(new Error().stack.split('\n')[2])?.[1]}` : ''}`);
+        return was(id, ...a);
+      };
+    }
+    let last = '';
+    const watch = setInterval(() => (at(frame(pad)) !== last && moves.push(`${Date.now() - began} ms notepad is at ${(last = at(frame(pad)))}`), Date.now() - began > 4000 && clearInterval(watch)), 20);
     mover.frames = async (jobs) => {
       moves.push(`wanted: ${jobs.map((j) => `${j.name} ${at(j.goal)}`).join(', ')}`);
       const done = await frames(jobs);

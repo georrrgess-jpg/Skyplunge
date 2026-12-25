@@ -100,6 +100,21 @@ test('takes dictation until told to stop: sentences run on, and what is wrong is
   assert.equal(b.requests.length + b.asides.length, 0, 'no model was asked');
 });
 
+test('the full stop also comes after a word was put right, and a cursor that has gone unnoticed erases nothing', async (t) => {
+  const b = desk(t);
+  await b.talk.start();
+  await b.said('Take dictation.', 'Dear Anna, comma, new line.', 'Tom took two pieces.', 'Change Tom to Peter.');
+  assert.equal(b.doc.text, 'Dear Anna,\nPeter took two pieces');
+  await sleep(110);
+  assert.equal(b.doc.text, 'Dear Anna,\nPeter took two pieces.');
+  // They tap Home so quickly that nobody sees the key go down.
+  b.doc.from = b.doc.to = 'Dear Anna,\n'.length;
+  b.say('Scratch that.');
+  await b.part.scribe.busy;
+  assert.equal(b.doc.text, 'Dear Anna,\nPeter took two pieces.');
+  assert.match(b.captions.at(-1), /cursor has moved/);
+});
+
 test('a short breath in the middle of a sentence is no full stop, a longer one is', async (t) => {
   const b = desk(t), { talk } = b;
   await talk.start();

@@ -15,6 +15,7 @@ const BREATH_MS = 380; // a shorter pause is none between two sentences
 const LONG = 4; // words that make a sentence. A name or a title gets no full stop
 const MOST_BACK = 600; // letters he takes back one by one
 const KEPT = 40; // pieces
+const LOOKS = 3; // times he asks again before he believes that the cursor is elsewhere
 const GOES_ON = /^(?:and|or|but|so|then|to|of|in|on|at|for|from|with|without|by|into|about|because|that|which|who|than|also|until|while|as well|too)\b/i;
 const PLAIN = /\b(?:search|name|e-?mail|address|phone|url|user|city|town|zip|post ?code|subject|title|to|cc|bcc|find)\b/i; // boxes that hold no sentences
 const DOCS = new Set(['word', 'gdocs', 'notepad', 'notepadpp', 'onenote', 'notion', 'lowriter', 'outlook', 'gslides', 'powerpoint', 'excel', 'gsheets', 'excelweb', 'localc', 'vscode', 'terminal']); // Windows is told little of what goes on in some of these
@@ -22,6 +23,11 @@ const LISTS = new Set(['word', 'gdocs', 'notion', 'onenote', 'outlook', 'lowrite
 const STYLE = { bold: 'b', italic: 'i', underline: 'u' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Whether a text ends the way the other one does, give or take a word that was put right. */
+const alike = (there, mine) => {
+  const last = (t) => (t.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}']+/gu) || []).slice(-5).reverse(), a = last(there), b = last(mine), n = Math.min(a.length, b.length);
+  return !b.length || (n > 0 && a.slice(0, n).filter((w, i) => w === b[i] || (i === n - 1 && b[i].endsWith(w))).length * 2 >= n && n * 2 >= Math.min(5, b.length));
+};
 const letters = (t) => Array.from(new Intl.Segmenter().segment(t)).length;
 const words = (t) => (t.match(/[\p{L}\p{N}'’@.-]+/gu) || []).length;
 
@@ -91,7 +97,12 @@ class Scribe extends EventEmitter {
     if (h.aside || h.order === 'stop') return { aside: h.aside, stop: h.order === 'stop' };
     if (!h.order && !h.text) return { done: Promise.resolve() }; // "um"
     clearTimeout(this.timer);
-    return { done: this.turn(() => this.on_ && (h.order ? this.order(h) : this.write(h))) };
+    const work = async () => {
+      if (!this.on_) return;
+      await (h.order ? this.order(h) : this.write(h));
+      if (h.order && this.owes) this.later(this.stopMs); // also after a word was put right
+    };
+    return { done: this.turn(work) };
   }
 
   /** What it takes to go on from what stands there: a space, a capital, the full stop that was left open. */
@@ -110,10 +121,13 @@ class Scribe extends EventEmitter {
   }
 
   async write(h) {
-    if (h.maybe && !this.moved && this.tail.toLowerCase().includes(h.maybe.from.toLowerCase())) return this.change(h.maybe.from, h.maybe.to);
+    if (h.maybe && !this.moved && this.tail.toLowerCase().includes(h.maybe.from.toLowerCase())) {
+      await this.change(h.maybe.from, h.maybe.to);
+      return void (this.owes && this.later(this.stopMs));
+    }
     const why = await this.where();
     if (why) return void this.waits(h, why);
-    if (this.moved) await this.whereabouts();
+    await this.whereabouts();
     const { stop, t } = this.joined(h);
     await this.put(stop, { glue: true });
     await this.put(t);
@@ -138,7 +152,16 @@ class Scribe extends EventEmitter {
 
   /** Whether the cursor still stands right behind what he wrote, for certain. */
   async unmoved() {
-    if (this.moved && this.tail && (await this.uia.before?.(this.tail.slice(-60)).catch(() => null)) === true) this.moved = false;
+    if (!this.tail) return !this.moved;
+    if (this.moved && (await this.uia.before?.(this.tail.slice(-60)).catch(() => null)) === true) this.moved = false;
+    // A key that was only tapped is not always noticed, so the program is asked what stands before the cursor. It may
+    // be a moment behind, and it may have put a word right by itself.
+    for (let i = 0; !this.moved; i++) {
+      const there = (await this.uia.behind?.(60)?.catch(() => null))?.text;
+      if (typeof there !== 'string' || alike(there, this.tail)) break;
+      if (i === LOOKS) this.moved = true;
+      else await sleep(120);
+    }
     return !this.moved;
   }
 

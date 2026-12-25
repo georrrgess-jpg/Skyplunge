@@ -23,7 +23,7 @@ module.exports = async ({ app, parts, settings, input, uia, socket, talk, wake, 
   let asked = 0;
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
-  socket.create = async () => (asked++, { id: 'r', usage: {}, output: [] });
+  socket.create = async (body) => ((asked += body.prompt_cache_options?.prewarm ? 0 : 1), { id: 'r', usage: {}, output: [] });
   talk.on('caption', (c) => c.text && captions.push(c.text));
   let pad;
   try {
