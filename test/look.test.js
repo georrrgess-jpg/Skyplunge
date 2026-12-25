@@ -48,6 +48,17 @@ test('the glow behind a page head stays clear of its words in a narrow window', 
   assert.ok(Number(/\.page-head\.sky-line::before \{ width: (\d+)px/.exec(narrow)?.[1]) <= 300);
 });
 
+test('the one thing a page is there for has the warm button, on every page alike', () => {
+  const lead = { crew: 'Get it done', rules: 'Make a rule', tutorials: 'Start filming', memory: 'Remember', learned: 'Teach', web: 'Look it up', spaces: 'Save what is open', skills: 'Teach me something', rewind: 'Switch it on' };
+  for (const [page, word] of Object.entries(lead)) assert.match(read(`home/${page}.js`), new RegExp(`button\\([^\\n]*'${word}'[^\\n]*'flow'\\)`), page);
+});
+
+test('a row of Rewind keeps its words beside the sign in a narrow window', () => {
+  const css = read('home/rewind.css'), narrow = css.slice(css.indexOf('max-width: 680px'));
+  // Three columns and four things: without a place of its own the title falls under the sign, 38 pixels wide.
+  for (const what of ['.mark', '.grow', '.acts']) assert.match(narrow, new RegExp(`\\.rw:not\\(\\.first\\) > \\${what} \\{ grid-area: `));
+});
+
 test('every page speaks as Bob himself, and wears only what the kit has', () => {
   for (const page of PAGES) {
     for (const text of said(`home/${page}.js`)) assert.doesNotMatch(text, /(?:^|[\s“])(?:he|his|him|himself|Bob (?:uses|asks|reads|can|is|has|had|keeps|knows|will|starts|does|picked|forgets))\b/i, `${page}: ${text}`);
@@ -72,4 +83,10 @@ test('signs without words have a name, also in a narrow window', () => {
 test('the sign that he is watching follows dark and light', () => {
   assert.match(read('teach.js'), /applyTheme\(s\.accent, s\.look\)/);
   assert.doesNotMatch(read('teach.css'), /rgba\(255, 255, 255|, white\)/, 'white on white cannot be seen');
+});
+
+test('Bob stands on the start page as large as he always has', () => {
+  const css = read('home.css');
+  assert.match(css, /^\.hero \{[^}]*grid-template-columns: 200px /m);
+  assert.doesNotMatch(/^\.hero canvas \{[^}]*\}/m.exec(css)[0], /zoom|scale/); // only a small window makes him smaller
 });

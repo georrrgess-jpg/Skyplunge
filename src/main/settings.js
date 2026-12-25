@@ -24,6 +24,7 @@ const DEFAULTS = {
   talkLimit: 1, // dollars a day for that
   readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown
   accent: '#FFB020',
+  barAt: 0.5, // where the bar stands along the top edge: 0 left, 1 right; see bar-place.js
   look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
   monitors: { main: null, names: [] }, // which one is theirs to work on, and what they call them; see desk/monitors.js
   inkSize: 21, // text that Bob writes on the screen, in pixels
@@ -52,6 +53,7 @@ const DEFAULTS = {
   wakeSound: false, // a quiet sound once he has heard his name
   keepUndo: 7, // days that copies for undoing are kept
   launchAtLogin: false,
+  updates: true, // he asks GitHub once a day whether there is a newer Bob, see parts/updates.js
   onboarded: false,
   habits: {}, // what he has found out about how he is used, to save money: numbers only, see habits.js
   format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen

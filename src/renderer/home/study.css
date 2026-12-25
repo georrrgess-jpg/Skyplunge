@@ -7,7 +7,7 @@
 .st-in-foot > span svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--area); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .st-today, .st-over, .st-making { display: flex; align-items: center; gap: 24px; margin-bottom: 28px; padding: 20px 24px; border-radius: 20px; background: var(--wash), var(--tile); box-shadow: var(--tile-light); }
-.st-today strong { display: block; font-size: 30px; font-weight: 680; line-height: 36px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.st-today strong { display: block; font-size: 30px; font-weight: 680; line-height: 36px; letter-spacing: -0.03em; white-space: nowrap; }
 .st-today .grow, .st-over .grow, .st-making .grow, .st-last .grow { flex: 1; min-width: 0; }
 .st-today p, .st-over p { font-size: 15px; line-height: 20px; color: var(--dust); text-wrap: pretty; }
 .st-days { display: grid; gap: 8px; justify-items: end; font-size: 13px; color: var(--dust); }
@@ -22,6 +22,7 @@
 @keyframes st-beat { to { opacity: 0.25; } }
 .st-weak { margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--coral); }
 
+.st-more { display: flex; justify-content: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .st-back { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 13px; color: var(--dust); }
 .st-back > span { flex: 1; }
 .st-topics { padding: 12px 0; }
@@ -69,7 +70,9 @@
 .st-last q { display: block; margin-top: 4px; line-height: 20px; color: var(--cream); }
 
 @media (max-width: 720px) {
-  .st-today { flex-wrap: wrap; }
+  .st-today, .st-over { flex-wrap: wrap; }
+  .st-over .grow { flex: 1 0 100%; }
+  .st-today .grow { flex: 1 0 auto; }
   .st-days { justify-items: start; }
   .st-card { padding: 20px; }
   .st-card h2 { font-size: 22px; line-height: 28px; }

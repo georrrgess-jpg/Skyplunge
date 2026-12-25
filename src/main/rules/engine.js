@@ -7,10 +7,11 @@ const { inside, look } = require('../undo/pick');
 const { KINDS, sentence, needs, templates, and } = require('./rule');
 const { given, whole, fieldsIn, HERE } = require('./fields');
 const { COMING, print } = require('./watch');
+const { HELD } = require('../undo/hands');
 
 const SHOWN = 3, LOOKED = 40; // files in a test run, and how many are looked at for them
 const HOUR = 3600e3, MOST = 40; // runs of one rule in an hour, after which something must be wrong
-const AGAIN_MS = 45e3; // until a sheet that is open is tried again
+const AGAIN_MS = 45e3, TRIES = 40; // until what is open elsewhere is tried again, and how often for a file
 const OPEN = new Set(['held', 'waiting', 'asking', 'going']);
 
 /** Events: 'changed', 'did'(rule, run), 'asks'(rule, run, text) */
@@ -100,7 +101,7 @@ class Rules extends EventEmitter {
       this.store.set(id, { on: true, flood: false, why: '', since: this.now(), first: !proven && !test.examples.some((x) => !x.problem) });
       if (!flooded) await this.watch.begin(rule);
       for (const run of held) this.queue(() => this.take(rule, run));
-    } else this.store.set(id, { on: false, flood: false, why: '' });
+    } else this.store.set(id, { on: false, flood: false, away: false, why: '' });
     return rule;
   }
 
@@ -116,7 +117,7 @@ class Rules extends EventEmitter {
     if (!was) throw new Error('That rule is no longer there.');
     const next = { ...was, ...patch };
     await this.check(next);
-    this.store.set(id, { ...patch, on: false, flood: false, why: '' });
+    this.store.set(id, { ...patch, on: false, flood: false, away: false, why: '' });
     await this.test(id);
   }
 
@@ -146,6 +147,15 @@ class Rules extends EventEmitter {
       }
     });
   }
+  /** The folder that it watches was moved or deleted. It stays on, for a drive may come back. */
+  gone(rule) {
+    const name = rule.trigger.dir;
+    this.store.set(rule.id, { away: true, why: `I can’t find the folder ${name}. If you moved it, give me the new one under Edit` });
+    this.tell(`Your rule “${rule.name}” watches ${name}, but that folder is not there any more.`);
+  }
+  back(rule) {
+    this.store.set(rule.id, { away: false, why: '' });
+  }
   mailed(rule, mail) {
     return this.queue(async () => {
       const got = await this.reading.mail(rule, mail).catch((e) => ({ fits: true, why: e.message }));
@@ -157,7 +167,7 @@ class Rules extends EventEmitter {
   }
 
   async take(rule, run) {
-    const lately = this.store.runs.filter((r) => r.rule === rule.id && r !== run && r.began > Math.max(this.now() - HOUR, rule.since || 0));
+    const lately = this.store.runs.filter((r) => r.rule === rule.id && r !== run && r.began <= this.now() && r.began > Math.max(this.now() - HOUR, rule.since || 0)); // the clock may have been set back
     if (!rule.on) return this.end(run, 'held');
     if (lately.length >= this.most) {
       this.end(run, 'held');
@@ -203,8 +213,10 @@ class Rules extends EventEmitter {
       await this.work.go(run);
     } catch (e) {
       await this.noted(run);
-      if (!e.held) return this.fail(rule, run, e.message);
-      if (!run.told) this.tell(`${e.message.replace(/^\p{Ll}/u, (x) => x.toUpperCase())}. I’ll add the row for “${rule.name}” as soon as it is closed.`);
+      // Still open in the program that made it: most files are free again after a while.
+      const busy = !e.held && HELD.has(e.code) && (run.tries = (run.tries || 0) + 1) <= TRIES;
+      if (!e.held && !busy) return this.fail(rule, run, e.message);
+      if (!run.told) this.tell(`${e.message.replace(/^\p{Ll}/u, (x) => x.toUpperCase())}. I’ll ${busy ? `go on with “${rule.name}”` : `add the row for “${rule.name}”`} as soon as it is ${busy ? 'free' : 'closed'}.`);
       Object.assign(run, { told: true, why: e.message });
       this.end(run, 'waiting');
       setTimeout(() => run.state === 'waiting' && this.queue(() => run.state === 'waiting' && this.carry(rule, run)), this.again).unref?.();

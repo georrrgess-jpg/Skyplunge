@@ -38,7 +38,7 @@ export const empty = (title, text, { mark, act } = {}) => h('div', { class: 'emp
 export const labelled = (label, box, help) => h('label', { class: 'labelled' }, h('span', {}, label), box, help && h('small', {}, help));
 /** Steps close together. @param list [[text or element]] */
 export const steps = (list) => h('ol', { class: 'steps-in' }, ...list.map((x) => h('li', {}, x)));
-/** fn(on) is called with the new state; when it fails, the switch goes back. */
+/** fn(on) is called with the new state; when it fails, the switch goes back and says why. */
 export function toggle(on, label, fn) {
   const el = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label });
   el.addEventListener('click', async () => {
@@ -46,8 +46,9 @@ export function toggle(on, label, fn) {
     el.setAttribute('aria-checked', String(next));
     try {
       await fn(next);
-    } catch {
+    } catch (e) {
       el.setAttribute('aria-checked', String(!next));
+      if (e?.message) toast(e.message); // none when it has been said already
     }
   });
   return el;
@@ -55,8 +56,15 @@ export function toggle(on, label, fn) {
 
 /** The keys of a shortcut, such as "Control+Shift+Space" */
 export const keys = (combo) => h('span', { class: 'combo' }, ...String(combo || '').replace('Control', 'Ctrl').split('+').flatMap((k, i) => [i ? ' ' : null, h('kbd', {}, k)]));
-/** A sentence that Bob does when it is clicked. @param mark an icon */
-export const say = (mark, text, onclick) => h('button', { class: 'say', onclick }, mark, h('span', {}, text), icon('M9.5 6l6 6-6 6'));
+/** A sentence that Bob does when it is clicked. @param mark an icon  @param why a word on why it is offered, or what comes of it */
+export const say = (mark, text, onclick, why = '') => h('button', { class: 'say', onclick }, mark, h('span', {}, text, why && h('small', {}, why)), icon('M9.5 6l6 6-6 6'));
+/** How far something has come, from 0 to 1. */
+export function meter(label, part = 0) {
+  const fill = h('i', {}), el = h('div', { class: 'fill', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill);
+  el.set = (n) => (el.setAttribute('aria-valuenow', String(Math.round(n * 100))), (fill.style.scale = `${Math.max(0.02, n)} 1`));
+  el.set(part);
+  return el;
+}
 /** One of a few. @param choices [[value, text]] */
 export function seg(label, choices, value, fn) {
   const box = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
@@ -99,11 +107,49 @@ export const bars = (list) => list.map((x) => {
   return h('div', {}, h('span', {}, x.name), h('span', { class: 'share', 'aria-hidden': 'true' }, bar), h('b', {}, x.text));
 });
 
+/** Something that cannot be taken back takes a second press. The first asks, in the words below the title where there are any,
+ *  and Escape, another press or a few seconds of waiting leave everything as it is.
+ *  @param text on the button  @param ask what will be lost  @param yes what the second button says */
+export function sure(text, ask, yes, fn, { kind = 'danger', no = 'Keep it' } = {}) {
+  const box = h('span', { class: 'sure' });
+  let timer = null, sub = null, was = [];
+  const rest = (focus) => {
+    clearTimeout(timer);
+    sub?.replaceChildren(...was);
+    sub = null;
+    const b = button(text, asks, kind);
+    box.replaceChildren(b);
+    if (focus) b.focus();
+  };
+  function asks() {
+    sub = box.closest('.row')?.querySelector('.sub') || null;
+    was = sub ? [...sub.childNodes] : [];
+    sub?.replaceChildren(ask);
+    const go = button(yes, async () => (rest(), await fn()), 'danger'), stay = button(no, () => rest(true));
+    box.replaceChildren(...(sub ? [] : [h('small', {}, ask)]), go, stay); // where the first button was stands the harmless one, for whoever pressed twice
+    stay.focus();
+    timer = setTimeout(() => (box.contains(document.activeElement) ? rest(true) : rest()), 8000);
+  }
+  box.addEventListener('keydown', (e) => e.key === 'Escape' && box.children.length > 1 && (e.stopPropagation(), rest(true)));
+  rest();
+  return box;
+}
+
+const DAY = 864e5, clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** When something was, in the words that every page uses: "Just now", "12 min ago", "9:14 AM", "Yesterday, 9:14 AM", "3 Dec" */
+export function ago(at, now = Date.now()) {
+  const min = Math.round((now - at) / 60e3), day = new Date(now).setHours(0, 0, 0, 0);
+  if (min < 1) return 'Just now';
+  if (min < 60) return `${min} min ago`;
+  return at >= day ? clock(at) : at >= day - DAY ? `Yesterday, ${clock(at)}` : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
 let hiding;
-export function toast(text) {
-  const el = document.getElementById('toast');
-  el.textContent = text;
+/** A word at the lower edge, for as long as it takes to read. @param act [text, fn] one thing to do about it */
+export function toast(text, act) {
+  const el = document.getElementById('toast'), away = () => (el.hidden = true);
+  el.replaceChildren(h('span', {}, String(text ?? '')), act ? h('button', { onclick: () => (away(), act[1]()) }, act[0]) : '');
   el.hidden = false;
   clearTimeout(hiding);
-  hiding = setTimeout(() => (el.hidden = true), 3200);
+  hiding = setTimeout(away, Math.min(12000, Math.max(3200, 1400 + String(text ?? '').length * 55)) + (act ? 3000 : 0));
 }

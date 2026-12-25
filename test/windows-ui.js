@@ -74,7 +74,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     await sleep(1500);
     const turns = await own(`(async () => {
       const got = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
-      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button')) {
+      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button, #pins button')) {
         const from = performance.now();
         let last = from, worst = 0, swapped = 0;
         b.click();
@@ -122,11 +122,11 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
 
     // --- an example that is clicked is done ---
     home.open('start');
-    await until(() => own("document.querySelectorAll('.say').length > 3"));
+    await until(() => own("document.querySelectorAll('.say').length > 2"));
     const asked = [];
     agent.on('begin', ({ text }) => asked.push(text));
     script.push('done That is done\n');
-    await own("[...document.querySelectorAll('.say')].find((b) => /my screen/.test(b.textContent)).click()");
+    await own("(() => { for (let i = 0; i < 8; i++) { const all = [...document.querySelectorAll('button')], b = all.find((x) => x.matches('.say') && /my screen/.test(x.textContent)); if (b) return b.click(); all.find((x) => x.textContent === 'Other ideas').click(); } })()"); // three at a time, others with a press
     check('an example starts when it is clicked', await until(() => asked.some((t) => /screen/i.test(t)), 9000), asked.join());
     check('and the window steps aside', await until(() => home.window().isMinimized()));
     await until(() => !agent.running);
@@ -151,6 +151,15 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     check('a question shows its risk and names what its yes does', await until(async () => (await bar("document.getElementById('approval').dataset.risk + document.getElementById('yes').textContent")) === 'lostYes, delete', 9000), await bar("document.getElementById('question').textContent + ' ' + document.getElementById('yes').textContent"));
     await sleep(400);
     await photo(windows().island, 'question');
+    const at = () => bar("document.activeElement.id");
+    setTyping(true);
+    await until(async () => (await at()) === 'text');
+    await sleep(1100);
+    const ways = [];
+    for (const key of ['Left', 'Right', 'Escape']) ways.push((await press(key), await at()));
+    check('the arrows go to the two answers and Esc comes back, answering nothing', ways.join() === 'yes,no,text' && !!agent.approval, ways.join());
+    await photo(windows().island, 'question-keys');
+    setTyping(false);
     agent.answer(false);
     await until(() => !agent.running, 6000);
 
@@ -164,6 +173,24 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     await bar("document.querySelector('#acts button')?.click()");
     check('and the button opens it', await until(() => opened.length === 1 && fs.existsSync(opened[0])), opened.join());
     shell.openPath = open;
+
+    // --- what is new on the bar: a title, a card that stays, a place of its own ---
+    check('the answer stands under what was asked', (await bar("document.getElementById('line').textContent")) === 'Take a screenshot', await bar("document.getElementById('line').textContent"));
+    const { BrowserWindow, screen } = require('electron'), before = new Set(BrowserWindow.getAllWindows());
+    parts.text.keep({ title: 'Where is my meeting', text: 'In room 204, at 3 PM.' });
+    const card = () => BrowserWindow.getAllWindows().find((w) => !before.has(w) && !w.isDestroyed());
+    const up = await until(async () => card()?.isVisible() && /room 204/.test(await js(card(), "document.getElementById('body').textContent")));
+    const area = screen.getDisplayMatching(windows().island.getBounds()).workArea, b = card()?.getBounds();
+    check('an answer that is kept stands in the corner', up && b.x > area.x + area.width / 2 && b.x + b.width <= area.x + area.width + 40 && b.y < area.y + 80, JSON.stringify(b));
+    if (up) await photo(card(), 'kept');
+    if (up) await js(card(), "document.getElementById('close').click()");
+    check('and is gone when it is closed', await until(() => !card()));
+    const { bounds } = screen.getDisplayMatching(windows().island.getBounds()), wide = windows().island.getBounds().width;
+    const stands = (x) => until(() => Math.abs(windows().island.getBounds().x - x) <= 2 && windows().island.getBounds().width === wide);
+    talk.submit('move your bar to the left');
+    check('the bar goes to the left when it is told to', await stands(bounds.x), JSON.stringify(windows().island.getBounds()));
+    talk.submit('put your bar back in the middle');
+    check('and back, as large as it was', await stands(Math.round(bounds.x + (bounds.width - wide) / 2)), JSON.stringify(windows().island.getBounds()));
   } catch (e) {
     check('no errors on the way', false, e.stack);
   }

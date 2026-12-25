@@ -118,3 +118,55 @@ export const behind = (jobs) => jobs.filter((j) => j.state === 'waiting' || j.st
 
 /** "Drawing a cat" is drawing, whatever the state is called. */
 export const isDrawing = (state, detail) => state === 'drawing' || (state === 'acting' && /^(?:drawing|sketching|painting)\b/i.test(detail || ''));
+
+const SHORT = /^(?:yes|yeah|yep|no|nope|ok|okay|sure|stop|cancel|never ?mind|go on|go ahead|continue|do it|please|thanks?(?: you)?|that one|the (?:first|second|third|last) one)\b/i;
+/**
+ * What somebody asked, as the title over what comes of it: "Fill in my worksheet".
+ * @returns '' for what is only an answer or an order to go on, as that says nothing about the matter
+ */
+export function titleOf(asked = '') {
+  const said = String(asked).replace(/\s+/g, ' ').trim().replace(/^(?:hey |ok |okay )?bob\b[,.!]?\s*/i, ''), polite = /^(?:please )?(?:can|could|would|will) you (?:please |just )?(?=\w)/i;
+  const words = said.replace(polite, '').replace(/^please (?=\w)/i, '').replace(polite.test(said) ? /[.?\s]+$/ : /[.\s]+$/, '');
+  if (words.length < 3 || (SHORT.test(words) && words.split(' ').length < 5)) return '';
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/** Over the title of an answer: "Done in 0:42 · 3¢" for work, nothing for what took no time, and no "done" for what was not. */
+export function endText({ ms = 0, usd = 0, steps = 0, words = '' } = {}) {
+  if (ms < 5000) return '';
+  const how = /^(?:Stopped|Okay, (?:stopping|I won’t))/.test(words) ? 'Stopped after' : /^(?:Sorry|I (?:couldn’t|can’t|could not|cannot|didn’t))\b/.test(words) ? 'After' : 'Done in';
+  return [`${how} ${clockText(ms)}`, steps > 2 && `${steps} steps`, priceText(usd)].filter(Boolean).join(' · ');
+}
+
+const LONG_QUOTE = 56;
+/**
+ * A question with a long path or text in it: the question stays short, and what it is about stands below in full.
+ * @returns { ask, about } `about` is '' when the question is short enough as it is. Nothing is ever left out of the two.
+ */
+export function splitQuestion(question) {
+  const about = [];
+  const ask = question.replace(/“([^”]+)”/g, (all, inside) => {
+    const parts = inside.split(/[\\/]/).filter(Boolean), isPath = parts.length > 2 && /^(?:[a-z]:|\\\\|~|\/|https?:)/i.test(inside);
+    if (isPath ? inside.length <= 28 : inside.length <= LONG_QUOTE) return all;
+    about.push(inside);
+    return isPath ? `“${/^https?:/i.test(inside) ? parts[1] : parts.at(-1)}”` : `“${inside.slice(0, 38).replace(/\s+\S*$/, '')}…”`;
+  });
+  return { ask, about: about.join('\n') };
+}
+
+/** The line over his list of jobs: "4 under way, 1 done" */
+export function jobsText(jobs) {
+  const n = (...states) => jobs.filter((j) => states.includes(j.state)).length;
+  const on = n('running', 'background'), next = jobs.filter((j) => !['running', 'background', 'done', 'failed'].includes(j.state)).length, done = n('done'), bad = n('failed');
+  return [on && `${on} under way`, next && `${next} waiting`, done && `${done} done`, bad && `${bad} didn’t work`].filter(Boolean).join(', ');
+}
+
+/** An answer as plain words with what its card says, for a copy or a card of its own. */
+export function wordsOf(text, card) {
+  if (card?.type === 'jobs') return [text, ...card.items.map((i) => [`### ${i.title}`, ...i.lines.map((l) => `- ${l.text}${l.more ? `: ${l.more}` : ''}${l.best ? ` (${l.best})` : ''}`)].join('\n'))].filter(Boolean).join('\n\n');
+  if (card?.type === 'news') return [text, card.items.map((t, i) => `${i + 1}. ${t}`).join('\n'), card.source].filter(Boolean).join('\n\n');
+  return text;
+}
+
+/** How long an answer stays when nobody is reading it. */
+export const lingerFor = (words, { more = false, bad = false } = {}) => Math.max(more ? 9000 : 4200, Math.min(24000, words.length * 95)) + (bad ? 6000 : 0);

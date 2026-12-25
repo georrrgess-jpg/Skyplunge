@@ -35,8 +35,9 @@ class Filmer extends Recorder {
     const last = (this.last = this.shoot());
     await super.stop();
     await this.camera.known();
-    const acts = this.acts.filter((a) => !this.camera.hidden.has(a.win));
-    this.left += this.acts.length - acts.length;
+    let gone = 0;
+    const acts = this.acts.filter((a) => (this.camera.hidden.has(a.win) ? (gone++, false) : ((a.gap = (a.gap || 0) + gone), true)));
+    this.left += gone;
     return { acts, last };
   }
 
@@ -100,6 +101,7 @@ class Filmer extends Recorder {
 
   add(act) {
     act.win = act.id ?? this.now?.pic?.front ?? this.shown?.id;
+    act.gap = this.left; // more than at the one before: something was done in between that is not in here
     if (['click', 'key', 'copy', 'paste'].includes(act.k)) {
       const { now } = this;
       act.pic = now?.pic || null;

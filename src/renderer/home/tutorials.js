@@ -78,16 +78,20 @@ export async function mount(el, { call, on, ui }) {
   }
   const refill = (box, value) => document.activeElement !== box && box.was !== value && (box.value = box.was = value);
 
+  /** What he says at a step, or nothing when it only repeats its heading. */
+  const spoken = (s) => (s.say.replace(/[.!?…]$/, '') === s.title.replace(/[.!?…]$/, '') ? '' : s.say);
+
   function stepCard(t, s, i, n) {
     const number = t.steps.slice(0, i + 1).filter((x) => !x.end).length, name = s.end ? 'The end' : `Step ${number}`;
     const key = `${t.id} ${s.id}`, now = covering === key, looks = JSON.stringify([number, i, n, s.pic, s.seen, s.spot, s.box, s.end, now]), was = cards.get(key);
     if (was?.looks === looks) {
       refill(was.what, s.title);
-      refill(was.tale, s.say);
+      refill(was.tale, spoken(s));
       return was.card;
     }
     const send = (data) => call('edit', { id: t.id, step: s.id, ...data });
-    const what = words('textarea', s.title, `${name}: what to do`, 200, (title) => send({ title })), tale = words('textarea', s.say, `${name}: what I say`, 600, (say) => send({ say }));
+    const what = words('textarea', s.title, `${name}: what to do`, 200, (title) => send({ title })), tale = words('textarea', spoken(s), `${name}: what I say`, 600, (say) => send({ say }));
+    tale.placeholder = 'I say the same. Write here what I should say instead.';
     what.classList.add('what');
     tale.classList.add('tale');
     const act = (fn) => () => attempt(fn), at = { id: t.id, step: s.id };
@@ -154,7 +158,7 @@ export async function mount(el, { call, on, ui }) {
     return [
       h('div', { class: 'bar' }, button('All tutorials', () => ((open = covering = ''), draw()), 'quiet'), h('span', { class: 'tut-gap' }),
         button('Save as page', () => attempt(() => call('page', { id: t.id }), 'Saved. Everything is in that one file.')),
-        Object.assign(button('Make the video', () => attempt(() => call('film', { id: t.id })), 'main'), { disabled: busy })),
+        Object.assign(button('Make the video', () => attempt(() => call('film', { id: t.id })), 'flow'), { disabled: busy })),
       group('',
         making && h('div', { class: 'row', role: 'status' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, making.stage === 'voice' ? 'Reading it out' : 'Drawing the video'), h('div', { class: 'sub' }, making.stage === 'voice' ? 'You won’t hear it: it goes straight into the video.' : `${far} percent. You can go on with something else.`),
           Object.assign(h('progress', { class: 'tut-far', max: '100', 'aria-label': 'How far it is' }), { value: far })), h('div', { class: 'acts' }, button('Stop', () => attempt(() => call('stopFilm'))))),
@@ -200,14 +204,14 @@ export async function mount(el, { call, on, ui }) {
     return [head('Tutorials', 'Do something once, and I turn it into a page with pictures or a video that I narrate.'),
       state.filming ? group('', row({ mark: icon(...ICONS.camera), title: 'I’m filming the steps', sub: 'Do it once, slowly. What you say out loud is told at that step. Say “that’s it” at the end.', acts: [button('Throw away', () => attempt(() => call('cancel')), 'quiet'), button('That’s it', () => attempt(() => call('stop')), 'main')] }))
         : state.busy ? group('', row({ mark: icon(...ICONS.camera), title: state.busy, sub: 'It is there in a moment.' }))
-          : state.canWatch && h('div', { class: 'bar' }, about, button('Start filming', begin, 'main')),
+          : state.canWatch && h('div', { class: 'bar' }, about, button('Start filming', begin, 'flow')),
       undo(['tutorial']),
       state.list.length ? [h('h2', { class: 'h2' }, 'Yours'), h('div', { class: 'tut-list' }, state.list.map(tile))]
         : !state.filming && !state.busy && group('', empty('No tutorial yet', 'Say “make a tutorial of this”, do it once, and say “that’s it”. Then you look it over before anything is made of it.', { mark: icon(...ICONS.camera) })),
       notes('Good to know', [
+        [icon(...ICONS.mic), 'Just say it', '“Make a tutorial of this.” Afterwards: “take the last step out”, “call it …”, “make a video of it”.'],
         [icon(...ICONS.lock), 'Passwords stay out', 'Boxes for passwords are painted over before a picture is saved. Private windows and password managers are not filmed.'],
-        [icon(...ICONS.page), 'Yours to give away', 'The page is one file that opens anywhere and prints well. The video plays on any PC and phone.'],
-        [icon(...ICONS.money), 'What it costs', 'The page is free. Only my voice in a video costs something, and you see how much beforehand.']])].flat();
+        [icon(...ICONS.page), 'Yours to give away', 'The page is one file that opens anywhere and prints well, and it is free. Only my voice in a video costs something, and you see how much beforehand.']])].flat();
   }
 
   function draw() {

@@ -1,9 +1,7 @@
-// The introduction, the first time he is started: who he is, his key, his voice, how to call him, and a first try.
-// Each step fits on one screen and can be passed over, but for the key.
+// The introduction, the first time he is started, in three steps: who he is and his key, how to talk to him, a first try.
+// Each fits on one screen and can be passed over, but for the key.
 import { Bob } from '../bob.js';
-import { THEMES } from '../themes.js';
 import { ICONS } from '../icons.js';
-import { tryIt } from '../wake-try.js';
 
 const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush', 'Draw me a lighthouse at sunset', 'memory'], ['eye', 'What’s on my screen?', 'web']];
 const BARS = 28;
@@ -18,33 +16,10 @@ export async function mount(el, { call, on, ui }) {
   const cheer = () => (bob.setState('done'), setTimeout(() => bob.setState('ready'), 1500));
 
   // --- the steps: a heading, words, something to do, and the button that leads on ---
-  const hello = () => ({
-    title: 'Hi, I’m Bob.',
-    text: 'Tell me what you want done and I do it on your screen, with your mouse, in your own programs. You can watch, and stop me at any moment.',
-    body: [h('div', { class: 'card' },
-      tinted('connections', row({ mark: icon(...ICONS.shield), title: 'I ask first', sub: 'Before I send, buy or delete anything, I tell you exactly what will happen.' })),
-      tinted('skills', row({ mark: icon(...ICONS.brush), title: 'Which light suits me?', sub: lights() })))],
-    next: 'Let’s begin',
-  });
-  function lights() {
-    const box = h('div', { class: 'lights', role: 'radiogroup', 'aria-label': 'Bob’s colours' }, ...THEMES.map(({ name, a, b }) => h('button', {
-      role: 'radio', title: name, 'aria-label': name, 'aria-checked': String(a === s.accent), style: `background: linear-gradient(135deg, ${a}, ${b})`,
-      onclick: (e) => {
-        s.accent = a;
-        for (const x of box.children) x.setAttribute('aria-checked', String(x === e.currentTarget));
-        bob.accent = a;
-        set('set', { accent: a });
-        cheer();
-      },
-    })));
-    box.addEventListener('keydown', ui.arrows);
-    return box;
-  }
-
   const key = () => {
     const box = h('input', { class: 'input', type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'OpenAI API key', placeholder: s.hasKey ? `Saved, ending ${s.keyHint}` : 'sk-…' });
     const label = () => (box.value || !s.hasKey ? 'Check it' : 'Check again');
-    const save = h('button', { class: 'btn' }, label()), note = h('p', { class: 'note', role: 'status' }, 'Kept encrypted on this PC and sent only to OpenAI.');
+    const save = h('button', { class: 'btn' }, label()), note = h('p', { class: 'note', role: 'status' }, s.hasKey ? 'You are all set. I can think.' : 'Kept encrypted on this PC and sent only to OpenAI. Often I cost a few cents a day, and I show what each job costs.');
     const out = (words, name) => h('button', { type: 'button', class: 'btn', onclick: () => set(name) }, words);
     box.oninput = () => (save.textContent = label());
     const check = async (e) => {
@@ -66,48 +41,36 @@ export async function mount(el, { call, on, ui }) {
       cheer();
       next.focus();
     };
+    const known = s.onboarded && !s.hasKey; // they know him already, only the key is gone
     return {
-      title: 'I need a key to think with',
-      text: 'A key is a long password that lets me use OpenAI on your account. You pay them for what I do, often only a few cents a day, and I show what each job costs.',
+      title: known ? 'I need a key to think with' : 'Hi, I’m Bob.',
+      text: known ? 'It lets me use OpenAI on your account. Without one I can’t do much.' : 'Tell me what you want done, and I do it on your screen, in your own programs. I ask before I send, buy or delete anything. First I need a key, to think with OpenAI on your account.',
       body: [tinted('files', h('div', { class: 'card' }, h('ol', { class: 'steps-in' },
-        h('li', {}, h('span', {}, 'Put a little credit on an OpenAI account', h('small', {}, 'The smallest amount goes a long way. ChatGPT Plus does not count here.')), out('Add credit', 'creditPage')),
+        h('li', {}, h('span', {}, 'Put a little credit on an OpenAI account', h('small', {}, 'The smallest amount goes a long way. A ChatGPT plan does not count here.')), out('Add credit', 'creditPage')),
         h('li', {}, h('span', {}, 'Make a key there and copy it', h('small', {}, 'OpenAI shows it only once.')), out('Get a key', 'keysPage')),
         h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note],
-      next: 'Next', ready: () => s.hasKey, first: box,
+      next: 'Next', ready: () => s.hasKey, first: known ? box : null,
     };
   };
 
-  const voice = () => {
+  const talking = () => {
     const bars = h('div', { class: 'meter', 'aria-hidden': 'true' }, ...Array.from({ length: BARS }, () => h('i')));
     const said = h('p', { class: 'note', role: 'status' }, 'Say something. The bar should move with your voice.');
     quiet = listen(bars, said, (v) => (bob.level = v));
     return {
       title: 'Talk to me like to a person',
-      text: 'Whole sentences, half sentences, changes of mind. You can also talk over me at any time, or just type.',
+      text: 'Whole sentences, half sentences, changes of mind. Talk over me at any time, or just type.',
       body: [h('div', { class: 'card' },
         h('div', { class: 'row' }, h('div', { class: 'grow' }, bars, said)),
-        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'How I answer'), h('div', { class: 'sub' }, 'My natural voice is an AI voice and costs about 2¢ a minute.')),
-          seg('How Bob answers', [['natural', 'Natural'], ['windows', 'Windows'], ['off', 'Text only']], s.voice, (v) => ((s.voice = v), set('set', { voice: v })))))],
-      next: 'Next',
-    };
-  };
-
-  const calling = () => {
-    const trial = s.canWake && tryIt({ get: () => s, level: (v) => (bob.level = v) });
-    if (trial) quiet = trial.stop;
-    return {
-      title: 'Call me from anywhere',
-      text: 'I rest at the top of your screen, out of the way, until you want me.',
-      body: [h('div', { class: 'card' },
-        s.canWake && tinted('skills', row({ mark: icon(...ICONS.mic), title: 'By my name', sub: 'Say “Hey Bob” and what you want in one breath. Until then the sound stays on this PC and is not kept.', acts: [toggle(s.wakeWord, 'Listen for “Hey Bob” while Bob rests', async (v) => {
+        s.canWake && tinted('skills', row({ mark: icon(...ICONS.mic), title: 'Call me with “Hey Bob”', sub: 'And what you want, in one breath. Until then the sound stays on this PC and is not kept.', acts: [toggle(s.wakeWord, 'Listen for “Hey Bob” while Bob rests', async (v) => {
           const r = await set('set', { wakeWord: v });
           if (r?.error) throw new Error(r.error);
           s.wakeWord = v;
           if (v) cheer();
         })] })),
-        trial && h('div', { class: 'row' }, h('div', { class: 'grow' }, trial.el)),
-        tinted('web', row({ mark: icon(...ICONS.keys), title: 'With the keyboard', sub: 'Press it again and I rest.', acts: [keys(s.shortcut)] })),
-        tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })))],
+        tinted('web', row({ mark: icon(...ICONS.keys), title: 'Or with the keyboard', sub: 'From any program. Once more, and I rest.', acts: [keys(s.shortcut)] })),
+        tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })),
+        tinted('connections', row({ mark: icon(...ICONS.sound), title: 'How I answer', sub: 'My natural voice is an AI voice, about 2¢ a minute.', acts: [seg('How Bob answers', [['natural', 'Natural'], ['windows', 'Windows'], ['off', 'Text']], s.voice, (v) => ((s.voice = v), set('set', { voice: v })))] })))],
       next: 'Next',
     };
   };
@@ -116,16 +79,16 @@ export async function mount(el, { call, on, ui }) {
     title: 'Now try me',
     text: 'Click one of these and watch me do it.',
     body: [h('div', { class: 'says' }, ...FIRST.map(([mark, text, area]) => tinted(area, say(icon(...ICONS[mark]), text, () => call('run', text))))),
-      h('p', { class: 'note after' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am never perfect. Look over what I do when it matters.')],
+      h('p', { class: 'note after' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am not perfect, so look over what I do when it matters.')],
     next: 'Show me around', last: true,
   });
 
   // --- the frame around them ---
-  const STEPS = [hello, key, voice, calling, tryOut];
+  const STEPS = [key, talking, tryOut];
   const way = h('div', { class: 'way', role: 'img' }, ...STEPS.map(() => h('i'))), inner = h('div', { class: 'stepIn' });
-  const back = h('button', { class: 'btn quiet big', onclick: () => go(at - 1) }, 'Back'), next = h('button', { class: 'btn main big', onclick: () => (at === STEPS.length - 1 ? call('done') : go(at + 1)) });
+  const back = h('button', { class: 'btn quiet big', onclick: () => (at ? go(at - 1) : call('done')) }, 'Back'), next = h('button', { class: 'btn main big', onclick: () => (at === STEPS.length - 1 ? call('done') : go(at + 1)) });
   let step;
-  const onward = () => (next.disabled = !(step.ready?.() ?? true));
+  const onward = () => ((next.disabled = !(step.ready?.() ?? true)), (back.hidden = !at && s.hasKey));
   function go(i) {
     quiet();
     quiet = () => {};
@@ -137,7 +100,8 @@ export async function mount(el, { call, on, ui }) {
     el.querySelector('.stepIn').replaceWith(fresh);
     [...way.children].forEach((x, n) => x.classList.toggle('on', n <= i));
     way.setAttribute('aria-label', `Step ${i + 1} of ${STEPS.length}`);
-    back.hidden = !i;
+    back.textContent = i ? 'Back' : 'Look around first'; // what he can do without a key stands on the start page, and that he needs one
+    back.hidden = !i && s.hasKey;
     next.textContent = step.next;
     next.classList.toggle('main', !step.last);
     onward();
@@ -145,7 +109,7 @@ export async function mount(el, { call, on, ui }) {
   }
   el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line rim' }, h('i', { class: 'rays' }), canvas, h('i', { class: 'pool' })), h('div', { class: 'steps' }, h('div', {}, way, inner, h('div', { class: 'next' }, back, next)))));
   s.canWake = await call('canWake').catch(() => false);
-  go(s.onboarded && !s.hasKey ? 1 : 0); // they know him already, only the key is gone
+  go(0);
   const look = (e) => bob.lookAt((e.clientX - innerWidth * 0.21) / 420, (e.clientY - innerHeight / 2) / 320);
   addEventListener('mousemove', look);
   bob.setState('wave');

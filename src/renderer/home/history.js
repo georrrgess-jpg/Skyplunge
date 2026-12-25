@@ -9,6 +9,7 @@ const dayOf = (at) => {
   const d = new Date(at), today = new Date(), days = Math.round((new Date(today).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
   return days < 1 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 };
+const plain = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const room = (bytes) => (bytes < 1e5 ? '' : ` The copies take ${bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`}.`);
 const ENDED = { stopped: 'you stopped it', failed: 'it ran into a problem', cut: 'it was cut short' };
@@ -16,11 +17,11 @@ const ENDED = { stopped: 'you stopped it', failed: 'it ran into a problem', cut:
 export async function mount(el, { call, on, ui }) {
   const { h, head, group, row, button, empty, icon, toast } = ui;
   const body = h('div', {});
+  const search = h('input', { class: 'input', type: 'search', maxlength: '200', placeholder: 'Search what I did', 'aria-label': 'Search what I did', oninput: () => show() }), finder = h('div', { class: 'bar', hidden: true }, search);
   let open = null; // the job whose way back is being looked at: { id, redo, found }
-  let sure = false; // "Clear" was pressed once
   let doing = false;
   let known = []; // the jobs that are shown
-  el.append(head('History and undo', 'What I did for you lately. If something turned out wrong, take the whole job back. What you have changed since stays as it is.'), body);
+  el.append(head('History and undo', 'What I did for you lately. If something turned out wrong, take the whole job back. What you have changed since stays as it is.'), finder, body);
 
   const failed = (e) => toast(e.message);
   const lines = (all) => all.map((t) => h('div', {}, t));
@@ -79,23 +80,17 @@ export async function mount(el, { call, on, ui }) {
   async function show() {
     const { days, bytes, jobs } = await call('list');
     known = jobs;
-    const groups = new Map();
-    for (const job of jobs) groups.set(dayOf(job.at), [...(groups.get(dayOf(job.at)) || []), jobRow(job)]);
+    const groups = new Map(), want = plain(search.value).split(/\s+/).filter(Boolean);
+    finder.hidden = jobs.length < 6 && !want.length;
+    const found = jobs.filter((j) => want.every((w) => plain([j.text, j.said, ...j.did].join(' ')).includes(w)));
+    for (const job of found) groups.set(dayOf(job.at), [...(groups.get(dayOf(job.at)) || []), jobRow(job)]);
     const keep = h('select', { class: 'input', 'aria-label': 'How long to keep this', onchange: (e) => call('keep', { days: Number(e.target.value) }).then(show, failed) }, ...KEEP.map(([n, t]) => h('option', { value: String(n), selected: n === days }, t)));
-    const clear = button(sure ? 'Yes, clear it all' : 'Clear', () => {
-      if (!sure) {
-        sure = true;
-        setTimeout(() => (sure = false, show()), 5000);
-        return show();
-      }
-      sure = false;
-      return call('clear').then(() => (toast('The history is empty.'), show()), failed);
-    }, 'danger');
+    const clear = ui.sure('Clear', 'After this, nothing in it can be taken back. Your files stay as they are.', 'Clear it all', () => call('clear').then(() => (toast('The history is empty.'), show()), failed));
     body.replaceChildren(
-      ...(groups.size ? [...groups].map(([day, all]) => h('section', { class: 'group day' }, h('h2', {}, day, h('small', {}, all.length === 1 ? 'One thing' : `${all.length} things`)), ...all)) : [group('', empty('Nothing here yet', 'Ask me to do something, and it will show up here with a way back.', { mark: icon(...ICONS.undo) }))]),
+      ...(want.length && !found.length ? [group('', empty('Nothing found', 'I look in what you asked, and in what I did and said.', { act: button('Show everything', () => ((search.value = ''), show())) }))] : groups.size ? [...groups].map(([day, all]) => h('section', { class: 'group day' }, h('h2', {}, day, h('small', {}, all.length === 1 ? 'One thing' : `${all.length} things`)), ...all)) : [group('', empty('Nothing here yet', 'Ask me to do something, and it will show up here with a way back.', { mark: icon(...ICONS.undo) }))]),
       group('What is kept',
         row({ mark: icon(...ICONS.lock), title: 'Keep this history', sub: days ? `What you asked, which files changed, and copies of documents from before I changed them.${room(bytes)}` : 'Nothing is written down. I only know what I did until I am closed, and I make no copies of documents.', acts: [keep] }),
-        row({ mark: icon(...ICONS.bin), title: 'Clear the history', sub: 'After this, nothing in it can be taken back. Your files stay as they are.', acts: [jobs.length > 0 && clear].filter(Boolean) })),
+        row({ mark: icon(...ICONS.bin), title: 'Clear the history', sub: 'What I did up to now, and the copies I made of documents.', acts: [jobs.length > 0 && clear].filter(Boolean) })),
       h('p', { class: 'note' }, 'All of this stays on this PC, in a folder of my own. Nothing on this page is sent anywhere.'),
     );
   }

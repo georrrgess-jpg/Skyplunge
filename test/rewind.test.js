@@ -48,6 +48,10 @@ test('the times that people say', () => {
   assert.equal(at('two days ago'), '21 0:00 to 22 0:00');
   assert.equal(at('this morning'), '23 5:00 to 23 12:00');
   assert.equal(at('at 5 pm'), '22 16:20 to 22 17:40', 'five has not been yet today');
+  assert.equal(at('between 4 and 6'), '22 16:00 to 22 18:00', 'nobody means what is still to come');
+  assert.equal(at('on the 31st'), '31 0:00 to 01 0:00', 'the last month that had one');
+  assert.equal(past('the page from february 29', NOW).from, new Date(2024, 1, 29).getTime());
+  assert.equal(past('on november 31', NOW), null);
   assert.equal(at('about cats'), null);
   const p = past('an hour ago', NOW);
   assert.ok(p.from < NOW - H && p.to > NOW - H && p.to < NOW);
@@ -180,6 +184,8 @@ test('asked and answered: the right one, then "not that one", then "open it"', a
   await ask('yes please');
   assert.equal(opened.at(-1), 'Heat pump costs in 2026 | Energy Guide');
   assert.match((await ask('When did I last open the budget?')).answer, /on Monday at 4:00 PM: “budget/);
+  for (const s of ['When did I last see my mom?', 'when did I last have a haircut']) assert.equal(await ask(s), null, `${s}: not about the screen, so the others may answer it`);
+  assert.match((await ask('When did I last see the budget?')).answer, /on Monday at 4:00 PM: “budget/);
   assert.match((await ask('what was that site about heat pumps I had open on monday')).answer, /^Not on Monday, but there was “Heat/);
   assert.equal(skill.match('open Chrome'), null);
   assert.equal(skill.match('what was that site I had open yesterday', { running: true }), null, 'the job in hand comes first');

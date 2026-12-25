@@ -56,11 +56,19 @@ function twins(a, b) {
   return both / Math.max(1, Math.min(x.size, y.size)) >= 0.5;
 }
 
+const LEANS = /\b(?:the|these|this|my|your|our) (?:notes?|text|passage|paragraph|document|slides?|chapter|section|page|table|figure|image|excerpt)\b|\b(?:mentioned|shown|described|listed|given) (?:above|below|here|earlier)\b|\b(?:above|below) (?:statement|list)\b|\bof the following\b|\baccording to (?:the author|it|this|them)\b/i;
+const EMPTY_Q = new Set('it its this that these those they them he she his her there here one thing things happen happens mean means called call name does did do is are was were be when where why how what which who whom many much long'.split(' '));
+/** Whether the question can be understood by itself: "What does it do?" names nothing, and "Which of the following" has nothing following. */
+function clear(q) {
+  if (LEANS.test(q)) return false;
+  return split(q).some((w) => !EMPTY.has(w) && !EMPTY_Q.has(w)) && split(q).length >= 3;
+}
+
 /** What may stay of what the model gave. */
 function checked(cards, notes, had = []) {
   const out = [];
   for (const c of Array.isArray(cards) ? cards.slice(0, A_PIECE * 2) : []) {
-    if (typeof c?.q !== 'string' || typeof c?.a !== 'string' || !c.q.trim() || !c.a.trim() || c.a.length > 200) continue;
+    if (typeof c?.q !== 'string' || typeof c?.a !== 'string' || !c.q.trim() || !c.a.trim() || c.a.length > 200 || !clear(c.q)) continue;
     const from = rests(c, notes);
     if (!from) continue;
     const gives = ` ${flat(c.q)} `.includes(` ${flat(c.a)} `) && split(c.a).length < 5;

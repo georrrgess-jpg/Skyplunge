@@ -74,7 +74,7 @@ test('what can be told here is told here, and the rest is unsure', () => {
   for (const said of ['mitochondria', 'The mitochondria.', 'um, I think it’s the mitochondria', 'Mitochondrion', 'It’s the mitochondria, right?']) assert.equal(is('Mitochondria', said, { also: ['mitochondrion'] }), 'right', said);
   assert.equal(is('Mitochondria', 'mitochondira'), 'spelled');
   assert.equal(is('Mitochondria', 'mitochondira', {}, { spoken: true }), 'right');
-  for (const [a, said] of [['1945', 'nineteen forty-five'], ['1945', 'in 1945'], ['206', 'two hundred and six'], ['206 bones', '206'], ['3 million', 'three million'], ['red, white and blue', 'blue, white, red'], ['The second law', '2nd law'], ['25 km', '25km']]) assert.match(is(a, said), a === '206 bones' ? /unsure/ : /right/, `${a}: ${said}`);
+  for (const [a, said] of [['1945', 'nineteen forty-five'], ['1945', 'in 1945'], ['206', 'two hundred and six'], ['206 bones', '206'], ['3 million', 'three million'], ['red, white and blue', 'blue, white, red'], ['The second law', '2nd law'], ['25 km', '25km']]) assert.equal(is(a, said), 'right', `${a}: ${said}`); // a number counts without the word behind it, too
   assert.equal(is('1945', '1939'), 'wrong');
   for (const [a, said] of [['Mitochondria', 'the nucleus'], ['Mitochondria', 'not the mitochondria'], ['Mitochondria', 'mitochondria or the nucleus'], ['The heart pumps blood into the lungs', 'the lungs pump blood into the heart'], ['1945', 'around 1945 to 1950'], ['DNA', ''], ['Photosynthesis', 'plants make sugar from light']]) assert.equal(is(a, said), 'unsure', said);
   const others = vocabulary([{ a: 'afferent', q: '' }, { a: 'effluent', q: '' }, { a: 'affluent', q: '' }]);
@@ -89,6 +89,8 @@ test('what people say about studying', () => {
   for (const t of ['Quiz me', 'test me please', 'Let’s study', 'start my quiz', 'quiz me on what I copied', 'study my history cards', 'quiz me on chapter 3.pdf']) assert.ok(u(t)?.act === 'quiz' && u(t).sure, t);
   assert.equal(u('quiz me on what I copied').here, true);
   assert.equal(u('quiz me on the French Revolution').notes, false, 'for the model, unless there is such a deck');
+  for (const t of ['make a deck of slides about whales', 'make me a deck for my pitch', 'create a slide deck from my notes', 'build a deck for the board meeting']) assert.equal(u(t), null, `${t}: that is for PowerPoint`);
+  for (const t of ['make a deck from my biology notes', 'make a deck for my chemistry exam', 'make a study deck for my lecture on cells', 'make flashcards from my biology presentation']) assert.equal(u(t)?.act, 'make', t);
   for (const t of ['make flashcards from my biology notes', 'Turn this into study cards', 'make me some study cards from what I copied']) assert.equal(u(t)?.act, 'make', t);
   for (const t of ['make flashcards about Spain', 'review this email', 'test the microphone', 'study the screen', 'open Chrome', 'make a table', 'I have a meeting on Friday', 'test my code', 'practise']) assert.ok(!u(t) || (u(t).act === 'quiz' && !u(t).sure), t);
   assert.deepEqual(u('I have a biology exam on Friday'), { act: 'exam', name: 'biology', day: Date.UTC(2026, 11, 25) / DAY });
@@ -308,4 +310,71 @@ test('one reminder a day, only when they are there and something is due', async 
   assert.equal(study.remind(), true);
   assert.equal(study.remind(), false);
   assert.match(said.join(), /^3 study cards for today in Biology\. Say “quiz me”/);
+});
+
+test('two hundred answers as people give them: none is marked unfairly, and hardly any needs the model', () => {
+  const answers = require('./answers'), others = vocabulary([...new Map(answers.map((x) => [x.q, x])).values()]);
+  const settled = answers.filter((x) => x.mark !== 'unsure').length;
+  let asked = 0;
+  for (const x of answers) {
+    const got = judge(x, x.said, { others }).replace('spelled', 'right');
+    if (got === 'unsure') asked += x.mark !== 'unsure';
+    else assert.equal(got, x.mark, `${x.q} ${x.said}`); // nine of them before
+  }
+  assert.ok(asked <= 4, `${asked} of ${settled} went to the model though they are plain`); // 51 before
+});
+
+test('while he asks, people say it in many ways, and steer him', async (t) => {
+  const said = { hint: ['give me a little help', 'what does it start with', 'what’s the first letter'], repeat: ['one more time', 'I didn’t hear that', 'what did you ask'], skip: ['come back to it later', 'ask me something else'], blank: ['beats me', 'I have absolutely no idea', 'I can’t remember', 'you tell me'], mine: ['no that was right', 'I said that', 'that counts'], explain: ['why was that wrong', 'where is that from'], before: ['what was the last answer', 'and the one before that'], stop: ['that’s it for today', 'I need a break', 'let’s call it a day'], how: ['how many did I miss'],
+    hard: ['ask me the hard ones', 'only the ones I got wrong', 'the ones I keep missing', 'this is too easy'], easy: ['give me easier ones', 'this is too hard'], '': ['the hard palate', 'the last ice age', 'later Roman empire', 'only in plants', 'the first law', 'no', 'nothing', 'slower', 'later', 'that’s it'] };
+  for (const [act, list] of Object.entries(said)) for (const s of list) assert.equal(during(s), act, s);
+  const u = (s) => understand(s, {});
+  assert.deepEqual([u('quiz me on what I got wrong yesterday').pick, u('ask me the hard ones').pick, u('quiz me on the hard ones in biology').name, u('quiz me on five cards').most, u('test me on twenty questions about biology').most], ['hard', 'hard', 'biology', 5, 20]);
+  for (const s of ['ask me tomorrow', 'ask me anything', 'ask me if I want tea', 'drill a hole']) assert.ok(!u(s)?.sure, s);
+
+  const b = await bob(t), { study, say } = b, day = study.decks.today;
+  assert.equal(study.skill.match('ask me ten questions', {}), null, 'without cards that is for a game');
+  const deck = study.decks.add({ name: 'Biology', cards: [...CARDS, card('What copies DNA?', 'Polymerase', { topic: 'History' })] });
+  assert.match(await say('ask me the hard ones'), /haven’t had trouble with any/);
+  deck.cards.forEach((c, i) => study.decks.put(c.id, { due: day - 1, gap: 3, last: day - 4, first: day - 9, marks: [1, i === 2 ? 0 : 1] }));
+  assert.match(await say('quiz me'), /4 cards/);
+  assert.match(await say('ask me the hard ones'), /^The hard ones, 1 card\.\nWhat does the nucleus hold\?/);
+  assert.match(await say('only the history ones'), /^History, 2 cards\.\nWhen was the cell discovered\?/);
+  assert.match(await say('1665'), /What copies DNA/);
+  assert.match(await say('what was the last answer'), /1665\.\nWhat copies DNA/);
+  assert.match(await say('only the geography ones'), /.*/);
+  await say('stop the quiz');
+  assert.match(await say('quiz me on two cards'), /2 cards/);
+});
+
+test('questions that lean on what nobody sees are thrown away', () => {
+  const from = 'Mitochondria make most of the energy of a cell.', q = (s) => checked([{ q: s, a: 'Mitochondria', topic: 'Parts', from }], NOTES).length;
+  assert.deepEqual(['What makes most of a cell’s energy?', 'What does it do?', 'According to the notes, what makes energy?', 'Which of the following makes energy?', 'What is shown above?'].map(q), [1, 0, 0, 0, 0]);
+});
+
+test('a full disk is told on the page, and the answers are saved once there is room', (t) => {
+  const decks = new Decks(path.join(folder(t), 'study.json')), was = fs.writeFileSync, log = console.error, told = [];
+  t.after(() => decks.close());
+  decks.add({ name: 'Biology', cards: CARDS });
+  decks.on('change', () => told.push(decks.trouble));
+  try {
+    console.error = () => {};
+    fs.writeFileSync = () => { throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); };
+    decks.save();
+  } finally {
+    fs.writeFileSync = was;
+    console.error = log;
+  }
+  assert.match(told.join(), /disk is full/);
+  decks.save();
+  assert.equal(decks.trouble, '');
+  assert.equal(new Decks(decks.file).decks[0].cards.length, 3);
+});
+
+test('a minus, an age before Christ and half of a formula are no small matter', () => {
+  const is = (q, a, said, also = []) => judge({ q, a, also }, said);
+  for (const said of ['-3', 'minus three', 'negative 3', 'it’s −3']) assert.equal(is('What is 2 minus 5?', '-3', said), 'right', said);
+  assert.deepEqual([is('What is 2 minus 5?', '-3', '3'), is('What is 5 minus 2?', '3', 'minus 3'), is('What is 5 minus 2?', '3', '3')], ['wrong', 'wrong', 'right']);
+  assert.deepEqual([is('When did Rome fall?', '476 AD', '476 BC', ['476']), is('When did Caesar die?', '44 BC', '44 AD'), is('When did Caesar die?', '44 BC', '44 B.C.'), is('When did Caesar die?', '44 BC', '44')], ['wrong', 'wrong', 'right', 'right']);
+  assert.deepEqual([is('Derivative of x squared?', '2x', '2'), is('Derivative of x squared?', '2x', 'two x'), is('How long is it?', '5 m', '5')], ['unsure', 'right', 'right']);
 });

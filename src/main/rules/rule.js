@@ -125,4 +125,4 @@ function stepText(s) {
 const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
 const sentence = (rule) => `When ${whenText(rule.trigger)}, ${and(rule.steps.map(stepText))}.`;
 
-module.exports = { parse, triggerOf, stepOf, sound, sentence, whenText, stepText, needs, templates, KINDS, KNOWN, HOW, line, and };
+module.exports = { parse, triggerOf, stepOf, sound, sentence, whenText, stepText, needs, templates, KINDS, OTHER, KNOWN, HOW, line, and };

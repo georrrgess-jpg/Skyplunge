@@ -56,7 +56,7 @@ module.exports = (ctx) => {
     store, where, input,
     mail: () => (mailPack.link?.has('mail') ? mailPack.link.mail : null),
     may: (id) => !store.done.includes(id),
-    on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m) },
+    on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m), gone: (r) => rules.gone(r), back: (r) => rules.back(r) },
   }));
 
   // --- talking --------------------------------------------------------------------------------------

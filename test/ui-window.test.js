@@ -68,7 +68,7 @@ test('times and small sums are short enough for the bar', async () => {
 
 // ------------------------------------------------------------ the start page ---
 /** The part behind the start page, with everything around it made up. */
-function part(t, { key = 'k', pages = {}, active = false } = {}) {
+function part(t, { key = 'k', pages = {}, active = false, check } = {}) {
   const at = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-start-'));
   const talk = Object.assign(new EventEmitter(), { active, said: [], submit: (x) => talk.said.push(x) }), agent = new EventEmitter();
   const own = new Map(Object.entries(pages)), heard = {}, log = [], conf = { wakeWord: false, shortcut: 'A', budget: 1 };
@@ -78,13 +78,13 @@ function part(t, { key = 'k', pages = {}, active = false } = {}) {
   };
   const quit = [], ctx = {
     app: { getPath: () => at }, agent, talk, home, parts: {},
-    settings: { get: (k) => conf[k], set: (p) => Object.assign(conf, p), key: () => key },
+    settings: { get: (k) => conf[k], set: (p) => Object.assign(conf, p), key: () => conf.key ?? key },
     shell: { openExternal: (u) => log.push(['web', u]), openPath: async (f) => (log.push(['file', f]), ''), showItemInFolder: (f) => log.push(['folder', f]) },
     clipboard: { writeText: (x) => log.push(['copy', x]) }, windows: () => ({ island: {} }),
     send: (w, channel, d) => log.push([channel, d]), listen: (w, channel, fn) => (heard[channel] = fn),
     onSettings: () => {}, onQuit: (fn) => quit.push(fn), wake: async (o) => (log.push(['wake', o]), (talk.active = true)), rest: () => log.push(['rest']),
   };
-  const api = require('../src/main/parts/start')(ctx);
+  const api = require('../src/main/parts/start')(ctx, { check });
   t.after(() => quit.forEach((fn) => fn()));
   return { api, ctx, talk, agent, home, log, conf, heard, at, page: (n, name, d) => own.get(n)[name](d) };
 }
@@ -135,6 +135,50 @@ test('today holds what is going on, what still comes today and what has no time,
   assert.deepStrictEqual(today(list, now).map((x) => x.id), ['now', 'soon', 'later', 'list']);
 });
 
+test('the start page is there at once also when one of the others takes its time, and hears when that is ready', async (t) => {
+  let answer = null;
+  const p = part(t, { pages: { skills: { list: () => ({ skills: [] }) }, study: { view: () => new Promise((r) => (answer = r)) }, crew: {} } });
+  p.ctx.parts.crew = { view: () => ({ ask: { id: 'a', question: 'Send it?' }, jobs: [], past: [] }) };
+  p.ctx.parts.connections = { calendars: { accounts: () => [{}], list: async () => ({ events: [{ title: 'Stand-up', start: Date.now() - 1000, end: Date.now() + 5e3 }], failed: [] }) } };
+  const t0 = Date.now(), first = await p.page('start', 'view');
+  assert.ok(Date.now() - t0 < 900, `${Date.now() - t0} ms`);
+  assert.deepStrictEqual(first.needs.map((x) => x.id), ['ask-a']);
+  answer({ hasKey: true, decks: [{ name: 'Biology', all: 4 }] });
+  await soon(300);
+  assert.ok(p.log.some(([c, page]) => c === 'tell' && page === 'start'), 'it is told that there is more');
+  const later = p.page('start', 'view');
+  await soon(300);
+  assert.deepStrictEqual((await later).needs.map((x) => x.id), ['ask-a', 'study']);
+  assert.deepStrictEqual((await later).events.map((e) => [e.title, e.now]), [['Stand-up', true]], 'the calendar came in the background');
+  assert.ok((await later).ideas.length > 3);
+});
+
+test('an account without credit stands on the start page with what helps, until something is answered again', async (t) => {
+  const asked = [], answers = [{ ok: false, code: 'quota', message: 'Still nothing.' }, { ok: true }];
+  const p = part(t, { check: async (key) => (asked.push(key), answers.shift()) }), needs = async () => (await p.page('start', 'view')).needs.map((x) => x.id);
+  const refused = (code) => p.talk.emit('caption', { kind: 'error', text: 'x', code });
+  refused('network');
+  assert.deepStrictEqual(await needs(), [], 'what passes by itself is no matter for them');
+  refused('quota');
+  assert.deepStrictEqual(await needs(), ['credit']);
+  p.page('start', 'credit');
+  assert.match(p.log.find(([c]) => c === 'web')[1], /^https:\/\/platform\.openai\.com\/.*billing/);
+  await assert.rejects(p.page('start', 'check'), /Still nothing/);
+  assert.deepStrictEqual(await needs(), ['credit']);
+  p.talk.emit('paid', { kind: 'listen', usd: 0.001 });
+  assert.deepStrictEqual(await needs(), ['credit'], 'what was heard before is no sign');
+  await p.page('start', 'check');
+  assert.deepStrictEqual([await needs(), asked], [[], ['k', 'k']]);
+  refused('auth');
+  const [one] = (await p.page('start', 'view')).needs;
+  assert.deepStrictEqual([one.id, one.acts[0].go, one.acts[0].part], ['refused', 'settings', 's-key']);
+  p.talk.emit('paid', { kind: 'think', usd: 0.001 });
+  assert.deepStrictEqual(await needs(), []);
+  refused('auth');
+  p.conf.key = 'another';
+  assert.deepStrictEqual(await needs(), [], 'a new key starts afresh');
+});
+
 test('the week on the start page is seven days up to today, and knows no jobs when they are not kept that long', async (t) => {
   const { week } = require('../src/main/parts/start');
   const noon = new Date(2026, 5, 10, 12).getTime(), day = 864e5;
@@ -168,6 +212,9 @@ test('Ctrl+K finds by the beginning of a name first, then by what else it is cal
   assert.deepStrictEqual(rank(list, 'mouse').map((x) => x.text), ['Mouse speed', 'Share the mouse', 'Your files']);
   assert.deepStrictEqual(rank(list, "i've").map((x) => x.text), ['What I’ve learned'], 'whatever apostrophe is typed');
   assert.deepStrictEqual([rank(list, 'zebra'), rank(list, ' ')], [[], []]);
+  // Enter does the first thing in the list at once, so what cannot be taken back is found by its own name only.
+  const forget = /text: '(Forget the last hour)', words: '([^']*)'/.exec(fs.readFileSync(path.join(__dirname, '../src/renderer/home/find.js'), 'utf8'));
+  for (const word of ['delete', 'wipe', 'private', 'seen']) assert.deepStrictEqual(rank([{ text: forget[1], words: forget[2] }], word), [], word);
 });
 
 // --------------------------------------------------- buttons under an answer ---

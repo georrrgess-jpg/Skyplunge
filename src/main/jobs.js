@@ -755,7 +755,7 @@ class Jobs {
       agent.remember('bob', line);
       talk.lastTalk = Date.now();
       talk.cameUp?.();
-      talk.emit('caption', { kind: agent.running ? 'say' : 'done', text: line, spent, ...(card ? { card } : {}), ...(card?.acts ? { acts: card.acts } : {}) });
+      talk.emit('caption', { kind: agent.running ? 'say' : 'done', title: jobs.length === 1 ? jobs[0].title : `${bad.length ? `${fine.length} of ${jobs.length}` : jobs.length} jobs done`, text: line, spent, ...(card ? { card } : {}), ...(card?.acts ? { acts: card.acts } : {}) });
     };
     say();
   }
