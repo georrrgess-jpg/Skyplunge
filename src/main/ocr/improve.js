@@ -253,4 +253,23 @@ function missed({ letters, high }, lines) {
   return usual.length ? rest.length / usual.length : 0;
 }
 
-module.exports = { look, mend, back, missed, sizeFor, pieces };
+/** The lines without the words that lie on no letter: grain and shadows are read as letters too. */
+function solid({ letters, high }, lines) {
+  const cell = Math.max(8, high * 2), on = new Map(), key = (x, y) => Math.floor(y / cell) * 100003 + Math.floor(x / cell);
+  for (const p of letters) {
+    const k = key(p.x + p.w / 2, p.y + p.h / 2);
+    on.set(k, [...(on.get(k) || []), p]);
+  }
+  const real = (b) => {
+    if (!/[\p{L}\p{N}]/u.test(b.text)) return true;
+    for (let y = b.y - 2; y < b.y + b.h + 2 + cell; y += cell) {
+      for (let x = b.x - 2; x < b.x + b.w + 2 + cell; x += cell) {
+        if ((on.get(key(x, y)) || []).some((p) => p.x + p.w / 2 > b.x - 2 && p.x + p.w / 2 < b.x + b.w + 2 && p.y + p.h / 2 > b.y - 2 && p.y + p.h / 2 < b.y + b.h + 2)) return true;
+      }
+    }
+    return false;
+  };
+  return lines.map((l) => l.filter(real)).filter((l) => l.length);
+}
+
+module.exports = { look, mend, back, missed, solid, sizeFor, pieces };

@@ -167,7 +167,8 @@ class OcrSkill {
   async tongue(name) {
     const { all } = await this.reader.ready(), names = new Intl.DisplayNames(['en'], { type: 'language' });
     const tag = all.find((t) => names.of(t.split('-')[0])?.toLowerCase() === name.toLowerCase());
-    if (!tag) throw no(`Windows can’t read ${name} here. You can add it in its settings, under Time & language.`);
+    const has = [...new Set(all.map((t) => names.of(t.split('-')[0])))];
+    if (!tag) throw no(`Windows can’t read ${name} here${has.length ? `, only ${has.length > 1 ? `${has.slice(0, -1).join(', ')} and ${has.at(-1)}` : has[0]}` : ''}. You can add it in its settings, under Time & language.`);
     return tag;
   }
 

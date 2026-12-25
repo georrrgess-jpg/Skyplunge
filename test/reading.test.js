@@ -10,7 +10,7 @@ const { page, reader } = require('./pretend-scan');
 const { layout } = require('../src/main/ocr/layout');
 const { mend: put } = require('../src/main/ocr/mend');
 const { decode, encode, fromRaw } = require('../src/main/ocr/pixels');
-const { look, mend, back, missed } = require('../src/main/ocr/improve');
+const { look, mend, back, missed, solid } = require('../src/main/ocr/improve');
 const careful = require('../src/main/ocr/careful');
 const { find, table, nth, html } = require('../src/main/ocr/find');
 const { part } = require('../src/main/ocr/phrases');
@@ -94,6 +94,8 @@ test('places in the readable picture lead back to the picture itself, and letter
   const flatPic = sheet({}), seen = look(flatPic);
   assert.equal(missed(seen, [seen.letters]), 0);
   assert.ok(Math.abs(missed(seen, [seen.letters.filter((p) => p.x < 450)]) - 0.5) < 0.1);
+  const word = (x, y, text) => ({ x, y, w: 60, h: 16, text });
+  assert.deepEqual(solid(seen, [[word(62, 40, 'real'), word(62, 5, 'grain')], [word(10, 280, 'speck')]]).flat().map((b) => b.text), ['real'], 'a word that lies on no letter is none');
 });
 
 test('only a hard picture is read twice, the better reading counts, and what the two do not agree on is known', async () => {
@@ -157,6 +159,20 @@ test('a page of a PDF is fetched from the helper when it was hard to read', asyn
   await r.read({ file: 'letter.pdf', page: 2, plain: true });
   assert.equal(asked.length, 1);
   assert.equal(parse(['OK\t1\t2\t0\ten-US\t1\t1']).turned, true);
+});
+
+test('a letter in another language is read once more with the eyes for it, when Windows has them', async () => {
+  const { tongueOf } = require('../src/main/ocr/sense'), german = 'Bitte raumen Sie die Mobel vor den Heizungen beiseite und sorgen Sie fur Platz', asked = [];
+  const of = (text) => [text.split(' ').map((t, i) => ({ x: i * 90, y: 20, w: 80, h: 20, text: t }))];
+  assert.deepEqual([german, 'The water in the house is switched off and you should fill a bottle', 'Le chat est dans la maison avec vous et nous', '12 34', 'Total 12.00'].map((t) => tongueOf(of(t))), ['de', 'en', 'fr', '', '']);
+  const r = new Recogniser({ start: () => null });
+  r.tongues = { first: 'en-US', all: ['en-US', 'de-DE'] };
+  r.ask = async ({ lang = 'en-US' }) => (asked.push(lang), { w: 1400, h: 60, angle: 0, pages: 1, lang, lines: of(lang === 'de-DE' ? 'Bitte räumen Sie die Möbel vor den Heizungen beiseite und sorgen Sie für Platz' : german) });
+  assert.match(layout(await r.read({ data: Buffer.from('x') })).text, /räumen Sie die Möbel/);
+  assert.deepEqual(asked, ['en-US', 'de-DE']);
+  asked.length = 0;
+  await r.read({ data: Buffer.from('x'), lang: 'en-US' });
+  assert.deepEqual(asked, ['en-US'], 'not when they have said which');
 });
 
 const RECEIPT = PICTURES.find((p) => p.name === 'receipt'), INVOICE = PICTURES.find((p) => p.name === 'invoice'), CARD = PICTURES.find((p) => p.name === 'card'), PARTS = PICTURES.find((p) => p.name === 'parts list');

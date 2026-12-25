@@ -5,7 +5,7 @@
 const path = require('path');
 const { Worker } = require('worker_threads');
 const { back } = require('./improve');
-const { sense, good } = require('./sense');
+const { sense, good, likely } = require('./sense');
 
 const REST_MS = 30e3; // the thread goes when nothing is read
 
@@ -58,7 +58,7 @@ function why(seen, read, gone) {
   if (gone > 0.1 && seen.letters * gone > 8) return 'missing';
   if (Math.abs(tilt) >= 1.5) return 'crooked';
   if (contrast < 70) return 'faint';
-  if (high < 6) return 'small';
+  if (high <= 7 && seen.w * seen.h < 1.2e6) return 'small';
   return seen.letters > 8 && sense(read.lines).doubt ? 'doubtful' : '';
 }
 
@@ -67,14 +67,14 @@ const bare = (t) => t.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
 
 /** One reading out of two of the same picture. */
 function together(plain, again, reason) {
-  const a = sense(plain.lines), b = sense(again.lines), mended = b.score > a.score * (reason === 'crooked' ? 0.97 : 1.01) + (reason === 'crooked' ? 0 : 1);
+  const a = sense(plain.lines), b = sense(again.lines), mended = b.score > a.score * (reason === 'crooked' ? 0.96 : reason === 'small' ? 1 : 0.985); // in doubt the one that was made easier
   const [best, other] = mended ? [again, plain] : [plain, again], rest = other.lines.flat();
   const lines = best.lines.map((l) => l.map((w) => {
     const there = rest.filter((o) => over(w, o) > 0.45 * Math.min(w.w * w.h, o.w * o.h));
     if (there.length !== 1 || bare(there[0].text) === bare(w.text)) return there.length === 1 && good(w.text) < 0.8 && good(there[0].text) >= 0.8 ? { ...w, text: there[0].text } : w;
     // They read it differently: the one that is a word, else the better reading, and it is remembered as not sure.
-    const [o] = there, swap = good(w.text) < 0.8 && good(o.text) >= 0.8;
-    return { ...w, text: swap ? o.text : w.text, unsure: !(swap || (good(w.text) >= 0.8 && good(o.text) < 0.8)) };
+    const [o] = there, a = likely(w.text), b = likely(o.text);
+    return { ...w, text: b > a ? o.text : w.text, unsure: a === b };
   }));
   // What only the other one has seen: whole pieces of a line that make sense.
   const all = best.lines.flat();
@@ -105,7 +105,8 @@ async function read(bytes, ask, { first = ask(bytes), raw = null, rect = null, v
     if (!reason || (calm && plain.lines.flat().length < 5)) return { ...was, missed: gone || 0 };
     const better = await desk.ask({ what: 'mend', most }), again = better && (await Promise.resolve(ask(Buffer.from(better.png))).catch(() => null));
     if (!again) return { ...was, missed: gone, reason };
-    const both = together(plain, { ...again, lines: back(again.lines, seen, better) }, reason);
+    const real = async (lines) => (await desk.ask({ what: 'solid', lines })) || lines;
+    const both = together({ lines: await real(plain.lines) }, { lines: await real(back(again.lines, seen, better)) }, reason);
     return { ...was, reason, mended: both.mended, missed: await desk.ask({ what: 'missed', lines: both.lines }), lines: both.lines.map((l) => l.map((b) => ({ ...b, x: b.x / k + view.x, y: b.y / k + view.y, w: b.w / k, h: b.h / k }))) };
   } finally {
     desk.ask({ what: 'done' }).catch(() => {});

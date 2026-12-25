@@ -8,7 +8,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { script } = require('./windows');
 const careful = require('./careful');
-const { sense } = require('./sense');
+const { sense, tongueOf } = require('./sense');
 
 const START_MS = 25e3; // PowerShell for the first time on a slow PC
 const PAGE_MS = 40e3;
@@ -160,8 +160,19 @@ class Recogniser {
    *   the letters that no word lies on, and `reason`, why it was read twice
    */
   async read(what) {
-    const { file = '', data, rect, calm = false, full = !calm, plain = false, signal } = what, first = this.ask(what);
+    const { lang, plain = false } = what, first = this.ask(what);
     if (plain) return first;
+    const read = await this.care(what, first), tongue = !lang && read.lang && !read.turned && tongueOf(read.lines);
+    // A letter in German that was read with English eyes has lost its dots. Windows can do better when it knows that language.
+    const other = tongue && !read.lang.toLowerCase().startsWith(tongue) && this.tongues?.all.find((t) => t.toLowerCase().startsWith(tongue));
+    if (!other) return read;
+    const again = await this.care({ ...what, lang: other }, this.ask({ ...what, lang: other })).catch(() => null);
+    return again && sense(again.lines).score > sense(read.lines).score * 0.9 ? again : read;
+  }
+
+  /** The picture as it was read, or read once more when something was in the way. */
+  async care(what, first) {
+    const { file = '', data, rect, calm = false, full = !calm, signal } = what;
     first.catch(() => {});
     const own = data || (/\.png$/i.test(file) && (await fs.promises.readFile(file).catch(() => null)));
     // What does not lie in memory is first read as it is, and only fetched when that was no success or a camera took it.
