@@ -16,7 +16,8 @@ const IDEAS = [
   ['bell', 'When I open Zoom, pause the music'],
 ];
 const SIGN = { file: 'folder', app: 'window', mail: 'mail', rename: 'text', move: 'folder', copy: 'copy', row: 'layout', open: 'open', tell: 'bell', do: 'spark' };
-const STATE = { going: 'Under way', done: 'Done', waiting: 'Waits for the sheet', asking: 'Waits for your yes', held: 'Held back', failed: 'Did not work', undone: 'Taken back', partly: 'Partly taken back', skipped: 'Left alone' };
+const STATE = { going: 'Under way', done: 'Done', waiting: 'Waits until it is free', asking: 'Waits for your yes', held: 'Held back', failed: 'Did not work', undone: 'Taken back', partly: 'Partly taken back', skipped: 'Left alone' };
+const FEW = 12; // runs, until more are asked for
 const PLACES = { dir: 'Folder to watch', named: 'Only when the name contains', about: 'Only when it is about', from: 'From', app: 'Program' };
 const HINT = { rename: 'New name', move: 'Move to', copy: 'Copy to', row: 'Row in a sheet', open: 'Open', tell: 'Tell me', do: 'Then do' };
 
@@ -29,7 +30,7 @@ const written = (s) => (s.act === 'row' ? `${s.file}: ${s.cells.map((c) => (c.he
 
 export async function mount(el, { call, on, ui }) {
   const { h, head, group, row, button, toggle, labelled, say } = ui, sign = (name) => ui.icon(...(ICONS[name] || ICONS.link));
-  let state = await call('view'), editing = null, sure = null;
+  let state = await call('view'), editing = null, sure = null, all = false;
   const attempt = async (fn, done) => {
     try {
       const got = await fn();
@@ -98,30 +99,35 @@ export async function mount(el, { call, on, ui }) {
     });
     const foot = sure === r.id
       ? h('div', { class: 'ru-foot' }, h('p', { class: 'note' }, 'Delete this rule? What it has done stays as it is.'), button('Delete', () => ((sure = null), attempt(() => call('remove', r.id), 'Deleted.')), 'danger'), button('Keep it', () => ((sure = null), draw()), 'quiet'))
-      : h('div', { class: 'ru-foot' }, !r.on && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'), button('Test run', () => attempt(() => call('test', r.id))), button('Edit', () => ((editing = r.id), draw())), button('Delete', () => ((sure = r.id), draw()), 'quiet'));
-    return h('article', { class: `ru${r.on ? '' : ' off'}` },
+      : h('div', { class: 'ru-foot' }, !r.on && (r.test?.examples?.length || r.why) && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'), button('Test run', () => attempt(() => call('test', r.id))), button('Edit', () => ((editing = r.id), draw())), button('Delete', () => ((sure = r.id), draw()), 'quiet'));
+    return h('article', { class: `ru${r.on ? '' : ' off'}`, 'aria-label': r.sentence },
       h('div', { class: 'ru-top' }, h('h2', {}, r.name), h('span', { class: `tag${r.on ? ' good' : r.why ? ' bad' : ''}` }, r.on ? 'On' : r.why ? 'Paused' : 'Off'), flip),
-      h('p', { class: 'ru-say' }, r.sentence), r.why && h('p', { class: 'note bad' }, `${r.why}.`), flow(r),
+      r.why && h('p', { class: 'note bad' }, `${r.why}.`), flow(r),
       r.reads.length > 0 && h('p', { class: 'note', style: 'margin-top: 10px' }, `To find the ${r.reads.join(', ').replace(/, ([^,]+)$/, ' and $1')}, the text of a file that fits goes to OpenAI unless I can read it off here for certain.`),
       editing === r.id ? editor(r) : tried(r), editing !== r.id && foot);
   }
 
   // --- what they have done --------------------------------------------------------------------------
   function done(r) {
-    const s = r.shown, what = [s.to && s.to !== s.name && `Now ${s.to}`, s.folder && `in ${s.folder}`, ...s.rows.map((x) => `row in ${x.sheet}`), ...s.others].filter(Boolean).join(', ');
+    const s = r.shown, renamed = s.to && s.to !== s.name, what = [r.name, when(r.at), s.folder && `in ${s.folder}`, ...s.rows.map((x) => `row in ${x.sheet}`), ...s.others].filter(Boolean).join(' · ');
     const acts = r.state === 'asking' ? [button('Do it', () => attempt(() => call('answer', { id: r.id, yes: true })), 'main'), button('No', () => attempt(() => call('answer', { id: r.id, yes: false })), 'quiet')]
       : [r.state === 'failed' && button('Try again', () => attempt(() => call('retry', r.id))), r.undo && button('Undo', () => attempt(() => call('undo', r.id), 'Done.'))];
     const quiet = r.state === 'failed' || r.state === 'partly' ? ' bad' : '';
-    return row({ mark: sign(r.state === 'done' ? 'check' : r.state === 'undone' ? 'undo' : 'clock'), title: s.name, sub: [`${r.name}. ${when(r.at)}. ${what}`, r.why && ` ${r.why}.`].filter(Boolean).join(''), acts: [r.state !== 'done' && h('span', { class: `tag${quiet}` }, STATE[r.state] || r.state), ...acts].filter(Boolean) });
+    return row({ mark: sign(r.state === 'done' ? 'check' : r.state === 'undone' ? 'undo' : r.state === 'failed' ? 'bell' : 'clock'), title: renamed ? h('span', { class: 'ru-names' }, h('s', {}, s.name), sign('next'), h('b', {}, s.to)) : s.name, sub: [h('div', {}, what), r.why && h('div', { class: r.state === 'failed' ? 'ru-why' : '' }, `${r.why}.`)].filter(Boolean), acts: [r.state !== 'done' && h('span', { class: `tag${quiet}` }, STATE[r.state] || r.state), ...acts].filter(Boolean) });
   }
 
   function draw() {
-    const { rules, runs } = state, waits = runs.filter((r) => r.state === 'asking');
+    const { rules, runs } = state, waits = runs.filter((r) => r.state === 'asking'), past = runs.filter((r) => r.state !== 'asking');
     list.replaceChildren(...[
       waits.length > 0 && group('Waiting for you', ...waits.map(done)),
       ...rules.map(card),
       !rules.length && h('section', { class: 'group' }, h('h2', {}, 'Three to start with'), h('div', { class: 'says ru-ideas' }, ...IDEAS.map(([mark, text]) => say(sign(mark), text, () => tell(text))))),
-      runs.length > waits.length && group('What they have done', ...runs.filter((r) => r.state !== 'asking').map(done)),
+      past.length > 0 && group('What they have done', ...(all ? past : past.slice(0, FEW)).map(done), !all && past.length > FEW && h('div', { class: 'ru-more' }, button(`${past.length - FEW} more`, () => ((all = true), draw()), 'quiet'))),
+      ui.notes('Good to know', [
+        [sign('mic'), 'Change it by talking', '“Make it only for PDFs”, “take the last step out”, “pause all my rules”, “what did the invoice rule do today?”'],
+        [sign('undo'), 'Always a way back', 'I never write over a file, and every run can be undone here. A new rule stays off until you switch it on.'],
+        [sign('lock'), 'What goes out', 'Date, sender and total of a clear invoice are read on this PC. Only when I can’t tell does the text of that file go to OpenAI.'],
+      ]),
     ].filter(Boolean));
   }
   const list = h('div', {});
