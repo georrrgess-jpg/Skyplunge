@@ -2,30 +2,50 @@
 // What can be said about the rules without the model: "what rules do I have", "pause the invoice rule",
 // "yes, switch it on". Making one is the model's work, see ../packs/rules.js.
 
-const YES = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|go ahead|do it|sounds good|looks (?:good|right)|perfect|great)[,.! ]*)+(?:bob)?$/i;
-const NO = /^(?:no|nope|nah|not (?:now|yet)|don't|leave it(?: off)?|no,? thanks?|no,? thank you|never ?mind)$/i;
-const ON = /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|great|perfect)[,. ]+)*(?:please )?(?:switch|turn) (?:it|that|the rule|this)(?: rule)? on(?: please| now)?$|^(?:(?:switch|turn) on|activate|start) (?:it|that|the rule)$/i;
-const RULE = '(?:the |my |that |this )?(.{1,50}?)? ?(?:rule|automation)';
+const { amend } = require('./amend');
+const { sentence } = require('./rule');
+
+const YES = /^(?:(?:yes|yeah|yep|yup|sure|of course|absolutely|definitely|ok(?:ay)?|alright|please|go ahead|go for it|do it|do that|sounds (?:good|great|right)|looks? (?:good|right|great|fine)|that(?:'s| is|s) (?:right|good|it|fine|perfect)|perfect|great|fine|good|exactly|correct)[,.! ]*)+(?:bob)?$/i;
+const NO = /^(?:no|nope|nah|not (?:now|yet|today)|don't|better not|rather not|leave it(?: off)?|later|maybe later|no,? thanks?|no,? thank you|never ?mind|forget it)$/i;
+const ON = /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|great|perfect|good|and|then|now)[,. ]+)*(?:please )?(?:switch|turn|put) (?:it|that|the rule|this)(?: rule)? (?:back )?on(?: please| now| then)?$|^(?:(?:yes|yeah|ok(?:ay)?|sure|great|perfect|good)[,. ]+)*(?:(?:switch|turn) on|activate|start|enable|use|keep) (?:it|that|the rule|this rule)$/i;
+const RULE = '(?:the |my |that |this |your )?(.{1,50}?)? ?(?:rule|automation)';
+const ALL = '(?:all(?: of)? )(?:(?:my|the|your) )?(?:rules|automations)|(?:my|the|your) (?:rules|automations)|every rule|everything automatic';
 const SAYS = [
-  ['list', /^(?:what|which)(?: are my)? (?:rules|automations)(?: do i have| are (?:there|on|active|running)| have i (?:got|made))?$|^(?:show|list|open)(?: me)? (?:all )?(?:of )?(?:my|the) (?:rules|automations)$|^do i have any (?:rules|automations)$/i],
-  ['undo', /^undo what (?:the |that |my )(?:(.{1,40}?) )?rule (?:did|just did)$|^(?:undo|take back|revert) (?:the |that |this |my )?(?:last )?(?:thing (?:the|that|my) )?(?:(.{1,40}?) )?rule(?:'s)?(?: (?:run|thing|did|just did))?$/i],
-  ['off', new RegExp(`^(?:pause|stop|disable|switch off|turn off|suspend) ${RULE}$|^(?:switch|turn) ${RULE} off$`, 'i')],
-  ['on', new RegExp(`^(?:resume|enable|switch on|turn on|start|activate|restart|unpause|continue) ${RULE}$|^(?:switch|turn) ${RULE} (?:back )?on$`, 'i')],
-  ['remove', new RegExp(`^(?:delete|remove|get rid of|forget) ${RULE}$`, 'i')],
-  ['test', new RegExp(`^(?:test|try|try out|do a test run (?:of|for)|show me what) ${RULE}(?: would do| out| again)?$`, 'i')],
+  ['list', /^(?:what|which)(?: are)?(?: of)?(?: all)?(?: my| the)? (?:rules|automations)(?: (?:do|have) i (?:have|got|made|set up)| are (?:there|on|off|active|running|switched on|paused)| (?:do|have) you (?:have|got))?$|^(?:show|list|open|see|go to|bring up)(?: me)? (?:all )?(?:of )?(?:my |the )?(?:rules|automations)(?: page)?$|^(?:do i have|have i got|are there) any (?:rules|automations)(?: (?:on|running|set up))?$|^how many (?:rules|automations) (?:do i have|have i got|are there)$|^what (?:do|are) my (?:rules|automations)(?: (?:do|doing))?$|^what (?:do|are) you (?:do(?:ing)?|have) (?:automatically|by yourself|on your own)(?: for me)?$|^what happens (?:automatically|by itself)$/i],
+  ['did', new RegExp(`^what (?:did|have|has) (?:${ALL}|${RULE}) (?:do|done|been doing)(?: (?:today|yesterday|lately|so far|recently|this week|for me|while i was (?:away|out|gone)))*$|^(?:did|has) ${RULE} (?:run|do(?:ne)? (?:anything|something)|work(?:ed)?)(?: (?:today|yesterday|yet|lately|already|this week))?$|^when did ${RULE} (?:last |first )?(?:run|do something|work)(?: last)?$|^how (?:often|many times) (?:did|has) ${RULE} (?:run|do(?:ne)? something|work(?:ed)?)(?: (?:today|this week|so far))?$|^(?:is|does) ${RULE} (?:still )?(?:on|running|working|work|off|paused)$`, 'i')],
+  ['undo', /^(?:undo|take back|revert|reverse) what (?:the |that |my )(?:(.{1,40}?) )?(?:rule|automation) (?:did|just did|has done)$|^(?:undo|take back|revert|reverse) (?:the |that |this |my )?(?:last )?(?:thing (?:the|that|my) )?(?:(.{1,40}?) )?(?:rule|automation)(?:'s)?(?: (?:run|thing|did|just did))?$|^the (?:(.{1,40}?) )?rule (?:got (?:that|it) wrong|did (?:that|it) wrong|was wrong|made a mistake)(?:[,.]? (?:undo|take back|revert) (?:it|that))?$/i],
+  ['off', new RegExp(`^(?:pause|stop|disable|switch off|turn off|deactivate|suspend|hold|halt) (?:(${ALL})|${RULE})(?: for (?:now|today))?$|^(?:switch|turn) (?:(${ALL})|${RULE}) off(?: for (?:now|today))?$|^put (?:(${ALL})|${RULE}) on (?:hold|pause)$|^no more (.{2,50}?) rule$`, 'i')],
+  ['on', new RegExp(`^(?:resume|enable|switch on|turn on|start|activate|reactivate|restart|unpause|continue|go on with) (?:(${ALL})|${RULE})(?: again)?$|^(?:switch|turn|put) (?:(${ALL})|${RULE}) (?:back )?on(?: again)?$|^let ${RULE} run(?: again)?$`, 'i')],
+  ['remove', new RegExp(`^(?:delete|remove|get rid of|forget|scrap|bin|throw (?:away|out)|drop) ${RULE}$|^i (?:don't|do not|no longer) need ${RULE}(?: any ?more| any longer)?$`, 'i')],
+  ['test', new RegExp(`^(?:test|try|try out|check|do a (?:test|dry|trial) run (?:of|for|with)|dry run|show me what|run a test (?:of|for|with)) ${RULE}(?: would do| does| out| again)?$|^what would ${RULE} do(?: now| today| with what'?s there)?$|^(?:give|let) ${RULE} (?:a try|a test|a go)$`, 'i')],
 ];
+const EITHER = new RegExp(`^(?:make|change|set|let|have) ${RULE}(?: so (?:that )?it(?:'s| is)?| to(?: be)?)? (.{3,120})$|^(?:in|for|with|on) ${RULE}[, ]+(.{3,120})$|^((?:take|leave|remove|drop|skip|cut) (?:out )?(?:the |that )?.{3,40}?) (?:out )?(?:of|from|in) ${RULE}$|^(?:rename|call) ${RULE} (?:to |as |into )?(.{2,50})$`, 'i');
 // "When an invoice lands in Downloads, rename it": a wish for a rule, which only the model can put into a line. Without a
 // word here the quick lane would take "my sheet" and "invoice" for a question about their papers.
-const MAKES = /^(?:from now on,? )?(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once) (?!(?:did|do|does|is|are|was|were|will|would|can|could|should|i (?:say|ask|tell))\b)[^?]{0,120}?\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded)|(?:is|are) (?:saved|downloaded|added)|appears?|shows? up|turns? up|i (?:download|save|get|receive|open|close|start|quit)|(?:opens?|closes?|starts?)(?=,))\b[^?]{0,120}?, (?:then )?(?:please )?(?!(?:did|do|does|what|who|where|how|why|is|are|will|can) )\p{L}[^?]*$/iu;
-const tidy = (t) => t.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|bob|please|can you|could you|and)[ ,]+)+/i, '').replace(/[ ,]+(?:please|bob)$/i, '');
+const LANDS = '\\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded|added)|(?:is|are) (?:saved|downloaded|added)|(?:is|are) (?:a )?new|appears?|shows? up|turns? up|i (?:download|save|get|receive|open|close|start|quit)|(?:opens?|closes?|starts?)(?=,))\\b';
+const MAKES = new RegExp(`^(?:from now on,? )?(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once|if) (?!(?:did|do|does|is|are|was|were|will|would|can|could|should|i (?:say|ask|tell))\\b)[^?]{0,120}?${LANDS}[^?]{0,120}?, (?:then )?(?:please )?(?!(?:did|do|does|what|who|where|how|why|is|are|will|can) )\\p{L}[^?]*$`
+  + '|^(?:from now on,? )?(?:when(?:ever)?|every ?time|any ?time) there(?:\'s| is) (?:a |any )?new [^?]{3,100}?,? (?:then )?(?:move|put|file|copy|rename|sort|open|tell|add|save|send) [^?]{2,}$'
+  + '|^(?:from now on,? )?(?:automatically |always )?(?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any) (?:new )?[^?]{3,80}?(?: from now on| automatically| by yourself| as (?:it|they) (?:comes?|arrives?|lands?)(?: in)?)$|^(?:from now on,? )automatically (?:move|put|file|copy|rename|sort|save|add) [^?]{4,120}$|^from now on,? (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new) [^?]{4,120}$|^automatically (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new|my) [^?]{4,120}$'
+  + '|^(?:every|each|all|any) (?:new )?(?:pdfs?|files?|invoices?|receipts?|screenshots?|pictures?|photos?|documents?|bills?|downloads?|statements?|videos?|spreadsheets?) (?:that |which )?(?:(?:lands?|arrives?|comes?|i (?:download|save|get)|gets? saved|(?:is|are) saved)[^?]{0,60}? )?(?:in (?:my )?\\w+ )?(?:should|must|has to|have to|needs? to|goes?|gets?) [^?]{4,120}$'
+  + '|^i(?:\'d like| want| need) (?:every|each|all|any) [^?]{3,60}?\\b(?:lands?|arrives?|comes? in|(?:i )?downloads?|gets? saved)\\b[^?]{0,40}? (?:to be \\w+|in|moved|renamed|filed|copied|sorted)\\b[^?]*$'
+  + '|^(?:i(?:\'d like| want| need) (?:you to )?|let\'s |can we )?(?:make|create|set up|add|build|write|have|want) (?:me )?(?:an? |another )(?:new )?(?:rule|automation)\\b(?! of thumb)[^?]{4,}$', 'iu');
+const tidy = (t) => t.trim().replace(/[‘’]/g, "'").replace(/[ ,]+(?:um+|uh+|er+|you know)\b,?(?= |[.!?]|$)/gi, '').replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|bob|please|can you|could you|would you|will you|and|so|um+|uh+|ok|okay|i want you to|i'd like you to|tell me)[ ,]+)+(?=\w)/i, '').replace(/[ ,]+(?:please|bob|thanks|thank you|for me)$/i, '');
 
-/** @returns { act, name } or null */
+/** @returns { act, name, all: about all of them } or null */
 function understand(text) {
   const t = tidy(text);
   if (t.length > 120) return null;
   for (const [act, re] of SAYS) {
     const m = re.exec(t);
-    if (m) return { act, name: (m.slice(1).find(Boolean) || '').trim() };
+    if (!m) continue;
+    const name = (m.slice(1).find(Boolean) || '').trim();
+    if (/ (?:from|of|out of|in) (?:the|my|that) /i.test(` ${name}`)) continue; // a part of it, not all of it
+    return new RegExp(`^(?:${ALL})$`, 'i').test(name) || (!name && new RegExp(`\\b(?:${ALL})\\b`, 'i').test(t) && act === 'did') ? { act, name: '', all: true } : { act, name };
+  }
+  const m = EITHER.exec(t);
+  if (m) {
+    const [, n1, w1, n2, w2, w3, n3, n4, w4] = m, what = w1 || w2 || w3 || (w4 && `call it ${w4}`), name = n1 || n2 || n3 || n4 || '';
+    if (what && !/^(?:a|an|new|another)\b/i.test(name)) return { act: 'amend', name: name.trim(), what };
   }
   return null;
 }
@@ -35,17 +55,47 @@ const FRESH = 3; // requests, for which "yes" may still be about it
 /** @param deps { rules, own(), request(), page(), work(text): gives it to the model at once }  @returns something for session.use() */
 function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) {
   const { store } = rules;
-  let offered = null; // { rule } waits to be switched on, or { run } for a yes
+  let offered = null, last = null; // { rule } waits to be switched on, or { run } for a yes; and the rule that was spoken of
   const does = (run, care = 'soon') => ({ care, run: async () => run().catch((e) => ({ answer: `${e.message.replace(/^\p{Ll}/u, (x) => x.toUpperCase()).replace(/\.$/, '')}.` })) });
   const fresh = () => offered && request() - offered.at <= FRESH && (offered.run ? store.runs.some((r) => r.id === offered.run && r.state === 'asking') : store.get(offered.rule) && !store.get(offered.rule).on);
+  const about = (id) => (last = { rule: id, at: request() });
+  const recent = () => (last && request() - last.at <= FRESH ? store.get(last.rule) : null);
+  /** Changes it as they said, tries it out again, and asks whether it may go on. */
+  async function change(rule, { patch, wrong }) {
+    if (wrong) return { answer: wrong };
+    const was = rule.on, next = { ...rule, ...patch };
+    if (Object.keys(patch).join() === 'name') {
+      const { name } = store.set(rule.id, patch);
+      about(rule.id);
+      if (!was) offered = { rule: rule.id, at: request() };
+      return { answer: `It’s called “${name}” now.` };
+    }
+    await rules.change(rule.id, { trigger: next.trigger, steps: next.steps });
+    about(rule.id);
+    offered = { rule: rule.id, at: request() };
+    return { answer: `Now it is: ${sentence(next).replace(/^W/, 'w')} Shall I switch it ${was ? 'back ' : ''}on?`, voice: `Changed. Shall I switch it ${was ? 'back ' : ''}on?` };
+  }
+  const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const dayOf = (at) => new Date(at).toDateString();
+  const when = (at) => (dayOf(at) === dayOf(Date.now()) ? `today at ${clock(at)}` : dayOf(at) === dayOf(Date.now() - 86400e3) ? `yesterday at ${clock(at)}` : `on ${new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`);
+  /** What one of them has done, or all. */
+  function did(rule, t) {
+    const back = /yesterday/i.test(t) ? 1 : 0, since = /today|yesterday/i.test(t) ? new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - back).getTime() : /week/i.test(t) ? Date.now() - 7 * 86400e3 : 0, to = back ? since + 86400e3 : Infinity;
+    const runs = store.runs.filter((r) => (!rule || r.rule === rule.id) && r.at >= since && r.at < to), done = runs.filter((r) => r.state === 'done'), bad = runs.filter((r) => r.state === 'failed').length, one = done.at(-1), who = rule ? `“${rule.name}”` : 'Your rules', span = back ? ' yesterday' : since ? (/week/i.test(t) ? ' this week' : ' today') : '';
+    const state = rule ? `${rule.on ? 'It is on' : 'It is paused'}.` : '';
+    if (!runs.length) return `${who} ${rule ? 'has' : 'have'} done nothing${span || ' so far'}. ${state}`.trim();
+    const what = one && `The last was “${one.shown?.name || one.name}”${one.shown?.to && one.shown.to !== one.shown.name ? `, now “${one.shown.to}”` : ''}, ${when(one.at)}.`;
+    return [done.length ? `${who} did ${done.length === 1 ? 'one thing' : `${done.length} things`}${span}.` : '', what, bad ? `${bad === 1 ? 'One' : bad} did not work; the page says why.` : '', state].filter(Boolean).join(' ');
+  }
   const on = async (id) => {
     offered = null;
+    about(id);
     const rule = await rules.switch(id, true);
     return { answer: `“${rule.name}” is on.${rule.first ? ' I’ll show you the first one before I do it.' : ''}`, voice: rule.first ? 'It’s on. I’ll show you the first one before I do it.' : 'It’s on.' };
   };
   const skill = {
     order: 12, // a yes to the rule comes before what else a yes could mean
-    offer: (rule) => (offered = { rule, at: request() }),
+    offer: (rule) => (about(rule), (offered = { rule, at: request() })),
     asks: (run) => (offered = { run, at: request() }),
     match(text, { running = false, wasAsked = false, practice = false } = {}) {
       if (!own() && !practice) return null;
@@ -60,10 +110,25 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
         if (rule && (yes || ON.test(t))) return does(() => on(rule));
         if (rule && NO.test(t)) return does(async () => ((offered = null), { answer: 'Okay, it stays off. You’ll find it in my window.' }));
       }
+      // Right after it was made, a few words are enough to change it.
+      const it = !running && !wasAsked && !practice && recent();
+      const patch = it && !understand(text) && amend(t, it);
+      if (patch) return does(() => change(it, patch));
       if (work && !running && !wasAsked && !practice && MAKES.test(t)) return { care: 'soon', run: async () => (work(text), true) };
       const got = understand(text);
       if (!got) return null;
-      const { act, name } = got;
+      const { act, name, all } = got;
+      if (act === 'did') {
+        const only = !name || /^(?:it|that|this|the|my|last)$/i.test(name), rule = all ? null : only ? recent() || (store.rules.length === 1 ? store.rules[0] : null) : store.named(name);
+        if (!store.rules.length || (name && !only && !rule)) return null;
+        return does(async () => ({ answer: did(rule, t) }));
+      }
+      if (all && store.rules.length) return does(async () => {
+        const want = act === 'on', some = store.rules.filter((r) => r.on !== want);
+        let failed = 0;
+        for (const r of some) await rules.switch(r.id, want).catch(() => failed++);
+        return { answer: !some.length ? `They are all ${want ? 'on' : 'off'} already.` : `${some.length - failed === 1 ? 'One rule is' : `${some.length - failed} rules are`} ${want ? 'on' : 'paused'}.${failed ? ` ${failed === 1 ? 'One' : failed} could not be switched on; the page says why.` : ''}`, voice: want ? 'They’re on.' : 'Paused.' };
+      });
       if (act === 'list') return does(async () => {
         page();
         const all = store.rules;
@@ -71,10 +136,15 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
       });
       if (!store.rules.length && act !== 'undo') return null; // somebody else's rule, in a mail program for one
       const only = !name || /^(?:it|that|this|the|my|last)$/i.test(name);
-      const rule = only ? (offered?.rule && store.get(offered.rule)) || (store.rules.length === 1 ? store.rules[0] : null) : store.named(name);
+      const rule = only ? recent() || (offered?.rule && store.get(offered.rule)) || (store.rules.length === 1 ? store.rules[0] : null) : store.named(name);
       if (act === 'undo') return does(async () => ({ answer: await rules.undo(rule && !only ? store.runs.findLast((r) => r.rule === rule.id && r.back.length)?.id : '') }));
+      if (act === 'amend') {
+        const made = rule && amend(got.what, rule);
+        return made ? does(() => change(rule, made)) : null;
+      }
       if (!rule) return does(async () => (page(), { answer: only ? 'Which one? Here they are.' : `I have no rule called ${name}. Here are the ones there are.` }));
       return does(async () => {
+        if (act !== 'remove') about(rule.id);
         if (act === 'on') return on(rule.id);
         if (act === 'off') return await rules.switch(rule.id, false), { answer: `“${rule.name}” is paused.`, voice: 'Paused.' };
         if (act === 'remove') return rules.remove(rule.id), { answer: `“${rule.name}” is deleted. What it did stays as it is.`, voice: 'Deleted.' };

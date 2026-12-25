@@ -1,0 +1,38 @@
+'use strict';
+// Invoices and receipts as they come out of a PDF or a photo, in many layouts, languages and currencies, with what a
+// rule should read from them. All of the companies are made up. Used by papers.test.js.
+// [ text, vendor, date, amount ]: '' where only a reader can tell, so nothing must be claimed
+module.exports = [
+  ['Brightleaf Studio LLC\n48 Mill Road, Portland, OR 97201\n\nINVOICE\nInvoice number: BL-2041\nInvoice date: December 5, 2026\nDue date: January 4, 2027\n\nBill to\nHarper & Cole Inc.\n12 Pine Street\n\nLogo design 900.00\nWeb banners 300.00\nSubtotal 1,200.00\nTax (8%) 96.00\nTotal due: $1,296.00', 'Brightleaf Studio', '2026-12-05', '1296.00'],
+  ['INVOICE\nDue date: 2027-01-14\nDate: 2026-12-15\nInvoice # 7733\nFrom: Kestrel Hosting Ltd\nTo: Lena Baumann\nVPS Medium 1 x 24.00\nTotal GBP 24.00', 'Kestrel Hosting', '2026-12-15', '24.00'],
+  ['Nordlicht Strom GmbH\nHafenweg 3, 20457 Hamburg\nRechnung\nRechnungsnummer 2026-114872\nRechnungsdatum 03.12.2026\nKundennummer 55120\nZeitraum 01.11.2026 bis 30.11.2026\nNettobetrag 84,03 €\nMwSt. 19 % 15,97 €\nGesamtbetrag 100,00 €', 'Nordlicht Strom', '2026-12-03', '100.00'],
+  ['RECHNUNG\nBergmann Elektro GmbH & Co. KG\nDatum: 9. Dezember 2026\nRechnung Nr. 4471\nInstallation Steckdosen 3 x 85,00\nSumme netto 255,00\nMwSt 48,45\nRechnungsbetrag 303,45 EUR\nZahlbar bis 23.12.2026', 'Bergmann Elektro', '2026-12-09', '303.45'],
+  ['Papeterie Lumière SARL\n14 rue des Arts, 69002 Lyon\nFACTURE N° F-2026-0098\nDate de facturation : 12 décembre 2026\nTotal HT 1 083,33 €\nTVA 20 % 216,67 €\nTotal TTC 1 300,00 €', 'Papeterie Lumière', '2026-12-12', '1300.00'],
+  ['FACTURA\nTaller Mecánico Rojas S.L.\nFecha: 4 de diciembre de 2026\nNúmero de factura: 311\nBase imponible 210,00 €\nIVA 21% 44,10 €\nTotal a pagar: 254,10 €', 'Taller Mecánico Rojas', '2026-12-04', '254.10'],
+  ['Fattura n. 88/2026\nStudio Verdi S.r.l.\nVia Garibaldi 9, Torino\nData: 01/12/2026\nImponibile 500,00\nIVA 22% 110,00\nTotale fattura € 610,00', 'Studio Verdi', '2026-12-01', '610.00'],
+  ['Fietsenmaker De Vries B.V.\nFactuur\nFactuurnummer 20260455\nFactuurdatum 11-12-2026\nVervaldatum 25-12-2026\nSubtotaal € 74,38\nBTW 21% € 15,62\nTe betalen € 90,00', 'Fietsenmaker De Vries', '2026-12-11', '90.00'],
+  ['Zermatt Sport AG\nBahnhofstrasse 21, 3920 Zermatt\nQuittung\nDatum 18.12.2026 14:22\nSki Service 1 65.00\nWachs 1 14.90\nTotal CHF 79.90\ninkl. MwSt 8.1% 5.99\nBar 100.00\nRückgeld 20.10', 'Zermatt Sport', '2026-12-18', '79.90'],
+  ['Your receipt from Pixelwerk\nReceipt #2210-4432\nAmount paid $29.00\nDate paid Dec 14, 2026\nPayment method Visa\nPixelwerk Pro x 1 $29.00\nSubtotal $29.00\nTotal $29.00\nAmount due $0.00', 'Pixelwerk', '2026-12-14', '29.00'],
+  ['CORNER GROCER\n221 Elm St, Austin, TX 78701\n12/06/26 18:42\nBananas 1.29\nMilk 2.49\nBread 3.99\nSUBTOTAL 7.77\nTAX 0.64\nTOTAL 8.41\nVISA 8.41\nTHANK YOU FOR SHOPPING AT CORNER GROCER', 'Corner Grocer', '2026-12-06', '8.41'],
+  ['Trattoria Lina\nTable 7\n2026-12-19 20:31\n2 Lasagne 36.00\n1 Wine 24.00\nSubtotal 60.00\nTax 5.33\nTotal 65.33\nTip 10.00\nTotal 75.33\nThank you for dining at Trattoria Lina', 'Trattoria Lina', '2026-12-19', '75.33'],
+  ['Invoice\n\nInvoice no.   Date         Due date     Customer\n10087         2026-11-28   2026-12-28   C-220\n\nHalvorsen Timber Inc\nPlanks 40 x 12.50   500.00\nShipping            60.00\nGrand total         $560.00', 'Halvorsen Timber', '2026-11-28', '560.00'],
+  ['TAX INVOICE\nOutback Solar Pty Ltd\nABN 51 824 753 556\nInvoice date 13/12/2026\nPanel cleaning 220.00\nGST included 20.00\nTotal (inc GST) $220.00', 'Outback Solar', '2026-12-13', '220.00'],
+  ['TAX INVOICE\nSold by: Meera Textiles Pvt Ltd\nInvoice Date: 07-Dec-2026\nOrder Date: 05-Dec-2026\nTaxable value ₹1,00,000.00\nIGST 18% ₹18,000.00\nTotal Amount ₹1,18,000.00', 'Meera Textiles', '2026-12-07', '118000.00'],
+  ['領収書 / Receipt\nIssued by: Sakura Stationery Co., Ltd.\nDate of issue: 2026/12/10\nTotal ¥12,800', 'Sakura Stationery', '2026-12-10', '12800.00'],
+  ['Order summary\nOrder date: December 1, 2026\nSold by Lumen & Loom Ltd\nItem: Desk lamp\nItems (1): £45.00\nPostage: £4.99\nTotal before VAT: £41.66\nVAT: £8.33\nOrder total: £49.99', 'Lumen & Loom', '2026-12-01', '49.99'],
+  ['INVOICE 5581\nMonday, 7 December 2026\n\nTo: Orchard Dental Practice\nFrom: Swift & Sons Plumbing\n\nCall-out 60.00\nLabour 2h 110.00\nTotal to pay 170.00\nPlease pay within 14 days, by 21 December 2026.', 'Swift & Sons Plumbing', '2026-12-07', '170.00'],
+  ['Cloudberry Software Inc.\nInvoice CB-90031\nIssued: Nov 30, 2026\nBilling period: Nov 1, 2026 to Nov 30, 2026\nTeam plan, 12 seats 1,188.00\nCredit -100.00\nTotal 1,088.00 USD\nThis invoice was paid automatically.', 'Cloudberry Software', '2026-11-30', '1088.00'],
+  ['Rechnung\nMalerbetrieb Huber\nInh. Josef Huber\nwww.malerbetrieb-huber.example\nRechnungsdatum: 28. November 2026\nWohnzimmer streichen 1.450,00\nzzgl. 19 % MwSt 275,50\nEndbetrag 1.725,50 €', 'Malerbetrieb Huber', '2026-11-28', '1725.50'],
+  ['RECEIPT\nMerchant: Harbour Taxi\nTransaction date: 16 Dec 2026 23:05\nFare 18.40\nTip 2.00\nTotal charged €20.40', 'Harbour Taxi', '2026-12-16', '20.40'],
+  ['Statement of charges\nInvoice Date 12/09/2026\nPayment due 01/08/2027\nRidgeline Water District\nRoseville, CA 95661\nWater service 41.20\nSewer 22.10\nTotal amount due $63.30', '', '2026-12-09', '63.30'],
+  ['INVOICE\nInvoice date: 03/04/2026\nAda Print Shop\nPosters 80.00\nTotal 80.00', '', '', '80.00'],
+  ['Invoice\nMarlow Interiors Ltd\nDate: 05/12/2026\nCurtains £640.00\nVAT @ 20% £128.00\nInvoice total £768.00\nVAT No. GB 123 4567 89', 'Marlow Interiors', '2026-12-05', '768.00'],
+  ['INVOICE No. 2026/77\nIssue date: 2026-12-02\nSeller: Baltic Freight Sp. z o.o.\nBuyer: Harper Foods GmbH\nTransport 2 400,00 PLN\nVAT 23% 552,00 PLN\nTotal amount: 2 952,00 PLN', 'Baltic Freight', '2026-12-02', '2952.00'],
+  ['Deposit invoice\nVilla Marisol SL\nInvoice date: 8 December 2026\nStay 3 to 10 May 2027\nTotal €1,400.00\nLess deposit paid €400.00\nBalance due €1,000.00', 'Villa Marisol', '2026-12-08', ''],
+  ['Quarterly Bill\nPine Valley Internet, Inc.\nAccount 8821\nBill date: Dec 01 2026\nPrevious balance 0.00\nNew charges 189.97\nTotal due by Dec 21 2026 $189.97', 'Pine Valley Internet', '2026-12-01', '189.97'],
+  ['KASSENBON\nBäckerei Sonnenschein\nLindenstr. 4, 50674 Köln\n20.12.26 08:11 Bon 1182\n4 Brötchen 2,20\n1 Kaffee 2,80\nSUMME EUR 5,00\nGegeben 10,00\nZurück 5,00\nVielen Dank für Ihren Einkauf bei Bäckerei Sonnenschein', 'Bäckerei Sonnenschein', '2026-12-20', '5.00'],
+  ['ACME TOOLS\nINVOICE\nDATE 12/17/2026\nINVOICE NO 99120\nPAYABLE TO ACME TOOLS CORP.\nDRILL 129.00\nSALES TAX 10.64\nTOTAL $139.64 3 ITEMS', 'Acme Tools', '2026-12-17', '139.64'],
+  ['Invoice for services\nDr. Mira Feldmann, Physiotherapy\nDate of service: 25 November 2026\nInvoice date: 1 December 2026\n6 sessions x 72.00\nTotal: 432,00 €', '', '2026-12-01', '432.00'],
+  ['E-Ticket receipt\nSkyline Rail Ltd.\nBooking reference KX77PL\nPurchased on 2 December 2026\nTravel date 20 December 2026\nTotal fare: £58.60', 'Skyline Rail', '2026-12-02', '58.60'],
+  ['Notes\nWe talked about the invoice from last year and the total of all offers.\nNext meeting on 14 January 2027.', '', '', ''],
+];

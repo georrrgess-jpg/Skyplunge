@@ -6,7 +6,7 @@ const { parse } = require('../rules/rule');
 const pack = (module.exports = {
   rules: null, // { define(rule) => what to tell, list() }, from ../parts/rules
   order: 63,
-  when: /\b(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once|if|always)\b.{0,80}\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded)|(?:is|are) (?:saved|downloaded|added)|i (?:download|save|get|receive|open|close|start|quit)|downloads?|appears?|shows? up|turns? up|opens?|closes?|starts?|new (?:file|mail|e-?mail))\b|\b(?:rules?|automat\w+)\b/i,
+  when: /\b(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once|if|always|from now on|(?:every|each|any|all) (?:new )?(?:pdfs?|files?|invoices?|receipts?|screenshots?|pictures?|photos?|documents?|bills?))\b.{0,80}\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded)|(?:is|are) (?:saved|downloaded|added)|i (?:download|save|get|receive|open|close|start|quit)|downloads?|appears?|shows? up|turns? up|opens?|closes?|starts?|new (?:file|mail|e-?mail|pdf|screenshot|picture|photo|invoice|receipt|document|download))\b|\b(?:rules?|automat\w+)\b|\bfrom now on\b|\b(?:every|each|all|any) (?:new )?(?:pdfs?|files?|invoices?|receipts?|screenshots?|pictures?|photos?|documents?|bills?|downloads?)\b.{0,60}\b(?:should|must|has to|have to|needs? to)\b/i,
   section: `# When this, do that
 For something to happen by itself from now on, whenever a file lands, a program opens or closes, or a mail comes in, make a rule, in one line. Times and dates are for tasks instead.
 \`rule NAME ; WHEN ; STEP ; STEP\`

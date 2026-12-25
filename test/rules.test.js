@@ -344,3 +344,30 @@ test('wired as in the app: the page, the words, the reading and a start with fil
   await say('delete the bills rule');
   assert.equal(store.rules.length, 0);
 });
+
+test('a rule is spoken of and changed in the words that people use', async (t) => {
+  const says = (s) => { const g = understand(s); return g && `${g.act}:${g.all ? 'all' : g.name}`; };
+  for (const [s, want] of [['pause all my rules', 'off:all'], ['turn all my rules back on', 'on:all'], ['put the invoice rule on hold', 'off:invoice'], ['no more invoice rule', 'off:invoice'], ['go on with the invoice rule', 'on:invoice'], ['I don’t need the invoice rule anymore', 'remove:invoice'], ['scrap the invoice rule', 'remove:invoice'],
+    ['what would the invoice rule do', 'test:invoice'], ['give the invoice rule a try', 'test:invoice'], ['the invoice rule got that wrong, undo it', 'undo:invoice'], ['take back what the rule did', 'undo:'], ['what did my rules do today', 'did:all'], ['when did the invoice rule last run', 'did:invoice'], ['is the invoice rule still on', 'did:invoice'],
+    ['what do my rules do', 'list:'], ['what do you do automatically', 'list:'], ['how many rules do I have', 'list:'], ['make the invoice rule only for PDFs', 'amend:invoice'], ['remove the last step from the invoice rule', 'amend:invoice'], ['rename the invoice rule to Bills', 'amend:invoice']]) assert.equal(says(s), want, s);
+  for (const s of ['if a PDF lands in Downloads, move it to Documents', 'whenever there’s a new screenshot, move it to Pictures', 'automatically move new screenshots into Pictures', 'every new PDF in Downloads should go to Documents', 'from now on, put every invoice in my invoices folder', 'as soon as a mail from Dana comes in, tell me', 'move every new screenshot to Pictures from now on', 'I want every invoice that lands in Downloads to be renamed', 'make a rule that moves screenshots to Pictures', 'set up an automation for my invoices']) assert.ok(MAKES.test(s.replace('’', "'")) && pack.when.test(s.replace('’', "'")), s);
+  for (const s of ['if it rains tomorrow, remind me to take an umbrella', 'move all files to the trash', 'sort all my downloads', 'make a rule of thumb table', 'explain the rule of three', 'if you get a mail from Dana, what does she say?', 'make the text only bold']) assert.ok(!MAKES.test(s) && !understand(s), s);
+
+  const w = world(t), skill = rulesSkill({ rules: w.rules, page() {}, work() { assert.fail('not for the model'); } }), ask = async (s) => (await skill.match(s)?.run())?.answer || '';
+  w.put('scan.txt');
+  const { rule } = await w.rules.define(parse(LINE));
+  skill.offer(rule.id);
+  assert.match(await ask('make it only for PDFs'), /an invoice \(PDF\) lands[^]*Shall I switch it on\?/);
+  assert.match(await ask('and take the last step out'), /move it to Documents › Invoices › year\. Shall/);
+  assert.match(await ask('put them in my Bills folder instead'), /move it to Documents › Bills\./);
+  assert.match(await ask('call it Paper bills'), /called “Paper bills”/);
+  assert.match(await ask('remove the fifth step'), /only 2 steps/);
+  assert.equal(skill.match('put it in the calendar'), null);
+  assert.equal(skill.match('take the bins out'), null);
+  assert.equal(w.store.get(rule.id).on, false, 'none of it switches it on');
+  await ask('make it for any file');
+  assert.match(await ask('yes, turn it on'), /is on/);
+  assert.match(await ask('what have my rules done so far'), /have done nothing so far/);
+  await ask('pause all my rules');
+  assert.equal(w.store.get(rule.id).on, false);
+});
