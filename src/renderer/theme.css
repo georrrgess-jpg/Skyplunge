@@ -153,7 +153,7 @@
   --coral: #8f0f22; --mint: #00492c; --amber: #5a3800;
   --rim: linear-gradient(#000000, #000000); --tile: #ffffff; --tile-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7);
   --key: #000000; --key-face: #000000; --on-key: #ffffff;
-  --sheet: #ffffff; --sheet-face: #ffffff; --sheet-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7); --glass: #ffffff; --glass-line: #000000;
+  --ground-light: none; --sheet: #ffffff; --sheet-face: #ffffff; --sheet-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7); --glass: #ffffff; --glass-line: #000000;
 }
 :root[data-contrast='high'] :is(.wash, .rays), :root[data-contrast='high'] .sky-line::before { display: none !important; }
 :root[data-contrast='high'] .sky-line { background: var(--ink) !important; box-shadow: var(--tile-light) !important; }

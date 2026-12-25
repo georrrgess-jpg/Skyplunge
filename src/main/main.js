@@ -105,7 +105,7 @@ function makeWindow(page, options) {
   win.webContents.on('did-finish-load', () => putEase(win, page)); // also after it was loaded again
   easy.set(win, page);
   win.once('closed', () => easy.delete(win));
-  win.loadURL(`bob://app/${page}.html`);
+  win.loadURL(`bob://${page === 'home' ? 'window' : 'app'}/${page}.html`); // a host of its own: Chromium enlarges all windows of one host alike
   return win;
 }
 
@@ -507,7 +507,7 @@ app.whenReady().then(async () => {
   serveFiles();
   // Microphone for Bob's own pages; the screen only for the hidden capture page.
   const allowed = (wc, permission) =>
-    !!wc && wc.getURL().startsWith('bob://app/') && (permission === 'media' || (permission === 'display-capture' && wc === capture?.webContents));
+    !!wc && /^bob:\/\/(?:app|window)\//.test(wc.getURL()) && (permission === 'media' || (permission === 'display-capture' && wc === capture?.webContents));
   electronSession.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   electronSession.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
 

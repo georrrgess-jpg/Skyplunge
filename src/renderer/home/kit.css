@@ -304,8 +304,8 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
 .dialog > .acts { margin-top: var(--gap-5); }
 
 /* A new row wears a ring for a moment. The undo stands where the row was. */
-.fresh-row { border-radius: var(--r-2); animation: fresh 1.6s var(--out); }
-@keyframes fresh { 0%, 60% { box-shadow: 0 0 0 2px var(--bob); } }
+.fresh-row { border-radius: var(--r-1); outline: 2px solid transparent; outline-offset: 5px; animation: fresh 1.6s var(--out); }
+@keyframes fresh { 0%, 60% { outline-color: var(--bob); } }
 .undone { display: flex; align-items: center; gap: 14px; min-height: 52px; font-size: var(--t-2); color: var(--dust); }
 .undone span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Bigger things to press, for those who asked for them */
