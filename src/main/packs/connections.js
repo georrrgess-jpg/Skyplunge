@@ -2,7 +2,8 @@
 // Commands for the user's mail and connected apps, which work without the screen. The model
 // hears of them only once something is connected and a request is about it. The calendar's are in calendar.js.
 const { span } = require('../connect/days');
-const { lines, shown, recipients, content, cut } = require('../connect/mail');
+const { lines, shown, recipients, content, cut, nameOf, when } = require('../connect/mail');
+const needs = require('../connect/needs');
 const { Aborted } = require('../input');
 
 const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|(?<!\b(?:skip|go|fast|jump|move|step|look|looking) )forward|(?:wrote|written) (?:to )?(?:me|us)|confirmation|drop \w+ a line)\b/i;
@@ -47,7 +48,11 @@ function query(text) {
   return { q: { ...found, words: rest }, account };
 }
 
-const FORMS = 'mail list, mail search WORDS, mail read N, mail send TO | SUBJECT | TEXT, mail reply N | TEXT, mail draft TO | SUBJECT | TEXT, mail archive N';
+/** They want something written, so it helps to know how they write. */
+const WRITES = /\b(?:repl(?:y|ies)|answer|respond|write|draft|tell|let \w+ know|send|thank|decline|accept)\b/i;
+const said = (agent) => agent.history?.findLast?.((h) => h.role === 'user')?.text || '';
+
+const FORMS = 'mail list, mail search WORDS, mail read N, mail thread N, mail send TO | SUBJECT | TEXT, mail reply N | TEXT, mail draft TO | SUBJECT | TEXT, mail archive N';
 
 const pack = (module.exports = {
   link: null, // { mail, tools, has(kind), recent() }, from ../parts/connections
@@ -58,7 +63,7 @@ const pack = (module.exports = {
   section: `Their mail is connected. Use these lines instead of the screen, and end the call to see what they give:
 mail list            newest in the inbox, numbered. "mail list unread"
 mail search from:dana subject:budget since:2026-12-01 unread WORDS    any of these
-mail read N
+mail read N          "mail thread N" all of an exchange, to sum up or answer
 mail send TO | SUBJECT | TEXT    TO: names or addresses, also cc: and bcc:. \\n for a new line
 mail reply N | TEXT    "mail reply all N | TEXT" for everyone
 mail draft TO | SUBJECT | TEXT    or mail draft N | TEXT for an answer; saved, not sent
@@ -68,7 +73,7 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
     mail: {
       quiet: true,
       words: true,
-      lasting: ({ act }) => !['list', 'read'].includes(act),
+      lasting: ({ act }) => !['list', 'read', 'thread'].includes(act),
       parse(rest, unescapeText) {
         const [, act = '', more = ''] = /^\s*(\S+)\s*([^]*)$/.exec(rest) || [], what = act.toLowerCase();
         const fields = more.split('|').map((s) => s.trim());
@@ -80,6 +85,11 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
             const m = /^#?(\d+)(?:\s+(\d+|all))?$/i.exec(more.trim());
             if (!m) throw new Error('mail read needs the number of a mail');
             return { act: 'read', n: Number(m[1]), whole: /all/i.test(m[2] || ''), part: Number(m[2]) || 1 };
+          }
+          case 'thread': {
+            const m = /^#?(\d+)$/.exec(more.trim());
+            if (!m) throw new Error('mail thread needs the number of a mail');
+            return { act: 'thread', n: Number(m[1]) };
           }
           case 'archive': {
             const ns = more.split(/[\s,]+/).filter(Boolean).map((s) => Number(s.replace(/^#/, '')));
@@ -100,7 +110,7 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
             throw new Error(`mail knows: ${FORMS}`);
         }
       },
-      describe: (cmd) => ({ list: 'Looking at your mail', read: 'Reading a mail', archive: 'Archiving', draft: 'Writing a draft', send: 'Writing the mail' })[cmd.act],
+      describe: (cmd) => ({ list: 'Looking at your mail', read: 'Reading a mail', thread: 'Reading the exchange', archive: 'Archiving', draft: 'Writing a draft', send: 'Writing the mail' })[cmd.act],
       async run(agent, cmd, { batch, signal }) {
         const { mail } = pack.link || {};
         if (!pack.link?.has('mail')) throw new Error('no mail is connected, so use their mail program or its page on the screen');
@@ -108,7 +118,21 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
         if (cmd.act === 'list') {
           const { mails, failed } = await until(signal, mail.list(cmd.q, { count: 15, account: cmd.account }));
           say(`${mails.length ? `Mails, newest first. ${content(lines(mails, new Set(mails.map((m) => m.account.id)).size > 1))}` : 'No mail fits that.'}${failed.length ? ` Not everything could be asked: ${failed.join(' ')}` : ''}`);
-        } else if (cmd.act === 'read') say(shown(await until(signal, mail.read(cmd.n)), cmd.part, cmd.whole));
+        } else if (cmd.act === 'read' || cmd.act === 'thread') {
+          const m = await until(signal, mail.read(cmd.n));
+          if (cmd.act === 'read') say(shown(m, cmd.part, cmd.whole));
+          else {
+            const all = await until(signal, needs.thread(mail, cmd.n)), each = Math.max(600, Math.floor(7000 / all.length));
+            say(`The exchange of mail ${cmd.n}, ${all.length} mail${all.length > 1 ? 's' : ''}, oldest first; the last is mail ${all.at(-1).n}. ${content(all.map((x) => `[${x.n}] ${nameOf(x.from)}, ${when(x.date)}${x.files?.length ? `, attached ${x.files.join(', ')}` : ''}:\n${cut(x.text.trim() || '(no text)', each)}`).join('\n\n'))}`);
+          }
+          // An answer should sound like them, not like a machine.
+          const mine = m.from.address.toLowerCase() === m.account.address.toLowerCase();
+          if (!mine && WRITES.test(said(agent)) && batch.toned !== m.from.address) {
+            const own = await until(signal, needs.tone(mail, m.from.address));
+            batch.toned = m.from.address;
+            if (own.length) say(`How they write${own.length > 1 ? '' : ' (one mail of theirs)'}; match greeting, length and sign-off, nothing else. ${content(own.join('\n---\n'))}`);
+          }
+        }
         else if (cmd.act === 'archive') {
           const done = await mail.archive(cmd.ns);
           say(`Archived ${done.length} mail${done.length > 1 ? 's' : ''}; they are still there under all mail or archive.`);

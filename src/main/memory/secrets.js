@@ -1,7 +1,7 @@
 'use strict';
 // What Bob must not keep, and must not send along when he quotes from a document.
 
-const PASS = "(?:pass ?(?:words?|codes?|phrases?|keys?)(?! manager)|(?<!\\b(?:i|to|you) )pin(?: codes?| numbers?)?|cvv|cvc|security (?:codes?|answers?|numbers?)|secret (?:codes?|answers?|keys?)|(?:recovery|backup|login|log-in|access|verification|alarm|door|safe) (?:codes?|phrases?|keys?)|seed phrases?|private keys?|api keys?|(?:access )?tokens?)";
+const PASS = "(?:pass ?(?:words?|codes?|phrases?|keys?)(?! manager)|(?<!\\b(?:i|to|you) )pin(?: codes?| numbers?)?|cvv|cvc|security (?:codes?|answers?|numbers?)|secret (?:codes?|answers?|keys?)|(?:recovery|backup|login|log-in|access|verification|alarm|door|safe|garage|gate|entry|entrance|building|locker|lock|sim) (?:codes?|phrases?|keys?)|(?:lock|locker|safe) combination|seed phrases?|private keys?|api keys?|(?:access )?tokens?)";
 const SAID = new RegExp(`\\b${PASS}\\b[^.\\n]{0,40}?(?:\\bis\\b|\\bare\\b|\\bwas\\b|[:=])\\s*\\S`, 'i');
 const SAID_BACK = new RegExp(`\\bis (?:my|our|the) (?:\\w+ ){0,3}${PASS}(?:\\b|$)`, 'i');
 const LINE = new RegExp(`(\\b${PASS}\\b[^.\\n]{0,30}?(?:\\bis\\b|[:=])\\s*)(\\S{3,}?)(?=[,;.]?(?:\\s|$))`, 'gi');

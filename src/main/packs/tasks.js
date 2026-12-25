@@ -3,7 +3,7 @@
 // me at 3" never get this far: ../tasks/skill.js handles those on this PC.
 const { readWhen, whenText, nextAfter, inline } = require('../tasks/when');
 
-const FORMS = 'Write WHEN like: none, today at 15:00, in 20 minutes, every weekday at 9, every Friday at 10, every 2 hours';
+const FORMS = 'Write WHEN like: none, today at 15:00, in 20 minutes, every weekday at 9, every Friday at 10, every 2 hours, every day at 9 until Friday, when I am back';
 const FITS = 300; // letters that can be read at a glance in a question
 
 // --- whose idea was it? ---------------------------------------------------------

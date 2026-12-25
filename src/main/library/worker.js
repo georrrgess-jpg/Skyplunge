@@ -4,7 +4,7 @@
 // to do by ./library.js and never asks for anything itself.
 const os = require('os');
 const { Index } = require('./index');
-const { scan } = require('./scan');
+const { scan, news } = require('./scan');
 const { extract, PICTURE } = require('./extract');
 
 const port = process.parentPort || require('worker_threads').parentPort;
@@ -45,17 +45,15 @@ async function update({ roots, skip = [], avoid = [], pictures = false }) {
   const under = (file, dirs) => dirs.some((d) => file.startsWith(d.endsWith('/') || d.endsWith('\\') ? d : d + require('path').sep));
   const gone = [...known.keys()].filter((f) => !there.has(f) && (under(f, reached) || !under(f, roots) || under(f, skip)));
   for (let i = 0; i < gone.length && !stop; i += 50) index.remove(gone.slice(i, i + 50)), await rest();
-  const todo = files.filter((f) => {
-    const k = known.get(f.file);
-    return !k || Math.abs(k.mtime - f.mtime) > 1 || k.size !== f.size;
-  });
+  const todo = news(files, known);
   at = { ...at, state: 'reading', done: 0, total: todo.length, cloud, more };
   tell(true);
   for (const f of todo) {
     if (stop) return;
     let doc;
     say({ event: 'at', file: f.file }); // so that it is known which one it was if this is the end of me
-    if (avoid.includes(f.file)) doc = { state: 'failed' };
+    if (f.away) doc = { state: 'cloud' };
+    else if (avoid.includes(f.file)) doc = { state: 'failed' };
     else {
       try {
         doc = await extract(f.file, { pause: rest });

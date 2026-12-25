@@ -62,7 +62,7 @@ class Clock extends EventEmitter {
         this.list.mark(t.id, { from: now, ...(begun ? { when: { ...t.when, anchor: dayKey(new Date(now)) } } : {}) });
       }
       // Nobody misses one of many: "every 20 minutes" simply goes on.
-      const since = Math.min(now, t.when?.type === 'every' ? Math.max(t.from, now - LATE_MS) : t.from);
+      const since = Math.min(now, Math.max(t.skip || 0, t.when?.type === 'every' ? Math.max(t.from, now - LATE_MS) : t.from)); // "not today" is not missed either
       let at = null;
       // Only the latest of a pile counts.
       for (let next = nextAfter(t.when, since); next !== null && next <= now; next = nextAfter(t.when, next)) at = next;
