@@ -49,10 +49,10 @@ style.textContent = `
 #note.fresh { animation: rise 0.5s var(--spring) 0.16s backwards; }
 @keyframes rise { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 12px)) scale(0.96); } }
 #note .beak { position: absolute; width: 17px; height: 17px; margin: -8.5px; background: var(--ground); transform: rotate(45deg); transition: left 0.62s var(--glide), top 0.62s var(--glide); }
-#note[data-side='below'] .beak { top: 1px; border-top-left-radius: 5px; box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--cream) 22%, transparent); }
-#note[data-side='above'] .beak { top: calc(100% - 1px); background: var(--ground-2); border-bottom-right-radius: 5px; box-shadow: inset -1px -1px 0 color-mix(in srgb, var(--cream) 12%, transparent); }
-#note[data-side='right'] .beak { left: 1px; border-bottom-left-radius: 5px; box-shadow: inset 1px -1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
-#note[data-side='left'] .beak { left: calc(100% - 1px); border-top-right-radius: 5px; box-shadow: inset -1px 1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
+#note[data-side='below'] .beak { clip-path: polygon(0 0, 112% 0, 0 112%); top: 1px; border-top-left-radius: 5px; box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--cream) 22%, transparent); }
+#note[data-side='above'] .beak { clip-path: polygon(100% 100%, -12% 100%, 100% -12%); top: calc(100% - 1px); background: var(--ground-2); border-bottom-right-radius: 5px; box-shadow: inset -1px -1px 0 color-mix(in srgb, var(--cream) 12%, transparent); }
+#note[data-side='right'] .beak { clip-path: polygon(0 100%, 0 -12%, 112% 100%); left: 1px; border-bottom-left-radius: 5px; box-shadow: inset 1px -1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
+#note[data-side='left'] .beak { clip-path: polygon(100% 0, 100% 112%, -12% 0); left: calc(100% - 1px); border-top-right-radius: 5px; box-shadow: inset -1px 1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
 #note[data-side='in'] .beak, #note[data-side='alone'] .beak, #note.end .beak { display: none; }
 #note .row { position: relative; display: flex; align-items: center; gap: 14px; }
 #note .sign { position: relative; flex: none; align-self: flex-start; width: 48px; height: 48px; border-radius: 15px; background: linear-gradient(145deg, var(--bob), var(--bob-2) 62%, var(--bob-3)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 18px -5px color-mix(in srgb, var(--bob-2) 80%, transparent); color: #fff; }
@@ -293,7 +293,7 @@ function done() {
   note.classList.add('done');
   sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS.done}</svg>`;
   road.children[step.n - 1]?.setAttribute('class', 'past');
-  later(() => veil.classList.add('gone'), 200);
+  later(() => veil.classList.add('gone'), 420); // not at all when the next step comes at once
   later(() => spot.classList.remove('on'), 620);
 }
 
