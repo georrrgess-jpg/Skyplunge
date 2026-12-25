@@ -285,6 +285,19 @@ test('a wish with nothing in it gets one question at once, and the answer goes w
   assert.equal(new Missing({ ...idle, lastTalk: 0 }).hear('open', { spoken: true }), null, 'a word said in the room is no wish');
 });
 
+test('what was looked for gives way and the rest stays, and "not this, that" is done at once', async (t) => {
+  for (const [first, then, line] of [
+    ['search for blue shoes on amazon', 'I meant red shoes', 'Searched Amazon for “red shoes”'], ['google red shoes', 'no, blue ones', 'Searched for “blue shoes”'], ['open youtube', 'not youtube, spotify', 'Opened Spotify'],
+    ['put word on the left', 'no, not the left, the right', 'Switched to Word and moved it to the right'], ['volume 30', 'too quiet', 'Volume up'], ['open notepad', 'great, and word too', 'Opened Word'],
+  ]) {
+    const { lines, out } = await said(t, [first, then]);
+    assert.equal(lines[1], line, `${first} > ${then}`);
+    assert.ok(!out.some(byModel));
+  }
+  const { out } = await said(t, ['open notepad', 'not now, later']);
+  assert.ok(byModel(out[1]));
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;

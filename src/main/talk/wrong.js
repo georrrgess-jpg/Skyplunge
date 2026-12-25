@@ -10,6 +10,7 @@ const { keyFor } = require('../browsers');
 
 const FRESH_MS = 2 * 60e3; // so long "wrong one" is about what he has just done
 const NO_MS = 20e3; // and a bare "no"
+const INSTEAD = /^(?:no+[\s,.]+)?(?:i (?:said|meant)[\s,]+)?not (?:the |my )?([\p{L}\d][\p{L}\d' ]{1,29}?)[\s,.]*[,.](?: but| i (?:said|meant)| it'?s)*(?: the| my)? ([\p{L}\d][^,.]{1,40})$/iu;
 const REPLY_MS = 90e3;
 
 const START = /^(?:(?:no+|nope|nah|hey|oh|oops|whoops|ugh|bob|but|sorry|wait|hang on|um+|uh+)[\s,.!]+)*/i;
@@ -69,6 +70,9 @@ class Wrong {
     // A reminder that is there is changed. What it was about need not stand at the end, so there "almond milk" only gives way to "oat milk".
     const last = (s) => s.split(' ').at(-1).toLowerCase();
     const tries = [t, ...(did.how === 'said' ? [`make it ${t}`, inPlace(heard, t), last(heard) === last(t) && amended(heard, t)[0]] : [inPlace(heard, t), ...amended(heard, t)])].filter(Boolean);
+    // "Search Amazon for blue shoes", "I meant red shoes", or only "no, red ones": what was looked for gives way, and the rest stays.
+    const { query } = did.step || {}, at = query ? heard.toLowerCase().indexOf(query.toLowerCase()) : -1;
+    if (at >= 0) tries.unshift(`${heard.slice(0, at)}${t.replace(/\bones?$/i, query.split(' ').at(-1))}${heard.slice(at + query.length)}`);
     // "Open notepad", "I meant Word": one word may stand for all that he had taken for the name.
     if (did.step?.kind === 'open' && !/^(?:the|a|an|my) /i.test(t)) tries.push(`open ${t}`);
     return tries.find((s) => s.toLowerCase() !== heard.toLowerCase() && known(s)) || '';
@@ -116,6 +120,12 @@ class Wrong {
     if (!did || agent.running || talk.asked || talk.jobs.paused || did.request !== talk.request || now - did.at > FRESH_MS) return null;
     const no = !t && /^\W*no+\W*$/i.test(text.replace(/(?:no+|bob)[\s,.!]+(?=no)/gi, '')); // nothing but "no"
     if (no && now - did.at > NO_MS) return null;
+    // "Not YouTube, Spotify"
+    const [, not, but] = (did.how === 'instant' && INSTEAD.exec(straight(text).replace(/[.!?\s]+$/, ''))) || [], where = not ? straight(did.text).toLowerCase().indexOf(not.toLowerCase()) : -1;
+    if (where >= 0) {
+      const heard = straight(did.text).replace(/[.!?\s]+$/, ''), way = `${heard.slice(0, where)}${but}${heard.slice(where + not.length)}`;
+      if (talk.knows(way)) return { text: way };
+    }
     // "No, 40" is too short for a sentence, and plain here.
     const about = objection(text) || (/^\W*no+[\s,.!]+\S/i.test(text) && t.length <= 2 ? { to: t } : null), unasked = UNASKED.test(t), misheard = MISHEARD.test(t);
     if (FAILED.test(t) && did.how === 'instant') {

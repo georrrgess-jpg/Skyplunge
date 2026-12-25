@@ -118,6 +118,8 @@ const USUAL = [
   [/^(?:(?:set|start|put on) )?(?:an? )?timer for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+) (minutes?|mins?|hours?),? and (?:one|another|another one|a timer) for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+?)(?: (?:minutes?|mins?|hours?))?$/i, (m) => `set a ${m[2]} minute timer for the ${m[1]} and a ${m[5]} minute timer for the ${m[4]}`.replace(/minute/g, /hour/i.test(m[3]) ? 'hour' : 'minute')],
   [/^turn (?:this|the|that) (?:song|tune|track|film|movie|video|programme|show|podcast) (up|down)(?: a (?:bit|little|touch))?$/i, (m) => `turn the volume ${m[1]}`],
   [/^(?:show me|let me see) (?:what(?:'s| is)|everything(?: that(?:'s| is))?) open(?: right now| at the moment)?$/i, () => 'show all windows'],
+  [/^(?:(?:it|that)(?:'s| is) )?(?:still |way |much |far |a bit )*(?:too quiet|not loud enough)(?: now)?$/i, () => 'turn it up'],
+  [/^(?:and )?(?:the )?([\w .+&'-]{2,30}?),? (?:too|as well|also)$/i, (m, { named }) => (named?.(m[1]) ? `open ${m[1]}` : null)],
   [/^and (?:what(?:'s| is) )?the (date|time)$/i, (m) => `what's the ${m[1]}`],
   [/^(?:is (?:my|the|an|any) alarm|do i have (?:an|any) alarms?|have i got (?:an|any) alarms?|(?:when|what time)(?:'s| is) (?:my|the) (?:next )?alarm)(?: (?:set|on))?(?: (?:for|to go off))?$/i, () => 'what are my alarms'],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
@@ -176,6 +178,7 @@ const ONE_WAY = /^(?:close|shut|delete|remove|quit|exit|send|clear|save|cut|find
 
 // --- one sentence, several requests ---------------------------------------------------
 const JOINT = /[\s,.;]+(?:and then|and also|and after that|then|and|also|plus)[\s,]+|\s*[.;!?]\s+/gi;
+const IDLE = /^(?:thanks|thank you|great|cool|nice|perfect|good|lovely|brilliant|awesome|excellent|ok(?:ay)?)$/i; // "great, and Word too" is one request
 /** The ways to cut a sentence into requests of their own, the fewest cuts first. */
 function pieces(text) {
   const t = straight(text).replace(/[.!?…\s]+$/, '');
@@ -192,7 +195,7 @@ function pieces(text) {
     parts.push(t.slice(from));
     ways.push(parts.map((p) => p.trim()));
   }
-  return ways.filter((w) => w.every((p) => /\w{3}/.test(p))).sort((a, b) => a.length - b.length);
+  return ways.filter((w) => !IDLE.test(w[0]) && w.every((p) => /\w{3}/.test(p))).sort((a, b) => a.length - b.length);
 }
 
 // --- what goes on from the last answer ---------------------------------------------------
