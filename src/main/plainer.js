@@ -77,6 +77,9 @@ const USUAL = [
   [/^(turn the (?:volume|sound|music)) right (up|down)$/i, (m) => `${m[1]} ${m[2]}`],
   [/^(?:turn|switch) (?:off the music|the music off)$/i, () => 'pause the music'],
   [/^(what(?:'s| is) on (?:today|tonight|tomorrow)) then$/i, (m) => m[1]],
+  // Asked out of the blue it is about their day; in the middle of something it is about that.
+  [/^what(?:'s| is) (?:next|coming up)(?: (?:today|for (?:me|today)))?$/i, (_, { amid }) => (amid ? null : 'what do i have today')],
+  [/^what(?:'s| is) left (?:for )?today$/i, (_, { amid }) => (amid ? null : "what's left to do today")],
   [/^what have i got to do tonight$/i, () => "what's on my list today"],
   [/^(?:flip|toss) a coin (?:to|and) (?:see|decide) .+$/i, () => 'flip a coin'],
   [/^close (.+) down$/i, (m) => `close ${m[1]}`],

@@ -246,7 +246,7 @@ class Session extends EventEmitter {
     // YouTube is open because they have just asked for it: a search now is a search there.
     const opened = this.last && Date.now() - this.last.at < ONWARD_MS && this.last.steps.at(-1), hunt = opened?.kind === 'open' && opened.title && /^(?:(?:and|now|then|ok(?:ay)?)[\s,]+)*search(?: up)?(?: for)? (?!it\b|this\b|that\b|on\b|in\b)(.{2,80}?)[.!?\s]*$/i.exec(text);
     const front = this.windows().find((w) => w.front);
-    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n) })].find((t) => isStop(t) || this.knows(t));
+    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || this.knows(t));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of pieces(text)) {
@@ -735,7 +735,7 @@ class Session extends EventEmitter {
         });
         if (epoch !== this.epoch || request !== this.request || !this.active) return;
         if (told?.given) return this.answer(text, told);
-        if (told !== null && told !== undefined && !this.agent.running) this.wrong.after({ how: 'said', text, spoken });
+        if (told !== null && told !== undefined && !skill.weak && !this.agent.running) this.wrong.after({ how: 'said', text, spoken });
         if (told) return told === true ? undefined : this.say(text, told, { aside: this.agent.running }); // true: it has said what there was to say
       }
     }
@@ -952,7 +952,7 @@ class Session extends EventEmitter {
       else this.emit('caption', { kind: 'clear' }), this.emit('overheard');
     } catch (e) {
       if (signal.aborted) return;
-      if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e, by);
+      if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e, by, { title: titleOf(text), question: true });
       next = text;
     } finally {
       this.busy--;
@@ -1267,10 +1267,10 @@ class Session extends EventEmitter {
   }
 
   /** @param by the task that it happened to, if any */
-  fail(e, by = this.by) {
+  fail(e, by = this.by, asked = null) {
     if (!this.active) return;
     // Several things of theirs may be under way, so he says which one it was.
-    const { current } = this.jobs, job = e.spoken || by || !this.agent.running || !current ? null : { title: current.title, begun: !!this.agent.underWay };
+    const { current } = this.jobs, job = e.spoken || by ? null : this.agent.running && current ? { title: current.title, begun: !!this.agent.underWay } : asked;
     if (job) console.error('It broke off:', e.message);
     this.emit('caption', { kind: 'error', text: e.spoken ? e.message : trouble(e, job), code: e.code, by: by || null });
     this.setState('error');

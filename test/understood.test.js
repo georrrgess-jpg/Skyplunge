@@ -168,6 +168,7 @@ test('when a request breaks off he says which one, what he tried and what they c
   const err = (code, more = {}) => Object.assign(new Error('Invalid schema for response_format'), { code, ...more }), job = { title: 'Write to Dana' };
   assert.equal(trouble(err('network'), job), 'I can’t reach OpenAI, so “Write to Dana” is not done yet. I tried several times. Check your internet connection, then say “try again”.');
   assert.equal(trouble(err('quota'), { ...job, begun: true }), 'Your OpenAI account is out of credit, so “Write to Dana” is only partly done. Add some, then say “try again”.');
+  assert.match(trouble(err('busy'), { title: 'How far is the moon', question: true }), /so I couldn’t answer “How far is the moon”\./);
   assert.match(trouble(err('server_error'), job), /^OpenAI has trouble of its own/);
   assert.doesNotMatch(trouble(err('rate', { after: 90e3 }), job), /tried/); // it was told to wait longer than anybody would
   // What a server writes for programmers is not for them; what was written for them stays.
@@ -176,8 +177,8 @@ test('when a request breaks off he says which one, what he tried and what they c
 });
 
 test('no opening twice in a row, and no line twice in a row', async (t) => {
-  const { lines } = await said(t, ['remember that I drink oat milk', 'remember that Dana is my manager', 'remind me to call mum at 5']);
-  assert.deepEqual(lines.slice(0, 2), ['Got it. You drink oat milk.', 'Dana is your manager.']);
+  const { lines } = await said(t, ['remember that I drink oat milk', 'remember that my car is blue', 'remind me to call mum at 5']);
+  assert.deepEqual(lines.slice(0, 2), ['Got it. You drink oat milk.', 'Your car is blue.']);
   const { smallTalk } = require('../src/main/quick');
   for (let i = 0, was = ''; i < 12; i++) {
     const { answer } = smallTalk('thank you');

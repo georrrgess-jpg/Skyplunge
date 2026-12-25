@@ -1,6 +1,11 @@
 {
   "//": "What people say to him in a day, as they say it. here: somebody on this PC takes it up. question: the cheap lane. model: it takes a look at the screen. The first of each conversation.",
   "here": [
+    "what's next",
+    "what's left today",
+    "good morning Bob, what's on today",
+    "how's my day looking",
+    "am I busy today",
     "uh can you open up excel for me",
     "what's on my calendar today",
     "am I free tomorrow afternoon",
@@ -305,7 +310,6 @@
     "what does ubiquitous mean",
     "what do you think",
     "what now",
-    "what's next",
     "I'm bored",
     "I'm tired",
     "I'm hungry",

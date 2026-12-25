@@ -14,13 +14,13 @@ const codeOf = (e) => (e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|
 const OURS = /[’“]|^(?:That|OpenAI|Your|The|I|Can't)\b.*\.$/; // written for them, not by a server
 
 /**
- * @param e the error, with a `code`  @param job { title, begun } the request it happened to, or null when nothing was asked, such as while listening
+ * @param e the error, with a `code`  @param job { title, begun, question } the request it happened to, or null when nothing was asked, such as while listening
  * @returns one or two sentences for the bar
  */
 function trouble(e, job = null) {
   const [why, tried, todo] = WHY[codeOf(e)] || [];
   if (!job?.title) return why ? `${why}. ${todo.replace(/, then say “try again”/, '').replace(/^Say “try again”, or.*$/, 'Please say it again.')}` : OURS.test(e.message || '') ? e.message : 'Something went wrong between me and OpenAI. Please say it again.';
-  const state = job.begun ? `“${job.title}” is only partly done` : `“${job.title}” is not done yet`;
+  const state = job.question ? `I couldn’t answer “${job.title}”` : job.begun ? `“${job.title}” is only partly done` : `“${job.title}” is not done yet`;
   if (!why) return `Something went wrong between me and OpenAI, so ${state}. Say “try again”, or ask for it in other words.`;
   return [`${why}, so ${state}.`, !e.after && tried, todo].filter(Boolean).join(' ');
 }

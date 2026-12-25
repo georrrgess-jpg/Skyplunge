@@ -46,11 +46,17 @@ module.exports = (ctx) => {
     return true;
   }
 
+  /** What he did on the spot, as long as no job has come after it: what a whole job did, the history and the model know better. */
+  function lastDone(within) {
+    const did = talk.wrong?.did;
+    return did?.how === 'instant' && Date.now() - did.at < within && !(agent.repliedAt > did.at) ? did : null;
+  }
+
   const idle = () => !agent.running && !talk.jobs.asides.length && !talk.jobs.queue.length && !(talk.busy > 0) && !agent.studio?.job;
   /** Nothing is running, and what he did last, so that they need not wonder whether it was done. */
   function still(kind) {
     if (!idle()) return { answer: talk.jobs.status() || 'I’m on it.' };
-    const did = talk.wrong?.did, lately = did?.how === 'instant' && Date.now() - did.at < LATELY_MS ? ` The last thing I did: ${talk.phrase(did.notes).replace(/[.\s]+$/, '').replace(/^./, (c) => c.toLowerCase())}.` : '';
+    const did = lastDone(LATELY_MS), lately = did ? ` The last thing I did: ${talk.phrase(did.notes).replace(/[.\s]+$/, '').replace(/^./, (c) => c.toLowerCase())}.` : '';
     return { answer: kind === 'faster' ? 'Nothing is running right now. What should I do?' : `Nothing is running right now.${lately}` };
   }
 
@@ -98,10 +104,7 @@ module.exports = (ctx) => {
       if (kind === 'can') return does(() => can(text));
       if (kind === 'help') return does(() => help(text));
       if (kind === 'still' || kind === 'faster') return does(() => still(kind));
-      if (kind === 'did') {
-        const last = talk.wrong?.did; // what a whole job did, the model knows better
-        return last?.how === 'instant' && Date.now() - last.at < GOING_ON_MS ? does(() => ({ answer: talk.wrong.tale(last) })) : null;
-      }
+      if (kind === 'did') return null;
       if (kind === 'hears') return does(() => ({ answer: 'Yes, I hear you. What can I do for you?' }));
       if (kind === 'privacy') return does(privacy);
       if (kind === 'silent') return does(silent);
@@ -110,6 +113,13 @@ module.exports = (ctx) => {
       if (asking()) return null;
       if (kind === 'okay') return does(() => (spoken ? (talk.setState('ready'), true) : { answer: 'Okay.' }));
       return does(() => ({ answer: 'I have no question open right now. What should I do?' }));
+    },
+  });
+  talk.use({
+    order: 2, // before the history, which only has whole jobs
+    match(text, { running = false, wasAsked = false } = {}) {
+      const did = running || wasAsked || around(text) !== 'did' ? null : lastDone(GOING_ON_MS);
+      return did && { care: 'soon', weak: true, run: async () => ({ answer: talk.wrong.tale(did) }) };
     },
   });
   return { can, still, silent };
