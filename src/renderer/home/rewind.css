@@ -19,6 +19,7 @@ button.rw-title:focus-visible::after { box-shadow: 0 0 0 2px var(--area); }
 .rw.first { grid-template-columns: 38px minmax(0, 1fr) auto; min-height: 76px; }
 .rw.first .rw-title { font-size: 18px; font-weight: 620; line-height: 24px; letter-spacing: -0.016em; }
 .rw.first .icon-btn { opacity: 1; }
+.rw-skip .input { margin-top: 8px; }
 .rw-more { display: flex; justify-content: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .rw-list { animation: rw-in 0.18s ease-out; }
 @keyframes rw-in { from { opacity: 0; translate: 0 4px; } }

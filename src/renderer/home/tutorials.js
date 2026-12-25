@@ -211,8 +211,7 @@ export async function mount(el, { call, on, ui }) {
       notes('Good to know', [
         [icon(...ICONS.mic), 'Just say it', '“Make a tutorial of this.” Afterwards: “take the last step out”, “call it …”, “make a video of it”.'],
         [icon(...ICONS.lock), 'Passwords stay out', 'Boxes for passwords are painted over before a picture is saved. Private windows and password managers are not filmed.'],
-        [icon(...ICONS.page), 'Yours to give away', 'The page is one file that opens anywhere and prints well. The video plays on any PC and phone.'],
-        [icon(...ICONS.money), 'What it costs', 'The page is free. Only my voice in a video costs something, and you see how much beforehand.']])].flat();
+        [icon(...ICONS.page), 'Yours to give away', 'The page is one file that opens anywhere and prints well, and it is free. Only my voice in a video costs something, and you see how much beforehand.']])].flat();
   }
 
   function draw() {

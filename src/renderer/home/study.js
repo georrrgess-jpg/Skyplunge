@@ -43,7 +43,7 @@ export async function mount(el, { call, on, ui }) {
     ready();
   }
   pick.prepend(sign('folder'));
-  const intake = h('section', { class: 'st-in' }, name, text, h('div', { class: 'st-in-foot' }, h('span', {}, sign('lock'), 'To make cards, the text goes to OpenAI once. Notes and cards stay on this PC.'), pick, makeIt));
+  const intake = h('section', { class: 'st-in' }, name, text, h('div', { class: 'st-in-foot' }, h('span', {}, sign('lock'), 'The text goes to OpenAI once. Your notes and cards stay on this PC.'), pick, makeIt));
   const over = (e) => {
     if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
     e.preventDefault();
@@ -161,7 +161,7 @@ export async function mount(el, { call, on, ui }) {
     const day = h('input', { class: 'input', type: 'date', 'aria-label': 'Day of the exam', onchange: () => attempt(() => call('edit', { id: d.id, exam: day.value || null })) });
     day.value = d.exam?.day || '';
     return [
-      h('div', { class: 'st-back' }, button('All decks', () => enter(null), 'quiet'), h('span', {}, facts(d)), start(d, d.all > 0 ? 'flow' : '')),
+      h('div', { class: 'st-back' }, button('All decks', () => enter(null), 'quiet'), h('span', {}), start(d, d.all > 0 ? 'flow' : '')),
       undo(),
       ui.group('How it sits', topicBars(d)),
       ui.group('This deck',
@@ -192,7 +192,7 @@ export async function mount(el, { call, on, ui }) {
         const it = row({ mark: sign('page'), title: d.name, sub: facts(d), acts: [button('Open', () => enter(d.id), 'quiet'), start(d)] }), weak = d.topics.filter((t) => t.weak).slice(0, 3);
         if (weak.length) it.querySelector('.grow').append(h('div', { class: 'st-weak' }, 'Weak: ', weak.map((t) => t.topic).join(', ')));
         return it;
-      })) : ui.empty('No cards yet', 'Give me your notes and I’ll ask you about them aloud. What you miss comes back tomorrow, what you know comes back later and later.', { mark: sign('page') }),
+      })) : ui.group('', ui.empty('No cards yet', 'Give me your notes and I’ll ask you about them aloud. What you miss comes back tomorrow, what you know comes back later and later.', { mark: sign('page') })),
       ui.group(decks.length ? 'New deck' : 'Your notes', intake),
       decks.length > 0 && ui.group('Options', row({ mark: sign('bell'), title: 'Remind me', sub: 'Once a day, when you’re at the PC and cards are due.', acts: [ui.toggle(state.remind, 'Remind me', async (next) => ((state.remind = next), call('remind', next)))] })),
       ui.notes('Good to know', [
@@ -204,7 +204,17 @@ export async function mount(el, { call, on, ui }) {
   }
 
   // --- all of it ----------------------------------------------------------------------------------
-  const top = ui.head('Study coach', 'I ask, you answer aloud or by typing, and each card comes back on the day you’d forget it.'), body = h('div', {});
+  const body = h('div', {});
+  let top = null, headed = '';
+  /** The head tells which deck it is, and stays as it is while nothing in it changes. */
+  function heading(deck) {
+    const words = deck ? [deck.name, facts(deck)] : ['Study coach', 'I ask, you answer, and each card comes back just before you’d forget it.'];
+    if (headed === (headed = words.join('\n'))) return;
+    const next = ui.head(...words);
+    top?.replaceWith(next);
+    top = next;
+  }
+  heading(null);
   function making(m) {
     const b = button('Cancel', () => attempt(() => call('cancel')), 'quiet');
     return h('section', { class: 'st-making', role: 'status' }, h('i', {}), h('span', { class: 'grow' }, `Making cards from ${m.name}`, m.all > 1 && h('small', {}, `Part ${m.done + 1} of ${m.all}`)), b);
@@ -212,6 +222,7 @@ export async function mount(el, { call, on, ui }) {
   function draw() {
     const deck = open && state.decks.find((d) => d.id === open), { quiz: q } = state;
     if (open && !deck) open = null;
+    heading(open ? deck : null);
     top.hidden = !!q;
     if (q) {
       quiz(q);

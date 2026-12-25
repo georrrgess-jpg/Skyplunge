@@ -34,7 +34,7 @@ export function folded(items) {
 }
 /** A text in pieces, those that begin like a word they looked for apart. @returns [[piece, found]] */
 export function lit(text, wanted) {
-  const words = [...new Set(wanted.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter((w) => !/^(?:the|and|was|for|with|that|had|about|from|open|page|today|yesterday|week|last)$/.test(w)).sort((a, b) => b.length - a.length);
+  const words = [...new Set(wanted.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter((w) => !/^(?:the|and|was|for|with|that|had|about|from|open|page|today|yesterday|week|last)$/.test(w)).map((w) => (w.length > 4 ? w.replace(/(?<!s)s$/, '') : w)).sort((a, b) => b.length - a.length);
   if (!words.length) return [[text, false]];
   return text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${words.join('|')})`, 'giu')).map((piece, i) => [piece, i % 2 === 1]).filter(([piece]) => piece);
 }
@@ -62,11 +62,11 @@ export async function mount(el, { call, on, ui }) {
   } }, sign('bin'));
   /** @param found what they looked for, or nothing in a list of a day  @param first the one that is most likely meant */
   function item(e, found = '', first = false) {
-    const opens = e.url || e.file, inside = (text) => lit(text, found).map(([piece, on]) => (on ? h('mark', {}, piece) : piece)), at = found ? `${dayName(key(new Date(e.at)))}, ${clock(e.at)}` : clock(e.at);
+    const opens = e.url || e.file, inside = (text) => lit(text, found).map(([piece, on]) => (on ? h('mark', {}, piece) : piece)), day = dayName(key(new Date(e.at))), at = first ? `${day}, ${clock(e.at)}` : clock(e.at);
     const title = h(opens ? 'button' : 'div', { class: 'rw-title', ...(opens && { title: 'Open it', onclick: () => attempt(() => call('open', e.id)) }) }, inside(e.title || e.app));
     // The name of a document is there already.
     const where = [found ? at : '', e.host || (e.file && e.file !== e.title ? e.file : '') || e.app, found ? `open for ${long(e.ms)}` : e.times > 1 ? `${e.times} times` : ''].filter(Boolean).join(' · ');
-    return h('div', { class: `rw${first ? ' first' : ''}` }, !first && h('time', {}, found ? dayName(key(new Date(e.at))) : at), h('span', { class: 'mark' }, icon({ page: PAGE, file: FILE }[e.kind] || WINDOW)),
+    return h('div', { class: `rw${first ? ' first' : ''}` }, !first && h('time', {}, found ? day : at), h('span', { class: 'mark' }, icon({ page: PAGE, file: FILE }[e.kind] || WINDOW)),
       h('div', { class: 'grow' }, title, h('div', { class: 'rw-sub' }, where), e.text && found ? h('div', { class: 'rw-sub' }, inside(`${e.text}…`)) : null),
       h('div', { class: 'acts' }, !found && h('span', { class: 'rw-long' }, long(e.ms)), forget(e), first && opens && button('Open', () => attempt(() => call('open', e.id)), 'main')));
   }
@@ -116,7 +116,7 @@ export async function mount(el, { call, on, ui }) {
     );
     options.replaceChildren(...(state.on || state.days.length ? [group('Options',
       row({ mark: sign('calendar'), title: 'Keep it for', sub: 'What is older is wiped by itself.', acts: [ui.seg('Keep it for', [[7, 'A week'], [30, 'A month'], [90, 'Three months']], state.keep, (d) => attempt(() => call('keep', d)))] }),
-      row({ mark: sign('eye'), title: 'Leave out', sub: h('div', {}, 'Programs and sites, with commas between them.', skip) }),
+      row({ mark: sign('eye'), title: 'Leave out', sub: h('div', { class: 'rw-skip' }, 'Programs and sites, with commas between them.', skip) }),
       state.unproven.length ? row({ mark: sign('globe'), title: 'Pages I can’t keep', sub: `I can’t read the history of ${state.unproven.join(' and ')}, so I can’t tell whether a window is private. I leave its pages out.` }) : null,
       row({ mark: sign('bin'), title: 'Forget', sub: sure ? 'All days, for good. This can’t be taken back.' : 'It is gone from the disk at once.', acts: sure
         ? [button('Keep it', () => ((sure = false), drawControls())), button('Forget everything', async () => ((sure = false), await attempt(() => call('clear'))), 'danger')]
@@ -131,7 +131,7 @@ export async function mount(el, { call, on, ui }) {
     [sign('send'), 'Ask me', '“Find that article about heat pumps I was reading last week.” “When did I last open the budget?” “Forget the last hour.”'],
   ]);
 
-  el.replaceChildren(ui.head('Rewind', 'Find again what you had open: a page, a document, a program. By a word, by a time, or just ask me.'), controls, bar, days, list, options, notes);
+  el.replaceChildren(ui.head('Rewind', 'Find again what you had open: by a word, by a time, or just ask me.'), controls, bar, days, list, options, notes);
   const redraw = () => (drawControls(), draw());
   on(async (next) => {
     if (next.fresh) return search.value.trim().length < 2 && document.activeElement?.closest?.('.row, .rw') === null && draw();

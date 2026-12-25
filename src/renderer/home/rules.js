@@ -131,7 +131,7 @@ export async function mount(el, { call, on, ui }) {
     ].filter(Boolean));
   }
   const list = h('div', {});
-  el.append(head('When this, do that', 'Say once what should happen by itself: when a file lands, a program opens or a mail comes in.', ICONS.link), ask, list);
+  el.append(head('When this, do that', 'When a file lands, a program opens or a mail comes in, I do the rest.', ICONS.link), ask, list);
   draw();
   on((next) => {
     state = next;
