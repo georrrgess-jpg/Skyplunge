@@ -140,7 +140,14 @@ test('a word or two is enough where it can only mean one thing', { timeout: 9000
 
 test('“a bit more”, “too much”, “add 10 to that”: what goes on from the last thing goes on from it', { timeout: 90000 }, async (t) => {
   for (const [texts, line] of [[['volume 50', 'a bit more'], 'Volume up'], [['volume 50', 'too much'], 'Volume down'], [['volume 50', 'a bit lower'], 'Volume down'], [['mute', 'unmute', 'mute it again'], 'Muted']]) assert.equal((await said(t, texts)).lines.at(-1), line, texts.join(' / '));
-  assert.deepEqual((await said(t, ["what's 80 plus 20", 'take 30 off that', 'plus 20% vat', '10% off that', 'split it between 4 people'])).lines, ['100.', '70.', '84.', '75.6.', '18.9.']);
+  assert.deepEqual((await said(t, ["what's 80 plus 20", 'take 30 off that', 'plus 20% vat', '10% off that', 'split it between 4 people', 'round it'])).lines, ['100.', '70.', '84.', '75.6.', '18.9.', '19.']);
+  // The picture he has just taken, and one more thing for the list.
+  const b = await everyone(t), files = [];
+  b.agent.files.open = async (f) => files.push(f);
+  for (const s of ['screenshot', 'where is it', 'open it']) await b.route(s, { wait: 25 });
+  assert.match(b.captions.join('|'), /in your Pictures, in the folder “Bob”.*\|Opened the screenshot$/);
+  assert.deepEqual(files, ['x']);
+  assert.equal((await said(t, ['add milk to the shopping list', 'and the other thing, bread'])).lines[1], 'Added bread.');
 });
 
 test('the weather by the part of the day that was asked about, and which Tuesday is meant', async () => {

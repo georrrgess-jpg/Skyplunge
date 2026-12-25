@@ -1261,7 +1261,8 @@ class Session extends EventEmitter {
       this.emit('prefer', { town: step.name });
       step.note = step.answer = `Got it, I’ll use ${step.name} for the weather.`;
     }
-    else if (step.kind === 'screenshot') await this.saveScreenshot();
+    else if (step.kind === 'screenshot') step.file = await this.saveScreenshot();
+    else if (step.kind === 'file') await this.agent.files.open(step.file);
     else if (step.kind === 'time') step.note = step.answer = `It’s ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
     else if (step.kind === 'date') step.note = step.answer = `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.`;
   }

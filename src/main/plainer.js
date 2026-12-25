@@ -118,6 +118,7 @@ const USUAL = [
   [/^(?:write|make|take|leave|jot|put)(?: me)? (?:down )?a (?:quick |little )?note (?:saying|that says|to say|reading) (.+)$/i, (m) => `make a sticky note that says ${m[1]}`],
   [/^(put|stick|chuck|pop|add|get) (.+) on (?:the |my )?(?:shopping |grocery )?list$/i, (m) => `add ${m[2]} to the list`],
   [/^(?:put|stick|chuck|pop|add) (?!(?:it|this|that|these|those|them|the)\b)(.+) on the list$/i, (m) => `add ${m[1]} to my list`],
+  [/^(?:and |also |oh |plus )*(?:the other (?:thing|one)|another (?:thing|one)|one more(?: thing)?)[\s,:]+([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
   [/^(?:and|also|oh and|plus) (?:some )?(?!(?:then|now|the|in|on|at|for|what|how|if|so)\b)([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
   [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:tomorrow|today|tonight|next|on|at|in|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half past \w+|quarter (?:past|to) \w+)$).*)$/i, (m) => `make it ${m[1]}`],
   [/^((?:on |at |in |next |this )?[\w: ]{3,25}) instead$/i, (m) => `make it ${m[1]}`],
@@ -209,6 +210,8 @@ function onward(text, last) {
     if (m) return [/ off /.test(s) ? `${n} times ${1 - Number(m[1]) / 100}` : `${m[1]}% of ${n}`];
     m = /^(?:split|divide|share) (?:that|it)? ?(?:by|between|among|into) (\w+)(?: (?:people|of us|ways|parts))?$/.exec(s) || /^split (?:that|it)? ?(\w+) ways$/.exec(s);
     if (m && /^\d+$/.test(m[1])) return [`${n} divided by ${m[1]}`];
+    m = /^round (?:it|that)(?: (up|down|off))?(?: to (?:the nearest )?(?:a )?(?:whole(?: number)?|integer|pound|dollar|euro))?$/.exec(s);
+    if (m) return [`${Math[m[1] === 'up' ? 'ceil' : m[1] === 'down' ? 'floor' : 'round'](Number(n))} plus 0`];
     m = /^(half|double|twice|squared|a third|a quarter)(?: (?:of )?(?:that|it))?$/.exec(s) || /^(half|double|halve) (?:of )?(?:that|it)$/.exec(s);
     if (m) return [{ half: `${n} divided by 2`, halve: `${n} divided by 2`, double: `${n} times 2`, twice: `${n} times 2`, squared: `${n} squared`, 'a third': `${n} divided by 3`, 'a quarter': `${n} divided by 4` }[m[1]]];
     return [];

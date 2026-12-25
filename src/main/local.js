@@ -271,6 +271,13 @@ R.add(['<put> (it|that) [over] (to|on|onto) the {side} [(half|side|hand side)] [
   const x = lastThing(c);
   return x && (x.w.id === front(c)?.id ? snap(side) : [focusOn(x), snap(side)]);
 }));
+// The picture he has just taken. It is on the clipboard as well.
+const shot = (act) => soon((_, c) => {
+  const { file } = c.last().steps.at(-1);
+  return file ? act(file) : null;
+});
+R.add(['(open|show [me]|see) (it|that|the (screenshot|picture))', 'let me see [(it|that|the (screenshot|picture))]'], shot((file) => ({ kind: 'file', file, doing: 'Opening the screenshot', note: 'Opened the screenshot' })));
+R.add(['where (is|are) (it|that|the (screenshot|picture))', "where's (it|that|the (screenshot|picture))", 'where did (it|that|the (screenshot|picture)) go', 'where did you (save|put) (it|that)'], shot((file) => ({ kind: 'say', file, note: 'It’s in your Pictures, in the folder “Bob”, and it is copied, so you can paste it as well', answer: 'It’s in your Pictures, in the folder “Bob”, and it is copied, so you can paste it as well.' })));
 // Gone by mistake.
 const back = (_, c) => {
   const s = c.last().steps.at(-1);
