@@ -31,4 +31,15 @@ function halves(text, ways, { known, alone, here, taken }) {
   return null;
 }
 
-module.exports = { halves };
+const AT = "(?:\\d{1,2}(?:[:. ]\\d{2})?(?: ?(?:[ap]\\.?m\\.?|o'clock))?|(?:half|quarter|ten|five|twenty) (?:past |to )?(?:\\d{1,2}|[a-z]+)|noon|midnight)";
+const TWO = new RegExp(`^(?:(?:please )?(?:set|make|give me|put|i need|i want|create)(?: me)? (?:(?:an|two|2|a couple of|some|my) )?alarms?(?: (?:for|at)|,)?|wake me(?: up)? at) (${AT})(?:,? and (?:then )?|, )(?:(?:set )?(?:an(?:other)?|a second)(?: (?:alarm|one))? (?:for|at) |again at |(?:for|at) )?(${AT})((?: (?:tomorrow|today|tonight|every (?:day|morning|weekday|week|\\w+day)|on \\w+days?|in the morning))*)$`, 'i');
+
+/** Two alarms in one sentence: "set two alarms, 7 and 7:15", "wake me at 7 and again at 7:15 tomorrow". */
+function alarms(text) {
+  const m = TWO.exec(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
+  if (!m) return null;
+  const half = /[ap]\.?m\.?$/i, late = half.exec(m[2])?.[0], first = late && /^\d/.test(m[1]) && !half.test(m[1]) ? `${m[1]} ${late}` : m[1];
+  return [first, m[2]].map((at) => `set an alarm for ${at}${m[3]}`);
+}
+
+module.exports = { halves, alarms };

@@ -214,6 +214,27 @@ test('two wishes in one sentence are two, also when somebody here only hears one
   for (const [text, line] of [['set a timer for 5 minutes and 30 seconds', /^5 minutes and 30 seconds/], ['remind me at 5 to open the window and close the door', /to open the window and close the door/]]) assert.match((await said(t, [text])).lines[0], line, text);
 });
 
+test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
+  const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
+  const asked = (q) => facts(q, { now })?.answer;
+  assert.equal(asked('What week is it?'), 'It’s week 52, Monday, December 21, to Sunday, December 27.');
+  assert.match(facts('what week number is it', { now: new Date(2025, 11, 29) }).answer, /^It’s week 1, /, 'the first week has the first Thursday in it');
+  assert.match(asked('How long until 5?'), /^2 hours and 40 minutes until 5:00.PM\.$/);
+  assert.equal(asked('How long until midnight?'), '9 hours and 40 minutes until midnight.');
+  assert.equal(asked('How long until the meeting?'), undefined);
+  // The second alarm became a reminder "about an alarm for".
+  for (const say of ['set an alarm for 7 and an alarm for 7:15', 'set two alarms, 7 and 7:15', 'wake me at 7 and again at 7:15']) {
+    const { lines, b } = await said(t, [say]);
+    assert.match(lines[0], /^Alarm set for \w+ at 7.AM\. Alarm set for \w+ at 7:15.AM\.$/, say);
+    assert.equal(b.requests.length, 0);
+  }
+  assert.match((await said(t, ['set two alarms, 7 and 7:15 pm'])).lines[0], /at 7.PM\. .* at 7:15.PM\.$/);
+  assert.equal((await said(t, ['timer for the eggs, 6 minutes, and one for the pasta, 9'])).lines[0], '6 minutes for the eggs and 9 minutes for the pasta. Both running.');
+  const { sense } = require('../src/main/sense/kind');
+  assert.equal(sense('timer for the pasta, 9 minutes').name, 'Pasta');
+  assert.equal(sense('set a timer for the next 9 minutes').name, '');
+});
+
 test('six hundred sentences of a day go where they belong', { timeout: 90000 }, async (t) => {
   const day = require('./corpus/natural.json'), { b } = await said(t, []), { talk } = b;
   const { isQuestion } = require('../src/main/quick');

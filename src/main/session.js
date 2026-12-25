@@ -23,7 +23,7 @@ const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 const { mended } = require('./mended');
-const { halves } = require('./talk/halves');
+const { halves, alarms } = require('./talk/halves');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
@@ -261,6 +261,8 @@ class Session extends EventEmitter {
    * See talk/halves.js. @returns { text, parts }, { text, deep: true } when it takes the model as a whole, or null
    */
   halves(text) {
+    const two = alarms(text);
+    if (two?.every((p) => this.knows(p))) return { text, parts: two };
     const ways = pieces(text);
     if (!ways.length || this.understand(text).complete) return null;
     const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete;

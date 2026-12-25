@@ -70,6 +70,8 @@ const USUAL = [
   [/^(?:keep|carry on|continue|go on) scrolling$/i, () => 'scroll down'],
   [/^(?:carry on|keep|continue|go on|resume) playing(?: (?:it|the music|that))?$/i, () => 'resume the music'],
   [/^(?:have i (?:got|had)|do i have|did i get|is there|are there|check for)(?: any(?:thing)?)?(?: new)? (?:e-?mails?|mail|messages? in my inbox|(?:anything )?in my inbox)(?: today| yet)?$/i, () => 'any new emails'],
+  [/^who(?:'s| has| have)? (?:e-?mailed|written to|mailed) me(?: today| lately| yet)?$|^(?:is there )?any(?:thing)?(?: new)? in my (?:inbox|mail|e-?mails?)(?: today)?$|^read(?: me)? my (?:new |latest |unread )?(?:e-?mails?|mail)$/i, () => 'any new emails'],
+  [/^(?:did|has|have) ((?!(?:he|she|they|it|you|i|we|that|this|any\w*|some\w*)\b)(?:the |my )?[\p{L}][\p{L}'-]{1,20}(?: [\p{L}'-]{2,20})?) (?:writt?en?|repl(?:y|ied)|answer(?:ed)?|got|get)(?: back)?(?: to me)?(?: yet| today)?$/iu, (m) => `any emails from ${m[1].replace(/'s$/, '')}`],
   [/^(?:did|has) (?:any ?(?:one|body)|someone) (?:(?:e-?mail|e-?mailed) me|(?:sent|send) me an? e-?mail)(?: today| yet| back)?$/i, () => 'any new emails'],
   [/^(?:did|has) ((?!(?:he|she|they|it|you|i|we|that|this)\b)(?:the |my )?[\p{L}][\p{L}' -]{1,25}?) (?:(?:e-?mail|e-?mailed) me|(?:sent|send) me an e-?mail)(?: today| yet| back)?$/iu, (m) => `any emails from ${m[1].replace(/^(?:the|my) /i, '')}`],
   [new RegExp(`^(?:close|shut|quit|exit) (?:down )?(?:the )?${SITE}(?: (?:tab|page|website|site))?$`, 'i'), (m) => `close the ${m[1]} tab`],
@@ -95,6 +97,7 @@ const USUAL = [
   // "Chrome." "Spotify now." "Downloads folder.": a name and nothing else is a wish to see it.
   [new RegExp(`^(?:the |my )?${THING}(?: (?:app|website))?(?: (?:now|quick))?$`, 'iu'), (m, { named }) => (EVERYDAY.test(m[1]) || NO_NAME.test(m[1]) || !named?.(m[1]) ? null : `open ${m[1]}`)],
   [/^(?:the |my )?(e-?mails?|gmail|inbox)(?: now)?$/i, () => 'open my email'],
+  [/^(?:go|take me|bring me|get me|jump) (?:in)?to (?:the |my )?(downloads|documents|pictures)(?: folder)?$/i, (m) => `open the ${m[1]} folder`],
   [/^(?:the |my )?(downloads?|documents?|pictures|desktop|music|videos) folder(?: now)?$/i, (m) => `open the ${m[1]} folder`],
   // "Open Chrome, open Chrome": said twice is meant once.
   [/^((?:open|launch|start|show|close|go to|switch to|mute|play|set|put|search) .{2,60}?)[\s,.!]+\1$/i, (m) => m[1]],
@@ -112,6 +115,7 @@ const USUAL = [
   [/^make the (?:text|writing|letters|words|font|print|page) (bigger|larger|smaller)$/i, (m, { browser }) => (browser ? `zoom ${/small/i.test(m[1]) ? 'out' : 'in'}` : null)],
   // time and tasks
   [/^(?:put |stick |give me |set )?(.{2,30}? (?:seconds?|minutes?|mins?|hours?)) on the (?:clock|timer)$/i, (m) => `set a timer for ${m[1]}`],
+  [/^(?:(?:set|start|put on) )?(?:an? )?timer for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+) (minutes?|mins?|hours?),? and (?:one|another|another one|a timer) for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+?)(?: (?:minutes?|mins?|hours?))?$/i, (m) => `set a ${m[2]} minute timer for the ${m[1]} and a ${m[5]} minute timer for the ${m[4]}`.replace(/minute/g, /hour/i.test(m[3]) ? 'hour' : 'minute')],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
   [/^(?:i(?:'ve| have)? (?:need|got|have) to|i must|i should) remember to (.+)$/i, (m) => `remind me to ${m[1]}`],
   [/^(?:put|write|note|jot) down that i (?:need|have|should|must|ought)(?: to)? (.+)$/i, (m) => `add ${m[1]} to my to-do list`],

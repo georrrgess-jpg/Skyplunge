@@ -209,11 +209,30 @@ function dayOf(said, now) {
 const long = (d, now) => `${upper(DAYS[d.getDay()])}, ${upper(MONTHS[d.getMonth()])} ${d.getDate()}${d.getFullYear() === now.getFullYear() ? '' : `, ${d.getFullYear()}`}`;
 const verb = (d, now) => (day(d) < day(now) ? 'was' : 'is');
 
+/** "How long until 5": to the next time the clock shows that. */
+function until([, at, min = '0', half = ''], now) {
+  const named = { noon: 12, midday: 12, midnight: 0 }[at.toLowerCase()], h = named ?? Number(at), part = /^[ap]/i.exec(half)?.[0].toLowerCase();
+  if (h > 23 || Number(min) > 59 || (part && (h < 1 || h > 12))) return null;
+  const open = named === undefined && !part && h >= 1 && h <= 12, hour = part ? (h % 12) + (part === 'p' ? 12 : 0) : h;
+  const next = (x) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), x, Number(min));
+  const then = (open ? [h % 12, (h % 12) + 12, (h % 12) + 24] : [hour, hour + 24]).map(next).find((d) => d > now);
+  const left = Math.ceil((then - now) / 60000), hours = Math.floor(left / 60), minutes = left % 60;
+  const say = [hours && `${hours} ${hours === 1 ? 'hour' : 'hours'}`, minutes && `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`].filter(Boolean).join(' and ');
+  return { answer: `${say} until ${named !== undefined ? at.toLowerCase() : then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` };
+}
+
 function dates(t, now) {
   let m;
   t = t.replace(/^what(?:'s| is| was) (yesterday|tomorrow)'s (?:date|day)$/i, "what's the date $1");
   if (/^(?:what|which) year is (?:it|this)(?: now)?$/i.test(t)) return { answer: `It’s ${now.getFullYear()}.` };
   if (/^(?:what|which) month is (?:it|this)(?: now)?$/i.test(t)) return { answer: `It’s ${upper(MONTHS[now.getMonth()])}.` };
+  // Weeks are counted from Monday, and the first has the first Thursday of the year in it.
+  if (/^(?:what|which) (?:calendar )?week(?: number)?(?: (?:of the year )?(?:is (?:it|this)|are we in))?(?: now)?$|^what(?:'s| is) the week number$/i.test(t)) {
+    const monday = plus(day(now), -((now.getDay() + 6) % 7)), thursday = plus(monday, 3), date = (d) => `${upper(MONTHS[d.getMonth()])} ${d.getDate()}`;
+    return { answer: `It’s week ${Math.floor(apart(new Date(thursday.getFullYear(), 0, 1), thursday) / 7) + 1}, Monday, ${date(monday)}, to Sunday, ${date(plus(monday, 6))}.` };
+  }
+  m = /^how (?:long|many (?:hours|minutes))(?:'s| is)?(?: (?:are there|is it|is there|is left|do i have|have i got))?(?: left)? (?:until|till|til|to|before) (?:it's )?(\d{1,2}|noon|midday|midnight)(?:[:. ](\d{2}))?(?: ?(o'clock|[ap]\.?m\.?))?$/i.exec(t);
+  if (m) return until(m, now);
   m = /^how many (days|weeks|sleeps) (?:are there |is it |are left |left |do i have |have i got )*(?:until|till|til|to|before) (.+)$/i.exec(t) || /^how (long|far)(?:'s| is)?(?: it)? (?:until|till|til|to|before|away is|off is) (.+)$/i.exec(t);
   if (m) {
     const to = dayOf(m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
