@@ -8,6 +8,7 @@ const hands = require('../undo/hands');
 const pages = require('./pages');
 const { orientation, carry } = require('./exif');
 const { KINDS, kindOfFile } = require('./kinds');
+const { LETTER, inUse } = require('./letters');
 
 const no = (message) => Object.assign(new Error(message), { said: true });
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -32,9 +33,9 @@ const MANY = 300;
 const ROWS = 5; // on the card
 const TYPE = { '.jpg': 'jpg', '.jpeg': 'jpg', '.jfif': 'jpg', '.png': 'png', '.webp': 'webp' };
 const LARGEST = 1 << 30;
-const PAPER = new RegExp(`${KINDS.pdf.ext.source}|${KINDS.picture.ext.source}`, 'i');
+const PAPER = new RegExp(`${KINDS.pdf.ext.source}|${KINDS.picture.ext.source}`, 'i'), PAGED = new RegExp(`${PAPER.source}|${LETTER.source}`, 'i');
 /** Which files each wish can do something with. */
-const FITS = { merge: PAPER, topdf: KINDS.picture.ext, split: KINDS.pdf.ext, keep: KINDS.pdf.ext, drop: KINDS.pdf.ext, order: KINDS.pdf.ext, topics: KINDS.pdf.ext, tables: KINDS.pdf.ext, turn: PAPER, convert: KINDS.picture.ext, resize: KINDS.picture.ext, sheet: KINDS.sheet.ext, unzip: KINDS.zip.ext };
+const FITS = { merge: PAGED, topdf: PAGED, split: KINDS.pdf.ext, keep: KINDS.pdf.ext, drop: KINDS.pdf.ext, order: KINDS.pdf.ext, topics: KINDS.pdf.ext, tables: KINDS.pdf.ext, turn: PAPER, stamp: KINDS.pdf.ext, gather: KINDS.sheet.ext, convert: KINDS.picture.ext, resize: KINDS.picture.ext, sheet: KINDS.sheet.ext, unzip: KINDS.zip.ext };
 
 class Toolkit {
   /**
@@ -49,19 +50,21 @@ class Toolkit {
    * @param wish what ./wishes.js made of it: { do, what, … }
    * @param log { note(step) => step, mark(step, more) } the journal
    * @param ask (question) => whether they said yes, or nothing when it need not be asked
-   * @returns { said, voice, files, card, known }
+   * @param check (names) => the same, before anything is made, for those who want to be asked every time
+   * @returns { said, voice, files, card, known }, or null after a no
    */
-  async do(wish, { signal, say = () => {}, log, ask = async () => true }) {
+  async do(wish, { signal, say = () => {}, log, ask = async () => true, check = null }) {
     const job = { signal, say, log, ask, left: 0 };
     const report = (n, all) => typeof n === 'number' && all > 1 && say(`${Math.min(all, n + 1)} of ${all}`);
     job.run = (act, args) => this.bench(act, args, { signal, report: act === 'twins' || act === 'room' ? (what, n) => say(what === 'looking' ? `${n.toLocaleString('en-US')} files so far` : `${what}, ${Math.round(n * 100)}%`) : report });
     const fits = FITS[wish.do] || /./;
     if (wish.files || wish.what) {
-      const { files, left = 0 } = wish.files ? wish : await this.found.find(wish.what), right = files.filter((f) => fits.test(f));
-      if (!right.length) throw Object.assign(no(`“${cut(base(files[0]))}” is no ${fits === PAPER ? 'PDF or picture' : KINDS[Object.keys(KINDS).find((k) => KINDS[k].ext === fits)].one}.`), { unfit: true });
-      Object.assign(job, { files: right, left: left + files.length - right.length });
+      const { files, left = 0, how } = wish.files ? wish : await this.found.find(wish.what), right = files.filter((f) => fits.test(f));
+      if (!right.length) throw Object.assign(no(`“${cut(base(files[0]))}” is no ${fits === PAPER ? 'PDF or picture' : fits === PAGED ? 'PDF, picture or document' : KINDS[Object.keys(KINDS).find((k) => KINDS[k].ext === fits)].one}.`), { unfit: true });
+      Object.assign(job, { files: right, how, left: left + files.length - right.length });
     }
     this.stopped(job);
+    if (check && job.files && wish.do !== 'rename' && !(await check(list(job.files.length > 4 ? [...job.files.slice(0, 3).map((f) => cut(base(f), 40)), `${job.files.length - 3} more`] : job.files.map((f) => cut(base(f), 40)))))) return null;
     const got = await this[wish.do](job, wish);
     if (job.left && got?.files.length) got.said += ` I left out ${count(job.left, 'other file')}.`;
     return got;
@@ -127,14 +130,34 @@ class Toolkit {
     return to === 'webp' ? { bytes: (await this.darkroom.picture({ bytes, to: 'png' })).bytes, name, kind: 'png' } : { bytes, name, kind: 'jpg' };
   }
 
+  /** Letters, sheets and slides as PDFs, by the Office of this PC. @returns file => its bytes; what did not work is in `bad` */
+  async printed(job, files) {
+    const all = files.filter((f) => LETTER.test(f)), out = new Map();
+    // What is open there may be further than the file, and Office itself saves that one.
+    if (job.how === 'open' && all.length) throw Object.assign(no('It is open in Office.'), { pass: true });
+    for (let i = 0; i < all.length; i += 20) {
+      this.stopped(job);
+      job.say(all.length === 1 ? 'With Office' : `With Office, ${Math.min(all.length, i + 20)} of ${all.length}`);
+      const some = all.slice(i, i + 20), got = await this.letters(some);
+      some.forEach((f, k) => out.set(f, got[k]));
+    }
+    const bad = [...out].filter(([, b]) => b instanceof Error);
+    if (bad.length && bad.every(([, e]) => e.office)) throw Object.assign(no(`${bad[0][1].message}.`), { pass: true });
+    bad.forEach(([, e]) => e.detail && console.error('Office:', e.detail));
+    out.open = (await Promise.all(all.map(inUse))).some(Boolean);
+    return out;
+  }
+
   async merge(job, { name = '' }) {
-    const { files } = job, only = files.every((f) => ext(f) === '.pdf');
+    const { files } = job, printed = await this.printed(job, files), only = files.every((f) => ext(f) === '.pdf');
     if (files.length < 2 && only) throw no(`That is only one PDF, “${cut(base(files[0]))}”. Select the others as well, or tell me their names.`);
     const parts = [];
     for (const [i, f] of files.entries()) {
       this.stopped(job);
       if (files.length > 3 && !only) job.say(`${i + 1} of ${files.length}`);
-      parts.push(await this.paper(f));
+      const letter = printed.get(f);
+      if (letter instanceof Error) throw no(`“${cut(base(f))}”: ${letter.message}.`);
+      parts.push(letter ? { bytes: letter, name: base(f), kind: 'pdf' } : await this.paper(f));
     }
     const { bytes, pages: n } = await job.run('merge', { list: parts });
     const to = await hands.free(path.join(await this.dir(files[0]), `${(name || (files.length > 1 ? `${stem(files[0])} combined` : stem(files[0]))).replace(/[<>:"/\\|?*]/g, ' ').trim().slice(0, 150)}.pdf`));
@@ -143,16 +166,21 @@ class Toolkit {
     return this.told(`I put ${what} into “${base(to)}”, ${count(n, 'page')}${files.length > 1 ? `, in this order: ${list(files.length > 6 ? [...files.slice(0, 5).map((f) => cut(stem(f), 30)), `${files.length - 5} more`] : files.map((f) => cut(stem(f), 30)))}` : ''}.`, files.length === 1 ? 'Done, it is a PDF now.' : `Done. They are one PDF with ${count(n, 'page')} now.`, [to], [this.row(to, `${count(n, 'page')}, ${size(made.size)}`)]);
   }
 
-  /** Each picture as a PDF of its own. */
-  async topdf(job) {
-    if (job.files.length === 1) return this.merge(job, {});
-    const made = [];
-    for (const f of job.files) {
+  /** Each of them as a PDF of its own; `together` is for pictures, which people want on pages one after the other. */
+  async topdf(job, { together = false } = {}) {
+    const { files } = job, letters = files.some((f) => LETTER.test(f));
+    if (!letters && (files.length === 1 || together)) return this.merge(job, {});
+    const printed = await this.printed(job, files), made = [], bad = [];
+    for (const f of files.filter((x) => ext(x) !== '.pdf')) {
       this.stopped(job);
-      const { bytes } = await job.run('merge', { list: [await this.paper(f)] });
-      made.push(await this.save(job, bytes, await this.beside(f, '', '.pdf'), f));
+      const letter = printed.get(f);
+      if (letter instanceof Error) bad.push(`“${cut(base(f))}”: ${letter.message}`);
+      else made.push({ ...(await this.save(job, letter || (await job.run('merge', { list: [await this.paper(f)] })).bytes, await this.beside(f, '', '.pdf'), f)), of: f });
     }
-    return this.told(`I made ${count(made.length, 'PDF')}, one for each picture.`, 'Done.', made.map((m) => m.file), made.map((m) => this.row(m.file, size(m.size))));
+    if (!made.length) throw no(`${bad[0]}.`);
+    const note = `${printed.open ? ' It is as it was saved last; what has not been saved is not in it.' : ''}${bad.length ? ` This did not work: ${bad.slice(0, 3).join('; ')}.` : ''}`;
+    if (made.length === 1) return this.told(`“${cut(base(made[0].of))}” is there as “${base(made[0].file)}”, beside the original.${note}`, 'Done, it is a PDF now.', [made[0].file], [this.row(made[0].file, size(made[0].size))]);
+    return this.told(`I made ${count(made.length, 'PDF')}, one for each ${letters ? 'file' : 'picture'}.${note}`, 'Done.', made.map((m) => m.file), made.map((m) => this.row(m.file, size(m.size))));
   }
 
   /** What comes of changing pages, for one PDF or several. @param fn (file) => { bytes, name, about } */
@@ -199,6 +227,20 @@ class Toolkit {
     const pics = job.files.filter((f) => ext(f) !== '.pdf'), way = by === 180 ? 'upside down' : by === 270 ? 'to the left' : 'to the right';
     if (!pics.length) return this.change(job, 'turn', { spec, by }, () => 'turned', (g, n) => `I turned ${g.list.length === g.count ? (g.count === 1 ? 'the page' : 'all the pages') : pages.told(g.list)} of “${cut(n)}” ${way}.`);
     return this.pictures({ ...job, files: pics }, { name: 'turned', make: async (f) => ({ to: TYPE[ext(f)] || 'jpg', turn: by, quality: 0.93 }), said: (n, one) => `I turned ${one || `${n} pictures`} ${way}.` });
+  }
+
+  async stamp(job, { spec, across = '' }) {
+    return this.change(job, 'stamp', { spec, across }, () => (across ? across.toLowerCase().slice(0, 40) : 'numbered'), (g, n) => (across ? `“${cut(across)}” is across ${g.list.length === g.count ? (g.count === 1 ? 'the page' : 'every page') : pages.told(g.list)} of “${cut(n)}”.` : `The pages of “${cut(n)}” have numbers now.`));
+  }
+
+  /** Several tables in one Excel file. */
+  async gather(job, { name = '' }) {
+    const { files } = job;
+    if (files.length < 2) throw no(`That is only one file, “${cut(base(files[0]))}”. Select the others as well.`);
+    const got = await job.run('gather', { files });
+    if (!got.bytes) throw no('They are all empty.');
+    const to = await hands.free(path.join(await this.dir(files[0]), `${(name || `${stem(files[0])} combined`).replace(/[<>:"/\\|?*]/g, ' ').trim().slice(0, 150)}.xlsx`)), made = await this.save(job, got.bytes, to, files[0]);
+    return this.told(`${count(files.length, 'file')} are in “${base(to)}” now, ${got.alike ? `one under the other, ${count(got.rows, 'row')} in all` : `each on a sheet of its own, as their columns differ`}.`, 'Done, they are in one file.', [to], [this.row(to, `${got.alike ? count(got.rows, 'row') : count(got.tables, 'sheet')}, ${size(made.size)}`)]);
   }
 
   async split(job, { every, into, at }) {

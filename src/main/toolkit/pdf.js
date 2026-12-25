@@ -206,4 +206,33 @@ async function smaller(bytes, name, { under = 0, shrink, report = () => {} }) {
   }
 }
 
-module.exports = { open, pick, merge, turn, smaller, pictures, unfilter, pdfLib };
+/**
+ * Writes on the pages: their number at the bottom, or a word across each of them.
+ * @param list numbers of pages  @param across the word, or '' for the numbers
+ */
+async function stamp(doc, list, across = '') {
+  const { StandardFonts, rgb, degrees } = pdfLib(), font = await doc.embedFont(across ? StandardFonts.HelveticaBold : StandardFonts.Helvetica), all = doc.getPages(), grey = rgb(0.45, 0.45, 0.47);
+  for (const n of list) {
+    const page = all[n - 1], { x, y, width, height } = page.getCropBox(), turned = ((page.getRotation().angle % 360) + 360) % 360, [w, h] = turned % 180 ? [height, width] : [width, height];
+    /** From where it is seen to where it is on a page that is shown turned. */
+    const at = (a, b) => ({ 0: [a, b], 90: [width - b, a], 180: [width - a, height - b], 270: [b, height - a] })[turned] || [a, b];
+    const put = (text, a, b, size, lean, opacity) => {
+      const [px, py] = at(a, b);
+      page.drawText(text, { x: x + px, y: y + py, size, font, color: grey, opacity, rotate: degrees(lean + turned) });
+    };
+    try {
+      if (!across) {
+        const text = String(n), size = 10;
+        put(text, (w - font.widthOfTextAtSize(text, size)) / 2, Math.max(14, h * 0.028), size, 0, 1);
+      } else {
+        const lean = Math.atan2(h, w), size = Math.min(140, (Math.hypot(w, h) * 0.68) / font.widthOfTextAtSize(across, 1)), half = font.widthOfTextAtSize(across, size) / 2, up = size * 0.36;
+        put(across, w / 2 - half * Math.cos(lean) + up * Math.sin(lean), h / 2 - half * Math.sin(lean) - up * Math.cos(lean), size, (lean * 180) / Math.PI, 0.2);
+      }
+    } catch (e) {
+      throw /encode/i.test(e.message) ? said('I can only write Latin letters on a PDF') : e;
+    }
+  }
+  return save(doc);
+}
+
+module.exports = { stamp, open, pick, merge, turn, smaller, pictures, unfilter, pdfLib };

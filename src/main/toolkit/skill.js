@@ -8,6 +8,7 @@ const bin = require('../undo/bin');
 const { understand, tidy } = require('./wishes');
 const { size, count } = require('./toolkit');
 const { KINDS, kindOfFile } = require('./kinds');
+const { LETTER } = require('./letters');
 
 const FRESH_MS = 20 * 60e3; // "it" is what was made for this long
 const GIVEN_MS = 4 * 60e3; // what was dropped on him is "these" for this long, or until something was done with it
@@ -15,7 +16,7 @@ const THAT_MS = 5 * 60e3; // and "undo that" is about it for this long
 const HINT = /\b(?:pdfs?|files?|documents?|photos?|pictures?|images?|pics?|scans?|screen ?shots?|jpe?gs?|pngs?|webps?|hei[cf]s?|tiffs?|csvs?|xlsx|excel|spread ?sheets?|zip|unzip|unpack|archive|compress|shrink|merge|combine|rotate|resize|rename|convert|split|smaller|duplicates?|disk|drive|space|storage|biggest|largest|large|big|pages?|these|them|it|full|extras?|copies|doubles)\b|\.\w{3,4}\b/i;
 const EXTRAS = /^(?:yes,? )?(?:delete|remove|bin|trash|throw (?:away|out)|get rid of|clean up)(?: all)?(?: of)? (?:the |those |these |my )?(?:them|extras?|extra (?:copies|files|ones)|duplicates?|duplicate files|copies|doubles)$/i;
 const BACK = /^(?:undo|revert|reverse|take back)(?: (?:that|it|this|the last (?:one|thing|step)))?$|^take (?:that|it) back$/i;
-const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming' };
+const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', stamp: 'Writing on the pages', gather: 'Putting them together', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming' };
 
 class ToolSkill {
   /** @param deps toolkit, found, talk, agent, journal, takeBack() of ../parts/undo.js, changed() the history has something new */
@@ -49,6 +50,8 @@ class ToolSkill {
     const these = n === 1 ? `this ${some && kind !== 'file' ? some.one : 'file'}` : `these ${some && kind !== 'file' ? some.many : 'files'}`, does = (label, data) => ({ label, send: 'island:submit', data });
     const acts = [
       ...(n > 1 && [...kinds].every((k) => k === 'pdf' || k === 'picture') ? [does('Make one PDF', `Combine ${these} into one PDF`)] : []),
+      ...(files.every((f) => LETTER.test(f)) ? [does(n > 1 ? 'To PDFs' : 'To PDF', `Convert ${these} to PDF`)] : []),
+      ...(n > 1 && files.every((f) => KINDS.sheet.ext.test(f)) ? [does('Make one Excel file', `Combine ${kind ? these : 'these spreadsheets'} into one Excel file`)] : []),
       ...(kind === 'pdf' || kind === 'picture' ? [does('Make smaller', `Compress ${these}`)] : []),
       ...(kind === 'pdf' && n === 1 ? [does('Split', 'Split this PDF into single pages')] : kind === 'csv' ? [does('To Excel', `Convert ${these} to Excel`)] : kind === 'zip' ? [does('Unzip', `Unzip ${these}`)] : []),
       ...(kind === 'zip' ? [] : [does('Zip', `Zip ${these}`)]),
@@ -91,11 +94,12 @@ class ToolSkill {
     say();
     let got;
     try {
-      got = await fn({ signal: ctl.signal, say, log, ask: async (q) => {
+      const ask = async (q) => {
         const yes = await this.ask(q);
         if (yes) (shown = ''), say();
         return yes;
-      } });
+      };
+      got = await fn({ signal: ctl.signal, say, log, ask, check: agent.settings.get('approval') === 'always' ? (names) => ask(`${doing}: ${names}? The original stays.`) : null });
       if (!got) got = { answer: 'Okay, I left it.' };
     } catch (e) {
       if (e.code === 'aborted' || talk.epoch !== epoch) got = true;

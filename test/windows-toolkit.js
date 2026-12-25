@@ -133,7 +133,14 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
       await select('Scan.tif');
       await say('Convert this picture to JPG');
       check('a TIFF is opened through Windows', size('Scan.jpg') > 1000, kb(size('Scan.jpg')));
+
+      fs.writeFileSync(at('Letter.docx'), 'no letter');
+      const began = Date.now(), [said] = await require('../src/main/toolkit/letters').asPdf([at('Letter.docx')]);
+      check('the script for Office runs, and says plainly that there is none here or that this is no letter', said instanceof Error && (said.office || /could not open/.test(said.message)), `${said.message} ${said.detail || ''} ${Date.now() - began} ms`);
     }
+    await select('Lease.pdf');
+    await say('Add page numbers to this PDF');
+    check('the pages get numbers', size('Lease numbered.pdf') > 1000);
 
     // --- spreadsheets, zips
     await select('notes.csv');

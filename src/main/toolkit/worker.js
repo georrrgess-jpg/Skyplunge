@@ -84,6 +84,28 @@ const DO = {
     const from = await doc(file, name), count = from.getPageCount(), list = pages.numbers(spec || 'all', count);
     return { count, list, bytes: await pdf.turn(from, list, by) };
   },
+  async stamp({ file, name, spec, across }) {
+    const from = await doc(file, name), count = from.getPageCount(), list = pages.numbers(spec || 'all', count);
+    return { count, list, bytes: await pdf.stamp(from, list, across) };
+  },
+  /** Several tables to one file: one under the other when they have the same columns, or else each on a sheet of its own. */
+  async gather({ files }) {
+    const s = require('./sheets'), all = [];
+    for (const [i, f] of files.entries()) {
+      report(i, files.length);
+      const bytes = await read(f), { name } = require('path').parse(f);
+      if (/\.xls[xm]$/i.test(f)) {
+        const own = s.readXlsx(bytes).filter((x) => x.rows.length && !x.hidden);
+        all.push(...own.map((x) => ({ name: own.length > 1 ? `${name} ${x.name}` : name, rows: x.rows, comma: false })));
+      } else {
+        const got = s.readCsv(Buffer.from(bytes));
+        if (got.rows.length) all.push({ name, rows: got.rows, comma: got.by === ';' });
+      }
+    }
+    const head = (x) => x.rows[0].map((c) => String(c).trim().toLowerCase()).join('\t'), alike = all.length > 1 && all.every((x) => x.rows.length > 1 && x.rows[0].length > 1 && head(x) === head(all[0]) && x.comma === all[0].comma);
+    const sheets = alike ? [{ name: 'All', comma: all[0].comma, rows: [all[0].rows[0], ...all.flatMap((x) => x.rows.slice(1))] }] : all;
+    return { alike, tables: all.length, rows: all.reduce((n, x) => n + x.rows.length, 0) - (alike ? all.length : 0), bytes: sheets.length ? s.writeXlsx(sheets) : null };
+  },
   async smaller({ file, name, under }) {
     const bytes = await read(file);
     return { was: bytes.length, ...(await pdf.smaller(bytes, name, { under, report, shrink: (p) => ask('shrink', p) })) };

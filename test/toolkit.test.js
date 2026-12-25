@@ -40,7 +40,7 @@ const pretend = (asked = [], pic = (a) => ({ bytes: new Uint8Array(JPG), w: a.wi
 });
 
 /** Bob with the file tools and the undo of files, in a home folder of his own; `select` is what File Explorer has selected. */
-async function tools(t, tree, { asked = [], darkroom, ...options } = {}) {
+async function tools(t, tree, { asked = [], darkroom, letters, ...options } = {}) {
   const b = await bob(t, tree, { listening: false, ...options }), quit = [];
   let selected = [];
   b.files.roots = () => ['Desktop', 'Documents', 'Downloads', 'Pictures'].map((n) => b.at(n));
@@ -49,7 +49,7 @@ async function tools(t, tree, { asked = [], darkroom, ...options } = {}) {
   const api = require('../src/main/parts/toolkit')({
     talk: b.talk, agent: b.agent, files: new Files(b.files.roots), home: { tell() {} }, listen() {}, makeWindow() {}, send() {}, onQuit: (fn) => quit.push(fn),
     parts: { undo: { inside: b.undo }, spaces: { look: { windows: () => b.input.windows, shown: async () => b.shown || '' } }, ocr: { skill: { document: async (file) => ({ text: `The words of ${path.basename(file)}`, name: '', more: 0 }) } } },
-    toolkit: { darkroom: darkroom || pretend(asked), explorer: async () => [{ id: '7', name: 'Downloads', folder: b.at('Downloads'), files: selected }] },
+    toolkit: { letters, darkroom: darkroom || pretend(asked), explorer: async () => [{ id: '7', name: 'Downloads', folder: b.at('Downloads'), files: selected }] },
   });
   t.after(() => quit.forEach((fn) => fn()));
   const full = [], { tell } = b;
@@ -155,7 +155,8 @@ const WISHES = {
   'move the last page to the beginning of this pdf': ['order', 'this', { move: ['last', 'start'] }], 'convert this pdf to pictures': ['topics', 'this', { to: 'png' }], 'compress this pdf to under 2 MB': ['smaller', 'this', { under: 2 << 20 }],
   'make this pdf small enough to email': ['smaller', 'this', { under: 20 << 20 }], 'shrink these pictures': ['smaller', 'these'], 'resize these photos to 1200 pixels': ['resize', 'these', { most: 1200 }], 'make these photos half the size': ['resize', 'these', { scale: 0.5 }],
   'resize this image to 1920x1080': ['resize', 'this', { width: 1920, height: 1080 }], 'convert these heic files to jpg': ['convert', 'these', { to: 'jpg' }], 'convert photo.png to pdf': ['topdf', 'photo.png'], 'save the text of report.pdf as a text file': ['text', 'report.pdf'],
-  'extract the tables from statement.pdf into excel': ['tables', 'statement.pdf', { to: 'xlsx' }], 'convert data.csv to excel': ['sheet', 'data.csv', { to: 'xlsx' }], 'convert budget.xlsx to csv': ['sheet', 'budget.xlsx', { to: 'csv' }], 'zip these files': ['zip', 'these'],
+  'extract the tables from statement.pdf into excel': ['tables', 'statement.pdf', { to: 'xlsx' }], 'convert data.csv to excel': ['sheet', 'data.csv', { to: 'xlsx' }], 'convert budget.xlsx to csv': ['sheet', 'budget.xlsx', { to: 'csv' }], 'zip these files': ['zip', 'these'], 'add page numbers to this pdf': ['stamp', 'this', {}], 'add a draft watermark to report.pdf': ['stamp', 'report.pdf', { across: 'DRAFT' }], 'put "Do not copy" across every page of report.pdf': ['stamp', 'report.pdf', { across: 'Do not copy' }],
+  'combine these csvs into one excel file': ['gather', 'these'], 'merge jan.csv and feb.csv into one spreadsheet called Year': ['gather', 'jan.csv+feb.csv', { name: 'Year' }], 'convert letter.docx to pdf': ['topdf', 'letter.docx'], 'convert these documents to pdf': ['topdf', 'these', { together: true }], 'combine these word documents into one pdf': ['merge', 'these'],
   'put these files into a zip called Backup': ['zip', 'these', { name: 'Backup' }], 'unzip my latest download': ['unzip', 'newest 1'], 'unzip photos.zip': ['unzip', 'photos.zip'], 'find duplicate photos in my pictures': ['twins', undefined, { in: 'pictures', only: 'photo' }],
   "what's filling up my disk": ['room', undefined, { in: '' }], 'show me the biggest files in my downloads': ['room', undefined, { in: 'downloads' }], 'rename these photos to Holiday 1, 2, 3': ['rename', 'these', { to: 'Holiday {n}' }], 'rename these photos by date': ['rename', 'these', { to: '{date} {nn}' }],
   'replace IMG with Holiday in the names of these files': ['rename', 'these', { to: '{name/IMG/Holiday}' }],
@@ -173,7 +174,7 @@ test('what people say about files is understood without the model', () => {
 test('what is about something else is left alone', () => {
   for (const said of ['combine these two paragraphs', 'merge these cells', 'split this cell', 'compress this text', 'make it smaller', 'make the text smaller', 'delete the last page', 'turn this into a list', 'convert 5 miles to km', "what's on my disk", 'summarize this pdf', 'what does this pdf say',
     'copy the text from this pdf', 'find duplicate rows in this sheet', 'rename this file to budget', 'turn off the lights', 'turn left', 'make this window half the size', 'find my largest expense', 'combine these pdfs and email them to Dana', 'split the bill', 'split screen with chrome',
-    'delete page 3 of my essay', 'make a pdf', 'save this as a pdf', 'flip a coin', 'zip it', 'how big is the moon', 'convert letter.docx to pdf', 'extract the main points from this pdf', 'rotate it', 'merge these branches']) assert.equal(understand(said), null, said);
+    'delete page 3 of my essay', 'make a pdf', 'save this as a pdf', 'flip a coin', 'zip it', 'how big is the moon', 'add page numbers to this document', 'add milk to this pdf', 'put this pdf on my desktop', 'add a watermark to this pdf', 'convert the quarterly report to pdf', 'merge these word documents', 'make a presentation about whales', 'extract the main points from this pdf', 'rotate it', 'merge these branches']) assert.equal(understand(said), null, said);
   assert.equal(understand('rotate it', { made: 'pdf' }).do, 'turn', 'unless it was made just now');
   assert.equal(understand('zip these', { folder: true }).do, 'zip', 'or File Explorer is in front');
 });
@@ -233,6 +234,28 @@ test('pages are deleted, kept, moved and split off into new files, and the origi
   await b.tell('Undo that');
 });
 
+test('page numbers and a word across the pages, also on pages that are shown turned', async (t) => {
+  const { PDFDocument } = pdf.pdfLib(), lying = await pdf.open(new Uint8Array(await paper(3)));
+  const b = await tools(t, { 'Downloads/Lease.pdf': await pdf.turn(lying, [2], 90) });
+  b.select('Downloads/Lease.pdf');
+  assert.match((await b.tell('Add page numbers to this PDF')).text, /have numbers now\. It is “Lease numbered\.pdf”, and the original is as it was/);
+  assert.match((await b.tell('Put a draft watermark on this PDF')).text, /“DRAFT” is across every page of “Lease\.pdf”/);
+  const doc = await PDFDocument.load(fs.readFileSync(b.at('Downloads/Lease draft.pdf')));
+  assert.equal(doc.getPageCount(), 3);
+  assert.ok(b.ls('Downloads').includes('Lease.pdf'));
+  assert.match((await b.tell('Stamp “草稿” across this PDF')).text, /I can only write Latin letters/);
+});
+
+test('several tables become one file: one under the other when they have the same columns, otherwise a sheet for each', async (t) => {
+  const b = await tools(t, { 'Documents/Jan.csv': 'Item,Sum\r\nPaper,1.50\r\n', 'Documents/Feb.csv': 'Item,Sum\r\nInk,2\r\nGlue,3\r\n', 'Documents/People.csv': 'Name,Town\r\nDana,Toronto\r\n' });
+  b.select('Documents/Jan.csv', 'Documents/Feb.csv');
+  assert.match((await b.tell('Combine these CSVs into one Excel file called Year')).text, /2 files are in “Year\.xlsx” now, one under the other, 3 rows in all/);
+  assert.deepEqual(sheets.readXlsx(fs.readFileSync(b.at('Documents/Year.xlsx')))[0].rows.map((r) => r[0]), ['Item', 'Ink', 'Glue', 'Paper']);
+  b.select('Documents/Jan.csv', 'Documents/People.csv');
+  assert.match((await b.tell('Merge these spreadsheets into one')).text, /each on a sheet of its own/);
+  assert.deepEqual(sheets.readXlsx(fs.readFileSync(b.at('Documents/Jan combined.xlsx'))).map((s) => s.name), ['Jan', 'People']);
+});
+
 test('a PDF’s pages, words and tables become files', async (t) => {
   const b = await tools(t, { 'Downloads/Bill.pdf': await paper(3) });
   b.select('Downloads/Bill.pdf');
@@ -261,6 +284,48 @@ test('pictures: other formats, sizes, a limit, and an honest word when there is 
   assert.match((await b.tell('Get this photo under 5 MB')).text, /is under 5 MB already, so I left it/);
   b.select('Pictures/note.txt');
   assert.match((await b.tell('Compress this file')).text, /say “zip these files”/);
+});
+
+test('letters, sheets and slides become PDFs through Office, and are left to others when it is open or not there', async (t) => {
+  let office = true;
+  const asked = [], one = new Uint8Array(await paper(2)), letters = async (files) => (asked.push(files.map((f) => path.basename(f))), files.map((f) => (!office ? Object.assign(new Error('that takes Microsoft Office'), { said: true, office: true }) : /Secret/.test(f) ? Object.assign(new Error('it is protected with a password'), { said: true }) : one)));
+  const b = await tools(t, { 'Documents/Letter.docx': 'a', 'Documents/Secret.docx': 'b', 'Documents/Slides.pptx': 'c', 'Documents/Annex.pdf': await paper(1), 'Documents/~$Slides.pptx': 'x' }, { letters });
+  b.select('Documents/Letter.docx');
+  assert.match((await b.tell('Convert this document to PDF')).text, /^“Letter\.docx” is there as “Letter\.pdf”, beside the original\.$/);
+  b.select('Documents/Letter.docx', 'Documents/Secret.docx', 'Documents/Slides.pptx');
+  assert.match((await b.tell('Convert these documents to PDF')).text, /I made 2 PDFs, one for each file\. It is as it was saved last.*“Secret\.docx”: it is protected with a password/);
+  assert.ok(b.ls('Documents').includes('Letter (2).pdf'));
+  b.select('Documents/Letter.docx', 'Documents/Annex.pdf');
+  await b.tell('Combine these files into one PDF');
+  assert.deepEqual(await which(fs.readFileSync(b.at('Documents/Annex combined.pdf'))), [1, 1, 2]);
+  assert.equal(b.requests.length, 0);
+  office = false;
+  b.select('Documents/Letter.docx');
+  await b.tell('Convert this document to PDF');
+  assert.equal(b.requests.length, 1, 'no Office here: the model may know another way');
+  office = true;
+  b.input.windows = [{ id: 3, title: 'Letter', exe: 'winword', front: true }];
+  b.shown = b.at('Documents/Letter.docx');
+  const n = asked.length;
+  await b.tell('Convert this document to PDF');
+  assert.equal(asked.length, n, 'open in Word, it may be further than the file');
+});
+
+test('the script for Office gets each file, and what it says of each is understood', async () => {
+  const { asPdf } = require('../src/main/toolkit/letters');
+  let seen;
+  const run = (exe, args, options, back) => {
+    seen = { exe, script: args.at(-1), jobs: JSON.parse(options.env.BOB_JOBS) };
+    fs.writeFileSync(seen.jobs[0].to, 'pdf');
+    back(null, 'OK 0\r\nERR 1 800A1520 The password is incorrect.\r\nERR 2 80040154 Retrieving the COM class factory failed\r\n');
+  };
+  const [a, b, c, d] = await asPdf(['/x/a.docx', '/x/b.docx', '/x/c.pptx', '/x/d.xlsx'], { run });
+  assert.equal(Buffer.from(a).toString(), 'pdf');
+  assert.match(b.message, /protected with a password/);
+  assert.equal(c.office, true);
+  assert.match(d.message, /did not answer/);
+  assert.ok(!seen.script.includes('"'), 'it goes through as one argument');
+  assert.ok(!fs.existsSync(path.dirname(seen.jobs[0].to)), 'and nothing stays behind');
 });
 
 test('sheets, zips and names, with a preview before many files are renamed', async (t) => {
@@ -337,7 +402,14 @@ test('files that are dropped on the bar are "these", and he asks what to do with
   const said = b.full.at(-1);
   assert.equal(said.text, 'Got them. What shall I do with these 2 PDFs?');
   assert.deepEqual(said.acts.map((a) => a.label), ['Make one PDF', 'Make smaller', 'Zip']);
-  assert.ok(said.acts.every((a) => understand(a.data)), 'each button says something that he understands');
+  for (const [names, labels] of [[['a.docx'], 'To PDF,Zip'], [['a.docx', 'b.pptx'], 'To PDFs,Zip'], [['a.csv', 'b.xlsx'], 'Make one Excel file,Zip'], [['a.csv'], 'To Excel,Zip'], [['a.zip'], 'Unzip'], [['a.jpg', 'b.pdf'], 'Make one PDF,Zip'], [['a.pdf'], 'Make smaller,Split,Zip'], [['a.jpg', 'b.png'], 'Make one PDF,Make smaller,Zip'], [['a.mp4'], 'Zip']]) {
+    names.forEach((f) => b.put(`Desktop/${f}`, 'x'));
+    await skill.given(names.map((f) => b.at(`Desktop/${f}`)));
+    const { acts } = b.full.at(-1);
+    assert.equal(acts.map((a) => a.label).join(), labels, names.join());
+    assert.ok(acts.every((a) => understand(a.data)), `each button says something that he understands: ${acts.map((a) => a.data).join(' | ')}`);
+  }
+  await skill.given([b.at('Desktop/one.pdf'), b.at('Desktop/two.pdf')]);
   await b.tell(said.acts[0].data);
   assert.deepEqual(await which(fs.readFileSync(b.at('Desktop/one combined.pdf'))), [1, 1, 2]);
   assert.match((await b.tell('Extract page 2 from it')).text, /“one combined page 2.pdf”/, 'and what came of it is "it"');
@@ -350,6 +422,16 @@ test('with every part of Bob listening, what is about files comes here and the r
   for (const said of ['Copy the text from this PDF', 'What does this PDF say?', 'Turn off the lights', 'Undo that', 'Add milk to my list', 'Combine these two paragraphs', 'Make the text bigger', 'Put these windows side by side', 'Draw a flowchart of my day', 'Summarize this PDF']) assert.notEqual((await route(said)).who, 'toolkit', said);
 });
 
+test('who wants to be asked every time is asked before anything is made', async (t) => {
+  const b = await tools(t, { 'Downloads/Lease.pdf': await paper(3) }, { approval: 'always' }), questions = [];
+  b.select('Downloads/Lease.pdf');
+  b.agent.askApproval = async (q) => (questions.push(q), { yes: questions.length > 1 });
+  assert.match((await b.tell('Extract page 2 from this PDF')).text, /I left it/);
+  assert.deepEqual([questions, b.ls('Downloads')], [['Taking the pages out: Lease.pdf? The original stays.'], ['Lease.pdf']]);
+  await b.tell('Extract page 2 from this PDF');
+  assert.ok(b.ls('Downloads').includes('Lease page 2.pdf'));
+});
+
 test('the model has one line for it, which asks the same questions and can be undone with the job', async (t) => {
   const pack = require('../src/main/packs/toolkit'), { parse } = pack.ops.kit;
   assert.ok(pack.section.length < 760, `${pack.section.length}`);
@@ -359,6 +441,9 @@ test('the model has one line for it, which asks the same questions and can be un
   assert.deepEqual(parse('resize *.jpg => 50%').wish, { do: 'resize', scale: 0.5 });
   assert.deepEqual(pack.settle(parse('convert a.pdf => xlsx')), { do: 'tables', to: 'xlsx' });
   assert.deepEqual(pack.settle(parse('convert *.heic => jpg')), { do: 'convert', to: 'jpg' });
+  assert.deepEqual(parse('stamp a.pdf => DRAFT').wish, { do: 'stamp', across: 'DRAFT' });
+  assert.deepEqual(parse('stamp a.pdf => page numbers').wish, { do: 'stamp' });
+  assert.equal(pack.settle(parse('merge a.csv | b.xlsx => Year')).do, 'gather');
   for (const bad of ['fold a.pdf', 'merge', 'keep a.pdf', 'convert a.pdf => mp3']) assert.throws(() => parse(bad), bad);
   for (const s of ['merge my pdfs and mail them', 'compress the photos for the website', 'which files are taking up space', 'unzip it and open the letter']) assert.match(s, pack.when);
   for (const s of ['open chrome', 'write a letter to Dana', 'put the window on the left', 'combine chicken and rice', 'what is the weather']) assert.doesNotMatch(s, pack.when);

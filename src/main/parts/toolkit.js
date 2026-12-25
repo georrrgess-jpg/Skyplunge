@@ -8,6 +8,7 @@ const { Toolkit } = require('../toolkit/toolkit');
 const { ToolSkill } = require('../toolkit/skill');
 const { explorer } = require('../toolkit/explorer');
 const { throughWindows } = require('../toolkit/wic');
+const { asPdf } = require('../toolkit/letters');
 const { pick } = require('../undo/pick');
 
 module.exports = (ctx) => {
@@ -22,7 +23,7 @@ module.exports = (ctx) => {
     windows: () => look()?.windows() || [], shown: async (w) => (await look()?.shown(w)) || '', explorer: ctx.toolkit?.explorer || explorer,
   });
   const toolkit = new Toolkit({
-    found, bench, darkroom, get where() { return inside().where; }, throughWindows: ctx.toolkit?.throughWindows || throughWindows,
+    found, bench, darkroom, get where() { return inside().where; }, throughWindows: ctx.toolkit?.throughWindows || throughWindows, letters: ctx.toolkit?.letters || asPdf,
     disk: (journal) => new (require('../undo/disk').Disk)({ where: Object.assign(Object.create(inside().where), { last: null }), ...journal }),
     words: (file) => ctx.parts.ocr.skill.document(file),
     roots: async () => {
@@ -35,7 +36,7 @@ module.exports = (ctx) => {
   listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && skill.given(paths, !!alone));
 
   // --- for the model ------------------------------------------------------------------------------------
-  require('../packs/toolkit').tools = async (wish, said, { signal, ask }) => {
+  require('../packs/toolkit').tools = async (wish, said, { signal, ask, check }) => {
     const now = inside(), { where } = now;
     if (said === 'selected' || said === 'made' || !said) wish.what = said === 'made' ? { ...meant('them'), it: true } : said ? { ...meant('these'), kind: 'file', ext: /./ } : null;
     else if (wish.do === 'twins' || wish.do === 'room') wish.in = said;
@@ -44,7 +45,7 @@ module.exports = (ctx) => {
       if (!list.length) throw new Error(`no files fit "${said.slice(0, 80)}"`);
       wish.files = list.map((f) => f.file);
     }
-    const got = await toolkit.do(wish, { signal, ask, log: { note: (s) => now.journal.step(now.current(), s), mark: (s, m) => now.journal.mark(now.current(), s, m) }, say: (more) => agent.running && agent.emit('state', 'acting', more) });
+    const got = await toolkit.do(wish, { signal, ask, check, log: { note: (s) => now.journal.step(now.current(), s), mark: (s, m) => now.journal.mark(now.current(), s, m) }, say: (more) => agent.running && agent.emit('state', 'acting', more) });
     if (got) {
       const { answer, card } = skill.told(got);
       if (got.files.length) talk.emit('made', { file: got.show || got.files[0], card });

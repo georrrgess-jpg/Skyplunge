@@ -3,6 +3,7 @@
 // "what is filling up my disk". Only whole sentences count; what goes on with something else is for the model.
 const { meant } = require('./found');
 const { KINDS, ANY, kindOf } = require('./kinds');
+const { LETTER } = require('./letters');
 const pages = require('./pages');
 
 const POLITE = /^(?:(?:hey|hi|ok(?:ay)?|so|um|and|now|please|bob|can you|could you|would you|will you|can we|i want you to|i need you to|i'd like you to|i want to|i need to|i'd like to|help me|let's|go ahead and|just|quickly)[ ,]+)+/i;
@@ -15,6 +16,19 @@ const PAGES = '(?:the )?(?:(?:first|last|odd|even|cover)(?: (?:\\w+|and last))? 
 const NAME = '(?:,? (?:and )?(?:call|name) it (.+)|,? (?:called|named|as) (?!(?:an? )?(?:pdf|one)\\b)(.+))?';
 const re = (s) => new RegExp(`^${s}$`, 'i');
 
+const STAMP = [
+  [re(`(?:add|put|insert|write|print|give me) (?:the )?page numbers (?:to|on|onto|in|into|at the bottom of|for) (.+)`), (m) => ({ what: m[1] })],
+  [re(`number (?:all )?(?:the |all )*pages (?:of|in|on) (.+)`), (m) => ({ what: m[1] })],
+  [re(`give (.+?) page numbers`), (m) => ({ what: m[1] })],
+  [re(`(?:add|put|place|insert) (?:an? |the )?(?:big )?(?:watermark|stamp) (?:to|on|onto|in|over|across) (.+?) (?:that says|saying|that reads|reading|with(?: the words?)?) "?(.+?)"?`), (m) => ({ what: m[1], across: m[2] })],
+  [re(`(?:add|put|place|insert) (?:an? |the )?(?:big )?(?:watermark|stamp) (?:that says|saying|that reads|reading|with(?: the words?)?) "?(.+?)"? (?:to|on|onto|in|over|across) (.+)`), (m) => ({ what: m[2], across: m[1] })],
+  [re(`(?:add|put|place|stamp|write|print) (?:an? |the words? )?"?(.+?)"? (?:(?:as a )?(?:watermark|stamp) )?(?:to|on|onto|over|across) (?:(?:every|each|all|all the) pages? of )?(.+)`), (m) => ({ what: m[2], across: m[1].replace(/ (?:watermark|stamp)$/i, ''), bare: !/watermark|stamp|across/i.test(m[0]) })],
+  [re(`(?:watermark|stamp) (.+?) (?:with|as)(?: the words?)? "?(.+?)"?`), (m) => ({ what: m[1], across: m[2] })],
+];
+const GATHER = [
+  re(`(?:combine|merge|join|put|bring|gather|turn|make)(?: together)? (.+?)(?: together)? (?:in|into|to|as)(?: to)? ${ONE}(?:excel|xlsx|spread ?sheet|workbook|csv|sheet|table|file)(?: file| sheet| workbook)?${NAME}`),
+  re(`(?:combine|merge|join)(?: together)? (.+?)(?: together)?(?: into one)?${NAME}`),
+];
 const MERGE = [
   re(`(?:combine|merge|join|put|stitch|bind|glue|stick|add|bring|turn|make)(?: together)? (.+?)(?: together)?(?: (?:in|into|to|as)(?: to)? ${ONE}(${PDF}|file|document))(?: together)?${NAME}`),
   re(`(?:combine|merge|join|stitch|bind)(?: together)? (.+?)(?: together)?${NAME}`),
@@ -113,7 +127,7 @@ const isPdf = (w, s) => w?.kind === 'pdf' || (w?.names || []).some((n) => /\.pdf
 const files = (w) => w && (w.pointed ? !!w.kind : w.names ? w.named || w.sure : true);
 /** Whether these words can only be about files. */
 const sure = (w, kind) => (!w ? null : files(w) ? { ...w, ...(w.kind || !kind ? {} : { kind, ext: KINDS[kind].ext }) } : null);
-const PAPER = /\.(?:pdf|png|jpe?g|jfif|webp|heic|heif|bmp|tiff?|avif|gif)$/i; // what can become pages
+const PAPER = /\.(?:pdf|png|jpe?g|jfif|webp|heic|heif|bmp|tiff?|avif|gif)$/i, PAGED = new RegExp(`${PAPER.source}|${LETTER.source}`, 'i'); // what can become pages, by itself and through Office
 const EXT = (w) => (w?.names || []).map((n) => /\.(\w{2,5})$/.exec(n)?.[1]).find(Boolean)?.toLowerCase() || '';
 /** Of which kind the files are, as far as the words tell. */
 const kindIn = (w) => (w.kind && w.kind !== 'file' ? w.kind : EXT(w) ? kindOf(EXT(w))?.kind || '' : '');
@@ -146,7 +160,20 @@ function understand(text, { made = '', folder = false } = {}) {
   if ((m = ROOM[4].exec(s))) return { do: 'room', in: spot(m.groups.at) };
   if ((m = run(ROOM.slice(0, 4))) && /disk|drive|space|storage|room|full|ssd|biggest|largest|\bbig\b|large|huge|heaviest/i.test(s) && !/^what(?:'s| is) (?:on|in) /i.test(s)) return { do: 'room', in: spot(m.groups?.at) };
 
+  // --- several tables to one ---
+  if ((m = run(GATHER))) {
+    w = which(m[1]);
+    if (w && ['csv', 'sheet'].includes(kindIn(w)) && (w.many || w.all || (w.latest && w.n > 1)) && !/\bpdfs?\b/i.test(s) && (/^(?:combine|merge|join|gather)/i.test(s) || /\b(?:one|single|same)\b/i.test(s))) return { do: 'gather', what: { ...w, ext: KINDS.sheet.ext }, name: called(m[2], m[3]) };
+  }
+
   // --- pages of a PDF ---
+  for (const [r, get] of STAMP) {
+    if (!(m = r.exec(s))) continue;
+    const { what, across = '', bare } = get(m);
+    w = sure(which(what, 'pdf'), 'pdf');
+    if (!w || bare || across.length > 60 || /^(?:watermark|stamp|it|that|this)$/i.test(across) || !(/\bpdfs?\b/i.test(s) || (w.it && made === 'pdf'))) continue; // in Word it is for Word
+    return { do: 'stamp', ...(across ? { across: /^[a-z ]{1,20}$/.test(across) || /^[A-Z][a-z]+$/.test(across) ? across.toUpperCase() : across } : {}), what: w };
+  }
   for (const [r, get] of ORDER) {
     if (!(m = r.exec(s))) continue;
     const g = get(m);
@@ -208,7 +235,8 @@ function understand(text, { made = '', folder = false } = {}) {
     if (ok && to) {
       const single = /\b(?:one|single|same) (?:pdf|file|document)\b/i.test(s);
       if (to === 'pdf' && kind === 'picture') return { do: single || w.many || w.all || w.latest ? 'merge' : 'topdf', what: w };
-      if (to === 'pdf' && w.pointed && w.kind === 'file') return { do: w.many ? 'merge' : 'topdf', what: { ...w, loose: true, kind: 'pdf', ext: PAPER } }; // a letter in Word is for somebody else
+      if (to === 'pdf' && ['office', 'sheet'].includes(kind)) return { do: single && (w.many || w.all) ? 'merge' : 'topdf', what: kind === 'sheet' && !w.names ? { ...w, ext: /\.xls[xm]?$/i } : w };
+      if (to === 'pdf' && w.pointed && w.kind === 'file') return { do: single && w.many ? 'merge' : 'topdf', together: w.many, what: { ...w, loose: true, ext: PAGED } };
       if (['jpg', 'png', 'webp', 'picture'].includes(to) && kind === 'pdf') return { do: 'topics', to: to === 'picture' ? 'png' : to, what: w };
       if (['jpg', 'png', 'webp'].includes(to) && (kind === 'picture' || (w.pointed && ['', 'file'].includes(kind)))) return { do: 'convert', to, what: w };
       if (to === 'xlsx' && kind === 'pdf') return { do: 'tables', to, what: w };
@@ -244,8 +272,8 @@ function understand(text, { made = '', folder = false } = {}) {
     const [, said, ...more] = m;
     w = which(said);
     const about = /\bpdfs?\b/i.test(s), kind = w && kindIn(w);
-    if (w && (w.many || w.all || w.plural || w.latest || (about && w.names)) && (about || (/^(?:merge|combine|join)/i.test(s) && w.pointed && w.kind === 'file')) && ['pdf', 'picture', ''].includes(kind)) {
-      const both = !kind ? { ext: PAPER, kind: 'pdf' } : {};
+    if (w && (w.many || w.all || w.plural || w.latest || (about && w.names)) && (about || (/^(?:merge|combine|join)/i.test(s) && w.pointed && w.kind === 'file')) && ['pdf', 'picture', '', ...(about ? ['office', 'sheet'] : [])].includes(kind)) {
+      const both = !kind ? { ext: about ? PAGED : PAPER, kind: w.kind === 'file' ? 'file' : 'pdf', ...(about ? {} : { loose: true }) } : {}; // two letters may be meant to become one letter
       return { do: 'merge', what: { ...w, ...both }, name: called(...more.filter((x) => x && !re(`(?:${PDF}|file|document)`).test(x))) };
     }
   }

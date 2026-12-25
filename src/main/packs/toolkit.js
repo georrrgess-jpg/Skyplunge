@@ -3,7 +3,7 @@
 // The work is in ../toolkit, and ../parts/toolkit.js connects it. What is said in a whole sentence never gets here.
 const pages = require('../toolkit/pages');
 
-const ACTS = 'merge|split|keep|drop|turn|order|convert|resize|smaller|unzip|same|biggest';
+const ACTS = 'merge|split|keep|drop|turn|order|stamp|convert|resize|smaller|unzip|same|biggest';
 const TYPES = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', pdf: 'pdf', txt: 'txt', text: 'txt', xlsx: 'xlsx', excel: 'xlsx', csv: 'csv' };
 const need = (v, how) => {
   if (!v) throw new Error(how);
@@ -26,6 +26,7 @@ function parse(rest) {
       return { do: 'turn', by: /left|270/i.test(how) ? 270 : /180|upside/i.test(how) ? 180 : 90, ...(which ? { spec: need(pages.read(which), 'turn takes left, right or 180, with pages before it: => 2-4 left') } : {}) };
     },
     order: () => ({ do: 'order', spec: /^revers/i.test(how) ? 'reverse' : need(pages.read(how), 'the pages as they shall be: => 3,1,2 or => reverse') }),
+    stamp: () => ({ do: 'stamp', ...(/^(?:page )?numbers?$|^$/i.test(how) ? {} : { across: how.replace(/^"|"$/g, '').slice(0, 60) }) }),
     convert: () => ({ do: 'convert', to: need(TYPES[how.toLowerCase().replace(/^\./, '')], `convert to ${Object.keys(TYPES).join(', ')}`) }),
     resize: () => {
       const two = /^(\d{2,5}) ?[x×] ?(\d{2,5})/i.exec(how), part = /^(\d{1,3}) ?%/.exec(how), one = /^(\d{2,5})/.exec(how);
@@ -42,6 +43,7 @@ function parse(rest) {
 
 /** "convert" is several things: it depends on what the files are. */
 function settle({ files, wish }) {
+  if (wish.do === 'merge' && files.split('|').every((f) => /\.(?:csv|tsv|xls[xm])\s*$/i.test(f))) return { ...wish, do: 'gather' };
   if (wish.do !== 'convert') return wish;
   const { to } = wish, first = files.split('|')[0].trim(), pdf = /\.pdf$/i.test(first);
   if (to === 'pdf') return { do: 'topdf' };
@@ -56,10 +58,10 @@ const pack = (module.exports = {
   when: /\bpdfs?\b|\b(?:un-?zip|duplicate (?:files?|photos|pictures|documents)|(?:fill|tak)ing up|disk space|heic|webp)\b|\b(?:compress|resize|convert|rotate|merge|combine|shrink|smaller|crop) (?:\S+ ){0,5}(?:files?|photos?|pictures?|images?|scans?|jpe?gs?|pngs?|csv|xlsx)\b|\.(?:heic|webp|csv|zip)\b/i,
   section: `# File tools
 \`kit\` changes files on this PC, no program or website needed. The result goes beside the original, which stays.
-kit merge FILES => NAME   PDFs, pictures
+kit merge FILES => NAME   into one PDF, or tables into one Excel file
 kit split FILE => 3   pages each; or => at 5,9
-kit keep FILE => 2-4,last   also drop; order => 3,1,2; turn => 2-4 left
-kit convert FILES => jpg   png webp pdf txt xlsx csv; from a PDF: its pages, text or tables
+kit keep FILE => 2-4,last   also drop; order => 3,1,2; turn => 2-4 left; stamp => page numbers or DRAFT
+kit convert FILES => jpg   png webp pdf txt xlsx csv; Office files to pdf; from a PDF: its pages, text or tables
 kit resize FILES => 1200px or 50%. kit smaller FILES => 2mb
 kit unzip FILES. kit same FOLDER: duplicates. kit biggest FOLDER
 FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\` by the last one.`,
@@ -74,12 +76,13 @@ FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\
         if (!pack.tools) throw new Error('that is not possible here');
         agent.tried++;
         let refused = null;
-        const said = await pack.tools(settle(cmd), cmd.files, { signal, ask: async (q) => {
-          if (agent.settings.get('approval') === 'never') return true;
+        const mode = agent.settings.get('approval'), ask = async (q) => {
+          if (mode === 'never') return true;
           const { yes, why } = await agent.consent(q, batch.going);
           if (!yes) refused = [q, why];
           return yes;
-        } });
+        };
+        const said = await pack.tools(settle(cmd), cmd.files, { signal, ask, check: mode === 'always' ? (names) => ask(`${pack.ops.kit.describe(cmd)}: ${names}? The original stays.`) : null });
         if (signal.aborted) return;
         if (refused) return void batch.deny(...refused);
         batch.notes.push(said);
