@@ -56,7 +56,7 @@ function setFormula(tree, size, word, sign) {
       rank = RANK[q.op];
       const l = box(q.a, z, rank), r = box(q.b, z, rank + (q.op === '-' || q.op === '*' ? 0.5 : 0)), numbers = q.b.n !== undefined || /^[*]$/.test(q.b.op || '');
       // "2 x" needs no sign between them.
-      b = q.op === '*' ? (q.tacit && !numbers ? row(l, space(z * (q.a.n !== undefined ? 0.03 : 0.13)), r) : row(l, space(z * 0.16), plain(numbers || q.b.v === undefined ? '×' : '·', z * 0.9, 560), space(z * 0.16), r)) : row(l, space(z * (rank ? 0.24 : 0.36)), plain(LOOK[q.op] || q.op, z, 560), space(z * (rank ? 0.24 : 0.36)), r);
+      b = q.op === '*' ? (q.tacit && !numbers ? row(l, space(z * (q.a.n !== undefined ? 0.03 : q.b.v?.length === 1 ? 0.06 : 0.13)), r) : row(l, space(z * 0.16), plain(numbers || q.b.v === undefined ? '×' : '·', z * 0.9, 560), space(z * 0.16), r)) : row(l, space(z * (rank ? 0.24 : 0.36)), plain(LOOK[q.op] || q.op, z, 560), space(z * (rank ? 0.24 : 0.36)), r);
     }
     return rank < above ? held(b, z) : b;
   };
@@ -81,6 +81,8 @@ function formula(scene, lines, headline, problems) {
   if (!sums.length && headline.title && /=/.test(headline.title)) sums.push(headline.title), (headline = { ...headline, title: '' });
   if (!sums.length) throw new Error('a formula needs a line such as "| E = m * c^2" and lines such as "| m: mass"');
   if (sums.length > 5) (sums.length = 5), problems.push('only the first 5 formulas fit');
+  // Of "4ac" the a and the c are explained: they are two letters there, not one word, and each has its colour.
+  const single = names.map((n) => n.name).filter((n) => /^\p{L}$/u.test(n)), apart = (s) => (single.length < 2 ? s : s.replace(/(?<![\p{L}_])\p{L}{2,}(?![\p{L}_(])/gu, (w) => (!names.some((n) => n.name === w) && [...w].every((c) => single.includes(c)) ? [...w].join(' ') : w)));
   const hue = new Map(names.map((n, i) => [n.name, n.color ?? i % 8])), els = new Map(), MAX = 780;
   const word = (name, made) => {
     const c = hue.get(name);
@@ -91,7 +93,7 @@ function formula(scene, lines, headline, problems) {
   let y = 0;
   const made = sums.map((s) => {
     try {
-      const tree = read(s, names.map((n) => n.name), { free: true });
+      const tree = read(apart(s), names.map((n) => n.name), { free: true });
       let b = setFormula(tree, 46, word, sign);
       if (b.w > MAX) b = setFormula(tree, Math.max(20, (46 * MAX) / b.w), word, sign);
       return b;

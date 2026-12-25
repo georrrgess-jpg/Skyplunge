@@ -4,6 +4,7 @@ const { body, item, arrows, pair, keyOf, strip, entries, list } = require('./par
 const { guessPic: guessIcon, pictureOf } = require('./pics');
 const { small } = require('./plates');
 const { readNumber, style, unitOf } = require('./text');
+const { momentOf } = require('./dates');
 const { ramp, sheen, icon, arrow, head, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const need = (list, least, message) => {
@@ -11,6 +12,7 @@ const need = (list, least, message) => {
   return list;
 };
 const white = '#ffffff';
+const n1 = (v) => Number(v.toFixed(1));
 
 /** A picture each, or a number each: a mixture looks like a mistake. */
 function marks(list, world) {
@@ -90,7 +92,6 @@ function cycle(scene, lines, headline, problems) {
   return { ...about, title: fits ? '' : headline.title, w: half * 2, h: bottom - top };
 }
 
-/** "2019: Founded (in a garage)" in the order given. */
 /** What happened when: "2019: Founded (two people and a dog)". @returns [{ when, label, sub, icon, color }] */
 function events(rows) {
   return rows.map((r) => {
@@ -106,6 +107,28 @@ function events(rows) {
     if (more && more[1]) [label, sub] = more;
     return { when: a.label, label, sub, icon: b.icon || a.icon, color: b.color ?? a.color };
   }).filter((e) => e.label);
+}
+
+/**
+ * Where the dates stand on a line that is as long as the time between them.
+ * Those close together keep the room their words need, and one very long stretch does not leave the rest of the line empty: it is shown as a jump.
+ * @returns { x: [...], jumps: Set of the stretches cut short } or null where the words are no dates, or all as far apart as if evenly spread
+ */
+function toScale(cells, turns, pitch, total) {
+  const at = cells.map((c) => momentOf(c.e.when)), n = cells.length, apart = at.slice(1).map((v, i) => v - at[i]);
+  if (at.includes(null) || apart.some((d) => d < 0) || Math.max(...apart) < Math.min(...apart) * 1.25) return null;
+  const wide = (c) => Math.max(c.when.w, c.title.w, c.sub?.w || 0), most = pitch * 2.4;
+  const room = (a, b) => (wide(cells[a]) + wide(cells[b])) / 2 + 20;
+  const gaps = (k) => {
+    const g = apart.map((d, i) => Math.min(most, Math.max(turns ? 62 : room(i, i + 1), d * k)));
+    if (turns) for (let i = 0; i + 2 < n; i++) { const short = room(i, i + 2) - g[i] - g[i + 1]; if (short > 0) (g[i] += short / 2), (g[i + 1] += short / 2); }
+    return g;
+  };
+  let lo = 0, hi = (most / Math.max(1, Math.min(...apart.filter(Boolean)))) * 2;
+  for (let i = 0; i < 40; i++) { const k = (lo + hi) / 2; gaps(k).reduce((a, b) => a + b, 0) > total ? (hi = k) : (lo = k); }
+  const g = gaps(lo), x = [0];
+  g.forEach((v) => x.push(x.at(-1) + v));
+  return { x, jumps: new Set(apart.flatMap((d, i) => (d * lo > most * 1.02 ? [i] : []))) };
 }
 
 function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
@@ -140,9 +163,16 @@ function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
   });
   const signs = marks(all, t.world), iconic = signs[0].icon || all.some((e) => e.icon);
   const above = Math.max(0, ...cells.filter((c) => c.up).map((c) => c.h)), stem = iconic ? 34 : turns ? 26 : 20, y = above ? above + stem + 8 : iconic ? 27 : 13;
-  scene.item('axis', { x: pad, y, enter: 'draw' }, [path(`M${pitch / 2 - 30} 0H${pitch * n - pitch / 2 + 30}`, { stroke: scene.gradient('time', [ramp(t, 0, 2), ramp(t, 1, 2)], { user: [0, pitch * n] }), sw: 5 })]);
+  const scale = toScale(cells, turns, pitch, pitch * (n - 1) * (turns || width ? 1 : 1.2)), half = (c) => Math.max(32, c.when.w / 2, c.title.w / 2, (c.sub?.w || 0) / 2);
+  const left = scale ? -Math.min(...cells.map((c) => scale.x[c.i] - half(c))) : 0, long = scale ? left + Math.max(...cells.map((c) => scale.x[c.i] + half(c))) : pitch * n + pad * 2, scaled = scale && !(width && long > width + 1);
+  const xs = cells.map((c) => (scaled ? left + scale.x[c.i] : pad + pitch * (c.i + 0.5))), W = scaled ? long : pitch * n + pad * 2;
+  const stroke = scene.gradient('time', [ramp(t, 0, 2), ramp(t, 1, 2)], { user: [xs[0], xs[n - 1]] }), whole = xs.slice(1).flatMap((x, i) => (scaled && scale.jumps.has(i) ? [] : [`M${n1(i ? xs[i] : xs[0] - 30)} 0H${n1(i === n - 2 ? x + 30 : x)}`]));
+  scene.item('axis', { x: 0, y, enter: 'draw' }, [
+    ...(whole.length ? [path(whole.join(''), { stroke, sw: 5 })] : []),
+    ...(scaled ? [...scale.jumps].map((i) => path(`M${n1(xs[i] + 34)} 0H${n1(xs[i + 1] - 32)}`, { stroke, sw: 5, dash: '1 12' })) : []),
+  ]);
   for (const c of cells) {
-    const x = pad + pitch * (c.i + 0.5), hue = c.e.color ?? ramp(t, c.i, n), sign = signs[c.i].icon;
+    const x = xs[c.i], hue = c.e.color ?? ramp(t, c.i, n), sign = signs[c.i].icon;
     if (turns) scene.item(`l:${c.i}`, { x, y, enter: 'draw' }, [path(`M0 0V${c.up ? -stem : stem}`, { stroke: t.axis, sw: 1.8 })]);
     scene.item(`d:${c.i}`, { x, y, enter: 'pop' }, sign ? [circle(0, 0, 25, { fill: t.tint(hue, 1.6), stroke: t.paper, sw: 4 }), circle(0, 0, 23, { fill: 'none', stroke: t.rim(hue), sw: 1.6 }), small(scene, sign, 0, 0, 34, hue)] : [circle(0, 0, 11, { fill: t.chip(hue), stroke: t.paper, sw: 4 }), circle(0, 0, 3.4, { fill: white })]);
     let at = c.up ? -stem - 5 - c.h : stem + (sign && !turns ? 8 : 5);
@@ -153,7 +183,7 @@ function timeline(scene, lines, headline, problems, { width = 0 } = {}) {
     if (c.sub) els.push(...words(c.sub, 0, at + c.sub.h / 2, { fill: t.soft }));
     scene.item(`t:${c.i}`, { x, y }, els);
   }
-  return { ...about, title: headline.title, w: pitch * n + pad * 2, h: y + stem + 5 + Math.max(...cells.filter((c) => !c.up).map((c) => c.h)) + (turns ? 0 : 6) };
+  return { ...about, title: headline.title, w: W, h: y + stem + 5 + Math.max(...cells.filter((c) => !c.up).map((c) => c.h)) + (turns ? 0 : 6) };
 }
 
 /** Levels, the first line on top. */

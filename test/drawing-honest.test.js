@@ -120,3 +120,43 @@ test('the scenery of a topic steps back behind the lines of the drawing', () => 
     for (const c of strokes(back.els)) assert.ok(contrast(c, made.scene.paper) < 1.16, `${c} on ${made.scene.paper}`);
   }
 });
+
+test('every explained letter of a formula has its colour, also in "4ac"', () => {
+  const made = draw('formula The quadratic formula', 'x = (-b + sqrt(b^2 - 4ac)) / 2a\na: before x squared\nb: before x\nc: on its own');
+  const letters = (id) => item(made, id).els.map((e) => e.v);
+  assert.deepEqual([letters('n:a'), letters('n:c'), letters('n:b')], [['a', 'a'], ['c'], ['b', 'b']]);
+  assert.equal(item(made, 'n:ac'), undefined);
+  // A word that is explained itself stays one, and so does one with other letters in it.
+  assert.deepEqual(item(draw('formula Pay', 'at = a * t\nat: all of it\na: one\nt: two'), 'n:at').els.map((e) => e.v), ['at']);
+  assert.ok(item(draw('formula Speed', 'speed = s / t\ns: way\nt: time'), 'n:speed'));
+});
+
+test('before and after says both numbers, and a percentage is drawn as a part of a hundred', () => {
+  const made = draw('before New process', 'On time: 71% -> 96%\nDelivery time: 9 days -> 4 days');
+  const bar = item(made, 'b:on time').els[0].w, whole = item(made, 'g:on time').els[0].w;
+  assert.ok(Math.abs(bar / whole - 0.96) < 0.005, `${bar} of ${whole}`);
+  assert.ok(item(made, 'v:delivery time').els.some((e) => e.v === 'was 9 days'));
+});
+
+test('a share is written into the ring only where the ring is wide enough for it', () => {
+  const inRing = (made) => made.scene.items.filter((it) => /^s:/.test(it.id)).flatMap((it) => it.els.filter((e) => e.t === 'text')).length;
+  assert.equal(inRing(draw('donut Beans', 'Arabica: 60%\nRobusta: 40%')), 2);
+  assert.equal(inRing(draw('info Coffee', '# donut Beans\nArabica: 60%\nRobusta: 40%')), 0);
+});
+
+test('a timeline is as long as the time it shows, and no words meet', () => {
+  const at = (made) => made.scene.items.filter((it) => /^d:/.test(it.id)).map((it) => it.x), apart = (x) => x.slice(1).map((v, i) => v - x[i]);
+  const race = draw('timeline The space race', '1957: Sputnik\n1961: Gagarin orbits Earth\n1965: First spacewalk\n1968: Apollo 8 circles the Moon\n1969: Apollo 11 lands on the Moon\n1971: First space station\n1975: Handshake in orbit'), [a, b, c, d] = apart(at(race));
+  assert.ok(Math.abs(a - b) < 2 && Math.abs(c / a - 0.75) < 0.05 && d < c * 0.8, `${apart(at(race)).map(Math.round)}`);
+  const plan = apart(at(draw('timeline Launch', '12 Jan 2026: Kick-off\n2 Feb 2026: Design signed off\n9 Feb 2026: Build starts\n20 Apr 2026: Beta\n1 Jun 2026: Launch')));
+  assert.ok(plan[2] > plan[1] * 2.5, `${plan.map(Math.round)}`);
+  // Words that stand on the same side keep apart, wherever the dates put them.
+  for (const [head, body] of [['timeline Flight', '1783: Hot air balloon over Paris\n1903: The Wright brothers fly\n1969: Moon landing on live television\n1970: The jumbo jet carries everybody\n2004: SpaceShipOne'], ['timeline Rome', '753 BC: Founded\n44 BC: Caesar is killed\n117: The empire at its largest\n476: The west falls']]) {
+    const made = draw(head, body), boxes = made.scene.items.filter((it) => /^t:/.test(it.id)).flatMap((it) => it.els.map((e) => ({ id: it.id, l: it.x + e.x - widthOf(e.v, e.s, e.b) / 2, r: it.x + e.x + widthOf(e.v, e.s, e.b) / 2, y: it.y + e.y })));
+    for (const p of boxes) for (const q of boxes) if (p.id < q.id && Math.abs(p.y - q.y) < 12) assert.ok(p.r < q.l || q.r < p.l, `${p.id} and ${q.id} meet in ${head}`);
+    assert.ok(Math.min(...boxes.map((p) => p.l)) > -1 && Math.max(...boxes.map((p) => p.r)) < made.scene.w, head);
+  }
+  // Where the words are no dates, they stand evenly.
+  const steps = apart(at(draw('timeline A day', 'Morning: Coffee\nNoon: Lunch\nNight: Sleep')));
+  assert.ok(Math.abs(steps[0] - steps[1]) < 0.1);
+});

@@ -251,8 +251,8 @@ function scenery(scene, { w, h, seed = 1, i = 0, over = [] }) {
     if (said.some((s) => s[0] < box[2] && box[0] < s[2] && s[1] < box[3] && box[1] < s[3])) for (const key of ['fill', 'stroke']) if (/^#/.test(e[key] || '')) e[key] = mix(t.paper, e[key], 0.35);
   };
   p.els.forEach((e) => calm(e, 1, 0, 0));
-  // Wires and axes in a corner must not be taken for lines of the drawing itself.
-  if (/^(?:tech|maths)$/.test(t.world)) for (const e of p.els) if (/^#/.test(e.stroke || '')) e.stroke = mix(t.paper, e.stroke, 0.55);
+  // Wires, axes and the fine rings of banknotes must not be taken for lines of the drawing itself.
+  if (/^(?:tech|maths|money|law)$/.test(t.world)) for (const e of p.els) if (/^#/.test(e.stroke || '')) e.stroke = mix(t.paper, e.stroke, 0.55);
   scene.item('back', {}, p.els);
 }
 

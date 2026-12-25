@@ -25,6 +25,13 @@ function readDate(text, year = new Date().getFullYear()) {
   return null;
 }
 
+/** When something was, in days: "1969", "July 1969", "Q2 2025", "c. 1200", "44 BC". Null where the words do not say. */
+function momentOf(text) {
+  const s = String(text).trim().replace(/^(?:c\.?|ca\.?|circa|around|about|in)\s*(?=\d)/i, ''), d = readDate(s), m = /^(\d{1,4})\s*(BCE?|AD|CE)$|^(\d{3,4})$/i.exec(s);
+  if (d?.unit === 'date') return d.from;
+  return m ? (/^b/i.test(m[2] || '') ? -1 : 1) * (m[1] || m[3]) * 365.25 - 719528 : null;
+}
+
 const short = (d) => {
   const x = new Date(d * DAY);
   return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()][0].toUpperCase()}${MONTHS[x.getUTCMonth()].slice(1)}`;
@@ -108,4 +115,4 @@ const yearOn = (d) => {
   return dayOf(x.getUTCFullYear() + 1, x.getUTCMonth(), x.getUTCDate());
 };
 
-module.exports = { readDate, spanOf, dateTicks, short, yearOn };
+module.exports = { momentOf, readDate, spanOf, dateTicks, short, yearOn };

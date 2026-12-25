@@ -384,7 +384,8 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
     angle = a1;
     const whole = rows.length === 1, d2 = whole ? `M0 ${-R}A${R} ${R} 0 1 1 0 ${R}A${R} ${R} 0 1 1 0 ${-R}Z${hole ? `M0 ${-hole}A${hole} ${hole} 0 1 0 0 ${hole}A${hole} ${hole} 0 1 0 0 ${-hole}Z` : ''}` : `M${at(a0, R)}A${R} ${R} 0 ${big} 1 ${at(a1, R)}L${at(a1, hole)}${hole ? `A${hole} ${hole} 0 ${big} 0 ${at(a0, hole)}` : ''}Z`;
     const els = [path(d2, { fill: colour(r, i), stroke: t.paper, sw: whole ? 0 : 3 })], rr = hole ? (R + hole) / 2 : R * 0.66, room = small ? 0.11 : 0.055;
-    if (r.value / total >= room && !(whole && hole)) els.push(text(pct(r.value), Math.sin(mid) * rr, -Math.cos(mid) * rr, small ? 12 : 15, { b: 720, fill: r.color === 'grey' ? t.ink : t.on(r.color ?? i) }));
+    const plain = pct(r.value), fits = !hole || !already || widthOf(plain, small ? 12 : 15, 720) + 12 <= R - hole; // the list says it as well
+    if (r.value / total >= room && !(whole && hole) && fits) els.push(text(plain, Math.sin(mid) * rr, -Math.cos(mid) * rr, small ? 12 : 15, { b: 720, fill: r.color === 'grey' ? t.ink : t.on(r.color ?? i) }));
     scene.item(`s:${r.label}`, { x: R, y: R, enter: 'pop', tip: `${r.label}: ${d.show(r.value)}${already ? '' : ` (${pct(r.value)})`}` }, els);
   });
   if (donut && !already) {
