@@ -17,7 +17,7 @@ test('every choice can be said, on and off', () => {
   const SAID = [
     ['bigger text', { textSize: 115 }], ['set the text size to 150 percent', { textSize: 150 }], ['high contrast', { contrast: 'high' }], ['turn off high contrast', { contrast: 'auto' }],
     ['less motion', { motion: 'less' }], ['turn on the animations', { motion: 'auto' }], ['solid windows', { glass: 'solid' }], ['easier to read font', { typeface: 'easy' }], ['bigger buttons', { roomy: true }],
-    ['turn on captions', { captions: 'his' }], ['captions for both of us', { captions: 'both' }], ['captions off', { captions: 'off' }], ['flash for sounds', { flash: true }], ['signal sounds on', { signalSounds: true }],
+    ['turn on captions', { captions: 'his' }], ['captions for both of us', { captions: 'both' }], ['captions off', { captions: 'off' }], ['closed captions on', { captions: 'his' }], ['turn on closed captions', { captions: 'his' }], ['turn off closed captions', { captions: 'off' }], ['speak louder', { voiceVolume: 1.25 }], ['speak up', { voiceVolume: 1.25 }], ['speak more quietly', { voiceVolume: 0.75 }], ['lower your voice', { voiceVolume: 0.75 }], ['flash for sounds', { flash: true }], ['signal sounds on', { signalSounds: true }],
     ['speak slower', { voiceSpeed: 0.95 }], ['talk faster', { voiceSpeed: 1.25 }], ['make your voice louder', { voiceVolume: 1.25 }], ['wait longer for me', { patience: 'relaxed' }], ['wait for me as long as I like', { patience: 'endless' }],
     ['keep your messages until I close them', { stay: 0 }], ['I can’t see the screen', { describe: true, readAll: true }],
   ];
