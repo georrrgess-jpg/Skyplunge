@@ -1,0 +1,33 @@
+/* Rewind (home/rewind.js): a day as a line of time, with the clock on the left. */
+.rw-days { flex-wrap: wrap; margin: 0 0 18px; width: fit-content; max-width: 100%; }
+.rw { position: relative; display: grid; grid-template-columns: 68px 38px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 58px; padding: 10px 0; }
+.rw + .rw { border-top: 1px solid var(--line); }
+.rw > time { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dust); white-space: nowrap; }
+.rw .grow { min-width: 0; }
+.rw-title { display: block; max-width: 100%; padding: 0; background: none; text-align: left; font-size: 15px; font-weight: 550; letter-spacing: -0.006em; line-height: 20px; overflow-wrap: anywhere; user-select: text; }
+button.rw-title { cursor: pointer; }
+button.rw-title::after { content: ''; position: absolute; inset: 0 -12px; border-radius: 12px; transition: background 0.12s; }
+button.rw-title:hover::after { background: var(--fill); }
+button.rw-title:focus-visible { outline: none; }
+button.rw-title:focus-visible::after { box-shadow: 0 0 0 2px var(--area); }
+.rw-title mark, .rw-sub mark { margin: 0; padding: 0; background: none; color: var(--area); }
+.rw-sub { margin-top: 2px; font-size: 13px; line-height: 19px; color: var(--dust); overflow-wrap: anywhere; }
+.rw > .acts { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rw .icon-btn { opacity: 0; transition: opacity 0.12s; }
+.rw:hover .icon-btn, .rw:focus-within .icon-btn { opacity: 1; }
+/* The one that is most likely meant */
+.rw.first { grid-template-columns: 38px minmax(0, 1fr) auto; min-height: 76px; }
+.rw.first .rw-title { font-size: 18px; font-weight: 620; line-height: 24px; letter-spacing: -0.016em; }
+.rw.first .icon-btn { opacity: 1; }
+.rw-skip .input { margin-top: 8px; }
+.rw-more { display: flex; justify-content: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.rw-list { animation: rw-in 0.18s ease-out; }
+@keyframes rw-in { from { opacity: 0; translate: 0 4px; } }
+@media (hover: none) { .rw .icon-btn { opacity: 1; } }
+@media (max-width: 680px) {
+  .rw { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .rw > time { grid-column: 2 / -1; grid-row: 1; margin-bottom: -10px; }
+  .rw .icon-btn { opacity: 1; }
+  .rw-long { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .rw-list { animation: none; } }

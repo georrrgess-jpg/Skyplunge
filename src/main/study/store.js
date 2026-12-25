@@ -6,7 +6,7 @@ const EventEmitter = require('events');
 const { writeSync } = require('../safe-file');
 const { fresh, dayOf, dueOn, topics } = require('./schedule');
 
-const SAVE_MS = 400, DAYS = 400, BIN = 20, MOST_CARDS = 400, MOST_DECKS = 100;
+const SAVE_MS = 400, AGAIN_MS = 60e3, DAYS = 400, BIN = 20, MOST_CARDS = 400, MOST_DECKS = 100;
 const text = (v, most) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const whole = (v) => (Number.isInteger(v) ? v : null);
 const id = () => crypto.randomBytes(6).toString('hex');
@@ -33,7 +33,7 @@ const soundDeck = (d) => ({
 class Decks extends EventEmitter {
   constructor(file, { now = Date.now } = {}) {
     super();
-    Object.assign(this, { file, now, decks: [], days: {}, reminded: null, bin: [] });
+    Object.assign(this, { file, now, decks: [], days: {}, reminded: null, bin: [], trouble: '' });
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
       this.decks = (Array.isArray(saved.decks) ? saved.decks : []).map(soundDeck);
@@ -58,8 +58,14 @@ class Decks extends EventEmitter {
     this.timer = null;
     try {
       writeSync(this.file, JSON.stringify({ decks: this.decks, days: this.days, reminded: this.reminded }));
+      if (this.trouble) (this.trouble = ''), this.emit('change');
     } catch (e) {
       console.error('Study cards could not be saved:', e.message);
+      const was = this.trouble;
+      this.trouble = e.code === 'ENOSPC' ? 'Your disk is full, so your cards and answers are not saved. I’ll try again.' : 'Your cards and answers could not be saved just now. I’ll try again.';
+      if (this.trouble !== was) this.emit('change');
+      this.timer = setTimeout(() => this.save(), AGAIN_MS);
+      this.timer.unref?.();
     }
   }
   close() {

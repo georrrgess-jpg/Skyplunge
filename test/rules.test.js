@@ -38,7 +38,7 @@ function world(t, { answers = {}, list = [] } = {}) {
     const once = { data: async (brief, material, ask) => (asked.push({ brief, material, ask }), typeof answers === 'function' ? answers(material) : { fits: true, vendor: 'Acme', ...answers }) };
     const work = new Work({ where, keep: at('own', 'copies'), tell: (x) => said.push(x), open: async (x) => opened.push(x), job: (x, file) => jobs.push([x, file]) });
     const rules = new Rules({ store, work, reading: new Reading({ once }), where, tell: (x) => said.push(x), again: 60 });
-    const watch = (rules.watch = new Watch({ store, where, input: { listWindows: () => list }, mail: () => null, may: (id) => !store.done.includes(id), times: { still: 40, look: 60, apps: 20 }, on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m) } }));
+    const watch = (rules.watch = new Watch({ store, where, input: { listWindows: () => list }, mail: () => null, may: (id) => !store.done.includes(id), times: { still: 40, look: 60, apps: 20 }, on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m), gone: (r) => rules.gone(r), back: (r) => rules.back(r) } }));
     t.after(() => (watch.stop(), clearTimeout(store.timer)));
     return { store, rules, watch };
   };
@@ -343,4 +343,76 @@ test('wired as in the app: the page, the words, the reading and a start with fil
   await assert.rejects(page.edit({ id: rule.id, steps: ['a\\b'] }), /without a folder/);
   await say('delete the bills rule');
   assert.equal(store.rules.length, 0);
+});
+
+test('a rule is spoken of and changed in the words that people use', async (t) => {
+  const says = (s) => { const g = understand(s); return g && `${g.act}:${g.all ? 'all' : g.name}`; };
+  for (const [s, want] of [['pause all my rules', 'off:all'], ['turn all my rules back on', 'on:all'], ['put the invoice rule on hold', 'off:invoice'], ['no more invoice rule', 'off:invoice'], ['go on with the invoice rule', 'on:invoice'], ['I don’t need the invoice rule anymore', 'remove:invoice'], ['scrap the invoice rule', 'remove:invoice'],
+    ['what would the invoice rule do', 'test:invoice'], ['give the invoice rule a try', 'test:invoice'], ['the invoice rule got that wrong, undo it', 'undo:invoice'], ['take back what the rule did', 'undo:'], ['what did my rules do today', 'did:all'], ['when did the invoice rule last run', 'did:invoice'], ['is the invoice rule still on', 'did:invoice'],
+    ['what do my rules do', 'list:'], ['what do you do automatically', 'list:'], ['how many rules do I have', 'list:'], ['make the invoice rule only for PDFs', 'amend:invoice'], ['remove the last step from the invoice rule', 'amend:invoice'], ['rename the invoice rule to Bills', 'amend:invoice']]) assert.equal(says(s), want, s);
+  for (const s of ['if a PDF lands in Downloads, move it to Documents', 'whenever there’s a new screenshot, move it to Pictures', 'automatically move new screenshots into Pictures', 'every new PDF in Downloads should go to Documents', 'from now on, put every invoice in my invoices folder', 'as soon as a mail from Dana comes in, tell me', 'move every new screenshot to Pictures from now on', 'I want every invoice that lands in Downloads to be renamed', 'make a rule that moves screenshots to Pictures', 'set up an automation for my invoices']) assert.ok(MAKES.test(s.replace('’', "'")) && pack.when.test(s.replace('’', "'")), s);
+  for (const s of ['if it rains tomorrow, remind me to take an umbrella', 'move all files to the trash', 'sort all my downloads', 'make a rule of thumb table', 'explain the rule of three', 'if you get a mail from Dana, what does she say?', 'make the text only bold']) assert.ok(!MAKES.test(s) && !understand(s), s);
+
+  const w = world(t), skill = rulesSkill({ rules: w.rules, page() {}, work() { assert.fail('not for the model'); } }), ask = async (s) => (await skill.match(s)?.run())?.answer || '';
+  w.put('scan.txt');
+  const { rule } = await w.rules.define(parse(LINE));
+  skill.offer(rule.id);
+  assert.match(await ask('make it only for PDFs'), /an invoice \(PDF\) lands[^]*Shall I switch it on\?/);
+  assert.match(await ask('and take the last step out'), /move it to Documents › Invoices › year\. Shall/);
+  assert.match(await ask('put them in my Bills folder instead'), /move it to Documents › Bills\./);
+  assert.match(await ask('call it Paper bills'), /called “Paper bills”/);
+  assert.match(await ask('remove the fifth step'), /only 2 steps/);
+  assert.equal(skill.match('put it in the calendar'), null);
+  assert.equal(skill.match('take the bins out'), null);
+  assert.equal(w.store.get(rule.id).on, false, 'none of it switches it on');
+  await ask('make it for any file');
+  assert.match(await ask('yes, turn it on'), /is on/);
+  assert.match(await ask('what have my rules done so far'), /have done nothing so far/);
+  await ask('pause all my rules');
+  assert.equal(w.store.get(rule.id).on, false);
+});
+
+test('a file that is open elsewhere waits, a folder that was moved is told, and a clock that is set back stops nothing', async (t) => {
+  const w = world(t), rule = (await w.rules.define(parse('All ; when file in Downloads ; move Documents\\{name}'))).rule, real = fs.promises.rename;
+  await w.rules.switch(rule.id, true);
+  rule.first = false;
+  let open = true;
+  fs.promises.rename = async (...a) => { if (open) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return real(...a); };
+  t.after(() => (fs.promises.rename = real));
+  // Forty runs of tomorrow, from before the clock was set right.
+  for (let i = 0; i < 40; i++) w.store.runs.push({ id: `x${i}`, rule: rule.id, state: 'done', began: Date.now() + 86400e3, at: Date.now() + 86400e3, back: [], values: {} });
+  await w.watch.start();
+  w.put('letter.txt');
+  await until(() => w.store.runs.some((r) => r.state === 'waiting'), 'the wait');
+  assert.match(w.said.join(), /open in another program.*I’ll go on with “All” as soon as it is free/);
+  open = false;
+  await until(() => fs.existsSync(w.at('Documents', 'letter.txt')) || fs.readdirSync(w.at('Documents')).length, 'the move');
+  assert.equal(rule.on, true);
+
+  w.watch.times.gone = 50;
+  fs.renameSync(w.at('Downloads'), w.at('Elsewhere'));
+  await until(() => rule.away, 'the missing folder');
+  assert.match(rule.why, /can’t find the folder Downloads/);
+  await sleep(150);
+  assert.equal(w.said.filter((x) => /not there any more/.test(x)).length, 1, 'once');
+  assert.equal(rule.on, true, 'a drive may come back');
+  fs.renameSync(w.at('Elsewhere'), w.at('Downloads'));
+  await until(() => !rule.away && !rule.why, 'the folder that is back');
+});
+
+test('a file that nobody may read yet is not taken for an empty one', async (t) => {
+  const w = world(t), { rule } = await w.rules.define(parse(LINE)), { open } = fs.promises;
+  await w.rules.switch(rule.id, true);
+  rule.first = false;
+  let shut = true;
+  fs.promises.open = async (f, ...a) => { if (shut && /scan/.test(f)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return open(f, ...a); };
+  t.after(() => (fs.promises.open = open));
+  await w.watch.start();
+  w.put('scan.txt');
+  await sleep(300);
+  assert.equal(w.store.runs.length, 0);
+  assert.ok(w.watch.shut.size, 'it is waited for');
+  shut = false;
+  await until(() => w.store.runs[0]?.state === 'done', 'the invoice');
+  assert.equal(w.watch.shut.size, 0);
 });

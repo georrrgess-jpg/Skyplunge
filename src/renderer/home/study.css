@@ -22,6 +22,7 @@
 @keyframes st-beat { to { opacity: 0.25; } }
 .st-weak { margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--coral); }
 
+.st-more { display: flex; justify-content: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .st-back { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 13px; color: var(--dust); }
 .st-back > span { flex: 1; }
 .st-topics { padding: 12px 0; }

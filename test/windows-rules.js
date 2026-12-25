@@ -79,6 +79,16 @@ module.exports = async ({ app, settings, talk, agent, socket, parts, wake }) => 
     await sleep(2500);
     check('and not taken up again', store.runs.length === 2, `${store.runs.length} runs`);
 
+    // A file that its own program still has open: it cannot be moved, and is taken up once it can
+    const third = at('In', 'third.txt'), ps = (x) => x.replace(/'/g, "''");
+    const grip = spawn('powershell.exe', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${ps(third)}','Create','ReadWrite','Read'); $b=[Convert]::FromBase64String('${Buffer.from(paper('Harbor Lamps', '77.00')).toString('base64')}'); $f.Write($b,0,$b.Length); $f.Flush(); 'held'; [Console]::In.ReadLine() | Out-Null; $f.Close()`], { stdio: ['pipe', 'pipe', 'ignore'] });
+    let gripped = false;
+    grip.stdout.on('data', () => (gripped = true));
+    const waited = await until(() => store.runs.length === 3 && ['waiting', 'done'].includes(last().state), 12000);
+    check('a file that is in use waits', gripped && waited && last().state === 'waiting', last()?.why || last()?.state);
+    grip.stdin.end('\n');
+    check('and is filed once it is free', (await until(() => last()?.state === 'done', 8000)) && !fs.existsSync(third), last()?.why || last()?.state);
+
     // A program that opens
     const made = await rules.define(require('../src/main/rules/rule').parse('Pad ; when app opens Notepad ; tell The pad is open'));
     await rules.switch(made.rule.id, true);

@@ -1,7 +1,7 @@
 'use strict';
 // Lets the model find what the user had on the screen before, when their words are too free for ../rewind/skill.js.
 const { past } = require('../rewind/times');
-const { find, kindIn, wordsOf } = require('../rewind/find');
+const { seek, asking } = require('../rewind/find');
 const { whenSaid, cut } = require('../rewind/skill');
 const { lastSeen, hostOf } = require('../rewind/store');
 
@@ -35,7 +35,7 @@ const pack = (module.exports = {
         }
         await r.prove();
         const now = Date.now(), t = past(cmd.question, now);
-        const list = find(r.store, { words: wordsOf(t?.rest ?? cmd.question), kind: kindIn(cmd.question), ...(t && { from: t.from, to: t.to }) }, 6).map((x) => x.e);
+        const list = (await seek(r.store, asking(cmd.question, t), 6)).map((x) => x.e);
         agent.rewound = list;
         if (!list.length) return void batch.notes.push('Nothing like that was in front of them in that time. Try other words or no time once, or say so.');
         const line = (e, i) => `${i + 1}. ${cut(e.title, 100)} | ${e.url ? `${hostOf(e.url)}` : e.app} | ${whenSaid(lastSeen(e), now)}${e.text ? ` | ${cut(e.text, 140)}` : ''}`.replace(/[\r\n]+|<{3,}|>{3,}/g, ' ');

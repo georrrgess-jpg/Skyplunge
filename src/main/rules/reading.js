@@ -33,6 +33,12 @@ function about(what, text) {
   return wanted.length > 0 && wanted.every((w) => there.has(w) || kinOf(w).some((k) => there.has(k)));
 }
 
+/** Whether it calls itself such a paper at its very beginning, so that nobody has to be asked whether it is one. */
+function plainly(what, text) {
+  const paper = PAPERS.find((p) => p.includes(what.toLowerCase().trim()));
+  return !!paper && about(what, text.split('\n').filter((l) => l.trim()).slice(0, 5).join('\n').slice(0, 300));
+}
+
 const ASKS = {
   vendor: 'the short everyday name of the company or person that issued it, without Inc., Ltd. or GmbH', date: 'the date of the document as YYYY-MM-DD', amount: 'the total to pay, as a plain number such as 129.00',
   number: 'the number of the invoice, receipt or document',
@@ -77,7 +83,9 @@ class Reading {
   }
 
   async settle(rule, start, text, wanted, signal) {
-    const values = { ...start, ...found(text) }, open = wanted.filter((f) => !values[f]);
+    const values = { ...start, ...found(text) }, open = wanted.filter((f) => !values[f]), what = rule.trigger.about;
+    // Its sender can be read here only where it is plainly such a paper. Of any other it is asked whether it is one.
+    if (what && values.vendor && wanted.includes('vendor') && !open.length && !plainly(what, text.slice(text.indexOf('\n') + 1))) open.push('vendor');
     // A date that nobody finds is the day it came, so a date alone is no reason to ask.
     if (open.some((f) => f !== 'date') && text.trim().length > 20 && this.once) {
       const shape = `{"fits": true or false, ${open.map((f) => `${JSON.stringify(f)}: ${ASKS[f] || `the ${f}`}`).join(', ')}}`;
@@ -90,4 +98,4 @@ class Reading {
   }
 }
 
-module.exports = { Reading, about };
+module.exports = { Reading, about, plainly };
