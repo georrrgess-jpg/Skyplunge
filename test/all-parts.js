@@ -101,6 +101,7 @@ async function everyone(t, options) {
   add('spaces');
   add('speech');
   add('study');
+  add('study-guides');
   add('tell');
   add('talk');
   add('text');

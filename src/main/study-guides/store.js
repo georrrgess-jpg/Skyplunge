@@ -9,7 +9,9 @@ const EventEmitter = require('events');
 const { read, writeSync } = require('../safe-file');
 const { shaped, clean, paragraphs, drawing, formula, list } = require('./check');
 const { WAYS } = require('./maker');
+const EXAMPLE = require('./example');
 
+const EXAMPLE_ID = 'e0e0e0e0e0e0'; // the guide that is there from the beginning, until they delete it
 const SAVE_MS = 500, AGAIN_MS = 60e3, BIN = 10, MOST = 200, MOST_PARTS = 24;
 const id = () => crypto.randomBytes(6).toString('hex');
 const isId = (v) => /^[0-9a-f]{12}$/.test(v);
@@ -59,6 +61,7 @@ class Guides extends EventEmitter {
     } catch (e) {
       console.error('Study guides:', e.message);
     }
+    if (!this.gone && !this.get(EXAMPLE_ID)) this.all.push(soundGuide({ ...EXAMPLE, id: EXAMPLE_ID, made: 1 }));
   }
 
   changed(guide = null) {
@@ -111,6 +114,7 @@ class Guides extends EventEmitter {
     }
   }
   keepNotes(guide, text) {
+    fs.mkdirSync(this.dir, { recursive: true });
     writeSync(path.join(this.dir, `${guide.id}.txt`), text);
   }
   /** Notes whose guide is gone for good go too. */
@@ -171,6 +175,7 @@ class Guides extends EventEmitter {
   remove(guide) {
     this.bin.push({ guide, at: this.all.indexOf(guide) });
     this.all = this.all.filter((g) => g !== guide);
+    if (guide.id === EXAMPLE_ID) this.gone = true;
     this.bin = this.bin.slice(-BIN);
     this.changed();
   }
@@ -178,9 +183,10 @@ class Guides extends EventEmitter {
     const last = this.bin.pop();
     if (!last) return false;
     this.all.splice(last.at, 0, last.guide);
+    if (last.guide.id === EXAMPLE_ID) this.gone = false;
     this.changed(last.guide);
     return true;
   }
 }
 
-module.exports = { Guides, soundGuide, level, grasp, minutes };
+module.exports = { Guides, EXAMPLE_ID, soundGuide, level, grasp, minutes };

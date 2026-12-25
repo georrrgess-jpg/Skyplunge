@@ -22,7 +22,7 @@ const wasSaid = (words, told) => flat(words).length > 2 && ` ${flat(told)} `.inc
 
 /** What may stay of a judgement. @returns { points, wrong, good, ask, answer, score 0 to 1 } or null */
 function judged(got, points, told) {
-  const given = list(got?.points, 8), all = points.length ? points : given.map((p) => clean(p?.point, 180)).filter(Boolean);
+  const given = list(got?.points, 8).filter((p) => p && typeof p === 'object'), all = points.length ? points : given.map((p) => clean(p?.point, 180)).filter(Boolean);
   if (!all.length || !given.length) return null;
   const out = all.map((point, i) => {
     const p = given.find((x) => Number(x?.n) === i + 1) || (points.length ? null : given[i]), state = STATES[p?.state] === undefined ? 'missing' : p.state;

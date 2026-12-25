@@ -27,7 +27,7 @@ function source(said) {
   s = s.replace(/^(?:on|about|for|of|covering|over|to|that covers|explaining)\s+(?:the (?:topic|subject) (?:of )?)?/i, '').trim();
   if (THIS.test(s)) return { here: true, ...(/copied|clipboard/i.test(s) && { copied: true }) };
   const exam = new RegExp(`^(?:my|the|our|tomorrow's|next week's|an?) (?:(?:next|upcoming|big|final|mid ?-?term) )*(.{2,40}?) ${EXAMS}(?: .{0,30})?$`, 'i').exec(s);
-  if (exam && !new RegExp(`\\b${PAPER}\\b`, 'i').test(exam[1])) return { exam: exam[1] };
+  if (exam && !new RegExp(`\\b(?:${PAPER}|for|before)\\b`, 'i').test(exam[1])) return { exam: exam[1] };
   if (new RegExp(`^(?:my|the|our) ${EXAMS}(?: .{0,30})?$`, 'i').test(s)) return { none: true };
   // "photosynthesis for my exam on Friday": the exam is only the reason.
   s = s.replace(new RegExp(` (?:for|before) (?:my|the|our|an?|tomorrow's) (?:[\\p{L}\\d]+ ){0,3}${EXAMS}(?: .{0,30})?$`, 'iu'), '');
