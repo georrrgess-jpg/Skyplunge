@@ -184,6 +184,8 @@ test('a button that pays, bids or throws away asks first, however the shop words
   for (const l of ['Send to back', 'Send backward', 'New post', 'Order confirmation', 'Confirm', 'Confirm email address', 'Complete profile', 'Clear search', 'Clear formatting', 'Move to folder', 'Bid history']) assert.equal(labelRisk(l), null, l);
   assert.equal(assess({ op: 'click', label: 'Confirm order' }, { windowTitle: 'Checkout - Shop', elementName: 'Confirm order' }), 'Click “Confirm order”?');
   assert.equal(assess({ op: 'click', label: 'Send to back' }, { windowTitle: 'Drawing', elementName: 'Send to back' }), null);
+  for (const l of ['Cancel subscription', 'Cancel order', 'Cancel booking', 'Cancel membership', 'Cancel my subscription']) assert.ok(labelRisk(l), l);
+  for (const l of ['Cancel', 'Cancel send', "Don't cancel order", 'Cancel ordering by date']) assert.equal(labelRisk(l), null, l);
 });
 
 test('a plain yes to a risky step is taken in the words people use, and more than a yes is still not one', () => {
