@@ -135,6 +135,24 @@ test('today holds what is going on, what still comes today and what has no time,
   assert.deepStrictEqual(today(list, now).map((x) => x.id), ['now', 'soon', 'later', 'list']);
 });
 
+test('the start page is there at once also when one of the others takes its time, and hears when that is ready', async (t) => {
+  let answer = null;
+  const p = part(t, { pages: { skills: { list: () => ({ skills: [] }) }, study: { view: () => new Promise((r) => (answer = r)) }, crew: {} } });
+  p.ctx.parts.crew = { view: () => ({ ask: { id: 'a', question: 'Send it?' }, jobs: [], past: [] }) };
+  p.ctx.parts.connections = { calendars: { accounts: () => [{}], list: async () => ({ events: [{ title: 'Stand-up', start: Date.now() - 1000, end: Date.now() + 5e3 }], failed: [] }) } };
+  const t0 = Date.now(), first = await p.page('start', 'view');
+  assert.ok(Date.now() - t0 < 900, `${Date.now() - t0} ms`);
+  assert.deepStrictEqual(first.needs.map((x) => x.id), ['ask-a']);
+  answer({ hasKey: true, decks: [{ name: 'Biology', all: 4 }] });
+  await soon(300);
+  assert.ok(p.log.some(([c, page]) => c === 'tell' && page === 'start'), 'it is told that there is more');
+  const later = p.page('start', 'view');
+  await soon(300);
+  assert.deepStrictEqual((await later).needs.map((x) => x.id), ['ask-a', 'study']);
+  assert.deepStrictEqual((await later).events.map((e) => [e.title, e.now]), [['Stand-up', true]], 'the calendar came in the background');
+  assert.ok((await later).ideas.length > 3);
+});
+
 test('the week on the start page is seven days up to today, and knows no jobs when they are not kept that long', async (t) => {
   const { week } = require('../src/main/parts/start');
   const noon = new Date(2026, 5, 10, 12).getTime(), day = 864e5;

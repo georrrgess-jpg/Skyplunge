@@ -17,6 +17,7 @@ const { needs, agenda, headline, ideas } = require('../day');
 const { seek } = require('../seek');
 
 const KEEP_DAYS = 62;
+const SLOW_MS = 250; // as long as the start page waits for another page
 const FRESH_CALENDAR_MS = 5 * 60e3;
 const FRESH_MS = 6000; // a file and the sentence about it belong together for this long
 const dayKey = (at = Date.now()) => new Date(at).toLocaleDateString('sv'); // 2026-12-22, by the user's own clock
@@ -121,6 +122,19 @@ module.exports = (ctx) => {
     if (!home.window() || soon) return;
     soon = setTimeout(() => ((soon = null), home.tell('start', {})), 250);
   };
+  // The page itself does not wait for any one of the others: what takes too long is there from the last time, and comes in when it is ready.
+  const known = new Map();
+  function quick(page, name) {
+    const key = `${page}.${name}`;
+    let late = false;
+    const got = ask(page, name).then((v) => {
+      const said = JSON.stringify(v), news = said !== known.get(key)?.said;
+      known.set(key, { said, v });
+      if (late && news) changed();
+      return v;
+    });
+    return Promise.race([got, new Promise((r) => setTimeout(() => ((late = true), r(known.get(key)?.v)), SLOW_MS))]);
+  }
   talk.on('state', (s) => {
     state = s;
     if (s.state === 'off') now = null;
@@ -215,7 +229,7 @@ module.exports = (ctx) => {
 
   /** What waits for them, from all the pages that are there. */
   async function waiting() {
-    const [rules, study, connections, skills] = await Promise.all([ask('rules', 'view'), ask('study', 'view'), ask('connections', 'state'), ask('skills', 'list')]);
+    const [rules, study, connections, skills] = await Promise.all([quick('rules', 'view'), quick('study', 'view'), quick('connections', 'state'), quick('skills', 'list')]);
     const known = ctx.parts.tasks?.inside?.list, tasks = (ctx.parts.tasks?.list?.() || []).map((x) => ({ ...x, rang: known?.get?.(x.id)?.rang || 0 }));
     return { hasKey: !!settings.key(), crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
   }
@@ -238,7 +252,7 @@ module.exports = (ctx) => {
     state: () => state,
     now: present,
     async view() {
-      const [list, waits, spaces, hinted] = await Promise.all([ask('history', 'list'), waiting(), ask('spaces', 'list'), hints()]), kept = list || {};
+      const [list, waits, spaces, hinted] = await Promise.all([ask('history', 'list'), waiting(), quick('spaces', 'list'), hints()]), kept = list || {};
       const events = lookAhead(), tasks = today(ctx.parts.tasks?.list?.() || []);
       return {
         ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
