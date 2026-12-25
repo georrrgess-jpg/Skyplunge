@@ -62,8 +62,10 @@ class El {
 }
 const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, hasFocus: () => false, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
 doc.append(doc.body);
+doc.importNode = (e) => e;
 Object.assign(globalThis, {
   document: doc, window: { devicePixelRatio: 1, bobApi: { invoke: async () => ({}), on() {}, send() {} } }, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {}, removeEventListener() {}, innerWidth: 1100, innerHeight: 800,
+  DOMParser: class { parseFromString() { return { documentElement: Object.assign(new El('svg'), { localName: 'svg' }), querySelector: () => null }; } }, // a drawing
   requestAnimationFrame: () => 1, cancelAnimationFrame() {}, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} }, OffscreenCanvas: class extends El { constructor() { super('canvas'); } },
 });
 
@@ -210,7 +212,7 @@ test('worksheets: the shelf, every kind of question, the whole sheet, its result
   }
   await p.button('Give me a hint').click();
   await wait();
-  assert.match(p.words(), /Hint 1/);
+  assert.match(p.words(), /Hint[^]*Think\./);
   await p.button('Whole sheet').click();
   await wait();
   assert.ok(p.el.all().some((e) => e.classList.contains('paper')));

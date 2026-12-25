@@ -136,7 +136,7 @@ async function lists(page) {
 }
 
 /** Tab from the beginning to the end: what is never reached, and where one can't see that one is there. */
-async function walk(page, most = 260) {
+async function walk(page, most = 260, { arrows = true } = {}) {
   await page.evaluate(() => {
     document.activeElement?.blur();
     window.__seen = new Map();
@@ -156,7 +156,7 @@ async function walk(page, most = 260) {
     await page.keyboard.press('Tab');
     if (await page.evaluate(() => window.__step())) over++;
   }
-  await lists(page);
+  if (arrows) await lists(page); // not where they change what stands on the page
   return page.evaluate(() => {
     const called = (e) => (e.getAttribute('aria-label') || e.textContent.trim() || e.title || e.id || e.outerHTML).slice(0, 50);
     const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]') && !e.disabled;

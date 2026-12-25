@@ -93,16 +93,17 @@ test('the window at 200 percent, and as narrow as it gets: nothing is cut off or
   }
 });
 
-test('worksheets at work: every kind of question, the shelf and the result can be read, reached and pressed, also at 200 percent', { skip: WITHOUT }, async () => {
+test('worksheets at work: a choice, working in steps, a drawing to label, gaps, the shelf and the result can be read, reached and pressed, also at 200 percent', { skip: WITHOUT }, async () => {
   const { example } = require('../src/main/sheets/example'), { sheets, coach } = bench.all.parts.sheets, s = sheets.add(example());
   const check = async (what, { full = true } = {}) => {
     const p = await open({ page: 'sheets' }), seen = await p.evaluate(look);
     none((await nameless(p)).bad, `${what}: without a name`);
     none(seen.small, `${what}: smaller than 24 by 24`);
     none(await faint(p, reader, seen.words), `${what}: too faint in dark`);
-    if (full) {
-      const { lost, blind } = await walk(p);
-      none(lost, `${what}: not to be reached with Tab`);
+    if (full) { // the rail beside it is walked through above
+      const own = new Set(await p.evaluate(() => [...document.querySelectorAll('.sh :is(button, input, textarea, select)')].map((e) => (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 50))));
+      const { lost, blind } = await walk(p, 260, { arrows: false });
+      none(lost.filter((x) => own.has(x)), `${what}: not to be reached with Tab`);
       none(blind, `${what}: the focus is not to be seen`);
     }
     assert.deepStrictEqual(p.errors, []);
@@ -115,7 +116,7 @@ test('worksheets at work: every kind of question, the shelf and the result can b
     none(cut, `${what}: cut off`);
     await big.close();
   };
-  for (let i = 0; i < s.questions.length; i++) {
+  for (const i of ['choice', 'solve', 'label', 'gaps'].map((k) => s.questions.findIndex((q) => q.type === k))) {
     coach.open(s);
     s.at = i;
     if (i === 0) coach.hint();

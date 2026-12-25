@@ -198,7 +198,8 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     waiting = null;
     if (id && state.open) await attempt(() => call('answer', { id, a: typed.get(id) }));
   }
-  const answerOf = (q) => (typed.has(q.id) ? typed.get(q.id) : q.work.a);
+  /** Of the question as it is now: what a field was drawn from may be older. */
+  const answerOf = (q) => (typed.has(q.id) ? typed.get(q.id) : (state.open?.questions.find((x) => x.id === q.id) || q).work.a);
   const empty = (q, a = answerOf(q)) => (Array.isArray(a) ? !a.length || (q.type !== 'many' && q.type !== 'order' && a.every((x) => x === null || x === '')) : a && typeof a === 'object' ? !(a.final || a.work || typeof a.v === 'boolean') : a === null || a === undefined || a === '');
   async function act(name, data = {}) {
     if (busyWith) return;
@@ -315,13 +316,15 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   let slot = -1;
 
   // --- the question ---
-  const left = h('div', { class: 'sh-left' }), right = h('aside', { class: 'sh-coach', 'aria-label': 'Bob beside you' }), row = h('div', { class: 'sh-row' }), top = h('div', {});
+  const left = h('div', { class: 'sh-left' }), right = h('aside', { class: 'sh-coach', 'aria-label': 'Bob beside you' }), row = h('div', { class: 'sh-row' });
   let drawn = '', beside = '', shownFor = '';
   const locked = (q) => !!state.open.done || (q.work.mark?.state === 'right' && q.right !== undefined);
   async function draw_(q, box) {
     if (!figures.has(q.id)) figures.set(q.id, call('figure', q.id).catch(() => null));
-    const f = figure(await figures.get(q.id));
-    if (f && box.isConnected !== false) box.replaceChildren(f);
+    try {
+      const f = figure(await figures.get(q.id));
+      if (f) box.replaceChildren(f);
+    } catch { /* the question stands there without it */ }
   }
   function drawQuestion(force = false) {
     const s = state.open, q = now(), i = s.at, key = JSON.stringify([s.id, q.id, q.work.mark, q.work.seen, s.done, s.questions.length, s.help, state.making?.id]);
@@ -409,24 +412,41 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   }
 
   // --- the head of an open sheet, and all of it ---
+  /** Built anew only when it is another one, so that whoever goes through it with the keyboard keeps their place. */
+  const keepers = new Map();
+  function kept(box, key, make) {
+    if (keepers.get(box) === key) return;
+    const can = () => [...box.querySelectorAll('button')], at = box.contains(document.activeElement) ? can().indexOf(document.activeElement) : -1;
+    keepers.set(box, key);
+    box.replaceChildren(...make().filter(Boolean));
+    if (at >= 0) can()[at]?.focus({ preventScroll: true });
+  }
+  const title = h('div', { class: 'grow' }), viewsBox = h('div', {}), dotsBox = h('div', {}), topNotes = h('div', {}), paperBtn = signed('page', button('Paper', () => ui.menu(paperBtn, papers(state.open)), ''));
+  const top = h('div', {}, h('header', { class: 'sh-head' }, title, viewsBox, paperBtn), dotsBox, topNotes);
+  const views = () => JSON.stringify([state.open.id, !!state.open.done, mode]);
   function drawTop() {
-    const s = state.open, far = s.questions.filter((q) => !empty(q)).length;
-    const row1 = dots(s.questions.map((q, i) => ({ state: q.work.mark && ['right', 'almost', 'wrong'].includes(q.work.mark.state) ? q.work.mark.state : empty(q) ? '' : 'done', label: `Question ${q.number || i + 1}` })), mode === 'one' ? s.at : -1, async (i) => { mode = 'one'; await flush(); await show(() => call('go', i)); });
-    s.questions.forEach((q, i) => q.number && (row1.children[i].textContent = q.number));
-    if (state.making?.id === s.id) row1.append(h('span', { class: 'sh-coming', role: 'status' }, h('i', {}), `${state.making.all ? `${state.making.done} of ${state.making.all} are` : 'More is'} written`));
-    const paperBtn = signed('page', button('Paper', () => ui.menu(paperBtn, papers(s)), ''));
-    const views = ui.seg('View', [...(s.done ? [['result', 'Results']] : []), ['one', 'One by one'], ['paper', 'Whole sheet']], mode, (v) => ((mode = v), flush().then(draw)));
-    top.replaceChildren(h('header', { class: 'sh-head' }, h('div', { class: 'grow' }, h('h1', { tabindex: '-1' }, ...rich(s.title)), h('p', {}, [s.kindName, s.done ? `done in ${many(minutes(s.spent), 'minute')}` : `${far} of ${s.questions.length} answered`, !s.done && s.minutes ? `about ${s.minutes} minutes${s.spent > 60e3 ? `, ${minutes(s.spent)} so far` : ''}` : ''].filter(Boolean).join(' · '))), views, paperBtn), row1,
-      ...[state.trouble && ui.notice({ what: 'Your answers are not saved yet', means: state.trouble, acts: [button('Try again', () => call('save'))] }), s.kind === 'theirs' && mode !== 'result' && h('p', { class: 'sh-note' }, sign('eye'), 'Your own questions. I worked out the answers, not your teacher, so check them.'), s.left && mode !== 'one' && h('p', { class: 'sh-note' }, sign('eye'), `${s.left}.`)].filter(Boolean));
+    const s = state.open, far = s.questions.filter((q) => !empty(q)).length, writing = state.making?.id === s.id && state.making;
+    const about = [s.kindName, s.done ? `done in ${many(minutes(s.spent), 'minute')}` : `${far} of ${s.questions.length} answered`, !s.done && s.minutes ? `about ${s.minutes} minutes${s.spent > 60e3 ? `, ${minutes(s.spent)} so far` : ''}` : ''].filter(Boolean).join(' · ');
+    kept(title, JSON.stringify([s.title, about]), () => [h('h1', { tabindex: '-1' }, ...rich(s.title)), h('p', {}, about)]);
+    kept(viewsBox, views(), () => [ui.seg('View', [...(s.done ? [['result', 'Results']] : []), ['one', 'One by one'], ['paper', 'Whole sheet']], mode, (v) => ((mode = v), keepers.set(viewsBox, views()), flush().then(draw)))]);
+    const list = s.questions.map((q, i) => ({ state: q.work.mark && ['right', 'almost', 'wrong'].includes(q.work.mark.state) ? q.work.mark.state : empty(q) ? '' : 'done', label: `Question ${q.number || i + 1}`, number: q.number }));
+    kept(dotsBox, JSON.stringify([s.id, list, mode === 'one' ? s.at : -1, writing && [writing.done, writing.all]]), () => {
+      const row = dots(list, mode === 'one' ? s.at : -1, async (i) => { mode = 'one'; await flush(); await show(() => call('go', i)); });
+      list.forEach((q, i) => q.number && (row.children[i].textContent = q.number));
+      if (writing) row.append(h('span', { class: 'sh-coming', role: 'status' }, h('i', {}), `${writing.all ? `${writing.done} of ${writing.all} are` : 'More is'} written`));
+      return [row];
+    });
+    kept(topNotes, JSON.stringify([state.trouble, s.kind, s.left, mode]), () => [state.trouble && ui.notice({ what: 'Your answers are not saved yet', means: state.trouble, acts: [button('Try again', () => call('save'))] }), s.kind === 'theirs' && mode !== 'result' && h('p', { class: 'sh-note' }, sign('eye'), 'Your own questions. I worked out the answers, not your teacher, so check them.'), s.left && mode !== 'one' && h('p', { class: 'sh-note' }, sign('eye'), `${s.left}.`)]);
   }
   const papers = (s) => [
     { text: 'Print', icon: sign('page'), run: () => attempt(() => call('print', { id: s.id })) }, { text: 'Print with the answers', icon: sign('page'), run: () => attempt(() => call('print', { id: s.id, key: true })) }, null,
     { text: 'Save as PDF', icon: sign('open'), run: () => save(s.id, 'pdf') }, { text: 'Save for Word', icon: sign('text'), run: () => save(s.id, 'docx') }, { text: 'Save the answers as PDF', icon: sign('check'), run: () => save(s.id, 'pdf', 'only') },
   ];
   let withKey = false;
-  const desk = h('div', { class: 'on-desk' });
+  const deskNote = h('p', {}), which = h('div', {}), sheetBox = h('div', {}), desk = h('div', { class: 'on-desk' }, h('div', { class: 'sh-bar' }, deskNote, which), sheetBox);
   /** A drawing that came as text; what could run in it is not taken along. */
   function drawnFor(f) {
+    if (!globalThis.DOMParser) return null;
     const doc = new DOMParser().parseFromString(String(f.light), 'image/svg+xml'), svg = doc.documentElement;
     return svg?.localName === 'svg' && !doc.querySelector('parsererror, script, foreignObject, iframe') ? h('div', { class: 'drawn' }, document.importNode(svg, true)) : null;
   }
@@ -434,7 +454,9 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const s = state.open, got = await attempt(() => call('paper', { id: s.id, key: withKey }));
     if (!got?.sheet || state.open?.id !== s.id || mode !== 'paper') return;
     const may = s.done || s.help;
-    desk.replaceChildren(h('div', { class: 'sh-bar' }, h('p', {}, withKey ? 'The answers with their working, on pages of their own.' : 'This is how it looks on paper. What you have written stands in blue; on paper the places are empty.'), may ? ui.seg('Page', [[false, 'Questions'], [true, 'Answer key']], withKey, (v) => ((withKey = v), drawPaper())) : null), paper(got.sheet, { key: got.key, draw: drawnFor, work: got.work }));
+    deskNote.textContent = withKey ? 'The answers with their working, on pages of their own.' : 'This is how it looks on paper. What you have written stands in blue; on paper the places are empty.';
+    kept(which, JSON.stringify([s.id, may, withKey]), () => [may && ui.seg('Page', [[false, 'Questions'], [true, 'Answer key']], withKey, (v) => ((withKey = v), keepers.set(which, JSON.stringify([s.id, may, v])), drawPaper()))]);
+    sheetBox.replaceChildren(paper(got.sheet, { key: got.key, draw: drawnFor, work: got.work }));
   }
 
   // --- handing it in, and what came of it ---
@@ -444,18 +466,18 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     const go = async () => {
       busyWith = 'finish';
       drawCoach();
-      const over = h('div', { class: 'sh-marking', role: 'status' }, h('i', {}), h('b', {}, 'I’m going through your answers'));
-      left.append(over);
+      const veil = h('div', { class: 'sh-marking', role: 'status' }, h('i', {}), h('b', {}, 'I’m going through your answers'));
+      left.append(veil);
       await show(() => call('finish'));
       busyWith = '';
-      over.remove();
+      veil.remove();
       if (state.open?.done) (mode = 'result'), draw();
       else if (state.open) drawCoach();
     };
     if (!none?.length) return go();
     ui.dialog({ title: `${none.length === 1 ? `Question ${none[0]} is` : `${none.length} questions are`} still empty`, text: 'I can mark it as it is, or you go back to what is missing.', acts: (close) => ui.acts({ other: button('Hand it in', () => (close(), go())), main: button('Go back to it', async () => (close(), await show(() => call('go', state.open.questions.findIndex((q, i) => (q.number || i + 1) === none[0])))), 'main') }) });
   }
-  const praise = (p) => (p >= 0.95 ? 'You’ve got this.' : p >= 0.8 ? 'That sits well.' : p >= 0.55 ? 'A good part of it sits.' : 'This is where you learn the most.');
+  const praise = (p) => (p >= 0.95 ? 'You’ve got this.' : p >= 0.8 ? 'Nearly all of it is right.' : p >= 0.55 ? 'You know a good part of it.' : 'This is where you learn the most.');
   function result() {
     const s = state.open, { sum } = s, wrong = s.questions.filter((q) => q.work.mark?.state !== 'right').length, tries = s.scores.length, before = tries > 1 ? s.scores.at(-2).part : null, weak = sum.topics.filter((t) => t.part < 0.75);
     const next = weak[0]?.topic, off = !state.hasKey || !!state.making;
@@ -475,6 +497,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   }
   const short = (t) => { const s = String(t).split(/\n\s*\n/)[0]; return s.length > 110 && !/\$/.test(s) ? `${s.slice(0, 105).replace(/\s+\S*$/, '')} …` : s; };
 
+  const resultBox = h('div', {});
   function drawOpen() {
     const s = state.open;
     if (page.dataset.open !== s.id) {
@@ -485,7 +508,8 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
       withKey = false;
       typed.clear();
       figures.clear();
-      detail({ title: s.title, key: s.id, close, open: (key) => openSheet(key) });
+      keepers.clear();
+      detail({ title: s.title, key: s.id, close, open: () => openSheet(s.id) });
     }
     if (mode === 'result' && !s.done) mode = 'one';
     const want = mode === 'one' ? row : mode === 'paper' ? desk : null;
@@ -497,7 +521,11 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     } else if (want === desk) {
       if (!page.contains(desk)) page.replaceChildren(top, desk);
       drawPaper();
-    } else page.replaceChildren(top, going, result()), drawMaking();
+    } else {
+      if (!page.contains(resultBox)) page.replaceChildren(top, going, resultBox);
+      kept(resultBox, JSON.stringify([s.id, s.questions.map((q) => q.work.mark), s.scores.length, s.cards, state.hasKey, !!state.making]), () => [result()]);
+      drawMaking();
+    }
   }
   function draw() {
     if (state.open) return drawOpen();
@@ -512,7 +540,8 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
     if (state.open && was) for (const q of state.open.questions) {
       const old = was.questions.find((x) => x.id === q.id);
       if (typed.has(q.id) && waiting !== q.id && old && JSON.stringify(old.work.a) !== JSON.stringify(q.work.a)) {
-        const other = JSON.stringify(typed.get(q.id)) !== JSON.stringify(q.work.a) && !(document.activeElement?.closest?.('.sh-q') && now()?.id === q.id);
+        if (JSON.stringify(typed.get(q.id)) === JSON.stringify(q.work.a)) continue; // their own, come back
+        const other = !(document.activeElement?.closest?.('.sh-q') && now()?.id === q.id);
         typed.delete(q.id);
         if (other && now().id === q.id) drawn = '';
       } else if (!typed.has(q.id) && old && JSON.stringify(old.work.a) !== JSON.stringify(q.work.a) && now()?.id === q.id) drawn = '';

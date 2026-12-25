@@ -106,7 +106,7 @@ function restore({ top = 0, spot }) {
   let moved = false;
   const stop = () => (moved = true);
   for (const e of ['wheel', 'keydown', 'pointerdown']) addEventListener(e, stop, { once: true, passive: true });
-  const el = keyed && spotIn(room, spot);
+  const el = keyed ? spotIn(room, spot) : null;
   el?.focus({ preventScroll: true });
   (function again() {
     if (moved || current !== name) return;
