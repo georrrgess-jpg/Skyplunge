@@ -96,7 +96,7 @@
     ["pick a number between 1 and 100","quick",""],
     ["make a sticky note","widgets","note:Note"],
     ["put a note on my screen that says call mom","widgets","note:Note"],
-    ["write a note","agent",""],
+    ["write a note","nobody",""],
     ["make a counter","widgets","counter:Counter"],
     ["make a click counter","widgets","counter:Click"],
     ["make a water tracker","widgets","counter:Water"],

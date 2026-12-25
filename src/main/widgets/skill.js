@@ -54,6 +54,8 @@ class WidgetSkill {
     const r = !about.wasAsked || mine ? understand(text, this.context(about)) : null;
     const texts = !r && mine && !this.plans(text) && answers(text);
     if ('spoken' in about) this.asked = null; // whatever they say, it was the answer
+    const what = texts && /^(?:(?:it'?s|just|one) )?for (?:my |our |the )?([^,;]{2,40}?)[\s.!]*$/i.exec(text)?.[1]; // "for packing" is what the list is for, and no thing on it
+    if (what) return { care: 'certain', run: async () => (this.act({ act: 'name', id: mine, title: cap(what) }), this.ask(mine), { answer: `Your ${what.toLowerCase()} list. What should go on it?` }) };
     if (texts) return { care: 'certain', run: async () => this.act({ act: 'put', id: mine, texts }) };
     if (about.wasAsked && !r) return null; // it may be the answer to a question of the model
     if (r && 'spoken' in about && !this.own()) return null; // a task of his own, not the user's words

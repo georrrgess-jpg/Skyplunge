@@ -4,6 +4,7 @@
 const { around, flat, quoted, TOURS } = require('../talk/around');
 const { smallTalk } = require('../quick');
 const { himself } = require('../talk/himself');
+const { lately, tale } = require('../talk/lately');
 const { IDEAS, appOf, mentioned } = require('../guides');
 const windows = require('../system');
 
@@ -133,6 +134,8 @@ module.exports = (ctx) => {
   talk.use({
     order: 2, // before the history, which only has whole jobs
     match(text, { running = false, wasAsked = false } = {}) {
+      const when = wasAsked ? null : lately(text), { journal } = (when && ctx.parts.undo?.inside) || {};
+      if (journal) return { care: 'soon', weak: true, run: async () => (journal.load(), { answer: tale(when, journal.jobs.filter((j) => j.how === 'job' || j.steps.length)), acts: [{ label: 'History', send: 'island:home', data: 'history' }], common: true }) };
       const did = running || wasAsked || around(text) !== 'did' ? null : lastDone(GOING_ON_MS);
       return did && { care: 'soon', weak: true, run: async () => ({ answer: talk.wrong.tale(did) }) };
     },

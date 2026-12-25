@@ -12,7 +12,6 @@ const BARE = [
   [`(?:search|google)(?: (?:for )?something| (?:on )?(?:the web|the internet|online|google))?|look something up(?: for me)?|do a (?:quick )?(?:google |web )?search`, 'What should I search for?', (t, asked) => `${/google|web|online|internet/i.test(asked) ? 'google' : 'search for'} ${plain(t)}`],
   ['(?:open|launch)(?: something| an? (?:app|program|website|page|file|folder|document))?', 'What should I open?', (t) => `open ${plain(t)}`],
   ['(?:take|make|write|leave|create)(?: me)? a (?:quick |new )?note|new note|(?:write|note|jot) something down', 'What should I write down?', (t) => `make a sticky note that says ${plain(t)}`],
-  ['(?:make|create|start|write)(?: me)? a (?:new )?(?:check)?list|new (?:check)?list', 'What should be on it?', (t) => (/^for /i.test(t) ? `make a checklist ${t}` : `make a checklist with ${plain(t)}`)],
   ['(?:write|send|draft|compose)(?: me)? (?:an?|a new|another) (?:new )?(?:e-?mail|mail)|new e-?mail to (?:someone|somebody)', 'Who is it for, and what should it say?', (t) => `write an email: ${t}`],
   ['(?:write|draft|compose)(?: me)? a (?:new )?letter', 'Who is it for, and what is it about?', (t) => `write a letter: ${t}`],
   ['(?:write|send)(?: me)? a (?:new )?message', 'To whom, in which program, and what should it say?', (t) => `send a message: ${t}`],
@@ -40,7 +39,7 @@ class Missing {
     }
     if (talk.asked || talk.jobs.paused || (spoken && now - (talk.lastTalk || 0) > TALKING_MS)) return null;
     const bare = BARE.find(({ re }) => re.test(flat(text)));
-    if (!bare) return null;
+    if (!bare || talk.knows(text)) return null; // "make a checklist" gets an empty one on the screen
     this.open = { whole: bare.whole, asked: text, at: now };
     return talk.wrong.say(text, bare.question, 'ask');
   }

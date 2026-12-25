@@ -1,6 +1,11 @@
 {
   "//": "What people say to him in a day, as they say it, the first of each conversation. here: somebody on this PC takes it up. question: the cheap lane. model: whoever takes one of these for his own does something nobody asked for. either: a part may take it up, or the model.",
   "here": [
+    "what did you do yesterday",
+    "what have you done today",
+    "what did I ask you to do this morning",
+    "make a list",
+    "what was the last thing you did",
     "turn this song up",
     "turn the video down a bit",
     "show me what's open",
@@ -339,6 +344,10 @@
     "when is the longest day"
   ],
   "model": [
+    "when I get home remind me to call mum",
+    "write an email to Dana about Friday",
+    "what files did you move yesterday",
+    "make cards for my wedding tables", "make a quiz for my friends", "make business cards", "make a table for my essay", "make a timer in python", "make a counter offer",
     "show me what's open tomorrow",
     "open the window",
     "open the door",

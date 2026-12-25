@@ -249,7 +249,7 @@ test('how loud it is, whether the alarm is set, and his own window', async (t) =
 
 test('every plain way of saying stop stops him there and then', () => {
   const { isStop } = require('../src/main/local');
-  for (const s of ['I said stop', 'Can you stop?', 'Will you stop, please', 'Oh my God, stop!', 'stop what you’re doing right now', 'cut it out', 'you can stop now', 'stop clicking', 'Stop moving my mouse!', 'could you stop doing that']) assert.ok(isStop(s), s);
+  for (const s of ['I said stop', 'Can you stop?', 'Will you stop, please', 'Oh my God, stop!', 'stop what you’re doing right now', 'you can stop now', 'stop clicking', 'Stop moving my mouse!', 'could you stop doing that']) assert.ok(isStop(s), s);
   for (const s of ['can you stop the music', 'will you stop the timer', 'I said no', 'I said open Chrome', 'can you cancel my subscription', 'you should cancel the meeting', 'stop the hotel job', 'you can']) assert.ok(!isStop(s), s);
 });
 
@@ -263,13 +263,13 @@ test('a yes or a no before a risky step is heard however it is said, and nothing
 test('a wish with nothing in it gets one question at once, and the answer goes where it belongs', async (t) => {
   for (const [first, question, then, line] of [
     ['take a note', 'What should I write down?', 'call the plumber', 'It’s on your screen.'], ['Search the web.', 'What should I search for?', 'red shoes', 'Searched for “red shoes”'], ['can you open something', 'What should I open?', 'youtube', 'Opened YouTube'],
-    ['make a list', 'What should be on it?', 'milk, eggs and bread', 'Here’s your checklist with 3 things on it.'], ['search', 'What should I search for?', 'what time is it', /^It’s \d+:\d\d.[AP]M\.$/], ['open', 'What should I open?', 'no', 'Okay, I’ll leave it.'],
+    ['make a list', 'Here you go. What should go on it?', 'milk, eggs and bread', 'Added milk, eggs and bread.'], ['let’s make a list', 'Here you go. What should go on it?', 'for packing', 'Your packing list. What should go on it?'], ['search', 'What should I search for?', 'what time is it', /^It’s \d+:\d\d.[AP]M\.$/], ['open', 'What should I open?', 'no', 'Okay, I’ll leave it.'],
   ]) {
     const { lines, out, b } = await said(t, [first, then]);
     assert.equal(lines[0], question);
     line instanceof RegExp ? assert.match(lines[1], line) : assert.equal(lines[1], line, first);
     assert.ok(!out.some(byModel), first);
-    assert.equal(b.talk.asked, false, first);
+    if (then !== 'for packing') assert.equal(b.talk.asked, false, first);
   }
   // What takes the model takes it once, with all of it.
   const { lines, out, b } = await said(t, ['write an email']), sent = [];
@@ -296,6 +296,22 @@ test('what was looked for gives way and the rest stays, and "not this, that" is 
   }
   const { out } = await said(t, ['open notepad', 'not now, later']);
   assert.ok(byModel(out[1]));
+});
+
+test('what he did on a day is told from his own history, not guessed', async (t) => {
+  const { lately, tale } = require('../src/main/talk/lately'), now = new Date(2026, 4, 13, 15, 30).getTime(), hours = (h) => now - h * 36e5; // a Wednesday
+  const jobs = [{ at: hours(1), text: 'Tidy my downloads.', outcome: 'done' }, { at: hours(2), text: 'write to Dana', outcome: 'stopped' }, { at: hours(22), text: 'make a table of the prices', outcome: 'done', undone: 1 }, { at: hours(50), text: 'rename the photos', outcome: 'failed' }, { at: hours(200), text: 'long ago' }];
+  for (const [ask, line] of [
+    ['What did you do today?', 'Today you had me do 2 things: “write to Dana” (stopped) and “Tidy my downloads”.'], ['what did I ask you to do yesterday', 'Yesterday you had me do one thing: “make a table of the prices” (taken back).'], ['Bob, what have you done this week', 'This week you had me do 4 things: “rename the photos” (did not work), “make a table of the prices” (taken back), “write to Dana” (stopped) and “Tidy my downloads”.'],
+    ['what did you do this morning', 'This morning: no jobs so far. Small things such as opening a program or answering a question are not in my history.'], ['what did you get done last night', 'Last night: no jobs. Small things such as opening a program or answering a question are not in my history.'],
+  ]) assert.equal(tale(lately(ask, now), jobs), line);
+  const many = Array.from({ length: 9 }, (_, i) => ({ at: now - i * 6e4, text: `job ${9 - i}` }));
+  assert.equal(tale(lately('what did you do today', now), many), 'Today you had me do 9 things: “job 1”, “job 2”, “job 3”, “job 4” and 5 more.');
+  for (const s of ['what did I do yesterday', 'what did you say yesterday', 'what do I have to do today', 'what did you do', 'what should I do today', 'what did Dana do yesterday']) assert.equal(lately(s, now), null, s);
+  const { lines, out } = await said(t, ['what did you do yesterday', 'open notepad', 'what was the last thing you did']);
+  assert.match(lines[0], /^Yesterday: no jobs\./);
+  assert.equal(lines[2], 'I heard “open notepad” and opened Notepad.');
+  assert.ok(!out.some(byModel));
 });
 
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {

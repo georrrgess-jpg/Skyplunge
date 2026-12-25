@@ -29,6 +29,7 @@ const EXAM = /^(?:i(?:'ve| have)(?: got)?|i'm having|there(?:'s| is)|my|the|we h
 const WHEN = /^(?:when(?:'s| is) (?:my|the) (.+?) (?:exam|test|midterm|final)|how (?:long|many days)(?: is it| do i have)? (?:until|till|to) (?:my|the) (.+?) (?:exam|test|midterm|final))$/i;
 const DUE = /^(?:what(?:'s| is| do i have| have i got| should i| do i need)?(?: to)? (?:study|due|review|revise|learn)(?: (?:today|to study|to review|due))?|(?:how many|any|are there any|do i have any) (?:study )?cards?(?: (?:are|do i have))?(?: (?:due|to (?:study|review|do)))?(?: (?:today|left))?|what do i have to (?:study|review|learn|revise) today|how(?:'s| is) my studying(?: going)?|what am i (?:weak|bad) (?:at|in|on)|(?:what are )?my weak (?:spots|topics|points))$/i;
 const PAGE = /^(?:open|show(?: me)?|go to) (?:my |the )?(?:study (?:coach|cards|decks?|page)|decks?)$/i;
+const GREETING = /\b(?:wedding|party|birthday|christmas|dinner|guests?|(?<!times )tables?|shop|business|clients?|customers?|team|mum|mom|dad|wife|husband|friends?|family)$/i; // cards to give or to put on a table; "my times tables" are learned
 const NO_STUDY = /^(?:how to|the (?:screen|page|email|code|document i)|this (?:page|email|code|screen|document)|your|you|my (?:mistakes|emails?|calendar|code|day))\b/i;
 
 /** "my biology notes" @returns { name, notes: they speak of notes or cards, not of a subject in general, here: what they have copied } */
@@ -59,7 +60,7 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
   const make = MAKE.exec(t);
   if (make) {
     const about = what(make[1] || make[2]);
-    return about.notes && !NO_STUDY.test(make[1] || make[2]) ? { act: 'make', ...about } : null; // "flashcards about Spain" are for the widgets
+    return about.notes && !NO_STUDY.test(make[1] || make[2]) && !GREETING.test(make[1] || make[2]) ? { act: 'make', ...about } : null; // "flashcards about Spain" are for the widgets
   }
   const quiz = QUIZ.exec(t);
   if (quiz) {

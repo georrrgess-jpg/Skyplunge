@@ -17,7 +17,7 @@ const { ofSite, fits, isBrowser } = require('./apps');
 const clean = (text) => tidy(text) || straight(text).replace(/\b(?:um+|uh+|erm?|hmm+|hey|hi|hello|bob|please)\b|[^\p{L}\p{N}' ]/giu, ' ').trim();
 
 // However it is said: nothing may go on for another two seconds while the model works out what "can you stop" means.
-const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|forget it|be quiet|quiet|shut up|hush|shush|sh+|zip it|that's enough|enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything|please|(?:doing|with) (?:that|this|it)|immediately|at once|already|right there|what you(?:'re| are) doing|clicking|moving (?:the|my) mouse)|cut it out|knock it off|pack it in)";
+const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|forget it|be quiet|quiet|shut up|hush|shush|sh+|zip it|that's enough|enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything|please|(?:doing|with) (?:that|this|it)|immediately|at once|already|right there|what you(?:'re| are) doing|clicking|moving (?:the|my) mouse)|knock it off|pack it in)";
 const STOP = new RegExp(`^(?:(?:no|wait|whoa|hey|okay|ok|please|just|bob|oh|ah|ugh|oh (?:my )?(?:god|gosh)|for (?:god|goodness|heaven)'?s? sake|i (?:just )?(?:said|told you to)|(?:can|could|will|would) you|you (?:can|should|need to))[\\s,.!]+)*${STOP_WORDS}(?:[\\s,.!]+(?:no|wait|please|now|right now|immediately|at once|bob|${STOP_WORDS}))*$`, 'i');
 
 
