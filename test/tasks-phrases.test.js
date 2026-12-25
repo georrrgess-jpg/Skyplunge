@@ -181,6 +181,11 @@ const NEW = [
   ['remind me at 7 to have breakfast', 'remind Have breakfast @ Tomorrow at 7 AM'],
   ['remind me to check the roast in an hour, and again an hour later', 'remind Check the roast @ Today at 11:17 AM; remind Check the roast @ Today at 12:17 PM'],
   ['remind me 2 days before May 4 to buy a gift', 'remind Buy a gift @ Sun, May 2 at 9 AM'],
+  ['remind me to call Dana two days before Friday', 'remind Call Dana @ Tomorrow at 9 AM'],
+  ['remind me a day before next Friday to call Dana', 'remind Call Dana @ Thu, Dec 31 at 9 AM'],
+  // two things that each wait for a time of their own
+  ['remind me to turn off the oven in 20 minutes and take the bread out in 30 minutes', 'remind Turn off the oven @ Today at 10:37 AM; remind Take the bread out @ Today at 10:47 AM'],
+  ['remind me to stretch in an hour and drink water every 2 hours', 'remind Stretch @ Today at 11:17 AM; remind Drink water @ Every 2 hours'],
   ['remind me after 5 to call mom', 'remind Call mom @ Today at 5:15 PM'],
   ['remind me after 5 minutes to call mom', 'remind Call mom @ Today at 10:22 AM'],
   ['remind me early tomorrow to pack', 'remind Pack @ Tomorrow at 8 AM'],

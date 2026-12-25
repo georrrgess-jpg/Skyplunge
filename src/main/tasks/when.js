@@ -305,10 +305,10 @@ const PIECES = [
   [`(?:on |by |for )the (?:${ORDINAL})`, (s, o) => (o.dom = toOrdinal(new RegExp(ORDINAL).exec(s)[0]))],
   [`(?:on |by |for |starting )?\\d{4}-\\d{2}-\\d{2}`, (s, o) => (o.date = /\d{4}.*/.exec(s)[0])],
   [`(?:on |by |for |starting )?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`, slashed],
-  [`(?:a|one|${NUMBER}) (?:days?|weeks?) before (?:${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => {
+  [`(?:a|one|${NUMBER}) (?:days?|weeks?) before (?:(?:next )?${DAYNAME}|${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => {
     const [, many, unit, day] = /^(\S+) (day|week)s? before (.+)$/.exec(s);
     o.md = HOLIDAYS[day];
-    if (!o.md && calendarDay(day, o) === false) return false;
+    if (!o.md && (new RegExp(`${DAYNAME}$`).test(day) ? weekday : calendarDay)(day, o) === false) return false;
     o.daysBefore = (/^(?:a|one)$/.test(many) ? 1 : toNumber(many)) * (unit === 'week' ? 7 : 1);
   }],
   [`(?:on )?(?:the )?day (?:after|before) (?:${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')})`, (s, o) => Object.assign(o, { md: HOLIDAYS[s.replace(/^.*day (?:after|before) /, '')], [/day after /.test(s) ? 'dayAfter' : 'dayBefore']: true })],

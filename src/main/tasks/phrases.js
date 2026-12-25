@@ -293,18 +293,19 @@ function byEvent(text, c) {
   return { act: 'byEvent', words: words.toLowerCase(), after, ms: long?.ms || (after || i ? 0 : /right|just|shortly/i.test(at[1] || '') ? 5 * MINUTE : 10 * MINUTE), title: what && titleOf(what), otherwise, care: care.certain };
 }
 
-/** "Call Sam at 3 and to email Dana at 4", "call Sam at 3, and at 5 to leave": two of them, each with its own time. */
+/** "Call Sam at 3 and to email Dana at 4", "the oven off in 20 minutes and the bread out in 30": two of them, each with its own time. */
 function several(text, c, first = {}) {
+  const timed = (x) => x.clock || x.rel?.ms || x.every;
   for (const m of text.matchAll(/,? and (?:then )?(?:also )?(?:remind me )?/gi)) {
-    const left = first.clock ? { found: true, rest: text.slice(0, m.index), spec: first } : pull(text.slice(0, m.index), times(c, { ends: 'back' })), right = text.slice(m.index + m[0].length);
-    if (!left.found || !left.spec.clock || !isVerb(left.rest)) continue;
-    if (first.found && !first.clock) left.spec = { ...first, ...left.spec };
+    const left = timed(first) ? { found: true, rest: text.slice(0, m.index), spec: first } : pull(text.slice(0, m.index), times(c, { ends: 'back' })), right = text.slice(m.index + m[0].length);
+    if (!left.found || !timed(left.spec) || !isVerb(left.rest)) continue;
+    if (first.found && !timed(first)) left.spec = { ...first, ...left.spec };
     const early = pull(right, times(c, { ends: 'front' })), rest = (early.found ? early.rest : right).replace(/^to /i, '');
     const late = early.found ? { rest, spec: early.spec } : pull(rest, times(c, { ends: 'back' }));
-    if (!late.spec.clock || !isVerb(late.rest)) continue;
+    if (!timed(late.spec) || !isVerb(late.rest)) continue;
     // "Tomorrow at 3 and at 5": both are tomorrow, unless the second one says its own day.
     const day = Object.fromEntries(['date', 'wd', 'md', 'dom', 'nextWeek', 'rec'].filter((k) => left.spec[k] !== undefined).map((k) => [k, left.spec[k]]));
-    const own = ['date', 'wd', 'md', 'dom', 'rec'].some((k) => late.spec[k] !== undefined);
+    const own = ['date', 'wd', 'md', 'dom', 'rec', 'rel', 'every'].some((k) => late.spec[k] !== undefined);
     const two = [made(left.rest, left.spec, c, { ask: true }), made(late.rest, own ? late.spec : { ...day, ...late.spec }, c, { ask: true })];
     return two.every((x) => x?.act === 'add' && !x.ask) ? { ...two[0], guessed: false, tasks: two.flatMap((x) => x.tasks) } : null;
   }
