@@ -55,7 +55,13 @@ test('no list of his is emptied without a word when its file cannot be read', as
     fs.writeFileSync(f, CUT);
     open(f);
     assert.equal(news.hurt.filter((h) => h.file === f).length, 1, name);
-    await until(() => [`${f}.broken`, `${f}.damaged`].some((x) => fs.existsSync(x) && fs.readFileSync(x, 'utf8') === CUT));
+    await until(() => [`${f}.broken`, `${f}.damaged`].some((x) => {
+      try {
+        return fs.readFileSync(x, 'utf8') === CUT;
+      } catch {
+        return false; // not there yet, or Windows is just writing it
+      }
+    }));
   }
   assert.equal(news.hurt.length - was, Object.keys(KINDS).length);
 });
