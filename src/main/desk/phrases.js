@@ -8,6 +8,7 @@ const { tidy, loose, number } = require('../language');
 const { windowOf, labelOf, GENERIC, NOT_A_NAME, bare } = require('../phrases');
 const { monitorIn, takeOut, RESERVED, N, ONE, MOUSE } = require('./places');
 const { several } = require('./many');
+const { rx, rxi, exactly } = require('../patterns');
 
 const made = new Map();
 const re = (source) => made.get(source) || (made.size < 3000 && made.set(source, new RegExp(`^(?:${source})$`, 'i')).get(source)) || new RegExp(`^(?:${source})$`, 'i');
@@ -28,7 +29,7 @@ function plain(text) {
   t = t.replace(/^(?:(?:can|could|would|will) (?:you|u|ya)|i(?:'d| would) like (?:you )?to|i (?:want|need) (?:you )?to|i(?:'d| would) like|go ahead and|let's|try to|would you mind|do me a favou?r and|help me|you can|you could|make sure to|(?:can|could|may) i (?:please )?(?:get|have|see)|let me (?:get|have|see))(?: (?:please|just|maybe|quickly|go ahead and))* /i, '');
   t = t.replace(/^(?:please|just|maybe|like) /i, '').replace(/,? (?:please|for me|thanks|thank you|bob|real quick|quickly|if you can|if possible|would you|will you|okay|ok|now|right now|instead|again|then)$/i, '').replace(/,? (?:please|for me|thanks)$/i, '');
   // "I need this on my other monitor", "take the flights tab and put it on ..."
-  t = t.replace(/^i(?:'d like| need| want) (?=(?:\S+ ){1,4}?(?:on|in|over|at|to) )/i, 'put ').replace(new RegExp(`^(?:take|grab|get) (.+?),? and (?:then )?${PUT} (?:it|that|them) `, 'i'), 'put $1 ');
+  t = t.replace(/^i(?:'d like| need| want) (?=(?:\S+ ){1,4}?(?:on|in|over|at|to) )/i, 'put ').replace(rxi`^(?:take|grab|get) (.+?),? and (?:then )?${PUT} (?:it|that|them) `, 'put $1 ');
   t = t.replace(/^(?:get|have) (.{2,25}?) (?:going|running|playing|open|opened|pulled up|up) (?=(?:on|in|over|where) )/i, 'open $1 ').replace(/^(open(?: up)?|launch|start) (?:a |another )(?:new )?(?=\S+ (?:on|in|where) )/i, '$1 ');
   t = t.replace(/ on one (?:side|half),? (?:and|with) (.+?) on the other(?: side| half| one)?(?= |$)/i, ' on the left and $1 on the right');
   return t.replace(/\b(?:um+|uh+|er+|like,|you know,?|i mean,?(?= (?:my|the) ))\s*/gi, '').replace(/\s+/g, ' ').replace(/,\s*,/g, ',').trim();
@@ -52,8 +53,8 @@ function thing(raw, c, { open = false } = {}) {
   if (!s) return null;
   if (re(IT).test(s)) return { here: true };
   if (/^(?:the )?(?:other|last|previous|second)(?: (?:one|window|app|program))?$/i.test(s)) return { other: true };
-  const name = s.replace(/^(?:the|my|that|this) (?=.)/i, '').replace(new RegExp(` ${WIN}s?$`, 'i'), '');
-  if ((!open && new RegExp(`\\b${OUT}\\b`, 'i').test(name)) || name.split(' ').length > 6) return null;
+  const name = s.replace(/^(?:the|my|that|this) (?=.)/i, '').replace(rxi` ${WIN}s?$`, '');
+  if ((!open && rxi`\\b${OUT}\\b`.test(name)) || name.split(' ').length > 6) return null;
   if (!open && c.findWindow) {
     const w = windowOf(name, c) || (name !== s && windowOf(s, c));
     if (w) return { id: w.w.id, name: called(w) };
@@ -75,7 +76,7 @@ function things(raw, c, most = 4) {
   if (whole) return [{ id: whole.w.id, name: called(whole) }];
   const parts = raw.split(/\s*,\s*(?:and |plus )?|\s+(?:and|plus|&|with)\s+(?:then )?/i).map(strip).filter(Boolean);
   if (!parts.length || parts.length > most) return null;
-  const all = parts.map((p) => thing(p.replace(new RegExp(`^${OPEN} `, 'i'), ''), c));
+  const all = parts.map((p) => thing(p.replace(rxi`^${OPEN} `, ''), c));
   return all.every(Boolean) && new Set(all.map((x) => x.id || x.name || 'here')).size === all.length ? all : null;
 }
 
@@ -91,10 +92,10 @@ function places(body, got, c, opens) {
   const out = [];
   let rest = body.trim();
   while (rest) {
-    const m = new RegExp(`^(.+?)${MARKS}(?:\\s*,?\\s*(?:and|then|,)?\\s+(?=\\S)|\\s*,\\s*|$)`, 'i').exec(rest);
+    const m = rxi`^(.+?)${MARKS}(?:\\s*,?\\s*(?:and|then|,)?\\s+(?=\\S)|\\s*,\\s*|$)`.exec(rest);
     if (!m) return null;
     let said = strip(m[1]), open = opens;
-    const verb = new RegExp(`^(?:${OPEN}) (?=.)`, 'i').exec(said), other = new RegExp(`^${PUT} (?=.)`, 'i').exec(said);
+    const verb = rxi`^(?:${OPEN}) (?=.)`.exec(said), other = rxi`^${PUT} (?=.)`.exec(said);
     if (verb && out.length) (said = said.slice(verb[0].length)), (open = true);
     else if (other && out.length) (said = said.slice(other[0].length)), (open = false);
     // What is to be opened may have "and" in its name or be a search, so that is tried as it stands first.
@@ -129,28 +130,28 @@ function tabs(t, got, raw) {
   const about = (s) => s.replace(/^(?:the|my|that|this|a) /i, '').replace(new RegExp(`(?: ${TAB})?(?: that(?:'s| is))?(?: open)?$`, 'i'), '').trim();
   const own = '(?:(?:in)?to |in |out (?:in)?to |out of (?:here|this window|the window) (?:in)?to )?(?:its|a|an|it\'s) (?:own |new |separate |different |second )+window';
   // out of the window
-  if ((m = re(`(?:${PUT}|detach|separate|split(?: off| out)?|tear(?: off| out)?|open|break(?: out| off)?|pop out|make|turn|undock|peel off) (.+?)(?: (?:out|off|away))?(?: ${own}|(?<= out| off))${MARKS}?`).exec(t)) && new RegExp(`\\b${TAB}\\b`, 'i').test(m[1]) || (m = re(`(?:detach|undock|pop out|tear off|split off|separate) (.+?)${MARKS}?`).exec(t)) && new RegExp(`\\b${TAB}\\b`, 'i').test(m[1])) return tabOf(m[1], { act: 'tabout', ...spotFrom(m[2] || '', got) });
-  if ((m = re(`${PUT} (.+?)${MARKS}`).exec(t)) && new RegExp(`(?:^| )${TAB}$`, 'i').test(m[1])) return tabOf(m[1], { act: 'tabout', ...spotFrom(m[2], got) });
+  if ((m = re(`(?:${PUT}|detach|separate|split(?: off| out)?|tear(?: off| out)?|open|break(?: out| off)?|pop out|make|turn|undock|peel off) (.+?)(?: (?:out|off|away))?(?: ${own}|(?<= out| off))${MARKS}?`).exec(t)) && new RegExp(`\\b${TAB}\\b`, 'i').test(m[1]) || (m = exactly`(?:detach|undock|pop out|tear off|split off|separate) (.+?)${MARKS}?`.exec(t)) && new RegExp(`\\b${TAB}\\b`, 'i').test(m[1])) return tabOf(m[1], { act: 'tabout', ...spotFrom(m[2] || '', got) });
+  if ((m = exactly`${PUT} (.+?)${MARKS}`.exec(t)) && new RegExp(`(?:^| )${TAB}$`, 'i').test(m[1])) return tabOf(m[1], { act: 'tabout', ...spotFrom(m[2], got) });
   // into another window
-  if ((m = re(`${PUT} (.+? ${TAB})(?: over| back)? (?:in)?to (?:the|my|that|an) (?:other|others|first|second|main|original|existing|another|big) (?:(?:browser|chrome|edge) )?window`).exec(t))) return tabOf(m[1], { act: 'tabjoin' });
-  if ((m = re(`(?:merge|combine|join) (?:the|my|these|both)? ?(?:two |both )?(?:(?:browser|chrome|edge) )?windows(?: (?:in)?to one| together)?`).exec(t))) return { act: 'merge' };
+  if ((m = exactly`${PUT} (.+? ${TAB})(?: over| back)? (?:in)?to (?:the|my|that|an) (?:other|others|first|second|main|original|existing|another|big) (?:(?:browser|chrome|edge) )?window`.exec(t))) return tabOf(m[1], { act: 'tabjoin' });
+  if ((m = exactly`(?:merge|combine|join) (?:the|my|these|both)? ?(?:two |both )?(?:(?:browser|chrome|edge) )?windows(?: (?:in)?to one| together)?`.exec(t))) return { act: 'merge' };
   // next to each other
-  if ((m = re(`(?:${PUT} |open |view |show )?(.+? ${TAB}) (?:and (.+? ${TAB}) ${BESIDE}|${BESIDE} (.+? ${TAB}))${MARKS}?`).exec(t))) {
+  if ((m = exactly`(?:${PUT} |open |view |show )?(.+? ${TAB}) (?:and (.+? ${TAB}) ${BESIDE}|${BESIDE} (.+? ${TAB}))${MARKS}?`.exec(t))) {
     const a = tabOf(m[1], {}), b = tabOf(m[2] || m[3], {});
     return a && b ? { act: 'tabside', a: a.name || '', b: b.name || '', ...spotFrom(m[4] || '', got) } : null;
   }
-  if (re(`(?:${PUT} |view |show )?(?:these|those|the|my|both)(?: (?:two|last two))? tabs ${BESIDE}|split (?:these|the|my) (?:two )?tabs(?: (?:up|side by side|into two windows|into a split view))?`).test(t)) return { act: 'tabside', a: '', b: null };
+  if (exactly`(?:${PUT} |view |show )?(?:these|those|the|my|both)(?: (?:two|last two))? tabs ${BESIDE}|split (?:these|the|my) (?:two )?tabs(?: (?:up|side by side|into two windows|into a split view))?`.test(t)) return { act: 'tabside', a: '', b: null };
   // many at once
-  if (re(`(?:close|shut|get rid of|kill|exit|x out of) (?:all(?: of)? |every |the |out )*(?:(?:the|my) )?(?:other|others?|rest of (?:the|my)|remaining)(?: open)? tabs?(?: (?:in this window|here|except (?:for )?this(?: one)?|but this(?: one)?))?`).test(t)
-    || re(`(?:close|shut|get rid of|kill) (?:all(?: of)? |every(?:thing| single)? ?)(?:the |my |other )*tabs? ?(?:here )?(?:except|but|apart from|other than|besides)(?: for)? (?:this|that|the one i(?:'m| am) on|the current)(?: one| tab)?`).test(t)
+  if (exactly`(?:close|shut|get rid of|kill|exit|x out of) (?:all(?: of)? |every |the |out )*(?:(?:the|my) )?(?:other|others?|rest of (?:the|my)|remaining)(?: open)? tabs?(?: (?:in this window|here|except (?:for )?this(?: one)?|but this(?: one)?))?`.test(t)
+    || exactly`(?:close|shut|get rid of|kill) (?:all(?: of)? |every(?:thing| single)? ?)(?:the |my |other )*tabs? ?(?:here )?(?:except|but|apart from|other than|besides)(?: for)? (?:this|that|the one i(?:'m| am) on|the current)(?: one| tab)?`.test(t)
     || re('(?:close|shut) (?:all |everything |every tab )(?:but|except(?: for)?) this (?:one |tab)?').test(t) || re('(?:only |just )keep (?:only |just )?this tab(?: open)?|keep (?:only|just) this tab(?: open)?').test(t)) return { act: 'tabs', how: 'others' };
-  if (re(`(?:close|remove|get rid of|clean up|clear(?: out)?|delete|kill) (?:all |any |of |the |my |out )*(?:duplicate|duplicated|double|doubled|repeated|identical|extra copies of|dupe)s?(?: of)?(?: my| the)?(?: browser| open)? tabs?(?: (?:that are )?(?:open )?(?:in .+)?)?`).test(t) || re('(?:close|get rid of) (?:all |any |the )*tabs? (?:that (?:i have|are) )?(?:open )?(?:twice|double)|(?:de-?dupe|deduplicate) (?:my |the )?tabs').test(t)) return { act: 'tabs', how: 'duplicates' };
-  if ((m = re(`(pin|unpin|mute|unmute|silence) (.+? )?${TAB}|(pin|unpin|mute|unmute|silence) ${THIS_TAB}`).exec(t))) {
+  if (exactly`(?:close|remove|get rid of|clean up|clear(?: out)?|delete|kill) (?:all |any |of |the |my |out )*(?:duplicate|duplicated|double|doubled|repeated|identical|extra copies of|dupe)s?(?: of)?(?: my| the)?(?: browser| open)? tabs?(?: (?:that are )?(?:open )?(?:in .+)?)?`.test(t) || re('(?:close|get rid of) (?:all |any |the )*tabs? (?:that (?:i have|are) )?(?:open )?(?:twice|double)|(?:de-?dupe|deduplicate) (?:my |the )?tabs').test(t)) return { act: 'tabs', how: 'duplicates' };
+  if ((m = exactly`(pin|unpin|mute|unmute|silence) (.+? )?${TAB}|(pin|unpin|mute|unmute|silence) ${THIS_TAB}`.exec(t))) {
     const how = (m[1] || m[3]).toLowerCase().replace('silence', 'mute'), a = tabOf(`${(m[2] || 'this ').trim()} tab`, { act: 'tabs', how });
     return a;
   }
   // "go to the tab about flights"
-  if ((m = re(`(?:go (?:back )?to|switch (?:back )?to|find|find me|show me|show|get me|get|bring up|pull up|take me (?:back )?to|jump to|open|where(?:'s| is)|bring me (?:back )?to|look for) (?:the|my|that|(?<!open )a) (?:\\w+ )?tabs? (?:about|with|on|for|where i(?:'m| was| am)?|that (?:says|has|shows|is about|had|was about|i had|talks about)|regarding|of|called|named|titled|containing|i (?:had|have) (?:open )?(?:about|on|for|with)) (.+)`).exec(raw))) {
+  if ((m = exactly`(?:go (?:back )?to|switch (?:back )?to|find|find me|show me|show|get me|get|bring up|pull up|take me (?:back )?to|jump to|open|where(?:'s| is)|bring me (?:back )?to|look for) (?:the|my|that|(?<!open )a) (?:\\w+ )?tabs? (?:about|with|on|for|where i(?:'m| was| am)?|that (?:says|has|shows|is about|had|was about|i had|talks about)|regarding|of|called|named|titled|containing|i (?:had|have) (?:open )?(?:about|on|for|with)) (.+)`.exec(raw))) {
     const name = about(m[1].replace(/ (?:open|on it|in it|again|up)$/i, ''));
     return name && name.length < 60 ? { act: 'tabgo', name } : null;
   }
@@ -170,13 +171,13 @@ function tabOf(said, more) {
 function asked(t, names, c) {
   let m;
   const all = `(?:my |the |your |all |these |of |each |every )*${N}`;
-  if (re(`(?:identify|number|label|point out|name|show me|show|highlight|flash) ${all}(?: (?:numbers?|names?|for me))?`).test(t) && /^(?:identify|number|label|point|highlight|flash)|numbers?$|names?$|names? for me$/i.test(t) && !re(`(?:name|show|show me|highlight) (?:my |the |this )?${N}`).test(t)) return { act: 'identify' };
+  if (re(`(?:identify|number|label|point out|name|show me|show|highlight|flash) ${all}(?: (?:numbers?|names?|for me))?`).test(t) && /^(?:identify|number|label|point|highlight|flash)|numbers?$|names?$|names? for me$/i.test(t) && !exactly`(?:name|show|show me|highlight) (?:my |the |this )?${N}`.test(t)) return { act: 'identify' };
   if (re(`(?:(?:show|tell) me )?which (?:${N}|one) is which(?: ${N})?|(?:show|tell) me (?:the )?(?:numbers?|names?) (?:of|on|for) ${all}|what(?:'s| is| are) (?:the )?(?:numbers?|names?) (?:of|on|for) ${all}|(?:put|show)(?: me)? (?:the |some )?(?:numbers?|names?) on ${all}|what (?:number|numbers) (?:is|are|does) ${all}(?: have)?|what (?:did i call|are) my ${N} (?:called|named)?`).test(t)) return { act: 'identify' };
-  if (re(`(?:which|what)(?: (?:${N}|one))? (?:am i|are we|is (?:it|this|that|bob)|is (?:my|the) ${MOUSE}|(?:do|does) (?:my|the) ${MOUSE}|are you|am i currently|is this one)(?: (?:on|at|in|using|looking at|working on|currently on|right now|currently))*|(?:which|what) ${N} is (?:this|that|active|current)(?: one)?|where(?:'s| is) (?:my|the) ${MOUSE}|where am i|what(?:'s| is) (?:this|the current) (?:${N}|one)(?: called)?|(?:do you know|can you (?:see|tell)|tell me) (?:which|what) ${N} (?:i(?:'m| am)|we(?:'re| are)|my ${MOUSE} is)(?: (?:on|at|in|using|looking at|working on))*`).test(t)
-    && new RegExp(`${N}|${MOUSE}`, 'i').test(t)) return { act: 'where' };
-  if (re(`(?:which|what)(?: (?:${N}|one))? (?:is|does|has|have|counts as) (?:my|the|your) (?:main|primary)(?: (?:${N}|one))?|what(?:'s| is) my (?:main|primary) ${N}|which ${N} (?:is|counts as|do you think is) (?:my |the )?(?:main|primary)(?: one)?`).test(t)) return { act: 'whichmain' };
+  if (exactly`(?:which|what)(?: (?:${N}|one))? (?:am i|are we|is (?:it|this|that|bob)|is (?:my|the) ${MOUSE}|(?:do|does) (?:my|the) ${MOUSE}|are you|am i currently|is this one)(?: (?:on|at|in|using|looking at|working on|currently on|right now|currently))*|(?:which|what) ${N} is (?:this|that|active|current)(?: one)?|where(?:'s| is) (?:my|the) ${MOUSE}|where am i|what(?:'s| is) (?:this|the current) (?:${N}|one)(?: called)?|(?:do you know|can you (?:see|tell)|tell me) (?:which|what) ${N} (?:i(?:'m| am)|we(?:'re| are)|my ${MOUSE} is)(?: (?:on|at|in|using|looking at|working on))*`.test(t)
+    && rxi`${N}|${MOUSE}`.test(t)) return { act: 'where' };
+  if (exactly`(?:which|what)(?: (?:${N}|one))? (?:is|does|has|have|counts as) (?:my|the|your) (?:main|primary)(?: (?:${N}|one))?|what(?:'s| is) my (?:main|primary) ${N}|which ${N} (?:is|counts as|do you think is) (?:my |the )?(?:main|primary)(?: one)?`.test(t)) return { act: 'whichmain' };
   if (re(`(?:what|which|how many)(?: \\w+)? ${N} (?:do i have|have i got|are (?:there|connected|plugged in|attached|on|hooked up)|can you see|do you see|am i (?:using|running)|i have|i've got|i got)(?: (?:here|connected|plugged in|hooked up|right now|set up))*|(?:list|tell me about|describe) ${all}(?: (?:setup|layout))?|how are my ${N} (?:arranged|set up|laid out)|what(?:'s| is) my (?:monitor|screen|display) (?:setup|layout|arrangement)|do you (?:see|know) (?:all |both )?(?:of )?my ${N}`).test(t)) return { act: 'list' };
-  if ((m = re(`(?:which|what) ${N} (?:is|has|have|did (?:you|i) (?:put|open)) (.+?)(?: (?:on|open|open on|at|in))?|(?:is|where(?:'s| is)) (.+?) on(?: which| what)? ${N}|where(?:'s| is) (?:my |the )?(.+?) window(?: at)?`).exec(t))) {
+  if ((m = exactly`(?:which|what) ${N} (?:is|has|have|did (?:you|i) (?:put|open)) (.+?)(?: (?:on|open|open on|at|in))?|(?:is|where(?:'s| is)) (.+?) on(?: which| what)? ${N}|where(?:'s| is) (?:my |the )?(.+?) window(?: at)?`.exec(t))) {
     const w = thing(m[1] || m[2] || m[3], { ...c, opening: null });
     return w && !w.other ? { act: 'whereis', what: w } : null;
   }
@@ -184,7 +185,7 @@ function asked(t, names, c) {
   // names, and the main one
   const ref = '((?:the|my|this|that|monitor|screen|display|where)\\b.*?|it|this|here)';
   const main = `(?:my |the |a |your )?(?:main|primary)(?: ${ONE})?`;
-  if ((m = re(`(?:make|set|use|treat|have|mark|let|pick|choose|consider) ${ref} (?:(?:up |be )?(?:as |to be |be |to )?)?${main}`).exec(t)) || (m = re(`(?:my|the) (?:main|primary)(?: ${ONE})? (?:is|should be|would be|has to be|needs to be|is actually|is now|will be|was meant to be|is really) (.+)`).exec(t)) || (m = re(`${ref} (?:is|should be|is actually|is now|will be|is really) (?:my|the) (?:main|primary)(?: ${ONE})?`).exec(t))) {
+  if ((m = re(`(?:make|set|use|treat|have|mark|let|pick|choose|consider) ${ref} (?:(?:up |be )?(?:as |to be |be |to )?)?${main}`).exec(t)) || (m = exactly`(?:my|the) (?:main|primary)(?: ${ONE})? (?:is|should be|would be|has to be|needs to be|is actually|is now|will be|was meant to be|is really) (.+)`.exec(t)) || (m = re(`${ref} (?:is|should be|is actually|is now|will be|is really) (?:my|the) (?:main|primary)(?: ${ONE})?`).exec(t))) {
     const r = refOf(m[1], names);
     return r && r.by !== 'main' && !/^(?:it|that)$/i.test(m[1]) ? { act: 'setmain', to: r } : null;
   }
@@ -193,13 +194,13 @@ function asked(t, names, c) {
     const words = t.replace(re('x'), '').split(' '), from = /^(?:call|name|label|rename)$/i.test(words[0]) ? 1 : 0;
     for (let i = words.length - 1; i > from; i--) {
       const r = refOf(words.slice(from, i).join(' ').replace(/ (?:is|should be|will be|shall be)$/i, ''), names, true);
-      const name = words.slice(i).join(' ').replace(/^(?:(?:to|as|is|called|named|my|the|a|be|should|will) )+/i, '').replace(new RegExp(` ${ONE}$`, 'i'), '').replace(/^["“']|["”']$/g, '').trim();
+      const name = words.slice(i).join(' ').replace(/^(?:(?:to|as|is|called|named|my|the|a|be|should|will) )+/i, '').replace(rxi` ${ONE}$`, '').replace(/^["“']|["”']$/g, '').trim();
       if (r && r.by !== 'name' && name && name.split(' ').length <= 3 && name.length < 25 && !RESERVED.has(name.toLowerCase()) && !from === /\b(?:is|be) (?:called|named|my)\b|\bknown as\b/i.test(t) && !/\b(?:not|too|so|very|broken|flickering|off|on|dirty|dead|bad|wrong|wide|favou?rite|new|old|best|worst|problem)\b/i.test(name)) return { act: 'name', to: r, name };
     }
   }
   // "This is my gaming monitor"
-  if ((m = re(`(?:this|this one|here|this one here) is (?:my|called(?: the| my)?) (.+?) ${ONE}`).exec(t)) && m[1].split(' ').length < 3 && !RESERVED.has(m[1].toLowerCase()) && !/\b(?:favou?rite|new|old|best|worst|broken|only|wrong|cheap|good|bad|nice|friend'?s?|work'?s|\w+est)\b/i.test(m[1])) return { act: 'name', to: { by: 'cursor' }, name: m[1] };
-  if ((m = re(`(?:forget|remove|delete|clear|undo) (?:the )?(?:name|names) (?:of|for|from) (.+)`).exec(t))) {
+  if ((m = exactly`(?:this|this one|here|this one here) is (?:my|called(?: the| my)?) (.+?) ${ONE}`.exec(t)) && m[1].split(' ').length < 3 && !RESERVED.has(m[1].toLowerCase()) && !/\b(?:favou?rite|new|old|best|worst|broken|only|wrong|cheap|good|bad|nice|friend'?s?|work'?s|\w+est)\b/i.test(m[1])) return { act: 'name', to: { by: 'cursor' }, name: m[1] };
+  if ((m = exactly`(?:forget|remove|delete|clear|undo) (?:the )?(?:name|names) (?:of|for|from) (.+)`.exec(t))) {
     if (re(all).test(m[1])) return { act: 'unname' };
     const r = refOf(m[1], names);
     return r ? { act: 'name', to: r, name: '' } : null;
@@ -226,7 +227,7 @@ function understand(text, c = {}) {
 
   // back again
   let back = null;
-  if (c.undoable && !/\btabs?\b|\ball\b/i.test(t) && (c.moved || !/^(?:undo|revert|reverse|take|change|switch|bring|get)\b/i.test(t) || /window|split/i.test(t)) && (back = re(`(?:put|move|bring|get|take|send|throw) (?:it|them|that|this|everything|(?:the|my|this|that|those|these) (?:${WIN}s?)|(.{2,18})) back(?: (?:to )?(?:where (?:it|they|that) (?:was|were|came from)|how (?:it|they|that) (?:was|were)|the way (?:it|they|that) (?:was|were)|like (?:it|that) was|(?:in |to )?(?:its|their|the) (?:old |original |previous )?(?:place|places|spot|position)s?|as (?:it|they) (?:was|were)|before))?(?: before)?|(?:undo|revert|reverse) (?:it|that|this|the (?:move|split|split screen|split view|swap|last move))|go back to how it was|(?:change|switch) it back(?: to how it was)?|(?:un-?split|undo the split|exit split (?:screen|view)|stop the split ?(?:screen|view))(?: (?:the|my) screen)?`).exec(t))) {
+  if (c.undoable && !/\btabs?\b|\ball\b/i.test(t) && (c.moved || !/^(?:undo|revert|reverse|take|change|switch|bring|get)\b/i.test(t) || /window|split/i.test(t)) && (back = exactly`(?:put|move|bring|get|take|send|throw) (?:it|them|that|this|everything|(?:the|my|this|that|those|these) (?:${WIN}s?)|(.{2,18})) back(?: (?:to )?(?:where (?:it|they|that) (?:was|were|came from)|how (?:it|they|that) (?:was|were)|the way (?:it|they|that) (?:was|were)|like (?:it|that) was|(?:in |to )?(?:its|their|the) (?:old |original |previous )?(?:place|places|spot|position)s?|as (?:it|they) (?:was|were)|before))?(?: before)?|(?:undo|revert|reverse) (?:it|that|this|the (?:move|split|split screen|split view|swap|last move))|go back to how it was|(?:change|switch) it back(?: to how it was)?|(?:un-?split|undo the split|exit split (?:screen|view)|stop the split ?(?:screen|view))(?: (?:the|my) screen)?`.exec(t))) {
     const name = back[1];
     if (!name || re('it|them|that|this|everything').test(name) || thing(name, { ...c, opening: null })?.id) return { act: 'undo' };
   }
@@ -239,13 +240,13 @@ function understand(text, c = {}) {
   const got = takeOut(t, names);
   if (last) got.monitors[got.monitors.length - 1] = last;
   // "On my main monitor, open YouTube"
-  let body = got.text.replace(new RegExp(`^${MARKS}\\s*,?\\s+(?:then |please )?(.+)$`), (_, marks, rest) => `${rest} ${marks.trim()}`).replace(/\s+/g, ' ').trim();
+  let body = got.text.replace(rx`^${MARKS}\\s*,?\\s+(?:then |please )?(.+)$`, (_, marks, rest) => `${rest} ${marks.trim()}`).replace(/\s+/g, ' ').trim();
   const raw = body.replace(/ ?\{[sm]\d\}/g, '');
 
   if (new RegExp(`\\b(?:${TAB}s?)\\b`, 'i').test(body)) {
     const found = tabs(body, got, t);
     // "To the left" moves a tab along its strip, and "the last one" is another tab.
-    if (found?.act === 'tabout' && ((found.to && found.to.by !== 'cursor' && !new RegExp(`\\b${N}\\b`, 'i').test(t)) || (found.spot && !found.to && !/\b(?:window|half|screen|side|corner|third)\b/i.test(t)))) return null;
+    if (found?.act === 'tabout' && ((found.to && found.to.by !== 'cursor' && !rxi`\\b${N}\\b`.test(t)) || (found.spot && !found.to && !/\b(?:window|half|screen|side|corner|third)\b/i.test(t)))) return null;
     if (found) return found;
   }
   if (HOW.test(raw)) return null;
@@ -254,8 +255,8 @@ function understand(text, c = {}) {
   let m;
 
   // split views
-  if ((m = re(`(?:(?:make|do|give me|create|set up|show me|show|start|open|go (?:in)?to|put (?:it|this|them|everything) in|i want|enter|use|turn on|get|get me|let me have) )?(?:a |the |my |me a )?${SPLIT}(?: (?:it|this|them|(?:the|my) (?:screen|windows?|monitor)))?${MARKS}?`).exec(body)) || (m = re(`split (?:the |my |up )*(?:screen|monitor|display|windows?|view)(?: (?:in|into) (?:two|half|halves|2))?(?: in half)?${MARKS}?`).exec(body))
-    || (m = re(`(?:${PUT} |make |open |have |view |show me )?(?:(?:these|those|them|both|my|the)(?: (?:two|2|both|open|last two|current))*(?: (?:windows|apps|programs|things|ones))?|both(?: of (?:them|these|those))?|my windows|everything) (?:${BESIDE}|(?:in|into) (?:halves|two halves))${MARKS}?`).exec(body))) return { act: 'split', things: [], ...at(m[1]) };
+  if ((m = exactly`(?:(?:make|do|give me|create|set up|show me|show|start|open|go (?:in)?to|put (?:it|this|them|everything) in|i want|enter|use|turn on|get|get me|let me have) )?(?:a |the |my |me a )?${SPLIT}(?: (?:it|this|them|(?:the|my) (?:screen|windows?|monitor)))?${MARKS}?`.exec(body)) || (m = exactly`split (?:the |my |up )*(?:screen|monitor|display|windows?|view)(?: (?:in|into) (?:two|half|halves|2))?(?: in half)?${MARKS}?`.exec(body))
+    || (m = exactly`(?:${PUT} |make |open |have |view |show me )?(?:(?:these|those|them|both|my|the)(?: (?:two|2|both|open|last two|current))*(?: (?:windows|apps|programs|things|ones))?|both(?: of (?:them|these|those))?|my windows|everything) (?:${BESIDE}|(?:in|into) (?:halves|two halves))${MARKS}?`.exec(body))) return { act: 'split', things: [], ...at(m[1]) };
   const splits = [
     `split (?:the |my |up )*(?:screen|monitor|display|view)(?: up)?(?: ${MARKS.replace('((', '(?:(')})? (?:between|with|for|into|among|across|to show|using) (.+?)${MARKS}?`,
     `(?:(?:make|do|give me|create|set up|show me|show|start|open|i want|get|get me|let me have) )?(?:a |me a )?${SPLIT} (?:between|with|of|for|using|showing) (.+?)${MARKS}?`,
@@ -270,23 +271,23 @@ function understand(text, c = {}) {
     if (list?.length === 1 && re(splits[1]).test(body)) return { act: 'split', things: list, ...spotFrom(body, got) };
   }
   // "Open Notepad next to Chrome": what is there already stays on the left.
-  if ((m = re(`(?:(?:${PUT}|${OPEN}|have) )(.+?) (?:side by side with|next to|beside|alongside|(?:to|on) the (left|right) (?:side )?of|(left|right) of) (.+?)${MARKS}?`).exec(body)) && !/^(?:each other|one another)$/i.test(m[4])) {
-    const opens = new RegExp(`^${OPEN} `, 'i').test(body);
+  if ((m = exactly`(?:(?:${PUT}|${OPEN}|have) )(.+?) (?:side by side with|next to|beside|alongside|(?:to|on) the (left|right) (?:side )?of|(left|right) of) (.+?)${MARKS}?`.exec(body)) && !/^(?:each other|one another)$/i.test(m[4])) {
+    const opens = rxi`^${OPEN} `.test(body);
     const a = thing(m[1], c) || (opens && thing(m[1], c, { open: `open ${m[1]}` })), b = thing(m[4], c);
     if (a && b && (a.id || a.name) !== (b.id || b.name)) return { act: 'split', things: /left/i.test(m[2] || m[3] || '') ? [a, b] : [b, a], ...at(m[5]) };
   }
 
   // changing places
-  if ((m = re(`(?:swap|switch|exchange|trade|flip|change)(?: around| round)? (?:(?:them|these|those|both|the two|these two|those two|the two of them|the|my)(?: (?:two|2|both))?(?: (?:windows|apps|programs|ones|sides|halves|places))?|sides|places)(?: (?:around|round|over|places|sides))?`).exec(body)) && !/^(?:switch|change|flip)(?: the| my)? (?:windows|apps|programs|ones|sides|places|the|my|both)?$/i.test(body) && !/^(?:swap|switch|exchange|trade|flip|change) (?:the|my) (?:apps|programs|windows)$/i.test(body)) return { act: 'swap', things: [] };
-  if (re(`(?:swap|switch|exchange|trade|flip) (?:(?:the |my |all |everything |windows |what's |between |on )*(?:two |both |2 )?${N}|(?:the|my|all the) (?:windows|stuff|everything|things) (?:on|between|of) (?:the |my |both |two |these )*${N}|everything between (?:the |my |both |two )*${N})(?: (?:around|round|over|with each other|contents))?`).test(got.monitors.length ? '' : raw) || re(`(?:swap|switch|exchange) (?:the |my |all |windows |stuff |everything )*(?:around|round)?(?:\\s*\\{m\\d\\})(?: around| round)?`).test(body) && new RegExp(`two ${N}|both ${N}`, 'i').test(t)) return { act: 'swapscreens' };
-  if ((m = re(`(?:swap|switch|exchange|trade)(?: around)? (.+?) (?:and|with|for) (.+?)(?: (?:around|round|places|over|sides))?`).exec(body))) {
+  if ((m = exactly`(?:swap|switch|exchange|trade|flip|change)(?: around| round)? (?:(?:them|these|those|both|the two|these two|those two|the two of them|the|my)(?: (?:two|2|both))?(?: (?:windows|apps|programs|ones|sides|halves|places))?|sides|places)(?: (?:around|round|over|places|sides))?`.exec(body)) && !/^(?:switch|change|flip)(?: the| my)? (?:windows|apps|programs|ones|sides|places|the|my|both)?$/i.test(body) && !/^(?:swap|switch|exchange|trade|flip|change) (?:the|my) (?:apps|programs|windows)$/i.test(body)) return { act: 'swap', things: [] };
+  if (exactly`(?:swap|switch|exchange|trade|flip) (?:(?:the |my |all |everything |windows |what's |between |on )*(?:two |both |2 )?${N}|(?:the|my|all the) (?:windows|stuff|everything|things) (?:on|between|of) (?:the |my |both |two |these )*${N}|everything between (?:the |my |both |two )*${N})(?: (?:around|round|over|with each other|contents))?`.test(got.monitors.length ? '' : raw) || exactly`(?:swap|switch|exchange) (?:the |my |all |windows |stuff |everything )*(?:around|round)?(?:\\s*\\{m\\d\\})(?: around| round)?`.test(body) && rxi`two ${N}|both ${N}`.test(t)) return { act: 'swapscreens' };
+  if ((m = exactly`(?:swap|switch|exchange|trade)(?: around)? (.+?) (?:and|with|for) (.+?)(?: (?:around|round|places|over|sides))?`.exec(body))) {
     const a = thing(m[1], { ...c, opening: null }), b = thing(m[2], { ...c, opening: null });
     if (a && b && (a.id || 0) !== (b.id || 0) && (a.id || b.id)) return { act: 'swap', things: [a, b] };
     return null;
   }
 
   // size
-  if ((m = re(`(?:make|resize|scale|stretch|have|get) (.+?) (?:(?:a )?(?:little|bit|lot|tad|touch|little bit|tiny bit|way|much|even) )*(${ANYWAY})(?: than it is)?`).exec(body)) || (m = re(`(shrink|grow|enlarge|widen) (.+?)(?: (?:a )?(?:little|bit|lot|down|up|little bit))*`).exec(body))) {
+  if ((m = exactly`(?:make|resize|scale|stretch|have|get) (.+?) (?:(?:a )?(?:little|bit|lot|tad|touch|little bit|tiny bit|way|much|even) )*(${ANYWAY})(?: than it is)?`.exec(body)) || (m = exactly`(shrink|grow|enlarge|widen) (.+?)(?: (?:a )?(?:little|bit|lot|down|up|little bit))*`.exec(body))) {
     const swap = /^(?:shrink|grow|enlarge|widen)$/i.test(m[1]), said = swap ? m[2] : m[1], word = (swap ? m[1] : m[2]).toLowerCase();
     if (/\b(?:page|tab|thing)$/i.test(said)) return null; // that is the zoom
     // "Make it bigger" may be the writing, a widget or a picture, so without a name it has to say "window".
@@ -294,32 +295,32 @@ function understand(text, c = {}) {
     const w = thing(said, { ...c, opening: null });
     return w && !w.other ? { act: 'size', way: { enlarge: 'bigger', widen: 'wider' }[word] || wayOf(word), what: w } : null;
   }
-  if ((m = re(`cent(?:er|re) (.+?)(?: ?(\\{m\\d\\}))?`).exec(body))) {
+  if ((m = exactly`cent(?:er|re) (.+?)(?: ?(\\{m\\d\\}))?`.exec(body))) {
     const w = /\bwindow\b/i.test(m[1]) || !re(IT).test(m[1]) ? thing(m[1], { ...c, opening: null }) : null;
     return w && !w.other ? { act: 'put', things: [{ ...w, spot: 'centre', ...at(m[2]) }] } : null;
   }
-  if ((m = re(`(?:restore|un-?maximi[sz]e) ${IT}`).exec(body))) return { act: 'size', way: 'restore', what: { here: true } };
+  if ((m = exactly`(?:restore|un-?maximi[sz]e) ${IT}`.exec(body))) return { act: 'size', way: 'restore', what: { here: true } };
 
   // everything
-  if ((m = re(`(?:${PUT}|gather|collect|round up) (?:everything|all|all of (?:it|them)|all (?:of )?(?:my |the )?(?:open )?(?:windows|apps|programs|stuff)|my windows|every (?:open )?(?:window|app|program)|(?:all )?the windows)${MARKS}`).exec(body))) {
+  if ((m = exactly`(?:${PUT}|gather|collect|round up) (?:everything|all|all of (?:it|them)|all (?:of )?(?:my |the )?(?:open )?(?:windows|apps|programs|stuff)|my windows|every (?:open )?(?:window|app|program)|(?:all )?the windows)${MARKS}`.exec(body))) {
     const to = at(m[1]);
     return to.to && !to.spot ? { act: 'gather', to: to.to } : null;
   }
 
   // one or more windows to a place
   if (!got.monitors.length && !got.spots.length) return null;
-  if ((m = re(`(?:maximi[sz]e|full ?screen|blow up) (.+?)${MARKS}`).exec(body))) {
+  if ((m = exactly`(?:maximi[sz]e|full ?screen|blow up) (.+?)${MARKS}`.exec(body))) {
     const w = thing(m[1], c), where = at(m[2]);
     return w && where.to ? { act: 'put', things: [{ ...w, ...where, spot: 'max' }] } : null;
   }
-  const opens = re(`${OPEN} .+`).test(body), searches = re(`${SEARCH} .+`).test(body);
-  if (opens || searches || re(`${PUT} .+`).test(body) || (/^.+\{s\d\}.*\{s\d\}/.test(body) && !re(`(?:is|are|was|the|a) .*`).test(body))) {
+  const opens = exactly`${OPEN} .+`.test(body), searches = exactly`${SEARCH} .+`.test(body);
+  if (opens || searches || exactly`${PUT} .+`.test(body) || (/^.+\{s\d\}.*\{s\d\}/.test(body) && !exactly`(?:is|are|was|the|a) .*`.test(body))) {
     if (searches) {
-      const s = new RegExp(`^(.+?)${MARKS}$`).exec(body);
+      const s = rx`^(.+?)${MARKS}$`.exec(body);
       const step = s && got.monitors.length && c.opening?.(s[1]);
       return step ? { act: 'put', things: [{ open: step, name: step.title || step.name || 'it', ...at(s[2]) }] } : null;
     }
-    const said = opens ? body.replace(new RegExp(`^${OPEN} `, 'i'), '') : body.replace(new RegExp(`^${PUT} `, 'i'), '');
+    const said = opens ? body.replace(rxi`^${OPEN} `, '') : body.replace(rxi`^${PUT} `, '');
     const list = places(said, got, c, opens);
     if (!list || list.some((x) => !x.spot && !x.to)) return null;
     if (list.some((x) => x.other)) return null;

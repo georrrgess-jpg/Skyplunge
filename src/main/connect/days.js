@@ -1,5 +1,6 @@
 'use strict';
 // Days and hours, as people say them and as the model writes them.
+const { rx } = require('../patterns');
 const DAY = 86400e3;
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -51,7 +52,7 @@ function span(text, now = Date.now()) {
     const n = Number(m[1]) || { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 }[m[1]];
     return make(today, Math.min(62, n), `the next ${n} days`);
   }
-  m = new RegExp(`^(this |next |coming )?${WEEKDAY}(?: morning| afternoon| evening| night)?$`).exec(t);
+  m = rx`^(this |next |coming )?${WEEKDAY}(?: morning| afternoon| evening| night)?$`.exec(t);
   if (m) {
     const ahead = (DAYS.indexOf(m[2]) - today.getDay() + 7) % 7 || 7;
     // On a Monday, "next Friday" is for some this week's and for others next week's. That is not for Bob to decide.
@@ -68,7 +69,7 @@ function span(text, now = Date.now()) {
     }
     return null;
   }
-  m = new RegExp(`^(?:${MONTH} (\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH})$`).exec(t);
+  m = rx`^(?:${MONTH} (\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH})$`.exec(t);
   if (m) {
     const month = MONTHS.findIndex((x) => x.startsWith((m[1] || m[4]).slice(0, 3))), date = Number(m[2] || m[3]);
     let day = new Date(today.getFullYear(), month, date);

@@ -4,10 +4,11 @@
 // whoever writes the labels has not seen the picture.
 const { Paint } = require('./paint');
 const { drawPic } = require('./pics');
+const { later } = require('../later');
 const FIGURES = { ...require('./figures-nature'), ...require('./figures-things') };
 
 // What a title may call them. The first that fits.
-const CALLED = [
+const called = later(() => [
   ['watercycle', 'water cycle|hydrologic\\w* cycle'], ['heatpump', 'heat pumps?'], ['windturbine', 'wind (?:turbines?|mills?|power)|windmills?'], ['jetengine', 'jet engines?|turbofans?|turbojets?'], ['plantcell', 'plant cells?'], ['coffeemachine', '(?:coffee|espresso) (?:machines?|makers?)'], ['solarpanel', 'solar (?:panels?|cells?|power)|photovoltaics?'],
   ['solarsystem', 'solar system|(?:the |eight |our )planets'], ['moonphases', '(?:phases? of the moon|moon phases?|lunar phases?)'], ['eclipse', '(?:solar |lunar )?eclipses?'], ['blackhole', 'black holes?'], ['bulb', '(?:light ?)?bulbs?'], ['phone', '(?:smart|cell|mobile ?)?\\s?phones?'], ['computer', 'computers?|pcs?|motherboards?'], ['battery', 'batter(?:y|ies)'],
   ['plates', 'plate tectonics|tectonic plates?|subduction\\w*|plates? collide|plates move'], ['earth', '(?:the )?earth(?:.s)? (?:layers?|core|inside|interior|mantle)|layers? of (?:the )?earth|inside (?:the )?earth'], ['mountain', 'glaciers?|mountains?'], ['volcano', 'volcano(?:es)?|eruptions?'], ['sun', 'the sun|inside the sun|sun.s layers|stars? (?:work|burn|shine)'],
@@ -15,10 +16,10 @@ const CALLED = [
   ['flower', 'flowers?|blossoms?|rose|tulip'], ['leaf', 'lea(?:f|ves)|photosynthesis'], ['cell', '(?:animal |human |eukaryotic )?cells?'], ['tree', 'trees?'], ['plant', 'plants?'],
   ['wing', 'wings?|planes? fly|airplanes? fly|aerofoils?|airfoils?|aeroplanes? fly|lift on a wing'], ['rocket', 'rockets?'], ['engine', '(?:car |petrol |combustion |four.stroke |internal combustion )?engines?|cylinders?|four.stroke'], ['car', 'cars?'], ['bicycle', 'bicycles?|bikes?'], ['bridge', '(?:suspension )?bridges?'], ['dam', 'dams?|hydro ?(?:electric|power)\\w*'],
   ['castle', 'castles?'], ['pyramid', '(?:great |egyptian )?pyramids?(?! (?:of|scheme))'], ['guitar', 'guitars?'], ['piano', 'pianos?'], ['camera', 'cameras?|dslr'], ['fridge', 'fridges?|refrigerators?'], ['house', '(?:house|home)(?!\\s+office)'],
-].map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'iu')]);
+].map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'iu')]));
 const PLAN = /\b(?:floor ?plan|layout|room|office|kitchen|bedroom|bathroom|living room|garden|apartment|flat|garage|stage|classroom|studio|workshop|seating|desk setup)\b/i;
 
-const nameOf = (title) => CALLED.find(([, re]) => re.test(title || ''))?.[0] || null;
+const nameOf = (title) => called().find(([, re]) => re.test(title || ''))?.[0] || null;
 const isPlan = (title, spots) => PLAN.test(title || '') && spots.length > 2;
 
 /** @returns { els, w, h, wide } a thing drawn around 0 0, or null */

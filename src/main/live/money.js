@@ -2,6 +2,7 @@
 // "How much is 50 euros in dollars?" The whole table of the day is fetched, so that neither the sum
 // nor the currency leaves the PC. A table is kept until the next one comes out.
 const facts = require('../facts');
+const { rx } = require('../patterns');
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 /** When the European Central Bank has the next rates: on the next working day, by four in the afternoon there. */
@@ -61,7 +62,7 @@ const RATE = [
 /** @param country where they live, as two letters @returns the three letters of a currency, or null */
 function code(said, country) {
   const s = String(said || '').toLowerCase(), own = HERE[country];
-  if (new RegExp(`^${OURS}$`).test(s)) return own || null;
+  if (rx`^${OURS}$`.test(s)) return own || null;
   const shared = SHARED.find(([re]) => re.test(s));
   if (shared) return own && shared[1].test(CURRENCIES[own][0].toLowerCase()) ? own : shared[2];
   return CALLED.find(([, re, sign]) => sign === said || re.test(s))?.[0] || null;

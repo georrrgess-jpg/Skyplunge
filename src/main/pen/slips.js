@@ -6,6 +6,8 @@
 // change such words themselves once a space follows, and then nobody knows how many letters to
 // take back. Only words that exist, such as "form" for "from", may stand a little longer.
 
+const { later } = require('../later');
+
 const SPEEDS = { steady: 42, natural: 62, quick: 95 }; // words a minute
 const EVERY = { natural: 15, few: 55, none: 0 }; // about so many words to a slip
 const QUICKEST = 24;
@@ -49,7 +51,7 @@ function wrongly(word, random) {
   return right < typed.length ? { typed, right } : null;
 }
 
-const letters = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const letters = later(() => new Intl.Segmenter('en', { granularity: 'grapheme' }));
 
 /**
  * @param o { slips: 'natural' | 'few' | 'none', speed: words a minute, random }
@@ -91,7 +93,7 @@ function plan(text, { slips = 'natural', speed = SPEEDS.natural, random = Math.r
     ease = KNOWN.has(bare) ? 0.78 : bare.length > 9 ? 1.14 : 1;
     // A breath: after a sentence, after a comma, and now and then before a long word.
     let breath = i === 0 ? 0 : paragraph ? 5 + random() * 7 : ended ? 2.5 + random() * 5 : clause ? 0.6 + random() * 1.6 : w.length > 7 && random() < 0.16 ? 1.5 + random() * 3 : random() < 0.02 ? 3 + random() * 4 : 0;
-    const start = (s) => [...letters.segment(s)].forEach(({ segment }) => {
+    const start = (s) => [...letters().segment(s)].forEach(({ segment }) => {
       put(segment, breath);
       breath = 0;
     });

@@ -4,6 +4,7 @@
 const { clean } = require('../local');
 const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/when');
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
+const { rx, rxi } = require('../patterns');
 
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
 const BARE_MS = 45000; // ...and "make it blue", which could be about a document, only for this long
@@ -44,10 +45,10 @@ function things(said) {
 /** Cuts a wish for its look off the end or the front: "... in blue", "a blue ..." @returns { rest, look } */
 function lookIn(text) {
   let rest = text, look = {};
-  const end = new RegExp(`,? (?:(?:and )?(?:in|with|using|make it|that is|that's)) ((?:an? |the |my )?(?:(?:${COLOUR}|${FONT}|large|big|small|dark|light|see[- ]?through|transparent)\\b[^,]{0,40}?)(?:(?: and (?:in |with )?|,? (?:in|with|using) )(?:an? |the )?(?:${COLOUR}|${FONT}|large|big|small|dark|light)\\b[^,]{0,30})?)$`, 'i').exec(rest);
+  const end = rxi`,? (?:(?:and )?(?:in|with|using|make it|that is|that's)) ((?:an? |the |my )?(?:(?:${COLOUR}|${FONT}|large|big|small|dark|light|see[- ]?through|transparent)\\b[^,]{0,40}?)(?:(?: and (?:in |with )?|,? (?:in|with|using) )(?:an? |the )?(?:${COLOUR}|${FONT}|large|big|small|dark|light)\\b[^,]{0,30})?)$`.exec(rest);
   const got = end && readLook(end[1]);
   if (got) [rest, look] = [rest.slice(0, end.index).trim(), got];
-  const front = new RegExp(`^(${MAKE}(?: me)?(?: up)? (?:an? |the |my |another )?(?:new )?)(${COLOUR}|big|large|small|dark|light|see[- ]?through) (?=\\w)`, 'i').exec(rest);
+  const front = rxi`^(${MAKE}(?: me)?(?: up)? (?:an? |the |my |another )?(?:new )?)(${COLOUR}|big|large|small|dark|light|see[- ]?through) (?=\\w)`.exec(rest);
   const c = front && readLook(front[2]);
   if (c) [rest, look] = [front[1] + rest.slice(front[0].length), { ...look, ...c }];
   // "... list in blue called Trip", "... note with a handwritten font that says ..."
@@ -77,7 +78,7 @@ const kindIn = (s) => KIND_WORDS.find(([, re]) => re.test(s))?.[0] || '';
 function refer(said, c, { put = false, kinds = null } = {}) {
   const r = strip(said.toLowerCase());
   const pool = (put ? c.items : c.shown).filter((w) => !kinds || kinds.includes(w.kind));
-  if (new RegExp(`^(?:(?:all|every|each)(?: of)? ?(?:(?:my|the|your|those|these) ?)?(?:(?:open )?${WIDGET})?|everything on (?:my|the) screen|(?:my|the|your|these|those) (?:widgets|cards))$`).test(r)) return pool.length ? pool.map((w) => w.id) : null;
+  if (rx`^(?:(?:all|every|each)(?: of)? ?(?:(?:my|the|your|those|these) ?)?(?:(?:open )?${WIDGET})?|everything on (?:my|the) screen|(?:my|the|your|these|those) (?:widgets|cards))$`.test(r)) return pool.length ? pool.map((w) => w.id) : null;
   const last = c.recent && c.now - c.recent.at < FRESH_MS && pool.find((w) => w.id === c.recent.id);
   if (/^(?:it|that|this|that one|this one|(?:the|that|this) (?:widget|card))$/.test(r)) return last ? [last.id] : /widget|card/.test(r) && pool.length === 1 ? [pool[0].id] : null;
   const called = pool.filter((w) => w.title.toLowerCase() === r.replace(/^(?:the|my|our|that|this) /, ''));
@@ -303,7 +304,7 @@ function counting(text, c) {
   m = new RegExp(`^(?:i (?:just )?(?:drank|had|finished)|log|add) (${N}) (?:more )?(?:glass(?:es)?|cups?|bottles?)(?: of water)?$`, 'i').exec(text);
   const water = rows.find((w) => w.key === 'water' || /water/i.test(w.title));
   if (m && water) return { act: 'count', id: water.id, row: 0, by: amount(m[1]), care: care.now };
-  m = new RegExp(`^${MAKE}(?: me)?(?: an?| another| the)? (?:new )?(?:(.{2,30}?) )?(?:counter|tally(?: counter)?)(?: (?:for|called|named|of|to count) (?:my |the )?(.{2,40}))?$`, 'i').exec(cutHere(text).rest) || /^count (?:my|the) (.{2,30})(?: for me| with me)?$/i.exec(text);
+  m = rxi`^${MAKE}(?: me)?(?: an?| another| the)? (?:new )?(?:(.{2,30}?) )?(?:counter|tally(?: counter)?)(?: (?:for|called|named|of|to count) (?:my |the )?(.{2,40}))?$`.exec(cutHere(text).rest) || /^count (?:my|the) (.{2,30})(?: for me| with me)?$/i.exec(text);
   if (m && !ELSEWHERE.test(text) && !/\b(?:words?|characters?|rows?|cells?|files?|pages?|step|word|letters?|calories|money)\b/i.test(m[1] || m[2] || '')) return { act: 'counter', title: cap(strip(m[2] || m[1] || 'Counter')), rows: [''] };
   if (!rows.length) return null;
   const last = (c.recent && rows.find((w) => w.id === c.recent.id && c.now - c.recent.at < 30 * 60e3)) || (rows.length === 1 && rows[0].data.rows.length === 1 && rows[0].key !== 'water' ? rows[0] : null);
@@ -349,7 +350,7 @@ function sticky(text, c) {
 function picks(text) {
   let m;
   if (/^(?:flip|toss|throw) (?:me )?a coin(?: for me)?$|^(?:heads or tails|coin (?:flip|toss))$/i.test(text)) return { act: 'pick', mode: 'coin', care: care.now };
-  m = new RegExp(`^(?:roll|throw) (?:me )?(?:(${NUMBER}|an?|the|some|a couple of|a pair of) )?(?:die|dice|dices)(?: for me)?$`, 'i').exec(text);
+  m = rxi`^(?:roll|throw) (?:me )?(?:(${NUMBER}|an?|the|some|a couple of|a pair of) )?(?:die|dice|dices)(?: for me)?$`.exec(text);
   if (m) return { act: 'pick', mode: 'dice', n: /pair|couple/i.test(m[1] || '') ? 2 : /^(?:the|some)$/i.test(m[1] || 'the') ? 1 : Math.min(6, Math.max(1, amount(m[1]))), care: care.soon };
   m = /^(?:roll|throw) (?:an? )?(\d)? ?d ?(\d{1,3})$/i.exec(text);
   if (m) return { act: 'pick', mode: 'dice', n: Math.min(6, Number(m[1] || 1)), sides: Math.max(2, Math.min(100, Number(m[2]))), care: care.soon };
@@ -365,7 +366,7 @@ function picks(text) {
 }
 
 function clocks(text, c) {
-  const m = new RegExp(`^(?:${MAKE}|show|put)(?: me)?(?: up)?(?: an?| the| another)? (?:world |digital |big |small |live )?clocks?(?: (?:widget|card))?(?: (?:for|of|in|with|showing) (.+?))?(?: (?:on|to) (?:the|my) screen)?$`, 'i').exec(text) || /^(?:show|put|keep|pin)(?: me)?(?: up)? the time (?:in|for) (.+?) (?:up )?on (?:the|my) (?:screen|desktop)$/i.exec(text)
+  const m = rxi`^(?:${MAKE}|show|put)(?: me)?(?: up)?(?: an?| the| another)? (?:world |digital |big |small |live )?clocks?(?: (?:widget|card))?(?: (?:for|of|in|with|showing) (.+?))?(?: (?:on|to) (?:the|my) screen)?$`.exec(text) || /^(?:show|put|keep|pin)(?: me)?(?: up)? the time (?:in|for) (.+?) (?:up )?on (?:the|my) (?:screen|desktop)$/i.exec(text)
     || /^(?:show|put|keep|pin)(?: me)?(?: up)? the times? in (.+(?:,| and ).+)$/i.exec(text); // for one city a sentence is enough
   if (!m || /\b(?:app|settings)\b/i.test(text)) return null;
   if (!m[1]) return { act: 'clock', zones: [{ name: '', zone: '' }] };
@@ -374,7 +375,7 @@ function clocks(text, c) {
 }
 
 function habits(text, c) {
-  let m = new RegExp(`^(?:${MAKE}|track)(?: me)?(?: an?| my| the| another)? (?:new |daily |weekly )?habits?(?: ?-?(?:tracker|tracking|list|chart|widget|card))?(?:,? (?:with|for|of|to track|tracking|like|:) (.+))?$`, 'i').exec(cutHere(text).rest) || /^track (?:my|these) (?:daily )?habits?[:,]? ?(.*)$/i.exec(text);
+  let m = rxi`^(?:${MAKE}|track)(?: me)?(?: an?| my| the| another)? (?:new |daily |weekly )?habits?(?: ?-?(?:tracker|tracking|list|chart|widget|card))?(?:,? (?:with|for|of|to track|tracking|like|:) (.+))?$`.exec(cutHere(text).rest) || /^track (?:my|these) (?:daily )?habits?[:,]? ?(.*)$/i.exec(text);
   if (m && !ELSEWHERE.test(text)) return { act: 'habits', rows: m[1] ? things(m[1]) : [] };
   const w = c.items.find((x) => x.kind === 'habits' && x.open);
   if (!w) return null;
@@ -439,7 +440,7 @@ function list(text, c) {
       if (/^to-?do|^task|^to do|^reminder/i.test(name.trim())) return null;
       return { act: 'put', id: ids[0], texts: things(said) };
     }
-    if (ids || !what || !new RegExp(`^(?:${NAMED})$`, 'i').test(what)) return null;
+    if (ids || !what || !rxi`^(?:${NAMED})$`.test(what)) return null;
     return { act: 'list', title: `${cap(what)} list`, texts: things(said) };
   }
   // "To the agenda", "to the action items": a list that is called just that
@@ -464,7 +465,7 @@ function list(text, c) {
   // --- a new one ---
   const kind = `((?:(?!(?:an?|the|my|of|for|to(?!-))\\b)[\\w'-]+ ){0,3}?)(check ?-?list|list)`;
   m = new RegExp(`^(?:${MAKE}|write|put)(?: me| us)?(?: up| together| down)?(?: an?| my| the| another| our)? (?:new |quick |simple |empty |blank |little |daily )*${kind}(?: (?:widget|card))?(?:,? (.+))?$`, 'i').exec(rest);
-  const known = m && new RegExp(`^(?:my )?(?:${NAMED})$`, 'i').test(strip(m[1]));
+  const known = m && rxi`^(?:my )?(?:${NAMED})$`.test(strip(m[1]));
   if (!m || ELSEWHERE.test(rest) || (c.running && !known && !/check|\blist on\b/i.test(text) && !here)) return null;
   let [, name, noun, tail = ''] = m;
   name = strip(name);

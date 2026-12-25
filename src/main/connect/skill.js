@@ -8,6 +8,7 @@ const { nameOf, cut } = require('./mail');
 const agenda = require('./agenda');
 const needs = require('./needs');
 const { brief, count: number } = require('./brief');
+const { rx } = require('../patterns');
 
 const FOLLOW_MS = 3 * 60e3; // how long "read it" is about the mails he has just told them of
 const ALOUD = 900; // letters read out at a time
@@ -155,7 +156,7 @@ class Skill {
       for (const r of ON) {
         const m = r.exec(t);
         // "What's on" alone, or "what do I have", is about anything at all.
-        if (!m || (!m[1] && !new RegExp(`${AGENDA}|my day|my week|${MEETING}`).test(t))) continue;
+        if (!m || (!m[1] && !rx`${AGENDA}|my day|my week|${MEETING}`.test(t))) continue;
         const day = readTime(m[1] || (/\bmy week\b/.test(t) ? 'this week' : ''), this.now());
         if (day && day.at === null) return () => this.day('on', day);
       }

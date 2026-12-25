@@ -3,6 +3,7 @@
 // picture, and the shape of things in it. The words of an explanation choose the world, so
 // that a volcano and a heartbeat do not look alike; a seed from its title varies the rest.
 const { Paint, oval } = require('./paint');
+const { later } = require('../later');
 const { mix, contrast } = require('./theme');
 const { widthOf } = require('./text');
 
@@ -28,7 +29,7 @@ const ALIAS = {
   universe: 'space', astronomy: 'space', ocean: 'sea', water: 'sea', medicine: 'body', health: 'body', weather: 'earth', geology: 'earth', geography: 'earth', biology: 'nature', life: 'nature', plants: 'nature', cooking: 'food', kitchen: 'food', arts: 'music', art: 'music', games: 'sport', politics: 'law', society: 'law', government: 'law', ancient: 'history', war: 'history', business: 'money', finance: 'money', economy: 'money',
   technology: 'tech', computing: 'tech', computer: 'tech', engineering: 'machines', machine: 'machines', mechanics: 'machines', chemistry: 'science', physics: 'science', math: 'maths', plain: 'neutral', none: 'neutral', simple: 'neutral',
 };
-const RULES = Object.entries(TOPIC).map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'giu')]);
+const rules = later(() => Object.entries(TOPIC).map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'giu')]));
 
 /** @returns the name of a world that was asked for in a word, or null */
 const worldFor = (word) => {
@@ -40,7 +41,7 @@ const worldFor = (word) => {
 function worldOf(title, more = '', least = 3) {
   let best = 'neutral', most = 0;
   const hits = (s, re) => new Set((String(s).match(re) || []).map((m) => m.toLowerCase())).size;
-  for (const [name, re] of RULES) {
+  for (const [name, re] of rules()) {
     const n = hits(title, re) * 3 + Math.min(5, hits(more, re));
     if (n > most) (most = n), (best = name);
   }

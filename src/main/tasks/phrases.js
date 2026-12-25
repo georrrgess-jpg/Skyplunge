@@ -5,6 +5,7 @@ const { clean } = require('../local');
 const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, repeats, cap, MINUTE } = require('./when');
 const { forBob, canDo, atHome, isVerb, commanding, titleOf } = require('./words');
 const { kindOf } = require('./list');
+const { rx, rxi } = require('../patterns');
 
 const FRESH_MS = 120000; // for this long "it" may be the task they just talked about
 const NOUN = '(?:tasks?|to-?dos?|to dos?|reminders?|timers?|alarms?)';
@@ -188,9 +189,9 @@ function create(text, c) {
     const t = pull(title, times(c, { ends: 'back' }));
     if (t.found) [title, spec] = [t.rest, both(spec, t.spec)];
   }
-  content = got.rest.replace(/^(?:to|that|which) /i, '').replace(new RegExp(`^${ONLY_RUNS},? (?:and|to) (?=\\w)`, 'i'), '');
+  content = got.rest.replace(/^(?:to|that|which) /i, '').replace(rxi`^${ONLY_RUNS},? (?:and|to) (?=\\w)`, '');
   // "A task that runs every hour" says when, and not what.
-  if (does && new RegExp(`^${ONLY_RUNS}$`, 'i').test(content)) return { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun, care: care.certain };
+  if (does && rxi`^${ONLY_RUNS}$`.test(content)) return { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun, care: care.certain };
   const job = does ? isVerb(content) : !plain && forBob(content);
   if (does && !job && noun === 'task' && !isVerb(content)) return null;
   // "Remind me at 5 and open Chrome" are two wishes.
@@ -331,7 +332,7 @@ function errand(text, c) {
 function addTo(text, c) {
   const time = pull(text, times(c, { ends: 'back', loose: true }));
   const t = time.found ? time.rest : text;
-  const m = new RegExp(`^(?:add|put|stick|write|jot|note|save|throw|pop)(?: down)?,? ?(.+?),? (?:to|on|onto|in|into) ${MYLIST}$`, 'i').exec(t) || new RegExp(`^(?:add|put) (?:to|on) ${MYLIST}[:,]? (.+)$`, 'i').exec(t);
+  const m = rxi`^(?:add|put|stick|write|jot|note|save|throw|pop)(?: down)?,? ?(.+?),? (?:to|on|onto|in|into) ${MYLIST}$`.exec(t) || rxi`^(?:add|put) (?:to|on) ${MYLIST}[:,]? (.+)$`.exec(t);
   if (!m || TRACKER.test(text)) return null;
   let thing = m[1].replace(/^(?:that i (?:need|have) to|a (?:task|to-?do|reminder)(?: to)?|to|down) /i, '');
   if (/^(?:an? |the |another )?(?:new |empty |blank )?(?:column|row|tab|section|table|header|heading|checkbox|bullet|line|link|picture|image|title|cell|space|filter|label)\b/i.test(thing)) return null;
@@ -444,7 +445,7 @@ function refer(said, c, sure = 'strict') {
   const fits = (t) => !kinds || kinds.includes(kindOf(t));
   const may = (t) => fits(t) || (kinds && kinds !== KINDS.timer && EITHER.includes(kindOf(t)));
   const late = /^(?:everything|all|anything)(?: (?:that(?:'s| is)|which is))? (?:over ?due|late|past due)$|^(?:all )?(?:(?:the|my|those) )?(?:over ?due|late) (?:ones|tasks|reminders|things|stuff)$/.test(r);
-  if (late || new RegExp(`^(?:everything|all(?: of it)?) (?:(?:that's|that is) )?(?:on|in) ${MYLIST}$`).test(r)) {
+  if (late || rx`^(?:everything|all(?: of it)?) (?:(?:that's|that is) )?(?:on|in) ${MYLIST}$`.test(r)) {
     const ids = late ? list.overdue().map((x) => x.t.id) : pool.filter((t) => kindOf(t) !== 'timer').map((t) => t.id);
     return ids.length ? { ids, all: true } : null;
   }
@@ -495,7 +496,7 @@ function refer(said, c, sure = 'strict') {
   }
   // "My 3 o'clock reminder", "the Friday task"
   if (!noun) return null;
-  const at = pull(r.replace(/^(?:the|my) /, '').replace(new RegExp(` ?\\b${NOUN}\\b`), ''), times(c, { ends: 'front', terse: true }));
+  const at = pull(r.replace(/^(?:the|my) /, '').replace(rx` ?\\b${NOUN}\\b`, ''), times(c, { ends: 'front', terse: true }));
   if (!at.found || at.rest) return null;
   const hits = pool.filter((t) => {
     if (!t.when || !may(t)) return false;
@@ -537,7 +538,7 @@ function about(text, c) {
     return found ? { act: 'whenIs', ids: found.ids || found.many, care: care.now } : sayTask ? { act: 'whenIs', ids: [], care: care.now } : null;
   }
   m = /^(?:did i (?:set|make|add|have)|do i (?:already )?have|is there|have i (?:set|got|made)|have you got|did you (?:set|save|add)|are you (?:going to )?remind(?:ing)? me) ?(?:(?:a|an|any|my|the) (?:reminders?|alarms?|tasks?|to-?dos?) )?(?:set )?(?:to|for|about|of) (?:my |the )?(.+)$/i.exec(t);
-  if (m && /remind|alarm|task|to-?do/i.test(t) && !new RegExp(`^${WHICH}$`, 'i').test(m[1])) {
+  if (m && /remind|alarm|task|to-?do/i.test(t) && !rxi`^${WHICH}$`.test(m[1])) {
     const found = refer(m[1], c, 'named');
     return { act: 'whenIs', ids: found?.ids || found?.many || [], yes: true, care: care.now };
   }
@@ -555,10 +556,10 @@ function manage(text, c) {
   };
   let m;
 
-  if (new RegExp(`^(?:clear|delete|remove|get rid of|clean up|hide)(?: up| out| away| all| my| the| of)* ?(?:finished|completed|complete|done|old|ticked(?: off)?|checked(?: off)?|crossed[- ]off)(?: (?:${NOUN}|items?|ones|things))?(?:${FROM_LIST})?$`, 'i').test(t) && (new RegExp(NOUN, 'i').test(t) || /list$/i.test(t) || c.looking || c.recent?.some((id) => c.list.get(id).done))) return { act: 'clearDone', care: care.now };
-  if (new RegExp(`^(?:clear|empty|wipe)(?: all| out)?(?: of)? (?:${MYLIST})$|^(?:delete|remove|clear) everything (?:on|in|from) (?:${MYLIST})$`, 'i').test(t)) return act('remove', 'all my tasks');
+  if (rxi`^(?:clear|delete|remove|get rid of|clean up|hide)(?: up| out| away| all| my| the| of)* ?(?:finished|completed|complete|done|old|ticked(?: off)?|checked(?: off)?|crossed[- ]off)(?: (?:${NOUN}|items?|ones|things))?(?:${FROM_LIST})?$`.test(t) && (new RegExp(NOUN, 'i').test(t) || /list$/i.test(t) || c.looking || c.recent?.some((id) => c.list.get(id).done))) return { act: 'clearDone', care: care.now };
+  if (rxi`^(?:clear|empty|wipe)(?: all| out)?(?: of)? (?:${MYLIST})$|^(?:delete|remove|clear) everything (?:on|in|from) (?:${MYLIST})$`.test(t)) return act('remove', 'all my tasks');
   // Said plainly it is about the tasks; a bare "undo" may be meant for the letter they are writing.
-  if (c.undo && new RegExp(`^(?:undo (?:the |that |my )?(?:last )?(?:delete|deletion|deleting|clearing)|(?:bring|put|get) (?:back )?(?:(?:all )?(?:of )?(?:the|my|that|those) )(?:\\w+ ){0,3}?${NOUN}(?: back)?|(?:restore|undelete|recover) .*\\b${NOUN})$`, 'i').test(t)) return { act: 'undo', gone: true, care: care.now };
+  if (c.undo && rxi`^(?:undo (?:the |that |my )?(?:last )?(?:delete|deletion|deleting|clearing)|(?:bring|put|get) (?:back )?(?:(?:all )?(?:of )?(?:the|my|that|those) )(?:\\w+ ){0,3}?${NOUN}(?: back)?|(?:restore|undelete|recover) .*\\b${NOUN})$`.test(t)) return { act: 'undo', gone: true, care: care.now };
   if (c.undo && c.undo !== 'said' && /^undo(?: that| it| this| the last (?:one|change|thing))?$/i.test(t)) return { act: 'undo', care: care.now };
   if (c.undo === 'gone' && /^(?:(?:bring|put|get|take) (?:it|that|them|those) back|bring back (?:it|that|them|those)|restore (?:it|that|them|those))$/i.test(t)) return { act: 'undo', care: care.now };
 
@@ -569,12 +570,12 @@ function manage(text, c) {
     return done.length === 1 || (done.length && !tokens(m[1]).length) ? { act: 'tick', ids: [done[0].id], done: false, care: care.certain } : null;
   }
   m = /^(?:mark|set|check|tick|cross|put) (?:off )?(.+?)(?: off)?(?: as| to| is)? (?:done|complete|completed|finished)$/i.exec(t)
-    || new RegExp(`^(?:tick|check|cross|strike|scratch) (?:off (.+?)|(.+?) off)(?:${FROM_LIST}|(?: ${MYLIST}))?$`, 'i').exec(t)
+    || rxi`^(?:tick|check|cross|strike|scratch) (?:off (.+?)|(.+?) off)(?:${FROM_LIST}|(?: ${MYLIST}))?$`.exec(t)
     || /^(.+?) (?:is|are) (?:done|finished|complete|completed|taken care of)(?: now)?$/i.exec(t)
     || /^i(?:'ve| have)? (?:already |just )?(?:done|did|finished|completed|took care of|taken care of) (.+)$/i.exec(t)
     || /^(?:complete|finish) (.+ (?:task|to-?do|reminder))$/i.exec(t);
   if (m) {
-    const ref = (m[1] || m[2]).replace(new RegExp(`${FROM_LIST}$`, 'i'), '');
+    const ref = (m[1] || m[2]).replace(rxi`${FROM_LIST}$`, '');
     const weak = /^(?:.+ (?:is|are) |i\b)/i.test(t);
     return act('tick', ref, { done: true }, weak ? 'strict' : 'named');
   }
@@ -615,7 +616,7 @@ function manage(text, c) {
   }
 
   // --- on and off
-  const task = new RegExp(`\\b${NOUN}\\b`, 'i').test(t);
+  const task = rxi`\\b${NOUN}\\b`.test(t);
   m = /^(?:turn|switch) (on|off) (.+?)(?: again)?$/i.exec(t) || (/^(?:turn|switch) (.+?) (?:back )?(on|off)(?: again)?$/i.exec(t) || []).flatMap((x, i) => (i === 2 ? [] : i === 1 ? [/off$|off again$/i.test(t) ? 'off' : 'on', x] : [x]));
   if (m?.length) return !task && PLAYING.test(m[2].toLowerCase()) ? null : act('turn', m[2], { on: /on/i.test(m[1]) });
   m = /^put (.+) on (?:hold|pause)$/i.exec(t);
@@ -637,7 +638,7 @@ function manage(text, c) {
   }
 
   // --- gone
-  m = new RegExp(`^(?:delete|remove|cancel|erase|get rid of|drop|scrap|trash|take|cross|clear|kill|strike) (.+?)(${FROM_LIST})?$`, 'i').exec(t);
+  m = rxi`^(?:delete|remove|cancel|erase|get rid of|drop|scrap|trash|take|cross|clear|kill|strike) (.+?)(${FROM_LIST})?$`.exec(t);
   if (m && /^(?:everything|all|anything).* (?:over ?due|late|past due)$/i.test(m[1]) && !c.list.overdue().length) return { act: 'overdue', care: care.now };
   if (m && (m[2] || !/^(?:take|cross|strike)/i.test(t))) return act('remove', m[1], {}, m[2] ? 'named' : 'strict');
 
@@ -690,15 +691,15 @@ function panel(text, c) {
   const any = c.list.open().length > 0;
   const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : /\balarms\b/.test(t) ? 'alarm' : '';
   const day = /\b(?:today|tomorrow|(?:this |next )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend)|next week|tonight|this (?:morning|afternoon|evening))\b/.exec(t)?.[0] || '';
-  if (new RegExp(`^(?:do i have |is there |have i got )?anything due(?: (?:on |for )?${WHICH})?$|^what(?:'s| is) due(?: ${WHICH})?$`).test(t)) return any ? { act: 'list', kind: '', day: day || 'today', care: care.now } : null;
+  if (rx`^(?:do i have |is there |have i got )?anything due(?: (?:on |for )?${WHICH})?$|^what(?:'s| is) due(?: ${WHICH})?$`.test(t)) return any ? { act: 'list', kind: '', day: day || 'today', care: care.now } : null;
   const show = { act: 'list', kind, day, care: care.now };
   if (/^(?:open|show(?: me)?|bring up|pull up|display|toggle|go to) (?:(?:all )?(?:my|your|bob's|the) )?(?:tasks?|to-?do|to do|reminders?) ?(?:panel|window|pop-?up|menu)$/.test(t)) return { act: 'open', care: care.now };
   if (/^(?:open|show(?: me)?|bring up|pull up|display) (?:(?:all )?(?:my|your|bob's|all my) )?(?:tasks|to-?dos|to-?do list|task list|reminders|scheduled tasks|timers|alarms)$/.test(t)) return any ? show : { act: 'open', care: care.now };
-  if (new RegExp(`^(?:what(?:'s| is| are)|read(?: me| out)?|tell me|list|check|go (?:over|through)|show(?: me)?|open|see|view|let me see)(?: me| out)?(?: what(?:'s| is))?(?: all)?(?: on| in| of)? (?:all )?(?:my|your|bob's) (?:open |current |active |remaining |upcoming |scheduled )?(?:to-?dos?(?: list)?|to do list|tasks?(?: list)?|reminders?(?: list)?|list|timers|alarms)(?: (?:look like))?(?: for)?(?: ${WHICH})?$`).test(t)) return show;
-  if (new RegExp(`^(?:what|which|how many) (?:open |other )?(?:tasks|to-?dos|reminders|timers|alarms|things(?= .*list))(?: do i (?:still )?have| have i got| are there| are left| are on| did i set)?(?: (?:set|scheduled|left|open|coming up|running|on|on my list|to do))?(?: for)?(?: ${WHICH})?$`).test(t) || new RegExp(`^(?:do i have|have i got|are there|is there)(?: any| an?)? (?:open |other )?(?:tasks?|to-?dos?|reminders?|timers?|alarms?)(?: (?:set|scheduled|left|open|coming up|running|on my list|to do))?(?: for)?(?: ${WHICH})?$`).test(t)) return show;
-  if (new RegExp(`^(?:is there |do i have )?(?:anything|something)(?: left)? (?:on|in) (?:${MYLIST})(?: (?:for )?${WHICH})?$`).test(t)) return show;
-  if (any && new RegExp(`^(?:what (?:do|did) i (?:still )?(?:have|need) to (?:do|get done)|what do i still have to do|what(?:'s| is) (?:still )?left (?:to do|for me)|what(?:'s| is) still to do|what am i supposed to do|what tasks are due|what(?:'s| is) next to do)(?: ${WHICH})?$`).test(t)) return show;
-  if (new RegExp(`^(?:close|hide|shut|dismiss|put away|get rid of|minimi[sz]e) (?:${MINE} )?(?:tasks?|to-?dos?|to do|reminders?|list)(?: (?:panel|list|window|pop-?up|menu))?$`).test(t)) return c.open ? { act: 'close', care: care.now } : null;
+  if (rx`^(?:what(?:'s| is| are)|read(?: me| out)?|tell me|list|check|go (?:over|through)|show(?: me)?|open|see|view|let me see)(?: me| out)?(?: what(?:'s| is))?(?: all)?(?: on| in| of)? (?:all )?(?:my|your|bob's) (?:open |current |active |remaining |upcoming |scheduled )?(?:to-?dos?(?: list)?|to do list|tasks?(?: list)?|reminders?(?: list)?|list|timers|alarms)(?: (?:look like))?(?: for)?(?: ${WHICH})?$`.test(t)) return show;
+  if (rx`^(?:what|which|how many) (?:open |other )?(?:tasks|to-?dos|reminders|timers|alarms|things(?= .*list))(?: do i (?:still )?have| have i got| are there| are left| are on| did i set)?(?: (?:set|scheduled|left|open|coming up|running|on|on my list|to do))?(?: for)?(?: ${WHICH})?$`.test(t) || rx`^(?:do i have|have i got|are there|is there)(?: any| an?)? (?:open |other )?(?:tasks?|to-?dos?|reminders?|timers?|alarms?)(?: (?:set|scheduled|left|open|coming up|running|on my list|to do))?(?: for)?(?: ${WHICH})?$`.test(t)) return show;
+  if (rx`^(?:is there |do i have )?(?:anything|something)(?: left)? (?:on|in) (?:${MYLIST})(?: (?:for )?${WHICH})?$`.test(t)) return show;
+  if (any && rx`^(?:what (?:do|did) i (?:still )?(?:have|need) to (?:do|get done)|what do i still have to do|what(?:'s| is) (?:still )?left (?:to do|for me)|what(?:'s| is) still to do|what am i supposed to do|what tasks are due|what(?:'s| is) next to do)(?: ${WHICH})?$`.test(t)) return show;
+  if (rx`^(?:close|hide|shut|dismiss|put away|get rid of|minimi[sz]e) (?:${MINE} )?(?:tasks?|to-?dos?|to do|reminders?|list)(?: (?:panel|list|window|pop-?up|menu))?$`.test(t)) return c.open ? { act: 'close', care: care.now } : null;
   if (/^(?:pin|keep) (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list|reminders)(?: (?:panel|list|window))?(?: open| there| on (?:the|my) screen)?$/.test(t)) return { act: 'pin', on: true, care: care.now };
   if (/^unpin (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list)(?: (?:panel|list|window))?$/.test(t)) return { act: 'pin', on: false, care: care.now };
   // Nothing is running, and saying so takes no model and no look at the screen.

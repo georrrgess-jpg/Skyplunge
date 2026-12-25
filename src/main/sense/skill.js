@@ -6,6 +6,7 @@
 const { sense, begins, vague, plainly, lengthOf, correction, wording, names, countdownTo, SURE } = require('./kind');
 const { cap, spanText, toNumber, NUMBER } = require('../tasks/when');
 const { small, say } = require('../widgets/skill');
+const { rxi } = require('../patterns');
 
 const ASK_MS = 90e3; // how long an answer to his question is an answer
 const FRESH_MS = 120e3; // for this long "it" may be the timer they just made
@@ -323,18 +324,18 @@ class SenseSkill {
     let m;
     // --- how long ---
     if (task?.when?.type === 'timer' || w.kind === 'focus') {
-      const plus = new RegExp(`^(?:add|plus|give (?:it|me)|and|make it|extend it by|put)? ?${SPAN}(?: (more|longer|extra))?(?: (?:to|on) (?:it|that|the (?:timer|clock)))?$`, 'i').exec(t);
+      const plus = rxi`^(?:add|plus|give (?:it|me)|and|make it|extend it by|put)? ?${SPAN}(?: (more|longer|extra))?(?: (?:to|on) (?:it|that|the (?:timer|clock)))?$`.exec(t);
       const wants = plus && (/^(?:add|plus|extend)\b/.test(t) || /\b(?:more|extra|another|longer)\b/.test(t)) && lengthOf(plus[1].replace(/ (?:more|extra|additional)\b/, '').replace(/^another/, 'a').replace(/^an? (\d|two|three|four|five|six|seven|eight|nine|ten|fif|twen|thir)/, '$1'));
-      const less = new RegExp(`^(?:take|remove|subtract|minus|knock) (?:off )?${SPAN}(?: (?:off|away|less|from it))*$|^${SPAN} (?:less|shorter)$`, 'i').exec(t), off = less && lengthOf(less[1] || less[2]);
+      const less = rxi`^(?:take|remove|subtract|minus|knock) (?:off )?${SPAN}(?: (?:off|away|less|from it))*$|^${SPAN} (?:less|shorter)$`.exec(t), off = less && lengthOf(less[1] || less[2]);
       const by = wants || (off ? -off : 0);
       if (by && task) return async () => tasks.skill.act({ act: 'shift', ids: [task.id], ms: by });
       if (by && w.kind === 'focus') return ran(() => setups.reshape(w.id, w.data.phase === 'rest' ? { rest: Math.max(1, w.data.rest + by / MINUTE) } : { work: Math.max(1 / 60, w.data.work + by / MINUTE) }));
       if (w.kind === 'focus') {
         const pair = /^(?:make it |do |change it to )?(\d+)(?: ?(?:seconds?|minutes?|s|min))?(?: on)?,? ?(?:and |\/)?(\d+)(?: ?(?:seconds?|minutes?|s|min))? off$/.exec(t), unit = w.data.mode && !/min/.test(t) ? 1 / 60 : 1;
         if (pair) return ran(() => (setups.reshape(w.id, { work: pair[1] * unit, rest: pair[2] * unit }), `${pair[1]} on, ${pair[2]} off.`));
-        m = new RegExp(`^(?:make (?:it )?|do |set (?:it )?(?:to )?|give me |let's do )?(${NUMBER}) (?:rounds?|sessions?|sets?)$`, 'i').exec(t);
+        m = rxi`^(?:make (?:it )?|do |set (?:it )?(?:to )?|give me |let's do )?(${NUMBER}) (?:rounds?|sessions?|sets?)$`.exec(t);
         if (m) return ran(() => setups.reshape(w.id, { rounds: toNumber(m[1]) }));
-        m = new RegExp(`^(?:make |set )?(?:the )?(?:breaks?|rests?) (?:to |be )?${SPAN}(?: long)?$|^${SPAN} (?:breaks?|rests?)$|^(?:make|with|take) ${SPAN} (?:breaks?|rests?)$`, 'i').exec(t.replace(/(\w)-(?=minute|second)/g, '$1 '));
+        m = rxi`^(?:make |set )?(?:the )?(?:breaks?|rests?) (?:to |be )?${SPAN}(?: long)?$|^${SPAN} (?:breaks?|rests?)$|^(?:make|with|take) ${SPAN} (?:breaks?|rests?)$`.exec(t.replace(/(\w)-(?=minute|second)/g, '$1 '));
         const rest = m && lengthOf(m[1] || m[2] || m[3]);
         if (rest) return ran(() => setups.reshape(w.id, { rest: rest / MINUTE }));
       }
@@ -409,7 +410,7 @@ class SenseSkill {
       if (w) return async () => this.reach(w, Number(m[2]), !!m[3]);
       m = new RegExp(`^(?:(?:i'?m|we'?re|it'?s|now) (?:at |on )?(?:page )?|that'?s )?${amount}(?: (?:done|finished|now|there))?$`, 'i').exec(t);
       if (m && last && this.current()) return async () => this.reach(last, Number(m[1]), !!m[2]);
-      m = new RegExp(`^(?:i )?(?:add|plus|did|read|finished|wrote|solved|done|another|and)? ?(${NUMBER})(?: ?(?:%|percent))?(?: more)?(?: [a-z]+)?(?: (?:to|on|of|for) (?:it|(?:my |the )?(.+)))?$`, 'i').exec(t);
+      m = rxi`^(?:i )?(?:add|plus|did|read|finished|wrote|solved|done|another|and)? ?(${NUMBER})(?: ?(?:%|percent))?(?: more)?(?: [a-z]+)?(?: (?:to|on|of|for) (?:it|(?:my |the )?(.+)))?$`.exec(t);
       w = m && /^(?:i |add|plus|did|read|finished|wrote|solved|done|another)|\bmore\b/i.test(t) && !/\b(?:minutes?|seconds?|hours?|glass(?:es)?|cups?)\b/i.test(t) && (m[2] ? named(m[2]) : this.current()?.kind === 'progress' && last);
       if (w) return async () => this.reach(w, w.data.value + toNumber(m[1]), false);
       m = /^(.+?) (?:is |are )?(?:all )?(?:done|finished|complete)$/i.exec(t);
@@ -424,7 +425,7 @@ class SenseSkill {
       if (now === week && /^add (?:the )?weekend$/i.test(t) && week.data.cols.length === 6) return async () => (store.edit(week.id, { data: { cols: [...week.data.cols, 'Sat', 'Sun'] } }), { answer: 'Seven days now.' });
     }
     if (now?.kind === 'table' && !now.data.week && this.current()) {
-      const row = new RegExp(`^add (?:an?|another|(${NUMBER})(?: more)?|one more)(?: new| more)? rows?$`, 'i').exec(t), col = /^add (?:an?|another|one more)(?: new)? column(?: (?:called|named|for) (.+))?$/i.exec(t);
+      const row = rxi`^add (?:an?|another|(${NUMBER})(?: more)?|one more)(?: new| more)? rows?$`.exec(t), col = /^add (?:an?|another|one more)(?: new)? column(?: (?:called|named|for) (.+))?$/i.exec(t);
       if (row) return async () => (store.edit(now.id, { data: { rows: [...now.data.rows, ...Array.from({ length: Math.min(20, toNumber(row[1] || '1') || 1) }, () => [])] } }), widgets.touch(now.id), { answer: 'Added.' });
       if (col) return async () => (store.edit(now.id, { data: { cols: [...now.data.cols, col[1] ? cap(col[1]) : ''] } }), widgets.touch(now.id), { answer: 'Added.' });
     }

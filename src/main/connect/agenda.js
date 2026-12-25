@@ -6,6 +6,7 @@ const { span, dayName, clock, minutes, dayOf, dayKey, DAY } = require('./days');
 const { pull, settle, nextAfter, spanIn, MINUTE } = require('../tasks/when');
 const { clashes, both, noBreak, timed, place, where, span: length, title, count } = require('./brief');
 const { range } = require('./calendar');
+const { rx } = require('../patterns');
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const and = (list) => (list.length < 2 ? list[0] || '' : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
@@ -22,11 +23,11 @@ const like = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && (a === `$
 
 /** The events that are meant by some words, the soonest first. */
 function find(events, said, now) {
-  const t = said.toLowerCase().trim(), hour = minutes(t.replace(new RegExp(` ${MEET}$`), ''));
+  const t = said.toLowerCase().trim(), hour = minutes(t.replace(rx` ${MEET}$`, ''));
   if (hour !== null) return events.filter((e) => !e.allDay && new Date(e.start).getHours() * 60 + new Date(e.start).getMinutes() === hour && e.end > now);
   const want = words(t);
   const list = events.filter((e) => e.end > now);
-  if (!want.length) return new RegExp(`\\b${MEET}\\b`).test(t) || /^next/.test(t) ? list.filter((e) => !e.allDay && e.start > now) : [];
+  if (!want.length) return rx`\\b${MEET}\\b`.test(t) || /^next/.test(t) ? list.filter((e) => !e.allDay && e.start > now) : [];
   const score = (e) => {
     const inTitle = words(e.title), around = words(`${place(e)} ${(e.others || []).map((a) => a.split('@')[0]).join(' ')}`);
     return want.reduce((n, w) => (n < 0 ? n : inTitle.some((x) => like(x, w)) ? n + 2 : around.some((x) => like(x, w)) ? n + 1 : -1), 0);
@@ -69,17 +70,17 @@ function meant(on, t) {
   }
   const day = (s, usual) => (s ? span(s.replace(/^(?:on|in|for) /, ''), on.now()) : usual ? span(usual, on.now()) : null);
   // --- two at once
-  m = new RegExp(`^(?:am i|are we) (?:double|over)[- ]?booked${WHEN}$`).exec(t)
-    || new RegExp(`^(?:do i have|have i got|are there|is there|any|check for|look for|find|check my calendar for) (?:any )?(?:scheduling )?(?:conflicts?|clash(?:es)?|overlap(?:s|ping ${MEET})?|an overlap|a clash|a conflict|conflicting ${MEET}|double bookings?)(?: (?:in|on) my (?:calendar|schedule))?${WHEN}$`).exec(t)
-    || new RegExp(`^(?:do|does|did) (?:any of my|any|my) ${MEET} (?:overlap|clash|conflict)(?: with each other)?${WHEN}$`).exec(t);
+  m = rx`^(?:am i|are we) (?:double|over)[- ]?booked${WHEN}$`.exec(t)
+    || rx`^(?:do i have|have i got|are there|is there|any|check for|look for|find|check my calendar for) (?:any )?(?:scheduling )?(?:conflicts?|clash(?:es)?|overlap(?:s|ping ${MEET})?|an overlap|a clash|a conflict|conflicting ${MEET}|double bookings?)(?: (?:in|on) my (?:calendar|schedule))?${WHEN}$`.exec(t)
+    || rx`^(?:do|does|did) (?:any of my|any|my) ${MEET} (?:overlap|clash|conflict)(?: with each other)?${WHEN}$`.exec(t);
   if (m) return (d => d && (() => on.clashing(d)))(day(m[1], 'next 7 days'));
   // --- the first and the last
-  m = new RegExp(`^(?:what time|when|what)(?:'s| is| does| do)? my (first|last) (?:${MEET}|thing)(?: (?:start|end|finish|over|begin))?(?: of the day)?${WHEN}$`).exec(t);
+  m = rx`^(?:what time|when|what)(?:'s| is| does| do)? my (first|last) (?:${MEET}|thing)(?: (?:start|end|finish|over|begin))?(?: of the day)?${WHEN}$`.exec(t);
   if (m) return ((d) => d && (() => on.edge(m[1], d, / (?:end|finish|over)\b/.test(t))))(day(m[2], 'today'));
-  m = new RegExp(`^(?:when|what time) (?:do i|does my day|does my work|am i|will i be) (start|begin|finish|end|done|get off|free to go)(?: work| working)?${WHEN}$`).exec(t);
+  m = rx`^(?:when|what time) (?:do i|does my day|does my work|am i|will i be) (start|begin|finish|end|done|get off|free to go)(?: work| working)?${WHEN}$`.exec(t);
   if (m) return ((d) => d && (() => on.edge(/start|begin/.test(m[1]) ? 'first' : 'last', d, !/start|begin/.test(m[1]))))(day(m[2], 'today'));
   // --- how many, and what is on one side of an hour
-  m = new RegExp(`^how many (?:${MEET}|things) (?:do i have|have i got|are there|are on my calendar)${WHEN}(?: on my calendar)?$`).exec(t);
+  m = rx`^how many (?:${MEET}|things) (?:do i have|have i got|are there|are on my calendar)${WHEN}(?: on my calendar)?$`.exec(t);
   if (m) return ((d) => d && (() => on.count(d)))(day(m[1], 'today'));
   m = /^(?:do i have|have i got|is there|what(?:'s| is| do i have)|am i doing) ?(?:anything|any (?:meetings?|appointments?|calls?|plans)|on)?(?: on| planned)?(?: (.+?))? (after|before|past) (\d{1,2}(?::\d\d)?(?: ?[ap]m)?|noon|lunch|work)(?: (?:on )?(.+))?$/.exec(t);
   const hour = m && (m[3] === 'lunch' ? 780 : m[3] === 'work' ? 1020 : minutes(m[3]));
@@ -87,17 +88,17 @@ function meant(on, t) {
   m = /^(?:what(?:'s| is)(?: on)?|what do i have(?: on)?|what have i got(?: on)?|do i have anything(?: on)?|have i got anything(?: on)?|is there anything|who am i (?:meeting|seeing)(?: with)?|who do i (?:meet|have))(?: (today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))? at (\d{1,2}(?::\d\d)?(?: ?[ap]m| o'?clock)?|noon)(?: (today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))?$/.exec(t);
   if (m && minutes(m[2]) !== null) return ((d) => d && (() => on.during(minutes(m[2]), d)))(day(m[1] || m[3], 'today'));
   // --- how full
-  m = new RegExp(`^how (?:busy|full|packed) (?:am i|is my (?:day|week|calendar|schedule)|does my (?:day|week|calendar) look)${WHEN}$`).exec(t);
+  m = rx`^how (?:busy|full|packed) (?:am i|is my (?:day|week|calendar|schedule)|does my (?:day|week|calendar) look)${WHEN}$`.exec(t);
   if (m) return ((d) => d && (() => on.full(d)))(day(m[1], /\bweek\b/.test(t) ? 'this week' : 'today'));
-  m = new RegExp(`^(?:which|what)(?:'s| is)? (?:my |the )?(?:day (?:is|am i) (?:the |my )?)?(quietest|lightest|least busy|most free|freest|emptiest|busiest|fullest)(?: day)?${WHEN}$`).exec(t);
+  m = rx`^(?:which|what)(?:'s| is)? (?:my |the )?(?:day (?:is|am i) (?:the |my )?)?(quietest|lightest|least busy|most free|freest|emptiest|busiest|fullest)(?: day)?${WHEN}$`.exec(t);
   if (m) return ((d) => d?.days > 1 && (() => on.extreme(/busiest|fullest/.test(m[1]), d)))(day(m[2], 'this week')) || null;
   m = /^is (today|tomorrow|(?:next |this )?week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: a)? (?:busy|full|packed)(?: day)?$/.exec(t);
   if (m) return () => on.full(span(m[1] === 'week' ? 'this week' : m[1], on.now()));
-  m = new RegExp(`^(?:do i have|have i got|are there|am i|are my ${MEET}) (?:any )?back[- ]to[- ]back(?: ${MEET})?${WHEN}$`).exec(t);
+  m = rx`^(?:do i have|have i got|are there|am i|are my ${MEET}) (?:any )?back[- ]to[- ]back(?: ${MEET})?${WHEN}$`.exec(t);
   if (m) return ((d) => d?.days === 1 && (() => on.row(d)))(day(m[1], 'today')) || null;
-  m = new RegExp(`^(?:is there|do i have|have i got|are there) (?:an?|any) (?:gaps?|breaks?|free (?:time|slots?))(?: between (?:my |the )?${MEET})?${WHEN}$`).exec(t);
+  m = rx`^(?:is there|do i have|have i got|are there) (?:an?|any) (?:gaps?|breaks?|free (?:time|slots?))(?: between (?:my |the )?${MEET})?${WHEN}$`.exec(t);
   if (m) return ((d) => d && (() => on.day('free', d)))(day(m[1], 'today'));
-  m = new RegExp(`^(?:am i|are we) (?:free|available) for (?:an? )?(breakfast|coffee|lunch|drinks|dinner)${WHEN}$`).exec(t);
+  m = rx`^(?:am i|are we) (?:free|available) for (?:an? )?(breakfast|coffee|lunch|drinks|dinner)${WHEN}$`.exec(t);
   if (m) return ((d) => d?.days === 1 && (() => on.window({ breakfast: { from: 480, to: 540 }, coffee: { from: 600, to: 1020 }, lunch: { from: 720, to: 780 }, drinks: { from: 1080, to: 1200 }, dinner: { from: 1110, to: 1230 } }[m[1]], d)))(day(m[2], 'today')) || null;
   // --- free from … to …
   m = /^(?:am i|are we|will i be) (free|available|busy) (?:(?:on )?(.+?) )?(after|before) (\d{1,2}(?::\d\d)?(?: ?[ap]m)?|noon|lunch|work)(?: (?:on )?(.+))?$/.exec(t);
@@ -126,8 +127,8 @@ function meant(on, t) {
   m = /^what(?:'s| is| would be) (?:the best|a good|the next good) time (?:for|to have) (.+)$/.exec(t);
   if (m && KIND.test(m[1])) return ((w) => w && (() => on.suggest(w)))(wanted(`time for ${m[1]}`, on.now()));
   // --- one of them
-  m = new RegExp(`^(?:is|do i have) (?:my |the |our |an? )?(.+?) (?:on my (?:calendar|schedule|agenda))${WHEN}$`).exec(t) || /^do i have (?:my |the |our |an? )?(.+?) ((?:this|next) week|today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/.exec(t);
-  if (m && KIND.test(m[1]) && !new RegExp(`^(?:any |many )?${MEET}$`).test(m[1])) return () => on.has(m[1], m[2] && day(m[2]));
+  m = rx`^(?:is|do i have) (?:my |the |our |an? )?(.+?) (?:on my (?:calendar|schedule|agenda))${WHEN}$`.exec(t) || /^do i have (?:my |the |our |an? )?(.+?) ((?:this|next) week|today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/.exec(t);
+  if (m && KIND.test(m[1]) && !rx`^(?:any |many )?${MEET}$`.test(m[1])) return () => on.has(m[1], m[2] && day(m[2]));
   m = /^when was (?:my |the |our )(?:last|latest|previous|most recent) (.+)$/.exec(t) || /^when did (?:i|we) last (?:have|go to|see|meet|do) (?:my |the |our |an? )?(.+)$/.exec(t);
   if (m && KIND.test(m[1])) return () => on.lastTime(m[1]);
   m = /^(?:when|what time)(?:'s| is) ([\w-]+'s .+)$/.exec(t);
@@ -226,7 +227,7 @@ function change(on, t) {
 }
 
 function enter(on, said, sure, block = false) {
-  let text = said.replace(/^(?:an? |my |the )/, '').replace(/ for (?=(?:today|tonight|tomorrow|this|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)/, ' ').replace(new RegExp(` for (?=(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b|(?:the )?\\d{1,2} ${MONTH}|${MONTH} \\d)`), ' on '), from = null;
+  let text = said.replace(/^(?:an? |my |the )/, '').replace(/ for (?=(?:today|tonight|tomorrow|this|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)/, ' ').replace(rx` for (?=(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b|(?:the )?\\d{1,2} ${MONTH}|${MONTH} \\d)`, ' on '), from = null;
   // "A 45 minute call", "a one hour meeting"
   const size = /^((?:an?|half an?|one|two|three|\d+)[- ](?:hours?|minutes?|mins?)|half[- ]hour)(?:[- ]long)? (?=\S)/.exec(said.replace(/^a (?=(?:half|one|two|three|\d+)[- ])/, '')), long = size && spanIn(size[1].replace(/-/g, ' ').replace(/^half hour/, 'half an hour'));
   if (long?.ms) text = text.replace(/^(?:a )?(?:half an?|an?|one|two|three|\d+)?[- ]?(?:half[- ])?(?:hours?|minutes?|mins?)(?:[- ]long)? /, '');
@@ -251,7 +252,7 @@ function enter(on, said, sure, block = false) {
   if (/\b(?:dinner|supper|drinks|party)\b/.test(got.rest) && got.spec.clock?.length === 1 && !got.spec.clock[0].sure && got.spec.clock[0].h >= 4 && got.spec.clock[0].h < 12) got.spec.clock[0] = { ...got.spec.clock[0], h: got.spec.clock[0].h + 12, sure: true };
   const about = got.rest.replace(/^(?:for|called|named|about) /, '').replace(/ (?:for|called|named)$/, '').trim();
   if (!about && !block) return null;
-  if (new RegExp(`\\b(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?|the \\d{1,2}(?:st|nd|rd|th))$`).test(about) && got.spec.wd === undefined && !got.spec.date) return null; // a day that was not understood would end up in the title
+  if (rx`\\b(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?|the \\d{1,2}(?:st|nd|rd|th))$`.test(about) && got.spec.wd === undefined && !got.spec.date) return null; // a day that was not understood would end up in the title
   if (/\b(?:invite|every|and then|zoom|teams)\b/.test(about)) return null;
   // Another time in what would be its name: "lunch at 12 and dinner at 7" are two, and what was yesterday is not planned.
   if (/ at \d{1,2}\b|\b\d{1,2}(?::\d\d)? ?[ap]m\b|\b(?:yesterday|ago|last (?:night|week|month))\b/.test(about) || /\blast (?:mon|tues|wednes|thurs|fri|satur|sun)day\b/.test(said)) return null;
@@ -467,7 +468,7 @@ const answers = {
       const last = this.recentEvent(), same = last && got.events.filter((x) => x.uid === last.uid && x.title === last.title);
       return { e: same?.length ? same.reduce((a, b) => (Math.abs(b.start - last.start) < Math.abs(a.start - last.start) ? b : a)) : last, got, all: [] };
     }
-    const name = d ? day[1] : said, edge = new RegExp(`^(first|last|next) ${MEET}$`).exec(name);
+    const name = d ? day[1] : said, edge = rx`^(first|last|next) ${MEET}$`.exec(name);
     if (edge) {
       const list = timed(got.events).filter((x) => x.start > now), one = edge[1] === 'last' && d ? list.at(-1) : list[0];
       return { e: one || null, got, all: one ? [one] : [] };

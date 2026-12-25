@@ -19,6 +19,7 @@
 const { clean } = require('../local');
 const { readSpan, spanIn, readWhen, toNumber, NUMBER, cap } = require('../tasks/when');
 const { dayOf } = require('../facts');
+const { rxi } = require('../patterns');
 
 const SURE = 0.8;
 const DAY = 864e5;
@@ -86,9 +87,9 @@ const NUM = `(?:${NUMBER}|an?)`;
 const halves = (s) => s.replace(/(\w)-(?=(?:minute|second|hour|min|sec|hr)s?\b)/gi, '$1 ').replace(/\b(\d+) ?(m|min|h|hr|s|sec)\b(?!')/gi, (_, n, u) => `${n} ${{ m: 'minutes', min: 'minutes', h: 'hours', hr: 'hours', s: 'seconds', sec: 'seconds' }[u.toLowerCase()]}`)
   .replace(/\b(?:an? |one )?hour and a half\b/gi, '90 minutes').replace(/\b(\d+(?:\.\d+)?|one|two|three|four|five) (?:and a half|1\/2) (minutes?|hours?)\b/gi, (_, n, u) => `${(toNumber(n) || 0) + 0.5} ${/s$/i.test(u) ? u : `${u}s`}`)
   .replace(/\b(?:a )?half (?:a minute|minute)\b/gi, '30 seconds').replace(/\bfor (\d{1,2}):([0-5]\d)\b(?! ?[ap]\.?m)/gi, (_, m, s) => `for ${Number(m) * 60 + Number(s)} seconds`).replace(/\b(minutes?|hours?) and a half\b/gi, (_, u) => (/^h/i.test(u) ? 'hours 30 minutes' : 'minutes 30 seconds'));
-const spans = (s) => {
-  const out = [];
-  for (let rest = s, got; (got = spanIn(rest)) && got.ms; rest = rest.replace(got.said, ' ')) out.push(got);
+const spans = (text) => {
+  const low = (x) => x.toLowerCase().replace(/\s+/g, ' '), s = low(text), out = []; // as spanIn reads it, or what it found is not there to be taken out, and this never ends
+  for (let rest = s, got; (got = spanIn(rest)) && got.ms; rest = low(rest.replace(got.said, ' '))) out.push(got);
   return out.sort((a, b) => s.indexOf(a.said) - s.indexOf(b.said));
 };
 const fits = (ms) => ms >= 1000 && ms <= DAY;
@@ -98,7 +99,7 @@ function lengthOf(raw) {
   const s = halves(plainly(raw).toLowerCase()).replace(/^(?:for|make (?:it|that)|set (?:it|that) (?:to|for)|about|around|like|let's say|say|maybe|i(?:'d)? (?:said|meant|think|say)|it should be|just|do|try|let's do|give me|to|an?(?= \d))\s+/gi, '').replace(/^(?:for|about|around|maybe|like|say) /i, '').replace(/ (?:or so|ish|long|sharp|exactly|in total|then|should do(?: it)?|is (?:fine|enough|good))$/i, '').trim();
   const whole = readSpan(s);
   if (whole?.ms) return fits(whole.ms) ? whole.ms : 0;
-  if (new RegExp(`^${NUMBER}$`, 'i').test(s)) return fits(toNumber(s) * 60e3) ? toNumber(s) * 60e3 : 0;
+  if (rxi`^${NUMBER}$`.test(s)) return fits(toNumber(s) * 60e3) ? toNumber(s) * 60e3 : 0;
   return 0;
 }
 
@@ -147,7 +148,7 @@ function timerWords(body) {
   for (const x of all) s = s.replace(new RegExp(`(?:\\b(?:for|of|to|from|at|in|with|every|each|lasting|about|around)(?: about| around| exactly)? )?${x.said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), ' ¦ ');
   if (!all.length) {
     // "A timer for 10", "timer 15": minutes, when nothing else is said.
-    const bare = new RegExp(`\\b(?:timers?|for|of|to|from)(?: about)? (${NUMBER})(?= *$| (?:for|called|on)\\b)`, 'i').exec(s);
+    const bare = rxi`\\b(?:timers?|for|of|to|from)(?: about)? (${NUMBER})(?= *$| (?:for|called|on)\\b)`.exec(s);
     if (bare) out.ms = [toNumber(bare[1]) * 60e3], (out.bare = true), (s = s.replace(bare[0], bare[0].replace(bare[1], ' ¦ ')));
   }
   s = s.replace(LOOK_WORDS, ' ').replace(/\s+/g, ' ');
@@ -185,7 +186,7 @@ function pomodoro(t) {
   // "25 5", "50/10", "25 and 5"
   const pair = /\b(\d{2,3}) ?(?:\/|-|,|and|by|minutes? and|minutes?,?| ) ?(\d{1,2})\b(?! (?:rounds?|times|sessions?|sets?|pomodoros?))/i.exec(s);
   if (pair && !out.rest && Number(pair[2]) < Number(pair[1])) (out.work = Number(pair[1]) * 60e3), (out.rest = Number(pair[2]) * 60e3), (out.pair = pair[0]);
-  const n = new RegExp(`\\b(${NUMBER}) (?:rounds?|times|sessions?|sets?|pomodoros?|cycles?|blocks?)\\b`, 'i').exec(s);
+  const n = rxi`\\b(${NUMBER}) (?:rounds?|times|sessions?|sets?|pomodoros?|cycles?|blocks?)\\b`.exec(s);
   if (n) out.rounds = Math.max(1, Math.min(12, toNumber(n[1])));
   const others = spans(s).map((x) => x.ms).filter((ms) => ms !== out.rest && ms !== out.work);
   if (others.length && !out.work) (BREAKS.test(s) && others[0] > 60 * 60e3 && !(out.rest && !/\bbreaks\b/i.test(s)) ? (out.total = others[0]) : (out.work = others[0]));
@@ -195,7 +196,7 @@ function pomodoro(t) {
   const why = /\b(?:for|on|to|about) (?:studying |study |doing |do |working on |work on |finishing |finish |write |writing |read |reading )?(?:the |my |an? )?([a-z][\w' ]{1,60}?)(?= (?:with|for|\d|using|and|at|on my screen|on the screen)\b|,|$)/gi;
   for (const m of s.matchAll(why)) {
     const g = m[0].replace(/^(?:for|on|to|about) (?:the |my )?/i, '').replace(/ \d+$/, '').trim();
-    if (spanIn(g) || new RegExp(`^(?:${NUM}|screen|the screen|work|focus|focusing|studying|study|(?:do )?pomodoros?|breaks?|rounds?|start|minutes?|hours?|me)\\b *$`, 'i').test(g) || BREAKS.test(g) || new RegExp(`^${NUM} `, 'i').test(g)) continue;
+    if (spanIn(g) || rxi`^(?:${NUM}|screen|the screen|work|focus|focusing|studying|study|(?:do )?pomodoros?|breaks?|rounds?|start|minutes?|hours?|me)\\b *$`.test(g) || BREAKS.test(g) || rxi`^${NUM} `.test(g)) continue;
     out.goal = nameOf(g.replace(/ (?:on|for)$/i, ''));
     break;
   }
@@ -215,7 +216,7 @@ function interval(t) {
     return readSpan(a[1].toLowerCase())?.ms || toNumber(a[1]) * 1000 || 0;
   };
   let rest = near('off|rest(?:ing)?|breaks?|pause|recovery|easy'), work = near('on|work(?:ing)?|exercise|exercising|go|active|hard|rounds?(?= (?:with|and))|plank(?:ing)?');
-  const n = new RegExp(`\\b(${NUMBER}) (?:rounds?|times|sets?|cycles?|reps?|intervals?)\\b|\\b(?:rounds?|sets?) (?:of )?(${NUMBER})$`, 'i').exec(s) || new RegExp(`\\b(?:repeat|x) ?(${NUMBER})\\b`, 'i').exec(s);
+  const n = rxi`\\b(${NUMBER}) (?:rounds?|times|sets?|cycles?|reps?|intervals?)\\b|\\b(?:rounds?|sets?) (?:of )?(${NUMBER})$`.exec(s) || rxi`\\b(?:repeat|x) ?(${NUMBER})\\b`.exec(s);
   const all = spans(s).map((x) => x.ms);
   if (!work && all.length) work = all.find((ms) => ms !== rest) || 0;
   if (!rest && all.length > 1) rest = all.find((ms) => ms !== work) || 0;
@@ -272,7 +273,7 @@ const NEEDS_THEM = /\b(?:this|these|that|those|it|them|here|above|below|selected
 /** The words of a widget that is no clock. @returns { thing, ... } or null */
 function widget(body, verb, t, c) {
   const { rest, here, corner } = placeIn(body), s = rest.replace(/\s+/g, ' ').trim(), low = s.toLowerCase();
-  const as = new RegExp(`\\b${CARD}\\b`, 'i').test(s), base = { corner, big: /\b(?:big|large|huge|giant)\b/i.test(s), here: here || as }, drew = DREW.test(verb);
+  const as = rxi`\\b${CARD}\\b`.test(s), base = { corner, big: /\b(?:big|large|huge|giant)\b/i.test(s), here: here || as }, drew = DREW.test(verb);
   let m;
   // --- dice, coins and names ---
   if (/^(?:(?:an?|the|some|two|three|\d) )*(?:virtual |digital |random )?(?:dice|die|d ?20|d ?6)(?: (?:roller|rolls?|roll|throw|widget|card|simulator|app))?(?: for (?:my|our|the|an?|this) (?:\w+ ){0,2}(?:game|night|party|campaign|d&d))?$/i.test(low) && !drew && !/^(?:die)$/i.test(low)) return { thing: 'pick', mode: 'dice', n: /^(?:two|2)\b/i.test(low) ? 2 : /^(?:three|3)\b/i.test(low) ? 3 : 1, sure: 0.95, ...base };
@@ -286,7 +287,7 @@ function widget(body, verb, t, c) {
   // --- a score ---
   m = /^(?:(?:an?|the|our|my|new|live|big) )*score ?-?(?:board|keeper|card|sheet|counter|tracker)(?: widget| card)?(?:,? (?:for|between|with|of) (.+))?$/i.exec(s);
   if (m && !drew) {
-    const who = m[1] ? names(m[1]) : [], teams = !who.length && m[1] && new RegExp(`^(${NUMBER}) (?:teams|players|people|groups)$`, 'i').exec(m[1]);
+    const who = m[1] ? names(m[1]) : [], teams = !who.length && m[1] && rxi`^(${NUMBER}) (?:teams|players|people|groups)$`.exec(m[1]);
     const rows = who.length ? who : teams ? Array.from({ length: Math.min(8, Math.max(2, toNumber(teams[1]))) }, (_, i) => `${/team|group/i.test(teams[0]) ? 'Team' : 'Player'} ${i + 1}`) : [];
     if (/\b(?:nba|nfl|mlb|nhl|lakers|yankees|tonight's|today's|live)\b/i.test(s)) return { thing: 'scores', sure: 0.5, ...base };
     return { thing: 'score', rows, sure: 0.95, ...base };
@@ -322,7 +323,7 @@ function widget(body, verb, t, c) {
   // --- rows and columns ---
   if (/\btables?\b/i.test(s) && !/\b(?:table (?:lamp|tennis|cloth|top|saw|salt|spoon)|coffee table|(?:dinner|dining|kitchen|picnic|pool|wooden|round) table|book a|reserve|periodic table|times tables?|table of contents)\b/i.test(s) && !drew) {
     const cols = /\b(?:with|has|having|columns?(?: for)?:?) (?:the )?(?:columns? (?:for |called |named )?)?(.+?)(?: columns?| as (?:the )?columns?)?$/i.exec(s.replace(/^.*?\btables?\b/i, ''))?.[1], heads = cols ? several(cols.replace(/^(?:columns? )?(?:for |called )?/i, '')) : [];
-    const count = new RegExp(`\\b(${NUMBER}) columns?\\b`, 'i').exec(s), rows = new RegExp(`\\b(${NUMBER}) rows?\\b`, 'i').exec(s), by = /\b(\d) ?(?:by|x) ?(\d{1,2})\b/i.exec(s);
+    const count = rxi`\\b(${NUMBER}) columns?\\b`.exec(s), rows = rxi`\\b(${NUMBER}) rows?\\b`.exec(s), by = /\b(\d) ?(?:by|x) ?(\d{1,2})\b/i.exec(s);
     const empty = count || rows || by, named = heads.length > 1 && heads.length < 7 && heads.every((x) => x.split(' ').length < 4 && !/\d/.test(x) && !/^(?:the|my|our|their|his|her|its|a|an|all|some)\b/i.test(x) && !NEEDS_THEM.test(x));
     const about = /\btables? (?:of|about|comparing|for|on) (.+)$/i.exec(s)?.[1] || '';
     if (named && !about) return { thing: 'table', cols: heads.map(cap), rows: 4, sure: 0.9, ...base };
@@ -352,21 +353,21 @@ const HOLO = /\b(?:holograms?|holographic|(?:in|with|using) 3 ?-?d|3 ?-?d (?:mod
 const LONG = `(?:${NUM}(?: (?:and )?${NUM})?) (?:minutes?|hours?|seconds?)(?: (?:and )?${NUMBER} (?:minutes?|seconds?))?`;
 const SHORTER = [
   [/^(?:throw|stick|chuck|slap|pop) (an? .+?) (?:up there|on there|up|there)$/i, 'put up $1'],
-  [new RegExp(`^time (${LONG})(?: for (?:me|us))?$`, 'i'), 'set a timer for $1'],
+  [rxi`^time (${LONG})(?: for (?:me|us))?$`, 'set a timer for $1'],
   [/^time (?:my|our|his|her) (?:\w+ ?){1,3}$/i, 'time this'],
   [/\b(timer),? go$/i, '$1'],
   [/^(?:the )?days (?:left |to go )?(?:until|till|til|to) (?=.+ on (?:my|the) screen$)/i, 'show how many days until '],
   [/^show (?:the )?([\p{L} ]{3,20}?) time and (?:the )?([\p{L} ]{3,20}?) time (?=on (?:my|the) screen)/iu, 'show a clock with $1 and $2 '],
   [/^see (?=an? )/i, 'make '],
-  [new RegExp(`^(?:start|set|run) (${LONG})(?= for\\b|$)`, 'i'), 'set a timer for $1'],
+  [rxi`^(?:start|set|run) (${LONG})(?= for\\b|$)`, 'set a timer for $1'],
   [/^(?:beep|buzz|ding|ring|alert)(?: me)? every (?=(?:\d|\w+ (?:minutes?|seconds?|hours?)\b|minute|hour))/i, 'set a timer that repeats every '],
   [/^who (?:(?:goes|starts|plays|gets to go|should go|is) (?:first|next)|starts|begins)[,:]? (?=[\w']+(?:,| or ))/i, 'pick one of '],
   [/\b(?:something|an? (?:\w+ )?(?:widget|thing|card|meter|bar|ring|tracker)) (?:that |which )?(?:shows?|showing|tells me|tracks?|tracking) how far (?:along )?(?:i am|we are|i'm|we're|i have come)(?: along)? (?:with|in|on|through) /i, 'a progress bar for '],
   [/\b(wheel|spinner)s? (?:(?:that )?(?:i|we) can spin|to spin)\b/i, '$1'],
   [/^(?:i(?:'d| would)? )?(?:want|need|like|love) to (?:see|have|get|make|set|start|use|put up) (?=(?:an?|my|some|\d)\b)/i, 'make '],
-  [new RegExp(`^(?:put|set) (${LONG}) on the clock$`, 'i'), 'set a timer for $1'],
-  [new RegExp(`^((?:(?:set|start|put on|make)(?: me)? )?(?:an? |the )?timer) for ((?:the|my) [a-z][a-z' -]{1,28}?)(?:, ?| for )(${LONG})$`, 'i'), '$1 for $3 for $2'],
-  [new RegExp(`^((?:show|give|start)(?: me)?) (${LONG}) (?:counting|ticking|running) down$`, 'i'), '$1 a timer for $2'],
+  [rxi`^(?:put|set) (${LONG}) on the clock$`, 'set a timer for $1'],
+  [rxi`^((?:(?:set|start|put on|make)(?: me)? )?(?:an? |the )?timer) for ((?:the|my) [a-z][a-z' -]{1,28}?)(?:, ?| for )(${LONG})$`, '$1 for $3 for $2'],
+  [rxi`^((?:show|give|start)(?: me)?) (${LONG}) (?:counting|ticking|running) down$`, '$1 a timer for $2'],
   [/\b(?:something|an? (?:widget|thing|card|clock|timer)|one) (?:that |which |to )(?:counts?|counting) down (?=(?:to|until|till|from) )/i, 'a countdown '],
   [/\b(?:something|an? (?:widget|thing|card|tool)) (?:that |which |to )(?:flips?|toss(?:es)?) (?:a coin|coins)\b/i, 'a coin flipper'],
   [/\b(?:something|an? (?:widget|thing|card|tool)) (?:that |which |to )(?:rolls?|throws?) (?:an? |the |some )?(?:dice|die)\b/i, 'a dice roller'],
@@ -411,7 +412,7 @@ function read(t, raw, c) {
   }
   const asked = ASKS.test(t) && !HOW_ABOUT.test(t);
   if (asked) return { thing: 'question', where: '', sure: 0.85 };
-  const { verb, body } = wish(t), timely = new RegExp(`\\b${TIME_NOUN}\\b`, 'i').test(t);
+  const { verb, body } = wish(t), timely = rxi`\\b${TIME_NOUN}\\b`.test(t);
   const maker = verb || !HANDS.test(t);
 
   // Chance, by what is done and not by a thing: these leave a card that can be asked again.
@@ -543,7 +544,7 @@ function clockish(t, verb, body, span, c) {
 function lengthish(said, from) {
   const s = halves(said.toLowerCase()).replace(/ (?:to (?:zero|0|one)|now|please)$/i, '').trim(), whole = readSpan(s);
   if (whole?.ms) return fits(whole.ms) ? whole.ms : 0;
-  if (!new RegExp(`^${NUMBER}$`, 'i').test(s) || !from) return 0;
+  if (!rxi`^${NUMBER}$`.test(s) || !from) return 0;
   return fits(toNumber(s) * 1000) ? toNumber(s) * 1000 : 0;
 }
 
@@ -563,7 +564,7 @@ function timers(body, t, drew, c) {
     const all = parts(body, w.ms);
     return { thing: 'timer', all, ms: all[0].ms, name: all[0].name, ...base, sure: 0.92 };
   }
-  const many = new RegExp(`\\b(${NUMBER}|several|multiple|a few) (?:\\w+ )?timers\\b`, 'i').exec(body);
+  const many = rxi`\\b(${NUMBER}|several|multiple|a few) (?:\\w+ )?timers\\b`.exec(body);
   if (many && !w.ms.length) return { thing: 'timer', make: true, sure: 0.6, ...base };
   const left = w.left.split(' ').filter(Boolean).length;
   if (!w.ms.length) return { thing: 'timer', short: 'length', ms: 0, name: w.name, ...base, sure: left ? 0.6 : drew ? 0.85 : 0.93, ...(left ? { make: true } : {}) };

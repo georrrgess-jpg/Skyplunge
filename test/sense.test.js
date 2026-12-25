@@ -190,3 +190,12 @@ test('lengths, corrections and small talk by themselves', () => {
   assert.ok(waits('give me a minute') && !waits('wait') && !waits('give me 5 minutes'));
   assert.ok(orders('could you play some jazz') && !orders('could you tell me who Einstein was'));
 });
+
+test('a length of time with a capital letter does not hold him up for ever', () => {
+  const vm = require('node:vm');
+  globalThis.senseOf = require('../src/main/sense/kind').sense;
+  for (const said of ['A second', 'A second paragraph begins after a wider gap', 'Ten minutes', 'An hour or two', 'A minute, Bob']) {
+    assert.doesNotThrow(() => vm.runInThisContext(`senseOf(${JSON.stringify(said)}, { now: ${Date.now()} })`, { timeout: 2000 }), said);
+  }
+  delete globalThis.senseOf;
+});

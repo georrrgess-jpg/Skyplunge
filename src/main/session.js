@@ -21,6 +21,7 @@ const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
 const { begun: rightAtTheStart } = require('./language');
 const system = require('./system');
+const { later } = require('./later');
 const { clampSize } = require('./ink');
 const { Jobs, sort, titleOf } = require('./jobs');
 const { placeOf } = require('./routines');
@@ -64,7 +65,7 @@ const SUFFIX = / [-–—] (?:[^-–—]{1,30} [-–—] )?(?:google chrome|micr
 const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip'];
 const BRANDS = { youtube: 'YouTube', github: 'GitHub', gitlab: 'GitLab', linkedin: 'LinkedIn', ebay: 'eBay', chatgpt: 'ChatGPT', tiktok: 'TikTok', whatsapp: 'WhatsApp', imdb: 'IMDb', bbc: 'BBC', 'bbc news': 'BBC News', cnn: 'CNN', espn: 'ESPN', npm: 'npm', onedrive: 'OneDrive', soundcloud: 'SoundCloud', duckduckgo: 'DuckDuckGo', tripadvisor: 'TripAdvisor' };
 const SITE_NAMES = Object.keys(SITES).map((n) => BRANDS[n] || n.replace(/(?:^| )\w/g, (c) => c.toUpperCase()));
-const LANGUAGES = new Intl.DisplayNames(['en'], { type: 'language' });
+const languages = later(() => new Intl.DisplayNames(['en'], { type: 'language' }));
 const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target || s.window || s.combo || s.name || ''].join(' ')).join();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -112,11 +113,12 @@ class Session extends EventEmitter {
     this.stt.patience = (t) => {
       if (this.agent.approval) return null; // a yes must be the whole answer
       if (this.held) return this.patienceFor(t);
-      t = this.heardAs(t).text;
-      const read = this.reading(t);
-      if (!read.parts) return this.patienceFor(read.text);
-      const waits = read.parts.map((part) => this.patienceFor(part));
-      return waits.includes(null) ? null : Math.max(110, ...waits);
+      return this.weigh(() => {
+        const read = this.reading(this.heardAs(t).text);
+        if (!read.parts) return this.patienceFor(read.text);
+        const waits = read.parts.map((part) => this.patienceFor(part));
+        return waits.includes(null) ? null : Math.max(110, ...waits);
+      });
     };
 
     // Whatever is said gets the name of the task it is for. And what is said during a job by anybody but the job
@@ -182,6 +184,28 @@ class Session extends EventEmitter {
     if (on) this.listeningFor = null;
   }
 
+  /**
+   * To make out what a sentence is, the same words are looked at from a dozen sides, by every part. Nothing changes
+   * meanwhile, so what they were found to be is kept until his mind is made up, and no longer.
+   */
+  weigh(decide) {
+    if (this.weighed) return decide();
+    this.weighed = new Map();
+    try {
+      return decide();
+    } finally {
+      this.weighed = null;
+    }
+  }
+
+  /** @param what kind of question it is  @param text the words  @param find the answer, when it is not known yet */
+  ponder(what, text, find) {
+    if (!this.weighed) return find();
+    const id = `${what}:${text}`;
+    if (!this.weighed.has(id)) this.weighed.set(id, find());
+    return this.weighed.get(id);
+  }
+
   /** The open windows. One sentence asks for them many times over, so they are looked up once for each. */
   windows() {
     if (!this.seen || Date.now() - this.seen.at > 60) this.seen = { list: this.input.listWindows(), at: Date.now() }; // the time after looking, which can take a while
@@ -223,12 +247,13 @@ class Session extends EventEmitter {
   }
 
   skillFor(text, about) {
-    return this.skillsFor(text, about).next().value || null;
+    const find = () => this.skillsFor(text, about).next().value || null, how = Object.keys(about || {}).join();
+    return how && (how !== 'brief' || !about.brief) ? find() : this.ponder(how || 'skill', text, find);
   }
 
   /** What of it can be done here. "Keep going" with a repetition paused may be about that, whatever has happened since. */
   understand(text) {
-    return this.jobs.carriesOn(text) || this.corrected?.(text) ? { steps: [], complete: false } : plan(text, this.env);
+    return this.ponder('plan', text, () => (this.jobs.carriesOn(text) || this.corrected?.(text) ? { steps: [], complete: false } : plan(text, this.env)));
   }
 
   /** What exists by name here: programs, sites, open windows and tabs, and what the parts add. Kept until one of them changes. */
@@ -259,6 +284,10 @@ class Session extends EventEmitter {
    * @returns { text, from, to }: the same text when there is nothing to put right
    */
   heardAs(text) {
+    return this.weigh(() => this.hearAs(text));
+  }
+
+  hearAs(text) {
     if (this.heardLast?.was === text && this.heardLast.request === this.request) return this.heardLast.is;
     const { agent } = this, was = text, as = { text: (text = this.scribe?.on ? text : plainly(text)) };
     let is = as;
@@ -271,6 +300,10 @@ class Session extends EventEmitter {
   }
 
   patienceFor(t) {
+    return this.weigh(() => this.waitAfter(t));
+  }
+
+  waitAfter(t) {
     const skill = this.skillFor(t);
     if (skill) return PATIENCE[skill.care || 'soon'];
     if (this.agent.running || this.held) return 110;
@@ -285,6 +318,10 @@ class Session extends EventEmitter {
    * @param brief and is over at once: a job of theirs, a letter or a search is not, and what follows it may be about it
    */
   knows(text, brief = false) {
+    return this.weigh(() => this.ponder(brief ? 'known in brief' : 'known', text, () => this.isKnown(text, brief)));
+  }
+
+  isKnown(text, brief) {
     const skill = this.skillFor(text, brief ? { brief } : {});
     if (brief && !skill && this.skillFor(text)) return false;
     return !!((skill && !skill.weak) || smallTalk(text) || sums(text) || facts(text) || (this.weather && weatherQuestion(text)) || (!this.agent.running && this.understand(text).complete));
@@ -296,6 +333,10 @@ class Session extends EventEmitter {
    * @returns { text, parts }: the sentence itself when nobody does, so that the model hears every word
    */
   reading(text) {
+    return this.weigh(() => this.ponder('read', text, () => this.readAs(text)));
+  }
+
+  readAs(text) {
     const as = { text };
     if (this.agent.approval || this.asked || isStop(text) || this.corrected?.(text) || this.jobs.carriesOn(text)) return as;
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
@@ -451,7 +492,7 @@ class Session extends EventEmitter {
   hintNow({ start = false } = {}) {
     const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
     const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
-    const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => LANGUAGES.of(l)).join(' or ')}, and names may be in another language.` : '';
+    const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => languages().of(l)).join(' or ')}, and names may be in another language.` : '';
     const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
     return { context: `${ABOUT}${speak}${asked ? ` Bob has just asked them: “${asked}”` : ''}`, keywords, asked };
   }
@@ -763,6 +804,10 @@ class Session extends EventEmitter {
 
   /** Is all of it understood on this PC, and what would it take to undo it? @returns 'now' | 'soon' | 'certain', or null */
   knownAs(text) {
+    return this.weigh(() => this.careOf(text));
+  }
+
+  careOf(text) {
     const one = (t) => {
       const skill = this.skillFor(t);
       if (skill) return skill.weak ? null : skill.care || 'soon';

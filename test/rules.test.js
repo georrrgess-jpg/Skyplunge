@@ -48,6 +48,29 @@ function world(t, { answers = {}, list = [] } = {}) {
   return { home, at, put, where, asked, said, jobs, opened, trash, begin, ...begin() };
 }
 
+test('he looks at folders, programs and mails only while a rule needs it', async (t) => {
+  const w = world(t), { watch, store } = w, runs = () => ['timer', 'apps', 'post'].filter((k) => watch[k]).join();
+  await watch.start();
+  assert.equal(runs(), '');
+  const file = store.add(parse(LINE)), app = store.add(parse('Quiet calls ; when app opens Zoom ; do pause the music'));
+  assert.equal(runs(), '', 'they are not switched on yet');
+  store.set(file.id, { on: true });
+  assert.equal(runs(), 'timer');
+  store.set(app.id, { on: true });
+  assert.equal(runs(), 'timer,apps');
+  await watch.look();
+  assert.equal(watch.ears.size, 1);
+  store.set(file.id, { on: false });
+  assert.equal(runs(), 'apps');
+  await watch.look();
+  assert.equal(watch.ears.size, 0);
+  store.remove(app.id);
+  assert.equal(runs(), '');
+  watch.stop();
+  store.set(file.id, { on: true });
+  assert.equal(runs(), '');
+});
+
 test('a rule in one line becomes a trigger and steps, and a sentence', () => {
   const r = parse(LINE);
   assert.deepEqual(r.trigger, { type: 'file', dir: 'Downloads', kind: 'document', named: '', about: 'invoice' });

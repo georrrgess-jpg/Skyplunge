@@ -2,6 +2,7 @@
 // One thing Bob knows about the user: what it is about, whether it takes the
 // place of another one, and how it is said back to them.
 const { split, stem, EMPTY } = require('./words');
+const { rx } = require('../patterns');
 
 const LONGEST = 240; // letters
 
@@ -98,8 +99,8 @@ function slotOf(text) {
   if ((m = /\b(short|brief|long|detailed)\b(?:er)? .*\banswers?$|\banswers? (?:to be |are )?(short|brief|long|detailed)$/.exec(t)) && /^(?:i|always|please|keep|give|answers?|we)\b/.test(t) && !NOT.test(t)) return { slot: 'how to answer', value: /short|brief/.test(m[1] || m[2]) ? 'short' : 'long', single: true };
   if ((m = new RegExp(`^(?:i|we) have ${COUNTED} ([\\p{L}]+(?: [\\p{L}]+)?)(?:[,:] .+)?$`, 'u').exec(t)) && !/^an?$/.test(m[1])) return { slot: `i have ${stem(m[2])}`, value: m[1], single: true };
   if ((m = new RegExp(`^i (?:always |usually )?((?!live|work)[\\p{L}]+(?: [\\p{L}]+){0,3}) (?:at|by|around) (${HOUR})$`, 'u').exec(t))) return { slot: `i ${m[1]} at`, value: m[2], kind: 'time', single: true };
-  if ((m = new RegExp(`^(.{2,50}?) (${HAPPENS}) (?:at |on |around |by )?(.+)$`).exec(t)) && !/^(?:i|we|my name)$/.test(m[1]) && (/called|named/.test(m[2]) || /^(?:time|number|date|day)$/.test(kindOf(m[3])))) {
-    const kind = /called|named/.test(m[2]) ? 'name' : new RegExp(`^${HOUR}$`).test(m[3]) && !/^(?:cost|weigh)/.test(m[2]) ? 'time' : kindOf(m[3]);
+  if ((m = rx`^(.{2,50}?) (${HAPPENS}) (?:at |on |around |by )?(.+)$`.exec(t)) && !/^(?:i|we|my name)$/.test(m[1]) && (/called|named/.test(m[2]) || /^(?:time|number|date|day)$/.test(kindOf(m[3])))) {
+    const kind = /called|named/.test(m[2]) ? 'name' : rx`^${HOUR}$`.test(m[3]) && !/^(?:cost|weigh)/.test(m[2]) ? 'time' : kindOf(m[3]);
     const own = /^(?:my|our) ([\p{L} -]+)$/u.exec(m[1]);
     // "My cat is called Milo" may be one of two; "the wifi is called ..." is not.
     if (kind !== 'name') return { slot: `${bare(m[1])} ${m[2].replace(/(?:es|s)$/, '')}`, value: m[3], kind };
