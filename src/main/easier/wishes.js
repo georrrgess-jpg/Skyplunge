@@ -33,8 +33,8 @@ const T = {
 };
 const OWN = '(?:the |your |bob\'s |all )?'; // "make the text bigger" may be about their letter: only what cannot be is taken
 const HIS = '(?:text|writing|letters|font|words) (?:in|on) (?:your (?:windows?|bar|panels?|interface)|bob(?:\'s (?:windows?|bar))?)|your (?:interface|windows?|bar|menus?|panels?)(?: text| font| writing)?';
-const BIGGER = re(`(?:(?:much |even |a bit |a little )?(?:bigger|larger) (?:text|letters|font|writing|words)|(?:make|set|turn) (?:the )?(?:${HIS}) (?:much |even |a bit |a little )?(?:bigger|larger|up)|(?:increase|enlarge|zoom in) (?:the )?(?:size of )?(?:${HIS}|your text size|text size))`);
-const SMALLER = re(`(?:(?:much |even |a bit |a little )?smaller (?:text|letters|font|writing|words)|(?:make|set|turn) (?:the )?(?:${HIS}) (?:much |even |a bit |a little )?(?:smaller|down)|(?:decrease|reduce|shrink) (?:the )?(?:size of )?(?:${HIS}|your text size|text size))`);
+const BIGGER = re(`(?:(?:much |even |a bit |a little )?(?:bigger|larger) (?:text|letters|writing|words)|(?:make|set|turn) (?:the )?(?:${HIS}) (?:much |even |a bit |a little )?(?:bigger|larger|up)|(?:increase|enlarge|zoom in) (?:the )?(?:size of )?(?:${HIS}|your text size|text size))`);
+const SMALLER = re(`(?:(?:much |even |a bit |a little )?smaller (?:text|letters|writing|words)|(?:make|set|turn) (?:the )?(?:${HIS}) (?:much |even |a bit |a little )?(?:smaller|down)|(?:decrease|reduce|shrink) (?:the )?(?:size of )?(?:${HIS}|your text size|text size))`);
 const PERCENT = /^(?:(?:set|make|change|put) )?(?:the |your )?(?:text|font|interface|window)(?: size)? (?:at |to |on )?(\d{2,3}) ?(?:%|percent)$/i, USUAL = re(`(?:normal|usual|default|regular|standard)(?: size)? (?:text|font|letters)|(?:normal|usual|default) text size|${OWN}text(?: size)? (?:back )?(?:to )?(?:normal|usual|the normal size)`);
 const MUCH = /\bmuch\b|\ba lot\b/i;
 

@@ -167,7 +167,8 @@ test('with every part of him listening, the wishes come here', async (t) => {
   const b = await everyone(t);
   const got = {};
   b.talk.on('prefer', (p) => Object.assign(got, p));
-  for (const s of ['speak slower', 'bigger text', 'turn on captions', 'wait longer for me']) assert.strictEqual((await b.route(s)).who, 'easier', s);
+  assert.strictEqual((await b.route('speak slower')).who, 'speech', 'step by step, see parts/speech.js');
+  for (const s of ['bigger text', 'turn on captions', 'wait longer for me']) assert.strictEqual((await b.route(s)).who, 'easier', s);
   assert.deepStrictEqual(Object.keys(got).sort(), ['captions', 'patience', 'textSize', 'voiceSpeed']);
   assert.strictEqual((await b.route('louder')).who, 'here', 'that is the volume of the PC');
   await b.route('accessibility settings');

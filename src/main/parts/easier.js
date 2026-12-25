@@ -10,6 +10,7 @@ const { EASE } = require('../ease');
 const DONE = /(?:^|[\s,.;!?])(?:that(?:'s| is) (?:all|it)(?: bob)?|(?:okay |ok )?bob,? go|go(?: ahead)?,? bob|i(?:'m| am) (?:done|finished))[\s.!]*$/i, SCRAP = /^(?:never ?mind|forget it|scrap that|start over|cancel)[\s.!]*$/i;
 const ACCESSIBLE = 'HKCU\\Software\\Microsoft\\Accessibility';
 const SETTING_CHANGED = 0x001a; // what Windows tells every window when one of its settings has changed
+const FILM = /\bthe subtitles\b/i; // those of what they are watching, and not his captions
 const DEEDS = { bar: 'Go to my bar', stop: 'Stop everything', mute: 'Mute or unmute the microphone', again: 'Say it again', where: 'Where am I?', numbers: 'Numbers on everything', captions: 'Captions on or off' };
 
 module.exports = (ctx) => {
@@ -42,11 +43,18 @@ module.exports = (ctx) => {
     match(text, { wasAsked } = {}) {
       if (wasAsked) return null;
       const w = wish(text, now());
+      if (w && (w.patch && 'voiceSpeed' in w.patch ? ctx.parts?.speech : FILM.test(text))) return null; // see below
       if (w) return { care: 'soon', run: async () => done(w) };
       const s = /^(?:please )?spell (?:that|it|this|the (?:word|name|address|last word))\b/i.test(flat(text)) ? spells(text, last) : null;
       return s && { care: 'soon', run: async () => (s.none ? { answer: 'Which word shall I spell?' } : { answer: `${s.word}: ${s.says}`, voice: `${s.voice}.` }) };
     },
   });
+
+  // How fast he speaks is changed step by step in speech.js, which also takes the "slower" that comes after it. What it does not know comes here.
+  talk.use({ order: 6.1, match: (text, { wasAsked } = {}) => {
+    const w = !wasAsked && wish(text, now());
+    return w?.patch && 'voiceSpeed' in w.patch ? { care: 'soon', run: async () => done(w) } : null;
+  } });
 
   // --- how fast and how loud -----------------------------------------------------------
   if (speaker) speaker.pace = () => settings.get('voiceSpeed') || EASE.voiceSpeed;
