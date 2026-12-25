@@ -450,7 +450,7 @@ module.exports = (ctx) => {
     copy: async (id) => {
       const p = over(id), { table, text } = p.show || {}, { tsv, html, plain } = require('../web/result');
       if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
-      else await ctx.clipboard.writeText(table ? tsv(table) : p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : plain(text || p.result || p.line));
+      else await ctx.clipboard.writeText(table ? tsv(table) : p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : p.show?.type === 'form' ? p.show.fields.map((f) => `${f.name}: ${f.value}`).join('\n') : plain(text || p.result || p.line));
       ctx.clip?.keep?.();
     },
     /** Only what this result holds: an address in the user's own browser, or a file in its program or its folder. */

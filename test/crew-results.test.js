@@ -207,4 +207,9 @@ test('from a result only what it holds can be opened, and it can be saved', asyn
   const [a, b] = [await r.page.save('x'), await r.page.save('x')];
   assert.match(a, /Hotels Rome\.csv$/);
   assert.match(b, /Hotels Rome \(2\)\.csv$/);
+  let copied = '';
+  r.ctx.clipboard = { writeText: async (x) => (copied = x) };
+  r.crew.past.push({ id: 'y', title: 'Order', kind: 'pc', state: 'done', line: 'Kept.', steps: [], show: { type: 'form', files: [], documents: [], sources: [], text: '', table: null, fields: [{ name: 'Name', value: 'Ada' }, { name: 'Town', value: 'London' }] } });
+  await r.page.copy('y');
+  assert.equal(copied, 'Name: Ada\nTown: London');
 });
