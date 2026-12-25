@@ -104,6 +104,9 @@ export function loop(cx, cy, rx, ry) {
   });
 }
 
+/** A clean ring, drawn from the top and round to the right. */
+export const ringPath = (x, y, rx, ry) => `M${f(x)} ${f(y - ry)}A${f(rx)} ${f(ry)} 0 0 1 ${f(x)} ${f(y + ry)}A${f(rx)} ${f(ry)} 0 0 1 ${f(x)} ${f(y - ry)}Z`;
+
 /** Round corners of the kind that look the same on a small button and a large window. */
 export function boxPath({ x, y, w, h }) {
   const c = Math.min(14, w / 2.6, h / 2.6), k = c * 0.35; // the corners swell softly rather than being quarter circles

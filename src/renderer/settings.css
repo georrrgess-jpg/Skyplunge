@@ -45,7 +45,8 @@
 .themes button[aria-checked='true'] { background: linear-gradient(180deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--a) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 44%, transparent); color: var(--cream); font-weight: 640; }
 
 #stage { height: 124px; margin: 4px 0 10px; border-radius: 14px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(#e6e8ee, #e6e8ee) 0 0 / 100% 22px no-repeat, #fbfbfd; box-shadow: inset 0 0 0 1px var(--line); }
-.sample { position: relative; margin-top: 18px; padding: 0.5em 0.9em 0.55em; border-radius: 1.1em; font-family: var(--round); font-weight: 850; line-height: 1.2; white-space: nowrap; color: var(--on); background: linear-gradient(135deg, color-mix(in srgb, var(--fill) 72%, white), var(--fill) 60%); box-shadow: 0 0 0 3px #fff, 0 10px 20px -6px rgba(24, 6, 44, 0.45); }
+.sample { position: relative; margin-top: 18px; padding: 0.56em 0.9em 0.6em; border-radius: 0.86em; font-weight: 620; line-height: 1.28; letter-spacing: -0.014em; white-space: nowrap; color: var(--on); background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 80%, white), var(--fill) 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.3px rgba(255, 255, 255, 0.62), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
+.sample.glass { color: #f6f5f2; background: radial-gradient(6em 3.4em at 0 0, color-mix(in srgb, var(--bob-2) 26%, transparent), transparent), linear-gradient(180deg, #1d1f28, #13141a 80%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1.3px rgba(255, 255, 255, 0.2), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
 .range { display: flex; align-items: center; gap: 12px; flex: none; }
 .range i { font-style: normal; font-weight: 600; }
 .range .s { font-size: 13px; }

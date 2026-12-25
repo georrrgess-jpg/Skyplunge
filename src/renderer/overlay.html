@@ -8,9 +8,6 @@
 <style>
   html, body { height: 100%; overflow: hidden; background: transparent; }
 
-  /* What he writes and draws keeps his round hand. */
-  html, body { font-family: var(--round); }
-
   /* A line of light along the top edge while Bob works, running down the sides until it is gone: enough to know
      from the corner of the eye that he has the mouse. It runs out from his bar once and then stands still:
      a moving light would have the whole screen put together again for every frame. */
@@ -48,6 +45,10 @@
   #marks path { stroke-linecap: round; stroke-linejoin: round; }
   #marks .shade { fill: none; stroke: rgba(10, 8, 24, 0.12); }
   #marks .ink { fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink 0.6s cubic-bezier(0.45, 0.05, 0.25, 1) forwards; }
+  /* Once a ring is closed, two waves of its light run outwards */
+  #marks .wave { fill: none; opacity: 0; animation: wave 0.95s var(--glide); }
+  @keyframes wave { from { opacity: 0.85; transform: none; } to { opacity: 0; transform: scale(var(--sx), var(--sy)); } }
+  .still #marks .wave { animation: none; }
   #marks .head { animation: head 0.34s var(--spring) backwards; }
   #marks .fill { stroke: none; transform-box: fill-box; transform-origin: center; animation: pop 0.4s var(--glide) backwards 0.25s; }
   #marks .marker { stroke: none; opacity: 0.42; transform-box: fill-box; transform-origin: 0 50%; animation: swipe 0.45s var(--glide) backwards; }
@@ -61,12 +62,16 @@
   .picture.hush img { opacity: 0; }
   @keyframes arrive { from { opacity: 0; transform: scale(0.96); } }
 
-  .bubble, .words { position: fixed; font-weight: 800; line-height: 1.24; letter-spacing: -0.005em; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: balance; }
-  .bubble { padding: 0.52em 0.92em 0.56em; border-radius: min(1.05em, 30px); color: var(--on); isolation: isolate; transform-origin: var(--ox, 50%) var(--oy, 100%); animation: pop 0.5s var(--spring) backwards 0.12s; transition: left 0.35s var(--glide), top 0.35s var(--glide); }
-  .bubble::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(180deg, var(--lit), var(--fill) 62%); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(10, 8, 24, 0.1); }
-  .bubble::after { content: ''; position: absolute; inset: 0; z-index: -3; border-radius: inherit; box-shadow: 0 0 0 2px #fff, 0 0 0 2.5px rgba(10, 8, 24, 0.16), 0 3px 6px -1px rgba(10, 8, 24, 0.28), 0 16px 32px -10px rgba(10, 8, 24, 0.6); }
+  .bubble, .words { position: fixed; font-weight: 620; line-height: 1.28; letter-spacing: -0.014em; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: balance; }
+  .bubble { --hem: rgba(255, 255, 255, 0.62); padding: 0.56em 0.9em 0.6em; border-radius: min(0.86em, 26px); color: var(--on); isolation: isolate; transform-origin: var(--ox, 50%) var(--oy, 100%); animation: pop 0.5s var(--spring) backwards 0.12s; transition: left 0.35s var(--glide), top 0.35s var(--glide); }
+  .bubble::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(180deg, var(--lit), var(--fill) 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+  .bubble::after { content: ''; position: absolute; inset: 0; z-index: -3; border-radius: inherit; box-shadow: 0 0 0 1.3px var(--hem), 0 0 0 1.8px rgba(10, 8, 24, 0.22), var(--lift); }
+  /* Without a colour of its own it is the same glass as the card of a guide */
+  .glass { --lit: #1d1f28; --fill: #13141a; --hem: rgba(255, 255, 255, 0.2); color: var(--cream); }
+  :root[data-look='light'] .glass { --lit: #ffffff; --fill: #f7f6f3; --hem: rgba(20, 21, 26, 0.14); }
+  .glass::before { background: radial-gradient(6em 3.4em at 0 0, color-mix(in srgb, var(--bob-2) 26%, transparent), transparent), linear-gradient(180deg, var(--lit), var(--fill) 80%); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent); }
   .bubble svg { position: absolute; left: 0; top: 0; overflow: visible; z-index: -2; width: 1px; height: 1px; }
-  .words { text-align: center; color: var(--fill); font-weight: 900; letter-spacing: -0.025em; -webkit-text-stroke: max(3.5px, 0.13em) var(--rim); paint-order: stroke fill; filter: drop-shadow(0 0.05em 0.09em rgba(10, 8, 24, 0.5)); animation: pop 0.5s var(--spring) backwards; }
+  .words { text-align: center; color: var(--fill); font-weight: 760; letter-spacing: -0.03em; -webkit-text-stroke: max(3px, 0.1em) var(--rim); paint-order: stroke fill; filter: drop-shadow(0 0.05em 0.09em rgba(10, 8, 24, 0.5)); animation: pop 0.5s var(--spring) backwards; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   .settled, #marks .settled, #marks .settled * { animation: none !important; stroke-dashoffset: 0 !important; }
   .leaving { transition: opacity 0.2s; opacity: 0 !important; }

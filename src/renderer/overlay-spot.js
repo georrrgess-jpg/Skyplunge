@@ -1,81 +1,344 @@
-// "Show me how": the screen goes dim but for one thing, with the number of the step and
-// what to do beside it, and a pointer glides there and taps. The next step moves the
-// light over instead of beginning anew. The screen underneath stays usable.
+// "Show me how": a soft light on the one thing to press, a card beside it that says what to do
+// and how far along they are, and a pointer that glides there and shows the click. Once they have
+// done it the light turns green, goes out, and comes up on the next thing. The screen underneath stays usable.
+//
+// It is told { op: 'spot', ... } with one of
+//   n, total, act, label, x, y, w, h   a new step. act: click double right type press look; text: what to type; keys: what to press
+//   total                              how many there are, once that is known
+//   move: true, x, y, w, h             the thing has moved
+//   done / miss / again: true          they did it, they clicked beside it, show it once more
+//   end: true, count                   all of it is done
+//   off: true                          away with it
+// Everything moves for a moment and then stands still: a light that never rests would have the
+// whole screen put together again for every frame.
+import { bow, cardBeside, lightOn } from './overlay-place.js';
+
 const style = document.createElement('style');
 style.textContent = `
-#spot { position: fixed; z-index: 3; border-radius: 13px; box-shadow: 0 0 0 200vmax rgba(9, 9, 16, 0.6); transition: left 0.6s var(--glide), top 0.6s var(--glide), width 0.6s var(--glide), height 0.6s var(--glide), opacity 0.25s; opacity: 0; }
-#spot.on { opacity: 1; }
-/* A hair of white and a ring of his colour, with its light falling outwards */
-#spot::before { content: ''; position: absolute; inset: -1px; border-radius: 14px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 0 0 4px var(--bob), 0 0 26px 5px color-mix(in srgb, var(--bob-2) 55%, transparent); }
-#spot::after { content: ''; position: absolute; inset: -4px; border-radius: 17px; border: 2px solid var(--bob); animation: call 1.8s ease-out 3; opacity: 0; }
-@keyframes call { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(calc(1 + 26 / var(--w)), calc(1 + 26 / var(--h))); } }
-#note { --ground: linear-gradient(180deg, #23252f, #14151b 70%); position: fixed; z-index: 4; display: flex; align-items: center; gap: 13px; max-width: 420px; padding: 11px 20px 11px 11px; border-radius: 22px; background: radial-gradient(150px 90px at 0 0, color-mix(in srgb, var(--bob-2) 20%, transparent), transparent), var(--ground); color: var(--cream); font-family: 'Onest', 'Segoe UI', sans-serif; font-weight: 600; line-height: 1.32; letter-spacing: -0.012em; box-shadow: var(--lift); transition: left 0.6s var(--glide), top 0.6s var(--glide), opacity 0.25s; opacity: 0; overflow-wrap: anywhere; text-wrap: pretty; }
-:root[data-look='light'] #note { --ground: linear-gradient(180deg, #ffffff, #f8f7f5); }
-#note.on { opacity: 1; }
-#note b { flex: none; display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 12px; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), var(--glow); color: var(--on-bob); font-size: 16px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-#hand { position: fixed; left: 0; top: 0; z-index: 5; width: 40px; height: 40px; opacity: 0; filter: drop-shadow(0 4px 7px rgba(6, 7, 12, 0.5)); }
-.still #spot::after { animation: none; }
-@media (prefers-reduced-motion: reduce) { #spot, #note { transition: opacity 0.2s; } #spot::after { animation: none; } }`;
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.guide { position: fixed; opacity: 0; pointer-events: none; }
+.guide.on { opacity: 1; }
+#veil { z-index: 3; box-shadow: 0 0 1px 200vmax rgba(8, 8, 15, 0.56); transition: left 0.62s var(--glide), top 0.62s var(--glide), width 0.62s var(--glide), height 0.62s var(--glide), border-radius 0.62s var(--glide), opacity 0.3s; }
+:root[data-look='light'] #veil { box-shadow: 0 0 1px 200vmax rgba(22, 20, 30, 0.44); }
+#veil.gone { opacity: 0; transition-duration: 0.62s, 0.62s, 0.62s, 0.62s, 0.62s, 0.4s; }
+
+/* The ring: his three colours all the way round, between two hairs of white, with their light falling outwards */
+#spot { z-index: 4; transition: left 0.62s var(--glide), top 0.62s var(--glide), width 0.62s var(--glide), height 0.62s var(--glide), border-radius 0.62s var(--glide), opacity 0.25s; }
+#spot i { position: absolute; inset: 0; border-radius: inherit; }
+#spot .halo { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 14px 1px color-mix(in srgb, var(--bob) 60%, transparent), 0 0 46px 9px color-mix(in srgb, var(--bob-2) 50%, transparent), 0 0 120px 26px color-mix(in srgb, var(--bob-3) 16%, transparent); }
+#spot .ring { padding: 3.5px; background: conic-gradient(from -50deg, var(--bob), var(--bob-2) 26%, var(--bob-3) 50%, var(--bob-2) 74%, var(--bob)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+#spot .edge2 { inset: 3.5px; border-radius: calc(var(--r) - 3.5px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.78); }
+#spot .glint { padding: 3.5px; background: conic-gradient(from var(--turn), transparent 0 58%, rgba(255, 255, 255, 0.95) 88%, transparent 89%); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; }
+#spot .wave { border: 2px solid var(--bob); opacity: 0; }
+/* It closes in on the thing like the ring of a lens */
+#spot.fresh i { animation: closein 0.62s var(--glide) backwards; }
+@keyframes closein { from { transform: scale(calc(1 + 90 / var(--w)), calc(1 + 90 / var(--h))); opacity: 0; } }
+#spot.show .glint { animation: turn 1.5s cubic-bezier(0.4, 0, 0.3, 1) 0.35s 2; }
+@keyframes turn { from { --turn: 0deg; opacity: 1; } 85% { opacity: 1; } to { --turn: 400deg; opacity: 0; } }
+#spot.tap .wave { animation: wave 0.85s var(--glide); }
+@keyframes wave { 0% { opacity: 0.95; transform: none; } 100% { opacity: 0; transform: scale(calc(1 + 44 / var(--w)), calc(1 + 44 / var(--h))); } }
+/* Done: all of it turns green, and a wave of it runs out */
+#spot.done .ring { background: var(--yes); }
+#spot.done .halo { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 0 18px 3px color-mix(in srgb, var(--yes) 70%, transparent), 0 0 60px 14px color-mix(in srgb, var(--yes) 42%, transparent); }
+#spot.done .wave { border-color: var(--yes); animation: wave 0.7s var(--glide); }
+.guide { --yes: #4fd39c; }
+
+/* The card: dark, polished glass with a trace of his colour at the sign */
+#note { --ground: #1d1f28; --ground-2: #13141a; z-index: 5; width: max-content; max-width: min(420px, calc(100vw - 32px)); min-width: 212px; padding: 13px 20px 14px 13px; border-radius: 22px; background: radial-gradient(190px 120px at 30px 22px, color-mix(in srgb, var(--tone) 20%, transparent), transparent), linear-gradient(180deg, var(--ground), var(--ground-2) 78%); color: var(--cream); font-family: 'Onest', 'Segoe UI', sans-serif; letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 0.5px rgba(0, 0, 0, 0.5); transition: left 0.62s var(--glide), top 0.62s var(--glide), opacity 0.25s; --tone: var(--bob-2); }
+:root[data-look='light'] #note { --ground: #ffffff; --ground-2: #f7f6f3; box-shadow: var(--lift), 0 0 0 0.5px rgba(20, 21, 26, 0.16); }
+#note.fresh { animation: rise 0.5s var(--spring) 0.16s backwards; }
+@keyframes rise { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 12px)) scale(0.96); } }
+#note .beak { position: absolute; width: 17px; height: 17px; margin: -8.5px; background: var(--ground); transform: rotate(45deg); transition: left 0.62s var(--glide), top 0.62s var(--glide); }
+#note[data-side='below'] .beak { top: 1px; border-top-left-radius: 5px; box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--cream) 22%, transparent); }
+#note[data-side='above'] .beak { top: calc(100% - 1px); background: var(--ground-2); border-bottom-right-radius: 5px; box-shadow: inset -1px -1px 0 color-mix(in srgb, var(--cream) 12%, transparent); }
+#note[data-side='right'] .beak { left: 1px; border-bottom-left-radius: 5px; box-shadow: inset 1px -1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
+#note[data-side='left'] .beak { left: calc(100% - 1px); border-top-right-radius: 5px; box-shadow: inset -1px 1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
+#note[data-side='in'] .beak, #note[data-side='alone'] .beak, #note.end .beak { display: none; }
+#note .row { position: relative; display: flex; align-items: center; gap: 14px; }
+#note .sign { position: relative; flex: none; align-self: flex-start; width: 48px; height: 48px; border-radius: 15px; background: linear-gradient(145deg, var(--bob), var(--bob-2) 62%, var(--bob-3)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 18px -5px color-mix(in srgb, var(--bob-2) 80%, transparent); color: #fff; }
+#note .sign svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--on-bob); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+#note .sign .lit { fill: #fff; stroke: none; }
+#note .sign .dim { opacity: 0.55; }
+#note.tap .lit { animation: lit 0.42s ease-out; }
+#note.tap.twice .lit { animation: lit 0.24s ease-out 2; }
+@keyframes lit { 0% { opacity: 1; } 35% { opacity: 0.15; } 100% { opacity: 1; } }
+#note .say { min-width: 0; }
+#note small { display: block; min-height: 1.3em; margin-bottom: 2px; color: var(--dust); font-size: 12.5px; font-weight: 550; line-height: 1.3; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#note small em { font-style: normal; color: var(--tint); }
+#note.miss small { color: var(--amber); }
+#note span { display: block; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
+/* What to type, as it will stand there, and the keys to press */
+#note .what { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 9px 0 1px; }
+#note .what:empty { display: none; }
+#note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 0.88em; font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
+#note .what q::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin: 0 0 -0.17em 3px; border-radius: 2px; background: var(--bob); }
+#note kbd { display: grid; place-items: center; min-width: 38px; height: 36px; padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 15px 'Onest', 'Segoe UI', sans-serif; }
+#note.tap kbd { animation: key 0.36s ease-out; }
+@keyframes key { 40% { transform: translateY(2px) scale(0.97); } }
+#note .plus { font-style: normal; color: var(--dust); font-size: 15px; font-weight: 600; }
+/* How far along: one piece of road for each step */
+#note .road { display: flex; gap: 4px; margin: 13px -4px 0 3px; }
+#note .road:empty { display: none; }
+#note .road i { position: relative; flex: 1; height: 4px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
+#note .road i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--bob), var(--bob-2)); transform: translateX(-102%); transition: transform 0.55s var(--glide); }
+#note .road i.now::after { transform: translateX(-55%); }
+#note .road i.past::after { transform: none; }
+#note.done { --tone: var(--yes); }
+#note.done .sign { background: linear-gradient(145deg, #7ce8b9, #2fb98a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 18px -5px color-mix(in srgb, var(--yes) 80%, transparent); animation: yes 0.45s var(--spring); }
+#note.done .sign svg { stroke: #04241a; stroke-width: 3.4; }
+#note.done .sign path { stroke-dasharray: 1; animation: draw 0.34s 0.08s ease-out backwards; }
+@keyframes yes { from { transform: scale(0.8); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+#note.end .road i::after { background: linear-gradient(90deg, #7ce8b9, #2fb98a); }
+
+#hand { left: 0; top: 0; z-index: 6; width: 44px; height: 44px; filter: drop-shadow(0 1px 1px rgba(6, 7, 12, 0.4)) drop-shadow(0 6px 10px rgba(6, 7, 12, 0.5)); }
+#hand svg { width: 44px; height: 44px; margin: -5px 0 0 -5px; }
+#tap { left: 0; top: 0; z-index: 5; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--bob-2), inset 0 0 14px color-mix(in srgb, var(--bob) 70%, transparent); }
+.still .guide, .still .guide * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .guide, .guide * { animation: none !important; transition: opacity 0.2s !important; } }`;
 document.head.append(style);
 
-const make = (tag, id) => document.body.appendChild(Object.assign(document.createElement(tag), { id }));
-let spot = null, note = null, hand = null, last = null;
+// The signs, on a field of 48: a mouse with the button lit that is meant, a keyboard, an eye for "look here", a tick.
+const MOUSE = '<rect x="15" y="10" width="18" height="28" rx="9"/><path class="dim" d="M24 10.500v10.500M15.500 21h17"/>';
+const SIGNS = {
+  click: `<path class="lit" d="M23 11.200v8.800h-6.900v-1a7.900 7.900 0 0 1 6.900-7.800z"/>${MOUSE}`,
+  right: `<path class="lit" d="M25 11.200v8.800h6.900v-1a7.900 7.900 0 0 0-6.900-7.800z"/>${MOUSE}`,
+  type: '<rect x="9.500" y="15" width="29" height="18" rx="4.500"/><path d="M15 20.500h.01M20 20.500h.01M25 20.500h.01M30 20.500h.01M33.500 20.500h.01M15 24.500h.01M20 24.500h.01M25 24.500h.01M30 24.500h.01M33.500 24.500h.01"/><path class="bar" d="M18.500 28.700h11"/>',
+  look: '<path d="M10.500 24S15.500 15.500 24 15.500 37.500 24 37.500 24 32.500 32.500 24 32.500 10.500 24 10.500 24z"/><circle class="lit" cx="24" cy="24" r="4.300"/>',
+  done: '<path pathLength="1" d="M15.500 24.800l6 6 11.500-13"/>',
+};
+SIGNS.double = `${SIGNS.click}<path d="M10.500 13.500 8 11M9.500 18.500H6.200"/>`;
+SIGNS.press = SIGNS.type;
+const KINDS = { click: 'Click', double: 'Double-click', right: 'Right-click', type: 'Type', press: 'Press', look: 'Look here' };
+const KEYS = { ctrl: 'Ctrl', control: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win', enter: 'Enter', tab: 'Tab', esc: 'Esc', escape: 'Esc', space: 'Space', backspace: 'Backspace', delete: 'Del', del: 'Del', insert: 'Ins', pageup: 'Page Up', pagedown: 'Page Down', printscreen: 'Prt Sc', up: '↑', down: '↓', left: '←', right: '→', plus: '+' };
+const keyName = (k) => KEYS[k] || (k.length === 1 || /^f\d+$/.test(k) ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1));
 
-function off() {
-  for (const e of [spot, note]) e?.classList.remove('on');
-  hand?.getAnimations().forEach((a) => a.cancel());
-  last = null;
+const el = (tag, cls = '', ...kids) => {
+  const e = Object.assign(document.createElement(tag), { className: cls });
+  e.append(...kids);
+  return e;
+};
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const quiet = () => calm.matches || document.body.classList.contains('still');
+
+let ui = null; // the elements, once there was something to show
+let step = null; // the one that is shown: what was told, and `light`, where it is lit
+let tip = null; // where the pointer was last
+let timers = [];
+
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+const settle = () => {
+  timers.forEach(clearTimeout);
+  timers = [];
+  for (const e of ui ? [ui.hand, ui.tap] : []) e.getAnimations().forEach((a) => a.cancel());
+};
+/** Plays an animation of the style sheet from its beginning. */
+const replay = (e, ...names) => {
+  e.classList.remove(...names);
+  void e.offsetWidth;
+  e.classList.add(...names);
+};
+
+function build() {
+  const part = (cls) => el('i', cls);
+  const veil = el('div', 'guide'), spot = el('div', 'guide', part('halo'), part('ring'), part('edge2'), part('glint'), part('wave'));
+  const beak = part('beak'), sign = el('div', 'sign'), small = el('small'), words = el('span'), what = el('div', 'what'), road = el('div', 'road');
+  const note = el('div', 'guide rim', beak, el('div', 'row', sign, el('div', 'say', small, words, what)), road);
+  const hand = el('div', 'guide', document.querySelector('#cursor svg').cloneNode(true)), tap = el('div', 'guide');
+  Object.assign(veil, { id: 'veil' });
+  Object.assign(spot, { id: 'spot' });
+  Object.assign(note, { id: 'note' });
+  Object.assign(hand, { id: 'hand' });
+  Object.assign(tap, { id: 'tap' });
+  document.body.append(veil, spot, note, tap, hand);
+  ui = { veil, spot, note, beak, sign, small, words, what, road, hand, tap };
 }
 
-/** Beside the lit place, on the side where there is room. */
-function beside(r, w, h) {
-  const fit = (v, size, room) => Math.max(14, Math.min(room - size - 14, v)), mid = fit(r.x + r.w / 2 - w / 2, w, innerWidth);
-  if (r.y + r.h + 22 + h < innerHeight - 10) return { x: mid, y: r.y + r.h + 22 };
-  if (r.y - 22 - h > 96) return { x: mid, y: r.y - 22 - h }; // his own bar hangs from the top
-  const y = fit(r.y + r.h / 2 - h / 2, h, innerHeight);
-  return r.x + r.w + 22 + w < innerWidth ? { x: r.x + r.w + 22, y } : r.x - 22 - w > 0 ? { x: r.x - 22 - w, y } : { x: mid, y };
+/** Puts it there at once, instead of having it glide. */
+function atOnce(list, fn) {
+  list.forEach((e) => (e.style.transition = 'none'));
+  fn();
+  void list[0].offsetWidth;
+  list.forEach((e) => (e.style.transition = ''));
+}
+
+const box = (e, r, by = 0) => Object.assign(e.style, { left: `${r.x - by}px`, top: `${r.y - by}px`, width: `${r.w + by * 2}px`, height: `${r.h + by * 2}px`, borderRadius: `${r.r + by}px` });
+
+function place() {
+  const { veil, spot, note, beak } = ui, c = { w: note.offsetWidth, h: note.offsetHeight }, room = { w: innerWidth, h: innerHeight };
+  if (!step.light) {
+    note.dataset.side = 'alone';
+    Object.assign(note.style, { left: `${(room.w - c.w) / 2}px`, top: `${Math.round(room.h * 0.74 - c.h / 2)}px` });
+    return;
+  }
+  const r = step.light, at = cardBeside(r, c, room), flat = at.side === 'below' || at.side === 'above';
+  box(veil, r, -1.5); // its edge lies under the ring
+  box(spot, r);
+  spot.style.setProperty('--r', `${r.r}px`);
+  spot.style.setProperty('--w', Math.max(30, r.w));
+  spot.style.setProperty('--h', Math.max(24, r.h));
+  note.dataset.side = at.side;
+  Object.assign(note.style, { left: `${at.x}px`, top: `${at.y}px` });
+  Object.assign(beak.style, { left: flat ? `${at.beak}px` : '', top: flat ? '' : `${at.beak}px` });
+  const away = { below: [0, 14], above: [0, -14], right: [14, 0], left: [-14, 0], in: [0, 14] }[at.side];
+  note.style.setProperty('--fx', `${away[0]}px`);
+  note.style.setProperty('--fy', `${away[1]}px`);
+}
+
+/** "Step 2 of 5", and its road. How many there are may turn out only while the first ones are shown. */
+function count() {
+  const { small, road } = ui, { n, total } = step, kind = KINDS[step.act] || KINDS.click;
+  small.replaceChildren(...(n > 1 || total > 1 ? [`Step ${n}${total ? ` of ${total}` : ''}  ·  `] : []), el('em', '', kind));
+  const many = total > 1 && total <= 12 ? total : 0;
+  while (road.children.length > many) road.lastChild.remove();
+  while (road.children.length < many) road.append(el('i'));
+  void road.offsetWidth;
+  [...road.children].forEach((i, k) => (i.className = k < n - 1 ? 'past' : k === n - 1 ? 'now' : ''));
+}
+
+/** The pointer glides there in a bow and shows the click, once or twice. */
+function point(times = 2) {
+  const { hand, tap, spot, note } = ui;
+  settle();
+  const beat = () => {
+    replay(note, 'tap');
+    if (step?.light) replay(spot, 'tap');
+  };
+  if (!step.light || step.act === 'look') {
+    if (!quiet()) for (let i = 0; i < times; i++) later(beat, 700 + i * 1500);
+    return hints();
+  }
+  const r = step.light, to = { x: r.x + r.w * (r.w > 260 ? 0.5 : 0.66), y: r.y + r.h * (r.h > 160 ? 0.5 : 0.66) }, from = tip || { x: innerWidth / 2, y: Math.max(innerHeight * 0.62, 120) };
+  tip = to;
+  if (quiet()) return;
+  const long = Math.hypot(to.x - from.x, to.y - from.y), go = Math.min(1050, 420 + long * 0.55), CLICK = 1150, twice = step.act === 'double';
+  const at = (q, k = 1) => `translate(${q.x}px, ${q.y}px) scale(${k})`, all = go + times * CLICK + 260, frames = [{ transform: at(from), opacity: 0, offset: 0 }];
+  bow(from, to).forEach((q, i, l) => {
+    const t = i / (l.length - 1), eased = t < 0.5 ? (t * 2) ** (1 / 2.4) / 2 : 1 - ((1 - t) * 2) ** (1 / 2.4) / 2; // slow at both ends
+    frames.push({ transform: at(q), opacity: Math.min(1, eased * 6), offset: Math.min(1, (40 + eased * (go - 40)) / all) });
+  });
+  for (let i = 0; i < times; i++) {
+    for (const k of twice ? [0, 190] : [0]) {
+      const t = go + 130 + i * CLICK + k;
+      frames.push({ transform: at(to), opacity: 1, offset: t / all }, { transform: at(to, 0.8), opacity: 1, offset: (t + 75) / all }, { transform: at(to), opacity: 1, offset: (t + 180) / all });
+      later(() => {
+        tap.animate([{ transform: `${at(to, 0.2)}`, opacity: 1 }, { opacity: 0.75, offset: 0.5 }, { transform: at(to), opacity: 0 }], { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        if (!k) beat();
+      }, t + 60);
+    }
+  }
+  const end = frames.at(-1).offset;
+  frames.push({ transform: at(to), opacity: 1, offset: Math.min(0.999, Math.max(end, 1 - 260 / all)) }, { transform: at(to), opacity: 0, offset: 1 });
+  hand.animate(frames, { duration: all });
+  hints();
+}
+
+/** Nothing happens for a while: it is shown once more, and later a last time. */
+function hints() {
+  if (quiet() || step.hinted > 1) return;
+  later(() => {
+    step.hinted = (step.hinted || 0) + 1;
+    again(1);
+  }, step.hinted ? 21000 : 13000);
+}
+
+/** The same once more, from close by. */
+function again(times = 2) {
+  if (step.light) replay(ui.spot, 'show');
+  tip = tip && { x: tip.x + 90, y: tip.y + 70 };
+  point(times);
+}
+
+function off() {
+  if (!ui) return;
+  settle();
+  for (const e of [ui.veil, ui.spot, ui.note]) e.classList.remove('on');
+  step = tip = null;
+}
+
+function show(s, size) {
+  const { veil, spot, note, sign, words, what } = ui;
+  const has = [s.x, s.y, s.w, s.h].every(Number.isFinite), act = KINDS[s.act] ? s.act : 'click', first = !step || step.over === 'end', unlit = first || !step.light;
+  step = { ...s, act, light: has ? lightOn(s, { w: innerWidth, h: innerHeight }) : null };
+  note.classList.remove('done', 'end', 'miss', 'tap', 'fresh');
+  note.classList.toggle('twice', act === 'double');
+  spot.classList.remove('done', 'tap', 'show', 'fresh');
+  veil.classList.remove('gone');
+  sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS[act]}</svg>`;
+  words.textContent = s.label || { type: 'Type here', press: 'Press this', look: 'Here it is', double: 'Double-click here', right: 'Right-click here' }[act] || 'Click here';
+  words.style.fontSize = `${Math.max(15, Math.min(26, size * 0.82))}px`;
+  what.replaceChildren(...(s.text ? [el('q', '', s.text)] : (s.keys || []).flatMap((k, i) => [...(i ? [el('i', 'plus', '+')] : []), el('kbd', '', keyName(k))])));
+  if (first) ui.road.replaceChildren();
+  count();
+  if (first) atOnce([veil, spot, note], place);
+  else if (unlit && has) atOnce([veil, spot], place);
+  else place();
+  veil.classList.toggle('on', has);
+  spot.classList.toggle('on', has);
+  note.classList.add('on');
+  if (unlit && has) replay(spot, 'fresh');
+  if (first) replay(note, 'fresh');
+  spot.classList.add('show');
+  point();
+}
+
+/** They did it. The light goes out soon after, so that what came up can be seen; the card waits for the next step. */
+function done() {
+  const { veil, spot, note, sign, road } = ui;
+  settle();
+  step.over = 'done';
+  note.classList.remove('miss', 'tap');
+  spot.classList.remove('tap', 'show', 'fresh');
+  spot.classList.add('done');
+  note.classList.add('done');
+  sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS.done}</svg>`;
+  road.children[step.n - 1]?.setAttribute('class', 'past');
+  later(() => veil.classList.add('gone'), 200);
+  later(() => spot.classList.remove('on'), 620);
+}
+
+function end(s) {
+  const { note, small, words, what, road } = ui;
+  if (!step) return;
+  if (step.over !== 'done') done();
+  step.over = 'end';
+  const n = s.count || step.n;
+  small.textContent = n > 1 ? `All ${n} steps` : 'Step by step';
+  words.textContent = 'That’s it. Well done.';
+  what.replaceChildren();
+  for (const i of road.children) i.className = 'past';
+  note.classList.add('end');
+  place();
+  later(off, 2600);
 }
 
 export function clearSpot() {
-  if (last) off();
+  if (step) off();
 }
 
 export function showSpot(s, size = 21) {
   if (s.off) return off();
-  if (![s.x, s.y, s.w, s.h].every(Number.isFinite)) return;
-  if (!spot) {
-    spot = make('div', 'spot');
-    note = make('div', 'note');
-    note.className = 'rim';
-    note.append(document.createElement('b'), document.createElement('span'));
-    hand = make('div', 'hand');
-    hand.append(document.querySelector('#cursor svg').cloneNode(true));
+  if (!ui) build();
+  if (s.end) return end(s);
+  if (s.n) return show(s, size);
+  if (!step || step.over) return;
+  if (s.done) done();
+  else if (s.miss) {
+    ui.note.classList.add('miss');
+    ui.small.textContent = 'Not quite. It’s this one';
+    again(1);
+    later(() => step && !step.over && (ui.note.classList.remove('miss'), count()), 3200);
+  } else if (s.again) again(); else if (s.move && [s.x, s.y, s.w, s.h].every(Number.isFinite)) {
+    Object.assign(step, { x: s.x, y: s.y, w: s.w, h: s.h, light: lightOn(s, { w: innerWidth, h: innerHeight }) });
+    settle();
+    tip = null;
+    place();
+    hints();
+  } else if (s.total) {
+    step.total = s.total;
+    count();
+    place();
   }
-  const pad = 7, r = { x: s.x - pad, y: s.y - pad, w: s.w + pad * 2, h: s.h + pad * 2 }, fresh = !last;
-  const [number, words] = note.children;
-  number.textContent = s.n;
-  words.textContent = s.label || 'Click here';
-  note.style.fontSize = `${Math.max(15, Math.min(28, size * 0.86))}px`;
-  if (fresh) for (const e of [spot, note]) e.style.transition = 'none';
-  Object.assign(spot.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-  spot.style.setProperty('--w', Math.max(30, r.w));
-  spot.style.setProperty('--h', Math.max(24, r.h));
-  const at = beside(r, note.offsetWidth, note.offsetHeight);
-  Object.assign(note.style, { left: `${at.x}px`, top: `${at.y}px` });
-  if (fresh) {
-    void spot.offsetWidth;
-    for (const e of [spot, note]) e.style.transition = '';
-  }
-  spot.classList.add('on');
-  note.classList.add('on');
-  // The pointer comes from the last place, or from the middle of the screen, and shows the click.
-  const to = { x: r.x + r.w * 0.6, y: r.y + r.h * 0.62 }, from = last || { x: innerWidth / 2, y: innerHeight * 0.66 };
-  last = to;
-  hand.getAnimations().forEach((a) => a.cancel());
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const p = (q, k = 1) => `translate(${q.x}px, ${q.y}px) scale(${k})`;
-  hand.animate([
-    { transform: p(from), opacity: 0 }, { transform: p(from), opacity: 1, offset: 0.08, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' }, { transform: p(to), opacity: 1, offset: 0.5 },
-    { transform: p(to, 0.8), opacity: 1, offset: 0.56 }, { transform: p(to), opacity: 1, offset: 0.63 }, { transform: p(to), opacity: 1, offset: 0.88 }, { transform: p(to), opacity: 0 },
-  ], { duration: 2400, iterations: 2, fill: 'none' });
 }
+
+addEventListener('resize', () => step && atOnce([ui.veil, ui.spot, ui.note], place)); // it has gone to another monitor

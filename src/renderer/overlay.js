@@ -1,7 +1,7 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { clearSpot, showSpot } from './overlay-spot.js';
-import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, reach, ribbon, stopAt, sweep, tail } from './marks.js';
+import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, reach, ribbon, ringPath, stopAt, sweep, tail } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
 const cursor = $('cursor'), marks = $('marks'), tags = $('tags');
@@ -92,28 +92,54 @@ function flow(paths, line, width, shape, seconds) {
   requestAnimationFrame(step);
 }
 
-const RIM = 1.8; // pixels of rim on each side
+const RIM = 1.3; // pixels of rim on each side
+let inks = 0;
+
+/** His own three colours along the mark, unless it was to have one: then that one, with light on it. */
+function inkOf(spec, { x, y, w, h }, into) {
+  const own = spec.color || look.colour, id = `ink${++inks}`;
+  const g = add('linearGradient', '', { id, gradientUnits: 'userSpaceOnUse', x1: x, y1: y, x2: x + w, y2: y + h }, into);
+  const stops = own ? [[0, blend(own, [255, 255, 255], 0.24)], [0.6, own], [1, blend(own, [20, 10, 40], 0.1)]] : [[0, 'var(--bob)'], [0.55, 'var(--bob-2)'], [1, 'var(--bob-3)']];
+  for (const [at, c] of stops) add('stop', '', { offset: at }, g).style.stopColor = c;
+  return `url(#${id})`;
+}
+const around = (line) => {
+  const xs = line.map((p) => p.x), ys = line.map((p) => p.y), x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x || 1, h: Math.max(...ys) - y || 1 };
+};
+/** A little of its light on what is around it. Not for the parts of a picture. */
+const glows = (spec, g) => (g.style.filter = `drop-shadow(0 0 7px ${spec.color || look.colour ? `rgb(${rgb(colourOf(spec)).join(' ')} / 0.5)` : 'color-mix(in srgb, var(--bob-2) 55%, transparent)'}) drop-shadow(0 3px 7px rgba(10, 8, 24, 0.28))`);
 
 /** Solid in a picture, see-through around something worth reading. It lies on the rim and under the ink. */
 const filled = (spec, d, g) => spec.fill && d && add('path', 'fill', { d, fill: colourOf(spec), 'fill-opacity': spec.label ? 0.24 : 1 }, g);
 
 /** A line of ink whose width changes along the way. */
-function inked(spec, line, width, shape, { time = 0.6, area = '' } = {}) {
-  const colour = colourOf(spec), g = add('g', 'mark');
+function inked(spec, line, width, shape, { time = 0.6, area = '', lit = false } = {}) {
+  const colour = colourOf(spec), g = add('g', 'mark'), ink = lit ? inkOf(spec, around(line), g) : colour;
+  if (lit) {
+    g.dataset.ink = ink;
+    glows(spec, g);
+  }
   const shade = add('path', 'shade', { 'stroke-width': RIM * 2 + 5 }, g), rim = add('path', '', { stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': RIM * 2 }, g);
   filled(spec, area, g);
-  flow([shade, rim, add('path', '', { fill: colour }, g)], line, width, shape, time);
+  flow([shade, rim, add('path', '', { fill: ink }, g)], line, width, shape, time);
   return g;
 }
 
-/** An even line, for boxes. */
-function lined(spec, d, width, time) {
-  const colour = colourOf(spec), g = add('g', 'mark');
+/** An even line of light, for circles and boxes. */
+function lined(spec, d, width, time, area) {
+  const colour = colourOf(spec), g = add('g', 'mark'), ink = inkOf(spec, area, g);
+  glows(spec, g);
   const put = (cls, set) => (add('path', `ink ${cls}`, { d, pathLength: 1, ...set }, g).style.animationDuration = `${time}s`);
-  put('shade', { 'stroke-width': width + RIM * 2 + 5 });
   put('', { stroke: rimOf(colour), 'stroke-width': width + RIM * 2 });
   filled(spec, d, g);
-  put('', { stroke: colour, 'stroke-width': width });
+  put('', { stroke: ink, 'stroke-width': width });
+  for (const wait of [time * 0.8, time * 0.8 + 0.75]) {
+    const wave = add('path', 'wave', { d, stroke: ink, 'stroke-width': 2 }, g);
+    Object.assign(wave.style, { animationDelay: `${wait}s`, transformOrigin: `${area.x + area.w / 2}px ${area.y + area.h / 2}px` });
+    wave.style.setProperty('--sx', 1 + 40 / Math.max(40, area.w));
+    wave.style.setProperty('--sy', 1 + 40 / Math.max(40, area.h));
+  }
   return g;
 }
 
@@ -127,11 +153,11 @@ function bubble(item, target, { gap = 12, sides, lines = [] } = {}) {
   if (!spec.label) return (item.about = lines.length ? { lines } : null), [];
   const colour = colourOf(spec), size = sizeOf(spec);
   const el = document.createElement('div');
-  el.className = 'bubble';
+  el.className = spec.color || look.colour ? 'bubble' : 'bubble glass';
   el.append(Object.assign(document.createElement('span'), { textContent: spec.label }));
   el.style.fontSize = `${size}px`;
   el.style.maxWidth = `${Math.min(innerWidth * 0.7, Math.max(260, size * 15))}px`;
-  for (const [k, v] of Object.entries({ fill: colour, lit: blend(colour, [255, 255, 255], 0.28), on: whiteReads(colour) ? '#fff' : DARK })) el.style.setProperty(`--${k}`, v);
+  if (spec.color || look.colour) for (const [k, v] of Object.entries({ fill: colour, lit: blend(colour, [255, 255, 255], 0.2), on: whiteReads(colour) ? '#fff' : DARK })) el.style.setProperty(`--${k}`, v);
   tags.append(el);
   snug(el);
   item.about = { el, target, gap, sides, lines, w: el.offsetWidth, h: el.offsetHeight, was: item.spot };
@@ -171,7 +197,7 @@ function arrange() {
     const d = i.spec.op === 'bubble' || apart ? tail({ w, h }, to, sizeOf(i.spec)) : '';
     if (!d) continue;
     const svg = document.createElementNS(NS, 'svg'), p = add('path', '', { d }, svg);
-    Object.assign(p.style, { fill: to.y < 0 ? 'var(--lit)' : 'var(--fill)', stroke: '#fff', strokeWidth: 4, strokeLinejoin: 'round', paintOrder: 'stroke' });
+    Object.assign(p.style, { fill: to.y < 0 ? 'var(--lit)' : 'var(--fill)', stroke: 'var(--hem)', strokeWidth: 2.6, strokeLinejoin: 'round', paintOrder: 'stroke' });
     el.append(svg);
   }
 }
@@ -195,12 +221,13 @@ const time = (line) => Math.min(1.3, 0.28 + lengthOf(line) / 1700);
 
 const DRAW = {
   circle: (s, item) => {
-    const r = Math.max(18, s.r), rx = r * 1.12, line = loop(s.x, s.y, rx, r), w = widthOf(s, 6);
-    return [inked(s, line, w, PEN, { time: time(line), area: path(line, true) }), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12, round: true })];
+    const r = Math.max(18, s.r), rx = r * (s.fill ? 1.12 : 1.05);
+    const line = s.fill && loop(s.x, s.y, rx, r), area = { x: s.x - rx, y: s.y - r, w: rx * 2, h: r * 2 };
+    return [s.fill ? inked(s, line, widthOf(s, 6), PEN, { time: time(line), area: path(line, true) }) : lined(s, ringPath(s.x, s.y, rx, r), widthOf(s, 4), Math.min(0.9, 0.4 + r / 420), area), ...bubble(item, { x: s.x - rx - 6, y: s.y - r - 6, w: rx * 2 + 12, h: r * 2 + 12, round: true })];
   },
   box: (s, item) => {
     const p = 5, area = { x: s.x - p, y: s.y - p, w: s.w + p * 2, h: s.h + p * 2 };
-    return [lined(s, boxPath(area), widthOf(s, 4), Math.min(0.9, 0.35 + (s.w + s.h) / 2400)), ...bubble(item, { x: area.x - 4, y: area.y - 4, w: area.w + 8, h: area.h + 8 })];
+    return [lined(s, boxPath(area), widthOf(s, 4), Math.min(0.9, 0.35 + (s.w + s.h) / 2400), area), ...bubble(item, { x: area.x - 4, y: area.y - 4, w: area.w + 8, h: area.h + 8 })];
   },
   highlight: (s, item) => [add('path', 'marker', { d: sweep(s), fill: s.color || look.colour || '#FFE14D' }), ...bubble(item, s, { gap: 10 })],
   line: (s, item) => {
@@ -209,16 +236,15 @@ const DRAW = {
     return [inked(s, line, w, () => 1, { time: time(line) }), ...bubble(item, { x: mid.x - 2, y: mid.y - 2, w: 4, h: 4 }, { gap: 14, lines: line.filter((_, i) => i % 4 === 0), sides: flat ? ['below', 'above', 'right', 'left'] : ['right', 'left', 'below', 'above'] })];
   },
   arrow: (s, item) => {
-    const tip = stopAt({ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }, s.words), w = widthOf(s, 7), a = arrow({ x: s.x, y: s.y }, tip, w), took = time(a.line), colour = colourOf(s);
-    const g = inked(s, a.line, w, ARROW, { time: took });
+    const tip = stopAt({ x: s.x, y: s.y }, { x: s.x2, y: s.y2 }, s.words), w = widthOf(s, 6.5), a = arrow({ x: s.x, y: s.y }, tip, w), took = time(a.line), colour = colourOf(s);
+    const g = inked(s, a.line, w, ARROW, { time: took, lit: true }), ink = g.dataset.ink;
     const head = add('g', 'head', {}, g);
     Object.assign(head.style, { transformOrigin: `${a.tip.x}px ${a.tip.y}px`, animationDelay: `${took * 800}ms` });
     const round = Math.min(4, w * 0.6);
-    add('path', 'shade', { d: a.head, 'stroke-width': round + RIM * 2 + 5 }, head);
     add('path', '', { d: a.head, stroke: rimOf(colour), fill: rimOf(colour), 'stroke-width': round + RIM * 2 }, head);
     // The rim of the head must not cut through the line.
-    add('path', '', { d: ribbon(a.line.slice(-5), w, () => 1), fill: colour }, head);
-    add('path', '', { d: a.head, stroke: colour, fill: colour, 'stroke-width': round }, head);
+    add('path', '', { d: ribbon(a.line.slice(-5), w, () => 1), fill: ink }, head);
+    add('path', '', { d: a.head, stroke: ink, fill: ink, 'stroke-width': round }, head);
     const dx = s.x2 - s.x, dy = s.y2 - s.y, back = [dy < 0 ? 'below' : 'above', dx < 0 ? 'right' : 'left'];
     if (Math.abs(dx) > Math.abs(dy)) back.reverse();
     return [g, ...bubble(item, { x: s.x - 2, y: s.y - 2, w: 4, h: 4 }, { gap: 8, lines: [...a.line.filter((_, i) => i % 3 === 1), tip, tip, tip], sides: [...back, ...['below', 'above', 'right', 'left'].filter((x) => !back.includes(x))] })];

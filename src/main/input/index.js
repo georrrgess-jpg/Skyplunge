@@ -368,6 +368,8 @@ class Input extends EventEmitter {
   placement(id) { try { return backend.placement?.(id) || null; } catch { return null; } }
   /** Which program has this window: { pid, path } */
   programOf(id) { try { return backend.programOf?.(id) || { pid: 0, path: '' }; } catch { return { pid: 0, path: '' }; } }
+  /** Whether all of these keys are down now, or undefined where that cannot be told. */
+  holding(names) { try { return backend.holding?.(names); } catch {} }
   frame(id) { try { return backend.frame?.(id) || null; } catch { return null; } }
   monitorAt(x, y) { try { return backend.monitorAt?.(x, y) || null; } catch { return null; } }
   raise(id) { this.mark(); return backend.raise?.(id); }

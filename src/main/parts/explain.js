@@ -5,7 +5,6 @@
 // the model is long done with it, and stopping, going back or on costs nothing.
 const { Story, mentions } = require('../drawing/story');
 const { tourPhrase } = require('../drawing/tour');
-const { sleep, Aborted } = require('../input');
 
 const BYTES_PER_MS = 48;
 const LETTER_MS = 58, SHORTEST = 2600; // for reading what is not spoken
@@ -366,67 +365,9 @@ module.exports = (ctx) => {
     },
   });
 
-  // ------------------------------------------------------------- show me how ---
-  const PAD = 8, WAIT_MS = 90000;
-  let steps = 0;
-  const overlay = () => ctx.windows?.().overlay;
-  /** The screen goes dim but for one thing, and the pointer glides to it. @param hit what was found: its middle and its size, in dots of the screen */
-  function spot(hit, words) {
-    const win = overlay(), w = Math.max(24, hit.w || 40), h = Math.max(20, hit.h || 28);
-    const a = ctx.toDip({ x: hit.x - w / 2, y: hit.y - h / 2 }), b = ctx.toDip({ x: hit.x + w / 2, y: hit.y + h / 2 });
-    const { bounds } = ctx.screen.getDisplayNearestPoint(a), at = win.getBounds();
-    if (at.x !== bounds.x || at.y !== bounds.y) win.setBounds({ ...bounds, height: bounds.height - 1 });
-    talk.inked = true; // so that it goes when marks on the screen go
-    ctx.send(win, 'draw', { op: 'spot', n: ++steps, label: String(words || '').slice(0, 160), x: a.x - bounds.x, y: a.y - bounds.y, w: b.x - a.x, h: b.y - a.y });
-  }
-  function dark(on) {
-    if (on) return;
-    steps = 0;
-    ctx.send(overlay(), 'draw', { op: 'spot', off: true });
-  }
-  agent.on?.('finished', () => steps && dark(false));
-  talk.on?.('clear', () => (steps = 0));
-
-  /**
-   * Waits until they have clicked it. Pointing at it is not clicking, and neither is moving about.
-   * @returns 'there', 'elsewhere' when they went another way, or 'nothing'
-   */
-  async function clicked(hit, signal) {
-    const { input } = ctx, w = Math.max(24, hit.w || 40) / 2 + PAD, h = Math.max(20, hit.h || 28) / 2 + PAD;
-    const within = (p) => Math.abs(p.x - hit.x) <= w && Math.abs(p.y - hit.y) <= h;
-    const title = input.foregroundTitle?.(), front = input.foreground?.();
-    let done = '', near = false, away = 0;
-    const heard = (p) => {
-      if (!p || !Number.isFinite(p.x)) return;
-      near = within(p);
-      if (!p.pressed) return;
-      if (near) done = 'there';
-      else away ||= Date.now();
-    };
-    input.on('user', heard);
-    try {
-      for (const end = Date.now() + WAIT_MS; !done && Date.now() < end; ) {
-        await sleep(60);
-        if (signal.aborted) throw new Aborted();
-        // Another window or title while the pointer was on it: it was clicked between two looks.
-        if (!done && (input.foregroundTitle?.() !== title || input.foreground?.() !== front)) done = near ? 'there' : 'elsewhere';
-        // They clicked beside it. That matters only if it is gone from the screen since.
-        if (!done && away && Date.now() - away > 900) {
-          away = 0;
-          const still = await agent.findNamed([hit.name || hit.wanted], signal, { tries: 1, exact: true }).catch((e) => {
-            if (e instanceof Aborted) throw e;
-          });
-          if (!still && !done) done = 'elsewhere';
-        }
-      }
-    } finally {
-      input.off('user', heard);
-    }
-    return done || 'nothing';
-  }
-
+  const showing = require('../showme/show')(ctx); // the steps that are shown on the screen itself
   const api = {
-    begin, add, finish, act, spot, dark, clicked,
+    begin, add, finish, act,
     writing: () => !!tour?.writing,
     now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
     /** From the shelf: plays it again. */
@@ -438,6 +379,5 @@ module.exports = (ctx) => {
       return tour.id;
     },
   };
-  agent.explainer = api;
-  return api;
+  return (agent.explainer = Object.assign(showing, api));
 };

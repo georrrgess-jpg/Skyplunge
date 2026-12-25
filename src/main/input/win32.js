@@ -167,6 +167,9 @@ const WATCHED = [];
 for (let vk = 0x08; vk <= 0xde; vk++) if (vk !== 0x1b && !(vk >= 0xa6 && vk <= 0xb9)) WATCHED.push(vk);
 const anyKeyDown = () => isDown(1) || isDown(2) || WATCHED.some(isDown);
 
+/** Whether these keys are all down, by their names. */
+const holding = (names) => names.every((n) => isDown(vkFor(n)));
+
 const buttonDown = () => isDown(1) || isDown(2) || isDown(4);
 
 function titleOf(hwnd, ask = GetWindowTextW) {
@@ -437,4 +440,4 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

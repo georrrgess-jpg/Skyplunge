@@ -40,6 +40,24 @@ module.exports = async ({ check, parts, agent, input, eyes, backend, windows }) 
   await sleep(90);
   backend.button('left', false);
   check('...but a real click on it is noticed', await until(() => how === 'there', 1500), String(how));
+  const on = (q) => overlay.webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(q)})`);
+  check('...and the light says so', await until(() => on('#note.done')));
+  // A shortcut: the card stands alone, and waits for the keys to be down together.
+  explain.spot(null, 'Try this', { n: 2, act: 'press', keys: ['ctrl', 'f9'] });
+  how = null;
+  explain.clicked(null, new AbortController().signal, { act: 'press', keys: ['ctrl', 'f9'] }).then((x) => (how = x));
+  check('keys to press are shown as keys', await until(() => on('#note[data-side="alone"] kbd + .plus + kbd')) && !(await on('#spot.on')));
+  backend.keyEvent('f9', true);
+  await sleep(120);
+  backend.keyEvent('f9', false);
+  check('...one of them is not enough', how === null, String(how));
+  for (const k of ['ctrl', 'f9']) backend.keyEvent(k, true);
+  await sleep(90);
+  for (const k of ['f9', 'ctrl']) backend.keyEvent(k, false);
+  check('...both together are', await until(() => how === 'there', 1500), String(how));
+  agent.ended = { op: 'done' };
+  agent.emit('finished');
+  check('the guide has an end', await until(() => on('#note.end')));
   explain.dark(false);
   agent.emit('clear');
 

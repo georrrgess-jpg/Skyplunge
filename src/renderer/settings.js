@@ -58,6 +58,7 @@ function show(s) {
   const ink = current.inkColour || current.accent || THEMES[0].a;
   const [red, green, blue] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
   $('sample').style.setProperty('--fill', ink);
+  $('sample').classList.toggle('glass', !current.inkColour);
   $('sample').style.setProperty('--on', red * 0.299 + green * 0.587 + blue * 0.114 > 128 ? '#241138' : '#fff');
   $('sample').style.fontSize = `${current.inkSize}px`;
 }

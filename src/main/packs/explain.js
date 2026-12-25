@@ -3,31 +3,79 @@
 // The model writes what is said and a few words for each picture; drawing, timing,
 // waiting for clicks and everything the user does with it happen on this machine.
 
+const { stepOf, toCome } = require('../showme/steps');
+
 const need = (agent) => {
   if (!agent.explainer) throw new Error('the board is not available');
   return agent.explainer;
 };
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/** Lights up the thing to click, says what to do, and waits until they have. */
-async function guide(agent, { names, words }, { batch, signal }) {
-  const show = need(agent);
+const PRESSABLE = new Set([50000, 50002, 50003, 50004, 50005, 50007, 50011, 50013, 50016, 50019, 50024, 50031]);
+
+/** What is at a place of the screenshot. Where the program tells, the light fits the thing itself and not a guess at it. */
+async function thingAt(agent, [x, y, w = 0, h = 0], shot) {
+  if (x > shot.w || y > shot.h) throw new Error(`${x},${y} is outside the ${shot.w}x${shot.h} screenshot`);
+  // Of four numbers the first two are a corner, as with box; of two they are the middle.
+  const mid = w && h ? [x + w / 2, y + h / 2] : [x, y], to = (a, b) => agent.screen.toPhysical(shot, a, b);
+  const p = to(...mid), a = to(0, 0), b = to(w || 0, h || 0), guess = { x: p.x, y: p.y, w: b.x - a.x, h: b.y - a.y };
+  const own = await Promise.resolve(agent.uia?.lookAt?.(p.x, p.y)).catch(() => null);
+  const fits = own && PRESSABLE.has(own.type) && own.w > 5 && own.h > 5 && Math.abs(own.x - p.x) <= own.w / 2 && Math.abs(own.y - p.y) <= own.h / 2;
+  const most = guess.w && guess.h ? guess.w * guess.h * 5 : 420 * 160;
+  return fits && own.w * own.h <= most ? own : guess;
+}
+
+/** Shows one step, says it, and waits until they have done it. */
+async function showStep(agent, show, step, { n, batch, signal }) {
+  const { act, names, place, words } = step;
   // Until their last click has had its effect, the next thing may not be there.
-  const hit = await agent.findNamed(names, signal, { tries: 36 });
-  show.spot(hit, words);
+  const hit = place ? await thingAt(agent, place, batch.shot) : names?.length ? await agent.findNamed(names, signal, { tries: 36 }) : null;
+  const total = () => {
+    const more = toCome(batch.lines.slice(batch.at + 1));
+    return more < 0 ? 0 : show.trail.length + more;
+  };
+  show.spot(hit, words, { ...step, n, total: total() });
   if (words) agent.emit('caption', { kind: 'say', text: words });
   agent.watching = true; // their hand on the mouse is what is wanted now
-  let how;
   try {
-    how = await show.clicked(hit, signal);
+    return { how: await show.clicked(hit, signal, { act, keys: step.keys, text: step.text, words, total }), hit };
   } finally {
     agent.watching = false;
-    if (how !== 'there') show.dark(false);
+  }
+}
+
+/** One line of a guide. "Back" goes over the steps before it once more. */
+async function guide(agent, { step }, { batch, signal }) {
+  const show = need(agent), trail = (show.trail ||= []);
+  trail.push(step);
+  let i = trail.length - 1, got = null;
+  try {
+    while (i < trail.length) {
+      try {
+        got = await showStep(agent, show, trail[i], { n: i + 1, batch, signal });
+      } catch (e) {
+        if (!e.missing || i === trail.length - 1) throw e;
+        got = { how: 'there' }; // one of those before, which is not on the screen any more
+      }
+      if (got.how === 'back') i = Math.max(0, i - 1);
+      else if (got.how === 'there') i++;
+      else break;
+    }
+  } catch (e) {
+    trail.pop(); // it was not shown, so it is no step
+    if (!e.missing) show.dark(false);
+    throw e;
   }
   batch.touched = true;
-  if (how === 'there') return;
+  if (got.how === 'there') return;
   batch.wantsAll = true;
-  batch.halt(how === 'elsewhere' ? `They clicked something other than "${short(hit.name || names[0], 40)}". See where they are now, and go on from there.` : 'Nothing was clicked for a while. Ask if they need help.');
+  if (got.how === 'yours') {
+    show.pause?.();
+    return batch.halt(`They want you to do this step for them: “${short(step.words || step.names?.[0] || step.act, 80)}”. Do that one, then go on showing the rest.`);
+  }
+  show.dark(false);
+  const { name } = got.hit || {};
+  batch.halt(got.how === 'elsewhere' ? `They clicked something other than ${name || step.names?.[0] ? `"${short(name || step.names[0], 40)}"` : 'what was shown'}. See where they are now, and go on from there.` : 'They have not done it for a while. Ask if they need help.');
 }
 
 const explain = {
@@ -35,13 +83,13 @@ const explain = {
   parse: (rest) => {
     const t = rest.trim();
     if (!t) throw new Error('explain needs a title, and scenes under it, each line starting with "| "');
-    const m = /^click\s+(.+?)\s*:(?:\s+(.*))?$/i.exec(t);
-    if (m) return { click: true, names: m[1].split(/\s+\|\s+/).map((s) => s.replace(/^["“]|["”]$/g, '').trim()).filter(Boolean), words: (m[2] || '').trim() };
+    const step = stepOf(t);
+    if (step) return { step, names: step.names, words: step.words };
     return { title: t, end: t === 'end' };
   },
-  describe: (cmd) => (cmd.click ? 'Your turn. I’m watching' : cmd.end ? '' : 'Working out how to show it'),
+  describe: (cmd) => (cmd.step ? 'Your turn. I’m watching' : cmd.end ? '' : 'Working out how to show it'),
   run: async (agent, cmd, { batch, signal }) => {
-    if (cmd.click) return guide(agent, cmd, { batch, signal });
+    if (cmd.step) return guide(agent, cmd, { batch, signal });
     const show = need(agent);
     if (!cmd.end) return show.begin(cmd.title);
     if (!show.writing()) return;
@@ -77,7 +125,10 @@ explain TITLE @WORLD
 A new form for each scene, whatever shows it best, not the same ones each time: arrows (paths, causes, loops), \`parts\` (a cutaway: name its real parts, no places needed), \`steps\`, \`timeline\`, \`cycle\`, \`table\` (two things: | : A, B, then | Price: 5, 9), \`cards\`, \`kpi\` (one big number), \`calc\` (they try it), any \`diagram\` KIND. @PICTURE after a name, if it does not say it.
 Open with the question or something they know. Give a real example or number. Say why, not only what. End with it all in one picture, or something to try.
 Like I'm five: 3 or 4 scenes, everyday things, no terms. In detail or for an exam: 6 to 8, the terms, a common mistake.
-Showing how on screen, click by click:
-explain click BUTTON NAME: what to say`,
+Showing how on screen, they do it. All steps you are sure of in one call, then done:
+explain click NAME: what to do       or double, right; look NAME only shows it
+explain type BOX = TEXT: what to do
+explain press ctrl+s: what to do
+X Y W H instead of NAME where it has none`,
   ops: { explain },
 };

@@ -5,6 +5,7 @@
 const { pullStyle } = require('./ink');
 const { isRange, isCell } = require('./markup');
 const { OPS } = require('./ops');
+const { stepOf } = require('./showme/steps');
 
 const MODIFIERS = new Set(['ctrl', 'shift', 'alt', 'win']);
 
@@ -414,9 +415,9 @@ class LineStream {
       return;
     }
     this.close();
-    // "explain click Name: words" is a single line, see packs/explain.js.
-    const [, op] = /^\s*(diagram|hologram|explain(?!\s+click\s[^]*:))\s/i.exec(line) || [];
-    this.drawing = !!op && OPS.has(op.toLowerCase()) && op.toLowerCase();
+    // "explain click Name: words" is a single line, see showme/steps.js.
+    const [, op, rest] = /^\s*(diagram|hologram|explain)\s([^]*)/i.exec(line) || [];
+    this.drawing = !!op && !(/^explain$/i.test(op) && stepOf(rest)) && OPS.has(op.toLowerCase()) && op.toLowerCase();
     this.onLine(line);
   }
 
