@@ -255,9 +255,10 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     for (const as of ['docx', 'xlsx', 'pdf', 'txt']) made.push(await parts.crew.handlers.save({ id: 'paper', as }));
     check('a report is kept as Word, Excel, PDF and text in Documents', made.every((f) => fs.statSync(f).size > 60 && path.basename(path.dirname(f)) === 'Bob'), made.map((f) => `${path.basename(f)} ${fs.statSync(f).size}`).join(', '));
     check('the PDF was printed by Windows', fs.readFileSync(made[2]).subarray(0, 5).toString() === '%PDF-' && fs.statSync(made[2]).size > 4000, fs.statSync(made[2]).size);
-    const READ = `Add-Type -AssemblyName System.IO.Compression.FileSystem; $n = 0; foreach ($f in $env:PAPERS.Split('|')) { $z = [IO.Compression.ZipFile]::OpenRead($f); foreach ($e in $z.Entries) { $r = New-Object IO.StreamReader($e.Open()); [void][xml]$r.ReadToEnd(); $r.Close(); $n++ }; $z.Dispose() }; Write-Output "read $n"`;
-    const told = await new Promise((done) => { let out = ''; const p = spawn('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(READ, 'utf16le').toString('base64')], { env: { ...process.env, PAPERS: made.slice(0, 2).join('|') }, windowsHide: true }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('exit', () => done(out.trim())); });
-    check('every part of the Word and the Excel file is sound for Windows itself', /^read \d\d/.test(told), told.slice(0, 200));
+    // A part that is no XML ends the script, so that it never says how many it has read. What PowerShell tells about its own progress is no fault.
+    const READ = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; Add-Type -AssemblyName System.IO.Compression.FileSystem; $n = 0; foreach ($f in $env:PAPERS.Split('|')) { $z = [IO.Compression.ZipFile]::OpenRead($f); foreach ($e in $z.Entries) { $r = New-Object IO.StreamReader($e.Open()); [void][xml]$r.ReadToEnd(); $r.Close(); $n++ }; $z.Dispose() }; Write-Output "read $n"`;
+    const [told, trouble] = await new Promise((done) => { let out = '', err = ''; const p = spawn('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(READ, 'utf16le').toString('base64')], { env: { ...process.env, PAPERS: made.slice(0, 2).join('|') }, windowsHide: true }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); p.on('close', (code) => done([out.trim(), `${code || ''} ${/<S S="Error">/.test(err) || !/CLIXML/.test(err) ? err.replace(/\s+/g, ' ').slice(0, 400) : ''}`.trim()])); });
+    check('every part of the Word and the Excel file is sound for Windows itself', /^read \d\d$/.test(told) && !trouble, `${told} ${trouble}`);
     made.forEach((f) => fs.unlinkSync(f));
     await shot('end');
   } catch (e) {
