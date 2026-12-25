@@ -26,13 +26,19 @@ const PAPERS = [[/landlord|lease|deposit|pets|rent\b/i, 'Lease.pdf'], [/invoice/
  * @returns everything of whole(), and route(text, options): who took it, with what he said to it
  */
 async function everyone(t, options) {
-  const b = await whole(t, options), { ctx, talk, agent } = b, seen = [];
+  const b = await whole(t, options), { ctx, talk, agent } = b, seen = Object.assign([], { tried: [] });
   const name = (part, skill) => {
     const { match } = skill;
+    skill.part = part;
     skill.match = function (...args) {
       const found = match.apply(this, args);
       return found && { ...found, run: async () => {
-        const was = b.captions.length, told = await found.run();
+        seen.begun = part;
+        const was = b.captions.length, told = await (async () => found.run())().catch((e) => {
+          seen.tried.push(part); // what is only pretended here is too little for it
+          throw e;
+        });
+        if (told === null || told === undefined) seen.tried.push(part);
         if (told !== null) seen.push(part);
         if (told === true && b.captions.length > was) seen.said = b.captions.at(-1);
         else if (told?.answer) seen.said = told.answer;
@@ -42,13 +48,13 @@ async function everyone(t, options) {
     };
     return skill;
   };
-  const known = new Map([[10, 'tasks'], [20, 'jobs'], [30, 'books'], [50, 'board']]);
-  for (const s of talk.skills) name(known.get(s.order ?? 50) || `order ${s.order}`, s);
+  const known = new Map([[8.7, 'widgets'], [9.5, 'music'], [10, 'tasks'], [20, 'jobs'], [30, 'books'], [50, 'board']]);
+  for (const s of talk.skills) name({ MoneySkill: 'money', Later: 'music' }[s.constructor.name] || (s === b.widgets.inside.skill ? 'widgets' : s === b.music.skill ? 'music' : known.get(s.order ?? 50)) || `order ${s.order}`, s);
   const use = talk.use.bind(talk), opened = [];
   let part = '';
   talk.use = (skill) => use(name(part, skill));
   Object.assign(ctx, {
-    speaker: { on() {}, rest() {}, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
+    speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
     home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
   });
@@ -63,15 +69,20 @@ async function everyone(t, options) {
   add('bar');
   add('browsers');
   add('connections');
+  add('crew');
   add('desk');
+  add('dictation');
   add('explain');
   add('heard');
+  add('holo');
   add('learned');
   add('library');
   add('live', { fetch: options?.fetch });
+  add('live-typing');
   add('memory');
   add('names');
   add('ocr');
+  add('office');
   add('pc');
   add('rewind');
   add('rules');
@@ -81,11 +92,13 @@ async function everyone(t, options) {
   add('spaces');
   add('speech');
   add('study');
+  add('talk');
   add('text');
   add('toolkit');
   add('trouble');
   add('tutorials');
   add('undo');
+  add('updates');
   add('wake');
   add('web');
   talk.use = use;
@@ -119,6 +132,11 @@ async function everyone(t, options) {
     talk.submit('format the letter nicely');
     await sleep(20);
   }
+  if (options?.approval) {
+    b.script.push({ text: 'confirm Send it?\nkey f5\n' });
+    talk.submit('send the letter to Ana');
+    await sleep(20);
+  }
 
   // The others that a sentence can go to.
   const tap = (o, method, label, instead) => {
@@ -142,13 +160,17 @@ async function everyone(t, options) {
   tap(agent, 'send', 'agent', () => {});
   tap(talk, 'say', (_, told) => ((seen.said ??= told.answer), 'quick'));
 
-  /** @returns { who, said }: the first that did something about it, and what he said or did */
+  /** @returns { who, said, tried, asks }: the first that did something about it, what he said or did, who had a go at it and passed it on, and what he waits for a yes to */
   async function route(text, { spoken = true, wait = 0 } = {}) {
     seen.length = 0;
-    seen.said = undefined;
-    await talk.submit(text, { spoken });
+    seen.said = seen.begun = undefined;
+    seen.tried = [];
+    let over = false;
+    const was = agent.approval, done = talk.submit(text, { spoken, during: was }).finally(() => (over = true));
+    // What asks for a yes first is not over before there is one.
+    for (const from = Date.now(); !over && !(agent.approval && agent.approval !== was) && Date.now() - from < 4000;) await Promise.race([done, sleep(4)]);
     if (wait) await sleep(wait);
-    return { who: seen[0] || 'nobody', all: [...seen], said: seen.said };
+    return { who: seen[0] || (over ? '' : seen.begun) || 'nobody', all: [...seen], said: seen.said, tried: seen.tried, asks: agent.approval && agent.approval !== was ? agent.approval.question || agent.approval.text || true : '' };
   }
   return { ...b, parts: ctx.parts, post, opened, route };
 }

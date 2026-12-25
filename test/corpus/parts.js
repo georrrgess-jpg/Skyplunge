@@ -1,0 +1,387 @@
+'use strict';
+// What people say, and which part of Bob it belongs to, for ../routes.test.js: the examples of the README, some of
+// the parts' own, and others as people really speak. "a|b" where either is fine; agent and question are the paid model.
+// In brackets what goes on just then: [busy] a job runs, [quiz] he has asked something in a quiz, [selected] text is
+// selected, [files] two PDFs are selected in the Explorer, [approval] he waits for a yes, [asked] the model has asked
+// something, [rings] an alarm, [after: ...] what was said just before.
+exports.SAID = {
+  tasks: [
+    'Create a task to check my email every weekday at 9', 'remind me to call Sam at 3', 'add buy milk to my tasks', 'show my tasks',
+    'remind me tomorrow at 9 to call Sam and at noon to pay the rent', 'set an alarm for 7', 'um wake me at half past six', 'what alarms do I have', 'cancel my alarm',
+    'turn off my 7 am alarm', 'delete all my alarms', 'can you uh remind me in twenty minutes to take the bread out', 'remind me to turn off the bluetooth tonight',
+    'remind me about the dentist on Friday', 'remind me to write a rule about the invoices', 'remind me to compress the PDFs at 4', 'remind me to undo the last change tomorrow',
+    'remind me to study for biology tomorrow at 5', 'remind me to quiz Leo on his spelling tomorrow', 'remind me two days before Christmas to buy a tree',
+    'remind me when I\'m back to call mum', 'what are my reminders', 'whats left on my to-do list', 'mark milk as done', 'I bought the milk',
+    'every friday at 4 remind me to submit my timesheet', 'move my milk task to tomorrow', 'put call the plumber on my to do list', 'okay so add wash the car to my to-do list please',
+    'remind me to charge my headphones when I\'m back', 'remind me to mute the microphone before the call at 3', 'every morning at 8 open my email', 'set an alarm for 7, no, 7:30',
+    '[busy] remind me to call Sam at 3', '[busy] what\'s on my to-do list', '[busy] set an alarm for 7', '[quiz] remind me to call Sam at 3', '[rings] snooze', '[rings] okay thanks',
+    '[rings] five more minutes', 'wake me up tomorrow at 6 and remind me to pack', 'tonight at 8 remind me to put the bins out', 'don\'t let me forget to call the vet',
+    'set a reminder for 5 pm to leave', 'I need to remember to buy stamps',
+  ],
+  'tasks|agent': [
+    '[selected] remind me to read this tonight', '[files] remind me to send these tomorrow', 'delete the reminder about the bins',
+  ],
+  'tasks|sense|widgets': [
+    'set a timer for ten minutes', 'timers for 5 and 8 minutes', 'set a 25 minute timer', 'start a timer for 5 minutes for the eggs', '[busy] set a timer for ten minutes',
+    '[quiz] set a timer for ten minutes', 'um timer ten minutes please', 'give me 10 minutes on the clock', 'cancel the timer', 'how long left on my timer',
+    '[after: set a timer for ten minutes] make it 15', '[after: set a timer for ten minutes] pause', '[after: set a timer for ten minutes] add 5 minutes',
+    '[after: set a timer for ten minutes] how much is left', '[after: set a timer for ten minutes] how long have I got left',
+  ],
+  'tasks|sense|widgets|quick': [
+    '[after: set a timer for ten minutes] cancel it',
+  ],
+  widgets: [
+    'make a packing list with socks and a charger', 'Hide my widgets', 'Start my day', 'Start a meeting for 30 minutes', 'Help me focus on my report', 'Let\'s cook', 'flip a coin',
+    'roll two dice', 'make a sticky note that says call Ana', 'keep score for Ana and Ben', 'track my water', 'show me a calendar on the screen', 'roll a dice',
+    'make me a checklist for the move with boxes, tape and keys', '[after: make a packing list with socks and a charger] add sunscreen',
+    '[after: make a packing list with socks and a charger] tick off socks', '[after: make a packing list with socks and a charger] what\'s left?',
+    '[after: make a packing list with socks and a charger] change the font to handwriting', '[after: make a packing list with socks and a charger] bigger',
+    '[after: make a packing list with socks and a charger] make it blue', '[after: make a packing list with socks and a charger] undo that', '[after: start a stopwatch] lap',
+    '[after: Start a meeting for 30 minutes] Wrap up the meeting', '[busy] flip a coin', '[busy] make a shopping list with milk and eggs', 'close all my widgets', 'show my widgets',
+  ],
+  'sense|widgets': [
+    'pomodoro with 50 minutes work and 10 minutes break', 'interval timer 30 seconds on 10 seconds off', 'start a stopwatch', 'countdown to June 5', 'pick one: pizza, sushi or tacos',
+    'put a clock on my screen', '[after: start a stopwatch] pause', '[after: start a stopwatch] reset it', '[after: flip a coin] again', '[quiz] start a stopwatch',
+  ],
+  quick: [
+    'show me the time in Tokyo', 'pick a number between 1 and 100', 'whats the date tomorrow', 'say that again', 'what did you say', 'can you hear me', 'thank you', 'hello Bob',
+    'whats twelve times nine', 'what\'s the weather', 'will it rain tomorrow', 'what is 15 percent of 80', 'how are you', '[busy] thanks', 'um how is the weather in Paris', 'nice work',
+    '[quiz] thanks', 'how much is 20 percent of 60',
+  ],
+  'widgets|agent': [
+    'um make a list with milk, eggs and uh bread',
+  ],
+  'widgets|sense': [
+    'Make me a timer', '[after: draw a timer] No, I meant a timer', 'I need a stopwatch',
+  ],
+  connections: [
+    'any new mail?', 'what\'s on today?', 'when am I free tomorrow?', 'what needs an answer?', 'has Dana replied?', 'when am I free for an hour this week?', 'whats on my calendar tomorrow',
+    'um do I have anything on Friday', 'when is my next meeting', 'who am I meeting today', 'read me my new mail', 'any mail from Dana', 'did Dana write', 'am I busy tomorrow afternoon',
+    'so what does my day look like', 'do I have time for lunch at 1', '[busy] what\'s on today', '[quiz] any new mail', '[selected] what\'s on today', 'show me my unread emails',
+    'what did Dana want', 'how many meetings do I have today', 'is there anything on my calendar tonight',
+  ],
+  'connections|agent': [
+    'move the dentist to Friday', 'put lunch with Dana on my calendar for Friday at 12', 'cancel my standup', 'add a dentist appointment on Tuesday at 10',
+    'email Dana that I\'m running late', 'reply to Dana that it looks good', 'schedule a call with Sam on Monday at 3', 'push my standup back half an hour',
+  ],
+  music: [
+    'this is my gym playlist', 'shuffle my gym playlist', 'Stop the music in half an hour', 'play my chill playlist on Spotify', 'what song is this', 'um who sings this',
+    'play Yellow by Coldplay', 'put on some jazz', 'play some music', '[busy] what\'s playing', 'turn off the music in 20 minutes', '[quiz] what\'s playing',
+  ],
+  'music|agent': [
+    'stop after this song', 'play the new Taylor Swift album',
+  ],
+  here: [
+    'open Chrome', 'open YouTube in Chrome', 'Go to Gmail', 'mute', 'pause the music', 'next song', 'skip this song', 'volume to 30', 'turn it up', 'a bit quieter', 'turn it down',
+    'mute the sound', 'scroll down', 'go back', 'take a screenshot', 'close this window', 'minimize everything', 'what time is it?', 'Hey Bob, what time is it?',
+    'um, open, uh, Chrome, no wait, Spotify', 'okay can you open up excel for me', 'find a pancake recipe on YouTube', 'google heat pumps', 'new tab', 'close the tab', 'refresh',
+    'lock my PC', 'open my downloads', 'open settings', 'show the desktop', 'undo that', 'copy that', 'select all', 'press enter', 'save this', 'what day is it', 'open bluetooth settings',
+    'turn up the brightness', 'play', 'resume the music', 'full screen', 'zoom in', 'open youtube and search for lofi', 'open Word and Spotify', 'open notepad please', 'go to bbc dot com',
+    'could you maybe open the calculator', '[quiz] open Chrome', '[quiz] turn it down', '[after: open Chrome] close it', '[busy] pause the music', '[busy] turn it down',
+    '[busy] what time is it', '[selected] open Chrome', '[files] open Chrome', '[after: scroll down] again', '[after: open Spotify] no, open Chrome', 'scroll to the bottom',
+    'maximize this window', 'pause the video', 'close the ad',
+  ],
+  dictation: [
+    'type hello world', 'type what I say', 'take dictation', 'start dictation', 'write down what I say', 'um type what I\'m saying',
+  ],
+  pc: [
+    'set Spotify to 30', 'play the sound through my headphones', 'mute the microphone', 'turn Bluetooth off', 'night light on', 'shut down in an hour', 'what\'s in my PC?',
+    'turn on bluetooth', 'um turn the wifi off', 'turn off the wi-fi', 'mute my mic', 'unmute my microphone', 'mute Chrome', 'turn Spotify down', 'make discord louder',
+    'switch to dark mode', 'restart my computer', 'put the PC to sleep', 'turn off the PC at 11', 'how much space is left', 'keep the screen on', 'don\'t let the PC sleep',
+    'how much memory do I have', 'which graphics card do I have', '[busy] turn Bluetooth off', '[busy] mute the microphone', '[quiz] turn Bluetooth on', 'turn on the night light',
+    'use my speakers', 'switch the sound to the TV', 'empty the recycle bin', 'whats my ip address', 'Discord a bit quieter please', 'turn off dark mode', 'what is slowing down my PC',
+    'what\'s using all my memory',
+  ],
+  'here|agent': [
+    'turn on airplane mode', 'how much battery do I have left', 'open Chrome and find me a flight',
+  ],
+  'pc|agent': [
+    'cancel the shutdown', 'turn on do not disturb', 'turn on battery saver',
+  ],
+  'pc|toolkit': [
+    'eject the USB stick', 'what is filling up my disk?', 'free up some disk space',
+  ],
+  'agent|question': [
+    'which programs take up the most space', 'How does a heat pump work?', 'explain how a car engine works', 'how do vaccines work', 'teach me how photosynthesis works',
+    'why does Excel say circular reference', 'why did the build fail', 'what do the rules say', 'what is the second question', 'my dog died yesterday', 'I think I\'m getting a cold',
+    'he said set a timer for ten minutes', 'I told her to turn off the bluetooth', 'we should merge the two teams', 'they always forget the rules', 'she asked what the score was',
+    'I hate when an invoice comes late', 'when a man loves a woman', 'when I was young we had no computer', 'when it rains it pours', 'if I had a million dollars',
+    'do you think I should move to Rome', 'what would you do if you were me', 'my computer is ten years old', 'I had a meeting with Dana today', 'the alarm went off at 3 last night',
+    'my sister recorded a song', 'the sound of the sea is nice',
+  ],
+  desk: [
+    'open YouTube on my main monitor', 'open Spotify where my cursor is', 'put Chrome on the left screen', 'identify my monitors', 'Call this monitor the gaming one',
+    'my main monitor is the left one', 'split my screen between Discord and YouTube', 'Swap them', 'go to the tab about flights', 'move this tab to its own window',
+    'put these two tabs side by side', 'close duplicate tabs', 'put all my windows in a grid', 'show only Word', 'keep this on top', 'move this window to the other screen',
+    'put word next to chrome', 'um can you put these windows side by side', 'how many monitors do I have', '[quiz] put Chrome on the left screen', 'close all the other tabs',
+    'make this window smaller',
+  ],
+  'desk|agent': [
+    'put Word left and Chrome right',
+  ],
+  'desk|here': [
+    'put my windows back', 'close the YouTube tab', 'move this window to the left', 'snap this to the right', 'bring Chrome to the front', 'mute this tab',
+  ],
+  spaces: [
+    'Save this as my school setup', 'Open my school setup', 'what\'s in my school setup', 'open my school setup and close everything else', 'show my setups', 'delete my school setup',
+    '[after: Save this as my school setup] Add Spotify to it', '[after: Save this as my school setup] undo that', 'um remember this layout as work', 'call this setup gaming',
+  ],
+  'spaces|agent': [
+    'set up for work',
+  ],
+  toolkit: [
+    'merge these PDFs', 'make these photos small enough to email', 'zip this folder', 'tidy my downloads', 'combine these two pdfs please', 'compress this PDF', 'find duplicate files',
+    'rename these photos to Holiday 1, 2, 3', 'how big is this folder', 'convert this Word document to PDF', 'um can you like merge these into one PDF', 'turn these photos into a PDF',
+    'resize this photo to 800 pixels', 'convert this heic to jpg', 'clean up my desktop', 'sort my downloads by type', 'extract page 2 from this PDF', 'remove the last page of this pdf',
+    'rotate this pdf', 'make this pdf smaller', 'put page numbers on this PDF', 'unzip my latest download', 'convert these csv files to excel', 'zip my school folder',
+    'split this pdf into single pages', 'get rid of duplicate photos', 'organise my downloads folder', '[files] merge these', '[files] combine them', '[files] zip these',
+    '[files] make these smaller', '[files] put these in one pdf', '[files] compress them', '[busy] merge these PDFs', '[quiz] merge these PDFs', '[selected] merge these PDFs',
+  ],
+  'toolkit|agent': [
+    'split this into 3', 'convert them to PNG', 'unzip this', 'extract the images from this pdf', 'make a zip of these', 'what\'s taking up space in my downloads',
+    'delete the empty folders in my downloads',
+  ],
+  'toolkit|agent|art': [
+    'turn this photo into black and white',
+  ],
+  office: [
+    '[word] Make the selected text bold', '[excel] sum column B', '[excel] add a row with Tea, 4', '[word] save this as PDF', '[excel] freeze the top row', '[excel] sort by column B',
+    '[excel] what\'s the average of column C',
+  ],
+  'office|agent': [
+    '[word] make the title bigger', '[word] add a page break', '[excel] make column A wider', '[excel] delete row 3', '[word] accept all changes',
+  ],
+  library: [
+    'What does my lease say about pets?', 'when does my warranty run out', 'whats in my insurance policy', 'find my lease', 'open the lease', 'open the invoice I got last week',
+    'what does the lease say about the deposit', 'where is my insurance policy', '[quiz] what does my lease say about pets', 'search my files for the warranty',
+    'how much is the rent in my lease', 'which of my documents mention the deposit', 'show me my lease',
+  ],
+  'library|agent': [
+    'the PDF I downloaded yesterday', 'the latest budget',
+  ],
+  agent: [
+    '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse', '[busy] then compress the PDF',
+    '[busy] after that quiz me on my notes', 'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
+    'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'Rename these 20 files', 'delete every second line', 'summarize this page',
+    'book a table for two tonight', 'fill in this form', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',
+    'show me how to turn on bluetooth', 'how do I change my wallpaper', 'why is this cell red', 'why won\'t this page load', 'write a rule for the football club', 'make a rule in Outlook',
+    'open the rules of the game', 'turn on the subtitles', 'turn on dark mode in Word', 'turn off notifications for this chat', 'turn off the lights in the picture',
+    'turn on tracked changes', 'play the video in this folder', 'pause the download', 'rewind the video a bit', 'forget the last paragraph',
+    'undo the last change in the table and make it blue', 'delete the file I downloaded yesterday', 'delete my downloads', 'send this file to Dana', 'attach the lease to this email',
+    'make a playlist with sad songs', 'mark this email as unread', 'reply that I\'ll be late', 'install zoom', 'uninstall Discord', 'update my drivers', 'log me out of Facebook',
+    'compress the text into two sentences', 'merge these cells', 'split this cell into two', 'merge these two columns', 'combine these two paragraphs', 'convert this table to text',
+    'rename this column to Price', 'rename the sheet to Budget', 'zip up the jacket in the picture', 'make these columns the same width', 'extract the names from this page',
+    'sort this table by price', 'rotate the picture on this slide', 'add page numbers to my document', 'record a macro', 'record my screen', 'film the birthday',
+    'write a tutorial about sourdough in Word', 'open the tutorial on YouTube and skip to the end', 'answer the first question on this quiz', 'fill in the flashcards on Quizlet',
+    'test the microphone in Zoom', 'take the quiz on this page for me', 'close the calendar on this page', 'set the date in the form to June 5',
+    'move the calendar to the left on this slide', 'set the alarm in the game', 'add a timer to my slides', 'remember this password in Chrome', 'share my calendar with Dana',
+    'show me the formulas', 'show me the hidden files', 'show me the invoice from March in Outlook', 'show me flights to Rome', 'show me the comments', 'show the ruler',
+    'unsubscribe from this newsletter', 'buy this', 'pay this invoice', 'delete all the emails from Dana', 'post this on Facebook', 'submit the form', 'tell Dana that the wifi is off',
+    'tell Sam to turn off Bluetooth', 'write an email to Dana that the sound is not working', 'google why there is no sound in Zoom and fix it',
+    'write to IT that my microphone is not working', '[busy] make it shorter', '[busy] no, the blue one', '[busy] use the other file', '[busy] and add the total',
+    '[busy] skip the second one', '[selected] send this to Dana', '[selected] look this up and put the answer below', '[selected] add this to my shopping list and email it',
+    '[asked] the second one', '[asked] Dana', '[asked] yes please', '[asked] at 3', '[asked] the blue one', '[asked] both', '[asked] the invoice', '[asked] tomorrow',
+    '[approval] make it shorter first', '[files] send these to Dana', '[files] attach these to an email', 'what rules apply here', 'accept the cookies', 'next slide', 'put it in the cart',
+  ],
+  'rules|agent': [
+    'when an invoice lands in Downloads, rename it, file it and add it to my sheet', 'whenever a PDF lands in my downloads move it to Documents',
+    'every time I plug in my USB stick, back up my documents to it', 'um when a new file shows up in downloads, zip it', 'when I get a new screenshot, move it to my pictures',
+    'when I open Spotify turn on do not disturb', 'whenever a zip lands in downloads, unzip it', 'every time a photo comes into downloads, convert it to jpg',
+    'make a rule that moves PDFs from downloads to documents', 'delete all my rules', 'if a file called invoice lands in downloads, move it to Bills',
+    'when a new PDF lands in my downloads, merge it with the others', 'when I start Word, open Spotify', 'whenever I get a mail from Dana, tell me',
+    'when a file lands in downloads, remind me to look at it',
+  ],
+  rules: [
+    'What rules do I have', 'pause all my rules', 'show my rules', '[busy] what rules do I have',
+  ],
+  rewind: [
+    'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'turn on Rewind', 'Pause Rewind',
+    'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning', 'turn off rewind',
+    'what did I read about heat pumps yesterday', 'which tabs did I have open yesterday', 'show me what I was working on yesterday', 'open the tabs I closed yesterday',
+  ],
+  'rewind|agent': [
+    'forget the last hour',
+  ],
+  'browsers|here': [
+    'reopen the tab I just closed', 'I closed a tab by accident', 'bring back the tab I closed',
+  ],
+  'browsers|agent': [
+    'Always use Chrome', 'always open links in Edge',
+  ],
+  undo: [
+    'undo everything you just did', 'undo everything since two o\'clock', 'what can you undo?', 'what did you just do', 'show me what you did', 'um undo all of that please',
+    'show me your history', '[moved] put it back', '[moved] undo that', '[moved] what did you just move', '[moved] move them back', '[busy] what have you done so far',
+    '[moved] [quiz] undo what you just did', 'undo what you did to my files',
+  ],
+  'here|undo': [
+    'undo the last three things',
+  ],
+  'around|undo': [
+    'what have you done today', 'what did you change today',
+  ],
+  'question|undo': [
+    '[moved] where did you put the bill',
+  ],
+  memory: [
+    'remember that Dana is my manager', 'My manager is Tom now', 'who is my manager', 'what do you know about me', 'where is the spare key', 'how do I like my coffee',
+    'whats my sisters name', 'um remember that I park on level 3', '[busy] remember that my flight is at 9', '[quiz] remember that my teacher is Mr Bell',
+    'forget that I drink my coffee black', 'whats my managers name again', 'remember I\'m allergic to nuts', 'my wifi password is on the fridge, remember that',
+    'show me what you know about me', 'do you remember who Dana is', 'call me George',
+  ],
+  'memory|agent': [
+    'forget the spare key',
+  ],
+  skills: [
+    'let me teach you my weekly invoice', 'do my weekly invoice for Miller', 'run my morning routine', 'what have I taught you', 'show my skills', 'I want to teach you something',
+    'um do the morning routine', 'watch me do this and learn it', '[busy] what skills do you have',
+  ],
+  'skills|agent': [
+    'delete the skill weekly invoice',
+  ],
+  'memory|learned': [
+    'what have you learned about me',
+  ],
+  learned: [
+    'show me what you\'ve learned', 'Forget what you learned',
+  ],
+  study: [
+    'quiz me on my biology notes', 'test me on my history notes', 'turn my notes into flashcards', 'make flashcards from this', 'um quiz me', 'show my decks', 'make a quiz out of this PDF',
+    '[quiz] hint', '[quiz] skip', '[quiz] I was right', '[quiz] explain that', '[quiz] only the hard ones', '[quiz] the mitochondria', '[quiz] I don\'t know',
+    '[quiz] um I think it\'s the mitochondria', '[quiz] next', '[quiz] next question', '[quiz] repeat the question', '[quiz] say that again', '[quiz] pass', '[quiz] how am I doing',
+    '[quiz] no idea', '[quiz] stop the quiz', '[quiz] that\'s enough for today', '[quiz] can you repeat that', '[quiz] give me a hint', '[quiz] what was the answer', '[quiz] mitochondria',
+    '[quiz] is it the nucleus', '[quiz] harder ones please', '[quiz] give me a clue',
+  ],
+  'study|agent': [
+    'I have a biology exam on Friday', 'ask me some questions about my notes', 'let\'s practice my French words', 'I have a chemistry test tomorrow, help me study',
+    'make flashcards from this page',
+  ],
+  tutorials: [
+    'make a tutorial of this', 'record a tutorial', 'write down the steps while I do this', 'make a how-to guide of what I do', 'film me saving a report', 'show my tutorials',
+    'um record the steps I take', 'what tutorials do I have', 'I want to record a tutorial for my mum', 'make a guide while I do this',
+  ],
+  'explain|question|agent': [
+    'explain how a heat pump works with drawings', 'show me how photosynthesis works step by step', 'explain it to me like I\'m five, how does wifi work',
+  ],
+  'explain|question': [
+    'explain photosynthesis', 'why do cats purr', 'what is the difference between weather and climate',
+  ],
+  holo: [
+    'Show me a hologram of the solar system', 'What holograms can you show me?', 'explain how a volcano works in 3D', 'um show me a hologram of the heart',
+    '[after: Show me a hologram of the solar system] take it apart', '[after: Show me a hologram of the solar system] from above', '[after: Show me a hologram of the solar system] close it',
+    '[after: Show me a hologram of the earth] cut it open', '[after: Show me a hologram of the earth] what\'s the mantle?', '[after: Show me a hologram of the earth] make it a blueprint',
+    '[after: Show me a hologram of the solar system] explain it to me', '[after: Show me a hologram of the solar system] Save the hologram',
+    '[after: Show me a hologram of the solar system] turn it around',
+  ],
+  trouble: [
+    'Why can\'t you hear me?', 'why is there no sound?', 'why are you so slow?', 'why don\'t you answer', 'whats wrong with you', 'something is wrong with your voice',
+    'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'the sound isn\'t working', 'why are you not listening',
+    'is my microphone working',
+  ],
+  'trouble|agent|question': [
+    'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',
+  ],
+  around: [
+    '[busy] why are you so slow', 'what can you do', '[busy] whats taking so long',
+  ],
+  text: [
+    '[selected] make this friendlier', '[selected] shorten it', '[selected] fix the grammar', '[selected] turn this into bullet points', '[selected] translate this to Spanish',
+    '[selected] what does this mean?', '[selected] explain this', '[selected] is this true?', '[selected] read this to me', '[selected] um can you make this sound more professional',
+    '[selected] summarise this', '[selected] make it longer', '[selected] how do you say this in French', '[selected] who said this', '[selected] make this all caps',
+    '[selected] how many words is this', '[selected] fix the spelling', '[selected] rewrite this', '[selected] make this simpler',
+  ],
+  'text|agent': [
+    '[selected] explain it like I\'m five', 'make this friendlier', 'fix the grammar', 'translate this to Spanish', 'what does this mean?',
+  ],
+  ocr: [
+    'Copy the text from this window', 'what does this letter say?', 'summarise this scan', 'Copy the table from this picture', 'what\'s the total on this receipt',
+    'copy the text in this picture', 'um read me what this letter says', 'grab the text from this screenshot',
+  ],
+  'ocr|agent': [
+    'scan this page',
+  ],
+  art: [
+    'draw a fox in the snow at sunset', 'design a logo for my bakery', 'paint my garden as an oil painting', 'draw a cat for free', 'draw a cat yourself', 'um can you draw me a dragon',
+    'sketch a house by the sea', 'make a picture of a sunset over the sea', 'draw beach.jpg from my downloads', 'draw a horse, no, a donkey', 'paint a portrait of a fox in a suit',
+    'make me a wallpaper with mountains',
+  ],
+  shelf: [
+    'show me my boards', 'open my last board',
+  ],
+  'shelf|agent': [
+    'show my drawings',
+  ],
+  web: [
+    'in the background, find me a quiet dishwasher under 600 dollars', 'while I work find a cheap flight to Rome in May', 'compare prices for the Sony headphones in the background',
+    'um while I work find me a hotel in Vienna',
+  ],
+  'crew|agent': [
+    'while I work, find three hotels in Rome, put them in a sheet and tidy my downloads', 'write a report on whales', 'look into electric cars and write me a report',
+    'show me what you\'re doing',
+  ],
+  'alongside|crew': [
+    'research heat pumps against gas and write a report',
+  ],
+  live: [
+    'What\'s the score?', 'what was the score of the Lakers game', 'who won the Suns game', 'NBA scores', 'um whats the score of the Suns game', 'did the Lakers win last night',
+    'when do the Suns play next', '[quiz] what\'s the score of the Suns game', 'tell me when the Suns game ends', 'Keep the score of the Suns game on screen', 'what\'s the news',
+    'when does the sun set today', 'how much is 50 euros in dollars', 'what is 100 pounds in euros',
+  ],
+  'live|question': [
+    'did we win?', 'when do they play next?', 'whats the Apple stock at', 'how is bitcoin doing',
+  ],
+  bar: [
+    'move your bar to the left', 'put your bar back in the middle',
+  ],
+  'bar|agent': [
+    'move your bar to the bottom', 'hide your bar',
+  ],
+  wake: [
+    'Go to sleep', 'turn off hey Bob', 'only listen when I say your name', 'stop listening', 'goodnight Bob',
+  ],
+  'wake|quick|talk': [
+    'that\'s all, thanks',
+  ],
+  talk: [
+    'switch to natural conversation', 'how many minutes of natural conversation do I have left',
+  ],
+  'talk|agent': [
+    'let\'s just talk naturally',
+  ],
+  speech: [
+    'speak more slowly', 'talk faster',
+  ],
+  'speech|agent': [
+    'talk a bit louder', 'change your voice',
+  ],
+  books: [
+    'how much have I spent?', 'how much are you costing me', 'um how much have I spent on you today', '[busy] how much have I spent today', '[after: open Chrome] how much did that cost?',
+  ],
+  'books|agent': [
+    'Where does my money go?', 'how much did you cost me this month', 'set a daily limit of 2 dollars',
+  ],
+  updates: [
+    'whats new in this version', 'which version are you', 'are there any updates for you', 'is there a new version of Bob', 'what do you send out',
+  ],
+  names: [
+    'my name is spelled K A T H', 'when I say G doc I mean Google Docs',
+  ],
+  question: [
+    'tell me a joke', 'why is the sky blue?', 'who wrote Hamlet', 'what is the capital of Portugal', 'um how tall is the Eiffel tower', 'how far is the moon',
+    'who was the first man on the moon', 'what does ubiquitous mean', 'how many calories are in an egg', 'why is the sea salty', 'why do we have rules', 'who invented Bluetooth',
+    'what is a rewind', 'how much sleep do I need', 'how long do eggs take to boil', 'whats the tallest building in the world', 'what is a widget', 'what is a PDF',
+    'why do computers get slow', 'why do people forget things',
+  ],
+  jobs: [
+    '[busy] what are you doing', '[busy] how far are you?', '[busy] what\'s next', '[busy] how much longer', '[busy] are you done yet', '[busy] are you still there',
+  ],
+  stop: [
+    'stop', 'never mind', '[busy] stop', '[busy] cancel that', '[busy] never mind, stop', '[quiz] never mind', 'forget it',
+  ],
+  'in line': [
+    '[busy] and when you\'re done, write to Ana', '[busy] after that, open Spotify', '[busy] also open Chrome', '[busy] when you\'re done tidy my downloads',
+    '[busy] once you\'re done, shut down the PC',
+  ],
+  approval: [
+    '[approval] yes', '[approval] no', '[approval] yeah go ahead', '[approval] nope', '[approval] stop', '[approval] do it', '[approval] sure', '[approval] no wait',
+  ],
+};
