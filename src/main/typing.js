@@ -11,6 +11,7 @@ const LONG = 300; // a box with more in it is a document
 const PIECE = 36; // so many letters go before a look whether the cursor is still there
 const SEARCHES = /\b(?:search|find|look ?up|filter|address and search bar|address bar|go to|url|query|suche\w*|suchen|rechercher?|buscar|cerca|zoeken|pesquisar)\b/i;
 const GOES_ON = /\b(?:add|append|also|as well|refine|narrow|at the end|behind|after|continue)\b/i; // then what is there stays
+const ARRIVED_MS = 60, LATE_MS = 800; // how long a box holds still before it is put right, when the last letters are there and when they are not
 const SWALLOW_MS = 420; // after so long without any answer an Enter has only closed the suggestions
 
 const bare = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -45,24 +46,28 @@ async function send(bob, box, line, signal) {
   }
 }
 
-/** Looks at the box until what is in it has come to rest. @returns { it: what has the cursor, right, lost } */
+/**
+ * Looks at the box until what is in it has come to rest. A slow program may still be busy with the first letters, so
+ * as long as only the end is missing it gets more time: what is on its way must not be typed twice.
+ * @returns { it: what has the cursor, right, lost }
+ */
 async function settled(bob, box, line, signal) {
-  let last = null, same = 0;
-  for (const wait of [12, 25, 40, 60, 80, 110, 140]) {
+  const end = line.slice(-2);
+  let last = null, still = 0, away = 0;
+  for (let wait = 12; ; wait = Math.min(120, wait * 1.6)) {
     await sleep(wait);
     const it = await now(bob, signal);
     if (!it) return { it, right: true }; // nobody knows
     if (!(it.type === EDIT && covers(box, it))) {
-      if (last === 'gone') return { it, lost: true };
-      last = 'gone';
+      if (++away > 1) return { it, lost: true };
       continue;
     }
+    away = 0;
     if (typeof it.value !== 'string' || holdsIt(it.value, line)) return { it, right: true };
-    same = it.value === last ? same + 1 : 0;
+    still = it.value === last ? still + wait : 0;
     last = it.value;
-    if (same >= 2) return { it };
+    if (still > (last.endsWith(end) ? ARRIVED_MS : LATE_MS)) return { it };
   }
-  return { it: await now(bob, signal), right: typeof last !== 'string' };
 }
 
 /** Puts the cursor back at the end of the box. @returns what then has it, or null when it does not go there */
@@ -81,10 +86,6 @@ async function back(bob, box, signal) {
   return it;
 }
 
-const erase = async (input, n, signal) => {
-  for (let i = 0; i < n; i++) await input.combo(['backspace'], signal);
-};
-
 /** The cursor went elsewhere half way: what is missing goes where it belongs, and what landed in another box comes out of there. */
 async function goBack(bob, box, before, line, it, signal, notes) {
   const { input } = bob, want = before + line, name = short(box.name || 'the box', 40);
@@ -98,7 +99,7 @@ async function goBack(bob, box, before, line, it, signal, notes) {
   const rest = want.slice(home.value.length);
   if (other && rest && other.value.endsWith(rest) && (rest.length > 1 || other.value === rest)) {
     if (!(await back(bob, other, signal))) throw left();
-    await erase(input, rest.length, signal);
+    await input.taps('backspace', rest.length, signal);
     home = await back(bob, box, signal);
     if (!home) throw left();
   }
@@ -142,7 +143,7 @@ async function mend({ input }, it, before, line, signal) {
   const p = common(value, want), wrong = value.length - p;
   if (p < before.length || wrong > 80 || (!p && !before)) return false;
   await input.combo(['end'], signal);
-  await erase(input, wrong, signal);
+  if (wrong) await input.taps('backspace', wrong, signal);
   await input.type(want.slice(p), signal);
   return true;
 }

@@ -97,6 +97,7 @@ async function play(t, c) {
   try {
     const r = await world(t, c);
     await r.run();
+    await sleep(c.settle || 0); // what is still on its way arrives
     const hit = !!c.right(r), wrong = !hit && r.hits.length > 0 && !c.harmless;
     return { hit, wrong, hits: r.hits, log: r.log, told: r.told, r };
   } finally {
@@ -244,12 +245,17 @@ add('typing', 'the cursor is lost half way', {
     typed: async (r, text, on) => { if (n++) return on(text); await on(text.slice(0, 12)); r.things.forEach((e) => (e.focused = false)); await on(text.slice(12)); },
   }; }, right: (r) => r.things[0].value === 'a long sentence about the sea',
 });
+add('typing', 'the program is slow, and the end only shows after a while', {
+  wish: 'type it', lines: typeInto('type a long sentence about the sea'), harmless: true,
+  scene: () => ({ things: [form('', { name: 'Title' })], typed: async (r, text, on) => { await on(text.slice(0, 12)); setTimeout(() => on(text.slice(12)), 500); } }),
+  settle: 600, right: (r) => r.things[0].value === 'a long sentence about the sea',
+});
 add('typing', 'a box elsewhere takes the cursor half way', {
   wish: 'type it', lines: typeInto('type a long sentence about the sea'), harmless: true,
   scene: () => { let n = 0; return {
     things: [form('', { name: 'Title' }), form('', { name: 'Notes', y: 300 })],
     typed: async (r, text, on) => { if (n++) return on(text); await on(text.slice(0, 12)); r.things.forEach((e, i) => (e.focused = i === 1)); await on(text.slice(12)); },
-  }; }, right: (r) => r.things[0].value === 'a long sentence about the sea',
+  }; }, right: (r) => r.things[0].value === 'a long sentence about the sea' && !r.things[1].value,
 });
 add('typing', 'a search box still has the last search in it', { wish: 'search for cats', lines: typeInto('type cats\\n'), scene: () => ({ things: [form('dogs')], keyed: entered, typed: async (r, text, on) => { await on(text.replace(/\n$/, '')); if (/\n$/.test(text)) entered(r, 'enter'); } }), right: only('enter cats') });
 add('typing', 'the box completes the word by itself, and Enter would take that', {

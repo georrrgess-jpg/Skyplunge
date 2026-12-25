@@ -270,6 +270,21 @@ class Input extends EventEmitter {
     await sleep(10);
   }
 
+  /** The same key many times in a row, as when it is held down. */
+  async taps(key, times, signal) {
+    return this.share ? this.share.during(() => this.tapsNow(key, times, signal), signal) : this.tapsNow(key, times, signal);
+  }
+  async tapsNow(key, times, signal) {
+    for (let i = 0; i < times; i++) {
+      if (signal?.aborted) throw new Aborted();
+      if (this.share && i % 12 === 0) await this.share.sure(signal);
+      this.press(key, true);
+      this.press(key, false);
+      if (i % 4 === 3) await sleep(6);
+    }
+    await sleep(10);
+  }
+
   /**
    * Puts the window in front on one half of its screen, or from there in a corner.
    * Windows' own win+left then offers the other windows for the free half, which

@@ -60,6 +60,7 @@ async function desk(t, things, options) {
       const e = active();
       if (keys === 'ctrl+a' && e) (e.all = true), e.onSelect?.();
       if (keys === 'delete' && e?.all) e.value = '';
+      if (keys === 'backspace' && e) (e.value = e.all ? '' : (e.value || '').slice(0, -1)), (e.all = false);
       if (keys === 'ctrl+v') write(r.pasted.at(-1)['text/plain']);
     });
   };
