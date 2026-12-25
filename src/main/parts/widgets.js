@@ -479,9 +479,13 @@ module.exports = (ctx) => {
   require('../packs/widgets').widgets = { store, skill, setups, tasks, sense: () => ctx.parts.sense.inside.skill };
 
   // --- the clock ----------------------------------------------------------------------------------------
+  let minute = new Date().getMinutes();
   const tick = setInterval(() => {
     setups.look();
-    if (new Date().getSeconds() === 0) store.fresh(), fill(), forecast();
+    const now = new Date().getMinutes();
+    if (now === minute) return;
+    minute = now; // not at second 0: a timer that comes late may never see that one
+    store.fresh(), fill(), forecast();
   }, 1000);
   tick.unref?.();
   powerMonitor.on('resume', () => setTimeout(() => (store.fresh(), setups.look(), fill(true)), 1500));
