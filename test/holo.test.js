@@ -131,3 +131,13 @@ test('what a model says of its parts is known to the page that draws them', () =
   const said = new Set(Object.values(MODELS).flatMap((m) => m.make().rows.flatMap(([, more]) => Object.keys(more || {}))));
   assert.deepEqual([...said].filter((k) => !new RegExp(`\\.${k}\\b`).test(page)), []); // the ring of light around the black hole once lay flat, as nothing read "faces"
 });
+
+test('the hologram stands in a clean case, with its names inside, and its saved picture is set in the same letters', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer', f), 'utf8');
+  const css = read('holo.css'), js = read('holo.js'), rule = /^#dusk \{([^}]*)\}/m.exec(css)[1];
+  assert.doesNotMatch(rule, /border-radius: 50%/, 'a cloud of dark looked like a stain on a light desktop');
+  assert.ok([...rule.matchAll(/rgba\([^)]*, ([\d.]+)\)/g)].slice(0, 3).every((m) => Number(m[1]) > 0.9), 'white words need dark behind all of them');
+  assert.match(js, /geo\.case\.from \+ 18/);
+  assert.match(js, /geo\.case\.to - 18/);
+  assert.doesNotMatch(js, /Nunito/);
+});

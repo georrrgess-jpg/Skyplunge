@@ -152,7 +152,7 @@ const MODELS = {
       ...[[0.1, 2.6, -0.02, 0, 3.7, 0], [0.5, 2.85, -0.25, 0.55, 3.8, -0.25], [0.95, 2.9, -0.5, 1.15, 3.75, -0.5]].map((p, i) => `(Br${i}): path 0.15 ${p.slice(0, 3).join(' ')}, ${p.slice(3).join(' ')} #e5484d shiny`),
       ['Pulmonary artery: path 0.34 -0.5 0.3 0.85, -0.3 1.4 0.85, 0.2 2 0.5, 1.1 2.15 0, 2.2 2.1 -0.2 #4d7fd6 shiny - Carries used blood to the lungs', { flow: 1.9 }],
       '(PA2): path 0.26 0.2 2 0.4, -0.8 2.05 -0.35, -2.1 1.95 -0.5 #4d7fd6 shiny',
-      'Vena cava: path 0.33 -1.4 0.9 -0.1, -1.35 2.2 -0.15, -1.3 3.5 -0.15 #3f6fc4 shiny - Brings used blood back', '(VC2): path 0.33 -1.45 0.5 -0.2, -1.35 -0.9 -0.4, -1.3 -2 -0.45 #3f6fc4 shiny',
+      'Vena cava: path 0.27 -1.3 1 -0.05, -1.22 2 -0.12, -0.98 2.75 -0.2, -0.82 3.3 -0.24 #3f6fc4 shiny - Brings used blood back', '(VC2): path 0.29 -1.35 0.5 -0.25, -1.22 -0.6 -0.6, -1.02 -1.35 -0.8, -0.95 -1.9 -0.85 #3f6fc4 shiny',
       'Coronary arteries: path 0.06 0.15 0.7 1.15, 0.3 0 1.5, 0.45 -0.8 1.5, 0.65 -1.7 1.2, 0.7 -2.4 0.85 amber shiny - Feed the heart itself', '(CA2): path 0.05 0.3 0 1.5, 0.95 -0.4 1.35, 1.45 -1.05 0.95 amber shiny', '(CA3): path 0.05 0.38 -0.55 1.52, -0.15 -1.1 1.62, -0.45 -1.4 1.45 amber shiny',
     ] }),
   },

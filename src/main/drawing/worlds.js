@@ -180,9 +180,9 @@ const SCENERY = {
     for (let k = 0; k < 6; k++) p.l(wavy(H - 34 + k * 6, 14, 60 + r() * 2, 120, W - 130), k % 2 ? a : c, 1.4);
   },
   tech(p, { W, H, a, b, c, r }) {
-    const trace = (x, y, s, v) => { const l = 60 + r() * 90, d = 14 + r() * 26; p.l(`M${n(x)} ${n(y)}h${n(s * l)}l${n(s * d)} ${n(v * d)}h${n(s * (30 + r() * 80))}`, a, 2.4).c(x + s * 2, y, 4.5, b); };
-    for (let k = 0; k < 6; k++) trace(14 + r() * 20, H - 14 - k * 13, 1, -1), trace(W - 14 - r() * 20, H - 14 - k * 13, -1, -1);
-    for (let k = 0; k < 4; k++) trace(W - 10 - r() * 10, 16 + k * 15, -1, 1);
+    const trace = (x, y, s, v) => { const l = 60 + r() * 90, d = 14 + r() * 26; p.l(`M${n(x)} ${n(y)}h${n(s * l)}l${n(s * d)} ${n(v * d)}h${n(s * (30 + r() * 80))}`, a, 1.6).c(x + s * 2, y, 3.2, b); };
+    for (let k = 0; k < 4; k++) trace(14 + r() * 20, H - 14 - k * 13, 1, -1), trace(W - 14 - r() * 20, H - 14 - k * 13, -1, -1);
+    for (let k = 0; k < 3; k++) trace(W - 10 - r() * 10, 16 + k * 15, -1, 1);
     for (let x = 30; x < W; x += 36) for (let y = 104; y < H - 70; y += 36) p.c(x, y, 1.1, c);
   },
   machines(p, { W, H, a, b, r }) {
@@ -251,6 +251,8 @@ function scenery(scene, { w, h, seed = 1, i = 0, over = [] }) {
     if (said.some((s) => s[0] < box[2] && box[0] < s[2] && s[1] < box[3] && box[1] < s[3])) for (const key of ['fill', 'stroke']) if (/^#/.test(e[key] || '')) e[key] = mix(t.paper, e[key], 0.35);
   };
   p.els.forEach((e) => calm(e, 1, 0, 0));
+  // Wires and axes in a corner must not be taken for lines of the drawing itself.
+  if (/^(?:tech|maths)$/.test(t.world)) for (const e of p.els) if (/^#/.test(e.stroke || '')) e.stroke = mix(t.paper, e.stroke, 0.55);
   scene.item('back', {}, p.els);
 }
 

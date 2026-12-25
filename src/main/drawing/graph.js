@@ -144,12 +144,14 @@ function graph(scene, model, { net = false, growing = false, way } = {}) {
   const hueOf = new Map(groups.map((g, i) => [g.id, g.color ?? i]));
   // While lines still arrive nobody knows which boxes will be the ends.
   const flows = !net && !growing && edges.length >= 2 && nodes.some((n) => count(n.id, 'a') && count(n.id, 'b'));
+  // What runs out in many places is no process with an end, but a thing with parts: none of them is more than the others.
+  const spread = nodes.filter((n) => !count(n.id, 'a')).length > 3;
   // Where everything has an arrow leading to it, it starts with the first box.
   const first = nodes.every((n) => count(n.id, 'b')) ? nodes[0] : null;
   // In the steps of a program "Print" is no printer, and a picture beside "i = i + 1" says nothing.
   const coded = nodes.filter((n) => CODE.test(n.label)).length >= 2;
   for (const n of nodes) {
-    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
+    n.shape ||= !net && (/\?$/.test(n.label) || (count(n.id, 'a') > 1 && edges.filter((e) => e.a === n.id).every((e) => e.label))) ? 'choice' : flows && !spread && (n === first || !count(n.id, 'a') || !count(n.id, 'b')) ? 'end' : 'box';
     // Up to a dozen things are easier to tell apart by a picture; more of them need the room for words.
     if (!n.icon && !coded && n.shape !== 'choice' && (net || nodes.length <= 12)) (n.icon = guessIcon(n.label, t.world) || (n.sub && guessIcon(n.sub, t.world)) || null), (n.guessed = true);
     n.hue = n.color ?? (n.group ? hueOf.get(n.group) : n.shape === 'choice' ? (t.order[0] === 'gold' ? 1 : 'gold') : 0);

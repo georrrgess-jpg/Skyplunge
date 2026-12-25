@@ -68,10 +68,11 @@ function lay() {
   Object.assign(canvas.style, { left: `${geo.left}px`, top: `${y}px` });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, fine));
   renderer.setSize(geo.w, s);
-  const wide = s * 1.72;
-  Object.assign(dusk.style, { left: `${x + s / 2 - wide / 2}px`, top: `${y + s * 0.5 - s * 0.72}px`, width: `${wide}px`, height: `${s * 1.44}px` });
-  Object.assign(head.style, { left: `${x}px`, width: `${s}px`, top: `${Math.max(bar - 8, y - 26)}px` });
-  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${Math.min(H - 54, y + s - 2)}px` });
+  const top = Math.max(bar - 8, y - 26), foot2 = Math.min(H - 54, y + s - 2), wide = Math.round(Math.max(560, s * 1.76));
+  geo.case = { from: Math.round(x + s / 2 - wide / 2), to: Math.round(x + s / 2 + wide / 2) };
+  Object.assign(dusk.style, { left: `${geo.case.from}px`, top: `${top - 24}px`, width: `${wide}px`, height: `${foot2 + 46 + 14 - top + 24}px` });
+  Object.assign(head.style, { left: `${x}px`, width: `${s}px`, top: `${top}px` });
+  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${foot2}px` });
   tell();
 }
 
@@ -82,7 +83,8 @@ let told = '';
 /** What of the window takes the mouse */
 function tell() {
   if (!model) return;
-  const { x, y, s } = geo, b = tools.getBoundingClientRect(), half = s * clamp(reachNow() * 0.52, 0.36, geo.w / s / 2), rects = [{ x: x + s / 2 - half, y: y + s * 0.09, w: half * 2, h: s * 0.85 }, { x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 }];
+  // All of the case, as nobody expects to click through something that looks solid.
+  const rects = [dusk, tools].map((el) => el.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
   for (const el of signs.children) if (!el.classList.contains('off')) { const r = el.getBoundingClientRect(); r.width && rects.push({ x: r.x, y: r.y, w: r.width, h: r.height }); }
   const text = JSON.stringify(rects.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]))));
   if (text !== told) bobApi.send('holo:rect', JSON.parse((told = text)));
@@ -224,7 +226,7 @@ function letter() {
     let end = foot;
     for (const q of mine.slice().reverse()) (q.y = Math.min(q.y, end - q.s.high)), (end = q.y - gap);
     for (const q of mine) {
-      const { s, p } = q, edge = side < 0 ? Math.max(14, mid - out - s.width) : Math.min(innerWidth - s.width - 14, mid + out);
+      const { s, p } = q, edge = side < 0 ? Math.max(14, geo.case.from + 18, mid - out - s.width) : Math.min(innerWidth - 14 - s.width, geo.case.to - 18 - s.width, mid + out); // never over the edge of the case
       s.at = s.at ? { x: s.at.x + (edge - s.at.x) * 0.2, y: s.at.y + (q.y - s.at.y) * 0.2 } : { x: edge, y: q.y };
       s.el.style.transform = `translate(${s.at.x.toFixed(1)}px, ${s.at.y.toFixed(1)}px)`;
       const from = side < 0 ? s.at.x + s.width : s.at.x, high = s.at.y + Math.min(s.high / 2, 16), bend = from + side * -14;
@@ -590,11 +592,11 @@ async function shoot({ job }) {
       g.roundRect(X, Y, r.width * k, r.height * k, 26);
       g.fill();
       g.fillStyle = '#f3f5fb';
-      g.font = `600 ${(near ? 12.5 : 14) * k}px Nunito`;
+      g.font = `600 ${(near ? 12.5 : 14) * k}px Onest`;
       g.fillText(x.p.name, X + (near ? 8 : 12) * k, Y + Math.min(r.height * k, 32 * k) / 2);
     }
     g.fillStyle = '#ffffff';
-    g.font = '750 54px Nunito';
+    g.font = '720 54px Onest';
     g.fillText(model.title, 56, 74);
     const data = new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
     bobApi.send('holo:made', { job, data });

@@ -104,3 +104,19 @@ test('a plan over New Year goes on in the next year, begins where its work begin
   assert.ok(said(made).includes('Today, 22 Dec') && said(made).includes('1 Dec'));
   assert.ok(!item(draw('gantt Old', 'Design: Mar 1 - Mar 14\nBuild: Mar 10 - Apr 5'), 'today'));
 });
+
+test('only a process has a beginning and an end that stand out, not a thing with many parts', () => {
+  const pills = (made) => made.scene.items.filter((it) => /^n:/.test(it.id) && it.els.some((e) => e.t === 'rect' && e.r === e.h / 2 && e.h > 30)).length;
+  assert.equal(pills(draw('flow Refund', 'Ask -> Check\nCheck -> Pay\nPay -> Mail')), 2);
+  assert.equal(pills(draw('flow Our shop', 'Browser -> Server\nServer -> Login\nServer -> Orders\nOrders -> Database\nOrders -> Payments\nOrders -> Mail\nOrders -> Stock')), 0);
+});
+
+test('the scenery of a topic steps back behind the lines of the drawing', () => {
+  const { contrast } = require('../src/main/drawing/theme');
+  for (const dark of [false, true]) {
+    const made = draw('flow @tech How a website loads', 'Browser -> Server: asks\nServer -> Database', { dark });
+    const back = item(made, 'back'), strokes = (els) => els.flatMap((e) => (e.t === 'g' ? strokes(e.els) : e.stroke ? [e.stroke] : []));
+    assert.ok(strokes(back.els).length > 4);
+    for (const c of strokes(back.els)) assert.ok(contrast(c, made.scene.paper) < 1.16, `${c} on ${made.scene.paper}`);
+  }
+});
