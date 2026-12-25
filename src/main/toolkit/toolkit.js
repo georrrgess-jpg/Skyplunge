@@ -237,7 +237,7 @@ class Toolkit {
     for (const file of files.slice(0, 200)) {
       this.stopped(job);
       const s = await fs.promises.stat(file).catch((e) => { throw no(hands.plain(e, base(file))); });
-      const n = ext(file) === '.pdf' ? (await job.run('count', { file, name: base(file) }).catch((e) => { if (files.length === 1 && !/password/.test(e.message)) throw e; return { count: 0 }; })).count : 0;
+      const n = ext(file) === '.pdf' ? (await job.run('count', { file, name: base(file) }).catch((e) => { if (files.length === 1 && !/password/.test(e.message)) throw e; return { pages: 0 }; })).pages : 0;
       all += s.size;
       sheets += n;
       rows.push({ ...this.row(file, [n ? count(n, 'page') : '', size(s.size)].filter(Boolean).join(', ')) });

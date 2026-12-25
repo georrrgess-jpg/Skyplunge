@@ -84,9 +84,6 @@ const DO = {
     const from = await doc(file, name), count = from.getPageCount(), list = pages.numbers(spec || 'all', count);
     return { count, list, bytes: await pdf.turn(from, list, by) };
   },
-  async count({ file, name }) {
-    return { count: (await doc(file, name)).getPageCount() };
-  },
   async stamp({ file, name, spec, across }) {
     const from = await doc(file, name), count = from.getPageCount(), list = pages.numbers(spec || 'all', count);
     return { count, list, bytes: await pdf.stamp(from, list, across) };
