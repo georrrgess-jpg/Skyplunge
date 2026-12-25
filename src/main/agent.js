@@ -1831,7 +1831,7 @@ class Agent extends EventEmitter {
   /** Remembers where a click went. @param thing what is there, or a promise of it */
   touchdown(p, thing) {
     this.landing = { at: Date.now(), x: p?.x, y: p?.y, thing };
-    this.clicked = { at: Date.now(), x: p?.x, y: p?.y };
+    this.clicked = { at: Date.now(), x: p?.x, y: p?.y, typed: this.typed };
   }
 
   /** Waits until the last click has moved the keyboard to where it went. */

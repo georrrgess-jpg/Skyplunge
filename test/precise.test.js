@@ -93,7 +93,7 @@ test('a press is not done again when nobody knows how it looked before, or when 
   const panel = (x) => ({ things: [el(BUTTON, 'Filters', x, 300, { key: 'filters', does: (r) => (r.things.length > 1 ? r.things.pop() : r.add(el(WORDS, 'Colour', x, 600, { w: 300 }))) })] });
   const late = (r) => {
     const { screen } = r.agent, { look } = screen;
-    screen.look = async () => (await new Promise((go) => setTimeout(go, 60)), look()); // by then it shows what came of it
+    screen.look = async () => (await new Promise((go) => setTimeout(go, 120)), look()); // by then it shows what came of it: a browser is asked twice before the button goes down, which takes 40
     return ['press Filters', 'expect Price'];
   };
   const slow = await play(t, { wish: 'the filters', lines: late, scene: () => panel(300), right: () => true });
@@ -213,6 +213,26 @@ test('a window that lies behind is worked by rows as well, and what is there sev
   told = await r.run('inside Ledger | press Details in Invoice 4');
   assert.match(told, /Pressed ..Details.. beside “Invoice 4”/);
   assert.equal(r.did.length, 1);
+});
+
+test('suggestions that are in the picture only a moment after the letters are noticed all the same', async (t) => {
+  const c = cases.find((k) => k.name === 'the first Enter only closes the suggestions'), r = await world(t, c), { screen } = r.agent, { look } = screen, seen = [];
+  screen.look = async () => {
+    seen.push({ at: Date.now(), now: await look() });
+    return (seen.findLast((s) => s.at <= Date.now() - 70) || seen[0]).now;
+  };
+  await r.run();
+  assert.deepEqual(r.hits, ['enter cats'], r.log.join());
+});
+
+test('the pointer coming to the page is no sign that the wheel did something', async (t) => {
+  const page = el(KINDS.PAGE, 'Shop', 500, 500, { w: 1000, h: 1000, scrolls: 100 }), r = await desk(t, [page]);
+  let there = false;
+  r.uia.quiet = true;
+  r.input.glide = async () => void (there = true);
+  r.input.scroll = async () => void (there = true);
+  r.agent.screen.look = async () => Buffer.alloc(384 * 216, 100).fill(there ? 200 : 100, 384 * 100, 384 * 100 + 60); // it is in the picture, and a button lights up under it
+  assert.match(await r.run('scroll 500 250 5'), /at the end already/);
 });
 
 test('a wheel that did nothing is noticed: the page goes on from the inside, or is said to be at its end', async (t) => {

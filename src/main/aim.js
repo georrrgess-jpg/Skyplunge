@@ -278,7 +278,8 @@ async function stillThere(bob, hit, spot, by = null) {
   const { uia } = bob, moved = () => Object.assign(new Error('moved'), { moved: true });
   const row = by && (await uia.lookAt?.(by.x, by.y, by));
   if (row && !row.mine && tidyName(row.name) !== by.name && !(await uia.around?.(by.x, by.y, by))) throw moved();
-  const now = await Promise.race([uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)]); // a program that hangs is not waited for
+  // A browser says at first what was there a moment ago, so only its second answer counts. A program that hangs is not waited for.
+  const now = await Promise.race([uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)]);
   if (now && !now.mine && (await onTop(bob, hit, spot))) throw moved();
   if (bob.pressed) bob.pressed.at = Date.now();
 }
