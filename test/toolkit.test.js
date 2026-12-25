@@ -200,7 +200,7 @@ test('which files are meant', async (t) => {
   b.select('Documents/IMG_9.png');
   assert.deepEqual(await names('this pdf'), ['Terms and conditions.pdf'], 'the one that is open in front');
   b.input.windows = [{ id: 4, title: 'Letter', exe: 'winword', front: true }];
-  await assert.rejects(names('this picture'), (e) => e.pass, 'a picture in a letter is no file, whatever is selected behind it');
+  await assert.rejects(found.find(meant('this picture'), { part: true }), (e) => e.pass, 'a picture in a letter is no file, whatever is selected behind it');
   assert.deepEqual(explorer.read('{"id":"5","name":"A","folder":"C:\\\\A","files":"C:\\\\A\\\\b.txt"}'), [{ id: '5', name: 'A', folder: 'C:\\A', files: ['C:\\A\\b.txt'] }]);
 });
 
@@ -464,8 +464,8 @@ test('files that are dropped on the bar are "these", and he asks what to do with
 test('with every part of Bob listening, what is about files comes here and the rest goes where it went', async (t) => {
   const { everyone } = require('./all-parts');
   const { route } = await everyone(t);
-  for (const said of ['Combine these PDFs', 'Compress this PDF', 'Find duplicate files', 'Zip these files', 'Convert these photos to JPG', 'Save the text of this PDF as a text file', 'Rotate this PDF', 'Rename these photos to Holiday 1, 2, 3', 'Unzip my latest download', 'Make this photo smaller than 2 MB']) assert.equal((await route(said)).who, 'toolkit', said);
-  for (const said of ['Copy the text from this PDF', 'What does this PDF say?', 'Turn off the lights', 'Undo that', 'Add milk to my list', 'Combine these two paragraphs', 'Make the text bigger', 'Put these windows side by side', 'Draw a flowchart of my day', 'Summarize this PDF']) assert.notEqual((await route(said)).who, 'toolkit', said);
+  for (const said of ['Combine these PDFs', 'Compress this PDF', 'Find duplicate files', 'Zip these files', 'Convert these photos to JPG', 'Save the text of this PDF as a text file', 'Rotate this PDF', 'Rename these photos to Holiday 1, 2, 3', 'Unzip my latest download', 'Make this photo smaller than 2 MB', 'Tidy my Downloads', 'How big is this file?', 'Free up some disk space']) assert.equal((await route(said)).who, 'toolkit', said);
+  for (const said of ['Copy the text from this PDF', 'What does this PDF say?', 'Turn off the lights', 'Undo that', 'Add milk to my list', 'Combine these two paragraphs', 'Make the text bigger', 'Put these windows side by side', 'Draw a flowchart of my day', 'Summarize this PDF', 'Rotate this photo', 'Rename this chat to Budget']) assert.notEqual((await route(said)).who, 'toolkit', said);
 });
 
 test('who wants to be asked every time is asked before anything is made', async (t) => {

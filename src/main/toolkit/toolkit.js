@@ -60,7 +60,7 @@ class Toolkit {
     job.run = (act, args) => this.bench(act, args, { signal, report: act === 'twins' || act === 'room' ? (what, n) => say(what === 'looking' ? `${n.toLocaleString('en-US')} files so far` : `${what}, ${Math.round(n * 100)}%`) : report });
     const fits = FITS[wish.do] || /./;
     if (wish.files || wish.what) {
-      const { files, left = 0, how } = wish.files ? wish : await this.found.find(wish.what), right = files.filter((f) => fits.test(f));
+      const { files, left = 0, how } = wish.files ? wish : await this.found.find(wish.what, { part: ['turn', 'resize', 'smaller'].includes(wish.do) && !wish.under }), right = files.filter((f) => fits.test(f));
       if (!right.length) throw Object.assign(no(`“${cut(base(files[0]))}” is no ${fits === PAPER ? 'PDF or picture' : fits === PAGED ? 'PDF, picture or document' : KINDS[Object.keys(KINDS).find((k) => KINDS[k].ext === fits)].one}.`), { unfit: true });
       Object.assign(job, { files: right, how, left: left + files.length - right.length });
     }

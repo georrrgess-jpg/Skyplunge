@@ -76,14 +76,14 @@ class Found {
    * @param most how many the wish can deal with, 1 for "rotate this"
    * @returns { files: [path], how, folder }
    */
-  async find(want, { most = MOST } = {}) {
+  async find(want, { most = MOST, part = false } = {}) {
     if (want.both) {
       const all = [];
       for (const w of want.both) all.push(...(await this.find(w)).files);
       return { files: [...new Set(all)], how: 'both' };
     }
     if (want.dir) return this.dirs(want);
-    const got = want.pointed ? await this.pointed(want) : want.latest ? await this.latest(want) : want.all ? await this.all(want) : await this.named(want);
+    const got = want.pointed ? await this.pointed(want, part) : want.latest ? await this.latest(want) : want.all ? await this.all(want) : await this.named(want);
     const files = [...new Set(got.files)];
     if (files.length > most) throw no(most === 1 ? `That is one file at a time, and ${files.length} are selected.` : `Those are ${files.length} files, and I take ${most} at a time.`);
     return { ...got, files };
@@ -96,10 +96,10 @@ class Found {
   }
 
   /** "These": what was made a moment ago, what is selected, or what is open in front. */
-  async pointed(want) {
+  async pointed(want, part) {
     const last = this.last(), fit = this.fits(want), w = this.front(), ex = /^explorer$/i.test(w?.exe || '');
-    // In a program where pictures are part of something, "this picture" is one of those and no file.
-    if (want.kind === 'picture' && MAKES.test(w?.exe || '') && !last?.given) throw Object.assign(no('That picture is part of a document.'), { pass: true });
+    // In a program where pictures are part of something, "make this picture smaller" is about one of those and no file.
+    if (part && want.kind === 'picture' && MAKES.test(w?.exe || '') && !last?.given) throw Object.assign(no('That picture is part of a document.'), { pass: true });
     if ((want.it || last?.given) && last?.files.some(fit)) return { files: last.files.filter(fit), how: 'last' };
     const doc = async () => {
       const file = w && !ex ? await Promise.resolve(this.shown(w)).catch(() => '') : '';
