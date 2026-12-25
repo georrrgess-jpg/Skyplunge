@@ -17,7 +17,7 @@ await styled('home/learn.css');
 
 const sign = (name) => icon(...ICONS[name]);
 /** A drawing that came as text. What could run in it is not taken along. */
-function drawn(svg) {
+export function drawn(svg) {
   const doc = new DOMParser().parseFromString(String(svg), 'image/svg+xml'), el = doc.documentElement;
   if (el?.localName !== 'svg' || doc.querySelector('parsererror, script, foreignObject, iframe')) return null;
   el.removeAttribute('width');

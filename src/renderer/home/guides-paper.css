@@ -16,8 +16,8 @@
 
 /* ------------------------------------------------------------------------------------ the cheat sheet --- */
 .gp-sheet { --s: 1; --n: 2; --air: 0; display: flex; flex-direction: column; overflow: hidden; padding: 38px 42px 26px; }
-.gp-sheet.a4 { width: 793px; height: 1120px; }
-.gp-sheet.letter { width: 816px; height: 1054px; }
+.gp-sheet.gp-a4 { width: 793px; height: 1120px; }
+.gp-sheet.gp-letter { width: 816px; height: 1054px; }
 .gp-sheet > header { display: flex; align-items: center; gap: 20px; padding-bottom: 15px; border-bottom: 2px solid var(--c); }
 .gp-sheet > header > div { flex: 1; min-width: 0; }
 .gp-sheet h1 { font-size: 29px; font-weight: 720; letter-spacing: -0.03em; line-height: 1.12; text-wrap: balance; }

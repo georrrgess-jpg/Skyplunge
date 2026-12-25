@@ -40,7 +40,7 @@ export function sheetPaper(g, set) {
     ];
     return el('section', '', ...kids);
   };
-  const page = el('article', `gp gp-sheet ${g.a4 ? 'a4' : 'letter'}`,
+  const page = el('article', `gp gp-sheet ${g.a4 ? 'gp-a4' : 'gp-letter'}`,
     el('header', '', el('div', '', el('h1', '', ...words(g.title)), g.idea && el('p', '', ...words(g.idea))), g.art && el('span', 'gp-art', set.svg(g.art))),
     el('div', 'gp-room', el('div', 'gp-cols', ...g.parts.map(part))),
     el('footer', '', el('span', '', g.from), g.own && el('span', '', '† not in your notes'), el('span', '', `${last} ${last === 1 ? 'part' : 'parts'}`)));

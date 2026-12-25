@@ -9,6 +9,10 @@ const { plain, line } = require('../learn/words');
 const flat = (s) => split(String(s ?? '')).join(' ');
 const stems = (s) => split(plain(s)).filter((w) => !EMPTY.has(w) && !/^\d/.test(w)).map(stem);
 const numbers = (s) => wordsOf(plain(s)).filter((w) => /^\d/.test(w));
+/** Those that say something: "two stages" only counts what is there, "2 grams" and "sixty" are figures. */
+const figures = (s) => numbers(s).filter((n) => !(Number(n) <= 12) || new RegExp(`(?<!\\d)${n.replace(/\W/g, '\\$&')}(?!\\d)`).test(plain(s)));
+/** A formula by its signs alone: "6 CO2 -> x" is what "6CO_2 \\to x" is. */
+const signs = (s) => line(s).normalize('NFKD').replace(/->|⟶|⇒/g, '→').replace(/[−–]/g, '-').replace(/[\s_^{}()$\\*·×]/g, '').toLowerCase();
 
 // --- its shape ------------------------------------------------------------------------------------
 /** Words in the house style: no pictograms, no dashes in the middle of a sentence, no heading marks. */
@@ -141,12 +145,12 @@ class Notes {
     const near = this.around(from);
     if (!near) return false;
     const there = new Set(numbers(near)), words = new Set(stems(near)), said = stems(text);
-    if (numbers(text).some((n) => !there.has(n))) return false;
+    if (figures(text).some((n) => !there.has(n))) return false;
     return this.share(text) >= least && (!said.length || said.some((w) => words.has(w)));
   }
   /** The same for a short line that names no passage. */
   has(text, least = 0.6) {
-    return numbers(text).every((n) => this.numbers.has(n)) && this.share(text) >= least;
+    return figures(text).every((n) => this.numbers.has(n)) && this.share(text) >= least;
   }
 }
 
@@ -162,7 +166,7 @@ function grounded(p, notes) {
     ...p,
     say: p.say.map((x) => from(x, x.t)),
     figure: p.figure && (asked.every((n) => notes.numbers.has(n)) ? loose(p.figure, words, 0.5) : null),
-    formulas: p.formulas.map((x) => (` ${notes.text.replace(/\s/g, '')} `.includes(line(x.f).replace(/\s/g, '')) || notes.text.replace(/[\s\\{}$]/g, '').includes(x.f.replace(/[\s\\{}$]/g, '')) ? { f: x.f, where: x.where } : { ...x, own: true })),
+    formulas: p.formulas.map((x) => (signs(notes.text).includes(signs(x.f)) ? { f: x.f, where: x.where } : { ...x, own: true })),
     example: p.example && from(p.example, p.example.t, 0.6),
     terms: p.terms.map((x) => from(x, x.m, 0.5)),
     mistakes: p.mistakes.map((x) => loose(x, x.but, 0.6)),
