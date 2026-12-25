@@ -105,6 +105,21 @@ function emptyBin() {
   });
 }
 
+// --- what is plugged in ---------------------------------------------------------------------------------
+/** USB sticks and disks. @returns [{ drive: 'E', name }] or null */
+async function sticks() {
+  if (!isWin) return null;
+  const out = await powershell("Get-Disk | ? { $_.BusType -eq 'USB' } | Get-Partition | ? { $_.DriveLetter } | Get-Volume | % { \"$($_.DriveLetter)|$($_.FileSystemLabel)\" }; exit 0", 12000);
+  return out === null ? null : readSticks(out);
+}
+const readSticks = (out) => out.split(/\r?\n/).map((l) => /^([A-Z])\|(.*)$/i.exec(l.trim())).filter((m) => m && `${m[1].toUpperCase()}:` !== (process.env.SystemDrive || 'C:')).map((m) => ({ drive: m[1].toUpperCase(), name: m[2].trim() }));
+/** As with "Eject" in Explorer. @returns whether it is gone, which it is not while something on it is open */
+async function eject(drive) {
+  if (!isWin || !/^[A-Z]$/.test(drive)) return false;
+  const out = await powershell(`(New-Object -ComObject Shell.Application).Namespace(17).ParseName('${drive}:').InvokeVerb('Eject'); for ($i = 0; $i -lt 24 -and (Test-Path '${drive}:\\'); $i++) { Start-Sleep -Milliseconds 250 }; if (Test-Path '${drive}:\\') { 'there' } else { 'gone' }`, 12000);
+  return /gone/.test(out || '');
+}
+
 // --- how full, how busy -----------------------------------------------------------------------------------
 /** @returns [{ drive: 'C', free, size }] in bytes, of the drives that are there */
 async function drives(only = '') {
@@ -185,4 +200,4 @@ function address() {
   return all.find((a) => a.family === 'IPv4' && !a.internal && !/^169\.254\./.test(a.address))?.address || '';
 }
 
-module.exports = { radio, night, nightState, screenOff, bin, emptyBin, drives, busy, memory, uptime, heavy, weigh, specs, tidySpecs, network, wifi, joined, address, GB };
+module.exports = { radio, night, nightState, screenOff, bin, emptyBin, sticks, readSticks, eject, drives, busy, memory, uptime, heavy, weigh, specs, tidySpecs, network, wifi, joined, address, GB };

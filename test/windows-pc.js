@@ -82,6 +82,8 @@ module.exports = async ({ app, talk, parts, wake, settings }) => {
     const wmi = Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory'], { windowsHide: true }).toString()) * 1024;
     const m = hw.memory();
     check('memory as Windows counts it', Math.abs(m.size - m.used - wmi) < 2 ** 30, `${Math.round((m.size - m.used) / 2 ** 20)} MB free`);
+    const sticks = await hw.sticks();
+    check('what is plugged in can be asked', Array.isArray(sticks) && !sticks.some((d) => d.drive === 'C'), JSON.stringify(sticks));
     const specs = await hw.specs();
     check('what is in this PC', /Windows/.test(specs?.windows || '') && specs.processor.length > 3, JSON.stringify(specs));
     check('the network has a name', await hw.network(), JSON.stringify(await hw.network()));

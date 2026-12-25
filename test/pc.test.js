@@ -228,6 +228,19 @@ test('the Recycle Bin is emptied only after a yes, and he says what is in it', a
   assert.match(await b.tell('empty the recycle bin'), /empty already/);
 });
 
+test('a USB stick is ejected by its kind, letter or name, and not while it is in use', async (t) => {
+  const b = await withPc(t), { readSticks } = require('../src/main/pc/hardware');
+  assert.equal(await b.tell('eject the USB stick'), 'There are 2: HOLIDAY (E) and drive F. Say “eject drive E”, for example.');
+  assert.match(await b.tell('eject drive D'), /^Drive D is not a USB drive/);
+  b.state.refuses = true;
+  assert.match(await b.tell('eject holiday'), /^HOLIDAY \(E\) is still in use/);
+  b.state.refuses = false;
+  assert.equal(await b.tell('eject drive E'), 'HOLIDAY (E) can be unplugged now.');
+  assert.equal(await b.tell('safely remove my flash drive'), 'Drive F can be unplugged now.');
+  assert.equal(await b.tell('eject the usb drive'), 'I see no USB drive on this PC.');
+  assert.deepEqual(readSticks('E|HOLIDAY\r\nC|Windows\r\n\r\nF|\r\n'), [{ drive: 'E', name: 'HOLIDAY' }, { drive: 'F', name: '' }]);
+});
+
 test('the screen stays on, or goes dark, at a word', async (t) => {
   const b = await withPc(t);
   assert.match(await b.tell("don't let the pc go to sleep for 2 hours"), /for 2 hours/);

@@ -226,6 +226,19 @@ class PcSkill {
     return { answer: `Got the ${part} of your screen. It’s copied, and saved in Pictures, Bob.` };
   }
 
+  // --- what is plugged in ----------------------------------------------------------------------------------------------
+  async do_eject({ which, name }) {
+    const all = await this.hw.sticks(), called = (d) => (d.name ? `${d.name} (${d.drive})` : `drive ${d.drive}`), plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!all) return null;
+    const fit = all.filter((d) => (which ? d.drive === which : !name || plain(d.name) === plain(name)));
+    if (name && !fit.length) return null; // a disc, or a page of something else
+    if (!all.length) return { answer: 'I see no USB drive on this PC.' };
+    if (!fit.length) return { answer: `Drive ${which} is not a USB drive. I see ${list(all.map(called))}.` };
+    if (fit.length > 1) return { answer: `There are ${fit.length}: ${list(fit.map(called))}. Say “eject drive ${fit[0].drive}”, for example.` };
+    if (!(await this.hw.eject(fit[0].drive))) return { answer: `${cap(called(fit[0]))} is still in use. Close what is open from it and tell me again.` };
+    return { answer: `${cap(called(fit[0]))} can be unplugged now.` };
+  }
+
   // --- the Recycle Bin ----------------------------------------------------------------------------------------------------
   do_binAsk() {
     const b = this.hw.bin();

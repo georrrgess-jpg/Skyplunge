@@ -4,7 +4,7 @@ const GB = 2 ** 30;
 module.exports = function pretend() {
   const did = [], sound = new Map([['chrome', { level: 100, muted: false, active: false }], ['spotify', { level: 80, muted: false, active: true }], ['witcher3', { level: 100, muted: false, active: true }]]);
   let on = 's';
-  const state = { mic: false, Bluetooth: 'on', WiFi: 'on', night: 'off', bin: { count: 12, size: 3 * GB }, refuses: false };
+  const state = { mic: false, Bluetooth: 'on', WiFi: 'on', night: 'off', bin: { count: 12, size: 3 * GB }, refuses: false, sticks: [{ drive: 'E', name: 'HOLIDAY' }, { drive: 'F', name: '' }] };
   const each = (exes) => [...sound].filter(([exe]) => exes.includes(exe));
   return {
     did, sound, state,
@@ -23,6 +23,7 @@ module.exports = function pretend() {
       GB, radio: async (kind, to) => (to === undefined ? state[kind] : state.refuses ? null : (state[kind] = to ? 'on' : 'off')), night: async (to) => (to === undefined ? state.night : (state.night = to ? 'on' : 'off')),
       screenOff: () => did.push('screen off'), bin: () => state.bin, emptyBin: async () => ((state.bin = { count: 0, size: 0 }), true),
       drives: async (d) => [{ drive: 'C', free: 41 * GB, size: 476 * GB }, { drive: 'D', free: 1.2 * 1024 * GB, size: 2 * 1024 * GB }].filter((x) => !d || x.drive === d),
+      sticks: async () => state.sticks, eject: async (d) => !state.refuses && ((state.sticks = state.sticks.filter((x) => x.drive !== d)), true),
       specs: async () => ({ windows: 'Windows 11 Home 24H2', processor: 'Intel Core i7-13620H', graphics: 'NVIDIA GeForce RTX 4060', model: 'Zephyrus G14' }),
       memory: () => ({ used: 14 * GB, size: 16 * GB }), busy: () => 12, uptime: () => 9 * 86400,
       heavy: async () => [{ exe: 'chrome', name: 'Google Chrome', bytes: 6 * GB, cpu: 8 }, { exe: 'witcher3', name: '', bytes: 4 * GB, cpu: 55 }, { exe: 'idle', name: '', bytes: 1e6, cpu: 0 }],
