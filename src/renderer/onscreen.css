@@ -1,4 +1,4 @@
-/* Numbers on what can be pressed, the grid, and light for what has a sound; see signs.js.
+/* Numbers on what can be pressed, the grid, and light for what has a sound; see onscreen.js.
    The numbers are black on yellow with a white and a dark edge: they lie on anything, and must be seen on all of it. */
 html, body { height: 100%; overflow: hidden; background: transparent; }
 :root { --label: #ffdf3d; --label-ink: #0b0b0b; }

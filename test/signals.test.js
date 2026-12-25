@@ -58,7 +58,7 @@ test('the sounds come from one monitor only: heard, muted, a question', (t) => {
 });
 
 test('the light comes twice in 2.6 seconds: never near the three a second that are dangerous', () => {
-  const js = fs.readFileSync(path.join(__dirname, '../src/renderer/signs.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../src/renderer/onscreen.js'), 'utf8');
   const ms = Number(/duration: (\d+)/.exec(js)[1]), peaks = (/calm\(\) \? \[[^\]]*\] : (\[.*?\]), \{ duration/.exec(js)[1].match(/opacity: 1\b/g) || []).length;
   assert.ok(peaks === 2 && peaks / (ms / 1000) < 1, `${peaks} in ${ms} ms`);
 });

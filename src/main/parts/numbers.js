@@ -1,7 +1,7 @@
 'use strict';
 // "Show numbers", "press 14", "show the grid", "press and hold", "start scrolling": working the PC by voice where nothing
 // has a name one could say. All of it on this PC, at once and for free. What is understood is in ../easier/numbers.js,
-// and the numbers are drawn by renderer/signs.js, in the window that ./signals.js keeps on every monitor.
+// and the numbers are drawn by renderer/onscreen.js, in the window that ./signals.js keeps on every monitor.
 const { parse, holding, hands, things, place, part, middle } = require('../easier/numbers');
 const { Outline, follow } = require('../outline');
 const { assess } = require('../risk');

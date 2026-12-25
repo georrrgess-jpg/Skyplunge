@@ -1,7 +1,7 @@
 'use strict';
 // What has a sound can be seen, and what is only to be seen can have a sound: a frame of light round every monitor for a
 // timer, a question, an error and a job that is done, with words beside it, and five short sounds. It also keeps the
-// see-through window on each monitor in which the numbers and the grid are drawn; see ./numbers.js and renderer/signs.js.
+// see-through window on each monitor in which the numbers and the grid are drawn; see ./numbers.js and renderer/onscreen.js.
 const LONG_MS = 8000; // a job that took longer than this may have been left alone
 const IDLE_MS = 90e3; // with nothing to show the windows are let go
 
@@ -14,7 +14,7 @@ module.exports = (ctx) => {
   function forDisplay(d) {
     let w = wins.get(d.id);
     if (w && !w.win.isDestroyed()) return w.win.setBounds(boundsOf(d)), w;
-    const win = makeWindow('signs', { ...FLOATING, ...boundsOf(d), title: 'Bob signs' });
+    const win = makeWindow('onscreen', { ...FLOATING, ...boundsOf(d), title: 'Bob signs' });
     w = { win, ready: false, queue: [], up: new Set() };
     wins.set(d.id, w);
     win.setAlwaysOnTop(true, 'screen-saver', 1);
