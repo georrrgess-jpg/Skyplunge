@@ -87,11 +87,12 @@ class Memory extends EventEmitter {
 
   /**
    * Keeps a fact. What it contradicts goes.
+   * @param but those that go for it in any case
    * @returns { fact, instead: the texts it replaced, known: true when that is nothing new }
    */
-  add(text, { by = 'you' } = {}) {
+  add(text, { by = 'you', but = [] } = {}) {
     const t = fit(text);
-    const rel = this.items.map((f) => [f, against(t, f.text)]);
+    const rel = this.items.map((f) => [f, but.includes(f.id) ? 'instead' : against(t, f.text)]);
     const known = rel.find(([, r]) => r === 'same')?.[0];
     const instead = rel.filter(([, r]) => r === 'instead').map(([f]) => f);
     if (known && !instead.length && known.text === t) return { fact: known, instead: [], known: true };

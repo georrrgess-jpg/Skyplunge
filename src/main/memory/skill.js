@@ -2,7 +2,8 @@
 // "Remember that Dana is my manager", "forget that", "what do you know about me?":
 // understood and done on this PC, without the model. What is not plainly one of
 // these goes on to it.
-const { toYou, slotOf, cap, CANON, lower } = require('./facts');
+const { toYou, slotOf, against, endOf, swap, valueOf, cap, CANON, lower, isOver } = require('./facts');
+const { isSecret } = require('./secrets');
 const { terms } = require('./words');
 const { apostrophes, noNoise, secondThought, takenBack } = require('../language');
 
@@ -29,7 +30,7 @@ function toKeep(t) {
 const REMEMBER_LAST = /^(.{8,}?)[,.;]+ (?:please )?(?:remember|keep) (?:that|this)(?: in mind)?$/i;
 // "Remember to buy milk" is a task, "remember this page" is about the screen, "remember when we..." is talk.
 const OTHER = /^(?:to|when|how|what|where|who|which|why|whether|if|the (?:last|next|first)|me|it|this|these|those|here|there|he|she|they|you|your|(?:i|we) (?:said|told|asked|mentioned|was|were))\b/i;
-const HAS_VERB = /\b(?:park|parked|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
+const HAS_VERB = /\b(?:park|parked|moved|born|married|graduated|switched|quit|stopped|started|met|bought|got|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
 const ABOUT_THEM = /^(?:i|i'm|i've|i'd|we|we're|my|our|call me|always|never)\b/i;
 // An order hidden in the sentence, or something that takes a clock and not a memory.
 const ORDER = /(?:\band\b|\bthen\b|,|\bso\b)\s+(?:then |please |also |now )*(?:open|send|e-?mail|write|call (?!me\b)|make|create|put|add|book|find|search|remind|set|tell|show|start|close|play|draw|move|delete|print|message|reply|schedule|order|buy|check)\b/i;
@@ -51,16 +52,76 @@ const ASKS = [
   [/^(?:who|what)(?:'s| is| are) (?:my|our) ([\p{L} -]+?)(?:'?s name)?$/u, (m) => `my ${canon(m[1])}`],
   [/^(?:when|what)(?:'s| is) my (birthday|anniversary)$/, (m) => `my ${canon(m[1])}`],
   [/^(?:when|what|who)(?:'s| is) ([\p{L}][\p{L} -]*?)'s ([\p{L} -]+)$/u, (m) => `${m[1].replace(/^my /, '')}'s ${canon(m[2])}`],
+  [/^where (?:did (?:i|we) (?:park|leave the car)(?: the car| my car)?|(?:is|'s) (?:my|the) car(?: parked)?)$/, () => 'i parked'],
   [/^where do i (live|work)$/, (m) => `i ${m[1]}`],
   [/^where do (?:the |my )?(.+?) (?:go|belong)$/, (m) => `place ${m[1]}`],
 ];
 // "Where's the spare key?" An answer only when they have told him so, in one plain fact. See recall().
 const QUESTION = /^(?:(?:do you (?:know|remember) |remind me |tell me )(?=who|where|when|how))?(who(?:'s| is)|where(?:'s| is| are| did i (?:say|tell you|put|leave|park))|when (?:does|do|is|did i say)|how do i (?:take|like|have)) (?:(?:the|my|our) )?(?!(?:it|this|that|he|she|they|you|here|there)\b)([\p{L}\d][\p{L}\d' -]{1,50}?)(?: (?:is|was|are|were|again|run out|runs out|end|expire|start|finish))*$/u;
-const PLACED = /\b(?:in|on|at|under|behind|by|beside|next to|inside|with|above|below|near)\b/i;
+const PLACED = /\b(?:(?:in|on|at)(?! (?:the |a )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|march|april|may|june|july|august|september|october|november|december|mornings?|afternoons?|evenings?|weekends?|weekdays?|noon|night|\d{1,2}(?::\d\d)? ?(?:[ap]m|o)))|under|behind|by|beside|next to|inside|with|above|below|near)\b/i;
 const DATED = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|20\d\d|\d{1,2}(?::\d\d)? ?[ap]m|at \d|the \d{1,2}(?:st|nd|rd|th))\b/i;
 const canon = (w) => (CANON.get(w) || w).replace(/\b(favo|colo)r/g, '$1ur');
 
 const list = (texts) => texts.map((t) => toYou(t)).join('. ').replace(/(^|\. )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
+
+// --- putting right what he knows ---
+const LEAD = /^(?:(?:no|nope|wait|sorry|oops|correction|wrong|actually|well|hey|bob)[,.! ]+|(?:that(?:'s| is)|you(?:'re| are|'ve| have)?(?: got)?)(?: (?:that|it))? (?:not (?:right|correct|true)(?: any ?more)?|wrong|incorrect|mistaken|out ?dated|old)[,.;! ]+|(?:that|it)(?:'s| has)? changed[,.;! ]+)+/i;
+const TO = /^(?:update|change|correct|fix) (?:my|our) ([\p{L} -]+?) to (.+)$/iu;
+const VALUE = /^(?:it(?:'s| is)|he(?:'s| is)|she(?:'s| is)|they(?:'re| are)|the (?:right|correct) (?:one|name|answer) is) (?:actually |now |really |called )?(.{2,60}?)(?: now)?$/i;
+const NOT_THAT = /,? (?:and )?not (?:the )?([^,]{1,40})$/i;
+const GAVE_UP = /^i (?:don't|do not|no longer|never) (.+?) any ?more$|^i (?:no longer|stopped|quit|gave up) (.+)$/i;
+const DIET = /^i(?:'m| am) (?:a )?(?:vegan|vegetarian|pescatarian|left[- ]handed|right[- ]handed)$/i;
+const PARKED = /^(?:i|we)(?:'ve| have)? (?:just )?parked (?:the car |my car )?(?:in|on|at|by|near|behind|under|next to|outside) /i;
+const ALIAS = /^when i (?:say|ask for|talk about) .{2,40}?,? i(?:'m)? (?:mean|always mean|am talking about) .{2,80}$/i;
+const RULE = /^from now on,? (?:please |always )?((?:save|put|store|keep|file) .+)$/i;
+const MOVED = /^[Ii](?:'ve| have)? (?:just |recently )?moved to \p{Lu}/u;
+const NEW = /^my new ((?:home |work |office |e-?mail |mail )?(?:address|e-?mail|(?:phone |mobile |cell )?number|manager|boss|job|doctor|dentist|landlord)) is \S/i;
+
+/**
+ * "Dana's birthday is actually March 13", "Dana isn't my manager anymore", "that's not right, it's Priya":
+ * only when it puts something right that he has kept, or is plainly new about them.
+ * @param last the fact they have just heard of
+ * @returns { text, old } to keep instead, { gone } to forget, or null
+ */
+function correction(raw, items, last) {
+  if (/\?\s*$/.test(raw) || raw.length > 160) return null;
+  const all = noNoise(raw.trim().replace(/[‘’]/g, "'")).replace(/[.!\s]+$/, ''), t = all.replace(LEAD, ''), wrong = t !== all && !/^(?:actually|well|hey|bob)[, ]+$/i.test(all.slice(0, all.length - t.length));
+  if (!t || ORDER.test(t) || IN_FRONT.test(t) || DUE.test(t)) return null;
+  let m = wrong && last && VALUE.exec(t.replace(NOT_THAT, ''));
+  if (m) {
+    const text = swap(last.text, m[1]);
+    if (text && lower(text) !== lower(last.text)) return { text, old: last };
+  }
+  if (ALIAS.test(t)) return { text: t, old: items.find((f) => against(t, f.text) === 'instead') };
+  const rule = RULE.exec(t);
+  if (rule) return slotOf(rule[1]) ? { text: rule[1], old: items.find((f) => against(rule[1], f.text) === 'instead') } : null;
+  const end = endOf(t), over = end ? items.filter((f) => against(end, f.text) === 'same') : [];
+  if (over.length) return { gone: over };
+  m = TO.exec(t);
+  const said = (m ? `my ${m[1]} is ${m[2]}` : t).replace(/ (?:now|from now on|these days)$/i, '').replace(/\b(?:actually|really|now) /i, '').replace(/^((?:my|our)) new /i, '$1 ');
+  const plain = wrong || / not /.test(said) ? said.replace(NOT_THAT, '') : said, slot = slotOf(plain);
+  if (m && !CANON.has(m[1].toLowerCase()) && !items.some((f) => slotOf(f.text)?.slot === slot?.slot)) return null; // "change my wallpaper to blue"
+  if (!slot && !ABOUT_THEM.test(plain)) return null;
+  let old = items.find((f) => against(plain, f.text) === 'instead');
+  // "Anne, not Anna" names the one that goes, and "I don't drink coffee anymore" what is over.
+  const not = !old && NOT_THAT.exec(t)?.[1], mine = !old && GAVE_UP.exec(t), about = terms(mine ? mine[1] || mine[2] : plain);
+  if (not) old = items.find((f) => ((has) => terms(not).length && terms(not).every((w) => has.includes(w)) && about.some((w) => has.includes(w) && !terms(not).includes(w)))(terms(f.text)));
+  if (mine) {
+    const fits = items.filter((f) => /^(?:i|my)\b/i.test(f.text) && ((has) => about.slice(-1).every((w) => has.includes(w)))(terms(f.text)));
+    if (fits.length === 1) old = fits[0];
+  }
+  if (old) return { text: plain, old };
+  if (wrong && items.some((f) => against(plain, f.text) === 'same')) return { text: plain };
+  return MOVED.test(t) || NEW.test(t) || DIET.test(plain) || PARKED.test(t) || (m && slot) ? { text: plain } : null;
+}
+
+// --- questions about what they have told him ---
+const WONDERS = /^(?:what|which|who|whose|where|when|how|do|does|did|am|is|are|have|has)(?:'s|'re)?\b/;
+const WHOSE = /\b(?:i|my|mine|our|me|we)\b/;
+// What is so at this moment is for the calendar, the mail and the PC to say.
+const LIVE = /\b(?:schedule|calendar|agenda|meetings?|appointments?|events?|inbox|e-?mails?|messages?|tasks?|to-?dos?|to do list|reminders?|timers?|alarms?|battery|screen|volume|weather|free|busy|next|latest|newest|last|unread|today|tonight|tomorrow|yesterday|this (?:week|month|morning|afternoon|evening)|right now|open|running)\b/;
+const LIVE_ALONE = /\b(?:my|our) (?:schedule|calendar|agenda|(?:meetings?|appointments?|tasks?|to-?dos?)|to-?do list|battery|volume|day|week|(?:next|latest|newest) .+)[?!. ]*$/;
+const VAGUE = new Set(terms('time day date name names called kind type sort number again exactly currently now usually always'));
 
 /** What somebody wants of the memory: { act, text } or null. */
 function understand(text) {
@@ -86,6 +147,7 @@ function understand(text) {
   if (!fact || OTHER.test(fact) || ORDER.test(fact) || DUE.test(fact) || !HAS_VERB.test(fact) || fact.split(/\s+/).length < (/^i'm /i.test(fact) ? 2 : 3)) return null;
   // "... is Karen, no, Carol": what is left of it after a second thought, the model can tell.
   if (secondThought(fact.replace(/\brather\b/gi, 'sooner')) || takenBack(fact) || IN_FRONT.test(fact)) return null;
+  if (isSecret(fact)) return { act: 'add', text: fact }; // which says why not
   // "Remember that" makes it plain. Without it, it has to be about them, or the kind of thing one knows.
   if (!m?.[1] && !ABOUT_THEM.test(fact) && !slotOf(fact)) return null;
   return { act: 'add', text: fact };
@@ -106,14 +168,42 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
   const wording = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
   const off = () => ({ answer: 'My memory is switched off. You can switch it on under Memory in my window.' });
 
+  let spoken = null; // { id, at } the fact they have just heard of
+  const speak = (fact) => ((spoken = { id: fact.id, at: request() }), fact);
+  /** The one fact that has all the words of a question, or null. */
+  const answerTo = (low) => {
+    if (!WONDERS.test(low) || LIVE.test(low) || low.length > 90) return null;
+    const names = new Set(memory.items.flatMap((f) => (f.text.match(/(?<=\S\s+)\p{Lu}[\p{L}’'-]+/gu) || []).flatMap((w) => terms(w))));
+    const want = [...new Set(terms(low.replace(WONDERS, ' ')))].filter((w) => !VAGUE.has(w));
+    if (!(WHOSE.test(low) || want.some((w) => names.has(w))) || !(want.length > 1 || (want.length && /^(?:how do i (?:take|like|drink|have)|(?:what|who)(?: are|'re| is|'s) (?:my|our))\b/.test(low)))) return null;
+    const fits = memory.meant(want.join(' ')).filter((f) => !isOver(f, Date.now()));
+    // What is asked for has to be in it, besides the words of the question.
+    const more = fits.filter((f) => terms(f.text).length > want.length || /^(?:do|does|am|is|are|have|has)\b/.test(low));
+    return more.length === 1 && fits.length === 1 && !(/^when\b/.test(low) && !DATED.test(more[0].text)) && !(/^where\b/.test(low) && !PLACED.test(more[0].text)) ? more[0] : null;
+  };
+
   const add = (text) => {
     if (!on()) return off();
     try {
       const { fact, instead, known } = memory.add(text);
       changed();
+      speak(fact);
       if (!known || instead.length) told = mine;
       if (known && !instead.length) return { answer: `I know. ${cap(toYou(fact.text))}.` };
       return { answer: `Got it. ${cap(toYou(fact.text))}.${instead.length ? ` That takes the place of “${toYou(instead[0])}”.` : ''}`, voice: `Got it. ${cap(toYou(fact.text))}.` };
+    } catch (e) {
+      return { answer: e.message };
+    }
+  };
+  /** The new one in the place of the old one, whatever the rules make of the two. */
+  const put = ({ text, old }) => {
+    if (!memory.get(old.id)) return add(text);
+    try {
+      const { fact, instead } = memory.add(text, { but: [old.id] });
+      changed();
+      told = mine;
+      speak(fact);
+      return { answer: `Thanks, I’ve changed that. ${cap(toYou(fact.text))}${instead.length && valueOf(instead[0]) && slotOf(instead[0]).slot === slotOf(fact.text)?.slot ? `, not ${valueOf(instead[0])}` : ''}.`, voice: `Thanks, I’ve changed that. ${cap(toYou(fact.text))}.` };
     } catch (e) {
       return { answer: e.message };
     }
@@ -129,12 +219,19 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
     brief: true, // see Session.knows()
     order: 15, // before the jobs, which also know a "forget what you learned"
     changed,
-    match(text, { wasAsked = false } = {}) {
+    match(text, { wasAsked = false, running = false } = {}) {
       if (!wasAsked && memory.last && request() - told <= 1 && own() && UNDO.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(POLITE, ''))) {
         const { how } = memory.last;
         return does(() => ({ answer: !memory.undo() ? 'There is nothing to take back any more.' : how === 'removed' ? 'It’s all back.' : 'Forgotten.' }));
       }
       const want = understand(text);
+      if (!want && own() && on() && !wasAsked && !running && memory.items.length + 1) {
+        const last = spoken && request() - spoken.at <= 2 ? memory.get(spoken.id) : null, c = correction(text, memory.items, last);
+        if (c?.gone) return does(() => drop(c.gone));
+        if (c) return does(() => (c.old ? put(c) : add(c.text)));
+        const fact = answerTo(lower(text.replace(POLITE, '')));
+        if (fact) return does(() => ({ answer: `${/^(?:do|am|is|are|have|does|has)\b/i.test(text.replace(POLITE, '')) && !/\b(?:not|never|n.t)\b/.test(fact.text) ? 'Yes. ' : ''}${cap(toYou(speak(fact).text))}.` }));
+      }
       if (!want || !own()) return null;
       const { act } = want;
       if (act === 'show') return does(() => (open(), { answer: 'Here is what I know about you.', voice: '' }));
@@ -174,7 +271,8 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
       if (act === 'recall') {
         const said = want.text.replace(/^(?:the |my )/, ''), all = terms(said).length ? memory.meant(said) : [];
         const fits = all.filter(({ text: f }) => (want.how === 'where' ? PLACED.test(f) : want.how === 'when' ? DATED.test(f) : want.how === 'who' ? lower(f).startsWith(`${said} is `) || lower(f).endsWith(` is ${said}`) : /^i\b/i.test(f)));
-        return fits.length === 1 && fits.length === all.length ? does(`${cap(toYou(fits[0].text))}.`) : null;
+        const one = (fits.length === 1 && fits.length === all.length && fits[0]) || (!wasAsked && answerTo(lower(text.replace(POLITE, ''))));
+        return one ? does(() => ({ answer: `${cap(toYou(speak(one).text))}.` })) : null;
       }
       if (act === 'about') {
         // Only what bears their name: what else there is to know about it, the model says.
@@ -182,10 +280,12 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
         const facts = wanted.length ? memory.meant(want.text) : [];
         return facts.length ? does(`${list(facts.slice(-5).map((f) => f.text))}.`) : null;
       }
+      if (LIVE_ALONE.test(lower(text))) return null;
       const fact = memory.about(want.slot);
-      return fact ? does(`${cap(toYou(fact.text))}.`) : null;
+      const one = fact || (!wasAsked && answerTo(lower(text.replace(POLITE, ''))));
+      return one ? does(() => ({ answer: `${cap(toYou(speak(one).text))}.` })) : null;
     },
   };
 }
 
-module.exports = { memorySkill, understand };
+module.exports = { memorySkill, understand, correction };

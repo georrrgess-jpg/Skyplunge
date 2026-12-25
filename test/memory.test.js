@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { rig, sleep } = require('./rig');
 const { Memory, BUDGET } = require('../src/main/memory/store');
-const { understand } = require('../src/main/memory/skill');
+const { understand, correction } = require('../src/main/memory/skill');
 const { against, tidy, toYou } = require('../src/main/memory/facts');
 const { isSecret, blot } = require('../src/main/memory/secrets');
 const { textTokens } = require('../src/main/sight');
@@ -276,8 +276,49 @@ test('a fact reads well whoever wrote it down', () => {
 });
 
 test('every way of saying "keep this" is understood on the spot', () => {
-  const { understand } = require('../src/main/memory/skill');
+  const { understand, correction } = require('../src/main/memory/skill');
   const same = { 'add to your memory that I use Chrome': 'I use Chrome', 'save to memory that my sister is Anna': 'my sister is Anna', 'memorize that my locker is 412': 'my locker is 412', 'store that I park on level 3': 'I park on level 3', 'update your memory, my manager is Carol now': 'my manager is Carol now', 'add I work from home on Fridays to your memory': 'I work from home on Fridays', 'commit this to memory: my shoe size is 10': 'my shoe size is 10', 'Add to your memory to always use Chrome': 'always use Chrome', 'can you save this to your memory? I use a Mac at work': 'I use a Mac at work' };
   for (const [said, text] of Object.entries(same)) assert.deepEqual(understand(said), { act: 'add', text }, said);
   for (const t of ['add this to your memory', 'add milk to my list', 'save that file', 'note that down', 'learn that song', 'save the photos to the memory card', 'put a memory foam pillow in the cart']) assert.equal(understand(t), null, t);
+});
+
+// --- putting things right -------------------------------------------------------------
+test('a correction takes the place of the old fact without a “remember”', async (t) => {
+  const b = await bob(t, ['Dana is my manager', 'My sister is Anna', 'Dana’s birthday is March 3', 'I drink my coffee black', 'My address is 12 King Street']);
+  assert.match(await b.hear('Dana’s birthday is actually March 13'), /^Thanks, I’ve changed that\. Dana’s birthday is March 13, not March 3\.$/);
+  await b.hear("who's my manager?");
+  assert.equal(await b.hear("that's not right, it's Priya"), 'Thanks, I’ve changed that. Priya is your manager, not Dana.');
+  await b.hear("no, my sister's name is Anne, not Anna");
+  await b.hear('remember I take my coffee with milk');
+  await b.hear('update my address to 14 King Street');
+  assert.deepEqual(b.texts(), ['Dana’s birthday is March 13', 'Priya is my manager', 'My sister’s name is Anne', 'I take my coffee with milk', 'My address is 14 King Street']);
+  await b.hear("Priya isn't my manager anymore");
+  await b.hear("I don't drink coffee anymore");
+  assert.deepEqual(b.texts(), ['Dana’s birthday is March 13', 'My sister’s name is Anne', 'My address is 14 King Street', 'I don’t drink coffee anymore']);
+  assert.equal(b.requests.length + b.asides.length, 0, 'none of it took the model');
+  await b.hear('undo that');
+  assert.ok(b.texts().includes('I take my coffee with milk'));
+});
+
+test('what is new about them is kept when it is plainly lasting', async (t) => {
+  const b = await bob(t);
+  for (const text of ['I moved to Montreal', 'my new phone number is 555 0100', 'I parked on level 3', 'when I say the report I mean the weekly sales report', 'from now on save invoices in the Bills folder']) await b.hear(text);
+  assert.deepEqual(b.texts(), ['I moved to Montreal', 'My phone number is 555 0100', 'I parked on level 3', 'When I say the report I mean the weekly sales report', 'Save invoices in the Bills folder']);
+  assert.equal(await b.hear('where did I park'), 'You parked on level 3.');
+  await b.hear('I parked in spot 42');
+  assert.equal(await b.hear('where did I park'), 'You parked in spot 42.');
+});
+
+test('what only sounds like a correction is left alone', () => {
+  const items = ['My manager is Dana', 'I drink my coffee black', 'My sister is Anna'].map((text, id) => ({ id, text }));
+  for (const text of ['no, make it red', 'actually the title should be blue', 'my manager is annoying', 'change my wallpaper to blue', 'is Dana my manager?', 'my manager is Dana', 'it’s Priya', 'my report is due on Friday', 'actually, open Chrome', 'no, the second one', 'wrong, it’s the blue one', 'I don’t know anymore', 'that’s wrong']) assert.equal(correction(text, items, null), null, text);
+  assert.equal(correction('that’s wrong, it’s the blue one', items, items[1]), null, 'that is no way to take coffee');
+});
+
+test('questions are answered from what he was told, however they are put', async (t) => {
+  const b = await bob(t, ['I have two kids, Leo and Mia', 'Leo is in grade 3', 'I work from home on Fridays', 'I take my coffee with milk', 'My gym is closed on Mondays', 'My schedule is full on Mondays', 'My meeting room is B12']);
+  const asked = { 'what are my kids called?': 'You have two kids, Leo and Mia.', 'what grade is Leo in?': 'Leo is in grade 3.', 'do I work from home on Fridays?': 'Yes. You work from home on Fridays.', 'how do I take my coffee?': 'You take your coffee with milk.' };
+  for (const [text, want] of Object.entries(asked)) assert.equal(await b.hear(text), want, text);
+  assert.equal(b.requests.length + b.asides.length, 0);
+  for (const text of ['what should I cook for my kids', 'how do I make coffee', 'what is Leo short for', 'do I have any meetings on Fridays', 'where is my gym', 'what is my schedule', 'what is my next meeting']) assert.equal(b.skill.match(text, {}), null, text);
 });

@@ -78,18 +78,22 @@ const kindOf = (v) => {
 function slotOf(text) {
   const t = lower(text).replace(/\b(favo|colo)r/g, '$1ur').replace(/ (?:now|currently|these days|at the moment|from now on)$/, '').replace(/\b(is|are) (?:now|currently|actually) /, '$1 ');
   let m;
-  const role = (r) => CANON.get(r.replace(/^(?:new|current) /, ''));
+  const fresh = (r) => r.replace(/^(?:new|current) /, ''), role = (r) => CANON.get(fresh(r));
   if ((m = new RegExp(`^(${NAME}) is (?:my|our) ([\\p{L} -]+)$`, 'u').exec(t)) && IS_ROLE.has(role(m[2]))) return { slot: `my ${role(m[2])}`, value: m[1], single: true };
   if ((m = /^(?:my|our) ([\p{L} -]+?)(?:'s name)? is (?:called |named )?(.+)$/u.exec(t)) && IS_ROLE.has(role(m[1]))) return new RegExp(`^${NAME}$`, 'u').test(m[2]) && m[2].split(' ').length < 4 && !/^(?:an?|the|in|on|at|very|not|from|away|out|going|coming|always) ?/.test(m[2]) ? { slot: `my ${role(m[1])}`, value: m[2], single: true } : null;
   if ((m = /^i(?: live|'m living| am living|'m based| am based|'ve moved| have moved| moved) (?:in|to|at) (.+)$/.exec(t))) return { slot: 'i live', value: bare(m[1]), single: true };
   if ((m = /^i(?: work|'m working| am working) (?:at|for) (.+)$/.exec(t))) return { slot: 'i work', value: bare(m[1]), single: true };
   if ((m = /^(?:always )?call me (.+)$/.exec(t))) return { slot: 'call me', value: m[1], single: true };
   if ((m = /^i(?:'m| am) (\d+)(?: years old)?$/.exec(t))) return { slot: 'my age', value: m[1], single: true };
+  if ((m = /^i(?:'ve| have)? parked (?:the car |my car )?(.+)$/.exec(t))) return { slot: 'i parked', value: m[1], single: true };
+  if ((m = /^when i (?:say|ask for|talk about) (.{2,40}?),? i(?:'m)? (?:mean|always mean|am talking about) (.+)$/.exec(t))) return { slot: `by ${bare(m[1])}`, value: bare(m[2]), single: true };
+  // "I drink my coffee black", "I take my coffee with milk": one way at a time.
+  if ((m = /^i (?:always |usually )?(?:drink|take|like|have|eat|prefer|want) my ([\p{L}]+(?: [\p{L}]+)?) (black|white|plain|strong|weak|decaf|hot|cold|iced|neat|rare|medium rare|medium|well done|spicy|mild|(?:with|without) (?!me\b|you\b).+)$/u.exec(t))) return { slot: `how i take ${m[1]}`, value: m[2], single: true };
   if ((m = /^(.+?) (?:always |usually )?(?:go(?:es)?|belongs?|(?:are|is|get|gets) (?:kept|saved|stored|filed)) (?:in|into|to|under|on) (.+)$/.exec(t))) return { slot: `place ${bare(m[1])}`, value: bare(m[2]).replace(/ (?:folder|directory)$/, ''), single: true };
   if ((m = /^(?:i )?(?:always |usually )?(?:save|put|keep|store|file) (.+?) (?:in|into|to|under|on) (.+)$/.exec(t))) return { slot: `place ${bare(m[1])}`, value: bare(m[2]).replace(/ (?:folder|directory)$/, ''), single: true };
   if ((m = /^(.+) (?:is|are) in (.+ (?:folder|directory|drive))$/.exec(t))) return { slot: `place ${bare(m[1])}`, value: bare(m[2]).replace(/ (?:folder|directory)$/, ''), single: true };
   if ((m = /^(?:(?:my|our)|([\p{L}][\p{L} -]*?)'s) ([\p{L} -]+?) (?:is|are) (?:on |at )?(.+)$/u.exec(t))) {
-    const trait = CANON.get(m[2]) || m[2], who = m[1] ? `${bare(m[1])}'s` : 'my';
+    const trait = CANON.get(fresh(m[2])) || fresh(m[2]), who = m[1] ? `${bare(m[1])}'s` : 'my';
     return { slot: `${who} ${trait}`, value: m[3], kind: kindOf(m[3]), single: SINGLE.has(trait) || /^(?:favourite|preferred|usual|default)\b/.test(trait) };
   }
   return null;
@@ -125,8 +129,23 @@ function against(fresh, old) {
 
 /** "Dana is no longer my manager": the fact that is over, without a new one. */
 function endOf(text) {
-  const m = /^(.+?) (?:is|are) (?:no longer|not) (.+?)(?: any ?more)?$/.exec(lower(text));
-  return m && (/no longer|any ?more$/.test(lower(text))) ? `${m[1]} is ${m[2]}` : null;
+  const t = lower(text).replace(/\b(is|are)n't\b/, '$1 not');
+  const m = /^(.+?) (?:is|are) (?:no longer|not) (.+?)(?: any ?more)?$/.exec(t);
+  return m && /no longer|any ?more$/.test(t) ? `${m[1]} is ${m[2]}` : null;
+}
+
+/** The same fact with another answer: "Dana's birthday is March 3" and "March 13". @returns the new text, or '' */
+function swap(text, value) {
+  const was = slotOf(text), old = was?.value, at = old ? lower(text).lastIndexOf(old) : -1;
+  if (at < 0) return '';
+  const plain = text.normalize('NFKC'), out = cap(`${plain.slice(0, at)}${value.trim().replace(/[.!?]+$/, '')}${plain.slice(at + old.length)}`), now = slotOf(out);
+  // "It's blue" is no other name for a manager.
+  return now && now.slot === was.slot && (now.kind || '') === (was.kind || '') ? out : '';
+}
+/** "March 3", as it is written there. */
+function valueOf(text) {
+  const old = slotOf(text)?.value, at = old ? lower(text).lastIndexOf(old) : -1;
+  return at < 0 ? '' : text.normalize('NFKC').slice(at, at + old.length);
 }
 
 // "My flight is tomorrow" is no use next week.
@@ -136,4 +155,4 @@ const DAY = 86400e3;
 const isOver = ({ text, at }, now) => (SOON.test(text) && now - at > 10 * DAY) || (LATER.test(text) && now - at > 62 * DAY);
 const isPassing = (text) => SOON.test(text) || LATER.test(text);
 
-module.exports = { tidy, toYou, slotOf, against, endOf, isOver, isPassing, lower, cap, CANON, LONGEST };
+module.exports = { tidy, toYou, slotOf, against, endOf, swap, valueOf, isOver, isPassing, lower, cap, CANON, LONGEST };
