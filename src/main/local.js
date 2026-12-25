@@ -33,7 +33,7 @@ P.add('(make|create) [me] [(a|an)] google (doc|document|sheet|spreadsheet|presen
   const [page, title] = FRESH[/\w+$/.exec(t)[0].toLowerCase()];
   return { kind: 'open', target: `https://${page}.new`, solo: true, doing: `Starting a new ${title}`, note: `Started a new ${title}` };
 });
-P.add(["what's the time", '(what|which) time is it', 'what is the time', '(tell|give) me the time', 'tell me what (time it is|the time is)', '(have|do) you (got|have|know) the time', 'time please', 'what time do you have'], () => ({ kind: 'time' }));
+P.add(["what's the time", '(what|which) time is it', 'what is the time', '(tell|give|show) me the time', 'tell me what (time it is|the time is)', '(have|do) you (got|have|know) the time', 'time please', 'what time do you have'], () => ({ kind: 'time' }));
 P.add(["(what's|what is|tell me|give me) (the date|today's date|the date today|today's day)", "what's today", 'what is today', 'what day is it [today]', 'what day (of the week is it|is today|of the week is today) [today]', "what's the day today", 'tell me what (day|date) it is', 'which day is it [today]'], () => ({ kind: 'date' }));
 
 // A tab of its own is what a page gets anyway.

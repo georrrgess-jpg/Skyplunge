@@ -26,6 +26,7 @@ exports.SAID = {
     '[quiz] set a timer for ten minutes', 'um timer ten minutes please', 'give me 10 minutes on the clock', 'cancel the timer', 'how long left on my timer',
     '[after: set a timer for ten minutes] make it 15', '[after: set a timer for ten minutes] pause', '[after: set a timer for ten minutes] add 5 minutes',
     '[after: set a timer for ten minutes] how much is left', '[after: set a timer for ten minutes] how long have I got left',
+    'put 5 minutes on the clock',
   ],
   'tasks|sense|widgets|quick': [
     '[after: set a timer for ten minutes] cancel it',
@@ -47,6 +48,7 @@ exports.SAID = {
     'show me the time in Tokyo', 'pick a number between 1 and 100', 'whats the date tomorrow', 'say that again', 'what did you say', 'can you hear me', 'thank you', 'hello Bob',
     'whats twelve times nine', 'what\'s the weather', 'will it rain tomorrow', 'what is 15 percent of 80', 'how are you', '[busy] thanks', 'um how is the weather in Paris', 'nice work',
     '[quiz] thanks', 'how much is 20 percent of 60',
+    '[quiz] ok thanks',
   ],
   'widgets|agent': [
     'um make a list with milk, eggs and uh bread',
@@ -59,6 +61,7 @@ exports.SAID = {
     'um do I have anything on Friday', 'when is my next meeting', 'who am I meeting today', 'read me my new mail', 'any mail from Dana', 'did Dana write', 'am I busy tomorrow afternoon',
     'so what does my day look like', 'do I have time for lunch at 1', '[busy] what\'s on today', '[quiz] any new mail', '[selected] what\'s on today', 'show me my unread emails',
     'what did Dana want', 'how many meetings do I have today', 'is there anything on my calendar tonight',
+    'am I free tomorrow at 3', 'do I have time for a walk',
   ],
   'connections|agent': [
     'move the dentist to Friday', 'put lunch with Dana on my calendar for Friday at 12', 'cancel my standup', 'add a dentist appointment on Tuesday at 10',
@@ -67,6 +70,7 @@ exports.SAID = {
   music: [
     'this is my gym playlist', 'shuffle my gym playlist', 'Stop the music in half an hour', 'play my chill playlist on Spotify', 'what song is this', 'um who sings this',
     'play Yellow by Coldplay', 'put on some jazz', 'play some music', '[busy] what\'s playing', 'turn off the music in 20 minutes', '[quiz] what\'s playing',
+    'put on some rock music', 'play some smooth jazz',
   ],
   'music|agent': [
     'stop after this song', 'play the new Taylor Swift album',
@@ -80,6 +84,7 @@ exports.SAID = {
     'could you maybe open the calculator', '[quiz] open Chrome', '[quiz] turn it down', '[after: open Chrome] close it', '[busy] pause the music', '[busy] turn it down',
     '[busy] what time is it', '[selected] open Chrome', '[files] open Chrome', '[after: scroll down] again', '[after: open Spotify] no, open Chrome', 'scroll to the bottom',
     'maximize this window', 'pause the video', 'close the ad',
+    'show me the time',
   ],
   dictation: [
     'type hello world', 'type what I say', 'take dictation', 'start dictation', 'write down what I say', 'um type what I\'m saying',
@@ -91,6 +96,7 @@ exports.SAID = {
     'how much memory do I have', 'which graphics card do I have', '[busy] turn Bluetooth off', '[busy] mute the microphone', '[quiz] turn Bluetooth on', 'turn on the night light',
     'use my speakers', 'switch the sound to the TV', 'empty the recycle bin', 'whats my ip address', 'Discord a bit quieter please', 'turn off dark mode', 'what is slowing down my PC',
     'what\'s using all my memory',
+    'wifi off',
   ],
   'here|agent': [
     'turn on airplane mode', 'how much battery do I have left', 'open Chrome and find me a flight',
@@ -108,6 +114,9 @@ exports.SAID = {
     'I hate when an invoice comes late', 'when a man loves a woman', 'when I was young we had no computer', 'when it rains it pours', 'if I had a million dollars',
     'do you think I should move to Rome', 'what would you do if you were me', 'my computer is ten years old', 'I had a meeting with Dana today', 'the alarm went off at 3 last night',
     'my sister recorded a song', 'the sound of the sea is nice',
+    'why is this so slow', 'he said the timer is broken', 'everyone says set an alarm for 6', 'put on some coffee', 'why does it take so long to boil eggs',
+    'undo everything since the merge', 'find me the invoice in Teams', 'the night mode on my phone', 'she is a bit quieter now', 'would you like to play a game',
+    'is there a new version of that song', 'they said shut down in an hour', 'the wifi password', 'microphone on the table', '[quiz] is the nucleus round',
   ],
   desk: [
     'open YouTube on my main monitor', 'open Spotify where my cursor is', 'put Chrome on the left screen', 'identify my monitors', 'Call this monitor the gaming one',
@@ -131,11 +140,12 @@ exports.SAID = {
   ],
   toolkit: [
     'merge these PDFs', 'make these photos small enough to email', 'zip this folder', 'tidy my downloads', 'combine these two pdfs please', 'compress this PDF', 'find duplicate files',
-    'rename these photos to Holiday 1, 2, 3', 'how big is this folder', 'convert this Word document to PDF', 'um can you like merge these into one PDF', 'turn these photos into a PDF',
+    'rename these photos to Holiday 1, 2, 3', 'how big is this folder', 'convert this Word document to PDF', '[files] um can you like merge these into one PDF', 'turn these photos into a PDF',
     'resize this photo to 800 pixels', 'convert this heic to jpg', 'clean up my desktop', 'sort my downloads by type', 'extract page 2 from this PDF', 'remove the last page of this pdf',
     'rotate this pdf', 'make this pdf smaller', 'put page numbers on this PDF', 'unzip my latest download', 'convert these csv files to excel', 'zip my school folder',
     'split this pdf into single pages', 'get rid of duplicate photos', 'organise my downloads folder', '[files] merge these', '[files] combine them', '[files] zip these',
     '[files] make these smaller', '[files] put these in one pdf', '[files] compress them', '[busy] merge these PDFs', '[quiz] merge these PDFs', '[selected] merge these PDFs',
+    'can you like merge these PDFs',
   ],
   'toolkit|agent': [
     'split this into 3', 'convert them to PNG', 'unzip this', 'extract the images from this pdf', 'make a zip of these', 'what\'s taking up space in my downloads',
@@ -193,6 +203,7 @@ exports.SAID = {
   ],
   rules: [
     'What rules do I have', 'pause all my rules', 'show my rules', '[busy] what rules do I have',
+   
   ],
   rewind: [
     'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'turn on Rewind', 'Pause Rewind',
@@ -234,6 +245,7 @@ exports.SAID = {
   skills: [
     'let me teach you my weekly invoice', 'do my weekly invoice for Miller', 'run my morning routine', 'what have I taught you', 'show my skills', 'I want to teach you something',
     'um do the morning routine', 'watch me do this and learn it', '[busy] what skills do you have',
+   
   ],
   'skills|agent': [
     'delete the skill weekly invoice',
@@ -250,6 +262,7 @@ exports.SAID = {
     '[quiz] um I think it\'s the mitochondria', '[quiz] next', '[quiz] next question', '[quiz] repeat the question', '[quiz] say that again', '[quiz] pass', '[quiz] how am I doing',
     '[quiz] no idea', '[quiz] stop the quiz', '[quiz] that\'s enough for today', '[quiz] can you repeat that', '[quiz] give me a hint', '[quiz] what was the answer', '[quiz] mitochondria',
     '[quiz] is it the nucleus', '[quiz] harder ones please', '[quiz] give me a clue',
+    '[quiz] was that the right one',
   ],
   'study|agent': [
     'I have a biology exam on Friday', 'ask me some questions about my notes', 'let\'s practice my French words', 'I have a chemistry test tomorrow, help me study',
@@ -258,6 +271,7 @@ exports.SAID = {
   tutorials: [
     'make a tutorial of this', 'record a tutorial', 'write down the steps while I do this', 'make a how-to guide of what I do', 'film me saving a report', 'show my tutorials',
     'um record the steps I take', 'what tutorials do I have', 'I want to record a tutorial for my mum', 'make a guide while I do this',
+   
   ],
   'explain|question|agent': [
     'explain how a heat pump works with drawings', 'show me how photosynthesis works step by step', 'explain it to me like I\'m five, how does wifi work',
@@ -276,6 +290,7 @@ exports.SAID = {
     'Why can\'t you hear me?', 'why is there no sound?', 'why are you so slow?', 'why don\'t you answer', 'whats wrong with you', 'something is wrong with your voice',
     'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'the sound isn\'t working', 'why are you not listening',
     'is my microphone working',
+   
   ],
   'trouble|agent|question': [
     'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',

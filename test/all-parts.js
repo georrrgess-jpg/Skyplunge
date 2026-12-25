@@ -32,7 +32,8 @@ async function everyone(t, options) {
     skill.part = part;
     skill.match = function (...args) {
       const found = match.apply(this, args);
-      return found && { ...found, run: async () => {
+      if (!found || found.by) return found; // somebody else's, whom this one only asked
+      return { ...found, by: part, run: async () => {
         seen.begun = part;
         const was = b.captions.length, told = await (async () => found.run())().catch((e) => {
           seen.tried.push(part); // what is only pretended here is too little for it

@@ -60,7 +60,7 @@ async function askAll(t, lines, options) {
   const out = [];
   let i = 0;
   const work = async () => {
-    for (let n; (n = i++) < lines.length;) out[n] = await ask(t, lines[n], options).catch((e) => ({ who: `broken: ${e.message}`, all: [], said: '' }));
+    for (let n; (n = i++) < lines.length;) out[n] = await ask(t, lines[n], options).catch((e) => ({ who: `broken: ${e.message}`, all: [], tried: [], said: '' }));
   };
   await Promise.all(Array.from({ length: 8 }, work));
   return out;
