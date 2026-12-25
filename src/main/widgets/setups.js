@@ -44,7 +44,11 @@ function makeSetups(deps) {
     }
     open('morning', { kind: 'list', title: 'Morning', data: { items: MORNING, daily: true } });
     touch(day.id);
-    const [d, game] = await Promise.all([within(deps.day(0), 2500, null), within(deps.score?.(), 2000, '')]);
+    // With a calendar or mail at hand the day is told as a whole: what clashes, what is tight, who waits. All of it is fetched at once.
+    const list = keyed('today')?.data.items.filter((i) => !i.done).map((i) => ({ title: i.text })) || [], score = within(deps.score?.(), 2000, '');
+    const whole = deps.brief?.({ list, more: score });
+    const [d, game, told] = await Promise.all([within(deps.day(0), 2500, null), score, whole && within(whole, 5000, null)]);
+    if (told) return told;
     const lines = [];
     if (d?.weather) lines.push(d.weather.answer.split('. ')[0].replace(/\.?$/, '.'));
     const events = d?.events?.filter((e) => !e.allDay && e.end > now()) || [];
@@ -52,10 +56,6 @@ function makeSetups(deps) {
     else if (deps.calendar()) lines.push('Nothing on your calendar today.');
     const open1 = [...(d?.tasks || []).map((t) => t.title), ...(keyed('today')?.data.items.filter((i) => !i.done).map((i) => i.text) || [])];
     if (open1.length) lines.push(`To do: ${say(open1.map(small), 3)}.`);
-    // With a calendar or mail at hand the day is told as a whole: what clashes, what is tight, who waits.
-    const list = keyed('today')?.data.items.filter((i) => !i.done).map((i) => ({ title: i.text })) || [];
-    const told = deps.brief && (await within(deps.brief({ list, more: game || '' }), 5000, null));
-    if (told) return told;
     if (game) lines.push(game);
     const hour = new Date(now()).getHours();
     return { answer: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', ...lines, lines.length ? '' : 'Your board is up.'].filter(Boolean).join(' ') };

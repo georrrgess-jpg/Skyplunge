@@ -201,13 +201,14 @@ class Skill {
     this.busy?.('Looking at your day');
     const now = this.now(), late = (promise, ms, otherwise) => Promise.race([Promise.resolve(promise).catch(() => otherwise), new Promise((r) => setTimeout(r, ms, otherwise).unref?.())]);
     const today = d.from <= now && now < d.to;
-    const [got, waits, about] = await Promise.all([
+    const [got, waits, about, last] = await Promise.all([
       this.hasCalendar() ? this.calendars.list(d.from, d.to).catch((e) => ({ events: null, failed: [e.message] })) : null,
       today && this.hasMail() ? late(needs.waiting(this.mail, { now, most: 5 }), 4000, null) : null,
       late(this.about?.(d), 2500, null),
+      late(more.more, 2500, ''),
     ]);
     if (waits?.waiting.length) this.told = { at: now, mails: waits.waiting.map((w) => w.mail) };
-    const told = brief({ now, day: d.from, ...about, ...more, tasks: [...(about?.tasks || []), ...(more.list || [])], greet: more.greet ?? false, events: got?.events || null, mail: waits?.waiting.map((w) => ({ who: title(nameOf(w.mail.from)), subject: w.mail.subject })), failed: got?.failed?.length ? `I could not look everywhere: ${got.failed[0]}` : '' });
+    const told = brief({ now, day: d.from, ...about, ...more, more: last || '', tasks: [...(about?.tasks || []), ...(more.list || [])], greet: more.greet ?? false, events: got?.events || null, mail: waits?.waiting.map((w) => ({ who: title(nameOf(w.mail.from)), subject: w.mail.subject })), failed: got?.failed?.length ? `I could not look everywhere: ${got.failed[0]}` : '' });
     if (!told) return more.greet ? null : this.hasCalendar() || this.hasMail() ? { answer: `Nothing is waiting for you ${on(d.label)}.` } : null;
     this.days = { at: now, how: 'briefing' };
     const [a] = got?.events ? agenda.clash(got.events) : [];
