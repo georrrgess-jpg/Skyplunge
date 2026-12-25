@@ -12,7 +12,7 @@ const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { outcome, gist } = require('../crew/outcome');
 const { Uia } = require('../uia');
-const { write } = require('../safe-file');
+const { read: load, write } = require('../safe-file');
 const { appOf } = require('../guides');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
@@ -305,7 +305,7 @@ module.exports = (ctx) => {
   });
   ctx.onQuit?.(() => (closing = true));
   try {
-    const { past: kept, under: left } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { past: kept, under: left } = load(file) || {};
     if (Array.isArray(left)) past.push(...left.filter((j) => j?.title && j.ask && j.kind).slice(0, 8).map((j) => ({ id: `cut-${j.id}-${j.at}`.slice(0, 80), title: String(j.title), ask: String(j.ask), kind: j.kind, state: 'failed', line: 'I was closed while I was at it, so it is not finished.', result: '', usd: 0, ms: 0, over: j.at, steps: [], after: [], group: 0, web: '', ready: false, show: null, book: '', undone: '', wish: '', wishAt: 0 })));
     // The numbers of jobs begin anew each time, so those from before get names of their own.
     if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind && recent(p)).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));

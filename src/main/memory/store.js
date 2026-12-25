@@ -3,7 +3,7 @@
 // along with a request is decided here, by rules, without asking anybody.
 const fs = require('fs');
 const EventEmitter = require('events');
-const { writeSync } = require('../safe-file');
+const { writeSync, hurt } = require('../safe-file');
 const { split, stem, terms } = require('./words');
 const { isSecret } = require('./secrets');
 const { tidy, against, endOf, isOver, isPassing, slotOf, slotName, LONGEST } = require('./facts');
@@ -73,7 +73,9 @@ class Memory extends EventEmitter {
       const { items } = JSON.parse(fs.readFileSync(file, 'utf8'));
       for (const f of items) if (typeof f?.text === 'string' && f.text) this.items.push({ id: this.next++, text: f.text.slice(0, LONGEST), at: Number(f.at) || 0, by: f.by === 'bob' ? 'bob' : 'you' });
     } catch (e) {
-      if (e.code !== 'ENOENT') fs.copyFile(file, `${file}.damaged`, () => {}); // not lost for good when the next one is written
+      if (e.code === 'ENOENT') return;
+      fs.copyFile(file, `${file}.damaged`, () => {}); // not lost for good when the next one is written
+      hurt(file);
     }
   }
 

@@ -16,6 +16,14 @@ class Aborted extends Error {
   }
 }
 
+/** Said to the model, and through it to the user. */
+class OutOfReach extends Error {
+  constructor(title) {
+    super(`“${String(title || 'That window').replace(/\s+/g, ' ').slice(0, 60)}” runs as administrator, so Windows keeps Bob’s mouse and keyboard out of it, and nothing has happened. Don’t try again: ask the user to do this step themselves`);
+    this.name = 'OutOfReach';
+  }
+}
+
 class Input extends EventEmitter {
   constructor() {
     super();
@@ -88,6 +96,19 @@ class Input extends EventEmitter {
     this.injectedAt = Date.now();
   }
 
+  /** Windows drops what goes to a window that runs as administrator, and says nothing. So he does. @returns its name, or '' */
+  blocked(id = this.foreground()) {
+    try {
+      return backend.outOfReach?.(id) ? backend.titleOf(id) || 'That window' : '';
+    } catch {
+      return '';
+    }
+  }
+  reach(id) {
+    const title = this.blocked(id);
+    if (title) throw new OutOfReach(title);
+  }
+
   // --- actions ------------------------------------------------------------
   async glide(x, y, signal) {
     return this.share ? this.share.during(() => this.glideNow(x, y, signal), signal, { stay: true }) : this.glideNow(x, y, signal);
@@ -143,13 +164,16 @@ class Input extends EventEmitter {
     this.mark();
   }
 
-  async click(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
-    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal }), signal) : this.clickNow(x, y, { button, count, mods, signal });
+  /** @param sure asked when the pointer is there and nothing is pressed yet; it throws when that is no longer the place */
+  async click(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
+    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal, sure }), signal) : this.clickNow(x, y, { button, count, mods, signal, sure });
   }
-  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
+  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
     await this.glide(x, y, signal);
+    await sure?.();
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
+    this.reach(this.windowAt(x, y));
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
       for (let i = 0; i < count; i++) {
@@ -258,6 +282,7 @@ class Input extends EventEmitter {
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
     if (this.share) await this.share.sure(signal);
+    this.reach();
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
     await this.withMods(mods, async () => {
@@ -265,6 +290,21 @@ class Input extends EventEmitter {
       await sleep(14);
       this.press(main, false);
     });
+    await sleep(10);
+  }
+
+  /** The same key many times in a row, as when it is held down. */
+  async taps(key, times, signal) {
+    return this.share ? this.share.during(() => this.tapsNow(key, times, signal), signal) : this.tapsNow(key, times, signal);
+  }
+  async tapsNow(key, times, signal) {
+    for (let i = 0; i < times; i++) {
+      if (signal?.aborted) throw new Aborted();
+      if (this.share && i % 12 === 0) await this.share.sure(signal);
+      this.press(key, true);
+      this.press(key, false);
+      if (i % 4 === 3) await sleep(6);
+    }
     await sleep(10);
   }
 
@@ -308,6 +348,7 @@ class Input extends EventEmitter {
   }
   async typeNow(text, signal) {
     const chars = Array.from(text);
+    this.reach();
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
       if (this.share) await this.share.sure(signal);

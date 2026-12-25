@@ -446,12 +446,18 @@ class Session extends EventEmitter {
     this.attune();
     if (!this.agent.running) {
       this.screen.followCursor();
-      this.screen.ensure().catch(() => {});
-      this.socket.ready().catch(() => {});
-      this.agent.prepare();
+      this.comes();
     }
     this.stt.start().catch(() => {}); // no-op unless the connection was lost
     this.emit('hearing', true);
+  }
+
+  /** They have begun to speak or to type, so a request comes in a moment: what it needs is got ready meanwhile. */
+  comes() {
+    if (!this.active || this.agent.running) return;
+    this.screen.ensure().catch(() => {});
+    this.socket.ready().catch(() => {});
+    this.agent.prepare();
   }
 
   speechEnd(valid) {
@@ -462,6 +468,7 @@ class Session extends EventEmitter {
     if (valid) {
       this.spoken.push(this.heard);
       this.stt.commit(this.ahead.ear.voiced);
+      if (!this.agent.running) this.agent.nearly?.(); // until their words are there
     } else {
       this.stt.discard();
       if (this.answering) this.answering.hushed = false; // only a cough
@@ -996,6 +1003,7 @@ class Session extends EventEmitter {
         for (const [i, step] of steps.entries()) {
           if (epoch !== this.epoch || !this.active) return { done, error: 'stopped' };
           this.setState('acting', step.doing || step.note || 'On it');
+          if (steps[i + 1]) this.screen.mark?.();
           await this.perform(step);
           done.push(step);
           const next = steps[i + 1];

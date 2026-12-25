@@ -15,6 +15,7 @@
 const EventEmitter = require('events');
 const fs = require('fs');
 const path = require('path');
+const { hurt } = require('../safe-file');
 const { valid, nextAfter, repeats, isOver, whenText, dayKey } = require('./when');
 
 const MOST = 300;
@@ -89,6 +90,7 @@ class TaskList extends EventEmitter {
       try {
         data = read(`${this.file}.bak`);
       } catch {}
+      if (e.code !== 'ENOENT') hurt(this.file, data ? 'copy' : '');
     }
     const now = this.now();
     const seen = new Set();

@@ -104,6 +104,13 @@ class Wake {
     if (this.dozing) (this.cannot = true), this.stir(); // he would hear nothing at all
   }
 
+  /** It is open again, and so are his ears. */
+  mended() {
+    if (this.ears !== 'broken') return;
+    this.told = '';
+    this.update();
+  }
+
   // --- called -----------------------------------------------------------------
   /** @param call what he was called by, as in renderer/wake-calls.js. 'bob' is his name with nothing before it */
   called({ call = 'hey' } = {}) {

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 const { LUNA } = require('./thrift');
-const { writeSync } = require('./safe-file');
+const { read, writeSync, forget } = require('./safe-file');
 
 const DEFAULTS = {
   pace: 'smart', // smart | fast | careful | saver
@@ -16,6 +16,7 @@ const DEFAULTS = {
   check: 'long', // long | always | off: which jobs he has looked over before he calls them done
   learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
+  shortcutTold: '', // the one of which he has said that another program holds it
   micId: '',
   listening: 'thrifty', // thrifty | live: what a word costs to be written down, see listen.js
   doze: 10, // minutes without a word for him after which he only listens for his name, on this PC; 0 for never
@@ -68,24 +69,13 @@ const PACES = {
   saver: { effort: 'none', tier: 'default', model: LUNA }, // and the small model for plain requests
 };
 
-/** @returns what is in such a file, or null if it is missing or broken */
-function read(file) {
-  try {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
-  } catch {
-    return null;
-  }
-}
-
 const fits = (k, v) => k in DEFAULTS && typeof v === typeof DEFAULTS[k] && v !== null;
 
 class Settings {
   constructor() {
     this.file = path.join(app.getPath('userData'), 'settings.json');
     // A disk that fails must not cost them their key. The copy is from the last start that went well.
-    const copy = `${this.file}.bak`, own = read(this.file), saved = own || read(copy) || {};
-    if (own?.onboarded) fs.promises.copyFile(this.file, copy).catch(() => {});
+    const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v), saved = read(this.file, { copy: (v) => v.onboarded, fits: plain }) || {};
     this.secret = typeof saved.secret === 'string' ? saved.secret : '';
     for (const k of Object.keys(saved)) if (!fits(k, saved[k])) delete saved[k];
     if (saved.pace === 'fast' && !(saved.format >= 2)) saved.pace = 'smart'; // just once: whoever picks "fast" from now on keeps it
@@ -129,10 +119,12 @@ class Settings {
 
   key() {
     if (process.env.BOB_OPENAI_KEY) return process.env.BOB_OPENAI_KEY;
+    this.lost = false;
     if (!this.secret) return '';
     try {
       return safeStorage.decryptString(Buffer.from(this.secret, 'base64'));
     } catch {
+      this.lost = true; // a new Windows password that somebody else has set, or the files came from another PC
       return '';
     }
   }
@@ -140,13 +132,13 @@ class Settings {
   clearKey() {
     this.secret = '';
     this.save();
-    fs.rmSync(`${this.file}.bak`, { force: true }); // the key is in there as well
+    forget(this.file); // the key is in there as well
   }
 
   // What renderers may see. Never the key itself.
   view() {
     const key = this.key();
-    return { ...this.values, hasKey: !!key, keyHint: key ? `…${key.slice(-4)}` : '' };
+    return { ...this.values, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
   }
 }
 

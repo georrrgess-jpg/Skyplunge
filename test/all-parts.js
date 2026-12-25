@@ -79,6 +79,7 @@ async function everyone(t, options) {
   add('study');
   add('text');
   add('toolkit');
+  add('trouble');
   add('tutorials');
   add('undo');
   add('wake');

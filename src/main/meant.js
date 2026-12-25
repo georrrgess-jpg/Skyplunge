@@ -4,6 +4,7 @@
 // the small model, at a tenth of the price, is asked first. Only its plain "no" counts: whenever it doubts, is
 // late or fails, the sentence goes the usual way.
 const { LUNA, leans } = require('./thrift');
+const { wordOf } = require('./openai');
 const { saysWhat, keyOf, likeness } = require('./routines');
 
 const PATIENCE_MS = 1300;
@@ -34,9 +35,8 @@ class Meant {
     let all = '';
     try {
       const late = new Promise((_, no) => ctl.signal.addEventListener('abort', () => no(Object.assign(new Error('late'), { code: 'aborted' })), { once: true }));
-      const response = await Promise.race([socket.create(body, { signal: ctl.signal, aside: true, onLate: charge, onDelta: (type, delta) => type === 'text' && (all += delta) }), late]);
-      charge(response);
-      all ||= (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
+      // A yes needs no more words, and whoever means him is waiting. A no has to be all that it says.
+      all = await Promise.race([wordOf(socket, body, { signal: ctl.signal, charge, settled: (said) => /^\W*yes\b/i.test(said) }), late]);
     } catch (e) {
       if (e.code !== 'aborted') thrift.concede(e, body, 'meant', { guess: false });
       return true;

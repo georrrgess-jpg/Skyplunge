@@ -9,9 +9,8 @@
 // 'island:show' (its folder), 'island:copy' (text), 'island:home' (a page of the window), 'island:undo' (the id of a job),
 // or a channel that the part itself listens to with ctx.listen. With `said` the button stays and says that for a moment.
 // { kind: 'acts', acts } adds buttons to the answer that is there already.
-const fs = require('fs');
 const path = require('path');
-const { writeSync } = require('../safe-file');
+const { read, writeSync } = require('../safe-file');
 const { CREDIT, checkKey } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
 const { seek } = require('../seek');
@@ -30,7 +29,7 @@ class Purse {
     this.last = 0;
     this.saved = { days: {}, kinds: {}, full: '', hidden: [] };
     try {
-      const { days, kinds, full, hidden } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const { days, kinds, full, hidden } = read(file) || {};
       this.saved = { kinds: kinds && typeof kinds === 'object' ? kinds : {}, full: String(full || ''), days: Object.fromEntries(Object.entries(days || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v > 0)), hidden: Array.isArray(hidden) ? hidden : [] };
     } catch {}
   }

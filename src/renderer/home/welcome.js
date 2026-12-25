@@ -2,6 +2,7 @@
 // Each fits on one screen and can be passed over, but for the key.
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
+import { listen } from './mic-check.js';
 
 const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush', 'Draw me a lighthouse at sunset', 'memory'], ['eye', 'What’s on my screen?', 'web']];
 const BARS = 28;
@@ -56,7 +57,7 @@ export async function mount(el, { call, on, ui }) {
   const talking = () => {
     const bars = h('div', { class: 'meter', 'aria-hidden': 'true' }, ...Array.from({ length: BARS }, () => h('i')));
     const said = h('p', { class: 'note', role: 'status' }, 'Say something. The bar should move with your voice.');
-    quiet = listen(bars, said, (v) => (bob.level = v));
+    quiet = listen(bars, (words, press) => said.replaceChildren(words, ...(press ? [' ', h('button', { type: 'button', class: 'link', onclick: () => bobApi.invoke('home:call', { page: 'trouble', name: 'mend', data: press.help }) }, press.label)] : [])), (v) => (bob.level = v));
     return {
       title: 'Talk to me like to a person',
       text: 'Whole sentences, half sentences, changes of mind. Talk over me at any time, or just type.',
@@ -118,41 +119,5 @@ export async function mount(el, { call, on, ui }) {
     quiet();
     bob.stop();
     removeEventListener('mousemove', look);
-  };
-}
-
-/** Shows that the microphone hears. The sound goes nowhere: only how loud it is gets looked at, here. @returns a way to stop */
-function listen(bars, said, loud) {
-  let stream, room, timer, over = false;
-  (async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      said.textContent = 'I can’t hear a microphone. Plug one in, or allow it in Windows under Privacy, Microphone. You can also type to me.';
-      return;
-    }
-    if (over) return stream.getTracks().forEach((t) => t.stop());
-    room = new AudioContext();
-    const meter = room.createAnalyser(), wave = new Float32Array((meter.fftSize = 1024));
-    room.createMediaStreamSource(stream).connect(meter);
-    let level = 0, heard = 0;
-    timer = setInterval(() => {
-      meter.getFloatTimeDomainData(wave);
-      const now = Math.min(1, Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length) * 7);
-      level = Math.max(now, level * 0.82);
-      loud(level);
-      [...bars.children].forEach((b, i) => {
-        const lit = i / BARS < level;
-        b.classList.toggle('on', lit);
-        b.style.scale = `1 ${lit ? 0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + level * 9)) : 0.12}`;
-      });
-      if (level > 0.22 && ++heard === 6) said.textContent = 'I hear you, loud and clear.';
-    }, 50);
-  })();
-  return () => {
-    over = true;
-    clearInterval(timer);
-    stream?.getTracks().forEach((t) => t.stop());
-    room?.close();
   };
 }

@@ -1,20 +1,17 @@
 'use strict';
 // What is connected. Names and settings are kept in the open, passwords, tokens and private
 // addresses only encrypted by Windows for this user account. Without that, nothing is kept.
-const fs = require('fs');
 const { randomUUID } = require('crypto');
-const { writeSync } = require('./../safe-file');
+const { read, writeSync, forget } = require('./../safe-file');
 const { Trouble } = require('./net');
 
 class Vault {
   /** @param safe Electron's safeStorage */
   constructor({ file, safe }) {
     Object.assign(this, { file, safe, all: [], clients: {} });
-    try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.all = (saved.accounts || []).filter((a) => a && typeof a.id === 'string' && typeof a.kind === 'string');
-      this.clients = saved.clients || {};
-    } catch {}
+    const saved = read(file, { copy: true });
+    if (Array.isArray(saved?.accounts)) this.all = saved.accounts.filter((a) => a && typeof a.id === 'string' && typeof a.kind === 'string');
+    if (saved?.clients && typeof saved.clients === 'object') this.clients = saved.clients;
   }
 
   save() {
@@ -67,6 +64,7 @@ class Vault {
   remove(id) {
     this.all = this.all.filter((a) => a.id !== id);
     this.save();
+    forget(this.file); // its password is in there as well
   }
 
   /** The user's own registration with Google or Microsoft: { id, secret }. */

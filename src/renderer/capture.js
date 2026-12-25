@@ -5,6 +5,8 @@ import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
 import { CALLS } from './wake-calls.js';
 import { Turns } from './turns.js';
+import { Still, COLS, ROWS } from './still.js';
+import { Pulse } from './mic-pulse.js';
 
 const video = document.getElementById('video');
 
@@ -12,13 +14,14 @@ const video = document.getElementById('video');
 let stream = null;
 const work = new OffscreenCanvas(1280, 720);
 const wctx = work.getContext('2d', { alpha: false });
-const tiny = new OffscreenCanvas(96, 54);
+const tiny = new OffscreenCanvas(COLS, ROWS);
 const tctx = tiny.getContext('2d', { willReadFrequently: true, alpha: false });
 
 function closeScreen() {
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
+  still.forget();
 }
 
 async function openScreen({ sourceId, width, height }) {
@@ -50,10 +53,12 @@ async function encode(sx, sy, sw, sh, w, h, type = 'image/jpeg', quality = 0.82)
   return new Uint8Array(await (await work.convertToBlob({ type, quality })).arrayBuffer());
 }
 
-function thumb() {
-  tctx.drawImage(video, 0, 0, 96, 54);
-  return tctx.getImageData(0, 0, 96, 54).data;
-}
+const still = new Still({
+  copy: () => {
+    tctx.drawImage(video, 0, 0, COLS, ROWS);
+    return tctx.getImageData(0, 0, COLS, ROWS).data;
+  },
+});
 
 // A small grey copy of each picture sent to the model, to tell whether anything changed since.
 const grey = new OffscreenCanvas(384, 216);
@@ -107,51 +112,23 @@ async function part({ frame, x, y, w, h, left, top }) {
 }
 
 // The picture for the next step, made while the screen comes to rest instead of after it. It only counts when the
-// screen still looks the same by the time it is asked for.
-let wanted = null, early = null; // the size last asked for; { look, drawn, w, h, frame, plain }
+// screen still looks the same by the time it is asked for, apart from what always moves.
+let wanted = null, early = null, given = null; // the size last asked for; { look, drawn, w, h, frame, plain }; the grey copy of the last picture that went out
 function getReady() {
   const { w, h } = wanted;
   const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
   drawn.catch(() => {});
   const seen = look(), frame = hold(w, h);
-  early = { look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
-}
-const alike = (a, b) => {
-  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 6) return false;
-  return true;
-};
-
-// Share of the picture that visibly differs.
-function changed(a, b) {
-  let n = 0;
-  for (let i = 0; i < a.length; i += 4) {
-    if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++;
-  }
-  return n / (a.length / 4);
+  early = { at: performance.now(), look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
 }
 
 const READY_MS = 60; // about what a picture takes
-/** @param idle how long to wait for a first change; without one, nothing is going to happen  @param ready whether a picture is wanted next */
-async function settle({ quiet = 110, max = 1100, expectChange = false, idle = Math.max(quiet, 140), ready = false }) {
+const FRESH_MS = 1500; // after that a digit may have changed that is too small to tell in the grey copy
+/** @param ready whether a picture is wanted next; the rest is in still.js */
+async function settle({ ready = false, ...how }) {
   need();
-  const start = performance.now();
-  let prev = thumb(), still = start, moved = false;
   early = null;
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 15));
-    const now = performance.now();
-    const next = thumb();
-    if (changed(prev, next) > 0.0015) {
-      moved = true;
-      still = now;
-      early = null;
-    }
-    prev = next;
-    // Nothing visible yet: give a new window longer to appear than a click.
-    const patience = moved ? quiet : expectChange ? max * 0.7 : idle;
-    if (now - still >= patience || now - start >= max) return moved;
-    if (ready && !early && wanted && patience - (now - still) <= READY_MS) getReady();
-  }
+  return still.settle({ ...how, soon: ready ? (left) => (left < 0 ? (early = null) : !early && wanted && left <= READY_MS && getReady()) : null });
 }
 
 const CLOSE_UP = 960 * 640; // the most pixels in a close-up, some 700 tokens
@@ -164,15 +141,17 @@ const calls = {
     wanted = { w, h };
     const was = early;
     early = null;
-    if (was && was.w === w && was.h === h && was.frame === frames && alike(was.plain, look(video))) return { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
+    if (was && was.w === w && was.h === h && was.frame === frames && performance.now() - was.at < FRESH_MS && still.alike(was.plain, look(video), 384)) return (given = was.plain), { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
     const seen = look(), frame = hold(w, h), plain = look(video); // before the canvas is reused
+    given = plain;
     return { bytes: await drawn, look: seen, frame, plain };
   },
   part,
-  look: async () => {
+  // @param calm for whoever wants to know whether anything but a film has changed since the last picture
+  look: async ({ calm }) => {
     need();
-    return look(video);
+    return calm ? still.calmed(look(video), given, 384) : look(video);
   },
   png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
   crop: ({ x, y, w, h }) => {
@@ -184,6 +163,16 @@ const calls = {
     return encode(sx, sy, sw, sh, Math.round(sw * k), Math.round(sh * k), 'image/jpeg', 0.9);
   },
   settle,
+  // They are done talking, so he is about to look.
+  ready: ({ w, h }) => {
+    need();
+    wanted = { w, h };
+    getReady();
+  },
+  // Something is about to be done, and what it changes is what he waits for.
+  mark: ({ at }) => stream && still.mark(at),
+  // He thinks, and does nothing.
+  watch: () => stream && void still.watch(),
 };
 
 bobApi.on('capture:call', async ({ id, method, args }) => {
@@ -276,7 +265,11 @@ async function onBlock(block, detector) {
   turns.hear(block, await detector.score(block), !!bobTalking);
 }
 
+/** Is there a microphone, and does any sound come from it? The main process hears of every change. */
+const pulse = new Pulse({ tell: (state) => bobApi.send('mic:health', { state, name: mic?.name || '', chosen: !mic?.other }), again: () => mode && restart() });
+
 function stopMic() {
+  pulse.stop();
   turns.end();
   mic?.stream.getTracks().forEach((t) => t.stop());
   mic?.ctx.close();
@@ -301,12 +294,13 @@ async function startMic() {
   if (mode === 'name') await loadSpotter(detector);
   if (mine !== gen) return;
   const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-  let s;
+  let s, other = false;
   try {
     s = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base });
   } catch (e) {
     if (!deviceId || e.name === 'NotAllowedError') throw e;
     s = await navigator.mediaDevices.getUserMedia({ audio: base }); // that mic was unplugged
+    other = true;
   }
   // Waiting for his name goes on all day, so that is opened the cheap way: it plays nothing, and need not hurry more than a block takes.
   const ctx = new AudioContext(mode === 'name' ? { sampleRate: 24000, latencyHint: 0.032, sinkId: { type: 'none' } } : { sampleRate: 24000, latencyHint: 'interactive' });
@@ -322,9 +316,10 @@ async function startMic() {
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
   let chain = Promise.resolve();
   const next = (block) => (mode === 'talk' ? onBlock(block, detector) : mode === 'name' && listener && onResting(block));
-  node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
+  node.port.onmessage = (e) => (pulse.beat(e.data), chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
   ctx.createMediaStreamSource(s).connect(node);
-  const mike = (mic = { stream: s, ctx, deviceId });
+  const mike = (mic = { stream: s, ctx, deviceId, other, name: s.getAudioTracks()[0].label });
+  pulse.start();
   usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
 }
@@ -350,8 +345,16 @@ async function tune() {
   following = !!bare;
 }
 
-const micError = (e) =>
-  bobApi.send('mic:error', e.name === 'NotAllowedError' ? 'Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone.' : e.name === 'NotFoundError' ? 'No microphone found. You can still type to me.' : `The microphone didn’t start: ${e.message}`);
+const WHY = {
+  NotAllowedError: ['blocked', 'Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone.'],
+  NotFoundError: ['none', 'No microphone found. You can still type to me.'],
+  NotReadableError: ['held', 'The microphone doesn’t start. Another program may be holding it.'],
+};
+function micError(e) {
+  const [state, words] = WHY[e.name] || ['failed', `The microphone didn’t start: ${e.message}`];
+  bobApi.send('mic:error', words);
+  pulse.failed(state);
+}
 
 const restart = () => startMic().catch(micError);
 

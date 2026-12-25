@@ -6,6 +6,7 @@
 // Small jobs go without: there the look would take longer than the work. It is the dearest step of many a
 // job, so it goes by the words of the window where these tell how things are, and has a picture otherwise.
 const { tame } = require('./outside');
+const { wordOf } = require('./openai');
 const { blot } = require('./memory/secrets');
 const { textTokens, imageTokens } = require('./sight');
 const { appOf } = require('./guides');
@@ -155,11 +156,8 @@ async function put(agent, content, signal, shot = null) {
     ...(thrift.refused.has('marks') || size < 900 ? {} : { prompt_cache_options: { mode: 'explicit' } }),
     input: [{ role: 'user', content }],
   };
-  let all = '';
-  const charge = (r) => thrift.charge(model, r, tier);
-  const response = await agent.socket.create(body, { signal, aside: true, onLate: charge, onDelta: (type, delta) => type === 'text' && (all += delta) });
-  charge(response);
-  return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
+  // An OK is all there is to know, and they are waiting for his "done".
+  return wordOf(agent.socket, body, { signal, charge: (r) => thrift.charge(model, r, tier), settled: (all) => /^\W*(?:OK|LOOK)\b/.test(all) });
 }
 
 module.exports = { LOOKS, DRAWN, worth, worthBefore, proven, told, gist, verdict, question, look, MOST, BRIEF };
