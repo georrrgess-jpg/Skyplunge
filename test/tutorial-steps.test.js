@@ -50,6 +50,19 @@ test('right after it was made, a few words change it', async (t) => {
   assert.match(await ask('call it how to make a PDF'), /“How to make a PDF”/);
   assert.match(await ask('remove step 9'), /3 steps/);
   assert.match(await ask('read me the steps'), /1\. Click “File”\n2\. Choose Export as PDF/);
+  // What the system throws is not read out, our own sentences are.
+  const told = [], emit = talk.emit;
+  talk.emit = function (name, c) { if (name === 'caption') told.push(c.text); return emit.apply(this, arguments); };
+  t.after(() => { talk.emit = emit; });
+  made.narrator.lines = async (lines) => ({ sounds: lines.map(() => null), failed: false });
+  made.film.make = async () => { throw Object.assign(new Error('ENOENT: no such file or directory, open x.webm'), { code: 'ENOENT' }); };
+  assert.match(await ask('now make the video'), /making the video/);
+  await sleep(50);
+  assert.equal(told.at(-1), 'The video didn’t work out this time. Please try again.');
+  made.film.make = async () => { throw new Error('The video got stuck. Please try again.'); };
+  await ask('now make the video');
+  await sleep(50);
+  assert.equal(told.at(-1), 'The video got stuck. Please try again.');
   assert.match(await ask('save it as a page'), /Saved as page\.html/);
   assert.ok(fs.existsSync(path.join(dir, 'page.html')) && !fs.existsSync(path.join(dir, 'page.html.part')));
   assert.match(await ask('delete the tutorial'), /undo that/);
