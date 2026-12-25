@@ -234,6 +234,9 @@ export async function mount(el, { call, on, ui, go, ask }) {
     if (fresh) (v = fresh), show(), showRest();
   }
   show();
+  // He is there from the first picture on, with the face he has now, instead of falling asleep before everybody's eyes.
+  Object.assign(bob.now, bob.target());
+  bob.draw(performance.now() / 1000);
   showRest();
   on((s) => (s.answer ? showReply(s.answer) : s.state || refresh()));
   // What comes next changes by itself, and with a window that was left open over night the whole day.

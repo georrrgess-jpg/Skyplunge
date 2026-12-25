@@ -171,12 +171,12 @@ kbd { font: inherit; }
 .foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 0 6px; font-size: var(--t-1); line-height: 1.35; color: var(--dust); }
 .link { min-height: 28px; padding: 3px 10px; border-radius: var(--r-1); font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--tint); transition: background var(--d-quick); }
 .foot > :empty { display: none; }
-.foot #all { margin: 0 -10px 0 auto; }
+.foot #all { margin: 0 -10px 0 auto; padding-left: 3px; }
 .link:hover { background: var(--fill-2); }
 :root[data-roomy] :is(.link, .more) { min-height: var(--hit); }
 /* While he works his tools are down here, with their names: the line above keeps its whole width */
 .tools { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
-.tools button { display: flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 8px 4px 6px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
+.tools button { display: flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 7px 4px 5px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
 .tools button:hover { background: var(--fill-2); color: var(--cream); }
 .tools svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tips { display: flex; flex-wrap: wrap; gap: 4px 14px; }

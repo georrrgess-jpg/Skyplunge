@@ -61,6 +61,10 @@ test('what stands first may be replaced only while nobody can have read it', () 
   assert.match(js, /if \(!x\.theirs && x\.kind !== ''\) keep\(x\.text\)/, 'nothing of theirs and no sentence of theirs is kept');
 });
 
+test('the big Bob on the start page has his face from the first picture on', () => {
+  assert.match(read('home/start.js'), /\n  show\(\);[^;]*?\n  Object\.assign\(bob\.now, bob\.target\(\)\);\n  bob\.draw\(/, 'he does not come later than the page, nor change his face at once');
+});
+
 test('every key that is listed is listened to, and the other way round', async () => {
   const { keyList } = await load('home/keys.js'), frame = read('home.js'), bar = read('island.js');
   const pages = ['Start', 'Tasks'], all = keyList({ wake: 'Control+Shift+Space', pages }).flatMap(([, list]) => list);
