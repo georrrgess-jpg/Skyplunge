@@ -16,6 +16,7 @@ const { discover } = require('../connect/mcp-auth');
 const { Tools, print } = require('../connect/tools');
 const { Skill } = require('../connect/skill');
 const { isAddress } = require('../connect/mime');
+const { span } = require('../connect/days');
 const CLIENTS = require('../connect/clients.json');
 
 const RECENT_MS = 5 * 60e3; // after a mail was read out, "reply that I'll come" is about mail
@@ -23,7 +24,7 @@ const RECENT_MS = 5 * 60e3; // after a mail was read out, "reply that I'll come"
 /**
  * @param more for tests: { fetch, safe, extra, wait }
  */
-function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
+function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}) {
   const fetch = more.fetch || ((url, options) => net.fetch(url, options)); // Electron's own goes through the proxy of the PC
   const vault = new Vault({ file: path.join(app.getPath('userData'), 'connections.json'), safe: more.safe || safeStorage });
   const live = new Map(); // what is opened for an account, made when it is first needed
@@ -297,6 +298,13 @@ function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
   const skill = new Skill({
     mail, calendars, hasMail: () => has('mail'), hasCalendar: () => has('calendar'), openPage: () => home.open('connections'),
     busy: (what) => agent.running || talk.setState('thinking', what),
+    about: async (d) => {
+      const today = Date.now() >= d.from && Date.now() < d.to, list = parts?.tasks?.inside?.list;
+      const late = list?.overdue?.().map((x) => x.t) || [], due = (t) => (t.when ? list.next(t) >= d.from && list.next(t) < d.to : today);
+      const tasks = (list?.open() || []).filter((t) => t.on && !late.includes(t) && !t.prompt && t.when?.type !== 'timer' && due(t)).map((t) => ({ title: t.title, at: list.next(t) || 0 })).sort((a, b) => (a.at || Infinity) - (b.at || Infinity));
+      const weather = talk.weather && (today || d.from - Date.now() < 86400e3) ? await talk.weather.answer({ when: today ? 'today' : 'tomorrow', about: 'all' }).catch(() => null) : null;
+      return { tasks, late: today ? late : [], weather: weather ? weather.answer.split('. ')[0].replace(/\.?$/, '.') : '' };
+    },
   });
   talk.use(skill);
   const link = { mail, calendars, tools, has, count, recent: () => Date.now() - skill.last < RECENT_MS };
@@ -315,7 +323,9 @@ function connections({ app, home, shell, agent, talk, onQuit }, more = {}) {
     signing?.abort();
     for (const id of [...live.keys()]) closeOne(id, true);
   });
-  return { ...link, vault, view, skill };
+  /** The day in a few words, for the morning. */
+  const brief = ({ list = [], more = '' } = {}) => (has('calendar') || has('mail') ? skill.briefing(span('today'), { greet: true, list, more }) : null);
+  return { ...link, vault, view, skill, brief };
 }
 
 module.exports = connections;

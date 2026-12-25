@@ -36,6 +36,10 @@ function span(text, now = Date.now()) {
   if (t === 'day after tomorrow') return make(dayOf(now, 2));
   if (t === 'this week' || t === 'week' || t === 'rest of the week') return { ...make(today, 7 - ((today.getDay() + 6) % 7), 'this week') }; // what is over is of no interest
   if (t === 'next week') return make(week(1), 7, 'next week');
+  if (t === 'this month' || t === 'month' || t === 'rest of the month') return make(today, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1, 'this month');
+  if (t === 'next month') return make(new Date(today.getFullYear(), today.getMonth() + 1, 1), new Date(today.getFullYear(), today.getMonth() + 2, 0).getDate(), 'next month');
+  if (/^(?:rest of (?:the|my) day|later(?: today)?|later on)$/.test(t)) return make(today);
+  if (/^(?:next )?(?:couple of|few) days$/.test(t)) return make(today, 3, 'the next three days');
   if (/^(?:this |coming |next )?weekend$/.test(t)) {
     const sat = dayOf(now, (6 - today.getDay() + 7) % 7 - (today.getDay() === 0 ? 7 : 0));
     return t.startsWith('next') ? make(dayOf(sat, 7), 2, 'next weekend') : make(today.getDay() === 0 ? today : sat, today.getDay() === 0 ? 1 : 2, 'this weekend');
@@ -72,7 +76,7 @@ function dayName(day, now = Date.now()) {
   if (n === 1) return 'tomorrow';
   if (n === -1) return 'yesterday';
   if (n > 1 && n < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(Math.abs(n) > 300 ? { year: 'numeric' } : {}) });
 }
 
 /** "9 AM", "2:30 PM" or "14:30", as this PC writes the time. */

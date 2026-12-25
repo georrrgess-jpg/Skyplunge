@@ -52,6 +52,10 @@ function makeSetups(deps) {
     else if (deps.calendar()) lines.push('Nothing on your calendar today.');
     const open1 = [...(d?.tasks || []).map((t) => t.title), ...(keyed('today')?.data.items.filter((i) => !i.done).map((i) => i.text) || [])];
     if (open1.length) lines.push(`To do: ${say(open1.map(small), 3)}.`);
+    // With a calendar or mail at hand the day is told as a whole: what clashes, what is tight, who waits.
+    const list = keyed('today')?.data.items.filter((i) => !i.done).map((i) => ({ title: i.text })) || [];
+    const told = deps.brief && (await within(deps.brief({ list, more: game || '' }), 5000, null));
+    if (told) return told;
     if (game) lines.push(game);
     const hour = new Date(now()).getHours();
     return { answer: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', ...lines, lines.length ? '' : 'Your board is up.'].filter(Boolean).join(' ') };
