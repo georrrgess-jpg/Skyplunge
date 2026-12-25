@@ -231,7 +231,7 @@ export function player({ call, show, attempt, can }) {
     step = `result ${r.id}`;
     const items = r.items.map((x, i) => ({ ...x, i })).filter((x) => !only || x.mark !== 'right');
     const settle = (x, mark) => async () => ((result = (await attempt(() => call('settle', { id: r.id, i: x.i, mark }))) || r), Object.assign(result, { items: result.items.map((y, k) => ({ ...y, why: r.items[k].why, there: r.items[k].there })) }), review());
-    const make = can().sheet && r.missed.length > 0 && button('Make a worksheet of it', () => busy(make, () => attempt(async () => (await call('sheet', { id: deck, topics: weak, ids: r.missed }), toast('I’m making a worksheet of what you missed.'), true))));
+    const make = can().sheet && r.missed.length > 0 && button('Make a worksheet of it', () => busy(make, () => attempt(async () => (toast(await call('sheet', { id: deck, topics: weak, ids: r.missed })), true))));
     fill(h('section', { class: 'st-over st-exam', 'aria-label': 'How the exam went' }, dial(r.part, [h('b', {}, percent(r.part)), h('span', {}, 'of all')], `${percent(r.part)} of all points`),
       h('div', { class: 'grow' }, h('h1', { tabindex: '-1' }, r.late ? 'Time is up' : r.part >= 0.9 ? 'That went very well' : r.part >= 0.7 ? 'That went well' : 'There is some way to go'), h('p', {}, `${r.name}, ${r.items.length} questions in ${clock(r.ms)}${r.minutes ? ` of ${r.minutes}:00` : ''}.`),
         stats(stat(r.right, 'right', 'good'), r.almost > 0 && stat(r.almost, 'almost'), r.wrong > 0 && stat(r.wrong, 'not yet', 'bad'), r.none > 0 && stat(r.none, 'left open'), r.unsure > 0 && stat(r.unsure, 'for you to judge')))),

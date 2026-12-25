@@ -121,8 +121,12 @@ class Sheets extends EventEmitter {
     return (all.find(([, n]) => list.every((w) => n.includes(w))) || all.find(([, n]) => list.every((w) => w.length > 3 && n.some((x) => x.startsWith(w.slice(0, Math.max(4, w.length - 2)))))))?.[0] || null;
   }
 
-  add(from) {
+  /** Throws when there is no room for one more. It is asked before anything is paid for. */
+  spare() {
     if (this.all.length >= MOST) throw new Error('That is as many worksheets as I can keep. Delete one first.');
+  }
+  add(from) {
+    this.spare();
     const s = sheetOf({ ...from, id: '', made: this.now(), used: this.now() });
     this.all.unshift(s);
     if (s.questions.length) this.changed(s);

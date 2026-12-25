@@ -385,14 +385,12 @@ test('the page: marks, cards for a quiz, the board, names, deleting and bringing
   page.quiz({ guide: ex.id });
   assert.equal(b.parts.study.decks.decks.length, 1, 'the same deck grows');
   b.parts.study.quiz.stop();
-  const asked = [], { from } = b.parts.sheets;
-  b.parts.sheets.from = async (v) => (asked.push(v), null);
-  await page.practise(at);
+  const asked = [], { ask } = b.parts.sheets;
+  b.parts.sheets.ask = (v, saying) => (asked.push(v), { answer: saying });
+  assert.match(page.practise(at), /^I’m making exercises on Why we forget/, 'said at once, not when it is over');
   assert.equal(asked[0].topic, `${ex.title}: ${p.title}`);
   assert.ok(asked[0].text.includes(p.say[0].t), 'the practice is on this part of the guide');
-  b.parts.sheets.from = from;
-  b.ctx.parts.sheets = { from: async (o) => o };
-  assert.match((await page.practise(at)).topic, /Why we forget/);
+  b.parts.sheets.ask = ask;
   await assert.rejects(page.way({ ...at, way: 'field' }), /your field/);
   await assert.rejects(page.way({ ...at, way: 'constructor' }), /can’t do/);
   page.rename({ id: ex.id, title: 'Memory' });

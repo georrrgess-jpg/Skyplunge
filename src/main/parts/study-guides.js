@@ -12,6 +12,7 @@ const { flat } = require('../study-guides/check');
 const { understand, within, teaching: heard, ending } = require('../study-guides/phrases');
 const paper = require('../study-guides/paper');
 const { plan } = require('../local');
+const turnOf = require('../learn/turn');
 
 const LATELY_MS = 5 * 60e3; // so long after reading aloud, "next" is still about the guide
 const IDLE_MS = 10 * 60e3; // so long he waits while they explain
@@ -67,7 +68,7 @@ module.exports = (ctx) => {
   };
   const view = () => ({
     guides: guides.all.map(card), making: making && { name: making.name, guide: making.guide, done: making.done, all: making.all, sheet: making.sheet },
-    teaching: teachView(), field: guides.field, hasKey: !!settings.key(), trouble: guides.trouble, undo: guides.bin.length > 0, show: fresh, practise: typeof parts.sheets?.from === 'function',
+    teaching: teachView(), field: guides.field, hasKey: !!settings.key(), trouble: guides.trouble, undo: guides.bin.length > 0, show: fresh, practise: typeof parts.sheets?.ask === 'function',
     decks: (parts.study?.decks?.decks || []).map((d) => ({ id: d.id, name: d.name, count: d.cards.length })),
   });
   let telling = null;
@@ -96,6 +97,7 @@ module.exports = (ctx) => {
   async function build(from, { name = '', sheet = false, into = null, onFirst = () => {} } = {}) {
     if (making) throw new Error('I’m still writing the guide before this one.');
     needKey();
+    if (!into) guides.spare();
     const stop = new AbortController(), mine = (making = { name: into?.title || name || 'your guide', guide: into?.id || null, done: 0, all: 0, sheet, stop });
     let guide = into, head = {}, got = null;
     changed();
@@ -149,6 +151,8 @@ module.exports = (ctx) => {
   }
 
   /** Tells at once that it is being done, shows it as soon as there is something to read, and says when it is ready. */
+  /** From another part, such as an explanation: its own words, under its name. @returns what he says */
+  const take = ({ title, text }) => begin(fromText(text, title), { name: title, of: `“${title}”` });
   function begin(from, { name = '', of, topic = false, sheet = false }) {
     needKey();
     if (making) throw new Error('I’m still writing the guide before this one.');
@@ -203,7 +207,7 @@ module.exports = (ctx) => {
   /** What is heard of a part: what is written, without what only the eye can take. */
   const aloud = (p) => [`${p.title}.`, ...partSays(p).say.map((x) => x.t), ...(p.way ? [] : [p.example && `${p.example.title || 'For example'}. ${p.example.t}`, p.hook && `To remember it: ${p.hook.t}`])].filter(Boolean).map(spoken).join('\n');
   function goTo(guide, part) {
-    reading = { ...(reading?.guide === guide.id ? reading : { shown: false }), guide: guide.id, part: part.id };
+    reading = { ...(reading?.guide === guide.id ? reading : { shown: false }), guide: guide.id, part: part.id, touched: Date.now() };
     guides.edit(guide, { here: part.id, at: guides.now() });
     fresh = { id: guide.id, part: part.id };
     changed();
@@ -245,6 +249,7 @@ module.exports = (ctx) => {
   function quiz(guide, part = null) {
     const { decks, quiz: asker } = parts.study || {};
     if (!decks?.add || !asker?.start) throw new Error('Quizzes are not there just now.');
+    if (parts.study.exam?.going) throw new Error('An exam is going on. Hand it in first, or leave it.');
     const from = part ? [part] : guide.parts, plain = parts.learn.plain;
     const cards = from.flatMap((p) => [...p.check.map((c) => ({ q: plain(c.q), a: plain(c.a), topic: p.title, from: c.from || '' })), ...p.terms.map((t) => ({ q: `What is meant by “${plain(t.w)}”?`, a: plain(t.m), topic: p.title, from: t.from || '' }))]);
     if (!cards.length) throw new Error('There is nothing to ask in this part.');
@@ -256,9 +261,9 @@ module.exports = (ctx) => {
     return part && guide.parts.length > 1 ? asker.only(part.title) : `${deck.name}, ${many(asker.left ?? cards.length, 'card')}.\n${first}`;
   }
   const materialOf = (p) => [p.title, ...p.say.map((x) => x.t), ...p.formulas.map((f) => `$${f.f}$`), p.example?.t, ...p.terms.map((t) => `${t.w}: ${t.m}`)].filter(Boolean).join('\n\n');
-  async function practise(guide, part) {
-    if (typeof parts.sheets?.from !== 'function') throw new Error('Worksheets are not there just now.');
-    return parts.sheets.from({ topic: part ? `${guide.title}: ${part.title}` : guide.title, text: (part ? [part] : guide.parts).map(materialOf).join('\n\n') });
+  function practise(guide, part) {
+    if (typeof parts.sheets?.ask !== 'function') throw new Error('Worksheets are not there just now.');
+    return parts.sheets.ask({ topic: part ? `${guide.title}: ${part.title}` : guide.title, text: (part ? [part] : guide.parts).map(materialOf).join('\n\n') }, `I’m making exercises on ${(part || guide).title}. The first are there in a moment.`);
   }
   function board(guide, part) {
     if (agent.running) throw new Error('I’m busy just now. Try again when I’m done.');
@@ -403,7 +408,7 @@ module.exports = (ctx) => {
         return told(`${part.title}, ${{ simpler: 'simpler', deeper: 'in more depth', another: 'put another way', field: `an example from ${w.field}` }[act]}`, w.say.map((x) => spoken(x.t)).join('\n'));
       }
       case 'quiz': return told(quiz(guide, part));
-      case 'practise': return await practise(guide, part), told(`I’m making exercises on ${part.title}.`);
+      case 'practise': return practise(guide, part);
       case 'board': return board(guide, part), true;
       case 'know': guides.mark(guide, part, { know: 'yes' }); return told('Marked as known.');
       case 'not': guides.mark(guide, part, { know: 'not' }); return told('Okay, I’ll keep it marked for later.');
@@ -416,13 +421,15 @@ module.exports = (ctx) => {
   const NEAR = new Set(['next', 'back', 'simpler', 'deeper', 'asis', 'another', 'field', 'quiz', 'practise', 'board', 'know', 'not', 'check', 'print']); // these could mean anything else as well
   const skill = {
     order: 8.8, // before the cards and the timers, for which "next" and "simpler" would do as well
-    match(text, { wasAsked = false, spoken: aloudSaid = false, running = false, practice = false } = {}) {
+    match(text, about = {}) {
+      const { wasAsked = false, spoken: aloudSaid = false, running = false, practice = false } = about;
       if (wasAsked) return null;
-      const said = understand(text);
-      if (collecting() && !practice && !(said && ['make', 'page', 'open', 'print'].includes(said.act))) return listenOn(text, aloudSaid);
-      const act = !running && within(text), now = act && !parts.study?.quiz?.going && !parts.canvas?.current?.() && current();
+      const said = understand(text), hears = collecting() && !practice && !(said && ['make', 'page', 'open', 'print'].includes(said.act)), act = !running && within(text);
+      const others = (hears || act) && turn.later(hears ? 'teach' : 'guide', text, about);
+      if (hears && !others) return listenOn(text, aloudSaid);
+      const now = act && !others && !drawing() && current();
       if (now && (now.front || !(NEAR.has(act.act) || (act.act === 'read' && act.part === undefined)))) return does(() => inside(act, now), act.act === 'next' ? 'now' : 'soon');
-      if (act && ['read', 'go'].includes(act.act) && act.part !== undefined && !now && reading && current(true)) return does(() => inside(act, current(true)));
+      if (act && ['read', 'go'].includes(act.act) && act.part !== undefined && !now && !others && reading && current(true)) return does(() => inside(act, current(true)));
       if (!said) return null;
       switch (said.act) {
         case 'page': return does(async () => (home.open('guides'), told('Here are your study guides.')));
@@ -467,7 +474,12 @@ module.exports = (ctx) => {
       }
     },
   };
+  /** Something else on the board than an explanation, of which nobody knows when they looked at it last. */
+  const drawing = () => { const on = parts.canvas?.current?.(); return !!on && !/^explain\d/.test(on.id); };
   talk.use(skill);
+  const turn = turnOf(agent);
+  turn.add('guide', { at: () => (current() ? Math.max(reading.touched || 0, reading.aloud || 0) : 0), takes: (text, about) => !about.running && !!within(text) && !drawing() && !!current()?.front });
+  turn.add('teach', { at: () => (collecting() ? teach.at : 0), takes: () => true });
   talk.on('stopped', () => {
     making?.stop.abort();
     if (reading) reading.aloud = 0;
@@ -499,7 +511,7 @@ module.exports = (ctx) => {
     here({ guide, part } = {}) {
       const g = one(guide), p = guides.part(g, String(part));
       const same = reading?.guide === g.id;
-      reading = { aloud: same ? reading.aloud : 0, guide: g.id, part: p?.id || g.here || g.parts[0]?.id, shown: true };
+      reading = { aloud: same ? reading.aloud : 0, guide: g.id, part: p?.id || g.here || g.parts[0]?.id, shown: true, touched: Date.now() };
       Object.assign(g, { at: guides.now(), ...(p && { here: p.id }) });
       guides.timer ||= setTimeout(() => guides.save(), 2000); // kept, without telling the page what it has just told
     },
@@ -578,7 +590,7 @@ module.exports = (ctx) => {
       const g = one(guide);
       says(quiz(g, part ? both({ guide, part }).p : null));
     },
-    practise({ guide, part } = {}) { const g = one(guide); return practise(g, part ? both({ guide, part }).p : null); },
+    practise({ guide, part } = {}) { const g = one(guide); return says(practise(g, part ? both({ guide, part }).p : null).answer); },
     board(d = {}) { const { g, p } = both(d); board(g, p); },
     paper: ({ guide } = {}) => dressed(one(guide)),
     async print({ guide, kind } = {}) { await toPrinter(one(guide), kind === 'sheet' ? 'sheet' : 'guide'); },
@@ -602,5 +614,5 @@ module.exports = (ctx) => {
     guides.sweep();
     guides.close();
   });
-  return { guides, skill, view, make, current };
+  return { guides, skill, view, make, current, from: take };
 };

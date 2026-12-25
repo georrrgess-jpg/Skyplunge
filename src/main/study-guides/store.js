@@ -126,8 +126,12 @@ class Guides extends EventEmitter {
   }
 
   // --- changing it ---
-  add(guide) {
+  /** Throws when there is no room for one more. It is asked before anything is paid for. */
+  spare() {
     if (this.all.length >= MOST) throw new Error('That is as many guides as I can keep. Delete one first.');
+  }
+  add(guide) {
+    this.spare();
     const g = soundGuide({ made: this.now(), at: this.now(), ...guide });
     this.all.unshift(g);
     this.changed(g);

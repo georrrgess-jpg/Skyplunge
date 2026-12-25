@@ -5,7 +5,7 @@ const EventEmitter = require('events');
 const { read, writeSync } = require('../safe-file');
 const { fresh, dayOf, dueOn, topics, stages, NEW_A_DAY } = require('./schedule');
 
-const SAVE_MS = 400, AGAIN_MS = 60e3, DAYS = 400, BIN = 20, MOST_CARDS = 400, MOST_DECKS = 100;
+const SAVE_MS = 400, AGAIN_MS = 60e3, DAYS = 400, BIN = 20, MOST_CARDS = 400, MOST_DECKS = 100, MOST_REST = 60000;
 const text = (v, most) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const whole = (v) => (Number.isInteger(v) ? v : null);
 const id = () => crypto.randomBytes(6).toString('hex');
@@ -37,6 +37,7 @@ function sound(c) {
 const soundDeck = (d) => ({
   id: /^[0-9a-f]{12}$/.test(d?.id) ? d.id : id(), name: text(d?.name, 80) || 'My notes', source: text(d?.source, 200), left: text(d?.left, 200),
   exam: whole(d?.exam), pace: Number.isInteger(d?.pace) && d.pace >= 3 && d.pace <= 50 ? d.pace : NEW_A_DAY, example: d?.example === true, best: Number(d?.best) > 0 ? Number(d.best) : 0, made: Number(d?.made) || Date.now(), cards: (Array.isArray(d?.cards) ? d.cards : []).map(sound).filter(Boolean).slice(0, MOST_CARDS),
+  rest: typeof d?.rest === 'string' ? d.rest.slice(0, MOST_REST) : '', // notes that no cards have been made from yet
 });
 
 /** Events: 'change' */
@@ -96,9 +97,13 @@ class Decks extends EventEmitter {
     return (all.find(([, n]) => n === want) || all.find(([, n]) => words.every((w) => n.split(' ').includes(w))) || all.find(([, n]) => n && n.split(' ').every((w) => words.includes(w))))?.[0] || null;
   }
 
-  add({ name, source = '', left = '', cards, exam = null, example = false }) {
+  /** Throws when there is no room for one more. It is asked before anything is paid for. */
+  spare() {
     if (this.decks.length >= MOST_DECKS) throw new Error('That is as many decks as I can keep. Delete one first.');
-    const deck = soundDeck({ name, source, left, exam, cards, example });
+  }
+  add({ name, source = '', left = '', cards, exam = null, example = false, rest = '' }) {
+    this.spare();
+    const deck = soundDeck({ name, source, left, exam, cards, example, rest });
     this.decks.unshift(deck);
     this.changed();
     return deck;
@@ -112,6 +117,8 @@ class Decks extends EventEmitter {
   }
   edit(deck, patch) {
     if ('name' in patch) deck.name = text(patch.name, 80) || deck.name;
+    if ('left' in patch) deck.left = text(patch.left, 200);
+    if ('rest' in patch) deck.rest = soundDeck({ rest: patch.rest }).rest;
     if ('exam' in patch) deck.exam = whole(patch.exam);
     if ('pace' in patch) deck.pace = soundDeck({ pace: Number(patch.pace) }).pace;
     this.changed();

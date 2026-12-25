@@ -273,7 +273,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
       h('section', { class: 'group' }, h('h2', {}, 'More for this deck'), intake),
       ui.group('This deck',
         row({ mark: sign('text'), title: 'Name', sub: d.source && `From: ${d.source}`, acts: [title] }),
-        d.left && row({ mark: sign('page'), title: 'Not everything is in here', sub: `${d.left}.` }),
+        d.left && row({ mark: sign('page'), title: 'Not everything is in here', sub: `${d.left}.`, acts: [d.rest && button('Go on', () => attempt(() => call('goOn', d.id)))].filter(Boolean) }),
         row({ mark: sign('bin'), title: 'Delete this deck', sub: 'Your own notes stay where they are.', acts: [ui.sure('Delete', 'The cards go, and what I know about how they sit.', 'Delete the deck', async () => (await attempt(() => call('remove', d.id))) && (detail?.(null), (open = null), draw(), ui.toast(`${d.name} is deleted.`, ['Undo', back])))] })),
     ];
   }

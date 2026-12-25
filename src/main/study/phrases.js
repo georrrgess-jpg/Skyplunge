@@ -97,11 +97,15 @@ function what(said) {
   return { name, file: s.replace(/^(?:my|our|the)\s+/i, ''), notes: own };
 }
 
+const REST = /^(?:(?:go|carry) on|continue|finish)(?: with)? making (?:(?:the|my) )?(?:(?:rest of (?:the|my) )?(?:(.+?) )?)?(?:study |flash ?)?cards$|^(?:make|finish) the rest of (?:the |my )?(?:(.+?) )?(?:study |flash ?)?cards$|^finish (?:the|my) (?:(.+?) )?(?:study |flash ?)?cards$/i;
+
 /** @returns { act, ... } or null. `act`: quiz, make, exam (its day), examine (try one out), plan, how, when, due, weak, page */
 function understand(text, { now = Date.now(), h24 = false, monthFirst = true } = {}) {
   const t = tidy(text);
   if (!t || t.length > 200) return null;
   if (PAGE.test(t)) return { act: 'page' };
+  const rest = REST.exec(t);
+  if (rest) return { act: 'rest', name: rest.slice(1).find(Boolean) || '' };
   const like = LIKE.exec(t);
   if (like) {
     const rest = like[2] || '', half = /\bhalf an hour\b/i.test(rest) ? 30 : /\b(?:an|one) hour\b/i.test(rest) ? 60 : 0, name = like[1] || /(?:^|[ ,])(?:on|about|in|for|from) (?!\d|half|an? hour|one hour)(?:my |the )?(.+?)(?=,| with(?:out)? | for (?:\d|half|an? hour|one hour)| \d|$)/i.exec(rest)?.[1] || '';

@@ -119,14 +119,14 @@ function checked(cards, notes, had = []) {
 }
 
 /**
- * @param once see text/once.js  @param o { signal, had: cards that are there already, onPiece(done, all) }
- * @returns { cards, left: what was left out, in words }
+ * @param once see text/once.js  @param o { signal, had: cards that are there already, onPiece(done, all), onCards(cards, rest) after each piece, with the notes that are still to do }
+ * @returns { cards, left: what was left out, in words, rest: the notes that are still to do }
  */
-async function make(once, notes, { signal, had = [], onPiece = () => {} } = {}) {
+async function make(once, notes, { signal, had = [], onPiece = () => {}, onCards = () => {} } = {}) {
   const { pieces, used, all } = cut(blot(String(notes || '')));
   if (all < SHORTEST) throw new Error('That is too little to make cards from. A paragraph or two will do.');
   const cards = [];
-  let failed = 0, thrown = 0, trouble = null;
+  let failed = 0, thrown = 0, trouble = null, open = 0;
   for (const [i, piece] of pieces.entries()) {
     if (signal?.aborted) break;
     onPiece(i, pieces.length);
@@ -137,19 +137,20 @@ async function make(once, notes, { signal, had = [], onPiece = () => {} } = {}) 
       got = await once.data(BRIEF, { notes: piece }, `Make up to ${most} cards, fewer if there is less in it.${topics ? ` Topics so far: ${topics}.` : ''}`, { signal });
     } catch (e) {
       if (signal?.aborted) break;
-      trouble = e; // what is made already is worth keeping
-      failed += pieces.length - i;
+      trouble = e; // what is made already is worth keeping, and so are the notes that are left
+      open = pieces.length - i;
       break;
     }
     const list = Array.isArray(got) ? got : got?.cards, good = checked(list, piece, [...had, ...cards]);
     if (!Array.isArray(list)) failed++;
     else thrown += Math.max(0, list.length - good.length);
     cards.push(...good);
+    if (!signal?.aborted) onCards(good, pieces.slice(i + 1).join('\n\n'));
   }
   if (!cards.length && trouble) throw trouble;
   const share = Math.max(1, Math.floor((used / all) * 100));
-  const left = [used < all && `I read the first ${share}% of the notes, about ${Math.round(used / 2500)} pages; the rest is left out`, failed > 0 && `${failed} of ${pieces.length} parts did not work`].filter(Boolean).join('. ');
-  return { cards, left, thrown };
+  const left = [used < all && `I read the first ${share}% of the notes, about ${Math.round(used / 2500)} pages; the rest is left out`, failed > 0 && `${failed} of ${pieces.length} parts did not work`, open > 0 && `Something came in between, so ${open} of ${pieces.length} parts are still to do`].filter(Boolean).join('. ');
+  return { cards, left, thrown, rest: open ? pieces.slice(-open).join('\n\n') : '' };
 }
 
 /**
