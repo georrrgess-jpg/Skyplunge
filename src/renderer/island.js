@@ -151,7 +151,8 @@ const RANK = { running: 0, background: 1, waiting: 2, failed: 3, done: 4 };
 const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last
 function noteEnds() {
   const now = new Set(jobs.filter((j) => j.state === 'done' || j.state === 'failed').map((j) => j.id)), news = [...now].filter((id) => !ends.ids.has(id));
-  if (news.length) (ends.last = news.at(-1)), ($('jobList').scrollTop = 0);
+  if (news.length) ends.last = news.at(-1);
+  if (news.length && plan) $('jobList').scrollTop = 0; // there it stands first; without a plan it does not, and the list stays where it is
   ends.ids = now;
   if (!now.has(ends.last)) ends.last = null; // it was tried again, or is gone from the list
 }

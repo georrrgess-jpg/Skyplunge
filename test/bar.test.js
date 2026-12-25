@@ -275,7 +275,9 @@ test('under a plan the job that ended last comes first, for there is little room
   now(5, 'background');
   assert.deepEqual(names(), ['Laptops', 'Paper', 'Mail', 'Summary'], 'it is tried again');
   p.tell('plan', null);
+  p.byId.jobList.scrollTop = 60;
   now(5, 'done');
+  assert.equal(p.byId.jobList.scrollTop, 60, 'it is not at the top then, so nobody is taken there');
   assert.deepEqual(names(), ['Worksheet', 'Laptops', 'Mail', 'Summary', 'Paper'], 'without a plan there is room for all, in their usual order');
 });
 
