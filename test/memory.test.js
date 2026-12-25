@@ -318,6 +318,38 @@ test('“you’ve got my birthday wrong”, and what he was never told', async (
   assert.equal(b.requests.length + b.asides.length, 0);
 });
 
+test('“actually it’s June 10” straight after he said June 9, and where the car is', async (t) => {
+  const b = await bob(t, ['My wife’s birthday is June 9']);
+  assert.equal(await b.hear('what’s my wife’s birthday?'), 'Your wife’s birthday is June 9.');
+  assert.equal(await b.hear('actually it’s June 10'), 'Thanks, I’ve changed that. Your wife’s birthday is June 10, not June 9.');
+  assert.deepEqual(b.memory.items.map((f) => f.text), ['My wife’s birthday is June 10']);
+  assert.equal(b.skill.match('actually it’s raining', {}), null);
+  assert.equal(await b.hear('where did I park?'), 'You haven’t told me where you parked. Say “I parked on level 3” next time and I’ll remember it.');
+  assert.equal(await b.hear('I parked on level 3 spot 42'), 'Got it. You parked on level 3 spot 42.');
+  assert.match(await b.hear('where did I park?'), /You parked on level 3 spot 42\./);
+  await b.hear('forget everything about my car');
+  assert.deepEqual(b.memory.items.map((f) => f.text), ['My wife’s birthday is June 10']);
+  assert.match(await b.hear('I don’t eat meat anymore'), /You don’t eat meat/);
+  assert.equal(b.skill.match('where is my carpet', {}), null);
+});
+
+test('a birthday that is this Friday takes nothing from the date that is known', () => {
+  assert.equal(against("Dana's birthday is on Friday", "Dana's birthday is May 4"), '');
+  assert.equal(against("Dana's birthday is May 5", "Dana's birthday is May 4"), 'instead');
+  assert.equal(against("Dana's birthday is May 4", "Dana's birthday is on Friday"), 'instead', 'the date is worth more');
+});
+
+test('what is plainly told to be known is kept without a “remember”, and nothing that belongs to the work in hand', async (t) => {
+  const b = await bob(t);
+  const told = { 'my dog’s name is Biscuit': 'Got it. Your dog’s name is Biscuit.', 'my wife is called Lena': 'Got it. Your wife is called Lena.', 'call me Alex': 'Got it. I’ll call you Alex.', 'I hate cilantro': 'Got it. You hate cilantro.', 'my anniversary is June 3': 'Got it. Your anniversary is June 3.', 'Priya is my sister in law': 'Got it. Priya is your sister in law.', 'I take my tea with honey': 'Got it. You take your tea with honey.', 'I work from home on Fridays': 'Got it. You work from home on Fridays.', 'my shoe size is 43': 'Got it. Your shoe size is 43.', 'that’s outdated, I work at Birch now': 'Got it. You work at Birch.' };
+  for (const [text, want] of Object.entries(told)) assert.equal(await b.hear(text), want, text);
+  assert.equal(await b.hear('who is Lena?'), 'Your wife is called Lena.');
+  assert.equal(await b.hear('what’s my name?'), 'You’re Alex.');
+  assert.equal(b.requests.length + b.asides.length, 0);
+  for (const text of ['I hate this', 'I hate red', 'I love you', 'call me back', 'call me a cab', 'my order number is 123', 'my file is called notes', 'my wife is called away a lot', 'my game is called Falcon', 'Dana is my favourite', 'my computer is slow', 'I have football on Friday', 'I hate it when that happens', 'my head hurts']) assert.equal(b.skill.match(text, {}), null, text);
+  assert.equal(b.skill.match('call me Alex', { wasAsked: true }), null, 'an answer to a question is for the job that asked');
+});
+
 test('what only sounds like a correction is left alone', () => {
   const items = ['My manager is Dana', 'I drink my coffee black', 'My sister is Anna'].map((text, id) => ({ id, text }));
   for (const text of ['no, make it red', 'actually the title should be blue', 'my manager is annoying', 'change my wallpaper to blue', 'is Dana my manager?', 'my manager is Dana', 'it’s Priya', 'my report is due on Friday', 'actually, open Chrome', 'no, the second one', 'wrong, it’s the blue one', 'I don’t know anymore', 'that’s wrong']) assert.equal(correction(text, items, null), null, text);

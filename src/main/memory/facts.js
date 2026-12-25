@@ -105,7 +105,7 @@ function slotOf(text) {
     if (kind !== 'name') return { slot: `${bare(m[1])} ${m[2].replace(/(?:es|s)$/, '')}`, value: m[3], kind };
     if (!own) return { slot: `${bare(m[1])} is called`, value: m[3], single: true };
   }
-  if ((m = /^(?:always )?call me (.+)$/.exec(t))) return { slot: 'call me', value: m[1], single: true };
+  if ((m = /^(?:always )?call me (?!(?:back|later|when|if|at|on|in|an?|the|tomorrow|today|tonight|now|again|maybe|by|from|once|as soon)\b)(.+)$/.exec(t))) return { slot: 'call me', value: m[1], single: true };
   if ((m = /^i(?:'m| am) (\d+)(?: years old)?$/.exec(t))) return { slot: 'my age', value: m[1], single: true };
   if ((m = /^i(?:'ve| have)? parked (?:the car |my car )?(.+)$/.exec(t))) return { slot: 'i parked', value: m[1], single: true };
   if ((m = /^when i (?:say|ask for|talk about) (.{2,40}?),? i(?:'m)? (?:mean|always mean|am talking about) (.+)$/.exec(t))) return { slot: `by ${bare(m[1])}`, value: bare(m[2]), single: true };
@@ -133,6 +133,8 @@ function against(fresh, old) {
   const sa = slotOf(fresh), sb = slotOf(old);
   if (sa && sb && slotName(sa.slot) === slotName(sb.slot)) {
     if (sa.value === sb.value) return 'same';
+    // "Her birthday is on Friday" is said of this year, and takes nothing from "May 4".
+    if (/(?:birthday|anniversary)$/.test(sa.slot) && isPassing(fresh) && !isPassing(old)) return '';
     if (sa.single || (sa.kind && sa.kind === sb.kind)) return 'instead';
   }
   const ca = core(a), cb = core(b);

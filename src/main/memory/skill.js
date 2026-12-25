@@ -78,6 +78,24 @@ const MOVED = /^[Ii](?:'ve| have)? (?:just |recently )?moved to \p{Lu}/u;
 const MISTAKEN = /^(?:you(?:'ve| have)? (?:got |have )?)?(?:my|our) ([\p{L} -]{3,30}?) (?:is |are )?wrong[,.;:! ]+(?:(?:it(?:'s| is| should be)|they are) )(.{2,60})$/iu;
 const NEW = /^my new ((?:home |work |office |e-?mail |mail )?(?:address|e-?mail|(?:phone |mobile |cell )?number|manager|boss|job|doctor|dentist|landlord)) is \S/i;
 
+// Said plainly and about nothing else, these are told to be known: a name, a number, a taste, a habit.
+const TELLS = [
+  /^(?:my|our) (?:(?!(?:file|folder|document|slide|sheet|page|project|program|game|product|band|channel|class|method|repo|branch|database|computer|screen|title|variable|function|app|table|column|report|presentation|character|chapter|essay|story)\b)[\p{L}'-]+ ){1,3}(?:name is|is (?:called|named)|are (?:called|named)) (?!(?:the|a|an|on|off|not|wrong|by|away|back|in|out|up|to|for|after|about|this|that)\b)\p{L}[\p{L}' -]{1,40}$/iu,
+  /^(?:please )?call me (?!(?:back|later|when|if|at|on|in|an?|the|tomorrow|today|tonight|now|again|maybe|by|from|crazy|old|up|out|and)\b)\p{L}[\p{L}'-]{1,20}$/iu,
+  /^(?:my|our) (?!(?:order|tracking|flight|case|ticket|reference|confirmation|page|issue|invoice|account|card|serial)\b)(?:[\p{L}]+ ){1,2}(?:number|size) is #?\d[\d -]{0,16}$/iu,
+  /^i(?: (?:really|absolutely) )? ?(?:hate|love|can't stand|cannot stand|(?:'m|am) allergic to) (?!(?:it|this|that|these|those|you|your|the|to|when|how|what|him|her|them|my|an?|our|working|being|red|blue|green|yellow|orange|purple|pink|black|white|gr[ae]y)\b)\p{L}+(?: \p{L}+)?$/iu,
+  /^(?:(?:my|our) (?:[\p{L}'-]+'s )?|\p{Lu}[\p{L}-]+'s )(?:birthday|(?:wedding )?anniversary|name day) is (?:on )?(?:the )?(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:january|february|march|april|may|june|july|august|september|october|november|december))$/iu,
+  /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)? is (?:my|our) (?:(?:best|old|new|older|younger|big|little) )?(?:wife|husband|partner|girlfriend|boyfriend|son|daughter|brother|sister|mother|father|mom|mum|dad|aunt|uncle|cousin|niece|nephew|grand\p{L}+|boss|manager|assistant|colleague|co-?worker|neighbou?r|landlord|doctor|dentist|teacher|coach|friend|roommate|flatmate|accountant|lawyer|vet|dog|cat)(?:[ -]in[ -]law)?$/u,
+  /^i (?:always |usually )?(?:take|drink|like|have) my (?:coffee|tea|eggs|steak|toast|matcha|latte|espresso|burgers?) (?!(?:at|on|now|today|here|back|away)\b).+$/i,
+  /^i (?:work from home|work remotely|work late|go to (?:the )?\p{L}+|have \p{L}+(?: (?:practice|class|lessons?))?) (?:on|every) (?:mon|tues|wednes|thurs|fri|satur|sun)days?(?: and (?:(?:on|every) )?(?:mon|tues|wednes|thurs|fri|satur|sun)days?)*$/iu,
+];
+const telling = (t) => TELLS.some((r) => r.test(t)) && !(/^i have .* on \w+day$/i.test(t)); // "I have football on Friday" is this Friday's
+
+// "Actually it's June 10", straight after he said June 9: only when it is the same sort of thing.
+const NOT_SO = /^(?:(?:no|well|actually|sorry|wait|hm+)[, ]+)+(?:it|that)(?:'s| is| was)(?: actually| really)? (.{2,40})$/i;
+const sort = (v = '') => (/\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(v) ? 'date' : /\d/.test(v) ? 'number' : /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*$/u.test(v) ? 'name' : '');
+const PARK_ASKED = /^(?:do you (?:know|remember) )?where (?:(?:did i|i|have i) (?:park(?:ed)?(?: (?:my|the) car)?|(?:leave|left|put) (?:my|the) car)|(?:is|'s) (?:my|the) car(?: parked)?)$/i;
+
 /**
  * "Dana's birthday is actually March 13", "Dana isn't my manager anymore", "that's not right, it's Priya":
  * only when it puts something right that he has kept, or is plainly new about them.
@@ -90,6 +108,11 @@ function correction(raw, items, last) {
   if (!t || ORDER.test(t) || IN_FRONT.test(t) || DUE.test(t)) return null;
   let m = wrong && last && VALUE.exec(t.replace(NOT_THAT, ''));
   if (m) {
+    const text = swap(last.text, m[1]);
+    if (text && lower(text) !== lower(last.text)) return { text, old: last };
+  }
+  m = last && NOT_SO.exec(all);
+  if (m && sort(m[1]) && sort(m[1]) === sort(last.text.split(/ (?:is|are|on|at|was) /).at(-1))) {
     const text = swap(last.text, m[1]);
     if (text && lower(text) !== lower(last.text)) return { text, old: last };
   }
@@ -115,6 +138,8 @@ function correction(raw, items, last) {
   }
   if (old) return { text: plain, old };
   if (wrong && items.some((f) => against(plain, f.text) === 'same')) return { text: plain };
+  if (wrong && slot?.single && slotOf(plain)) return { text: plain };
+  if (/^i (?:don't|do not) (?:eat|drink|smoke) .+ any ?more$/i.test(t)) return { text: t.replace(/ any ?more$/i, '') };
   return MOVED.test(t) || NEW.test(t) || DIET.test(plain) || PARKED.test(t) || (m && slot) ? { text: plain } : null;
 }
 
@@ -193,6 +218,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
       speak(fact);
       if (!known || instead.length) told = mine;
       if (known && !instead.length) return { answer: `I know. ${cap(toYou(fact.text))}.` };
+      if (/^call me /i.test(fact.text)) return { answer: `Got it. I’ll call you ${fact.text.slice(8)}.` };
       return { answer: `Got it. ${cap(toYou(fact.text))}.${instead.length ? ` That takes the place of “${toYou(instead[0])}”.` : ''}`, voice: `Got it. ${cap(toYou(fact.text))}.` };
     } catch (e) {
       return { answer: e.message };
@@ -227,11 +253,17 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
         const { how } = memory.last;
         return does(() => ({ answer: !memory.undo() ? 'There is nothing to take back any more.' : how === 'removed' ? 'It’s all back.' : 'Forgotten.' }));
       }
-      const want = understand(text);
+      const want = understand(text), plain = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(POLITE, '');
+      if (own() && on() && !wasAsked && !running) {
+        const name = /^(?:what(?:'s| is) my (?:first )?name|who am i|do you (?:know|remember) my name)$/i.test(plain) && !memory.about('my name') && memory.about('call me');
+        if (name) return does(`You’re ${name.text.slice(8)}.`);
+        if (PARK_ASKED.test(plain.replace(/^where's /i, 'where is ')) && !memory.about('i parked') && !answerTo(lower(plain))) return does('You haven’t told me where you parked. Say “I parked on level 3” next time and I’ll remember it.');
+      }
       if (!want && own() && on() && !wasAsked && !running && memory.items.length + 1) {
         const last = spoken && request() - spoken.at <= 2 ? memory.get(spoken.id) : null, c = correction(text, memory.items, last);
         if (c?.gone) return does(() => drop(c.gone));
         if (c) return does(() => (c.old ? put(c) : add(c.text)));
+        if (!/\?\s*$/.test(text) && telling(plain)) return does(() => add(plain));
         const fact = answerTo(lower(text.replace(POLITE, '')));
         if (fact) return does(() => ({ answer: `${/^(?:do|am|is|are|have|does|has)\b/i.test(text.replace(POLITE, '')) && !/\b(?:not|never|n.t)\b/.test(fact.text) ? 'Yes. ' : ''}${cap(toYou(speak(fact).text))}.` }));
       }
@@ -259,7 +291,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
       if (act === 'forget') {
         // "Forget the budget", without a "that" or "about", may just as well be said of the work in hand.
         if (!want.plainly && /^(?:the|a|an|his|her|their|its|our|\w+[’']s)\b/i.test(want.text)) return null;
-        const facts = memory.meant(want.text);
+        const kept = memory.meant(want.text), facts = kept.length || !/^(?:(?:where )?(?:my|the) car(?: is)?|where i(?:'ve| have)? parked.*)$/i.test(want.text) ? kept : memory.items.filter((f) => PARKED.test(f.text));
         if (facts.length === 1 || (facts.length && want.some)) return wasAsked && !want.plainly ? null : does(() => drop(facts));
         if (facts.length) return does(`That fits ${facts.length} things: ${facts.slice(0, 3).map(within).join('; ')}. Which one should I forget?`);
         return null;
@@ -273,7 +305,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
       }
       if (act === 'recall') {
         const said = want.text.replace(/^(?:the |my )/, ''), all = terms(said).length ? memory.meant(said) : [];
-        const fits = all.filter(({ text: f }) => (want.how === 'where' ? PLACED.test(f) : want.how === 'when' ? DATED.test(f) : want.how === 'who' ? lower(f).startsWith(`${said} is `) || lower(f).endsWith(` is ${said}`) : /^i\b/i.test(f)));
+        const fits = all.filter(({ text: f }) => (want.how === 'where' ? PLACED.test(f) : want.how === 'when' ? DATED.test(f) : want.how === 'who' ? lower(f).startsWith(`${said} is `) || new RegExp(` is (?:called |named )?${said.replace(/[^\p{L}\p{N} ]/gu, '.')}$`, 'u').test(lower(f)) : /^i\b/i.test(f)));
         const one = (fits.length === 1 && fits.length === all.length && fits[0]) || (!wasAsked && answerTo(lower(text.replace(POLITE, ''))));
         return one ? does(() => ({ answer: `${cap(toYou(speak(one).text))}.` })) : null;
       }
