@@ -46,7 +46,7 @@ function needs(s, now = Date.now()) {
   const due = list(s.study?.decks).reduce((n, d) => n + (d.all || 0), 0);
   if (due > 0 && s.study.hasKey !== false) {
     const exam = s.study.decks.filter((d) => d.exam && d.all).sort((a, b) => a.exam.days - b.exam.days)[0];
-    put({ id: 'study', icon: 'cards', title: `${many(due, 'card is', 'cards are')} due today`, sub: exam ? `${short(exam.name, 40)}, exam ${exam.exam.text}.` : `About ${many(Math.max(1, Math.round(due / 3)), 'minute')}.`, acts: [{ label: 'Quiz me', main: true, go: 'study' }] });
+    put({ id: 'study', icon: 'quiz', title: `${many(due, 'card is', 'cards are')} due today`, sub: exam ? `${short(exam.name, 40)}, exam ${exam.exam.text}.` : `About ${many(Math.max(1, Math.round(due / 3)), 'minute')}.`, acts: [{ label: 'Quiz me', main: true, go: 'study' }] });
   }
   return out.slice(0, MOST_NEEDS).map((x, i) => (i === MOST_NEEDS - 1 && out.length > MOST_NEEDS ? { ...x, more: out.length - MOST_NEEDS } : x));
 }

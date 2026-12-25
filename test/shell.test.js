@@ -169,7 +169,9 @@ test('the introduction stays open for a first try, says how it went, and comes b
   assert.deepStrictEqual(p.log.slice(1), [['welcome', { tried: 'What’s on my screen?', text: 'Your mail.', failed: false }], 'restore']);
   assert.ok(!p.log.includes('close'));
   assert.match(read('home/welcome.js'), /First I need a key/, 'the button says what it waits for');
-  assert.match(read('home/welcome.js'), /visit\('settings', 's-easier'\)/);
+  const intro = read('home/welcome.js');
+  assert.strictEqual(intro.match(/easierHere\(h, s\)/g).length, 1, 'one way to make him easier to use, above all three steps');
+  assert.doesNotMatch(intro, /s-easier|Make me easier/, 'and none that leads out of the introduction');
 });
 
 test('the list says how many tasks are left for today', (t) => {

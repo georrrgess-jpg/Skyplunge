@@ -84,7 +84,7 @@ export function easier(section, { get, set, ask, keysAt = null }) {
 
   // Each part shows what it does: writing, a caption, a button in the size it has.
   const SAMPLES = {
-    see: () => el('div', { className: 'ez-sample', 'aria-hidden': 'true' }, el('b', {}, 'Your meeting is at three.'), el('span', {}, 'I put it in your calendar. Shall I remind you ten minutes before?'), el('i', {}, 'Remind me')),
+    see: () => el('div', { className: 'ez-sample', 'aria-hidden': 'true' }, el('b', {}, 'Your meeting is at three.'), el('span', {}, 'I put it in your calendar. Shall I remind you ten minutes before?'), el('i', {}, 'A button'), el('small', {}, 'This is how I look now.')),
     captions: () => {
       const text = el('p', { className: 'ez-caption', 'aria-hidden': 'true' });
       shows.push((s) => {

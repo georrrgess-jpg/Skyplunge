@@ -1,7 +1,10 @@
 /* "Accessibility" in the settings; see settings-easier.js */
 .ez + .ez { margin-top: var(--gap-3); }
+.ez-here:has(.ez-open[aria-expanded='true']) { margin-bottom: 24px; }
+#settings .ez h3 { margin: 0; }
+#settings .ez h3:first-child { padding-top: var(--gap-4); }
 .ez h3 { display: flex; align-items: center; gap: var(--gap-2); margin: 0; padding: var(--gap-3) 0 var(--gap-1); font-size: var(--t-3); font-weight: var(--w-3); }
-.ez h3 svg { width: 20px; height: 20px; fill: none; stroke: var(--area, currentColor); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ez h3 svg { width: 20px; height: 20px; fill: none; stroke: var(--dust); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .ez .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .ez .does { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--gap-2); min-width: 0; }
 .ez .line.wide { flex-wrap: wrap; }
@@ -9,8 +12,10 @@
 .ez .line.wide .does { flex: 1; justify-content: flex-start; }
 .ez input[type='range'] { width: min(220px, 40vw); }
 .ez-sample { display: grid; gap: var(--gap-1); justify-items: start; margin: var(--gap-2) 0; padding: var(--gap-4); border-radius: var(--r-2); background: var(--fill, color-mix(in srgb, var(--on) 5%, transparent)); box-shadow: inset 0 0 0 1px var(--edge-soft, color-mix(in srgb, var(--on) 14%, transparent)); font-size: var(--t-3); }
+.ez-sample { position: relative; }
+.ez-sample small { position: absolute; right: var(--gap-4); bottom: var(--gap-4); font-size: var(--t-1); font-weight: var(--w); color: var(--dust); }
 .ez-sample b { font-size: var(--t-4); font-weight: var(--w-3); }
-.ez-sample i { display: inline-grid; place-items: center; min-height: var(--hit); margin-top: var(--gap-1); padding: 0 var(--gap-4); border-radius: 99px; background: var(--bob); color: var(--on-bob, #fff); font-style: normal; font-weight: var(--w-2); font-size: var(--t-2); }
+.ez-sample i { display: inline-grid; place-items: center; min-height: var(--hit); margin-top: var(--gap-1); padding: 0 var(--gap-4); border-radius: 99px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--edge); color: var(--cream); font-style: normal; font-weight: var(--w-2); font-size: var(--t-2); }
 /* A line round it, for grounds that are as black as it is */
 .ez-caption { box-shadow: inset 0 0 0 1px var(--line); margin: var(--gap-2) 0; padding: 0.5em 0.8em 0.6em; border-radius: var(--r-2); background: #000; color: #fff; line-height: 1.35; font-weight: 550; overflow-wrap: anywhere; transition: opacity var(--d-quick); }
 .ez-caption b { margin-right: 0.45em; color: #ffd36b; font-weight: var(--w-3); }
@@ -30,8 +35,14 @@
   .ez input[type='range'] { flex: 1; width: auto; min-width: 0; }
 }
 /* The few of them on the welcome */
-.ez-here { margin-top: var(--gap-3); }
-.ez-few { scroll-margin-bottom: 96px; display: grid; gap: 2px; margin-top: var(--gap-2); padding: var(--gap-1) var(--gap-4) var(--gap-3); border-radius: var(--r-2); background: var(--fill); }
+.ez-here { margin: -8px 0 16px; }
+.ez-open { display: inline-flex; align-items: center; gap: 8px; min-height: max(32px, var(--hit)); margin-left: -10px; padding: 0 10px; border-radius: var(--r-2); font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
+.ez-open:hover { background: var(--fill); color: var(--cream); }
+.ez-sign { display: grid; }
+.ez-open svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ez-open .chevron svg { width: 14px; height: 14px; transition: rotate var(--d-move) var(--out); }
+.ez-open[aria-expanded='true'] .chevron svg { rotate: 90deg; }
+.ez-few { display: grid; gap: 2px; margin-top: var(--gap-2); padding: var(--gap-1) var(--gap-4) var(--gap-3); border-radius: var(--r-2); background: var(--fill); }
 .ez-few[hidden] { display: none; }
 .ez-few label { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-4); min-height: 40px; font-size: var(--t-2); font-weight: var(--w-2); cursor: pointer; }
 /* A row of choices too long for a small window goes on in the next line */

@@ -176,6 +176,27 @@ test('Ctrl K finds what is theirs as well: tasks, files, what he did and what he
   assert.deepStrictEqual(know.map((x) => x.go), ['memory', 'learned']);
 });
 
+test('what Ctrl K finds wears the sign of the page it stands on', async () => {
+  const table = new Map([...read('home.js').matchAll(/\{ name: '(\w+)', title: '[^']+', icon: '(\w+)'/g)].map((m) => [m[1], m[2]]));
+  const full = { history: { list: () => ({ jobs: [{ text: 'blue one', at: 1 }] }) }, memory: { list: () => ({ items: [{ text: 'blue two' }] }) }, learned: { list: () => ({ corrections: [{ said: 'blue three' }] }) }, skills: { list: () => ({ skills: [{ name: 'blue four' }] }) },
+    spaces: { list: () => ({ setups: [{ id: 1, name: 'blue five' }] }) }, study: { view: () => ({ decks: [{ name: 'blue six' }] }) }, rules: { view: () => ({ rules: [{ name: 'blue seven' }] }) }, rewind: { search: () => [{ id: 1, title: 'blue eight' }] } };
+  const got = (await seek('blue', { ask: async (p, n, d) => full[p][n](d), pages: Object.keys(full), tasks: [] })).flatMap((g) => g.items);
+  assert.strictEqual(got.length, 8);
+  for (const x of got) assert.strictEqual(x.icon, table.get(x.go || x.call[0]), x.text);
+});
+
+test('the letters that were found stand where they stood: marked by tone, not by weight or room', () => {
+  const rule = read('home.css').match(/^\.hit-line mark \{([^}]*)\}/m)[1];
+  for (const need of ['padding: 0', 'margin: 0', 'font-weight: inherit']) assert.ok(rule.includes(need), need);
+});
+
+test('a few choices on the introduction take back all that they set', async () => {
+  const js = read('home/easier.js'), few = [...js.matchAll(/^  \['[^']+', \{ ([^}]+) \}, \{ ([^}]+) \}/gm)];
+  const names = (x) => [...x.matchAll(/(\w+):/g)].map((m) => m[1]);
+  assert.strictEqual(few.length, 5);
+  for (const [, on, off] of few) assert.deepStrictEqual(names(off), names(on));
+});
+
 test('a page that is broken, switched off or slow does not hold up the rest, and a single letter asks nobody', async () => {
   const t0 = Date.now(), got = await seek('invoice', everything);
   assert.ok(Date.now() - t0 < 1000 && got.some((g) => g.name === 'Skills, setups and rules'));
@@ -206,7 +227,9 @@ test('a setting that could not be saved says so, a sum outside its limits too, a
   for (const id of ['budget', 'easyAfter', 'talkLimit']) assert.match(js, new RegExp(`sum\\('${id}', `));
   const cash = new Function(`return ${/const cash = (.*);/.exec(js)[1]}`)();
   assert.deepStrictEqual([0.1, 1, 2.5, 100].map(cash), ['$0.10', '$1', '$2.50', '$100'], 'money is written as money');
-  assert.match(js, /findAll[^\n]*'seek'/);
+  assert.match(js, /'Search everywhere',[^\n]*'seek'/);
+  assert.match(js, /nearest\(words\)\.map/, 'and names settings that come near');
+  assert.match(read('settings.html'), /<\/div>\s*<div id="none" role="status" hidden>/, 'in the wide column, not in the one of the list');
   assert.match(read('home.js'), /addEventListener\('seek'/);
 });
 

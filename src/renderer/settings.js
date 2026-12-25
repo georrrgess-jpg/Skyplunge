@@ -2,7 +2,7 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { ago, arrows, h, icon, keys, marker, scene, toast } from './home/kit.js';
+import { ago, arrows, button, empty, h, icon, keys, marker, scene, toast } from './home/kit.js';
 import { keyList, keyRows } from './home/keys.js';
 import { calm, onEase } from './ease.js';
 import { ICONS } from './icons.js';
@@ -196,7 +196,14 @@ $('dropKey').onclick = async (e) => {
   }
   b.dataset.sure = '1';
   b.textContent = 'Remove it? I can’t work without one';
-  setTimeout(() => (delete b.dataset.sure, (b.textContent = 'Remove my key')), 4000);
+  // The question stays until it is answered, left or taken back with Escape, for whoever reads or presses slowly.
+  const back = () => {
+    delete b.dataset.sure;
+    b.textContent = 'Remove my key';
+    b.removeEventListener('blur', back);
+  };
+  b.addEventListener('blur', back);
+  b.onkeydown = (e) => { if (e.key === 'Escape') back(); };
 };
 
 // The new keys are pressed on the button itself. Escape, or going elsewhere, leaves things as they were.
@@ -251,7 +258,7 @@ page('view').then(versions, () => {});
 ez = easier($('s-easier'), { keysAt: $('s-keys'), get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
 const main = $('page'), sections = [...$('settings').querySelectorAll(':scope > section')];
 // A sign and a light for each, so that the eye finds them before the words do
-const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-easier': ['ease', 'connections'], 's-keys': ['keyboard', 'web'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['bolt', 'history'] };
+const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-easier': ['ease', 'connections'], 's-keys': ['keyboard', 'web'], 's-voice': ['sound', 'web'], 's-work': ['hand', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['person', 'files'], 's-start': ['gift', 'history'] };
 for (const s of sections) {
   const [sign, area] = SIGNS[s.id];
   s.dataset.area = area;
@@ -293,6 +300,29 @@ function mark() {
 }
 main.addEventListener('scroll', mark, { passive: true });
 
+/** Two letters in a row that both have: enough to find what was meant behind a slip of the keys. */
+const pairsOf = (text) => new Set([...text.toLowerCase().matchAll(/(?=(\p{L}{2}))/gu)].map((m) => m[1]));
+/** The three settings that come nearest to words no setting has, or else those most people look for. */
+function nearest(words) {
+  const want = pairsOf(words), rows = [...$('settings').querySelectorAll('section:not([hidden]) .line > span:first-child')].filter((x) => x.getClientRects().length || document.body.classList.contains('finding'));
+  const likely = rows.map((x) => {
+    const name = [...x.childNodes].filter((n) => n.nodeType === 3 || n.nodeName === 'B').map((n) => n.textContent).join('').trim(), has = pairsOf(name);
+    return { name, at: x.closest('.line'), fits: has.size ? [...want].filter((p) => has.has(p)).length / Math.max(want.size, 1) : 0 };
+  }).filter((x) => x.name && x.fits >= 0.4).sort((a, b) => b.fits - a.fits);
+  const picked = [...new Map(likely.map((x) => [x.name, x])).values()].slice(0, 3);
+  return picked.length ? picked : ['s-look', 's-easier', 's-voice'].map((id) => ({ name: $(id).querySelector('h2').textContent, at: $(id) }));
+}
+const nothing = (words) => empty(`No setting for “${words.slice(0, 40)}”`, 'Perhaps you mean one of these.', {
+  mark: icon(...ICONS.search),
+  act: h('span', { class: 'near' }, ...nearest(words).map((x) => button(x.name, () => {
+    search('');
+    x.at.scrollIntoView({ block: x.at.matches('section') ? 'start' : 'center' });
+    if (x.at.matches('section')) return;
+    x.at.classList.add('found');
+    setTimeout(() => x.at.classList.remove('found'), 1800);
+  }))),
+  says: [button('Search everywhere', () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value })), 'quiet')],
+});
 let telling = null;
 function search(words) {
   $('find').value = words;
@@ -313,14 +343,15 @@ function search(words) {
   clearTimeout(telling);
   telling = setTimeout(() => ($('found').textContent = want.length && hits ? `${hits} found` : ''), 400);
   glide();
-  $('none').hidden = !want.length || hits > 0;
+  const none = want.length > 0 && !hits;
+  if (none) $('none').replaceChildren(nothing(words.trim()));
+  $('none').hidden = !none;
 }
 $('find').oninput = (e) => search(e.target.value);
 $('find').onkeydown = (e) => { // without a value: false would swallow every letter
   if (e.key === 'Escape') search('');
 };
 new ResizeObserver(() => mark()).observe($('jump')); // it is there, or as wide as it is now
-$('findAll').onclick = () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value }));
 
 async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();

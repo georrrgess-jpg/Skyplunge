@@ -16,13 +16,14 @@
 #jump a[aria-current] svg { color: var(--tint); }
 #jump a:active { background: var(--fill-3); }
 #jump:not(:has(a:not([hidden]))) { display: none; } /* nothing fits: its light has nothing to lie on */
-#none, #found { margin: 10px 8px 6px; }
+#found { margin: 10px 8px 6px; }
+#none .says { display: flex; justify-content: center; margin-top: 8px; }
+#none .near { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #found:empty { display: none; }
 #settings section { margin-bottom: 40px; scroll-margin-top: 116px; }
-#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); margin: 0 2px 14px; display: grid; grid-template-columns: 38px 1fr; align-items: center; column-gap: 12px; }
-#settings section > h2:has(+ .lead) { margin-bottom: -4px; align-items: start; }
-#settings section > h2 svg { width: 38px; height: 38px; padding: 9px; border-radius: var(--r-2); background: linear-gradient(180deg, color-mix(in srgb, var(--area) 20%, transparent), color-mix(in srgb, var(--area) 11%, transparent)); color: var(--area); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.lead { position: relative; margin: -14px 2px 14px 52px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
+#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); margin: 0 2px 14px; display: flex; align-items: center; gap: 10px; }
+#settings section > h2 svg { width: 20px; height: 20px; flex: none; color: var(--dust); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lead { position: relative; margin: -8px 2px 14px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
 .line b { font-weight: inherit; }
 .pair { display: flex; gap: 8px; flex: none; }
 
@@ -61,6 +62,8 @@
 .themes button[aria-checked='true'] { background: linear-gradient(180deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--a) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 44%, transparent); color: var(--cream); font-weight: var(--w-2); }
 
 #stage { height: 124px; margin: 4px 0 10px; border-radius: var(--r-2); display: grid; place-items: center; overflow: hidden; background: linear-gradient(#e6e8ee, #e6e8ee) 0 0 / 100% 22px no-repeat, #fbfbfd; box-shadow: inset 0 0 0 1px var(--line); }
+/* In the dark a grey piece of desktop, not a lamp in the face */
+:root:not([data-look='light']) #stage { background: linear-gradient(#5b5f6b, #5b5f6b) 0 0 / 100% 22px no-repeat, #747985; }
 .sample { position: relative; margin-top: 18px; padding: 0.56em 0.9em 0.6em; border-radius: 0.86em; font-weight: var(--w-2); line-height: 1.28; letter-spacing: -0.014em; white-space: nowrap; color: var(--on); background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 80%, white), var(--fill) 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.3px rgba(255, 255, 255, 0.62), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
 .sample.glass { color: #f6f5f2; background: radial-gradient(6em 3.4em at 0 0, color-mix(in srgb, var(--bob-2) 26%, transparent), transparent), linear-gradient(180deg, #1d1f28, #13141a 80%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1.3px rgba(255, 255, 255, 0.2), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
 .range { display: flex; align-items: center; gap: 12px; flex: none; }
@@ -93,11 +96,12 @@ small.bad { color: var(--coral); }
 
 /* From here on there is room for the sections beside what is in them, and they stay in sight. */
 @media (min-width: 1080px) {
-  [data-page='settings'] #page > div { max-width: 960px; }
+  [data-page='settings'] #page > div { max-width: 1000px; }
   #settings { display: grid; grid-template-columns: 184px minmax(0, 1fr); column-gap: 32px; }
   #settings:has(> .page-head) { align-content: start; }
   #settings > .page-head { grid-column: 1 / -1; margin-bottom: 28px; }
   #settings > .tools { grid-area: 2 / 1 / span 30; align-self: start; top: 0; margin: 0 0 0 -10px; padding: 0; background: none; box-shadow: none; }
+  #none { grid-column: 2; }
   #settings > section { grid-column: 2; min-width: 0; scroll-margin-top: 24px; }
   #jump { flex-direction: column; margin-top: 12px; }
 }

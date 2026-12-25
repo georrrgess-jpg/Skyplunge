@@ -122,7 +122,7 @@ async function go(name, part, { to = null } = {}) {
   const page = pageOf(name);
   if (!page) return;
   names(false);
-  if (page.panel) return void ask('start', 'tasks').catch((e) => ui.toast(e.message));
+  if (page.panel) return void ask('start', 'tasks', part).catch((e) => ui.toast(e.message));
   const mine = ++asked, ears = [], own = name === 'settings', el = ui.h('div', {});
   mark(name);
   let left = null, boned = 0;
@@ -159,6 +159,7 @@ async function go(name, part, { to = null } = {}) {
     current = name;
     heard = hears;
     document.body.dataset.page = name;
+    rail();
     $('settings').hidden = !own;
     // Coming back to the settings one finds all of them, not what was searched for the last time.
     if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
@@ -251,10 +252,12 @@ function landed() {
   to?.focus({ preventScroll: true });
 }
 const links = () => [...nav.querySelectorAll('button'), ...pins.querySelectorAll('button')];
+/** Those that can be reached: in the narrow list some stand behind “More”. */
+const inSight = () => links().filter((b) => b.getClientRects().length);
 /** The list is one stop for Tab: the page that is open, or else the first. */
 function stops() {
-  const all = links(), on = all.find((b) => b.getAttribute('aria-current')) || all[0];
-  for (const b of all) b.tabIndex = b === on ? 0 : -1;
+  const all = inSight(), on = all.find((b) => b.getAttribute('aria-current')) || all[0];
+  for (const b of links()) b.tabIndex = b === on ? 0 : -1;
 }
 function mark(name) {
   for (const b of links()) {
@@ -297,6 +300,7 @@ api.on('home:event', ({ page, data }) => {
   } else if (page === 'home' && 'now' in data) (now = data.now), foot();
   else if (page === 'home') mood(data);
   if (page === 'news') versions(data);
+  if (page === 'start' && 'panel' in data) return beside(data.panel);
   if (page === 'start' && !data.answer) due();
   if (page === current) heard.forEach((fn) => fn(data));
   else if (current === 'start' && FEEDS.has(page)) hint();
@@ -309,6 +313,7 @@ const hint = () => (hinting ||= setTimeout(() => ((hinting = null), current === 
 function versions(v) {
   const b = links().find((x) => x.dataset.page === 'news'), some = !!v?.newer || !!v?.fresh;
   b?.classList.toggle('some', some);
+  more.classList.toggle('some', some);
   if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is ready to install` : 'What’s new';
   document.dispatchEvent(new CustomEvent('versions', { detail: v }));
 }
@@ -327,7 +332,8 @@ api.invoke('settings:get').then(wear, () => {});
 const { page, pages, now: job, state: mind } = await api.invoke('home:call', { page: 'home', name: 'start' });
 const there = PAGES.filter((p) => pages.includes(p.panel ? 'start' : p.name) && !p.alone);
 const entry = (p) => {
-  const b = ui.h('button', { title: p.title, onclick: () => go(p.name) }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
+  const b = ui.h('button', { title: p.title, onclick: () => go(p.name, p.panel && 'toggle') }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
+  if (p.panel) b.title = `${p.title}, beside this window`, b.append(ui.h('i', { class: 'beside' }, ui.icon(...ICONS.open)));
   b.dataset.page = p.name;
   return b;
 };
@@ -355,13 +361,15 @@ function list() {
 }
 const glideTo = []; // the marks of what is chosen
 list();
-pins.append(...there.filter((p) => p.foot).map(entry));
+const low = there.filter((p) => p.foot);
+const more = ui.h('button', { class: 'more', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => ui.menu(more, low.map((p) => ({ icon: ui.icon(...ICONS[p.icon]), text: p.title, run: () => go(p.name) }))) }, ui.icon(...ICONS.more), ui.h('span', {}, 'More'));
+pins.append(...low.map(entry), more);
 glideTo.push(ui.marker(nav, () => nav.querySelector('[aria-current]')), ui.marker(pins, () => pins.querySelector('[aria-current]')));
 stops();
 new ResizeObserver(() => glideTo.forEach((move) => move({ time: 1 }))).observe(nav);
 // Up and down go through the list, as in any other, and Home and End to its ends.
 $('side').addEventListener('keydown', (e) => {
-  const all = links(), at = all.indexOf(document.activeElement), low = pins.contains(document.activeElement), head = document.activeElement?.classList.contains('fold') && document.activeElement;
+  const all = inSight(), at = all.indexOf(document.activeElement), low = pins.contains(document.activeElement), head = document.activeElement?.classList.contains('fold') && document.activeElement;
   if (head && ['ArrowLeft', 'ArrowRight'].includes(e.key)) return e.preventDefault(), (head.getAttribute('aria-expanded') === 'true') === (e.key === 'ArrowLeft') && fold(head.textContent);
   const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1, ...(low && { ArrowRight: at + 1, ArrowLeft: at - 1 }) }[e.key];
   if (to === undefined) return;
@@ -373,10 +381,12 @@ const due = async () => {
   const b = entries.get('tasks');
   if (!b) return;
   const n = await ask('start', 'due').catch(() => 0), small = b.querySelector('.due') || ui.h('small', { class: 'due' });
-  if (!small.isConnected) b.append(small);
+  if (!small.isConnected) b.querySelector('.beside').before(small);
   small.textContent = n ? String(n) : '';
   b.setAttribute('aria-label', n ? `Tasks, ${n} for today, opens beside this window` : 'Tasks, opens beside this window');
 };
+/** The panel of tasks is open or shut: its entry shows it, and a second press shuts it. */
+const beside = (on) => entries.get('tasks')?.setAttribute('aria-pressed', String(!!on));
 due();
 setInterval(() => document.hidden || due(), 60e3);
 // In a narrow window the list is a row of signs, and opens with its names over the page.
@@ -388,6 +398,18 @@ function names(on) {
   $('names').title = on ? 'Only the signs' : 'Show the names';
   glideTo.forEach((move) => move({ time: 1 }));
 }
+// Too narrow for the names, or settings that bring a list of their own: then the pages are a row of signs.
+const small = matchMedia('(max-width: 860px)'), tight = matchMedia('(max-width: 1399px)');
+function rail() {
+  const on = small.matches || (tight.matches && current === 'settings');
+  if (on === document.body.classList.contains('rail')) return;
+  document.body.classList.toggle('rail', on);
+  names(false);
+  stops();
+  glideTo.forEach((move) => move({ time: 1 }));
+}
+for (const m of [small, tight]) m.addEventListener('change', rail);
+rail();
 $('names').onclick = () => names(document.body.dataset.list !== 'open');
 addEventListener('pointerdown', (e) => document.body.dataset.list === 'open' && !$('side').contains(e.target) && names(false));
 $('skip').onclick = () => {
