@@ -192,3 +192,16 @@ test('a sheet becomes a waterfall in its own order, with what was spent taken of
   // In every other chart a total is still no bar beside its own parts.
   assert.ok(!chartOf('Item\tAmount\nRent\t1200\nFood\t450\nTotal\t1650', { kind: 'bar' }).lines.join().includes('Total'));
 });
+
+test('a sheet is read as it is meant: losses in brackets, sizes in several units, 1.2M beside 900K, and times', () => {
+  const made = (t) => chartOf(t, {}), says = (t) => made(t).says;
+  assert.equal(says('File\tSize\nA\t500 MB\nB\t2 GB\nC\t1.5 GB'), 'B is highest with 2 GB, 50% of the whole. A is lowest with 0.5 GB.'); // it was "A with 500 MB, 99% of the whole"
+  assert.match(says('City\tVisitors\nParis\t1.2M\nRome\t900K'), /^Paris is highest with 1\.2 million/); // it was Rome
+  assert.deepEqual(made('Item\tProfit\nShop\t $ (1,200.00)\nWeb\t $ 900.00 \nFair\t $ (300.00)\nBox\t $ -   ').lines, ['Web: $900', 'Fair: -$300', 'Shop: -$1200', 'Box: –']); // as Excel copies an account
+  assert.deepEqual(made('Trip\tTook\nBerlin\t3h 20m\nParis\t5h\nRome\t45 min').lines, ['Paris: 5 h', 'Berlin: 3 h 20 min', 'Rome: 45 min']);
+  assert.match(says('Lap\tDuration\nOne\t0:45\nTwo\t1:10\nThree\t0:58'), /^Two is highest with 1:10/);
+  // Times of the day are no amounts, and kilometres are not compared with hours.
+  assert.throws(() => made('Shift\tStart\nAnna\t9:00\nBen\t13:30'), /no numbers/);
+  assert.throws(() => made('Thing\tValue\nA\t5 km\nB\t3 h'), /different units/);
+  assert.deepEqual(made('T\tLength\nA\t5 m\nB\t12 m').lines, ['B: 12 m', 'A: 5 m']); // metres, not millions
+});

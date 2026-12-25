@@ -5,6 +5,7 @@
 const { readDate } = require('./dates');
 const { KIND } = require('./parse');
 const { pathOf } = require('./waterfall');
+const { readSpan, alike: oneUnit } = require('./units');
 
 const TOP = 12, MOST_ROWS = 20000;
 const TOTAL = /^(?:grand )?(?:total|sum|subtotal|gesamt|summe|totaal|totale|overall|all)\b/i;
@@ -68,31 +69,44 @@ function cellsOf(text) {
 }
 
 /** "1.234,50 €", "$1,234", "(120)", "-3 %" to { v, unit, after } or null. @param comma it stands before the decimals */
+const TIMES = { k: 1e3, K: 1e3, M: 1e6, mn: 1e6, Mio: 1e6, bn: 1e9, B: 1e9 };
 function amount(s, comma) {
+  s = s.replace(/^\s*([$€£¥₹])\s*\(/, '($1'); // the way a sheet writes a loss in an account
   const m = /^\s*(\(?)\s*([-+−]?)\s*([$€£¥₹]|[A-Z]{3}(?=\s*\d))?\s*([-+−]?)\s*(\d[\d.,'\u00a0\u202f ]*|[.,]\d+)\s*([$€£¥₹%°]|[a-zA-Zµ°%/²³]{1,6})?\s*\)?\s*$/.exec(s);
   if (!m || (m[1] && !/\)\s*$/.test(s))) return null;
   let n = m[5].replace(/['\u00a0\u202f ]/g, '');
   n = comma ? n.replace(/\./g, '').replace(',', '.') : n.replace(/,/g, '');
   if (!/^\d*\.?\d*$/.test(n) || !/\d/.test(n)) return null;
-  const v = Number(n) * (m[1] || /[-−]/.test(m[2] + m[4]) ? -1 : 1);
-  return Number.isFinite(v) ? { v, unit: m[3] || m[6] || '', before: !!m[3] } : null;
+  // "1.2M" beside "900K" are not 1.2 and 900.
+  const by = (/\d(?:k|K|M|mn|Mio|bn|B)\s*\)?\s*$/.test(s) || m[3]) && Object.hasOwn(TIMES, m[6] || '') ? TIMES[m[6]] : 1;
+  const v = Number((Number(n) * by).toPrecision(15)) * (m[1] || /[-−]/.test(m[2] + m[4]) ? -1 : 1);
+  return Number.isFinite(v) ? { v, unit: m[3] || (by > 1 ? '' : m[6]) || '', before: !!m[3] } : null;
 }
+const SPAN = /\b(?:duration|lap|pace|took|elapsed|length|hours?|worked|split|run(?:ning)?)\b/i; // a column named Start holds times of the day
 const COMMA = /\d,\d{1,2}(?!\d)|\d\.\d{3},\d/, POINT = /\d\.\d{1,2}(?!\d)|\d,\d{3}(?:\D|$)/;
 
 /** What a column holds: numbers, dates or words. */
 function column(rows, c, name) {
-  const cells = rows.map((r) => r[c]), some = cells.filter(Boolean);
+  const cells = rows.map((r) => r[c]), some = cells.filter((s) => s && !/^[$€£¥₹]?\s*[-–—]$/.test(s)); // a sheet writes nothing as a dash
   const comma = some.filter((s) => COMMA.test(s)).length > some.filter((s) => POINT.test(s)).length;
-  const nums = cells.map((s) => (s ? amount(s, comma) : null)), n = nums.filter(Boolean).length;
+  const lasts = (s) => (SPAN.test(name) || /h/i.test(s) || /:.*:/.test(s) ? readSpan(s) : null), inUnit = (q) => q && { v: q.value, unit: q.after, before: false, tell: q.tell };
+  const nums = cells.map((s) => (s ? inUnit(lasts(s)) || amount(s, comma) : null)), n = nums.filter(Boolean).length;
   const col = { c, name, cells, kind: 'word', distinct: new Set(some.map((s) => s.toLowerCase())).size };
   if (!some.length) return col;
   const years = some.every((s) => /^(?:19|20)\d\d$/.test(s));
   const dates = cells.map((s) => (s ? readDate(s.replace(/[T ]\d{1,2}:\d\d.*$/, '').replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, (_, a, b, y) => (a > 12 ? `${y}-${b}-${a}` : `${y}-${a}-${b}`))) : null));
   if (years || (some.length > 1 && dates.filter((d) => d?.unit === 'date').length >= some.length * 0.9 && !/^\d+(?:[.,]\d+)?$/.test(some[0]))) return { ...col, kind: 'date', dates };
   if (n < some.length * 0.8) return col;
+  // "500 MB" and "2 GB" go to one unit; what cannot is not compared.
+  if (new Set(nums.filter((x) => x?.unit).map((x) => x.unit.toLowerCase())).size > 1 || nums.some((x) => x?.tell)) {
+    const all = nums.map((x) => x && { value: x.v, before: x.before ? x.unit : '', after: x.before ? '' : x.unit, tell: x.tell });
+    oneUnit(all);
+    all.forEach((q, i) => q && Object.assign(nums[i], { v: q.value, unit: q.before || q.after, tell: q.tell }));
+    if (new Set(nums.filter(Boolean).map((x) => x.unit.toLowerCase())).size > 1 && !nums.some((x) => x && !x.unit)) return { ...col, mixed: true };
+  }
   const units = nums.filter((x) => x?.unit), unit = units.length > n / 2 ? units[0] : null;
   const counting = NUMBERING.test(name) || (n > 3 && nums.every((x, i) => !i || !x || !nums[i - 1] || x.v === nums[i - 1].v + 1));
-  return { ...col, kind: counting ? 'id' : 'number', nums: nums.map((x) => (x ? x.v : null)), unit: unit?.unit || (/%/.test(name) ? '%' : ''), before: !!unit?.before };
+  return { ...col, kind: counting ? 'id' : 'number', nums: nums.map((x) => (x ? x.v : null)), unit: unit?.unit || (/%/.test(name) ? '%' : ''), before: !!unit?.before, tell: nums.find((x) => x?.tell)?.tell };
 }
 
 function readTable(text, { end = false } = {}) {
@@ -158,6 +172,8 @@ function chartOf(text, { kind = '', title = '' } = {}) {
   const time = t.cols.find((c) => c.kind === 'date'), words = t.cols.filter((c) => c.kind === 'word' && c.distinct > 1);
   // A name for every row, or a group that some rows share.
   const label = time || words.find((c) => c.distinct === t.size) || words.find((c) => c.distinct <= 30) || words[0] || t.cols.find((c) => c.kind === 'id');
+  const mixed = !numbers.length && t.cols.find((c) => c.mixed);
+  if (mixed) throw new Error(`the numbers under "${clean(mixed.name)}" have different units and cannot be compared`);
   if (!numbers.length) {
     const by = [...words].sort((a, b) => a.distinct - b.distinct).find((c) => c.distinct < t.size);
     if (!by) throw new Error('there are no numbers in that table');
@@ -224,6 +240,7 @@ function build({ t, label, numbers, time, want, title }) {
 }
 
 const put = (v, s = {}) => {
+  if (s.tell) return s.tell(v).replace(/\u00a0/g, ' ');
   const n = String(Number(v.toPrecision(Math.abs(v) >= 1e4 ? 7 : 5)));
   return s.unit ? (s.before ? `${s.unit}${n}`.replace(/^(\D+)-/, '-$1') : `${n}${s.unit === '%' ? '%' : ` ${s.unit}`}`) : n;
 };
@@ -231,6 +248,7 @@ const put = (v, s = {}) => {
 // ------------------------------------------------------------- what stands out ---
 /** A number the way it is said. */
 function said(v, s = {}) {
+  if (s.tell) return s.tell(v).replace(/\u00a0/g, ' ');
   const a = Math.abs(v), n = new Intl.NumberFormat('en-US', a >= 1e6 ? { notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 1 } : { maximumFractionDigits: a >= 100 ? 0 : a >= 1 ? 1 : 2 }).format(v);
   return s.unit ? (s.before && s.unit.length === 1 ? `${s.unit}${n}`.replace(/^(\D+)-/, '-$1') : `${n}${s.unit === '%' ? '%' : ` ${s.unit}`}`) : n;
 }
