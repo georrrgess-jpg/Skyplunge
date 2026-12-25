@@ -11,14 +11,14 @@ const { understand } = require('../src/main/undo/phrases');
 
 test('what is understood without the model, and that a plain undo stays ctrl+z', () => {
   const all = {
-    undo: ['Undo everything you just did.', 'undo the last job', 'Bob, undo what you just did please', 'undo it all', 'undo everything', 'take back what you did', 'put everything back the way it was', 'reverse everything you did to my files', 'can you undo all your changes', 'undo that job', 'Okay, undo the last thing you did'],
+    undo: ['Undo everything you just did.', 'undo the last job', 'Bob, undo what you just did please', 'undo it all', 'undo everything', 'take back what you did', 'put everything back the way it was', 'reverse everything you did to my files', 'can you undo all your changes', 'undo that job', 'Okay, undo the last thing you did', 'undo your last action', 'Bob, take back your last step please', 'undo the last thing you did to my files'],
     back: ['put it back', 'Put them back where they were', 'put the files back'],
     redo: ['redo the last job', 'undo the undo', 'redo everything you undid'],
-    what: ['What did you just do?', 'what have you done', 'what did you change'],
+    what: ['What did you just do?', 'what have you done', 'what did you change', 'what did you change in my files', 'What have you done with my documents?', 'what did you move in my downloads'],
     show: ['show me your history', 'open the undo history'],
   };
   for (const [what, said] of Object.entries(all)) for (const s of said) assert.equal(understand(s), what, s);
-  for (const s of ['undo', 'undo the last thing', 'undo the last change', 'redo', 'redo that', 'undo changes', 'show my history', 'undo the last three changes', 'undo my last commit', 'undo everything after the second paragraph', 'put it back on the shelf in the drawing', 'what did you just do that for', 'undo the changes from yesterday', 'write undo everything you just did', 'what did you do before you were an assistant', 'undo the bold in the title']) assert.equal(understand(s), null, s);
+  for (const s of ['undo', 'undo the last thing', 'undo the last change', 'undo the last action', 'undo my last step', 'what did you change in the recipe', 'redo', 'redo that', 'undo changes', 'show my history', 'undo the last three changes', 'undo my last commit', 'undo everything after the second paragraph', 'put it back on the shelf in the drawing', 'what did you just do that for', 'undo the changes from yesterday', 'write undo everything you just did', 'what did you do before you were an assistant', 'undo the bold in the title']) assert.equal(understand(s), null, s);
   for (const s of ['undo that', 'Bob, undo it please', 'reverse this']) assert.equal(understand(s), 'that', s); // counts only right after he moved files
 });
 
