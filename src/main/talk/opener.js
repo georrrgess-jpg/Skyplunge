@@ -1,7 +1,7 @@
 'use strict';
 // "Got it. You drink oat milk." The third answer in a row that begins with "Got it." sounds like a machine, so
 // an opening that they have just heard is left out, and what follows says it all.
-const OPENS = /^(got it|okay|done|sure|of course|all right|right|noted)[.,!:] (?=\S+ \S)/i;
+const OPENS = /^(got it|okay|done|sure|of course|all right|noted)[.,!:] (?=\S+ \S)/i; // not "Right.", which is what the study coach says of an answer
 const STILL_MS = 3 * 60e3;
 
 class Opener {

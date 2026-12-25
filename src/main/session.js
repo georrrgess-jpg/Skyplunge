@@ -820,7 +820,8 @@ class Session extends EventEmitter {
 
   /** Nothing came, and something is missing. One short question is better than half a sentence for the model. */
   askRest(held) {
-    const ask = !this.agent.running && !this.agent.approval && !this.asked && !this.live?.line && missing(held.text);
+    // "Show me" lacks nothing when he has just said that there is something to be shown.
+    const ask = !this.agent.running && !this.agent.approval && !this.asked && !this.live?.line && !this.knownAs(held.text) && missing(held.text);
     if (!ask) return false;
     this.open = { text: held.text.replace(/[\s,.…]+$/, ''), at: Date.now() };
     this.lastTalk = Date.now();

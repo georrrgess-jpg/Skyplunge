@@ -156,6 +156,18 @@ test('nothing comes: he asks for what is missing, and the answer completes it', 
   assert.match(b.lastText(), /Send the report to Anna/);
 });
 
+test('“show me” is all of it when somebody here has something to show', async (t) => {
+  const b = await room(t);
+  let shown = 0;
+  b.talk.use({ order: 1, match: (text) => (/^show me\W*$/i.test(text) ? { care: 'soon', run: async () => (shown++, { answer: 'There it is.' }) } : null) });
+  b.say('Show me', { quiet: 2300 });
+  await sleep(400);
+  b.say('Show me.', { quiet: 700 });
+  await b.idle();
+  assert.equal(shown, 2);
+  assert.ok(!b.captions.some((c) => /Show you what/.test(c)), b.captions.join(' | '));
+});
+
 test('“nothing” is no answer to what is missing', async (t) => {
   const { waves } = require('../src/main/talk/missing');
   assert.deepEqual(['Nothing.', 'No.', 'Not now.', 'Anna.', 'No one.'].map(waves), [true, true, true, false, false]);
