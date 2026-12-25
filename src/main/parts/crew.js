@@ -200,10 +200,12 @@ module.exports = (ctx) => {
   function moveBehind() {
     if (!canMove()) return null;
     const { current } = jobs, did = agent.trail?.short?.(700) || '', text = agent.wish || current.text;
+    // “The same for the second one” means nothing to a hand that has not heard the first.
+    const talked = (agent.history || []).slice(-5, -1).map((h) => `${h.role === 'user' ? 'User' : 'Bob'}: ${short(h.text, 220)}`).join('\n');
     current.moved = true;
     const own = current.source;
     agent.halt();
-    const carry = `[Bob had begun this with the mouse and made room for the user.${did ? ` Done so far: ${did}.` : ''} Look at how things are, and do not do anything twice.]`;
+    const carry = `[Bob had begun this with the mouse and made room for the user.${did ? ` Done so far: ${did}.` : ''} Look at how things are, and do not do anything twice.]${talked ? `\n[Said earlier, for context]\n${talked}` : ''}`;
     const job = start({ kind: 'pc', title: current.title, text }, { carry, group: own?.group || 0 });
     if (own) for (const j of jobs.waitingFor(own)) j.after = j.after.map((x) => (x === own ? job : x));
     changed();

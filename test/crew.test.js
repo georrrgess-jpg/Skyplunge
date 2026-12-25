@@ -205,6 +205,7 @@ test('pause, tell, resume and drop, by voice and on the page', async (t) => {
 test('“let me use my computer”: the job with the mouse goes on behind their windows', async (t) => {
   const r = await bob(t);
   r.answers.push({ re: /desk hand/, replies: ['use Orders', 'click 4', 'done The form is saved.'] });
+  r.agent.history.push({ role: 'user', text: 'The second customer is Grace' }, { role: 'assistant', text: 'Noted.' });
   r.script.push({ text: 'click 5 5 Name\n' }, { text: 'scroll 5 5 3\n', ms: 3000 });
   r.say('fill in the order form and save it');
   await until(() => r.requests.length === 2);
@@ -213,6 +214,7 @@ test('“let me use my computer”: the job with the mouse goes on behind their 
   assert.equal(r.crew.past[0].state, 'done');
   assert.equal(r.crew.past[0].line, 'The form is saved.');
   assert.match(JSON.stringify(r.asides[0].input), /made room for the user/);
+  assert.match(JSON.stringify(r.asides[0].input), /User: The second customer is Grace/);
   assert.ok(!r.agent.running);
   assert.deepEqual(r.desk.log, ['press 2 Save']);
 });

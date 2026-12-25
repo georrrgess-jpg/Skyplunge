@@ -41,6 +41,18 @@ $go.Add_Click({ [IO.File]::WriteAllText((Join-Path $env:CREW_DIR '${name}.txt'),
 ${rude ? `  $n = New-Object Windows.Forms.Form; $n.Text = 'Thank you'; $n.StartPosition = 'Manual'; $n.Left = 420; $n.Top = 380; $n.Width = 300; $n.Height = 160; $n.TopMost = $false; $n.Show(); $n.Activate(); $n.BringToFront()` : ''} })
 [Windows.Forms.Application]::Run($f)`;
 
+/** Whether there is a picture on the stage that is no single colour, and Bob on it. */
+const LIVE = `(() => {
+  const img = document.querySelector('.cw-shot'), him = document.querySelector('.cw-him');
+  if (!img || img.hidden || img.naturalWidth < 200 || !him?.style.translate) return false;
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = 40;
+  x.drawImage(img, 0, 0, 40, 40);
+  const d = x.getImageData(0, 0, 40, 40).data, light = [];
+  for (let i = 0; i < d.length; i += 4) light.push(d[i] + d[i + 1] + d[i + 2]);
+  return Math.max(...light) - Math.min(...light) > 150;
+})()`;
+
 module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, settings, windows, home }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
@@ -170,6 +182,8 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     await sleep(2600);
     await photo('at-work');
     await shot('screen');
+    check('the Workshop shows the window that he is in, live, with Bob at his place in it', await until(() => home.window().webContents.executeJavaScript(LIVE), 9000), await home.window().webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.cw-card')].map((c) => c.className)) + ' ' + document.querySelector('.cw-him')?.style.translate + ' ' + document.querySelector('.cw-shot')?.naturalWidth`));
+    await photo('live');
     const all = await until(() => parts.crew.past.length >= 4 && !parts.crew.view().jobs.length, 60000), took = Date.now() - began;
     clearInterval(count);
     await sleep(2800); // whatever still wants to come to the front
