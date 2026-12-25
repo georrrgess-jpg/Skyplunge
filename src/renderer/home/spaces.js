@@ -20,7 +20,7 @@ const SAMPLE = {
 
 export async function mount(el, { call, on, ui }) {
   const { h, icon, row, button, empty, toast } = ui, sign = (name) => icon(...ICONS[name]);
-  let v = await call('list'), opened = '', naming = '', gone = null;
+  let v = await call('list'), opened = '', naming = '';
   const attempt = async (name, data) => {
     try {
       return (await call(name, data)) ?? true;
@@ -44,7 +44,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- one of them --------------------------------------------------------------------------------
   function title(s) {
-    if (naming !== s.id) return h('h3', {}, s.name);
+    if (naming !== s.id) return h('h2', {}, s.name);
     const box = h('input', { class: 'input', type: 'text', maxlength: '40', 'aria-label': 'New name' });
     box.value = s.name;
     const done = async (yes) => {
@@ -80,28 +80,21 @@ export async function mount(el, { call, on, ui }) {
       if (done) toast(done.text);
     });
     update.title = 'Take what is open now instead';
+    const inside = h('button', { class: 'btn quiet', 'aria-expanded': String(open), onclick: () => ((opened = open ? '' : s.id), draw()) }, open ? 'Done' : 'Edit');
+    const bin = h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': `Delete ${s.name}`, onclick: async () => (await attempt('remove', s.id)) && toast(`${s.name} is deleted.`, ['Undo', () => attempt('restore', s.id)]) }, sign('bin'));
     return h('article', { class: 'setup', id: `setup-${s.id}` },
       h('button', { class: 'su-stage', title: `Open ${s.name}`, 'aria-label': `Open ${s.name}`, onclick: () => attempt('open', s.id) }, miniature(s)),
       h('div', { class: 'su-about' }, title(s), h('p', {}, sub), h('div', { class: 'su-chips' }, ...chips),
-        h('div', { class: 'acts' }, button('Open', () => attempt('open', s.id), 'main'), update, button('Rename', () => ((naming = s.id), draw()), 'quiet'),
-          h('button', { class: 'btn quiet', 'aria-expanded': String(open), onclick: () => ((opened = open ? '' : s.id), draw()) }, open ? 'Done' : 'Edit'),
-          h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': `Delete ${s.name}`, onclick: async () => (await attempt('remove', s.id)) && offer(s) }, sign('bin')))),
+        ui.acts({ away: bin, quiet: [button('Rename', () => ((naming = s.id), draw()), 'quiet'), inside], other: [update, button('Open', () => attempt('open', s.id))] })),
       open && details(s));
-  }
-  function offer(s) {
-    gone = s;
-    draw();
-    clearTimeout(offer.timer);
-    offer.timer = setTimeout(() => ((gone = null), draw()), 12000);
   }
 
   const list = h('div', { class: 'setups' });
   function draw() {
     if (naming && list.querySelector('h3 + *, .su-about > .input') && document.activeElement?.matches('.su-about > .input')) return; // they are typing its new name
     about.textContent = v.open ? `${things(v.open, 'window')}, with ${v.open === 1 ? 'its place' : 'their places'}, files and pages` : 'Nothing is open just now';
-    const undo = gone && h('div', { class: 'card' }, row({ title: `${gone.name} is deleted`, acts: [button('Undo', async () => { const { id } = gone; gone = null; await attempt('restore', id); draw(); })] }));
-    const none = !v.setups.length && !gone && h('div', { class: 'card first' }, h('div', { class: 'su-stage' }, miniature(SAMPLE, { wide: 420, high: 150 })), empty('One word, and everything is where it was', 'Open what you need for school, work or a hobby and arrange it. Then say “save this as my school setup”. From then on “open my school setup” brings it all back.'));
-    list.replaceChildren(...[undo, none, ...v.setups.map(card)].filter(Boolean));
+    const none = !v.setups.length && h('div', { class: 'card first' }, h('div', { class: 'su-stage' }, miniature(SAMPLE, { wide: 420, high: 150 })), empty('One word, and everything is where it was', 'Open what you need for school, work or a hobby and arrange it. Then say “save this as my school setup”. From then on “open my school setup” brings it all back.'));
+    list.replaceChildren(...[none, ...v.setups.map(card)].filter(Boolean));
   }
   const tips = h('section', { class: 'group' }, h('h2', {}, 'What you can say'), h('div', { class: 'card' },
     row({ mark: sign('sound'), title: '“Set up for work”', sub: 'Opens it. What is open already is only moved. “Undo that” puts the windows back.' }),
@@ -114,7 +107,7 @@ export async function mount(el, { call, on, ui }) {
   const show = (id) => {
     const at = el.querySelector(`#setup-${CSS.escape(id)}`);
     if (!at) return;
-    at.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    at.scrollIntoView({ block: 'center', behavior: ui.calm() ? 'auto' : 'smooth' });
     at.classList.add('lit');
     setTimeout(() => at.classList.remove('lit'), 1600);
   };
@@ -123,5 +116,4 @@ export async function mount(el, { call, on, ui }) {
     draw();
     if (d?.show) show(d.show);
   });
-  return () => clearTimeout(offer.timer);
 }

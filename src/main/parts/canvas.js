@@ -58,6 +58,7 @@ module.exports = (ctx) => {
     return loaded;
   }
   let quitting = false;
+  ctx.reach?.add({ name: 'the board', level: 1, win: () => win, shown: () => !!item?.shown, away: () => close() });
   ctx.onQuit?.(() => {
     quitting = true;
     clearInterval(watch);

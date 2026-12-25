@@ -14,10 +14,20 @@ export function snapWidth(want, room) {
  * The part of the window that takes the mouse. Once the pointer is on it, it reaches up to the edge of the screen,
  * and it never gets smaller for coming near: a bar that lets go of the pointer it opened for would flicker for ever.
  */
-export function barRect({ state, hovering, w, h, room }) {
+export function barRect({ state, hovering, w, h, room, bar = 48 }) {
   const top = state === 'off' || hovering ? 0 : 6;
-  return { x: (room - w) / 2 - 6, y: top, width: w + 12, height: (state === 'off' && !hovering ? 22 : 66 + h) - top };
+  return { x: (room - w) / 2 - 6, y: top, width: w + 12, height: (state === 'off' && !hovering ? 22 : 18 + bar + h) - top };
 }
+
+const OPEN = [480, 560], STEP = 40;
+/**
+ * How wide the bar is. Closed, it goes in steps, so that it does not twitch with every word; open, it has one of two widths.
+ * @param want the room its words need  @param open 'near' for little to show, 'wide' for work, a question or a long answer, '' when closed
+ * @param text how large words are, 1 to 2
+ */
+export const barWidth = (want, open, text = 1) => (open ? OPEN[open === 'wide' ? 1 : 0] * text : Math.min(OPEN[1] * text, Math.ceil(want / STEP) * STEP));
+/** How high the bar itself is: a small line and a large one have to fit. */
+export const barHeight = (text = 1) => Math.max(48, 2 * Math.ceil((12 * 1.25 + 15 * 1.33) * text * 0.5 + 5));
 
 /** What a click on his face does */
 export const faceLabel = (state) => (state === 'off' ? 'Wake Bob' : 'Bob');
@@ -73,6 +83,8 @@ const MONEY = /\b(?:buy|purchase|pay|order|check ?out|book|reserve|subscribe|don
 const OUT = /\b(?:send|post|publish|tweet|reply|forward|share|submit|invite|accept|decline)\b/i;
 const VERB = /^(?:permanently |now )?(send|post|publish|reply|forward|share|submit|invite|delete|remove|erase|empty|buy|order|pay|book|run|uninstall|save|move|rename|replace)\b/i;
 
+const MANY = /\b(\d[\d.,]*) ((?:files?|folders?|e-?mails?|messages?|items?|photos?|pictures?|rows?|tasks?|events?|programs?|apps?|tabs?|notes?))\b/i;
+
 /**
  * What a question is about, so that nobody says yes to it by habit.
  * @param given 'lost', 'money', 'out' or 'plain', when whoever asks knows better
@@ -88,9 +100,9 @@ export function riskOf(question, given = '') {
     out: 'Other people will see this',
     plain: /^run\b/i.test(question) ? 'This runs a command on your PC' : 'I need your okay',
   }[kind];
-  if (/keep going\?$/i.test(question)) return { kind: 'money', text: 'You’ve reached your limit', yes: 'Yes, keep going' };
-  const verb = VERB.exec(question)?.[1].toLowerCase();
-  return { kind, text, yes: verb ? `Yes, ${verb}${['run'].includes(verb) ? ' it' : ''}` : 'Yes, do it' };
+  if (/keep going\?$/i.test(question)) return { kind: 'money', text: 'You’ve reached your limit', yes: 'Keep going' };
+  const verb = VERB.exec(question)?.[1].toLowerCase(), what = kind === 'lost' && MANY.exec(bare); // what is lost for good is counted on the button
+  return { kind, text, yes: verb ? `${verb[0].toUpperCase()}${verb.slice(1)}${verb === 'run' ? ' it' : what ? ` ${what[1]} ${what[2]}` : ''}` : 'Yes, do it' };
 }
 
 const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -154,6 +166,14 @@ export function splitQuestion(question) {
   return { ask, about: about.join('\n') };
 }
 
+/** What stands under the question, each with a word for what it is: [{ name, text }] @param about from splitQuestion */
+export const factsOf = (about) => about.split('\n').filter(Boolean).reduce((all, text) => {
+  const name = /^https?:/i.test(text) ? 'Address' : /^(?:[a-z]:|\\\\|~|\/)/i.test(text) ? (/\.\w{1,5}$/.test(text) ? 'File' : 'Folder') : 'Text', last = all.at(-1);
+  if (name === 'Text' && last?.name === 'Text') last.text += `\n${text}`; // one text of several lines
+  else all.push({ name, text });
+  return all;
+}, []);
+
 /** The line over his list of jobs: "4 under way, 1 done" */
 export function jobsText(jobs) {
   const n = (...states) => jobs.filter((j) => states.includes(j.state)).length;
@@ -168,5 +188,5 @@ export function wordsOf(text, card) {
   return text;
 }
 
-/** How long an answer stays when nobody is reading it. */
-export const lingerFor = (words, { more = false, bad = false } = {}) => Math.max(more ? 9000 : 4200, Math.min(24000, words.length * 95)) + (bad ? 6000 : 0);
+/** How long an answer stays when nobody is reading it: as long as it takes to read, whatever its length. */
+export const lingerFor = (words, { more = false, bad = false } = {}) => Math.max(more ? 9000 : 4200, words.length * 95) + (bad ? 6000 : 0);

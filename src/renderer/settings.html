@@ -13,38 +13,13 @@
       <p>How I look, sound and work, and what I may spend. A change counts at once.</p>
     </header>
     <div class="tools">
-      <input class="input" id="find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
+      <input class="input" id="find" type="search" placeholder="Find a setting" aria-label="Find a setting" aria-describedby="found" autocomplete="off" spellcheck="false">
       <div id="jump" role="navigation" aria-label="Settings"></div>
-      <p class="note" id="none" hidden>No setting by that name. <button type="button" class="link" id="findAll">Look everywhere</button></p>
+      <p class="note" id="found" role="status"></p>
+      <p class="note" id="none" hidden>No setting by that name. <button type="button" class="link" id="findAll">Search everywhere</button></p>
     </div>
 
-    <section id="s-key" data-first="1">
-      <h2>OpenAI key</h2>
-      <p class="lead">I think with OpenAI, on your own key. You pay them for what you use, and I show the cost as I go.</p>
-      <form class="card" id="keyForm" data-find="api password account connect">
-        <div class="field">
-          <input class="input" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI API key">
-          <button class="btn main" id="saveKey">Save key</button>
-        </div>
-        <p class="note" id="keyNote" role="status"><span id="keySaid">Encrypted on this PC and sent only to OpenAI.</span> <button type="button" class="link" id="whatGoes">What goes there, and when</button><button type="button" class="link" id="getKey">Get a key</button><button type="button" class="link" id="addCredit" hidden>Add credit</button><button type="button" class="link" id="dropKey" hidden>Remove my key</button></p>
-      </form>
-    </section>
-
-    <section id="s-wake" data-first="2" hidden>
-      <h2>“Hey Bob”</h2>
-      <p class="lead">Call me from across the room, with your hands full.</p>
-      <div class="card">
-        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>“Hey Bob, open Chrome” in one breath. “Okay Bob”, “Hi Bob” and “Wake up, Bob” work too. Until then the sound stays on this PC.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
-        <div class="line" data-find="wake word sensitivity easily strict threshold"><span>How easily I wake<small id="wakeEaseHelp"></small></span>
-          <div class="seg" id="wakeEase" role="radiogroup" aria-label="How easily I wake"><button data-v="strict">Strictly</button><button data-v="balanced">Balanced</button><button data-v="easy">Easily</button></div></div>
-        <div class="stack" data-find="wake word test try hear name microphone" id="wakeTry"><span>Do I hear you?</span></div>
-        <label class="line" data-find="wake word bare name without hey"><span>“Bob, …” without a “hey”<small>“Bob, open Chrome” is enough then. I take more for my name that way, and look at the words before I act on them.</small></span><input type="checkbox" class="switch" id="wakeBare"></label>
-        <label class="line" data-find="wake word sound chime"><span>A quiet sound when I wake<small>So that you know without looking.</small></span><input type="checkbox" class="switch" id="wakeSound"></label>
-        <p class="note aside" id="wakeNote">If something only sounded like my name, the few words with it go to OpenAI before I notice. The microphone is off while I’m muted or the screen is locked.</p>
-      </div>
-    </section>
-
-    <section id="s-look" data-first="3">
+    <section id="s-look">
       <h2>Look</h2>
       <p class="lead">My colours, light or dark, and how what I write on your screen looks.</p>
       <div class="card">
@@ -60,6 +35,12 @@
       </div>
     </section>
 
+    <section id="s-easier">
+      <h2>Accessibility</h2>
+      <p class="lead">Easier to see, hear, speak to and handle. You can say it, too: “bigger text”, “captions on”.</p>
+      <!-- the rest comes from settings-easier.js -->
+    </section>
+
     <section id="s-voice">
       <h2>Voice</h2>
       <p class="lead">How I hear you, how I answer, and when I stop listening.</p>
@@ -68,14 +49,28 @@
         <div class="line" data-find="voice off mute silent quiet speak aloud text"><span>How I answer<small id="voiceHelp"></small></span>
           <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Text</button></div></div>
         <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Otherwise I say the first sentences and show the rest, which costs less. Say “go on” and I read on.</small></span><input type="checkbox" class="switch" id="readAll"></label>
-        <div class="line" data-find="listen words transcribe cost cheap money microphone"><span>How I write down what you say<small id="listeningHelp"></small></span>
-          <div class="seg" id="listening" role="radiogroup" aria-label="How I write down what you say"><button data-v="thrifty">Thrifty</button><button data-v="live">Live words</button></div></div>
-        <label class="line" data-find="doze sleep television background call listen cost money privacy"><span>Doze off when nobody needs me<small>After that long, or once it’s only the TV or a call, I just listen for “Hey Bob”. That is free and stays on this PC.</small></span>
+        <div class="line" data-find="listen words transcribe cost cheap money microphone"><span>How I take down your words<small id="listeningHelp"></small></span>
+          <div class="seg" id="listening" role="radiogroup" aria-label="How I take down your words"><button data-v="thrifty">Thrifty</button><button data-v="live">Live words</button></div></div>
+        <label class="line" data-find="doze sleep television background call listen cost money privacy"><span>Stop listening when nobody talks to me<small>After that long, or once it’s only the TV or a call, I just wait for “Hey Bob”. That is free and stays on this PC.</small></span>
           <select class="input" id="doze"><option value="2">After 2 minutes</option><option value="5">After 5 minutes</option><option value="10">After 10 minutes</option><option value="30">After 30 minutes</option><option value="0">Never</option></select></label>
         <div class="line" data-find="talk phone live interrupt conversation"><span>Conversation<small id="conversationHelp"></small></span>
           <div class="seg" id="conversation" role="radiogroup" aria-label="Conversation"><button data-v="quick">Quick</button><button data-v="natural">Natural</button></div></div>
-        <label class="line" id="talkLine" data-find="limit money cost minutes"><span>At most per day for that<small id="talkHelp"></small></span>
+        <label class="line" id="talkLine" data-find="limit money cost minutes"><span>Most to spend on that in a day<small id="talkHelp"></small></span>
           <span class="money">$<input class="input" id="talkLimit" type="number" min="0.25" max="50" step="0.25"></span></label>
+      </div>
+    </section>
+
+    <section id="s-wake" hidden>
+      <h2>“Hey Bob”</h2>
+      <p class="lead">Call me from across the room, with your hands full.</p>
+      <div class="card">
+        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>“Hey Bob, open Chrome” in one breath. “Okay Bob”, “Hi Bob” and “Wake up, Bob” work too. Until then the sound stays on this PC.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
+        <div class="line" data-find="wake word sensitivity easily strict threshold"><span>How easily I wake<small id="wakeEaseHelp"></small></span>
+          <div class="seg" id="wakeEase" role="radiogroup" aria-label="How easily I wake"><button data-v="strict">Strictly</button><button data-v="balanced">Balanced</button><button data-v="easy">Easily</button></div></div>
+        <div class="stack" data-find="wake word test try hear name microphone" id="wakeTry"><span>Do I hear you?</span></div>
+        <label class="line" data-find="wake word bare name without hey"><span>Wake at my bare name<small>“Bob, open Chrome” is enough then, without the “hey”. Other words wake me more often that way.</small></span><input type="checkbox" class="switch" id="wakeBare"></label>
+        <label class="line" data-find="wake word sound chime"><span>A quiet sound when I wake<small>So that you know without looking.</small></span><input type="checkbox" class="switch" id="wakeSound"></label>
+        <p class="note aside" id="wakeNote">If something only sounded like my name, the few words with it go to OpenAI before I notice. The microphone is off while I’m muted or the screen is locked.</p>
       </div>
     </section>
 
@@ -87,9 +82,9 @@
           <div class="seg" id="approval" role="radiogroup" aria-label="Ask before acting"><button data-v="risky">Risky steps</button><button data-v="always">Every step</button><button data-v="never">Never</button></div></div>
         <div class="line" data-find="check verify second look mistakes"><span>Check my own work<small id="checkHelp"></small></span>
           <div class="seg" id="check" role="radiogroup" aria-label="Check my own work"><button data-v="long">Long jobs</button><button data-v="always">Every job</button><button data-v="off">Never</button></div></div>
-        <label class="line" data-find="learn mistakes corrections lessons"><span>Learn from your corrections<small>When you put me right, I remember it. See it all under What I’ve learned.</small></span><input class="switch" id="learning" type="checkbox" role="switch"></label>
+        <label class="line" data-find="learn mistakes corrections lessons"><span>Learn from your corrections<small>When you put me right, I remember it. You can read it all on the Memory page.</small></span><input class="switch" id="learning" type="checkbox" role="switch"></label>
         <label class="line" data-find="monitor second screen share mouse menus"><span>Share the PC on two monitors<small>You can go on with your own windows on one monitor while I work on the other.</small></span><input class="switch" id="share" type="checkbox" role="switch"></label>
-        <label class="line" data-find="background mouse multitask workshop one monitor"><span>Make room for you<small>When you take the mouse, I finish the job behind your windows instead of waiting.</small></span><input class="switch" id="goOn" type="checkbox" role="switch"></label>
+        <label class="line" data-find="background mouse multitask workshop one monitor"><span>Go on when you take the mouse<small>I finish the job behind your windows instead of waiting for you.</small></span><input class="switch" id="goOn" type="checkbox" role="switch"></label>
         <div class="line" data-find="pointer cursor"><span>Mouse speed<small>How quickly you see me go from one place to the next.</small></span>
           <div class="seg" id="mouse" role="radiogroup" aria-label="Mouse speed"><button data-v="slow">Slow</button><button data-v="balanced">Balanced</button><button data-v="fast">Fast</button><button data-v="instant">Instant</button></div></div>
         <label class="line" data-find="chrome edge firefox links search internet web"><span>Open links and searches in<small>Pages I open for you turn up in this browser.</small></span><select class="input" id="browser"></select></label>
@@ -116,9 +111,9 @@
       <div class="card">
         <div class="line" data-find="speed cheap money"><span>Pace<small id="paceHelp"></small></span>
           <div class="seg" id="pace" role="radiogroup" aria-label="Pace"><button data-v="smart">Smart</button><button data-v="fast">Fast</button><button data-v="careful">Careful</button><button data-v="saver">Saver</button></div></div>
-        <label class="line" data-find="easy cheap save money day limit saver"><span>Go easy after<small id="easyHelp"></small></span>
+        <label class="line" data-find="easy cheap save money day limit saver"><span>Work the cheapest way after<small id="easyHelp"></small></span>
           <span class="money">$<input class="input" id="easyAfter" type="number" min="0" max="50" step="0.25"></span></label>
-        <label class="line" data-find="budget limit money price tasks"><span>Check in after spending<small>Per session. I ask before going over. Your tasks may use as much in a day.</small></span>
+        <label class="line" data-find="budget limit money price tasks"><span>Ask before I spend more than<small>Counted each time I wake. Your tasks may use as much in a day.</small></span>
           <span class="money">$<input class="input" id="budget" type="number" min="0.1" max="100" step="0.25"></span></label>
       </div>
     </section>
@@ -139,14 +134,33 @@
 
     <section id="s-start">
       <h2>Start and updates</h2>
-      <p class="lead">The keys that call me, and whether I am the newest there is.</p>
+      <p class="lead">Whether I am there from the start, and whether I am the newest there is.</p>
       <div class="card">
-        <div class="line" data-find="keyboard hotkey keys wake"><span>Wake shortcut<small>Calls me from anywhere. Click it, then press the keys you want.</small></span><button class="btn" id="shortcut"></button></div>
         <label class="line" data-find="login boot launch autostart"><span>Start with Windows<small>I wait quietly by the clock until you call me.</small></span><input type="checkbox" class="switch" id="launchAtLogin"></label>
-        <div class="line" id="version" data-find="version update upgrade newest release new"><span><b id="versionSaid">Bob</b><small id="versionHelp"></small></span><span class="pair"><button class="btn quiet" id="whatsNew">What’s new</button><button class="btn" id="versionAct">Look now</button></span></div>
-        <label class="line" data-find="update automatic check github daily"><span>Look for a newer version once a day<small>I ask GitHub which one is the newest, and send nothing about you. Nothing is installed without your word.</small></span><input type="checkbox" class="switch" id="updates"></label>
-        <p class="note aside" data-find="keyboard keys shortcuts window">In this window: <span class="combo"><kbd>Ctrl</kbd> <kbd>K</kbd></span> finds anything, <span class="combo"><kbd>Ctrl</kbd> <kbd>,</kbd></span> opens the settings, <span class="combo"><kbd>Ctrl</kbd> <kbd>1</kbd></span> to <kbd>9</kbd> the pages, <span class="combo"><kbd>Alt</kbd> <kbd>←</kbd></span> goes back.</p>
+        <div class="line" id="version" data-find="version update upgrade newest release new"><span><b id="versionSaid">Bob</b><small id="versionHelp"></small></span><span class="pair"><button class="btn quiet" id="whatsNew">What’s new</button><button class="btn" id="versionAct">Check for updates</button></span></div>
+        <label class="line" data-find="update automatic check github daily"><span>Check for updates once a day<small>I ask GitHub which one is the newest, and send nothing about you. Nothing is installed without your word.</small></span><input type="checkbox" class="switch" id="updates"></label>
       </div>
+    </section>
+
+    <section id="s-keys" data-find="keyboard hotkey">
+      <h2>Shortcuts</h2>
+      <p class="lead">All keys at a glance. The one that wakes me can be any that you like.</p>
+      <div class="card">
+        <div class="line" data-find="keyboard hotkey keys wake change"><span>Wake me, or let me rest<small id="shortcutHelp">Works in every program. Press the button, then the new keys.</small></span><button class="btn" id="shortcut"></button></div>
+        <div class="stack" id="allKeys" data-find="keyboard keys shortcuts window list"><span>All the others<small>These stay as they are. Press <kbd>?</kbd> on any page to see them.</small></span></div>
+      </div>
+    </section>
+
+    <section id="s-key">
+      <h2>OpenAI key</h2>
+      <p class="lead">I think with OpenAI, on your own key. You pay them for what you use, and I show the cost as I go.</p>
+      <form class="card" id="keyForm" data-find="api password account connect">
+        <div class="field">
+          <input class="input" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI API key">
+          <button class="btn main" id="saveKey">Save key</button>
+        </div>
+        <p class="note" id="keyNote" role="status"><span id="keySaid">Encrypted on this PC and sent only to OpenAI.</span> <button type="button" class="link" id="whatGoes">What goes there, and when</button><button type="button" class="link" id="getKey">Get a key</button><button type="button" class="link" id="addCredit" hidden>Add credit</button><button type="button" class="link" id="dropKey" hidden>Remove my key</button></p>
+      </form>
     </section>
   </main>
 </body>

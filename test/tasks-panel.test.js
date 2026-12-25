@@ -47,6 +47,29 @@ test('it is never lost off the screen', () => {
   }
 });
 
+test('with words twice as large it is larger too, still beside the bar where there is room, and never off the screen', () => {
+  const wide = screenOf(4, 0, 0, 3840, 2160), p = placeFor(null, [wide], wide, 0.5, 2);
+  assert.deepEqual([p.x, p.y], [1920 + 2 * 270 + 16, 10]);
+  for (const s of [big, small]) {
+    const q = placeFor(null, [s], s, 0.5, 2), w = Math.min(2 * WIDTH, Math.max(WIDTH, s.workArea.width - 48));
+    assert.ok(q.x >= 0 && q.x + w <= s.bounds.width && q.y >= 90, JSON.stringify([q.x, q.y, w]));
+  }
+});
+
+test('it stays as long as they have chosen, and until it is closed when they close it themselves', (t) => {
+  for (const [stay, shown] of [[1, false], [2, true], [0, true]]) {
+    const { panel } = stand(), from = Date.now();
+    t.after(() => panel.close());
+    panel.ctx.stays = (ms) => ms * (stay || Infinity);
+    panel.show(['a'], { stay: 7000 });
+    t.mock.method(Date, 'now', () => from + 7500);
+    panel.look();
+    assert.equal(panel.shown, shown, `stay ${stay}`);
+    t.mock.restoreAll();
+    if (!stay) assert.equal(panel.until, Infinity);
+  }
+});
+
 function stand() {
   const calls = [];
   const pointer = { x: 5, y: 900 };

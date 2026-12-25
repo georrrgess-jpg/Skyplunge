@@ -1,95 +1,129 @@
-/* What the bar says and asks: the line over an answer, its tools, news that came meanwhile, the list of jobs and the question.
-   Load after island.css. */
-:root[data-look='light'] .stop { color: #9c1a2d; }
-.near .status { cursor: grab; }
-#island.drawn, #island.drawn * { cursor: grabbing; }
-.over { font-variant-numeric: normal; color: color-mix(in srgb, var(--dust) 62%, var(--cream)); }
-.over b { font-variant-numeric: tabular-nums; }
-.over b.ok { color: var(--mint); }
-.line.swap { animation-duration: 0.18s; }
+/* What the bar says and asks: what can be done with an answer, news that came meanwhile, the list of jobs, the question and
+   the text box. Load after island.css. Colour says how something stands and nothing else: amber works, green is done, red failed. */
 
-/* What the small signs beside an answer do: the one before, copy, keep, close */
-.acts { align-items: center; }
+/* ------------------------------------------------------------- an answer --- */
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acts button { max-width: 100%; min-height: var(--hit); padding: 4px 14px; border-radius: var(--r-2); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); transition: background var(--d-quick), color var(--d-quick), scale var(--d-press); }
+.acts button:hover { background: var(--fill-3); }
+.acts button:active { scale: 0.97; }
+.acts button.main { background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light); }
+.acts button.main:hover { filter: brightness(0.93); }
+/* What the small signs beside it do: the one before, copy, keep, close */
 .acts .signs { display: flex; gap: 2px; margin-left: auto; }
-.acts .signs .icon-btn { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--dust); }
+.acts .signs .icon-btn { width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--dust); }
 .acts .signs .icon-btn:hover { background: var(--fill-2); color: var(--cream); }
 .acts .signs .said, .acts .signs .said:hover { color: var(--mint); }
-.acts button:not(.icon-btn):not(.main) { background: var(--fill-2); }
-.acts button:not(.icon-btn):not(.main):hover { background: var(--fill-3); }
 
 /* A step that is too long for the bar, in full */
-.whole { padding: 10px 14px; border-radius: 16px; background: var(--tile); box-shadow: var(--tile-light); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; max-height: 104px; overflow-y: auto; }
-.whole:not([hidden]) ~ .jobs { margin-top: 10px; }
+.whole { padding: 10px 14px; font-size: var(--t-3); line-height: 1.4; overflow-wrap: anywhere; max-height: calc(104px * var(--text)); overflow-y: auto; }
 
 /* News: a line each, under what is being read */
 .notes { list-style: none; padding: 0; display: grid; gap: 6px; }
-.drawer-in > :not([hidden]) ~ .notes { margin-top: 12px; }
-.notes li { display: grid; grid-template-columns: 18px 1fr auto 28px; align-items: center; column-gap: 10px; min-height: 40px; padding: 6px 6px 6px 12px; border-radius: 14px; background: var(--tile); box-shadow: var(--tile-light); font-size: 13px; line-height: 18px; animation: rise 0.24s var(--glide); }
-.notes li > svg { width: 18px; height: 18px; fill: none; stroke: var(--tint); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.notes span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
-.notes .icon-btn { grid-column: 4; width: 28px; height: 28px; border-radius: 50%; }
-.notes .icon-btn svg { width: 16px; height: 16px; }
-
-.link { height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12px; font-weight: 600; color: var(--tint); white-space: nowrap; transition: background 0.12s; }
-.foot .link { margin-left: -10px; }
-.link:hover { background: var(--fill-2); }
+.notes li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 32px; align-items: center; column-gap: 10px; min-height: 44px; padding: 6px 6px 6px 12px; font-size: var(--t-2); line-height: 1.4; animation: rise var(--d-move) var(--out); }
+.notes li > svg, .last svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.notes span { overflow-wrap: anywhere; }
+.notes .icon-btn { grid-column: 4; border-radius: 50%; }
+.notes .icon-btn svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
 
 /* The last answer, to be had again */
-.last { display: grid; grid-template-columns: 18px 1fr; align-items: center; column-gap: 12px; width: 100%; padding: 8px 14px; border-radius: 16px; background: var(--tile); box-shadow: var(--tile-light); text-align: left; transition: background 0.12s; }
+.last { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; column-gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; text-align: left; transition: background var(--d-quick); }
 .last:hover { background: var(--fill-2); }
-.last svg { width: 18px; height: 18px; fill: none; stroke: var(--dust); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.last span { min-width: 0; }
-.last small { display: block; font-size: 12px; line-height: 16px; color: var(--dust); }
-.last b { display: block; font-size: 14px; font-weight: 550; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.last small { display: block; font-size: var(--t-1); line-height: 1.35; color: var(--dust); }
+.last b { display: block; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .last:not([hidden]) ~ .chips { margin-top: 10px; }
 
-/* The jobs: what it is, what he does for it, and how it stands. What goes on comes first. */
-/* With a long plan over it, the list gives way and scrolls: what is under it stays in sight. */
-.drawer-in > .jobs { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 132px; padding: 6px; }
-.jobs header { flex: none; display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 4px 0 10px; font-size: 12px; color: var(--dust); font-variant-numeric: tabular-nums; }
+/* --------------------------------------------------------------- the jobs --- */
+/* The kind of work is a small sign at the start, how it stands is said at the end. What goes on comes first.
+   With a long plan over it, the list gives way and scrolls: what is under it stays in sight. */
+.drawer-in > .jobs { flex: 0 100 auto; display: flex; flex-direction: column; min-height: calc(132px * var(--text)); padding: 6px; }
+.jobs header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 0 2px 0 10px; font-size: var(--t-1); color: var(--dust); font-variant-numeric: tabular-nums; }
 .jobs ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.jobs li { grid-template-columns: 22px minmax(0, 1fr) auto; min-height: 40px; padding: 7px 12px 7px 9px; row-gap: 0; }
-.jobs li + li { margin-top: 2px; }
-.jobs b { cursor: pointer; }
-.jobs small { grid-column: 2 / -1; max-width: none; line-height: 17px; white-space: normal; overflow-wrap: anywhere; }
-.jobs em { font-size: 12px; font-style: normal; font-weight: 500; color: var(--dust); white-space: nowrap; transition: opacity 0.12s; }
-.jobs .running em { color: var(--tint); font-weight: 600; }
-.jobs .running small { font-weight: 450; color: var(--dust); }
-.jobs .background em { color: color-mix(in srgb, var(--lane) 72%, var(--cream)); }
+.jobs li { position: relative; display: grid; grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 40px; padding: 7px 10px 7px 8px; border-radius: var(--r-1); transition: background var(--d-quick); }
+.jobs li:is(:hover, :focus-within) { background: var(--fill-2); }
+.jobs .kind { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); margin: 0 1px; fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.jobs .title { min-width: 0; padding: 0; text-align: left; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobs :is(.done, .failed, .waiting) .title { font-weight: var(--w); }
+.jobs small { grid-column: 2 / -1; font-size: var(--t-2); line-height: 1.35; color: var(--dust); overflow-wrap: anywhere; }
+.jobs small.bad { color: var(--coral); }
+.jobs em { display: flex; align-items: center; gap: 5px; font-size: var(--t-1); font-style: normal; font-weight: var(--w); color: var(--dust); white-space: nowrap; transition: opacity var(--d-quick); }
+.jobs em svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
+.jobs .running em { color: var(--tint); font-weight: var(--w-2); }
 .jobs .failed em { color: var(--coral); }
-.jobs li:has(.icon-btn):is(:hover, :focus-within) small { opacity: 1; }
+/* One line of his colour runs along below each that is at work */
+.jobs :is(.running, .background)::after { content: ''; position: absolute; left: calc(18px + 20px * var(--sign)); right: 10px; bottom: 1px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--bob), transparent) left / 34% 100% no-repeat; opacity: 0.75; mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); animation: along 1.9s ease-in-out infinite; }
+@keyframes along { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+:root[data-motion='less'] .jobs :is(.running, .background)::after { display: none; }
+.jobs .icon-btn { position: absolute; right: 4px; top: 4px; opacity: 0; }
+.jobs .icon-btn svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
+.jobs li:hover .icon-btn, .jobs .icon-btn:focus-visible { opacity: 1; }
 .jobs li:has(.icon-btn):is(:hover, :focus-within) em { opacity: 0; }
-.jobs li .icon-btn { top: 7px; }
-
-/* The others, while the bar is small: a light for each that is under way */
-.more { display: flex; align-items: center; justify-content: center; gap: 4px; width: auto; height: 26px; margin-left: 6px; padding: 0 10px; border-radius: 13px; background: var(--fill-2); font-variant-numeric: tabular-nums; }
-.more:hover { background: var(--fill-3); }
-.more i { width: 7px; height: 7px; border-radius: 50%; background: var(--lane); }
-.more b { margin-left: 1px; font-size: 12px; font-weight: 600; color: var(--cream); }
+/* With larger keys that one has a place of its own, always in sight, and the state keeps its words. */
+:root[data-roomy] .jobs li:has(.icon-btn) { grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto auto; }
+:root[data-roomy] .jobs .icon-btn { position: static; grid-area: 1 / 4; opacity: 1; margin: -6px -6px -6px 0; }
+:root[data-roomy] .jobs li:has(.icon-btn) em { opacity: 1 !important; }
 
 /* ----------------------------------------------------------- the question --- */
-.approval p { font-size: 17px; line-height: 24px; margin-bottom: 16px; }
+/* What could go wrong stands above it, the facts below, and the two answers together at the right: the harmless one first. */
+.approval { --stake: var(--dust); padding: 16px; }
+.approval[data-risk='lost'] { --stake: var(--coral); }
+.approval:is([data-risk='out'], [data-risk='money']) { --stake: var(--amber); }
+.risk { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--stake); }
+.risk svg { width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.approval p { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.01em; line-height: 1.33; margin: 0 0 16px; text-wrap: pretty; overflow-wrap: anywhere; max-height: min(calc(225px * var(--text)), calc(100vh - 256px)); overflow-y: auto; }
 .approval p:has(+ .about:not([hidden])) { margin-bottom: 10px; }
-.risk { background: color-mix(in srgb, var(--stake) 11%, transparent); }
-.approval[data-risk='lost'] .risk { background: color-mix(in srgb, var(--coral) 9%, transparent); }
-.approval:is([data-risk='out'], [data-risk='money']) .risk { background: color-mix(in srgb, var(--amber) 10%, transparent); }
-.approval:not([data-risk='plain']) .risk { color: color-mix(in srgb, var(--stake) 78%, var(--cream)); }
-/* What the question is about, in full: a path, or the words that go out */
-.about { margin: 0 0 16px; padding: 10px 14px; border-radius: 14px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; line-height: 20px; color: var(--cream); white-space: pre-line; overflow-wrap: anywhere; max-height: 104px; overflow-y: auto; user-select: text; }
-.approval[data-risk='lost'] .yes { background: linear-gradient(180deg, #cf2f45, #b9273c); }
-.mid { display: grid; justify-items: center; gap: 3px; min-width: 0; }
-.hint kbd { margin: 0; padding: 0 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--cream); }
-.row button:focus-visible { outline: 2px solid var(--tint); outline-offset: 3px; }
+/* What the question is about, in full: a path, an address, or the words that go out */
+.about { display: grid; gap: 6px; margin: 0 0 16px; font-size: var(--t-2); line-height: 1.45; max-height: calc(112px * var(--text)); overflow-y: auto; user-select: text; }
+.fact { display: grid; grid-template-columns: calc(58px * var(--text)) minmax(0, 1fr); gap: 12px; }
+.fact small { font-size: inherit; color: var(--dust); }
+.fact span { white-space: pre-line; overflow-wrap: anywhere; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 12px; border-radius: var(--r-2); font-weight: var(--w-2); font-size: var(--t-3); line-height: var(--lh-1); transition: background var(--d-quick), box-shadow var(--d-quick), scale var(--d-press); }
+.row svg { flex: none; width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.row button:active { scale: 0.97; }
+.row button:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.yes { background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light); }
+.yes:hover { filter: brightness(0.93); }
+.approval[data-risk='lost'] .yes { background: linear-gradient(180deg, #cf2f45, #b9273c); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.no { background: var(--fill-2); box-shadow: inset 0 0 0 1.5px var(--edge); }
+.no:hover { background: var(--fill-3); }
+.mid { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.hint { font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+/* With large words, one under the other: the yes, the no, and how to say it */
+:root[data-text='large'] .row { flex-direction: column-reverse; align-items: stretch; }
+:root[data-text='large'] .fact { grid-template-columns: 1fr; gap: 0; }
+.approval:not([hidden]) ~ .composer { margin: 12px 0 0; }
+.approval:has(~ .composer:not([hidden])) p { max-height: min(calc(225px * var(--text)), calc(100vh - 310px)); }
 
 /* ----------------------------------------------------------- the text box --- */
-.composer textarea { display: block; width: 100%; height: 48px; padding: 13px 54px 13px 18px; border: 0; border-radius: 16px; resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 15px; line-height: 22px; font-weight: 450; user-select: text; overflow-y: auto; transition: box-shadow 0.12s; }
-.composer textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bob) 78%, white), 0 0 0 4px color-mix(in srgb, var(--bob) 14%, transparent); }
+.composer { position: relative; }
+.composer textarea { display: block; width: 100%; min-height: 48px; padding: 13px 54px 13px 16px; border: 0; border-radius: var(--r-2); resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); line-height: 1.47; font-weight: var(--w); user-select: text; overflow-y: auto; transition: box-shadow var(--d-quick); }
+.composer textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--tint); }
 .composer textarea::placeholder { color: var(--dust); }
-.composer:has(textarea:placeholder-shown) #go { background: var(--fill-2); box-shadow: none; color: var(--dust); }
-#go { top: auto; bottom: 7px; }
-.palette [aria-selected='true'] small { color: var(--cream); }
+#go { position: absolute; right: 7px; bottom: 7px; width: 34px; height: 34px; padding: 0; border-radius: var(--r-1); background: var(--flow); color: var(--on-bob); display: grid; place-items: center; transition: scale var(--d-press), background var(--d-quick), color var(--d-quick); }
+#go svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+#go:active { scale: 0.92; }
+.composer:has(textarea:placeholder-shown) #go { background: var(--fill-2); color: var(--dust); }
 
-.tips { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.tips kbd { box-shadow: inset 0 0 0 1px var(--line); }
+/* What one can ask, to pick with the arrow keys */
+.palette { list-style: none; margin: 8px -4px 0; padding: 0; max-height: min(calc(296px * var(--text)), calc(100vh - 210px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 28px 0 4px; }
+.palette li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 36px; padding: 4px 12px; border-radius: var(--r-1); font-size: var(--t-3); line-height: 1.35; cursor: pointer; }
+.palette li:hover { background: var(--fill); }
+.palette li[aria-selected='true'] { background: var(--pick); }
+.palette li[data-group] { position: relative; margin-top: calc(12px + 16px * var(--text)); }
+.palette li[data-group]::before { content: attr(data-group); position: absolute; left: 12px; bottom: calc(100% + 4px); font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.35; color: var(--dust); }
+.palette svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.palette [aria-selected='true'] svg { stroke: var(--tint); }
+.palette span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette small { font-size: var(--t-1); color: var(--dust); opacity: 0; }
+.palette li:is(:hover, [aria-selected='true']) small { opacity: 1; }
+.palette .none { display: block; color: var(--dust); cursor: default; background: none; }
 
-@media (prefers-reduced-motion: reduce) { .notes li { animation: none; } }
+@media (forced-colors: active) {
+  .lane svg { stroke: currentColor !important; }
+  .plan .now i { background: none; }
+  .sign.now circle + circle { fill: CanvasText; }
+  .plan li:not(:last-child)::after { background: CanvasText; }
+  .glass, .plan, .jobs, .approval, .notes li, .last { border: 1px solid CanvasText; }
+  .slab { border: 0 !important; }
+  .spill { display: none; }
+}

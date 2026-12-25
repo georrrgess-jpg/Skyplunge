@@ -45,6 +45,7 @@ test('nothing else that is typed is an answer, wherever the keyboard was', async
     p.ask();
     p.wait(1500);
     p.keyboard();
+    if (!words.trim()) for (let i = 0; i < 40 && p.focus !== 'text'; i++) p.type(['Tab']); // it starts on “Don’t”, which a space presses as it does every button
     p.type(words);
     assert.deepEqual(p.answers, [], `“${words}”`);
     if (words.trim() === 'yes') continue; // with Enter that is one
@@ -137,6 +138,7 @@ test('the buttons can be reached with Tab and pressed, but letters always go int
     p.wait(1500);
     p.keyboard();
     for (let i = 0; i < 40 && p.focus !== id; i++) p.type(['Tab']);
+    p.wait(400); // it may begin there, and a key that comes with the opening of the box does not count
     p.type([key]);
     assert.deepEqual(p.answers, [{ id: 7, yes: id === 'yes' }]);
   }
@@ -184,7 +186,7 @@ test('a button that was used last does not catch the next key', async (t) => {
 test('while a question is open the bar says how to answer it from the keyboard', async (t) => {
   const p = await open(t);
   p.ask();
-  assert.equal(p.byId.hint.textContent, 'or just say yes or no');
+  assert.equal(p.byId.hint.textContent, 'or say yes or no');
   assert.ok(!p.byId.composer.shown);
   p.keyboard();
   assert.match(p.byId.hint.textContent, /type yes or no/);

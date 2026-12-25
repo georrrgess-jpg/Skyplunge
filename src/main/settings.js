@@ -4,8 +4,10 @@ const path = require('path');
 const { app, safeStorage } = require('electron');
 const { LUNA } = require('./thrift');
 const { read, writeSync, forget } = require('./safe-file');
+const { EASE } = require('./ease');
 
 const DEFAULTS = {
+  homeAt: {}, // how his window was left: { x, y, width, height, max }
   pace: 'smart', // smart | fast | careful | saver
   mouse: 'fast', // instant | fast | balanced | slow
   browser: '', // chrome | edge | brave | vivaldi | firefox, for every page Bob opens; empty for the one that Windows uses
@@ -23,7 +25,6 @@ const DEFAULTS = {
   voice: 'natural', // natural | windows | off
   misheard: {}, // words that he took for others, as they have told him: { crumb: 'Chrome' }, see parts/heard.js
   spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
-  voicePace: 'normal', // slowest | slow | normal | fast | fastest: how fast he speaks
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 1, // dollars a day for that
   readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown
@@ -31,6 +32,7 @@ const DEFAULTS = {
   barAt: 0.5, // where the bar stands along the top edge: 0 left, 1 right; see bar-place.js
   look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
   monitors: { main: null, names: [] }, // which one is theirs to work on, and what they call them; see desk/monitors.js
+  ...EASE, // text size, contrast, captions and all else that makes him easier to use, see ease.js
   inkSize: 21, // text that Bob writes on the screen, in pixels
   inkColour: '', // empty for Bob's own colour
   boardDark: false, // paper of the board for diagrams and pictures

@@ -58,8 +58,9 @@ async function everyone(t, options) {
   Object.assign(ctx, {
     speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
-    home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
+    home: { page: (n, handlers) => options?.pages?.set(n, handlers), tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => null },
   });
+  if (options?.pages) Object.assign(ctx.app, { getVersion: () => '3.8.0', getLocale: () => 'en-US', getLoginItemSettings: () => ({}), on() {} });
   ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
   if (options?.pc?.getVolume) b.uia.sound = async (mic) => (mic ? null : options.pc.getVolume()); // the way trouble.js asks
   const { mixer, hardware } = require('./pretend-pc')();
@@ -71,9 +72,11 @@ async function everyone(t, options) {
   add('around');
   add('bar');
   add('browsers');
+  add('captions');
   add('connections');
   add('crew');
   add('desk');
+  add('easier');
   add('dictation');
   add('explain');
   add('heard');
@@ -83,6 +86,7 @@ async function everyone(t, options) {
   add('live', { fetch: options?.fetch });
   add('live-typing');
   add('memory');
+  add('numbers');
   add('names');
   add('ocr');
   add('office');
@@ -91,19 +95,23 @@ async function everyone(t, options) {
   add('rules');
   add('sense');
   add('shelf');
+  add('signals');
   add('skills');
   add('spaces');
   add('speech');
   add('study');
+  add('tell');
   add('talk');
   add('text');
   add('toolkit');
   add('trouble');
   add('tutorials');
   add('undo');
-  add('updates');
+  add('updates', options?.pages && { fetch: async () => { throw new Error('no network here'); } });
   add('wake');
   add('web');
+  // With `pages` (a Map) the pages of his window are wanted too, see access.test.js.
+  if (options?.pages) add('start'), add('privacy');
   talk.use = use;
 
   // What he knows, has and has been taught.

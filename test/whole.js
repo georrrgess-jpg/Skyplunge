@@ -53,7 +53,7 @@ async function whole(t, options) {
       if (channel === 'canvas:easel') setImmediate(() => page('canvas:easeldone', { job: data.job, error: 'only pretending' }));
     },
     listen: (_, channel, fn) => heard.set(channel, fn),
-    home: { page() {}, tell() {}, open() {}, window: () => null, ask: async () => null },
+    home: { page: (n, handlers) => options?.pages?.set(n, handlers), tell() {}, open() {}, window: () => null, ask: async () => null },
     onSettings() {}, onQuit: (fn) => quit.push(fn),
   };
   const books = spending(ctx);

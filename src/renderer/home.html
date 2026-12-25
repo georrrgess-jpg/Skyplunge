@@ -11,9 +11,14 @@
 <link rel="stylesheet" href="home/crew.css">
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="settings-easier.css">
 <link rel="modulepreload" href="home.js">
 <link rel="modulepreload" href="home/kit.js">
 <link rel="modulepreload" href="themes.js">
+<link rel="modulepreload" href="ease.js">
+<link rel="modulepreload" href="motion.js">
+<link rel="modulepreload" href="live.js">
+<link rel="modulepreload" href="tooltips.js">
 <link rel="modulepreload" href="icons.js">
 <link rel="modulepreload" href="home/him.js">
 <link rel="modulepreload" href="bob.js">
@@ -21,13 +26,17 @@
 <link rel="modulepreload" href="bob-acts.js">
 <link rel="modulepreload" href="bob-things.js">
 <link rel="modulepreload" href="home/find.js">
+<link rel="modulepreload" href="home/trail.js">
+<link rel="modulepreload" href="home/keys.js">
 <link rel="modulepreload" href="palette.js">
 <link rel="modulepreload" href="home/start.js">
 <link rel="modulepreload" href="bar.js">
 </head>
 <body>
+  <button class="skip" id="skip">Go to the page</button>
   <div class="drag"></div>
   <aside id="side">
+    <button class="icon-btn" id="names" aria-expanded="false" aria-controls="nav" title="Show the names"></button>
     <button class="me" id="me">
       <canvas id="him"></canvas>
       <span><b>Bob</b><small id="rouse">Wake me</small></span>
@@ -35,13 +44,15 @@
     <button id="seek" title="Find a page or a setting, or tell me something (Ctrl+K)"></button>
     <nav id="nav" aria-label="Pages"></nav>
     <div id="pins" role="navigation" aria-label="Settings and more"></div>
-    <div id="live"><i class="lamp hollow"></i><div><b id="mood" role="status">Resting</b><small id="more"></small></div><div class="path" id="stages" hidden></div></div>
+    <div id="live"><i class="lamp hollow"></i><div><b id="mood">Resting</b><small id="more"></small></div><div class="path" id="stages" hidden></div></div>
   </aside>
+  <header id="strip" aria-label="Where you are"></header>
   <main id="page" tabindex="-1">
+    <i class="wash" aria-hidden="true"></i>
     <div id="view"></div>
     <div id="settings" data-area="settings" hidden></div>
   </main>
-  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="toast" class="toast" hidden></div>
   <script type="module" src="home.js"></script>
 </body>
 </html>

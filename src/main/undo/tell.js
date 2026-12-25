@@ -21,7 +21,8 @@ function groups(steps) {
   return [...out.values()];
 }
 
-const SETTINGS = { inkSize: 'the size of my writing', inkColour: 'the colour of my writing', town: 'your town for the weather', voice: 'my voice', launchAtLogin: 'whether I start with Windows' };
+const EASIER = { textSize: 'the size of my text', contrast: 'the contrast', motion: 'how much I move', glass: 'whether my windows are see-through', typeface: 'my letters', roomy: 'the size of my buttons', captions: 'the captions', captionSize: 'the size of the captions', captionPlace: 'where the captions stand', captionLook: 'the look of the captions', captionLines: 'the lines of captions', voiceSpeed: 'how fast I speak', voiceVolume: 'how loud I speak', patience: 'how long I wait for you', stay: 'how long my messages stay', flash: 'the light for sounds', signalSounds: 'the sounds for signals', describe: 'whether I describe the screen', readerSays: 'what your screen reader hears' };
+const SETTINGS = { ...EASIER, inkSize: 'the size of my writing', inkColour: 'the colour of my writing', town: 'your town for the weather', voice: 'my voice', launchAtLogin: 'whether I start with Windows' };
 
 /** How a switch of the PC is after it was used, or was before. */
 function switched(s, before = false) {

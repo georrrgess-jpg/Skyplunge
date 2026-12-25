@@ -137,7 +137,7 @@ export async function mount(el, { call, on, ui }) {
     });
     for (const end of ['pointerup', 'pointercancel']) picture.addEventListener(end, () => (from = null));
     able();
-    return h('div', { class: 'tut-ask' }, h('p', { class: 'note' }, 'Draw a box over what nobody is to see. It is painted over in the picture itself and cannot be brought back.'), button('Cancel', over, 'quiet'), all, one);
+    return h('div', { class: 'tut-ask' }, h('p', { class: 'note' }, 'Draw a box over what nobody is to see. It is painted over in the picture itself and cannot be brought back.'), ui.acts({ quiet: button('Cancel', over, 'quiet'), other: all, main: one }));
   }
 
   // --- one tutorial -----------------------------------------------------------------------------------
@@ -154,18 +154,19 @@ export async function mount(el, { call, on, ui }) {
     const making = state.making?.id === t.id && state.making, busy = !!state.making;
     const title = words('input', t.title, 'Title', 90, (v) => call('edit', { id: t.id, title: v })), intro = words('input', t.intro, 'What it is good for', 300, (v) => call('edit', { id: t.id, intro: v }));
     intro.placeholder = 'One sentence below the title, if you like';
-    const far = making && Math.round(making.part * 100);
+    const far = making && Math.round(making.part * 100), all = button('All tutorials', () => ((open = covering = ''), draw()), 'quiet');
+    all.prepend(icon(...ICONS.back));
     return [
-      h('div', { class: 'bar' }, button('All tutorials', () => ((open = covering = ''), draw()), 'quiet'), h('span', { class: 'tut-gap' }),
+      h('div', { class: 'bar' }, all, h('span', { class: 'tut-gap' }),
         button('Save as page', () => attempt(() => call('page', { id: t.id }), 'Saved. Everything is in that one file.')),
         Object.assign(button('Make the video', () => attempt(() => call('film', { id: t.id })), 'flow'), { disabled: busy })),
       group('',
-        making && h('div', { class: 'row', role: 'status' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, making.stage === 'voice' ? 'Reading it out' : 'Drawing the video'), h('div', { class: 'sub' }, making.stage === 'voice' ? 'You won’t hear it: it goes straight into the video.' : `${far} percent. You can go on with something else.`),
+        making && h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, making.stage === 'voice' ? 'Reading it out' : 'Drawing the video'), h('div', { class: 'sub' }, making.stage === 'voice' ? 'You won’t hear it: it goes straight into the video.' : `${far} percent. You can go on with something else.`),
           Object.assign(h('progress', { class: 'tut-far', max: '100', 'aria-label': 'How far it is' }), { value: far })), h('div', { class: 'acts' }, button('Stop', () => attempt(() => call('stopFilm'))))),
         !making && result(t, 'film', 'The video is ready'), result(t, 'page', 'The page is saved'),
         labelled('Title', title), labelled('What it is good for', intro),
-        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Tell it in my voice'), h('div', { class: 'sub' }, state.able ? ['The words go to OpenAI to be read out. ', cost(t)] : 'My voice is off, or there is no key yet, so the video has captions only.')),
-          h('div', { class: 'acts' }, Object.assign(toggle(t.voice, 'Tell it in my voice', (v) => attempt(() => call('voice', { id: t.id, on: v }))), { disabled: !state.able || busy }))),
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Narrate with my voice'), h('div', { class: 'sub' }, state.able ? ['The words go to OpenAI to be read out. ', cost(t)] : 'My voice is off, or there is no key yet, so the video has captions only.')),
+          h('div', { class: 'acts' }, Object.assign(toggle(t.voice, 'Narrate with my voice', (v) => attempt(() => call('voice', { id: t.id, on: v }))), { disabled: !state.able || busy }))),
         row({ title: 'Better words', sub: 'I rewrite the steps so that anybody can follow them. Only the words go to OpenAI, never a picture. It costs less than a cent.', acts: [Object.assign(button(nicer ? 'Writing' : 'Improve the words', async () => {
           nicer = true;
           draw();
@@ -176,7 +177,7 @@ export async function mount(el, { call, on, ui }) {
     ];
   }
 
-  const GONE = { step: 'Removed a step', words: 'The words are new', tutorial: 'Deleted' };
+  const GONE = { step: 'Step removed', words: 'The words are new', tutorial: 'Tutorial deleted' };
   const undo = (kinds) => kinds.includes(state.gone) && group('', row({ title: GONE[state.gone], acts: [button('Undo', () => attempt(() => call('undo')))] }));
 
   function oneOf(t) {
@@ -184,7 +185,7 @@ export async function mount(el, { call, on, ui }) {
       undo(['step', 'words']),
       t.left > 0 && h('p', { class: 'note' }, 'What you did in private windows or a password manager is not in here.'),
       h('h2', { class: 'h2' }, 'The steps'), h('div', { class: 'group' }, t.steps.map((s, i) => stepCard(t, s, i, t.steps.length))),
-      h('div', { class: 'bar' }, h('span', { class: 'tut-gap' }), button('Delete this tutorial', () => attempt(() => call('remove', { id: t.id })).then((ok) => ok && ((open = ''), draw())), 'danger'))];
+      h('div', { class: 'bar' }, h('span', { class: 'tut-gap' }), button('Delete this tutorial', () => attempt(() => call('remove', { id: t.id })).then((ok) => ok && ((open = ''), draw())), 'quiet danger'))];
   }
 
   // --- all of them ----------------------------------------------------------------------------------------
@@ -202,12 +203,12 @@ export async function mount(el, { call, on, ui }) {
 
   function everything() {
     return [head('Tutorials', 'Do something once, and I turn it into a page with pictures or a video that I narrate.'),
-      state.filming ? group('', row({ mark: icon(...ICONS.camera), title: 'I’m filming the steps', sub: 'Do it once, slowly. What you say out loud is told at that step. Say “that’s it” at the end.', acts: [button('Throw away', () => attempt(() => call('cancel')), 'quiet'), button('That’s it', () => attempt(() => call('stop')), 'main')] }))
-        : state.busy ? group('', row({ mark: icon(...ICONS.camera), title: state.busy, sub: 'It is there in a moment.' }))
+      state.filming ? group('', row({ mark: icon(...ICONS.clapper), title: 'I’m filming the steps', sub: 'Do it once, slowly. What you say out loud is told at that step. Say “that’s it” at the end.', acts: [button('Discard', () => attempt(() => call('cancel')), 'quiet'), button('That’s it', () => attempt(() => call('stop')), 'main')] }))
+        : state.busy ? group('', row({ mark: icon(...ICONS.clapper), title: state.busy, sub: 'It is there in a moment.' }))
           : state.canWatch && h('div', { class: 'bar' }, about, button('Start filming', begin, 'flow')),
       undo(['tutorial']),
-      state.list.length ? [h('h2', { class: 'h2' }, 'Yours'), h('div', { class: 'tut-list' }, state.list.map(tile))]
-        : !state.filming && !state.busy && group('', empty('No tutorial yet', 'Say “make a tutorial of this”, do it once, and say “that’s it”. Then you look it over before anything is made of it.', { mark: icon(...ICONS.camera) })),
+      state.list.length ? [h('h2', { class: 'h2' }, 'Your tutorials'), h('div', { class: 'tut-list' }, state.list.map(tile))]
+        : !state.filming && !state.busy && group('', empty('No tutorial yet', 'Do something once, and you get its steps with a picture for each.', { ghost: [[icon(...ICONS.clapper), 'How to export a PDF'], [icon(...ICONS.clapper), 'How to book a room']] })),
       notes('Good to know', [
         [icon(...ICONS.mic), 'Just say it', '“Make a tutorial of this.” Afterwards: “take the last step out”, “call it …”, “make a video of it”.'],
         [icon(...ICONS.lock), 'Passwords stay out', 'Boxes for passwords are painted over before a picture is saved. Private windows and password managers are not filmed.'],

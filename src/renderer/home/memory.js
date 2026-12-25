@@ -3,6 +3,7 @@ import { ICONS } from '../icons.js';
 import { playlists } from './playlists.js';
 
 const PLACE = 'Dana is my manager';
+/** This page and the one beside it (learned.js) are one place with two sides. */
 
 const day = (at) => {
   if (!at) return '';
@@ -12,8 +13,8 @@ const day = (at) => {
 };
 const plain = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-export async function mount(el, { call, on, ui }) {
-  const { h, row, button } = ui;
+export async function mount(el, { call, on, ui, go }) {
+  const { h, row, button, keyed } = ui;
   let state = { on: true, items: [] }, editing = null;
   const sign = (name) => ui.icon(...ICONS[name]);
   const attempt = async (fn) => {
@@ -40,6 +41,7 @@ export async function mount(el, { call, on, ui }) {
 
   const count = h('span', {}), sheet = h('div', { class: 'card' }), facts = h('section', { class: 'group' }, h('h2', {}, count, search), sheet), controls = h('div', {}); // the search box stays where it is while they type
 
+  /** One of the facts, as it is or while it is being changed. */
   function editor(fact) {
     const box = h('input', { class: 'input', type: 'text', maxlength: '240', 'aria-label': 'Change this' });
     box.value = fact.text;
@@ -54,27 +56,25 @@ export async function mount(el, { call, on, ui }) {
       if (e.key === 'Escape') close();
     });
     setTimeout(() => (box.focus(), box.select()));
-    return h('div', { class: 'row' }, h('div', { class: 'grow' }, box), h('div', { class: 'acts' }, button('Cancel', close), button('Save', save, 'main')));
+    return h('div', { class: 'row' }, h('div', { class: 'grow' }, box), ui.acts({ quiet: button('Cancel', close, 'quiet'), main: button('Save', save, 'main') }));
   }
 
   function line(fact) {
-    if (editing === fact.id) return editor(fact);
-    return row({
+    if (fact.edit) return editor(fact);
+    const r = row({
       title: fact.text,
       sub: `${fact.by === 'bob' ? 'I picked this up' : 'You told me'} ${day(fact.at)}`.trim(),
       acts: [
-        button('Edit', () => ((editing = fact.id), draw()), 'quiet'),
-        button('Forget', async () => (await attempt(() => call('remove', fact.id))) && offerBack('Forgotten.'), 'quiet'),
+        keyed('Enter F2', button('Edit', () => ((editing = fact.id), draw()), 'quiet')),
+        keyed('Delete', button('Forget', () => forget(r, fact), 'quiet')),
       ],
     });
+    return r;
   }
-
-  let back = null; // a line that takes the last deletion back
-  function offerBack(text) {
-    back = text;
-    draw();
-    clearTimeout(offerBack.timer);
-    offerBack.timer = setTimeout(() => ((back = null), draw()), 12000);
+  /** Gone at once, with the way back in its place. */
+  async function forget(r, fact) {
+    const way = ui.undone(r, `Forgotten: ${fact.text}`, () => attempt(() => call('undo')));
+    if (!(await attempt(() => call('remove', fact.id)))) way.replaceWith(r);
   }
 
   function draw() {
@@ -83,15 +83,17 @@ export async function mount(el, { call, on, ui }) {
     search.hidden = items.length < 6;
     facts.firstChild.hidden = !items.length;
     count.textContent = `${items.length === 1 ? 'One thing' : `${items.length} things`} I know`;
-    const undo = back && row({ title: back, acts: [button('Undo', async () => ((back = null), (await attempt(() => call('undo'))) && draw()))] });
-    sheet.replaceChildren(...[undo, ...(!items.length && !back
-      ? [ui.empty('I don’t know anything about you yet', 'Say “remember that I always fly aisle”, or type it above. Then you never have to say it again.', { mark: sign('memory'), act: button('Tell me something', () => input.focus()) })]
-      : shown.length || back ? shown.map(line) : [ui.empty('Nothing like that', 'Try another word.')])].filter(Boolean));
+    ui.list(sheet, shown.map((f) => ({ ...f, edit: editing === f.id })), (f) => f.id, line, () => (state.items.length
+      ? ui.empty('Nothing like that', 'Try another word.', { mark: sign('search'), act: button('Show everything', () => ((search.value = ''), draw())) })
+      : ui.empty('I don’t know anything about you yet', 'Tell me once, and you never have to say it again.', {
+        ghost: [[sign('person'), PLACE], [sign('folder'), 'Reports go in the Clients folder']],
+        says: ['I always fly aisle', 'My working day ends at five'].map((text) => ui.say(sign('memory'), text, () => ((input.value = text), input.focus()), 'Put it in the box above')),
+      })));
     input.disabled = addButton.disabled = !state.on;
     controls.replaceChildren(
       ui.group('Options',
-        row({ mark: sign('memory'), title: 'Remember things about me', sub: state.on ? 'I use what fits when you ask for something, and only that.' : 'Switched off. I keep nothing new and use none of this.', acts: [ui.toggle(state.on, 'Remember things about me', (next) => call('switch', next))] }),
-        items.length ? row({ mark: sign('bin'), title: 'Forget everything', sub: 'You can take it back for ten minutes, by saying “bring it back”.', acts: [ui.sure('Forget all', items.length === 1 ? 'The one thing I know about you goes.' : `All ${items.length} things I know about you go.`, 'Forget all of it', async () => (await attempt(() => call('clear'))) && offerBack('Everything is forgotten.'))] }) : null),
+        row({ mark: sign('person'), title: 'Remember things about me', sub: state.on ? 'I use what fits when you ask for something, and only that.' : 'Switched off. I keep nothing new and use none of this.', acts: [ui.toggle(state.on, 'Remember things about me', (next) => call('switch', next))] }),
+        items.length ? row({ mark: sign('bin'), title: 'Forget everything', sub: 'You can take it back for ten minutes, by saying “bring it back”.', acts: [ui.sure('Forget all', items.length === 1 ? 'The one thing I know about you goes.' : `All ${items.length} things I know about you go.`, 'Forget all of it', async () => (await attempt(() => call('clear'))) && ui.toast('Everything is forgotten.', ['Undo', () => attempt(() => call('undo'))]))] }) : null),
       ui.notes('Good to know', [
         [sign('lock'), 'Where it is kept', 'In a file on this PC, for your Windows account. When something fits a request, up to five of these lines go to OpenAI with it. The rest stays here.'],
         [sign('shield'), 'What I never keep', 'Passwords, codes and card numbers. Health and beliefs only when you ask me to remember them.'],
@@ -101,7 +103,7 @@ export async function mount(el, { call, on, ui }) {
 
   const songs = playlists({ call, ui, attempt, day });
   el.replaceChildren(
-    ui.head('Memory', 'What I know about you, so that you never have to say it twice. Tell me at any time: “Remember that reports go in the Clients folder.”'),
+    ui.head('Memory', 'What I know about you, so that you never have to say it twice.'),
     h('div', { class: 'bar' }, input, addButton), facts, songs.el, controls,
   );
   on((next) => {

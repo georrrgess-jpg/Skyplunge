@@ -358,8 +358,20 @@ class Input extends EventEmitter {
     }
   }
 
+  /** The left button goes down and stays down until it is let go: "press and hold". */
+  button(down) {
+    backend.button('left', down);
+    this.pressing = down;
+    this.mark();
+  }
+
   // Never leave the user with a stuck key or button.
   releaseAll() {
+    if (this.pressing) {
+      try {
+        this.button(false);
+      } catch {}
+    }
     for (const k of [...this.held]) {
       try {
         this.press(k, false);

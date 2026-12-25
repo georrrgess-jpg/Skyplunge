@@ -1,7 +1,8 @@
 /* The look of every window. Bob is the only thing here that shines; all around him is dark, polished glass,
    lit from above: a fine edge that catches the light (--rim), a trace of his colour near him, and deep, soft shadow. His colour means Bob himself: where he is, how far he is, what is chosen.
    Red stops or destroys, green is done, amber needs you. In his window each page has a light of its own besides (--area in home/kit.css).
-   Sizes go in steps of 4, words in 12, 13, 15, 17, 22 and 30, and nothing moves for longer than 0.3 s. */
+   Everything goes in steps, and only in these: words --t-1 to --t-6, weights --w to --w-3, corners --r-1 to --r-4, room --gap-1 to
+   --gap-6, time --d-press to --d-scene. Nothing moves for longer than 0.3 s, and what comes also goes. */
 @font-face {
   font-family: 'Onest';
   src: url('/assets/onest.woff2') format('woff2');
@@ -21,8 +22,38 @@
   font-weight: 200 1000;
 }
 
+/* For those who asked for a typeface that is easier to read (ease.js) */
+@font-face {
+  font-family: 'Hyperlegible';
+  src: url('/assets/hyperlegible.woff2') format('woff2');
+  font-weight: 200 800;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Hyperlegible';
+  src: url('/assets/hyperlegible-ext.woff2') format('woff2');
+  font-weight: 200 800;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   color-scheme: dark;
+  /* --- the steps --- */
+  --text: 1; /* how large words are, 1 to 2; set by ease.js */
+  --t-1: calc(12px * var(--text)); /* labels and times */
+  --t-2: calc(13px * var(--text)); /* second lines */
+  --t-3: calc(15px * var(--text)); /* text, and the title of a row */
+  --t-4: calc(18px * var(--text)); /* the head of a section, a question */
+  --t-5: calc(24px * var(--text)); /* the title of a page */
+  --t-6: calc(32px * var(--text)); /* the start page, large figures */
+  --w: 450; --w-2: 600; --w-3: 700;
+  --lh-1: 1.25; --lh: 1.45; /* titles, text */
+  --gap-1: 4px; --gap-2: 8px; --gap-3: 12px; --gap-4: 16px; --gap-5: 24px; --gap-6: 32px;
+  --r-1: 8px; --r-2: 12px; --r-3: 16px; --r-4: 24px; /* keys and tags, buttons and fields, cards, sheets */
+  --hit: 32px; /* the least height of what can be pressed */
+  --sign: clamp(1, var(--text), 1.5); /* signs grow with the words, up to what a key holds */
+  --d-press: 90ms; --d-quick: 140ms; --d-move: 220ms; --d-scene: 300ms; /* motion.js has the same */
+
   /* the three colours of the chosen theme, set by themes.js */
   --bob: #ffb020;
   --bob-2: #ff6a4d;
@@ -41,6 +72,8 @@
   --dust: #a4a8b4; /* quieter writing */
   --line: rgba(255, 255, 255, 0.07);
   --line-2: rgba(255, 255, 255, 0.15); /* the edge of something one can press or write in */
+  --edge: rgba(255, 255, 255, 0.42); /* the outline of a switch, a box to write in, a tick: 3 to 1 at the least */
+  --pick: rgba(255, 255, 255, 0.1); /* what is chosen lies on this, with its sign in --tint */
   --fill: rgba(255, 255, 255, 0.045);
   --fill-2: rgba(255, 255, 255, 0.085);
   --fill-3: rgba(255, 255, 255, 0.145);
@@ -60,12 +93,14 @@
   --lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 26px -8px rgba(0, 0, 0, 0.52), 0 30px 60px -22px rgba(0, 0, 0, 0.62);
   --tile: linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.03)); /* something that lies on the glass */
   --tile-light: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.035);
-  --glow: 0 0 18px -2px color-mix(in srgb, var(--bob) 55%, transparent); /* round what is lit in his colour */
+  --glow: 0 0 18px -2px color-mix(in srgb, var(--bob) 55%, transparent); /* round Bob himself and how far he has come, nothing else */
 
   --round: 'Nunito', 'Segoe UI', sans-serif;
   /* springy, and over in under a third of a second */
   --spring: linear(0, 0.013 1.2%, 0.052 2.6%, 0.21 5.7%, 0.65 13.2%, 0.843 17.4%, 0.975 21.7%, 1.045 26.4%, 1.063 29.2%, 1.066 32.4%, 1.05 38.4%, 1.013 48.5%, 0.999 55.4%, 0.996 63.5%, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --out: var(--glide); /* for what arrives */
+  --in: cubic-bezier(0.55, 0, 0.9, 0.45); /* for what leaves */
 }
 :root[data-look='light'] {
   color-scheme: light;
@@ -77,6 +112,8 @@
   --dust: #5c5f67;
   --line: rgba(20, 21, 26, 0.09);
   --line-2: rgba(20, 21, 26, 0.2);
+  --edge: rgba(20, 21, 26, 0.52);
+  --pick: rgba(20, 21, 26, 0.075);
   --fill: rgba(20, 21, 26, 0.045);
   --fill-2: rgba(20, 21, 26, 0.08);
   --fill-3: rgba(20, 21, 26, 0.13);
@@ -96,12 +133,51 @@
   --lift: 0 1px 2px rgba(30, 32, 44, 0.12), 0 10px 24px -8px rgba(30, 32, 44, 0.24), 0 26px 50px -22px rgba(30, 32, 44, 0.3);
 }
 
+/* Nothing shines through and nothing is blurred. */
+:root[data-glass='solid'] { --glass: #17181f; }
+:root[data-glass='solid'][data-look='light'] { --glass: #ffffff; }
+:root[data-glass='solid'] * { backdrop-filter: none !important; }
+/* High contrast, by the setting or by Windows: no light, no tint, no trace of glass. Every edge is a line of two pixels. */
+:root[data-contrast='high'] {
+  --ink: #000000; --ink-2: #000000; --ink-3: #000000; --cream: #ffffff; --dust: #dcdee4; --tint: color-mix(in srgb, var(--bob) 70%, white);
+  --line: rgba(255, 255, 255, 0.62); --line-2: #ffffff; --edge: #ffffff; --well: #000000;
+  --fill: rgba(255, 255, 255, 0.1); --fill-2: rgba(255, 255, 255, 0.17); --fill-3: rgba(255, 255, 255, 0.3); --pick: rgba(255, 255, 255, 0.24);
+  --coral: #ffa3ab; --mint: #7df0be; --amber: #ffd58c;
+  --rim: linear-gradient(#ffffff, #ffffff); --tile: #000000; --tile-light: inset 0 0 0 2px rgba(255, 255, 255, 0.62); --glow: none; --lift: none;
+  --key: #ffffff; --key-face: #ffffff; --key-light: none; --flow: var(--bob);
+  --sheet: #000000; --sheet-face: #000000; --ground-light: none; --sheet-light: inset 0 0 0 2px rgba(255, 255, 255, 0.62); --glass: #000000; --glass-line: #ffffff; --glass-shadow: none;
+}
+:root[data-contrast='high'][data-look='light'] {
+  --ink: #ffffff; --ink-2: #ffffff; --ink-3: #ffffff; --cream: #000000; --dust: #33353c; --tint: color-mix(in srgb, var(--bob) 24%, #000000);
+  --line: rgba(0, 0, 0, 0.7); --line-2: #000000; --edge: #000000; --well: #ffffff;
+  --fill: rgba(0, 0, 0, 0.07); --fill-2: rgba(0, 0, 0, 0.12); --fill-3: rgba(0, 0, 0, 0.2); --pick: rgba(0, 0, 0, 0.16);
+  --coral: #8f0f22; --mint: #00492c; --amber: #5a3800;
+  --rim: linear-gradient(#000000, #000000); --tile: #ffffff; --tile-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7);
+  --key: #000000; --key-face: #000000; --on-key: #ffffff;
+  --ground-light: none; --sheet: #ffffff; --sheet-face: #ffffff; --sheet-light: inset 0 0 0 2px rgba(0, 0, 0, 0.7); --glass: #ffffff; --glass-line: #000000;
+}
+:root[data-contrast='high'] :is(.wash, .rays, .spill), :root[data-contrast='high'] .sky-line::before { display: none !important; }
+:root[data-contrast='high'] .sky-line { background: var(--ink) !important; box-shadow: var(--tile-light) !important; }
+:root[data-contrast='high'] :is([data-page], [data-area]) { --area: var(--tint); }
+:root[data-contrast='high'] #island .stop { background: var(--ink); box-shadow: inset 0 0 0 2px var(--coral); }
+:root[data-contrast='high'] .approval[data-risk='lost'] .yes { background: #a30018; box-shadow: inset 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] :focus-visible { outline: 3px solid var(--cream) !important; outline-offset: 3px !important; }
+:root[data-contrast='high'] :is([aria-current], [aria-checked='true'], [aria-selected='true']):not(.switch, .tick) { box-shadow: inset 0 0 0 2px var(--cream) !important; }
+/* Easier to read: letters that cannot be taken for one another, set wider, and none under 14 pixels */
+:root[data-type='easy'] { --w: 500; --w-2: 650; --lh: 1.6; --lh-1: 1.35; --t-1: calc(14px * var(--text)); --t-2: calc(14.5px * var(--text)); --t-3: calc(16px * var(--text)); }
+:root[data-type='easy'] body { font-family: 'Hyperlegible', 'Segoe UI', sans-serif; }
+:root[data-type='easy'] body, :root[data-type='easy'] body *:not(kbd) { letter-spacing: 0.02em !important; word-spacing: 0.08em; }
+/* Bigger things to press */
+:root[data-roomy] { --hit: 44px; }
+/* Read out and never seen */
+.only-read { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
 
 html, body {
   font-family: 'Onest', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
-  font-weight: 450;
+  font-weight: var(--w);
   color: var(--cream);
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -122,6 +198,7 @@ button { border: 0; background: none; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+:root[data-motion='less'] :is(*, *::before, *::after) { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 
 /* The high contrast of Windows takes away every ground and shadow, and with them all that was shown by those alone:
    where a button ends, which way a switch stands, what is chosen, what a sign is. Here they are drawn with lines. */
@@ -136,6 +213,7 @@ button { border: 0; background: none; cursor: pointer; }
   .tick[aria-checked='false'] svg { visibility: hidden; }
   .emblem svg { stroke: CanvasText !important; }
   .inks button, .lights button, .path i, .lamp, .col i, #bob, .track i { forced-color-adjust: none; }
-  .sky-line::before, .rays { display: none !important; }
+  .sky-line::before, .rays, .wash { display: none !important; }
+  .marker { forced-color-adjust: none; background: Highlight !important; }
   ::-webkit-scrollbar-thumb { background: ButtonText padding-box; }
 }

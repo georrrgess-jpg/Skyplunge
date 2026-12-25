@@ -12,9 +12,9 @@ const HERE = [
   ['key', 'Your OpenAI key', 'Encrypted with your Windows account. Not even this window gets to see it.'],
   ['memory', 'What I know about you', 'Memory, what I learned from your corrections, and your skills.'],
   ['folder', 'Your documents', 'I keep a list of the words in them on this PC. Searching it sends nothing.'],
-  ['clock', 'What I did, and what you had open', 'My history with its copies for undoing, and Rewind, if you switch it on.'],
+  ['history', 'What I did, and what you had open', 'My history with its copies for undoing, and Rewind, if you switch it on.'],
   ['tasks', 'Tasks, widgets, cards and rules', 'With everything in them, and the ways through a program that I found.'],
-  ['camera', 'Tutorials', 'A picture for each step you filmed. Boxes for passwords are painted over before it is saved.'],
+  ['clapper', 'Tutorials', 'A picture for each step you filmed. Boxes for passwords are painted over before it is saved.'],
   ['lock', 'Passwords and sign-ins', 'Encrypted with your Windows account. Those of my own browser stay apart from yours.'],
 ];
 const OUT = [
@@ -43,14 +43,14 @@ export async function mount(el, { call, on, ui, go }) {
   function draw(v) {
     const [ear, about] = EAR[v.ear], held = [];
     const keeps = (x, icon_, title, sub, state, act) => x && held.push(row({ mark: sign(icon_), title, sub, acts: [state, act] }));
-    keeps(v.memory, 'memory', 'Memory', v.memory.on ? (v.memory.count ? `${v.memory.count === 1 ? 'One thing' : `${v.memory.count} things`} I know about you, on this PC.` : 'I keep what you ask me to remember, on this PC.') : 'I keep nothing new and use none of it.', tag(v.memory.on ? 'On' : 'Off', v.memory.on), change('memory', '', 'Look'));
-    keeps(v.files, 'folder', 'Search in your files', v.files.on ? 'The words in your documents are listed on this PC.' : 'I read none of your documents ahead of time.', tag(v.files.on ? 'On' : 'Off', v.files.on), change('files', '', 'Look'));
-    keeps(v.rewind, 'undo', 'Rewind', v.rewind.on ? `What you had open, kept for ${v.rewind.days} days, encrypted, on this PC.` : 'I don’t note what you have open.', tag(v.rewind.on ? 'On' : 'Off', v.rewind.on), change('rewind', '', 'Look'));
-    keeps(v.history, 'clock', 'History', v.history.days ? `What I did, kept for ${v.history.days === 1 ? 'a day' : `${v.history.days} days`} on this PC.` : 'Nothing is written down.', tag(v.history.days ? 'On' : 'Off', !!v.history.days), change('history', '', 'Look'));
-    keeps(v.connections, 'plug', 'Connected accounts', v.connections.count ? 'I read or write there only for something you asked.' : 'I have no way into your mail, calendar or apps.', tag(String(v.connections.count || 'None'), v.connections.count > 0), change('connections', '', 'Look'));
+    keeps(v.memory, 'memory', 'Memory', v.memory.on ? (v.memory.count ? `${v.memory.count === 1 ? 'One thing' : `${v.memory.count} things`} I know about you, on this PC.` : 'I keep what you ask me to remember, on this PC.') : 'I keep nothing new and use none of it.', tag(v.memory.on ? 'On' : 'Off', v.memory.on), change('memory', '', 'View'));
+    keeps(v.files, 'folder', 'Search in your files', v.files.on ? 'The words in your documents are listed on this PC.' : 'I read none of your documents ahead of time.', tag(v.files.on ? 'On' : 'Off', v.files.on), change('files', '', 'View'));
+    keeps(v.rewind, 'rewind', 'Rewind', v.rewind.on ? `What you had open, kept for ${v.rewind.days} days, encrypted, on this PC.` : 'I don’t note what you have open.', tag(v.rewind.on ? 'On' : 'Off', v.rewind.on), change('rewind', '', 'View'));
+    keeps(v.history, 'history', 'History', v.history.days ? `What I did, kept for ${v.history.days === 1 ? 'a day' : `${v.history.days} days`} on this PC.` : 'Nothing is written down.', tag(v.history.days ? 'On' : 'Off', !!v.history.days), change('history', '', 'View'));
+    keeps(v.connections, 'plug', 'Connected accounts', v.connections.count ? 'I read or write there only for something you asked.' : 'I have no way into your mail, calendar or apps.', tag(String(v.connections.count || 'None'), v.connections.count > 0), change('connections', '', 'View'));
     now.lastChild.replaceChildren(
       row({ mark: sign('mic'), title: `Microphone: ${ear.toLowerCase().replace('i’m', 'I’m')}`, sub: about, acts: [change('settings', 's-wake')] }),
-      row({ mark: sign('eye'), title: v.working ? 'Screen: I’m looking at it for your job' : 'Screen: I’m not looking', sub: 'I look when you ask for something, and stop when it is done.' }),
+      row({ mark: sign('eye'), title: v.working ? 'Screen: I see it, for your job' : 'Screen: I don’t see it', sub: 'I take pictures of it when you ask for something, and stop when it is done.' }),
       row({ mark: sign('shield'), title: v.approval === 'never' ? 'I don’t ask before I act' : v.approval === 'always' ? 'I ask before every step' : 'I ask before I send, buy or delete', sub: v.approval === 'never' ? 'You switched that off. I would send or delete without checking with you.' : 'A second check on this PC looks at the button I am about to press.', acts: [change('settings', 'approval')] }),
       ...held);
   }

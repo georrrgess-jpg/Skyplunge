@@ -15,8 +15,8 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const MARK = { right: 'Right', almost: 'Almost', wrong: 'Not yet' };
 
 export async function mount(el, { call, on, ui }) {
-  const { h, row, button } = ui, sign = (name) => ui.icon(...ICONS[name]);
-  let state = await call('view'), open = null, list = [], editing = null, adding = false, back = null, timer = null, every = false;
+  const { h, row, button, keyed } = ui, sign = (name) => ui.icon(...ICONS[name]);
+  let state = await call('view'), open = null, list = [], editing = null, adding = false, every = false;
   const attempt = async (fn) => {
     try {
       return (await fn()) ?? true;
@@ -34,7 +34,7 @@ export async function mount(el, { call, on, ui }) {
   // --- notes in -----------------------------------------------------------------------------------
   const name = h('input', { class: 'input', type: 'text', maxlength: '80', placeholder: 'Name, such as Biology chapter 3', 'aria-label': 'Name of the deck' });
   const text = h('textarea', { class: 'input', rows: '4', placeholder: 'Paste your notes here, or drop a file', 'aria-label': 'Your notes', oninput: () => ready() });
-  const makeIt = button('Make cards', () => add(), 'main'), pick = button('Choose a file', () => attempt(() => call('file', { into: open })));
+  const makeIt = button('Make cards', () => add()), pick = button('Choose a file', () => attempt(() => call('file', { into: open })));
   const ready = () => (makeIt.disabled = !text.value.trim() || !!state.making || !state.hasKey);
   async function add() {
     const data = { text: text.value, name: name.value.trim(), into: open };
@@ -80,36 +80,39 @@ export async function mount(el, { call, on, ui }) {
     else show(() => call('act', act));
   });
   const quizBox = h('div', { class: 'st-quiz' });
+  const far = ui.meter('How far you are'); // stays, so that it moves on and does not jump
   let shownCard = '';
 
   function last(l) {
-    return h('div', { class: `st-last ${l.mark}`, role: 'status' },
+    return h('div', { class: `st-last ${l.mark}` }, h('span', { class: 'mark' }, sign({ right: 'check', almost: 'forward' }[l.mark] || 'close')),
       h('div', { class: 'grow' }, h('b', {}, MARK[l.mark]), h('p', {}, h('span', {}, l.q), ' ', h('strong', {}, l.a)),
         l.from && h('details', {}, h('summary', {}, 'What your notes say'), h('q', {}, l.from))),
       l.mark !== 'right' && l.said ? button('I was right', () => show(() => call('act', 'mine')), 'quiet') : null);
   }
   function quiz(q) {
-    const all = q.done + q.left, fill = h('i', {}), act = (what) => () => show(() => call('act', what)).then(() => answer.focus());
-    fill.style.width = `${(q.done / Math.max(1, all)) * 100}%`;
+    const all = q.done + q.left, act = (what) => () => show(() => call('act', what)).then(() => answer.focus());
+    far.set(q.done / Math.max(1, all));
+    far.setAttribute('aria-valuetext', `${q.done} done, ${q.left} to go`);
     const fresh = shownCard !== q.id + q.done, had = answer.value, focused = document.activeElement === answer || fresh;
     shownCard = q.id + q.done;
+    if (fresh) ui.tell([q.last && `${MARK[q.last.mark]}. ${q.last.a}.`, q.q].filter(Boolean).join(' '));
     quizBox.replaceChildren(
-      h('div', { class: 'st-top' }, h('b', {}, q.name), h('span', { class: 'st-far', role: 'img', 'aria-label': `${q.done} done, ${q.left} to go` }, fill), h('span', {}, `${q.left} to go`), button('End quiz', () => show(() => call('stop')), 'quiet')),
+      h('div', { class: 'st-top' }, h('b', {}, q.name), far, h('span', {}, `${q.left} to go`), button('End quiz', () => show(() => call('stop')), 'quiet')),
       h('div', { class: `st-card${fresh ? ' fresh' : ''}` },
         h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, q.topic), q.again && h('span', { class: 'tag' }, 'Once more')),
-        h('h2', { 'aria-live': 'polite' }, q.q),
+        h('h2', {}, q.q),
         q.unsure
           ? h('div', { class: 'st-own' }, h('p', {}, 'The card says ', h('strong', {}, q.unsure.a), '. You said “', q.unsure.said, '”. Did you have it?'),
-            h('div', {}, button('Yes', () => show(() => call('mark', true)), 'main'), button('Almost', () => show(() => call('mark', 'almost'))), button('No', () => show(() => call('mark', false)))))
-          : [q.hint && h('p', { class: 'st-hint' }, sign('spark'), q.hint),
-            h('div', { class: 'st-answer' }, answer, button(q.checking ? 'Checking' : 'Check', send, 'main')),
+            ui.acts({ other: [button('No', () => show(() => call('mark', false))), button('Almost', () => show(() => call('mark', 'almost'))), button('Yes', () => show(() => call('mark', true)))] }))
+          : [q.hint && h('p', { class: 'st-hint' }, sign('bulb'), q.hint),
+            h('div', { class: 'st-answer' }, answer, button(q.checking ? 'Checking' : 'Check', send, 'flow')),
             h('div', { class: 'st-help' }, button('Hint', act('hint'), 'quiet'), button('Skip', act('skip'), 'quiet'), button('Show the answer', act('blank'), 'quiet'), h('span', {}, ...[['Enter', 'check'], ['Ctrl+H', 'hint'], ['Ctrl+Enter', 'answer']].map(([k, what]) => h('span', {}, ui.keys(k), ` ${what}`))))]),
       q.last ? last(q.last) : '');
     for (const b of quizBox.querySelectorAll('.st-card .btn')) b.disabled = q.checking;
     answer.value = fresh ? '' : had;
     if (focused && !q.unsure) setTimeout(() => answer.focus({ preventScroll: true }));
   }
-  const result = (r) => h('section', { class: 'st-over' }, h('div', { class: 'grow' }, h('b', {}, `${r.right} of ${r.done} right`), h('p', {}, r.text.replace(/^That’s it: [^.]*\. ?/, '') || r.name)), r.wrong + r.almost > 0 && button('Ask me those again', () => show(() => call('start', { pick: 'hard' })), 'main'), button('Done', () => show(() => call('dismiss'))));
+  const result = (r) => h('section', { class: 'st-over' }, h('div', { class: 'grow' }, h('b', {}, `${r.right} of ${r.done} right`), h('p', {}, r.text.replace(/^That’s it: [^.]*\. ?/, '') || r.name)), ui.acts({ quiet: button('Done', () => show(() => call('dismiss')), 'quiet'), other: r.wrong + r.almost > 0 && button('Ask me those again', () => show(() => call('start', { pick: 'hard' }))) }));
 
   // --- the decks ----------------------------------------------------------------------------------
   function start(d, kind = '') {
@@ -118,9 +121,9 @@ export async function mount(el, { call, on, ui }) {
   }
   const facts = (d) => [d.all ? `${d.all} today` : 'Nothing due today', cards(d.count), d.exam && `exam ${d.exam.text}`].filter(Boolean).join(' · ');
   const topicBars = (d) => h('div', { class: 'st-topics' }, ...d.topics.map((t) => {
-    const fill = h('i', { class: t.strength === null ? 'none' : t.weak ? 'weak' : '' }), how = t.strength === null ? 'Not asked yet' : `${Math.round(t.strength * 100)}%`;
-    fill.style.width = `${Math.max(3, (t.strength || 0) * 100)}%`;
-    return h('div', {}, h('span', {}, t.topic), h('span', { class: 'st-track', 'aria-hidden': 'true' }, fill), h('b', {}, how, t.weak && h('small', {}, ' comes up more')));
+    const how = t.strength === null ? 'Not asked yet' : `${Math.round(t.strength * 100)}%`, bar = ui.meter(t.topic, t.strength || 0);
+    bar.setAttribute('aria-valuetext', how);
+    return h('div', { class: t.strength === null ? 'none' : t.weak ? 'weak' : '' }, h('span', {}, t.topic), bar, h('b', {}, how, t.weak && h('small', {}, ' comes up more')));
   }));
 
   async function enter(id) {
@@ -130,15 +133,10 @@ export async function mount(el, { call, on, ui }) {
     list = id ? (await attempt(() => call('cards', id))) || [] : [];
     draw();
     document.getElementById('page')?.scrollTo?.(0, 0);
+    top.querySelector('h1')?.focus?.({ preventScroll: true });
   }
   const refresh = async () => open && ((list = (await attempt(() => call('cards', open))) || []), draw());
-  function offerBack(what) {
-    back = what;
-    clearTimeout(timer);
-    timer = setTimeout(() => ((back = null), draw()), 12000);
-    draw();
-  }
-  const undo = () => back && ui.group('', row({ title: back, acts: [button('Undo', async () => ((back = null), await attempt(() => call('undo')), await refresh(), draw()))] }));
+  const back = async () => (await attempt(() => call('undo'))) && (await refresh(), draw(), true);
 
   /** A card being written, new or not. */
   function editor(c = {}) {
@@ -150,47 +148,63 @@ export async function mount(el, { call, on, ui }) {
     const q = box('Question', c.q, 'Question'), a = box('Answer', c.a, 'Answer'), also = box('Also right', (c.also || []).join('; '), 'Also right, with ; between them'), hint = box('Hint', c.hint, 'Hint'), topic = box('Topic', c.topic, 'Topic');
     const close = () => ((editing = null), (adding = false), draw());
     const save = async () => (await attempt(() => call('put', { deck: open, id: c.id, q: q.value, a: a.value, also: also.value.split(';').map((x) => x.trim()).filter(Boolean), hint: hint.value, topic: topic.value }))) && ((editing = null), (adding = false), refresh());
-    const form = h('div', { class: 'st-edit', onkeydown: (e) => (e.key === 'Escape' ? close() : e.key === 'Enter' && e.target.matches('input') && save()) }, q, a, also, h('div', {}, hint, topic), h('div', { class: 'acts' }, button('Cancel', close, 'quiet'), button('Save', save, 'main')));
+    const form = h('div', { class: 'st-edit', onkeydown: (e) => (e.key === 'Escape' ? close() : e.key === 'Enter' && e.target.matches('input') && save()) }, q, a, also, h('div', {}, hint, topic), ui.acts({ quiet: button('Cancel', close, 'quiet'), main: button('Save', save, 'main') }));
     setTimeout(() => q.focus());
     return form;
   }
+  function cardRow(c) {
+    if (c.edit) return editor(c);
+    const r = row({
+      title: c.q, sub: `${c.a} · ${c.topic} · ${c.due}`,
+      acts: [keyed('Enter F2', button('Edit', () => ((editing = c.id), (adding = false), draw()), 'quiet')), keyed('Delete', button('Delete', async () => {
+        const way = ui.undone(r, `Deleted: ${c.q}`, back);
+        if (!(await attempt(() => call('remove', c.id)))) return way.replaceWith(r);
+        list = list.filter((x) => x.id !== c.id);
+      }, 'quiet'))],
+    });
+    return r;
+  }
+  const sheet = h('div', { class: 'card' }), first = h('div', {});
 
   function deckView(d) {
     const title = h('input', { class: 'input', type: 'text', maxlength: '80', 'aria-label': 'Name of the deck', onchange: () => attempt(() => call('edit', { id: d.id, name: title.value })) });
     title.value = d.name;
     const day = h('input', { class: 'input', type: 'date', 'aria-label': 'Day of the exam', onchange: () => attempt(() => call('edit', { id: d.id, exam: day.value || null })) });
     day.value = d.exam?.day || '';
+    const all = button('All decks', () => enter(null), 'quiet');
+    all.prepend(sign('back'));
+    first.replaceChildren(...(adding ? [editor()] : []));
+    ui.list(sheet, (every ? list : list.slice(0, MOST)).map((c) => ({ ...c, edit: editing === c.id })), (c) => c.id, cardRow, () => ui.empty('No cards in this deck', 'Add one, or give me more notes below.'));
     return [
-      h('div', { class: 'st-back' }, button('All decks', () => enter(null), 'quiet'), h('span', {}), start(d, d.all > 0 ? 'flow' : '')),
-      undo(),
-      ui.group('How it sits', topicBars(d)),
+      h('div', { class: 'st-back' }, all, h('span', {}), start(d, d.all > 0 ? 'flow' : '')),
+      d.topics.length > 0 && ui.group('How well you know it', topicBars(d)),
       ui.group('This deck',
         row({ mark: sign('text'), title: 'Name', sub: d.source && `From ${d.source}`, acts: [title] }),
         row({ mark: sign('calendar'), title: 'Exam', sub: d.exam ? `${upper(d.exam.text)}. You’ll have seen every card before then.` : 'Set a day, and I spread the cards so you’ve seen them all before.', acts: [day, d.exam && button('Clear', () => attempt(() => call('edit', { id: d.id, exam: null })), 'quiet')].filter(Boolean) }),
         d.left && row({ mark: sign('page'), title: 'Not everything is in here', sub: `${d.left}.` }),
-        row({ mark: sign('bin'), title: 'Delete this deck', sub: 'Your own notes stay where they are.', acts: [ui.sure('Delete', 'The cards go, and what I know about how they sit.', 'Delete the deck', async () => (await attempt(() => call('remove', d.id))) && ((open = null), offerBack(`${d.name} is deleted.`)))] })),
+        row({ mark: sign('bin'), title: 'Delete this deck', sub: 'Your own notes stay where they are.', acts: [ui.sure('Delete', 'The cards go, and what I know about how they sit.', 'Delete the deck', async () => (await attempt(() => call('remove', d.id))) && ((open = null), draw(), ui.toast(`${d.name} is deleted.`, ['Undo', back])))] })),
       h('section', { class: 'group' }, h('h2', {}, 'Cards', button('Add a card', () => ((adding = true), (editing = null), draw()), 'quiet')),
-        h('div', { class: 'card' }, adding && editor(), ...(every ? list : list.slice(0, MOST)).map((c) => (editing === c.id ? editor(c) : row({
-          title: c.q, sub: `${c.a} · ${c.topic} · ${c.due}`,
-          acts: [button('Edit', () => ((editing = c.id), (adding = false), draw()), 'quiet'), button('Delete', async () => (await attempt(() => call('remove', c.id))) && (await refresh(), offerBack('The card is deleted.')), 'quiet')],
-        }))), !every && list.length > MOST && h('div', { class: 'st-more' }, button(`${list.length - MOST} more`, () => ((every = true), draw()), 'quiet')))),
+        first, sheet, !every && list.length > MOST && h('div', { class: 'st-more' }, button(`Show ${list.length - MOST} more`, () => ((every = true), draw()), 'quiet'))),
       ui.group('More notes for this deck', intake),
     ];
   }
 
+  function shelf(decks) {
+    const g = ui.group('Decks', ...decks.map((d) => {
+      const weak = d.topics.filter((t) => t.weak).slice(0, 3).map((t) => t.topic);
+      return row({ mark: sign('quiz'), title: d.name, sub: [h('div', {}, facts(d)), weak.length > 0 && h('div', {}, `Comes up more: ${weak.join(', ')}`)].filter(Boolean), acts: [keyed('Enter', button('Open', () => enter(d.id), 'quiet')), start(d)] });
+    }));
+    ui.rows(g.lastChild);
+    return g;
+  }
   function overview() {
     const { decks } = state, due = decks.reduce((n, d) => n + d.all, 0), many = decks.filter((d) => d.all).length;
     return [
       decks.length > 0 && h('section', { class: 'st-today' },
-        h('div', { class: 'grow' }, h('strong', {}, due ? cards(due) : 'All done'), h('p', {}, due ? `for today${many > 1 ? `, from ${many} decks` : ''}` : state.next || 'Nothing is due today.')),
+        h('div', { class: 'grow' }, h('strong', {}, due ? cards(due) : 'All done for today'), h('p', {}, due ? `for today${many > 1 ? `, from ${many} decks` : ''}` : state.next || 'Nothing is due today.')),
         h('div', { class: 'st-days', role: 'img', 'aria-label': `${state.streak} days in a row` }, h('b', {}, state.streak ? `${state.streak} ${state.streak === 1 ? 'day' : 'days'} in a row` : 'No streak yet'), h('span', {}, ...state.days.map((n) => h('i', { class: n ? 'on' : '' })))),
         due > 0 && button('Quiz me', () => show(() => call('start', {})), 'flow big')),
-      undo(),
-      decks.length ? ui.group('Decks', ...decks.map((d) => {
-        const it = row({ mark: sign('page'), title: d.name, sub: facts(d), acts: [button('Open', () => enter(d.id), 'quiet'), start(d)] }), weak = d.topics.filter((t) => t.weak).slice(0, 3);
-        if (weak.length) it.querySelector('.grow').append(h('div', { class: 'st-weak' }, 'Weak: ', weak.map((t) => t.topic).join(', ')));
-        return it;
-      })) : ui.group('', ui.empty('No cards yet', 'Give me your notes and I’ll ask you about them aloud. What you miss comes back tomorrow, what you know comes back later and later.', { mark: sign('page') })),
+      decks.length ? shelf(decks) : ui.group('', ui.empty('No cards yet', 'Paste your notes below. I ask you about them, and what you miss comes back tomorrow.', { ghost: [[sign('quiz'), 'Biology, chapter 3'], [sign('quiz'), 'Spanish verbs']] })),
       ui.group(decks.length ? 'New deck' : 'Your notes', intake),
       decks.length > 0 && ui.group('Options', row({ mark: sign('bell'), title: 'Remind me', sub: 'Once a day, when you’re at the PC and cards are due.', acts: [ui.toggle(state.remind, 'Remind me', async (next) => ((state.remind = next), call('remind', next)))] })),
       ui.notes('Good to know', [
@@ -215,7 +229,7 @@ export async function mount(el, { call, on, ui }) {
   heading(null);
   function making(m) {
     const b = button('Cancel', () => attempt(() => call('cancel')), 'quiet');
-    return h('section', { class: 'st-making', role: 'status' }, h('i', {}), h('span', { class: 'grow' }, `Making cards from ${m.name}`, m.all > 1 && h('small', {}, `Part ${m.done + 1} of ${m.all}`)), b);
+    return h('section', { class: 'st-making' }, h('i', {}), h('span', { class: 'grow' }, `Making cards from ${m.name}`, m.all > 1 && h('small', {}, `Part ${m.done + 1} of ${m.all}`), m.all > 1 && ui.meter('How far I am', m.done / m.all)), b);
   }
   function draw() {
     const deck = open && state.decks.find((d) => d.id === open), { quiz: q } = state;
@@ -234,7 +248,7 @@ export async function mount(el, { call, on, ui }) {
     pick.disabled = !!state.making || !state.hasKey;
     const at = document.activeElement, r = state.result;
     body.replaceChildren(...[
-      state.trouble && ui.group('', row({ mark: sign('bell'), title: 'Not saved just now', sub: state.trouble })),
+      state.trouble && ui.group('', row({ mark: sign('warn'), title: 'Couldn’t save just now', sub: state.trouble })),
       r && r.done > 0 && result(r),
       state.making && making(state.making),
       !state.hasKey && ui.group('', row({ mark: sign('key'), title: 'I need your OpenAI key to make cards', sub: 'Add it in the settings. Cards you write yourself work without it.' })),
@@ -252,5 +266,4 @@ export async function mount(el, { call, on, ui }) {
   });
   el.replaceChildren(top, body);
   draw();
-  return () => clearTimeout(timer);
 }

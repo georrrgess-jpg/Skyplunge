@@ -2,6 +2,7 @@
 // kept of it is decided in main/teach.
 import { applyTheme } from './themes.js';
 import { startTips } from './tooltips.js';
+import { say } from './live.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const send = (channel, data) => api.send(`teach:${channel}`, data);
@@ -37,6 +38,7 @@ function draw(steps) {
     li.append(mark, text);
     list.append(li);
   }
+  if (same >= 0) say(steps[steps.length - 1].text);
   shown = steps;
   const n = steps.filter((s) => !['screen', 'said'].includes(s.kind)).length;
   $('start').hidden = steps.length > 0;

@@ -1,5 +1,6 @@
 // The cards of answers from the internet: a score, the games of a day, a sum of money, the news. And what jobs have brought.
 // Whatever stands on them comes from outside, so it goes in as text and never as markup.
+import { sign } from './signs.js';
 import { files } from './file-cards.js';
 
 const make = (tag, className, ...inside) => {
@@ -51,7 +52,7 @@ const news = (card) => make('div', 'news', make('ol', '', ...card.items.map((t) 
 function jobs(card) {
   const line = (l) => make('div', `brought${l.best ? ' best' : ''}`, make('span', '', l.text), l.best ? make('em', '', l.best) : null, l.more ? make('strong', '', l.more) : null);
   return make('div', 'jobs-done', ...card.items.map((item, i) => {
-    const el = make('section', item.state === 'done' ? '' : 'bad', make('header', '', make('i', 'tick'), make('b', '', item.title)), ...item.lines.map(line));
+    const el = make('section', item.state === 'done' ? '' : 'bad', make('header', '', sign(item.state === 'done' ? 'done' : 'failed'), make('b', '', item.title)), ...item.lines.map(line));
     el.dataset.kind = item.kind;
     el.style.setProperty('--n', i);
     return el;

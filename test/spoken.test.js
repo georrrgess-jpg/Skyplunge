@@ -67,14 +67,14 @@ test('“speak slower” is done here, one step at a time, and goes back', async
   await b.talk.start();
   assert.equal(b.voice.speed, 1.1);
   await b.talk.submit('Speak a bit slower, please.');
-  assert.equal(kept.voicePace, 'slow');
+  assert.equal(kept.voiceSpeed, 0.97);
   assert.ok(b.voice.speed < 1);
   await b.talk.submit('You’re talking too fast.');
-  assert.equal(kept.voicePace, 'slowest');
+  assert.equal(kept.voiceSpeed, 0.85);
   await b.talk.submit('No, faster.');
-  assert.equal(kept.voicePace, 'slow');
+  assert.equal(kept.voiceSpeed, 0.97);
   await b.talk.submit('Too fast.');
-  assert.equal(kept.voicePace, 'slowest');
+  assert.equal(kept.voiceSpeed, 0.85);
   await b.talk.submit('Speak slower.');
   assert.match(b.captions.at(-1), /as slow as I can/);
   await b.talk.submit('Talk at your normal speed');

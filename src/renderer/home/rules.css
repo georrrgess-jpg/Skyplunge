@@ -1,56 +1,39 @@
-/* "When this, do that" (home/rules.js): on the left what starts a rule, on the right what follows, tied by a line. */
-.ru { margin-bottom: 18px; padding: 20px; border-radius: 22px; background: var(--tile); box-shadow: var(--tile-light); }
+/* "When this, do that" (home/rules.js): a rule is read from top to bottom, tied by a thin line. */
+.ru { margin-bottom: 16px; padding: 20px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
 .ru-top { display: flex; align-items: center; gap: 12px; }
-.ru-top h2 { flex: 1; min-width: 0; font-size: 17px; font-weight: 640; letter-spacing: -0.018em; line-height: 24px; overflow-wrap: anywhere; }
+.ru-top h2 { flex: 1; min-width: 0; font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); overflow-wrap: anywhere; }
 .ru .note.bad { margin-top: 4px; }
-.ru + .group { margin-top: 36px; }
+.ru + .group { margin-top: var(--gap-6); }
 
-.ru-flow { display: grid; grid-template-columns: minmax(0, 5fr) 44px minmax(0, 7fr); align-items: center; margin-top: 18px; }
-.ru-flow > small { grid-row: 1; margin: 0 2px 7px; font-size: 12px; font-weight: 640; line-height: 16px; color: var(--dust); }
-.ru-flow > small:nth-of-type(2) { grid-column: 3; }
-.ru-when, .ru-step { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 15px; font-size: 14px; font-weight: 550; line-height: 19px; }
-.ru-when > span:last-child, .ru-step > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.ru-when { grid-area: 2 / 1; align-self: stretch; background: color-mix(in srgb, var(--bob) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 26%, transparent); }
-.ru-tie { grid-area: 2 / 2; align-self: stretch; position: relative; }
-.ru-tie::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: linear-gradient(90deg, var(--bob), var(--bob-2)); }
-.ru-tie::after { content: ''; position: absolute; right: 1px; top: calc(50% - 3px); width: 7px; height: 7px; border: solid var(--bob-2); border-width: 2px 2px 0 0; rotate: 45deg; }
-.ru.off .ru-tie { filter: grayscale(1); opacity: 0.45; }
-.ru-steps { grid-area: 2 / 3; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ru-step { padding-block: 10px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); }
-.ru-flow svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--area); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ru-flow { margin: 12px 0 0; padding: 0; list-style: none; }
+.ru.off .ru-flow { color: var(--dust); }
+.ru-flow li { position: relative; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 6px 0; font-size: var(--t-3); line-height: var(--lh); }
+.ru-flow li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.ru-flow li + li::before { content: ''; position: absolute; left: 17.5px; top: -6px; height: 12px; border-left: 1px solid var(--line-2); }
+.ru-flow small { display: block; font-size: var(--t-1); line-height: var(--lh); color: var(--dust); }
+.ru-sign { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--r-1); background: var(--fill); }
+.ru-sign svg { width: 20px; height: 20px; fill: none; stroke: var(--dust); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-.ru-test { margin-top: 18px; border-radius: 16px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); }
-.ru-test > header { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 10px; font-size: 13px; line-height: 18px; color: var(--dust); }
-.ru-test > header b { color: var(--cream); font-weight: 620; }
-.ru-case { display: grid; gap: 5px; padding: 12px 16px 13px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 19px; }
+.ru-test { margin-top: 16px; border-radius: var(--r-2); background: var(--fill); }
+.ru-test > header { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 10px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
+.ru-test > header b { color: var(--cream); font-weight: var(--w-2); }
+.ru-case { display: grid; gap: 5px; padding: 12px 16px 13px; border-top: 1px solid var(--line); font-size: var(--t-2); line-height: var(--lh); }
 .ru-case p { overflow-wrap: anywhere; }
 .ru-names { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; }
 .ru-names s { color: var(--dust); text-decoration: none; }
-.ru-names b { font-weight: 620; }
-.ru-names svg { width: 15px; height: 15px; fill: none; stroke: var(--tint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ru-names b { font-weight: var(--w-2); }
+.ru-names svg { width: 15px; height: 15px; fill: none; stroke: var(--dust); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .ru-why { color: var(--coral); }
-.ru-more { display: flex; justify-content: center; padding: 8px 0; border-top: 1px solid var(--line); }
-.row .ru-names { font-weight: 450; }
+.ru-more { display: flex; justify-content: center; margin: -20px 0 var(--gap-6); }
+.row .ru-names { font-weight: var(--w); }
 .ru-into { color: var(--dust); }
-.ru-into b { color: var(--cream); font-weight: 560; }
+.ru-into b { color: var(--cream); font-weight: var(--w-2); }
 .ru-sheet { overflow-x: auto; }
-.ru-sheet table { margin-top: 4px; border-collapse: collapse; font-size: 13px; }
-.ru-sheet :is(th, td) { padding: 5px 12px; border: 1px solid var(--line-2); text-align: left; white-space: nowrap; }
-.ru-sheet th { background: var(--fill-2); font-weight: 600; color: var(--dust); }
-.ru-sheet td { font-variant-numeric: tabular-nums; }
-
-.ru-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
-.ru-foot .note { flex: 1 1 200px; }
-.ru-edit { margin-top: 16px; padding: 4px 16px 16px; border-radius: 16px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); }
-.ru-edit .ru-foot { margin-top: 0; }
+.ru-sheet .table { margin: 4px 0 0; font-size: var(--t-2); }
+.ru-sheet .table :is(th, td) { white-space: nowrap; }
+.ru > .note { margin-top: 10px; }
+.ru > .acts, .ru-edit > .acts { margin-top: 16px; }
+.ru-edit { margin-top: 16px; padding: 4px 16px 16px; border-radius: var(--r-2); background: var(--fill); }
 .ru-ask { margin-bottom: 28px; }
 .ru-ideas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
 .ru-ask .bar { margin-bottom: 10px; }
-
-@media (max-width: 680px) {
-  .ru-flow { grid-template-columns: minmax(0, 1fr); gap: 7px; }
-  .ru-flow > *, .ru-flow > small:nth-of-type(2) { grid-area: auto / 1; }
-  .ru-flow > small { margin-bottom: 0; }
-  .ru-steps + small, .ru-tie + small { margin-top: 5px; }
-  .ru-tie { display: none; }
-}

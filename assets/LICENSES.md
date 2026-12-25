@@ -29,6 +29,7 @@ e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  hey-pair.onnx
 | `jetbrains-mono.woff2` | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), Copyright 2020 The JetBrains Mono Project Authors | SIL Open Font License 1.1 |
 | `lexend.woff2` | [Lexend](https://github.com/googlefonts/lexend), Copyright 2019 The Lexend Project Authors | SIL Open Font License 1.1 |
 | `oswald.woff2` | [Oswald](https://github.com/googlefonts/OswaldFont), Copyright 2016 The Oswald Project Authors | SIL Open Font License 1.1 |
+| `hyperlegible.woff2`, `hyperlegible-ext.woff2` | [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors | SIL Open Font License 1.1 |
 | `special-elite.woff2` | [Special Elite](https://fonts.google.com/specimen/Special+Elite) by Astigmatic | Apache License 2.0 |
 | `permanent-marker.woff2` | [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker) by Font Diner | Apache License 2.0 |
 

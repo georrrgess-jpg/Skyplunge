@@ -10,8 +10,9 @@ if (!app.requestSingleInstanceLock()) app.exit(0); // at once: the one that is u
 // His 200 files are compiled once and kept, not at every start.
 modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
-const { Settings } = require('./settings');
+const { Settings, DEFAULTS } = require('./settings');
 const { Input } = require('./input');
+const { Reach } = require('./reach');
 const { letGo, onLeft } = require('./input/own');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
@@ -30,8 +31,9 @@ const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
-const { trayTip, trayMenu } = require('./tray');
+const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
+const { easeOf, textFactor, grown } = require('./ease');
 const { revive } = require('./revive');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -48,7 +50,7 @@ app.on('session-created', (s) => s.setSpellCheckerLanguages([])); // switching t
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
+let settings, input, reach, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
 let previousFocus = null, quitting = false;
@@ -70,18 +72,34 @@ function serveFiles() {
   });
 }
 
+/** What makes him easier to see and use goes to every window that there is, see ease.js. His own window is enlarged as a whole. */
+const easy = new Map(), system = {}; // system: { textScale } once Windows has been asked
+const easeFor = (page) => easeOf(settings.view(), system, { zoomed: page === 'home' });
+function putEase(win, page) {
+  if (win.isDestroyed()) return;
+  if (page === 'home') win.webContents.setZoomFactor(textFactor(settings.view(), system));
+  send(win, 'ease', easeFor(page));
+}
+
 function makeWindow(page, options) {
   const win = new BrowserWindow({
     show: false,
     ...options,
-    webPreferences: { preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { additionalArguments: [`--bob-ease=${JSON.stringify(easeFor(page))}`], preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
-  if (options.focusable === false) input.takeClicks(win);
-  const url = `bob://app/${page}.html`;
+  if (options.focusable === false) {
+    input.takeClicks(win);
+    win.webContents.on('before-input-event', (e, k) => reach.key(win, k) && e.preventDefault());
+    win.on('blur', () => reach.lost(win));
+  }
+  const url = `bob://${page === 'home' ? 'window' : 'app'}/${page}.html`; // his window has a host of its own: Chromium enlarges all windows of one host alike
   revive(win, page, { url, note, off: () => quitting, lost: () => lost(win), hopeless: (p) => parts.trouble?.hopeless(p) });
+  win.webContents.on('did-finish-load', () => putEase(win, page)); // also after it was loaded again
+  easy.set(win, page);
+  win.once('closed', () => easy.delete(win));
   win.loadURL(url).catch(() => {}); // see revive.js
   return win;
 }
@@ -99,10 +117,13 @@ function lost(win) {
 
 const FLOATING = { frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: false, alwaysOnTop: true, backgroundColor: '#00000000' };
 
+/** Magnifier, remote help and recordings see no more than Bob's own eyes, unless they want them to. */
+const protect = (win) => win && !win.isDestroyed() && win.setContentProtection(!settings.get('seen'));
+
 function createIsland() {
   island = makeWindow('island', { ...FLOATING, ...ISLAND, title: 'Bob' });
   island.setAlwaysOnTop(true, 'screen-saver', 2);
-  island.setContentProtection(true); // invisible to screen capture, so Bob never sees himself
+  protect(island); // invisible to screen capture, so Bob never sees himself
   island.setIgnoreMouseEvents(true);
   placeIsland();
   // Alt+F4 in the text box should close the box, not Bob.
@@ -118,15 +139,21 @@ function createOverlay() {
   const d = eyes.current();
   overlay = makeWindow('overlay', { ...FLOATING, ...overlayBounds(d), title: 'Bob overlay' });
   overlay.setAlwaysOnTop(true, 'screen-saver', 1);
-  overlay.setContentProtection(true);
+  protect(overlay);
   overlay.setIgnoreMouseEvents(true);
 }
 
 // One pixel short of full screen, so Windows doesn't treat it as a full-screen app.
 const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height - 1 });
 
+/** How large words are just now, 1 to 2. The windows that hold them grow with them. */
+const large = () => textFactor(settings.view(), system);
+/** How long something stays that would stay for `ms`: Infinity when they close it themselves. */
+const stays = (ms) => ms * (easeOf(settings.view(), system).stay || Infinity);
+
 function placeIsland() {
-  if (!parts.bar?.moving()) island.setBounds(barBounds(eyes.current().bounds, ISLAND, settings.get('barAt')));
+  const { bounds } = eyes.current();
+  if (!parts.bar?.moving()) island.setBounds(barBounds(bounds, grown(ISLAND, large(), bounds), settings.get('barAt')));
 }
 
 function placeAll() {
@@ -172,8 +199,11 @@ function nearBar() {
 }
 
 // ---------------------------------------------------------------- session ---
+let mutedBefore = false;
 const sendMode = () => {
-  send(island, 'mode', { typing, voice, muted: talk.muted });
+  send(island, 'mode', { typing, voice, muted: talk.muted, next: (typing && reach.next(island)?.name) || '' });
+  if (talk.muted && !mutedBefore) parts.signals?.muted();
+  mutedBefore = talk.muted;
   tellTray();
 };
 const doing = { state: 'off', detail: '', plan: null, jobs: null };
@@ -388,10 +418,12 @@ function wire() {
 }
 
 // --------------------------------------------------------------- settings ---
+let wakes = ''; // the others are kept by parts/easier.js
 function registerShortcut(accel) {
-  globalShortcut.unregisterAll();
+  if (wakes) globalShortcut.unregister(wakes);
+  wakes = '';
   try {
-    return globalShortcut.register(accel, toggle);
+    return globalShortcut.register(accel, toggle) && ((wakes = accel), true);
   } catch {
     return false;
   }
@@ -399,7 +431,10 @@ function registerShortcut(accel) {
 
 function broadcastSettings() {
   applyLook();
+  easy.forEach((page, win) => putEase(win, page));
+  if (island && !island.isDestroyed()) placeIsland();
   for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
+  [island, overlay].forEach(protect);
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
 
@@ -409,7 +444,7 @@ function wireSettings() {
       if (e.sender !== home?.window()?.webContents) throw new Error('not allowed');
       return fn(data);
     });
-  handle('get', () => ({ ...settings.view(), version: app.getVersion(), guessedTown: townFromZone().town, browsers: agent.browsers.installed() }));
+  handle('get', () => ({ ...settings.view(), usual: DEFAULTS, version: app.getVersion(), guessedTown: townFromZone().town, browsers: agent.browsers.installed() }));
   handle('set', (patch) => {
     if (patch.shortcut && patch.shortcut !== settings.get('shortcut') && !registerShortcut(patch.shortcut)) {
       registerShortcut(settings.get('shortcut'));
@@ -504,13 +539,15 @@ app.whenReady().then(async () => {
   serveFiles();
   // Microphone for Bob's own pages; the screen only for the hidden capture page.
   const allowed = (wc, permission) =>
-    !!wc && wc.getURL().startsWith('bob://app/') && (permission === 'media' || (permission === 'display-capture' && wc === capture?.webContents));
+    !!wc && /^bob:\/\/(?:app|window)\//.test(wc.getURL()) && (permission === 'media' || (permission === 'display-capture' && wc === capture?.webContents));
   electronSession.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
   electronSession.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
 
   settings = new Settings();
   applyLook();
   input = new Input();
+  reach = new Reach(input);
+  reach.add({ name: 'the bar', win: () => island, shown: () => talk.active, take: (on, how = {}) => setTyping(on, { refocus: how.back !== false }), before: (id) => (id ? (previousFocus = id) : previousFocus) });
   eyes = new Screen();
   apps = new Apps();
   uia = new Uia();
@@ -570,7 +607,7 @@ app.whenReady().then(async () => {
   eyes.attach(capture);
   createIsland();
   createOverlay();
-  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look: () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') });
+  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look: () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'), left: { get: () => settings.get('homeAt'), set: (homeAt) => settings.set({ homeAt }) } });
   nativeTheme.on('updated', () => {
     home.restyle();
     for (const w of [island, overlay]) send(w, 'settings', { ...settings.view(), visible: !isWin }); // they may be asleep
@@ -578,7 +615,8 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic, note, placeBar: placeIsland,
+    ROOT, isWin, FLOATING, large, stays, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, note, placeBar: placeIsland,
+    electron: { globalShortcut }, system, broadcast: broadcastSettings, switchMic: () => switchMic(), textFactor: () => textFactor(settings.view(), system),
     keys: (again) => globalShortcut.isRegistered(settings.get('shortcut')) || (again && registerShortcut(settings.get('shortcut'))),
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
@@ -616,6 +654,11 @@ app.whenReady().then(async () => {
   if (isWin) tray.on('right-click', () => tray.popUpContextMenu(menu())); // made when it is opened, so it is never behind
   else tray.setContextMenu(menu());
   tray.on('click', toggle);
+  ipcMain.on('island:menu', (e, { writing, x, y } = {}) => {
+    if (e.sender !== island.webContents) return;
+    const at = Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(x), y: Math.round(y) } : {};
+    Menu.buildFromTemplate(barMenu(trayNow(), { ...does, place: parts.bar.put }, { at: settings.get('barAt'), writing: !!writing })).popup({ window: island, ...at });
+  });
 
   registerShortcut(settings.get('shortcut'));
   apps.load();

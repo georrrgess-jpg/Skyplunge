@@ -2,10 +2,10 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
-  { icon: 'undo', page: 'rewind', title: 'Rewind', text: 'Find the page, document or program you had open, by a word that was on it or by the time. Off until you switch it on, and it stays on this PC.' },
+  { icon: 'rewind', page: 'rewind', title: 'Rewind', text: 'Find the page, document or program you had open, by a word that was on it or by the time. Off until you switch it on, and it stays on this PC.' },
   { icon: 'bolt', page: 'rules', title: 'When this, do that', text: 'Say once what should happen when a file lands, a program opens or a mail comes in. You see a test run before it is on.' },
-  { icon: 'cards', page: 'study', title: 'Study coach', text: 'Give me your notes and I quiz you aloud. What you miss comes back sooner, and all of it before the exam.' },
-  { icon: 'camera', page: 'tutorials', title: 'Tutorials', text: 'Do something once, and I make a page of it with a picture for every step, or a video that I narrate. You look it over first.' },
+  { icon: 'quiz', page: 'study', title: 'Study coach', text: 'Give me your notes and I quiz you aloud. What you miss comes back sooner, and all of it before the exam.' },
+  { icon: 'clapper', page: 'tutorials', title: 'Tutorials', text: 'Do something once, and I make a page of it with a picture for every step, or a video that I narrate. You look it over first.' },
   { icon: 'folder', title: 'Your files, done for you', text: 'Merge or split PDFs, shrink photos, tidy a folder. It happens on this PC, and your originals stay or come back.', say: 'What is filling up my disk?' },
   { icon: 'shield', page: 'privacy', title: 'Privacy in plain words', text: 'What stays on this PC, what goes to OpenAI and when, and what is on just now, with the way to change it.' },
   { icon: 'check', title: 'The right button far more often', text: 'Also when several have the same name or it is very small. When a click does nothing I try another way, but never with Send, Buy or Delete.', small: true },

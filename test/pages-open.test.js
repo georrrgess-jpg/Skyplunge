@@ -20,6 +20,12 @@ class El {
   get childNodes() { return this.kids; }
   get firstChild() { return this.kids[0] ?? null; }
   get lastChild() { return this.kids.at(-1) ?? null; }
+  get parentElement() { return this.parent; }
+  get firstElementChild() { return this.children[0] ?? null; }
+  get lastElementChild() { return this.children.at(-1) ?? null; }
+  get nextElementSibling() { const all = this.parent?.children || []; return all[all.indexOf(this) + 1] ?? null; }
+  get previousElementSibling() { const all = this.parent?.children || []; return all[all.indexOf(this) - 1] ?? null; }
+  insertBefore(k, at) { if (k.parent) k.remove(); k.parent = this; this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, k); return k; }
   get previousSibling() { const { kids } = this.parent; return kids[kids.indexOf(this) - 1] ?? null; }
   get isConnected() { return true; }
   get textContent() { return this.kids.map((k) => (k instanceof El ? k.textContent : k)).join(''); }
@@ -43,8 +49,8 @@ class El {
   addEventListener(name, fn) { (this.heard[name] ||= []).push(fn); }
   removeEventListener() {}
   all() { return [this, ...this.children.flatMap((k) => k.all())]; }
-  matches(q) { return q.split(',').some((one) => { const [, tag, cls, attr] = /^\s*([\w-]*)((?:\.[\w-]+)*)(?:\[([\w-]+).*\])?/.exec(one.trim()); return (!tag || tag === this.tag) && cls.split('.').filter(Boolean).every((c) => this.classList.contains(c)) && (!attr || attr in this.attrs); }); }
-  querySelectorAll(q) { const last = q.trim().split(/\s+/).at(-1); return this.all().slice(1).filter((e) => e.matches(last)); }
+  matches(q) { const not = /^:not\((.+)\)$/.exec(q); return not ? !this.matches(not[1]) : q[0] !== ':' && q.split(',').some((one) => { const [, tag, cls, attr] = /^\s*([\w-]*)((?:\.[\w-]+)*)(?:\[([\w-]+).*\])?/.exec(one.trim()); return (!tag || tag === this.tag) && cls.split('.').filter(Boolean).every((c) => this.classList.contains(c)) && (!attr || attr in this.attrs); }); }
+  querySelectorAll(q) { if (q.startsWith(':scope > ')) return this.children.filter((e) => e.matches(q.slice(9))); const last = q.trim().split(/\s+/).at(-1); return this.all().slice(1).filter((e) => e.matches(last)); }
   querySelector(q) { return this.querySelectorAll(q)[0] ?? null; }
   closest(q) { return this.matches(q) ? this : this.parent?.closest(q) ?? null; }
   contains(e) { return !!e && (e === this || this.contains(e.parent)); }
@@ -52,9 +58,9 @@ class El {
   getContext() { return new Proxy({ measureText: () => ({ width: 9 }) }, { get: (t, k) => t[k] ?? (() => ({ addColorStop() {} })), set: () => true }); }
   focus() { doc.activeElement = this; }
   click() { return Promise.all((this.heard.click || []).map((fn) => fn({ currentTarget: this, target: this, preventDefault() {} }))); }
-  scrollIntoView() {} scrollTo() {} setSelectionRange() {} blur() {}
+  scrollIntoView() {} scrollTo() {} select() {} setSelectionRange() {} blur() {}
 }
-const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
+const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, hasFocus: () => false, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
 doc.append(doc.body);
 Object.assign(globalThis, {
   document: doc, window: { devicePixelRatio: 1, bobApi: { invoke: async () => ({}), on() {}, send() {} } }, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {}, removeEventListener() {}, innerWidth: 1100, innerHeight: 800,
@@ -124,7 +130,7 @@ test('the study coach with a deck, in a quiz, with a result, and with none', asy
   assert.ok(!p.words().includes('Question 40') && !p.tags().has('img'));
   const quiz = { name: 'Biology', id: 'c1', q: 'What makes energy?', topic: 'Cells', hint: '', done: 4, left: 8, right: 3, almost: 1, wrong: 0, again: false, checking: false, unsure: { a: 'ATP', said: 'atp?' }, last: { mark: 'almost', said: 'x', q: 'y', a: 'z', from: '', say: 'Almost.' } };
   assert.match((await open(t, 'study', { view: { ...STUDY, quiz } })).words(), /What makes energy\?/);
-  assert.match((await open(t, 'study', { view: { ...STUDY, trouble: 'Your disk is full.', result: { name: 'Biology', done: 12, right: 9, almost: 1, wrong: 2, text: '9 of 12 right.' } } })).words(), /Not saved just now[^]*9 of 12 right\./);
+  assert.match((await open(t, 'study', { view: { ...STUDY, trouble: 'Your disk is full.', result: { name: 'Biology', done: 12, right: 9, almost: 1, wrong: 2, text: '9 of 12 right.' } } })).words(), /Couldn’t save just now[^]*9 of 12 right\./);
   assert.ok((await open(t, 'study', { view: { ...STUDY, decks: [] } })).words().length > 100);
 });
 
@@ -144,7 +150,7 @@ test('tutorials: the list, one of them, one that is being drawn, and none', asyn
 const NEWS = { version: '3.9.0', fresh: false, newer: null, told: false, looked: now - H, looking: false, doing: '', part: 0, trouble: '', on: true };
 test('what is new and privacy, as things stand', async (t) => {
   const p = await open(t, 'news', { view: { ...NEWS, newer: { version: '4.1.0', at: now, page: '' } }, install: null });
-  assert.match(p.words(), /Bob 4\.1\.0 is there/);
+  assert.match(p.words(), /Bob 4\.1\.0 is ready to install/);
   p.tell({ ...NEWS, newer: { version: '4.1.0' }, doing: 'loading', part: 0.5 });
   assert.match(p.words(), /50 %/);
   const v = { ear: 'name', working: false, live: false, approval: 'risky', updates: true, memory: { on: true, count: 1 }, files: { on: false }, rewind: { on: true, days: 30 }, history: { days: 7 }, connections: { count: 0 } };
@@ -162,4 +168,98 @@ test('the start page with nothing at all, and with a job, a day and something th
   assert.match(q.words(), /Send it\?/);
   assert.match(q.words(), /Right now, step 2 of 2/);
   assert.ok(q.words().includes(EVIL) && !q.tags().has('img'));
+});
+
+/** A key on a row of a list, as the list hears it. */
+const press = (row, key) => row.parent.heard.keydown.forEach((fn) => fn({ key, target: row, preventDefault() {} }));
+const KNOWN = [{ id: 1, text: 'Dana is my manager', at: now, by: 'user' }, { id: 2, text: 'I fly aisle', at: now, by: 'bob' }, { id: 3, text: 'The key is in the shed', at: now, by: 'user' }];
+
+test('a list is one stop for the Tab key, and the arrows, Enter and Delete do the rest', async (t) => {
+  const p = await open(t, 'memory', { list: { on: true, items: KNOWN }, playlists: [], remove: 1 });
+  const rows = () => p.el.all().filter((e) => /(?:^| )row(?: |$)/.test(e.className) && KNOWN.some((k) => e.textContent.startsWith(k.text)));
+  assert.deepEqual(rows().map((r) => r.tabIndex), [0, -1, -1]);
+  assert.equal(rows()[0].getAttribute('aria-label'), 'Dana is my manager');
+  rows()[0].focus();
+  press(rows()[0], 'ArrowDown');
+  assert.equal(doc.activeElement, rows()[1]);
+  assert.deepEqual(rows().map((r) => r.tabIndex), [-1, 0, -1]);
+  press(rows()[1], 'End');
+  assert.equal(doc.activeElement, rows()[2]);
+  press(rows()[2], 'Home');
+  press(rows()[0], 'Delete');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(p.asked.find(([what]) => what === 'remove'), ['remove', 1]);
+  assert.match(p.words(), /Forgotten: Dana is my manager/);
+  press(rows()[0], 'Enter');
+  assert.ok(p.button('Save'), 'Enter opens it for changing');
+});
+
+test('what was forgotten comes back at its place, and what could not be forgotten was never gone', async (t) => {
+  let items = KNOWN;
+  const tell = [];
+  const p = await open(t, 'memory', { list: () => ({ on: true, items }), playlists: [], remove: (id) => { items = items.filter((k) => k.id !== id); return 1; }, undo: () => { items = KNOWN; tell.forEach((fn) => fn()); return true; } });
+  tell.push(() => p.tell({ on: true, items }));
+  const order = () => p.el.all().filter((e) => e.className === 'title' && KNOWN.some((k) => k.text === e.textContent)).map((e) => e.textContent);
+  const forget = (text) => p.el.all().find((e) => e.tag === 'button' && e.getAttribute('aria-label') === `Forget: ${text}`).click();
+  await forget('I fly aisle');
+  p.tell({ on: true, items });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(order(), ['Dana is my manager', 'The key is in the shed']);
+  await p.button('Undo').click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(order(), KNOWN.map((k) => k.text));
+  assert.ok(!p.button('Undo'), 'the line with the way back has done its work');
+  const q = await open(t, 'memory', { list: { on: true, items: KNOWN }, playlists: [], remove: () => { throw new Error('The disk is full.'); } });
+  await q.el.all().find((e) => e.tag === 'button' && e.getAttribute('aria-label') === 'Forget: I fly aisle').click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.match(q.words(), /I fly aisle/);
+  assert.ok(!q.button('Undo'));
+});
+
+const JOB = (id, more = {}) => ({ id, at: now - id * 60e3, text: `Job ${id}`, scheduled: false, instant: false, running: false, said: '', did: ['Moved 3 files'], cost: '1¢', outcome: 'done', undone: 0, undo: true, whole: true, redo: false, ...more });
+test('undo in the history is done at once, unless something would stay behind', async (t) => {
+  const p = await open(t, 'history', { list: { days: 7, bytes: 0, jobs: [JOB(1), JOB(2, { whole: false })] }, preview: ({ id }) => ({ does: ['Three files go back'], stays: id === 2 ? ['The mail to Dana has been sent'] : [] }), turn: 'Taken back: three files.' });
+  await p.button('Undo').click();
+  assert.deepEqual(p.asked.filter(([what]) => what === 'turn').map(([, data]) => data.id), [1]);
+  await p.button('Undo…').click();
+  assert.equal(p.asked.filter(([what]) => what === 'turn').length, 1, 'the second one asks first');
+  assert.match(p.words(), /The mail to Dana has been sent/);
+  await p.button('Take it back').click();
+  assert.equal(p.asked.filter(([what]) => what === 'turn').at(-1)[1].id, 2);
+});
+
+test('the week in the history counts each day, and is not there for a single one', async () => {
+  const { lately } = await import(at('home/history.js')), noon = new Date(2026, 4, 20, 12).getTime(), day = 864e5;
+  assert.deepEqual(lately([{ at: noon }, { at: noon - day }, { at: noon - day }, { at: noon - 9 * day }], noon).map((d) => d.n), [0, 0, 0, 0, 0, 2, 1]);
+  assert.deepEqual(lately([{ at: noon }, { at: noon }], noon), []);
+});
+
+test('a page that can’t be read says so, and tries again', async (t) => {
+  let broken = true;
+  const p = await open(t, 'history', { list: () => { if (broken) throw new Error('EBUSY'); return { days: 7, bytes: 0, jobs: [] }; } });
+  assert.match(p.words(), /I couldn’t read your history/);
+  broken = false;
+  await p.button('Try again').click();
+  assert.match(p.words(), /Nothing here yet/);
+});
+
+const WORK = (id, more = {}) => ({ id, kind: 'think', title: `Job ${id}`, state: 'working', step: 'Writing', steps: ['Reading', 'Writing'], can: { pause: true, tell: true }, after: [], usd: 0, ms: 9000, at: now, ...more });
+const CREW = { jobs: [], past: [], ask: null, lanes: 4, going: 0, able: true, goOn: true, active: true, saved: 0, shots: {} };
+const BROUGHT = (id, type, more = {}) => ({ id, kind: 'web', state: 'done', title: `Result ${id}`, line: 'Here it is.', result: 'x', undone: null, undo: false, ms: 5000, usd: 0.01, over: now - id * 60e3, wishAt: now, group: '', wish: '', show: { type, table: null, best: null, rows: 0, text: 'Hi', files: [], count: 0, folders: [], documents: [], sources: [], fields: [] }, ...more });
+const seen = (e) => !e || (!e.hidden && seen(e.parent));
+test('the Workshop shows one job once, several on the board, and says a step a single time', async (t) => {
+  const cards = (p) => p.el.all().filter((e) => /(?:^| )cw-card(?: |$)/.test(e.className) && seen(e)).length;
+  const words = (p) => p.el.all().filter(seen).map((e) => e.kids.filter((k) => typeof k === 'string').join('')).filter(Boolean);
+  const one = await open(t, 'crew', { state: { ...CREW, jobs: [WORK('a')], going: 1 } });
+  assert.equal(cards(one), 0, 'what stands above is not repeated below');
+  assert.equal(words(one).filter((w) => w === 'Writing').length, 1);
+  const two = await open(t, 'crew', { state: { ...CREW, jobs: [WORK('a'), WORK('b')], going: 2 } });
+  assert.equal(cards(two), 2);
+  assert.ok(words(two).includes('2 jobs'));
+});
+
+test('a small result with nothing beside it takes the whole row', async (t) => {
+  const p = await open(t, 'crew', { state: { ...CREW, past: [BROUGHT(1, 'words'), BROUGHT(2, 'letter'), BROUGHT(3, 'words'), BROUGHT(4, 'words'), BROUGHT(5, 'words')] } });
+  const cards = p.el.all().filter((e) => /^rs-card /.test(e.className));
+  assert.deepEqual(cards.map((c) => (c.classList.contains('wide') ? 'wide' : c.classList.contains('alone') ? 'alone' : 'half')), ['alone', 'wide', 'half', 'half', 'alone']);
 });

@@ -3,6 +3,7 @@
 // and lies still, undrawn, for the rest of the day.
 import { themeFor, isLight } from './themes.js';
 import { sameBeat, pulse, pulsing } from './bob.js';
+import { calm } from './ease.js';
 
 const TAU = Math.PI * 2;
 const HEIGHT = 30, BASE = HEIGHT - 1.5; // the line itself, in the lowest pixels
@@ -18,7 +19,6 @@ export class Thread {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.accent = '#FFB020';
     this.width = this.to = 200;
     this.level = this.voice = this.swell = 0;
@@ -66,22 +66,22 @@ export class Thread {
     this.time += dt;
     const ease = (from, to, rate) => from + (to - from) * Math.min(1, dt * rate);
     let busy = false;
-    const calm = this.calm.matches;
+    const still = calm();
     for (const k of ['ready', 'hearing', 'thinking', 'acting', 'drawing', 'asking', 'error', 'plan']) {
       const want = k === 'plan' ? +!!this.plan : +(k === this.mode);
       const now = this.show[k] || 0;
-      this.show[k] = Math.abs(want - now) < 0.01 || calm ? want : ease(now, want, 11);
+      this.show[k] = Math.abs(want - now) < 0.01 || still ? want : ease(now, want, 11);
       busy ||= this.show[k] !== want;
     }
-    this.width = Math.abs(this.to - this.width) < 0.5 || calm ? this.to : ease(this.width, this.to, 15);
+    this.width = Math.abs(this.to - this.width) < 0.5 || still ? this.to : ease(this.width, this.to, 15);
     this.swell = ease(this.swell, this.level, this.level > this.swell ? 24 : 7);
     if (this.swell < 0.008) this.swell = 0;
     const goal = this.plan ? this.plan.at - 0.5 : 0;
-    this.fill = Math.abs(goal - this.fill) < 0.004 || calm ? goal : ease(this.fill, goal, 6);
+    this.fill = Math.abs(goal - this.fill) < 0.004 || still ? goal : ease(this.fill, goal, 6);
     this.draw();
     busy ||= this.width !== this.to || this.fill !== goal;
     this.steady = !busy; // nothing but the slow light is moving, or Bob's own voice
-    busy ||= this.swell > 0 || (MOVING.has(this.mode) && !calm && (this.mode !== 'asking' || pulsing(this.time - this.since)));
+    busy ||= this.swell > 0 || (MOVING.has(this.mode) && !still && (this.mode !== 'asking' || pulsing(this.time - this.since)));
     this.raf = busy ? requestAnimationFrame((n) => this.frame(n)) : null;
   }
 
@@ -183,7 +183,7 @@ export class Thread {
       ctx.clip();
       ctx.fillStyle = lit;
       ctx.fillRect(x, BASE - 2, size * part, 4);
-      if (part < 1 && !this.calm.matches) {
+      if (part < 1 && !calm()) {
         // A glint runs up to the point he has reached, again and again.
         const p = x + ((this.time * 0.75) % 1) * size * part * 1.3 - size * 0.15;
         const g = ctx.createLinearGradient(p - 16, 0, p + 10, 0);

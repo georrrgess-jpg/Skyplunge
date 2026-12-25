@@ -21,7 +21,7 @@ function ago(at) {
   return today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-export async function mount(el, { call, on, ui }) {
+export async function mount(el, { call, on, ui, go }) {
   const { h, icon, head, group, notes, row, button, empty, toggle, toast } = ui;
   const tried = (fn) => async (...a) => {
     try {
@@ -35,9 +35,9 @@ export async function mount(el, { call, on, ui }) {
   // --- what is going on ------------------------------------------------------------------
   function running(j) {
     const acts = [
-      j.waiting ? button('Carry on', tried(() => call('on', j.id)), 'main') : null,
+      button('Stop', tried(() => call('drop', j.id)), 'quiet danger'),
       j.steps || j.waiting ? button(j.shown ? 'Hide' : 'Watch', tried(() => call(j.shown ? 'hide' : 'show', j.id))) : null,
-      button('Stop', tried(() => call('drop', j.id)), 'danger'),
+      j.waiting ? button('Carry on', tried(() => call('on', j.id))) : null,
     ].filter(Boolean);
     return h('div', {},
       row({ mark: icon(...GLOBE), title: j.title, sub: `${j.waiting ? `Your turn: ${j.waiting}` : j.step}${j.steps ? `  ·  ${steps(j.steps)}, ${cents(j.usd)}` : ''}`, acts }),
@@ -52,8 +52,8 @@ export async function mount(el, { call, on, ui }) {
     const sources = r.sources.length > 0 && h('div', { class: 'from' }, 'From', ...r.sources.map((s) => w.link(s.url, host(s.url) + (r.sources.filter((x) => host(x.url) === host(s.url)).length > 1 ? `: ${s.title.slice(0, 32)}` : ''))));
     return h('div', { class: 'card' },
       row({ mark: icon(...(r.kind === 'ready' ? EYE : DONE)), title: r.title, sub: `${ago(r.at)}  ·  ${steps(r.steps)}, ${cents(r.usd)}`, acts: [
-        r.ready ? button('Have a look', tried(() => call('show', r.id)), 'main') : r.open ? button('Show me the browser', tried(() => call('show', r.id))) : null,
-        button('Copy', tried(async () => (await call('copy', r.id), toast(table ? 'Table copied. Paste it anywhere.' : 'Copied.')))),
+        button('Copy', tried(async () => (await call('copy', r.id), toast(table ? 'Table copied. Paste it anywhere.' : 'Copied.'))), 'quiet'),
+        r.ready || r.open ? button(r.ready ? 'View' : 'Show the browser', tried(() => call('show', r.id))) : null,
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${r.title}`, title: 'Remove', onclick: tried(async () => draw(await call('remove', r.id))) }, icon('M7 7l10 10', 'M17 7L7 17')),
       ].filter(Boolean) }),
       h('div', { class: 'words' }, h('p', { class: 'said' }, r.spoken), ...body), shown,
@@ -87,12 +87,12 @@ export async function mount(el, { call, on, ui }) {
     drawn = key;
     results.replaceChildren(...(state.results.length
       ? [h('section', { class: 'group' }, h('h2', {}, 'Results'), ...state.results.map(result))]
-      : state.live.length ? [] : [h('section', { class: 'group' }, h('div', { class: 'card' }, empty('Nothing looked up yet', 'Say “in the background, find me a quiet dishwasher under 600 dollars” and carry on with your work.', { mark: icon(...GLOBE) })))]));
+      : state.live.length ? [] : [h('section', { class: 'group' }, h('div', { class: 'card' }, empty('Nothing looked up yet', 'Ask for something above and carry on with your work.', { ghost: [[icon(...GLOBE), 'A quiet dishwasher under 600 dollars'], [icon(...GLOBE), 'Opening hours of the town hall']] })))]));
     below.replaceChildren(
       group('Signed in',
         ...state.accounts.map((a) => row({ mark: icon(...PERSON), title: a, sub: 'Only in my browser, not in yours', acts: [button('Sign out', tried(async () => (draw(await call('signOut', a)), toast(`Signed out of ${a}.`))))] })),
         row({ mark: icon(...ICONS.key), title: 'Stay signed in', sub: state.accounts.length ? 'Switched off, I forget every site as soon as a job is over.' : 'When a site wants a sign-in, I show you its page and you do it. Switched off, I forget it as soon as the job is over.', acts: [toggle(state.keep, 'Stay signed in', (v) => call('keep', v))] })),
-      group('Start afresh', row({ mark: icon(...ICONS.bin), title: 'Clear everything', sub: 'Stops what is running, and removes results, cookies and sign-ins.', acts: [button('Clear', tried(async () => (draw(await call('clear')), toast('Cleared.'))), 'danger')] })),
+      group('Start afresh', row({ mark: icon(...ICONS.bin), title: 'Clear everything', sub: 'Stops what is running, and removes results, cookies and sign-ins.', acts: [ui.sure('Clear', 'Results, cookies and sign-ins of my browser go, and what is running stops.', 'Clear everything', tried(async () => (draw(await call('clear')), toast('Cleared.'))))] })),
       notes('Good to know', [
         [icon(...ICONS.lock), 'What stays on this PC', 'Results and sign-ins are kept only here, and I stay out of your home network.'],
         [icon(...ICONS.cloud), 'What goes to OpenAI', 'The text of the pages I read while I work, now and then with a small picture of one.'],

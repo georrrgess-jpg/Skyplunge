@@ -14,6 +14,7 @@ const { read, writeSync } = require('../safe-file');
 const { CREDIT, checkKey } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
 const { seek } = require('../seek');
+const { isQuestion, smallTalk, weatherQuestion } = require('../quick');
 
 const KEEP_DAYS = 62;
 const SLOW_MS = 250; // as long as the start page waits for another page
@@ -244,14 +245,36 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     return { hasKey: !!settings.key(), stopped: stopped?.key === settings.key() ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
   }
 
-  /** Does what the user clicked on. The window steps aside, so that they see him do it. */
+  // What can be answered without a look at the screen is answered in the window as well, right below the box.
+  let telling = null, typed = ''; // the question that is being answered there, and what was written before there was a key
+  const plainly = (words) => !!(isQuestion(words) || weatherQuestion(words) || smallTalk(words));
+  let trying = ''; // a first try in the introduction, which waits until he has done it
+  const aside = () => ((telling = null), home.window()?.minimize());
+  talk.on('caption', (c) => {
+    if (trying && ['done', 'error'].includes(c.kind) && (c.text || c.kind === 'error')) {
+      home.tell('welcome', { tried: trying, text: c.text || '', failed: c.kind === 'error' });
+      trying = '';
+      if (home.window()?.isMinimized?.()) home.window().restore();
+    }
+    if (!telling || !c.text || !['done', 'error'].includes(c.kind)) return;
+    home.tell('start', { answer: { asked: telling, text: c.text, failed: c.kind === 'error' } });
+    if (c.kind === 'done') telling = null;
+  });
+  talk.on('state', (s) => telling && ['acting', 'drawing', 'watching'].includes(s.state) && aside()); // it took his hands after all
+
+  /** Does what the user clicked on or wrote. Where he needs the screen, the window steps aside, so that they see him do it.
+   *  @returns { taken: he has it, stays: the answer comes into the window } */
   async function run(text) {
     const words = String(text || '').trim().slice(0, 4000);
-    if (!words) return;
-    if (!settings.key()) return home.open('welcome');
-    home.window()?.minimize();
+    if (!words) return { taken: false };
+    if (!settings.key()) return (typed = words), home.open('welcome'), { taken: false };
+    typed = '';
+    const stays = plainly(words);
+    if (stays) telling = words;
+    else aside();
     if (!talk.active) await ctx.wake({ quiet: true });
     talk.submit(words);
+    return { taken: true, stays };
   }
 
   const wake = async (on) => {
@@ -265,7 +288,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
       const [list, waits, spaces, hinted] = await Promise.all([ask('history', 'list'), waiting(), quick('spaces', 'list'), hints()]), kept = list || {};
       const events = lookAhead(), tasks = today(ctx.parts.tasks?.list?.() || []);
       return {
-        ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
+        ...state, typed, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
         spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
         tasks, events, headline: headline(events, tasks), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
@@ -279,6 +302,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     },
     tick: (id) => void ctx.parts.tasks?.inside.list.tick(String(id)),
     tasks: () => void ctx.parts.tasks?.open?.({ keyboard: true }),
+    /** How many of them are for today, for the list of pages. */
+    due: () => today(ctx.parts.tasks?.list?.() || []).filter((t) => t.next || t.kind === 'todo').length,
     undo: (id) => ask('history', 'turn', { id }),
     credit: () => void shell.openExternal(CREDIT),
     /** They have seen to the credit or the key: does it work again? */
@@ -300,8 +325,10 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     },
     async run(text) {
       settings.set({ onboarded: true });
-      await run(text);
-      home.window()?.close();
+      trying = String(text || '');
+      const got = await run(text);
+      if (!got.taken) trying = '';
+      return got;
     },
   });
 

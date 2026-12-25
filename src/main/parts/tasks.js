@@ -88,6 +88,7 @@ module.exports = (ctx) => {
     chime: (kind) => {
       panel.create();
       panel.ready ? panel.send('chime', kind) : panel.onReady.push(() => panel.send('chime', kind));
+      if (kind !== 'job') ctx.parts.signals?.timer(runner.ringing().map((id) => list.get(id)?.title).filter(Boolean)); // for whoever does not hear it
     },
     wake: () => {
       clearTimeout(nodding);
@@ -224,6 +225,7 @@ module.exports = (ctx) => {
     board();
   });
   on('type', ({ on: wanted }) => panel.type(!!wanted));
+  ctx.reach?.add({ name: 'your tasks', win: () => panel.win, shown: () => panel.isOpen(), take: (on, how) => (on ? panel.open({ keyboard: true }) : panel.type(false, how)), before: (id) => (id ? (panel.before = id) : panel.before) });
   on('close', () => panel.close());
   on('pin', ({ on: wanted }) => panel.pin(!!wanted));
   on('grab', () => panel.grab());
@@ -320,6 +322,7 @@ module.exports = (ctx) => {
   });
   ctx.onSettings((s) => {
     panel.send('settings', s);
+    if (panel.isOpen()) panel.place(); // larger words, a larger window
     changed();
   });
   screen.on('display-metrics-changed', () => panel.isOpen() && panel.place());

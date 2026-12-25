@@ -43,9 +43,32 @@ test('the light of each page can be read on its cards, dark and light', () => {
   }
 });
 
-test('the glow behind a page head stays clear of its words in a narrow window', () => {
-  const narrow = read('home/kit.css').split('@media (max-width: 720px)').pop();
-  assert.ok(Number(/\.page-head\.sky-line::before \{ width: (\d+)px/.exec(narrow)?.[1]) <= 300);
+test('the head of a page is plain words on the sheet: no frame, no tile, and its light fades before it reaches them', () => {
+  const css = read('home/kit.css'), rule = (s) => new RegExp(`^${s.replace(/\./g, '\\.')} \\{([^}]*)`, 'm').exec(css)?.[1] || '';
+  for (const s of ['.page-head', '.emblem']) assert.doesNotMatch(rule(s), /background|box-shadow|border-radius/, s);
+  assert.match(rule('.wash'), /mask: [^;]*transparent/);
+  assert.match(rule('.wash'), /pointer-events: none/);
+  assert.doesNotMatch(read('home/kit.js') + read('settings.js'), /sky-line|'rays'/);
+});
+
+test('words, weights and corners in Bob’s window and on the desktop come in steps, and in no others', () => {
+  for (const f of ['home.css', 'settings.css', 'home/kit.css', 'home/crew.css', 'home/rewind.css', 'home/rules.css', 'home/study.css', 'home/tutorials.css',
+    'island.css', 'answers.css', 'live-cards.css', 'tasks.css', 'text.css', 'teach.css', 'monitors.css', 'canvas.css']) {
+    for (const line of read(f).split('\n').filter((l) => !/\.su-|\.likeness|\.combo|\.cw-|\.rs-leaf/.test(l))) {
+      for (const [, px] of line.matchAll(/font-size: ([\d.]+)px/g)) assert.ok(Number(px) > 36, `${f}: ${line.trim().slice(0, 120)}`); // only a figure of its own may stand outside
+      assert.doesNotMatch(line, /font-weight: \d/, `${f}: ${line.trim().slice(0, 120)}`);
+      for (const [, px] of line.matchAll(/border-radius: ([\d.]+)px[;} ]/g)) assert.ok(Number(px) < 7 || Number(px) === 99, `${f}: ${line.trim().slice(0, 120)}`);
+    }
+  }
+});
+
+test('no two pages wear the same sign, and no page the sign of something one does', async () => {
+  const signs = [...read('home.js').matchAll(/name: '(\w+)', title: '[^']*', icon: '(\w+)'/g)].map((m) => m[2]);
+  assert.ok(signs.length > 15);
+  assert.equal(new Set(signs).size, signs.length, signs.join(' '));
+  for (const act of ['undo', 'copy', 'bin', 'search', 'plus']) assert.ok(!signs.includes(act), act);
+  const { ICONS } = await import(require('url').pathToFileURL(path.join(dir, 'icons.js')));
+  for (const s of signs) assert.ok(ICONS[s], s);
 });
 
 test('the one thing a page is there for has the warm button, on every page alike', () => {
@@ -89,4 +112,32 @@ test('Bob stands on the start page as large as he always has', () => {
   const css = read('home.css');
   assert.match(css, /^\.hero \{[^}]*grid-template-columns: 200px /m);
   assert.doesNotMatch(/^\.hero canvas \{[^}]*\}/m.exec(css)[0], /zoom|scale/); // only a small window makes him smaller
+});
+
+test('on the desktop only live.js speaks to a screen reader', () => {
+  for (const f of ['island', 'text', 'teach', 'tasks', 'widgets', 'monitors']) {
+    assert.doesNotMatch(read(`${f}.html`), /aria-live|role="(?:status|alert)"/, f);
+    if (f !== 'monitors') assert.match(read(`${f}.js`), /from '\.\/live\.js'/, f);
+  }
+});
+
+test('widgets have one width and one gap between them, and nothing on a task that is open looks struck out', () => {
+  const css = read('widgets.css'), [, gap, column] = /GAP = (\d+)[\s\S]*COLUMN = (\d+)/.exec(read('widgets/places.js'));
+  assert.match(css, new RegExp(`width: var\\(--wide, ${column}px\\)`)); // as wide as a column of the grid they snap to, see widgets/places.js
+  assert.equal((Number(column) + Number(gap)) % 12, 0);
+  for (const line of css.split('\n').filter((l) => /^\.w(?:\[data-kind|:is\(\[data-kind)[^{ ]*\{ width:/.test(l.replace(') {', '){').replace('] {', ']{')))) assert.match(line, /'table'/, line.slice(0, 140));
+  // The contrast themes of Windows draw a line through words in their own colour, also one that was meant to be clear.
+  for (const line of read('tasks.css').split('\n').filter((l) => /line-through/.test(l))) assert.match(line.split('{')[0], /\.ticked|\.done/, line.slice(0, 120));
+});
+
+test('signs grow with the words beside them, and nothing asks Windows alone whether to stand still', () => {
+  for (const f of ['island.css', 'answers.css', 'tasks.css', 'panel.css']) assert.match(read(f), /svg \{[^}]*width: calc\(\d+px \* var\(--sign\)\)/, f);
+  for (const f of ['island.js', 'thread.js', 'tasks.js', 'overlay.js', 'overlay-spot.js', 'canvas.js', 'canvas-strokes.js', 'holo.js', 'widgets.js']) assert.doesNotMatch(read(f), /prefers-reduced-motion/, f);
+});
+
+test('what is only a spot of colour is still to be seen in the contrast themes of Windows', () => {
+  for (const [f, what] of [['text.css', 'li::before'], ['teach.css', '.eye'], ['tasks.css', '.row'], ['answers.css', '.glass'], ['widgets.css', '.w']]) {
+    const block = read(f).split('@media (forced-colors: active)')[1];
+    assert.ok(block?.includes(what), `${f}: ${what}`);
+  }
 });

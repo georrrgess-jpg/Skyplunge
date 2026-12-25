@@ -1,4 +1,5 @@
 // The hologram's page: the camera, the light, the hand that turns it, the names beside it.
+import { calm } from './ease.js';
 import * as T from '/three/three.module.min.js';
 import { applyTheme } from './themes.js';
 import { Body } from './holo-body.js';
@@ -7,7 +8,6 @@ import { passing, share, sideFor, stack } from './holo-signs.js';
 
 const $ = (id) => document.getElementById(id);
 const holo = $('holo'), canvas = $('space'), signs = $('signs'), lines = $('lines'), head = $('head'), tools = $('tools'), dusk = $('dusk');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2;
 const LOOKS = ['real', 'light', 'blueprint'];
 
@@ -173,7 +173,7 @@ function seat(x) {
 
 let lettered = 0;
 function letter() {
-  const t = performance.now(), step = share(t - lettered), shown = t - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
+  const t = performance.now(), step = share(t - lettered), shown = t - born > (calm() ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
   lettered = t;
   const many = { left: 0, right: 0 };
   for (const [, s] of all) if (s.side && !s.hid) many[s.side < 0 ? 'left' : 'right']++;
@@ -291,7 +291,7 @@ function frame(t) {
 }
 
 function step(dt, t) {
-  const soft = calm.matches ? 1 : 1 - Math.exp(-dt * 5);
+  const soft = calm() ? 1 : 1 - Math.exp(-dt * 5);
   for (const k of ['apart', 'zoom', 'pitch', 'light', 'plan']) now[k] += (want[k] - now[k]) * soft;
   now.cut += clamp(want.cut - now.cut, -dt * 1.1, dt * 1.1);
   now.dim += ((picked ? 1 : 0) - now.dim) * soft;
@@ -302,7 +302,7 @@ function step(dt, t) {
   } else if (!held) {
     now.yaw += push * dt;
     push *= Math.exp(-dt * 2.6);
-    if (want.turn && !want.frozen && !picked && !calm.matches) {
+    if (want.turn && !want.frozen && !picked && !calm()) {
       if (body.model.still || want.cut) now.yaw += Math.cos(t / 3400) * dt * 0.1 * want.speed;
       else if (!body.orbits) now.yaw += ((dt * TAU) / (body.model.spin || 34)) * want.speed;
       else now.yaw += dt * 0.03;
@@ -340,7 +340,7 @@ function step(dt, t) {
   key.position.set(1.9, 3.1, 2.6).applyAxisAngle(new T.Vector3(1, 0, 0), 0);
   if (body.model.sunlight) turner.localToWorld(key.position.set(4.4, 0.25, 0));
   shared.uTime.value = t / 1000;
-  shared.uReveal.value = calm.matches ? 2 : ((t - born) / 1500) * 1.15;
+  shared.uReveal.value = calm() ? 2 : ((t - born) / 1500) * 1.15;
   shared.uCut.value = now.cut * now.cut * (3 - 2 * now.cut);
   shared.uHolo.value = now.light;
   shared.uPlan.value = now.plan;
@@ -474,7 +474,7 @@ function show(m) {
   turner.add(body.root);
   writing = !!m.writing;
   Object.assign(want, { apart: 0, cut: m.open ? 1 : 0, zoom: 1, pitch: m.tilt ?? 0.2, speed: 1, turn: true, frozen: false });
-  Object.assign(now, { apart: 0, cut: 0, zoom: calm.matches ? 1 : 0.86, pitch: (m.tilt ?? 0.2) + (calm.matches ? 0 : 0.25), base: -1, yaw: (m.turn ?? 0) + (before || calm.matches ? 0 : -1.2) });
+  Object.assign(now, { apart: 0, cut: 0, zoom: calm() ? 1 : 0.86, pitch: (m.tilt ?? 0.2) + (calm() ? 0 : 0.25), base: -1, yaw: (m.turn ?? 0) + (before || calm() ? 0 : -1.2) });
   yawTo = m.open ? (m.cut === 'z' ? 0.32 : -0.62) : before ? null : m.turn ?? 0;
   shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
   shared.uCut.value = 0;
@@ -532,7 +532,7 @@ function more({ part, done, model: whole }) {
   if (!body) return;
   if (part) {
     const x = body.add(part);
-    x.late = !calm.matches;
+    x.late = !calm();
     body.measure();
     born = Math.min(born, performance.now() - 1400);
   }
@@ -561,7 +561,7 @@ function gone() {
     signOf.clear();
     told = '';
     bobApi.send('holo:gone');
-  }, calm.matches ? 0 : 460);
+  }, calm() ? 0 : 460);
 }
 
 /** A picture of it, on nothing, twice as fine. With its names if they are on. */

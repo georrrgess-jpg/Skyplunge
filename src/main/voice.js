@@ -75,7 +75,7 @@ class Voice extends EventEmitter {
   constructor({ getKey, mode, dir }) {
     super();
     Object.assign(this, { getKey, mode, dir });
-    this.pace = () => 'normal'; // how fast he speaks, one of PACES. Set from outside, see parts/speech.js
+    this.pace = () => 'normal'; // how fast he speaks, one of PACES or a number like theirs. Set from outside, see parts/speech.js
     this.queue = [];
     this.current = null;
     this.next = 1;
@@ -137,7 +137,8 @@ class Voice extends EventEmitter {
   }
 
   get speed() {
-    return PACES[this.pace()] || PACES.normal;
+    const p = this.pace();
+    return p >= 0.5 && p <= 1.5 ? Number(p) : PACES[p] || PACES.normal;
   }
 
   /** They want him slower or faster, from the next line on. */

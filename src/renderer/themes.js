@@ -1,3 +1,5 @@
+import './ease.js'; // what makes him easier to see and use goes on in every window that wears his colours
+
 // Each look is three colours that flow into each other. The first is the one
 // kept in the settings, so older choices still work.
 export const THEMES = [

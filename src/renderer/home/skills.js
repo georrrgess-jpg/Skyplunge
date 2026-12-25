@@ -3,7 +3,6 @@
 import { ICONS } from '../icons.js';
 
 const PATHS = {
-  star: ['M12 4l2.300 4.900 5.200.700-3.800 3.700.900 5.300L12 16l-4.600 2.600.900-5.300L4.500 9.600l5.200-.700z'],
   eye: ['M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6z', 'M12 9.500a2.500 2.500 0 1 0 .01 0'],
   file: ['M7 4h7l4 4v12H7z', 'M14 4v4h4'],
   up: ['M12 18V6.500', 'M7 11l5-5 5 5'], down: ['M12 6v11.500', 'M7 13l5 5 5-5'],
@@ -14,7 +13,7 @@ const lower = (s) => (/^.\p{Lu}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.sl
 const times = (n) => (n === 1 ? 'done once' : `done ${n} times`);
 
 export async function mount(el, { call, on, ui }) {
-  const { h, icon, head, group, notes, row, button, empty, toast } = ui;
+  const { h, icon, head, group, notes, row, button, empty, toast, keyed } = ui;
   const open = new Set(), editing = new Set(), filled = new Map(); // what the user has unfolded and typed stays as it is when the list changes
   let state = await call('list');
 
@@ -41,7 +40,7 @@ export async function mount(el, { call, on, ui }) {
     return input;
   };
 
-  const TAG = { yours: ['You do this', 'good'], eye: ['Needs a look', ''], wait: ['', ''], do: ['', ''] };
+  const TAG = { yours: ['You do this', 'good'], eye: ['By picture', ''], wait: ['', ''], do: ['', ''] };
   const tags = (s) => [...(s.risky ? [h('span', { class: 'tag bad' }, 'Asks first')] : []), ...(TAG[s.kind][0] ? [h('span', { class: `tag ${TAG[s.kind][1]}`.trim(), title: s.kind === 'eye' ? 'This has no name on the screen, so I ask the AI to find it.' : '' }, TAG[s.kind][0])] : [])];
   const stepRow = (s, i, acts = []) => row({ title: `${i + 1}. ${s.text}`, acts: [...tags(s), ...acts] });
   // The waiting between the steps is of no interest to read, but it counts for what is edited.
@@ -56,23 +55,24 @@ export async function mount(el, { call, on, ui }) {
   // --- one that was just shown, and one from a file --------------------------------------
   function draftCard(d) {
     const name = setOnEnter(field(d.name, 'Name of the skill', { placeholder: 'For example: weekly invoice' }), (v) => attempt(() => call('call', v)));
-    const ask = (x) => h('div', { class: 'row', role: 'group', 'aria-label': x.text }, h('div', { class: 'grow' }, h('div', { class: 'title' }, x.text)), h('div', { class: 'acts' }, x.choices.map((c) => button(c.text, () => attempt(() => call('answer', { key: x.key, choice: c.id })), x.answer === c.id ? 'main' : ''))));
+    const ask = (x) => h('div', { class: 'row', role: 'group', 'aria-label': x.text }, h('div', { class: 'grow' }, h('div', { class: 'title' }, x.text)), ui.seg(x.text, x.choices.map((c) => [c.id, c.text]), x.answer, (choice) => attempt(() => call('answer', { key: x.key, choice }))));
     return group('What I just learned',
       ui.labelled('What shall I call it?', name, 'You say this name when you want it done.'),
       d.questions.map(ask),
       stepList(d.steps),
-      h('div', { class: 'row' }, h('div', { class: 'grow' }), h('div', { class: 'acts' },
-        button('Throw away', () => attempt(() => call('cancel'), 'Forgotten. Nothing was kept.'), 'quiet'),
-        button('Save the skill', async () => {
+      h('div', { class: 'row' }, h('div', { class: 'grow' }), ui.acts({
+        quiet: button('Discard', () => attempt(() => call('cancel'), 'Nothing was kept.'), 'quiet'),
+        main: button('Save the skill', async () => {
           if (name.value !== d.name && !(await attempt(() => call('call', name.value)))) return;
           await attempt(() => call('save'), (n) => `Saved. Say “do my ${lower(n)}”.`);
-        }, 'main'))));
+        }, 'main'),
+      })));
   }
 
   const incomingCard = (s) => group(`“${s.name}” from a file`,
-    row({ mark: icon(...PATHS.file), title: 'Look at what it does before you add it', sub: s.about || 'Only add it if you trust where it came from. It does nothing until you add it and ask for it.' }),
+    row({ mark: icon(...PATHS.file), title: 'Read what it does before you add it', sub: s.about || 'Only add it if you trust where it came from. It does nothing until you add it and ask for it.' }),
     stepList(s.steps),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }), h('div', { class: 'acts' }, button('No, thanks', () => attempt(() => call('decline')), 'quiet'), button('Add it', () => attempt(() => call('approve'), 'Added to your skills.'), 'main'))));
+    h('div', { class: 'row' }, h('div', { class: 'grow' }), ui.acts({ quiet: button('Don’t add it', () => attempt(() => call('decline')), 'quiet'), main: button('Add it', () => attempt(() => call('approve'), 'Added to your skills.'), 'main') })));
 
   // --- a skill ------------------------------------------------------------------------------
   const valueOf = (s, p) => filled.get(`${s.id} ${p.key}`) ?? (p.ask ? '' : p.value);
@@ -133,36 +133,36 @@ export async function mount(el, { call, on, ui }) {
     const must = s.params.filter((p) => p.ask);
     const sub = [`Say “do my ${lower(s.name)}${must.length ? ' for …' : ''}”`, n === 1 ? '1 step' : `${n} steps`, s.runs ? `${times(s.runs)}, last on ${when(s.last)}` : s.from === 'file' ? 'from a file' : 'not used yet'].join(' · ');
     const card = h('section', { class: 'group' }, h('div', { class: 'card' },
-      row({ mark: icon(...PATHS.star), title: upper(s.name), sub, acts: [button(isOpen ? 'Close' : 'Look', flip(open), 'quiet'), button('Do it', () => (must.length && !isOpen && must.some((p) => !valueOf(s, p)) ? (open.add(s.id), draw(), toast(`Fill in “${must[0].label}” first.`)) : run(s)), 'main')] }),
+      row({ mark: icon(...ICONS.skill), title: upper(s.name), sub, acts: [Object.assign(keyed('Enter', button(isOpen ? 'Close' : 'View', flip(open), 'quiet')), { ariaExpanded: String(isOpen) }), button('Run', () => (must.length && !isOpen && must.some((p) => !valueOf(s, p)) ? (open.add(s.id), draw(), toast(`Fill in “${must[0].label}” first.`)) : run(s)))] }),
       s.better && h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Part of it went another way last time. Do it like that from now on?'), h('div', { class: 'sub' }, change(s.steps, s.better))), h('div', { class: 'acts' }, button('Leave it', () => attempt(() => call('better', { id: s.id, yes: false })), 'quiet'), button('Yes, like that', () => attempt(() => call('better', { id: s.id, yes: true }), 'It will go like that from now on.'), 'main'))),
       isOpen && !edit && [s.about && h('p', { class: 'note about' }, s.about), ...s.params.map((p) => paramRow(s, p, false)), stepList(s.steps)].filter(Boolean),
       isOpen && edit && editRows(s),
-      isOpen && h('div', { class: 'row' }, h('div', { class: 'grow' }), h('div', { class: 'acts' },
-        edit && s.changed && button('Undo the last change', () => attempt(() => call('step_back', s.id), 'As it was before the last change.'), 'quiet'),
-        button('Delete', async () => {
-          if (!(await attempt(() => call('remove', s.id)))) return;
-          undone = s.name;
-          draw();
-        }, 'danger'),
-        button('Save as a file', () => attempt(() => call('export', s.id), 'Saved. What you filled in last time is not in it.')),
-        button(edit ? 'Done' : 'Edit', flip(editing))))));
+      isOpen && h('div', { class: 'row' }, ui.acts({
+        away: button('Delete', () => attempt(async () => {
+          await call('remove', s.id);
+          toast(`Deleted “${s.name}”.`, ['Undo', () => attempt(() => call('undo'))]);
+        }), 'quiet danger'),
+        quiet: [
+          edit && s.changed && button('Undo the last change', () => attempt(() => call('step_back', s.id), 'As it was before the last change.'), 'quiet'),
+          button('Save as a file', () => attempt(() => call('export', s.id), 'Saved. What you filled in last time is not in it.'), 'quiet'),
+        ],
+        other: button(edit ? 'Done' : 'Edit', flip(editing)),
+      }))));
     return card;
   }
 
-  let undone = '';
   function draw() {
     const at = document.activeElement?.getAttribute?.('aria-label'); // typing goes on where it was
     const parts = [head('Skills', 'Show me something once and I can do it from then on, by myself and without the AI.')];
     parts.push(h('div', { class: 'bar' },
-      button(state.watching ? 'Stop watching' : 'Teach me something', () => attempt(() => call(state.watching ? 'stop' : 'teach', ''))  , state.watching ? 'main' : 'flow'),
+      button(state.watching ? 'Stop watching' : 'Teach me something', () => attempt(() => call(state.watching ? 'stop' : 'teach', '')), state.watching ? 'main' : 'flow'),
       button('Add from a file', () => attempt(() => call('import')))));
-    if (undone) parts.push(group('', row({ title: `Deleted “${undone}”`, acts: [button('Undo', () => attempt(async () => { await call('undo'); undone = ''; }))] })));
     if (state.watching) parts.push(group('', row({ mark: icon(...PATHS.eye), title: 'I’m watching', sub: 'Do it once as you always do. Then press Stop in the small window, or say “that’s it”.' })));
     if (state.missed) parts.push(group('', row({ mark: icon(...PATHS.eye), title: 'I didn’t see anything there that I could do again', sub: 'Press Teach me something and do it once more. I need to see clicks or typing.' })));
     if (state.incoming) parts.push(incomingCard(state.incoming));
     if (state.draft) parts.push(draftCard(state.draft));
     if (state.skills.length) parts.push(h('h2', { class: 'h2' }, 'What I can do for you'), ...state.skills.map(skillCard));
-    else if (!state.draft && !state.watching) parts.push(group('', empty('You haven’t taught me anything yet', 'Say “let me teach you my weekly invoice”, do it once, and say “that’s it”. I ask what changes from time to time, and that is all.', { mark: icon(...ICONS.teach) })));
+    else if (!state.draft && !state.watching) parts.push(group('', empty('You haven’t taught me anything yet', 'Show me something once, and I do it by myself from then on.', { ghost: [[icon(...ICONS.skill), 'Weekly invoice'], [icon(...ICONS.skill), 'Monday report']] })));
     if (state.ready.length) parts.push(group('Ready to use', state.ready.map((r) => row({ mark: icon(...ICONS[SIGNS[r.name.toLowerCase()] || 'spark']), title: r.name, sub: r.about, acts: [button('Add', () => attempt(() => call('add', r.name), `Added. Say “${lower(r.name)}”.`))] }))));
     parts.push(notes('Good to know', [
       [icon(...ICONS.lock), 'Kept on this PC', 'In one file and nowhere else. Passwords are never in it.'],

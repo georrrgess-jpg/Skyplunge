@@ -13,7 +13,7 @@ export function whereabouts(dir, name = '') {
 }
 
 export async function mount(el, { call, on, ui }) {
-  const { h, row, button, icon } = ui;
+  const { h, row, button, icon, keyed } = ui;
   let state = await call('view'), asked = 0, timer = null;
   const sign = (name) => icon(...ICONS[name]);
   const attempt = async (fn) => {
@@ -26,17 +26,29 @@ export async function mount(el, { call, on, ui }) {
   };
 
   // --- searching ---
-  const search = h('input', { class: 'input', type: 'search', maxlength: '300', placeholder: 'Search in everything you have written or saved', 'aria-label': 'Search your files', oninput: () => soon(), onkeydown: (e) => e.key === 'Enter' && look() });
-  const results = h('div', { 'aria-live': 'polite' }), progress = h('div', {}), controls = h('div', {});
+  const search = h('input', { class: 'input', type: 'search', maxlength: '300', placeholder: 'Search in everything you have written or saved', 'aria-label': 'Search your files', oninput: () => soon(), onkeydown: (e) => (e.key === 'Enter' ? look() : e.key === 'ArrowDown' && found.isConnected && (e.preventDefault(), found.querySelector('.row')?.focus())) });
+  const found = h('div', { class: 'card' }), results = h('div', {}), progress = h('div', {}), controls = h('div', {});
   const soon = () => (clearTimeout(timer), (timer = setTimeout(look, 140)));
 
   async function look() {
     clearTimeout(timer);
     const text = search.value.trim(), mine = ++asked;
     if (text.length < 2 || !state.on) return void results.replaceChildren();
-    const found = await attempt(() => call('search', text));
-    if (mine !== asked || !Array.isArray(found)) return; // they have typed on
-    results.replaceChildren(ui.group(found.length ? 'Best matches' : '', ...(found.length ? found.map(hit) : [ui.empty('Nothing like that', state.status.state === 'idle' ? 'Try another word, or add the folder it is in below.' : 'I’m still reading, so it may turn up in a moment.', { mark: sign('search') })])));
+    const bones = setTimeout(() => mine === asked && !found.isConnected && results.replaceChildren(ui.group('', ui.bones(3))), 200); // only where it takes a while
+    let hits, wrong;
+    try {
+      hits = await call('search', text);
+    } catch (e) {
+      wrong = e.message;
+    }
+    clearTimeout(bones);
+    if (mine !== asked) return; // they have typed on
+    if (!Array.isArray(hits)) return results.replaceChildren(ui.trouble({ what: 'I couldn’t search just now', means: 'Your files are untouched.', again: look, details: wrong }));
+    if (!hits.length) return ui.tell('Nothing found'), results.replaceChildren(ui.group('', ui.empty('Nothing like that', state.status.state === 'idle' ? 'Try another word, or add the folder it is in below.' : 'I’m still reading, so it may turn up in a moment.', { mark: sign('search') })));
+    if (!found.isConnected) results.replaceChildren(h('section', { class: 'group' }, h('h2', {}, 'Best matches'), found));
+    found.replaceChildren(...hits.map(hit));
+    ui.rows(found);
+    ui.tell(many(hits.length, 'match', 'matches'));
   }
 
   const hit = (p) => row({
@@ -46,7 +58,7 @@ export async function mount(el, { call, on, ui }) {
       h('div', {}, [p.place, `in ${p.folder}`, day(p.mtime)].filter(Boolean).join(' · ')),
       h('div', {}, ...p.parts.map((x) => (x.hit ? h('mark', {}, x.text) : x.text))),
     ],
-    acts: [button('Show in folder', () => attempt(() => call('reveal', p.id)), 'quiet'), button('Open', () => attempt(() => call('open', p.id)), 'main')],
+    acts: [button('Show in folder', () => attempt(() => call('reveal', p.id)), 'quiet'), keyed('Enter', button('Open', () => attempt(() => call('open', p.id))))],
   });
 
   // --- what is read ---
@@ -54,7 +66,7 @@ export async function mount(el, { call, on, ui }) {
     const { state: doing, done, total } = state.status;
     const going = state.on && (doing === 'looking' || (doing === 'reading' && total > 0));
     progress.replaceChildren(...(going ? [ui.group('', row({
-      title: doing === 'looking' ? 'Looking for new documents' : `Reading ${done.toLocaleString()} of ${many(total, 'document')}`,
+      title: doing === 'looking' ? 'Checking for new documents' : `Reading ${done.toLocaleString()} of ${many(total, 'document')}`,
       mark: sign('page'), sub: 'It happens quietly in the background. What has been read can be found already.',
       acts: doing === 'reading' && total - done > 50 ? [button('Go faster', () => attempt(() => call('hurry')).then(() => ui.toast('For a minute, I read as fast as I can.')))] : [],
     }))] : []));
@@ -76,8 +88,8 @@ export async function mount(el, { call, on, ui }) {
       ui.group('Options',
         row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” ${s.files ? `I have read ${many(s.files, 'document')} so far.` : 'I haven’t read any yet.'}` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
         scans && state.on ? row({ mark: sign('eye'), title: `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' }) : null,
-        left.length && state.on ? row({ mark: sign('eye'), title: 'What I could not read', sub: `${left.join(', ')}.` }) : null,
-        state.on ? row({ mark: sign('undo'), title: 'Start over', sub: 'If something is missing or out of date.', acts: [ui.sure('Read everything again', 'I forget what I have read and start again, which takes a while. Your documents are not touched.', 'Start over', () => attempt(() => call('rebuild')), { kind: '', no: 'Leave it' })] }) : null),
+        left.length && state.on ? row({ mark: sign('eye'), title: 'What I couldn’t read', sub: `${left.join(', ')}.` }) : null,
+        state.on ? row({ mark: sign('page'), title: 'Start over', sub: 'If something is missing or out of date.', acts: [ui.sure('Read everything again', 'I forget what I have read and start again, which takes a while. Your documents are not touched.', 'Start over', () => attempt(() => call('rebuild')), { kind: '', no: 'Leave it' })] }) : null),
       ui.notes('Good to know', [
         [sign('lock'), 'Where it is kept', 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask me a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.'],
         [sign('page'), 'What I can read', `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails${state.reader ? ', and the text in scans and pictures' : ''}. Files that seem to hold passwords are left out.`],
@@ -92,7 +104,7 @@ export async function mount(el, { call, on, ui }) {
     drawControls();
   }
 
-  el.replaceChildren(ui.head('Your files', 'Search in all your documents at once, by what is in them. Or just ask me: “What did the landlord say about the deposit?”'), h('div', { class: 'bar' }, search), progress, results, controls);
+  el.replaceChildren(ui.head('Your files', 'Search in all your documents at once, by what is in them.'), h('div', { class: 'bar' }, search), progress, results, controls);
   const ask = (text) => ((search.value = text), look());
   let drawn = '';
   on((next) => {

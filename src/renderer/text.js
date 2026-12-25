@@ -1,6 +1,7 @@
 // The card with a text of Bob's. Everything in it is built from words alone, never from HTML.
 import { applyTheme } from './themes.js';
 import { startTips } from './tooltips.js';
+import { say } from './live.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const send = (channel, data) => api.send(`text:${channel}`, data);
@@ -51,7 +52,15 @@ function blocks(text) {
 }
 
 const fade = () => scroll.classList.toggle('below', scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight > 6);
-let copied;
+let copied, told = '';
+/** Read out once it is finished: a short text whole, of a long one how it begins. */
+function readOut(title, text) {
+  const words = body.textContent.replace(/\s+/g, ' ').trim();
+  if (!words || told === text) return;
+  told = text;
+  const some = words.length <= 420 ? words : `${words.slice(0, 400).replace(/\s+\S*$/, '')}… There is more in the card.`;
+  say(`${title}. ${some}`, false, 'answer');
+}
 function rest() {
   clearTimeout(copied);
   $('copy').classList.remove('copied');
@@ -75,14 +84,16 @@ api.on('text:show', ({ title, text, busy, replace, plain, up }) => {
   rest();
   fade();
   tell();
+  if (!busy) readOut(title, text);
 });
 api.on('text:copied', () => {
   rest();
   $('copy').classList.add('copied');
   $('copying').textContent = 'Copied';
+  say('Copied');
   copied = setTimeout(rest, 1800);
 });
-api.on('text:hide', () => document.body.classList.remove('shown'));
+api.on('text:hide', () => (document.body.classList.remove('shown'), (told = '')));
 api.on('settings', (s) => s.accent && applyTheme(s.accent, s.look));
 
 const tell = () => send('rect', { x: panel.offsetLeft, y: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight });

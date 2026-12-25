@@ -25,13 +25,14 @@ module.exports = (ctx) => {
     talk.stops = new Stops(path.join(app.getPath('userData'), 'pauses.json'));
     ctx.onQuit?.(() => talk.stops.write());
   }
-  const now = () => (STEPS.includes(settings.get('voicePace')) ? settings.get('voicePace') : 'normal');
-  if (speaker) speaker.pace = now;
+  // The settings know any number (see ease.js), a word takes the nearest step.
+  const pace = () => settings.get('voiceSpeed') || PACES.normal, now = () => STEPS.reduce((a, b) => (Math.abs(PACES[b] - pace()) < Math.abs(PACES[a] - pace()) ? b : a));
+  if (speaker) speaker.pace = pace;
 
-  function to(pace, said) {
+  function to(step, said) {
     if (settings.get('voice') === 'off') return { answer: 'My voice is off at the moment. Say “unmute yourself” to hear me.' };
-    if (pace === now()) return { answer: said };
-    talk.emit('prefer', { voicePace: pace });
+    if (pace() === PACES[step]) return { answer: said };
+    talk.emit('prefer', { voiceSpeed: PACES[step] });
     return { answer: said };
   }
   let changed = 0;
@@ -48,7 +49,7 @@ module.exports = (ctx) => {
       if (wasAsked || !t || t.length > 60) return null;
       if (THAT.test(t) && talk.lastLine) return { care: 'soon', run: async () => {
         const line = talk.lastVoice || talk.lastLine;
-        if (now() !== STEPS[0]) talk.emit('prefer', { voicePace: STEPS[STEPS.indexOf(now()) - 1] });
+        if (now() !== STEPS[0]) talk.emit('prefer', { voiceSpeed: PACES[STEPS[STEPS.indexOf(now()) - 1]] });
         return { answer: talk.lastLine, voice: line };
       } };
       const more = !running && Date.now() - changed < CORRECT_MS && MORE.exec(t);

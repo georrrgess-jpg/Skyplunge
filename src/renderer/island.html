@@ -14,15 +14,18 @@
 <body>
   <main id="island" data-state="off">
     <svg class="neck" viewBox="0 0 76 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H76C62 0 60 4 60 8S62 16 76 16H0C14 16 16 12 16 8S14 0 0 0Z"/></svg>
-    <div class="slab rim" id="slab" aria-hidden="true">
-      <i class="spill"></i>
-      <canvas class="thread" id="thread"></canvas>
-      <svg class="lids" viewBox="0 0 34 8"><path d="M2 1.5c2 4.4 7.4 4.4 9.4 0M22.6 1.5c2 4.4 7.4 4.4 9.4 0"/></svg>
+    <div class="slab" id="slab" aria-hidden="true">
+      <div class="glass rim" id="glass"><i class="spill"></i></div>
+      <div class="lane" id="lane">
+        <canvas class="thread" id="thread"></canvas>
+        <svg class="lids" viewBox="0 0 34 8"><path d="M2 1.5c2 4.4 7.4 4.4 9.4 0M22.6 1.5c2 4.4 7.4 4.4 9.4 0"/></svg>
+      </div>
     </div>
+    <h1 class="only-read">Bob</h1>
 
     <div class="bar" id="bar">
       <button class="face" id="face" aria-label="Wake Bob"><canvas id="bob"></canvas></button>
-      <div class="status" aria-live="polite">
+      <div class="status" id="status">
         <span class="over" id="over" hidden></span>
         <span class="line" id="line"></span>
       </div>
@@ -44,8 +47,8 @@
         <button class="icon-btn" id="mic" aria-label="Mute microphone" title="Mute">
           <svg viewBox="0 0 24 24"><path d="M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/><path class="slash" d="M4 4l16 16"/></svg>
         </button>
-        <button class="icon-btn" id="close" aria-label="End session" title="Let Bob rest">
-          <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+        <button class="icon-btn" id="close" aria-label="Let Bob rest" title="Let Bob rest">
+          <svg viewBox="0 0 24 24"><path d="M19 14.500A7.500 7.500 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z"/></svg>
         </button>
         <button class="stop" id="stop" aria-label="Stop" title="Stop everything (Esc Esc)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z"/></svg><span>Stop</span>
@@ -53,7 +56,6 @@
       </div>
     </div>
 
-    <p class="aloud" id="aloud" role="alert"></p>
     <div class="drawer" id="drawer">
       <div class="drawer-in" id="drawerIn">
         <ol class="plan" id="plan" aria-label="Bob’s plan" hidden></ol>
@@ -69,17 +71,17 @@
           <span class="source">Open-Meteo</span>
         </div>
         <div class="fresh" id="fresh" hidden></div>
-        <p class="caption" id="caption" role="status" hidden></p>
+        <p class="caption" id="caption" role="region" aria-label="What Bob says" hidden></p>
         <div class="acts" id="acts" role="group" aria-label="What you can do with this" hidden></div>
-        <ul class="notes" id="notes" aria-label="News" aria-live="polite" hidden></ul>
+        <ul class="notes" id="notes" aria-label="News" hidden></ul>
         <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" aria-describedby="risk about" hidden>
           <span class="risk" id="risk"></span>
           <p id="question"></p>
           <div class="about" id="about" tabindex="-1" hidden></div>
           <div class="row">
-            <button class="yes" id="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.3 4.3L18.5 8"/></svg><span id="yesWord">Yes, do it</span></button>
-            <span class="mid"><span class="hint" id="hint" role="status">or just say yes or no</span><span class="hint" id="byKeys" hidden></span></span>
+            <span class="mid"><span class="hint" id="hint">or say yes or no</span><span class="hint" id="byKeys" hidden></span></span>
             <button class="no" id="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>Don’t</button>
+            <button class="yes" id="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.3 4.3L18.5 8"/></svg><span id="yesWord">Yes, do it</span></button>
           </div>
         </div>
         <form class="composer" id="composer" hidden>
@@ -93,6 +95,7 @@
         <div class="chips" id="chips" role="group" aria-label="Suggestions" hidden></div>
         <div class="foot" id="foot" hidden>
           <button class="link" id="all">See all I can do</button>
+          <span class="tools" id="tools" role="group" aria-label="Bob" hidden></span>
           <span class="tips" id="tips"></span>
           <span id="cost"></span>
         </div>

@@ -34,6 +34,7 @@ module.exports = (ctx) => {
 
   // ------------------------------------------------------------- the window ---
   const area = () => eyes.current().workArea;
+  ctx.reach?.add({ name: 'the hologram', level: 1, win: () => win, shown: () => !!item, away: () => close() });
   function open() {
     clearTimeout(idle);
     if (win && !win.isDestroyed()) return loaded;
