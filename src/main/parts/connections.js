@@ -301,6 +301,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   const skill = new Skill({
     mail, calendars, hasMail: () => has('mail'), hasCalendar: () => has('calendar'), openPage: () => home.open('connections'),
     chatting: () => CHATS.has(appOf(agent.front?.())),
+    reminders: (from, to) => parts?.tasks?.inside?.skill?.during?.(from, to),
     busy: (what) => agent.running || talk.setState('thinking', what),
     about: async (d) => {
       const today = Date.now() >= d.from && Date.now() < d.to, list = parts?.tasks?.inside?.list;

@@ -11,13 +11,14 @@ const path = require('path');
 const WebSocket = require('ws');
 const { connect, friendly } = require('./openai');
 const { words, sameWords } = require('./local');
+const { aloud } = require('./spoken');
 
 const MODEL = 'gpt-realtime-2.1-mini';
 const VOICE = 'cedar';
-const SPEED = 1.1;
 const PRICE = { text: 0.6, cached: 0.06, textOut: 2.4, audioOut: 20 }; // USD per 1M tokens
 const FIRST_SOUND_MS = 2500; // after this the built-in Windows voice takes over
 const SULK_MS = 5 * 60e3, BLIP_MS = 20e3; // how long the Windows voice stays: when OpenAI says no, and when only the line was bad
+const PACES = { slowest: 0.85, slow: 0.97, normal: 1.1, fast: 1.25, fastest: 1.4 };
 const GAP_MS = 3000; // a stream that goes quiet for this long has died
 const BEHIND_MS = 2000; // more unplayed speech than this and a new line cuts in
 const TAIL_MS = 60; // the last of his voice still in the room
@@ -37,16 +38,8 @@ const EVERYDAY = /^(?:done|all done|all set|okay|sure|got it|on it|no problem|yo
 const COUNT = '(?:\\d+|an?|one|half an?)(?: and a half)?', SPAN = `${COUNT} (?:seconds?|minutes?|hours?)`;
 const NUMBERS = new RegExp(`^(?:it's \\d{1,2}:\\d{2}(?: ?[ap]m)?|${SPAN}(?:,? (?:and )?${SPAN})*, starting now|(?:the )?(?:volume|brightness)(?: is)?(?: at| to)? \\d+ ?(?:%|percent)?|\\d+%(?:, and charging|, about ${SPAN} left)?)[.!]?$`, 'i');
 
-/** What to say for a line of text: no links, symbols or picture characters. */
-function speakable(text) {
-  return text
-    .replace(/https?:\/\/\S+/g, 'the link')
-    .replace(/[\p{Extended_Pictographic}\u200d\ufe0f*_`#<>]/gu, '')
-    .replace(/[“”"]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 700);
-}
+/** What to say for a line of text: numbers and names as they are spoken, and no symbols, code or picture characters. */
+const speakable = (text) => aloud(text);
 
 /** A long text in pieces of whole sentences, so that what is cut off or replaced has not been made for nothing. */
 function pieces(text) {
@@ -82,6 +75,7 @@ class Voice extends EventEmitter {
   constructor({ getKey, mode, dir }) {
     super();
     Object.assign(this, { getKey, mode, dir });
+    this.pace = () => 'normal'; // how fast he speaks, one of PACES. Set from outside, see parts/speech.js
     this.queue = [];
     this.current = null;
     this.next = 1;
@@ -104,14 +98,14 @@ class Voice extends EventEmitter {
    * @param tempo how fast, times his usual speed
    */
   say(text, { stock = false, urgent = false, more = false, as = '', tempo = 1 } = {}) {
-    const line = speakable(text || '');
+    const line = speakable(text || ''), shown = String(text || '').trim();
     const mode = as || this.mode();
     if (!line || mode === 'off') return;
-    const bare = line.replace(/’/g, "'");
+    const bare = shown.replace(/’/g, "'");
     stock = stock || EVERYDAY.test(bare) || NUMBERS.test(bare);
-    if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more, tempo);
+    if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more, { tempo, shown });
     if (more) {
-      this.queue.push({ id: this.next++, text: line, stock: stock && tempo === 1, more, tempo });
+      this.queue.push({ id: this.next++, text: line, stock: stock && tempo === 1, more, tempo, shown });
       return this.pump();
     }
     const behind = this.playedBy - Date.now();
@@ -119,7 +113,7 @@ class Voice extends EventEmitter {
     // Never fall behind: a newer line replaces any that haven't begun.
     // A question stays in one piece: whether he has asked it must be clear from its first word.
     const parts = line.length > PIECE && !urgent && !/\?$/.test(line) && !this.recall(line) ? pieces(line) : [line];
-    this.queue = parts.map((text, i) => ({ id: this.next++, text, stock: stock && tempo === 1, more: i > 0, tempo }));
+    this.queue = parts.map((text, i) => ({ id: this.next++, text, stock: stock && tempo === 1, more: i > 0, tempo, shown }));
     this.pump();
   }
 
@@ -140,6 +134,18 @@ class Voice extends EventEmitter {
     clearTimeout(this.waiting);
     this.ws?.close();
     this.ws = null;
+  }
+
+  get speed() {
+    return PACES[this.pace()] || PACES.normal;
+  }
+
+  /** They want him slower or faster, from the next line on. */
+  repace(tempo = 1, ws = this.ws) {
+    const speed = Math.min(1.5, this.speed * tempo);
+    if (ws?.readyState !== WebSocket.OPEN || this.wsSpeed === speed) return;
+    this.wsSpeed = speed;
+    ws.send(JSON.stringify({ type: 'session.update', session: { type: 'realtime', audio: { output: { speed } } } }));
   }
 
   /** Connects early, so that the first line is as quick as the others. */
@@ -191,14 +197,18 @@ class Voice extends EventEmitter {
     const heard = plain(text);
     if (!heard.length) return false;
     return this.recent().some((s) => {
-      if (` ${s.words.join(' ')} `.includes(` ${heard.join(' ')} `)) return true;
-      return heard.length >= 4 && inOrder(heard, s.words) >= heard.length * 0.75;
+      // "50 dollars" may be written down as he said it or as it stands on the screen.
+      return [s.words, s.shown].some((his) => {
+        if (!his?.length) return false;
+        if (` ${his.join(' ')} `.includes(` ${heard.join(' ')} `)) return true;
+        return heard.length >= 4 && inOrder(heard, his) >= heard.length * 0.75;
+      });
     });
   }
 
   /** What is left of `text` without the words Bob just used himself. */
   unsaid(text) {
-    const his = new Set(this.recent().flatMap((s) => s.words));
+    const his = new Set(this.recent().flatMap((s) => [...s.words, ...(s.shown || [])]));
     return plain(text).filter((w) => !his.has(w)).join(' ');
   }
 
@@ -208,10 +218,11 @@ class Voice extends EventEmitter {
   }
 
   // --- inside ---------------------------------------------------------------
-  useWindows(line, more = false, tempo = 1) {
+  useWindows(line, more = false, { tempo = 1, shown = '' } = {}) {
+    const rate = (tempo * this.speed) / PACES.normal;
     this.byWindows = true;
-    this.noteSaid(line, (line.length * 70) / tempo);
-    this.emit('windows', line, more, tempo);
+    this.noteSaid(line, (line.length * 70) / rate, shown);
+    this.emit('windows', line, more, rate);
   }
 
   /** What the live conversation says goes the same way as his own lines, so that all that asks whether he talks, and what, is right. */
@@ -228,9 +239,10 @@ class Voice extends EventEmitter {
     Object.assign(s, { words: plain(text), question: /\?\s*$/.test(text), until: Math.max(Date.now() + 300, this.playedBy) + TAIL_MS });
   }
 
-  noteSaid(text, ms) {
+  /** @param shown the same as it stands on the screen */
+  noteSaid(text, ms, shown = '') {
     const from = Math.max(Date.now(), ...this.said.map((s) => s.until));
-    this.said.push({ words: plain(text), question: /\?\s*$/.test(text), until: from + ms + TAIL_MS });
+    this.said.push({ words: plain(text), ...(shown && shown !== text && { shown: plain(shown) }), question: /\?\s*$/.test(text), until: from + ms + TAIL_MS });
   }
 
   pump() {
@@ -246,14 +258,14 @@ class Voice extends EventEmitter {
     const kept = this.recall(keyOf(line));
     if (kept) {
       this.current = null;
-      this.noteSaid(line.text, kept.length / BYTES_PER_MS);
+      this.noteSaid(line.text, kept.length / BYTES_PER_MS, line.shown);
       this.play(line, kept);
       this.emit('end', line.id);
       return this.pump();
     }
     if (this.offUntil > Date.now()) {
       this.current = null;
-      this.useWindows(line.text, line.more, line.tempo);
+      this.useWindows(line.text, line.more, line);
       return this.pump();
     }
     line.chunks = [];
@@ -261,8 +273,7 @@ class Voice extends EventEmitter {
     this.ready()
       .then((ws) => {
         if (this.current !== line) return;
-        const speed = Math.min(1.5, SPEED * (line.tempo || 1));
-        if ((ws.speed || SPEED) !== speed) ws.send(JSON.stringify({ type: 'session.update', session: { type: 'realtime', audio: { output: { speed: (ws.speed = speed) } } } }));
+        this.repace(line.tempo, ws);
         ws.send(
           JSON.stringify({
             type: 'response.create',
@@ -299,7 +310,7 @@ class Voice extends EventEmitter {
       this.ws = null;
       ws.terminate();
     }
-    if (!line.sounded) this.useWindows(line.text, line.more, line.tempo);
+    if (!line.sounded) this.useWindows(line.text, line.more, line);
     this.finish(line);
   }
 
@@ -327,6 +338,7 @@ class Voice extends EventEmitter {
         }
         this.ws = ws;
         this.openedAt = Date.now();
+        this.wsSpeed = this.speed;
         this.replies = new Map(); // response id -> line
         ws.on('message', (d) => {
           if (this.ws === ws) this.onEvent(JSON.parse(d));
@@ -344,7 +356,7 @@ class Voice extends EventEmitter {
               output_modalities: ['audio'],
               instructions: INSTRUCTIONS,
               reasoning: { effort: 'minimal' },
-              audio: { input: { turn_detection: null }, output: { format: { type: 'audio/pcm', rate: 24000 }, voice: VOICE, speed: SPEED } },
+              audio: { input: { turn_detection: null }, output: { format: { type: 'audio/pcm', rate: 24000 }, voice: VOICE, speed: this.wsSpeed } },
             },
           }),
         );
@@ -383,7 +395,7 @@ class Voice extends EventEmitter {
       line.timer = setTimeout(() => this.broke(line, 'the sound stopped halfway'), GAP_MS);
       const pcm = Buffer.from(e.delta, 'base64');
       line.chunks.push(pcm);
-      if (!line.sounded) this.noteSaid(line.text, line.text.length * 75);
+      if (!line.sounded) this.noteSaid(line.text, line.text.length * 75, line.shown);
       line.sounded = true;
       this.play(line, pcm);
     } else if (e.type === 'response.output_audio_transcript.done') line.transcript = e.transcript;
@@ -408,11 +420,11 @@ class Voice extends EventEmitter {
 
   // --- kept lines -------------------------------------------------------------
   file(text) {
-    return path.join(this.dir, `${crypto.createHash('sha1').update(`${MODEL}|${VOICE}|1.1|${text}`).digest('hex')}.pcm`);
+    return path.join(this.dir, `${crypto.createHash('sha1').update(`${MODEL}|${VOICE}|${this.speed}|${text}`).digest('hex')}.pcm`);
   }
 
   recall(text) {
-    let pcm = this.memory.get(text);
+    let pcm = this.memory.get(this.keyOf(text));
     try {
       if (!pcm) {
         const file = this.file(text), now = new Date();
@@ -426,8 +438,13 @@ class Voice extends EventEmitter {
     return pcm;
   }
 
+  keyOf(text) {
+    return `${this.speed}|${text}`;
+  }
+
   /** In memory, so that nothing is paid for twice: "say that again" is free. */
-  hold(text, pcm) {
+  hold(line, pcm) {
+    const text = this.keyOf(line);
     if (this.memory.delete(text)) this.held -= pcm.length;
     this.memory.set(text, pcm);
     this.held += pcm.length;
@@ -459,4 +476,4 @@ class Voice extends EventEmitter {
   }
 }
 
-module.exports = { Voice, speakable, pieces };
+module.exports = { Voice, speakable, pieces, PACES };

@@ -117,7 +117,7 @@ const LATER = /,? ?\b(?:(?:but|and) )?(?:(?:don'?t|do not) (?:start|run|begin) (
 const NOW = /,? ?\b(?:and )?(?:start it )?(?:right now|right away|immediately|straight away|now)\b|,? ?\b(?:and )?start it\b/i;
 const LOOPS = /,? ?\b(?:that |which |and )?(?:(?:keeps? )?(?:repeat(?:s|ing)?|loop(?:s|ing)?|restart(?:s|ing)?)(?: itself)?(?: automatically)?(?: over and over(?: again)?| forever| again and again)?(?= every| each|$|,)|on (?:repeat|(?:a )?loop)|over and over(?: again)?|goes? off(?= every)|recurring|again and again)\b/i;
 const NAMED = /,? ?\b(?:and )?(?:(?:call|name|label|title) (?:it|this|that)|called|named|label+ed|titled|with the (?:name|title|label)) (?:"([^"]+)"|(.+?))(?=,|$| for (?:\d|an? (?:hour|minute)|half))/i;
-const NOISE = /\b(?:an?|the|my|me|it|its|it's|is|be|should|will|to|for|of|with|that|which|and|on|at|from|up|down|counts?|counting|count ?-?down|goes?|going|starts?|starting|lasts?|lasting|runs?|running|please|widgets?|cards?|clock|timer|timers|countdown|one|long|time|minutes?|seconds?|hours?|total|set|in|this|i|can|see|screen|so|just|only|some|now|there|here|about|around|exactly)\b/gi;
+const NOISE = /\b(?:an?|the|my|me|it|its|it's|is|be|should|will|to|for|of|with|that|which|and|on|at|from|up|down|next|counts?|counting|count ?-?down|goes?|going|starts?|starting|lasts?|lasting|runs?|running|please|widgets?|cards?|clock|timer|timers|countdown|one|long|time|minutes?|seconds?|hours?|total|set|in|this|i|can|see|screen|so|just|only|some|now|there|here|about|around|exactly)\b/gi;
 
 const nameOf = (s) => cap(s.trim().replace(/^(?:the|my|our|an?|some|making|doing) (?=\w)/i, '').replace(/\s+/g, ' ').slice(0, 40).trim());
 
@@ -365,6 +365,7 @@ const SHORTER = [
   [/\b(wheel|spinner)s? (?:(?:that )?(?:i|we) can spin|to spin)\b/i, '$1'],
   [/^(?:i(?:'d| would)? )?(?:want|need|like|love) to (?:see|have|get|make|set|start|use|put up) (?=(?:an?|my|some|\d)\b)/i, 'make '],
   [new RegExp(`^(?:put|set) (${LONG}) on the clock$`, 'i'), 'set a timer for $1'],
+  [new RegExp(`^((?:(?:set|start|put on|make)(?: me)? )?(?:an? |the )?timer) for ((?:the|my) [a-z][a-z' -]{1,28}?)(?:, ?| for )(${LONG})$`, 'i'), '$1 for $3 for $2'],
   [new RegExp(`^((?:show|give|start)(?: me)?) (${LONG}) (?:counting|ticking|running) down$`, 'i'), '$1 a timer for $2'],
   [/\b(?:something|an? (?:widget|thing|card|clock|timer)|one) (?:that |which |to )(?:counts?|counting) down (?=(?:to|until|till|from) )/i, 'a countdown '],
   [/\b(?:something|an? (?:widget|thing|card|tool)) (?:that |which |to )(?:flips?|toss(?:es)?) (?:a coin|coins)\b/i, 'a coin flipper'],
@@ -401,6 +402,7 @@ const ABOUT_ONE = /\b(?:joke|story|poem|song|haiku|limerick|riddle|essay|paragra
 function read(t, raw, c) {
   let m;
   if (NOT_WANTED.test(t) || NOT_ONE.test(t) || ABOUT_ONE.test(t)) return null;
+  if (/^(?:set|lay|book) (?:the|a) table\b(?! (?:of|with|for) \w+ (?:and|by|x)\b)/i.test(t)) return null; // that is dinner
   // "How many days until Christmas, on my screen": a question by its words, and a wish by where it goes.
   m = /^how (?:many days|long|much time)(?: (?:is it|is left|left|are left|do i have))? (?:until|till|til|to) (.+?),? (?:(?:and )?(?:put|show|keep|pin|have) (?:it|that|this) )?(?:up )?on (?:my|the) screen$/i.exec(t) || /^(?:show|put|display|keep)(?: me)?(?: up)? how (?:many days|long|much time)(?: (?:is|it is|there are|is left|are left|left))* (?:until|till|til|to) (.+?)(?:,? (?:up )?on (?:my|the) screen)?$/i.exec(t);
   if (m) {

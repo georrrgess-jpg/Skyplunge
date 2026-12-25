@@ -9,7 +9,8 @@ const { windowOf, labelOf, GENERIC, NOT_A_NAME, bare } = require('../phrases');
 const { monitorIn, takeOut, RESERVED, N, ONE, MOUSE } = require('./places');
 const { several } = require('./many');
 
-const re = (source) => new RegExp(`^(?:${source})$`, 'i');
+const made = new Map();
+const re = (source) => made.get(source) || (made.size < 3000 && made.set(source, new RegExp(`^(?:${source})$`, 'i')).get(source)) || new RegExp(`^(?:${source})$`, 'i');
 const PUT = '(?:make|put|move|send|throw|bring|drag|shift|place|stick|slide|push|pull|toss|snap|dock|tile|take|get|pop|shove|chuck|fling|transfer|switch|have|show|set|keep|want|position|line up|arrange|park|relocate|kick|swing|yank|plop|drop|shoot|zip|lob|hop|grab|leave|fit)';
 const OPEN = '(?:open(?: up)?|launch|start(?: up)?|pull up|bring up|fire up|load(?: up)?|run|boot up|get up|give me|show me|put up|throw up|pop up|pop open)';
 const SEARCH = '(?:search|google|look up|look for|search up|find me|play|watch)';

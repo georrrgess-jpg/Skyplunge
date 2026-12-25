@@ -1,0 +1,166 @@
+'use strict';
+// "Wrong one", "that's not what I meant", "I didn't ask for that", "I meant Word": said right after something
+// he did on the spot, or an answer. What they say it should have been is done at once. When they only say that
+// it was wrong, he tells what he had heard, as that is nearly always where it went wrong, and asks one question.
+// What a whole job got wrong goes to the model, which can see it. See Session.submit().
+const { objection } = require('../learned/phrases');
+const { amended, straight } = require('../language');
+const { inPlace } = require('./changed');
+const { keyFor } = require('../browsers');
+
+const FRESH_MS = 2 * 60e3; // so long "wrong one" is about what he has just done
+const NO_MS = 20e3; // and a bare "no"
+const INSTEAD = /^(?:no+[\s,.]+)?(?:i (?:said|meant)[\s,]+)?not (?:the |my )?([\p{L}\d][\p{L}\d' ]{1,29}?)[\s,.]*[,.](?: but| i (?:said|meant)| it'?s)*(?: the| my)? ([\p{L}\d][^,.]{1,40})$/iu;
+const SURE = /^(?:are you (?:really |quite |absolutely |very )?(?:sure|certain)(?: about (?:that|this|it))?|(?:is )?(?:that|it) (?:really )?(?:right|correct|true)|sure|really)$/i; // after an exact answer
+const REPLY_MS = 90e3;
+
+const START = /^(?:(?:no+|nope|nah|hey|oh|oops|whoops|ugh|bob|but|sorry|wait|hang on|um+|uh+)[\s,.!]+)*/i;
+const flat = (text) => straight(text).replace(/[.!?…\s]+$/, '').replace(START, '').trim();
+// Not wanted at all, so he offers to take it back.
+const UNASKED = /^(?:i (?:didn'?t|did not|never) (?:ask|want|say|tell|mean)(?: you)?(?: (?:for|to do|to))?(?: (?:that|this|it|any of that))?|(?:i )?(?:don'?t|do not|didn'?t) want (?:this|that|it)(?: (?:one|any ?more|at all))?|who (?:asked|told) you to(?: do (?:that|it|this))?|(?:actually |please )*(?:don'?t|do not)(?: do (?:that|it|this))?|why (?:did|would|have) you (?:do|done|open(?:ed)?|close[d]?|play(?:ed)?|start(?:ed)?)(?: (?:that|this|it))?(?: for)?|what (?:did you do that|was that) for|what have you done)$/i;
+const MISHEARD = /^(?:you (?:misheard|heard (?:me|that|it) wrong|didn'?t hear (?:me|that) (?:right|properly|correctly)|got (?:me|that|it) wrong)(?: me)?|not like (?:that|this)|(?:completely |totally )?(?:wrong|incorrect)(?: again)?|not (?:right|correct)|(?:i )?(?:don'?t think (?:that'?s|that is|it'?s) (?:right|correct|what i (?:said|meant|asked(?: for)?))))$/i;
+const FAILED = /^(?:(?:it|that|this) (?:didn'?t|did not|doesn'?t|does not|hasn'?t|has not) (?:work|open|do anything|happen|start|help|change anything)(?:ed)?|(?:it|that)(?:'s| is) (?:still )?not (?:working|opening|open|happening|doing anything|there)|nothing(?:'s| has)? (?:happened|happens|changed|opened|is happening|came up)|nothing|i (?:don'?t|can'?t) see (?:it|anything)(?: happening)?|try (?:it |that )?(?:again|once more|another way)|that failed)$/i;
+const NEVER_MIND = /^(?:nothing|never ?mind|forget it|leave it|it'?s (?:fine|ok|okay|all right|alright)|(?:that'?s |all )?(?:fine|okay|ok|good)|it doesn'?t matter|doesn'?t matter|no|nope|skip it)$/i;
+/** "Spotify, not Shopify", "Word instead", "the Word one" to what is meant. */
+const only = (s) => straight(s).replace(/^(?:(?:i )?(?:said|meant|mean|want(?:ed)?|asked for)|it should(?:'ve| have)? (?:been|be)|it'?s|make it|with|the word)\s+/i, '').replace(/[\s,]+(?:and )?not (?:the )?[\w' ]{1,30}$/i, '').replace(/ instead$/i, '').replace(/[.!?\s]+$/, '').trim();
+
+/** What takes a step back, as a request of its own and as a question, or null when nothing plain does. */
+function reverse(step) {
+  const ask = (request, question = request) => ({ request, question: `Should I ${question}?` });
+  if (!step) return null;
+  if (step.kind === 'open' && step.app && !/^ms-settings:/.test(step.app.cmd?.[1] || '')) return ask(`close ${step.app.name}`, `close it again`);
+  if (step.kind === 'open' && /^https?:/.test(step.target || '') && !keyFor(step.app?.name || '')) return ask('close this tab', 'close that page again');
+  if (step.combo === 'ctrl+t') return ask('close this tab', 'close it again');
+  if (step.combo === 'ctrl+w' || (step.kind === 'tab' && step.act === 'close')) return ask('reopen the closed tab', 'bring the tab back');
+  if (step.combo === 'volumeup') return ask('turn the volume down', 'turn it back down');
+  if (step.combo === 'volumedown') return ask('turn the volume up', 'turn it back up');
+  if (step.combo === 'volumemute') return /mute/i.test(step.note) && !/unmute|back on/i.test(step.note) ? ask('unmute', 'turn the sound back on') : ask('mute', 'mute it again');
+  if (step.kind === 'window' && step.how === 'minimize') return ask('bring it back');
+  return null;
+}
+
+/**
+ * Whether they had named the very thing that he opened. Then "I meant Word" is a slip of the tongue or of his ears, and no
+ * lesson: "open Notepad" goes on opening Notepad, and "turn it up" goes on turning it up.
+ */
+const bare = (s) => String(s || '').toLowerCase().replace(/^(?:opened |went to )?(?:microsoft |google |adobe )?/, '').replace(/[^\p{L}\d]/gu, '');
+const named = ({ step, text, notes }) => ['open', 'tab'].includes(step?.kind) && bare(text).includes(bare(step.app?.name || step.title || step.query || notes.at(-1)));
+
+class Wrong {
+  constructor(talk) {
+    this.talk = talk;
+    this.did = null; // { how: 'instant' | 'said' | 'chat', text, notes, step, spoken, at, request }
+    this.open = null; // he has asked what it should have been: { did, at }
+  }
+
+  /** Something was done or answered without the agent. @param did { how, text, notes, step } */
+  after(did) {
+    this.did = { ...did, at: Date.now(), request: this.talk.request };
+  }
+
+  forget() {
+    this.did = this.open = null;
+  }
+
+  /** The first way to do what they now say that somebody here understands. */
+  way(did, to) {
+    const { talk } = this, t = only(to);
+    if (!t) return '';
+    const known = (s) => talk.knows(s);
+    const heard = straight(did.text).replace(/[.!?\s]+$/, '');
+    // A reminder that is there is changed. What it was about need not stand at the end, so there "almond milk" only gives way to "oat milk".
+    const last = (s) => s.split(' ').at(-1).toLowerCase();
+    const tries = [t, ...(did.how === 'said' ? [`make it ${t}`, inPlace(heard, t), last(heard) === last(t) && amended(heard, t)[0]] : [inPlace(heard, t), ...amended(heard, t)])].filter(Boolean);
+    // "Search Amazon for blue shoes", "I meant red shoes", or only "no, red ones": what was looked for gives way, and the rest stays.
+    const { query } = did.step || {}, at = query ? heard.toLowerCase().indexOf(query.toLowerCase()) : -1;
+    if (at >= 0) tries.unshift(`${heard.slice(0, at)}${t.replace(/\bones?$/i, query.split(' ').at(-1))}${heard.slice(at + query.length)}`);
+    // "Open notepad", "I meant Word": one word may stand for all that he had taken for the name.
+    if (did.step?.kind === 'open' && !/^(?:the|a|an|my) /i.test(t)) tries.push(`open ${t}`);
+    return tries.find((s) => s.toLowerCase() !== heard.toLowerCase() && known(s)) || '';
+  }
+
+  /** What he had heard and made of it, in one sentence. */
+  tale(did) {
+    const { talk } = this, heard = `${did.spoken ? 'I heard' : 'You wrote'} “${straight(did.text).replace(/[.\s]+$/, '').slice(0, 90)}”`;
+    if (did.how !== 'instant' || !did.notes?.length) return `${heard}.`;
+    const what = talk.phrase(did.notes).replace(/[.\s]+$/, '');
+    return /^(?:Volume|Brightness|Next|Previous|New|Back)\b/.test(what) ? `${heard}: ${what.charAt(0).toLowerCase()}${what.slice(1)}.` : `${heard} and ${what.charAt(0).toLowerCase()}${what.slice(1)}.`;
+  }
+
+  /** A sum or a date is not a matter of opinion, so what he heard is what may be wrong. */
+  exactly({ exact, sum }) {
+    return `${sum ? 'I worked it out on this PC' : 'That is what this PC says'}: ${exact.replace(/[.\s]+$/, '').replace(/^It’s\b/, 'it’s')}.`;
+  }
+
+  /** @param kind 'ask' when anything may follow, 'say' for a yes or no that Session keeps as an offer */
+  say(text, line, kind) {
+    const { talk } = this; // no request of its own, or "it" would no longer be what they have just made
+    talk.emit('asked', text);
+    talk.lastTalk = Date.now();
+    talk.told(text, line);
+    talk.asked = kind === 'ask';
+    talk.emit('caption', { kind, text: line });
+    talk.setState('ready');
+    return { over: true };
+  }
+
+  /**
+   * @returns null when it has nothing to do with this, { text } to go on with that request instead, or { over: true } when it is answered
+   */
+  hear(text, { spoken = false } = {}) {
+    const { talk } = this, { agent } = talk, now = Date.now(), { open, did } = this;
+    this.open = null;
+    const t = flat(text);
+    if (open && talk.asked && now - open.at < REPLY_MS && !agent.running) {
+      if (NEVER_MIND.test(t || straight(text).replace(/[.!?\s]+$/, ''))) {
+        talk.asked = false;
+        return this.say(text, 'Okay, I’ll leave it.', 'done');
+      }
+      talk.asked = false; // while the others are asked whether they understand it
+      const way = this.way(open.did, objection(text)?.to || t);
+      agent.note(`Bob had heard “${open.did.text.slice(0, 160)}”${open.did.notes?.length ? ` and did this on the spot: ${open.did.notes.join('; ')}` : ''}. They said that this was wrong; what follows is what they want instead`);
+      if (way) return { text: way };
+      talk.asked = true;
+      return null; // the model, with that note
+    }
+    if (!did || agent.running || talk.asked || talk.jobs.paused || did.request !== talk.request || now - did.at > FRESH_MS) return null;
+    const no = !t && /^\W*no+\W*$/i.test(text.replace(/(?:no+|bob)[\s,.!]+(?=no)/gi, '')); // nothing but "no"
+    if (no && now - did.at > NO_MS) return null;
+    if (did.exact && SURE.test(t)) return this.say(text, `Yes. ${this.exactly(did)}`, 'say');
+    // "Not YouTube, Spotify"
+    const [, not, but] = (did.how === 'instant' && INSTEAD.exec(straight(text).replace(/[.!?\s]+$/, ''))) || [], where = not ? straight(did.text).toLowerCase().indexOf(not.toLowerCase()) : -1;
+    if (where >= 0) {
+      const heard = straight(did.text).replace(/[.!?\s]+$/, ''), way = `${heard.slice(0, where)}${but}${heard.slice(where + not.length)}`;
+      if (talk.knows(way)) return { text: way };
+    }
+    // "No, 40" is too short for a sentence, and plain here.
+    const about = objection(text) || (/^\W*no+[\s,.!]+\S/i.test(text) && t.length <= 2 ? { to: t } : null), unasked = UNASKED.test(t), misheard = MISHEARD.test(t);
+    if (FAILED.test(t) && did.how === 'instant') {
+      agent.note(`Just before, Bob did this on the spot: ${did.notes.join('; ')}, for “${did.text.slice(0, 160)}”. They say that it did not work. Look at the screen first, then get it done another way`);
+      return null;
+    }
+    if (about?.undo || !(about || unasked || misheard)) return null;
+    // "No, I meant a timer": whoever made the stopwatch takes it away again as well.
+    if (did.how === 'said' && about && !about.bare && talk.knows(text)) return null;
+    if (about && !about.bare && !unasked) {
+      const way = this.way(did, about.to);
+      if (way) return { text: way, teaches: did.how !== 'instant' || (['open', 'tab'].includes(did.step?.kind) && !named(did)) };
+      if (did.how === 'instant') agent.note(`Bob had heard “${did.text.slice(0, 160)}” and did this on the spot: ${did.notes.join('; ')}. They say that it was wrong`);
+      return null;
+    }
+    if (did.how === 'chat' && !did.exact) return { answer: true };
+    if (did.exact) {
+      this.open = { did, at: now };
+      return this.say(text, `${this.tale(did).slice(0, -1)}. ${this.exactly(did)} What did you mean?`, 'ask');
+    }
+    const back = unasked && (reverse(did.step) || (did.how === 'said' && talk.knows('undo that') && { request: 'undo that', question: 'Should I take it back?' }));
+    if (back && talk.knows(back.request)) {
+      agent.offered = { question: back.question, request: back.request, at: now };
+      return this.say(text, `${this.tale(did)} ${back.question}`, 'say');
+    }
+    this.open = { did, at: now };
+    return this.say(text, `${this.tale(did)} ${did.how === 'instant' ? 'What did you mean?' : 'What should be different?'}`, 'ask');
+  }
+}
+
+module.exports = { Wrong, reverse, only };

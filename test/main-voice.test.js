@@ -34,7 +34,7 @@ const BrowserWindow = new Proxy(function () {}, {
 const pageOf = (name) => pages.find((p) => p.url === `bob://app/${name}.html`);
 const electron = nothing({
   BrowserWindow, ipcMain: nothing({ on: (...a) => ipc.on(...a), handle() {} }),
-  app: nothing({ isPackaged: false, getPath: () => dir, requestSingleInstanceLock: () => true, whenReady: async () => {}, getLocaleCountryCode: () => 'CA' }),
+  app: nothing({ isPackaged: false, getPath: () => dir, requestSingleInstanceLock: () => true, whenReady: async () => {}, getLocaleCountryCode: () => 'CA', getPreferredSystemLanguages: () => ['en-CA'] }),
   screen: nothing({ getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
   Notification: nothing({ isSupported: () => false }),
   powerMonitor: nothing({ getSystemIdleTime: () => 0 }),

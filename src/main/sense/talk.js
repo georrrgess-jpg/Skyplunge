@@ -37,7 +37,7 @@ const HOLDS_ON = /^(?:(?:oh|no|um|bob|hey)[ ,]+)*(?:wait|hold on|wait wait)(?:[ 
 const waits = (text) => WAITS.test(String(text).trim().replace(/[‘’]/g, "'"));
 
 // "Could you play some jazz" has the shape of a question and is an order.
-const ORDER = /^(?:(?:hey|hi|ok|okay|so|um)[ ,]+)*(?:bob[ ,]+)?(?:can|could|would|will) you (?:please |maybe |quickly |just )*(?:time (?!travel)|play|put|open|close|move|send|text|email|call|find|search|book|order|buy|make|create|write|draw|start|stop|turn|set|add|remove|delete|clean|sort|organi[sz]e|fix|change|check|read|save|print|download|install|scroll|click|type|copy|paste|rename|remind|schedule|finish|do (?:my|the|this)|help me (?:with|write|find|clean|make)|look (?:at|up|for)|show|bring|take|switch|go|share|upload|post|reply|fill|edit|format|record)\b/i;
+const ORDER = /^(?:(?:hey|hi|ok|okay|so|um)[ ,]+)*(?:bob[ ,]+)?(?:can|could|would|will) you (?:please |maybe |quickly |just |kindly |perhaps |possibly |be so kind (?:as )?(?:to|and) |be able to )*(?:time (?!travel)|play|put|open|close|move|send|text|email|call|find|search|book|order|buy|make|create|write|draw|start|stop|turn|set|add|remove|delete|clean|sort|organi[sz]e|fix|change|check|read|save|print|download|install|scroll|click|type|copy|paste|rename|remind|schedule|finish|do (?:my|the|this)|help me (?:with|write|find|clean|make)|look (?:at|up|for)|show|bring|take|switch|go|share|upload|post|reply|fill|edit|format|record)\b/i;
 const orders = (text) => ORDER.test(String(text).trim());
 
 // Things anybody could tell them, whose "it" stands for nothing on the screen.

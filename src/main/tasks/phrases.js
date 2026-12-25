@@ -29,6 +29,8 @@ const ENOUGH = /^(?:mute|unmute|pause|screenshot|restart|back-?up|sync|hibernate
 const MORE = /\bfrom now on\b|\bdo (?:it|this|that|the same)\b|\bremind me\b/i; // two requests in one, which the model can take apart
 const ONLY_RUNS = '(?:runs?|repeats?|happens?|recurs?|occurs?|starts?|fires?|works?|goes? off)';
 
+const SHOWN = /^remind me (?:about|of) (?:this|that|it) (?:today|tonight|tomorrow|next|on|at|in|later)\b/i; // what "this" is can only be seen on the screen
+
 const care = { now: 'now', certain: 'certain' };
 
 const CLOCKED = "(\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.?m\\.?)?|noon|\\w+)(?: o'clock)?";
@@ -67,7 +69,7 @@ function asked(text) {
 function understand(raw, c) {
   let text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
   text = text.replace(/\b(at|around|about|by) like (?=\d)/gi, '$1 ').replace(/\b(\d{1,2}(?::\d\d)?) ?-?ish\b/gi, '$1');
-  if (!text || text.length > 400) return null;
+  if (!text || text.length > 400 || SHOWN.test(text)) return null;
   // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
@@ -459,7 +461,9 @@ function refer(said, c, sure = 'strict') {
   }
   const place = /^(?:the |my )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|top|bottom)(?: (?:one|task|reminder|to-?do|thing))$/.exec(r);
   if (place && (noun || c.looking)) {
-    const t = pool.at(ORDER[place[1]]);
+    // "The first one" is the one he named first, which goes by the time, and not the one at the top of the list.
+    const told = (c.toldOf || []).map((id) => pool.find((x) => x.id === id)).filter(Boolean);
+    const t = (told.length && !(kinds && told.some((x) => !fits(x))) ? told : pool).at(ORDER[place[1]]);
     return t ? { ids: [t.id] } : null;
   }
   const wanted = tokens(r);
@@ -684,7 +688,7 @@ const WHICH = '((?:on |for )?(?:this |next )?(?:(?:mon|tues|wednes|thurs|fri|sat
 function panel(text, c) {
   const t = text.toLowerCase().replace(/[?.!]+$/, '');
   const any = c.list.open().length > 0;
-  const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : '';
+  const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : /\balarms\b/.test(t) ? 'alarm' : '';
   const day = /\b(?:today|tomorrow|(?:this |next )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend)|next week|tonight|this (?:morning|afternoon|evening))\b/.exec(t)?.[0] || '';
   if (new RegExp(`^(?:do i have |is there |have i got )?anything due(?: (?:on |for )?${WHICH})?$|^what(?:'s| is) due(?: ${WHICH})?$`).test(t)) return any ? { act: 'list', kind: '', day: day || 'today', care: care.now } : null;
   const show = { act: 'list', kind, day, care: care.now };

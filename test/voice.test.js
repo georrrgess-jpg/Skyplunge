@@ -52,6 +52,18 @@ test('reads a line aloud, then plays it from disk the next time', async (t) => {
   later.rest();
 });
 
+test('a new pace holds from the next line on, over the same connection, and old recordings of the other pace stay out of it', async (t) => {
+  const r = await rig(t);
+  r.voice.say('Opening Chrome.', { stock: true });
+  await r.until(() => r.seen('end').length === 1);
+  assert.equal(r.fake.sessions[0].audio.output.speed, 1.1);
+  r.voice.pace = () => 'slow';
+  r.voice.say('Opening Chrome.', { stock: true });
+  await r.until(() => r.seen('end').length === 2);
+  assert.deepEqual(r.fake.said, ['Opening Chrome.', 'Opening Chrome.'], 'said again, slower');
+  assert.ok(r.fake.sessions.some((s) => s.audio.output.speed < 1));
+});
+
 test('private lines and wrong readings are never kept', async (t) => {
   const r = await rig(t);
   r.voice.say('Sent it to Dana.');
@@ -172,7 +184,7 @@ test('knows his own voice', async (t) => {
   assert.ok(r.voice.isEcho('send it to Dana'));
   assert.ok(r.voice.isEcho('Send it.'));
   for (const real of ['Yes.', 'Yes, send it.', 'No, wait', 'Stop']) assert.ok(!r.voice.isEcho(real), real);
-  assert.equal(speakable('Done 🎉 see https://x.com/a?b "now"'), 'Done see the link now');
+  assert.equal(speakable('Done 🎉 see https://x.com/a?b "now"'), 'Done see x.com now');
 });
 
 async function ears(t) {

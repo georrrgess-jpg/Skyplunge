@@ -35,7 +35,7 @@ let notes = [], noteIds = 0; // news that came while an answer was being read
 
 const REST = {
   off: restLine,
-  ready: () => (typing ? (canHear({ voice, muted }) && !deaf && !dozing() ? 'Type or talk' : 'Type to me') : muted ? 'Mic off' : deaf && voice ? deaf : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (typing ? (canHear({ voice, muted }) && !deaf && !dozing() ? 'Type or talk' : 'Type to me') : muted ? 'Mic off' : deaf && voice ? deaf : detail && voice ? detail : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || (act ? 'Working out the next step' : 'On it'),
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
@@ -609,7 +609,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
 // with the first one. Chromium cancels it from the microphone, so you can
 // talk over him. The Windows voice can't be cancelled, so he stops listening
 // for as long as that one speaks.
-let sound = null, playhead = 0, sources = new Set(), talking = '', loud = null, waitingText = '', ear = null, wave = null;
+let sound = null, playhead = 0, sources = new Set(), talking = '', loud = null, waitingText = '', softer = false, softened = 0, ear = null, wave = null;
 
 function setTalking(kind) {
   if (!kind) guard.done();
@@ -663,6 +663,11 @@ function openSound() {
   loud.connect(sound.destination);
 }
 
+/** Softer while you talk, or may have begun to. It glides, as a step would click. */
+function loudness() {
+  loud?.gain.setTargetAtTime(softer ? 0.28 : hearing ? 0.55 : 1, sound.currentTime, softer || hearing ? 0.02 : 0.08);
+}
+
 function play(pcm) {
   if (!sound) openSound();
   const bytes = new Uint8Array(pcm);
@@ -677,7 +682,7 @@ function play(pcm) {
 function playBuffer(buffer) {
   if (!sound) openSound();
   if (sound.state === 'suspended') sound.resume();
-  loud.gain.value = hearing ? 0.55 : 1; // softer while you are still talking
+  loudness();
   const source = sound.createBufferSource();
   source.buffer = buffer;
   source.connect(loud);
@@ -706,14 +711,16 @@ function hush() {
   setTalking('');
 }
 
-function speakWindows(words, more = false, tempo = 1) {
+let windowsRate = 1; // 1.12 is his usual one
+function speakWindows(words, more = false, rate = windowsRate) {
+  windowsRate = rate;
   if (hearing) return void (waitingText = words); // it would drown out what you are saying
   waitingText = '';
   if (!more) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(words);
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(navigator.language.slice(0, 2)));
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
-  u.rate = 1.12 * tempo;
+  u.rate = 1.12 * rate;
   u.onstart = () => (setTalking('hard'), guard.begun());
   u.onend = () => !speechSynthesis.pending && setTalking('');
   u.onerror = (e) => (guard.failed(e.error), !speechSynthesis.pending && setTalking(''));
@@ -725,7 +732,7 @@ bobApi.on('deaf', (why) => ((deaf = why), render()));
 bobApi.on('voice', (v) => {
   if (v.op === 'audio') play(v.pcm);
   else if (v.op === 'silence') hush();
-  else if (v.op === 'windows') speakWindows(v.text, v.more, v.tempo);
+  else if (v.op === 'windows') speakWindows(v.text, v.more, v.rate);
 });
 
 // ---------------------------------------------------------------- events ---
@@ -777,8 +784,15 @@ bobApi.on('hearing', (on) => {
     thread.hear(0);
     if (waitingText) speakWindows(waitingText);
   }
-  if (loud) loud.gain.value = on ? 0.55 : 1;
+  loudness();
   render();
+});
+// The first sound of your voice while he talks. It takes him a little longer to be sure and stop.
+bobApi.on('soften', (on) => {
+  softer = on;
+  clearTimeout(softened);
+  if (on) softened = setTimeout(() => ((softer = false), loudness()), 900);
+  loudness();
 });
 bobApi.on('transcript', (t) => {
   transcript = t.text;

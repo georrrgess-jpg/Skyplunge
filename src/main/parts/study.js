@@ -33,6 +33,7 @@ const dayText = (day, today) => {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 module.exports = (ctx) => {
+  const local = { h24: CLOCK24(), monthFirst: MONTH_FIRST() }; // asking Windows for it takes longer than all the rest
   const { app, agent, talk, settings, home, files, clipboard, parts = {}, onQuit } = ctx;
   const decks = new Decks(path.join(app.getPath('userData'), 'study.json'), ctx.study);
   const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => talk.addCost(usd, true, null, kind) });
@@ -204,7 +205,7 @@ module.exports = (ctx) => {
     order: 9, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
     match(text, { wasAsked = false, spoken = false } = {}) {
       if (wasAsked) return null;
-      const said = understand(text, { h24: CLOCK24(), monthFirst: MONTH_FIRST() });
+      const said = understand(text, local);
       const another = said && (said.act !== 'quiz' || said.sure) && !during(text); // "quiz me on history", in the middle of biology
       if (quiz.going && !another && Date.now() - quiz.now.at < IDLE_MS) {
         const act = during(text), topic = !act && !quiz.now.asking && !quiz.now.unsure && quiz.reads(text, spoken) !== 'right' && topicIn(text);

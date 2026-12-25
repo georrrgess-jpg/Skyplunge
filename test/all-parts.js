@@ -52,22 +52,25 @@ async function everyone(t, options) {
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
     home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
   });
-  ctx.pc = { power: async () => true, setDark: async () => true }; // never this very PC
+  ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
   const { mixer, hardware } = require('./pretend-pc')();
   Object.assign(ctx, { mixer, hardware, electron: { powerSaveBlocker: { start: () => 1, stop() {} } } });
   Object.assign(ctx.clipboard, { readText: async () => '' });
   // without: parts that a test puts in itself
   const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
+  add('around');
   add('bar');
   add('browsers');
   add('connections');
   add('desk');
   add('explain');
+  add('heard');
   add('learned');
   add('library');
   add('live', { fetch: options?.fetch });
   add('memory');
+  add('names');
   add('ocr');
   add('pc');
   add('rewind');
@@ -76,6 +79,7 @@ async function everyone(t, options) {
   add('shelf');
   add('skills');
   add('spaces');
+  add('speech');
   add('study');
   add('text');
   add('toolkit');

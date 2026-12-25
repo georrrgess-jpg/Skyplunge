@@ -18,6 +18,9 @@ const BOARDS = new Set(['morning', 'meeting', 'focus', 'cooking', 'evening', 'da
 // What people set up that has nothing to do with windows.
 const OTHER = /^(?:a|an|the|new|this|that|some|any|initial|network|printer|email|account|tax|router|wi-?fi|windows|office|bios|page|print|keyboard|default|slide|paper|camera|audio|sound|mic(?:rophone)?|game|bluetooth|vpn|same|table|grid|column|form|chart)$/i;
 
+// "Save this as a PDF on my desktop": a file and the place for it, and no arrangement of windows.
+const AS_FILE = /\b(?:pdf|word (?:file|doc\w*)|docx?|xlsx?|csv|txt|jpe?g|png|gif|picture|image|photo|file|copy|template|draft)\b|\b(?:on|to|in|into) (?:the |my )?(?:desktop|documents|downloads|usb|onedrive|drive|cloud)\b|\bunder (?:my )?documents\b/i;
+
 const re = (s) => new RegExp(`^${s}$`, 'i');
 const R = {
   saveAs: re(`(?:${SAVE}|call|name|make) ${THIS} (?:as |like |for |under )?(?:a |an )?(?:new )?(?:${ONE} )?(?:called |named )?(?:my |the |our )?(.{1,40}?)(?: ${ONE})?`),
@@ -102,6 +105,7 @@ function understand(text, c) {
   // "Make this window full screen", "make the screen brighter": with "make" it takes the word itself.
   if ((m = !(/^make\b/i.test(t) && !new RegExp(`\\b${ONE}\\b`, 'i').test(t)) && R.saveAs.exec(t))) {
     const name = nameIn(m[1]);
+    if (!has && AS_FILE.test(m[1])) return null;
     // "Save this as budget" is about a document, unless a setup goes by that name.
     if (name && (has || /\b(?:windows|programs|apps|screens?|desktop)\b/i.test(t) || (/^(?:save|remember|keep) (?:this|that|it|everything) (?:as|for) my /i.test(t) && c.find(name, false)))) return { act: 'save', name: shown(name) };
     if (!has) return null;
