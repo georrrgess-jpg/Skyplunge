@@ -66,9 +66,10 @@ function place(s) {
 
 const SIZE = '(?:about |around )?(\\d+(?:[.,]\\d+)?) ?(kb|kilobytes?|k|mb|megabytes?|megs?|m)';
 const UNDER = `(?:to |so (?:that )?it(?:'s| is) |until it(?:'s| is) )?(?:be )?(?:less than|smaller than|under|below|at most|no more than|max(?:imum)?(?: of)?|down to|to) ${SIZE}`;
+const MAILED = '(?:so (?:that )?(?:(?:i|we) can (?:e?-?mail|send|upload|attach)(?: (?:it|them))?|(?:it|they) can be (?:e?-?mailed|sent|uploaded|attached)|(?:it|they) (?:will |can |would )?(?:fits?|goes?|go)(?: (?:in|into|through))?(?: an?)?(?: e-?mail)?)|for (?:an )?(?:e-?mail(?:ing)?|the web|sending|upload(?:ing)?))';
 const SMALLER = [
-  re(`(?:compress|shrink|reduce|squeeze|minify|optimi[sz]e)(?: down)? (?:(?:the )?(?:file )?size of )?(.+?)(?:'s (?:file )?size)?(?: (?:${UNDER}|a (?:bit|little|lot)|as (?:much|small) as (?:possible|you can)|so (?:that )?(?:i can|it can be) (?:e?-?mail(?:ed)?|sen[dt]|upload(?:ed)?|attach(?:ed)?)(?: it)?|for (?:e-?mail|the web|sending|upload(?:ing)?)))?`),
-  re(`(?:make|get|bring) (.+?) (?:(?:a (?:bit|little|lot) |much )?(?:smaller|lighter)(?: in (?:file )?size)?|${UNDER}|small enough (?:to|for) (?:e-?mail|send|upload)(?:ing)?)`),
+  re(`(?:compress|shrink|reduce|squeeze|minify|optimi[sz]e)(?: down)? (?:(?:the )?(?:file )?size of )?(.+?)(?:'s (?:file )?size)?(?: (?:${UNDER}|a (?:bit|little|lot)|as (?:much|small) as (?:possible|you can)|${MAILED}))?`),
+  re(`(?:make|get|bring) (.+?) (?:(?:a (?:bit|little|lot) |much )?(?:smaller|lighter)(?: in (?:file )?size)?(?: ${MAILED})?|${UNDER}|small enough (?:to|for) (?:e-?mail|send|upload)(?:ing)?)`),
 ];
 const RESIZE = [
   re(`(?:resize|scale|shrink|make|set|reduce|enlarge|change)(?: down)? (?:the size of )?(.+?)(?: (?:down|up))? (?:to |be |at )?(?:(\\d{2,5}) ?(?:px|pixels?)?(?: (wide|tall|high|in width|in height))?|(\\d{2,5}) ?(?:x|by|×|\\*) ?(\\d{2,5})(?: ?(?:px|pixels?))?|(\\d{1,3}) ?(?:%|percent)(?: of (?:its|their|the) (?:original |current )?size)?|(half|a quarter|a third|twice|double)(?: (?:of )?(?:its|their|the) (?:original |current )?size| (?:the )?size| as (?:big|large|small))?)`),
@@ -129,7 +130,7 @@ const RENAME = [
   [re('(?:rename|re-name) (.+?) (?:by|with|after|using) (?:the |their )?(?:date|day|dates|date taken|day they were taken)(?: (?:they were )?taken)?'), (m) => ({ what: m[1], to: '{date} {nn}' })],
   [re('(?:number|enumerate) (these .+?|those .+?|the selected .+?|.+? in (?:my |the |this ).+?)'), (m) => ({ what: m[1], to: '{nn} {name}' })],
   [re('(?:add|put) (?:the )?(?:date|day)(?: (?:they were )?taken)? (?:to|in|into|in front of|before|at the (?:start|beginning|front) of) (?:the )?(?:names? of )?(.+?)(?:\'s? names?| (?:file ?)?names)?'), (m) => ({ what: m[1], to: '{date} {name}' })],
-  [re('(?:add|put|insert) "?(.+?)"? (?:(?:to|at|in) (?:the )?(front|beginning|start|end|back) of|(in front of|before|after|behind)) (?:the )?(?:names? of )?(.+?)(?:\'s? names?| (?:file ?)?names)?'), (m) => ({ what: m[4], to: /end|back|after|behind/i.test(m[2] || m[3]) ? `{name} ${m[1]}` : `${m[1]} {name}` })],
+  [re('(?:add|put|insert) "?(.+?)"? (?:(?:to|at|in) (?:the )?(front|beginning|start|end|back) of|(in front of|before|after|behind)) (?:the )?(?:names? of )?(.+?)(?:\'s? names?| names)?'), (m) => ({ what: m[4].replace(/ ?file$/, (x) => (/^(?:these|those) file$/i.test(m[4]) ? ' files' : x)), to: /end|back|after|behind/i.test(m[2] || m[3]) ? `{name} ${m[1]}` : `${m[1]} {name}` })],
   [re('(?:replace|change|swap) "?(.+?)"? (?:with|to|for|by) "?(.+?)"? in (?:all )?(?:the )?(?:(?:file ?)?names? of )(.+)'), (m) => ({ what: m[3], to: `{name/${m[1]}/${m[2]}}` })],
   [re('(?:remove|delete|drop|take|strip) "?(.+?)"? (?:out of|from) (?:all )?(?:the )?(?:(?:file ?)?names? of )(.+)'), (m) => ({ what: m[2], to: `{name/${m[1]}/}` })],
 ];
@@ -137,7 +138,7 @@ const RENAME = [
 function pattern(said) {
   const s = said.replace(/^["']|["']$/g, '').trim();
   if (/\{\w/.test(s)) return s;
-  const counted = /^(.*?)[ _-]*(?:0*1(?:, ?0*2)+(?:, ?0*3)*(?:,? (?:and so on|etc\.?|and so forth))?|(?:and|with) (?:a |the )?(?:number|numbers|counter)|\d*(?: ?(?:to|through|-) ?\d+))$/i.exec(s);
+  const counted = /^(.*?)[ _-]*(?:0*1(?:, ?| )0*2(?:(?:, ?| )0*3)?(?:,? (?:and so on|etc\.?|and so forth))?|(?:and|with) (?:a |the )?(?:number|numbers|counter)|\d*(?: ?(?:to|through|-) ?\d+))$/i.exec(s);
   const bare = (counted ? counted[1] : s).replace(/[,\s]+$/, '').trim();
   return bare ? `${bare} {n}` : '{n}';
 }
@@ -298,7 +299,7 @@ function understand(text, { made = '', folder = false } = {}) {
   // --- smaller ---
   if ((m = run(RESIZE))) {
     w = which(m[1], '');
-    const [, , side, way, a, b, percent, part] = m, unit = /\b(?:px|pixels?|wide|tall|high|width|height|resize|scale|%|percent|half|quarter|third|twice|double)\b|\d ?(?:x|×) ?\d/i.test(s);
+    const [, , side, way, a, b, percent, part] = m, unit = /\b(?:px|pixels?|wide|tall|high|width|height|resize|scale|%|percent|half|quarter|third|twice|double)\b|\d{2} ?(?:x|×|by) ?\d{2}/i.test(s);
     if (w && unit && files(w) && ['picture', '', 'file'].includes(kindIn(w)) && (kindIn(w) === 'picture' || w.pointed) && !new RegExp(SIZE, 'i').test(s)) {
       const k = part ? HALF[part.toLowerCase()] : percent ? Number(percent) / 100 : 0;
       if (k > 0 || side || a) return { do: 'resize', ...(k ? { scale: k } : a ? { width: Number(a), height: Number(b) } : /tall|high|height/i.test(way || '') ? { height: Number(side) } : /wide|width/i.test(way || '') ? { width: Number(side) } : { most: Number(side) }), what: { ...w, kind: 'picture', ext: kindIn(w) === 'picture' ? w.ext : KINDS.picture.ext } };

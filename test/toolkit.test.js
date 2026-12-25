@@ -163,6 +163,8 @@ const WISHES = {
   'merge the pdfs': ['merge', 'these'], 'put these two pdfs together': ['merge', 'these'], 'combine the two pdfs I just downloaded': ['merge', 'newest 2'], 'split the pdf in two': ['split', 'this', { into: 2 }], 'export page 3 of this pdf as an image': ['topics', 'this', { spec: '3' }],
   'rename this photo to beach': ['rename', 'this', { to: 'beach' }], 'how many pages does this pdf have': ['about', 'this'], 'how big is this file': ['about', 'this'], 'unzip everything in my downloads': ['unzip', 'all in downloads'], 'find and delete duplicate photos': ['twins', undefined, { only: 'photo' }],
   'which files are taking up the most space': ['room', undefined, { in: '' }], 'free up some disk space': ['room', undefined, { in: '' }], 'convert my latest download to pdf': ['topdf', 'newest 1'],
+  'make this PDF smaller so I can email it': ['smaller', 'this', { under: 20 << 20 }], 'shrink these photos so they fit in an email': ['smaller', 'these', { under: 20 << 20 }], 'make these photos 1920 by 1080': ['resize', 'these', { width: 1920, height: 1080 }],
+  'rename these files to Trip 1 2 3': ['rename', 'these', { to: 'Trip {n}' }], 'rename these files to Trip 12': ['rename', 'these', { to: 'Trip 12 {n}' }], 'add Holiday to the front of these file names': ['rename', 'these', { to: 'Holiday {name}' }],
   'replace IMG with Holiday in the names of these files': ['rename', 'these', { to: '{name/IMG/Holiday}' }],
 };
 const about = (w) => w && (w.pointed ? (w.many ? 'these' : 'this') : w.latest ? `newest ${w.n}` : w.all ? `all in ${w.folder}` : w.names.join('+'));
