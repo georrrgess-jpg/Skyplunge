@@ -12,7 +12,7 @@ const { KINDS, kindOfFile } = require('./kinds');
 const FRESH_MS = 20 * 60e3; // "it" is what was made for this long
 const GIVEN_MS = 4 * 60e3; // what was dropped on him is "these" for this long, or until something was done with it
 const THAT_MS = 5 * 60e3; // and "undo that" is about it for this long
-const HINT = /\b(?:pdfs?|files?|documents?|photos?|pictures?|images?|pics?|scans?|screen ?shots?|jpe?gs?|pngs?|webps?|hei[cf]s?|tiffs?|csvs?|xlsx|excel|spread ?sheets?|zip|unzip|unpack|archive|compress|shrink|merge|combine|rotate|resize|rename|convert|split|smaller|duplicates?|disk|drive|space|storage|biggest|largest|large|big|pages?|these|them|it|full)\b|\.\w{3,4}\b/i;
+const HINT = /\b(?:pdfs?|files?|documents?|photos?|pictures?|images?|pics?|scans?|screen ?shots?|jpe?gs?|pngs?|webps?|hei[cf]s?|tiffs?|csvs?|xlsx|excel|spread ?sheets?|zip|unzip|unpack|archive|compress|shrink|merge|combine|rotate|resize|rename|convert|split|smaller|duplicates?|disk|drive|space|storage|biggest|largest|large|big|pages?|these|them|it|full|extras?|copies|doubles)\b|\.\w{3,4}\b/i;
 const EXTRAS = /^(?:yes,? )?(?:delete|remove|bin|trash|throw (?:away|out)|get rid of|clean up)(?: all)?(?: of)? (?:the |those |these |my )?(?:them|extras?|extra (?:copies|files|ones)|duplicates?|duplicate files|copies|doubles)$/i;
 const BACK = /^(?:undo|revert|reverse|take back)(?: (?:that|it|this|the last (?:one|thing|step)))?$|^take (?:that|it) back$/i;
 const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming' };
@@ -155,7 +155,7 @@ class ToolSkill {
 
   /** The copies go to the Recycle Bin, after a yes, and one of each stays. */
   clear(text) {
-    const { files } = this.extras;
+    const { files, at } = this.extras;
     return this.work(text, 'To the Recycle Bin', async ({ signal, say, log }) => {
       const all = `${count(files.length, 'extra copy', 'extra copies')}`;
       // Always asked: it is about many files that nobody has looked at one by one.
@@ -166,7 +166,7 @@ class ToolSkill {
         if (signal.aborted) break;
         // Only what is still the same, with the other one still there.
         const [a, b] = await Promise.all([hands.stamp(file), hands.stamp(keep)]);
-        if (!a || !b || a.size !== was || b.size !== was) continue;
+        if (![a, b].every((s) => s && s.size === was && s.time < at)) continue;
         const step = log.note({ op: 'bin', from: file, time: Date.now() });
         try {
           log.mark(step, { at: await bin.put(file) });

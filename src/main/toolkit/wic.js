@@ -11,25 +11,26 @@ $ErrorActionPreference = 'Stop'
 try {
   Add-Type -AssemblyName System.Runtime.WindowsRuntime
   $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
-  $null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+  $null = [Windows.Storage.StorageFolder, Windows.Storage, ContentType = WindowsRuntime]
+  $null = [Windows.Storage.StorageStreamTransaction, Windows.Storage, ContentType = WindowsRuntime]
   $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
   $null = [Windows.Graphics.Imaging.BitmapEncoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
   $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
-  $all = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
-  $asked = $all | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation' + [char]96 + '1') } | Select-Object -First 1
-  $done = $all | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
+  $tasks = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+  $asked = $tasks | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation' + [char]96 + '1') } | Select-Object -First 1
+  $done = $tasks | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
   function Await($what, $type) { $t = $asked.MakeGenericMethod($type).Invoke($null, @($what)); $null = $t.Wait(-1); return $t.Result }
   $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:BOB_FROM)) ([Windows.Storage.StorageFile])
   $in = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
   $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($in)) ([Windows.Graphics.Imaging.BitmapDecoder])
   $bmp = Await ($dec.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore, [Windows.Graphics.Imaging.BitmapTransform]::new(), [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::ColorManageToSRgb)) ([Windows.Graphics.Imaging.SoftwareBitmap])
-  $mem = [Windows.Storage.Streams.InMemoryRandomAccessStream]::new()
-  $enc = Await ([Windows.Graphics.Imaging.BitmapEncoder]::CreateAsync([Windows.Graphics.Imaging.BitmapEncoder]::PngEncoderId, $mem)) ([Windows.Graphics.Imaging.BitmapEncoder])
+  $dir = Await ([Windows.Storage.StorageFolder]::GetFolderFromPathAsync([IO.Path]::GetDirectoryName($env:BOB_TO))) ([Windows.Storage.StorageFolder])
+  $out = Await ($dir.CreateFileAsync([IO.Path]::GetFileName($env:BOB_TO), [Windows.Storage.CreationCollisionOption]::ReplaceExisting)) ([Windows.Storage.StorageFile])
+  $write = Await ($out.OpenTransactedWriteAsync()) ([Windows.Storage.StorageStreamTransaction])
+  $enc = Await ([Windows.Graphics.Imaging.BitmapEncoder]::CreateAsync([Windows.Graphics.Imaging.BitmapEncoder]::PngEncoderId, $write.Stream)) ([Windows.Graphics.Imaging.BitmapEncoder])
   $enc.SetSoftwareBitmap($bmp)
   $null = $done.Invoke($null, @($enc.FlushAsync())).Wait(-1)
-  $read = [IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($mem.GetInputStreamAt(0))
-  $out = [IO.File]::Create($env:BOB_TO)
-  $read.CopyTo($out); $out.Close()
+  $null = $done.Invoke($null, @($write.CommitAsync())).Wait(-1)
   [Console]::Out.Write('OK')
 } catch {
   $x = $_.Exception
@@ -43,7 +44,7 @@ const MISSING = /88982F50|88982F07|88982F8B|C00D5212|80070490/i; // no part for 
 async function throughWindows(file, { run = execFile } = {}) {
   const name = path.extname(file).slice(1).toUpperCase();
   if (process.platform !== 'win32' && run === execFile) throw Object.assign(new Error(`${name} pictures can’t be opened here`), { said: true });
-  const to = path.join(os.tmpdir(), `bob-${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.png`);
+  const to = path.join(await fs.promises.realpath(os.tmpdir()).catch(() => os.tmpdir()), `bob-${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.png`);
   try {
     const out = await new Promise((resolve) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SCRIPT], { windowsHide: true, timeout: 40e3, encoding: 'utf8', env: { ...process.env, BOB_FROM: file, BOB_TO: to } }, (e, said) => resolve(String(said || e?.message || ''))));
     if (!out.startsWith('OK')) {

@@ -13,9 +13,9 @@ const need = (v, how) => {
 /** "split a.pdf => 3" to { act, files, wish } */
 function parse(rest) {
   const m = new RegExp(`^(${ACTS})\\b\\s*(.*)$`, 'is').exec(rest.trim());
-  if (!m) throw new Error(`tool knows ${ACTS.replace(/\|/g, ', ')}`);
+  if (!m) throw new Error(`kit knows ${ACTS.replace(/\|/g, ', ')}`);
   const act = m[1].toLowerCase(), [said, how = ''] = m[2].split(/\s*=>\s*/).map((s) => s.trim());
-  if (!said && !/^(?:same|biggest)$/.test(act)) throw new Error(`write which files: tool ${act} Downloads\\a.pdf`);
+  if (!said && !/^(?:same|biggest)$/.test(act)) throw new Error(`write which files: kit ${act} Downloads\\a.pdf`);
   const make = {
     merge: () => ({ do: 'merge', name: how.replace(/\.pdf$/i, '') }),
     split: () => (/^(?:at|before) /i.test(how) ? { do: 'split', at: need(pages.read(how.replace(/^\w+ (?:pages? )?/i, '')), 'split takes pages for each part, or "at 5,9"') } : { do: 'split', every: Number(/\d+/.exec(how)?.[0] || 1) }),
@@ -55,16 +55,16 @@ const pack = (module.exports = {
   order: 64.5,
   when: /\bpdfs?\b|\b(?:un-?zip|duplicate (?:files?|photos|pictures|documents)|(?:fill|tak)ing up|disk space|heic|webp)\b|\b(?:compress|resize|convert|rotate|merge|combine|shrink|smaller|crop) (?:\S+ ){0,5}(?:files?|photos?|pictures?|images?|scans?|jpe?gs?|pngs?|csv|xlsx)\b|\.(?:heic|webp|csv|zip)\b/i,
   section: `# File tools
-\`tool\` changes files on this PC, no program or website needed. The result goes beside the original, which stays.
-tool merge FILES => NAME   PDFs, pictures
-tool split FILE => 3   pages each; or => at 5,9
-tool keep FILE => 2-4,last   also drop; order => 3,1,2; turn => 2-4 left
-tool convert FILES => jpg   png webp pdf txt xlsx csv; from a PDF: its pages, text or tables
-tool resize FILES => 1200px or 50%. tool smaller FILES => 2mb
-tool unzip FILES. tool same FOLDER: duplicates. tool biggest FOLDER
-FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\` by the last tool.`,
+\`kit\` changes files on this PC, no program or website needed. The result goes beside the original, which stays.
+kit merge FILES => NAME   PDFs, pictures
+kit split FILE => 3   pages each; or => at 5,9
+kit keep FILE => 2-4,last   also drop; order => 3,1,2; turn => 2-4 left
+kit convert FILES => jpg   png webp pdf txt xlsx csv; from a PDF: its pages, text or tables
+kit resize FILES => 1200px or 50%. kit smaller FILES => 2mb
+kit unzip FILES. kit same FOLDER: duplicates. kit biggest FOLDER
+FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\` by the last one.`,
   ops: {
-    tool: {
+    kit: {
       quiet: true,
       words: true,
       lasting: ({ act }) => !/^(?:same|biggest)$/.test(act),

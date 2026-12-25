@@ -66,6 +66,15 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
     console.log(`      selected ${String(said).trim()} in File Explorer`);
     await sleep(300);
   };
+  /** The bar as it is drawn now. */
+  const picture = async (name) => fs.writeFileSync(path.join(OUT, name), (await windows().island.webContents.capturePage()).toPNG());
+  /** Lets go of files over the bar, as a hand would that has dragged them there. */
+  const drop = async (...names) => {
+    const { debugger: hand } = windows().island.webContents, [w, h] = windows().island.getContentSize(), data = { items: [], files: names.map(at), dragOperationsMask: 1 };
+    hand.attach('1.3');
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await hand.sendCommand('Input.dispatchDragEvent', { type, x: Math.round(w / 2), y: Math.round(h / 2), data });
+    hand.detach();
+  };
   try {
     ({ darkroom, found } = parts.toolkit.inside);
     settings.set({ look: 'dark', onboarded: true, voice: 'off', approval: 'risky' });
@@ -100,7 +109,8 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
     check('"combine these PDFs" takes the two that are selected in File Explorer', both?.getPageCount() === 5, `${both?.getPageCount()} pages, ${got.ms} ms`);
     check('it is shown on a card with Open, Show in folder and Undo', got.card?.type === 'files' && ['Open', 'Show in folder', 'Undo'].every((l) => got.acts?.some((a) => a.label === l)), got.acts?.map((a) => a.label).join(', '));
     await sleep(900);
-    fs.writeFileSync(path.join(OUT, 'toolkit-combined.png'), await eyes.full().catch(() => Buffer.alloc(0)));
+    if (isWin) fs.writeFileSync(path.join(OUT, 'toolkit-combined.png'), await eyes.full().catch(() => Buffer.alloc(0)));
+    await picture('toolkit-card.png');
     got = await say('Undo that');
     check('"undo that" puts the new file in the Recycle Bin', !fs.existsSync(at('Invoice combined.pdf')) && fs.existsSync(at('Lease.pdf')), got.text);
     await select('Lease.pdf');
@@ -137,6 +147,16 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
     await say('Unzip this');
     check('and unpacked again', fs.existsSync(at('Files/notes.csv')) && fs.readFileSync(at('Files/notes.csv'), 'utf8') === fs.readFileSync(at('notes.csv'), 'utf8'));
     if (isWin) check('what comes out keeps the mark of the internet', /ZoneId=3/.test(fs.existsSync(at('Files/notes.csv')) ? fs.readFileSync(`${at('Files/notes.csv')}:Zone.Identifier`, 'utf8') : ''));
+    heard = null;
+    await drop('Lease.pdf', 'Invoice.pdf');
+    await until(() => heard, 5000);
+    await sleep(900);
+    await picture('toolkit-dropped.png');
+    const button = heard?.acts?.find((a) => a.label === 'Make one PDF');
+    check('files that are dropped on the bar are "these", with buttons for what can be done', !!button, heard?.text);
+    await select('Photo.jpg');
+    await say(button?.data || 'Combine these PDFs into one PDF');
+    check('and a button does it with them, whatever is selected', size('Invoice combined.pdf') > 1000 || size('Lease combined.pdf') > 1000);
     got = await say(`Find duplicate files in the ${path.basename(dir)} folder`);
     check('duplicates are found', /there more than once/.test(got.text || ''), got.text);
     got = await say('How big is my documents folder?');

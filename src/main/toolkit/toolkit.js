@@ -87,7 +87,9 @@ class Toolkit {
     return hands.free(path.join(await this.dir(file), `${clean}${as}`), used);
   }
 
-  async save({ log }, bytes, to, from) {
+  async save(job, bytes, to, from) {
+    const { log } = job;
+    this.stopped(job);
     const step = log.note({ op: 'made', how: 'new', ...(from ? { from } : {}), to, time: Date.now() });
     try {
       await fs.promises.writeFile(to, bytes, { flag: 'wx' });

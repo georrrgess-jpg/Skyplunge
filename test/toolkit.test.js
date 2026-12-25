@@ -15,7 +15,7 @@ const { orientation, carry } = require('../src/main/toolkit/exif');
 const { understand } = require('../src/main/toolkit/wishes');
 const { meant } = require('../src/main/toolkit/found');
 const explorer = require('../src/main/toolkit/explorer');
-const zip = require('../src/main/undo/zip');
+const { zip } = require('../src/main/undo/zip');
 const { home, bob } = require('./undo-rig');
 
 const JPG = Buffer.from('/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAGAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALgAOQv/2Q==', 'base64');
@@ -52,7 +52,15 @@ async function tools(t, tree, { asked = [], darkroom, ...options } = {}) {
     toolkit: { darkroom: darkroom || pretend(asked), explorer: async () => [{ id: '7', name: 'Downloads', folder: b.at('Downloads'), files: selected }] },
   });
   t.after(() => quit.forEach((fn) => fn()));
-  return Object.assign(b, { api: api.inside, select: (...names) => (selected = names.map((n) => b.at(n))) });
+  const full = [], { tell } = b;
+  b.talk.on('caption', (c) => full.push(c));
+  /** @returns all of what he answered last, with its card and its buttons */
+  const say = async (text) => {
+    const n = full.length;
+    await tell(text);
+    return full.slice(n).filter((c) => c.kind === 'done').at(-1) || { text: 'nothing' };
+  };
+  return Object.assign(b, { full, tell: say, api: api.inside, select: (...names) => (selected = names.map((n) => b.at(n))) });
 }
 
 test('pages are understood the way people say them', () => {
@@ -196,7 +204,7 @@ test('"combine these PDFs" makes one beside them, shows it on a card, and "undo 
   assert.equal(said.card.type, 'files');
   assert.deepEqual(said.acts.map((a) => a.label), ['Open', 'Show in folder', 'Undo']);
   assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Annex combined.pdf'))), [1, 2, 1, 2, 3]);
-  assert.equal(b.asked.length, 0, 'without the model');
+  assert.equal(b.requests.length, 0, 'without the model');
   await b.tell('Combine these PDFs');
   assert.ok(b.ls('Downloads').includes('Annex combined (2).pdf'), 'and never over what is there');
   const back = await b.tell('Undo that');
@@ -312,21 +320,21 @@ test('a stop ends the work and leaves nothing half done, and an answer comes eve
   go();
   await sleep(30);
   assert.deepEqual(b.ls('Pictures'), ['a.png']);
-  assert.ok(!b.captions.some((c) => /there as JPG/.test(c.text || '')));
+  assert.ok(!b.full.some((c) => /there as JPG/.test(c.text || '')));
   go = null;
   b.talk.submit('Convert this picture to JPG');
   while (!go) await sleep(5);
   await b.talk.submit('What is 5 times 5?');
   go();
   await sleep(60);
-  assert.ok(b.captions.some((c) => /there as JPG/.test(c.text || '')), b.captions.map((c) => c.text).join(' | '));
+  assert.ok(b.full.some((c) => /there as JPG/.test(c.text || '')), b.full.map((c) => c.text).join(' | '));
 });
 
 test('files that are dropped on the bar are "these", and he asks what to do with them', async (t) => {
   const b = await tools(t, { 'Desktop/one.pdf': await paper(1), 'Desktop/two.pdf': await paper(2), 'Downloads/x.pdf': 'x' }), { skill } = b.api;
   b.select('Downloads/x.pdf');
   await skill.given([b.at('Desktop/one.pdf'), b.at('Desktop/two.pdf'), b.at('Desktop/gone.pdf'), 'two.pdf']);
-  const said = b.captions.at(-1);
+  const said = b.full.at(-1);
   assert.equal(said.text, 'Got them. What shall I do with these 2 PDFs?');
   assert.deepEqual(said.acts.map((a) => a.label), ['Make one PDF', 'Make smaller', 'Zip']);
   assert.ok(said.acts.every((a) => understand(a.data)), 'each button says something that he understands');
@@ -335,8 +343,15 @@ test('files that are dropped on the bar are "these", and he asks what to do with
   assert.match((await b.tell('Extract page 2 from it')).text, /“one combined page 2.pdf”/, 'and what came of it is "it"');
 });
 
+test('with every part of Bob listening, what is about files comes here and the rest goes where it went', async (t) => {
+  const { everyone } = require('./all-parts');
+  const { route } = await everyone(t);
+  for (const said of ['Combine these PDFs', 'Compress this PDF', 'Find duplicate files', 'Zip these files', 'Convert these photos to JPG', 'Save the text of this PDF as a text file', 'Rotate this PDF', 'Rename these photos to Holiday 1, 2, 3', 'Unzip my latest download', 'Make this photo smaller than 2 MB']) assert.equal((await route(said)).who, 'toolkit', said);
+  for (const said of ['Copy the text from this PDF', 'What does this PDF say?', 'Turn off the lights', 'Undo that', 'Add milk to my list', 'Combine these two paragraphs', 'Make the text bigger', 'Put these windows side by side', 'Draw a flowchart of my day', 'Summarize this PDF']) assert.notEqual((await route(said)).who, 'toolkit', said);
+});
+
 test('the model has one line for it, which asks the same questions and can be undone with the job', async (t) => {
-  const pack = require('../src/main/packs/toolkit'), { parse } = pack.ops.tool;
+  const pack = require('../src/main/packs/toolkit'), { parse } = pack.ops.kit;
   assert.ok(pack.section.length < 760, `${pack.section.length}`);
   assert.deepEqual(parse('merge a.pdf | b.pdf => Both.pdf'), { act: 'merge', files: 'a.pdf | b.pdf', wish: { do: 'merge', name: 'Both' } });
   assert.deepEqual(parse('turn x.pdf => 2-4 left').wish, { do: 'turn', by: 270, spec: '2-4' });
@@ -348,8 +363,35 @@ test('the model has one line for it, which asks the same questions and can be un
   for (const s of ['merge my pdfs and mail them', 'compress the photos for the website', 'which files are taking up space', 'unzip it and open the letter']) assert.match(s, pack.when);
   for (const s of ['open chrome', 'write a letter to Dana', 'put the window on the left', 'combine chicken and rice', 'what is the weather']) assert.doesNotMatch(s, pack.when);
   const b = await tools(t, { 'Downloads/a.pdf': await paper(2), 'Downloads/b.pdf': await paper(1) });
-  b.script.push('tool merge Downloads\\a.pdf | Downloads\\b.pdf => Both\ndone Both are one now.\n');
+  b.script.push({ text: 'kit merge Downloads\\a.pdf | Downloads\\b.pdf => Both\ndone Both are one now.\n' });
   await b.tell('Take the two pdfs a and b that I got from the landlord, put them together and tell me about it');
   assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Both.pdf'))), [1, 2, 1]);
   assert.ok(b.job().steps.some((s) => s.op === 'made' && s.to === b.at('Downloads/Both.pdf')));
+});
+
+test('the card shows each file with its kind, its size and what was saved, and names only as text', async () => {
+  class El {
+    constructor(tag) { Object.assign(this, { tag, kids: [], className: '', vars: {}, style: { setProperty: (k, v) => (this.vars[k] = v) } }); }
+    append(...list) { this.kids.push(...list); }
+    appendChild(el) { return this.kids.push(el), el; }
+    setAttribute(k, v) { this[k] = v; }
+    get all() { return this.kids.flatMap((k) => (k instanceof El ? [k, ...k.all] : [])); }
+    get text() { return this.kids.map((k) => (k instanceof El ? k.text : String(k))).join(''); }
+    querySelector(q) { return this.all.find((el) => el.className.split(' ').includes(q.slice(1))); }
+  }
+  const was = global.document;
+  global.document = { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t) };
+  try {
+    const { drawLive } = await import(`file://${path.join(__dirname, '../src/renderer/live-cards.js')}`), host = new El('div');
+    host.replaceChildren = (...list) => (host.kids = list);
+    drawLive(host, { type: 'files', way: 'less', more: 1200, rows: [{ kind: 'pdf', ext: 'pdf', name: 'A very long name <b>.pdf', about: '2.1 MB instead of 18 MB', value: '−88%', share: 0.12 }, { kind: 'evil"', ext: 'jpg', name: 'Holiday 1.jpg', from: 'IMG_1.jpg' }] });
+    const rows = host.all.filter((el) => el.tag === 'li');
+    assert.deepEqual(rows.map((r) => r.className), ['pdf', 'file new']);
+    assert.match(rows[0].text, /A very long name <b>\.pdf2\.1 MB instead of 18 MB−88%/);
+    assert.equal(rows[0].vars['--share'], 0.12);
+    assert.match(rows[1].text, /was IMG_1\.jpg/);
+    assert.match(host.text, /and 1,200 more$/);
+  } finally {
+    global.document = was;
+  }
 });
