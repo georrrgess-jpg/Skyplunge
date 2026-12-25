@@ -23,7 +23,9 @@ const BARE = /^(?:please |can you |could you |now |and |then |just |actually )*(
 const UNIT = 'one|two|three|four|five|six|seven|eight|nine', TENS = 'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
 const NUMBER = `(?:\\d+|(?:${TENS})(?:[ -](?:${UNIT}))?|${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|a hundred)`;
 const COUNTS = new RegExp(`^(?:please |can you )?(?:(?:set|start|give me|put) (?:a |an |the |another )?(?:timer|countdown) (?:for|to)|remind me .*\\bin|snooze(?: it)? for|wait(?: for)?) ${NUMBER}$`, 'i');
-const SUMS = new RegExp(`^(?:what(?:'s| is) |how much is |calculate |and )?${NUMBER} (?:plus|minus|times|divided by|multiplied by|percent of|over)$`, 'i');
+const SUMS = new RegExp(`^(?:what(?:'s| is) |how much is |calculate |and )?${NUMBER} (?:plus|minus|times|x|divided by|multiplied by|percent of|over)$`, 'i');
+// The place, the day or what is to be told is still missing: "how many days until", "tell John I".
+const HALF = /^how (?:many|much|long|far)\b.*\b(?:until|till|from (?:\p{L}+ ){1,3}to)$|\b(?:tell|remind|text|message|email) (?:\p{L}+ ){1,2}(?:i|we|he|she|they)$/iu;
 const LOOSE_END = /\b(?:when|where|if|that|which|who|saying|as|by|on|in|under|over|near|around|until|before|after|without|while|but|(?:show|tell) me)$/i;
 const TOLD = /^(?:please |can you |could you )?(?:remind|tell|ask|text|email|message|write|send|schedule|book|set|find|look|search|make|create|open|copy|translate|divide|use|add|put|move|draw|reply)\b.*\b(?:when|where|if|that|which|who|as|by|under|over|near|around|until|before|after|without|while|but|the \p{L}+ (?:i|you|we|he|she|they)|that (?:i|you|we|he|she|they)|(?:i|we|he|she|they)(?:'ll| will| would| want| need))$/iu;
 const NOT_OPEN = /\b(?:tell|told|know|show|ask|say|see) (?:me |him |her |them |us )?(?:when|where|why|how|who|that|which|if)$|\b(?:turn|switch|log|sign|come|hold|stand|zoom|fill|get|go|carry|move|put|bring|think|look|hand|start|stay|keep|do|did|close|take) (?:\p{L}+ ){0,3}(?:on|in|over|by|around|under|after|before)$|\b(?:like|do|not|is|about|on|in|of|from|to|by|into|over|with|for|as|at|after|before|and|undo|send|save|open|read|write|type|close|summari[sz]e|say|than|change|copy|translate|call|find|explain) (?:that|this)$|^(?:please )?\p{L}+ (?:that|this)$|^\p{L}+ (?:it |that |this |them |me )?(?:on|in|over|by|around|under|after|before)$|\b(?:had|have|was|were|did|been|done|said|like|as) (?:\p{L}+ ){0,2}before$|^as if$/iu;
@@ -34,7 +36,7 @@ function restAfter(text) {
   if (!t || /[?!]\s*$/.test(t)) return 0;
   const s = t.replace(/[\s,.…:;–-]+$/, '').replace(/\s+/g, ' ');
   if (/^open \p{L}+ if i$/iu.test(s)) return 0; // that is how Spotify is written down
-  if (LEADS.test(s) || BEGUN.test(s) || SUMS.test(s) || (LACKS.test(s) && !/^(?:if|as|when|whenever) (?:i|you|we|they) \w+ to$/i.test(s))) return SURE_MS;
+  if (LEADS.test(s) || BEGUN.test(s) || SUMS.test(s) || HALF.test(s) || (LACKS.test(s) && !/^(?:if|as|when|whenever) (?:i|you|we|they) \w+ to$/i.test(s))) return SURE_MS;
   if (NEVER.test(s) && !(TAIL.test(s) && (ASKS.test(s) || CLAUSE.test(s)))) return SURE_MS;
   if (BARE.test(s)) return LIKELY_MS;
   if (TOLD.test(s) && !NOT_OPEN.test(s)) return SURE_MS;

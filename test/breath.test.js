@@ -24,10 +24,10 @@ test('half a sentence is known by its end, and a whole one is never kept waiting
 
 test('a number of two words, a correction and "my number is" are waited for as well', () => {
   const halves = ['What is seventy times', 'What is twenty five times', 'Set a timer for twenty five', 'Set a timer for forty-five', 'Remind me in forty five', 'Remind me in', 'What is eighteen over',
-    'My zip code is', 'My phone number is', 'The code is', 'No, I meant', 'No I mean', 'How do you spell', 'Create a new', 'Open a different', 'What time is it in', 'Actually make it'];
+    'My zip code is', 'My phone number is', 'The code is', 'No, I meant', 'No I mean', 'How do you spell', 'Create a new', 'Open a different', 'What time is it in', 'Actually make it', 'How many days until', 'How far is it from here to', 'Tell John I', 'What is 5 x'];
   assert.deepEqual(halves.filter((t) => !isUnfinished(t) || !isUnfinished(`${t}.`)), []);
   const whole = ['How many times', 'Something new', 'Here it is', 'Tell me what my name is', 'Fill me in', 'Count me in', 'No thanks', 'That is what I meant', 'Set the volume to twenty five', 'Twenty five', 'What time is it', 'Do it three times',
-    'Set a timer for twenty five minutes', 'Try something different', 'The first one', 'How do you do', 'My bad'];
+    'Set a timer for twenty five minutes', 'Try something different', 'The first one', 'How do you do', 'My bad', 'How far is it', 'How long until Friday', 'Tell John I said hi', 'So do I', 'What is 5'];
   assert.deepEqual(whole.filter((t) => isUnfinished(t) || isUnfinished(`${t}.`)), []);
 });
 

@@ -18,6 +18,8 @@ const NOUN = /(?:^|[\s,])(?:an?|the|this|that|these|those|each|every|any|no|some
 const LOOSE = new Set(['.', ',', ':', ' – ', '/', '-', '\n', '\n- ', '_', '*', '#', '…', ';']); // these names are words as well
 const GOES_ON = /^\s+(?:of|between|for (?:the|a)|when|during|costume|drama|cancer|key|bar|separated|board|cam)\b/i;
 const FORMAT = /^(?:comma|dash|hyphen|period|colon)$/i;
+// Said last, after a plain word, the name is the sign: "thank you for the letter period".
+const ENDS = /\b(?:letter|(?:is|are|was|were|be|been|very|too|so|quite) (?:short|long|brief))$/i;
 
 const COMMON = /^(?:a|an|the|and|or|but|so|then|to|of|in|on|at|for|from|with|without|by|into|onto|about|as|if|when|because|that|which|who|than|is|are|was|were|be|been|will|would|can|could|should|have|has|had|do|does|did|it|it's|its|he|she|we|we're|we'll|they|you|you're|my|your|his|her|our|their|this|these|those|me|him|us|them|please|also|not|no|yes|up|down|off|out|over|under|left|right|again|back|now|after|before|until|while|instead|too|how|what|where|why|there|here|thank|thanks|see|let|let's|just|very|all|some|any|more|most|many|one|two|three|maybe|however|since|even|only|still|never|always|well|good|great|looking|hope|best|kind)$/i;
 const small = (t) => t.replace(/^(\p{L}[\p{L}'’]*)/u, (w) => (COMMON.test(w.replace('’', "'")) ? w.charAt(0).toLowerCase() + w.slice(1) : w));
@@ -33,7 +35,7 @@ function signed(text) {
   for (const m of text.matchAll(SIGN)) {
     const [, sign] = SIGNS[m.slice(2, 2 + SIGNS.length).findIndex((x) => x !== undefined)];
     const before = text.slice(from, m.index), prior = `${t}${before}`, after = text.slice(m.index + m[0].length);
-    const noun = LOOSE.has(sign) && ((NOUN.test(prior) && !/[,.;:]/.test(m[1])) || (GOES_ON.test(after) && !/[,.;:]/.test(m[1])));
+    const noun = LOOSE.has(sign) && ((NOUN.test(prior) && !/[,.;:]/.test(m[1]) && !(!/[\p{L}\d]/u.test(after) && ENDS.test(prior.trimEnd()))) || (GOES_ON.test(after) && !/[,.;:]/.test(m[1])));
     if (noun) {
       t += before + m[0];
       from = m.index + m[0].length;
