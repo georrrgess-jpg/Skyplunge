@@ -255,3 +255,24 @@ test('with several of them open, the one they had to do with last is meant', asy
   b.explain();
   assert.equal((await b.route('B')).who, 'explain');
 });
+test('to go deeper is to leave the known, and to say it simpler is to stay with it', () => {
+  const { spokenBrief } = require('../src/main/explain/plans'), of = (kind) => spokenBrief({ asked: 'why is the sky blue', answer: TOLD[1].text, kind });
+  assert.match(of('deeper'), /Never say again what they have heard/);
+  for (const kind of ['simpler', 'lost', 'another', 'analogy', 'steps']) assert.ok(/about the same thing/.test(of(kind)) && !/Never say again/.test(of(kind)), kind);
+});
+test('what goes to OpenAI for each thing is bounded, and an open page asks for nothing', async (t) => {
+  const long = Array.from({ length: 7000 }, (_, i) => `Fact number ${i} is about the old town by the river.`).join('\n'), size = (b) => b.calls.reduce((n, c) => n + c.brief.length + c.ask.length + JSON.stringify(c.material).length, 0);
+  const cards = await bob(t, async () => null), sheet = await bob(t, async () => null), guide = await bob(t, async () => null);
+  await cards.page('study').text({ text: long, name: 'Town' }).catch(() => {});
+  assert.ok(cards.calls.length <= 5 && size(cards) < 65e3, `${size(cards)}`);
+  await sheet.page('sheets').make({ notes: long }).catch(() => {});
+  assert.ok(sheet.calls.length === 1 && size(sheet) < 36e3, `sheet ${sheet.calls.length} ${size(sheet)}`);
+  guide.ctx.clipboard.readText = async () => long;
+  await guide.page('guides').copied({}).catch(() => {});
+  assert.ok(guide.calls.length <= 6 && size(guide) < 115e3, `${guide.calls.length} ${size(guide)}`);
+  const b = await bob(t);
+  b.quiz(), b.sheet(), b.guide();
+  for (const p of ['study', 'sheets', 'guides']) await b.page(p).view();
+  await sleep(60);
+  assert.equal(b.calls.length, 0);
+});

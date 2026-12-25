@@ -31,7 +31,10 @@ const short = (s, n) => {
   return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : t;
 };
 const KEEP = 'Never say again what they have heard; one sentence to link back is enough. ';
-const BOARD = 'Use `explain` with a title of its own that says what is new, and end with an `| ask` they can answer only now.';
+// The same thing once more, but told better: "never again" would send these somewhere else.
+const SAME = new Set(['simpler', 'lost', 'another', 'analogy', 'steps']), KEEP_IT = 'It is about the same thing, but none of the same sentences, comparisons or pictures. ';
+const keep = (kind) => (SAME.has(kind) ? KEEP_IT : KEEP);
+const BOARD = 'Use `explain` with a title of its own that says what is new, and end with an `| ask` they can answer only now. How many scenes and which ones, this plan says and not the general rules.';
 
 /** Which way of explaining fits what they asked. */
 const planOf = (kind) => PLANS[kind] || PLANS.deeper;
@@ -58,7 +61,7 @@ function briefOf({ title, world = '', scenes = [], i = 0, part = '', trail = [],
     asked.length ? `Before this they asked: ${asked.slice(-3).map((a) => `“${short(a, 80)}”`).join(', ')}.` : '',
     `Now: ${kind === 'whatif' && about ? `${/^without /.test(about) ? 'what would happen' : 'what if'} ${short(about, 120)}? ` : kind === 'compare' && about ? `compared with ${short(about, 80)}. ` : ''}${planOf(kind)}`,
     [LEVELS[level], kind === 'deeper' ? DEEP[Math.min(3, trail.length + 1)] : ''].filter(Boolean).join(' '),
-    `${KEEP}Keep the names of the parts${world && world !== 'neutral' ? ` and @${world}` : ''}. ${BOARD}`,
+    `${keep(kind)}Keep the names of the parts${world && world !== 'neutral' ? ` and @${world}` : ''}. ${BOARD}`,
   ];
   return lines.filter(Boolean).join('\n');
 }
@@ -69,7 +72,7 @@ function spokenBrief({ asked, answer, level = '', kind = 'deeper', about = '' })
     `This is about your last answer. They asked: “${short(asked, 200)}” You said: “${short(answer, 700)}”`,
     `Now: ${kind === 'compare' && about ? `compared with ${short(about, 80)}. ` : ''}${planOf(kind)}`,
     LEVELS[level],
-    `${KEEP}If it has parts, steps, causes or numbers, which is nearly always so, use \`explain\` as planned, with an \`| ask\` at the end. If it is a small thing of words or opinion, \`done\` with the same plan in 60 to 120 words instead: the reason, a real example, the exception. If your last answer was wrong or unsure somewhere, say so first. Nothing on the screen matters here.`,
+    `${keep(kind)}If it has parts, steps, causes or numbers, which is nearly always so, use \`explain\` as planned, with an \`| ask\` at the end. If it is a small thing of words or opinion, \`done\` with the same plan in 60 to 120 words instead: the reason, a real example, the exception. If your last answer was wrong or unsure somewhere, say so first. Nothing on the screen matters here.`,
   ].filter(Boolean).join('\n');
 }
 
