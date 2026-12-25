@@ -258,3 +258,15 @@ test('before and after draws no bar from a loss to a gain, and a plan takes date
   assert.equal(plan.problems.join(), '');
   assert.match(plan.svg, /Design/);
 });
+
+test('a number that stands on a river can be read, in light and in dark', () => {
+  const { contrast } = require('../src/main/drawing/theme');
+  for (const [head, lines, value] of [['sankey Energy', ['Sun -> Heat: 40', 'Sun -> Power: 60', 'Power -> Home: 45', 'Power -> Lost: 15'], '60'], ['sankey Money', ['Salary -> Budget: 3000', 'Side job -> Budget: 500', 'Budget -> Rent: 1100', 'Budget -> Savings: 2400'], '3,500']]) {
+    for (const dark of [false, true]) {
+      const { svg } = render(head, lines, { dark }), fill = new RegExp(`<text[^>]*fill="(#[0-9a-f]{6})"[^>]*>${value}</text>`).exec(svg)[1];
+      const rivers = [...svg.matchAll(/<linearGradient id="[^"]*river\d+"[^]*?<\/linearGradient>/g)].flatMap((g) => [...g[0].matchAll(/stop-color="(#[0-9a-f]{6})"/g)].map((s) => s[1]));
+      assert.ok(rivers.length >= 8, 'the rivers were looked at');
+      for (const r of rivers) assert.ok(contrast(fill, r) >= 4.5, `${value} in ${fill} on ${r}: ${contrast(fill, r).toFixed(1)}`);
+    }
+  }
+});

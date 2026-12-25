@@ -144,7 +144,7 @@ function sankey(scene, lines, headline, problems) {
     if (first || last) {
       const x = first ? -10 : BAR + 10, a = first ? 'end' : 'start', full = name(n).h + 17;
       els.push(...words(name(n), x, -full / 2 + name(n).h / 2, { a, fill: t.ink }), text(value, x, full / 2 - 8, 13, { a, b: 600, fill: t.soft }));
-    } else els.push(...words(name(n), BAR / 2, -h / 2 - 22 - name(n).h / 2, { fill: t.ink }), text(value, BAR / 2, -h / 2 - 12, 13, { b: 600, fill: t.soft }));
+    } else els.push(...words(name(n), BAR / 2, -h / 2 - 22 - name(n).h / 2, { fill: t.ink }), text(value, BAR / 2, -h / 2 - 12, 13, { b: 600, fill: t.mix(t.soft, t.ink, 0.7) })); // it stands on a river, not on paper
     scene.item(`n:${n.key}`, { x: X(n.at), y: n.y, enter: 'pop', tip: `${n.label}: ${value}` }, els);
   }
   const from = Math.min(0, top);
