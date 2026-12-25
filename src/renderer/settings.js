@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'readAll'];
+const CHOICES = ['voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll'];
 const HELP = {
   wakeEase: { strict: 'Hardly ever by mistake. Say it clearly, and not from too far.', balanced: 'Right for most rooms and voices.', easy: 'For quiet or far voices. Other words will wake me now and then.' },
   voice: { natural: 'An AI voice from OpenAI. About 2¢ per minute that I talk, and free for what I have said before.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },

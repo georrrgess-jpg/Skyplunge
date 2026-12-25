@@ -52,21 +52,22 @@ const OPS = {
 const ENDS = new Set(['done', 'ready']);
 
 /**
+ * @param ops the commands there are: name -> (rest) => what it says  @param ends those after which there is only the result
  * @returns [{ op, line, ... } or { line, problem }]. After `done` or `ready` all that follows is the result.
  */
-function parse(reply) {
+function parse(reply, ops = OPS, ends = ENDS) {
   const lines = String(reply).replace(/^```\w*\n?|\n?```\s*$/g, '').split('\n'), out = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
     const m = /^([a-z]+)(?:\s+([^]*))?$/i.exec(line), op = m?.[1].toLowerCase(), rest = (m?.[2] || '').trim();
-    if (ENDS.has(op)) {
+    if (ends.has(op)) {
       out.push({ op, line, spoken: rest, result: lines.slice(i + 1).join('\n').trim() });
       break;
     }
     try {
-      if (!Object.hasOwn(OPS, op || '')) throw new Error('unknown command');
-      out.push({ op, line, ...OPS[op](rest) });
+      if (!Object.hasOwn(ops, op || '')) throw new Error('unknown command');
+      out.push({ op, line, ...ops[op](rest) });
     } catch (e) {
       out.push({ line, problem: e.message });
       break;
@@ -75,4 +76,4 @@ function parse(reply) {
   return out;
 }
 
-module.exports = { parse };
+module.exports = { parse, OPS, withRest, need };

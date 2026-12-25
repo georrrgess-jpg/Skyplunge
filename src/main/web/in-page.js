@@ -304,7 +304,7 @@ function inPage() {
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const r = [...el.getClientRects()].find((q) => q.width > 1 && q.height > 1) || el.getBoundingClientRect();
     const x = r.x + r.width / 2, y = r.y + r.height / 2, hit = deepest(x, y);
-    return { x, y, clear: !!hit && x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight && (holds(el, hit) || holds(hit, el) && hit.contains(el) && hit.children.length === 1) };
+    return { x, y, wide: window.innerWidth, high: window.innerHeight, clear: !!hit && x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight && (holds(el, hit) || holds(hit, el) && hit.contains(el) && hit.children.length === 1) };
   }
 
   function press(i) {

@@ -170,7 +170,7 @@ class ResponsesSocket {
     if (signal?.aborted) throw new ApiError('aborted', 'aborted');
     // Requests on one lane queue up, so a new lane lets us abandon a stale one.
     // An aside runs next to the main job, in a lane of its own.
-    const lane = aside ? `aside-${(this.asides = (this.asides || 0) + 1) % 6}` : `lane-${this.lane % 24}`;
+    const lane = aside ? `aside-${(this.asides = (this.asides || 0) + 1) % 8}` : `lane-${this.lane % 24}`;
     return new Promise((resolve, reject) => {
       const handlers = this.handlers;
       let quiet, begun = false;

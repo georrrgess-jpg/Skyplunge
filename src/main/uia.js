@@ -153,16 +153,17 @@ class Uia {
    * Everything on screen in a window that one can press or type in, as an
    * Outline: { items: [{ id, name, type, x, y, w, h, value?, on?, focused? }], text(shot, toShot) },
    * x and y being the middle in physical pixels. What a dialog or menu holds comes first.
+   * @param words also what is only to be read, whatever the size of the window
    * @param patience how long to wait, in ms. A program known to be slow is waited for only from LONG_MS on
    * @returns null when the program does not say so in time, which must never hold anything up
    */
-  async outline(hwnd, { max = 120, patience = OUTLINE_MS } = {}) {
+  async outline(hwnd, { max = 120, patience = OUTLINE_MS, words = false } = {}) {
     if (!this.lister.ready || !hwnd || (patience < LONG_MS && this.slow(hwnd))) return null;
     // One that was begun before Bob's last click shows how things were.
     if (this.taking?.hwnd !== hwnd || this.taking.at <= this.changed()) {
       const before = this.taking?.answer, taking = (this.taking = { hwnd, at: Infinity });
       // It begins once the one before it is done, so that waiting for that is not held against this window.
-      const begin = () => ((taking.at = Date.now()), (this.running = taking), this.takeOutline(hwnd, max));
+      const begin = () => ((taking.at = Date.now()), (this.running = taking), this.takeOutline(hwnd, max, words));
       taking.answer = Promise.resolve(before).then(begin).catch((e) => void console.error('No outline:', e.message));
       taking.answer.then(() => {
         if (this.taking === taking) this.taking = null;
@@ -178,7 +179,7 @@ class Uia {
     return (heavy?.hwnd === hwnd && Date.now() < heavy.until) || (running?.hwnd === hwnd && Date.now() - running.at > 1.6 * OUTLINE_MS);
   }
 
-  async takeOutline(hwnd, max) {
+  async takeOutline(hwnd, max, all = false) {
     if (!this.lister.ready) return null; // it is being replaced, which says nothing about this window
     const at = Date.now(), { desk } = this;
     const box = desk.windowInfo(hwnd), exe = desk.exeOfWindow(hwnd), browser = BROWSER.test(exe);
@@ -186,7 +187,7 @@ class Uia {
       kind: 'outline',
       hwnd,
       popups: desk.popupsOver(hwnd),
-      words: !browser && (box.width * box.height) / box.scale ** 2 < 6e5, // a message box means little without its words
+      words: all || !browser && (box.width * box.height) / box.scale ** 2 < 6e5, // a message box means little without its words
       rows: exe !== 'excel', // each cell is one; `cell` is for those
     }, 2500);
     const rest = Date.now() - at < 800 ? 0 : this.heavy?.hwnd === hwnd ? Math.min(60000, this.heavy.rest * 2) : REST_MS;
@@ -271,14 +272,14 @@ class Uia {
     return { quiet: true, way: r.way, sure: r.took === true };
   }
 
-  /** Replaces what is in a text box. @returns as above, with `was`, the text from before; or { password: true }, and then nothing was touched */
-  async setIn(hwnd, target, text) {
+  /** Replaces what is in a text box. @param add puts it behind what is there instead  @returns as above, with `was`, the text from before; or { password: true }, and then nothing was touched */
+  async setIn(hwnd, target, text, { add = false } = {}) {
     const mouse = (why) => ({ needsMouse: true, x: target.x, y: target.y, why });
     if (target.password) return { password: true };
     if (!this.quiet || !this.scout.ready) return mouse('Windows does not answer');
-    const r = await this.scout.ask({ kind: 'put', hwnds: this.layers(hwnd), target: bare(target), text }, 1500);
+    const r = await this.scout.ask({ kind: 'put', hwnds: this.layers(hwnd), target: bare(target), text, ...(add ? { add } : {}) }, 1500);
     if (r?.password) return { password: true };
-    return r?.took ? { quiet: true, was: r.was } : { ...mouse(r?.readonly ? 'it does not take text that way' : 'it did not take the text'), ...(r && r.value !== r.was ? { was: r.was, value: r.value } : {}) };
+    return r?.took ? { quiet: true, was: r.was, ...(add ? { value: r.value } : {}) } : { ...mouse(r?.readonly ? 'it does not take text that way' : 'it did not take the text'), ...(r && r.value !== r.was ? { was: r.was, value: r.value } : {}) };
   }
 
   /** Scrolls what is at a place in physical pixels, by so many of them; more than none is down. @returns as above, with { from, to } in percent */
@@ -306,6 +307,28 @@ class Uia {
   async text(hwnd, { tail = false, page = false } = {}) {
     const r = await this.scout.ask({ kind: 'text', hwnd, tail, page }, 3000);
     return typeof r === 'string' ? r.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
+  }
+
+  /**
+   * What a window looks like, also while others lie over it: { w, h, bits, area }, or null.
+   * @param area the part of the screen; without it the whole window
+   */
+  async picture(hwnd, width = 640, area = this.desk?.frame(hwnd)) {
+    if (!area || area.w < 2 || area.h < 2) return null;
+    const r = await this.scout.ask({ kind: 'picture', hwnds: [hwnd, ...this.layers(hwnd).slice(0, -1).reverse()], area, width }, 2500);
+    return r?.bits ? { ...r, area } : null;
+  }
+
+  /** Starts a program without bringing it to the front, as far as it lets itself be told. */
+  async launch(file, args = []) {
+    return (await this.scout.ask({ kind: 'launch', file, args }, 8000)) === true;
+  }
+
+  /** Lets go of the worker. What is asked after that gets no answer. */
+  close() {
+    this.ready = false;
+    this.worker?.terminate();
+    this.worker = null;
   }
 
   /** How loud the PC is: { level, muted }, or false when it can't be said. */

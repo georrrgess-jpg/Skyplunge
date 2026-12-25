@@ -1,0 +1,461 @@
+'use strict';
+// Several Bobs at work, and the user in the middle of it with their own mouse. The line and the lanes are in ../jobs.js, the
+// web hand is ./web.js; here are the hand for windows, files and documents, the one that splits a wish into jobs, moving a
+// job out of the user's way, and the page "Workshop", where all of it can be watched and steered.
+//
+//   agent.crew.start({ kind, title, text }, options)   one job, wherever it belongs
+//   agent.crew.split(text)                              several, from one wish
+//   agent.crew.moveBehind()                             what he does with the mouse goes on without it
+const { read, meant } = require('../crew/phrases');
+const planner = require('../crew/plan');
+const { Uia } = require('../uia');
+const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
+
+const KEPT = 24; // cards of jobs that are over
+const MOVE_MS = 2600; // so long the user has to be at the mouse before the job makes room for them
+const SPLIT_MS = 15000;
+const CLOSE_LOOK_MS = 700; // between two pictures of the job that is watched
+const GLANCE_MS = 3600; // and of the others
+const TRAIL = 40; // steps kept for each job
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+module.exports = (ctx) => {
+  const { app, agent, talk, home, input, settings } = ctx, { jobs } = talk;
+  const live = new Map(); // job id -> { hand, win, waiting, steps, act }
+  const past = []; // what is over, the latest first
+  const taken = new Map(); // window -> job
+  const asked = []; // questions of the helpers, one after the other
+  let desk = null, eyes = null, watched = '', filming = null, mood = '';
+  const frames = new Map(); // job id -> the last picture of it
+
+  /** The windows are reached by workers of their own, which only start when there is something to do. */
+  function theDesk() {
+    if (ctx.desk) return ctx.desk;
+    if (desk || !ctx.isWin) return desk;
+    const { Desk } = require('../crew/desk'), { nativeImage } = require('electron');
+    return (desk = new Desk({ uia: new Uia({ slow: true }), input, apps: ctx.apps, files: ctx.files, win: require('../input/win32'), nativeImage }));
+  }
+  /** Pictures come from another worker, so that nobody waits for them. */
+  function theEyes() {
+    if (ctx.desk) return ctx.desk;
+    if (eyes || !ctx.isWin) return eyes;
+    const { Desk } = require('../crew/desk'), { nativeImage } = require('electron');
+    return (eyes = new Desk({ uia: new Uia({ slow: true }), input, apps: ctx.apps, files: ctx.files, win: require('../input/win32'), nativeImage }));
+  }
+  const able = () => !!ctx.desk || !!(ctx.isWin && ctx.uia?.quiet);
+
+  // --- one job behind the user's windows -----------------------------------------------------
+  /** Questions of the helpers come up one at a time. */
+  async function approve(question, signal) {
+    const before = asked.at(-1) || Promise.resolve(), mine = before.then(() => (signal.aborted ? false : ctx.parts.web.askUser(question, signal)));
+    asked.push(mine.catch(() => false));
+    if (asked.length > 8) asked.shift();
+    return mine;
+  }
+
+  /** The agent as Office and the disk see it from here: with a memory and questions of this job's own. */
+  function shadow(signal) {
+    const { Office } = require('../office'), whole = packs.office.office;
+    const permit = async (q) => {
+      if (!(await approve(q, signal))) throw new Error('the user did not approve it; do not try it again');
+    };
+    const mine = Object.create(agent, {
+      permit: { value: permit }, tried: { value: 0, writable: true }, granted: { value: false, writable: true },
+      consent: { value: async (q) => ({ yes: await approve(q, signal) }) }, askApproval: { value: async (q) => ({ yes: await approve(q, signal) }) },
+    });
+    // Another document may be meant than the one that somebody else works on.
+    if (whole) mine.office = Object.assign(Object.create(Office.prototype), whole, { agent: mine, pins: new Map(), mails: [], draft: null });
+    return mine;
+  }
+
+  async function work(job, signal) {
+    const { Hand } = require('../crew/hand'), undo = ctx.parts.undo?.inside, book = undo?.beside(job.text);
+    const run = { job, hand: null, win: null, waiting: null };
+    live.set(job.id, run);
+    const mine = shadow(signal), files = undo?.diskOf();
+    const batch = () => ({ notes: [], going: null, deny: () => {} });
+    const hand = (run.hand = new Hand({
+      desk: theDesk(), taken, id: job.id, mode: () => settings.get('approval'), spent: () => job.spent.usd,
+      busy: (id) => agent.running && !jobs.current?.moved && String(input.foreground()) === String(id) && mood !== 'yielding',
+      ask: (body, options) => ctx.parts.web.think(job, body, { ...options, kind: 'crew' }),
+      lines: packs.office.office?.on ? Object.values(packs.office.lines).join('\n') : '',
+      office: packs.office.office?.on ? async (name, cmd) => {
+        const b = batch();
+        await packs.office.ops[name].run(mine, cmd, { batch: b, signal });
+        return b.notes.join('\n') || 'The user did not want that.';
+      } : null,
+      disk: files ? async (cmd) => {
+        const plan = await files.plan(cmd);
+        if (cmd.check || !plan.count) return plan.say;
+        const mode = settings.get('approval'), question = mode === 'never' ? '' : plan.question || (mode === 'always' ? plan.short : '');
+        if (question && !(await approve(question, signal))) return 'The user did not approve it; do not try it again.';
+        return plan.run(signal);
+      } : null,
+      on: {
+        step: (text) => step(job, text),
+        turn: async () => ({ waited: await jobs.hold(job, signal), said: jobs.heard(job) }),
+        spot: (spot) => ((job.spot = { ...spot, at: Date.now() }), changed()),
+        window: (win) => ((run.win = win), changed()),
+        office: (name) => ((run.program = name), changed()),
+        disk: () => ((run.program = 'files'), changed()),
+        approve: async (question) => {
+          run.asks = question;
+          changed();
+          const from = Date.now(), yes = await approve(question, signal).finally(() => (run.asks = ''));
+          hand.asking = (hand.asking || 0) + Date.now() - from;
+          changed();
+          return yes;
+        },
+        filled: (what) => agent.emit('filled', what),
+        user: (what) => handOver(run, what, signal),
+      },
+    }));
+    changed();
+    const go = () => hand.run(job.text, signal, jobs.givenTo(job));
+    let out = null;
+    try {
+      out = await (book ? book.run(go) : go());
+      if (signal.aborted) throw new Error('stopped');
+      if (out.kind === 'hands') {
+        job.needs = out.spoken;
+        job.sofar = out.did.length ? `This has been begun in the background: ${out.did.join('; ')}. Left to do with the mouse: ${out.spoken}. ${hand.notes.length ? `Notes: ${hand.notes.join(' | ')}. ` : ''}Look first at how things are, and do not do anything twice.` : '';
+        return 'SCREEN';
+      }
+      return `${out.spoken}${out.result ? `\n\n${out.result}` : ''}`;
+    } finally {
+      book?.over({ said: out?.spoken || job.problem || '', outcome: signal.aborted ? 'stopped' : out?.kind === 'done' ? 'done' : 'failed', usd: job.spent.usd, turns: hand.steps });
+      live.delete(job.id);
+      hand.close();
+      changed();
+    }
+  }
+
+  /** Something that only they can do, in a window of their own. */
+  async function handOver(run, { what, win, most }, signal) {
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve)), by = setTimeout(() => answer('late'), most), stop = () => answer('stopped');
+    signal.addEventListener('abort', stop, { once: true });
+    run.waiting = { what, on: () => answer('done') };
+    ctx.parts.web.say(`I need you for a moment in ${short(win.title, 40)}: ${what.replace(/[.\s]+$/, '')}. Say “carry on” when you’re done.`, { signal, by: run.job.by });
+    changed();
+    const how = await answered;
+    clearTimeout(by);
+    signal.removeEventListener('abort', stop);
+    run.waiting = null;
+    changed();
+    return how;
+  }
+
+  // --- beginning ---------------------------------------------------------------------------------
+  /** @param options { own, after: [jobs], carry, group } @returns the job */
+  function start({ kind, title = '', text }, options = {}) {
+    if (kind === 'hands' || (kind === 'pc' && !able())) {
+      const { after, group } = options;
+      return jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: kind === 'hands' && !options.now });
+    }
+    if (kind === 'web' && ctx.parts.web) return ctx.parts.web.start(text, { title, ...options });
+    return jobs.aside(text, { title, ...options, ...(kind === 'pc' ? { work, kind: 'pc' } : {}) });
+  }
+
+  let groups = 0;
+  /** One request for all: what is in it, and what waits for what. @returns the jobs */
+  async function split(text) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SPLIT_MS), spent = { usd: 0, searches: 0 };
+    const job = { by: talk.by || null, spent };
+    let list = [];
+    try {
+      const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.BRIEF }] }, { role: 'user', content: [{ type: 'input_text', text }] }];
+      list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }));
+    } catch (e) {
+      console.error('Not split:', e.message);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!list.length) list = [{ n: 1, kind: planner.kindOf(text), title: '', text, after: [] }];
+    if (!talk.active) return [];
+    const made = new Map(), group = list.length > 1 ? ++groups : 0;
+    for (const j of list) made.set(j.n, start(j, { after: j.after.map((n) => made.get(n)), group }));
+    changed();
+    return [...made.values()];
+  }
+
+  /** What is told of several that begin. */
+  function told(list) {
+    const now = list.filter((j) => j.kind !== 'hands' && !j.after?.length), hands = list.filter((j) => j.kind === 'hands');
+    if (list.length === 1) return hands.length ? 'That one needs the mouse, so I’ll do it when you take a break.' : 'Sure, I’ll do that behind your windows. Carry on.';
+    const later = hands.length ? ` ${hands.length === 1 ? 'One' : hands.length} of them needs the mouse and waits until you take a break.` : '';
+    return `I’ve split that into ${list.length} jobs${now.length > 1 ? `, ${now.length} of them at once` : ''}.${later} Carry on, the mouse is yours.`;
+  }
+
+  // --- making room for the user -------------------------------------------------------------------
+  /** Whether what he does with the mouse now could go on without it. */
+  function canMove() {
+    const { current } = jobs;
+    return !!current && able() && agent.running && !current.moved && !current.again && !agent.approval && !agent.watching && !current.source?.needs && jobs.room;
+  }
+  /** @returns the job that goes on, or null */
+  function moveBehind() {
+    if (!canMove()) return null;
+    const { current } = jobs, did = agent.trail?.short?.(700) || '', text = agent.wish || current.text;
+    current.moved = true;
+    const own = current.source;
+    agent.halt();
+    const carry = `[Bob had begun this with the mouse and made room for the user.${did ? ` Done so far: ${did}.` : ''} Look at how things are, and do not do anything twice.]`;
+    const job = start({ kind: 'pc', title: current.title, text }, { carry, group: own?.group || 0 });
+    if (own) for (const j of jobs.waitingFor(own)) j.after = j.after.map((x) => (x === own ? job : x));
+    changed();
+    return job;
+  }
+
+  let since = 0;
+  agent.on('state', (state) => {
+    mood = state;
+    if (state !== 'yielding') return void (since = 0);
+    if (since || settings.get('goOn') === false) return;
+    const mine = (since = Date.now());
+    setTimeout(() => {
+      // Still at it: then this is no nudge of the mouse, they want their computer.
+      if (since !== mine) return;
+      since = 0; // or else it is looked at again with the next touch
+      if (mood !== 'yielding' || input.userIdleFor() > 1200) return;
+      if (input.share?.work?.()) return; // with a second monitor both have room
+      if (moveBehind()) ctx.parts.web.say('Go ahead, I’ll finish that behind your windows.');
+    }, MOVE_MS).unref?.();
+  });
+
+  // --- what is to be seen ----------------------------------------------------------------------------
+  function step(job, text) {
+    const list = (job.steps ||= []);
+    job.detail = text;
+    if (list.at(-1)?.text !== text) list.push({ text, at: Date.now() });
+    if (list.length > TRAIL) list.shift();
+    jobs.show();
+    changed();
+  }
+  agent.on('did', ({ cmd } = {}) => {
+    const { current } = jobs;
+    if (!current || !cmd) return;
+    const say = jobs.stage || agent.describing || '';
+    const text = say || ({ click: 'Clicking', press: `Pressing “${cmd.names?.[0] || ''}”`, type: 'Typing', write: 'Writing', set: 'Filling in', open: `Opening ${cmd.target || ''}`, scroll: 'Scrolling', key: 'Using the keyboard' }[cmd.op]);
+    if (!text) return;
+    const list = (current.steps ||= []);
+    if (list.at(-1)?.text !== text) list.push({ text: short(text, 80), at: Date.now() });
+    if (list.length > TRAIL) list.shift();
+    changed();
+  });
+  input.on?.('click', (c) => hands('press', c));
+  input.on?.('glide', (c) => hands('', c));
+  function hands(act, p) {
+    const f = jobs.current && theEyes()?.frame?.(input.foreground());
+    if (f?.w > 1) (jobs.current.spot = { x: (p.x - f.x) / f.w, y: (p.y - f.y) / f.h, act, text: '', at: Date.now() }), changed();
+  }
+
+  let line = '';
+  talk.on('caption', (c) => jobs.current && c.kind === 'done' && c.text && (line = c.text));
+  jobs.whenOver.push((job, state) => {
+    const usd = job.spent?.usd ?? 0;
+    past.unshift({ ...card(job), state, line: short(job.line || job.problem || (job.kind === 'hands' || !job.kind ? line : '') || '', 300), result: short(job.result || '', 4000), usd, ms: job.at ? Date.now() - job.at : 0, over: Date.now(), web: job.card?.id || '' });
+    if (past.length > KEPT) frames.delete(past.pop().id);
+    line = '';
+    changed();
+  });
+
+  function card(j) {
+    const run = live.get(j.id), web = ctx.parts.web?.live?.get(j.id), now = j === jobs.current;
+    const waiting = run?.waiting?.what || web?.waiting?.what || '';
+    const state = j.paused ? 'paused' : waiting ? 'yours' : run?.asks ? 'asking' : now ? 'working' : j.state === 'background' ? 'working' : (j.after || []).some((x) => !x.ended) ? 'after' : j.polite ? 'polite' : 'waiting';
+    const recent = now ? mood : '';
+    return {
+      id: j.id, title: j.title, ask: j.text, kind: now ? 'hands' : j.kind || 'hands', state: now && agent.approval ? 'asking' : recent === 'yielding' ? 'polite' : state,
+      step: waiting || run?.asks || (now ? jobs.detail || j.steps?.at(-1)?.text : j.detail) || '', steps: (j.steps || []).slice(-12).map((s) => s.text), after: (j.after || []).map((x) => x.id), group: j.group || 0,
+      usd: j.spent?.usd || 0, at: j.at || 0, spot: j.spot || null, place: run?.win?.title || (web?.helper?.page && 'My own browser') || '', program: run?.program || '',
+      written: j.written ? j.written.slice(-900) : '', needs: j.needs || '',
+      can: { pause: !now, tell: !now, first: !now && j.state === 'waiting', now: !now && !!j.polite, move: now && canMove(), on: !!waiting, show: !!(run?.win || web) },
+    };
+  }
+
+  function view() {
+    // Only one question can be up; it may be about any of them.
+    const ask = agent.approval ? { id: agent.approval.id, question: agent.approval.question } : null;
+    const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...jobs.asides, ...jobs.queue];
+    return { jobs: all.map(card), past: past.slice(0, KEPT), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
+  }
+
+  let due = null;
+  function changed() {
+    if (due || !home?.window()) return;
+    due = setTimeout(() => {
+      due = null;
+      home.tell('crew', view());
+    }, 70);
+    due.unref?.();
+  }
+  ['approval', 'approval-end', 'jobs', 'state'].forEach((name) => agent.on(name, changed));
+
+  /** Small pictures of the windows they are at, only while somebody looks at the page. */
+  function film() {
+    if (filming) return;
+    let at = 0, looked = 0;
+    const last = new Map();
+    filming = setInterval(async () => {
+      const win = home?.window();
+      if (!win || win.isVisible?.() === false || win.isMinimized?.() || Date.now() - looking > 6000) {
+        clearInterval(filming);
+        filming = null;
+        return;
+      }
+      if (at) return;
+      at = 1;
+      try {
+        const all = [...(jobs.current ? [jobs.current] : []), ...jobs.asides.filter((j) => j.state === 'background')];
+        const near = all.find((j) => j.id === watched), others = all.filter((j) => j !== near && Date.now() - (last.get(j.id) || 0) > GLANCE_MS);
+        for (const j of [near, others[looked++ % Math.max(1, others.length)]].filter(Boolean)) {
+          last.set(j.id, Date.now());
+          const src = await shot(j, j === near ? 900 : 420).catch(() => '');
+          if (src && src !== frames.get(j.id)) frames.set(j.id, src), home.tell('crew', { shot: { id: j.id, src } });
+        }
+      } finally {
+        at = 0;
+      }
+    }, CLOSE_LOOK_MS);
+    filming.unref?.();
+  }
+  async function shot(j, width) {
+    if (j === jobs.current) return theEyes()?.picture(input.foreground(), width) || '';
+    const web = ctx.parts.web?.live?.get(j.id);
+    if (web) return (await ctx.parts.web.tabOf(web)?.picture(width, 66)) || '';
+    const id = live.get(j.id)?.win?.id;
+    return id ? theEyes()?.picture(id, width) || '' : '';
+  }
+  let looking = 0;
+
+  const known = (id) => {
+    const job = jobs.find(String(id));
+    if (!job) throw new Error('That job is over by now.');
+    return job;
+  };
+  async function awake() {
+    if (!ctx.settings.key?.()) throw new Error('Add your OpenAI key in Settings first.');
+    if (!talk.active) await ctx.wake({ quiet: true });
+    if (!talk.active) throw new Error('Wake me first.');
+    talk.by = null;
+  }
+  const handlers = {
+    state: () => ((looking = Date.now()), film(), { ...view(), shots: Object.fromEntries(frames) }),
+    /** The page is there, and this is the job that it shows large. */
+    look: (id) => void ((looking = Date.now()), (watched = String(id || '')), film()),
+    start: async ({ text, kind = 'auto' } = {}) => {
+      const t = String(text || '').trim().slice(0, 4000);
+      if (t.length < 3) throw new Error('Say what I should do.');
+      await awake();
+      if (['web', 'pc', 'think', 'hands'].includes(kind)) start({ kind, text: t.charAt(0).toUpperCase() + t.slice(1) }, { now: true });
+      else await split(t);
+      return view();
+    },
+    pause: (id) => (known(id), jobs.pause(String(id), true), view()),
+    resume: (id) => (known(id), jobs.pause(String(id), false), view()),
+    pauseAll: (on) => ([...jobs.asides, ...jobs.queue].forEach((j) => jobs.pause(j.id, on !== false)), view()),
+    drop: (id) => (jobs.drop(String(id)), view()),
+    first: (id) => (known(id), jobs.first(String(id)), jobs.side(), view()),
+    now: (id) => (known(id), jobs.hurry(String(id)), view()),
+    tell: ({ id, text } = {}) => {
+      if (!String(text || '').trim()) throw new Error('Say what I should change.');
+      if (!jobs.steer(known(id).id, String(text).slice(0, 1000))) throw new Error('Tell me that by voice: I am in the middle of it.');
+      return view();
+    },
+    move: () => {
+      if (!moveBehind()) throw new Error('This one needs the mouse.');
+      return view();
+    },
+    on: (id) => void (live.get(String(id))?.waiting || ctx.parts.web?.live?.get(String(id))?.waiting)?.on(),
+    show: (id) => {
+      const run = live.get(String(id));
+      if (run?.win) return void theDesk().bring(run.win.id);
+      if (!ctx.parts.web?.showBrowser(String(id))) throw new Error('There is no window to show yet.');
+    },
+    answer: ({ id, yes } = {}) => void agent.answer(yes === true, yes === true ? '' : 'they said no', Number(id)),
+    lanes: (n) => {
+      const v = Math.round(Number(n));
+      if (!(v >= 1 && v <= 6)) throw new Error('From one to six at once.');
+      talk.emit('prefer', { lanes: v });
+      jobs.side();
+      return view();
+    },
+    goOn: (on) => (talk.emit('prefer', { goOn: on === true }), view()),
+    copy: async (id) => {
+      const p = past.find((x) => x.id === String(id));
+      if (!p) throw new Error('That is no longer there.');
+      await ctx.clipboard.writeText(p.result || p.line);
+      ctx.clip?.keep?.();
+    },
+    clear: () => (past.splice(0).forEach((p) => frames.delete(p.id)), view()),
+  };
+  home?.page('crew', handlers);
+  const openPage = () => home?.open('crew');
+
+  // --- by voice --------------------------------------------------------------------------------------------
+  const mine = () => [...jobs.asides, ...jobs.queue];
+  const done = (answer) => ({ answer, voice: answer });
+  function control(said) {
+    const all = !said.name && ['pause', 'resume', 'drop'].includes(said.act), job = all ? null : meant(said.name || '', mine());
+    if (all ? !mine().length || said.act === 'drop' : !job) return null; // "stop everything" is dealt with elsewhere
+    const name = job && `“${job.title}”`;
+    return { care: 'soon', run: async () => {
+      if (all) {
+        const list = mine();
+        list.forEach((j) => jobs.pause(j.id, said.act === 'pause'));
+        return done(said.act === 'pause' ? `Paused ${count(list.length, 'job')}.` : 'All going again.');
+      }
+      if (said.act === 'drop') return jobs.drop(job.id), done(`Dropped ${name}.`);
+      if (said.act === 'first') return jobs.first(job.id), jobs.side(), done(`${name} is next.`);
+      if (said.act === 'tell') return jobs.steer(job.id, said.text.charAt(0).toUpperCase() + said.text.slice(1)), done('I’ve passed that on.');
+      jobs.pause(job.id, said.act === 'pause');
+      return done(said.act === 'pause' ? `Paused ${name}.` : `${name} goes on.`);
+    } };
+  }
+  talk.use({
+    order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
+    match(text, { practice } = {}) {
+      const said = read(text);
+      if (!said || practice) return null;
+      if (said.act === 'split') return jobs.room ? { care: 'certain', run: async () => {
+        const list = await split(said.text);
+        return done(list.length ? told(list) : 'I could not begin that.');
+      } } : null;
+      if (said.act === 'show') return mine().length || jobs.current ? { care: 'soon', run: async () => (openPage(), done('Here you go.')) } : null;
+      if (said.act === 'move') return canMove() ? { care: 'soon', run: async () => done(moveBehind() ? 'Sure, it’s yours. I’ll finish that behind your windows.' : 'That one needs the mouse.') } : null;
+      if (said.act === 'take') return jobs.queue.some((j) => j.polite) ? { care: 'soon', run: async () => (jobs.queue.filter((j) => j.polite).reverse().forEach((j) => jobs.hurry(j.id)), done('Thanks, I’ll take over.')) } : null;
+      return ['pause', 'resume', 'drop', 'first', 'tell'].includes(said.act) ? control(said) : null;
+    },
+  });
+  // After the background browser and the research, which are quicker at what is theirs.
+  talk.use({
+    order: 21,
+    match(text, { practice } = {}) {
+      const said = read(text);
+      if (practice || said?.act !== 'behind' || !jobs.room || (!able() && planner.kindOf(said.text) === 'pc')) return null;
+      return { care: 'certain', run: async () => done(told([start({ kind: planner.kindOf(said.text), text: said.text })])) };
+    },
+  });
+
+  // "Carry on", after he has asked for something in a window.
+  talk.use({
+    order: 16,
+    match: (text) => {
+      const run = [...live.values()].find((r) => r.waiting);
+      return run && require('../web/phrases').read(text)?.act === 'on' ? { care: 'soon', run: async () => (run.waiting?.on(), done('Thanks, I’ll carry on.')) } : null;
+    },
+  });
+
+  ctx.onQuit?.(() => {
+    clearInterval(filming);
+    desk?.uia.close();
+    eyes?.uia.close();
+  });
+  const api = { start, split, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken };
+  agent.crew = packs.crew.crew = api;
+  return api;
+};

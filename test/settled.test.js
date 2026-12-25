@@ -278,6 +278,8 @@ test('what the user asks for while a task runs is not part of it', async (t) => 
 test('a task never waits for research that there is no money for', async (t) => {
   const b = await bob(t, { budget: 0.02 });
   b.runner.presence = () => 'away';
+  const { get } = b.agent.settings;
+  b.agent.settings.get = (k) => (k === 'lanes' ? 2 : get(k));
   const { create } = b.agent.socket;
   b.agent.socket.create = async (body, how) => {
     const r = await create(body, how);

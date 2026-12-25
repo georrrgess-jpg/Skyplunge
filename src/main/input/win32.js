@@ -408,6 +408,9 @@ const setState = (id, state) => ShowWindow(id, { max: 3, min: 7, normal: 4 }[sta
 /** Lays a window over the others, without giving it the keyboard. */
 const raise = (id) => SetWindowPos(id, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x4000);
 
+/** Lays it under all the others, without giving the keyboard to anything. */
+const lower = (id) => SetWindowPos(id, 1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x4000);
+
 /** The program that a window belongs to: { pid, path } */
 function programOf(id) {
   const pid = pidOf(id), buf = new Uint16Array(1024), size = [1024];
@@ -434,4 +437,4 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

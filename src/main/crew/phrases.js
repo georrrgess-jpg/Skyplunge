@@ -1,0 +1,87 @@
+'use strict';
+// What people say about several things at once, as far as the words alone make it plain: that a wish is made of several,
+// that something should go on behind their own work, and what should become of one of the jobs.
+const { ORDER } = require('../jobs');
+
+const HEY = '(?:(?:ok(?:ay)?|hey|and|so|now|alright|bob|please|can you|could you|would you)[, ]+)*';
+const DOING = "(?:work(?:ing)?|writ(?:e|ing)|typ(?:e|ing)|busy|gam(?:e|ing)|play(?:ing)?|stud(?:y|ying)|read(?:ing)?|watch(?:ing)?|cook(?:ing)?|eat(?:ing)?|do(?:ing)? (?:something else|other (?:things|stuff)|my own (?:thing|stuff)|my (?:homework|work|thing))|us(?:e|ing) (?:my|the) (?:computer|pc|mouse))";
+const WHILE = `while i(?:'m| am| keep| carry on| go on)? ?${DOING}(?: [^,]{1,30}?)?`;
+const TOGETHER = '(?:(?:all )?at the same time|(?:all )?at once|in parallel|side by side|simultaneously|together)';
+const BEHIND = 'in the background|behind (?:my|the) (?:windows?|work)|without (?:taking|using|touching|moving) (?:the|my) (?:mouse|screen|keyboard)';
+
+const FIRST = new RegExp(`^${HEY}(?:(${BEHIND})|(${WHILE}))[,:]? +${HEY}(.+)$`, 'i');
+const LAST = new RegExp(`^${HEY}(.+?),? (?:(${BEHIND})|(${WHILE}))$`, 'i');
+const ALL = new RegExp(`^${HEY}(?:do|start|work on|handle|take care of|get going on|run) (?:these|the following|all (?:of )?(?:these|this)|this|both(?: of these)?)(?: (?:things|jobs|tasks))?(?: for me)?(?:,? ${TOGETHER})?\\s*[:,]\\s*(.+)$`, 'i');
+const ALL_FIRST = new RegExp(`^${HEY}${TOGETHER}\\s*[:,]\\s*(.+)$`, 'i');
+const ALL_LAST = new RegExp(`^${HEY}(.+?),? ${TOGETHER}$`, 'i');
+
+const IT = '(?:that|this|it|the (?:task|job|rest))';
+const MOVE = new RegExp(`^${HEY}(?:(?:do|finish|continue|keep doing|carry on with|go on with|move|put|take|run) ${IT} (?:in|to|into) the background|(?:let me|i(?:'d| would) like to|i need to|i want to) (?:use|have) my (?:computer|pc|mouse|screen)(?: back)?(?: (?:while you (?:work|do that|do it|finish)|now|again|meanwhile))?|(?:give me|i need) my (?:mouse|computer|pc|screen) back|work in the background|go (?:to|into) the background|get out of my way)$`, 'i');
+const TAKE = new RegExp(`^${HEY}(?:you can (?:have|use|take) (?:the|my) (?:mouse|computer|pc|screen)(?: now)?|(?:the|my) (?:mouse|computer|pc) is (?:yours|free)(?: now)?|your turn(?: now)?|i'm (?:taking a break|away|done here|stepping away)(?:,? (?:go ahead|your turn|carry on))?)$`, 'i');
+const SHOW = new RegExp(`^${HEY}(?:(?:show|let) me (?:see )?(?:what you(?:'re| are) (?:doing|working on|up to)|(?:the|your) (?:workshop|jobs?|tasks? you(?:'re| are) (?:doing|on)|work|crew|progress)|everything you(?:'re| are) (?:doing|working on))|open (?:the|your) workshop|(?:show me )?the workshop)$`, 'i');
+
+const NAMED = "(?:the |that |my |your )?(.+?)(?: (?:job|task|one|work|search|research|thing))?";
+const HOLD = new RegExp(`^${HEY}(?:pause|hold|put on hold|suspend|freeze) ${NAMED}(?: on hold| for now| for a (?:moment|minute|while))?$`, 'i');
+const GO_ON = new RegExp(`^${HEY}(?:resume|unpause|continue|carry on with|go on with|pick up) ${NAMED}(?: again| now)?$`, 'i');
+const STOP = new RegExp(`^${HEY}(?:stop|cancel|drop|forget|abort|kill|scrap) ${NAMED}$`, 'i');
+const SOONER = new RegExp(`^${HEY}(?:do |start |finish )?${NAMED} (?:first|before the (?:others?|rest)|is (?:more|most) (?:important|urgent))$`, 'i');
+const TELL = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please|can you|could you)[, ]+)*(?:tell|ask) (?:the |that )?(.+?) (?:job|task|one|search|research)(?: to)?[, ]+(.+)$/i;
+const FOR = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please)[, ]+)*(?:for|about|on|with|in) (?:the |that )(.+?) (?:job|task|one|search|research)[, ]+(.+)$/i;
+const EVERYTHING = /^(?:everything|all(?: of (?:it|them|that))?|(?:all )?(?:the |your )?(?:jobs|tasks|work|others?)|them(?: all)?)$/i;
+
+const plain = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks|thank you)$/i, '').trim();
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** How many things to do are in these words: "sort my downloads, find a hotel and write a letter" has three. */
+function orders(text) {
+  const parts = text.split(/\s*[;\n]\s*|\s*,\s*(?:(?:and|then|also)\s+)*|\s+and (?:then |also )?|\s+then\s+/i).map((p) => p.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean);
+  return parts.filter((p) => ORDER.test(p)).length;
+}
+
+/** "Find the photo with the cat in the background": there it is where something is, and no way of working. */
+const PICTURED = /\b(?:photos?|pictures?|images?|pics?|videos?|films?|scenes?|drawings?|wallpapers?|colou?rs?)\b/i;
+/** What needs the mouse, a moment on the screen, or is done at once anyway. */
+const AT_ONCE = /^(?:play|pause|resume|mute|unmute|skip|open (?:youtube|netflix|spotify)|remind|set (?:a|an|the) (?:timer|alarm)|turn|show|tell|keep|leave|stay|stop|put on|draw|paint)\b/i;
+
+/**
+ * @returns { act: 'split', text } several things, or { act: 'behind', text } one that should not need their screen;
+ *   { act: 'move' | 'take' | 'show' }; { act: 'pause' | 'resume' | 'drop' | 'first' | 'tell', name, text }, where `name` may be '' for all; or null
+ */
+function read(text) {
+  const t = plain(text);
+  for (const [act, re] of [['move', MOVE], ['take', TAKE], ['show', SHOW]]) if (re.test(t)) return { act };
+  const all = ALL.exec(t) || ALL_FIRST.exec(t) || ALL_LAST.exec(t);
+  if (all && orders(all[1]) > 1) return { act: 'split', text: capital(all[1]) };
+  const first = FIRST.exec(t), last = !first && LAST.exec(t), job = first?.[3] || last?.[1];
+  if (job && ORDER.test(job) && !AT_ONCE.test(job) && job.split(/\s+/).length > 2) {
+    if (orders(job) > 1) return { act: 'split', text: capital(job) };
+    if (!(last?.[2] && PICTURED.test(job))) return { act: 'behind', text: capital(job) };
+  }
+  const about = (act, m, extra = {}) => ({ act, name: EVERYTHING.test(m[1]) ? '' : m[1], ...extra });
+  const told = TELL.exec(t) || FOR.exec(t);
+  if (told) return about('tell', told, { text: told[2] });
+  for (const [act, re] of [['first', SOONER], ['pause', HOLD], ['resume', GO_ON], ['drop', STOP]]) {
+    const m = re.exec(t);
+    if (m) return about(act, m);
+  }
+  return null;
+}
+
+const SMALL = new Set(['the', 'a', 'an', 'my', 'of', 'for', 'to', 'in', 'on', 'and', 'with', 'one', 'job', 'task', 'that', 'this']);
+const words = (s) => String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter((w) => !SMALL.has(w)) || [];
+const stem = (w) => w.replace(/(?:ies|es|s|ing|ed)$/, '');
+
+/** The job that is meant by a few words, or null when none or more than one fits as well. */
+function meant(name, jobs) {
+  const want = words(name).map(stem);
+  if (!want.length) return null;
+  const score = (j) => {
+    const title = words(j.title).map(stem), all = words(`${j.title} ${j.text}`).map(stem);
+    if (!want.every((w) => all.includes(w))) return 0;
+    return 1 + want.filter((w) => title.includes(w)).length;
+  };
+  const rated = jobs.map((j) => ({ j, s: score(j) })).filter((r) => r.s).sort((a, b) => b.s - a.s);
+  return rated.length && rated[0].s > (rated[1]?.s || 0) ? rated[0].j : null;
+}
+
+module.exports = { read, orders, meant };

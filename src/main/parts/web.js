@@ -97,7 +97,7 @@ module.exports = (ctx) => {
 
   // --- one job ----------------------------------------------------------------------------
   /** One reply of the model, in a lane of its own at the cheaper rate, as for research on the side. */
-  async function think(job, body, { signal, asked, stuck }) {
+  async function think(job, body, { signal, asked, stuck, kind = 'browse' }) {
     const { thrift, socket } = agent;
     await allowed(signal);
     for (let tries = 0; ; ) {
@@ -108,11 +108,11 @@ module.exports = (ctx) => {
       try {
         const response = await socket.create(request, { signal, aside: true, onLate: charge, onDelta: (type, delta) => type === 'text' && (all += delta) });
         charge(response);
-        thrift.proven('browse');
+        thrift.proven(kind);
         return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
       } catch (e) {
         if (signal.aborted) throw e;
-        if (thrift.concede(e, request, 'browse')) continue;
+        if (thrift.concede(e, request, kind)) continue;
         if (tries++ || !['network', 'incomplete', 'rate'].includes(e.code)) throw e;
         await sleep(e.code === 'rate' ? 4000 : 800);
       }
@@ -163,6 +163,11 @@ module.exports = (ctx) => {
           jobs.show();
           changed();
         },
+        turn: async () => ({ waited: await jobs.hold(job, signal), said: jobs.heard(job) }),
+        spot: (spot) => {
+          job.spot = { ...spot, at: Date.now() };
+          agent.crew?.changed();
+        },
         user: (what) => handOver(run, what, signal),
         account: (host) => {
           if (!host || saved.accounts.includes(host)) return;
@@ -174,7 +179,7 @@ module.exports = (ctx) => {
     changed();
     let kept = null;
     try {
-      const out = await helper.run(job.text, signal);
+      const out = await helper.run(job.text, signal, jobs.givenTo(job));
       if (signal.aborted) throw new Error('stopped');
       kept = out.tab;
       return finish(run, out);
@@ -235,7 +240,7 @@ module.exports = (ctx) => {
     browser?.clear().catch((e) => console.error('Web browser:', e.message));
   }
 
-  const start = (text, { title = '', own = false } = {}) => jobs.aside(text, { title, own, work });
+  const start = (text, options = {}) => jobs.aside(text, { ...options, work, kind: 'web' });
 
   // --- the page in Bob's window ---------------------------------------------------------------
   const view = () => ({
@@ -385,7 +390,7 @@ module.exports = (ctx) => {
       const said = read(text);
       if (!said) return null;
       const done = (answer) => ({ answer, voice: answer });
-      if (said.act === 'start') return jobs.asides.length < 6 ? { care: 'soon', run: async () => ({ spent: start(said.text).spent, answer: 'Sure, I’ll do that in my own browser. Carry on.' }) } : null;
+      if (said.act === 'start') return jobs.room ? { care: 'soon', run: async () => ({ spent: start(said.text).spent, answer: 'Sure, I’ll do that in my own browser. Carry on.' }) } : null;
       if (said.act === 'on') return waiting() ? { care: 'soon', run: async () => (waiting()?.waiting.on(), done('Thanks, I’ll carry on.')) } : null;
       if (said.act === 'browser') return live.size || last || ready.size ? { care: 'soon', run: async () => (showBrowser() ? done('Here it is.') : null) } : null;
       if (said.act === 'hide') return live.size || last || ready.size ? { care: 'soon', run: async () => (hideBrowser() ? done('Okay.') : null) } : null;
@@ -400,7 +405,7 @@ module.exports = (ctx) => {
     clearTimeout(last?.timer);
     browser?.close();
   });
-  const api = { start, showBrowser, hideBrowser, openPage, view, handlers, live, engine, results: () => saved.results, close: () => browser?.close(), saving: () => writing };
+  const api = { start, showBrowser, hideBrowser, openPage, view, handlers, live, engine, results: () => saved.results, close: () => browser?.close(), saving: () => writing, think, askUser, say, tabOf };
   agent.web = api;
   return api;
 };

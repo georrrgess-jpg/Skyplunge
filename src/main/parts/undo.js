@@ -2,6 +2,7 @@
 // What Bob did and how to take it back: keeps the journal, understands "undo everything
 // you just did", and fills the history page. The pieces are in ../undo.
 const path = require('path');
+const { AsyncLocalStorage } = require('async_hooks');
 const { Journal } = require('../undo/journal');
 const { Where } = require('../undo/where');
 const { Disk } = require('../undo/disk');
@@ -42,6 +43,7 @@ module.exports = (ctx) => {
   const disk = new Disk({ where, note: (step) => journal.step(current(), step), mark: (step, m) => journal.mark(current(), step, m) });
 
   let job = null; // the one that is running
+  const alongside = new AsyncLocalStorage(); // the one that something belongs to which is done beside it
   const patched = []; // settings that were changed before anything of a job was known
   let settling = Promise.resolve(); // the last look at what a job has changed
   let busy = false; // something is being taken back
@@ -50,12 +52,33 @@ module.exports = (ctx) => {
   // --- noting down -------------------------------------------------------------------------
   /** Words that arrive while a job is finishing go on without a new beginning. */
   function current() {
+    const own = alongside.getStore();
+    if (own) return own;
     if (!job) {
-      job = journal.jobs[0] && Date.now() - (journal.jobs[0].end || 0) < 5000 ? journal.jobs[0] : journal.begin({ text: agent.wish || 'Something you asked for', how: 'job' });
+      const last = journal.jobs.find((j) => !j.beside);
+      job = last && Date.now() - (last.end || 0) < 5000 ? last : journal.begin({ text: agent.wish || 'Something you asked for', how: 'job' });
       watch.begin(job, windowsBefore());
     }
     return job;
   }
+
+  /**
+   * A job that is done next to the one with the mouse has an entry of its own in the history.
+   * @returns { run(fn) whatever is noted in there belongs to it, over({ said, outcome, usd, turns }) }
+   */
+  function beside(text) {
+    const mine = journal.begin({ text: String(text).slice(0, 300), how: 'job', beside: true });
+    return {
+      run: (fn) => alongside.run(mine, fn),
+      over({ said = '', ...rest }) {
+        journal.patch(mine, { end: Date.now(), said: short(said, 200), ...rest });
+        journal.close(mine);
+        changed();
+      },
+    };
+  }
+  /** The same rules for files, with a memory of its own for bare names. */
+  const diskOf = () => new Disk({ where: Object.assign(Object.create(where), { last: null }), note: (step) => journal.step(current(), step), mark: (step, m) => journal.mark(current(), step, m) });
 
   let early = null; // the windows from before what was done on the spot
   const windowsBefore = () => {
@@ -70,7 +93,7 @@ module.exports = (ctx) => {
 
   agent.on('begin', ({ text, by }) => {
     if (!early) sortWindows();
-    const last = journal.jobs[0];
+    const last = journal.jobs.find((j) => !j.beside);
     // The answer to a question of Bob's goes on with the same job.
     const goesOn = talk.jobs?.current?.reply && last?.outcome === 'ask' && Date.now() - last.end < REPLY_MS;
     job = goesOn ? last : journal.begin({ text: String(text).slice(0, 300), how: 'job', ...(by ? { by: true } : {}) });
@@ -81,7 +104,7 @@ module.exports = (ctx) => {
   // Before a command, as afterwards it is too late to see how things were.
   const execute = agent.execute.bind(agent);
   agent.execute = async (cmd, batch) => {
-    if (agent.running) {
+    if (agent.running && !alongside.getStore()) {
       current();
       await watch.before(cmd).catch((e) => console.error('Undo:', e.message));
     }
@@ -452,5 +475,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, watch, disk, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, watch, disk, diskOf, beside, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

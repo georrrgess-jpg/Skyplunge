@@ -154,7 +154,8 @@ test('only what the user just said can be put in line, never what a page or the 
 });
 
 test('a job shares out its research and waits for it in one go', async (t) => {
-  const r = rig(t);
+  const r = rig(t), { get } = r.agent.settings;
+  r.agent.settings.get = (k) => (k === 'lanes' ? 2 : get(k));
   await r.talk.start();
   r.chats.push('Lisbon is 24 degrees.\n\nLisbon: 24', 'Porto is 19 degrees.\n\nPorto: 19', 'Faro is 27 degrees.\n\nFaro: 27');
   r.script.push({ text: 'aside Lisbon: May weather in Lisbon\naside Porto: May weather in Porto\naside Faro: May weather in Faro\nclick 5 5 Sheet\ngather\n' }, { text: 'done It is in the sheet.\n' });
@@ -169,7 +170,7 @@ test('a job shares out its research and waits for it in one go', async (t) => {
   };
   r.talk.submit('put the May weather of three cities in a sheet');
   await until(() => r.captions.at(-1) === 'It is in the sheet.');
-  assert.equal(most, 2, 'at most two at a time');
+  assert.equal(most, 2, 'no more at a time than there are lanes');
   assert.equal(r.requests.length, 2);
   for (const city of ['Lisbon: 24', 'Porto: 19', 'Faro: 27']) assert.ok(r.lastText().includes(city), city);
   assert.deepEqual(r.captions, ['It is in the sheet.'], 'its own research is not read out on top');

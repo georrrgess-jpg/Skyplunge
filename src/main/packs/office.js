@@ -116,7 +116,7 @@ const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writi
 const ELSEWHERE = new Set(['missing', 'closed', 'nothing', 'protected', 'busy', 'unknown']);
 
 async function run(agent, name, cmd, batch, signal) {
-  const { office } = pack, key = KEY[name] || name, yes = (q) => agreed(agent, batch, signal, q);
+  const office = agent.office || pack.office, key = KEY[name] || name, yes = (q) => agreed(agent, batch, signal, q);
   const ask = (what, args, more) => until(signal, office.ask(key, what, args, { signal, ...more }));
   if (cmd.changes && agent.settings.get('approval') === 'always') await agent.permit(`${DOING[cmd.do]} in ${NAMES[name]}?`, signal);
   if (cmd.file) return until(signal, office[cmd.do](key, { ...cmd.args, signal, agreed: yes }));
@@ -129,7 +129,7 @@ async function run(agent, name, cmd, batch, signal) {
 }
 
 async function mail(agent, cmd, ask, yes) {
-  const { office } = pack, m = cmd.n ? office.mails[cmd.n - 1] : null;
+  const office = agent.office || pack.office, m = cmd.n ? office.mails[cmd.n - 1] : null;
   if (cmd.n && !m) throw Object.assign(new Error(`there is no mail ${cmd.n} in the last list; use outlook list first`), { missing: true });
   // It opens on top, so only where they are looking at Outlook anyway.
   const show = office.front() === 'outlook';

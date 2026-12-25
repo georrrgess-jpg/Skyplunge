@@ -401,7 +401,7 @@ function press(hwnds, target) {
 }
 
 /** Puts a text into a box without the keyboard. @returns { was, value, took }, or { password } or { readonly } */
-function put(hwnds, target, text) {
+function put(hwnds, target, words, add) {
   return seek(hwnds, target, (el) => {
     if (readInt(el, CACHED.IsPassword)) return { password: true };
     return using(pattern(el, PATTERNS.value), (p) => {
@@ -410,7 +410,7 @@ function put(hwnds, target, text) {
         const t = get(p, 4, GetObject);
         return t ? takeString(t) : '';
       };
-      const was = read(), s = SysAllocString(text);
+      const was = read(), text = add ? was + words : words, s = SysAllocString(text);
       let done;
       try {
         done = method(p, 3, Hand)(p, s) === 0;
@@ -694,6 +694,75 @@ function before(text, letters, select) {
   return at?.found ? at.found.same : null;
 }
 
+// --- what a window looks like, also when others lie over it -------------------------------
+/** Loaded with the first picture; most workers never take one. */
+const paint = () => once('paint', () => {
+  const gdi32 = koffi.load('gdi32.dll');
+  return {
+    GetDC: user32.func('intptr __stdcall GetDC(intptr hwnd)'), ReleaseDC: user32.func('int __stdcall ReleaseDC(intptr hwnd, intptr dc)'),
+    PrintWindow: user32.func('bool __stdcall PrintWindow(intptr hwnd, intptr dc, uint32 flags)'), GetWindowRect: user32.func('bool __stdcall GetWindowRect(intptr hwnd, _Out_ int32 *rect)'),
+    CreateCompatibleDC: gdi32.func('intptr __stdcall CreateCompatibleDC(intptr dc)'), CreateCompatibleBitmap: gdi32.func('intptr __stdcall CreateCompatibleBitmap(intptr dc, int w, int h)'),
+    SelectObject: gdi32.func('intptr __stdcall SelectObject(intptr dc, intptr it)'), DeleteObject: gdi32.func('bool __stdcall DeleteObject(intptr it)'), DeleteDC: gdi32.func('bool __stdcall DeleteDC(intptr dc)'),
+    SetStretchBltMode: gdi32.func('int __stdcall SetStretchBltMode(intptr dc, int mode)'),
+    StretchBlt: gdi32.func('bool __stdcall StretchBlt(intptr to, int x, int y, int w, int h, intptr from, int fx, int fy, int fw, int fh, uint32 how)'),
+    GetDIBits: gdi32.func('int __stdcall GetDIBits(intptr dc, intptr bitmap, uint32 first, uint32 lines, _Out_ uint8 *bits, _Inout_ uint8 *info, uint32 usage)'),
+  };
+}); // and never let go of
+
+/**
+ * @param hwnds the window, and what belongs on top of it  @param area the part of the screen that is wanted, { x, y, w, h }
+ * @param width of the picture; it is never made larger  @returns { w, h, bits } with four bytes for each point, blue first
+ */
+function picture(hwnds, area, width) {
+  const p = paint(), scale = Math.min(1, width / area.w), w = Math.max(1, Math.round(area.w * scale)), h = Math.max(1, Math.round(area.h * scale));
+  const screen = p.GetDC(0), small = p.CreateCompatibleDC(screen), sheet = p.CreateCompatibleBitmap(screen, w, h), old = p.SelectObject(small, sheet);
+  let any = false;
+  try {
+    p.SetStretchBltMode(small, 4); // smooth
+    for (const hwnd of hwnds) {
+      const r = new Int32Array(4);
+      if (!p.GetWindowRect(hwnd, r) || r[2] <= r[0] || r[3] <= r[1]) continue;
+      const ww = r[2] - r[0], wh = r[3] - r[1], full = p.CreateCompatibleDC(screen), bitmap = p.CreateCompatibleBitmap(screen, ww, wh), before = p.SelectObject(full, bitmap);
+      try {
+        // 2: also what is drawn by the graphics card, as browsers and most newer programs do.
+        if (!p.PrintWindow(hwnd, full, 2) && !p.PrintWindow(hwnd, full, 0)) continue;
+        const left = Math.max(r[0], area.x), top = Math.max(r[1], area.y), right = Math.min(r[2], area.x + area.w), bottom = Math.min(r[3], area.y + area.h);
+        if (right <= left || bottom <= top) continue;
+        const to = (v, from) => Math.round((v - from) * scale);
+        p.StretchBlt(small, to(left, area.x), to(top, area.y), Math.max(1, to(right, left)), Math.max(1, to(bottom, top)), full, left - r[0], top - r[1], right - left, bottom - top, 0x00cc0020);
+        any = true;
+      } finally {
+        p.SelectObject(full, before);
+        p.DeleteObject(bitmap);
+        p.DeleteDC(full);
+      }
+    }
+    if (!any) return null;
+    const info = Buffer.alloc(64), bits = new Uint8Array(w * h * 4);
+    info.writeUInt32LE(40, 0);
+    info.writeInt32LE(w, 4);
+    info.writeInt32LE(-h, 8); // from the top down
+    info.writeUInt16LE(1, 12);
+    info.writeUInt16LE(32, 14);
+    p.SelectObject(small, old);
+    if (!p.GetDIBits(small, sheet, 0, h, bits, info, 0)) return null;
+    for (let i = 3; i < bits.length; i += 4) bits[i] = 255;
+    return { w, h, bits };
+  } finally {
+    p.SelectObject(small, old);
+    p.DeleteObject(sheet);
+    p.DeleteDC(small);
+    p.ReleaseDC(0, screen);
+  }
+}
+
+/** Starts a program and asks it not to come to the front. @returns whether Windows took it */
+function launch(file, args) {
+  const start = once('launch', () => koffi.load('shell32.dll').func('intptr __stdcall ShellExecuteW(intptr hwnd, str16 how, str16 file, str16 args, str16 dir, int show)'));
+  const quoted = args.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ');
+  return Number(start(0, 'open', file, quoted || null, null, 4)) > 32; // 4: as large as usual, without the keyboard
+}
+
 CoInitializeEx(null, 0);
 const slot = [null];
 // By itself it gives the keyboard to whatever is pressed or read, which brings that window to the front. The second
@@ -718,14 +787,16 @@ const JOBS = {
   outline: (m) => outline(m.hwnd, m.popups, m),
   act: (m) => act(m.hwnds, m.target, m.how),
   press: (m) => press(m.hwnds, m.target),
-  put: (m) => put(m.hwnds, m.target, m.text),
+  put: (m) => put(m.hwnds, m.target, m.text, m.add),
   scroll: (m) => scroll(m.hwnd, m.x, m.y, m.by),
+  picture: (m) => picture(m.hwnds, m.area, m.width),
+  launch: (m) => launch(m.file, m.args),
 };
 
 parentPort.on('message', (m) => {
   let result = null;
   try {
-    if (uia) result = JOBS[m.kind](m);
+    if (uia || m.kind === 'picture' || m.kind === 'launch') result = JOBS[m.kind](m);
   } catch (e) {
     result = { error: e.message };
   }

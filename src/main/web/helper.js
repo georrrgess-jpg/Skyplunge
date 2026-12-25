@@ -57,14 +57,22 @@ done SENTENCE          the outcome in one spoken sentence of at most 25 words, n
 const BLIND = new Set(['search', 'go', 'click', 'choose', 'back', 'read', 'find', 'more', 'scroll', 'picture', 'user']); // what comes of these has to be seen
 const CODES = /\b(?:code|verif\w+|two[- ]?(?:step|factor)|2fa|authenticat\w+)\b/i;
 
+const MILD = new Set(['note', 'page', 'table']);
+
 const stopped = () => Object.assign(new Error('stopped'), { code: 'aborted' });
 
 class Helper {
+  /** What ../crew/hand.js, which does the same with the windows on the screen, has of its own. */
+  get brief() { return BRIEF; }
+  get parse() { return parse; }
+  get blinding() { return BLIND; }
+  get mild() { return MILD; } // needs no mention in what was done
+
   /**
    * @param browser see browser.js
    * @param ask (body, { signal, asked, stuck }) => Promise<string>, one reply of the model
    * @param spent () => dollars so far
-   * @param on { step(text, helper), user({ what, tab, kind }) => Promise<'done' | 'closed' | 'late'>, account(host) }
+   * @param on { step(text, helper), turn() => Promise<{ waited, said }> before each reply, spot({ x, y, w, h, act, text }) where it works, in parts of the window, user({ what, tab, kind }) => Promise<'done' | 'closed' | 'late'>, account(host) }
    * @param accounts the sites that the user is signed in to
    */
   constructor({ browser, ask, spent = () => 0, on = {}, accounts = () => [], limits = {}, now = Date.now }) {
@@ -90,22 +98,27 @@ class Helper {
   }
 
   /** @returns { kind: 'done' | 'ready', spoken, result, table, sources, tab } */
-  async run(job, signal) {
+  /** @param given what is known already, such as the outcome of a job before it */
+  async run(job, signal, given = '') {
     this.job = job;
+    this.given = given;
     this.signal = signal;
     this.began = this.now();
     this.input = [];
     this.fresh();
-    let news = `The job: ${job}`;
+    let news = `The job: ${job}${given ? `\n${given}` : ''}`;
     for (;;) {
+      const { waited = 0, said = [] } = (await this.on.turn?.()) || {};
+      this.waited += waited;
       this.alive();
+      if (said.length) news += `\n[The user adds: ${said.join(' ')}]`, (this.job += `\n${said.join('\n')}`);
       const left = this.limits.steps - this.steps, late = this.now() - this.began - this.waited > this.limits.ms, dear = this.spent() >= this.limits.usd;
       if (left <= 0 || (this.wrapping && (late || dear))) return this.enough();
       if (!this.wrapping && (left <= WRAP_UP || late || dear)) {
         this.wrapping = true;
         news += '\n[This has taken long enough. Finish now with `done` and what you have, and say what is missing.]';
       }
-      const cmds = parse(await this.think(news));
+      const cmds = this.parse(await this.think(news));
       this.steps++;
       const out = await this.follow(cmds);
       if (out.end) return out.end;
@@ -119,7 +132,7 @@ class Helper {
 
   // --- the model ---------------------------------------------------------------------
   fresh() {
-    this.input = [{ role: 'developer', content: [{ type: 'input_text', text: BRIEF }] }];
+    this.input = [{ role: 'developer', content: [{ type: 'input_text', text: this.brief }] }];
     this.effort = demanding(this.job) ? 'low' : 'none';
     this.first = this.effort;
   }
@@ -131,7 +144,7 @@ class Helper {
       this.fresh();
       const page = this.page;
       this.tabs.forEach((t) => t.view.reset());
-      news = [`The job: ${this.job}`, `[You are in the middle of it. Done so far: ${this.log.slice(-14).join('; ')}]`, this.notes.length ? `[Your notes: ${this.notes.join(' | ')}]` : '', this.rows.rows.length ? `[Extracted: ${this.rows.about()}]` : '', news.replace(/^The job:.*$/m, '').split('\nPage ')[0], page ? this.show() : ''].filter(Boolean).join('\n');
+      news = [`The job: ${this.job}`, this.given, `[You are in the middle of it. Done so far: ${this.log.slice(-14).join('; ')}]`, this.notes.length ? `[Your notes: ${this.notes.join(' | ')}]` : '', this.rows.rows.length ? `[Extracted: ${this.rows.about()}]` : '', news.replace(/^The job:.*$/m, '').split(/\n(?:Page|Window) \d+: /)[0], page ? this.show() : ''].filter(Boolean).join('\n');
     }
     const first = this.input.length === 1;
     const content = [{ type: 'input_text', text: first ? `[${day}]\n${news}` : news }];
@@ -155,7 +168,7 @@ class Helper {
         said.push(`Could not read “${cmd.line.slice(0, 80)}”: ${cmd.problem}.`);
         break;
       }
-      if (cmd.op === 'done' || cmd.op === 'ready') {
+      if (['done', 'ready', 'hands'].includes(cmd.op)) {
         const why = this.unfinished(cmd, blind);
         if (!why) return { end: await this.end(cmd) };
         said.push(why);
@@ -166,8 +179,8 @@ class Helper {
         const told = await this[`do_${cmd.op}`](cmd);
         if (told) said.push(told);
         ran++;
-        blind = BLIND.has(cmd.op) || (blind && cmd.op !== 'extract');
-        if (!['note', 'page', 'table'].includes(cmd.op)) this.log.push(cmd.line.slice(0, 100));
+        blind = this.blinding.has(cmd.op) || (blind && cmd.op !== 'extract');
+        if (!this.mild.has(cmd.op)) this.log.push(cmd.line.slice(0, 100));
       } catch (e) {
         if (this.signal?.aborted) throw stopped();
         said.push(`“${cmd.line.slice(0, 80)}” did not work: ${e.message}.${cmds.length > ran + 1 ? ' The commands after it were not run.' : ''}`);
@@ -189,7 +202,7 @@ class Helper {
   /** Bob must not claim what he has not seen. */
   unfinished(cmd, blind) {
     if (cmd.op === 'ready' && !this.page) return '“ready” needs a page with something to look at.';
-    if (!blind || cmd.op === 'ready') return '';
+    if (!blind || cmd.op !== 'done') return '';
     return 'Not told to the user yet: you had not seen what the commands before `done` led to. Here it is.';
   }
 
@@ -215,6 +228,13 @@ class Helper {
   step(text) {
     this.text = text;
     this.on.step?.(text, this);
+  }
+
+  /** Tells where in the window it is at work, for whoever is watching. */
+  async pointAt(t, act, text = '') {
+    if (!this.on.spot || t.frame) return;
+    const p = await this.page.tab.run('point', [t.i]).catch(() => null);
+    if (p && Number.isFinite(p.x)) this.on.spot({ x: p.x / (p.wide || 1280), y: p.y / (p.high || 900), act, text: text.slice(0, 80) });
   }
 
   // --- seeing -----------------------------------------------------------------------------
@@ -358,6 +378,7 @@ class Helper {
       await tab.go(facts.href, this.signal);
       return void (await this.after());
     }
+    await this.pointAt(now, 'press');
     const begun = tab.begun, before = tab.url;
     const same = this.pressed === `${n} ${before}`; // it did nothing the first time, so another way
     await tab.press(now, { again: same });
@@ -391,6 +412,7 @@ class Helper {
     if (enter && !enters(facts)) throw new Error('Enter would send this off. Fill it in without \\n and use the button');
     this.step(`Filling in ${(t.label || 'a field').slice(0, 40)}`);
     const now = this.numbers.things.get(n), { tab } = this.page;
+    await this.pointAt(now, 'type', facts.kind === 'field' ? text : '');
     const holds = await tab.type(now, text);
     const bare = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     if (enter) {
@@ -567,4 +589,4 @@ class Helper {
   }
 }
 
-module.exports = { Helper, BRIEF, LIMITS };
+module.exports = { Helper, BRIEF, LIMITS, READ, stopped };
