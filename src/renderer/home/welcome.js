@@ -68,7 +68,7 @@ export async function mount(el, { call, on, ui }) {
           s.wakeWord = v;
           if (v) cheer();
         })] })),
-        tinted('web', row({ mark: icon(...ICONS.keys), title: 'Or with the keyboard', sub: 'From any program. Press it again and I rest.', acts: [keys(s.shortcut)] })),
+        tinted('web', row({ mark: icon(...ICONS.keys), title: 'Or with the keyboard', sub: 'From any program. Once more, and I rest.', acts: [keys(s.shortcut)] })),
         tinted('memory', row({ mark: icon(...ICONS.close), title: 'To stop me at once', sub: 'Whatever I am doing, I let go of the mouse.', acts: [keys('Esc+Esc')] })),
         tinted('connections', row({ mark: icon(...ICONS.sound), title: 'How I answer', sub: 'My natural voice is an AI voice, about 2¢ a minute.', acts: [seg('How Bob answers', [['natural', 'Natural'], ['windows', 'Windows'], ['off', 'Text']], s.voice, (v) => ((s.voice = v), set('set', { voice: v })))] })))],
       next: 'Next',

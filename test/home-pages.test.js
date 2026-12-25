@@ -204,6 +204,8 @@ test('a setting that could not be saved says so, a sum outside its limits too, a
   assert.match(js, /async function save\(patch, said\) \{\s*const error = await set\(patch\);\s*if \(error \|\| said\) toast\(error \|\| said\);/);
   assert.doesNotMatch(js, /on(?:click|change) = \(e?\) => \(?set\(/, 'none of them fails without a word');
   for (const id of ['budget', 'easyAfter', 'talkLimit']) assert.match(js, new RegExp(`sum\\('${id}', `));
+  const cash = new Function(`return ${/const cash = (.*);/.exec(js)[1]}`)();
+  assert.deepStrictEqual([0.1, 1, 2.5, 100].map(cash), ['$0.10', '$1', '$2.50', '$100'], 'money is written as money');
   assert.match(js, /findAll[^\n]*'seek'/);
   assert.match(read('home.js'), /addEventListener\('seek'/);
 });
@@ -229,4 +231,8 @@ test('the welcome is three steps: the key, how to talk to him, a first try', () 
   const js = read('home/welcome.js');
   assert.match(js, /const STEPS = \[key, talking, tryOut\];/);
   for (const need of ['Hi, I’m Bob.', 'I ask before I send, buy or delete anything', 'creditPage', 'keysPage', '“Hey Bob”', 'Esc+Esc', 'How I answer']) assert.ok(js.includes(need), `${need} is still told`);
+  const css = read('home.css'), steps = /^\.steps \{([^}]*)\}/m.exec(css)[1];
+  assert.doesNotMatch(steps, /justify-content: center/, 'the heading and the buttons do not wander from step to step');
+  assert.doesNotMatch(css, /\.welcome:has\(\.steps-in\)/, 'nor does the picture above change its size');
+  assert.match(css, /^\.stepIn \{ min-height: min\(/m);
 });

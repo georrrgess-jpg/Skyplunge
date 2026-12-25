@@ -274,6 +274,7 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
   .page-head h1 { font-size: 24px; line-height: 29px; }
   .bar { flex-wrap: wrap; }
   .bar .input { flex: 1 1 200px; }
+  .bar .input + .input + .btn { flex: 1 1 100%; } /* the two boxes side by side, and what they lead to below both */
 }
 
 /* The page of the widgets */

@@ -87,11 +87,12 @@ async function save(patch, said) {
   const error = await set(patch);
   if (error || said) toast(error || said);
 }
+const cash = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 /** A sum within its limits. What lies outside is brought back in, and that is said. */
 const sum = (id, low, high, none) => ($(id).onchange = (e) => {
   const typed = Number(e.target.value), v = Math.max(low, Math.min(high, typed || none));
   e.target.value = v;
-  save({ [id]: v }, typed !== v && `This can be from $${low} to $${high}. I set it to $${v}.`);
+  save({ [id]: v }, typed !== v && `This can be from ${cash(low)} to ${cash(high)}. I set it to ${cash(v)}.`);
 });
 
 for (const { name, a, b, c } of THEMES) {

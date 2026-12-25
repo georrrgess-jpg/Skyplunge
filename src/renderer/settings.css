@@ -81,7 +81,5 @@ input[type='range']::-webkit-slider-thumb { transition: scale 0.2s var(--spring)
 }
 @media (max-width: 620px) {
   .themes { grid-template-columns: repeat(3, 1fr); }
-  .field { flex-wrap: wrap; }
-  .field .input { flex-basis: 100%; }
   .inks { flex-wrap: wrap; }
 }
