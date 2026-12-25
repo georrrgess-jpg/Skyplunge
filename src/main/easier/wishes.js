@@ -26,7 +26,7 @@ const T = {
   clear: toggles('transparency|(?:see[- ]through|transparent) (?:windows?|panels?)'),
   easy: toggles('(?:an? )?(?:easier|easy|dyslexi[ac]|readable|hyperlegible|clearer)(?:[- ]friendly)?(?: to read)? (?:font|typeface|letters|lettering|text)|(?:a )?(?:font|typeface) (?:that(?:\'s| is) )?easier to read'),
   roomy: toggles('(?:bigger|larger|big|large) (?:buttons?|targets?|things to (?:press|click))'),
-  captions: toggles('(?:live )?(?:captions?|captioning|subtitles?)'),
+  captions: toggles('(?:live |closed )?(?:captions?|captioning|subtitles?)'),
   flash: toggles('(?:flash(?:es|ing)?|light|lights|visual|screen) (?:for|with|instead of) (?:sounds?|alerts?|timers?|notifications?)|(?:visual|flashing) (?:alerts?|signals?|notifications?)|flash(?:es|ing)? (?:the |my )?screen(?: for sounds?)?|sounds? (?:as|by) light'),
   signals: toggles('(?:sounds? (?:for|as|with) signals?|signal sounds?|audio cues?|sound cues?|sounds? for (?:what you do|everything))'),
   describe: toggles('(?:describe|description|descriptions) mode|blind mode|screen descriptions?'),
@@ -41,7 +41,7 @@ const MUCH = /\bmuch\b|\ba lot\b/i;
 const SLOWER = re('(?:please )?(?:speak|talk|read|say it) (?:(?:a )?(?:bit|little|lot|much|way) )?(?:more )?(?:slower|slowly)|(?:you(?:\'re| are) )?(?:speaking|talking) (?:way |much |a bit )?too (?:fast|quickly|quick)|you (?:speak|talk) (?:way |much |a bit )?too (?:fast|quickly|quick)|slow down (?:when|while) you(?:\'re)? (?:talk|speak|talking|speaking)|slow your (?:voice|speech)(?: down)?|slower voice');
 const FASTER = re('(?:please )?(?:speak|talk|read) (?:(?:a )?(?:bit|little|lot|much|way) )?(?:more )?(?:faster|quicker|quickly)|(?:you(?:\'re| are) )?(?:speaking|talking) (?:way |much |a bit )?too (?:slow|slowly)|you (?:speak|talk) (?:way |much |a bit )?too (?:slow|slowly)|faster voice');
 const PACE = re('(?:speak|talk|read)(?: again)? (?:normally|at (?:your|the|a) (?:normal|usual|regular) (?:speed|pace))(?: again)?');
-const LOUDER = re('(?:make|turn) your voice (?:(?:a )?(?:bit|little|lot|much) )?(?:louder|up)|(?:a )?louder voice'), QUIETER = re('(?:make|turn) your voice (?:(?:a )?(?:bit|little|lot|much) )?(?:quieter|softer|down)|(?:a )?(?:quieter|softer) voice');
+const LOUDER = re('(?:make|turn) your voice (?:(?:a )?(?:bit|little|lot|much) )?(?:louder|up)|(?:a )?louder voice|(?:speak|talk) (?:(?:a )?(?:bit|little|lot|much) )?louder|speak up(?: a (?:bit|little))?|raise your voice'), QUIETER = re('(?:make|turn) your voice (?:(?:a )?(?:bit|little|lot|much) )?(?:quieter|softer|down)|(?:a )?(?:quieter|softer) voice|(?:speak|talk) (?:(?:a )?(?:bit|little|lot|much) )?(?:more )?(?:quieter|softer|quietly|softly)|lower your voice');
 
 const WAITS = re('(?:please )?(?:wait|give me) (?:(?:a )?(?:bit|little|lot|much) )?(?:longer|more time|more patience)(?: (?:for me|before you (?:answer|reply|start)|when i (?:talk|speak|pause)|to (?:finish|speak|talk)))?|be more patient(?: with me)?|(?:don\'t|do not|stop|you keep) (?:cut|cutting|interrupt|interrupting)(?: me)?(?: off)?|let me finish(?: (?:talking|speaking|my sentences?))?|i (?:stutter|stammer|(?:speak|talk) slowly|need more time to (?:speak|talk))|you cut me off');
 const SOONER = re('(?:don\'t |do not )(?:wait|take) (?:so|that|this|as) long(?: (?:for me|before you (?:answer|reply|start)))?|wait less(?: (?:for me|long))?|(?:answer|reply|react) (?:quicker|faster|sooner)');
@@ -88,7 +88,9 @@ function wish(text, v = {}) {
   if (BOTH.test(t)) return { patch: { captions: 'both' }, says: 'Captions are on, for you and for me.' };
   if (HERS.test(t)) return { patch: { captions: 'his' }, says: 'Captions are on, for what I say.' };
   if ((m = PLACES.exec(t))) return { patch: { captionPlace: m[1].toLowerCase(), ...(v.captions === 'off' && { captions: 'his' }) }, says: `The captions are at the ${m[1].toLowerCase()} now.` };
-  if ((m = CAPTION_SIZE.exec(t))) return { patch: { captionSize: clamp((v.captionSize || 26) + (/small/i.test(m[1] || m[2]) ? -6 : 6), 18, 48), ...(v.captions === 'off' && { captions: 'his' }) }, says: `The captions are ${(m[1] || m[2]).toLowerCase()} now.` };
+  // "Increase caption size" is the same wish in the words of the settings.
+  const sizes = t.replace(/^(?:(increase|enlarge)|decrease|reduce|shrink) (?:the )?(?:size of (?:the )?captions?|captions?(?: text)? size)$/i, (all, up) => `${up ? 'bigger' : 'smaller'} captions`);
+  if ((m = CAPTION_SIZE.exec(sizes))) return { patch: { captionSize: clamp((v.captionSize || 26) + (/small/i.test(m[1] || m[2]) ? -6 : 6), 18, 48), ...(v.captions === 'off' && { captions: 'his' }) }, says: `The captions are ${(m[1] || m[2]).toLowerCase()} now.` };
   if ((m = LOOKS.exec(t))) return { patch: { captionLook: { yellow: 'yellow', 'white on black': 'dark', dark: 'dark', light: 'light', 'black on white': 'light' }[(m[1] || m[2]).toLowerCase()], ...(v.captions === 'off' && { captions: 'his' }) }, says: 'Done. This is how captions look now.' };
   if ((on = T.captions(t)) !== null) return on ? { patch: { captions: v.captions === 'both' ? 'both' : 'his' }, says: 'Captions are on. Say “captions for both” to see your own words too.' } : { patch: { captions: 'off' }, says: 'Captions are off.' };
   if ((on = T.flash(t)) !== null) return { patch: { flash: on }, says: on ? 'The edge of the screen lights up now when a timer rings, when I ask, and when something goes wrong.' : 'No more light for sounds.' };

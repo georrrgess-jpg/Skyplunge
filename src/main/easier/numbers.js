@@ -37,6 +37,7 @@ const DOES = '(?:double[\\s-]?click|right[\\s-]?click|press and hold|click and h
 const ON_ONE = new RegExp(`^(?:(${DOES}) )?(?:(?:the )?(?:number|label|square|box|cell|field) )?(${N})(?: times)?$`, 'i');
 const TYPE = new RegExp(`^(?:type|write|enter|put|fill in) (.+?) (?:in|into|to|on) (?:(?:the )?(?:number|label|field|box) )?(${N})$`, 'i');
 const DRAG = new RegExp(`^(?:drag|move|pull) (?:from )?(?:(?:the )?(?:number|label|square) )?(${N}) (?:on ?to|over to|to|into|on) (?:(?:the )?(?:number|label|square) )?(${N})$`, 'i');
+const MARK = new RegExp(`^mark (?:(?:the )?(?:number|square|box|cell) )?(${N})$`, 'i');
 const SCROLL = new RegExp(`^scroll (?:(?:in |on )?(?:number )?(${N}) )?(up|down)(?: (?:in |on )?(?:number )?(${N}))?$`, 'i');
 
 const howOf = (words) => (words ? Object.keys(HOW).find((k) => HOW[k].test(words.trim())) || null : 'press');
@@ -56,10 +57,11 @@ function parse(text, on = {}) {
   if (GRID_OFF.test(t)) return { act: 'hide' };
   if (GRID.test(t)) return { act: 'grid' };
   if (!on.numbers && !on.grid) return null;
-  if (/^(?:never ?mind|cancel|hide (?:them|it)|close (?:them|it))$/i.test(t)) return { act: 'hide' };
+  if (/^(?:never ?mind|cancel|hide (?:them|it)|close (?:them|it)|(?:cancel|dismiss) (?:the )?(?:numbers?|labels|(?:mouse )?grid))$/i.test(t)) return { act: 'hide' };
   if (on.grid) {
     if (/^(?:back|go back|zoom out|out|bigger|undo)$/i.test(t)) return { act: 'out' };
     if (/^(?:mark|mark (?:it|this|here|that)|start (?:here|the drag)|drag from here|pick (?:it|this) up)$/i.test(t)) return { act: 'mark' };
+    if ((m = MARK.exec(t))) return within({ act: 'mark', n: count(m[1]) }, on); // "mark 5": it is picked up in that square
     if (/^(?:drop|drop (?:it|here|it here)|drag (?:it )?(?:here|to here)|let go(?: here)?)$/i.test(t)) return { act: 'drop' };
     const bare = howOf(t);
     if (bare && bare !== 'what' && bare !== 'focus') return { act: bare }; // "click": in the middle of what is chosen
