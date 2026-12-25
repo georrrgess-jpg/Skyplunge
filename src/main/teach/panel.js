@@ -2,6 +2,8 @@
 // The sign on the screen that Bob is watching: what he has seen so far, and
 // Stop. It stays until the lesson is over and can be moved out of the way. Clicks
 // beside it go through, and Bob's own pictures don't show it.
+const { grown } = require('../ease');
+
 const WIDTH = 316, HEIGHT = 420, PAD = 24, EDGE = 14;
 const LEAVE_MS = 220;
 
@@ -31,8 +33,9 @@ class WatchPanel {
   create() {
     if (this.win && !this.win.isDestroyed()) return;
     this.ready = false;
-    const { makeWindow, FLOATING } = this.ctx;
-    this.win = makeWindow('teach', { ...FLOATING, width: WIDTH + 2 * PAD, height: HEIGHT + 2 * PAD, title: 'Bob is watching' });
+    const { makeWindow, FLOATING, eyes } = this.ctx;
+    ({ width: this.wide, height: this.high } = grown({ width: WIDTH, height: HEIGHT }, this.ctx.large?.(), eyes?.current?.().workArea)); // it grows with its words
+    this.win = makeWindow('teach', { ...FLOATING, width: this.wide + 2 * PAD, height: this.high + 2 * PAD, title: 'Bob is watching' });
     this.win.setAlwaysOnTop(true, 'screen-saver', 3);
     this.win.setContentProtection(true);
     this.win.setIgnoreMouseEvents(true);
@@ -46,7 +49,7 @@ class WatchPanel {
     clearTimeout(this.leaving);
     if (!this.at) {
       const { workArea: w } = this.ctx.eyes.current();
-      this.at = { x: w.x + w.width - WIDTH - EDGE, y: w.y + w.height - HEIGHT - EDGE };
+      this.at = { x: w.x + w.width - this.wide - EDGE, y: w.y + w.height - this.high - EDGE };
     }
     this.move();
     this.win.showInactive();
@@ -74,7 +77,7 @@ class WatchPanel {
   }
 
   move() {
-    this.win.setBounds({ x: Math.round(this.at.x) - PAD, y: Math.round(this.at.y) - PAD, width: WIDTH + 2 * PAD, height: HEIGHT + 2 * PAD });
+    this.win.setBounds({ x: Math.round(this.at.x) - PAD, y: Math.round(this.at.y) - PAD, width: this.wide + 2 * PAD, height: this.high + 2 * PAD });
   }
 
   /** The window takes the mouse only where there is something to see. */
@@ -99,8 +102,8 @@ class WatchPanel {
   drop() {
     if (!this.drag) return;
     this.drag = null;
-    const { workArea: w } = this.ctx.screen.getDisplayNearestPoint({ x: this.at.x + WIDTH / 2, y: this.at.y + HEIGHT / 2 });
-    this.at = { x: Math.max(w.x, Math.min(w.x + w.width - WIDTH, this.at.x)), y: Math.max(w.y, Math.min(w.y + w.height - HEIGHT, this.at.y)) };
+    const { workArea: w } = this.ctx.screen.getDisplayNearestPoint({ x: this.at.x + this.wide / 2, y: this.at.y + this.high / 2 });
+    this.at = { x: Math.max(w.x, Math.min(w.x + w.width - this.wide, this.at.x)), y: Math.max(w.y, Math.min(w.y + w.height - this.high, this.at.y)) };
     this.move();
   }
 

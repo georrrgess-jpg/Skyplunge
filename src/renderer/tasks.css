@@ -14,20 +14,20 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .gap { flex: 1; }
 
 .panel {
-  position: absolute; left: 24px; top: 24px; width: 372px; max-height: var(--max, 600px);
+  position: absolute; left: 24px; top: 24px; width: calc(100vw - 48px); max-height: var(--max, 600px);
   display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--shade);
   opacity: 0; visibility: hidden; transform: translateX(-18px) scale(0.965); transform-origin: 0 28px;
-  transition: opacity 0.15s ease-in, transform 0.16s ease-in, visibility 0s 0.16s;
+  transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in, visibility 0s 0.16s;
   will-change: transform, opacity;
 }
 .panel.rim::after { z-index: 6; }
-.shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity 0.16s ease-out, transform 0.28s var(--glide); }
+.shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-scene) var(--out); }
 
 /* ------------------------------------------------------------------- head --- */
 .panel-head { position: relative; gap: 2px; padding: 18px 12px 12px 18px; touch-action: none; }
 .when-is { flex: 1; min-width: 0; }
-.panel-head h1 { font-size: 22px; line-height: 26px; font-weight: 680; letter-spacing: -0.024em; }
-.panel-head p { font-size: 13px; line-height: 18px; font-weight: 450; letter-spacing: 0; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-head h1 { font-size: var(--t-5); line-height: 1.08; font-weight: var(--w-3); letter-spacing: -0.024em; }
+.panel-head p { font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); letter-spacing: 0; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-head .icon-btn { cursor: pointer; border-radius: 50%; }
 /* How far the day has come */
 .today { flex: none; position: relative; width: 44px; height: 44px; margin-right: 12px; display: grid; place-items: center; }
@@ -37,7 +37,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .today:not(.full) .arc { opacity: min(1, calc(var(--part, 0) * 1000)); } /* the round end of nothing would be a dot */
 .today .s1 { stop-color: var(--bob); }
 .today .s2 { stop-color: var(--bob-2); }
-.today b { font-size: 12px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.today b { font-size: var(--t-1); font-weight: var(--w-2); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .today .tick { position: absolute; width: 22px; height: 22px; color: var(--dust); stroke-width: 2; opacity: 0; }
 .today.full b { display: none; }
 .today:is(.full, .none) .tick { opacity: 1; }
@@ -55,7 +55,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .scroll { position: relative; flex: 0 1 auto; min-height: 0; overflow: hidden scroll; padding: 0 4px 6px 12px; overscroll-behavior: contain; }
 /* The bar runs in the margin, so nothing moves when it comes. */
 .scroll::-webkit-scrollbar { width: 8px; }
-.scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: none; }
+.scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--r-1); background: none; }
 .near .scroll::-webkit-scrollbar-thumb { background: var(--fill-3) padding-box; }
 .gliding.scroll::-webkit-scrollbar-thumb { background: none; }
 .near .scroll::-webkit-scrollbar-thumb:hover { background-color: var(--dust); }
@@ -65,18 +65,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 /* A group: a quiet word, and a tile with its rows. */
 .group { padding-bottom: 14px; }
-.shown .group { animation: come 0.34s var(--glide) backwards; }
-.shown .group:nth-child(2) { animation-delay: 0.03s; }
-.shown .group:nth-child(3) { animation-delay: 0.06s; }
-.shown .group:nth-child(n + 4), .shown #past { animation-delay: 0.09s; }
+.shown .group { animation: come var(--d-scene) var(--out) backwards; }
+.shown .group:nth-child(2) { animation-delay: 0.02s; }
+.shown .group:nth-child(3) { animation-delay: 0.04s; }
+.shown .group:nth-child(n + 4), .shown #past { animation-delay: 0.06s; }
 @keyframes come { from { opacity: 0; transform: translateY(8px); } }
-.label { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 4px 8px; font-size: 12px; font-weight: 600; color: var(--dust); }
-.label h2 { font-size: 12px; font-weight: 600; }
-.label i { flex: 1; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.85; }
-.group > ul { display: grid; gap: 1px; padding: 4px; border-radius: 18px; background: var(--tile); box-shadow: var(--tile-light); }
+.label { display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 6px 4px 8px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
+.label h2 { font-size: var(--t-1); font-weight: var(--w-2); }
+.label i { flex: 1; font-style: normal; font-weight: var(--w); font-variant-numeric: tabular-nums; opacity: 0.85; }
+.group > ul { display: grid; gap: 1px; padding: 4px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
 .group > ul > li { min-width: 0; }
 
-.card { position: relative; border-radius: 14px; transition: background 0.14s, box-shadow 0.3s, opacity 0.25s; }
+.card { position: relative; border-radius: var(--r-2); transition: background var(--d-quick), box-shadow 0.3s, opacity 0.25s; }
 .near .card:hover, .card:focus-within { background: var(--sheet); }
 .row { --pad: 7px; position: relative; display: flex; align-items: center; min-height: 46px; padding: var(--pad) 10px var(--pad) 8px; }
 /* In a tall row the signs stay beside its title. */
@@ -92,7 +92,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .mark .bell { display: none; }
 
 /* The circle fills from its middle, the tick is drawn, and a ring runs off. */
-.mark.round::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--dust) 62%, transparent); transition: box-shadow 0.15s; }
+.mark.round::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--dust) 62%, transparent); transition: box-shadow var(--d-quick); }
 .mark.round::after { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; background: var(--mint); scale: 0; transition: scale 0.3s var(--spring); }
 .mark.round svg:first-child { grid-area: 1 / 1; z-index: 1; width: 16px; height: 16px; color: var(--ink-2); stroke-width: 2.8; stroke-dasharray: 18; stroke-dashoffset: 18; transition: stroke-dashoffset 0.22s 0.08s ease-out; }
 .near .mark.round:hover::before { box-shadow: inset 0 0 0 1.6px var(--mint), 0 0 0 4px color-mix(in srgb, var(--mint) 16%, transparent); }
@@ -102,35 +102,35 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .ticked .mark.round::before { animation: ripple 0.42s ease-out; }
 @keyframes ripple { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 60%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
 :is(.done, .ticked) .mark.round svg:first-child { stroke-dashoffset: 0; }
-.ticked .title { color: var(--dust); text-decoration-color: var(--dust); }
+:is(.ticked, .done) .title { color: var(--dust); text-decoration: line-through; } /* and none at all on the others: a clear one is drawn by the contrast themes of Windows */
 /* What is done steps back. */
 .done .mark.round::before { box-shadow: none; }
 .done .mark.round::after { scale: 1; opacity: 0.2; }
 .done .mark.round svg:first-child { color: var(--mint); }
 
-.words { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: 8px; cursor: text; transition: opacity 0.2s; }
+.words { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-1); cursor: text; transition: opacity 0.2s; }
 .words:focus-visible { outline: none; }
 .card:has(.words:focus-visible) { box-shadow: 0 0 0 1.5px var(--tint); }
-.title { font-size: 14.5px; font-weight: 530; line-height: 19px; letter-spacing: -0.006em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-decoration: line-through transparent; transition: color 0.2s, text-decoration-color 0.2s; }
-.line { display: flex; gap: 4px; font-size: 12.5px; font-weight: 450; line-height: 17px; color: var(--dust); font-variant-numeric: tabular-nums; }
+.title { font-size: var(--t-3); font-weight: var(--w); line-height: 1.27; letter-spacing: -0.006em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.line { display: flex; gap: 4px; font-size: var(--t-1); font-weight: var(--w); line-height: 1.42; color: var(--dust); font-variant-numeric: tabular-nums; }
 .line svg { flex: none; width: 13px; height: 13px; margin-top: 2px; stroke-width: 1.9; }
 .line span { min-width: 0; }
 .line.late { color: var(--amber); }
-.result { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 1px; font-size: 12.5px; font-weight: 450; line-height: 17px; color: var(--dust); }
+.result { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 1px; font-size: var(--t-1); font-weight: var(--w); line-height: 1.42; color: var(--dust); }
 .card.failed .result { -webkit-line-clamp: 3; }
-.result i { font-style: normal; font-weight: 600; color: var(--mint); }
+.result i { font-style: normal; font-weight: var(--w-2); color: var(--mint); }
 .result.bad i { color: var(--coral); }
 .result.ask i { color: var(--amber); }
 .result.none i { color: var(--dust); }
 
 /* When its turn comes */
-.when { flex: none; margin-left: 10px; padding: 0 8px; border-radius: 8px; background: var(--fill-2); font-size: 12px; font-weight: 550; line-height: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--dust); }
+.when { flex: none; margin-left: 10px; padding: 0 8px; border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.83; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--dust); }
 .next .when { background: color-mix(in srgb, var(--bob) 15%, transparent); color: var(--tint); }
 
 /* What only shows under the pointer lies over the end of the row, so the words keep their width. */
 .extras { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: flex-start; padding: calc(var(--pad) + 2px) 8px 0 30px; border-radius: 0 14px 14px 0; opacity: 0; pointer-events: none; background: linear-gradient(90deg, transparent, var(--sheet) 26px); transition: opacity 0.13s; }
 .near .card:hover .extras, .card:focus-within .extras, .card.lifted .extras { opacity: 1; pointer-events: auto; }
-.extras .icon-btn { width: 28px; height: 28px; border-radius: 9px; }
+.extras .icon-btn { width: 28px; height: 28px; border-radius: var(--r-1); }
 .extras .icon-btn svg { width: 17px; height: 17px; }
 .extras .run:hover { color: var(--tint); }
 .extras .run:hover svg { fill: currentColor; }
@@ -139,7 +139,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .extras .grip svg { stroke-width: 2.7; }
 .has-switch .extras { padding-right: 52px; }
 /* The switch of what is on keeps out of sight until it is wanted. */
-.switch { width: 34px; height: 20px; margin-left: 10px; transition: background 0.16s, opacity 0.13s; }
+.switch { width: 34px; height: 20px; margin-left: 10px; transition: background var(--d-quick), opacity 0.13s; }
 .switch::after { width: 14px; height: 14px; }
 .switch:active::after { width: 16px; }
 .switch[aria-checked='true']::after { transform: translateX(14px); }
@@ -163,31 +163,31 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* ------------------------------------------------------------ what is on now --- */
 /* Here each one is a tile of its own, and the live one is large and lit. */
 [data-group='now'] > ul { gap: 8px; padding: 0; background: none; box-shadow: none; }
-[data-group='now'] .card { border-radius: 18px; background: var(--tile); box-shadow: var(--tile-light); }
+[data-group='now'] .card { border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
 [data-group='now'] .card:has(.words:focus-visible) { box-shadow: 0 0 0 1.5px var(--tint); }
 [data-group='now'] .extras { border-radius: 0 18px 18px 0; }
 [data-group='now'] .row { --pad: 10px; min-height: 54px; padding: var(--pad) 14px var(--pad) 12px; }
 .near [data-group='now'] .card:not(.hero):hover { background: var(--sheet); }
 .card.hero { --lamp: var(--bob); --word: var(--tint); }
 .card:is(.ringing, .soon, .asking) { --lamp: var(--warn); --word: var(--amber); }
-[data-group='now'] .card.hero { background: radial-gradient(300px 150px at 0 0, color-mix(in srgb, var(--lamp) 19%, transparent), transparent), linear-gradient(90deg, color-mix(in srgb, var(--lamp) 9%, transparent), color-mix(in srgb, var(--lamp) 3%, transparent)), var(--tile); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 26%, transparent), inset 0 1px 0 color-mix(in srgb, var(--lamp) 22%, transparent); }
+[data-group='now'] .card.hero { background: var(--tile); box-shadow: var(--tile-light); }
 .hero .row > * { align-self: center; margin-top: 0; }
 .hero .row { display: grid; grid-template: 'mark over act' auto 'words words words' auto / auto 1fr auto; align-items: center; row-gap: 9px; padding: 14px 14px 14px 16px !important; }
-.hero .mark { grid-area: mark; width: 30px; height: 30px; margin-right: 11px; border-radius: 50%; color: var(--on-bob); background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 16px -2px color-mix(in srgb, var(--lamp) 60%, transparent); }
-.hero:is(.ringing, .soon, .asking) .mark { background: linear-gradient(180deg, #ffd78f, var(--warn)); color: #17090f; }
+.hero .mark { grid-area: mark; width: 30px; height: 30px; margin-right: 11px; border-radius: 50%; color: var(--on-bob); background: var(--flow); }
+.hero:is(.ringing, .soon, .asking) .mark { background: var(--warn); color: #17090f; }
 .hero .mark svg { width: 17px; height: 17px; }
 .running .mark svg { animation: turn 3.2s linear infinite; fill: currentColor; stroke-width: 1; }
 @keyframes turn { to { rotate: 1turn; } }
-.over { grid-area: over; min-width: 0; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.over b { font-weight: 620; color: var(--word, var(--cream)); }
+.over { grid-area: over; min-width: 0; font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.over b { font-weight: var(--w-2); color: var(--word, var(--cream)); }
 .over span:not(:empty)::before { content: '·'; margin: 0 6px; }
 .hero .words { grid-area: words; cursor: default; }
-.hero .title { font-size: 18px; font-weight: 650; line-height: 23px; letter-spacing: -0.017em; -webkit-line-clamp: 3; }
-.hero .line { margin-top: 2px; font-size: 13.5px; line-height: 19px; }
+.hero .title { font-size: var(--t-4); font-weight: var(--w-2); line-height: 1.28; letter-spacing: -0.017em; -webkit-line-clamp: 3; }
+.hero .line { margin-top: 2px; font-size: var(--t-2); line-height: 1.46; }
 .card:is(.hero, .waiting, .locked, .missed) .line svg { display: none; }
 .asking .line { color: var(--cream); }
 .hero .extras { top: 10px; bottom: auto; height: 38px; right: 6px; padding-top: 5px; background: none; }
-.hero .act { grid-area: act; width: auto; height: 30px; margin-left: 8px; padding: 0 13px 0 8px; display: flex; align-items: center; gap: 4px; border-radius: 15px; background: linear-gradient(180deg, color-mix(in srgb, var(--coral) 24%, transparent), color-mix(in srgb, var(--coral) 13%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 24%, transparent); color: var(--coral); font-size: 13px; font-weight: 600; letter-spacing: -0.005em; }
+.hero .act { grid-area: act; width: auto; min-height: 30px; margin-left: 8px; padding: 0 13px 0 8px; display: flex; align-items: center; gap: 4px; border-radius: var(--r-3); background: color-mix(in srgb, var(--coral) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 24%, transparent); color: var(--coral); font-size: var(--t-2); font-weight: var(--w-2); letter-spacing: -0.005em; }
 .hero .act:hover { background: var(--danger); color: #fff; }
 .act:not(.hero *) { margin: 0 -6px 0 6px; }
 /* The way he has come, step by step */
@@ -209,7 +209,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .card:is(.ringing, .soon, .missed, .failed) .live { display: block; }
 .card:is(.missed, .failed) .live { padding: 0 14px 12px 50px; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.acts button { height: 32px; padding: 0 14px; border-radius: 16px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 600; transition: background 0.12s, scale 0.2s var(--spring); }
+.acts button { min-height: var(--hit); padding: 0 14px; border-radius: var(--r-3); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--t-2); font-weight: var(--w-2); transition: background var(--d-quick), scale var(--d-press); }
 .acts button:hover { background: var(--fill-3); }
 .acts button:active { scale: 0.96; }
 .acts .main { background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light); }
@@ -230,25 +230,25 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .mark .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); stroke-width: 2.6; }
 .ring circle:first-child { stroke: var(--fill-3); }
 .ring circle:last-child { stroke: var(--bob); stroke-dasharray: 81.7; }
-.timer .when { padding: 0; background: none; font-size: 22px; line-height: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--cream); transition: translate 0.2s var(--glide); }
+.timer .when { padding: 0; background: none; font-size: var(--t-5); line-height: 1.08; font-weight: var(--w-2); letter-spacing: -0.03em; color: var(--cream); transition: translate 0.2s var(--glide); }
 .timer.off .when { color: var(--dust); }
 .timer:not(.hero) .extras { align-items: center; padding: 0 8px 0 0; background: none; }
 .near .timer:hover .when, .timer:focus-within .when { translate: -50px 0; }
 
 /* ------------------------------------------------------------ deleted, undo --- */
-.gone { position: relative; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px; border-radius: 14px; background: var(--fill); font-size: 13.5px; font-weight: 500; color: var(--dust); overflow: hidden; animation: fade 0.2s; }
+.gone { position: relative; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); overflow: hidden; animation: fade 0.2s; }
 .gone span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gone i { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--spectrum); transform-origin: 0 50%; animation: drain 5s linear forwards; }
 @keyframes fade { from { opacity: 0; } }
-.link { height: 28px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--tint); transition: background 0.12s; }
+.link { min-height: 28px; padding: 0 10px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w-2); color: var(--tint); transition: background var(--d-quick); }
 .link:hover { background: var(--fill-2); }
 
 /* -------------------------------------------------------------------- done --- */
-.label .link { height: 24px; padding: 0 8px; margin-right: -4px; border-radius: 8px; font-size: 12px; color: var(--dust); }
+.label .link { min-height: 24px; padding: 0 8px; margin-right: -4px; border-radius: var(--r-1); font-size: var(--t-1); color: var(--dust); }
 .label .link:hover { color: var(--cream); }
 [data-group='done'] > ul { padding: 0; background: none; box-shadow: none; }
 .done .row { min-height: 36px; padding: 3px 14px 3px 12px; }
-.done .title { font-size: 14px; font-weight: 480; color: var(--dust); text-decoration-color: color-mix(in srgb, var(--dust) 60%, transparent); -webkit-line-clamp: 1; }
+.done .title { font-size: var(--t-2); font-weight: var(--w); color: var(--dust); -webkit-line-clamp: 1; }
 .done .words { cursor: default; }
 
 /* ----------------------------------------------------------------- editing --- */
@@ -256,41 +256,40 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 [data-group='now'] .card.editing { background: var(--tile); box-shadow: var(--tile-light); }
 .card.editing > :not(.edit) { display: none; }
 .edit { padding: 9px; display: grid; gap: 11px; animation: fade 0.16s; }
-.edit label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: var(--dust); }
-.edit :is(input, textarea) { width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 14px; font-weight: 500; color: var(--cream); user-select: text; cursor: text; resize: none; transition: box-shadow 0.12s; }
-.edit > input { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.edit textarea { min-height: 60px; max-height: 130px; line-height: 19px; field-sizing: content; }
+.edit label { display: grid; gap: 5px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
+.edit :is(input, textarea) { width: 100%; padding: 9px 12px; border: 0; border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); font-weight: var(--w); color: var(--cream); user-select: text; cursor: text; resize: none; transition: box-shadow var(--d-quick); }
+.edit > input { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.01em; }
+.edit textarea { min-height: 60px; max-height: 130px; line-height: 1.41; field-sizing: content; }
 .edit :is(input, textarea)::placeholder { color: var(--dust); }
-.edit :is(input, textarea):focus { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bob) 78%, white), 0 0 0 3px color-mix(in srgb, var(--bob) 14%, transparent); }
+.edit :is(input, textarea):focus { outline: none; box-shadow: inset 0 0 0 2px var(--tint); }
 .edit label > span { display: flex; gap: 8px; }
-.edit .means { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; color: var(--mint); }
+.edit .means { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: var(--w-2); color: var(--mint); }
 .edit .means.bad { color: var(--amber); }
 .edit .foot { display: flex; align-items: center; gap: 4px; }
-.edit .foot .link { height: 32px; }
+.edit .foot .link { min-height: var(--hit); }
 .edit .foot .gap + .link { color: var(--dust); }
-.save { height: 32px; margin-left: 4px; padding: 0 16px; border-radius: 16px; background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); font-size: 13px; font-weight: 600; transition: filter 0.12s, scale 0.2s var(--spring); }
+.save { min-height: var(--hit); margin-left: 4px; padding: 0 16px; border-radius: var(--r-3); background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); font-size: var(--t-2); font-weight: var(--w-2); transition: filter var(--d-quick), scale var(--d-press); }
 .save:hover { filter: brightness(0.93); }
 .save:active { scale: 0.96; }
 
 /* ------------------------------------------------------------------- empty --- */
 .empty { padding: 6px 0 10px; text-align: center; }
-.empty h2 { margin-top: 18px; font-size: 20px; line-height: 26px; font-weight: 670; letter-spacing: -0.022em; }
-.empty p { margin: 4px auto 20px; max-width: 260px; font-size: 14px; line-height: 20px; color: var(--dust); text-wrap: balance; }
+.empty h2 { margin-top: 18px; font-size: var(--t-4); line-height: 1.44; font-weight: var(--w-2); letter-spacing: -0.022em; }
+.empty p { margin: 4px auto 20px; max-width: 260px; font-size: var(--t-3); line-height: 1.33; color: var(--dust); text-wrap: balance; }
 .empty.done-all { padding-bottom: 0; }
 .empty.done-all .ideas { display: none; }
-.ideas { display: grid; padding: 4px; border-radius: 18px; background: var(--tile); box-shadow: var(--tile-light); }
-.ideas button { display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 12px; border-radius: 14px; font-size: 14px; font-weight: 500; text-align: left; transition: background 0.14s; }
+.ideas { display: grid; padding: 4px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.ideas button { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border-radius: var(--r-2); font-size: var(--t-3); font-weight: var(--w); text-align: left; transition: background var(--d-quick); }
 .ideas button:hover { background: var(--sheet); }
-.ideas svg { flex: none; width: 18px; height: 18px; color: var(--dust); transition: color 0.14s; }
+.ideas svg { flex: none; width: 18px; height: 18px; color: var(--dust); transition: color var(--d-quick); }
 .ideas button:hover svg { color: var(--tint); }
 /* Three sheets of glass, one behind the other, and what is on them is done. */
 .art { position: relative; width: 190px; height: 104px; margin: 10px auto 0; }
-.art::before { content: ''; position: absolute; left: 50%; top: 56%; width: 250px; height: 150px; translate: -50% -50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--bob-2) 24%, transparent), transparent); }
-.art i { position: absolute; left: 0; right: 0; height: 52px; border-radius: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--cream) 9%, var(--under)), var(--under)); box-shadow: inset 0 1px 0 var(--line-2), inset 0 0 0 1px var(--line), var(--shade); }
+.art i { position: absolute; left: 0; right: 0; height: 52px; border-radius: var(--r-3); background: linear-gradient(180deg, color-mix(in srgb, var(--cream) 9%, var(--under)), var(--under)); box-shadow: inset 0 1px 0 var(--line-2), inset 0 0 0 1px var(--line), var(--shade); }
 .art i:nth-child(1) { top: 6px; scale: 0.76; opacity: 0.45; }
 .art i:nth-child(2) { top: 22px; scale: 0.88; opacity: 0.75; }
 .art i:nth-child(3) { top: 42px; }
-.art i:nth-child(3)::before, .art i:nth-child(3)::after { content: ''; position: absolute; left: 58px; top: 17px; width: 98px; height: 7px; border-radius: 7px; background: var(--fill-3); }
+.art i:nth-child(3)::before, .art i:nth-child(3)::after { content: ''; position: absolute; left: 58px; top: 17px; width: 98px; height: 7px; border-radius: var(--r-1); background: var(--fill-3); }
 .art i:nth-child(3)::after { top: 30px; width: 58px; background: var(--fill-2); }
 .art b { position: absolute; left: 13px; top: 52px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--on-bob); background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 22px color-mix(in srgb, var(--bob) 50%, transparent); }
 .art svg { width: 21px; height: 21px; stroke-width: 2.8; stroke-dasharray: 18; }
@@ -302,33 +301,44 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 /* --------------------------------------------------------------- add field --- */
 footer { position: relative; flex: none; padding: 6px 12px 12px; }
-.hint { display: flex; align-items: center; gap: 4px; padding: 0 0 6px 8px; font-size: 12px; color: var(--dust); }
+.hint { display: flex; align-items: center; gap: 4px; padding: 0 0 6px 8px; font-size: var(--t-1); color: var(--dust); }
 .hint span { flex: 1; }
-.hint .link { font-size: 12px; }
+.hint .link { font-size: var(--t-1); }
 #add { position: relative; }
-.field { display: flex; align-items: center; height: 48px; border-radius: 16px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); cursor: text; transition: box-shadow 0.12s; }
-.field:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bob) 78%, white), 0 0 0 4px color-mix(in srgb, var(--bob) 14%, transparent); }
-.field svg { flex: none; width: 20px; height: 20px; margin: 0 2px 0 14px; color: var(--dust); transition: color 0.12s; }
+.field { display: flex; align-items: center; min-height: 48px; border-radius: var(--r-3); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); cursor: text; transition: box-shadow var(--d-quick); }
+.field:focus-within { box-shadow: inset 0 0 0 2px var(--tint); }
+.field svg { flex: none; width: 20px; height: 20px; margin: 0 2px 0 14px; color: var(--dust); transition: color var(--d-quick); }
 .field:focus-within svg { color: var(--tint); }
-.field input { flex: 1; min-width: 0; height: 100%; padding: 0 50px 0 8px; border: 0; background: none; font-size: 15px; user-select: text; cursor: text; }
+.field input { flex: 1; min-width: 0; height: 100%; padding: 0 50px 0 8px; border: 0; background: none; font-size: var(--t-3); user-select: text; cursor: text; }
 .field input:focus { outline: none; }
 .field input::placeholder { color: var(--dust); }
-.go { position: absolute; right: 7px; top: 7px; width: 34px; height: 34px; padding: 0; border-radius: 11px; display: grid; place-items: center; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); color: var(--on-bob); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.14s, scale 0.3s var(--spring); }
+.go { position: absolute; right: 7px; top: 7px; width: 34px; height: 34px; padding: 0; border-radius: var(--r-2); display: grid; place-items: center; background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); color: var(--on-bob); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.14s, scale 0.3s var(--spring); }
 .go svg { width: 18px; height: 18px; stroke-width: 2.1; }
 .typed .go { opacity: 1; scale: 1; pointer-events: auto; }
 .typed .go:active { scale: 0.92; }
-.told { max-height: 0; overflow: hidden; padding: 0 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--dust); transition: max-height 0.2s var(--glide), padding 0.2s var(--glide); }
-.told:not(:empty) { max-height: 62px; padding-top: 8px; }
-.told b { font-weight: 600; color: var(--mint); }
+.told { padding: 0 8px; font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); color: var(--dust); }
+.told:not(:empty) { padding-top: 8px; animation: come var(--d-quick) var(--out); }
+.told:empty { display: none; }
+.told b { font-weight: var(--w-2); color: var(--mint); }
 .told.job b { color: var(--tint); }
 .told.reminder b { color: var(--cream); }
 .told.bad { color: var(--amber); }
 
-@media (prefers-reduced-motion: reduce) {
-  .panel, .shown .panel { transform: none; transition: opacity 0.12s !important; }
-  /* These tell the time, so they go on, in steps rather than gliding. */
-  .card.soon .bar i { animation-duration: var(--left) !important; animation-timing-function: steps(10) !important; }
-  .gone i { animation-duration: 5s !important; animation-timing-function: steps(5) !important; }
-  /* A new card is still pointed out: the glow is there, and then it is not. */
-  .card.fading::after { animation-duration: 1.54s !important; animation-timing-function: step-end !important; }
+/* Less motion, by Windows or by the setting (ease.js puts data-motion on for both) */
+:root[data-motion='less'] :is(.panel, .shown .panel) { transform: none; transition: opacity 0.12s !important; }
+/* These tell the time, so they go on, in steps rather than gliding. */
+:root[data-motion='less'] .card.soon .bar i { animation-duration: var(--left) !important; animation-timing-function: steps(10) !important; }
+:root[data-motion='less'] .gone i { animation-duration: 5s !important; animation-timing-function: steps(5) !important; }
+/* A new card is still pointed out: the glow is there, and then it is not. */
+:root[data-motion='less'] .card.fading::after { animation-duration: 1.54s !important; animation-timing-function: step-end !important; }
+
+:root[data-text='large'] .title { -webkit-line-clamp: 4; }
+:root[data-text='large'] .panel-head p { white-space: normal; }
+:root[data-roomy] .extras .icon-btn { width: 36px; height: 36px; }
+@media (forced-colors: active) {
+  .group > ul, .field, .edit :is(input, textarea), [data-group='now'] .card { border: 1px solid CanvasText; }
+  .words { border: 0 !important; }
+  .mark.round::before { border: 2px solid CanvasText; }
+  :is(.done, .ticked) .mark.round::before { border: 0; }
+  .extras { background: Canvas; }
 }

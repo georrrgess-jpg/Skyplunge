@@ -3,7 +3,7 @@
 import { ease } from './ease.js';
 
 const RANK = { questions: ['question'], answers: ['question', 'answer'], all: null };
-let calmly = null, urgently = null, last = '', timer;
+let calmly = null, urgently = null, home = null, last = '', timer;
 const region = (role, live) => {
   const el = document.createElement('div');
   el.className = 'only-read';
@@ -19,6 +19,7 @@ export function say(text, urgent = false, kind = urgent ? 'question' : 'news') {
   const words = String(text ?? '').trim(), wanted = RANK[ease().readerSays];
   if (!words || words === last || (wanted && !wanted.includes(kind))) return false;
   last = words;
+  if (home !== document.body) (home = document.body), (calmly = urgently = null);
   calmly ||= region('status', 'polite');
   urgently ||= region('alert', 'assertive');
   const el = urgent ? urgently : calmly;

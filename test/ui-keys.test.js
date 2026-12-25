@@ -184,7 +184,7 @@ test('a button that was used last does not catch the next key', async (t) => {
 test('while a question is open the bar says how to answer it from the keyboard', async (t) => {
   const p = await open(t);
   p.ask();
-  assert.equal(p.byId.hint.textContent, 'or just say yes or no');
+  assert.equal(p.byId.hint.textContent, 'or say yes or no');
   assert.ok(!p.byId.composer.shown);
   p.keyboard();
   assert.match(p.byId.hint.textContent, /type yes or no/);

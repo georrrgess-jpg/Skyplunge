@@ -31,7 +31,7 @@ const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
 const { trayTip, trayMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
-const { easeOf, textFactor } = require('./ease');
+const { easeOf, textFactor, grown } = require('./ease');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -137,8 +137,12 @@ function createOverlay() {
 // One pixel short of full screen, so Windows doesn't treat it as a full-screen app.
 const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height - 1 });
 
+/** How large words are just now, 1 to 2. The windows that hold them grow with them. */
+const large = () => textFactor(settings.view(), system);
+
 function placeIsland() {
-  if (!parts.bar?.moving()) island.setBounds(barBounds(eyes.current().bounds, ISLAND, settings.get('barAt')));
+  const { bounds } = eyes.current();
+  if (!parts.bar?.moving()) island.setBounds(barBounds(bounds, grown(ISLAND, large(), bounds), settings.get('barAt')));
 }
 
 function placeAll() {
@@ -407,6 +411,7 @@ function registerShortcut(accel) {
 function broadcastSettings() {
   applyLook();
   easy.forEach((page, win) => putEase(win, page));
+  if (island && !island.isDestroyed()) placeIsland();
   for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
@@ -580,7 +585,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
+    ROOT, isWin, FLOATING, large, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),

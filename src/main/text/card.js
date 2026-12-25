@@ -2,6 +2,8 @@
 // The card with a text that Bob does not put anywhere by himself: a long answer, a translation, or
 // new words for a text that can only be read. It comes up beside the pointer, takes no
 // keyboard away, and clicks beside it go through to what is below.
+const { grown } = require('../ease');
+
 const WIDTH = 408, HEIGHT = 440, PAD = 24, GAP = 18, EDGE = 12;
 const LEAVE_MS = 200;
 const STEP = 60; // so far one kept card lies below the other: the titles of all of them can be read
@@ -25,7 +27,15 @@ class TextCard {
     listen(win, 'text:close', () => this.shutIt());
     listen(win, 'text:grab', () => this.grab());
     listen(win, 'text:drop', () => this.drop());
-    ctx.onSettings((s) => this.send('settings', s || ctx.settings.view?.() || {}));
+    ctx.onSettings((s) => {
+      this.send('settings', s || ctx.settings.view?.() || {});
+      if (this.shown && this.spot && !this.drag) this.drag = { dx: 0, dy: 0 }, this.fit(ctx.eyes.current().workArea), this.drop();
+    });
+  }
+
+  /** How large it is: it grows with the words in it, see ease.js */
+  fit(area) {
+    ({ width: this.wide, height: this.high } = grown({ width: WIDTH, height: HEIGHT }, this.ctx.large?.(), area));
   }
 
   send(channel, data) {
@@ -36,7 +46,8 @@ class TextCard {
     if (this.win && !this.win.isDestroyed()) return;
     this.ready = false;
     const { makeWindow, FLOATING } = this.ctx;
-    this.win = makeWindow('text', { ...FLOATING, width: WIDTH + 2 * PAD, height: HEIGHT + 2 * PAD, title: 'Bob’s card' });
+    if (!this.wide) this.fit();
+    this.win = makeWindow('text', { ...FLOATING, width: this.wide + 2 * PAD, height: this.high + 2 * PAD, title: 'Bob’s card' });
     this.win.setAlwaysOnTop(true, 'screen-saver', 3);
     this.win.setContentProtection(true);
     this.win.setIgnoreMouseEvents(true);
@@ -76,20 +87,22 @@ class TextCard {
   place() {
     if (this.kept >= 0) {
       const { workArea: w } = this.ctx.eyes.current();
+      this.fit(w);
       this.up = false;
-      this.spot = this.inside({ x: w.x + w.width - WIDTH - 2 * EDGE, y: w.y + 2 * EDGE + this.kept * STEP }, w);
+      this.spot = this.inside({ x: w.x + w.width - this.wide - 2 * EDGE, y: w.y + 2 * EDGE + this.kept * STEP }, w);
       return;
     }
     const { screen, eyes } = this.ctx, p = screen.getCursorScreenPoint();
     const { workArea: w } = screen.getDisplayNearestPoint?.(p) || eyes.current();
-    const right = p.x + GAP + WIDTH <= w.x + w.width - EDGE;
-    this.up = p.y + GAP + HEIGHT > w.y + w.height - EDGE;
-    const x = right ? p.x + GAP : p.x - GAP - WIDTH, y = this.up ? p.y - GAP - HEIGHT : p.y + GAP;
+    this.fit(w);
+    const right = p.x + GAP + this.wide <= w.x + w.width - EDGE;
+    this.up = p.y + GAP + this.high > w.y + w.height - EDGE;
+    const x = right ? p.x + GAP : p.x - GAP - this.wide, y = this.up ? p.y - GAP - this.high : p.y + GAP;
     this.spot = this.inside({ x, y }, w);
   }
 
   inside({ x, y }, w) {
-    return { x: Math.max(w.x + EDGE, Math.min(w.x + w.width - WIDTH - EDGE, x)), y: Math.max(w.y + EDGE, Math.min(w.y + w.height - HEIGHT - EDGE, y)) };
+    return { x: Math.max(w.x + EDGE, Math.min(w.x + w.width - this.wide - EDGE, x)), y: Math.max(w.y + EDGE, Math.min(w.y + w.height - this.high - EDGE, y)) };
   }
 
   hide() {
@@ -107,7 +120,7 @@ class TextCard {
   }
 
   move() {
-    this.win.setBounds({ x: Math.round(this.spot.x) - PAD, y: Math.round(this.spot.y) - PAD, width: WIDTH + 2 * PAD, height: HEIGHT + 2 * PAD });
+    this.win.setBounds({ x: Math.round(this.spot.x) - PAD, y: Math.round(this.spot.y) - PAD, width: this.wide + 2 * PAD, height: this.high + 2 * PAD });
   }
 
   /** The window takes the mouse only where there is something to see. */
@@ -133,7 +146,7 @@ class TextCard {
   drop() {
     if (!this.drag) return;
     this.drag = null;
-    const { workArea } = this.ctx.screen.getDisplayNearestPoint({ x: Math.round(this.spot.x + WIDTH / 2), y: Math.round(this.spot.y + HEIGHT / 2) });
+    const { workArea } = this.ctx.screen.getDisplayNearestPoint({ x: Math.round(this.spot.x + this.wide / 2), y: Math.round(this.spot.y + this.high / 2) });
     this.spot = this.inside(this.spot, workArea);
     this.move();
   }

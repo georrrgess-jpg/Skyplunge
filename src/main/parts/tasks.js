@@ -317,6 +317,7 @@ module.exports = (ctx) => {
   });
   ctx.onSettings((s) => {
     panel.send('settings', s);
+    if (panel.isOpen()) panel.place(); // larger words, a larger window
     changed();
   });
   screen.on('display-metrics-changed', () => panel.isOpen() && panel.place());

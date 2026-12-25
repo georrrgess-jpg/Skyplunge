@@ -2,6 +2,7 @@
 // The little window beside Bob's bar: where it stands, when it goes away again,
 // and that it never takes the mouse or the keyboard unless the user reaches for it.
 const EventEmitter = require('events');
+const { grown } = require('../ease');
 
 const WIDTH = 372, PAD = 24; // the window is a little larger than the panel, for its shadow
 const BAR_WINDOW = 620, BAR_HALF = 270, GAP = 16, EDGE = 12, TOP = 10;
@@ -21,23 +22,24 @@ const close = (a, b) => a && b && ['x', 'y', 'width', 'height'].every((k) => a[k
  * @param at where the bar stands along the top edge, see bar-place.js
  * @returns { x, y, max, display } the corner of the panel and how tall it may grow
  */
-function placeFor(spot, displays, bar, at = 0.5) {
+function placeFor(spot, displays, bar, at = 0.5, large = 1) {
   const kept = spot && (displays.find((d) => d.id === spot.id) || displays.find((d) => close(d.bounds, spot.bounds)));
   const display = kept || bar;
   const { workArea: w, bounds: b } = display;
-  const right = w.x + w.width - WIDTH - EDGE;
+  const wide = grown({ width: WIDTH, height: MOST }, large, w).width, half = Math.min(BAR_HALF * large, w.width / 2);
+  const right = w.x + w.width - wide - EDGE;
   let x, y;
   if (kept) [x, y] = [w.x + spot.x, w.y + spot.y];
   else {
     const middle = b.x + (b.width - Math.min(b.width, BAR_WINDOW)) * at + Math.min(b.width, BAR_WINDOW) / 2;
-    x = Math.round(middle + BAR_HALF + GAP);
+    x = Math.round(middle + half + GAP);
     y = Math.max(b.y + TOP, w.y);
-    if (x > right && at > 0.5) x = Math.round(middle - BAR_HALF - GAP - WIDTH); // it stands far right, so to the left of it
-    if (x > right || x < w.x + EDGE) y = Math.max(y, b.y + 92); // no room beside the bar, so below it
+    if (x > right && at > 0.5) x = Math.round(middle - half - GAP - wide); // it stands far right, so to the left of it
+    if (x > right || x < w.x + EDGE) y = Math.max(y, b.y + 44 + 48 * large); // no room beside the bar, so below it
   }
   x = clamp(x, w.x + EDGE, Math.max(w.x + EDGE, right));
   y = clamp(y, w.y, Math.max(w.y, w.y + w.height - LEAST - EDGE));
-  return { x: Math.round(x), y: Math.round(y), max: Math.min(MOST, w.y + w.height - Math.round(y) - EDGE), display };
+  return { x: Math.round(x), y: Math.round(y), max: Math.min(MOST * large, w.y + w.height - Math.round(y) - EDGE), display };
 }
 
 /** Events: opening(), closed() */
@@ -59,7 +61,8 @@ class Panel extends EventEmitter {
     if (this.win && !this.win.isDestroyed()) return;
     const { makeWindow, FLOATING, screen } = this.ctx;
     const tall = Math.max(...screen.getAllDisplays().map((d) => d.workArea.height));
-    this.size = { width: WIDTH + 2 * PAD, height: Math.min(MOST, tall) + 2 * PAD };
+    this.tall = tall;
+    this.fit();
     this.win = makeWindow('tasks', { ...FLOATING, ...this.size, title: 'Bob’s tasks' });
     this.top();
     this.win.setContentProtection(true); // Bob must not see it on his pictures of the screen
@@ -70,6 +73,13 @@ class Panel extends EventEmitter {
       this.close();
     });
     this.win.on('blur', () => this.type(false, { back: false }));
+  }
+
+  /** It grows with the words in it, see ease.js. */
+  fit() {
+    const { width, height } = grown({ width: WIDTH, height: MOST }, this.ctx.large?.(), this.ctx.eyes.current().workArea);
+    this.wide = width;
+    this.size = { width: width + 2 * PAD, height: Math.min(height, this.tall) + 2 * PAD };
   }
 
   top() {
@@ -101,7 +111,8 @@ class Panel extends EventEmitter {
   place() {
     if (!this.win || this.drag) return;
     const { screen, eyes } = this.ctx;
-    const at = placeFor(this.list.panel.spot, screen.getAllDisplays(), eyes.current(), this.ctx.settings?.get('barAt'));
+    this.fit();
+    const at = placeFor(this.list.panel.spot, screen.getAllDisplays(), eyes.current(), this.ctx.settings?.get('barAt'), this.ctx.large?.());
     this.max = at.max;
     this.moveTo(at.x, at.y);
     this.send('place', { max: at.max });
@@ -242,7 +253,7 @@ class Panel extends EventEmitter {
 
   /** Remembers the place, on the monitor where the middle of its head is. */
   keep() {
-    const d = this.ctx.screen.getDisplayNearestPoint({ x: this.at.x + WIDTH / 2, y: this.at.y + 20 });
+    const d = this.ctx.screen.getDisplayNearestPoint({ x: this.at.x + this.wide / 2, y: this.at.y + 20 });
     const w = d.workArea;
     this.list.keepPanel({ spot: { id: d.id, bounds: d.bounds, x: this.at.x - w.x, y: this.at.y - w.y } });
     this.place();

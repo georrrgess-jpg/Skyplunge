@@ -1,9 +1,9 @@
+import { calm } from './ease.js';
 import { applyTheme } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 const send = (channel, data) => bobApi.send(`tasks:${channel}`, data);
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 let items = [], h12 = true, shown = false;
 let byKeys = false; // the user came by keyboard, so the keyboard stays here
@@ -270,7 +270,7 @@ function card(t) {
 /** Does something to the layout and lets everything glide to its new place. */
 function glide(change) {
   const box = $('scroll');
-  const move = shown && !calm.matches;
+  const move = shown && !calm();
   const before = new Map(move ? [...document.querySelectorAll('.card, .gone, .label')].filter((el) => el.offsetParent).map((el) => [el, el.getBoundingClientRect().top]) : []);
   const tall = box.offsetHeight;
   change();
@@ -384,7 +384,7 @@ function point(still = false) {
     c.glow = setTimeout(() => c.el.classList.add('fading'), 1260);
     c.el.onanimationend = (e) => e.animationName === 'glow' && c.el.classList.remove('fresh', 'still', 'fading');
   }
-  first?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  first?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
 }
 
 function tick(t) {
@@ -393,7 +393,7 @@ function tick(t) {
   if (t.done) c.el.classList.remove('done');
   else c.el.classList.add('ticked');
   c.el.querySelector('.mark').setAttribute('aria-checked', String(!t.done));
-  setTimeout(() => send('tick', { id: t.id, done: !t.done }), t.done || calm.matches ? 0 : 420);
+  setTimeout(() => send('tick', { id: t.id, done: !t.done }), t.done || calm() ? 0 : 420);
   say(`${t.title}, ${t.done ? 'open again' : 'done'}`);
 }
 
@@ -459,7 +459,7 @@ function lift(e, el, grip) {
   grip.setPointerCapture(e.pointerId);
   dragging = { el };
   el.classList.add('lifted');
-  all.forEach((x) => x !== el && (x.style.transition = calm.matches ? '' : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)'));
+  all.forEach((x) => x !== el && (x.style.transition = calm() ? '' : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)'));
   const draw = () => {
     const r = box.getBoundingClientRect();
     if (y > r.bottom - 34) box.scrollTop += 6;
@@ -485,7 +485,7 @@ function lift(e, el, grip) {
     if (!cancelled && to !== from) {
       const rest = all.filter((x) => x !== el);
       rest.splice(to, 0, el);
-      const was = calm.matches;
+      const was = calm();
       place(el.dataset.id, rest[to + 1]?.dataset.id || after(rest[to - 1].dataset.id, el.dataset.id));
       if (!was) for (const x of all) {
         const by = now.get(x) - x.getBoundingClientRect().top;

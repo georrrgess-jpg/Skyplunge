@@ -74,6 +74,8 @@ test('while he thinks, the last thing he did stays for a moment, and then it say
   assert.equal(p.words('line'), 'Working out the next step');
   p.tell('plan', { steps: ['Open it', 'Fill it in', 'Save it'], at: 2 });
   assert.equal(p.words('line'), 'Fill it in');
+  assert.equal(p.words('over'), 'Step 2 of 3', 'while the list lies open below, that is enough');
+  p.wait(3300);
   assert.match(p.words('over'), /^2 of 3 {2}· {2}Working out/);
 });
 
@@ -175,23 +177,24 @@ test('a question says what it belongs to, that it waits, and how to answer it wi
   p.tell('asked', 'clean up my old folder');
   p.tell('state', { state: 'thinking', detail: '' });
   p.ask(3, 'Permanently delete the files in “C:\\Users\\Me\\Documents\\Old versions\\2019”?');
-  assert.equal(p.words('over'), 'Clean up my old folder');
+  assert.deepEqual([p.words('line'), p.words('over')], ['Clean up my old folder', 'Needs your answer']);
   assert.equal(p.words('question'), 'Permanently delete the files in “2019”?');
-  assert.equal(p.words('about').replace(/\u200b/g, ''), 'C:\\Users\\Me\\Documents\\Old versions\\2019');
+  assert.deepEqual(p.byId.about.kids.map((f) => f.kids.map((k) => k.textContent.replace(/\u200b/g, ''))), [['Folder', 'C:\\Users\\Me\\Documents\\Old versions\\2019']], 'a fact, with a word for what it is');
   assert.equal(p.words('byKeys'), 'Ctrl Shift Space to type it');
   p.wait(25000);
   p.tell('hearing', false);
-  assert.match(p.words('over'), /^Waiting for you, 0:25 {2}· {2}Clean up/);
+  assert.equal(p.words('over'), 'Waiting for you, 0:25');
   p.keyboard();
   assert.ok(!p.shown('byKeys'));
-  p.type(['ArrowLeft']);
-  assert.equal(p.focus, 'yes');
+  assert.equal(p.focus, 'no', 'something is lost: the keyboard starts on the harmless answer');
   p.type(['ArrowRight']);
+  assert.equal(p.focus, 'yes');
+  p.type(['ArrowLeft']);
   assert.equal(p.focus, 'no');
   p.type(['Escape']);
   assert.equal(p.focus, 'text', 'Esc comes back to the box, and answers nothing');
   assert.deepEqual(p.answers, []);
-  p.type(['ArrowRight', 'Enter']);
+  p.type(['ArrowLeft', 'Enter']);
   assert.deepEqual(p.answers, [{ id: 3, yes: false }]);
 });
 
@@ -242,7 +245,7 @@ test('the list of jobs: what goes on first, what each one does under it, and a l
   near(p);
   const rows = p.byId.jobList.kids;
   assert.deepEqual(rows.map((r) => r.kids[1].textContent), ['Worksheet', 'Laptops', 'Mail', 'Call', 'Paper', 'Summary']);
-  assert.deepEqual(rows.map((r) => r.kids[2].textContent), ['Now', 'Under way', 'Next', 'Later', 'Didn’t work', 'Done']);
+  assert.deepEqual(rows.map((r) => r.kids[2].textContent.trim()), ['Now', 'Under way', 'Next', 'Later', 'Didn’t work', 'Done']);
   assert.equal(rows[1].kids[3].textContent, 'Reading bestbuy.com, step 4');
   p.press(p.byId.watch);
   assert.deepEqual(p.sent.at(-1), ['island:home', 'crew']);
@@ -324,4 +327,96 @@ test('there is one cross at a time, and it closes what is in front of you', asyn
   assert.ok(!p.shown('foot'));
   p.press(sign(p, 'Close'));
   assert.ok(cross() && p.shown('foot'));
+});
+
+// ------------------------------------------------------- what is read out, and size ---
+/** All that a screen reader would be told, as the two regions of live.js were filled. */
+function told(p) {
+  const said = [];
+  const watch = () => {
+    for (const el of p.byId.island.parent.kids.filter((k) => k['aria-live'])) {
+      if (el.watched) continue;
+      el.watched = true;
+      let words = el.inside;
+      Object.defineProperty(el, 'inside', { get: () => words, set: (v) => ((words = v), v.length && said.push([el['aria-live'], v.join('')])) });
+    }
+  };
+  return { watch, said };
+}
+
+test('a sentence and the answer to it are read out once each, however often they change', async (t) => {
+  const p = await open(t), { watch, said } = told(p);
+  ready(p);
+  const hush = () => (p.wait(100), watch());
+  p.tell('approval', { id: 1, question: 'Go on?' }); // so that both regions are there
+  p.tell('approval', null);
+  p.tell('caption', { kind: 'done', text: 'Fine.' });
+  hush();
+  p.wait(9000);
+  said.length = 0;
+  p.tell('hearing', true);
+  const words = 'what is the tallest building in the whole wide world';
+  for (let i = 4; i <= words.length; i += 3) (p.tell('transcript', { text: words.slice(0, i) }), p.wait(120));
+  p.tell('hearing', false);
+  p.tell('asked', words);
+  p.wait(300);
+  p.tell('state', { state: 'thinking', detail: '' });
+  const answer = 'The Burj Khalifa in Dubai, at 828 meters.';
+  for (let i = 3; i < answer.length; i += 4) (p.tell('caption', { kind: 'stream', text: answer.slice(0, i) }), p.wait(60));
+  p.tell('state', { state: 'ready', detail: '' });
+  p.tell('caption', { kind: 'done', text: answer });
+  p.wait(300);
+  assert.deepEqual(said, [['polite', `I heard: ${words}`], ['polite', answer]]);
+  said.length = 0;
+  p.tell('approval', { id: 2, question: 'Delete old-report.docx?' });
+  p.wait(100);
+  assert.deepEqual(said, [['assertive', 'Is this okay? Delete old-report.docx? Say yes or no.']]);
+});
+
+test('the steps of a plan are read out at most every five seconds, and the last one is not lost', async (t) => {
+  const p = await open(t), { watch, said } = told(p);
+  ready(p);
+  p.tell('caption', { kind: 'done', text: 'Fine.' });
+  p.wait(100);
+  watch();
+  said.length = 0;
+  const steps = ['Open it', 'Read it', 'Fill it in', 'Save it'];
+  p.tell('state', { state: 'acting', detail: 'Clicking' });
+  for (let at = 1; at <= 4; at++) (p.tell('plan', { steps, at }), p.wait(900));
+  assert.deepEqual(said, [['polite', 'Step 1 of 4: Open it']]);
+  p.wait(5000);
+  assert.deepEqual(said.slice(1), [['polite', 'Step 4 of 4: Save it']]);
+});
+
+test('open it has one of two widths, closed it goes in steps, and it is as high as two lines need', async () => {
+  const { barWidth, barHeight, lingerFor } = await load('bar.js');
+  assert.deepEqual([barWidth(0, 'near'), barWidth(0, 'wide'), barWidth(0, 'near', 2)], [480, 560, 960]);
+  assert.deepEqual([161, 199, 201, 900].map((w) => barWidth(w, '')), [200, 200, 240, 560]);
+  assert.deepEqual([barHeight(), barHeight(2)], [48, 80]);
+  assert.ok(lingerFor('x'.repeat(900)) > 80000, 'a long answer stays as long as it takes to read');
+});
+
+test('it grows by transforms alone, and its corners stay round on the way', async () => {
+  const { corners, along } = await load('grow.js');
+  assert.ok(along(0) < 0.001 && along(1) > 0.999 && along(0.2) > 0.6);
+  const [first, ...rest] = corners(24, 0.5, 0.125);
+  assert.equal(first.borderRadius, '48.0px / 192.0px');
+  assert.equal(rest.at(-1).borderRadius, '24.0px / 24.0px');
+  for (const f of ['island.css', 'answers.css']) for (const [, what] of read(f).matchAll(/transition: ([^;}]*)/g)) assert.doesNotMatch(what, /\b(?:width|height|left|top|margin|padding|all)\b/, `${f}: ${what}`);
+});
+
+test('while he works his tools are in the foot with their names, and the line above keeps what it says', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('asked', 'fill in my biology worksheet');
+  p.tell('state', { state: 'acting', detail: 'Clicking question 3' });
+  p.tell('plan', { steps: ['Open it', 'Answer questions 1 to 12'], at: 2 });
+  p.wait(4000);
+  assert.deepEqual([p.words('over'), p.words('line')], ['2 of 2  ·  Clicking question 3', 'Answer questions 1 to 12']);
+  near(p);
+  assert.deepEqual([p.words('over'), p.words('line')], ['Step 2 of 2', 'Fill in my biology worksheet']);
+  assert.ok(!['home', 'tasks', 'keys', 'mic', 'close'].some((id) => p.shown(id)) && p.shown('stop'));
+  assert.deepEqual(p.byId.tools.kids.map((b) => b.textContent), ['Window', 'Tasks', 'Type', 'Mute']);
+  p.press(p.byId.tools.kids[2]);
+  assert.deepEqual(p.sent.at(-1), ['island:keys']);
 });
