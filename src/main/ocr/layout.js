@@ -205,7 +205,7 @@ function order(list, high, deep = 0) {
   return parts.flatMap((p) => order(p.list, high, deep + 1));
 }
 
-const LOW = /^\p{Ll}[\p{L}'’-]*(?:[\s,.;:!?)]|$)/u; // the middle of a sentence, and no address
+const LOW = /^\p{Ll}[\p{L}'’-]*[,.;:!?)]*(?:\s|$)/u; // the middle of a sentence, and no address
 const CUT = /\p{L}[-\u00ad]$/u;
 // "well-" and "known" are one word with its line, "instru-" and "ments" are not.
 const KEEPS = /(?:^|[\s(])(?:well|self|non|half|high|low|long|short|ex|all|co|pre|post|anti|multi|semi|cross|part|full|re|e|x|mid|user|open|old|new|[a-z]|[\w]+-[\w]+)-$/iu;
