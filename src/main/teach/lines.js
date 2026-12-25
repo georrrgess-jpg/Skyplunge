@@ -88,7 +88,7 @@ const KNOWN = { 'ctrl+s': 'Save it', 'ctrl+p': 'Print it', 'ctrl+c': 'Copy it', 
 const keyWords = (combos) => combos.map((c) => KNOWN[c.join('+')] || `Press ${c.map((k) => KEYS[k] || k.toUpperCase()).join('+')}`).join(', then ').replace(/, then (\w)/g, (_, c) => `, then ${c.toLowerCase()}`);
 const place = (target) => target.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
 
-/** @returns { text, kind: 'do'|'wait'|'yours'|'eye', risky, value: what can be changed about it } */
+/** @returns { text, kind: 'do'|'wait'|'yours'|'eye', risky, value: what can be changed about it, with [Label] for a gap } */
 function explain(line, params = []) {
   const { parseLine } = require('../parser');
   const named = Object.fromEntries(params.map((p) => [p.key, `[${p.label}]`]));
@@ -97,9 +97,9 @@ function explain(line, params = []) {
   try { c = parseLine(shown); } catch {}
   if (!c) return { text: cut(shown), kind: 'do', risky: false, value: null };
   const text = say(c), body = c.text?.replace(/\n+$/, '');
-  const value = { open: () => c.target, focus: () => c.target, tab: () => c.name, press: () => c.names[0], set: () => body, type: () => body, write: () => body, paste: () => body, file: () => c.name, say: () => c.text, yours: () => c.what, cell: () => c.range }[c.op]?.();
+  const value = { open: () => c.target, focus: () => c.target, tab: () => c.name, press: () => c.names[0], set: () => body, type: () => body, write: () => body, paste: () => body, file: () => c.name, say: () => c.text, yours: () => c.what, cell: () => c.range, confirm: () => c.text }[c.op]?.();
   const risky = (c.op === 'press' && !!labelRisk(c.names[0])) || (c.op === 'key' && !!assess(c, { windowTitle: 'x', typed: '' })) || c.op === 'confirm';
-  return { text: text.replace(/“(\[[^\]“”]+\])”/g, '$1'), kind: ['expect', 'until', 'wait'].includes(c.op) ? 'wait' : c.op === 'yours' ? 'yours' : c.op === 'byeye' ? 'eye' : 'do', risky, value: value === undefined || gaps(line).length ? null : value };
+  return { text: text.replace(/“(\[[^\]“”]+\])”/g, '$1'), kind: ['expect', 'until', 'wait'].includes(c.op) ? 'wait' : c.op === 'yours' ? 'yours' : c.op === 'byeye' ? 'eye' : 'do', risky, value: value === undefined ? null : value };
 }
 
 function say(c) {
@@ -141,6 +141,7 @@ function withValue(line, text) {
   }
   if (['type', 'write', 'paste'].includes(op)) return `${op} ${escape(v)}${enter}`;
   if (op === 'press') return `press ${flat(v)}`;
+  if (op === 'confirm') return `confirm ${flat(v)}`;
   if (op === 'yours') return `yours ${flat(v)}${c.names?.length ? ` | ${c.names.join(' | ')}` : ''}`;
   if (['open', 'focus', 'tab', 'file', 'say', 'cell'].includes(op)) return `${op} ${flat(v)}`;
   throw new Error('This step has nothing to change.');

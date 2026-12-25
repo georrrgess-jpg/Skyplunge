@@ -4,7 +4,8 @@
 const { body, item, arrows, list, pair, keyOf } = require('./parse');
 const { guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
-const { readNumber, style, unitOf, tidy } = require('./text');
+const { ellipsis, readNumber, style, unitOf, tidy } = require('./text');
+const { readSpan, alike } = require('./units');
 const { better, lift, arrow, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const n1 = (v) => Number(v.toFixed(1));
@@ -28,13 +29,13 @@ function cards(scene, lines, headline, problems) {
     const f = things.length && /^(?:\d+\s?h(?:ours?)?\b(?:\s?\d+\s?m(?:in)?\b)?|\d+\s?min\b|[~<>≈]?\s?[$€£¥]?\s?\d[\d.,]*\s*(?:[kmbt]n?\b|%|[$€£¥])?)/i.exec(things[0]), figure = f && f[0].trim().length <= 11 && !/^\s*[-–/x]\s*\d/.test(things[0].slice(f[0].length)) ? { v: f[0].trim(), u: things.shift().slice(f[0].length).trim() } : null;
     const lines2 = things.slice(0, 8).map((s) => {
       const m = /^(?:([+✓✔]|yes\b:?)|([-–](?=\s)|[✗✘]|no\b:?|not\b|without\b))\s*(\S.*)$/i.exec(s), sign = m ? (m[1] ? 'yes' : 'no') : '';
-      return { sign, m: wrap(item(sign === 'no' && /^(?:no|not|without)/i.test(m[2]) ? s : m ? m[3] : s).label, { max: W - 64, size: 14, weight: 650, lines: 3 }) };
+      return { sign, m: wrap(item(sign === 'no' && /^(?:no|not|without)/i.test(m[2]) ? s : m ? m[3] : s).label, { max: W - 64, size: 14, weight: 560, lines: 3 }) };
     });
     if (things.length > 8) problems.push('only eight points fit on a card');
-    return { ...c, i, figure, lines: lines2, head: wrap(c.label, { max: W - 40, size: 18, weight: 850, lines: 2 }), sub: c.sub ? wrap(c.sub, { max: W - 40, size: 13, weight: 600, lines: 2 }) : null, unit: figure?.u ? wrap(figure.u, { max: W - 40, size: 13, weight: 650, lines: 2 }) : null, best: !!pick && keyOf(c.label) === pick };
+    return { ...c, i, figure, lines: lines2, head: wrap(c.label, { max: W - 40, size: 18, weight: 720, lines: 2 }), sub: c.sub ? wrap(c.sub, { max: W - 40, size: 13, weight: 520, lines: 2 }) : null, unit: figure?.u ? wrap(figure.u, { max: W - 40, size: 13, weight: 560, lines: 2 }) : null, best: !!pick && keyOf(c.label) === pick };
   });
   if (made.every((c) => c.icon || guessIcon(c.label))) made.forEach((c) => (c.icon ||= guessIcon(c.label)));
-  const signs = made.some((c) => c.icon), figures = made.some((c) => c.figure), big = (c) => (c.figure && widthOf(c.figure.v, 32, 850) > W - 40 ? 24 : 32);
+  const signs = made.some((c) => c.icon), figures = made.some((c) => c.figure), big = (c) => (c.figure && widthOf(c.figure.v, 32, 720) > W - 40 ? 24 : 32);
   const topOf = Math.max(...made.map((c) => c.head.h + (c.sub ? c.sub.h + 2 : 0))), figureOf = figures ? 40 + Math.max(0, ...made.map((c) => c.unit?.h || 0)) + 12 : 0;
   const rowsOf = Math.ceil(n / cols), H = Array.from({ length: rowsOf }, (_, r) => 20 + (signs ? 64 : 0) + topOf + 8 + figureOf + Math.max(...made.slice(r * cols, (r + 1) * cols).map((c) => c.lines.reduce((s, l) => s + l.m.h + 9, 0))) + 16);
   const crown = made.some((c) => c.best) ? 16 : 0;
@@ -48,7 +49,7 @@ function cards(scene, lines, headline, problems) {
     els.push(...words(c.head, 20, y + c.head.h / 2, { a: 'start', fill: signs ? t.ink : t.word(hue) }));
     if (c.sub) els.push(...words(c.sub, 20, y + c.head.h + 2 + c.sub.h / 2, { a: 'start', fill: t.soft }));
     y += topOf + 8;
-    if (c.figure) els.push(text(c.figure.v, 20, y + 18, big(c), { a: 'start', b: 850, fill: t.ink }), ...(c.unit ? words(c.unit, 20, y + 40 + c.unit.h / 2, { a: 'start', fill: t.soft }) : []));
+    if (c.figure) els.push(text(c.figure.v, 20, y + 18, big(c), { a: 'start', b: 720, fill: t.ink }), ...(c.unit ? words(c.unit, 20, y + 40 + c.unit.h / 2, { a: 'start', fill: t.soft }) : []));
     y += figureOf;
     if (c.lines.length) els.push(path(`M20 ${n1(y - 4)}H${W - 20}`, { stroke: t.line, sw: 1.3 }));
     y += 8;
@@ -62,8 +63,8 @@ function cards(scene, lines, headline, problems) {
     }
     scene.item(`c:${keyOf(c.label)}`, { x, y: y0, enter: 'pop' }, els);
     if (c.best) {
-      const w = widthOf('Best choice', 12.5, 850) + 24;
-      scene.item(`best`, { x: x + W / 2, y: y0, enter: 'pop' }, [rect(-w / 2, -13, w, 26, 13, { fill: t.deep(hue) }), text('Best choice', 0, 0, 12.5, { b: 850, fill: white })]);
+      const w = widthOf('Best choice', 12.5, 720) + 24;
+      scene.item(`best`, { x: x + W / 2, y: y0, enter: 'pop' }, [rect(-w / 2, -13, w, 26, 13, { fill: t.deep(hue) }), text('Best choice', 0, 0, 12.5, { b: 720, fill: white })]);
     }
   });
   return { ...about, title: headline.title, w: cols * (W + gap) - gap, h: y0 + H.at(-1) };
@@ -137,12 +138,12 @@ function decide(scene, lines, headline, problems) {
   })(root);
   const averaged = (n) => n.depth === 1 && n.e !== null && n.average;
   for (const n of [root, ...seen.slice(1)]) {
-    n.m = wrap(n.label, { max: n === root ? 170 : 190, grow: 230, size: n === root ? 17 : 15, weight: 800, lines: 4 });
-    n.s = n.sub ? wrap(n.sub, { max: 190, size: 13, weight: 600, lines: 3 }) : null;
+    n.m = wrap(n.label, { max: n === root ? 170 : 190, grow: 230, size: n === root ? 17 : 15, weight: 680, lines: 4 });
+    n.s = n.sub ? wrap(n.sub, { max: 190, size: 13, weight: 520, lines: 3 }) : null;
     n.note = averaged(n) ? `${show(Number(n.e.toPrecision(3)))} on average` : '';
     n.value = n.from && !n.kids.length ? show(n.v) : '';
     if (n.from && n.kids.length && !n.note) n.note = show(n.v);
-    n.w = Math.max(n.m.w, n.s?.w || 0, widthOf(n.note, 13, 750)) + 36;
+    n.w = Math.max(n.m.w, n.s?.w || 0, widthOf(n.note, 13, 640)) + 36;
     n.h = Math.max(42, n.m.h + (n.s ? n.s.h + 3 : 0) + (n.note ? 19 : 0) + 22);
   }
   // What comes of an option may take less room than the option itself.
@@ -160,7 +161,7 @@ function decide(scene, lines, headline, problems) {
     l.forEach((n) => (n.x = x));
     x += Math.max(...l.map((n) => n.w)) + (l.some((n) => n.kids.some((k) => k.p !== null)) ? 96 : 62);
   }
-  const top = Math.min(...seen.map((n) => n.y - n.h / 2)), right = Math.max(...levels.flat().map((n) => n.x + n.w + (n.value ? widthOf(n.value, 17, 850) + 30 : 0)));
+  const top = Math.min(...seen.map((n) => n.y - n.h / 2)), right = Math.max(...levels.flat().map((n) => n.x + n.w + (n.value ? widthOf(n.value, 17, 720) + 30 : 0)));
   const chosen = (n) => { for (let q = n; q; q = q.parent) if (q === best) return true; return false; };
   for (const n of levels.flat()) {
     const hue = n.color ?? (n.depth === 1 ? root.kids.indexOf(n) : null), own = (() => { let q = n; while (q.depth > 1) q = q.parent; return q.color ?? root.kids.indexOf(q); })(), els = [];
@@ -169,8 +170,8 @@ function decide(scene, lines, headline, problems) {
       scene.item(`e:${n.id}`, { enter: 'draw' }, arrow([[x0, a.y], [m, a.y], [m, n.y], [n.x, n.y]], chosen(n) ? t.word(own) : t.edge, { sw: chosen(n) ? 2.8 : 1.8, r: 14 }));
       scene.moves(`e:${n.id}`, `M${n1(x0)} ${n1(a.y)}H${n1(m)}V${c}H${n1(n.x)}`, { from: `n:${a.id}`, to: `n:${n.id}`, at: n.depth });
       if (n.p !== null) {
-        const said = `${Number((n.p * 100).toFixed(1))}%`, w = widthOf(said, 13, 800) + 14;
-        scene.item(`p:${n.id}`, { x: n.x - 34, y: n.y }, [rect(-w / 2, -11, w, 22, 11, { fill: t.paper }), text(said, 0, 0, 13, { b: 800, fill: t.soft })]);
+        const said = `${Number((n.p * 100).toFixed(1))}%`, w = widthOf(said, 13, 680) + 14;
+        scene.item(`p:${n.id}`, { x: n.x - 34, y: n.y }, [rect(-w / 2, -11, w, 22, 11, { fill: t.paper }), text(said, 0, 0, 13, { b: 680, fill: t.soft })]);
       }
     }
     const solid = n === root, option = n.depth === 1;
@@ -181,13 +182,13 @@ function decide(scene, lines, headline, problems) {
     els.push(...words(n.m, 18, q + n.m.h / 2, { a: 'start', fill: solid ? t.onSolid : t.ink }));
     q += n.m.h;
     if (n.s) els.push(...words(n.s, 18, q + 3 + n.s.h / 2, { a: 'start', fill: solid ? t.onSolid : t.soft })), (q += n.s.h + 3);
-    if (n.note) els.push(text(n.note, 18, q + 11, 13, { a: 'start', b: 750, fill: t.word(hue) }));
+    if (n.note) els.push(text(n.note, 18, q + 11, 13, { a: 'start', b: 640, fill: t.word(hue) }));
     scene.item(`n:${n.id}`, { x: n.x, y: n.y, enter: 'pop' }, els);
-    if (n.value) scene.item(`v:${n.id}`, { x: n.x + n.w + 14, y: n.y }, [text(n.value, 0, 0, 17, { a: 'start', b: 850, fill: n.v < 0 ? t.bad : n.v > 0 ? t.good : t.soft })]);
+    if (n.value) scene.item(`v:${n.id}`, { x: n.x + n.w + 14, y: n.y }, [text(n.value, 0, 0, 17, { a: 'start', b: 720, fill: n.v < 0 ? t.bad : n.v > 0 ? t.good : t.soft })]);
   }
   if (best) {
-    const w = widthOf('Best on average', 12.5, 850) + 24, said = best.average || known ? 'Best on average' : 'Best choice', hue = best.color ?? root.kids.indexOf(best);
-    scene.item('best', { x: best.x + 16 + w / 2, y: best.y - best.h / 2 - 5, enter: 'pop' }, [rect(-w / 2, -12, w, 24, 12, { fill: t.deep(hue) }), text(pick ? 'Best choice' : said, 0, 0, 12.5, { b: 850, fill: white })]);
+    const w = widthOf('Best on average', 12.5, 720) + 24, said = best.average || known ? 'Best on average' : 'Best choice', hue = best.color ?? root.kids.indexOf(best);
+    scene.item('best', { x: best.x + 16 + w / 2, y: best.y - best.h / 2 - 5, enter: 'pop' }, [rect(-w / 2, -12, w, 24, 12, { fill: t.deep(hue) }), text(pick ? 'Best choice' : said, 0, 0, 12.5, { b: 720, fill: white })]);
   }
   const lead = best && best.y - best.h / 2 - 17 < top ? 19 : 0;
   scene.shift(0, -top + lead);
@@ -203,13 +204,13 @@ function layers(scene, lines, headline, problems) {
   }
   if (all.length < 2) throw new Error('layers need lines such as "| Interface: web app, phone app", the top one first');
   if (all.length > 9) (all.length = 9), problems.push('only the first 9 layers fit');
-  const heads = all.map((l) => wrap(l.label, { max: 150, size: 16.5, weight: 850, lines: 2 })), subs = all.map((l) => (l.sub ? wrap(l.sub, { max: 160, size: 13, weight: 600, lines: 2 }) : null)), signs = all.map((l) => l.icon || guessIcon(l.label));
+  const heads = all.map((l) => wrap(l.label, { max: 150, size: 16.5, weight: 720, lines: 2 })), subs = all.map((l) => (l.sub ? wrap(l.sub, { max: 160, size: 13, weight: 520, lines: 2 }) : null)), signs = all.map((l) => l.icon || guessIcon(l.label));
   const lead = signs.every(Boolean) ? 56 : 0, left = 22 + lead + Math.max(...heads.map((m) => m.w), ...subs.map((m) => m?.w || 0)) + 26, room = 860 - left - 18;
   let y = 0;
   const gap = 26;
   all.forEach((l, i) => {
     const hue = l.color ?? i % 8, tiles = l.things.map((q) => {
-      const m = wrap(q.label, { max: 150, grow: 200, size: 14.5, weight: 750, lines: 2 }), s = q.sub ? wrap(q.sub, { max: 150, size: 12.5, weight: 600, lines: 2 }) : null, sign = q.icon || guessIcon(q.label);
+      const m = wrap(q.label, { max: 150, grow: 200, size: 14.5, weight: 640, lines: 2 }), s = q.sub ? wrap(q.sub, { max: 150, size: 12.5, weight: 520, lines: 2 }) : null, sign = q.icon || guessIcon(q.label);
       return { q, m, s, sign, w: Math.max(m.w, s?.w || 0) + 30 + (sign ? 30 : 0), h: m.h + (s ? s.h + 2 : 0) + 22 };
     });
     const lines2 = [[]];
@@ -254,37 +255,41 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
       problems.push(`"${raw.slice(0, 50)}" needs both sides, such as "Commute: 50 min -> 20 min"`);
       continue;
     }
-    const a = item(cut.parts[0]), b = item(cut.parts.at(-1)), p = readNumber(a.label), q = readNumber(b.label), same = p && q && unitOf([p, q]);
+    const a = item(cut.parts[0]), b = item(cut.parts.at(-1)), p = readSpan(a.label) || readNumber(a.label), q = readSpan(b.label) || readNumber(b.label);
+    if (p && q) alike([p, q]); // "2 h -> 45 min"
+    const same = p && q && p.value * q.value >= 0 && unitOf([p, q]); // from a loss to a gain, two bars from the same side would say it wrongly
     const it = item(rest === null ? '' : name);
-    all.push({ ...it, a: a.label, b: b.label, ...(same ? { p: p.value, q: q.value, show: style([p, q]), digits: Math.max(p.digits, q.digits) } : {}) });
+    all.push({ ...it, a: a.label, b: b.label, ...(same ? { p: p.value, q: q.value, show: style([p, q]), points: p.after === '%' && q.after === '%', digits: Math.max(p.digits, q.digits) } : {}) });
   }
   if (!all.length) throw new Error('before and after needs lines such as "| Commute: 50 min -> 20 min"');
   if (all.length > 10) (all.length = 10), problems.push('only the first 10 lines fit');
-  const labels = all.map((r) => wrap(r.label, { max: 190, size: 15.5, weight: 800, lines: 2 })), signs = all.every((r) => r.icon || guessIcon(r.label)), lead = signs ? 40 : 0, left = lead + Math.max(0, ...labels.map((m) => m.w)) + 26;
+  const labels = all.map((r) => wrap(r.label, { max: 190, size: 15.5, weight: 680, lines: 2 })), signs = all.every((r) => r.icon || guessIcon(r.label)), lead = signs ? 40 : 0, left = lead + Math.max(0, ...labels.map((m) => m.w)) + 26;
   const W = left + 560, bar = 300, right = left + bar + 24, side = W - right;
   let y = 0;
   all.forEach((r, i) => {
     const hue = r.color ?? i % 8, sign = signs ? r.icon || guessIcon(r.label) : null, id = keyOf(r.label) || i;
-    const word = r.p === undefined ? wrap(k < 0.5 ? r.a : r.b, { max: bar + side - 10, size: 18, weight: 850, lines: 3 }) : null, h = Math.max(62, labels[i].h + 24, word ? Math.max(word.h, wrap(r.a, { max: bar + side - 10, size: 18, weight: 850, lines: 3 }).h, wrap(r.b, { max: bar + side - 10, size: 18, weight: 850, lines: 3 }).h) + 40 : 0), cy = h / 2;
+    const word = r.p === undefined ? wrap(k < 0.5 ? r.a : r.b, { max: bar + side - 10, size: 18, weight: 720, lines: 3 }) : null, h = Math.max(62, labels[i].h + 24, word ? Math.max(word.h, wrap(r.a, { max: bar + side - 10, size: 18, weight: 720, lines: 3 }).h, wrap(r.b, { max: bar + side - 10, size: 18, weight: 720, lines: 3 }).h) + 40 : 0), cy = h / 2;
     scene.item(`r:${id}`, { x: 0, y }, [i ? path(`M0 0H${W}`, { stroke: t.line, sw: 1.3 }) : null, sign ? small(scene, sign, 14, cy, 32, hue) : null, ...words(labels[i], lead, cy, { a: 'start', fill: t.ink })].filter(Boolean));
     if (word) {
-      const other = k < 0.5 ? `then ${r.b}` : `was ${r.a}`, low = wrap(other, { max: bar + side - 10, size: 13, weight: 600, lines: 1 });
+      const other = k < 0.5 ? `then ${r.b}` : `was ${r.a}`, low = wrap(other, { max: bar + side - 10, size: 13, weight: 520, lines: 1 });
       scene.item(`w:${id}`, { x: left, y: y + cy }, [...words(word, 0, -9, { a: 'start', fill: k < 0.5 ? t.soft : t.word(hue) }), ...words(low, 0, word.h / 2 + 4, { a: 'start', fill: t.soft })]);
     } else {
-      const far = Math.max(Math.abs(r.p), Math.abs(r.q)) || 1, at = r.p + (r.q - r.p) * k, len = (v) => Math.max(5, (Math.abs(v) / far) * bar), move = r.p ? ((at - r.p) / Math.abs(r.p)) * 100 : null;
+      // The whole of a percentage is 100, not the larger of the two.
+      const most = Math.max(Math.abs(r.p), Math.abs(r.q)), far = (r.points && most <= 100 ? 100 : most) || 1, at = r.p + (r.q - r.p) * k, len = (v) => Math.max(5, (Math.abs(v) / far) * bar), move = r.p ? ((at - r.p) / Math.abs(r.p)) * 100 : null;
       const said = r.show(k === 0 ? r.p : k === 1 ? r.q : Number(at.toFixed(Math.max(r.digits, Math.abs(r.q - r.p) < 5 ? 1 : 0))));
       scene.item(`g:${id}`, { x: left, y: y + cy, enter: 'right', tip: `${r.label}: ${r.a} before, ${r.b} after` }, [rect(0, -11, bar, 22, 8, { fill: t.card }), rect(0, -11, len(r.p), 22, 8, { fill: t.mix(t.paper, t.grey, 0.55) })]);
       scene.item(`b:${id}`, { x: left, y: y + cy, enter: 'right' }, [rect(0, -11, len(at), 22, 8, { fill: t.colour(hue) })]);
-      const chip = move === null || Math.abs(move) < 0.5 ? null : `${move > 0 ? '+' : '−'}${Math.round(Math.abs(move))}%`, good = better(r.label, move), c = good === null ? t.soft : good ? t.good : t.bad, vw = widthOf(said, 20, 850);
-      const room = side - vw - 12 > (chip ? widthOf(chip, 13, 800) + 18 : 0);
-      scene.item(`v:${id}`, { x: right, y: y + cy }, [text(said, 0, 0, vw > side ? 15 : 20, { a: 'start', b: 850, fill: t.ink }), ...(chip && room ? [rect(side - widthOf(chip, 13, 800) - 18, -12, widthOf(chip, 13, 800) + 18, 24, 12, { fill: t.mix(t.paper, c, t.dark ? 0.24 : 0.12) }), text(chip, side - widthOf(chip, 13, 800) / 2 - 9, 0, 13, { b: 800, fill: c })] : [])]);
+      // From 71% to 96% are 25 points, not 35%.
+      const step = r.points ? at - r.p : move, chip = step === null || Math.abs(step) < 0.5 ? null : `${step > 0 ? '+' : '−'}${!r.points && step > -100 && step < -99.5 ? '99.9' : Math.round(Math.abs(step))}${r.points ? ' pts' : '%'}`, good = better(r.label, step), c = good === null ? t.soft : good ? t.good : t.bad, vw = widthOf(said, 20, 720);
+      const room = side - vw - 12 > (chip ? widthOf(chip, 13, 680) + 18 : 0);
+      scene.item(`v:${id}`, { x: right, y: y + cy }, [text(said, 0, -8, vw > side ? 15 : 20, { a: 'start', b: 720, fill: t.ink }), text(ellipsis(k < 0.5 ? `then ${r.b}` : `was ${r.a}`, side - (chip ? widthOf(chip, 13, 680) + 30 : 0), 13, 520), 0, 13, 13, { a: 'start', b: 520, fill: t.soft }), ...(chip && room ? [rect(side - widthOf(chip, 13, 680) - 18, -12, widthOf(chip, 13, 680) + 18, 24, 12, { fill: t.mix(t.paper, c, t.dark ? 0.24 : 0.12) }), text(chip, side - widthOf(chip, 13, 680) / 2 - 9, 0, 13, { b: 680, fill: c })] : [])]);
     }
     y += h;
   });
   if (!still) {
     // The handle runs under the bars.
     y += 22;
-    const x0 = left, w = bar, names = [about.before || 'Before', about.after || 'After'].map((s) => wrap(s, { max: 150, size: 14, weight: 800, lines: 1 }));
+    const x0 = left, w = bar, names = [about.before || 'Before', about.after || 'After'].map((s) => wrap(s, { max: 150, size: 14, weight: 680, lines: 1 }));
     scene.item('words', { x: x0, y }, [...words(names[0], -16, 0, { a: 'end', fill: k < 0.5 ? t.ink : t.soft }), ...words(names[1], w + 16, 0, { a: 'start', fill: k < 0.5 ? t.soft : t.ink })]);
     handle(scene, { name: 'now', value: k, min: 0, max: 1, step: 0.01, x: x0, y, w, hue: 0 });
     y += 14;

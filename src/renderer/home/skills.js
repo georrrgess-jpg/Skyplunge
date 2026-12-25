@@ -6,6 +6,7 @@ const PATHS = {
   star: ['M12 4l2.300 4.900 5.200.700-3.800 3.700.900 5.300L12 16l-4.600 2.600.900-5.300L4.500 9.600l5.200-.700z'],
   eye: ['M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6z', 'M12 9.500a2.500 2.500 0 1 0 .01 0'],
   file: ['M7 4h7l4 4v12H7z', 'M14 4v4h4'],
+  up: ['M12 18V6.500', 'M7 11l5-5 5 5'], down: ['M12 6v11.500', 'M7 13l5 5 5-5'],
 };
 const SIGNS = { 'email draft': 'mail', 'calendar entry': 'calendar', 'way there': 'globe', 'shop around': 'search', 'meeting notes': 'page', 'expense sheet': 'chart' };
 const when = (ms) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -97,12 +98,33 @@ export async function mount(el, { call, on, ui }) {
     return [
       h('div', { class: 'row' }, ui.labelled('Name', name), ui.labelled('You can also call it', other)),
       ...s.params.map((p) => paramRow(s, p, true)),
+      h('p', { class: 'note about' }, 'Write a name in square brackets, such as [Customer], where something is different each time. I ask for it, or take it from “do my ' + lower(s.name) + ' for Miller”.'),
       ...s.steps.map((x, at) => {
-        const drop = button('Remove', () => attempt(() => call('step', { id: s.id, at, remove: true })), 'quiet');
-        if (x.value === null) return stepRow(x, at, [drop]);
-        return h('div', { class: 'row' }, ui.labelled(`${at + 1}. ${x.text}`, setOnEnter(field(x.value, x.text, { maxlength: '2000' }), (value) => attempt(() => call('step', { id: s.id, at, value })))), h('div', { class: 'acts low' }, drop));
-      }),
+        if (x.kind === 'wait' && x.value === null) return null;
+        const no = s.steps.slice(0, at + 1).filter((y) => y.kind !== 'wait').length; // waiting for a window is no step to them
+        const step = (more, done) => () => attempt(() => call('step', { id: s.id, at, ...more }), done), first = s.steps.slice(0, at).every((y) => y.kind === 'wait'), last = s.steps.slice(at + 1).every((y) => y.kind === 'wait');
+        const move = (by, label, off) => h('button', { class: 'btn quiet', onclick: step({ by }), 'aria-label': `Step ${no} ${label}`, title: `Move ${label}`, disabled: off }, icon(...(by < 0 ? PATHS.up : PATHS.down)));
+        const acts = [move(-1, 'up', first), move(1, 'down', last), button('Remove', step({ remove: true }), 'quiet')];
+        if (x.value === null) return stepRow(x, no - 1, acts);
+        return h('div', { class: 'row' }, ui.labelled(`${no}. ${x.text}`, setOnEnter(field(x.value, x.text, { maxlength: '2000' }), (value) => step({ value })())), h('div', { class: 'acts low' }, acts));
+      }).filter(Boolean),
+      addRow(s),
     ];
+  }
+
+  /** One more step: what kind, and with what. */
+  const adding = new Map(); // what is being written goes on where it was when the list changes
+  function addRow(s) {
+    const now = adding.get(s.id) || { kind: 'press', text: '' }, hint = () => state.kinds.find((k) => k.id === now.kind)?.hint || '';
+    const keep = (patch) => adding.set(s.id, Object.assign(now, patch));
+    const box = field(now.text, `New step for ${s.name}`, { placeholder: hint(), maxlength: '2000', oninput: (e) => keep({ text: e.target.value }), onkeydown: (e) => e.key === 'Enter' && add() });
+    const add = () => attempt(async () => {
+      await call('add_step', { id: s.id, kind: now.kind, text: now.text });
+      adding.set(s.id, { kind: now.kind, text: '' });
+      draw();
+    });
+    const kind = h('select', { class: 'input', 'aria-label': `Kind of the new step for ${s.name}`, onchange: (e) => (keep({ kind: e.target.value }), (box.placeholder = hint()), box.focus()) }, ...state.kinds.map((k) => h('option', { value: k.id, selected: k.id === now.kind }, k.name)));
+    return h('div', { class: 'row' }, ui.labelled('Add a step', kind), ui.labelled('What exactly', box), h('div', { class: 'acts low' }, button('Add', add)));
   }
 
   function skillCard(s) {
@@ -116,6 +138,7 @@ export async function mount(el, { call, on, ui }) {
       isOpen && !edit && [s.about && h('p', { class: 'note about' }, s.about), ...s.params.map((p) => paramRow(s, p, false)), stepList(s.steps)].filter(Boolean),
       isOpen && edit && editRows(s),
       isOpen && h('div', { class: 'row' }, h('div', { class: 'grow' }), h('div', { class: 'acts' },
+        edit && s.changed && button('Undo the last change', () => attempt(() => call('step_back', s.id), 'As it was before the last change.'), 'quiet'),
         button('Delete', async () => {
           if (!(await attempt(() => call('remove', s.id)))) return;
           undone = s.name;

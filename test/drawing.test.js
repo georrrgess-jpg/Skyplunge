@@ -142,7 +142,7 @@ test('a question has room for all of its words in its diamond', () => {
 test('a long word stays whole where the box can grow, and is otherwise cut between syllables', () => {
   const box = said(draw('flow Q', 'Antragsformular herunterladen -> Arbeitgeberbescheinigung anfordern\nArbeitgeberbescheinigung anfordern -> Geschwindigkeitsbegrenzung\nGeschwindigkeitsbegrenzung -> Ende'));
   assert.ok(box.includes('Arbeitgeberbescheinigung') && box.includes('Geschwindigkeitsbegrenzung'));
-  assert.deepEqual(breakWord('Einkommensnachweise', 130, 15, 750), ['Einkommensnach-', 'weise']);
+  assert.deepEqual(breakWord('Einkommensnachweise', 130, 15, 750), ['Einkommens-', 'nachweise']);
   assert.deepEqual(breakWord('Elterngeldstelle', 110, 15, 750), ['Elterngeld-', 'stelle']);
   assert.deepEqual(breakWord('customer_account_number', 130, 15, 750), ['customer_', 'account_number']);
   for (const word of ['Arbeitgeberbescheinigung', 'internationalisation', 'Donaudampfschifffahrt', 'responsibilities', 'xxxxxxxxxxxxxxxxxxxxxxxxxxxx']) {

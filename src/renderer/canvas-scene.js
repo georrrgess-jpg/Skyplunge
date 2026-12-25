@@ -29,6 +29,24 @@ export function paperFor({ w, h }, growing, was) {
   return { w: more(was?.w || 0, w, w > h ? 110 : 40), h: more(was?.h || 0, h, 100) };
 }
 
+/** What stands in the head of the board. A drawing has its title in it: once more right above it would only be noise. */
+export function headOf({ kind, title, scene, talks }) {
+  const own = !!scene?.items?.some((it) => /^(?:title|about)/.test(it.id));
+  return { kind: own, words: own ? (talks ? 'Explanation' : 'Diagram') : title || (kind === 'picture' ? 'Picture' : 'Diagram') };
+}
+
+const CLEAR = 0.85; // the size at which the small words of a diagram can still be read without leaning forward
+/**
+ * How large a picture stands on the board. It leaves room beside it, but a diagram that would be hard to
+ * read for that takes as much of the screen as it needs.
+ * @param size { w, h } of the picture  @param screen { w, h, free: the width beside the task list, top }  @param around { w, h } what the board adds  @param most how much larger than drawn it may be
+ */
+export function scaleFor(size, screen, around, { diagram = false, grown = 1, most = 1 } = {}) {
+  const at = (a, b) => Math.min(most, (Math.min(screen.free - 40, screen.w * a * grown) - around.w) / size.w, (Math.min(screen.h - screen.top - 20, screen.h * b * grown) - around.h) / size.h);
+  const k = at(0.62, 0.74);
+  return diagram && k < CLEAR ? Math.max(k, Math.min(CLEAR, at(0.94, 0.9))) : k;
+}
+
 export class SceneView {
   constructor() {
     this.id = `s${++count}-`;
@@ -40,11 +58,13 @@ export class SceneView {
     this.box = null;
     this.lit = []; // the items that are spoken of
     this.going = []; // what moves by itself
+    this.waiting = []; // [letter, item] that come when the words are there
   }
 
-  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param live a handle is being dragged, so everything follows at once  @param room { w, h } of the paper, when more is to come than what is there */
-  show(scene, { calm = false, live = false, room = scene } = {}) {
+  /** @param scene { w, h, items, fills }  @param calm no motion wanted  @param live a handle is being dragged, so everything follows at once  @param room { w, h } of the paper, when more is to come than what is there  @param cues { id: letter } what comes only when it is spoken of */
+  show(scene, { calm = false, live = false, room = scene, cues = null } = {}) {
     calm ||= live;
+    if (calm || !cues) this.reach(Infinity, true);
     this.links = new Map((scene.motion || []).map((m) => [m.on, [m.from, m.to]])); // what each line joins
     const first = !this.items.size, { items, fills } = scene;
     this.paintFills(fills || {});
@@ -75,6 +95,11 @@ export class SceneView {
     }
     this.stir(calm);
     if (calm) return;
+    for (let i = fresh.length; cues && i--; ) if (cues[fresh[i].spec.id] > 0) {
+      const [it] = fresh.splice(i, 1);
+      it.g.style.visibility = 'hidden';
+      this.waiting.unshift([cues[it.spec.id], it]);
+    }
     // One after another, but never so slowly that one has to wait for a large diagram.
     const step = Math.min(first ? 55 : 40, 1100 / Math.max(1, fresh.length));
     fresh.forEach((it, i) => enter(it, (gone ? 150 : 0) + i * step)); // what was there steps aside first
@@ -164,6 +189,18 @@ export class SceneView {
     it.inner.animate([{ opacity: 0 }, {}], { duration: 320, delay: 60, fill: 'backwards' });
   }
 
+  /** The words have come to this letter: what was waiting for it comes in. @param still without a motion */
+  reach(letter, still = false) {
+    if (!this.waiting.length) return;
+    const now = this.waiting.filter(([at]) => at <= letter);
+    if (!now.length) return;
+    this.waiting = this.waiting.filter(([at]) => at > letter);
+    now.forEach(([, it], i) => {
+      it.g.style.visibility = '';
+      if (!still) enter(it, Math.min(i * 70, 420));
+    });
+  }
+
   /** Lights up what is spoken of, and lets the rest step back. @param ids of items, none for all alike */
   light(ids = [], calm = false) {
     // With a line, what it joins stays clear as well.
@@ -173,7 +210,7 @@ export class SceneView {
     for (const [id, it] of this.items) {
       const s = it.inner.style;
       s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
-      const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : 1.07;
+      const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : b.height > 110 ? 1.045 : 1.07; // a tall one must not grow into its lines
       s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
       const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|vs)/.test(id) ? 1 : 0.55;
       // Words on a line stand on a piece of paper that hides it. Were that faint too, the line would strike them out.
@@ -235,7 +272,7 @@ export class SceneView {
       if (/^data:image\/(?:png|webp|jpeg);/.test(e.href)) node.setAttribute('href', e.href);
     } else if (e.t === 'text') {
       for (const [k, v] of Object.entries({ x: e.x, y: e.y, 'text-anchor': e.a })) node.setAttribute(k, v);
-      Object.assign(s, { fontSize: px(e.s), fontWeight: e.b, ...(e.mono ? { fontFamily: MONO, whiteSpace: 'pre' } : {}) });
+      Object.assign(s, { fontSize: px(e.s), fontWeight: e.b, letterSpacing: !e.mono && e.s >= 20 ? '-0.02em' : '', ...(e.mono ? { fontFamily: MONO, whiteSpace: 'pre' } : {}) });
       if (node.textContent !== e.v) node.textContent = e.v;
     }
   }

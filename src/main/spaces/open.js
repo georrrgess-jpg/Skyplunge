@@ -14,8 +14,12 @@ const TIMES = {
   look: 120, // between two looks at the windows
   most: 30e3, // for the slowest program
   stays: 1200, // so long after it came a window has to be in its place
+  late: 120e3, // so much longer the slowest ones are waited for on the side, while the rest is ready
+  check: 160, // a window that was moved to a monitor of another scale may change its size once more
   alone: 8000, // a program that is running already shows its window sooner, or not at all
 };
+const OFF = 4; // pixels
+const quietly = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()); // keeps nobody from closing
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const key = (id) => String(id);
 const lower = (s) => String(s || '').toLowerCase();
@@ -82,6 +86,7 @@ class Opener {
 
   /** Puts the windows back that are still there. @returns how many */
   async back(was) {
+    this.waits = null;
     const here = new Set(this.windows().map((w) => key(w.id)));
     const list = was.filter((w) => here.has(key(w.id)));
     const done = await Promise.all(list.map((w) => this.input.putWindow(w.id, w.at)));
@@ -105,11 +110,12 @@ class Opener {
 
   /**
    * @param going () => false once something else is wanted
+   * @param on all of it on this one of the screens, by its number in screens()
    * @returns { ok: names, wrong: [{ name, why }], unseen: pages without an address, missing: screens that are not there, ids: windows of the setup, was: how things stood }
    */
-  async open(setup, { going = () => true } = {}) {
-    const { times, input } = this, was = this.before(), screens = this.screens();
-    const { to, missing } = pair(setup.screens.length ? setup.screens : screens, screens);
+  async open(setup, { going = () => true, on = null } = {}) {
+    const { times, input } = this, was = this.before(), screens = this.screens(), mine = (this.waits = {});
+    const { to, missing } = on === null ? pair(setup.screens.length ? setup.screens : screens, screens) : { to: (setup.screens.length ? setup.screens : screens).map(() => on), missing: 0 };
     const place = (item) => {
       const from = setup.screens[item.screen];
       if (!item.at || !from) return null; // added by its name, so it stays where it comes up
@@ -138,6 +144,14 @@ class Opener {
     }
     if (!going()) return null;
     await Promise.all([...here].map(([item, w]) => lay(item, w)));
+    const off = (p) => {
+      const now = p.at && input.placement?.(p.id);
+      return !!now && (now.state !== p.at.state || ['x', 'y', 'w', 'h'].some((k) => Math.abs(now[k] - p.at[k]) > (now.state === 'normal' ? OFF : 12)));
+    };
+    if (screens.length > 1 && here.size) {
+      await sleep(times.check);
+      await Promise.all([...put].filter(([item, p]) => !refused.has(item) && off(p)).map(([, p]) => input.putWindow(p.id, p.at)));
+    }
 
     // --- what is not ---
     const known = new Set(list.map((w) => key(w.id))), wanted = setup.items.filter((i) => !here.has(i)), running = new Set(list.map((w) => w.exe));
@@ -176,15 +190,19 @@ class Opener {
       // Whoever has moved away again is told once more, for as long as it has just come.
       await Promise.all([...put].map(async ([item, p]) => {
         if (!p.at || !wanted.includes(item) || refused.has(item) || Date.now() - p.since > times.stays) return;
-        const now = input.placement?.(p.id);
-        if (now && (now.state !== p.at.state || ['x', 'y', 'w', 'h'].some((k) => Math.abs(now[k] - p.at[k]) > 12)) && (p.again = (p.again || 0) + 1) <= 3) await input.putWindow(p.id, p.at);
+        if (off(p) && (p.again = (p.again || 0) + 1) <= 3) await input.putWindow(p.id, p.at);
       }));
       const late = Date.now() - begun;
       if (late > times.most) break;
       if (late > times.alone) for (const item of [...waiting]) if (this.shared(item, list, running)) waiting.delete(item), (item.kind === 'program' ? 0 : wrong.push({ name: this.name(item), why: 'late' }));
     }
     if (!going()) return null;
-    for (const item of waiting) wrong.push({ name: this.name(item), why: 'late' });
+    // The slowest are waited for on the side, so that the rest can be used and is told about.
+    if (waiting.size) {
+      const taken = new Set([...got.values()].map((w) => key(w.id)));
+      this.waiting = this.follow([...waiting], { known: new Set([...known, ...taken]), place, more: () => this.waits === mine }).catch((e) => console.error('Setup:', e.message));
+    }
+    for (const item of waiting) wrong.push({ name: this.name(item), why: 'slow' });
     for (const item of refused) wrong.push({ name: this.name(item), why: 'fixed' });
 
     // --- one over the other, as it was ---
@@ -194,6 +212,23 @@ class Opener {
     if (first) await this.front(got.get(first).id);
     const unseen = setup.items.reduce((n, i) => n + (wanted.includes(i) ? i.unseen || 0 : 0), 0);
     return { ok: order.map((i) => this.name(i)), wrong, unseen, missing, ids: order.map((i) => key(got.get(i).id)), front: first ? got.get(first).id : null, was, started: wanted.length };
+  }
+
+  /** Puts what comes up very late in its place all the same, without giving it the keyboard. */
+  async follow(items, { known, place, more }) {
+    const { times, input } = this, waiting = new Set(items), put = new Map(), end = Date.now() + times.late;
+    while (more() && Date.now() < end && (waiting.size || [...put.values()].some((p) => p.looks < 4))) {
+      await quietly(times.look * 4);
+      const list = this.windows().filter((w) => !forbidden(w)), here = new Set(list.map((w) => key(w.id)));
+      for (const [item, p] of put) if (!here.has(key(p.id)) && p.looks < 4) put.delete(item), waiting.add(item); // it was only the picture
+      const taken = new Set([...put.values()].map((p) => key(p.id)));
+      for (const [item, w] of share([...waiting], list.filter((w) => !known.has(key(w.id)) && !taken.has(key(w.id))))) waiting.delete(item), put.set(item, { id: w.id, at: place(item), looks: 0 });
+      for (const p of put.values()) {
+        if (p.looks++ >= 4 || !p.at) continue;
+        const now = input.placement?.(p.id);
+        if (now && (now.state !== p.at.state || ['x', 'y', 'w', 'h'].some((k) => Math.abs(now[k] - p.at[k]) > OFF))) await input.putWindow(p.id, p.at);
+      }
+    }
   }
 
   /** A program that has just one window for everything, and that one is taken. */

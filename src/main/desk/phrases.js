@@ -7,6 +7,7 @@
 const { tidy, loose, number } = require('../language');
 const { windowOf, labelOf, GENERIC, NOT_A_NAME, bare } = require('../phrases');
 const { monitorIn, takeOut, RESERVED, N, ONE, MOUSE } = require('./places');
+const { several } = require('./many');
 
 const re = (source) => new RegExp(`^(?:${source})$`, 'i');
 const PUT = '(?:make|put|move|send|throw|bring|drag|shift|place|stick|slide|push|pull|toss|snap|dock|tile|take|get|pop|shove|chuck|fling|transfer|switch|have|show|set|keep|want|position|line up|arrange|park|relocate|kick|swing|yank|plop|drop|shoot|zip|lob|hop|grab|leave|fit)';
@@ -60,6 +61,7 @@ function thing(raw, c, { open = false } = {}) {
   const step = c.opening?.(open || name);
   return step ? (step.kind === 'focus' ? { id: step.window, name: step.name } : { open: step, name: step.title || step.app?.name || step.name || /^Opening (.{2,30})$/.exec(step.doing || '')?.[1] || name }) : null;
 }
+const idOnly = (w) => (w?.id ? w : null);
 const called = ({ w, name }) => {
   const label = labelOf(w).replace(/^(?:Google|Microsoft\W*|Mozilla) /i, '');
   if (label.toLowerCase().startsWith(name.toLowerCase())) return label.slice(0, name.length); // "Spotify Premium"
@@ -227,6 +229,9 @@ function understand(text, c = {}) {
     const name = back[1];
     if (!name || re('it|them|that|this|everything').test(name) || thing(name, { ...c, opening: null })?.id) return { act: 'undo' };
   }
+
+  const open = { ...c, opening: null }, more = several(t, { names, thing: (s) => idOnly(thing(s, open)), things: (s) => things(s, open, 6)?.every((x) => x.id || x.here) ? things(s, open, 6) : null, pinned: c.pinned });
+  if (more) return more;
 
   const late = settled(t, names);
   if (late) (t = late.t), (last = late.ref);

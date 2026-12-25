@@ -64,7 +64,7 @@ const RULES = [
 ].map(([p, ...rest]) => [new RegExp(`^(?:${p})$`), ...rest]);
 const ON_SCREEN = new Set(['bigger', 'smaller', 'zoom', 'move', 'look']); // can be about marks on the screen as well
 
-const TURNS = { bar: 'bar', column: 'column', 'horizontal bar': 'hbar', line: 'line', area: 'area', pie: 'pie', donut: 'donut', doughnut: 'donut', ring: 'donut', stacked: 'stacked', 'stacked bar': 'stacked', table: 'table', 'mind map': 'mind', mindmap: 'mind', tree: 'tree', 'org chart': 'tree', cycle: 'cycle', timeline: 'timeline', pyramid: 'pyramid', funnel: 'funnel', process: 'steps' };
+const TURNS = { bar: 'bar', column: 'column', 'horizontal bar': 'hbar', line: 'line', area: 'area', pie: 'pie', donut: 'donut', doughnut: 'donut', ring: 'donut', stacked: 'stacked', 'stacked bar': 'stacked', table: 'table', 'mind map': 'mind', mindmap: 'mind', tree: 'tree', 'org chart': 'tree', cycle: 'cycle', timeline: 'timeline', pyramid: 'pyramid', funnel: 'funnel', waterfall: 'waterfall', process: 'steps' };
 const TURN = new RegExp(`^(?:make|turn|change|show|convert|switch) ${IT} (?:into |to |as |in )?(?:an? |the )?(${Object.keys(TURNS).sort((a, b) => b.length - a.length).join('|')})(?: chart| graph| diagram)?(?: instead)?$`);
 const SIDEWAYS = new RegExp(`^(?:turn|flip|make|rotate|lay) ${IT} (?:sideways|horizontal|vertical|on its side|the other way(?: (?:round|around))?)$|^flip ${IT}$`);
 const AGAIN = /^(?:show|open|bring) (?:me )?(?:back )?@it(?: again| back| up)+$/;

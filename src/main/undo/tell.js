@@ -15,13 +15,34 @@ const money = (usd) => require('../parts/spending').money(usd);
 function groups(steps) {
   const out = new Map();
   for (const s of steps) {
-    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', office: `office ${s.title}` }[s.op];
+    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', pc: 'pc', windows: 'windows', own: 'own', office: `office ${s.title}` }[s.op];
     out.set(k, [...(out.get(k) || []), s]);
   }
   return [...out.values()];
 }
 
 const SETTINGS = { inkSize: 'the size of my writing', inkColour: 'the colour of my writing', town: 'your town for the weather', voice: 'my voice', launchAtLogin: 'whether I start with Windows' };
+
+/** How a switch of the PC is after it was used, or was before. */
+function switched(s, before = false) {
+  const now = before ? s.before : s.after;
+  switch (s.what) {
+    case 'program': return `${s.name} ${now.muted ? 'muted' : `at ${now.level}%`}`;
+    case 'mutes': if (s.off) return before ? 'what was muted is muted again' : 'every program can be heard again';
+      return before ? 'the other programs can be heard again' : `muted ${s.name}`;
+    case 'output': return `the sound ${before ? 'back ' : ''}on ${now.name}`;
+    case 'mic': return `your microphone ${now.muted ? 'muted' : 'on'}`;
+    case 'dark': return now ? 'dark mode on' : 'light mode on';
+    default: return `${s.name} ${now}`;
+  }
+}
+
+/** The windows of these steps: by name, or how many. */
+function moved(steps) {
+  const all = new Map(steps.flatMap((s) => s.was.map((w) => [w.id, w.name])));
+  return all.size > 3 ? count(all.size, 'window') : list([...all.values()]);
+}
+const kept = (s) => `the ${s.what} “${short(s.name)}”`;
 
 /** "Renamed 12 files in Photos" for each kind of thing. @param name (folder) => what to call it */
 function gist(steps, name = path.basename) {
@@ -40,6 +61,9 @@ function gist(steps, name = path.basename) {
       case 'setting': return `Changed ${list([...new Set(g.map((x) => SETTINGS[x.name] || 'one of my settings'))])}`;
       case 'tasks': return s.made?.length ? `Added ${count(s.made.length, 'task')}` : s.gone?.length ? `Deleted ${count(s.gone.length, 'task')}` : 'Changed your tasks';
       case 'window': return `Opened ${list(g.map((x) => title(x.title)))}`;
+      case 'pc': return list(g.map((x, i) => (i ? switched(x) : upper(switched(x)))));
+      case 'windows': return `Moved ${moved(g)}`;
+      case 'own': return `Deleted ${list(g.map(kept))}`;
       case 'page': return `Went to ${list([...new Set(g.map((x) => x.name))].slice(0, 3))}`;
       case 'acts': return `Worked in ${title(s.title)}`;
       default: return `Did, with your okay: ${list(g.map((x) => x.what))}`;
@@ -63,6 +87,12 @@ function restored(steps) {
       case 'typed': return `what I typed in ${title(s.title)} is gone`;
       case 'setting': return `${list([...new Set(g.map((x) => SETTINGS[x.name] || 'my setting'))])} ${are} as before`;
       case 'tasks': return 'your task list is as before';
+      case 'pc': return list(g.map((x) => switched(x, true)));
+      case 'windows': {
+        const alone = new Set(g.flatMap((x) => x.was.map((w) => w.id))).size === 1;
+        return `${moved(g)} ${alone ? 'is back where it was' : 'are back where they were'}`;
+      }
+      case 'own': return `${list(g.map(kept))} ${are} back`;
       default: return `${list(g.map((x) => title(x.title)))} ${are} closed`;
     }
   });

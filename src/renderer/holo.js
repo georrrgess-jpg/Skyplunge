@@ -3,6 +3,7 @@ import * as T from '/three/three.module.min.js';
 import { applyTheme } from './themes.js';
 import { Body } from './holo-body.js';
 import { shared, room, baseLook, beamLook, dots } from './holo-look.js';
+import { passing, share, sideFor, stack } from './holo-signs.js';
 
 const $ = (id) => document.getElementById(id);
 const holo = $('holo'), canvas = $('space'), signs = $('signs'), lines = $('lines'), head = $('head'), tools = $('tools'), dusk = $('dusk');
@@ -68,10 +69,11 @@ function lay() {
   Object.assign(canvas.style, { left: `${geo.left}px`, top: `${y}px` });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, fine));
   renderer.setSize(geo.w, s);
-  const wide = s * 1.72;
-  Object.assign(dusk.style, { left: `${x + s / 2 - wide / 2}px`, top: `${y + s * 0.5 - s * 0.72}px`, width: `${wide}px`, height: `${s * 1.44}px` });
-  Object.assign(head.style, { left: `${x}px`, width: `${s}px`, top: `${Math.max(bar - 8, y - 26)}px` });
-  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${Math.min(H - 54, y + s - 2)}px` });
+  const top = Math.max(bar - 8, y - 26), foot2 = Math.min(H - 54, y + s - 2), wide = Math.round(Math.max(560, s * 1.76));
+  geo.case = { from: Math.round(x + s / 2 - wide / 2), to: Math.round(x + s / 2 + wide / 2) };
+  Object.assign(dusk.style, { left: `${geo.case.from}px`, top: `${top - 24}px`, width: `${wide}px`, height: `${foot2 + 46 + 14 - top + 24}px` });
+  Object.assign(head.style, { left: `${x}px`, width: `${s}px`, top: `${top}px` });
+  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${foot2}px` });
   tell();
 }
 
@@ -82,7 +84,8 @@ let told = '';
 /** What of the window takes the mouse */
 function tell() {
   if (!model) return;
-  const { x, y, s } = geo, b = tools.getBoundingClientRect(), half = s * clamp(reachNow() * 0.52, 0.36, geo.w / s / 2), rects = [{ x: x + s / 2 - half, y: y + s * 0.09, w: half * 2, h: s * 0.85 }, { x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 }];
+  // All of the case, as nobody expects to click through something that looks solid.
+  const rects = [dusk, tools].map((el) => el.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
   for (const el of signs.children) if (!el.classList.contains('off')) { const r = el.getBoundingClientRect(); r.width && rects.push({ x: r.x, y: r.y, w: r.width, h: r.height }); }
   const text = JSON.stringify(rects.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]))));
   if (text !== told) bobApi.send('holo:rect', JSON.parse((told = text)));
@@ -168,8 +171,12 @@ function seat(x) {
   return { x: geo.left + ((v.x + 1) / 2) * geo.w, y: geo.y + ((1 - v.y) / 2) * geo.s };
 }
 
+let lettered = 0;
 function letter() {
-  const t = performance.now(), shown = t - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
+  const t = performance.now(), step = share(t - lettered), shown = t - born > (calm.matches ? 100 : 1500), all = [...signOf], mid = geo.x + geo.s / 2, near = beneath();
+  lettered = t;
+  const many = { left: 0, right: 0 };
+  for (const [, s] of all) if (s.side && !s.hid) many[s.side < 0 ? 'left' : 'right']++;
   const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
   for (const [x, s] of all) {
     const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || x.hold.scale.x < 0.9 || (!near && !on && !s.seen);
@@ -183,7 +190,7 @@ function letter() {
     if (!s.high) (s.high = s.el.offsetHeight), (s.width = s.el.offsetWidth); // measured once, not in each picture
     if (off) {
       if (!s.hid) s.hid = t;
-      else if (t - s.hid > FADE_MS) s.at = null, s.side = 0; // it comes back where it belongs by then
+      else if (t - s.hid > FADE_MS) s.at = null, s.side = 0, s.hops = 0; // it comes back where it belongs by then
       continue;
     }
     s.hid = 0;
@@ -201,7 +208,7 @@ function letter() {
     }
     // To the other side only when its thing is well over there, and never across the model: it fades out here and comes up there.
     const side = p.x < mid ? -1 : 1;
-    if (!s.side) s.side = side;
+    if (!s.side) (s.side = sideFor(p.x - mid, geo.s * 0.12, many)), many[s.side < 0 ? 'left' : 'right']++;
     else if (side === s.side || Math.abs(p.x - mid) < geo.s * 0.12) s.leaves = 0;
     else {
       s.leaves ||= t;
@@ -218,14 +225,20 @@ function letter() {
   // Two columns, each in the order in which their things lie from top to bottom, so that no lines cross.
   for (const side of [-1, 1]) {
     const mine = list.filter((q) => q.s.side === side).sort((a, b) => a.s.level - b.s.level);
-    const gap = 9, top = geo.y + geo.s * 0.1, foot = geo.y + geo.s * 0.92;
-    let y = top;
-    for (const q of mine) (q.y = Math.max(y, q.p.y - q.s.high / 2)), (y = q.y + q.s.high + gap);
-    let end = foot;
-    for (const q of mine.slice().reverse()) (q.y = Math.min(q.y, end - q.s.high)), (end = q.y - gap);
-    for (const q of mine) {
-      const { s, p } = q, edge = side < 0 ? Math.max(14, mid - out - s.width) : Math.min(innerWidth - s.width - 14, mid + out);
-      s.at = s.at ? { x: s.at.x + (edge - s.at.x) * 0.2, y: s.at.y + (q.y - s.at.y) * 0.2 } : { x: edge, y: q.y };
+    stack(mine.map((q) => ({ want: q.p.y, high: q.s.high })), geo.y + geo.s * 0.1, geo.y + geo.s * 0.92).forEach((y, i) => (mine[i].y = y));
+    const hops = passing(mine.map((q) => ({ is: q.s.at && !q.s.leaves && !q.s.hops ? q.s.at.y : null, to: q.y })));
+    for (const [i, q] of mine.entries()) {
+      const { s, p } = q;
+      // What has gone out to get past another name stays out until it is over there.
+      if (hops.has(i) || s.hops) {
+        s.hops ||= t;
+        s.el.classList.add('off');
+        s.g.classList.add('off');
+        if (t - s.hops < FADE_MS) continue;
+        Object.assign(s, { hops: 0, at: null });
+      }
+      const edge = side < 0 ? Math.max(14, geo.case.from + 18, mid - out - s.width) : Math.min(innerWidth - 14 - s.width, geo.case.to - 18 - s.width, mid + out); // never over the edge of the case
+      s.at = s.at ? { x: s.at.x + (edge - s.at.x) * step, y: s.at.y + (q.y - s.at.y) * step } : { x: edge, y: q.y };
       s.el.style.transform = `translate(${s.at.x.toFixed(1)}px, ${s.at.y.toFixed(1)}px)`;
       const from = side < 0 ? s.at.x + s.width : s.at.x, high = s.at.y + Math.min(s.high / 2, 16), bend = from + side * -14;
       s.line.setAttribute('d', `M${from.toFixed(1)} ${high.toFixed(1)}H${bend.toFixed(1)}L${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
@@ -590,11 +603,11 @@ async function shoot({ job }) {
       g.roundRect(X, Y, r.width * k, r.height * k, 26);
       g.fill();
       g.fillStyle = '#f3f5fb';
-      g.font = `600 ${(near ? 12.5 : 14) * k}px Nunito`;
+      g.font = `600 ${(near ? 12.5 : 14) * k}px Onest`;
       g.fillText(x.p.name, X + (near ? 8 : 12) * k, Y + Math.min(r.height * k, 32 * k) / 2);
     }
     g.fillStyle = '#ffffff';
-    g.font = '750 54px Nunito';
+    g.font = '720 54px Onest';
     g.fillText(model.title, 56, 74);
     const data = new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
     bobApi.send('holo:made', { job, data });

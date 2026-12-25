@@ -71,7 +71,7 @@ function legend(scene, names, colours, { x = 0, y = 0, max = 640, mark = 'dot', 
   const t = scene.theme, s = 13.5, rows = [[]];
   let at = 0;
   names.forEach((n, i) => {
-    const w = 18 + widthOf(n, s, 700);
+    const w = 18 + widthOf(n, s, 600);
     if (at && at + w > max) rows.push([]), (at = 0);
     rows.at(-1).push({ n, c: colours[i], x: at, w });
     at += w + 20;
@@ -80,7 +80,7 @@ function legend(scene, names, colours, { x = 0, y = 0, max = 640, mark = 'dot', 
     const last = row.at(-1), dx = center ? (max - (last.x + last.w)) / 2 : 0;
     for (const k of row) {
       const cy = y + 10 + r * 22;
-      scene.item(`key:${k.n}`, { x: x + dx + k.x, y: cy }, [mark === 'line' ? path('M0 0H11', { stroke: k.c, sw: 3.2 }) : rect(0, -5.5, 11, 11, 3.5, { fill: k.c }), text(k.n, 18, 0, s, { a: 'start', b: 700, fill: t.soft })]);
+      scene.item(`key:${k.n}`, { x: x + dx + k.x, y: cy }, [mark === 'line' ? path('M0 0H11', { stroke: k.c, sw: 3.2 }) : rect(0, -5.5, 11, 11, 3.5, { fill: k.c }), text(k.n, 18, 0, s, { a: 'start', b: 600, fill: t.soft })]);
     }
   });
   return rows.length * 22;
@@ -93,14 +93,14 @@ function legend(scene, names, colours, { x = 0, y = 0, max = 640, mark = 'dot', 
 function finish(scene, { title = '', sub = '', source = '', w, h, min = 0 }) {
   const t = scene.theme, body = scene.items.length;
   if (source && !/^(?:sources?|data|from|by|©|quelle)\b/i.test(source)) source = `Source: ${source}`;
-  const width = Math.max(w, min, Math.min(widthOf(title, 25, 850), 620), source ? Math.min(widthOf(source, 12.5, 600), 420) : 0);
+  const width = Math.max(w, min, Math.min(widthOf(title, 25, 720), 620), source ? Math.min(widthOf(source, 12.5, 520), 420) : 0);
   let y = MARGIN;
   if (title) {
-    const block = wrap(title, { max: Math.max(width, 300), size: 25, weight: 850, lines: 2, lead: 1.2 });
+    const block = wrap(title, { max: Math.max(width, 300), size: 25, weight: 720, lines: 2, lead: 1.2 });
     scene.item('title', { x: MARGIN, y, enter: 'fade' }, [rect(0, 0, 36, 5, 2.5, { fill: scene.gradient('lead', [t.hues[0], t.mix(t.hues[0], t.hues[4] || t.hues[1], 0.75)]) }), ...words(block, 0, 14 + block.h / 2, { a: 'start', fill: t.ink })]);
     y += 14 + block.h;
     if (sub) {
-      const small = wrap(sub, { max: Math.max(width, 300), size: 14.5, weight: 600, lines: 2 });
+      const small = wrap(sub, { max: Math.max(width, 300), size: 14.5, weight: 520, lines: 2 });
       scene.item('sub', { x: MARGIN, y: y + 5 }, words(small, 0, small.h / 2, { a: 'start', fill: t.soft }));
       y += 5 + small.h;
     }
@@ -113,7 +113,7 @@ function finish(scene, { title = '', sub = '', source = '', w, h, min = 0 }) {
   y += h;
   if (source) {
     y += 20;
-    const small = wrap(source, { max: width, size: 12.5, weight: 600, lines: 2 });
+    const small = wrap(source, { max: width, size: 12.5, weight: 520, lines: 2 });
     scene.item('source', { x: MARGIN, y }, words(small, 0, small.h / 2, { a: 'start', fill: t.soft }));
     y += small.h - 4;
   }
@@ -128,8 +128,11 @@ const ramp = (t, i, n) => {
 };
 
 const LESS = /\b(?:costs?|expenses?|rent|bills?|prices?|fees?|time|commute|debt|stress|errors?|bugs?|waste|wait(?:ing)?|delays?|steps|clicks|emissions?|co2|minutes|hours|noise|risks?|churn|losses|loss|complaints?|returns?|refunds?|accidents?|downtime|unemployment|absences?)\b/i;
-const MORE = /\b(?:revenue|sales|turnover|profits?|orders|customers|clients|savings?|scores?|speed|users|visitors|visits|income|subscribers|followers|ratings?|members|sign-?ups|margin|growth|reach|sleep|conversion|satisfaction|wages?|salary|grades?|output)\b/i;
+const MORE = /\b(?:revenue|sales|turnover|profits?|orders|customers|clients|savings?|scores?|speed|users|visitors|visits|income|subscribers|followers|ratings?|members|sign-?ups|margin|growth|reach|sleep|battery|accuracy|quality|retention|attendance|productivity|completion|success|engagement|efficiency|conversion|satisfaction|wages?|salary|grades?|output)\b/i;
 /** Is it good news when this goes up or down? null where that is not known. */
-const better = (name, change) => (LESS.test(name) ? change < 0 : MORE.test(name) ? change > 0 : null);
+const better = (name, change) => {
+  const plain = name.replace(/\b(?:on|free|family|spare|quality|up)[ -]?time\b/gi, 'output'); // of these more is better
+  return LESS.test(plain) ? change < 0 : MORE.test(plain) ? change > 0 : null;
+};
 
 module.exports = { better, lift, sheen, ramp, MARGIN, EDGE, icon, route, head, arrow, legend, finish, rect, path, circle, text, words, wrap, widthOf };

@@ -4,8 +4,11 @@
 const net = require('net');
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs');
 const { spawn } = require('child_process');
 const { script } = require('./windows');
+const careful = require('./careful');
+const { sense, tongueOf } = require('./sense');
 
 const START_MS = 25e3; // PowerShell for the first time on a slow PC
 const PAGE_MS = 40e3;
@@ -27,10 +30,11 @@ const TROUBLE = {
 };
 const trouble = (code, detail = '') => Object.assign(new Error(TROUBLE[code] || TROUBLE.failed), { code: TROUBLE[code] ? code : 'failed', detail });
 
-/** The lines of an answer. @returns { w, h, angle, lang, pages, lines: [[{ x, y, w, h, text }]] } */
+/** The lines of an answer. @returns { w, h, angle, lang, pages, turned, lines: [[{ x, y, w, h, text }]] }, or { points, w, h, per, scale } of a picture */
 function parse(rows) {
   const [kind, ...head] = (rows[0] || '').split('\t');
   if (kind === 'ERR') throw trouble(head[0], head[1]);
+  if (kind === 'POINTS') return { w: +head[0], h: +head[1], per: +head[2], scale: +head[3], points: Buffer.from(head[4], 'base64') };
   if (kind !== 'OK') throw trouble('failed', rows[0]);
   const lines = [];
   for (const row of rows.slice(1)) {
@@ -40,7 +44,7 @@ function parse(rows) {
       if (text) lines.at(-1)?.push({ x: +x, y: +y, w: +w, h: +h, text });
     }
   }
-  return { w: +head[0], h: +head[1], angle: +head[2] / 10, lang: head[3], pages: +head[4], lines: lines.filter((l) => l.length) };
+  return { w: +head[0], h: +head[1], angle: +head[2] / 10, lang: head[3], pages: +head[4], turned: head[5] === '1', lines: lines.filter((l) => l.length) };
 }
 
 class Recogniser {
@@ -99,7 +103,8 @@ class Recogniser {
         this.greet = (first) => {
           this.greet = null;
           clearTimeout(timer);
-          const [kind, own = '', all = ''] = (first[0] || '').split('\t');
+          const [kind, own = '', all = '', most] = (first[0] || '').split('\t');
+          if (+most) this.most = +most;
           kind === 'READY' ? resolve({ first: own, all: all.split(',').filter(Boolean) }) : reject(trouble('none', first[0]));
         };
       });
@@ -149,13 +154,49 @@ class Recogniser {
 
   /**
    * @param what { file, page, data, rect, lang, calm, full }: a picture or a page of a PDF from the disk, or `data`, a picture
-   *   in memory. `rect` is a part of it. `calm`: nobody waits for it. `full`: try harder where hardly anything is found
+   *   in memory. `rect` is a part of it. `calm`: nobody waits for it. `full`: try harder where hardly anything is found.
+   *   `plain`: once, as it is
+   * @returns { w, h, angle, lang, pages, lines }, with `unsure` at words that two readings do not agree on, `missed`, the share of
+   *   the letters that no word lies on, and `reason`, why it was read twice
    */
-  read({ file, page = 1, data, rect, lang, calm = false, full = !calm, signal }) {
+  async read(what) {
+    const { lang, plain = false } = what, first = this.ask(what);
+    if (plain) return first;
+    const read = await this.care(what, first), tongue = !lang && read.lang && !read.turned && tongueOf(read.lines);
+    // A letter in German that was read with English eyes has lost its dots. Windows can do better when it knows that language.
+    const other = tongue && !read.lang.toLowerCase().startsWith(tongue) && this.tongues?.all.find((t) => t.toLowerCase().startsWith(tongue));
+    if (!other) return read;
+    const again = await this.care({ ...what, lang: other }, this.ask({ ...what, lang: other })).catch(() => null);
+    return again && sense(again.lines).score > sense(read.lines).score * 0.9 ? again : read;
+  }
+
+  /** The picture as it was read, or read once more when something was in the way. */
+  async care(what, first) {
+    const { file = '', data, rect, calm = false, full = !calm, signal } = what;
+    first.catch(() => {});
+    const own = data || (/\.png$/i.test(file) && (await fs.promises.readFile(file).catch(() => null)));
+    // What does not lie in memory is first read as it is, and only fetched when that was no success or a camera took it.
+    const read = own ? null : await first;
+    if (read && (read.turned || !this.poor(read, file, { calm, full }))) return read;
+    const got = own ? null : await this.ask({ ...what, points: true }).catch(() => null);
+    if (!own && !got?.points) return first;
+    const view = got ? { x: 0, y: 0, k: got.scale || 1 } : rect ? { x: rect.x, y: rect.y, k: 1 } : undefined;
+    const again = (png) => this.ask({ data: png, lang: what.lang, calm, full: false, signal });
+    return careful.read(got ? got.points : own, again, { first, raw: got && { w: got.w, h: got.h, per: got.per }, rect: own && rect, view, most: this.most, calm: calm && !full });
+  }
+
+  /** Whether it is worth to fetch the picture itself. */
+  poor(read, file, { calm, full }) {
+    const { doubt, words } = sense(read.lines);
+    if (calm && !full) return doubt ? words >= 5 : false; // the leaves of a tree
+    return doubt || words < 40 || Math.abs(read.angle) >= 1.5 || /\.(?:jpe?g|heic|webp|tiff?)$/i.test(file);
+  }
+
+  ask({ file, page = 1, data, rect, lang, calm = false, full = !calm, points = false, signal }) {
     const bytes = data || Buffer.from(file || '', 'utf8'), kind = data ? 'data' : /\.pdf$/i.test(file) ? 'pdf' : 'file';
     if (bytes.length > LARGEST) return Promise.reject(trouble('large'));
     return new Promise((resolve, reject) => {
-      const job = { calm, resolve, reject, line: (tag) => [kind, calm ? 1 : 0, page, lang || tag, rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : '', full ? 1 : 0, bytes.toString('base64')].join('\t') };
+      const job = { calm, resolve, reject, line: (tag) => [kind, calm ? 1 : 0, page, lang || tag, rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : '', full ? 1 : 0, bytes.toString('base64'), points ? 1 : 0].join('\t') };
       signal?.addEventListener('abort', () => {
         const at = this.queue.indexOf(job);
         if (at >= 0) this.queue.splice(at, 1);

@@ -55,7 +55,7 @@ const send = (win, channel, data) => win && !win.isDestroyed() && win.webContent
 
 // ---------------------------------------------------------------- windows ---
 function serveFiles() {
-  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), three: path.join(ROOT, 'node_modules', 'three', 'build'), assets: path.join(ROOT, 'assets') };
+  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), three: path.join(ROOT, 'node_modules', 'three', 'build'), pdfjs: path.join(ROOT, 'node_modules', 'pdfjs-dist'), assets: path.join(ROOT, 'assets') };
   protocol.handle('bob', (req) => {
     const parts = decodeURIComponent(new URL(req.url).pathname).split('/').filter(Boolean);
     const mount = mounts[parts[0]];

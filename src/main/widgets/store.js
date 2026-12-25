@@ -5,13 +5,15 @@
 //   look    see ./look
 //   place   { screen: { id, bounds }, h: 'l' | 'r', x, v: 't' | 'b', y } from the nearest corner, { corner: 'top left' }, or null
 //   tucked  put away together with all the others, by "hide my widgets"
+//   away    { monitor: place } where it stands on the other monitors it has been on, for when its own is unplugged
+//   fit     { scale } or { width, height } when they pulled it to a size of its own
 //   open    whether it is on the screen. One that is put away is kept, so that "show my shopping list" brings it back
 //   data    by kind:
 //     list       { items: [{ id, text, done }], daily, day }          daily: the ticks go every night
 //     stopwatch  { from, sum, laps: [ms] }                            from: when it was last started, or 0
 //     focus      { goal, work, rest, long, rounds, round, phase, ends, left, minutes: { day: n }, mode }   in minutes. long: the break after every fourth round.
 //                mode 'interval' for sport and for a timer that comes round again and again (99 rounds, no rest)
-//     countdown  { at, whole }                                        whole: a day, not a time of day
+//     countdown  { at, whole, from }                                  whole: a day, not a time of day. from: when they began to count
 //     note       { text }
 //     counter    { rows: [{ name, n }], goal, unit, daily, day }
 //     habits     { rows: [{ id, name, days: ['2026-12-21'] }] }
@@ -20,14 +22,17 @@
 //     progress   { value, goal, unit }
 //     table      { cols: [text], rows: [[text]], week }                                                   week: the first column holds the times
 //     cards      { cards: [{ id, front, back, box }], at, turned }                                        box: how well it is known, 0 to 3
-//     timer, day, score, music, weather: what they show comes from elsewhere and is not kept
+//     clips      { pins: [text] }                                     what was copied lately is in ./copied and never kept
+//     convert    { group, from, to, value }                           see ./units
+//     month      { at: '2026-12' or '' for this one }
+//     pc, timer, day, score, music, weather: what they show comes from elsewhere and is not kept
 const EventEmitter = require('events');
 const fs = require('fs');
 const { writeSync } = require('../safe-file');
 const { dayKey } = require('../tasks/when');
 const look = require('./look');
 
-const KINDS = ['list', 'timer', 'stopwatch', 'focus', 'countdown', 'note', 'counter', 'habits', 'clock', 'pick', 'day', 'score', 'music', 'progress', 'table', 'cards', 'weather'];
+const KINDS = ['list', 'timer', 'stopwatch', 'focus', 'countdown', 'note', 'counter', 'habits', 'clock', 'pick', 'day', 'score', 'music', 'progress', 'table', 'cards', 'weather', 'clips', 'convert', 'pc', 'month'];
 const LIVE = new Set(['timer', 'pick', 'score', 'music', 'weather']); // nothing of these is kept
 const passing = (w) => LIVE.has(w.kind) && !w.data?.stay;
 const MOST = 60, ITEMS = 200, SAVE_MS = 400, DAYS = 60;
@@ -39,7 +44,7 @@ let count = 0;
 const newId = (letter) => `${letter}${Date.now().toString(36)}${(count++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`;
 const isDay = (s) => /^\d{4}-\d\d-\d\d$/.test(s);
 
-const NAMES = { list: 'Checklist', stopwatch: 'Stopwatch', focus: 'Focus', countdown: 'Countdown', note: 'Note', counter: 'Counter', habits: 'Habits', clock: 'Clock', pick: 'Decider', day: 'Today', timer: 'Timer', score: 'Score', music: 'Now playing', progress: 'Progress', table: 'Table', cards: 'Flashcards', weather: 'Weather' };
+const NAMES = { list: 'Checklist', stopwatch: 'Stopwatch', focus: 'Focus', countdown: 'Countdown', note: 'Note', counter: 'Counter', habits: 'Habits', clock: 'Clock', pick: 'Decider', day: 'Today', timer: 'Timer', score: 'Score', music: 'Now playing', progress: 'Progress', table: 'Table', cards: 'Flashcards', weather: 'Weather', clips: 'Copied', convert: 'Converter', pc: 'This PC', month: 'Calendar' };
 
 /** What a kind keeps, made sound. */
 const DATA = {
@@ -53,7 +58,7 @@ const DATA = {
     phase: ['work', 'rest', 'done'].includes(d.phase) ? d.phase : 'work', ends: num(d.ends, 0, 1e14), left: num(d.left, 0, 1e9),
     minutes: Object.fromEntries(Object.entries(d.minutes || {}).filter(([k, v]) => isDay(k) && v > 0).slice(-DAYS)),
   }),
-  countdown: (d) => ({ at: num(d.at, 0, 1e14), whole: !!d.whole }),
+  countdown: (d) => ({ at: num(d.at, 0, 1e14), whole: !!d.whole, from: num(d.from, 0, 1e14) }),
   note: (d) => ({ text: String(d.text ?? '').replace(/(?![\n\t])[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '').slice(0, 4000) }),
   counter: (d) => ({ rows: some(d.rows, 8).map((r) => ({ name: line(r?.name, 40), n: num(r?.n, -99999, 99999) })), goal: num(d.goal, 0, 9999), unit: line(d.unit, 30), daily: !!d.daily, day: isDay(d.day) ? d.day : '' }),
   habits: (d) => ({ rows: some(d.rows, 12).map((r) => ({ id: /^h\w{4,20}$/.test(r?.id) ? r.id : newId('h'), name: line(r?.name, 40), days: some([...new Set(some(r?.days, 1000))].filter(isDay).sort().slice(-370), 370) })).filter((r) => r.name) }),
@@ -67,6 +72,10 @@ const DATA = {
     const cols = some(d.cols, 8).map((c) => line(c, 40)), wide = Math.max(1, cols.length);
     return { cols: cols.length ? cols : [''], rows: some(d.rows, 40).map((r) => Array.from({ length: wide }, (_, i) => line(r?.[i], 80))), week: !!d.week };
   },
+  clips: (d) => ({ pins: some([...new Set(some(d.pins, 20).map((t) => String(t ?? '').slice(0, 5000)))].filter((t) => t.trim()), 12) }),
+  convert: (d) => ({ group: line(d.group, 20) || 'length', from: line(d.from, 20), to: line(d.to, 20), value: num(d.value, -1e12, 1e12, 1) }),
+  month: (d) => ({ at: /^\d{4}-\d\d$/.test(d.at) ? d.at : '' }),
+  pc: () => ({}),
   cards: (d) => {
     const cards = some(d.cards, 100).map((c) => ({ id: /^c\w{4,20}$/.test(c?.id) ? c.id : newId('c'), front: line(c?.front, 240), back: line(c?.back, 240), box: num(c?.box, 0, 3) })).filter((c) => c.front || c.back);
     return { cards, at: num(d.at, 0, Math.max(0, cards.length - 1)), turned: !!d.turned };
@@ -77,9 +86,13 @@ const CORNER = /^(?:top|bottom|middle) (?:left|right|middle)$/;
 function placed(p) {
   if (!p || typeof p !== 'object') return null;
   if (CORNER.test(p.corner)) return { corner: p.corner, ...(p.screen ? { screen: p.screen } : {}) };
-  if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
-  return { screen: p.screen || null, h: p.h === 'r' ? 'r' : 'l', x: Math.round(p.x), v: p.v === 'b' ? 'b' : 't', y: Math.round(p.y), ...(p.auto ? { auto: true } : {}) };
+  if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return p.auto && p.screen ? { auto: true, screen: p.screen } : null; // wherever there is room on it
+  return { screen: p.screen || null, h: p.h === 'r' ? 'r' : 'l', x: Math.round(p.x), v: p.v === 'b' ? 'b' : 't', y: Math.round(p.y), ...(p.auto ? { auto: true } : {}), ...(p.loose ? { loose: true } : {}) };
 }
+
+/** The size they pulled it to, or null for the usual one. */
+const fitted = (f) => (f?.scale > 0 ? { scale: num(f.scale, 0.7, 2.6, 1) } : f?.width > 0 ? { width: Math.round(num(f.width, 200, 900)), ...(f.height > 0 ? { height: Math.round(num(f.height, 100, 1200)) } : {}) } : null);
+const elsewhere = (a) => Object.fromEntries(Object.entries(a || {}).map(([k, p]) => [k.slice(0, 40), placed(p)]).filter(([, p]) => p).slice(-6));
 
 /** A widget as it may be, or null when there is nothing to show. */
 function sound(w) {
@@ -88,7 +101,7 @@ function sound(w) {
   if (w.kind === 'counter' && !data.rows.length) data.rows.push({ name: '', n: 0 });
   if (w.kind === 'countdown' && !data.at) return null;
   return {
-    id: /^w\w{4,24}$/.test(w.id) ? w.id : newId('w'), kind: w.kind, title: line(w.title, 80) || NAMES[w.kind], look: look.sound(w.look), place: placed(w.place),
+    id: /^w\w{4,24}$/.test(w.id) ? w.id : newId('w'), kind: w.kind, title: line(w.title, 80) || NAMES[w.kind], look: look.sound(w.look), place: placed(w.place), away: elsewhere(w.away), fit: fitted(w.fit),
     folded: !!w.folded, open: w.open !== false, tucked: w.open === false && !!w.tucked, used: num(w.used, 0, 1e14, 0) || Date.now(), key: line(w.key, 60), foreign: !!w.foreign, data,
   };
 }
@@ -157,10 +170,11 @@ class Store extends EventEmitter {
     return w;
   }
 
-  /** @param patch any of title, look (changes), place, folded, open, data (whole parts of it) */
+  /** @param patch any of title, look (changes), place, away, fit, folded, open, data (whole parts of it) */
   edit(id, patch) {
     const w = this.get(id);
     if (!w) return null;
+    if (patch.look && 'size' in patch.look) patch = { fit: null, ...patch }; // "make it large" is a size as well
     const next = sound({ ...w, ...patch, look: patch.look ? look.change(w.look, patch.look) : w.look, data: patch.data ? { ...w.data, ...patch.data } : w.data });
     if (!next) return null;
     Object.assign(w, next, { used: this.now() });

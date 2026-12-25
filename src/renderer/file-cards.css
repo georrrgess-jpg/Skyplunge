@@ -1,0 +1,41 @@
+/* What has come of files. Each lies there as a small sheet with a folded corner; load after live-cards.css. */
+.files { --leaf: var(--dust); padding: 7px 0; }
+.files ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.files li { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 13px; min-height: 50px; padding: 5px 16px 5px 15px; animation: brought-file 0.34s calc(var(--n) * 45ms) var(--glide) backwards; }
+.files li + li::before { content: ''; position: absolute; inset: 0 16px auto 58px; border-top: 1px solid var(--line); }
+@keyframes brought-file { from { opacity: 0; transform: translateY(6px); } }
+
+.files .pdf { --leaf: #ff6a5c; }
+.files .picture { --leaf: #ffab2e; }
+.files :is(.sheet, .csv) { --leaf: #4fc78f; }
+.files .zip { --leaf: #ff6fae; }
+.files .folder { --leaf: #ffc45c; }
+.files .file { --leaf: #8f97ab; }
+
+.leaf { position: relative; display: grid; align-items: end; width: 29px; height: 36px; border-radius: 6px; font-style: normal; color: color-mix(in srgb, var(--leaf) 72%, white);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--leaf) 34%, transparent), color-mix(in srgb, var(--leaf) 15%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--leaf) 34%, transparent); clip-path: polygon(0 0, 20px 0, 100% 9px, 100% 100%, 0 100%); }
+.leaf::before { content: ''; position: absolute; right: 0; top: 0; width: 9px; height: 9px; border-radius: 0 0 0 3px; background: color-mix(in srgb, var(--leaf) 62%, transparent); }
+.leaf span { padding: 0 0 5px; text-align: center; font-size: 8.5px; font-weight: 750; line-height: 10px; letter-spacing: 0.03em; text-transform: uppercase; }
+.folder .leaf { place-items: center; clip-path: none; height: 30px; border-radius: 9px; }
+.folder .leaf::before { content: none; }
+.leaf svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.files .what { display: grid; gap: 1px; min-width: 0; }
+.files .what b { display: flex; min-width: 0; font-size: 14px; font-weight: 600; line-height: 19px; letter-spacing: -0.005em; white-space: pre; }
+.files .head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .tail { flex: none; }
+.files .what small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.files .much { display: grid; justify-items: end; gap: 6px; min-width: 84px; }
+.files .much strong { font-size: 13.5px; font-weight: 650; line-height: 17px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.files .share { position: relative; width: 84px; height: 4px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
+.files .share::after { content: ''; position: absolute; inset: 0; border-radius: inherit; transform-origin: 0 50%; transform: scaleX(var(--share)); background: linear-gradient(90deg, var(--bob), var(--bob-2)); animation: file-share 0.7s calc(0.12s + var(--n) * 45ms) var(--glide) backwards; }
+@keyframes file-share { from { transform: scaleX(0); } }
+/* What got smaller starts at the size it had */
+.files.less .share::after { animation-name: file-less; }
+@keyframes file-less { from { transform: scaleX(1); } }
+.files.less .much strong { color: var(--mint); }
+.files footer { padding: 7px 16px 5px 58px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--dust); }
+
+:root[data-look='light'] .leaf { color: color-mix(in srgb, var(--leaf) 52%, #2a1408); background: linear-gradient(165deg, color-mix(in srgb, var(--leaf) 30%, white), color-mix(in srgb, var(--leaf) 16%, white)); }
+@media (prefers-reduced-motion: reduce) { .files li, .files .share::after { animation: none; } }

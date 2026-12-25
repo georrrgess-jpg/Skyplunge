@@ -1,9 +1,13 @@
 'use strict';
 // The PC and his own voice at a word: shut down, restart, sleep, dark mode, "mute yourself". What ends their
 // work on the PC is always asked first, also when they have told him not to ask, and a stop still counts after a yes.
+// Everything else about the PC, such as the volume of one program or the sound output, is in ../pc.
+const fs = require('fs');
+const path = require('path');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 const windows = require('../system');
+const { PcSkill } = require('../pc/skill');
 
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows)';
 const SOON = '(?: (?:now|down|up|again|please|for (?:me|the night)|for now))*';
@@ -39,8 +43,48 @@ const VOICE = [
 ];
 
 module.exports = (ctx) => {
-  const { agent, talk, settings, pc = windows } = ctx;
-  let before = 'natural';
+  const { agent, talk, settings, input, pc = windows } = ctx;
+  const electron = ctx.electron || (process.versions.electron ? require('electron') : {}), mixer = ctx.mixer || require('../pc/mixer');
+  let before = 'natural', blocker = null;
+
+  const env = {
+    exeOf: mixer.exeOf || (() => ''),
+    windows: () => input?.listWindows?.() || [],
+    offline: () => electron.net?.isOnline?.() === false,
+    tell: (text) => talk.emit('caption', { kind: 'done', text }),
+    async press(keys) {
+      if (!ctx.isWin) return false;
+      await input.combo(keys);
+      return true;
+    },
+    open: (name, cmd) => agent.open(name, { name, cmd }).then(() => true, () => false),
+    /** Windows is told that something is being shown, as a player does with a film. */
+    awake(on) {
+      const { powerSaveBlocker } = electron;
+      if (!powerSaveBlocker) return false;
+      if (blocker !== null) powerSaveBlocker.stop(blocker);
+      blocker = on ? powerSaveBlocker.start('prevent-display-sleep') : null;
+      return true;
+    },
+    /** A half or a quarter of the screen that he looks at: on the clipboard, and in the folder of his other pictures. */
+    async snap(part) {
+      const { nativeImage } = electron;
+      if (!nativeImage) return false;
+      const image = nativeImage.createFromBuffer(await ctx.eyes.full()), { width: w, height: h } = image.getSize(), on = (side) => part.includes(side);
+      const half = { x: on('right') ? Math.floor(w / 2) : 0, y: on('bottom') ? Math.floor(h / 2) : 0, width: on('left') || on('right') ? Math.floor(w / 2) : w, height: on('top') || on('bottom') ? Math.floor(h / 2) : h };
+      const png = image.crop(half).toPNG(), file = path.join(ctx.app.getPath('pictures'), 'Bob', `Screenshot ${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.png`);
+      await ctx.clipboard.write([new ctx.ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      await fs.promises.writeFile(file, png);
+      talk.emit('made', { file });
+      return true;
+    },
+  };
+  const inside = new PcSkill({
+    talk, agent, pc, env, mixer, hardware: ctx.hardware || require('../pc/hardware'),
+    undo: (step, about) => ctx.parts?.undo?.inside?.done?.(step, about),
+  });
+  ctx.onQuit?.(() => env.awake(false));
 
   async function power(kind) {
     if (agent.running) return { answer: 'I’m still working on something. Say “stop” first, then ask me again.' };
@@ -56,8 +100,10 @@ module.exports = (ctx) => {
     return true;
   }
 
-  async function dark(on) {
+  async function dark(on, text) {
+    if ((await pc.isDark?.()) === on) return { answer: on ? 'Dark mode is on already.' : 'Light mode is on already.' }; // and there is nothing to undo
     if (!(await pc.setDark(on))) return null; // the model can use the settings
+    ctx.parts?.undo?.inside?.done?.({ op: 'pc', what: 'dark', name: 'the look of Windows', before: !on, after: on }, { text, said: on ? 'Dark mode is on.' : 'Light mode is on.' });
     return { answer: on ? 'Dark mode is on.' : 'Light mode is on.' };
   }
 
@@ -88,14 +134,16 @@ module.exports = (ctx) => {
     match(text, { running, wasAsked } = {}) {
       if (wasAsked) return null;
       const t = unwrapped(straight(text));
-      if (!t || t.length > 60) return null;
+      if (!t || t.length > 90) return null;
       const own = VOICE.find(([, one]) => one.test(t) || one.test(straight(text).replace(/[\s.!?]+$/, '')));
       if (own) return { care: 'soon', run: async () => voice(own[0]) };
       const kind = !/^(?:don'?t|do not)\b/i.test(t) && POWER.find(([, one]) => one.test(t))?.[0];
       if (kind) return { care: 'certain', run: () => power(kind) };
       const on = running ? null : darkness(t);
-      return on === null ? null : { care: 'soon', run: () => dark(on) };
+      if (on !== null) return { care: 'soon', run: () => dark(on, text) };
+      const r = inside.read(t);
+      return r && { care: ['bin', 'later', 'radio', 'screenOff'].includes(r.act) ? 'certain' : 'soon', run: () => inside.run(r, text) };
     },
   });
-  return { darkness };
+  return { darkness, inside };
 };

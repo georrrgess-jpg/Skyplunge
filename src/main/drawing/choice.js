@@ -41,7 +41,7 @@ function fit(words, count, size, weight) {
 
 const known = new Map();
 /** @returns { w, h, label } of a question; label is a block as `wrap` makes it */
-function choice(text, weight = 750) {
+function choice(text, weight = 640) {
   const key = String(text);
   if (known.has(key)) return known.get(key);
   let best = null;

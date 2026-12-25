@@ -25,6 +25,13 @@ function readDate(text, year = new Date().getFullYear()) {
   return null;
 }
 
+/** When something was, in days: "1969", "July 1969", "Q2 2025", "c. 1200", "44 BC". Null where the words do not say. */
+function momentOf(text) {
+  const s = String(text).trim().replace(/^(?:c\.?|ca\.?|circa|around|about|in)\s*(?=\d)/i, ''), d = readDate(s), m = /^(\d{1,4})\s*(BCE?|AD|CE)$|^(\d{3,4})$/i.exec(s);
+  if (d?.unit === 'date') return d.from;
+  return m ? (/^b/i.test(m[2] || '') ? -1 : 1) * (m[1] || m[3]) * 365.25 - 719528 : null;
+}
+
 const short = (d) => {
   const x = new Date(d * DAY);
   return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()][0].toUpperCase()}${MONTHS[x.getUTCMonth()].slice(1)}`;
@@ -41,7 +48,7 @@ function spanOf(text, before = []) {
     const m = length.exec(s.replace(after[0], ' '));
     return m ? done(last.unit, last.to, last.to + long(last.unit, m)) : null;
   }
-  const cut = s.split(/\s*(?:–|—|->|→|\.\.+|\bto\b|\buntil\b|\bthrough\b)\s*|\s+-\s+|(?<=\d)-(?=\d{1,2}$)|(?<=[a-z]\s\d{1,2})-(?=[a-z])|(?<=\d\s?[a-z]{3})-(?=\d)|(?<=[a-z]{3})-(?=[a-z]{3})/i).filter(Boolean);
+  const cut = s.split(/\s*(?:–|—|->|→|\.\.+|\bto\b|\buntil\b|\bthrough\b)\s*|\s+-\s+|(?<!\d{4}-\d{1,2})(?<=\d)-(?=\d{1,2}$)|(?<=[a-z]\s\d{1,2})-(?=[a-z])|(?<=\d\s?[a-z]{3})-(?=\d)|(?<=[a-z]{3})-(?=[a-z]{3})/i).filter(Boolean);
   if (cut.length >= 2) {
     const b0 = readDate(cut[1]);
     let a = readDate(cut[0], b0?.year), b = b0;
@@ -102,4 +109,10 @@ function dateTicks(lo, hi, unit) {
   return out;
 }
 
-module.exports = { readDate, spanOf, dateTicks };
+/** The same day a year later. */
+const yearOn = (d) => {
+  const x = new Date(d * DAY);
+  return dayOf(x.getUTCFullYear() + 1, x.getUTCMonth(), x.getUTCDate());
+};
+
+module.exports = { momentOf, readDate, spanOf, dateTicks, short, yearOn };

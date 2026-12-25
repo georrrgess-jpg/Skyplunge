@@ -100,8 +100,8 @@ diagram KIND TITLE     a diagram, chart or infographic on a board over the scree
 board copy             the board: copy (then key ctrl+v), save [pdf|html], close, bigger, left, right, dark, light`,
   // The rarer kinds (swot, stacked, area, scatter, pie) are understood as well; those of packs/pictures.js have a note of their own.
   section: `# KIND
-flow, net, mind, tree, sequence, timeline, cycle, steps, pyramid, funnel, venn, matrix, table, gantt, bar, line, donut, progress, kpi, parts, info
-| In stock? -> Make it: yes
+flow, net, mind, tree, sequence, timeline, cycle, steps, pyramid, funnel, venn, matrix, table, gantt, bar, line, donut, waterfall, progress, kpi, parts, info
+| Stock? -> Make it: yes
 | Parent, date: one, two
 | series: 2024, 2025
 | Q1: 12, 15
