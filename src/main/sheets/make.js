@@ -3,7 +3,7 @@
 // looked over (check.js) and handed on, so that the first can be begun before the last is there. What does not hold is left out.
 const { dataIn } = require('../text/once');
 const { blot } = require('../memory/secrets');
-const { plain } = require('../learn/words');
+const { plain, parted } = require('../learn/words');
 const { sound, flat, text, stands } = require('./check');
 
 const KINDS = { practice: 'Practice', worksheet: 'Worksheet', quiz: 'Test', problems: 'Problem set', essay: 'Essay practice', theirs: 'Your worksheet' };
@@ -130,7 +130,7 @@ const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 async function make(once, spec, { signal, onHead = () => {}, onQuestion = () => {} } = {}) {
   const kind = WANTS[spec.kind] ? spec.kind : 'practice', most = Math.min(MOST, Math.max(1, Math.round(spec.count) || USUAL[kind])), level = LEVEL[spec.level] ? spec.level : 'mixed';
   const notes = spec.notes ? spread(blot(String(spec.notes))) : '';
-  if (spec.notes && notes.trim().length < LEAST_NOTES) throw new Error('That is too little to make a worksheet from. A paragraph or two will do.');
+  if (spec.notes && parted(notes.trim()).length < LEAST_NOTES) throw new Error('That is too little to make a worksheet from. A paragraph or two will do.');
   const material = { ...(spec.topic && { topic: text(spec.topic, 400) }), ...(notes && { notes }), ...(spec.like && { sheet: spec.like }) };
   const ask = [
     `Make ${count(most, 'question')}.${spec.topic ? ' It is about what stands under topic.' : ''}${notes ? ' It rests on the notes.' : ''}`, WANTS[kind], LEVEL[level],

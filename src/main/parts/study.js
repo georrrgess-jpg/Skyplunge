@@ -345,7 +345,9 @@ module.exports = (ctx) => {
   function missedLately(now = Date.now()) {
     const last = Math.max(quiz.going ? 0 : quiz.result?.at || 0, exam.going ? 0 : exam.result()?.at || 0);
     if (!last || now - last > LATELY_MS) return null;
-    const r = exam.result(), of = r?.at === last ? r.missed : quiz.result.missed, list = of.map((id) => decks.card(id)?.card).filter(Boolean);
+    const r = exam.result(), ours = r?.at !== last, of = ours ? quiz.result.missed : r.missed, list = of.map((id) => decks.card(id)?.card).filter(Boolean);
+    if (ours && !quiz.result.done) return null; // nothing was answered in it
+    if (of.length && !list.length) return { at: last, text: `You missed ${of.length}, but ${of.length === 1 ? 'that card is' : 'those cards are'} no longer there.` };
     return { at: last, text: list.length ? `You missed ${list.length}. ${list.slice(0, 3).map((c) => `${end(c.q)} ${end(cap(c.a))}`).join('\n')}${list.length > 3 ? '\nThe others are on the page.' : ''}` : 'Nothing. You had all of them.' };
   }
   const skill = {

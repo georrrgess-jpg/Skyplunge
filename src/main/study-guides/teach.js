@@ -4,6 +4,7 @@
 // is told that they said something wrong which they did not say.
 const { clean, list, flat } = require('./check');
 const { dataOf } = require('./maker');
+const { parted } = require('../learn/words');
 const { blot } = require('../memory/secrets');
 
 const LONGEST = 6000, SHORTEST = 4; // letters of an explanation, words of one
@@ -43,7 +44,7 @@ function judged(got, points, told) {
  */
 async function listen(once, { title, points = [], text = '', told, before = null, signal }) {
   const said = clean(blot(String(told || '')), LONGEST, true);
-  if (said.split(/\s+/).filter(Boolean).length < SHORTEST) throw new Error('Tell me a little more, in two or three sentences.');
+  if (parted(said).split(/\s+/).filter(Boolean).length < SHORTEST) throw new Error('Tell me a little more, in two or three sentences.');
   const material = { topic: title, ...(text && { 'the right explanation': text.slice(0, 5000) }), ...(points.length && { points: points.map((p, i) => `${i + 1}. ${p}`).join('\n') }), 'what they said': said };
   const ask = before ? `They have explained it before. You asked: “${before.ask}”, and what they say now begins with the earlier explanation and ends with their answer to that.` : 'They have just explained it.';
   const got = await once.data(points.length ? BRIEF : `${BRIEF}\n${FREE}`, material, `${ask} Judge all of it.`, { signal, read: dataOf });

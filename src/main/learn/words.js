@@ -29,4 +29,7 @@ function spoken(text) {
   return plain(String(text ?? '').replace(FORMULA, (all, a, b) => (b && PRICE.test(b) ? all : say(a || b)))).replace(/_{3,}/g, 'blank').replace(/\s+/g, ' ').trim();
 }
 
-module.exports = { plain, spoken, line };
+/** Chinese, Japanese, Korean and Thai put no space between words, or none before what is added to them. There each sign counts as a word, so that words can be compared. */
+const parted = (s) => String(s ?? '').replace(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]|[\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]\p{M}*/gu, ' $& ');
+
+module.exports = { parted, plain, spoken, line };

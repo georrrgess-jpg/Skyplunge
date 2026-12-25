@@ -579,6 +579,16 @@ module.exports = (ctx) => {
     },
   };
   talk.use?.(keeps);
+  let wondering = false; // whoever is asked whether he knows a sentence asks the explanation as well
+  const knownElsewhere = (text) => {
+    if (wondering) return true;
+    wondering = true;
+    try {
+      return !!talk.knows?.(text);
+    } finally {
+      wondering = false;
+    }
+  };
   const steers = {
     order: 15, // before the jobs, for which "again" and "go on" mean something else
     match(text, { running } = {}) {
@@ -604,7 +614,7 @@ module.exports = (ctx) => {
       if (wish && (wish.i === undefined || tour.story.scenes[wish.i])) return { care: 'soon', run: async () => (deepen(wish.i === undefined ? recentPart() : '', wish.i ?? (tour.over && !recentPart() ? -1 : tour.i), { kind: wish.kind === 'on' && !tour.over ? 'deeper' : wish.kind, about: wish.about, said: text }), true) };
       if (if_ && !running && ofThis(if_)) return { care: 'soon', run: async () => (deepen('', tour.over ? -1 : tour.i, { kind: 'whatif', about: if_, said: text }), true) };
       // In their own words, when a question is open that asks for it, and nobody else knows what to do with it.
-      if (open && !open.options.length && !running && !/\?\s*$/.test(text) && text.length < 200 && !talk.knows?.(text) && !isQuestion(text)) {
+      if (open && !open.options.length && !running && !/\?\s*$/.test(text) && text.length < 200 && !HELP.test(plain(text)) && !knownElsewhere(text) && !isQuestion(text)) {
         const state = markOpen(open, text), theirs = Date.now() - (tour.heardAt || 0) < 90e3;
         if (state !== 'unsure' || (theirs && !COMMAND.test(plain(text)))) return says(() => answer(text));
       }
@@ -614,6 +624,7 @@ module.exports = (ctx) => {
   talk.use?.(steers);
   // While it is being told, nothing is nearer to them.
   latest.add('explain', { at: () => (!about() ? 0 : tour.playing ? Infinity : Math.max(tour.heardAt || 0, tour.pausedAt || 0)), takes: (text, o) => !!(keeps.match(text, o) || steers.match(text, o)) });
+  const HELP = /^(?:(?:give me |i need )?(?:an?(?:other)? |some |the )?(?:little )?(?:hint|clue|help)|help me)$/;
   const COMMAND = /^(?:open|close|play|stop|start|show|send|write|type|search|find|look|go|make|create|set|turn|call|remind|add|delete|move|copy|paste|click|press|scroll|put|take|save|read|tell|give|check|mute|remove|rename|print|book|buy|order)\b/;
   /** The part they have just asked about, which "tell me more" means then. */
   function recentPart() {

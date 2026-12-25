@@ -54,6 +54,8 @@ class Quiz extends EventEmitter {
     super();
     Object.assign(this, { decks, once, may, random });
     this.now = null;
+    // Its cards were all put away: then it is over. A moment later, for an answer that is just being marked ends it itself.
+    decks.on('change', () => this.now && setImmediate(() => this.now && !this.card && this.stop()));
   }
 
   get going() {
@@ -235,6 +237,7 @@ class Quiz extends EventEmitter {
     return this.now.flipped ? this.flip() : this.line;
   }
   skip() {
+    if (!this.card) return this.finish();
     this.now.queue.push(this.now.queue.shift());
     return this.left === 1 ? `That’s the last one. ${this.line}` : this.next();
   }
