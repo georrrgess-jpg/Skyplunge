@@ -168,14 +168,18 @@ class Skill {
     if (this.hasMail()) {
       const mail = this.meantMail(t);
       if (mail) return mail;
-      const today = / today$/.test(t), bare = today ? t.slice(0, -6) : t; // "from Dana today" is from Dana
+      // "from Dana yesterday" is from Dana, and the answer keeps to that day. A week begins on Monday, a morning ends at noon.
+      const day = / (today|yesterday|this morning|this week)$/.exec(t)?.[1] || '', today = day === 'today', bare = day ? t.slice(0, -day.length - 1) : t;
+      const d = day && span(day === 'this morning' ? 'today' : day, this.now());
+      const came = day && { since: day === 'this week' ? d.to - 7 * DAY : d.from, before: day === 'this morning' ? d.from + DAY / 2 : d.to, day };
       for (const r of NEW_MAIL) {
         const m = r.exec(bare);
         if (m && /^new e?-?mail$/.test(t) && !/\?/.test(said)) continue; // "New email" may be an order for an empty one
-        if (m) return () => this.newMail(m[1]);
+        if (m && day && !today && !m[1]) continue; // by the day only a sender's mail is asked for here
+        if (m) return () => this.newMail(m[1], day && !today ? came : {});
       }
       let m = FROM.exec(bare);
-      if (m) return () => this.newMail(m[1], { ...(today ? { since: span('today', this.now()).from, day: 'today' } : { any: true }), as: / from the /.test(t) ? `the ${m[1]}` : cap(m[1]) });
+      if (m) return () => this.newMail(m[1], { ...(day ? came : { any: true }), as: / from the /.test(t) ? `the ${m[1]}` : cap(m[1]) });
       m = READ.exec(t);
       if (m) return () => this.readLast(m[1]);
       const recent = this.told && this.now() - this.told.at < FOLLOW_MS && this.told.mails;
@@ -328,9 +332,10 @@ class Skill {
   }
 
   // --- the mail ---------------------------------------------------------------
-  async newMail(name, { any = false, since = 0, day = '', as = cap(name || '') } = {}) {
+  async newMail(name, { any = false, since = 0, before = 0, day = '', as = cap(name || '') } = {}) {
     this.busy?.('Looking at your mail');
-    const { mails, failed } = await this.mail.list({ unread: !any && !since, ...(since ? { since } : {}), ...(name ? { from: name } : {}) }, { count: 10 });
+    const got = await this.mail.list({ unread: !any && !since, ...(since ? { since } : {}), ...(before ? { before } : {}), ...(name ? { from: name } : {}) }, { count: 10 });
+    const failed = got.failed, mails = before ? got.mails.filter((m) => m.date < before) : got.mails; // "yesterday" ends at midnight
     this.told = { at: this.now(), mails };
     const but = failed.length ? ` I could not look everywhere: ${failed[0]}` : '';
     if (!mails.length) return { answer: `${any ? `I found no mail from ${as}` : day ? `No mail from ${as} ${day}` : `No ${since ? 'mail since then' : 'new mail'}${name ? ` from ${as}` : ''}`}.${but}` };
