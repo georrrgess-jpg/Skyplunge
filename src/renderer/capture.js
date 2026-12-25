@@ -240,7 +240,10 @@ const turns = new Turns({
   },
   end: (valid) => bobApi.send('mic:end', valid),
   firm: () => bobApi.send('mic:firm'),
+  pause: (ms) => bobApi.send('mic:pause', ms),
 });
+bobApi.on('ease', (e) => turns.wait(e?.pause)); // how long they want him to wait for them
+turns.wait(bobApi.ease?.pause);
 
 /** He rests, and only his name wakes him. What came with it is the beginning of the first request. */
 let listener = null, talkedAt = 0;

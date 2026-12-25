@@ -8,6 +8,7 @@ import { callText, snapWidth, barRect, costLine, addSpent, faceLabel, canHear, t
 import { drawLive } from './live-cards.js';
 import { ears, showEars, restLine } from './wake-bar.js';
 import { startTips, setTip } from './tooltips.js';
+import './reach.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
@@ -651,7 +652,7 @@ function play(pcm) {
   const buffer = sound.createBuffer(1, samples.length, 24000);
   const out = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
-  loud.gain.value = hearing ? 0.55 : 1; // softer while you are still talking
+  loud.gain.value = (hearing ? 0.55 : 1) * louder; // softer while you are still talking
   const source = sound.createBufferSource();
   source.buffer = buffer;
   source.connect(loud);
@@ -679,14 +680,17 @@ function hush() {
   setTalking('');
 }
 
-function speakWindows(words, more = false) {
+let louder = 1, pace = 1; // how loud and how fast they want him, see main/parts/easier.js
+function speakWindows(words, more = false, rate = pace) {
+  pace = rate;
   if (hearing) return void (waitingText = words); // it would drown out what you are saying
   waitingText = '';
   if (!more) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(words);
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(navigator.language.slice(0, 2)));
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
-  u.rate = 1.12;
+  u.rate = 1.12 * rate;
+  u.volume = Math.min(1, louder);
   u.onstart = () => setTalking('hard');
   u.onend = u.onerror = () => !speechSynthesis.pending && setTalking('');
   speechSynthesis.speak(u);
@@ -695,7 +699,8 @@ function speakWindows(words, more = false) {
 bobApi.on('voice', (v) => {
   if (v.op === 'audio') play(v.pcm);
   else if (v.op === 'silence') hush();
-  else if (v.op === 'windows') speakWindows(v.text, v.more);
+  else if (v.op === 'windows') speakWindows(v.text, v.more, v.rate);
+  else if (v.op === 'loud') louder = v.by, loud && (loud.gain.value = louder);
 });
 
 // ---------------------------------------------------------------- events ---
@@ -747,7 +752,7 @@ bobApi.on('hearing', (on) => {
     thread.hear(0);
     if (waitingText) speakWindows(waitingText);
   }
-  if (loud) loud.gain.value = on ? 0.55 : 1;
+  if (loud) loud.gain.value = (on ? 0.55 : 1) * louder;
   render();
 });
 bobApi.on('transcript', (t) => {

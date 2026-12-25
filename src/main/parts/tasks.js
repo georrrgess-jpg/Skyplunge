@@ -88,6 +88,7 @@ module.exports = (ctx) => {
     chime: (kind) => {
       panel.create();
       panel.ready ? panel.send('chime', kind) : panel.onReady.push(() => panel.send('chime', kind));
+      if (kind !== 'job') ctx.parts.signals?.timer(runner.ringing().map((id) => list.get(id)?.title).filter(Boolean)); // for whoever does not hear it
     },
     wake: () => {
       clearTimeout(nodding);

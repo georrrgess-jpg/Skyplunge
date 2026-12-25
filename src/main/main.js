@@ -111,10 +111,13 @@ function makeWindow(page, options) {
 
 const FLOATING = { frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: false, alwaysOnTop: true, backgroundColor: '#00000000' };
 
+/** Magnifier, remote help and recordings see no more than Bob's own eyes, unless they want them to. */
+const protect = (win) => win && !win.isDestroyed() && win.setContentProtection(!settings.get('seen'));
+
 function createIsland() {
   island = makeWindow('island', { ...FLOATING, ...ISLAND, title: 'Bob' });
   island.setAlwaysOnTop(true, 'screen-saver', 2);
-  island.setContentProtection(true); // invisible to screen capture, so Bob never sees himself
+  protect(island); // invisible to screen capture, so Bob never sees himself
   island.setIgnoreMouseEvents(true);
   placeIsland();
   // Alt+F4 in the text box should close the box, not Bob.
@@ -130,7 +133,7 @@ function createOverlay() {
   const d = eyes.current();
   overlay = makeWindow('overlay', { ...FLOATING, ...overlayBounds(d), title: 'Bob overlay' });
   overlay.setAlwaysOnTop(true, 'screen-saver', 1);
-  overlay.setContentProtection(true);
+  protect(overlay);
   overlay.setIgnoreMouseEvents(true);
 }
 
@@ -184,8 +187,11 @@ function nearBar() {
 }
 
 // ---------------------------------------------------------------- session ---
+let mutedBefore = false;
 const sendMode = () => {
   send(island, 'mode', { typing, voice, muted: talk.muted });
+  if (talk.muted && !mutedBefore) parts.signals?.muted();
+  mutedBefore = talk.muted;
   tellTray();
 };
 const doing = { state: 'off', detail: '', plan: null, jobs: null };
@@ -322,7 +328,7 @@ function wire() {
   speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
   speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
   speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));
-  speaker.on('windows', (text, more) => send(island, 'voice', { op: 'windows', text, more }));
+  speaker.on('windows', (text, more, rate) => send(island, 'voice', { op: 'windows', text, more, rate }));
   speaker.on('cost', (usd) => talk.addCost(usd, true, null, 'speak'));
   talk.on('clear', () => send(overlay, 'clear'));
   talk.on('style', (s) => send(overlay, 'style', s));
@@ -395,10 +401,12 @@ function wire() {
 }
 
 // --------------------------------------------------------------- settings ---
+let wakes = ''; // the others are kept by parts/easier.js
 function registerShortcut(accel) {
-  globalShortcut.unregisterAll();
+  if (wakes) globalShortcut.unregister(wakes);
+  wakes = '';
   try {
-    return globalShortcut.register(accel, toggle);
+    return globalShortcut.register(accel, toggle) && ((wakes = accel), true);
   } catch {
     return false;
   }
@@ -408,6 +416,7 @@ function broadcastSettings() {
   applyLook();
   easy.forEach((page, win) => putEase(win, page));
   for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
+  [island, overlay].forEach(protect);
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
 
@@ -581,6 +590,7 @@ app.whenReady().then(async () => {
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
     ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
+    electron: { globalShortcut }, system, broadcast: broadcastSettings, switchMic: () => switchMic(), textFactor: () => textFactor(settings.view(), system),
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
