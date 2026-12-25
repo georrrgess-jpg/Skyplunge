@@ -43,7 +43,7 @@ const UNDO = /^(?:undo(?: (?:that|this|it))?|put (?:everything|it|that|them|(?:m
 /** "My school" is "school"; nothing for what can be no name. */
 function nameIn(said) {
   const name = tidyName((said || '').replace(/^(?:my|the|our|a|an|new) /i, '').replace(new RegExp(` ${ONE}$`, 'i'), ''));
-  return !name || PRONOUN.test(name) || name.split(' ').length > 5 || /^(?:set-?up|workspace|layout|as|called|named|for|my|this|pdf|picture|image|png|jpe?g|file|document|template|screenshot|theme|draft|default)$/i.test(name) ? '' : name;
+  return !name || PRONOUN.test(name) || name.split(' ').length > 5 || /^(?:set-?up|workspace|layout|as|called|named|for|my|this|pdf|picture|image|png|jpe?g|file|document|template|screenshot|theme|draft|default|on|off|open|awake|still|here|there|up|down)$/i.test(name) ? '' : name;
 }
 const shown = (name) => name.charAt(0).toLocaleUpperCase() + name.slice(1);
 

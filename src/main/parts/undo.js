@@ -81,6 +81,16 @@ module.exports = (ctx) => {
   /** The same rules for files, with a memory of its own for bare names. */
   const diskOf = () => new Disk({ where: Object.assign(Object.create(where), { last: null }), note: (step) => journal.step(current(), step), mark: (step, m) => journal.mark(current(), step, m) });
 
+  /** Something that was done on the spot by another part of him, which can be taken back. */
+  function done(step, { text = '', said = '' } = {}) {
+    if (agent.running) return void journal.step(current(), step);
+    const at = journal.begin({ text: String(text).slice(0, 300), how: 'instant', said });
+    journal.step(at, step);
+    journal.patch(at, { end: Date.now(), said, outcome: 'done' });
+    journal.close(at);
+    changed();
+  }
+
   let early = null; // the windows from before what was done on the spot
   const windowsBefore = () => {
     const known = early && Date.now() - early.at < 8000 ? early.ids : null;
@@ -253,6 +263,12 @@ module.exports = (ctx) => {
       if (settings.get(step.name) !== from) return no('you have changed that setting since');
       return { act: async () => void talk.emit('prefer', { [step.name]: to }) };
     },
+    async pc(step, { redo }) {
+      return { act: async () => {
+        const why = await ctx.parts.pc.inside.back(step, redo);
+        if (why) throw new Error(why);
+      } };
+    },
     async tasks(step, { redo }) {
       const list = tasks(), stay = no('your tasks have changed since, so I left them');
       if (!list) return no('the task list is not there');
@@ -380,7 +396,7 @@ module.exports = (ctx) => {
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
       if (what === 'back' || what === 'that') {
         const { target, sure } = lastJob();
-        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc'].includes(s.op) && !s.undone && !s.failed)) return null;
+        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc'].includes(s.op) && !s.undone && !s.failed)) return null;
       }
       return { care: 'certain', run: async () => {
         if (agent.running) {
@@ -484,5 +500,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, some, watch, disk, diskOf, beside, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, some, watch, disk, diskOf, beside, done, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

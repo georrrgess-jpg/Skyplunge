@@ -105,3 +105,162 @@ test('a reason behind a request is left out of it, and one that says which is no
   for (const [said, meant] of [["turn it down the kids are asleep", 'turn it down'], ["lock my computer I'm going for tea", 'lock my computer'], ["turn the volume right down the baby's asleep", 'turn the volume down'], ['have I got any mail', 'any new emails'], ['did the school email me', 'any emails from school'], ['close youtube', 'close the youtube tab'], ['turn the music off', 'pause the music']]) assert.ok(readings(said, {}).includes(meant), `${said}: ${readings(said, {})}`);
   for (const said of ["close the window it's freezing", 'did tom like my email', 'delete the one the kids are in', "write that I'm on the phone"]) assert.deepEqual(readings(said, {}), [], said);
 });
+
+// --- the switches of the PC, see src/main/pc -------------------------------------------------------
+const pretend = require('./pretend-pc');
+async function withPc(t, over = {}) {
+  const b = rig(t), w = pretend();
+  await b.talk.start({ voice: false });
+  Object.assign(b.input, { windows: [{ id: 1, title: 'The Witcher 3', exe: 'witcher3', front: true }, { id: 2, title: 'News - Google Chrome', exe: 'chrome', front: false }] });
+  const undone = [], opened = [];
+  b.agent.open = async (name, app) => void opened.push(app?.cmd?.at(-1) || name);
+  const ctx = { agent: b.agent, talk: b.talk, input: b.input, pc: { power: async (k) => (w.did.push(k), true), setDark: async () => true }, mixer: w.mixer, hardware: w.hardware, isWin: true, graceMs: 20, settings: { get: () => 'natural' }, electron: { powerSaveBlocker: { start: (k) => (w.did.push(k), 7), stop: (n) => w.did.push(`stop ${n}`) } }, parts: { undo: { inside: { done: (step) => undone.push(step) } } }, ...over };
+  const { inside } = require('../src/main/parts/pc')(ctx);
+  let said = '';
+  b.talk.on('caption', (c) => c.text && (said = c.text));
+  const tell = async (text, yes) => {
+    said = '';
+    const p = b.talk.submit(text);
+    if (yes !== undefined) {
+      for (let i = 0; i < 60 && !b.agent.approval; i++) await sleep(5);
+      assert.ok(b.agent.approval, `asked first: ${text}`);
+      b.agent.answer(yes);
+    }
+    await p;
+    await sleep(10);
+    return said;
+  };
+  return { ...b, ...w, inside, tell, undone, opened };
+}
+
+test('one program is turned down, up or off, and the others stay as they are', async (t) => {
+  const b = await withPc(t);
+  assert.equal(await b.tell('turn spotify down'), 'Spotify is at 60%.');
+  assert.equal(await b.tell('set Spotify to 30 percent'), 'Spotify is at 30%.');
+  assert.match(await b.tell('mute chrome'), /^Chrome is muted/);
+  assert.match(await b.tell('mute the game'), /^The game is muted/);
+  assert.deepEqual(b.sound.get('witcher3'), { level: 100, muted: true, active: true });
+  assert.match(await b.tell('unmute the game'), /back, at 100%/);
+  assert.equal(await b.tell('turn up the music but not the game'), 'The music is at 50%.');
+  assert.match(await b.tell('turn discord down'), /isn’t making any sound right now/);
+  assert.match(await b.tell('mute everything except spotify'), /^I’ve muted The game|^I’ve muted Witcher3\. Only Spotify/);
+  assert.equal(b.sound.get('spotify').muted, false);
+  assert.equal(b.undone[0].before.level, 80);
+});
+
+test('the sound goes to another output by what people call it, and he is honest when it can’t', async (t) => {
+  const b = await withPc(t);
+  assert.match(await b.tell('switch the sound to my headphones'), /comes out of Headphones \(WH-1000XM4 Stereo\) now/);
+  assert.match(await b.tell('which speakers are you using'), /comes out of Headphones.*You could also use Speakers \(Realtek Audio\) and LG TV/);
+  assert.match(await b.tell('play sound through the tv'), /LG TV/);
+  assert.match(await b.tell('switch the audio output to airpods'), /can’t find|Headphones/);
+  assert.match(await b.tell('switch the sound to my kitchen speaker'), /can’t find “kitchen speaker”/);
+  b.state.refuses = true;
+  assert.match(await b.tell('switch the sound to the speakers'), /didn’t let me.*Sound settings/);
+  assert.deepEqual(b.opened, ['ms-settings:sound']);
+});
+
+test('microphone, Bluetooth, Wi-Fi and night light are switched, and only what can cut him off is asked', async (t) => {
+  const b = await withPc(t);
+  assert.match(await b.tell('mute my microphone'), /muted for every program/);
+  assert.equal(b.state.mic, true);
+  assert.equal(await b.tell('unmute my mic'), 'Your microphone is on again.');
+  assert.match(await b.tell('turn off wifi', false), /leave it on/);
+  assert.equal(b.state.WiFi, 'on');
+  assert.equal(await b.tell('turn off bluetooth', true), 'Bluetooth is off.');
+  assert.equal(await b.tell('turn bluetooth back on'), 'Bluetooth is on.');
+  assert.equal(await b.tell('turn on night light'), 'Night light is on.');
+  assert.equal(await b.tell('turn the night light on'), 'Night light is on already.');
+  b.state.refuses = true;
+  assert.match(await b.tell('turn off bluetooth', true), /opened Bluetooth settings instead/);
+  assert.ok(b.undone.some((s) => s.what === 'night' && s.before === 'off'));
+});
+
+test('what the PC is doing is answered on the spot', async (t) => {
+  const b = await withPc(t);
+  assert.match(await b.tell('how much space do i have left'), /41 GB of 476 GB free on C and 1\.2 TB of 2\.0 TB free on D/);
+  assert.match(await b.tell('how much free space is on my c drive'), /^You have 41 GB/);
+  assert.match(await b.tell("what's using my memory"), /Google Chrome with 6\.0 GB, Witcher3 with 4\.0 GB/);
+  assert.match(await b.tell('why is my computer slow'), /Witcher3 takes 55% of the processor, 88% of the memory is full, most of it by Google Chrome with 6\.0 GB and it has been on for 9 days/);
+  assert.match(await b.tell('how long has my pc been on'), /^It has been on for 9 days/);
+  assert.equal(await b.tell('which wifi am i on'), 'You’re on Home 5G, with 83% signal.');
+  assert.match(await b.tell("what's my ip address"), /192\.168\.1\.20/);
+});
+
+test('the Recycle Bin is emptied only after a yes, and he says what is in it', async (t) => {
+  const b = await withPc(t);
+  const p = b.talk.submit('empty the recycle bin');
+  for (let i = 0; i < 60 && !b.agent.approval; i++) await sleep(5);
+  assert.match(b.agent.approval.question, /12 things, 3\.0 GB\. This can’t be taken back/);
+  b.agent.answer(false);
+  await p;
+  assert.equal(b.state.bin.count, 12);
+  assert.match(await b.tell('empty my recycle bin', true), /freed 3\.0 GB/);
+  assert.match(await b.tell('empty the recycle bin'), /empty already/);
+});
+
+test('the screen stays on, or goes dark, at a word', async (t) => {
+  const b = await withPc(t);
+  assert.match(await b.tell("don't let the pc go to sleep for 2 hours"), /for 2 hours/);
+  assert.match(await b.tell('keep my screen on'), /keep your screen on/);
+  assert.match(await b.tell('the screen can sleep again'), /as usual/);
+  assert.match(await b.tell('turn off the screen'), /go dark/);
+  assert.deepEqual(b.did, ['prevent-display-sleep', 'stop 7', 'prevent-display-sleep', 'stop 7', 'screen off']);
+});
+
+test('off in a while: asked, warned before it, and cancelled at a word', async (t) => {
+  const b = await withPc(t), { inside } = b;
+  assert.match(await b.tell('shut down the pc in an hour', false), /won’t/);
+  assert.equal(inside.due, null);
+  assert.match(await b.tell('shut down the pc in an hour', true), /^Okay, your PC shuts down at/);
+  assert.match(await b.tell('when will my pc shut down'), /in 1 hour/);
+  assert.match(await b.tell('cancel the shutdown'), /^Cancelled/);
+  assert.equal(inside.due, null);
+  assert.deepEqual(b.did, []);
+  // The last minute, with a clock that runs ahead.
+  const lines = [];
+  b.talk.on('caption', (c) => c.text && lines.push(c.text));
+  inside.due = { kind: 'sleep', at: Date.now() + 60 };
+  inside.arm();
+  await sleep(120);
+  assert.match(lines[0], /^Going to sleep in a moment\. Say “cancel the sleep”/);
+  assert.deepEqual(b.did, ['sleep']);
+});
+
+test('what only sounds like the volume or the PC is left alone', async (t) => {
+  const b = await withPc(t);
+  for (const text of ['turn down the offer', 'turn the page down', 'make the text bigger', 'mute tom in the group chat', 'set the price to 40', 'turn down the lights', 'how much space does the sofa need', 'empty the bin in the kitchen', 'turn off the alarm in ten minutes', 'how long has the kettle been on', 'how much space do i have on my phone', 'keep my screen recording on the desktop', 'raise the invoice', 'turn up at eight', 'use the headphones emoji', 'mute this tab', 'turn down the music']) assert.equal(b.inside.read(text), null, text);
+});
+
+test('times are read as people say them', () => {
+  const { duration, clock, understand } = require('../src/main/pc/phrases'), now = new Date(2026, 4, 5, 20, 10).getTime();
+  assert.deepEqual(['two hours', 'half an hour', 'an hour and a half', 'twenty five minutes', '1 hour and 15 minutes', 'a while'].map((x) => duration(x) / 6e4), [120, 30, 90, 25, 75, 0]);
+  const at = (x) => { const d = new Date(clock(x, now)); return `${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  assert.deepEqual(['11 pm', 'eleven', '9', '23:30', 'midnight', 'half past ten', 'quarter to nine', '7 am'].map(at), ['5 23:00', '5 23:00', '5 21:00', '5 23:30', '6 0:00', '5 22:30', '5 20:45', '6 7:00']);
+  assert.equal(clock('the station', now), 0);
+  assert.equal(understand('turn off in twenty minutes', now), null, 'of what?');
+});
+
+test('the night light of Windows is switched in what Windows keeps of it, and an unknown shape is not touched', () => {
+  const { nightState } = require('../src/main/pc/hardware');
+  const off = Buffer.from('434201000a0201002a06a8d3ceb5062a2b0e1343420100d00a02c614e3a5b4a9d8b8ec010000000000', 'hex');
+  const on = nightState(off, true);
+  assert.equal(on.on, false);
+  assert.equal(on.next.length, off.length + 2);
+  assert.equal(on.next[18], 0x15);
+  assert.deepEqual([...on.next.subarray(23, 25)], [0x10, 0]);
+  const back = nightState(on.next, false);
+  assert.equal(back.on, true);
+  assert.deepEqual(back.next.subarray(15), off.subarray(15));
+  assert.ok(back.next.compare(off) > 0, 'newer than before, or Windows does not look');
+  assert.equal(nightState(off, false).next, null);
+  assert.equal(nightState(Buffer.alloc(60), true), null);
+});
+
+test('what Windows prints about the network and the programs is read', () => {
+  const { wifi, joined, weigh } = require('../src/main/pc/hardware');
+  assert.deepEqual(wifi('    Name                   : Wi-Fi\r\n    SSID                   : Café 5 : up\r\n    BSSID                  : 00:11\r\n    Signal                 : 83% \r\n'), { name: 'Café 5 : up', signal: 83, wireless: true });
+  assert.equal(wifi('There is no wireless interface'), null);
+  assert.deepEqual(joined('Office LAN|Ethernet\r\n'), { name: 'Office LAN', signal: 0, wireless: false });
+  assert.deepEqual(weigh('chrome|1000|450|Google Chrome\r\nchrome|3000|450|\r\nMemory Compression|9|0|\r\n', 2, 900), [{ exe: 'chrome', name: 'Google Chrome', bytes: 4000, cpu: 50 }]);
+});

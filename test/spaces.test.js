@@ -79,6 +79,7 @@ test('what is said about setups, and what is not about them', () => {
   for (const text of [
     'save this as budget', 'save this as a PDF', 'open school', 'open Chrome', 'set up a meeting with Ana', 'set up my printer', 'how do I set up my email?', 'start my day', 'start my meeting setup', 'switch to Chrome', 'set up for dinner', 'what is the best desk setup?', 'open the windows setup',
     'change the page layout to landscape', 'delete the last line', 'add milk to my shopping list', 'show me the layout of the building', 'open a new setup', 'switch to the slide layout', 'remember that my school is on Elm Street', 'close the other tabs', 'add a layout to my slide',
+    'keep my screen on', 'keep my screens awake',
   ]) assert.equal(of(text), null, text);
 });
 
