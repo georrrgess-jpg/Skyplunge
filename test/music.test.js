@@ -293,12 +293,16 @@ test('"stop the music in 30 minutes": what is said, how it fades, and that nothi
   for (const [text, act] of [['Stop the music after this song', 'after'], ['when this song ends, stop the music', 'after'], ['keep the music on', 'stay'], ['when will the music stop?', 'when']]) assert.equal(read(text, now)?.act, act, text);
   for (const text of ['stop the music', 'set a timer for 30 minutes', 'stop the recording in 5 minutes', 'play music at 7 am', 'stop the music at the party', 'pause the video in 5 minutes', 'stop the music in the hall']) assert.equal(read(text, now), null, text);
 
-  const song = { title: 'Yellow', playing: true }, log = [];
+  for (const [text, want] of [['fade out the music', { act: 'fade' }], ['how much is left of this song?', { act: 'left', whole: false }], ['how long is this song', { act: 'left', whole: true }], ['when does this song end', { act: 'left', whole: false }], ['how long does this song have left', { act: 'left', whole: false }], ['how long is this video', null], ['fade out the picture', null]]) assert.deepEqual(read(text, now), want, text);
+
+  const song = { title: 'Yellow', playing: true, at: 60e3, length: 260e3 }, log = [];
   let track = null;
   const music = { now: async () => ({ ...song }), act: async (deed) => (log.push(deed), (song.playing = deed === 'play')), onTrack: (fn) => ((track = fn), () => (track = null)) };
   const skill = laterSkill({ music, fade: async () => (log.push('quieter'), () => log.push('as loud as before')) }), say = async (text) => (await skill.match(text)?.run())?.answer;
   t.after(() => skill.close());
   assert.equal(skill.match('keep the music on'), null, 'there is nothing to call off');
+  assert.equal(await say('how much is left of this song'), '3 minutes and 20 seconds of Yellow are left.');
+  assert.equal(await say('how long is this song'), 'Yellow is 4 minutes and 20 seconds long.');
   assert.match(await say('stop the music in 30 minutes'), /^The music fades out in 30 minutes, at /);
   assert.match(await say('when will the music stop'), /in 30 minutes/);
   assert.equal(await say('keep the music on'), 'Okay, the music stays on.');
@@ -316,6 +320,11 @@ test('"stop the music in 30 minutes": what is said, how it fades, and that nothi
   await say('stop the music in 0.05 seconds');
   await sleep(120);
   assert.deepEqual(log, [], 'it was paused already');
+  assert.match(await say('fade out the music'), /^Nothing is playing/);
+  song.playing = true;
+  assert.equal(await say('fade out the music'), 'Fading it out.');
+  await sleep(700);
+  assert.deepEqual(log, ['quieter', 'pause', 'as loud as before']);
 });
 
 test('a timed end of the music: Spotify gets quieter by itself, is paused, and is as loud as before the next time', async (t) => {

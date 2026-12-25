@@ -12,12 +12,16 @@ const SONG = '(?:this|the|the current) (?:song|track|one|episode)', OVER = '(?:e
 const AFTER = [new RegExp(`^${END} ${MUSIC} (?:(?:after|when) ${SONG}(?: ${OVER})?|when (?:it|this) ${OVER})$`, 'i'), new RegExp(`^(?:after ${SONG}|when ${SONG} ${OVER}),? ${END} ${MUSIC}$`, 'i')];
 const STAY = new RegExp(`^(?:(?:don't|do not) (?:${END}) ${MUSIC}(?: (?:any ?more|after all|then))?|keep ${MUSIC} (?:on|playing|going)|(?:cancel|stop|forget|turn off) (?:the |my )?(?:music|spotify) (?:sleep )?timer)$`, 'i');
 const WHEN = new RegExp(`^(?:when|what time) (?:will|does|is) ${MUSIC} (?:stop|end|turn off|go(?:ing)? off|going to (?:stop|end))$|^how long (?:is|will) (?:left (?:on|of) )?(?:the |my )?music (?:sleep )?timer(?: run)?$`, 'i');
+const FADE = new RegExp(`^(?:fade out ${MUSIC}|fade ${MUSIC} out|let ${MUSIC} fade(?: out)?)(?: (?:now|slowly|gently))*$`, 'i');
+const LEFT = new RegExp(`^(?:how (?:much|long|much time) (?:is|does) (?:still )?(?:left (?:of|on|in|for) )?${SONG}(?: (?:have |has )?(?:left|to go|still go))?|how (?:much|long) (?:is )?left (?:of|on|in) ${SONG}|when (?:is|does) ${SONG} (?:over|end|finish))$`, 'i');
 const LONGEST = 12 * 36e5;
 
-/** @returns { act: 'at', at } | { act: 'after' } | { act: 'stay' } | { act: 'when' } or null */
+/** @returns { act: 'at', at } | { act: 'after' | 'stay' | 'when' | 'fade' } | { act: 'left', whole: how long it is altogether } or null */
 function read(text, now = Date.now()) {
   const t = text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|ok(?:ay)?|please|bob|can you|could you|would you|will you)[,! ]+)+/i, '').replace(/,? (?:please|bob|for me)$/i, '');
   if (t.length > 90) return null;
+  if (FADE.test(t)) return { act: 'fade' };
+  if (LEFT.test(t)) return { act: 'left', whole: !/left|to go|over|end|finish/i.test(t) };
   if (AFTER.some((re) => re.test(t))) return { act: 'after' };
   if (STAY.test(t)) return { act: 'stay' };
   if (WHEN.test(t)) return { act: 'when' };
@@ -33,6 +37,10 @@ function long(ms) {
   const min = Math.round(ms / 6e4), h = Math.floor(min / 60), m = min % 60;
   return [h && (h === 1 ? 'an hour' : `${h} hours`), m && (m === 1 ? 'a minute' : `${m} minutes`)].filter(Boolean).join(' and ');
 }
+const played = (ms) => {
+  const s = Math.max(1, Math.round(ms / 1000)), m = Math.floor(s / 60), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return m > 59 ? long(ms) : [m && one(m, 'minute'), s % 60 && one(s % 60, 'second')].filter(Boolean).join(' and ');
+};
 const time = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 /** @param o { music, fade(going) => makes it quieter bit by bit and @returns how to have it as loud as before } */
@@ -68,6 +76,19 @@ function laterSkill({ music, fade = async () => () => {}, now = Date.now }) {
       mine.off = music.onTrack((next) => due === mine && next && next.title !== s.title && (clear(), next.playing && music.act('pause')), 400);
       return { answer: `The music stops after ${s.title}.` };
     },
+    async fade() {
+      if (!(await music.now().catch(() => null))?.playing) return { answer: 'Nothing is playing that I could fade out.' };
+      clear();
+      stop((due = { at: now() })).catch((e) => console.error('Music:', e.message));
+      return { answer: 'Fading it out.', voice: '' };
+    },
+    async left({ whole }) {
+      const s = await music.now().catch(() => undefined);
+      if (s === undefined) return null;
+      if (!s?.title) return { answer: 'I can’t see a song playing on this PC.' };
+      if (!(s.length > 0) || (!whole && !(s.at >= 0))) return { answer: `${s.app || 'The player'} doesn’t say how long ${s.title} is.` };
+      return { answer: whole ? `${s.title} is ${played(s.length)} long.` : s.length - s.at < 1000 ? `${s.title} is just ending.` : `${played(s.length - s.at)} of ${s.title} ${/^1 (?:minute|second)$/.test(played(s.length - s.at)) ? 'is' : 'are'} left.` };
+    },
     async stay() {
       clear();
       return { answer: 'Okay, the music stays on.' };
@@ -83,8 +104,8 @@ function laterSkill({ music, fade = async () => () => {}, now = Date.now }) {
     match(text, { running, wasAsked } = {}) {
       if (wasAsked) return null;
       const r = read(text, now());
-      if (!r || (running && r.act !== 'when') || (/^(?:stay|when)$/.test(r.act) && !due)) return null;
-      return { care: 'soon', run: () => DOES[r.act](r) };
+      if (!r || (running && !/^(?:when|left)$/.test(r.act)) || (/^(?:stay|when)$/.test(r.act) && !due)) return null;
+      return { care: r.act === 'left' ? 'now' : 'soon', reads: r.act === 'left', run: () => DOES[r.act](r) };
     },
   };
 }
