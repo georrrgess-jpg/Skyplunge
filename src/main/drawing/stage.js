@@ -224,12 +224,14 @@ function journey(t, nodes, edges, seed) {
   }
   const size = { 2: 176, 3: 150, 4: 116, 5: 94 }[n];
   order.forEach((q) => (q.m = measure(t, q, { size, max: n > 3 ? 130 : 160 })));
-  const wide = order.reduce((s, q) => s + q.m.w, 0), carried = (air) => Math.max(0, ...edges.map((e) => (e.block ? e.block.w + air : 0)));
+  let wide = order.reduce((s, q) => s + q.m.w, 0), air = 66;
+  const carried = (air) => Math.max(0, ...edges.map((e) => (e.block ? e.block.w + air : 0)));
   // Where it would be small it says its words on two lines, on shorter ways; where that does not do, it is no way that can be read from afar.
-  const small = () => room.w / (wide + (carried(66)) * (n - 1)) < 0.86;
-  if (small()) label(edges, 84, 26);
+  const small = () => room.w / (wide + 16 + carried(air) * (n - 1)) < 0.9;
+  if (small()) label(edges, 84, 26), (air = 46);
+  if (small()) order.forEach((q) => (q.m = measure(t, q, { size: size * 0.86, max: 116 }))), (wide = order.reduce((s, q) => s + q.m.w, 0));
   if (small()) return void label(edges, 130, 56), null;
-  const gap = Math.max(carried(66), Math.min(150, (room.w - wide) / Math.max(1, n - 1)));
+  const gap = Math.max(carried(air), Math.min(150, (room.w - wide) / Math.max(1, n - 1)));
   const tall = Math.max(...order.map((q) => q.m.h)), amp = n < 3 ? 0 : Math.min(74, Math.max(0, (room.h - tall) / 2 - 6));
   const shape = [(i) => (i % 2 ? 1 : -1) * amp * 0.8, (i) => amp * (1 - (2 * i) / (n - 1)), (i) => amp * (Math.cos((i / (n - 1)) * Math.PI * 2) * 0.9), (i) => (i % 2 ? -1 : 1) * amp * 0.8][seed % 4];
   const at = new Map(), lines = new Map();

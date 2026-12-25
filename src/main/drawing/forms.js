@@ -151,7 +151,8 @@ function worked(scene, lines, { topic = '' } = {}) {
 function myth(scene, lines, { of = '', topic = '' } = {}) {
   const t = scene.theme, whys = [];
   let think = '', fact = '';
-  for (const { text: raw } of body(lines).rows) {
+  const said = body(lines).rows.flatMap((r) => r.text.split(/[,;]\s*(?=(?:why|because|proof|reason|fact|in fact|truth)\s*:)/i));
+  for (const raw of said) {
     const m = /^(think|people think|myth|wrong|not|many think|you may think|belief|fact|in fact|truth|true|right|so|really|reality|actually|why|because|proof|reason)\s*:\s*(\S.*)$/i.exec(raw), k = m?.[1].toLowerCase(), s = strip(m ? m[2] : raw);
     if (k && /^(?:why|because|proof|reason)$/.test(k)) whys.push(s);
     else if (k && /fact|tru|right|so|real|actual/.test(k) && !fact) fact = s;

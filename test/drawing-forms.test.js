@@ -205,6 +205,11 @@ test('a worked example and a mistake set right come step by step with the voice'
   assert.ok((c['q:0'] || 0) < c['q:1'] && c['q:1'] < c['q:2'] && c['q:2'] < text.length, JSON.stringify(c));
 });
 
+test('a fact and its reasons may stand on one line', () => {
+  const all = texts(told('The brain', '# myth Ten percent\nthink: We use a tenth\nfact: We use all of it, why: Scans show it, why: Damage has an effect').frame(0, {})).map((q) => q.v).join(' | ');
+  assert.ok(/Scans show it/.test(all) && /Damage has an effect/.test(all) && !/why:/.test(all), all);
+});
+
 test('a recap without lines is made of the scenes before it', () => {
   const s = told('The heart @body', '# Round and round\nBody -> Heart\nsay Blood comes back from the body.\n# The lungs\nHeart -> Lungs\nsay The blood takes up oxygen.\n# recap In short\nsay That is all.'), all = texts(s.frame(2, {})).map((q) => q.v).join(' ');
   assert.match(all, /Round and round/);
