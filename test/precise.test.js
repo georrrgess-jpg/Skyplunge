@@ -32,6 +32,16 @@ test('a name and the place where it stands are told apart, and a name that only 
   assert.deepEqual(split('second Open'), [{ what: 'Open', nth: 2 }]);
   assert.deepEqual(split('Save under “Billing address”'), [{ what: 'Save', where: 'Billing address' }]);
   assert.deepEqual(split('Save'), []);
+  for (const name of ['Log in with Google', 'Sign in on this device', 'Turn on notifications']) assert.deepEqual(split(name), [], name);
+});
+
+test('“First name” is not the first of all that have name in it, and “second result” is the second', async (t) => {
+  const names = ['Full name', 'Company name', 'Result 1', 'Result 2', 'Result 3'];
+  const r = await desk(t, names.map((n, i) => el(i < 2 ? EDIT : LINK, n, 300, 100 + i * 60, { w: 200, ...(i < 2 ? { value: '' } : {}) })));
+  for (const name of ['First name', 'Last name']) assert.match(await r.run(`press ${name}`), /nothing called/, name);
+  assert.deepEqual(r.log, []);
+  await r.run('press second Result');
+  assert.deepEqual(r.log, ['left Result 2']);
 });
 
 test('one of several is chosen by what the user has said, and never when that fits two of them', () => {

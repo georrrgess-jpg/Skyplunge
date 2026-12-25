@@ -73,13 +73,17 @@ const NTH = { first: 1, '1st': 1, top: 1, second: 2, '2nd': 2, third: 3, '3rd': 
 const JOINT = /\s+(?:(?:button|link|icon|field|box|checkbox|tab)\s+)?(?:(?:that is |which is )?(?:in|on|at|for|of|from|next to|beside|near|by|under|below|beneath|above|within|inside)|to the (?:left|right) of)\s+(?=\S)/gi;
 const PLACE = /^(?:the\s+)?(?:(?:row|line|card|section|part|group|column|entry|item|table|list|heading)\s+(?:of|for|with|called|named|that says|saying)?\s*)?(?:the\s+)?["'“]?(.+?)["'”]?(?:\s+(?:row|line|card|section|part|group|column|entry|heading))?$/i;
 
+const VERB = /(?:^|\s)(?:log|sign|turn|switch|check|opt|zoom|plug|fill|clock|dial|type|carry|go)$/i; // "Log in with Google" is no Log that stands in something
+/** Whether "second Open" can be about these: several of one name, or of names that begin with it. The "First name" of a form is no first of its names. */
+const inARow = (what, many) => many.length > 1 && many.every((r) => plain(r.name).startsWith(plain(what)));
+
 /** "Delete in the row of Invoice 3" and "second Open" as { what, where } and { what, nth }, in the order in which they are worth trying. */
 function split(name) {
   const ways = [], n = /^(?:the\s+)?(\w+)\s+(.+)$/i.exec(name), nth = n && NTH[n[1].toLowerCase()];
   if (nth) ways.push({ what: n[2], nth });
   for (const m of name.matchAll(JOINT)) {
     const what = name.slice(0, m.index).replace(/^the\s+/i, '').trim(), where = PLACE.exec(name.slice(m.index + m[0].length).trim())?.[1];
-    if (what && where) ways.push({ what, where });
+    if (what && where && !(VERB.test(what) && /^\s+(?:in|on)\s/i.test(m[0]))) ways.push({ what, where });
   }
   return ways;
 }
@@ -170,7 +174,7 @@ async function inWindow(bob, hwnd, name) {
   let told = null;
   for (const way of all ? readings(name) : []) {
     const some = called(all, way.what, { exact: way.whole });
-    if (!some || (way.nth && some.many.length < 2)) continue;
+    if (!some || (way.nth && !inARow(way.what, some.many))) continue;
     const one = choose(bob, hwnd, some.many, all, way);
     if (one) return { ...one.item, ...(some.many.length > 1 ? { mark: one.mark } : {}) };
     told ||= some.many.slice(0, 8).map((r) => mark(r, some.many, texted(all))).filter(Boolean).join(', ');
@@ -188,4 +192,4 @@ async function labelOf(bob, hwnd, names) {
   return null;
 }
 
-module.exports = { saying, inWindow, labelOf, split, choose, called, mark, anchor, texted, pointed, owned, distance, MOST };
+module.exports = { saying, inWindow, inARow, labelOf, split, choose, called, mark, anchor, texted, pointed, owned, distance, MOST };

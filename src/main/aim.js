@@ -3,7 +3,7 @@
 // with the same checks as any other click.
 const { pick, plain, nearby, beside, follow, tidyName, short, FIELDS } = require('./outline');
 const { Aborted, sleep } = require('./input');
-const { split, choose, called, mark, texted, saying } = require('./which');
+const { split, choose, called, inARow, mark, texted, saying } = require('./which');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
 const PATIENCE_MS = 1300; // a page may still be drawing the button
@@ -56,7 +56,7 @@ async function placed(bob, hwnd, names, { types, signal }) {
     for (const way of split(name)) {
       all ||= await uia.surroundings?.(hwnd);
       const some = all && called(all, way.what, { types });
-      if (!some || (way.nth && some.many.length < 2)) continue;
+      if (!some || (way.nth && !inARow(way.what, some.many))) continue;
       const one = choose(bob, hwnd, some.many, all, way);
       if (one) return { item: one.item, wanted: name, near: some.near, mark: one.mark, by: one.by };
       tied ||= { ...way, some };
