@@ -50,7 +50,7 @@ function past(text, now = Date.now()) {
   }
   if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (?:(${NUMBER}) )?(minute|hour)s?\\b`))) return done(now - (Number(m[1]) || NUMBERS[m[1]?.toLowerCase()] || 1) * (m[2].toLowerCase() === 'hour' ? HOUR : MINUTE), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
   // "In the last three days", "over the past two weeks": whole days back, up to now.
-  if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (${NUMBER}) (day|week)s\\b`))) return done(day(now, Math.round((Number(m[1]) || NUMBERS[m[1].toLowerCase()]) * (m[2].toLowerCase() === 'week' ? 7 : 1))), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
+  if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (${NUMBER}) (day|week)s\\b(?! of\\b)`))) return done(day(now, Math.round((Number(m[1]) || NUMBERS[m[1].toLowerCase()]) * (m[2].toLowerCase() === 'week' ? 7 : 1))), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
   // "Tuesday last week" is not the last Tuesday.
   if (back !== null) { /* the day is counted already */ } else if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
     const name = m[1] || m[2];

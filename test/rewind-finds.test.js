@@ -112,6 +112,7 @@ test('the last days counted, and the night and the week before last', () => {
   assert.equal(at('what did I read in the last 3 days'), '12/20 0:00 to 12/23 15:00');
   assert.equal(at('what was I doing over the past two weeks'), '12/9 0:00 to 12/23 15:00');
   assert.equal(at('that video from the night before last'), '12/21 18:00 to 12/22 4:00');
+  assert.equal(past('what did I open in the last two days of April', NOW), null); // those are days of April, not the days up to now
   assert.equal(at('what was I reading the week before last'), '12/7 0:00 to 12/14 0:00');
   assert.equal(past('that video from the night before last', NOW).rest, 'that video from');
   assert.equal(past('what did I read in the last 3 days', NOW).label, 'in the last 3 days');
