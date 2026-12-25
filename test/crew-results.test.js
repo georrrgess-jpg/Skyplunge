@@ -9,7 +9,7 @@ const { Desk } = require('./pretend-windows');
 const { bob, until } = require('./crew-rig');
 const planner = require('../src/main/crew/plan');
 const { lacking, miscounted } = require('../src/main/crew/check');
-const { outcome, gist, best, lift } = require('../src/main/crew/outcome');
+const { outcome, gist, best, lift, apart } = require('../src/main/crew/outcome');
 const { Hand } = require('../src/main/crew/hand');
 
 const BUTTON = 50000, BOX = 50002, FIELD = 50004;
@@ -139,6 +139,9 @@ test('what a job brought, by its kind', () => {
   assert.deepEqual(gist(many, false), [{ text: '2 files renamed', more: 'x' }]);
   const table = outcome({ job: { text: 'Hotels', kind: 'web' }, web: { result: '', table: { head: ['Hotel', 'Price'], rows: [{ cells: ['Lina', '$118'], href: '' }, { cells: ['Nova', '$90'], href: '' }] }, sources: [] } });
   assert.deepEqual(gist(table)[0], { text: 'Nova', more: '$90', best: 'Lowest' });
+  // A list of sources may hold a bare address, and its heading may be bold or a plain word with a colon.
+  for (const head of ['## Sources', '**Sources**', '**Sources:**', 'Sources:']) assert.deepEqual(apart(`Text.\n\n${head}\n1. [A](https://a.com/x)\n2. https://www.b.com/2024/page.`, [{ url: 'https://a.com/x', title: 'Known' }]), { text: 'Text.', sources: [{ title: 'A', url: 'https://a.com/x' }, { title: 'b.com', url: 'https://www.b.com/2024/page' }] }, head);
+  assert.equal(apart('The sources: three people told me.\nSources of joy:\n- a walk').sources.length, 0, 'a sentence is no heading');
 });
 
 // --- with the real session ----------------------------------------------------------------------
