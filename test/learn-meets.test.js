@@ -243,6 +243,23 @@ for (const state of Object.keys(STATE)) {
   });
 }
 
+test('while they explain a part to him, orders still go where they went', async (t) => {
+  for (const [text, who] of [['stop the timer', 'tasks'], ['next song', 'here'], ['turn the volume up', 'here'], ['next to that the brain drops what it does not use', 'study-guides'], ['Memory fades unless we use it.', 'study-guides']]) {
+    const b = await bob(t, async () => null);
+    b.guide();
+    await b.route('let me explain it back to you');
+    assert.equal((await b.route(text)).who, who, text);
+  }
+});
+test('while he is at another task, “test me on this” is still about what they learn, and costs nothing', async (t) => {
+  for (const [state, who] of [['guide', 'study-guides'], ['over', 'explain']]) {
+    const b = await bob(t, async () => null, { busy: true });
+    STATE[state](b);
+    assert.equal((await b.route('test me on this')).who, who);
+    assert.equal(b.calls.length, 0);
+    assert.notEqual((await b.route('make it shorter')).who, who);
+  }
+});
 test('with several of them open, the one they had to do with last is meant', async (t) => {
   const b = await bob(t, async () => null), ago = (n) => Date.now() - n * 60e3;
   b.quiz();

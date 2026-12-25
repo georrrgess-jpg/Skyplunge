@@ -562,7 +562,7 @@ module.exports = (ctx) => {
   const keeps = {
     order: 8.4, // before the cards, for which "quiz me on this" is about what is marked or in front
     match(text, { running } = {}) {
-      if (running || !about() || !itsTurn()) return null;
+      if ((running && tour?.writing) || !about() || !itsTurn()) return null;
       const what = KEEPS.find(([re]) => re.test(plain(text)))?.[1];
       if (!what || latest.later('explain', text)) return null;
       if (what === 'quiz' ? canQuiz() : what === 'guide' ? ctx.parts['study-guides']?.from : ctx.parts.sheets?.ask) return { care: 'soon', run: async () => (await keep(what), true) };

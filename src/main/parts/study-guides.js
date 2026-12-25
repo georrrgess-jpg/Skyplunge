@@ -421,12 +421,14 @@ module.exports = (ctx) => {
     }
   }
   const NEAR = new Set(['next', 'back', 'simpler', 'deeper', 'asis', 'another', 'field', 'quiz', 'practise', 'board', 'know', 'not', 'check', 'print']); // these could mean anything else as well
+  /** While he is at something else "next" and "shorter" are about that; "test me on this" is not. */
+  const whichAct = (text, running) => { const act = within(text); return act && (!running || ['quiz', 'practise'].includes(act.act)) ? act : null; };
   const skill = {
     order: 8.8, // before the cards and the timers, for which "next" and "simpler" would do as well
     match(text, about = {}) {
       const { wasAsked = false, spoken: aloudSaid = false, running = false, practice = false } = about;
       if (wasAsked) return null;
-      const said = understand(text), hears = collecting() && !practice && !(said && ['make', 'page', 'open', 'print'].includes(said.act)), act = !running && within(text);
+      const said = understand(text), hears = collecting() && !practice && !(said && ['make', 'page', 'open', 'print'].includes(said.act)), act = whichAct(text, running);
       const others = (hears || act) && turn.later(hears ? 'teach' : 'guide', text, about);
       if (hears && !others) return listenOn(text, aloudSaid);
       const now = act && !others && !drawing() && current();
@@ -480,7 +482,7 @@ module.exports = (ctx) => {
   const drawing = () => { const on = parts.canvas?.current?.(); return !!on && !/^explain\d/.test(on.id); };
   talk.use(skill);
   const turn = turnOf(agent);
-  turn.add('guide', { at: () => (current() ? Math.max(reading.touched || 0, reading.aloud || 0) : 0), takes: (text, about) => !about.running && !!within(text) && !drawing() && !!current()?.front });
+  turn.add('guide', { at: () => (current() ? Math.max(reading.touched || 0, reading.aloud || 0) : 0), takes: (text, about) => !!whichAct(text, about.running) && !drawing() && !!current()?.front });
   turn.add('teach', { at: () => (collecting() ? teach.at : 0), takes: () => true });
   talk.on('stopped', () => {
     making?.stop.abort();
