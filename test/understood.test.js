@@ -136,7 +136,7 @@ test('a real request with such words in it is not taken for small talk', () => {
 });
 
 test('a word or two is enough where it can only mean one thing', { timeout: 90000 }, async (t) => {
-  for (const [text, line] of [['chrome', 'Opened Chrome'], ['youtube', 'Opened YouTube'], ['spotify now', 'Opened Spotify'], ['the downloads folder', 'Opened downloads'], ['get out of full screen', 'Left full screen'], ['open chrome open chrome', 'Opened Chrome'], ['scratch that, open notepad', 'Opened Notepad'], ['never mind that, volume 20', 'Volume at 20%']]) assert.equal((await said(t, [text])).lines[0], line, text);
+  for (const [text, line] of [['chrome', 'Opened Chrome'], ['youtube', 'Opened YouTube'], ['spotify now', 'Opened Spotify'], ['the downloads folder', 'Opened your downloads'], ['get out of full screen', 'Left full screen'], ['open chrome open chrome', 'Opened Chrome'], ['scratch that, open notepad', 'Opened Notepad'], ['never mind that, volume 20', 'Volume at 20%']]) assert.equal((await said(t, [text])).lines[0], line, text);
   for (const text of ['word', 'paint', 'apple', 'target', 'orange', 'signal']) assert.ok(!(await said(t, [text])).lines[0].startsWith('Opened'), text); // words like any other
 });
 

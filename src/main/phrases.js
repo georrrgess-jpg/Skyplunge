@@ -489,7 +489,7 @@ P.add('<show> [(the|an)] emoji (picker|panel|keyboard|menu)', () => key('win+.',
 P.add('(open|show|bring up) [me] [the] start menu', () => key('win', 'Opened the Start menu', { solo: true }));
 P.add('(open|show|bring up) [me] [the] (quick settings|action center|action centre)', () => key('win+a', 'Opened quick settings', { solo: true }));
 P.add(['(take|grab|do) [me] a (partial|cropped) screenshot', '(screenshot|snip|capture) (part|a part|a bit|an area|a section) of (the|my) screen'], () => key('win+shift+s', 'Drag over the part you want', { late: true }));
-const fold = (name) => ({ kind: 'folder', name, doing: `Opening your ${name}`, note: `Opened ${name}` });
+const fold = (name) => ({ kind: 'folder', name, doing: `Opening your ${name}`, note: `Opened your ${name}` });
 P.add(['<show> my {folder} [folder]', '<show> [the] {folder} folder', '<goto> (my {folder}|the {folder} folder|my {folder} folder)', '(open|launch) [up] (file explorer|explorer|the file explorer) (at|in|to|on|with) [(my|the)] {folder} [folder]', 'open [up] downloads'], ({ folder }) => fold((folder || 'downloads').toLowerCase()));
 P.add('(open|show me) [(my|the)] desktop folder', () => fold('desktop'));
 
