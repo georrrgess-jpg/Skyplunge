@@ -464,13 +464,12 @@ module.exports = (ctx) => {
     goOn: (on) => (talk.emit('prefer', { goOn: on === true }), view()),
     copy: async (id) => {
       const p = over(id), { table, text, type, sources = [] } = p.show || {}, { tsv, html, plain } = require('../web/result');
-      if ((type === 'report' || type === 'letter') && ctx.ClipboardItem) {
+      if (type === 'report' || type === 'letter') {
         // A report goes into a mail or a document with its headings, tables and links.
         const md = [type === 'report' ? `# ${p.title}\n\n${p.line}` : '', text, sources.length ? `## Sources\n${sources.map((s) => `- [${(s.title || s.url).replace(/[[\]]/g, '')}](${s.url})${s.date ? `, ${s.date}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n\n'), rich = require('../markup').toRich(md);
-        await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([rich.html], { type: 'text/html' }), 'text/plain': new Blob([rich.text], { type: 'text/plain' }) })]);
-      } else if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
-      else await ctx.clipboard.writeText(table ? tsv(table) : p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : p.show?.type === 'form' ? p.show.fields.map((f) => `${f.name}: ${f.value}`).join('\n') : plain(text || p.result || p.line));
-      ctx.clip?.keep?.();
+        await ctx.clip.leave(rich.text, rich.html);
+      } else if (table) await ctx.clip.leave(tsv(table), html(table));
+      else await ctx.clip.leave(p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : p.show?.type === 'form' ? p.show.fields.map((f) => `${f.name}: ${f.value}`).join('\n') : plain(text || p.result || p.line));
     },
     /** Only what this result holds: an address in the user's own browser, or a file in its program or its folder. */
     open: async ({ id, url = '', n = -1, doc = -1, how = 'open' } = {}) => {
@@ -580,7 +579,7 @@ module.exports = (ctx) => {
         const p = said.name ? past.find((x) => x.state === 'done' && meant(said.name, [x])) : toSave(/^(?:results?|)$/.test(said.what) ? '' : said.what);
         return p ? { care: 'soon', run: async () => {
           if (said.how === 'show') return openPage(), done('Here you go.');
-          if (said.how === 'copy') return await handlers.copy(p.id), done('Copied. Paste it anywhere.');
+          if (said.how === 'copy') return handlers.copy(p.id).then(() => done('Copied. Paste it anywhere.'), (e) => { if (!e.held) throw e; return done(e.message); });
           const days = Math.floor((Date.now() - p.over) / 86400e3), more = p.show?.type === 'report' ? gist(p.show).map((g) => g.text.replace(/[.…]*$/, '.')).filter((g) => !p.line.includes(g.slice(0, 30))).join(' ') : '';
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
         } } : null;

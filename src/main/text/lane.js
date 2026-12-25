@@ -399,7 +399,12 @@ class Lane {
 
   async copyCard() {
     const { text, plain } = this.card.now;
-    await this.copy(text, plain);
+    try {
+      await this.copy(text, plain);
+    } catch (e) {
+      if (!e.held) throw e;
+      return { answer: e.message };
+    }
     this.card.send('copied');
     return { answer: 'Copied.' };
   }

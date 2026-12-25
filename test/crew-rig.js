@@ -18,7 +18,7 @@ async function bob(t, { desk = new Desk(), dir = fs.mkdtempSync(path.join(os.tmp
   const page = { alive: true, url: 'about:blank', begun: 0, async go(u) { this.url = u; }, async settle() {}, async refuseCookies() { return ''; }, async look() { return [{ url: this.url, title: 'A page', y: 0, high: 900, room: 900, lines: [{ h: 0, z: '', p: ['Hotel Nova 90'] }] }]; }, async picture() { return 'data:image/jpeg;base64,w'; }, async run() { return []; }, show() {}, hide() {}, close() {} };
   const ctx = {
     desk, Browser: class { open() { return { ...page }; } close() {} }, ROOT: dir, app: { getPath: () => dir, isPackaged: true }, agent: r.agent, talk: r.talk, input: r.input, files: r.files, apps: r.apps, settings: Object.assign(r.agent.settings, { key: () => 'k' }), eyes: { current: () => ({ workArea: {} }) },
-    home: { page: (n, h) => (handlers[n] = h), tell: (n, d) => told.push([n, d]), open: (n) => told.push(['open', n]), window: () => ({}) }, clipboard: {}, parts: {}, onQuit: (f) => quit.push(f),
+    home: { page: (n, h) => (handlers[n] = h), tell: (n, d) => told.push([n, d]), open: (n) => told.push(['open', n]), window: () => ({}) }, clipboard: {}, clip: r.agent.clip, parts: {}, onQuit: (f) => quit.push(f),
   };
   ctx.parts.crew = crew(ctx);
   ctx.parts.web = web(ctx);

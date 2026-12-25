@@ -4,6 +4,7 @@
 
 const KEPT = ['text/plain', 'text/html', 'image/png'];
 const LARGEST = 40 << 20;
+const HELD = 'I couldn’t copy that. Another program is holding on to the clipboard. Try again in a moment.';
 const HOLD_MS = 1000; // at most this long from putting something there to pasting it
 // Password managers mark what they copy like this. Bob must not keep it, nor bring it back.
 const SECRET = ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore'];
@@ -139,8 +140,14 @@ class Clip {
     return '';
   }
 
-  /** What the user has asked to have on the clipboard: it stays there, and this only comes back when it does. @param html the same for programs that take more than letters */
+  /** What the user has asked to have on the clipboard: it stays there, and this only comes back when it does. Its error can be said to them, and has `held`. @param html the same for programs that take more than letters */
   async leave(text, html = '') {
+    return this.stays(text, html).catch((e) => {
+      console.error('Copying:', e.message);
+      throw Object.assign(new Error(HELD), { held: true });
+    });
+  }
+  async stays(text, html) {
     this.keep();
     const plain = () => this.clipboard.writeText(text);
     if (!html || !this.ClipboardItem) return this.sure(text, plain);

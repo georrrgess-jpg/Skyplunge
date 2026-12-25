@@ -163,7 +163,7 @@ async function bob(t, options) {
   const ctx = {
     Browser, ROOT: dir, app: { getPath: () => dir, isPackaged: true }, agent: r.agent, talk: r.talk, settings: Object.assign(r.agent.settings, { key: () => 'k' }), eyes: { current: () => ({ workArea: {} }) },
     home: { page: (_, h) => (handlers = h), tell: (_, d) => told.push(d), open: () => (open.page = true), window: () => ({}) },
-    shell: { openExternal: async (u) => opened.push(u) }, clipboard: { write: async (x) => copied.push(x), writeText: async (x) => copied.push(x) }, ClipboardItem: class { constructor(p) { this.p = p; } }, onQuit: (f) => quit.push(f),
+    shell: { openExternal: async (u) => opened.push(u) }, clip: { leave: async (x) => copied.push(x) }, onQuit: (f) => quit.push(f),
   };
   const web = part(ctx);
   t.after(async () => {

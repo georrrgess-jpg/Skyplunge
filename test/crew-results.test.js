@@ -228,10 +228,14 @@ test('what he brought before is told, shown or copied again and not looked up a 
   assert.match((await does('what did you find out about electric cars').run()).answer, /^2 days ago I found: The small one is best\./);
   assert.equal(does('show me the football results'), null);
   assert.equal(does('show me the results'), null, 'nothing was told just now');
-  const copied = [];
-  Object.assign(r.ctx.clipboard, { writeText: (s) => copied.push(s), write: async (s) => copied.push(s) });
   assert.equal((await does('copy the report').run()).answer, 'Copied. Paste it anywhere.');
-  assert.equal(copied.length, 1);
+  assert.match(await r.board.readText(), /A grant takes a third off/);
+  // Another program holds the clipboard: writing fails without a word, and he must not say that it is there.
+  const { write, writeText } = r.board;
+  Object.assign(r.board, { write: async () => {}, writeText: async () => {} }).clear();
+  assert.match((await does('copy the report').run()).answer, /^I couldn’t copy that\. Another program/);
+  await assert.rejects(r.page.copy('a'), /^Error: I couldn’t copy that/, 'the button on the page says it too');
+  Object.assign(r.board, { write, writeText });
   assert.equal((await does('open the heat pump report').run()).answer, 'Here you go.');
 });
 
@@ -286,9 +290,7 @@ test('from a result only what it holds can be opened, and it can be saved', asyn
   const [a, b] = [await r.page.save('x'), await r.page.save('x')];
   assert.match(a, /Hotels Rome\.csv$/);
   assert.match(b, /Hotels Rome \(2\)\.csv$/);
-  let copied = '';
-  r.ctx.clipboard = { writeText: async (x) => (copied = x) };
   r.crew.past.push({ id: 'y', title: 'Order', kind: 'pc', state: 'done', line: 'Kept.', steps: [], show: { type: 'form', files: [], documents: [], sources: [], text: '', table: null, fields: [{ name: 'Name', value: 'Ada' }, { name: 'Town', value: 'London' }] } });
   await r.page.copy('y');
-  assert.equal(copied, 'Name: Ada\nTown: London');
+  assert.equal(await r.board.readText(), 'Name: Ada\nTown: London');
 });

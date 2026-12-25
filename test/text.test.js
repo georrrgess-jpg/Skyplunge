@@ -35,7 +35,7 @@ async function desk(t, { win = NOTEPAD, replies = [], approval, slow = 0, ...abo
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
   const card = { shown: false, now: null, show(a) { this.shown = true; shown.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
   const watch = { textOf: async () => (await new Promise((r) => setTimeout(r, slow)), `t${e.text}`) };
-  const lane = new Lane({ talk: b.talk, agent: b.agent, selected, writer, reader, card, copy: async (text) => kept.push(text), undo: () => ({ journal, watch }) });
+  const lane = new Lane({ talk: b.talk, agent: b.agent, selected, writer, reader, card, copy: async (text) => (kept.held ? Promise.reject(kept.held) : kept.push(text)), undo: () => ({ journal, watch }) });
   b.talk.use({ order: 8, match: (x, a) => lane.control(x, a) });
   b.talk.use({ order: 16, match: (x, a) => lane.follow(x, a) });
   b.talk.use({ order: 26, match: (x, a) => lane.begin(x, a) });
@@ -192,7 +192,9 @@ test('what can only be read comes on a card, and is never pasted', async (t) => 
   assert.ok(!b.e.keys.includes('ctrl+v'));
   assert.deepEqual([b.shown.at(-1).text, b.shown.at(-1).replace, b.shown.at(-1).busy || false], ['Envíame los números.', false, false]);
   await b.ask('copy it');
-  assert.deepEqual(b.kept, ['Envíame los números.']);
+  assert.deepEqual([...b.kept], ['Envíame los números.']);
+  b.kept.held = Object.assign(new Error('I couldn’t copy that. Another program is holding on to the clipboard.'), { held: true });
+  assert.match((await b.lane.copyCard()).answer, /couldn’t copy that/, 'he does not say Copied when it is not there');
   await b.ask('close it');
   assert.equal(b.card.shown, false);
 });
