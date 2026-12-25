@@ -961,7 +961,7 @@ class Agent extends EventEmitter {
    */
   async sees(shot, texts) {
     const wants = this.wantsAll || this.stuck > 0 || this.failed;
-    if (texts.length && !this.underWay && !wants && startsElsewhere(texts.join(' '), { front: this.input.foregroundTitle(), known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) })) {
+    if (texts.length && !this.underWay && !wants && (this.unseen?.(texts) || startsElsewhere(texts.join(' '), { front: this.input.foregroundTitle(), known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) }))) {
       return { kind: 'none', items: [{ type: 'input_text', text: '[No screenshot, as this seems to start somewhere else. If you need the screen, `look`.]' }] };
     }
     const view = await this.view(shot);

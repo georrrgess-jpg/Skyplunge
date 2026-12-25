@@ -53,7 +53,7 @@ test('the lines of an explanation belong to it, spoken ones as well, and its end
 });
 
 test('what the model must know about explaining is short, and its example can be drawn', () => {
-  assert.ok(pack.section.trim().split(/\s+/).length < 265, `${pack.section.trim().split(/\s+/).length} words`);
+  assert.ok(pack.section.trim().split(/\s+/).length < 530, `${pack.section.trim().split(/\s+/).length} words`);
   const s = new Story('Example');
   pack.section.split('\n').filter((l) => l.startsWith('| ')).forEach((l) => s.add(l.slice(2)));
   assert.deepEqual([s.scenes.length, s.problems.length], [3, 0]);

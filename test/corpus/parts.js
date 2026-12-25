@@ -198,6 +198,10 @@ exports.SAID = {
     'find me a pdf of the great Gatsby',
   ],
   agent: [
+    // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.
+    '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
+    '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',
+    '[answered] I still don\'t get it', '[explained] open the settings of Word', '[over] write a letter to my landlord',
     '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse',
     'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
     'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'Rename these 20 files', 'delete every second line', 'summarize this page',
@@ -315,6 +319,10 @@ exports.SAID = {
     'um record the steps I take', 'what tutorials do I have', 'I want to record a tutorial for my mum', 'make a guide while I do this',
    
     'make a tutorial on how to export a PDF',
+  ],
+  explain: [
+    '[explained] slower', '[explained] what does that word mean', '[explained] what is an evaporator', '[explained] show me the last step again', '[explained] go back',
+    '[over] B', '[over] the second one', '[over] being squeezed',
   ],
   'explain|question|agent': [
     'explain how a heat pump works with drawings', 'show me how photosynthesis works step by step', 'explain it to me like I\'m five, how does wifi work',

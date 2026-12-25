@@ -28,7 +28,7 @@ function draw(live = false) {
 function tell() {
   if (!player) return;
   const p = data.pages[at], ms = lengthOf(p.text);
-  player.show({ i: at, n: data.pages.length, titles: data.pages.map((x) => x.title), text: p.text, marks: p.marks, ms, at: over ? ms : playing ? Date.now() - started : was, playing, over, live: false });
+  player.show({ i: at, n: data.pages.length, titles: data.pages.map((x) => x.title), text: p.text, terms: p.terms, marks: p.marks, ms, at: over ? ms : playing ? Date.now() - started : was, playing, over, live: false });
   clearTimeout(timer);
   if (playing) timer = setTimeout(() => (at + 1 < data.pages.length ? go(at + 1) : ((over = true), (playing = false), tell())), ms - (Date.now() - started) + 320);
 }

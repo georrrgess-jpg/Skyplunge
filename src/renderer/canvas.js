@@ -8,7 +8,7 @@ import { openShelf } from './canvas-shelf.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
-const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46, TALK = 116; // the panel's own parts, and the room for Bob's bar
+const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46, TALK = 70; // the panel's own parts, and the room for Bob's bar
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
 let shown = null; // the latest message
@@ -40,7 +40,9 @@ function put(next, { still = false } = {}) {
 }
 
 const headHeight = () => Math.max(HEAD, $('head').offsetHeight || 0); // with larger words it is higher
-const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT) + ($('talk').hidden ? 0 : TALK);
+let talk = 150; // how high the words and buttons under an explanation are; its ending takes its room from the picture
+const talkHeight = () => ($('talk').hidden ? 0 : player.now?.end ? talk : (talk = $('talk').offsetHeight || talk));
+const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT) + talkHeight();
 const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
 /** Sizes the panel to what it shows. */
@@ -49,7 +51,7 @@ function fit({ still = false } = {}) {
   // Beside the task list when that leaves enough of the screen.
   const beside = !owned && (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
   const TOP = Math.max(BAR, room.top || 0);
-  const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
+  const sides = EDGE * 2, foot = footHeight(), more = clamp(foot - FOOT, 0, TALK), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
   const k = scaleFor(size, { w: all, h: H, free: W, top: TOP }, { w: sides, h: chrome }, { diagram: shown?.kind === 'diagram', grown, most: clamp(W / 1500, 1, 1.7) * grown });
   let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
   // While it is being drawn, only ever larger.
@@ -64,7 +66,7 @@ function fit({ still = false } = {}) {
     x = L + (shown?.place === 'left' ? 28 : shown?.place === 'right' ? W - w - 28 : (W - w) / 2);
     y = clamp(TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
   }
-  h += more;
+  h = Math.min(h + more, H - y - 12); // on a small screen the picture gives way, not the buttons
   put({ x: Math.round(x), y: Math.round(y), w, h }, { still });
 }
 
@@ -220,9 +222,19 @@ const player = new Player({
 });
 bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
-  if ($('talk').hidden) ($('talk').hidden = false), geo && fit();
+  const was = $('talk').hidden ? 0 : talk, ended = !!player.now?.end;
+  $('talk').hidden = false;
   player.show(s);
+  if (geo && Math.abs(talkHeight() - was) > 3 && !owned) fit();
+  if (geo && !owned && !!s.end !== ended) s.end ? ending() : fit();
 });
+/** What an explanation ends with needs more room than its words: the board grows as far as the screen allows, and only then the picture gives way. */
+function ending() {
+  const el = $('talk').querySelector('.finale'), lack = el.scrollHeight - el.clientHeight + Math.max(0, 230 - stage.clientHeight), top = Math.max(BAR, room.top || 0);
+  const h = Math.min(innerHeight - top - 12, geo.h + lack);
+  if (h > geo.h + 4) put({ ...geo, h, y: clamp(geo.y, top, innerHeight - h - 12) });
+}
+addEventListener('keydown', (e) => shown && !$('talk').hidden && $('shelf').hidden && player.keys(e) && e.preventDefault());
 /** Lights travel along the lines once the drawing stands there. */
 function run(scene, { again = false } = {}) {
   motion.stop();
