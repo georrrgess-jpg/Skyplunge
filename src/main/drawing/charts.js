@@ -3,6 +3,7 @@
 // and labels only where they help.
 const { body, item, list, valueRow, fasten, pair, keyOf } = require('./parse');
 const { readNumber, unitOf, style, ticks, ellipsis } = require('./text');
+const { readSpan, alike } = require('./units');
 const { labelSpots } = require('./spots');
 const { badge, small } = require('./plates');
 const { icon, legend, rect, path, circle, text, words, wrap, widthOf } = require('./page');
@@ -43,7 +44,7 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   for (const { line, name, cells } of read) {
     const it = item(name || '');
     const got = cells.map((c) => {
-      const inner = item(c), number = readNumber(inner.label.replace(/^about |^ca\.? |^~\s*/i, ''));
+      const inner = item(c), said = inner.label.replace(/^about |^ca\.? |^~\s*/i, ''), number = readSpan(said) || readNumber(said);
       if (inner.color !== undefined) it.color ??= inner.color;
       return number;
     });
@@ -62,7 +63,7 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
     const names = across.length === width ? across.map((l) => ({ label: l })) : series.length === width ? series : Array.from({ length: width }, (_, i) => ({ label: String(i + 1) }));
     if (across.length === width) about.x = '';
     series = rows.map((r) => ({ label: r.label, color: r.color }));
-    const turned = names.map((s, i) => ({ label: s.label, v: rows.map((r) => r.v[i] ?? null), group: null }));
+    const turned = names.map((s, i) => ({ label: s.label, v: rows.map((r) => r.v[i] ?? null), from: rows.map((r) => r.from[i] ?? null), group: null }));
     rows.splice(0, rows.length, ...turned);
   }
   const many = Math.max(...rows.map((r) => r.v.length));
@@ -75,6 +76,7 @@ function readData(lines, problems, { pairs = false, one = false, most = 8 } = {}
   const unit = about.unit || about.units || '', goal = goalOf(about)?.from, named = (s) => s && (s.before || s.after);
   if (/^[$€£¥%]$/.test(unit) && samples.some(named)) samples.forEach((s) => s && !named(s) && (s[unit === '%' ? 'after' : 'before'] = unit));
   if (named(goal)) samples.push(goal);
+  if (!pairs) alike(samples), rows.forEach((r) => (r.v = r.v.map((v, i) => (v === null ? null : (r.from?.[i]?.value ?? v)))));
   if (!pairs && !unitOf(samples)) problems.push('the numbers have different units and cannot be compared; give all of them the same one, or draw a table');
   const base = style(samples), show = unit && samples.filter(Boolean).every((s) => !s.before && !s.after) ? (v, o) => (o?.plain && !/^[$€£¥%°]/.test(unit) ? base(v, o) : /^[$€£¥]/.test(unit) ? `${unit}${base(v, o)}` : `${base(v, o)}${/^[%°]/.test(unit) ? '' : '\u00a0'}${unit}`) : base;
   const after = unitOf(samples)?.after || (/^[$€£¥%°]/.test(unit) ? '' : unit), word = after.length > 4 ? after : ''; // too long to stand at every step of a scale

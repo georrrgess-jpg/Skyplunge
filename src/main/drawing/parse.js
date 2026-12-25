@@ -95,6 +95,9 @@ function arrows(line) {
   return { parts: parts.map((p) => p.trim()), arrows: found };
 }
 
+/** The comma in "1.299,50 €" and in "12,5 %" is a decimal point. */
+const DECIMAL = (before, after) => (/(?<!\d)\d{1,3}(?:\.\d{3})+$/.test(before) && /^\d{1,2}(?!\d)/.test(after)) || (/(?<![\d.,])\d{1,3}$/.test(before) && /^\d{1,2}\s?(?:[%€£$°]|eur\b|kr\b)/i.test(after));
+
 /** Splits at commas that are not inside brackets or numbers. */
 function list(text, by = /[,;]/) {
   const out = [''];
@@ -103,7 +106,7 @@ function list(text, by = /[,;]/) {
     const c = text[i];
     if ('([{'.includes(c)) depth++;
     if (')]}'.includes(c)) depth = Math.max(0, depth - 1);
-    if (!depth && by.test(c) && !(c === ',' && /\d/.test(text[i - 1] || '') && /^\d{3}(?!\d)/.test(text.slice(i + 1)))) out.push('');
+    if (!depth && by.test(c) && !(c === ',' && /\d/.test(text[i - 1] || '') && (/^\d{3}(?!\d)/.test(text.slice(i + 1)) || DECIMAL(out.at(-1), text.slice(i + 1))))) out.push('');
     else out[out.length - 1] += c;
   }
   return out.map((s) => s.trim()).filter(Boolean);

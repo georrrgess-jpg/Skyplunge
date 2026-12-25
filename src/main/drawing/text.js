@@ -123,7 +123,14 @@ const NUMBER = /^([^\d.,+\-−–]*?)\s*([+\-−–]?)\s*([^\d.,+\-−–]*?)(\d
 
 /** @returns { value, before, after } or null. "$1.2M" is 1200000 with "$" before it. */
 function readNumber(text) {
-  const m = NUMBER.exec(String(text).trim());
+  let s = String(text).trim();
+  // "(1,200)" in accounts is what was lost.
+  const owed = /^\(\s*([^()+\-−–]*\d[^()]*)\)$/.exec(s), lost = owed && readNumber(owed[1]);
+  if (lost) return { ...lost, value: -lost.value };
+  s = s.replace(/(?<![\d.,:/])\d{1,3}(?: \d{3})+(?![\d.])/, (g) => g.replace(/ /g, '')); // "12 500"
+  s = s.replace(/\d+(?:\.\d+)?e[+-]?\d{1,2}(?![\w.])/i, (g) => Number(g).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })); // "1.2e6"
+  s = s.replace(/(\d)(h|hrs?|min|ms|[mk]?g|[kcm]m|m?l|[kmgt]b|k?wh?|mph|km\/h|fps|px)$/i, '$1 $2'); // "500MB"
+  const m = NUMBER.exec(s);
   if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 14 || /^(?:[-–—/:x×]|(?:to|of|in|out of)\b)\s*\d/i.test(m[6])) return null; // "7-9" and "2 of 5" are not one number
   let digits = m[4].replace(/['\u2009\u00a0]/g, '').replace(/[.,]$/, '');
   if (/,\d{3}(?:\D|$)/.test(digits) || /,.*,|,.*\./.test(digits)) digits = digits.replace(/,/g, '');
@@ -153,7 +160,8 @@ function tidy(value, { compact = false, digits = 3, step = 0 } = {}) {
     const [unit, by] = v >= 999.5e9 ? ['T', 1e12] : v >= 999.5e6 ? ['B', 1e9] : v >= 999.5e3 ? ['M', 1e6] : ['K', 1e3];
     return sign + trim(step ? (v / by).toFixed(Math.min(4, decimals(step / by))) : Number((v / by).toPrecision(digits)).toString()) + unit;
   }
-  if (step) return sign + v.toLocaleString('en-US', { maximumFractionDigits: Math.min(12, decimals(step)) });
+  const places = Math.min(12, decimals(step));
+  if (step) return sign + v.toLocaleString('en-US', { minimumFractionDigits: v && places > 1 ? places : 0, maximumFractionDigits: places }); // 1.30 between 1.28 and 1.32
   const rounded = v >= 100 ? Math.round(v * 10) / 10 : Number(v.toPrecision(digits));
   return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
 }
@@ -177,7 +185,8 @@ function unitOf(samples) {
  * @returns (value, { free, plain }) => text; free: only as many decimals as it takes, for the steps of a scale; plain: without the word behind it
  */
 function style(samples) {
-  const list = samples.filter(Boolean), shared = unitOf(list);
+  const list = samples.filter(Boolean), shared = unitOf(list), own = list.find((s) => s.tell)?.tell;
+  if (own && list.every((s) => s.tell)) return (value) => own(value); // times, as they were written
   const given = (value) => {
     const own = list.filter((q) => q.value === value);
     return own.every((q) => q.rough === own[0].rough && kindOf(q) === kindOf(own[0])) ? own[0] : null;

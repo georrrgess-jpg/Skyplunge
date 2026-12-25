@@ -206,3 +206,29 @@ test('a waterfall shows how one amount became another, and says when the steps d
   const model = render('waterfall model', ['Requirements -> Design', 'Design -> Code']);
   assert.deepEqual([model.kind, model.title], ['flow', 'Waterfall model']);
 });
+
+test('amounts are read as people write them: times, losses in brackets, decimal commas, spaces, and units of one kind', () => {
+  const { readNumber } = require('../src/main/drawing/text'), { list } = require('../src/main/drawing/parse');
+  assert.deepEqual(['(1,200)', '($350)', '12 500', '1.2e6', '3e5', '500MB', '120ms', '2.5kg'].map((s) => readNumber(s)?.value), [-1200, -350, 12500, 1.2e6, 3e5, 500, 120, 2.5]);
+  assert.equal(readNumber('5th'), null);
+  assert.deepEqual([list('€1.250,50'), list('12,5 %, 13,5 %'), list('5,7'), list('1,200, 1,300')], [['€1.250,50'], ['12,5 %', '13,5 %'], ['5', '7'], ['1,200', '1,300']]);
+  const drawn = (kind, lines) => {
+    const { svg, problems } = render(`${kind} A title`, lines);
+    assert.deepEqual(problems, [], lines.join());
+    return [...svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1].replace(/\u00a0/g, ' '));
+  };
+  for (const [lines, said] of [
+    [['Flight: 3h 20m', 'Train: 5h', 'Car: 7h 45m'], ['3 h 20 min', '5 h', '7 h 45 min']],
+    [['Anna: 1:30', 'Ben: 2:05', 'Cleo: 1:55'], ['1:30', '2:05', '1:55']],
+    [['A: 90 min', 'B: 2 h'], ['1 h 30 min', '2 h']],
+    [['A: 500 MB', 'B: 2 GB'], ['0.5 GB', '2 GB']],
+    [['A: 5 km', 'B: 800 m'], ['5 km', '0.8 km']],
+    [['Shop: (1,200)', 'Web: 900'], ['−1,200', '900']],
+  ]) for (const s of said) assert.ok(drawn('bar', lines).includes(s), `${s} in ${drawn('bar', lines).join(' | ')}`);
+  // The bars are as long as the times, whatever they were written in: 45 min is a quarter of 3 h.
+  const { items } = render('bar A title', ['A: 45 min', 'B: 3 h']).scene, at = (re) => items.filter((i) => re.test(i.id)).map((i) => i.y), base = at(/^b:/)[0], [short, long] = at(/^v:/).map((y) => base - y - 13);
+  assert.ok(Math.abs(short / long - 0.25) < 0.01, `${short} of ${long}`);
+  assert.ok(drawn('line', ['Jan: €1.29', 'Feb: €1.35', 'Mar: €1.31']).includes('€1.30')); // the scale once said 1.28, 1.3, 1.32
+  // What cannot be compared is still not compared.
+  assert.match(render('bar A title', ['A: 5 km', 'B: 2 h']).problems.join(), /different units/);
+});
