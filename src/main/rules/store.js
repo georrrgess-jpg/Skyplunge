@@ -1,8 +1,7 @@
 'use strict';
 // The rules, what each has done, and what was in their folders when Bob last looked: one file beside his settings.
-const fs = require('fs');
 const EventEmitter = require('events');
-const { write, writeSync } = require('../safe-file');
+const { read, write, writeSync } = require('../safe-file');
 const { sound } = require('./rule');
 
 const MOST = 60, RUNS = 200, HANDS = 4000;
@@ -12,12 +11,7 @@ class Store extends EventEmitter {
   constructor(file, { now = Date.now } = {}) {
     super();
     Object.assign(this, { file, now, rules: [], runs: [], folders: {}, mails: {}, done: [] });
-    let saved = null;
-    try {
-      saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch (e) {
-      if (e.code !== 'ENOENT') fs.copyFile(file, `${file}.broken`, () => {}); // nothing is written over that may still be mended
-    }
+    const saved = read(file, { copy: true });
     for (const r of Array.isArray(saved?.rules) ? saved.rules : []) {
       try {
         this.rules.push({ ...r, ...sound(r), on: r.on === true });

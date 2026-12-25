@@ -1,11 +1,10 @@
 'use strict';
 // The setups that the user has saved, in a file of their own on this PC. Whatever is
 // in that file is looked at again when it is read: it says what is to be started.
-const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const { randomUUID } = require('crypto');
-const { writeSync } = require('../safe-file');
+const { read, writeSync } = require('../safe-file');
 const { norm, closest } = require('../names');
 const { cleanUrl } = require('./safe');
 
@@ -58,10 +57,7 @@ class Store extends EventEmitter {
     this.file = file;
     this.items = [];
     this.gone = []; // what was deleted or changed since Bob was started: { was, at }
-    let saved = null;
-    try {
-      saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {}
+    const saved = read(file, { copy: true });
     if (Array.isArray(saved?.setups)) this.items = saved.setups.map(setup).filter(Boolean).slice(0, MOST);
   }
 

@@ -7,6 +7,7 @@ import { applyTheme } from './themes.js';
 import { callText, snapWidth, barRect, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
 import { drawLive } from './live-cards.js';
 import { ears, showEars, restLine } from './wake-bar.js';
+import { VoiceGuard, standsStill } from './voice-guard.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
@@ -21,12 +22,13 @@ let fitting = [], recent = [], back = 0, begun = 0; // when the words in the tex
 let acts = []; // what can be done with the answer: [{ label, send, data, said }]
 let list = [], pick = -1, pages = []; // the lines of the palette, the one that is chosen, and the parts of Bob's window
 let call = null; // the open line: { usd, left }
+let deaf = ''; // why he hears nothing, if he does not, see main/parts/trouble.js
 let wrong = ''; // what kind of trouble there was, see session.js
 let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the session had cost by then, when this stage began, and how long the others took
 
 const REST = {
   off: restLine,
-  ready: () => (muted ? 'Mic off' : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (muted ? 'Mic off' : deaf && voice ? deaf : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
@@ -425,8 +427,10 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code }
 let sound = null, playhead = 0, sources = new Set(), talking = '', loud = null, waitingText = '', ear = null, wave = null;
 
 function setTalking(kind) {
+  if (!kind) guard.done();
   if (talking === kind) return;
   talking = kind;
+  watchClock(kind === 'soft');
   bob.voice = null;
   bob.speaking = !!kind;
   island.classList.toggle('talking', !!kind);
@@ -450,22 +454,44 @@ function lips(t) {
   requestAnimationFrame(lips);
 }
 
+// Neither voice may leave him deaf: he does not listen while he believes that he speaks.
+const guard = new VoiceGuard({ over: () => (speechSynthesis.cancel(), setTalking('')), lost: (why) => bobApi.send('island:voiceless', why) });
+let silent = false, watching = null;
+const watchClock = (on) => (clearInterval(watching), (watching = on ? setInterval(unstick, 1000) : null));
+function unstick() {
+  if (!sources.size || !sound || !standsStill(sound.currentTime)) return;
+  const left = [...sources].map((s) => s.buffer), old = sound;
+  hush();
+  sound = null;
+  old.close().catch(() => {});
+  if (!(silent = !silent)) return; // the new one stands as well: no speakers
+  left.forEach(playBuffer);
+}
+
+function openSound() {
+  sound = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
+  loud = sound.createGain();
+  ear = sound.createAnalyser();
+  ear.fftSize = 512;
+  wave = new Float32Array(ear.fftSize);
+  loud.connect(ear);
+  loud.connect(sound.destination);
+}
+
 function play(pcm) {
-  if (!sound) {
-    sound = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
-    loud = sound.createGain();
-    ear = sound.createAnalyser();
-    ear.fftSize = 512;
-    wave = new Float32Array(ear.fftSize);
-    loud.connect(ear);
-    loud.connect(sound.destination);
-  }
+  if (!sound) openSound();
   const bytes = new Uint8Array(pcm);
   const samples = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
   if (!samples.length) return;
   const buffer = sound.createBuffer(1, samples.length, 24000);
   const out = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
+  playBuffer(buffer);
+}
+
+function playBuffer(buffer) {
+  if (!sound) openSound();
+  if (sound.state === 'suspended') sound.resume();
   loud.gain.value = hearing ? 0.55 : 1; // softer while you are still talking
   const source = sound.createBufferSource();
   source.buffer = buffer;
@@ -477,6 +503,7 @@ function play(pcm) {
   setTalking('soft');
   source.onended = () => {
     sources.delete(source);
+    silent = false;
     // A short gap between two pieces is not the end.
     setTimeout(() => !sources.size && talking === 'soft' && setTalking(''), 160 + 1000 * (sound.outputLatency || 0));
   };
@@ -502,11 +529,14 @@ function speakWindows(words, more = false) {
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(navigator.language.slice(0, 2)));
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
   u.rate = 1.12;
-  u.onstart = () => setTalking('hard');
-  u.onend = u.onerror = () => !speechSynthesis.pending && setTalking('');
+  u.onstart = () => (setTalking('hard'), guard.begun());
+  u.onend = () => !speechSynthesis.pending && setTalking('');
+  u.onerror = (e) => (guard.failed(e.error), !speechSynthesis.pending && setTalking(''));
+  guard.begins(words, more);
   speechSynthesis.speak(u);
 }
 
+bobApi.on('deaf', (why) => ((deaf = why), render()));
 bobApi.on('voice', (v) => {
   if (v.op === 'audio') play(v.pcm);
   else if (v.op === 'silence') hush();

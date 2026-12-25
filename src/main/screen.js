@@ -143,7 +143,7 @@ class Screen {
     const p = this.physicalBounds(display);
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w || p.width, height: h || p.height } });
     const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
-    if (!source || source.thumbnail.isEmpty()) throw new Error("Bob can't see your screen.");
+    if (!source || source.thumbnail.isEmpty()) throw new Error('I get no picture of your screen right now. It may be locked, or another account is in front. Try again in a moment.');
     return source.thumbnail;
   }
 
@@ -193,7 +193,14 @@ class Screen {
   /** Resolves once the picture stops changing, instead of sleeping a fixed time. */
   async settle(options) {
     await this.ensure().catch(() => {});
-    return this.call('settle', options, (options.max || 1000) + 1500).catch(() => undefined);
+    const moved = await this.call('settle', options, (options.max || 1000) + 1500).catch(() => undefined);
+    // Things were done and nothing at all has changed, twice in a row: it may be the picture that stands still.
+    if (moved) this.frozen = 0;
+    else if (options.expectChange && moved === false && (this.frozen = (this.frozen || 0) + 1) > 1) {
+      this.frozen = 0;
+      this.live = null;
+    }
+    return moved;
   }
 
   toPhysical(shot, x, y) {

@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { read } = require('../web/phrases');
-const { write } = require('../safe-file');
+const { read: load, write } = require('../safe-file');
 const { plain, csv, tsv, html } = require('../web/result');
 
 const KEPT = 20; // results
@@ -41,7 +41,7 @@ module.exports = (ctx) => {
   let browser = null, last = null, told = null, watching = null;
   let saved = { results: [], accounts: [], keep: true, hints: 0 };
   try {
-    const { results, accounts, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { results, accounts, ...rest } = load(file) || {};
     const list = (all, fits) => (Array.isArray(all) ? all.filter(fits) : []);
     saved = { ...saved, ...rest, results: list(results, (r) => r?.id && typeof r.result === 'string'), accounts: list(accounts, (a) => typeof a === 'string') };
   } catch {}

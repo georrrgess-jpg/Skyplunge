@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { clean } = require('./local');
 const { pageTitle, appOf } = require('./guides');
-const { write } = require('./safe-file');
+const { read, write } = require('./safe-file');
 
 const MOST = 40;
 const LONGEST = 14; // lines
@@ -311,7 +311,7 @@ class Routines {
   load(file) {
     this.file = file;
     try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const saved = read(file) || {};
       this.list = (saved.version === 1 && Array.isArray(saved.list) ? saved.list : []).filter((r) => r && typeof r.key === 'string' && Array.isArray(r.lines) && r.lines.every((l) => typeof l === 'string') && Date.now() - r.at < OLD_MS).slice(-MOST);
       for (const r of this.list) r.key = r.key.replace(OPENS, 'open'); // kept by an earlier version
     } catch {}

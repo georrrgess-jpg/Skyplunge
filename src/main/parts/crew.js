@@ -12,7 +12,7 @@ const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { outcome, gist } = require('../crew/outcome');
 const { Uia } = require('../uia');
-const { write } = require('../safe-file');
+const { read: load, write } = require('../safe-file');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
@@ -295,7 +295,7 @@ module.exports = (ctx) => {
   const recent = (p) => Date.now() - p.over < (settings.get('keepUndo') ?? 7) * 86400e3; // as long as the history, and with 0 days not at all
   const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent) }))).catch((e) => console.error('Workshop:', e.message)));
   try {
-    const kept = JSON.parse(fs.readFileSync(file, 'utf8')).past;
+    const kept = load(file)?.past;
     // The numbers of jobs begin anew each time, so those from before get names of their own.
     if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind && recent(p)).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));
   } catch {}

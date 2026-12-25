@@ -22,8 +22,7 @@
 //     cards      { cards: [{ id, front, back, box }], at, turned }                                        box: how well it is known, 0 to 3
 //     timer, day, score, music, weather: what they show comes from elsewhere and is not kept
 const EventEmitter = require('events');
-const fs = require('fs');
-const { writeSync } = require('../safe-file');
+const { read, writeSync } = require('../safe-file');
 const { dayKey } = require('../tasks/when');
 const look = require('./look');
 
@@ -98,17 +97,7 @@ class Store extends EventEmitter {
   constructor(file, { now = Date.now } = {}) {
     super();
     Object.assign(this, { file, now, items: [], base: look.sound({}), gone: [] });
-    let kept = null;
-    try {
-      kept = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch (e) {
-      // One that cannot be read is set aside, not written over.
-      if (e.code !== 'ENOENT') {
-        try {
-          fs.copyFileSync(file, `${file}.broken`);
-        } catch {}
-      }
-    }
+    const kept = read(file, { copy: true });
     if (kept) {
       this.base = look.sound(kept.base);
       this.items = some(kept.items, MOST).map(sound).filter((w) => w && !passing(w));

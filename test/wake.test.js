@@ -63,12 +63,12 @@ test('at rest nothing leaves the page until he hears his name, and then the word
   const p = await capture();
   p.on.wake({ on: true, deviceId: '' });
   await p.say([...recording('talk'), ...recording('talk')]);
-  assert.deepEqual(p.sent.filter(([c]) => c !== 'mic:level'), [['capture:ready', undefined]], 'talk about somebody else');
+  assert.deepEqual(p.sent.filter(([c]) => c !== 'mic:level'), [['capture:ready', undefined], ['mic:health', { state: 'ok', name: '', chosen: true }]], 'talk about somebody else. That the microphone works is no word of it');
   assert.equal(p.tracks.open, 1);
 
   const call = recording('call');
   await p.say(call);
-  const order = p.sent.map(([c]) => c).filter((c) => c.startsWith('mic:') && c !== 'mic:level');
+  const order = p.sent.map(([c]) => c).filter((c) => /^mic:(?!level|health)/.test(c));
   assert.equal(order.filter((c) => c === 'mic:called').length, 1);
   assert.deepEqual(order.slice(0, 3), ['mic:called', 'mic:start', 'mic:audio']);
   assert.equal(order.at(-1), 'mic:end');

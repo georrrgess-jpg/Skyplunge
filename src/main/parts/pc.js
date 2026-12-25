@@ -61,7 +61,7 @@ module.exports = (ctx) => {
     return { answer: on ? 'Dark mode is on.' : 'Light mode is on.' };
   }
 
-  function voice(how) {
+  async function voice(how) {
     const now = settings.get('voice');
     if (how === 'off') {
       if (now === 'off') return { answer: 'My voice is off already.' };
@@ -71,7 +71,7 @@ module.exports = (ctx) => {
     }
     if (how === 'on') {
       if (now === 'off') talk.emit('prefer', { voice: before });
-      return { answer: now === 'off' ? 'I’m back.' : 'My voice is on. If you can’t hear me, check the volume of your PC.' };
+      return now === 'off' ? { answer: 'I’m back.' } : (await ctx.parts?.trouble?.why('sound')) || { answer: 'My voice is on. If you can’t hear me, check the volume of your PC.' };
     }
     if (how === 'pace') return { answer: 'I can’t change how fast I speak yet, sorry. I can write instead: say “mute yourself”.' };
     const is = pc.getVolume();
