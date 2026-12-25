@@ -12,14 +12,14 @@ const { understand } = require('../src/main/undo/phrases');
 test('what is understood without the model, and that a plain undo stays ctrl+z', () => {
   const all = {
     undo: ['Undo everything you just did.', 'undo the last job', 'Bob, undo what you just did please', 'undo it all', 'undo everything', 'take back what you did', 'put everything back the way it was', 'reverse everything you did to my files', 'can you undo all your changes', 'undo that job', 'Okay, undo the last thing you did', 'undo your last action', 'Bob, take back your last step please', 'undo the last thing you did to my files'],
-    back: ['put it back', 'Put them back where they were', 'put the files back'],
+    back: ['put it back', 'Put them back where they were', 'put the files back', 'undo the move', 'Bob, undo the rename please', 'restore the file you deleted', 'bring back the file I deleted'],
     redo: ['redo the last job', 'undo the undo', 'redo everything you undid'],
     what: ['What did you just do?', 'what have you done', 'what did you change', 'what did you change in my files', 'What have you done with my documents?', 'what did you move in my downloads'],
     show: ['show me your history', 'open the undo history'],
   };
   for (const [what, said] of Object.entries(all)) for (const s of said) assert.equal(understand(s), what, s);
   for (const s of ['undo', 'undo the last thing', 'undo the last change', 'undo the last action', 'undo my last step', 'what did you change in the recipe', 'redo', 'redo that', 'undo changes', 'show my history', 'undo the last three changes', 'undo my last commit', 'undo everything after the second paragraph', 'put it back on the shelf in the drawing', 'what did you just do that for', 'undo the changes from yesterday', 'write undo everything you just did', 'what did you do before you were an assistant', 'undo the bold in the title']) assert.equal(understand(s), null, s);
-  for (const s of ['undo that', 'Bob, undo it please', 'reverse this']) assert.equal(understand(s), 'that', s); // counts only right after he moved files
+  for (const s of ['undo that', 'Bob, undo it please', 'reverse this', 'take that back', 'Take it back, please']) assert.equal(understand(s), 'that', s); // counts only right after he moved files
 });
 
 test('twenty renames cost one reply, and "undo everything you just did" costs none', async (t) => {
@@ -144,6 +144,13 @@ test('files moved with the mouse in File Explorer are noticed and go back', asyn
   b.script.push({ text: 'key delete\ndone Done.\n' });
   await b.tell('Delete the last file');
   assert.match(await b.tell('put it back'), /“c\.pdf” is back from the Recycle Bin/);
+  // Named by its kind right after such a job, it is taken back at once as well.
+  for (const [said, key, ask, back] of [['restore the file you deleted', 'delete', 'Delete the last file', /“c\.pdf” is back from the Recycle Bin/], ['bring back the file I deleted', 'delete', 'Delete the last file', /“c\.pdf” is back from the Recycle Bin/], ['undo the rename', 'f2', 'Rename the first file to Rent', /“a\.pdf” has its old name back/], ['undo the move', 'f2', 'Rename the first file to Rent', /“a\.pdf” has its old name back/], ['take that back', 'f2', 'Rename the first file to Rent', /“a\.pdf” has its old name back/]]) {
+    b.script.push({ text: `key ${key}\ndone Done.\n` });
+    await b.tell(ask);
+    assert.match(await b.tell(said), back, said);
+  }
+  assert.deepEqual(b.ls('Downloads'), ['Bills', 'a.pdf', 'b.pdf', 'c.pdf']);
 });
 
 test('sent things are named as what cannot be taken back', async (t) => {
