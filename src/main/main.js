@@ -533,6 +533,7 @@ app.whenReady().then(async () => {
   const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home: near, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
   const chat = new Chat({ sources: new Sources({ fetch: (url, options) => net.fetch(url, options) }), socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
+  talk.languages = () => app.getPreferredSystemLanguages(); // what comes back in another alphabet than theirs, nobody said
   for (const now of ['hearing', 'state']) talk.on(now, hark);
 
   talk.setMaxListeners(40);
