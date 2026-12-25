@@ -29,18 +29,21 @@ const FIELDS = [
 ];
 const BESIDE = /\b(?:with|including|include|and|together with|plus|incl\.?)\b([^.;]*)$/i;
 
+const REPORT = /\breport (?:on|about|for|of)\b|\b(?:a|the|short|detailed|full) report\b/i;
+const STUDY = /\b(?:research|investigate|look into|compare|comparison|report (?:on|about)|a report|overview of|pros and cons|which .{2,60} (?:best|better|cheapest|worth))\b/i;
 const MAKES = /\b(?:save|make|create|write|put|export|turn|convert|zip|add|enter)\b[^.]*\b(?:file|sheet|spreadsheet|workbook|document|pdf|csv|folder|zip|word|excel|slides?|presentation|notepad)\b/i;
 const ORDERS = /^(?:please )?(?:rename|move|sort|tidy|clean up|organi[sz]e|delete|copy|zip|fill (?:in|out)|save)\b/i;
 
 /**
  * @param job the words of it
- * @param out { spoken, result, table: { head, rows } or null, changed: how many things were made or changed, or null when that is not known }
+ * @param out { spoken, result, table: { head, rows } or null, changed: how many things were made or changed, or null when that is not known, sources: how many pages it comes from, or null when that is not known }
  * @returns what is amiss, for whoever does the job; '' when nothing is
  */
-function lacking(job, { spoken = '', result = '', table = null, changed = null } = {}) {
+function lacking(job, { spoken = '', result = '', table = null, changed = null, sources = null } = {}) {
   const wish = String(job).split('\n')[0], said = `${spoken}\n${result}`;
   if (ADMITS.test(spoken) || ADMITS.test(result.slice(0, 1500))) return '';
   if (changed === 0 && (ORDERS.test(wish) || MAKES.test(wish))) return 'Not told to the user yet: nothing has been made or changed so far, and the job asks for it. Do it now, or say in `done` why it is not possible.';
+  if (sources === 0 && STUDY.test(wish) && !/https?:/.test(result) && (REPORT.test(wish) || result.length > 300)) return 'Not told to the user yet: this is research, and the result names no page that it comes from. Look it up, and put the page and the date behind each figure as [name](address).';
   const m = WANTED.exec(wish), rows = table?.rows?.length || 0;
   if (m && !MEASURE.test(m[2]) && !MEASURE.test(m[3] || '')) {
     const want = count(m[1]), have = rows || listed(result);

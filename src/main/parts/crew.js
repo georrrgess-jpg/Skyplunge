@@ -11,6 +11,7 @@ const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { outcome, gist } = require('../crew/outcome');
+const { save: keepAs, fitting, NAMES } = require('../crew/save');
 const { Uia } = require('../uia');
 const { write } = require('../safe-file');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
@@ -405,6 +406,8 @@ module.exports = (ctx) => {
     changed();
     return job;
   }
+  const openFile = (where) => (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+  const paperOf = (p, as) => keepAs({ title: p.title, line: p.line, result: p.result, ...(p.show || {}), print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as });
   const handlers = {
     state: () => ((looking = Date.now()), film(), { ...view(), shots: Object.fromEntries(frames) }),
     /** The page is there, and this is the job that it shows large. */
@@ -448,8 +451,12 @@ module.exports = (ctx) => {
     },
     goOn: (on) => (talk.emit('prefer', { goOn: on === true }), view()),
     copy: async (id) => {
-      const p = over(id), { table, text } = p.show || {}, { tsv, html, plain } = require('../web/result');
-      if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
+      const p = over(id), { table, text, type, sources = [] } = p.show || {}, { tsv, html, plain } = require('../web/result');
+      if ((type === 'report' || type === 'letter') && ctx.ClipboardItem) {
+        // A report goes into a mail or a document with its headings, tables and links.
+        const md = [type === 'report' ? `# ${p.title}\n\n${p.line}` : '', text, sources.length ? `## Sources\n${sources.map((s) => `- [${(s.title || s.url).replace(/[[\]]/g, '')}](${s.url})${s.date ? `, ${s.date}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n\n'), rich = require('../markup').toRich(md);
+        await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([rich.html], { type: 'text/html' }), 'text/plain': new Blob([rich.text], { type: 'text/plain' }) })]);
+      } else if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
       else await ctx.clipboard.writeText(table ? tsv(table) : p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : p.show?.type === 'form' ? p.show.fields.map((f) => `${f.name}: ${f.value}`).join('\n') : plain(text || p.result || p.line));
       ctx.clip?.keep?.();
     },
@@ -464,7 +471,7 @@ module.exports = (ctx) => {
       const where = (show?.files[n] || show?.documents[doc])?.file;
       if (!where || !fs.existsSync(where)) throw new Error('That file is not there any more.');
       if (how === 'folder') return void ctx.shell.showItemInFolder(where);
-      await (ctx.files.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+      await openFile(where);
     },
     undo: async (id) => {
       const p = over(id);
@@ -473,19 +480,11 @@ module.exports = (ctx) => {
       save();
       return view();
     },
-    save: async (id) => {
-      const p = over(id), { csv, plain } = require('../web/result'), { table, text, sources = [] } = p.show || {}, dir = path.join(app.getPath('documents'), 'Bob');
-      const name = p.title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Result from Bob';
-      await fs.promises.mkdir(dir, { recursive: true });
-      for (let n = 1; ; n++) {
-        const where = path.join(dir, `${name}${n > 1 ? ` (${n})` : ''}.${table ? 'csv' : 'txt'}`);
-        try {
-          await fs.promises.writeFile(where, table ? csv(table) : `${plain(text || p.result || p.line)}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`, { flag: 'wx' }); // never over an older one
-          return where;
-        } catch (e) {
-          if (e.code !== 'EEXIST' || n > 200) throw new Error('That could not be saved.');
-        }
-      }
+    /** Into Documents\\Bob. @param as the kind of file, or the plain one that everything opens  @param show opens it in its program */
+    save: async (what) => {
+      const { id, as = '', show = false } = typeof what === 'object' && what ? what : { id: what }, p = over(id), where = await paperOf(p, String(as) || (p.show?.table ? 'csv' : 'txt'));
+      if (show) await openFile(where);
+      return where;
     },
     /** The same job once more, with what is known of how it went wrong. */
     again: async (id) => {
@@ -526,6 +525,13 @@ module.exports = (ctx) => {
       return done(said.act === 'pause' ? `Paused ${name}.` : `${name} goes on.`);
     } };
   }
+  /** The result that "save that as a Word document" is about: the one that was told last, or the one that is named. */
+  function toSave(name) {
+    const some = past.filter((p) => p.state === 'done' && (p.show?.text || p.show?.table || (p.result && p.result !== p.line)));
+    if (name) return /^(?:report|results?|research|comparison|findings|table|list|summary|answer)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 12 * 3600e3 ? some[0] : null) : meant(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
+    const last = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
+    return some[0] && some[0] === past[0] && !agent.running && some[0].line && last.includes(some[0].line.slice(0, 80)) ? some[0] : null;
+  }
   talk.use({
     order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
@@ -538,6 +544,14 @@ module.exports = (ctx) => {
       if (said.act === 'show') return mine().length || jobs.current ? { care: 'soon', run: async () => (openPage(), done('Here you go.')) } : null;
       if (said.act === 'move') return canMove() ? { care: 'soon', run: async () => done(moveBehind() ? 'Sure, it’s yours. I’ll finish that behind your windows.' : 'That one needs the mouse.') } : null;
       if (said.act === 'take') return jobs.queue.some((j) => j.polite) ? { care: 'soon', run: async () => (jobs.queue.filter((j) => j.polite).reverse().forEach((j) => jobs.hurry(j.id)), done('Thanks, I’ll take over.')) } : null;
+      if (said.act === 'save') {
+        const p = toSave(said.name);
+        return p ? { care: 'soon', run: async () => {
+          const as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
+          await openFile(where);
+          return done(`${said.as && as !== said.as ? `There is no table in that, so I made ${NAMES[as]} of it` : `Here is “${short(p.title, 40)}” as ${NAMES[as]}`}. It’s in Documents, in the folder Bob.`);
+        } } : null;
+      }
       if (said.act === 'again') {
         const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
         return p && jobs.room ? { care: 'soon', run: async () => (again(p), done(`I’ll have another go at “${p.title}”.`)) } : null;

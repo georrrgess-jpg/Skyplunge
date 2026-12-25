@@ -68,32 +68,54 @@ function filesOf(steps, there = fs.existsSync) {
 
 const documentsOf = (steps) => [...new Map(steps.filter((s) => s.op === 'office' && !s.failed && !s.undone).map((s) => [s.doc || s.title, { name: s.title, app: s.app, file: /^(?:[a-z]:\\|\\\\|\/)/i.test(s.doc || '') ? s.doc : '' }])).values()];
 
+const SOURCES = /^#+\s*(?:sources?|references|links|where (?:this|it) (?:is|comes) from)\b[^a-z]*$/i;
+/** The list of sources at the end of a report, taken out of its text and put together with those that are known. @returns { text, sources } */
+function apart(text, known = []) {
+  const lines = String(text || '').split('\n'), from = lines.findIndex((l) => SOURCES.test(l.trim())), all = new Map(known.map((s) => [s.url, { ...s }]));
+  let rest = String(text || '');
+  if (from >= 0) {
+    let to = from + 1;
+    while (to < lines.length && !/^#/.test(lines[to].trim())) to++;
+    const own = lines.slice(from + 1, to).filter((l) => l.trim()), read = own.map((l) => ({ m: /\[([^\]]*)\]\((https?:[^)\s]+)\)/.exec(l), date: /\b((?:(?:\d{1,2} )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (?:\d{1,2}, )?)?(?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)\b(?![^([]*\]\()/i.exec(l.replace(/\[[^\]]*\]\([^)]*\)/g, ''))?.[1] || '' }));
+    if (own.length && read.every((r) => r.m)) {
+      for (const { m, date } of read) all.set(m[2], { title: m[1], ...all.get(m[2]), ...(m[1] && !/^https?:/.test(m[1]) ? { title: m[1] } : {}), url: m[2], ...(date ? { date } : {}) });
+      rest = [...lines.slice(0, from), ...lines.slice(to)].join('\n').trim();
+    }
+  }
+  return { text: rest, sources: [...all.values()] };
+}
+
 /**
- * @param job { title, text, kind, line, result }  @param web what the web hand kept of it, see ../parts/web.js
+ * @param job { title, text, kind, line, result, sources }  @param web what the web hand kept of it, see ../parts/web.js
  * @param steps of the journal  @param filled { name, value } of fields
- * @returns { type: 'table' | 'files' | 'form' | 'letter' | 'words', table, best, rows, text, files, count, folders, documents, fields, sources }
+ * @returns { type: 'table' | 'report' | 'files' | 'form' | 'letter' | 'words', table, best, rows, text, files, count, folders, documents, fields, sources }
  */
 function outcome({ job, web = null, steps = [], filled = [], there }) {
-  const out = { type: 'words', text: '', table: null, best: null, rows: 0, files: [], count: 0, folders: [], documents: documentsOf(steps), fields: filled, sources: web?.sources?.slice(0, 6) || [] };
+  const out = { type: 'words', text: '', table: null, best: null, rows: 0, files: [], count: 0, folders: [], documents: documentsOf(steps), fields: filled, sources: [] };
   let text = web ? web.result : job.result && job.result !== job.line ? job.result : '', table = web?.table || null;
+  const given = apart(text, web?.sources || job.sources || []), report = (given.text.match(/^#{1,4}\s+\S/gm) || []).length > 1 && !WRITES.test(job.text);
+  text = given.text;
+  out.sources = given.sources.slice(0, 12);
   if (!table) ({ table, rest: text } = lift(text));
-  out.text = String(text || '').slice(0, 8000);
+  if (report) text = given.text; // its tables stand where they belong
+  out.text = String(text || '').slice(0, 12000);
   if (table?.rows.length) {
     out.rows = table.rows.length;
     out.table = { head: table.head, rows: table.rows.slice(0, ROWS) };
     out.best = best(out.table);
     out.type = 'table';
   }
+  if (report) out.type = 'report';
   const files = filesOf(steps, there);
   if (files.length) {
     out.count = files.filter((f) => f.how !== HOW.folder).length;
     out.folders = [...new Set(files.filter((f) => f.folder).map((f) => f.folder))].slice(0, 6);
     out.files = files.slice(0, FILES);
-    if (!table) out.type = 'files';
+    if (!table && !report) out.type = 'files';
   } else if (filled.length === 1 && !table && !out.text && /\n/.test(filled[0].value)) {
     Object.assign(out, { type: 'letter', text: filled[0].value, fields: [] }); // a page of writing is no form
-  } else if (filled.length && !table) Object.assign(out, { type: 'form', fields: filled.map((f) => ({ ...f, value: cut(String(f.value), 300) })) });
-  else if (job.kind === 'think' && !table && WRITES.test(job.text)) out.type = 'letter';
+  } else if (filled.length && !table && !report) Object.assign(out, { type: 'form', fields: filled.map((f) => ({ ...f, value: cut(String(f.value), 300) })) });
+  else if (job.kind === 'think' && !table && !report && WRITES.test(job.text)) out.type = 'letter';
   return out;
 }
 
@@ -111,9 +133,13 @@ function gist({ type, table, best: top, files, count, folders, fields, text, doc
   }
   if (type === 'files') return [...files.slice(0, count > 3 ? 2 : 3).map((f) => ({ text: cut(f.name, 40), more: cut(f.was || f.folder || f.how, 26) })), ...(count > 3 ? [{ text: `and ${files.length > 2 ? count - 2 : count} more`, more: '' }] : [])];
   if (type === 'form') return fields.slice(0, 3).map((f) => ({ text: cut(f.name, 26), more: cut(f.value, 34) }));
+  if (type === 'report') {
+    const point = (l) => cut(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+|[*_`]/g, '').replace(/\s*\(?\[([^\]]*)\]\([^)]*\)\)?/g, (_, w) => (/\.\w{2,}$|^link$/.test(w) ? '' : ` ${w}`)).trim(), 90), points = text.split('\n').filter((l) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(l));
+    if (points.length) return points.slice(0, 2).map((l) => ({ text: point(l), more: '' }));
+  }
   if (documents.length) return documents.slice(0, 2).map((d) => ({ text: cut(d.name, 44), more: '' }));
   const first = text.split('\n').map((l) => l.replace(/^[#>\s-]+|[*_`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()).filter((l, i) => l && !(!i && type === 'letter' && /^(?:dear|hi|hello|hey)\b.{0,40}[,:!]$/i.test(l)));
   return first.slice(0, 2).map((l) => ({ text: cut(l, 90), more: '' }));
 }
 
-module.exports = { outcome, gist, best, lift };
+module.exports = { outcome, gist, best, lift, apart };

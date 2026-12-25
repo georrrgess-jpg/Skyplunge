@@ -26,6 +26,7 @@ const GO_ON = new RegExp(`^${HEY}(?:resume|unpause|continue|carry on with|go on 
 const STOP = new RegExp(`^${HEY}(?:stop|cancel|drop|forget|abort|kill|scrap) ${NAMED}$`, 'i');
 const SOONER = new RegExp(`^${HEY}(?:do |start |finish )?${NAMED} (?:first|before the (?:others?|rest)|is (?:more|most) (?:important|urgent))$`, 'i');
 const RETRY = new RegExp(`^${HEY}(?:(?:re)?try|have another go at|give) (?:(?:it|that) (?:again|another (?:go|try))|${NAMED} (?:again|once more|another (?:go|try)))$`, 'i');
+const KEEP = new RegExp(`^${HEY}(?:save|open|put|turn|export|make|get|give me|show me|store|keep|download) (?:me )?(?:(that|it|this)(?: (?:report|one))?|(?:the|that|this|my|your) (.+?)) (?:as|in|into|to)(?: (?:a|an|my|the))? ?(?:(?:microsoft |ms )?(word|excel|powerpoint)(?: (?:document|doc|file|sheet|workbook|spreadsheet))?|(document|doc|spreadsheet|sheet|workbook|pdf|text file))(?: (?:file|document))?(?: for me)?$`, 'i');
 const TELL = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please|can you|could you)[, ]+)*(?:tell|ask) (?:the |that )?(.+?) (?:job|task|one|search|research)(?: to)?[, ]+(.+)$/i;
 const FOR = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please)[, ]+)*(?:for|about|on|with|in) (?:the |that )(.+?) (?:job|task|one|search|research)[, ]+(.+)$/i;
 const EVERYTHING = /^(?:everything|all(?: of (?:it|them|that))?|(?:all )?(?:the |your )?(?:jobs|tasks|work|others?)|them(?: all)?)$/i;
@@ -46,7 +47,7 @@ const AT_ONCE = /^(?:play|pause|resume|mute|unmute|skip|open (?:youtube|netflix|
 
 /**
  * @returns { act: 'split', text } several things, or { act: 'behind', text } one that should not need their screen;
- *   { act: 'move' | 'take' | 'show' }; { act: 'pause' | 'resume' | 'drop' | 'first' | 'tell', name, text }, where `name` may be '' for all; or null
+ *   { act: 'move' | 'take' | 'show' }; { act: 'save', name, as } a result as a file; { act: 'pause' | 'resume' | 'drop' | 'first' | 'tell', name, text }, where `name` may be '' for all; or null
  */
 function read(text) {
   const t = plain(text);
@@ -61,6 +62,8 @@ function read(text) {
   const about = (act, m, extra = {}) => ({ act, name: EVERYTHING.test(m[1]) ? '' : m[1], ...extra });
   const told = TELL.exec(t) || FOR.exec(t);
   if (told) return about('tell', told, { text: told[2] });
+  const keep = KEEP.exec(t), as = keep && { word: 'docx', document: 'docx', doc: 'docx', excel: 'xlsx', spreadsheet: 'xlsx', sheet: 'xlsx', workbook: 'xlsx', pdf: 'pdf', 'text file': 'txt' }[(keep[3] || keep[4]).toLowerCase()];
+  if (as) return { act: 'save', name: keep[2] || '', as };
   const retry = RETRY.exec(t);
   if (retry) return { act: 'again', name: !retry[1] || /^(?:it|that)$/i.test(retry[1]) ? '' : retry[1] };
   for (const [act, re] of [['first', SOONER], ['pause', HOLD], ['resume', GO_ON], ['drop', STOP]]) {
