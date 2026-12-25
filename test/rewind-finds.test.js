@@ -107,6 +107,19 @@ test('a day counted back keeps its part and its hour', () => {
   assert.deepEqual(asking('what was open two days ago in the evening', p).words, []);
 });
 
+test('the last days counted, and the night and the week before last', () => {
+  const at = (text) => { const p = past(text, NOW); return p && [p.from, p.to].map((d) => new Date(d)).map((d) => `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`).join(' to '); };
+  assert.equal(at('what did I read in the last 3 days'), '12/20 0:00 to 12/23 15:00');
+  assert.equal(at('what was I doing over the past two weeks'), '12/9 0:00 to 12/23 15:00');
+  assert.equal(at('that video from the night before last'), '12/21 18:00 to 12/22 4:00');
+  assert.equal(at('what was I reading the week before last'), '12/7 0:00 to 12/14 0:00');
+  assert.equal(past('that video from the night before last', NOW).rest, 'that video from');
+  assert.equal(past('what did I read in the last 3 days', NOW).label, 'in the last 3 days');
+  assert.equal(at('in the last few days'), '12/17 0:00 to 12/23 15:00', 'as before');
+  assert.equal(at('last week'), '12/14 0:00 to 12/21 0:00', 'as before');
+  assert.equal(past('the last 3 episodes', NOW), null);
+});
+
 test('three full months are searched without holding anybody up', async (t) => {
   const { s } = world(t, 0), text = 'energy guide with tables on prices, houses, travel and markets, and a long report about gardens and music by the river '.repeat(9);
   for (let d = 0; d < 90; d++) {

@@ -44,12 +44,16 @@ function past(text, now = Date.now()) {
     }
   }
   if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (?:(${NUMBER}) )?(minute|hour)s?\\b`))) return done(now - (Number(m[1]) || NUMBERS[m[1]?.toLowerCase()] || 1) * (m[2].toLowerCase() === 'hour' ? HOUR : MINUTE), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
+  // "In the last three days", "over the past two weeks": whole days back, up to now.
+  if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (${NUMBER}) (day|week)s\\b`))) return done(day(now, Math.round((Number(m[1]) || NUMBERS[m[1].toLowerCase()]) * (m[2].toLowerCase() === 'week' ? 7 : 1))), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
   // "Tuesday last week" is not the last Tuesday.
   if (back !== null) { /* the day is counted already */ } else if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
     const name = m[1] || m[2];
     back = weekday + 7 - ((DAYS.indexOf(name.toLowerCase()) + 6) % 7);
     label = `on ${big(name)} last week`;
   } else if (take(/\b(?:the )?day before yesterday\b/i)) [back, label] = [2, 'the day before yesterday'];
+  else if (take(/\b(?:the )?night before last\b/i)) return done(day(now, 2, 18), day(now, 1, 4), 'the night before last');
+  else if (take(/\b(?:the )?week before last\b/i)) return done(day(now, weekday + 14), day(now, weekday + 7), 'the week before last');
   else if (take(/\blate last night\b/i)) return done(day(now, 1, 21), day(now, 0, 4), 'late last night');
   else if (take(/\blast night\b/i)) return done(day(now, 1, 18), day(now, 0, 4), 'last night');
   else if (take(/\byesterday\b/i)) [back, label] = [1, 'yesterday'];
