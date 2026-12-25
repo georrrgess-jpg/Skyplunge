@@ -277,6 +277,7 @@ class Skill {
     const now = this.now(), got = await this.calendars.list(now, now + 31 * DAY);
     const e = got.events.find((x) => !x.allDay && x.start > now);
     if (!e) return { answer: `Nothing in the next month.${this.but(got)}` };
+    this.of(e);
     const mins = Math.round((e.start - now) / 60e3);
     return { answer: `${cap(dayName(e.start, now))} at ${this.time(e)}${mins < 90 ? `, in ${mins} minute${mins === 1 ? '' : 's'}` : ''}.${this.but(got)}`, known: known(`Bob told them their next event, ${e.n} “${cut(e.title, 60)}”`) };
   }

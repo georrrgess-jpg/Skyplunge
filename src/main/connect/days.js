@@ -34,6 +34,8 @@ function span(text, now = Date.now()) {
   if (t === 'yesterday') return make(dayOf(now, -1));
   if (/^tomorrow(?: morning| afternoon| evening| night)?$/.test(t)) return make(dayOf(now, 1));
   if (t === 'day after tomorrow') return make(dayOf(now, 2));
+  const { HOLIDAYS } = require('../tasks/when'), feast = Object.hasOwn(HOLIDAYS, t) && HOLIDAYS[t];
+  if (feast) return make(new Date(today.getFullYear() + (new Date(today.getFullYear(), ...feast) < today), ...feast));
   if (t === 'this week' || t === 'week' || t === 'rest of the week') return { ...make(today, 7 - ((today.getDay() + 6) % 7), 'this week') }; // what is over is of no interest
   if (t === 'next week') return make(week(1), 7, 'next week');
   if (t === 'this month' || t === 'month' || t === 'rest of the month') return make(today, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1, 'this month');

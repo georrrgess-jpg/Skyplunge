@@ -62,6 +62,11 @@ const HABITS = [[/\blunch\b/, [690, 840], 60], [/\bbreakfast\b/, [450, 600], 45]
  */
 function meant(on, t) {
   let m;
+  // "Where is it?", "how long is that?" straight after one of them was told.
+  if (on.recentEvent()) {
+    m = /^(?:and |so )?(?:(where)|(how long)|(who)|(when|what time)) ?(?:is|'s|does|will|else is)? (?:it|that|there|coming|going|invited)(?: (?:take|last|be|start|end|over|finish|again|exactly|on))*$/.exec(t);
+    if (m) return () => on.one('it', m[1] ? 'where' : m[2] ? 'long' : m[3] ? 'who' : / (?:end|over|finish)/.test(t) ? 'ends' : 'when');
+  }
   const day = (s, usual) => (s ? span(s.replace(/^(?:on|in|for) /, ''), on.now()) : usual ? span(usual, on.now()) : null);
   // --- two at once
   m = new RegExp(`^(?:am i|are we) (?:double|over)[- ]?booked${WHEN}$`).exec(t)
@@ -176,15 +181,16 @@ function wanted(said, now) {
 }
 
 // ---------------------------------------------------------------- changing it ---
+const MEETS = /\b(?:meeting|appointment|call|sync|one on one|1:1|catch-?up|review|interview|demo|kick-?off)\b/;
 const HARMLESS = /\b(?:reminders?|tasks?|timers?|alarms?|to-?dos?|files?|folders?|windows?|tabs?|widgets?|notes?|lists?|mails?|e-?mails?|photos?|pictures?|subscriptions?|orders?|downloads?)\b/;
 
 function change(on, t) {
   if (HARMLESS.test(t)) return null;
   let m = /^(?:undo(?: that| it)?|put (?:it|that) back|change it back)$/.test(t) && on.undo && on.now() - on.undo.at < 2 * MINUTE;
   if (m) return () => on.takeBack();
-  m = /^(?:invite|book|take|use|put it (?:in|on)|let's do|do) (?:the )?(first|second|third)(?: one)?$/.exec(t);
+  m = /^(?:(?:yes|ok|okay),? )?(?:(?:book|take|use|put it (?:in|on)|let's (?:do|take)|let's go with|go with|do|i'll take|make it) )?(?:the )?(first|second|third)(?: one)?$/.exec(t);
   if (m && on.offer && on.now() - on.offer.at < 3 * MINUTE) return () => on.bookOffer({ first: 0, second: 1, third: 2 }[m[1]]);
-  m = /^(?:move|push|shift|reschedule|postpone|delay|bring) (?:back |forward |out )?(?:my |the |our )(.+)$/.exec(t);
+  m = /^(?:move|push|shift|reschedule|postpone|delay|bring) (?:back |forward |out )?(?:my |the |our )(.+)$/.exec(t) || (on.recentEvent() && /^(?:and |ok,? |then )?(?:move|push|shift|reschedule|postpone|delay|bring) ((?:it|that) .+)$/.exec(t));
   if (m) {
     const by = /^(.+?)(?: (back|forward|out|later|earlier|up))?(?: by)? ((?:an?|half|\w+)(?: and a half)?(?: an)? (?:minutes?|mins?|hours?|hour and a half|days?|weeks?))(?: (back|later|earlier|forward))?$/.exec(m[1]);
     const lasts = by && spanIn(by[3]);
@@ -200,8 +206,8 @@ function change(on, t) {
   m = /^(?:cancel|delete|remove|call off|drop|skip) (?:my |the |our )(.+)$/.exec(t) || /^(?:cancel|call off) ((?:lunch|dinner|breakfast|brunch|coffee|drinks|the call|call|gym|yoga)(?: (?:with|on|at|tomorrow|today|tonight)\b.*)?)$/.exec(t);
   m = m || /^i (?:can't|cannot|can not|won't|won't be able to) (?:make|attend|go to|make it to|come to) (?:my |the |our )(.+)$/.exec(t);
   if (m && (KIND.test(m[1]) || /^\d{1,2}(?::\d\d)?(?: ?[ap]m| o'?clock)(?: (?:today|tomorrow))?$/.test(m[1]))) return () => on.cancel(m[1].replace(/ (?:from|on|in) my (?:calendar|schedule)$/, ''));
-  m = /^(?:make|cut|shorten|trim|extend|lengthen|stretch) (?:my |the |our )(.+?)(?: by| to| last| only| just)* ((?:an?|half an?|\d+|one|two|three|four|five|ten|fifteen|twenty|thirty|forty(?:[- ]five)?|fifty|sixty|ninety)(?: and a half)? ?(?:minutes?|mins?|hours?(?: and a half)?))(?: (shorter|longer|long|less|more))?$/.exec(t);
-  const size = m && KIND.test(m[1]) && spanIn(m[2]), how = size && (/^(?:cut|shorten|trim)/.test(t) || /shorter|less/.test(m[3] || '') ? -1 : /^(?:extend|lengthen|stretch)/.test(t) || /longer|more/.test(m[3] || '') ? 1 : 0);
+  m = /^(?:make|cut|shorten|trim|extend|lengthen|stretch) (?:my |the |our )(.+?)(?: longer(?= by)| shorter(?= by)| by| to| last| only| just)* ((?:an?|half an?|\d+|one|two|three|four|five|ten|fifteen|twenty|thirty|forty(?:[- ]five)?|fifty|sixty|ninety)(?: and a half)? ?(?:minutes?|mins?|hours?(?: and a half)?))(?: (shorter|longer|long|less|more))?$/.exec(t);
+  const size = m && KIND.test(m[1]) && spanIn(m[2]), how = size && (/^(?:cut|shorten|trim)/.test(t) || /\bshorter|less$/.test(t) ? -1 : /^(?:extend|lengthen|stretch)/.test(t) || /\blonger|more$/.test(t) ? 1 : 0);
   if (size?.ms) return () => on.resize(m[1], / to /.test(t.slice(m[1].length, -m[2].length)) || !how ? { to: size.ms } : { by: how * size.ms });
   // --- a new one
   m = new RegExp(`^(?:book|reserve|schedule|set aside|block(?: off| out)?|plan) (${A_TIME}|\\w+ hours) (?:for|to) (.+)$`).exec(t);
@@ -209,7 +215,7 @@ function change(on, t) {
   m = /^(?:schedule|book|add|put|set up|plan|arrange) (.+?) (?:for |in |into |on |at )?(?:the |my )?(?:first|next|earliest) (?:free|available|open) (?:slot|time|gap|hour|moment|spot)(?: (.+))?$/.exec(t) || /^(?:schedule|book|add|put|set up|plan|arrange) (.+?) (?:when|whenever|as soon as) i(?:'m| am) (?:next )?free(?: (.+))?$/.exec(t);
   if (m) return ((w) => w && (() => on.firstFree(w)))(wanted(`time for ${m[1]}${m[2] ? ` ${m[2]}` : ''}`, on.now()));
   m = /^(?:add|put|schedule|enter|write|note) (.+?) (?:in|on|to|into) (?:my |the )?(?:calendar|schedule|diary|agenda)(?: (.+))?$/.exec(t) || /^(?:schedule|add|create|make|set up|plan|book) (?:an? |my |the )?(?:new )?((?:(?!(?:that|says?|saying|sentence|line|paragraph|slide|text|words?|rows?|columns?|with|about|to|for|on|in) )[\w']+ ){0,4}(?:meeting|appointment|event|call|calendar event|calendar entry)\b.*)$/.exec(t);
-  if (m) return enter(on, `${m[1]}${m[2] ? ` ${m[2]}` : ''}`, /\b(?:calendar|schedule|diary|agenda)\b/.test(t));
+  if (m) return enter(on, `${m[1]}${m[2] ? ` ${m[2]}` : ''}`, /\b(?:calendar|diary|agenda)\b|\b(?:my|the) schedule\b/.test(t));
   // "Put a haircut on Saturday at 11": nothing else has a day and an hour.
   m = /^(?:put|add|enter|pencil in|stick) ((?:an? |my |the )?[\w' ]+? (?:on|for|at|tomorrow|today|next|this) .+)$/.exec(t);
   // "Book lunch for next Tuesday at noon": to book a table or a flight is another thing.
@@ -246,7 +252,12 @@ function enter(on, said, sure, block = false) {
   const about = got.rest.replace(/^(?:for|called|named|about) /, '').replace(/ (?:for|called|named)$/, '').trim();
   if (!about && !block) return null;
   if (new RegExp(`\\b(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?|the \\d{1,2}(?:st|nd|rd|th))$`).test(about) && got.spec.wd === undefined && !got.spec.date) return null; // a day that was not understood would end up in the title
-  if (/\b(?:invite|every|and then|zoom|teams)\b/.test(about) || (!sure && !got.spec.clock)) return null;
+  if (/\b(?:invite|every|and then|zoom|teams)\b/.test(about)) return null;
+  if (!sure && !got.spec.clock) {
+    // "Schedule a meeting with Olga next week": nobody meets all day long. He names the hours that are free.
+    const w = !where && !got.spec.rel && !got.spec.part && MEETS.test(about) && wanted(`time for ${said.replace(/^(?:an? |my |the )/, '')}`, on.now());
+    return w && w.named ? () => on.suggest({ ...w, what: about, asked: false }) : null;
+  }
   return () => on.enter({ about: about || 'Blocked time', spec: got.spec, lasts: hours ? hours.to - hours.from : long?.ms ? long.ms / MINUTE : lasts ? Math.round((spanIn(lasts[1])?.ms || 3600e3) / MINUTE) : /\bcall\b/.test(about) ? 30 : 60, part: part?.[1], block, exact: hours, place: where && cap(where.replace(/(^| )(?!(?:the|of|and|on|in|at) )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase())) });
 }
 
@@ -449,7 +460,10 @@ const answers = {
   async which(said, { back = 0 } = {}) {
     const now = this.now(), day = /^(.+?) (?:on |this )?((?:today|tonight|tomorrow|next \w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: (?:morning|afternoon|evening))?)$/.exec(said), d = day && span(day[2], now);
     const got = await this.look(d ? Math.max(d.from, now - back) : now - back, d ? d.to : now + 62 * DAY);
-    if (said === 'that' || said === 'it') return { e: this.recentEvent(), got, all: [] };
+    if (said === 'that' || said === 'it') {
+      const last = this.recentEvent(), same = last && got.events.filter((x) => x.uid === last.uid && x.title === last.title);
+      return { e: same?.length ? same.reduce((a, b) => (Math.abs(b.start - last.start) < Math.abs(a.start - last.start) ? b : a)) : last, got, all: [] };
+    }
     const name = d ? day[1] : said, edge = new RegExp(`^(first|last|next) ${MEET}$`).exec(name);
     if (edge) {
       const list = timed(got.events).filter((x) => x.start > now), one = edge[1] === 'last' && d ? list.at(-1) : list[0];
@@ -560,6 +574,7 @@ const answers = {
     const where = `${onDay(start, now)} at ${clock(start)}`, others = e.others?.length ? and(e.others.slice(0, 3).map(person)) + (e.others.length > 3 ? ` and ${count(e.others.length - 3)} more` : '') : '';
     const go = async () => {
       await this.calendars.change(e, time);
+      this.of({ ...e, ...time });
       this.undo = { at: this.now(), text: `${title(e.title)} is back ${onDay(e.start, now)} at ${clock(e.start)}.`, run: () => this.calendars.change(e, { allDay: false, start: e.start, end: e.end }) };
       return { answer: `${title(e.title)} is now ${where}.${e.recurring ? ' Only this one time.' : ''}${others ? ' They have been told.' : ' Say “undo” to put it back.'}`, known: this.known(`Bob moved event ${e.n} “${title(e.title)}” to ${where}`) };
     };

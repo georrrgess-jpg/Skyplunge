@@ -258,3 +258,28 @@ test('who wrote: the people by name, and the rest in a word', async (t) => {
   t.mock.timers.reset();
   assert.equal(await world(t, { mails: [] }).say('who emailed me today'), 'Nobody today.');
 });
+
+test('a meeting without an hour is no whole day: he names free hours, and the one that is said is booked', async (t) => {
+  const w = world(t);
+  assert.match(await w.say('schedule a meeting with Olga next week'), /^Monday at 9 AM, Tuesday, December 29 at 9 AM or Wednesday, December 30 at 9 AM, for an hour\. .*Say “book the first” and it’s in\.$/);
+  assert.equal(w.done.length, 0);
+  assert.match(await w.say('the second one'), /^Meeting with Olga is on your calendar for Tuesday, December 29, 9 AM to 10 AM/);
+  assert.equal(await w.say('the second one'), null, 'once');
+  assert.match(await w.say('put a trip with Olga on my calendar for Friday'), /Friday, all day/, 'what is meant for the calendar as a day stays one');
+});
+
+test('“where is it”, “move it to 5” and “how long is it” are about the event just told', async (t) => {
+  const w = world(t);
+  assert.equal(await w.say('where is it'), null);
+  assert.equal(await w.say('move it to 5'), null);
+  await w.say("when's the dentist");
+  assert.equal(await w.say('and where is it'), 'Dentist is at 12 King Street, today at 3 PM.');
+  assert.match(await w.say('move it to 5'), /^Dentist is now today at 5 PM/);
+  assert.match(await w.say('move it to 6'), /^Dentist is now today at 6 PM/, 'the one that was moved, where it is now');
+  assert.equal(await w.say('how long is it'), '45 minutes, 6 PM to 6:45 PM: Dentist.');
+  assert.match(await w.say('undo'), /^Dentist is back today at 5 PM/);
+  await w.say('when is my next meeting');
+  assert.match(await w.say("what's after that"), /^Budget review at 10 AM/);
+  assert.match(await w.say('make the dentist shorter by 15 minutes'), /30 minutes\./);
+  assert.match(await w.say('am I free on Christmas'), /^Friday you’re free all the time/);
+});

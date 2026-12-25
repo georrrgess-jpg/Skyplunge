@@ -788,4 +788,4 @@ function whenText(when, { now = Date.now(), h12 = true, long = false } = {}) {
 /** Whether something that repeats has come to its end. */
 const isOver = (when, now) => !!when?.until && nextAfter(when, now) === null;
 
-module.exports = { isOver, pull, settle, readWhen, readSpan, spanIn, spanText, nextAfter, repeats, valid, shift, whenText, inline, clockText, dayKey, list, cap, toNumber, NUMBER, COUNT, MINUTE, HOUR, DAY };
+module.exports = { HOLIDAYS, isOver, pull, settle, readWhen, readSpan, spanIn, spanText, nextAfter, repeats, valid, shift, whenText, inline, clockText, dayKey, list, cap, toNumber, NUMBER, COUNT, MINUTE, HOUR, DAY };
