@@ -61,6 +61,7 @@ test('a part has a shape, whatever comes', () => {
   const p = shaped({ title: '# Cells \u{1F600}', say: 'One thing — and another.\n\nMore of it.', figure: { kind: 'hologram', lines: ['a'] }, formulas: 'x', terms: [{ w: 'Cell' }, 'no', { w: 'Wall', m: 'Holds it.' }], mistakes: {}, hook: 9, check: [{ q: 'Why?' }], short: 'one line of it' }, { draws });
   assert.deepEqual([p.title, p.say.length, p.say[0].t, p.figure, p.formulas, p.terms.length, p.hook, p.check], ['Cells', 2, 'One thing, and another.', null, [], 1, null, []]);
   assert.equal(shaped({ ...copy(GUIDE.parts[1]), figure: { kind: 'table', title: '', lines: [] } }, { draws }).figure, null);
+  assert.deepEqual(shaped({ title: 'x', say: 'Some words.', short: ['1. Light first', { t: '2) Then sugar' }, '40 degrees'] }).short.map((x) => x.t), ['Light first', 'Then sugar', '40 degrees']);
   assert.ok(!clean('Hello <b>you</b> — there', 100).includes('—'));
 });
 
@@ -221,6 +222,9 @@ test('the cheat sheet has everything that matters, marks what was added, and is 
   const html = await paper.html(paper.dress(g, look, true), 'sheet');
   assert.ok(['Photosynthesis', 'Calvin cycle', 'Limiting factor', '<svg', '<math', 'font-face', "default-src 'none'"].every((x) => html.includes(x)));
   assert.ok(html.includes('Biology &lt;4&gt;.docx') && !/<script/i.test(html));
+  const added = { ...copy(g), parts: g.parts.map((p) => ({ ...copy(p), short: p.short.map((x, i) => ({ t: x.t, ...(!i && { own: true }) })) })) }, plain = { ...copy(g), parts: g.parts.map((p) => ({ ...copy(p), short: [{ t: 'Light' }], terms: [], mistakes: [] })) };
+  assert.match(await paper.html(paper.dress(added, look, true), 'sheet'), /† not in your notes/);
+  assert.doesNotMatch(await paper.html(paper.dress(plain, look, true), 'sheet'), /† not in/, 'what is not on the sheet is not explained on it');
   assert.equal(paper.svg('<svg><script>1</script></svg>'), null);
   assert.equal(paper.layout({ a4: false, title: 'x' }, 'sheet').pageSize, 'Letter');
   const guide = await paper.html(paper.dress(g, look, false), 'guide');

@@ -95,6 +95,8 @@ function drawing(v) {
 const bare = (s, re) => { const t = s.replace(re, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
 const THINK = /^(?:many |some |most )?(?:people|students)? ?(?:often |commonly |usually )?(?:think|believe|say|assume)(?: that)?[:,]?\s+/i;
 
+const brief = (s) => clean(s, 150).replace(/^\d{1,2}[.)]\s+(?=\S)/, ''); // it gets a dot in front, and needs no number as well
+
 /** A part as it can be shown, whoever wrote it, or null. */
 function shaped(p, { draws = () => true } = {}) {
   const title = clean(p?.title, 90).replace(/^(?:part )?\d{1,2}[.:)]\s*/i, '').replace(/[.:]$/, ''), say = paragraphs(p?.say ?? p?.text);
@@ -114,7 +116,7 @@ function shaped(p, { draws = () => true } = {}) {
     mistakes: list(p.mistakes, 3).map((x) => ({ think: bare(clean(x?.think, 220), THINK), but: bare(clean(x?.but, 320), /^(?:but|in fact|actually)[:,]?\s+/i), ...own(x) })).filter((x) => x.think && x.but),
     hook: hook(p.hook),
     check: questions(p.check),
-    short: list(p.short, 6).map((x) => (typeof x === 'string' ? { t: clean(x, 150) } : { t: clean(x?.t, 150), ...own(x) })).filter((x) => x.t),
+    short: list(p.short, 6).map((x) => (typeof x === 'string' ? { t: brief(x) } : { t: brief(x?.t), ...own(x) })).filter((x) => x.t),
   };
 }
 

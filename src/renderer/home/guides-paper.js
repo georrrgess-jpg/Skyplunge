@@ -43,7 +43,7 @@ export function sheetPaper(g, set) {
   const page = el('article', `gp gp-sheet ${g.a4 ? 'gp-a4' : 'gp-letter'}`,
     el('header', '', el('div', '', el('h1', '', ...words(g.title)), g.idea && el('p', '', ...words(g.idea))), g.art && el('span', 'gp-art', set.svg(g.art))),
     el('div', 'gp-room', el('div', 'gp-cols', ...g.parts.map(part))),
-    el('footer', '', el('span', '', g.from), g.own && el('span', '', '† not in your notes'), el('span', '', `${last} ${last === 1 ? 'part' : 'parts'}`)));
+    el('footer', '', el('span', '', g.from), g.parts.some((p) => [...p.short, ...p.terms, ...p.mistakes.slice(0, 1)].some((x) => x.own)) && el('span', '', '† not in your notes'), el('span', '', `${last} ${last === 1 ? 'part' : 'parts'}`)));
   page.setAttribute('data-hue', g.hue || 'amber');
   return page;
 }
