@@ -88,7 +88,9 @@ function wish(text, v = {}) {
   if (BOTH.test(t)) return { patch: { captions: 'both' }, says: 'Captions are on, for you and for me.' };
   if (HERS.test(t)) return { patch: { captions: 'his' }, says: 'Captions are on, for what I say.' };
   if ((m = PLACES.exec(t))) return { patch: { captionPlace: m[1].toLowerCase(), ...(v.captions === 'off' && { captions: 'his' }) }, says: `The captions are at the ${m[1].toLowerCase()} now.` };
-  if ((m = CAPTION_SIZE.exec(t))) return { patch: { captionSize: clamp((v.captionSize || 26) + (/small/i.test(m[1] || m[2]) ? -6 : 6), 18, 48), ...(v.captions === 'off' && { captions: 'his' }) }, says: `The captions are ${(m[1] || m[2]).toLowerCase()} now.` };
+  // "Increase caption size" is the same wish in the words of the settings.
+  const sizes = t.replace(/^(?:(increase|enlarge)|decrease|reduce|shrink) (?:the )?(?:size of (?:the )?captions?|captions?(?: text)? size)$/i, (all, up) => `${up ? 'bigger' : 'smaller'} captions`);
+  if ((m = CAPTION_SIZE.exec(sizes))) return { patch: { captionSize: clamp((v.captionSize || 26) + (/small/i.test(m[1] || m[2]) ? -6 : 6), 18, 48), ...(v.captions === 'off' && { captions: 'his' }) }, says: `The captions are ${(m[1] || m[2]).toLowerCase()} now.` };
   if ((m = LOOKS.exec(t))) return { patch: { captionLook: { yellow: 'yellow', 'white on black': 'dark', dark: 'dark', light: 'light', 'black on white': 'light' }[(m[1] || m[2]).toLowerCase()], ...(v.captions === 'off' && { captions: 'his' }) }, says: 'Done. This is how captions look now.' };
   if ((on = T.captions(t)) !== null) return on ? { patch: { captions: v.captions === 'both' ? 'both' : 'his' }, says: 'Captions are on. Say “captions for both” to see your own words too.' } : { patch: { captions: 'off' }, says: 'Captions are off.' };
   if ((on = T.flash(t)) !== null) return { patch: { flash: on }, says: on ? 'The edge of the screen lights up now when a timer rings, when I ask, and when something goes wrong.' : 'No more light for sounds.' };

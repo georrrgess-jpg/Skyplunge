@@ -22,6 +22,7 @@ test('every choice can be said, on and off', () => {
     ['keep your messages until I close them', { stay: 0 }], ['I can’t see the screen', { describe: true, readAll: true }],
   ];
   for (const [text, patch] of SAID) assert.deepStrictEqual(on(text)?.patch, patch, text);
+  for (const [text, size] of [['increase caption size', 32], ['reduce the caption size', 20], ['bigger captions', 32]]) assert.strictEqual(on(text, { captionSize: 26 })?.patch.captionSize, size, text);
 });
 
 test('what is meant for another program, or for something else, goes on to whoever does it', () => {
