@@ -4,10 +4,12 @@ const { everyone, sleep } = require('./all-parts');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { event, scoreboard, service, HOUR } = require('./live/board');
-const { Money, moneyQuestion } = require('../src/main/live/money');
+const { Money, moneyQuestion, heard } = require('../src/main/live/money');
 const { News, newsQuestion, titles } = require('../src/main/live/news');
-const { Sun, sunQuestion } = require('../src/main/live/sun');
+const { Sun, sunQuestion, dusk } = require('../src/main/live/sun');
 const { Weather } = require('../src/main/weather');
+const path = require('node:path');
+const { understood, asked } = require('./live-bench');
 
 const { error } = console;
 console.error = (...a) => (/Scores|Exchange|News|Sunrise/.test(a[0]) ? undefined : error(...a)); // services fail here on purpose
@@ -60,6 +62,90 @@ test('sunrise and sunset, by the clock of that place', async () => {
   assert.equal(await say('What time is sunrise?'), 'The sun rises at 7:48 AM tomorrow in Toronto.'); // it is past that already
   assert.equal(await say('When is sunset tomorrow?'), 'The sun sets at 4:45 PM tomorrow in Toronto.');
   for (const t of ['why does the sun set', 'when is sunset in the photo', 'when was the sun formed']) assert.equal(sunQuestion(t), null, t);
+});
+
+test('every way of asking goes to the one who can answer it', () => {
+  const { rows, wrong } = understood(path.join(__dirname, '..'));
+  assert.deepEqual(rows.filter((r) => r.got !== r.who).map((r) => `${r.text} > ${r.got}`), []); // 48 of 78 before
+  assert.equal(wrong, 0);
+  for (const [text, who, sum] of asked) {
+    const q = moneyQuestion(text);
+    assert.deepEqual(q && [q.n, q.from, q.to], who === 'money' ? sum : null, text);
+  }
+});
+
+test('"pesos", "kroner" and "my currency" depend on where they live', () => {
+  const sum = (text, country) => Object.values(moneyQuestion(text, country) || {}).slice(0, 3);
+  assert.deepEqual(sum('300 pesos in dollars', 'PH'), [300, 'PHP', 'USD']);
+  assert.deepEqual(sum('How much is 50 dollars?', 'DE'), [50, 'USD', 'EUR']);
+  assert.deepEqual(sum('How much is 50 euros in my currency?', 'GB'), [50, 'EUR', 'GBP']);
+  assert.deepEqual(sum('How much is 200 kroner in dollars?', 'NO'), [200, 'NOK', 'USD']);
+  assert.equal(moneyQuestion('How much is 200 kroner in dollars?', 'US'), null); // Danish or Norwegian?
+  assert.equal(moneyQuestion('How much is 50 dollars?', 'US'), null);
+  assert.equal(moneyQuestion('How much is 50 pounds?', 'US'), null); // of what?
+  assert.equal(heard('How much is 50 euros', 'US'), 'EUR');
+  assert.equal(heard('I paid the euro bill', 'US'), null);
+});
+
+test('the rates of the day are fetched once, and old ones say of which day they are', async () => {
+  let now = Date.UTC(2026, 11, 22, 18), bank = json(FRANKFURTER), urls = [];
+  const m = new Money({ now: () => now, hedge: 20, fetch: async (u) => (urls.push(new URL(u).host), bank instanceof Error ? Promise.reject(bank) : /frank/.test(u) ? bank : json({ ...ER, time_last_update_unix: 1 })) });
+  const say = async (t) => (await m.match(t, { spoken: true }).run())?.answer;
+  m.match('How much is 50 euros'); // still being said
+  assert.equal(await say('How much is 50 euros in dollars?'), '50 euros are about 58.30 US dollars.');
+  now += 15 * HOUR; // the next morning: there are no newer ones before the afternoon
+  assert.equal(await say('Euro to dollar'), '1 euro is about 1.166 US dollars.');
+  assert.deepEqual(urls, ['api.frankfurter.dev']);
+  now += 7 * HOUR; // now there should be, but nobody answers
+  bank = new Error('offline');
+  assert.equal(await say('50 euros in dollars'), '50 euros are about 58.30 US dollars.');
+  now += 48 * HOUR;
+  assert.equal(await say('50 euros in dollars'), '50 euros are about 58.30 US dollars, by Tuesday’s rate.');
+  now += 9 * 24 * HOUR;
+  assert.equal((await m.match('50 euros in dollars', { spoken: true }).run()), null); // too old to be said
+});
+
+test('when the bank is slow, the other place is asked', async () => {
+  const m = new Money({ now: () => NOW, hedge: 20, fetch: async (u) => (/frank/.test(u) && (await sleep(1500)), json(/frank/.test(u) ? FRANKFURTER : ER)) });
+  const from = Date.now();
+  assert.match((await m.match('50 euros in dollars', { spoken: true }).run()).answer, /58\.50/);
+  assert.ok(Date.now() - from < 1000);
+});
+
+test('headlines of before, with their time, when the BBC cannot be reached', async () => {
+  let now = NOW, page = json(`<rss><channel>${['Storm closes schools in the north', 'Why is bread dearer?', 'A third thing has happened'].map((t) => `<item><title>${t}</title></item>`).join('')}</channel></rss>`), n = 0;
+  const news = new News({ now: () => now, fetch: async () => (n++, page) }), then = new Date(NOW).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+  news.match('Give me the latest news'); // before "please"
+  const r = await news.match('What are today’s top stories?', { spoken: true }).run();
+  assert.equal(n, 1);
+  assert.equal(r.card.source, `BBC, ${then}`);
+  assert.match(r.answer, /^From the BBC: Storm/);
+  now += 40 * 60e3;
+  page = { ok: false, status: 503 };
+  assert.match((await news.match('What’s in the news?', { spoken: true }).run()).answer, new RegExp(`^From the BBC, as of ${then}: Storm`));
+  now += 7 * HOUR;
+  assert.equal(await news.match('What’s in the news?', { spoken: true }).run(), null);
+});
+
+test('how long until sunset, when it gets dark, and one request for the whole day', async () => {
+  const day = { sunrise: ['2026-12-22T07:48', '2026-12-23T07:48'], sunset: ['2026-12-22T16:44', '2026-12-23T16:45'] };
+  let now = NOW, n = 0;
+  const weather = new Weather({ home: () => ({ town: 'Toronto' }), fahrenheit: () => false, fetch: async (u) => (/forecast/.test(u) && n++, json(/geocoding/.test(u) ? { results: [{ name: 'Toronto', latitude: 43.7, longitude: -79.4 }] } : { utc_offset_seconds: -18000, daily: day })) });
+  const sun = new Sun({ weather: () => weather, now: () => now }), say = async (t) => (await sun.match(t, { spoken: true }).run()).answer;
+  sun.match('When does the sun'); // still being said
+  assert.equal(await say('How long until sunset?'), 'The sun sets at 4:44 PM today in Toronto, 3 hours and 44 minutes from now.');
+  assert.equal(await say('When does it get dark?'), 'It gets dark at about 5:17 PM today in Toronto. The sun sets at 4:44 PM.');
+  assert.equal(await say('Is the sun still up?'), 'The sun is up until 4:44 PM in Toronto.');
+  assert.equal(await say('How long is the day today?'), 'The day is 8 hours and 56 minutes long today in Toronto.');
+  assert.equal(await say('Sunset tomorrow'), 'The sun sets at 4:45 PM tomorrow in Toronto.');
+  now += 5 * HOUR;
+  assert.equal(await say('Has the sun set yet?'), 'The sun set at 4:44 PM in Toronto.');
+  assert.equal(await say('When does it get dark?'), 'It has been dark since about 5:17 PM in Toronto.');
+  assert.equal(n, 1);
+  now += 8 * HOUR; // another day there
+  await say('When is sunset?');
+  assert.equal(n, 2);
+  assert.deepEqual([dusk(51.5, 355), dusk(0, 80), dusk(69.6, 355)], [40, 21, null]); // London, the equator, and Tromsø in the dark season
 });
 
 /** Bob with all his parts and a scoreboard on which one game goes on. */
