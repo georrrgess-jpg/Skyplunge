@@ -78,7 +78,7 @@
 .row { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 13px 0; }
 .row + .row, .row + div > .row:first-child, div + div > .row:first-child, .row + div:empty + .row, .row + .labelled, .labelled + .row, .row + .steps-in { border-top: 1px solid var(--line); }
 .row.in { margin-left: 54px; }
-div.card + .card > .row:first-child { border-top: 0; }
+:is(div.card, div:empty) + .card > .row:first-child { border-top: 0; }
 .row > .mark { align-self: flex-start; }
 .row .grow { flex: 1; min-width: 0; }
 .row .title { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.006em; line-height: 20px; overflow-wrap: anywhere; }
@@ -86,6 +86,7 @@ div.card + .card > .row:first-child { border-top: 0; }
 .row .sub { font-size: var(--t-2); line-height: 19px; color: var(--dust); margin-top: 2px; overflow-wrap: anywhere; text-wrap: pretty; max-width: 70ch; }
 .row .acts { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; max-width: 60%; }
 .row .acts:empty { display: none; }
+.row > .acts:only-child, .row > .grow:empty + .acts { flex: 1; max-width: none; }
 .row .acts.low { align-self: flex-end; min-height: 40px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 18px; }
 .choices + .row, .choices + div:empty + .row { border-top: 1px solid var(--line); }
@@ -156,6 +157,9 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px
 /* Asked a second time, in the place of the button */
 .sure { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .sure small { max-width: 40ch; font-size: var(--t-2); line-height: 18px; color: var(--dust); }
+/* What is done of something: gold on both grounds, never the brown that amber has to be as writing. */
+:root { --full: var(--tint); }
+:root[data-look='light']:not([data-contrast='high']) { --full: color-mix(in srgb, var(--bob) 76%, black); }
 .fill { height: 6px; border-radius: 3px; background: var(--fill-3); overflow: hidden; }
 .fill i { display: block; height: 100%; border-radius: 3px; background: var(--flow); transform-origin: 0 50%; transition: scale 0.3s var(--glide); }
 
@@ -201,8 +205,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px
 /* The steps of something, close together */
 .steps-in { counter-reset: step; list-style: none; margin: 0; padding: 14px 0 16px; }
 .steps-in li { counter-increment: step; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 34px; padding: 6px 0 6px 38px; font-size: var(--t-3); line-height: 20px; overflow-wrap: anywhere; }
-.steps-in li::before { content: counter(step); position: absolute; z-index: 1; left: 0; top: 5px; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, var(--area) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--area) 14%, transparent); color: var(--area); text-align: center; font-size: var(--t-1); font-weight: var(--w-2); line-height: 24px; font-variant-numeric: tabular-nums; }
-.steps-in li + li::after { content: ''; position: absolute; left: 11.5px; bottom: calc(100% - 4px); width: 1px; height: 7px; background: color-mix(in srgb, var(--area) 38%, transparent); }
+.steps-in li::before { content: counter(step); position: absolute; z-index: 1; left: 0; top: 5px; width: 24px; height: 24px; border-radius: 50%; background: var(--fill-2); color: var(--cream); text-align: center; font-size: var(--t-1); font-weight: var(--w-2); line-height: 24px; font-variant-numeric: tabular-nums; }
+.steps-in li + li::after { content: ''; position: absolute; left: 11.5px; bottom: calc(100% - 4px); width: 1px; height: 7px; background: var(--line-2); }
 
 /* A few numbers in a row, from one line up. Today stands in his colour, the days before in none. */
 .cols { display: flex; }
@@ -215,6 +219,9 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px
 .track b { position: absolute; left: 50%; top: 0; translate: -50% 0; font-size: var(--t-1); font-weight: var(--w-2); line-height: 16px; color: var(--cream); white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
 .col.top .track b, .col:hover .track b { opacity: 1; }
 .cols:hover .col.top:not(:hover) .track b { opacity: 0; }
+.col > span { display: flex; justify-content: center; white-space: nowrap; }
+.cols.many .col:first-child .track b { left: 0; translate: 0; }
+.cols.many .col:last-child .track b { left: auto; right: 0; translate: 0; }
 
 /* What is going on: a lamp, and the way he has come */
 .lamp { flex: none; position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--dust); }
@@ -337,8 +344,7 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
   .row:has(> time) > .grow { flex-basis: 100%; margin-top: -4px; }
   .row:has(> time) > time { padding-top: 0; width: auto; }
   .ahead { margin-left: 54px; }
-  .week { flex-direction: column; align-items: stretch; gap: 12px; }
-  .week .cols { flex: none; }
+  .week .cols { flex: 1; }
   .group > h2 .input { width: 200px; }
   .page-head { grid-template-columns: auto minmax(0, 1fr); }
   .page-head > .acts { grid-area: 3 / 1 / auto / span 2; justify-content: flex-start; margin-top: var(--gap-2); }
@@ -436,3 +442,16 @@ img.su-prog { background: none; object-fit: contain; border-radius: 0; }
 
 /* A lesson being changed: what is asked for above what to do. */
 .lesson-edit .grow { display: grid; gap: 8px; }
+
+/* Windows' own high contrast: every card has an edge, and what is on or done is still told apart. */
+@media (forced-colors: active) {
+  :is(.cw-stage, .cw-screen, .cw-card, .cw-ask, .cw-question, .rs-card, .rs-pick, .rs-form, .ru, .ru-test, .ru-edit, .st-today, .st-card, .st-last, .rw-hours, .tut, .tut-step, .ahead, .setup, .keycap) { border: 1px solid CanvasText; }
+  :is(.st-days i, .fill, .fill i) { forced-color-adjust: none; }
+  .st-days i { background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .fill { background: Canvas; box-shadow: 0 0 0 1px CanvasText; }
+  :is(.st-days i.on, .fill i) { background: Highlight; }
+  .switch[aria-checked='true'] { background: Highlight; box-shadow: none; }
+  .switch[aria-checked='true']::after { background: HighlightText; }
+  .switch[aria-checked='false'] { background: ButtonFace; box-shadow: none; }
+  .switch[aria-checked='false']::after { background: ButtonText; }
+}

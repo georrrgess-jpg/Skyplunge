@@ -303,7 +303,7 @@ export const path = ({ steps: all, at }) => h('div', { class: 'path', role: 'img
  *  @param list [{ name, long, value, text, run }]: with run, a column is a button that leads to what it counts */
 export function columns(label, list) {
   const most = Math.max(...list.map((x) => x.value)), top = list.findLastIndex((x) => x.value === most), press = list.some((x) => x.run);
-  return h('div', { class: 'cols', role: press ? 'group' : 'img', 'aria-label': press ? label : `${label}: ${list.map((x) => `${x.long} ${x.text}`).join(', ')}` }, ...list.map((x, i) => {
+  return h('div', { class: `cols${list.length > 12 ? ' many' : ''}`, role: press ? 'group' : 'img', 'aria-label': press ? label : `${label}: ${list.map((x) => `${x.long} ${x.text}`).join(', ')}` }, ...list.map((x, i) => {
     const bar = h('i', { class: x.value > 0 ? '' : 'none' });
     bar.style.height = `${x.value > 0 ? Math.max(6, (x.value / most) * 100) : 0}%`;
     const inside = [h('div', { class: 'track' }, bar, h('b', {}, x.text)), h('span', {}, x.name)], name = `col${i === list.length - 1 ? ' now' : ''}${i === top && x.value > 0 ? ' top' : ''}`;
