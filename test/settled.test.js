@@ -197,10 +197,10 @@ test('a small wish is done while a question is open, and the question stays', as
   b.talk.stopEverything();
 
   const { beside } = require('../src/main/talk/beside');
-  for (const s of ['Set a timer for 5 minutes.', 'Bob, what’s the date today?', 'mute', 'start a ten minute timer', 'set the volume to 30 percent', 'how long is left on the timer?']) assert.ok(beside(s, 'Send it to Ana?'), s);
+  for (const s of ['Set a timer for 5 minutes.', 'Bob, what’s the date today?', 'mute', 'start a ten minute timer', 'set the volume to 30 percent', 'set a timer for an hour and a half please', 'set a timer for forty-five seconds', 'how long is left on the timer?']) assert.ok(beside(s, 'Send it to Ana?'), s);
   assert.ok(beside('Will it rain tomorrow?', 'Send it to Ana?', true));
   // What may be a correction, or an answer, is for the job.
-  for (const [s, q, sky] of [['set a timer for 10 minutes', 'Set a timer for 5 minutes?'], ['turn the volume down', 'Play the video at full volume?'], ['what’s the weather in Rome', 'Send “The weather is nice”?', true], ['yes, and mute it', 'Send it?'], ['mute him', 'Send it?'], ['set a timer and send it', 'Send it?'], ['what about tomorrow', 'Send it?', true], ['send it at 5', 'Send it?'], ['set a timer', 'Send it?'], ['okay', 'Send it?'], ['no, what time is it there', 'Send it?']]) assert.ok(!beside(s, q, sky), s);
+  for (const [s, q, sky] of [['set a timer for 10 minutes', 'Set a timer for 5 minutes?'], ['turn the volume down', 'Play the video at full volume?'], ['what’s the weather in Rome', 'Send “The weather is nice”?', true], ['yes, and mute it', 'Send it?'], ['mute him', 'Send it?'], ['set a timer and send it', 'Send it?'], ['set a timer for 5 minutes and send it', 'Send it?'], ['set a timer for the meeting', 'Send it?'], ['set a timer for fine send it', 'Send it?'], ['what about tomorrow', 'Send it?', true], ['send it at 5', 'Send it?'], ['set a timer', 'Send it?'], ['okay', 'Send it?'], ['no, what time is it there', 'Send it?']]) assert.ok(!beside(s, q, sky), s);
 });
 
 test('after two new wallpapers, the user’s own comes back', async (t) => {

@@ -45,7 +45,7 @@ function understand(text) {
     const m = re.exec(t);
     if (!m) continue;
     const name = (m.slice(1).find(Boolean) || '').trim();
-    if (/ (?:from|of|out of|in) (?:the|my|that) /i.test(` ${name}`)) continue; // a part of it, not all of it
+    if (/ (?:from|of|out of|in) (?:the|my|that) /i.test(` ${name.replace(/^all of /i, '')}`)) continue; // a part of it, not all of it
     if (act === 'remove' && (/^any /i.test(name) || / rules i /i.test(` ${name}`))) return { act, name: '', all: true };
     // "All my rules except the invoice rule" is not the invoice rule, and not all of them either.
     if (act === 'remove' && /\b(?:except|but|besides|apart|other than)\b/i.test(name)) return null;

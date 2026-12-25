@@ -398,9 +398,9 @@ test('a rule is spoken of and changed in the words that people use', async (t) =
 
 test('all rules are deleted after one clear yes, and only those that he asked about', async (t) => {
   const says = (s) => { const g = understand(s); return g && `${g.act}:${g.all ? 'all' : g.name}`; };
-  for (const s of ['delete all my rules', 'Remove every rule.', 'get rid of all my automations', 'clear my rules', 'delete all the rules I have', 'I don’t need any rules anymore', 'wipe all my rules please']) assert.equal(says(s), 'remove:all', s);
-  for (const s of ['turn off all my rules', 'turn every rule off', 'stop every rule']) assert.equal(says(s), 'off:all', s);
-  for (const s of ['delete all my rules except the invoice rule', 'delete all my files', 'delete everything', 'remove all rules in outlook', 'delete the rules of the game']) assert.equal(says(s), null, s);
+  for (const s of ['delete all my rules', 'Delete all of my rules.', 'forget all of the rules', 'Remove every rule.', 'get rid of all my automations', 'clear my rules', 'delete all the rules I have', 'I don’t need any rules anymore', 'wipe all my rules please']) assert.equal(says(s), 'remove:all', s);
+  for (const s of ['turn off all my rules', 'turn off all of my rules', 'turn every rule off', 'stop every rule']) assert.equal(says(s), 'off:all', s);
+  for (const s of ['delete all my rules except the invoice rule', 'delete all my files', 'delete all of the lines in my rules', 'delete everything', 'remove all rules in outlook', 'delete the rules of the game']) assert.equal(says(s), null, s);
 
   const w = world(t);
   let n = 0;
