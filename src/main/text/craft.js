@@ -10,7 +10,7 @@ const PIECE = 2400; // letters; a longer text goes in parts of this size, so tha
 const LONG = 4000;
 const SIDE_BY_SIDE = 6;
 /** These are about the text as a whole and mean nothing for a part of it. */
-const WHOLE = /\b(?:title|headline|subject|slogan|tagline|e-?mail|mail|letter|post|tweet|memo|poem|haiku|song|rap|story|summar\w+|sum up|gist|table|outline|agenda|minutes|faqs?|one-?liner|caption|speech|script|greeting|sign-?off|order|structure|rearrange|bullets?|points|list|half|introduction|conclusion|call to action)\b/i;
+const WHOLE = /\b(?:title|headline|subject|slogan|tagline|e-?mail|mail|letter|post|tweet|memo|poem|haiku|song|rap|story|summar\w+|sum up|gist|table|outline|agenda|minutes|faqs?|one-?liner|caption|speech|script|greeting|sign-?off|order|structure|rearrange|bullets?|points|list|half|intro(?:duction)?|conclusion|call to action|add|include|insert|mention|opening|ending|closing|thank\w*|first|last|merge|combine|repeat\w*|repetitions?|start|beginning|end|finish|complete|the (?:bit|part)|anything)\b/i;
 const NEATER = /\b(?:formal|professional|proper|polish|improve|better|grammar|correct|fix|proofread|email|letter|sentence|title|business\w*)\b/i;
 const SPEAKS = /^(?:hi|hey|hello|dear|can|could|would|will|please|pls|i|i'm|we|you|they|he|she|it|its|it's|thanks|thank|let|let's|do|does|did|don't|are|is|was|what|when|where|why|how|who|send|give|ok|okay|yes|no|sorry|just|sure|great|this|that|there|here|maybe)\b/i;
 
@@ -52,7 +52,7 @@ function settled(out, source, w = {}) {
     else if (was.length === 1 && now.length > 1 && !w.titled && !/\b(?:paragraphs?|lines?|split|break|list|poem|haiku|email|letter|expand|longer|story|stanza)\b/i.test(w.wish || '') && !/[.!?]/.test(source)) t = t.replace(/\s*\n\s*/g, ' ');
   }
   const end = /[.!?:;,…]["”’)]*$/, count = sentences(t).length;
-  if (!/\n/.test(source.trim()) && !end.test(source) && count === 1 && /[^.]\.$/.test(t) && !/\b(?:[A-Z]\.|etc\.|p\.m\.|a\.m\.)$/.test(t) && (countOf(source, 'word') < 9 ? !NEATER.test(w.wish || '') || !SPEAKS.test(source) : /^\p{Ll}/u.test(source) && !NEATER.test(w.wish || ''))) t = t.slice(0, -1);
+  if (!/\b(?:finish|complete|full sentences?|punctuat\w*)\b/i.test(w.wish || '') && !/\n/.test(source.trim()) && !end.test(source) && count === 1 && /[^.]\.$/.test(t) && !/\b(?:[A-Z]\.|etc\.|p\.m\.|a\.m\.)$/.test(t) && (countOf(source, 'word') < 9 ? !NEATER.test(w.wish || '') || !SPEAKS.test(source) : /^\p{Ll}/u.test(source) && !NEATER.test(w.wish || ''))) t = t.slice(0, -1);
   if (/[,:;]$/.test(source) && /[^.]\.$/.test(t)) t = t.slice(0, -1) + source.at(-1);
   const first = /^(\p{Lu})(\p{Ll}[\p{L}'’]*|(?= ))/u.exec(t)?.[0];
   if (first && first !== 'I' && /^\p{Ll}/u.test(source) && !w.to && !SPEAKS.test(source) && countOf(source, 'word') < 13 && !new RegExp(`(?<=\\S )${first}\\b`, 'u').test(source)) t = first.charAt(0).toLowerCase() + t.slice(1);
@@ -177,7 +177,8 @@ class Craft {
       return { out: (sofar[i] = lead + (made?.out ?? words) + trail), bad: made?.bad || [] };
     }, how.signal);
     if (none === parts.length) return null;
-    return { out: all.map((x) => x.out).join(''), bad: all.flatMap((x) => x.bad), parts: parts.length };
+    const left = none ? [{ what: 'left', say: `${none} of ${parts.length} parts could not be done and stayed as they were.` }] : [];
+    return { out: all.map((x) => x.out).join(''), bad: [...left, ...all.flatMap((x) => x.bad)], parts: parts.length };
   }
 
   /** One reply for all of it, and a second one when something that can be checked is not right. */

@@ -74,12 +74,17 @@ const UNIT_OF = (u) => (/^word/.test(u) ? 'word' : /^sent/.test(u) ? 'sentence' 
 const LOSES = /\b(?:short(?:er|en)?|brief(?:er|ly)?|concise|condense|summar\w+|sum up|gist|key points|cut|trim|tight\w*|slim|pare|boil|tweet|title|headline|subject|slogan|tagline|haiku|poem|rap|limerick|song|one-?liner|caption|half|third|quarter|outline|bullet\w*|points|too long|long-?winded|wordy|remove|delete|drop|without|leave out|take out|get rid|strip|replace|swap|instead of|anonymi\w+|generic|vague|template|too much)\b/i;
 const FREE = /\b(?:add|mention|say|include|change .+ to|replace|swap|call (?:him|her|them|it)|number|poem|story|song|rap|haiku|limerick|pirate|expand|(?<!no )longer|elaborate|detail\w*|flesh|example)\b/i;
 
-const TONGUE_IN = new RegExp(`\\b(?:in|into|to) ((?:(?:brazilian|european|mexican|canadian|swiss|simplified|traditional|british|american) )?(?:${Object.keys(CODES).join('|')}))\\b(?! (?:class|lesson|restaurant|food|style))`, 'i');
+const NAMED = Object.keys(CODES).join('|');
+const SO = '(?:(?:proper|good|better|simple|simpler|plain|easy|formal|informal|correct|fluent|clear|natural|perfect|basic|everyday|polite) )*';
+const LEFT_IN = new RegExp(`\\b(?:keep|keeping|leave|leaving|except|not) [^,.;]{1,60}? in (?:${NAMED})\\b`, 'gi'); // "but keep the product names in English"
+const A_TONGUE = new RegExp(`\\b(?:${NAMED})\\b`, 'i');
+const TONGUE_IN = new RegExp(`\\b(?:in|into|to) ${SO}((?:(?:brazilian|european|mexican|canadian|swiss|simplified|traditional|british|american) )?(?:${NAMED}))\\b(?! (?:class|lesson|restaurant|food|style))`, 'i');
 /** @returns { to, size: { unit, min, max, said }, than: 'shorter' | 'longer' | 'half' | 'double', without: [words], flat, bullets, loses, free }, only with what was asked for */
 function demands(wish, { to = '' } = {}) {
   const d = {}, w = String(wish || '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
-  const into = to || TONGUE_IN.exec(w)?.[1];
+  const into = to || TONGUE_IN.exec(w.replace(LEFT_IN, ''))?.[1];
   if (into) d.to = into.replace(/(^| )\p{Ll}/gu, (x) => x.toUpperCase());
+  else if (A_TONGUE.test(w)) d.spoken = true;
   for (const m of w.matchAll(SIZE_IN)) {
     const after = w.slice(m.index + m[0].length);
     if (/^(?:a|an)$/i.test(m[2]) && !m[1] && !/^(?:sentence|paragraph|line)/i.test(m[4])) continue; // "a word"
@@ -158,7 +163,7 @@ const list = (all) => all.slice(0, 6).map((x) => `“${x}”`).join(', ');
 function check(out, source, d = {}) {
   const bad = [], add = (what, say) => bad.push({ what, say });
   const now = tongueOf(out), was = tongueOf(source), aim = codeOf(d.to);
-  if (d.to ? aim && now && now !== aim : now && was && now !== was) add('language', `It is to be in ${d.to || nameOf(was)}, and it is not.`);
+  if (d.to ? aim && now && now !== aim : !d.spoken && now && was && now !== was) add('language', `It is to be in ${d.to || nameOf(was)}, and it is not.`);
   if (d.size) {
     const n = countOf(out, d.size.unit), name = { word: 'words', sentence: 'sentences', line: 'lines', paragraph: 'paragraphs', letter: 'characters', item: 'points' }[d.size.unit];
     if (n > d.size.max || n < d.size.min) add('length', `It has ${n} ${n === 1 ? name.slice(0, -1) : name}. ${d.size.max === Infinity ? `At least ${d.size.min}` : d.size.min && d.size.min !== d.size.max ? `${d.size.min} to ${d.size.max}` : d.size.min ? `Exactly ${d.size.max}` : `At most ${d.size.max}`} ${d.size.max === 1 ? name.slice(0, -1) : name} are wanted.`);

@@ -481,6 +481,7 @@ const counted = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 /** What is said when it is done, without a claim that is not true: a wish that could be checked may still not be met. */
 function honest(done, { bad = [], out, demands: d }) {
   const what = new Set(bad.map((x) => x.what));
+  if (what.has('left')) return `${done} ${bad.find((x) => x.what === 'left').say}`;
   if (what.has('length')) return `This is as close as I got: ${d?.size ? `it’s ${counted(countOf(out, d.size.unit), { letter: 'character', item: 'point' }[d.size.unit] || d.size.unit)}` : 'the length is not quite what you asked for'}.`;
   if (what.has('links') || what.has('numbers')) return `${done} Please check the numbers and links in it, some look different.`;
   if (what.has('names') || what.has('missing')) return `${done} Please read it over, something may be missing.`;

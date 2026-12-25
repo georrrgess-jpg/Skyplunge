@@ -176,6 +176,26 @@ test('a long text goes in parts at the same time, and all of it comes back', asy
   assert.ok(b.asked.length > 3 && most > 2, `${b.asked.length} parts, ${most} at a time`);
 });
 
+test('what is about the whole of a long text goes in one piece, and a part that cannot be done is told', async (t) => {
+  const text = Array.from({ length: 24 }, (_, i) => `Part ${i} begins. ${LONG}`).join('\n\n');
+  const one = await desk({ t, text, answer: (body) => `${given(body)}\n\nThank you!` });
+  await one.ask('Add a thank you at the end of this');
+  assert.equal(one.asked.length, 1, 'not a thank you after every part');
+  assert.equal(one.e.text, `${text}\n\nThank you!`);
+  const b = await desk({ t, text, answer: (body) => (given(body).includes('Part 0 ') ? 'CANNOT' : given(body).replace(/everybody/g, 'everyone')) });
+  await b.ask('Make this more formal');
+  assert.ok(b.e.text.startsWith(text.slice(0, 300)) && b.e.text.endsWith(text.slice(-300).replace(/everybody/g, 'everyone')));
+  assert.match(b.captions.at(-1), /1 of \d parts could not be done and stayed as they were\.$/);
+});
+
+test('a language that is only named in passing is not asked for', () => {
+  const of = (s) => understand(s).demands;
+  assert.equal(of('Translate this but keep the product names in English').to, undefined);
+  assert.deepEqual(check('Bitte schicken Sie uns die Zahlen, wenn Sie Zeit haben.', 'Please send us the numbers when you have time.', of('Translate this but keep the product names in English')), []);
+  assert.deepEqual([of('Get this into proper German').to, of('Put this into simple English').to], ['German', 'English']);
+  for (const s of ['Correct my French here', 'Clean up the grammar in this', 'Fix whatever is wrong with this sentence']) assert.equal(understand(s).fix, true, s);
+});
+
 test('the new words are seen while they are written, on the bar or on the card', async (t) => {
   const b = await desk({ t, text: LONG, step: 1, piece: 40, answer: () => LONG.replace('everybody', 'everyone') });
   await b.ask('Make this more formal');
@@ -218,6 +238,7 @@ test('it stands there as the old one did', () => {
   assert.equal(settled('The new figures.', 'the numbers now', { wish: 'reword this' }), 'the new figures');
   assert.equal(settled('Could you send it?', 'can you send it', { wish: 'more polite' }), 'Could you send it?');
   assert.equal(settled('Hello there', '“Hi there”', {}), '“Hello there”');
+  assert.equal(settled('The meeting is about money.', 'The meeting is about', { wish: 'finish this sentence' }), 'The meeting is about money.');
   assert.equal(settled('a\nb', '1. x\n2. y', { shape: true }), 'a\nb', 'unless the shape is what they wanted');
 });
 

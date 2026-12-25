@@ -244,6 +244,8 @@ const OF_READING = /\b(?:read(?:ing)?|written|wrote|writer|author|write|says?|sa
 const MEANT = new RegExp(`(?:[\\u0001-\\u0005]|\\b(?:this|these)\\b(?! (?:${OTHER_THINGS})))`, 'i');
 const MY_WORDS = new RegExp(`\\bmy (?:${TONGUES}|writing|wording|spelling|grammar|punctuation|sentences?|text)\\b`, 'i');
 const FOR_LATER = /\b(?:that |which )?(?:i|we) (?:can|could|may|might) (?:just )?(?:send|post|publish|share|paste|print|copy|forward|submit)\b.*$/i; // "something I can send to my boss"
+// "Clean up the grammar in this", "fix whatever is wrong with this sentence"
+const MENDS = new RegExp(`^(?:fix|correct|clean(?: up)?|get rid of|remove|take out|repair|mend|sort out|check) (?=.*\\b(?:typos?|spelling|grammar|punctuation|mistakes?|errors?|wrong|my (?:${TONGUES}))\\b)`, 'i');
 const ANEW = /^(?:make|write|start|begin|put|do) (?:me )?(?:an?|some) /i; // "make a flyer from this text" is about something else than the text
 function broadly(whole, said) {
   const t = whole.replace(/^help me (?:to )?|^let's |^can we |^could we /i, '');
@@ -252,6 +254,7 @@ function broadly(whole, said) {
   if (!pointed && !mine) return wondered(t, said);
   const from = t.replace(MEANT, ' ').replace(/^(\w+\s+)(?:to )?sound\b/i, '$1read').replace(FOR_LATER, 'to send to them');
   if (NO_TEXT.test(from) || SCREENS.test(from)) return null;
+  if (MENDS.test(t) && !/\b(?:and|but|to|so|into) \w/i.test(t)) return { do: 'change', wish: said, fix: true, ...saying('Correcting it', 'Corrected it') };
   if (CRAFTS.test(t) || (!ANEW.test(t) && ((HANDS.test(t) && OF_TEXT.test(from)) || AT_WORDS.test(t)))) return { do: 'change', wish: said, ...saying('Changing it', 'Changed it') };
   return wondered(t, said);
 }
