@@ -1,0 +1,82 @@
+'use strict';
+// A press of which nothing came. Pages swallow clicks while they are still loading, some programs say that they
+// did it and only hear the real mouse, and a file wants two clicks. A person sees that nothing happens and does it
+// again another way, so this does the same before the model is asked: only where nothing at all has moved, and
+// never with what must not be done twice.
+const { plain, short } = require('./outline');
+const { labelRisk } = require('./risk');
+const { commits } = require('./aftermath');
+const { Aborted } = require('./input');
+
+const BUTTON = 50000, LINK = 50005, MENU = 50011, TAB = 50019, SPLIT = 50031;
+const LISTED = new Set([50007, 50024, 50029]), PRESSED = new Set([BUTTON, LINK, MENU, TAB, SPLIT]);
+const DOTS = 6; // so few of the small picture may be a blinking cursor
+const OLD_MS = 12e3, MOST = 2;
+// What goes back to how it was when it is pressed twice, or does its work without showing it.
+const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subscribe|(?:un)?star|favou?rite|(?:un)?pin|bookmark|next|previous|prev|skip|forward|back|undo|redo|plus|minus|increase|decrease|up|down|zoom|rotate|(?:down|up)loads?|install|file|print|copy|cut|paste|record|start|stop|call|join|like|vote|roll|spin|refresh|reload|volume|toggle|switch|turn (?:on|off)|power|shut ?down|restart|log ?out|sign ?out)\b/;
+
+/** How many dots of the small picture differ, leaving out the place where the pointer is. @param except the thing under it  @param area only in here */
+function stirred(was, now, { x: left, y: top, width, height }, { except = null, area = null, room = 12 } = {}) {
+  if (!was || !now || was.length !== now.length) return Infinity;
+  const cols = 384, rows = was.length / cols;
+  let n = 0;
+  for (let i = 0; i < was.length; i++) {
+    if (Math.abs(was[i] - now[i]) <= 9) continue;
+    const x = left + (((i % cols) + 0.5) * width) / cols, y = top + ((Math.floor(i / cols) + 0.5) * height) / rows;
+    if (except && Math.abs(x - except.x) <= except.w / 2 + room && Math.abs(y - except.y) <= except.h / 2 + room) continue;
+    if (area && (x < area.x || y < area.y || x > area.x + area.w || y > area.y + area.h)) continue;
+    n++;
+  }
+  return n;
+}
+
+/** Whether a thing may be pressed once more without harm. */
+function harmless({ hit, asked, how }) {
+  const name = plain(hit.name || '');
+  if (asked || how === 'right' || how === 'middle' || !name || labelRisk(hit.name)) return false;
+  if (LISTED.has(hit.type)) return how === 'click';
+  if (!PRESSED.has(hit.type) || hit.on !== undefined || (TWICE.test(name) && hit.type !== TAB)) return false;
+  return hit.type === LINK || hit.type === TAB || hit.type === MENU || !commits({ op: 'press', label: name });
+}
+
+/** Whether everything is as it was before the last press. */
+async function nothingCame(bob, p) {
+  const { input } = bob, bounds = bob.batch?.shot?.bounds, was = bounds && (await p.look);
+  if (!was || input.foregroundTitle() !== p.title || input.listWindows().length !== p.windows || String(input.foreground()) !== String(p.hwnd) || input.popupsOver?.(p.hwnd).length) return false;
+  const now = await Promise.resolve(bob.screen.look()).catch(() => null), room = 12 * (input.windowInfo?.(p.hwnd)?.scale || 1);
+  return stirred(was, now, bounds, { except: p.hit, area: input.area?.(input.foreground()), room }) <= DOTS;
+}
+
+/**
+ * Does the last press another way when nothing came of it.
+ * @param since how many steps have been begun after it that did nothing themselves
+ * @returns true when it was done again
+ */
+async function again(bob, batch, { since = 0 } = {}) {
+  const { pressed: p, uia, input } = bob, { signal } = batch;
+  if (!p?.look || p.tries >= MOST || Date.now() - p.at > OLD_MS || p.moves === undefined || batch.moves - p.moves !== since || !harmless(p) || signal.aborted) return false;
+  if ((input.lastUserAt || 0) > p.at || !(await nothingCame(bob, p))) return false;
+  const { hit, spot } = p, there = await uia.lookAt?.(spot.x, spot.y, hit);
+  if (!there?.mine || signal.aborted) return false; // it has gone, so something did come of it
+  if (LISTED.has(hit.type) && p.tries) return false;
+  if (await bob.yieldToUser(signal).catch(() => true)) return false;
+  const name = short(hit.name, 40), look = Promise.resolve(bob.screen.look()).catch(() => null);
+  Object.assign(p, { tries: p.tries + 1, at: Date.now(), look });
+  let how = 'clicked it again';
+  if (LISTED.has(hit.type)) {
+    how = 'opened it with two clicks';
+    await input.click(spot.x, spot.y, { count: 2, signal });
+  } else if (p.way === 'mouse' && p.tries > 1) {
+    how = 'pressed it without the mouse';
+    if (!(await uia.act?.(p.hwnd, hit, 'press'))) return false;
+    input.mark?.();
+  } else await input.click(spot.x, spot.y, { signal });
+  if (signal.aborted) throw new Aborted();
+  uia.seen = null;
+  batch.touched = true;
+  batch.settled = false;
+  batch.notes.push(`Nothing came of pressing “${name}” at first, so I ${how}.`);
+  return true;
+}
+
+module.exports = { again, stirred, harmless };

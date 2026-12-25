@@ -70,7 +70,7 @@ const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30
 const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
 const DESCENDANTS = 4;
 
-const EDIT = 50004, WORDS = 50020, ROW = 50029, DOCUMENT = 50030, WINDOW = 50032;
+const EDIT = 50004, LINK = 50005, WORDS = 50020, ROW = 50029, DOCUMENT = 50030, WINDOW = 50032;
 // Button, check box, drop-down, edit box, link, list item, menu item, radio button, slider, spinner, tab, tree item, split button, column header.
 const PRESSED = [50000, 50002, 50003, EDIT, 50005, 50007, 50011, 50013, 50015, 50016, 50019, 50024, 50031, 50035];
 // Web pages and home-made programs also press these: picture, text, custom, group, pane.
@@ -203,13 +203,14 @@ const isIt = (r, wanted, slack = 4) => r.type === wanted.type && tidyName(r.name
 const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
 
 /** Everything about one found element that an outline can use. It has to come with `details`. */
-function detail(el) {
+function detail(el, urls = false) {
   const r = basic(el), { type } = r;
   if (r.w < 1 || r.h < 1) return null;
   if (readInt(el, CACHED.HasFocus)) r.focused = true;
   if (readInt(el, CACHED.IsPassword)) r.password = true;
   if (!readInt(el, CACHED.IsEnabled)) r.off = true;
   if ((VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
+  if (urls && type === LINK) r.url = String(property(el, VALUE) ?? '').slice(0, 600);
   if (type === 50015) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
   if (TOGGLES.has(type)) r.toggle = property(el, TOGGLE) ?? 2;
   if (OPENS.has(type)) r.open = property(el, OPEN) ?? 3;
@@ -225,11 +226,11 @@ function detail(el) {
 const place = (r) => `${r.type} ${r.name} ${r.x} ${r.y} ${r.w} ${r.h}`;
 
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
-function outline(hwnd, popups, { words, rows, most = 700 }) {
+function outline(hwnd, popups, { words, rows, most = 700, urls = false }) {
   const gather = (root, options, front) => {
     const out = [];
     each(root, outlined(options), details(), most, (el) => {
-      const r = detail(el);
+      const r = detail(el, urls);
       if (r) out.push(front ? { ...r, front } : r);
     });
     return out;
@@ -520,6 +521,17 @@ function at(x, y, target) {
   });
 }
 
+/** At which of these points `target` lies on top. A browser only guesses about more than one: { guess } */
+function bare(target, points) {
+  const mine = [];
+  for (const { x, y } of points) {
+    const r = at(x, y, target);
+    if (r?.guess) return { guess: true };
+    mine.push(!!r?.mine);
+  }
+  return { mine };
+}
+
 /** Shows `look` what an element is in, one level after the other, for as long as it returns true. */
 function climb(el, level, look, more = true) {
   const walker = more && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
@@ -776,6 +788,7 @@ const JOBS = {
   sound: () => getVolume(), // here, as it can take Windows long, and a stalled main process misses keys of the user
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
+  bare: (m) => bare(m.target, m.points),
   focus: (m) => focus(m.value),
   selection: (m) => selection(m.hwnd, m.max),
   before: (m) => before(m.text, m.letters, m.select),

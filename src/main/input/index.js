@@ -143,11 +143,13 @@ class Input extends EventEmitter {
     this.mark();
   }
 
-  async click(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
-    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal }), signal) : this.clickNow(x, y, { button, count, mods, signal });
+  /** @param sure asked when the pointer is there and nothing is pressed yet; it throws when that is no longer the place */
+  async click(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
+    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal, sure }), signal) : this.clickNow(x, y, { button, count, mods, signal, sure });
   }
-  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
+  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
     await this.glide(x, y, signal);
+    await sure?.();
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
     this.emit('click', { x, y, button, count });

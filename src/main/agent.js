@@ -16,7 +16,7 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { press, locate, isNumber } = require('./aim');
+const { press, locate, isNumber, noted, stillThere } = require('./aim');
 const { aim } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
@@ -27,6 +27,8 @@ const { leftOut, startsElsewhere, unsaid } = require('./asked');
 const check = require('./check');
 const worded = require('./worded');
 const aftermath = require('./aftermath');
+const { again } = require('./again');
+const { typeInto } = require('./typing');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
 
@@ -69,12 +71,13 @@ const A_CLOCK = 60; // so few dots may be the clock beside the taskbar, or a bad
 /** Whether something has moved between two small pictures of the screen; so little that it may be a clock counts only inside `area`. */
 function moved(a, b, { bounds } = {}, area = null) {
   const share = difference(a, b);
-  if (share < SAME || !area || !bounds?.w || share * a.length >= A_CLOCK) return share >= SAME;
+  const wide = bounds?.width ?? bounds?.w, high = bounds?.height ?? bounds?.h;
+  if (share < SAME || !area || !wide || share * a.length >= A_CLOCK) return share >= SAME;
   const cols = 384, rows = a.length / cols; // whatever the shape of the screen, see look() in capture.js
   let n = 0;
   for (let i = 0; i < a.length; i++) {
     if (Math.abs(a[i] - b[i]) <= 9) continue;
-    const x = bounds.x + (((i % cols) + 0.5) * bounds.w) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.h) / rows;
+    const x = bounds.x + (((i % cols) + 0.5) * wide) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * high) / rows;
     if (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h) n++;
   }
   return n / a.length >= SAME;
@@ -622,6 +625,11 @@ class Agent extends EventEmitter {
   async secondChance(batch, e) {
     const { signal } = batch;
     if (await clearTheWay(this, batch)) return true;
+    // What is not there may be missing because the press before it did nothing.
+    if (await again(this, batch, { since: 1 })) {
+      await this.settle({ quiet: 150, max: 1200, expectChange: true }, signal);
+      return !signal.aborted;
+    }
     if (e.waited) return false;
     const before = await this.glimpse();
     await this.settle({ quiet: 250, max: LATE_MS, idle: 200 }, signal);
@@ -1367,17 +1375,29 @@ class Agent extends EventEmitter {
       case 'double':
       case 'right':
       case 'middle': {
-        const p = at(cmd.x, cmd.y);
-        const { thing, to = p, window } = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal) : {};
-        if (window) {
-          this.granted = false;
-          batch.notes.push((await shutWindow(this, window, signal)).note);
+        const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
+        for (let again = false; ; again = true) {
+          const { thing, to = p, window, asked } = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal, again) : {};
+          if (window) {
+            this.granted = false;
+            batch.notes.push((await shutWindow(this, window, signal)).note);
+            break;
+          }
+          const { hit } = to;
+          this.pressed = null;
+          if (hit && !cmd.mods?.length) noted(this, hit, 'mouse', { spot: to, how: cmd.op, asked });
+          try {
+            await input.click(to.x, to.y, { ...button, sure: hit && !again ? () => stillThere(this, hit, to) : undefined });
+          } catch (e) {
+            if (!e.moved) throw e;
+            this.uia.seen = null; // it went elsewhere while the pointer was on its way
+            continue;
+          }
+          if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”${to.mark ? ` ${to.mark}` : ''}, so that was clicked.`);
+          this.granted = false; // one approval covers one step
+          this.touchdown(to, thing);
           break;
         }
-        if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”, so that was clicked.`);
-        await input.click(to.x, to.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
-        this.granted = false; // one approval covers one step
-        this.touchdown(to, thing);
         break;
       }
       case 'press':
@@ -1418,7 +1438,7 @@ class Agent extends EventEmitter {
         break;
       }
       case 'type':
-        await input.type(cmd.text, signal);
+        await typeInto(this, cmd.text, { signal, notes: batch.notes, shot });
         if (/\n/.test(cmd.text)) this.granted = false;
         if (/\S/.test(cmd.text)) this.lastTyped = cmd.text.trim();
         this.typed = /\n$/.test(cmd.text) ? '' : this.typed + cmd.text;
@@ -1657,7 +1677,10 @@ class Agent extends EventEmitter {
       const now = await this.glimpse().catch(() => null);
       if (signal.aborted) throw new Aborted();
       if (!now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return;
-      if (Date.now() - this.actedAt >= EFFECT_MS) break;
+      if (Date.now() - this.actedAt >= EFFECT_MS) {
+        if (!(await again(this, batch))) break;
+        this.actedAt = Date.now();
+      }
       await sleep(40);
     }
     this.doubted = true;
@@ -1718,6 +1741,7 @@ class Agent extends EventEmitter {
   /** Remembers where a click went. @param thing what is there, or a promise of it */
   touchdown(p, thing) {
     this.landing = { at: Date.now(), x: p?.x, y: p?.y, thing };
+    this.clicked = { at: Date.now(), x: p?.x, y: p?.y };
   }
 
   /** Waits until the last click has moved the keyboard to where it went. */
@@ -1736,21 +1760,31 @@ class Agent extends EventEmitter {
     }
   }
 
-  /** Moves the pointer while checking what is under the target, so that the check costs no time. `to` is where the click really has to go. */
-  async approach(cmd, p, signal) {
+  /**
+   * Moves the pointer while checking what is under the target, so that the check costs no time. `to` is where the click really has to go.
+   * @param again the same click once more, as the thing has moved: what was agreed to still holds
+   */
+  async approach(cmd, p, signal, again = false) {
     const thing = this.uia.at?.(p.x, p.y), first = { ...cmd };
     const [to, asked] = await Promise.all([aim(this, cmd, p), this.risk(first, () => p).catch((e) => e), this.input.glide(p.x, p.y, signal)]);
     const window = to.window && this.input.listWindows().find((w) => String(w.id) === String(to.window));
+    const permit = async (question) => {
+      const known = again && question === this.agreed;
+      this.agreed = question;
+      if (!known) await this.permit(question, signal);
+    };
     if (!window && !to.moved) {
       if (asked instanceof Error) throw asked;
       cmd.name = first.name;
-      await this.permit(asked, signal);
-      return { thing, to };
+      await permit(asked);
+      return { thing, to, asked: !!asked };
     }
     // It is about another thing after all, so that is the one to ask about.
-    await this.permit(await this.risk(cmd, () => to, window ? 'Close' : null), signal);
+    let question = await this.risk(cmd, () => to, window ? 'Close' : null);
+    if (question && to.mark && !this.batch?.going) question = question.replace(/”\?$/, `” ${to.mark}?`);
+    await permit(question);
     if (window) cmd.name = ''; // "press Close" would not be the same thing another time
-    return { thing: this.uia.at?.(to.x, to.y), to, window };
+    return { thing: this.uia.at?.(to.x, to.y), to, window, asked: !!question };
   }
 
   /** Closes a window and sees to it that it is gone. @returns { gone, name, asks, note } */

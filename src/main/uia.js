@@ -117,6 +117,12 @@ class Uia {
     return this.scout.ask({ kind: 'around', x: Math.round(x), y: Math.round(y), target: bare(target) }, 1500);
   }
 
+  /** At which of these points `target` is what a click would go to: a list of true and false, or null when nobody can say that for many at once. */
+  async bare(target, points) {
+    const r = await this.scout.ask({ kind: 'bare', target: bare(target), points }, 1500);
+    return !r || r.guess ? null : r.mine;
+  }
+
   /** Name of the pressable thing at a physical pixel, or '' */
   async nameAt(x, y) {
     const r = await this.lookAt(x, y);
@@ -198,6 +204,14 @@ class Uia {
     if (browser && !outline.items.some((r) => !r.frame)) return null;
     if (!(this.seen?.at > at)) this.seen = outline;
     return outline;
+  }
+
+  /** All there is in a window with everything written around it, however much that is, for telling things of one name apart. Null when it does not say. */
+  async surroundings(hwnd, { patience = 1500, most = 900 } = {}) {
+    const { desk } = this, at = Date.now(), exe = desk.exeOfWindow(hwnd);
+    const raw = await this.scout.ask({ kind: 'outline', hwnd, popups: desk.popupsOver(hwnd), words: true, rows: exe !== 'excel', most: 2000, urls: true }, this.running?.hwnd === hwnd ? 4000 : patience);
+    if (!Array.isArray(raw)) return null;
+    return Object.assign(new Outline(raw, { hwnd, at, box: desk.windowInfo(hwnd), browser: BROWSER.test(exe), max: most }), { wide: true });
   }
 
   /** The windows to search: menus and lists that lie on top first. */

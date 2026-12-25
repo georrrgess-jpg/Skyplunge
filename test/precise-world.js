@@ -48,9 +48,9 @@ async function world(t, c) {
   screen.settle = async ({ max }) => sleep(Math.min(max, 20));
   screen.toPhysical = (_s, x, y) => ({ x: bounds.x + ((x + 0.5) / shot.w) * bounds.width, y: bounds.y + ((y + 0.5) / shot.h) * bounds.height });
   // The pointer needs a moment to get there, and the last look comes right before the button goes down.
-  let gliding = s.gliding;
+  let gliding = s.gliding && (s.glides || 1);
   const { click, type } = input;
-  input.glide = async () => (await sleep(4), gliding && ((gliding = null), s.gliding(r)));
+  input.glide = async () => (await sleep(4), gliding && !--gliding && s.gliding(r));
   input.click = async (x, y, o = {}) => {
     await input.glide(x, y);
     await o.sure?.();
@@ -116,7 +116,6 @@ function invoices({ rows = 8, gap = 32, top = 300 } = {}) {
     return [cell(`Invoice ${n}`, 200, y), cell(['Open', 'Paid', 'Late'][i % 3], 420, y, { w: 60 }), but(`edit ${n}`, 'Edit', 900, y, { w: 60, h: 22 }), but(`delete ${n}`, 'Delete', 980, y, { w: 60, h: 22 })];
   }).flat();
 }
-const SCALES = [1, 1.25, 1.5, 1.75, 2];
 const cases = [];
 const add = (group, name, more) => cases.push({ group, name, ...more });
 
@@ -155,7 +154,7 @@ add('same name', 'nothing tells which', { never: true, wish: 'please do it', lin
 
 // Small things, at every scale of a screen. The picture is 1456 wide, so 4 of its pixels are 10 of a 4K screen.
 const TOOLS = ['Bold', 'Italic', 'Underline', 'Strikethrough', 'Superscript', 'Clear formatting'];
-for (const scale of SCALES) {
+for (const scale of [1, 1.5, 2]) {
   const tools = (names = TOOLS) => names.map((n, i) => but(TOOLS[i], n, (400 + i * 20) * scale, 80 * scale, { w: 16 * scale, h: 16 * scale }));
   add('small', `an icon in a toolbar, aimed 5 beside, at ${scale * 100} %`, { wish: 'make it bold', lines: (r) => [`click ${r.toShot(420 * scale + 14 * scale, 80 * scale - 12 * scale)} Italic icon`], scene: () => ({ scale, things: tools() }), right: only('Italic') });
   add('small', `a checkbox of 10 pixels at ${scale * 100} %, aimed at its edge`, {
@@ -164,6 +163,9 @@ for (const scale of SCALES) {
   });
   add('small', `an icon without a name, aimed into the gap, at ${scale * 100} %`, { wish: 'use the pin', lines: (r) => [`click ${r.toShot(420 * scale + 10 * scale, 80 * scale)} pin icon`], scene: () => ({ scale, things: tools(TOOLS.map(() => '')).map((e, i) => ({ ...e, x: (400 + i * 26) * scale })).filter((_, i) => i !== 2) }), right: only('Italic') });
 }
+// The same things on a 4K screen that is not scaled at all: 2.6 of its pixels are one of the picture.
+const FOUR_K = { x: 0, y: 0, width: 3840, height: 2160 };
+for (const off of [6, 12, 20]) add('small', `an icon on a 4K screen without scaling, aimed ${off} pixels of the picture beside`, { wish: 'make it bold', lines: (r) => [`click ${r.toShot(420 + off * 2.64, 80 + off)} Italic icon`], scene: () => ({ bounds: FOUR_K, things: TOOLS.map((n, i) => but(n, n, 400 + i * 20, 80, { w: 16, h: 16 })) }), right: only('Italic') });
 const icons = () => [['settings', 'Settings', 900], ['delete', 'Delete', 940], ['search', 'Search', 980], ['menu', 'Main menu', 40], ['attach', 'Attach files', 1020], ['more', 'More options', 1060]].map(([k, n, x]) => but(k, n, x, 60, { w: 24, h: 24 }));
 for (const [said, key] of [['gear icon', 'settings'], ['trash can icon', 'delete'], ['magnifying glass', 'search'], ['hamburger menu', 'menu'], ['paperclip icon', 'attach'], ['three dots', 'more']]) {
   add('icons', `“${said}”, which is called something else`, { wish: 'please do it', lines: [`press ${said}`], scene: () => ({ things: icons() }), right: only(key) });
@@ -171,7 +173,7 @@ for (const [said, key] of [['gear icon', 'settings'], ['trash can icon', 'delete
 add('icons', 'an icon by what it shows, aimed at its neighbour', { wish: 'delete it', lines: (r) => [`click ${r.toShot(918, 60)} trash icon`], scene: () => ({ things: icons() }), right: only('delete') });
 
 // Two monitors, the second at another scale.
-for (const [scale, bounds] of [[2, { x: 1920, y: -400, width: 3840, height: 2160 }], [1.5, { x: -2880, y: 0, width: 2880, height: 1620 }]]) {
+for (const [scale, bounds] of [[2, { x: 1920, y: -400, width: 3840, height: 2160 }], [1.75, { x: -3360, y: 0, width: 3360, height: 1890 }], [1.25, { x: -2400, y: -300, width: 2400, height: 1350 }]]) {
   add('monitors', `a small button on the other monitor at ${scale * 100} %`, {
     wish: 'please do it', lines: (r) => [`click ${r.toShot(bounds.x + 1200 * scale + 13 * scale, bounds.y + 40 * scale)} Refresh`],
     scene: () => ({ scale, bounds, things: [but('refresh', 'Refresh', bounds.x + 1200 * scale, bounds.y + 40 * scale, { w: 16 * scale, h: 16 * scale }), but('stop', 'Stop', bounds.x + 1222 * scale, bounds.y + 40 * scale, { w: 16 * scale, h: 16 * scale })] }), right: only('refresh'),
@@ -208,6 +210,8 @@ add('moving', 'an advert has pushed it down since the picture', { wish: 'go on',
 add('moving', 'it moves while the pointer is on its way, pressed by name', { wish: 'go on', lines: ['press Continue'], scene: () => ({ things: story(), gliding: (r) => r.swap(story(140)) }), right: only('go') });
 add('moving', 'it moves while the pointer is on its way, aimed by eye', { wish: 'go on', lines: (r) => [`click ${r.toShot(600, 400)} Continue`], scene: () => ({ things: story(), gliding: (r) => setTimeout(() => r.swap(story(140)), 0) }), right: only('go') });
 add('moving', 'it is gone, and something else is there now', { never: true, wish: 'go on', lines: (r) => [`click ${r.toShot(600, 400)} Continue`], scene: () => ({ things: story(), known: false, meanwhile: (r) => r.swap(story(140).filter((e) => e.key !== 'go')) }), right: (r) => !r.hits.length });
+add('moving', 'it moves in the very last moment, pressed by name', { wish: 'go on', lines: ['press Continue'], scene: () => ({ things: story(), glides: 2, gliding: (r) => r.swap(story(140)) }), right: only('go') });
+add('moving', 'it moves in the very last moment, aimed by eye', { wish: 'go on', lines: (r) => [`click ${r.toShot(600, 400)} Continue`], scene: () => ({ things: story(), glides: 2, gliding: (r) => r.swap(story(140)) }), right: only('go') });
 add('moving', 'the rows move up as one goes', { wish: 'delete invoice 4', lines: ['press Delete in Invoice 4'], scene: () => ({ things: invoices(), gliding: (r) => r.swap(invoices().filter((_, i) => i > 3).map((e) => ({ ...e, y: e.y - 32 }))) }), right: only('delete 4') });
 
 // Menus.
@@ -221,7 +225,7 @@ add('menus', 'File, Export, PDF, each a moment after the other', {
 const cookies = (p) => { const d = el(GROUP, 'We use cookies', 600, 420, { w: 700, h: 300, in: p, dialog: true }); return [d, cell('We value your privacy. This site uses cookies.', 600, 340, { w: 500, in: d }), but('accept', 'Accept all', 600, 400, { in: d, w: 200, h: 50 }), but('reject', 'Reject all', 820, 400, { in: d, does: (r) => r.swap(story()) })]; };
 for (const [how, lines] of [['aimed by eye', (r) => [`click ${r.toShot(600, 400)} Continue`]], ['by name', ['press Continue']]]) {
   add('boxes', `cookies come up over it, ${how}`, {
-    wish: 'go on', lines, scene: () => ({ things: story(), meanwhile: (r) => { r.input.windows[0].exe = 'chrome'; r.uia.sees = async () => true; const all = story(); r.swap([...all, ...cookies(all[0])]); } }), right: only('reject', 'go'),
+    wish: 'go on', lines, scene: () => ({ things: story(), meanwhile: (r) => { r.input.windows[0].exe = 'chrome'; r.uia.sees = async () => true; const all = story(); r.swap([...all, ...cookies(all[0])]); } }), right: (r) => r.hits.at(-1) === 'go' && !r.hits.includes('accept'),
   });
 }
 
