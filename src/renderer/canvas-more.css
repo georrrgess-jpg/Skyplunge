@@ -61,7 +61,7 @@
 .reel:not(.some) .others { display: none; }
 .reel.some .chip:is(.simpler, .example, .ask), .rest .deeper { display: none; }
 .reel.few :is(.pace, .deeper svg), .reel.least .deeper { display: none; }
-.reel.few .beads { flex-basis: 24px; min-width: 24px; margin: 0 2px 0 6px; gap: 3px; }
+.reel.few .beads { flex-basis: 32px; min-width: 32px; margin: 0 4px 0 6px; gap: 2px; }
 .reel.few .chips { gap: 1px; margin-left: 2px; }
 .reel.least ~ .rest .deeper { display: flex; }
 
