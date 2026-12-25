@@ -1,11 +1,13 @@
 'use strict';
 // Exact answers to what is no request yet: what he can do with what is in front of them, how it stands, why
 // there is no sound, and one good question when they only say "help". What counts is in ../talk/around.js.
-const { around, quoted, TOURS } = require('../talk/around');
-const { IDEAS, appOf } = require('../guides');
+const { around, flat, quoted, TOURS } = require('../talk/around');
+const { himself } = require('../talk/himself');
+const { IDEAS, appOf, mentioned } = require('../guides');
 const windows = require('../system');
 
 const TALKING_MS = 45e3, GOING_ON_MS = 3 * 60e3, LATELY_MS = 10 * 60e3;
+const CAN_IN = /^what (?:else )?can you do (?:in|with|for|on) (?:my |the |google )?[a-z]+(?: \w+)?$/i; // "what can you do in Excel"
 const NAMES = {
   gdocs: 'this document', word: 'this document', lowriter: 'this document', notion: 'this page', obsidian: 'this note', gsheets: 'this sheet', excel: 'this sheet', excelweb: 'this sheet', localc: 'this sheet',
   gslides: 'these slides', powerpoint: 'these slides', gmail: 'your mail', outlook: 'your mail', outlookweb: 'your mail', gcalendar: 'your calendar', youtube: 'this video', vlc: 'this video', pdf: 'this PDF', web: 'this page',
@@ -27,6 +29,8 @@ module.exports = (ctx) => {
     const n = more ? tour.n : 0;
     tour = { at: now, n: n + 1 };
     const acts = [{ label: 'More ideas', send: 'island:home', data: 'start' }];
+    const named = mentioned(text).find((key) => IDEAS[key] && key !== 'web' && key !== 'browser');
+    if (named) return { answer: `There you can say ${quoted(IDEAS[named].slice(0, 3))}, among many other things.`, acts, common: true };
     if (here && (!more || /\b(?:with|on|in) (?:this|here|it|that)\b/i.test(text)) && here.what) {
       tour.n = 0;
       return { answer: `With ${here.what}, try ${quoted(here.ideas.slice(0, 3))}. Or tell me anything else you want done on this PC.`, acts, common: true };
@@ -94,7 +98,9 @@ module.exports = (ctx) => {
     order: 90, // whoever knows better what it is about has been asked before
     match(text, { running = false, wasAsked = false, spoken, brief } = {}) {
       if (wasAsked || agent.approval || brief) return null;
-      const kind = around(text);
+      const him = running ? null : himself(text, (k) => settings.get(k));
+      if (him) return { care: 'soon', weak: true, run: async () => ({ ...him, common: true }) };
+      const kind = around(text) || (CAN_IN.test(flat(text)) && mentioned(text).length ? 'can' : '');
       if (!kind) return null;
       const does = (fn) => ({ care: 'soon', weak: true, run: async () => fn() });
       if (running) return kind === 'still' || kind === 'faster' ? does(() => still(kind)) : null;

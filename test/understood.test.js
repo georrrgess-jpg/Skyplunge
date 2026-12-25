@@ -214,6 +214,27 @@ test('two wishes in one sentence are two, also when somebody here only hears one
   for (const [text, line] of [['set a timer for 5 minutes and 30 seconds', /^5 minutes and 30 seconds/], ['remind me at 5 to open the window and close the door', /to open the window and close the door/]]) assert.match((await said(t, [text])).lines[0], line, text);
 });
 
+test('what he is asked about himself is answered from how he is set, not made up', async (t) => {
+  const { himself } = require('../src/main/talk/himself');
+  const set = { rewind: false, voice: 'natural', shortcut: 'Control+Shift+Space', wakeWord: false, approval: 'risky' };
+  const says = (s, more) => himself(s, (k) => ({ ...set, ...more })[k])?.answer || '';
+  assert.match(says('Can you see my screen?'), /^Only while I work on something for you\..* In between I don’t look\.$/);
+  assert.match(says('are you watching my screen all the time', { rewind: true }), /Rewind is on as well/);
+  assert.match(says('hey Bob, how do I wake you up?'), /^Press Ctrl\+Shift\+Space or click me\. You can also switch on “Hey Bob”/);
+  assert.match(says('how do I wake you up', { wakeWord: true }), /or say “Hey Bob”\.$/);
+  assert.match(says('How do I change your voice?', { voice: 'off' }), /Now it is off\.$/);
+  assert.match(says('can I trust you'), /^Before I send, post, buy or delete anything, I ask you\./);
+  assert.match(says('can I trust you', { approval: 'never' }), /^You have told me not to ask/);
+  assert.match(says('do you save my conversations'), /stay on this PC/);
+  assert.match(says('how do I turn you off'), /“Quit Bob”/);
+  assert.match(says('how do I stop you'), /Esc twice/);
+  for (const s of ['is this safe to open', 'what model is this laptop', 'how do I close this', 'do you remember my birthday', 'can you see my screen and tell me what is wrong', 'how do I turn off the wifi']) assert.equal(says(s), '', s);
+  const { lines, b } = await said(t, ['what can you do in excel', 'what can’t you do']);
+  assert.equal(lines[0], 'There you can say “summarize this sheet”, “add a total row” or “make a chart of this”, among many other things.');
+  assert.match(lines[1], /^I can’t work in programs that run as administrator/);
+  assert.equal(b.requests.length, 0);
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;
