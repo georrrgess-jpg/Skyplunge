@@ -39,8 +39,8 @@ function readSpan(text) {
 
 /** 0.000512 as "512 MB" beside terabytes: each in the largest of the units that were given which leaves something before the point */
 const inOwn = (by, names) => (v) => {
-  const all = Math.abs(v) * by, [name, of] = names.find(([, u]) => all >= u * 0.9995) || names.at(-1);
-  return `${minus(v)}${Number((all / of).toPrecision(3)).toLocaleString('en-US')}\u00a0${name}`;
+  const all = Math.abs(v) * by, [name, of] = names.find(([, u]) => !all || all >= u * 0.9995) || names.at(-1), n = all / of;
+  return `${minus(v)}${(n >= 100 ? Math.round(n) : Number(n.toPrecision(3))).toLocaleString('en-US')}\u00a0${name}`;
 };
 
 /** Brings amounts of one kind to one unit, in place. Those that cannot be compared stay as they are. */
@@ -52,12 +52,12 @@ function alike(samples) {
   const given = some.map((s) => s.after.trim()), whole = some.map((s, i) => s.value * units[i].by), hours = among && Math.max(...units.map((u) => u.by)) >= 3600 && Math.min(...units.map((u) => u.by)) >= 60;
   // Times go into the smallest of their units, all else into that of the largest amount.
   const by = hours ? 3600 : among ? Math.min(...units.map((u) => u.by)) : units[whole.indexOf(Math.max(...whole))].by, after = hours ? 'h' : some[units.findIndex((u) => u.by === by)].after;
+  const far = !among && Math.min(...whole.map((v) => Math.abs(v / by)).filter(Boolean)) < 0.1;
   some.forEach((s, i) => {
-    const value = Number((whole[i] / by).toPrecision(hours ? 12 : 4));
-    Object.assign(s, { value, after, digits: hours ? 0 : (/\.(\d+)$/.exec(String(value)) || ['', ''])[1].length, ...(hours && { tell: inHours }) });
+    const value = Number((whole[i] / by).toPrecision(hours || far ? 12 : 4));
+    Object.assign(s, { value, after, digits: hours || far ? 0 : (/\.(\d+)$/.exec(String(value)) || ['', ''])[1].length, ...(hours && { tell: inHours }) });
   });
-  const least = Math.min(...some.map((s) => Math.abs(s.value)).filter(Boolean));
-  if (among || !(least < 0.1)) return;
+  if (!far) return;
   // Far apart, nobody would say 0.0005 TB.
   const names = [...new Map(given.map((n, i) => [units[i].by, n]))].map(([u, n]) => [n, u]).sort((a, b) => b[1] - a[1]), tell = inOwn(by, names);
   some.forEach((s) => (s.tell = tell));

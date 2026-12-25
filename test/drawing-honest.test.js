@@ -241,8 +241,8 @@ test('before and after compares a time in hours with one in minutes, and gives n
 
 test('amounts far apart are written as people say them, and what is not listed has a name of its own', () => {
   const texts = (head, lines) => [...render(head, lines).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1].replace(/\u00a0/g, ' '));
-  const disk = texts('bar Storage', ['Photos: 512 MB', 'Videos: 1.4 TB', 'Music: 23 GB']);
-  for (const s of ['512 MB', '1.4 TB', '23 GB']) assert.ok(disk.includes(s), `${s} in ${disk.join(' | ')}`);
+  const disk = texts('bar Storage', ['Photos: 512 MB', 'Mails: 1,234 MB', 'Videos: 1.4 TB', 'Music: 23 GB']);
+  for (const s of ['512 MB', '1.4 TB', '23 GB', '1.23 GB']) assert.ok(disk.includes(s), `${s} in ${disk.join(' | ')}`);
   const pie = texts('pie Where it goes', ['Rent: 48%', 'Food: 22%', 'Other: 5%']);
   assert.deepEqual([pie.filter((x) => x === 'Other').length, pie.includes('Not listed')], [1, true]);
   assert.ok(!texts('pie Where it goes', ['Rent: 48%', 'Food: 22%']).includes('Not listed'));
