@@ -235,7 +235,7 @@ test('a setting that could not be saved says so, a sum outside its limits too, a
 
 test('in the settings one list has words, choices stay in one piece, and what is not found leads to what is near', () => {
   const css = read('settings.css'), ez = read('settings-easier.css'), js = read('settings.js');
-  assert.match(read('home.js'), /classList\.toggle\('rail',[^\n]*settings/, 'the pages step back to their signs');
+  assert.match(read('home.js'), /function rail\(\) \{[\s\S]{0,200}settings[\s\S]{0,160}classList\.toggle\('rail', on\)/, 'the pages step back to their signs');
   assert.doesNotMatch(ez, /\.seg \{[^}]*flex-wrap: wrap/, 'a row of choices is never torn');
   assert.match(js, /if \(none\) \$\('none'\)\.replaceChildren\(nothing\(/);
   assert.match(js, /slice\(0, 3\);\s*return picked\.length/, 'three near ones');
