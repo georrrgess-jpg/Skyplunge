@@ -56,6 +56,11 @@ His face shows what he is doing: figures circle him while he does a sum, he puts
 
 He copes with fillers, slips and names that were heard wrong: "um, open, uh, Chrome, no wait, Spotify" opens Spotify. When a sentence could mean two things, he leaves it to the model instead of guessing.
 
+- **Take your time.** Bob waits when a sentence is not finished, and asks for what is missing: "Search for what?"
+- **Put him right.** Say "No, I said Chrome", "I meant eight" or "wrong one" right after it. A reminder, alarm or timer is changed and not made twice, and he remembers names and words that he got wrong.
+- **Take dictation.** Say "Take dictation" and speak; Bob types it, with the punctuation you say.
+- **Slower or faster.** "Speak slower", "no, faster", "too fast": one step at a time.
+
 If the Wi-Fi drops or the PC has slept, what you just said is kept in memory for a few seconds and sent once he is back. When something is in the way, such as no internet or no credit, he says so in plain words, with the button that helps.
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. When the answer may have changed he looks at Wikipedia or the BBC's headlines first, which is free, and searches the web when they don't have it. Ask the same thing again within a while and the answer comes from memory. Of a long answer he reads the first sentences and shows the rest: say "go on" and he reads on, or switch on "Read long answers to the end" in Settings.

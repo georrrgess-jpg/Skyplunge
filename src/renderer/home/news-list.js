@@ -9,6 +9,8 @@ export const NEWS = [
   { icon: 'folder', title: 'Your files, done for you', text: 'Merge or split PDFs, shrink photos, tidy a folder. It happens on this PC, and your originals stay or come back.', say: 'What is filling up my disk?' },
   { icon: 'shield', page: 'privacy', title: 'Privacy in plain words', text: 'What stays on this PC, what goes to OpenAI and when, and what is on just now, with the way to change it.' },
   { icon: 'check', title: 'The right button far more often', text: 'Also when several have the same name or it is very small. When a click does nothing I try another way, but never with Send, Buy or Delete.', small: true },
+  { icon: 'mic', title: 'I let you finish', text: 'I cut you off far less often when you pause to think, and ask for the half that is missing instead of guessing.', small: true },
+  { icon: 'text', title: 'Put me right on the spot', text: '“No, I said Tuesday” or “I meant eight” changes what I have just set up. Many misheard words I mend by myself.', small: true },
   { icon: 'bolt', title: 'No waiting for nothing', text: 'I see when a page is still loading and go on the moment it is there, also beside a film.', small: true },
   { icon: 'plug', title: 'I say what is wrong', text: 'Ask why I can’t hear you, why there is no sound or why I am slow. Mostly there is a button that mends it.', small: true },
   { icon: 'sound', title: 'Your PC by voice', text: 'How loud one program is, which speakers play, Bluetooth, night light, or shutting down in an hour.', small: true },
