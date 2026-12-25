@@ -58,6 +58,14 @@ function span(text, now = Date.now()) {
   }
   m = /^(\d{4}-\d{2}-\d{2})(?:\s*(?:to|until|\.\.|–|-)\s*(\d{4}-\d{2}-\d{2}))?$/.exec(t);
   if (m && isDay(m[1]) && (!m[2] || (isDay(m[2]) && m[2] >= m[1]))) return make(dayOf(m[1]), Math.min(366, m[2] ? daysBetween(dayOf(m[1]), dayOf(m[2])) + 1 : 1), m[2] && m[2] !== m[1] ? `${dayName(dayOf(m[1]), now)} to ${dayName(dayOf(m[2]), now)}` : '');
+  m = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(t); // "the 31st"
+  if (m) {
+    for (let k = 0; k < 3; k++) {
+      const day = new Date(today.getFullYear(), today.getMonth() + k, Number(m[1]));
+      if (day.getDate() === Number(m[1]) && day >= today) return make(day);
+    }
+    return null;
+  }
   m = new RegExp(`^(?:${MONTH} (\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH})$`).exec(t);
   if (m) {
     const month = MONTHS.findIndex((x) => x.startsWith((m[1] || m[4]).slice(0, 3))), date = Number(m[2] || m[3]);

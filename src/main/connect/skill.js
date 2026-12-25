@@ -7,7 +7,7 @@ const { span, dayName, clock, minutes, DAY } = require('./days');
 const { nameOf, cut } = require('./mail');
 const agenda = require('./agenda');
 const needs = require('./needs');
-const { brief } = require('./brief');
+const { brief, count: number } = require('./brief');
 
 const FOLLOW_MS = 3 * 60e3; // how long "read it" is about the mails he has just told them of
 const ALOUD = 900; // letters read out at a time
@@ -25,7 +25,7 @@ const ON = [
   re('what(?:\'s| is) on(?: for)?(?: (.+))?'),
   re(`(?:what(?:'s| is)|tell me what(?:'s| is)|check|read me|tell me) (?:on |in )?(?:my|the) ${AGENDA}(?: (?:looking )?like)?(?: (?:for|on))?(?: (.+))?`),
   re(`(?:what|which|what ${MEETING}|which ${MEETING}|how many ${MEETING}) (?:do i have|have i got)(?: (?:on|planned|scheduled|coming up))?(?: (?:for|on))?(?: (.+))?`),
-  re(`(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? ((?!my ).+)`),
+  re(`(?:(?:do i have|have i got|is there) (?:anything|any ${MEETING}|any plans)|anything(?= (?:on|in) my ${AGENDA}))(?: (?:on|planned|scheduled|coming up))?(?: (?:on|in) my ${AGENDA})?(?: (?:for|on))? ((?!my ).+)`),
   re(`(?:how|what)(?: does| will|'s| is) (today|tomorrow|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?`),
   re('(?:how|what) (?:does|will) my (today|tomorrow|weekend|(?:next|this) \\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: \\w+)?) look(?:ing)?(?: like)?'),
   re("what(?:'s| is) (?:happening|going on|planned|coming up|up) (?:on |for )?(tomorrow|(?:this |next )?weekend|(?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)"),
@@ -41,7 +41,7 @@ const NEW_MAIL = [
   re(`(?:(?:do i have|have i got|is there|are there|did i get|have i gotten) )?(?:any |some )?(?:new|unread) ${MAIL}(?: from ${NAME})?(?: today)?`),
   re(`(?:check|have a look at|look at) (?:my )?(?:${MAIL}|inbox)()`),
 ];
-const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get) )?any ${MAIL} from ${NAME}`);
+const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get) )?any (?:new )?${MAIL} from (?:the (?=\\p{L}+$))?${NAME}`);
 const READ = re(`read (?:me |out )?(?:the|my) (?:last|latest|newest|most recent|new) ${MAIL}(?: from ${NAME})?(?: (?:out loud|aloud|to me|out))*`);
 const READ_THAT = re(`read (?:me |out )?(?:(it|that|that one|them|that ${MAIL}|the ${MAIL})|(?:the )?(first|second|third|fourth|fifth|last)(?: (?:one|${MAIL}))?|(?:number|mail) (one|two|three|four|five|[1-9])|the (?:one|${MAIL}) from ${NAME})(?: (?:out loud|aloud|to me|out))*`);
 const READ_ON = re('(?:read on|keep reading|go on reading|continue reading|read (?:me )?the rest)(?: of it)?');
@@ -50,12 +50,17 @@ const ANSWER = '(?:answer(?:ed|ing)?|repl(?:y|ies|ied|ying)|respon(?:se|d(?:ed|i
 const WAS_IT = re(`what (?:was|did|does|is|said|does it say in) (?:the |that |this )?${MAIL}(?: from ${NAME})? (?:about|on|regarding) (?:the |my |our )?(.{2,50}?)(?: (?:say|about|again|say again))?`);
 const OWED = [
   re(`(?:what|which|who|any(?:one|body|thing)?|do i have any(?: ${MAIL})?|are there any(?: ${MAIL})?)(?: ${MAIL})?(?:(?: that| who)? (?:still )?(?:needs?|wants?|waits? for|(?:is|are) waiting for)|(?: do)? i(?: still)? (?:need|have) to|(?: that)? need) (?:an? |my |to be )?${ANSWER}(?: to)?(?: from me)?(?: today)?`),
+  re(`does any(?:one|body) (?:need|want) (?:something|anything)(?: from me)?|what are my (?:most )?(?:important|urgent|pressing) ${MAIL}`),
   re(`who (?:have|did|haven't|didn't) i (?:not |still )?(?:not )?${ANSWER}(?: to| back)*(?: yet)?|who do i (?:still )?owe (?:an? )?(?:${ANSWER}|${MAIL})(?: to)?|who(?:'s| is) waiting (?:for|on) me|(?:what|which) ${MAIL} have i not ${ANSWER}(?: to)?(?: yet)?`),
   re(`(?:do i have |are there |is there |have i got )?any(?:thing)? (?:important|urgent|pressing)(?: ${MAIL}| in my (?:inbox|${MAIL}))+|(?:what|which)(?:'s| is| are|(?: of)? my)? ?${MAIL}? ?(?:is |are )?(?:important|urgent)(?: in my (?:inbox|${MAIL}))|(?:go through|triage|sort through|check) my (?:inbox|unread ${MAIL}) (?:for me|and tell me what matters)`),
 ];
 const SILENT = re(`who (?:hasn't|has not|didn't|did not) (?:yet )?(?:${ANSWER}|written back|got(?:ten)? back|come back)(?: to me| back)*(?: yet)?|(?:who|what|which ${MAIL}) am i (?:still )?waiting (?:on|for)|(?:am i|is there anyone i'm) waiting (?:on|for) (?:any(?:one|body|thing)|an? ${ANSWER})(?: by ${MAIL})?`);
 const HAS_REPLIED = re(`(?:has|did|have) ${NAME} (?:${ANSWER}|written(?: back)?|write(?: back)?|e-?mail(?:ed)?|got(?:ten)? back|get back)(?: to)?(?: me)?(?: back)?(?: yet| today)*`);
-const HOW_MANY = re(`how many (?:new |unread )?${MAIL} (?:do i have|have i got|are there)(?: (?:unread|in my inbox|today))*|(?:what's my )?unread count`);
+const WROTE = re(`who (?:has |have )?(?:e-?mailed|mailed|written to|wrote to|wrote|messaged) (?:to )?me(?: (today|this morning|yesterday|this week|since yesterday))?`);
+const REPLIED_ON = re(`(?:has|did|have) ${NAME} (?:${ANSWER}|written back|write back|got(?:ten)? back|get back)(?: to)?(?: me)?(?: back)? (?:about|on|regarding) (?:the |my |our )?(.{2,40})`);
+const SUM_UP = re(`(?:summari[sz]e|sum up|go over|what's in|tell me what's in|give me a summary of) my (?:inbox|(?:unread |new )?${MAIL})`);
+const HOW_MANY = re(`how many (?:new |unread )?${MAIL} (?:do i have|have i got|are there)(?: (?:unread|in my inbox))*|(?:what's my )?unread count`);
+const HOW_MANY_CAME = re(`how many (?:new )?${MAIL} (?:did i (?:get|receive)|have i (?:got|gotten|received)|came in|do i have|are there)(?: (today|yesterday|this morning))`);
 const ABOUT_IT = re(`(?:(?:find|show|look for|search for|read|open)(?: me)? (?:the |that |my )?|(?:do i have |have i got |is there |are there )?any )(?:last |latest )?${MAIL}(?: from ${NAME})? (?:about|on|regarding|with|mentioning) (?:the |my |our )?(.{2,50})`);
 const FIND_FROM = re(`(?:find|show|look for)(?: me)? (?:the |that |my )?(?:last |latest )?${MAIL} from ${NAME}`);
 const CAME = re(`(?:what|which|any) ${MAIL} (?:(?:have )?(?:come|came|arrived|gotten|got)(?: in)?|(?:did|have) i (?:get|got|gotten|receive|received))(?: (?:in|since))?(?: (today|this morning|yesterday))?`);
@@ -64,6 +69,7 @@ const BRIEF = [
   re(`(?:give|read|tell) me (?:my |the |a )?(?:(?:morning|daily|quick|day's) )?(?:brief(?:ing)?|run-?down|overview|update)(?: (?:for|of|on) (?:my day|(.+)))?`),
   re('(?:catch me up|fill me in|brief me)(?: (?:on|about|for) (?:my day|things|everything|(.+)))?'),
   re('(?:run|walk|take) me through (?:my day|(.+))'),
+  re('(?:tell|talk to) me about my day(?: (?:for |on )?(.+))?'),
   re("what(?:'s| is) (?:on my plate|important|most important|coming up)(?: (?:for )?(.+))?"),
   re("(?:what|how)(?:'s| is| does) my day(?: look(?:ing)?)?(?: like)?()"),
   re('what matters(?: most)?(?: (?:for )?(.+))?'),
@@ -128,7 +134,7 @@ class Skill {
   meant(t, said = '') {
     if (PAGE.test(t)) return () => (this.openPage(), { answer: 'Here are your connections.' });
     const wish = BRIEF.map((r) => r.exec(t)).find(Boolean), day = wish && readTime((wish[1] || 'today').replace(/^about /, ''), this.now());
-    if (day?.days === 1 && day.at === null) return () => this.briefing(day);
+    if (day?.days === 1 && day.at === null) return () => (day.part && this.hasCalendar() ? this.day('on', day) : this.briefing(day)); // an evening alone is no whole day
     if (this.hasCalendar()) {
       const got = agenda.meant(this, t);
       if (got) return got;
@@ -182,8 +188,15 @@ class Skill {
     if (OWED.some((r) => r.test(t))) return () => this.owed();
     if (SILENT.test(t)) return () => this.silent();
     if (HOW_MANY.test(t)) return () => this.howMany();
-    let m = HAS_REPLIED.exec(t);
+    let m = HOW_MANY_CAME.exec(t);
+    if (m) return () => this.cameIn(m[1] === 'yesterday' ? 'yesterday' : 'today');
+    m = WROTE.exec(t);
+    if (m) return () => this.wrote(m[1] || 'today');
+    m = HAS_REPLIED.exec(t);
     if (m) return () => this.replied(m[1]);
+    m = REPLIED_ON.exec(t);
+    if (m) return () => this.found({ from: m[1], words: m[2] }, true);
+    if (SUM_UP.test(t)) return () => this.inbox();
     m = SAID.exec(t);
     if (m && (/mail|write|by /.test(t) || !m[2])) return () => this.saidBy(m[1], m[2], !/mail|write|by /.test(t));
     m = CAME.exec(t);
@@ -251,7 +264,7 @@ class Skill {
     } else {
       const by = Map.groupBy ? Map.groupBy(left, (e) => dayName(Math.max(e.start, from), now)) : group(left, (e) => dayName(Math.max(e.start, from), now));
       const all = [...by].map(([day, list]) => `${cap(day)}: ${say(list.slice(0, 4))}${list.length > 4 ? `, and ${list.length - 4} more` : ''}.`);
-      answer = `${left.length} thing${left.length === 1 ? '' : 's'} ${label}. ${all.join(' ')}`;
+      answer = `${cap(number(left.length))} thing${left.length === 1 ? '' : 's'} ${label}. ${all.join(' ')}`;
     }
     return { answer: answer + this.but(got), known: known(`Bob told them what is on ${on(label)}: ${left.slice(0, 4).map((e) => `event ${e.n} “${cut(e.title, 24)}”`).join(', ')}${left.length > 4 ? ' and more' : ''}; “calendar list” has it all`) };
   }
@@ -345,6 +358,12 @@ class Skill {
     return { answer: `${mails.length === 100 ? 'At least 100' : mails.length} unread${people.length && people.length < mails.length ? `, ${people.length} of them from ${people.length === 1 ? 'a person' : 'people'}: ${and([...new Set(people.slice(0, 3).map((m) => title(nameOf(m.from))))])}${people.length > 3 ? ' and others' : ''}` : ''}.` };
   }
 
+  /** The inbox in two breaths: how much is new, and who waits. */
+  async inbox() {
+    const [new_, owed] = await Promise.all([this.howMany(), this.owed()]);
+    return { answer: `${new_.answer.replace(/^None\. /, '')} ${owed.answer}`, known: owed.known };
+  }
+
   /** "Has Sam replied?" */
   async replied(name) {
     this.busy?.('Looking at your mail');
@@ -377,6 +396,31 @@ class Skill {
     if (read) return this.aloud(mails[0].n);
     const say = (m) => `${title(nameOf(m.from))}, ${age(m.date, this.now())}: “${title(m.subject)}”`;
     return { answer: `${mails.length === 1 ? 'One mail' : `${mails.length === 5 ? 'The latest' : mails.length} mails`}${said}. ${mails.slice(0, 3).map(say).join('; ')}.${mails.length === 1 ? ' Say “read it” to hear it.' : ' Say “read the first one” to hear it.'}${but}`, known: known(`Bob found ${mails.slice(0, 4).map((m) => `mail ${m.n} from ${cut(nameOf(m.from), 20)} “${cut(m.subject, 20)}”`).join(', ')}`) };
+  }
+
+  /** "Who emailed me yesterday?" People first, and how many came by machine. */
+  async wrote(when) {
+    this.busy?.('Looking at your mail');
+    const d = span(/yesterday/.test(when) ? 'yesterday' : /week/.test(when) ? 'this week' : 'today', this.now()), to = /since/.test(when) ? Infinity : d.to;
+    const { mails, failed } = await this.mail.list({ since: d.from }, { count: 40 }), but = failed.length ? ` I could not look everywhere: ${failed[0]}` : '';
+    const came = mails.filter((m) => m.date >= d.from && m.date < to), people = came.filter((m) => needs.personal(m)), by = new Map();
+    for (const m of people) by.set(nameOf(m.from), [...(by.get(nameOf(m.from)) || []), m]);
+    const rest = came.length - people.length, others = rest ? ` ${rest} more ${rest > 1 ? 'are' : 'is'} no personal mail.` : '';
+    if (!came.length) return { answer: `Nobody ${/week|since/.test(when) ? when : when === 'yesterday' ? 'yesterday' : 'today'}.${but}` };
+    if (!by.size) return { answer: `Nobody in person. ${came.length === 1 ? 'One mail came' : `${came.length} mails came`}, all of them news or notices.`.replace('One mail came, all of them news or notices', 'One mail came, a notice') + but };
+    this.told = { at: this.now(), mails: [...by.values()].map((x) => x[0]) };
+    const say = ([who, x]) => `${title(who)}${x.length > 1 ? ` (${x.length} mails)` : ''}, “${title(x[0].subject)}”`;
+    return { answer: `${[...by].slice(0, 4).map(say).join('; ')}${by.size > 4 ? `; and ${by.size - 4} more` : ''}.${others} Say “read the first one” to hear it.${but}`, known: known(`Bob told them who wrote: ${[...by].slice(0, 4).map(([who, x]) => `mail ${x[0].n} from ${cut(who, 20)}`).join(', ')}`) };
+  }
+
+  /** "How many mails did I get today?" */
+  async cameIn(when) {
+    this.busy?.('Counting your mail');
+    const d = span(when, this.now()), { mails } = await this.mail.list({ since: d.from }, { count: 100 }), came = mails.filter((m) => m.date >= d.from && m.date < d.to), people = came.filter((m) => needs.personal(m));
+    if (!came.length) return { answer: `None ${when}.` };
+    this.told = { at: this.now(), mails: people.length ? people : came };
+    const who = [...new Set(people.map((m) => title(nameOf(m.from))))];
+    return { answer: `${came.length >= 100 ? 'At least 100' : cap(number(came.length))} ${when}${people.length ? `, ${people.length === came.length ? 'all' : number(people.length)} from people: ${and(who.slice(0, 3))}${who.length > 3 ? ` and ${number(who.length - 3)} more` : ''}` : ', all news or notices'}.` };
   }
 
   async readLast(name) {

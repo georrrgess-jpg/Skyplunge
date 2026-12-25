@@ -106,6 +106,12 @@ const ASKED = {
   'is my calendar clear on Friday': 'Friday you’re free all the time between 9 AM and 6 PM.', 'what time does the client visit end': 'Client visit ends at 5 PM.', 'when will the standup be over': 'Standup ends at 9:15 AM.',
   'do I have time for a coffee before my next meeting': 'Yes: there is an hour and a half until Standup at 9 AM.', 'do I have time for a workout before the dentist': 'Yes: there are six hours and 15 minutes free until Dentist at 3 PM.',
   'is there time for a two hour lunch before my next meeting': 'Not really: only an hour and a half until Standup at 9 AM.',
+  'is there a gap between my meetings today': 'Today, between 9 AM and 6 PM, you’re free from 9:15 AM to 10 AM, from 11 AM to 3 PM and from 5 PM.', 'am I free for dinner tomorrow': 'Not the whole time. Tomorrow you have Gym from 6 PM to 7 PM.', 'am I free for lunch on Friday': 'Yes, you’re free Friday from 12 PM to 1 PM.',
+  'is tomorrow busy': 'Fairly busy: three things tomorrow, an hour and 45 minutes in all.', 'do I have back to back meetings today': 'No, there is a break after each one today.', "what's coming up this afternoon": 'This afternoon: 3 PM Dentist, at 12 King Street and 4 PM Client visit, at Acme.',
+  "what's the address of the dentist": 'Dentist is at 12 King Street, today at 3 PM.', "what's the address of the White House": null,
+  'what is on the 31st': 'Thursday, December 31: 12 PM Lunch with Sam.', 'is the dentist on my calendar': 'Yes, today at 3 PM, at 12 King Street.', 'is dinner on my calendar': 'No, I see nothing like that on your calendar in the next two months.', 'do I have the gym today': 'No, not today: Gym is tomorrow at 6 PM.', "when is Priya's one on one": 'Tomorrow at 2 PM: One on one with Priya.',
+  'anything on my calendar tomorrow morning': 'Tomorrow morning: 9 AM Standup.', "what's the best time to plant tomatoes": null, 'do I have a dog today': null,
+  'am I free tomorrow after 2': 'Not the whole time. Tomorrow you have One on one with Priya from 2 PM to 2:30 PM and Gym from 6 PM to 7 PM.', 'am I free before 9 tomorrow': 'Yes, you’re free tomorrow from 8 AM to 9 AM.', 'is there a conflict on Friday': 'No, nothing overlaps on Friday.', 'is there a conflict in this file': null,
   'when is the Super Bowl': null, 'when is the next bus': null, 'where is my phone': null, 'when is my flight': null, 'how long is the Nile': null, 'who is in the band': null,
 };
 test(`${Object.keys(ASKED).length} questions about the calendar, answered or left alone`, async (t) => {
@@ -176,6 +182,13 @@ test('who waits for an answer: people who ask something and got none', async (t)
   assert.equal(await w.say('who have I not replied to'), await w.say('do I have any important emails'));
 });
 
+test('when something was the last time, and who is asked for the first or the last meeting', async (t) => {
+  const w = world(t, { events: [...EVENTS(), event('Dentist check-up', -70, 9, 0, 30), event('Dentist check-up', -100, 9, 0, 30)] });
+  assert.equal(await w.say('when was my last dentist appointment'), 'Tuesday, October 13 at 9 AM: Dentist check-up.', 'the later of the two');
+  assert.equal(await w.say('when did I last see the vet'), 'I see nothing like that in the last half year.');
+  assert.equal(await w.say('when was the last ice age'), null);
+});
+
 test('mail by people comes before newsletters, and questions about it are answered', async (t) => {
   const w = world(t);
   assert.equal(await w.say('any new mail'), '3 new mails. One is from a person: Dana Fox about “Budget for Q1”. The other 2 are newsletters or notices, from Weekly Deals and Billing.');
@@ -210,7 +223,35 @@ test('a meeting is made shorter or longer, put in the first free hour, or into a
   assert.match(await w.say('yes'), /^Call with Ben is on your calendar for tomorrow, 9:30 AM to 10 AM/);
   assert.equal(await w.say('move the gym to Thursday morning'), 'Thursday at 9 AM is free. Move Gym there?');
   assert.match(await w.say('yes'), /^Gym is now on Thursday at 9 AM/);
+  assert.equal(await w.say('book two hours for deep work on Friday morning'), 'Friday at 9 AM is free, for two hours. Shall I put Deep work there?');
+  assert.equal(await w.say('no'), 'Okay, I’ll leave it.');
+  assert.equal(await w.say('move my first meeting tomorrow to 10'), 'Standup is now tomorrow at 10 AM. Say “undo” to put it back.');
+  assert.match(await w.say("I can't make the gym on Thursday"), /^Delete Gym, Thursday/);
+  assert.equal(await w.say('no'), 'Okay, I’ll leave it.');
+  assert.match(await w.say("what's the best time for a call on Friday"), /^Friday at .* for 30 minutes\. Say “book the first”/);
   assert.match(await w.say("add lunch with Priya on Friday at 12:30 at Nando's"), /^Lunch with Priya is on your calendar for Friday, 12:30 PM to 1:30 PM/);
   assert.equal(w.done.at(-1)[1].place, "Nando's");
+  assert.match(await w.say('put the parents evening on the calendar for the 14th of January at 6'), /^Parents evening is on your calendar for Thursday, January 14, 6 PM/);
+  assert.match(await w.say('schedule a 45 minute call with Olga on Monday at 10'), /^Call with Olga is on your calendar for Monday, 10 AM to 10:45 AM/);
+  assert.match(await w.say('move the client visit to Monday at the same time'), /^Client visit is now on Monday at 4 PM/);
+  assert.match(await w.say("cancel my 3 o'clock"), /^Delete Dentist, today, 3 PM/);
+  assert.equal(await w.say('no'), 'Okay, I’ll leave it.');
+  assert.match(await w.say('schedule a call with Dana for tomorrow at 11 for half an hour'), /^Call with Dana is on your calendar for tomorrow, 11 AM to 11:30 AM/);
+  assert.match(await w.say('schedule a meeting for Friday at 3 with Sam'), /^Meeting with Sam is on your calendar for Friday, 3 PM to 4 PM/);
+  assert.match(await w.say('book coffee for next Tuesday at 10'), /^Coffee is on your calendar for Tuesday, December 29, 10 AM to 11 AM/);
+  assert.equal(await w.say('book a flight to Rome for Friday at 9'), null);
   assert.match(await w.say("add dinner at Luigi's on Friday at 7"), /^Dinner is on your calendar for Friday, 7 PM to 8 PM/);
+});
+
+test('who wrote: the people by name, and the rest in a word', async (t) => {
+  const w = world(t);
+  assert.equal(await w.say('who emailed me today'), 'Dana Fox, “Budget for Q1”; Sam Ortiz, “Lunch”. 1 more is no personal mail. Say “read the first one” to hear it.');
+  assert.match(await w.say('read the first one'), /^Dana Fox/);
+  assert.equal(await w.say('who wrote to me yesterday'), 'Priya Rao, “Contract draft”. 1 more is no personal mail. Say “read the first one” to hear it.');
+  assert.match(await w.say('did Sam answer about lunch'), /^Sam Ortiz, today .* about “Lunch”\. See you at noon!/);
+  assert.match(await w.say('how many mails did I get today'), /^Three today, two from people: Dana Fox and Sam Ortiz\.$/);
+  assert.match(await w.say('summarize my inbox'), /^3 unread, 1 of them from a person: Dana Fox\. 2 mails wait for your answer\./);
+  assert.match(await w.say('does anyone need something from me'), /^2 mails wait for your answer/);
+  t.mock.timers.reset();
+  assert.equal(await world(t, { mails: [] }).say('who emailed me today'), 'Nobody today.');
 });
