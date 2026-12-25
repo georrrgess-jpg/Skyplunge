@@ -92,6 +92,7 @@ const both = (a, b) => ({ ...a, ...b });
 
 /** Cuts the time out of a sentence, wherever it stands. @returns { rest, spec, middle } or null when two times contradict */
 function cut(text, c, spec = {}, more = {}) {
+  more = { ...more, day: spec }; // "tonight ... tomorrow": the first is when
   const back = pull(text, times(c, { ends: 'back', ...more }));
   if (back.found) return { rest: back.rest, spec: both(spec, back.spec) };
   // "Check my email every morning at 9 and summarize it"

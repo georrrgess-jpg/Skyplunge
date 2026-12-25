@@ -450,6 +450,7 @@ function interval(s, o) {
 const FRONT = PIECES.map(([p, add, how]) => [new RegExp(`^(?:${p})(?=[\\s,.;:!?]|$)`), add, how]);
 const BACK = PIECES.map(([p, add, how]) => [new RegExp(`(?:^|[\\s,(])(?:${p})$`), add, how]);
 
+const DAYS_OF = ['date', 'wd', 'md', 'dom', 'domDay', 'rel']; // what of a spec names a day
 /** Takes one piece off that end of the text. @returns what is left, or null when there is no time there */
 function bite(text, spec, end, options) {
   let best = null;
@@ -465,6 +466,8 @@ function bite(text, spec, end, options) {
   if (!best) return null;
   const mine = structuredClone(spec);
   if (best.add(best.said, mine, options) === false) return null;
+  // "Remind me tonight to take the 9 am train tomorrow": the first day is when, the second belongs to what.
+  if (end === 'back' && options.day && DAYS_OF.some((k) => mine[k] !== undefined && JSON.stringify(mine[k]) !== JSON.stringify(options.day[k]))) return null;
   for (const k of Object.keys(spec)) delete spec[k];
   Object.assign(spec, mine, { found: true });
   const left = end === 'front' ? text.slice(best.m[0].length) : text.slice(0, best.m.index);
@@ -475,7 +478,7 @@ const tidy = (text) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+
 
 /**
  * Reads the time at the start and at the end of a sentence.
- * @param options { now, h24, monthFirst, terse: "fri 9" counts too, wake: an alarm, ends: 'front' | 'back' | 'both', near: an earlier rule to change }
+ * @param options { now, h24, monthFirst, terse: "fri 9" counts too, wake: an alarm, ends: 'front' | 'back' | 'both', near: an earlier rule to change, day: what was said of the day before this text }
  * @returns { rest, found, spec }  `rest` keeps the capitals of what was said
  */
 function pull(text, options = {}) {
@@ -484,10 +487,11 @@ function pull(text, options = {}) {
   const ends = options.ends || 'both';
   for (const end of ['front', 'back']) {
     if (ends !== 'both' && ends !== end) continue;
+    const before = { ...options.day, ...spec }, day = end === 'back' && DAYS_OF.some((k) => before[k] !== undefined) && structuredClone(before);
     for (let i = 0; i < 8 && rest; i++) {
       const low = tidy(rest);
       if (low.length !== rest.length) break; // a letter that changes length when lowered; leave such text alone
-      const left = bite(low, spec, end, options);
+      const left = bite(low, spec, end, { ...options, day });
       if (left === null) break;
       rest = end === 'front' ? rest.slice(rest.length - left.length) : rest.slice(0, left.length);
     }

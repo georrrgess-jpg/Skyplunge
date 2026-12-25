@@ -64,6 +64,11 @@ const NEW = [
   ['remind me in ten to check the oven', 'remind Check the oven @ Today at 10:27 AM'],
   ['remind me tomorrow at the same time to call grandma', 'remind Call grandma @ Tomorrow at 10:17 AM'],
   ['remind me on Friday the 1st to pay rent', 'remind Pay rent @ Fri, Jan 1 at 9 AM'],
+  // Two days in one sentence: the first is when, the second belongs to what.
+  ['remind me tonight to take the 9 am train tomorrow', 'remind Take the 9 am train tomorrow @ Today at 8 PM'],
+  ['remind me in two days to pay the rent on Friday', 'remind Pay the rent on Friday @ Thursday at 9 AM'],
+  ['remind me on Friday to call Sam next week', 'remind Call Sam next week @ Friday at 9 AM'],
+  ['tomorrow remind me to call Sam at 5', 'remind Call Sam @ Tomorrow at 5 PM'],
   ['remind me to buy a present before Christmas', 'remind Buy a present @ Thursday at 9 AM'],
   ['remind me in 3 business days to chase the invoice', 'remind Chase the invoice @ Friday at 9 AM'],
   ['remind me ten minutes before my 3 o\'clock meeting to print the slides', 'remind Print the slides @ Today at 2:50 PM'],
