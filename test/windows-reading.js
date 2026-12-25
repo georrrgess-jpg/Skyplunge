@@ -71,7 +71,7 @@ module.exports = async ({ app, socket, talk, wake, parts, settings, windows }) =
       const read = await reader.read({ data, lang }), seen = layout(read), after = score(seen.text, p.truth), ms = Date.now() - t;
       for (const k of [p.kind, 'all']) add(`${k} before`, before, slow), add(`${k} after`, after, ms);
       list.push({ name: p.name, kind: p.kind, before, after, reason: read.reason });
-      console.log(`INFO  ${p.name.padEnd(18)} letters wrong ${pc(before.chars).padStart(6)} ${pc(after.chars).padStart(6)}  words missed ${pc(before.words).padStart(6)} ${pc(after.words).padStart(6)}  ${after.shape ? 'shape' : '     '}  ${slow} ${ms} ms  ${read.reason || ''}${seen.unsure.length ? `  not sure of ${seen.unsure.slice(0, 5).join(' ')}` : ''}`);
+      console.log(`INFO  ${p.name.padEnd(18)} letters wrong ${pc(before.chars).padStart(6)} ${pc(after.chars).padStart(6)}  words missed ${pc(before.words).padStart(6)} ${pc(after.words).padStart(6)}  ${after.shape ? 'shape' : '     '}  ${slow} ${ms} ms  ${read.reason || ''}${Math.abs(read.angle) >= 1 ? `  set straight by Windows, ${read.angle}°` : ''}${seen.unsure.length ? `  not sure of ${seen.unsure.slice(0, 5).join(' ')}` : ''}`);
       if (after.chars > 0.05) console.log(`INFO      ${flat(seen.text).replace(/\s+/g, ' ').slice(0, 200)}`);
     }
     for (const [k, s] of Object.entries(sum)) console.log(`INFO  ${k.padEnd(16)} ${String(s.n).padStart(2)} pictures  letters wrong ${pc(s.chars / s.n)}  words missed ${pc(s.words / s.n)}  in order ${pc(s.order / s.n)}  same shape ${s.shape}  ${Math.round(s.ms / s.n)} ms`);
@@ -127,7 +127,7 @@ module.exports = async ({ app, socket, talk, wake, parts, settings, windows }) =
     await show('parts list');
     let said = await say('Copy the table from this screenshot');
     const [item] = await clipboard.read(), html = item.types.includes('text/html') ? await (await item.getType('text/html')).text() : '';
-    check('copies a table as a table', /5 rows/.test(said) && /<table/.test(html) && /Hinge/.test(html), `${said} | ${html.slice(0, 80)}`);
+    check('copies a table as a table', /5 rows/.test(said) && /<table/.test(html) && /Hinge/.test(html), `${said} | ${item.types.join(', ')} | ${html.slice(0, 80)}`);
     await show('invoice');
     said = await say('What is the total on this screenshot?');
     check('tells the total', /65\.27/.test(said), said);
