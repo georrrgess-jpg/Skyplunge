@@ -52,7 +52,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: t
 
 let settings, input, reach, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
-let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
+let islandRect = null, hovering = false, felt = false /* it takes the mouse */, typing = false, voice = true, alone = false;
 let previousFocus = null, quitting = false;
 let parts = {}, home;
 const settingsHeard = [], quitHeard = [];
@@ -182,11 +182,13 @@ function trackPointer() {
   const next = (on && !mine) || !!parts.bar?.moving();
   if (next !== hovering) {
     hovering = next;
-    island.setIgnoreMouseEvents(!next);
     if (next) offerIdeas();
     if (next) island.moveTop(); // a card that was typed in, or came later, may lie over it and would take the click
     send(island, 'hover', next);
   }
+  // Its last few pixels to the right and below are air, and keep the bar open for a pointer that is near. A click there is meant for what lies beside it.
+  const air = islandRect.height > 40 ? 6 : 0, takes = next && (!on || (x <= islandRect.x + islandRect.width - air && y <= islandRect.y + islandRect.height - air));
+  if (takes !== felt) island.setIgnoreMouseEvents(!(felt = takes));
   if (talk.active) {
     const d = eyes.current().bounds;
     send(island, 'look', { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
@@ -362,7 +364,7 @@ function wire() {
       hovering = false;
       send(island, 'hover', false);
     }
-    island.setIgnoreMouseEvents(true); // Bob may need to click something underneath his own bar
+    island.setIgnoreMouseEvents(!(felt = false)); // Bob may need to click something underneath his own bar
     send(overlay, 'glide', { ...toOverlay(g), ms: g.ms });
   });
   input.on('click', (c) => send(overlay, 'click', toOverlay(c)));
