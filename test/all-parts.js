@@ -86,7 +86,7 @@ async function everyone(t, options) {
   add('wake');
   add('web');
   // With `pages` (a Map) the pages of his window are wanted too, see access.test.js.
-  if (options?.pages) add('crew'), add('start'), add('updates', { fetch: async () => { throw new Error('no network here'); } }), add('privacy');
+  if (options?.pages) Object.assign(ctx.app, { getVersion: () => '3.8.0', getLocale: () => 'en-US', getLoginItemSettings: () => ({}), on() {} }), add('crew'), add('start'), add('updates', { fetch: async () => { throw new Error('no network here'); } }), add('privacy');
   talk.use = use;
 
   // What he knows, has and has been taught.

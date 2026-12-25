@@ -178,7 +178,7 @@ module.exports = (ctx) => {
     if (talk.active) offer();
     else talk.once?.('state', () => setTimeout(offer, 1500).unref?.());
   }
-  const offer = () => talk.active && talk.emit('caption', { kind: 'say', text: 'You use a screen reader. I can speak myself, or leave that to it. Say “you speak” or “leave it to the screen reader”.', acts: [{ label: 'You speak', send: 'island:reader', data: 'speak' }, { label: 'Leave it to the reader', send: 'island:reader', data: 'leave' }] });
+  const offer = () => talk.active && talk.emit('caption', { kind: 'say', text: 'It looks like a screen reader is running. I can speak myself, or leave that to it. Say “you speak” or “leave it to the screen reader”.', acts: [{ label: 'You speak', send: 'island:reader', data: 'speak' }, { label: 'Leave it to the reader', send: 'island:reader', data: 'leave' }] });
   function share(how) {
     // Whichever of them talks, what is written must not go before it was read.
     talk.emit('prefer', how === 'leave' ? { voice: 'off', readerSays: 'all', stay: 0 } : { voice: settings.get('voice') === 'off' ? 'natural' : settings.get('voice'), readerSays: 'questions', stay: 0 });
